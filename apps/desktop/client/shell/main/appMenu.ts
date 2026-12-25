@@ -4,7 +4,7 @@ import {
   normalizeCraftKbLocale,
   setActiveCraftKbLocale,
   type CraftKbLocale,
-} from './db/craftKbPaths';
+} from '@closure/storage-engine/db/craftKbPaths';
 import {
   buildMacosApplicationMenuTemplate,
   type MacosEditHistoryAction,

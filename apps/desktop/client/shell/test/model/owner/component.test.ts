@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { createLocalResources, type LocalResources } from '../../../main/core/localResources';
+import { createLocalResources, type LocalResources } from '@closure/shell-core/core/localResources';
 import { rmBestEffort } from '../../rmBestEffort';
 
 const hasRealArtifacts = vi.hoisted(() => {

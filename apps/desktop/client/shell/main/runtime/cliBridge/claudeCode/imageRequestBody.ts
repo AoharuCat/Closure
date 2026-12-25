@@ -4,7 +4,7 @@ import type {
   ClaudeInputImage,
   ClaudeImageOrigin,
 } from '@closure/model-protocols/claudeCodeCli/transcript';
-import { NATIVE_ORIGINAL_IMAGE_BYTES } from '../../../research/imagePayloadLimits';
+import { NATIVE_ORIGINAL_IMAGE_BYTES } from '@closure/shell-core/research/imagePayloadLimits';
 
 export interface ClaudeOriginalImage {
   readonly image: ClaudeInputImage;

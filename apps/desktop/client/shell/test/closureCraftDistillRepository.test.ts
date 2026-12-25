@@ -38,9 +38,9 @@ import {
   getCraftDistillLedger,
   listCraftDistillLedgers,
   upsertCraftDistillLedger,
-} from '../main/db/closureCraftDistillRepository';
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+} from '@closure/storage-engine/db/closureCraftDistillRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 
 let sqliteUsable = true;
 try {

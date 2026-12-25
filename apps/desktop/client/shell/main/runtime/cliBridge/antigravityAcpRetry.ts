@@ -11,7 +11,7 @@ import type {
   CliTurnQualification,
 } from '@closure/shared-contracts';
 import type { AgyBridgeRegistry, BridgeSessionRecord } from '../../ipc/agyBridge';
-import { notifyModelRetryEvent } from '../../model/modelRetryContext';
+import { notifyModelRetryEvent } from '@closure/shell-core/model/modelRetryContext';
 import { attachRunPhaseCallback, emitCliRunPhase, getRunPhaseCallback } from './acpPriorityContext';
 import { isRetryableAcpSilentError } from './antigravityAcpHangGuards';
 import type { AntigravityAcpHostPool } from './antigravityAcpHostPool';

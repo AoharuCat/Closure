@@ -1,4 +1,4 @@
-import { normalizeProjectKey } from '../../../../core/pathGuard';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   authorApplicationLaneFor,
   type ClosureAuthorApplicationLane,

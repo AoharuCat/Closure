@@ -1,7 +1,10 @@
 import { reconcileVectorPayloads } from './vectorIntegration';
 import { rebuildRegisteredVectorSources } from './vectorRebuild';
-import { runWithEmbeddingSweepGate, isEmbeddingSweepInflight } from './embeddingSweepGate';
-import { getLogger } from '../logger';
+import {
+  runWithEmbeddingSweepGate,
+  isEmbeddingSweepInflight,
+} from '@closure/storage-engine/db/embeddingSweepGate';
+import { getLogger } from '@closure/shell-core/logger';
 export { isEmbeddingSweepInflight };
 /** Startup reuses the existing sweep owner and the same complete original-source boundary as a model/recipe change. */
 export async function reconcileEmbeddingIndexOnStartup(signal?: AbortSignal): Promise<void> {

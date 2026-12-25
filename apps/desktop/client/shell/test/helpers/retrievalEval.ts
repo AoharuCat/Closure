@@ -8,7 +8,7 @@ import {
   scoreEvalCases,
 } from '@closure/shared-contracts/agent-tools';
 import { searchClosure, type RetrievalDeps } from '../../main/db/closureRetrieval';
-import { getLogger } from '../../main/logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { listEvalYamlFiles } from './evalYamlFiles';
 
 // ── Story 8.3 S8（G 块）：fiction eval runner（design §6b）──

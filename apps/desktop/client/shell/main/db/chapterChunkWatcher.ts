@@ -1,5 +1,5 @@
-import { projectWriteKey } from './projectWriteKey';
-import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeRestoreAuthorWrite';
+import { projectWriteKey } from '@closure/storage-engine/db/projectWriteKey';
+import type { NativeRestoreResourceHoldLike as NativeRestoreResourceHold } from '@closure/shell-core/core/writeLockHooks';
 /**
  * Chapter-chunk Watcher — watches the active project directory for `chapters/*.md`
  * changes and triggers a per-chapter `reindexChapter` so chapter prose lands in the
@@ -35,17 +35,17 @@ import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeResto
  */
 import path from 'node:path';
 import { hasMacosSystemJunkSegment, normalizeUnicodePath } from '@closure/shared-contracts';
-import { watchDir, type DirWatcher } from '../fs/watchFactory';
-import { assertSafePath } from '../core/pathGuard';
-import { getProject } from './projectRepository';
+import { watchDir, type DirWatcher } from '@closure/storage-engine/fs/watchFactory';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexChapter, rebuildChapterChunks } from './chapterChunkIndexer';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   PROJECT_WATCHER_DEBOUNCE_MS,
   awaitTrackedWorkForPath,
   createRestoreHoldFromSealedMap,
   isSameOrInsidePath,
-} from './projectWatcherCore';
+} from '@closure/storage-engine/db/projectWatcherCore';
 
 let activeWatcher: DirWatcher | null = null;
 let activeProjectDir: string | null = null;

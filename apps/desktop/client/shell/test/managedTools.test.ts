@@ -16,7 +16,7 @@ import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResearchManagedToolsSnapshot } from '@closure/shared-contracts';
 import type { ToolHandler, ToolHandlerContext } from '../main/ipc/toolHandlers/types';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { findExecutable } from '../main/research/browser/chromium';
 import {
   _resetManagedToolsStateForTest,
@@ -46,7 +46,7 @@ import {
   _setPublicVideoIngestDepsForTest,
   fetchPublicVideoEvidence,
 } from '../main/research/media/publicVideoIngest';
-import { getLinuxStaticUserBinDirs } from '../main/platform/adapter/linux/shellEnv';
+import { getLinuxStaticUserBinDirs } from '@closure/shell-core/platform/adapter/linux/shellEnv';
 import { assertValidManagedToolExecutablePath } from '../main/research/managedToolsPathValidation';
 import { rmBestEffort } from './rmBestEffort';
 

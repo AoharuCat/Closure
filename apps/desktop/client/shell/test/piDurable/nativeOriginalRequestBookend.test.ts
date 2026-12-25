@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import type { PiNativeToolCall, PiNativeTurnInput } from '@closure/shared-contracts';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 const transport = vi.hoisted(() => ({ generate: undefined as (() => unknown) | undefined }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -41,10 +41,10 @@ import {
   type NativeOriginalRequestBookend,
   type NativeOriginalRequestParent,
 } from '../../main/runtime/piDurable/nativeOriginalRequestBookend';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { ensureProject } from '../../main/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
-import { closeDb } from '../../main/db';
+import { closeDb } from '@closure/storage-engine/db';
 import { rmBestEffort } from '../rmBestEffort';
 const root = mkdtempSync(
   join(process.env.NATIVE_ORIGINAL_BOOKEND_FIXTURE_ROOT ?? tmpdir(), 'original-cancel-bookend-'),

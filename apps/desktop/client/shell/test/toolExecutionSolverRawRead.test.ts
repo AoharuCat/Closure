@@ -33,7 +33,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
 }));
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({
     keys: [
       {
@@ -78,9 +78,9 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   ),
 }));
 
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   handleToolExecute,
   type ToolExecuteRequest,
@@ -91,7 +91,7 @@ import {
   readFileHandler,
   searchHandler,
 } from '../main/ipc/toolHandlers/fileHandlers';
-import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,

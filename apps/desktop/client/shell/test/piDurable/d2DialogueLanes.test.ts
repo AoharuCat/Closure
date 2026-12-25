@@ -9,7 +9,7 @@ import {
   createWorkflowRuntime,
   type SessionMessage,
 } from '@closure/desktop-agent';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { captureNativeOperationForAuthor } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例；本文件
@@ -51,7 +51,7 @@ import type {
 } from '@closure/shared-contracts';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
 // ── MR-3 D2 fixture leaf：dialogue/event lanes（V-matrix 投影面）──

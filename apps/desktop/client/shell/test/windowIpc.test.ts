@@ -26,11 +26,11 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: warnMock, info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   handleShellOpenExternal,
   handleShellOpenPath,

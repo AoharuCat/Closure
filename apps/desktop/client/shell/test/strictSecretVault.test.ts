@@ -48,7 +48,7 @@ import {
   readVaultFileSync,
   registerSecretRevealObserver,
   writeVaultFileSync,
-} from '../main/security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 import { FileBackedCredentialStore, createStrictMcpSecretCodec } from '../main/mcp/oauthStore';
 import { OpenRouterStore } from '../main/auth/openrouter/openrouterStore';
 

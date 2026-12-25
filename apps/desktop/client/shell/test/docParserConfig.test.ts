@@ -58,11 +58,11 @@ vi.mock('../main/db/closureIndexer', () => ({ reindexAll }));
 vi.mock('../main/db/closureCraftIndexer', () => ({ reindexAllCraft }));
 vi.mock('../main/db/assetCardsIndexer', () => ({ reindexAllAssetCards }));
 vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
-vi.mock('../main/db/index', () => ({ getDb }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({ getProjectById, getProject }));
+vi.mock('@closure/storage-engine/db', () => ({ getDb }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   DOC_PARSER_PROBE_TIMEOUT_MS,
   probeDocParser,

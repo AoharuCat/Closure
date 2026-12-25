@@ -5,19 +5,19 @@ import {
   type SafeDeleteProjectInput,
 } from '@closure/shared-contracts';
 import { analyzeProjectDeleteImpact } from '@closure/shared-contracts/server';
-import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
-} from '../../core/restrictedBlockSanitizer';
-import { getDb } from '../../db';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { getDb } from '@closure/storage-engine/db';
 import {
   findVisualAssetByRelativePath,
   getVisualAsset,
   listBacklinksForAsset,
   listUsesForSubject,
-} from '../../db/visualRegistryRepository';
-import { statOrNullAsync } from '../../fs/asyncAtomicFs';
+} from '@closure/storage-engine/db/visualRegistryRepository';
+import { statOrNullAsync } from '@closure/storage-engine/fs/asyncAtomicFs';
 import { summarizeWorkbenchDraftsForRadar } from '../../runtime/piDurable/workbenchDrafts';
 import { loadProject } from '../../sync';
 import { resolveAuthorSafeDeleteAllowAdult } from '../dualTrackShellHelpers';

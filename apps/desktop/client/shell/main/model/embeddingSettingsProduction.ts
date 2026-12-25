@@ -1,15 +1,15 @@
 import { app, utilityProcess } from 'electron';
 import path from 'node:path';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   setEmbeddingConfigurationChanged,
   updateModelConfigFromMain,
 } from '../config/modelConfigWriters';
-import { createLocalResources } from '../core/localResources';
-import { resolveRegistryStateRoot } from '../db/registryStateRoot';
-import { getDb } from '../db/index';
-import { listProjects } from '../db/projectRepository';
-import { listCraftMdFiles } from '../db/craftKbPaths';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
+import { getDb } from '@closure/storage-engine/db';
+import { listProjects } from '@closure/storage-engine/db/projectRepository';
+import { listCraftMdFiles } from '@closure/storage-engine/db/craftKbPaths';
 import {
   installVectorIntegration,
   pendingVectorGeneration,
@@ -32,10 +32,10 @@ import type {
   GlobalMaterialIndexInventory,
 } from '../runtime/piDurable/globalMaterialOwner';
 import { GlobalMaterialDerivedIndexAdmissionError } from '../runtime/piDurable/globalMaterialDerivedIndex';
-import { ARTIFACT_ID } from './localEmbedding/catalog';
+import { ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalog';
 import { EmbeddingSettings } from './embeddingSettings';
 import { productionRerankerRoots } from './rerankerResourcesProduction';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import { resolveRuntimeResourcesRoot } from './devRuntimeResourcesRoot';
 
 /** Fixed Main-only roots. Renderer DTOs carry catalog IDs, never URLs or filesystem paths. */

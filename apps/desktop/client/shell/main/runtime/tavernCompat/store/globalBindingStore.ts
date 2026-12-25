@@ -10,11 +10,11 @@ import {
   type TavernTargetModelRef,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { resolveClosureConfigDir } from '../../../bootstrap/closureUserDirs';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { cloneDefaultTavernBinding, readProjectTavernBindingIfExists } from './projectBindingStore';
 
 export const TAVERN_GLOBAL_BINDING_FILENAME = 'tavern-global-binding.json';

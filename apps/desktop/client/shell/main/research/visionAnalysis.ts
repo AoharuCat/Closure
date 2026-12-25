@@ -42,18 +42,18 @@ import path from 'node:path';
 import type { ModelRef, PiNativeOneShotInput } from '@closure/shared-contracts';
 import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import { resolveModelForProject } from '../runtime/modelGateway/localOnlyPolicy';
-import { assertWritableSafePath } from '../core/pathGuard';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   runRoutedNativeOneShot,
   runRoutedNativeVisionOneShot,
 } from '../runtime/piDurable/nativeOneShotRouting';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { pruneMediaDirBestEffort } from './renderCapture';
 import {
   MIME_BY_SNIFFED_FORMAT,

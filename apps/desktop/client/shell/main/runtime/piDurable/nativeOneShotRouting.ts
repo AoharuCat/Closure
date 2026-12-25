@@ -5,10 +5,10 @@ import { ProtocolNotImplementedError } from '@closure/model-protocols';
 import { generationMessageSchema, piNativeUserContentSchema } from '@closure/shared-contracts';
 import { resolveModel } from '../modelGateway/modelResolution';
 import * as adapters from '../modelGateway/localOnlyAdapters';
-import { getSenderWatchedProjectDir } from '../../core/watchedProjectRegistry';
-import { resolveProjectEffectiveRatingTrack } from '../../core/showcaseExecutionPolicy';
+import { getSenderWatchedProjectDir } from '@closure/shell-core/core/watchedProjectRegistry';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { nativeDialoguePorts, captureNativeOperationForAuthor } from './dialogueHostRegistry';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { apiDefaultsForProtocol } from './apiGenerationDefaults';
 import {
   dispatchDirectChatgptPlanAttempt,
@@ -307,12 +307,14 @@ export async function runUnifiedSlotOneShot(
 ): Promise<SC.TextGenerationResponse> {
   params.abortSignal?.throwIfAborted();
   if (params.projectPath) {
-    const { assertNotShowcaseSandboxBilling } = await import('../../core/showcaseExecutionPolicy');
+    const { assertNotShowcaseSandboxBilling } = await import(
+      '@closure/shell-core/core/showcaseExecutionPolicy'
+    );
     assertNotShowcaseSandboxBilling({ projectPath: params.projectPath });
   }
   const [cfgMod, taskMod, gwMod, sfMod] = await Promise.all([
-    import('../../config/modelConfigReaders'),
-    import('../../config/taskModelSlots'),
+    import('@closure/shell-core/config/modelConfigReaders'),
+    import('@closure/shell-core/config/taskModelSlots'),
     import('../../ipc/modelGatewayIpc'),
     import('./nativeEnhancedSafetyFallback'),
   ]);

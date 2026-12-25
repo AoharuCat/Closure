@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { readConfig, resolve } = vi.hoisted(() => ({ readConfig: vi.fn(), resolve: vi.fn() }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: readConfig,
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({ resolveModel: resolve }));
@@ -10,7 +10,7 @@ import {
 } from '../main/imageStudio/imageOperationTarget';
 
 // Load the real shared-cleanup module during collection with this file's mocks installed.
-await import('../main/db/index');
+await import('@closure/storage-engine/db');
 
 beforeEach(() => {
   readConfig.mockReset();

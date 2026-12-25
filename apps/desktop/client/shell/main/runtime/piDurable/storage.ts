@@ -13,7 +13,7 @@ import {
   CURRENT_SQLITE_SCHEMA_VERSION,
   SqliteStorage,
 } from '@earendil-works/pi-durable/storage/sqlite';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { DOCUMENT_PARSE_KEY_SEPARATOR } from '../../research/documentParseNativeStore';
 import type {
   BetterSqliteAdapter,
@@ -374,5 +374,5 @@ function openClosurePiStorageConnection(
   );
 }
 
-import { registerWriteLockNativeHooks } from '../../core/writeLockHooks';
+import { registerWriteLockNativeHooks } from '@closure/shell-core/core/writeLockHooks';
 registerWriteLockNativeHooks({ pendingClosurePiStorageOpen: pendingClosurePiStorageOpen as never });

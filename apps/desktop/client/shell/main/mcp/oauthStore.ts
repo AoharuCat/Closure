@@ -28,7 +28,7 @@ import {
   encryptSecret,
   readVaultFile,
   writeVaultFile,
-} from '../security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 
 /** shell 安全存储出口的最小形状（统一由 StrictSecretVault 驱动）。 */
 export interface McpSecretCodec {

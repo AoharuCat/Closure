@@ -32,10 +32,10 @@ import {
   observeSourceLive,
   validateExpectedSources,
 } from '../../fs/sourceObserver';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { readChapterSource, resolveEpisodeMetaForChapter } from '../../db/chapterChunkIndexer';
-import { assertWithinProject } from '../../core/pathGuard';
-import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   createNativeChapterSourceValidator,
   nativeChapterWorldSource,
@@ -47,7 +47,7 @@ import {
   parseNativeConfiguredRole,
   type NativeOperationCapture,
 } from './nativeOperation';
-import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import path from 'node:path';
@@ -605,5 +605,5 @@ export function assertNativeSourceUpdateNoOverlapInTx(
   }
 }
 
-import { registerNativeDialoguePorts } from '../../core/nativeDialoguePorts';
+import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
 registerNativeDialoguePorts({ sourceUpdateOperation: sourceUpdateOperation as never });

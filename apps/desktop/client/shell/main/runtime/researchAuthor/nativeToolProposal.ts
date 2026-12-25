@@ -15,9 +15,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
-import { isSafeSettingSlug } from '../../core/settingSlug';
-import { assertWithinProject } from '../../core/pathGuard';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { isSafeSettingSlug } from '@closure/shell-core/core/settingSlug';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isPlainObject } from '../piDurable/runBudget';
 import {
   observeCreativeFieldBaseline,
@@ -25,7 +25,7 @@ import {
   OVERVIEW_META_KEYS,
 } from './authorApplicationState';
 import { captureAuthorProfileTarget } from './authorProfileScope';
-import { sanitizeProfileNoteLines } from '../../core/authorProfilePure';
+import { sanitizeProfileNoteLines } from '@closure/shell-core/core/authorProfilePure';
 
 export const NATIVE_AUTHOR_PROPOSAL_KIND = 'native-field';
 export const NATIVE_AUTHOR_SCAN_LIMIT = 512;

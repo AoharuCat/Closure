@@ -1,4 +1,4 @@
-import { BYTE_LIMIT } from '../fs/nativeConsumedFiles';
+import { BYTE_LIMIT } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   commitSceneGraphStructureInputSchema,
   retainScenePlanState,
@@ -24,9 +24,9 @@ import {
   type ScenePlanChangeRequest,
   type AuthorCalendarMigrationReceipt,
 } from '@closure/shared-contracts';
-import { withProjectLock } from '../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { assertSafePath, assertWithinProject } from '../core/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,

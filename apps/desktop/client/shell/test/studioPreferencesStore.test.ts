@@ -43,7 +43,7 @@ import {
   STRICT_VAULT_CIPHERTEXT_PREFIX,
   StrictSecretVaultError,
   sessionEphemeralSecrets,
-} from '../main/security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 
 describe('Wave A1 · studioPreferencesStore zero-plaintext & no fake Opus', () => {
   let appDataDir: string;

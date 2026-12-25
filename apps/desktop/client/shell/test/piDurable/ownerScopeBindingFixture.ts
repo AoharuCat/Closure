@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { Server } from 'node:http';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 export const refusalTables = [
   'closure_pi_session_map',

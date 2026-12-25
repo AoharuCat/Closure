@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
     }),
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => selected.config,
 }));
 vi.mock('../../main/ipc/clientIdentity', () => ({

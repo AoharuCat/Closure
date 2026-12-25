@@ -9,13 +9,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_DECISION_ROUTING_CONFIG, type ModelConfig } from '@closure/shared-contracts';
 import { LLAMA_DECISION_SOURCE_REVISION } from '@closure/model-protocols';
-import { createLocalResources } from '../main/core/localResources';
-import { H2O_CATALOG_PRESET } from '../main/model/localLlama/h2oCatalogPreset';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { H2O_CATALOG_PRESET } from '@closure/shell-core/model/localLlama/h2oCatalogPreset';
 import {
   H2oResourceService,
   type H2oOwnerHandle,
 } from '../main/model/localLlama/h2oResourceService';
-import type { LocalLlamaCatalog } from '../main/model/localLlama/catalog';
+import type { LocalLlamaCatalog } from '@closure/shell-core/model/localLlama/catalog';
 import { admitLocalLlamaResources } from '../main/model/localLlama/resources';
 import {
   LocalLlamaOwner,
@@ -28,9 +28,9 @@ import {
   sweepLocalLlamaDebris,
   writeLocalLlamaLease,
 } from '../main/model/localLlama/runtimeLease';
-import { createDarwinPlatformAdapter } from '../main/platform/adapter/darwin';
-import { isPidAlive } from '../main/platform/adapter/sharedProcess';
-import { attachWindowsProcessGuardian as attachWindowsJobGuardian } from '../main/platform/adapter/win32/processJob';
+import { createDarwinPlatformAdapter } from '@closure/shell-core/platform/adapter/darwin';
+import { isPidAlive } from '@closure/shell-core/platform/adapter/sharedProcess';
+import { attachWindowsProcessGuardian as attachWindowsJobGuardian } from '@closure/shell-core/platform/adapter/win32/processJob';
 import {
   createOptionalDecisionRunner,
   setOptionalDecisionLocalRuntimeResolver,

@@ -60,10 +60,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 
-import { allowPath } from '../main/core/pathGuard';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   chapterEntryId,
   readChapterSourceChecked,
@@ -80,20 +80,23 @@ import {
   expandEvidence,
   locateEvidenceWindow,
 } from '../main/db/retrievalEvidenceAssembly';
-import { resolveReadCharacterSubject, resolveRetrievalNames } from '../main/db/retrievalIdentity';
+import {
+  resolveReadCharacterSubject,
+  resolveRetrievalNames,
+} from '@closure/storage-engine/db/retrievalIdentity';
 import {
   RetrievalQuerySession,
   currentRetrievalQuerySession,
   withRetrievalQuerySession,
-} from '../main/db/retrievalQuerySession';
+} from '@closure/storage-engine/db/retrievalQuerySession';
 import { searchClosure } from '../main/db/closureRetrieval';
 import * as vectorIntegration from '../main/db/vectorIntegration';
 import { rerankCandidates, setLocalRerankResolver } from '../main/db/closureRerank';
 import { LocalRerankerProvider } from '../main/model/localReranker/provider';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
-import { getCraftKbUserDir } from '../main/db/craftKbPaths';
+import { getCraftKbUserDir } from '@closure/storage-engine/db/craftKbPaths';
 import { searchQualifiedWorldRelations, searchRelations } from '../main/db/relationRetrieval';
 import { readQualifiedWorld } from '../main/db/qualifiedWorldRead';
 import {

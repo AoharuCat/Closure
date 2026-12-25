@@ -25,9 +25,12 @@ import {
   type AtlasBindingRead,
   type AtlasLocationAutoBindSuggestion,
 } from './bindingTargets';
-import { nativeConsumedFileStateSchema, readNativeConsumedFile } from '../fs/nativeConsumedFiles';
+import {
+  nativeConsumedFileStateSchema,
+  readNativeConsumedFile,
+} from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import path from 'node:path';
 
 const id = z.string().refine(isId, 'A supported Atlas identity is required.');

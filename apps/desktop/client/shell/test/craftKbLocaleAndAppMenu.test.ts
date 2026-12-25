@@ -13,7 +13,7 @@ import {
   normalizeCraftKbLocale,
   resolveBundledCraftKbFile,
   setActiveCraftKbLocale,
-} from '../main/db/craftKbPaths';
+} from '@closure/storage-engine/db/craftKbPaths';
 import {
   APP_MENU_LABELS,
   APP_MENU_SUPPORTED_LOCALES,

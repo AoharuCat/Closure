@@ -14,7 +14,7 @@ let activeModelConfigForTest: ModelConfig = { keys: [] };
 let cliConsentStateForTest: 'ok' | 'missing' = 'ok';
 const registeredProjectsForTest: Array<{ projectId: string; path: string; name: string }> = [];
 
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => activeModelConfigForTest,
 }));
 
@@ -22,7 +22,7 @@ vi.mock('../../main/runtime/cliBridge/consent', () => ({
   readCliBridgeConsent: () => ({ state: cliConsentStateForTest }),
 }));
 
-vi.mock('../../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   getProject: (p: string) =>
     registeredProjectsForTest.find((item) => path.resolve(item.path) === path.resolve(p)) ?? null,
   listProjects: () => [...registeredProjectsForTest],
@@ -69,7 +69,7 @@ import {
   isDeepInquiryStoreOpen,
 } from '../../main/runtime/deepInquiry/sqliteStore';
 import { __setNativeRoutingPortsForTest } from '../../main/runtime/piDurable/nativeOneShotRouting';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const tempDirs: string[] = [];
 

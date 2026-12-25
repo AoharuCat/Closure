@@ -14,18 +14,21 @@ import {
   hasMacosSystemJunkSegment,
   normalizeUnicodePath,
 } from '@closure/shared-contracts';
-import { watchDir, type DirWatcher } from './watchFactory';
-import { projectWriteKey } from './projectWriteLock';
-import { assertSafePath } from '../core/pathGuard';
-import { notifyUI } from '../core/toolNotify';
-import { getLogger } from '../logger';
+import { watchDir, type DirWatcher } from '@closure/storage-engine/fs/watchFactory';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getLogger } from '@closure/shell-core/logger';
 import { reportExternalChangeObservation } from './sourceObserver';
 import {
   invalidateCanonShardSerializationCache,
   isCanonShardFilePath,
   setCanonShardSelfWriteNotifier,
-} from '../sync/projectCanonShards';
-import { PROJECT_FILE, invalidateParsedProjectDocumentCache } from '../sync/projectDocumentCache';
+} from '@closure/storage-engine/sync/projectCanonShards';
+import {
+  PROJECT_FILE,
+  invalidateParsedProjectDocumentCache,
+} from '@closure/storage-engine/sync/projectDocumentCache';
 
 let activeWatcher: DirWatcher | null = null;
 let activeDir: string | null = null;

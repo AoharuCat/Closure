@@ -14,14 +14,17 @@ import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import type { SdkNwmGenerations } from './generation';
-import { SdkNwmConfiguration, SdkNwmApplicationError } from './configuration';
+import {
+  SdkNwmConfiguration,
+  SdkNwmApplicationError,
+} from '@closure/storage-engine/graphRag/configuration';
 import type {
   EmbeddedSqliteGraphRuntime as SdkNwmRuntime,
   EmbeddedSqliteGraphRuntimeOptions as SdkNwmRuntimeOptions,
   SdkNwmOperationAuthority,
-} from './embeddedSqliteRuntime';
+} from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 
 type Runtime = Pick<SdkNwmRuntime, 'start' | 'execute' | 'close' | 'status'>;
 

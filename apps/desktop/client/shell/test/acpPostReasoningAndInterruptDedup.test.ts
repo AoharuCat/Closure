@@ -10,9 +10,9 @@ import {
   type ResolvedModel,
 } from '@closure/shared-contracts';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { openManagedSqliteDatabase } from '../main/db';
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   AntigravityAcpStreamIdleTimeoutError,
   createAntigravityAcpTurn,

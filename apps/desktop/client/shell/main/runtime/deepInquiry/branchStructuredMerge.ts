@@ -24,7 +24,7 @@ import {
   serializeYamlObjectDeterministic,
   splitProjectDocumentIntoShards,
   type CanonShardName,
-} from '../../sync/projectCanonShards';
+} from '@closure/storage-engine/sync/projectCanonShards';
 
 export { isCanonShardFilePath as isCanonShardPath };
 

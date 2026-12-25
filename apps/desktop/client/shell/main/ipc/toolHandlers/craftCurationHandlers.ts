@@ -48,15 +48,15 @@ import {
   type CraftKbRatingScope,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { isSafePath } from '../../core/pathGuard';
-import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
-import { getLogger } from '../../logger';
-import { getCraftKbUserDir, listCraftMdFiles } from '../../db/craftKbPaths';
-import { normalizeCraftRatingScope } from '../../db/craftMd';
-import { resolveProjectAllowAdult } from '../../db/craftRatingScope';
-import { isNativeSummaryControlError } from '../../db/docSummary';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
+import { getCraftKbUserDir, listCraftMdFiles } from '@closure/storage-engine/db/craftKbPaths';
+import { normalizeCraftRatingScope } from '@closure/storage-engine/db/craftMd';
+import { resolveProjectAllowAdult } from '@closure/storage-engine/db/craftRatingScope';
+import { isNativeSummaryControlError } from '@closure/storage-engine/db/docSummary';
 import { reindexCraftDoc } from '../../db/closureCraftIndexer';
-import { hasAdultRestrictedTextContent } from '../../core/restrictedBlockSanitizer';
+import { hasAdultRestrictedTextContent } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
 import { effectApplied } from './effectEvidence';
 

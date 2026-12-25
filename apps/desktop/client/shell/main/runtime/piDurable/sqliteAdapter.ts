@@ -4,7 +4,7 @@ import type {
   SqliteExecutor,
   SqliteValue,
 } from '@earendil-works/pi-durable/storage/sqlite';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import {
   registerPiBlobAdapter,
   setPiBlobReadonlyDbOpener,

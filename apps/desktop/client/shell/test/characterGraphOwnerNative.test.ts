@@ -31,17 +31,17 @@ vi.mock('electron', () => ({
   app: { getPath: () => environment.home, isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-import { closeDb, getDb } from '../main/db';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   clearEphemeralShowcaseProject,
   ensureProject,
   registerEphemeralShowcaseProject,
   SHOWCASE_SANDBOX_PROJECT_ID,
-} from '../main/db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import { reindexRelationGraph } from '../main/db/relationIndexer';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath } from '../main/core/pathGuard';
-import { withProjectLock, isProjectLockHeld } from '../main/fs/projectWriteLock';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { withProjectLock, isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   createCardRelationsPort,
   readCharacterGraphLayout,

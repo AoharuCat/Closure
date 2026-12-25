@@ -14,7 +14,7 @@ import {
   mergeAndWriteChapterSwipesJson,
   mergeChapterSwipesSnapshots,
 } from '../../main/cloudSync/swipesSyncCodec';
-import { initHindsightSchema } from '../../main/runtime/hindsight/schema';
+import { initHindsightSchema } from '@closure/storage-engine/runtime/hindsight/schema';
 
 const tempDirs: string[] = [];
 

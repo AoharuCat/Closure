@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import git from 'isomorphic-git';
 import fs from 'node:fs';
-import { getProjectsRoot } from '../main/core/pathGuard';
+import { getProjectsRoot } from '@closure/shell-core/core/pathGuard';
 
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },

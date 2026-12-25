@@ -17,7 +17,7 @@ import type {
   LocalLlamaRegistration,
 } from '../main/model/localLlama/owner';
 import type { OptionalDecisionLocalRuntimeHandle } from '../main/model/optionalDecisionRunner';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { createElectronStub, registerDefaultMainIndexStubs } from './mainIndexStubHarness';
 import { rmBestEffort } from './rmBestEffort';
 

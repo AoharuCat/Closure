@@ -20,8 +20,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   safeStorage: { isEncryptionAvailable: () => false },
 }));
-vi.mock('../main/config/modelConfigReaders', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/config/modelConfigReaders')>()),
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => settings.config,
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -40,12 +40,12 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('uninjected model request');
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
 import { captureToolImages, qualifyToolImageReferences } from '../main/ipc/toolImageReferences';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   installAgentImagePartsCore,
   __setAgentImagePartsCoreForTest,

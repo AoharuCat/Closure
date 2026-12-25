@@ -1,4 +1,4 @@
-import { canonicalJsonHash, nativeSourceHash } from '../../../../core/storeRuntimeCore';
+import { canonicalJsonHash, nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { resolveCliTurnMode } from '../../../cliBridge/consent';
 import { resolveModel } from '../../../modelGateway/modelResolution';
 import {

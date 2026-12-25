@@ -6,12 +6,12 @@ import {
   type UserPreferencesConfig,
 } from '@closure/shared-contracts';
 import { applyApplicationMenu } from '../appMenu';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import {
   getApiKeyEncryptionDiagnostics,
   isApiKeyEncryptionAvailable,
-} from '../config/configPathsAndSecrets';
-import { readModelConfig } from '../config/modelConfigReaders';
+} from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfig } from '@closure/shell-core/config/modelConfigReaders';
 import { saveModelConfigFromIpc } from '../config/modelConfigSaveService';
 import { triggerCraftKbLocaleReindex } from '../config/modelConfigWriters';
 import {
@@ -20,7 +20,7 @@ import {
   listTaskPresets,
   saveTaskPreset,
   setTaskPresetLocal,
-} from '../config/taskModelPresets';
+} from '@closure/shell-core/config/taskModelPresets';
 import {
   notifyUserPreferencesChanged,
   readUserPreferences,
@@ -33,10 +33,10 @@ import {
   importWallpaper,
   listImportedFonts,
 } from '../config/wallpaperAndFonts';
-import { allowReadableStaticRoot } from '../core/pathGuard';
-import { getLogger } from '../logger';
+import { allowReadableStaticRoot } from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
-import { listSystemFonts } from '../platform/systemFonts';
+import { listSystemFonts } from '@closure/shell-core/platform/systemFonts';
 import { notifyAgyAcpQuotaPolicyChanged } from '../runtime/cliBridge/antigravityAcpQuotaPolicy';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import {
@@ -49,7 +49,7 @@ import {
 import {
   expandLinuxCaseInsensitiveFilters,
   resolveLinuxGcloudDefaultPath,
-} from './linuxDialogFilters';
+} from '@closure/shell-core/ipc/linuxDialogFilters';
 import { registerTaskPresetLocalIpc } from './taskPresetLocalIpc';
 
 export function registerConfigIpc() {

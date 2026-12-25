@@ -3,7 +3,7 @@ import {
   isCliProtocol,
   isGoogleProtocol,
 } from '@closure/shared-contracts';
-import { signalWithCeiling } from './requestTimeoutPolicyStore';
+import { signalWithCeiling } from '@closure/shell-core/ipc/requestTimeoutPolicyStore';
 import { randomUUID } from 'node:crypto';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import type {
@@ -37,8 +37,11 @@ import {
   FallbackChainExhaustedError,
 } from '@closure/model-protocols';
 import type { FallbackAttemptRecord, GenerationDelta } from '@closure/model-protocols';
-import { notifyModelRetryEvent, runDirectGatewayRetry } from '../model/modelRetryContext';
-export { _setGatewayRetryPolicyForTest } from '../model/modelRetryContext';
+import {
+  notifyModelRetryEvent,
+  runDirectGatewayRetry,
+} from '@closure/shell-core/model/modelRetryContext';
+export { _setGatewayRetryPolicyForTest } from '@closure/shell-core/model/modelRetryContext';
 import type {
   TavernCarrierCallOptions,
   TavernStreamReplacedNotice,
@@ -52,7 +55,7 @@ import {
 } from '../runtime/tavernCompat/store';
 import { broadcastTavernEventToWindows } from '../runtime/tavernCompat/store/runtimeSupport';
 import { getActiveTavernCompatRuntime } from './tavernCompatIpc';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveImageParts } from './agentImageParts';
 import {
   acquireBreakerAttemptSafe,
@@ -63,7 +66,7 @@ import {
   recordSuccessSafe,
   releaseProbeSafe,
 } from './modelGatewayBreakerSafe';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { runRoutedHostContextOneShot } from '../runtime/piDurable/nativeOneShotRouting';
 import {
   isEnhancedSafetyRefusalSignal,
@@ -78,12 +81,12 @@ import {
   assertNotShowcaseSandboxBilling,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   createSsrfGuardedImageDownloadFetch,
   type GuardedImageDownloadFetchDeps,
-} from '../net/systemFetch';
-import { registerModelResolutionPorts } from '../core/modelResolutionPort';
+} from '@closure/shell-core/net/systemFetch';
+import { registerModelResolutionPorts } from '@closure/shell-core/core/modelResolutionPort';
 import {
   ModelResolutionError,
   enrichSlotAssignment,

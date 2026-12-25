@@ -29,7 +29,7 @@ import { getWorldSubject } from '../../db/worldStateRepository';
 import {
   readNativeConsumedFile,
   nativeConsumedFileStateSchema,
-} from '../../fs/nativeConsumedFiles';
+} from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   readNativeChapterProjectDocumentWithSha,
   nativeChapterSourceReadSchema,

@@ -1,6 +1,9 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { createSsrfGuardedFetch, SsrfPinnedError } from '../../../net/ssrfPinnedTransport';
-import { assertNoSecretLeakInDto } from '../../../security/strictSecretVault';
+import {
+  createSsrfGuardedFetch,
+  SsrfPinnedError,
+} from '@closure/shell-core/net/ssrfPinnedTransport';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 import {
   executeDnsPinnedNodeFetch,
   normalizeAllowlistHostname,

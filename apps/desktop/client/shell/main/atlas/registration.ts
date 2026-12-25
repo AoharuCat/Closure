@@ -39,7 +39,7 @@ import {
   assertProjectRestoreAdmissionOpen,
   projectWriteKey,
   withProjectLock,
-} from '../fs/projectWriteLock';
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import {
   assertAtlasSessionRevisionCurrent,
@@ -53,16 +53,16 @@ import {
   isShowcaseSandboxTarget,
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { AcceptedPatchTimeUnavailable } from '../narrativeTime/acceptedPatchTimes';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
 import {
   projectReadContextFacts,
   readReadContextProjectFacts,
-} from '../fs/readContextProjectFacts';
-import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
+} from '@closure/storage-engine/fs/readContextProjectFacts';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import './nativeActions';
 import type { installAtlasNativeHost } from './nativeActions';

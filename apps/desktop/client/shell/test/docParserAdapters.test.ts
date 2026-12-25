@@ -16,7 +16,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import * as mineruNetFetch from '../main/research/netFetch';
-import * as mineruNetGuard from '../main/research/netGuard';
+import * as mineruNetGuard from '@closure/shell-core/research/netGuard';
 import {
   prepareMineruHosted,
   uploadMineruHosted,

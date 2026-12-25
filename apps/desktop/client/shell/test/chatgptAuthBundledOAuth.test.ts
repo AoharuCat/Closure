@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rmBestEffort } from './rmBestEffort';
 
 // This adapter has no registry DB consumer; retain the shared teardown without opening a DB.
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 
 afterEach(() => {
   vi.unstubAllGlobals();

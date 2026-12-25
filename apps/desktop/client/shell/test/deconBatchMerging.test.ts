@@ -45,8 +45,8 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateEmbeddings: vi.fn(),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   deleteDeconProductsByMaterial,
   getDeconJob,
@@ -56,7 +56,7 @@ import {
   listDeconProducts,
   upsertDeconDictionary,
   upsertDeconJob,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import {
   buildDeconChapterBatches,
@@ -83,7 +83,7 @@ import {
 } from '../main/decon/p1bP3aBatchExtractor';
 import { runDeconP3a } from '../main/decon/p3Label';
 import { composeDerivedText, splitParagraphBlocks } from '../main/ipc/toolHandlers/materialIngest';
-import { mapChaptersToBlockRanges } from '../main/core/materialParagraphMap';
+import { mapChaptersToBlockRanges } from '@closure/shell-core/core/materialParagraphMap';
 
 let sqliteUsable = true;
 try {

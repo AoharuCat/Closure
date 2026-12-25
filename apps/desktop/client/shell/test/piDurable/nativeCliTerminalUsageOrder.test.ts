@@ -26,7 +26,7 @@ vi.mock('node:os', async (importOriginal) => ({
     return selected.home;
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => selected.config,
 }));
 vi.mock('../../main/ipc/clientIdentity', () => ({

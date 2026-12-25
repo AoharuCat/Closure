@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import {
   closeProjectSqliteDatabase,
   isProjectSqliteDatabaseOpen,
   openProjectSqliteDatabase,
   resolveProjectSqlitePath,
-} from '../../db/projectDatabase';
-import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
+} from '@closure/storage-engine/db/projectDatabase';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   foldPathForDenyOrKey,
   resolveDeepInquiryRuntimeLimits,

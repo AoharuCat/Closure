@@ -35,7 +35,7 @@ import {
   type WorldSimPatch,
 } from '@closure/shared-contracts';
 import { readCardTemporalState } from './cardTemporalState';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import type { GraphActualTimeRead } from './actualTime';
 import { readCharacterGraphAvatars } from './avatars';
 import { bindCharacterGraphAvatarStudio } from './avatarStudio';
@@ -43,7 +43,7 @@ import {
   authoredCharacterSelection,
   qualifySelectedRelationGraphIndex,
 } from '../db/relationIndexQualification';
-import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
+import { SHOWCASE_SANDBOX_PROJECT_ID } from '@closure/storage-engine/db/projectRepository';
 import { searchRelations, searchQualifiedWorldRelations } from '../db/relationRetrieval';
 import { listWorldPatches, listWorldSlices } from '../db/worldStateRepository';
 import {

@@ -18,13 +18,13 @@ import {
   listMaterialRows,
   relInMaterialsOfSourcePath,
 } from '../../db/materialIndexer';
-import { isDbOpen } from '../../db';
-import { getProject, listProjects } from '../../db/projectRepository';
-import { assertWithinProject } from '../../core/pathGuard';
+import { isDbOpen } from '@closure/storage-engine/db';
+import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { shingleSimilarity } from '../../research/attachmentMeta';
 import {
   readDocumentParseArtifact,

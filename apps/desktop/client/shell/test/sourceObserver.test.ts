@@ -67,8 +67,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   assertQualifiedSourceReadsCurrent,
   captureWorkSourceManifest,
@@ -86,7 +86,7 @@ import {
   SourceObserverError,
   validateExpectedSources,
 } from '../main/fs/sourceObserver';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { rmBestEffort } from './rmBestEffort';
 
 // better-sqlite3 ABI gate（mirror materialIndexer.test.ts）：plain-Node vitest 下 skip。

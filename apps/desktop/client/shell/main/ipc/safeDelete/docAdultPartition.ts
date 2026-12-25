@@ -3,7 +3,7 @@ import {
   type DeleteCascadeOptions,
   type DeleteTarget,
 } from '@closure/shared-contracts';
-import { isRestrictedJsonRecord } from '../../core/restrictedBlockSanitizer';
+import { isRestrictedJsonRecord } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   isAdultEpisodeRef,
   SAFE_DELETE_ADULT_PRUNE,

@@ -14,7 +14,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('unexpected provider');
   },
 }));
-vi.mock('../main/config/modelConfigReaders', async () => {
+vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('./piDurable/preWriteReadyFixture');
   return {
     readModelConfigFromDisk: () =>
@@ -30,8 +30,8 @@ import {
   type NativeDialoguePorts,
   type PiNativeOperationRoleConfig,
 } from '@closure/shared-contracts';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb } from '../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { closeDb as closeAgentPersistence } from '../../../agent/src/agent/persistence';
 import { messagesForScript } from './durableGatewayNativeWorkflowFixture';
 import { finiteWriterPrelude } from '../../../agent/test/finiteChapterWorkflowFixture';
@@ -42,7 +42,7 @@ import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
 import { createNativeChapterSourceValidator } from '../main/runtime/nativeChapterSourceReceipt';
 import { currentNativePreparationContext } from '../main/runtime/piDurable/nativePreparationWitness';
 
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
 import { readWorkbenchRecallSnapshot } from '../main/runtime/piDurable/workbenchRecallRead';
 import { writeChapterTool } from '../../../agent/src/tool/write-chapter';

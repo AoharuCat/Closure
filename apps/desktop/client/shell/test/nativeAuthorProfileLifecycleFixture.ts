@@ -27,7 +27,7 @@ import type {
 import Database from 'better-sqlite3';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
@@ -146,10 +146,10 @@ import {
 } from '../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
 import { handleToolExecute } from '../main/ipc/toolExecution';
-import { allowPath } from '../main/core/pathGuard';
-import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   _setAuthorProfilePathForTest,
   authorProfileUpdateHandler,

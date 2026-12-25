@@ -25,7 +25,7 @@ import {
   readDerivedAxisUsage,
   type DerivedAxisUsageNativeCompletions,
 } from '../../main/db/derivedAxisUsage';
-import { readNativeConsumedFile } from '../../main/fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,

@@ -69,8 +69,8 @@ vi.mock('../main/db/vectorIntegration', async (importOriginal) => {
   return { ...actual, ...createSyntheticVectorIntegrationOverrides() };
 });
 
-import { closeDb, getDb } from '../main/db/index';
-import { clearLedger, recentUsageLogs } from '../main/db/llmUsageLedgerRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { clearLedger, recentUsageLogs } from '@closure/storage-engine/db/llmUsageLedgerRepository';
 import { installUsageMeteringProduction, registerUsageIpc } from '../main/ipc/usageIpc';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import {
@@ -78,7 +78,7 @@ import {
   resolveEmbeddingModel,
   resolveModel,
 } from '../main/ipc/modelGatewayIpc';
-import { _resetBreakerForTest } from '../main/ipc/circuitBreaker';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 import { searchClosure } from '../main/db/closureRetrieval';
 import {
   ensureLegacyVecTables,

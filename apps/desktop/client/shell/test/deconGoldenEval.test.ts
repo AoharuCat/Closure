@@ -50,10 +50,10 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateEmbeddings: vi.fn(),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
-import { deleteDeconProductsByMaterial } from '../main/db/closure-decon';
+import { deleteDeconProductsByMaterial } from '@closure/storage-engine/db/closure-decon';
 import {
   assertDeconGoldenEntity,
   assertDeconGoldenScene,

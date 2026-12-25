@@ -12,9 +12,9 @@ import {
   DEFAULT_NATIVE_DIALOGUE_ACTOR,
   projectNativeManualChapterInTx,
   readNativeManualChapterLandingInTx,
-} from '../core/nativeDialoguePorts';
-import { isPlainObject } from '../core/piDurableLeafErrors';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+} from '@closure/shell-core/core/nativeDialoguePorts';
+import { isPlainObject } from '@closure/shell-core/core/piDurableLeafErrors';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const record = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});

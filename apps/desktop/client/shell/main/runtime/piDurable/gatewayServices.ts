@@ -50,7 +50,7 @@ import {
   cliObservedBudgetSchema,
   isCliProtocol,
 } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { nativeSubmissionBinding } from './boundary';
 import {
   captureResearchSummaryAttempt,
@@ -127,7 +127,7 @@ import {
   LeafDispatchRefusedError,
   LeafOccurrenceConflictError,
   ModelAdmissionDeniedError,
-} from '../../core/piDurableLeafErrors';
+} from '@closure/shell-core/core/piDurableLeafErrors';
 export {
   LeafAuthorityRefusedError,
   LeafDispatchRefusedError,

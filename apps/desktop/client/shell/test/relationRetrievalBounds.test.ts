@@ -22,7 +22,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => fixture.home, isPackaged: false },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { searchRelations } from '../main/db/relationRetrieval';
 
 // better-sqlite3 ABI gate（mirror relationRetrieval.test.ts）。

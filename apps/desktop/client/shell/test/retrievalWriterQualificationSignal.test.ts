@@ -10,7 +10,7 @@ vi.mock('../main/db/vectorIntegration', () => ({
   searchWriterVectors,
   vectorIntegrationAvailable: () => true,
 }));
-vi.mock('../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   getDb: () => ({
     prepare: () => ({
       all: () => [],
@@ -18,7 +18,7 @@ vi.mock('../main/db/index', () => ({
     }),
   }),
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn() }),
 }));
 vi.mock('../main/db/closureRerank', () => ({

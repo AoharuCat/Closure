@@ -1,7 +1,7 @@
 import { hasMacosSystemJunkSegment, normalizeUnicodePath } from '@closure/shared-contracts';
-import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeRestoreAuthorWrite';
+import type { NativeRestoreResourceHoldLike as NativeRestoreResourceHold } from '@closure/shell-core/core/writeLockHooks';
 import { reindexAllSettingMd } from './settingMdIndexer';
-import { createProjectReindexWatcher } from './projectWatcherCore';
+import { createProjectReindexWatcher } from '@closure/storage-engine/db/projectWatcherCore';
 
 /**
  * Setting-md Watcher - watches the active project directory for `settings/*.md`

@@ -12,8 +12,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type BetterSqlite3 from 'better-sqlite3';
-import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
-import { openManagedSqliteDatabase } from '../db';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import {
   visualDictionaryScopePreferencesSchema,
   type CommunityDictionaryPackId,

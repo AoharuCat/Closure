@@ -6,18 +6,18 @@ import {
   type PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
 import type { Context } from '@earendil-works/chord/context';
-import { getProjectById } from '../../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { NarrativeReadScope } from '../../db/narrativeReadQualification';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { readPackageBOrdinalDomainRegistrations } from '../../narrativeTime/packageBOrdinalDomains';
 import type { SdkNwmRecipes } from '../../graphRag/scopeView';
-import type { SdkNwmOperationAuthority } from '../../graphRag/embeddedSqliteRuntime';
+import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 import { captureSdkNwmProjectBasis } from '../../graphRag/nativeAuthorityBasis';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import type { ClosurePiDurableRuntime } from './factory';
 import { createNativeAuthorActionWriter } from './nativeAuthorActionWrite';
-import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { readQualifiedReadContextFacts as readReadContextProjectFacts } from './readQualifiedReadContextFacts';
 import type { RunBudgetPlanStore } from './runPlanStore';
 import {

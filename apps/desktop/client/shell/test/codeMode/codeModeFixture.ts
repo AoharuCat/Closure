@@ -17,7 +17,7 @@ import {
   PiGatewayServices,
   applyClosurePiHostSchema,
 } from '../../main/runtime/piDurable';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   applyClosureCodeModeSchema,
   openClosureCodeModeLayer,

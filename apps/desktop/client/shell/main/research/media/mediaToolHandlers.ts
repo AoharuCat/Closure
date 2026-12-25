@@ -18,27 +18,27 @@ import type {
   ToolHandlerContext,
   ToolExecuteResponse,
 } from '../../ipc/toolHandlers/types';
-import { isRestrictedAdultRelativePath } from '../../core/restrictedBlockSanitizer';
+import { isRestrictedAdultRelativePath } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { effectApplied } from '../../ipc/toolHandlers/effectEvidence';
 import {
   assertNotInternalProjectMetadataPath,
   assertSafePath,
   assertWithinProject,
   assertWritableSafePath,
-} from '../../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { withProjectLock } from '../../fs/projectWriteLock';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { getMaterialRow, listMaterialRows } from '../../db/materialIndexer';
 import { runAsrTranscribe } from './asrTranscribe';
 import { LocalMediaRuntime } from './localMediaRuntime';
 import type { MediaExecutables } from './mediaProcess';
 import { fetchPublicVideoEvidence } from './publicVideoIngest';
-import { readTranscriptEvidence } from './transcriptEvidence';
+import { readTranscriptEvidence } from '@closure/shell-core/research/media/transcriptEvidence';
 
 function tryRealpath(target: string): string {
   try {

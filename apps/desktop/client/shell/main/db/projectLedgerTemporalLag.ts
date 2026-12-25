@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { readProjectDocumentRecordSync } from '../sync/projectShardedReader';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   resolveChapterIdForEpisode,
   type ResolvableChapter,
@@ -11,16 +11,16 @@ import {
   type WorldPatchOp,
 } from '@closure/shared-contracts';
 import { containsEpistemicAdultSignal } from '@closure/shared-contracts/agent-tools';
-import { getDb } from './index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   openProjectSqliteDatabase,
   resolveProjectIdReadCandidates,
   resolveProjectSqlitePath,
-} from './projectDatabase';
-import { resolveAllowedRatingScopes } from './projectLedgerEvents';
-import { resolveNarrativeOrderMap } from './projectLedgerTemporal';
-import { getProject } from './projectRepository';
-import { decodeEpistemicMetaJson } from './worldPatchEpistemicCodec';
+} from '@closure/storage-engine/db/projectDatabase';
+import { resolveAllowedRatingScopes } from '@closure/storage-engine/db/projectLedgerEvents';
+import { resolveNarrativeOrderMap } from '@closure/storage-engine/db/projectLedgerTemporal';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { decodeEpistemicMetaJson } from '@closure/storage-engine/db/worldPatchEpistemicCodec';
 import { collectAdultProjectEpisodeIds } from './worldStateRepository';
 
 export interface LoadReadonlyTemporalFactsForLagOptions {

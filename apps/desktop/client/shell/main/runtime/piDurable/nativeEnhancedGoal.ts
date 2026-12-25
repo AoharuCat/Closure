@@ -15,7 +15,7 @@ import type {
   PiNativeEnhancedGoalRunInput,
   PiNativeEnhancedGoalRunResult,
 } from '@closure/shared-contracts';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { selectNativeDirectAssignments, type NativeEnhancedCapture } from './nativeEnhancedCapture';
 import {
   formatSanitizedModelLabel,

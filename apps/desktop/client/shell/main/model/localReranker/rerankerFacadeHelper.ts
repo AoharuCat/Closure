@@ -4,7 +4,11 @@ import type { ArtifactStoreOptions } from '../localEmbedding/artifactStore';
 import type { EmbeddingSettings } from '../embeddingSettings';
 import { GTE_FILES } from './catalog';
 import type { LocalRerankerProvider } from './provider';
-import { LocalRerankCleanupError, type LocalRerankSession, type RerankIdentity } from './types';
+import {
+  LocalRerankCleanupError,
+  type LocalRerankSession,
+  type RerankIdentity,
+} from '@closure/shell-core/model/localReranker/types';
 
 export function hasRerankerFilesOnDiskSync(packageRoot: string, writableRoot: string): boolean {
   const hasAll = (root: string): boolean => {

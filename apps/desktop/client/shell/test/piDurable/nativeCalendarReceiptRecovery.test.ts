@@ -36,7 +36,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
 }));
 vi.mock('../../main/ipc/clientIdentity', () => ({
@@ -58,12 +58,12 @@ import {
   installGatewayServices,
   __clearGatewayServicesForTest,
 } from '../../../../agent/src/gateway/seam';
-import { closeDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { workbenchEffectTargets } from '../../main/core/workbenchEffects';
+import { workbenchEffectTargets } from '@closure/shell-core/core/workbenchEffects';
 import { readNativeChapterProjectDocumentWithSha } from '../../main/runtime/nativeChapterSourceReceipt';
 import {
   closeAllDialogueHosts,

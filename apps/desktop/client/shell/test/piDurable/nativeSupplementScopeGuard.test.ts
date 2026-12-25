@@ -1,12 +1,12 @@
 // Bounded native protocol fixtures, not HTTP/physical dispatch qualification.
 import { afterAll, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 // Resolve the existing shared setup's DB close target while ordinary module
 // evaluation is active, then explicitly join the same close at suite teardown.
-import { closeDb } from '../../main/db';
+import { closeDb } from '@closure/storage-engine/db';
 afterAll(() => closeDb());
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type {

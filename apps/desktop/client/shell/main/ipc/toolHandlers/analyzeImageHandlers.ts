@@ -53,27 +53,30 @@ import {
   type DocParserConfig,
   type SearchConfig,
 } from '@closure/shared-contracts';
-import { assertNotInternalProjectMetadataPath, assertWithinProject } from '../../core/pathGuard';
+import {
+  assertNotInternalProjectMetadataPath,
+  assertWithinProject,
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { getDb } from '../../db/index';
-import * as projectRepositoryMod from '../../db/projectRepository';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getDb } from '@closure/storage-engine/db';
+import * as projectRepositoryMod from '@closure/storage-engine/db/projectRepository';
 import {
   loadProjectVisualPathAuthorityMap,
   resolveRealPathWithAncestors,
 } from '../../imageStudio/visualDiskScanAuthority';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { netFetch, readBodyWithCap } from '../../research/netFetch';
-import { assertPublicHttpUrl } from '../../research/netGuard';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import { runVisionAnalysis, type VisionAnalysisResult } from '../../research/visionAnalysis';
 import { readSearchConfig } from '../../research/searchConfig';
 import { readDocParserConfig } from '../../research/docParserConfigV2';
 import { researchFetchAllowlist } from './fetchHandlers';
-import { isRestrictedAdultRelativePath } from '../../core/restrictedBlockSanitizer';
+import { isRestrictedAdultRelativePath } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolHandler, ToolExecuteResponse } from './types';
 
 // ── Constants ──

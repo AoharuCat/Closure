@@ -20,11 +20,11 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined },
 }));
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
-vi.mock('../main/db', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   openManagedSqliteDatabase: vi.fn(),
 }));
 

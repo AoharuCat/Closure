@@ -13,7 +13,7 @@ import path from 'node:path';
 import type { GlobalMaterialLibraryStatus } from '@closure/shared-contracts';
 import type { IpcMainInvokeEvent } from 'electron';
 import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
-import { resolveRegistryStateRoot } from '../db/registryStateRoot';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
 import type {
   GlobalMaterialOwnerRuntime,
   GlobalMaterialRoots,

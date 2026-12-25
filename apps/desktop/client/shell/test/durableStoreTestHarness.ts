@@ -6,7 +6,7 @@ import {
   defaultDurableStoreClock,
   DurableRunStoreHandle,
   openStoreBase,
-} from '../main/core/storeRuntimeCore';
+} from '@closure/shell-core/core/storeRuntimeCore';
 
 // better-sqlite3 ABI gate（mirror arcSummaryRepository.test.ts）：plain-Node vitest 下
 // native addon 装载失败时整族 skip 而非假红；Electron-as-Node 真跑自然放行：

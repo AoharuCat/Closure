@@ -3,11 +3,15 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
  * Project tool handlers — project_meta, project_structured_read, memory_query, memory_update, skill
  */
 import { existsSync, lstatSync, promises as fsPromises, readFileSync } from 'node:fs';
-import { atomicWriteFileAsync, existsAsync, readTextOrNullAsync } from '../../fs/asyncAtomicFs';
+import {
+  atomicWriteFileAsync,
+  existsAsync,
+  readTextOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import * as yaml from 'yaml';
-import { assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
-import { notifyUI } from '../../core/toolNotify';
+import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import type { ToolHandler } from './types';
 import { effectApplied, effectNoOp } from './effectEvidence';
 import {
@@ -23,25 +27,25 @@ import {
 } from '@closure/shared-contracts';
 import { loadProject, saveProject } from '../../sync';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
 import {
   assertProjectLockHeld,
   isProjectLockHeld,
   withProjectLock,
-} from '../../fs/projectWriteLock';
+} from '@closure/storage-engine/fs/projectWriteLock';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { resolveBoundedAuthorConstraint } from './authorReferenceRead';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   collectProjectAdultIsolationScope,
   valueContainsAdultSignal,

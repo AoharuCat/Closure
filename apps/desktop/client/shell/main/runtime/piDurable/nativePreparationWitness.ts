@@ -14,7 +14,7 @@ import { cliObservedBudgetSchema } from '@closure/shared-contracts';
 import { isPlainObject, readRunBudgetFromBindingJson } from './runBudget';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import type { ClosurePiAuthority } from './authority';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { PiNativePhysicalModelOperands } from '@closure/shared-contracts';
 import type { NativeToolImageCarrierDelivery } from './nativeToolImageDelivery';
 import { realKeyIdOf } from './providerIdentity';

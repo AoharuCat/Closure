@@ -14,7 +14,7 @@ import { INVOCATION_CARRIER_KEY } from '@closure/shared-contracts/server';
 import { setGenerationUsageSink } from '@closure/model-protocols';
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
 }));
 vi.mock('../../main/ipc/clientIdentity', () => ({
@@ -28,15 +28,15 @@ vi.mock('../../main/runtime/piDurable/nativeOneShotRouting', () => ({
     throw new Error('recursive native routing forbidden');
   },
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
-import { _resetBreakerForTest } from '../../main/ipc/circuitBreaker';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 import {
   _setGatewayRetryPolicyForTest,
   runWithModelRetryObserver,
-} from '../../main/model/modelRetryContext';
+} from '@closure/shell-core/model/modelRetryContext';
 import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
 import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
 import {
@@ -54,7 +54,7 @@ import {
   type NativeModelBudgetReceipt,
 } from '../../main/runtime/piDurable/nativeModelBudget';
 import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { PiCompactionTracker } from '../../main/runtime/piDurable/compaction';
 import { rmBestEffort } from './piDurableFixture';
 

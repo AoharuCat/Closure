@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { ARTIFACT_FILES, ARTIFACT_ID, MODEL, REVISION } from './catalog';
+import {
+  ARTIFACT_FILES,
+  ARTIFACT_ID,
+  MODEL,
+  REVISION,
+} from '@closure/storage-engine/model/localEmbedding/catalog';
 import {
   LocalEmbeddingError,
   type EmbeddingInput,

@@ -20,7 +20,7 @@ import {
   verifyGoogleWire,
   googlePromptPriceBand,
 } from './googleNative';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { PiNativePhysicalModelOperands, Json } from '@closure/shared-contracts';
 import {
   getCurrentTools,
@@ -63,7 +63,7 @@ import { assertImageTargetKnown, resolveImageParts } from '../../ipc/agentImageP
 import { imageContentToGenerationPart } from './nativeGenerationTransport';
 import { PI_NATIVE_IMAGE_REFERENCE_MIME } from '@closure/shared-contracts';
 import { nativeToolImageDeliveries, nativeWireImageHashes } from './nativeToolImageDelivery';
-import { UNBOUNDED_SYSTEM_FETCH } from '../../net/llmSystemFetch';
+import { UNBOUNDED_SYSTEM_FETCH } from '@closure/shell-core/net/llmSystemFetch';
 import { isLocalLoopbackProviderUrl } from '../../model/localRuntimeProbe';
 import type {
   TavernCarrierCallOptions,

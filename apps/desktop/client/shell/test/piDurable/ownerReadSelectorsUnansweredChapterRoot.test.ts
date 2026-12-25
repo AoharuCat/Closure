@@ -27,10 +27,10 @@ const resolverState = vi.hoisted(() => ({
     | undefined,
 }));
 
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -69,7 +69,7 @@ import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway'
 import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import { THREE_TOOL_ERROR_ROUNDS } from '../../main/runtime/piDurable/toolErrorRounds';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';

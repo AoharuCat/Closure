@@ -5,7 +5,11 @@ import {
   type EffectiveRatingTrackDecision,
 } from '@closure/shared-contracts';
 import type { IpcSandboxPolicy } from '@closure/shared-contracts/ipc/channelRegistry';
-import { assertSafePath, assertStrictlyInside, assertWritableSafePath } from '../core/pathGuard';
+import {
+  assertSafePath,
+  assertStrictlyInside,
+  assertWritableSafePath,
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
@@ -14,7 +18,7 @@ import {
   resolveProjectEffectiveRatingTrack,
   type ResolveMainProjectRatingTrackOptions,
   type ShowcaseTargetObject,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isMainProcessInternalEvent,
   registerGuardedIpc,
@@ -28,8 +32,11 @@ import {
 import {
   SecurityMiddlewareError,
   type MainRatingTrackResolver,
-} from './securityAndScopeMiddleware';
-import { assertNoSecretLeakInDto, type DtoLeakCheckOptions } from './strictSecretVault';
+} from '@closure/shell-core/security/securityAndScopeMiddleware';
+import {
+  assertNoSecretLeakInDto,
+  type DtoLeakCheckOptions,
+} from '@closure/shell-core/security/strictSecretVault';
 
 export const DOMAIN_ACTION_GATE_ORDER = Object.freeze([
   'frame',
@@ -377,7 +384,9 @@ export async function executeDomainAction<TArgs extends unknown[], TResult>(
   let result: TResult;
   if (typeof lockTarget === 'string' && lockTarget.trim().length > 0) {
     emit('projectLock', 'pass', lockTarget);
-    const lockRunner = options.withLock ?? (await import('../fs/projectWriteLock')).withProjectLock;
+    const lockRunner =
+      options.withLock ??
+      (await import('@closure/storage-engine/fs/projectWriteLock')).withProjectLock;
     result = await lockRunner(lockTarget, runHandler);
   } else if (options.projectLock === true) {
     emit('projectLock', 'deny', 'missing-project-lock-target');

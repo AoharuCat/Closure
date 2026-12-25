@@ -7,7 +7,7 @@ import {
   type RetrySleepFn,
 } from '@closure/model-protocols';
 import { classifyModelRetryReasonCode, type CliTurnCallbacks } from '@closure/shared-contracts';
-import { notifyModelRetryEvent } from '../../model/modelRetryContext';
+import { notifyModelRetryEvent } from '@closure/shell-core/model/modelRetryContext';
 import {
   ACP_RETRYABLE_SILENT_ERROR_CODES,
   AntigravityAcpSilentError,

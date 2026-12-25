@@ -16,9 +16,9 @@ import type {
 } from '@closure/shared-contracts';
 import { WORKSPACE_DIRECTORY_NAME } from '../../../../../packages/shared-contracts/src/contracts/workspace-paths';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb } from '../main/db';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registerImageStudioIpc } from '../main/ipc/imageStudioIpc';
 import { closeDialogueHostsForProject } from '../main/runtime/piDurable/dialogueHostRegistry';
 import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
@@ -26,11 +26,11 @@ import {
   reviewImageOperationPixels,
   reviewImageOperationPixelsForOperation,
 } from '../main/imageStudio/imageOperationReview';
-import { isProjectLockHeld } from '../main/fs/projectWriteLock';
+import { isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 import type { StudioStorePorts } from '../main/imageStudio/store';
 import { prepareOriginalVisionImage, prepareVisionImage } from '../main/research/visionAnalysis';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
-import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   installAgentImagePartsCore,
   __setAgentImagePartsCoreForTest,
@@ -84,14 +84,14 @@ vi.mock('electron', () => ({
   },
   net: { fetch: (...args: Parameters<typeof globalThis.fetch>) => globalThis.fetch(...args) },
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => structuredClone(h.config),
 }));
 vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectDir: () => h.root,
   getSenderWatchedProjectAssociation: () => h.association,
 }));
-vi.mock('../main/core/toolNotify', () => ({
+vi.mock('@closure/shell-core/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));

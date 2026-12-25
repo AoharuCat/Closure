@@ -6,8 +6,8 @@ import {
   type PublishWorldGenerationRequest,
 } from '@closure/shared-contracts';
 import type { WorkflowRuntime } from '@closure/desktop-agent';
-import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
-import { projectWriteKey } from '../../fs/projectWriteLock';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 
 export function createWorldBackfillPorts(getRuntime: () => WorkflowRuntime) {
   const plannedBackfillProjectsByEpisode = new Map<string, Set<string>>();
@@ -17,7 +17,7 @@ export function createWorldBackfillPorts(getRuntime: () => WorkflowRuntime) {
     const resolvedDir = resolvePath(rawProjectPath);
     const [{ getProject, SHOWCASE_SANDBOX_PROJECT_ID }, { planWorldBackfillGaps }] =
       await Promise.all([
-        import('../../db/projectRepository'),
+        import('@closure/storage-engine/db/projectRepository'),
         import('../../db/worldStateBackfill'),
       ]);
     const proj = getProject(resolvedDir);
@@ -65,7 +65,7 @@ export function createWorldBackfillPorts(getRuntime: () => WorkflowRuntime) {
       { readEpisodeProse },
       { publishWorldGenerationForBackfill },
     ] = await Promise.all([
-      import('../../db/projectRepository'),
+      import('@closure/storage-engine/db/projectRepository'),
       import('../../db/worldStateBackfill'),
       import('../toolHandlers/worldStateHandlers'),
     ]);

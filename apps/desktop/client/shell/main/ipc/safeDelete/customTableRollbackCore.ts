@@ -9,7 +9,7 @@ import {
   type CustomWorldTableDef,
   type TableMutationViolation,
 } from '@closure/shared-contracts';
-import { getDb } from '../../db';
+import { getDb } from '@closure/storage-engine/db';
 import { isPlainRecord } from './typesAndSchemas';
 
 export interface CustomDeltaRowWithRowid extends Record<string, unknown> {

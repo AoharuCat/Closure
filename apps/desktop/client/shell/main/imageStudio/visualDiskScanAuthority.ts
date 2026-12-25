@@ -17,8 +17,8 @@ import {
   type VisualAssetRecord,
   type VisualContentRail,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
-import * as projectRepositoryMod from '../db/projectRepository';
+import { getDb } from '@closure/storage-engine/db';
+import * as projectRepositoryMod from '@closure/storage-engine/db/projectRepository';
 import type {
   ManuscriptBookDistributionProfile,
   ManuscriptExportScope,
@@ -28,8 +28,8 @@ import type {
   VisualExportBindingAssetInput,
   VisualExportProjectBindings,
 } from '../fs/manuscriptExportVisuals';
-import { assertStrictlyInside, assertWithinProject } from '../core/pathGuard';
-import * as showcasePolicyMod from '../core/showcaseExecutionPolicy';
+import { assertStrictlyInside, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import * as showcasePolicyMod from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 export interface VisualAssetPathAuthorityState {
   readonly assetId: string;

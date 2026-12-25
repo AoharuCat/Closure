@@ -16,13 +16,13 @@ import {
   type TavernProjectBinding,
   type TavernSandboxPanelBounds,
 } from '@closure/shared-contracts';
-import { DEFAULT_PROJECT_GITIGNORE } from '../../main/fs/localHistory';
+import { DEFAULT_PROJECT_GITIGNORE } from '@closure/storage-engine/fs/localHistory';
 import { COPY_EXCLUDED_PATHS } from '../../main/ipc/projectLifecycle';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   registerShowcaseSenderProjectResolver,
-} from '../../main/core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   notifyTavernActiveProjectChanged,
   registerTavernCompatIpc,

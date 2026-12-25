@@ -1,13 +1,13 @@
 import type { NarrativeReadScope } from '../db/narrativeReadQualification';
 import type { SdkNwmSettingsErrorCode } from '@closure/shared-contracts';
-import { getDb } from '../db';
-import { resolveAuthoritativeProjectId } from '../db/projectDatabase';
-import { SdkNwmApplicationError } from './configuration';
-import { assertSdkNwmGenerationActive } from './generationRepository';
+import { getDb } from '@closure/storage-engine/db';
+import { resolveAuthoritativeProjectId } from '@closure/storage-engine/db/projectDatabase';
+import { SdkNwmApplicationError } from '@closure/storage-engine/graphRag/configuration';
+import { assertSdkNwmGenerationActive } from '@closure/storage-engine/graphRag/generationRepository';
 import { retrieveSdkNwmEvidence, type SdkNwmRetrievalSelection } from './retrieval';
 import { tryQueryThreeWayProjectRetrieval } from './threeWayProductionBridge';
-import type { ThreeWayPovContext } from './threeWayGenCache';
-import type { ThreeWayRetrievalResult } from './threeWayRetrieval';
+import type { ThreeWayPovContext } from '@closure/storage-engine/graphRag/threeWayGenCache';
+import type { ThreeWayRetrievalResult } from '@closure/storage-engine/graphRag/threeWayRetrieval';
 
 export function deriveThreeWayPovContextFromScope(
   context: NarrativeReadScope['context'] | undefined,

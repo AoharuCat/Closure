@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'Outline Test' } })),
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn() }),
 }));
 

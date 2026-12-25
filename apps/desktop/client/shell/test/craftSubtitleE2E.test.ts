@@ -70,9 +70,9 @@ import {
 import { boot, mainFrame } from './piDurable/globalMaterialOwnerFixture';
 import { insertCraftTerm } from '../main/db/closureCraftTermRepository';
 import { getCraftCard, listCraftCards } from '../main/db/closureCraftCardRepository';
-import { getCraftDistillLedger } from '../main/db/closureCraftDistillRepository';
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { getCraftDistillLedger } from '@closure/storage-engine/db/closureCraftDistillRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
 
 // better-sqlite3 ABI gate（mirror craftDistillPipeline.test.ts）：plain-Node vitest 下 skip。

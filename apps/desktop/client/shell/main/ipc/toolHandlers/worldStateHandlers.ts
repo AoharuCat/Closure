@@ -15,7 +15,7 @@ import {
 } from '../../db/narrativeReadQualification';
 import { readQualifiedActualWorld } from '../../characterGraph/qualifiedActualWorldRead';
 export { readQualifiedActualWorld };
-import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { qualifySource } from '../../fs/sourceObserver';
 import {
   assertSourceUpdateAnnotationPublication,
@@ -86,8 +86,8 @@ import {
   narrativeAssertionFromPublication,
   projectNarrativeState,
 } from '@closure/shared-contracts/agent-tools';
-import { getProject } from '../../db/projectRepository';
-import { getDb, isDbOpen } from '../../db/index';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import {
   assertWorldSliceAdmissibleForEpisode,
   insertWorldSlice,
@@ -104,12 +104,12 @@ import {
   readWorldSourceProjection,
   resolveWorldSubjectIdentity,
 } from '../../db/worldStateRepository';
-import { sendWorldChanged } from '../../core/worldNotify';
+import { sendWorldChanged } from '@closure/shell-core/core/worldNotify';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { syncUndercurrentSupersessionWithAmendments } from '../../db/worldSimV2Repository';
 import { handlePostWorldGenerationPublishWorldSimV2 } from '../worldSimV2Ipc';
 import {
@@ -119,9 +119,9 @@ import {
   projectCustomWorldTableAtStoryTime,
   summarizeCustomWorldTablesForRadar,
   upsertCustomWorldTable,
-} from '../../db/worldCustomTablesRepository';
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import { materializeChapterSummaryCore } from '../../db/worldStateMaterialize';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import type { ToolExecuteResponse, ToolHandler } from './types';
 import {
   worldFieldEvidenceProjectionSchema,
@@ -133,14 +133,14 @@ import {
   nativeChapterWorldSource,
 } from '../../runtime/nativeChapterSourceReceipt';
 import { effectApplied, effectNoOp } from './effectEvidence';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   collectProjectAdultIsolationScope,
   resolveCreativeFieldAllowAdult,
   valueContainsAdultSignal,
 } from './creativeFieldDualTrackGuard';
 import { readRippleSourceChange } from '../../db/rippleSourceRead';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   narrativeReadUsage,
   narrativeSourceCount,
@@ -2603,9 +2603,11 @@ export const worldTableQueryHandler: ToolHandler = async (ctx) => {
 
   try {
     const { isShowcaseSandboxTarget, resolveProjectEffectiveRatingTrack } = await import(
-      '../../core/showcaseExecutionPolicy'
+      '@closure/shell-core/core/showcaseExecutionPolicy'
     );
-    const { stripRestrictedTextBlocks } = await import('../../core/restrictedBlockSanitizer');
+    const { stripRestrictedTextBlocks } = await import(
+      '@closure/shell-core/core/restrictedBlockSanitizer'
+    );
     const { collectAdultAssetCardIds } = await import('../worldIpc');
     const allowAdult =
       !isShowcaseSandboxTarget({ projectId, projectDir }) &&
@@ -2781,7 +2783,9 @@ export const worldSimReadHandler: ToolHandler = async ({ params, projectDir, rea
   let allowColdStartZeroChapter = false;
   if (!readContext || (readContext.h.kind === 'unavailable' && !isSourceChanged)) {
     try {
-      const { readReadContextProjectFacts } = await import('../../fs/readContextProjectFacts');
+      const { readReadContextProjectFacts } = await import(
+        '@closure/storage-engine/fs/readContextProjectFacts'
+      );
       const facts = readReadContextProjectFacts(projectDir);
       allowColdStartZeroChapter = !facts?.novelChapters || facts.novelChapters.length === 0;
     } catch {
@@ -2863,9 +2867,11 @@ export const worldSimReadHandler: ToolHandler = async ({ params, projectDir, rea
 
     const { readWorldSimSnapshotForAgent } = await import('../worldSimV2Ipc');
     const { isShowcaseSandboxTarget, resolveProjectEffectiveRatingTrack } = await import(
-      '../../core/showcaseExecutionPolicy'
+      '@closure/shell-core/core/showcaseExecutionPolicy'
     );
-    const { stripRestrictedTextBlocks } = await import('../../core/restrictedBlockSanitizer');
+    const { stripRestrictedTextBlocks } = await import(
+      '@closure/shell-core/core/restrictedBlockSanitizer'
+    );
     const snap = readWorldSimSnapshotForAgent(projectDir, {
       ...(effectiveEpisodeId ? { episodeId: effectiveEpisodeId } : {}),
       limit: requestedLimit,

@@ -1,12 +1,12 @@
 import { constants as fsConstants } from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   formatModelAdmissionErrorCode,
   isAllowedModelAdmissionReason,
   isSafeModelAdmissionErrorCode,
-} from '../../core/modelAdmissionCodes';
+} from '@closure/shell-core/core/modelAdmissionCodes';
 
 export interface SafeCliErrorLogFields {
   readonly errorCode: string;

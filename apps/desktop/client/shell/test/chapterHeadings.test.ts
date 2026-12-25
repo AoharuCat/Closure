@@ -5,7 +5,7 @@ import {
   chapterRangeLabel,
   chapterShortLabel,
   joinChapterShortLabels,
-} from '../main/db/chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 
 // ── 章标真值单源（db/chapterHeadings）——F19 index+1 算术错位；零序号算术红线 ──
 

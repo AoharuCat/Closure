@@ -41,7 +41,7 @@ function isFiniteNonNegativeInt(value: unknown): value is number {
 }
 
 /** §5h.2/§5i 统一损坏判据的共享原子：JSON 值是否为可持有 runBudget 块的对象。 */
-import { isPlainObject } from '../../core/piDurableLeafErrors';
+import { isPlainObject } from '@closure/shell-core/core/piDurableLeafErrors';
 export { isPlainObject };
 
 /** 冻结绑定块的 typed 有界读取（binding_json.runBudget / 恢复窗回读共用）。 */

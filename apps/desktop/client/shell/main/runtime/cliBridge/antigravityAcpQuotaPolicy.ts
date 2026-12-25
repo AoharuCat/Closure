@@ -6,7 +6,7 @@ import {
   normalizeBooleanPreference,
   parseFlatYaml,
 } from '@closure/shared-contracts';
-import { resolveClosureConfigDir } from '../../bootstrap/closureUserDirs';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import {
   AntigravityAcpContextResetError,
   AntigravityAcpInputTransferError,

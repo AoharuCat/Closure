@@ -31,12 +31,12 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   }),
   ModelResolutionError: class ModelResolutionError extends Error {},
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -95,7 +95,7 @@ afterEach(async () => {
   __setNativeRoutingPortsForTest(undefined);
   setTaskSlotResolver(undefined);
   _setModelConfigDirForTest(null);
-  const { closeDb } = await import('../main/db/index');
+  const { closeDb } = await import('@closure/storage-engine/db');
   closeDb();
   revokePath(fixture.home);
   rmBestEffort(fixture.home);

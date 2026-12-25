@@ -35,7 +35,7 @@ import {
   commitChapterWriteUnlocked,
   computeChapterContentHash,
 } from '../main/fs/chapterCommitKernel';
-import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
+import { closeProjectSqliteDatabase } from '@closure/storage-engine/db/projectDatabase';
 
 const tempRoots: string[] = [];
 

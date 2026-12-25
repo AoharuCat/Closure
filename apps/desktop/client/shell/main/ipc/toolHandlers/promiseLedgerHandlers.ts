@@ -56,17 +56,17 @@ import {
   type PromiseRegistry,
 } from '@closure/shared-contracts';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
 import { applyNativeCreativeField } from './nativeCreativeFieldApply';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,

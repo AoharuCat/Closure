@@ -27,14 +27,14 @@ vi.mock('node:dns', () => ({
   promises: { lookup: async () => [{ address: '8.8.8.8', family: 4 }] },
 }));
 vi.mock('node:dns/promises', () => ({ lookup: async () => [{ address: '8.8.8.8', family: 4 }] }));
-vi.mock('../main/logger', () => ({ getLogger: () => logger }));
-vi.mock('../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => logger }));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   getModelDir: () => 'unused-test-profile',
   encrypt: (v: string) => v,
   decrypt: (v: string) => v,
 }));
 
-import { createSearchResultCache, EngineGate } from '../main/research/netGuard';
+import { createSearchResultCache, EngineGate } from '@closure/shell-core/research/netGuard';
 import { createSearchBoostRunBounds, searchBoostHttp } from '../main/research/searchBoostTransport';
 import {
   createXPipeline,

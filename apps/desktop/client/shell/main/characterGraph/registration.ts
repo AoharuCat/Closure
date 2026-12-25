@@ -6,13 +6,13 @@ import {
 } from '@closure/shared-contracts';
 import { defineDomainAction } from '../security/domainAction';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import {
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { installNativeCharacterGraph } from '../runtime/piDurable/dialogueHostRegistry';
 import './nativeOwner';
 import type {

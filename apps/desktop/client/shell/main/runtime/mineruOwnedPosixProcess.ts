@@ -17,7 +17,7 @@ import {
   terminateProcessTree,
   type ProcessKillFn,
 } from '@closure/shared-contracts';
-import { activeChildGroups } from '../platform/activeChildGroups';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import type { OwnedWindowsLaunch, OwnedWindowsProcess } from './ownedWindowsProcess';
 
 export type OwnedPosixLaunch = OwnedWindowsLaunch;

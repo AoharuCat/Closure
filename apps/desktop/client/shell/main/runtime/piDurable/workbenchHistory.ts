@@ -5,7 +5,7 @@ import type {
   WorkbenchHistoryMigration,
 } from '@closure/shared-contracts';
 import { resolveWorkbenchDraftAllowAdult } from '../../ipc/dualTrackShellHelpers';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { WorkbenchDraftStore } from './workbenchDrafts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 export type { WorkbenchHistoryMigration } from '@closure/shared-contracts';

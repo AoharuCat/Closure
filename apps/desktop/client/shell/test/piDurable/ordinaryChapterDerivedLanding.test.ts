@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', async () => {
+vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
   return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
 });
@@ -78,8 +78,8 @@ import {
 import { _setAuthorProfilePathForTest } from '../../../../agent/src/runtime/workflow';
 import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb, getDb } from '../../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   insertWorldSlice,
   latestPublishedWorldGeneration,
@@ -92,11 +92,11 @@ import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { readCurrentChapterReview } from '../../main/runtime/piDurable/currentChapterReview';
 import { materializeChapterSummaryCore } from '../../main/db/worldStateMaterialize';
-import { withWorkbenchWriteGuard } from '../../main/core/workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
 const roots: string[] = [],
   aborts: AbortController[] = [];
 afterEach(async () => {

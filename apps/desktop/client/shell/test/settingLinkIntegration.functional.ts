@@ -61,7 +61,9 @@ async function main() {
       assert.equal(result.empty.status, 'unverified');
       assert.match(result.empty.reason, /witness-missing/);
       const Database = (await import('better-sqlite3')).default;
-      const { readSettingLinkSource } = await import('../main/db/settingLinkSource');
+      const { readSettingLinkSource } = await import(
+        '@closure/storage-engine/db/settingLinkSource'
+      );
       const sql = new Database(state.database, { readonly: true, fileMustExist: true });
       try {
         const zero = readSettingLinkSource(sql, a, zeroFile, state.projectId);
@@ -131,8 +133,8 @@ async function main() {
     const { createRecipe, describeEmbeddingRecipe } = await import(
       '../main/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/core/localResources');
-    const { vectorDigest } = await import('../main/db/vectorStore');
+    const { createLocalResources } = await import('@closure/shell-core/core/localResources');
+    const { vectorDigest } = await import('@closure/storage-engine/db/vectorStore');
     const recipe = createRecipe({
       mode: 'local',
       selectionRevision: 'sg-numeric',
@@ -170,21 +172,23 @@ async function main() {
         };
       },
     };
-    const dbModule = await import('../main/db/index');
-    const registry = await import('../main/db/projectRepository');
+    const dbModule = await import('@closure/storage-engine/db');
+    const registry = await import('@closure/storage-engine/db/projectRepository');
     const local = await import('../main/sync');
     const contracts = await import('@closure/shared-contracts');
     const settings = await import('../main/db/settingMdIndexer');
     const cards = await import('../main/db/assetCardsIndexer');
     const vectors = await import('../main/db/vectorIntegration');
     const qualification = await import('../main/db/settingLinkQualification');
-    const pure = await import('../main/db/settingLinks');
+    const pure = await import('@closure/storage-engine/db/settingLinks');
     const relations = await import('../main/db/relationIndexer');
-    const linkSource = await import('../main/db/settingLinkSource');
-    const { SqliteVecVectorStore } = await import('../main/db/sqliteVecVectorStore');
-    const { vectorPayloadKey } = await import('../main/db/vectorStore');
+    const linkSource = await import('@closure/storage-engine/db/settingLinkSource');
+    const { SqliteVecVectorStore } = await import(
+      '@closure/storage-engine/db/sqliteVecVectorStore'
+    );
+    const { vectorPayloadKey } = await import('@closure/storage-engine/db/vectorStore');
     const { queryRelationsHandler } = await import('../main/ipc/toolHandlers/closureHandlers');
-    const { allowPath } = await import('../main/core/pathGuard');
+    const { allowPath } = await import('@closure/shell-core/core/pathGuard');
     const { settingLinkNativeScope } = await import('./settingLinkNativeScope');
     const db = dbModule.getDb();
     for (const directory of [a, b]) {

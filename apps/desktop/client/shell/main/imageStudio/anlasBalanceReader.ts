@@ -1,6 +1,6 @@
 import type { ModelConfig, VisualProviderEngine } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
-import { systemFetch } from '../net/systemFetch';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { systemFetch } from '@closure/shell-core/net/systemFetch';
 import {
   recordVerifiedNovelAiSubscription,
   type VerifiedNovelAiSubscription,

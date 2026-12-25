@@ -43,11 +43,14 @@ vi.mock('../main/db/vectorIntegration', async (importOriginal) => {
 });
 
 import { searchClosure, ALLOWED_CHAPTER_IDS_MAX } from '../main/db/closureRetrieval';
-import { RetrievalQuerySession } from '../main/db/retrievalQuerySession';
+import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { rerankCandidates } from '../main/db/closureRerank';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   ensureLegacyVecTables,
   setSyntheticQueryEmbedder,

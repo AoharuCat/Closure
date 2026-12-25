@@ -26,9 +26,9 @@ import {
 } from '../../main/db/materialIndexer';
 import { deleteMaterialRows, withMaterialResourceAdmission } from '../../main/db/materialIndexer';
 import { createMaterialIpcHandlers } from '../../main/ipc/materialIpc';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { closeDb, getDb } from '../../main/db';
-import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import { boot, fixture, mainFrame, readDb, mutateDb } from './globalMaterialOwnerFixture';
 import type { GlobalMaterialOwnerRuntime } from '../../main/runtime/piDurable/globalMaterialOwner';
 import { openGlobalMaterialOwner } from '../../main/runtime/piDurable/globalMaterialOwner';

@@ -7,7 +7,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   safeStorage: { isEncryptionAvailable: () => false },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -22,7 +22,7 @@ import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost'
 import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
 import { finiteHttpModelResolver } from './piDurable/finiteModelResolver';
 import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
-import { sealProjectWritesForRestore } from '../main/fs/projectWriteLock';
+import { sealProjectWritesForRestore } from '@closure/storage-engine/fs/projectWriteLock';
 const model = { keyId: 'restore-test', modelId: 'bounded' };
 function fixture() {
   const temp = path.resolve(process.env.TEMP!);

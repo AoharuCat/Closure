@@ -8,12 +8,12 @@ import {
   isMacosSystemRootSymlinkAlias,
   normalizeScopePathForCompare,
   type CaseSensitivityProbeDeps,
-} from '../platform/macosPath';
+} from '@closure/shell-core/platform/macosPath';
 import {
   MINERU_SUPPORTED_LOCAL_VERSIONS,
   type MineruSupportedLocalVersion,
 } from './mineruProtocol';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 type MineruInventoryEntry = 'manifest-entry' | 'directory' | 'file';
 // Only preparation supplies this synchronous observer; provisioning stays unchanged.

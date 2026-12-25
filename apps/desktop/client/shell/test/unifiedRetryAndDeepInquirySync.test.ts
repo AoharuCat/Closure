@@ -9,12 +9,15 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.TEMP ?? os.tmpdir(), isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { notifyModelRetryEvent, runWithModelRetryObserver } from '../main/model/modelRetryContext';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import {
+  notifyModelRetryEvent,
+  runWithModelRetryObserver,
+} from '@closure/shell-core/model/modelRetryContext';
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,

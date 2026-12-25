@@ -5,7 +5,7 @@ import type {
   CardTemporalStateResult,
 } from '@closure/shared-contracts';
 import type { GraphEvidence } from '@closure/shared-contracts/contracts/character-graph';
-import { getDb } from '../db';
+import { getDb } from '@closure/storage-engine/db';
 import { readQualifiedActualWorld } from './qualifiedActualWorldRead';
 import type { CharacterGraphContext, GraphWorkBudget } from './context';
 import { graphContextKey } from './context';

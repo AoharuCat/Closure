@@ -8,16 +8,22 @@
 
 import * as electron from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
+import path from 'node:path';
 import { getAppVersion } from '../appVersion';
-import { registerFrameGuardPort } from '../core/frameGuardPort';
+import { registerFrameGuardPort } from '@closure/shell-core/core/frameGuardPort';
+import { registerHostElectronNetApis } from '@closure/shell-core/core/hostNetPort';
 import {
   createNodeFallbackHostPathsPort,
   registerHostPathsPort,
   type HostAppPathName,
   type HostUtilityProcessFactory,
-} from '../core/hostPathsPort';
-import { registerMediaHostPort } from '../core/mediaHostPort';
-import { registerNotifyUiPort } from '../core/notifyUiPort';
+} from '@closure/shell-core/core/hostPathsPort';
+import { registerMediaHostPort } from '@closure/shell-core/core/mediaHostPort';
+import {
+  registerNotifyUiPort,
+  type NotifyUiScopeFilter,
+} from '@closure/shell-core/core/notifyUiPort';
+import { resolveSenderActiveProjectScope } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
 import { renderPdfViaHiddenElectronWindow } from '../platform/electronPdfRenderer';
 import { createElectronHostPlatformAdapter } from '../platform/electronUiBindings';
@@ -94,9 +100,39 @@ function createElectronHostPathsPort() {
   };
 }
 
+function normalizeNotifyComparePath(p: string): string {
+  return path.resolve(p).replace(/\\/g, '/').toLowerCase();
+}
+
+function shouldDeliverToWindow(win: electron.BrowserWindow, filter?: NotifyUiScopeFilter): boolean {
+  if (!win || win.isDestroyed?.() || !win.webContents || win.webContents.isDestroyed?.()) {
+    return false;
+  }
+  if (!filter) return true;
+  if (filter.scope === 'global' || typeof win.webContents.id !== 'number') return true;
+  const targetProjectId = typeof filter.projectId === 'string' ? filter.projectId.trim() : '';
+  const targetProjectPath = typeof filter.projectPath === 'string' ? filter.projectPath.trim() : '';
+  if (!targetProjectId && !targetProjectPath) return true;
+  let active: ReturnType<typeof resolveSenderActiveProjectScope>;
+  try {
+    active = resolveSenderActiveProjectScope(win.webContents.id);
+  } catch {
+    return true;
+  }
+  if (!active) return true;
+  if (targetProjectId && (!active.projectId || active.projectId !== targetProjectId)) return false;
+  if (
+    targetProjectPath &&
+    normalizeNotifyComparePath(active.watchedDir) !== normalizeNotifyComparePath(targetProjectPath)
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function createElectronNotifyUiPort() {
   return {
-    broadcast(channel: string, payload: unknown) {
+    broadcast(channel: string, payload: unknown, filter?: NotifyUiScopeFilter) {
       let sent = 0;
       let failed = 0;
       const BrowserWindow = safeOpt(() => electron.BrowserWindow);
@@ -105,10 +141,9 @@ function createElectronNotifyUiPort() {
       }
       for (const win of BrowserWindow.getAllWindows()) {
         try {
-          if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
-            win.webContents.send(channel, payload);
-            sent += 1;
-          }
+          if (!shouldDeliverToWindow(win, filter)) continue;
+          win.webContents.send(channel, payload);
+          sent += 1;
         } catch {
           failed += 1;
         }
@@ -196,6 +231,11 @@ export function registerElectronHostPorts(): void {
   registerNotifyUiPort(createElectronNotifyUiPort());
   registerMediaHostPort(createElectronMediaHostPort());
   registerFrameGuardPort(createElectronFrameGuardPort());
+  registerHostElectronNetApis(() => ({
+    app: safeOpt(() => electron.app) as never,
+    session: safeOpt(() => electron.session) as never,
+    net: safeOpt(() => electron.net) as never,
+  }));
 }
 
 /** Test-only reset seam allowing repeated registration across isolated suites. */

@@ -24,7 +24,7 @@ import {
   deconModelOverridesSchema,
   isDeconStyleOnlyDimensions,
 } from '@closure/shared-contracts';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import {
   derivedRelPathForMaterial,
   getGlobalMaterialsRoot,
@@ -38,9 +38,9 @@ import {
   updateDeconJobBudget,
   updateDeconJobStatus,
   upsertDeconJob,
-} from '../db/closure-decon';
-import { getDb } from '../db/index';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/closure-decon';
+import { getDb } from '@closure/storage-engine/db';
+import { getLogger } from '@closure/shell-core/logger';
 import { isDeconPipelineInflight } from './deconInflight';
 import { validateDeconDimensions } from './deconBudget';
 import { normalizeAndPinDeconScope } from './deconScope';

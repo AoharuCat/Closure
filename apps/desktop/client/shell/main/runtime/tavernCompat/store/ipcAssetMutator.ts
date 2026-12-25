@@ -25,7 +25,7 @@ import { assessPluginOverlap } from '../sandbox';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import type { TavernAssetStore } from './assetStore';
 import {
   readProjectTavernBinding,
@@ -76,7 +76,7 @@ export async function persistSandboxPresetOverrides(
   const lockRunner: NonNullable<WriteProjectTavernBindingOptions['withLock']> = explicitLock
     ? explicitLock
     : async (dir, op) => {
-        const { withProjectLock } = await import('../../../fs/projectWriteLock');
+        const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
         return withProjectLock(dir, op, { allowReentrant: true });
       };
 

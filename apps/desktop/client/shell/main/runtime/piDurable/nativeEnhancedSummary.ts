@@ -4,7 +4,10 @@ import type {
   PiNativeLiveToolOccurrence,
   PiNativeOperationRef,
 } from '@closure/shared-contracts';
-import type { DocSummaryNativeContext, DocSummaryTarget } from '../../db/docSummaryNativeRoute';
+import type {
+  DocSummaryNativeContext,
+  DocSummaryTarget,
+} from '@closure/storage-engine/db/docSummaryNativeRoute';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import { nativeDecisionIdentity } from './nativeDecisionIdentity';
 

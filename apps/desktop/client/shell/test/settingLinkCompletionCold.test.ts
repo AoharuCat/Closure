@@ -38,10 +38,12 @@ it('readonly qualification recovers exact zero nonzero and unprocessed documents
     // Ordinary suite discovery provisions its own original-producer fixture.
     const { createEmptyProjectDocument, saveProject } = await import('../main/sync');
     const { assetCardsSchema } = await import('@closure/shared-contracts');
-    const { getDb, closeDb } = await import('../main/db/index');
+    const { getDb, closeDb } = await import('@closure/storage-engine/db');
     closeWriter = closeDb;
-    const { ensureProject, getProject } = await import('../main/db/projectRepository');
-    const { allowPath } = await import('../main/core/pathGuard');
+    const { ensureProject, getProject } = await import(
+      '@closure/storage-engine/db/projectRepository'
+    );
+    const { allowPath } = await import('@closure/shell-core/core/pathGuard');
     root = mkdtempSync(path.join(tmpdir(), 'f6-cold-'));
     const project = path.join(root, 'work');
     mkdirSync(path.join(project, 'settings'), { recursive: true });

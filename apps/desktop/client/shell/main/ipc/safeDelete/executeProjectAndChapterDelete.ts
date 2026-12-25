@@ -15,16 +15,20 @@ import {
   getWritableProjectRoots,
   isSafePath,
   normalizeProjectKey,
-} from '../../core/pathGuard';
-import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
-import { getDb } from '../../db';
-import { existsAsync, lstatOrNullAsync, removeIfExistsAsync } from '../../fs/asyncAtomicFs';
+} from '@closure/shell-core/core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getDb } from '@closure/storage-engine/db';
+import {
+  existsAsync,
+  lstatOrNullAsync,
+  removeIfExistsAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import {
   deleteSwipesForChapter,
   getExistingChapterSwipesRelativePath,
-} from '../../fs/chapterSwipesStore';
+} from '@closure/storage-engine/fs/chapterSwipesStore';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { emitRuntimeIncident } from '../../observability/incidentSink';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
 import { loadProject } from '../../sync';
 import {
   collectChapterLintArtifactRelPaths,

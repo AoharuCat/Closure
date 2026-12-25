@@ -70,7 +70,7 @@ import {
   webFetchCleanForInquiry,
   webSearchForInquiry,
 } from './searchAcquireTools';
-import { extractSearchFocusAnchors } from './searchQueryFocus';
+import { extractSearchFocusAnchors } from '@closure/shell-core/runtime/deepInquiry/searchQueryFocus';
 import {
   createSisterStreamSanitizer,
   parseSisterToolCalls,
@@ -81,9 +81,9 @@ export { parseSisterToolCalls, type SisterToolCallRequest } from './sisterStream
 import { stripWebBoilerplateTail, truncateUtf8WithNotice } from './sisterPromptUtf8';
 import { getDeepInquiryStore, isDeepInquiryStoreOpen } from './sqliteStore';
 import { existsSync, realpathSync } from 'node:fs';
-import { getDb, isDbOpen } from '../../db';
-import { getProject, listProjects } from '../../db/projectRepository';
-import { getLogger } from '../../logger';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
+import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
 import * as wikiSites from '../../research/wikiSites';
 import {
   collectProjectAdultMaterialRelKeys,
@@ -91,7 +91,7 @@ import {
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   clampMarkdownToR52Limit,
   persistSisterCardIfStoreOpen,

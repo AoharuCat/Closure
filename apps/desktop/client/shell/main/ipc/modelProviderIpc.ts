@@ -10,8 +10,8 @@ import type {
   RemoteModel,
 } from '@closure/shared-contracts';
 import { listModels, normalizeBaseUrl } from '@closure/model-protocols';
-import { isSensitiveCustomHeader } from '../config/modelKeyFileReader';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
+import { isSensitiveCustomHeader } from '@closure/shell-core/config/modelKeyFileReader';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   cliDiscoveryInputSchema,
   cliProtocolSchema,
@@ -22,7 +22,7 @@ import { readCliBridgeConsent, setCliBridgeConsent } from '../runtime/cliBridge/
 import { createDomainActionRegistrar } from '../security/domainAction';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { isLocalLoopbackProviderUrl, probeLocalRuntimes } from '../model/localRuntimeProbe';
-import { systemFetch } from '../net/systemFetch';
+import { systemFetch } from '@closure/shell-core/net/systemFetch';
 
 export const BASE_URL_CHANGED_REQUIRES_SAVE_OR_KEY =
   'BASE_URL_CHANGED_REQUIRES_SAVE_OR_KEY' as const;

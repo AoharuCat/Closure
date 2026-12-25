@@ -1,6 +1,6 @@
 import type { Json, PiNativeToolCall } from '@closure/shared-contracts';
 import type { ToolCall } from '@earendil-works/pi-ai';
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   EXTERNAL_USAGE,
   type NativeToolResultReceipt,

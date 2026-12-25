@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { materialSchema } from '@closure/shared-contracts';
-import { closeDb, getDb } from '../../main/db';
-import { resolveRegistryStateRoot } from '../../main/db/registryStateRoot';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
 import { derivedRelPathFor, materialIdFor } from '../../main/ipc/toolHandlers/materialIngest';
 import type { GlobalMaterialRoots } from '../../main/runtime/piDurable/globalMaterialOwner';
 

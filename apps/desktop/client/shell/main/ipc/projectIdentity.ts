@@ -1,5 +1,8 @@
-import { completeProjectIdentityBackfill, type ProjectRecord } from '../db/projectRepository';
-import { isProjectLockHeld } from '../fs/projectWriteLock';
+import {
+  completeProjectIdentityBackfill,
+  type ProjectRecord,
+} from '@closure/storage-engine/db/projectRepository';
+import { isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 
 /**
  * 校验磁盘项目身份，并为迁移前已登记、但尚无 project_id 的旧项目执行一次性补写。

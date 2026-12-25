@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 
 function resolveStudioDictionaryDir(): string {
   if (process.env.CLOSURE_APP_DATA_DIR && process.env.CLOSURE_APP_DATA_DIR.trim()) {

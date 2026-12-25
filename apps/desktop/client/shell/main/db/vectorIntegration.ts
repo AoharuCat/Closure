@@ -25,7 +25,7 @@ import {
   seedEntryAndCraftOwnerRows,
   updateCraftOrGlobalChunkSourceProof,
   upsertProjectionRow as upsertProjection,
-} from './vectorGlobalMaterialChunks';
+} from '@closure/storage-engine/db/vectorGlobalMaterialChunks';
 import {
   foldPathForDenyOrKey,
   sameSourceRevision,
@@ -58,15 +58,15 @@ import {
   applyRollbackGenerationRows,
   prepareRollbackSnapshotFile,
   type PreparedRollbackSnapshot,
-} from './vectorRollbackSnapshot';
+} from '@closure/storage-engine/db/vectorRollbackSnapshot';
 import { version as applicationVersion } from '../../package.json';
-import type { RetrievalQuerySession } from './retrievalQuerySession';
-import { SqliteVecVectorStore } from './sqliteVecVectorStore';
+import type { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 import {
   prepareVectorBatch,
   probeProjectionSpaceEquivalence,
   type VectorBatchResult,
-} from './vectorMigration';
+} from '@closure/storage-engine/db/vectorMigration';
 import {
   validateVector,
   vectorDigest,
@@ -77,18 +77,21 @@ import {
   type VectorCandidate,
   type VectorPayload,
   type VectorStore,
-} from './vectorStore';
-import { getDb, openManagedSqliteDatabase } from './index';
-import { decodeMaterialChunkCraftId } from './globalMaterialChunkStore';
-import { ModelResolutionError } from '../core/modelResolutionPort';
+} from '@closure/storage-engine/db/vectorStore';
+import { getDb, openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { decodeMaterialChunkCraftId } from '@closure/storage-engine/db/globalMaterialChunkStore';
+import { ModelResolutionError } from '@closure/shell-core/core/modelResolutionPort';
 import type {
   GlobalMaterialDerivedIndexAction,
   GlobalMaterialDerivedIndexInput,
 } from '../runtime/piDurable/globalMaterialOwner';
-import { getProjectById } from './projectRepository';
-import { getLogger } from '../logger';
-import { LOCAL_EXECUTE_PENDING_LIMIT, type LocalResources } from '../core/localResources';
-import { registeredAssetEntryId } from './registeredAssetIdentity';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
+import {
+  LOCAL_EXECUTE_PENDING_LIMIT,
+  type LocalResources,
+} from '@closure/shell-core/core/localResources';
+import { registeredAssetEntryId } from '@closure/storage-engine/db/registeredAssetIdentity';
 import {
   expectedVectorKinds,
   getNonBlockingVectorBackfillMode,
@@ -939,7 +942,7 @@ export function prepareTargetVectorGeneration(
           await value.build;
           assertTarget(value);
           value.state = 'activating';
-          const { withProjectLock } = await import('../fs/projectWriteLock');
+          const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
           const lock = async (index: number): Promise<void> => {
             if (index < value.inputs!.projectPaths.length)
               return withProjectLock(value.inputs!.projectPaths[index]!, () => lock(index + 1));
@@ -1235,7 +1238,7 @@ export function closeVectorIntegration(beforeSharedSeal?: () => Promise<void>): 
   return operation;
 }
 
-export { initVectorProjection } from './vectorProjectionSchema';
+export { initVectorProjection } from '@closure/storage-engine/db/vectorProjectionSchema';
 
 export type VectorOriginal =
   | {
@@ -1345,7 +1348,7 @@ interface SourceReaderPassMemo {
     | undefined;
   craftFilesById?: Map<
     string,
-    ReturnType<typeof import('./craftKbPaths').listCraftMdFiles>[number]
+    ReturnType<typeof import('@closure/storage-engine/db/craftKbPaths').listCraftMdFiles>[number]
   >;
 }
 interface SourceReaderPassMemoBox {
@@ -1367,7 +1370,7 @@ function createSourceReaderPassMemo(): SourceReaderPassMemo {
 }
 let cachedObserverMod: typeof import('../fs/sourceObserver') | undefined;
 let cachedMaterialIndexerMod: typeof import('./materialIndexer') | undefined;
-let cachedCraftKbPathsMod: typeof import('./craftKbPaths') | undefined;
+let cachedCraftKbPathsMod: typeof import('@closure/storage-engine/db/craftKbPaths') | undefined;
 let cachedDocumentParseMod: typeof import('./documentParseIndexConsumer') | undefined;
 
 interface DirInodeIdentity {
@@ -1731,7 +1734,7 @@ function buildSourceReaderWithDeps(
   deps: {
     observer: typeof import('../fs/sourceObserver');
     material?: typeof import('./materialIndexer');
-    craft?: typeof import('./craftKbPaths');
+    craft?: typeof import('@closure/storage-engine/db/craftKbPaths');
     parserOwner?: Host;
     parserRead?: DocumentParseIndexRead;
     parserDescriptor?: Descriptor;
@@ -1807,7 +1810,9 @@ function buildSourceReaderWithDeps(
         const original = snapshot.original;
         signal?.throwIfAborted();
         let selectedCraft:
-          | ReturnType<typeof import('./craftKbPaths').listCraftMdFiles>[number]
+          | ReturnType<
+              typeof import('@closure/storage-engine/db/craftKbPaths').listCraftMdFiles
+            >[number]
           | undefined;
         if (original?.kind === 'file' && original.craftId) {
           if (memo) {
@@ -1950,7 +1955,8 @@ async function sourceReader(
   signal?.throwIfAborted();
   const craft =
     snapshot.original?.kind === 'file' && snapshot.original.craftId
-      ? (cachedCraftKbPathsMod ?? (cachedCraftKbPathsMod = await import('./craftKbPaths')))
+      ? (cachedCraftKbPathsMod ??
+        (cachedCraftKbPathsMod = await import('@closure/storage-engine/db/craftKbPaths')))
       : undefined;
   signal?.throwIfAborted();
   const parserOwner = snapshot.documentParse ? writerHost() : undefined;

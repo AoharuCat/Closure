@@ -3,7 +3,7 @@ import {
   findIntersectingBlockRange,
   mapChaptersToBlockRanges,
   type BlockRange,
-} from '../core/materialParagraphMap';
+} from '@closure/shell-core/core/materialParagraphMap';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
 import { computeStructuralMetrics, isNoiseExemplarBlock } from './styleExemplarCandidates';
 

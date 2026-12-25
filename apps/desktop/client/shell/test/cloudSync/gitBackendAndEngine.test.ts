@@ -24,7 +24,7 @@ import {
   closeAllHindsightDbs,
   closeGlobalHindsightDb,
   openGlobalHindsightDb,
-} from '../../main/runtime/hindsight/store';
+} from '@closure/storage-engine/runtime/hindsight/store';
 import {
   DEFAULT_TEST_SCOPES,
   InMemoryS3Backend,

@@ -22,16 +22,16 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   closeAllProjectDbs,
   closeProjectSqliteDatabase,
   openProjectSqliteDatabase,
-} from '../main/db/projectDatabase';
+} from '@closure/storage-engine/db/projectDatabase';
 import {
   confirmTemporalFact,
   proposeTemporalFactCandidate,
-} from '../main/db/projectLedgerTemporal';
+} from '@closure/storage-engine/db/projectLedgerTemporal';
 import {
   loadReadonlyTemporalFactsForLag,
   loadReadonlyTemporalFactsForWorldSim,

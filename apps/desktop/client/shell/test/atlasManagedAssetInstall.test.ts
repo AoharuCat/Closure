@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssetRef } from '@closure/shared-contracts/atlas';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   installAtlasManagedImage,
   type AtlasManagedAssetInstallInput,

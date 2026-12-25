@@ -19,8 +19,8 @@ vi.mock('electron', () => ({
   app: { on: electron.on, removeListener: electron.removeListener, quit: electron.quit },
 }));
 const diagnostics = vi.hoisted(() => vi.fn());
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: diagnostics }) }));
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: diagnostics }) }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 import { registerChatGPTIpc } from '../main/ipc/chatgptIpc';
 
 const document = 'file:///fixture/renderer/index.html';

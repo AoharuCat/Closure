@@ -1,7 +1,7 @@
 import { closeSync, existsSync, lstatSync, openSync, readSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { loadStudioState, STUDIO_IMAGE_BYTES, StudioError, type StudioStorePorts } from './store';
 import type { StudioMediaAsset } from '@closure/shared-contracts';
 

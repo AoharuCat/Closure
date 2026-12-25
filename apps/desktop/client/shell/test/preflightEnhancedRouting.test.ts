@@ -121,11 +121,11 @@ vi.mock('../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
   };
 });
 
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../main/fs/sourceObserver';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import type {
   LocalLlamaDecisionRuntime,
   LocalLlamaRegistration,

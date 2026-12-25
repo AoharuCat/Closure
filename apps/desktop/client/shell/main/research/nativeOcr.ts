@@ -9,25 +9,28 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { NativeOcrCapability } from '@closure/shared-contracts';
-import { getMediaHostPort, type RasterizedPdfPageImage } from '../core/mediaHostPort';
-import { getHostPlatformAdapter } from '../platform/adapter';
+import {
+  getMediaHostPort,
+  type RasterizedPdfPageImage,
+} from '@closure/shell-core/core/mediaHostPort';
+import { getHostPlatformAdapter } from '@closure/shell-core/platform/adapter';
 import {
   MACOS_OSASCRIPT_BIN,
   probeDarwinVisionOcrCapability,
   runDarwinVisionOcr,
   runDarwinVisionOcrBuffer,
-} from '../platform/adapter/darwin/visionAndMetal';
+} from '@closure/shell-core/platform/adapter/darwin/visionAndMetal';
 import {
   probeLinuxTesseractCapability,
   runLinuxTesseractOcr,
   runLinuxTesseractOcrBuffer,
-} from '../platform/adapter/linux/vulkanAndOcr';
+} from '@closure/shell-core/platform/adapter/linux/vulkanAndOcr';
 import {
   isWindowsOcrSupportedImagePath,
   probeWindowsNativeOcrCapability,
   runWindowsNativeOcr,
   runWindowsNativeOcrBuffer,
-} from '../platform/adapter/win32/aclAndOcr';
+} from '@closure/shell-core/platform/adapter/win32/aclAndOcr';
 import { extractEmbeddedPdfImages } from '../platform/electronPdfRenderer';
 
 export type NativeOcrVia = 'builtin-win-ocr' | 'builtin-macos-ocr' | 'builtin-linux-ocr';

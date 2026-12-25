@@ -1,5 +1,5 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type {
@@ -7,7 +7,7 @@ import type {
   PiNativeManualChapterView,
   PiNativeOperationRef,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import {
   MANUAL_CHAPTER_QUESTION_KIND,
@@ -379,8 +379,8 @@ function withNativeManualRead<T>(
   }
 }
 
-import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
-import { registerNativeDialoguePorts } from '../../core/nativeDialoguePorts';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
 registerDbRuntimePorts({
   mentionQualificationNative: {
     readNativeMentionByteAssemblyDetached: readNativeMentionByteAssemblyDetached as never,

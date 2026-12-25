@@ -19,7 +19,11 @@ import {
   nativeChapterSourceTargetIdentity,
   nativeChapterSourceReadSchema,
 } from '../nativeChapterSourceReceipt';
-import { canonicalJsonHash, nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
+import {
+  canonicalJsonHash,
+  nativeSourceHash,
+  nativeSourceJson,
+} from '@closure/shell-core/core/storeRuntimeCore';
 export { nativeSourceHash, nativeSourceJson };
 import {
   isChapterReadEvidenceDisposition,

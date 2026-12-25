@@ -8,8 +8,8 @@ import type {
   PiNativeLiveToolOccurrence,
   PiNativeOperationRef,
 } from '@closure/shared-contracts';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
-import { isPlainObject } from '../../core/piDurableLeafErrors';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { isPlainObject } from '@closure/shell-core/core/piDurableLeafErrors';
 
 export const OPERATION_REVISION = 'closure.operation';
 export const OPERATION_ORIGIN_REVISION = 'closure.operation-origin';

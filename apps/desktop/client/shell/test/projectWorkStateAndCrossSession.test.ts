@@ -3,8 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../main/db';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import {
+  allowWritableProjectRoot,
+  revokeWritableProjectRoot,
+} from '@closure/shell-core/core/pathGuard';
 import {
   buildProjectWorkStateSummary,
   resolveOrLoadSessionForWakeupWithRuntime,
@@ -19,7 +22,7 @@ import { createRuntimeIncidentInbox } from '../main/observability/runtimeInciden
 import {
   clearRuntimeIncidentListenersForTests,
   registerRuntimeIncidentListener,
-} from '../main/observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import { rebindInquiryRunOwnerSession } from '../main/runtime/deepInquiry/inquiryGraphV20';
 import { reportDeepInquiryBranchWriterFailure } from '../main/runtime/deepInquiry/inquiryRecoveryHelpers';
 import { notifyLeaderInquiryEvent } from '../main/runtime/deepInquiry/recursiveDagEngine';

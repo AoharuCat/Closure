@@ -11,13 +11,13 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   getActiveAppProxyState,
   getActiveSocks5BridgeUrl,
   getLastDetectedSystemProxy,
-} from '../net/appProxyManager';
-import { resolveProxyEndpointForTarget } from '../net/proxyRules';
+} from '@closure/shell-core/net/appProxyManager';
+import { resolveProxyEndpointForTarget } from '@closure/shell-core/net/proxyRules';
 import { resolveAuthProxy } from '../auth/authProxyFetch';
 
 export interface ManagedSearchHit {

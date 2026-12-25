@@ -16,7 +16,7 @@ import {
   readChapterSwipes,
   resolveChapterSwipesFilePath,
   sanitizeChapterIdForSwipeFile,
-} from '../fs/chapterSwipesStore';
+} from '@closure/storage-engine/fs/chapterSwipesStore';
 import { CloudSyncError } from './types';
 
 function upgradeSwipeRatingScope(

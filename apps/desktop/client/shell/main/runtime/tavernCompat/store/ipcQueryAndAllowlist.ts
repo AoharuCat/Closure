@@ -14,7 +14,7 @@ import {
   type TavernResolveAllowlistRequest,
   type TavernResolveAllowlistResult,
 } from '@closure/shared-contracts';
-import { resolveProjectEffectiveRatingTrack } from '../../../core/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
   compileRoleRoutingMatrix,

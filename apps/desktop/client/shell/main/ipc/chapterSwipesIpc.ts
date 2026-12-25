@@ -22,18 +22,18 @@ import {
   readChapterSwipes,
   sanitizeChapterIdForSwipeFile,
   setActiveChapterSwipe,
-} from '../fs/chapterSwipesStore';
+} from '@closure/storage-engine/fs/chapterSwipesStore';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import { emitChapterDiskWrittenEffects } from '../fs/chapterCommitKernel';
-import { loadProject } from '../sync/localProjectRepository';
+import { loadProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   assertNotInternalProjectMetadataPath,
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from '../core/pathGuard';
-import type { notifyUI } from '../core/toolNotify';
-import { hasRestrictedFrontmatterDocument } from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/pathGuard';
+import type { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { hasRestrictedFrontmatterDocument } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,

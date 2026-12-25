@@ -7,11 +7,11 @@ import {
   sdkNwmIndexLocatorSchema,
 } from '@closure/shared-contracts/server';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { getProject, getProjectById } from '../db/projectRepository';
+import { getProject, getProjectById } from '@closure/storage-engine/db/projectRepository';
 import type { SdkNwmApplication } from '../graphRag/application';
-import { SdkNwmApplicationError } from '../graphRag/configuration';
-import { getSenderWatchedProjectAssociation } from '../core/watchedProjectRegistry';
-import { normalizeProjectKey } from '../core/pathGuard';
+import { SdkNwmApplicationError } from '@closure/storage-engine/graphRag/configuration';
+import { getSenderWatchedProjectAssociation } from '@closure/shell-core/core/watchedProjectRegistry';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { canonicalDocumentUrl as documentUrl } from './rendererDocumentUrl';
 import {
@@ -19,7 +19,7 @@ import {
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
   resolveSenderActiveProjectScope,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 function extractRequestedProjectId(raw: unknown): string | undefined {
   if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();

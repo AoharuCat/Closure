@@ -33,11 +33,11 @@ import {
   getVisualAsset,
   recordVisualDerivation,
   upsertVisualAsset,
-} from '../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveModel } from '../runtime/modelGateway/modelResolution';
-import { assertStrictlyInside, assertWritableSafePath } from '../core/pathGuard';
+import { assertStrictlyInside, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import { reserveImageConnection, waitForImageConnection } from './imageOperationConnection';
 import type { EffectiveVisualPlan } from './imageOperationPacing';
 import { parseNovelAiImageResponse } from './novelAiImageResponse';

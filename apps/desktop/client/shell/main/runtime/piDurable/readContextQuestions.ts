@@ -24,10 +24,10 @@ import type {
 } from '@closure/shared-contracts';
 import { readPackageBOrdinalDomainRegistrations } from '../../narrativeTime/packageBOrdinalDomains';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import type { ReadContextProjectFacts } from '../../fs/readContextProjectFacts';
+import type { ReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import type { NativeLiveToolProducer } from './nativeOriginalRequestWitness';
 import { qualifyNativeAcceptedToolProducer } from './nativeOriginalRequestWitness';
-import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { buildManualCreatedFactsHash } from './nativeChapterReadHelpers';
 
 export const READ_QUESTION_KIND = 'closure.read-context-question';

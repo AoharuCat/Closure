@@ -11,7 +11,10 @@ import {
 } from '../main/imageStudio/visualDualTrackGuard';
 import { resolveGeneratedAssetRatingScope } from '../main/imageStudio/visualPipelineExecutionHelpers';
 import { getSharedVisualPipelineService } from '../main/imageStudio/visualPipelineService';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
+import {
+  allowWritableProjectRoot,
+  revokeWritableProjectRoot,
+} from '@closure/shell-core/core/pathGuard';
 import { proposeVisualGenerationHandler } from '../main/ipc/toolHandlers/imageHandlers';
 import { isProposalAdultOnly } from '../main/ipc/visualDirectorAuthHelpers';
 import {

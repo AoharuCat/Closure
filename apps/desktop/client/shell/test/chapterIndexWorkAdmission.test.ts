@@ -35,11 +35,14 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 
 import { rebuildChapterChunks, reindexChapter } from '../main/db/chapterChunkIndexer';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import * as projectRepository from '../main/db/projectRepository';
-import { getLogger } from '../main/logger';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import * as projectRepository from '@closure/storage-engine/db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import { publishWorldGeneration, upsertChapterSummary } from '../main/db/worldStateRepository';
 import * as projectReader from '../main/runtime/nativeChapterSourceReceipt';
 import * as sourceObserver from '../main/fs/sourceObserver';

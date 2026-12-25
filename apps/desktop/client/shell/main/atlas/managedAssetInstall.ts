@@ -12,7 +12,7 @@ import {
 import path from 'node:path';
 import { stableStringify, type AssetRef } from '@closure/shared-contracts/atlas';
 import { decodeAtlasZip } from './archiveCodec';
-import { assertSafePath, assertWithinProject } from '../core/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   assertAtlasFileCapture,
   assertOrdinaryAtlasPath,

@@ -21,7 +21,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data` },
 }));
 
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-model-config-migration');

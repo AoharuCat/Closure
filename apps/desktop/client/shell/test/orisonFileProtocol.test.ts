@@ -17,7 +17,7 @@ import {
   getReadableStaticRoots,
   issueTransientFileGrant,
   revokePath,
-} from '../main/core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   CLOSURE_FILE_CSP,
   fetchClosureFile,
@@ -26,7 +26,7 @@ import {
 import {
   isRestrictedAdultRelativePath,
   normalizeComparableRelPath,
-} from '../main/core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 const ALLOWED_ROOT = path.resolve('/tmp/test-projects/allowed-story');
 const OUTSIDE_PATH = path.resolve('/tmp/other/secret.txt');

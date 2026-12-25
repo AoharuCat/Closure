@@ -1,6 +1,6 @@
 import { fork } from 'node:child_process';
 import { isDetachedProcessGroupSupported, terminateProcessTree } from '@closure/shared-contracts';
-import { activeChildGroups } from '../../../platform/activeChildGroups';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import type { OwnedTransport, TransportEvent } from './protocol';
 import type { EmbeddingRuntimeRootSource } from './runtimeRootResolver';
 import type { WorkerConfiguration } from './services';

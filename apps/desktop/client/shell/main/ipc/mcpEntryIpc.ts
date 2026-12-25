@@ -2,7 +2,7 @@ import type { ExternalMcpConfigSource, McpEntryServerView } from '@closure/share
 import { discoverExternalMcpConfigs } from '../mcp/externalConfigDiscovery';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { authorizedNativeProject } from '../core/nativeProjectAuthority';
-import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
 
 export function registerMcpEntryIpc(): void {

@@ -72,10 +72,10 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeAllDbs } from '../main/db/index';
-import { ensureProject } from '../main/db/projectRepository';
-import { upsertVisualAsset } from '../main/db/visualRegistryRepository';
-import { allowPath, initProjectsRoot, revokePath } from '../main/core/pathGuard';
+import { closeAllDbs } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { upsertVisualAsset } from '@closure/storage-engine/db/visualRegistryRepository';
+import { allowPath, initProjectsRoot, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import type { RunVisualPublishPipelineResult } from '../main/imageStudio/visualPublishService';
 import { rmBestEffort } from './rmBestEffort';

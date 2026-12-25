@@ -12,7 +12,7 @@ import type {
   SdkNwmNeighborTuple,
   SdkNwmOperationAuthority,
   SdkNwmRetrieveSourceItem,
-} from './embeddedSqliteRuntime';
+} from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 
 const retrieveSourcesSchema = z.object({
   context: z.string().optional(),

@@ -1,19 +1,19 @@
 import { rm } from 'node:fs/promises';
-import type { assertPublicHttpUrl } from '../../research/netGuard';
+import type { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import {
   ArtifactIntegrityError,
   ArtifactSecurityError,
   assertAllowedHttpsArtifactUrl,
   downloadVerifiedArtifactToFile,
-} from '../../tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import {
   parseContentRangeHeader,
   VerifiedRangeTransferError,
   verifyPartFile,
   writeFullBufferAt,
   type ParsedContentRange,
-} from '../../tools/verifiedRangeTransfer';
-import { LocalLlamaError } from './catalog';
+} from '@closure/shell-core/tools/verifiedRangeTransfer';
+import { LocalLlamaError } from '@closure/shell-core/model/localLlama/catalog';
 
 export { parseContentRangeHeader, writeFullBufferAt, type ParsedContentRange };
 

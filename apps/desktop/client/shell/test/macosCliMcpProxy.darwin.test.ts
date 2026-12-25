@@ -19,17 +19,17 @@ import {
   hydrateDarwinProcessPath,
   parsePathHelperOutput,
   resetDarwinShellPathCacheForTest as resetMacosShellPathCacheForTest,
-} from '../main/platform/adapter/darwin/shellPath';
+} from '@closure/shell-core/platform/adapter/darwin/shellPath';
 import {
   parseScutilProxyOutput,
   resetDarwinShellAndProxyCacheForTest as resetSystemProxyCacheForTest,
   resolveDarwinSystemProxy as resolveMacosSystemProxy,
-} from '../main/platform/adapter/darwin/shellAndProxy';
+} from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
 import {
   buildCliProxyEnvOverlay as buildCliProxyEnv,
   matchesNoProxyHost,
   parseElectronResolveProxyResult,
-} from '../main/platform/adapter/sharedProxy';
+} from '@closure/shell-core/platform/adapter/sharedProxy';
 import {
   hasActiveSystemProxyForUrl,
   probeClaudeCodeKeychainCredentials,
@@ -45,7 +45,7 @@ import {
 import { isLocalLoopbackProviderUrl, probeLocalRuntimes } from '../main/model/localRuntimeProbe';
 import { _setProcTreeDepsForTest, snapshotProcesses } from '../main/mcp/procTree';
 import { createScopedMcpFetch } from '../main/mcp/scopedFetch';
-import { systemFetch } from '../main/net/systemFetch';
+import { systemFetch } from '@closure/shell-core/net/systemFetch';
 import {
   claudeEnvironment,
   createClaudeProfile,
@@ -65,7 +65,7 @@ import {
   resolveAntigravityProxyEnvironment,
 } from '../main/runtime/cliBridge/antigravityProxy';
 import { startAgyPosixSandboxProcess } from '../main/runtime/cliBridge/antigravityPosixSandbox';
-import { activeChildGroups } from '../main/platform/activeChildGroups';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import { probeAntigravityAcpCli } from '../main/runtime/cliBridge/antigravityAcpBinaryContract';
 import { bridgePipeName } from '../main/ipc/agyBridge';
 import { generatePiTextAttempt } from '../main/runtime/piDurable/piTextCarrier';

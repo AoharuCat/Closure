@@ -3,17 +3,17 @@ import { existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { getLogger } from '../../logger';
-import { getHostPlatformAdapter } from '../../platform/adapter';
+import { getLogger } from '@closure/shell-core/logger';
+import { getHostPlatformAdapter } from '@closure/shell-core/platform/adapter';
 import {
   isPidAlive,
   sameNormalizedExecutablePath,
   terminateProcessByPid,
-} from '../../platform/adapter/sharedProcess';
+} from '@closure/shell-core/platform/adapter/sharedProcess';
 import type {
   InspectProcessIdentityOptions,
   LiveProcessIdentity,
-} from '../../platform/adapter/types';
+} from '@closure/shell-core/platform/adapter/types';
 
 const inspectLiveProcessIdentity = (pid: number, opts?: InspectProcessIdentityOptions) =>
   getHostPlatformAdapter().process.inspectProcessIdentity(pid, opts);

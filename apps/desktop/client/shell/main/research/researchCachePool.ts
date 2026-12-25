@@ -14,26 +14,26 @@ import {
   openProjectSqliteDatabase,
   resolveAuthoritativeProjectId,
   resolveProjectSqlitePath,
-} from '../db/projectDatabase';
-import { runWithinProjectLock } from '../fs/projectWriteLock';
+} from '@closure/storage-engine/db/projectDatabase';
+import { runWithinProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { sendMaterialChanged } from '../core/materialNotify';
-import { assertWithinProject, assertWritableSafePath } from '../core/pathGuard';
+import { sendMaterialChanged } from '@closure/shell-core/core/materialNotify';
+import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedAdultRelativePath,
-} from '../core/restrictedBlockSanitizer';
-import { getLogger } from '../logger';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   expandCjkSubTerms,
   extractSearchFocusAnchors,
   rankRelevantCacheDocs,
-} from '../runtime/deepInquiry/searchQueryFocus';
+} from '@closure/shell-core/runtime/deepInquiry/searchQueryFocus';
 
 // ── Public Contracts ──
 

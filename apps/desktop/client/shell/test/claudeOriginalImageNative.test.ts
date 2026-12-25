@@ -29,7 +29,7 @@ vi.mock('../main/runtime/cliBridge/claudeCode/adapter', async (original) => ({
   ...(await original<typeof import('../main/runtime/cliBridge/claudeCode/adapter')>()),
   installClaudeCodeCliAdapter: () => {},
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -38,10 +38,10 @@ vi.mock('../main/ipc/toolExecution', () => ({
     throw new Error('no image test effects');
   },
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('no real credentials');
   },
@@ -57,7 +57,7 @@ vi.mock('../main/ipc/modelGatewayIpc', async (original) => ({
 }));
 
 import { registerAgentIpc } from '../main/ipc/agentIpc';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -145,7 +145,7 @@ afterEach(async () => {
   host = undefined;
   unregister?.();
   unregister = undefined;
-  const { closeDb } = await import('../main/db/index');
+  const { closeDb } = await import('@closure/storage-engine/db');
   closeDb();
   for (const child of children)
     expect(child.exitCode !== null || child.signalCode !== null).toBe(true);

@@ -5,16 +5,16 @@ import { rmBestEffort } from './rmBestEffort';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import Database from 'better-sqlite3';
-import { setDocSummaryNativeRouter } from '../main/db/docSummaryNativeRoute';
+import { setDocSummaryNativeRouter } from '@closure/storage-engine/db/docSummaryNativeRoute';
 import type {
   DocSummaryNativeContext,
   DocSummaryNativeRouter,
-} from '../main/db/docSummaryNativeRoute';
+} from '@closure/storage-engine/db/docSummaryNativeRoute';
 import {
   closeVectorIntegration,
   installSyntheticVectorOwner,
 } from './helpers/syntheticVectorOwner';
-vi.mock('../main/graphRag/generationRepository', () => ({
+vi.mock('@closure/storage-engine/graphRag/generationRepository', () => ({
   initSdkNwmGenerationSchema: () => undefined,
 }));
 afterEach(() => setDocSummaryNativeRouter(undefined));
@@ -69,10 +69,13 @@ import {
   _setCraftKbBundledDirForTest,
   _setCraftKbUserDirForTest,
   listCraftMdFiles,
-} from '../main/db/craftKbPaths';
-import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { registerModelResolutionPorts } from '../main/core/modelResolutionPort';
+} from '@closure/storage-engine/db/craftKbPaths';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
+import { registerModelResolutionPorts } from '@closure/shell-core/core/modelResolutionPort';
 registerModelResolutionPorts({
   resolveSummaryModel: () => null,
   resolveEmbeddingModel: () => null,
@@ -1104,7 +1107,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (craft)', () => {
     const { createRecipe, describeEmbeddingRecipe } = await import(
       '../main/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/core/localResources');
+    const { createLocalResources } = await import('@closure/shell-core/core/localResources');
     const controller = new AbortController();
     const cause = new Error('author-cancelled-during-craft-vectors');
     args.nativeSummaryContext = { ...args.nativeSummaryContext, abortSignal: controller.signal };
@@ -1310,13 +1313,13 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (craft)', () => {
   });
 
   it('scanAndReindexCraftKb stops cleanly without warning spam when active locale changes mid-scan', async () => {
-    const { setActiveCraftKbLocale } = await import('../main/db/craftKbPaths');
-    const { getLogger } = await import('../main/logger');
+    const { setActiveCraftKbLocale } = await import('@closure/storage-engine/db/craftKbPaths');
+    const { getLogger } = await import('@closure/shell-core/logger');
     const vectors = await import('../main/db/vectorIntegration');
     const { createRecipe, describeEmbeddingRecipe } = await import(
       '../main/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/core/localResources');
+    const { createLocalResources } = await import('@closure/shell-core/core/localResources');
 
     const bundledRoot = path.join(TEST_HOME, 'bundled-locale-race');
     mkdirSync(path.join(bundledRoot, 'character'), { recursive: true });

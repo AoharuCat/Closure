@@ -1,5 +1,5 @@
-import { assertWithinProject } from '../../../../core/pathGuard';
-import { withProjectLock } from '../../../../fs/projectWriteLock';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { coerceParseDocParams } from '../../../../ipc/toolHandlers/parseDocumentHandlers';
 import { qualifyToolImageReferences } from '../../../../ipc/toolImageReferences';
 import { resolvePdfToolTargetArg } from '../../../../research/mineruCloudEgressPolicy';

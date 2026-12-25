@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { files, targets, entry } from './cpuTargetFixtures';
-import { createLocalResources } from '../../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { createTrustedEmbeddingOwner } from '../../main/model/localEmbedding/owner/factory';
 import {
   createEmbeddingWorkerService,
@@ -23,7 +23,7 @@ import type {
   GlobalEmbeddingRequestContext,
   EmbeddingRequestContext,
 } from '../../main/model/localEmbedding/types';
-import { vectorDigest } from '../../main/db/vectorStore';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 
 const state = vi.hoisted(() => ({ catalogs: [] as unknown[], missingModel: false }));
 vi.mock('../../main/model/localEmbedding/owner/runtimeCatalog', () => ({

@@ -3,13 +3,17 @@ import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
   WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
-import { notifyUI } from '../../core/toolNotify';
-import { getDb } from '../../db';
+import {
+  assertSafePath,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '@closure/shell-core/core/pathGuard';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getDb } from '@closure/storage-engine/db';
 import { reindexAssetCards } from '../../db/assetCardsIndexer';
 import { rebuildChapterChunks } from '../../db/chapterChunkIndexer';
 import { reindexForeshadowRegistry } from '../../db/foreshadowIndexer';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   atomicWriteFileAsync,
   ensureDirAsync,
@@ -17,12 +21,12 @@ import {
   readBufferOrNullAsync,
   readTextOrNullAsync,
   removeIfExistsAsync,
-} from '../../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { invalidateSdkNwmProject } from '../../graphRag/generationRepository';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { invalidateSdkNwmProject } from '@closure/storage-engine/graphRag/generationRepository';
 import { restoreStudioMediaAsset, STUDIO_STATE_RELATIVE } from '../../imageStudio/store';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { invalidateParsedProjectDocumentCache, loadProject } from '../../sync';
 import { resolveAuthorSafeDeleteAllowAdult } from '../dualTrackShellHelpers';
 import { createMilestoneCheckpoint } from '../milestoneCheckpointService';

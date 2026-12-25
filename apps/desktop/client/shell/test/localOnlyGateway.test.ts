@@ -39,10 +39,10 @@ vi.mock('electron', () => ({
   },
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-local-only-gateway` },
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => state.config,
 }));
-vi.mock('../main/config/taskModelSlots', () => ({
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: () => state.config.taskModels,
 }));
 vi.mock('../main/runtime/piDurable/piTextCarrier', async (importOriginal) => {
@@ -55,8 +55,8 @@ vi.mock('../main/runtime/piDurable/piTextCarrier', async (importOriginal) => {
   };
 });
 
-import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
-import { saveProject } from '../main/sync/localProjectRepository';
+import { createEmptyProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
+import { saveProject } from '@closure/storage-engine/sync/localProjectRepository';
 import { LocalOnlyModelBlockedError } from '../main/runtime/modelGateway/localOnlyPolicy';
 import {
   handleGenerateEmbedding,

@@ -45,9 +45,9 @@ import {
   type ClosurePiDurableRuntime,
 } from '../main/runtime/piDurable/factory';
 import { observeSourceLive } from '../main/fs/sourceObserver';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb } from '../main/db';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
 import JSZip from 'jszip';
 import { readRunBudgetFromBindingJson } from '../main/runtime/piDurable/runBudget';

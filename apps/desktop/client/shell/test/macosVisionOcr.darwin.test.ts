@@ -4,7 +4,7 @@ import {
   parseDarwinVisionOcrOutput,
   probeDarwinVisionOcrCapability,
   runDarwinVisionOcr,
-} from '../main/platform/adapter/darwin/visionAndMetal';
+} from '@closure/shell-core/platform/adapter/darwin/visionAndMetal';
 import {
   isNativeOcrSupportedImagePath,
   isNativeOcrSupportedPlatform,

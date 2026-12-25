@@ -17,18 +17,18 @@ import {
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
-import { snapshotToLocalHistory } from '../fs/localHistory';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { ModelResolutionError } from '../core/modelResolutionPort';
+import { ModelResolutionError } from '@closure/shell-core/core/modelResolutionPort';
 import {
   assertNotDangerousExecutableFile,
   assertNotInternalProjectMetadataPath,
   assertStrictlyInside,
   assertWithinProject,
-} from '../core/pathGuard';
-import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
-import { isRestrictedJsonRecord } from '../core/restrictedBlockSanitizer';
-import { notifyUI } from '../core/toolNotify';
+} from '@closure/shell-core/core/pathGuard';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { isRestrictedJsonRecord } from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { loadProject } from '../sync';
 import {
   buildDrawVariantKvMessages,
@@ -40,7 +40,7 @@ import {
   buildCompactSceneAnchorsBundle,
   clampMarkdownToTokenBudget,
 } from './cocreationSceneAnchorsHelper';
-import { compileEffectiveAuthorOpinionsBlock } from './hindsight';
+import { compileEffectiveAuthorOpinionsBlock } from '@closure/storage-engine/runtime/hindsight';
 import { runUnifiedSlotOneShot } from './piDurable/nativeOneShotRouting';
 
 export {

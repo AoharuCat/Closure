@@ -16,43 +16,44 @@ import {
   registerHostPlatformAdapter,
   resetHostPlatformAdapterForTest,
   sanitizeProxyUrl,
-} from '../../main/platform/adapter/index';
+} from '@closure/shell-core/platform/adapter';
 import {
   parsePathHelperOutput,
   parseScutilProxyOutput,
   resetDarwinShellAndProxyCacheForTest,
-} from '../../main/platform/adapter/darwin/shellAndProxy';
-import { parseDarwinVisionOcrOutput } from '../../main/platform/adapter/darwin/visionAndMetal';
+} from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
+import { parseDarwinVisionOcrOutput } from '@closure/shell-core/platform/adapter/darwin/visionAndMetal';
 import {
   parseGnomeGsettingsProxy,
   parseKdeKioslavercProxy,
   parseLinuxShellEnvOutput,
   resetLinuxShellAndProxyCacheForTest,
-} from '../../main/platform/adapter/linux/shellAndProxy';
+} from '@closure/shell-core/platform/adapter/linux/shellAndProxy';
 import {
   LINUX_UDS_MAX_PATH_BYTES,
   parseLinuxProcCmdline,
   parseLinuxProcStat,
-} from '../../main/platform/adapter/linux/udsAndProc';
+} from '@closure/shell-core/platform/adapter/linux/udsAndProc';
 import {
   normalizeLinuxTesseractOcrText,
   parseTesseractLanguagesOutput,
-} from '../../main/platform/adapter/linux/vulkanAndOcr';
-import { normalizeWindowsOcrText } from '../../main/platform/adapter/win32/aclAndOcr';
+} from '@closure/shell-core/platform/adapter/linux/vulkanAndOcr';
+import { normalizeWindowsOcrText } from '@closure/shell-core/platform/adapter/win32/aclAndOcr';
 import {
   parseWinInetProxyServer,
   parseWindowsRegDefaultValue,
   resetWin32ProxyCacheForTest,
-} from '../../main/platform/adapter/win32/proxyAndReg';
+} from '@closure/shell-core/platform/adapter/win32/proxyAndReg';
 
 const __filename = fileURLToPath(import.meta.url);
 const SHELL_ROOT = path.resolve(path.dirname(__filename), '../..');
-const ADAPTER_ROOT = path.join(SHELL_ROOT, 'main', 'platform', 'adapter');
+const SHELL_CORE_SRC = path.resolve(SHELL_ROOT, '../../../../packages/shell-core/src');
+const ADAPTER_ROOT = path.join(SHELL_CORE_SRC, 'platform', 'adapter');
 const FOUR_CORE_PORTS = [
-  path.join(SHELL_ROOT, 'main', 'core', 'hostPathsPort.ts'),
-  path.join(SHELL_ROOT, 'main', 'core', 'notifyUiPort.ts'),
-  path.join(SHELL_ROOT, 'main', 'core', 'mediaHostPort.ts'),
-  path.join(SHELL_ROOT, 'main', 'core', 'frameGuardPort.ts'),
+  path.join(SHELL_CORE_SRC, 'core', 'hostPathsPort.ts'),
+  path.join(SHELL_CORE_SRC, 'core', 'notifyUiPort.ts'),
+  path.join(SHELL_CORE_SRC, 'core', 'mediaHostPort.ts'),
+  path.join(SHELL_CORE_SRC, 'core', 'frameGuardPort.ts'),
 ];
 
 function collectTsFiles(dir: string): string[] {

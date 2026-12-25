@@ -9,7 +9,7 @@ import {
   upgradeNarrativeDomainProject,
   applyFieldPatchesWithSkipped,
 } from '../../main/sync';
-import { quarantineProjectDir } from '../../main/sync/corruptRecovery';
+import { quarantineProjectDir } from '@closure/storage-engine/sync/corruptRecovery';
 import { projectDocumentSchema } from '@closure/shared-contracts';
 import { createHash } from 'node:crypto';
 import {
@@ -17,12 +17,12 @@ import {
   prepareOnFieldEdited,
   prepareSceneGraphStructureEdit,
   toggleFieldLock,
-} from '../../main/sync/fieldSyncBridge';
+} from '@closure/storage-engine/sync/fieldSyncBridge';
 import {
   formatModelAdmissionErrorCode,
   isAllowedModelAdmissionReason,
   isSafeModelAdmissionErrorCode,
-} from '../../main/core/modelAdmissionCodes';
+} from '@closure/shell-core/core/modelAdmissionCodes';
 
 const TEST_PROJECT_DIR = path.join(process.cwd(), 'test-tmp-field-sync');
 

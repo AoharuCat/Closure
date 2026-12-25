@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import type { LocalResources } from '../../core/localResources';
-import { createSharedFlight, type SharedFlight } from '../../research/searchBoostFlight';
+import type { LocalResources } from '@closure/shell-core/core/localResources';
+import {
+  createSharedFlight,
+  type SharedFlight,
+} from '@closure/shell-core/research/searchBoostFlight';
 import {
   LocalRerankCleanupError,
   waitForRerank as waitFor,
   type LocalRerankBackend,
   type LocalRerankSession,
   type RerankIdentity,
-} from './types';
+} from '@closure/shell-core/model/localReranker/types';
 
 /** Main-side adapter over Task9's worker backend and existing shared physical resource lanes. */
 export class LocalRerankerProvider {

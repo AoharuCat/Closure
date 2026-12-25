@@ -19,11 +19,11 @@ import {
   type NarrativeReadScope,
 } from '../db/narrativeReadQualification';
 import { getWorldSubject } from '../db/worldStateRepository';
-import { decodeOptionalEpistemicMeta } from '../db/worldPatchEpistemicCodec';
+import { decodeOptionalEpistemicMeta } from '@closure/storage-engine/db/worldPatchEpistemicCodec';
 import { qualifySource } from '../fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import { readQualifiedReadContextFacts } from '../runtime/piDurable/readQualifiedReadContextFacts';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { ActualTimeRead, AcceptedPatchTimeWork } from './acceptedPatchTimes';
 import { atlasSourceRef } from '../atlas/sourceRefLeaf';
 

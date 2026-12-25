@@ -6,7 +6,7 @@ import type { Message } from '@earendil-works/pi-ai';
 import type { LcmAssembleResult } from '../../main/runtime/lcm/assemble';
 import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
 import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
 import {
   archiveWorkbenchLegacyReview,

@@ -11,14 +11,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));
 
 import type { SearchConfig } from '@closure/shared-contracts';
-import { EngineGate, createSearchResultCache } from '../main/research/netGuard';
+import { EngineGate, createSearchResultCache } from '@closure/shell-core/research/netGuard';
 import type { SearchChainOutcome } from '../main/research/searchChain';
 import {
   resolveFusionPool,
   resetSearchBoostFlightsForTest,
   runSearchBoostFusion,
 } from '../main/research/searchBoostRunner';
-import { credentialFingerprint } from '../main/research/searchBoostFlight';
+import { credentialFingerprint } from '@closure/shell-core/research/searchBoostFlight';
 import { buildSearchBoostEngineRegistry } from '../main/research/searchBoostEngines';
 import type { SearchBoostInnerFetch } from '../main/research/searchBoostTransport';
 

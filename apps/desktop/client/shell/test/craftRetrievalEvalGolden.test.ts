@@ -71,19 +71,22 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
 import type { RetrievalDeps } from '../main/db/closureRetrieval';
 import { cardCraftId, insertCraftCard } from '../main/db/closureCraftCardRepository';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
-import { _setCraftKbBundledDirForTest, _setCraftKbUserDirForTest } from '../main/db/craftKbPaths';
+import {
+  _setCraftKbBundledDirForTest,
+  _setCraftKbUserDirForTest,
+} from '@closure/storage-engine/db/craftKbPaths';
 import {
   findCraftTermByName,
   insertCraftTerm,
   proposedCraftTermId,
 } from '../main/db/closureCraftTermRepository';
 import { runCraftEval, parseCraftEvalYaml } from './helpers/craftRetrievalEval';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   closeVectorIntegration,
   installSyntheticVectorOwner,

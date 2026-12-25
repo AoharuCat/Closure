@@ -8,7 +8,7 @@ import {
   IdentityMigrationRefusal,
   migrateWorkspaceIdentity,
   type IdentityMigrationOptions,
-} from '../main/fs/identityMigration';
+} from '@closure/storage-engine/fs/identityMigration';
 
 const fixtureBase =
   process.env.IDENTITY_MIGRATION_FIXTURES ||

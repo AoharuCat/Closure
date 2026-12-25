@@ -27,13 +27,16 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 
-import { closeDb } from '../main/db/index';
+import { closeDb } from '@closure/storage-engine/db';
 import {
   computeWorldSourceSha256,
   readFocusedRepairChapterSnapshot,
   readLiveWorldSourceSha256,
 } from '../main/db/focusedStateRepairRepository';
-import { clearEphemeralShowcaseProject, ensureProject } from '../main/db/projectRepository';
+import {
+  clearEphemeralShowcaseProject,
+  ensureProject,
+} from '@closure/storage-engine/db/projectRepository';
 import {
   insertWorldSlice,
   listWorldPatches,
@@ -47,11 +50,11 @@ import {
   allowWritableProjectRoot,
   revokePath,
   revokeWritableProjectRoot,
-} from '../main/core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxReadonlyError,
   registerShowcaseSenderProjectResolver,
-} from '../main/core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { nativeChapterWorldSource } from '../main/runtime/nativeChapterSourceReceipt';
 import {
   FOCUSED_REPAIR_MAX_CONTEXT_PATCHES,

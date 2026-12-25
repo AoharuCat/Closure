@@ -11,7 +11,10 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { normalizeUnicodePath } from '@closure/shared-contracts';
-import { LocalLlamaError, type LocalLlamaCatalog } from './catalog';
+import {
+  LocalLlamaError,
+  type LocalLlamaCatalog,
+} from '@closure/shell-core/model/localLlama/catalog';
 
 export interface MacosLlamaBackendConfig {
   readonly backend: 'metal' | 'cpu';

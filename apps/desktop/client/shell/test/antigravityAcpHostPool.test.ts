@@ -28,7 +28,7 @@ vi.mock('node:os', async (original) => {
   };
   return { ...actual, homedir, default: { ...actual, homedir } };
 });
-vi.mock('../main/db/sqliteVecVectorStore', () => ({
+vi.mock('@closure/storage-engine/db/sqliteVecVectorStore', () => ({
   SqliteVecVectorStore: { open: isolated.vector },
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -44,7 +44,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('unexpected HTTP');
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 

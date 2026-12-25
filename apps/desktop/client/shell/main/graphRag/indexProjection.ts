@@ -15,9 +15,9 @@ import {
   listWorldPatches,
   listWorldSubjects,
 } from '../db/worldStateRepository';
-import { canonicalJsonHash } from '../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { narrativeAssertionsFromGeneration } from './narrativePublication';
-import { buildNarrativeSdkProjection } from './narrativeProjection';
+import { buildNarrativeSdkProjection } from '@closure/storage-engine/graphRag/narrativeProjection';
 import { captureSdkNwmScopeView, type SdkNwmScopeCapture, type SdkNwmScopeGap } from './scopeView';
 
 function supported(assertion: NarrativeAssertion, chunks: readonly SdkNwmChunk[]): boolean {

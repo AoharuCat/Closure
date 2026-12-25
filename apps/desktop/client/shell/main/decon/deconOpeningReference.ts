@@ -13,7 +13,10 @@ import {
   type StyleExemplarSceneType,
 } from '@closure/shared-contracts';
 import { stripStructuredRestrictedBlocks } from '@closure/desktop-agent';
-import { buildChapterHeadings, chapterShortLabel } from '../db/chapterHeadings';
+import {
+  buildChapterHeadings,
+  chapterShortLabel,
+} from '@closure/storage-engine/db/chapterHeadings';
 import {
   getDeconJob,
   getDeconProduct,
@@ -22,9 +25,9 @@ import {
   listDeconProducts,
   listDeconReportMetas,
   listEffectiveDeconEntities,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { getMaterialRow } from '../db/materialIndexer';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { checkDeconJobFreshness, type DeconJobDeps } from './deconJob';
 import { readDeconDerivedTextFor } from './deconRun';
 import { anonymizeDeconCraftText, type DeconNamedEntityKind } from './adaptiveDeconSplit';

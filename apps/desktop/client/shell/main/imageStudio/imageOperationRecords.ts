@@ -8,11 +8,11 @@ import {
 } from '@closure/shared-contracts/server';
 import type { StudioImageOperationHistory } from '@closure/shared-contracts/contracts/image-studio';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
-import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import type { ImageOperationCaller } from './imageOperation';
 import type { ImageActionArtifact } from './imageOperationProjection';
 import { loadStudioState } from './store';

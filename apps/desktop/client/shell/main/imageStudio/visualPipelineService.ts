@@ -21,18 +21,21 @@ import {
   type VisualProviderEngine,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { isDbOpen } from '../db/index';
-import { getProjectById, SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
+import { isDbOpen } from '@closure/storage-engine/db';
+import {
+  getProjectById,
+  SHOWCASE_SANDBOX_PROJECT_ID,
+} from '@closure/storage-engine/db/projectRepository';
 import {
   getVisualAsset,
   recordVisualDerivation,
   upsertVisualAsset,
-} from '../db/visualRegistryRepository';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
-import { createSsrfGuardedImageDownloadFetch } from '../net/systemFetch';
+} from '@closure/storage-engine/db/visualRegistryRepository';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { createSsrfGuardedImageDownloadFetch } from '@closure/shell-core/net/systemFetch';
 import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import { assertRefLocalForProject } from '../runtime/modelGateway/localOnlyPolicy';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { parseNovelAiImageResponse } from './novelAiImageResponse';
 import { evaluateOpusZeroAnlas } from './hybridPromptCompiler';
 import { VisualPipelineError } from './optionalLocalVisualTools';
@@ -222,7 +225,7 @@ export interface ControlledVisualPipelineExecutorDeps {
     projectId: string,
     assetId: string,
   ) => import('@closure/shared-contracts').VisualAssetRecord | null;
-  readonly resolveRatingTrack?: typeof import('../core/showcaseExecutionPolicy').resolveProjectEffectiveRatingTrack;
+  readonly resolveRatingTrack?: typeof import('@closure/shell-core/core/showcaseExecutionPolicy').resolveProjectEffectiveRatingTrack;
   readonly resourcesPath?: string;
 }
 

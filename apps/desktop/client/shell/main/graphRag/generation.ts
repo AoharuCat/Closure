@@ -17,13 +17,13 @@ import {
 } from '@closure/shared-contracts';
 import { sdkNwmViewBindingSchema } from '@closure/shared-contracts/server';
 import type { NarrativeReadScope } from '../db/narrativeReadQualification';
-import { normalizeProjectKey } from '../core/pathGuard';
-import { canonicalJsonString } from '../core/storeRuntimeCore';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
+import { canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   SdkNwmRuntimeError,
   type EmbeddedSqliteGraphRuntime as SdkNwmRuntime,
   type SdkNwmOperationAuthority,
-} from './embeddedSqliteRuntime';
+} from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 import {
   acquireSdkNwmLease,
   activateSdkNwmGeneration,
@@ -41,7 +41,7 @@ import {
   sdkNwmGenerationForOperation,
   stageSdkNwmGeneration,
   type SdkNwmGenerationRecord,
-} from './generationRepository';
+} from '@closure/storage-engine/graphRag/generationRepository';
 import { sdkNwmGenerationPayload, type SdkNwmRecipes, type SdkNwmScopeCapture } from './scopeView';
 import { prepareSdkNwmIndexView } from './indexProjection';
 

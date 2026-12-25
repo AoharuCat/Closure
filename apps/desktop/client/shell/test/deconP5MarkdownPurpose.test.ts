@@ -31,14 +31,14 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     };
   },
 }));
-import { closeDb } from '../main/db/index';
+import { closeDb } from '@closure/storage-engine/db';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import {
   upsertDeconChapterFacts,
   upsertDeconProduct,
   getDeconJob,
   getDeconReport,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';
 import { runDeconP5 } from '../main/decon/p5Output';
 import { runDeconLlmCall, sha256DeconContent } from '../main/decon/deconRun';
@@ -58,8 +58,8 @@ import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRe
 import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
 import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
 import { createNativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const now = new Date('2026-10-17T12:00:00Z'),
   materialId = 'mat-000000000519';

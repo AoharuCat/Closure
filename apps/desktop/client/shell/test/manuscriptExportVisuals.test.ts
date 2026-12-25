@@ -20,7 +20,7 @@ import {
   captureManuscriptExportSnapshot,
 } from '../main/fs/manuscriptExportSnapshot';
 import { buildSafePrintableHtml } from '../main/ipc/manuscriptExportIpc';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 
 // CRC32 helper so synthetic PNG chunks (IHDR, tEXt, IDAT, IEND) are 100% spec-valid.
 const CRC_TABLE = (() => {

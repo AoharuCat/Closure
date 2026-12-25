@@ -16,7 +16,7 @@ import {
   readNativeChapterProjectDocumentWithSha,
   readNativeChapterProjectDocumentWithShaReadonly,
   type NativeChapterProjectDocumentRead,
-} from '../fs/nativeProjectDocument';
+} from '@closure/storage-engine/fs/nativeProjectDocument';
 export {
   NativeChapterSourceReceiptError,
   readNativeChapterProjectDocument,
@@ -29,7 +29,7 @@ import {
   observeNativeChapterCreativeSource,
   observeCreativeFieldBaseline,
   OVERVIEW_META_KEYS,
-} from '../core/creativeFieldBaseline';
+} from '@closure/shell-core/core/creativeFieldBaseline';
 export { observeNativeChapterCreativeSource };
 import {
   sha256,
@@ -46,15 +46,18 @@ export {
   type NativeChapterSourceMutation,
   type NativeChapterSourceTarget,
 } from './nativeChapterSourceSchemas';
-import { getProject } from '../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { readWorldSourceProjection, type WorldSourceProjection } from '../db/worldStateRepository';
-import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
-import { assertWithinProject } from '../core/pathGuard';
-import { readNativeConsumedFile, nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
-import { captureNativeSettingSources } from '../db/settingMdConsumedSources';
-import { getPiDurableHostPorts } from '../core/piDurableHostPorts';
-import { registerDbRuntimePorts } from '../core/dbRuntimePorts';
-import { canonicalJsonHash } from '../core/storeRuntimeCore';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import {
+  readNativeConsumedFile,
+  nativeConsumedFileStateSchema,
+} from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { captureNativeSettingSources } from '@closure/storage-engine/db/settingMdConsumedSources';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from './piDurable/sqliteAdapter';
 /** Main-only transport from the actual native callback; renderer metadata cannot supply it. */
 export async function assertNativeChapterSourceCurrent(projectPath: string) {
@@ -68,7 +71,7 @@ export async function assertNativeChapterSourceCurrent(projectPath: string) {
   return current;
 }
 const hashSourceFact = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));
-export { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
+export { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 export interface NativeProjectDocumentTransition {
   readonly before: NativeChapterProjectDocumentRead;
   readonly after: NativeChapterProjectDocumentRead;

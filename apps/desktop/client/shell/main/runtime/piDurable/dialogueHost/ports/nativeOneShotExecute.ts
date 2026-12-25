@@ -1,8 +1,8 @@
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   currentRunPhaseObserver,
   runWithoutRunPhaseObserver,
-} from '../../../../model/runPhaseContext';
+} from '@closure/shell-core/model/runPhaseContext';
 import { withAcpTurnPriorityHint } from '../../../cliBridge/acpPriorityContext';
 import * as localOnlyAdapters from '../../../modelGateway/localOnlyAdapters';
 import { nativeVisionIntake, VISION_ROLE_REVISION } from '../../nativeOperation';

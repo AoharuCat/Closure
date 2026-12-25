@@ -16,10 +16,10 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     }),
   })),
 );
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -38,8 +38,8 @@ import { setTaskSlotResolver } from '../../../../agent/src/runtime/taskModelRout
 import { registerBuiltinTools } from '../../../../agent/src/tool/builtin';
 import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { closeAllDbs } from '../../../../agent/src/agent/persistence';
-import { closeDb as closeShellDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb as closeShellDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { createResearchToolBudget } from '../../../../agent/src/tool/searchBoostParallel';
 
 const ref = { keyId: 'offline-search-boost', modelId: 'offline-model' };

@@ -20,11 +20,11 @@ import {
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   runWithSecurityAndScopeMiddleware,
   type SessionPermissionMode,
-} from '../../security/securityAndScopeMiddleware';
+} from '@closure/shell-core/security/securityAndScopeMiddleware';
 import type { ToolExecuteResponse, ToolHandler } from './types';
 import { effectApplied, effectNoOp } from './effectEvidence';
 

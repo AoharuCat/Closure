@@ -33,15 +33,15 @@ vi.mock('node:os', async (original) => {
     default: { ...actual, homedir: () => isolated.home },
   };
 });
-vi.mock('../../main/db/sqliteVecVectorStore', () => ({
+vi.mock('@closure/storage-engine/db/sqliteVecVectorStore', () => ({
   SqliteVecVectorStore: { open: isolated.vector },
 }));
 
 import { createAntigravityAcpAdapter } from '../../main/runtime/cliBridge/antigravityAcpAdapter';
 import { createAgyBridgeRegistry } from '../../main/ipc/agyBridge';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
-import { readModelConfigFromDisk } from '../../main/config/modelConfigReaders';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { setCliBridgeConsent } from '../../main/runtime/cliBridge/consent';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';

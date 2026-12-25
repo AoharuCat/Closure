@@ -12,16 +12,16 @@ import {
   type WorldSimPatch,
   type WorldSlice,
 } from '@closure/shared-contracts';
-import { getDb } from './index';
+import { getDb } from '@closure/storage-engine/db';
 import { latestPublishedWorldGeneration, readWorldSourceProjection } from './worldStateRepository';
-import { decodeEpistemicMetaJson } from './worldPatchEpistemicCodec';
+import { decodeEpistemicMetaJson } from '@closure/storage-engine/db/worldPatchEpistemicCodec';
 import { supersedeUndercurrentByAmendments } from './worldSimV2Repository';
 import { observeSourceLive } from '../fs/sourceObserver';
 import {
   worldFieldClaimSchema,
   type WorldFieldGenerationWitness,
 } from '@closure/shared-contracts/contracts/world-field-evidence';
-import { resolveReadCharacterSubject } from './retrievalIdentity';
+import { resolveReadCharacterSubject } from '@closure/storage-engine/db/retrievalIdentity';
 import { NarrativeReadScope } from './narrativeReadQualification';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
 import type { GraphActualTimeRead } from '../characterGraph/actualTime';

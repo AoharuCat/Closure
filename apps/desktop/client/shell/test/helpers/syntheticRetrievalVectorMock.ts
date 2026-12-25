@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { isSqliteVecAvailable, loadSqliteVec } from '../../main/db/sqliteVecLoader';
+import { isSqliteVecAvailable, loadSqliteVec } from '@closure/storage-engine/db/sqliteVecLoader';
 
 export type SyntheticQueryEmbedder = (
   query: string,
@@ -149,7 +149,7 @@ export function createSyntheticVectorIntegrationOverrides() {
         );
         return [];
       }
-      const { getDb } = await import('../../main/db/index');
+      const { getDb } = await import('@closure/storage-engine/db');
       const db = getDb();
       const table = lane === 'entry' ? 'entry_vec' : 'closure_craft_vec';
       const idCol = lane === 'entry' ? 'entry_id' : 'craft_id';

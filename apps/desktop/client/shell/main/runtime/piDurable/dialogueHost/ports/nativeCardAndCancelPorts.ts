@@ -1,4 +1,4 @@
-import { runWithoutRunPhaseObserver } from '../../../../model/runPhaseContext';
+import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
 import * as localOnlyAdapters from '../../../modelGateway/localOnlyAdapters';
 import type { CardRunRow, TurnOutcome } from '../types/internalHostState';
 import type {

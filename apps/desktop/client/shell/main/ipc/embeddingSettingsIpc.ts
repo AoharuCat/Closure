@@ -9,7 +9,7 @@ import type { EmbeddingGlobalIndexCapture, EmbeddingSettings } from '../model/em
 import type { GlobalMaterialRunBudget } from '../model/globalMaterialRunBudget';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { canonicalDocumentUrl as documentUrl } from './rendererDocumentUrl';
-import { resolveSenderWatchedProjectDirSafe } from '../core/showcaseExecutionPolicy';
+import { resolveSenderWatchedProjectDirSafe } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 export function registerEmbeddingSettingsIpc(
   service: EmbeddingSettings,

@@ -6,9 +6,9 @@ import {
   parseNativeToolProducer,
   NATIVE_TOOL_PRODUCER_REVISION,
 } from '../../main/runtime/piDurable/nativeOperationTool';
-import { resolveReadCharacterSubject } from '../../main/db/retrievalIdentity';
+import { resolveReadCharacterSubject } from '@closure/storage-engine/db/retrievalIdentity';
 import { getWorldSubject } from '../../main/db/worldStateRepository';
-import { getDb } from '../../main/db';
+import { getDb } from '@closure/storage-engine/db';
 import { readNativeSourceUpdateInTx } from '../../main/runtime/piDurable/sourceUpdateActions';
 import { reconstructNativeSourceUpdateWorld } from '../../main/runtime/piDurable/sourceUpdateWorld';
 import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';

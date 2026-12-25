@@ -1,10 +1,10 @@
 import { lstatSync } from 'node:fs';
 import path from 'node:path';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { assertSafePath, assertWithinProject } from '../core/pathGuard';
-import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 /** Version of the deterministic published-assertion/chunk projection consumed
  * by SDK HostExtraction. Bump when that projection's semantics change. */

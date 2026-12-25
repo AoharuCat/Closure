@@ -35,7 +35,7 @@
 import path from 'node:path';
 import type { IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
-import { readProjectDocumentRecordSync } from '../sync/projectShardedReader';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   customTableOpSchema,
   customTableRowSchema,
@@ -65,14 +65,14 @@ import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../core/restrictedBlockSanitizer';
-import * as projectRepository from '../db/projectRepository';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import * as projectRepository from '@closure/storage-engine/db/projectRepository';
 import {
   deleteCustomWorldTable,
   getCustomWorldTable,
@@ -86,8 +86,8 @@ import {
   type CustomWorldTableSummary,
   type CustomWorldTablesRadarSummary,
   type MutateCustomWorldTableResult,
-} from '../db/worldCustomTablesRepository';
-import { sendWorldChanged } from '../core/worldNotify';
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
+import { sendWorldChanged } from '@closure/shell-core/core/worldNotify';
 import { getLatestCommittedSimTick, listWorldSimPatches } from '../db/worldSimV2Repository';
 import {
   collectAdultProjectEpisodeIds,

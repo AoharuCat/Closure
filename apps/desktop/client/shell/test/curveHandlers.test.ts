@@ -7,7 +7,7 @@
  * + B1 partial-merge（add_curve 已存在角色不填 defaults 覆盖）trust boundary。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-vi.mock('../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
   getDb: () => {
     throw new Error('pure projection test has no DB');
@@ -22,7 +22,7 @@ vi.mock('../main/sync', () => ({
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
 import { loadProject, onFieldEdited } from '../main/sync';
 import {

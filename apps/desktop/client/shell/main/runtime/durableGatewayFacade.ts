@@ -19,10 +19,13 @@ import type {
   TranscriptOutboxSource,
 } from '@closure/desktop-agent';
 import { canonicalArgsHash, getGatewayServices, resolveToolRevision } from '@closure/desktop-agent';
-import { openManagedSqliteDatabase } from '../db';
-import { getProject, type ProjectRecord } from '../db/projectRepository';
-import { assertProjectRestoreAdmissionOpen, projectWriteKey } from '../fs/projectWriteLock';
-import { getLogger } from '../logger';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { getProject, type ProjectRecord } from '@closure/storage-engine/db/projectRepository';
+import {
+  assertProjectRestoreAdmissionOpen,
+  projectWriteKey,
+} from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   appendGatewayEvent,
   bootstrapGatewayHostSchema,
@@ -38,7 +41,7 @@ import {
   type StaleBlockedClaimReconcileRecord,
 } from './piDurable/gatewayReconcile';
 import type { NativeRestoreWriteOwner } from './piDurable/nativeRestoreAuthorWrite';
-import { defaultDurableStoreClock } from '../core/storeRuntimeCore';
+import { defaultDurableStoreClock } from '@closure/shell-core/core/storeRuntimeCore';
 
 export {
   isDeterministicPreDispatchNoEffectFailure,

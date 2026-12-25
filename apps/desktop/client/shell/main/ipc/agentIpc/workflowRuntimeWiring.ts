@@ -21,23 +21,23 @@ import {
 } from '@closure/desktop-agent';
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
 import { isCliProtocol, type ModelRef } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
-import { readTaskModelPools, readTaskModelSlots } from '../../config/taskModelSlots';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { readTaskModelPools, readTaskModelSlots } from '@closure/shell-core/config/taskModelSlots';
 import { readUserPreferencesFromDisk } from '../../config/userPreferencesStore';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { notifyUI } from '../../core/toolNotify';
-import { getProject } from '../../db/projectRepository';
-import { withRetrievalQuerySession } from '../../db/retrievalQuerySession';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { withRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import {
   liveStudioDraftMirror,
   readLockedStylePackSummaryForProject,
 } from '../../imageStudio/liveStudioDraftMirror';
-import { getLogger } from '../../logger';
-import { runWithGuardedChatObservers } from '../../model/runPhaseContext';
+import { getLogger } from '@closure/shell-core/logger';
+import { runWithGuardedChatObservers } from '@closure/shell-core/model/runPhaseContext';
 import { prepareOriginalVisionImage, prepareVisionImage } from '../../research/visionAnalysis';
 import { installAntigravityCliAdapter } from '../../runtime/cliBridge/antigravityAdapter';
 import { installClaudeCodeCliAdapter } from '../../runtime/cliBridge/claudeCode/adapter';

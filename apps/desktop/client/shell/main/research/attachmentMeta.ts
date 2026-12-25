@@ -18,7 +18,7 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── Sidecar 形态 ──
 

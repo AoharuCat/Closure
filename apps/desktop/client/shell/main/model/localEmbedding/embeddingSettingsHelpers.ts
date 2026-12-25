@@ -4,13 +4,13 @@ import path from 'node:path';
 import type { ModelConfig, ResolvedModel } from '@closure/shared-contracts';
 import type { DocumentParseIndexRead } from '../../db/documentParseIndexConsumer';
 import type { TargetVectorGeneration, VectorIntegrationOwner } from '../../db/vectorIntegration';
-import type { LocalResources } from '../../core/localResources';
+import type { LocalResources } from '@closure/shell-core/core/localResources';
 import type {
   CapturedGlobalMaterialAuthorization,
   GlobalMaterialOwnerRuntime,
 } from '../../runtime/piDurable/globalMaterialOwner';
 import { resolveEmbeddingModel } from '../../ipc/modelGatewayIpc';
-import { ARTIFACT_FILES, ARTIFACT_ID } from './catalog';
+import { ARTIFACT_FILES, ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalog';
 import { embeddingRuntimeCatalog } from './owner/admission';
 import type { EmbeddingResidency } from './owner/factory';
 import type { ResidencyOwner } from './owner/lifecycle';

@@ -8,8 +8,8 @@ import {
 import {
   completedWorkspaceMigration,
   userWorkspaceIdentity,
-} from '../../fs/identityMigrationProof';
-import { isMacosSystemRootSymlinkAncestor } from '../../platform/macosPath';
+} from '@closure/storage-engine/fs/identityMigrationProof';
+import { isMacosSystemRootSymlinkAncestor } from '@closure/shell-core/platform/macosPath';
 import type { GlobalMaterialRoots } from './globalMaterialOwner';
 
 type PhysicalWitness = PiNativeGlobalMaterialBinding['rootWitness'];

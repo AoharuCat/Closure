@@ -1,4 +1,4 @@
-import { nativeSourceHash } from '../../../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { resolveModel } from '../../../modelGateway/modelResolution';
 import { resolveAssignmentProviderId } from '../../modelsGateway';
 import { mapThinkingLevel, resolveEffectiveTurnThinking } from '../turnThinkingControl';

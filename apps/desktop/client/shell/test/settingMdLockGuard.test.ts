@@ -40,7 +40,7 @@ vi.mock('../main/ipc/toolHandlers/nativeFormalSourceApply', () => ({
       recordMutation: () => Promise<void>;
     }) => Promise<{ output: string; metadata?: Record<string, unknown>; noEffect?: true }>,
   ) => {
-    const { withProjectLock } = await import('../main/fs/projectWriteLock');
+    const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
     return withProjectLock(ctx.projectDir, async () => {
       let started = false;
       const res = await perform({
@@ -71,21 +71,21 @@ import {
   isSettingWholeDocLocked,
   parseSettingMd,
   sanitizeIndexableTextForScope,
-} from '../main/db/settingMd';
+} from '@closure/storage-engine/db/settingMd';
 import {
   clearChapterDerivationStale,
   isChapterDerivationStale,
   markChapterDerivationStale,
   readChapterDerivationStateMapReadOnly,
-} from '../main/db/chapterDerivationState';
-import { closeDb, getDb } from '../main/db/index';
-import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
+} from '@closure/storage-engine/db/chapterDerivationState';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { closeProjectSqliteDatabase } from '@closure/storage-engine/db/projectDatabase';
 import { loadReadonlyWorldPatchesForChainArtifact } from '../main/db/projectLedgerTemporalLag';
-import { ensureProject } from '../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { applyStorySyncOnResume } from '../main/ipc/closureChainIpc';
-import { allowPath } from '../main/core/pathGuard';
-import { SHOWCASE_SANDBOX_SUBDIR } from '../main/core/showcaseExecutionPolicy';
-import { workbenchEffectTargets } from '../main/core/workbenchEffects';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { SHOWCASE_SANDBOX_SUBDIR } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { workbenchEffectTargets } from '@closure/shell-core/core/workbenchEffects';
 import {
   applyAndPersistSettingMd,
   settingMdUpdateHandler,

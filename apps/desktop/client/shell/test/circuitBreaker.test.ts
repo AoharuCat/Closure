@@ -14,8 +14,8 @@ import {
   breakerVerdict,
   recordEligibleFailure,
   recordSuccess,
-} from '../main/ipc/circuitBreaker';
-import type { BreakerState } from '../main/ipc/circuitBreaker';
+} from '@closure/shell-core/ipc/circuitBreaker';
+import type { BreakerState } from '@closure/shell-core/ipc/circuitBreaker';
 
 const T0 = 1_000_000;
 

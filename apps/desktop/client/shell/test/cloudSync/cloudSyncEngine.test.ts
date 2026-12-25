@@ -19,7 +19,7 @@ import {
   type CloudPutResult,
   type CloudStorageBackend,
 } from '../../main/cloudSync/types';
-import { createStrictSecretVault } from '../../main/security/strictSecretVault';
+import { createStrictSecretVault } from '@closure/shell-core/security/strictSecretVault';
 
 vi.mock('electron', () => ({
   app: { getPath: () => os.tmpdir(), isPackaged: false },

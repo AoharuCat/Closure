@@ -21,7 +21,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 const noProv = vi.hoisted(() => () => {
@@ -49,18 +49,18 @@ import {
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { allowPath } from '../../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   episodeOutlinesSchema,
   recoveredAuthorQuestionRequestId,
   type PiNativeRecoveredAuthorQuestion,
 } from '@closure/shared-contracts';
 import Database from 'better-sqlite3';
-import { closeDb } from '../../main/db';
-import { ensureProject, getProject } from '../../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexChapter } from '../../main/db/chapterChunkIndexer';
 import { queryStoryHandler } from '../../main/ipc/toolHandlers/closureHandlers';
-import { revokePath } from '../../main/core/pathGuard';
+import { revokePath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from '../rmBestEffort';
 import { readPackageBOrdinalDomainRegistrations } from '../../main/narrativeTime/packageBOrdinalDomains';
 import { askAuthorTool } from '../../../../agent/src/tool/ask-author';

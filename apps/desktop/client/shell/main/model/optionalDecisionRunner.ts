@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { resolveSystemFetch } from '../net/systemFetch';
+import { resolveSystemFetch } from '@closure/shell-core/net/systemFetch';
 import {
   DEFAULT_DECISION_ROUTING_CONFIG,
   OPTIONAL_FALLBACK_DECISION_STAGES,
@@ -26,9 +26,9 @@ import {
   type DecisionPrepareOptions,
   type PreparedDecisionHttpRequest,
 } from '@closure/model-protocols';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
-import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
-import { LocalLlamaError } from './localLlama/catalog';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { isProjectLocalOnly } from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
+import { LocalLlamaError } from '@closure/shell-core/model/localLlama/catalog';
 import type {
   LocalLlamaDecisionBinding,
   LocalLlamaDecisionRuntime,

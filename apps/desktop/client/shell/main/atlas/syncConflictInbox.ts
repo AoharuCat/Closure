@@ -13,10 +13,10 @@ import path from 'node:path';
 import { z } from 'zod';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { ensureOrisonGitIgnore } from '../fs/localHistory';
-import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
-import { assertWithinProject } from '../core/pathGuard';
-import { getLogger } from '../logger';
+import { ensureOrisonGitIgnore } from '@closure/storage-engine/fs/localHistory';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
 
 const CONFLICT_INBOX_FILENAME = 'atlas-sync-conflicts.json';
 const MAX_CONFLICT_ITEMS = 200;

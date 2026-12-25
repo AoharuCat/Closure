@@ -38,7 +38,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
     { get: (_, key) => state.ports[key as keyof NativeDialoguePorts] },
   ),
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({}),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -61,9 +61,9 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { closeDb, getDb } from '../main/db';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   publishWorldGeneration,
   listWorldSubjects,

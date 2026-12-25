@@ -21,7 +21,7 @@ import {
   captureAuthorizedNativeProject,
   type CapturedNativeProjectAuthorization,
 } from '../core/nativeProjectAuthority';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { captureNativeEnhancedAuthorAction } from '../runtime/piDurable/nativeEnhancedAuthorAction';
 import {
   sanitizeEnhancedProcessMeta,

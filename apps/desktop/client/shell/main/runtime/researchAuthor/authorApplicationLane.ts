@@ -30,7 +30,7 @@ import {
   withAuthorProfileScope,
   qualifyAuthorProfileTarget,
 } from './authorProfileScope';
-import { appendAuthorProfileNote } from '../../fs/authorProfileStore';
+import { appendAuthorProfileNote } from '@closure/storage-engine/fs/authorProfileStore';
 import type {
   AuthorApplyInput,
   AuthorApplyResult,
@@ -67,9 +67,9 @@ import {
   LeafOccurrenceConflictError,
   ModelAdmissionDeniedError,
   newDecisionId,
-} from '../../core/piDurableLeafErrors';
-import { getPiDurableHostPorts } from '../../core/piDurableHostPorts';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+} from '@closure/shell-core/core/piDurableLeafErrors';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from '../piDurable/sqliteAdapter';
 import {
   nativeToolSourceOf,
@@ -79,9 +79,9 @@ import {
 } from './nativeToolProposal';
 import { projectNativeAuthorCandidate } from './nativeProposalProjection';
 import { projectAuthorSessionPending } from './authorSessionPresentation';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { assertWithinProject } from '../../core/pathGuard';
-import { isSafeSettingSlug } from '../../core/settingSlug';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { isSafeSettingSlug } from '@closure/shell-core/core/settingSlug';
 export function normalizeSettingMdTargetSlug(rawTargetId: string): string | null {
   const trimmed = rawTargetId.trim().replace(/\\/g, '/');
   if (!trimmed || trimmed.startsWith('/') || trimmed.includes('..') || /^[a-zA-Z]:/.test(trimmed)) {

@@ -7,7 +7,7 @@ import {
   type Material,
 } from '@closure/shared-contracts';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { DECON_ACP_CHUNK_MAX_UTF8_BYTES, isDeconSlotAntigravityAcp } from './deconAcpBudget';
 import {
   DECON_P1B_P3A_BATCH_SYSTEM_PROMPT,

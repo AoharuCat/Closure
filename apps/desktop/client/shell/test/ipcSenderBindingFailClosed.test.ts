@@ -87,17 +87,21 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => {
   };
 });
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   getGlobalMaterialsRoot,
   getMaterialRow,
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
-import { getDeconJob, upsertDeconJob, upsertDeconProduct } from '../main/db/closure-decon';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
+import {
+  getDeconJob,
+  upsertDeconJob,
+  upsertDeconProduct,
+} from '@closure/storage-engine/db/closure-decon';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { createDeconIpcHandlers } from '../main/ipc/deconIpc';
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
 import {

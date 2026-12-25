@@ -12,7 +12,11 @@
  * can consume unified projections without opening a full Atlas editor session.
  */
 import { createHash } from 'node:crypto';
-import { atomicWriteFileAsync, ensureDirAsync, readTextOrNullAsync } from '../fs/asyncAtomicFs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  readTextOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import * as electron from 'electron';
 import { app, type BrowserWindow } from 'electron';
@@ -86,9 +90,9 @@ import {
   type SpatialObject,
   type TerritoryControlStatus,
 } from '@closure/shared-contracts/atlas';
-import { getProject } from '../db/projectRepository';
-import { findVisualAssetBySha256 } from '../db/visualRegistryRepository';
-import { aggregateCustomWorldTablesByLocation } from '../db/worldCustomTablesRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { findVisualAssetBySha256 } from '@closure/storage-engine/db/visualRegistryRepository';
+import { aggregateCustomWorldTablesByLocation } from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   collectAdultProjectEpisodeIds,
   listWorldPatches,
@@ -96,10 +100,13 @@ import {
   listWorldSubjects,
   parseEpisodeIdFromSliceId,
 } from '../db/worldStateRepository';
-import { snapshotToLocalHistory } from '../fs/localHistory';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { hasPrivatePromptMetadata, wipeImagePrivateMetadata } from '../fs/manuscriptExportVisuals';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { assertProjectRestoreAdmissionOpen, withProjectLock } from '../fs/projectWriteLock';
+import {
+  assertProjectRestoreAdmissionOpen,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { loadProjectVisualPathAuthorityMap } from '../imageStudio/visualDiskScanAuthority';
 import { wipePngMetadataAndStealthSync } from '../imageStudio/visualPixelCodec';
@@ -109,20 +116,23 @@ import {
   getAtlasSessionRevisionEpoch,
 } from '../ipc/gitRestoreCoordinator';
 import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
-import { assertNotInternalProjectMetadataPath, assertWithinProject } from '../core/pathGuard';
+import {
+  assertNotInternalProjectMetadataPath,
+  assertWithinProject,
+} from '@closure/shell-core/core/pathGuard';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import {
   isShowcaseSandboxTarget,
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../core/restrictedBlockSanitizer';
-import { notifyUI } from '../core/toolNotify';
-import { getLogger } from '../logger';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getLogger } from '@closure/shell-core/logger';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import { inspectLocationCardChangesForAtlas } from './locationLifecycle';
 import {

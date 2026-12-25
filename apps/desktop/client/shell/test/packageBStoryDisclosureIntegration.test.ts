@@ -21,7 +21,7 @@ import {
 import { readEvidenceHandleSchema } from '@closure/shared-contracts/agent-tools';
 import { sourceAnnotationCandidateSchema } from '@closure/shared-contracts/server';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
-import { getDb } from '../main/db/index';
+import { getDb } from '@closure/storage-engine/db';
 import * as vectors from '../main/db/vectorIntegration';
 import {
   cognitionTimeWithinReadBound,
@@ -29,7 +29,7 @@ import {
 } from '../main/db/narrativeReadQualification';
 import { assembleEvidence, expandEvidence } from '../main/db/retrievalEvidenceAssembly';
 import { ALLOWED_CHAPTER_IDS_MAX, searchClosure } from '../main/db/closureRetrieval';
-import { resolveRetrievalNames } from '../main/db/retrievalIdentity';
+import { resolveRetrievalNames } from '@closure/storage-engine/db/retrievalIdentity';
 import * as modelsGateway from '../main/runtime/piDurable/modelsGateway';
 import { upsertWorldSubject } from '../main/db/worldStateRepository';
 import { readPackageBOrdinalDomainRegistrations } from '../main/narrativeTime/packageBOrdinalDomains';

@@ -20,9 +20,11 @@ vi.mock('electron', () => ({
     decryptString: (value: Buffer) => value.toString().slice(3),
   },
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn() {}, info() {}, error() {} }) }));
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+vi.mock('@closure/shell-core/logger', () => ({
+  getLogger: () => ({ warn() {}, info() {}, error() {} }),
+}));
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 
 let root: string;

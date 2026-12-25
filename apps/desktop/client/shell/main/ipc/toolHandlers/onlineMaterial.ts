@@ -27,7 +27,7 @@ import type { MaterialOnlineCategory, OnlineSourceHit } from '@closure/shared-co
 import { readSearchConfig } from '../../research/searchConfig';
 import { resolveConfiguredWikiSites } from '../../research/wikiSites';
 import { ResearchNetworkError } from '../../research/netFetch';
-import { assertPublicHttpUrl } from '../../research/netGuard';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import {
   WEB_FETCH_MAX_BYTES,
   capFetchedText,

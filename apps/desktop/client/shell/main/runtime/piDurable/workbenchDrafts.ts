@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { loadProject } from '../../sync';
 import { sanitizePersonaQuirksFromText } from '@closure/desktop-agent';
 import type {

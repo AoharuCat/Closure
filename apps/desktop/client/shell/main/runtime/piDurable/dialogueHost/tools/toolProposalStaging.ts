@@ -1,5 +1,5 @@
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
-import { withProjectLock } from '../../../../fs/projectWriteLock';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { loadProject } from '../../../../sync';
 import { authorApplicationLaneFor } from '../../../researchAuthor';
 import {

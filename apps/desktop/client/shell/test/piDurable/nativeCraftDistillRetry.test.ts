@@ -53,8 +53,8 @@ vi.mock('../../main/ipc/craftDistillNotify', () => ({
   },
 }));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { createCraftIpcHandlers } from '../../main/ipc/craftIpc';
 import {
   cancelCraftDistillNativeOperation,
@@ -67,10 +67,10 @@ import {
 import { installCraftDistillLlmCoreProduction } from '../../main/ipc/toolHandlers/craftDistillLlmCore';
 import { insertCraftTerm } from '../../main/db/closureCraftTermRepository';
 import { listCraftCards } from '../../main/db/closureCraftCardRepository';
-import { getCraftDistillLedger } from '../../main/db/closureCraftDistillRepository';
+import { getCraftDistillLedger } from '@closure/storage-engine/db/closureCraftDistillRepository';
 import { getMaterialRow, upsertMaterialRow } from '../../main/db/materialIndexer';
-import { closeDb } from '../../main/db/index';
-import { resetSqliteVecState } from '../../main/db/sqliteVecLoader';
+import { closeDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

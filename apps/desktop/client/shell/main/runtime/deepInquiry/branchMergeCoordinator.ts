@@ -18,12 +18,12 @@ import {
 import {
   invalidateProjectSqliteDerivedTables,
   resolveAuthoritativeProjectId,
-} from '../../db/projectDatabase';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { getGitRoot } from '../../fs/gitOperations';
-import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
-import { notifyUI } from '../../core/toolNotify';
-import { sendWorldChanged } from '../../core/worldNotify';
+} from '@closure/storage-engine/db/projectDatabase';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getGitRoot } from '@closure/storage-engine/fs/gitOperations';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { sendWorldChanged } from '@closure/shell-core/core/worldNotify';
 import {
   CANON_SHARD_FILES,
   CANON_SHARD_NAMES,

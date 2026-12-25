@@ -9,7 +9,7 @@ import {
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { createSceneAuthorCapture } from './sceneAuthorContext';
 import { changeScenePlans, readScenePlanDocument } from '../narrativeTime/scenePlanService';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 function failure(
   code: string,

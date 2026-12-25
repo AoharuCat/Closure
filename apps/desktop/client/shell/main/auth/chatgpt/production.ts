@@ -7,7 +7,7 @@ import {
   createPrivateAuthDirectoryRoot,
   securePrivateAuthDirectoryRoot,
 } from './privateDirectory';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { createDesktopChatGPTService } from './desktop';
 import { ChatGPTFault } from './errors';
 import { installDesktopChatGPTService, type ChatGPTService } from './service';

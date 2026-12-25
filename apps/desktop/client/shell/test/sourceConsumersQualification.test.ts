@@ -73,8 +73,8 @@ vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => 
   };
 });
 
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   publishWorldGeneration,
   readChapterSummaryGeneration,
@@ -88,7 +88,7 @@ import { reindexChapter } from '../main/db/chapterChunkIndexer';
 import { recordEpisodeMentionsCore } from '../main/db/mentionLedgerMaterialize';
 import { qualifyChapterIndexStage } from '../main/db/chapterIndexQualification';
 import { observeSourceLive, qualifyDerived } from '../main/fs/sourceObserver';
-import { observeResearchSourceRevision } from '../main/fs/researchSourceBridge';
+import { observeResearchSourceRevision } from '@closure/storage-engine/fs/researchSourceBridge';
 import {
   planSourceUpdateGaps,
   readSourceUpdateStageState,

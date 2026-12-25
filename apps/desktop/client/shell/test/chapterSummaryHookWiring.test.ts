@@ -56,7 +56,7 @@ vi.mock('../main/db/chapterSummaryIndexer', () => ({
 
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { projectDocumentSchema } from '@closure/shared-contracts';
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   materializeChapterSummaryCore,
   waitForSummaryIndexQueue,

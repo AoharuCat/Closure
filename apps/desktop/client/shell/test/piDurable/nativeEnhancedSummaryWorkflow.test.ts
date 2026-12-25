@@ -60,7 +60,7 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
 // Actual captureNativeOperation still freezes the summary role; the real registry
 // and host qualify the held owner, committed producer, authority and binding, then
 // routeNativeDocSummary compares the input model with that frozen role.
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => physical.config,
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -90,7 +90,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-vi.mock('../../main/core/watchedProjectRegistry', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
 }));
 vi.mock('electron', () => ({
@@ -104,12 +104,12 @@ import { evictSession } from '../../../../agent/src/agent/session';
 import { _setAuthorProfilePathForTest } from '../../../../agent/src/runtime/workflow';
 import { registry } from '../../../../agent/src/tool/registry';
 import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
-import { closeDb, getDb } from '../../main/db';
-import { DOC_SUMMARY_PROMPT } from '../../main/db/docSummary';
-import { setDocSummaryNativeRouter } from '../../main/db/docSummaryNativeRoute';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { DOC_SUMMARY_PROMPT } from '@closure/storage-engine/db/docSummary';
+import { setDocSummaryNativeRouter } from '@closure/storage-engine/db/docSummaryNativeRoute';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { settingEntryId } from '../../main/db/settingMdIndexer';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import {

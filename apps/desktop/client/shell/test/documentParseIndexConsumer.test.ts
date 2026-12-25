@@ -7,17 +7,17 @@ import JSZip from 'jszip';
 import { createModels } from '@earendil-works/pi-ai';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import type { DocumentParsePage, Material } from '@closure/shared-contracts';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   assertDocumentParseIndexReadback,
   createDocumentParseIndexConsumer,
   hasDocumentParseIndexProof,
 } from '../main/db/documentParseIndexConsumer';
 import * as vectors from '../main/db/vectorIntegration';
-import { type VectorBinding, type VectorPayload } from '../main/db/vectorStore';
-import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
-import { createLocalResources } from '../main/core/localResources';
+import { type VectorBinding, type VectorPayload } from '@closure/storage-engine/db/vectorStore';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
 import {
   openClosurePiDurableRuntime,
@@ -53,7 +53,7 @@ import {
 import { derivedRelPathFor, ingestMaterial } from '../main/ipc/toolHandlers/materialIngest';
 import { readGlobalMaterialPublication } from '../main/runtime/piDurable/globalMaterialPublication';
 import { boot, mainFrame } from './piDurable/globalMaterialOwnerFixture';
-import { resolveRegistryStateRoot } from '../main/db/registryStateRoot';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
 import type { GlobalMaterialOwnerRuntime } from '../main/runtime/piDurable/globalMaterialOwner';
 import { rmBestEffort } from './rmBestEffort';
 

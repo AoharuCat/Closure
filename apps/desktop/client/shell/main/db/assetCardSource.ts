@@ -11,22 +11,22 @@ import {
   type Json,
   type RatingScope,
 } from '@closure/shared-contracts';
-import { canonicalJsonHash, canonicalJsonString } from '../core/storeRuntimeCore';
-import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
-import { observeNativeChapterCreativeSource } from '../core/creativeFieldBaseline';
+import { canonicalJsonHash, canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { observeNativeChapterCreativeSource } from '@closure/shell-core/core/creativeFieldBaseline';
 import { observeSourceLive } from '../fs/sourceObserver';
 
 import {
   ASSET_CARD_TEXT_RECIPE,
   resolveAssetCardRatingScope,
   stripAdultOnlyFieldsForPublicIndex,
-} from './assetCardRepresentation';
+} from '@closure/storage-engine/db/assetCardRepresentation';
 export {
   ASSET_CARD_TEXT_RECIPE,
   ASSET_CARD_COORDINATES,
   ASSET_CARD_REPRESENTATION_KIND,
   type AssetCardRepresentation,
-} from './assetCardRepresentation';
+} from '@closure/storage-engine/db/assetCardRepresentation';
 const headerSchema = z.object({
   id: z.string().min(1),
   type: assetCardTypeSchema,

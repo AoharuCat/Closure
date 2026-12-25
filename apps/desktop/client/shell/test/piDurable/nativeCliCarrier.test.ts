@@ -56,9 +56,9 @@ import {
   __setAgentImagePartsCoreForTest,
   installAgentImagePartsCore,
 } from '../../main/ipc/agentImageParts';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { captureToolImages } from '../../main/ipc/toolImageReferences';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 const roots: string[] = [];
 const hosts: ClosureDialogueHost[] = [];
 const registrations: (() => void)[] = [];

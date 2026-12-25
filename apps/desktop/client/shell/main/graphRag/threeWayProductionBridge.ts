@@ -10,17 +10,21 @@ import {
   type RatingScope,
 } from '@closure/shared-contracts';
 import { randomUUID } from 'node:crypto';
-import { resolveAssetCardRatingScope } from '../db/assetCardRepresentation';
+import { resolveAssetCardRatingScope } from '@closure/storage-engine/db/assetCardRepresentation';
 import type { DerivedGraphBuildContext } from '../db/derivedIndexBusHelpers';
-import { resolveProjectIdReadCandidates } from '../db/projectDatabase';
-import { loadProjectReadonly } from '../sync/localProjectRepository';
-import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
+import { resolveProjectIdReadCandidates } from '@closure/storage-engine/db/projectDatabase';
+import { loadProjectReadonly } from '@closure/storage-engine/sync/localProjectRepository';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../core/restrictedBlockSanitizer';
-import { writeStoryGraphSnapshot, type StoryGraphEdge, type StoryGraphNode } from './storyGraph';
-import type { ThreeWayRetrievalResult } from './threeWayRetrieval';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import {
+  writeStoryGraphSnapshot,
+  type StoryGraphEdge,
+  type StoryGraphNode,
+} from '@closure/storage-engine/graphRag/storyGraph';
+import type { ThreeWayRetrievalResult } from '@closure/storage-engine/graphRag/threeWayRetrieval';
 import {
   buildThreeWayGenCacheKey,
   formatThreeWayPovKey,
@@ -28,8 +32,8 @@ import {
   readProjectGenerationsSafe,
   type ThreeWayGenCache,
   type ThreeWayPovContext,
-} from './threeWayGenCache';
-import { hasSqliteTable } from '../db/vectorSpaceProbe';
+} from '@closure/storage-engine/graphRag/threeWayGenCache';
+import { hasSqliteTable } from '@closure/storage-engine/db/vectorSpaceProbe';
 import { embeddingAllowedForProject, isProjectIdLocalOnly } from '../model/embeddingLocalOnlyGuard';
 export interface ProductionThreeWayEmbedder {
   readonly modelSig: string;
@@ -495,7 +499,7 @@ export async function tryQueryThreeWayProjectRetrieval(
     openProjectSqliteDatabase,
     PROJECT_SQLITE_SCHEMA_VERSION,
     resolveProjectSqlitePath,
-  } = await import('../db/projectDatabase');
+  } = await import('@closure/storage-engine/db/projectDatabase');
   const dbPath = resolveProjectSqlitePath(input.projectDir);
   const alreadyOpen = isProjectSqliteDatabaseOpen(input.projectDir);
   if (!alreadyOpen && !existsSync(dbPath)) return null;
@@ -547,7 +551,9 @@ export async function tryQueryThreeWayProjectRetrieval(
       const genCache = input.genCache ?? getSharedThreeWayGenCache();
       const cached = genCache.get(cacheKey);
       if (cached) return cached;
-      const { executeThreeWayRetrieval } = await import('./threeWayRetrieval');
+      const { executeThreeWayRetrieval } = await import(
+        '@closure/storage-engine/graphRag/threeWayRetrieval'
+      );
       const result = await executeThreeWayRetrieval({
         db,
         projectDir: input.projectDir,

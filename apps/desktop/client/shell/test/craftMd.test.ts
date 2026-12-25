@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCraftMd, extractCraftName, deriveCraftId } from '../main/db/craftMd';
+import { parseCraftMd, extractCraftName, deriveCraftId } from '@closure/storage-engine/db/craftMd';
 
 describe('parseCraftMd (Story 2.1)', () => {
   it('parses frontmatter + body (markdown content after the closing ---)', () => {

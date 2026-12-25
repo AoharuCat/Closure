@@ -20,7 +20,7 @@ const externalBoundaries = vi.hoisted(() => ({
     throw new Error('unexpected vector operation');
   }),
 }));
-vi.mock('../../main/db/sqliteVecVectorStore', () => ({
+vi.mock('@closure/storage-engine/db/sqliteVecVectorStore', () => ({
   SqliteVecVectorStore: { open: externalBoundaries.vectorOpen },
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -42,7 +42,7 @@ vi.mock('../../main/ipc/toolExecution', () => ({
   },
 }));
 
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { createAntigravityAcpTurn } from '../../main/runtime/cliBridge/antigravityAcpTurn';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import {

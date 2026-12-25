@@ -6,9 +6,9 @@ import { createEmptyAtlas, serializeAtlasDocument } from '@closure/shared-contra
 import { buildNativeReadContext, nativeReadContextSchema } from '@closure/shared-contracts';
 import { AtlasProjectStorage } from '../main/atlas/projectStorage';
 import { fixture } from './atlasNative.fixture';
-import { withProjectLock, isProjectLockHeld } from '../main/fs/projectWriteLock';
+import { withProjectLock, isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 import * as watcher from '../main/fs/projectWatcher';
-import { assertSafePath, assertWithinProject } from '../main/core/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
 import { DEFAULT_SINGLE_INSTANCE_LEASE_MS } from '../main/runtime/piDurable/ownerFence';

@@ -1,4 +1,4 @@
-import { projectWriteKey } from '../fs/projectWriteLock';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 
 export type ProjectMetaLeaderRunChecker = (projectPath: string) => boolean;
 

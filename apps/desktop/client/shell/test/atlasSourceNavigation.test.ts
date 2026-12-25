@@ -5,7 +5,7 @@ import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { makeAtlasCommand, type AuthorityRef } from '@closure/shared-contracts/atlas';
 import type { SourceRef } from '@closure/shared-contracts/contracts/source-lifecycle';
 import { domain, fixture } from './atlasNative.fixture';
-import { ensureProject } from '../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import * as chapters from '../main/db/chapterChunkIndexer';
 import * as sources from '../main/fs/sourceObserver';
 import { atlasSourceRef } from '../main/atlas/qualification';

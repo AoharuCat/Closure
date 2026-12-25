@@ -1,5 +1,5 @@
 import type { CloudSyncEndpointClass } from '@closure/shared-contracts';
-import { SsrfPinnedError } from '../net/ssrfPinnedTransport';
+import { SsrfPinnedError } from '@closure/shell-core/net/ssrfPinnedTransport';
 import {
   assertSafeRemoteKey,
   assertValidS3BucketName,

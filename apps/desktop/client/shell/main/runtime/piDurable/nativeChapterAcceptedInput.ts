@@ -11,14 +11,14 @@ import type {
 import { stripChapterFrontmatter } from '@closure/shared-contracts';
 import { chapterFinalSourceText } from '@closure/shared-contracts/server';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
-import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { readNativeManualChapterOperationInTx } from './nativeManualChapterLanding';
 import {
   OPERATION_ORIGIN_REVISION,
   OPERATION_CALL_KEY_REVISION,
   type NativeOperationSnapshot,
 } from './nativeOperation';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   qualifyNativeAcceptedToolProducer,

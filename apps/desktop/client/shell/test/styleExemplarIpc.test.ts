@@ -45,16 +45,16 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => {
   return { ...actual, resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() };
 });
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   deleteDeconProductsByMaterial,
   upsertDeconProduct,
   upsertDeconReport,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { createDeconJob } from '../main/decon/deconJob';
-import { allowWritableProjectRoot } from '../main/core/pathGuard';
+import { allowWritableProjectRoot } from '@closure/shell-core/core/pathGuard';
 import { composeDerivedText } from '../main/ipc/toolHandlers/materialIngest';
 import {
   DEFAULT_TERM_REGEX_CHUNK_SIZE,
@@ -62,7 +62,7 @@ import {
   findIntersectingBlockRange,
   mapBlocksToChapterIndex,
   mapChaptersToBlockRanges,
-} from '../main/core/materialParagraphMap';
+} from '@closure/shell-core/core/materialParagraphMap';
 import { confirmProjectWritingStyleSync } from '../main/ipc/toolHandlers/styleConfirmationSync';
 import {
   createStyleExemplarHandlers,

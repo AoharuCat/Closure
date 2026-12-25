@@ -2,11 +2,11 @@ import { accessSync, constants as fsConstants, lstatSync, realpathSync } from 'n
 import os from 'node:os';
 import path from 'node:path';
 import type { ResearchManagedToolId } from '@closure/shared-contracts';
-import { assertNotInternalProjectMetadataPath } from '../core/pathGuard';
+import { assertNotInternalProjectMetadataPath } from '@closure/shell-core/core/pathGuard';
 import {
   validateDarwinHomebrewSymlinkTarget,
   type ValidateManagedToolPathDeps,
-} from '../platform/macosPath';
+} from '@closure/shell-core/platform/macosPath';
 import { classifyLinuxManagedToolWrapper } from './browser/linuxBrowserSupport';
 
 export const MANAGED_TOOL_SET_PATH_REQUIRES_PICKER_ERROR = 'managed-tool-set-path-requires-picker';

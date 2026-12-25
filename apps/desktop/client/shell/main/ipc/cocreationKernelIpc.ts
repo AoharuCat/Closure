@@ -29,7 +29,7 @@ import {
   GUARDED_IPC_SANDBOX_READONLY_ERROR,
   type GuardedIpcDomainOptions,
 } from '../security/guardedIpc';
-import type { SessionPermissionMode } from '../security/securityAndScopeMiddleware';
+import type { SessionPermissionMode } from '@closure/shell-core/security/securityAndScopeMiddleware';
 import {
   createCocreationKernelService,
   extractChapterIdFromRelativePath,
@@ -40,12 +40,12 @@ import {
   type SelectDrawVariantKernelInput,
 } from '../runtime/cocreationKernelService';
 import { registerProjectLifecycleTeardownHook } from './projectLifecycle';
-import { assertSafePath, assertWritableSafePath } from '../core/pathGuard';
+import { assertSafePath, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   auditChapterPovSchema,
   buildVolumeRetroSchema,

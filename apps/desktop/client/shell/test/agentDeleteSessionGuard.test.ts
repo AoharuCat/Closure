@@ -7,7 +7,7 @@
 // dialogue leader 运行中删除维持现行为（design §3 显式非目标——本守卫只守链 stub）。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserWindow } from 'electron';
-import { getProjectsRoot } from '../main/core/pathGuard';
+import { getProjectsRoot } from '@closure/shell-core/core/pathGuard';
 
 const {
   handle,
@@ -42,7 +42,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info, error }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info, error }) }));
 
 vi.mock('@closure/desktop-agent', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
@@ -59,7 +59,7 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => {
   };
 });
 
-vi.mock('../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   SHOWCASE_SANDBOX_PROJECT_ID: '00000',
   listProjects: vi.fn(() => []),
   getProject: vi.fn(() => undefined),
@@ -73,10 +73,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
   resolveModel: vi.fn(),
 }));
-vi.mock('../main/config/taskModelSlots', () => ({
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: vi.fn(() => undefined),
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: vi.fn(() => ({ keys: [] })),
 }));
 
@@ -86,7 +86,7 @@ import {
   setChainRunStubSession,
   getProjectActiveRuns,
 } from '../main/ipc/agentIpc/runLeaseRegistry';
-import { projectWriteKey } from '../main/fs/projectWriteLock';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 
 function makeMainFrameEvent(senderId = 1) {
   const mainFrame = { isDestroyed: () => false };

@@ -3,9 +3,9 @@ import type { NarrativeReadScope } from '../../db/narrativeReadQualification';
 import { publishedVectorIntegrationOwner } from '../../db/vectorIntegration';
 import type { SdkNwmProject } from '../../graphRag/application';
 import type { createSdkNwmHostCallbacks as CreateSdkNwmHostCallbacksFn } from '../../graphRag/hostCallbacks';
-import { getPiDurableHostPorts } from '../../core/piDurableHostPorts';
-import type { SdkNwmOperationAuthority } from '../../graphRag/embeddedSqliteRuntime';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
+import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   withNativeRemoteEmbeddingAdmission,
   type NativeRemoteEmbeddingAdmission,

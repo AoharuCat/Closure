@@ -25,8 +25,8 @@ import {
   PRECISE_REFERENCE_ANLAS_COST,
   buildPreciseReferenceParameters,
 } from '@closure/novelai-core/preciseReference';
-import { getVisualAsset } from '../db/visualRegistryRepository';
-import { assertStrictlyInside, assertWithinProject } from '../core/pathGuard';
+import { getVisualAsset } from '@closure/storage-engine/db/visualRegistryRepository';
+import { assertStrictlyInside, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   LocalOnlyModelBlockedError,
   ModelResolutionError,

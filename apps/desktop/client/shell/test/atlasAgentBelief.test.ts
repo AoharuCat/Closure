@@ -52,7 +52,7 @@ vi.mock('electron', async () => {
     },
   };
 });
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -84,13 +84,13 @@ import {
   setPromptsBaseDir,
 } from '@closure/desktop-agent';
 import { setExecuteToolFn } from '../../../agent/src/tool/remote';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   latestPublishedWorldGeneration,
   upsertWorldSubject,
 } from '../main/db/worldStateRepository';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { handleToolExecute } from '../main/ipc/toolExecution';

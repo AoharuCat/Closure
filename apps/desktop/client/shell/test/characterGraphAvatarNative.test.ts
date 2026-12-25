@@ -32,13 +32,13 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexRelationGraph } from '../main/db/relationIndexer';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import { publishWorldGeneration, upsertWorldSubject } from '../main/db/worldStateRepository';
 import { observeSourceLive } from '../main/fs/sourceObserver';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { CHARACTER_GRAPH_LIMITS } from '../main/characterGraph/context';
 import {
   CHARACTER_GRAPH_ACTION_KIND,

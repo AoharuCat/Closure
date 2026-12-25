@@ -23,7 +23,7 @@ const repository = vi.hoisted(() => ({
   renameProject: vi.fn(),
 }));
 
-vi.mock('../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   archiveProject: repository.archiveProject,
   completeProjectIdentityBackfill: repository.completeProjectIdentityBackfill,
   ensureProject: repository.ensureProject,
@@ -33,7 +33,7 @@ vi.mock('../main/db/projectRepository', () => ({
   renameProject: repository.renameProject,
 }));
 
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { unwatchProject, watchProject } from '../main/fs/projectWatcher';
 import { startAssetCardsWatcher, stopAssetCardsWatcher } from '../main/db/assetCardsWatcher';
 import { startSettingMdWatcher, stopSettingMdWatcher } from '../main/db/settingMdWatcher';

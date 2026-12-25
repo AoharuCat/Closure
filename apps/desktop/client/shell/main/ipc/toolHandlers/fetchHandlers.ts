@@ -7,10 +7,14 @@ import {
   type DocParserConfig,
   type SearchConfig,
 } from '@closure/shared-contracts';
-import { getLogger } from '../../logger';
-import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { netFetch, readTextWithCap, ResearchNetworkError } from '../../research/netFetch';
-import { assertPublicHttpUrl, SsrfBlockedError, urlOrigin } from '../../research/netGuard';
+import {
+  assertPublicHttpUrl,
+  SsrfBlockedError,
+  urlOrigin,
+} from '@closure/shell-core/research/netGuard';
 import { xSourceIdentity as xIdentity, type XPost } from '../../research/searchBoostXPipeline';
 import { runXSearch, type XSearchDeps } from '../../research/searchBoostXRunner';
 import { redditPermalinkIdentity } from '../../research/searchBoostRedditModel';

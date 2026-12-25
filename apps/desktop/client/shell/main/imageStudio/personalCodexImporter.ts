@@ -16,8 +16,8 @@ import {
   type PersonalCodexSourceSummary,
   type VisualContentRail,
 } from '@closure/shared-contracts';
-import { getDb, isDbOpen } from '../db';
-import { listProjects } from '../db/projectRepository';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
+import { listProjects } from '@closure/storage-engine/db/projectRepository';
 import {
   assertNotInternalProjectMetadataPath,
   consumeTransientFileGrant,
@@ -26,15 +26,15 @@ import {
   isInternalProjectMetadataPath,
   issueTransientFileGrant,
   type TransientFileGrant,
-} from '../core/pathGuard';
-import { isInsideOtherProject } from '../ipc/projectPathOwnership';
-import { isSensitiveImportSource } from '../security/linuxSensitiveImportPaths';
-import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/pathGuard';
+import { isInsideOtherProject } from '@closure/storage-engine/ipc/projectPathOwnership';
+import { isSensitiveImportSource } from '@closure/shell-core/security/linuxSensitiveImportPaths';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
-} from '../core/restrictedBlockSanitizer';
-import { readZipEntryBounded } from '../tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { readZipEntryBounded } from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import { parsePromptCardsFromXlsxBuffer } from './promptCardEngine';
 import {
   addEnabledCodexSourceToPrefs,

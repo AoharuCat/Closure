@@ -22,8 +22,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { ensureProject } from '../main/db/projectRepository';
-import { getDb, closeDb } from '../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { getDb, closeDb } from '@closure/storage-engine/db';
 import {
   createNativeRestoreWriteOwner,
   type NativeRestoreWriteOwner,

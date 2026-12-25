@@ -23,7 +23,7 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
     { get: (_, key) => native.ports[key as keyof typeof native.ports] },
   ),
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -49,9 +49,9 @@ vi.mock('../../main/db/worldStateRepository', async (importOriginal) => ({
 }));
 import { buildWorldSnapshotHandler } from '../../main/ipc/toolHandlers/worldStateHandlers';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { ensureProject, getProject } from '../../main/db/projectRepository';
-import { getDb, closeDb } from '../../main/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { getDb, closeDb } from '@closure/storage-engine/db';
 import { readNativeChapterWorldSource } from '../../main/runtime/nativeChapterSourceReceipt';
 import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';

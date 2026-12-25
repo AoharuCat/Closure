@@ -9,10 +9,13 @@ import {
   type VisualDirectorPolicy,
   type VisualProductionPlan,
 } from '@closure/shared-contracts';
-import { getProjectById, SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
+import {
+  getProjectById,
+  SHOWCASE_SANDBOX_PROJECT_ID,
+} from '@closure/storage-engine/db/projectRepository';
 import { VisualDirectorEngine } from '../imageStudio/visualDirectorEngine';
-import { getLogger } from '../logger';
-import { assertSafePath, assertStrictlyInside } from '../core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { assertSafePath, assertStrictlyInside } from '@closure/shell-core/core/pathGuard';
 import { asRecord, extractProjectDirFromReq } from './visualDirectorAuthHelpers';
 import { normalizeVisualPathKey } from '../imageStudio/visualDualTrackGuard';
 

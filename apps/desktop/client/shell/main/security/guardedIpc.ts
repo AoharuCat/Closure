@@ -9,7 +9,7 @@ import type {
   ResolvedSecurityScope,
   SecurityAndScopeRequest,
   SecurityMiddlewarePipelineOptions,
-} from './securityAndScopeMiddleware';
+} from '@closure/shell-core/security/securityAndScopeMiddleware';
 import {
   GUARDED_IPC_SANDBOX_READONLY_ERROR,
   assertBaselineShowcaseSandboxTarget,
@@ -317,15 +317,16 @@ export function registerGuardedIpc<TArgs extends unknown[] = unknown[], TResult 
   ): TResult | Promise<TResult> => {
     if (options.securityScope) {
       const scopeCfg = options.securityScope;
-      return import('./securityAndScopeMiddleware').then(({ runWithSecurityAndScopeMiddleware }) =>
-        runWithSecurityAndScopeMiddleware(
-          {
-            ...scopeCfg.buildRequest(event, ...(validatedArgs as TArgs)),
-            input: validatedArgs as TArgs,
-          },
-          () => options.handler(event, ...(validatedArgs as TArgs)),
-          scopeCfg.pipelineOptions,
-        ),
+      return import('@closure/shell-core/security/securityAndScopeMiddleware').then(
+        ({ runWithSecurityAndScopeMiddleware }) =>
+          runWithSecurityAndScopeMiddleware(
+            {
+              ...scopeCfg.buildRequest(event, ...(validatedArgs as TArgs)),
+              input: validatedArgs as TArgs,
+            },
+            () => options.handler(event, ...(validatedArgs as TArgs)),
+            scopeCfg.pipelineOptions,
+          ),
       );
     }
     return options.handler(event, ...(validatedArgs as TArgs));
@@ -545,7 +546,7 @@ export function defineGuardedIpcDomain(
         ...rest,
         handler: async (event, ...args) => {
           const { runWithSecurityAndScopeMiddleware } = await import(
-            './securityAndScopeMiddleware'
+            '@closure/shell-core/security/securityAndScopeMiddleware'
           );
           return runWithSecurityAndScopeMiddleware(
             { ...buildScopeRequest(event, ...args), input: args },

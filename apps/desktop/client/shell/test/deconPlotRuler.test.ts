@@ -47,11 +47,11 @@ vi.mock('@closure/model-protocols', async (importOriginal) => {
   return { ...actual, generateText: vi.fn(), generateEmbeddings: vi.fn() };
 });
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { upsertDeconProduct } from '../main/db/closure-decon';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { upsertDeconProduct } from '@closure/storage-engine/db/closure-decon';
 import { bindGlobalMaterialOwner, upsertMaterialRow } from '../main/db/materialIndexer';
-import { ensureProject } from '../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { createDeconJob, transitionDeconJob, type DeconJobDeps } from '../main/decon/deconJob';
 import {
   computePlotRulerBandFromDistribution,
@@ -62,7 +62,7 @@ import {
   summarizeDeconStatsForPlotRuler,
 } from '../main/decon/p3Metrics';
 import { createDeconIpcHandlers, type DeconIpcHandlers } from '../main/ipc/deconIpc';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { exposedDesktopApi } from '../preload/index';
 import { ipcRenderer } from 'electron';
 import { boot } from './piDurable/globalMaterialOwnerFixture';

@@ -9,7 +9,7 @@ import {
   mergeLinuxPathWithUserBins,
   parseLinuxShellEnvOutput,
   resetLinuxShellEnvCacheForTest,
-} from '../main/platform/adapter/linux/shellEnv';
+} from '@closure/shell-core/platform/adapter/linux/shellEnv';
 
 afterEach(() => {
   resetLinuxShellEnvCacheForTest();

@@ -1,5 +1,5 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { createModels } from '@earendil-works/pi-ai';
@@ -9,7 +9,7 @@ import { openClosurePiStorage } from './storage';
 import { openClosurePiDurableRuntime } from './factory';
 import { createNativeAuthorActionWriter } from './nativeAuthorActionWrite';
 import type { NativeRestoreWriteOwner } from './nativeRestoreAuthorWrite';
-import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { writeNativeRestoreCheckpoint } from './nativeRestoreReceipt';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
 

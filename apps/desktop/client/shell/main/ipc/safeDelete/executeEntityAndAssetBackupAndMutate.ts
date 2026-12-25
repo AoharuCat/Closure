@@ -7,16 +7,20 @@ import {
   readAtlasSyncConflictInbox,
   resolveAtlasSyncConflict,
 } from '../../atlas/syncConflictInbox';
-import { assertWithinProject } from '../../core/pathGuard';
-import { getDb } from '../../db';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { getDb } from '@closure/storage-engine/db';
 import {
   findVisualAssetByRelativePath,
   getVisualAsset,
   softDeleteVisualAsset,
   unbindVisualAssetUsesByAsset,
   unbindVisualAssetUsesBySubject,
-} from '../../db/visualRegistryRepository';
-import { atomicWriteFileAsync, removeIfExistsAsync, statOrNullAsync } from '../../fs/asyncAtomicFs';
+} from '@closure/storage-engine/db/visualRegistryRepository';
+import {
+  atomicWriteFileAsync,
+  removeIfExistsAsync,
+  statOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import { registerSelfWrite } from '../../fs/projectWatcher';
 import { STUDIO_STATE_RELATIVE, trashStudioMediaAsset } from '../../imageStudio/store';
 import { deleteWorkbenchDraft } from '../../runtime/piDurable/workbenchDrafts';

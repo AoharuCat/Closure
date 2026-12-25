@@ -50,10 +50,10 @@ vi.mock('electron', async () => {
 });
 
 import { app } from 'electron';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexAssetCards } from '../main/db/assetCardsIndexer';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import * as native from '../main/runtime/piDurable/dialogueHostRegistry';
 import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';

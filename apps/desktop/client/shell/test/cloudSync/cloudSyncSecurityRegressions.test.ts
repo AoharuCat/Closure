@@ -12,8 +12,8 @@ import {
   closeProjectHindsightDb,
   openGlobalHindsightDb,
   openProjectHindsightDb,
-} from '../../main/runtime/hindsight/store';
-import { createStrictSecretVault } from '../../main/security/strictSecretVault';
+} from '@closure/storage-engine/runtime/hindsight/store';
+import { createStrictSecretVault } from '@closure/shell-core/security/strictSecretVault';
 import { syncGlobalConfiguration } from '../../main/cloudSync/cloudSyncGlobalService';
 import {
   assertCloudSyncUrlSafe,

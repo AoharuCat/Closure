@@ -46,7 +46,7 @@ import {
   clearTransientFileGrants,
   initProjectsRoot,
   issueTransientFileGrant,
-} from '../main/core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 
 // 尾段必须是 Closure（initProjectsRoot 语义：documents 参数 + '/Closure'），mirror
 // projectCreateGitInit.test.ts 的根构造。sources 放 Closure 根之外（模拟项目外部的
@@ -922,7 +922,7 @@ describe('CR-waves-acd-1 闭环：project:pick-import-files 与 project:import-f
     expect(existsSync(targetFile)).toBe(false);
 
     // Verify create-entry / rename-entry / move-file serialize cleanly behind withProjectLock
-    const { withProjectLock } = await import('../main/fs/projectWriteLock');
+    const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
     let releaseLock!: () => void;
     const lockHeld = new Promise<void>((r) => {
       releaseLock = r;

@@ -1,13 +1,13 @@
 import { BrowserWindow, dialog } from 'electron';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { defineDomainAction } from '../security/domainAction';
-import { assertNotManagedProjectDocument } from './managedProjectDocument';
+import { assertNotManagedProjectDocument } from '@closure/storage-engine/ipc/managedProjectDocument';
 import {
   assertExternalSaveDialogPath,
   assertNotInternalProjectMetadataPath,
-} from '../core/pathGuard';
-import { ensureSaveDialogExtension } from './linuxDialogFilters';
-import { assertNotShowcaseSandboxWrite } from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/pathGuard';
+import { ensureSaveDialogExtension } from '@closure/shell-core/ipc/linuxDialogFilters';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 /** Installation proposal: one confirmed JSON export, never a renderer-supplied path or path grant. */
 export function registerCharacterGraphExportIpc(): void {

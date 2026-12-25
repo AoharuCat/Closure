@@ -17,8 +17,11 @@ import type {
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import yaml from 'yaml';
-import { resolveClosureConfigDir } from '../bootstrap/closureUserDirs';
-import { type StrictSecretVault, strictSecretVault } from '../security/strictSecretVault';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import {
+  type StrictSecretVault,
+  strictSecretVault,
+} from '@closure/shell-core/security/strictSecretVault';
 import * as gitVault from './cloudSyncGitVault';
 import { classifyEndpoint } from './cloudSyncNetworkGuard';
 import {

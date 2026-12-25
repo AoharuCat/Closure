@@ -31,7 +31,7 @@ import {
   getDesktopCodexDedicatedLogin,
   getDesktopCodexManagedAuth,
 } from '../main/runtime/cliBridge/codexManagedAuthDesktop';
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 
 let root = process.env.IMAGE_CLI_TEST_ROOT ?? '';
 const SYNTHETIC_IMAGE_CLI_SCHEMA = {

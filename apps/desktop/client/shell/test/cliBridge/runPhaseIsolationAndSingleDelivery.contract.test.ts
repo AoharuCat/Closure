@@ -6,7 +6,7 @@ import type {
   ModelRetryStatusEvent,
   PiNativeTurnEvent,
 } from '@closure/shared-contracts';
-import { runWithModelRetryObserver } from '../../main/model/modelRetryContext';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import {
   currentRunPhaseObserver,
   notifyRunPhaseEvent,
@@ -14,7 +14,7 @@ import {
   runWithGuardedChatObservers,
   runWithoutRunPhaseObserver,
   runWithRunPhaseObserver,
-} from '../../main/model/runPhaseContext';
+} from '@closure/shell-core/model/runPhaseContext';
 import {
   captureRuntimeObservers,
   emitCliRunPhase,
@@ -25,7 +25,7 @@ import {
   waitForAcpEpochRetry,
 } from '../../main/runtime/cliBridge/antigravityAcpHangGuards';
 import { runAcpTurnWithPolicyRetry } from '../../main/runtime/cliBridge/antigravityAcpRetry';
-import { notifyModelRetryEvent } from '../../main/model/modelRetryContext';
+import { notifyModelRetryEvent } from '@closure/shell-core/model/modelRetryContext';
 
 describe('Blocker #1 — background runPhase ALS isolation & terminal/abort observer gating', () => {
   it('clears inherited runPhaseObserver via runWithoutRunPhaseObserver across async background boundaries', async () => {

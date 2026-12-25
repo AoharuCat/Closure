@@ -39,7 +39,7 @@ const rerankerFixture = vi.hoisted(() => ({
   'config.json': '{"architectures":["NewForSequenceClassification"]}',
 }));
 
-vi.mock('../../main/model/localEmbedding/catalog', async () => {
+vi.mock('@closure/storage-engine/model/localEmbedding/catalog', async () => {
   const { createHash } = await import('node:crypto');
   return {
     MODEL: 'onnx-community/embeddinggemma-2-ONNX',
@@ -66,7 +66,7 @@ vi.mock('../../main/model/localReranker/catalog', async () => {
   };
 });
 
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
 
@@ -77,7 +77,7 @@ import {
   assertAllowedArtifactStoreHopUrl,
 } from '../../main/model/localEmbedding/artifactStore';
 import { assertAllowedH2oDownloadHop } from '../../main/model/localLlama/h2oRangeDownload';
-import { assertPublicHttpUrl } from '../../main/research/netGuard';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 
 function createMockElectronRequest(
   onReady: (req: EventEmitter & { aborted: boolean; activeRes?: EventEmitter }) => void,

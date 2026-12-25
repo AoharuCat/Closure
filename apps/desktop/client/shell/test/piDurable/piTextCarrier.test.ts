@@ -15,7 +15,7 @@ import {
 } from '../../main/runtime/piDurable/piTextCarrier';
 
 // Physical provider cases do not open Storage. Do not import the unrelated database graph during package teardown.
-vi.mock('../../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
 const model: ResolvedModel = {
   keyId: 'fixture-key',

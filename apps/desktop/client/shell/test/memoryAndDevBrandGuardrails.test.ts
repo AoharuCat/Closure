@@ -9,7 +9,7 @@ import {
   closeAllDbs,
   openManagedSqliteDatabase,
   shrinkAllManagedSqliteMemory,
-} from '../main/db/index';
+} from '@closure/storage-engine/db';
 import {
   DEFAULT_LOCAL_MODEL_IDLE_UNLOAD_MS,
   MEMORY_SLIMMING_DISABLED_CHROMIUM_FEATURES,
@@ -29,10 +29,10 @@ import {
   wrapEmbeddingProviderWithIdleActivity,
   wrapRerankBackendWithIdleActivity,
 } from '../main/model/localEmbedding/idleResidencyTracker';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { EmbeddingSettings } from '../main/model/embeddingSettings';
 import { RerankerResources } from '../main/model/rerankerResources';
-import type { LocalRerankSession } from '../main/model/localReranker/types';
+import type { LocalRerankSession } from '@closure/shell-core/model/localReranker/types';
 
 const tempDirs: string[] = [];
 const makeTempDir = (prefix: string) => {

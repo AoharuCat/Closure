@@ -12,9 +12,9 @@ import {
   type PiNativeToolSpec,
   type WorkbenchSourceUpdatePacket,
 } from '@closure/shared-contracts';
-import type { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
-import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
-import { isPlainObject } from '../../core/piDurableLeafErrors';
+import type { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
+import { isPlainObject } from '@closure/shell-core/core/piDurableLeafErrors';
 import { parseNativeConfiguredRole, type NativeOperationCapture } from './nativeOperation';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 

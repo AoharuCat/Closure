@@ -22,7 +22,7 @@ import {
   type DeconStatsPayload,
   type Material,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   getDeconPassState,
   getDeconProduct,
@@ -32,9 +32,9 @@ import {
   listDeconProducts,
   listEffectiveDeconEntities as resolveOverlaidDeconEntities,
   upsertDeconProduct,
-} from '../db/closure-decon';
-import { getLogger } from '../logger';
-import { mapChaptersToBlockRanges } from '../core/materialParagraphMap';
+} from '@closure/storage-engine/db/closure-decon';
+import { getLogger } from '@closure/shell-core/logger';
+import { mapChaptersToBlockRanges } from '@closure/shell-core/core/materialParagraphMap';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -60,7 +60,7 @@ import {
   chapterShortLabel as deconChapterShortLabel,
   chapterFullLabel as deconChapterFullLabel,
   joinChapterShortLabels as joinDeconChapterShortLabels,
-} from '../db/chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 import {
   anonymizeDeconCraftText,
   getDeconLlmCore,
@@ -91,10 +91,10 @@ import {
   type SpatialLadderMetrics,
 } from './p3Metrics';
 import { DECON_P4_GRANULARITY, buildDeconP4SystemPrompt } from './p4Questionnaires';
-import { getCraftKbUserDir } from '../db/craftKbPaths';
-import { normalizeCraftRatingScope } from '../db/craftMd';
+import { getCraftKbUserDir } from '@closure/storage-engine/db/craftKbPaths';
+import { normalizeCraftRatingScope } from '@closure/storage-engine/db/craftMd';
 import { reindexCraftDoc } from '../db/closureCraftIndexer';
-import { isSafePath } from '../core/pathGuard';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
 
 // 单源在 deconBudget（CR-1——预估与章级 unit 集共消费；此处再导出保既有 import 面不破）。
 export { DECON_HUOKE_CHAPTER_WINDOW };

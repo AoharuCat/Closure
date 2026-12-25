@@ -14,7 +14,7 @@ import {
 } from '@closure/shared-contracts/agent-tools';
 import { searchCraft } from '../../main/db/closureCraftRetrieval';
 import type { RetrievalDeps } from '../../main/db/closureRetrieval';
-import { getLogger } from '../../main/logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { listEvalYamlFiles } from './evalYamlFiles';
 
 // ── E10.2b W6.2（task 09-05）：craft 金标 eval runner——复用 8.3 EvalCase/scoreEvalCases ──

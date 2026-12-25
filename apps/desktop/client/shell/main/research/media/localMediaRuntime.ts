@@ -30,19 +30,19 @@ import {
   type MediaObservation,
   type MediaSourceRevision,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   MATERIAL_MAX_FILE_BYTES,
   materialIdFor,
   normalizeMaterialRelPath,
-} from '../../core/materialPaths';
+} from '@closure/shell-core/core/materialPaths';
 import {
   createTranscriptRevision,
   mediaDigest,
   persistTranscriptArtifact,
   saveRawTranscript,
-} from './transcriptEvidence';
+} from '@closure/shell-core/research/media/transcriptEvidence';
 import { runMediaWorker, type MediaExecutables } from './mediaProcess';
 import { defaultMediaExecutables } from './mediaDependencies';
 const probeSchema = z.object({
@@ -689,7 +689,7 @@ async function hashFile(file: string, maxBytes: number, signal: AbortSignal): Pr
   }
   return 'sha256:' + hash.digest('hex');
 }
-import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 registerDbRuntimePorts({
   localMediaRuntime: {
     LocalMediaRuntimeCtor: LocalMediaRuntime as never,

@@ -1,18 +1,22 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type Database from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   resolveChapterIdForEpisode,
   type InterruptedWorkItem,
   type Json,
   type PiNativeOperationRef,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../core/pathGuard';
-import { getLogger } from '../../logger';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import {
+  assertSafePath,
+  assertWithinProject,
+  normalizeProjectKey,
+} from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isNativeChapterChainLiveInProcess } from './dialogueHost';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
 import { isPlainObject } from './runBudget';

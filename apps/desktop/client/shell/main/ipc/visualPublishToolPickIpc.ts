@@ -10,7 +10,7 @@ import {
 } from '@closure/shared-contracts';
 import type { OptionalLocalVisualToolManager } from '../imageStudio/optionalLocalVisualTools';
 import { defineDomainAction } from '../security/domainAction';
-import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
 import { asRecord } from './visualDirectorAuthHelpers';
 
 export interface RegisterVisualPublishToolPickIpcDeps {

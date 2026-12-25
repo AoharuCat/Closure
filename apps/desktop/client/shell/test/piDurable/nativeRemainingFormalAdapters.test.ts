@@ -44,7 +44,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -71,7 +71,7 @@ vi.mock('../../main/db/settingMdIndexer', async (original) => ({
   ...(await original<typeof import('../../main/db/settingMdIndexer')>()),
   reindexSettingMd: async () => !route.indexFailure,
 }));
-vi.mock('../../main/fs/gitOperations', () => ({
+vi.mock('@closure/storage-engine/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -92,9 +92,9 @@ vi.mock('../../main/runtime/piDurable/nativeOperationTool', async (original) => 
       }),
   };
 });
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';

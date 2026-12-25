@@ -34,8 +34,8 @@ import {
   type NativeReadContext,
 } from '@closure/shared-contracts';
 import { auditCandidateCharacterName } from '@closure/shared-contracts/agent-tools';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
-import { prepareAuthorDomainField } from '../../sync/authorDomainField';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { prepareAuthorDomainField } from '@closure/storage-engine/sync/authorDomainField';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
@@ -45,15 +45,15 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
 import { applyNativeCreativeField } from './nativeCreativeFieldApply';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
-} from '../../core/restrictedBlockSanitizer';
-import { getLogger } from '../../logger';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { getLogger } from '@closure/shell-core/logger';
 
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 const DUAL_TRACK_DENIED_MESSAGE =

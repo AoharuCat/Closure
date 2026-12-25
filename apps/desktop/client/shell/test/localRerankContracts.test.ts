@@ -1,8 +1,11 @@
 import { expect, it, vi } from 'vitest';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { LocalRerankerProvider } from '../main/model/localReranker/provider';
 import { LocalEmbeddingError } from '../main/model/localEmbedding/types';
-import { buildEvidenceWindow, RERANK_SOURCE_CHAR_LIMIT } from '../main/model/localReranker/windows';
+import {
+  buildEvidenceWindow,
+  RERANK_SOURCE_CHAR_LIMIT,
+} from '@closure/shell-core/model/localReranker/windows';
 import {
   waitForRerank,
   type PairTokenizer,
@@ -10,9 +13,9 @@ import {
   type RerankIdentity,
   type RerankTrace,
   type RerankScoreObservation,
-} from '../main/model/localReranker/types';
+} from '@closure/shell-core/model/localReranker/types';
 vi.mock('../main/ipc/modelGatewayIpc', () => ({ resolveRerankModel: () => null }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: () => {} }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: () => {} }) }));
 import { rerankCandidates, setLocalRerankResolver } from '../main/db/closureRerank';
 
 const tokenizer: PairTokenizer = {

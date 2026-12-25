@@ -1,4 +1,4 @@
-import { notifyModelRetryEvent } from '../../../../model/modelRetryContext';
+import { notifyModelRetryEvent } from '@closure/shell-core/model/modelRetryContext';
 import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
 import { runTurnWithRefusalRollback } from '../preWriteCheckpoint';
 import type { PiNativeTurnEvent } from '@closure/shared-contracts';

@@ -15,14 +15,14 @@ import type {
   PiNativeLiveToolOccurrence,
 } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
-import { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
+import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   nativeToolSessionId,
   parseNativeToolProducer,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
-import { nativeSourceHash, nativeSourceJson } from '../core/storeRuntimeCore';
-import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { atlasAgentProofSchema } from './agentActions';
 import {
   atlasGenerationInputSchema,

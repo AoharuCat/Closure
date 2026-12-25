@@ -36,7 +36,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -62,7 +62,7 @@ import {
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { allowPath } from '../../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import Database from 'better-sqlite3';
 
 const hosts: ClosureDialogueHost[] = [];

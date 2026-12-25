@@ -15,11 +15,11 @@ import {
   type ModelConfig,
   type ModelRef,
 } from '@closure/shared-contracts';
-import { writeRequestTimeoutPolicySidecar } from '../ipc/requestTimeoutPolicyStore';
-import { getLogger } from '../logger';
+import { writeRequestTimeoutPolicySidecar } from '@closure/shell-core/ipc/requestTimeoutPolicyStore';
+import { getLogger } from '@closure/shell-core/logger';
 import type { CodexConfigPublication } from '../runtime/cliBridge/codex/dedicatedPublication';
 import { invalidateCliDiscoveryCache } from '../runtime/cliBridge/providerRegistry';
-import { writeVaultFileSync } from '../security/strictSecretVault';
+import { writeVaultFileSync } from '@closure/shell-core/security/strictSecretVault';
 import {
   codexDeletionWitness,
   codexPublicationFile,
@@ -32,13 +32,16 @@ import {
   getKeysDir,
   getModelDir,
   invalidateModelConfigCache,
-} from './configPathsAndSecrets';
-import { readModelConfig, registerLegacyProfileMigrator } from './modelConfigReaders';
+} from '@closure/shell-core/config/configPathsAndSecrets';
+import {
+  readModelConfig,
+  registerLegacyProfileMigrator,
+} from '@closure/shell-core/config/modelConfigReaders';
 import {
   MODEL_DEFAULT_FIELDS,
   MODEL_PRICING_FIELDS,
   isSensitiveCustomHeader,
-} from './modelKeyFileReader';
+} from '@closure/shell-core/config/modelKeyFileReader';
 import {
   writeDecisionRouting,
   writeEmbeddingBackend,
@@ -46,8 +49,12 @@ import {
   writeEnhancedGeneration,
   writeRerankModel,
   writeVisionModel,
-} from './modelSidecarConfigs';
-import { normalizeTaskModelsForParse, readTaskModelPools, writeTaskModels } from './taskModelSlots';
+} from '@closure/shell-core/config/modelSidecarConfigs';
+import {
+  normalizeTaskModelsForParse,
+  readTaskModelPools,
+  writeTaskModels,
+} from '@closure/shell-core/config/taskModelSlots';
 
 export function writeModelConfig(
   config: ModelConfig,
@@ -383,7 +390,7 @@ export async function triggerCraftKbLocaleReindex(nextLocale: string): Promise<v
     craftKbLocaleReindexAbort = controller;
     void (async () => {
       try {
-        const { isDbOpen } = await import('../db/index');
+        const { isDbOpen } = await import('@closure/storage-engine/db');
         if (
           !isDbOpen() ||
           controller.signal.aborted ||
@@ -391,7 +398,7 @@ export async function triggerCraftKbLocaleReindex(nextLocale: string): Promise<v
         )
           return;
         const { isEmbeddingSweepInflight, runWithEmbeddingSweepGate, waitForEmbeddingSweepIdle } =
-          await import('../db/embeddingSweepGate');
+          await import('@closure/storage-engine/db/embeddingSweepGate');
         const { scanAndReindexCraftKb } = await import('../db/closureCraftIndexer');
         while (isEmbeddingSweepInflight()) {
           await waitForEmbeddingSweepIdle();

@@ -4,10 +4,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BrowserOwner } from '@closure/shared-contracts/contracts/browser-research';
 import type { BrowserLaunchOptions, OwnedChromium } from '../main/research/browser/chromium';
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 vi.mock('electron', () => ({ session: { fromPartition: vi.fn() } }));
 import { BrowserResearchRuntime } from '../main/research/browser/runtime';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

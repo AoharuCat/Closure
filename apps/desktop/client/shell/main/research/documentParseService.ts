@@ -4,7 +4,7 @@ import {
 } from '../db/documentParseIndexConsumer';
 export type { DocumentParseIndexRead } from '../db/documentParseIndexConsumer';
 import { createHash } from 'node:crypto';
-import { emitRuntimeIncident } from '../observability/incidentSink';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createMineruNativeQuiescence } from './mineruLeaseProvider';
 import { mkdirSync, realpathSync } from 'node:fs';
@@ -30,12 +30,12 @@ import type {
   GlobalMaterialOwnerRuntime,
   CapturedGlobalMaterialAuthorization,
 } from '../runtime/piDurable/globalMaterialOwner';
-import { getDbRuntimePorts } from '../core/dbRuntimePorts';
-import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
+import { getDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
-import { getSenderWatchedProjectDir } from '../core/watchedProjectRegistry';
-import { assertWithinProject } from '../core/pathGuard';
-import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
+import { getSenderWatchedProjectDir } from '@closure/shell-core/core/watchedProjectRegistry';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import {
   getMaterialRow,
@@ -45,8 +45,11 @@ import {
   withMaterialResourceAdmission,
   type MaterialLane,
 } from '../db/materialIndexer';
-import { derivedRelPathFor, normalizeMaterialRelPath } from '../core/materialPaths';
-import { sendMaterialChanged } from '../core/materialNotify';
+import {
+  derivedRelPathFor,
+  normalizeMaterialRelPath,
+} from '@closure/shell-core/core/materialPaths';
+import { sendMaterialChanged } from '@closure/shell-core/core/materialNotify';
 // biome-ignore format: keep port dispatch within god-file line budget
 const readGlobalMaterialPublication = (...args: unknown[]) => { const fn = getDbRuntimePorts().globalMaterialPublication?.readGlobalMaterialPublication; if (typeof fn !== 'function') throw new Error('core-port-unregistered:dbRuntimePorts.globalMaterialPublication.readGlobalMaterialPublication'); return fn(...args) as ReturnType<typeof import('../runtime/piDurable/globalMaterialPublication').readGlobalMaterialPublication>; };
 // biome-ignore format: keep port dispatch within god-file line budget

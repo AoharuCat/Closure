@@ -23,7 +23,7 @@ import {
   worldGuardrailsSchema,
   type WorldGuardrails,
 } from '@closure/shared-contracts';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { commitPreparedMultiFieldEdits } from './nativeCreativeFieldApply';
 import { effectApplied } from './effectEvidence';
 import {
@@ -32,7 +32,7 @@ import {
   nativeChapterSourceMutationSchema,
   readNativeChapterProjectDocumentWithSha,
 } from '../../runtime/nativeChapterSourceReceipt';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 

@@ -10,7 +10,7 @@ import { embeddingRuntimeCatalog } from '../../main/model/localEmbedding/owner/a
 import { createTrustedEmbeddingOwner } from '../../main/model/localEmbedding/owner/factory';
 import { createRecipe } from '../../main/model/localEmbedding/recipe';
 import { createTransformersBackend } from '../../main/model/localEmbedding/transformersBackend';
-import { createLocalResources } from '../../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import type { RuntimeBuild } from '../../main/model/localEmbedding/types';
 
 const native = (files: readonly { path: string }[]) =>

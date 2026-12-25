@@ -4,13 +4,13 @@ import {
   parseDeconMaterialRef,
   type DeepInquiryRunSummary,
 } from '@closure/shared-contracts';
-import { isDbOpen } from '../db';
-import { listDeconJobs } from '../db/closure-decon';
+import { isDbOpen } from '@closure/storage-engine/db';
+import { listDeconJobs } from '@closure/storage-engine/db/closure-decon';
 import { getMaterialRow } from '../db/materialIndexer';
-import { getProject, listProjects } from '../db/projectRepository';
+import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
 import { collectAdultProjectEpisodeIds } from '../db/worldStateRepository';
 import { isDeconPipelineInflight } from '../decon/deconRun';
-import { projectWriteKey } from '../fs/projectWriteLock';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   collectDeepInquiryAdultScope,
   isDeepInquiryRunAdultRestricted,
@@ -21,11 +21,11 @@ import { withExistingDeepInquiryStoreReadonly } from '../runtime/deepInquiry/sql
 import { listBlockedGatewayClaimsForProject } from '../runtime/gatewayClaimsService';
 import { isNativeChapterChainLiveInProcess } from '../runtime/piDurable/dialogueHost/types/ownerGuards';
 import { listInterruptedChapterChainEntriesDetached } from '../runtime/piDurable/interruptedChapterChains';
-import { normalizeProjectKey } from '../core/pathGuard';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 const MAX_CHARS = 2400;
 const ACTIVE_INQUIRY = new Set(['running', 'pending', 'awaiting-author', 'paused', 'partial']);

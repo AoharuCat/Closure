@@ -45,8 +45,11 @@ import {
   ensureTitleHeading,
   coerceSaveCraftDocParams,
 } from '../main/ipc/toolHandlers/craftCurationHandlers';
-import { _setCraftKbUserDirForTest, getCraftKbUserDir } from '../main/db/craftKbPaths';
-import { parseCraftMd, deriveCraftId } from '../main/db/craftMd';
+import {
+  _setCraftKbUserDirForTest,
+  getCraftKbUserDir,
+} from '@closure/storage-engine/db/craftKbPaths';
+import { parseCraftMd, deriveCraftId } from '@closure/storage-engine/db/craftMd';
 
 const CRAFT_DIR = path.join(TEST_HOME, '.closure', 'craft-kb');
 const RESEARCH_DIR = path.join(CRAFT_DIR, 'research');

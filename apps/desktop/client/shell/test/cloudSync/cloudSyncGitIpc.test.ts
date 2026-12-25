@@ -21,8 +21,8 @@ import {
   registerCloudSyncIpc,
   registerCloudSyncMainWiring,
 } from '../../main/ipc/cloudSyncIpc';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../../main/core/showcaseExecutionPolicy';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   DEFAULT_TEST_SCOPES,
   cleanupTempDirs,
@@ -44,8 +44,8 @@ vi.mock('../../main/fs/projectWatcher', () => ({
   registerProjectWatchObserver: vi.fn(() => () => undefined),
 }));
 vi.mock('../../main/sync', () => ({ subscribeProjectSaved: vi.fn(() => () => undefined) }));
-vi.mock('../../main/core/toolNotify', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../main/core/toolNotify')>()),
+vi.mock('@closure/shell-core/core/toolNotify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/core/toolNotify')>()),
   subscribeToolEventsInternal: vi.fn(() => () => undefined),
 }));
 vi.mock('../../main/ipc/projectLifecycle', () => ({

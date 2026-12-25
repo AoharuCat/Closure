@@ -13,11 +13,11 @@ import {
   type TavernRoleRoutingMatrix,
   type TavernSceneKey,
 } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
   compilePresetHeuristicBaselineMatrix,

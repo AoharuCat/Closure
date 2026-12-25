@@ -11,12 +11,12 @@ import {
   type ResolveQuestionAnswer,
 } from '@closure/shared-contracts';
 import { captureAuthorizedNativeProject } from '../../core/nativeProjectAuthority';
-import { normalizeProjectKey } from '../../core/pathGuard';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
-} from '../../core/showcaseExecutionPolicy';
-import { getLogger } from '../../logger';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   nativeDialoguePorts,
   readSessionPresentationHistory,

@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
-import type { RasterizedPdfPageImage } from '../core/mediaHostPort';
+import type { RasterizedPdfPageImage } from '@closure/shell-core/core/mediaHostPort';
 
 export type { RasterizedPdfPageImage };
 

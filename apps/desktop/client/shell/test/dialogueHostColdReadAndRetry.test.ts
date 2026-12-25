@@ -12,17 +12,17 @@ const hoisted = vi.hoisted(() => ({
   closeHostSpy: vi.fn(async () => {}),
 }));
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-vi.mock('../main/core/pathGuard', () => ({
+vi.mock('@closure/shell-core/core/pathGuard', () => ({
   assertSafePath: vi.fn(),
   assertWithinProject: vi.fn(),
   normalizeProjectKey: (value: string) => path.resolve(value).toLowerCase(),
 }));
 
-vi.mock('../main/fs/projectWriteLock', () => ({
+vi.mock('@closure/storage-engine/fs/projectWriteLock', () => ({
   assertProjectRestoreAdmissionOpen: vi.fn(),
   projectWriteKey: (value: string) => path.resolve(value).toLowerCase(),
   registerShadowWorkspaceLockResolver: vi.fn(),

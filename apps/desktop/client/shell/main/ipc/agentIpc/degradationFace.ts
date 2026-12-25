@@ -1,7 +1,7 @@
 import { BrowserWindow } from 'electron';
-import { assertSenderBoundToProject } from '../../core/showcaseExecutionPolicy';
-import type { ToolEvent } from '../../core/toolNotify';
-import { getLogger } from '../../logger';
+import { assertSenderBoundToProject } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import type { ToolEvent } from '@closure/shell-core/core/toolNotify';
+import { getLogger } from '@closure/shell-core/logger';
 
 const logger = getLogger();
 

@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type BetterSqlite3 from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import {
   BUILTIN_VISUAL_CREDIT_ATTRIBUTIONS,
   assertVisualRailAccess,

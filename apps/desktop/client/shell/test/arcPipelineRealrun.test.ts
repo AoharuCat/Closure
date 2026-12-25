@@ -18,7 +18,7 @@ import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { projectDocumentSchema } from '@closure/shared-contracts';
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolHandlers/nativeCreativeFieldApply', () => ({
@@ -39,7 +39,7 @@ vi.mock('../main/ipc/toolHandlers/nativeCreativeFieldApply', () => ({
       pacing_curve_update: 'pacing_curve',
       episode_outlines_update: 'episode_outlines',
     };
-    const { withProjectLock } = await import('../main/fs/projectWriteLock');
+    const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
     const { onFieldEdited } = await import('../main/sync');
     return withProjectLock(ctx.projectDir, async () => {
       const projection = await project();
@@ -65,7 +65,7 @@ vi.mock('../main/ipc/toolHandlers/nativeCreativeFieldApply', () => ({
 }));
 
 import { loadProject, saveProject } from '../main/sync';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   growthCurveUpdateHandler,
   pacingCurveUpdateHandler,

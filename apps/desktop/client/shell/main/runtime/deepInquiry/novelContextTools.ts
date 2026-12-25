@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { readBufferOrNullAsync, readTextOrNullAsync } from '../../fs/asyncAtomicFs';
-import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
+import {
+  readBufferOrNullAsync,
+  readTextOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import {
@@ -53,30 +56,33 @@ import {
 } from '../../db/closureRetrieval';
 import { searchCraft } from '../../db/closureCraftRetrieval';
 import { queryApprovedCraftTerms } from '../../db/closureCraftTermRepository';
-import { queryDeconReportSummaries } from '../../db/closure-decon';
+import { queryDeconReportSummaries } from '@closure/storage-engine/db/closure-decon';
 import { formatDeconCanonSearchLines } from './deconCanonSearchSummary';
-import { getProject } from '../../db/projectRepository';
-import { getDb, isDbOpen } from '../../db';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import { listLatestArcSummaries } from '../../db/arcSummaryRepository';
-import { readFeedbackLedger } from '../../db/feedbackLedgerRepository';
-import { listChapterArchives } from '../../db/projectLedgerEvents';
+import { readFeedbackLedger } from '@closure/storage-engine/db/feedbackLedgerRepository';
+import { listChapterArchives } from '@closure/storage-engine/db/projectLedgerEvents';
 import { searchRelations } from '../../db/relationRetrieval';
-import { getCustomWorldTable, listCustomWorldTables } from '../../db/worldCustomTablesRepository';
+import {
+  getCustomWorldTable,
+  listCustomWorldTables,
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   listActorAgendaClocks,
   listCausalRipples,
   listFactionWorldClocks,
   listWorldSimPatches,
 } from '../../db/worldSimV2Repository';
-import { resolveRetrievalNames } from '../../db/retrievalIdentity';
-import { RetrievalQuerySession } from '../../db/retrievalQuerySession';
+import { resolveRetrievalNames } from '@closure/storage-engine/db/retrievalIdentity';
+import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { findEvidenceMatch } from '../../db/retrievalEvidenceAssembly';
 import {
   NarrativeReadScope,
   stripAdultFieldsFromAssetCard,
   type CoveredNarrativeEntry,
 } from '../../db/narrativeReadQualification';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import { craftCatalogReadHandler, craftDocReadHandler } from '../../db/closureCraftReadService';
 import {
   listResearchCacheEntries,
@@ -86,7 +92,10 @@ import { docPageImage, docRead, loadProjectDocuments } from './pageIndexTools';
 import { webFetchCleanForInquiry, webSearchForInquiry } from './searchAcquireTools';
 import { withSdkNwmStoryChannel } from '../../graphRag/query';
 import type { SdkNwmRetrievalSelection } from '../../graphRag/retrieval';
-import type { RerankEvidence, RerankRequestIdentity } from '../../model/localReranker/types';
+import type {
+  RerankEvidence,
+  RerankRequestIdentity,
+} from '@closure/shell-core/model/localReranker/types';
 import type { ToolHandlerContext } from '../../ipc/toolHandlers/types';
 import {
   buildWorldSnapshotCheckpointed,
@@ -95,16 +104,16 @@ import {
   listWorldSlices,
   listWorldSubjects,
 } from '../../db/worldStateRepository';
-import { decodeFileToUtf8 } from '../../fs/decodeText';
-import { assertWithinProject } from '../../core/pathGuard';
+import { decodeFileToUtf8 } from '@closure/storage-engine/fs/decodeText';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   DeepInquirySqliteStore,
   getDeepInquiryStore,

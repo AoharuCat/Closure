@@ -1,5 +1,5 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
-import { registerActiveWorkProbe } from '../core/activeWorkRegistry';
+import { registerActiveWorkProbe } from '@closure/shell-core/core/activeWorkRegistry';
 import { defineMainFeatureModule, type MainFeatureModule } from './lazyFeatureRegistry';
 import {
   initializeAndBindGlobalMaterialLibrary,

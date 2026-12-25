@@ -35,12 +35,12 @@ vi.mock('electron', () => ({
     decryptString: vi.fn(),
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
-vi.mock('../main/config/modelConfigReaders', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/config/modelConfigReaders')>()),
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: readConfig,
 }));
 vi.mock('../main/research/visionAnalysis', async (original) => ({
@@ -66,9 +66,9 @@ import {
   __getAgentImagePartsCoreForTest,
   installAgentImagePartsCore,
 } from '../main/ipc/agentImageParts';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { ensureProject } from '../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,

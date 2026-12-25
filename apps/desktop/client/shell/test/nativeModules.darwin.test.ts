@@ -8,7 +8,10 @@ vi.mock('@photostructure/sqlite-vec', () => ({
     throw new Error('force packaged darwin fallback in unit test');
   }),
 }));
-import { resetSqliteVecState, resolveSqliteVecExtensionPath } from '../main/db/sqliteVecLoader';
+import {
+  resetSqliteVecState,
+  resolveSqliteVecExtensionPath,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import { isolatedMediaEnvironment, terminateTree } from '../main/research/media/mediaProcess';
 import {
   ocrPdfPagesWithNativeOcr,
@@ -20,7 +23,7 @@ import {
   embeddingRuntimeCatalog,
 } from '../main/model/localEmbedding/owner/admission';
 import { RerankerResources } from '../main/model/rerankerResources';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 
 const tempDirs: string[] = [];
 

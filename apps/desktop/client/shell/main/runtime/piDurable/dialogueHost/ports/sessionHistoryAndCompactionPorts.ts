@@ -1,4 +1,4 @@
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isProjectNativeActive } from '../../nativeActivation';
 import { filterNativeEnhancedConversationHistory } from '../../nativeEnhancedConversation';
 import { assertNativeEnhancedHistoryVisible } from '../../nativeEnhancedVisibility';

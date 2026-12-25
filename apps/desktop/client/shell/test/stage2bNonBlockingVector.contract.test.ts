@@ -15,7 +15,7 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...wrapped, default: wrapped };
 });
 
-vi.mock('../main/db/registryStateRoot', () => ({
+vi.mock('@closure/storage-engine/db/registryStateRoot', () => ({
   resolveRegistryStateRoot: () => path.join(testState.home, '.closure', 'data'),
 }));
 
@@ -35,8 +35,8 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   closeVectorIntegration,
   hasCurrentVectorProjection,
@@ -47,16 +47,20 @@ import {
   vectorIntegrationAvailable,
   type VectorEmbeddingProvider,
 } from '../main/db/vectorIntegration';
-import { vectorPayloadKey, type VectorBinding, type VectorPayload } from '../main/db/vectorStore';
+import {
+  vectorPayloadKey,
+  type VectorBinding,
+  type VectorPayload,
+} from '@closure/storage-engine/db/vectorStore';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/core/localResources';
-import { runWithEmbeddingSweepGate } from '../main/db/embeddingSweepGate';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { runWithEmbeddingSweepGate } from '@closure/storage-engine/db/embeddingSweepGate';
 import {
   beginProjectOpenSession,
   cancelAllProjectOpenSessions,
   subscribeHydrationProgressForTest,
 } from '../main/ipc/projectOpenCoordinator';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { admitRegisteredProjectIdentity } from '../main/bootstrap/identityMigrationStartup';
 import { rmBestEffort } from './rmBestEffort';
 

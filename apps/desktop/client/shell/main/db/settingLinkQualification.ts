@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import path from 'node:path';
-import { openManagedSqliteDatabase } from './index';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import type { RelationDerivationQualification } from './relationIndexQualification';
 import {
   assertSettingLinkSourceCurrent,
@@ -12,9 +12,15 @@ import {
   MAX_SETTING_LINK_PROOF_BYTES,
   type SettingLinkBasis,
   type SettingLinkRow,
-} from './settingLinkSource';
-import { readSettingLinkDocuments, settingLinkCompletionIssue } from './settingLinkCompletion';
-import { scanSettingMdInventory, type SettingMdInventory } from './settingMdPaths';
+} from '@closure/storage-engine/db/settingLinkSource';
+import {
+  readSettingLinkDocuments,
+  settingLinkCompletionIssue,
+} from '@closure/storage-engine/db/settingLinkCompletion';
+import {
+  scanSettingMdInventory,
+  type SettingMdInventory,
+} from '@closure/storage-engine/db/settingMdPaths';
 
 const make = (
   status: RelationDerivationQualification['status'],

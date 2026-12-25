@@ -19,13 +19,15 @@ vi.mock('node:os', async (orig) => {
   const homedir = () => isolated.home;
   return { ...actual, homedir, default: { ...actual, homedir } };
 });
-vi.mock('../main/db/sqliteVecVectorStore', () => ({ SqliteVecVectorStore: { open: vi.fn() } }));
+vi.mock('@closure/storage-engine/db/sqliteVecVectorStore', () => ({
+  SqliteVecVectorStore: { open: vi.fn() },
+}));
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   handleGenerateText: vi.fn(),
   handleGenerateTextStream: vi.fn(),
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
@@ -39,7 +41,7 @@ import * as sp from '../main/runtime/cliBridge/antigravityAcpSessionPool';
 import * as tn from '../main/runtime/cliBridge/antigravityAcpTurn';
 import { NativeExternalTurn } from '../main/runtime/cliBridge/nativeExternalTurn';
 import * as guard from '../main/runtime/cliBridge/nativeReleaseGuard';
-import { runWithModelRetryObserver } from '../main/model/modelRetryContext';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import type { PiGatewayServices } from '../main/runtime/piDurable/gatewayServices';
 import { acpAgent, acpInput, acpMemoryWire } from './antigravityAcpFixture';
 

@@ -21,12 +21,12 @@ import {
 } from '@closure/shared-contracts/server';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { truncateForLedger } from '@closure/model-protocols';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   type ShowcaseTargetObject,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { assertRefLocalForProject, resolveModelForProject } from './localOnlyPolicy';
 import type { resolveModel } from './modelResolution';
 

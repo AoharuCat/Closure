@@ -5,7 +5,7 @@ import {
   type RetryAttemptContext,
   type RetrySleepFn,
 } from '@closure/model-protocols';
-import { notifyModelRetryEvent } from '../../../model/modelRetryContext';
+import { notifyModelRetryEvent } from '@closure/shell-core/model/modelRetryContext';
 import { ClaudeCliTurnError } from './sdkSession';
 
 export interface ClaudeTurnRetryOptions {

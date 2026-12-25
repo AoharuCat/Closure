@@ -14,7 +14,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));
 
 import { ResearchNetworkError } from '../main/research/netFetch';
-import { EngineGate, LruTtlCache, createSearchResultCache } from '../main/research/netGuard';
+import {
+  EngineGate,
+  LruTtlCache,
+  createSearchResultCache,
+} from '@closure/shell-core/research/netGuard';
 import {
   EngineUnavailableError,
   type EngineAdapter,

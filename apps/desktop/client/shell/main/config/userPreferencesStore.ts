@@ -30,19 +30,26 @@ import {
   readCustomThemeFromFlatYaml,
   shouldDropRetainedCustomThemeKey,
   writeCustomThemeToFlatYaml,
-} from '../ipc/configCustomThemeHelper';
-import { getLogger } from '../logger';
-import { DEFAULT_LOOPBACK_PROXY_BYPASS, buildChromiumProxyBypassRules } from '../net/proxyRules';
+} from '@closure/shell-core/ipc/configCustomThemeHelper';
+import { registerProxyConfigLoader } from '@closure/shell-core/core/hostNetPort';
+import { getLogger } from '@closure/shell-core/logger';
+import {
+  DEFAULT_LOOPBACK_PROXY_BYPASS,
+  buildChromiumProxyBypassRules,
+} from '@closure/shell-core/net/proxyRules';
 import {
   applyResearchProxyAt,
   readResearchNetConfigAt,
   readResearchNetConfigForViewAt,
   readStoredProxyPasswordAt,
   writeResearchNetConfigAt,
-} from '../net/researchNetStore';
+} from '@closure/shell-core/net/researchNetStore';
 import { notifyAgyAcpQuotaPolicyChanged } from '../runtime/cliBridge/antigravityAcpQuotaPolicy';
-import { sanitizeWallpaperUrl } from '../wallpaperUrl';
-import { getModelDir, getUserPreferencesPath } from './configPathsAndSecrets';
+import { sanitizeWallpaperUrl } from '@closure/shell-core/wallpaperUrl';
+import {
+  getModelDir,
+  getUserPreferencesPath,
+} from '@closure/shell-core/config/configPathsAndSecrets';
 import { rebindWallpaperUrlIfMoved } from './wallpaperAndFonts';
 
 /* ── Research net proxy sidecar ── */
@@ -60,6 +67,10 @@ export function readResearchNetConfigForView(): ResearchNetConfigView {
 export function readStoredProxyPasswordInternal(): string | undefined {
   return readStoredProxyPasswordAt(getModelDir());
 }
+registerProxyConfigLoader(() => ({
+  config: readResearchNetConfig(),
+  password: readStoredProxyPasswordInternal(),
+}));
 export function applyResearchProxy(config: ResearchNetConfig, password?: string): void {
   applyResearchProxyAt(getModelDir(), config, password);
 }

@@ -23,7 +23,11 @@
  *     success).
  */
 import { DEFAULT_SEARCH_CONFIG, type SearchConfig } from '@closure/shared-contracts';
-import { EngineGate, LruTtlCache, createSearchResultCache } from './netGuard';
+import {
+  EngineGate,
+  LruTtlCache,
+  createSearchResultCache,
+} from '@closure/shell-core/research/netGuard';
 import { ResearchNetworkError } from './netFetch';
 import type { EngineFailureReason, SearchHit } from './searchEngines';
 import { EngineUnavailableError } from './searchEngines';
@@ -55,7 +59,7 @@ import {
   createSharedFlight,
   credentialFingerprint,
   type SharedFlight,
-} from './searchBoostFlight';
+} from '@closure/shell-core/research/searchBoostFlight';
 import { engineSpecFromConfig, readSearchConfig } from './searchConfig';
 import {
   isManagedEngineReady,

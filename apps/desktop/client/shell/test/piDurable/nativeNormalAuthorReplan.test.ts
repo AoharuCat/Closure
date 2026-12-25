@@ -71,8 +71,8 @@ import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/native
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
   PRE_WRITE_READY_STYLE_MARKDOWN,

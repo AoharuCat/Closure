@@ -37,19 +37,19 @@ import type {
   VolumeRetrospectiveRecordDto,
   ZeroLlmRecallPreviewIpcResult,
 } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../main/db/index';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import {
   closeProjectSqliteDatabase,
   openProjectSqliteDatabase,
   PROJECT_SQLITE_TABLE_NAMES,
   resolveProjectSqlitePath,
-} from '../main/db/projectDatabase';
+} from '@closure/storage-engine/db/projectDatabase';
 import {
   KNOWN_GLOBAL_SQLITE_TABLES,
   PROJECT_SCOPED_SQLITE_TABLES,
-} from '../main/db/projectScopedTables';
-import { upsertChapterArchiveByAuthor } from '../main/db/projectLedgerEvents';
-import { recordPovKnowledgeEvent } from '../main/db/projectLedgerPovAudit';
+} from '@closure/storage-engine/db/projectScopedTables';
+import { upsertChapterArchiveByAuthor } from '@closure/storage-engine/db/projectLedgerEvents';
+import { recordPovKnowledgeEvent } from '@closure/storage-engine/db/projectLedgerPovAudit';
 import {
   COCREATION_WRITE_CHANNEL_POLICIES,
   registerCocreationKernelIpc,
@@ -76,9 +76,9 @@ import { GUARDED_IPC_SANDBOX_READONLY_ERROR } from '../main/security/guardedIpc'
 import {
   SecurityMiddlewareError,
   type SessionPermissionMode,
-} from '../main/security/securityAndScopeMiddleware';
-import { assertNoSecretLeakInDto } from '../main/security/strictSecretVault';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+} from '@closure/shell-core/security/securityAndScopeMiddleware';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 type IpcHandler = (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown> | unknown;
 
@@ -1679,7 +1679,7 @@ describe('W3B Co-Creation Kernel Guarded IPC End-to-End & R1 Security Hardening'
 
   it('P1R1-#9: entity rename execute/undo and turn reverse undo invalidate parsed project cache and emit notifyUI events', async () => {
     const projectPath = createTempProject('closure-p1r1-notify-');
-    const { subscribeToolEventsInternal } = await import('../main/core/toolNotify');
+    const { subscribeToolEventsInternal } = await import('@closure/shell-core/core/toolNotify');
     const { createEmptyProjectDocument, loadProject, saveProject } = await import('../main/sync');
 
     const doc = createEmptyProjectDocument('测试作品', 'novel') as any;

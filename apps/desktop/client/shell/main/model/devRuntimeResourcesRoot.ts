@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 
 /**
  * Resolves the bundled runtime resources root for local model/OCR runtimes

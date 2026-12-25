@@ -16,7 +16,7 @@ import { openClosurePiStorage } from '../../main/runtime/piDurable/storage';
 import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
 import { createDocumentParseNativeStore } from '../../main/research/documentParseNativeStore';
 import { inspectProjectWorkspace } from '../../main/fs/identityMigrationOwner';
-import { IdentityMigrationRefusal } from '../../main/fs/identityMigration';
+import { IdentityMigrationRefusal } from '@closure/storage-engine/fs/identityMigration';
 import { makeFauxModels, makeTempDir, rmBestEffort } from './piDurableFixture';
 
 const tempDirs: string[] = [];

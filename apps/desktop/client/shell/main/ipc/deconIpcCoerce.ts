@@ -18,7 +18,7 @@ import {
   markDeconPassStateForceSkipped,
   resetSkippedDeconPassStates,
   updateDeconJobStatus,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import {
   computeTargetChaptersCharCount,
   isFullBookScope,

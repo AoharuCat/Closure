@@ -8,7 +8,7 @@ import {
   isLegacyElectronSafeStorageBase64,
   isStrongOsEncryptionAvailable,
   isVersionedVaultCiphertext,
-} from '../security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 
 export type StrictSecretStorage = Pick<
   typeof safeStorage,

@@ -1,5 +1,5 @@
-import { sanitizeProfileNoteLines } from '../../../../core/authorProfilePure';
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { sanitizeProfileNoteLines } from '@closure/shell-core/core/authorProfilePure';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   captureAuthorProfileTarget,
   qualifyAuthorProfileTarget,

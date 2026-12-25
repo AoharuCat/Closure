@@ -11,8 +11,8 @@ import {
 } from '@closure/shared-contracts';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   PI_STREAM_REPLACED_DIAGNOSTIC_TYPE,
   createGatewayModels,

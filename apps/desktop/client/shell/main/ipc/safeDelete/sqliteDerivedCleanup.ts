@@ -1,5 +1,5 @@
-import { getDb } from '../../db';
-import { invalidateSdkNwmProject } from '../../graphRag/generationRepository';
+import { getDb } from '@closure/storage-engine/db';
+import { invalidateSdkNwmProject } from '@closure/storage-engine/graphRag/generationRepository';
 import { rollbackCustomWorldTableDeltaInTx } from '../gitRestoreCoordinator';
 import type { CustomDeltaRowWithRowid } from './customTableRollbackCore';
 import { rollbackIntermediateCustomWorldTableDeltasInTx } from './customTableRollbackTx';

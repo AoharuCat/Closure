@@ -6,7 +6,7 @@ import {
 } from 'electron';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { normalizeScopePathForCompare } from '../platform/macosPath';
+import { normalizeScopePathForCompare } from '@closure/shell-core/platform/macosPath';
 import { STUDIO_CSP, STUDIO_ORIGIN } from '../studioProtocol';
 
 export interface HardenedWindowLogger {

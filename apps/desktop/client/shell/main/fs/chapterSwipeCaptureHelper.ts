@@ -14,7 +14,7 @@ import {
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
-import { readProjectDocumentRecordSync } from '../sync/projectShardedReader';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   appendChapterSwipe,
   buildE9ConditionalFeedbackBlock,
@@ -24,7 +24,7 @@ import {
   extractUnsavedDraftTextFromArtifacts,
   isShowcaseSandboxProjectDirLeaf,
   sanitizeChapterIdForSwipeFile,
-} from './chapterSwipesStore';
+} from '@closure/storage-engine/fs/chapterSwipesStore';
 
 export {
   buildE9ConditionalFeedbackBlock,
@@ -188,8 +188,12 @@ export async function consumeEphemeralRevisionNoteForChapter(
   projectPath: string,
   chapterId: string,
 ): Promise<EphemeralRevisionNote | null> {
-  const { isProjectLockHeld, withProjectLock } = await import('./projectWriteLock');
-  const { isShowcaseSandboxTarget } = await import('../core/showcaseExecutionPolicy');
+  const { isProjectLockHeld, withProjectLock } = await import(
+    '@closure/storage-engine/fs/projectWriteLock'
+  );
+  const { isShowcaseSandboxTarget } = await import(
+    '@closure/shell-core/core/showcaseExecutionPolicy'
+  );
   const run = async (): Promise<EphemeralRevisionNote | null> => {
     const rulesPath = path.resolve(projectPath, 'settings', 'writing-rules.json');
     if (!existsSync(rulesPath)) return null;

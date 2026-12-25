@@ -42,8 +42,10 @@ vi.mock('node:dns/promises', () => ({
   lookup: async () =>
     state.dnsWait ?? [{ address: state.privateDns ? '127.0.0.1' : '8.8.8.8', family: 4 }],
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ info: vi.fn(), warn: vi.fn() }) }));
-vi.mock('../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
+  getLogger: () => ({ info: vi.fn(), warn: vi.fn() }),
+}));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   getModelDir: () => 'unused-reddit-fixture',
   encrypt: (s: string) => s,
   decrypt: (s: string) => s,
@@ -79,7 +81,7 @@ import {
 import { createSearchBoostRunBounds } from '../main/research/searchBoostTransport';
 import { resetSearchBoostFlightsForTest } from '../main/research/searchBoostRunner';
 import { __resetPageHostGateForTests } from '../main/research/searchBoostPageService';
-import { EngineGate } from '../main/research/netGuard';
+import { EngineGate } from '@closure/shell-core/research/netGuard';
 import { createWebSearchHandler, webSearchHandler } from '../main/ipc/toolHandlers/searchHandlers';
 import { createWebFetchHandler, webFetchHandler } from '../main/ipc/toolHandlers/fetchHandlers';
 import { fetchOnlinePageAsMarkdown } from '../main/ipc/toolHandlers/onlineMaterial';

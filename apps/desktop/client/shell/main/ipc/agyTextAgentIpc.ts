@@ -15,8 +15,8 @@ import type {
   AgyTextAgentEnableResult,
   AgyTextAgentStatusView,
 } from '@closure/shared-contracts';
-import { readRedactedModelConfigFromDisk } from '../config/modelConfigReaders';
-import { getLogger } from '../logger';
+import { readRedactedModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   buildTextAgentStatusView,
   getProductionAgyTextAgentConsentStore,
@@ -24,7 +24,7 @@ import {
   textAgentMarkdownCached,
   textAgentConsentEnabled,
   type AgyTextAgentConsentStore,
-} from './agyTextAgentConsent';
+} from '@closure/shell-core/ipc/agyTextAgentConsent';
 
 // ── Closure 文本 Agent IPC + 生产实现（09-19 CLI 白名单 W3；09-25 工作区通道切换收官）──
 //

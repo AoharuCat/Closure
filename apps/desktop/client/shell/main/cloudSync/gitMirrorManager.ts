@@ -7,8 +7,8 @@ import git, {
   type PushResult,
   type ServerRef,
 } from 'isomorphic-git';
-import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
-import { assertStrictlyInside } from '../core/pathGuard';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { assertStrictlyInside } from '@closure/shell-core/core/pathGuard';
 import { redactGitSecrets } from './gitHttpClient';
 import { CloudSyncError } from './types';
 

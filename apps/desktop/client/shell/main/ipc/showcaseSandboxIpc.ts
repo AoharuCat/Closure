@@ -14,29 +14,29 @@ import type {
   WorldSimEdge,
   WorldSimTickAuditSummary,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
-import * as dbIndexMod from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
+import * as dbIndexMod from '@closure/storage-engine/db';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
   clearEphemeralShowcaseProject,
   purgeProjectDerivedRows,
   registerEphemeralShowcaseProject,
-} from '../db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import {
   bindVisualAssetUse,
   purgeVisualRegistryByProjectId,
   upsertVisualAsset,
-} from '../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   deleteCustomWorldTablesForProject,
   upsertCustomWorldTable,
-} from '../db/worldCustomTablesRepository';
-import { deleteWorldSimV2ByProjectId } from '../db/worldSimV2Purge';
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
+import { deleteWorldSimV2ByProjectId } from '@closure/storage-engine/db/worldSimV2Purge';
 import { commitSimTick } from '../db/worldSimV2Repository';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import * as pathGuardMod from '../core/pathGuard';
-import { allowPath, revokePath } from '../core/pathGuard';
+import * as pathGuardMod from '@closure/shell-core/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import * as projectIpcMod from './projectIpc';
 import * as projectLifecycleMod from './projectLifecycle';
 import { resolveProjectCoverImage } from './projectMetaIpc';
@@ -51,7 +51,7 @@ import {
   isShowcaseSandboxTarget,
   registerShowcaseSenderProjectResolver,
   resolveExecutionPolicy,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   SHOWCASE_BUNDLED_VISUAL_SPECS,
   getShowcaseBundledAssetRecords,

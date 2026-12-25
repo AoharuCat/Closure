@@ -3,7 +3,7 @@ import { lstat, readdir, realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import { isMacosSystemRootSymlinkAlias } from '../../platform/macosPath';
+import { isMacosSystemRootSymlinkAlias } from '@closure/shell-core/platform/macosPath';
 import { isLinkFreeDirectoryUnderCanonicalRoot } from '../linuxCanonicalRootGuard';
 import { GTE_FILES, GTE_MODEL, GTE_REVISION } from './catalog';
 

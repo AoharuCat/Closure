@@ -27,15 +27,15 @@ import {
   openGlobalMaterialOwner,
   type GlobalMaterialOwnerRuntime,
 } from '../../main/runtime/piDurable/globalMaterialOwner';
-import { readNativeConsumedFile } from '../../main/fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   assertGlobalMaterialColdCancellation,
   bindGlobalMaterialOwner,
   registerMaterial,
   getMaterialRow,
 } from '../../main/db/materialIndexer';
-import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { materialIdFor } from '../../main/ipc/toolHandlers/materialIngest';
 import { boot, fixture, mainFrame, mutateDb, readDb } from './globalMaterialOwnerFixture';
 

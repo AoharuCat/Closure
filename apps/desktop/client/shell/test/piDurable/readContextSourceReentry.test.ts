@@ -11,7 +11,7 @@ import type {
   PiNativeToolSpec,
   NativeReadContextQuestion,
 } from '@closure/shared-contracts';
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -37,8 +37,8 @@ import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativ
 import { captureNativeSourceBasis } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { closeDb } from '../../main/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
 const deferred = () => {
   let resolve!: () => void;
   const promise = new Promise<void>((r) => {

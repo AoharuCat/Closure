@@ -12,8 +12,11 @@ import {
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import type { LocalResources } from '../../core/localResources';
-import { LocalLlamaError, localLlamaCatalogSchema } from './catalog';
+import type { LocalResources } from '@closure/shell-core/core/localResources';
+import {
+  LocalLlamaError,
+  localLlamaCatalogSchema,
+} from '@closure/shell-core/model/localLlama/catalog';
 import { LOCAL_LLAMA_CATALOG_FILENAME } from './llamaRuntimeDownloader';
 import {
   hasUsableMacosLlamaRuntimeFiles,

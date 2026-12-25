@@ -63,9 +63,9 @@ vi.mock('@closure/native-core', async (importOriginal) => {
 
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 
 let sqliteUsable = true;
 try {

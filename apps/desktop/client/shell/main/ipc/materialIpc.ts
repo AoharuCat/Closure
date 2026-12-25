@@ -15,7 +15,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import type { CapturedGlobalMaterialAuthorization } from '../runtime/piDurable/globalMaterialOwner';
 import { createHash, randomUUID } from 'node:crypto';
@@ -43,7 +43,7 @@ import {
   lstatOrNullAsync,
   removeIfExistsAsync,
   statOrNullAsync,
-} from '../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
@@ -84,7 +84,7 @@ import {
   consumeTransientFileGrantForPath,
   isDangerousExecutableExtension,
   isInternalProjectMetadataPath,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   hasValidBufferMagicForExtension,
   isBinaryExecutableMagic,
@@ -93,17 +93,21 @@ import {
 } from './projectFileIpc';
 import { cancelCraftDistillNativeOperation } from './toolHandlers/craftDistillPipeline';
 import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
-import { snapshotToLocalHistory } from '../fs/localHistory';
-import { getLogger } from '../logger';
-import { getDb } from '../db';
-import { getProject, getProjectById, listProjects } from '../db/projectRepository';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
+import { getLogger } from '@closure/shell-core/logger';
+import { getDb } from '@closure/storage-engine/db';
+import {
+  getProject,
+  getProjectById,
+  listProjects,
+} from '@closure/storage-engine/db/projectRepository';
 import { MATERIAL_IMPORT_MAX_BATCH } from './toolHandlers/materialIngest';
 import {
   MATERIAL_ALLOWED_EXTENSIONS,
   MATERIAL_MAX_FILE_BYTES,
   materialIdFor,
   materialSourcePath,
-} from '../core/materialPaths';
+} from '@closure/shell-core/core/materialPaths';
 import {
   ONLINE_SOURCE_DIR,
   ONLINE_STEM_HASH_WIDTHS,
@@ -135,10 +139,10 @@ import {
   deleteDeconProductsByMaterial,
   failDeconJobsByMaterialForCleanup,
   listDeconJobsByMaterial,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { cancelInflightDeconPipeline } from '../decon/deconInflight';
 import { cancelDeconNativeOperation } from '../decon/deconNativeOperation';
-import { sendMaterialChanged } from '../core/materialNotify';
+import { sendMaterialChanged } from '@closure/shell-core/core/materialNotify';
 import {
   LOCAL_VIDEO_FORMATS,
   LOCAL_VIDEO_MAX_FILE_BYTES,

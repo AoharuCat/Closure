@@ -3,7 +3,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { compileDialogueAndInquiryRulesSummary, getAgentSession } from '@closure/desktop-agent';
 import { loadProject } from '../../sync';
-import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   assetCardsSchema,
   CAUSAL_RIPPLE_CHANNEL_FACTORS,
@@ -43,29 +43,32 @@ import {
   type WorldSimEdge,
   type WorldSimEdgeSentiment,
 } from '@closure/shared-contracts';
-import { getDb, isDbOpen, openManagedSqliteDatabase } from '../../db';
-import { resolveRegistryStateRoot } from '../../db/registryStateRoot';
-import { getProject, listProjects } from '../../db/projectRepository';
-import { getCustomWorldTable, listCustomWorldTables } from '../../db/worldCustomTablesRepository';
+import { getDb, isDbOpen, openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
+import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
+import {
+  getCustomWorldTable,
+  listCustomWorldTables,
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { assertWritableSafePath } from '../../core/pathGuard';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   collectProjectAdultMaterialRelKeys,
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { resolveAndValidateInquiryCreationTrack } from './deepInquiryDualTrackGuard';
 import { emitDeepInquiryEvent } from './eventBus';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   buildWorldSandboxActorSisterTemplate,
   resolveInquiryGenrePreset,
@@ -127,7 +130,7 @@ import {
   resetAwaitingAuthorWakeGateViaRuntime,
   type DeferredDagTerminalCompletionInfo,
 } from './recursiveDagEngine';
-import { runWithoutRunPhaseObserver } from '../../model/runPhaseContext';
+import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
 import { isBudgetInterruptedCard, runSisterCardsBatch } from './sisterNetwork';
 import { getSharedRuntimeIncidentCoordinator } from '../../observability/runtimeIncidentCoordinator';
 import {

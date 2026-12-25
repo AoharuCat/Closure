@@ -13,12 +13,12 @@ import {
 } from '@closure/shared-contracts';
 type ProjectDocument = ReturnType<typeof projectDocumentSchema.parse>;
 import type { EnhancedCandidate } from '@closure/desktop-agent';
-import { parseSettingMd } from '../../db/settingMd';
+import { parseSettingMd } from '@closure/storage-engine/db/settingMd';
 import type {
   LocalLlamaDecisionRuntime,
   LocalLlamaRegistration,
 } from '../../model/localLlama/owner';
-import { canonicalJsonString } from '../../core/storeRuntimeCore';
+import { canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
 import { createNativeContentRatingService } from './nativeContentRating';
 import type {
   NativeContentRatingCandidateBinding,

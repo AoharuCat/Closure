@@ -5,15 +5,15 @@ import path from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import type { Browser, BrowserContext, CDPSession, Page } from 'playwright-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activeChildGroups } from '../main/platform/activeChildGroups';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import {
   DEFAULT_MANAGED_TOOL_PROBE_TIMEOUT_MS,
   MACOS_YTDLP_PROBE_TIMEOUT_MS,
   augmentMacosExecutionErrorWithQuarantine,
   getMacosWhisperModelDirs,
   resolveManagedToolProbeTimeoutMs,
-} from '../main/platform/adapter/darwin/quarantineTools';
-import { MACOS_QUARANTINE_ATTR } from '../main/platform/adapter/darwin/shellAndProxy';
+} from '@closure/shell-core/platform/adapter/darwin/quarantineTools';
+import { MACOS_QUARANTINE_ATTR } from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
 import {
   MACOS_BROWSER_APP_SPECS,
   MACOS_KEYCHAIN_SUPPRESSION_FLAGS,
@@ -23,7 +23,7 @@ import {
   probePosixProcessIds,
   readDevToolsActivePort,
   spawnOwnedMacosBrowser,
-} from '../main/platform/adapter/darwin/browserProcess';
+} from '@closure/shell-core/platform/adapter/darwin/browserProcess';
 import {
   formatMacosQuarantineGuidance,
   inspectMacosQuarantineAsync,
@@ -59,7 +59,7 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
   BrowserWindow: { getAllWindows: () => [], getFocusedWindow: () => null },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 function makeFakePosixChild(pid: number): {

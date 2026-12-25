@@ -1,14 +1,14 @@
 import { lstatSync } from 'node:fs';
 import path from 'node:path';
 import { materialSchema, type Material } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   derivedRelPathFor,
   materialIdFor,
   MATERIAL_MAX_FILE_BYTES,
-} from '../../core/materialPaths';
+} from '@closure/shell-core/core/materialPaths';
 import { hashSourceFileBytes, materialFailureBackoffIdentity } from '../../db/materialIndexer';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import {
   materialProjectionMatches,
@@ -234,7 +234,7 @@ export function assertLocalFailureProjection(
   }
 }
 
-import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 registerDbRuntimePorts({
   globalMaterialLocalOutcome: {
     assertLocalFailureSource: assertLocalFailureSource as never,

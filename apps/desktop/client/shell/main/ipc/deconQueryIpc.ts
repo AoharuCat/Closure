@@ -15,15 +15,18 @@ import {
   type DeconUnitErrorKind,
   type Material,
 } from '@closure/shared-contracts';
-import { buildChapterHeadings, chapterShortLabel } from '../db/chapterHeadings';
+import {
+  buildChapterHeadings,
+  chapterShortLabel,
+} from '@closure/storage-engine/db/chapterHeadings';
 import {
   getDeconJob,
   getEffectiveDeconDictionary as getMergedDeconDictionary,
   listDeconProducts,
   listEffectiveDeconEntitiesWithAudit,
-} from '../db/closure-decon';
-import { getDb } from '../db/index';
-import type { EffectiveDeconEntity } from '../decon/deconEntityOverlay';
+} from '@closure/storage-engine/db/closure-decon';
+import { getDb } from '@closure/storage-engine/db';
+import type { EffectiveDeconEntity } from '@closure/storage-engine/decon/deconEntityOverlay';
 import { checkDeconJobFreshness, type DeconJobDeps } from '../decon/deconJob';
 import { buildDeconOpeningReference } from '../decon/deconOpeningReference';
 import {

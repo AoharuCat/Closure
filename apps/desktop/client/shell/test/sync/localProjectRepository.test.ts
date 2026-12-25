@@ -23,7 +23,10 @@ import {
   applyFieldPatches,
   applyFieldPatchesWithSkipped,
 } from '../../main/sync';
-import { quarantineProjectDir, salvageYamlPrefix } from '../../main/sync/corruptRecovery';
+import {
+  quarantineProjectDir,
+  salvageYamlPrefix,
+} from '@closure/storage-engine/sync/corruptRecovery';
 import type { ProjectFieldPatch } from '@closure/shared-contracts';
 import YAML from 'yaml';
 

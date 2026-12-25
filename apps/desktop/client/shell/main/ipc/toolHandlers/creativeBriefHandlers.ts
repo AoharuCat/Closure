@@ -12,7 +12,7 @@ import {
 } from '@closure/shared-contracts';
 import { applyNativeCreativeField } from './nativeCreativeFieldApply';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 /**
  * 本工具的 updates allowlist（字段级 set 语义；undefined 不覆盖）。

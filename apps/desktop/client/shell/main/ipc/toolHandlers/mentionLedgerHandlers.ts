@@ -31,10 +31,10 @@ import {
   type DegradeEpisodeMentionsRequest,
   type RecordEpisodeMentionsRequest,
 } from '@closure/shared-contracts';
-import { getProject } from '../../db/projectRepository';
-import { degradeEpisodeMentions } from '../../db/mentionLedgerRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { degradeEpisodeMentions } from '@closure/storage-engine/db/mentionLedgerRepository';
 import { recordEpisodeMentionsCore } from '../../db/mentionLedgerMaterialize';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import type { ToolHandler } from './types';
 import { effectApplied } from './effectEvidence';
 

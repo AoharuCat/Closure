@@ -79,35 +79,39 @@ import {
   foldPathForDenyOrKey,
   isMacosSystemJunkName,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   captureGlobalMaterialOwnerReadWitness,
   currentGlobalMaterialOwnerBinding,
   assertGlobalMaterialOwnerBinding,
   materialDerivedContentHash,
 } from '../db/globalMaterialOwnerRef';
-import { getProject, getProjectById, listProjects } from '../db/projectRepository';
-import { listAssets } from '../db/assetRepository';
-import { getCraftCard } from '../db/craftCardRead';
-import { getCraftKbBundledDir, getCraftKbUserDir } from '../db/craftKbPaths';
-import { deriveCraftId, parseCraftMd } from '../db/craftMd';
-import { deriveSettingId, parseSettingMd } from '../db/settingMd';
+import {
+  getProject,
+  getProjectById,
+  listProjects,
+} from '@closure/storage-engine/db/projectRepository';
+import { listAssets } from '@closure/storage-engine/db/assetRepository';
+import { getCraftCard } from '@closure/storage-engine/db/craftCardRead';
+import { getCraftKbBundledDir, getCraftKbUserDir } from '@closure/storage-engine/db/craftKbPaths';
+import { deriveCraftId, parseCraftMd } from '@closure/storage-engine/db/craftMd';
+import { deriveSettingId, parseSettingMd } from '@closure/storage-engine/db/settingMd';
 import {
   DERIVED_BASIS_REPLAY_DEPTH_CAP,
   REPLAY_BASIS_JSON_MAX_CHARS,
   REPLAY_TOTAL_REF_CAP,
   SOURCE_BASIS_MAX_REFS,
   readChapterSummaryGeneration,
-} from '../db/worldStateBasisConstants';
-import { assertWithinProject } from '../core/pathGuard';
-import { getLogger } from '../logger';
-import { observeNativeChapterCreativeSource } from '../core/creativeFieldBaseline';
-import { canonicalJsonHash } from '../core/storeRuntimeCore';
-import { readNativeChapterProjectDocumentWithSha } from './nativeProjectDocument';
+} from '@closure/storage-engine/db/worldStateBasisConstants';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { observeNativeChapterCreativeSource } from '@closure/shell-core/core/creativeFieldBaseline';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
 import { readWorldSourceProjection } from '../db/worldStateRepository';
-import { observeResearchSourceRevision } from './researchSourceBridge';
-import { isProjectLockHeld, withProjectLock } from './projectWriteLock';
-import { reconcileSdkNwmObservation } from '../graphRag/generationRepository';
+import { observeResearchSourceRevision } from '@closure/storage-engine/fs/researchSourceBridge';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { reconcileSdkNwmObservation } from '@closure/storage-engine/graphRag/generationRepository';
 import { readCachedRawProjectYamlWithSha } from '../sync';
 
 const CHAPTERS_DIR = 'chapters';

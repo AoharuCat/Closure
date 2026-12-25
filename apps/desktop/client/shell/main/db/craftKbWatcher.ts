@@ -14,15 +14,15 @@
  * saves). Debounced to coalesce rapid editor saves into one scan.
  */
 import { existsSync, mkdirSync } from 'node:fs';
-import { watchDir, type DirWatcher } from '../fs/watchFactory';
-import { getCraftKbUserDir } from './craftKbPaths';
+import { watchDir, type DirWatcher } from '@closure/storage-engine/fs/watchFactory';
+import { getCraftKbUserDir } from '@closure/storage-engine/db/craftKbPaths';
 import { scanAndReindexCraftKb } from './closureCraftIndexer';
 import {
   isEmbeddingSweepInflight,
   runWithEmbeddingSweepGate,
   waitForEmbeddingSweepIdle,
-} from './embeddingSweepGate';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/embeddingSweepGate';
+import { getLogger } from '@closure/shell-core/logger';
 
 let activeWatcher: DirWatcher | null = null;
 let debounceTimer: NodeJS.Timeout | null = null;

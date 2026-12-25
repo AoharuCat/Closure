@@ -11,10 +11,10 @@ import type {
   PiNativeToolSpec,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/config/configPathsAndSecrets', () => {
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => {
   const noCreds = () => {
     throw new Error('no credentials');
   };
@@ -38,10 +38,10 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-vi.mock('../../main/core/watchedProjectRegistry', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
 }));
-import { allowPath } from '../../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {
   openClosureDialogueHost,

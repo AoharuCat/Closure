@@ -33,17 +33,17 @@ import {
 import { sourceRefSchema } from '@closure/shared-contracts/contracts/source-lifecycle';
 import { NarrativeReadScope } from '../db/narrativeReadQualification';
 import { getWorldSubject } from '../db/worldStateRepository';
-import { getDb } from '../db';
+import { getDb } from '@closure/storage-engine/db';
 import { assertQualifiedSourceReadsCurrent, qualifySource } from '../fs/sourceObserver';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   readAcceptedPatchTimes,
   type AcceptedPublicationReader,
 } from '../narrativeTime/acceptedPatchTimes';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   withNativeReadonlyConnection,
   withNativeReadonlySnapshot,
@@ -52,7 +52,10 @@ import { AtlasReadWork } from './nativeRead';
 import { parseAtlasBindingTarget, readAtlasBindingCatalog } from './bindingTargets';
 import { manualGenerationDiagnostics } from './generation';
 import type { installAtlasNativeHost } from './nativeActions';
-import { AtlasSyncUnavailable, registerPiDurableHostPorts } from '../core/piDurableHostPorts';
+import {
+  AtlasSyncUnavailable,
+  registerPiDurableHostPorts,
+} from '@closure/shell-core/core/piDurableHostPorts';
 export { AtlasSyncUnavailable };
 export const refuseAtlasSync = (reason: string): never => {
   throw new AtlasSyncUnavailable(reason);

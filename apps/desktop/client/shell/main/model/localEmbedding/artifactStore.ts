@@ -4,19 +4,19 @@ import { copyFile, lstat, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/pr
 import type { ClientRequest, IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   createElectronNetRequestFetch,
   createSsrfGuardedSystemFetch,
   type ElectronNetLike,
-} from '../../net/systemFetch';
+} from '@closure/shell-core/net/systemFetch';
 import {
   HF_MIRROR_ORIGINS,
   HF_TRUSTED_DOWNLOAD_DOMAINS,
   expandHfMirrorUrls,
-} from '../../tools/artifactMirrors';
-import { AtomicDirSwapError, atomicSwapDirectory } from '../../tools/atomicDirSwap';
-import { DownloadSpeedTracker } from '../../tools/downloadSpeedTracker';
+} from '@closure/shell-core/tools/artifactMirrors';
+import { AtomicDirSwapError, atomicSwapDirectory } from '@closure/shell-core/tools/atomicDirSwap';
+import { DownloadSpeedTracker } from '@closure/shell-core/tools/downloadSpeedTracker';
 import {
   ArtifactIntegrityError,
   ArtifactSecurityError,
@@ -25,10 +25,15 @@ import {
   isHostnameAllowed,
   type ArtifactFetchFn,
   type ArtifactUrlGuard,
-} from '../../tools/verifiedArtifactDownloader';
-import { VerifiedRangeTransferError } from '../../tools/verifiedRangeTransfer';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
+import { VerifiedRangeTransferError } from '@closure/shell-core/tools/verifiedRangeTransfer';
 import { isLinkFreeDirectoryUnderCanonicalRoot } from '../linuxCanonicalRootGuard';
-import { ARTIFACT_FILES, ARTIFACT_ID, MODEL, REVISION } from './catalog';
+import {
+  ARTIFACT_FILES,
+  ARTIFACT_ID,
+  MODEL,
+  REVISION,
+} from '@closure/storage-engine/model/localEmbedding/catalog';
 import { verifyArtifactsForLoad, type VerifiedArtifacts } from './artifacts';
 import { GTE_FILES, GTE_MODEL, GTE_REVISION } from '../localReranker/catalog';
 import { verifyGteArtifacts } from '../localReranker/artifacts';

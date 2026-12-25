@@ -10,7 +10,7 @@ import type {
   PiNativeToolSpec,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

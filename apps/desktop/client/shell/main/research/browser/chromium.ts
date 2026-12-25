@@ -11,7 +11,7 @@ import {
 } from 'playwright-core';
 import { sendPosixSignalWithFallback } from '@closure/shared-contracts';
 import type { BrowserBackend } from '@closure/shared-contracts/contracts/browser-research';
-import { activeChildGroups } from '../../platform/activeChildGroups';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import { resolveResearchBrowserExecutable } from '../managedTools';
 import {
   buildLinuxChromiumLaunchConfig,
@@ -23,14 +23,14 @@ import {
   buildPosixChromiumLaunchArgs,
   spawnOwnedMacosBrowser,
   type PosixPsProbeDeps,
-} from '../../platform/adapter/darwin/browserProcess';
-import { DARWIN_BROWSER_APP_SPECS as MACOS_BROWSER_APP_SPECS } from '../../platform/adapter/darwin/shellAndProxy';
+} from '@closure/shell-core/platform/adapter/darwin/browserProcess';
+import { DARWIN_BROWSER_APP_SPECS as MACOS_BROWSER_APP_SPECS } from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
 import { raceAbort } from './network';
 import {
   spawnOwnedWindowsBrowser,
   BrowserTerminationError,
-} from '../../platform/adapter/win32/browserProcess';
-export { BrowserTerminationError } from '../../platform/adapter/win32/browserProcess';
+} from '@closure/shell-core/platform/adapter/win32/browserProcess';
+export { BrowserTerminationError } from '@closure/shell-core/platform/adapter/win32/browserProcess';
 
 export interface ChromiumLaunchTestDeps {
   platform?: NodeJS.Platform;

@@ -5,7 +5,7 @@ import type {
   EmbeddingRequestContext,
 } from '../../main/model/localEmbedding/types';
 import { createRecipe, describeEmbeddingRecipe } from '../../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { closeVectorIntegration, installVectorIntegration } from '../../main/db/vectorIntegration';
 
 export { closeVectorIntegration };

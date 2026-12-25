@@ -9,9 +9,12 @@ import {
   type VisualPipelineJob,
   type VisualStylePack,
 } from '@closure/shared-contracts';
-import * as projectRepositoryMod from '../db/projectRepository';
-import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
-import { findVisualAssetBySha256, getVisualAsset } from '../db/visualRegistryRepository';
+import * as projectRepositoryMod from '@closure/storage-engine/db/projectRepository';
+import { SHOWCASE_SANDBOX_PROJECT_ID } from '@closure/storage-engine/db/projectRepository';
+import {
+  findVisualAssetBySha256,
+  getVisualAsset,
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   isAuthoritativeAdultCapableProject,
   isVisualStylePackAdultOnly,
@@ -30,7 +33,7 @@ import {
   assertWritableSafePath,
   consumeTransientFileGrant,
   consumeTransientFileGrantForPath,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import { assertNotDangerousExecutableFile, isSensitiveImportSource } from './projectFileIpc';
 import {
   assertNotShowcaseSandboxBilling,
@@ -38,8 +41,8 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../core/showcaseExecutionPolicy';
-import { isRestrictedAdultRelativePath } from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { isRestrictedAdultRelativePath } from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 export const MAX_VPACK_IMPORT_BYTES = 20 * 1024 * 1024;
 const ALLOWED_VPACK_IMPORT_EXTS = new Set(['.vpack', '.json', '.xlsx']);

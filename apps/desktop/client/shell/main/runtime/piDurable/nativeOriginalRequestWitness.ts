@@ -33,7 +33,7 @@ import { JSON_COMPLETION_ALLOWANCE_REVISION } from './nativeJsonCompletion';
 import { piNativeJsonCompletionAllowanceSchema } from '@closure/shared-contracts';
 import { piNativeMarkdownOutputAllocationSchema } from '@closure/shared-contracts';
 import { MARKDOWN_OUTPUT_ALLOCATION_REVISION } from './nativeMarkdownOutputAllocation';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   matchesNativeChapterContinuationWitness,
   type NativeChapterContinuationWitness,

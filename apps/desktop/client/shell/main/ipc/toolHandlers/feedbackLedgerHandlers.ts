@@ -21,26 +21,26 @@ import {
   feedbackLedgerReadRequestSchema,
   feedbackLedgerWriteRequestSchema,
 } from '@closure/shared-contracts';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   readEpisodeFeedback,
   readFeedbackLedger,
   upsertFeedbackLedger,
-} from '../../db/feedbackLedgerRepository';
+} from '@closure/storage-engine/db/feedbackLedgerRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import type { ToolHandler } from './types';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { assertWorkbenchWriteGuard } from '../../core/workbenchWriteGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
 import { effectApplied } from './effectEvidence';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 

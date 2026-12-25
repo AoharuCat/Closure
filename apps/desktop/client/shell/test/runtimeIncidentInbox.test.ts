@@ -10,7 +10,7 @@ import {
   clearRuntimeIncidentListenersForTests,
   emitRuntimeIncident,
   registerRuntimeIncidentListener,
-} from '../main/observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import {
   createRuntimeIncidentCoordinator,
   type RuntimeIncidentPermissionMode,

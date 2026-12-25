@@ -14,27 +14,33 @@ import {
   type NativeMentionByteAssemblyReceipt,
 } from '@closure/shared-contracts';
 import { observeSourceLive, qualifySource, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { nativeConsumedFileStateSchema, readNativeConsumedFile } from '../fs/nativeConsumedFiles';
-import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import {
+  nativeConsumedFileStateSchema,
+  readNativeConsumedFile,
+} from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   assertNativeChapterSourceCurrentViaPort,
   readNativeChapterAcceptedInputDetachedViaPort,
   readNativeMentionByteAssemblyDetachedViaPort,
-} from '../core/dbRuntimePorts';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR, getNativeDialoguePorts } from '../core/nativeDialoguePorts';
+} from '@closure/shell-core/core/dbRuntimePorts';
+import {
+  DEFAULT_NATIVE_DIALOGUE_ACTOR,
+  getNativeDialoguePorts,
+} from '@closure/shell-core/core/nativeDialoguePorts';
 import type { assertNativeChapterSourceCurrent as AssertCurrent } from '../runtime/nativeChapterSourceReceipt';
 import type { readNativeChapterAcceptedInputDetached as ReadAccepted } from '../runtime/piDurable/dialogueHost';
 import type { readNativeMentionByteAssemblyDetached as ReadAssembly } from '../runtime/piDurable/nativeManualChapterRead';
-import { projectReadContextFacts } from '../fs/readContextProjectFacts';
+import { projectReadContextFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import {
   queryMentionLedger,
   readMentionBasisJson,
   upsertEpisodeMentions,
   type MentionRowInsert,
-} from './mentionLedgerRepository';
-import { getDb } from './index';
+} from '@closure/storage-engine/db/mentionLedgerRepository';
+import { getDb } from '@closure/storage-engine/db';
 export const MENTION_SCAN_RECIPE = 'mention.coarse-accepted-bytes.v1';
 /** UTF-16/search/match budgets, not a claim about execution time or semantic coverage. */
 export const MENTION_SCAN_LIMITS = Object.freeze({

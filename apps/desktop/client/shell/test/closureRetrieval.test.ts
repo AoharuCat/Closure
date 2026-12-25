@@ -63,8 +63,11 @@ import {
 const searchClosure = wrapSearchClosureWithDeps(rawSearchClosure);
 import { buildRerankDoc } from '../main/db/closureRerank';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 
 // better-sqlite3 is a native addon rebuilt against Electron's ABI for the app;
 // under plain-Node vitest its ABI may not match (NODE_MODULE_VERSION mismatch),

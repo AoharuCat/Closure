@@ -7,7 +7,7 @@ import type {
   TavernTriggerButtonRequest,
   TavernTriggerButtonResult,
 } from '@closure/shared-contracts';
-import { resolveProjectEffectiveRatingTrack } from '../../../core/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import type { TavernAssetStore } from './assetStore';
 import { readEffectiveTavernBindingForTrack } from './globalBindingStore';
 import { type TavernSandboxController, safeCall, scalePanelBoundsByZoom } from './runtimeSupport';

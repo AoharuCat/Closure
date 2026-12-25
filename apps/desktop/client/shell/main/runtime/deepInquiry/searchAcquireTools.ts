@@ -3,17 +3,17 @@ import path from 'node:path';
 import type { InquiryGenrePreset } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
-import { getProject } from '../../db/projectRepository';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
-import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
-import { getDbRuntimePorts } from '../../core/dbRuntimePorts';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 import {
   mergeSearchHits,
   runWikiSiteSearches,
   wikiOutboundAllowlist,
 } from '../../ipc/toolHandlers/wikiHandlers';
-import { assertPublicHttpUrl } from '../../research/netGuard';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import { captureRenderedPage } from '../../research/renderCapture';
 import {
   buildUrlCacheKey,
@@ -50,7 +50,7 @@ import {
   scoreWebHitForDeepFetch,
   shouldAcceptWebHitForDeepFetch,
   type SearchFocusAnchors,
-} from './searchQueryFocus';
+} from '@closure/shell-core/runtime/deepInquiry/searchQueryFocus';
 export { extractFocusedSearchQueries };
 export interface InquiryWebSearchHit {
   readonly title: string;

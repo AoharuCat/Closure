@@ -27,7 +27,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle },
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
 import {
   authorProfileUpdateHandler,

@@ -7,14 +7,17 @@ import {
   type MentionSignal,
   type NativeMentionByteAssemblyReceipt,
 } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { getDb } from './index';
-import { readMentionBasisJson, upsertEpisodeMentions } from './mentionLedgerRepository';
+import { getLogger } from '@closure/shell-core/logger';
+import { getDb } from '@closure/storage-engine/db';
+import {
+  readMentionBasisJson,
+  upsertEpisodeMentions,
+} from '@closure/storage-engine/db/mentionLedgerRepository';
 import {
   buildBoundedMentionCoarseScan,
   recordNativeMentionScan,
 } from './mentionSourceQualification';
-import { assertNativeChapterSourceCurrentViaPort } from '../core/dbRuntimePorts';
+import { assertNativeChapterSourceCurrentViaPort } from '@closure/shell-core/core/dbRuntimePorts';
 import { listWorldSlices, listWorldSubjects } from './worldStateRepository';
 import { worldSliceEpisodeId } from './worldStateMaterialize';
 

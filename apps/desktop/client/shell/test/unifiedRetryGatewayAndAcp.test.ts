@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.TEMP ?? os.tmpdir(), isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => state.config,
 }));
 vi.mock('../main/ipc/clientIdentity', () => ({
@@ -29,7 +29,7 @@ vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
     throw new Error('unexpected native routing');
   }),
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('node:os', async (original) => {
@@ -43,8 +43,8 @@ import {
   handleGenerateText,
   handleGenerateTextStream,
 } from '../main/ipc/modelGatewayIpc';
-import { _resetBreakerForTest } from '../main/ipc/circuitBreaker';
-import { runWithModelRetryObserver } from '../main/model/modelRetryContext';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import { createAntigravityAcpAdapter } from '../main/runtime/cliBridge/antigravityAcpAdapter';
 import { disposeAntigravityAcpHostPool } from '../main/runtime/cliBridge/antigravityAcpHostPool';
 import { resetAcpSchedulersForTest } from '../main/runtime/cliBridge/antigravityAcpScheduler';

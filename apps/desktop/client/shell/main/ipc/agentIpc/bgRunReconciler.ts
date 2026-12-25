@@ -6,9 +6,9 @@ import {
   updateSessionStatus,
 } from '@closure/desktop-agent';
 import { admitRegisteredProjectIdentity } from '../../bootstrap/identityMigrationStartup';
-import { workspaceMigrationNeedsRecovery } from '../../fs/identityMigrationProof';
-import { projectWriteKey } from '../../fs/projectWriteLock';
-import { getLogger } from '../../logger';
+import { workspaceMigrationNeedsRecovery } from '@closure/storage-engine/fs/identityMigrationProof';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
 import * as projectIpc from '../projectIpc';
 import {
   acquireBgRun,
@@ -42,7 +42,7 @@ function isUninitialisedSqliteError(err: unknown): boolean {
 
 export async function reconcileStaleProjectRuns(): Promise<void> {
   try {
-    const { listProjects } = await import('../../db/projectRepository');
+    const { listProjects } = await import('@closure/storage-engine/db/projectRepository');
     const projects = listProjects().filter((p) => p.path && !p.deletedAt);
     const openProjectKeys = new Set<string>();
     try {

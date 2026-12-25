@@ -26,13 +26,13 @@ import {
   type RpcMessage,
 } from '@closure/model-protocols/codex-cli';
 import { isDetachedProcessGroupSupported, terminateProcessTree } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   getLinuxStaticUserBinDirs,
   mergeLinuxPathWithUserBins,
-} from '../../../platform/adapter/linux/shellEnv';
-import { activeChildGroups } from '../../../platform/activeChildGroups';
-import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../../../platform/adapter/darwin/shellPath';
+} from '@closure/shell-core/platform/adapter/linux/shellEnv';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '@closure/shell-core/platform/adapter/darwin/shellPath';
 import { codexLoginRejection } from './loginProtocol';
 
 export interface CodexCommand {

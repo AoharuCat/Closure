@@ -44,10 +44,10 @@ vi.mock('electron', async () => {
   };
 });
 
-import { closeDb } from '../main/db/index';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { insertWorldSlice } from '../main/db/worldStateRepository';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { readDualTrackCharacterGraphSnapshot } from '../main/characterGraph/producer';
 
 const createdDirs: string[] = [];

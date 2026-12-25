@@ -25,11 +25,11 @@ import {
   type PiNativeLiveToolOccurrence,
   type ResolvedModel,
 } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveModel, resolveSummaryModel } from '../modelGateway/modelResolution';
 import * as localPolicy from '../modelGateway/localOnlyPolicy';
 import * as adapters from '../modelGateway/localOnlyAdapters';
-import { resolveProjectEffectiveRatingTrack } from '../../core/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { isPlainObject } from './runBudget';
 import {
   NATIVE_CHAPTER_SOURCE_TOOL_IDS,

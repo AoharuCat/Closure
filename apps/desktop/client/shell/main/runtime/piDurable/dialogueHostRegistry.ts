@@ -29,7 +29,10 @@ import {
 } from './sourceUpdateRead';
 import type { DerivedAxisUsageNativePorts } from '../../db/derivedAxisUsage';
 import { invalidateDormantWorkbenchRestoreOwners } from './workbenchRestore';
-import { assertProjectRestoreAdmissionOpen, projectWriteKey } from '../../fs/projectWriteLock';
+import {
+  assertProjectRestoreAdmissionOpen,
+  projectWriteKey,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import type { NativeRestoreWriteOwner } from './nativeRestoreAuthorWrite';
 import { assertNativeRestoreStoreQuiescent } from './nativeRestoreMaintenance';
 import {
@@ -41,14 +44,14 @@ import {
   readNativeManualChapterDetached,
   readNativeManualChapterLandingDetached,
 } from './nativeManualChapterRead';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { captureNativeSourceUpdateAction } from './sourceUpdateActions';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../fs/sourceObserver';
 import { getDialogueHostLifecycleControl } from './dialogueHost/kernel/kernelState';
 const DEEP_INQUIRY_TOOL_SET = new Set<string>(DEEP_INQUIRY_TOOL_IDS);
 import { existsSync } from 'node:fs';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { isEnhancedGenerationCapturedOrArmed } from './nativeEnhancedCapture';
 import { resolveModel } from '../modelGateway/modelResolution';
 import { isGoogleNativeModel } from '@closure/desktop-agent';
@@ -56,21 +59,21 @@ import { getCliProviderAdapter, qualifyCliExecution } from '../cliBridge/provide
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
-import { getDb } from '../../db';
+import { getDb } from '@closure/storage-engine/db';
 import {
   currentGlobalMaterialOwnerBinding,
   getGlobalMaterialsRoot,
 } from '../../db/globalMaterialOwnerRef';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { searchClosure } from '../../db/closureRetrieval';
 import { rerankCandidates } from '../../db/closureRerank';
-import { currentRetrievalQuerySession } from '../../db/retrievalQuerySession';
-import { readReadContextProjectFacts } from '../../fs/readContextProjectFacts';
+import { currentRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import { withDelegatedReadChaptersOccurrence } from './nativeResearchManifest';
 import {
   readSdkNwmGeneration,
   assertSdkNwmGenerationActive,
-} from '../../graphRag/generationRepository';
+} from '@closure/storage-engine/graphRag/generationRepository';
 import { isCompatibleSupersetBasisContext } from '../../graphRag/generation';
 import { captureSdkNwmProjectBasis } from '../../graphRag/nativeAuthorityBasis';
 import { createSdkNwmNativeAuthority } from './sdkNwmNative';
@@ -81,12 +84,12 @@ import {
   assertWithinProject,
   normalizeProjectKey,
   realResolve,
-} from '../../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import { globalMaterialsWorkIdentity, noLinks } from './globalMaterialRelocation';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   readNativeSourceUpdateOperationUsageDetached,
   readNativeSourceUpdateAxisCompletionsDetached,
@@ -111,7 +114,7 @@ import {
 } from './nativeToolImageDelivery';
 import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
 import type { AtlasAgentToolContext, AtlasNativeAgentResult } from '../../atlas/agentActions';
-import { registerNativeDialoguePorts } from '../../core/nativeDialoguePorts';
+import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
@@ -123,14 +126,14 @@ import {
   captureNativeAuthorOperation,
 } from './nativeOperation';
 import { captureNativeOrdinarySource } from './nativeOrdinarySource';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   NATIVE_CHAPTER_SOURCE_TOOL_IDS,
   NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS,
 } from '../nativeChapterSourceReceipt';
 import type { SdkNwmNativeIndexInput, SdkNwmNativeIndexAction } from './sdkNwmIndexAction';
 import type { SdkNwmNativeQueryInput } from './sdkNwmNative';
-import type { SdkNwmOperationAuthority } from '../../graphRag/embeddedSqliteRuntime';
+import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 import { closeAllDeepInquiryStores, closeDeepInquiryStore } from '../deepInquiry/sqliteStore';
 /** Sanitize LCM `projectKbSearch` hits: strip `setting_card` author secrets and (on non-adult tracks) `adultOnly` fields/cards. */
 export function sanitizeLcmKbSearchHits(
@@ -185,7 +188,7 @@ export async function prepareNativeDocSummaryContextForProject(
   assertHostAdmissionOpen(opening);
   return host.prepareNativeDocSummaryContext(input);
 }
-export const routeNativeDocSummaryForProject: import('../../db/docSummaryNativeRoute').DocSummaryNativeRouter =
+export const routeNativeDocSummaryForProject: import('@closure/storage-engine/db/docSummaryNativeRoute').DocSummaryNativeRouter =
   async (input) => {
     input.abortSignal.throwIfAborted();
     guardProjectPath(input.projectPath);
@@ -781,7 +784,7 @@ const ensureHost = (projectPath: string): Promise<ClosureDialogueHost> => {
             { readCardSchemaOptionalSync },
           ] = await Promise.all([
             import('../../db/narrativeReadQualification'),
-            import('../../core/showcaseExecutionPolicy'),
+            import('@closure/shell-core/core/showcaseExecutionPolicy'),
             import('../../ipc/toolHandlers/cardSchemaAndGraphHandlers'),
           ]);
           const ratingDecision = resolveProjectEffectiveRatingTrack(projectPath);

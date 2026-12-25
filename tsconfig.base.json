@@ -15,7 +15,14 @@
       "@closure/story-sync": ["./packages/story-sync/src/index.ts"],
       "@closure/story-sync/*": ["./packages/story-sync/src/*"],
       "@closure/desktop-agent": ["./apps/desktop/agent/src/index.ts"],
-      "@closure/desktop-agent/*": ["./apps/desktop/agent/src/*"]
+      "@closure/desktop-agent/*": ["./apps/desktop/agent/src/*"],
+      "@closure/shell-core": ["./packages/shell-core/src/index.ts"],
+      "@closure/shell-core/platform/adapter": ["./packages/shell-core/src/platform/adapter/index.ts"],
+      "@closure/shell-core/*": ["./packages/shell-core/src/*"],
+      "@closure/storage-engine": ["./packages/storage-engine/src/index.ts"],
+      "@closure/storage-engine/db": ["./packages/storage-engine/src/db/index.ts"],
+      "@closure/storage-engine/runtime/hindsight": ["./packages/storage-engine/src/runtime/hindsight/index.ts"],
+      "@closure/storage-engine/*": ["./packages/storage-engine/src/*"]
     }
   }
 }

@@ -48,10 +48,10 @@ import {
 } from '../main/db/chapterChunkIndexer';
 import { qualifyChapterIndexStage } from '../main/db/chapterIndexQualification';
 import { EMBED_DIM } from '../main/db/closureIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { saveProject } from '../main/sync/localProjectRepository';
-import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { saveProject } from '@closure/storage-engine/sync/localProjectRepository';
+import { createEmptyProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
 import { rmBestEffort } from './rmBestEffort';
 
 let sqliteUsable = true;

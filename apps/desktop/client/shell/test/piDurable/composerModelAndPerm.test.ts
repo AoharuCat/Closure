@@ -18,7 +18,7 @@ import {
   isLikelyReadonlyToolName,
   wrapPreWriteBackupExecutor,
 } from '../../main/runtime/piDurable/dialogueHost/preWriteCheckpoint';
-import { ShowcaseSandboxReadonlyError } from '../../main/core/showcaseExecutionPolicy';
+import { ShowcaseSandboxReadonlyError } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';
 
@@ -31,7 +31,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>

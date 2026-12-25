@@ -19,10 +19,10 @@ import {
   type TranscriptRevision,
   type MaterialTranscriptEvidence,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { assertWithinProject } from '../../core/pathGuard';
-import { hashSourceFileBytes } from '../../core/materialPaths';
-import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
-import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { hashSourceFileBytes } from '@closure/shell-core/core/materialPaths';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { observeLocalMaterialSource } from '../../runtime/piDurable/globalMaterialLocalOutcome';
 
 export type MediaTeaching = Extract<CraftTeaching, { evidenceKind: 'media' }>;

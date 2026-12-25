@@ -13,11 +13,11 @@ import {
   listDeconChapterFacts,
   listDeconEntities,
   upsertDeconPassState,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { derivedRelPathForMaterial, getGlobalMaterialsRoot } from '../db/materialIndexer';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { splitParagraphBlocks } from '../ipc/toolHandlers/materialIngest';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { isFullBookScope, resolveJobTargetChapters } from './deconScope';
 
 function readDerivedTextLocal(material: Material): string | null {

@@ -36,14 +36,17 @@ import {
   assertQualifiedSourceReadsCurrent,
   resolveProjectWorkIdentity,
 } from '../fs/sourceObserver';
-import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
-import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from '../core/restrictedBlockSanitizer';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
+import {
+  isRestrictedJsonRecord,
+  pruneRestrictedJsonValue,
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { projectReadContextFacts } from '../fs/readContextProjectFacts';
+import { projectReadContextFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import type { sourceUpdateOperation as SourceUpdateOpFn } from '../runtime/piDurable/sourceUpdateActions';
-import { sourceUpdateOperation } from '../core/nativeDialoguePorts';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { sourceUpdateOperation } from '@closure/shell-core/core/nativeDialoguePorts';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { PiNativeSourceUpdatePublication } from '../runtime/piDurable/dialogueHost';
 import {
   GroundingSourceUnavailable,

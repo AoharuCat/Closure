@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -50,9 +50,9 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { registry } from '../../../../agent/src/tool/registry';
 import { buildAmmoText, fetchAmmoViaTools } from '../../../../agent/src/nodes/research-verifier';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db/index';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { queryArcHandler } from '../../main/ipc/toolHandlers/arcLedgerHandlers';
 import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';

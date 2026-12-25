@@ -7,8 +7,11 @@ import type {
   WorldSlice,
   WorldSubject,
 } from '@closure/shared-contracts';
-import { getDb } from './index';
-import { decodeEpistemicMetaJson, encodeEpistemicMetaJson } from './worldPatchEpistemicCodec';
+import { getDb } from '@closure/storage-engine/db';
+import {
+  decodeEpistemicMetaJson,
+  encodeEpistemicMetaJson,
+} from '@closure/storage-engine/db/worldPatchEpistemicCodec';
 import {
   insertWorldSlice,
   listWorldSlices,

@@ -18,9 +18,9 @@ import {
   type WorkbenchRecallIdentity,
   type WorkbenchRecallReadResult,
 } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../../db';
-import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   qualifyNativeOriginalAnswer,
   qualifyNativeAcceptedToolProducer,

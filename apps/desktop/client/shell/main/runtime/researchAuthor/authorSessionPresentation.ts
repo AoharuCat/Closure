@@ -1,6 +1,6 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type Database from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -17,12 +17,12 @@ import type {
   NativeAuthorToolSourceRef,
 } from '@closure/shared-contracts';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
-import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { CLOSURE_PI_HOST_SCHEMA_VERSION } from '../piDurable/nativeProducerConstants';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../core/nativeDialoguePorts';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/shell-core/core/nativeDialoguePorts';
 import { readNativeSessionPresentationWitness } from '../piDurable/nativeSessionPresentationWitness';
-import { isPlainObject } from '../../core/piDurableLeafErrors';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { isPlainObject } from '@closure/shell-core/core/piDurableLeafErrors';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   AUTHOR_APPLY_ORIGIN,
   manifestHashOf,
@@ -35,7 +35,7 @@ import {
 import { NATIVE_AUTHOR_PROPOSAL_KIND, NATIVE_AUTHOR_SCAN_LIMIT } from './nativeToolProposal';
 import { projectNativeAuthorCandidate } from './nativeProposalProjection';
 import { qualifyAuthorProfileTarget } from './authorProfileScope';
-import { isSafeSettingSlug } from '../../core/settingSlug';
+import { isSafeSettingSlug } from '@closure/shell-core/core/settingSlug';
 import {
   parsePresentationJson,
   readAuthorPresentationSource,

@@ -13,16 +13,23 @@ import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {
   DEFAULT_PROJECT_GITIGNORE,
   ensureExistingWorkspaceGitIgnores,
-} from '../../fs/localHistory';
+} from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
 import {
   isProjectLockHeld,
   runWithinProjectLock,
   withProjectLock,
-} from '../../fs/projectWriteLock';
-import { getGitRoot, isGitRepo, isProtectedGitRuntimePath } from '../../fs/gitOperations';
-import { assertNotDangerousExecutableFile, assertStrictlyInside } from '../../core/pathGuard';
-import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
+} from '@closure/storage-engine/fs/projectWriteLock';
+import {
+  getGitRoot,
+  isGitRepo,
+  isProtectedGitRuntimePath,
+} from '@closure/storage-engine/fs/gitOperations';
+import {
+  assertNotDangerousExecutableFile,
+  assertStrictlyInside,
+} from '@closure/shell-core/core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 const GIT_AUTHOR_NAME = 'Closure';
 const GIT_AUTHOR_EMAIL = 'user@closure.local';

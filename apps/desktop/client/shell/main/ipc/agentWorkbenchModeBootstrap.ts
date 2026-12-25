@@ -3,7 +3,7 @@ import type { WorkbenchAuthority } from '@closure/shared-contracts';
 import {
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 type BootstrapSession = {
   id: string;

@@ -11,7 +11,7 @@ import {
   readTextOrNullAsync,
   removeIfExistsAsync,
   statOrNullAsync,
-} from '../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import type { IpcMainInvokeEvent } from 'electron';
 import * as yaml from 'yaml';
@@ -72,14 +72,14 @@ import {
   getCraftKbUserDir,
   listBundledCraftMdFiles,
   listMdFilesIn,
-} from '../db/craftKbPaths';
+} from '@closure/storage-engine/db/craftKbPaths';
 import {
   deriveCraftId,
   extractCraftName,
   normalizeCraftRatingScope,
   parseCraftMd,
   stripUtf8Bom,
-} from '../db/craftMd';
+} from '@closure/storage-engine/db/craftMd';
 import { reindexCraftDelete, reindexCraftDoc } from '../db/closureCraftIndexer';
 import {
   derivedRelPathForMaterial,
@@ -88,16 +88,16 @@ import {
   relInMaterialsOfSourcePath,
 } from '../db/materialIndexer';
 import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { createDomainActionRegistrar } from '../security/domainAction';
-import { assertSafePath, isSafePath } from '../core/pathGuard';
+import { assertSafePath, isSafePath } from '@closure/shell-core/core/pathGuard';
 import { isAuthoritativeDualTrackHybridProject } from './toolHandlers/writingRulesAndBatchHandlers';
 import {
   assertNotShowcaseSandboxWrite,
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 // ── Test & Path Helpers ──
 

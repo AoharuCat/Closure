@@ -25,7 +25,7 @@ import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 export const FOCUSED_REPAIR_MAX_CONTEXT_SUBJECTS = 12 as const;
 export const FOCUSED_REPAIR_MAX_CONTEXT_PATCHES = 40 as const;

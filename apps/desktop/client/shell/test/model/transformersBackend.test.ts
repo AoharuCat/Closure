@@ -316,7 +316,7 @@ it('real adapter marks a composite-load rejection as requiring a fresh process a
     '../../main/model/localEmbedding/transformersBackend'
   );
   const { LocalEmbeddingRuntime } = await import('../../main/model/localEmbedding/runtime');
-  const { createLocalResources } = await import('../../main/core/localResources');
+  const { createLocalResources } = await import('@closure/shell-core/core/localResources');
   const f = controlled();
   f.api.AutoModel.from_pretrained.mockRejectedValue(new Error('controlled partial composite load'));
   const adapter = factory(async () => f.api as unknown as TransformersModule);
@@ -372,7 +372,7 @@ it('real adapter keeps late composite-load uncertainty after caller cancellation
     '../../main/model/localEmbedding/transformersBackend'
   );
   const { LocalEmbeddingRuntime } = await import('../../main/model/localEmbedding/runtime');
-  const { createLocalResources } = await import('../../main/core/localResources');
+  const { createLocalResources } = await import('@closure/shell-core/core/localResources');
   let reject!: (error: Error) => void;
   let started!: () => void;
   const gate = new Promise<never>((_resolve, no) => {

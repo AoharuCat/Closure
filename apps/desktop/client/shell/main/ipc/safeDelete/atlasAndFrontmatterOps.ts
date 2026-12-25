@@ -11,8 +11,8 @@ import {
   undoAtlasCommand,
   type AtlasDelta,
 } from '@closure/shared-contracts/atlas';
-import { assertWithinProject } from '../../core/pathGuard';
-import { notifyUI } from '../../core/toolNotify';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import {
   atomicWriteFileAsync,
   ensureDirAsync,
@@ -20,10 +20,10 @@ import {
   readTextOrNullAsync,
   removeIfExistsAsync,
   statOrNullAsync,
-} from '../../fs/asyncAtomicFs';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { updateFrontmatterOrderIfPresent } from '../chapterFrontmatterOrderSync';
 import {
   readAtlasWorkspaceFromDiskAsync,

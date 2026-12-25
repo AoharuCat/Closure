@@ -95,8 +95,8 @@ import {
   type ChapterBoundary,
 } from './materialChapterFallback';
 import { runLlmChapterRegexSynthesis } from './materialChapterRegexLlm';
-import { getLogger } from '../../logger';
-import { assertWithinProject } from '../../core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { parseDocumentToMarkdown } from './parseDocumentHandlers';
 import type {
   MaterialTranscriptEvidence,
@@ -108,7 +108,7 @@ import {
   saveRawTranscript,
   saveTranscriptMapping,
   type PersistTranscriptEvidence,
-} from '../../research/media/transcriptEvidence';
+} from '@closure/shell-core/research/media/transcriptEvidence';
 
 // ── 常量（独立不 import——projectFileIpc.ts:56-58 先例；批量 250 ≠ import-files 100〔F-06〕）──
 
@@ -132,7 +132,7 @@ import {
   type MaterialParagraphBlock,
   type MaterialRejectionKind,
   type RebuiltChapter,
-} from '../../core/materialPaths';
+} from '@closure/shell-core/core/materialPaths';
 export {
   derivedRelPathFor,
   isSubtitleFormat,
@@ -1557,7 +1557,7 @@ function assembleMaterial(input: AssembleInput): Material {
         : 'ready',
   };
 }
-import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 registerDbRuntimePorts({
   materialIngest: {
     ingestMaterial: ingestMaterial as never,

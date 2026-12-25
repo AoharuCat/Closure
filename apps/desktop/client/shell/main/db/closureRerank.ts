@@ -1,8 +1,8 @@
-import { canonicalJsonHash } from '../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import { rerank } from '@closure/model-protocols';
-import { getLogger } from '../logger';
-import { emitRuntimeIncident } from '../observability/incidentSink';
+import { getLogger } from '@closure/shell-core/logger';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
 import type { LocalRerankerProvider } from '../model/localReranker/provider';
 import {
   GTE_RECIPE,
@@ -12,16 +12,19 @@ import {
   type RerankRequestIdentity,
   type RerankReason,
   type RerankTrace,
-} from '../model/localReranker/types';
+} from '@closure/shell-core/model/localReranker/types';
 import {
   buildEvidenceWindow,
   RERANK_QUERY_LIMIT,
   RERANK_QUERY_CHAR_LIMIT,
   RERANK_SOURCE_CHAR_LIMIT,
-} from '../model/localReranker/windows';
+} from '@closure/shell-core/model/localReranker/windows';
 import { LocalEmbeddingError } from '../model/localEmbedding/types';
-import { isProjectIdLocalOnly, isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
-import { requireModelResolutionPort } from '../core/modelResolutionPort';
+import {
+  isProjectIdLocalOnly,
+  isProjectLocalOnly,
+} from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
+import { requireModelResolutionPort } from '@closure/shell-core/core/modelResolutionPort';
 import type { resolveRerankModel as ResolveRerankModel } from '../ipc/modelGatewayIpc';
 
 export type RerankStatus =

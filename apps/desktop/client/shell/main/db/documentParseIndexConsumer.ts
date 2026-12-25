@@ -9,8 +9,8 @@ import {
 import { z } from 'zod';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import type { GlobalMaterialOwnerRuntime } from '../runtime/piDurable/globalMaterialOwner';
-import { publicationRowIsAfterViaPort } from '../core/dbRuntimePorts';
-import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
+import { publicationRowIsAfterViaPort } from '@closure/shell-core/core/dbRuntimePorts';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import type { DocumentParseJob, DocumentParseOriginal } from '../research/documentParseJob';
 import type { DocumentParseNativeStore } from '../research/documentParseNativeStore';
 import { DOCUMENT_PARSE_KEY_SEPARATOR } from '../research/documentParseNativeStore';
@@ -43,7 +43,7 @@ import {
   readVectorOriginal,
   type VectorSource,
 } from './vectorIntegration';
-import { vectorDigest } from './vectorStore';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 
 export interface DocumentParseIndexLocator {
   namespace: DocumentParseOriginal['namespace'];

@@ -22,7 +22,7 @@ import {
 const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
 
 // CR-5：consent 损坏 warn 单次旗断言面（logger 整体 mock——本文件其余路径零日志消费）。
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info: vi.fn() }) }));
 
 // CR stat-read 竞态（P16）：fd 读路径取证——partial mock `node:fs` 只在 readSync /
 // readFileSync 两个调用面记录（真 fs 其余全通过，mirror fileHandlersTraversalFaults
@@ -58,9 +58,9 @@ import {
   parseAgentFrontmatterName,
   textAgentConsentEnabled,
   type AgyTextAgentConsentStore,
-} from '../main/ipc/agyTextAgentConsent';
+} from '@closure/shell-core/ipc/agyTextAgentConsent';
 import { rmBestEffort } from './rmBestEffort';
-import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 
 // ── 09-25 工作区通道切换：文本 Agent 同意存储 + 一次性迁移 + 桥侧遮蔽扫描测试 ──
 //

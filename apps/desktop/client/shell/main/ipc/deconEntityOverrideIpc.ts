@@ -12,15 +12,15 @@ import {
   listDeconEntityOverrides,
   upsertDeconEntityOverride,
   validateEntityMergeNoCycle,
-} from '../db/closure-decon';
-import { getDb } from '../db/index';
+} from '@closure/storage-engine/db/closure-decon';
+import { getDb } from '@closure/storage-engine/db';
 import { getMaterialRow } from '../db/materialIndexer';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,
   type DomainActionRegistrarDefaults,
 } from '../security/domainAction';
-import { resolveExecutionPolicy } from '../core/showcaseExecutionPolicy';
+import { resolveExecutionPolicy } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import type { DeconAuthContext, DeconJobAuthResult } from './deconQueryIpc';
 
 export const DECON_MUTATE_ENTITY_OVERRIDE_CHANNEL = 'decon:mutate-entity-override' as const;

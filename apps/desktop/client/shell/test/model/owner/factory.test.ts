@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import path from 'node:path';
-import { RetrievalQuerySession } from '../../../main/db/retrievalQuerySession';
-import { createLocalResources } from '../../../main/core/localResources';
+import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import {
   createTrustedEmbeddingOwner,
   createNodeComponentOwner,

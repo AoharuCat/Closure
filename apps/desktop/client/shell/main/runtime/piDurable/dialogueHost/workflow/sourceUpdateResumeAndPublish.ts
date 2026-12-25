@@ -1,4 +1,4 @@
-import { getPiDurableHostPorts } from '../../../../core/piDurableHostPorts';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { assertQualifiedSourceReadsCurrent } from '../../../../fs/sourceObserver';
 import { resolveModel } from '../../../modelGateway/modelResolution';
 import { assertNativeChapterSourceReceiptsCurrent } from '../../../nativeChapterSourceReceipt';

@@ -22,16 +22,16 @@ import {
   type ToolContext,
 } from '@closure/desktop-agent';
 import type { ShadowWorkspaceRegistration } from '../runtime/deepInquiry/branchShadowWorkspace';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxReadonlyError,
   runWithShadowRatingTrackClamp,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedAdultRelativePath,
   resolveRealPathWithAncestors,
   stripRestrictedTextBlocks,
-} from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 export interface ShadowUnifiedReadResult {
   ok: boolean;

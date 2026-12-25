@@ -36,8 +36,11 @@ import {
   waitForSummaryIndexQueue,
 } from '../../db/worldStateMaterialize';
 import { readChapterSummaryGeneration } from '../../db/worldStateRepository';
-import { queryMentionLedger, readMentionBasisJson } from '../../db/mentionLedgerRepository';
-import { getDb } from '../../db/index';
+import {
+  queryMentionLedger,
+  readMentionBasisJson,
+} from '@closure/storage-engine/db/mentionLedgerRepository';
+import { getDb } from '@closure/storage-engine/db';
 import {
   readChapterSourceChecked,
   readChapterSynopsis,
@@ -52,7 +55,7 @@ import {
   type ChapterIndexStageReason,
   type ChapterIndexStageStatus,
 } from '../../db/chapterIndexQualification';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { qualifyDerived, resolveProjectWorkIdentity } from '../../fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import {

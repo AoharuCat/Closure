@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
   callbacks: new Map<string, Array<(_event: string, filename: string | null) => void>>(),
   run: vi.fn(async (_kind: string, _dir: string) => undefined),
 }));
-vi.mock('../main/fs/watchFactory', () => ({
+vi.mock('@closure/storage-engine/fs/watchFactory', () => ({
   watchDir: (dir: string, callback: (_event: string, filename: string | null) => void) => {
     const callbacks = state.callbacks.get(dir) ?? [];
     callbacks.push(callback);
@@ -24,7 +24,9 @@ vi.mock('../main/db/chapterChunkIndexer', () => ({
   reindexChapter: (_id: string, dir: string) => state.run('chapter', dir),
   rebuildChapterChunks: (_id: string, dir: string) => state.run('chapter-full', dir),
 }));
-vi.mock('../main/db/projectRepository', () => ({ getProject: () => ({ projectId: '10001' }) }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
+  getProject: () => ({ projectId: '10001' }),
+}));
 vi.mock('../main/db/materialIndexer', () => ({
   withMaterialResourceAdmission: (_lane: unknown, run: () => Promise<void>) => run(),
   registerMaterial: async (lane: { projectDir: string }) => {
@@ -39,8 +41,8 @@ vi.mock('../main/db/materialIndexer', () => ({
   backfillGlobalMaterials: async () => undefined,
   backfillProjectMaterials: (dir: string) => state.run('material-full', dir),
 }));
-vi.mock('../main/core/materialNotify', () => ({ sendMaterialChanged() {} }));
-vi.mock('../main/core/pathGuard', () => ({ assertSafePath() {} }));
+vi.mock('@closure/shell-core/core/materialNotify', () => ({ sendMaterialChanged() {} }));
+vi.mock('@closure/shell-core/core/pathGuard', () => ({ assertSafePath() {} }));
 import {
   startAssetCardsWatcher,
   stopAssetCardsWatcher,

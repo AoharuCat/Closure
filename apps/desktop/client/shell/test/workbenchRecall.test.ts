@@ -30,7 +30,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal)
     { get: (_, key) => injected.ports[key as keyof NativeDialoguePorts] },
   ),
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({}),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -51,9 +51,9 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('unexpected provider');
   },
 }));
-import { allowPath } from '../main/core/pathGuard';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { closeDb, getDb } from '../main/db';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { upsertChapterSummary } from '../main/db/worldStateRepository';
 import { reindexChapterSummaryEntry } from '../main/db/chapterSummaryIndexer';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';

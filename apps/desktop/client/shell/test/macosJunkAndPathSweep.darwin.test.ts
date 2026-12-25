@@ -38,17 +38,20 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { scanSettingMdInventory } from '../main/db/settingMdPaths';
+import { scanSettingMdInventory } from '@closure/storage-engine/db/settingMdPaths';
 import { chapterIdOfWatcherFilename } from '../main/db/chapterChunkWatcher';
 import { shouldReactToSettingMdFilename } from '../main/db/settingMdWatcher';
 import { discoverProjectSourceFiles } from '../main/db/derivedIndexBusHelpers';
-import { listMdFilesIn } from '../main/db/craftKbPaths';
-import { qualifyRestoreFootprint } from '../main/fs/restoreProtection';
-import { DEFAULT_PROJECT_GITIGNORE, snapshotTreeToLocalHistory } from '../main/fs/localHistory';
+import { listMdFilesIn } from '@closure/storage-engine/db/craftKbPaths';
+import { qualifyRestoreFootprint } from '@closure/storage-engine/fs/restoreProtection';
+import {
+  DEFAULT_PROJECT_GITIGNORE,
+  snapshotTreeToLocalHistory,
+} from '@closure/storage-engine/fs/localHistory';
 import { initRepo, isProtectedGitRuntimePath } from '../main/ipc/gitIpc';
-import { readDirectoryRecursive } from '../main/ipc/projectIpcHelpers';
+import { readDirectoryRecursive } from '@closure/shell-core/ipc/projectIpcHelpers';
 import { searchProjectFiles } from '../main/ipc/toolHandlers/fileHandlers';
-import { extractVerifiedZipArchive } from '../main/tools/verifiedArtifactDownloader';
+import { extractVerifiedZipArchive } from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import { importLocalCodex } from '../main/imageStudio/personalCodexImporter';
 import { installCommunityPack } from '../main/imageStudio/communityDictionaryDownloader';
 import {
@@ -62,8 +65,8 @@ import {
 import {
   clearVolumeCaseSensitivityCacheForTest,
   normalizeScopePathForCompare,
-} from '../main/platform/macosPath';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+} from '@closure/shell-core/platform/macosPath';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 function withMockedPlatform<T>(platform: NodeJS.Platform, fn: () => T): T {
   const originalDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');

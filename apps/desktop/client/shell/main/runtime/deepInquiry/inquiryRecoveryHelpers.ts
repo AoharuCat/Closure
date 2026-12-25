@@ -7,11 +7,11 @@ import {
   type RuntimeIncidentActionKind,
   type RuntimeIncidentCategory,
 } from '@closure/shared-contracts';
-import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   classifyProviderFailureCategory,
   emitRuntimeIncident,
-} from '../../observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import type { ShadowWorkspaceRegistration } from './branchShadowWorkspace';
 import type { DeepInquirySqliteStore, StoredInquiryRunConfig } from './sqliteStore';
 

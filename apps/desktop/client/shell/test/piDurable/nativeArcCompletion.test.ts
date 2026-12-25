@@ -37,8 +37,8 @@ vi.mock('node:os', async (original) => {
   const redirected = { ...actual, homedir: () => fixture.root };
   return { ...redirected, default: redirected };
 });
-vi.mock('../../main/core/nativeDialoguePorts', async (original) => ({
-  ...(await original<typeof import('../../main/core/nativeDialoguePorts')>()),
+vi.mock('@closure/shell-core/core/nativeDialoguePorts', async (original) => ({
+  ...(await original<typeof import('@closure/shell-core/core/nativeDialoguePorts')>()),
   captureNativeOriginalRequestBookendForProject: async (
     input: Parameters<ClosureDialogueHost['captureOriginalRequestBookendQueued']>[0],
   ) => {
@@ -63,7 +63,7 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
   },
 }));
 // Existing composition-fixture Git adapter: this suite claims no Git/checkpoint acceptance.
-vi.mock('../../main/fs/gitOperations', () => ({
+vi.mock('@closure/storage-engine/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -74,10 +74,10 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined },
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
 }));
-vi.mock('../../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('TEST fixture never encrypts credentials');
   },
@@ -95,11 +95,11 @@ import {
   __clearGatewayServicesForTest,
   setTaskSlotResolver,
 } from '@closure/desktop-agent';
-import { closeDb } from '../../main/db/index';
-import { ensureProject } from '../../main/db/projectRepository';
-import { arcSummaryHistoryProjection } from '../../main/db/arcSummaryQualification';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { arcSummaryHistoryProjection } from '@closure/storage-engine/db/arcSummaryQualification';
 import { listLatestArcSummaries, readArcSummary } from '../../main/db/arcSummaryRepository';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { runArcAuditPostSettle } from '../../../../agent/src/tool/writeChapter/arcAuditPostSettle';
 import { createNativeChapterOperation } from '../../../../agent/src/nodes/native-chapter-operation';

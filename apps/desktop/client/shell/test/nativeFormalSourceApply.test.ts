@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import YAML from 'yaml';
-import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
+import { createEmptyProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
 import { checkFormalProjectStructuralEquivalence } from '../main/ipc/toolHandlers/nativeFormalSourceApply';
 
 describe('nativeFormalSourceApply — checkFormalProjectStructuralEquivalence', () => {

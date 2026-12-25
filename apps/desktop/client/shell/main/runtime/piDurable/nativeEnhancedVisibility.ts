@@ -11,7 +11,7 @@ import {
   WORKSPACE_DIRECTORY_NAME,
   LEGACY_WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
-import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { nativeDecisionIdentity } from './nativeDecisionIdentity';
 import type { createNativeEnhancedDynamicMaterial } from './nativeEnhancedDynamicMaterial';
 

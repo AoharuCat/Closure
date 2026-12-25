@@ -104,7 +104,7 @@ vi.mock('../main/db/worldStateMaterialize', async (importOriginal) => {
   return { ...actual, materializeChapterSummaryCore: materializeCore };
 });
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   insertWorldSlice,
   listChapterSummaries,

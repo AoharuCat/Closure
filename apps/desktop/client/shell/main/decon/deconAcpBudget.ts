@@ -2,8 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import { truncateUtf8HeadTail, utf8ByteLength } from '@closure/shared-contracts';
-import { getModelDir } from '../config/configPathsAndSecrets';
-import { readVaultFileSync } from '../security/strictSecretVault';
+import { getModelDir } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readVaultFileSync } from '@closure/shell-core/security/strictSecretVault';
 import {
   buildDeconStaticPrefixPrompt,
   estimateDeconMessagesTokens,

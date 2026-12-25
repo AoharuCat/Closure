@@ -1,4 +1,4 @@
-import { nativeSourceHash } from '../../../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { AtlasReadWork } from '../../atlasHostProxy';
 import { withdrawStaleQueuedCompactions } from '../../compactionInboxHygiene';
 import { ARC_RECIPE_REVISION, captureNativeArcRecipe } from '../../nativeArcCompletion';

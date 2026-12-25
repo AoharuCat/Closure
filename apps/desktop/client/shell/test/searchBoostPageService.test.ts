@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));
 
 import { ResearchNetworkError } from '../main/research/netFetch';
-import { SsrfBlockedError } from '../main/research/netGuard';
+import { SsrfBlockedError } from '@closure/shell-core/research/netGuard';
 import {
   createSearchBoostPageCache,
   extractDocumentOutline,

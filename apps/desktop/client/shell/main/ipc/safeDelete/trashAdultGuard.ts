@@ -1,13 +1,13 @@
 import path from 'node:path';
 import yaml from 'yaml';
 import type { AtlasWorkspace } from '@closure/shared-contracts/atlas';
-import { assertWithinProject } from '../../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
-} from '../../core/restrictedBlockSanitizer';
-import { readTextOrNullAsync } from '../../fs/asyncAtomicFs';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { readTextOrNullAsync } from '@closure/storage-engine/fs/asyncAtomicFs';
 import { STUDIO_STATE_RELATIVE, type StudioState } from '../../imageStudio/store';
 import { loadProject } from '../../sync';
 import {

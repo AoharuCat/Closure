@@ -30,14 +30,14 @@ import {
   type SearchConfig,
   type WikiSiteOverride,
 } from '@closure/shared-contracts';
-import { getModelDir } from '../config/configPathsAndSecrets';
+import { getModelDir } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   decryptSecret,
   encryptSecret,
   readVaultFileSync,
   writeVaultFileSync,
-} from '../security/strictSecretVault';
-import { EngineGate } from './netGuard';
+} from '@closure/shell-core/security/strictSecretVault';
+import { EngineGate } from '@closure/shell-core/research/netGuard';
 import { EngineUnavailableError, type EngineAdapter, type EngineFetcher } from './searchEngines';
 import {
   buildSearchBoostEngineRegistry,

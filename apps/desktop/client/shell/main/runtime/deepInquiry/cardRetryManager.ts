@@ -8,7 +8,7 @@ import type {
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   formatQuestionWithInstructions,
   resolveLiveNodeInstructions,

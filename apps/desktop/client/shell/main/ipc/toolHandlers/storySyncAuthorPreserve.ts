@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import { computeBoundedCharDiffHunks, preserveAuthorEditsOnRederive } from '@closure/native-core';
 import {
   parseSettingMdLockedSegments,
@@ -20,7 +20,7 @@ import {
   isSettingAuthorOnly,
   isSettingWholeDocLocked,
   parseSettingMd,
-} from '../../db/settingMd';
+} from '@closure/storage-engine/db/settingMd';
 import {
   resolveLockedSpansForMarkdown,
   verifyMainLockedSegmentsPreserved,

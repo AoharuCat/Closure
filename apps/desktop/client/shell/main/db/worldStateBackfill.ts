@@ -5,7 +5,7 @@ import {
   resetWorldState,
 } from './worldStateRepository';
 import { sourceLifecycleRefSchema } from '@closure/shared-contracts';
-import { sendWorldChanged } from '../core/worldNotify';
+import { sendWorldChanged } from '@closure/shell-core/core/worldNotify';
 // materialize 组装函数 + episode 归类器自 worldStateMaterialize 复用（CR-8，8.1 修复批：该核心已从
 // ipc/toolHandlers/worldStateHandlers 下潜到 db 层——本模块不再反向 import ipc 层；Step 3 特意导出的
 // 复用点不变，本模块只做「归类 + 逐 episode 容错循环」，不复制任何汇编逻辑）。
@@ -19,7 +19,7 @@ import {
 import { pruneOrphanChapterSummaryEntries } from './chapterSummaryIndexer';
 import { readChapterSource, resolveChapterIdForEpisodeInProject } from './chapterChunkIndexer';
 import { qualifyDerived, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── Story 3.4（C-A1）：旧章 world-state 补提取 shell 侧 helpers（design §3 / implement.md 1.1）──
 //

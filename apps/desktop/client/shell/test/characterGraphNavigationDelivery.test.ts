@@ -25,9 +25,9 @@ vi.mock('electron', () => ({
   dialog: {},
 }));
 
-import { allowPath } from '../main/core/pathGuard';
-import { closeDb } from '../main/db/index';
-import { ensureProject } from '../main/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { observeSourceLive } from '../main/fs/sourceObserver';
 import { GraphWorkBudget, openCharacterGraphContext } from '../main/characterGraph/context';
 import { createCharacterGraphNavigation } from '../main/characterGraph/navigation';

@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   app: { getPath: () => process.env.USERPROFILE, isPackaged: false },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -38,16 +38,16 @@ import {
   createNode,
 } from '../main/ipc/gitIpc';
 import { createGitRestoreCoordinator } from '../main/ipc/gitRestoreCoordinator';
-import { allowPath } from '../main/core/pathGuard';
-import { getDb, closeDb } from '../main/db';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { getDb, closeDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   reconcileProjectSources,
   captureWorkSourceManifest,
   observeSourceLive,
   validateExpectedSources,
 } from '../main/fs/sourceObserver';
-import * as restoreProtection from '../main/fs/restoreProtection';
+import * as restoreProtection from '@closure/storage-engine/fs/restoreProtection';
 import {
   publishWorldGeneration,
   readChapterSummaryGeneration,
@@ -57,7 +57,7 @@ import {
   waitForSummaryIndexQueue,
 } from '../main/db/worldStateMaterialize';
 import { recordEpisodeMentionsCore } from '../main/db/mentionLedgerMaterialize';
-import { isProjectLockHeld, withProjectLock } from '../main/fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { openClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
 import { WorkbenchDraftStore } from '../main/runtime/piDurable/workbenchDrafts';
 import {

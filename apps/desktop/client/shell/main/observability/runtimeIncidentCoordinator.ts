@@ -11,8 +11,11 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
-import { classifyProviderFailureCategory, registerRuntimeIncidentListener } from './incidentSink';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import {
+  classifyProviderFailureCategory,
+  registerRuntimeIncidentListener,
+} from '@closure/shell-core/observability/incidentSink';
 import {
   RuntimeIncidentInbox,
   assertSafeIncidentPayload,

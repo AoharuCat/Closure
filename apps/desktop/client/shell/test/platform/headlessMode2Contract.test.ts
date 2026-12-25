@@ -5,7 +5,7 @@ import {
   encryptWithSecretStoragePort,
   requireDesktopCapability,
   type SecretStorageBackendPort,
-} from '../../main/platform/adapter/index';
+} from '@closure/shell-core/platform/adapter';
 import {
   attachElectronUiBindings,
   createElectronSecretStorageBackend,
@@ -18,28 +18,28 @@ import {
   isTrustedRequestContextViaPort,
   registerFrameGuardPort,
   resetFrameGuardPortForTest,
-} from '../../main/core/frameGuardPort';
+} from '@closure/shell-core/core/frameGuardPort';
 import {
   createNodeFallbackHostPathsPort,
   registerHostPathsPort,
   requireHostPathsPort,
   resetHostPathsPortForTest,
   resolveHostPathsPort,
-} from '../../main/core/hostPathsPort';
+} from '@closure/shell-core/core/hostPathsPort';
 import {
   createHeadlessMediaHostPort,
   registerMediaHostPort,
   requireMediaHostPort,
   resetMediaHostPortForTest,
   resolveMediaHostPort,
-} from '../../main/core/mediaHostPort';
+} from '@closure/shell-core/core/mediaHostPort';
 import {
   createHeadlessNotifyUiPort,
   emitUiNotification,
   registerNotifyUiPort,
   resetNotifyUiPortForTest,
   subscribeNotifyUiEvents,
-} from '../../main/core/notifyUiPort';
+} from '@closure/shell-core/core/notifyUiPort';
 
 describe('BS Mode 2 HeadlessPlatformAdapter & Cross-Host Core Ports Contract', () => {
   afterEach(() => {

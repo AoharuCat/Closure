@@ -8,16 +8,20 @@ import {
   GITHUB_MIRROR_DOMAINS,
   GITHUB_MIRROR_PREFIXES,
   expandGitHubMirrorUrls,
-} from '../../tools/artifactMirrors';
-import { atomicSwapDirectory } from '../../tools/atomicDirSwap';
+} from '@closure/shell-core/tools/artifactMirrors';
+import { atomicSwapDirectory } from '@closure/shell-core/tools/atomicDirSwap';
 import {
   VerifiedArtifactDownloader,
   extractVerifiedArchive,
   type ArtifactFetchFn,
   type ArtifactUrlGuard,
-} from '../../tools/verifiedArtifactDownloader';
-import { LocalLlamaError, localLlamaCatalogSchema, type LocalLlamaCatalog } from './catalog';
-import { ensurePosixExecutableMode } from '../../platform/macosPath';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
+import {
+  LocalLlamaError,
+  localLlamaCatalogSchema,
+  type LocalLlamaCatalog,
+} from '@closure/shell-core/model/localLlama/catalog';
+import { ensurePosixExecutableMode } from '@closure/shell-core/platform/macosPath';
 import { resolveMacosOfficialLlamaArtifactSpec } from './macosRuntimeSupport';
 import {
   DEFAULT_H2O_LLAMA_PORT,
@@ -26,7 +30,7 @@ import {
   H2O_GGUF_FILENAME,
   H2O_LICENSE_FILENAME,
   H2O_LLAMA_COMPATIBILITY,
-} from './h2oCatalogPreset';
+} from '@closure/shell-core/model/localLlama/h2oCatalogPreset';
 import { IMPORTED_GGUF_METADATA_FILENAME } from './resources';
 
 export const LOCAL_LLAMA_CATALOG_FILENAME = 'catalog.json' as const;

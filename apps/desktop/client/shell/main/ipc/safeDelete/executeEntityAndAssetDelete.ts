@@ -9,17 +9,21 @@ import {
   applyProjectDeleteCascade,
 } from '@closure/shared-contracts/server';
 import type { StudioMediaUse } from '@closure/shared-contracts/contracts/image-studio';
-import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
-import { notifyUI } from '../../core/toolNotify';
-import { getDb } from '../../db';
+import {
+  assertSafePath,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '@closure/shell-core/core/pathGuard';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getDb } from '@closure/storage-engine/db';
 import { reindexAssetCards } from '../../db/assetCardsIndexer';
 import { reindexForeshadowRegistry } from '../../db/foreshadowIndexer';
-import { ensureDirAsync, existsAsync } from '../../fs/asyncAtomicFs';
-import { ensureOrisonGitIgnore } from '../../fs/localHistory';
+import { ensureDirAsync, existsAsync } from '@closure/storage-engine/fs/asyncAtomicFs';
+import { ensureOrisonGitIgnore } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { invalidateSdkNwmProject } from '../../graphRag/generationRepository';
-import { getLogger } from '../../logger';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { invalidateSdkNwmProject } from '@closure/storage-engine/graphRag/generationRepository';
+import { getLogger } from '@closure/shell-core/logger';
 import { invalidateParsedProjectDocumentCache, loadProject, saveProject } from '../../sync';
 import { resolveAuthorSafeDeleteAllowAdult } from '../dualTrackShellHelpers';
 import { createMilestoneCheckpoint } from '../milestoneCheckpointService';

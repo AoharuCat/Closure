@@ -6,7 +6,7 @@ import type {
 } from '@closure/shared-contracts/contracts/character-graph';
 import type { CharacterGraphElectronAPI } from '@closure/shared-contracts/contracts/character-graph-bridge';
 import { CARD_TEMPORAL_STATE_LIMITS } from '@closure/shared-contracts';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { graphContextSchema } from './commands';

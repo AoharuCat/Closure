@@ -1,4 +1,4 @@
-import type { RetrievalQuerySession } from '../../db/retrievalQuerySession';
+import type { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import type { LocalEmbeddingRuntime } from './runtime';
 import type {
   EmbeddingInput,

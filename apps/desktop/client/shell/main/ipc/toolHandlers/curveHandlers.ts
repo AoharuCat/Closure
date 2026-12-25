@@ -19,7 +19,7 @@ import {
 } from '@closure/shared-contracts';
 import { applyNativeCreativeField } from './nativeCreativeFieldApply';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 /**
  * 读 growth_curve（absent/ok/corrupt 三态，mirror readEmotionCurve）。

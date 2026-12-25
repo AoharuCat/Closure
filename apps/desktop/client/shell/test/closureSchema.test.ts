@@ -29,12 +29,12 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   isSqliteVecAvailable,
   loadSqliteVec,
   resetSqliteVecState,
-} from '../main/db/sqliteVecLoader';
+} from '@closure/storage-engine/db/sqliteVecLoader';
 
 // better-sqlite3 is a native addon rebuilt against Electron's ABI for the app;
 // under plain-Node vitest its ABI may not match (NODE_MODULE_VERSION mismatch),

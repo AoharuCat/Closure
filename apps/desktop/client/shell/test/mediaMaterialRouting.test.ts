@@ -59,7 +59,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => home, isPackaged: false },
   ipcMain: { handle() {} },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn() {}, info() {}, error() {}, debug() {} }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -71,15 +71,15 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
-import { closeDb, getDb } from '../main/db';
-import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   bindGlobalMaterialOwner,
   getMaterialRow,
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
-import { allowPath, issueTransientFileGrant, revokePath } from '../main/core/pathGuard';
+import { allowPath, issueTransientFileGrant, revokePath } from '@closure/shell-core/core/pathGuard';
 import { findMediaExecutable } from '../main/research/media/mediaProcess';
 import { registerMediaToolHandlers } from '../main/research/media/mediaToolHandlers';
 import type { ToolHandler } from '../main/ipc/toolHandlers/types';

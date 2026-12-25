@@ -103,7 +103,9 @@ export function createColdStartIdleController(
     if (!craftDistillsReconcilePromise) {
       craftDistillsReconcilePromise = (async () => {
         try {
-          const { closeStaleRunningDistills } = await import('../db/closureCraftDistillRepository');
+          const { closeStaleRunningDistills } = await import(
+            '@closure/storage-engine/db/closureCraftDistillRepository'
+          );
           const closed = closeStaleRunningDistills();
           if (closed > 0) {
             deps
@@ -161,7 +163,7 @@ export function createColdStartIdleController(
     const micro = setTimeout(() => {
       microIdleTimer = null;
       if (deps.isQuitting() || deps.isAborted()) return;
-      void import('../db/llmUsageLedgerRepository')
+      void import('@closure/storage-engine/db/llmUsageLedgerRepository')
         .then(({ pruneExpiredLedger }) => {
           const pruned = pruneExpiredLedger(clampUsageRetentionDays(deps.readUsageRetentionDays()));
           if (pruned > 0) {

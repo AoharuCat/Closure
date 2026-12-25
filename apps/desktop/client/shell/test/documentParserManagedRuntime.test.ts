@@ -15,10 +15,10 @@ import {
   documentParserLocalCapability,
   type MineruPrivateResourceManifest,
 } from '../main/research/documentParserRuntime';
-import { getLogger } from '../main/logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { rmBestEffort } from './rmBestEffort';
 vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 const roots: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();

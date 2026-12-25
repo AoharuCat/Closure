@@ -1,4 +1,4 @@
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from './sqliteAdapter';
 
 /**

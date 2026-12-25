@@ -4,8 +4,11 @@ import {
   drainPendingLeaderWakeupsForProject,
   type WorkflowRuntime,
 } from '@closure/desktop-agent';
-import { assertProjectRestoreAdmissionOpen, projectWriteKey } from '../../fs/projectWriteLock';
-import { getLogger } from '../../logger';
+import {
+  assertProjectRestoreAdmissionOpen,
+  projectWriteKey,
+} from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
 import type { NativeRestoreWriteOwner } from '../../runtime/piDurable/nativeRestoreAuthorWrite';
 import { abortBridgeSession } from '../agyBridge';
 import * as projectIpc from '../projectIpc';

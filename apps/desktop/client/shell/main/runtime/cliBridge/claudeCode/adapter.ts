@@ -30,7 +30,7 @@ import {
   type ClaudeSdk,
   type ClaudeRunningTurn,
 } from './sdkSession';
-import { getLogger } from '../../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 const DISCOVERY_FAILURES = {
   executable: 'claude-cli-discovery-executable-failed',

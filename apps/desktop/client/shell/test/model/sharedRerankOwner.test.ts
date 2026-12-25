@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { files, targets } from './cpuTargetFixtures';
-import { createLocalResources } from '../../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { createTrustedEmbeddingOwner } from '../../main/model/localEmbedding/owner/factory';
 import {
   createEmbeddingWorkerService,
@@ -26,9 +26,9 @@ import {
   type WorkMessage,
 } from '../../main/model/localEmbedding/owner/protocol';
 import { LocalRerankerProvider } from '../../main/model/localReranker/provider';
-import { LocalRerankCleanupError } from '../../main/model/localReranker/types';
+import { LocalRerankCleanupError } from '@closure/shell-core/model/localReranker/types';
 import { EmbeddingSettings } from '../../main/model/embeddingSettings';
-import { ARTIFACT_ID } from '../../main/model/localEmbedding/catalog';
+import { ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalog';
 import { RerankerResources } from '../../main/model/rerankerResources';
 import type {
   ArtifactStoreOptions,
@@ -83,7 +83,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveModel: () => null,
 }));
-vi.mock('../../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 vi.mock('@closure/model-protocols', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@closure/model-protocols')>()),
   generateEmbeddings: () => {
@@ -93,7 +93,9 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
 vi.mock('../../main/model/localEmbedding/artifactStore', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('../../main/model/localEmbedding/artifactStore')>();
-  const { ARTIFACT_ID: embedArtifactId } = await import('../../main/model/localEmbedding/catalog');
+  const { ARTIFACT_ID: embedArtifactId } = await import(
+    '@closure/storage-engine/model/localEmbedding/catalog'
+  );
   return {
     ...actual,
     ArtifactStore: class extends actual.ArtifactStore {

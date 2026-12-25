@@ -4,8 +4,8 @@ import type { IpcMainInvokeEvent } from 'electron';
 import {
   getSenderWatchedProjectAssociation,
   getSenderWatchedProjectDir,
-} from './watchedProjectRegistry';
-import { assertSafePath, assertWithinProject } from './pathGuard';
+} from '@closure/shell-core/core/watchedProjectRegistry';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 
 /** Resolve authority from the live sender association before constructing a project host. */
 export function authorizedNativeProject(

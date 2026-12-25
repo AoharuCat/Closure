@@ -16,12 +16,12 @@ import {
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
-} from '../db/chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 import {
   getDeconJob,
   getEffectiveDeconDictionary,
   listEffectiveDeconEntities,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
 import { extractMaterialId } from './deconJob';
 import { parseJsonObjectSlice } from './deconLlmCore';

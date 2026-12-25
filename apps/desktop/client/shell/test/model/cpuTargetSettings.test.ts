@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { targets, withTarget } from './cpuTargetFixtures';
-import { createLocalResources } from '../../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { EmbeddingSettings } from '../../main/model/embeddingSettings';
 
 vi.mock('../../main/db/vectorIntegration', () => ({
@@ -14,7 +14,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
     throw new Error('TEST no remote model');
   },
 }));
-vi.mock('../../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 vi.mock('@closure/model-protocols', () => ({
   generateEmbeddings: () => {
     throw new Error('TEST HTTP must not execute');

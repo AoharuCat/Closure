@@ -8,13 +8,13 @@ const { getWatchedDir, getWatchedAssoc } = vi.hoisted(() => ({
   getWatchedAssoc: vi.fn(),
 }));
 
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectDir: getWatchedDir,
   getSenderWatchedProjectAssociation: getWatchedAssoc,
 }));
 
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   authorizedNativeProject,
   captureAuthorizedNativeProject,

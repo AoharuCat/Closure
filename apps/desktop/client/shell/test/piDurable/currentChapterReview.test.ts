@@ -17,8 +17,8 @@ import { closeDb } from '../../../../agent/src/agent/persistence';
 import { evictSession } from '../../../../agent/src/agent/session';
 import { writeChapterTool } from '../../../../agent/src/tool/write-chapter';
 import { openDurableNativeWorkflow } from '../durableGatewayNativeWorkflowFixture';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readCurrentChapterReview as readCurrentChapterReviewState } from '../../main/runtime/piDurable/currentChapterReview';
 import {
   captureNativeOperation,

@@ -33,26 +33,26 @@ import {
   type ResearchManagedToolsSnapshot,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import {
   getLinuxStaticUserBinDirs,
   hydrateLinuxProcessPath as ensureLinuxShellEnvHydrated,
-} from '../platform/adapter/linux/shellEnv';
-import { getLogger } from '../logger';
+} from '@closure/shell-core/platform/adapter/linux/shellEnv';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   copyStagedSharedLibrariesWithMode,
   ensurePosixExecutableMode,
   type ValidateManagedToolPathDeps,
-} from '../platform/macosPath';
+} from '@closure/shell-core/platform/macosPath';
 import {
   DEFAULT_MANAGED_TOOL_VERIFY_TIMEOUT_MS,
   augmentMacosExecutionErrorWithQuarantine,
   getMacosWhisperModelDirs,
   resolveManagedToolProbeTimeoutMs,
   runManagedChildExecAsync,
-} from '../platform/adapter/darwin/quarantineTools';
-import { DARWIN_BROWSER_APP_SPECS as MACOS_BROWSER_APP_SPECS } from '../platform/adapter/darwin/shellAndProxy';
-import { queryWindowsInstalledBrowsers } from '../platform/adapter/win32/proxyAndReg';
+} from '@closure/shell-core/platform/adapter/darwin/quarantineTools';
+import { DARWIN_BROWSER_APP_SPECS as MACOS_BROWSER_APP_SPECS } from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
+import { queryWindowsInstalledBrowsers } from '@closure/shell-core/platform/adapter/win32/proxyAndReg';
 import { discoverLinuxSystemBrowsers } from './browser/linuxBrowserSupport';
 import {
   MANAGED_TOOL_SET_PATH_REQUIRES_PICKER_ERROR,
@@ -61,14 +61,14 @@ import {
   isAllowedManagedToolExecutableName,
 } from './managedToolsPathValidation';
 export type { ValidateManagedToolPathDeps };
-import { assertPublicHttpUrl } from './netGuard';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import {
   GITHUB_MIRROR_DOMAINS,
   GITHUB_MIRROR_PREFIXES,
   expandGitHubMirrorUrls,
   expandHfMirrorUrls,
-} from '../tools/artifactMirrors';
-import { atomicSwapDirectorySync } from '../tools/atomicDirSwap';
+} from '@closure/shell-core/tools/artifactMirrors';
+import { atomicSwapDirectorySync } from '@closure/shell-core/tools/atomicDirSwap';
 import {
   ArtifactIntegrityError,
   ArtifactSecurityError,
@@ -77,7 +77,7 @@ import {
   formatArtifactTransportError,
   normalizeExpectedSha256,
   type SafeArchiveExtractOptions,
-} from '../tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 
 const execFileAsync = promisify(execFile);
 

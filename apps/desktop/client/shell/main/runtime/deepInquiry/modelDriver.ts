@@ -31,9 +31,9 @@ import {
   recordFailureFor,
   recordSuccessFor,
   releaseProbe,
-} from '../../ipc/circuitBreaker';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
-import { runWithModelRetryObserver } from '../../model/modelRetryContext';
+} from '@closure/shell-core/ipc/circuitBreaker';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import { resolveModel } from '../modelGateway/modelResolution';
 import type { runRoutedNativeOneShot } from '../piDurable/nativeOneShotRouting';
 import { computeDynamicLeaseRequestAmount } from '../piDurable/runBudget';

@@ -1,5 +1,5 @@
 import { realKeyIdOf, reportedModelIdentityOf } from '../runtime/piDurable/providerIdentity';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type {
   AgentMessageNativeOutcome,
   PiNativeSessionHistoryInput,

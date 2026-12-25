@@ -8,16 +8,22 @@ import {
   isProjectSqliteDatabaseOpen,
   openProjectSqliteDatabase,
   resolveProjectSqlitePath,
-} from '../db/projectDatabase';
-import { getProject } from '../db/projectRepository';
+} from '@closure/storage-engine/db/projectDatabase';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   appendLedgerEvent,
   listChapterArchives,
   resolveAllowedRatingScopes,
-} from '../db/projectLedgerEvents';
-import { resolveNarrativeOrderMap, type TemporalFactRecord } from '../db/projectLedgerTemporal';
+} from '@closure/storage-engine/db/projectLedgerEvents';
+import {
+  resolveNarrativeOrderMap,
+  type TemporalFactRecord,
+} from '@closure/storage-engine/db/projectLedgerTemporal';
 import { loadProject } from '../sync';
-import { listForeshadowItems, type ForeshadowItemRecord } from './foreshadowLedgerService';
+import {
+  listForeshadowItems,
+  type ForeshadowItemRecord,
+} from '@closure/storage-engine/foreshadow/foreshadowLedgerService';
 
 export interface CharacterGrowthSummary {
   readonly subjectKey: string;

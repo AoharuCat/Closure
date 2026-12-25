@@ -23,7 +23,7 @@ import {
   sealProjectWritesForRestore,
   withProjectLock,
   withRestoreProjectLock,
-} from '../main/fs/projectWriteLock';
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../main/runtime/piDurable/nativeSessionPresentationWitness';
 import type { GitRestoreResult } from '../../../../../packages/shared-contracts/src/contracts/git-restore';
 

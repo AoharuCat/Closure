@@ -95,7 +95,7 @@ vi.mock('electron', () => ({
   safeStorage,
 }));
 
-vi.mock('../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   getDb: vi.fn(),
   closeDb: vi.fn(),
   isDbOpen: () => false,
@@ -110,11 +110,11 @@ vi.mock('../main/db/vectorRebuild', () => ({
   })),
 }));
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn, info, error }),
 }));
 
-vi.mock('../main/core/pathGuard', () => ({
+vi.mock('@closure/shell-core/core/pathGuard', () => ({
   assertSafePath,
   assertWritableSafePath: assertSafePath,
   allowPath,
@@ -145,12 +145,12 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   captureNativeOperationForAuthor: vi.fn(),
 }));
 
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import { updateModelConfigFromMain } from '../main/config/modelConfigWriters';
 import { registerLintIpc } from '../main/ipc/lintIpc';
-import { LocalLlamaError } from '../main/model/localLlama/catalog';
+import { LocalLlamaError } from '@closure/shell-core/model/localLlama/catalog';
 import {
   createOptionalDecisionRunner,
   setOptionalDecisionLocalRuntimeResolver,

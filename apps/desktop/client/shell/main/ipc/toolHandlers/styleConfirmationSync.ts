@@ -6,9 +6,9 @@ import {
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { assertWritableSafePath } from '../../core/pathGuard';
-import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
-import { notifyUI } from '../../core/toolNotify';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 
 export interface ConfirmProjectWritingStyleResult {
   readonly ok: boolean;
@@ -115,7 +115,7 @@ export async function confirmProjectWritingStyleSync(
   }
   const [{ registerSelfWrite }, { isProjectLockHeld, withProjectLock }] = await Promise.all([
     import('../../fs/projectWatcher'),
-    import('../../fs/projectWriteLock'),
+    import('@closure/storage-engine/fs/projectWriteLock'),
   ]);
   const run = (): ConfirmProjectWritingStyleResult =>
     writeStyleConfirmedUnlocked(projectPath, registerSelfWrite, opts);

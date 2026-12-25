@@ -7,14 +7,14 @@ import type {
   DeconProgressEvent,
   DeconUnitErrorKind,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   computeChapterContentHash,
   getDeconJob,
   upsertDeconChapterFacts,
   upsertDeconPassState,
   upsertDeconProduct,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
 import {
   DECON_P1B_P3A_BATCH_MAX_TOKENS,

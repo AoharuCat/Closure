@@ -18,7 +18,7 @@ import {
   type EpisodeAction,
   type EpisodeOutline,
 } from '@closure/shared-contracts';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
@@ -30,7 +30,7 @@ import {
   applyNativeCreativeField,
   preflightAndApplyFieldPatches,
 } from './nativeCreativeFieldApply';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 
 type EpisodeOutlinesReadResult =

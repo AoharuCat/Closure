@@ -8,7 +8,7 @@ import type {
 
 let mockModelConfig: ModelConfig = { keys: [] };
 
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mockModelConfig,
 }));
 
@@ -41,7 +41,7 @@ import {
   _setBreakerClockForTest,
   peekBreakerState,
   recordFailureFor,
-} from '../main/ipc/circuitBreaker';
+} from '@closure/shell-core/ipc/circuitBreaker';
 import { handleGenerateText } from '../main/ipc/modelGatewayIpc';
 import {
   DynamicRequestLeaseTracker,

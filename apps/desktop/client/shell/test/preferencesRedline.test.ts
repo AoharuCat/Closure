@@ -29,7 +29,7 @@ vi.spyOn(os, 'homedir').mockReturnValue(TEST_HOME);
 import { registerConfigIpc } from '../main/ipc/configIpc';
 
 // Load the real cleanup module during collection, after this file's mock and home isolation.
-await import('../main/db/index');
+await import('@closure/storage-engine/db');
 
 function makeMainFrameEvent() {
   const mainFrame = { isDestroyed: () => false };

@@ -204,8 +204,10 @@ export async function applyNativeFormalSource(
     };
     await qualify();
     await ports.prepareNativeWorkbenchEffect(input);
-    const { withWorkbenchWriteGuard } = await import('../../core/workbenchWriteGuard');
-    const { withProjectLock } = await import('../../fs/projectWriteLock');
+    const { withWorkbenchWriteGuard } = await import(
+      '@closure/shell-core/core/workbenchWriteGuard'
+    );
+    const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
     return await withWorkbenchWriteGuard(ctx.projectDir, qualify, () =>
       withProjectLock(ctx.projectDir, async () => {
         await qualify();

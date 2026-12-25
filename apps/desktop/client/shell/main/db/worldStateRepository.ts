@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { readProjectDocumentRecordSync } from '../sync/projectShardedReader';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   applyPatches,
   assembleWorldSnapshot,
@@ -43,17 +43,20 @@ import {
   sourceBoundAnnotationsSchema,
   worldPublicationEvidenceSchema,
 } from '@closure/shared-contracts/server';
-import { getDb } from './index';
-import { canonicalJsonHash } from '../core/storeRuntimeCore';
-import { invalidateSdkNwmProject } from './sdkNwmSchema';
-import { buildProjectChapterTrackMap } from '../core/showcaseExecutionPolicy';
+import { getDb } from '@closure/storage-engine/db';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { invalidateSdkNwmProject } from '@closure/storage-engine/db/sdkNwmSchema';
+import { buildProjectChapterTrackMap } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../core/restrictedBlockSanitizer';
-import { rewriteSubjectRefsInValue } from './worldSubjectIdMigration';
-import { decodeEpistemicMetaJson, encodeEpistemicMetaJson } from './worldPatchEpistemicCodec';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { rewriteSubjectRefsInValue } from '@closure/storage-engine/db/worldSubjectIdMigration';
+import {
+  decodeEpistemicMetaJson,
+  encodeEpistemicMetaJson,
+} from '@closure/storage-engine/db/worldPatchEpistemicCodec';
 import {
   DERIVED_BASIS_REPLAY_DEPTH_CAP,
   REPLAY_BASIS_JSON_MAX_CHARS,
@@ -61,7 +64,7 @@ import {
   SOURCE_BASIS_MAX_REFS,
   readChapterSummaryGeneration,
   type ChapterSummaryGenerationRow,
-} from './worldStateBasisConstants';
+} from '@closure/storage-engine/db/worldStateBasisConstants';
 
 export {
   DERIVED_BASIS_REPLAY_DEPTH_CAP,
@@ -87,7 +90,7 @@ export function scheduleEpistemicVectorSync(projectId: string): void {
     try {
       do {
         epistemicSyncPending.delete(pid);
-        const { getProjectById } = await import('./projectRepository');
+        const { getProjectById } = await import('@closure/storage-engine/db/projectRepository');
         const rec = getProjectById(pid);
         if (!rec?.path || rec.deletedAt || !existsSync(rec.path)) break;
         const { resolveProductionThreeWayEmbedder } = await import(
@@ -95,9 +98,15 @@ export function scheduleEpistemicVectorSync(projectId: string): void {
         );
         const embedder = await resolveProductionThreeWayEmbedder(pid);
         if (!embedder) break;
-        const { openProjectSqliteDatabase } = await import('./projectDatabase');
-        const { syncEpistemicBeliefVectors } = await import('./epistemicDistortedVectorIndex');
-        const { resolveEquivalentSpaceKeys } = await import('./vectorSpaceProbe');
+        const { openProjectSqliteDatabase } = await import(
+          '@closure/storage-engine/db/projectDatabase'
+        );
+        const { syncEpistemicBeliefVectors } = await import(
+          '@closure/storage-engine/db/epistemicDistortedVectorIndex'
+        );
+        const { resolveEquivalentSpaceKeys } = await import(
+          '@closure/storage-engine/db/vectorSpaceProbe'
+        );
         const projectDb = openProjectSqliteDatabase(rec.path);
         await syncEpistemicBeliefVectors({
           db: projectDb,

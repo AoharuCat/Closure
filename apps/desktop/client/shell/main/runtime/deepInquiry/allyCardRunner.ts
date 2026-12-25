@@ -23,21 +23,21 @@ import {
   getProductionAgyTextAgentConsentStore,
   textAgentConsentEnabled,
   type AgyTextAgentConsentRead,
-} from '../../ipc/agyTextAgentConsent';
+} from '@closure/shell-core/ipc/agyTextAgentConsent';
 import {
   acquireAttemptFor,
   classifyFailureKind,
   recordFailureFor,
   recordSuccessFor,
   releaseProbe,
-} from '../../ipc/circuitBreaker';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
+} from '@closure/shell-core/ipc/circuitBreaker';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveModel } from '../modelGateway/modelResolution';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxTarget,
-} from '../../core/showcaseExecutionPolicy';
-import { runWithModelRetryObserver } from '../../model/modelRetryContext';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import { readCliBridgeConsent } from '../cliBridge/consent';
 import type { runRoutedNativeOneShot } from '../piDurable/nativeOneShotRouting';
 import { budgetAllyTurnHistory } from './deepInquiryPromptGuard';

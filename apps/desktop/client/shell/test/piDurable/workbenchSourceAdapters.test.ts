@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import { PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS } from '@closure/shared-contracts';
 const mocked = vi.hoisted(() => ({ current: undefined as unknown }));
-vi.mock('../../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
   getDb: () => {
     throw new Error('unowned global DB');
@@ -25,9 +25,9 @@ import {
   NATIVE_CHAPTER_SOURCE_TOOL_IDS,
   nativeChapterSourceMutationSchema,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { sceneGraphUpdateHandler } from '../../main/ipc/toolHandlers/sceneGraphHandlers';
-import { assertWorkbenchSourceEffectSupported } from '../../main/core/workbenchEffects';
+import { assertWorkbenchSourceEffectSupported } from '@closure/shell-core/core/workbenchEffects';
 afterEach(() => vi.resetAllMocks());
 it('gateway consumer matches all shared-contracts producer writer IDs', () => {
   expect(NATIVE_CHAPTER_SOURCE_TOOL_IDS).toEqual([...PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS]);

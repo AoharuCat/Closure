@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app } from 'electron';
-import { isPackagedRuntime } from '../../bootstrap/runtimePackaging';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import { resolveManagedFfmpegExecutables } from '../managedTools';
 import { findMediaExecutable, type MediaExecutables } from './mediaProcess';
 

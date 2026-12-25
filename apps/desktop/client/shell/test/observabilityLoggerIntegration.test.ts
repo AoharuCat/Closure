@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const roots: string[] = [];
 const oldDir = process.env.CLOSURE_LOG_DIR;
 afterEach(async () => {
-  const logger = await import('../main/logger');
+  const logger = await import('@closure/shell-core/logger');
   await logger.closeDesktopLogs();
   if (oldDir === undefined) delete process.env.CLOSURE_LOG_DIR;
   else process.env.CLOSURE_LOG_DIR = oldDir;
@@ -19,7 +19,9 @@ describe('production Pino wiring', () => {
     roots.push(root);
     process.env.CLOSURE_LOG_DIR = root;
     vi.resetModules();
-    const { getLogger, flushDesktopLogs, closeDesktopLogs } = await import('../main/logger');
+    const { getLogger, flushDesktopLogs, closeDesktopLogs } = await import(
+      '@closure/shell-core/logger'
+    );
     const secret = 'RAW_ERROR_CONTENT_SENTINEL';
     const logger = getLogger().child({
       source: 'renderer',
@@ -46,7 +48,9 @@ describe('production Pino wiring', () => {
     writeFileSync(target, 'synthetic');
     process.env.CLOSURE_LOG_DIR = target;
     vi.resetModules();
-    const { getLogger, flushDesktopLogs, getDesktopLogStatus } = await import('../main/logger');
+    const { getLogger, flushDesktopLogs, getDesktopLogStatus } = await import(
+      '@closure/shell-core/logger'
+    );
     expect(() => getLogger().info('desktop main starting')).not.toThrow();
     await flushDesktopLogs();
     expect(getDesktopLogStatus()).toMatchObject({ healthy: false, droppedRecords: 1 });
@@ -57,8 +61,10 @@ describe('production Pino wiring', () => {
     roots.push(root);
     process.env.CLOSURE_LOG_DIR = root;
     vi.resetModules();
-    const { getLogger, flushDesktopLogs, closeDesktopLogs } = await import('../main/logger');
-    const { notifySecretRevealed } = await import('../main/security/secretRevealBus');
+    const { getLogger, flushDesktopLogs, closeDesktopLogs } = await import(
+      '@closure/shell-core/logger'
+    );
+    const { notifySecretRevealed } = await import('@closure/shell-core/security/secretRevealBus');
 
     const novelAiSecret = 'pst-opaque-novelai-token-99887766';
     const codexRefreshSecret = 'rt-opaque-codex-refresh-55443322';
@@ -106,7 +112,7 @@ describe('production Pino wiring', () => {
         flushDesktopLogs,
         closeDesktopLogs,
         readRecentSafeLogRecords,
-      } = await import('../main/logger');
+      } = await import('@closure/shell-core/logger');
       installGlobalErrorHandlers();
       expect(listeners).toHaveLength(1);
 

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { stripChapterFrontmatter } from '@closure/shared-contracts';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 
 const PLACEHOLDER_TITLES = new Set([
   '未命名章节',

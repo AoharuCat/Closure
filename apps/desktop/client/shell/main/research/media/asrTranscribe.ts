@@ -11,17 +11,17 @@ import {
   type ModelConfig,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
-import { assertWithinProject } from '../../core/pathGuard';
-import { systemFetch } from '../../net/systemFetch';
-import { activeChildGroups } from '../../platform/activeChildGroups';
-import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../../platform/adapter/darwin/shellPath';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { systemFetch } from '@closure/shell-core/net/systemFetch';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '@closure/shell-core/platform/adapter/darwin/shellPath';
 import {
   resolveDarwinSystemProxy as resolveMacosSystemProxy,
   type DarwinShellAndProxyDeps as SystemProxyResolverDeps,
-} from '../../platform/adapter/darwin/shellAndProxy';
-import type { ProxyResolveOptions } from '../../platform/adapter/types';
-import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '../../platform/adapter/sharedProxy';
+} from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
+import type { ProxyResolveOptions } from '@closure/shell-core/platform/adapter/types';
+import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '@closure/shell-core/platform/adapter/sharedProxy';
 import {
   LocalOnlyModelBlockedError,
   isProjectLocalOnly,

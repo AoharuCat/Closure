@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
 
 // CR-09-25-…-9：清扫守卫的「零误报」断言面——turn finally 孤儿清扫失败走 logger.warn
 //（agy-bridge turn finally: orphan pending-question sweep failed），守卫删了也不红的对治。
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: loggerWarn, info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
@@ -77,7 +77,7 @@ import { agyCliLogDirFor } from '../main/ipc/agyCliLog';
 import {
   createAgyBridgeConsentStore,
   type AgyBridgeConsentStore,
-} from '../main/ipc/agyBridgeConsent';
+} from '@closure/shell-core/ipc/agyBridgeConsent';
 import { rmBestEffort } from './rmBestEffort';
 import type { BridgeTurnRequest } from '@closure/desktop-agent';
 

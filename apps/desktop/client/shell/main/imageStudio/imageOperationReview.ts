@@ -13,7 +13,7 @@ import type {
   ImageOperationPixelObservation,
 } from '@closure/shared-contracts';
 import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
 import { prepareOriginalVisionImage } from '../research/visionAnalysis';
 import {

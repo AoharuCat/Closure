@@ -7,8 +7,8 @@ import type {
 import {
   isShowcaseSandboxTarget,
   ShowcaseSandboxReadonlyError,
-} from '../../../core/showcaseExecutionPolicy';
-import type { DnsLookupFn } from '../../../research/netGuard';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import type { DnsLookupFn } from '@closure/shell-core/research/netGuard';
 import {
   allowlistKey,
   defaultResolveHost,

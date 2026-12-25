@@ -100,21 +100,21 @@ import {
   getForeshadowGanttFromSource,
   upsertForeshadowViaPromiseRegistry,
 } from '../db/foreshadowIndexer';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { assertWritableSafePath } from '../core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
   hasRestrictedFrontmatterDocument,
   isProjectFileAdultRestricted,
   isRestrictedAdultRelativePath,
-} from '../core/restrictedBlockSanitizer';
-import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
-import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
+import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
 import { runUnifiedSlotOneShot } from './piDurable/nativeOneShotRouting';
 import {
   atomicWriteProjectFileUnlocked,
@@ -965,8 +965,8 @@ export class CocreationKernelService {
             : path.resolve(input.projectPath);
           const resolvedTarget = existsSync(absTarget) ? realpathSync.native(absTarget) : absTarget;
           const [{ getDb, isDbOpen }, { getProject, listProjects }] = await Promise.all([
-            import('../db/index'),
-            import('../db/projectRepository'),
+            import('@closure/storage-engine/db'),
+            import('@closure/storage-engine/db/projectRepository'),
           ]);
           const dbDeps = isDbOpen() ? { getDb, getProject, listProjects } : undefined;
           const restricted = isProjectFileAdultRestricted({

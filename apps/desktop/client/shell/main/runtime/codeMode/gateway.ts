@@ -16,7 +16,7 @@ import {
   LeafAuthorityRefusedError,
   LeafDispatchRefusedError,
   LeafOccurrenceConflictError,
-} from '../../core/piDurableLeafErrors';
+} from '@closure/shell-core/core/piDurableLeafErrors';
 import type { PiGatewayServices } from '../piDurable';
 import type { ClosureCodeModeLayer } from './layer';
 import type { CodeModeBudgets } from './caps';

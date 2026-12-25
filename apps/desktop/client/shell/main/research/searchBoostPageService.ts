@@ -37,7 +37,11 @@
  */
 import { createHash } from 'node:crypto';
 import { ResearchNetworkError } from './netFetch';
-import { assertPublicHttpUrl, SsrfBlockedError, EngineGate } from './netGuard';
+import {
+  assertPublicHttpUrl,
+  SsrfBlockedError,
+  EngineGate,
+} from '@closure/shell-core/research/netGuard';
 import {
   createSearchBoostRunBounds,
   searchBoostHttp,

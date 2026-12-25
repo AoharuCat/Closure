@@ -12,22 +12,25 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { isDetachedProcessGroupSupported, type ResearchNetConfig } from '@closure/shared-contracts';
-import { assertNotDangerousExecutableFile, assertWithinProject } from '../../core/pathGuard';
+import {
+  assertNotDangerousExecutableFile,
+  assertWithinProject,
+} from '@closure/shell-core/core/pathGuard';
 import {
   readResearchNetConfig,
   readStoredProxyPasswordInternal,
 } from '../../config/userPreferencesStore';
-import { applyAppProxyToChildEnv } from '../../net/researchNetStore';
-import { createSsrfGuardedSystemFetch } from '../../net/systemFetch';
-import { activeChildGroups } from '../../platform/activeChildGroups';
-import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../../platform/adapter/darwin/shellPath';
+import { applyAppProxyToChildEnv } from '@closure/shell-core/net/researchNetStore';
+import { createSsrfGuardedSystemFetch } from '@closure/shell-core/net/systemFetch';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '@closure/shell-core/platform/adapter/darwin/shellPath';
 import {
   resolveDarwinSystemProxy as resolveMacosSystemProxy,
   type DarwinShellAndProxyDeps as SystemProxyResolverDeps,
-} from '../../platform/adapter/darwin/shellAndProxy';
-import type { ProxyResolveOptions } from '../../platform/adapter/types';
-import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '../../platform/adapter/sharedProxy';
-import { assertPublicHttpUrl } from '../netGuard';
+} from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
+import type { ProxyResolveOptions } from '@closure/shell-core/platform/adapter/types';
+import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '@closure/shell-core/platform/adapter/sharedProxy';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import { resolveManagedFfmpegExecutables, resolveManagedYtDlpExecutable } from '../managedTools';
 import { parseSubtitleTextToCues, type AsrCue } from './asrTranscribe';
 import { terminateTree } from './mediaProcess';

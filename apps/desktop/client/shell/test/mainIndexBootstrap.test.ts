@@ -90,10 +90,10 @@ async function bootstrapMain(extra: Readonly<Record<string, MainIndexStubFactory
       ...extra,
     },
     patch: {
-      ...(extra['../main/logger']
+      ...(extra['@closure/shell-core/logger']
         ? {}
         : {
-            '../main/logger': {
+            '@closure/shell-core/logger': {
               getLogger: () => ({
                 info: vi.fn(),
                 debug: vi.fn(),
@@ -332,7 +332,7 @@ describe('main/index bootstrap wiring (merged from p1m3, textAgent & bundledSkil
       '../main/runtime/piDurable/globalMaterialOwner': () => ({
         closeAllGlobalMaterialOwners: closeSpy,
       }),
-      '../main/logger': () => ({
+      '@closure/shell-core/logger': () => ({
         getLogger: () => ({
           info: vi.fn(),
           debug: vi.fn(),

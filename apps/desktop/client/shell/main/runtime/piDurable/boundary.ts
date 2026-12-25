@@ -10,7 +10,7 @@ import type {
   PiAuthorityVerdict,
   PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readRunBudgetFromBindingJson } from './runBudget';
 import type { HostFactBuffer } from './hostFacts';
 import type { PiGatewayServices } from './gatewayServices';

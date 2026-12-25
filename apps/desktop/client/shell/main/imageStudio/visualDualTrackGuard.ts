@@ -6,16 +6,16 @@ import {
   type VisualContentRail,
   type VisualStylePack,
 } from '@closure/shared-contracts';
-import * as projectRepositoryMod from '../db/projectRepository';
-import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
+import * as projectRepositoryMod from '@closure/storage-engine/db/projectRepository';
+import { SHOWCASE_SANDBOX_PROJECT_ID } from '@closure/storage-engine/db/projectRepository';
 import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedAdultRelativePath,
-} from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 const NORMALIZED_NSFW_TAG_SET: ReadonlySet<string> = new Set(
   DEFAULT_NSFW_TAGS.map((tag) => normalizeNsfwWord(tag)).filter((t) => t.length > 0),

@@ -32,7 +32,7 @@ import {
   type EnhancedCandidate,
   type EnhancedRequirementIR,
 } from '../../../../agent/src/runtime/enhancedGeneration';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   createNativeEnhancedConversation,
   filterNativeEnhancedConversationContext,

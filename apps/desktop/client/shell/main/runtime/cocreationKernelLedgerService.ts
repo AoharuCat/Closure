@@ -48,30 +48,30 @@ import {
   resolveAuthoritativeProjectId,
   resolveProjectIdReadCandidates,
   resolveProjectSqlitePath,
-} from '../db/projectDatabase';
-import { appendLedgerEvent } from '../db/projectLedgerEvents';
+} from '@closure/storage-engine/db/projectDatabase';
+import { appendLedgerEvent } from '@closure/storage-engine/db/projectLedgerEvents';
 import {
   auditPovOmniscientLeaks,
   formatPovKnowledgeBoundaryContext,
   projectCharacterKnowledgeAtHorizon,
-} from '../db/projectLedgerPovAudit';
+} from '@closure/storage-engine/db/projectLedgerPovAudit';
 import {
   projectFooterForeshadowReminder,
   projectForeshadowGanttRows,
   upsertForeshadowItem as upsertForeshadowItemDb,
   type ForeshadowLockableField,
-} from '../foreshadow/foreshadowLedgerService';
+} from '@closure/storage-engine/foreshadow/foreshadowLedgerService';
 import {
   buildVolumeRetrospective as buildVolumeRetrospectiveDb,
   loadNextVolumeOpeningContext,
   type VolumeRetrospectivePayload,
 } from '../foreshadow/volumeRetrospectiveEngine';
-import { executeThreeWayRetrieval } from '../graphRag/threeWayRetrieval';
+import { executeThreeWayRetrieval } from '@closure/storage-engine/graphRag/threeWayRetrieval';
 import { resolveProductionThreeWayEmbedder } from '../graphRag/threeWayProductionBridge';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { stripRestrictedTextBlocks } from '../core/restrictedBlockSanitizer';
-import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
-import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
+import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
 
 const LEGACY_STYLE_LEDGER_ID = 'style_learning_pairs';
 const STYLE_LEDGER_KIND = 'style_learning_pairs';

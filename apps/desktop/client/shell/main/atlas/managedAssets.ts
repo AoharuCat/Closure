@@ -8,8 +8,8 @@ import {
   type AssetRef,
   type AtlasWorkspace,
 } from '@closure/shared-contracts/atlas';
-import { assertSafePath, assertWithinProject } from '../core/pathGuard';
-import { isMacosSystemRootSymlinkAncestor } from '../platform/macosPath';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { isMacosSystemRootSymlinkAncestor } from '@closure/shell-core/platform/macosPath';
 
 /** Main-created witness for the actual registered work and author snapshot.
  * assertCurrent must requalify work/registry/path, restore state and source revision. */

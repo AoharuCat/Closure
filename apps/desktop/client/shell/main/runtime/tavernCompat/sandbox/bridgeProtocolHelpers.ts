@@ -3,9 +3,9 @@ import {
   doesEffectiveRatingTrackAllowAdult,
   type EffectiveRatingTrack,
 } from '@closure/shared-contracts';
-import { assertNotShowcaseSandboxBilling } from '../../../core/showcaseExecutionPolicy';
-import { isSensitiveCustomHeader } from '../../../config/modelKeyFileReader';
-import { assertNoSecretLeakInDto } from '../../../security/strictSecretVault';
+import { assertNotShowcaseSandboxBilling } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { isSensitiveCustomHeader } from '@closure/shell-core/config/modelKeyFileReader';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 import { isVirtualBridgeUrl, TAVERN_VIRTUAL_BRIDGE_ORIGIN } from './domainAllowlistGuard';
 import {
   mergeAnthropicSystemWithCachePreserved,

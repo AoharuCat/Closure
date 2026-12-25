@@ -9,7 +9,7 @@ import {
   type CliTurnQualification,
   type PiNativeToolSpec,
 } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { isImageCapabilityKnownUnsupported } from './antigravityAcpHostPool';
 import {
   ACP_GRACEFUL_TERMINAL_PARK_SYMBOL,

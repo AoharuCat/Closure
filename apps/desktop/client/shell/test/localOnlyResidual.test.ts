@@ -9,13 +9,13 @@ import {
 } from '@closure/shared-contracts';
 
 const hoisted = vi.hoisted(() => ({ config: { keys: [] } as unknown as ModelConfig }));
-vi.mock('../main/config/modelConfigReaders', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/config/modelConfigReaders')>()),
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => hoisted.config,
 }));
 
-import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
-import { saveProject } from '../main/sync/localProjectRepository';
+import { createEmptyProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
+import { saveProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   nativeInputForProject,
   resolveUnifiedLocalOnlyTarget,

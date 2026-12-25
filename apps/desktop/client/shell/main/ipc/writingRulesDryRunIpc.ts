@@ -8,7 +8,7 @@ import {
 } from '@closure/shared-contracts';
 import { evaluateWritingRulesDryRun } from '@closure/desktop-agent';
 import { readWritingRulesSync } from './toolHandlers/cardSchemaAndGraphHandlers';
-import { resolveProjectEffectiveRatingTrack } from '../core/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,

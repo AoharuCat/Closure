@@ -1,5 +1,9 @@
-import { GTE_PAIR_LIMIT } from './windows';
-import { LocalRerankCleanupError, type LocalRerankSession, type PairTokenizer } from './types';
+import { GTE_PAIR_LIMIT } from '@closure/shell-core/model/localReranker/windows';
+import {
+  LocalRerankCleanupError,
+  type LocalRerankSession,
+  type PairTokenizer,
+} from '@closure/shell-core/model/localReranker/types';
 import { LocalEmbeddingError } from '../localEmbedding/types';
 
 interface TokenTensor {

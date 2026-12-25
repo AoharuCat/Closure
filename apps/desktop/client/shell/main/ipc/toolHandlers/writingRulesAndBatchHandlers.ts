@@ -7,7 +7,7 @@ import {
   existsAsync,
   readTextOrNullAsync,
   removeIfExistsAsync,
-} from '../../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import { createDomainActionRegistrar } from '../../security/domainAction';
 import {
@@ -82,14 +82,18 @@ type AuditRescueGenerateCandidateContext = Parameters<
   NonNullable<NonNullable<Parameters<typeof runAuditRescue>[1]>['generateCandidate']>
 >[0];
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   commitChapterWriteUnlocked,
   registerSelfWriteBestEffort,
 } from '../../fs/chapterCommitKernel';
 import { getScopePrefs } from '../../imageStudio/communityDictionaryDownloader';
-import { getLogger } from '../../logger';
-import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import {
+  assertSafePath,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '@closure/shell-core/core/pathGuard';
 import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
 import {
   assertNotShowcaseSandboxBilling,
@@ -100,15 +104,15 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import { confirmProjectWritingStyleSync } from './styleConfirmationSync';
 import { effectApplied, effectNoOp } from './effectEvidence';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
 
 export type ProjectContentMode = 'all_ages' | 'r18';
@@ -581,7 +585,7 @@ export async function saveProjectWritingRules(
     }
 
     try {
-      (await import('../../core/toolNotify')).notifyUI({
+      (await import('@closure/shell-core/core/toolNotify')).notifyUI({
         type: 'file:changed',
         projectPath: projectDir,
         path: `${SETTINGS_DIR}/${WRITING_RULES_FILENAME}`,
@@ -875,7 +879,7 @@ export async function saveProjectLeaderPersonaOverride(
     await registerSelfWriteBestEffort(filePath);
     await atomicWriteFileAsync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
     try {
-      (await import('../../core/toolNotify')).notifyUI({
+      (await import('@closure/shell-core/core/toolNotify')).notifyUI({
         type: 'file:changed',
         projectPath: projectDir,
         path: `${SETTINGS_DIR}/${PROJECT_LEADER_PERSONA_FILENAME}`,
@@ -1951,7 +1955,7 @@ async function savePreAuditUncutSnapshot(
   chapterId: string,
   originalText: string,
 ): Promise<string> {
-  const { ensureOrisonGitIgnore } = await import('../../fs/localHistory');
+  const { ensureOrisonGitIgnore } = await import('@closure/storage-engine/fs/localHistory');
   ensureOrisonGitIgnore(projectDir);
   const safeStem = chapterId.replace(/[^a-zA-Z0-9_-]/g, '_');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');

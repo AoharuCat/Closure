@@ -11,12 +11,12 @@ import {
   type TavernProjectBinding,
 } from '@closure/shared-contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as strictVault from '../main/security/strictSecretVault';
+import * as strictVault from '@closure/shell-core/security/strictSecretVault';
 import {
   _setModelConfigDirForTest,
   invalidateModelConfigCache,
-} from '../main/config/configPathsAndSecrets';
-import { readRedactedModelConfigFromDisk } from '../main/config/modelConfigReaders';
+} from '@closure/shell-core/config/configPathsAndSecrets';
+import { readRedactedModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   discoverCliProvider,
   invalidateCliDiscoveryCache,

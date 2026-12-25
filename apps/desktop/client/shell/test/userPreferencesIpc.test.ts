@@ -2,7 +2,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { parseFlatYaml } from '@closure/shared-contracts';
-import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserPreferencesConfig } from '@closure/shared-contracts';
@@ -32,7 +32,7 @@ vi.spyOn(os, 'homedir').mockReturnValue(TEST_HOME);
 import { registerConfigIpc } from '../main/ipc/configIpc';
 
 // Load the real cleanup module during collection, after this file's mock and home isolation.
-await import('../main/db/index');
+await import('@closure/storage-engine/db');
 
 function makeMainFrameEvent(senderExtras?: Record<string, unknown>) {
   const mainFrame = { isDestroyed: () => false };

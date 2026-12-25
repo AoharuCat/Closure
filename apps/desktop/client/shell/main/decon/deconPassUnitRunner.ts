@@ -4,7 +4,7 @@ import type {
   DeconProgressEvent,
   DeconUnitErrorKind,
 } from '@closure/shared-contracts';
-import { getDb, isDbOpen } from '../db';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import {
   DeconBudgetReservationGate,
   resolveEffectiveDeconConcurrency,

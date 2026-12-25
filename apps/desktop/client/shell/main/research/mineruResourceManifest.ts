@@ -10,7 +10,7 @@ import {
   type MineruResourceProgressPhase,
   type MineruResourceTier,
 } from '@closure/shared-contracts';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import { resolveRuntimeResourcesRoot } from '../model/devRuntimeResourcesRoot';
 import { MINERU_DEFAULT_LOCAL_PORT, MINERU_ONNX_WEIGHTS_FILES } from './mineruCatalog';
 

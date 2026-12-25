@@ -22,8 +22,8 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { getCatalogEntry, listCatalogEntries } from '../main/db/catalogRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { getCatalogEntry, listCatalogEntries } from '@closure/storage-engine/db/catalogRepository';
 
 // better-sqlite3 ABI gate (mirror mentionLedgerRepository.test.ts): skip the SQL
 // suite instead of failing when the native addon cannot load under plain-Node

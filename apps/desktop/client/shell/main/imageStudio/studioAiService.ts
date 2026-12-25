@@ -116,7 +116,9 @@ async function tryCallClosureTextModel(
   const timer = setTimeout(() => ac.abort(), 10_000);
   timer.unref?.();
   try {
-    const policyMod = scope ? await import('../core/showcaseExecutionPolicy') : null;
+    const policyMod = scope
+      ? await import('@closure/shell-core/core/showcaseExecutionPolicy')
+      : null;
     if (policyMod && scope && policyMod.isShowcaseSandboxTarget(scope)) return null;
     const chOpt = scope?.targetChapterId ? { targetChapterId: scope.targetChapterId } : {};
     const effectiveRatingTrack =

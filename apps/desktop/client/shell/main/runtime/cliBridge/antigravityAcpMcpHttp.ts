@@ -4,7 +4,7 @@ import type { McpServer as AcpMcpServer } from '@agentclientprotocol/sdk/unstabl
 import { createMcpHandler, fromJsonSchema, McpServer } from '@modelcontextprotocol/server';
 import { hostHeaderValidation, originValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { coerceToolArgumentsByJsonSchema } from '@closure/shared-contracts/agent-tools';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { isAcpHumanWaitYieldAbortError } from './antigravityAcpTurnHelpers';
 import type { AntigravityAcpNativeDispatch } from './antigravityAcpTurn';
 import {

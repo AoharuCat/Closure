@@ -3,17 +3,17 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../main/db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import {
   LEGACY_RESEARCH_V1_TABLES,
   RESEARCH_V1_MIGRATION_MARKER,
   SAFE_INQUIRY_RUN_ID_RE,
   buildMigratedV1RunId,
   migrateLegacyResearchV1ToInquiry,
-} from '../main/db/researchV1ToInquiryMigration';
+} from '@closure/storage-engine/db/researchV1ToInquiryMigration';
 import { DeepInquirySqliteStore } from '../main/runtime/deepInquiry/sqliteStore';
 import { getInquiryRunDetail, listInquiryRuns } from '../main/runtime/deepInquiry/inquiryGraphV20';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
 function initializeInquirySchema(projectDir: string): void {

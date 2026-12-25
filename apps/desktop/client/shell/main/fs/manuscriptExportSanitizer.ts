@@ -5,12 +5,12 @@ import type {
   ExportVisualPreflightIssue,
   ManuscriptExportVisualOptions,
 } from '@closure/shared-contracts';
-import { assertWithinProject } from '../core/pathGuard';
-import * as showcasePolicyMod from '../core/showcaseExecutionPolicy';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import * as showcasePolicyMod from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   hasRestrictedFrontmatterDocument,
   stripRestrictedTextBlocks,
-} from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 export type ManuscriptExportScope = 'public_only' | 'full_archive';
 export type ManuscriptBookDistributionProfile =

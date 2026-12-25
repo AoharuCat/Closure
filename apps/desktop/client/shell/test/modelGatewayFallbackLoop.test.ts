@@ -51,7 +51,7 @@ vi.mock('../main/ipc/agentImageParts', async (original) => ({
   resolveImageParts: resolveImagePartsMock,
 }));
 
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import {
   _setGatewayRetryPolicyForTest,
@@ -63,7 +63,7 @@ import {
   _resetBreakerForTest,
   _setBreakerClockForTest,
   peekBreakerState,
-} from '../main/ipc/circuitBreaker';
+} from '@closure/shell-core/ipc/circuitBreaker';
 import {
   classifyCliError,
   classifyGenerationFailure,
@@ -74,7 +74,7 @@ import {
   setGenerationUsageSink,
 } from '@closure/model-protocols';
 import type { GenerationCallRecord } from '@closure/model-protocols';
-import { BREAKER_COOLDOWN_MS, BREAKER_THRESHOLD } from '../main/ipc/circuitBreaker';
+import { BREAKER_COOLDOWN_MS, BREAKER_THRESHOLD } from '@closure/shell-core/ipc/circuitBreaker';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-model-gateway-fallback');
 const ORIGINAL_FETCH = globalThis.fetch;

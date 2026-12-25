@@ -16,8 +16,8 @@
 import path from 'node:path';
 import { BrowserWindow } from 'electron';
 import { DECON_PROGRESS_CHANNEL, type DeconProgressEvent } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { resolveSenderActiveProjectScope } from '../core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
+import { resolveSenderActiveProjectScope } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 function normalizeComparePath(p: string): string {
   return path.resolve(p).replace(/\\/g, '/').toLowerCase();

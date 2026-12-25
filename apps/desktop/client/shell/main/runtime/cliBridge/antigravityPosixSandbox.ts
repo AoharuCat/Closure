@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { defaultAgyPoolDeps } from '@closure/model-protocols';
 import { sendPosixSignalWithFallback } from '@closure/shared-contracts';
-import { activeChildGroups } from '../../platform/activeChildGroups';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import { assertAgyRestrictedRelease } from './agyRuntimeReleaseGuard';
 import type { AgyRestrictedPermit } from './antigravityRestrictedLaunch';
 

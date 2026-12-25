@@ -1,7 +1,11 @@
 /** Closure host for the pinned upstream official ∥ anonymous X lifecycle. */
 import { createHash } from 'node:crypto';
 import { DEFAULT_SEARCH_CONFIG, type SearchConfig } from '@closure/shared-contracts';
-import { EngineGate, LruTtlCache, createSearchResultCache } from './netGuard';
+import {
+  EngineGate,
+  LruTtlCache,
+  createSearchResultCache,
+} from '@closure/shell-core/research/netGuard';
 import { runSearchBoostFusionRows } from './searchBoostRunner';
 import {
   createSearchBoostRunBounds,
@@ -9,7 +13,11 @@ import {
   type SearchBoostRunBounds,
   type SearchBoostInnerFetch,
 } from './searchBoostTransport';
-import { awaitFlight, createSharedFlight, type SharedFlight } from './searchBoostFlight';
+import {
+  awaitFlight,
+  createSharedFlight,
+  type SharedFlight,
+} from '@closure/shell-core/research/searchBoostFlight';
 import type { SearchBoostHttpFn } from './searchBoostEngines';
 import { readSearchConfig, writeSearchConfig } from './searchConfig';
 import {

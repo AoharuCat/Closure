@@ -10,12 +10,12 @@ import {
   promiseWorkspaceOpenSourceInputSchema,
 } from '@closure/shared-contracts/server';
 import { createDomainActionRegistrar } from '../security/domainAction';
-import { assertWritableSafePath } from '../core/pathGuard';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import { createSceneAuthorCapture } from './sceneAuthorContext';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   commitPromiseAuthorChange,
   readPromiseWorkspace,

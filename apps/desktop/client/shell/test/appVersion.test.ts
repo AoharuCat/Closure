@@ -24,7 +24,7 @@ vi.mock('electron-updater', () => ({
   default: { autoUpdater: { on: vi.fn() } },
 }));
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
 

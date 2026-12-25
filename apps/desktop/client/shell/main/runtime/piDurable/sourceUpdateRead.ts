@@ -17,9 +17,9 @@ import {
   type WorkbenchSourceUpdateReadInput,
   type WorkbenchSourceUpdateView,
 } from '@closure/shared-contracts';
-import { assertSafePath, normalizeProjectKey } from '../../core/pathGuard';
+import { assertSafePath, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
-import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,

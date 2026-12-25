@@ -57,7 +57,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import {
   CLOSURE_H2O_GGUF_SHA256_ENV,
   CLOSURE_H2O_GGUF_URL_ENV,
@@ -72,7 +72,7 @@ import {
   resolveH2oCatalogPreset,
   resolveH2oDownloadUrl,
   resolveH2oDownloadUrls,
-} from '../main/model/localLlama/h2oCatalogPreset';
+} from '@closure/shell-core/model/localLlama/h2oCatalogPreset';
 import { admitLocalLlamaResources } from '../main/model/localLlama/resources';
 import {
   LLAMA_RUNTIME_ALLOWED_DOMAINS,

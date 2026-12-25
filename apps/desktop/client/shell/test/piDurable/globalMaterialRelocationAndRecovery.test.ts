@@ -14,7 +14,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import type { IpcMainInvokeEvent } from 'electron';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 
 const state = vi.hoisted(() => ({
   home: process.env.HOME ?? '',
@@ -58,9 +58,9 @@ import {
   readRoutedNativeOperation,
   readRoutedNativeOperationFamilyUsage,
 } from '../../main/runtime/piDurable/nativeOneShotRouting';
-import { closeDb, getDb } from '../../main/db';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { setGlobalMaterialOwner } from '../../main/db/globalMaterialOwnerRef';
-import { listProjects } from '../../main/db/projectRepository';
+import { listProjects } from '@closure/storage-engine/db/projectRepository';
 import {
   bindGlobalMaterialOwner,
   currentGlobalMaterialOwnerBinding,
@@ -81,7 +81,7 @@ import {
 import { installDeconLlmCoreProduction } from '../../main/decon/deconLlmCore';
 import { installCraftDistillLlmCoreProduction } from '../../main/ipc/toolHandlers/craftDistillLlmCore';
 import { prepareCraftDistillOperation } from '../../main/ipc/toolHandlers/craftDistillPipeline';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { prepareLegacyAuthorFixture } from './legacyAuthorFixture';
 import { unknownOccurrence } from './globalMaterialOwnerFixture';
 import { initializeSupportedPreBindingNativeJournal } from './supportedNativeExistingFixture';

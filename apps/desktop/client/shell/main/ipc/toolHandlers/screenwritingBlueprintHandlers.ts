@@ -31,15 +31,15 @@ import {
   type ScreenwritingBlueprintCommitInput,
 } from '@closure/shared-contracts';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { retainHindsightMemory } from '../../runtime/hindsight';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { retainHindsightMemory } from '@closure/storage-engine/runtime/hindsight';
 import { loadProject, saveProject } from '../../sync';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
-} from '../../core/showcaseExecutionPolicy';
-import { notifyUI } from '../../core/toolNotify';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   valueContainsAdultSignal,

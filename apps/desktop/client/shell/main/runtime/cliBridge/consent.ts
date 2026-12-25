@@ -9,15 +9,15 @@ import {
   type CliBridgeConsentView,
   type CliProtocol,
 } from '@closure/shared-contracts';
-import { resolveClosureConfigDir } from '../../bootstrap/closureUserDirs';
-import { getProductionAgyBridgeConsentStore } from '../../core/agyBridgeConsentStore';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { getProductionAgyBridgeConsentStore } from '@closure/shell-core/core/agyBridgeConsentStore';
 import {
   readAgySettingsFromDisk,
   resolveAgyBridgeConsentState,
   detectPreauthConflicts,
-} from '../../ipc/agyBridgeConsent';
+} from '@closure/shell-core/ipc/agyBridgeConsent';
 import { BRIDGE_MCP_SERVER_NAME } from '@closure/model-protocols';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 const pathOf = () => join(resolveClosureConfigDir(), 'cli-bridge', 'consents.json');
 function readValues(): Partial<Record<CliProtocol, CliBridgeConsentValue>> {

@@ -12,7 +12,7 @@ import {
   type AtlasAgentView,
   type AtlasReadToolId,
 } from '@closure/desktop-agent';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import type { ToolHandlerContext, ToolExecuteResponse } from '../ipc/toolHandlers/types';
 import {

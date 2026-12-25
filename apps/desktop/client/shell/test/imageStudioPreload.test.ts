@@ -8,7 +8,7 @@ import { ipcRenderer } from 'electron';
 import { exposedDesktopApi } from '../preload/index';
 
 // Load the real shared-cleanup module during collection with the Electron mock installed.
-await import('../main/db/index');
+await import('@closure/storage-engine/db');
 
 describe('fixed Studio preload boundary', () => {
   it('exposes only the fixed request and readonly target methods without raw IPC or credentials', () => {

@@ -1,6 +1,6 @@
 import type { Json, PiInvocationCarrier } from '@closure/shared-contracts';
 import type { Message, ToolCall } from '@earendil-works/pi-ai';
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { NativeHttpBoundaryReceipt } from '../../../cliBridge/nativeExternalTurn';
 import {
   externalAuthorityMatches,

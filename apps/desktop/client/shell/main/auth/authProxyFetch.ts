@@ -10,10 +10,10 @@ import {
   parseProxyEndpoint,
   resolveProxyEndpointForTarget,
   type NormalizedProxyProtocol,
-} from '../net/proxyRules';
-import { matchesNoProxyHost } from '../platform/adapter/sharedProxy';
-import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '../platform/adapter/darwin/shellAndProxy';
-import { resolveLinuxSystemProxy } from '../platform/adapter/linux/shellAndProxy';
+} from '@closure/shell-core/net/proxyRules';
+import { matchesNoProxyHost } from '@closure/shell-core/platform/adapter/sharedProxy';
+import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
+import { resolveLinuxSystemProxy } from '@closure/shell-core/platform/adapter/linux/shellAndProxy';
 import type { ResearchNetConfig } from '@closure/shared-contracts';
 
 export { runWithAuthProxyIdleTimeout };

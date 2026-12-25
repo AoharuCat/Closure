@@ -8,8 +8,8 @@ import {
   SHELL_EFFECT_EVIDENCE_ADAPTER,
   type GatewayShellServices,
 } from '@closure/desktop-agent';
-import { listProjects } from '../db/projectRepository';
-import { getLogger } from '../logger';
+import { listProjects } from '@closure/storage-engine/db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   closeAllDurableStores,
   durableBeginInvocation,

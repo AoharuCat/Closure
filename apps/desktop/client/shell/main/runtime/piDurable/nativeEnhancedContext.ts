@@ -1,7 +1,7 @@
 import type { ContextView, EntryRecord } from '@earendil-works/pi-durable';
 import type { Message, Models } from '@earendil-works/pi-ai';
 import type { LcmAssembleResult } from '../lcm/assemble';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   filterNativeEnhancedConversationContext,
   filterNativeEnhancedConversationHistory,

@@ -50,7 +50,7 @@ import type {
 } from './antigravityAcpTurnTypes';
 import { claudeStructuredOutput } from './claudeCode/structuredOutput';
 import type { AcpMcpValidationFailureEvent } from './antigravityAcpMcpHttp';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { emitCliRunPhase } from './acpPriorityContext';
 import type { NativeReleasePhase } from './nativeReleaseGuard';
 import {

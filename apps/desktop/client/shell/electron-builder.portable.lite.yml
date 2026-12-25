@@ -51,6 +51,8 @@ files:
   - "!node_modules/@closure/model-protocols/**"
   - "!node_modules/@closure/novelai-core/**"
   - "!node_modules/@closure/story-sync/**"
+  - "!node_modules/@closure/shell-core/**"
+  - "!node_modules/@closure/storage-engine/**"
   - "!node_modules/@closure/native-core/{src,target,Cargo.toml,Cargo.lock,build.rs,test}/**"
   - "!node_modules/@closure/native-core-!(win32-x64-msvc)/**"
   - "!node_modules/@earendil-works/chord/**"

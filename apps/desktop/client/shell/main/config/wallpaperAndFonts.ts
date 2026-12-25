@@ -11,21 +11,21 @@ import {
 import path from 'node:path';
 import { app, type IpcMainInvokeEvent } from 'electron';
 import type { ImportedFont } from '@closure/shared-contracts';
-import { expandLinuxCaseInsensitiveFilters } from '../ipc/linuxDialogFilters';
-import { getLogger } from '../logger';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
+import { getLogger } from '@closure/shell-core/logger';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
 import {
   IMPORTABLE_FONT_EXTENSIONS,
   importFontFilesToDir,
   listImportedFontsFromDir,
   normalizeWallpaperFileName,
-} from '../platform/systemFonts';
+} from '@closure/shell-core/platform/systemFonts';
 import {
   MAX_WALLPAPER_FILE_BYTES,
   WALLPAPER_EXTENSIONS,
   decodeWallpaperClosureFileUrl,
   encodeWallpaperClosureFileUrl,
-} from '../wallpaperUrl';
+} from '@closure/shell-core/wallpaperUrl';
 
 /* ── Imported fonts ── */
 

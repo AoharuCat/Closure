@@ -25,7 +25,9 @@ vi.mock('@closure/model-protocols', async (original) => ({
   ...(await original<typeof import('@closure/model-protocols')>()),
   listModels,
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn(), info: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({
+  getLogger: () => ({ warn: vi.fn(), info: vi.fn() }),
+}));
 vi.mock('../main/windowMaterialRuntime', () => ({}));
 vi.mock('../main/research/researchSession', () => ({}));
 vi.mock('../main/db/closureIndexer', () => ({ reindexAll: vi.fn() }));
@@ -35,14 +37,24 @@ vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd: vi.fn() }))
 vi.mock('../main/db/chapterChunkIndexer', () => ({ rebuildChapterChunks: vi.fn() }));
 vi.mock('../main/db/chapterSummaryIndexer', () => ({ reindexChapterSummaryEntry: vi.fn() }));
 vi.mock('../main/db/worldStateRepository', () => ({ listChapterSummaries: vi.fn(() => []) }));
-vi.mock('../main/db/index', () => ({ getDb: vi.fn() }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById: vi.fn(), getProject: vi.fn() }));
-vi.mock('../main/db/sqliteVecLoader', () => ({}));
-vi.mock('../main/db/embeddingSweepGate', () => ({}));
-vi.mock('../main/core/pathGuard', () => ({ allowPath: vi.fn(), allowReadableStaticRoot: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ getDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
+  getProjectById: vi.fn(),
+  getProject: vi.fn(),
+}));
+vi.mock('@closure/storage-engine/db/sqliteVecLoader', () => ({}));
+vi.mock('@closure/storage-engine/db/embeddingSweepGate', () => ({}));
+vi.mock('@closure/shell-core/core/pathGuard', () => ({
+  allowPath: vi.fn(),
+  allowReadableStaticRoot: vi.fn(),
+}));
 
-import { _setModelConfigDirForTest, decrypt, encrypt } from '../main/config/configPathsAndSecrets';
-import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import {
+  _setModelConfigDirForTest,
+  decrypt,
+  encrypt,
+} from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import { registerModelProviderIpc } from '../main/ipc/modelProviderIpc';
 

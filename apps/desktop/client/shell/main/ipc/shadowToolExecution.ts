@@ -49,7 +49,10 @@ import {
   bootstrapAtlasWorkspace,
   buildAtlasCommandFromAgentParams,
 } from '../atlas/agentActions';
-import { registerShadowWorkspaceLockResolver, withProjectLock } from '../fs/projectWriteLock';
+import {
+  registerShadowWorkspaceLockResolver,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import {
   appendBranchJournalOp,
@@ -62,27 +65,27 @@ import {
   reflectHindsightMentalModels,
   retainHindsightMemory,
   retractHindsightMemory,
-} from '../runtime/hindsight';
+} from '@closure/storage-engine/runtime/hindsight';
 import { OVERVIEW_META_KEYS } from '../runtime/researchAuthor/authorApplicationState';
 import { applyFieldPatchesWithSkipped, loadProject, saveProject } from '../sync';
-import { assertNotManagedProjectDocument } from './managedProjectDocument';
+import { assertNotManagedProjectDocument } from '@closure/storage-engine/ipc/managedProjectDocument';
 import {
   assertNotDangerousExecutableFile,
   assertNotInternalProjectMetadataPath,
   assertStrictlyInside,
   assertWithinProject,
   isSafePath,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   runWithShadowRatingTrackClamp,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   executeShadowUnifiedReadFacade,
   isShadowUnifiedReadFacade,
 } from './shadowUnifiedReadBridge';
-import { registerShadowWorkspaceNotifyChecker } from '../core/toolNotify';
+import { registerShadowWorkspaceNotifyChecker } from '@closure/shell-core/core/toolNotify';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   valueContainsAdultSignal,
@@ -94,7 +97,7 @@ import {
   isRestrictedAdultRelativePath,
   resolveRealPathWithAncestors,
   stripRestrictedTextBlocks,
-} from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { handleScreenwritingBlueprintCommit } from './toolHandlers/screenwritingBlueprintHandlers';
 import { configureWritingStyleAndRulesHandler } from './toolHandlers/writingRulesAndBatchHandlers';
 import type { ToolExecuteResponse } from './toolHandlers/types';

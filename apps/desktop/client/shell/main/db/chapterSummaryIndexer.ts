@@ -21,7 +21,7 @@ import {
   type ChapterReindexDeps,
 } from './chapterChunkIndexer';
 
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── Story 8.3 S3：章摘要检索行索引器（design §3 / prd Requirement 3）──
 //

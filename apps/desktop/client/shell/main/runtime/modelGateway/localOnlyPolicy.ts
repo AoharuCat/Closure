@@ -10,8 +10,8 @@ import {
   type TaskPresetLocalViolation,
   type TaskPresetLocalViolationReason,
 } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
-import { isProjectLocalOnly } from '../../sync/projectLocalOnlyPolicy';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { isProjectLocalOnly } from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
 import { ModelResolutionError, resolveModel } from './modelResolution';
 
 export { isProjectLocalOnly, ModelResolutionError };

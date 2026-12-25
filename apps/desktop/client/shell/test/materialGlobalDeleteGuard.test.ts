@@ -39,15 +39,15 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 
 import { createMaterialIpcHandlers, registerMaterialIpc } from '../main/ipc/materialIpc';
 import * as materialIndexer from '../main/db/materialIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   allowPath,
   assertSafePath,
   issueTransientFileGrant,
   revokePath,
-} from '../main/core/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { installCraftDistillLlmCoreProduction } from '../main/ipc/toolHandlers/craftDistillLlmCore';
 import { __clearCraftDistillLlmCoreForTest } from '../main/ipc/toolHandlers/craftDistillPipeline';
 import {
@@ -55,7 +55,7 @@ import {
   __clearDeconLlmCoreForTest,
 } from '../main/decon/deconLlmCore';
 import { createDeconJob } from '../main/decon/deconJob';
-import { getDeconJob } from '../main/db/closure-decon';
+import { getDeconJob } from '@closure/storage-engine/db/closure-decon';
 import { closeDialogueHostsForProject } from '../main/runtime/piDurable/dialogueHostRegistry';
 import {
   openGlobalMaterialOwner,

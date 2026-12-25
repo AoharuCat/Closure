@@ -31,7 +31,7 @@ import {
   resolveEffectiveDocParserV2View,
 } from '../research/docParserConfigV2';
 import { documentParserLocalCapability } from '../research/documentParserRuntime';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import { resolveRuntimeResourcesRoot } from '../model/devRuntimeResourcesRoot';
 import { probePlatformNativeOcrCapability } from '../research/nativeOcr';
 import {
@@ -40,9 +40,9 @@ import {
   runManagedToolAction,
   subscribeManagedToolsProgress,
 } from '../research/managedTools';
-import { getLogger } from '../logger';
-import { getSenderWatchedProjectDir } from '../core/watchedProjectRegistry';
-import { assertSafePath } from '../core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { getSenderWatchedProjectDir } from '@closure/shell-core/core/watchedProjectRegistry';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import { resolveOrdinaryRunPlan } from '../runtime/piDurable/dialogueHostRegistry';
 import type {
   DocParserProbeResult,
@@ -61,7 +61,7 @@ import {
   readStoredProxyPasswordInternal,
   writeResearchNetConfig,
 } from '../config/userPreferencesStore';
-import { testProxyConnection } from '../net/appProxyManager';
+import { testProxyConnection } from '@closure/shell-core/net/appProxyManager';
 import {
   readSearchConfig,
   readSearchConfigForView,

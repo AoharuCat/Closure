@@ -34,13 +34,16 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: vi.fn() },
 }));
 
-import { closeDb, getDb } from '../main/db';
-import { ensureProject, SHOWCASE_SANDBOX_PROJECT_ID } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  ensureProject,
+  SHOWCASE_SANDBOX_PROJECT_ID,
+} from '@closure/storage-engine/db/projectRepository';
 import {
   bindVisualAssetUse,
   getVisualDerivationTree,
   upsertVisualAsset,
-} from '../main/db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   planImageOperation,
   type ImagePlanningInput,
@@ -60,13 +63,16 @@ import {
   createControlledVisualPipelineExecutor,
   VisualPipelineService,
 } from '../main/imageStudio/visualPipelineService';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
+import {
+  allowWritableProjectRoot,
+  revokeWritableProjectRoot,
+} from '@closure/shell-core/core/pathGuard';
 import {
   assessVisualOpportunitiesHandler,
   proposeVisualGenerationHandler,
 } from '../main/ipc/toolHandlers/imageHandlers';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
-import { saveProject } from '../main/sync/localProjectRepository';
+import { saveProject } from '@closure/storage-engine/sync/localProjectRepository';
 
 const tempDirs: string[] = [];
 const allowedRoots: string[] = [];

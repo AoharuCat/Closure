@@ -4,7 +4,7 @@ import {
   type CustomTableRow,
   type CustomWorldTableDef,
 } from '@closure/shared-contracts';
-import { getDb } from '../../db';
+import { getDb } from '@closure/storage-engine/db';
 import {
   buildRestoredRowForLiveSchema,
   collectFormulaReferencedLiveColumns,

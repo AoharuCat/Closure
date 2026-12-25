@@ -21,7 +21,7 @@ vi.mock('electron', () => ({
   },
   net: { fetch: vi.fn() },
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
 import {
   RENDER_OBSERVER_SCRIPT,

@@ -82,14 +82,14 @@ import { z } from '../../../../agent/node_modules/zod';
 import { closeDb } from '../../../../agent/src/agent/persistence';
 import { WRITER_READONLY_TOOL_IDS } from '../../../../agent/src/nodes/writer-node';
 import { createEmptyProjectDocument } from '../../main/sync';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { createWorkflowRuntime, registry, setTaskSlotResolver } from '@closure/desktop-agent';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type {
   ClosureDialogueHost,
   ClosureDialogueHostOptions,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import type {
   GatewayDispatchCall,

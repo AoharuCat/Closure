@@ -7,7 +7,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { defineExtension, defineTask, type EntryId } from '@earendil-works/pi-durable';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { openRuntimeFixture } from './piDurable/piDurableFixture';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { readSessionPresentationHistory } from '../main/runtime/piDurable/sessionPresentationHistory';
 import { enrichNativeSessionPresentation } from '../main/ipc/nativeSessionPresentation';
 

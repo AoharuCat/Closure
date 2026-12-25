@@ -9,9 +9,9 @@ import {
   sceneNarrativeTimeSchema,
   type NativeReadContext,
 } from '@closure/shared-contracts';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { sceneGraphReadHandler } from '../../main/ipc/toolHandlers/sceneGraphHandlers';
 import { authorCarrier } from '../../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
 

@@ -15,7 +15,7 @@ import {
   type SpatialObject,
 } from '@closure/shared-contracts/atlas';
 import { fixture, domain } from './atlasLocationLifecycleCold.fixture';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { readNativeChapterProjectDocumentWithSha } from '../main/runtime/nativeChapterSourceReceipt';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
 import { readAtlasBindingCatalog } from '../main/atlas/bindingTargets';

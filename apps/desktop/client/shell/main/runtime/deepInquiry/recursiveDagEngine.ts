@@ -21,9 +21,9 @@ import {
   type LeaderMilestoneEventPayload,
   type ModelRetryStatusEvent,
 } from '@closure/shared-contracts';
-import { getLogger } from '../../logger';
-import { resolveProjectEffectiveRatingTrack } from '../../core/showcaseExecutionPolicy';
-import { stripRestrictedTextBlocks } from '../../core/restrictedBlockSanitizer';
+import { getLogger } from '@closure/shell-core/logger';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   buildSisterTrackFieldsFromRun,
   dedupeTrimmedStrings as dedupeStrings,

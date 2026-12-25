@@ -16,14 +16,14 @@ vi.mock('electron', () => ({
     decryptString: (bytes: Buffer) => bytes.toString().slice(10),
   },
 }));
-vi.mock('../main/db/index', () => ({ getDb: vi.fn(), closeDb: vi.fn() }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/storage-engine/db', () => ({ getDb: vi.fn(), closeDb: vi.fn() }));
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
 
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { captureRerankAssignmentFromDisk } from '../main/config/modelSidecarConfigs';
-import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { captureRerankAssignmentFromDisk } from '@closure/shell-core/config/modelSidecarConfigs';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import { resolveRerankModel } from '../main/ipc/modelGatewayIpc';
 

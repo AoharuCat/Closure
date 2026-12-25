@@ -7,12 +7,12 @@ import {
   type ManualCompactionOptions,
   type WorkflowRuntime,
 } from '@closure/desktop-agent';
-import { readTaskModelSlots } from '../../config/taskModelSlots';
+import { readTaskModelSlots } from '@closure/shell-core/config/taskModelSlots';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
-} from '../../core/showcaseExecutionPolicy';
-import { getLogger } from '../../logger';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
 import { enrichSlotAssignment } from '../../runtime/modelGateway/modelResolution';
 import { nativeDialoguePorts } from '../../runtime/piDurable/dialogueHostRegistry';
 import type { DomainActionRegistrar } from '../../security/domainAction';

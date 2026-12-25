@@ -4,7 +4,7 @@ import {
   decryptSecretBuffer,
   encryptSecretBuffer,
   isStrongOsEncryptionAvailable,
-} from '../../security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 import { createCodexManagedAuthService, type CodexManagedAuthService } from './codex/managedAuth';
 import {
   createCodexDedicatedLoginService,

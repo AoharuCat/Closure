@@ -8,12 +8,12 @@ import {
   existsAsync,
   readBufferOrNullAsync,
   statOrNullAsync,
-} from '../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { app, dialog, shell } from 'electron';
-import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
 import { z } from 'zod';
 import {
@@ -69,8 +69,8 @@ import {
   type BuildManuscriptVisualExportInput,
 } from '../fs/manuscriptExportVisuals';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
-import { getDb } from '../db/index';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getDb } from '@closure/storage-engine/db';
 import {
   bindVisualAssetUse,
   findVisualAssetBySha256,
@@ -87,7 +87,7 @@ import {
   type BindVisualAssetUseInput,
   type ListVisualAssetsOptions,
   type UpsertVisualAssetInput,
-} from '../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   authorizeCommunityPackLocalArchive,
   getScopePrefs,
@@ -175,14 +175,14 @@ import {
   sanitizePosterExportInputs,
   scanAuthoritativeUnregisteredDiskVisuals,
 } from '../imageStudio/visualDiskScanAuthority';
-import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
+import { SHOWCASE_SANDBOX_PROJECT_ID } from '@closure/storage-engine/db/projectRepository';
 import {
   assertNotInternalProjectMetadataPath,
   assertSafePath,
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotDangerousExecutableFile,
   isSensitiveImportSource,
@@ -203,7 +203,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   MAX_VPACK_IMPORT_BYTES,
   asRecord,

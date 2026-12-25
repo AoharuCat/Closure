@@ -5,12 +5,12 @@ import {
   admitRegisteredProjectIdentity,
   assertProjectWorkspacePathAdmission,
 } from '../main/bootstrap/identityMigrationStartup';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb, getDb } from '../main/db';
-import { resolveRegistryStateRoot } from '../main/db/registryStateRoot';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { duplicateProject } from '../main/ipc/projectLifecycle';
 
 const fixtureHome = await vi.hoisted(async () => {

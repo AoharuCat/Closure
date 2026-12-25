@@ -1,6 +1,9 @@
 import type { DeconArc, DeconStatsPayload } from '@closure/shared-contracts';
-import { chapterRangeLabel, type ChapterHeadingInfo } from '../db/chapterHeadings';
-import { listDeconPassStates } from '../db/closure-decon';
+import {
+  chapterRangeLabel,
+  type ChapterHeadingInfo,
+} from '@closure/storage-engine/db/chapterHeadings';
+import { listDeconPassStates } from '@closure/storage-engine/db/closure-decon';
 
 export const DECON_P5_FULL_HEADING_TABLE_MAX = 120;
 export const DECON_P5_GROUP_CHAR_LIMIT = 90_000;

@@ -28,28 +28,28 @@ import type {
   GraphRequest,
   QualifiedGraphResult,
 } from '@closure/shared-contracts/contracts/character-graph';
-import { resolveAssetCardRatingScope } from '../db/assetCardRepresentation';
-import { getDb } from '../db/index';
+import { resolveAssetCardRatingScope } from '@closure/storage-engine/db/assetCardRepresentation';
+import { getDb } from '@closure/storage-engine/db';
 import { NarrativeReadScope } from '../db/narrativeReadQualification';
-import { getProject, getProjectById } from '../db/projectRepository';
+import { getProject, getProjectById } from '@closure/storage-engine/db/projectRepository';
 import {
   collectAdultProjectEpisodeIds,
   listWorldSlices,
   listWorldSubjects,
   parseEpisodeIdFromSliceId,
 } from '../db/worldStateRepository';
-import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
-import { assertSafePath } from '../core/pathGuard';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
 import { narrowDualTrackDocSchema, narrowGraphContextDocSchema } from './readonlyGraphState';
 import { graphSelectionProjection } from './selectionIdentity';

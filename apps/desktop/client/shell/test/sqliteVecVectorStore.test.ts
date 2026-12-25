@@ -11,8 +11,11 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as sqliteVecLoader from '../main/db/sqliteVecLoader';
-import { decodeVectorBlob, SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
+import * as sqliteVecLoader from '@closure/storage-engine/db/sqliteVecLoader';
+import {
+  decodeVectorBlob,
+  SqliteVecVectorStore,
+} from '@closure/storage-engine/db/sqliteVecVectorStore';
 import {
   vectorDigest,
   vectorPayloadKey,
@@ -21,7 +24,7 @@ import {
   type VectorBinding,
   type VectorPayload,
   type VectorRecord,
-} from '../main/db/vectorStore';
+} from '@closure/storage-engine/db/vectorStore';
 import {
   rebuildProjectVectorSources,
   rebuildRegisteredVectorSources,

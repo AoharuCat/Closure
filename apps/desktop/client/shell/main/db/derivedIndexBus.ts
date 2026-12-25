@@ -2,28 +2,28 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import * as yaml from 'yaml';
-import { emitRuntimeIncident } from '../observability/incidentSink';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
 import {
   shouldExcludeChapterFromTrack,
   splitChapterFrontmatter,
   type ChapterTrackMetadata,
 } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { buildProjectChapterTrackMap } from '../core/showcaseExecutionPolicy';
-import { isRestrictedAdultRelativePath } from '../core/restrictedBlockSanitizer';
+import { getLogger } from '@closure/shell-core/logger';
+import { buildProjectChapterTrackMap } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { isRestrictedAdultRelativePath } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { resolveProductionThreeWayEmbedder } from '../graphRag/threeWayProductionBridge';
-import { getDb, isDbOpen, registerManagedDbCloser } from './index';
+import { getDb, isDbOpen, registerManagedDbCloser } from '@closure/storage-engine/db';
 import {
   migrateLegacyProjectIdInProjectDb,
   openProjectSqliteDatabase,
   resolveAuthoritativeProjectId,
-} from './projectDatabase';
-import { syncEpistemicBeliefVectors } from './epistemicDistortedVectorIndex';
+} from '@closure/storage-engine/db/projectDatabase';
+import { syncEpistemicBeliefVectors } from '@closure/storage-engine/db/epistemicDistortedVectorIndex';
 import {
   isSandboxVectorProbeTarget,
   loadReusableDerivedChunkVectors,
   resolveEquivalentSpaceKeys,
-} from './vectorSpaceProbe';
+} from '@closure/storage-engine/db/vectorSpaceProbe';
 import {
   hasDocumentAdultFrontmatter,
   hasDocumentAuthorOnlyFrontmatter,
@@ -31,14 +31,14 @@ import {
   parseSettingMd,
   resolveSettingMdRatingScope,
   sanitizeIndexableTextForScope,
-} from './settingMd';
+} from '@closure/storage-engine/db/settingMd';
 import {
   encodeFloat32Blob,
   getSharedEmbeddingCache,
   hashEmbeddingText,
   type EmbeddingRatingScope,
   type SharedEmbeddingCache,
-} from './sharedEmbeddingCache';
+} from '@closure/storage-engine/db/sharedEmbeddingCache';
 import {
   ALL_DERIVED_INDEX_TARGETS,
   buildTornFallbackStagedFile,

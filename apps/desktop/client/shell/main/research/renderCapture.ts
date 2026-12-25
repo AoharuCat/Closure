@@ -44,14 +44,18 @@ import { mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { evaluateResearchUrlSync, getResearchSession, RESEARCH_PARTITION } from './researchSession';
-import { assertPublicHttpUrl, SsrfBlockedError, type SsrfBlockReason } from './netGuard';
+import {
+  assertPublicHttpUrl,
+  SsrfBlockedError,
+  type SsrfBlockReason,
+} from '@closure/shell-core/research/netGuard';
 import { preprocessPage } from './searchBoostPagePreprocess';
 import { extractContentWithDefuddle } from './contentExtractors/defuddleExtractor';
-import { assertWritableSafePath } from '../core/pathGuard';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 // ── Constants (design D10 / WP5 scope) ──
 

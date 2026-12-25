@@ -16,12 +16,12 @@ import {
 import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   hasAdultRestrictedTextContent,
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 export interface AuthoritativeInquiryTrackResolution {
   readonly track: EffectiveRatingTrack;

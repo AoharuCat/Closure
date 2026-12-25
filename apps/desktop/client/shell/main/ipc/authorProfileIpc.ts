@@ -6,7 +6,7 @@ import { authorizedNativeProject } from '../core/nativeProjectAuthority';
 import {
   isShowcaseSandboxTarget,
   SHOWCASE_SANDBOX_READONLY_ERROR,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 /** Author actions consume the immutable native note; renderer text never selects an effect. */
 export function registerAuthorProfileIpc(): void {

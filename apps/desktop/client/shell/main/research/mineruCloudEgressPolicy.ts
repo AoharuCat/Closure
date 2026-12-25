@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 export const MINERU_CLOUD_EGRESS_BLOCKED_REASONS = new Set([
   'showcase-sandbox-cloud-blocked',
@@ -75,7 +75,7 @@ export async function isPdfTargetAdultRestricted(input: {
   if (!projectDir) return false;
 
   const { readWritingRulesBookProfile, resolveProjectEffectiveRatingTrack } = await import(
-    '../core/showcaseExecutionPolicy'
+    '@closure/shell-core/core/showcaseExecutionPolicy'
   );
   if (readWritingRulesBookProfile(projectDir) === 'adult_native_r18') return true;
   const trackDecision = resolveProjectEffectiveRatingTrack(projectDir);
@@ -83,7 +83,7 @@ export async function isPdfTargetAdultRestricted(input: {
 
   if (!input.filePath) return false;
   const { collectProjectAdultMaterialRelKeys, isProjectFileAdultRestricted } = await import(
-    '../core/restrictedBlockSanitizer'
+    '@closure/shell-core/core/restrictedBlockSanitizer'
   );
   const projectRoot = existsSync(projectDir)
     ? realpathSync.native(path.resolve(projectDir))
@@ -102,12 +102,12 @@ export async function isPdfTargetAdultRestricted(input: {
       if (adultKeys) return adultKeys;
       try {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const repo = require('../db/projectRepository') as {
+        const repo = require('@closure/storage-engine/db/projectRepository') as {
           getProject?: (id: string) => unknown;
           listProjects?: () => unknown[];
         };
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const dbMod = require('../db/index') as { getDb?: () => unknown };
+        const dbMod = require('@closure/storage-engine/db') as { getDb?: () => unknown };
         if (typeof repo.getProject === 'function' && typeof dbMod.getDb === 'function') {
           adultKeys = collectProjectAdultMaterialRelKeys(projectDir, projectRoot, {
             getDb: dbMod.getDb as never,
@@ -140,7 +140,9 @@ export async function evaluateMineruCloudEgressPolicy(input: {
 }): Promise<MineruCloudEgressDecision> {
   if (input.mode !== 'online') return { allowed: true };
   if (input.projectDir?.trim()) {
-    const { isShowcaseSandboxTarget } = await import('../core/showcaseExecutionPolicy');
+    const { isShowcaseSandboxTarget } = await import(
+      '@closure/shell-core/core/showcaseExecutionPolicy'
+    );
     if (isShowcaseSandboxTarget({ projectDir: input.projectDir })) {
       return {
         allowed: false,

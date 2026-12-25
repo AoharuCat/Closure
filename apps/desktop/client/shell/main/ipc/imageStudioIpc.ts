@@ -24,27 +24,27 @@ import {
   requireCurrentMainFrame,
 } from '../core/nativeProjectAuthority';
 import { loadVerifiedProjectDocument } from './projectIdentity';
-import { getProject } from '../db/projectRepository';
-import { listAssets, upsertAsset } from '../db/assetRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { listAssets, upsertAsset } from '@closure/storage-engine/db/assetRepository';
 import {
   bindVisualAssetUse,
   getVisualAsset,
   upsertVisualAsset,
-} from '../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   assertDirectImagePromptAllowed,
   assertStudioMediaUseAllowed,
 } from '../imageStudio/visualDualTrackGuard';
-import { buildProjectPath } from './projectIpcHelpers';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { notifyUI } from '../core/toolNotify';
+import { buildProjectPath } from '@closure/shell-core/ipc/projectIpcHelpers';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { reportProjectDocumentSaved, observeSourceLive, qualifySource } from '../fs/sourceObserver';
 import {
   ensureImageOperationApiForProject,
   heldImageOperationApiForProject,
 } from '../runtime/piDurable/dialogueHostRegistry';
 import '../imageStudio/imageOperation';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { ImageOperationPreparation } from '@closure/shared-contracts';
 import {
   prepareImageOperationTarget,

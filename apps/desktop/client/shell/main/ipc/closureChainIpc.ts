@@ -1,5 +1,5 @@
 import type { IpcMainInvokeEvent } from 'electron';
-import { emitChapterChainFailureIncident as emitChainFail } from '../observability/incidentSink';
+import { emitChapterChainFailureIncident as emitChainFail } from '@closure/shell-core/observability/incidentSink';
 import { resolveShellPreWriteMetaFlags } from './closurePrewriteMetaHelper';
 import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
 import {
@@ -10,14 +10,14 @@ import {
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { manualChapterOperation } from '../runtime/piDurable/nativeManualChapterAction';
 import {
   readNativeManualChapterDetached,
   readNativeManualChapterLandingDetached,
 } from '../runtime/piDurable/nativeManualChapterRead';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
-import { nativeSourceJson } from '../core/storeRuntimeCore';
+import { nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   autoCreatedChapterFileContent,
   buildAcceptStoryDecisions,
@@ -77,16 +77,16 @@ import {
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { collectAdultProjectEpisodeIds } from '../db/worldStateRepository';
 import { acceptNativeChapterCandidateHandler } from './nativeChapterCandidateApply';
 import { createDomainActionRegistrar } from '../security/domainAction';
-import { runWithModelRetryObserver } from '../model/modelRetryContext';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import type { SessionPermissionMode } from '@closure/desktop-agent';
 import type { BrowserWindow } from 'electron';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -161,11 +161,11 @@ import {
   assertWithinProject,
   assertWritableSafePath,
   normalizeProjectKey,
-} from '../core/pathGuard';
-import { getLogger } from '../logger';
-import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
+} from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { saveProjectWithLockGuard } from './toolHandlers/projectHandlers';
-import { recordVerifiedChapterSelfEvolution as recordHindsightVerifiedChapterSelfEvolution } from '../runtime/hindsight/authorFeedbackAutoRetain';
+import { recordVerifiedChapterSelfEvolution as recordHindsightVerifiedChapterSelfEvolution } from '@closure/storage-engine/runtime/hindsight/authorFeedbackAutoRetain';
 
 /** Shell Hindsight self-evolution callback registered on `@closure/desktop-agent`. */
 export function recordVerifiedChapterSelfEvolution(
@@ -260,17 +260,17 @@ export async function persistCandidateTitlesForChapter(
 }
 import { nativeDialoguePorts } from '../runtime/piDurable/dialogueHostRegistry';
 import { chapterWriteHandler } from './toolHandlers/chapterHandlers';
-import { getProject } from '../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { listChapterSummaries } from '../db/worldStateRepository';
 import {
   nativeChapterCandidateMutation,
   nativeChapterSourceMutationSchema,
   readNativeChapterProjectDocumentWithSha,
 } from '../runtime/nativeChapterSourceReceipt';
-import { MENTION_SYNOPSIS_STALE_NOTE } from '../db/mentionLedgerRepository';
+import { MENTION_SYNOPSIS_STALE_NOTE } from '@closure/storage-engine/db/mentionLedgerRepository';
 import { captureRoutedNativeOperation } from '../runtime/piDurable/nativeOneShotRouting';
 import { currentNativeToolOccurrence } from '../runtime/piDurable/nativeOperationTool';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 export async function clearChapterStaleAfterReExtractBestEffort(
   projectPath: string,
@@ -323,7 +323,7 @@ export async function clearChapterStaleAfterReExtractBestEffort(
         : [];
       const episodeId = resolveEpisodeIdForChapter(episodes, chapters, chapterId);
       if (episodeId) {
-        const { getDb } = await import('../db/index');
+        const { getDb } = await import('@closure/storage-engine/db');
         const db = getDb();
         const row = db
           .prepare(
@@ -372,7 +372,9 @@ export async function clearChapterStaleAfterReExtractBestEffort(
       } catch {
         // Ignore read error when checking legacy YAML flag.
       }
-      const { clearChapterDerivationStale } = await import('../db/chapterDerivationState');
+      const { clearChapterDerivationStale } = await import(
+        '@closure/storage-engine/db/chapterDerivationState'
+      );
       clearChapterDerivationStale(projectPath, chapterId, { forceRecordClear: hasLegacyYamlStale });
     }
   } catch (err) {
@@ -383,7 +385,7 @@ export async function clearChapterStaleAfterReExtractBestEffort(
   }
 
   try {
-    const { notifyUI } = await import('../core/toolNotify');
+    const { notifyUI } = await import('@closure/shell-core/core/toolNotify');
     notifyUI({ type: 'chapter:changed', projectPath, chapterId });
   } catch {
     // Headless unit test without BrowserWindow ignores notification.
@@ -3035,7 +3037,7 @@ export function registerClosureChainIpc(
         const summaries = projectId ? listChapterSummaries(projectId) : [];
         const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
         const { readChapterDerivationStateMapReadOnly } = await import(
-          '../db/chapterDerivationState'
+          '@closure/storage-engine/db/chapterDerivationState'
         );
         const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
 
@@ -3247,13 +3249,17 @@ export async function listStaleChaptersForProject(
     const projectId = getProject(path.resolve(projectPath))?.projectId;
     const summaries = projectId ? listChapterSummaries(projectId) : [];
     const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
-    const { readChapterDerivationStateMapReadOnly } = await import('../db/chapterDerivationState');
+    const { readChapterDerivationStateMapReadOnly } = await import(
+      '@closure/storage-engine/db/chapterDerivationState'
+    );
     const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
 
     const conservativeMentionByEpisode = new Map<string, number>();
     if (projectId) {
       try {
-        const { queryMentionLedger } = await import('../db/mentionLedgerRepository');
+        const { queryMentionLedger } = await import(
+          '@closure/storage-engine/db/mentionLedgerRepository'
+        );
         const mentions = queryMentionLedger(projectId);
         for (const row of mentions) {
           if (row.source === 'conservative') {
@@ -3638,4 +3644,4 @@ export {
   reviewExistingChapterForProject,
   type ReviewExistingChapterResult,
 } from '../runtime/closureChain/standaloneChapterReviewRunner';
-import { withRetrievalQuerySession } from '../db/retrievalQuerySession';
+import { withRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';

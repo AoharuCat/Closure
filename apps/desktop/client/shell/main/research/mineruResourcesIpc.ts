@@ -5,7 +5,7 @@ import {
   type MineruResourceProgressEvent,
   type MineruResourceStatus,
 } from '@closure/shared-contracts';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import { resolveRuntimeResourcesRoot } from '../model/devRuntimeResourcesRoot';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { MineruResourceDownloader } from './mineruResourceDownloader';

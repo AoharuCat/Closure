@@ -51,11 +51,14 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { migrateMaterialProjectIdentity } from '../main/db/materialIdentityMigration';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { migrateMaterialProjectIdentity } from '@closure/storage-engine/db/materialIdentityMigration';
 import { materialIdFor } from '../main/ipc/toolHandlers/materialIngest';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import { rmBestEffort } from './rmBestEffort';
 
 // better-sqlite3 ABI gate（mirror materialIndexer.test.ts）：plain-Node vitest 下 skip。

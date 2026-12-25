@@ -31,11 +31,11 @@ import {
   type StoryPatch,
 } from '@closure/shared-contracts/atlas';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { assertWithinProject } from '../core/pathGuard';
-import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import type { ToolHandlerContext, ToolExecuteResponse } from '../ipc/toolHandlers/types';
-import { workbenchEffectTargets } from '../core/workbenchEffects';
+import { workbenchEffectTargets } from '@closure/shell-core/core/workbenchEffects';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
 import type { NativeOriginalRequestBookend } from '../runtime/piDurable/nativeOriginalRequestBookend';
@@ -47,7 +47,7 @@ import {
 } from '../runtime/piDurable/nativeOriginalRequestWitness';
 import { PREPARATION_ORIGIN_MEMO } from '../runtime/piDurable/nativePreparationWitness';
 import { currentNativeToolOccurrence } from '../runtime/piDurable/nativeOperationTool';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { assertWorkbenchInheritedEffect } from '../runtime/piDurable/workbenchInheritance';
 import {
   WORKBENCH_ANSWER_KIND,

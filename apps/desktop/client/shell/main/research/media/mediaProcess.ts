@@ -13,8 +13,8 @@ import {
   isDetachedProcessGroupSupported,
   type TerminateProcessTreeOptions,
 } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../core/pathGuard';
-import { activeChildGroups } from '../../platform/activeChildGroups';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import { resolveManagedFfmpegExecutables, resolveManagedSystemFallbackDirs } from '../managedTools';
 
 export interface MediaExecutables {
@@ -117,7 +117,7 @@ export function isolatedMediaEnvironment(root: string): NodeJS.ProcessEnv {
   return env;
 }
 
-import { getHostPlatformAdapter } from '../../platform/adapter';
+import { getHostPlatformAdapter } from '@closure/shell-core/platform/adapter';
 
 export async function terminateTree(
   pid: number,

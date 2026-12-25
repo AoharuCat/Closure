@@ -30,20 +30,20 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mocks.config,
 }));
-vi.mock('../../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: (v: string) => v,
   decrypt: (v: string) => v,
 }));
 
-vi.mock('../../main/core/watchedProjectRegistry', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
   getSenderWatchedProjectAssociation: () => undefined,
 }));
 
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({
     info: vi.fn(),
     warn: mocks.warn,
@@ -77,8 +77,8 @@ import {
 import { runNativeEnhancedGoal } from '../../main/runtime/piDurable/nativeEnhancedGoal';
 import { readNativeOperationUsageInTx } from '../../main/runtime/piDurable/nativeOperationUsage';
 import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
-import { resolveDocSummary } from '../../main/db/docSummary';
-import { setDocSummaryNativeRouter } from '../../main/db/docSummaryNativeRoute';
+import { resolveDocSummary } from '@closure/storage-engine/db/docSummary';
+import { setDocSummaryNativeRouter } from '@closure/storage-engine/db/docSummaryNativeRoute';
 import { rmBestEffort } from '../rmBestEffort';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');

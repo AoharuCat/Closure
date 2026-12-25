@@ -41,7 +41,7 @@ import {
   createNativeChapterSourceValidator,
   nativeChapterCreativeMutations,
 } from '../../client/shell/main/runtime/nativeChapterSourceReceipt';
-import { closeDb } from '../../client/shell/main/db/index';
+import { closeDb } from '@closure/storage-engine/db';
 import type { RunSnapshot } from '../src/contracts/run';
 import { createResearchVerifier } from './nativeVerifierFixture';
 import { scriptedNativeLoop } from './scriptedNativeFixtures';

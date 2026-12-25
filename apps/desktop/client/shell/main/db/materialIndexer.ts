@@ -18,7 +18,7 @@ import {
   readGlobalMaterialChunkHash,
   refreshGlobalMaterialChunkMetadata,
   replaceGlobalMaterialChunks,
-} from './globalMaterialChunkStore';
+} from '@closure/storage-engine/db/globalMaterialChunkStore';
 import {
   LARGE_MATERIAL_DEFER_VECTOR_CHUNK_THRESHOLD,
   enqueueMaterialVectorBackfill,
@@ -40,8 +40,8 @@ import {
   parseLocalMaterialToMarkdownViaPort,
   publicationRowIsAfterViaPort as publicationRowIsAfter,
   readGlobalMaterialPublicationViaPort,
-} from '../core/dbRuntimePorts';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+} from '@closure/shell-core/core/dbRuntimePorts';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type {
   LocalMaterialSourceObservation,
   NativeGlobalMaterialLocalFailure,
@@ -79,7 +79,7 @@ const ingestMaterialViaPortTyped = ingestMaterialRaw as unknown as typeof Ingest
 const createMaterialNativeOperation =
   createMaterialNativeOperationRaw as unknown as typeof CreateMaterialNativeOperationFn;
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { projectWriteKey } from './projectWriteKey';
+import { projectWriteKey } from '@closure/storage-engine/db/projectWriteKey';
 import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
 import type {
   GlobalMaterialDerivedIndexInput,
@@ -107,7 +107,7 @@ import {
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import {
   nativeGlobalMaterialBindingSchema,
@@ -121,7 +121,7 @@ import {
   foldPathForDenyOrKey,
   isMacosSystemJunkName,
 } from '@closure/shared-contracts';
-import { MATERIAL_CHUNK_STRATEGIES } from './materialChunkStrategies';
+import { MATERIAL_CHUNK_STRATEGIES } from '@closure/storage-engine/db/materialChunkStrategies';
 import {
   buildChunkIndexText,
   parseChapterMarkers,
@@ -147,14 +147,20 @@ import {
   buildChapterHeadings,
   chapterShortLabel,
   type ChapterHeadingInfo,
-} from './chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 
-import { getProject, getProjectById } from './projectRepository';
-import { deleteDeconProductsByMaterial, failDeconJobsByMaterialForCleanup } from './closure-decon';
-import { markCraftTeachingsStaleByMaterial } from './craftCardRead';
-import { decodeMaterialChunkCraftId } from './globalMaterialChunkStore';
+import { getProject, getProjectById } from '@closure/storage-engine/db/projectRepository';
+import {
+  deleteDeconProductsByMaterial,
+  failDeconJobsByMaterialForCleanup,
+} from '@closure/storage-engine/db/closure-decon';
+import { markCraftTeachingsStaleByMaterial } from '@closure/storage-engine/db/craftCardRead';
+import { decodeMaterialChunkCraftId } from '@closure/storage-engine/db/globalMaterialChunkStore';
 export { decodeMaterialChunkCraftId };
-import { getCraftDistillLedger, upsertCraftDistillLedger } from './closureCraftDistillRepository';
+import {
+  getCraftDistillLedger,
+  upsertCraftDistillLedger,
+} from '@closure/storage-engine/db/closureCraftDistillRepository';
 
 import {
   MATERIAL_ALLOWED_EXTENSIONS,
@@ -166,7 +172,7 @@ import {
   materialSourcePath,
   normalizeMaterialRelPath,
   rebuildChaptersFromMarkers,
-} from '../core/materialPaths';
+} from '@closure/shell-core/core/materialPaths';
 import type { MaterialIngestDeps, MaterialIngestScope } from '../ipc/toolHandlers/materialIngest';
 import {
   assertGlobalMaterialOwnerBinding,
@@ -186,7 +192,7 @@ export {
   materialDerivedContentHash,
 };
 
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   DEFAULT_MEDIA_LIMITS,
   LOCAL_VIDEO_FORMATS,
@@ -965,7 +971,7 @@ function deleteChunkRows(
  * 流式哈希（1MB 窗）：材料源可达数百 MB，整文件 readFileSync 会把全文驻留内存
  * （CR-10-17-source-lifecycle-integrity-24）；流式语义不变、内存有界。
  */
-import { hashSourceFileBytes } from '../core/materialPaths';
+import { hashSourceFileBytes } from '@closure/shell-core/core/materialPaths';
 export { hashSourceFileBytes };
 
 /**

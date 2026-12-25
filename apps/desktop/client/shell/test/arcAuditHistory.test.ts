@@ -35,20 +35,20 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { archiveProject, ensureProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { archiveProject, ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   listLatestArcSummaries,
   readArcSummary,
   upsertArcSummary,
 } from '../main/db/arcSummaryRepository';
-import { arcSummaryHistoryProjection } from '../main/db/arcSummaryQualification';
+import { arcSummaryHistoryProjection } from '@closure/storage-engine/db/arcSummaryQualification';
 import {
   queryArcSummaryHandler,
   recordArcAuditHandler,
 } from '../main/ipc/toolHandlers/arcLedgerHandlers';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { rmBestEffort } from './rmBestEffort';
 
 let projectDir: string;

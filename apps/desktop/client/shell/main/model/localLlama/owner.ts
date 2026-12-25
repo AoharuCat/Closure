@@ -8,21 +8,21 @@ import { request } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import type { DecisionPrepareOptions } from '@closure/model-protocols';
 import { isDetachedProcessGroupSupported, terminateProcessTree } from '@closure/shared-contracts';
-import type { LocalResources } from '../../core/localResources';
-import { activeChildGroups } from '../../platform/activeChildGroups';
+import type { LocalResources } from '@closure/shell-core/core/localResources';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import { ResidencyOwner, type ResidencyBroker } from '../localEmbedding/owner/lifecycle';
-import { LocalLlamaError } from './catalog';
+import { LocalLlamaError } from '@closure/shell-core/model/localLlama/catalog';
 import { buildMacosLlamaSpawnEnv } from './macosRuntimeSupport';
 import { assertLocalLlamaResources, type LocalLlamaResources } from './resources';
 import { removeLocalLlamaLeaseIfMatches, writeLocalLlamaLease } from './runtimeLease';
-import { getHostPlatformAdapter } from '../../platform/adapter';
-import { attachWindowsProcessGuardian as attachWindowsJobGuardian } from '../../platform/adapter/win32/processJob';
+import { getHostPlatformAdapter } from '@closure/shell-core/platform/adapter';
+import { attachWindowsProcessGuardian as attachWindowsJobGuardian } from '@closure/shell-core/platform/adapter/win32/processJob';
 import type {
   AttachProcessGuardianOptions,
   InspectProcessIdentityOptions,
   LiveProcessIdentity,
   ProcessGuardianHandle as WindowsJobGuardianHandle,
-} from '../../platform/adapter/types';
+} from '@closure/shell-core/platform/adapter/types';
 
 const inspectLiveProcessIdentity = (pid: number, opts?: InspectProcessIdentityOptions) =>
   getHostPlatformAdapter().process.inspectProcessIdentity(pid, opts);

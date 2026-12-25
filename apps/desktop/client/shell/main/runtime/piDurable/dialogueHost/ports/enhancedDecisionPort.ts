@@ -1,4 +1,4 @@
-import { readModelConfigFromDisk } from '../../../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { createNativeDecisionExecutor } from '../../nativeDecisionExecutor';
 import { assertNativeEnhancedDecisionModelsCurrent } from '../../nativeEnhancedCapture';
 import { nativeEnhancedDecisionOperationId } from '../../nativeEnhancedDecisionAdmission';

@@ -48,7 +48,7 @@ vi.mock('../../client/shell/main/runtime/modelGateway/modelResolution', async (o
     }),
   };
 });
-vi.mock('../../client/shell/main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../client/shell/main/ipc/projectIpc', () => ({
@@ -82,9 +82,9 @@ import {
   readNativeChapterProjectDocument,
   readNativeChapterWorldSource,
 } from '../../client/shell/main/runtime/nativeChapterSourceReceipt';
-import { ensureProject, getProject } from '../../client/shell/main/db/projectRepository';
-import { closeDb as closeShellDb } from '../../client/shell/main/db';
-import { allowPath, revokePath } from '../../client/shell/main/core/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb as closeShellDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 const roots: string[] = [],

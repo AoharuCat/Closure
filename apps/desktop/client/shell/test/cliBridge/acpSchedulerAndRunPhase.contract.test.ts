@@ -11,11 +11,11 @@ import {
   type ModelRetryStatusEvent,
   type PiNativeTurnEvent,
 } from '@closure/shared-contracts';
-import { runWithModelRetryObserver } from '../../main/model/modelRetryContext';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import {
   registerConversationRuntimeSink,
   runWithRunPhaseObserver,
-} from '../../main/model/runPhaseContext';
+} from '@closure/shell-core/model/runPhaseContext';
 import {
   attachRunPhaseCallback,
   captureRuntimeObservers,
