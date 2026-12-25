@@ -40,7 +40,18 @@ describe('D4 selected native plan persistence contract', () => {
       apiKey: '',
     });
   });
-  it('refuses API/CLI transport and authentication fields on both strict and save faces', () => {
+  it('accepts valid timeoutSeconds on openai-chatgpt while refusing illegal values and API/CLI transport fields', () => {
+    expect(apiKeyEntrySchema.parse({ ...plan, timeoutSeconds: 60 }).timeoutSeconds).toBe(60);
+    expect(
+      modelConfigSaveSchema.parse({ keys: [{ ...plan, timeoutSeconds: 300 }] }).keys[0]
+        ?.timeoutSeconds,
+    ).toBe(300);
+    for (const invalid of [0, -1, 1.5, 86_401]) {
+      expect(apiKeyEntrySchema.safeParse({ ...plan, timeoutSeconds: invalid }).success).toBe(false);
+      expect(
+        modelConfigSaveSchema.safeParse({ keys: [{ ...plan, timeoutSeconds: invalid }] }).success,
+      ).toBe(false);
+    }
     for (const fields of [
       { baseUrl: 'https://api.example.invalid/v1' },
       { apiKey: 'Bearer synthetic-plan-token' },
@@ -48,7 +59,6 @@ describe('D4 selected native plan persistence contract', () => {
       { cliExecutable: 'not-a-native-registration' },
       { cliConfigRef: 'not-a-native-registration' },
       { clientIdentity: 'closure' },
-      { timeoutSeconds: 60 },
       { streamingDisabled: true },
       { verifySsl: true },
       { google: vertex.google },

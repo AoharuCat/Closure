@@ -62,15 +62,20 @@
 
 ---
 
-## 5. 分车道生成窗口（`GenerationLane`）
+## 5. 分车道生成窗口（`GenerationLane`）与全局三档超时策略（`requestTimeoutPolicy`）
 
-| 车道 | 适用范围 | 超时与回落契约 |
-|---|---|---|
-| **`interactive`**（缺省） | 主对话 / Leader | 首事件超时 **60s**，至多 2 次尝试后直接抛错，**永不静默降级非流式** |
-| **`background`** | 子 Agent / 23 步写章链 / 长生成 | 首事件超时 **240s**，超时后**恰一次**非流式回落且带 **600s 硬上限**（复合调用方 `AbortSignal`），禁止二次回落或无限等待 |
+全局超时策略由零依赖契约 `packages/shared-contracts/src/contracts/modelTimeoutPolicy.ts` 单源冻结（缺省 `'standard'`，零新增 IPC，侧车文件 `request-timeout-policy.yaml`）：
 
+| 策略档位 | 交互首事件 | 后台首事件 | 流块间空闲 / SSE 首字节 / ChatGPT 套餐空闲 | 后台总上限 / 非流式上限 | ACP CLI (`pre/post-reasoning/post-text`) |
+|---|---:|---:|---:|---:|---|
+| **`standard`**（默认） | **180s** | **360s** | **180s** | **1200s** | **180s / 360s / 120s** |
+| **`extended`** | **300s** | **600s** | **300s** | **1800s** | **300s / 600s / 300s** |
+| **`unlimited`** | **0**（不挂计时器） | **0** | **0** | **0** | **0 / 0 / 0**（保留 `terminal-park 4.5s` / `cancel-write 1s`） |
+
+- **`unlimited` 边界**：强制覆盖单供应商 `timeoutSeconds`（保留盘面原值）；传给 OpenAI/Anthropic/pi-ai SDK 的 `timeoutMs` 固定为有限 24h（`UNLIMITED_SDK_TIMEOUT_MS = 86_400_000`），严禁传 `0` 或 `undefined`；用户手动 `AbortSignal` 仍即时中止。
+- **底层无死墙**：非 LLM 短请求保留默认 `systemFetch`（60s）；LLM 载体走 `createSystemFetch({ idleTimeoutMs: 0 })` 与 `headersTimeout: 0, bodyTimeout: 0` 的 undici dispatcher，杜绝 60s / 300s 隐性断流。
 - **回落错误优先级**：`ctx?.signal?.aborted`（原样抛 abort）→ `CONTEXT_OVERFLOW`（标记上抛触发 `hardCut` 重试）→ timeout。严禁 `bare catch { throw timeout }` 吞掉取消与溢出分类。
-- **IPC 缝双护**：非法 lane 枚举经 `generationLaneSchema.safeParse` 归一 `undefined`（落 `interactive` + warn）；非流式 `handleGenerateText` 在 `background` 车道同样受 600s 硬顶保护。
+- **IPC 缝双护**：非法 lane 枚举经 `generationLaneSchema.safeParse` 归一 `undefined`（落 `interactive` + warn）；非流式 `handleGenerateText` 在 `background` 车道按 `resolveRequestTimeoutBudget` 施加后台上限（`unlimited` 跳过上限）。
 
 ---
 

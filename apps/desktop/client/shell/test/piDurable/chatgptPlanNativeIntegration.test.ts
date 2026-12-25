@@ -176,6 +176,7 @@ async function fixture(
     catalog?: 'absent' | 'hidden' | 'foreign-registration';
     independentLease?: boolean;
     transport?: typeof globalThis.fetch;
+    sdkStreamTimeoutMs?: number;
     coreProducer?: boolean;
     prepareAtDispatch?: boolean;
   } = {},
@@ -248,6 +249,9 @@ async function fixture(
               lease.assertCurrent();
               if (!current) throw new Error('synthetic-registration-replaced');
             },
+            ...(options.sdkStreamTimeoutMs !== undefined
+              ? { sdkStreamTimeoutMs: options.sdkStreamTimeoutMs }
+              : {}),
           }),
         );
       } finally {
@@ -1516,5 +1520,41 @@ describe('D4 plan physical controls and configured catalog limits', () => {
     });
     expect(replay).toMatchObject({ content: '原生完成。', modelRef: ref, replayed: true });
     expect(f.calls).toHaveLength(1);
+  });
+  it('forwards lease.sdkStreamTimeoutMs through generateNativeChatgptPlanAttempt into OpenAI SDK stream timeout', async () => {
+    const slowUnlimited = await fixture('d4-sdk-stream-timeout-unlimited', {
+      none: true,
+      sdkStreamTimeoutMs: 86_400_000,
+      transport: async () => {
+        await vi.advanceTimersByTimeAsync(700_000);
+        return final();
+      },
+    });
+    const shortFinite = await fixture('d4-sdk-stream-timeout-finite', {
+      none: true,
+      sdkStreamTimeoutMs: 5_000,
+      transport: async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+        return final();
+      },
+    });
+    vi.useFakeTimers();
+    try {
+      const completed = await slowUnlimited.host.ports.runNativeTurn(
+        slowUnlimited.input,
+        slowUnlimited.execute,
+      );
+      expect(completed, JSON.stringify(completed)).toMatchObject({ status: 'completed' });
+      expect(slowUnlimited.calls).toHaveLength(1);
+
+      const timedOut = await shortFinite.host.ports.runNativeTurn(
+        shortFinite.input,
+        shortFinite.execute,
+      );
+      expect(timedOut, JSON.stringify(timedOut)).toMatchObject({ status: 'error' });
+      expect(shortFinite.calls).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -108,6 +108,10 @@ export interface AntigravityAcpDependencies {
   retryDelaysMs?: readonly number[];
   retrySleep?: RetrySleepFn;
   readQuotaPolicy?: () => AgyAcpQuotaPolicySnapshot;
+  requestTimeoutPolicy?: import('@closure/shared-contracts').RequestTimeoutPolicy;
+  readRequestTimeoutPolicy?: () =>
+    | import('@closure/shared-contracts').RequestTimeoutPolicy
+    | undefined;
   preTextIdleTimeoutMs?: number;
   postTextIdleTimeoutMs?: number;
   prePromptRpcTimeoutMs?: number;
@@ -115,11 +119,13 @@ export interface AntigravityAcpDependencies {
 }
 
 export function pickAcpTurnTimeouts(deps: AntigravityAcpDependencies) {
+  const policy = deps.requestTimeoutPolicy ?? deps.readRequestTimeoutPolicy?.();
   return {
     preTextIdleTimeoutMs: deps.preTextIdleTimeoutMs,
     postTextIdleTimeoutMs: deps.postTextIdleTimeoutMs,
     prePromptRpcTimeoutMs: deps.prePromptRpcTimeoutMs,
     terminalParkTimeoutMs: deps.terminalParkTimeoutMs,
+    ...(policy ? { requestTimeoutPolicy: policy } : {}),
   };
 }
 

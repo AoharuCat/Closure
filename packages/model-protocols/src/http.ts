@@ -10,25 +10,13 @@ export type JsonRequestOptions = {
   headers?: Record<string, string>;
   body?: unknown;
   signal?: AbortSignal;
-  /**
-   * undici dispatcher for this request (09-12 子3 verifySsl): `dispatcher` is a
-   * NON-STANDARD fetch init field (absent from lib.dom's RequestInit — callers
-   * pass the undici Agent from getInsecureDispatcher, local cast at the fetch
-   * call). ABSENT = default verification, and the init object is left
-   * byte-identical to the pre-子3 shape (zero passthrough when unused).
-   */
+  /** Per-request undici dispatcher (e.g. `verifySsl`); absent preserves default TLS verification. */
   dispatcher?: unknown;
   /** Optional per-request fetch override (e.g. Electron `systemFetch` for OS proxy / Keychain CA). */
   fetch?: typeof globalThis.fetch;
 };
 
-/**
- * Lazy process-singleton undici Agent with certificate verification OFF
- * (09-12 子3, design §3 ⑧). NEVER installed globally (setGlobalDispatcher would
- * affect every key and every fetch face of the process) — it reaches the wire
- * only as the per-request `dispatcher` init field of keys that explicitly set
- * verifySsl / requests that pass insecure. Pure JS (no native rebuild face).
- */
+/** Per-request insecure undici Agent (never installed globally). */
 export type ProtocolHttpProxyDecision =
   | { readonly mode: 'direct' }
   | { readonly mode: 'proxy'; readonly proxyUrl: string; readonly token?: string };
@@ -44,7 +32,11 @@ const proxyAgentCache = new Map<string, ProxyAgent>();
 
 export function getInsecureDispatcher(): Agent {
   insecureAgent ??= adaptUndiciDispatcherForRuntimeFetch(
-    new Agent({ connect: { rejectUnauthorized: false } }),
+    new Agent({
+      headersTimeout: 0,
+      bodyTimeout: 0,
+      connect: { rejectUnauthorized: false },
+    }),
   );
   return insecureAgent;
 }
@@ -103,6 +95,8 @@ function getCachedProxyAgent(proxyUrl: string, insecure: boolean, token?: string
     agent = adaptUndiciDispatcherForRuntimeFetch(
       new ProxyAgent({
         uri: proxyUrl,
+        headersTimeout: 0,
+        bodyTimeout: 0,
         ...(token ? { token } : {}),
         ...(insecure ? { requestTls: { rejectUnauthorized: false } } : {}),
       }),

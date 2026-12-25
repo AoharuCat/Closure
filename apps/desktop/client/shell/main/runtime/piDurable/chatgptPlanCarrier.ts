@@ -148,6 +148,9 @@ export async function generateNativeChatgptPlanAttempt(
             assertCurrent();
             return consume(bearer);
           }),
+        ...(active.lease.sdkStreamTimeoutMs !== undefined
+          ? { sdkStreamTimeoutMs: active.lease.sdkStreamTimeoutMs }
+          : {}),
       },
       context: preparedNative!.context,
       historyBinding: preparation.plan.historyBinding,

@@ -1,7 +1,7 @@
 import { ProtocolHttpError, ProtocolTimeoutError } from './errors';
 
-export const DEFAULT_SSE_FIRST_BYTE_TIMEOUT_MS = 120_000;
-export const DEFAULT_SSE_CHUNK_IDLE_TIMEOUT_MS = 90_000;
+export const DEFAULT_SSE_FIRST_BYTE_TIMEOUT_MS = 180_000;
+export const DEFAULT_SSE_CHUNK_IDLE_TIMEOUT_MS = 180_000;
 
 export async function assertSseResponseOk(response: Response): Promise<void> {
   if (response.ok) return;
@@ -64,8 +64,8 @@ function normalizeTimeoutMs(value: number | undefined, fallback: number): number
 
 /**
  * Zero-leak `setTimeout` watchdog for built-in HTTP SSE streams:
- * - Guards initial `fetchFn` response headers/first-byte wait (default 120s).
- * - Guards inter-chunk `reader.read()` stalls (default 90s).
+ * - Guards initial `fetchFn` response headers/first-byte wait (default 180s).
+ * - Guards inter-chunk `reader.read()` stalls (default 180s).
  * - Aborts an internal `AbortController` on timeout and throws a retryable `ProtocolTimeoutError`,
  *   while preserving external `AbortSignal` cancellation strictly as `AbortError`.
  */

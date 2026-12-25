@@ -8,21 +8,22 @@ import {
   THINKING_PROFILES,
   mapLevel,
   resolveGoogleThinkingConfig,
+  resolveRequestTimeoutBudget,
   validateCustom,
 } from '@closure/shared-contracts';
 import type { ProtocolCallContext } from './types';
 
-const FIRST_EVENT_TIMEOUT_MS = 60_000;
-const BACKGROUND_FIRST_EVENT_TIMEOUT_MS = 240_000;
+export const FIRST_EVENT_TIMEOUT_MS = 180_000;
+export const BACKGROUND_FIRST_EVENT_TIMEOUT_MS = 360_000;
 const CLAUDE_BUDGET_MIN_TOKENS = 1_024;
 const CLAUDE_BUDGET_MAX_TOKENS_HEADROOM = 8_192;
 
-function firstEventWindowMs(ctx: ProtocolCallContext | undefined): number {
-  return ctx?.lane === 'background' ? BACKGROUND_FIRST_EVENT_TIMEOUT_MS : FIRST_EVENT_TIMEOUT_MS;
-}
-
 export function streamWindowMs(model: ResolvedModel, ctx: ProtocolCallContext | undefined): number {
-  return model.timeoutSeconds !== undefined ? model.timeoutSeconds * 1000 : firstEventWindowMs(ctx);
+  return resolveRequestTimeoutBudget({
+    policy: model.requestTimeoutPolicy,
+    timeoutSeconds: model.timeoutSeconds,
+    lane: ctx?.lane === 'background' ? 'background' : 'interactive',
+  }).firstEventMs;
 }
 
 /** Effective thinking state after resolving a ThinkingControl against a kind. */

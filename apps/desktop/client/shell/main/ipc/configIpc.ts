@@ -14,6 +14,10 @@ import {
   googleCredentialSelectionSchema,
   LOCAL_MODEL_PROTOCOLS,
 } from '@closure/shared-contracts';
+import {
+  readRequestTimeoutPolicySidecar,
+  writeRequestTimeoutPolicySidecar,
+} from './requestTimeoutPolicyStore';
 import { app, type IpcMainInvokeEvent } from 'electron';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
 import {
@@ -300,48 +304,26 @@ function healDerivedModelFields(keys: ApiKeyEntry[]): ApiKeyEntry[] {
 }
 
 function readModelConfigUncached(redactSecrets: boolean): ModelConfig {
-  const enhancedGeneration = readEnhancedGeneration();
-  const decisionRouting = readDecisionRouting();
-  const embeddingBackend = readEmbeddingBackend();
-  const embeddingModel = readEmbeddingModel();
-  const { rerankModel, rerankBackend } = readRerankAssignment();
-  const visionModel = readVisionModel();
-  const taskModels = readTaskModelSlots();
-  const pools = readTaskModelPools();
-  const activePreset = readActiveTaskPreset();
+  const sidecars = {
+    enhancedGeneration: readEnhancedGeneration(),
+    decisionRouting: readDecisionRouting(),
+    embeddingBackend: readEmbeddingBackend(),
+    embeddingModel: readEmbeddingModel(),
+    ...readRerankAssignment(),
+    visionModel: readVisionModel(),
+    taskModels: readTaskModelSlots(),
+    pools: readTaskModelPools(),
+    requestTimeoutPolicy: readRequestTimeoutPolicySidecar(getModelDir()),
+    activePreset: readActiveTaskPreset(),
+  };
   const keysDir = getKeysDir();
   if (!existsSync(keysDir)) {
     const migrated = migrateFromProfiles();
     if (migrated) {
-      const healed = {
-        ...migrated,
-        keys: healDerivedModelFields(migrated.keys),
-        embeddingBackend,
-        embeddingModel,
-        rerankModel,
-        rerankBackend,
-        visionModel,
-        taskModels,
-        pools,
-        activePreset,
-        enhancedGeneration,
-        decisionRouting,
-      };
+      const healed = { ...migrated, keys: healDerivedModelFields(migrated.keys), ...sidecars };
       return redactSecrets ? redactModelConfig(healed) : healed;
     }
-    return {
-      ...DEFAULT_MODEL_CONFIG,
-      embeddingBackend,
-      embeddingModel,
-      rerankModel,
-      rerankBackend,
-      visionModel,
-      taskModels,
-      pools,
-      activePreset,
-      enhancedGeneration,
-      decisionRouting,
-    };
+    return { ...DEFAULT_MODEL_CONFIG, ...sidecars };
   }
   const files = readdirSync(keysDir).filter((f) => f.endsWith('.yaml'));
   const keys: ApiKeyEntry[] = [];
@@ -349,19 +331,7 @@ function readModelConfigUncached(redactSecrets: boolean): ModelConfig {
     const entry = readKeyFile(path.join(keysDir, file), redactSecrets);
     if (entry) keys.push(entry);
   }
-  return {
-    keys: healDerivedModelFields(keys),
-    embeddingBackend,
-    embeddingModel,
-    rerankModel,
-    rerankBackend,
-    visionModel,
-    taskModels,
-    pools,
-    activePreset,
-    enhancedGeneration,
-    decisionRouting,
-  };
+  return { keys: healDerivedModelFields(keys), ...sidecars };
 }
 
 function readModelConfig(options?: { readonly redactSecrets?: boolean }): ModelConfig {
@@ -402,6 +372,7 @@ function redactModelConfig(config: ModelConfig): ModelConfig {
     visionModel: config.visionModel,
     taskModels: config.taskModels,
     pools: config.pools,
+    requestTimeoutPolicy: config.requestTimeoutPolicy,
     activePreset: config.activePreset,
     enhancedGeneration: config.enhancedGeneration,
     decisionRouting: config.decisionRouting,
@@ -1185,7 +1156,7 @@ function readKeyFile(filePath: string, redactSecrets = false): ApiKeyEntry | nul
 
     const warnCtx = { keyId: id, file: path.basename(filePath) };
     const customHeaders = plan ? {} : readCustomHeaders(raw, warnCtx, redactSecrets);
-    const timeoutSeconds = plan ? undefined : readTimeoutSeconds(raw.timeoutSeconds, warnCtx);
+    const timeoutSeconds = readTimeoutSeconds(raw.timeoutSeconds, warnCtx);
     const clientIdentity = plan ? undefined : readClientIdentity(raw.clientIdentity, warnCtx);
     const streamingDisabled =
       !plan && (raw.streamingDisabled === true || raw.streamingDisabled === 'true');
@@ -1557,6 +1528,7 @@ function writeModelConfig(
     if (key.protocol === 'openai-chatgpt') {
       // Config names the selected model; only Main's native registration owns
       // plan connection/authentication. Never persist inherited HTTP secrets.
+      if (typeof key.timeoutSeconds === 'number') flat.timeoutSeconds = key.timeoutSeconds;
     } else if (isCliProtocol(key.protocol)) {
       // 09-12 agy provider：CLI 键不落 HTTP 凭据（schema 形态互斥的盘面镜像），
       // cliExecutable 是该形态的判别载荷。模型列表与 HTTP 键同形。
@@ -1659,6 +1631,11 @@ function writeModelConfig(
   writeEmbeddingModel(config.embeddingModel);
   writeRerankModel(config.rerankModel, config.rerankBackend);
   writeVisionModel(config.visionModel);
+  writeRequestTimeoutPolicySidecar(
+    getModelDir(),
+    config.requestTimeoutPolicy,
+    invalidateModelConfigCache,
+  );
   writeTaskModels(config.taskModels, { pools: config.pools, activePreset: opts?.activePreset });
   writeEnhancedGeneration(config.enhancedGeneration);
   writeDecisionRouting(config.decisionRouting);
@@ -2367,13 +2344,18 @@ export function updateModelConfigFromMain(
     }
   }
   const effectivePools = Object.hasOwn(candidate, 'pools') ? parsed.pools : readTaskModelPools();
+  const effectiveRequestTimeoutPolicy = Object.hasOwn(candidate, 'requestTimeoutPolicy')
+    ? parsed.requestTimeoutPolicy
+    : before.requestTimeoutPolicy;
   const effectiveEmbeddingBackend = Object.hasOwn(candidate, 'embeddingBackend')
     ? parsed.embeddingBackend
     : before.embeddingBackend;
   const preserveActivePreset = preservedActivePreset(before, parsed.taskModels);
-  writeModelConfig({ ...parsed, pools: effectivePools }, [], {
-    activePreset: preserveActivePreset,
-  });
+  writeModelConfig(
+    { ...parsed, pools: effectivePools, requestTimeoutPolicy: effectiveRequestTimeoutPolicy },
+    [],
+    { activePreset: preserveActivePreset },
+  );
   writeEmbeddingBackend(effectiveEmbeddingBackend);
   return readModelConfig();
 }
@@ -2976,6 +2958,9 @@ export function registerConfigIpc() {
       }
       // Absent `pools` preserves on-disk pools; explicit `{}` intentionally clears them.
       const effectivePools = parsed.pools !== undefined ? parsed.pools : readTaskModelPools();
+      const effectiveRequestTimeoutPolicy = Object.hasOwn(config, 'requestTimeoutPolicy')
+        ? parsed.requestTimeoutPolicy
+        : before.requestTimeoutPolicy;
       const effectiveEmbeddingBackend = Object.hasOwn(config, 'embeddingBackend')
         ? parsed.embeddingBackend
         : before.embeddingBackend;
@@ -3015,9 +3000,11 @@ export function registerConfigIpc() {
         } catch {
           throw new CodexConfigNotPublishedError();
         }
-        writeModelConfig({ ...parsed, pools: effectivePools }, publications, {
-          activePreset: preserveActivePreset,
-        });
+        writeModelConfig(
+          { ...parsed, pools: effectivePools, requestTimeoutPolicy: effectiveRequestTimeoutPolicy },
+          publications,
+          { activePreset: preserveActivePreset },
+        );
         if (publications.some((proof) => inspectCodexConfigPublication(proof) !== 'published'))
           throw new Error('codex-login-publication-uncertain');
       };

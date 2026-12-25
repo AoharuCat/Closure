@@ -133,6 +133,7 @@ export function resolveModel(
       ? { defaultPresencePenalty: model.defaults.presencePenalty }
       : {}),
     ...(key.timeoutSeconds !== undefined ? { timeoutSeconds: key.timeoutSeconds } : {}),
+    ...(config.requestTimeoutPolicy ? { requestTimeoutPolicy: config.requestTimeoutPolicy } : {}),
     ...(key.verifySsl !== undefined ? { verifySsl: key.verifySsl } : {}),
     ...(key.streamingDisabled !== undefined ? { streamingDisabled: key.streamingDisabled } : {}),
     ...(key.localService === true && LOCAL_MODEL_PROTOCOLS.has(key.protocol)

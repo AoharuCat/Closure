@@ -8,7 +8,11 @@ import type {
   ModelProtocol,
 } from '@closure/shared-contracts';
 import type { ChatGPTConnection } from '@closure/shared-contracts/contracts/chatgpt';
-import { isCliProtocol, isGoogleProtocol } from '@closure/shared-contracts';
+import {
+  DEFAULT_REQUEST_TIMEOUT_POLICY,
+  isCliProtocol,
+  isGoogleProtocol,
+} from '@closure/shared-contracts';
 import { chatGPTApi } from '../../shared/api/chatgpt';
 import { discoverCliProvider } from '../../shared/api/cliBridge';
 import {
@@ -38,6 +42,7 @@ import {
   SettingsPageHeader,
 } from '../../shared/components/settings/SettingsCard';
 import { SecretVaultWarningBanner } from '../../shared/components/settings/SecretVaultWarningBanner';
+import { RequestTimeoutPolicySection } from './RequestTimeoutPolicySection';
 import { useSettingsLeaveGuard } from '../../shared/components/settings/settingsLeaveGuard';
 import { useSettingsScrollReset } from '../../shared/components/settings/settingsScroll';
 import { FadeRise } from '../../shared/components/motion';
@@ -249,65 +254,40 @@ export function ModelSettingsPage({
     (target: Step2ProviderJumpTarget) => {
       setActiveTab('api');
       const liveKeys = modelConfig.keys;
-      if (target === 'antigravity') {
-        const existing = liveKeys.find((k) => k.protocol === 'antigravity-cli');
-        if (existing) {
-          setDetailSession((n) => n + 1);
-          lib.selectKey(existing);
-        } else {
-          setDetailSession((n) => n + 1);
-          lib.startNewKey('antigravity-cli', {
-            initialName: t(PROTOCOL_LABEL_KEYS['antigravity-cli']),
-            startClean: true,
-          });
-        }
-        return;
-      }
-      if (target === 'claude') {
-        const existing = liveKeys.find((k) => k.protocol === 'claude-code-cli');
-        if (existing) {
-          setDetailSession((n) => n + 1);
-          lib.selectKey(existing);
-        } else {
-          setDetailSession((n) => n + 1);
-          lib.startNewKey('claude-code-cli', {
-            initialName: t(PROTOCOL_LABEL_KEYS['claude-code-cli']),
-            startClean: true,
-          });
-        }
-        return;
-      }
-      if (target === 'chatGPT') {
-        const existing = liveKeys.find((k) => k.protocol === 'openai-chatgpt');
-        if (existing) {
-          setDetailSession((n) => n + 1);
-          lib.selectKey(existing);
-        } else {
-          setDetailSession((n) => n + 1);
-          lib.startNewKey('openai-chatgpt', { startClean: true });
-        }
-        return;
-      }
-      if (target === 'google') {
-        const existing = liveKeys.find((k) => isGoogleProtocol(k.protocol));
-        if (existing) {
-          setDetailSession((n) => n + 1);
-          lib.selectKey(existing);
-        } else {
-          setDetailSession((n) => n + 1);
-          lib.startNewKey('google-generative-ai', { startClean: true });
-        }
-        return;
-      }
-      const existingApi = liveKeys.find(
-        (k) => k.protocol === 'openai-compatible' || k.protocol === 'anthropic-compatible',
-      );
-      if (existingApi) {
-        setDetailSession((n) => n + 1);
-        lib.selectKey(existingApi);
+      const spec: {
+        match: (p: ModelProtocol) => boolean;
+        protocol: ModelProtocol;
+        withLabel?: boolean;
+      } =
+        target === 'antigravity'
+          ? {
+              match: (p) => p === 'antigravity-cli',
+              protocol: 'antigravity-cli',
+              withLabel: true,
+            }
+          : target === 'claude'
+            ? {
+                match: (p) => p === 'claude-code-cli',
+                protocol: 'claude-code-cli',
+                withLabel: true,
+              }
+            : target === 'chatGPT'
+              ? { match: (p) => p === 'openai-chatgpt', protocol: 'openai-chatgpt' }
+              : target === 'google'
+                ? { match: isGoogleProtocol, protocol: 'google-generative-ai' }
+                : {
+                    match: (p) => p === 'openai-compatible' || p === 'anthropic-compatible',
+                    protocol: 'openai-compatible',
+                  };
+      const existing = liveKeys.find((k) => spec.match(k.protocol));
+      setDetailSession((n) => n + 1);
+      if (existing) {
+        lib.selectKey(existing);
       } else {
-        setDetailSession((n) => n + 1);
-        lib.startNewKey('openai-compatible', { startClean: true });
+        lib.startNewKey(spec.protocol, {
+          ...(spec.withLabel ? { initialName: t(PROTOCOL_LABEL_KEYS[spec.protocol]) } : {}),
+          startClean: true,
+        });
       }
     },
     [lib, modelConfig.keys, t],
@@ -355,7 +335,15 @@ export function ModelSettingsPage({
       <FadeRise key={viewKey} distance={4}>
         {inDetail ? (
           <div className="model-providers-view">
-            <ProviderDetail lib={lib} onBack={goBack} onSave={() => void lib.applyDraft()} t={t} />
+            <ProviderDetail
+              lib={lib}
+              requestTimeoutPolicy={
+                modelConfig.requestTimeoutPolicy ?? DEFAULT_REQUEST_TIMEOUT_POLICY
+              }
+              onBack={goBack}
+              onSave={() => void lib.applyDraft()}
+              t={t}
+            />
           </div>
         ) : (
           <div className="model-providers-view">
@@ -396,7 +384,11 @@ export function ModelSettingsPage({
                 <div className="model-settings-tab-panel">
                   <SecretVaultWarningBanner t={t} />
                   <ProviderList keys={cloudKeys} onOpen={openProvider} onAdd={openNew} t={t} />
-
+                  <RequestTimeoutPolicySection
+                    modelConfig={modelConfig}
+                    setModelConfig={setModelConfig}
+                    t={t}
+                  />
                   <SettingsGroup
                     className="local-runtime-probe-group"
                     title={t('settings.localRuntimeProbe.groupTitle')}

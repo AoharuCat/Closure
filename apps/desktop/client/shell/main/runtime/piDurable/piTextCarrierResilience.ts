@@ -13,7 +13,7 @@ import {
 import type { TavernCarrierCallOptions, TavernStreamReplacedNotice } from '../tavernCompat/carrier';
 import type { ClippedParamDiagnostic } from '../tavernCompat/l1';
 
-export const DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS = 85_000;
+export const DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS = 180_000;
 export const DEFAULT_STREAM_TERMINAL_GRACE_MS = 4_000;
 export const DEFAULT_AUTO_CONTINUATION_MAX_ROUNDS = 2;
 export const DEFAULT_AUTO_CONTINUATION_MIN_CLEAN_CHARS = 300;

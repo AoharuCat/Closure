@@ -39,6 +39,7 @@ export interface PlanMainLease {
   assertCurrent(): void;
   withBearer<T>(consume: (bearer: string) => Promise<T>): Promise<T>;
   readonly fetch: typeof globalThis.fetch;
+  readonly sdkStreamTimeoutMs?: number;
 }
 export interface PlanAttempt {
   readonly target: PlanTarget;
@@ -50,6 +51,7 @@ export interface PlanAttempt {
   readonly outputLimit: 'server-cap-required' | 'host-admitted-without-request-cap';
   readonly outputSchema?: unknown;
   readonly reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  readonly timeoutMs?: number;
   readonly onDelta?: (delta: { type: 'text' | 'thinking'; text: string }) => void;
 }
 export interface PlanAttemptResult {
@@ -258,11 +260,13 @@ export async function generateChatgptPlanAttempt(attempt: PlanAttempt): Promise<
   };
   try {
     assertLive();
+    const timeoutMs = attempt.timeoutMs ?? lease.sdkStreamTimeoutMs;
     const events = stream(model, context, {
       // Actual OAuth bearer is only available inside requestFetch. Pi's token heuristic is irrelevant.
       apiKey: 'sk-closure-request-local-placeholder',
       fetch: requestFetch,
       signal,
+      ...(timeoutMs !== undefined && timeoutMs > 0 ? { timeoutMs } : {}),
       maxRetries: 0,
       cacheRetention: 'none',
       reasoningEffort: attempt.reasoningEffort,

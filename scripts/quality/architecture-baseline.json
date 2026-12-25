@@ -4970,10 +4970,10 @@
       "file": "apps/desktop/client/shell/main/ipc/configIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3245 lines (limit 800)",
-      "line": 3245,
+      "sample": "3232 lines (limit 800)",
+      "line": 3232,
       "count": 1,
-      "maxLines": 3245
+      "maxLines": 3232
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/craftIpc.ts|<file-lines>|max-lines:800",
@@ -5080,10 +5080,10 @@
       "file": "apps/desktop/client/shell/main/ipc/modelGatewayIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1115 lines (limit 800)",
-      "line": 1115,
+      "sample": "1099 lines (limit 800)",
+      "line": 1099,
       "count": 1,
-      "maxLines": 1115
+      "maxLines": 1099
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/pathGuard.ts|<file-lines>|max-lines:800",
@@ -5883,10 +5883,10 @@
       "file": "apps/desktop/client/shell/main/runtime/cliBridge/antigravityAcpTurn.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1382 lines (limit 800)",
-      "line": 1382,
+      "sample": "1363 lines (limit 800)",
+      "line": 1363,
       "count": 1,
-      "maxLines": 1382
+      "maxLines": 1363
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/cliBridge/antigravityLaunch.ts|<file-lines>|max-lines:800",
@@ -6455,10 +6455,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/piTextCarrier.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1533 lines (limit 800)",
-      "line": 1533,
+      "sample": "1527 lines (limit 800)",
+      "line": 1527,
       "count": 1,
-      "maxLines": 1533
+      "maxLines": 1527
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/readContextQuestions.ts|<file-lines>|max-lines:800",
@@ -7093,10 +7093,10 @@
       "file": "apps/desktop/client/ui/src/features/model-settings/ProviderDetail.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "959 lines (limit 800)",
-      "line": 959,
+      "sample": "946 lines (limit 800)",
+      "line": 946,
       "count": 1,
-      "maxLines": 959
+      "maxLines": 946
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/model-settings/RolesEnhancedGenerationGroup.tsx|<file-lines>|max-lines:800",
@@ -7885,10 +7885,10 @@
       "file": "packages/model-protocols/src/unifiedTransport.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "875 lines (limit 800)",
-      "line": 875,
+      "sample": "874 lines (limit 800)",
+      "line": 874,
       "count": 1,
-      "maxLines": 875
+      "maxLines": 874
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/novelai-core/src/lib/promptDocument.ts|<file-lines>|max-lines:800",
@@ -8127,10 +8127,10 @@
       "file": "packages/shared-contracts/src/contracts/model.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1061 lines (limit 800)",
-      "line": 1061,
+      "sample": "1058 lines (limit 800)",
+      "line": 1058,
       "count": 1,
-      "maxLines": 1061
+      "maxLines": 1058
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/narrative-time/scene-plan-query.ts|<file-lines>|max-lines:800",
@@ -11767,10 +11767,10 @@
       "file": "apps/desktop/client/shell/main/auth/authProxyFetch.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "562 lines (limit 500)",
-      "line": 562,
+      "sample": "560 lines (limit 500)",
+      "line": 560,
       "count": 1,
-      "maxLines": 562
+      "maxLines": 560
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/auth/chatgpt/privateDirectory.ts|<file-lines>|max-lines:500",
@@ -14121,10 +14121,10 @@
       "file": "apps/desktop/client/ui/src/features/model-settings/ModelSettingsPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "608 lines (limit 500)",
-      "line": 608,
+      "sample": "600 lines (limit 500)",
+      "line": 600,
       "count": 1,
-      "maxLines": 608
+      "maxLines": 600
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/model-settings/OpenRouterOAuthSection.tsx|<file-lines>|max-lines:500",
@@ -14154,10 +14154,10 @@
       "file": "apps/desktop/client/ui/src/features/model-settings/utils.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "758 lines (limit 500)",
-      "line": 758,
+      "sample": "745 lines (limit 500)",
+      "line": 745,
       "count": 1,
-      "maxLines": 758
+      "maxLines": 745
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/notifications/NotificationCenter.tsx|<file-lines>|max-lines:500",
@@ -14946,10 +14946,10 @@
       "file": "packages/model-protocols/src/http.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "539 lines (limit 500)",
-      "line": 539,
+      "sample": "533 lines (limit 500)",
+      "line": 533,
       "count": 1,
-      "maxLines": 539
+      "maxLines": 533
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/novelai-core/src/shared/types.ts|<file-lines>|max-lines:500",
@@ -15740,7 +15740,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:clear-wallpaper)",
       "anchor": "f6ea1772f978dd1e",
       "sample": "registerGuardedIpc('config:clear-wallpaper', {",
-      "line": 3234,
+      "line": 3221,
       "count": 1
     },
     {
@@ -15750,7 +15750,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:get-key-encryption-diagnostics)",
       "anchor": "ef9bfc42512b698a",
       "sample": "registerGuardedIpc('config:get-key-encryption-diagnostics', {",
-      "line": 3097,
+      "line": 3084,
       "count": 1
     },
     {
@@ -15760,7 +15760,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:import-fonts)",
       "anchor": "7b1e444645da8908",
       "sample": "registerGuardedIpc('config:import-fonts', {",
-      "line": 3214,
+      "line": 3201,
       "count": 1
     },
     {
@@ -15770,7 +15770,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:import-wallpaper)",
       "anchor": "fb047d727eb81656",
       "sample": "registerGuardedIpc('config:import-wallpaper', {",
-      "line": 3218,
+      "line": 3205,
       "count": 1
     },
     {
@@ -15780,7 +15780,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:is-key-encryption-available)",
       "anchor": "eda0ee2e68fb3efa",
       "sample": "registerGuardedIpc('config:is-key-encryption-available', {",
-      "line": 3092,
+      "line": 3079,
       "count": 1
     },
     {
@@ -15790,7 +15790,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:list-imported-fonts)",
       "anchor": "bb95a88239f0036c",
       "sample": "registerGuardedIpc('config:list-imported-fonts', {",
-      "line": 3204,
+      "line": 3191,
       "count": 1
     },
     {
@@ -15800,7 +15800,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:list-system-fonts)",
       "anchor": "630bb5a92e610b18",
       "sample": "registerGuardedIpc('config:list-system-fonts', {",
-      "line": 3209,
+      "line": 3196,
       "count": 1
     },
     {
@@ -15810,7 +15810,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:load-model)",
       "anchor": "215e4e66e388a3d5",
       "sample": "registerGuardedIpc('config:load-model', {",
-      "line": 2915,
+      "line": 2897,
       "count": 1
     },
     {
@@ -15820,7 +15820,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:load-user-preferences)",
       "anchor": "c541737078dc30a1",
       "sample": "registerGuardedIpc('config:load-user-preferences', {",
-      "line": 3125,
+      "line": 3112,
       "count": 1
     },
     {
@@ -15830,7 +15830,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:save-model)",
       "anchor": "bed3ebd694afb4ff",
       "sample": "registerGuardedIpc('config:save-model', {",
-      "line": 2920,
+      "line": 2902,
       "count": 1
     },
     {
@@ -15840,7 +15840,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:save-user-preferences)",
       "anchor": "aa9520cebf2a96d3",
       "sample": "registerGuardedIpc('config:save-user-preferences', {",
-      "line": 3130,
+      "line": 3117,
       "count": 1
     },
     {
@@ -15850,7 +15850,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:select-google-credential)",
       "anchor": "80ac8ab43e20aa7e",
       "sample": "registerGuardedIpc('config:select-google-credential', {",
-      "line": 2896,
+      "line": 2878,
       "count": 1
     },
     {
@@ -15860,7 +15860,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:apply)",
       "anchor": "25487c37a562a17f",
       "sample": "registerGuardedIpc('taskPresets:apply', {",
-      "line": 3114,
+      "line": 3101,
       "count": 1
     },
     {
@@ -15870,7 +15870,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:delete)",
       "anchor": "2da2179e628730dc",
       "sample": "registerGuardedIpc('taskPresets:delete', {",
-      "line": 3119,
+      "line": 3106,
       "count": 1
     },
     {
@@ -15880,7 +15880,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:list)",
       "anchor": "0f481da552197916",
       "sample": "registerGuardedIpc('taskPresets:list', {",
-      "line": 3104,
+      "line": 3091,
       "count": 1
     },
     {
@@ -15890,7 +15890,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:save)",
       "anchor": "bc25fedfeb61e5f7",
       "sample": "registerGuardedIpc('taskPresets:save', {",
-      "line": 3109,
+      "line": 3096,
       "count": 1
     },
     {
@@ -16200,7 +16200,7 @@
       "symbol": "registerModelGatewayIpc->registerGuardedIpc(model:generate-text)",
       "anchor": "e86e78e3954fc625",
       "sample": "registerGuardedIpc('model:generate-text', {",
-      "line": 169,
+      "line": 174,
       "count": 1
     },
     {
@@ -16210,7 +16210,7 @@
       "symbol": "registerModelGatewayIpc->registerGuardedIpc(model:rerank)",
       "anchor": "548c57b4e8a01438",
       "sample": "registerGuardedIpc('model:rerank', {",
-      "line": 178,
+      "line": 183,
       "count": 1
     },
     {

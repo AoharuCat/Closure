@@ -1,5 +1,10 @@
 import { resolveProxyDispatcherForUrl } from '@closure/model-protocols';
-import { systemFetch as defaultSystemFetch } from '../net/systemFetch';
+import {
+  resolveAuthProxySystemFetch,
+  runWithAuthProxyIdleTimeout,
+  splitNoProxy,
+  withAuthProxyDirectInit,
+} from './authProxyIdleTimeout';
 import {
   parseElectronProxyString,
   parseProxyEndpoint,
@@ -9,6 +14,8 @@ import {
 import { matchesNoProxyHost, resolveMacosSystemProxy } from '../platform/systemProxyResolver';
 import { detectLinuxSystemProxyUrl } from '../runtime/cliBridge/linuxSystemProxy';
 import type { ResearchNetConfig } from '@closure/shared-contracts';
+
+export { runWithAuthProxyIdleTimeout };
 
 export type AuthProxyErrorCode =
   | 'invalid-url'
@@ -115,28 +122,16 @@ export function sanitizeAuthUrlForLog(rawUrl: string): string {
 
 /** Returns true for loopback hosts (`127.0.0.1`, `127.x.x.x`, `localhost`, `*.localhost`, `::1`). */
 export function isAuthLoopbackHost(hostname: string): boolean {
-  const normalized = hostname
+  const n = hostname
     .trim()
     .replace(/^\[|\]$/g, '')
     .toLowerCase();
-  if (!normalized) return false;
-  if (normalized === 'localhost' || normalized.endsWith('.localhost')) return true;
-  if (normalized === '::1' || normalized === '0:0:0:0:0:0:0:1') return true;
-  if (/^127(?:\.\d{1,3}){3}$/.test(normalized)) {
-    return normalized.split('.').every((octet) => {
-      const value = Number(octet);
-      return Number.isInteger(value) && value >= 0 && value <= 255;
-    });
-  }
-  return false;
-}
-
-function splitNoProxy(raw: string | undefined): string[] {
-  if (!raw) return [];
-  return raw
-    .split(/[\s,]+/)
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0 && !/[\0\r\n]/.test(entry));
+  if (!n) return false;
+  if (n === 'localhost' || n.endsWith('.localhost') || n === '::1' || n === '0:0:0:0:0:0:0:1')
+    return true;
+  return (
+    /^127(?:\.\d{1,3}){3}$/.test(n) && n.split('.').every((o) => Number(o) >= 0 && Number(o) <= 255)
+  );
 }
 
 function sanitizeProxyUrl(raw: string | undefined):
@@ -480,7 +475,7 @@ export function createAuthProxyAwareFetch(
           }
           return options.baseFetch(input, cleanInit);
         }
-        return defaultSystemFetch(input, cleanInit);
+        return resolveAuthProxySystemFetch()(input, cleanInit);
       }
 
       if (resolution.mode === 'proxy') {
@@ -524,7 +519,7 @@ export function createAuthProxyAwareFetch(
         if (options.baseFetch) {
           return options.baseFetch(input, cleanInit);
         }
-        return defaultSystemFetch(input, cleanInit);
+        return resolveAuthProxySystemFetch()(input, cleanInit);
       }
 
       // Direct mode: explicit bypasses must not fall back to Chromium's systemFetch
@@ -534,12 +529,15 @@ export function createAuthProxyAwareFetch(
         resolution.source === 'no-proxy' ||
         resolution.source === 'loopback-bypass'
       ) {
-        return (options.baseFetch ?? globalThis.fetch)(input, cleanInit);
+        return (options.baseFetch ?? globalThis.fetch)(
+          input,
+          options.baseFetch ? cleanInit : withAuthProxyDirectInit(cleanInit),
+        );
       }
       if (options.baseFetch) {
         return options.baseFetch(input, cleanInit);
       }
-      return (options.systemFetch ?? defaultSystemFetch)(input, cleanInit);
+      return (options.systemFetch ?? resolveAuthProxySystemFetch())(input, cleanInit);
     };
 
     try {

@@ -213,9 +213,20 @@ describe('verifySsl dispatcher (09-12 子3 §3 ⑧)', () => {
 });
 
 describe('per-key timeout window value source (09-12 子3 §3 ⑨)', () => {
-  it('streamWindowMs：key 值替换 lane 默认 / 无 key 值回 lane（dialogue 60s / background 240s）', () => {
-    expect(streamWindowMs(openaiModel(), undefined)).toBe(60_000);
-    expect(streamWindowMs(openaiModel(), { lane: 'background' })).toBe(240_000);
+  it('streamWindowMs：key 值替换 lane 默认 / 无 key 值回 lane（standard: 180s / 360s, extended: 300s / 600s, unlimited: 0）', () => {
+    expect(streamWindowMs(openaiModel(), undefined)).toBe(180_000);
+    expect(streamWindowMs(openaiModel(), { lane: 'background' })).toBe(360_000);
+    expect(streamWindowMs(openaiModel({ requestTimeoutPolicy: 'extended' }), undefined)).toBe(
+      300_000,
+    );
+    expect(
+      streamWindowMs(openaiModel({ requestTimeoutPolicy: 'extended' }), { lane: 'background' }),
+    ).toBe(600_000);
+    expect(
+      streamWindowMs(openaiModel({ requestTimeoutPolicy: 'unlimited', timeoutSeconds: 30 }), {
+        lane: 'background',
+      }),
+    ).toBe(0);
     expect(streamWindowMs(openaiModel({ timeoutSeconds: 30 }), undefined)).toBe(30_000);
     expect(streamWindowMs(openaiModel({ timeoutSeconds: 30 }), { lane: 'background' })).toBe(
       30_000,

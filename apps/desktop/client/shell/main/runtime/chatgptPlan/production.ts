@@ -1,4 +1,9 @@
-import type { ModelRef, ResolvedModel } from '@closure/shared-contracts';
+import {
+  resolveRequestTimeoutBudget,
+  type ModelRef,
+  type ResolvedModel,
+} from '@closure/shared-contracts';
+import { runWithAuthProxyIdleTimeout } from '../../auth/authProxyFetch';
 import { getDesktopChatGPTService, type ChatGPTService } from '../../auth/chatgpt/service';
 import { ChatGPTFault, publicError } from '../../auth/chatgpt/errors';
 import { resolveModel } from '../../ipc/modelGatewayIpc';
@@ -38,11 +43,18 @@ export async function prepareChatgptPlanRegistration(
           }
         };
         assertCurrent();
+        const timeoutBudget = resolveRequestTimeoutBudget({
+          policy: model.requestTimeoutPolicy,
+          timeoutSeconds: model.timeoutSeconds,
+        });
+        const scopedFetch: typeof fetch = (input, init) =>
+          runWithAuthProxyIdleTimeout(timeoutBudget.chatgptIdleMs, () => lease.fetch(input, init));
         return consume({
           binding,
           signal: lease.signal,
           assertCurrent,
-          fetch: lease.fetch,
+          fetch: scopedFetch,
+          sdkStreamTimeoutMs: timeoutBudget.sdkStreamTimeoutMs,
           async withBearer(use) {
             assertCurrent();
             return use(lease.accessToken);

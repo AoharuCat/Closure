@@ -804,4 +804,31 @@ describe('systemFetch & Electron Chromium net transport', () => {
     const resp = await dupErrFetch('https://huggingface.co/dup-err.bin');
     await expect(resp.arrayBuffer()).rejects.toThrow('net::ERR_FIRST');
   });
+
+  it('disables idle timeout when idleTimeoutMs is 0 while still honoring manual AbortSignal', async () => {
+    vi.useFakeTimers();
+    try {
+      let abortedCount = 0;
+      const req = createElectron44MockRequest(undefined, () => {
+        abortedCount += 1;
+      });
+      const fetchNoTimeout = createElectronNetRequestFetch(
+        { request: () => req },
+        { idleTimeoutMs: 0 },
+      );
+      const controller = new AbortController();
+      const pending = fetchNoTimeout('https://example.com/slow', { signal: controller.signal });
+      const settled = pending.then(
+        () => 'resolved',
+        (err: unknown) => (err as Error).name,
+      );
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(abortedCount).toBe(0);
+      controller.abort();
+      expect(await settled).toBe('AbortError');
+      expect(abortedCount).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

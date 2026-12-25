@@ -77,8 +77,8 @@ describe('retained provider entry split', () => {
   });
 
   it('retains lane windows and per-key replacement', () => {
-    expect(streamWindowMs(model(), undefined)).toBe(60_000);
-    expect(streamWindowMs(model(), { lane: 'background' })).toBe(240_000);
+    expect(streamWindowMs(model(), undefined)).toBe(180_000);
+    expect(streamWindowMs(model(), { lane: 'background' })).toBe(360_000);
     expect(streamWindowMs(model({ timeoutSeconds: 19 }), { lane: 'background' })).toBe(19_000);
   });
 

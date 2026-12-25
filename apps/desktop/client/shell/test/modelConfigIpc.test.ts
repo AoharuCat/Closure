@@ -2873,4 +2873,24 @@ describe('config:save-model → reindexAll fire-and-forget (CR-01/AC7)', () => {
     releaseSweep();
     await vi.waitFor(() => expect(isEmbeddingSweepInflight()).toBe(false));
   });
+
+  it('persists requestTimeoutPolicy sidecar and openai-chatgpt timeoutSeconds without HTTP secrets', async () => {
+    await saveHandler({
+      keys: [
+        {
+          id: 'key_chatgpt',
+          name: 'ChatGPT Plan',
+          protocol: 'openai-chatgpt',
+          timeoutSeconds: 240,
+          models: [{ id: 'gpt-5', capability: 'text', alias: 'GPT-5', enabled: true }],
+        },
+      ],
+      requestTimeoutPolicy: 'extended',
+    } satisfies ModelConfig);
+    const loaded = readModelConfigFromDisk();
+    expect(loaded.requestTimeoutPolicy).toBe('extended');
+    expect(loaded.keys[0]?.timeoutSeconds).toBe(240);
+    expect(loaded.keys[0]?.apiKey).toBeUndefined();
+    expect(loaded.keys[0]?.baseUrl).toBeUndefined();
+  });
 });

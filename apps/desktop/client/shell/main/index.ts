@@ -176,10 +176,9 @@ import {
 import { createAuthProxyAwareFetch } from './auth/authProxyFetch';
 import { registerOpenRouterIpc } from './ipc/openrouterIpc';
 import { disposeAgyBridgeRuntime, setProtocolFetch } from '@closure/model-protocols';
-import { systemFetch } from './net/systemFetch';
+import { createPolicyProtocolFetch } from './net/llmSystemFetch';
 import { registerModelGatewayIpc } from './ipc/modelGatewayIpc';
-// 子4 agy MCP 工具桥（09-12-agy-mcp-tool-bridge W4）：桥内核装配（假宿四件套 + 管道注册
-// 表注入 model-protocols bridgeTurn）+ 同意/状态三通道 + 退出关停。
+// 子4 agy MCP 工具桥：桥内核装配与退出关停。
 import {
   getProductionAgyBridgeRegistry,
   installShellAgyBridgeCore,
@@ -1717,7 +1716,9 @@ app
 
     installGlobalErrorHandlers();
     hydrateMacosProcessPathSync();
-    setProtocolFetch(systemFetch);
+    setProtocolFetch(
+      createPolicyProtocolFetch(() => readModelConfigFromDisk().requestTimeoutPolicy),
+    );
     void initAppProxyManager();
     const logger = getLogger();
     wireCodeModeResources();
@@ -1828,7 +1829,6 @@ app
         'deep inquiry: startup reconciliation failed (non-fatal)',
       );
     }
-    // App-wide proxy is initialized right after setProtocolFetch(systemFetch) via initAppProxyManager().
     // Story 10.1 Wave C：材料分章 LLM 兜底内核装配（watcher 链上的 ingestMaterial 在启动扫描
     // 期即可能触发兜底——先装后扫）。每调用现解析（档位/配置即时生效），安装期零副作用。
     installMaterialLLMCoreProduction();

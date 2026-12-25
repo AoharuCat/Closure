@@ -68,8 +68,7 @@ import {
   degradeAcpToolImagesForReply,
   isAcpHumanWaitYieldAbortError,
   parseAcpPromptUsage,
-  resolveIdleTimeoutMs,
-  resolvePostReasoningIdleTimeoutMs,
+  resolveAcpTurnTimeouts,
   runAcpChunkedSeedRounds,
   runAcpWarmupProbeRounds,
   type AcpStreamIdleTimeoutEvent,
@@ -112,6 +111,7 @@ export type AntigravityAcpTurnRuntimeOptions = AntigravityAcpTurnOptions & {
   readonly warmupProbePolicy?: AcpWarmupProbePolicy;
   readonly onWarmupCompleted?: () => void;
   readonly postReasoningIdleTimeoutMs?: number;
+  readonly requestTimeoutPolicy?: import('@closure/shared-contracts').RequestTimeoutPolicy;
 };
 
 /**
@@ -166,33 +166,13 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
     reject: (error: unknown) => void;
   }
   const pendingQueue: QueuedToolCall[] = [];
-  const preTextIdleTimeoutMs = resolveIdleTimeoutMs(
-    options.preTextIdleTimeoutMs,
-    'CLOSURE_ACP_PRE_TEXT_IDLE_TIMEOUT_MS',
-    DEFAULT_ACP_PRE_TEXT_IDLE_TIMEOUT_MS,
-  );
-  const postReasoningIdleTimeoutMs = resolvePostReasoningIdleTimeoutMs(
-    options.postReasoningIdleTimeoutMs,
+  const {
     preTextIdleTimeoutMs,
-    typeof options.preTextIdleTimeoutMs === 'number' &&
-      Number.isFinite(options.preTextIdleTimeoutMs) &&
-      options.preTextIdleTimeoutMs > 0,
-  );
-  const postTextIdleTimeoutMs = resolveIdleTimeoutMs(
-    options.postTextIdleTimeoutMs,
-    'CLOSURE_ACP_POST_TEXT_IDLE_TIMEOUT_MS',
-    DEFAULT_ACP_POST_TEXT_IDLE_TIMEOUT_MS,
-  );
-  const terminalParkTimeoutMs = resolveIdleTimeoutMs(
-    options.terminalParkTimeoutMs,
-    'CLOSURE_ACP_TERMINAL_PARK_TIMEOUT_MS',
-    DEFAULT_ACP_TERMINAL_PARK_TIMEOUT_MS,
-  );
-  const prePromptRpcTimeoutMs = resolveIdleTimeoutMs(
-    options.prePromptRpcTimeoutMs,
-    'CLOSURE_ACP_PRE_PROMPT_RPC_TIMEOUT_MS',
-    DEFAULT_ACP_PRE_PROMPT_RPC_TIMEOUT_MS,
-  );
+    postReasoningIdleTimeoutMs,
+    postTextIdleTimeoutMs,
+    terminalParkTimeoutMs,
+    prePromptRpcTimeoutMs,
+  } = resolveAcpTurnTimeouts(options, DEFAULT_ACP_PRE_PROMPT_RPC_TIMEOUT_MS);
   let promptInFlight = false,
     terminalParkArmed = false,
     consecutiveMcpValidationFailures = 0;
@@ -258,6 +238,7 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
         : phase === 'post-reasoning-pre-text'
           ? postReasoningIdleTimeoutMs
           : preTextIdleTimeoutMs;
+    if (timeoutMs <= 0) return;
     idleTimer = setTimeout(() => {
       idleTimer = undefined;
       if (!canWatchIdle()) return;

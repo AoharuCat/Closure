@@ -343,7 +343,7 @@ describe('model gateway IPC', () => {
   // handleGenerateText 无任何时长界。三条用例钉：上限生效（超时形态 ProtocolTimeoutError）、
   // interactive 零回归（无上限 + 取消穿透）、调用方取消优先于超时映射（CR-33 同序）。
 
-  it('non-streaming background lane: 600s hard ceiling fires as ProtocolTimeoutError (CR-34)', async () => {
+  it('non-streaming background lane: 1200s hard ceiling fires as ProtocolTimeoutError (CR-34)', async () => {
     await seedConfig();
     vi.useFakeTimers();
     try {
@@ -375,11 +375,11 @@ describe('model gateway IPC', () => {
       );
 
       // 上限之前：仍在挂（一次 fetch、无重试风暴、无提前失败）。
-      await vi.advanceTimersByTimeAsync(599_000);
+      await vi.advanceTimersByTimeAsync(1_199_000);
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(settled).toBe(false);
 
-      // 过 600s 硬上限 → 按现有超时错误形态上抛。
+      // 过 1200s 硬上限 → 按现有超时错误形态上抛。
       await vi.advanceTimersByTimeAsync(2_000);
       const err = await rejection;
       expect(err).toBeInstanceOf(ProtocolTimeoutError);
@@ -1278,9 +1278,8 @@ describe('model gateway streaming (handleGenerateTextStream)', () => {
   });
 
   // dogfood R2 CR-35：lane 越界值穿 IPC——枚举外值（陈旧/typo）经 safeParse 归一
-  // undefined（= interactive 语义：60s 窗 + 连接窗快速重试），warn 只打一次。对照上一
-  // 用例（合法 'background' 在 61s 仍是第 1 次 fetch、240s 窗）。
-  it('invalid lane value → interactive 60s refusal without hidden retry; warn logged once (CR-35)', async () => {
+  // undefined（= interactive 语义：standard 180s 窗），warn 只打一次。
+  it('invalid lane value → interactive 180s refusal without hidden retry; warn logged once (CR-35)', async () => {
     vi.useFakeTimers();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
@@ -1307,8 +1306,7 @@ describe('model gateway streaming (handleGenerateTextStream)', () => {
         (e: unknown) => e,
       );
 
-      // 归一成 interactive：61s 时 60s 看门狗已触发 + 快速重试 → 第 2 次 fetch
-      //（合法 background 车道此刻仍是第 1 次——见上一用例）。
+      // 归一成 interactive：61s 时仍只有 1 次 fetch（无隐藏重试）。
       await vi.advanceTimersByTimeAsync(61_000);
       expect(fetchMock).toHaveBeenCalledTimes(1); // no second physical attempt without new native admission
       const laneWarns = warnSpy.mock.calls.filter((c) =>
@@ -1317,8 +1315,8 @@ describe('model gateway streaming (handleGenerateTextStream)', () => {
       expect(laneWarns).toHaveLength(1);
       expect(String(laneWarns[0][0])).toContain('backgrounds'); // 日志带原值可查
 
-      // 跑完第二窗（~121s）→ interactive 红线：超时直抛，无 background 回落。
-      await vi.advanceTimersByTimeAsync(65_000);
+      // 跑完 standard 180s 窗 → interactive 红线：超时直抛，无 background 回落。
+      await vi.advanceTimersByTimeAsync(125_000);
       const err = await rejection;
       expect(err).toBeInstanceOf(ProtocolTimeoutError);
 
@@ -1341,7 +1339,7 @@ describe('model gateway streaming (handleGenerateTextStream)', () => {
         },
         (e: unknown) => e,
       );
-      await vi.advanceTimersByTimeAsync(130_000);
+      await vi.advanceTimersByTimeAsync(185_000);
       await secondRejection;
       expect(
         warnSpy.mock.calls.filter((c) => String(c[0] ?? '').includes('not a valid GenerationLane')),

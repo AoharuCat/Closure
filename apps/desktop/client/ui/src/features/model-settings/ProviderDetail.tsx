@@ -1,5 +1,11 @@
 import { useId, useState } from 'react';
-import { isCliProtocol, isGoogleProtocol, type ProviderTag } from '@closure/shared-contracts';
+import {
+  DEFAULT_REQUEST_TIMEOUT_POLICY,
+  isCliProtocol,
+  isGoogleProtocol,
+  type ProviderTag,
+  type RequestTimeoutPolicy,
+} from '@closure/shared-contracts';
 import {
   Badge,
   Button,
@@ -31,6 +37,7 @@ import { ChatGPTConnectionSection } from './ChatGPTConnectionSection';
 import { DecisionConnectionSection } from './DecisionConnectionSection';
 import { GoogleConnectionSection } from './GoogleConnectionSection';
 import { ProviderModelList } from './ProviderModelList';
+import { RequestTimeoutField } from './RequestTimeoutField';
 import { CliConsentSection } from './CliConsentSection';
 import { CodexLoginSection } from './CodexLoginSection';
 import {
@@ -45,13 +52,20 @@ import { isKeylessLocalHttp, isStoredProviderApiKey } from './localLoopback';
 import { emptyModelDefaults, emptyModelPricing, type KeyDraft, type KeyDraftHeader } from './utils';
 type Props = {
   lib: ModelLibraryState & ModelLibraryActions;
+  requestTimeoutPolicy?: RequestTimeoutPolicy;
   /** 面包屑「模型」：返回列表（脏态确认由页面负责）。 */
   onBack: () => void;
   onSave: () => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
 /** 供应商详情子页：连接组 + 模型组 + 底部操作条；编辑先进草稿，保存落盘，删除即时生效。 */
-export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
+export function ProviderDetail({
+  lib,
+  requestTimeoutPolicy = DEFAULT_REQUEST_TIMEOUT_POLICY,
+  onBack,
+  onSave,
+  t,
+}: Props) {
   const dockRef = useProviderActionClearance();
   const { draft } = lib;
   const isNew = !lib.selectedKey;
@@ -81,7 +95,6 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
     apiKey: useId(),
     cli: useId(),
     config: useId(),
-    timeout: useId(),
     streaming: useId(),
     verifySsl: useId(),
     clientIdentity: useId(),
@@ -161,6 +174,31 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
   const identityOverridden = draft.customHeaders.some(
     (h) => h.name.trim().toLowerCase() === 'user-agent',
   );
+  const providerTagCard =
+    draft.protocol !== 'codex-cli' ? (
+      <SettingsCard
+        icon={<FluentIcon name="shield" />}
+        header={t('settings.providerTag')}
+        description={t('settings.providerTagDesc')}
+        layout="stacked"
+        action={
+          <RadioGroup
+            layout="horizontal"
+            aria-label={t('settings.providerTag')}
+            value={draft.providerTag ?? ''}
+            onChange={(_, data) =>
+              onChange({
+                providerTag: data.value ? (data.value as ProviderTag) : undefined,
+              })
+            }
+          >
+            <Radio value="" label={t('settings.providerTagNone')} />
+            <Radio value="low-moderation" label={t('settings.providerTagLowModeration')} />
+            <Radio value="unmoderated" label={t('settings.providerTagUnmoderated')} />
+          </RadioGroup>
+        }
+      />
+    ) : null;
   if (
     draft.protocol === 'codex-cli' &&
     draft.models.length > 0 &&
@@ -309,19 +347,11 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                   }
                 />
               ) : null}
-              <SettingsCard
-                header={t('settings.keyTimeoutSeconds')}
-                labelFor={ids.timeout}
-                action={
-                  <Input
-                    id={ids.timeout}
-                    className="provider-field provider-field--narrow"
-                    inputMode="numeric"
-                    value={draft.timeoutSeconds}
-                    placeholder="60"
-                    onChange={(e) => onChange({ timeoutSeconds: e.target.value })}
-                  />
-                }
+              <RequestTimeoutField
+                draft={draft}
+                onChange={onChange}
+                requestTimeoutPolicy={requestTimeoutPolicy}
+                t={t}
               />
               {draft.decision?.backend !== 'semif' || draft.verifySsl ? (
                 <SettingsCard
@@ -380,39 +410,30 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                 </Select>
               }
             />
-            {!isCli && draft.protocol !== 'codex-cli' ? (
-              <SettingsCard
-                icon={<FluentIcon name="shield" />}
-                header={t('settings.providerTag')}
-                description={t('settings.providerTagDesc')}
-                layout="stacked"
-                action={
-                  <RadioGroup
-                    layout="horizontal"
-                    aria-label={t('settings.providerTag')}
-                    value={draft.providerTag ?? ''}
-                    onChange={(_, data) =>
-                      onChange({
-                        providerTag: data.value ? (data.value as ProviderTag) : undefined,
-                      })
-                    }
-                  >
-                    <Radio value="" label={t('settings.providerTagNone')} />
-                    <Radio value="low-moderation" label={t('settings.providerTagLowModeration')} />
-                    <Radio value="unmoderated" label={t('settings.providerTagUnmoderated')} />
-                  </RadioGroup>
-                }
-              />
-            ) : null}
+            {!isCli ? providerTagCard : null}
             {draft.protocol === 'openai-chatgpt' ? (
-              <ChatGPTConnectionSection
+              <>
+                <ChatGPTConnectionSection
+                  draft={draft}
+                  onChange={onChange}
+                  onSyncCatalogModels={lib.syncChatGPTCatalogModels}
+                  t={t}
+                />
+                <RequestTimeoutField
+                  draft={draft}
+                  onChange={onChange}
+                  requestTimeoutPolicy={requestTimeoutPolicy}
+                  t={t}
+                  showIcon
+                />
+              </>
+            ) : isGoogleProtocol(draft.protocol) ? (
+              <GoogleConnectionSection
                 draft={draft}
                 onChange={onChange}
-                onSyncCatalogModels={lib.syncChatGPTCatalogModels}
+                requestTimeoutPolicy={requestTimeoutPolicy}
                 t={t}
               />
-            ) : isGoogleProtocol(draft.protocol) ? (
-              <GoogleConnectionSection draft={draft} onChange={onChange} t={t} />
             ) : isCli ? (
               <>
                 {draft.protocol === 'codex-cli' ? (
@@ -653,33 +674,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                     />
                   }
                 />
-                {draft.protocol !== 'codex-cli' ? (
-                  <SettingsCard
-                    icon={<FluentIcon name="shield" />}
-                    header={t('settings.providerTag')}
-                    description={t('settings.providerTagDesc')}
-                    layout="stacked"
-                    action={
-                      <RadioGroup
-                        layout="horizontal"
-                        aria-label={t('settings.providerTag')}
-                        value={draft.providerTag ?? ''}
-                        onChange={(_, data) =>
-                          onChange({
-                            providerTag: data.value ? (data.value as ProviderTag) : undefined,
-                          })
-                        }
-                      >
-                        <Radio value="" label={t('settings.providerTagNone')} />
-                        <Radio
-                          value="low-moderation"
-                          label={t('settings.providerTagLowModeration')}
-                        />
-                        <Radio value="unmoderated" label={t('settings.providerTagUnmoderated')} />
-                      </RadioGroup>
-                    }
-                  />
-                ) : null}
+                {providerTagCard}
                 {/* ToS 灰区风险备注——文案单源 settings.cliTosRiskNote。 */}
                 {draft.protocol === 'antigravity-cli' ? (
                   <SettingsCard
@@ -813,19 +808,11 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                       </Select>
                     }
                   />
-                  <SettingsCard
-                    header={t('settings.keyTimeoutSeconds')}
-                    labelFor={ids.timeout}
-                    action={
-                      <Input
-                        id={ids.timeout}
-                        className="provider-field provider-field--narrow"
-                        inputMode="numeric"
-                        value={draft.timeoutSeconds}
-                        placeholder="60"
-                        onChange={(e) => onChange({ timeoutSeconds: e.target.value })}
-                      />
-                    }
+                  <RequestTimeoutField
+                    draft={draft}
+                    onChange={onChange}
+                    requestTimeoutPolicy={requestTimeoutPolicy}
+                    t={t}
                   />
                   <SettingsCard
                     header={t('settings.keyStreamingDisabled')}

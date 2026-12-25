@@ -1,6 +1,28 @@
-import type { ContentBlock, PromptResponse, StopReason } from '@agentclientprotocol/sdk/unstable';
 import type { CliAssistantBatch, CliToolReply, GenerationUsage } from '@closure/shared-contracts';
+import type { ContentBlock, PromptResponse, StopReason } from '@agentclientprotocol/sdk/unstable';
 import type { ToolResultMessage } from '@earendil-works/pi-ai';
+import {
+  DEFAULT_ACP_POST_REASONING_IDLE_TIMEOUT_MS,
+  DEFAULT_ACP_POST_TEXT_IDLE_TIMEOUT_MS,
+  DEFAULT_ACP_PRE_TEXT_IDLE_TIMEOUT_MS,
+  DEFAULT_ACP_TERMINAL_PARK_TIMEOUT_MS,
+  MAX_ACP_POST_REASONING_IDLE_TIMEOUT_MS,
+  resolveAcpStreamIdleDefaults,
+  resolveAcpTurnTimeouts,
+  resolveIdleTimeoutMs,
+  resolvePostReasoningIdleTimeoutMs,
+} from './antigravityAcpTimeoutPolicy';
+export {
+  DEFAULT_ACP_POST_REASONING_IDLE_TIMEOUT_MS,
+  DEFAULT_ACP_POST_TEXT_IDLE_TIMEOUT_MS,
+  DEFAULT_ACP_PRE_TEXT_IDLE_TIMEOUT_MS,
+  DEFAULT_ACP_TERMINAL_PARK_TIMEOUT_MS,
+  MAX_ACP_POST_REASONING_IDLE_TIMEOUT_MS,
+  resolveAcpStreamIdleDefaults,
+  resolveAcpTurnTimeouts,
+  resolveIdleTimeoutMs,
+  resolvePostReasoningIdleTimeoutMs,
+};
 import {
   ACP_CHUNKED_REPLAY_CHUNK_SAFE_BYTES,
   AntigravityAcpInputTransferError,
@@ -26,11 +48,6 @@ import {
   type AcpWarmupProbePolicy,
 } from './antigravityAcpSilentPatterns';
 
-export const DEFAULT_ACP_PRE_TEXT_IDLE_TIMEOUT_MS = 180_000;
-export const DEFAULT_ACP_POST_REASONING_IDLE_TIMEOUT_MS = 360_000;
-export const MAX_ACP_POST_REASONING_IDLE_TIMEOUT_MS = 900_000;
-export const DEFAULT_ACP_POST_TEXT_IDLE_TIMEOUT_MS = 120_000;
-export const DEFAULT_ACP_TERMINAL_PARK_TIMEOUT_MS = 4_500;
 export const ACP_TERMINAL_TOOL_ACK_TEXT =
   'Delivered to author. Stop now without calling additional tools.';
 const ACP_TERMINAL_PARK_ACK_SYMBOL = Symbol('closure.cli.acp-terminal-park-ack');
@@ -126,28 +143,6 @@ export class AntigravityAcpContextResetError extends Error {
     super('cli-acp-native-compaction-required');
     this.name = 'AntigravityAcpContextResetError';
   }
-}
-export function resolveIdleTimeoutMs(
-  explicit: number | undefined,
-  envKey: string,
-  fallback: number,
-) {
-  if (typeof explicit === 'number' && Number.isFinite(explicit) && explicit > 0)
-    return Math.floor(explicit);
-  const parsed = Number(process.env[envKey]?.trim());
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
-}
-export function resolvePostReasoningIdleTimeoutMs(
-  explicit: number | undefined,
-  preTextMs: number,
-  explicitPre = false,
-): number {
-  const fb = explicitPre ? preTextMs : DEFAULT_ACP_POST_REASONING_IDLE_TIMEOUT_MS;
-  const raw = resolveIdleTimeoutMs(explicit, 'CLOSURE_ACP_POST_REASONING_IDLE_TIMEOUT_MS', fb);
-  return Math.min(
-    Math.max(raw, preTextMs),
-    Math.max(preTextMs, MAX_ACP_POST_REASONING_IDLE_TIMEOUT_MS),
-  );
 }
 const IMAGE_ARTIFACT_NESTED_KEYS =
   'screenshots,frames,overview,snapshot,webSnapshot,mediaObservation,artifacts,observation'.split(

@@ -40,6 +40,7 @@ import {
   isGoogleProtocol,
   isSafetyReasonToken,
   resolveGoogleThinkingConfig,
+  resolveRequestTimeoutBudget,
 } from '@closure/shared-contracts';
 import {
   classifyGenerationFailure,
@@ -53,7 +54,6 @@ import {
   ProtocolSchemaError,
   ProtocolTimeoutError,
   StreamInterruptedError,
-  streamWindowMs,
   truncateForLedger,
   usageToLedgerTokenFields,
 } from '@closure/model-protocols';
@@ -63,7 +63,7 @@ import { assertImageTargetKnown, resolveImageParts } from '../../ipc/agentImageP
 import { imageContentToGenerationPart } from './nativeGenerationTransport';
 import { PI_NATIVE_IMAGE_REFERENCE_MIME } from '@closure/shared-contracts';
 import { nativeToolImageDeliveries, nativeWireImageHashes } from './nativeToolImageDelivery';
-import { systemFetch } from '../../net/systemFetch';
+import { UNBOUNDED_SYSTEM_FETCH } from '../../net/llmSystemFetch';
 import { isLocalLoopbackProviderUrl } from '../../model/localRuntimeProbe';
 import type {
   TavernCarrierCallOptions,
@@ -870,22 +870,28 @@ async function runPiTextAttemptCore(
       }
     };
     const background = ctx.lane === 'background';
-    const firstWindowMs = streamWindowMs(resolved, ctx);
-    const chunkIdleMs = ctx.streamWatchdog?.idleTimeoutMs ?? DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS;
-    const terminalGraceMs = ctx.streamWatchdog?.terminalGraceMs ?? DEFAULT_STREAM_TERMINAL_GRACE_MS;
+    const timeoutBudget = resolveRequestTimeoutBudget({
+      policy: resolved.requestTimeoutPolicy,
+      timeoutSeconds: resolved.timeoutSeconds,
+      lane: background ? 'background' : 'interactive',
+    });
+    const initialTimerMs = streaming
+      ? timeoutBudget.firstEventMs
+      : timeoutBudget.backgroundTotalCeilingMs;
     let timer: ReturnType<typeof setTimeout> | undefined =
-      streaming || background
-        ? setTimeout(
-            () => {
-              timedOut = true;
-              activeTimeoutError = timeout;
-              controller.abort(timeout);
-            },
-            streaming ? firstWindowMs : 600_000,
-          )
+      (streaming || background) && initialTimerMs > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            activeTimeoutError = timeout;
+            controller.abort(timeout);
+          }, initialTimerMs)
         : undefined;
-    let idleTimer: ReturnType<typeof setTimeout> | undefined;
-    let terminalGraceTimer: ReturnType<typeof setTimeout> | undefined;
+    const chunkIdleMs = timeoutBudget.unlimited
+      ? 0
+      : (ctx.streamWatchdog?.idleTimeoutMs ??
+        Math.max(DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS, timeoutBudget.chunkIdleMs));
+    const terminalGraceMs = ctx.streamWatchdog?.terminalGraceMs ?? DEFAULT_STREAM_TERMINAL_GRACE_MS;
+    let idleTimer: ReturnType<typeof setTimeout> | undefined, terminalGraceTimer: typeof idleTimer;
     const resetIdleTimer = () => {
       if (!streaming || chunkIdleMs <= 0 || graceFinalized) return;
       if (idleTimer !== undefined) clearTimeout(idleTimer);
@@ -895,20 +901,11 @@ async function runPiTextAttemptCore(
         controller.abort(idleTimeout);
       }, chunkIdleMs);
     };
-    const isSafetyFinishReason = (reason: string | undefined): boolean => {
-      if (!reason) return false;
-      const lower = reason.trim().toLowerCase();
-      return isSafetyReasonToken(reason) || lower === 'recitation';
-    };
+    const isSafetyFinishReason = (r: string | undefined) =>
+      !!r && (isSafetyReasonToken(r) || r.trim().toLowerCase() === 'recitation');
     const armTerminalGraceTimer = () => {
-      if (
-        !streaming ||
-        terminalGraceMs <= 0 ||
-        terminalGraceTimer !== undefined ||
-        graceFinalized ||
-        isSafetyFinishReason(observed.finishReason())
-      )
-        return;
+      const skip = !streaming || terminalGraceMs <= 0 || terminalGraceTimer !== undefined;
+      if (skip || graceFinalized || isSafetyFinishReason(observed.finishReason())) return;
       terminalGraceTimer = setTimeout(() => {
         graceFinalized = true;
         clearTimeout(idleTimer);
@@ -917,14 +914,14 @@ async function runPiTextAttemptCore(
       }, terminalGraceMs);
     };
     const totalTimer =
-      streaming && background
+      streaming && background && timeoutBudget.backgroundTotalCeilingMs > 0
         ? setTimeout(() => {
             timedOut = true;
             activeTimeoutError = new ProtocolTimeoutError(
               'Pi text stream exceeded its total ceiling',
             );
             controller.abort(activeTimeoutError);
-          }, 600_000)
+          }, timeoutBudget.backgroundTotalCeilingMs)
         : undefined;
     const useful = () => {
       if (!produced) {
@@ -1010,7 +1007,8 @@ async function runPiTextAttemptCore(
           resolved.verifySsl === true
             ? resolveEffectiveDispatcherForUrl(targetUrlStr, getInsecureDispatcher())
             : undefined;
-        const defaultFetch = insecureDispatcher !== undefined ? globalThis.fetch : systemFetch;
+        const defaultFetch =
+          insecureDispatcher !== undefined ? globalThis.fetch : UNBOUNDED_SYSTEM_FETCH;
         let sanitizedHeaders = init?.headers;
         if (keylessLocal && sanitizedHeaders !== undefined) {
           const cleaned = new Headers(sanitizedHeaders);
@@ -1113,11 +1111,7 @@ async function runPiTextAttemptCore(
           : {}),
         ...(googleSdkThinking !== undefined ? { thinking: googleSdkThinking } : {}),
         maxRetries: 0,
-        timeoutMs: streaming
-          ? background
-            ? Math.min(firstWindowMs, 600_000)
-            : firstWindowMs
-          : 600_000,
+        timeoutMs: streaming ? timeoutBudget.sdkStreamTimeoutMs : timeoutBudget.sdkJsonTimeoutMs,
         cacheRetention: request.cacheControl === true ? ('short' as const) : ('none' as const),
         sessionId: request.sessionKey ?? request.sessionId,
         maxTokens: cap,

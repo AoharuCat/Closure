@@ -1,4 +1,9 @@
-import { isCliProtocol, isGoogleProtocol } from '@closure/shared-contracts';
+import {
+  resolveRequestTimeoutBudget,
+  isCliProtocol,
+  isGoogleProtocol,
+} from '@closure/shared-contracts';
+import { signalWithCeiling } from './requestTimeoutPolicyStore';
 import { randomUUID } from 'node:crypto';
 import { registerGuardedIpc } from '../security/guardedIpc';
 import type {
@@ -184,36 +189,7 @@ export function registerModelGatewayIpc() {
     },
   });
 }
-// Non-streaming background ceiling (mirrors model-protocols BACKGROUND_FALLBACK_TOTAL_TIMEOUT_MS).
-const BACKGROUND_NONSTREAM_CEILING_MS = 600_000;
-function signalWithCeiling(outer: AbortSignal | undefined, ms: number): AbortSignal {
-  const controller = new AbortController();
-  const fire = () => {
-    controller.abort(
-      new DOMException(
-        'background non-streaming generation exceeded its total ceiling',
-        'TimeoutError',
-      ),
-    );
-  };
-  const timer = setTimeout(fire, ms);
-  (timer as { unref?: () => void }).unref?.();
-  if (outer === undefined) return controller.signal;
-  if (outer.aborted) {
-    clearTimeout(timer);
-    controller.abort(outer.reason);
-    return controller.signal;
-  }
-  outer.addEventListener(
-    'abort',
-    () => {
-      clearTimeout(timer);
-      controller.abort(outer.reason);
-    },
-    { once: true },
-  );
-  return controller.signal;
-}
+// Non-streaming background ceiling uses `resolveRequestTimeoutBudget` (standard default: 1200s).
 let invalidLaneWarned = false;
 function normalizeRequestLane(raw: unknown): GenerationLane | undefined {
   const parsed = generationLaneSchema.optional().safeParse(raw);
@@ -534,14 +510,22 @@ async function executeNonStreamingAttempt(
   if (lane !== 'background') {
     return generatePiTextAttempt(resolved, request, { ...sharedCtx, signal });
   }
-  const ceilingSignal = signalWithCeiling(signal, BACKGROUND_NONSTREAM_CEILING_MS);
+  const ceilingMs = resolveRequestTimeoutBudget({
+    policy: resolved.requestTimeoutPolicy,
+    timeoutSeconds: resolved.timeoutSeconds,
+    lane: 'background',
+  }).backgroundTotalCeilingMs;
+  if (ceilingMs <= 0) {
+    return generatePiTextAttempt(resolved, request, { ...sharedCtx, signal });
+  }
+  const ceilingSignal = signalWithCeiling(signal, ceilingMs);
   try {
     return await generatePiTextAttempt(resolved, request, { ...sharedCtx, signal: ceilingSignal });
   } catch (err) {
     if (signal?.aborted) throw err;
     if (ceilingSignal.aborted) {
       throw new ProtocolTimeoutError(
-        `background non-streaming generation exceeded its ${BACKGROUND_NONSTREAM_CEILING_MS / 1_000}s total ceiling`,
+        `background non-streaming generation exceeded its ${ceilingMs / 1_000}s total ceiling`,
       );
     }
     throw err;

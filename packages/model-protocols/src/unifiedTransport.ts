@@ -1,11 +1,12 @@
 import { Agent as HttpAgent } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
 import { Agent as UndiciAgent } from 'undici';
-import type {
-  GenerationUsage,
-  ModelProtocol,
-  ResolvedModel,
-  ThinkingControl,
+import {
+  resolveRequestTimeoutBudget,
+  type GenerationUsage,
+  type ModelProtocol,
+  type ResolvedModel,
+  type ThinkingControl,
 } from '@closure/shared-contracts';
 import { ProtocolCapabilityError, ProtocolHttpError } from './errors';
 import { normalizeBaseUrl } from './http';
@@ -40,11 +41,7 @@ export const UNIFIED_PROTOCOLS: readonly UnifiedProtocol[] = Object.freeze([
   'google-vertex',
 ]);
 
-/**
- * LIFO + 8s freeSocketTimeout Keep-Alive pool settings.
- * Eliminates stale-socket `-1s Socket Hang Up` against reverse proxies / CDNs whose idle
- * timeout is typically 10–15s by preferring hot connections (LIFO) and closing idle sockets at 8s.
- */
+/** LIFO + 8s idle Keep-Alive pool settings to avoid stale-socket hang ups behind proxies/CDNs. */
 export const UNIFIED_KEEP_ALIVE_POOL_CONFIG = Object.freeze({
   scheduling: 'lifo' as const,
   freeSocketTimeout: 8_000,
@@ -182,6 +179,8 @@ export function createLifoKeepAliveAgent(options: KeepAlivePoolOptions = {}): Un
     new UndiciAgent({
       keepAliveTimeout: timeout,
       keepAliveMaxTimeout: timeout,
+      headersTimeout: 0,
+      bodyTimeout: 0,
       pipelining: UNIFIED_KEEP_ALIVE_POOL_CONFIG.pipelining,
       ...(options.connections !== undefined ? { connections: options.connections } : {}),
       ...(Object.keys(connect).length > 0 ? { connect } : {}),
@@ -701,14 +700,7 @@ async function* streamViaPiAiDriver(input: {
   };
 }
 
-/**
- * Single unified model transport for Closure 0.5.0:
- * - Thinly wraps `@earendil-works/pi-ai@1.6.0` (when registered) or built-in SSE across all 4 protocols
- * - LIFO + `freeSocketTimeout: 8000` Keep-Alive pool
- * - `developer` -> `system` pre-first-packet auto-probe downgrade & cache
- * - Weak-engine outbound portable tool schema sanitization (clone-only)
- * - 3-state stream error classifier + `withPolicyStreamRetry` 0-chunk-only retry invariant
- */
+/** Single unified model transport for Closure 0.5.0 (pi-ai driver or built-in SSE across 4 protocols). */
 export class UnifiedModelTransport {
   private readonly baseFetch: typeof globalThis.fetch;
   private readonly drivers: PiAiDriverRegistry;
@@ -745,6 +737,11 @@ export class UnifiedModelTransport {
       ? { ...request.retryPolicy, signal: request.signal ?? request.retryPolicy.signal }
       : { ...this.defaultRetryPolicy, signal: request.signal };
 
+    const timeoutBudget = resolveRequestTimeoutBudget({
+      policy: request.model.requestTimeoutPolicy,
+      timeoutSeconds: request.model.timeoutSeconds,
+    });
+
     const runAttempt = (
       messages: readonly UnifiedMessage[],
       attempt: number,
@@ -769,6 +766,8 @@ export class UnifiedModelTransport {
             fetchFn,
             attempt,
             downgradedDeveloperRole: downgraded,
+            firstByteTimeoutMs: timeoutBudget.firstEventMs,
+            chunkIdleTimeoutMs: timeoutBudget.chunkIdleMs,
           });
 
     const { developerCache } = this;
