@@ -392,7 +392,7 @@ describe('chapterReviewSlice — reviewAcceptFinal（W5 终稿 accept slice 化�
     expect(pendingPatchSpy).not.toHaveBeenCalled();
     const toastText = String(toastSpy.mock.calls[0][0]);
     expect(toastText).toContain('第八章');
-    expect(toastText).toContain('chapters/');
+    expect(toastText).toContain('Final draft saved:');
   });
 
   it('completed + chapter_accept 未直落 → envelope 进 setPendingPatch（chapter_candidate）+ 待审阅文案', async () => {
@@ -622,7 +622,7 @@ describe('chapterReviewSlice — CR-3/CR-13/CR-8（escalate 失效 + fallback �
     expect(pendingPatchSpy).not.toHaveBeenCalled();
     expect(toastSpy).toHaveBeenCalledTimes(1);
     // store locale = en-US（文件级 fixture）——断言英文文案关键片段。
-    expect(String(toastSpy.mock.calls[0][0])).toContain('no chapter candidate');
+    expect(String(toastSpy.mock.calls[0][0])).toContain('no candidate or save confirmation');
   });
 
   it('CR-5：reviewAcceptFinal 第三参 feedback → IPC action=accept 载荷透传；缺省不带字段', async () => {
@@ -1082,7 +1082,7 @@ describe('chapterReviewSlice — #93 P0-2/P0-3 resume 终态 chapter_accept enve
     await useTestStore.getState().reviewContinue();
 
     expect(pendingPatchSpy).toHaveBeenCalledTimes(1);
-    expect(String(toastSpy.mock.calls[0][0])).toContain('decision required');
+    expect(String(toastSpy.mock.calls[0][0])).toContain('review needed');
   });
 
   it('completed + chapterPersisted（auto 档 shell 已直落）→ 不 stage（防双写）+ 落盘 toast', async () => {
@@ -1101,7 +1101,7 @@ describe('chapterReviewSlice — #93 P0-2/P0-3 resume 终态 chapter_accept enve
     expect(pendingPatchSpy).not.toHaveBeenCalled();
     const toastText = String(toastSpy.mock.calls[0][0]);
     expect(toastText).toContain('Chapter complete');
-    expect(toastText).toContain('saved directly');
+    expect(toastText).toContain('saved automatically');
   });
 
   it('completed + accept 路由但无 envelope（章映射失败 skip）→ 不 stage + error toast 透传 errors（不静默）', async () => {
@@ -1279,8 +1279,8 @@ describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (loc
       name: 'candidate awaiting review',
       summary: { chapter_accept: candidate, draftTitle: 'Harbor', draftWordCount: 2800 },
       english:
-        'Chapter complete: "Harbor" (2800 characters) — chapter candidate pending review before saving',
-      chinese: '写章完成：《Harbor》（2800 字）——章节候选待审阅后落盘',
+        'Chapter complete: "Harbor" (2800 characters) — candidate pending review before saving',
+      chinese: '写章完成：《Harbor》（2800 字）——章节候选待审阅后保存',
       patchCount: 1,
     },
     {
@@ -1290,8 +1290,8 @@ describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (loc
         routeDecision: { decision: 'escalate_user', reason: 'review' },
       },
       english:
-        'Chapter complete: chapter ch_001 — decision required: accept the review card as canon or reject for revision',
-      chinese: '写章完成：章节 ch_001——灰区裁决：审阅卡 accept=接受为真相 / reject=改稿',
+        'Chapter complete: chapter ch_001 — review needed: accept to save, or reject to revise',
+      chinese: '写章完成：章节 ch_001——需人工确认：审阅卡接受即保存，拒绝则改稿',
       patchCount: 1,
     },
     {
@@ -1302,9 +1302,8 @@ describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (loc
         draftTitle: 'Harbor',
         draftWordCount: 2800,
       },
-      english:
-        'Chapter complete: "Harbor" (2800 characters) — saved directly to chapters/ (automatic mode)',
-      chinese: '写章完成：《Harbor》（2800 字）——已直接落盘 chapters/（全自动档）',
+      english: 'Chapter complete: "Harbor" (2800 characters) — saved automatically',
+      chinese: '写章完成：《Harbor》（2800 字）——已自动保存（全自动档）',
       patchCount: 0,
     },
     {
@@ -1333,8 +1332,8 @@ describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (loc
           ],
         },
       },
-      english: 'Story updates (Original note): 1 setting patches pending review',
-      chinese: '正文反哺（Original note）：1 个设定补丁待审阅',
+      english: 'Setting sync (Original note): 1 update(s) pending review',
+      chinese: '设定同步（Original note）：1 处待审阅',
       patchCount: 1,
     },
     {
@@ -1342,8 +1341,8 @@ describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (loc
       summary: {
         storySyncLanded: { note: 'Original note', fields: ['world_setting', 'asset_cards'] },
       },
-      english: 'Story updates (Original note): world_setting, asset_cards saved automatically',
-      chinese: '正文反哺（Original note）：world_setting、asset_cards 已自动落盘',
+      english: 'Setting sync (Original note): world_setting, asset_cards saved automatically',
+      chinese: '设定同步（Original note）：world_setting、asset_cards 已自动保存',
       patchCount: 0,
     },
   ];

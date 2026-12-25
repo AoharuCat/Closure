@@ -395,7 +395,7 @@ deepInquiryPanorama:
   tabs:
     coverage: "语义盲区审计"
   header:
-    title: "活体缺口树全景"
+    title: "待补设定全景"
     depthProgress: "第 {current}/{max} 层"
     nodeProgress: "已完成 {done}/{total} 节点"
     awaitingBadge: "待拍板 {count}"
@@ -527,7 +527,7 @@ deepInquiryPanorama:
     severity_medium: "中风险"
     severity_low: "低风险"
     emptyAuditTitle: "尚无语义盲区审计报告"
-    emptyAuditDesc: "深度推演推进并生成活体缺口树后，将基于真实节点闭环与隐含前提分析呈现语义审计，不再使用静态估算分。"
+    emptyAuditDesc: "深度推演推进并生成待补设定清单后，将基于真实节点闭环与隐含前提分析呈现语义审计，不再使用静态估算分。"
     launcherPendingDesc: "启动深度推演后，将自动基于真实缺口树节点闭环率与隐含前提症候生成语义覆盖审计。"
     pullBlindSpotPrompt: "语义盲区审计提示在「{dimension}」存在待补盲区：{blindSpot}。请帮我展开对话深挖并给出落地设定建议。"
     pullSymptomPrompt: "隐含前提审计发现一项风险前提：「{premise}」（风险：{risk}）。建议追问：{probe}。请带领我一起拆解。"

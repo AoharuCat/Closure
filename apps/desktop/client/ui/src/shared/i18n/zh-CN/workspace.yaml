@@ -529,7 +529,7 @@ safeDelete:
     archive_instead_of_delete: "目标设定已在正文/分镜中被引用或处于锁定状态，建议归档为废弃保留历史一致性，避免直接物理删除破坏叙事连贯性。"
     rollback_latest_keep_episode: "当前章为末章，推荐「回滚末章并保留集纲槽位」以便重生成；若无需该集规划，可选用连同集纲一起回滚。"
     intermediate_clear_keep_numbering: "删除中间章节会影响后续章节序号与正文引用，推荐清空本章正文并保留编号槽位以便重稿。"
-    reassign_episodes_before_remove_volume: "卷下已有落盘正文章节，建议先将对应集纲重分配至保留卷，再移除空卷。"
+    reassign_episodes_before_remove_volume: "卷下已有已保存正文章节，建议先将对应集纲重分配至保留卷，再移除空卷。"
     abandon_or_pause_promise: "该伏笔已在已写正文中埋设，建议改为「已放弃」或「暂缓」以保留追溯记录。"
     supersede_story_decision: "建议将已确认的创作决策标记为「已被取代」，而非直接物理删除。"
   trashSummary:

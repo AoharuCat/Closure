@@ -120,7 +120,7 @@ modelRoles:
   enhancedTrackAllAgesTitle: 全年齡 / 公開正文
   enhancedTrackR18Title: R18 / 解限番外
   enhancedTrackAllAgesDesc: 適用於純全年齡作品及雙軌作品的公開正文，預設「無審查模型直出」，僅於遇安全拒答時自動兜底，不觸發 R18 直觸，工作台膠囊維持中性「增強：待命」。
-  enhancedTrackR18Desc: 適用於 R18 作品及雙軌作品的解限番外，預設「酒館預設與外掛相容」並開啟 R18 標籤直觸與落盤後自動分級快取；可在「無審查直出 / 酒館預設 / 嚴格達標」間獨立切換，絕不影響全年齡與公開正文。
+  enhancedTrackR18Desc: 適用於 R18 作品及雙軌作品的解限番外，預設「酒館預設與外掛相容」並開啟 R18 標籤直觸與儲存後自動分級快取；可在「無審查直出 / 酒館預設 / 嚴格達標」間獨立切換，絕不影響全年齡與公開正文。
   enhancedTrackCurrentProjectBadge: 目前作品
   enhancedTrackCurrentMainlineBadge: 目前·正文
   enhancedTrackCurrentExtraBadge: 目前·番外

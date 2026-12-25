@@ -83,11 +83,11 @@ export const writeChapterParams = z.object({
   enforceReadinessValve: z
     .boolean()
     .optional()
-    .describe('可选：显式强制启用完整五维写前总阀门（PreWriteReadinessValve）'),
+    .describe('可选：显式强制启用完整五维开写前检查（PreWriteReadinessValve）'),
   skipReadinessValve: z
     .boolean()
     .optional()
-    .describe('可选：显式豁免扩展写前总阀门（AI 首次传 true 须经二次确认挑战）'),
+    .describe('可选：显式豁免扩展开写前检查（AI 首次传 true 须经二次确认挑战）'),
   skipReadinessConfirmToken: z
     .string()
     .min(1)

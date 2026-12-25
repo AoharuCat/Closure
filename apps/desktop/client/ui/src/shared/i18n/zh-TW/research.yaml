@@ -388,7 +388,7 @@ deepInquiryPanorama:
   tabs:
     coverage: "語義盲區審計"
   header:
-    title: "活體缺口樹全景"
+    title: "待補設定全景"
     depthProgress: "第 {current}/{max} 層"
     nodeProgress: "已完成 {done}/{total} 節點"
     awaitingBadge: "待拍板 {count}"
@@ -520,7 +520,7 @@ deepInquiryPanorama:
     severity_medium: "中風險"
     severity_low: "低風險"
     emptyAuditTitle: "尚無語義盲區審計報告"
-    emptyAuditDesc: "深度推演推進並產生活體缺口樹後，將依真實節點閉環與隱含前提分析呈現語義審計，不再使用靜態估算分。"
+    emptyAuditDesc: "深度推演推進並產生待補設定清單後，將依真實節點閉環與隱含前提分析呈現語義審計，不再使用靜態估算分。"
     launcherPendingDesc: "啟動深度推演後，將自動依真實缺口樹節點閉環率與隱含前提症候產生語義覆蓋審計。"
     pullBlindSpotPrompt: "語義盲區審計提示在「{dimension}」存在待補盲區：{blindSpot}。請幫我展開對話深挖並給出落地設定建議。"
     pullSymptomPrompt: "隱含前提審計發現一項風險前提：「{premise}」（風險：{risk}）。建議追問：{probe}。請帶領我一起拆解。"

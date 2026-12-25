@@ -1363,7 +1363,7 @@ lint:
   errorEngine: "lint 规则库装载失败，请重试或重装应用。"
   errorInvalidPatches: "修复补丁载荷无效，请重新扫描后再试。"
   errorOperation: "操作失败：{reason}"
-  flushFailed: "未保存正文落盘失败，已中止应用修复以防覆盖最新输入：{reason}"
+  flushFailed: "未保存正文写入失败，已中止应用修复以防覆盖最新输入：{reason}"
 
 # ── authorCalendar ──
 authorCalendar:

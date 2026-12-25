@@ -169,7 +169,7 @@ describe('controlled enhanced runtime author actions', () => {
     );
     expect(screen.getByTestId('enhanced-goal-verdict')).toHaveTextContent('Goal completed');
     expect(screen.getByTestId('enhanced-original-workflow-notice')).toHaveTextContent(
-      'Current goal is completed and confirmed; follow-up steps in the original workflow await continuation (the completed goal will not be re-run).',
+      'Current goal is completed and saved; remaining steps in the original workflow are waiting to continue (the completed goal will not run again).',
     );
     expect(screen.queryByRole('button', { name: /continue|cancel/i })).toBeNull();
     expect(screen.queryByTestId('enhanced-goal-budget')).toBeNull();
@@ -205,7 +205,7 @@ describe('controlled enhanced runtime author actions', () => {
     );
     expect(screen.getByTestId('enhanced-goal-verdict')).toHaveTextContent('已完成目标');
     expect(screen.getByTestId('enhanced-original-workflow-notice')).toHaveTextContent(
-      '当前目标已完成并确认落盘，原流程后续步骤待继续完成（不会重跑已完成的目标）。',
+      '当前目标已完成并确认保存，原流程后续步骤待继续完成（不会重跑已完成的目标）。',
     );
     expect(screen.getByRole('button', { name: '正在继续…', exact: true })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /取消|cancel/i })).toBeNull();
@@ -506,7 +506,7 @@ describe('stage neutrality, binary verdicts, reasonCode mapping, and missing-rat
         locale="zh-CN"
       />,
     );
-    expect(strip).toHaveTextContent('正在结构化验证（TVD）');
+    expect(strip).toHaveTextContent('正在进行严格校验');
     expect(strip).not.toHaveTextContent(/9|#9|第\s*9/);
   });
 
@@ -571,7 +571,7 @@ describe('stage neutrality, binary verdicts, reasonCode mapping, and missing-rat
     expect(zhStrip).toHaveTextContent('未通过增强验证');
     expect(zhStrip).not.toHaveTextContent('已暂停 · 等待继续');
     expect(screen.getByTestId('enhanced-goal-verdict')).toHaveTextContent('未完成目标 · 需重来');
-    expect(zhStrip).toHaveTextContent('本次写入已落盘，但尚未达成原定目标');
+    expect(zhStrip).toHaveTextContent('本次写入已保存，但尚未达成原定目标');
     // Non-budget failure hides budget/Token/held ledger in card body (primary-cause-first contract)
     expect(screen.queryByTestId('enhanced-goal-budget')).toBeNull();
     expect(within(zhStrip).queryByRole('button')).toBeNull();
@@ -592,7 +592,7 @@ describe('stage neutrality, binary verdicts, reasonCode mapping, and missing-rat
       'Goal incomplete · Retry required',
     );
     expect(enStrip).toHaveTextContent(
-      'Confirmed changes were saved, but the original goal was not yet fulfilled',
+      'Changes were saved, but the original goal was not yet fulfilled',
     );
     expect(screen.queryByTestId('enhanced-goal-budget')).toBeNull();
     expect(within(enStrip).queryByRole('button')).toBeNull();
