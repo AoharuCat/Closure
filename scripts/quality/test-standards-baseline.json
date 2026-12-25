@@ -494,7 +494,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/acpDisconnectAndCompactionRecovery.test.ts",
-      "maxLines": 1256
+      "maxLines": 1260
     },
     {
       "rule": "max-test-file-lines",

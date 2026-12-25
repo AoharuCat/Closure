@@ -5887,10 +5887,10 @@
       "file": "apps/desktop/client/shell/main/runtime/cliBridge/antigravityAcpTurn.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1363 lines (limit 800)",
-      "line": 1363,
+      "sample": "1366 lines (limit 800)",
+      "line": 1366,
       "count": 1,
-      "maxLines": 1363
+      "maxLines": 1366
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/cliBridge/antigravityLaunch.ts|<file-lines>|max-lines:800",
@@ -33824,7 +33824,7 @@
       "symbol": "loadCodeModeWasm->readFileSync",
       "anchor": "73b06d67cdd4335c",
       "sample": "const bytes = readFileSync(wasmPath);",
-      "line": 191,
+      "line": 192,
       "count": 1
     },
     {

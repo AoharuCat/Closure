@@ -62,6 +62,7 @@ const SKIP_DIRS = new Set([
   '.git',
   '.turbo',
   '.vite',
+  '.wrangler',
   '.trellis',
   'tmp-profiles',
   'NovelAIPromptStudio',

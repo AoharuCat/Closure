@@ -44,6 +44,7 @@ const IGNORED_DIRS = new Set([
   'release',
   '.git',
   '.turbo',
+  '.wrangler',
   'coverage',
   '__pycache__',
 ]);
