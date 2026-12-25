@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import {
   WORKSPACE_DIRECTORY_NAME,
   episodeOutlinesSchema,
@@ -20,6 +19,10 @@ import { executeChainToolCall } from '../../gateway';
 import { logger } from '../../logger';
 import { backfillWorldState, type BackfillInput } from '../../nodes/world-state-backfill';
 import { type WorldWriter } from '../../nodes/world-extractor-node';
+import {
+  ProjectYamlReadError,
+  readProjectDocumentAssembled,
+} from '../../tool/readShardedProjectYaml';
 import { registry } from '../../tool/registry';
 import {
   assignmentFallbackChain,
@@ -39,30 +42,26 @@ export const runBackfillImpl = (ctx: WorkflowRuntimeContext): WorkflowRuntime['r
     if (!session) return { ok: false, reason: 'session not found' };
     const projectPath = session.projectPath;
 
-    let raw: string;
+    let obj: Record<string, unknown>;
     try {
-      raw = await readFile(path.join(projectPath, 'project.yaml'), 'utf8');
+      obj = await readProjectDocumentAssembled(projectPath);
     } catch (err) {
+      if (err instanceof ProjectYamlReadError && err.kind === 'non_object') {
+        return { ok: false, reason: 'project.yaml 内容无效' };
+      }
+      if (err instanceof ProjectYamlReadError && err.kind === 'malformed_yaml') {
+        logger.warn(
+          { err: err instanceof Error ? err.message : String(err), projectPath },
+          'runBackfill: project.yaml malformed yaml',
+        );
+        return { ok: false, reason: 'project.yaml 格式损坏' };
+      }
       logger.warn(
         { err: err instanceof Error ? err.message : String(err), projectPath },
         'runBackfill: project.yaml unreadable',
       );
       return { ok: false, reason: 'project.yaml 不可读' };
     }
-    let parsed: unknown;
-    try {
-      parsed = yaml.parse(raw.charCodeAt(0) === YAML_BOM ? raw.slice(1) : raw);
-    } catch (err) {
-      logger.warn(
-        { err: err instanceof Error ? err.message : String(err), projectPath },
-        'runBackfill: project.yaml malformed yaml',
-      );
-      return { ok: false, reason: 'project.yaml 格式损坏' };
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, reason: 'project.yaml 内容无效' };
-    }
-    const obj = parsed as Record<string, unknown>;
 
     const episodeOutlinesParse = episodeOutlinesSchema.safeParse(obj.episode_outlines);
     const episodeOutlines = episodeOutlinesParse.success

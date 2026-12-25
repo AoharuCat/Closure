@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { logger } from '../../logger';
 import { resolveClosureConfigDir } from '../closureUserDirs';
 import { getDefaultRunStateStore, RunStateStore } from '../runState';
@@ -33,7 +31,10 @@ import {
   countCharacterCards,
   findSettingCoverageGaps,
 } from '@closure/shared-contracts/agent-tools';
-import * as yaml from 'yaml';
+import {
+  ProjectYamlReadError,
+  readProjectDocumentAssembled,
+} from '../../tool/readShardedProjectYaml';
 import { resolveEpisodeId } from '../../nodes/chapter-nodes';
 import { MAX_BG_AUTO_RESUME_ATTEMPTS, type SessionState } from '../../types';
 import { projectAssetCardSummaries } from '../researchRecommendation';
@@ -42,7 +43,6 @@ import {
   resolveProjectAllowAdult,
 } from '../../context/sharedStoryContext';
 import { getBgTaskRegistry } from '../bgTasks';
-import { YAML_BOM } from './eventsAndGuards';
 import type {
   ArcCoverageLeaderInfo,
   BgPendingResultInfo,
@@ -53,23 +53,16 @@ import type {
 } from './types/runtimeOptionsAndLeaderTypes';
 
 export async function readProjectYamlOnce(projectPath: string): Promise<ProjectYamlReadResult> {
-  let raw: string;
   try {
-    raw = await readFile(path.join(projectPath, 'project.yaml'), 'utf8');
+    return { kind: 'ok', doc: await readProjectDocumentAssembled(projectPath) };
   } catch (err) {
+    if (err instanceof ProjectYamlReadError) {
+      if (err.kind === 'malformed_yaml') return { kind: 'malformed_yaml', err };
+      if (err.kind === 'non_object') return { kind: 'non_object' };
+      return { kind: 'unreadable', err: err.cause ?? err };
+    }
     return { kind: 'unreadable', err };
   }
-  const bomStripped = raw.charCodeAt(0) === YAML_BOM ? raw.slice(1) : raw;
-  let parsed: unknown;
-  try {
-    parsed = yaml.parse(bomStripped);
-  } catch (err) {
-    return { kind: 'malformed_yaml', err };
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { kind: 'non_object' };
-  }
-  return { kind: 'ok', doc: parsed as Record<string, unknown> };
 }
 
 export function unwrapProjectYamlForLeader(

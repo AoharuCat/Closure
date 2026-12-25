@@ -1,6 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import * as yaml from 'yaml';
 import { z } from 'zod';
 import {
   emotionCurveSchema,
@@ -24,6 +21,7 @@ import {
 } from '@closure/shared-contracts';
 import { evaluatePreWriteReadinessValve } from '@closure/shared-contracts/agent-tools';
 import { transformForeshadowToPromise } from '@closure/shared-contracts/server';
+import { ProjectYamlReadError, readProjectDocumentAssembled } from './readShardedProjectYaml';
 import { defineTool } from './define';
 import { logger } from '../logger';
 import { SHELL_EFFECT_EVIDENCE_ADAPTER, type ToolContext } from '../types';
@@ -108,8 +106,6 @@ export { resolveBatchEnhancedSafetyFallback, type BatchEnhancedSafetyFallbackHin
 
 // Leader-driven batch tools (scene ordering, weight signals, progress state).
 
-const BOM_CHAR_CODE = 0xfeff;
-
 type LandableChapter = LandableBatchChapter;
 
 /** episode_outlines 完整条目（信号汇编丰富度计数需全字段；groupScenesByChapter 消费其 id/index 子集）。 */
@@ -128,31 +124,20 @@ interface BatchProjectInput {
 }
 
 async function loadBatchProjectInput(projectPath: string): Promise<BatchProjectInput | null> {
-  const filePath = path.join(projectPath, 'project.yaml');
-  let raw: string;
+  let obj: Record<string, unknown>;
   try {
-    raw = await readFile(filePath, 'utf8');
+    obj = await readProjectDocumentAssembled(projectPath);
   } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath },
-      'batch tools: project.yaml unreadable',
-    );
+    if (err instanceof ProjectYamlReadError && err.kind === 'non_object' && !err.isShardError) {
+      return null;
+    }
+    const msg =
+      err instanceof ProjectYamlReadError && err.kind === 'malformed_yaml'
+        ? 'batch tools: project.yaml malformed yaml'
+        : 'batch tools: project.yaml unreadable';
+    logger.warn({ err: err instanceof Error ? err.message : String(err), projectPath }, msg);
     return null;
   }
-  const bomStripped = raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw;
-  let parsed: unknown;
-  try {
-    // Match project YAML 1.2 scalars: persisted generated_at stays a string, while bool/number retain their types.
-    parsed = yaml.parse(bomStripped, { schema: 'core' });
-  } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath },
-      'batch tools: project.yaml malformed yaml',
-    );
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const obj = parsed as Record<string, unknown>;
 
   // scene_graph：safeParse 降级 undefined（graceful，非崩）。
   let sceneGraph: SceneGraph | undefined;

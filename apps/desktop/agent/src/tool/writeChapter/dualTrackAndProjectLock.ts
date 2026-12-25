@@ -1,9 +1,8 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { foldPathForDenyOrKey, type BookDistributionProfile } from '@closure/shared-contracts';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { withProjectPersistenceAdmission } from '../../agent/persistence';
+import { updateProjectShardRecordSync } from '../readShardedProjectYaml';
 import { logger } from '../../logger';
 import {
   extractChapterRuleOverrides,
@@ -207,25 +206,27 @@ export async function persistCandidateTitlesToProjectYaml(
   if (!existsSync(yamlPath)) return;
 
   const runWrite = async (): Promise<void> => {
-    const rawText = readFileSync(yamlPath, 'utf-8');
-    const parsed = yaml.parse(rawText);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-    const doc = parsed as Record<string, unknown>;
-    const novel = doc.novel as Record<string, unknown> | undefined;
-    if (!novel || !Array.isArray(novel.chapters)) return;
-    const matched = novel.chapters.find(
-      (ch) => ch && typeof ch === 'object' && (ch as Record<string, unknown>).id === cleanId,
-    ) as Record<string, unknown> | undefined;
-    if (!matched) return;
-    if (
-      Array.isArray(matched.candidate_titles) &&
-      JSON.stringify(matched.candidate_titles) === JSON.stringify(cleanCandidates)
-    ) {
-      return;
-    }
-    matched.candidate_titles = cleanCandidates;
-    const serialized = yaml.stringify(doc, { lineWidth: 120, aliasDuplicateObjects: false });
-    atomicWriteFileSync(yamlPath, serialized, 'utf-8');
+    updateProjectShardRecordSync(
+      projectPath,
+      'outline',
+      (doc) => {
+        const novel = doc.novel as Record<string, unknown> | undefined;
+        if (!novel || !Array.isArray(novel.chapters)) return false;
+        const matched = novel.chapters.find(
+          (ch) => ch && typeof ch === 'object' && (ch as Record<string, unknown>).id === cleanId,
+        ) as Record<string, unknown> | undefined;
+        if (!matched) return false;
+        if (
+          Array.isArray(matched.candidate_titles) &&
+          JSON.stringify(matched.candidate_titles) === JSON.stringify(cleanCandidates)
+        ) {
+          return false;
+        }
+        matched.candidate_titles = cleanCandidates;
+        return true;
+      },
+      { lineWidth: 120, aliasDuplicateObjects: false },
+    );
   };
 
   try {

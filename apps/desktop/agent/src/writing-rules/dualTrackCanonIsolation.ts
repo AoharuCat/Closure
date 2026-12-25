@@ -14,6 +14,10 @@ import {
   type DistributionMode,
   type RatingCeilingPair,
 } from '@closure/shared-contracts';
+import {
+  ProjectYamlReadError,
+  readProjectDocumentAssembledSync,
+} from '../tool/readShardedProjectYaml';
 import { loadChapterRuleOverridesMapSync } from './projectRulesLoader';
 
 export interface DualTrackChapterRecord {
@@ -842,16 +846,15 @@ export function loadDualTrackChapterRecordsSync(
     const yamlPath = resolve(projectPath, 'project.yaml');
     if (existsSync(yamlPath)) {
       try {
-        const doc = yaml.parse(readFileSync(yamlPath, 'utf-8')) as Record<string, unknown> | null;
+        const doc = readProjectDocumentAssembledSync(projectPath);
         const novelRec =
           doc?.novel && typeof doc.novel === 'object'
             ? (doc.novel as Record<string, unknown>)
             : undefined;
-        if (novelRec && Array.isArray(novelRec.chapters)) {
+        if (novelRec && Array.isArray(novelRec.chapters))
           rawChapters = novelRec.chapters as unknown[];
-        }
-      } catch {
-        // ignore unreadable yaml
+      } catch (err) {
+        if (err instanceof ProjectYamlReadError && err.isShardError) throw err;
       }
     }
   }
