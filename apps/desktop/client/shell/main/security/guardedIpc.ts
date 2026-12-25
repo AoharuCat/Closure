@@ -137,6 +137,10 @@ export interface RegisterGuardedIpcOnOptions<TArgs extends unknown[] = unknown[]
 }
 
 let registeredSandboxEnforcer: GuardedIpcSandboxEnforcer | null = null;
+const liveGuardedHandlers = new Map<
+  string,
+  (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
+>();
 
 /**
  * Install the production `00000` showcase sandbox enforcer (e.g. `assertNotShowcaseSandboxWrite`)
@@ -420,17 +424,98 @@ export function registerGuardedIpc<TArgs extends unknown[] = unknown[], TResult 
     return invokeHandler(event, validatedArgs);
   };
 
+  const invokeGuarded = (
+    event: IpcMainInvokeEvent,
+    ...rawArgs: unknown[]
+  ): TResult | Promise<TResult> => runWithGuardMapping(event, rawArgs);
+
+  liveGuardedHandlers.set(channel, invokeGuarded);
+
   if (options.syncPrecheck) {
     ipc.handle(channel, (event: IpcMainInvokeEvent, ...rawArgs: unknown[]) =>
-      runWithGuardMapping(event, rawArgs),
+      invokeGuarded(event, ...rawArgs),
     );
   } else {
     ipc.handle(channel, async (event: IpcMainInvokeEvent, ...rawArgs: unknown[]) =>
-      runWithGuardMapping(event, rawArgs),
+      invokeGuarded(event, ...rawArgs),
     );
   }
 
   return () => {
+    if (liveGuardedHandlers.get(channel) === invokeGuarded) {
+      liveGuardedHandlers.delete(channel);
+    }
+    ipc.removeHandler?.(channel);
+  };
+}
+
+export interface RegisterLazyGuardedIpcOptions {
+  /**
+   * Frame origin guard policy checked synchronously BEFORE calling `activate()`:
+   * - `'main'` (default): requires a live Electron main frame (`senderFrame === sender.mainFrame`).
+   * - `'main-or-internal'`: additionally accepts unforgeable `MainProcessInternalEvent` tokens.
+   */
+  readonly frame?: GuardedIpcFramePolicy;
+  /**
+   * Single-flight lazy module activator expected to register the real guarded handler
+   * for `channel` (via `registerGuardedIpc` / `defineGuardedIpcDomain` / `defineDomainAction`).
+   */
+  readonly activate: () => Promise<void>;
+  /**
+   * Require the channel to be declared in `channelRegistry.ts`. Defaults to `true`.
+   */
+  readonly requireRegisteredChannel?: boolean;
+  /** Remove any previous handler before registering. Defaults to `true`. */
+  readonly idempotent?: boolean;
+  /** Dependency-injection seam for tests. Defaults to Electron's `ipcMain`. */
+  readonly ipc?: Pick<typeof ipcMain, 'handle'> & Partial<Pick<typeof ipcMain, 'removeHandler'>>;
+}
+
+/**
+ * Register a lazy `ipcMain.handle` proxy that:
+ * 1. Synchronously enforces `channelRegistry.ts` parity at boot (`assertChannelRegistered`).
+ * 2. Enforces `requireCurrentMainFrame` BEFORE triggering `activate()` so untrusted subframes
+ *    never dynamically import lazy feature chunks.
+ * 3. Delegates the first valid invocation directly into the real handler recorded in
+ *    `liveGuardedHandlers`, preserving full Zod validation, `SecurityAndScopeMiddleware`,
+ *    `00000` sandbox checks, and Mode-A `onGuardRejected` envelopes.
+ *
+ * Subsequent calls bypass this proxy completely because `registerGuardedIpc` (`idempotent: true`)
+ * replaces the Electron `ipcMain.handle` slot with the real handler.
+ */
+export function registerLazyGuardedIpc(
+  channel: string,
+  options: RegisterLazyGuardedIpcOptions,
+): () => void {
+  const requireRegistered = options.requireRegisteredChannel ?? true;
+  resolveChannelSecurityPolicy(channel, undefined, requireRegistered);
+  const framePolicy: GuardedIpcFramePolicy = options.frame ?? 'main';
+  const allowInternalMainCall = framePolicy === 'main-or-internal';
+  const ipc = options.ipc ?? ipcMain;
+
+  if (options.idempotent !== false) {
+    ipc.removeHandler?.(channel);
+  }
+
+  let disposed = false;
+  const stub = async (event: IpcMainInvokeEvent, ...rawArgs: unknown[]): Promise<unknown> => {
+    requireCurrentMainFrame(event, { allowInternalMainCall });
+    await options.activate();
+    const liveHandler = liveGuardedHandlers.get(channel);
+    if (!liveHandler || liveHandler === stub) {
+      throw new Error(`native IPC [${channel}]: lazy-handler-not-registered`);
+    }
+    return liveHandler(event, ...rawArgs);
+  };
+
+  ipc.handle(channel, stub);
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    if (liveGuardedHandlers.get(channel) === stub) {
+      liveGuardedHandlers.delete(channel);
+    }
     ipc.removeHandler?.(channel);
   };
 }
