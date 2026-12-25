@@ -18,12 +18,9 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
-import {
-  MATRIX_COMPILER_RUBRIC_VERSION,
-  compilePresetHeuristicBaselineMatrix,
-  computeMatrixCacheKey,
-  projectMatrixForSovereigntyAndOverrides,
-} from '../compiler';
+import { projectMatrixForSovereigntyAndOverrides } from '../compiler';
+import { buildTavernClosureContext } from './closureContextAdapter';
+import { resolveRuntimeMatrixOrScheduleUpgrade } from './runtimeMatrixLoader';
 import {
   TAVERN_REGEX_PLACEMENT,
   applyRegexScripts,
@@ -31,7 +28,6 @@ import {
   compileTavernPrompt,
   createMacroScope,
   evaluateMacros,
-  type ChatHistoryMessageInput,
   type CompiledPromptMessage,
 } from '../l1';
 import {
@@ -40,10 +36,8 @@ import {
   type TavernAssetStore,
 } from '../store';
 import {
-  DEFAULT_CLOSURE_PROMPT_VERSION,
   collectRegexScripts,
   msgText,
-  readWritingRulesDigest,
   safeTry,
   sanitizeCompiledMessagesForAgy,
 } from './carrierHelpers';
@@ -220,6 +214,7 @@ export function prepareCliTavernTurn(
     options?.scene ?? (input.mode === 'text-only' ? 'chapter_draft' : 'leader_chat');
   let binding: TavernProjectBinding;
   let activePresetId: string | null = null;
+  let policyTrack: EnhancedPolicyTrack = 'all_ages';
   try {
     const trackDecision = (options?.resolveRatingTrack ?? resolveProjectEffectiveRatingTrack)(
       projectPath,
@@ -227,7 +222,7 @@ export function prepareCliTavernTurn(
     );
     const allowAdult =
       trackDecision.allowAdult && doesEffectiveRatingTrackAllowAdult(trackDecision.track);
-    const policyTrack: EnhancedPolicyTrack = allowAdult ? 'r18' : 'all_ages';
+    policyTrack = allowAdult ? 'r18' : 'all_ages';
     if (toEnhancedPolicyTrack(trackDecision.track) !== policyTrack) return null;
     const resolution = readEffectiveTavernBindingForTrack({
       projectPath,
@@ -268,37 +263,24 @@ export function prepareCliTavernTurn(
       options?.role ?? (input.mode === 'text-only' ? 'prose_writer' : 'leader');
     let matrix: TavernRoleRoutingMatrix | null = null;
     if (binding.routingMode === 'native_per_role' && assetStore) {
-      const rules = readWritingRulesDigest(projectPath);
-      const cacheKey = computeMatrixCacheKey({
-        presetSha256: preset.sha256,
-        writingRulesSha256: rules.sha256,
-        closurePromptVersion: DEFAULT_CLOSURE_PROMPT_VERSION,
-        rubricVersion: MATRIX_COMPILER_RUBRIC_VERSION,
-      });
-      matrix =
-        safeTry(
-          () =>
-            assetStore.getRoutingMatrix(cacheKey) ??
-            assetStore.findLatestRoutingMatrixForPreset(preset.id),
-        ) ?? null;
-      if (!matrix || matrix.presetSha256 !== preset.sha256) {
-        matrix = compilePresetHeuristicBaselineMatrix({
-          preset,
-          writingRulesSha256: rules.sha256,
-          closurePromptVersion: DEFAULT_CLOSURE_PROMPT_VERSION,
-        });
-      }
       matrix = projectMatrixForSovereigntyAndOverrides({
         preset,
-        matrix,
+        matrix: resolveRuntimeMatrixOrScheduleUpgrade({ preset, assetStore, projectPath }),
         binding,
         routingMode: binding.routingMode,
       }).matrix;
     }
-
+    const closureCtx = buildTavernClosureContext({
+      projectDir: projectPath,
+      track: policyTrack,
+      messages: buildCliChatHistory(input.messages ?? []),
+      macroVarOverrides: binding.macroVarOverrides,
+      targetChapterId,
+    });
     const compiled = safeTry(() =>
       compileTavernPrompt(preset, {
-        markers: { chatHistory: buildCliChatHistory(input.messages ?? []) },
+        markers: closureCtx.markers,
+        macroContext: closureCtx.macroContext,
         ...(matrix && binding.routingMode === 'native_per_role'
           ? {
               roleRouting: {

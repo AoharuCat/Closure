@@ -14,6 +14,7 @@ import {
 } from '../compiler';
 import type { TavernDomainAllowlistGuard } from '../sandbox';
 import type { TavernAssetStore } from './assetStore';
+import type { TavernSmartCompileScheduler } from './smartCompileScheduler';
 import { readGlobalTavernBinding, writeGlobalTavernBinding } from './globalBindingStore';
 import {
   deleteProjectTavernBinding,
@@ -34,6 +35,7 @@ export interface ExecuteTavernSaveBindingDeps {
   readonly getSandboxController: () => TavernSandboxController | null;
   readonly withLock?: WriteProjectTavernBindingOptions['withLock'];
   readonly closurePromptVersion?: string;
+  readonly smartScheduler?: TavernSmartCompileScheduler;
   readonly allowAdult: boolean;
   readonly ratingTrack?: string;
 }
@@ -183,6 +185,10 @@ export async function executeTavernSaveBinding(
           rubricVersion: MATRIX_COMPILER_RUBRIC_VERSION,
         });
         store.saveRoutingMatrix(baseline);
+      });
+      deps.smartScheduler?.schedule({
+        presetId,
+        projectPath: scope === 'global' ? undefined : trimmedProjectPath,
       });
     }
     return {

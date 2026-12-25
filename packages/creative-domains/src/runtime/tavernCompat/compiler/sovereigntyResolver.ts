@@ -1,9 +1,10 @@
-import type {
-  TavernMatrixCell,
-  TavernPresetAsset,
-  TavernProjectBinding,
-  TavernRoleRoutingMatrix,
-  TavernRoutingMode,
+import {
+  TAVERN_SMART_ADAPT_SCHEMA_VERSION,
+  type TavernMatrixCell,
+  type TavernPresetAsset,
+  type TavernProjectBinding,
+  type TavernRoleRoutingMatrix,
+  type TavernRoutingMode,
 } from '@closure/shared-contracts';
 import { classifyBlockHeuristically, prescreenPromptBlock } from './heuristicClassifier';
 import {
@@ -15,6 +16,7 @@ import {
   resolveEffectivePromptEnabledMap,
 } from './matrixGuardrails';
 import { deriveRelaxedAuditDimensions } from './roleArchetypes';
+import { annotatePresetSmartHeuristically } from './smartPromptAnnotator';
 
 export interface CompileHeuristicBaselineOptions {
   readonly preset: TavernPresetAsset;
@@ -72,6 +74,8 @@ export function compilePresetHeuristicBaselineMatrix(
     compilerBackend: 'heuristic_fallback',
     rawCells,
     monolithPromptIds,
+    smartAnnotations: annotatePresetSmartHeuristically(preset),
+    smartAdaptSchemaVersion: TAVERN_SMART_ADAPT_SCHEMA_VERSION,
   });
 }
 

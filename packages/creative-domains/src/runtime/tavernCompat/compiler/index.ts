@@ -44,6 +44,16 @@ export {
   type SceneConditionTag,
   type TavernDecisionRunner,
 } from './decisionMatrixCompiler';
+export { isMatrixNeedsSmartUpgrade } from './matrixGuardrails';
+export {
+  annotatePresetSmartHeuristically,
+  annotatePromptHeuristically,
+  attachSmartAnnotationsToMatrix,
+  buildSmartAnnotationDecisionRequest,
+  compileSmartAnnotationsWithDecisionModel,
+  type CompileSmartAnnotationsOptions,
+  type SmartAnnotatePromptContext,
+} from './smartPromptAnnotator';
 
 export {
   GOAL_VERDICT_RUBRIC_VERSION,

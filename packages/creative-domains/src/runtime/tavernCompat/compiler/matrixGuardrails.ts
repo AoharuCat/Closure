@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import {
   TAVERN_ROLE_ARCHETYPES,
+  TAVERN_SMART_ADAPT_SCHEMA_VERSION,
   type TavernBlockAction,
   type TavernMatrixCell,
   type TavernMatrixUserOverride,
   type TavernPresetAsset,
   type TavernPresetPromptEntry,
+  type TavernPromptSmartAnnotation,
   type TavernRoleRoutingMatrix,
 } from '@closure/shared-contracts';
 import type { Stage0PrescreenResult } from './heuristicClassifier';
@@ -196,6 +198,17 @@ export function buildSkippedCells(
   }));
 }
 
+export function isMatrixNeedsSmartUpgrade(
+  matrix: TavernRoleRoutingMatrix | null | undefined,
+  presetSha256: string,
+): boolean {
+  if (!matrix) return true;
+  if (matrix.presetSha256 !== presetSha256) return true;
+  if (matrix.compilerBackend === 'heuristic_fallback') return true;
+  if ((matrix.smartAdaptSchemaVersion ?? 0) < TAVERN_SMART_ADAPT_SCHEMA_VERSION) return true;
+  return !matrix.smartAnnotations;
+}
+
 export function buildBaseMatrix(params: {
   cacheKey: string;
   preset: TavernPresetAsset;
@@ -206,6 +219,8 @@ export function buildBaseMatrix(params: {
   decisionBackendName?: string;
   rawCells: readonly TavernMatrixCell[];
   monolithPromptIds: readonly string[];
+  smartAnnotations?: Record<string, TavernPromptSmartAnnotation>;
+  smartAdaptSchemaVersion?: number;
 }): TavernRoleRoutingMatrix {
   const arbitratedCells = params.rawCells.map((cell) => arbitrateMatrixCell(cell));
   const proseReplacedSlots = arbitratedCells
@@ -224,5 +239,9 @@ export function buildBaseMatrix(params: {
     cells: arbitratedCells,
     relaxedAuditDimensions: deriveRelaxedAuditDimensions(proseReplacedSlots),
     monolithPromptIds: Array.from(new Set(params.monolithPromptIds)),
+    ...(params.smartAnnotations ? { smartAnnotations: params.smartAnnotations } : {}),
+    ...(params.smartAdaptSchemaVersion !== undefined
+      ? { smartAdaptSchemaVersion: params.smartAdaptSchemaVersion }
+      : {}),
   };
 }

@@ -52,3 +52,17 @@ export {
   selectTavernNovelizeModelRef,
   type CreateDefaultTavernDecisionRunnerOptions,
 } from './novelizerModelBridge';
+
+export {
+  createTavernSmartCompileScheduler,
+  type SmartCompileScheduleRequest,
+  type SmartCompileScheduleResult,
+  type TavernSmartCompileScheduler,
+  type TavernSmartCompileSchedulerDeps,
+} from './smartCompileScheduler';
+
+export {
+  executeApplySmartRecommendations,
+  executeDryRunPreset,
+  type DryRunPresetQueryRequest,
+} from './smartAdaptHandlers';

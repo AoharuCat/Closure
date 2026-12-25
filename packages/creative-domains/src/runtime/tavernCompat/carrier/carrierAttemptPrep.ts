@@ -13,9 +13,6 @@ import {
   type TextGenerationRequest,
 } from '@closure/shared-contracts';
 import {
-  MATRIX_COMPILER_RUBRIC_VERSION,
-  compileRoleRoutingMatrix,
-  computeMatrixCacheKey,
   deriveRelaxedAuditDimensions,
   evaluateConditionalBlocks,
   projectMatrixForSovereigntyAndOverrides,
@@ -27,12 +24,17 @@ import {
   collectPresetRuntimeParamKeys,
   compileTavernPrompt,
   type AdaptedModelParams,
-  type ChatHistoryMessageInput,
   type ClippedParamDiagnostic,
   type CompiledPromptMessage,
   type PromptCompileMode,
   type TavernTargetProtocol,
 } from '../l1';
+import {
+  buildTavernClosureContext,
+  promotePostProcessingForToolTurn,
+  toChatHistoryInputs,
+} from './closureContextAdapter';
+import { resolveRuntimeMatrixOrScheduleUpgrade } from './runtimeMatrixLoader';
 import {
   TavernBridgeError,
   type TavernBridgeDiagnostics,
@@ -43,12 +45,10 @@ import type { TavernAssetStore, TavernDiagnosticRingBuffer } from '../store';
 import { compileBreakOnlyHttpSystemPrefix } from './backgroundRescuePolicy';
 import { createTavernBridgeFetchWrapper } from './carrierBridgeFetch';
 import {
-  DEFAULT_CLOSURE_PROMPT_VERSION,
   collectRegexScripts,
   compiledToGenerationMessages,
   msgText,
   pushSafeDiagnostic,
-  readWritingRulesDigest,
   resolveActiveLanes,
   safeTry,
   sanitizeCompiledMessagesForAgy,
@@ -121,29 +121,11 @@ export async function prepareTavernAttempt(
     isBreakOnlyRescue || isRefusalEscalation ? ['refusal_escalation'] : [];
 
   if (preset && (ctx.routingMode === 'native_per_role' || isBreakOnlyRescue)) {
-    const rules = readWritingRulesDigest(ctx.projectPath);
-    const cacheKey = computeMatrixCacheKey({
-      presetSha256: preset.sha256,
-      writingRulesSha256: rules.sha256,
-      closurePromptVersion: DEFAULT_CLOSURE_PROMPT_VERSION,
-      rubricVersion: MATRIX_COMPILER_RUBRIC_VERSION,
+    matrix = resolveRuntimeMatrixOrScheduleUpgrade({
+      preset,
+      assetStore,
+      projectPath: ctx.projectPath,
     });
-    matrix =
-      assetStore.getRoutingMatrix(cacheKey) ??
-      assetStore.findLatestRoutingMatrixForPreset(preset.id);
-    if (!matrix || matrix.presetSha256 !== preset.sha256) {
-      matrix = (
-        await compileRoleRoutingMatrix({
-          preset,
-          writingRulesSha256: rules.sha256,
-          writingRulesSummary: rules.summary,
-          closurePromptVersion: DEFAULT_CLOSURE_PROMPT_VERSION,
-          preferHeuristicOnly: true,
-          matrixUserOverrides: [],
-          signal: input.signal,
-        })
-      ).baseMatrix;
-    }
     if (!isBreakOnlyRescue) {
       matrix = projectMatrixForSovereigntyAndOverrides({
         preset,
@@ -204,20 +186,31 @@ export async function prepareTavernAttempt(
     const sysChunks = input.request.messages
       .filter((m) => m.role === 'system')
       .map((m) => msgText(m.content));
-    const chatHistory: ChatHistoryMessageInput[] = input.request.messages
-      .filter((m) => m.role !== 'system')
-      .map((m) => ({
-        role: m.role,
-        content: msgText(m.content),
-        ...(m.role === 'assistant' && m.toolCalls?.length ? { tool_calls: m.toolCalls } : {}),
-        ...(m.role === 'tool' ? { tool_call_id: m.toolCallId } : {}),
-      }));
+    const closureCtx = buildTavernClosureContext({
+      projectDir: ctx.projectPath,
+      track: ctx.policyTrack,
+      messages: toChatHistoryInputs(input.request.messages),
+      systemChunks: sysChunks,
+      macroVarOverrides: binding.macroVarOverrides,
+      targetChapterId: input.targetChapterId,
+    });
+    const ppPromote = promotePostProcessingForToolTurn(
+      preset.sampling.custom_prompt_post_processing,
+      input.request.messages,
+    );
+    if (ppPromote.promoted) {
+      pushSafeDiagnostic(diagnostics, knownSecrets, {
+        ...diagBase(ctx),
+        level: 'info',
+        stage: 'protocol_adapter',
+        message: `Promoted custom_prompt_post_processing "${preset.sampling.custom_prompt_post_processing}" -> "${ppPromote.mode}" to preserve Agent tool calls.`,
+      });
+    }
     const compiled = compileTavernPrompt(preset, {
       compileMode,
-      markers: {
-        ...(sysChunks.length ? { worldInfoBefore: sysChunks.join('\n\n') } : {}),
-        chatHistory,
-      },
+      markers: closureCtx.markers,
+      macroContext: closureCtx.macroContext,
+      ...(ppPromote.promoted ? { postProcessing: ppPromote.mode } : {}),
       ...(matrix && ctx.routingMode === 'native_per_role'
         ? {
             roleRouting: {

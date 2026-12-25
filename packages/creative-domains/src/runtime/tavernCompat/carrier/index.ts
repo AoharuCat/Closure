@@ -37,3 +37,15 @@ export {
   type TavernSecondaryFallbackContext,
   type TavernStreamReplacedNotice,
 } from './tavernCarrierOrchestrator';
+
+export {
+  buildDryRunContextForProject,
+  buildTavernClosureContext,
+  estimateCjkAwareTokens,
+  promotePostProcessingForToolTurn,
+  setBackgroundSmartCompileHook,
+  triggerBackgroundSmartCompile,
+  type BackgroundSmartCompileRequest,
+  type TavernClosureContextInput,
+  type TavernClosureContextResult,
+} from './closureContextAdapter';

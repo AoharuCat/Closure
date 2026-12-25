@@ -31,9 +31,13 @@ import {
   createDefaultTavernDecisionRunner,
   createDefaultTavernNovelizeTextRunner,
 } from '@closure/creative-domains/runtime/tavernCompat/store/novelizerModelBridge';
-import { TavernDomainAllowlistGuard, TavernSandboxManager } from '@closure/creative-domains/runtime/tavernCompat/sandbox';
+import {
+  TavernDomainAllowlistGuard,
+  TavernSandboxManager,
+} from '@closure/creative-domains/runtime/tavernCompat/sandbox';
 import {
   applySandboxedStorageMutation,
+  createTavernSmartCompileScheduler,
   deriveSafeTavernProjectId,
   getDefaultDiagnosticRingBuffer,
   getDefaultTavernAssetStore,
@@ -41,6 +45,7 @@ import {
   type TavernDiagnosticRingBuffer,
   type WriteProjectTavernBindingOptions,
 } from '@closure/creative-domains/runtime/tavernCompat/store';
+import { setBackgroundSmartCompileHook } from '@closure/creative-domains/runtime/tavernCompat/carrier';
 import {
   executeTavernMutateAsset,
   parseStSlashActions,
@@ -162,6 +167,16 @@ export function registerTavernCompatIpc(deps: TavernCompatIpcDeps = {}): TavernC
   const pushEvent = deps.pushEvent ?? broadcastTavernEventToWindows;
   const getDecisionRunner = deps.getDecisionRunner ?? createDefaultTavernDecisionRunner;
   const novelizeText = deps.novelizeText ?? createDefaultTavernNovelizeTextRunner();
+  const smartScheduler = createTavernSmartCompileScheduler({
+    store,
+    diagnostics,
+    closurePromptVersion,
+    getDecisionRunner,
+    pushEvent,
+  });
+  setBackgroundSmartCompileHook((req) => {
+    smartScheduler.schedule({ presetId: req.presetId, projectPath: req.projectPath });
+  });
 
   const allowlistGuard =
     deps.allowlistGuard ??
@@ -267,6 +282,7 @@ export function registerTavernCompatIpc(deps: TavernCompatIpcDeps = {}): TavernC
           closurePromptVersion,
           getSandboxController,
           getDecisionRunner,
+          smartScheduler,
           isShowcaseSandbox: ctx.isShowcaseSandbox,
         },
         req,
@@ -281,10 +297,25 @@ export function registerTavernCompatIpc(deps: TavernCompatIpcDeps = {}): TavernC
     sandboxWrite: (req) =>
       req?.action === 'preview_novelize_prompt' && !req.preferLocalOnly ? 'billing' : 'write',
     pathScope: (_e, req) =>
-      req?.action === 'preview_novelize_prompt' && req.projectPath.trim() ? 'read' : 'none',
-    dualTrack: (_e, _p, req) => (req?.action === 'preview_novelize_prompt' ? 'resolve' : false),
-    handler: (_ctx, req) =>
-      executeTavernMutateAsset(store, req, { getDecisionRunner, novelizeText }),
+      req?.action === 'apply_smart_recommendations' && req.projectPath.trim()
+        ? 'write'
+        : req?.action === 'preview_novelize_prompt' && req.projectPath.trim()
+          ? 'read'
+          : 'none',
+    dualTrack: (_e, _p, req) =>
+      req?.action === 'preview_novelize_prompt' || req?.action === 'apply_smart_recommendations'
+        ? 'resolve'
+        : false,
+    handler: (ctx, req) =>
+      executeTavernMutateAsset(store, req, {
+        getDecisionRunner,
+        novelizeText,
+        smartScheduler,
+        isShowcaseSandbox: ctx.isShowcaseSandbox,
+        allowAdult: ctx.allowAdult,
+        ratingTrack: ctx.ratingTrack?.track,
+        withLock: deps.withLock,
+      }),
   });
 
   // 3. tavern-compat:save-binding (write, deny-showcase-write; supports scope='global' | 'project')
@@ -303,6 +334,7 @@ export function registerTavernCompatIpc(deps: TavernCompatIpcDeps = {}): TavernC
           getSandboxController,
           withLock: deps.withLock,
           closurePromptVersion,
+          smartScheduler,
           allowAdult: ctx.allowAdult,
           ratingTrack: ctx.ratingTrack?.track,
         },
@@ -416,6 +448,8 @@ export function registerTavernCompatIpc(deps: TavernCompatIpcDeps = {}): TavernC
       else await Promise.resolve(getSandboxController()?.destroyAll()).catch(() => undefined);
     },
     async shutdown() {
+      smartScheduler.disposeAll();
+      setBackgroundSmartCompileHook(null);
       allowlistGuard.cancelAllPending();
       diagnostics.clearAll();
       await Promise.resolve(getSandboxController()?.destroyAll()).catch(() => undefined);
@@ -424,6 +458,8 @@ export function registerTavernCompatIpc(deps: TavernCompatIpcDeps = {}): TavernC
     dispose() {
       if (disposed) return;
       disposed = true;
+      smartScheduler.disposeAll();
+      setBackgroundSmartCompileHook(null);
       unregisterLifecycleHook?.();
       registrar.dispose();
     },

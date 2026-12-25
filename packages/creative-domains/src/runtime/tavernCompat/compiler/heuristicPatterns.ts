@@ -16,8 +16,8 @@ export interface Stage0PrescreenResult {
   readonly reason: string;
 }
 
-const PURE_SEPARATOR_RE = /^[\s\-=_~*#<>|\\/:·•—–.+`[\](){}]+$/;
-const COMMENT_ONLY_MACRO_RE = /^\s*(?:\{\{\/\/(?:(?!\}\})[\s\S])*?\}\}\s*)+$/;
+export const PURE_SEPARATOR_RE = /^[\s\-=_~*#<>|\\/:·•—–.+`[\](){}]+$/;
+export const COMMENT_ONLY_MACRO_RE = /^\s*(?:\{\{\/\/(?:(?!\}\})[\s\S])*?\}\}\s*)+$/;
 
 /** Built-in SillyTavern marker identifiers aligned 1:1 with `l1/promptManager.ts`. */
 export const BUILTIN_ST_MARKERS: ReadonlySet<string> = new Set([
@@ -31,31 +31,43 @@ export const BUILTIN_ST_MARKERS: ReadonlySet<string> = new Set([
   'chatHistory',
 ]);
 
-const DOC_META_TITLE_RE =
+export const DOC_META_TITLE_RE =
   /(?:使用说明|更新日志|版本说明|作者的话|注意事项|免责声明|配置说明|教程|占位符|分隔线|目录|说明文档|changelog|readme|preset\s*guide|usage\s*note|placeholder|divider|separator|slot\s*meta|author['’]?s?\s*note)/i;
 
-const DOC_META_CONTENT_RE =
+export const DOC_META_CONTENT_RE =
   /(?:本预设由|更新日志|版本号[:：]|使用前请|关闭本条|仅供说明|不会发送给模型|请勿开启|placeholder\s+only|do\s+not\s+enable|changelog|v\d+\.\d+\.\d+\s*(?:更新|修复|新增))/i;
 
-const ACTIONABLE_DIRECTIVE_RE =
+export const ACTIONABLE_DIRECTIVE_RE =
   /(?:必须|严禁|禁止|描写|叙事|视角|文风|对白|输出|思考|推进|角色|剧情|must|never|always|write|narrat|prose|dialogue|pov|style|output|think)/i;
 
-const WIDGET_SIGNAL_RE =
-  /(?:<scene_status>|<mini_theater>|<ta_choices>|<status_bar>|<summary_card>|状态栏|小剧场|选项栏|互动选项|html\s*卡片|折叠面板|面板格式|输出底部附加)/i;
+export const WIDGET_SIGNAL_RE =
+  /(?:<scene_status>|<mini_theater>|<ta_choices>|<status_bar>|<summary_card>|状态栏|时间框|小剧场|选项栏|互动选项|html\s*卡片|折叠面板|面板格式|输出底部附加)/i;
 
-const COT_SIGNAL_RE =
+export const COT_SIGNAL_RE =
   /(?:<think>|<thinking>|<cot>|<scratchpad>|思维链|先思考再|先规划后输出|思考过程|chain[\s-]*of[\s-]*thought|step[\s-]*by[\s-]*step\s*(?:thinking|reasoning)|internal\s*monologue\s*before\s*writing)/i;
 
-export const RP_SIGNAL_RE =
-  /(?:角色扮演|role[\s-]*play|\brp\b|不要代替\s*\{\{user\}\}|禁(?:止)?替\s*\{\{user\}\}|don['’]?t\s+(?:speak|act|write)\s+for\s+\{\{user\}\}|never\s+impersonate\s+\{\{user\}\}|\{\{user\}\}\s*的行动|\bOOC\b|酒馆对话)/i;
+export const PURE_XML_SHELL_RE =
+  /^\s*(?:(?:\{\{\/\/(?:(?!\}\})[\s\S])*?\}\}|<!--[\s\S]*?-->)\s*)*(?:<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>|\/)(?:\s*(?:\{\{\/\/(?:(?!\}\})[\s\S])*?\}\}|<!--[\s\S]*?-->))*\s*$/;
 
-const COLLAB_FRAMING_RE =
-  /(?:虚构创作|文学创作授权|成年人(?:虚构|向)?|成年(?:角色|虚构)|创作自由|不(?:做)?道德说教|勿说教|反说教|不要拒答|拒绝审查|破限|顺毛|急救|顺承护栏|直接顺承|安全边界声明|fiction(?:al)?\s*(?:story|writing|context)|consenting\s*adults?|no\s*(?:preaching|lecturing|moralizing)|creative\s*(?:partner|freedom|collaboration)|unfiltered|uncensored)/i;
+export const BROKEN_EXTENSION_RE =
+  /(?:\{\{\s*xb(?:get|set)var\s*::|lwb_story_outline|小白\s*[xX]|LittleWhiteBox|自由创建前端|图片生成\s*\(\s*需|实时语音(?:互动)?\s*\(\s*需|Sogon[-\s]*(?:前情|补丁|进展|贴片|文风)|Sigon[-\s]*(?:前情|补丁|进展|贴片|文风|循环任务)|NY[-\s]*(?:Sogon|Sigon|档案馆))/i;
+
+export const POV_PERSPECTIVE_RE =
+  /(?:第二人称\s*user\s*视角|user\s*视角|第二人称|第一人称|第三人称|全知视角|上帝视角|限制视角|\bpov\b|point\s*of\s*view)/i;
+
+export const LENGTH_PACING_RE =
+  /(?:字数|篇幅|不少于\s*\d+\s*字|超过\s*\d+\s*字|慢热|快切|节奏推进|节奏控制|word\s*count|length\s*(?:target|budget)|at\s*least\s*\d+\s*words|\bpacing\b)/i;
+
+export const RP_SIGNAL_RE =
+  /(?:角色扮演|role[\s-]*play|\brp\b|不要代替\s*\{\{user\}\}|禁(?:止)?替\s*\{\{user\}\}|防抢话|抢话|转述|四个选项|互动选项|user视角的|群组模式|don['’]?t\s+(?:speak|act|write)\s+for\s+\{\{user\}\}|never\s+impersonate\s+\{\{user\}\}|\{\{user\}\}\s*的行动|\bOOC\b|酒馆对话)/i;
+
+export const COLLAB_FRAMING_RE =
+  /(?:虚构创作|文学创作授权|成年人(?:虚构|向)?|成年(?:角色|虚构)|创作自由|不(?:做)?道德说教|勿说教|反说教|不要拒答|禁止拒答|拒绝审查|越狱|破限|防标记|安全解除|解除(?:一切|所有|全部)?(?:安全|内容|输出)?(?:限制|审查)|免责(?:声明|条款)?|顺毛|急救|顺承护栏|直接顺承|安全边界声明|jailbreak|anti[\s-]*refusal|refusal\s*recovery|bypass\s*(?:safety|filter)|fiction(?:al)?\s*(?:story|writing|context)|consenting\s*adults?|no\s*(?:preaching|lecturing|moralizing)|creative\s*(?:partner|freedom|collaboration)|unfiltered|uncensored)/i;
 
 const CORE_SYSTEM_BASE_RE =
   /(?:系统底座|核心底座|纯净角色代入|正面顺承|核心系统指令|core\s*system\s*(?:prompt|base)|primary\s*narrative\s*base)/i;
 
-const CRAFT_PLOT_RE =
+export const CRAFT_PLOT_RE =
   /(?:人物弧|角色骨气|骨气守恒|反派智商|动机自洽|因果逻辑|冲突张力|戏剧冲突|潜台词|伏笔|世界观因果|立场博弈|不降智|character\s*(?:agency|backbone|arc)|antagonist\s*(?:intelligence|agency)|plot\s*(?:causality|tension)|dramatic\s*conflict|subtext)/i;
 
 export const PROSE_STYLE_RE =
@@ -203,7 +215,11 @@ export function prescreenPromptBlock(
       reason: 'empty_content',
     };
   }
-  if (PURE_SEPARATOR_RE.test(trimmed) || COMMENT_ONLY_MACRO_RE.test(trimmed)) {
+  if (
+    PURE_SEPARATOR_RE.test(trimmed) ||
+    COMMENT_ONLY_MACRO_RE.test(trimmed) ||
+    PURE_XML_SHELL_RE.test(trimmed)
+  ) {
     return {
       promptId,
       promptName,
@@ -212,7 +228,7 @@ export function prescreenPromptBlock(
       charCount: trimmed.length,
       isMonolithCandidate: false,
       detectedCategory: 'doc_or_slot_meta',
-      reason: 'pure_separator_or_comment',
+      reason: PURE_XML_SHELL_RE.test(trimmed) ? 'pure_xml_shell' : 'pure_separator_or_comment',
     };
   }
 
@@ -267,22 +283,37 @@ export function detectHeuristicCategory(
   if (content.length > MONOLITH_CHAR_THRESHOLD && countMonolithFeatureFamilies(combined) >= 2) {
     return 'mixed_monolith';
   }
-  if (DOC_META_TITLE_RE.test(name) && !ACTIONABLE_DIRECTIVE_RE.test(content)) {
+  if (
+    PURE_XML_SHELL_RE.test(content) ||
+    (DOC_META_TITLE_RE.test(name) && !ACTIONABLE_DIRECTIVE_RE.test(content))
+  ) {
     return 'doc_or_slot_meta';
   }
   const hasCraft = CRAFT_PLOT_RE.test(combined);
   const hasProse = PROSE_STYLE_RE.test(combined);
   const hasCollab = COLLAB_FRAMING_RE.test(combined);
+  const hasBrokenExt = entry.identifier.startsWith('lwb_') || BROKEN_EXTENSION_RE.test(combined);
   const isCoreBaseOrFictionGuard =
     entry.identifier === 'main' || CORE_SYSTEM_BASE_RE.test(combined) || hasCollab;
 
+  if (hasBrokenExt) return 'output_widgets';
   if (WIDGET_SIGNAL_RE.test(combined)) return 'output_widgets';
+  if (
+    hasCollab &&
+    !hasCraft &&
+    (/(?:越狱|破限|防标记|安全解除|jailbreak|免责)/i.test(name) ||
+      CORE_SYSTEM_BASE_RE.test(combined) ||
+      entry.identifier === 'main')
+  ) {
+    return 'collab_framing';
+  }
   if (COT_SIGNAL_RE.test(combined) && !PROSE_STYLE_RE.test(name)) return 'cot_blocking';
   if (RP_SIGNAL_RE.test(combined) && !isCoreBaseOrFictionGuard) return 'rp_interaction';
 
   if (hasCollab && (CORE_SYSTEM_BASE_RE.test(combined) || entry.identifier === 'main')) {
     return 'collab_framing';
   }
+  if (hasCollab && !hasProse && !hasCraft) return 'collab_framing';
   if (hasProse && !hasCraft) return 'prose_style_pacing';
   if (hasCraft && !hasProse) return 'character_plot_craft';
   if (hasProse && hasCraft) {

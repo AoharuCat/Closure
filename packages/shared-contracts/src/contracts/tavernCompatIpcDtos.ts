@@ -18,6 +18,11 @@ import {
   tavernScriptAssetSchema,
   tavernScriptButtonItemSchema,
 } from './tavernCompatCore';
+import {
+  tavernDryRunPresetResultSchema,
+  tavernMatrixProgressEventSchema,
+  tavernSmartRecommendationItemSchema,
+} from './tavernSmartAdaptTypes';
 
 const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/, 'Expected lowercase 64-char hex sha256');
 const nonEmptyIdSchema = z.string().trim().min(1);
@@ -112,6 +117,14 @@ export const tavernQueryRequestSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('allowlist'), projectPath: z.string().optional() }),
   z.strictObject({ kind: z.literal('disclaimers') }),
   z.strictObject({ kind: z.literal('script_buttons'), projectPath: nonEmptyIdSchema }),
+  z.strictObject({
+    kind: z.literal('dry_run_preset'),
+    projectPath: z.string().optional(),
+    projectId: z.string().optional(),
+    presetId: nonEmptyIdSchema,
+    track: z.enum(['all_ages', 'r18']).optional(),
+    characterId: z.number().int().optional(),
+  }),
 ]);
 export type TavernQueryRequest = z.infer<typeof tavernQueryRequestSchema>;
 
@@ -152,6 +165,7 @@ export const tavernQueryResultSchema = z.discriminatedUnion('kind', [
     kind: z.literal('script_buttons'),
     groups: z.array(tavernActiveScriptButtonsSchema),
   }),
+  z.strictObject({ kind: z.literal('dry_run_preset'), dryRun: tavernDryRunPresetResultSchema }),
 ]);
 export type TavernQueryResult = z.infer<typeof tavernQueryResultSchema>;
 
@@ -215,6 +229,18 @@ export const tavernMutateAssetRequestSchema = z.discriminatedUnion('action', [
     maxAttempts: z.number().int().min(1).max(6).optional(),
     previousJudgeIssues: z.array(nonEmptyIdSchema).max(16).optional(),
   }),
+  z.strictObject({
+    action: z.literal('apply_smart_recommendations'),
+    projectPath: nonEmptyIdSchema,
+    track: z.enum(['all_ages', 'r18']).optional(),
+    presetId: nonEmptyIdSchema.optional(),
+    recommendations: z.array(tavernSmartRecommendationItemSchema).max(500),
+  }),
+  z.strictObject({
+    action: z.literal('cancel_smart_compile'),
+    presetId: nonEmptyIdSchema.optional(),
+    presetSha256: sha256Schema.optional(),
+  }),
 ]);
 export type TavernMutateAssetRequest = z.infer<typeof tavernMutateAssetRequestSchema>;
 
@@ -231,6 +257,9 @@ export const tavernMutateAssetResultSchema = z.discriminatedUnion('ok', [
     embeddedScriptAssessments: z.array(tavernOverlapAssessmentSchema).optional(),
     detectedExtensions: z.array(tavernDetectedExtensionSchema).optional(),
     novelizePreview: tavernNovelizePromptPreviewResultSchema.optional(),
+    appliedCount: z.number().int().nonnegative().optional(),
+    binding: tavernProjectBindingSchema.optional(),
+    cancelledCount: z.number().int().nonnegative().optional(),
   }),
   z.strictObject({
     ok: z.literal(false),
@@ -445,5 +474,6 @@ export const tavernCompatPushEventSchema = z.discriminatedUnion('type', [
     isolatedLane: z.boolean(),
     reason: z.string().min(1),
   }),
+  tavernMatrixProgressEventSchema,
 ]);
 export type TavernCompatPushEvent = z.infer<typeof tavernCompatPushEventSchema>;
