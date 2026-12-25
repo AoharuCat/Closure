@@ -25,6 +25,7 @@ function wrap(node: ReactNode) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener() {},
@@ -50,6 +51,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -321,9 +323,10 @@ describe('W4A Unified Shells', () => {
       });
 
       const confirmDialog = await screen.findByRole('alertdialog');
-      // Cross Tabster's 250ms `_hiddenUpdateTimer` window to verify the active modalizer
-      // switched to the topmost alertdialog rather than hiding it under the outer dialog.
-      await new Promise((resolve) => setTimeout(resolve, 320));
+      // Cross Tabster's 250ms `_hiddenUpdateTimer` window deterministically (zero real sleep).
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(320);
+      });
       expect(confirmDialog.getAttribute('aria-hidden')).toBeNull();
       expect(confirmDialog.classList.contains('closure-confirm-dialog')).toBe(true);
       fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Adopt & Write' }));
@@ -357,7 +360,9 @@ describe('W4A Unified Shells', () => {
         });
       });
       const dialog2 = await screen.findByRole('alertdialog');
-      await new Promise((resolve) => setTimeout(resolve, 320));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(320);
+      });
       expect(dialog2.getAttribute('aria-hidden')).toBeNull();
       fireEvent.click(within(dialog2).getByRole('button', { name: 'Confirm 2' }));
       await expect(second).resolves.toBe(true);
@@ -378,8 +383,10 @@ describe('W4A Unified Shells', () => {
       const { rerender } = render(<Harness open />);
       await screen.findByRole('dialog');
 
-      // Cross Tabster's 250ms `_hiddenUpdateTimer` so Tabster actually marks the background aria-hidden="true".
-      await new Promise((resolve) => setTimeout(resolve, 320));
+      // Cross Tabster's 250ms `_hiddenUpdateTimer` deterministically (zero real sleep).
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(320);
+      });
       expect(screen.queryByRole('button', { name: 'Background Action' })).toBeNull();
       const hiddenAncestor = document.querySelector('[aria-hidden="true"]');
       expect(hiddenAncestor).not.toBeNull();

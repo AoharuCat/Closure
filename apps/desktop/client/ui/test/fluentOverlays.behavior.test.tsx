@@ -192,7 +192,14 @@ describe('Fluent shared overlays', () => {
       expect(toast.closest('[role="listitem"]')!.contains(document.activeElement)).toBe(true),
     );
     // Tabster may restore focus to the active modal after a deferred check.
-    await new Promise((resolve) => setTimeout(resolve, 180));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(180);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
     expect(toast.closest('[role="listitem"]')).toContainElement(
       document.activeElement as HTMLElement,
     );

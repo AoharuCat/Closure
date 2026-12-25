@@ -126,7 +126,6 @@ beforeEach(async () => {
   await hydrate();
 });
 afterEach(cleanup);
-
 describe('qualified committed pair and retained drafts', () => {
   it('does not manufacture an absent graph, and ignores the unrelated document graph', async () => {
     useAppStore
@@ -296,7 +295,6 @@ describe('qualified committed pair and retained drafts', () => {
     expect(useAppStore.getState().sceneGraphCommitted?.source).toEqual(source(8));
   });
 });
-
 describe('project save, plan and history boundaries', () => {
   it('does not mark an unsuccessful clean read as an unsaved author edit', async () => {
     wire.setting.readScenePlanDocument.mockRejectedValueOnce(new Error('read unavailable'));
@@ -528,7 +526,6 @@ describe('project save, plan and history boundaries', () => {
     },
   );
 });
-
 describe('actual gesture and inspector consumers', () => {
   const drag = () =>
     ({
@@ -1117,6 +1114,7 @@ describe('successor: real inline line-name input and settlement', () => {
 
 describe('successor: mounted inspector canonical adoption', () => {
   it('discards failed visible text through existing recovery, cancels debounce, and never resurrects it on a summary-only edit', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     useAppStore.setState({ selectedNodeId: 's1' });
     const pane = render(<SceneDetailPane />);
     const recovery = render(<SceneGraphSaveStatus />);
@@ -1137,10 +1135,10 @@ describe('successor: mounted inspector canonical adoption', () => {
     expect(title).toHaveValue('Before');
     expect(summary).toHaveValue('Summary');
     expect(useAppStore.getState().hasPendingSceneGraph()).toBe(false);
-    // Waiting beyond the old debounce must not recreate a proposal or submit again.
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 550));
+      await vi.advanceTimersByTimeAsync(550);
     });
+    vi.useRealTimers();
     expect(wire.setting.commitSceneGraphStructure).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().hasPendingSceneGraph()).toBe(false);
     fireEvent.change(summary, { target: { value: 'Only new summary' } });
@@ -1200,6 +1198,7 @@ describe('successor: terminal editor and request scope guards', () => {
     expect(useAppStore.getState().sceneGraphSaveError).toBeNull();
   });
   it('does not let a reset inspector debounce re-stage or submit text into a new same-project scope', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     useAppStore.setState({ selectedNodeId: 's1' });
     const pane = render(<SceneDetailPane />);
     fireEvent.change(
@@ -1215,8 +1214,9 @@ describe('successor: terminal editor and request scope guards', () => {
       pane.getByRole('textbox', { name: translate('en-US', 'sceneDetail.titleField') }),
     ).toHaveValue('Canonical after reset');
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 550));
+      await vi.advanceTimersByTimeAsync(550);
     });
+    vi.useRealTimers();
     expect(useAppStore.getState().hasPendingSceneGraph()).toBe(false);
     expect(wire.setting.commitSceneGraphStructure).not.toHaveBeenCalled();
   });

@@ -29,7 +29,6 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
   detectSystemLocale: () => 'zh-CN',
   availableLocales: ['zh-CN', 'en-US'],
 }));
-
 import { CraftPage } from '../src/features/craft/CraftPage';
 import { CraftPackDetail } from '../src/features/craft/CraftPackDetail';
 import { useAppStore } from '../src/shared/store/appStore';
@@ -524,7 +523,9 @@ describe('卡编辑表单（视图 2——blur 落盘/回声抑制/Pattern 3b/�
     const titleInput = query('[data-craft-field="title"]') as HTMLInputElement;
     fireEvent.change(titleInput, { target: { value: '   ' } });
     fireEvent.blur(titleInput);
-    await new Promise((r) => setTimeout(r, 30));
+    await act(async () => {
+      await Promise.resolve().then(() => undefined);
+    });
     expect(patchCardSpy).not.toHaveBeenCalled();
     expect((query('[data-craft-field="title"]') as HTMLInputElement).value).toBe('先抑后扬');
   });
@@ -544,9 +545,9 @@ describe('卡编辑表单（视图 2——blur 落盘/回声抑制/Pattern 3b/�
   it('标记已核 / 驳回带理由', async () => {
     await openCard();
     fireEvent.click(query('[data-craft-action="verify"]'));
-    await waitFor(() => {
-      expect(reviewCardSpy).toHaveBeenCalledWith({ cardId: 'card-aaaaaaaaaaaa', action: 'verify' });
-    });
+    await waitFor(() =>
+      expect(reviewCardSpy).toHaveBeenCalledWith({ cardId: 'card-aaaaaaaaaaaa', action: 'verify' }),
+    );
     fireEvent.click(query('[data-craft-action="reject"]'));
     fireEvent.change(query('[data-craft-field="rejectReason"]'), {
       target: { value: '主张不成立' },
@@ -776,9 +777,8 @@ describe('批量蒸馏入口（CR-2b-20——distill-status 清单驱动）', ()
     await act(async () => {
       render(<CraftPage />);
     });
-    // 材料池加载完成（默认 mock = ready 材料 mat-a，被 done 台账过滤）→ 恒置灰。
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 30));
+      await Promise.resolve().then(() => undefined);
     });
     const btn = query('[data-craft-action="batch-distill"]') as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
@@ -885,7 +885,7 @@ describe('键盘可达（CR-2b-29——卡行/审阅行 Enter/Space 打开）', 
     const chip = row.querySelector('[data-craft-similarity="0.91"]') as HTMLElement;
     fireEvent.keyDown(chip, { key: 'Enter' });
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await Promise.resolve().then(() => undefined);
     });
     expect(document.querySelector('[data-craft-review-view]')).toBeNull();
     // 行自身 Space → 开并排对比。

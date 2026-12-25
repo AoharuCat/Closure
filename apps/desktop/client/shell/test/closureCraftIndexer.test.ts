@@ -14,11 +14,9 @@ import {
   closeVectorIntegration,
   installSyntheticVectorOwner,
 } from './helpers/syntheticVectorOwner';
-
 vi.mock('../main/graphRag/generationRepository', () => ({
   initSdkNwmGenerationSchema: () => undefined,
 }));
-
 afterEach(() => setDocSummaryNativeRouter(undefined));
 
 function summaryContext(): DocSummaryNativeContext {
@@ -38,17 +36,13 @@ const TEST_HOME = vi.hoisted(
     'test-tmp-closure-craft-indexer',
 );
 
-// home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
+// home 单源 = os.homedir()
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>();
-  const withHome = { ...actual, homedir: () => TEST_HOME };
-  return { ...withHome, default: withHome };
+  return { ...actual, homedir: () => TEST_HOME, default: { ...actual, homedir: () => TEST_HOME } };
 });
 vi.mock('electron', () => ({
-  app: {
-    getPath: (_: string) => TEST_HOME,
-    isPackaged: false,
-  },
+  app: { getPath: (_: string) => TEST_HOME, isPackaged: false },
   ipcMain: { handle: () => undefined },
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
@@ -78,6 +72,12 @@ import {
 } from '../main/db/craftKbPaths';
 import { closeDb, getDb } from '../main/db/index';
 import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { registerModelResolutionPorts } from '../main/core/modelResolutionPort';
+registerModelResolutionPorts({
+  resolveSummaryModel: () => null,
+  resolveEmbeddingModel: () => null,
+  resolveRerankModel: () => null,
+});
 
 let sqliteUsable = true;
 try {
@@ -105,7 +105,7 @@ function stubModel(): ResolvedModel {
   };
 }
 
-/** Stub TEXT-capability model for the summary seam (Story 8.7 §3.1). */
+/** Stub TEXT-capability model for summary seam. */
 function stubSummaryModel(): ResolvedModel {
   return {
     keyId: 'k1',

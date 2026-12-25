@@ -172,7 +172,7 @@ describe('agent session project isolation', () => {
     // CR-37④（并发去重）：loadAgentSessions 同窗并发调用共享 in-flight fetch——与在途接续
     // load 同 tick 的调用会共享其结果（不再发自己的 IPC）。此处先让接续 load 落定（in-flight
     // 清空）再发显式加载，模拟「列表已落、用户随后打开历史面板」的时序（真·新拉一路）。
-    await new Promise((r) => setTimeout(r, 0));
+    for (let i = 0; i < 6; i++) await Promise.resolve();
     const loadingB = useTestStore.getState().loadAgentSessions();
 
     listB.resolve([{ id: 'session-b', projectPath: 'I:/project-b' }]);
@@ -219,7 +219,7 @@ describe('agent session project isolation', () => {
       .resumeAgentAfterProjectAssociation(useTestStore.getState().currentProject!.path!);
     useTestStore.setState({ agentSessionId: 'picked-manually' });
     slowList.resolve([{ id: 'latest', projectPath: 'I:/project-b' }]);
-    await new Promise((r) => setTimeout(r, 0));
+    for (let i = 0; i < 6; i++) await Promise.resolve();
     expect(useTestStore.getState().agentSessionId).toBe('picked-manually');
     expect(apiMocks.fetchAgentSession).not.toHaveBeenCalled();
   });

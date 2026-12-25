@@ -21,7 +21,7 @@ const {
   shellOpenExternalSpy: vi.fn(),
 }));
 
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('../main/db/index', () => ({ closeDb: vi.fn(), isDbOpen: vi.fn(() => false) }));
 vi.mock('electron', () => ({
   app: appMock,
   ipcMain: {

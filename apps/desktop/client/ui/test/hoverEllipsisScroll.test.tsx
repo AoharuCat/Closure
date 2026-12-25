@@ -68,7 +68,7 @@ describe('hoverEllipsisScroll', () => {
     }
   };
 
-  const advanceFrames = (totalMs: number, stepMs = 50) => {
+  const advanceFrames = (totalMs: number, stepMs = totalMs) => {
     let remaining = totalMs;
     while (remaining > 0) {
       const dt = Math.min(stepMs, remaining);
@@ -184,27 +184,27 @@ describe('hoverEllipsisScroll', () => {
 
       // First frame anchors timestamp; next 1000ms advances ~40px (middle -> both edges faded)
       flushFrame(0);
-      advanceFrames(1000, 50);
+      advanceFrames(1000, 100);
       expect(el.scrollLeft).toBeGreaterThan(35);
       expect(el.scrollLeft).toBeLessThan(45);
       expect(el.getAttribute('data-marquee-edge')).toBe('both');
 
       // Advance another 1100ms to reach maxScroll = 80px (end -> left edge faded only)
-      advanceFrames(1100, 50);
+      advanceFrames(1100, 100);
       expect(el.scrollLeft).toBe(80);
       expect(el.getAttribute('data-marquee-edge')).toBe('left');
 
       // Stays paused at end during 900ms pause
-      advanceFrames(MARQUEE_END_PAUSE_MS - 100, 50);
+      advanceFrames(MARQUEE_END_PAUSE_MS - 100, 100);
       expect(el.scrollLeft).toBe(80);
 
       // Completes pause and returns smoothly to 0
-      advanceFrames(2000, 50);
+      advanceFrames(2000, 100);
       expect(el.scrollLeft).toBe(0);
       expect(el.getAttribute('data-marquee-edge')).toBe('right');
 
       // After 700ms start pause, loops forward again
-      advanceFrames(MARQUEE_START_PAUSE_MS + 500, 50);
+      advanceFrames(MARQUEE_START_PAUSE_MS + 500, 100);
       expect(el.scrollLeft).toBeGreaterThan(0);
 
       // Leaving resets scrollLeft to 0 and clears active class & edge attribute
