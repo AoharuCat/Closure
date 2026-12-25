@@ -63,7 +63,6 @@ export {
 } from '../contracts/chapter-ordering';
 
 export {
-  chunkChapter,
   buildChunkIndexText,
   type ChapterChunkOptions,
 } from '../contracts/chapter-chunking';

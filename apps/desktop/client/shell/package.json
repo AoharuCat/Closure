@@ -43,6 +43,7 @@
     "@closure/claude-cli-sdk": "workspace:*",
     "@closure/desktop-agent": "workspace:*",
     "@closure/model-protocols": "workspace:*",
+    "@closure/native-core": "workspace:*",
     "@closure/novelai-core": "workspace:*",
     "@closure/shared-contracts": "workspace:*",
     "@closure/story-sync": "workspace:*",

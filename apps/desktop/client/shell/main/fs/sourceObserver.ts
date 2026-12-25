@@ -34,6 +34,7 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
  */
 import { setImmediate as yieldToCaller } from 'node:timers/promises';
 import { createHash, randomUUID } from 'node:crypto';
+import { scanAndHashDirectoryAsync } from '@closure/native-core';
 import {
   closeSync,
   existsSync,
@@ -2310,8 +2311,20 @@ export async function reconcileProjectSourcesAsync(
   let chapterFiles: string[] = [];
   let chapterDirectoryReadable = true;
   try {
-    const entries = await fsPromises.readdir(chaptersDir);
-    chapterFiles = entries.filter((name) => !isMacosSystemJunkName(name) && name.endsWith('.md'));
+    const stat = await fsPromises.stat(chaptersDir);
+    if (stat.isDirectory()) {
+      const scanned = await scanAndHashDirectoryAsync(
+        {
+          rootDir: chaptersDir,
+          extensions: ['.md'],
+          computeSha256: true,
+        },
+        signal,
+      );
+      chapterFiles = scanned
+        .map((entry) => entry.relPath)
+        .filter((rel) => !rel.includes('/') && !isMacosSystemJunkName(rel));
+    }
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== 'ENOENT') {

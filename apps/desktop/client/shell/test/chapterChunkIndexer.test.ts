@@ -13,13 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import { projectDocumentSchema } from '@closure/shared-contracts';
-import { buildChunkIndexText, chunkChapter } from '@closure/shared-contracts/server';
+import { chunkChapterNative as chunkChapter } from '@closure/native-core';
+import { buildChunkIndexText } from '@closure/shared-contracts/server';
 import {
   closeVectorIntegration,
   deterministicUnitVector,
   installSyntheticVectorOwner,
 } from './helpers/syntheticVectorOwner';
-
 // Every integration case has an independent owned-TEMP home/project/SQLite fixture.
 // Keep all directories and original displaced files; no teardown filesystem cleanup.
 const fixturePaths = vi.hoisted(() => ({

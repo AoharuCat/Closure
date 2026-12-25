@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
+import { mergeTextCharLevelThreeWay } from '@closure/native-core';
 import {
-  mergeTextCharLevelThreeWay,
   parseChapterAuthorProvenance,
   type CharThreeWayMergeResult,
 } from '@closure/shared-contracts';

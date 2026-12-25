@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { batchCosineTopK } from '@closure/native-core';
 import {
   HINDSIGHT_MENTAL_MODEL_KEYS,
   HINDSIGHT_SOURCE_PRIORITY,
@@ -11,7 +12,6 @@ import {
   type HindsightScope,
 } from '@closure/shared-contracts';
 import {
-  cosineSimilarity,
   decodeMemoryVector,
   encodeHindsightFloat32Blob,
   isHindsightVecLoaded,
@@ -198,18 +198,22 @@ export function runVectorArm(
     HsMemoryUnitRow & { embedding_blob: Buffer; embedding_dim: number }
   >;
 
-  const scored: Array<{ unit: HindsightMemoryUnit; score: number }> = [];
-  for (const row of vecRows) {
-    if (!matchesScopeAndDomainFilters(row, ctx)) continue;
-    const vec = decodeMemoryVector(row.embedding_blob, Number(row.embedding_dim));
-    if (!vec || vec.length !== queryDim) continue;
-    const sim = cosineSimilarity(ctx.queryVector, vec);
-    if (sim > 0.05) {
-      scored.push({ unit: rowToMemoryUnit(row), score: sim });
-    }
-  }
-  scored.sort((a, b) => b.score - a.score);
-  return { hits: scored.slice(0, limit), backend: 'js-cosine-fallback' };
+  const eligibleRows = vecRows.filter(
+    (row) => matchesScopeAndDomainFilters(row, ctx) && row.embedding_blob?.length === queryDim * 4,
+  );
+  const topHits = batchCosineTopK(
+    Float32Array.from(ctx.queryVector),
+    eligibleRows.map((row) => row.embedding_blob),
+    queryDim,
+    limit,
+    0.05,
+    false,
+  );
+  const hits = topHits.map((hit) => ({
+    unit: rowToMemoryUnit(eligibleRows[hit.index]!),
+    score: hit.cosine,
+  }));
+  return { hits, backend: 'js-cosine-fallback' };
 }
 
 export function runFtsAndShortExactArm(

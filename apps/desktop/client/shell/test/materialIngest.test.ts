@@ -26,11 +26,8 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  MATERIAL_CHUNK_STRATEGIES,
-  materialSchema,
-  type SubtitleParagraph,
-} from '@closure/shared-contracts';
+import { materialSchema, type SubtitleParagraph } from '@closure/shared-contracts';
+import { MATERIAL_CHUNK_STRATEGIES } from '../main/db/materialChunkStrategies';
 import {
   extractHeadingCandidates,
   parseChapterMarkers,

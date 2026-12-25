@@ -67,9 +67,7 @@ export {
   type StoryGraphNode,
 } from './storyGraph';
 export {
-  buildUnitVectorWithSuffixNorm,
   deduplicateRetrievalResults,
-  isCosineAboveThresholdPruned,
   type DeduplicatableHit,
   type DeduplicateOptions,
   type DeduplicateResult,

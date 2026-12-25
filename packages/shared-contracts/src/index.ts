@@ -286,7 +286,8 @@ export * from './contracts/visual-director';
 export type * from './utils/novelAiStealthPng';
 export * from './utils/dirtyMarkupMasker';
 export * from './utils/llmJsonExtractor';
-export * from './utils/charThreeWayMerge';
+export type * from './utils/charThreeWayMerge';
+export { DEFAULT_MINIMAL_CONFLICT_WINDOW_CHARS } from './utils/charThreeWayMerge';
 export * from './utils/pureHelpers';
 export * from './utils/wordCount';
 // Wave 10 Preset Modernization & Unified Knowledge Base Single Source of Truth

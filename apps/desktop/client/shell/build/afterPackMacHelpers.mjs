@@ -159,8 +159,9 @@ function isMatchingNativePlatformSuffix(suffix, platformName, archName) {
 }
 
 /**
- * Prune foreign platform/arch optional native packages under `@node-rs/jieba-*`
- * and `@napi-rs/canvas-*`.
+ * Prune foreign platform/arch optional native packages under `@node-rs/jieba-*`,
+ * `@napi-rs/canvas-*`, and `@closure/native-core-*`, plus foreign local `.node`
+ * binaries inside `@closure/native-core/`.
  */
 export function pruneNodeRsForeignPlatforms(unpackedRoot, platformName, archName) {
   if (!platformName) return 0;
@@ -171,6 +172,7 @@ export function pruneNodeRsForeignPlatforms(unpackedRoot, platformName, archName
   const scopes = [
     { scope: '@node-rs', prefix: 'jieba-' },
     { scope: '@napi-rs', prefix: 'canvas-' },
+    { scope: '@closure', prefix: 'native-core-' },
   ];
 
   for (const { scope, prefix } of scopes) {
@@ -181,6 +183,19 @@ export function pruneNodeRsForeignPlatforms(unpackedRoot, platformName, archName
       const suffix = entry.name.slice(prefix.length);
       if (!isMatchingNativePlatformSuffix(suffix, platformName, archName)) {
         if (removeEntry(path.join(scopeDir, entry.name))) {
+          removed += 1;
+        }
+      }
+    }
+  }
+
+  for (const pkgDir of collectScopedPackageDirs(nodeModulesRoot, '@closure', 'native-core')) {
+    for (const entry of readdirSync(pkgDir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const match = /^closure-native-core\.(.+)\.node$/.exec(entry.name);
+      if (!match) continue;
+      if (!isMatchingNativePlatformSuffix(match[1], platformName, archName)) {
+        if (removeEntry(path.join(pkgDir, entry.name))) {
           removed += 1;
         }
       }

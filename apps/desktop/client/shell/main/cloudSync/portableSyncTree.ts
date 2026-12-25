@@ -1,9 +1,8 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { scanAndHashDirectoryAsync, sha256BufferNative } from '@closure/native-core';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
-import { sha256HexFile } from './chunkedBlobCodec';
 import {
   assertNoSymlinkPath,
   detectCaseCollisions,
@@ -21,11 +20,12 @@ import {
   type VisualManifestV1,
 } from './types';
 
-const STREAM_HASH_THRESHOLD_BYTES = 4 * 1024 * 1024;
-const PROJECT_YAML_REL = 'project.yaml';
-
 function sha256Hex(data: Uint8Array | string): string {
-  return createHash('sha256').update(data).digest('hex');
+  const buf =
+    typeof data === 'string'
+      ? Buffer.from(data, 'utf8')
+      : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  return sha256BufferNative(buf);
 }
 
 function findMetaBlockRange(lines: readonly string[]): {
@@ -133,82 +133,32 @@ export interface ScanPortableSyncTreeResult {
   readonly caseCollisions: Array<{ readonly folded: string; readonly variants: string[] }>;
 }
 
-function collectPortableFiles(
-  projectRoot: string,
-  currentDir: string,
-  opts: PortableFilterOptions,
-  out: string[],
-): void {
-  const dirents = readdirSync(currentDir, { withFileTypes: true });
-  for (const dirent of dirents) {
-    if (dirent.isSymbolicLink()) continue;
-    const abs = path.join(currentDir, dirent.name);
-    const rel = normalizePortablePath(path.relative(projectRoot, abs));
-    if (dirent.isDirectory()) {
-      const lower = rel.toLowerCase();
-      if (lower === '.git' || lower === '.orison' || lower === 'materials/.derived') continue;
-      if (lower.startsWith('.closure-migration-')) continue;
-      if (lower === '.closure') {
-        if (opts.includeSwipes) {
-          const swipesDir = path.join(abs, 'chapter-swipes');
-          if (existsSync(swipesDir)) {
-            assertNoSymlinkPath(swipesDir);
-            collectPortableFiles(projectRoot, swipesDir, opts, out);
-          }
-        }
-        continue;
-      }
-      collectPortableFiles(projectRoot, abs, opts, out);
-      continue;
-    }
-    if (!dirent.isFile()) continue;
-    if (!isPortableProjectFile(rel, opts)) continue;
-    out.push(rel);
-  }
-}
-
 export async function scanPortableSyncTree(
   projectPath: string,
   options: ScanPortableSyncTreeOptions,
 ): Promise<ScanPortableSyncTreeResult> {
   const root = path.resolve(projectPath);
-  const relPaths: string[] = [];
-  collectPortableFiles(root, root, options, relPaths);
-  relPaths.sort();
+  const scanned = await scanAndHashDirectoryAsync({
+    rootDir: root,
+    excludeTopDirs: ['.git', '.orison', '.closure', 'materials/.derived'],
+    ...(options.includeSwipes ? { extraIncludeSubdirs: ['.closure/chapter-swipes'] } : {}),
+    computeSha256: true,
+    stripProjectYamlId: true,
+  });
 
   const entries: Record<string, SyncTreeEntry> = {};
-  for (const rel of relPaths) {
+  for (const item of scanned) {
+    const rel = normalizePortablePath(item.relPath);
+    if (!isPortableProjectFile(rel, options)) continue;
+    if (!item.sha256) continue;
     const abs = path.join(root, rel);
     assertNoSymlinkPath(abs);
-    if (rel.toLowerCase() === PROJECT_YAML_REL) {
-      const portableText = stripLocalProjectIdFromYaml(decodeFileToUtf8(readFileSync(abs)));
-      const portableBytes = Buffer.from(portableText, 'utf8');
-      entries[rel] = {
-        path: rel,
-        sha256: sha256Hex(portableBytes),
-        size: portableBytes.byteLength,
-        mtimeMs: Math.round(statSync(abs).mtimeMs),
-      };
-      continue;
-    }
-    const stat = statSync(abs);
-    if (stat.size >= STREAM_HASH_THRESHOLD_BYTES) {
-      const hashed = await sha256HexFile(abs);
-      entries[rel] = {
-        path: rel,
-        sha256: hashed.sha256,
-        size: hashed.size,
-        mtimeMs: Math.round(stat.mtimeMs),
-      };
-    } else {
-      const buf = readFileSync(abs);
-      entries[rel] = {
-        path: rel,
-        sha256: sha256Hex(buf),
-        size: buf.byteLength,
-        mtimeMs: Math.round(stat.mtimeMs),
-      };
-    }
+    entries[rel] = {
+      path: rel,
+      sha256: item.sha256,
+      size: item.size,
+      mtimeMs: Math.round(item.mtimeMs),
+    };
   }
 
   if (options.virtualEntries) {

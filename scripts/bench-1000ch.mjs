@@ -25,10 +25,13 @@ import { opendir, open, readFile, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 
 const __filename = fileURLToPath(import.meta.url);
+const require = createRequire(import.meta.url);
+const nativeCore = require('../packages/native-core/index.js');
 
 // ---------------------------------------------------------------------------
 // Deterministic pure-CPU & async-FS kernels (mirror computeWorkerProtocol.ts)
@@ -1259,7 +1262,6 @@ if (!isMainThread && parentPort) {
 
   async function main() {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'closure-bench-1000ch-'));
-    const benchWorker = createBenchWorker();
     const overallStart = performance.now();
 
     try {
@@ -1308,7 +1310,7 @@ if (!isMainThread && parentPort) {
         fs.writeFileSync(fixture.targetShardPath, JSON.stringify(parsed), 'utf8');
       });
 
-      // 3. Main-thread event-loop stall: Synchronous baseline vs ClosureComputeWorker
+      // 3. Main-thread event-loop stall: Synchronous baseline vs @closure/native-core async
       const syncBurstLag = await measureEventLoopLagDuring(() => {
         runSyncSearchAndLintBaseline(
           fixture.chaptersDir,
@@ -1316,126 +1318,128 @@ if (!isMainThread && parentPort) {
           '星图石碑共振坐标',
         );
       });
-      const workerBurstLag = await measureEventLoopLagDuring(async () => {
-        await benchWorker.call({
-          type: 'combined-burst',
-          chaptersDir: fixture.chaptersDir,
-          megaText: fixture.megaChapterText,
-          query: '星图石碑共振坐标',
-        });
-      });
-
-      // 4. Pure CPU kernel timing report inside ClosureComputeWorker (<= 50ms check)
-      const docStatsKernelSamples = [];
-      const lintKernelSamples = [];
-      const bfsSearchSamples = [];
-      const chatParseSamples = [];
-
-      // Warmup worker
-      await benchWorker.call({ type: 'doc-chunk-stats', text: fixture.megaChapterText });
-      await benchWorker.call({ type: 'static-prose-lint', text: fixture.megaChapterText });
-      await benchWorker.call({
-        type: 'fs-bfs-search',
-        rootDir: fixture.chaptersDir,
-        query: '星图石碑共振坐标',
-      });
-
-      for (let i = 0; i < measuredRuns; i++) {
-        const sRes = await benchWorker.call({
-          type: 'doc-chunk-stats',
-          text: fixture.megaChapterText,
-        });
-        docStatsKernelSamples.push(sRes.elapsedMs);
-        const lRes = await benchWorker.call({
-          type: 'static-prose-lint',
-          text: fixture.megaChapterText,
-        });
-        lintKernelSamples.push(lRes.elapsedMs);
-        const fRes = await benchWorker.call({
-          type: 'fs-bfs-search',
+      const nativeBurstLag = await measureEventLoopLagDuring(async () => {
+        await nativeCore.searchProjectContentAsync({
           rootDir: fixture.chaptersDir,
           query: '星图石碑共振坐标',
+          isRegex: false,
+          caseSensitive: true,
+          maxResults: 100,
         });
-        bfsSearchSamples.push(fRes.elapsedMs);
-        const c0 = performance.now();
-        const lines = fs.readFileSync(fixture.chatPath, 'utf8').trim().split('\n');
-        for (const line of lines) JSON.parse(line);
-        chatParseSamples.push(performance.now() - c0);
-      }
+        nativeCore.scanProseFullFused(fixture.megaChapterText, {});
+      });
 
-      const pureCpuKernels = {
-        docChunkStats50kChars: statsOf(docStatsKernelSamples),
-        staticProseLint50kChars: statsOf(lintKernelSamples),
-        chat200TurnJsonlParse: statsOf(chatParseSamples),
-      };
-      const asyncFsKernels = {
-        fsBfsSearch1000Chapters: statsOf(bfsSearchSamples),
-      };
-
-      const exceeding50ms = Object.entries(pureCpuKernels)
-        .filter(([, s]) => s.medianMs > 50 || s.p95Ms > 50)
-        .map(([name, s]) => ({ name, medianMs: s.medianMs, p95Ms: s.p95Ms }));
-
-      // 5. Wave 0-B Rust R1–R5 JS baseline kernels (warmup + median/p95 + heap delta)
+      // 5. Wave 2 @closure/native-core (Rust) R1–R5 direct parity & timing benchmark
       const r1Fixture = buildR1Fixture();
-      const r1Check = runR1CharThreeWayMergeKernel(
+      const r1Check = nativeCore.mergeTextCharLevelThreeWay(
         r1Fixture.base,
         r1Fixture.main,
         r1Fixture.branch,
       );
-      if (!(r1Check.autoMerged > 0 && r1Check.conflicts > 0)) {
+      if (!(r1Check.autoMergedHunkCount > 0 && r1Check.conflicts.length > 0)) {
         throw new Error(
-          `R1 fixture sanity check failed: autoMerged=${r1Check.autoMerged}, conflicts=${r1Check.conflicts}`,
+          `R1 native sanity check failed: autoMerged=${r1Check.autoMergedHunkCount}, conflicts=${r1Check.conflicts.length}`,
         );
       }
       const r1Stats = await measureSamples(() =>
-        runR1CharThreeWayMergeKernel(r1Fixture.base, r1Fixture.main, r1Fixture.branch),
+        nativeCore.mergeTextCharLevelThreeWay(r1Fixture.base, r1Fixture.main, r1Fixture.branch),
       );
 
       const r2Fixture = buildR2Fixture();
-      const r2Check = runR2RepetitionAndDeconKernel(
-        r2Fixture.chapters50,
-        r2Fixture.draftText,
-        r2Fixture.sourceExcerpts,
-        r2Fixture.properNouns200,
-      );
-      const r2Stats = await measureSamples(() =>
-        runR2RepetitionAndDeconKernel(
-          r2Fixture.chapters50,
-          r2Fixture.draftText,
-          r2Fixture.sourceExcerpts,
-          r2Fixture.properNouns200,
-        ),
-      );
+      const r2RadarInput = {
+        currentChapter: { chapterId: 'ch-0001', text: r2Fixture.chapters50[0] },
+        recentChapters: r2Fixture.chapters50
+          .slice(1)
+          .map((text, idx) => ({ chapterId: `ch-${String(idx + 2).padStart(4, '0')}`, text })),
+        maxRecentChapters: 49,
+      };
+      const r2DeconInput = {
+        draftText: r2Fixture.draftText,
+        sourceProperNouns: r2Fixture.properNouns200,
+        sourceExcerpts: r2Fixture.sourceExcerpts.map((text, idx) => ({
+          label: `src-${idx + 1}`,
+          text,
+        })),
+      };
+      const r2RadarCheck = nativeCore.scanCrossChapterRepetitionRadar(r2RadarInput);
+      const r2DeconCheck = nativeCore.runDeconPlagiarismGuardNative(r2DeconInput);
+      const r2Stats = await measureSamples(() => {
+        nativeCore.scanCrossChapterRepetitionRadar(r2RadarInput);
+        nativeCore.runDeconPlagiarismGuardNative(r2DeconInput);
+      });
 
       const r3FixtureText = buildR3Fixture();
-      const r3Check = runR3MultiPassProseLintKernel(r3FixtureText);
-      const r3Stats = await measureSamples(() => runR3MultiPassProseLintKernel(r3FixtureText));
+      const r3Check = nativeCore.scanProseFullFused(r3FixtureText, {});
+      const r3Stats = await measureSamples(() => nativeCore.scanProseFullFused(r3FixtureText, {}));
 
-      const r4Stats = await measureSamples(() =>
-        runR4ParallelWalkSearchHashAsync(fixture.chaptersDir, '星图石碑共振坐标', 16),
-      );
+      const r4Stats = await measureSamples(async () => {
+        const [searchRes, hashRes] = await Promise.all([
+          nativeCore.searchProjectContentAsync({
+            rootDir: fixture.chaptersDir,
+            query: '星图石碑共振坐标',
+            isRegex: false,
+            caseSensitive: true,
+            maxResults: 100,
+          }),
+          nativeCore.scanAndHashDirectoryAsync({
+            rootDir: fixture.chaptersDir,
+            extensions: ['.md'],
+            computeSha256: true,
+          }),
+        ]);
+        if (hashRes.length < 1000 || searchRes.results.length === 0) {
+          throw new Error(
+            `R4 native sanity check failed: files=${hashRes.length}, hits=${searchRes.results.length}`,
+          );
+        }
+      });
 
       const r5Fixture = buildR5VectorFixture(5000, 768);
-      const r5Stats = await measureSamples(() => runR5CosineTopKRrfKernel(r5Fixture, 20, 60));
+      const r5Blobs = Array.from({ length: r5Fixture.count }, (_, i) =>
+        Buffer.from(
+          r5Fixture.vectors.buffer,
+          r5Fixture.vectors.byteOffset + i * r5Fixture.dim * 4,
+          r5Fixture.dim * 4,
+        ),
+      );
+      const r5Bm25Keys = Array.from({ length: 100 }, (_, i) => String(r5Fixture.bm25Order[i]));
+      const r5Stats = await measureSamples(() => {
+        const hits = nativeCore.batchCosineTopK(
+          r5Fixture.query,
+          r5Blobs,
+          r5Fixture.dim,
+          20,
+          -1,
+          true,
+        );
+        return nativeCore.fuseRrfRankings(
+          [
+            { weight: 1.0, keys: hits.map((h) => String(h.index)) },
+            { weight: 1.0, keys: r5Bm25Keys },
+          ],
+          60,
+          undefined,
+          20,
+        );
+      });
 
-      const rustR1ToR5Baselines = {
+      const rustR1ToR5Native = {
         r1_charThreeWayMerge_25kCjk: {
           ...r1Stats,
-          autoMerged: r1Check.autoMerged,
-          conflicts: r1Check.conflicts,
+          autoMerged: r1Check.autoMergedHunkCount,
+          conflicts: r1Check.conflicts.length,
         },
         r2_repetitionRadar50ch_decon200Nouns: {
           ...r2Stats,
-          uniqueEightGrams: r2Check.uniqueEightGrams,
-          segmentedWords: r2Check.segmentedWords,
-          verbatimHits: r2Check.verbatimHits,
+          radarItems: r2RadarCheck.items.length,
+          verbatimHits: r2DeconCheck.verbatimCopies.length,
+          properNounLeaks: r2DeconCheck.properNounLeaks.length,
         },
-        r3_multiPassProseLint_50kChars: {
+        r3_fusedProseScan_50kChars: {
           ...r3Stats,
-          findings: r3Check.findings,
-          tokenCount: r3Check.tokenCount,
-          mtld: r3Check.mtld,
+          overallScore: r3Check.overallScore,
+          tokenCount: r3Check.literaryStylometrics.lexicalDiversity.tokenCount,
+          mtld: r3Check.literaryStylometrics.lexicalDiversity.mtld,
         },
         r4_parallelWalkSearchSha256_1000ch: r4Stats,
         r5_cosineTopKRrf_5000x768f32: r5Stats,
@@ -1477,51 +1481,33 @@ if (!isMainThread && parentPort) {
         },
         mainThreadEventLoopStall: {
           syncBaseline: syncBurstLag,
-          closureComputeWorker: workerBurstLag,
+          nativeCoreAsync: nativeBurstLag,
         },
-        pureCpuKernelReport: {
-          thresholdMs: 50,
-          kernels: pureCpuKernels,
-          asyncFsBfsSearch1000Chapters: asyncFsKernels.fsBfsSearch1000Chapters,
-          anyPureCpuKernelExceeds50ms: exceeding50ms.length > 0,
-          exceedingKernels: exceeding50ms,
-          rustNapiRecommendation:
-            exceeding50ms.length > 0
-              ? `[legacy 3 worker kernels only] CONSIDER targeted native optimization for: ${exceeding50ms.map((k) => k.name).join(', ')}`
-              : '[legacy 3 worker kernels only] Legacy single-pass worker kernels stay <= 50ms; see rustR1ToR5Baselines for Wave 2 native-core R1–R5 evaluation.',
-        },
-        rustR1ToR5Baselines,
+        rustR1ToR5Native,
       };
 
       if (jsonOutput) {
         process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
       } else {
         const lines = [
-          '=== Closure 1,000-Chapter Stress Benchmark ===',
+          '=== Closure 1,000-Chapter Stress Benchmark (@closure/native-core) ===',
           `Mode: ${report.mode} (warmup=${warmupRuns}, runs=${measuredRuns}) | Total: ${report.totalBenchmarkMs}ms`,
           `Fixture: ${report.fixture.chapters} chapters (ch-0500=${report.fixture.megaChapterChars} chars), canon=${report.fixture.monolithicCanonMB}MB, material=${report.fixture.materialMB}MB, chat=${report.fixture.chatTurns} turns (setup ${report.fixture.setupMs}ms)`,
           '',
           `[A/A Noise Control] A1 median=${aaRun1.medianMs}ms (p95=${aaRun1.p95Ms}ms) vs A2 median=${aaRun2.medianMs}ms (p95=${aaRun2.p95Ms}ms) | drift=${aaDriftPct}%`,
           `[1. 10MB Material Read] Full=${fullReadStats.medianMs}ms (p95=${fullReadStats.p95Ms}ms) vs 64KiB Chunked=${chunkedReadStats.medianMs}ms (p95=${chunkedReadStats.p95Ms}ms) -> ${report.largeFileRead10MB.speedupX}x faster`,
           `[2. 5MB Canon Parse/Save] Monolithic=${monolithicStats.medianMs}ms (p95=${monolithicStats.p95Ms}ms) vs Sharded=${shardedStats.medianMs}ms (p95=${shardedStats.p95Ms}ms) -> ${report.canonParseSave5MB.speedupX}x faster`,
-          `[3. Main-Thread Stall] Sync baseline maxLag=${syncBurstLag.maxLagMs}ms (p95=${syncBurstLag.p95LagMs}ms, wall=${syncBurstLag.wallMs}ms) vs ClosureComputeWorker maxLag=${workerBurstLag.maxLagMs}ms (p95=${workerBurstLag.p95LagMs}ms, wall=${workerBurstLag.wallMs}ms)`,
-          '[4. Pure CPU Kernel Timing (inside ClosureComputeWorker)]',
-          `  - doc-chunk-stats (50k chars):     median=${pureCpuKernels.docChunkStats50kChars.medianMs}ms, p95=${pureCpuKernels.docChunkStats50kChars.p95Ms}ms`,
-          `  - static-prose-lint (50k chars):   median=${pureCpuKernels.staticProseLint50kChars.medianMs}ms, p95=${pureCpuKernels.staticProseLint50kChars.p95Ms}ms`,
-          `  - chat-200turn-jsonl-parse:        median=${pureCpuKernels.chat200TurnJsonlParse.medianMs}ms, p95=${pureCpuKernels.chat200TurnJsonlParse.p95Ms}ms`,
-          `  - fs-bfs-search (1,000 ch async):  median=${asyncFsKernels.fsBfsSearch1000Chapters.medianMs}ms, p95=${asyncFsKernels.fsBfsSearch1000Chapters.p95Ms}ms`,
-          '[5. Wave 0-B Rust R1–R5 JS Baseline Kernels]',
+          `[3. Main-Thread Stall] Sync baseline maxLag=${syncBurstLag.maxLagMs}ms (p95=${syncBurstLag.p95LagMs}ms, wall=${syncBurstLag.wallMs}ms) vs native-core async maxLag=${nativeBurstLag.maxLagMs}ms (p95=${nativeBurstLag.p95LagMs}ms, wall=${nativeBurstLag.wallMs}ms)`,
+          '[4. Wave 2 Rust @closure/native-core R1–R5 Direct Timing]',
           `  - R1 charThreeWayMerge (25k CJK):       median=${r1Stats.medianMs}ms, p95=${r1Stats.p95Ms}ms, heapDelta=${r1Stats.heapDeltaMiB}MiB`,
           `  - R2 repRadar(50ch)+decon(200 nouns):   median=${r2Stats.medianMs}ms, p95=${r2Stats.p95Ms}ms, heapDelta=${r2Stats.heapDeltaMiB}MiB`,
-          `  - R3 multiPassProseLint (50k chars):    median=${r3Stats.medianMs}ms, p95=${r3Stats.p95Ms}ms, heapDelta=${r3Stats.heapDeltaMiB}MiB`,
+          `  - R3 fusedProseScan (50k chars):        median=${r3Stats.medianMs}ms, p95=${r3Stats.p95Ms}ms, heapDelta=${r3Stats.heapDeltaMiB}MiB`,
           `  - R4 parallelWalk+Search+SHA256(1000):  median=${r4Stats.medianMs}ms, p95=${r4Stats.p95Ms}ms, heapDelta=${r4Stats.heapDeltaMiB}MiB`,
           `  - R5 cosineTopK+RRF (5000x768 f32):     median=${r5Stats.medianMs}ms, p95=${r5Stats.p95Ms}ms, heapDelta=${r5Stats.heapDeltaMiB}MiB`,
-          `Verdict (>50ms pure CPU kernel?): ${report.pureCpuKernelReport.anyPureCpuKernelExceeds50ms ? 'YES' : 'NO'} — ${report.pureCpuKernelReport.rustNapiRecommendation}`,
         ];
         process.stdout.write(`${lines.join('\n')}\n`);
       }
     } finally {
-      await benchWorker.dispose();
       if (!keepTmp) {
         fs.rmSync(tmpRoot, { recursive: true, force: true });
       }

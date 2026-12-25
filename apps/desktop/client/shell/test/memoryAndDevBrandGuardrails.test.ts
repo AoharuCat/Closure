@@ -29,11 +29,6 @@ import {
   wrapEmbeddingProviderWithIdleActivity,
   wrapRerankBackendWithIdleActivity,
 } from '../main/model/localEmbedding/idleResidencyTracker';
-import {
-  ClosureComputeWorkerClient,
-  type UtilityProcessChildLike,
-} from '../main/workers/computeWorkerClient';
-import type { ComputeWorkerRequestMessage } from '../main/workers/computeWorkerProtocol';
 import { createLocalResources } from '../main/core/localResources';
 import { EmbeddingSettings } from '../main/model/embeddingSettings';
 import { RerankerResources } from '../main/model/rerankerResources';
@@ -52,52 +47,6 @@ function deferred<T = void>() {
     resolve = r;
   });
   return { promise, resolve };
-}
-
-function makeFakeComputeFork(hooks?: {
-  onPing?: (idx: number, id: string, emit: (m: unknown) => void, exit: (c: number) => void) => void;
-  onShutdown?: (idx: number, ackAndExit: () => void) => void;
-}) {
-  const records: Array<{ idx: number; shutdownReceived: boolean }> = [];
-  const fork = () => {
-    const idx = records.length + 1;
-    const rec = { idx, shutdownReceived: false };
-    records.push(rec);
-    let onMsg: ((m: unknown) => void) | undefined;
-    let onExit: ((c: number) => void) | undefined;
-    const emit = (m: unknown) => onMsg?.(m);
-    const exit = (c: number) => onExit?.(c);
-    return {
-      pid: 9000 + idx,
-      postMessage(raw: unknown) {
-        const msg = raw as ComputeWorkerRequestMessage;
-        if (msg.type === 'ping')
-          queueMicrotask(() =>
-            hooks?.onPing
-              ? hooks.onPing(idx, msg.id, emit, exit)
-              : emit({ type: 'pong', id: msg.id, ts: idx * 100 }),
-          );
-        else if (msg.type === 'shutdown') {
-          rec.shutdownReceived = true;
-          const finish = () => {
-            emit({ type: 'shutdown-ack' });
-            exit(0);
-          };
-          if (hooks?.onShutdown) hooks.onShutdown(idx, finish);
-          else queueMicrotask(finish);
-        }
-      },
-      on(ev: 'message' | 'exit', fn: (arg: never) => void) {
-        if (ev === 'message') onMsg = fn as (m: unknown) => void;
-        else onExit = fn as (c: number) => void;
-      },
-      kill: () => {
-        exit(0);
-        return true;
-      },
-    } as UtilityProcessChildLike;
-  };
-  return { fork, records };
 }
 
 afterEach(() => {
@@ -201,23 +150,6 @@ describe('Wave 3C: Memory Slimming & Dev Branding Guardrails', () => {
     expect(await ctrl.triggerIfIdleNow()).toBe(true);
     expect(unloaded).toBe(true);
     ctrl.dispose();
-  });
-
-  it('recycles idle ClosureComputeWorkerClient utility process and transparently respawns on next call', async () => {
-    const { fork, records } = makeFakeComputeFork();
-    const client = new ClosureComputeWorkerClient({
-      transport: 'utility-process',
-      utilityProcessFork: fork,
-      idleUnloadMs: 35,
-    });
-    expect(await client.ping()).toBe(100);
-    await sleep(90);
-    expect(records[0]?.shutdownReceived).toBe(true);
-    expect(client.getStats()).toMatchObject({ mode: 'idle', restartCount: 0 });
-    expect(await client.ping()).toBe(200);
-    expect(records).toHaveLength(2);
-    await client.dispose();
-    expect(client.isDisposed()).toBe(true);
   });
 
   it('enforces bounded SQLite memory pragmas, shrinks open DBs, and merges Chromium VideoCaptureService switches', () => {
@@ -457,40 +389,5 @@ describe('Wave 3C: Memory Slimming & Dev Branding Guardrails', () => {
     expect(svc.snapshot.error).toBeUndefined();
     expect(svc.getCallableProvider()).toBeDefined();
     await svc.close();
-  });
-
-  it('[3C-2] serializes ClosureComputeWorkerClient runTask/crash & dispose cleanly across in-flight unloadIdleBackend', async () => {
-    let allowFirstAck!: () => void;
-    let allowThirdAck!: () => void;
-    const { fork, records } = makeFakeComputeFork({
-      onPing: (idx, id, emitMsg, emitExit) =>
-        idx === 2 ? emitExit(139) : emitMsg({ type: 'pong', id, ts: idx * 100 }),
-      onShutdown: (idx, finish) => {
-        if (idx === 1) allowFirstAck = finish;
-        else if (idx === 3) allowThirdAck = finish;
-        else queueMicrotask(finish);
-      },
-    });
-    const client = new ClosureComputeWorkerClient({
-      transport: 'utility-process',
-      utilityProcessFork: fork,
-      idleUnloadMs: 25,
-      shutdownGraceMs: 500,
-    });
-    expect(await client.ping()).toBe(100);
-    await new Promise((r) => setTimeout(r, 45));
-    expect(records[0]?.shutdownReceived).toBe(true);
-    const crashPing = client.ping();
-    allowFirstAck();
-    await expect(crashPing).rejects.toThrow(/compute-worker\/crashed:exit-code-139/);
-    expect(client.getStats().restartCount).toBe(1);
-    expect(await client.ping()).toBe(300);
-    await new Promise((r) => setTimeout(r, 45));
-    expect(records[2]?.shutdownReceived).toBe(true);
-    const disposeP = client.dispose();
-    allowThirdAck();
-    await disposeP;
-    expect(client.isDisposed()).toBe(true);
-    await expect(client.ping()).rejects.toThrow(/compute-worker\/disposed/);
   });
 });

@@ -379,10 +379,6 @@ function buildDefaultFactories(
       resolveInitialWindowMaterial: () => ({ options: {}, resolution: {}, state: {} }),
     }),
     windowState: () => ({ loadWindowState: () => null, trackWindowState: n() }),
-    'workers/computeWorkerClient': () => ({
-      hasActiveClosureComputeWorker: fal,
-      disposeClosureComputeWorker: an(),
-    }),
   };
   for (const [p, fn] of Object.entries(custom)) set(p, fn);
   f.electron = () => createElectronStub({ userDataDir });

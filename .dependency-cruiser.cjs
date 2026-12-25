@@ -7,7 +7,7 @@ module.exports = {
       name: 'no-shared-to-features',
       comment:
         'shared/* 不得依赖 features/*（层级倒置）。UI 分层：app→pages→widgets→features→shared，只能高依赖低。',
-      severity: 'warn', // 存量 SettingsDialog→ModelSettingsPage 一例，D 阶段清后升 error
+      severity: 'warn', // 存量 37 例（ui/src/shared -> features），清零后升 error
       from: { path: 'apps/desktop/client/ui/src/shared' },
       to: { path: 'apps/desktop/client/ui/src/features' },
     },
@@ -36,7 +36,7 @@ module.exports = {
     {
       name: 'no-circular',
       comment: '禁止模块循环依赖（type-only imports 不计入）。',
-      severity: 'warn',
+      severity: 'warn', // 存量 2615 条（shell=1928, agent=409, ui=30），清零后升 error
       from: {},
       to: { circular: true, dependencyTypesNot: ['type-only'] },
     },

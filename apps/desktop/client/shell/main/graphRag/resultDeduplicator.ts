@@ -17,6 +17,8 @@
  *   verbatim in Tier 2 and NEVER dropped by semantic deduplication!
  */
 
+import { cauchySchwarzDedupIndices } from '@closure/native-core';
+
 export type RetrievalChannelTag = 'fts5' | 'vec_primary' | 'vec_residual' | 'story_graph';
 
 export interface DeduplicatableHit {
@@ -56,11 +58,6 @@ export interface DeduplicateOptions {
 export interface DeduplicateResult<T extends DeduplicatableHit> {
   readonly items: T[];
   readonly stats: DeduplicationStats;
-}
-
-interface NormalizedVectorWithSuffix {
-  readonly unit: Float32Array;
-  readonly suffixNorm: Float32Array;
 }
 
 class UnionFind {
@@ -114,80 +111,15 @@ function extractIdentityKeys(item: DeduplicatableHit): string[] {
   return keys;
 }
 
-/**
- * Normalize a vector to unit L2 norm and precompute exact suffix L2 norms:
- * `suffixNorm[i] = sqrt(sum_{j=i..d-1} unit[j]^2)`.
- */
-export function buildUnitVectorWithSuffixNorm(
+function toFloat32Buffer(
   raw: Float32Array | readonly number[] | null | undefined,
-): NormalizedVectorWithSuffix | null {
+): { buf: Buffer; dim: number } | null {
   if (!raw || raw.length === 0) return null;
-  const dim = raw.length;
-  let normSq = 0;
-  for (let i = 0; i < dim; i++) {
-    const v = raw[i]!;
-    if (!Number.isFinite(v)) return null;
-    normSq += v * v;
-  }
-  if (normSq <= 1e-12) return null;
-  const invNorm = 1 / Math.sqrt(normSq);
-
-  const unit = new Float32Array(dim);
-  for (let i = 0; i < dim; i++) {
-    unit[i] = raw[i]! * invNorm;
-  }
-
-  // Exact suffix L2 norms computed right-to-left in O(d).
-  const suffixNorm = new Float32Array(dim + 1);
-  let tailSq = 0;
-  for (let i = dim - 1; i >= 0; i--) {
-    tailSq += unit[i]! * unit[i]!;
-    suffixNorm[i] = Math.sqrt(tailSq);
-  }
-  suffixNorm[dim] = 0;
-
-  return { unit, suffixNorm };
-}
-
-/**
- * Exact Cauchy-Schwarz suffix-norm pruned cosine threshold check:
- * Returns `{ aboveThreshold, earlyExited, similarity }` with ZERO false negatives because
- * `|sum_{j=k..d-1} a[j]*b[j]| <= suffixNormA[k] * suffixNormB[k]` by Cauchy-Schwarz.
- */
-export function isCosineAboveThresholdPruned(
-  a: NormalizedVectorWithSuffix,
-  b: NormalizedVectorWithSuffix,
-  threshold: number,
-  blockSize = 16,
-): { aboveThreshold: boolean; earlyExited: boolean; similarity: number } {
-  const dim = a.unit.length;
-  if (dim !== b.unit.length) {
-    return { aboveThreshold: false, earlyExited: false, similarity: 0 };
-  }
-
-  const stride = Number.isFinite(blockSize) ? Math.max(1, Math.floor(blockSize)) : 16;
-  let partialDot = 0;
-
-  for (let i = 0; i < dim; ) {
-    const end = Math.min(dim, i + stride);
-    for (let j = i; j < end; j++) {
-      partialDot += a.unit[j]! * b.unit[j]!;
-    }
-    i = end;
-    if (i < dim) {
-      const maxPossibleRemaining = a.suffixNorm[i]! * b.suffixNorm[i]!;
-      // Cauchy-Schwarz upper bound: even if the entire suffix aligns perfectly, cosine < threshold.
-      if (partialDot + maxPossibleRemaining < threshold - 1e-7) {
-        return { aboveThreshold: false, earlyExited: true, similarity: partialDot };
-      }
-      // Optional lower-bound early accept: even if suffix is completely anti-aligned, cosine >= threshold.
-      if (partialDot - maxPossibleRemaining >= threshold + 1e-7) {
-        return { aboveThreshold: true, earlyExited: true, similarity: partialDot };
-      }
-    }
-  }
-
-  return { aboveThreshold: partialDot >= threshold, earlyExited: false, similarity: partialDot };
+  const f32 = raw instanceof Float32Array ? raw : Float32Array.from(raw);
+  return {
+    buf: Buffer.from(f32.buffer, f32.byteOffset, f32.byteLength),
+    dim: f32.length,
+  };
 }
 
 /**
@@ -262,46 +194,26 @@ export function deduplicateRetrievalResults<T extends DeduplicatableHit>(
 
   tier1Merged.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
 
-  // Tier 2: Cauchy-Schwarz pruned cosine dedup with mandatory retention for unvectorized items.
+  // Tier 2: Rust R5 Cauchy-Schwarz pruned cosine dedup with mandatory retention for unvectorized items.
   const cosineThreshold = options.cosineThreshold ?? 0.92;
   const blockSize = options.cauchyBlockSize ?? 16;
 
-  const kept: T[] = [];
-  const keptVectors: NormalizedVectorWithSuffix[] = [];
-  let tier2VectorPrunedCount = 0;
-  let cauchySchwarzEarlyExits = 0;
-  let unvectorizedRetainedCount = 0;
+  let dim = 0;
+  const vectorBlobs: Array<Buffer | null> = tier1Merged.map((item) => {
+    const converted = toFloat32Buffer(item.vector);
+    if (!converted) return null;
+    if (dim === 0) dim = converted.dim;
+    return converted.dim === dim ? converted.buf : null;
+  });
 
-  for (const item of tier1Merged) {
-    const vec = buildUnitVectorWithSuffixNorm(item.vector);
-    if (!vec) {
-      // HARD GUARANTEE: Unvectorized items (pure FTS5 / setting cards / ledger facts) are NEVER dropped.
-      kept.push(item);
-      unvectorizedRetainedCount += 1;
-      continue;
-    }
-
-    let isDuplicate = false;
-    for (const existingVec of keptVectors) {
-      const check = isCosineAboveThresholdPruned(vec, existingVec, cosineThreshold, blockSize);
-      if (check.earlyExited) cauchySchwarzEarlyExits += 1;
-      if (check.aboveThreshold) {
-        isDuplicate = true;
-        break;
-      }
-    }
-
-    if (isDuplicate) {
-      tier2VectorPrunedCount += 1;
-      continue;
-    }
-
-    kept.push(item);
-    keptVectors.push(vec);
-  }
-
-  const finalItems =
-    options.limit !== undefined && options.limit >= 0 ? kept.slice(0, options.limit) : kept;
+  const deduped = cauchySchwarzDedupIndices(
+    vectorBlobs,
+    dim,
+    cosineThreshold,
+    blockSize,
+    options.limit !== undefined && options.limit >= 0 ? options.limit : undefined,
+  );
+  const finalItems = deduped.keptIndices.map((idx) => tier1Merged[idx]!);
 
   return {
     items: finalItems,
@@ -310,9 +222,9 @@ export function deduplicateRetrievalResults<T extends DeduplicatableHit>(
       afterTier1Count: tier1Merged.length,
       outputCount: finalItems.length,
       tier1MergedCount: items.length - tier1Merged.length,
-      tier2VectorPrunedCount,
-      cauchySchwarzEarlyExits,
-      unvectorizedRetainedCount,
+      tier2VectorPrunedCount: deduped.prunedCount,
+      cauchySchwarzEarlyExits: deduped.earlyExits,
+      unvectorizedRetainedCount: deduped.unvectorizedRetainedCount,
     },
   };
 }

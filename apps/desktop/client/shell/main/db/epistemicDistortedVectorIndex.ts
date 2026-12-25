@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
+import { batchCosineTopK, normalizeVectorL2 } from '@closure/native-core';
 import {
   detectConservativeRatingScope,
   doesEffectiveRatingTrackAllowAdult,
@@ -106,12 +107,7 @@ export const isSandboxEpistemicTarget = isSandboxVectorProbeTarget;
 
 function normalizeL2(vec: Vec): Float32Array | null {
   if (!vec.length) return null;
-  let sq = 0;
-  for (let i = 0; i < vec.length; i++) {
-    if (!Number.isFinite(vec[i]!)) return null;
-    sq += vec[i]! * vec[i]!;
-  }
-  return sq <= 1e-12 ? null : Float32Array.from(vec, (v) => v / Math.sqrt(sq));
+  return normalizeVectorL2(vec instanceof Float32Array ? vec : Float32Array.from(vec));
 }
 
 export function ensureEpistemicBeliefVectorsTable(db: Database.Database): void {
@@ -374,12 +370,6 @@ function probeVec(db: Database.Database): boolean {
   }
 }
 
-function dotUnit(a: Float32Array, b: Float32Array): number {
-  let s = 0;
-  for (let i = 0; i < a.length; i++) s += a[i]! * b[i]!;
-  return s;
-}
-
 export function queryEpistemicBeliefVectors(
   input: QueryEpistemicBeliefVectorsInput,
 ): EpistemicBeliefVectorHit[] {
@@ -430,16 +420,38 @@ export function queryEpistemicBeliefVectors(
         rows = input.db.prepare(jsSql).all(...baseParams, dim) as BeliefRow[];
       }
     } else rows = input.db.prepare(jsSql).all(...baseParams, dim) as BeliefRow[];
+    if (backend === 'js-cosine') {
+      const allowedRows = rows.filter(
+        (r) => isRowAllowed(r) && r.dims === dim && r.embedding.byteLength === dim * 4,
+      );
+      const topHits = batchCosineTopK(
+        queryUnit,
+        allowedRows.map((r) => r.embedding),
+        dim,
+        topK * 4,
+        minCosine,
+        true,
+      );
+      return finish(
+        topHits.flatMap((hit) => {
+          const r = allowedRows[hit.index]!;
+          const vec = decodeProbeFloat32Blob(r.embedding, r.dims);
+          const unit = vec?.length === dim ? normalizeL2(vec) : null;
+          if (!unit) return [];
+          const { dims: _d, embedding: _e, distance: _dist, ...base } = r;
+          return [{ ...base, cosineScore: hit.cosine, backend, vector: unit }];
+        }),
+      );
+    }
     return finish(
       rows.flatMap((r) => {
         if (!isRowAllowed(r)) return [];
+        if (typeof r.distance !== 'number' || !Number.isFinite(r.distance)) return [];
+        const cosine = 1 - r.distance;
+        if (cosine < minCosine) return [];
         const vec = decodeProbeFloat32Blob(r.embedding, r.dims);
         const unit = vec?.length === dim ? normalizeL2(vec) : null;
         if (!unit) return [];
-        const hasDist =
-          backend === 'sqlite-vec' && typeof r.distance === 'number' && Number.isFinite(r.distance);
-        const cosine = hasDist ? 1 - r.distance! : dotUnit(queryUnit, unit);
-        if (cosine < minCosine) return [];
         const { dims: _d, embedding: _e, distance: _dist, ...base } = r;
         return [{ ...base, cosineScore: cosine, backend, vector: unit }];
       }),

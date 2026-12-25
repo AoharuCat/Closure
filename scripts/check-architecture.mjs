@@ -162,12 +162,11 @@ const MAIN_EXCLUDED_ENTRY_FILES = new Set([
   'apps/desktop/client/shell/main/index.ts',
   'apps/desktop/client/shell/main/bootstrapEntry.ts',
   'apps/desktop/client/shell/main/model/localEmbedding/owner/embeddingUtilityEntry.ts',
-  'apps/desktop/client/shell/main/workers/closureComputeWorker.ts',
+  'apps/desktop/client/shell/main/model/localEmbedding/owner/ortNodeEntry.ts',
   'apps/desktop/client/shell/main/stubs/nodeSqlite.ts',
 ]);
 
-// Roots for reachability BFS (note: closureComputeWorker.ts is intentionally excluded as a root
-// so an unwired client like computeWorkerClient.ts and its dead chain remain caught).
+// Roots for reachability BFS.
 const MAIN_REACHABILITY_ROOTS = [
   'apps/desktop/client/shell/main/bootstrapEntry.ts',
   'apps/desktop/client/shell/main/index.ts',
@@ -188,6 +187,7 @@ const FORBIDDEN_RENDERER_PATTERNS = [
   /^node:/,
   /^better-sqlite3(?:\/|$)/,
   /^@earendil-works\/pi-/,
+  /^@closure\/native-core(?:\/|$)/,
 ];
 
 const FORBIDDEN_RENDERER_SERVER_CONTRACT_PATTERNS = [
@@ -2234,12 +2234,13 @@ export function runSelfTest() {
       import fs from 'node:fs';
       import Database from 'better-sqlite3';
       import { foo } from '@earendil-works/pi-ai';
+      import { native } from '@closure/native-core';
       import { ok } from '@closure/shared-contracts/renderer';
     `,
   ).filter((f) => f.rule === 'no-renderer-forbidden-import');
   assert(
-    rendForbidden.length === 4,
-    `Rule 5 expected 4 forbidden renderer imports, got ${rendForbidden.length}`,
+    rendForbidden.length === 5,
+    `Rule 5 expected 5 forbidden renderer imports, got ${rendForbidden.length}`,
   );
 
   const rendBuildCli = analyzeSourceText(

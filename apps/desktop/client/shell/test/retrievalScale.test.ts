@@ -10,7 +10,7 @@ import {
   type WorldSubject,
 } from '@closure/shared-contracts';
 import { buildCognitionSnapshot, buildPresenceSignal } from '@closure/shared-contracts/agent-tools';
-import { chunkChapter } from '@closure/shared-contracts/server';
+import { chunkChapterNative as chunkChapter } from '@closure/native-core';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import {
   closeVectorIntegration,

@@ -2,12 +2,11 @@ import { existsSync, readFileSync, type Dirent } from 'node:fs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
+import { computeBoundedCharDiffHunks, preserveAuthorEditsOnRederive } from '@closure/native-core';
 import {
-  computeBoundedCharDiffHunks,
   detectConservativeRatingScope,
   hasExplicitR18Tag,
   parseSettingMdLockedSegments,
-  preserveAuthorEditsOnRederive,
   sealSettingMdLockedSections,
   validateAndApplySurgicalSettingMdActions,
   type BlindRefVaultHandle,
@@ -120,7 +119,7 @@ function preserveAgentDrift(
   }
   const pr = preserveAuthorEditsOnRederive(nBase, nCur, nRed, { baseLockedSpans: spans });
   if (pr.status === 'conflict_needs_review') {
-    const c = pr.conflicts.some((x) => x.locked)
+    const c = pr.conflicts?.some((x) => x.locked)
       ? 'locked_section_violation'
       : 'author_edit_conflict_needs_review';
     return driftFail(c, `[CONFLICT_NEEDS_REVIEW] settings/${id}.md 与作者手改重叠，已保留现值`);
