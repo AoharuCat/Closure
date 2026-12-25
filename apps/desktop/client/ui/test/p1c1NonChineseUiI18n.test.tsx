@@ -466,7 +466,7 @@ describe('P1C1 non-Chinese UI i18n closure (zero hardcoded Chinese & zero raw *Z
     );
 
     const dialog = screen.getByTestId('prewrite-readiness-valve-modal');
-    expect(dialog.textContent).toContain('Pre-write readiness blocked: 2 item(s) not ready');
+    expect(dialog.textContent).toContain('Pre-write check incomplete: 2 item(s) pending');
     expect(dialog.textContent).toContain('card-a, card-b');
     expect(dialog.textContent).toContain('Chapter 2 has no saved prose');
     expect(dialog.textContent).not.toMatch(CJK_RE);

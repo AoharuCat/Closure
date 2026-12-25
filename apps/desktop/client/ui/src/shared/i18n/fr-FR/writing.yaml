@@ -874,7 +874,7 @@ writingRulesStudio:
     banEmDash: "Bannir le tiret long (——)"
     banColon: "Bannir les deux-points (：/:)"
     banSubtitles: "Bannir les sous-titres tiret + deux-points"
-    requireConcrete: "Exiger une image concrète (objet/acte/heure/lieu)"
+    requireConcrete: "Éviter les mots abstraits seuls (ex. « Crise », « Destin »)"
     antiSpoiler: "Anti-spoiler (pas de révélation de twist dans le titre)"
     antiCloneModeLabel: "Mode de variété inter-chapitres"
     antiCloneModes:
@@ -882,7 +882,7 @@ writingRulesStudio:
       fixed_pattern_vary_core: "Moule fixe · Varier l'image centrale"
     presetStyleLabel: "Modèle global de titres"
     blacklistTitle: "Formules clichés bannies dans les titres"
-    blacklistPlaceholder: "Saisir une formule bannie, ex. : Symphonie du destin"
+    blacklistPlaceholder: "Terme banni, ex. Symphonie du destin"
     addPatternBtn: "Ajouter une formule"
     volumesTitle: "Règles personnalisées et exemples par tome"
     noVolumesHint: "Aucun tome dans le plan ; ajoutez-en dans le Plan ou créez une règle de tome ci-dessous."
@@ -890,7 +890,7 @@ writingRulesStudio:
     volumeEnabled: "Activer une règle propre à ce tome"
     volumePatternLabel: "Description du schéma de ce tome"
     volumeExamplesLabel: "Titres modèles (détection auto des exemptions ponctuation/longueur)"
-    volumeExamplePlaceholder: "Saisir un titre exemple, ex. : Descent — The Revolution"
+    volumeExamplePlaceholder: "Exemple de titre, ex. Prologue : Vie de chat"
     addExampleBtn: "Ajouter"
     smartExemptionTitle: "Exemptions intelligentes actives"
     exemptions:
@@ -898,18 +898,19 @@ writingRulesStudio:
       banColon: "Exemple avec deux-points · Exemption auto des deux-points"
       banEmDashAndColonSubtitles: "Exemple avec sous-titre · Exemption auto des sous-titres"
       lengthRangeWidened: "Exemple long · Plage élargie à {min}–{max} car."
-      requireConcreteAnchor: "Exemple abstrait · Règle d'image concrète exemptée"
+      requireConcreteAnchor: "Exemple abstrait/étranger · Contrôle assoupli automatiquement"
     defaultVolumeTitle: Tome {index}
     presetOptionFormat: "{label} ({examples})"
     presets:
-      reversalSlap: Accroche urbaine à retournement
-      ruleTaboo: Clause de règle étrange
-      ancientFate: Destin poétique classique
-      folkloreEerie: Objet troublant du folklore
-      suspenseParadox: Paradoxe d'indice polar
-      lightNovelQuip: Réplique vive de light novel
-      bittersweetHalfline: Demi-phrase en résonance douce
-      r18Undercurrent: Tension privée et courant souterrain
+      minimalPunch: "Minimaliste & Net"
+      reversalSlap: "Choc & Rebondissement"
+      ruleTaboo: "Étrange quotidien & Règles"
+      ancientFate: "Arts martiaux & Sobriété"
+      folkloreEerie: "Folklore & Rumeurs"
+      suspenseParadox: "Polar & Faille"
+      lightNovelQuip: "Light Novel & Contraste"
+      bittersweetHalfline: "Romance & Étincelles"
+      r18Undercurrent: "Tension R18 assumée"
   intimacy:
     welfareTitle: "Tension émotionnelle et retenue conforme"
     welfareDesc: "Pensé pour les chapitres publics et l'alchimie progressive : maximisez la tension par le détail sensoriel, l'atmosphère et une retenue bien dosée."
@@ -1141,13 +1142,13 @@ writingRulesStudio:
     sectionTitle: Mémoire créative & directives d'auteur (Hindsight)
     sectionDesc: Capitalisez vos directives durables issues des révisions et échanges, les observations récurrentes et les chartes mentales ; verrouillez, élargissez la portée ou rétractez avec protection anti-réapprentissage.
     addDirectiveBtn: Ajouter une directive
-    reflectNowBtn: Synthétiser maintenant
+    reflectNowBtn: "Résumer les habitudes"
     reflecting: Synthèse…
     refreshBtn: Actualiser la mémoire
     bridgeUnavailable: Le pont mémoire local Hindsight est indisponible dans cet aperçu ; affichage de l'état vide en lecture seule.
     sandboxReadonlyNotice: Le mode démo ou lecture seule est actif ; la mémoire créative est consultable uniquement et les modifications sont verrouillées.
     retryBtn: Réessayer
-    tombstoneNotice: « {label} » rétracté et {count} marqueur(s) anti-réapprentissage enregistré(s) pour éviter toute réinférence automatique.
+    tombstoneNotice: "« {label} » retiré. Cette préférence ne sera plus mémorisée automatiquement."
     dismissNotice: Fermer l'avis
     directiveContentLabel: Contenu de la directive
     directiveContentPlaceholder: "ex. : Éviter les formules passe-partout en début de phrase ; garder les combats en phrases brèves et focale interne serrée."
@@ -1184,7 +1185,7 @@ writingRulesStudio:
     reinforceCount: ×{count}
     subtabDirectives: Directives ({count})
     subtabObservations: Observations ({count})
-    subtabModels: Chartes mentales ({count})
+    subtabModels: "Habitudes ({count})"
     subtabSelfEvolved: Auto-acquis IA ({count})
     subtabHistory: Conflits & retraits ({count})
     loading: Chargement de la mémoire créative…

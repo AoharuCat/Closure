@@ -47,7 +47,8 @@ export function ChapterTitlePolicySection({
   const policy = config.chapterTitlePolicy;
   const r18Unlocked = isR18UnlockedProfile(config.bookDistributionProfile);
   const globalAntiClone: TitleAntiCloneMode = policy.defaultRule?.antiCloneMode ?? 'diverse_hooks';
-  const globalPresetId = policy.defaultRule?.presetCardId ?? 'reversal_slap';
+  const globalPresetId =
+    policy.defaultRule?.presetCardId ?? BUILTIN_TITLE_PRESETS[0]?.presetId ?? 'minimal_punch';
 
   const patchPolicy = (partial: Partial<ChapterTitlePolicy>) => {
     onChange({

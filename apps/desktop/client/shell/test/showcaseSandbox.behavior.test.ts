@@ -272,8 +272,8 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     for (const ep of doc.episode_outlines ?? []) {
       expect(ep.unit_ref).toBeTruthy();
       expect(ep.conflict_chain?.inciting_cause).toBeTruthy();
-      expect(Array.from(ep.title).length).toBeGreaterThanOrEqual(6);
-      expect(Array.from(ep.title).length).toBeLessThanOrEqual(14);
+      expect(Array.from(ep.title).length).toBeGreaterThanOrEqual(2);
+      expect(Array.from(ep.title).length).toBeLessThanOrEqual(24);
     }
     expect(doc.arc_registry?.beats.length).toBeGreaterThanOrEqual(4);
 

@@ -872,7 +872,7 @@ writingRulesStudio:
     banEmDash: "Запретить тире (——)"
     banColon: "Запретить двоеточие (：/:)"
     banSubtitles: "Запретить составные подзаголовки с тире + двоеточием"
-    requireConcrete: "Требовать конкретный образ (вещь/действие/время/место)"
+    requireConcrete: "Избегать пустых абстрактных слов (например, «Кризис», «Судьба»)"
     antiSpoiler: "Антиспойлер (без выдачи твиста в заголовке)"
     antiCloneModeLabel: "Режим разнообразия между главами"
     antiCloneModes:
@@ -880,7 +880,7 @@ writingRulesStudio:
       fixed_pattern_vary_core: "Фиксированная формула · смена ядра образов"
     presetStyleLabel: "Общий пресет стиля заголовков"
     blacklistTitle: "Запрещённые шаблонные фразы в заголовках"
-    blacklistPlaceholder: "Введите нежелательную фразу, напр. Симфония судьбы"
+    blacklistPlaceholder: "Запрещённая фраза, напр. Симфония судьбы"
     addPatternBtn: "Добавить фразу"
     volumesTitle: "Правила и примеры по томам"
     noVolumesHint: "Томов в плане пока нет; добавьте тома в Плане или создайте своё правило тома ниже."
@@ -888,7 +888,7 @@ writingRulesStudio:
     volumeEnabled: "Включить своё правило для этого тома"
     volumePatternLabel: "Описание шаблона тома"
     volumeExamplesLabel: "Примеры заголовков (автоматические исключения пунктуации и длины)"
-    volumeExamplePlaceholder: "Введите пример, напр. Падение — The Revolution"
+    volumeExamplePlaceholder: "Пример заголовка, напр. Пролог: Кошачья жизнь"
     addExampleBtn: "Добавить пример"
     smartExemptionTitle: "Активны умные исключения по образцам"
     exemptions:
@@ -896,18 +896,19 @@ writingRulesStudio:
       banColon: "В примере есть двоеточие · запрет двоеточия снят автоматически"
       banEmDashAndColonSubtitles: "В примере есть подзаголовок · запрет подзаголовков снят"
       lengthRangeWidened: "Образец расширяет диапазон длины до {min}–{max} симв."
-      requireConcreteAnchor: "Абстрактный образец · правило конкретного образа снято"
+      requireConcreteAnchor: "Абстрактный или иностранный пример · Проверка ослаблена"
     defaultVolumeTitle: Том {index}
     presetOptionFormat: "{label} ({examples})"
     presets:
-      reversalSlap: Городской крючок-переворот
-      ruleTaboo: Пункт жуткого правила
-      ancientFate: Классическая поэтика судьбы
-      folkloreEerie: Зловещий артефакт фольклора
-      suspenseParadox: Нуарный парадокс улик
-      lightNovelQuip: Живая реплика ранобэ
-      bittersweetHalfline: Тонкая недосказанность
-      r18Undercurrent: Личное напряжение и скрытое течение
+      minimalPunch: "Минимализм и удар"
+      reversalSlap: "Прямой конфликт и поворот"
+      ruleTaboo: "Жуткая бытовуха и правила"
+      ancientFate: "Сянься и чёткий слог"
+      folkloreEerie: "Фольклор и поверья"
+      suspenseParadox: "Детектив и зацепка"
+      lightNovelQuip: "Ранобэ и ирония"
+      bittersweetHalfline: "Романтика и искра"
+      r18Undercurrent: "R18: прямое напряжение"
   intimacy:
     welfareTitle: "Эмоциональное напряжение и сдержанность (для открытых публикаций)"
     welfareDesc: "Создано для публичных глав и постепенного притяжения — усиливайте накал через сенсорные детали, атмосферу и уместную сдержанность."
@@ -1139,13 +1140,13 @@ writingRulesStudio:
     sectionTitle: Творческая память и авторские заветы (Hindsight)
     sectionDesc: Храните постоянные авторские установки из правок и бесед, закреплённые наблюдения и ментальные хартии; блокируйте правила, повышайте охват или отзывайте с защитой от повторного заучивания.
     addDirectiveBtn: Добавить установку
-    reflectNowBtn: Обобщить сейчас
+    reflectNowBtn: "Свести привычки"
     reflecting: Обобщение…
     refreshBtn: Обновить память
     bridgeUnavailable: Локальный движок памяти Hindsight недоступен в этом режиме предпросмотра; показан пустой режим только для чтения.
     sandboxReadonlyNotice: Активен демо-режим или режим только для чтения; творческая память доступна только для просмотра, изменения заблокированы.
     retryBtn: Повторить
-    tombstoneNotice: "Правило «{label}» отозвано; записано меток защиты от повторного обучения: {count}. Автоматически оно больше не усвоится."
+    tombstoneNotice: "Правило «{label}» отозвано и больше не будет запоминаться автоматически."
     dismissNotice: Скрыть уведомление
     directiveContentLabel: Текст установки
     directiveContentPlaceholder: "Напр.: Не начинать фразы со штампов; боевые абзацы держать короткими в плотном третьем лице."
@@ -1182,7 +1183,7 @@ writingRulesStudio:
     reinforceCount: ×{count}
     subtabDirectives: Установки ({count})
     subtabObservations: Наблюдения ({count})
-    subtabModels: Ментальные хартии ({count})
+    subtabModels: "Привычки ({count})"
     subtabSelfEvolved: Выводы ИИ ({count})
     subtabHistory: Замены и отзывы ({count})
     loading: Загрузка творческой памяти…
