@@ -106,7 +106,7 @@ async function isShowcaseSandboxProject(
     return true;
   }
   try {
-    const policy = await import('../ipc/showcaseExecutionPolicy');
+    const policy = await import('../core/showcaseExecutionPolicy');
     if (typeof policy.isShowcaseSandboxTarget === 'function') {
       return policy.isShowcaseSandboxTarget({
         projectDir: projectPath,

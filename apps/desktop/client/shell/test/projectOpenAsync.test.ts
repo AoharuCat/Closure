@@ -82,10 +82,10 @@ import {
   describeEmbeddingRecipe,
   EMBEDDING_POLICY,
 } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { reconcileProjectSourcesAsync } from '../main/fs/sourceObserver';
 import { withProjectLock } from '../main/fs/projectWriteLock';
-import { allowPath, initProjectsRoot, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, initProjectsRoot, revokePath } from '../main/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import {
   beginProjectOpenSession,

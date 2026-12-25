@@ -7,7 +7,7 @@ import { generationMessageSchema, piNativeUserContentSchema } from '@closure/sha
 import { resolveModel } from '../../ipc/modelGatewayIpc';
 import * as adapters from '../modelGateway/localOnlyAdapters';
 import { getSenderWatchedProjectDir } from '../../ipc/projectIpc';
-import { resolveProjectEffectiveRatingTrack } from '../../ipc/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '../../core/showcaseExecutionPolicy';
 import { nativeDialoguePorts, captureNativeOperationForAuthor } from './dialogueHostRegistry';
 import { getLogger } from '../../logger';
 import { apiDefaultsForProtocol } from './apiGenerationDefaults';
@@ -309,7 +309,7 @@ export async function runUnifiedSlotOneShot(
 ): Promise<SC.TextGenerationResponse> {
   params.abortSignal?.throwIfAborted();
   if (params.projectPath) {
-    const { assertNotShowcaseSandboxBilling } = await import('../../ipc/showcaseExecutionPolicy');
+    const { assertNotShowcaseSandboxBilling } = await import('../../core/showcaseExecutionPolicy');
     assertNotShowcaseSandboxBilling({ projectPath: params.projectPath });
   }
   const [cfgMod, gwMod, sfMod] = await Promise.all([

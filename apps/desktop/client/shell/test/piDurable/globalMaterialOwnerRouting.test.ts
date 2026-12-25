@@ -26,7 +26,7 @@ import {
 } from '../../main/db/materialIndexer';
 import { deleteMaterialRows, withMaterialResourceAdmission } from '../../main/db/materialIndexer';
 import { createMaterialIpcHandlers } from '../../main/ipc/materialIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { closeDb, getDb } from '../../main/db';
 import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
 import { boot, fixture, mainFrame, readDb, mutateDb } from './globalMaterialOwnerFixture';

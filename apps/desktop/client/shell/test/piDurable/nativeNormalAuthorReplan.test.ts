@@ -70,7 +70,7 @@ import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/native
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
 import {
   PRE_WRITE_READY_CREATIVE_PHILOSOPHY,

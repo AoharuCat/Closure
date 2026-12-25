@@ -81,7 +81,7 @@ import {
 import { installDeconLlmCoreProduction } from '../../main/decon/deconLlmCore';
 import { installCraftDistillLlmCoreProduction } from '../../main/ipc/toolHandlers/craftDistillLlmCore';
 import { prepareCraftDistillOperation } from '../../main/ipc/toolHandlers/craftDistillPipeline';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { prepareLegacyAuthorFixture } from './legacyAuthorFixture';
 import { unknownOccurrence } from './globalMaterialOwnerFixture';
 import { initializeSupportedPreBindingNativeJournal } from './supportedNativeExistingFixture';

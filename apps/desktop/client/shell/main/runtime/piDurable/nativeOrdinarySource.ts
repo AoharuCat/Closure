@@ -8,12 +8,13 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { resolveClosureUserDirs } from '../../bootstrap/closureUserDirs';
 import { getProject } from '../../db/projectRepository';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import {
   readNativeChapterProjectDocumentWithSha,
   readNativeChapterWorldSource,
 } from '../nativeChapterSourceReceipt';
-import { captureNativeSettingSources, readNativeConsumedFile } from '../nativeConsumedFiles';
+import { captureNativeSettingSources } from '../../db/settingMdConsumedSources';
+import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { captureAuthorProfileTarget } from '../researchAuthor/authorProfileScope';
 import { readNativeOperationCapture } from './nativeOperation';
 

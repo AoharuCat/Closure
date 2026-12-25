@@ -4,7 +4,7 @@ import { openManagedSqliteDatabase } from '../../db';
 import { closeSync, fstatSync, lstatSync, openSync, realpathSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite';
-import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../ipc/pathGuard';
+import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../core/pathGuard';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 
 const generation = (stat: BigIntStats) => {

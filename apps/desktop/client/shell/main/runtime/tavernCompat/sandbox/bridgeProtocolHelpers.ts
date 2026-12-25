@@ -3,7 +3,7 @@ import {
   doesEffectiveRatingTrackAllowAdult,
   type EffectiveRatingTrack,
 } from '@closure/shared-contracts';
-import { assertNotShowcaseSandboxBilling } from '../../../ipc/showcaseExecutionPolicy';
+import { assertNotShowcaseSandboxBilling } from '../../../core/showcaseExecutionPolicy';
 import { isSensitiveCustomHeader } from '../../../ipc/configIpc';
 import { assertNoSecretLeakInDto } from '../../../security/strictSecretVault';
 import { isVirtualBridgeUrl, TAVERN_VIRTUAL_BRIDGE_ORIGIN } from './domainAllowlistGuard';

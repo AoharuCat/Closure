@@ -13,7 +13,7 @@ import {
   type ManuscriptExportVisualBundle,
   type ManuscriptExportVisualOptions,
 } from '@closure/shared-contracts';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import {
   hasPngStealthPayloadSync,
   wipePngMetadataAndStealthSync,

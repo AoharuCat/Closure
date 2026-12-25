@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
 /** Real service + controller boundary, with synthetic owner/registry/network ports.
  * Native fencing and owner capture are exercised separately on the real adapter. */
 import { createHash } from 'node:crypto';
@@ -157,7 +157,7 @@ vi.mock('../main/db/vectorIntegration', () => ({
   hasCurrentVectorProjection: async () => f.numericReady,
   hasCurrentGlobalDocumentParseVectors: async () => f.numericReady,
 }));
-vi.mock('../main/ipc/materialNotify', () => ({ sendMaterialChanged: f.notify }));
+vi.mock('../main/core/materialNotify', () => ({ sendMaterialChanged: f.notify }));
 vi.mock('../main/runtime/piDurable/globalMaterialPublication', () => ({
   readGlobalMaterialPublication: () =>
     f.globalRead ?? { registryRowJson: null, derived: { text: null, source: { sha256: null } } },

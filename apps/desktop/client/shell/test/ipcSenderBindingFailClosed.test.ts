@@ -96,8 +96,8 @@ import {
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
 import { getDeconJob, upsertDeconJob, upsertDeconProduct } from '../main/db/closure-decon';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath, revokePath } from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import { createDeconIpcHandlers } from '../main/ipc/deconIpc';
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
 import {

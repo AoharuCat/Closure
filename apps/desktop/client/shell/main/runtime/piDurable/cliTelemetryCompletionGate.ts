@@ -1,5 +1,5 @@
 import { isCliProtocol } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { cliCompletionTextHash, cliProviderCompletionSchema } from './cliProviderCompletion';
 import { externalTargetMatchesSelection } from './externalInvocationFacts';
 import { readExternalNativeCompletion } from './nativeCompletionFacts';

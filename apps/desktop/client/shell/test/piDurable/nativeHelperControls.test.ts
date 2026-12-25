@@ -160,7 +160,7 @@ import {
 } from '../../main/runtime/piDurable/modelsGateway';
 import { __setNativeRoutingPortsForTest } from '../../main/runtime/piDurable/nativeOneShotRouting';
 import { rmBestEffort } from './piDurableFixture';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import type {
   NativePipelineOperation,
   NativePipelineOperationOptions,

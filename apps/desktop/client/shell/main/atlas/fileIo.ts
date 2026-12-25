@@ -13,12 +13,12 @@ import {
   assertExternalSaveDialogPath,
   assertNotInternalProjectMetadataPath,
   isSafePath,
-} from '../ipc/pathGuard';
+} from '../core/pathGuard';
 import {
   ensureSaveDialogExtension,
   expandLinuxCaseInsensitiveFilters,
 } from '../ipc/linuxDialogFilters';
-import { assertNotShowcaseSandboxWrite } from '../ipc/showcaseExecutionPolicy';
+import { assertNotShowcaseSandboxWrite } from '../core/showcaseExecutionPolicy';
 import { decodeAtlasZip, encodeAtlasZip } from './archiveCodec';
 import {
   assertAtlasFileCapture,
@@ -53,8 +53,7 @@ export type AtlasBaseImageResult =
       byteSize: number;
     } & AtlasDecodedImage);
 export type AtlasArchiveSaveResult =
-  | AtlasFileFailure
-  | { status: 'saved'; revision: number; byteSize: number };
+  AtlasFileFailure | { status: 'saved'; revision: number; byteSize: number };
 
 function checkWindow(window: BrowserWindow, capture: AtlasFileCapture, signal?: AbortSignal): void {
   assertAtlasFileCapture(capture, signal);

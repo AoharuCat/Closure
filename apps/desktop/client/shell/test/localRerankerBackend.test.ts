@@ -9,7 +9,7 @@ import {
   type GteTokenizerModule,
 } from '../main/model/localReranker/gteBackend';
 import { LocalRerankerProvider } from '../main/model/localReranker/provider';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import type { RerankIdentity, RerankTrace } from '../main/model/localReranker/types';
 import { rerankCandidates } from '../main/db/closureRerank';
 vi.mock('../main/ipc/modelGatewayIpc', () => ({ resolveRerankModel: () => null }));

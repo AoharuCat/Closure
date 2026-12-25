@@ -25,7 +25,7 @@ import {
 import type { ContextView, ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable';
 import { serializeConversation } from '../../node_modules/@earendil-works/pi-durable/dist/harness/compaction.js';
 import type { LcmAssembleResult } from '../../main/runtime/lcm/assemble';
-import { canonicalJsonHash, canonicalJsonString } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash, canonicalJsonString } from '../../main/core/storeRuntimeCore';
 import { bindNativeEnhancedBudget } from '../../main/runtime/piDurable/nativeEnhancedBudget';
 import {
   assertNativeEnhancedModelsCurrent,

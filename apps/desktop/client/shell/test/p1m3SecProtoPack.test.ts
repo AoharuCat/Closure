@@ -69,7 +69,7 @@ import {
   getRevealableRoots,
   getWritableProjectRoots,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import { fetchClosureFile } from '../main/orisonFileProtocol';
 import { startObservability, stopObservability } from '../main/observability/runtime';

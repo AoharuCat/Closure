@@ -66,8 +66,8 @@ vi.mock('../main/ipc/projectFileIpc', () => ({
   publishDerivedSourceFileBestEffort: publishDerivedSourceFileBestEffortMock,
 }));
 
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/toolNotify')>();
+vi.mock('../main/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/core/toolNotify')>();
   return {
     ...actual,
     notifyUI: vi.fn(),
@@ -105,7 +105,7 @@ vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => 
 
 import { _setCraftKbUserDirForTest } from '../main/db/craftKbPaths';
 import { parseCraftMd } from '../main/db/craftMd';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { assetCardsUpdateHandler } from '../main/ipc/toolHandlers/assetCardsHandlers';
 import { saveCraftDocHandler } from '../main/ipc/toolHandlers/craftCurationHandlers';
 import { storySyncApplyHandler } from '../main/ipc/toolHandlers/storySyncHandlers';

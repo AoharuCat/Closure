@@ -48,7 +48,7 @@ vi.mock('../main/db/closureRetrieval', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../main/db/closureRetrieval')>();
   return { ...actual, searchClosure };
 });
-vi.mock('../main/runtime/piDurable/readContextProjectFacts', () => ({
+vi.mock('../main/fs/readContextProjectFacts', () => ({
   readReadContextProjectFacts,
 }));
 vi.mock('../main/fs/sourceObserver', async (importOriginal) => {
@@ -61,8 +61,8 @@ vi.mock('../main/fs/sourceObserver', async (importOriginal) => {
     }),
   };
 });
-vi.mock('../main/ipc/showcaseExecutionPolicy', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/showcaseExecutionPolicy')>();
+vi.mock('../main/core/showcaseExecutionPolicy', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/core/showcaseExecutionPolicy')>();
   return {
     ...actual,
     resolveProjectEffectiveRatingTrack: () => ({
@@ -97,7 +97,7 @@ import {
 import { PROJECT_SCOPED_SQLITE_TABLES } from '../main/db/projectScopedTables';
 import { encodeFloat32Blob } from '../main/db/sharedEmbeddingCache';
 import { resetSharedThreeWayGenCacheForTest } from '../main/graphRag/threeWayGenCache';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { queryStoryHandler } from '../main/ipc/toolHandlers/closureHandlers';
 
 let sqliteUsable = true;

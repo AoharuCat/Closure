@@ -9,9 +9,9 @@ import type {
 } from '@closure/shared-contracts';
 import { stripChapterFrontmatter } from '@closure/shared-contracts';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../fs/sourceObserver';
-import { readNativeConsumedFile } from '../nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { readWorldSourceProjection } from '../../db/worldStateRepository';
-import { canonicalJsonHash, canonicalJsonString } from '../storeRuntimeCore';
+import { canonicalJsonHash, canonicalJsonString } from '../../core/storeRuntimeCore';
 import { nativeDialoguePorts } from './dialogueHostRegistry';
 
 type GoalRef = PiNativeEnhancedGoalRunInput['ref'];

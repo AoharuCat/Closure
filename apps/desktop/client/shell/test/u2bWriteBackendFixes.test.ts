@@ -87,7 +87,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { closeDb, getDb } from '../main/db';
 import {
   ensureProject,
@@ -107,7 +107,7 @@ import {
   readNativeChapterProjectDocumentWithSha,
   readNativeChapterWorldSource,
 } from '../main/runtime/nativeChapterSourceReceipt';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
 import { chapterListHandler, chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { extractChapterH1Title } from '../main/ipc/chapterTitleSync';
 import { mapStoredChaptersFromDocument, mergeSortedDiskWithStored } from '../main/ipc/projectIpc';

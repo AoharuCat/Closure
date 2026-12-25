@@ -97,7 +97,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../main/ipc/nativeProjectAuthority', () => ({
+vi.mock('../main/core/nativeProjectAuthority', () => ({
   authorizedNativeProject: vi.fn((_event: IpcMainInvokeEvent, projectPath: string) => projectPath),
 }));
 
@@ -122,7 +122,7 @@ import {
 import { loadProjectVisualPathAuthorityMap } from '../main/imageStudio/visualDiskScanAuthority';
 import { encodeRawPixelsToPng } from '../main/imageStudio/visualPixelCodec';
 import { registerManuscriptExportIpc } from '../main/ipc/manuscriptExportIpc';
-import { allowPath, initProjectsRoot } from '../main/ipc/pathGuard';
+import { allowPath, initProjectsRoot } from '../main/core/pathGuard';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 
 function makeMainFrameEvent(senderId = 9601): IpcMainInvokeEvent {

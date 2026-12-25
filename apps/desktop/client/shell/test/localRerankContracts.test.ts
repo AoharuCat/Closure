@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { LocalRerankerProvider } from '../main/model/localReranker/provider';
 import { LocalEmbeddingError } from '../main/model/localEmbedding/types';
 import { buildEvidenceWindow, RERANK_SOURCE_CHAR_LIMIT } from '../main/model/localReranker/windows';

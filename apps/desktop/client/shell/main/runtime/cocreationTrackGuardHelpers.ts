@@ -14,12 +14,12 @@ import {
 } from '@closure/shared-contracts';
 import { isShowcaseSandboxPath, stripStructuredRestrictedBlocks } from '@closure/desktop-agent';
 import { parseSettingMd, resolveSettingMdRatingScope } from '../db/settingMd';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import {
   buildProjectChapterTrackMap,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
@@ -29,8 +29,8 @@ import {
   isProjectFileAdultRestricted,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { notifyUI } from '../ipc/toolNotify';
+} from '../core/restrictedBlockSanitizer';
+import { notifyUI } from '../core/toolNotify';
 import { invalidateParsedProjectDocumentCache } from '../sync';
 import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
 import { resolveSafeRelativeTarget } from './cocreationKernelRuntimeHelpers';

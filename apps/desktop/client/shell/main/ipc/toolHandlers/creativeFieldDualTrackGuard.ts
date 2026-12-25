@@ -22,9 +22,14 @@ import {
   buildProjectChapterTrackMap,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
-import { hasAdultRestrictedTextContent, isRestrictedJsonRecord } from './restrictedBlockSanitizer';
+import {
+  hasAdultRestrictedTextContent,
+  isRestrictedJsonRecord,
+  valueContainsAdultSignal,
+} from '../../core/restrictedBlockSanitizer';
+export { valueContainsAdultSignal };
 
 const ADULT_RESTRICTED_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 
@@ -86,39 +91,6 @@ export function collectAdultCustomCategoryIds(projectDir: string): Set<string> {
     }
   }
   return out;
-}
-
-export function valueContainsAdultSignal(
-  value: unknown,
-  adultCustomCategoryIds?: ReadonlySet<string>,
-  depth = 0,
-): boolean {
-  if (depth > 10 || value === null || value === undefined) return false;
-  if (typeof value === 'string') {
-    if (!value.trim()) return false;
-    return (
-      hasAdultRestrictedTextContent(value) ||
-      detectConservativeRatingScope({ text: value }) === 'adult_only'
-    );
-  }
-  if (Array.isArray(value)) {
-    return value.some((item) => valueContainsAdultSignal(item, adultCustomCategoryIds, depth + 1));
-  }
-  if (typeof value === 'object') {
-    const rec = value as Record<string, unknown>;
-    if (isRestrictedJsonRecord(rec, ADULT_RESTRICTED_OPTS)) return true;
-    const cat =
-      typeof rec.customCategory === 'string'
-        ? rec.customCategory.trim().toLowerCase()
-        : typeof rec.custom_category === 'string'
-          ? rec.custom_category.trim().toLowerCase()
-          : '';
-    if (cat && adultCustomCategoryIds?.has(cat)) return true;
-    for (const v of Object.values(rec)) {
-      if (valueContainsAdultSignal(v, adultCustomCategoryIds, depth + 1)) return true;
-    }
-  }
-  return false;
 }
 
 export function collectProjectAdultIsolationScope(

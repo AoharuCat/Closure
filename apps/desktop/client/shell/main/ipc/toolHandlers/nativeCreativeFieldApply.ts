@@ -234,7 +234,7 @@ export async function applyNativeCreativeField(
     };
     await qualify();
     await ports.prepareNativeWorkbenchEffect(effectInput);
-    const { withWorkbenchWriteGuard } = await import('../../runtime/piDurable/workbenchWriteGuard');
+    const { withWorkbenchWriteGuard } = await import('../../core/workbenchWriteGuard');
     const { withProjectLock } = await import('../../fs/projectWriteLock');
     const { resolveProjectWorkIdentity, observeSourceLive, reportSourceObservation } = await import(
       '../../fs/sourceObserver'

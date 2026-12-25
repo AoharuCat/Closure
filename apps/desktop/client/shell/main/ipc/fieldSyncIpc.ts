@@ -16,10 +16,10 @@ import type { ProjectFieldPatch } from '@closure/shared-contracts';
 import { onFieldEdited, applyFieldPatchesWithSkippedAsync, toggleFieldLock } from '../sync';
 import { FieldVersionConflictError } from '../sync/fieldSyncBridge';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { assertWritableSafePath } from './pathGuard';
-import { assertNotShowcaseSandboxWrite } from './showcaseExecutionPolicy';
+import { assertWritableSafePath } from '../core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '../core/showcaseExecutionPolicy';
 import { withProjectLock } from '../fs/projectWriteLock';
-import { notifyProjectQuarantined } from './toolNotify';
+import { notifyProjectQuarantined } from '../core/toolNotify';
 
 const fieldSyncCasOptionsSchema = z
   .object({

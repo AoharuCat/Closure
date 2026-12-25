@@ -30,7 +30,7 @@ import {
 import { getLogger } from '../../logger';
 import { resolveSystemFetch } from '../../net/systemFetch';
 import { assertPublicHttpUrl } from '../../research/netGuard';
-import type { LocalResources } from '../../runtime/localResources';
+import type { LocalResources } from '../../core/localResources';
 import { LocalLlamaError } from './catalog';
 import {
   CLOSURE_H2O_GGUF_URL_ENV,
@@ -93,8 +93,7 @@ export type H2oOwnerHandle = Pick<
 };
 
 export type H2oOwnerAcquisition =
-  | { supplied: true; owner: H2oOwnerHandle }
-  | { supplied: false; reason: string };
+  { supplied: true; owner: H2oOwnerHandle } | { supplied: false; reason: string };
 
 export type AcquireLocalLlamaOwner = (
   signal?: AbortSignal,

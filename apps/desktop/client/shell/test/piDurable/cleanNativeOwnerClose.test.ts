@@ -55,7 +55,7 @@ import * as native from '../../main/runtime/piDurable/globalMaterialOwner';
 import { closeDb } from '../../main/db';
 import { bindGlobalMaterialOwner } from '../../main/db/materialIndexer';
 import { createMaterialIpcHandlers } from '../../main/ipc/materialIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { materialIdFor } from '../../main/ipc/toolHandlers/materialIngest';
 import { prepareLegacyAuthorFixture, legacyAuthorPreimages } from './legacyAuthorFixture';
 import { initializeSupportedPreBindingNativeJournal } from './supportedNativeExistingFixture';

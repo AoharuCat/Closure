@@ -19,7 +19,7 @@ import { canManageAuthorDualTrackProject } from '../ipc/dualTrackShellHelpers';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { acquireProjectHindsightDbForRead } from '../runtime/hindsight/store';
 import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
 import { assertSafeBookBranchName, normalizeGitRepoUrl } from './cloudSyncKeyGuard';

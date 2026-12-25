@@ -114,7 +114,7 @@ vi.mock('../main/logger', () => ({
   getLogger: () => ({ warn, info, error }),
 }));
 
-vi.mock('../main/ipc/pathGuard', () => ({
+vi.mock('../main/core/pathGuard', () => ({
   assertSafePath,
   assertWritableSafePath: assertSafePath,
   allowPath,

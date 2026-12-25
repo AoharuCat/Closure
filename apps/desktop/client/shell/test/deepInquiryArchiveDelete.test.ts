@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
 
 import { openManagedSqliteDatabase } from '../main/db';
 import { deleteDeepInquiryRun } from '../main/ipc/deepInquiryIpc';
-import { getProjectsRoot, initProjectsRoot } from '../main/ipc/pathGuard';
+import { getProjectsRoot, initProjectsRoot } from '../main/core/pathGuard';
 import { subscribeDeepInquiryEvents } from '../main/runtime/deepInquiry/eventBus';
 import {
   controlInquiryRun,

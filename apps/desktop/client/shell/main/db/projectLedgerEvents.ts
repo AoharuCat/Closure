@@ -9,11 +9,7 @@ import {
 export type LedgerActor = 'author' | 'ai' | 'system';
 
 export type LedgerEntityKind =
-  | 'chapter_archive'
-  | 'temporal_fact'
-  | 'knowledge_event'
-  | 'foreshadow'
-  | 'volume_retrospective';
+  'chapter_archive' | 'temporal_fact' | 'knowledge_event' | 'foreshadow' | 'volume_retrospective';
 
 export interface LedgerEventInput {
   readonly eventId?: string;

@@ -76,8 +76,7 @@ export interface XGrokSessionEntry {
 }
 
 export type GrokImportResult =
-  | { ok: true; entry: XGrokSessionEntry }
-  | { ok: false; error: string };
+  { ok: true; entry: XGrokSessionEntry } | { ok: false; error: string };
 
 /**
  * Validate an explicitly pasted Grok session JSON BEFORE anything is

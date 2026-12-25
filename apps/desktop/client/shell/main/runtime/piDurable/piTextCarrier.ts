@@ -20,7 +20,7 @@ import {
   verifyGoogleWire,
   googlePromptPriceBand,
 } from './googleNative';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import type { PiNativePhysicalModelOperands, Json } from '@closure/shared-contracts';
 import {
   getCurrentTools,

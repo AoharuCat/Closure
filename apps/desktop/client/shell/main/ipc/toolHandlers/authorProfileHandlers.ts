@@ -3,25 +3,19 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import {
+  _setAuthorProfilePathForTest,
+  getAuthorProfilePath,
+  sanitizeProfileNoteLines,
+} from '../../core/authorProfilePure';
+export { _setAuthorProfilePathForTest, getAuthorProfilePath, sanitizeProfileNoteLines };
 import { resolveClosureConfigDir } from '../../bootstrap/closureUserDirs';
 import { getLogger } from '../../logger';
 import type { ToolHandler } from './types';
 import { effectApplied } from './effectEvidence';
 import { withProjectLock } from '../../fs/projectWriteLock';
-import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { nativeAuthorProfileSourceMutation } from '../../runtime/nativeChapterSourceReceipt';
-
-let authorProfilePathOverride: string | null = null;
-
-/** Test override for the author-profile file path（mirror _setCraftKbUserDirForTest）。 */
-export function _setAuthorProfilePathForTest(filePath: string | null): void {
-  authorProfilePathOverride = filePath;
-}
-
-/** 作者档案文件：`<configDir>/author_profile.md`（Win/Mac `~/.closure/author_profile.md`，Linux `$XDG_CONFIG_HOME/closure/author_profile.md`）。 */
-export function getAuthorProfilePath(): string {
-  return authorProfilePathOverride ?? path.join(resolveClosureConfigDir(), 'author_profile.md');
-}
 
 /**
  * Entry 文本：`## YYYY-MM-DD HH:mm\n<note>\n`（本地时间，分钟粒度——同分钟多条是合法的）。
@@ -65,29 +59,6 @@ export function extractLastEntry(content: string): string {
 function entrySeparator(previous: string): string {
   if (previous.length === 0) return '';
   return previous.endsWith('\n') ? '\n' : '\n\n';
-}
-
-/**
- * CR-012（8.6 BMad CR）：note 行首 `#`（含缩进后 `#`，markdown 标题形态）转义——note 里混入
- * `## ` 行会伪造 entry 分段头，extractLastEntry（lastIndexOf('\n## ')）会误截到 note 内部而非
- * 真实末条 entry，破坏「一条 note = 一个 `## ` 段」不变式。逐行把行首 `#` 串转义为 `\#`（渲染时
- * 还原为字面 #，观察内容不丢）；幂等（转义后行首是 `\`，再跑不重复转义）。
- */
-export function sanitizeProfileNoteLines(note: string): string {
-  return note
-    .split('\n')
-    .map((line) =>
-      line.replace(
-        /^(\s*)(#+)/,
-        (_m, ws: string, hashes: string) =>
-          ws +
-          hashes
-            .split('')
-            .map((h) => `\\${h}`)
-            .join(''),
-      ),
-    )
-    .join('\n');
 }
 
 /** 追加后尾部预览（suggest 档 after 面）：before entry + 新 entry（display-only，非载荷）。 */
@@ -176,9 +147,7 @@ export const authorProfileUpdateHandler: ToolHandler = async ({
       const { currentNativeToolOccurrence } = await import(
         '../../runtime/piDurable/nativeOperationTool'
       );
-      const { withWorkbenchWriteGuard } = await import(
-        '../../runtime/piDurable/workbenchWriteGuard'
-      );
+      const { withWorkbenchWriteGuard } = await import('../../core/workbenchWriteGuard');
       const target = captureAuthorProfileTarget();
       const profileLockPath = foldPathForDenyOrKey(path.resolve(target.profilePath));
       const qualifyProfileGrant = async () => {

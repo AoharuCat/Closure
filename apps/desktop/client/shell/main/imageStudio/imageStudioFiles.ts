@@ -1,7 +1,7 @@
 import { closeSync, existsSync, lstatSync, openSync, readSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { loadStudioState, STUDIO_IMAGE_BYTES, StudioError, type StudioStorePorts } from './store';
 import type { StudioMediaAsset } from '@closure/shared-contracts';
 
@@ -40,8 +40,7 @@ export function ordinaryPath(projectDir: string, target: string): void {
 }
 
 export type ManagedStudioImageLocator =
-  | { assetId: string; version: number; contentHash: string }
-  | { relativePath: string };
+  { assetId: string; version: number; contentHash: string } | { relativePath: string };
 
 /** Main resolves only an existing same-work managed media row, then reads its bytes. */
 export function readManagedStudioImage(

@@ -89,7 +89,7 @@ import { ensureProject } from '../main/db/projectRepository';
 import { runDeconPassSequence } from '../main/ipc/deconIpc';
 import { registerDeconNativeOperation } from '../main/decon/deconNativeOperation';
 import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { isQuoteInSpan } from '../main/decon/p1Extract';
 import {
   buildChainHandlers,

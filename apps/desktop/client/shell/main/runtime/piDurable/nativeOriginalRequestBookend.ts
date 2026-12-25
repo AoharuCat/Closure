@@ -1,6 +1,6 @@
 import type { PiAuthorityBinding, PiNativeLiveToolOccurrence } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
 import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
 import { PREPARATION_ORIGIN_MEMO } from './nativePreparationWitness';

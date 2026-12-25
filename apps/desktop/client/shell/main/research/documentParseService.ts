@@ -31,10 +31,10 @@ import type {
   CapturedGlobalMaterialAuthorization,
 } from '../runtime/piDurable/globalMaterialOwner';
 import { readGlobalMaterialPublication } from '../runtime/piDurable/globalMaterialPublication';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
 import { getSenderWatchedProjectDir } from '../ipc/projectIpc';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import {
@@ -50,7 +50,7 @@ import {
   derivedRelPathFor,
   normalizeMaterialRelPath,
 } from '../ipc/toolHandlers/materialIngest';
-import { sendMaterialChanged } from '../ipc/materialNotify';
+import { sendMaterialChanged } from '../core/materialNotify';
 import {
   readEffectiveDocParserV2View,
   captureDocumentParserConfig,
@@ -145,13 +145,7 @@ export type DocumentParseNativeOwnerRegistration = (() => void) &
     drain(): Promise<void>;
   };
 export type DocumentParseRetainedReadState =
-  | 'retained'
-  | 'partial'
-  | 'unknown'
-  | 'stale'
-  | 'mismatched'
-  | 'unextracted'
-  | 'unavailable';
+  'retained' | 'partial' | 'unknown' | 'stale' | 'mismatched' | 'unextracted' | 'unavailable';
 export interface DocumentParseRetainedArtifactFacts {
   jobId: string;
   sourceByteHash: string;

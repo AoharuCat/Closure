@@ -24,7 +24,7 @@ vi.mock('electron', () => ({
     ) => fixture.handlers.set(channel, handler),
   },
 }));
-vi.mock('../main/ipc/nativeProjectAuthority', () => ({
+vi.mock('../main/core/nativeProjectAuthority', () => ({
   authorizedNativeProject: fixture.authorize,
 }));
 vi.mock('../main/fs/sourceObserver', () => ({

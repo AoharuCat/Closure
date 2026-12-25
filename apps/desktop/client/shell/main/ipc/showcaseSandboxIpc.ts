@@ -35,8 +35,8 @@ import { deleteWorldSimV2ByProjectId } from '../db/worldSimV2Purge';
 import { commitSimTick } from '../db/worldSimV2Repository';
 import { getLogger } from '../logger';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import * as pathGuardMod from './pathGuard';
-import { allowPath, revokePath } from './pathGuard';
+import * as pathGuardMod from '../core/pathGuard';
+import { allowPath, revokePath } from '../core/pathGuard';
 import * as projectIpcMod from './projectIpc';
 import * as projectLifecycleMod from './projectLifecycle';
 import { resolveProjectCoverImage } from './projectMetaIpc';
@@ -51,7 +51,7 @@ import {
   isShowcaseSandboxTarget,
   registerShowcaseSenderProjectResolver,
   resolveExecutionPolicy,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   SHOWCASE_BUNDLED_VISUAL_SPECS,
   getShowcaseBundledAssetRecords,

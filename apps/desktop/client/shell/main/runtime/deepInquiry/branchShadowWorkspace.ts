@@ -35,8 +35,8 @@ import {
   revokeReadableStaticRoot,
   revokeRevealableRoot,
   revokeWritableProjectRoot,
-} from '../../ipc/pathGuard';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
 import { getLogger } from '../../logger';
 import { HINDSIGHT_PROJECT_DB_FILENAME } from '../hindsight/schema';
 import {

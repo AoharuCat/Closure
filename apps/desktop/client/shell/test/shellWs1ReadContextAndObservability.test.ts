@@ -33,8 +33,8 @@ vi.mock('../main/db/mentionLedgerDegrade', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../main/db/mentionLedgerDegrade')>()),
   degradeMentionLedgerForChapterFile: mocks.degradeMentionLedgerForChapterFile,
 }));
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/ipc/toolNotify')>()),
+vi.mock('../main/core/toolNotify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/core/toolNotify')>()),
   notifyUI: mocks.notifyUI,
 }));
 vi.mock('../main/db/projectRepository', async (importOriginal) => {
@@ -96,7 +96,7 @@ import {
   searchHandler,
 } from '../main/ipc/toolHandlers/fileHandlers';
 import { summarizeQueryStoryChannels } from '../main/ipc/toolHandlers/closureHandlers';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   M2_READONLY_TOOL_IDS,
   captureNativeAuthorOperation,

@@ -36,7 +36,7 @@ import { resolveModel } from '../../ipc/modelGatewayIpc';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxTarget,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { runWithModelRetryObserver } from '../../model/modelRetryContext';
 import { readCliBridgeConsent } from '../cliBridge/consent';
 import type { runRoutedNativeOneShot } from '../piDurable/nativeOneShotRouting';

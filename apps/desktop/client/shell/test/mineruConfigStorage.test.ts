@@ -114,7 +114,7 @@ vi.mock('../main/research/docParserConfigV2', async (importOriginal) => {
 });
 vi.mock('../main/research/visionAnalysis', () => ({ canaryProbeVision }));
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir }));
-vi.mock('../main/ipc/pathGuard', () => ({ assertSafePath: vi.fn() }));
+vi.mock('../main/core/pathGuard', () => ({ assertSafePath: vi.fn() }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({ resolveOrdinaryRunPlan }));
 
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';

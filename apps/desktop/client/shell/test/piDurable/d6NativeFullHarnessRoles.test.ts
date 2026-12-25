@@ -34,7 +34,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-import { allowPath } from '../../main/ipc/pathGuard';
+import { allowPath } from '../../main/core/pathGuard';
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {
   openClosureDialogueHost,

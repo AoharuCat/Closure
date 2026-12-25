@@ -90,11 +90,11 @@ import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { readCurrentChapterReview } from '../../main/runtime/piDurable/currentChapterReview';
 import { materializeChapterSummaryCore } from '../../main/db/worldStateMaterialize';
-import { withWorkbenchWriteGuard } from '../../main/runtime/piDurable/workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '../../main/core/workbenchWriteGuard';
 const roots: string[] = [],
   aborts: AbortController[] = [];
 afterEach(async () => {

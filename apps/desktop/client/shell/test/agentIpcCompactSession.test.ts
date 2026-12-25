@@ -58,7 +58,7 @@ import {
   hasActiveStreamAbortController,
 } from '../main/ipc/agentIpc';
 import { sealProjectPersistence } from '@closure/desktop-agent';
-import { allowPath, revokePath, normalizeProjectKey } from '../main/ipc/pathGuard';
+import { allowPath, revokePath, normalizeProjectKey } from '../main/core/pathGuard';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
 
 type CompactOutcome = {

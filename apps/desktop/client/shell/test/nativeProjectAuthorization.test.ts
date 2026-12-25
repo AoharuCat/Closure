@@ -22,7 +22,7 @@ vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: senderPro
 vi.mock('../main/logger', () => ({ getLogger: () => ({ info: vi.fn() }) }));
 import { registerMcpEntryIpc } from '../main/ipc/mcpEntryIpc';
 import { registerResearchAuthorIpc } from '../main/ipc/researchAuthorIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 const root = mkdtempSync(join(tmpdir(), 'native-project-authorization-'));
 const project = join(root, 'project-a');
 const other = join(root, 'project-b');

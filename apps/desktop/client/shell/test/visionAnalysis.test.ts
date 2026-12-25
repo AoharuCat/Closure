@@ -60,7 +60,7 @@ vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
 }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info: vi.fn() }) }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   CANARY_EXPECTED_CHAR,
   CANARY_IMAGE_B64,

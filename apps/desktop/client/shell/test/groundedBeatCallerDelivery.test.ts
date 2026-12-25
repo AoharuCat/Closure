@@ -32,7 +32,7 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => ({
   classifyTool,
 }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ info: () => undefined }) }));
-vi.mock('../main/ipc/pathGuard', () => ({ assertSafePath: () => undefined }));
+vi.mock('../main/core/pathGuard', () => ({ assertSafePath: () => undefined }));
 vi.mock('../main/db/retrievalQuerySession', () => ({
   currentRetrievalQuerySession: () => undefined,
 }));
@@ -43,11 +43,11 @@ vi.mock('../main/ipc/workbenchApply', () => ({
   usesWorkbenchDescription: () => false,
   applyWorkbenchDescription: state.unexpected,
 }));
-vi.mock('../main/ipc/workbenchEffects', () => ({
+vi.mock('../main/core/workbenchEffects', () => ({
   assertWorkbenchSourceEffectSupported: state.unexpected,
   workbenchEffectTargets: state.unexpected,
 }));
-vi.mock('../main/runtime/piDurable/workbenchWriteGuard', () => ({
+vi.mock('../main/core/workbenchWriteGuard', () => ({
   withWorkbenchWriteGuard: state.unexpected,
 }));
 vi.mock('../main/ipc/toolHandlers/workbenchHandlers', () => ({

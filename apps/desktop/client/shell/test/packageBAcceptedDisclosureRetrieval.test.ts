@@ -31,7 +31,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 import { closeDb } from '../main/db/index';
 import { ensureProject } from '../main/db/projectRepository';

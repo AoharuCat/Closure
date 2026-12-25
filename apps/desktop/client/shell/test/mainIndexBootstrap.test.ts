@@ -250,7 +250,7 @@ describe('main/index bootstrap wiring (merged from p1m3, textAgent & bundledSkil
   it('restore admission receives the synchronous production capture factory', async () => {
     await bootstrapMain();
     const { registerGitIpc } = await import('../main/ipc/gitIpc');
-    const { captureAuthorizedNativeProject } = await import('../main/ipc/nativeProjectAuthority');
+    const { captureAuthorizedNativeProject } = await import('../main/core/nativeProjectAuthority');
     expect(registerGitIpc).toHaveBeenCalledExactlyOnceWith(
       captureAuthorizedNativeProject,
       expect.any(Function),

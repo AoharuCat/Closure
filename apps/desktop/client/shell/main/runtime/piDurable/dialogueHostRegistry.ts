@@ -65,7 +65,7 @@ import { getProject } from '../../db/projectRepository';
 import { searchClosure } from '../../db/closureRetrieval';
 import { rerankCandidates } from '../../db/closureRerank';
 import { currentRetrievalQuerySession } from '../../db/retrievalQuerySession';
-import { readReadContextProjectFacts } from './readContextProjectFacts';
+import { readReadContextProjectFacts } from '../../fs/readContextProjectFacts';
 import { withDelegatedReadChaptersOccurrence } from './nativeResearchManifest';
 import {
   readSdkNwmGeneration,
@@ -81,12 +81,12 @@ import {
   assertWithinProject,
   normalizeProjectKey,
   realResolve,
-} from '../../ipc/pathGuard';
+} from '../../core/pathGuard';
 import { globalMaterialsWorkIdentity, noLinks } from './globalMaterialRelocation';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import {
   readNativeSourceUpdateOperationUsageDetached,
   readNativeSourceUpdateAxisCompletionsDetached,
@@ -795,7 +795,7 @@ const ensureHost = (projectPath: string): Promise<ClosureDialogueHost> => {
             { readCardSchemaOptionalSync },
           ] = await Promise.all([
             import('../../db/narrativeReadQualification'),
-            import('../../ipc/showcaseExecutionPolicy'),
+            import('../../core/showcaseExecutionPolicy'),
             import('../../ipc/toolHandlers/cardSchemaAndGraphHandlers'),
           ]);
           const ratingDecision = resolveProjectEffectiveRatingTrack(projectPath);

@@ -10,7 +10,7 @@ import {
 } from '@closure/shared-contracts';
 import { getDefaultRunSteeringManager } from '@closure/desktop-agent';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
 import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
 import {

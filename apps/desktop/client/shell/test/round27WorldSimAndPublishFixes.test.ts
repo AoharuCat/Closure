@@ -95,7 +95,7 @@ import {
   upsertFactionWorldClock,
 } from '../main/db/worldSimV2Repository';
 import { latestWorldGeneration } from '../main/db/worldStateRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   buildWorldSimDashboardState,
   collectWorldSimAdultTrackScope,

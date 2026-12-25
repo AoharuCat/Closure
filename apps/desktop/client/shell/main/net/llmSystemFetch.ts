@@ -6,8 +6,7 @@ import {
 import { createElectronNetRequestFetch, type ElectronNetLike } from './systemFetch';
 
 export type CreateSystemFetchOptions =
-  | { readonly idleTimeoutMs?: number }
-  | { readonly resolveIdleTimeoutMs?: () => number };
+  { readonly idleTimeoutMs?: number } | { readonly resolveIdleTimeoutMs?: () => number };
 
 async function loadElectronNet(): Promise<ElectronNetLike | null> {
   try {

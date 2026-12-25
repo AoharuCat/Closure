@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { ModelConfig, ResolvedModel } from '@closure/shared-contracts';
 import type { DocumentParseIndexRead } from '../../db/documentParseIndexConsumer';
 import type { TargetVectorGeneration, VectorIntegrationOwner } from '../../db/vectorIntegration';
-import type { LocalResources } from '../../runtime/localResources';
+import type { LocalResources } from '../../core/localResources';
 import type {
   CapturedGlobalMaterialAuthorization,
   GlobalMaterialOwnerRuntime,

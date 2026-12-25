@@ -122,7 +122,7 @@ import {
   resolveProjectSqlitePath,
 } from '../main/db/projectDatabase';
 import { ensureProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   publishDerivedPathMutationBestEffort,
   publishDerivedSourceFileBestEffort,
@@ -131,7 +131,7 @@ import {
 import {
   isShowcaseSandboxTarget,
   SHOWCASE_SANDBOX_SUBDIR,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { executeSafeDelete, restoreTrashEntry } from '../main/ipc/safeDeleteCoordinator';
 import { chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { applyAndPersistSettingMd } from '../main/ipc/toolHandlers/settingMdHandlers';

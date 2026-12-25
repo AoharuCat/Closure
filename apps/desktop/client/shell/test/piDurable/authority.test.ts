@@ -9,7 +9,7 @@ import {
   applyClosurePiHostSchema,
   newDecisionId,
 } from '../../main/runtime/piDurable';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import { dbPathIn, makeTempDir, rmBestEffort } from './piDurableFixture';
 
 // ── MR-3 D1 G1-I01（A-02 + follow-up）：同事务 current authority 裁决正负控制 ──

@@ -92,12 +92,12 @@ import {
 } from '../main/imageStudio/communityDictionaryDownloader';
 import { registerAssetIpc } from '../main/ipc/assetIpc';
 import { createNode, registerGitIpc, type GitFileAtCommitDetail } from '../main/ipc/gitIpc';
-import { allowPath, initProjectsRoot, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, initProjectsRoot, revokePath } from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   SHOWCASE_SANDBOX_SUBDIR,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 
 const DOCS_ROOT = path.join(TEST_HOME, 'Documents');

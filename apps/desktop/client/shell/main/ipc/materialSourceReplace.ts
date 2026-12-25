@@ -36,7 +36,7 @@ import {
   assertWithinProject,
   assertWritableSafePath,
   consumeTransientFileGrant,
-} from './pathGuard';
+} from '../core/pathGuard';
 import { hasValidBufferMagicForExtension, isBinaryExecutableMagic } from './projectFileIpc';
 import { MATERIAL_MAX_FILE_BYTES } from './toolHandlers/materialIngest';
 

@@ -17,7 +17,7 @@ import {
 } from '@closure/shared-contracts';
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
-import { allowPath } from '../../main/ipc/pathGuard';
+import { allowPath } from '../../main/core/pathGuard';
 import {
   sceneGraphReadHandler,
   sceneGraphUpdateHandler,

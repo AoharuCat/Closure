@@ -20,7 +20,7 @@ import {
   allowWritableProjectRoot,
   assertWritableSafePath,
   revokeWritableProjectRoot,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   cleanupShadowBranchWorkspace,
   getProjectShadowSlotUsage,

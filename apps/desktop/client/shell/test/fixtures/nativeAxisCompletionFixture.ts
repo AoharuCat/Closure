@@ -117,7 +117,7 @@ vi.mock('@closure/desktop-agent', async (original) => {
 import { closeDb } from '../../main/db';
 import { ensureProject } from '../../main/db/projectRepository';
 import { readDerivedAxisUsage } from '../../main/db/derivedAxisUsage';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../../main/runtime/piDurable/sourceUpdateActions';

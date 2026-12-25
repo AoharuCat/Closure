@@ -46,8 +46,8 @@ import {
   assertSafePath,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import { installCraftDistillLlmCoreProduction } from '../main/ipc/toolHandlers/craftDistillLlmCore';
 import { __clearCraftDistillLlmCoreForTest } from '../main/ipc/toolHandlers/craftDistillPipeline';
 import {

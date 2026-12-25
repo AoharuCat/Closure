@@ -12,7 +12,7 @@ import {
 } from '@closure/shared-contracts/contracts/media-evidence';
 import { getMaterialRow } from '../db/materialIndexer';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { readTranscriptEvidence } from './media/transcriptEvidence';
 import { readRegisteredBrowserSnapshot } from './browserSnapshotRegistry';
 

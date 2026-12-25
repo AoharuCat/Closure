@@ -22,7 +22,7 @@ import {
   formatModelAdmissionErrorCode,
   isAllowedModelAdmissionReason,
   isSafeModelAdmissionErrorCode,
-} from '../../main/runtime/piDurable/modelAdmissionCodes';
+} from '../../main/core/modelAdmissionCodes';
 
 const TEST_PROJECT_DIR = path.join(process.cwd(), 'test-tmp-field-sync');
 

@@ -18,7 +18,7 @@ import { readDocumentParseArtifact } from '../../research/documentParseArtifacts
 import { assertDocumentParserConfigCurrent } from '../../research/docParserConfigV2';
 import type { GlobalEmbeddingRequestContext } from '../../model/localEmbedding/types';
 import { observeSourceLive } from '../../fs/sourceObserver';
-import { readNativeConsumedFile } from '../nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import type {
   GlobalMaterialOwnerRuntime,
   CapturedGlobalMaterialAuthorization,

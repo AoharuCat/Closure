@@ -7,7 +7,7 @@ import {
   resolveAuthoritativeProjectId,
   resolveProjectSqlitePath,
 } from './projectDatabase';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 
 export interface ChapterDerivationStateEntry {
   readonly chapterId: string;

@@ -62,8 +62,8 @@ vi.mock('../main/ipc/dualTrackShellHelpers', async (importOriginal) => {
     }),
   };
 });
-vi.mock('../main/ipc/pathGuard', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/pathGuard')>();
+vi.mock('../main/core/pathGuard', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/core/pathGuard')>();
   return {
     ...actual,
     assertWritableSafePath: vi.fn(),

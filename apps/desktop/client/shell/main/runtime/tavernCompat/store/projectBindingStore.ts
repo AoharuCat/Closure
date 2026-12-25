@@ -7,11 +7,11 @@ import {
   type TavernProjectBinding,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { assertStrictlyInside } from '../../../ipc/pathGuard';
+import { assertStrictlyInside } from '../../../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
-} from '../../../ipc/showcaseExecutionPolicy';
+} from '../../../core/showcaseExecutionPolicy';
 
 export const TAVERN_BINDING_FILENAME = 'tavern-binding.json';
 export const TAVERN_BINDING_RELATIVE_PATH = `${WORKSPACE_DIRECTORY_NAME}/${TAVERN_BINDING_FILENAME}`;

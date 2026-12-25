@@ -55,7 +55,7 @@ import { closeDb, getDb } from '../main/db';
 import { queryDeconCanonEntries } from '../main/db/closure-canon';
 import { queryApprovedCraftTerms } from '../main/db/closureCraftTermRepository';
 import { ensureProject } from '../main/db/projectRepository';
-import { allowPath, initProjectsRoot } from '../main/ipc/pathGuard';
+import { allowPath, initProjectsRoot } from '../main/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import { registerImportedChapterUnderLock } from '../main/ipc/projectMetaIpc';
 import { handleToolExecute } from '../main/ipc/toolExecution';

@@ -38,8 +38,7 @@ export interface VolumePromiseFulfillmentSummary {
 }
 
 export type VolumePacingCode =
-  | 'volume.retrospective.pacing.empty'
-  | 'volume.retrospective.pacing.summary';
+  'volume.retrospective.pacing.empty' | 'volume.retrospective.pacing.summary';
 
 export interface VolumePacingSummary {
   readonly chapterCount: number;

@@ -106,13 +106,13 @@ import {
   clearTransientFileGrants,
   initProjectsRoot,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   SHOWCASE_SANDBOX_SUBDIR,
   ShowcaseSandboxReadonlyError,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { proposeVisualGenerationHandler } from '../main/ipc/toolHandlers/imageHandlers';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';

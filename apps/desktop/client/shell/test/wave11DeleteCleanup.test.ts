@@ -37,7 +37,7 @@ vi.mock('electron', () => ({
 import { compileSharedStoryContext } from '../../../agent/src/context/sharedStoryContext';
 import { openManagedSqliteDatabase } from '../main/db';
 import { deleteDeepInquiryRun, deleteDeepReadingSession } from '../main/ipc/deepInquiryIpc';
-import { getProjectsRoot, initProjectsRoot } from '../main/ipc/pathGuard';
+import { getProjectsRoot, initProjectsRoot } from '../main/core/pathGuard';
 import { materialLibraryReadHandler } from '../main/ipc/toolHandlers/fileHandlers';
 import {
   closeAllDeepInquiryStores,

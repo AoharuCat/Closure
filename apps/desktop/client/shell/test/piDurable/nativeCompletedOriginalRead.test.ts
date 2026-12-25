@@ -32,7 +32,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
     throw new Error('unexpected provider');
   },
 }));
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { ensureProject, getProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
 import { reindexChapter } from '../../main/db/chapterChunkIndexer';

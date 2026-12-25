@@ -81,7 +81,7 @@ import type {
 } from '@closure/shared-contracts';
 import { projectDocumentSchema } from '@closure/shared-contracts';
 import { resolveModel } from '../../../ipc/modelGatewayIpc';
-import { normalizeProjectKey } from '../../../ipc/pathGuard';
+import { normalizeProjectKey } from '../../../core/pathGuard';
 import type {
   DocumentParseIndexRead,
   DocumentParseIndexResources,
@@ -115,7 +115,7 @@ import {
 } from '../externalAuthoritySnapshot';
 import { PREPARATION_ORIGIN_MEMO } from '../nativePreparationWitness';
 import type { NativeOperationAttemptRow } from '../nativeOperationUsage';
-import { canonicalJsonHash } from '../../storeRuntimeCore';
+import { canonicalJsonHash } from '../../../core/storeRuntimeCore';
 import { captureNativeChapterContinuationWitness } from '../nativeChapterAuthorContinuation';
 import type { BetterSqliteTransactionContext } from '../sqliteAdapter';
 import type { PiRunBudgetBindingBlock } from '@closure/shared-contracts';

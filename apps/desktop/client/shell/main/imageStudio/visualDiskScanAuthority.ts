@@ -28,8 +28,8 @@ import type {
   VisualExportBindingAssetInput,
   VisualExportProjectBindings,
 } from '../fs/manuscriptExportVisuals';
-import { assertStrictlyInside, assertWithinProject } from '../ipc/pathGuard';
-import * as showcasePolicyMod from '../ipc/showcaseExecutionPolicy';
+import { assertStrictlyInside, assertWithinProject } from '../core/pathGuard';
+import * as showcasePolicyMod from '../core/showcaseExecutionPolicy';
 
 export interface VisualAssetPathAuthorityState {
   readonly assetId: string;

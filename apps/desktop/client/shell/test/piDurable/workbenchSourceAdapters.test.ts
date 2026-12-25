@@ -25,9 +25,9 @@ import {
   NATIVE_CHAPTER_SOURCE_TOOL_IDS,
   nativeChapterSourceMutationSchema,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { sceneGraphUpdateHandler } from '../../main/ipc/toolHandlers/sceneGraphHandlers';
-import { assertWorkbenchSourceEffectSupported } from '../../main/ipc/workbenchEffects';
+import { assertWorkbenchSourceEffectSupported } from '../../main/core/workbenchEffects';
 afterEach(() => vi.resetAllMocks());
 it('gateway consumer matches all shared-contracts producer writer IDs', () => {
   expect(NATIVE_CHAPTER_SOURCE_TOOL_IDS).toEqual([...PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS]);

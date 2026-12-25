@@ -39,15 +39,18 @@ import {
   readNativeChapterProjectDocumentWithSha,
   type NativeChapterSourceMutation,
 } from '../../runtime/nativeChapterSourceReceipt';
-import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../pathGuard';
+import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
 import {
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { effectApplied, effectNoOp } from './effectEvidence';
 import { relationshipGraphUpdateInputSchema } from './relationshipGraphSchemas';
-import { isRestrictedJsonRecord, stripRestrictedTextBlocks } from './restrictedBlockSanitizer';
+import {
+  isRestrictedJsonRecord,
+  stripRestrictedTextBlocks,
+} from '../../core/restrictedBlockSanitizer';
 import { isAuthoritativeDualTrackHybridProject } from './writingRulesAndBatchHandlers';
 import type { ToolHandler } from './types';
 

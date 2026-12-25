@@ -98,7 +98,7 @@ import {
   SOURCE_BASIS_MAX_REFS,
   readChapterSummaryGeneration,
 } from '../db/worldStateBasisConstants';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { getLogger } from '../logger';
 import {
   observeNativeChapterCreativeSource,
@@ -1328,8 +1328,7 @@ export type QualifiedSourceReadCheckResult =
 const SOURCE_CHANGED_REBIND_HINT =
   'read-context-unavailable:source-changed — project source changed after qualification; call ask_author(readContextChoices) to rebind reading scope before retrying read tools.';
 type QualifiedSourceWitnessResult =
-  | { readonly stale: false }
-  | { readonly stale: true; readonly entry: QualifiedSourceDriftEntry };
+  { readonly stale: false } | { readonly stale: true; readonly entry: QualifiedSourceDriftEntry };
 /** Typed error carrying structured `source-changed` rebind guidance while preserving message compatibility. */
 export class SourceChangedError extends Error {
   readonly stale = true as const;

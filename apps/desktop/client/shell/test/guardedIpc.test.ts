@@ -53,7 +53,7 @@ import { requireCurrentMainFrame as requireNativeMainFrame } from '../main/ipc/n
 import {
   assertNotShowcaseSandboxWrite,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { SecurityMiddlewareError } from '../main/security/securityAndScopeMiddleware';
 import { _resetUpdateIpcRegistrationForTest, registerUpdateIpc } from '../main/ipc/updateIpc';
 import { registerWritingRulesAndBatchIpc } from '../main/ipc/toolHandlers/writingRulesAndBatchHandlers';

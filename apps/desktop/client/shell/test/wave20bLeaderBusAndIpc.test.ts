@@ -57,11 +57,11 @@ import {
   allowWritableProjectRoot,
   revokePath,
   revokeWritableProjectRoot,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import {
   DEEP_INQUIRY_BRANCH_CHANNELS,
   deleteDeepInquiryRun,
@@ -75,7 +75,7 @@ import {
   handleDeepInquiryDiscardBranch,
   handleDeepInquiryMerge,
 } from '../main/ipc/toolHandlers/deepInquiryHandlers';
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
+import { workbenchEffectTargets } from '../main/core/workbenchEffects';
 import {
   commitShadowTreeToProjectBranch,
   ensureProjectGitBaselineCommit,

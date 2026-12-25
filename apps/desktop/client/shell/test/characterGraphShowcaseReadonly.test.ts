@@ -85,12 +85,12 @@ import {
   registerEphemeralShowcaseProject,
   SHOWCASE_SANDBOX_PROJECT_ID,
 } from '../main/db/projectRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   registerShowcaseSenderProjectResolver,
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { registerCharacterGraphIpc } from '../main/characterGraph/registration';
 import { createShowcaseReadonlyNativeCharacterGraph } from '../main/characterGraph/showcaseReadonlyGraph';
 

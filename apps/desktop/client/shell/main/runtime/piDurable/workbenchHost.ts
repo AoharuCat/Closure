@@ -3,13 +3,13 @@ import { z } from 'zod';
 import {
   isShowcaseSandboxTarget,
   ShowcaseSandboxReadonlyError,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { resolveWorkbenchDraftAllowAdult } from '../../ipc/dualTrackShellHelpers';
 import { createWorkbenchSourceProjection } from './workbenchSources';
 import { readNativeWorkbenchTaskOrigin } from './nativeWorkbenchTaskOrigin';
 import { assertNativeManualChapterCurrentInTx } from './nativeManualChapterAction';
 import type { SourceLifecycleReadPort } from '@closure/shared-contracts/contracts/source-lifecycle';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import type { Context } from '@earendil-works/chord/context';
 import { LiveDoc } from '@earendil-works/pi-durable';
 import type {

@@ -20,7 +20,7 @@ import {
   type WorkMessage,
 } from '../main/model/localEmbedding/owner/protocol';
 import type { UtilityLauncher } from '../main/model/localEmbedding/owner/transports';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { MAX_RGB_PIXELS } from '../main/model/localEmbedding/recipe';
 import {
   MAX_IMAGE_ASSET_BYTES,
@@ -39,7 +39,7 @@ import {
   registeredAssetEntryId,
 } from '../main/db/closureIndexer';
 import * as vectors from '../main/db/vectorIntegration';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { vectorDigest, type VectorBinding, type VectorPayload } from '../main/db/vectorStore';
 import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
 

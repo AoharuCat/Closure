@@ -29,7 +29,7 @@ import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { resolveModel, resolveSummaryModel } from '../../ipc/modelGatewayIpc';
 import * as localPolicy from '../modelGateway/localOnlyPolicy';
 import * as adapters from '../modelGateway/localOnlyAdapters';
-import { resolveProjectEffectiveRatingTrack } from '../../ipc/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '../../core/showcaseExecutionPolicy';
 import { isPlainObject } from './runBudget';
 import {
   NATIVE_CHAPTER_SOURCE_TOOL_IDS,

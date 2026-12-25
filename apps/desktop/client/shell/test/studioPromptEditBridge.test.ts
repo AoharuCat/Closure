@@ -26,11 +26,11 @@ import {
 } from '../main/imageStudio/liveStudioDraftMirror';
 import { getDb } from '../main/db/index';
 import * as projectRepositoryMod from '../main/db/projectRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { createStudioPromptEditHandler } from '../main/ipc/toolHandlers/studioPromptEditHandlers';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 import { listRegisteredTools } from '../main/ipc/toolExecution';
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
+import { workbenchEffectTargets } from '../main/core/workbenchEffects';
 import { getIpcChannelPolicy } from '../../../../../packages/shared-contracts/src/ipc/channelRegistry';
 
 vi.mock('../main/db/index', () => ({ closeDb: vi.fn(), getDb: vi.fn() }));

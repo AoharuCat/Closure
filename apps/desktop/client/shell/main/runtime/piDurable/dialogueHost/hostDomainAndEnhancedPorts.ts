@@ -62,7 +62,7 @@ import {
   nativeEnhancedGeneratorAvailable,
 } from '../nativeEnhancedCapture';
 import { readModelConfigFromDisk } from '../../../ipc/configIpc';
-import { resolveProjectEffectiveRatingTrack } from '../../../ipc/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '../../../core/showcaseExecutionPolicy';
 import { resolveEnhancedConfigForSessionTrack } from '../../../ipc/dualTrackShellHelpers';
 import { getLogger } from '../../../logger';
 import {
@@ -149,7 +149,7 @@ import {
 } from '../enhancedGoalLifecycle';
 import { loadAgentPrompt, renderTemplate, parseAxisExtraction } from '@closure/desktop-agent';
 import { readChapterSource } from '../../../db/chapterChunkIndexer';
-import { readNativeConsumedFile } from '../../nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../../fs/nativeConsumedFiles';
 import { getProject } from '../../../db/projectRepository';
 import {
   runSourceUpdateStages,

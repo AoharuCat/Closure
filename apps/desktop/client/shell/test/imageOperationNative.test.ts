@@ -47,7 +47,7 @@ import {
 import { observeSourceLive } from '../main/fs/sourceObserver';
 import { ensureProject } from '../main/db/projectRepository';
 import { closeDb } from '../main/db';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
 import JSZip from 'jszip';
 import { readRunBudgetFromBindingJson } from '../main/runtime/piDurable/runBudget';

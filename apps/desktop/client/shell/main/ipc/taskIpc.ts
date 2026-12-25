@@ -5,7 +5,7 @@ import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 function lookupTaskProjectIdSafe(taskId: unknown): string | undefined {
   if (typeof taskId !== 'string' || !taskId.trim()) return undefined;

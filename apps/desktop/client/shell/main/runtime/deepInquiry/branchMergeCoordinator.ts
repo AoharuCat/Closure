@@ -21,9 +21,9 @@ import {
 } from '../../db/projectDatabase';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import { getGitRoot } from '../../ipc/gitIpc';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
-import { notifyUI } from '../../ipc/toolNotify';
-import { sendWorldChanged } from '../../ipc/worldNotify';
+import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
+import { notifyUI } from '../../core/toolNotify';
+import { sendWorldChanged } from '../../core/worldNotify';
 import {
   CANON_SHARD_FILES,
   CANON_SHARD_NAMES,

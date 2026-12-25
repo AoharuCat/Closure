@@ -14,8 +14,11 @@ import {
   resolveDefaultNativeModelRef,
   resolveModel,
 } from './modelGatewayIpc';
-import { assertWithinProject, normalizeProjectKey } from './pathGuard';
-import { isShowcaseSandboxTarget, ShowcaseSandboxReadonlyError } from './showcaseExecutionPolicy';
+import { assertWithinProject, normalizeProjectKey } from '../core/pathGuard';
+import {
+  isShowcaseSandboxTarget,
+  ShowcaseSandboxReadonlyError,
+} from '../core/showcaseExecutionPolicy';
 import {
   createNativePipelineOperation,
   type NativePipelineOperation,

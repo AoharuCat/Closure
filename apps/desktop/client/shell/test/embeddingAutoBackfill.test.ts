@@ -59,7 +59,7 @@ vi.mock('../main/db/projectRepository', () => ({
   getProjectById: mocks.getProjectById,
   SHOWCASE_SANDBOX_PROJECT_ID: '00000',
 }));
-vi.mock('../main/ipc/showcaseExecutionPolicy', () => ({
+vi.mock('../main/core/showcaseExecutionPolicy', () => ({
   isShowcaseSandboxTarget: mocks.isShowcaseSandboxTarget,
 }));
 vi.mock('../main/logger', () => ({

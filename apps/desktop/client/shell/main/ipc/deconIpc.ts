@@ -12,7 +12,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import type {
   DeconApproveReviewResult,
@@ -143,7 +143,7 @@ import { runDeconP6 } from '../decon/p6Craft';
 import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
 import { sendDeconProgress } from './deconNotify';
 import { readTaskModelSlots } from './configIpc';
-import { assertSafePath, assertWithinProject } from './pathGuard';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 import {
   coerceDeconBudget,
   coerceDeconCreateInput,

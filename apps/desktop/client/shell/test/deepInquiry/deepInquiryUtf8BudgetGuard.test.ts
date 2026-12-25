@@ -64,7 +64,7 @@ vi.mock('../../main/runtime/deepInquiry/branchGitPlumbing', () => ({
   readWorkingTreeTrackedFileMap: vi.fn(async () => new Map()),
 }));
 
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   buildBudgetedR40ConsultPrompt,
   buildBudgetedSisterLateSteerPrompt,

@@ -21,7 +21,7 @@ import {
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from './pathGuard';
+} from '../core/pathGuard';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,

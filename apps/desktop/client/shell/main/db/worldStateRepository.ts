@@ -44,14 +44,14 @@ import {
   worldPublicationEvidenceSchema,
 } from '@closure/shared-contracts/server';
 import { getDb } from './index';
-import { canonicalJsonHash } from '../runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../core/storeRuntimeCore';
 import { invalidateSdkNwmProject } from './sdkNwmSchema';
-import { buildProjectChapterTrackMap } from '../ipc/showcaseExecutionPolicy';
+import { buildProjectChapterTrackMap } from '../core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { rewriteSubjectRefsInValue } from './worldSubjectIdMigration';
 import { decodeEpistemicMetaJson, encodeEpistemicMetaJson } from './worldPatchEpistemicCodec';
 import {

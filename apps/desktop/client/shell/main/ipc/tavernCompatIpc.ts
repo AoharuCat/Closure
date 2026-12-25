@@ -73,7 +73,7 @@ import {
   type DomainActionRegistrar,
 } from '../security/domainAction';
 import { getLogger } from '../logger';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 
 export {
   overlayMatrixUserOverrides,

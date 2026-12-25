@@ -41,15 +41,18 @@ import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
   runWithShadowRatingTrackClamp,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
 import { narrativeReadUsage } from '../graphRag/narrativeReadUsage';
 import { isColdStartZeroChapterProject } from './toolHandlers/authorReferenceRead';
 import { resolveSessionTrackScope } from './dualTrackShellHelpers';
 import { applyWorkbenchDescription, usesWorkbenchDescription } from './workbenchApply';
-import { assertWorkbenchSourceEffectSupported, workbenchEffectTargets } from './workbenchEffects';
-import { withWorkbenchWriteGuard } from '../runtime/piDurable/workbenchWriteGuard';
-import { assertSafePath } from './pathGuard';
+import {
+  assertWorkbenchSourceEffectSupported,
+  workbenchEffectTargets,
+} from '../core/workbenchEffects';
+import { withWorkbenchWriteGuard } from '../core/workbenchWriteGuard';
+import { assertSafePath } from '../core/pathGuard';
 import { browserResearchHost } from '../research/browserHost';
 import { getLogger } from '../logger';
 import {
@@ -218,7 +221,7 @@ import {
   handleRecordAuthorOpinionTool,
   queryHindsightSummaryForReadFacade,
 } from './toolHandlers/hindsightToolHandlers';
-import { isShowcaseSandboxReadonlyError } from './showcaseExecutionPolicy';
+import { isShowcaseSandboxReadonlyError } from '../core/showcaseExecutionPolicy';
 import { effectApplied } from './toolHandlers/effectEvidence';
 import { wrapToolExecutionWithCocreationHooks } from '../runtime/cocreationRuntimeHooks';
 import {
@@ -1375,9 +1378,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     }
     const { computeChapterGateFromReadContext } = await import('./toolHandlers/closureHandlers');
     const { enrichFactsWithEpisodeRefs } = await import('../db/narrativeReadQualification');
-    const { readReadContextProjectFacts } = await import(
-      '../runtime/piDurable/readContextProjectFacts'
-    );
+    const { readReadContextProjectFacts } = await import('../fs/readContextProjectFacts');
     const gate = computeChapterGateFromReadContext(
       readContext,
       enrichFactsWithEpisodeRefs(projectDir, readReadContextProjectFacts(projectDir)) ?? {
@@ -1413,9 +1414,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       return readGuidanceRefusal(new Error('author-plan-scope-required'));
     const { computeChapterGateFromReadContext } = await import('./toolHandlers/closureHandlers');
     const { enrichFactsWithEpisodeRefs } = await import('../db/narrativeReadQualification');
-    const { readReadContextProjectFacts } = await import(
-      '../runtime/piDurable/readContextProjectFacts'
-    );
+    const { readReadContextProjectFacts } = await import('../fs/readContextProjectFacts');
     const gate = computeChapterGateFromReadContext(
       readContext,
       enrichFactsWithEpisodeRefs(projectDir, readReadContextProjectFacts(projectDir)) ?? {

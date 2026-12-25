@@ -27,7 +27,7 @@ import {
   openGlobalMaterialOwner,
   type GlobalMaterialOwnerRuntime,
 } from '../../main/runtime/piDurable/globalMaterialOwner';
-import { readNativeConsumedFile } from '../../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../main/fs/nativeConsumedFiles';
 import {
   assertGlobalMaterialColdCancellation,
   bindGlobalMaterialOwner,
@@ -35,7 +35,7 @@ import {
   getMaterialRow,
 } from '../../main/db/materialIndexer';
 import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { materialIdFor } from '../../main/ipc/toolHandlers/materialIngest';
 import { boot, fixture, mainFrame, mutateDb, readDb } from './globalMaterialOwnerFixture';
 

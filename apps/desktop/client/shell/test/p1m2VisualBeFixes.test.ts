@@ -124,8 +124,8 @@ import {
 import { registerAssetIpc } from '../main/ipc/assetIpc';
 import { registerImageStudioIpc } from '../main/ipc/imageStudioIpc';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
-import { initProjectsRoot } from '../main/ipc/pathGuard';
-import { ShowcaseSandboxReadonlyError } from '../main/ipc/showcaseExecutionPolicy';
+import { initProjectsRoot } from '../main/core/pathGuard';
+import { ShowcaseSandboxReadonlyError } from '../main/core/showcaseExecutionPolicy';
 import { proposeVisualGenerationHandler } from '../main/ipc/toolHandlers/imageHandlers';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 

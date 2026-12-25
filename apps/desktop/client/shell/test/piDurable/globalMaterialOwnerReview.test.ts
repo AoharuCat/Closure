@@ -86,7 +86,7 @@ import {
   clearTransientFileGrants,
   issueTransientFileGrant,
   revokePath,
-} from '../../main/ipc/pathGuard';
+} from '../../main/core/pathGuard';
 import { createMaterialIpcHandlers, registerMaterialIpc } from '../../main/ipc/materialIpc';
 import * as craft from '../../main/ipc/toolHandlers/craftDistillPipeline';
 import * as factory from '../../main/runtime/piDurable/factory';
@@ -114,10 +114,10 @@ import {
   parseDocumentToMarkdown,
   type ParseDocumentHandlerDeps,
 } from '../../main/ipc/toolHandlers/parseDocumentHandlers';
-import * as materialNotify from '../../main/ipc/materialNotify';
+import * as materialNotify from '../../main/core/materialNotify';
 import { materialIdFor, MATERIAL_MAX_FILE_BYTES } from '../../main/ipc/toolHandlers/materialIngest';
 import * as modelGateway from '../../main/ipc/modelGatewayIpc';
-import { registerShowcaseSenderProjectResolver } from '../../main/ipc/showcaseExecutionPolicy';
+import { registerShowcaseSenderProjectResolver } from '../../main/core/showcaseExecutionPolicy';
 import { buildPdfFixture } from '../fixtures/documentFixtures';
 import {
   boot,

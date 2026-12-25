@@ -34,7 +34,7 @@ import {
   upsertDeconProduct,
 } from '../db/closure-decon';
 import { getLogger } from '../logger';
-import { mapChaptersToBlockRanges } from '../ipc/toolHandlers/materialParagraphMap';
+import { mapChaptersToBlockRanges } from '../core/materialParagraphMap';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -94,7 +94,7 @@ import { DECON_P4_GRANULARITY, buildDeconP4SystemPrompt } from './p4Questionnair
 import { getCraftKbUserDir } from '../db/craftKbPaths';
 import { normalizeCraftRatingScope } from '../db/craftMd';
 import { reindexCraftDoc } from '../db/closureCraftIndexer';
-import { isSafePath } from '../ipc/pathGuard';
+import { isSafePath } from '../core/pathGuard';
 
 // 单源在 deconBudget（CR-1——预估与章级 unit 集共消费；此处再导出保既有 import 面不破）。
 export { DECON_HUOKE_CHAPTER_WINDOW };

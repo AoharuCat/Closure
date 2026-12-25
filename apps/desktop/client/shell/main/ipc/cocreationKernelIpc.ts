@@ -40,12 +40,12 @@ import {
   type SelectDrawVariantKernelInput,
 } from '../runtime/cocreationKernelService';
 import { registerProjectLifecycleTeardownHook } from './projectLifecycle';
-import { assertSafePath, assertWritableSafePath } from './pathGuard';
+import { assertSafePath, assertWritableSafePath } from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   auditChapterPovSchema,
   buildVolumeRetroSchema,
@@ -85,9 +85,7 @@ export type CocreationWriteChannel =
   | 'cocreation:turn-reverse-undo-execute';
 
 export type CocreationWriteChannelPolicyKind =
-  | 'author-direct-gui'
-  | 'turn-reverse-undo'
-  | 'diagnostic-cache-clear';
+  'author-direct-gui' | 'turn-reverse-undo' | 'diagnostic-cache-clear';
 
 export type CocreationPermissionAuditSource =
   | 'author-direct-gui'

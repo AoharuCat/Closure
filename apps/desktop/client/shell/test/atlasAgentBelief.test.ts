@@ -88,9 +88,9 @@ import {
   latestPublishedWorldGeneration,
   upsertWorldSubject,
 } from '../main/db/worldStateRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import {
   closeAllDialogueHosts,

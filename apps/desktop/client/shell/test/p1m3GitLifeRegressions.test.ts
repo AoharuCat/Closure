@@ -80,7 +80,7 @@ import {
   type ExecuteGitBranchSwitch,
   type ExecuteGitRestore,
 } from '../main/ipc/gitRestoreCoordinator';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import type { NativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
 

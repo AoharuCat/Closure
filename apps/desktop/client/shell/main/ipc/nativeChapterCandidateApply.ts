@@ -1,4 +1,4 @@
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import type { PiNativeConsumedFileState } from '@closure/shared-contracts';
 import {
   resolveProjectWorkIdentity,
@@ -9,9 +9,9 @@ import { isChapterFinalLandingReady } from '@closure/shared-contracts/server';
 import path from 'node:path';
 import { planAutoCreateChapter, type ChapterAcceptArtifact } from '@closure/shared-contracts';
 import { acceptChapterCandidate, loadProject, prepareProjectSave } from '../sync';
-import { assertWithinProject } from './pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { withProjectLock } from '../fs/projectWriteLock';
-import { withWorkbenchWriteGuard } from '../runtime/piDurable/workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '../core/workbenchWriteGuard';
 import { nativeDialoguePorts } from '../runtime/piDurable/dialogueHostRegistry';
 import {
   currentNativeToolOccurrence,

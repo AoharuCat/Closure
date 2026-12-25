@@ -1,7 +1,6 @@
 // ── MR-6 R5（MR-3 唯一集成 owner）：exact author application 纯函数状态 ──
 //
-// 冻结源：.trellis/tasks/10-02-mr-pi-agent-runtime/research/m6-r5-author-application/
-// interface-contract.md（2026-10-06）§2/§3/§4/§6。
+// 冻结源：m6-r5-author-application interface-contract（2026-10-06）§2/§3/§4/§6。
 //
 // 本模块零 I/O、零 DB：manifest/applyParams/occurrenceKey 计算、提案结构校验、
 // 基线描述符比较、stale 判定与聚合 outcome 投影。DB/文件读写都在
@@ -21,7 +20,23 @@ import {
   validateSceneGraph,
   settingMdActionSchema,
 } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import {
+  CREATIVE_FIELD_DOC_KEY,
+  OVERVIEW_META_KEYS,
+  observeCreativeFieldBaseline,
+  observeOverviewBaseline,
+  type CreativeFieldBaselineObserved,
+  type OverviewBaselineObserved,
+} from '../../core/creativeFieldBaseline';
+export {
+  CREATIVE_FIELD_DOC_KEY,
+  OVERVIEW_META_KEYS,
+  observeCreativeFieldBaseline,
+  observeOverviewBaseline,
+  type CreativeFieldBaselineObserved,
+  type OverviewBaselineObserved,
+};
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 
 // ── §3 常量：安全桥身份词表 ──
 
@@ -477,48 +492,6 @@ export const validateProposalPayload = (
  * 只读镜像——该映射是 module-private，本模块不复制生产写路径，仅用于 fresh-read
  * 定位；映射漂移由 baseline equality 本身兜底：错键读 undefined → hash 不匹配拒）。
  */
-export const CREATIVE_FIELD_DOC_KEY: Readonly<Record<CreativeFieldKey, string>> = {
-  creative_brief: 'creative_brief',
-  world_setting: 'world_setting',
-  outline: 'outline_v2',
-  episode_outlines: 'episode_outlines',
-  growth_curve: 'growth_curve',
-  pacing_curve: 'pacing_curve',
-  emotion_curve: 'emotion_curve',
-  asset_cards: 'asset_cards',
-  relationship_graph: 'relationship_graph',
-  promise_registry: 'promise_registry',
-  info_release_map: 'info_release_map',
-  scene_graph: 'scene_graph',
-  arc_registry: 'arc_registry',
-  creative_preferences: 'creative_preferences',
-};
-
-export interface CreativeFieldBaselineObserved {
-  readonly fieldVersion: number;
-  readonly valueSha256: string;
-  readonly locked: boolean;
-}
-
-/**
- * 从 fresh-loaded 文档观察 creative field 基线（field_metadata 缺省 =
- * fieldSyncBridge 同款 {version:0, locked:false} 缺省；值 hash 用 canonicalJson）。
- */
-export const observeCreativeFieldBaseline = (
-  doc: Record<string, unknown>,
-  field: string,
-): CreativeFieldBaselineObserved | undefined => {
-  const docKey = (CREATIVE_FIELD_DOC_KEY as Record<string, string | undefined>)[field];
-  if (docKey === undefined) return undefined;
-  const meta = (doc.field_metadata as Record<string, Record<string, unknown>> | undefined)?.[field];
-  const value = doc[docKey] ?? null;
-  return {
-    fieldVersion: typeof meta?.version === 'number' ? meta.version : 0,
-    valueSha256: canonicalJsonHash(value as unknown as Json),
-    locked: meta?.locked === true,
-  };
-};
-
 /** 章节 md 相对路径（section[0].content_file；章/节缺失 = undefined）。 */
 export const chapterMdPathOf = (
   doc: Record<string, unknown>,
@@ -533,46 +506,6 @@ export const chapterMdPathOf = (
   if (!Array.isArray(sections) || sections.length === 0) return undefined;
   const contentFile = (sections[0] as Record<string, unknown>).content_file;
   return typeof contentFile === 'string' ? contentFile : undefined;
-};
-
-// ── overview 目标观察（MR-6 R6 bounded exact-baseline；project meta 子集）──
-
-/** project.yaml meta 的 overview 有界子集键（project:sync-meta META_KEY_MAP 同名词表）。 */
-export const OVERVIEW_META_KEYS = [
-  'name',
-  'logline',
-  'synopsis',
-  'genre',
-  'theme',
-  'tone',
-] as const;
-
-export interface OverviewBaselineObserved {
-  readonly metaVersion: number;
-  readonly subsetSha256: string;
-  /** 当前观测到的非空子集键（披露/诊断用）。 */
-  readonly presentKeys: readonly string[];
-}
-
-/** 观测 doc.meta 的 overview 子集基线：subsetSha256 = canonicalJsonHash(现值子集)。 */
-export const observeOverviewBaseline = (
-  doc: Record<string, unknown>,
-): OverviewBaselineObserved | undefined => {
-  const meta = doc.meta as Record<string, unknown> | undefined;
-  if (meta === null || typeof meta !== 'object') return undefined;
-  const subset: Record<string, unknown> = {};
-  const presentKeys: string[] = [];
-  for (const key of OVERVIEW_META_KEYS) {
-    const value = meta[key];
-    if (value === undefined || value === null) continue;
-    subset[key] = value;
-    presentKeys.push(key);
-  }
-  return {
-    metaVersion: typeof meta.version === 'number' ? meta.version : 0,
-    subsetSha256: canonicalJsonHash(subset as unknown as Json),
-    presentKeys,
-  };
 };
 
 // ── §6 stale 判定（纯比较；行读取在 lane）──

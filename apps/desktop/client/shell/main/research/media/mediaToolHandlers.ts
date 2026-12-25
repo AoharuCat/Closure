@@ -18,20 +18,20 @@ import type {
   ToolHandlerContext,
   ToolExecuteResponse,
 } from '../../ipc/toolHandlers/types';
-import { isRestrictedAdultRelativePath } from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+import { isRestrictedAdultRelativePath } from '../../core/restrictedBlockSanitizer';
 import { effectApplied } from '../../ipc/toolHandlers/effectEvidence';
 import {
   assertNotInternalProjectMetadataPath,
   assertSafePath,
   assertWithinProject,
   assertWritableSafePath,
-} from '../../ipc/pathGuard';
+} from '../../core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import { getMaterialRow, listMaterialRows } from '../../db/materialIndexer';
 import { runAsrTranscribe } from './asrTranscribe';

@@ -48,13 +48,13 @@ import { resolveRegistryStateRoot } from '../../db/registryStateRoot';
 import { getProject, listProjects } from '../../db/projectRepository';
 import { getCustomWorldTable, listCustomWorldTables } from '../../db/worldCustomTablesRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { assertWritableSafePath } from '../../ipc/pathGuard';
+import { assertWritableSafePath } from '../../core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { readCardSchemaOptionalSync } from '../../ipc/toolHandlers/cardSchemaAndGraphHandlers';
 import {
   collectProjectAdultMaterialRelKeys,
@@ -62,7 +62,7 @@ import {
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import { resolveAndValidateInquiryCreationTrack } from './deepInquiryDualTrackGuard';
 import { emitDeepInquiryEvent } from './eventBus';
 import { getLogger } from '../../logger';

@@ -28,10 +28,10 @@ import { previewWorkbenchDraftsForSessions } from '../../runtime/piDurable/workb
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { isAdultScopedSessionMeta, resolveSessionTrackScope } from '../dualTrackShellHelpers';
-import { assertSafePath, assertWithinProject } from '../pathGuard';
-import { stripRestrictedTextBlocks } from './restrictedBlockSanitizer';
+import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
+import { stripRestrictedTextBlocks } from '../../core/restrictedBlockSanitizer';
 import type { ToolExecuteResponse, ToolHandler } from './types';
 
 const STUB_CHAIN_AGENT_NAMES = new Set(['chapter-chain-dogfood', 'chapter-reextract']);

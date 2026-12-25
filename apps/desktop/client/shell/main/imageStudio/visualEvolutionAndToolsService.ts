@@ -52,7 +52,7 @@ import {
   type VisualDerivationEdge,
 } from '../db/visualRegistryRepository';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { assertWithinProject, assertWritableSafePath } from '../ipc/pathGuard';
+import { assertWithinProject, assertWritableSafePath } from '../core/pathGuard';
 import { STUDIO_STATE_RELATIVE } from './store';
 import type { VisualPipelineService } from './visualPipelineService';
 export {

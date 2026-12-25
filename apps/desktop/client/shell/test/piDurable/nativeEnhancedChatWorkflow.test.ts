@@ -154,7 +154,7 @@ import {
 } from '../../main/runtime/piDurable/nativeOneShotRouting';
 import { closeDb } from '../../main/db';
 import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,

@@ -52,7 +52,7 @@ import {
   assertNotShowcaseSandboxBilling,
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 import { ASSET_CARD_SOURCE_KIND } from '../db/assetCardsIndexer';
 import { SETTING_MD_SOURCE_KIND } from '../db/settingMdIndexer';

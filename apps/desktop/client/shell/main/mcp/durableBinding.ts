@@ -34,7 +34,7 @@ import {
 import type { ClosurePiAuthority, PiGatewayServices } from '../runtime/piDurable';
 import { defineExtension, defineTool } from '@earendil-works/pi-durable';
 import type { Extension, ToolExecutionApi, ToolRegistration } from '@earendil-works/pi-durable';
-import { canonicalJsonHash } from '../runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 type TSchema = Record<string, unknown>;
 import type { CatalogToolEntry } from './catalog';

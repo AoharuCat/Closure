@@ -21,8 +21,8 @@ import {
   withProjectLock,
 } from '../../fs/projectWriteLock';
 import { getGitRoot, isGitRepo, isProtectedGitRuntimePath } from '../../ipc/gitIpc';
-import { assertNotDangerousExecutableFile, assertStrictlyInside } from '../../ipc/pathGuard';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
+import { assertNotDangerousExecutableFile, assertStrictlyInside } from '../../core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
 
 const GIT_AUTHOR_NAME = 'Closure';
 const GIT_AUTHOR_EMAIL = 'user@closure.local';

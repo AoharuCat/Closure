@@ -28,7 +28,7 @@ vi.mock('../main/logger', () => ({
 }));
 
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 import { closeDb, getDb } from '../main/db/index';
 import { chapterEntryId, reindexChapter } from '../main/db/chapterChunkIndexer';

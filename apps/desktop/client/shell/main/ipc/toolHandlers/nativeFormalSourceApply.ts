@@ -204,7 +204,7 @@ export async function applyNativeFormalSource(
     };
     await qualify();
     await ports.prepareNativeWorkbenchEffect(input);
-    const { withWorkbenchWriteGuard } = await import('../../runtime/piDurable/workbenchWriteGuard');
+    const { withWorkbenchWriteGuard } = await import('../../core/workbenchWriteGuard');
     const { withProjectLock } = await import('../../fs/projectWriteLock');
     return await withWorkbenchWriteGuard(ctx.projectDir, qualify, () =>
       withProjectLock(ctx.projectDir, async () => {

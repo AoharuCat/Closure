@@ -78,7 +78,7 @@ import {
   type SessionPermissionMode,
 } from '../main/security/securityAndScopeMiddleware';
 import { assertNoSecretLeakInDto } from '../main/security/strictSecretVault';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 
 type IpcHandler = (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown> | unknown;
 
@@ -1679,7 +1679,7 @@ describe('W3B Co-Creation Kernel Guarded IPC End-to-End & R1 Security Hardening'
 
   it('P1R1-#9: entity rename execute/undo and turn reverse undo invalidate parsed project cache and emit notifyUI events', async () => {
     const projectPath = createTempProject('closure-p1r1-notify-');
-    const { subscribeToolEventsInternal } = await import('../main/ipc/toolNotify');
+    const { subscribeToolEventsInternal } = await import('../main/core/toolNotify');
     const { createEmptyProjectDocument, loadProject, saveProject } = await import('../main/sync');
 
     const doc = createEmptyProjectDocument('测试作品', 'novel') as any;

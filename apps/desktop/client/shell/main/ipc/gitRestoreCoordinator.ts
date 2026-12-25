@@ -25,7 +25,7 @@ import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
   WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
-import type { CapturedNativeProjectAuthorization } from './nativeProjectAuthority';
+import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
 import {
   createNativeRestoreWriteOwner,
   type NativeRestoreWriteOwner,
@@ -90,8 +90,8 @@ import { getDb } from '../db';
 import { MENTION_SYNOPSIS_STALE_NOTE } from '../db/mentionLedgerRepository';
 import { invalidateSdkNwmProject } from '../graphRag/generationRepository';
 import { getLogger } from '../logger';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
-import { notifyUI } from './toolNotify';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
+import { notifyUI } from '../core/toolNotify';
 
 export interface AtlasGitTransitionGateState {
   writesSuspended: boolean;

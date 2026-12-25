@@ -9,7 +9,7 @@ import type {
   TargetVectorGeneration,
   VectorGenerationReceipt,
 } from '../main/db/vectorIntegration';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { ARTIFACT_FILES, ARTIFACT_ID } from '../main/model/localEmbedding/catalog';
 import type { EmbeddingResidency } from '../main/model/localEmbedding/owner/factory';
 import { ResidencyOwner } from '../main/model/localEmbedding/owner/lifecycle';

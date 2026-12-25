@@ -69,13 +69,13 @@ import {
   _setPresetHubDirForTest,
   registerCraftKbAndPresetHubIpc,
 } from '../main/ipc/craftKbAndPresetHubIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   registerShowcaseSenderProjectResolver,
   resolveProjectEffectiveRatingTrack,
   SHOWCASE_SANDBOX_PROJECT_ID_CONST,
   SHOWCASE_SANDBOX_SUBDIR,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
 
 function makeMainFrameEvent(senderId = 701): IpcMainInvokeEvent {

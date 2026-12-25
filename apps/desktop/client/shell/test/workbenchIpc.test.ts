@@ -27,7 +27,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../main/ipc/nativeProjectAuthority', () => ({
+vi.mock('../main/core/nativeProjectAuthority', () => ({
   authorizedNativeProject: fixture.authorize,
 }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({

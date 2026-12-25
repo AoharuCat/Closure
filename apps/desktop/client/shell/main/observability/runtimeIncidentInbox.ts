@@ -14,7 +14,7 @@ import {
   type RuntimeIncidentSummarySnapshot,
   type RuntimeIncidentTier,
 } from '@closure/shared-contracts';
-import { stripRestrictedTextBlocks } from '../ipc/toolHandlers/restrictedBlockSanitizer';
+import { stripRestrictedTextBlocks } from '../core/restrictedBlockSanitizer';
 import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
 import {
   classifyProviderFailureCategory,

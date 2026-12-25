@@ -21,8 +21,8 @@ import {
   assertNotInternalProjectMetadataPath,
   assertWithinProject,
   isSafePath,
-} from '../pathGuard';
-import { notifyUI } from '../toolNotify';
+} from '../../core/pathGuard';
+import { notifyUI } from '../../core/toolNotify';
 import { snapshotToLocalHistory } from '../../fs/localHistory';
 import type { ToolHandler } from './types';
 import {
@@ -50,12 +50,12 @@ import {
 } from '../../db/mentionLedgerDegrade';
 import { computeChapterGateFromReadContext } from './closureHandlers';
 import { enrichFactsWithEpisodeRefs } from '../../db/narrativeReadQualification';
-import { readReadContextProjectFacts } from '../../runtime/piDurable/readContextProjectFacts';
+import { readReadContextProjectFacts } from '../../fs/readContextProjectFacts';
 import { getProject, listProjects } from '../../db/projectRepository';
 import { getDb, openManagedSqliteDatabase } from '../../db/index';
 import { qualifySettingLinkIndex } from '../../db/settingLinkQualification';
 import { deriveSettingId, parseSettingMd } from '../../db/settingMd';
-import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { effectApplied } from './effectEvidence';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import { nativeEnhancedFileVisible } from '../../runtime/piDurable/nativeEnhancedVisibility';
@@ -65,7 +65,7 @@ import {
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { getLogger } from '../../logger';
 import {
   collectProjectAdultMaterialRelKeys,
@@ -77,7 +77,7 @@ import {
   pruneRestrictedJsonValue,
   resolveRealPathWithAncestors,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 
 /** 批量遍历目录界内判定单点（realpath 前缀比对，与 read_file assertWithinProject 同内核）。 */
 function entryWithinProject(projectDir: string, dir: string, name: string): boolean {

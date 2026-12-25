@@ -46,7 +46,7 @@ import {
   type GatewayDispatchFn,
 } from '../main/runtime/piDurable/modelsGateway';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { acpAgent, acpMemoryWire } from './antigravityAcpFixture';
 
 const roots: string[] = [];

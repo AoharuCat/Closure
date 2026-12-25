@@ -152,7 +152,7 @@ import {
   writeResearchNetConfigAt,
 } from '../net/researchNetStore';
 import { isEmbeddingSweepInflight, runWithEmbeddingSweepGate } from '../db/embeddingSweepGate';
-import { allowReadableStaticRoot } from './pathGuard';
+import { allowReadableStaticRoot } from '../core/pathGuard';
 import {
   expandLinuxCaseInsensitiveFilters,
   resolveLinuxGcloudDefaultPath,

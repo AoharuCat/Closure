@@ -18,7 +18,7 @@ import {
   type VulkanPrecheckStatus,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { isStrictlyInside } from '../ipc/pathGuard';
+import { isStrictlyInside } from '../core/pathGuard';
 import { ensurePosixExecutableMode } from '../platform/macosPath';
 import { assertPublicHttpUrl } from '../research/netGuard';
 import {

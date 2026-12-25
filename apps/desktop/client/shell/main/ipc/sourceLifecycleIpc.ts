@@ -14,7 +14,7 @@ import {
   type SourceRecoveryInventory,
 } from '@closure/shared-contracts';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { authorizedNativeProject } from './nativeProjectAuthority';
+import { authorizedNativeProject } from '../core/nativeProjectAuthority';
 
 export interface SourceLifecycleUiServices {
   sources: Pick<SourceLifecycleReadPort, 'qualifySource' | 'qualifyDerived'>;

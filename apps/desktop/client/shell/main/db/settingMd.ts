@@ -10,7 +10,7 @@ import {
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 
 /**
  * Pure markdown-frontmatter parser for per-project long-form setting prose

@@ -55,8 +55,7 @@ export {
 export type EndpointVia = 'endpoint-mineru' | 'endpoint-docling' | 'endpoint-custom';
 
 export type EndpointParseResult =
-  | { ok: true; markdown: string; via: EndpointVia }
-  | { ok: false; error: string };
+  { ok: true; markdown: string; via: EndpointVia } | { ok: false; error: string };
 
 export interface DocEndpointFetchInit {
   method?: string;

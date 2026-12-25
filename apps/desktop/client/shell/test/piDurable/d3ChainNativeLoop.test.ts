@@ -79,7 +79,7 @@ import { z } from '../../../../agent/node_modules/zod';
 import { closeDb } from '../../../../agent/src/agent/persistence';
 import { WRITER_READONLY_TOOL_IDS } from '../../../../agent/src/nodes/writer-node';
 import { createEmptyProjectDocument } from '../../main/sync';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { createWorkflowRuntime, registry, setTaskSlotResolver } from '@closure/desktop-agent';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type {

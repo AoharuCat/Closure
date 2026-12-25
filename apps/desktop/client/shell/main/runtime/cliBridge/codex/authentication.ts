@@ -4,7 +4,7 @@ import { lstat, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { CodexCliError } from '@closure/model-protocols/codex-cli';
 import type { GenerationUsage } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../../ipc/pathGuard';
+import { assertWithinProject } from '../../../core/pathGuard';
 import {
   PRIVATE_AUTH_HELPER_TIMEOUT_MS,
   PrivateAuthGuardError,

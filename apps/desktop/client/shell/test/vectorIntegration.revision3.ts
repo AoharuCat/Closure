@@ -13,7 +13,7 @@ import {
 } from '@closure/shared-contracts';
 import type { EmbeddingRecipe, EmbeddingResult } from '../main/model/localEmbedding/types';
 import { describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { getDb } from '../main/db';
 import * as vectors from '../main/db/vectorIntegration';
 import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';

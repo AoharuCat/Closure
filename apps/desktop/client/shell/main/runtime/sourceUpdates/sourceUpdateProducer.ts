@@ -656,14 +656,9 @@ async function qualifySourceUpdateIndex(
 /** blocked reason 封闭词汇（S5 review CR-41：联合类型，机械可分诊——非自由文本）。 */
 export type SourceUpdateWorldBlockedReason = WorldBackfillBlocked['reason'];
 export type SourceUpdateSummaryBlockedReason =
-  | 'identity-unresolved'
-  | 'unknown-episode'
-  | 'qualification-failed';
+  'identity-unresolved' | 'unknown-episode' | 'qualification-failed';
 export type SourceUpdateIndexBlockedReason =
-  | 'episode-unmapped'
-  | 'chapter-file-absent'
-  | 'source-unavailable'
-  | 'qualification-failed';
+  'episode-unmapped' | 'chapter-file-absent' | 'source-unavailable' | 'qualification-failed';
 
 export interface SourceUpdateEpisodePlan {
   episodeId: string;

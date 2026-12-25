@@ -9,7 +9,7 @@ import {
   type SelfRevisionLessonInput,
   type SelfRevisionLessonResult,
 } from '@closure/shared-contracts';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
+import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
 import { reflectMentalModelsInDb } from './reflect';
 import { normalizeHindsightFingerprint, redactSecretsAndPii } from './retain';
 import {

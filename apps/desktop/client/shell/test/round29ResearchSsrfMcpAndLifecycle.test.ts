@@ -94,7 +94,7 @@ import {
 } from './mcpBinding/bindingFixture';
 import { BrowserResearchRuntime } from '../main/research/browser/runtime';
 import type { OwnedChromium } from '../main/research/browser/chromium';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import {
   COPY_EXCLUDED_PATHS,

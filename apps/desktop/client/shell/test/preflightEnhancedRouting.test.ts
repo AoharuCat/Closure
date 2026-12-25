@@ -125,7 +125,7 @@ import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../main/fs/sourceObserver';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import type {
   LocalLlamaDecisionRuntime,
   LocalLlamaRegistration,

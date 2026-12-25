@@ -91,7 +91,7 @@ import {
 } from '../main/db/closureRerank';
 import type { LocalRerankerProvider } from '../main/model/localReranker/provider';
 import type { LocalRerankSession } from '../main/model/localReranker/types';
-import { SHOWCASE_SANDBOX_READONLY_ERROR } from '../main/ipc/showcaseExecutionPolicy';
+import { SHOWCASE_SANDBOX_READONLY_ERROR } from '../main/core/showcaseExecutionPolicy';
 
 const NORMAL_PROJECT = path.resolve('/tmp/closure-w13-normal-proj');
 const SANDBOX_PROJECT = path.resolve('/tmp/showcase-sandbox/magical-girl-rice-shower');

@@ -12,7 +12,7 @@ import {
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { openManagedSqliteDatabase } from '../main/db';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   AntigravityAcpStreamIdleTimeoutError,
   createAntigravityAcpTurn,

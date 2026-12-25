@@ -29,8 +29,8 @@ import {
   _setCraftKbUserDirForTest,
   setActiveCraftKbLocale,
 } from '../main/db/craftKbPaths';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
+import { allowPath, revokePath } from '../main/core/pathGuard';
+import { workbenchEffectTargets } from '../main/core/workbenchEffects';
 import {
   relationshipGraphApplyHandler,
   relationshipGraphUpdateHandler,

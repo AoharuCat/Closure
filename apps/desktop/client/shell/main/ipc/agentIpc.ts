@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { captureAuthorizedNativeProject } from './nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { bootstrapWorkbenchModeOnCreateSession } from './agentWorkbenchModeBootstrap';
 import {
   assertNotShowcaseSandboxBilling,
@@ -9,7 +9,7 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
   resolveSenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   liveStudioDraftMirror,
   readLockedStylePackSummaryForProject,
@@ -108,7 +108,7 @@ import {
 import { handleToolExecute } from './toolExecution';
 import { installWorldSimV2ChainArtifactInjector } from './worldSimV2Ipc';
 import { resolveProjectEffectiveLeaderPersona } from './toolHandlers/writingRulesAndBatchHandlers';
-import { assertSafePath, assertWritableSafePath, normalizeProjectKey } from './pathGuard';
+import { assertSafePath, assertWritableSafePath, normalizeProjectKey } from '../core/pathGuard';
 import { assertProjectRestoreAdmissionOpen, projectWriteKey } from '../fs/projectWriteLock';
 import { workspaceMigrationNeedsRecovery } from '../fs/identityMigrationProof';
 import { admitRegisteredProjectIdentity } from '../bootstrap/identityMigrationStartup';
@@ -170,7 +170,7 @@ import { existsSync } from 'node:fs';
 import { join as joinPath, resolve as resolvePath } from 'node:path';
 import { AGENT_RESUMABILITY_CHANNELS } from '@closure/shared-contracts/contracts/channels';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { notifyUI, type ToolEvent } from './toolNotify';
+import { notifyUI, type ToolEvent } from '../core/toolNotify';
 import {
   WORKSPACE_DIRECTORY_NAME,
   stripChapterFrontmatter,
@@ -515,8 +515,7 @@ export function isListableSession(s: { sessionRole?: string | null; agentName: s
 }
 
 export type ProjectRunGateResult =
-  | { ok: true; release: () => void }
-  | { ok: false; held: ProjectRunLease };
+  { ok: true; release: () => void } | { ok: false; held: ProjectRunLease };
 
 /** bg 车道闸结果（mirror ProjectRunGateResult 句柄形态；拒绝族新成员 `bg_capacity`）。 */
 export type BgRunGateResult =

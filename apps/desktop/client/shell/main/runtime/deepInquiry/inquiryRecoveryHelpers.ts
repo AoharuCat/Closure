@@ -7,7 +7,7 @@ import {
   type RuntimeIncidentActionKind,
   type RuntimeIncidentCategory,
 } from '@closure/shared-contracts';
-import { isShowcaseSandboxTarget } from '../../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
 import {
   classifyProviderFailureCategory,
   emitRuntimeIncident,

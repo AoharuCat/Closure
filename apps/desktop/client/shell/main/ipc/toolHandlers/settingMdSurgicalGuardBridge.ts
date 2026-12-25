@@ -27,11 +27,11 @@ import {
   resolveSettingMdRatingScope,
 } from '../../db/settingMd';
 import { snapshotToLocalHistory } from '../../fs/localHistory';
-import { isSafePath } from '../pathGuard';
+import { isSafePath } from '../../core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import {
   resolveCanonMemoryPolicyForTarget,
   sanitizeValueForFactsOnlyCanon,
@@ -39,7 +39,7 @@ import {
 import {
   hasRestrictedFrontmatterDocument,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import {
   prepareSettingMdPatchesWithAuthorPreserve,
   recordStorySyncSettingMdBaseline,
@@ -272,7 +272,7 @@ export async function applyStorySyncSettingMdPatches(
   const nativeMods = input.nativeReceiptTargets
     ? await Promise.all([
         import('../../runtime/nativeChapterSourceReceipt'),
-        import('../../runtime/nativeConsumedFiles'),
+        import('../../fs/nativeConsumedFiles'),
       ])
     : null;
 

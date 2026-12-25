@@ -48,15 +48,15 @@ import {
   type CraftKbRatingScope,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { isSafePath } from '../pathGuard';
-import { isShowcaseSandboxTarget } from '../showcaseExecutionPolicy';
+import { isSafePath } from '../../core/pathGuard';
+import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
 import { getLogger } from '../../logger';
 import { getCraftKbUserDir, listCraftMdFiles } from '../../db/craftKbPaths';
 import { normalizeCraftRatingScope } from '../../db/craftMd';
 import { resolveProjectAllowAdult } from '../../db/craftRatingScope';
 import { isNativeSummaryControlError } from '../../db/docSummary';
 import { reindexCraftDoc } from '../../db/closureCraftIndexer';
-import { hasAdultRestrictedTextContent } from './restrictedBlockSanitizer';
+import { hasAdultRestrictedTextContent } from '../../core/restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
 import { effectApplied } from './effectEvidence';
 

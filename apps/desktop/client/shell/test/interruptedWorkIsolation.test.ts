@@ -131,7 +131,7 @@ import {
 } from '../main/db/closureCraftDistillRepository';
 import { getDeconJob } from '../main/db/closure-decon';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   listInterruptedCraftDistills,
   reconcileOrphanCraftDistills,

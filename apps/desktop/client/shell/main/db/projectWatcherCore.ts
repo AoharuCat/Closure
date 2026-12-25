@@ -2,7 +2,7 @@ import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { projectWriteKey } from './projectWriteKey';
 import { watchDir, type DirWatcher } from '../fs/watchFactory';
-import { assertSafePath } from '../ipc/pathGuard';
+import { assertSafePath } from '../core/pathGuard';
 import { getLogger } from '../logger';
 import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeRestoreAuthorWrite';
 

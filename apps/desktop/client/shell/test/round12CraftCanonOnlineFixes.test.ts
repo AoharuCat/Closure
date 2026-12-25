@@ -111,11 +111,11 @@ import {
   upsertDeconProduct,
   upsertDeconReport,
 } from '../main/db/closure-decon';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   registerShowcaseSenderProjectResolver,
   SHOWCASE_SANDBOX_SUBDIR,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { createCraftIpcHandlers } from '../main/ipc/craftIpc';
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
 import {

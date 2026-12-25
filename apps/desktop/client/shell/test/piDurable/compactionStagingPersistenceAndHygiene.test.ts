@@ -44,7 +44,7 @@ import { withdrawStaleQueuedCompactions } from '../../main/runtime/piDurable/com
 import { createWorkbenchPorts } from '../../main/runtime/piDurable/workbenchHost';
 import { WorkbenchInputLine } from '../../main/runtime/piDurable/workbenchInputLine';
 import { workbenchMessageRequestId } from '../../main/runtime/piDurable/workbenchMessages';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 import {
   openClosureDialogueHost,

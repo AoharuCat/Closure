@@ -15,7 +15,7 @@ import type {
   PiNativeLiveToolOccurrence,
 } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
-import { nativeConsumedFileStateSchema } from '../runtime/nativeConsumedFiles';
+import { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
 import {
   nativeSourceHash,
   nativeSourceJson,

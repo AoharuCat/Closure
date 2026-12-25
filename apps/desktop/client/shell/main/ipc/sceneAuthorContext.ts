@@ -1,5 +1,5 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
-import { captureAuthorizedNativeProject } from './nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { canonicalDocumentUrl } from './rendererDocumentUrl';
 

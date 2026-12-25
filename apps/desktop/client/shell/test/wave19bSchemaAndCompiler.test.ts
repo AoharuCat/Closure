@@ -32,14 +32,14 @@ import { closeAllHindsightDbs, recallHindsightMemories } from '../main/runtime/h
 import * as sourceObserver from '../main/fs/sourceObserver';
 import * as projectWatcher from '../main/fs/projectWatcher';
 import * as scenePlanService from '../main/narrativeTime/scenePlanService';
-import * as toolNotify from '../main/ipc/toolNotify';
+import * as toolNotify from '../main/core/toolNotify';
 import { loadProject, saveProject } from '../main/sync';
 
 type ProjectDocument = ReturnType<typeof projectDocumentSchema.parse>;
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   ShowcaseSandboxReadonlyError,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { creativeBriefUpdateHandler } from '../main/ipc/toolHandlers/creativeBriefHandlers';
 import { projectStructuredReadHandler } from '../main/ipc/toolHandlers/projectHandlers';
 import { sceneGraphReadHandler } from '../main/ipc/toolHandlers/sceneGraphHandlers';

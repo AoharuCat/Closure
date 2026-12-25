@@ -8,7 +8,7 @@ import { request } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import type { DecisionPrepareOptions } from '@closure/model-protocols';
 import { isDetachedProcessGroupSupported, terminateProcessTree } from '@closure/shared-contracts';
-import type { LocalResources } from '../../runtime/localResources';
+import type { LocalResources } from '../../core/localResources';
 import { activeChildGroups } from '../../platform/activeChildGroups';
 import { ResidencyOwner, type ResidencyBroker } from '../localEmbedding/owner/lifecycle';
 import { LocalLlamaError } from './catalog';

@@ -97,15 +97,15 @@ import {
   listWorldSubjects,
 } from '../../db/worldStateRepository';
 import { decodeFileToUtf8 } from '../../fs/decodeText';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import {
   DeepInquirySqliteStore,
   getDeepInquiryStore,
@@ -116,10 +116,7 @@ import {
 const ALLOWED_CHAPTER_IDS_MAX = CLOSURE_CHAPTER_IDS_MAX;
 
 export type NwmCognitiveDomain =
-  | 'public_canon'
-  | 'character_belief'
-  | 'unspoken_subtext'
-  | 'author_hidden_truth';
+  'public_canon' | 'character_belief' | 'unspoken_subtext' | 'author_hidden_truth';
 
 export interface NovelTemporalContextInput extends DeepInquiryScopedTrackInput {
   readonly projectPath: string;
@@ -1984,8 +1981,7 @@ export const DEEP_INQUIRY_ADMITTED_READONLY_TOOL_IDS = [
 ] as const;
 
 export type DeepInquiryReadonlyToolId =
-  | UnifiedRetrievalToolId
-  | (typeof DEEP_INQUIRY_EXTENDED_READONLY_TOOL_IDS)[number];
+  UnifiedRetrievalToolId | (typeof DEEP_INQUIRY_EXTENDED_READONLY_TOOL_IDS)[number];
 
 const DEEP_INQUIRY_ADMITTED_READONLY_SET = new Set<string>(DEEP_INQUIRY_ADMITTED_READONLY_TOOL_IDS);
 

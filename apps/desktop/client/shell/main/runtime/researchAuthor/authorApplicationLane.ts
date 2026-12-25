@@ -1,7 +1,6 @@
 // ── MR-6 R5（MR-3 唯一集成 owner）：exact author application host 服务 lane ──
 //
-// 冻结源：.trellis/tasks/10-02-mr-pi-agent-runtime/research/m6-r5-author-application/
-// interface-contract.md（2026-10-06）§3（安全桥）/§4（writer 桥）/§6（stale/索引）。
+// 冻结源：m6-r5-author-application interface-contract（2026-10-06）§3（安全桥）/§4（writer 桥）/§6（stale/索引）。
 //
 // 职责：generic staged generated-proposal 协议的 host 面——
 //   stage   不可变提案版本 + 宿主计算 manifest hash（append-only；同 payload 幂等 replay）
@@ -70,7 +69,7 @@ import {
   ModelAdmissionDeniedError,
 } from '../piDurable/gatewayServices';
 import { newDecisionId } from '../piDurable/authority';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from '../piDurable/sqliteAdapter';
 import {
   nativeToolSourceOf,
@@ -81,7 +80,7 @@ import {
 import { projectNativeAuthorCandidate } from './nativeProposalProjection';
 import { projectAuthorSessionPending } from './authorSessionPresentation';
 import { withProjectLock } from '../../fs/projectWriteLock';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import {
   applyAndPersistSettingMd,
   isSafeSettingSlug,

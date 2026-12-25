@@ -40,12 +40,12 @@ import {
   createAtlasSafetyAnchorCheckpoint,
   type MilestoneCheckpointResult,
 } from '../ipc/milestoneCheckpointService';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import {
   resolveCanonMemoryPolicyForTarget,
   sanitizeValueForFactsOnlyCanon,
 } from '../ipc/dualTrackShellHelpers';
-import { notifyUI } from '../ipc/toolNotify';
+import { notifyUI } from '../core/toolNotify';
 import { getLogger } from '../logger';
 import { bootstrapAtlasWorkspace } from './agentActions';
 import type { AtlasNativeDelivery } from './nativeActions';
@@ -314,8 +314,7 @@ export type AtlasSyncLightweightReviewResult =
     };
 
 export type AtlasSyncAcceptedReviewResult =
-  | AtlasSyncReviewResult
-  | AtlasSyncLightweightReviewResult;
+  AtlasSyncReviewResult | AtlasSyncLightweightReviewResult;
 
 export type AtlasPostWriteReviewInput =
   | AtlasSyncAcceptedReviewResult

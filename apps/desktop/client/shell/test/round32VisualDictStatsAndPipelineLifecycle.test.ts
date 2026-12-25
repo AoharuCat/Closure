@@ -99,12 +99,12 @@ import {
   clearTransientFileGrants,
   initProjectsRoot,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import { deleteProject } from '../main/ipc/projectLifecycle';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import {

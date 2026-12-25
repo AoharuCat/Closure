@@ -32,12 +32,15 @@ import { getLogger } from '../../logger';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import type { ToolHandler } from './types';
 import { withProjectLock } from '../../fs/projectWriteLock';
-import { assertWorkbenchWriteGuard } from '../../runtime/piDurable/workbenchWriteGuard';
+import { assertWorkbenchWriteGuard } from '../../core/workbenchWriteGuard';
 import { effectApplied } from './effectEvidence';
-import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from './restrictedBlockSanitizer';
+import {
+  isRestrictedJsonRecord,
+  pruneRestrictedJsonValue,
+} from '../../core/restrictedBlockSanitizer';
 
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 

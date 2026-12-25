@@ -128,14 +128,14 @@ import {
 import {
   buildProjectChapterTrackMap,
   readProjectChapterTrackMetadata,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import {
   clearEphemeralShowcaseProject,
   registerEphemeralShowcaseProject,
   SHOWCASE_SANDBOX_PROJECT_ID,
 } from '../main/db/projectRepository';
 import { registerCharacterGraphExportIpc } from '../main/ipc/characterGraphExportIpc';
-import { notifyUI } from '../main/ipc/toolNotify';
+import { notifyUI } from '../main/core/toolNotify';
 import { registerMcpEntryIpc } from '../main/ipc/mcpEntryIpc';
 import { checkForUpdateOnStartup, registerUpdateIpc } from '../main/ipc/updateIpc';
 

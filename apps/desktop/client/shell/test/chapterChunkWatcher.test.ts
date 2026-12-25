@@ -36,7 +36,7 @@ vi.mock('../main/db/projectRepository', () => ({
   getProject: vi.fn(() => ({ projectId: '00091' })),
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { startChapterChunkWatcher, stopChapterChunkWatcher } from '../main/db/chapterChunkWatcher';
 import { setWatchFactory, type WatchFn } from '../main/fs/watchFactory';
 

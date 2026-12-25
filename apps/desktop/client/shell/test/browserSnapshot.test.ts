@@ -9,7 +9,7 @@ import {
   type SnapshotDraft,
   type BrowserSnapshotRegistration,
 } from '../main/research/browser/snapshotStore';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 let owner: BrowserOwner;
 beforeEach(async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'closure-browser-evidence-'));

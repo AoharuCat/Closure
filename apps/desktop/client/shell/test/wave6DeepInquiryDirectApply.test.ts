@@ -73,9 +73,9 @@ vi.mock('../main/db/settingMdIndexer', async (importOriginal) => ({
   reindexSettingMd: vi.fn(async () => undefined),
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { handleToolExecute, listRegisteredTools } from '../main/ipc/toolExecution';
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
+import { workbenchEffectTargets } from '../main/core/workbenchEffects';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
 import {
   executeDeepInquiryDirectApply,

@@ -60,8 +60,8 @@ import {
   imageOperationStartSchema,
 } from '@closure/shared-contracts/server';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import type { CapturedNativeProjectAuthorization } from '../ipc/nativeProjectAuthority';
-import { assertWithinProject } from '../ipc/pathGuard';
+import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
+import { assertWithinProject } from '../core/pathGuard';
 import { createSsrfGuardedImageDownloadFetch } from '../ipc/modelGatewayIpc';
 import { assertImageRuntimeTargetLocalOnly } from './imageLocalOnlyGuard';
 import { withProjectLock } from '../fs/projectWriteLock';

@@ -24,11 +24,11 @@ import {
   type VisualStylePack,
 } from '@closure/shared-contracts';
 import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { isVisualStylePackAdultOnly } from '../ipc/visualDirectorAuthHelpers';
 import type { HybridCompilerOptions } from './hybridPromptCompiler';
 

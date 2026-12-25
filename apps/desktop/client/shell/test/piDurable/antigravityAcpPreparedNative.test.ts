@@ -40,7 +40,7 @@ vi.mock('../../main/db/sqliteVecVectorStore', () => ({
 import { createAntigravityAcpAdapter } from '../../main/runtime/cliBridge/antigravityAcpAdapter';
 import { createAgyBridgeRegistry } from '../../main/ipc/agyBridge';
 import { _setModelConfigDirForTest, readModelConfigFromDisk } from '../../main/ipc/configIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { setCliBridgeConsent } from '../../main/runtime/cliBridge/consent';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';

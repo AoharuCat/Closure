@@ -175,7 +175,7 @@ import {
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from './pathGuard';
+} from '../core/pathGuard';
 import {
   assertNotDangerousExecutableFile,
   isSensitiveImportSource,
@@ -196,7 +196,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   MAX_VPACK_IMPORT_BYTES,
   asRecord,

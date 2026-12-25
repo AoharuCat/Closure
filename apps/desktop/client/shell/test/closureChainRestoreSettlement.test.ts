@@ -87,7 +87,7 @@ import {
 } from '../../../agent/src/agent/persistence';
 import { createSession, getSession } from '../../../agent/src/agent/session';
 import { registerClosureChainIpc } from '../main/ipc/closureChainIpc';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 const roots: string[] = [];
 function deferred() {
   let resolve!: () => void;

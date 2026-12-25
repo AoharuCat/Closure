@@ -6,12 +6,7 @@ import {
 } from '@closure/shared-contracts';
 
 export type ChapterCommitMode =
-  | 'draft_autosave'
-  | 'agent_write'
-  | 'chain_accept'
-  | 'swipe_switch'
-  | 'audit_rescue'
-  | 'lint_fix';
+  'draft_autosave' | 'agent_write' | 'chain_accept' | 'swipe_switch' | 'audit_rescue' | 'lint_fix';
 
 /** Automated write modes blocked when a chapter carries `author_provenance: human_locked`. */
 export const AI_WRITE_COMMIT_MODES = [

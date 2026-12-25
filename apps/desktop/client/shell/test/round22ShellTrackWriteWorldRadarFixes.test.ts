@@ -150,12 +150,12 @@ import {
   summarizeCustomWorldTablesForRadar,
   upsertCustomWorldTable,
 } from '../main/db/worldCustomTablesRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   buildProjectChapterTrackMap,
   readProjectChapterTrackMetadata,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import {
   chapterListHandler,
   chapterReadHandler,

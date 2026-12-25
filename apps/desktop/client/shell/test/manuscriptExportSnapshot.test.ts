@@ -11,7 +11,7 @@ import {
   manuscriptExportRequestSchema,
   manuscriptExportSnapshotSchema,
 } from '@closure/shared-contracts';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { isProjectLockHeld, withProjectLock } from '../main/fs/projectWriteLock';
 import {
   assertManuscriptExportSnapshotCurrent,

@@ -35,7 +35,7 @@ import {
 import { bindVisualAssetUse } from '../db/visualRegistryRepository';
 import { withProjectLock } from '../fs/projectWriteLock';
 import { reportProjectDocumentSaved } from '../fs/sourceObserver';
-import { assertWithinProject, assertWritableSafePath } from '../ipc/pathGuard';
+import { assertWithinProject, assertWritableSafePath } from '../core/pathGuard';
 import { loadProject, saveProject } from '../sync';
 import {
   encodeRawPixelsToPng,

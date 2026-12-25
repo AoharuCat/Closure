@@ -17,7 +17,7 @@ import {
   type ModelCapabilityProbeDispatcher,
 } from '../main/runtime/modelGateway/modelCapabilityProbeService';
 import { LocalOnlyModelBlockedError } from '../main/runtime/modelGateway/localOnlyPolicy';
-import { ShowcaseSandboxReadonlyError } from '../main/ipc/showcaseExecutionPolicy';
+import { ShowcaseSandboxReadonlyError } from '../main/core/showcaseExecutionPolicy';
 
 const tempRoots: string[] = [];
 

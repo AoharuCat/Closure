@@ -27,7 +27,7 @@ import {
 import { getDb } from '../db/index';
 import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
 import { getLogger } from '../logger';
-import { assertStrictlyInside } from './pathGuard';
+import { assertStrictlyInside } from '../core/pathGuard';
 
 export interface ShowcaseMaterialDeconSeedPayload {
   schemaVersion?: number;

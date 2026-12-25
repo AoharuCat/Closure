@@ -4,7 +4,7 @@ import type {
   PiNativeLiveToolOccurrence,
 } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 
 /** The original live dispatch and its full arguments. This is a private
  * locator, not a replacement permission, model, or budget grant. */

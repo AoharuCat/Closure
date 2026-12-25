@@ -20,7 +20,7 @@ import {
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import {
   runWithSecurityAndScopeMiddleware,
   type SessionPermissionMode,

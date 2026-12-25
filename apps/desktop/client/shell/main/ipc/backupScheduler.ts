@@ -15,8 +15,8 @@ import { emitRuntimeIncident } from '../observability/incidentSink';
 import { createNode as createNodeImpl, isGitRepo, statusCount as statusCountImpl } from './gitIpc';
 import { projectWriteKey } from '../fs/projectWriteLock';
 import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
-import { notifyUI, subscribeToolEventsInternal } from './toolNotify';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import { notifyUI, subscribeToolEventsInternal } from '../core/toolNotify';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 import { readCachedRawProjectYamlWithSha, subscribeProjectSaved } from '../sync';
 
 /* ── 参数面（design §1.2：V1 无 UI 配置，硬编码合理默认；配置需求 dogfood 后议）── */

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { RerankerResourceSnapshot } from '@closure/shared-contracts';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import type { ArtifactStoreOptions } from '../main/model/localEmbedding/artifactStore';
 import { RerankerResources } from '../main/model/rerankerResources';
 

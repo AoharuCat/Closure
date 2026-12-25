@@ -28,8 +28,7 @@ import {
 } from './vectorStore';
 
 type Capture<T> =
-  | { status: 'captured'; manifest: T }
-  | { status: 'unavailable'; error: string; message: string };
+  { status: 'captured'; manifest: T } | { status: 'unavailable'; error: string; message: string };
 /** Structural consumer of captureRegisteredSourceInputHandoff; it never enumerates its own registry. */
 export type RegisteredVectorInputs = {
   status: 'captured' | 'partial';

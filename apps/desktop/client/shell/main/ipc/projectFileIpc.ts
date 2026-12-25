@@ -52,7 +52,7 @@ import {
   isSafePath,
   isStrictlyInside,
   issueTransientFileGrant,
-} from './pathGuard';
+} from '../core/pathGuard';
 import {
   assertNotDeniedNewProjectChild,
   consumeCreateProjectParentGrant,
@@ -81,7 +81,7 @@ import {
   assertChapterWritableOnTrack,
   emitChapterDiskWrittenEffects,
 } from '../fs/chapterCommitKernel';
-import { notifyUI } from './toolNotify';
+import { notifyUI } from '../core/toolNotify';
 import {
   ALLOWED_IMAGE_DIRS,
   buildProjectPath,
@@ -109,7 +109,7 @@ import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
   resolveSenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { withProjectLock } from '../fs/projectWriteLock';
 import { isUnixSensitiveSystemDirPath, normalizeScopePathForCompare } from '../platform/macosPath';
 

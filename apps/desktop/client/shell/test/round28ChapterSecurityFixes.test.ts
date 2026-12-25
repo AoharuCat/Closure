@@ -71,18 +71,18 @@ vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => 
 });
 
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { allowPath, allowReadableStaticRoot, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, allowReadableStaticRoot, revokePath } from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   ShowcaseSandboxReadonlyError,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { reviewExistingChapterForProject } from '../main/ipc/closureChainIpc';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import {
   assertWorkbenchSourceEffectSupported,
   workbenchEffectTargets,
-} from '../main/ipc/workbenchEffects';
+} from '../main/core/workbenchEffects';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
 
 function makeAuthorWholeBookReadContext(): NativeReadContext {

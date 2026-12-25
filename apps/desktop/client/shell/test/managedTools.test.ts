@@ -16,7 +16,7 @@ import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResearchManagedToolsSnapshot } from '@closure/shared-contracts';
 import type { ToolHandler, ToolHandlerContext } from '../main/ipc/toolHandlers/types';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { findExecutable } from '../main/research/browser/chromium';
 import {
   _resetManagedToolsStateForTest,

@@ -16,7 +16,7 @@ import {
   type DecisionInput,
   type Json,
 } from '@closure/shared-contracts';
-import { canonicalJsonHash, canonicalJsonString } from '../storeRuntimeCore';
+import { canonicalJsonHash, canonicalJsonString } from '../../core/storeRuntimeCore';
 import {
   nativeContentRatingQuestions,
   NATIVE_CONTENT_RATING_RECIPE,

@@ -21,7 +21,7 @@ vi.mock('../main/ipc/gitIpc', () => ({
   statusCount: vi.fn(() => 0),
   createNode: vi.fn(),
 }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));
@@ -35,7 +35,7 @@ vi.mock('../main/fs/localHistory', () => ({
   snapshotTreeToLocalHistory: vi.fn(),
 }));
 vi.mock('../main/fs/projectWatcher', () => ({ registerSelfWrite: ports.selfWrite }));
-vi.mock('../main/runtime/piDurable/workbenchWriteGuard', () => ({
+vi.mock('../main/core/workbenchWriteGuard', () => ({
   assertWorkbenchWriteGuard: vi.fn(async () => undefined),
 }));
 vi.mock('../main/db/mentionLedgerDegrade', () => ({
@@ -54,7 +54,7 @@ vi.mock('../main/fs/sourceObserver', () => ({
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: ports.warn }) }));
 
 import { registerProjectFileIpc } from '../main/ipc/projectFileIpc';
-import { initProjectsRoot } from '../main/ipc/pathGuard';
+import { initProjectsRoot } from '../main/core/pathGuard';
 import { withProjectLock } from '../main/fs/projectWriteLock';
 
 let file: string;

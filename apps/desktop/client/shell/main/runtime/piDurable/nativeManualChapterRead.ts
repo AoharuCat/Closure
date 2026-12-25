@@ -7,7 +7,7 @@ import type {
   PiNativeManualChapterView,
   PiNativeOperationRef,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject } from '../../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import {
   MANUAL_CHAPTER_QUESTION_KIND,

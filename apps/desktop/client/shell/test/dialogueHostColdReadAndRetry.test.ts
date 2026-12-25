@@ -16,7 +16,7 @@ vi.mock('../main/logger', () => ({
   getLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-vi.mock('../main/ipc/pathGuard', () => ({
+vi.mock('../main/core/pathGuard', () => ({
   assertSafePath: vi.fn(),
   assertWithinProject: vi.fn(),
   normalizeProjectKey: (value: string) => path.resolve(value).toLowerCase(),

@@ -24,7 +24,7 @@ import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../main/ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../main/core/restrictedBlockSanitizer';
 import {
   OPTIONAL_LOCAL_VISUAL_TOOL_CATALOG,
   OptionalLocalVisualToolManager,

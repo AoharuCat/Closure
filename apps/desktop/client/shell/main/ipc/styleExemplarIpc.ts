@@ -47,11 +47,8 @@ import {
 import {
   assertSenderBoundToProject,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
-import {
-  findIntersectingBlockRange,
-  mapChaptersToBlockRanges,
-} from './toolHandlers/materialParagraphMap';
+} from '../core/showcaseExecutionPolicy';
+import { findIntersectingBlockRange, mapChaptersToBlockRanges } from '../core/materialParagraphMap';
 import { splitParagraphBlocks, type MaterialParagraphBlock } from './toolHandlers/materialIngest';
 import { confirmProjectWritingStyleSync } from './toolHandlers/styleConfirmationSync';
 

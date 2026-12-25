@@ -15,7 +15,7 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { ensureOrisonGitIgnore } from '../fs/localHistory';
 import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { getLogger } from '../logger';
 
 const CONFLICT_INBOX_FILENAME = 'atlas-sync-conflicts.json';

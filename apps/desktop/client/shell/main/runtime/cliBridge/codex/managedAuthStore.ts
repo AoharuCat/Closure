@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, open, readFile, readdir, realpath, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { CodexCliError } from '@closure/model-protocols/codex-cli';
-import { assertWithinProject } from '../../../ipc/pathGuard';
+import { assertWithinProject } from '../../../core/pathGuard';
 import { createCodexAuthenticationRoot, secureCodexAuthenticationRoot } from './authentication';
 
 export interface CodexManagedSecretCodec {

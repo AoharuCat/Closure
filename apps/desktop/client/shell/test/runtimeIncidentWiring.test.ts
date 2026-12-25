@@ -27,7 +27,7 @@ import { TavernSandboxManager } from '../main/runtime/tavernCompat/sandbox/sandb
 const NORMAL_PROJECT = path.resolve('/tmp/closure-w2-incident-normal');
 const SANDBOX_PROJECT = path.resolve('/tmp/showcase-sandbox/00000-demo');
 
-vi.mock('../main/ipc/showcaseExecutionPolicy', () => ({
+vi.mock('../main/core/showcaseExecutionPolicy', () => ({
   isShowcaseSandboxTarget: (input: { projectPath?: string } | string) => {
     const p = typeof input === 'string' ? input : (input?.projectPath ?? '');
     return p.includes('00000') || p.includes('showcase-sandbox');

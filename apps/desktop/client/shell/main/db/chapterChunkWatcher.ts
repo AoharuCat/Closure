@@ -36,7 +36,7 @@ import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeResto
 import path from 'node:path';
 import { hasMacosSystemJunkSegment, normalizeUnicodePath } from '@closure/shared-contracts';
 import { watchDir, type DirWatcher } from '../fs/watchFactory';
-import { assertSafePath } from '../ipc/pathGuard';
+import { assertSafePath } from '../core/pathGuard';
 import { getProject } from './projectRepository';
 import { reindexChapter, rebuildChapterChunks } from './chapterChunkIndexer';
 import { getLogger } from '../logger';

@@ -29,7 +29,7 @@ import { resolveSqliteVecExtensionPath } from '../../db/sqliteVecLoader';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import {
   HINDSIGHT_GLOBAL_DB_FILENAME,
   HINDSIGHT_PROJECT_DB_FILENAME,

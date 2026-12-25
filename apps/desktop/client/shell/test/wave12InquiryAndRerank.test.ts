@@ -80,7 +80,7 @@ import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
 } from '../main/runtime/deepInquiry/sqliteStore';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   rerankCandidates,
   resetRerankResolutionWarningDedupeForTests,

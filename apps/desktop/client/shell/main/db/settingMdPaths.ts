@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { lstatSync, readdirSync, type BigIntStats } from 'node:fs';
 import { isMacosSystemJunkName, type PiNativeConsumedFileState } from '@closure/shared-contracts';
-import { BYTE_LIMIT, readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { BYTE_LIMIT, readNativeConsumedFile } from '../fs/nativeConsumedFiles';
+import { assertWithinProject } from '../core/pathGuard';
 import { deriveSettingId, parseSettingMd } from './settingMd';
 import { getLogger } from '../logger';
 

@@ -1,7 +1,10 @@
 import { requireCurrentMainFrame } from '../security/guardedIpc';
 export { requireCurrentMainFrame } from '../security/guardedIpc';
 import type { IpcMainInvokeEvent } from 'electron';
-import { getSenderWatchedProjectAssociation, getSenderWatchedProjectDir } from './projectIpc';
+import {
+  getSenderWatchedProjectAssociation,
+  getSenderWatchedProjectDir,
+} from './watchedProjectRegistry';
 import { assertSafePath, assertWithinProject } from './pathGuard';
 
 /** Resolve authority from the live sender association before constructing a project host. */
@@ -20,7 +23,6 @@ export function authorizedNativeProject(
       : undefined;
   if (trustedProject === undefined) throw new Error('native IPC: project-unassociated');
   assertSafePath(trustedProject);
-  // Both directions require the same canonical project, rather than an arbitrary allowed child.
   try {
     assertWithinProject(trustedProject, requestedProject);
     assertWithinProject(requestedProject, trustedProject);

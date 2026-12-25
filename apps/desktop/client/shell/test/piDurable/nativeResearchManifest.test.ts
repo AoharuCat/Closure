@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import {
   type ModelRef,
   type NativeReadContext,
@@ -69,7 +69,7 @@ vi.mock('../../main/ipc/toolHandlers/researchArchiveRead', async (importOriginal
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { registry } from '../../../../agent/src/tool/registry';
 import { buildAmmoText, fetchAmmoViaTools } from '../../../../agent/src/nodes/research-verifier';
-import { allowPath } from '../../main/ipc/pathGuard';
+import { allowPath } from '../../main/core/pathGuard';
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db/index';
 import { queryArcHandler } from '../../main/ipc/toolHandlers/arcLedgerHandlers';

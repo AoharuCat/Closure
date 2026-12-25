@@ -18,7 +18,7 @@ import {
   type WorldSlice,
 } from '@closure/shared-contracts';
 import { getLogger } from '../logger';
-import { assertWorkbenchWriteGuard } from '../runtime/piDurable/workbenchWriteGuard';
+import { assertWorkbenchWriteGuard } from '../core/workbenchWriteGuard';
 import { getDb } from './index';
 import { reindexChapterSummaryEntry } from './chapterSummaryIndexer';
 import type { ChapterReindexDeps } from './chapterChunkIndexer';

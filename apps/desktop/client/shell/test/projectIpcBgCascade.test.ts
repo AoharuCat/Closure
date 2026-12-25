@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { getProjectsRoot } from '../main/ipc/pathGuard';
+import { getProjectsRoot } from '../main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 const {
@@ -118,7 +118,7 @@ vi.mock('../main/db/projectDatabase', () => ({
 vi.mock('../main/db/derivedIndexBus', () => ({
   cancelAndDrainProject,
 }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   notifyProjectQuarantined: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(() => () => {}),

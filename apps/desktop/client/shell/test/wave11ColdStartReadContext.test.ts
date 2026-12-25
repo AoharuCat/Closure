@@ -27,8 +27,8 @@ vi.mock('../main/logger', () => ({
     error: mocks.error,
   }),
 }));
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/toolNotify')>();
+vi.mock('../main/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/core/toolNotify')>();
   return { ...actual, notifyUI: mocks.notifyUI };
 });
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal) => {
@@ -52,7 +52,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveRerankModel: () => null,
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { deepInquiryReadHandler } from '../main/ipc/toolHandlers/deepInquiryHandlers';
 

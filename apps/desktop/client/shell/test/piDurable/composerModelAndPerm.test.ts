@@ -18,7 +18,7 @@ import {
   isLikelyReadonlyToolName,
   wrapPreWriteBackupExecutor,
 } from '../../main/runtime/piDurable/dialogueHost/preWriteCheckpoint';
-import { ShowcaseSandboxReadonlyError } from '../../main/ipc/showcaseExecutionPolicy';
+import { ShowcaseSandboxReadonlyError } from '../../main/core/showcaseExecutionPolicy';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';
 

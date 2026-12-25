@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Json, PiAuthorityBinding } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 
 /**
  * Compact v2 threshold for `externalAuthoritySnapshot.revisions`.

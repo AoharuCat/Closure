@@ -39,13 +39,13 @@ import {
   isInternalProjectMetadataPath,
   issueTransientFileGrant,
   type TransientFileGrant,
-} from '../ipc/pathGuard';
+} from '../core/pathGuard';
 import { isInsideOtherProject, isSensitiveImportSource } from '../ipc/projectFileIpc';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { readZipEntryBounded } from '../tools/verifiedArtifactDownloader';
 import { parsePromptCardsFromXlsxBuffer } from './promptCardEngine';
 import {

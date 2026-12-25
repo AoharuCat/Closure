@@ -10,7 +10,7 @@ import {
 import path from 'node:path';
 import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
-import { issueTransientFileGrant } from '../../main/ipc/pathGuard';
+import { issueTransientFileGrant } from '../../main/core/pathGuard';
 import Database from 'better-sqlite3';
 import type { IpcMainInvokeEvent } from 'electron';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
@@ -69,7 +69,7 @@ import {
   type MaterialIpcDeps,
 } from '../../main/ipc/materialIpc';
 import { withDocumentParseNativeOwnerOpening } from '../../main/research/documentParseService';
-import { allowPath, assertSafePath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, assertSafePath, revokePath } from '../../main/core/pathGuard';
 import { prepareLegacyAuthorFixture, legacyAuthorPreimages } from './legacyAuthorFixture';
 import { initializeSupportedPreBindingNativeJournal } from './supportedNativeExistingFixture';
 

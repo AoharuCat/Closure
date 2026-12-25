@@ -60,7 +60,7 @@ import {
   runVisualPublishPipeline,
   stripJpegMetadataSegments,
 } from '../main/imageStudio/visualPublishService';
-import { allowPath, initProjectsRoot, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, initProjectsRoot, revokePath } from '../main/core/pathGuard';
 import { createScopedMcpFetch, McpNetworkError, wrapBodyWithCap } from '../main/mcp/scopedFetch';
 
 function makeJpegSegment(markerByte: number, payload: Buffer, fillFfCount = 1): Buffer {

@@ -8,17 +8,17 @@ import {
   assertSafePath,
   assertWithinProject,
   assertWritableSafePath,
-} from './pathGuard';
+} from '../core/pathGuard';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
   resolveSenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { findProjectRootFor } from '../fs/localHistory';
 import { withProjectLock } from '../fs/projectWriteLock';
 import { getLogger } from '../logger';
-import { notifyUI, notifyProjectQuarantined } from './toolNotify';
+import { notifyUI, notifyProjectQuarantined } from '../core/toolNotify';
 import { readDirectoryRecursive } from './projectIpcHelpers';
 import { commitProjectCreateNode } from './gitIpc';
 import {

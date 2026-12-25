@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { foldPathForDenyOrKey, type PiNativeConsumedFileState } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 
 type FileFingerprint = NonNullable<PiNativeConsumedFileState['fingerprint']>;
 export type NativeEnhancedProjectFileInventory = readonly {

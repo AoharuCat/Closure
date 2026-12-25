@@ -51,11 +51,11 @@ import {
   resolveEnhancedConfigForSessionTrack,
   resolveWorkbenchDraftAllowAdult,
 } from '../main/ipc/dualTrackShellHelpers';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
+import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   ShowcaseSandboxReadonlyError,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { sessionHistoryReadHandler } from '../main/ipc/toolHandlers/sessionRecallHandlers';
 import { BrowserSnapshotStore } from '../main/research/browser/snapshotStore';
 import { ClosurePiAuthority } from '../main/runtime/piDurable/authority';

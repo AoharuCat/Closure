@@ -60,7 +60,7 @@ import {
   type MineruManagedLease,
 } from '../main/research/documentParserManagedRuntime';
 import { installMineruDocumentParserRuntime } from '../main/research/mineruLeaseProvider';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { documentParseIndexInput } from '../main/research/documentParseIndexInput';
 import { getLogger } from '../main/logger';
 

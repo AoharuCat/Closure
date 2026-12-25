@@ -119,7 +119,7 @@ import {
 } from '../../main/ipc/configIpc';
 import { closeDb } from '../../main/db';
 import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import {
   closeAllDialogueHosts,

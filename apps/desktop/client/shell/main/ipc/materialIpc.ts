@@ -15,7 +15,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import type { CapturedGlobalMaterialAuthorization } from '../runtime/piDurable/globalMaterialOwner';
 import { createHash, randomUUID } from 'node:crypto';
@@ -76,7 +76,7 @@ import {
   consumeTransientFileGrantForPath,
   isDangerousExecutableExtension,
   isInternalProjectMetadataPath,
-} from './pathGuard';
+} from '../core/pathGuard';
 import {
   hasValidBufferMagicForExtension,
   isBinaryExecutableMagic,
@@ -130,7 +130,7 @@ import {
 } from '../db/closure-decon';
 import { cancelInflightDeconPipeline } from '../decon/deconInflight';
 import { cancelDeconNativeOperation } from '../decon/deconNativeOperation';
-import { sendMaterialChanged } from './materialNotify';
+import { sendMaterialChanged } from '../core/materialNotify';
 import {
   LOCAL_VIDEO_FORMATS,
   LOCAL_VIDEO_MAX_FILE_BYTES,

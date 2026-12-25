@@ -30,7 +30,7 @@ import {
   type ResearchArchiveDependency,
   type WriterVerifyInput,
 } from '@closure/desktop-agent';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import {
   captureNativeOriginalRequestBookend,
   type NativeOriginalRequestBookend,

@@ -11,7 +11,7 @@ import type {
 import { stripChapterFrontmatter } from '@closure/shared-contracts';
 import { chapterFinalSourceText } from '@closure/shared-contracts/server';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
-import { readNativeConsumedFile } from '../nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { readNativeManualChapterOperationInTx } from './nativeManualChapterLanding';
 import {
   OPERATION_ORIGIN_REVISION,

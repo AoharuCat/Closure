@@ -35,14 +35,14 @@ import { NarrativeReadScope } from '../db/narrativeReadQualification';
 import { getWorldSubject } from '../db/worldStateRepository';
 import { getDb } from '../db';
 import { assertQualifiedSourceReadsCurrent, qualifySource } from '../fs/sourceObserver';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import {
   readAcceptedPatchTimes,
   type AcceptedPublicationReader,
 } from '../narrativeTime/acceptedPatchTimes';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
 import {
   withNativeReadonlyConnection,

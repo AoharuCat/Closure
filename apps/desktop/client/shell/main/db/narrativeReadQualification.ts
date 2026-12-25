@@ -37,10 +37,10 @@ import { readCardSchemaOptionalSync } from './cardSchemaReader';
 import {
   buildProjectChapterTrackMap,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import type { RerankEvidence } from '../model/localReranker/types';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
-import { readReadContextProjectFacts } from '../runtime/piDurable/readContextProjectFacts';
+import { readReadContextProjectFacts } from '../fs/readContextProjectFacts';
 import { getDb, isDbOpen } from './index';
 import {
   getCustomWorldTable,

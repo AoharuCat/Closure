@@ -120,7 +120,7 @@ vi.mock('../main/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { closeDb, getDb } from '../main/db';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -159,7 +159,7 @@ import {
   withRetrievalQuerySession,
 } from '../main/db/retrievalQuerySession';
 import { LocalRerankerProvider } from '../main/model/localReranker/provider';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { SdkNwmGenerations } from '../main/graphRag/generation';
 import { retrieveSdkNwmEvidence } from '../main/graphRag/retrieval';
 import { captureSdkNwmProjectBasis } from '../main/graphRag/nativeAuthorityBasis';
@@ -193,7 +193,7 @@ import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOp
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import { createNativeChapterSourceValidator } from '../main/runtime/nativeChapterSourceReceipt';
 import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
-import { canonicalJsonHash } from '../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../main/core/storeRuntimeCore';
 import {
   installVectorIntegration,
   retireVectorIntegration,

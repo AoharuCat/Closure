@@ -19,8 +19,8 @@ import {
   type DomainActionContext,
 } from '../security/domainAction';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
-import { sendMaterialChanged } from './materialNotify';
-import { assertWithinProject } from './pathGuard';
+import { sendMaterialChanged } from '../core/materialNotify';
+import { assertWithinProject } from '../core/pathGuard';
 import { materialSourcePath } from './toolHandlers/materialIngest';
 
 const DECON_TABLES = [

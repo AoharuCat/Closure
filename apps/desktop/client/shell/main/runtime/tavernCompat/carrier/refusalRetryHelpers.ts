@@ -4,7 +4,7 @@ import type {
   TavernEscalationFallback,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-import { isShowcaseSandboxTarget } from '../../../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../../../core/showcaseExecutionPolicy';
 import { notifyModelRetryEvent } from '../../../model/modelRetryContext';
 import type { RefusalEscalationDecision } from '../compiler';
 import type { ChatHistoryMessageInput } from '../l1';

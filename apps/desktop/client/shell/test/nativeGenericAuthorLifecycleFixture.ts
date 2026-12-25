@@ -54,7 +54,7 @@ import { settingMdUpdateHandler } from '../main/ipc/toolHandlers/settingMdHandle
 import { storyDecisionsUpdateHandler } from '../main/ipc/toolHandlers/storyDecisionHandlers';
 import { sceneGraphUpdateHandler } from '../main/ipc/toolHandlers/sceneGraphHandlers';
 import type { ToolHandler } from '../main/ipc/toolHandlers/types';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';

@@ -38,9 +38,7 @@ import {
 export type NativeOcrVia = 'builtin-win-ocr' | 'builtin-macos-ocr' | 'builtin-linux-ocr';
 
 export type NativeOcrImageExtension =
-  | WindowsOcrImageExtension
-  | MacosOcrImageExtension
-  | LinuxOcrImageExtension;
+  WindowsOcrImageExtension | MacosOcrImageExtension | LinuxOcrImageExtension;
 
 export interface NativeOcrOptions {
   readonly signal?: AbortSignal;

@@ -120,7 +120,7 @@ vi.mock('../main/graphRag/applicationProduction', () => ({
   scheduleBestEffortSdkNwmPostWriteRefresh: mocks.scheduleBestEffortSdkNwmPostWriteRefresh,
 }));
 
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/core/toolNotify', () => ({
   notifyUI: mocks.notifyUI,
 }));
 
@@ -166,8 +166,8 @@ import {
   clearTransientFileGrants,
   initProjectsRoot,
   issueTransientFileGrant,
-} from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 
 const MAIN_FRAME = { isDestroyed: () => false };
 function makeMainEvent(senderId = 1) {

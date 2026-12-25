@@ -142,7 +142,7 @@ vi.mock('../../main/runtime/piDurable/nativeOperationTool', async (original) => 
 });
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

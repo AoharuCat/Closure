@@ -78,7 +78,7 @@ import {
   registerMaterialIpc,
   type MaterialIpcDeps,
 } from '../../main/ipc/materialIpc';
-import { allowPath, issueTransientFileGrant, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, issueTransientFileGrant, revokePath } from '../../main/core/pathGuard';
 import { withDocumentParseNativeOwnerOpening } from '../../main/research/documentParseService';
 
 const owners = new Set<native.GlobalMaterialOwnerRuntime>();

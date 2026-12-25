@@ -78,7 +78,7 @@ import {
   assertNotShowcaseSandboxBilling,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { createSsrfGuardedSystemFetch, resolveSystemFetch, systemFetch } from '../net/systemFetch';
 import { detectActiveSystemProxyRoute } from '../tools/verifiedArtifactDownloader';
 import {

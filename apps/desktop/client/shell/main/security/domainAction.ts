@@ -5,7 +5,7 @@ import {
   type EffectiveRatingTrackDecision,
 } from '@closure/shared-contracts';
 import type { IpcSandboxPolicy } from '@closure/shared-contracts/ipc/channelRegistry';
-import { assertSafePath, assertStrictlyInside, assertWritableSafePath } from '../ipc/pathGuard';
+import { assertSafePath, assertStrictlyInside, assertWritableSafePath } from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
@@ -14,7 +14,7 @@ import {
   resolveProjectEffectiveRatingTrack,
   type ResolveMainProjectRatingTrackOptions,
   type ShowcaseTargetObject,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   isMainProcessInternalEvent,
   registerGuardedIpc,

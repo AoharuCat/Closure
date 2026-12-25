@@ -62,7 +62,7 @@ import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHo
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import type { ClosurePiAuthority, PiGatewayServices } from '../../main/runtime/piDurable';
 import type { CodeModeLocalTool } from '../../main/runtime/codeMode';
 

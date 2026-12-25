@@ -68,14 +68,14 @@ import {
   clearTransientFileGrants,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   clearSenderProjectBootstrapGrants,
   getActiveBoundProjectScopes,
   registerShowcaseSenderProjectResolver,
   resolveSenderWatchedProjectDirSafe,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { searchProjectFilesWithStats } from '../main/ipc/toolHandlers/fileHandlers';
 import { CLOSURE_FILE_CSP, fetchClosureFile } from '../main/orisonFileProtocol';
 import { resolveSafeRelativeTarget } from '../main/runtime/cocreationKernelRuntimeHelpers';

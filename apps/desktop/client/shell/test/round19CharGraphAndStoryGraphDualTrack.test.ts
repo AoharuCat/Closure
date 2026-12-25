@@ -53,7 +53,7 @@ import { openProjectSqliteDatabase } from '../main/db/projectDatabase';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { reindexRelationGraph } from '../main/db/relationIndexer';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 import { readCharacterGraphCharacters } from '../main/characterGraph/characters';
 import {

@@ -90,12 +90,12 @@ vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
 }));
 
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
-import { allowPath, allowReadableStaticRoot, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, allowReadableStaticRoot, revokePath } from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   ShowcaseSandboxReadonlyError,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import {
   _setClosureUserHomeForTest,
   _setEpisodeBatchReviewerForTest,
@@ -107,7 +107,7 @@ import {
   type EpisodeBatchReviewContext,
 } from '../main/ipc/toolHandlers/writingRulesAndBatchHandlers';
 import { handleToolExecute } from '../main/ipc/toolExecution';
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
+import { workbenchEffectTargets } from '../main/core/workbenchEffects';
 import { createRenderPageHandler } from '../main/ipc/toolHandlers/fetchHandlers';
 import {
   RENDER_OBSERVER_SCRIPT,

@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import type { GlobalMaterialOwnerRuntime } from '../runtime/piDurable/globalMaterialOwner';
 import { publicationRowIsAfter } from '../runtime/piDurable/globalMaterialPublication';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import type { DocumentParseJob, DocumentParseOriginal } from '../research/documentParseJob';
 import type { DocumentParseNativeStore } from '../research/documentParseNativeStore';
 import { DOCUMENT_PARSE_KEY_SEPARATOR } from '../research/documentParseNativeStore';

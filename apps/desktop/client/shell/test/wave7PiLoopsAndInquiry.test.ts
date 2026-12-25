@@ -115,7 +115,7 @@ import {
 } from '../main/runtime/deepInquiry/readingEngine';
 import { sealCardDeliveryOnDisk } from '../main/runtime/deepInquiry/markdownProjector';
 import { DynamicRequestLeaseTracker } from '../main/runtime/deepInquiry/modelDriver';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 
 const tempDirs: string[] = [];
 const openedHosts: ClosureDialogueHost[] = [];

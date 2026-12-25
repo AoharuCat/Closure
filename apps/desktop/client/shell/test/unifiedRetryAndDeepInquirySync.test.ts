@@ -13,7 +13,7 @@ vi.mock('../main/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { notifyModelRetryEvent, runWithModelRetryObserver } from '../main/model/modelRetryContext';
 import {
   closeAllDeepInquiryStores,

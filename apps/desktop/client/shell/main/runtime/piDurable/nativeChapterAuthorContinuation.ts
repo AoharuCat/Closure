@@ -5,7 +5,7 @@ import type {
   PiNativeLiveToolOccurrence,
   PiNativeOperationRef,
 } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 
 /** Committed locators only. No grant, lease or credential is serializable here. */
 export interface NativeChapterAuthorContinuation {

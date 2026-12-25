@@ -19,7 +19,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
 }));
 
 import { WORKSPACE_DIRECTORY_NAME, type Json } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import {
   BetterSqliteAdapter,
   type BetterSqliteTransactionContext,

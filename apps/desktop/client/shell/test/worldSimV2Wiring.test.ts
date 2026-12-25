@@ -88,7 +88,7 @@ import {
   listWorldSimTicks,
 } from '../main/db/worldSimV2Repository';
 import { insertWorldSlice } from '../main/db/worldStateRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { registerWorldIpc } from '../main/ipc/worldIpc';
 import {
   _resetWorldSimV2WiringStateForTest,

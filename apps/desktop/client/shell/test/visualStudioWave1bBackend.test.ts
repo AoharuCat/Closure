@@ -57,7 +57,7 @@ import {
   saveFullPromptPreset,
   savePromptBlock,
 } from '../main/imageStudio/visualPromptPresetsStore';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
+import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
 
 const tempDirs: string[] = [];
 const allowedRoots: string[] = [];

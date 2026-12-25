@@ -32,7 +32,7 @@ import {
   resolveQualifiedGlobalMaterialRoots,
 } from './globalMaterialRelocation';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
-import { BYTE_LIMIT } from '../nativeConsumedFiles';
+import { BYTE_LIMIT } from '../../fs/nativeConsumedFiles';
 import { isPlainObject } from './runBudget';
 import {
   assertLocalFailureProjection,

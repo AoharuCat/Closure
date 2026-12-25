@@ -114,7 +114,7 @@ import {
 import { registerBuiltinTools } from '../../../agent/src/tool/builtin';
 import { registry } from '../../../agent/src/tool/registry';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

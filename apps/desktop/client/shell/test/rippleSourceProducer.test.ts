@@ -42,7 +42,7 @@ vi.mock('../../../agent/src/tool/registry', () => ({ registry: { get: fixture.ge
 
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject, getProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import {
   publishWorldGeneration,

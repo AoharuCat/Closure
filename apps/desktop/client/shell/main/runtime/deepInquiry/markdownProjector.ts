@@ -12,7 +12,7 @@ import type {
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import { buildInquiryTrackFrontmatter } from './deepInquiryDualTrackGuard';
 import { contradictionCategoryBadge } from './genreSisterTemplates';
 import { extractCollisionFreeArtifactIdSegment } from './multiOpenConcurrency';

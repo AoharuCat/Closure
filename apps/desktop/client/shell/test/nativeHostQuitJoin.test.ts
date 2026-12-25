@@ -250,7 +250,7 @@ function registerQuitJoinStubs(): void {
         runDurableStartupRecovery: vi.fn(async () => {}),
         stopDurableRuntimeAdmission: vi.fn(() => lifecycle.events.push('legacy-admission-stopped')),
       }),
-      '../main/ipc/pathGuard': () => ({
+      '../main/core/pathGuard': () => ({
         initProjectsRoot: vi.fn(),
         assertSafePath: vi.fn(),
         assertWithinProject: vi.fn(),
@@ -289,7 +289,7 @@ function registerQuitJoinStubs(): void {
         ...(await orig<typeof import('../main/sync')>()),
         subscribeProjectSaved: vi.fn(),
       }),
-      '../main/ipc/nativeProjectAuthority': () => ({
+      '../main/core/nativeProjectAuthority': () => ({
         captureAuthorizedNativeProject: captureRestoreStub,
       }),
       '../main/ipc/gitIpc': () => ({

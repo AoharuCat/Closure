@@ -18,7 +18,7 @@ import { readModelConfigFromDisk } from '../../../ipc/configIpc';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../ipc/showcaseExecutionPolicy';
+} from '../../../core/showcaseExecutionPolicy';
 import { isProjectLocalOnly } from '../../modelGateway/localOnlyPolicy';
 import { evaluateRefusalAndEscalation, type RefusalEscalationDecision } from '../compiler';
 import type { TavernBridgeDiagnostics } from '../sandbox';

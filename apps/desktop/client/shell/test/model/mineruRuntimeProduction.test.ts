@@ -19,7 +19,7 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse as loadYaml } from 'yaml';
-import { createLocalResources } from '../../main/runtime/localResources';
+import { createLocalResources } from '../../main/core/localResources';
 import {
   supplyProductionMineruRuntimeResources,
   type MineruProductionCatalog,

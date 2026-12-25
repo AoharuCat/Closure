@@ -109,9 +109,9 @@ vi.mock('../main/ipc/closureChainIpc', async (importOriginal) => {
   };
 });
 
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
+import { workbenchEffectTargets } from '../main/core/workbenchEffects';
 import { handleToolExecute, listRegisteredTools } from '../main/ipc/toolExecution';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { closeDb, getDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';

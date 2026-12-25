@@ -33,9 +33,12 @@ import { getLogger } from '../../logger';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { resolveBoundedAuthorConstraint } from './authorReferenceRead';
-import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from './restrictedBlockSanitizer';
+import {
+  isRestrictedJsonRecord,
+  pruneRestrictedJsonValue,
+} from '../../core/restrictedBlockSanitizer';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   collectProjectAdultIsolationScope,

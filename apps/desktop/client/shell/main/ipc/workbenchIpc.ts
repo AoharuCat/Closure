@@ -11,7 +11,7 @@ import type { WorkflowRuntime } from '@closure/desktop-agent';
 import { WORKBENCH_CHANNELS } from '@closure/shared-contracts/contracts/channels';
 import { nativeDialoguePorts } from '../runtime/piDurable/dialogueHostRegistry';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { authorizedNativeProject } from './nativeProjectAuthority';
+import { authorizedNativeProject } from '../core/nativeProjectAuthority';
 
 function requireCapability<T>(operation: T | undefined): T {
   if (!operation) throw new Error('workbench:host-unavailable');

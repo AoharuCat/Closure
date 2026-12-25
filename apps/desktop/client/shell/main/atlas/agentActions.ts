@@ -32,10 +32,10 @@ import {
 } from '@closure/shared-contracts/atlas';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { withProjectLock } from '../fs/projectWriteLock';
-import { assertWithinProject } from '../ipc/pathGuard';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { assertWithinProject } from '../core/pathGuard';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import type { ToolHandlerContext, ToolExecuteResponse } from '../ipc/toolHandlers/types';
-import { workbenchEffectTargets } from '../ipc/workbenchEffects';
+import { workbenchEffectTargets } from '../core/workbenchEffects';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
 import type { NativeOriginalRequestBookend } from '../runtime/piDurable/nativeOriginalRequestBookend';

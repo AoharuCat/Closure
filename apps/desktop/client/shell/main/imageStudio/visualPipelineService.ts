@@ -32,7 +32,7 @@ import {
 import { readModelConfigFromDisk } from '../ipc/configIpc';
 import { createSsrfGuardedImageDownloadFetch, resolveModel } from '../ipc/modelGatewayIpc';
 import { assertRefLocalForProject } from '../runtime/modelGateway/localOnlyPolicy';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { parseNovelAiImageResponse } from './novelAiImageResponse';
 import { evaluateOpusZeroAnlas } from './hybridPromptCompiler';
 import { VisualPipelineError } from './optionalLocalVisualTools';
@@ -222,7 +222,7 @@ export interface ControlledVisualPipelineExecutorDeps {
     projectId: string,
     assetId: string,
   ) => import('@closure/shared-contracts').VisualAssetRecord | null;
-  readonly resolveRatingTrack?: typeof import('../ipc/showcaseExecutionPolicy').resolveProjectEffectiveRatingTrack;
+  readonly resolveRatingTrack?: typeof import('../core/showcaseExecutionPolicy').resolveProjectEffectiveRatingTrack;
   readonly resourcesPath?: string;
 }
 

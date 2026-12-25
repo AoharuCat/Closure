@@ -23,7 +23,7 @@ import {
   importEmbeddingModule,
 } from '../../main/model/localEmbedding/owner/admission';
 import type { UtilityLauncher } from '../../main/model/localEmbedding/owner/transports';
-import { createLocalResources } from '../../main/runtime/localResources';
+import { createLocalResources } from '../../main/core/localResources';
 
 const temporary = vi.hoisted(() => ({ roots: [] as string[], failWrite: false }));
 vi.mock('node:fs/promises', async (original) => {

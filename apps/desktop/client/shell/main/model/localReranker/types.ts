@@ -1,4 +1,4 @@
-import type { LocalResourcePriority } from '../../runtime/localResources';
+import type { LocalResourcePriority } from '../../core/localResources';
 
 export const GTE_RECIPE = 'gte-multilingual-q8:pair512:raw-logit:single-evidence:v1';
 export interface RerankRequestIdentity {

@@ -36,12 +36,12 @@ import { reindexRelationGraph } from '../db/relationIndexer';
 import { getLogger } from '../logger';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { withProjectLock } from '../fs/projectWriteLock';
-import { assertSafePath, normalizeProjectKey } from '../ipc/pathGuard';
+import { assertSafePath, normalizeProjectKey } from '../core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
-import { BYTE_LIMIT } from '../runtime/nativeConsumedFiles';
+} from '../core/showcaseExecutionPolicy';
+import { BYTE_LIMIT } from '../fs/nativeConsumedFiles';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,

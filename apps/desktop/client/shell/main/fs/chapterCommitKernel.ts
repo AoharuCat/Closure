@@ -270,8 +270,8 @@ export function assertChapterWritableOnTrackSync(input: AssertChapterWritableOnT
 export async function assertChapterWritableOnTrack(input: AssertChapterWritableOnTrackInput) {
   const { projectPath: dir, chapterId: id, incomingContent: inc } = input;
   const [policy, san] = await Promise.all([
-    import('../ipc/showcaseExecutionPolicy'),
-    import('../ipc/toolHandlers/restrictedBlockSanitizer'),
+    import('../core/showcaseExecutionPolicy'),
+    import('../core/restrictedBlockSanitizer'),
   ]);
   policy.assertNotShowcaseSandboxWrite(dir);
   const rcScope = readContextChapterScope(input.readContext);
@@ -420,7 +420,7 @@ export async function emitChapterDiskWrittenEffects(
     await sched({ projectPath: dir, reason, ...(priority ? { priority } : {}) });
   });
   await runIf(input.emitEvents !== false, async () => {
-    const emit = deps?.notifyUiEvent ?? (await import('../ipc/toolNotify')).notifyUI;
+    const emit = deps?.notifyUiEvent ?? (await import('../core/toolNotify')).notifyUI;
     if (mode !== 'draft_autosave' || metaChanged)
       emit({ type: 'chapter:changed', projectPath: dir, chapterId: id });
     if (mode !== 'draft_autosave') emit({ type: 'file:changed', projectPath: dir, path: relPosix });

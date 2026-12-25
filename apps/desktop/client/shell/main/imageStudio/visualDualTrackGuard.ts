@@ -3,11 +3,11 @@ import { detectConservativeRatingScope, type VisualContentRail } from '@closure/
 import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedAdultRelativePath,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 
 const NORMALIZED_NSFW_TAG_SET: ReadonlySet<string> = new Set(
   DEFAULT_NSFW_TAGS.map((tag) => normalizeNsfwWord(tag)).filter((t) => t.length > 0),

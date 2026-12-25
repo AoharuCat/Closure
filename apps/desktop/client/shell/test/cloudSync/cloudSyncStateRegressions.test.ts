@@ -5,8 +5,8 @@ import { LOCAL_ONLY_PUBLIC_CLOUD_CONFIRM_TOKEN } from '@closure/shared-contracts
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { unwatchProject, watchProject } from '../../main/fs/projectWatcher';
 import { registerCloudSyncMainWiring } from '../../main/ipc/cloudSyncIpc';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../../main/ipc/pathGuard';
-import { notifyUI } from '../../main/ipc/toolNotify';
+import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../../main/core/pathGuard';
+import { notifyUI } from '../../main/core/toolNotify';
 import { createStrictSecretVault } from '../../main/security/strictSecretVault';
 import { CloudSyncEngine } from '../../main/cloudSync/cloudSyncEngine';
 import { resolveThreeWayTreeMerge } from '../../main/cloudSync/cloudSyncMergeResolver';

@@ -1,4 +1,4 @@
-import { canonicalJsonHash } from '../runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../core/storeRuntimeCore';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import { rerank } from '@closure/model-protocols';
 import { getLogger } from '../logger';

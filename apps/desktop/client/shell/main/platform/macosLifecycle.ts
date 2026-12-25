@@ -27,9 +27,7 @@ export interface HandleWindowClosedOptions {
 }
 
 export type HandleWindowClosedOutcome =
-  | 'quit-requested'
-  | 'stay-in-dock'
-  | 'shutdown-already-started';
+  'quit-requested' | 'stay-in-dock' | 'shutdown-already-started';
 
 export interface HandleActivateOptions {
   readonly platform?: NodeJS.Platform;

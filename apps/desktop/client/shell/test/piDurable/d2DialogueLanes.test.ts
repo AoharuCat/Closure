@@ -9,7 +9,7 @@ import {
   createWorkflowRuntime,
   type SessionMessage,
 } from '@closure/desktop-agent';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { captureNativeOperationForAuthor } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
 

@@ -10,7 +10,7 @@ import {
   WORKSPACE_DIRECTORY_NAME,
   LEGACY_WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 
 export interface WorkspaceStartupAdmission {
   readonly root: string;

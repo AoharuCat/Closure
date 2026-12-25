@@ -8,7 +8,7 @@ import {
   WORKSPACE_DIRECTORY_NAME,
   type WorkspaceDomain,
 } from '@closure/shared-contracts';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 
 const JOURNAL_NAME = '.closure-identity-migration.json';
 const entrySchema = z.strictObject({

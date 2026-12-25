@@ -3,15 +3,10 @@ import { lstatSync, realpathSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import { foldPathForDenyOrKey, type PiNativeConsumedFileState } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 import { BYTE_LIMIT, readNativeConsumedFile } from './nativeConsumedFiles';
 
 export const NATIVE_DOC_CACHE_MAX = 16;
-/**
- * 100ms racy-write guard window (covers Windows NTFS ~15.6ms file clock ticks).
- * Files modified within this window are NEVER served from or stored into the
- * stat-verified readonly cache so same-tick, same-length overwrites cannot poison it.
- */
 export const NATIVE_DOC_RACY_WRITE_GUARD_MS = 100;
 
 export interface CachedNativeProjectDocResult {
@@ -61,6 +56,7 @@ export function invalidateNativeProjectDocumentCache(projectPath?: string): void
   const resolved = path.resolve(projectPath);
   nativeProjectDocCache.delete(foldPathForDenyOrKey(resolved));
   try {
+    // sync-fs-allow: moved-stat-cache
     nativeProjectDocCache.delete(foldPathForDenyOrKey(realpathSync.native(resolved)));
   } catch {
     // Path may already be removed; best-effort eviction.
@@ -116,11 +112,6 @@ export function sameBigIntFileStat(
   );
 }
 
-/**
- * Verify directory + `project.yaml` stat invariants for safe readonly cache lookup.
- * Returns `null` for symlinks, hardlinks (`nlink !== 1`), zero inodes, oversized files,
- * missing paths, or anything inside the 100ms racy-write guard window.
- */
 export function verifyProjectYamlStatForCache(
   projectPath: string,
   requireSafePath = false,
@@ -128,12 +119,16 @@ export function verifyProjectYamlStatForCache(
   try {
     if (requireSafePath) assertSafePath(projectPath);
     const resolvedProject = path.resolve(projectPath);
+    // sync-fs-allow: moved-stat-cache
     const physical = realpathSync.native(resolvedProject);
     const filePath = path.join(physical, 'project.yaml');
     assertWithinProject(physical, filePath);
+    // sync-fs-allow: moved-stat-cache
     const resolvedDirStat = lstatSync(resolvedProject, { bigint: true });
     if (resolvedDirStat.isSymbolicLink() || !resolvedDirStat.isDirectory()) return null;
+    // sync-fs-allow: moved-stat-cache
     const dirStat = lstatSync(physical, { bigint: true });
+    // sync-fs-allow: moved-stat-cache
     const fileStat = lstatSync(filePath, { bigint: true });
     if (
       dirStat.isSymbolicLink() ||
@@ -148,6 +143,7 @@ export function verifyProjectYamlStatForCache(
       return null;
     }
     if (isWithinRacyWriteGuard(fileStat.mtimeNs)) return null;
+    // sync-fs-allow: moved-stat-cache
     if (realpathSync.native(resolvedProject) !== physical) return null;
     return {
       cacheKey: foldPathForDenyOrKey(physical),
@@ -162,13 +158,13 @@ export function verifyProjectYamlStatForCache(
   }
 }
 
-/** Direct uncached bounded read of `project.yaml`; reuses `read.source.sha256` without double hashing. */
 export function readNativeProjectDocumentFresh(
   projectPath: string,
   options?: { readonly requireSafePath?: boolean },
 ): CachedNativeProjectDocResult {
   if (options?.requireSafePath) assertSafePath(projectPath);
   const resolvedProject = path.resolve(projectPath);
+  // sync-fs-allow: moved-stat-cache
   const physical = options?.requireSafePath ? realpathSync.native(resolvedProject) : projectPath;
   const projectFile = path.join(physical, 'project.yaml');
   if (options?.requireSafePath) assertWithinProject(physical, projectFile);
@@ -176,8 +172,10 @@ export function readNativeProjectDocumentFresh(
   const bytes = read.bytes;
   if (bytes === null || read.source.sha256 === null) throw new Error('project document absent');
   if (options?.requireSafePath) {
+    // sync-fs-allow: moved-stat-cache
     if (
       realpathSync.native(resolvedProject) !== physical ||
+      // sync-fs-allow: moved-stat-cache
       realpathSync.native(physical) !== physical
     ) {
       throw new Error('project directory redirected');
@@ -197,12 +195,6 @@ export function readNativeProjectDocumentFresh(
   };
 }
 
-/**
- * Stat-verified + 100ms racy-guard readonly LRU cache for `project.yaml`.
- * Always returns deep-frozen `{ doc, sha256, source }` so callers cannot mutate shared state.
- * Any stat mismatch, symlink/hardlink, zero inode, or hot racy-window write falls through
- * directly to `readNativeProjectDocumentFresh` (`readNativeConsumedFile`).
- */
 export function readNativeProjectDocumentCached(
   projectPath: string,
   options?: { readonly requireSafePath?: boolean },

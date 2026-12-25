@@ -8,7 +8,7 @@ import {
   type NameCandidateKind,
 } from '@closure/shared-contracts';
 import { loadProject } from '../sync/localProjectRepository';
-import { resolveProjectEffectiveRatingTrack } from './showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '../core/showcaseExecutionPolicy';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,

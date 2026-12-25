@@ -10,9 +10,9 @@ import {
   type Json,
   type PiNativeOperationRef,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../ipc/pathGuard';
+import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../core/pathGuard';
 import { getLogger } from '../../logger';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { isNativeChapterChainLiveInProcess } from './dialogueHost';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
 import { isPlainObject } from './runBudget';

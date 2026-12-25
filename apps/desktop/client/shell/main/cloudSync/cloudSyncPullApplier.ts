@@ -38,8 +38,8 @@ import {
   reconcileDerivedIndexesAfterGitTransition,
   sealAtlasForGitTransition,
 } from '../ipc/gitRestoreCoordinator';
-import { assertWritableSafePath } from '../ipc/pathGuard';
-import { notifyUI } from '../ipc/toolNotify';
+import { assertWritableSafePath } from '../core/pathGuard';
+import { notifyUI } from '../core/toolNotify';
 import { stopAndDrainAllInquiryRunsForProject } from '../runtime/deepInquiry/inquiryGraphV20';
 import { stopAndDrainAllReadingSessionsForProject } from '../runtime/deepInquiry/readingEngine';
 import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';

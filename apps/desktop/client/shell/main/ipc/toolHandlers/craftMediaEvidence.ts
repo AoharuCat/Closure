@@ -19,7 +19,7 @@ import {
   type TranscriptRevision,
   type MaterialTranscriptEvidence,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { assertWithinProject } from '../pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import { hashSourceFileBytes } from '../../db/materialIndexer';
 import { observeLocalMaterialSource } from '../../runtime/piDurable/globalMaterialLocalOutcome';
 

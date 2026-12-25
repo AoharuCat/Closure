@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
 import { WORKSPACE_DIRECTORY_NAME, type PiNativeOperationRef } from '@closure/shared-contracts';
 import type { RunSnapshot } from '@closure/desktop-agent';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
 import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
 import {

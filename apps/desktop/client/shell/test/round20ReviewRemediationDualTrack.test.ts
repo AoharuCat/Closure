@@ -74,7 +74,7 @@ vi.mock('../main/sync', async (importOriginal) => {
   };
 });
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject } from '../main/db/projectRepository';
 import { listAdultCatalogEntryIds, listCatalogEntries } from '../main/db/catalogRepository';

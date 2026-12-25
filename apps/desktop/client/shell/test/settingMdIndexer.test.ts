@@ -1212,7 +1212,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (setting)', () => {
     clean();
     mkdirSync(PROJECT_DIR, { recursive: true });
     const { createEmptyProjectDocument, saveProject } = await import('../main/sync');
-    const { allowPath } = await import('../main/ipc/pathGuard');
+    const { allowPath } = await import('../main/core/pathGuard');
     allowPath(PROJECT_DIR);
     saveProject(PROJECT_DIR, createEmptyProjectDocument('Summary fixture'));
     seedProject();
@@ -1326,7 +1326,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (setting)', () => {
     const { createRecipe, describeEmbeddingRecipe } = await import(
       '../main/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/runtime/localResources');
+    const { createLocalResources } = await import('../main/core/localResources');
     const recipe = createRecipe({
       mode: 'local',
       selectionRevision: 'summary-fixture',
@@ -1394,7 +1394,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (setting)', () => {
     const { createRecipe, describeEmbeddingRecipe } = await import(
       '../main/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/runtime/localResources');
+    const { createLocalResources } = await import('../main/core/localResources');
     const recipe = createRecipe({
       mode: 'local',
       selectionRevision: 'summary-cas',

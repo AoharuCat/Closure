@@ -14,11 +14,11 @@ vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectAssociation: getWatchedAssoc,
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   authorizedNativeProject,
   captureAuthorizedNativeProject,
-} from '../main/ipc/nativeProjectAuthority';
+} from '../main/core/nativeProjectAuthority';
 
 function makeMainFrameEvent(senderId = 17) {
   const mainFrame = { frameTreeNodeId: 1 };

@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTE_PENDING_LIMIT } from '../../../runtime/localResources';
+import { LOCAL_EXECUTE_PENDING_LIMIT } from '../../../core/localResources';
 import { LocalEmbeddingError } from '../types';
 import {
   route,

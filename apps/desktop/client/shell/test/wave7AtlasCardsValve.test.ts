@@ -127,7 +127,7 @@ import {
 import { ensureProject } from '../main/db/projectRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { registerClosureChainIpc } from '../main/ipc/closureChainIpc';
 import { assetCardsUpdateHandler } from '../main/ipc/toolHandlers/assetCardsHandlers';
 import {

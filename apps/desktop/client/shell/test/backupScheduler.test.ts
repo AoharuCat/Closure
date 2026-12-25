@@ -40,8 +40,8 @@ import {
   isGitRepo as realIsGitRepo,
 } from '../main/ipc/gitIpc';
 import { withProjectLock } from '../main/fs/projectWriteLock';
-import { normalizeProjectKey } from '../main/ipc/pathGuard';
-import { notifyUI, subscribeToolEventsInternal, type ToolEvent } from '../main/ipc/toolNotify';
+import { normalizeProjectKey } from '../main/core/pathGuard';
+import { notifyUI, subscribeToolEventsInternal, type ToolEvent } from '../main/core/toolNotify';
 import {
   AUTO_BACKUP_DEBOUNCE_MS,
   AUTO_BACKUP_MAX_WAIT_MS,

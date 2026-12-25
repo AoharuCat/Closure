@@ -18,7 +18,7 @@ import { readCardSchemaOptionalSync } from '../ipc/toolHandlers/cardSchemaAndGra
 import {
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { writeStoryGraphSnapshot, type StoryGraphEdge, type StoryGraphNode } from './storyGraph';
 import type { ThreeWayRetrievalResult } from './threeWayRetrieval';
 import {

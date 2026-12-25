@@ -30,11 +30,14 @@ import {
 import type { DeconAuthContext, DeconJobAuthResult } from './deconQueryIpc';
 import { ensureSaveDialogExtension } from './linuxDialogFilters';
 import { assertNotManagedProjectDocument } from './managedProjectDocument';
-import { assertExternalSaveDialogPath, assertNotInternalProjectMetadataPath } from './pathGuard';
+import {
+  assertExternalSaveDialogPath,
+  assertNotInternalProjectMetadataPath,
+} from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 export const DECON_EXPORT_LOCAL_CHANNEL = 'decon:export-local' as const;
 const EXPORT_BATCH_SIZE = 200;

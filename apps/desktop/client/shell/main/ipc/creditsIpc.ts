@@ -28,8 +28,7 @@ export interface ElectronCreditNoticeErrorResult {
 }
 
 export type ElectronCreditNoticeResponse =
-  | ElectronCreditNoticeResult
-  | ElectronCreditNoticeErrorResult;
+  ElectronCreditNoticeResult | ElectronCreditNoticeErrorResult;
 
 export interface RegisterCreditsIpcOptions {
   getMainWindow?: () => BrowserWindow | null;

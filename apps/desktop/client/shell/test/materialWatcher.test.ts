@@ -64,7 +64,7 @@ const {
 
 // materialNotify mock（Wave D 收尾接线断言面）：sendMaterialChanged spy。
 const { sendMaterialChanged } = vi.hoisted(() => ({ sendMaterialChanged: vi.fn() }));
-vi.mock('../main/ipc/materialNotify', () => ({ sendMaterialChanged }));
+vi.mock('../main/core/materialNotify', () => ({ sendMaterialChanged }));
 
 // materialIndexer mock：register/reindex/backfill spy + derived 路由的取数面。derivedRelPathForMaterial
 // 用真实映射逻辑（strip materials/ 前缀 → .derived/<stem>.md），钉 watcher 路由与登记行匹配。
@@ -107,7 +107,7 @@ vi.mock('../main/db/materialIndexer', () => ({
   MATERIAL_EMBED_BATCH_SIZE: 32,
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   startGlobalMaterialWatcher,
   startProjectMaterialWatcher,

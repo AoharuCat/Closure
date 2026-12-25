@@ -111,7 +111,7 @@ import { registerFocusedStateRepairIpc } from './ipc/focusedStateRepairIpc';
 import { registerChapterSwipesIpc } from './ipc/chapterSwipesIpc';
 import { register05xIpc } from './ipc/register05xIpc';
 import { registerCloudSyncMainWiring } from './ipc/cloudSyncIpc';
-import { initProjectsRoot } from './ipc/pathGuard';
+import { initProjectsRoot } from './core/pathGuard';
 import { loadWindowState, trackWindowState } from './windowState';
 import {
   applyNativeThemeSource,
@@ -163,7 +163,7 @@ import { registerRerankerResourcesIpc } from './ipc/rerankerResourcesIpc';
 import { setLocalRerankResolver } from './db/closureRerank';
 import { createRerankAssignmentResolver } from './ipc/rerankAssignmentResolver';
 import { registerFieldSyncIpc } from './ipc/fieldSyncIpc';
-import { notifyUI } from './ipc/toolNotify';
+import { notifyUI } from './core/toolNotify';
 import { subscribeProjectSaved } from './sync';
 import { registerModelProviderIpc } from './ipc/modelProviderIpc';
 import { registerChatGPTIpc } from './ipc/chatgptIpc';
@@ -236,7 +236,7 @@ import {
   sealProjectTranscriptsForRestore,
 } from './runtime/restoreResourceHolds';
 import { sealMaterialResourcesForRestore } from './db/materialIndexer';
-import { captureAuthorizedNativeProject } from './ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from './core/nativeProjectAuthority';
 // C4.2 W1（自动备份）：BackupScheduler 接线——saveProject 汇聚点 + chapter/file 写盘
 // 内部事件并面 + 项目关闭/app 退出兜底 flush（机制详述见 backupScheduler.ts 文件头）。
 import {
@@ -953,7 +953,7 @@ function wireLiveStoryRadarHostProvider(): void {
   ): Promise<boolean> => {
     const resolved = path.resolve(projectPath);
     const { isShowcaseSandboxTarget, resolveProjectEffectiveRatingTrack } = await import(
-      './ipc/showcaseExecutionPolicy'
+      './core/showcaseExecutionPolicy'
     );
     if (opts?.allowAdult === false || isShowcaseSandboxTarget({ projectPath: resolved }))
       return false;
@@ -995,7 +995,7 @@ function wireLiveStoryRadarHostProvider(): void {
       ] = await Promise.all([
         import('./runtime/piDurable/workbenchDrafts'),
         import('./db/worldStateRepository'),
-        import('./ipc/toolHandlers/restrictedBlockSanitizer'),
+        import('./core/restrictedBlockSanitizer'),
         resolveAllowAdult(projectPath, options),
       ]);
       const entries = summarizeWorkbenchDraftsForRadar(projectPath, { limit: 8 });

@@ -293,7 +293,7 @@ import {
 } from '../../../agent/src/nodes/writer-node';
 import type { CreateNativeAgentLoopSession } from '../../../agent/src/nodes/native-agent-loop';
 import type { RunSnapshot } from '../../../agent/src/contracts/run';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { closeDb, getDb } from '../main/db/index';
 import { queryArcHandler } from '../main/ipc/toolHandlers/arcLedgerHandlers';

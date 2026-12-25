@@ -33,7 +33,7 @@ vi.mock('electron', () => ({
 import { assembleFourTierContext } from '@closure/desktop-agent';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
 import { FieldVersionConflictError, onFieldEdited } from '../main/sync/fieldSyncBridge';
-import { allowPath, allowReadableStaticRoot } from '../main/ipc/pathGuard';
+import { allowPath, allowReadableStaticRoot } from '../main/core/pathGuard';
 import { closeDb, getDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import {

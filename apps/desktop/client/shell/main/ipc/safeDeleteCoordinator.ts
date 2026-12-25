@@ -129,21 +129,21 @@ import {
   getWritableProjectRoots,
   isSafePath,
   normalizeProjectKey,
-} from './pathGuard';
+} from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
   buildProjectChapterTrackMap,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { readCardSchemaOptionalSync } from './toolHandlers/cardSchemaAndGraphHandlers';
 import {
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
-} from './toolHandlers/restrictedBlockSanitizer';
-import { notifyUI } from './toolNotify';
+} from '../core/restrictedBlockSanitizer';
+import { notifyUI } from '../core/toolNotify';
 
 export const SAFE_DELETE_IPC_CHANNELS = {
   previewImpact: 'delete:preview-impact',

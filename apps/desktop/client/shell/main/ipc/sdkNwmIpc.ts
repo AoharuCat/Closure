@@ -11,15 +11,15 @@ import { getProject, getProjectById } from '../db/projectRepository';
 import type { SdkNwmApplication } from '../graphRag/application';
 import { SdkNwmApplicationError } from '../graphRag/configuration';
 import { getSenderWatchedProjectAssociation } from './projectIpc';
-import { normalizeProjectKey } from './pathGuard';
-import { captureAuthorizedNativeProject } from './nativeProjectAuthority';
+import { normalizeProjectKey } from '../core/pathGuard';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { canonicalDocumentUrl as documentUrl } from './rendererDocumentUrl';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
   resolveSenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 function extractRequestedProjectId(raw: unknown): string | undefined {
   if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();

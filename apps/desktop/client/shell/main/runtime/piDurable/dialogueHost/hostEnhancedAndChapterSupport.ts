@@ -113,11 +113,11 @@ import {
   type PersistedContentRatingTag,
 } from '@closure/shared-contracts';
 import { resolveModel } from '../../../ipc/modelGatewayIpc';
-import { normalizeProjectKey } from '../../../ipc/pathGuard';
+import { normalizeProjectKey } from '../../../core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../ipc/showcaseExecutionPolicy';
+} from '../../../core/showcaseExecutionPolicy';
 import { resolveEnhancedConfigForSessionTrack } from '../../../ipc/dualTrackShellHelpers';
 import {
   type NativeOriginalRequestBookendInput,
@@ -183,7 +183,7 @@ import {
   NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS,
 } from '../../nativeChapterSourceReceipt';
 import { readNativePreparationFacts } from '../nativePreparationWitness';
-import { canonicalJsonHash } from '../../storeRuntimeCore';
+import { canonicalJsonHash } from '../../../core/storeRuntimeCore';
 import { createNativeChapterCheckpointStore } from '../nativeChapterCheckpoint';
 import {
   type NativeChapterAuthorContinuation,

@@ -26,7 +26,7 @@ import {
   type RpcMessage,
 } from '@closure/model-protocols/codex-cli';
 import { isDetachedProcessGroupSupported, terminateProcessTree } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../../ipc/pathGuard';
+import { assertWithinProject } from '../../../core/pathGuard';
 import {
   getLinuxStaticUserBinDirs,
   mergeLinuxPathWithUserBins,

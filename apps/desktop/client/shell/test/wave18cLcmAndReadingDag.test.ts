@@ -25,7 +25,7 @@ import {
   allowWritableProjectRoot,
   revokePath,
   revokeWritableProjectRoot,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import { sessionHistoryReadHandler } from '../main/ipc/toolHandlers/sessionRecallHandlers';
 import {
   CLOSURE_LCM_SCHEMA_VERSION,

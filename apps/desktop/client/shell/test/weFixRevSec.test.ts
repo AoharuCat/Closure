@@ -97,11 +97,11 @@ import {
   getProjectsRoot,
   initProjectsRoot,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   installShowcasePathWriteGuard,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import { registerCraftKbAndPresetHubIpc } from '../main/ipc/craftKbAndPresetHubIpc';
 import { registerProjectMetaIpc } from '../main/ipc/projectMetaIpc';

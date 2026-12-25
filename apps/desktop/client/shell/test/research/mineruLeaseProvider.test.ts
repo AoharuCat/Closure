@@ -11,7 +11,7 @@ import {
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLocalResources } from '../../main/runtime/localResources';
+import { createLocalResources } from '../../main/core/localResources';
 import type { OwnedWindowsProcess } from '../../main/runtime/ownedWindowsProcess';
 import {
   installMineruDocumentParserRuntime,
@@ -104,11 +104,11 @@ vi.mock('../../main/ipc/toolHandlers/materialIngest', () => ({
   derivedRelPathFor: vi.fn(),
   normalizeMaterialRelPath: vi.fn(),
 }));
-vi.mock('../../main/ipc/materialNotify', () => ({ sendMaterialChanged: vi.fn() }));
+vi.mock('../../main/core/materialNotify', () => ({ sendMaterialChanged: vi.fn() }));
 vi.mock('../../main/runtime/piDurable/globalMaterialPublication', () => ({
   readGlobalMaterialPublication: vi.fn(),
 }));
-vi.mock('../../main/runtime/nativeConsumedFiles', () => ({ readNativeConsumedFile: vi.fn() }));
+vi.mock('../../main/fs/nativeConsumedFiles', () => ({ readNativeConsumedFile: vi.fn() }));
 vi.mock('../../main/ipc/nativeMainFrame', () => ({ requireCurrentMainFrame: vi.fn() }));
 vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: vi.fn() }));
 vi.mock('../../main/fs/projectWriteLock', () => ({ assertProjectRestoreAdmissionOpen: vi.fn() }));

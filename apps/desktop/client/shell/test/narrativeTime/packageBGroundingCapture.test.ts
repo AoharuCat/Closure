@@ -112,7 +112,7 @@ vi.mock('../../main/ipc/backupScheduler', () => ({
   noteProjectOpened: () => {},
   flushAllPendingForClose: async () => {},
 }));
-vi.mock('../../main/ipc/toolNotify', () => ({
+vi.mock('../../main/core/toolNotify', () => ({
   notifyUI: () => {},
   notifyProjectQuarantined: () => {},
   registerShadowWorkspaceNotifyChecker: () => {},
@@ -227,9 +227,9 @@ import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { registerAgentIpc } from '../../main/ipc/agentIpc';
 import { registerClosureChainIpc } from '../../main/ipc/closureChainIpc';
 import { registerProjectIpc } from '../../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../../main/core/nativeProjectAuthority';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { ensureProject } from '../../main/db/projectRepository';
 import { upsertWorldSubject } from '../../main/db/worldStateRepository';
 import { worldSubjectId, modelConfigSchema } from '@closure/shared-contracts';

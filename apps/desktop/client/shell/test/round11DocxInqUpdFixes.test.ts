@@ -82,7 +82,7 @@ import {
   getRevealableRoots,
   revokePath,
   revokeRevealableFile,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import { checkForUpdate, compareSemver } from '../main/ipc/updateIpc';
 import {
   createInquiryRun,

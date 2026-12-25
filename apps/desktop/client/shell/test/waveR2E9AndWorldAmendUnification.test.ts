@@ -45,7 +45,7 @@ import {
   allowWritableProjectRoot,
   revokePath,
   revokeWritableProjectRoot,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   requestWorldAmendmentViaFocusedRepair,
   setRequestWorldAmendmentEngineDepsForTest,

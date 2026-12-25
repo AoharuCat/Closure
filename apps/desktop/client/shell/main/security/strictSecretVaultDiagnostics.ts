@@ -67,10 +67,7 @@ export interface OsEncryptionProbeOptions {
 }
 
 export type OsEncryptionDiagnosticsReason =
-  | 'ok'
-  | 'safe-storage-unavailable'
-  | 'weak-linux-backend'
-  | 'unknown';
+  'ok' | 'safe-storage-unavailable' | 'weak-linux-backend' | 'unknown';
 
 export type OsEncryptionRemediationCode =
   | 'none'

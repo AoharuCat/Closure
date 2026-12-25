@@ -26,14 +26,14 @@ import {
   assertNotInternalProjectMetadataPath,
   assertWithinProject,
   assertWritableSafePath,
-} from './pathGuard';
+} from '../core/pathGuard';
 import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
 import { withProjectLock } from '../fs/projectWriteLock';
 import {
   assertSenderBoundToProject,
   resolveProjectEffectiveRatingTrack,
   type SenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   assertNotShowcaseSandboxWrite,
   getShowcaseBundledAssetRecords,
@@ -41,8 +41,8 @@ import {
 import {
   hasAdultRestrictedTextContent,
   isRestrictedAdultRelativePath,
-} from './toolHandlers/restrictedBlockSanitizer';
-import { notifyUI } from './toolNotify';
+} from '../core/restrictedBlockSanitizer';
+import { notifyUI } from '../core/toolNotify';
 import { getLogger } from '../logger';
 
 // Align with orisonFileProtocol.ts image allowlist (exclude svg to prevent 403 broken images & XSS).

@@ -10,7 +10,7 @@ import {
   workbenchRecallEvidenceResultSchema,
 } from '@closure/shared-contracts';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { captureAuthorizedNativeProject } from './nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { readWorkbenchRecallSnapshot } from '../runtime/piDurable/workbenchRecallRead';
 import { workbenchRecallService } from './workbenchRecallService';
 

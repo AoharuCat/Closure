@@ -20,14 +20,14 @@ import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import {
   SecurityMiddlewareError,
   isAuthorizedDirectWriteMode,
   type SessionPermissionMode,
 } from '../../security/securityAndScopeMiddleware';
 import { assertNoSecretLeakInDto } from '../../security/strictSecretVault';
-import { notifyUI } from '../toolNotify';
+import { notifyUI } from '../../core/toolNotify';
 import {
   HindsightDualTrackViolationError,
   acquireProjectHindsightDbForRead,

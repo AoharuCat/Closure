@@ -11,7 +11,7 @@ import { resolveReadCharacterSubject } from '../db/retrievalIdentity';
 import { getWorldSubject, latestPublishedWorldGeneration } from '../db/worldStateRepository';
 import { observeSourceLive } from '../fs/sourceObserver';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
-import type { ReadContextProjectFacts } from '../runtime/piDurable/readContextProjectFacts';
+import type { ReadContextProjectFacts } from '../fs/readContextProjectFacts';
 import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
 import {
   CharacterGraphBudgetExceeded,

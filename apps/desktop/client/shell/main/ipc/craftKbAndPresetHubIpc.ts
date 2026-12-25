@@ -81,14 +81,14 @@ import {
 import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
 import { getLogger } from '../logger';
 import { registerGuardedIpc } from '../security/guardedIpc';
-import { assertSafePath, isSafePath } from './pathGuard';
+import { assertSafePath, isSafePath } from '../core/pathGuard';
 import { isAuthoritativeDualTrackHybridProject } from './toolHandlers/writingRulesAndBatchHandlers';
 import {
   assertNotShowcaseSandboxWrite,
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 // ── Test & Path Helpers ──
 

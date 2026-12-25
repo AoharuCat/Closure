@@ -3,7 +3,7 @@ import {
   LocalResourceAdmissionError,
   LOCAL_EXECUTE_PENDING_LIMIT,
   type LocalResources,
-} from '../../../runtime/localResources';
+} from '../../../core/localResources';
 import type { RetrievalQuerySession } from '../../../db/retrievalQuerySession';
 import { LocalEmbeddingRuntime } from '../runtime';
 import { LocalEmbeddingProvider } from '../provider';

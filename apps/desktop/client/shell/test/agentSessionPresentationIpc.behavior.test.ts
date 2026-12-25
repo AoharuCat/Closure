@@ -167,8 +167,8 @@ vi.mock('../main/ipc/configIpc', () => ({
   readUserPreferencesFromDisk: vi.fn(),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: tool }));
-vi.mock('../main/ipc/pathGuard', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/ipc/pathGuard')>()),
+vi.mock('../main/core/pathGuard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/core/pathGuard')>()),
   normalizeProjectKey: (path: string) =>
     process.platform === 'win32' ? path.replaceAll('/', '\\').toLowerCase() : path,
 }));
@@ -194,7 +194,7 @@ vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
   readRoutedNativeOperationSourceReceipts: vi.fn(),
   readRoutedNativeOperationSourceRevisions: vi.fn(),
 }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));

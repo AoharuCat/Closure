@@ -93,7 +93,7 @@ import { ensureProject } from '../main/db/projectRepository';
 import { bindVisualAssetUse, upsertVisualAsset } from '../main/db/visualRegistryRepository';
 import { createDeconJob, transitionDeconJob } from '../main/decon/deconJob';
 import { createDeconIpcHandlers } from '../main/ipc/deconIpc';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { duplicateProject } from '../main/ipc/projectLifecycle';
 import {
   executeSafeDelete,
@@ -109,7 +109,7 @@ import {
 import {
   registerShowcaseSenderProjectResolver,
   SHOWCASE_SANDBOX_SUBDIR,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { STUDIO_STATE_RELATIVE } from '../main/imageStudio/store';
 import {
   closeAllDeepInquiryStores,

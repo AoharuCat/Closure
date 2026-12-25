@@ -11,7 +11,7 @@ import {
   type HindsightReflectInput,
   type HindsightReflectResult,
 } from '@closure/shared-contracts';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
+import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
 import {
   consolidateUnitsForMentalModel,
   promoteHindsightScope,

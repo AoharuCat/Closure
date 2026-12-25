@@ -6,7 +6,7 @@ import type {
   ReadingActionKind,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import { buildInquiryTrackFrontmatter } from './deepInquiryDualTrackGuard';
 import { buildWorldSandboxActorSisterTemplate } from './genreSisterTemplates';
 import type {

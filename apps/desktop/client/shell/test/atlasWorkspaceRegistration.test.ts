@@ -61,7 +61,7 @@ vi.mock('electron', async () => {
 
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import {
   closeDialogueHostsForProject,

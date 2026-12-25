@@ -69,7 +69,7 @@ import {
 import { executeThreeWayRetrieval } from '../graphRag/threeWayRetrieval';
 import { resolveProductionThreeWayEmbedder } from '../graphRag/threeWayProductionBridge';
 import { withProjectLock } from '../fs/projectWriteLock';
-import { stripRestrictedTextBlocks } from '../ipc/toolHandlers/restrictedBlockSanitizer';
+import { stripRestrictedTextBlocks } from '../core/restrictedBlockSanitizer';
 import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
 import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
 

@@ -2,11 +2,11 @@ import { type ApplyAuthorProfileNoteResult } from '@closure/shared-contracts';
 import { applyAuthorProfileNoteInputSchema } from '@closure/shared-contracts/server';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
 import { registerGuardedIpc } from '../security/guardedIpc';
-import { authorizedNativeProject } from './nativeProjectAuthority';
+import { authorizedNativeProject } from '../core/nativeProjectAuthority';
 import {
   isShowcaseSandboxTarget,
   SHOWCASE_SANDBOX_READONLY_ERROR,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 /** Author actions consume the immutable native note; renderer text never selects an effect. */
 export function registerAuthorProfileIpc(): void {

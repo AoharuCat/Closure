@@ -132,7 +132,7 @@ import {
 import { rmBestEffort } from './piDurableFixture';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import { NATIVE_TOOL_PRODUCER_REVISION } from '../../main/runtime/piDurable/nativeOperationTool';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 
 const MODEL = { keyId: 'native-tool-consumer-fixture', modelId: 'scripted' };

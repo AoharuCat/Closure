@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { openManagedSqliteDatabase } from '../main/db';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
+import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
 import {
   buildProjectWorkStateSummary,
   resolveOrLoadSessionForWakeupWithRuntime,

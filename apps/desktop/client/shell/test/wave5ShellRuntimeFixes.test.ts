@@ -98,7 +98,7 @@ import { ensureProject, SHOWCASE_SANDBOX_PROJECT_ID } from '../main/db/projectRe
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import { getVisualAsset, upsertVisualAsset } from '../main/db/visualRegistryRepository';
 import { listActorAgendaClocks, listFactionWorldClocks } from '../main/db/worldSimV2Repository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { assetCardsUpdateHandler } from '../main/ipc/toolHandlers/assetCardsHandlers';
 import { episodeOutlinesUpdateHandler } from '../main/ipc/toolHandlers/episodeOutlinesHandlers';
 import { genreContractUpdateHandler } from '../main/ipc/toolHandlers/genreContractHandlers';

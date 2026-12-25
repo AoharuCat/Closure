@@ -41,7 +41,7 @@ vi.mock('electron', () => ({
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
 import { createWorkflowRuntime } from '../../../agent/src/runtime/workflow';
 import { closeDb as closeSessions, closeAllDbs } from '../../../agent/src/agent/persistence';
-import { allowPath, revokePath, initProjectsRoot, getProjectsRoot } from '../main/ipc/pathGuard';
+import { allowPath, revokePath, initProjectsRoot, getProjectsRoot } from '../main/core/pathGuard';
 import { closeDb, getDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import * as projectRepository from '../main/db/projectRepository';

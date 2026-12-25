@@ -54,7 +54,7 @@ import {
 } from '../main/runtime/piDurable/dialogueHost';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { setGenerationUsageSink } from '@closure/model-protocols';
 
 const root = mkdtempSync(join(tmpdir(), 'google-native-model-gate-'));

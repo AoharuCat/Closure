@@ -87,12 +87,12 @@ vi.mock('../main/fs/sourceObserver', () => ({
   }),
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   registerShowcaseSenderProjectResolver,
   SHOWCASE_SANDBOX_READONLY_ERROR,
   SHOWCASE_SANDBOX_SUBDIR,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { registerWorkbenchIpc } from '../main/ipc/workbenchIpc';
 import { registerMcpEntryIpc } from '../main/ipc/mcpEntryIpc';
 import { registerAuthorProfileIpc } from '../main/ipc/authorProfileIpc';

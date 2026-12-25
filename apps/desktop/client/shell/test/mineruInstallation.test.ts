@@ -6,7 +6,7 @@ import type {
   installMineruDocumentParserRuntime,
 } from '../main/research/mineruLeaseProvider';
 import { createMainMineruInstallation } from '../main/bootstrap/mineruInstallation';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { getLogger } from '../main/logger';
 
 const factory = vi.hoisted(() => vi.fn<typeof installMineruDocumentParserRuntime>());

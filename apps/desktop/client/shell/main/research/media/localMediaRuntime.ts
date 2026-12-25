@@ -30,7 +30,7 @@ import {
   type MediaObservation,
   type MediaSourceRevision,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { assertSafePath, assertWithinProject } from '../../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import {
   MATERIAL_MAX_FILE_BYTES,

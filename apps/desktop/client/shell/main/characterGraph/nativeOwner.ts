@@ -30,7 +30,7 @@ import {
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { getDb } from '../db';
 import { getLogger } from '../logger';
-import { assertSafePath } from '../ipc/pathGuard';
+import { assertSafePath } from '../core/pathGuard';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
@@ -41,12 +41,12 @@ import {
   nativeSourceJson,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
-import { nativeConsumedFileStateSchema } from '../runtime/nativeConsumedFiles';
+import { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
 import {
   readNativeChapterProjectDocumentWithSha,
   readNativeChapterProjectDocumentWithShaReadonly,
 } from '../runtime/nativeChapterSourceReceipt';
-import { readReadContextProjectFacts } from '../runtime/piDurable/readContextProjectFacts';
+import { readReadContextProjectFacts } from '../fs/readContextProjectFacts';
 import {
   withNativeReadonlyConnection,
   withNativeReadonlySnapshot,

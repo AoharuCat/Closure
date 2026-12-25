@@ -9,7 +9,7 @@ import {
 } from '@closure/shared-contracts';
 import { presetHubPackRecordSchema } from '@closure/shared-contracts/server';
 import { normalizeCraftRatingScope, stripUtf8Bom } from '../db/craftMd';
-import { assertWithinProject } from './pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 
 export const SAFE_PRESET_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 export const ADULT_SAVE_ERR =

@@ -53,8 +53,8 @@ vi.mock('../main/fs/projectWatcher', () => ({
   }),
 }));
 
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/toolNotify')>();
+vi.mock('../main/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/core/toolNotify')>();
   return {
     ...actual,
     notifyUI: vi.fn((evt: Record<string, unknown>) => {
@@ -126,8 +126,8 @@ import { acceptChapterCandidate } from '../main/sync/novelProjectRepository';
 import { readChapterSwipes } from '../main/fs/chapterSwipesStore';
 import { isChapterDerivationStale } from '../main/db/chapterDerivationState';
 import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath, revokePath } from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 
 const tempRoots: string[] = [];
 

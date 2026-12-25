@@ -10,7 +10,7 @@ import {
   type HindsightRetractInput,
   type HindsightRetractResult,
 } from '@closure/shared-contracts';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
+import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
 import { reflectMentalModelsInDb } from './reflect';
 import { HindsightLockedConflictError, isSameScopeConflictTarget } from './retain';
 import { normalizePatternSignature } from './selfEvolution';

@@ -2,7 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import { isAdultOnlyAssetCard, type CardSchemaSpec } from '@closure/shared-contracts';
-import { hasAdultRestrictedTextContent, isRestrictedJsonRecord } from './restrictedBlockSanitizer';
+import {
+  hasAdultRestrictedTextContent,
+  isRestrictedJsonRecord,
+} from '../../core/restrictedBlockSanitizer';
 
 export const STORY_SYNC_ADULT_PRUNE_OPTS = {
   stripAuthorOnly: false,

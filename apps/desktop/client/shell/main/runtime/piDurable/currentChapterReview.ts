@@ -20,8 +20,8 @@ import {
   type PiNativeOperationRef,
 } from '@closure/shared-contracts';
 import { chapterBriefSchema } from '@closure/shared-contracts/agent-tools';
-import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../ipc/pathGuard';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../core/pathGuard';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import {
   OPERATION_CALL_KEY_REVISION,
   OPERATION_ORIGIN_REVISION,

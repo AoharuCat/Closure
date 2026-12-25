@@ -3,8 +3,8 @@ import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { isDbOpen } from '../db';
 import { listProjects } from '../db/projectRepository';
-import { getProjectsRoot, isStrictlyInside } from './pathGuard';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import { getProjectsRoot, isStrictlyInside } from '../core/pathGuard';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 
 export function normalizeComparePath(rawPath: string): string {
   const resolved = path.resolve(rawPath.trim());

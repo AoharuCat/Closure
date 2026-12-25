@@ -59,11 +59,11 @@ import {
   buildProjectChapterTrackMap,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { createEmptyProjectDocument, loadProject, onFieldEdited } from '../sync';
 import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
 

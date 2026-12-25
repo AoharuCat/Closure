@@ -71,7 +71,7 @@ import {
 import { saveAtlasArchive, saveAtlasPng } from '../main/atlas/fileIo';
 import type { AtlasFileCapture, AtlasImageDecoder } from '../main/atlas/managedAssets';
 import { registerAssetIpc } from '../main/ipc/assetIpc';
-import { allowPath, allowReadableStaticRoot, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, allowReadableStaticRoot, revokePath } from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
@@ -82,7 +82,7 @@ import {
   registerShowcaseSenderProjectResolver,
   resolveExecutionPolicy,
   resolveSenderWatchedProjectDirSafe,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { registerProjectLifecycleTeardownHook } from '../main/ipc/projectLifecycle';
 import { closeShowcaseSandbox } from '../main/ipc/showcaseSandboxIpc';
 import { registerTaskIpc } from '../main/ipc/taskIpc';

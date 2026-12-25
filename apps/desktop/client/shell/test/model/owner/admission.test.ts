@@ -17,7 +17,7 @@ import {
 } from '../../../main/model/localEmbedding/owner/factory';
 import { createEmbeddingWorkerService } from '../../../main/model/localEmbedding/owner/services';
 import { parseWorkerConfiguration } from '../../../main/model/localEmbedding/owner/services';
-import { createLocalResources } from '../../../main/runtime/localResources';
+import { createLocalResources } from '../../../main/core/localResources';
 
 const hostCalibrated = embeddingRuntimeCatalog()?.checksumCalibrated === true;
 const expectedMissingCode = hostCalibrated ? 'artifact-invalid' : 'unavailable';

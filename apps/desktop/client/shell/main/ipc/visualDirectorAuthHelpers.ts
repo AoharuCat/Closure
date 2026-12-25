@@ -24,7 +24,7 @@ import {
   assertWritableSafePath,
   consumeTransientFileGrant,
   consumeTransientFileGrantForPath,
-} from './pathGuard';
+} from '../core/pathGuard';
 import { assertNotDangerousExecutableFile, isSensitiveImportSource } from './projectFileIpc';
 import {
   assertNotShowcaseSandboxBilling,
@@ -32,8 +32,8 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
-import { isRestrictedAdultRelativePath } from './toolHandlers/restrictedBlockSanitizer';
+} from '../core/showcaseExecutionPolicy';
+import { isRestrictedAdultRelativePath } from '../core/restrictedBlockSanitizer';
 
 export const MAX_VPACK_IMPORT_BYTES = 20 * 1024 * 1024;
 const ALLOWED_VPACK_IMPORT_EXTS = new Set(['.vpack', '.json', '.xlsx']);

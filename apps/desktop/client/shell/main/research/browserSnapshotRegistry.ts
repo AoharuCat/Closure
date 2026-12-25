@@ -8,11 +8,11 @@ import type {
 } from '@closure/shared-contracts/contracts/browser-research';
 import { getMaterialRow, upsertMaterialRow } from '../db/materialIndexer';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { resolveConservativeArtifactRatingScope } from '../ipc/dualTrackShellHelpers';
 import { derivedRelPathFor, materialIdFor } from '../ipc/toolHandlers/materialIngest';
 import {

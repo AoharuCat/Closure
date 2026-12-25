@@ -82,9 +82,9 @@ import { classifyTool } from '../../../agent/src/runtime/toolPolicy';
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import { upsertWorldSubject } from '../main/db/worldStateRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { handleAtlasAgentRead } from '../main/atlas/agentConsumer';
 import {

@@ -159,8 +159,8 @@ import { registerProjectMetaIpc } from '../main/ipc/projectMetaIpc';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import { checkoutBranch, initRepo, registerGitIpc } from '../main/ipc/gitIpc';
 import { registerClosureIndexIpc } from '../main/ipc/closureIndexIpc';
-import { sendWorldChanged } from '../main/ipc/worldNotify';
-import { sendMaterialChanged } from '../main/ipc/materialNotify';
+import { sendWorldChanged } from '../main/core/worldNotify';
+import { sendMaterialChanged } from '../main/core/materialNotify';
 import { sendDeconProgress } from '../main/ipc/deconNotify';
 import { sendCraftDistillProgress } from '../main/ipc/craftDistillNotify';
 import { ArtifactStore } from '../main/model/localEmbedding/artifactStore';
@@ -171,12 +171,12 @@ import {
   initProjectsRoot,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   clearSenderProjectBootstrapGrants,
   hasSenderProjectBootstrapGrant,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { withProjectLock } from '../main/fs/projectWriteLock';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 

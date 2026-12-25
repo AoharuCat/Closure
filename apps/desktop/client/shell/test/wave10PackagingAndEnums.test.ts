@@ -53,7 +53,7 @@ vi.mock('../main/ipc/configIpc', () => ({
   updateModelConfigFromMain: vi.fn(),
   setEmbeddingConfigurationChanged: vi.fn(),
 }));
-vi.mock('../main/runtime/localResources', () => ({ createLocalResources: vi.fn(() => ({})) }));
+vi.mock('../main/core/localResources', () => ({ createLocalResources: vi.fn(() => ({})) }));
 vi.mock('../main/db/registryStateRoot', () => ({
   resolveRegistryStateRoot: () => '/mock-registry-root',
 }));

@@ -32,7 +32,7 @@ import {
   type DomainActionContext,
 } from '../security/domainAction';
 import { createMainProcessInternalEvent } from '../security/guardedIpc';
-import { notifyUI } from './toolNotify';
+import { notifyUI } from '../core/toolNotify';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import {
   HindsightDualTrackViolationError,

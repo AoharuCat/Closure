@@ -60,7 +60,7 @@ import { ensureProject } from '../main/db/projectRepository';
 import { createDeconJob, type DeconJobDeps } from '../main/decon/deconJob';
 import { mergeDeconStyleCard } from '../main/decon/styleExport';
 import { createDeconIpcHandlers, type DeconIpcHandlers } from '../main/ipc/deconIpc';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { withProjectLock } from '../main/fs/projectWriteLock';
 import { composeDerivedText } from '../main/ipc/toolHandlers/materialIngest';
 

@@ -8,7 +8,7 @@ import {
   type SearchConfig,
 } from '@closure/shared-contracts';
 import { getLogger } from '../../logger';
-import { isShowcaseSandboxTarget } from '../showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
 import { netFetch, readTextWithCap, ResearchNetworkError } from '../../research/netFetch';
 import { assertPublicHttpUrl, SsrfBlockedError, urlOrigin } from '../../research/netGuard';
 import { xSourceIdentity as xIdentity, type XPost } from '../../research/searchBoostXPipeline';

@@ -78,7 +78,7 @@ import {
   flushProjectNow,
   stopBackupSchedulerForTest,
 } from '../main/ipc/backupScheduler';
-import { initProjectsRoot } from '../main/ipc/pathGuard';
+import { initProjectsRoot } from '../main/core/pathGuard';
 import { withProjectLock } from '../main/fs/projectWriteLock';
 
 // 注册 gitIpc 全量 handler（真身——捕获 ipcMain.handle 注册记录供 getHandler 取用）。

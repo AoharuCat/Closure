@@ -91,8 +91,8 @@ import {
   captureVectorGenerationInputs,
   type VectorGenerationAdmission,
 } from '../../main/db/vectorRebuild';
-import { createLocalResources } from '../../main/runtime/localResources';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { createLocalResources } from '../../main/core/localResources';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { boot, fixture, mainFrame, readDb } from './globalMaterialOwnerFixture';
 
 const sha = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');

@@ -12,7 +12,7 @@ import {
 } from '@closure/shared-contracts/contracts/media-evidence';
 import { type SubtitleCue, type SubtitleFormat } from '@closure/shared-contracts';
 import { joinSubtitleCues } from '@closure/shared-contracts/server';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 
 export function mediaDigest(value: string | Buffer): string {
   return 'sha256:' + createHash('sha256').update(value).digest('hex');

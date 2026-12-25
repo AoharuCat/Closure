@@ -4,7 +4,7 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { lstat, mkdir, mkdtemp, readFile, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { isMacosSystemRootSymlinkAlias, normalizeScopePathForCompare } from '../platform/macosPath';
 import type { MineruLeaseProviderOptions } from '../research/mineruLeaseProvider';
 import { MINERU_SUPPORTED_LOCAL_VERSIONS } from '../research/mineruProtocol';

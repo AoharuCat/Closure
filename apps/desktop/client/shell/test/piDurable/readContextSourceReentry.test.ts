@@ -33,7 +33,7 @@ import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativ
 import { captureNativeSourceBasis } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { closeDb } from '../../main/db';
 const deferred = () => {
   let resolve!: () => void;

@@ -83,12 +83,7 @@ type Fault =
   | 'generation-fallback'
   | 'epoch-after-summary';
 type Manual =
-  | boolean
-  | 'unknown'
-  | 'missing-row'
-  | 'wrong-project'
-  | 'wrong-request'
-  | 'wrong-marker';
+  boolean | 'unknown' | 'missing-row' | 'wrong-project' | 'wrong-request' | 'wrong-marker';
 function read<T>(root: string, sql: string, ...args: unknown[]): T[] {
   const db = new Database(join(root, WORKSPACE_DIRECTORY_NAME, 'runtime', 'pi-durable.sqlite'), {
     readonly: true,

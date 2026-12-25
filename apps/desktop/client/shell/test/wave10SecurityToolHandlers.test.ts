@@ -23,9 +23,9 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => {
 });
 
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { SHOWCASE_SANDBOX_SUBDIR } from '../main/ipc/showcaseExecutionPolicy';
+import { workbenchEffectTargets } from '../main/core/workbenchEffects';
+import { allowPath, revokePath } from '../main/core/pathGuard';
+import { SHOWCASE_SANDBOX_SUBDIR } from '../main/core/showcaseExecutionPolicy';
 import {
   buildUrlCacheKey,
   getResearchCacheEntry,

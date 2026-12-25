@@ -38,10 +38,13 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
 import { commitPreparedFieldEdit, preflightAndApplyFieldPatches } from './nativeCreativeFieldApply';
-import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from './restrictedBlockSanitizer';
+import {
+  isRestrictedJsonRecord,
+  pruneRestrictedJsonValue,
+} from '../../core/restrictedBlockSanitizer';
 import { pruneNarrativeTimeForDroppedNodes } from './sceneGraphNarrativePrune';
 import {
   assertNativeChapterSourceCurrent,

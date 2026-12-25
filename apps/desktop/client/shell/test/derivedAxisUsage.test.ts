@@ -67,7 +67,7 @@ import {
   readDerivedAxisUsage,
   type DerivedAxisUsageNativePorts,
 } from '../main/db/derivedAxisUsage';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../main/runtime/piDurable/sourceUpdateActions';
 import {
@@ -75,7 +75,7 @@ import {
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
 import { rmBestEffort } from './rmBestEffort';
 
 const hosts: ClosureDialogueHost[] = [];

@@ -14,7 +14,7 @@ import { validateVector } from '../db/vectorStore';
 import { resolveModel } from '../ipc/modelGatewayIpc';
 import { activeEmbeddingAllowed, assertEmbeddingLoadAllowed } from './embeddingLocalOnlyGuard';
 import { getLogger } from '../logger';
-import type { LocalResources } from '../runtime/localResources';
+import type { LocalResources } from '../core/localResources';
 import {
   createRemoteEmbeddingProvider,
   REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS,

@@ -25,7 +25,7 @@ import {
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { getVisualAsset } from '../db/visualRegistryRepository';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import {
   assertOutputFormatMatchesMagic,
   detectImageFormatFromMagic,

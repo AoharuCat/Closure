@@ -25,8 +25,8 @@ import type {
   AuthorSessionPendingResult,
 } from '@closure/shared-contracts';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { authorizedNativeProject } from './nativeProjectAuthority';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import { authorizedNativeProject } from '../core/nativeProjectAuthority';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
 import { readAuthorSessionPresentation } from '../runtime/researchAuthor/authorSessionPresentation';
 

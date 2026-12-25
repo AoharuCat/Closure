@@ -47,11 +47,11 @@ import {
   allowWritableProjectRoot,
   revokePath,
   revokeWritableProjectRoot,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   isShowcaseSandboxReadonlyError,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { nativeChapterWorldSource } from '../main/runtime/nativeChapterSourceReceipt';
 import {
   FOCUSED_REPAIR_MAX_CONTEXT_PATCHES,

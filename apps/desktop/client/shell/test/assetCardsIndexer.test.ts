@@ -50,8 +50,8 @@ import {
   VECTOR_POLICIES,
 } from '../main/db/vectorIntegration';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
-import { allowPath } from '../main/ipc/pathGuard';
+import { createLocalResources } from '../main/core/localResources';
+import { allowPath } from '../main/core/pathGuard';
 
 // better-sqlite3 is a native addon rebuilt against Electron's ABI; under plain-Node
 // vitest its ABI may not match, so the SQL integration suite skips (same gate as

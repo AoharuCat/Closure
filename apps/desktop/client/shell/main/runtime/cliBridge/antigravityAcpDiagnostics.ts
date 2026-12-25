@@ -6,7 +6,7 @@ import {
   formatModelAdmissionErrorCode,
   isAllowedModelAdmissionReason,
   isSafeModelAdmissionErrorCode,
-} from '../piDurable/modelAdmissionCodes';
+} from '../../core/modelAdmissionCodes';
 
 export interface SafeCliErrorLogFields {
   readonly errorCode: string;

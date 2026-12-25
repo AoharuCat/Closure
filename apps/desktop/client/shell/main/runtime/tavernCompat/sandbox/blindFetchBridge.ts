@@ -1,4 +1,4 @@
-import { ShowcaseSandboxReadonlyError } from '../../../ipc/showcaseExecutionPolicy';
+import { ShowcaseSandboxReadonlyError } from '../../../core/showcaseExecutionPolicy';
 import { assertNoSecretLeakInDto } from '../../../security/strictSecretVault';
 import {
   applyL2ChatToProtocolBody,

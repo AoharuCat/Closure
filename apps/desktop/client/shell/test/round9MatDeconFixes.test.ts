@@ -95,8 +95,8 @@ import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { getGlobalMaterialsRoot, upsertMaterialRow } from '../main/db/materialIndexer';
 import { upsertDeconJob, upsertDeconProduct, upsertDeconReport } from '../main/db/closure-decon';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath, revokePath } from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import {
   loadProjectDocuments,
   resolveProjectDocument,

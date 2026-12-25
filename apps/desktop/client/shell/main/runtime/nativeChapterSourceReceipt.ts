@@ -11,12 +11,28 @@ import { closeSync, openSync, readSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import {
-  readNativeProjectDocumentCached,
-  readNativeProjectDocumentFresh,
-} from './nativeProjectDocumentCache';
+  NativeChapterSourceReceiptError,
+  readNativeChapterProjectDocument,
+  readNativeChapterProjectDocumentWithSha,
+  readNativeChapterProjectDocumentWithShaReadonly,
+  type NativeChapterProjectDocumentRead,
+} from '../fs/nativeProjectDocument';
+export {
+  NativeChapterSourceReceiptError,
+  readNativeChapterProjectDocument,
+  readNativeChapterProjectDocumentWithSha,
+  readNativeChapterProjectDocumentWithShaReadonly,
+  type NativeChapterProjectDocumentRead,
+};
+import {
+  creativeSourceSchema,
+  observeNativeChapterCreativeSource,
+  observeCreativeFieldBaseline,
+  OVERVIEW_META_KEYS,
+} from '../core/creativeFieldBaseline';
+export { observeNativeChapterCreativeSource };
 import {
   sha256,
-  creativeSourceSchema,
   nativeChapterSourceMutationSchema,
   nativeChapterSourceTargetIdentity,
   type NativeChapterCreativeSource,
@@ -33,18 +49,11 @@ export {
 import { getProject } from '../db/projectRepository';
 import { readWorldSourceProjection, type WorldSourceProjection } from '../db/worldStateRepository';
 import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
-import { assertWithinProject } from '../ipc/pathGuard';
-import {
-  observeCreativeFieldBaseline,
-  OVERVIEW_META_KEYS,
-} from './researchAuthor/authorApplicationState';
-import {
-  captureNativeSettingSources,
-  readNativeConsumedFile,
-  nativeConsumedFileStateSchema,
-} from './nativeConsumedFiles';
+import { assertWithinProject } from '../core/pathGuard';
+import { readNativeConsumedFile, nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
+import { captureNativeSettingSources } from '../db/settingMdConsumedSources';
 import { qualifyAuthorProfileTarget } from './researchAuthor/authorProfileScope';
-import { canonicalJsonHash } from './storeRuntimeCore';
+import { canonicalJsonHash } from '../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from './piDurable/sqliteAdapter';
 /** Main-only transport from the actual native callback; renderer metadata cannot supply it. */
 export async function assertNativeChapterSourceCurrent(projectPath: string) {
@@ -58,7 +67,7 @@ export async function assertNativeChapterSourceCurrent(projectPath: string) {
   return current;
 }
 const hashSourceFact = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));
-export { nativeConsumedFileStateSchema } from './nativeConsumedFiles';
+export { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
 export interface NativeProjectDocumentTransition {
   readonly before: NativeChapterProjectDocumentRead;
   readonly after: NativeChapterProjectDocumentRead;
@@ -78,16 +87,6 @@ function documentTarget(
     before: transition.before.source,
     after: transition.after.source,
   };
-}
-
-export function observeNativeChapterCreativeSource(
-  doc: Record<string, unknown>,
-  field: string,
-): NativeChapterCreativeSource {
-  const observed = observeCreativeFieldBaseline(doc, field);
-  if (observed === undefined) throw new Error('native-chapter-source-field-unsupported');
-  const key = field === 'outline' ? 'outline_v2' : field;
-  return creativeSourceSchema.parse({ ...observed, present: Object.hasOwn(doc, key) });
 }
 
 export function nativeChapterWorldSource(projection: WorldSourceProjection): {
@@ -270,8 +269,7 @@ export interface NativeChapterSourceReadReceipt {
   readonly delivered: { readonly sha256: string; readonly bytes: number };
 }
 export type NativeChapterSourceReceipt =
-  | NativeChapterSourceMutationReceipt
-  | NativeChapterSourceReadReceipt;
+  NativeChapterSourceMutationReceipt | NativeChapterSourceReadReceipt;
 
 export interface NativeChapterSourceOccurrenceRow {
   readonly occurrence_key: string;
@@ -397,13 +395,6 @@ const readReceiptSchema = receiptSchema
     delivered: z.object({ sha256, bytes: z.number().int().nonnegative() }).strict(),
   })
   .strict();
-
-export class NativeChapterSourceReceiptError extends Error {
-  constructor(readonly code: string) {
-    super(code);
-    this.name = 'NativeChapterSourceReceiptError';
-  }
-}
 
 /** The host supplies already-qualified native family IDs and rechecks each actual producer in this transaction. */
 export function readNativeChapterSourceReceiptsInTx(
@@ -730,34 +721,6 @@ function readSourceFile(projectPath: string, relativePath: string): Buffer {
   }
 }
 const bytesHash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-
-export function readNativeChapterProjectDocument(projectPath: string): Record<string, unknown> {
-  return readNativeChapterProjectDocumentWithSha(projectPath).doc;
-}
-
-export interface NativeChapterProjectDocumentRead {
-  readonly doc: Record<string, unknown>;
-  readonly source: PiNativeConsumedFileState;
-  /**
-   * 同一次读取的原始字节 SHA-256（含 BOM 的全量 read 字节——与观察账 project-document
-   * contentHash 同钟）。单读变体的存在理由（root 2026-10-21 producer-proof）：解析出的
-   * doc 与内容指纹不得来自两次独立读——外改窗口内 version A + bytes B 会铸成假身份。
-   */
-  readonly sha256: string;
-}
-
-const readProjectDoc = (p: string, cached: boolean): NativeChapterProjectDocumentRead => {
-  try {
-    return cached ? readNativeProjectDocumentCached(p) : readNativeProjectDocumentFresh(p);
-  } catch {
-    throw new NativeChapterSourceReceiptError('native-chapter-source-project-unreadable');
-  }
-};
-/** 单读变体：一次有界读同时产出解析 doc 与原始字节指纹（doc/指纹同源，无 TOCTOU 窗口）。 */
-export const readNativeChapterProjectDocumentWithSha = (p: string) => readProjectDoc(p, false);
-/** 只读缓存变体：stat+dirIno+nlink=1+非符号链接+100ms racy-write 保护 + 深冻结 LRU。 */
-export const readNativeChapterProjectDocumentWithShaReadonly = (p: string) =>
-  readProjectDoc(p, true);
 
 export function nativeChapterCandidateMutation(transition: {
   readonly chapterId: string;

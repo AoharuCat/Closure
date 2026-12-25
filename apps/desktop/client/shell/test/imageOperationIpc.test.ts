@@ -28,7 +28,7 @@ import { WORKSPACE_DIRECTORY_NAME } from '../../../../../packages/shared-contrac
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { ensureProject } from '../main/db/projectRepository';
 import { closeDb } from '../main/db';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { isProjectLockHeld } from '../main/fs/projectWriteLock';
 import { observeSourceLive } from '../main/fs/sourceObserver';
 import {
@@ -86,7 +86,7 @@ vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectDir: () => h.root,
   getSenderWatchedProjectAssociation: () => h.association,
 }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));

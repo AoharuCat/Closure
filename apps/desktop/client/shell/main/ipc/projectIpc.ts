@@ -25,12 +25,34 @@ import {
   onProjectDeepWorkDrained,
 } from '../runtime/deepInquiry/multiOpenConcurrency';
 import {
+  addWatchedProjectDir,
+  clearAllLiveWatchedProjectAssociations,
+  clearLiveWatchedProjectAssociationsMatching,
+  clearWatchedProjectDirs,
+  deleteSenderWatchedProjectRegistration,
+  deleteWatchedProjectDir,
+  getSenderWatchedProjectAssociation,
+  getSenderWatchedProjectDir,
+  getSenderWatchedProjectRegistration,
+  getSenderWatchedProjectRegistrationIdentity,
+  hasWatchedProjectDirWithKey,
+  listWatchedProjectDirs,
+  registerWatchedProjectSender,
+  type SenderWatchedProjectAssociation,
+} from '../core/watchedProjectRegistry';
+export {
+  getSenderWatchedProjectAssociation,
+  getSenderWatchedProjectDir,
+  getSenderWatchedProjectRegistrationIdentity,
+  type SenderWatchedProjectAssociation,
+};
+import {
   allowPath,
   assertSafePath,
   assertWritableSafePath,
   getProjectsRoot,
   issueTransientFileGrant,
-} from './pathGuard';
+} from '../core/pathGuard';
 import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
 import { registerGuardedIpc } from '../security/guardedIpc';
 import {
@@ -39,7 +61,7 @@ import {
   clearSenderProjectBootstrapGrants,
   grantSenderProjectBootstrapDir,
   isShowcaseSandboxTarget,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { watchProject, unwatchProject, unwatchProjectForPath } from '../fs/projectWatcher';
 import { observeSourceLive } from '../fs/sourceObserver';
 import {
@@ -63,7 +85,7 @@ import {
   stopProjectMaterialWatcherForPath,
 } from '../db/materialWatcher';
 import { closeProjectSqliteDatabase } from '../db/projectDatabase';
-import { notifyProjectQuarantined } from './toolNotify';
+import { notifyProjectQuarantined } from '../core/toolNotify';
 import { observeOperation } from '../observability/events';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
@@ -135,87 +157,12 @@ const logger = getLogger();
  * CR-8 改 Set：project:watch 连续两次（切换未先 unwatch / 重复 watch）不再覆写丢前项目锚
  * ——unwatch 消费全部并清，级联取消面不因覆写漏项目。
  */
-const watchedProjectDirs = new Set<string>();
 /** Migration never substitutes best-effort unwatch for strict quiescence. */
 export function assertIdentityMigrationProjectUnwatched(projectPath: string): void {
-  for (const watched of watchedProjectDirs) {
+  for (const watched of listWatchedProjectDirs()) {
     if (projectWriteKey(watched) === projectWriteKey(projectPath))
       throw new Error('identity-migration-project-still-watched');
   }
-}
-
-/**
- * MR-3 D5 admission-intake G1（root）：watch 登记的**注册 sender** 面——
- * `project:watch` 的 Electron sender 身份（`event.sender.id`，宿主指派的 WebContents
- * id，renderer 不可自报/伪造）→ 其登记的项目目录。消费方（renderer one-shot /
- * storySync 的 trusted host context）据此绑定「请求方 sender ↔ 项目」——全局唯一
- * watched project 不再作为关联证明（另一个窗口/未开项目的 renderer 不能蹭它）。
- * Live eligibility follows watchedProjectDirs; registration identity survives unwatch.
- * sender 销毁（窗口关闭
- * 未 unwatch）即弃自己的登记。同一 sender 连续 watch（切换未先 unwatch）后者覆盖
- * 前者——sender 级与 CR-8 Set 语义一致。
- */
-/** Main-only live watch identity. A repeated watch always creates a new object. */
-export interface SenderWatchedProjectAssociation {
-  readonly projectDir: string;
-  readonly sender: IpcMainInvokeEvent['sender'];
-}
-interface SenderWatchedProjectRegistration {
-  readonly identity: SenderWatchedProjectAssociation;
-  liveAssociation: SenderWatchedProjectAssociation | undefined;
-}
-const watchedProjectSenders = new Map<number, SenderWatchedProjectRegistration>();
-/** CR-wave-b-9: attach at most one `destroyed` cleanup listener per live `(webContents.id, sender)` instance. */
-const watchedSenderDestroyBound = new Map<number, IpcMainInvokeEvent['sender']>();
-
-function registerWatchedProjectSender(
-  sender: IpcMainInvokeEvent['sender'],
-  senderId: number,
-  projectDir: string,
-): SenderWatchedProjectRegistration {
-  clearSenderProjectBootstrapGrants(senderId);
-  const association = Object.freeze({ projectDir, sender });
-  const registration: SenderWatchedProjectRegistration = {
-    identity: association,
-    liveAssociation: association,
-  };
-  watchedProjectSenders.set(senderId, registration);
-  if (typeof sender.once === 'function' && watchedSenderDestroyBound.get(senderId) !== sender) {
-    watchedSenderDestroyBound.set(senderId, sender);
-    sender.once('destroyed', () => {
-      clearSenderProjectBootstrapGrants(senderId);
-      if (watchedSenderDestroyBound.get(senderId) === sender)
-        watchedSenderDestroyBound.delete(senderId);
-      if (watchedProjectSenders.get(senderId)?.identity.sender === sender)
-        watchedProjectSenders.delete(senderId);
-    });
-  }
-  return registration;
-}
-
-/** Return the same live object so callers can detect replacement, including A → B → A. */
-export function getSenderWatchedProjectAssociation(
-  senderId: number,
-): SenderWatchedProjectAssociation | undefined {
-  const association = watchedProjectSenders.get(senderId)?.liveAssociation;
-  return association !== undefined && watchedProjectDirs.has(association.projectDir)
-    ? association
-    : undefined;
-}
-
-/** Opaque registration identity, including inactive registrations. Not live authority. */
-export function getSenderWatchedProjectRegistrationIdentity(senderId: number): object | undefined {
-  return watchedProjectSenders.get(senderId)?.identity;
-}
-
-/**
- * MR-3 D5 admission-intake G1：该 sender 是否持有**在世** watch 登记——返回其登记的
- * 项目目录，且该目录必须仍在 watchedProjectDirs 内（一致窗：登记后目录被消费即失效）。
- * 未登记/已失效 ⇒ undefined = 无 trusted sender/project 关联（native 门下的消费方
- * typed 拒绝，不静默落 paid legacy）。
- */
-export function getSenderWatchedProjectDir(senderId: number): string | undefined {
-  return getSenderWatchedProjectAssociation(senderId)?.projectDir;
 }
 
 /** C4.2 CR-7：关闭兜底 flush 的等待预算（mirror AUTO_BACKUP_QUIT_FLUSH_BUDGET_MS 量级）——
@@ -255,11 +202,7 @@ export function setUnwatchProjectRunChecker(fn: ProjectLeaderRunChecker | null |
 }
 
 function isProjectCurrentlyWatched(projectPath: string): boolean {
-  const key = projectWriteKey(projectPath);
-  for (const watched of watchedProjectDirs) {
-    if (projectWriteKey(watched) === key) return true;
-  }
-  return false;
+  return hasWatchedProjectDirWithKey(projectPath);
 }
 
 async function drainDeepInquiryForProject(projectPath: string, label: string): Promise<void> {
@@ -417,23 +360,16 @@ async function teardownWatchedProjectForLifecycle(
   cancelProjectOpenSession(projectPath, `lifecycle-${mode}`);
   projectWatchGenerations.set(targetKey, (projectWatchGenerations.get(targetKey) ?? 0) + 1);
 
-  for (const watchedDir of [...watchedProjectDirs]) {
+  for (const watchedDir of listWatchedProjectDirs()) {
     if (!isSameOrInsideWatchedPath(watchedDir, projectPath)) continue;
     const watchedKey = projectWriteKey(watchedDir);
     if (watchedKey !== targetKey) {
       projectWatchGenerations.set(watchedKey, (projectWatchGenerations.get(watchedKey) ?? 0) + 1);
     }
-    watchedProjectDirs.delete(watchedDir);
+    deleteWatchedProjectDir(watchedDir);
   }
 
-  for (const registration of watchedProjectSenders.values()) {
-    if (
-      registration.liveAssociation &&
-      isSameOrInsideWatchedPath(registration.liveAssociation.projectDir, projectPath)
-    ) {
-      registration.liveAssociation = undefined;
-    }
-  }
+  clearLiveWatchedProjectAssociationsMatching((dir) => isSameOrInsideWatchedPath(dir, projectPath));
 
   if (mode === 'delete') {
     const cancelled = cancelBgTasksForProject(projectPath);
@@ -942,7 +878,7 @@ async function bindWatchedProjectAndWatchers(
 
   watchProject(projectDir);
   observeOperation('open', 'succeeded');
-  watchedProjectDirs.add(projectDir);
+  addWatchedProjectDir(projectDir);
   const senderId = event?.sender?.id;
   let registration:
     | {
@@ -961,13 +897,9 @@ async function bindWatchedProjectAndWatchers(
   }
   const resolvedId = getProject(path.resolve(projectDir))?.projectId ?? '';
   if (isBindCancelled()) {
-    watchedProjectDirs.delete(projectDir);
-    if (
-      registration &&
-      typeof senderId === 'number' &&
-      watchedProjectSenders.get(senderId) === registration
-    ) {
-      watchedProjectSenders.delete(senderId);
+    deleteWatchedProjectDir(projectDir);
+    if (registration && typeof senderId === 'number') {
+      deleteSenderWatchedProjectRegistration(senderId, registration);
     }
     unwatchProjectForPath(projectDir);
     return '';
@@ -982,13 +914,9 @@ async function bindWatchedProjectAndWatchers(
     startChapterChunkWatcher(projectDir);
     startProjectMaterialWatcher(projectDir);
     if (isBindCancelled()) {
-      watchedProjectDirs.delete(projectDir);
-      if (
-        registration &&
-        typeof senderId === 'number' &&
-        watchedProjectSenders.get(senderId) === registration
-      ) {
-        watchedProjectSenders.delete(senderId);
+      deleteWatchedProjectDir(projectDir);
+      if (registration && typeof senderId === 'number') {
+        deleteSenderWatchedProjectRegistration(senderId, registration);
       }
       unwatchProjectForPath(projectDir);
       void stopAssetCardsWatcherForPath(projectDir);
@@ -1169,7 +1097,7 @@ export function registerProjectIpc() {
         storedChapters.length,
       );
       if (isCancelledOrDestroyed()) {
-        watchedProjectDirs.delete(projectDirInput);
+        deleteWatchedProjectDir(projectDirInput);
         unwatchProjectForPath(projectDirInput);
         void stopAssetCardsWatcherForPath(projectDirInput);
         void stopSettingMdWatcherForPath(projectDirInput);
@@ -1529,10 +1457,10 @@ export function registerProjectIpc() {
       assertSafePath(projectDir);
       const senderIdAtStart = (event as IpcMainInvokeEvent | undefined)?.sender?.id;
       if (typeof senderIdAtStart === 'number' && Number.isSafeInteger(senderIdAtStart)) {
-        const prev = watchedProjectSenders.get(senderIdAtStart);
+        const prev = getSenderWatchedProjectRegistration(senderIdAtStart);
         if (prev) {
           prev.liveAssociation = undefined;
-          watchedProjectSenders.delete(senderIdAtStart);
+          deleteSenderWatchedProjectRegistration(senderIdAtStart);
         }
       }
       const watchKey = projectWriteKey(projectDir);
@@ -1558,7 +1486,7 @@ export function registerProjectIpc() {
       if (isWatchCancelled()) return;
       watchProject(projectDir);
       observeOperation('open', 'succeeded');
-      watchedProjectDirs.add(projectDir);
+      addWatchedProjectDir(projectDir);
       const senderId = (event as IpcMainInvokeEvent | undefined)?.sender?.id;
       if (
         typeof senderId === 'number' &&
@@ -1611,10 +1539,8 @@ export function registerProjectIpc() {
         );
       }
       // 先停目录 watcher 并清理活跃 sender 关联，再排空 DerivedIndexBus 并关闭 SQLite（与 projectLifecycle.ts:169-205 对齐）。
-      const dirsToUnwatch = [...watchedProjectDirs];
-      watchedProjectDirs.clear();
-      for (const registration of watchedProjectSenders.values())
-        registration.liveAssociation = undefined;
+      const dirsToUnwatch = clearWatchedProjectDirs();
+      clearAllLiveWatchedProjectAssociations();
       try {
         unwatchProject();
       } catch (err) {

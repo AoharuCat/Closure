@@ -16,7 +16,7 @@ import {
   type HindsightScope,
   type HindsightSource,
 } from '@closure/shared-contracts';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
+import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
 import {
   acquireGlobalHindsightDbForRead,
   computeSummaryLabel,

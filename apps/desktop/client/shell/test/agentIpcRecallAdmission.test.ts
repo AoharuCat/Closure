@@ -59,14 +59,14 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   prepareOrdinaryAuthorRunPlan: f.plan,
   readSessionPresentationHistory: vi.fn(),
 }));
-vi.mock('../main/ipc/nativeProjectAuthority', () => ({
+vi.mock('../main/core/nativeProjectAuthority', () => ({
   captureAuthorizedNativeProject: () => ({ assertCurrent: f.assertCurrent }),
 }));
 vi.mock('../main/ipc/workbenchRecallService', () => ({
   workbenchRecallService: { attachments: f.validate },
 }));
 import { registerAgentIpc, getProjectActiveRuns } from '../main/ipc/agentIpc';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 registerAgentIpc(() => ({ webContents: { send: f.send } }) as unknown as BrowserWindow);
 beforeEach(() => {
   vi.clearAllMocks();

@@ -8,7 +8,7 @@ import { isPlainObject } from '../piDurable/runBudget';
 import { parseNativeLiveToolOccurrence } from '../piDurable/nativeOriginalRequestWitness';
 import { OPERATION_ORIGIN_REVISION, OPERATION_REVISION } from '../piDurable/nativeOperation';
 import { PREPARATION_ORIGIN_MEMO } from '../piDurable/nativePreparationWitness';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { nativeEnvelopeHash } from './nativeToolProposal';
 
 export type AuthorPresentationReader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;

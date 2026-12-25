@@ -80,7 +80,7 @@ import { closeDb, getDb } from '../../main/db';
 import { ensureProject } from '../../main/db/projectRepository';
 import { listLatestArcSummaries } from '../../main/db/arcSummaryRepository';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
 import {
   captureNativeManualChapterAction,

@@ -149,7 +149,7 @@ import {
 import { handleToolExecute } from '../../../main/ipc/toolExecution';
 import { registerClosureChainIpc } from '../../../main/ipc/closureChainIpc';
 import { closeDialogueHostsForProject } from '../../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath } from '../../../main/ipc/pathGuard';
+import { allowPath } from '../../../main/core/pathGuard';
 import {
   PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
   withPreWriteReadyProtagonist,

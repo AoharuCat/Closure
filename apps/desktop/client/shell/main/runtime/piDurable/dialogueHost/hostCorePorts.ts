@@ -149,7 +149,7 @@ import { readTurnControls, stagePendingPiBlobs } from '../piBlobStore';
 import { readNativeOrdinarySource } from '../nativeOrdinarySource';
 import { nativeSourceHash } from '../nativeOperationTool';
 import { createNativeChapterSourceValidator } from '../../nativeChapterSourceReceipt';
-import { canonicalJsonHash } from '../../storeRuntimeCore';
+import { canonicalJsonHash } from '../../../core/storeRuntimeCore';
 import { isNeverAdmittedOperationMap } from '../nativeEmptyOperationMap';
 import type { PiRunBudgetBindingBlock } from '@closure/shared-contracts';
 import {

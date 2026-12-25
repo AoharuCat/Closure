@@ -63,7 +63,7 @@ import {
   clearVolumeCaseSensitivityCacheForTest,
   normalizeScopePathForCompare,
 } from '../main/platform/macosPath';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 
 function withMockedPlatform<T>(platform: NodeJS.Platform, fn: () => T): T {
   const originalDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');

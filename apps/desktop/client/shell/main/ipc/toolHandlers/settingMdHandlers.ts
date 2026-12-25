@@ -19,8 +19,8 @@ import {
   describeGuardedSettingMdFailure,
   findForbiddenUpdateMetaKey,
 } from './settingMdSurgicalGuardBridge';
-import { isSafePath } from '../pathGuard';
-import { resolveProjectEffectiveRatingTrack } from '../showcaseExecutionPolicy';
+import { isSafePath } from '../../core/pathGuard';
+import { resolveProjectEffectiveRatingTrack } from '../../core/showcaseExecutionPolicy';
 import { getDb } from '../../db/index';
 import { getProject, listProjects } from '../../db/projectRepository';
 import {
@@ -29,151 +29,35 @@ import {
   hasRestrictedFrontmatterDocument,
   isProjectFileAdultRestricted,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import { getLogger } from '../../logger';
 import { listSettingMdFiles } from '../../db/settingMdPaths';
+import {
+  isSafeSettingSlug,
+  pickConflictFreeSettingSlug,
+  registerSettingMdListFilesFn,
+  resolveSettingMdTarget,
+  slugifySettingDoc,
+} from '../../core/settingSlug';
+export {
+  isSafeSettingSlug,
+  pickConflictFreeSettingSlug,
+  resolveSettingMdTarget,
+  slugifySettingDoc,
+};
+registerSettingMdListFilesFn(listSettingMdFiles);
 import { reindexSettingMd } from '../../db/settingMdIndexer';
 import type { ToolHandler } from './types';
-import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { nativeSettingFileMutation } from '../../runtime/nativeChapterSourceReceipt';
 import { applyNativeFormalSource } from './nativeFormalSourceApply';
 import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
 import { snapshotToLocalHistory } from '../../fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
-import { notifyUI } from '../toolNotify';
+import { notifyUI } from '../../core/toolNotify';
 import { confirmProjectWritingStyleSync } from './styleConfirmationSync';
 import type { DocSummaryNativeContext } from '../../db/docSummaryNativeRoute';
-
-/** Slug length cap (Windows MAX_PATH headroom for <project>/settings/<slug>.md). */
-const SETTING_SLUG_MAX_LEN = 80;
-
-/** Max -2/-3/… conflict suffix attempts before falling back to a timestamped slug. */
-const MAX_CONFLICT_ATTEMPTS = 100;
-
-/** Windows reserved device names — a bare reserved slug would fail/unlink weirdly on win32. */
-const WINDOWS_RESERVED = new Set([
-  'con',
-  'prn',
-  'aux',
-  'nul',
-  'com1',
-  'com2',
-  'com3',
-  'com4',
-  'com5',
-  'com6',
-  'com7',
-  'com8',
-  'com9',
-  'lpt1',
-  'lpt2',
-  'lpt3',
-  'lpt4',
-  'lpt5',
-  'lpt6',
-  'lpt7',
-  'lpt8',
-  'lpt9',
-]);
-
-/**
- * Strict whitelist slugify for DERIVED slugs (title → filename): ASCII letters
- * / digits / `_` / `-` + CJK unified ideographs. Everything else collapses to
- * '-' so no path separator / traversal can survive (mirror slugifyCraftDoc,
- * Story 3.6 lesson). Empty result falls back to 'untitled'; Windows reserved
- * names get a suffix.
- */
-export function slugifySettingDoc(input: string): string {
-  const stem = input.replace(/\.md$/i, '');
-  let slug = stem
-    .replace(/[^\w一-鿿-]+/g, '-')
-    .replace(/-{2,}/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, SETTING_SLUG_MAX_LEN)
-    .replace(/^-+|-+$/g, '');
-  if (!slug) slug = 'untitled';
-  if (WINDOWS_RESERVED.has(slug.toLowerCase())) slug = `${slug}-doc`;
-  return slug;
-}
-
-/**
- * Validate an EXPLICIT settingId against the safe charset (reject, never
- * mangle — a mangled id would silently miss the existing target doc). Blocks
- * path separators, traversal ('..'), control chars + NUL (Story 3.6 lesson),
- * leading dots (hidden files), Windows reserved names, over-length slugs.
- */
-export function isSafeSettingSlug(input: string): boolean {
-  const s = input.trim();
-  if (!s || s.length > SETTING_SLUG_MAX_LEN) return false;
-  if (s !== input) return false; // surrounding whitespace → let the caller trim + retry
-  if (s.startsWith('.')) return false;
-  if (s.includes('..')) return false;
-  // Control chars + NUL (Story 3.6 lesson). Code-point loop, not a regex with unicode
-  // escapes (a literal NUL byte in source makes git treat the file as binary).
-  for (const ch of s) {
-    const code = ch.codePointAt(0) ?? 0;
-    if (code <= 0x1f || code === 0x7f) return false;
-  }
-  if (WINDOWS_RESERVED.has(s.toLowerCase())) return false;
-  // CR-08-16-013：'.' 不在白名单——派生 slugify 把 '.' 折成 '-'（slugifySettingDoc），显式 id 若
-  // 放行 '.' 同一 settingId 会经两路径落到不同文件（magic.system.md vs magic-system.md），身份空间
-  // 分叉。两处字符集保持一致（注释「same safe charset」如今为真）。
-  return /^[\w一-鿿][\w一-鿿-]*$/.test(s);
-}
-
-/**
- * Pick a conflict-free slug for create_file (never overwrite — mirror
- * pickConflictFreeSlug two faces): (a) same settingId anywhere under
- * settings/ (listSettingMdFiles resolves frontmatter ids + subfolders — a
- * same-id doc in settings/magic/ would shadow the new flat file), (b) an
- * existing file at the target path (catches unparseable docs the scan
- * skipped). Suffix -2/-3/… up to MAX, then a timestamped fallback.
- */
-export function pickConflictFreeSettingSlug(projectDir: string, baseSlug: string): string {
-  let existingIds: Set<string>;
-  try {
-    existingIds = new Set(listSettingMdFiles(projectDir).map((f) => f.settingId));
-  } catch (err) {
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), projectDir },
-      '[setting_md] settings scan failed — falling back to file-existence conflict check',
-    );
-    existingIds = new Set();
-  }
-  const settingsDir = path.join(projectDir, 'settings');
-  const taken = (slug: string): boolean =>
-    existingIds.has(slug) || existsSync(path.join(settingsDir, `${slug}.md`));
-  if (!taken(baseSlug)) return baseSlug;
-  for (let n = 2; n <= MAX_CONFLICT_ATTEMPTS; n += 1) {
-    const candidate = `${baseSlug}-${n}`;
-    if (!taken(candidate)) return candidate;
-  }
-  return `${baseSlug}-${Date.now()}`;
-}
-
-/** Same concrete target algorithm for the native grant boundary and held-lock writer. */
-export function resolveSettingMdTarget(
-  projectDir: string,
-  params: Record<string, unknown>,
-): string {
-  const parsed = settingMdUpdateRequestSchema.parse(params);
-  if (parsed.settingId !== undefined) {
-    if (!isSafeSettingSlug(parsed.settingId)) throw new Error('workbench-setting-id-invalid');
-    const expectedPath = path.resolve(projectDir, 'settings', `${parsed.settingId}.md`);
-    if (
-      listSettingMdFiles(projectDir).some(
-        (file) =>
-          file.settingId === parsed.settingId && path.resolve(file.filePath) !== expectedPath,
-      )
-    )
-      throw new Error('workbench-setting-id-path-conflict');
-    return parsed.settingId;
-  }
-  const create = parsed.actions.find((action) => action.op === 'create_file');
-  if (!create || create.op !== 'create_file') throw new Error('workbench-setting-target-required');
-  return pickConflictFreeSettingSlug(projectDir, slugifySettingDoc(create.title));
-}
 
 /**
  * Read the current doc text. Result-object (CR-08-16-110) — `ok:true` with
@@ -183,8 +67,7 @@ export function resolveSettingMdTarget(
  * a read error). Never throws (mirror the handler never-throws contract).
  */
 type ReadSettingMdResult =
-  | { ok: true; content?: string; byteSha256?: string }
-  | { ok: false; reason: string };
+  { ok: true; content?: string; byteSha256?: string } | { ok: false; reason: string };
 function readSettingMdFile(filePath: string): ReadSettingMdResult {
   try {
     if (!existsSync(filePath)) return { ok: true };

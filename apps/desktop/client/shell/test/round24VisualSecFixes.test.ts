@@ -63,8 +63,8 @@ import {
   isValidPngIhdrDimensions,
   wipePngMetadataAndStealthSync,
 } from '../main/imageStudio/visualPixelCodec';
-import { allowPath, initProjectsRoot, revokePath } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath, initProjectsRoot, revokePath } from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import { isVisualStylePackAdultOnly } from '../main/ipc/visualDirectorAuthHelpers';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 

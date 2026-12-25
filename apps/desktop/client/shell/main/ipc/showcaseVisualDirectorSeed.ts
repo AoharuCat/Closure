@@ -12,7 +12,7 @@ import {
 import { getProjectById, SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
 import { VisualDirectorEngine } from '../imageStudio/visualDirectorEngine';
 import { getLogger } from '../logger';
-import { assertSafePath, assertStrictlyInside } from './pathGuard';
+import { assertSafePath, assertStrictlyInside } from '../core/pathGuard';
 import {
   asRecord,
   extractProjectDirFromReq,

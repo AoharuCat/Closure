@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { targets, withTarget } from './cpuTargetFixtures';
-import { createLocalResources } from '../../main/runtime/localResources';
+import { createLocalResources } from '../../main/core/localResources';
 import { EmbeddingSettings } from '../../main/model/embeddingSettings';
 
 vi.mock('../../main/db/vectorIntegration', () => ({

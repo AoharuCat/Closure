@@ -120,11 +120,7 @@ const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]
  * the P3 streaming-cap verdict.
  */
 export type ResearchNetworkErrorReason =
-  | 'timeout'
-  | 'abort'
-  | 'http-status'
-  | 'network'
-  | 'body-too-large';
+  'timeout' | 'abort' | 'http-status' | 'network' | 'body-too-large';
 
 /**
  * Typed transport error. `reason` discriminates the failure class for the chain

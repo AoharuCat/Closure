@@ -45,7 +45,7 @@ import {
 import { subscribeProjectSaved } from '../sync';
 import { isProjectLeaderRunActive } from './agentIpc';
 import { registerProjectLifecycleTeardownHook } from './projectLifecycle';
-import { subscribeToolEventsInternal, type ToolEvent } from './toolNotify';
+import { subscribeToolEventsInternal, type ToolEvent } from '../core/toolNotify';
 
 export type CloudSyncEngineIpcAdapter = Pick<
   CloudSyncEngine,

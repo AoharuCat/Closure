@@ -18,12 +18,12 @@ import {
   allowReadableStaticRoot,
   revokePath,
   revokeReadableStaticRoot,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   SHOWCASE_SANDBOX_SUBDIR,
   ShowcaseSandboxReadonlyError,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { isProjectLockHeld, withProjectLock } from '../main/fs/projectWriteLock';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';

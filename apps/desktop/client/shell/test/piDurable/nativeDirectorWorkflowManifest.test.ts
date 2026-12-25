@@ -55,7 +55,7 @@ import {
   nativeDialoguePorts,
   closeDialogueHostsForProject,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   createGatewayModels,
   type GatewayDispatchCall,

@@ -20,9 +20,9 @@ import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import { extractChapterH1Title } from '../ipc/chapterTitleSync';
 import { deriveChapterEpisodeAndSceneBindings } from '../ipc/nativeChapterCandidateApply';
-import { assertStrictlyInside } from '../ipc/pathGuard';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
-import { notifyUI } from '../ipc/toolNotify';
+import { assertStrictlyInside } from '../core/pathGuard';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
+import { notifyUI } from '../core/toolNotify';
 import { loadProject, saveProject } from '../sync';
 import { reflectHindsightMentalModels, retainHindsightMemory } from './hindsight';
 

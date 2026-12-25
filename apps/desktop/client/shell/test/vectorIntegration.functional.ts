@@ -9,7 +9,7 @@ import type {
   EmbeddingResult,
 } from '../main/model/localEmbedding/types';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import {
   vectorDigest,
   vectorPayloadKey,

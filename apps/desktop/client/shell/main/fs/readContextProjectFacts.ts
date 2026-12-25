@@ -1,14 +1,7 @@
 /**
- * Bounded project.yaml facts reader for read-context（2026-10-22 backend macro）。
- *
- * 从 nativeReadContext 拆出的纯模块（interface-contracts「单源」纪律 + queryStoryHandler
- * plain-vitest 零 ABI 面）：本文件只依赖轻量 fs/yaml/zod/pathGuard/source-reader——不 import durable 机器
- * （nativeManualChapterRead 的 better-sqlite3 值导入），IPC toolHandlers 侧消费不拉重边。
- * nativeReadContext re-export 本模块，dialogueHost 等重侧消费面不变。
- *
- * mirror currentChapterReview :215 纪律——bounded 直读 project.yaml，不用 loadProject，
- * 永不 quarantine/repair；字段缺席/畸形 → undefined（调用方以 witness-undefined 语义
- * 走 unknown-episode，不猜顺序、不修文件）。
+ * Bounded project.yaml facts reader for read-context.
+ * Moved to Tier-1 `fs/` so `db/` and `ipc/toolHandlers/` can consume it
+ * without upward dependencies on `runtime/`.
  */
 import { z } from 'zod';
 import {
@@ -17,9 +10,8 @@ import {
   readNativeProjectDocumentCached,
   sameBigIntFileStat,
   verifyProjectYamlStatForCache,
-} from '../nativeProjectDocumentCache';
+} from './nativeProjectDocumentCache';
 
-/** bounded project.yaml 字段抽取（只取 read-context 所需三块；非字段一律忽略，永不修复文件）。 */
 export const readContextProjectSchema = z.object({
   meta: z.object({ id: z.string().min(1) }).optional(),
   episode_outlines: z
@@ -60,6 +52,7 @@ export interface ReadContextProjectFacts {
   readonly characterCardIds: readonly string[];
   readonly characterSubjects?: readonly { readonly cardId: string; readonly subjectId: string }[];
 }
+
 export function projectReadContextFacts(value: unknown): ReadContextProjectFacts {
   const parsed = readContextProjectSchema.parse(value);
   const novelChapters = parsed.novel?.chapters?.map((chapter) => {
@@ -97,12 +90,6 @@ export function invalidateReadContextProjectFactsCache(): void {
   readContextFactsCache.clear();
 }
 
-/**
- * bounded 直读 project facts；文件缺席/字段畸形 → undefined。character 身份全集 =
- * type==='character' 卡 id（buildNativeReadContext 的稳定身份匹配输入）。
- * 启用 stat+realpath+dirIno+nlink=1+100ms racy-guard 深冻结 LRU 缓存；未命中或 100ms 热写窗内
- * 均走 `readNativeConsumedFile` 16 MiB 同描述符有界直读，永不修复文件。
- */
 export function readReadContextProjectFacts(
   projectPath: string,
 ): ReadContextProjectFacts | undefined {

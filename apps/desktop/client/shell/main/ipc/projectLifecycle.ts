@@ -12,7 +12,13 @@ import {
 } from '@closure/shared-contracts';
 import { readAtlasDocument, serializeAtlasDocument } from '@closure/shared-contracts/atlas';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { allowPath, assertSafePath, getProjectsRoot, isSafePath, revokePath } from './pathGuard';
+import {
+  allowPath,
+  assertSafePath,
+  getProjectsRoot,
+  isSafePath,
+  revokePath,
+} from '../core/pathGuard';
 import { withProjectLock } from '../fs/projectWriteLock';
 import { unwatchProjectForPath } from '../fs/projectWatcher';
 import { stopAssetCardsWatcherForPath } from '../db/assetCardsWatcher';
@@ -30,7 +36,7 @@ import {
   type ProjectRecord,
 } from '../db/projectRepository';
 import { loadVerifiedProjectDocument } from './projectIdentity';
-import { notifyProjectQuarantined } from './toolNotify';
+import { notifyProjectQuarantined } from '../core/toolNotify';
 import { admitRegisteredProjectIdentity } from '../bootstrap/identityMigrationStartup';
 import {
   cancelBgTasksForProject,

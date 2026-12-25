@@ -76,9 +76,12 @@ import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
-import { isRestrictedJsonRecord, stripRestrictedTextBlocks } from './restrictedBlockSanitizer';
+import {
+  isRestrictedJsonRecord,
+  stripRestrictedTextBlocks,
+} from '../../core/restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
 
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;

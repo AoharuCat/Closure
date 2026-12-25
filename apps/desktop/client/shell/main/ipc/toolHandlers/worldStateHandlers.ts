@@ -106,12 +106,12 @@ import {
   readWorldSourceProjection,
   resolveWorldSubjectIdentity,
 } from '../../db/worldStateRepository';
-import { sendWorldChanged } from '../worldNotify';
+import { sendWorldChanged } from '../../core/worldNotify';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { syncUndercurrentSupersessionWithAmendments } from '../../db/worldSimV2Repository';
 import { handlePostWorldGenerationPublishWorldSimV2 } from '../worldSimV2Ipc';
 import {
@@ -142,7 +142,7 @@ import {
   valueContainsAdultSignal,
 } from './creativeFieldDualTrackGuard';
 import { readRippleSourceChange } from '../../db/rippleSourceRead';
-import { canonicalJsonHash } from '../../runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import {
   narrativeReadUsage,
   narrativeSourceCount,
@@ -2824,9 +2824,9 @@ export const worldTableQueryHandler: ToolHandler = async (ctx) => {
 
   try {
     const { isShowcaseSandboxTarget, resolveProjectEffectiveRatingTrack } = await import(
-      '../showcaseExecutionPolicy'
+      '../../core/showcaseExecutionPolicy'
     );
-    const { stripRestrictedTextBlocks } = await import('./restrictedBlockSanitizer');
+    const { stripRestrictedTextBlocks } = await import('../../core/restrictedBlockSanitizer');
     const { collectAdultAssetCardIds } = await import('../worldIpc');
     const allowAdult =
       !isShowcaseSandboxTarget({ projectId, projectDir }) &&
@@ -3002,9 +3002,7 @@ export const worldSimReadHandler: ToolHandler = async ({ params, projectDir, rea
   let allowColdStartZeroChapter = false;
   if (!readContext || (readContext.h.kind === 'unavailable' && !isSourceChanged)) {
     try {
-      const { readReadContextProjectFacts } = await import(
-        '../../runtime/piDurable/readContextProjectFacts'
-      );
+      const { readReadContextProjectFacts } = await import('../../fs/readContextProjectFacts');
       const facts = readReadContextProjectFacts(projectDir);
       allowColdStartZeroChapter = !facts?.novelChapters || facts.novelChapters.length === 0;
     } catch {
@@ -3086,9 +3084,9 @@ export const worldSimReadHandler: ToolHandler = async ({ params, projectDir, rea
 
     const { readWorldSimSnapshotForAgent } = await import('../worldSimV2Ipc');
     const { isShowcaseSandboxTarget, resolveProjectEffectiveRatingTrack } = await import(
-      '../showcaseExecutionPolicy'
+      '../../core/showcaseExecutionPolicy'
     );
-    const { stripRestrictedTextBlocks } = await import('./restrictedBlockSanitizer');
+    const { stripRestrictedTextBlocks } = await import('../../core/restrictedBlockSanitizer');
     const snap = readWorldSimSnapshotForAgent(projectDir, {
       ...(effectiveEpisodeId ? { episodeId: effectiveEpisodeId } : {}),
       limit: requestedLimit,

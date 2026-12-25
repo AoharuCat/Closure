@@ -12,7 +12,7 @@ import {
   type WindowTrayState,
 } from '@closure/shared-contracts';
 import { defineGuardedIpcDomain, registerGuardedIpcOn } from '../security/guardedIpc';
-import { assertRevealablePath } from './pathGuard';
+import { assertRevealablePath } from '../core/pathGuard';
 import { readUserPreferencesFromDisk } from './configIpc';
 import { getLogger } from '../logger';
 import {

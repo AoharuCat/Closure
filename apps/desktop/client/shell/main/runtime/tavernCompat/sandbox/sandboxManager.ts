@@ -8,7 +8,7 @@ import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   ShowcaseSandboxReadonlyError,
-} from '../../../ipc/showcaseExecutionPolicy';
+} from '../../../core/showcaseExecutionPolicy';
 import { TavernDomainAllowlistGuard, type TavernAllowlistResolution } from './domainAllowlistGuard';
 import {
   buildTavernHelperBootstrapJs,

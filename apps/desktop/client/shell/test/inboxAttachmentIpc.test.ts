@@ -89,7 +89,7 @@ import {
   type InboxAttachmentIpcHandlers,
 } from '../main/ipc/toolHandlers/parseDocumentHandlers';
 import { loadAttachmentMeta } from '../main/research/attachmentMeta';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 // ── Fixtures / helpers ──

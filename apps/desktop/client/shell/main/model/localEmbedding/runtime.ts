@@ -5,7 +5,7 @@ import {
   LOCAL_EXECUTE_PENDING_LIMIT,
   LocalResourceAdmissionError,
   type LocalResources,
-} from '../../runtime/localResources';
+} from '../../core/localResources';
 import { verifyArtifactsForLoad } from './artifacts';
 import {
   createRecipe,

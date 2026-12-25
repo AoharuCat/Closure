@@ -15,12 +15,7 @@ import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from '../piD
 import { applyClosureCodeModeSchema, CLOSURE_CODEMODE_SCHEMA_VERSION } from './schema';
 
 export type CodeModeRunStatus =
-  | 'running'
-  | 'completed'
-  | 'partial'
-  | 'failed'
-  | 'aborted'
-  | 'unknown';
+  'running' | 'completed' | 'partial' | 'failed' | 'aborted' | 'unknown';
 
 export interface CodeModeRunStartRecord {
   readonly runKey: string;
@@ -66,13 +61,7 @@ export interface CodeModeLeafAuditStart {
 }
 
 export type CodeModeLeafAuditStatus =
-  | 'refused'
-  | 'conflict'
-  | 'reused'
-  | 'dispatched'
-  | 'confirmed'
-  | 'failed-no-effect'
-  | 'unknown';
+  'refused' | 'conflict' | 'reused' | 'dispatched' | 'confirmed' | 'failed-no-effect' | 'unknown';
 
 export interface CodeModeLeafAuditSettle {
   readonly status: CodeModeLeafAuditStatus;

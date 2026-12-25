@@ -58,9 +58,9 @@ import {
   withMaterialResourceAdmission,
 } from './materialIndexer';
 import { watchDir, type DirWatcher } from '../fs/watchFactory';
-import { assertSafePath } from '../ipc/pathGuard';
+import { assertSafePath } from '../core/pathGuard';
 import { getLogger } from '../logger';
-import { sendMaterialChanged } from '../ipc/materialNotify';
+import { sendMaterialChanged } from '../core/materialNotify';
 
 /** Coalesce rapid events (editor bursts / 批量拷贝) into one flush。 */
 const DEBOUNCE_MS = 500;

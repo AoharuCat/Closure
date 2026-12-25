@@ -1,7 +1,7 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import { emitChapterChainFailureIncident as emitChainFail } from '../observability/incidentSink';
 import { resolveShellPreWriteMetaFlags } from './closurePrewriteMetaHelper';
-import type { CapturedNativeProjectAuthorization } from './nativeProjectAuthority';
+import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
 import {
   assertNotShowcaseSandboxBilling,
   assertSenderBoundToProject,
@@ -10,7 +10,7 @@ import {
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { manualChapterOperation } from '../runtime/piDurable/nativeManualChapterAction';
 import {
   readNativeManualChapterDetached,
@@ -77,7 +77,7 @@ import {
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { collectAdultProjectEpisodeIds } from '../db/worldStateRepository';
 import { acceptNativeChapterCandidateHandler } from './nativeChapterCandidateApply';
 import { registerGuardedIpc } from '../security/guardedIpc';
@@ -86,7 +86,7 @@ import type { SessionPermissionMode } from '@closure/desktop-agent';
 import type { BrowserWindow } from 'electron';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -161,7 +161,7 @@ import {
   assertWithinProject,
   assertWritableSafePath,
   normalizeProjectKey,
-} from './pathGuard';
+} from '../core/pathGuard';
 import { getLogger } from '../logger';
 import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
 import { saveProjectWithLockGuard } from './toolHandlers/projectHandlers';
@@ -385,7 +385,7 @@ export async function clearChapterStaleAfterReExtractBestEffort(
   }
 
   try {
-    const { notifyUI } = await import('./toolNotify');
+    const { notifyUI } = await import('../core/toolNotify');
     notifyUI({ type: 'chapter:changed', projectPath, chapterId });
   } catch {
     // Headless unit test without BrowserWindow ignores notification.

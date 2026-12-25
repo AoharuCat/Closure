@@ -51,8 +51,8 @@ vi.mock('../main/fs/projectWatcher', () => ({
   registerSelfWrite: state.registerSelfWrite,
 }));
 
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/ipc/toolNotify')>()),
+vi.mock('../main/core/toolNotify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/core/toolNotify')>()),
   notifyUI: state.notifyUI,
 }));
 
@@ -75,17 +75,17 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal)
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject } from '../main/db/projectRepository';
 import { ensureClosureMaterialRatingScopeColumn } from '../main/db/materialIndexer';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   buildProjectChapterTrackMap,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { writeFileHandler } from '../main/ipc/toolHandlers/fileHandlers';
 import {
   hasAdultRestrictedTextContent,
   stripRestrictedTextBlocks,
-} from '../main/ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../main/core/restrictedBlockSanitizer';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 
 const createdDirs: string[] = [];

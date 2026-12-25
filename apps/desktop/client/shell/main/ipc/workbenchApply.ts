@@ -9,11 +9,15 @@ import {
   type CreativeFieldKey,
 } from '@closure/shared-contracts';
 import { withProjectLock } from '../fs/projectWriteLock';
-import { assertStrictlyInside, assertWithinProject, assertWritableSafePath } from './pathGuard';
+import {
+  assertStrictlyInside,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '../core/pathGuard';
 import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { getDb } from '../db/index';
 import { getProject, listProjects } from '../db/projectRepository';
 import {
@@ -23,7 +27,7 @@ import {
   hasRestrictedFrontmatterDocument,
   isProjectFileAdultRestricted,
   isRestrictedAdultRelativePath,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../graphRag/applicationProduction';
 import {
   assertNativeChapterSourceCurrent,
@@ -32,7 +36,7 @@ import {
   nativeSettingFileMutation,
   readNativeChapterProjectDocumentWithSha,
 } from '../runtime/nativeChapterSourceReceipt';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import { effectApplied } from './toolHandlers/effectEvidence';
 import { preflightAndApplyFieldPatches } from './toolHandlers/nativeCreativeFieldApply';
 import type { ToolHandler, ToolHandlerContext, ToolExecuteResponse } from './toolHandlers/types';
@@ -425,7 +429,7 @@ export async function applyWorkbenchDescription(
         [
           import('@closure/shared-contracts/fs/atomicWrite'),
           import('../fs/localHistory'),
-          import('./toolNotify'),
+          import('../core/toolNotify'),
         ],
       );
       const shouldRecordSettingMutation =

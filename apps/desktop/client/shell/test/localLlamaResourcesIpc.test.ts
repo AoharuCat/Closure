@@ -57,7 +57,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import {
   CLOSURE_H2O_GGUF_SHA256_ENV,
   CLOSURE_H2O_GGUF_URL_ENV,

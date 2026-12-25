@@ -14,7 +14,7 @@ import { resolveClosureConfigDir } from '../../../bootstrap/closureUserDirs';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../ipc/showcaseExecutionPolicy';
+} from '../../../core/showcaseExecutionPolicy';
 import { cloneDefaultTavernBinding, readProjectTavernBindingIfExists } from './projectBindingStore';
 
 export const TAVERN_GLOBAL_BINDING_FILENAME = 'tavern-global-binding.json';

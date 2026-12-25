@@ -25,7 +25,7 @@ import { assessPluginOverlap } from '../sandbox';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../ipc/showcaseExecutionPolicy';
+} from '../../../core/showcaseExecutionPolicy';
 import type { TavernAssetStore } from './assetStore';
 import {
   readProjectTavernBinding,

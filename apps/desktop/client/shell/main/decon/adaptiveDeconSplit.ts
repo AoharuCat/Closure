@@ -15,10 +15,7 @@ import { parseJsonObjectSlice } from './deconLlmCore';
 // ── 1. Static Sub-Role Prefix Cache Layout ───────────────────────────────────
 
 export type DeconSubRoleId =
-  | 'fact-extractor'
-  | 'craft-analyst'
-  | 'style-profiler'
-  | 'structure-mapper';
+  'fact-extractor' | 'craft-analyst' | 'style-profiler' | 'structure-mapper';
 
 export interface DeconPrefixCachePrompt {
   subRole: DeconSubRoleId;

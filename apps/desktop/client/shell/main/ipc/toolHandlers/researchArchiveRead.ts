@@ -1,5 +1,5 @@
 import { currentNativeChapterOperation } from '@closure/desktop-agent';
-import { canonicalJsonHash } from '../../runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { bindNativeResearchQueryResult } from '../../runtime/piDurable/nativeResearchManifest';
 import type { ToolHandlerContext, ToolExecuteResponse } from './types';
 

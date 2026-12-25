@@ -20,7 +20,7 @@ import {
   embeddingRuntimeCatalog,
 } from '../main/model/localEmbedding/owner/admission';
 import { RerankerResources } from '../main/model/rerankerResources';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 
 const tempDirs: string[] = [];
 

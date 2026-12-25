@@ -5,18 +5,16 @@ import type {
   ExportVisualPreflightIssue,
   ManuscriptExportVisualOptions,
 } from '@closure/shared-contracts';
-import { assertWithinProject } from '../ipc/pathGuard';
-import * as showcasePolicyMod from '../ipc/showcaseExecutionPolicy';
+import { assertWithinProject } from '../core/pathGuard';
+import * as showcasePolicyMod from '../core/showcaseExecutionPolicy';
 import {
   hasRestrictedFrontmatterDocument,
   stripRestrictedTextBlocks,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 
 export type ManuscriptExportScope = 'public_only' | 'full_archive';
 export type ManuscriptBookDistributionProfile =
-  | 'public_serialized'
-  | 'dual_track_hybrid'
-  | 'adult_native_r18';
+  'public_serialized' | 'dual_track_hybrid' | 'adult_native_r18';
 export type VisualIllustrationVariant = 'color_cg' | 'mono_sketch_plate';
 
 export type ManuscriptBlock =

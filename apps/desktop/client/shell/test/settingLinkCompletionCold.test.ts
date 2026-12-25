@@ -41,7 +41,7 @@ it('readonly qualification recovers exact zero nonzero and unprocessed documents
     const { getDb, closeDb } = await import('../main/db/index');
     closeWriter = closeDb;
     const { ensureProject, getProject } = await import('../main/db/projectRepository');
-    const { allowPath } = await import('../main/ipc/pathGuard');
+    const { allowPath } = await import('../main/core/pathGuard');
     root = mkdtempSync(path.join(tmpdir(), 'f6-cold-'));
     const project = path.join(root, 'work');
     mkdirSync(path.join(project, 'settings'), { recursive: true });

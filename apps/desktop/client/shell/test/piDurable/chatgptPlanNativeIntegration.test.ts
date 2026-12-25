@@ -64,7 +64,7 @@ import {
   __setAgentImagePartsCoreForTest,
 } from '../../main/ipc/agentImageParts';
 import { readNativeToolImageDeliveryForProject } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 
 const root = mkdtempSync(join(tmpdir(), 'native-plan-integration-'));
 allowPath(root);

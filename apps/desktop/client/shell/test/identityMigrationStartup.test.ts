@@ -5,7 +5,7 @@ import {
   admitRegisteredProjectIdentity,
   assertProjectWorkspacePathAdmission,
 } from '../main/bootstrap/identityMigrationStartup';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { ensureProject } from '../main/db/projectRepository';
 import { closeDb, getDb } from '../main/db';
 import { resolveRegistryStateRoot } from '../main/db/registryStateRoot';

@@ -73,7 +73,7 @@ import { closeDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import { _setCraftKbUserDirForTest } from '../main/db/craftKbPaths';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { executeDeepInquiryReadonlyRetrievalTool } from '../main/runtime/deepInquiry/novelContextTools';
 import {
   assertStudioUsageTarget,

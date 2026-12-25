@@ -88,7 +88,7 @@ import { closeDb } from '../../main/db/index';
 import { ensureProject } from '../../main/db/projectRepository';
 import { arcSummaryHistoryProjection } from '../../main/db/arcSummaryQualification';
 import { listLatestArcSummaries, readArcSummary } from '../../main/db/arcSummaryRepository';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { runArcAuditPostSettle } from '../../../../agent/src/tool/write-chapter';
 import { createNativeChapterOperation } from '../../../../agent/src/nodes/native-chapter-operation';

@@ -102,14 +102,18 @@ import {
   type DomainActionRegistrar,
 } from '../security/domainAction';
 import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
-import { assertStrictlyInside, assertWithinProject, assertWritableSafePath } from './pathGuard';
+import {
+  assertStrictlyInside,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   collectWorldSimAdultTrackScope,
   normalizeWorldSimDashboardStateForTrack,

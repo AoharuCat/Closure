@@ -38,7 +38,7 @@ import {
   type StaleBlockedClaimReconcileRecord,
 } from './piDurable/gatewayReconcile';
 import type { NativeRestoreWriteOwner } from './piDurable/nativeRestoreAuthorWrite';
-import { defaultDurableStoreClock } from './storeRuntimeCore';
+import { defaultDurableStoreClock } from '../core/storeRuntimeCore';
 
 export {
   isDeterministicPreDispatchNoEffectFailure,

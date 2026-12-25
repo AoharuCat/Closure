@@ -14,7 +14,7 @@
  * exercised here.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 
 vi.mock('electron', () => ({ BrowserWindow: vi.fn() }));
 

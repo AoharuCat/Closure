@@ -47,13 +47,13 @@ import {
   getAtlasSessionRevisionEpoch,
   registerAtlasRestoreGateListener,
 } from '../ipc/gitRestoreCoordinator';
-import { captureAuthorizedNativeProject } from '../ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import {
   isShowcaseSandboxTarget,
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { AcceptedPatchTimeUnavailable } from '../narrativeTime/acceptedPatchTimes';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
 import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
@@ -61,8 +61,8 @@ import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessio
 import {
   projectReadContextFacts,
   readReadContextProjectFacts,
-} from '../runtime/piDurable/readContextProjectFacts';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+} from '../fs/readContextProjectFacts';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import type { installAtlasNativeHost } from './nativeActions';
 import { createAtlasProjectStorageHost } from './projectStorageHost';

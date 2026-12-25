@@ -82,7 +82,7 @@ import {
 } from '../../fs/chapterCommitKernel';
 import { getScopePrefs } from '../../imageStudio/communityDictionaryDownloader';
 import { getLogger } from '../../logger';
-import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../pathGuard';
+import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
 import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
 import {
   assertNotShowcaseSandboxBilling,
@@ -93,7 +93,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
 import { confirmProjectWritingStyleSync } from './styleConfirmationSync';
 import { effectApplied, effectNoOp } from './effectEvidence';
@@ -101,7 +101,7 @@ import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
 
 export type ProjectContentMode = 'all_ages' | 'r18';
@@ -574,7 +574,7 @@ export async function saveProjectWritingRules(
     }
 
     try {
-      (await import('../toolNotify')).notifyUI({
+      (await import('../../core/toolNotify')).notifyUI({
         type: 'file:changed',
         projectPath: projectDir,
         path: `${SETTINGS_DIR}/${WRITING_RULES_FILENAME}`,
@@ -868,7 +868,7 @@ export async function saveProjectLeaderPersonaOverride(
     await registerSelfWriteBestEffort(filePath);
     atomicWriteFileSync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
     try {
-      (await import('../toolNotify')).notifyUI({
+      (await import('../../core/toolNotify')).notifyUI({
         type: 'file:changed',
         projectPath: projectDir,
         path: `${SETTINGS_DIR}/${PROJECT_LEADER_PERSONA_FILENAME}`,

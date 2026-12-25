@@ -3,7 +3,7 @@ import {
   browserResearchControlRequestSchema,
 } from '@closure/shared-contracts/contracts/browser-research-ui';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { captureAuthorizedNativeProject } from './nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { browserResearchHost, type BrowserResearchHost } from '../research/browserHost';
 
 /** UI-only control: a model cannot obtain owner/parent credentials or invoke takeover. */

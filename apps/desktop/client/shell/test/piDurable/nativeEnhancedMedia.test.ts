@@ -21,7 +21,7 @@ import {
 } from '../../main/runtime/piDurable/nativeEnhancedVisibility';
 import { readFileHandler } from '../../main/ipc/toolHandlers/fileHandlers';
 import { rmBestEffort } from './piDurableFixture';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import type { NativeEnhancedCapture } from '../../main/runtime/piDurable/nativeEnhancedCapture';
 import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
 
@@ -63,7 +63,7 @@ vi.mock('../../main/db/mentionLedgerDegrade', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../main/db/mentionLedgerDegrade')>()),
   degradeMentionLedgerForChapterFile: async () => {},
 }));
-vi.mock('../../main/ipc/toolNotify', () => ({
+vi.mock('../../main/core/toolNotify', () => ({
   notifyUI: () => {},
   registerShadowWorkspaceNotifyChecker: () => {},
 }));

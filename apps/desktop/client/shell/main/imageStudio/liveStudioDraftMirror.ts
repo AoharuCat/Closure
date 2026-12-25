@@ -38,7 +38,7 @@ import {
 } from '@closure/shared-contracts';
 import { VISUAL_STUDIO_EVENT_CHANNELS } from '@closure/shared-contracts/contracts/channels';
 import { getDb } from '../db/index';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 import {
   isVisualStylePackAdultOnly,
   lookupProjectIdByDir,
@@ -49,7 +49,7 @@ import {
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
   type ResolveMainProjectRatingTrackOptions,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 const MAX_MIRRORED_PROJECTS = 16;
 const MAX_CHAR_POINTS = 12;

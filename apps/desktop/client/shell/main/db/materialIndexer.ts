@@ -948,25 +948,8 @@ function deleteChunkRows(
  * 流式哈希（1MB 窗）：材料源可达数百 MB，整文件 readFileSync 会把全文驻留内存
  * （CR-10-17-source-lifecycle-integrity-24）；流式语义不变、内存有界。
  */
-export function hashSourceFileBytes(absPath: string): string | undefined {
-  try {
-    const hash = createHash('sha256');
-    const fd = openSync(absPath, 'r');
-    try {
-      const window = Buffer.allocUnsafe(1024 * 1024);
-      for (;;) {
-        const read = readSync(fd, window, 0, window.length, null);
-        if (read === 0) break;
-        hash.update(window.subarray(0, read));
-      }
-    } finally {
-      closeSync(fd);
-    }
-    return `sha256:${hash.digest('hex')}`;
-  } catch {
-    return undefined;
-  }
-}
+import { hashSourceFileBytes } from '../core/materialPaths';
+export { hashSourceFileBytes };
 
 /**
  * 受理删除边界捕获的**接受文件证明**（closure_material.delete_proof_json 行形状，version 1）。

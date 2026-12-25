@@ -26,7 +26,7 @@ import {
   buildPreciseReferenceParameters,
 } from '@closure/novelai-core/preciseReference';
 import { getVisualAsset } from '../db/visualRegistryRepository';
-import { assertStrictlyInside, assertWithinProject } from '../ipc/pathGuard';
+import { assertStrictlyInside, assertWithinProject } from '../core/pathGuard';
 import {
   LocalOnlyModelBlockedError,
   ModelResolutionError,

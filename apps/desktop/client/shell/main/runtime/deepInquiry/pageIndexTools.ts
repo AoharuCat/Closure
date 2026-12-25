@@ -20,11 +20,11 @@ import {
 } from '../../db/materialIndexer';
 import { isDbOpen } from '../../db';
 import { getProject, listProjects } from '../../db/projectRepository';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import {
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import { shingleSimilarity } from '../../research/attachmentMeta';
 import {
   readDocumentParseArtifact,

@@ -41,7 +41,7 @@ import {
 } from '../../main/runtime/deepInquiry/modelDriver';
 import { queryNovelTemporalContext } from '../../main/runtime/deepInquiry/novelContextTools';
 import { stageInquiryApplyPlan } from '../../main/runtime/deepInquiry/producerV2';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   acquireSourceToMaterials,
   generateNicheLoreQueryVariants,

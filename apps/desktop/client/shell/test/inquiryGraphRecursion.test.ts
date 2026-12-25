@@ -30,7 +30,7 @@ vi.mock('../main/db/projectRepository', () => ({
 }));
 
 import { openManagedSqliteDatabase } from '../main/db';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { subscribeDeepInquiryEvents } from '../main/runtime/deepInquiry/eventBus';
 import {

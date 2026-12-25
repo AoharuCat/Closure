@@ -10,7 +10,7 @@ import {
   type SourceRef,
 } from '@closure/shared-contracts';
 import { promiseAuthorCommitInputSchema } from '@closure/shared-contracts/server';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 

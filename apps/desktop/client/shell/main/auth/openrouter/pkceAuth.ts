@@ -53,8 +53,7 @@ export interface OpenRouterPkceExchangeFailure {
 }
 
 export type OpenRouterPkceExchangeResult =
-  | OpenRouterPkceExchangeSuccess
-  | OpenRouterPkceExchangeFailure;
+  OpenRouterPkceExchangeSuccess | OpenRouterPkceExchangeFailure;
 
 export interface OpenRouterPkceAuthOptions {
   authUrl?: string;

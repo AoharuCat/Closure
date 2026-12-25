@@ -5,7 +5,7 @@ import type { ContextView, Conversation, EntryRecord } from '@earendil-works/pi-
 import type { PiNativeEnhancedGoalRef, PiNativeOperationRef } from '@closure/shared-contracts';
 import type { Json } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { currentCommitSeq } from './hostFacts';
 import { qualifyNativeOriginalAnswer } from './nativeOriginalRequestWitness';
 import { isPlainObject } from './runBudget';

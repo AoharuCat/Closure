@@ -33,7 +33,7 @@ vi.mock('../main/db/projectRepository', () => ({
   renameProject: repository.renameProject,
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { unwatchProject, watchProject } from '../main/fs/projectWatcher';
 import { startAssetCardsWatcher, stopAssetCardsWatcher } from '../main/db/assetCardsWatcher';
 import { startSettingMdWatcher, stopSettingMdWatcher } from '../main/db/settingMdWatcher';

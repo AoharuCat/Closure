@@ -80,7 +80,7 @@ vi.mock('../../main/ipc/gitIpc', () => ({
 }));
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import { narrativeReadUsageSchema } from '@closure/shared-contracts';

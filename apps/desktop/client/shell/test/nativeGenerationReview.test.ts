@@ -93,7 +93,7 @@ import {
   closeAllDialogueHosts,
   nativeDialoguePorts,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
 import { ensureProject } from '../main/db/projectRepository';
 import { closeDb as closeRegistryDb } from '../main/db/index';

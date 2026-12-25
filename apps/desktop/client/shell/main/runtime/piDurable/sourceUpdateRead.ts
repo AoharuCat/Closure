@@ -17,7 +17,7 @@ import {
   type WorkbenchSourceUpdateReadInput,
   type WorkbenchSourceUpdateView,
 } from '@closure/shared-contracts';
-import { assertSafePath, normalizeProjectKey } from '../../ipc/pathGuard';
+import { assertSafePath, normalizeProjectKey } from '../../core/pathGuard';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
 import {

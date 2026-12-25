@@ -52,7 +52,7 @@ import {
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import { rmBestEffort } from './piDurableFixture';
 
 const root = mkdtempSync(join(tmpdir(), 'native-enhanced-authority-'));

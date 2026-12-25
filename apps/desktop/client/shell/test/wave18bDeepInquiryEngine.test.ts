@@ -20,7 +20,7 @@ vi.mock('../main/db/projectRepository', () => ({
   listProjects: () => [],
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';

@@ -5,7 +5,7 @@ import {
   setEmbeddingConfigurationChanged,
   updateModelConfigFromMain,
 } from '../ipc/configIpc';
-import { createLocalResources } from '../runtime/localResources';
+import { createLocalResources } from '../core/localResources';
 import { resolveRegistryStateRoot } from '../db/registryStateRoot';
 import { getDb } from '../db/index';
 import { listProjects } from '../db/projectRepository';

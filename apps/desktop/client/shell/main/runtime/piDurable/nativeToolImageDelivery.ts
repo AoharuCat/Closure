@@ -13,7 +13,7 @@ import type {
   PiNativeToolImageSet,
 } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 
 export interface NativeToolImageCarrierDelivery {
   readonly protocol: string;

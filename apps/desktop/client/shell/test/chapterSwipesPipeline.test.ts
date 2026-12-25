@@ -11,7 +11,7 @@ import {
   type NativeReadContext,
   type SwitchChapterSwipeResult,
 } from '@closure/shared-contracts';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   appendChapterSwipe,
   getChapterSwipesRelativePath,
@@ -41,7 +41,7 @@ import * as agentRuntimeMod from '../main/ipc/agentIpc';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 
 const tempDirs: string[] = [];
 

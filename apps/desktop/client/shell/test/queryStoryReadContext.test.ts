@@ -21,7 +21,7 @@ vi.mock('../main/db/projectRepository', () => ({ getProject }));
 vi.mock('../main/db/index', () => ({ getDb }));
 vi.mock('../main/db/closureRetrieval', () => ({ searchClosure }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn }) }));
-vi.mock('../main/runtime/piDurable/readContextProjectFacts', () => ({
+vi.mock('../main/fs/readContextProjectFacts', () => ({
   readReadContextProjectFacts,
 }));
 vi.mock('../main/fs/sourceObserver', () => ({

@@ -27,11 +27,11 @@ import type {
   UserMessage,
 } from '@earendil-works/pi-ai';
 import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate';
-import { assertStrictlyInside } from '../ipc/pathGuard';
+import { assertStrictlyInside } from '../core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { loadNextVolumeRetrospectiveHandoffForProject } from '../foreshadow/volumeRetrospectiveEngine';
 import type { ToolExecuteRequest } from '../ipc/toolExecution';
 import type { ToolExecuteResponse } from '../ipc/toolHandlers/types';
