@@ -366,7 +366,7 @@ export async function applyCloudSyncPull(
       await stopWatchers();
       await (d.cancelDerivedBus ?? cancelAndDrainProject)(root); // Step 5
       await drainDeepInquiry();
-      (d.closeProjectSqlite ?? closeProjectSqliteDatabase)(root); // Step 6
+      (d.closeProjectSqlite ?? closeProjectSqliteDatabase)(root); // Step 6: single unified workspace.sqlite handle close
       if (await (d.isGitRepo ?? isGitRepo)(root)) {
         // Step 7
         emit('pre-pull-snapshot');

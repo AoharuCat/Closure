@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import type Database from 'better-sqlite3';
 import {
+  closeProjectSqliteDatabase,
   isProjectSqliteDatabaseOpen,
   openProjectSqliteDatabase,
   resolveProjectSqlitePath,
@@ -8,12 +9,8 @@ import {
 import { invalidateSdkNwmProject } from '../graphRag/generationRepository';
 import { reflectMentalModelsInDb } from '../runtime/hindsight/reflect';
 import {
-  closeProjectHindsightDb,
-  isProjectHindsightDbOpen,
   mapDomainToMentalModelKeys,
   markMentalModelsDirty,
-  openProjectHindsightDb,
-  resolveProjectHindsightDbPath,
   safeParseStringArray,
   type HsMentalModelRow,
 } from '../runtime/hindsight/store';
@@ -361,8 +358,9 @@ function findSurvivingSuccessorValidFromChapterId(
 }
 
 /**
- * Clean chapter-scoped rows inside `<projectDir>/.closure/project.sqlite` WITHOUT lazily creating
- * the database when absent on disk.
+ * Clean chapter-scoped rows (derived index, temporal/knowledge/foreshadow tables, and
+ * Hindsight chapter rows) atomically in a single `<projectDir>/.closure/workspace.sqlite`
+ * transaction WITHOUT lazily creating the database when absent on disk.
  */
 export function cleanChapterDerivedStateInProjectSqlite(
   projectPath: string,
@@ -371,7 +369,7 @@ export function cleanChapterDerivedStateInProjectSqlite(
 ): number {
   const dbPath = resolveProjectSqlitePath(projectPath);
   if (!isProjectSqliteDatabaseOpen(projectPath) && !fs.existsSync(dbPath)) {
-    return cleanChapterScopedHindsightRows(projectPath, chapterId);
+    return 0;
   }
   const db = openProjectSqliteDatabase(projectPath);
   const normalizedRels = [
@@ -383,6 +381,15 @@ export function cleanChapterDerivedStateInProjectSqlite(
   ];
   const relJson = JSON.stringify(normalizedRels);
   let totalChanges = 0;
+  const dirtyPairs = new Map<
+    string,
+    { modelKey: HindsightMentalModelKey; ratingScope: HindsightRatingScope }
+  >();
+  const addDirty = (modelKey: HindsightMentalModelKey, ratingScope: HindsightRatingScope) => {
+    dirtyPairs.set(`${modelKey}::${ratingScope}`, { modelKey, ratingScope });
+  };
+  const includeHindsight =
+    Boolean(projectPath?.trim() && chapterId?.trim()) && !isShowcaseSandboxTarget(projectPath);
 
   db.transaction(() => {
     const chapterOrderMap = hasTable(db, 'project_temporal_facts')
@@ -519,100 +526,73 @@ export function cleanChapterDerivedStateInProjectSqlite(
         )
         .run(chapterId).changes;
     }
-  })();
 
-  return totalChanges + cleanChapterScopedHindsightRows(projectPath, chapterId);
-}
-
-/**
- * Clean chapter-scoped rows inside `<projectDir>/.closure/hindsight.sqlite` WITHOUT
- * lazily creating the DB file when absent on disk, and strictly skipping `00000` sandbox.
- */
-function cleanChapterScopedHindsightRows(projectPath: string, chapterId: string): number {
-  if (!projectPath || !projectPath.trim() || !chapterId || !chapterId.trim()) return 0;
-  if (isShowcaseSandboxTarget(projectPath)) return 0;
-  const dbPath = resolveProjectHindsightDbPath(projectPath);
-  if (!isProjectHindsightDbOpen(projectPath) && !fs.existsSync(dbPath)) {
-    return 0;
-  }
-  const db = openProjectHindsightDb(projectPath);
-  let changes = 0;
-  const dirtyPairs = new Map<
-    string,
-    { modelKey: HindsightMentalModelKey; ratingScope: HindsightRatingScope }
-  >();
-  const addDirty = (modelKey: HindsightMentalModelKey, ratingScope: HindsightRatingScope) => {
-    dirtyPairs.set(`${modelKey}::${ratingScope}`, { modelKey, ratingScope });
-  };
-
-  db.transaction(() => {
-    const deletedUnitIds = new Set<string>();
-    if (hasTable(db, 'hs_memory_units')) {
-      const targetUnits = db
-        .prepare(
-          "SELECT unit_id, domain, source, rating_scope FROM hs_memory_units WHERE scope = 'chapter' AND chapter_id = ?",
-        )
-        .all(chapterId) as Array<{
-        unit_id: string;
-        domain: HindsightDomain;
-        source: HindsightSource;
-        rating_scope: HindsightRatingScope;
-      }>;
-      for (const u of targetUnits) {
-        deletedUnitIds.add(u.unit_id);
-        for (const mk of mapDomainToMentalModelKeys(u.domain, u.source)) {
-          addDirty(mk, u.rating_scope);
+    // Atomic Hindsight chapter-scoped cleanup inside the same `workspace.sqlite` transaction.
+    if (includeHindsight) {
+      const deletedUnitIds = new Set<string>();
+      if (hasTable(db, 'hs_memory_units')) {
+        const targetUnits = db
+          .prepare(
+            "SELECT unit_id, domain, source, rating_scope FROM hs_memory_units WHERE scope = 'chapter' AND chapter_id = ?",
+          )
+          .all(chapterId) as Array<{
+          unit_id: string;
+          domain: HindsightDomain;
+          source: HindsightSource;
+          rating_scope: HindsightRatingScope;
+        }>;
+        for (const u of targetUnits) {
+          deletedUnitIds.add(u.unit_id);
+          for (const mk of mapDomainToMentalModelKeys(u.domain, u.source)) {
+            addDirty(mk, u.rating_scope);
+          }
         }
       }
-    }
-
-    if (hasTable(db, 'hs_directives')) {
-      const targetDirs = db
-        .prepare(
-          "SELECT domain, source, rating_scope FROM hs_directives WHERE scope = 'chapter' AND chapter_id = ?",
-        )
-        .all(chapterId) as Array<{
-        domain: HindsightDomain;
-        source: HindsightSource;
-        rating_scope: HindsightRatingScope;
-      }>;
-      for (const d of targetDirs) {
-        for (const mk of mapDomainToMentalModelKeys(d.domain, d.source)) {
-          addDirty(mk, d.rating_scope);
+      if (hasTable(db, 'hs_directives')) {
+        const targetDirs = db
+          .prepare(
+            "SELECT domain, source, rating_scope FROM hs_directives WHERE scope = 'chapter' AND chapter_id = ?",
+          )
+          .all(chapterId) as Array<{
+          domain: HindsightDomain;
+          source: HindsightSource;
+          rating_scope: HindsightRatingScope;
+        }>;
+        for (const d of targetDirs) {
+          for (const mk of mapDomainToMentalModelKeys(d.domain, d.source)) {
+            addDirty(mk, d.rating_scope);
+          }
         }
       }
-    }
-
-    if (deletedUnitIds.size > 0 && hasTable(db, 'hs_mental_models')) {
-      const allModels = db.prepare('SELECT * FROM hs_mental_models').all() as HsMentalModelRow[];
-      for (const model of allModels) {
-        const basedOn = safeParseStringArray(model.based_on_unit_ids_json);
-        if (basedOn.some((id) => deletedUnitIds.has(id))) {
-          addDirty(model.model_key, model.rating_scope);
+      if (deletedUnitIds.size > 0 && hasTable(db, 'hs_mental_models')) {
+        const allModels = db.prepare('SELECT * FROM hs_mental_models').all() as HsMentalModelRow[];
+        for (const model of allModels) {
+          const basedOn = safeParseStringArray(model.based_on_unit_ids_json);
+          if (basedOn.some((id) => deletedUnitIds.has(id))) {
+            addDirty(model.model_key, model.rating_scope);
+          }
         }
       }
-    }
-
-    if (hasTable(db, 'hs_directives')) {
-      changes += db
-        .prepare("DELETE FROM hs_directives WHERE scope = 'chapter' AND chapter_id = ?")
-        .run(chapterId).changes;
-    }
-    if (hasTable(db, 'hs_memory_units')) {
-      changes += db
-        .prepare("DELETE FROM hs_memory_units WHERE scope = 'chapter' AND chapter_id = ?")
-        .run(chapterId).changes;
-    }
-
-    if (dirtyPairs.size > 0 && hasTable(db, 'hs_mental_models')) {
-      const byScope = new Map<HindsightRatingScope, HindsightMentalModelKey[]>();
-      for (const pair of dirtyPairs.values()) {
-        const list = byScope.get(pair.ratingScope);
-        if (list) list.push(pair.modelKey);
-        else byScope.set(pair.ratingScope, [pair.modelKey]);
+      if (hasTable(db, 'hs_directives')) {
+        totalChanges += db
+          .prepare("DELETE FROM hs_directives WHERE scope = 'chapter' AND chapter_id = ?")
+          .run(chapterId).changes;
       }
-      for (const [scope, keys] of byScope.entries()) {
-        markMentalModelsDirty(db, keys, scope);
+      if (hasTable(db, 'hs_memory_units')) {
+        totalChanges += db
+          .prepare("DELETE FROM hs_memory_units WHERE scope = 'chapter' AND chapter_id = ?")
+          .run(chapterId).changes;
+      }
+      if (dirtyPairs.size > 0 && hasTable(db, 'hs_mental_models')) {
+        const byScope = new Map<HindsightRatingScope, HindsightMentalModelKey[]>();
+        for (const pair of dirtyPairs.values()) {
+          const list = byScope.get(pair.ratingScope);
+          if (list) list.push(pair.modelKey);
+          else byScope.set(pair.ratingScope, [pair.modelKey]);
+        }
+        for (const [scope, keys] of byScope.entries()) {
+          markMentalModelsDirty(db, keys, scope);
+        }
       }
     }
   })();
@@ -627,11 +607,11 @@ function cleanChapterScopedHindsightRows(projectPath: string, chapterId: string)
     }
   }
 
-  return changes;
+  return totalChanges;
 }
 
 /**
- * Safely close and optionally remove `<projectDir>/.closure/hindsight.sqlite` (plus WAL/SHM)
+ * Safely close and optionally remove `<projectDir>/.closure/workspace.sqlite` (plus WAL/SHM)
  * when a project is deleted. Never lazily creates a DB and Fail-Closes on `00000` sandbox.
  */
 export function cleanProjectHindsightDatabase(
@@ -639,12 +619,12 @@ export function cleanProjectHindsightDatabase(
   options: { removeFiles?: boolean } = {},
 ): { closed: boolean; removedFiles: string[] } {
   assertNotShowcaseSandboxWrite(projectPath);
-  const wasOpen = isProjectHindsightDbOpen(projectPath);
-  closeProjectHindsightDb(projectPath);
+  const wasOpen = isProjectSqliteDatabaseOpen(projectPath);
+  closeProjectSqliteDatabase(projectPath);
   const removedFiles: string[] = [];
 
   if (options.removeFiles !== false) {
-    const basePath = resolveProjectHindsightDbPath(projectPath);
+    const basePath = resolveProjectSqlitePath(projectPath);
     for (const candidate of [basePath, `${basePath}-wal`, `${basePath}-shm`]) {
       try {
         if (fs.existsSync(candidate)) {

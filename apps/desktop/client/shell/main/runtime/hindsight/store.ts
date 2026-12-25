@@ -3,7 +3,6 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import {
-  WORKSPACE_DIRECTORY_NAME,
   foldPathForDenyOrKey,
   type HindsightDirective,
   type HindsightDomain,
@@ -24,18 +23,21 @@ import {
   openManagedSqliteDatabase,
   registerManagedDbCloser,
 } from '../../db/index';
-import { registerProjectDbCloseHook } from '../../db/projectDatabase';
+import {
+  closeAllProjectDbs,
+  closeProjectSqliteDatabase,
+  isProjectSqliteDatabaseOpen,
+  isProjectSqliteVecLoaded,
+  listOpenProjectDatabasePaths,
+  openProjectSqliteDatabase,
+  resolveProjectSqlitePath,
+} from '../../db/projectDatabase';
 import { resolveSqliteVecExtensionPath } from '../../db/sqliteVecLoader';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
 } from '../../core/showcaseExecutionPolicy';
-import {
-  HINDSIGHT_GLOBAL_DB_FILENAME,
-  HINDSIGHT_PROJECT_DB_FILENAME,
-  initHindsightSchema,
-  type HindsightBankKind,
-} from './schema';
+import { HINDSIGHT_GLOBAL_DB_FILENAME, initHindsightSchema, type HindsightBankKind } from './schema';
 
 export interface HindsightStoreOptions {
   readonly globalDbPath?: string;
@@ -50,24 +52,16 @@ interface CachedHindsightDb {
   readonly vecLoaded: boolean;
 }
 
-const openProjectHindsightDbs = new Map<string, CachedHindsightDb>();
 const openGlobalHindsightDbs = new Map<string, CachedHindsightDb>();
 const vecAvailabilityByDb = new WeakMap<Database.Database, boolean>();
+const initializedProjectHindsightConns = new WeakSet<Database.Database>();
 
 let hindsightCloserRegistered = false;
-let hindsightProjectCloseHookRegistered = false;
 
-function ensureHindsightLifecyclesRegistered(): void {
-  if (!hindsightCloserRegistered) {
-    hindsightCloserRegistered = true;
-    registerManagedDbCloser(closeAllHindsightDbs);
-  }
-  if (!hindsightProjectCloseHookRegistered) {
-    hindsightProjectCloseHookRegistered = true;
-    registerProjectDbCloseHook((projectDir) => {
-      closeProjectHindsightDb(projectDir);
-    });
-  }
+function ensureGlobalHindsightCloserRegistered(): void {
+  if (hindsightCloserRegistered) return;
+  hindsightCloserRegistered = true;
+  registerManagedDbCloser(closeAllHindsightDbs);
 }
 
 function tryLoadSqliteVecOnHindsightConn(conn: Database.Database): boolean {
@@ -87,7 +81,7 @@ function tryLoadSqliteVecOnHindsightConn(conn: Database.Database): boolean {
 }
 
 export function isHindsightVecLoaded(conn: Database.Database): boolean {
-  return vecAvailabilityByDb.get(conn) === true;
+  return vecAvailabilityByDb.get(conn) === true || isProjectSqliteVecLoaded(conn);
 }
 
 export function resolveProjectHindsightDbPath(projectPath: string): string {
@@ -95,7 +89,7 @@ export function resolveProjectHindsightDbPath(projectPath: string): string {
   if (!trimmed) {
     throw new Error('hindsight/empty-project-path');
   }
-  return path.join(path.resolve(trimmed), WORKSPACE_DIRECTORY_NAME, HINDSIGHT_PROJECT_DB_FILENAME);
+  return resolveProjectSqlitePath(trimmed);
 }
 
 export function resolveGlobalHindsightDbPath(explicitPath?: string): string {
@@ -126,9 +120,21 @@ function checkpointAndCloseEntry(entry: CachedHindsightDb): void {
   }
 }
 
+function hasHindsightMemoryUnitsTable(db: Database.Database): boolean {
+  try {
+    return Boolean(
+      db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'hs_memory_units' LIMIT 1")
+        .get(),
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Open (or reuse) the writable project Hindsight SQLite database at
- * `<projectPath>/.closure/hindsight.sqlite`.
+ * Open (or reuse) the writable project Hindsight schema inside the unified
+ * `<projectPath>/.closure/workspace.sqlite` connection owned by `projectDatabase.ts`.
  *
  * Fail-Closed on `00000` showcase sandbox: throws `ShowcaseSandboxReadonlyError`
  * before creating any directory or SQLite file.
@@ -138,52 +144,21 @@ export function openProjectHindsightDb(
   options: { busyTimeoutMs?: number } = {},
 ): Database.Database {
   assertNotShowcaseSandboxWrite(projectPath);
-  const dbPath = resolveProjectHindsightDbPath(projectPath);
-  const key = cacheKeyForPath(projectPath);
-  const existing = openProjectHindsightDbs.get(key);
-  if (existing) {
-    if (existing.db.open) {
-      return existing.db;
-    }
-    openProjectHindsightDbs.delete(key);
-  }
-
-  mkdirSync(path.dirname(dbPath), { recursive: true });
-  const conn = openManagedSqliteDatabase(dbPath, {
-    busyTimeoutMs: options.busyTimeoutMs ?? DEFAULT_SQLITE_BUSY_TIMEOUT_MS,
-    journalMode: 'WAL',
-    synchronous: 'NORMAL',
-    enforceForeignKeys: true,
+  const conn = openProjectSqliteDatabase(projectPath, {
+    busyTimeoutMs: options.busyTimeoutMs,
   });
-
-  try {
-    const vecLoaded = tryLoadSqliteVecOnHindsightConn(conn);
+  if (!initializedProjectHindsightConns.has(conn)) {
     initHindsightSchema(conn, 'project');
-    openProjectHindsightDbs.set(key, {
-      key,
-      dbPath,
-      bankKind: 'project',
-      db: conn,
-      vecLoaded,
-    });
-    ensureHindsightLifecyclesRegistered();
-    return conn;
-  } catch (error) {
-    try {
-      conn.close();
-    } catch {
-      // Preserve schema initialization error.
-    }
-    throw error;
+    initializedProjectHindsightConns.add(conn);
   }
+  return conn;
 }
 
 /**
- * Pure read-only lookup for `<projectPath>/.closure/hindsight.sqlite`.
+ * Pure read-only lookup for project Hindsight tables inside `<projectPath>/.closure/workspace.sqlite`.
  * - Short-circuits to `null` immediately for `00000` showcase sandbox (zero disk I/O).
- * - Never lazily creates the DB file when absent on disk.
- * - Reuses an already-open cached handle when present, or opens a temporary readonly handle
- *   (caller MUST call `dispose()` if `owned === true`).
+ * - Never lazily creates the DB file when absent on disk, and returns `null` when
+ *   `hs_memory_units` has not been initialized yet.
  */
 export function acquireProjectHindsightDbForRead(
   projectPath: string,
@@ -192,13 +167,13 @@ export function acquireProjectHindsightDbForRead(
   if (!projectPath || !projectPath.trim()) return null;
   if (isShowcaseSandboxTarget(projectPath)) return null;
 
-  const key = cacheKeyForPath(projectPath);
-  const existing = openProjectHindsightDbs.get(key);
-  if (existing && existing.db.open) {
-    return { db: existing.db, owned: false, dispose: () => {} };
+  if (isProjectSqliteDatabaseOpen(projectPath)) {
+    const shared = openProjectSqliteDatabase(projectPath);
+    if (!hasHindsightMemoryUnitsTable(shared)) return null;
+    return { db: shared, owned: false, dispose: () => {} };
   }
 
-  const dbPath = resolveProjectHindsightDbPath(projectPath);
+  const dbPath = resolveProjectSqlitePath(projectPath);
   if (!existsSync(dbPath)) return null;
 
   const roConn = openManagedSqliteDatabase(dbPath, {
@@ -207,6 +182,14 @@ export function acquireProjectHindsightDbForRead(
     queryOnly: true,
     busyTimeoutMs: options.busyTimeoutMs ?? DEFAULT_SQLITE_BUSY_TIMEOUT_MS,
   });
+  if (!hasHindsightMemoryUnitsTable(roConn)) {
+    try {
+      roConn.close();
+    } catch {
+      // Ignore readonly close errors.
+    }
+    return null;
+  }
   tryLoadSqliteVecOnHindsightConn(roConn);
   return {
     db: roConn,
@@ -260,7 +243,7 @@ export function openGlobalHindsightDb(
       db: conn,
       vecLoaded,
     });
-    ensureHindsightLifecyclesRegistered();
+    ensureGlobalHindsightCloserRegistered();
     return conn;
   } catch (error) {
     try {
@@ -310,8 +293,7 @@ export function acquireGlobalHindsightDbForRead(
 
 export function isProjectHindsightDbOpen(projectPath: string): boolean {
   if (!projectPath || !projectPath.trim()) return false;
-  const entry = openProjectHindsightDbs.get(cacheKeyForPath(projectPath));
-  return Boolean(entry && entry.db.open);
+  return isProjectSqliteDatabaseOpen(projectPath);
 }
 
 export function isGlobalHindsightDbOpen(globalDbPath?: string): boolean {
@@ -320,14 +302,10 @@ export function isGlobalHindsightDbOpen(globalDbPath?: string): boolean {
   return Boolean(entry && entry.db.open);
 }
 
-/** Close and evict a single project's Hindsight SQLite handle (never lazy-opens). */
+/** Close and evict a single project's shared `workspace.sqlite` handle (never lazy-opens). */
 export function closeProjectHindsightDb(projectPath: string): void {
   if (!projectPath || !projectPath.trim()) return;
-  const key = cacheKeyForPath(projectPath);
-  const entry = openProjectHindsightDbs.get(key);
-  if (!entry) return;
-  openProjectHindsightDbs.delete(key);
-  checkpointAndCloseEntry(entry);
+  closeProjectSqliteDatabase(projectPath);
 }
 
 /** Close and evict a specific global Hindsight SQLite handle (never lazy-opens). */
@@ -340,38 +318,26 @@ export function closeGlobalHindsightDb(globalDbPath?: string): void {
   checkpointAndCloseEntry(entry);
 }
 
-/** Close all open project and global Hindsight SQLite handles (registered into `closeAllDbs()`). */
+/** Close all open global Hindsight SQLite handles and shared project DBs (registered into `closeAllDbs()`). */
 export function closeAllHindsightDbs(): void {
-  const projectEntries = [...openProjectHindsightDbs.values()];
-  openProjectHindsightDbs.clear();
-  for (const entry of projectEntries) {
-    checkpointAndCloseEntry(entry);
-  }
-
   const globalEntries = [...openGlobalHindsightDbs.values()];
   openGlobalHindsightDbs.clear();
   for (const entry of globalEntries) {
     checkpointAndCloseEntry(entry);
   }
+  closeAllProjectDbs();
 }
 
 export function listOpenHindsightDatabasePaths(): string[] {
-  const paths: string[] = [];
-  for (const [key, entry] of openProjectHindsightDbs.entries()) {
-    if (!entry.db.open) {
-      openProjectHindsightDbs.delete(key);
-      continue;
-    }
-    paths.push(entry.dbPath);
-  }
+  const paths = new Set<string>(listOpenProjectDatabasePaths());
   for (const [key, entry] of openGlobalHindsightDbs.entries()) {
     if (!entry.db.open) {
       openGlobalHindsightDbs.delete(key);
       continue;
     }
-    paths.push(entry.dbPath);
+    paths.add(entry.dbPath);
   }
-  return paths;
+  return [...paths];
 }
 
 // ── Shared Pure Row Mapping, Vector & Canonicalization Helpers ───────────────

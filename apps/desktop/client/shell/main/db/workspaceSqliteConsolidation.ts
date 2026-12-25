@@ -1,14 +1,17 @@
-import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { openManagedSqliteDatabase } from './index';
-import { PROJECT_SQLITE_FILENAME, resolveAuthoritativeProjectId } from './projectDatabase';
-import { SHOWCASE_SANDBOX_PROJECT_ID } from './projectRepository';
+import { getProject } from './projectRepository';
 
 export const WORKSPACE_SQLITE_FILENAME = 'workspace.sqlite';
+export const LEGACY_PROJECT_SQLITE_FILENAME = 'project.sqlite';
 export const WORKSPACE_SQLITE_SCHEMA_VERSION = 1;
 export const WORKSPACE_CONSOLIDATION_MARKER = 'workspace-sqlite-consolidation-v1';
+const INQUIRY_CONSOLIDATED_USER_VERSION = 22;
+const SHOWCASE_SANDBOX_PROJECT_ID = '00000';
 
 export type WorkspaceConsolidationSourceKind = 'project' | 'hindsight' | 'inquiry';
 
@@ -20,7 +23,7 @@ export interface WorkspaceConsolidationSourceDescriptor {
 
 export const DEFAULT_WORKSPACE_CONSOLIDATION_SOURCES: readonly WorkspaceConsolidationSourceDescriptor[] =
   Object.freeze([
-    { kind: 'project', relPath: PROJECT_SQLITE_FILENAME, tablePrefixOnCollision: 'project_' },
+    { kind: 'project', relPath: LEGACY_PROJECT_SQLITE_FILENAME, tablePrefixOnCollision: 'project_' },
     { kind: 'hindsight', relPath: 'hindsight.sqlite', tablePrefixOnCollision: 'hindsight_' },
     {
       kind: 'inquiry',
@@ -47,29 +50,44 @@ export interface WorkspaceConsolidationResult {
   readonly sources: readonly WorkspaceConsolidatedSourceSummary[];
   readonly totalTablesCopied: number;
   readonly totalRowsCopied: number;
+  readonly retiredLegacyFiles?: readonly string[];
 }
 
 export interface ConsolidateWorkspaceSqliteOptions {
-  /** Optional explicit sandbox flag from callers holding Showcase/IPC context. */
   readonly isSandbox?: boolean;
-  /** Optional explicit projectId (e.g. '00000') for sandbox gating in tests/callers. */
   readonly projectId?: string;
-  /** Deterministic clock hook for tests. */
   readonly nowMs?: () => number;
-  /** Optional project write-lock serializer (keeps `db/` acyclic from `fs/projectWriteLock`). */
   readonly runWithProjectLock?: <T>(projectDir: string, fn: () => Promise<T> | T) => Promise<T>;
-  /** Subset of source DB kinds to consolidate (defaults to project + hindsight + inquiry). */
   readonly sources?: readonly WorkspaceConsolidationSourceKind[];
-  /** Pure-read inspection mode: never creates directories, backups, or `workspace.sqlite`. */
   readonly dryRun?: boolean;
-}
-
-export interface ReadableProjectDbResolution {
-  readonly source: 'workspace' | 'legacy' | 'none';
-  readonly dbPath: string | null;
+  readonly retireLegacyAfterVerify?: boolean;
+  readonly beforeConsolidate?: (projectDir: string) => void;
 }
 
 const FTS_SHADOW_SUFFIX_RE = /_(?:data|idx|content|docsize|config)$/i;
+const consolidationPreCloseHooks = new Set<(projectDir: string) => void>();
+
+export function registerConsolidationPreCloseHook(hook: (projectDir: string) => void): () => void {
+  consolidationPreCloseHooks.add(hook);
+  return () => { consolidationPreCloseHooks.delete(hook); };
+}
+
+function invokeConsolidationPreCloseHooks(projectDir: string): void {
+  for (const hook of [...consolidationPreCloseHooks]) {
+    try { hook(projectDir); } catch { /* best-effort pre-close */ }
+  }
+}
+
+function resolveConsolidationProjectId(projectDir: string, explicitId?: string): string {
+  const trimmed = explicitId?.trim();
+  if (trimmed) return trimmed;
+  const resolved = path.resolve(projectDir.trim());
+  try {
+    const regId = getProject(resolved)?.projectId?.trim();
+    if (regId) return regId;
+  } catch { /* isolated unit test */ }
+  return path.basename(resolved) || 'default';
+}
 
 export function resolveWorkspaceSqlitePath(projectDir: string): string {
   const trimmed = projectDir.trim();
@@ -83,40 +101,25 @@ export function resolveLegacySourceDbPath(
 ): string {
   const desc = DEFAULT_WORKSPACE_CONSOLIDATION_SOURCES.find((s) => s.kind === kind);
   if (!desc) throw new Error(`workspace-db/unknown-source:${kind}`);
-  return path.join(
-    path.resolve(projectDir.trim()),
-    WORKSPACE_DIRECTORY_NAME,
-    ...desc.relPath.split('/'),
-  );
+  return path.join(path.resolve(projectDir.trim()), WORKSPACE_DIRECTORY_NAME, ...desc.relPath.split('/'));
 }
 
 function isSandboxDirectory(
   projectDir: string,
   options?: Pick<ConsolidateWorkspaceSqliteOptions, 'isSandbox' | 'projectId'>,
 ): boolean {
-  if (options?.isSandbox === true) return true;
-  if (options?.projectId?.trim() === SHOWCASE_SANDBOX_PROJECT_ID) return true;
+  if (options?.isSandbox === true || options?.projectId?.trim() === SHOWCASE_SANDBOX_PROJECT_ID) return true;
   const resolved = path.resolve(projectDir);
   if (path.basename(resolved) === SHOWCASE_SANDBOX_PROJECT_ID) return true;
   try {
-    if (
-      resolveAuthoritativeProjectId(resolved, options?.projectId) === SHOWCASE_SANDBOX_PROJECT_ID
-    ) {
-      return true;
-    }
+    return resolveConsolidationProjectId(resolved, options?.projectId) === SHOWCASE_SANDBOX_PROJECT_ID;
   } catch {
-    // Unregistered directory in isolated unit tests.
+    return false;
   }
-  return false;
 }
 
-function quoteIdent(name: string): string {
-  return `"${name.replace(/"/g, '""')}"`;
-}
-
-function quoteSqlString(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
-}
+const quoteIdent = (name: string): string => `"${name.replace(/"/g, '""')}"`;
+const quoteSqlString = (value: string): string => `'${value.replace(/'/g, "''")}'`;
 
 interface SqliteMasterRow {
   readonly type: string;
@@ -228,122 +231,112 @@ function hasWorkspaceConsolidationMarker(db: Database.Database): boolean {
   return Boolean(row);
 }
 
+function sha256FileSync(filePath: string): string {
+  // sync-fs-allow: sqlite-consolidation-backup-verify
+  const bytes = readFileSync(filePath);
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function copyAndVerifyBackupFile(
+  srcAbsPath: string,
+  destAbsPath: string,
+  requireNonEmpty: boolean,
+): void {
+  copyFileSync(srcAbsPath, destAbsPath); // sync-fs-allow: sqlite-consolidation-backup-verify
+  const srcStat = statSync(srcAbsPath); // sync-fs-allow: sqlite-consolidation-backup-verify
+  const destStat = statSync(destAbsPath); // sync-fs-allow: sqlite-consolidation-backup-verify
+  if (!destStat.isFile() || (requireNonEmpty && destStat.size <= 0) || destStat.size !== srcStat.size) {
+    throw new Error(`workspace-consolidation/backup-size-mismatch:${destAbsPath}`);
+  }
+  if (sha256FileSync(srcAbsPath) !== sha256FileSync(destAbsPath)) {
+    throw new Error(`workspace-consolidation/backup-sha256-mismatch:${destAbsPath}`);
+  }
+}
+
 function backupLegacySourceFile(backupDir: string, srcAbsPath: string, relPath: string): string {
   const destAbsPath = path.join(backupDir, ...relPath.split('/'));
   mkdirSync(path.dirname(destAbsPath), { recursive: true });
-  copyFileSync(srcAbsPath, destAbsPath);
+  copyAndVerifyBackupFile(srcAbsPath, destAbsPath, true);
   for (const suffix of ['-wal', '-shm']) {
     const sidecar = `${srcAbsPath}${suffix}`;
     if (existsSync(sidecar)) {
-      copyFileSync(sidecar, `${destAbsPath}${suffix}`);
+      copyAndVerifyBackupFile(sidecar, `${destAbsPath}${suffix}`, false);
     }
-  }
-  const st = statSync(destAbsPath);
-  if (!st.isFile() || st.size <= 0) {
-    throw new Error(`workspace-consolidation/backup-invalid:${destAbsPath}`);
   }
   return destAbsPath;
 }
 
-function makeCreateTableIfNotExists(sql: string, originalName: string, targetName: string): string {
-  const rewritten = sql.replace(
+function retireVerifiedLegacyFiles(
+  sources: ReadonlyArray<{ absPath: string }>,
+): string[] {
+  const retired: string[] = [];
+  for (const item of sources) {
+    for (const candidate of [item.absPath, `${item.absPath}-wal`, `${item.absPath}-shm`]) {
+      // sync-fs-allow: sqlite-consolidation-retire-verified-legacy
+      if (!existsSync(candidate)) continue;
+      // sync-fs-allow: sqlite-consolidation-retire-verified-legacy
+      rmSync(candidate, { force: true });
+      retired.push(candidate);
+    }
+  }
+  return retired;
+}
+
+function makeCreateTableIfNotExists(sql: string, targetName: string): string {
+  return sql.replace(
     /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"[^"]+"|`[^`]+`|\[[^\]]+\]|[^\s(]+)/i,
     `CREATE TABLE IF NOT EXISTS ${quoteIdent(targetName)}`,
   );
-  if (targetName === originalName) return rewritten;
-  return rewritten;
 }
+const makeCreateVirtualTableIfNotExists = (sql: string): string =>
+  sql.replace(/^CREATE\s+VIRTUAL\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?/i, 'CREATE VIRTUAL TABLE IF NOT EXISTS ');
+const makeCreateIndexIfNotExists = (sql: string): string =>
+  sql.replace(/^CREATE\s+(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?/i, (_m, u?: string) => `CREATE ${u ?? ''}INDEX IF NOT EXISTS `);
+const makeCreateTriggerIfNotExists = (sql: string): string =>
+  sql.replace(/^CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?/i, 'CREATE TRIGGER IF NOT EXISTS ');
 
-function makeCreateVirtualTableIfNotExists(sql: string): string {
-  return sql.replace(
-    /^CREATE\s+VIRTUAL\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?/i,
-    'CREATE VIRTUAL TABLE IF NOT EXISTS ',
-  );
-}
-
-function makeCreateIndexIfNotExists(sql: string): string {
-  return sql.replace(
-    /^CREATE\s+(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?/i,
-    (_m, uniq: string | undefined) => `CREATE ${uniq ?? ''}INDEX IF NOT EXISTS `,
-  );
-}
-
-function makeCreateTriggerIfNotExists(sql: string): string {
-  return sql.replace(
-    /^CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?/i,
-    'CREATE TRIGGER IF NOT EXISTS ',
-  );
-}
-
-/**
- * Pure-read resolver: checks if `<projectDir>/.closure/workspace.sqlite` exists and contains
- * the requested table (and consolidation marker), otherwise falls back to the legacy DB path.
- * Strictly 100% pure-read: NEVER creates directories, files, or SQLite databases.
- */
-export function resolveReadableProjectDbPath(
-  projectDir: string,
-  fallbackKind: WorkspaceConsolidationSourceKind = 'project',
-  requiredTable?: string,
-): ReadableProjectDbResolution {
-  const workspacePath = resolveWorkspaceSqlitePath(projectDir);
-  if (existsSync(workspacePath)) {
-    let probe: Database.Database | null = null;
-    try {
-      probe = openManagedSqliteDatabase(workspacePath, {
-        readonly: true,
-        fileMustExist: true,
-        queryOnly: true,
-        enforceForeignKeys: false,
-        trackForShutdown: false,
-      });
-      if (hasWorkspaceConsolidationMarker(probe)) {
-        if (!requiredTable) {
-          return { source: 'workspace', dbPath: workspacePath };
-        }
-        const hasTable = probe
-          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1")
-          .get(requiredTable);
-        if (hasTable) {
-          return { source: 'workspace', dbPath: workspacePath };
-        }
-      }
-    } catch {
-      // Fall through cleanly to legacy DB reader on any unreadable consolidated file.
-    } finally {
-      try {
-        probe?.close();
-      } catch {
-        /* noop */
-      }
-    }
-  }
-
-  const legacyPath = resolveLegacySourceDbPath(projectDir, fallbackKind);
-  if (existsSync(legacyPath)) {
-    return { source: 'legacy', dbPath: legacyPath };
-  }
-  return { source: 'none', dbPath: null };
-}
-
-/**
- * Pure-read opener that transparently prefers consolidated `.closure/workspace.sqlite` and
- * seamlessly falls back to legacy `.closure/{project,hindsight,inquiry/inquiry}.sqlite`.
- * Returns `null` when neither exists — NEVER creates a DB on read.
- */
-export function openReadableConsolidatedOrLegacyDb(
-  projectDir: string,
-  fallbackKind: WorkspaceConsolidationSourceKind = 'project',
-  requiredTable?: string,
-): { source: 'workspace' | 'legacy'; dbPath: string; db: Database.Database } | null {
-  const resolved = resolveReadableProjectDbPath(projectDir, fallbackKind, requiredTable);
-  if (resolved.source === 'none' || !resolved.dbPath) return null;
-  const db = openManagedSqliteDatabase(resolved.dbPath, {
+const openReadonlyProbe = (dbPath: string): Database.Database =>
+  openManagedSqliteDatabase(dbPath, {
     readonly: true,
     fileMustExist: true,
     queryOnly: true,
+    enforceForeignKeys: false,
     trackForShutdown: false,
   });
-  return { source: resolved.source, dbPath: resolved.dbPath, db };
+
+function readConsolidatedManifestSummaries(db: Database.Database): WorkspaceConsolidatedSourceSummary[] {
+  const recorded = db
+    .prepare('SELECT source_kind, source_rel_path, migrated_tables_json, rows_copied, backup_path FROM workspace_source_manifest')
+    .all() as Array<{
+    source_kind: WorkspaceConsolidationSourceKind;
+    source_rel_path: string;
+    migrated_tables_json: string;
+    rows_copied: number;
+    backup_path: string;
+  }>;
+  return recorded.map((r) => ({
+    kind: r.source_kind,
+    relPath: r.source_rel_path,
+    migratedTables: JSON.parse(r.migrated_tables_json) as string[],
+    totalRowsCopied: r.rows_copied,
+    backupPath: r.backup_path || undefined,
+  }));
+}
+
+function summarizeResults(
+  status: WorkspaceConsolidationStatus,
+  workspaceDbPath: string,
+  sources: readonly WorkspaceConsolidatedSourceSummary[],
+  extra?: { backupDir?: string; retiredLegacyFiles?: readonly string[] },
+): WorkspaceConsolidationResult {
+  return {
+    status,
+    workspaceDbPath,
+    sources,
+    totalTablesCopied: sources.reduce((acc, s) => acc + s.migratedTables.length, 0),
+    totalRowsCopied: sources.reduce((acc, s) => acc + s.totalRowsCopied, 0),
+    ...extra,
+  };
 }
 
 function runDryRunInspection(
@@ -351,53 +344,24 @@ function runDryRunInspection(
   presentSources: Array<{ desc: WorkspaceConsolidationSourceDescriptor; absPath: string }>,
 ): WorkspaceConsolidationResult {
   const summaries: WorkspaceConsolidatedSourceSummary[] = [];
-  let totalTablesCopied = 0;
-  let totalRowsCopied = 0;
-
   for (const item of presentSources) {
     let ro: Database.Database | null = null;
     try {
-      ro = openManagedSqliteDatabase(item.absPath, {
-        readonly: true,
-        fileMustExist: true,
-        queryOnly: true,
-        enforceForeignKeys: false,
-        trackForShutdown: false,
-      });
+      ro = openReadonlyProbe(item.absPath);
       const { regularTables } = listCopyableTables(ro);
       const migratedTables: string[] = [];
       let sourceRows = 0;
       for (const tbl of regularTables) {
         migratedTables.push(tbl.name);
-        const row = ro.prepare(`SELECT COUNT(*) AS cnt FROM ${quoteIdent(tbl.name)}`).get() as {
-          cnt: number;
-        };
+        const row = ro.prepare(`SELECT COUNT(*) AS cnt FROM ${quoteIdent(tbl.name)}`).get() as { cnt: number };
         sourceRows += Number(row?.cnt ?? 0);
       }
-      summaries.push({
-        kind: item.desc.kind,
-        relPath: item.desc.relPath,
-        migratedTables,
-        totalRowsCopied: sourceRows,
-      });
-      totalTablesCopied += migratedTables.length;
-      totalRowsCopied += sourceRows;
+      summaries.push({ kind: item.desc.kind, relPath: item.desc.relPath, migratedTables, totalRowsCopied: sourceRows });
     } finally {
-      try {
-        ro?.close();
-      } catch {
-        /* noop */
-      }
+      try { ro?.close(); } catch { /* noop */ }
     }
   }
-
-  return {
-    status: 'dry-run',
-    workspaceDbPath,
-    sources: summaries,
-    totalTablesCopied,
-    totalRowsCopied,
-  };
+  return summarizeResults('dry-run', workspaceDbPath, summaries);
 }
 
 function runConsolidationUnlocked(
@@ -406,81 +370,64 @@ function runConsolidationUnlocked(
   nowMs: number,
   selectedSources: readonly WorkspaceConsolidationSourceDescriptor[],
   dryRun: boolean,
+  retireLegacyAfterVerify: boolean,
+  beforeConsolidate?: (projectDir: string) => void,
 ): WorkspaceConsolidationResult {
   const workspaceDbPath = resolveWorkspaceSqlitePath(resolvedProjectDir);
   const presentSources = selectedSources
-    .map((desc) => ({
-      desc,
-      absPath: path.join(resolvedProjectDir, WORKSPACE_DIRECTORY_NAME, ...desc.relPath.split('/')),
-    }))
+    .map((desc) => ({ desc, absPath: path.join(resolvedProjectDir, WORKSPACE_DIRECTORY_NAME, ...desc.relPath.split('/')) }))
     .filter((entry) => existsSync(entry.absPath));
 
   if (presentSources.length === 0) {
-    return {
-      status: 'no-source-dbs',
-      workspaceDbPath,
-      sources: [],
-      totalTablesCopied: 0,
-      totalRowsCopied: 0,
-    };
+    // sync-fs-allow: sqlite-consolidation-idempotency-probe
+    if (existsSync(workspaceDbPath)) {
+      let probe: Database.Database | null = null;
+      try {
+        probe = openReadonlyProbe(workspaceDbPath);
+        if (hasWorkspaceConsolidationMarker(probe)) {
+          return summarizeResults('already-consolidated', workspaceDbPath, readConsolidatedManifestSummaries(probe));
+        }
+      } catch { /* fall through */ } finally {
+        try { probe?.close(); } catch { /* noop */ }
+      }
+    }
+    return summarizeResults('no-source-dbs', workspaceDbPath, []);
   }
 
-  if (dryRun) {
-    return runDryRunInspection(workspaceDbPath, presentSources);
-  }
+  if (dryRun) return runDryRunInspection(workspaceDbPath, presentSources);
 
-  // Idempotency fast-path: check existing workspace.sqlite without rewriting or creating new backups.
+  // Close all in-flight handles for this project BEFORE inspecting/backing up/attaching legacy DBs.
+  invokeConsolidationPreCloseHooks(resolvedProjectDir);
+  beforeConsolidate?.(resolvedProjectDir);
+
   if (existsSync(workspaceDbPath)) {
     let existingProbe: Database.Database | null = null;
     try {
-      existingProbe = openManagedSqliteDatabase(workspaceDbPath, {
-        readonly: true,
-        fileMustExist: true,
-        queryOnly: true,
-        enforceForeignKeys: false,
-        trackForShutdown: false,
-      });
+      existingProbe = openReadonlyProbe(workspaceDbPath);
       if (hasWorkspaceConsolidationMarker(existingProbe)) {
-        const recorded = existingProbe
-          .prepare(
-            `SELECT source_kind, source_rel_path, migrated_tables_json, rows_copied, backup_path
-               FROM workspace_source_manifest`,
-          )
-          .all() as Array<{
-          source_kind: WorkspaceConsolidationSourceKind;
-          source_rel_path: string;
-          migrated_tables_json: string;
-          rows_copied: number;
-          backup_path: string;
-        }>;
-        const recordedKinds = new Set(recorded.map((r) => r.source_kind));
+        const summaries = readConsolidatedManifestSummaries(existingProbe);
+        const recordedKinds = new Set(summaries.map((r) => r.kind));
         if (presentSources.every((s) => recordedKinds.has(s.desc.kind))) {
-          const summaries: WorkspaceConsolidatedSourceSummary[] = recorded.map((r) => ({
-            kind: r.source_kind,
-            relPath: r.source_rel_path,
-            migratedTables: JSON.parse(r.migrated_tables_json) as string[],
-            totalRowsCopied: r.rows_copied,
-            backupPath: r.backup_path || undefined,
-          }));
-          return {
-            status: 'already-consolidated',
-            workspaceDbPath,
-            sources: summaries,
-            totalTablesCopied: summaries.reduce((acc, s) => acc + s.migratedTables.length, 0),
-            totalRowsCopied: summaries.reduce((acc, s) => acc + s.totalRowsCopied, 0),
-          };
+          const integrity = String(existingProbe.pragma('integrity_check', { simple: true }) ?? '').toLowerCase();
+          existingProbe.close();
+          existingProbe = null;
+          const retiredLegacyFiles =
+            retireLegacyAfterVerify &&
+            integrity === 'ok' &&
+            summaries.every((s) => s.backupPath && existsSync(s.backupPath)) // sync-fs-allow: sqlite-consolidation-backup-verify
+              ? retireVerifiedLegacyFiles(presentSources)
+              : undefined;
+          return summarizeResults('already-consolidated', workspaceDbPath, summaries, {
+            ...(retiredLegacyFiles ? { retiredLegacyFiles } : {}),
+          });
         }
       }
     } finally {
-      try {
-        existingProbe?.close();
-      } catch {
-        /* noop */
-      }
+      try { existingProbe?.close(); } catch { /* noop */ }
     }
   }
 
-  // Backup-before-migrate: copy every present source DB + WAL/SHM sidecars and verify non-empty.
+  // Backup-before-migrate: copy every present source DB + WAL/SHM sidecars and verify size + SHA-256.
   const backupDir = path.join(
     resolvedProjectDir,
     WORKSPACE_DIRECTORY_NAME,
@@ -490,14 +437,12 @@ function runConsolidationUnlocked(
   mkdirSync(backupDir, { recursive: true });
   const backupsByKind = new Map<WorkspaceConsolidationSourceKind, string>();
   for (const item of presentSources) {
-    backupsByKind.set(
-      item.desc.kind,
-      backupLegacySourceFile(backupDir, item.absPath, item.desc.relPath),
-    );
+    backupsByKind.set(item.desc.kind, backupLegacySourceFile(backupDir, item.absPath, item.desc.relPath));
   }
 
   mkdirSync(path.dirname(workspaceDbPath), { recursive: true });
   let targetDb: Database.Database | null = null;
+  const summaries: WorkspaceConsolidatedSourceSummary[] = [];
   try {
     targetDb = openManagedSqliteDatabase(workspaceDbPath, {
       journalMode: 'WAL',
@@ -508,113 +453,79 @@ function runConsolidationUnlocked(
     initWorkspaceConsolidationMeta(targetDb, projectId, nowMs);
 
     const existingTargetTables = new Set<string>(
-      (
-        targetDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{
-          name: string;
-        }>
-      ).map((r) => r.name),
+      (targetDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map(
+        (r) => r.name,
+      ),
     );
-
-    const summaries: WorkspaceConsolidatedSourceSummary[] = [];
-    let totalTablesCopied = 0;
-    let totalRowsCopied = 0;
 
     for (const item of presentSources) {
       const srcStat = statSync(item.absPath);
-      const alreadyDone = targetDb
-        .prepare('SELECT 1 FROM workspace_source_manifest WHERE source_kind = ? LIMIT 1')
-        .get(item.desc.kind);
-      if (alreadyDone) continue;
+      if (targetDb.prepare('SELECT 1 FROM workspace_source_manifest WHERE source_kind = ? LIMIT 1').get(item.desc.kind)) {
+        continue;
+      }
 
       let roSource: Database.Database | null = null;
       let catalog: ReturnType<typeof listCopyableTables>;
+      let srcUserVersion = 0;
       try {
-        roSource = openManagedSqliteDatabase(item.absPath, {
-          readonly: true,
-          fileMustExist: true,
-          queryOnly: true,
-          enforceForeignKeys: false,
-          trackForShutdown: false,
-        });
+        roSource = openReadonlyProbe(item.absPath);
         catalog = listCopyableTables(roSource);
+        srcUserVersion = Number(roSource.pragma('user_version', { simple: true }) ?? 0);
       } finally {
-        try {
-          roSource?.close();
-        } catch {
-          /* noop */
-        }
+        try { roSource?.close(); } catch { /* noop */ }
       }
 
       const alias = `src_${item.desc.kind}`;
       targetDb.exec(`ATTACH DATABASE ${quoteSqlString(item.absPath)} AS ${quoteIdent(alias)}`);
       try {
         const migratedTables: string[] = [];
+        const copiedPairs: Array<{ sourceName: string; targetName: string }> = [];
         let sourceRows = 0;
         const renamedMap = new Map<string, string>();
 
-        // Disable FK checks only while copying bulk parent/child tables across arbitrary DDL order,
-        // then re-enable and verify immediately after the source transaction completes.
         targetDb.pragma('foreign_keys = OFF');
         try {
-          const copyTx = targetDb.transaction(() => {
+          targetDb.transaction(() => {
             for (const tbl of catalog.regularTables) {
               if (!tbl.sql) continue;
               const targetTableName = existingTargetTables.has(tbl.name)
                 ? `${item.desc.tablePrefixOnCollision}${tbl.name}`
                 : tbl.name;
-              const ddl = makeCreateTableIfNotExists(tbl.sql, tbl.name, targetTableName);
-              targetDb!.exec(ddl);
+              targetDb!.exec(makeCreateTableIfNotExists(tbl.sql, targetTableName));
               existingTargetTables.add(targetTableName);
               renamedMap.set(tbl.name, targetTableName);
 
               const cols = (
-                targetDb!.pragma(
-                  `${quoteIdent(alias)}.table_info(${quoteIdent(tbl.name)})`,
-                ) as Array<{
-                  name: string;
-                }>
+                targetDb!.pragma(`${quoteIdent(alias)}.table_info(${quoteIdent(tbl.name)})`) as Array<{ name: string }>
               ).map((c) => quoteIdent(c.name));
               if (cols.length > 0) {
                 const colList = cols.join(', ');
-                const res = targetDb!
+                sourceRows += targetDb!
                   .prepare(
                     `INSERT OR IGNORE INTO main.${quoteIdent(targetTableName)} (${colList})
                      SELECT ${colList} FROM ${quoteIdent(alias)}.${quoteIdent(tbl.name)}`,
                   )
-                  .run();
-                sourceRows += res.changes;
+                  .run().changes;
               }
               migratedTables.push(targetTableName);
+              copiedPairs.push({ sourceName: tbl.name, targetName: targetTableName });
             }
 
-            // Recreate non-colliding FTS5 virtual tables, indexes, and triggers and rebuild FTS indexes.
             for (const fts of catalog.virtualFtsTables) {
               if (!fts.sql || existingTargetTables.has(fts.name)) continue;
               targetDb!.exec(makeCreateVirtualTableIfNotExists(fts.sql));
               existingTargetTables.add(fts.name);
               try {
-                targetDb!.exec(
-                  `INSERT INTO ${quoteIdent(fts.name)}(${quoteIdent(fts.name)}) VALUES('rebuild')`,
-                );
-              } catch {
-                // Best-effort rebuild for contentless/custom FTS5 tables.
-              }
+                targetDb!.exec(`INSERT INTO ${quoteIdent(fts.name)}(${quoteIdent(fts.name)}) VALUES('rebuild')`);
+              } catch { /* best-effort FTS5 rebuild */ }
             }
             for (const idx of catalog.indexes) {
               if (!idx.sql || renamedMap.get(idx.tbl_name) !== idx.tbl_name) continue;
-              try {
-                targetDb!.exec(makeCreateIndexIfNotExists(idx.sql));
-              } catch {
-                // Skip incompatible index if name collides across legacy DBs.
-              }
+              try { targetDb!.exec(makeCreateIndexIfNotExists(idx.sql)); } catch { /* skip collision */ }
             }
             for (const trg of catalog.triggers) {
               if (!trg.sql || renamedMap.get(trg.tbl_name) !== trg.tbl_name) continue;
-              try {
-                targetDb!.exec(makeCreateTriggerIfNotExists(trg.sql));
-              } catch {
-                // Skip conflicting trigger names.
-              }
+              try { targetDb!.exec(makeCreateTriggerIfNotExists(trg.sql)); } catch { /* skip collision */ }
             }
 
             targetDb!
@@ -634,10 +545,26 @@ function runConsolidationUnlocked(
                 backupsByKind.get(item.desc.kind) ?? '',
                 nowMs,
               );
-          });
-          copyTx();
+          })();
         } finally {
           targetDb.pragma('foreign_keys = ON');
+        }
+
+        for (const pair of copiedPairs) {
+          const srcCnt = Number(
+            (targetDb.prepare(`SELECT COUNT(*) AS cnt FROM ${quoteIdent(alias)}.${quoteIdent(pair.sourceName)}`).get() as { cnt: number })?.cnt ?? 0,
+          );
+          const tgtCnt = Number(
+            (targetDb.prepare(`SELECT COUNT(*) AS cnt FROM main.${quoteIdent(pair.targetName)}`).get() as { cnt: number })?.cnt ?? 0,
+          );
+          if (tgtCnt < srcCnt) {
+            throw new Error(`workspace-consolidation/row-count-mismatch:${item.desc.kind}:${pair.sourceName}:${tgtCnt}<${srcCnt}`);
+          }
+        }
+
+        if (item.desc.kind === 'inquiry') {
+          const curUv = Number(targetDb.pragma('user_version', { simple: true }) ?? 0);
+          targetDb.pragma(`user_version = ${Math.max(curUv, srcUserVersion, INQUIRY_CONSOLIDATED_USER_VERSION)}`);
         }
 
         summaries.push({
@@ -647,15 +574,14 @@ function runConsolidationUnlocked(
           totalRowsCopied: sourceRows,
           backupPath: backupsByKind.get(item.desc.kind),
         });
-        totalTablesCopied += migratedTables.length;
-        totalRowsCopied += sourceRows;
       } finally {
-        try {
-          targetDb.exec(`DETACH DATABASE ${quoteIdent(alias)}`);
-        } catch {
-          // Ensure cleanup never masks an earlier error.
-        }
+        try { targetDb.exec(`DETACH DATABASE ${quoteIdent(alias)}`); } catch { /* cleanup */ }
       }
+    }
+
+    const integrity = String(targetDb.pragma('integrity_check', { simple: true }) ?? '').toLowerCase();
+    if (integrity !== 'ok') {
+      throw new Error(`workspace-consolidation/integrity-check-failed:${integrity}`);
     }
 
     targetDb
@@ -664,47 +590,44 @@ function runConsolidationUnlocked(
            migration_id, schema_version, project_id, backup_dir, completed_at_ms
          ) VALUES (?, ?, ?, ?, ?)`,
       )
-      .run(
-        WORKSPACE_CONSOLIDATION_MARKER,
-        WORKSPACE_SQLITE_SCHEMA_VERSION,
-        projectId,
-        backupDir,
-        nowMs,
-      );
+      .run(WORKSPACE_CONSOLIDATION_MARKER, WORKSPACE_SQLITE_SCHEMA_VERSION, projectId, backupDir, nowMs);
 
-    try {
-      targetDb.pragma('wal_checkpoint(TRUNCATE)');
-    } catch {
-      // Best-effort WAL fold before close.
-    }
-
-    return {
-      status: 'consolidated',
-      workspaceDbPath,
-      backupDir,
-      sources: summaries,
-      totalTablesCopied,
-      totalRowsCopied,
-    };
+    try { targetDb.pragma('wal_checkpoint(TRUNCATE)'); } catch { /* best-effort WAL fold */ }
   } finally {
-    try {
-      targetDb?.close();
-    } catch {
-      /* noop */
-    }
+    try { targetDb?.close(); } catch { /* noop */ }
   }
+
+  const retiredLegacyFiles = retireLegacyAfterVerify ? retireVerifiedLegacyFiles(presentSources) : [];
+  return summarizeResults('consolidated', workspaceDbPath, summaries, { backupDir, retiredLegacyFiles });
+}
+
+/** Synchronous anti-race consolidation triggered on first writable open when legacy DBs exist without `workspace.sqlite`. */
+export function consolidateProjectDerivedDbsSyncIfNeeded(
+  projectDir: string,
+  options: Pick<ConsolidateWorkspaceSqliteOptions, 'isSandbox' | 'projectId' | 'nowMs' | 'retireLegacyAfterVerify'> = {},
+): WorkspaceConsolidationResult | null {
+  const resolvedProjectDir = path.resolve(projectDir.trim());
+  if (isSandboxDirectory(resolvedProjectDir, options)) return null;
+  // sync-fs-allow: sqlite-consolidation-sync-guard
+  if (existsSync(resolveWorkspaceSqlitePath(resolvedProjectDir))) return null;
+  const hasAnyLegacy = DEFAULT_WORKSPACE_CONSOLIDATION_SOURCES.some((desc) =>
+    // sync-fs-allow: sqlite-consolidation-sync-guard
+    existsSync(path.join(resolvedProjectDir, WORKSPACE_DIRECTORY_NAME, ...desc.relPath.split('/'))),
+  );
+  if (!hasAnyLegacy) return null;
+  return runConsolidationUnlocked(
+    resolvedProjectDir,
+    resolveConsolidationProjectId(resolvedProjectDir, options.projectId),
+    options.nowMs ? options.nowMs() : Date.now(),
+    DEFAULT_WORKSPACE_CONSOLIDATION_SOURCES,
+    false,
+    options.retireLegacyAfterVerify !== false,
+  );
 }
 
 /**
- * Backup-safe, idempotent convert-once consolidation utility that merges per-project derived
- * SQLite databases (`project.sqlite`, `hindsight.sqlite`, `inquiry/inquiry.sqlite`) into
- * `<projectDir>/.closure/workspace.sqlite` via `openManagedSqliteDatabase` (WAL + FK).
- *
- * Hard invariants:
- * - NEVER writes in the `00000` showcase sandbox (`status: 'skipped-sandbox'`).
- * - NEVER mutates or deletes legacy source databases (legacy readers keep working seamlessly).
- * - Always creates verified timestamped backups (+ `-wal`/`-shm` sidecars) before writing.
- * - Supports `dryRun: true` for 100% pure-read inspection.
+ * Backup-safe, idempotent consolidation of per-project legacy SQLite DBs into `.closure/workspace.sqlite`,
+ * with SHA-256 backup verification, per-table row-count + `PRAGMA integrity_check = 'ok'`, and legacy retirement.
  */
 export async function consolidateProjectDerivedDbsToWorkspaceSqlite(
   projectDir: string,
@@ -712,30 +635,27 @@ export async function consolidateProjectDerivedDbsToWorkspaceSqlite(
 ): Promise<WorkspaceConsolidationResult> {
   const resolvedProjectDir = path.resolve(projectDir.trim());
   const workspaceDbPath = resolveWorkspaceSqlitePath(resolvedProjectDir);
-
   if (isSandboxDirectory(resolvedProjectDir, options)) {
-    return {
-      status: 'skipped-sandbox',
-      workspaceDbPath,
-      sources: [],
-      totalTablesCopied: 0,
-      totalRowsCopied: 0,
-    };
+    return summarizeResults('skipped-sandbox', workspaceDbPath, []);
   }
-
   const requestedKinds = options.sources ? new Set(options.sources) : null;
   const selectedSources = requestedKinds
     ? DEFAULT_WORKSPACE_CONSOLIDATION_SOURCES.filter((s) => requestedKinds.has(s.kind))
     : DEFAULT_WORKSPACE_CONSOLIDATION_SOURCES;
   const nowMs = options.nowMs ? options.nowMs() : Date.now();
-  const projectId = resolveAuthoritativeProjectId(resolvedProjectDir, options.projectId);
+  const projectId = resolveConsolidationProjectId(resolvedProjectDir, options.projectId);
   const dryRun = options.dryRun === true;
-
   const exec = () =>
-    runConsolidationUnlocked(resolvedProjectDir, projectId, nowMs, selectedSources, dryRun);
-
-  if (!dryRun && typeof options.runWithProjectLock === 'function') {
-    return options.runWithProjectLock(resolvedProjectDir, exec);
-  }
-  return exec();
+    runConsolidationUnlocked(
+      resolvedProjectDir,
+      projectId,
+      nowMs,
+      selectedSources,
+      dryRun,
+      options.retireLegacyAfterVerify !== false,
+      options.beforeConsolidate,
+    );
+  return !dryRun && typeof options.runWithProjectLock === 'function'
+    ? options.runWithProjectLock(resolvedProjectDir, exec)
+    : exec();
 }

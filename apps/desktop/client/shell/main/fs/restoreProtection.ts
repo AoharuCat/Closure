@@ -224,16 +224,14 @@ export async function qualifyRestoreFootprint(
   });
   const files = await regularTree(root),
     sqliteFiles = await sqliteAssets(files);
-  // Only stores with actual sealed native/transcript/inquiry/derived owners may be snapshotted.
-  // `.closure/project.sqlite` (and legacy `.orison/project.sqlite`) is closed before protection/checkout
-  // and invalidated/rebuilt post-transition. Legacy runs.sqlite additionally requires its actual
-  // post-settlement strict-close hold; arbitrary DBs remain refused.
+  // Only stores with actual sealed native/transcript/derived owners may be snapshotted.
+  // `.closure/workspace.sqlite` (consolidated derived + Hindsight + DeepInquiry DB) is closed
+  // before protection/checkout and derived tables invalidated/rebuilt post-transition.
   const ownedSqlite = new Set<string>();
   for (const wsDir of [WORKSPACE_DIRECTORY_NAME, LEGACY_WORKSPACE_DIRECTORY_NAME]) {
-    ownedSqlite.add(`${wsDir}/project.sqlite`);
+    ownedSqlite.add(`${wsDir}/workspace.sqlite`);
     ownedSqlite.add(`${wsDir}/runtime/pi-durable.sqlite`);
     ownedSqlite.add(`${wsDir}/sessions/index.db`);
-    ownedSqlite.add(`${wsDir}/inquiry/inquiry.sqlite`);
   }
   if (owner) {
     owner.assertResourceDrained('legacy-durable');

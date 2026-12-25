@@ -19,6 +19,7 @@ import {
 import { isEmbeddingSweepInflight } from '../db/embeddingSweepGate';
 import { SHOWCASE_SANDBOX_PROJECT_ID, getProject } from '../db/projectRepository';
 import { migrateLegacyResearchV1ToInquiry } from '../db/researchV1ToInquiryMigration';
+import { consolidateProjectDerivedDbsToWorkspaceSqlite } from '../db/workspaceSqliteConsolidation';
 import { migrateProjectToCanonShards } from '../sync/projectShardMigration';
 import { DeepInquirySqliteStore } from '../runtime/deepInquiry/sqliteStore';
 import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
@@ -72,11 +73,7 @@ function clearSessionTimers(session: ProjectOpenSession): void {
 
 function broadcastHydrationEvent(evt: ProjectHydrationProgressEvent): void {
   for (const listener of progressListeners) {
-    try {
-      listener(evt);
-    } catch {
-      // Test/observer listener errors never interrupt hydration.
-    }
+    try { listener(evt); } catch { /* listener errors never interrupt hydration */ }
   }
   try {
     if (typeof BrowserWindow?.getAllWindows === 'function') {
@@ -86,9 +83,7 @@ function broadcastHydrationEvent(evt: ProjectHydrationProgressEvent): void {
         }
       }
     }
-  } catch {
-    // Headless test environments without BrowserWindow ignore broadcast.
-  }
+  } catch { /* headless test environments ignore broadcast */ }
 }
 
 function emitSessionProgress(
@@ -187,25 +182,27 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
       return;
     }
 
-    // Stage 2B.0: Idempotent convert-once migration to v2 canon shards (never runs on `00000` sandbox).
-    if (
-      !isShowcaseSandboxTarget({ projectId: resolvedProjectId, projectDir: session.resolvedPath })
-    ) {
-      if (
-        !(await runStep(
-          () =>
-            migrateProjectToCanonShards(session.resolvedPath, {
-              projectId: resolvedProjectId || undefined,
-              runWithProjectLock: (dir, fn) =>
-                isProjectLockHeld(dir) ? Promise.resolve(fn()) : withProjectLock(dir, fn),
-            }),
-          'canon-shard convert-once migration failed - continuing',
-        ))
-      )
-        return;
+    // Stage 2B.0 & 2B.1: Convert-once canon shards & workspace.sqlite consolidation (never on `00000` sandbox).
+    if (!isShowcaseSandboxTarget({ projectId: resolvedProjectId, projectDir: session.resolvedPath })) {
+      const lockFn = <T>(dir: string, fn: () => Promise<T> | T) =>
+        isProjectLockHeld(dir) ? Promise.resolve(fn()) : withProjectLock(dir, fn);
+      const shardOk = await runStep(
+        () => migrateProjectToCanonShards(session.resolvedPath, { projectId: resolvedProjectId || undefined, runWithProjectLock: lockFn }),
+        'canon-shard convert-once migration failed - continuing',
+      );
+      if (!shardOk) return;
+      const wsOk = await runStep(
+        () => consolidateProjectDerivedDbsToWorkspaceSqlite(session.resolvedPath, {
+          projectId: resolvedProjectId || undefined,
+          runWithProjectLock: lockFn,
+          retireLegacyAfterVerify: true,
+        }),
+        'workspace-sqlite consolidation failed - continuing',
+      );
+      if (!wsOk) return;
     }
 
-    // Stage 2B.1: Yielding source reconciliation (merged single SQLite transaction).
+    // Stage 2B.2: Yielding source reconciliation (merged single SQLite transaction).
     emitSessionProgress(session, 'sources', undefined, undefined, true);
     try {
       const summary = await reconcileProjectSourcesAsync(session.resolvedPath, { signal });
@@ -229,29 +226,16 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
     if (!isCurrent()) return;
 
     // Stage 2B.2: Serialized, yielding derived-index backfill.
-    // Avoid blocking open-project ready state on ONNX cold-start (21s) or duplicating an in-flight startup reconcile sweep.
-    const chapterProjectId =
-      resolvedProjectId ||
-      (() => {
-        try {
-          return getProject(session.resolvedPath)?.projectId ?? '';
-        } catch {
-          return '';
-        }
-      })();
+    const chapterProjectId = resolvedProjectId || (() => {
+      try { return getProject(session.resolvedPath)?.projectId ?? ''; } catch { return ''; }
+    })();
     const runDerivedBackfill = async () => {
       emitSessionProgress(session, 'indexing', undefined, undefined, true);
       try {
         const { reindexed } = await reindexAssetCards(session.resolvedPath, { signal });
         if (!isCurrent()) return;
         if (reindexed > 0) {
-          notifyUI({
-            type: 'closure:indexed',
-            kind: 'asset_cards',
-            projectPath: session.projectPath,
-            count: reindexed,
-            status: 'success',
-          });
+          notifyUI({ type: 'closure:indexed', kind: 'asset_cards', projectPath: session.projectPath, count: reindexed, status: 'success' });
         }
       } catch (err) {
         if (!isCurrent() || isAbortLikeError(err, signal)) return;
@@ -266,30 +250,15 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
         });
       }
       if (!isCurrent()) return;
-      if (
-        !(await runStep(
-          () => reindexAllSettingMd(session.resolvedPath, { signal }),
-          'setting_md open-project backfill failed - continuing',
-        ))
-      )
-        return;
-      if (
-        chapterProjectId &&
-        !(await runStep(
-          () =>
-            rebuildChapterChunks(chapterProjectId, session.resolvedPath, {
-              signal,
-              onProgress: (current, total) =>
-                emitSessionProgress(session, 'indexing', current, total, false),
-            }),
-          'chapter chunk open-project backfill failed - continuing',
-        ))
-      )
-        return;
-      await runStep(
-        () => backfillProjectMaterials(session.resolvedPath, { signal }),
-        'material open-project backfill failed - continuing',
-      );
+      if (!(await runStep(() => reindexAllSettingMd(session.resolvedPath, { signal }), 'setting_md open-project backfill failed - continuing'))) return;
+      if (chapterProjectId && !(await runStep(
+        () => rebuildChapterChunks(chapterProjectId, session.resolvedPath, {
+          signal,
+          onProgress: (current, total) => emitSessionProgress(session, 'indexing', current, total, false),
+        }),
+        'chapter chunk open-project backfill failed - continuing',
+      ))) return;
+      await runStep(() => backfillProjectMaterials(session.resolvedPath, { signal }), 'material open-project backfill failed - continuing');
     };
     const sweepInflight = isEmbeddingSweepInflight();
     await (sweepInflight || !vectorIntegrationAvailable()
@@ -348,23 +317,11 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
 function abortAndRemoveSession(session: ProjectOpenSession, reason: string): void {
   clearSessionTimers(session);
   if (sessions.get(session.key) === session) sessions.delete(session.key);
-  try {
-    if (!session.controller.signal.aborted) session.controller.abort(new Error(reason));
-  } catch {
-    // Guard against third-party abort listeners throwing during rapid close/switch.
-  }
+  try { if (!session.controller.signal.aborted) session.controller.abort(new Error(reason)); } catch { /* ignore */ }
   if (session.projectId) {
-    try {
-      cancelProjectVectorWork(session.projectId, reason);
-    } catch {
-      // Best-effort cancellation on rapid teardown.
-    }
+    try { cancelProjectVectorWork(session.projectId, reason); } catch { /* best-effort */ }
   }
-  try {
-    sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(session.resolvedPath);
-  } catch {
-    // Best-effort cancellation of pending SDK-NWM post-write debounce timers.
-  }
+  try { sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(session.resolvedPath); } catch { /* best-effort */ }
 }
 
 /**

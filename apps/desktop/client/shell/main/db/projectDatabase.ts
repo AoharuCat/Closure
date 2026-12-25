@@ -11,8 +11,13 @@ import { getProject } from './projectRepository';
 import { resolveSqliteVecExtensionPath } from './sqliteVecLoader';
 import { EPISTEMIC_BELIEF_VECTORS_DDL } from './epistemicDistortedVectorIndex';
 import { VECTOR_SPACE_ALIASES_DDL } from './vectorSpaceProbe';
+import {
+  WORKSPACE_SQLITE_FILENAME,
+  consolidateProjectDerivedDbsSyncIfNeeded,
+  registerConsolidationPreCloseHook,
+} from './workspaceSqliteConsolidation';
 
-export const PROJECT_SQLITE_FILENAME = 'project.sqlite';
+export const PROJECT_SQLITE_FILENAME = WORKSPACE_SQLITE_FILENAME;
 export const PROJECT_SQLITE_SCHEMA_VERSION = 2;
 
 export function resolveAuthoritativeProjectId(projectDir: string, explicitId?: string): string {
@@ -22,9 +27,7 @@ export function resolveAuthoritativeProjectId(projectDir: string, explicitId?: s
   try {
     const regId = getProject(resolved)?.projectId?.trim();
     if (regId) return regId;
-  } catch {
-    // Registry DB not initialized in isolated unit tests; fall back to directory basename.
-  }
+  } catch { /* isolated unit test without registry DB */ }
   return path.basename(resolved) || 'default';
 }
 
@@ -156,13 +159,13 @@ export const PROJECT_SQLITE_TABLE_NAMES = Object.freeze([
 ] as const);
 
 const openProjectDbs = new Map<string, CachedProjectDb>();
+const sqliteVecLoadedByConn = new WeakMap<Database.Database, boolean>();
 const projectDbCloseHooks = new Set<(projectDir: string) => void>();
 let projectDbCloserRegistered = false;
 
 /**
- * Register a per-project database close hook (e.g. project-scoped Hindsight SQLite)
- * invoked whenever `closeProjectSqliteDatabase(projectDir)` runs, without creating
- * circular imports or top-level TDZ.
+ * Register a per-project in-memory eviction callback invoked when a project's unified
+ * `workspace.sqlite` handle closes (no multi-DB cascade hooks remain).
  */
 export function registerProjectDbCloseHook(hook: (projectDir: string) => void): () => void {
   projectDbCloseHooks.add(hook);
@@ -176,7 +179,7 @@ function invokeProjectDbCloseHooks(projectDir: string): void {
     try {
       hook(projectDir);
     } catch {
-      // Best-effort hook fan-out; never block closing the primary project DB.
+      // Best-effort hook fan-out; never block closing the project DB.
     }
   }
 }
@@ -185,6 +188,7 @@ function ensureProjectDbCloserRegistered(): void {
   if (projectDbCloserRegistered) return;
   projectDbCloserRegistered = true;
   registerManagedDbCloser(closeAllProjectDbs);
+  registerConsolidationPreCloseHook(closeProjectSqliteDatabase);
 }
 
 export function resolveProjectSqlitePath(projectDir: string): string {
@@ -537,26 +541,24 @@ export function initProjectDatabaseSchema(db: Database.Database): void {
   ).run(PROJECT_SQLITE_SCHEMA_VERSION, now, PROJECT_SQLITE_SCHEMA_VERSION);
 }
 
-/**
- * Open (or reuse) the unified single per-project SQLite database at
- * `<projectDir>/.closure/project.sqlite`.
- *
- * Enforces WAL + `busy_timeout = 5000` + `foreign_keys = ON` via
- * `openManagedSqliteDatabase` and participates in `closeAllDbs()`.
- */
 function tryLoadSqliteVecOnConnection(conn: Database.Database): boolean {
   try {
     const extPath = resolveSqliteVecExtensionPath();
-    if (!extPath) return false;
+    if (!extPath) { sqliteVecLoadedByConn.set(conn, false); return false; }
     conn.loadExtension(extPath);
+    sqliteVecLoadedByConn.set(conn, true);
     return true;
   } catch {
-    // Graceful degradation in unit tests or environments without sqlite-vec binary;
-    // threeWayRetrieval automatically falls back to JS cosine similarity when unavailable.
+    sqliteVecLoadedByConn.set(conn, false);
     return false;
   }
 }
 
+export function isProjectSqliteVecLoaded(conn: Database.Database): boolean {
+  return sqliteVecLoadedByConn.get(conn) === true;
+}
+
+/** Open (or reuse) the unified single per-project `<projectDir>/.closure/workspace.sqlite`. */
 export function openProjectSqliteDatabase(
   projectDir: string,
   options: OpenProjectDatabaseOptions = {},
@@ -566,9 +568,7 @@ export function openProjectSqliteDatabase(
   const busyTimeoutMs = options.busyTimeoutMs ?? DEFAULT_SQLITE_BUSY_TIMEOUT_MS;
 
   if (readonly) {
-    if (!existsSync(dbPath)) {
-      throw new Error(`project-db/not-found:${dbPath}`);
-    }
+    if (!existsSync(dbPath)) throw new Error(`project-db/not-found:${dbPath}`); // sync-fs-allow: sqlite-readonly-presence-probe
     const roConn = openManagedSqliteDatabase(dbPath, {
       readonly: true,
       fileMustExist: true,
@@ -582,11 +582,11 @@ export function openProjectSqliteDatabase(
   const key = projectDbCacheKey(projectDir);
   const existing = openProjectDbs.get(key);
   if (existing) {
-    if (existing.db.open) {
-      return existing.db;
-    }
+    if (existing.db.open) return existing.db;
     openProjectDbs.delete(key);
   }
+
+  consolidateProjectDerivedDbsSyncIfNeeded(projectDir);
 
   mkdirSync(path.dirname(dbPath), { recursive: true });
   const conn = openManagedSqliteDatabase(dbPath, {
@@ -600,22 +600,16 @@ export function openProjectSqliteDatabase(
     tryLoadSqliteVecOnConnection(conn);
     initProjectDatabaseSchema(conn);
   } catch (error) {
-    try {
-      conn.close();
-    } catch {
-      // Preserve schema initialization error.
-    }
+    try { conn.close(); } catch { /* preserve schema init error */ }
     throw error;
   }
 
-  openProjectDbs.set(key, {
-    projectDir: path.resolve(projectDir.trim()),
-    dbPath,
-    db: conn,
-  });
+  openProjectDbs.set(key, { projectDir: path.resolve(projectDir.trim()), dbPath, db: conn });
   ensureProjectDbCloserRegistered();
   return conn;
 }
+
+export const openWorkspaceSqliteDatabase = openProjectSqliteDatabase;
 
 export function isProjectSqliteDatabaseOpen(projectDir: string): boolean {
   const entry = openProjectDbs.get(projectDbCacheKey(projectDir));
@@ -625,17 +619,9 @@ export function isProjectSqliteDatabaseOpen(projectDir: string): boolean {
 function checkpointAndCloseProjectEntry(entry: CachedProjectDb): void {
   if (!entry.db.open) return;
   try {
-    if (!entry.db.readonly) {
-      entry.db.pragma('wal_checkpoint(TRUNCATE)');
-    }
-  } catch {
-    // Best-effort WAL fold before close.
-  }
-  try {
-    entry.db.close();
-  } catch {
-    // Ignore secondary close error.
-  }
+    if (!entry.db.readonly) entry.db.pragma('wal_checkpoint(TRUNCATE)');
+  } catch { /* best-effort WAL fold */ }
+  try { entry.db.close(); } catch { /* ignore close error */ }
 }
 
 /** Close and evict a single project's unified SQLite handle (never lazy-opens). */
