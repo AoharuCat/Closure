@@ -214,7 +214,7 @@ function runSyncSearchAndLintBaseline(chaptersDir, megaText, query) {
 // ---------------------------------------------------------------------------
 
 // R1: Bounded char-level 3-way merge (mirrors packages/shared-contracts/src/utils/charThreeWayMerge.ts)
-const R1_SPLIT_RES = [/[。！？；.!?\n]+/g, /\n/g];
+const R1_SPLIT_RES = [/\n{2,}/g, /[。！？；.!?\n]+/g, /\n/g];
 const R1_SENT_SEP_RE = /[\n。！？；.!?]/;
 const R1_DEFAULT_MAX_DIFF_CELLS = 250_000;
 const R1_DEFAULT_CTX_WINDOW = 512;
@@ -443,16 +443,49 @@ function runR1CharThreeWayMergeKernel(base, main, branch) {
   return { mergedLen: parts.join('').length, conflicts, autoMerged };
 }
 
-// R2: repetitionRadar (8-gram across 50 chapters) + deconPlagiarismGuard (18-char verbatim + 5-gram + 200 proper nouns)
+// R2: repetitionRadar (Intl.Segmenter + 3-layer dialogue mask + 8-gram across 50 diverse chapters)
+//     + deconPlagiarismGuard (r+=1 18-char seed-Map verbatim + 5-gram + 200 proper nouns with word bounds)
 const R2_NORM_RE = /[^\p{L}\p{N}]+/gu;
 const R2_ASCII_RE = /^[A-Za-z0-9]+(?:[ _-][A-Za-z0-9]+)*$/;
+const R2_WORD_SEG = new Intl.Segmenter('zh', { granularity: 'word' });
+const R2_DIALOGUE_MASK_RE = /“[^”\n]*”|「[^」\n]*」|『[^』\n]*』/g;
+const R2_WORD_CHAR_RE = /[A-Za-z0-9_]/;
+const R2_STOPWORDS = new Set([
+  '我们',
+  '他们',
+  '自己',
+  '这个',
+  '那个',
+  '什么',
+  '怎么',
+  '已经',
+  '没有',
+  '不是',
+  '可以',
+  '因为',
+  '所以',
+  '但是',
+  '然而',
+  '时候',
+  '地方',
+  '东西',
+  '起来',
+  '出去',
+]);
+
+function r2MaskDialogue(text) {
+  return text.replace(R2_DIALOGUE_MASK_RE, (m) => '。'.repeat(m.length));
+}
 
 function runR2RepetitionAndDeconKernel(chapters50, draftText, sourceExcerpts, properNouns200) {
-  // 1) Cross-chapter 8-gram repetition radar across 50 chapters
+  // 1) Cross-chapter 8-gram + Intl.Segmenter word/phrase radar across 50 diverse chapters
   const globalGramDocs = new Map();
+  const phraseCounts = new Map();
   let totalEightGrams = 0;
+  let segmentedWords = 0;
   for (let c = 0; c < chapters50.length; c += 1) {
-    const norm = chapters50[c].replace(R2_NORM_RE, '');
+    const masked = r2MaskDialogue(chapters50[c]);
+    const norm = masked.replace(R2_NORM_RE, '');
     const seen = new Set();
     for (let i = 0; i <= norm.length - 8; i += 1) {
       const g = norm.slice(i, i + 8);
@@ -461,34 +494,67 @@ function runR2RepetitionAndDeconKernel(chapters50, draftText, sourceExcerpts, pr
       totalEightGrams += 1;
       globalGramDocs.set(g, (globalGramDocs.get(g) ?? 0) + 1);
     }
+    // Segment narrative layer (mirrors repetitionRadar.ts hot path)
+    let prevWord = '';
+    for (const seg of R2_WORD_SEG.segment(masked)) {
+      if (!seg.isWordLike) continue;
+      const w = seg.segment;
+      if (w.length < 2 || R2_STOPWORDS.has(w)) {
+        prevWord = '';
+        continue;
+      }
+      segmentedWords += 1;
+      phraseCounts.set(w, (phraseCounts.get(w) ?? 0) + 1);
+      if (prevWord) {
+        const bg = `${prevWord}${w}`;
+        phraseCounts.set(bg, (phraseCounts.get(bg) ?? 0) + 1);
+      }
+      prevWord = w;
+    }
   }
   let repeatedAcross5 = 0;
   for (const count of globalGramDocs.values()) {
     if (count >= 5) repeatedAcross5 += 1;
   }
 
-  // 2) Decon plagiarism guard: 200 proper noun leaks
-  const draftLower = draftText.toLowerCase();
+  // 2) Decon plagiarism guard: 200 proper noun leaks with ASCII word bounds & paragraph tracking
+  const paras = draftText
+    .split(/\r?\n/)
+    .filter((l) => l.trim().length > 0)
+    .map((raw, i) => ({ id: `P${i + 1}`, lower: raw.toLowerCase() }));
   let nounHits = 0;
   for (let i = 0; i < properNouns200.length; i += 1) {
-    const term = properNouns200[i].toLowerCase();
-    if (R2_ASCII_RE.test(term)) {
-      if (draftLower.includes(term)) nounHits += 1;
-    } else if (draftText.includes(properNouns200[i])) {
-      nounHits += 1;
+    const rawTerm = properNouns200[i].trim();
+    const term = rawTerm.toLowerCase();
+    const isAscii = R2_ASCII_RE.test(rawTerm);
+    for (let p = 0; p < paras.length; p += 1) {
+      const line = paras[p].lower;
+      let from = 0;
+      let foundInPara = false;
+      while (from <= line.length - term.length) {
+        const idx = line.indexOf(term, from);
+        if (idx < 0) break;
+        const end = idx + term.length;
+        if (
+          !isAscii ||
+          (!R2_WORD_CHAR_RE.test(line[idx - 1] ?? '') && !R2_WORD_CHAR_RE.test(line[end] ?? ''))
+        ) {
+          nounHits += 1;
+          foundInPara = true;
+        }
+        from = end;
+      }
+      if (foundInPara && nounHits > 10_000) break;
     }
   }
 
-  // 3) 5-gram Jaccard/containment + 18-char verbatim overlap vs source excerpts
+  // 3) 5-gram Jaccard/containment + seed-Map r+=1 18-char verbatim overlap (mirrors deconPlagiarismGuard.ts)
   const draftNorm = draftText.toLowerCase().replace(R2_NORM_RE, '');
   const draftFive = new Set();
   for (let i = 0; i <= draftNorm.length - 5 && draftFive.size < 50_000; i += 1) {
     draftFive.add(draftNorm.slice(i, i + 5));
   }
-  const draftEighteen = new Set();
-  for (let i = 0; i <= draftNorm.length - 18; i += 1) {
-    draftEighteen.add(draftNorm.slice(i, i + 18));
-  }
+  const minLen = 18;
   let verbatimHits = 0;
   let sharedFiveTotal = 0;
   for (const src of sourceExcerpts) {
@@ -500,11 +566,47 @@ function runR2RepetitionAndDeconKernel(chapters50, draftText, sourceExcerpts, pr
     for (const sh of srcFive) {
       if (draftFive.has(sh)) sharedFiveTotal += 1;
     }
-    for (let i = 0; i <= srcNorm.length - 18; i += 9) {
-      if (draftEighteen.has(srcNorm.slice(i, i + 18))) verbatimHits += 1;
+    const seedIdx = new Map();
+    for (let r = 0; r <= srcNorm.length - minLen; r += 1) {
+      const seed = srcNorm.slice(r, r + minLen);
+      const arr = seedIdx.get(seed);
+      if (arr) {
+        if (arr.length < 4) arr.push(r);
+      } else {
+        seedIdx.set(seed, [r]);
+      }
+    }
+    for (let i = 0; i <= draftNorm.length - minLen; ) {
+      const pos = seedIdx.get(draftNorm.slice(i, i + minLen));
+      if (!pos) {
+        i += 1;
+        continue;
+      }
+      let best = minLen;
+      for (const rp of pos) {
+        let l = minLen;
+        while (
+          i + l < draftNorm.length &&
+          rp + l < srcNorm.length &&
+          draftNorm[i + l] === srcNorm[rp + l]
+        ) {
+          l += 1;
+        }
+        if (l > best) best = l;
+      }
+      verbatimHits += 1;
+      i += best;
     }
   }
-  return { totalEightGrams, repeatedAcross5, nounHits, verbatimHits, sharedFiveTotal };
+  return {
+    totalEightGrams,
+    uniqueEightGrams: globalGramDocs.size,
+    segmentedWords,
+    repeatedAcross5,
+    nounHits,
+    verbatimHits,
+    sharedFiveTotal,
+  };
 }
 
 // R3: Multi-pass static prose lint (stylometrics + aiSlop + antiAi11 + screenwritingScales on 50K chars)
@@ -543,38 +645,78 @@ const R3_EXPOSITION_RE =
 const R3_EMOT_PUNCT_RE = /[、！？]|……|——/g;
 const R3_CLAUSE_NODE_RE = /[、，；]/g;
 
+const R3_WORD_SEG = new Intl.Segmenter('zh-CN', { granularity: 'word' });
+const R3_DIALOGUE_QUOTE_RE = /“[^”\n]*”|「[^」\n]*」|『[^』\n]*』|"[^"\n]*"/g;
+
+function r3StripDialogueQuotes(text) {
+  return text.replace(R3_DIALOGUE_QUOTE_RE, ' ');
+}
+
+function r3MtldOneDir(tokens, ttrThreshold = 0.72) {
+  if (tokens.length === 0) return 0;
+  let factors = 0;
+  let count = 0;
+  const seen = new Set();
+  for (let i = 0; i < tokens.length; i += 1) {
+    count += 1;
+    seen.add(tokens[i]);
+    if (seen.size / count <= ttrThreshold) {
+      factors += 1;
+      count = 0;
+      seen.clear();
+    }
+  }
+  if (count > 0) {
+    const finalTtr = seen.size / count;
+    if (finalTtr < 1) factors += (1 - finalTtr) / (1 - ttrThreshold);
+  }
+  return factors <= 0 ? tokens.length : tokens.length / factors;
+}
+
 function runR3MultiPassProseLintKernel(text) {
   let findings = 0;
   // Pass 1: base stats & basic prose lint
   const baseLint = runStaticProseLintKernel(text);
   findings += baseLint.issues;
 
-  // Pass 2: literaryStylometrics (burstiness + modifiers/verbs + purple prose + segmenter tokens)
-  const sentences = text.split(/[。！？!?\n]+/).filter((s) => s.trim().length > 1);
+  // Pass 2: literaryStylometrics (dialogue mask + burstiness + bidirectional MTLD via Intl.Segmenter + purple prose)
+  const narrativeText = r3StripDialogueQuotes(text);
+  const sentences = narrativeText.split(/[。！？!?\n]+/).filter((s) => s.trim().length > 1);
   let sumLen = 0;
   for (const s of sentences) sumLen += s.length;
   const meanLen = sentences.length > 0 ? sumLen / sentences.length : 0;
   let variance = 0;
   for (const s of sentences) variance += (s.length - meanLen) ** 2;
   const cv = meanLen > 0 ? Math.sqrt(variance / Math.max(1, sentences.length)) / meanLen : 0;
+
+  const tokens = [];
+  for (const seg of R3_WORD_SEG.segment(narrativeText)) {
+    if (!seg.isWordLike) continue;
+    const tok = seg.segment.trim().toLowerCase();
+    if (tok.length > 0) tokens.push(tok);
+  }
+  const mtldFwd = r3MtldOneDir(tokens, 0.72);
+  const mtldBwd = r3MtldOneDir([...tokens].reverse(), 0.72);
+  const mtld = Number(((mtldFwd + mtldBwd) / 2).toFixed(2));
+
   for (const re of R3_PURPLE_RE) {
     re.lastIndex = 0;
-    findings += (text.match(re) ?? []).length;
+    findings += (narrativeText.match(re) ?? []).length;
   }
-  findings += (text.match(R3_MOD_STACK_RE) ?? []).length;
-  const verbCount = (text.match(R3_VERB_RE) ?? []).length;
-  const modCount = (text.match(R3_SINGLE_MOD_RE) ?? []).length;
+  findings += (narrativeText.match(R3_MOD_STACK_RE) ?? []).length;
+  const verbCount = (narrativeText.match(R3_VERB_RE) ?? []).length;
+  const modCount = (narrativeText.match(R3_SINGLE_MOD_RE) ?? []).length;
 
-  // Pass 3: aiSlopSixDimDetector (6-dim passes)
+  // Pass 3: aiSlopSixDimDetector (6-dim passes on narrative layer)
   for (const re of R3_AI_SLOP_DIMS) {
     re.lastIndex = 0;
-    findings += (text.match(re) ?? []).length;
+    findings += (narrativeText.match(re) ?? []).length;
   }
 
   // Pass 4: chineseAntiAiElevenCriteria (10 regex criteria + clause rhythm CV)
   for (const re of R3_ANTI_AI_11) {
     re.lastIndex = 0;
-    while (re.exec(text) !== null) findings += 1;
+    while (re.exec(narrativeText) !== null) findings += 1;
   }
 
   // Pass 5: screenwritingProseScales (paragraph-level POV/tug/exposition/clause-node/punct)
@@ -593,6 +735,8 @@ function runR3MultiPassProseLintKernel(text) {
   return {
     findings,
     cv: Number(cv.toFixed(3)),
+    mtld,
+    tokenCount: tokens.length,
     modVerbRatio: verbCount > 0 ? Number((modCount / verbCount).toFixed(3)) : 0,
     subjParas,
     expoParas,
@@ -717,45 +861,134 @@ function runR5CosineTopKRrfKernel(fixture, topK = 20, rrfK = 60) {
   };
 }
 
-function buildR1Fixture(megaChapterText) {
-  const base = megaChapterText.slice(0, 25_000);
-  const applyScatteredEdits = (text, tag, offsetShift) => {
-    let out = text;
-    for (let i = 10; i >= 1; i -= 1) {
-      const pos = Math.floor((text.length * i) / 12) + offsetShift;
-      if (pos > 0 && pos < out.length - 4) {
-        out = `${out.slice(0, pos)}【${tag}${i}】${out.slice(pos + 2)}`;
-      }
-    }
-    return out;
-  };
-  // Create 2 overlapping conflict edits + 10 disjoint edits on each side
-  const main = applyScatteredEdits(base, '主干修订', 0);
-  let branch = applyScatteredEdits(base, '分支修订', 180);
-  const conflictPos = Math.floor(base.length / 2);
-  branch = `${branch.slice(0, conflictPos)}【分支冲突】${branch.slice(conflictPos + 4)}`;
-  return { base, main, branch };
+function buildR1Fixture() {
+  // Build ~25,000-char CJK chapter structured into ~110 distinct paragraphs so paragraph->sentence->char LCS all run
+  const places = [
+    '钟楼',
+    '断桥',
+    '青石巷',
+    '藏书阁',
+    '雾港',
+    '西山驿',
+    '古渡口',
+    '回廊',
+    '星台',
+    '旧街',
+  ];
+  const actors = ['林砚', '沈清河', '陆野', '苏晚', '顾言', '周衡', '许岚', '陈默'];
+  const verbs = ['推开', '扣住', '折断', '擦拭', '握紧', '掀开', '凝视', '踩过', '拾起', '压低'];
+  const objs = [
+    '铜环',
+    '星图石碑',
+    '煤油灯',
+    '残页',
+    '铁钥匙',
+    '木匣',
+    '旧信封',
+    '青瓷杯',
+    '罗盘',
+    '暗格',
+  ];
+  const paras = [];
+  let len = 0;
+  let i = 0;
+  while (len < 25_000) {
+    const a = actors[i % actors.length];
+    const b = actors[(i + 3) % actors.length];
+    const p = places[(i * 7) % places.length];
+    const v = verbs[(i * 5) % verbs.length];
+    const o = objs[(i * 3) % objs.length];
+    const line = `第${i + 1}节，${a}在${p}${v}${o}，低声盘算着下一步退路。“这里风大，先走。”${b}收起手里的短尺，朝台阶尽头抬了抬下巴。石阶上留着潮湿的脚印，远处隐约传来铁门落锁的闷响，时间一分一秒地流走，两人都没有再回头。`;
+    paras.push(line);
+    len += line.length + 2;
+    i += 1;
+  }
+  const base = paras.join('\n\n').slice(0, 25_000);
+  const splitParas = base.split('\n\n');
+  const mainParas = [...splitParas];
+  const branchParas = [...splitParas];
+  // 5 disjoint edits on main, 5 disjoint edits on branch, plus 2 overlapping conflict paragraphs
+  for (const idx of [8, 22, 38, 60, 82]) {
+    if (mainParas[idx]) mainParas[idx] = mainParas[idx].replace('退路', '生路与暗道');
+  }
+  for (const idx of [14, 28, 44, 68, 90]) {
+    if (branchParas[idx]) branchParas[idx] = branchParas[idx].replace('脚印', '新刻记号');
+  }
+  for (const idx of [50, 75]) {
+    if (mainParas[idx]) mainParas[idx] = mainParas[idx].replace('闷响', '急促钟声');
+    if (branchParas[idx]) branchParas[idx] = branchParas[idx].replace('闷响', '沉重鼓点');
+  }
+  return { base, main: mainParas.join('\n\n'), branch: branchParas.join('\n\n') };
 }
 
-function buildR2Fixture(chaptersDir, megaChapterText) {
+function buildR2Fixture() {
+  // Generate 50 genuinely diverse ~2,200-char chapters (deterministic LCG lexicon -> ~1,800+ unique 8-grams/ch)
+  const chars =
+    '风雪夜归人青石桥雾林深处古寺钟声远灯火残月冷雨阶前孤影长街寂静烟波江湖剑气山河星辰梦醒';
+  const nouns = [
+    '林砚',
+    '沈清河',
+    '钟楼',
+    '星图石碑',
+    '赤铁罗盘',
+    '青铜灯盏',
+    '断雁驿',
+    '玄霜剑',
+    '长夜司',
+    '雾港口',
+  ];
+  const verbs = ['推开', '凝视', '握紧', '擦过', '藏入', '拆解', '记下', '扣住', '追踪', '越过'];
+  let seed = 0x9e3779b9;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed;
+  };
   const chapters50 = [];
-  for (let i = 1; i <= 50; i += 1) {
-    const filePath = path.join(chaptersDir, `ch-${String(i).padStart(4, '0')}.md`);
-    chapters50.push(fs.readFileSync(filePath, 'utf8'));
+  for (let c = 0; c < 50; c += 1) {
+    const lines = [];
+    let total = 0;
+    while (total < 2200) {
+      let frag = '';
+      for (let k = 0; k < 24; k += 1) {
+        frag += chars[rnd() % chars.length];
+      }
+      const line = `${nouns[rnd() % nouns.length]}${verbs[rnd() % verbs.length]}${frag}，“${frag.slice(0, 8)}。”`;
+      lines.push(line);
+      total += line.length + 1;
+    }
+    chapters50.push(lines.join('\n'));
   }
-  const draftText = megaChapterText.slice(0, 12_000);
+  const draftText = `${chapters50[0].slice(0, 3000)}\n${chapters50[1].slice(0, 3000)}\n${chapters50[2].slice(0, 3000)}\n${chapters50[3].slice(0, 3000)}`;
   const sourceExcerpts = chapters50
     .slice(0, 5)
     .map((ch, idx) =>
-      idx === 0 ? `${ch.slice(0, 2000)}${draftText.slice(300, 340)}` : ch.slice(0, 2000),
+      idx === 0 ? `${ch.slice(0, 1800)}${draftText.slice(240, 290)}` : ch.slice(0, 1800),
     );
   const properNouns200 = Array.from({ length: 200 }, (_, i) =>
-    i % 10 === 0 ? `星图石碑_${i}` : `角色专名_${String(i).padStart(3, '0')}`,
+    i < 10 ? nouns[i] : i % 5 === 0 ? `ArcEntity_${i}` : `专名_${String(i).padStart(3, '0')}`,
   );
-  properNouns200[0] = '林砚';
-  properNouns200[1] = '沈清河';
-  properNouns200[2] = '钟楼';
   return { chapters50, draftText, sourceExcerpts, properNouns200 };
+}
+
+function buildR3Fixture() {
+  // Diverse 50,000-char fixture with real dialogue quotes, clichés, parallelisms, purple modifiers & summary tails
+  const blocks = [
+    '林砚推开青石门，空气仿佛凝固了一般。他不是在逃避，而是在等待，甚至连呼吸都变得难以言喻的沉重。“你真以为钥匙还在？”沈清河冷笑道，指节发白。',
+    '夜幕悄然降临，璀璨夺目的星河倾泻在古老的屋檐上，光影交错间命运的齿轮悄然开始转动。她冷静地分析着当前的局势，因为她深知这正是他想要的。',
+    '陈默抓起铁勺敲在碗沿上，水渍溅上袖口。他转过身，锁上木门，弯腰拾起地上裂开的铜环。“走吧。”声音很低，没有多余解释。',
+    '与此同时，时间一分一秒地过去，一股难以言喻的复杂情绪涌上心头。他瞳孔骤缩，喉结上下滚动，仿佛一头被困住的野兽，像一把无形的刀刺破寂静。',
+    '然而她并不知道，这一切才刚刚开始。从这一刻起，一切都彻底改变了，属于旧城的故事落下了帷幕。',
+  ];
+  const out = [];
+  let len = 0;
+  let i = 0;
+  while (len < 50_000) {
+    const b = `${blocks[i % blocks.length]}（节${i + 1}）`;
+    out.push(b);
+    len += b.length + 2;
+    i += 1;
+  }
+  return out.join('\n\n').slice(0, 50_000);
 }
 
 // ---------------------------------------------------------------------------
@@ -1144,12 +1377,28 @@ if (!isMainThread && parentPort) {
         .map(([name, s]) => ({ name, medianMs: s.medianMs, p95Ms: s.p95Ms }));
 
       // 5. Wave 0-B Rust R1–R5 JS baseline kernels (warmup + median/p95 + heap delta)
-      const r1Fixture = buildR1Fixture(fixture.megaChapterText);
+      const r1Fixture = buildR1Fixture();
+      const r1Check = runR1CharThreeWayMergeKernel(
+        r1Fixture.base,
+        r1Fixture.main,
+        r1Fixture.branch,
+      );
+      if (!(r1Check.autoMerged > 0 && r1Check.conflicts > 0)) {
+        throw new Error(
+          `R1 fixture sanity check failed: autoMerged=${r1Check.autoMerged}, conflicts=${r1Check.conflicts}`,
+        );
+      }
       const r1Stats = await measureSamples(() =>
         runR1CharThreeWayMergeKernel(r1Fixture.base, r1Fixture.main, r1Fixture.branch),
       );
 
-      const r2Fixture = buildR2Fixture(fixture.chaptersDir, fixture.megaChapterText);
+      const r2Fixture = buildR2Fixture();
+      const r2Check = runR2RepetitionAndDeconKernel(
+        r2Fixture.chapters50,
+        r2Fixture.draftText,
+        r2Fixture.sourceExcerpts,
+        r2Fixture.properNouns200,
+      );
       const r2Stats = await measureSamples(() =>
         runR2RepetitionAndDeconKernel(
           r2Fixture.chapters50,
@@ -1159,9 +1408,9 @@ if (!isMainThread && parentPort) {
         ),
       );
 
-      const r3Stats = await measureSamples(() =>
-        runR3MultiPassProseLintKernel(fixture.megaChapterText),
-      );
+      const r3FixtureText = buildR3Fixture();
+      const r3Check = runR3MultiPassProseLintKernel(r3FixtureText);
+      const r3Stats = await measureSamples(() => runR3MultiPassProseLintKernel(r3FixtureText));
 
       const r4Stats = await measureSamples(() =>
         runR4ParallelWalkSearchHashAsync(fixture.chaptersDir, '星图石碑共振坐标', 16),
@@ -1171,9 +1420,23 @@ if (!isMainThread && parentPort) {
       const r5Stats = await measureSamples(() => runR5CosineTopKRrfKernel(r5Fixture, 20, 60));
 
       const rustR1ToR5Baselines = {
-        r1_charThreeWayMerge_25kCjk: r1Stats,
-        r2_repetitionRadar50ch_decon200Nouns: r2Stats,
-        r3_multiPassProseLint_50kChars: r3Stats,
+        r1_charThreeWayMerge_25kCjk: {
+          ...r1Stats,
+          autoMerged: r1Check.autoMerged,
+          conflicts: r1Check.conflicts,
+        },
+        r2_repetitionRadar50ch_decon200Nouns: {
+          ...r2Stats,
+          uniqueEightGrams: r2Check.uniqueEightGrams,
+          segmentedWords: r2Check.segmentedWords,
+          verbatimHits: r2Check.verbatimHits,
+        },
+        r3_multiPassProseLint_50kChars: {
+          ...r3Stats,
+          findings: r3Check.findings,
+          tokenCount: r3Check.tokenCount,
+          mtld: r3Check.mtld,
+        },
         r4_parallelWalkSearchSha256_1000ch: r4Stats,
         r5_cosineTopKRrf_5000x768f32: r5Stats,
       };
@@ -1224,8 +1487,8 @@ if (!isMainThread && parentPort) {
           exceedingKernels: exceeding50ms,
           rustNapiRecommendation:
             exceeding50ms.length > 0
-              ? `CONSIDER targeted native optimization for: ${exceeding50ms.map((k) => k.name).join(', ')}`
-              : 'NO Rust/napi-rs needed: ALL deterministic pure-CPU kernels stay strictly <= 50ms inside ClosureComputeWorker.',
+              ? `[legacy 3 worker kernels only] CONSIDER targeted native optimization for: ${exceeding50ms.map((k) => k.name).join(', ')}`
+              : '[legacy 3 worker kernels only] Legacy single-pass worker kernels stay <= 50ms; see rustR1ToR5Baselines for Wave 2 native-core R1–R5 evaluation.',
         },
         rustR1ToR5Baselines,
       };

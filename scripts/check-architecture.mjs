@@ -169,7 +169,26 @@ export const ALLOWED_APPSTORE_SLICES = new Set([
 ]);
 
 const SYNC_FS_CALL_RE = /\b[A-Za-z0-9_]+Sync\s*\(/;
-const DISPOSE_ONLY_EXPORT_RE = /^dispose/i;
+const NODE_FS_LITERAL_RE = /['"`](?:node:)?fs['"`]/;
+const DISPOSE_ONLY_EXPORT_RE = /^(?:dispose|hasActive)/i;
+const DISPOSE_METHOD_NAME_RE = /^dispose/i;
+
+// Real Vite build entrypoints & alias targets declared in apps/desktop/client/shell/electron.vite.config.ts
+const MAIN_EXCLUDED_ENTRY_FILES = new Set([
+  'apps/desktop/client/shell/main/index.ts',
+  'apps/desktop/client/shell/main/bootstrapEntry.ts',
+  'apps/desktop/client/shell/main/model/localEmbedding/owner/embeddingUtilityEntry.ts',
+  'apps/desktop/client/shell/main/workers/closureComputeWorker.ts',
+  'apps/desktop/client/shell/main/stubs/nodeSqlite.ts',
+]);
+
+// Roots for reachability BFS (note: closureComputeWorker.ts is intentionally excluded as a root
+// so an unwired client like computeWorkerClient.ts and its dead chain remain caught).
+const MAIN_REACHABILITY_ROOTS = [
+  'apps/desktop/client/shell/main/bootstrapEntry.ts',
+  'apps/desktop/client/shell/main/index.ts',
+  'apps/desktop/client/shell/main/model/localEmbedding/owner/embeddingUtilityEntry.ts',
+];
 
 const GLOBAL_HOST_NAMES = new Set(['window', 'globalThis', 'self']);
 
@@ -551,8 +570,12 @@ function needsAstScan(relPath, text) {
   ) {
     return true;
   }
-  // Rule 17: fs.*Sync calls in shell/main/**
-  if (relPath.startsWith(SHELL_MAIN_PREFIX) && !isTestFile(relPath) && SYNC_FS_CALL_RE.test(text)) {
+  // Rule 17: fs.*Sync calls (including aliased/destructured/bracket calls) in shell/main/**
+  if (
+    relPath.startsWith(SHELL_MAIN_PREFIX) &&
+    !isTestFile(relPath) &&
+    (SYNC_FS_CALL_RE.test(text) || NODE_FS_LITERAL_RE.test(text))
+  ) {
     return true;
   }
   // Rule 18: appStore.ts slice allowlist
@@ -642,12 +665,13 @@ export function analyzeSourceText(relPath, text) {
   for (const stmt of sf.statements) {
     if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
       const mod = stmt.moduleSpecifier.text;
-      const clause = stmt.importClause;
-      if (!clause || clause.isTypeOnly) continue;
-
+      // Count bare side-effect imports (`import './foo'`) too — only skip type-only imports.
       if (checkMainEagerImports && !isTypeOnlyImportOrExport(stmt)) {
         eagerImportCount += 1;
       }
+
+      const clause = stmt.importClause;
+      if (!clause || clause.isTypeOnly) continue;
 
       if (checkSyncFs && (mod === 'node:fs' || mod === 'fs')) {
         if (clause.name) fsNamespaces.add(clause.name.text);
@@ -923,6 +947,74 @@ export function analyzeSourceText(relPath, text) {
 
     if (ts.isVariableDeclaration(node)) {
       collectBoundNamesFromPattern(node.name, scopeStack[scopeStack.length - 1]);
+      // Rule 17: track `const { readFileSync, existsSync: hasFile } = fs`
+      if (checkSyncFs && node.initializer && ts.isObjectBindingPattern(node.name)) {
+        const init = unwrapExpr(node.initializer);
+        if (ts.isIdentifier(init) && fsNamespaces.has(init.text)) {
+          for (const el of node.name.elements) {
+            const prop = el.propertyName
+              ? getStaticPropertyKey(el.propertyName)
+              : ts.isIdentifier(el.name)
+                ? el.name.text
+                : null;
+            if (prop && prop.endsWith('Sync') && ts.isIdentifier(el.name)) {
+              fsSyncIdents.set(el.name.text, `${init.text}.${prop}`);
+            }
+          }
+        }
+      }
+      // Rule 18: inspect `useAppStore = create<AppState>()((...a) => ({ ... }))` object literal directly
+      if (
+        checkAppStoreSlices &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === 'useAppStore' &&
+        node.initializer
+      ) {
+        const init = unwrapExpr(node.initializer);
+        const factoryFn = ts.isCallExpression(init) ? unwrapExpr(init.arguments[0]) : null;
+        const rawBody =
+          factoryFn && (ts.isArrowFunction(factoryFn) || ts.isFunctionExpression(factoryFn))
+            ? unwrapExpr(factoryFn.body)
+            : null;
+        let objLit = rawBody && ts.isObjectLiteralExpression(rawBody) ? rawBody : null;
+        if (!objLit && rawBody && ts.isBlock(rawBody)) {
+          for (const s of rawBody.statements) {
+            if (ts.isReturnStatement(s) && s.expression) {
+              const ret = unwrapExpr(s.expression);
+              if (ts.isObjectLiteralExpression(ret)) {
+                objLit = ret;
+                break;
+              }
+            }
+          }
+        }
+        if (objLit) {
+          for (const prop of objLit.properties) {
+            if (ts.isSpreadAssignment(prop)) {
+              const expr = unwrapExpr(prop.expression);
+              const calleeExpr = ts.isCallExpression(expr) ? unwrapExpr(expr.expression) : null;
+              const sliceName = calleeExpr && ts.isIdentifier(calleeExpr) ? calleeExpr.text : null;
+              if (!sliceName || !ALLOWED_APPSTORE_SLICES.has(sliceName)) {
+                const label = sliceName ?? prop.expression.getText(sf).slice(0, 60);
+                recordFinding(
+                  'no-new-non-core-appstore-slice',
+                  prop,
+                  `slice:${label}`,
+                  `Disallowed new appStore spread: ${label}`,
+                );
+              }
+            } else {
+              const propKey = getStaticPropertyKey(prop.name) ?? prop.getText(sf).slice(0, 40);
+              recordFinding(
+                'no-new-non-core-appstore-slice',
+                prop,
+                `inline:${propKey}`,
+                `Disallowed inline property in useAppStore: ${propKey}`,
+              );
+            }
+          }
+        }
+      }
       // Track `const { handle, on, once } = ipcMain`
       if (node.initializer && isIpcMainExpr(node.initializer)) {
         if (ts.isObjectBindingPattern(node.name)) {
@@ -1149,7 +1241,7 @@ export function analyzeSourceText(relPath, text) {
       // Rule 17: Sync fs calls in `shell/main/**` unless explicitly allowed via `// sync-fs-allow: <reason>`
       if (checkSyncFs && !isInsideTypeNode(node)) {
         let syncFsTarget = null;
-        if (ts.isIdentifier(callee) && fsSyncIdents.has(callee.text) && !isShadowed(callee.text)) {
+        if (ts.isIdentifier(callee) && fsSyncIdents.has(callee.text)) {
           syncFsTarget = fsSyncIdents.get(callee.text);
         } else if (
           ts.isPropertyAccessExpression(callee) &&
@@ -1158,6 +1250,15 @@ export function analyzeSourceText(relPath, text) {
           fsNamespaces.has(unwrapExpr(callee.expression).text)
         ) {
           syncFsTarget = `${unwrapExpr(callee.expression).text}.${callee.name.text}`;
+        } else if (
+          ts.isElementAccessExpression(callee) &&
+          ts.isIdentifier(unwrapExpr(callee.expression)) &&
+          fsNamespaces.has(unwrapExpr(callee.expression).text)
+        ) {
+          const propKey = getStaticPropertyKey(callee.argumentExpression);
+          if (propKey && propKey.endsWith('Sync')) {
+            syncFsTarget = `${unwrapExpr(callee.expression).text}.${propKey}`;
+          }
         }
         if (syncFsTarget) {
           const line = getLineNumber(sf, node.getStart(sf));
@@ -1175,21 +1276,6 @@ export function analyzeSourceText(relPath, text) {
             );
           }
         }
-      }
-
-      // Rule 18: No new slice added to `useAppStore` in `appStore.ts`
-      if (
-        checkAppStoreSlices &&
-        ts.isIdentifier(callee) &&
-        /^create.+Slice$/.test(callee.text) &&
-        !ALLOWED_APPSTORE_SLICES.has(callee.text)
-      ) {
-        recordFinding(
-          'no-new-non-core-appstore-slice',
-          node,
-          `slice:${callee.text}`,
-          `Disallowed new appStore slice: ${callee.text}`,
-        );
       }
     }
 
@@ -1350,15 +1436,17 @@ export function summarizeByRule(entries) {
 }
 
 /**
- * Rule 20: Static import-graph orphan module check across `shell/main/**`.
- * Flags non-entry, non-index, non-test `.ts` modules with ZERO production business importers.
- * Pure `index.ts` re-exports (`export *` / `export { ... }`) and `dispose*`-only shutdown imports
- * do NOT count as active consumers.
+ * Rule 20: Reachability-based orphan module check across `shell/main/**`.
+ * - Starts from real main/utility process entrypoints (`MAIN_REACHABILITY_ROOTS`) and performs BFS.
+ * - Propagates barrel (`index.ts`) re-exports at the **symbol level** (only the submodule actually
+ *   exporting a consumed symbol becomes reachable; `export *` with 0 consumed symbols stays orphaned).
+ * - Ignores `dispose*` / `hasActive*`-only static imports AND dynamic `import()` inside `dispose*`
+ *   methods/properties or assigned variables whose accesses are all `dispose*` / `hasActive*`.
+ * - Excludes real Vite entrypoints/aliases (`MAIN_EXCLUDED_ENTRY_FILES`) and pure type-only modules.
  */
 export function analyzeMainOrphanModules(mainFileTexts) {
   const mainFiles = [...mainFileTexts.keys()].sort();
   const fileSet = new Set(mainFiles);
-  const businessImporters = new Map(mainFiles.map((f) => [f, new Set()]));
 
   function resolveMainRel(src, spec) {
     if (!spec.startsWith('.')) return null;
@@ -1374,32 +1462,114 @@ export function analyzeMainOrphanModules(mainFileTexts) {
     return null;
   }
 
-  function isDisposeOnlyImport(clause) {
-    if (!clause || clause.name) return false;
-    if (!clause.namedBindings || !ts.isNamedImports(clause.namedBindings)) return false;
-    const els = clause.namedBindings.elements.filter((el) => !el.isTypeOnly);
-    if (els.length === 0) return true;
-    return els.every((el) => DISPOSE_ONLY_EXPORT_RE.test((el.propertyName ?? el.name).text));
+  function hasExportModifier(stmt) {
+    return Boolean(stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
   }
 
-  function isDisposeOnlyReexport(stmt) {
-    if (!stmt.exportClause || !ts.isNamedExports(stmt.exportClause)) return false;
-    const els = stmt.exportClause.elements.filter((el) => !el.isTypeOnly);
-    if (els.length === 0) return true;
-    return els.every((el) => DISPOSE_ONLY_EXPORT_RE.test((el.propertyName ?? el.name).text));
+  function isDeclareStatement(stmt) {
+    return Boolean(stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword));
   }
 
-  for (const rel of mainFiles) {
-    const text = mainFileTexts.get(rel);
-    if (!text.includes('./') && !text.includes('../')) continue;
-    const isBarrelIndex = path.posix.basename(rel) === 'index.ts';
-    const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, false, scriptKindFor(rel));
+  function isTypeOnlyModule(sf) {
+    if (sf.statements.length === 0) return true;
+    for (const stmt of sf.statements) {
+      if (ts.isInterfaceDeclaration(stmt) || ts.isTypeAliasDeclaration(stmt)) continue;
+      if (ts.isImportDeclaration(stmt) && isTypeOnlyImportOrExport(stmt)) continue;
+      if (ts.isExportDeclaration(stmt) && isTypeOnlyImportOrExport(stmt)) continue;
+      if (isDeclareStatement(stmt)) continue;
+      return false;
+    }
+    return true;
+  }
 
-    function markConsumer(target) {
-      if (target && target !== rel && businessImporters.has(target)) {
-        businessImporters.get(target).add(rel);
+  function collectBoundExportNames(nameNode, out) {
+    if (ts.isIdentifier(nameNode)) out.add(nameNode.text);
+    else if (ts.isObjectBindingPattern(nameNode) || ts.isArrayBindingPattern(nameNode)) {
+      for (const el of nameNode.elements) {
+        if (ts.isBindingElement(el)) collectBoundExportNames(el.name, out);
       }
     }
+  }
+
+  function isEnclosingDisposeFn(node) {
+    let cur = node.parent;
+    while (cur) {
+      if (
+        (ts.isPropertyAssignment(cur) ||
+          ts.isMethodDeclaration(cur) ||
+          ts.isFunctionDeclaration(cur) ||
+          ts.isVariableDeclaration(cur)) &&
+        cur.name &&
+        (ts.isIdentifier(cur.name) || ts.isStringLiteral(cur.name)) &&
+        DISPOSE_METHOD_NAME_RE.test(cur.name.text)
+      ) {
+        return true;
+      }
+      cur = cur.parent;
+    }
+    return false;
+  }
+
+  function isDisposeOnlyAccessOfVar(sf, varName) {
+    let totalRefs = 0;
+    let disposeRefs = 0;
+    function scan(n) {
+      if (
+        ts.isPropertyAccessExpression(n) &&
+        ts.isIdentifier(n.expression) &&
+        n.expression.text === varName
+      ) {
+        totalRefs += 1;
+        if (DISPOSE_ONLY_EXPORT_RE.test(n.name.text)) disposeRefs += 1;
+      } else if (ts.isIdentifier(n) && n.text === varName) {
+        const p = n.parent;
+        const isDecl = ts.isVariableDeclaration(p) && p.name === n;
+        const isPropObj = ts.isPropertyAccessExpression(p) && p.expression === n;
+        if (!isDecl && !isPropObj) totalRefs += 1;
+      }
+      ts.forEachChild(n, scan);
+    }
+    scan(sf);
+    return totalRefs > 0 && disposeRefs === totalRefs;
+  }
+
+  function collectNamespaceAccessedSymbols(sf, nsName) {
+    const accessed = new Set();
+    let escaped = false;
+    function scan(n) {
+      if (escaped) return;
+      if (
+        ts.isPropertyAccessExpression(n) &&
+        ts.isIdentifier(n.expression) &&
+        n.expression.text === nsName
+      ) {
+        accessed.add(n.name.text);
+        return;
+      }
+      if (ts.isIdentifier(n) && n.text === nsName) {
+        const p = n.parent;
+        const isDecl = (ts.isNamespaceImport(p) || ts.isVariableDeclaration(p)) && p.name === n;
+        const isTypeRef = isInsideTypeNode(n);
+        if (!isDecl && !isTypeRef) {
+          escaped = true;
+        }
+      }
+      ts.forEachChild(n, scan);
+    }
+    scan(sf);
+    return escaped || accessed.size === 0 ? '*' : accessed;
+  }
+
+  // Per-file metadata: local value exports, named re-exports, star re-exports, runtime imports
+  const fileInfo = new Map();
+  for (const rel of mainFiles) {
+    const text = mainFileTexts.get(rel);
+    const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, scriptKindFor(rel));
+    const localExports = new Set();
+    const namedReexports = new Map(); // exportName -> { target, origName }
+    const starReexports = new Set(); // target
+    const imports = []; // { target, names: Set<string> | '*' }
+    const typeOnly = isTypeOnlyModule(sf);
 
     for (const stmt of sf.statements) {
       if (
@@ -1408,18 +1578,70 @@ export function analyzeMainOrphanModules(mainFileTexts) {
         ts.isStringLiteral(stmt.moduleSpecifier)
       ) {
         if (isTypeOnlyImportOrExport(stmt)) continue;
-        if (isDisposeOnlyImport(stmt.importClause)) continue;
-        markConsumer(resolveMainRel(rel, stmt.moduleSpecifier.text));
-      } else if (
-        ts.isExportDeclaration(stmt) &&
-        stmt.moduleSpecifier &&
-        ts.isStringLiteral(stmt.moduleSpecifier)
-      ) {
+        const target = resolveMainRel(rel, stmt.moduleSpecifier.text);
+        if (!target || target === rel) continue;
+        const clause = stmt.importClause;
+        if (!clause) {
+          // Side-effect import
+          imports.push({ target, names: '*' });
+        } else if (clause.name) {
+          imports.push({ target, names: '*' });
+        } else if (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
+          const nsNames = collectNamespaceAccessedSymbols(sf, clause.namedBindings.name.text);
+          if (nsNames === '*') {
+            imports.push({ target, names: '*' });
+          } else {
+            const nonDispose = [...nsNames].filter((n) => !DISPOSE_ONLY_EXPORT_RE.test(n));
+            if (nonDispose.length > 0) imports.push({ target, names: new Set(nonDispose) });
+          }
+        } else if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+          const valEls = clause.namedBindings.elements.filter((el) => !el.isTypeOnly);
+          const origNames = valEls.map((el) => (el.propertyName ?? el.name).text);
+          if (origNames.length > 0 && origNames.every((n) => DISPOSE_ONLY_EXPORT_RE.test(n))) {
+            continue;
+          }
+          imports.push({
+            target,
+            names: new Set(origNames.filter((n) => !DISPOSE_ONLY_EXPORT_RE.test(n))),
+          });
+        }
+      } else if (ts.isExportDeclaration(stmt)) {
         if (isTypeOnlyImportOrExport(stmt)) continue;
-        // Mere `index.ts` re-exports (`export *` / `export { ... }`) do NOT count as active consumers.
-        if (isBarrelIndex) continue;
-        if (isDisposeOnlyReexport(stmt)) continue;
-        markConsumer(resolveMainRel(rel, stmt.moduleSpecifier.text));
+        if (stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
+          const target = resolveMainRel(rel, stmt.moduleSpecifier.text);
+          if (!target || target === rel) continue;
+          if (!stmt.exportClause) {
+            starReexports.add(target);
+          } else if (ts.isNamespaceExport(stmt.exportClause)) {
+            namedReexports.set(stmt.exportClause.name.text, { target, origName: '*' });
+          } else if (ts.isNamedExports(stmt.exportClause)) {
+            for (const el of stmt.exportClause.elements) {
+              if (el.isTypeOnly) continue;
+              const exported = el.name.text;
+              const origName = (el.propertyName ?? el.name).text;
+              namedReexports.set(exported, { target, origName });
+            }
+          }
+        } else if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
+          for (const el of stmt.exportClause.elements) {
+            if (!el.isTypeOnly) localExports.add(el.name.text);
+          }
+        }
+      } else if (ts.isExportAssignment(stmt)) {
+        localExports.add('default');
+      } else if (hasExportModifier(stmt)) {
+        if (
+          (ts.isFunctionDeclaration(stmt) ||
+            ts.isClassDeclaration(stmt) ||
+            ts.isEnumDeclaration(stmt)) &&
+          stmt.name
+        ) {
+          localExports.add(stmt.name.text);
+        } else if (ts.isVariableStatement(stmt)) {
+          for (const decl of stmt.declarationList.declarations) {
+            collectBoundExportNames(decl.name, localExports);
+          }
+        }
       }
     }
 
@@ -1432,26 +1654,244 @@ export function analyzeMainOrphanModules(mainFileTexts) {
           (isDynImport || isRequire) &&
           (ts.isStringLiteral(arg0) || ts.isNoSubstitutionTemplateLiteral(arg0))
         ) {
-          markConsumer(resolveMainRel(rel, arg0.text));
+          const target = resolveMainRel(rel, arg0.text);
+          if (target && target !== rel) {
+            let skipAsDispose = isEnclosingDisposeFn(node);
+            if (!skipAsDispose) {
+              // Check `const mod = await import('./x')` where `mod` only accesses dispose*/hasActive*
+              const p = node.parent;
+              const awaitParent = ts.isAwaitExpression(p) ? p.parent : p;
+              if (
+                awaitParent &&
+                ts.isVariableDeclaration(awaitParent) &&
+                ts.isIdentifier(awaitParent.name) &&
+                isDisposeOnlyAccessOfVar(sf, awaitParent.name.text)
+              ) {
+                skipAsDispose = true;
+              }
+            }
+            if (!skipAsDispose) {
+              const p = node.parent;
+              const exprRoot = ts.isAwaitExpression(p) ? p : node;
+              const up = exprRoot.parent;
+              let dynNames = '*';
+              if (
+                up &&
+                ts.isParenthesizedExpression(up) &&
+                up.parent &&
+                ts.isPropertyAccessExpression(up.parent) &&
+                up.parent.expression === up
+              ) {
+                const propName = up.parent.name.text;
+                dynNames = DISPOSE_ONLY_EXPORT_RE.test(propName) ? new Set() : new Set([propName]);
+              } else if (up && ts.isPropertyAccessExpression(up) && up.expression === exprRoot) {
+                const propName = up.name.text;
+                dynNames = DISPOSE_ONLY_EXPORT_RE.test(propName) ? new Set() : new Set([propName]);
+              } else if (up && ts.isVariableDeclaration(up) && up.initializer === exprRoot) {
+                if (ts.isObjectBindingPattern(up.name)) {
+                  const extracted = new Set();
+                  let hasRest = false;
+                  for (const el of up.name.elements) {
+                    if (el.dotDotDotToken) {
+                      hasRest = true;
+                      break;
+                    }
+                    const orig = el.propertyName
+                      ? getStaticPropertyKey(el.propertyName)
+                      : ts.isIdentifier(el.name)
+                        ? el.name.text
+                        : null;
+                    if (orig && !DISPOSE_ONLY_EXPORT_RE.test(orig)) extracted.add(orig);
+                  }
+                  if (!hasRest) dynNames = extracted;
+                } else if (ts.isIdentifier(up.name)) {
+                  const nsNames = collectNamespaceAccessedSymbols(sf, up.name.text);
+                  dynNames =
+                    nsNames === '*'
+                      ? '*'
+                      : new Set([...nsNames].filter((n) => !DISPOSE_ONLY_EXPORT_RE.test(n)));
+                }
+              } else if (up && ts.isArrayLiteralExpression(up)) {
+                // Handle `const [..., { sym }] = await Promise.all([..., import('./barrel')])`
+                const elemIdx = up.elements.indexOf(exprRoot);
+                const paCall = up.parent;
+                const paAwait =
+                  paCall && ts.isCallExpression(paCall) && ts.isAwaitExpression(paCall.parent)
+                    ? paCall.parent
+                    : paCall;
+                const varDecl = paAwait?.parent;
+                if (
+                  elemIdx >= 0 &&
+                  paCall &&
+                  ts.isCallExpression(paCall) &&
+                  ts.isPropertyAccessExpression(paCall.expression) &&
+                  paCall.expression.name.text === 'all' &&
+                  varDecl &&
+                  ts.isVariableDeclaration(varDecl) &&
+                  varDecl.initializer === paAwait &&
+                  ts.isArrayBindingPattern(varDecl.name)
+                ) {
+                  const boundEl = varDecl.name.elements[elemIdx];
+                  if (boundEl && ts.isBindingElement(boundEl)) {
+                    if (ts.isObjectBindingPattern(boundEl.name)) {
+                      const extracted = new Set();
+                      let hasRest = false;
+                      for (const el of boundEl.name.elements) {
+                        if (el.dotDotDotToken) {
+                          hasRest = true;
+                          break;
+                        }
+                        const orig = el.propertyName
+                          ? getStaticPropertyKey(el.propertyName)
+                          : ts.isIdentifier(el.name)
+                            ? el.name.text
+                            : null;
+                        if (orig && !DISPOSE_ONLY_EXPORT_RE.test(orig)) extracted.add(orig);
+                      }
+                      if (!hasRest) dynNames = extracted;
+                    } else if (ts.isIdentifier(boundEl.name)) {
+                      const nsNames = collectNamespaceAccessedSymbols(sf, boundEl.name.text);
+                      dynNames =
+                        nsNames === '*'
+                          ? '*'
+                          : new Set([...nsNames].filter((n) => !DISPOSE_ONLY_EXPORT_RE.test(n)));
+                    }
+                  }
+                }
+              }
+              if (dynNames === '*' || dynNames.size > 0) {
+                imports.push({ target, names: dynNames });
+              }
+            }
+          }
         }
       }
       ts.forEachChild(node, walkDynamic);
     }
     walkDynamic(sf);
+
+    fileInfo.set(rel, {
+      isBarrel: path.posix.basename(rel) === 'index.ts',
+      typeOnly,
+      localExports,
+      namedReexports,
+      starReexports,
+      imports,
+    });
+  }
+
+  // Does `file` (directly or via re-exports) export `symbol`?
+  function fileProvidesSymbol(file, sym, seen = new Set()) {
+    if (seen.has(file)) return false;
+    seen.add(file);
+    const info = fileInfo.get(file);
+    if (!info) return false;
+    if (info.localExports.has(sym) || info.namedReexports.has(sym)) return true;
+    for (const st of info.starReexports) {
+      if (fileProvidesSymbol(st, sym, seen)) return true;
+    }
+    return false;
+  }
+
+  // Given a consumer importing `sym` (or `'*'`) from `target`, return all backing implementation files
+  // reached through barrel re-exports (`index.ts`).
+  function resolveSymbolTargets(target, sym, visited = new Set(), out = new Set()) {
+    const visitKey = `${target}::${sym}`;
+    if (visited.has(visitKey)) return out;
+    visited.add(visitKey);
+    const info = fileInfo.get(target);
+    if (!info) return out;
+    if (sym === '*') {
+      out.add(target);
+      for (const re of info.namedReexports.values()) {
+        if (!DISPOSE_ONLY_EXPORT_RE.test(re.origName)) {
+          resolveSymbolTargets(re.target, re.origName, visited, out);
+        }
+      }
+      for (const st of info.starReexports) {
+        resolveSymbolTargets(st, '*', visited, out);
+      }
+      return out;
+    }
+    if (info.localExports.has(sym)) {
+      out.add(target);
+      return out;
+    }
+    const named = info.namedReexports.get(sym);
+    if (named) {
+      resolveSymbolTargets(named.target, named.origName, visited, out);
+      return out;
+    }
+    let matchedStar = false;
+    for (const st of info.starReexports) {
+      if (fileProvidesSymbol(st, sym)) {
+        matchedStar = true;
+        resolveSymbolTargets(st, sym, visited, out);
+      }
+    }
+    // Fall back to marking target itself if symbol couldn't be statically attributed (e.g. CJS/default)
+    if (!matchedStar) out.add(target);
+    return out;
+  }
+
+  // BFS reachability from real entrypoints
+  const reachable = new Set();
+  const queue = [];
+  for (const root of MAIN_REACHABILITY_ROOTS) {
+    if (fileSet.has(root) && !reachable.has(root)) {
+      reachable.add(root);
+      queue.push(root);
+    }
+  }
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    const info = fileInfo.get(cur);
+    if (!info) continue;
+    for (const imp of info.imports) {
+      const targetInfo = fileInfo.get(imp.target);
+      if (!targetInfo) continue;
+      if (imp.names === '*') {
+        // Namespace/default/side-effect import reaches target; if target is a barrel, follow its re-exports.
+        const targets = targetInfo.isBarrel
+          ? resolveSymbolTargets(imp.target, '*')
+          : new Set([imp.target]);
+        for (const t of targets) {
+          if (!reachable.has(t)) {
+            reachable.add(t);
+            queue.push(t);
+          }
+        }
+      } else {
+        // Named import: resolve exact symbol owners through barrels
+        for (const sym of imp.names) {
+          for (const t of resolveSymbolTargets(imp.target, sym)) {
+            if (!reachable.has(t)) {
+              reachable.add(t);
+              queue.push(t);
+            }
+          }
+        }
+        // Also mark the target barrel itself visited so non-barrel helpers are tracked accurately
+        if (targetInfo.isBarrel && !reachable.has(imp.target)) {
+          reachable.add(imp.target);
+        }
+      }
+    }
   }
 
   const findings = [];
   for (const rel of mainFiles) {
-    if (rel === MAIN_INDEX_PATH) continue;
+    if (MAIN_EXCLUDED_ENTRY_FILES.has(rel)) continue;
     if (path.posix.basename(rel) === 'index.ts') continue;
     if (isTestFile(rel)) continue;
-    if (businessImporters.get(rel).size === 0) {
+    if (fileInfo.get(rel)?.typeOnly) continue;
+    if (!reachable.has(rel)) {
       findings.push({
         rule: 'no-unwired-orphan-module',
         file: rel,
         symbol: 'orphan-module',
-        anchor: 'zero-business-importers',
-        sample: 'no production business importer in shell/main/**',
+        anchor: 'unreachable-from-main-entries',
+        sample: 'unreachable from shell/main production entries (0 active business consumers)',
         line: 1,
       });
     }
@@ -2103,41 +2543,55 @@ export function runSelfTest() {
     `Rule 16 exemption/scope check failed: got ${appVerExempt.length}`,
   );
 
-  // 18. Rule 17 (no-new-sync-fs-in-main)
+  // 18. Rule 17 (no-new-sync-fs-in-main) — including alias without *Sync( literal, bracket access, destructuring
   const syncFsHits = analyzeSourceText(
     'apps/desktop/client/shell/main/ipc/demoSync.ts',
     `
       import fs, { readFileSync, existsSync as hasFile } from 'node:fs';
+      const { appendFileSync: appSync } = fs;
       // sync-fs-allow: boot path init
       export const ok1 = fs.readFileSync('/boot', 'utf8');
       export const ok2 = existsSync('/boot'); // sync-fs-allow: boot guard
       export const bad1 = readFileSync('/a', 'utf8');
       export const bad2 = fs.writeFileSync('/b', 'x');
       export const bad3 = hasFile('/c');
+      export const bad4 = fs['statSync']('/d');
+      export const bad5 = appSync('/e', 'y');
     `,
   ).filter((f) => f.rule === 'no-new-sync-fs-in-main');
-  assert(syncFsHits.length === 3, `Rule 17 expected 3 sync fs hits, got ${syncFsHits.length}`);
+  assert(syncFsHits.length === 5, `Rule 17 expected 5 sync fs hits, got ${syncFsHits.length}`);
+  const syncFsAliasOnly = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/aliasOnly.ts',
+    `import { readFileSync as rfs } from 'node:fs'; export const x = rfs('/a', 'utf8');`,
+  ).filter((f) => f.rule === 'no-new-sync-fs-in-main');
+  assert(
+    syncFsAliasOnly.length === 1,
+    `Rule 17 alias-only bypass check failed: got ${syncFsAliasOnly.length}`,
+  );
 
-  // 19. Rule 18 (no-new-non-core-appstore-slice)
+  // 19. Rule 18 (no-new-non-core-appstore-slice) — blocks renamed slices, member calls, inline props
   const storeHits = analyzeSourceText(
     APPSTORE_PATH,
     `
       export const useAppStore = create()((...a) => ({
         ...createProjectSlice(...a),
-        ...createRogueNewSlice(...a),
+        ...makeSneakySlice(...a),
+        ...slices.buildExtra(...a),
+        inlineFlag: true,
       }));
     `,
   ).filter((f) => f.rule === 'no-new-non-core-appstore-slice');
   assert(
-    storeHits.length === 1 && storeHits[0].symbol === 'slice:createRogueNewSlice',
-    `Rule 18 expected 1 rogue slice hit, got ${storeHits.length}`,
+    storeHits.length === 3,
+    `Rule 18 expected 3 disallowed store entries, got ${storeHits.length}`,
   );
 
-  // 20. Rule 19 (no-new-eager-import-in-main-index)
+  // 20. Rule 19 (no-new-eager-import-in-main-index) — includes bare side-effect imports
   const eagerEntries = groupFindingsToEntries(
     analyzeSourceText(
       MAIN_INDEX_PATH,
       `
+        import './sideEffectInit';
         import type { Foo } from './types';
         import { a } from './a';
         import { b } from './b';
@@ -2146,36 +2600,72 @@ export function runSelfTest() {
     ),
   ).filter((e) => e.rule === 'no-new-eager-import-in-main-index');
   assert(
-    eagerEntries.length === 1 && eagerEntries[0].count === 2,
-    `Rule 19 expected eager count 2, got ${eagerEntries[0]?.count}`,
+    eagerEntries.length === 1 && eagerEntries[0].count === 3,
+    `Rule 19 expected eager count 3 (incl side-effect), got ${eagerEntries[0]?.count}`,
   );
 
-  // 21. Rule 20 (no-unwired-orphan-module)
+  // 21. Rule 20 (no-unwired-orphan-module) — symbol-level barrel propagation, dispose-only dynamic import, dead subgraph, pure type exclusion
   const orphanRes = analyzeMainOrphanModules(
     new Map([
       [
         MAIN_INDEX_PATH,
-        `import { run } from './wired'; import { disposeAll } from './disposeOnly'; run(); disposeAll();`,
+        `
+          import { run } from './wired';
+          import { liveFn } from './barrel';
+          import { disposeAll } from './disposeOnly';
+          const cfg = {
+            disposeWorker: async () => {
+              const mod = await import('./workerClient');
+              if (mod.hasActiveWorker()) await mod.disposeWorker();
+            },
+          };
+          run();
+          liveFn();
+          disposeAll();
+          export { cfg };
+        `,
       ],
-      ['apps/desktop/client/shell/main/sync/index.ts', `export * from './reexportedOnly';`],
-      ['apps/desktop/client/shell/main/sync/reexportedOnly.ts', `export const x = 1;`],
+      [
+        'apps/desktop/client/shell/main/barrel/index.ts',
+        `export * from './liveSub'; export * from './deadSub';`,
+      ],
+      ['apps/desktop/client/shell/main/barrel/liveSub.ts', `export function liveFn() {}`],
+      ['apps/desktop/client/shell/main/barrel/deadSub.ts', `export function unusedSub() {}`],
       ['apps/desktop/client/shell/main/disposeOnly.ts', `export function disposeAll() {}`],
+      [
+        'apps/desktop/client/shell/main/workerClient.ts',
+        `import { k } from './workerKernel'; export const hasActiveWorker = () => k(); export const disposeWorker = async () => {};`,
+      ],
+      ['apps/desktop/client/shell/main/workerKernel.ts', `export const k = () => false;`],
       ['apps/desktop/client/shell/main/wired.ts', `export function run() {}`],
-      ['apps/desktop/client/shell/main/orphan.ts', `export function unused() {}`],
+      [
+        'apps/desktop/client/shell/main/deadA.ts',
+        `import { b } from './deadB'; export const a = () => b();`,
+      ],
+      ['apps/desktop/client/shell/main/deadB.ts', `export const b = () => 1;`],
+      [
+        'apps/desktop/client/shell/main/pureTypes.ts',
+        `export interface Foo { id: string; }\nexport type Bar = Foo;`,
+      ],
     ]),
   );
   assert(
-    orphanRes.orphans.includes('apps/desktop/client/shell/main/sync/reexportedOnly.ts') &&
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/barrel/deadSub.ts') &&
+      !orphanRes.orphans.includes('apps/desktop/client/shell/main/barrel/liveSub.ts') &&
       orphanRes.orphans.includes('apps/desktop/client/shell/main/disposeOnly.ts') &&
-      orphanRes.orphans.includes('apps/desktop/client/shell/main/orphan.ts') &&
-      !orphanRes.orphans.includes('apps/desktop/client/shell/main/wired.ts'),
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/workerClient.ts') &&
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/workerKernel.ts') &&
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/deadA.ts') &&
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/deadB.ts') &&
+      !orphanRes.orphans.includes('apps/desktop/client/shell/main/wired.ts') &&
+      !orphanRes.orphans.includes('apps/desktop/client/shell/main/pureTypes.ts'),
     `Rule 20 unexpected orphans: ${orphanRes.orphans.join(', ')}`,
   );
 
   if (errors.length > 0) {
     throw new Error(`[check-architecture --self-test] FAILED:\n  - ${errors.join('\n  - ')}`);
   }
-  return { passed: true, checks: 28 };
+  return { passed: true, checks: 29 };
 }
 
 function buildBaselinePayload(scan) {

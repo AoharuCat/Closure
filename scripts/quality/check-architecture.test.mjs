@@ -28,10 +28,10 @@ import {
   checkSharedContractsSurface,
 } from './check-engineering.mjs';
 
-test('check-architecture built-in --self-test passes all 28 AST & ratchet assertions', () => {
+test('check-architecture built-in --self-test passes all 29 AST & ratchet assertions', () => {
   const res = runSelfTest();
   assert.equal(res.passed, true);
-  assert.equal(res.checks, 28);
+  assert.equal(res.checks, 29);
 });
 
 test('Rule 9: blocks renderer imports of @closure/shared-contracts/{agent-tools,server} and server-only subpaths while allowing agent/main', () => {
@@ -400,65 +400,109 @@ test('clean-stale-comments findDiffArchaeologyViolations flags only newly added 
   );
 });
 
-test('Rule 17-20: sync fs ratchet, appStore 43-slice lock, main eager import cap, and orphan module graph', () => {
-  // Rule 17: sync fs in shell/main/** with sync-fs-allow exemption
+test('Rule 17-20: sync fs aliases/bracket/destructure, appStore strict object check, main eager side-effect import, and reachability orphan graph', () => {
+  // Rule 17: sync fs in shell/main/** with sync-fs-allow exemption, alias bypass, bracket, destructure
   const syncHits = analyzeSourceText(
     'apps/desktop/client/shell/main/ipc/demoSync.ts',
     `
       import fs, { readFileSync } from 'node:fs';
+      const { appendFileSync: appSync } = fs;
       // sync-fs-allow: boot init
       export const ok = fs.readFileSync('/boot', 'utf8');
       export const bad1 = readFileSync('/a', 'utf8');
       export const bad2 = fs.writeFileSync('/b', '1');
+      export const bad3 = fs['statSync']('/c');
+      export const bad4 = appSync('/d', '2');
     `,
   ).filter((f) => f.rule === 'no-new-sync-fs-in-main');
-  assert.equal(syncHits.length, 2);
+  assert.equal(syncHits.length, 4);
+  const aliasOnly = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/alias.ts',
+    `import { readFileSync as rfs } from 'node:fs'; export const d = rfs('/a', 'utf8');`,
+  ).filter((f) => f.rule === 'no-new-sync-fs-in-main');
+  assert.equal(aliasOnly.length, 1);
 
-  // Rule 18: appStore slice allowlist blocks new slices
+  // Rule 18: appStore slice allowlist blocks renamed spreads, member calls, and inline properties
   const storeHits = analyzeSourceText(
     'apps/desktop/client/ui/src/shared/store/appStore.ts',
     `
       export const useAppStore = create()((...a) => ({
         ...createProjectSlice(...a),
-        ...createSneakyExtraSlice(...a),
+        ...makeSneakyExtra(...a),
+        ...extra.buildSlice(...a),
+        inlineFlag: true,
       }));
     `,
   ).filter((f) => f.rule === 'no-new-non-core-appstore-slice');
-  assert.equal(storeHits.length, 1);
-  assert.equal(storeHits[0].symbol, 'slice:createSneakyExtraSlice');
+  assert.equal(storeHits.length, 3);
 
-  // Rule 19: main/index.ts eager static import count ratchet
+  // Rule 19: main/index.ts eager static import count ratchet includes bare side-effect imports
   const eagerEntries = groupFindingsToEntries(
     analyzeSourceText(
       'apps/desktop/client/shell/main/index.ts',
-      `import type { T } from './t';\nimport { a } from './a';\nimport { b } from './b';\nexport const r = [a, b];`,
+      `import './initSideEffect';\nimport type { T } from './t';\nimport { a } from './a';\nimport { b } from './b';\nexport const r = [a, b];`,
     ),
   ).filter((e) => e.rule === 'no-new-eager-import-in-main-index');
   assert.equal(eagerEntries.length, 1);
-  assert.equal(eagerEntries[0].count, 2);
+  assert.equal(eagerEntries[0].count, 3);
 
-  // Rule 20: orphan module graph excludes index.ts re-exports and dispose*-only hooks
+  // Rule 20: reachability graph propagates consumed barrel symbols, ignores dispose-only dynamic imports, catches dead subgraphs, skips pure types
   const orphanRes = analyzeMainOrphanModules(
     new Map([
       [
         'apps/desktop/client/shell/main/index.ts',
-        `import { run } from './active'; import { disposeSub } from './onlyDisposed'; run(); disposeSub();`,
+        `
+          import { run } from './active';
+          import { liveHelper } from './sync';
+          import { disposeSub } from './onlyDisposed';
+          const shutdown = {
+            disposeWorker: async () => {
+              const mod = await import('./workers/computeWorkerClient');
+              if (mod.hasActiveClosureComputeWorker()) await mod.disposeClosureComputeWorker();
+            },
+          };
+          run();
+          liveHelper();
+          disposeSub();
+          export { shutdown };
+        `,
       ],
-      ['apps/desktop/client/shell/main/sync/index.ts', `export * from './projectShardMigration';`],
+      [
+        'apps/desktop/client/shell/main/sync/index.ts',
+        `export * from './liveHelper'; export * from './projectShardMigration';`,
+      ],
+      ['apps/desktop/client/shell/main/sync/liveHelper.ts', `export const liveHelper = () => 1;`],
       ['apps/desktop/client/shell/main/sync/projectShardMigration.ts', `export const m = 1;`],
       ['apps/desktop/client/shell/main/onlyDisposed.ts', `export function disposeSub() {}`],
+      [
+        'apps/desktop/client/shell/main/workers/computeWorkerClient.ts',
+        `import { k } from './computeWorkerKernels'; export const hasActiveClosureComputeWorker = () => k(); export const disposeClosureComputeWorker = async () => {};`,
+      ],
+      [
+        'apps/desktop/client/shell/main/workers/computeWorkerKernels.ts',
+        `export const k = () => false;`,
+      ],
       ['apps/desktop/client/shell/main/active.ts', `export function run() {}`],
       ['apps/desktop/client/shell/main/db/workspaceSqliteConsolidation.ts', `export const w = 1;`],
+      ['apps/desktop/client/shell/main/pureTypes.ts', `export type OnlyType = string;`],
     ]),
   );
   assert.ok(
     orphanRes.orphans.includes('apps/desktop/client/shell/main/sync/projectShardMigration.ts'),
   );
+  assert.ok(!orphanRes.orphans.includes('apps/desktop/client/shell/main/sync/liveHelper.ts'));
   assert.ok(
     orphanRes.orphans.includes('apps/desktop/client/shell/main/db/workspaceSqliteConsolidation.ts'),
   );
+  assert.ok(
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/workers/computeWorkerClient.ts'),
+  );
+  assert.ok(
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/workers/computeWorkerKernels.ts'),
+  );
   assert.ok(orphanRes.orphans.includes('apps/desktop/client/shell/main/onlyDisposed.ts'));
   assert.ok(!orphanRes.orphans.includes('apps/desktop/client/shell/main/active.ts'));
+  assert.ok(!orphanRes.orphans.includes('apps/desktop/client/shell/main/pureTypes.ts'));
 });
 
 test('check-bundle-size enforces per-locale shard total sum, dist/main budget, and >=85% warnings', () => {

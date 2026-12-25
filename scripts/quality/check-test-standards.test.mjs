@@ -197,6 +197,19 @@ test('T4/T5/T6: enforces vi.mock cap, mock-call mirror detection, and 600-line c
     analyzeTestFile('apps/a/test/mirror.test.ts', mirror).some((f) => f.rule === RULES.T5),
     true,
   );
+  const doMockHit = analyzeTestFile(
+    'apps/a/test/doMocks.test.ts',
+    `vi.mock('a');\nvi.doMock('b');\nvi.doMock('c');\nvi.doMock('d');\n`,
+  ).find((f) => f.rule === RULES.T4);
+  assert.equal(doMockHit?.maxCount, 4);
+  const multilineAsyncRead = analyzeTestFile(
+    'apps/a/test/asyncRead.test.ts',
+    `const p = path.join(\n  __dirname,\n  '../src/foo.ts',\n);\nconst txt = await readFile(p, 'utf8');`,
+  );
+  assert.equal(
+    multilineAsyncRead.some((f) => f.rule === RULES.T1),
+    true,
+  );
   const nonMirror = `${threeMocks}${'expect(fn).toHaveBeenCalled();\n'.repeat(14)}`;
   assert.equal(
     analyzeTestFile('apps/a/test/nonMirror.test.ts', nonMirror).some((f) => f.rule === RULES.T5),

@@ -3898,6 +3898,21 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
+      "file": "apps/desktop/agent/test/chapter-nodes.test.ts",
+      "maxCount": 18
+    },
+    {
+      "rule": "max-vi-mock-per-test-file",
+      "file": "apps/desktop/agent/test/chapter-summary-node.test.ts",
+      "maxCount": 6
+    },
+    {
+      "rule": "max-vi-mock-per-test-file",
+      "file": "apps/desktop/agent/test/feedback-ledger-node.test.ts",
+      "maxCount": 6
+    },
+    {
+      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/agent/test/feedback-ledger-result-truth.test.ts",
       "maxCount": 4
     },
@@ -4119,7 +4134,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/chatgptAuthService.test.ts",
-      "maxCount": 4
+      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4469,7 +4484,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/identityMigrationStartupOrder.test.ts",
-      "maxCount": 4
+      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5614,7 +5629,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/wave7GitAndSafeDelete.test.ts",
-      "maxCount": 5
+      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -6050,6 +6065,10 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/antiCollapseCompilerAndReviews.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/agent/test/backgroundRestoreSettlement.test.ts"
     },
     {
@@ -6067,6 +6086,10 @@
     {
       "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/agent/test/desire-emotion-seed.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/dispatch-planners.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6122,7 +6145,15 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/wave11DisclosureAndSkillHardening.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/agent/test/wave18cSkillGuardAndStablePrefix.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/wave19bLeaderRadarAndTools.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6170,11 +6201,31 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/antigravityAcpP0Fixes.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/antigravityConcurrentNative.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/antigravityDiscovery.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/antigravityMcpRuntime.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/antigravityNativeAdapter.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/antigravityRestrictedLaunch.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/antigravityRestrictedNative.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6214,6 +6265,18 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/claudeCodeCliAdapter.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/claudeCodeCliPrepared.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/claudeCodeCliPreparedLifetime.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/cliBridgeCommon.test.ts"
     },
     {
@@ -6223,6 +6286,10 @@
     {
       "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/codeMode/packagedResources.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/codexDedicatedLogin.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6294,6 +6361,14 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/localEmbeddingRuntimeCatalogV2.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/macosCliMcpProxy.darwin.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/macosLifecycle.test.ts"
     },
     {
@@ -6307,6 +6382,10 @@
     {
       "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/mineru446UpgradeAndAutoRoute.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/model/modelDownloadZeroFalsePositiveGuard.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6339,6 +6418,18 @@
     {
       "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/nativeSettingDocumentAuthorProcess.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/net/systemFetch.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/novelAiManagedInpaint.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/novelAiManagedPixels.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6395,6 +6486,10 @@
     {
       "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/piDurable/nativeChapterBudget.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/piDurable/nativeDecisionExecutor.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",

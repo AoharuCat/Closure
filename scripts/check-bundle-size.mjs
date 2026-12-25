@@ -598,6 +598,29 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
       creditsChunk.raw,
       budgets.openSourceCreditsChunk.raw,
     );
+    collectWarn(
+      warnings,
+      'openSourceCreditsChunk.gzip',
+      'credits chunk gzip',
+      creditsChunk.gzip,
+      budgets.openSourceCreditsChunk.gzip,
+    );
+  }
+  if (largestStylesheet && budgets.stylesheet) {
+    collectWarn(
+      warnings,
+      'largestStylesheet.raw',
+      `largest CSS (${largestStylesheet.filename}) raw`,
+      largestStylesheet.raw,
+      budgets.stylesheet.raw,
+    );
+    collectWarn(
+      warnings,
+      'largestStylesheet.gzip',
+      `largest CSS (${largestStylesheet.filename}) gzip`,
+      largestStylesheet.gzip,
+      budgets.stylesheet.gzip,
+    );
   }
 
   return {
@@ -726,6 +749,10 @@ function runCli(argv) {
     console.log(
       `[bundle-size] dist/main (${mainResult.fileCount} files): total ${formatMiB(mainResult.totalBytes)} / ${formatMiB(MAIN_BUNDLE_BUDGETS.totalMainJs)} | ` +
         `max ${mainResult.maxFile} ${formatMiB(mainResult.maxBytes)} / ${formatMiB(MAIN_BUNDLE_BUDGETS.maxMainChunk)}`,
+    );
+  } else {
+    console.warn(
+      `[bundle-size] WARN: dist/main not found at ${distMainDir} (skipped main budget check)`,
     );
   }
   if (result.creditsChunk) {

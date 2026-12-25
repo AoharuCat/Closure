@@ -81,14 +81,14 @@ export const OFFICIAL_T2_ALLOWLIST = new Set([
 
 const REPO_SOURCE_TARGET_RE =
   /(?:\.(?:css|tsx|ts|mjs|cjs|json)\b|prompts\/[^'"`\s)]+\.ya?ml\b|SKILL\.md\b|src\/prompt\/|shared\/i18n\/[^'"`\s)]*\.ya?ml\b|shared\/i18n['"`/])/i;
-const VI_MOCK_CALL_RE = /\bvi\.mock\s*\(/g;
+const VI_MOCK_CALL_RE = /\bvi\.(?:mock|doMock)\s*\(/g;
 const TO_HAVE_BEEN_CALLED_RE = /\btoHaveBeenCalled\w*\s*\(/g;
 const REPO_ROOT_HINT_RE =
   /\b(?:__dirname|import\.meta\.dirname|import\.meta\.url|REPO_ROOT|repoRoot|SRC_DIR|srcDir|UI_ROOT|uiRoot|AGENT_ROOT|agentRoot|SHELL_ROOT|shellRoot|I18N_DIR|i18nDir|PROMPTS_DIR|promptsDir|PROMPT_DIR|promptDir|readSrc|readSource|readCss|readRepoFile|readUiFile)\b|\.\.\/(?:src|main|test|shared|prompts|styles|features|components)|(?:apps|packages)\/[a-z0-9-]+\//i;
 const TMP_PATH_HINT_RE =
   /\b(?:tmp|tmpdir|temp|tempDir|tmpDir|tmpRoot|mkdtemp|mkdtempSync|projectDir|projectPath|fixtureDir|outDir|sandboxDir|workDir|scratchDir)\b/i;
 const STRING_LITERAL_RE = /(['"`])((?:\\.|(?!\1)[^\\\r\n])*)\1/g;
-const READ_FILE_SYNC_RE = /\breadFileSync\s*\(/g;
+const READ_FILE_SYNC_RE = /\b(?:readFileSync|readFile)\s*\(/g;
 
 const toPosix = (p) => p.replace(/\\/g, '/');
 const isTmpOnlyExpr = (expr) => TMP_PATH_HINT_RE.test(expr) && !REPO_ROOT_HINT_RE.test(expr);
@@ -170,9 +170,9 @@ function matchTarget(args, repoVars) {
 }
 
 function findRepoSourceReadTarget(code) {
-  if (!code.includes('readFileSync')) return null;
+  if (!code.includes('readFileSync') && !code.includes('readFile')) return null;
   const repoVars = new Map();
-  const declRe = /\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*([^;\n]{1,360})/g;
+  const declRe = /\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*([^;]{1,420})/g;
   let m;
   while ((m = declRe.exec(code)) !== null) {
     if (isTmpOnlyExpr(m[2])) continue;
@@ -189,7 +189,7 @@ function findRepoSourceReadTarget(code) {
     }
   }
   const wrapperRe =
-    /(?:function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\([^)]*\)(?:\s*:\s*[^={\n]+)?\s*\{[^}]{0,320}\breadFileSync\s*\(|(?:const|let)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*\([^)]*\)(?:\s*:\s*[^=>{\n]+)?\s*=>\s*(?:\{[^}]{0,320})?\breadFileSync\s*\()/g;
+    /(?:function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\([^)]*\)(?:\s*:\s*[^={\n]+)?\s*\{[^}]{0,320}\b(?:readFileSync|readFile)\s*\(|(?:const|let)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*\([^)]*\)(?:\s*:\s*[^=>{\n]+)?\s*=>\s*(?:\{[^}]{0,320})?\b(?:readFileSync|readFile)\s*\()/g;
   const wrapperFns = new Set();
   while ((m = wrapperRe.exec(code)) !== null) wrapperFns.add(m[1] || m[2]);
   for (const fnName of wrapperFns) {
@@ -223,11 +223,16 @@ export function analyzeTestFile(relPath, sourceText) {
   }
   const stripped =
     sourceText.includes('readFileSync') ||
+    sourceText.includes('readFile') ||
     sourceText.includes('vi.mock') ||
+    sourceText.includes('vi.doMock') ||
     sourceText.includes('toHaveBeenCalled')
       ? stripComments(sourceText)
       : '';
-  if (!OFFICIAL_T1_ALLOWLIST.has(normalized) && sourceText.includes('readFileSync')) {
+  if (
+    !OFFICIAL_T1_ALLOWLIST.has(normalized) &&
+    (sourceText.includes('readFileSync') || sourceText.includes('readFile'))
+  ) {
     const target = findRepoSourceReadTarget(stripped);
     if (target)
       findings.push({ rule: RULES.T1, file: normalized, reason: `readFileSync lock (${target})` });
@@ -554,6 +559,9 @@ function main() {
     return;
   }
 
+  const unprunedRemoved = opts.strictRatchet && !isScoped ? cmp.removed : [];
+  const ok = blocking.length === 0 && unprunedRemoved.length === 0;
+
   if (opts.json) {
     console.log(
       JSON.stringify({
@@ -562,7 +570,7 @@ function main() {
         counts: countByRule(scan.findings),
         added: cmp.added,
         removed: cmp.removed,
-        ok: opts.strictRatchet || isScoped ? blocking.length === 0 : t2Violations.length === 0,
+        ok,
       }),
     );
   } else {
@@ -573,14 +581,17 @@ function main() {
       const detail = scan.findings.find((f) => f.rule === v.rule && f.file === v.file);
       console.error(`  [FAIL] ${v.rule}: ${v.file}${detail ? ` (${detail.reason})` : ''}`);
     }
-    if (!isScoped && cmp.removed.length > 0)
+    if (unprunedRemoved.length > 0) {
+      console.error(
+        `  [FAIL] strict-ratchet: ${unprunedRemoved.length} resolved baseline entry/entries not pruned — run --update-baseline.`,
+      );
+    } else if (!isScoped && cmp.removed.length > 0) {
       console.log(
         `[check-test-standards] TIP: ${cmp.removed.length} resolved — run --update-baseline to tighten.`,
       );
+    }
   }
-  process.exit(
-    t2Violations.length > 0 || ((opts.strictRatchet || isScoped) && blocking.length > 0) ? 1 : 0,
-  );
+  process.exit(ok ? 0 : 1);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) main();
