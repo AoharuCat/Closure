@@ -551,7 +551,7 @@ describe('storySyncSurgicalBridge & failure watermark conservation', () => {
     const portsSrc = readFileSync(
       path.resolve(
         __dirname,
-        '../main/runtime/piDurable/dialogueHost/hostDomainAndEnhancedPorts.ts',
+        '../main/runtime/piDurable/dialogueHost/ports/sourceUpdateStartExecution.ts',
       ),
       'utf8',
     );

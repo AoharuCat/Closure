@@ -1,0 +1,414 @@
+import {
+  recordRealFinalContextSnapshotFromRequest,
+  resolveVerifiedContextWindowTokens,
+} from '../../../cocreationRuntimeHooks';
+import { currentChatgptPlanTurn } from '../../chatgptPlanNative';
+import {
+  projectNativeEnhancedLcm,
+  projectNativeEnhancedRequest,
+} from '../../nativeEnhancedContext';
+import { nativeSourceHash } from '../../nativeOperationTool';
+import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
+import { qualifyNativeToolErrorRequest } from '../../nativeToolRoundEvidence';
+import { workbenchLcmMessages } from '../../workbenchLcm';
+import { WORKBENCH_INPUT_KIND } from '../../workbenchMessages';
+import {
+  buildVerifiedGatewayModelInput,
+  persistAndCollectMidRunSteering,
+} from '../hostRuntimeHelpers';
+import type { ProjectHostState } from '../types/internalHostState';
+import { exactToolSubset } from '../types/ownerGuards';
+import { workbenchMessageInputSchema } from '@closure/shared-contracts';
+import type { Context } from '@earendil-works/chord/context';
+import type { JsonValue } from '@earendil-works/chord/json';
+import { declarationsEqual, getCurrentTools } from '@earendil-works/pi-ai/utils/transcript';
+import {
+  type GenerationHooks,
+  type HookApi,
+  LiveDoc,
+  type ToolRegistration,
+} from '@earendil-works/pi-durable';
+import { join } from 'node:path';
+import type { HostKernel } from '../kernel/kernelSessionMappings';
+import type { HostEnhancedAndChapterSupport } from '../support/createEnhancedAndChapterSupport';
+import type { createMcpAndToolPolicyGuards } from './mcpAndToolPolicyGuards';
+
+export function createGenerationBeforeRequestHook(
+  kernel: HostKernel,
+  enhanced: HostEnhancedAndChapterSupport,
+  deps: {
+    stepRequestStartMs: Map<string, number>;
+    guards: ReturnType<typeof createMcpAndToolPolicyGuards>;
+  },
+) {
+  const {
+    actor,
+    enhancedPreflightChecks,
+    enhancedPreflightConversations,
+    externalTurns,
+    log,
+    now,
+    operationBinders,
+    projectPath,
+    sourceValidators,
+    toolOriginalRequests,
+  } = kernel;
+  const { enhancedConversationService, enhancedSolverVisibility } = enhanced;
+  const { stepRequestStartMs, guards } = deps;
+  const {
+    qualifyWorkbenchToolInputs,
+    qualifyToolVisibility,
+    assertToolVisibilityAuthority,
+    retainToolRefreshFailure,
+    assertToolErrorPolicyOwner,
+    publishPreparedContextUsage,
+  } = guards;
+
+  return (host: ProjectHostState) =>
+    async (
+      _request: Parameters<GenerationHooks['beforeRequest']>[0],
+      api: HookApi,
+      context: Context,
+    ) => {
+      const conversationId = String(api.conversationId);
+      const errorPolicy = host.toolErrorPolicies.get(conversationId);
+      try {
+        await operationBinders.get(conversationId)?.();
+        await sourceValidators.get(conversationId)?.();
+        const live = await api.snapshot(LiveDoc, api.conversationId, context);
+        const workbenchEntries: number[] = [];
+        for (const submissionId of live?.run?.taskId === api.taskId ? live.run.inputs : []) {
+          const submission = await host.runtime.storage.submission(submissionId, context);
+          if (submission?.type !== 'input' || submission.entry === undefined) continue;
+          const row = await host.runtime.adapter.get<{ record: string }>(
+            'SELECT record FROM entries WHERE id=?',
+            Number(submission.entry),
+          );
+          const entry = row ? JSON.parse(row.record) : undefined;
+          if (entry?.kind === WORKBENCH_INPUT_KIND) {
+            const supplement = workbenchMessageInputSchema.parse(entry.data);
+            if (
+              supplement.target.operation.projectPath !== projectPath ||
+              supplement.target.conversationId !== conversationId ||
+              supplement.target.operation.originalRequestId !==
+                toolOriginalRequests.get(conversationId)
+            )
+              throw new Error('workbench-input-stale-operation');
+            const owner = host.runtime.authority.adjudicateMirror('conversation', conversationId, {
+              actor,
+              expectedProjectPath: projectPath,
+              expectedInputRevision: supplement.target.inputRevision,
+            });
+            if (!owner.ok) throw new Error(`workbench-input-${owner.code}`);
+            const expected = entry.model?.[0];
+            if (
+              !expected ||
+              !_request.messages.some(
+                (message) => JSON.stringify(message) === JSON.stringify(expected),
+              )
+            )
+              throw new Error('workbench-input-not-in-prepared-request');
+            workbenchEntries.push(Number(submission.entry));
+          }
+        }
+        if (workbenchEntries.length) {
+          const conversation = await host.runtime.harness.conversation(api.conversationId, context);
+          if (!conversation) throw new Error('workbench-input-conversation-missing');
+          await conversation.submit(
+            {
+              type: 'write',
+              requestId: `workbench-admission:${api.taskId}`,
+              entry: {
+                kind: 'closure.workbench-admission',
+                data: { taskId: Number(api.taskId), entries: workbenchEntries },
+              },
+            },
+            context,
+          );
+        }
+        // Native CompactionTask remains the only producer. The ordinary request consumes its qualified view.
+        const taskRow = await host.runtime.adapter.get<{ record: string }>(
+          'SELECT record FROM tasks WHERE id=? AND conversation_id=?',
+          Number(api.taskId),
+          Number(api.conversationId),
+        );
+        const task = JSON.parse(taskRow?.record ?? 'null');
+        const cutoff = task?.state?.checkpoint?.cutoff;
+        if (task?.kind !== 'pi.generation' || !Number.isSafeInteger(cutoff) || cutoff < 1)
+          throw new Error('native-enhanced-context-generation-cutoff-unavailable');
+        const conversation = await host.runtime.harness.conversation(api.conversationId, context);
+        if (!conversation) throw new Error('native-enhanced-context-conversation-unavailable');
+        const nativeView = await conversation.context(context, { at: cutoff });
+        const service = await enhancedConversationService(host);
+        const visibilities = [];
+        for (const sourceConversation of new Set([
+          conversationId,
+          ...nativeView.entries.map((entry) => String(entry.conversationId)),
+        ]))
+          visibilities.push(await service.readConversationVisibility(sourceConversation));
+        _request = {
+          messages: projectNativeEnhancedRequest(nativeView, _request.messages, visibilities),
+        };
+        const checkpointModel = task?.state?.checkpoint?.model as
+          | { provider?: unknown; modelId?: unknown }
+          | undefined;
+        const admittedFacts = host.admittedFacts.get(conversationId);
+        const activeProvider =
+          typeof checkpointModel?.provider === 'string'
+            ? checkpointModel.provider
+            : admittedFacts?.providerId;
+        const activeModelId =
+          typeof checkpointModel?.modelId === 'string'
+            ? checkpointModel.modelId
+            : admittedFacts?.modelId;
+        const verifiedWindowTokens = resolveVerifiedContextWindowTokens({
+          gatewayModel: buildVerifiedGatewayModelInput(host, activeProvider, activeModelId),
+          planHardLimitsContextWindow:
+            currentChatgptPlanTurn(conversationId)?.registration.hardLimits?.contextWindow,
+          modelId: activeModelId,
+        });
+        const activeWindowTokens = verifiedWindowTokens ?? 128_000;
+        const systemPrefixItems: { label: string; content: string }[] = [];
+        for (let idx = 0; idx < _request.messages.length; idx += 1) {
+          const msg = _request.messages[idx] as { role?: unknown; content?: unknown } | undefined;
+          if (msg?.role !== 'system') continue;
+          const text =
+            typeof msg.content === 'string'
+              ? msg.content
+              : Array.isArray(msg.content)
+                ? msg.content
+                    .map((part) =>
+                      part !== null &&
+                      typeof part === 'object' &&
+                      typeof (part as { text?: unknown }).text === 'string'
+                        ? (part as { text: string }).text
+                        : '',
+                    )
+                    .join('\n')
+                : '';
+          if (text.length > 0) {
+            systemPrefixItems.push({ label: `system:${idx}`, content: text });
+          }
+        }
+        let lcmView = await host.runtime.lcm?.assembleView(conversationId, {
+          limits: { maxTokens: activeWindowTokens },
+          cutoffEntryId: cutoff,
+          ...(systemPrefixItems.length > 0 ? { pinnedPrefix: systemPrefixItems } : {}),
+          overflowStrategy: 'trim-tool-results',
+        });
+        if (lcmView?.toolResultsFolded?.length) {
+          log(
+            `pi dialogue host: lcm folded ${lcmView.toolResultsFolded.length} oversized historical tool result(s) for ${conversationId} to stay within ${activeWindowTokens} tokens`,
+          );
+        }
+        for (const visibility of visibilities)
+          lcmView = projectNativeEnhancedLcm(lcmView, nativeView.entries, visibility);
+        _request = { messages: workbenchLcmMessages(_request.messages, lcmView, now()) };
+        for (const entryId of workbenchEntries) {
+          const row = await host.runtime.adapter.get<{ record: string }>(
+            'SELECT record FROM entries WHERE id=?',
+            entryId,
+          );
+          const expected = row ? JSON.parse(row.record).model?.[0] : undefined;
+          if (
+            !expected ||
+            !_request.messages.some(
+              (message) => JSON.stringify(message) === JSON.stringify(expected),
+            )
+          )
+            throw new Error('workbench-input-not-in-final-prepared-request');
+        }
+        let candidate: JsonValue;
+        if (
+          live?.run?.taskId === api.taskId &&
+          live.run.inputs.length === 1 &&
+          !workbenchEntries.length
+        ) {
+          const submission = await host.runtime.storage.submission(live.run.inputs[0], context);
+          if (
+            submission?.type !== 'input' ||
+            submission.status !== 'placed' ||
+            submission.conversationId !== api.conversationId ||
+            !submission.requestId ||
+            submission.entry === undefined
+          )
+            throw new Error('native-preparation-submission-unavailable');
+          candidate = {
+            version: 1,
+            conversationId: Number(api.conversationId),
+            taskId: Number(api.taskId),
+            submissionId: Number(submission.id),
+            requestId: submission.requestId,
+            inputEntryId: Number(submission.entry),
+          };
+        } else {
+          const authority = host.runtime.authority.adjudicateMirror(
+            'conversation',
+            conversationId,
+            { actor, expectedProjectPath: projectPath },
+          );
+          if (!authority.ok) throw new Error(`native-preparation-generic-${authority.code}`);
+          candidate = JSON.parse(
+            JSON.stringify({
+              version: 1,
+              kind: 'generic',
+              conversationId: Number(api.conversationId),
+              taskId: Number(api.taskId),
+              inputs: live?.run?.taskId === api.taskId ? live.run.inputs.map(Number) : null,
+              authority: authority.binding,
+            }),
+          ) as JsonValue;
+        }
+        const memo = await api.memo(PREPARATION_ORIGIN_MEMO, candidate, context);
+        if (JSON.stringify(memo) !== JSON.stringify(candidate))
+          throw new Error('native-preparation-origin-mismatch');
+        const preflightCheck = enhancedPreflightChecks.get(conversationId);
+        if (preflightCheck !== undefined) {
+          enhancedPreflightChecks.delete(conversationId);
+          await preflightCheck();
+        }
+        if (enhancedPreflightConversations.has(conversationId)) {
+          return { messages: _request.messages };
+        }
+        const externalOrigin = externalTurns.get(conversationId)?.originalAdmission();
+        if (
+          externalOrigin &&
+          externalOrigin.taskId !== String(api.taskId) &&
+          !(await externalTurns.get(conversationId)?.isSupplementSuccessor(_request.messages))
+        ) {
+          const externalMemo = {
+            version: 1,
+            originalRequestId: toolOriginalRequests.get(conversationId)!,
+            ...externalOrigin,
+          };
+          const recorded = await api.memo('closure.external-invocation', externalMemo, context);
+          if (JSON.stringify(recorded) !== JSON.stringify(externalMemo))
+            throw new Error('cli-native-original-memo-mismatch');
+        }
+        if (errorPolicy !== undefined) {
+          assertToolErrorPolicyOwner(host, conversationId, errorPolicy);
+          if (errorPolicy.failure !== undefined) throw new Error(errorPolicy.failure);
+          await qualifyNativeToolErrorRequest({
+            storage: host.runtime.storage,
+            harness: host.runtime.harness,
+            api,
+            context,
+            requestId: errorPolicy.requestId,
+            previousRound: errorPolicy.rounds.at(-1),
+            qualifyInputs: qualifyWorkbenchToolInputs(host, api, context, errorPolicy.requestId),
+          });
+          assertToolErrorPolicyOwner(host, conversationId, errorPolicy);
+          errorPolicy.preparedTask = String(api.taskId);
+        }
+        const finalizePreparedRequest = async () => {
+          const sessionRow = await host.runtime.adapter.get<{ business_id: string }>(
+            "SELECT business_id FROM closure_pi_session_map WHERE project_path=? AND conversation_id=? AND map_kind='session'",
+            projectPath,
+            conversationId,
+          );
+          const businessSessionId = sessionRow?.business_id;
+          if (businessSessionId) {
+            const turnId = `${toolOriginalRequests.get(conversationId) ?? api.taskId}:step:${api.taskId}`;
+            try {
+              const steeredMsgs = await persistAndCollectMidRunSteering({
+                host,
+                conversation,
+                conversationId,
+                projectPath,
+                businessSessionId,
+                turnId,
+                cutoff,
+                context,
+                now,
+              });
+              if (steeredMsgs.length > 0)
+                _request = { messages: [..._request.messages, ...steeredMsgs] };
+            } catch (steerErr) {
+              log(
+                `pi dialogue host: mid-run steering persistence skipped for ${conversationId}: ${steerErr instanceof Error ? steerErr.message : String(steerErr)}`,
+              );
+            }
+            try {
+              const compRow = await host.runtime.adapter.get<{ cnt: number }>(
+                "SELECT COUNT(*) AS cnt FROM entries WHERE conversation_id=? AND json_extract(record,'$.kind')='pi.compaction'",
+                Number(conversationId),
+              );
+              recordRealFinalContextSnapshotFromRequest({
+                sessionId: businessSessionId,
+                projectPath,
+                turnId,
+                compactionEpoch: compRow?.cnt ?? 0,
+                contextWindowTokens: verifiedWindowTokens ?? activeWindowTokens,
+                messages: _request.messages,
+                toolResultsFolded: lcmView?.toolResultsFolded,
+                revokedOmitted: lcmView?.revokedOmitted,
+                lcmSummaryPresent: Boolean(lcmView?.summary?.text),
+              });
+            } catch {
+              /* best-effort RAM inspector */
+            }
+          }
+          await publishPreparedContextUsage(host, _request, api, context, verifiedWindowTokens);
+          stepRequestStartMs.set(conversationId, now());
+          return { messages: _request.messages };
+        };
+        const visibility = host.toolVisibility.get(conversationId);
+        if (visibility === undefined) return finalizePreparedRequest();
+        let qualified = false;
+        try {
+          await qualifyToolVisibility(host, visibility, api, context);
+          qualified = true;
+          assertToolVisibilityAuthority(host, visibility);
+          const taskId = String(api.taskId);
+          if (visibility.failure !== undefined) throw new Error(visibility.failure);
+          if (
+            visibility.preparedTask !== undefined &&
+            visibility.preparedTask !== taskId &&
+            visibility.refreshedTask !== visibility.preparedTask
+          ) {
+            throw new Error('tool-refresh-required');
+          }
+          if (enhancedSolverVisibility.has(conversationId)) {
+            const liveSelection = exactToolSubset(
+              visibility.candidates,
+              await visibility.resolveTools(),
+            );
+            assertToolVisibilityAuthority(host, visibility);
+            if (nativeSourceHash(liveSelection) !== nativeSourceHash(visibility.selection))
+              throw new Error('tool-refresh-selection-changed-before-request');
+          }
+          const offered = getCurrentTools(_request.messages);
+          if (
+            offered.length !== visibility.selection.length ||
+            offered.some((tool, index) => {
+              const spec = visibility.selection[index];
+              return !declarationsEqual(tool, {
+                name: spec.id,
+                description: spec.description,
+                parameters: spec.parametersJson as ToolRegistration['parameters'],
+              });
+            })
+          )
+            throw new Error('tool-refresh-offered-definition-mismatch');
+          visibility.preparedTask = taskId;
+          visibility.refreshedTask = undefined;
+        } catch (error) {
+          if (qualified) retainToolRefreshFailure(host, visibility, error);
+          throw error;
+        }
+        return finalizePreparedRequest();
+      } catch (error) {
+        if (
+          errorPolicy !== undefined &&
+          host.toolErrorPolicies.get(conversationId) === errorPolicy &&
+          host.activeTurns.get(conversationId) === errorPolicy.token
+        ) {
+          errorPolicy.failure ??= error instanceof Error ? error.message : String(error);
+        }
+        log(
+          `pi dialogue host: beforeRequest failed for ${conversationId}/${api.taskId}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+        );
+        throw error;
+      }
+    };
+}

@@ -34,7 +34,7 @@ import {
 import type { NativeDialoguePorts } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
-import { readNativeChapterAcceptedInputFromSnapshot } from './dialogueHost/ownerReadSelectors';
+import { readNativeChapterAcceptedInputFromSnapshot } from './dialogueHost/readSelectors/detachedOwnerReaders';
 import { MANUAL_CHAPTER_RESULT_KIND } from './nativeRecipeConstants';
 export { MANUAL_CHAPTER_RESULT_KIND };
 type Reader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;

@@ -1,0 +1,391 @@
+import type {
+  PiNativeChapterSourceMutationReceipt,
+  PiNativeChapterSourceReceipt,
+  PiNativeOperationRef,
+} from '@closure/shared-contracts';
+import {
+  nativeChapterSourceMutationReceiptSchema,
+  type NativeChapterSourceOccurrenceRow,
+  readNativeChapterSourceReceiptsInTx,
+} from '../../../nativeChapterSourceReceipt';
+import {
+  isAtlasNativeProducer,
+  readAtlasInnerTerminalInTx,
+  readAtlasLink,
+} from '../../atlasHostProxy';
+import type { NativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { isChapterReadToolId, parseNativeConfiguredRole } from '../../nativeOperation';
+import {
+  captureNativeToolManifest as captureToolManifest,
+  currentNativeToolSourceGuard,
+  NATIVE_TOOL_PRODUCER_REVISION,
+  nativeProfileAutoOperand,
+  nativeSourceHash,
+  nativeToolSessionId,
+  parseNativeToolProducer,
+  qualifyNativeMentionReceipt,
+} from '../../nativeOperationTool';
+import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
+import { readNativeProfileSourceReceiptInTx } from '../../nativeProfileSourceReceipt';
+import { readTurnControls } from '../../piBlobStore';
+import {
+  isPlainObject,
+  readRunBudgetFromBindingJson,
+  sameRunBudgetBindingBlock,
+} from '../../runBudget';
+import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import type {
+  DiscussionClaimOrigin,
+  DiscussionExecutionBudget,
+} from '../../workbenchDiscussionPlans';
+import { type NativeTurnControls, TURN_CONTROLS_REVISION } from '../types/internalHostState';
+import { type NativeOwnerReadContext, sessionRefusal } from '../types/ownerGuards';
+import type { ExactOperationBinding } from './operationBindingSelectors';
+import type { createSourceUpdateSelectors } from './sourceUpdateSelectors';
+
+export function createOperationSourceReceiptsSelector(deps: {
+  projectPath: string;
+  actor: string;
+  exactOperationBindingInTx: (
+    host: NativeOwnerReadContext,
+    tx: BetterSqliteTransactionContext,
+    ref: PiNativeOperationRef,
+    forCancellation?: boolean | 'history',
+  ) => ExactOperationBinding;
+  qualifySourceUpdateProducerInTx: ReturnType<
+    typeof createSourceUpdateSelectors
+  >['qualifySourceUpdateProducerInTx'];
+}) {
+  const { projectPath, actor, exactOperationBindingInTx, qualifySourceUpdateProducerInTx } = deps;
+
+  return function readOperationSourceReceiptsInTx(
+    host: NativeOwnerReadContext,
+    tx: BetterSqliteTransactionContext,
+    operation: PiNativeOperationRef,
+    expectedSourceRevisions?: Readonly<Record<string, string>>,
+    confirmedAccept?: { paramsHash: string },
+  ) {
+    const root = exactOperationBindingInTx(host, tx, operation, 'history');
+    const receiptScope = host.receiptScope(operation);
+    for (const [key, value] of Object.entries(expectedSourceRevisions ?? {}))
+      if (typeof value !== 'string' || root.revisions[key] !== value)
+        return sessionRefusal('native-operation-source-basis-mismatch');
+    const rows = tx.allSync<NativeChapterSourceOccurrenceRow>(
+      'SELECT occurrence_key,tool_id,origin,session_id,params_hash,manifest_revision,status,authority_json,evidence_json,result_json FROM closure_pi_occurrences WHERE origin IN (?,?) ORDER BY rowid LIMIT 32769',
+      'native-operation-tool',
+      'native-author-profile-auto',
+    );
+    if (rows.length > 32768)
+      return sessionRefusal('native-operation-source-occurrence-window-exhausted');
+    const groups = new Map<
+      string,
+      { ref: PiNativeOperationRef; sessionIds: Set<string>; rows: Set<string> }
+    >();
+    const liveProgress: PiNativeChapterSourceReceipt[] = [];
+    const profileReceipts: PiNativeChapterSourceReceipt[] = [];
+    const self = currentNativeToolSourceGuard();
+    for (const row of rows) {
+      if (
+        confirmedAccept &&
+        (row.origin !== 'native-operation-tool' ||
+          row.tool_id !== 'accept_chapter_candidate' ||
+          row.params_hash !== confirmedAccept.paramsHash)
+      )
+        continue;
+      const authority = JSON.parse(row.authority_json ?? '') as {
+        actor?: string;
+        projectPath?: string;
+        revisions?: Record<string, string>;
+      };
+      const producer = parseNativeToolProducer(
+        authority.revisions?.[NATIVE_TOOL_PRODUCER_REVISION],
+      );
+      if (
+        authority.projectPath !== projectPath &&
+        producer.operation.projectPath !== projectPath &&
+        !producer.lineage.some((ref) => ref.projectPath === projectPath)
+      )
+        continue;
+      if (
+        row.origin === 'native-operation-tool' &&
+        producer.role === 'character-graph' &&
+        producer.invocationKey === 'fixed-author-action' &&
+        producer.operation.sessionId === `character-graph:${producer.conversationId}` &&
+        nativeSourceHash(producer.operation) !== nativeSourceHash(receiptScope) &&
+        !producer.lineage.some((ref) => nativeSourceHash(ref) === nativeSourceHash(receiptScope))
+      ) {
+        const graphRow = tx.getSync<{ binding_json: string }>(
+          'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
+          producer.conversationId,
+          producer.requestId,
+        );
+        const graphBinding: unknown = graphRow ? JSON.parse(graphRow.binding_json) : undefined;
+        if (
+          isPlainObject(graphBinding) &&
+          !('runBudget' in graphBinding) &&
+          isPlainObject(graphBinding.authority) &&
+          graphBinding.authority.role === 'character-graph'
+        )
+          continue;
+      }
+      if (
+        row.origin === 'native-author-profile-auto' &&
+        nativeSourceHash(producer.operation) !== nativeSourceHash(receiptScope) &&
+        !producer.lineage.some((ref) => nativeSourceHash(ref) === nativeSourceHash(receiptScope))
+      )
+        continue;
+      const original = exactOperationBindingInTx(host, tx, producer.operation, 'history');
+      if (nativeSourceHash(original.lineage) !== nativeSourceHash(producer.lineage))
+        return sessionRefusal('native-operation-source-lineage-mismatch');
+      if (!original.lineage.some((ref) => nativeSourceHash(ref) === nativeSourceHash(receiptScope)))
+        continue;
+      if (
+        authority.actor !== actor ||
+        authority.projectPath !== projectPath ||
+        nativeToolSessionId(producer) !== row.session_id ||
+        row.occurrence_key !== `${row.session_id}:leaf` ||
+        row.tool_id !== producer.toolId ||
+        row.params_hash !== producer.paramsHash ||
+        row.manifest_revision !== producer.manifestRevision
+      )
+        return sessionRefusal('native-operation-source-occurrence-identity-mismatch');
+      const current = tx.getSync<{ actor: string; project_path: string; revisions_json: string }>(
+        "SELECT actor,project_path,revisions_json FROM closure_pi_authority WHERE scope='session' AND scope_id=?",
+        row.session_id,
+      );
+      if (
+        current?.actor !== actor ||
+        current.project_path !== projectPath ||
+        (JSON.parse(current.revisions_json) as Record<string, string>)[
+          NATIVE_TOOL_PRODUCER_REVISION
+        ] !== authority.revisions?.[NATIVE_TOOL_PRODUCER_REVISION]
+      )
+        return sessionRefusal('native-operation-source-occurrence-authority-unavailable');
+      if (row.origin === 'native-author-profile-auto') {
+        const operand = nativeProfileAutoOperand(producer);
+        if (
+          producer.conversationId !== original.conversationId ||
+          producer.requestId !== producer.operation.originalRequestId
+        )
+          return sessionRefusal('native-profile-source-original-mismatch');
+        const binding = JSON.parse(
+          tx.getSync<{ binding_json: string }>(
+            'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
+            producer.conversationId,
+            producer.requestId,
+          )?.binding_json ?? 'null',
+        );
+        const controls = readTurnControls<NativeTurnControls>(
+          original.revisions[TURN_CONTROLS_REVISION],
+          { projectPath },
+        )!;
+        const spec = captureToolManifest(controls.toolManifest ?? []).find(
+          (candidate) => candidate.id === 'author_profile_update',
+        );
+        if (
+          !spec ||
+          (spec.manifestRevision ?? nativeSourceHash(spec)) !== producer.manifestRevision
+        )
+          return sessionRefusal('native-profile-source-manifest-mismatch');
+        if (
+          self?.occurrenceKey === row.occurrence_key &&
+          nativeSourceHash(self.operation) === nativeSourceHash(producer.operation) &&
+          ['prepared', 'dispatching'].includes(row.status)
+        ) {
+          if (self.progress !== undefined || row.evidence_json !== null)
+            return sessionRefusal('native-profile-source-live-effect-unproved');
+          continue;
+        }
+        if (row.status === 'failed-no-effect') continue;
+        profileReceipts.push(
+          readNativeProfileSourceReceiptInTx(tx, { producer, operand, binding, occurrence: row }),
+        );
+        continue;
+      }
+      const sourceUpdate =
+        producer.sourceUpdateSource !== undefined
+          ? qualifySourceUpdateProducerInTx(tx, producer)
+          : undefined;
+      let discussionBudget: DiscussionExecutionBudget | undefined;
+      const role = sourceUpdate
+        ? undefined
+        : producer.discussionSource !== undefined
+          ? (() => {
+              if (!isChapterReadToolId(producer.toolId) || producer.role !== 'council-member')
+                return sessionRefusal('workbench-discussion-readonly-source-required');
+              const source = producer.discussionSource as unknown as DiscussionClaimOrigin;
+              const history = host.discussionHistory(tx, source);
+              if (
+                nativeSourceHash(source.operation) !== nativeSourceHash(producer.operation) ||
+                source.childRequestId !== producer.requestId
+              )
+                return sessionRefusal('workbench-discussion-read-source-mismatch');
+              discussionBudget = history.executionBudget;
+              return history.selection;
+            })()
+          : parseNativeConfiguredRole(original.snapshot.roles[producer.role]);
+      const spec =
+        sourceUpdate?.artifact.worldManifest ??
+        captureToolManifest(role?.toolCandidates ?? []).find(
+          (candidate) => candidate.id === producer.toolId,
+        );
+      if (
+        spec === undefined ||
+        (spec.manifestRevision ?? nativeSourceHash(JSON.parse(JSON.stringify(spec)))) !==
+          producer.manifestRevision
+      )
+        return sessionRefusal('native-operation-source-manifest-mismatch');
+      const own = tx.getSync<{ binding_json: string }>(
+        'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
+        producer.conversationId,
+        producer.requestId,
+      );
+      const ownBudget = readRunBudgetFromBindingJson(own?.binding_json);
+      const ownBinding = JSON.parse(own?.binding_json ?? '') as {
+        authority?: { actor?: string; projectPath?: string; revisions?: Record<string, string> };
+      };
+      if (
+        ownBudget.kind !== 'block' ||
+        !sameRunBudgetBindingBlock(ownBudget.block, discussionBudget?.block ?? root.block) ||
+        ownBinding.authority?.actor !== actor ||
+        ownBinding.authority.projectPath !== projectPath
+      )
+        return sessionRefusal('native-operation-source-original-binding-unavailable');
+      if (producer.toolOccurrence !== undefined) {
+        const occurrence = parseNativeLiveToolOccurrence(producer.toolOccurrence);
+        const entry = JSON.parse(
+          tx.getSync<{ record: string }>(
+            'SELECT record FROM entries WHERE id=?',
+            Number(occurrence.sourceMessageId.slice(3)),
+          )?.record ?? '',
+        ) as { conversationId?: number; byTaskId?: number; model?: [{ content?: unknown[] }] };
+        const calls = (entry.model?.[0]?.content ?? []).filter(
+          (part) => isPlainObject(part) && part.type === 'toolCall',
+        );
+        const call = calls[occurrence.callIndex];
+        if (producer.toolTaskId === undefined)
+          return sessionRefusal('native-operation-source-tool-task-unavailable');
+        const tool = JSON.parse(
+          tx.getSync<{ record: string }>('SELECT record FROM tasks WHERE id=?', producer.toolTaskId)
+            ?.record ?? '',
+        ) as { kind?: string; owner?: number; conversationId?: number };
+        if (
+          String(entry.conversationId) !== producer.conversationId ||
+          entry.byTaskId !== producer.generationTaskId ||
+          !isPlainObject(call) ||
+          call.id !== occurrence.callId ||
+          call.name !== producer.toolId ||
+          nativeSourceHash(call.arguments) !== producer.paramsHash ||
+          tool.kind !== 'pi.tool' ||
+          tool.owner !== producer.generationTaskId ||
+          String(tool.conversationId) !== producer.conversationId
+        )
+          return sessionRefusal('native-operation-source-native-tool-witness-unavailable');
+      } else if (
+        producer.conversationId !== original.conversationId ||
+        producer.requestId !== producer.operation.originalRequestId ||
+        (!sourceUpdate && producer.role !== 'chain-mutation')
+      )
+        return sessionRefusal('native-operation-source-programmatic-witness-unavailable');
+      if (producer.toolId === 'record_episode_mentions') {
+        if (
+          self?.occurrenceKey === row.occurrence_key &&
+          nativeSourceHash(self.operation) === nativeSourceHash(producer.operation) &&
+          ['prepared', 'dispatching'].includes(row.status)
+        ) {
+          if (
+            self.mention === undefined
+              ? row.evidence_json !== null
+              : nativeSourceHash(JSON.parse(row.evidence_json ?? 'null')) !==
+                nativeSourceHash(self.mention)
+          )
+            return sessionRefusal('native-mention-live-progress-mismatch');
+        } else if (row.status !== 'failed-no-effect') {
+          if (row.status !== 'confirmed')
+            return sessionRefusal('native-operation-tool-effect-unknown');
+          qualifyNativeMentionReceipt(
+            producer,
+            JSON.parse(row.evidence_json ?? 'null'),
+            JSON.parse(row.result_json ?? 'null'),
+          );
+        }
+        continue;
+      }
+      if (
+        self?.occurrenceKey === row.occurrence_key &&
+        nativeSourceHash(self.operation) === nativeSourceHash(producer.operation) &&
+        ['prepared', 'dispatching'].includes(row.status)
+      ) {
+        if (self.progress === undefined) {
+          if (row.evidence_json !== null) {
+            if (!isAtlasNativeProducer(producer))
+              return sessionRefusal('native-operation-source-live-effect-unproved');
+            readAtlasInnerTerminalInTx(tx, producer, readAtlasLink(JSON.parse(row.evidence_json)));
+          }
+        } else {
+          const evidence = JSON.parse(
+            row.evidence_json ?? '',
+          ) as PiNativeChapterSourceMutationReceipt;
+          if (
+            evidence.kind !== 'native-chapter-source-mutation' ||
+            nativeSourceHash(evidence.mutation) !== nativeSourceHash(self.progress) ||
+            evidence.occurrenceKey !== row.occurrence_key ||
+            evidence.paramsHash !== row.params_hash ||
+            nativeSourceHash(evidence.operation) !== nativeSourceHash(producer.operation)
+          )
+            return sessionRefusal('native-operation-source-live-progress-mismatch');
+          liveProgress.push(evidence);
+        }
+        continue;
+      }
+      const key = nativeSourceHash(producer.operation);
+      let group = groups.get(key);
+      if (group === undefined) {
+        group = { ref: producer.operation, sessionIds: new Set(), rows: new Set() };
+        groups.set(key, group);
+      }
+      group.sessionIds.add(row.session_id);
+      group.rows.add(row.occurrence_key);
+    }
+    const postTagReceipts: PiNativeChapterSourceReceipt[] = [];
+    if (
+      !confirmedAccept &&
+      tx.getSync(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='closure_pi_enhanced_goals'",
+      )
+    ) {
+      const goalRows = tx.allSync<{ state_json: string }>(
+        "SELECT state_json FROM closure_pi_enhanced_goals WHERE json_extract(operation_json,'$.projectPath')=? ORDER BY updated_at_ms",
+        projectPath,
+      );
+      for (const goalRow of goalRows) {
+        const state = JSON.parse(goalRow.state_json) as NativeEnhancedGoalState;
+        if (!state?.postGenerationSourceReceipt) continue;
+        const goalOriginal = exactOperationBindingInTx(host, tx, state.ref.operation, 'history');
+        if (
+          !goalOriginal.lineage.some(
+            (ref) => nativeSourceHash(ref) === nativeSourceHash(receiptScope),
+          )
+        )
+          continue;
+        postTagReceipts.push(
+          nativeChapterSourceMutationReceiptSchema.parse(state.postGenerationSourceReceipt),
+        );
+      }
+    }
+    return [
+      ...liveProgress,
+      ...profileReceipts,
+      ...[...groups.values()].flatMap((group) =>
+        readNativeChapterSourceReceiptsInTx(tx, {
+          operation: group.ref,
+          actor,
+          projectPath,
+          sessionIds: [...group.sessionIds],
+          qualifyOccurrence: (row) => group.rows.has(row.occurrence_key),
+        }),
+      ),
+      ...postTagReceipts,
+    ];
+  };
+}

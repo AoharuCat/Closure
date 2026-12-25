@@ -1,5 +1,5 @@
 import type { NativeHttpPreparedInput } from './nativePreparationWitness';
-import { readNativeArcOwnerSourcesInTx } from './dialogueHost/ownerReadSelectors';
+import { readNativeArcOwnerSourcesInTx } from './dialogueHost/readSelectors/detachedOwnerReaders';
 import { ARC_RECIPE_REVISION } from './nativeRecipeConstants';
 import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
 export { ARC_RECIPE_REVISION };

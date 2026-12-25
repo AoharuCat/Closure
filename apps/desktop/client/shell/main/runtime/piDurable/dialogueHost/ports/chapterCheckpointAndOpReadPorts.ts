@@ -1,0 +1,375 @@
+import {
+  CHAPTER_AUTHOR_CONTINUATION,
+  type NativeChapterAuthorContinuation,
+} from '../../nativeChapterAuthorContinuation';
+import {
+  OPERATION_REVISION,
+  parseNativeConfiguredRole,
+  parseNativeOperationSnapshot,
+} from '../../nativeOperation';
+import {
+  captureNativeToolManifest as captureToolManifest,
+  nativeSourceHash,
+} from '../../nativeOperationTool';
+import {
+  parseNativeLiveToolOccurrence,
+  qualifyNativeOriginalAnswer,
+} from '../../nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
+import { isPlainObject } from '../../runBudget';
+import { readWorkbenchInputOrigin } from '../../workbenchInputOrigin';
+import type { ChapterAuthor } from '../types/internalHostState';
+import { type ConfiguredOrigin, sessionRefusal } from '../types/ownerGuards';
+import type {
+  PiNativeOccurrenceContext,
+  PiNativeOperationToolInput,
+} from '@closure/shared-contracts';
+import { join } from 'node:path';
+import type { DomainPortsDeps } from './domainPortsDeps';
+import type { DialogueHostAllPorts } from '../types/publicContracts';
+
+export function createChapterCheckpointAndOpReadPorts(
+  deps: DomainPortsDeps,
+): Pick<
+  DialogueHostAllPorts,
+  | 'persistNativeChapterCheckpoint'
+  | 'readNativeChapterCheckpoint'
+  | 'consumeNativeChapterCheckpoint'
+  | 'qualifyNativeAuthorProfileTool'
+  | 'runNativeOperationTool'
+  | 'readNativeOperationSourceRevisions'
+  | 'readNativeOperationRoleToolCandidates'
+  | 'readNativeOperationRoleModel'
+> {
+  const {
+    assertProject,
+    ensureHost,
+    exactOperationBindingInTx,
+    projectPath,
+    readOperationSourceReceiptsInTx,
+  } = deps.kernel;
+  const {
+    chapterAuthorActive,
+    chapterAuthorBinding,
+    chapterAuthorIntakes,
+    chapterAuthorProof,
+    chapterCancellationCaptures,
+    chapterCancellationWrites,
+    chapterCheckpoints,
+    chapterOperationKey,
+    chapterRecord,
+    enhancedConversationService,
+    readConfiguredOriginInTx,
+    readProfileAutoSourceInTx,
+    runOperationTool,
+  } = deps.enhanced;
+  return {
+    async persistNativeChapterCheckpoint(input) {
+      assertProject(input.projectPath);
+      const snapshotSource = input.snapshot;
+      input = {
+        ...input,
+        snapshot: structuredClone(input.snapshot),
+        operation: Object.freeze({ ...input.operation }),
+        previous: input.previous === undefined ? undefined : Object.freeze({ ...input.previous }),
+      };
+      const host = await ensureHost();
+      const ref = await host.runtime.adapter.transactionSyncQueued((tx) => {
+        const proof = chapterAuthorActive.get(chapterOperationKey(input.operation));
+        if (proof && isPlainObject(input.snapshot) && isPlainObject(input.snapshot.artifacts)) {
+          const supplied = input.snapshot.artifacts[CHAPTER_AUTHOR_CONTINUATION];
+          if (supplied !== undefined && nativeSourceHash(supplied) !== nativeSourceHash(proof))
+            return sessionRefusal('native-chapter-author-reserved-proof');
+          input.snapshot.artifacts[CHAPTER_AUTHOR_CONTINUATION] = structuredClone(proof);
+        }
+        const key = chapterOperationKey(input.operation);
+        const capture = chapterCancellationCaptures.get(key);
+        if (
+          isPlainObject(input.snapshot) &&
+          input.snapshot.status === 'aborted' &&
+          capture &&
+          snapshotSource === capture.snapshotSource &&
+          input.snapshot.runId === capture.runId &&
+          input.previous?.runId === capture.runId &&
+          input.previous.revision === capture.revision &&
+          input.previous.snapshotHash === capture.snapshotHash
+        ) {
+          chapterCancellationWrites.set(key, capture.runId);
+        }
+        let ref;
+        try {
+          ref = chapterCheckpoints.persist(tx, input);
+        } finally {
+          chapterCancellationWrites.delete(key);
+        }
+        if (isPlainObject(input.snapshot) && input.snapshot.status !== 'running')
+          chapterAuthorActive.delete(chapterOperationKey(input.operation));
+        return ref;
+      });
+      const key = chapterOperationKey(input.operation);
+      if (
+        isPlainObject(input.snapshot) &&
+        input.snapshot.status === 'running' &&
+        isPlainObject(snapshotSource)
+      )
+        chapterCancellationCaptures.set(
+          key,
+          Object.freeze({
+            parentSessionId: input.parentSessionId,
+            runId: ref.runId,
+            revision: ref.revision,
+            snapshotHash: ref.snapshotHash,
+            snapshotSource,
+          }),
+        );
+      else chapterCancellationCaptures.delete(key);
+      return ref;
+    },
+    async readNativeChapterCheckpoint(input) {
+      assertProject(input.projectPath);
+      input = { ...input };
+      const host = await ensureHost();
+      let retirement:
+        | {
+            key: string;
+            capture: ReturnType<typeof chapterCancellationCaptures.get>;
+            author: ReturnType<typeof chapterAuthorActive.get>;
+          }
+        | undefined;
+      const result = await host.runtime.adapter.transactionSyncQueued((tx) => {
+        const cancelledClosed = chapterCheckpoints.reconcileCancelled(tx, input);
+        if (cancelledClosed) {
+          const key = chapterOperationKey(cancelledClosed.operation);
+          const capture = chapterCancellationCaptures.get(key);
+          if (!capture || capture.runId === cancelledClosed.runId)
+            retirement = { key, capture, author: chapterAuthorActive.get(key) };
+        }
+        if (!input.author) return chapterCheckpoints.read(tx, input);
+        const row = tx.getSync<{ status: string }>(
+          'SELECT status FROM closure_pi_chapter_current WHERE project_path=? AND parent_session_id=?',
+          projectPath,
+          input.parentSessionId,
+        );
+        if (!row) {
+          const own = chapterAuthorBinding(tx, {
+            projectPath,
+            sessionId: input.parentSessionId,
+            originalRequestId: input.author.originalRequestId,
+          });
+          if (
+            tx.getSync(
+              'SELECT 1 FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? LIMIT 1',
+              projectPath,
+              input.parentSessionId,
+            )
+          )
+            return sessionRefusal('native-chapter-checkpoint-current-unavailable');
+          // Presentation is never a resume grant. Its presence can only prevent
+          // silently replacing a pause whose authoritative snapshot was not saved.
+          const count = tx.getSync<{ n: number }>(
+            'SELECT count(*) AS n FROM (SELECT id FROM entries WHERE conversation_id=? LIMIT 32769)',
+            Number(own.conversationId),
+          );
+          if (!count || count.n > 32768)
+            return sessionRefusal('native-chapter-checkpoint-history-window-unsupported');
+          let pause: unknown;
+          try {
+            pause = tx.getSync(
+              "SELECT 1 FROM entries WHERE conversation_id=? AND json_extract(record,'$.kind')='pi.tool-result' AND json_extract(record,'$.model[0].toolName')='write_chapter' AND json_extract(record,'$.model[0].details.summary.status')='paused' LIMIT 1",
+              Number(own.conversationId),
+            );
+          } catch {
+            return sessionRefusal('native-chapter-checkpoint-history-corrupt');
+          }
+          if (pause) return sessionRefusal('native-chapter-checkpoint-presentation-only');
+          return undefined;
+        }
+        if (row?.status === 'terminal') {
+          const completed = chapterCheckpoints.read(tx, { ...input, forCancellation: true });
+          // A completed run is history. A separately admitted author call can start
+          // a fresh operation; failed/cancelled/expired pauses are never cleared here.
+          if (
+            isPlainObject(completed?.snapshot) &&
+            (completed.snapshot.status === 'completed' || cancelledClosed)
+          )
+            return undefined;
+          const abandoned = chapterCheckpoints.readExplicitAbortHistory(tx, input);
+          if (!abandoned) return sessionRefusal('native-chapter-checkpoint-terminal');
+          const old = chapterAuthorBinding(tx, abandoned.operation);
+          const origin = parseNativeOperationSnapshot(
+            old.revisions[OPERATION_REVISION],
+          ).parentOperation;
+          const occurrence = parseNativeLiveToolOccurrence(input.author.toolOccurrence);
+          if (
+            !origin?.toolOccurrence ||
+            occurrence.toolName !== 'write_chapter' ||
+            input.author.originalRequestId === origin.operation.originalRequestId ||
+            input.author.originalRequestId === abandoned.operation.originalRequestId ||
+            Number(occurrence.sourceMessageId.slice(3)) <=
+              Number(origin.toolOccurrence.sourceMessageId.slice(3))
+          )
+            return sessionRefusal('native-chapter-author-fresh-source-invalid');
+          // This is a new admitted source, not the old-author continuation
+          // exception: current authority/capture/finite budget remain mandatory.
+          exactOperationBindingInTx(
+            host,
+            tx,
+            {
+              projectPath,
+              sessionId: input.parentSessionId,
+              originalRequestId: input.author.originalRequestId,
+            },
+            false,
+            occurrence,
+          );
+          const assistant = chapterRecord(
+            tx,
+            'entries',
+            Number(occurrence.sourceMessageId.slice(3)),
+          );
+          const message =
+            isPlainObject(assistant) && Array.isArray(assistant.model)
+              ? assistant.model[0]
+              : undefined;
+          const calls =
+            isPlainObject(message) && Array.isArray(message.content)
+              ? message.content.filter((part) => isPlainObject(part) && part.type === 'toolCall')
+              : [];
+          const call = calls[occurrence.callIndex];
+          if (
+            !isPlainObject(call) ||
+            !isPlainObject(call.arguments) ||
+            nativeSourceHash(call.arguments) !== nativeSourceHash(input.author.params)
+          )
+            return sessionRefusal('native-chapter-author-params-mismatch');
+          return undefined;
+        }
+        const intake = {
+          parentSessionId: input.parentSessionId,
+          author: structuredClone(input.author),
+        };
+        chapterAuthorIntakes.push(intake);
+        try {
+          return chapterCheckpoints.read(tx, input);
+        } finally {
+          chapterAuthorIntakes.pop();
+        }
+      });
+      // The transaction must commit before process state is retired. Identity
+      // checks preserve a newer run/capture or author entry installed meanwhile.
+      if (retirement && chapterCancellationCaptures.get(retirement.key) === retirement.capture) {
+        chapterCancellationCaptures.delete(retirement.key);
+        if (chapterAuthorActive.get(retirement.key) === retirement.author)
+          chapterAuthorActive.delete(retirement.key);
+      }
+      return result;
+    },
+    async consumeNativeChapterCheckpoint(input) {
+      assertProject(input.checkpoint.projectPath);
+      const checkpoint = Object.freeze({ ...input.checkpoint });
+      const host = await ensureHost();
+      return host.runtime.adapter.transactionSyncQueued((tx) => {
+        const intake:
+          | {
+              parentSessionId: string;
+              author: ChapterAuthor;
+              proof?: NativeChapterAuthorContinuation;
+            }
+          | undefined = input.author
+          ? { parentSessionId: checkpoint.parentSessionId, author: structuredClone(input.author) }
+          : undefined;
+        if (intake) chapterAuthorIntakes.push(intake);
+        try {
+          const saved = chapterCheckpoints.read(tx, {
+            projectPath,
+            parentSessionId: checkpoint.parentSessionId,
+            expectedRunId: checkpoint.runId,
+          });
+          if (!saved || nativeSourceHash(saved.ref) !== nativeSourceHash(checkpoint))
+            return sessionRefusal('native-chapter-checkpoint-revision-conflict');
+          const proof =
+            intake?.proof ??
+            chapterAuthorProof(tx, saved.operation, checkpoint.parentSessionId, saved.snapshot);
+          const claim = chapterCheckpoints.consume(tx, checkpoint);
+          if (proof) chapterAuthorActive.set(chapterOperationKey(saved.operation), proof);
+          return claim;
+        } finally {
+          if (intake) chapterAuthorIntakes.pop();
+        }
+      });
+    },
+    async qualifyNativeAuthorProfileTool(input) {
+      assertProject(input.projectPath);
+      const host = await ensureHost();
+      return host.runtime.adapter.transactionSyncQueued((tx) => {
+        const { witness } = readProfileAutoSourceInTx(host, tx, input);
+        return {
+          projectPath,
+          conversationId: witness.conversationId,
+          toolTaskId: witness.liveProducer!.toolTaskId,
+        };
+      });
+    },
+    async runNativeOperationTool<T>(
+      input: PiNativeOperationToolInput,
+      execute: (context: PiNativeOccurrenceContext) => Promise<T>,
+    ): Promise<T> {
+      assertProject(input.operation.projectPath);
+      if (input.role !== 'chain-mutation' && input.role !== 'author-profile-auto')
+        return sessionRefusal('native-operation-tool-role-unsupported');
+      const host = await ensureHost();
+      return runOperationTool(
+        host,
+        input.role === 'author-profile-auto'
+          ? { ...input, toolId: 'author_profile_update', invocationKey: '' }
+          : input,
+        execute,
+      );
+    },
+    async readNativeOperationSourceRevisions(input) {
+      assertProject(input.operation.projectPath);
+      const operation = Object.freeze({ ...input.operation });
+      const host = await ensureHost();
+      return host.runtime.adapter.transactionSyncQueued((tx) => ({
+        ...exactOperationBindingInTx(host, tx, operation, 'history').revisions,
+      }));
+    },
+    async readNativeOperationRoleToolCandidates(input) {
+      assertProject(input.operation.projectPath);
+      const origin: ConfiguredOrigin = {
+        kind: 'operation',
+        operation: Object.freeze({ ...input.operation }),
+        role: input.role,
+        ...(input.toolOccurrence === undefined
+          ? {}
+          : { toolOccurrence: parseNativeLiveToolOccurrence(input.toolOccurrence) }),
+      };
+      const host = await ensureHost();
+      return host.runtime.adapter.transactionSyncQueued((tx) => {
+        const original = exactOperationBindingInTx(
+          host,
+          tx,
+          input.operation,
+          'history',
+          input.toolOccurrence,
+        );
+        // Reading a captured local root's manifest is not a model invocation.
+        const selection =
+          original.snapshot.rootRole === input.role && input.toolOccurrence === undefined
+            ? parseNativeConfiguredRole(original.snapshot.roles[input.role])
+            : readConfiguredOriginInTx(host, tx, origin).selection;
+        return captureToolManifest(selection.toolCandidates ?? []);
+      });
+    },
+    async readNativeOperationRoleModel(input) {
+      assertProject(input.operation.projectPath);
+      const host = await ensureHost();
+      return host.runtime.adapter.transactionSyncQueued((tx) => {
+        const original = exactOperationBindingInTx(host, tx, input.operation, 'history');
+        const role = original.snapshot.roles[input.role];
+        if (!role) throw new Error('native-operation-role-unavailable');
+        return structuredClone(parseNativeConfiguredRole(role).modelRef);
+      });
+    },
+  };
+}
