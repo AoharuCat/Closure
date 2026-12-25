@@ -13,7 +13,7 @@ import type {
 import { Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { PanelBody, PanelEmpty, PanelError, PanelLoading } from '../../shared/components/panel';
-import type { WorldAxisToggles } from '../../shared/store/worldStateSlice';
+import type { WorldAxisToggles } from '../../shared/store/worldStateStore';
 import { useVirtualWindow } from '../../shared/components/VirtualList';
 import { WorldPatchValue, buildSnapshotEntries } from './worldPatchValue';
 import {

@@ -20,7 +20,8 @@ import {
   type SwitchProps,
 } from '../../shared/components/fluent';
 import { SettingsCard, SettingsGroup } from '../../shared/components/settings/SettingsCard';
-import { useAppStore } from '../../shared/store/appStore';
+import { useKbIndexStore } from '../../shared/store/kbIndexStore';
+import { useLocalEmbeddingStore } from '../../shared/store/localEmbeddingStore';
 import { randomUUID } from '../../shared/util/id';
 import {
   bindSdkNwmBridge,
@@ -84,12 +85,8 @@ function mapIndexErrorCodeKey(
 }
 
 export function SdkNwmSettingsSection({ projectId, t }: SdkNwmSettingsSectionProps) {
-  const { indexStatus, embeddingStatus } = useAppStore(
-    useShallow((s) => ({
-      indexStatus: s.indexStatus,
-      embeddingStatus: s.localEmbeddingStatus,
-    })),
-  );
+  const indexStatus = useKbIndexStore((s) => s.indexStatus);
+  const embeddingStatus = useLocalEmbeddingStore((s) => s.localEmbeddingStatus);
 
   const [status, setStatus] = useState<SdkNwmSettingsStatus | null>(null);
   const [loading, setLoading] = useState(false);

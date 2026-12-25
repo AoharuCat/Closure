@@ -30,6 +30,8 @@ import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { SpringCollapse, useReducedMotion } from '../../shared/components/motion';
 import { useRetainedValue } from '../../shared/hooks/useRetainedValue';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -216,12 +218,12 @@ export function OverviewPage() {
   const setActivePage = useAppStore((s) => s.setActivePage);
   const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
-  const refreshAtlasSnapshot = useAppStore((s) => s.refreshAtlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
+  const refreshAtlasSnapshot = useAtlasEcosystemStore((s) => s.refreshAtlasSnapshot);
   // 设定页跳转闭环（B 波 polish，task 08-30；CR P12/P20 修订）：统计条人物/地点数可点 →
   // 设定页（PatchReviewPanel toast→setActivePage 跳转先例同款通道；setSettingTypeFilter
   // 预选类型——slice 未水合先读回持久化基线再叠加，不覆盖既有视图态，CR P2①）。
-  const setSettingTypeFilter = useAppStore((s) => s.setSettingTypeFilter);
+  const setSettingTypeFilter = useSettingStore((s) => s.setSettingTypeFilter);
 
   const outline = useAppStore((s) => s.creativeFields.outline) as OutlineV2 | undefined;
   const worldSetting = useAppStore((s) => s.creativeFields.world_setting) as
@@ -766,7 +768,11 @@ export function OverviewPage() {
     if (!projectPath || isSandboxShowcase) return;
     if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
     const st = useAppStore.getState();
-    if (st.atlasSnapshotProjectPath === projectPath && st.atlasSnapshot !== null) return;
+    if (
+      useAtlasEcosystemStore.getState().atlasSnapshotProjectPath === projectPath &&
+      useAtlasEcosystemStore.getState().atlasSnapshot !== null
+    )
+      return;
     void refreshAtlasSnapshot(projectPath);
   }, [projectPath, isSandboxShowcase, refreshAtlasSnapshot]);
   const totalEstimatedChapters = phases.reduce(

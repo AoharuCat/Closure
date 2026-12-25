@@ -20,7 +20,7 @@ import {
   type StoryUnitFunctionalCastMember,
   type StoryUnitSixSteps,
 } from '@closure/shared-contracts';
-import type { StructureChapterFocusTarget } from '../../shared/store/structureSlice';
+import type { StructureChapterFocusTarget } from '../../shared/store/structureStore';
 import { randomUUID } from '../../shared/util/id';
 
 /**

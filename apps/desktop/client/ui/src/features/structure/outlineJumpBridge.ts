@@ -1,6 +1,7 @@
 import type { EpisodeOutline, ResolvedStoryUnit } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
-import type { StructureChapterFocusTarget } from '../../shared/store/structureSlice';
+import { useOutlineViewStore } from '../../shared/store/outlineViewStore';
+import type { StructureChapterFocusTarget } from '../../shared/store/structureStore';
 
 export type StructureOutlineJumpTarget =
   | { section: 'storyUnit'; phaseId?: string; unitId: string }
@@ -13,8 +14,8 @@ export type StructureOutlineJumpTarget =
  */
 export function jumpToOutlineFromStructure(target: StructureOutlineJumpTarget): void {
   const state = useAppStore.getState();
-  if (typeof state.setOutlineJumpTarget === 'function') {
-    state.setOutlineJumpTarget(target);
+  if (typeof useOutlineViewStore.getState().setOutlineJumpTarget === 'function') {
+    useOutlineViewStore.getState().setOutlineJumpTarget(target);
   }
   state.setActivePage('outline');
 }

@@ -50,9 +50,13 @@ import { MaterialsPage } from '../src/features/materials/MaterialsPage';
 import { DeconPage } from '../src/features/decon/DeconPage';
 import { ResearchSettingsPage } from '../src/features/research-settings/ResearchSettingsPage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeepInquiryStore } from '../src/shared/store/deepInquiryStore';
+import { useWorldStateStore } from '../src/shared/store/worldStateStore';
+import { useSettingStore } from '../src/shared/store/settingStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
 import { useModalStackStore } from '../src/shared/store/modalStackStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-import type { WorldViewState } from '../src/shared/store/worldStateSlice';
+import type { WorldViewState } from '../src/shared/store/worldStateStore';
 
 const INITIAL_STORE_STATE = useAppStore.getState();
 
@@ -191,9 +195,9 @@ describe('Wave 18D · deepCreativeEntryBridge', () => {
   it('writes window payload, opens agent panel / switches workbench mode, emits event, and supports target-filtered consume', () => {
     const { events, stop } = captureHandoffEvents();
     const openWorkbenchSpy = vi.fn();
+    useDeepInquiryStore.setState({ diRequestOpenWorkbench: openWorkbenchSpy });
     useAppStore.setState({
       agentPanelOpen: false,
-      diRequestOpenWorkbench: openWorkbenchSpy,
     } as never);
 
     const p1 = dispatchDeepCreativeHandoff({
@@ -251,6 +255,7 @@ describe('Wave 18D · deepCreativeEntryBridge', () => {
   it('blocks handoff in 00000 sandbox showcase, clears lingering window payload, notifies readonly toast, and emits no event or view switch', () => {
     const { events, stop } = captureHandoffEvents();
     const openWorkbenchSpy = vi.fn();
+    useDeepInquiryStore.setState({ diRequestOpenWorkbench: openWorkbenchSpy });
 
     // Seed a lingering window payload from an earlier non-sandbox session
     (window as unknown as Record<string, unknown>)[DEEP_CREATIVE_HANDOFF_WINDOW_KEY] = {
@@ -260,7 +265,7 @@ describe('Wave 18D · deepCreativeEntryBridge', () => {
 
     useAppStore.setState({
       agentPanelOpen: false,
-      diRequestOpenWorkbench: openWorkbenchSpy,
+
       currentProject: {
         projectId: '00000',
         name: '示范书',
@@ -302,9 +307,9 @@ describe('Wave 18D · OverviewPage entries', () => {
 
     const { events, stop } = captureHandoffEvents();
     const openWorkbenchSpy = vi.fn();
+    useDeepInquiryStore.setState({ diRequestOpenWorkbench: openWorkbenchSpy });
     useAppStore.setState({
       projectDocumentHydrated: true,
-      diRequestOpenWorkbench: openWorkbenchSpy,
     } as never);
     rerender(h(OverviewPage));
 
@@ -356,12 +361,11 @@ describe('Wave 18D · SettingPage & WorldStatePanel contextual triggers', () => 
           },
         ],
       },
-      settingView: {
-        ...INITIAL_STORE_STATE.settingView,
-        selectedCardId: 'card-char-1',
-      },
-      settingViewHydratedPath: 'C:/books/frost-city',
     } as never);
+    useSettingStore.setState({
+      settingView: { selectedCardId: 'card-char-1', tab: 'cards', typeFilter: 'all' },
+      settingViewHydratedPath: 'C:/books/frost-city',
+    });
 
     render(h(SettingPage));
     const gapBtn = await screen.findByTestId('setting-deep-inquiry-gap-btn');
@@ -414,7 +418,7 @@ describe('Wave 18D · SettingPage & WorldStatePanel contextual triggers', () => 
       fs: { readFile: vi.fn(async () => '') },
     };
 
-    useAppStore.setState({
+    useWorldStateStore.setState({
       worldOverview: overview,
       worldOverviewLoaded: true,
       worldOverviewLoading: false,
@@ -438,7 +442,7 @@ describe('Wave 18D · SettingPage & WorldStatePanel contextual triggers', () => 
     expect(events[0]?.prompt).toContain('第三章·霜夜变局');
 
     await act(async () => {
-      useAppStore.setState({
+      useWorldStateStore.setState({
         worldView: {
           ...DEFAULT_WORLD_VIEW,
           view: 'subject',
@@ -508,10 +512,8 @@ describe('Wave 18D · OutlineEditor & SceneDetailPane contextual triggers', () =
       edges: [],
     } as unknown as SceneGraph;
 
-    useAppStore.setState({
-      creativeFields: { scene_graph: graph },
-      selectedNodeId: 'scene-01',
-    } as never);
+    useAppStore.setState({ creativeFields: { scene_graph: graph } } as never);
+    useStructureStore.setState({ selectedNodeId: 'scene-01' });
 
     render(h(SceneDetailPane));
     const btn = await screen.findByTestId('scene-detail-deep-inquiry-gap-btn');
@@ -658,7 +660,6 @@ describe('Wave 18D · CraftPage 2-layer ExpertProfile & /learn LearnSkillDialog'
         'craft-learn-skill-dialog',
       );
     });
-
     // 1) Security-blocked flow
     crystallizeSpy.mockResolvedValueOnce({
       ok: false,
@@ -687,7 +688,6 @@ describe('Wave 18D · CraftPage 2-layer ExpertProfile & /learn LearnSkillDialog'
     const blockedBanner = await screen.findByTestId('learn-skill-security-blocked');
     expect(blockedBanner).toHaveTextContent('检测到忽略系统指令的注入片段');
     expect(loadAgentSkillsSpy).not.toHaveBeenCalled();
-
     // 2) Success flow (with warn + truncated hint) -> displays saved path & refreshes catalogs
     crystallizeSpy.mockResolvedValueOnce({
       ok: true,
@@ -736,6 +736,7 @@ describe('Wave 18D · MaterialsPage & DeconPage deep_read_dag handoff', () => {
   it('MaterialsPage dispatches deep_read_dag from MaterialRow action button', async () => {
     const { events, stop } = captureHandoffEvents();
     const openWorkbenchSpy = vi.fn();
+    useDeepInquiryStore.setState({ diRequestOpenWorkbench: openWorkbenchSpy });
     const matReady = makeMaterial({
       materialId: 'mat-ready-1',
       name: '冻港档案节选',
@@ -767,7 +768,6 @@ describe('Wave 18D · MaterialsPage & DeconPage deep_read_dag handoff', () => {
       materialsListLoaded: true,
       materialsListLoading: false,
       materialsListError: null,
-      diRequestOpenWorkbench: openWorkbenchSpy,
     } as never);
 
     const { container } = render(h(MaterialsPage));
@@ -804,6 +804,7 @@ describe('Wave 18D · MaterialsPage & DeconPage deep_read_dag handoff', () => {
   it('DeconPage dispatches deep_read_dag with parsed materialId and title for selected job', async () => {
     const { events, stop } = captureHandoffEvents();
     const openWorkbenchSpy = vi.fn();
+    useDeepInquiryStore.setState({ diRequestOpenWorkbench: openWorkbenchSpy });
     const job: DeconJob = {
       jobId: 'decon-job-01',
       materialRef: 'global:mat-abcdef012345',
@@ -861,7 +862,6 @@ describe('Wave 18D · MaterialsPage & DeconPage deep_read_dag handoff', () => {
       deconDetail: detail,
       deconDetailLoading: false,
       deconDetailError: null,
-      diRequestOpenWorkbench: openWorkbenchSpy,
     } as never);
 
     render(h(DeconPage));

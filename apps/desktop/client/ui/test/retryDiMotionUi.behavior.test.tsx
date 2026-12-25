@@ -30,7 +30,7 @@ import { WorkbenchTaskCapsule } from '../src/features/agent-panel/WorkbenchTaskC
 import { handleAgentStreamEvent } from '../src/shared/store/agentEvents';
 import { useAppStore } from '../src/shared/store/appStore';
 import { translate } from '../src/shared/i18n/useI18n';
-import { DI_PROPOSAL_STATES_STORAGE_KEY } from '../src/shared/store/deepInquirySlice';
+import { DI_PROPOSAL_STATES_STORAGE_KEY } from '../src/shared/store/deepInquiryStore';
 
 class ResizeObserverStub {
   observe(): void {}

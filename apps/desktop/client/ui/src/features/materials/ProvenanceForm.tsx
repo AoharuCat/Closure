@@ -40,6 +40,7 @@ import { Input, Select, Textarea } from '../../shared/components/fluent';
 import { registerCloseSaveParticipant } from '../../shared/hooks/closeSaveParticipants';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useMaterialsStore } from '../../shared/store/materialsStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { MATERIAL_MEDIUM_OPTIONS } from './MaterialRow';
 
@@ -87,14 +88,14 @@ export function ProvenanceForm({
   const participantId = useId();
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
-  const rawDetail = useAppStore((s) => s.materialDetail);
+  const rawDetail = useMaterialsStore((s) => s.materialDetail);
   const detail =
     rawDetail !== null && rawDetail.material.materialId === targetMaterialId ? rawDetail : null;
-  const detailLoading = useAppStore((s) => s.materialDetailLoading);
-  const detailError = useAppStore((s) => s.materialDetailError);
-  const loadMaterialDetail = useAppStore((s) => s.loadMaterialDetail);
-  const patchMaterialProvenance = useAppStore((s) => s.patchMaterialProvenance);
-  const updateMaterialName = useAppStore((s) => s.updateMaterialName);
+  const detailLoading = useMaterialsStore((s) => s.materialDetailLoading);
+  const detailError = useMaterialsStore((s) => s.materialDetailError);
+  const loadMaterialDetail = useMaterialsStore((s) => s.loadMaterialDetail);
+  const patchMaterialProvenance = useMaterialsStore((s) => s.patchMaterialProvenance);
+  const updateMaterialName = useMaterialsStore((s) => s.updateMaterialName);
   const showToast = useToastStore((s) => s.showToast);
 
   const mountedRef = useRef(true);

@@ -25,7 +25,7 @@ import type {
 } from '../src/features/writing/referenceDrawer/useChapterAlignedReference';
 import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
-import { buildAtlasSnapshotScopeKey } from '../src/shared/store/atlasEcosystemSlice';
+import { buildAtlasSnapshotScopeKey } from '../src/shared/store/atlasEcosystemStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 

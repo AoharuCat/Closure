@@ -1,7 +1,7 @@
 import type { AgentDiffSlice } from './agentDiffSlice';
 import type { AgentSessionSlice } from './agentSessionSlice';
 import type { ChapterDerivationSlice } from './chapterDerivationSlice';
-import type { ChapterReviewSlice } from './chapterReviewSlice';
+import type { ChapterReviewState } from './chapterReviewTypes';
 import type { CreativeFieldsSlice } from './creativeFieldsSlice';
 import { getSessionProject } from './agentEvents';
 import { normalizeProjectPathForCompare, sameProjectPath } from './projectRunBusy';
@@ -19,7 +19,7 @@ export type WorkbenchRetainedRecordsState = {
   Partial<Pick<CreativeFieldsSlice, 'pendingPatchBySession' | 'nativeAuthorReadBySession'>> &
   Partial<
     Pick<
-      ChapterReviewSlice,
+      ChapterReviewState,
       | 'pausedReviewBySession'
       | 'compiledIntentBySession'
       | 'reviewSelectionBySession'

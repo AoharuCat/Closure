@@ -3,6 +3,7 @@ import type { StudioContextInput } from '@closure/shared-contracts/contracts/ima
 import type { VisualAssetRecord } from '@closure/shared-contracts';
 import type { NormalizedNovelAiMetadata } from '@closure/shared-contracts/utils/novelAiStealthPng';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { useI18n } from '../../../../shared/i18n/useI18n';
 import {
   normalizeProjectPathForCompare,
@@ -10,7 +11,7 @@ import {
 } from '../../../../shared/store/projectRunBusy';
 import { useConfirmStore } from '../../../../shared/store/confirmStore';
 import { ContentTransition } from '../../../../shared/components/motion';
-import type { VisualStudioWorkspaceTab } from '../../../../shared/store/visualStudioSlice';
+import type { VisualStudioWorkspaceTab } from '../../../../shared/store/visualStudioStore';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../../../tour/sandboxGuard';
 import { studioMediaUrl as mediaUrl } from './studioMediaUrl';
 import type {
@@ -139,8 +140,8 @@ function BoundNativeVisualStudio({
 
   const requestConfirm = useConfirmStore((s) => s.requestConfirm);
   const modelConfig = useAppStore((s) => s.modelConfig);
-  const visualActiveStudioTab = useAppStore((s) => s.visualActiveStudioTab);
-  const setVisualActiveStudioTab = useAppStore((s) => s.setVisualActiveStudioTab);
+  const visualActiveStudioTab = useVisualStudioStore((s) => s.visualActiveStudioTab);
+  const setVisualActiveStudioTab = useVisualStudioStore((s) => s.setVisualActiveStudioTab);
   const patchComposerDraft = useVisualStudioDraftStore((s) => s.patchComposerDraft);
   const loadIntoTab = useVisualStudioDraftStore((s) => s.loadIntoTab);
   const applyCharacterDnaToActiveTab = useVisualStudioDraftStore(
@@ -236,7 +237,7 @@ function BoundNativeVisualStudio({
   const assetCards = useAppStore((s) => s.creativeFields?.asset_cards);
   const writingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const novelChapters = useAppStore((s) => s.novelChapters);
-  const authoritativeAllowAdult = useAppStore((s) => s.visualAuthoritativeAllowAdult);
+  const authoritativeAllowAdult = useVisualStudioStore((s) => s.visualAuthoritativeAllowAdult);
   const dualTrackScope = useVisualStudioDualTrackScope({
     projectPath,
     isSandboxShowcase,
@@ -245,15 +246,15 @@ function BoundNativeVisualStudio({
     chapters: novelChapters,
   });
   const allowedRail = dualTrackScope.allowedRail;
-  const visualAssets = useAppStore((s) => s.visualAssets) ?? EMPTY_VISUAL_ASSETS;
-  const visualJobs = useAppStore((s) => s.visualJobs) ?? EMPTY_VISUAL_JOBS;
-  const visualCompiledResult = useAppStore((s) => s.visualCompiledResult);
-  const visualSelectedAssetDetail = useAppStore((s) => s.visualSelectedAssetDetail);
-  const refreshVisualAssets = useAppStore((s) => s.refreshVisualAssets);
-  const refreshVisualStylePacks = useAppStore((s) => s.refreshVisualStylePacks);
-  const refreshVisualOperationQueue = useAppStore((s) => s.refreshVisualOperationQueue);
-  const refreshVisualEvolutionGraph = useAppStore((s) => s.refreshVisualEvolutionGraph);
-  const selectVisualAsset = useAppStore((s) => s.selectVisualAsset);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets) ?? EMPTY_VISUAL_ASSETS;
+  const visualJobs = useVisualStudioStore((s) => s.visualJobs) ?? EMPTY_VISUAL_JOBS;
+  const visualCompiledResult = useVisualStudioStore((s) => s.visualCompiledResult);
+  const visualSelectedAssetDetail = useVisualStudioStore((s) => s.visualSelectedAssetDetail);
+  const refreshVisualAssets = useVisualStudioStore((s) => s.refreshVisualAssets);
+  const refreshVisualStylePacks = useVisualStudioStore((s) => s.refreshVisualStylePacks);
+  const refreshVisualOperationQueue = useVisualStudioStore((s) => s.refreshVisualOperationQueue);
+  const refreshVisualEvolutionGraph = useVisualStudioStore((s) => s.refreshVisualEvolutionGraph);
+  const selectVisualAsset = useVisualStudioStore((s) => s.selectVisualAsset);
   const [atlasLaunchBrief, setAtlasLaunchBrief] = useState<AtlasImageStudioLaunchBrief | null>(
     null,
   );

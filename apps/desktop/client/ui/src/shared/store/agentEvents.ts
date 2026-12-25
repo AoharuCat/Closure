@@ -22,6 +22,7 @@ import {
   type UnreadSessionReplyKind,
 } from './agentBackgroundUnread';
 import { useToastStore } from './toastStore';
+import { hasPausedChapterReview, isChapterReviewResuming } from './domainActiveRunRegistry';
 import { translate } from '../i18n/useI18n';
 import type { PendingDiff, PendingQuestionView, PendingToolConfirm } from './agentDiffSlice';
 import { roleLabel } from './agentRoleLabel';
@@ -215,7 +216,7 @@ export type AgentDispatchState = {
   removePendingQuestion?: (sessionId: string, questionId: string) => void;
   /** @deprecated Legacy slice seam retained for existing store compositions; this dispatcher never stages diffs. */
   pushPendingDiff?: (sessionId: string, diff: PendingDiff) => void;
-  setPausedReview: (sessionId: string, meta: ChapterReviewMetadata | null) => void;
+  setPausedReview?: (sessionId: string, meta: ChapterReviewMetadata | null) => void;
   setPendingPatch: (sessionId: string, patch: ProjectFieldPatch | null) => void;
   restoreNativeAuthorProposals?: (sessionId: string) => Promise<boolean>;
   applyGenreContractToolMetadata?: (metadata: unknown, projectPath?: string) => boolean;
@@ -1533,8 +1534,8 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
         escalateFindingsBySession?: Record<string, unknown>;
       };
       const resumeInFlight =
-        resumeProbe.reviewResumingBySession?.[sid] === true &&
-        (resumeProbe.pausedReviewBySession?.[sid] !== undefined ||
+        (resumeProbe.reviewResumingBySession?.[sid] ?? isChapterReviewResuming(sid)) === true &&
+        (Boolean(resumeProbe.pausedReviewBySession?.[sid] ?? hasPausedChapterReview(sid)) ||
           resumeProbe.escalateFindingsBySession?.[sid] !== undefined ||
           resumeProbe.chainRunBySession?.[sid]?.resumable === true);
       if (!resumeInFlight) {

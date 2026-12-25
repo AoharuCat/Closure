@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { DeepInquiryRunSummary, DeepReadingSessionSummary } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   countActiveShadowBranches,
@@ -48,8 +49,8 @@ function resolveReadingTabStatus(
  * with live status indicators, instant cached switching, close-tab, and shadow-slot usage.
  */
 export function DeepCreativeRunTabs({ onNewSession }: DeepCreativeRunTabsProps) {
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const {
-    resolvedLocale,
     diWorkbenchMode,
     diRuns,
     diShadowSlotUsage,
@@ -65,9 +66,8 @@ export function DeepCreativeRunTabs({ onNewSession }: DeepCreativeRunTabsProps) 
     diOpenReadingSession,
     diCloseReadingSession,
     diCloseReadingTab,
-  } = useAppStore(
+  } = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
       diWorkbenchMode: s.diWorkbenchMode,
       diRuns: s.diRuns,
       diShadowSlotUsage: s.diShadowSlotUsage,

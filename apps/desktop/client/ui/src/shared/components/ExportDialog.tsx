@@ -8,6 +8,7 @@ import {
   type VisualOperationProposal,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../store/visualStudioStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useModalStackRegistration, useModalStackStore } from '../../shared/store/modalStackStore';
@@ -941,21 +942,17 @@ function ExportVisualHydrationGate({
 }
 
 export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose: () => void }) {
-  const {
-    resolvedLocale,
-    project,
-    projectOpenEpoch,
-    novelChapters,
-    creativeFields,
-    visualAssets,
-    visualProposals,
-  } = useAppStore(
+  const { resolvedLocale, project, projectOpenEpoch, novelChapters, creativeFields } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       project: s.currentProject,
       projectOpenEpoch: s.projectOpenEpoch,
       novelChapters: s.novelChapters,
       creativeFields: s.creativeFields,
+    })),
+  );
+  const { visualAssets, visualProposals } = useVisualStudioStore(
+    useShallow((s) => ({
       visualAssets: s.visualAssets,
       visualProposals: s.visualProposals,
     })),
@@ -1416,13 +1413,13 @@ export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose
         ? buildExportVisualBindings({
             projectPath: original.path,
             projectCoverImage: liveStateForBindings.currentProject?.coverImage,
-            visualAssets: liveStateForBindings.visualAssets,
+            visualAssets: useVisualStudioStore.getState().visualAssets,
             creativeFields: liveStateForBindings.creativeFields as
               | Record<string, unknown>
               | undefined,
             novelChapters: liveStateForBindings.novelChapters ?? [],
             selectedChapters: chapters,
-            visualProposals: liveStateForBindings.visualProposals,
+            visualProposals: useVisualStudioStore.getState().visualProposals,
             formatVolumeNumber: exportLocaleLabels.formatVolumeNumber,
             publicOnlyRedaction: effectiveVisualOptions.publicOnlyRedaction,
           })

@@ -27,7 +27,7 @@ import {
   Tooltip,
 } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
-import { WORLD_AXES, type WorldAxisToggles } from '../../shared/store/worldStateSlice';
+import { WORLD_AXES, type WorldAxisToggles } from '../../shared/store/worldStateStore';
 import { WorldPatchValue } from './worldPatchValue';
 import type { WorldSceneChapterTarget } from './worldSceneJump';
 import { axisLabel, humanizeWorldPath, worldOpLabel, type Translate } from './worldLabels';

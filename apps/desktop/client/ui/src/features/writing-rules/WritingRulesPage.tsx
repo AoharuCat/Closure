@@ -9,6 +9,7 @@ import {
 import { registerCloseSaveParticipant } from '../../shared/hooks/closeSaveParticipants';
 import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeconStore } from '../../shared/store/deconStore';
 import { contentModeFromProfile } from '../../shared/store/agentSettingsSlice';
 import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -591,7 +592,7 @@ export function WritingRulesPage() {
   const handleOpenDecon = () => {
     if (!ensureWritable()) return;
     useAppStore.getState().setActivePage('decon');
-    useAppStore.getState().setDeconWizardOpen(true);
+    useDeconStore.getState().setDeconWizardOpen(true);
   };
 
   const flushPendingRulesForDiskAuthority = async (

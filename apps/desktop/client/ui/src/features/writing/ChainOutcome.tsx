@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { DocumentRegular, FlagRegular, GlobeRegular, InfoRegular } from '@fluentui/react-icons';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { getSessionProject } from '../../shared/store/agentEvents';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -40,17 +41,12 @@ export function ChainOutcome({
   children?: ReactNode;
 }) {
   const {
-    pausedReviewBySession,
     pendingPatchBySession,
     novelChapters,
     projectPath,
     resolvedLocale,
     setActiveSidebarPanel,
     setAgentPanelOpen,
-    reviewContinue,
-    reviewAbort,
-    resumeBusy,
-    resumeError,
     agentSessionId,
     agentMessages,
     activeSessionRunning,
@@ -59,17 +55,12 @@ export function ChainOutcome({
     sendAgentMessage,
   } = useAppStore(
     useShallow((s) => ({
-      pausedReviewBySession: s.pausedReviewBySession,
       pendingPatchBySession: s.pendingPatchBySession,
       novelChapters: s.novelChapters,
       projectPath: s.currentProject?.path,
       resolvedLocale: s.resolvedLocale,
       setActiveSidebarPanel: s.setActiveSidebarPanel,
       setAgentPanelOpen: s.setAgentPanelOpen,
-      reviewContinue: s.reviewContinue,
-      reviewAbort: s.reviewAbort,
-      resumeBusy: Boolean(s.reviewResumingBySession?.[sessionId]),
-      resumeError: s.reviewResumeErrorBySession?.[sessionId],
       agentSessionId: s.agentSessionId,
       agentMessages: s.agentMessages,
       activeSessionRunning: s.activeSessionRunning,
@@ -78,6 +69,16 @@ export function ChainOutcome({
       sendAgentMessage: s.sendAgentMessage,
     })),
   );
+  const { pausedReviewBySession, reviewContinue, reviewAbort, resumeBusy, resumeError } =
+    useChapterReviewStore(
+      useShallow((s) => ({
+        pausedReviewBySession: s.pausedReviewBySession,
+        reviewContinue: s.reviewContinue,
+        reviewAbort: s.reviewAbort,
+        resumeBusy: Boolean(s.reviewResumingBySession?.[sessionId]),
+        resumeError: s.reviewResumeErrorBySession?.[sessionId],
+      })),
+    );
   const { t } = useI18n(resolvedLocale);
   const [copied, setCopied] = useState(false);
 

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useLintStore } from '../../shared/store/lintStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { flushPendingEditorContent } from '../../shared/store/editorContentFlush';
 import { canonicalProjectPath } from '../../shared/store/canonicalProjectPath';
@@ -425,12 +426,7 @@ export function LintPanel({ t }: Props) {
     setLintSeverityFilter,
     toggleLintChapterSelected,
     setLintConfirmOpen,
-    openFile,
-    currentProject,
-    resolvedLocale,
-    novelChapters,
-    creativeFields,
-  } = useAppStore(
+  } = useLintStore(
     useShallow((s) => ({
       lintReport: s.lintReport,
       lintChapterFiles: s.lintChapterFiles,
@@ -451,6 +447,10 @@ export function LintPanel({ t }: Props) {
       setLintSeverityFilter: s.setLintSeverityFilter,
       toggleLintChapterSelected: s.toggleLintChapterSelected,
       setLintConfirmOpen: s.setLintConfirmOpen,
+    })),
+  );
+  const { openFile, currentProject, resolvedLocale, novelChapters, creativeFields } = useAppStore(
+    useShallow((s) => ({
       openFile: s.openFile,
       currentProject: s.currentProject,
       resolvedLocale: s.resolvedLocale,

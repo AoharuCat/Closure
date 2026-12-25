@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { DeepInquiryRunSummary } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
   hasWave18DeepInquiryBridge,
@@ -49,9 +50,13 @@ function runFocusPriority(run: DeepInquiryRunSummary): number {
  * or awaiting-author deep inquiry run. Never hijacks tabs automatically.
  */
 export function DeepInquiryFocusStrip() {
+  const { resolvedLocale, projectPath } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      projectPath: s.currentProject?.path ?? null,
+    })),
+  );
   const {
-    resolvedLocale,
-    projectPath,
     diRuns,
     diLivingGapTree,
     diLivingGapTreeByRunId,
@@ -59,10 +64,8 @@ export function DeepInquiryFocusStrip() {
     diAwaitingFocusByRunId,
     diRequestOpenWorkbench,
     diLoadLivingGapTree,
-  } = useAppStore(
+  } = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      projectPath: s.currentProject?.path ?? null,
       diRuns: s.diRuns,
       diLivingGapTree: s.diLivingGapTree,
       diLivingGapTreeByRunId: s.diLivingGapTreeByRunId,

@@ -12,7 +12,7 @@ import { Button, FluentIcon, controlSize } from '../../shared/components/fluent'
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isZoomWheelMod } from '../../shared/platform/macosShortcuts';
-import { fitCanvasZoom, zoomFromWheel } from '../../shared/store/structureSlice';
+import { fitCanvasZoom, zoomFromWheel, useStructureStore } from '../../shared/store/structureStore';
 import { TimelineEmptyState } from './TimelineEmptyState';
 import { NarrativeTimelinePanel } from './NarrativeTimelinePanel';
 import { StoryTimeCanvas, type StoryTimeFilterState } from './StoryTimeCanvas';
@@ -95,7 +95,7 @@ export function StructurePage() {
 function StructurePageBody() {
   const foreshadowBridge = useForeshadowStructureBridge();
   const isPromisesOpen = Boolean(foreshadowBridge?.open);
-  const order = useAppStore((s) => s.structureOrder);
+  const order = useStructureStore((s) => s.structureOrder);
   const sceneGraphEpoch = useAppStore((s) => s.sceneGraphEpoch);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [createSceneOpen, setCreateSceneOpen] = useState(false);
@@ -176,23 +176,23 @@ function StructurePageBody() {
 
   const currentProject = useAppStore((s) => s.currentProject);
   const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
-  const focusedLineId = useAppStore((s) => s.focusedLineId);
+  const focusedLineId = useStructureStore((s) => s.focusedLineId);
   const hasGraph = !!sceneGraph && (sceneGraph.lines.length > 0 || sceneGraph.nodes.length > 0);
 
   // D2：agent 落盘高亮——消费 applySelectedPatches 存下的待消费新增集。
-  const setHighlightNodeIds = useAppStore((s) => s.setHighlightNodeIds);
-  const highlightNodeIds = useAppStore((s) => s.highlightNodeIds);
+  const setHighlightNodeIds = useStructureStore((s) => s.setHighlightNodeIds);
+  const highlightNodeIds = useStructureStore((s) => s.highlightNodeIds);
   const pendingStructureHighlight = useAppStore((s) => s.pendingStructureHighlight);
   const consumePendingStructureHighlight = useAppStore((s) => s.consumePendingStructureHighlight);
 
   // ── 08-26 结构页重构 批 1（R4）：画布缩放 + 横向导航 ──
-  const canvasZoom = useAppStore((s) => s.canvasZoom);
-  const setCanvasZoom = useAppStore((s) => s.setCanvasZoom);
+  const canvasZoom = useStructureStore((s) => s.canvasZoom);
+  const setCanvasZoom = useStructureStore((s) => s.setCanvasZoom);
   const pageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const causalBodyId = useId();
-  const zonesCollapsed = useAppStore((s) => s.structureZonesCollapsed);
+  const zonesCollapsed = useStructureStore((s) => s.structureZonesCollapsed);
   const anyZoneCollapsed = zonesCollapsed.causal || zonesCollapsed.workbench;
 
   useEffect(() => {
@@ -201,9 +201,9 @@ function StructurePageBody() {
     const onWheel = (e: WheelEvent) => {
       if (isZoomWheelMod(e)) {
         e.preventDefault();
-        if (useAppStore.getState().structureOrder === 'story') return;
+        if (useStructureStore.getState().structureOrder === 'story') return;
         const unit = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-        setCanvasZoom(zoomFromWheel(useAppStore.getState().canvasZoom, unit));
+        setCanvasZoom(zoomFromWheel(useStructureStore.getState().canvasZoom, unit));
       } else if (e.shiftKey && e.deltaY !== 0) {
         e.preventDefault();
         page.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
@@ -271,7 +271,7 @@ function StructurePageBody() {
     const page = pageRef.current;
     if (!page) return;
     setCanvasZoom(
-      fitCanvasZoom(useAppStore.getState().canvasZoom, page.clientWidth, page.scrollWidth),
+      fitCanvasZoom(useStructureStore.getState().canvasZoom, page.clientWidth, page.scrollWidth),
     );
   }, [setCanvasZoom]);
 
@@ -296,10 +296,10 @@ function StructurePageBody() {
     const parsed = outlineV2Schema.safeParse(rawOutline);
     return parsed.success ? collectAllStoryUnits(parsed.data) : [];
   }, [rawOutline]);
-  const bandToggles = useAppStore((s) => s.bandToggles);
-  const structureChapterFocus = useAppStore((s) => s.structureChapterFocus);
-  const clearStructureChapterFocus = useAppStore((s) => s.clearStructureChapterFocus);
-  const setStructureOrder = useAppStore((s) => s.setStructureOrder);
+  const bandToggles = useStructureStore((s) => s.bandToggles);
+  const structureChapterFocus = useStructureStore((s) => s.structureChapterFocus);
+  const clearStructureChapterFocus = useStructureStore((s) => s.clearStructureChapterFocus);
+  const setStructureOrder = useStructureStore((s) => s.setStructureOrder);
   const minimapColIndex = useMemo(() => {
     const m = new Map<number, number>();
     for (let c = 0; c < chapterTrackCount; c++) m.set(c, c);
@@ -380,10 +380,10 @@ function StructurePageBody() {
     [scopeOptions],
   );
 
-  const selectedNodeId = useAppStore((s) => s.selectedNodeId);
+  const selectedNodeId = useStructureStore((s) => s.selectedNodeId);
 
   const handleLocateSelected = useCallback(() => {
-    const id = useAppStore.getState().selectedNodeId;
+    const id = useStructureStore.getState().selectedNodeId;
     if (id === null) return;
     const target = preferVisibleInstance(
       pageRef.current?.querySelectorAll(`[data-node-id="${escapeSelector(id)}"]`) ?? [],
@@ -444,15 +444,20 @@ function StructurePageBody() {
     const baseGraph: SceneGraph =
       sceneGraph ?? sceneGraphSchema.parse({ version: 2, nodes: [], lines: [], edges: [] });
     const scope = state.sceneGraphEpoch;
-    const editing = state.editingLineId;
+    const editing = useStructureStore.getState().editingLineId;
     const action = buildAddLineAction(baseGraph, t('structure.line.defaultName'), {
       isMainThread: baseGraph.lines.length === 0,
     });
     const saved = await applyActions([action]);
     const latest = useAppStore.getState();
-    if (!saved || latest.sceneGraphEpoch !== scope || latest.editingLineId !== editing) return;
+    if (
+      !saved ||
+      latest.sceneGraphEpoch !== scope ||
+      useStructureStore.getState().editingLineId !== editing
+    )
+      return;
     if (action.op === 'add_line') {
-      latest.setEditingLineId(action.line.id);
+      useStructureStore.getState().setEditingLineId(action.line.id);
     }
   }, [applyActions, foreshadowBridge, resolvedLocale, sceneGraph, t]);
 
@@ -494,13 +499,13 @@ function StructurePageBody() {
       foreshadowBridge.setOpen(false);
     }
     const state = useAppStore.getState();
-    if (state.structureOrder !== 'chapter') {
-      state.setStructureOrder('chapter');
+    if (useStructureStore.getState().structureOrder !== 'chapter') {
+      useStructureStore.getState().setStructureOrder('chapter');
     }
-    if (state.selectedNodeId !== null) {
-      state.setSelectedNodeId(null);
+    if (useStructureStore.getState().selectedNodeId !== null) {
+      useStructureStore.getState().setSelectedNodeId(null);
     }
-    state.setHighlightNodeIds(['node-ch04-belltower']);
+    useStructureStore.getState().setHighlightNodeIds(['node-ch04-belltower']);
 
     const page = pageRef.current;
     const resolveAnchor = () =>
@@ -776,7 +781,7 @@ function StructurePageBody() {
         defaultChapter={defaultCreateSceneChapter}
         focusedLineId={focusedLineId}
         onCreated={(sceneId) => {
-          useAppStore.getState().setSelectedNodeId(sceneId);
+          useStructureStore.getState().setSelectedNodeId(sceneId);
         }}
       />
       <CalendarRulesDialog open={calendarOpen} onOpenChange={setCalendarOpen} />

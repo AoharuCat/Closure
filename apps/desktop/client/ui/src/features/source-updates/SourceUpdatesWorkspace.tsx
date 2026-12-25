@@ -11,7 +11,8 @@ import {
   getCatalogStageState,
   isNotApplicableStageState,
   isStageSettled,
-} from '../../shared/store/sourceUpdatesSlice';
+  useSourceUpdatesStore,
+} from '../../shared/store/sourceUpdatesStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { DetailPane } from '../../shared/components/detail-pane';
 import {
@@ -77,12 +78,16 @@ function rowStatus(row: SourceUpdateCatalogRow | undefined): RowStatus {
 
 /** Both entry points reuse this projection of the same native action and source readers. */
 export function SourceUpdatesWorkspace() {
-  const state = useAppStore(
+  const appState = useAppStore(
     useShallow((s) => ({
       locale: s.resolvedLocale,
-      mode: s.sourceUpdatesMode,
       project: s.currentProject,
       chapters: s.novelChapters,
+    })),
+  );
+  const suState = useSourceUpdatesStore(
+    useShallow((s) => ({
+      mode: s.sourceUpdatesMode,
       focused: s.sourceUpdatesChapterId,
       detailOpen: s.sourceUpdatesDetailOpen,
       rows: s.sourceUpdatesRows,
@@ -102,6 +107,7 @@ export function SourceUpdatesWorkspace() {
       checked: s.sourceUpdatesCheckedAt,
     })),
   );
+  const state = { ...appState, ...suState };
   const { t } = useI18n(state.locale);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
@@ -212,7 +218,7 @@ export function SourceUpdatesWorkspace() {
     if (!projectPath) return;
     const ids: string[] = JSON.parse(visibleKey);
     if (batch && status === 'all' && ids.length)
-      void useAppStore.getState().loadSourceUpdatesRows(ids);
+      void useSourceUpdatesStore.getState().loadSourceUpdatesRows(ids);
   }, [batch, status, projectPath, projectId, visibleKey]);
   useEffect(() => {
     if (!batch || status === 'all' || !projectPath) {
@@ -224,8 +230,8 @@ export function SourceUpdatesWorkspace() {
     setScanning(true);
     void (async () => {
       for (let i = 0; i < ids.length && current; i += 32) {
-        await useAppStore.getState().loadSourceUpdatesRows(ids.slice(i, i + 32));
-        if (useAppStore.getState().sourceUpdatesError === 'readFailed') break;
+        await useSourceUpdatesStore.getState().loadSourceUpdatesRows(ids.slice(i, i + 32));
+        if (useSourceUpdatesStore.getState().sourceUpdatesError === 'readFailed') break;
       }
       if (current) setScanning(false);
     })();
@@ -235,10 +241,10 @@ export function SourceUpdatesWorkspace() {
   }, [batch, status, candidatesKey, projectPath, projectId, scanRefresh]);
   useEffect(() => {
     if (!projectPath || !state.focused || batch) return;
-    void useAppStore.getState().loadSourceUpdatesRows([state.focused]);
+    void useSourceUpdatesStore.getState().loadSourceUpdatesRows([state.focused]);
   }, [batch, projectPath, projectId, state.focused]);
   useEffect(() => {
-    if (projectPath) void useAppStore.getState().loadSourceUpdatesTasks();
+    if (projectPath) void useSourceUpdatesStore.getState().loadSourceUpdatesTasks();
   }, [projectPath, projectId]);
   useEffect(() => {
     if (operationId) setTab('task');
@@ -263,24 +269,24 @@ export function SourceUpdatesWorkspace() {
       return;
     }
     const ids: string[] = batch ? JSON.parse(visibleKey) : state.focused ? [state.focused] : [];
-    if (ids.length) void useAppStore.getState().loadSourceUpdatesRows(ids);
+    if (ids.length) void useSourceUpdatesStore.getState().loadSourceUpdatesRows(ids);
   }, [state.view, batch, status, state.focused, projectPath, projectId, visibleKey]);
   const filterChanged = (change: () => void) => {
     if (state.selected.length) setSelectionCleared(true);
-    useAppStore.getState().clearSourceUpdatesSelection();
+    useSourceUpdatesStore.getState().clearSourceUpdatesSelection();
     change();
     setPage(0);
   };
   const refresh = () => {
     const ids = batch ? visible.map((chapter) => chapter.id) : state.focused ? [state.focused] : [];
     if (batch && status !== 'all') setScanRefresh((value) => value + 1);
-    else if (ids.length) void useAppStore.getState().loadSourceUpdatesRows(ids);
-    void useAppStore.getState().loadSourceUpdatesTasks();
-    if (state.view) void useAppStore.getState().refreshSourceUpdate();
+    else if (ids.length) void useSourceUpdatesStore.getState().loadSourceUpdatesRows(ids);
+    void useSourceUpdatesStore.getState().loadSourceUpdatesTasks();
+    if (state.view) void useSourceUpdatesStore.getState().refreshSourceUpdate();
   };
   const begin = (ids?: string[]) => {
     setTab('task');
-    void useAppStore.getState().beginSourceUpdate(ids);
+    void useSourceUpdatesStore.getState().beginSourceUpdate(ids);
   };
   const stageList = (item: SourceUpdateCatalogRow | undefined) => (
     <dl className="source-updates-stages">
@@ -310,7 +316,7 @@ export function SourceUpdatesWorkspace() {
       onRetry={
         state.pending || state.resume
           ? () => {
-              void useAppStore.getState().checkPendingSourceUpdate();
+              void useSourceUpdatesStore.getState().checkPendingSourceUpdate();
             }
           : refresh
       }
@@ -323,7 +329,7 @@ export function SourceUpdatesWorkspace() {
   const detail = state.detailOpen && (
     <DetailPane
       open
-      onClose={() => useAppStore.getState().closeSourceUpdatesDetail()}
+      onClose={() => useSourceUpdatesStore.getState().closeSourceUpdatesDetail()}
       label={t('sourceUpdates.details')}
       closeLabel={t('sourceUpdates.close')}
       resizeLabel={t('sourceUpdates.resize')}
@@ -387,7 +393,9 @@ export function SourceUpdatesWorkspace() {
               </Button>
               <Button
                 appearance="subtle"
-                onClick={() => useAppStore.getState().showSourceUpdates('batch', focused.id)}
+                onClick={() =>
+                  useSourceUpdatesStore.getState().showSourceUpdates('batch', focused.id)
+                }
               >
                 {t('sourceUpdates.viewAll')}
               </Button>
@@ -400,7 +408,7 @@ export function SourceUpdatesWorkspace() {
                     isSandbox={isSandboxShowcaseMeta(state.project) || projectId === '00000'}
                     locale={state.locale}
                     onWorldMutated={() => {
-                      void useAppStore.getState().loadSourceUpdatesRows([focused.id]);
+                      void useSourceUpdatesStore.getState().loadSourceUpdatesRows([focused.id]);
                     }}
                   />
                 </Suspense>
@@ -466,7 +474,7 @@ export function SourceUpdatesWorkspace() {
               <div className="source-updates-actions">
                 <Button
                   onClick={() => {
-                    void useAppStore.getState().refreshSourceUpdate();
+                    void useSourceUpdatesStore.getState().refreshSourceUpdate();
                   }}
                 >
                   {t('sourceUpdates.refresh')}
@@ -476,7 +484,7 @@ export function SourceUpdatesWorkspace() {
                     appearance="primary"
                     disabled={state.busy}
                     onClick={() => {
-                      void useAppStore.getState().continueSourceUpdate();
+                      void useSourceUpdatesStore.getState().continueSourceUpdate();
                     }}
                   >
                     {t('sourceUpdates.continue')}
@@ -486,7 +494,7 @@ export function SourceUpdatesWorkspace() {
                   <Button
                     disabled={state.controlBusy}
                     onClick={() => {
-                      void useAppStore.getState().stopSourceUpdate();
+                      void useSourceUpdatesStore.getState().stopSourceUpdate();
                     }}
                   >
                     {t('sourceUpdates.stop')}
@@ -496,7 +504,7 @@ export function SourceUpdatesWorkspace() {
                   <Button
                     disabled={state.controlBusy}
                     onClick={() => {
-                      void useAppStore.getState().reconcileSourceUpdate();
+                      void useSourceUpdatesStore.getState().reconcileSourceUpdate();
                     }}
                   >
                     {t('sourceUpdates.check')}
@@ -509,7 +517,7 @@ export function SourceUpdatesWorkspace() {
                     <Button
                       disabled={state.busy || state.controlBusy}
                       onClick={() => {
-                        void useAppStore.getState().resumeSourceUpdate();
+                        void useSourceUpdatesStore.getState().resumeSourceUpdate();
                       }}
                     >
                       {t('sourceUpdates.resume')}
@@ -621,7 +629,7 @@ export function SourceUpdatesWorkspace() {
                 <Button
                   disabled={state.busy || state.controlBusy}
                   onClick={() => {
-                    void useAppStore.getState().checkPendingSourceUpdate();
+                    void useSourceUpdatesStore.getState().checkPendingSourceUpdate();
                   }}
                 >
                   {t('sourceUpdates.check')}
@@ -630,7 +638,7 @@ export function SourceUpdatesWorkspace() {
                   <Button
                     disabled={state.busy || state.controlBusy}
                     onClick={() => {
-                      void useAppStore.getState().resendSourceUpdate();
+                      void useSourceUpdatesStore.getState().resendSourceUpdate();
                     }}
                   >
                     {t('sourceUpdates.resend')}
@@ -648,7 +656,7 @@ export function SourceUpdatesWorkspace() {
                   appearance="subtle"
                   size="small"
                   onClick={() => {
-                    void useAppStore.getState().loadSourceUpdatesTasks();
+                    void useSourceUpdatesStore.getState().loadSourceUpdatesTasks();
                   }}
                 >
                   {t('sourceUpdates.refresh')}
@@ -663,7 +671,7 @@ export function SourceUpdatesWorkspace() {
               className="source-updates-task-row"
               onClick={() => {
                 setTab('task');
-                void useAppStore.getState().viewSourceUpdate(task);
+                void useSourceUpdatesStore.getState().viewSourceUpdate(task);
               }}
             >
               <span>{t('sourceUpdates.scopeCount', { n: task.packet.selections.length })}</span>
@@ -677,7 +685,7 @@ export function SourceUpdatesWorkspace() {
                 size="small"
                 disabled={!state.previousTasks}
                 onClick={() => {
-                  void useAppStore.getState().loadPreviousSourceUpdatesTasks();
+                  void useSourceUpdatesStore.getState().loadPreviousSourceUpdatesTasks();
                 }}
               >
                 {t('sourceUpdates.previousTasks')}
@@ -687,7 +695,7 @@ export function SourceUpdatesWorkspace() {
                 size="small"
                 disabled={!state.cursor}
                 onClick={() => {
-                  void useAppStore.getState().loadSourceUpdatesTasks(true);
+                  void useSourceUpdatesStore.getState().loadSourceUpdatesTasks(true);
                 }}
               >
                 {t('sourceUpdates.moreTasks')}
@@ -711,16 +719,16 @@ export function SourceUpdatesWorkspace() {
               key: 'back',
               icon: <FluentIcon name="chevronLeft" />,
               label: t('sourceUpdates.back'),
-              onClick: () => useAppStore.getState().closeSourceUpdates(),
+              onClick: () => useSourceUpdatesStore.getState().closeSourceUpdates(),
             },
             {
               key: 'history',
               icon: <FluentIcon name="history" />,
               label: t('sourceUpdates.recent'),
               onClick: () => {
-                useAppStore.setState({ sourceUpdatesDetailOpen: true });
+                useSourceUpdatesStore.setState({ sourceUpdatesDetailOpen: true });
                 setTab('task');
-                void useAppStore.getState().loadSourceUpdatesTasks();
+                void useSourceUpdatesStore.getState().loadSourceUpdatesTasks();
               },
             },
             {
@@ -774,7 +782,7 @@ export function SourceUpdatesWorkspace() {
             appearance="subtle"
             size="small"
             disabled={!state.selected.length}
-            onClick={() => useAppStore.getState().clearSourceUpdatesSelection()}
+            onClick={() => useSourceUpdatesStore.getState().clearSourceUpdatesSelection()}
           >
             {t('sourceUpdates.clear')}
           </Button>
@@ -795,7 +803,7 @@ export function SourceUpdatesWorkspace() {
                 checked={state.stages.includes(stage)}
                 onChange={(_, data) =>
                   filterChanged(() =>
-                    useAppStore
+                    useSourceUpdatesStore
                       .getState()
                       .setSourceUpdatesStages(
                         data.checked
@@ -863,7 +871,9 @@ export function SourceUpdatesWorkspace() {
                       'aria-label': t('sourceUpdates.selectPage'),
                       disabled: eligible.length === 0,
                     }}
-                    onClick={() => useAppStore.getState().selectSourceUpdates(eligible, !checked)}
+                    onClick={() =>
+                      useSourceUpdatesStore.getState().selectSourceUpdates(eligible, !checked)
+                    }
                   />
                   <TableHeaderCell>{t('sourceUpdates.source')}</TableHeaderCell>
                   <TableHeaderCell>{t('sourceUpdates.statusFilter')}</TableHeaderCell>
@@ -890,7 +900,7 @@ export function SourceUpdatesWorkspace() {
                         }}
                         onClick={() => {
                           if (allowed)
-                            useAppStore
+                            useSourceUpdatesStore
                               .getState()
                               .selectSourceUpdates(
                                 [chapter.id],
@@ -904,7 +914,7 @@ export function SourceUpdatesWorkspace() {
                           className="source-updates-source-name"
                           onClick={() => {
                             setTab('source');
-                            useAppStore.getState().showSourceUpdates('batch', chapter.id);
+                            useSourceUpdatesStore.getState().showSourceUpdates('batch', chapter.id);
                           }}
                         >
                           <span>{t('sourceUpdates.chapter', { n: chapter.sortOrder + 1 })}</span>

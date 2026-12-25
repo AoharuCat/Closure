@@ -9,7 +9,8 @@ import { useAppStore } from '../../../shared/store/appStore';
 import {
   ensureDeepInquiryEventSubscription,
   sisterStreamKey,
-} from '../../../shared/store/deepInquirySlice';
+  useDeepInquiryStore,
+} from '../../../shared/store/deepInquiryStore';
 import { sameProjectPath } from '../../../shared/store/projectRunBusy';
 import { isDeepInquiryRunArchived } from '../../../shared/api/deepInquiryApi';
 import { useEnhancedGenerationRuntime } from '../../../shared/hooks/useEnhancedGenerationRuntime';
@@ -76,9 +77,13 @@ export interface DeepInquiryWorkbenchProps {
 type DetailTab = 'dag' | 'sisters' | 'contradictions' | 'divergence' | 'coverage' | 'report';
 
 export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps) {
+  const { resolvedLocale, projectPath } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      projectPath: s.currentProject?.path ?? null,
+    })),
+  );
   const {
-    resolvedLocale,
-    projectPath,
     diWorkbenchMode,
     diRuns,
     diRunsError,
@@ -110,10 +115,8 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
     diStartReading,
     diOpenReadingSession,
     diPatchRunDraft,
-  } = useAppStore(
+  } = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      projectPath: s.currentProject?.path ?? null,
       diWorkbenchMode: s.diWorkbenchMode,
       diRuns: s.diRuns,
       diRunsError: s.diRunsError,
@@ -199,7 +202,7 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
   const [readSeedPrompt, setReadSeedPrompt] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    ensureDeepInquiryEventSubscription(useAppStore);
+    ensureDeepInquiryEventSubscription(useDeepInquiryStore);
   }, []);
 
   useEffect(() => {
@@ -211,12 +214,12 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
         const state = useAppStore.getState();
         const targetRunId =
           payload.runId ??
-          state.diCurrentRunId ??
-          state.diRuns.find((r) => !isDeepInquiryRunArchived(r))?.runId ??
+          useDeepInquiryStore.getState().diCurrentRunId ??
+          useDeepInquiryStore.getState().diRuns.find((r) => !isDeepInquiryRunArchived(r))?.runId ??
           null;
         if (targetRunId) {
-          state.diPatchRunDraft(targetRunId, { detailTab: 'dag' });
-          if (payload.runId || !state.diCurrentRunId) {
+          useDeepInquiryStore.getState().diPatchRunDraft(targetRunId, { detailTab: 'dag' });
+          if (payload.runId || !useDeepInquiryStore.getState().diCurrentRunId) {
             void diOpenRun(targetRunId);
           }
         }

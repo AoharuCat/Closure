@@ -14,6 +14,8 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useKbIndexStore } from '../../shared/store/kbIndexStore';
+import { useLocalEmbeddingStore } from '../../shared/store/localEmbeddingStore';
 import type { EmbeddingSettingsStatus, IndexStatus } from '@closure/shared-contracts';
 import { presetHubApi } from '../../shared/api/presetHubApi';
 import { requestCraftHubTab, resolveUiAllowAdult } from '../craft/craftHubNavigation';
@@ -367,37 +369,44 @@ function StorySection({
 export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
   const {
     indexStatus,
-    embeddingStatus,
-    watchEmbedding,
     indexLoading,
     indexError,
-    projectId,
-    projectPath,
-    currentProject,
-    projectWritingRulesByPath,
     indexRebuilding,
     fetchIndexStatus,
     rebuildCraftIndex,
     rebuildStoryIndex,
+  } = useKbIndexStore(
+    useShallow((s) => ({
+      indexStatus: s.indexStatus,
+      indexLoading: s.indexLoading,
+      indexError: s.indexError,
+      indexRebuilding: s.indexRebuilding,
+      fetchIndexStatus: s.fetchIndexStatus,
+      rebuildCraftIndex: s.rebuildCraftIndex,
+      rebuildStoryIndex: s.rebuildStoryIndex,
+    })),
+  );
+  const { embeddingStatus, watchEmbedding } = useLocalEmbeddingStore(
+    useShallow((s) => ({
+      embeddingStatus: s.localEmbeddingStatus,
+      watchEmbedding: s.watchLocalEmbedding,
+    })),
+  );
+  const {
+    projectId,
+    projectPath,
+    currentProject,
+    projectWritingRulesByPath,
     setActivePage,
     setSettingsDialogOpen,
     hasProject,
     resolvedLocale,
   } = useAppStore(
     useShallow((s) => ({
-      indexStatus: s.indexStatus,
-      embeddingStatus: s.localEmbeddingStatus,
-      watchEmbedding: s.watchLocalEmbedding,
-      indexLoading: s.indexLoading,
-      indexError: s.indexError,
       projectId: s.currentProject?.projectId ?? s.currentProject?.path ?? null,
       projectPath: s.currentProject?.path,
       currentProject: s.currentProject,
       projectWritingRulesByPath: s.projectWritingRulesByPath,
-      indexRebuilding: s.indexRebuilding,
-      fetchIndexStatus: s.fetchIndexStatus,
-      rebuildCraftIndex: s.rebuildCraftIndex,
-      rebuildStoryIndex: s.rebuildStoryIndex,
       setActivePage: s.setActivePage,
       setSettingsDialogOpen: s.setSettingsDialogOpen,
       hasProject: !!s.currentProject,

@@ -32,7 +32,7 @@ import type {
 } from '@closure/shared-contracts';
 import { WorldStatePanel } from '../src/features/world-state/WorldStatePanel';
 import { useAppStore } from '../src/shared/store/appStore';
-import type { WorldViewState } from '../src/shared/store/worldStateSlice';
+import type { WorldViewState } from '../src/shared/store/worldStateStore';
 
 // ── 文件级单 mock 桥（零 spyOn——挂自建 vi.fn；beforeEach 清计数）──
 

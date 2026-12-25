@@ -74,8 +74,7 @@ export function StatusBar() {
     activeSessionRunning,
     agentError,
     agentAwaitingCount,
-    activeFilePath,
-    openFiles,
+    hasActiveFile,
     resolvedLocale,
     activePage,
     mainView,
@@ -94,8 +93,8 @@ export function StatusBar() {
       agentAwaitingCount:
         (s.agentSessionId ? (s.pendingQuestionsBySession?.[s.agentSessionId]?.length ?? 0) : 0) +
         (s.agentSessionId && s.pendingToolConfirmBySession?.[s.agentSessionId] ? 1 : 0),
-      activeFilePath: s.activeFilePath,
-      openFiles: s.openFiles,
+      hasActiveFile:
+        s.activeFilePath !== null && s.openFiles.some((f) => f.path === s.activeFilePath),
       resolvedLocale: s.resolvedLocale,
       activePage: s.activePage,
       mainView: s.mainView,
@@ -149,8 +148,6 @@ export function StatusBar() {
       targetGoal: null,
     };
   }, [isSandboxShowcase, projectPath, enhancedEntries, enhancedSnapshots, dismissedGoalIds, t]);
-
-  const activeFile = openFiles.find((f) => f.path === activeFilePath);
 
   const agentBarState =
     agentAwaitingCount > 0
@@ -284,7 +281,7 @@ export function StatusBar() {
   return (
     <div className="status-bar">
       <div className="status-bar-left">
-        {(mainView !== 'files' || !activeFile) && (
+        {(mainView !== 'files' || !hasActiveFile) && (
           <span className="status-bar-item status-bar-page">{t(`nav.${activePage}`)}</span>
         )}
         {isSandboxShowcase && (
@@ -380,8 +377,16 @@ export function StatusBar() {
                   setAgentExpanded: store.agentExpanded ? store.setAgentExpanded : undefined,
                   setAgentPanelOpen: store.setAgentPanelOpen,
                   setSelectedChainSessionId: store.setSelectedChainSessionId,
-                  showSourceUpdates: store.showSourceUpdates,
-                  diRequestOpenWorkbench: store.diRequestOpenWorkbench,
+                  showSourceUpdates: (mode, chapterId) => {
+                    void import('../../shared/store/sourceUpdatesStore').then((m) =>
+                      m.useSourceUpdatesStore.getState().showSourceUpdates(mode, chapterId),
+                    );
+                  },
+                  diRequestOpenWorkbench: (opts) => {
+                    void import('../../shared/store/deepInquiryStore').then((m) =>
+                      m.useDeepInquiryStore.getState().diRequestOpenWorkbench(opts),
+                    );
+                  },
                   switchAgentSession: store.switchAgentSession,
                   openTaskCapsule: requestOpenWorkbenchTaskCapsule,
                   agentSessionId: store.agentSessionId,

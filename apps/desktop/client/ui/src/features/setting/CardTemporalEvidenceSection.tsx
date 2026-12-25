@@ -46,6 +46,7 @@ import { Button, FluentIcon, Select } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { fetchWorldOverview, fetchWorldSubjectDetail } from '../../shared/api/worldState';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
 import { randomUUID } from '../../shared/util/id';
 import { openWriting } from '../editor/openWriting';
@@ -59,12 +60,7 @@ export { CARD_TEMPORAL_STATE_LIMITS };
 export const EMPTY_FOCUS_NODE_IDS: readonly string[] = Object.freeze([]);
 
 export type CardTemporalStatus =
-  | 'subject-unset'
-  | 'bridge-unavailable'
-  | 'loading'
-  | 'error'
-  | 'empty'
-  | 'ready';
+  'subject-unset' | 'bridge-unavailable' | 'loading' | 'error' | 'empty' | 'ready';
 
 export interface DerivedCardTemporalState {
   status: 'subject-unset' | 'unavailable' | 'empty' | 'ready';
@@ -457,7 +453,7 @@ export function CardTemporalEvidenceSection({
   const sceneGraph = useAppStore((s) => s.creativeFields.scene_graph);
   const episodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
   const novelChapters = useAppStore((s) => s.novelChapters as NovelChapterMeta[]);
-  const goWorldSubject = useAppStore((s) => s.goWorldSubject);
+  const goWorldSubject = useWorldStateStore((s) => s.goWorldSubject);
   const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
 
   const characterNameByRef = useMemo(() => {

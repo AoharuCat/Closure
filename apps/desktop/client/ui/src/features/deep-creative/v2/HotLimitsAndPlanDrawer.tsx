@@ -9,6 +9,7 @@ import type {
   LivingGapTreeNodeProjection,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   Button,
@@ -59,9 +60,9 @@ export function HotLimitsAndPlanDrawer({
   initialNodeId,
   initialCardId,
 }: HotLimitsAndPlanDrawerProps) {
-  const { resolvedLocale, diUpdateLimits, diPlanChange } = useAppStore(
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const { diUpdateLimits, diPlanChange } = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
       diUpdateLimits: s.diUpdateLimits,
       diPlanChange: s.diPlanChange,
     })),

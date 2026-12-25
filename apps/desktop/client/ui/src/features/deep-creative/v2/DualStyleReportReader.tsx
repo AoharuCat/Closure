@@ -7,6 +7,9 @@ import type {
 } from '@closure/shared-contracts';
 import type { AtlasSnapshotLocationBinding } from '../../../shared/api/atlasEcosystem';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useWorldStateStore } from '../../../shared/store/worldStateStore';
+import { useAtlasEcosystemStore } from '../../../shared/store/atlasEcosystemStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useToastStore } from '../../../shared/store/toastStore';
 import { sameProjectPath } from '../../../shared/store/projectRunBusy';
 import { useI18n } from '../../../shared/i18n/useI18n';
@@ -393,36 +396,39 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
     resolvedLocale,
     projectPath,
     activePage,
-    diMarkRunSeen,
-    diStageApplyPlan,
-    diCloseRun,
-    atlasSnapshot,
-    atlasSnapshotProjectPath,
-    refreshAtlasSnapshot,
     focusWorldMap,
     atlasHostTarget,
-    applyWorldSimDashboard,
-    loadWorldSimDashboard,
     setProjectTreeOpen,
     setActiveSidebarPanel,
-    setWorldActiveTab,
   } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       projectPath: s.currentProject?.path ?? null,
       activePage: s.activePage,
+      focusWorldMap: s.focusWorldMap,
+      atlasHostTarget: s.atlasHostTarget,
+      setProjectTreeOpen: s.setProjectTreeOpen,
+      setActiveSidebarPanel: s.setActiveSidebarPanel,
+    })),
+  );
+  const { diMarkRunSeen, diStageApplyPlan, diCloseRun } = useDeepInquiryStore(
+    useShallow((s) => ({
       diMarkRunSeen: s.diMarkRunSeen,
       diStageApplyPlan: s.diStageApplyPlan,
       diCloseRun: s.diCloseRun,
+    })),
+  );
+  const { atlasSnapshot, atlasSnapshotProjectPath, refreshAtlasSnapshot } = useAtlasEcosystemStore(
+    useShallow((s) => ({
       atlasSnapshot: s.atlasSnapshot,
       atlasSnapshotProjectPath: s.atlasSnapshotProjectPath,
       refreshAtlasSnapshot: s.refreshAtlasSnapshot,
-      focusWorldMap: s.focusWorldMap,
-      atlasHostTarget: s.atlasHostTarget,
+    })),
+  );
+  const { applyWorldSimDashboard, loadWorldSimDashboard, setWorldActiveTab } = useWorldStateStore(
+    useShallow((s) => ({
       applyWorldSimDashboard: s.applyWorldSimDashboard,
       loadWorldSimDashboard: s.loadWorldSimDashboard,
-      setProjectTreeOpen: s.setProjectTreeOpen,
-      setActiveSidebarPanel: s.setActiveSidebarPanel,
       setWorldActiveTab: s.setWorldActiveTab,
     })),
   );

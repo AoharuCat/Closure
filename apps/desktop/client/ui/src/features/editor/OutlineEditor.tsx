@@ -52,10 +52,12 @@ import { dispatchDeepCreativeHandoff } from '../../shared/utils/deepCreativeEntr
 import { useRetainedItem } from '../../shared/components/detail-pane';
 import { isReducedMotion } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
+import { useOutlineViewStore } from '../../shared/store/outlineViewStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { registerEditorContentFlush } from '../../shared/store/editorContentFlush';
 import { registerPendingEdit } from '../../shared/store/pendingEditCoordinator';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
-import type { OutlineDraftKey, OutlineViewMode } from '../../shared/store/outlineViewSlice';
+import type { OutlineDraftKey, OutlineViewMode } from '../../shared/store/outlineViewStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { randomUUID } from '../../shared/util/id';
 import { ensureSafeDeletePortalMounted, useSafeDeleteStore } from '../safe-delete';
@@ -255,8 +257,8 @@ export function OutlineEditor() {
   );
   const episodesLocked = storedEpisodesLocked || isSandboxShowcase;
   const setActivePage = useAppStore((s) => s.setActivePage);
-  const setFocusIssueTargets = useAppStore((s) => s.setFocusIssueTargets);
-  const setStructureChapterFocus = useAppStore((s) => s.setStructureChapterFocus);
+  const setFocusIssueTargets = useStructureStore((s) => s.setFocusIssueTargets);
+  const setStructureChapterFocus = useStructureStore((s) => s.setStructureChapterFocus);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
   const sendAgentMessage = useAppStore((s) => s.sendAgentMessage);
   const aiDisabled = useAppStore((s) => isProjectRunActive(s));
@@ -264,20 +266,20 @@ export function OutlineEditor() {
   // 双向跳转通道（旧 outlineFocusTarget + Wave 8A 新 outlineJumpTarget）
   const outlineFocusTarget = useAppStore((s) => s.outlineFocusTarget);
   const clearOutlineFocusTarget = useAppStore((s) => s.clearOutlineFocusTarget);
-  const outlineJumpTarget = useAppStore((s) => s.outlineJumpTarget);
-  const clearOutlineJumpTarget = useAppStore((s) => s.clearOutlineJumpTarget);
+  const outlineJumpTarget = useOutlineViewStore((s) => s.outlineJumpTarget);
+  const clearOutlineJumpTarget = useOutlineViewStore((s) => s.clearOutlineJumpTarget);
 
   // 视图态（按项目持久化）：选中阶段 / 详情栏开合 / 草稿块展开 / 视图模式 / 单层检视目标
-  const outlineView = useAppStore((s) => s.outlineView);
-  const outlineViewHydratedPath = useAppStore((s) => s.outlineViewHydratedPath);
-  const storeViewMode = useAppStore((s) => s.viewMode);
-  const inspectorTarget = useAppStore((s) => s.inspectorTarget);
-  const hydrateOutlineViewState = useAppStore((s) => s.hydrateOutlineViewState);
-  const selectOutlinePhase = useAppStore((s) => s.selectOutlinePhase);
-  const setOutlineDetailOpen = useAppStore((s) => s.setOutlineDetailOpen);
-  const setOutlineDraftOpen = useAppStore((s) => s.setOutlineDraftOpen);
-  const setOutlineViewMode = useAppStore((s) => s.setOutlineViewMode);
-  const setOutlineInspectorTarget = useAppStore((s) => s.setOutlineInspectorTarget);
+  const outlineView = useOutlineViewStore((s) => s.outlineView);
+  const outlineViewHydratedPath = useOutlineViewStore((s) => s.outlineViewHydratedPath);
+  const storeViewMode = useOutlineViewStore((s) => s.viewMode);
+  const inspectorTarget = useOutlineViewStore((s) => s.inspectorTarget);
+  const hydrateOutlineViewState = useOutlineViewStore((s) => s.hydrateOutlineViewState);
+  const selectOutlinePhase = useOutlineViewStore((s) => s.selectOutlinePhase);
+  const setOutlineDetailOpen = useOutlineViewStore((s) => s.setOutlineDetailOpen);
+  const setOutlineDraftOpen = useOutlineViewStore((s) => s.setOutlineDraftOpen);
+  const setOutlineViewMode = useOutlineViewStore((s) => s.setOutlineViewMode);
+  const setOutlineInspectorTarget = useOutlineViewStore((s) => s.setOutlineInspectorTarget);
 
   const viewHydrated = !currentProjectPath || outlineViewHydratedPath === currentProjectPath;
 
@@ -459,7 +461,25 @@ export function OutlineEditor() {
   const hasPendingOwnerEditRef = useRef(hasPendingOwnerEdit);
   hasPendingOwnerEditRef.current = hasPendingOwnerEdit;
 
+  // Coalesce high-frequency phase draft edits into at most one React setState per animation frame
+  // while keeping phasesRef.current synchronous for flushRef / registerEditorContentFlush barriers.
+  const phaseRafRef = useRef<number | null>(null);
+  const pendingPhasePatchesRef = useRef<Map<string, Partial<OutlinePhase>>>(new Map());
+  const flushPendingPhasePatches = useCallback(() => {
+    if (phaseRafRef.current !== null) {
+      cancelAnimationFrame(phaseRafRef.current);
+      phaseRafRef.current = null;
+    }
+    const patches = pendingPhasePatchesRef.current;
+    if (patches.size === 0) return;
+    pendingPhasePatchesRef.current = new Map();
+    setPhases((prev) => prev.map((p) => (patches.has(p.id) ? { ...p, ...patches.get(p.id)! } : p)));
+  }, [setPhases]);
+  const flushPendingPhasePatchesRef = useRef(flushPendingPhasePatches);
+  flushPendingPhasePatchesRef.current = flushPendingPhasePatches;
+
   const flush = () => {
+    flushPendingPhasePatchesRef.current();
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
       debounceRef.current = undefined;
@@ -704,7 +724,7 @@ export function OutlineEditor() {
         projectPath: targetPath,
         target: { kind: 'episode', id: episode.id, label: episode.title || episode.id },
         onCompleted: () => {
-          const cur = useAppStore.getState().inspectorTarget;
+          const cur = useOutlineViewStore.getState().inspectorTarget;
           if (cur?.kind === 'episode' && cur.episodeId === episode.id)
             setOutlineInspectorTarget(null);
         },
@@ -1084,9 +1104,20 @@ export function OutlineEditor() {
       if (outlineLocked) return;
       markEdited();
       trackActivePhase(id);
-      setPhases((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+      phasesRef.current = phasesRef.current.map((p) => (p.id === id ? { ...p, ...patch } : p));
+      const existing = pendingPhasePatchesRef.current.get(id);
+      pendingPhasePatchesRef.current.set(id, existing ? { ...existing, ...patch } : patch);
+      if (typeof requestAnimationFrame !== 'function') {
+        flushPendingPhasePatchesRef.current();
+        return;
+      }
+      if (phaseRafRef.current === null) {
+        phaseRafRef.current = requestAnimationFrame(() => {
+          flushPendingPhasePatchesRef.current();
+        });
+      }
     },
-    [outlineLocked, markEdited, trackActivePhase, setPhases],
+    [outlineLocked, markEdited, trackActivePhase],
   );
 
   // 统一小故事单元写通道（同时兼容分卷级 phase.story_units 与根级 outline.story_units）
@@ -1183,7 +1214,7 @@ export function OutlineEditor() {
           projectPath: targetPath,
           target: { kind: 'story_unit', id: target.id, label: target.title || target.id },
           onCompleted: () => {
-            const cur = useAppStore.getState().inspectorTarget;
+            const cur = useOutlineViewStore.getState().inspectorTarget;
             if (cur?.kind === 'storyUnit' && cur.unitId === target.id)
               setOutlineInspectorTarget(null);
           },
@@ -1209,7 +1240,7 @@ export function OutlineEditor() {
           updatePhase(ownerPhaseId, { story_units: next.length > 0 ? next : undefined });
         }
       }
-      const curInspector = useAppStore.getState().inspectorTarget;
+      const curInspector = useOutlineViewStore.getState().inspectorTarget;
       if (curInspector?.kind === 'storyUnit' && curInspector.unitId === target.id)
         setOutlineInspectorTarget(null);
     },
@@ -1299,7 +1330,7 @@ export function OutlineEditor() {
       projectPath: targetPath,
       target: { kind: 'volume', id: phase.id, label: phase.title?.trim() || phase.id },
       onCompleted: () => {
-        if (useAppStore.getState().outlineView.selectedPhaseId === phase.id)
+        if (useOutlineViewStore.getState().outlineView.selectedPhaseId === phase.id)
           selectOutlinePhase(null);
       },
     });

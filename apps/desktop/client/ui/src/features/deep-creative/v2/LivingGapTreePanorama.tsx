@@ -10,6 +10,7 @@ import type {
   LivingGapTreeSnapshot,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import { Badge, Button, FluentIcon, Textarea } from '../../../shared/components/fluent';
 import { FieldError, InlineNotice } from '../../../shared/components/feedback';
@@ -91,12 +92,8 @@ export function LivingGapTreePanorama({
   onOpenHotControls,
   onRefreshTree,
 }: LivingGapTreePanoramaProps) {
-  const { resolvedLocale, diSubmitBranchRuling } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      diSubmitBranchRuling: s.diSubmitBranchRuling,
-    })),
-  );
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const diSubmitBranchRuling = useDeepInquiryStore((s) => s.diSubmitBranchRuling);
   const { t } = useI18n(resolvedLocale);
 
   const [reopeningPathKey, setReopeningPathKey] = useState<string | null>(null);
@@ -127,11 +124,11 @@ export function LivingGapTreePanorama({
   const paths = tree?.paths ?? detailPaths ?? [];
 
   const getRunTrackMeta = () => {
-    const st = useAppStore.getState();
+    const di = useDeepInquiryStore.getState();
     const matchedRun =
-      st.diCurrentDetail?.run?.runId === runId
-        ? st.diCurrentDetail.run
-        : st.diRuns.find((r) => r.runId === runId);
+      di.diCurrentDetail?.run?.runId === runId
+        ? di.diCurrentDetail.run
+        : di.diRuns.find((r) => r.runId === runId);
     return resolveRunHandoffTrackMeta(matchedRun);
   };
 

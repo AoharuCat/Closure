@@ -17,6 +17,7 @@
 import type { CustomCategoryDef } from '@closure/shared-contracts';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import {
   Button,
   FluentIcon,
@@ -61,7 +62,7 @@ export function NewCardMenu({
       const created = await state.authorLocationCard({ kind: 'create-card', card: skeleton });
       if (!created || useAppStore.getState().currentProject?.path !== path) return;
     } else state.updateField('asset_cards', appendCard(rawCards, skeleton));
-    useAppStore.getState().selectSettingCard(skeleton.id);
+    useSettingStore.getState().selectSettingCard(skeleton.id);
     onCreated?.(skeleton.id);
   };
 

@@ -9,7 +9,7 @@ import type {
 import type { NormalizedNovelAiMetadata } from '@closure/shared-contracts/utils/novelAiStealthPng';
 import { Tab, TabList } from '../../../../shared/components/fluent';
 import { ContentTransition } from '../../../../shared/components/motion';
-import type { useAppStore } from '../../../../shared/store/appStore';
+import type { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import type { SettingsSection } from '../../../../shared/store/panelsSlice';
 import { ComposerStudioWorkspace, type ComposerOperationHandoff } from './ComposerStudioWorkspace';
 import { CoverStudioPanel } from './CoverStudioPanel';
@@ -60,7 +60,7 @@ export interface ImageStudioCreateTabProps {
   deriveRequest: VisualDeriveVariantRequest | null;
   onClearDeriveRequest: () => void;
   atlasLaunchBrief: AtlasImageStudioLaunchBrief | null;
-  visualCompiledResult: ReturnType<typeof useAppStore.getState>['visualCompiledResult'];
+  visualCompiledResult: ReturnType<typeof useVisualStudioStore.getState>['visualCompiledResult'];
   pendingSubmission: StudioPendingSubmission | null;
   setPendingSubmission: Dispatch<SetStateAction<StudioPendingSubmission | null>>;
   saveOperationDraft: () => Promise<ImageStudioView>;

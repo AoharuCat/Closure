@@ -3,6 +3,9 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { SceneEdge, SceneGraph } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { hasActiveBlockingModal, useModalStackStore } from '../../shared/store/modalStackStore';
 import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -78,11 +81,13 @@ export {
  * Esc / 空白关闭的监听随组件存活，栏本身按选中条件渲染。
  */
 export function SceneDetailPane() {
-  const { sceneGraph, selectedNodeId, setSelectedNodeId } = useAppStore(
+  const sceneGraph = useAppStore((s) =>
+    isSceneGraphLike(s.creativeFields.scene_graph)
+      ? (s.creativeFields.scene_graph as SceneGraph)
+      : undefined,
+  );
+  const { selectedNodeId, setSelectedNodeId } = useStructureStore(
     useShallow((s) => ({
-      sceneGraph: isSceneGraphLike(s.creativeFields.scene_graph)
-        ? (s.creativeFields.scene_graph as SceneGraph)
-        : undefined,
       selectedNodeId: s.selectedNodeId,
       setSelectedNodeId: s.setSelectedNodeId,
     })),
@@ -131,7 +136,7 @@ export function SceneDetailPane() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (useModalStackStore.getState().hasAnyModal() || hasActiveBlockingModal()) return;
-      if (useAppStore.getState().selectedNodeId === null) return;
+      if (useStructureStore.getState().selectedNodeId === null) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest(ESC_IGNORE_SELECTOR)) return;
       setSelectedNodeId(null);
@@ -146,7 +151,7 @@ export function SceneDetailPane() {
         if (target.closest('[data-skeleton="workbench"]')) regionRef.current = 'workbench';
         else if (target.closest('[data-skeleton="causal"]')) regionRef.current = 'causal';
       }
-      if (useAppStore.getState().selectedNodeId === null) return;
+      if (useStructureStore.getState().selectedNodeId === null) return;
       if (isBlankCanvasTarget(target)) setSelectedNodeId(null);
     };
     window.addEventListener('keydown', onKey);
@@ -723,7 +728,7 @@ const SceneDetailPaneView = forwardRef<HTMLElement, ViewProps>(function SceneDet
 // ── store selector ──
 
 function useShallowSelect() {
-  return useAppStore(
+  const app = useAppStore(
     useShallow((s) => ({
       sceneGraph: isSceneGraphLike(s.creativeFields.scene_graph)
         ? (s.creativeFields.scene_graph as SceneGraph)
@@ -732,24 +737,37 @@ function useShallowSelect() {
       episodeOutlines: s.creativeFields.episode_outlines as EpisodeOutline[] | undefined,
       rawAssetCards: s.creativeFields.asset_cards,
       rawPromiseRegistry: s.creativeFields.promise_registry,
-      setSelectedNodeId: s.setSelectedNodeId,
       sendAgentMessage: s.sendAgentMessage,
       resolvedLocale: s.resolvedLocale,
-      drawerTitleFocus: s.drawerTitleFocus,
-      setDrawerTitleFocus: s.setDrawerTitleFocus,
       agentRunActive: isProjectRunActive(s),
-      validationOverlayOn: s.overlayToggles.validation,
-      setOverlayToggles: s.setOverlayToggles,
       novelChapters: s.novelChapters,
       currentProject: s.currentProject,
-      atlasSnapshot: s.atlasSnapshot,
-      atlasContinuityIssues: s.atlasContinuityIssues,
       focusWorldMap: s.focusWorldMap,
-      worldSimDashboard: s.worldSimDashboard,
       setProjectTreeOpen: s.setProjectTreeOpen,
       setActiveSidebarPanel: s.setActiveSidebarPanel,
+    })),
+  );
+  const structure = useStructureStore(
+    useShallow((s) => ({
+      setSelectedNodeId: s.setSelectedNodeId,
+      drawerTitleFocus: s.drawerTitleFocus,
+      setDrawerTitleFocus: s.setDrawerTitleFocus,
+      validationOverlayOn: s.overlayToggles.validation,
+      setOverlayToggles: s.setOverlayToggles,
+    })),
+  );
+  const atlas = useAtlasEcosystemStore(
+    useShallow((s) => ({
+      atlasSnapshot: s.atlasSnapshot,
+      atlasContinuityIssues: s.atlasContinuityIssues,
+    })),
+  );
+  const world = useWorldStateStore(
+    useShallow((s) => ({
+      worldSimDashboard: s.worldSimDashboard,
       setWorldActiveTab: s.setWorldActiveTab,
       loadWorldSimDashboard: s.loadWorldSimDashboard,
     })),
   );
+  return { ...app, ...structure, ...atlas, ...world };
 }

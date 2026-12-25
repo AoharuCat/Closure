@@ -23,6 +23,9 @@ import { isSceneGraphLike } from './layout';
 import { matchSceneVisualState } from './SceneVisualDirectorSection';
 import { formatVisualDirectorCandidateRationale } from '../editor/visualAssets/studio/visualDirectorI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { FluentIcon } from '../../shared/components/fluent';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
@@ -191,31 +194,28 @@ export function SceneCard({
   const emotionTint = emotionPoint ? deriveEmotionTint(emotionPoint) : undefined;
   const spatialValidationEnabled = useSpatialValidationEnabled();
   const undercurrentOverlayEnabled = useUndercurrentOverlayEnabled();
-  const {
-    sceneGraph,
-    rawAssetCards,
-    atlasSnapshot,
-    atlasContinuityIssues,
-    worldSimDashboard,
-    visualAssets,
-    visualDirectorPlan,
-    visualDirectorPolicy,
-    resolvedLocale,
-    isSandboxShowcase,
-  } = useAppStore(
+  const { sceneGraph, rawAssetCards, resolvedLocale, isSandboxShowcase } = useAppStore(
     useShallow((s) => ({
       sceneGraph: isSceneGraphLike(s.creativeFields.scene_graph)
         ? (s.creativeFields.scene_graph as SceneGraph)
         : undefined,
       rawAssetCards: s.creativeFields.asset_cards,
+      resolvedLocale: s.resolvedLocale,
+      isSandboxShowcase: isSandboxShowcaseMeta(s.currentProject),
+    })),
+  );
+  const { atlasSnapshot, atlasContinuityIssues } = useAtlasEcosystemStore(
+    useShallow((s) => ({
       atlasSnapshot: s.atlasSnapshot,
       atlasContinuityIssues: s.atlasContinuityIssues,
-      worldSimDashboard: s.worldSimDashboard,
+    })),
+  );
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
+  const { visualAssets, visualDirectorPlan, visualDirectorPolicy } = useVisualStudioStore(
+    useShallow((s) => ({
       visualAssets: s.visualAssets,
       visualDirectorPlan: s.visualDirectorPlan,
       visualDirectorPolicy: s.visualDirectorPolicy,
-      resolvedLocale: s.resolvedLocale,
-      isSandboxShowcase: isSandboxShowcaseMeta(s.currentProject),
     })),
   );
   const { t } = useI18n(resolvedLocale);

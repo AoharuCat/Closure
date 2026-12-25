@@ -25,6 +25,9 @@ import {
   Select,
 } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { randomUUID } from '../../shared/util/id';
 import { CANONICAL_SIX_STEP_KEYS, updateNormalizedSixSteps } from '../editor/outlinePanelModel';
@@ -282,14 +285,14 @@ export function StoryUnitsSection({
 }: StoryUnitsSectionProps) {
   const projectPath = useAppStore((s) => s.currentProject?.path ?? null);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
-  const visualDirectorPlan = useAppStore((s) => s.visualDirectorPlan);
-  const overrideUndercurrentItem = useAppStore((s) => s.overrideUndercurrentItem);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
+  const visualDirectorPlan = useVisualStudioStore((s) => s.visualDirectorPlan);
+  const overrideUndercurrentItem = useWorldStateStore((s) => s.overrideUndercurrentItem);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
   const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
   const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
-  const setWorldActiveTab = useAppStore((s) => s.setWorldActiveTab);
+  const setWorldActiveTab = useWorldStateStore((s) => s.setWorldActiveTab);
   const rawEpisodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
   const assetCards = useAppStore(
     (s) => s.creativeFields.asset_cards as ReadonlyArray<OutlineAssetCardLite> | undefined,

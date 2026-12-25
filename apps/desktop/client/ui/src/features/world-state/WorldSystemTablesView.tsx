@@ -15,6 +15,8 @@ import {
 } from '@closure/shared-contracts';
 import type { AtlasSnapshotLocationBinding } from '../../shared/api/atlasEcosystem';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import type { WorldMapFocusTarget } from '../../shared/store/panelsSlice';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -278,14 +280,7 @@ export function WorldSystemTablesView(props: {
     upsertWorldCustomTable,
     mutateWorldCustomTable,
     deleteWorldCustomTable,
-    currentProject,
-    resolvedLocale,
-    activePage,
-    assetCards,
-    creativeBrief,
-    atlasSnapshot,
-    focusWorldMap,
-  } = useAppStore(
+  } = useWorldStateStore(
     useShallow((s) => ({
       tables: s.worldCustomTables,
       radar: s.worldCustomTablesRadar,
@@ -308,15 +303,20 @@ export function WorldSystemTablesView(props: {
       upsertWorldCustomTable: s.upsertWorldCustomTable,
       mutateWorldCustomTable: s.mutateWorldCustomTable,
       deleteWorldCustomTable: s.deleteWorldCustomTable,
-      currentProject: s.currentProject,
-      resolvedLocale: s.resolvedLocale,
-      activePage: s.activePage,
-      assetCards: s.creativeFields.asset_cards,
-      creativeBrief: s.creativeFields.creative_brief as { genre_tags?: unknown } | undefined,
-      atlasSnapshot: s.atlasSnapshot,
-      focusWorldMap: s.focusWorldMap,
     })),
   );
+  const { currentProject, resolvedLocale, activePage, assetCards, creativeBrief, focusWorldMap } =
+    useAppStore(
+      useShallow((s) => ({
+        currentProject: s.currentProject,
+        resolvedLocale: s.resolvedLocale,
+        activePage: s.activePage,
+        assetCards: s.creativeFields.asset_cards,
+        creativeBrief: s.creativeFields.creative_brief as { genre_tags?: unknown } | undefined,
+        focusWorldMap: s.focusWorldMap,
+      })),
+    );
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const activeLocale = locale ?? resolvedLocale;
   const sandboxReadonly = isSandboxShowcase ?? isSandboxShowcaseMeta(currentProject);
   const projectGenreTags = useMemo(

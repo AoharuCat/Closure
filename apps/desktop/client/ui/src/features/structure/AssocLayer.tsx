@@ -4,6 +4,7 @@ import { outlineV2Schema, type SceneGraph } from '@closure/shared-contracts';
 import { episodeOutlineSchema } from '@closure/shared-contracts';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { isSceneGraphLike } from './layout';
 import {
   deriveWorkbenchLayout,
@@ -284,8 +285,7 @@ export function planPendingAggregation(
  * 测试与 EdgeLayer 移植复用（red-green 整条源色突兀即 #75 主诉现场）。
  */
 export type AssocPaint =
-  | { mode: 'solid' }
-  | { mode: 'gradient'; fromHue: number; toHue: number; gradientId: string };
+  { mode: 'solid' } | { mode: 'gradient'; fromHue: number; toHue: number; gradientId: string };
 
 /**
  * SVG defs id 构造。08-27 三轮 CR（blind V-F5 + edge V-7）三层防撞：
@@ -358,22 +358,17 @@ type AssocLink = AssocCandidate & {
  * `.structure-canvas` 的后代（closest 自定位坐标原点）。
  */
 export function AssocLayer() {
-  const {
-    sceneGraph,
-    episodes,
-    rawOutline,
-    selectedNodeId,
-    canvasZoom,
-    lineGroupingMode,
-    bandToggles,
-  } = useAppStore(
+  const { sceneGraph, episodes, rawOutline } = useAppStore(
     useShallow((s) => ({
       sceneGraph: isSceneGraphLike(s.creativeFields.scene_graph)
         ? (s.creativeFields.scene_graph as SceneGraph)
         : undefined,
       episodes: s.creativeFields.episode_outlines as EpisodeOutline[] | undefined,
-      // outline → phases id 序（卷键解析；unknown 原样取引用，memo 内 safeParse——同 NTP/CW）。
       rawOutline: s.creativeFields.outline,
+    })),
+  );
+  const { selectedNodeId, canvasZoom, lineGroupingMode, bandToggles } = useStructureStore(
+    useShallow((s) => ({
       selectedNodeId: s.selectedNodeId,
       canvasZoom: s.canvasZoom,
       lineGroupingMode: s.lineGroupingMode,

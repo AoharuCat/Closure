@@ -12,6 +12,7 @@ import { Badge, Button, FluentIcon, Tooltip } from '../../shared/components/flue
 import { useVisualHostHydration } from '../../shared/hooks/useVisualHostHydration';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
 import { studioMediaUrl } from '../editor/visualAssets/studio/studioMediaUrl';
 import { formatVisualDirectorCandidateRationale } from '../editor/visualAssets/studio/visualDirectorI18n';
 
@@ -97,19 +98,17 @@ function findDirectorCandidateForCard(
  */
 export function SettingVisualHeadAvatar({ card, projectPath }: SettingVisualHeadAvatarProps) {
   useVisualHostHydration({ projectPath: projectPath ?? null });
-  const {
-    resolvedLocale,
-    storeProjectPath,
-    visualAssets,
-    setVisualActiveStudioTab,
-    setActivePage,
-  } = useAppStore(
+  const { resolvedLocale, storeProjectPath, setActivePage } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       storeProjectPath: s.currentProject?.path,
+      setActivePage: s.setActivePage,
+    })),
+  );
+  const { visualAssets, setVisualActiveStudioTab } = useVisualStudioStore(
+    useShallow((s) => ({
       visualAssets: s.visualAssets,
       setVisualActiveStudioTab: s.setVisualActiveStudioTab,
-      setActivePage: s.setActivePage,
     })),
   );
 
@@ -167,26 +166,26 @@ export function SettingVisualMorphStrip({
   projectId,
 }: SettingVisualMorphStripProps) {
   useVisualHostHydration({ projectId: projectId ?? null, projectPath: projectPath ?? null });
-  const {
-    resolvedLocale,
-    storeProjectPath,
-    storeProjectId,
-    visualAssets,
-    visualDirectorPlan,
-    visualDirectorPolicy,
-    setVisualActiveStudioTab,
-    setActivePage,
-    dismissVisualDirectorCandidate,
-  } = useAppStore(
+  const { resolvedLocale, storeProjectPath, storeProjectId, setActivePage } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       storeProjectPath: s.currentProject?.path,
       storeProjectId: s.currentProject?.projectId,
+      setActivePage: s.setActivePage,
+    })),
+  );
+  const {
+    visualAssets,
+    visualDirectorPlan,
+    visualDirectorPolicy,
+    setVisualActiveStudioTab,
+    dismissVisualDirectorCandidate,
+  } = useVisualStudioStore(
+    useShallow((s) => ({
       visualAssets: s.visualAssets,
       visualDirectorPlan: s.visualDirectorPlan,
       visualDirectorPolicy: s.visualDirectorPolicy,
       setVisualActiveStudioTab: s.setVisualActiveStudioTab,
-      setActivePage: s.setActivePage,
       dismissVisualDirectorCandidate: s.dismissVisualDirectorCandidate,
     })),
   );

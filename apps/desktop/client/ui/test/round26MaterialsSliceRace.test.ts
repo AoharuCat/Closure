@@ -11,10 +11,11 @@ import type {
   MaterialUpdateNameResult,
 } from '@closure/shared-contracts';
 import {
-  createMaterialsSlice,
+  useMaterialsStore,
   type MaterialsImportFeedback,
-  type MaterialsSlice,
-} from '../src/shared/store/materialsSlice';
+  type MaterialsState as MaterialsSlice,
+} from '../src/shared/store/materialsStore';
+import { useAppStore } from '../src/shared/store/appStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 
 type TestStoreState = MaterialsSlice & {
@@ -86,11 +87,35 @@ function createTestStore(
     path: '/proj/A',
   },
 ): StoreApi<TestStoreState> {
-  return createStore<TestStoreState>()((set, get, api) => ({
-    currentProject: initialProject,
-    activePage: 'materials',
-    ...createMaterialsSlice(set, get, api),
-  }));
+  runProjectResets({
+    reason: 'switch',
+    previousProjectPath: null,
+    nextProjectPath: initialProject?.path ?? null,
+  });
+  useMaterialsStore.setState({ materialsScope: 'project' });
+  useAppStore.setState({ currentProject: initialProject as never, activePage: 'materials' });
+  const proxy: StoreApi<TestStoreState> = {
+    getState: () =>
+      ({
+        ...useMaterialsStore.getState(),
+        currentProject: useAppStore.getState().currentProject,
+        activePage: useAppStore.getState().activePage,
+      }) as TestStoreState,
+    getInitialState: () => proxy.getState(),
+    subscribe: (l) => useMaterialsStore.subscribe(l as never),
+    setState: (partial) => {
+      const obj = typeof partial === 'function' ? partial(proxy.getState()) : partial;
+      if (obj && typeof obj === 'object') {
+        const { currentProject, activePage, ...rest } = obj as Record<string, unknown>;
+        const appP: Record<string, unknown> = {};
+        if ('currentProject' in obj) appP.currentProject = currentProject;
+        if ('activePage' in obj) appP.activePage = activePage;
+        if (Object.keys(appP).length) useAppStore.setState(appP as never);
+        if (Object.keys(rest).length) useMaterialsStore.setState(rest as never);
+      }
+    },
+  };
+  return proxy;
 }
 
 async function flushMicrotasks(): Promise<void> {

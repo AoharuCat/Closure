@@ -3,6 +3,7 @@ import { LocationRegular } from '@fluentui/react-icons';
 import type { z } from 'zod';
 import type { outlinePhaseSchema, EpisodeOutline } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { OutlineFluentIcon } from '../editor/fluentOutlineIcons';
 import { RowMoveMenu } from '../editor/RowMoveMenu';
 import { episodeStatusCounts } from '../editor/outlinePanelModel';
@@ -66,7 +67,7 @@ export function PhaseCard({
   const assetCards = useAppStore(
     (s) => s.creativeFields.asset_cards as ReadonlyArray<OutlineAssetCardLite> | undefined,
   );
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
 
   const locationLabels = useMemo(() => {
     const rawRefs: string[] = [];

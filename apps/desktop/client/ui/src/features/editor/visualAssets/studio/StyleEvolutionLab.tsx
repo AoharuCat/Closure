@@ -21,6 +21,7 @@ import {
   type PromptCardItem,
 } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import {
   STORAGE_KEYS,
@@ -263,13 +264,13 @@ export function StyleEvolutionLab({
 }: StyleEvolutionLabProps) {
   const currentProject = useAppStore((s) => s.currentProject);
   const isReadOnly = isSandboxShowcaseMeta(currentProject);
-  const stylePacks = useAppStore((s) => s.visualStylePacks);
-  const exploreRound = useAppStore((s) => s.visualExploreRound);
-  const styleBusy = useAppStore((s) => s.visualStyleBusy);
-  const styleError = useAppStore((s) => s.visualStyleError);
-  const runVisualStyleExplore = useAppStore((s) => s.runVisualStyleExplore);
-  const reviewVisualStyleCandidate = useAppStore((s) => s.reviewVisualStyleCandidate);
-  const saveVisualStylePack = useAppStore((s) => s.saveVisualStylePack);
+  const stylePacks = useVisualStudioStore((s) => s.visualStylePacks);
+  const exploreRound = useVisualStudioStore((s) => s.visualExploreRound);
+  const styleBusy = useVisualStudioStore((s) => s.visualStyleBusy);
+  const styleError = useVisualStudioStore((s) => s.visualStyleError);
+  const runVisualStyleExplore = useVisualStudioStore((s) => s.runVisualStyleExplore);
+  const reviewVisualStyleCandidate = useVisualStudioStore((s) => s.reviewVisualStyleCandidate);
+  const saveVisualStylePack = useVisualStudioStore((s) => s.saveVisualStylePack);
 
   const defaultCards = useMemo(() => buildDefaultCards(t), [t]);
   const persistedInitial = useMemo(() => readPersistedEvolutionState(projectId), [projectId]);
@@ -548,7 +549,7 @@ export function StyleEvolutionLab({
         candidates: res.data.candidates,
         projectId,
       });
-      useAppStore.setState({ visualExploreRound: res.data });
+      useVisualStudioStore.setState({ visualExploreRound: res.data });
       setActiveCandidateIdx(0);
       setDecisions({});
       setStatusNotice(t('imageStudio.workbench.evolution.runBackcross'));

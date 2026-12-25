@@ -5,6 +5,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react';
+import type { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import {
   OUTCOME_TYPE_VOCAB,
   PACING_ROLE_VOCAB,
@@ -46,7 +47,7 @@ import {
 import { SceneDetailEnumField, SceneDetailSection } from './SceneDetailFields';
 
 type SpatialContinuityIssue = ReturnType<
-  typeof useAppStore.getState
+  typeof useAtlasEcosystemStore.getState
 >['atlasContinuityIssues'][number];
 type UndercurrentItem = ReturnType<typeof matchSceneUndercurrents>[number];
 type TwistAuditResult = ReturnType<typeof auditTwistFairness>;

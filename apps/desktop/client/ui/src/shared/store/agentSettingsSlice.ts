@@ -17,12 +17,8 @@ import {
 import { normalizeProjectPathForCompare, sameProjectPath } from './projectRunBusy';
 import { registerProjectReset } from './resetRegistry';
 import { storage } from './storage';
-import {
-  ContentModeSwitchConfirmationRequiredError,
-  initProjectContentModeViaIpc,
-  readExistingProjectWritingRules,
-  saveProjectWritingRules,
-} from '../../features/writing-rules/writingRulesApi';
+
+const loadWritingRulesApi = () => import('../../features/writing-rules/writingRulesApi');
 
 export const MAX_CUSTOM_LEADER_PERSONAS = 30;
 
@@ -836,6 +832,18 @@ export const createAgentSettingsSlice: StateCreator<
       const capturedProjectPath = get().currentProject?.path ?? null;
       const reqSeq = ++writingRulesLoadSeq;
       const existing = get().projectWritingRulesByPath[normKey];
+      const { readExistingProjectWritingRules } = await loadWritingRulesApi();
+      if (
+        reqSeq !== writingRulesLoadSeq ||
+        getProjectOpenEpoch() !== capturedOpenEpoch ||
+        !sameProjectPath(get().currentProject?.path ?? null, capturedProjectPath)
+      ) {
+        return (
+          get().projectWritingRulesByPath[normKey] ??
+          existing ??
+          createDefaultWritingRulesConfig({ bookDistributionProfile: 'public_serialized' })
+        );
+      }
       const loaded = await readExistingProjectWritingRules(projectPath);
       if (
         reqSeq !== writingRulesLoadSeq ||
@@ -886,6 +894,7 @@ export const createAgentSettingsSlice: StateCreator<
         projectWritingRulesByPath: { ...s.projectWritingRulesByPath, [normKey]: fallbackRules },
       }));
 
+      const { initProjectContentModeViaIpc } = await loadWritingRulesApi();
       const persisted = await initProjectContentModeViaIpc(projectPath, mode);
       if (persisted)
         set((s) => ({
@@ -1033,6 +1042,7 @@ export const createAgentSettingsSlice: StateCreator<
 
       try {
         writingRulesLoadSeq += 1;
+        const { saveProjectWritingRules } = await loadWritingRulesApi();
         const savedRules = await saveProjectWritingRules(projectPath, proposedRules, {
           ...options,
           previousRules: currentRules,
@@ -1047,6 +1057,7 @@ export const createAgentSettingsSlice: StateCreator<
           contentMode: contentModeFromProfile(savedRules.bookDistributionProfile),
         };
       } catch (err) {
+        const { ContentModeSwitchConfirmationRequiredError } = await loadWritingRulesApi();
         if (err instanceof ContentModeSwitchConfirmationRequiredError) {
           return {
             ok: false,

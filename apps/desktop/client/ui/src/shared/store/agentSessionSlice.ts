@@ -75,6 +75,7 @@ import {
 } from '../api/chatImages';
 import { ensureWorkbenchLocalSession } from '../api/workbench';
 import { randomUUID } from '../util/id';
+import { clearChapterReviewSession } from './domainActiveRunRegistry';
 import { registerProjectReset } from './resetRegistry';
 import { storage } from './storage';
 import { useToastStore } from './toastStore';
@@ -374,10 +375,10 @@ type Deps = AgentSessionSlice & {
   resolvedLocale?: string;
   /** 跨 slice 清理面（cancelAgent / deleteAgentSession 清对应会话的键控挂起卡）。 */
   clearSessionPending: (sessionId: string) => void;
-  clearPausedReviewFor: (sessionId: string) => void;
+  clearPausedReviewFor?: (sessionId: string) => void;
   clearPendingPatchFor: (sessionId: string) => void;
   /** 09-13 子3 W4：五审阅本地态键（reviewResuming/selection/intent 族）随会话消亡清理。 */
-  clearReviewLocalStateFor: (sessionId: string) => void;
+  clearReviewLocalStateFor?: (sessionId: string) => void;
 };
 
 export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSlice> = (
@@ -571,9 +572,12 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
 
   const cleanupAfterSessionDeletion = (deletedId: string): void => {
     get().clearSessionPending(deletedId);
-    get().clearPausedReviewFor(deletedId);
+    if (get().clearPausedReviewFor) get().clearPausedReviewFor!(deletedId);
     get().clearPendingPatchFor(deletedId);
-    get().clearReviewLocalStateFor(deletedId);
+    if (get().clearReviewLocalStateFor) get().clearReviewLocalStateFor!(deletedId);
+    if (!get().clearPausedReviewFor || !get().clearReviewLocalStateFor) {
+      clearChapterReviewSession(deletedId);
+    }
     sessionRunGeneration.delete(deletedId);
     abortingSessionPromises.delete(deletedId);
     convergingAbortSendSessions.delete(deletedId);

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Tab, TabList } from '../../shared/components/fluent';
-import type { DeepInquiryWorkbenchMode } from '../../shared/store/deepInquirySlice';
+import type { DeepInquiryWorkbenchMode } from '../../shared/store/deepInquiryStore';
 
 export interface DeepCreativeModeHeaderProps {
   mode: DeepInquiryWorkbenchMode;

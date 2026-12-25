@@ -26,6 +26,8 @@ import { atlasWorkspaceApi } from '../../shared/api/atlasWorkspace';
 import { cardSchemaApi, hasCardSchemaBridge } from '../../shared/api/cardSchema';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import { refreshProjectDocument } from '../../shared/store/projectSubscription';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import {
@@ -67,7 +69,7 @@ import { ensureSafeDeletePortalMounted, useSafeDeleteStore } from '../safe-delet
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { SettingFieldStatus } from './SettingFieldStatus';
 import { SettingTablesTabHost } from './SettingTablesTabHost';
-import type { SettingPageTab } from '../../shared/store/settingSlice';
+import type { SettingPageTab } from '../../shared/store/settingStore';
 import { dispatchDeepCreativeHandoff } from '../../shared/utils/deepCreativeEntryBridge';
 
 export function collectAdultCardCategoryIds(
@@ -188,12 +190,12 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   const locked = useAppStore((s) => s.fieldMetadata.asset_cards?.locked === true);
   const growthCurveLocked = useAppStore((s) => s.fieldMetadata.growth_curve?.locked === true);
   const cardRelations = useCardRelationsController(projectId);
-  const settingView = useAppStore((s) => s.settingView);
-  const worldCustomTablesCount = useAppStore((s) => s.worldCustomTables?.length ?? 0);
-  const selectSettingCard = useAppStore((s) => s.selectSettingCard);
-  const setSettingTab = useAppStore((s) => s.setSettingTab);
-  const setSettingTypeFilter = useAppStore((s) => s.setSettingTypeFilter);
-  const hydrateSettingViewState = useAppStore((s) => s.hydrateSettingViewState);
+  const settingView = useSettingStore((s) => s.settingView);
+  const worldCustomTablesCount = useWorldStateStore((s) => s.worldCustomTables?.length ?? 0);
+  const selectSettingCard = useSettingStore((s) => s.selectSettingCard);
+  const setSettingTab = useSettingStore((s) => s.setSettingTab);
+  const setSettingTypeFilter = useSettingStore((s) => s.setSettingTypeFilter);
+  const hydrateSettingViewState = useSettingStore((s) => s.hydrateSettingViewState);
 
   // Wave 7 M4 + Wave 10.2：项目级自定义卡片分类与 8 控件模板状态（优先从 cardSchemaApi 装入，纯单测无桥时本地回落）
   const [cardSchema, setCardSchema] = useState<CardSchemaSpec>(() => createEmptyCardSchemaSpec());
@@ -420,7 +422,7 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   /** CardForm 删除请求 → 桌面桥可用时统一走 Wave 7 SafeDeleteModal（含作者锁拦截/影响分析/回收站）；无桥纯单测回落全局确认框。 */
   const handleDeleteRequest = async () => {
     const current = useAppStore.getState();
-    const id = current.settingView.selectedCardId;
+    const id = useSettingStore.getState().settingView.selectedCardId;
     const capturedPath = current.currentProject?.path;
     const target = coerceAssetCards(current.creativeFields.asset_cards).find((c) => c.id === id);
     if (!id || !target || !capturedPath) return;
@@ -447,8 +449,8 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
               },
             }));
           }
-          if (fresh.settingView.selectedCardId === id) {
-            fresh.selectSettingCard(null);
+          if (useSettingStore.getState().settingView.selectedCardId === id) {
+            useSettingStore.getState().selectSettingCard(null);
           }
           void refreshProjectDocument(useAppStore, capturedPath, {
             hydrate: false,
@@ -564,12 +566,12 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
         }
       }
     }
-    fresh.selectSettingCard(null); // 显式清写（null=右列空态；CR-2 后失效 id 本就视同 null，删除流仍显式清写保持语义直白）
+    useSettingStore.getState().selectSettingCard(null); // 显式清写（null=右列空态；CR-2 后失效 id 本就视同 null，删除流仍显式清写保持语义直白）
   };
 
   const handleCopyLocation = async () => {
     const state = useAppStore.getState();
-    const id = state.settingView.selectedCardId;
+    const id = useSettingStore.getState().settingView.selectedCardId;
     const path = state.currentProject?.path;
     if (!id || !path) return;
     const newLocationId = randomUUID();
@@ -581,12 +583,12 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       })) &&
       useAppStore.getState().currentProject?.path === path
     ) {
-      useAppStore.getState().selectSettingCard(newLocationId);
+      useSettingStore.getState().selectSettingCard(newLocationId);
     }
   };
   const handleMergeLocation = async () => {
     const state = useAppStore.getState();
-    const oldId = state.settingView.selectedCardId,
+    const oldId = useSettingStore.getState().settingView.selectedCardId,
       path = state.currentProject?.path;
     if (!oldId || !mergeTarget || !path) return;
     const survivorId = mergeTarget;
@@ -601,7 +603,7 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       (await useAppStore.getState().authorLocationCard({ kind: 'merge', oldId, survivorId })) &&
       useAppStore.getState().currentProject?.path === path
     ) {
-      useAppStore.getState().selectSettingCard(survivorId);
+      useSettingStore.getState().selectSettingCard(survivorId);
       setMergeTarget(null);
     }
   };
@@ -620,8 +622,8 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
     el.scrollTo?.({ top: 0 });
   }, [selectedId, projectPath]);
 
-  const detailOpenPending = useAppStore((s) => s.settingDetailOpenPending);
-  const consumeSettingDetailOpenRequest = useAppStore((s) => s.consumeSettingDetailOpenRequest);
+  const detailOpenPending = useSettingStore((s) => s.settingDetailOpenPending);
+  const consumeSettingDetailOpenRequest = useSettingStore((s) => s.consumeSettingDetailOpenRequest);
   useEffect(() => {
     if (!detailOpenPending) return;
     consumeSettingDetailOpenRequest();

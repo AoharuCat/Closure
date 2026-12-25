@@ -18,6 +18,7 @@ import { CopyIconButton } from '../../shared/components/motion';
 import { presetHubApi } from '../../shared/api/presetHubApi';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeconStore } from '../../shared/store/deconStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { isShowcaseSandboxProjectLike } from '../../shared/store/deepInquiryRunActions';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -167,7 +168,7 @@ export function CraftPackDetail({ pack, onDeleted }: CraftPackDetailProps) {
                   appearance="secondary"
                   icon={<FluentIcon name="openInNew" />}
                   onClick={() => {
-                    useAppStore.getState().openDeconJob(deconJobId);
+                    useDeconStore.getState().openDeconJob(deconJobId);
                   }}
                   data-craft-pack-action="locate-decon-job"
                 >

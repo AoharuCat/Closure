@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { GlidingTextareaOverlay } from '../../shared/components/motion';
 import type { EscalateFindingsEntry } from '../../shared/store/chainTimeline';
@@ -28,25 +29,22 @@ import { synthesizeEscalateFeedback, synthesizePlanEscalateFeedback } from './re
 type EscalatePick = 'accept' | 'revise' | 'ignore';
 
 export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
-  const {
-    entry,
-    reviewResuming,
-    reviewAcceptFinal,
-    reviewContinue,
-    reviewRedo,
-    reviewAbort,
-    resolvedLocale,
-  } = useAppStore(
+  const { entry, resolvedLocale } = useAppStore(
     useShallow((s) => ({
       entry: s.escalateFindingsBySession[sessionId] as EscalateFindingsEntry | undefined,
-      reviewResuming: s.reviewResumingBySession[sessionId] === true,
-      reviewAcceptFinal: s.reviewAcceptFinal,
-      reviewContinue: s.reviewContinue,
-      reviewRedo: s.reviewRedo,
-      reviewAbort: s.reviewAbort,
       resolvedLocale: s.resolvedLocale,
     })),
   );
+  const { reviewResuming, reviewAcceptFinal, reviewContinue, reviewRedo, reviewAbort } =
+    useChapterReviewStore(
+      useShallow((s) => ({
+        reviewResuming: s.reviewResumingBySession[sessionId] === true,
+        reviewAcceptFinal: s.reviewAcceptFinal,
+        reviewContinue: s.reviewContinue,
+        reviewRedo: s.reviewRedo,
+        reviewAbort: s.reviewAbort,
+      })),
+    );
   const { t } = useI18n(resolvedLocale);
   const [picks, setPicks] = useState<Record<number, EscalatePick | undefined>>({});
   const [supplement, setSupplement] = useState('');

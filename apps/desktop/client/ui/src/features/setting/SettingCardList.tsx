@@ -35,7 +35,8 @@ import { PanelBody, PanelEmpty, PanelRow, PanelToolbar } from '../../shared/comp
 import { AnimatedMetric } from '../../shared/components/motion';
 import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/VirtualList';
 import { useAppStore } from '../../shared/store/appStore';
-import type { SettingTypeFilter } from '../../shared/store/settingSlice';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import type { SettingTypeFilter } from '../../shared/store/settingStore';
 import { SettingFluentIcon } from './settingIcons';
 
 const useAtlasPinStyles = makeStyles({
@@ -125,7 +126,7 @@ export function SettingCardList({
 }) {
   const listBodyRef = useRef<HTMLDivElement | null>(null);
   const atlasPinStyles = useAtlasPinStyles();
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const mappedLocationIds = useMemo(() => {
     const ids = new Set<string>();
     if (!atlasSnapshot?.hasAtlas) return ids;

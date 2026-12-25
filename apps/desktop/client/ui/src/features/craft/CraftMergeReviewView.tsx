@@ -26,6 +26,7 @@ import { Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
 import { PanelEmpty } from '../../shared/components/panel';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useCraftStore } from '../../shared/store/craftStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { getCraftCard } from '../../shared/api/craft';
 import { CRAFT_MEDIA_ORIGIN_TIER_BADGE, CraftMediaEvidenceBody } from './CraftMediaTeachingView';
@@ -56,10 +57,10 @@ function ClaimList({
 export function CraftMergeReviewView({ reviewId }: { reviewId: string }) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
-  const reviews = useAppStore((s) => s.craftMergeReviews);
-  const terms = useAppStore((s) => s.craftTerms);
-  const resolveCraftMergeReview = useAppStore((s) => s.resolveCraftMergeReview);
-  const closeCraftMergeReview = useAppStore((s) => s.closeCraftMergeReview);
+  const reviews = useCraftStore((s) => s.craftMergeReviews);
+  const terms = useCraftStore((s) => s.craftTerms);
+  const resolveCraftMergeReview = useCraftStore((s) => s.resolveCraftMergeReview);
+  const closeCraftMergeReview = useCraftStore((s) => s.closeCraftMergeReview);
   const showToast = useToastStore((s) => s.showToast);
   const [existingCard, setExistingCard] = useState<CraftCard | null>(null);
   const [existingError, setExistingError] = useState<string | null>(null);

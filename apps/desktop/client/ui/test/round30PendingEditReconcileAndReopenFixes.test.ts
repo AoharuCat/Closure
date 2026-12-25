@@ -9,6 +9,9 @@ import { AppConfirmDialog } from '../src/shared/components/shells';
 import { StudioDictionarySettingsPage } from '../src/shared/components/settings/StudioDictionarySettingsPage';
 import { useToolEvents } from '../src/shared/hooks/useToolEvents';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useMaterialsStore } from '../src/shared/store/materialsStore';
+import { useCraftStore } from '../src/shared/store/craftStore';
+import { useDeconStore } from '../src/shared/store/deconStore';
 import { registerEditorContentFlush } from '../src/shared/store/editorContentFlush';
 import {
   coordinatePendingEdit,
@@ -599,11 +602,9 @@ describe('Round 30 (P1C26) UI 非视觉状态机与同步竞态修复', () => {
         });
 
         // 注入残留业务缓存与未解 pendingEdit 失败
-        useAppStore.setState({
-          materialsList: [{ materialId: 'mat-stale' }],
-          craftCards: [{ cardId: 'craft-stale' }],
-          deconJobs: [{ jobId: 'decon-stale' }],
-        } as never);
+        useMaterialsStore.setState({ materialsList: [{ materialId: 'mat-stale' }] as never });
+        useCraftStore.setState({ craftCards: [{ cardId: 'craft-stale' }] as never });
+        useDeconStore.setState({ deconJobs: [{ jobId: 'decon-stale' }] as never });
         await expect(
           coordinatePendingEdit({
             key: 'draw-variant:chapters/stale.md',
@@ -634,9 +635,9 @@ describe('Round 30 (P1C26) UI 非视觉状态机与同步竞态修复', () => {
 
         expect(resetSpy).toHaveBeenCalledTimes(1);
         expect(useAppStore.getState().projectOpenEpoch).toBeGreaterThan(epochBefore);
-        expect(useAppStore.getState().materialsList).toEqual([]);
-        expect(useAppStore.getState().craftCards).toEqual([]);
-        expect(useAppStore.getState().deconJobs).toEqual([]);
+        expect(useMaterialsStore.getState().materialsList).toEqual([]);
+        expect(useCraftStore.getState().craftCards).toEqual([]);
+        expect(useDeconStore.getState().deconJobs).toEqual([]);
         expect(hasPendingEdits()).toBe(false);
         expect(useAppStore.getState().creativeFields.outline).toEqual({ title: 'Outline v2' });
       } finally {
@@ -688,10 +689,10 @@ describe('Round 30 (P1C26) UI 非视觉状态机与同步竞态修复', () => {
           activePage: 'materials',
           mainView: 'files',
           activeSidebarPanel: 'timeline',
-          materialsList: [{ materialId: 'old-branch-mat' }],
-          craftCards: [{ cardId: 'old-branch-craft' }],
-          deconJobs: [{ jobId: 'old-branch-decon' }],
         } as never);
+        useMaterialsStore.setState({ materialsList: [{ materialId: 'old-branch-mat' }] as never });
+        useCraftStore.setState({ craftCards: [{ cardId: 'old-branch-craft' }] as never });
+        useDeconStore.setState({ deconJobs: [{ jobId: 'old-branch-decon' }] as never });
         await expect(
           coordinatePendingEdit({
             key: 'draw-variant:chapters/ch1.md',
@@ -710,9 +711,9 @@ describe('Round 30 (P1C26) UI 非视觉状态机与同步竞态修复', () => {
 
         // 1. 触发一次 runProjectResets() 清空旧分支业务缓存与 pendingEdit 失败
         expect(resetSpy).toHaveBeenCalledTimes(1);
-        expect(useAppStore.getState().materialsList).toEqual([]);
-        expect(useAppStore.getState().craftCards).toEqual([]);
-        expect(useAppStore.getState().deconJobs).toEqual([]);
+        expect(useMaterialsStore.getState().materialsList).toEqual([]);
+        expect(useCraftStore.getState().craftCards).toEqual([]);
+        expect(useDeconStore.getState().deconJobs).toEqual([]);
         expect(hasPendingEdits()).toBe(false);
 
         // 2. 递增 projectOpenEpoch（驱动 App.tsx 可见页边沿重载）与 projectWorktreeRevision
@@ -1069,7 +1070,6 @@ describe('Round 30 (P1C26) UI 非视觉状态机与同步竞态修复', () => {
       });
       expect(screen.queryByText(/visualSettings\.codexSourceToggledNotice/)).toBeNull();
       expect(screen.getByTestId('codex-source-toggle-src-1')).toBeChecked();
-
       // remove 返回 { removed: false, removedEntries: 0 } -> 不移除列表项、不弹成功提示、展示错误提示
       fireEvent.click(screen.getByTestId('codex-source-remove-src-1'));
       await waitFor(() => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { VisualAssetRecord, VisualProviderEngine } from '@closure/shared-contracts';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { studioMediaUrl } from './studioMediaUrl';
 import { resolveProjectAllowedRail } from './visualStudioWave6Helpers';
 import {
@@ -44,14 +45,16 @@ export function useComposerEvolutionFlow({
   onNotice,
   t,
 }: UseComposerEvolutionFlowInput) {
-  const visualAssets = useAppStore((s) => s.visualAssets);
-  const storeGraph = useAppStore((s) => s.visualEvolutionGraph);
-  const storeActiveNodeId = useAppStore((s) => s.visualActiveEvolutionNodeId);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets);
+  const storeGraph = useVisualStudioStore((s) => s.visualEvolutionGraph);
+  const storeActiveNodeId = useVisualStudioStore((s) => s.visualActiveEvolutionNodeId);
   const writingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
-  const authoritativeAllowAdult = useAppStore((s) => s.visualAuthoritativeAllowAdult);
-  const refreshVisualAssets = useAppStore((s) => s.refreshVisualAssets);
-  const refreshVisualEvolutionGraph = useAppStore((s) => s.refreshVisualEvolutionGraph);
-  const setVisualActiveEvolutionNodeId = useAppStore((s) => s.setVisualActiveEvolutionNodeId);
+  const authoritativeAllowAdult = useVisualStudioStore((s) => s.visualAuthoritativeAllowAdult);
+  const refreshVisualAssets = useVisualStudioStore((s) => s.refreshVisualAssets);
+  const refreshVisualEvolutionGraph = useVisualStudioStore((s) => s.refreshVisualEvolutionGraph);
+  const setVisualActiveEvolutionNodeId = useVisualStudioStore(
+    (s) => s.setVisualActiveEvolutionNodeId,
+  );
 
   const [localActiveNodeId, setLocalActiveNodeId] = useState<string | null>(storeActiveNodeId);
   const [branchCanvasOpen, setBranchCanvasOpen] = useState(false);

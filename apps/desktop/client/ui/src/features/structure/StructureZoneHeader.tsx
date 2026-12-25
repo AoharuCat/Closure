@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
-import type { StructureZone } from '../../shared/store/structureSlice';
+import { useStructureStore } from '../../shared/store/structureStore';
+import type { StructureZone } from '../../shared/store/structureStore';
 
 /**
  * 轻量非折叠区头标签（反叠层重构）：不再渲染裸 `<button class="structure-zone-toggle">`
@@ -24,7 +25,7 @@ export function StructureZoneHeader({
   extra,
   className,
 }: StructureZoneHeaderProps) {
-  const collapsed = useAppStore((s) => s.structureZonesCollapsed[zone]);
+  const collapsed = useStructureStore((s) => s.structureZonesCollapsed[zone]);
 
   return (
     <h3

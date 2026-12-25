@@ -21,6 +21,7 @@ import { Button, FluentIcon } from '../../shared/components/fluent';
 import { AlertBanner, InlineNotice, StatusIndicator } from '../../shared/components/feedback';
 import { CopyIconButton, GlidingStreamCaret, SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -908,7 +909,7 @@ function AgentMessageItemImpl({
       }
 
       if (parsed.type === 'closure-inquiry') {
-        useAppStore.getState().diRequestOpenWorkbench({
+        useDeepInquiryStore.getState().diRequestOpenWorkbench({
           mode: 'inquiry',
           runId: parsed.runId,
           ...(parsed.tab ? { tab: parsed.tab } : {}),

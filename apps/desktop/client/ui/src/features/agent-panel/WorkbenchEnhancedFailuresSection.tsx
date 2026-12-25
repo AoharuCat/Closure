@@ -13,7 +13,8 @@ import {
   type EnhancedGoalStripEntry,
 } from '../../shared/components/enhanced';
 import { useAppStore } from '../../shared/store/appStore';
-
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
+import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
 export interface EnhancedCapsuleTaskItem {
   key: string;
   group: 'waiting' | 'running';
@@ -42,8 +43,8 @@ export function buildEnhancedCapsuleTasks(
         goal.ref.operation.sessionId in (store.chainRunBySession ?? {})
           ? store.setSelectedChainSessionId
           : undefined,
-      showSourceUpdates: store.showSourceUpdates,
-      diRequestOpenWorkbench: store.diRequestOpenWorkbench,
+      showSourceUpdates: useSourceUpdatesStore.getState().showSourceUpdates,
+      diRequestOpenWorkbench: useDeepInquiryStore.getState().diRequestOpenWorkbench,
       switchAgentSession: store.switchAgentSession,
       agentSessionId: store.agentSessionId,
     });

@@ -28,6 +28,7 @@ import { useRetainedOpenValue } from '../../../../shared/hooks/useDialogExitLife
 import { AnimatedMetric, ContentTransition } from '../../../../shared/components/motion';
 import { visualStudioApi } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { SafeVisualImage } from './SafeVisualImage';
 import { studioMediaUrl } from './studioMediaUrl';
@@ -116,19 +117,21 @@ export function BatchQueueWorkspace({
   onSelectAssetForDetail,
   t,
 }: BatchQueueWorkspaceProps) {
-  const proposals = useAppStore((s) => s.visualProposals);
+  const proposals = useVisualStudioStore((s) => s.visualProposals);
   const isReadOnly = isSandboxShowcaseMeta(useAppStore((s) => s.currentProject));
-  const jobs = useAppStore((s) => s.visualJobs);
-  const visualAssets = useAppStore((s) => s.visualAssets);
-  const stylePacks = useAppStore((s) => s.visualStylePacks);
-  const queueError = useAppStore((s) => s.visualQueueError);
+  const jobs = useVisualStudioStore((s) => s.visualJobs);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets);
+  const stylePacks = useVisualStudioStore((s) => s.visualStylePacks);
+  const queueError = useVisualStudioStore((s) => s.visualQueueError);
   const writingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
-  const authoritativeAllowAdult = useAppStore((s) => s.visualAuthoritativeAllowAdult);
-  const refreshVisualOperationQueue = useAppStore((s) => s.refreshVisualOperationQueue);
-  const refreshVisualAssets = useAppStore((s) => s.refreshVisualAssets);
-  const controlVisualJob = useAppStore((s) => s.controlVisualJob);
-  const visualQueuePaused = useAppStore((s) => s.visualQueuePaused);
-  const refreshVisualQueueBatchStatus = useAppStore((s) => s.refreshVisualQueueBatchStatus);
+  const authoritativeAllowAdult = useVisualStudioStore((s) => s.visualAuthoritativeAllowAdult);
+  const refreshVisualOperationQueue = useVisualStudioStore((s) => s.refreshVisualOperationQueue);
+  const refreshVisualAssets = useVisualStudioStore((s) => s.refreshVisualAssets);
+  const controlVisualJob = useVisualStudioStore((s) => s.controlVisualJob);
+  const visualQueuePaused = useVisualStudioStore((s) => s.visualQueuePaused);
+  const refreshVisualQueueBatchStatus = useVisualStudioStore(
+    (s) => s.refreshVisualQueueBatchStatus,
+  );
   const allowedRail = useMemo(
     () => resolveProjectAllowedRail(writingRulesByPath, projectPath, authoritativeAllowAdult),
     [writingRulesByPath, projectPath, authoritativeAllowAdult],

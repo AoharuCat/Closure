@@ -28,6 +28,10 @@ import {
 import { SemanticCoverageAuditView } from './SemanticCoverageAuditView';
 import { DeepReadParserBadge } from './DeepReadParserBadge';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
+import { useMaterialsStore } from '../../../shared/store/materialsStore';
+import { useAtlasEcosystemStore } from '../../../shared/store/atlasEcosystemStore';
+import { useWorldStateStore } from '../../../shared/store/worldStateStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   Badge,
@@ -72,18 +76,11 @@ export function ScenarioLauncherSection({
     isSandboxShowcaseFlag,
     modelConfig,
     agentSessionId,
-    storeMaterialsList,
-    diCreateRun,
-    atlasSnapshot,
-    atlasSnapshotProjectPath,
-    refreshAtlasSnapshot,
     atlasHostTarget,
     clearAtlasHostTarget,
     rawAssetCards,
     rawGrowthCurve,
     rawCreativeBrief,
-    worldCustomTables,
-    worldSimDashboard,
   } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
@@ -96,16 +93,24 @@ export function ScenarioLauncherSection({
       ),
       modelConfig: s.modelConfig,
       agentSessionId: s.agentSessionId,
-      storeMaterialsList: s.materialsList,
-      diCreateRun: s.diCreateRun,
-      atlasSnapshot: s.atlasSnapshot,
-      atlasSnapshotProjectPath: s.atlasSnapshotProjectPath,
-      refreshAtlasSnapshot: s.refreshAtlasSnapshot,
       atlasHostTarget: s.atlasHostTarget,
       clearAtlasHostTarget: s.clearAtlasHostTarget,
       rawAssetCards: s.creativeFields.asset_cards,
       rawGrowthCurve: s.creativeFields.growth_curve,
       rawCreativeBrief: s.creativeFields.creative_brief as { genre_tags?: unknown } | undefined,
+    })),
+  );
+  const storeMaterialsList = useMaterialsStore((s) => s.materialsList);
+  const diCreateRun = useDeepInquiryStore((s) => s.diCreateRun);
+  const { atlasSnapshot, atlasSnapshotProjectPath, refreshAtlasSnapshot } = useAtlasEcosystemStore(
+    useShallow((s) => ({
+      atlasSnapshot: s.atlasSnapshot,
+      atlasSnapshotProjectPath: s.atlasSnapshotProjectPath,
+      refreshAtlasSnapshot: s.refreshAtlasSnapshot,
+    })),
+  );
+  const { worldCustomTables, worldSimDashboard } = useWorldStateStore(
+    useShallow((s) => ({
       worldCustomTables: s.worldCustomTables,
       worldSimDashboard: s.worldSimDashboard,
     })),

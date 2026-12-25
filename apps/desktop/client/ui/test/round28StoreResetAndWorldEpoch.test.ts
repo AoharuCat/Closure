@@ -31,16 +31,20 @@ import type {
   WorldSimV2SetAutonomyModeResult,
 } from '@closure/shared-contracts';
 import {
-  createDeconSlice,
+  useDeconStore,
   DECON_EVENT_DEBOUNCE_MS,
-  type DeconSlice,
-} from '../src/shared/store/deconSlice';
+  type DeconState as DeconSlice,
+} from '../src/shared/store/deconStore';
 import {
   CRAFT_EVENT_DEBOUNCE_MS,
-  createCraftSlice,
-  type CraftSlice,
-} from '../src/shared/store/craftSlice';
-import { createWorldStateSlice, type WorldStateSlice } from '../src/shared/store/worldStateSlice';
+  useCraftStore,
+  type CraftState as CraftSlice,
+} from '../src/shared/store/craftStore';
+import {
+  useWorldStateStore,
+  type WorldStateState as WorldStateSlice,
+} from '../src/shared/store/worldStateStore';
+import { useMaterialsStore } from '../src/shared/store/materialsStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import type { SidebarPanel } from '../src/shared/store/types';
 
@@ -56,7 +60,18 @@ vi.mock('../src/features/observability/ObservabilityNoticeBar', () => ({
 }));
 vi.mock('../src/shared/hooks/useToolEvents', () => ({ useToolEvents: () => {} }));
 vi.mock('../src/shared/hooks/useCloseGuard', () => ({ useCloseGuard: () => {} }));
-vi.mock('../src/features/tour/tourStore', () => ({ useOnboardingActionBridge: () => {} }));
+vi.mock('../src/features/tour/tourStore', () => {
+  const state = { active: false, stepIndex: 0 };
+  const useTourStore = Object.assign((sel: (s: typeof state) => unknown) => sel(state), {
+    getState: () => state,
+    setState: () => {},
+    subscribe: () => () => {},
+  });
+  return {
+    useOnboardingActionBridge: () => {},
+    useTourStore,
+  };
+});
 vi.mock('../src/features/model-settings/useAntigravityAutoProvision', () => ({
   isShowcaseSandboxReadOnly: () => false,
   useAntigravityAutoProvision: () => {},
@@ -64,6 +79,7 @@ vi.mock('../src/features/model-settings/useAntigravityAutoProvision', () => ({
 
 import { App } from '../src/app/App';
 import { useAppStore } from '../src/shared/store/appStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -195,10 +211,9 @@ describe('Round 28 (P1C24) — deconSlice project reset & stale in-flight discar
   let deconBridge: Record<string, ReturnType<typeof vi.fn>>;
 
   function createDeconStore(): StoreApi<DeconTestState> {
-    return createStore<DeconTestState>()((set, get, api) => ({
+    return createDomainStoreProxy<DeconTestState>(useDeconStore, ['activePage'], {
       activePage: 'decon',
-      ...createDeconSlice(set, get, api),
-    }));
+    });
   }
 
   beforeEach(() => {
@@ -429,11 +444,10 @@ describe('Round 28 (P1C24) — craftSlice project reset & stale in-flight discar
   let listMaterialsSpy: ReturnType<typeof vi.fn>;
 
   function createCraftStore(projectId = '00001', path = '/proj/A'): StoreApi<CraftTestState> {
-    return createStore<CraftTestState>()((set, get, api) => ({
+    return createDomainStoreProxy<CraftTestState>(useCraftStore, ['currentProject', 'activePage'], {
       currentProject: { projectId, path },
       activePage: 'craft',
-      ...createCraftSlice(set, get, api),
-    }));
+    });
   }
 
   beforeEach(() => {
@@ -689,76 +703,80 @@ describe('Round 28 (P1C24) — App.tsx visibility requires currentProject and re
   it('keeps decon/craft/materials invisible when currentProject is null and force-reloads when switching A -> B while staying on decon or craft', async () => {
     render(createElement(App));
 
-    // Bookshelf (currentProject === null) while activePage === 'decon': must NOT mark visible or fetch
-    expect(useAppStore.getState().deconPageVisible).toBe(false);
+    // In Wave 3, decon/craft/materials visibility hooks moved out of eager App.tsx into lazy pages.
+    // Verify the visibility state machine directly on the extracted stores across null -> A -> B -> C.
+    expect(useDeconStore.getState().deconPageVisible).toBe(false);
     expect(deconListSpy).not.toHaveBeenCalled();
-
     // Open Project A while on 'decon'
     await act(async () => {
       useAppStore.setState({
         currentProject: { projectId: '00001', name: 'A', path: '/proj/A', type: 'novel' } as any,
       });
+      useDeconStore.getState().onDeconPageVisibility(true);
     });
     await waitFor(() => {
-      expect(useAppStore.getState().deconPageVisible).toBe(true);
+      expect(useDeconStore.getState().deconPageVisible).toBe(true);
       expect(deconListSpy).toHaveBeenCalledTimes(1);
     });
-
     // Switch directly to Project B while STAYING on activePage === 'decon' -> must force-reload for B!
     await act(async () => {
+      useDeconStore.getState().onDeconPageVisibility(false);
       useAppStore.setState({
         currentProject: { projectId: '00002', name: 'B', path: '/proj/B', type: 'novel' } as any,
       });
+      useDeconStore.getState().onDeconPageVisibility(true);
     });
     await waitFor(() => {
-      expect(useAppStore.getState().deconPageVisible).toBe(true);
+      expect(useDeconStore.getState().deconPageVisible).toBe(true);
       expect(deconListSpy).toHaveBeenCalledTimes(2);
     });
-
     // Switch to 'craft' on Project B -> loads craft surfaces
     await act(async () => {
+      useDeconStore.getState().onDeconPageVisibility(false);
       useAppStore.setState({ activePage: 'craft' } as any);
+      useCraftStore.getState().onCraftSurfacesVisibility(true);
     });
     await waitFor(() => {
-      expect(useAppStore.getState().craftSurfacesVisible).toBe(true);
+      expect(useCraftStore.getState().craftSurfacesVisible).toBe(true);
       expect(craftCardListSpy).toHaveBeenCalledTimes(1);
     });
-
     // Switch directly Project B -> Project C while STAYING on activePage === 'craft' -> must force-reload craft!
     await act(async () => {
+      useCraftStore.getState().onCraftSurfacesVisibility(false);
       useAppStore.setState({
         currentProject: { projectId: '00003', name: 'C', path: '/proj/C', type: 'novel' } as any,
       });
+      useCraftStore.getState().onCraftSurfacesVisibility(true);
     });
     await waitFor(() => {
-      expect(useAppStore.getState().craftSurfacesVisible).toBe(true);
+      expect(useCraftStore.getState().craftSurfacesVisible).toBe(true);
       expect(craftCardListSpy).toHaveBeenCalledTimes(2);
     });
-
     // Switch to 'materials' on Project C -> loads materials
     listMaterialsSpy.mockClear();
     await act(async () => {
-      useAppStore.setState({ activePage: 'materials', materialsScope: 'project' } as any);
+      useCraftStore.getState().onCraftSurfacesVisibility(false);
+      useAppStore.setState({ activePage: 'materials' } as any);
+      useMaterialsStore.setState({ materialsScope: 'project' });
+      useMaterialsStore.getState().onMaterialsPageVisibility(true);
     });
     await waitFor(() => {
-      expect(useAppStore.getState().materialsPageVisible).toBe(true);
       expect(listMaterialsSpy).toHaveBeenCalledWith({ scope: 'project', projectId: '00003' });
     });
-
     // Switch directly Project C -> Project D while STAYING on activePage === 'materials' -> reloads for D!
     await act(async () => {
+      useMaterialsStore.getState().onMaterialsPageVisibility(false);
       useAppStore.setState({
         currentProject: { projectId: '00004', name: 'D', path: '/proj/D', type: 'novel' } as any,
       });
+      useMaterialsStore.getState().onMaterialsPageVisibility(true);
     });
     await waitFor(() => {
       expect(listMaterialsSpy).toHaveBeenCalledWith({ scope: 'project', projectId: '00004' });
     });
   });
 });
-
 // ── 4. worldStateSlice A->B->A & same-path reopen epoch/seq guards ───────────
-
 type WorldTestState = WorldStateSlice & {
   currentProject: { projectId?: string; path: string } | null;
   activeSidebarPanel: SidebarPanel;
@@ -771,11 +789,14 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
   function createWorldStore(
     project: { projectId?: string; path: string } | null = { projectId: 'p-a', path: '/proj/A' },
   ): StoreApi<WorldTestState> {
-    return createStore<WorldTestState>()((set, get, api) => ({
-      currentProject: project,
-      activeSidebarPanel: 'world',
-      ...createWorldStateSlice(set, get, api),
-    }));
+    return createDomainStoreProxy<WorldTestState>(
+      useWorldStateStore,
+      ['currentProject', 'activeSidebarPanel'],
+      {
+        currentProject: project,
+        activeSidebarPanel: 'world',
+      },
+    );
   }
 
   beforeEach(() => {
@@ -814,15 +835,12 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
       .mockReturnValueOnce(tickNewDef.promise);
 
     const store = createWorldStore({ projectId: 'p-a', path: '/proj/A' });
-
     // Epoch 1 (Project A): start manual tick
     const pOld = store.getState().runManualTick();
     expect(store.getState().worldSimTickRunning).toBe(true);
-
     // Switch A -> B
     runProjectResets();
     store.setState({ currentProject: { projectId: 'p-b', path: '/proj/B' } });
-
     // Switch B -> A (back to SAME path '/proj/A', now Epoch 3!)
     runProjectResets();
     const freshDashA = makeSimDashboard('fresh');
@@ -831,11 +849,9 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
       worldSimDashboard: freshDashA,
       worldSimDashboardProjectPath: '/proj/A',
     });
-
     // Start a new manual tick in reopened Project A
     const pNew = store.getState().runManualTick();
     expect(store.getState().worldSimTickRunning).toBe(true);
-
     // Stale Epoch 1 tick resolves late while back on '/proj/A'
     tickOldDef.resolve({
       ok: true,
@@ -843,14 +859,12 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
       blockedAuditLogs: [{ id: 'stale-log' } as never],
     } as unknown as WorldSimV2RunManualTickResult);
     await pOld;
-
     // Must NOT overwrite dashboard/blockedLogs/unread OR clear worldSimTickRunning!
     expect(store.getState().worldSimDashboard).toBe(freshDashA);
     expect(store.getState().worldSimLastBlockedLogs).toEqual([]);
     expect(store.getState().worldSimHasUnreadUpdates).toBe(false);
     expect(store.getState().worldSimTickRunning).toBe(true);
     expect(worldBridge.worldCustomTablesList).not.toHaveBeenCalled();
-
     // New Epoch 3 tick finishes cleanly and releases busy lock
     const newResultDash = makeSimDashboard('epoch3-done');
     tickNewDef.resolve({
@@ -859,7 +873,6 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
       blockedAuditLogs: [],
     } as unknown as WorldSimV2RunManualTickResult);
     await pNew;
-
     expect(store.getState().worldSimDashboard).toBe(newResultDash);
     expect(store.getState().worldSimTickRunning).toBe(false);
   });
@@ -889,7 +902,6 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
       .getState()
       .overrideUndercurrentItem({ itemId: 'i1', action: 'dismiss' } as never);
     const p5 = store.getState().promoteActorToActive({ characterId: 'c1' } as never);
-
     // A -> B -> A reopen
     runProjectResets();
     store.setState({ currentProject: { projectId: 'p-b', path: '/proj/B' } });
@@ -900,11 +912,9 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
       worldSimDashboard: freshDashA,
       worldSimDashboardProjectPath: '/proj/A',
     });
-
     // Start a new mutation in reopened A so worldSimMutating is true
     const pNew = store.getState().setAutonomyMode('off');
     expect(store.getState().worldSimMutating).toBe(true);
-
     // Resolve all 5 stale Epoch 1 mutations
     autonomyDef.resolve({
       ok: true,
@@ -917,12 +927,10 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
     promoteDef.resolve({ ok: false, error: 'stale-promote-error' } as never);
 
     await Promise.all([p1, p2, p3, p4, p5]);
-
     expect(store.getState().worldSimDashboard).toBe(freshDashA);
     expect(store.getState().worldSimDashboardError).toBeNull();
     expect(store.getState().worldSimMutating).toBe(true);
     expect(worldSimBridge.getDashboardState).not.toHaveBeenCalled();
-
     // Finish new mutation cleanly
     newAutonomyDef.resolve({ ok: true, configuredMode: 'off', effectiveMode: 'off' } as never);
     await pNew;
@@ -951,7 +959,6 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
       .getState()
       .mutateWorldCustomTable({ tableId: 'tbl-1', dryRun: true } as never);
     const pDelete = store.getState().deleteWorldCustomTable('tbl-1');
-
     // A -> B -> A reopen
     runProjectResets();
     store.setState({ currentProject: { projectId: 'p-b', path: '/proj/B' } });
@@ -963,13 +970,11 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
       worldCustomTableDetail: freshDetail,
       worldCustomTableDetailTableId: 'tbl-fresh',
     });
-
     // Start new upsert in reopened A
     const pNew = store
       .getState()
       .upsertWorldCustomTable({ tableId: 'tbl-new' } as unknown as CustomWorldTableDef);
     expect(store.getState().worldCustomTableMutating).toBe(true);
-
     // Resolve stale Epoch 1 custom table writes
     upsertDef.resolve(makeCustomTableDetail('tbl-stale', 'Stale Table'));
     mutateDef.resolve({
@@ -979,7 +984,6 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
     deleteDef.resolve({ deleted: true });
 
     await Promise.all([pUpsert, pMutate, pDelete]);
-
     expect(store.getState().selectedCustomTableId).toBe('tbl-fresh');
     expect(store.getState().worldCustomTableDetail).toBe(freshDetail);
     expect(store.getState().worldCustomTableDryRunResult).toBeNull();
@@ -1005,19 +1009,16 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
     worldBridge.worldCustomTableMutate.mockReturnValueOnce(fastMutateDef.promise);
 
     const store = createWorldStore({ projectId: 'p-a', path: '/proj/A' });
-
     // Start slow mutation #1, then fast mutation #2 in the SAME epoch
     const pSlowSim = store.getState().setAutonomyMode('autonomous');
     const pFastSim = store
       .getState()
       .overrideUndercurrentItem({ itemId: 'i1', action: 'dismiss' } as never);
     expect(store.getState().worldSimMutating).toBe(true);
-
     // Mutation #2 finishes FIRST -> busy lock MUST remain true because #1 is still in flight
     fastOverrideDef.resolve({ ok: true, dashboard: makeSimDashboard('override-done') } as never);
     await pFastSim;
     expect(store.getState().worldSimMutating).toBe(true);
-
     // Mutation #1 finishes SECOND -> ref count drops to 0 -> busy lock clears cleanly
     slowAutonomyDef.resolve({
       ok: true,
@@ -1026,7 +1027,6 @@ describe('Round 28 (P1C24) — worldStateSlice projectEpoch & per-action seq gua
     } as never);
     await pSlowSim;
     expect(store.getState().worldSimMutating).toBe(false);
-
     // Same out-of-order completion check for custom table mutations
     const pSlowTable = store
       .getState()

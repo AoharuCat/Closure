@@ -23,7 +23,7 @@ import {
   dropRecordKey,
   patchRunSummaryInState,
 } from './deepInquiryStateHelpers';
-import type { DeepInquiryBranchActionBusyKind, DeepInquirySlice } from './deepInquirySlice';
+import type { DeepInquiryBranchActionBusyKind, DeepInquiryStoreState } from './deepInquiryTypes';
 
 type SandboxCheckProject = {
   path: string;
@@ -39,12 +39,14 @@ export function isShowcaseSandboxProjectLike(
 }
 
 export interface DeepInquiryRunActionsHost {
-  get: () => DeepInquirySlice & {
+  get: () => DeepInquiryStoreState & {
     currentProject?: SandboxCheckProject | null;
     resolvedLocale?: string;
   };
   set: (
-    partial: Partial<DeepInquirySlice> | ((state: DeepInquirySlice) => Partial<DeepInquirySlice>),
+    partial:
+      | Partial<DeepInquiryStoreState>
+      | ((state: DeepInquiryStoreState) => Partial<DeepInquiryStoreState>),
   ) => void;
   resolveProjectPath: (explicit?: string) => string | null;
   getProjectEpoch: () => number;
@@ -101,10 +103,10 @@ function patchBranchMetadata(
 }
 
 function patchRunBranchInState(
-  state: DeepInquirySlice,
+  state: DeepInquiryStoreState,
   runId: string,
   patch: Partial<DeepInquiryBranchMetadata>,
-): Pick<DeepInquirySlice, 'diRuns' | 'diCurrentDetail' | 'diDetailByRunId'> {
+): Pick<DeepInquiryStoreState, 'diRuns' | 'diCurrentDetail' | 'diDetailByRunId'> {
   const diRuns = state.diRuns.map((run) =>
     run.runId === runId
       ? { ...run, branchMetadata: patchBranchMetadata(run.branchMetadata, patch) }
@@ -182,7 +184,7 @@ export function resetDeepInquiryBranchSeqTracking(): void {
 export function createDeepInquiryRunActions(
   host: DeepInquiryRunActionsHost,
 ): Pick<
-  DeepInquirySlice,
+  DeepInquiryStoreState,
   | 'diArchiveRun'
   | 'diUnarchiveRun'
   | 'diDeleteRun'

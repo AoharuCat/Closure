@@ -12,12 +12,13 @@ import type {
   LintScanFullResult,
   ReExtractChapterResult,
 } from '@closure/shared-contracts';
-import { createLintSlice, type LintSlice } from '../src/shared/store/lintSlice';
+import { useLintStore, type LintState as LintSlice } from '../src/shared/store/lintStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 import {
   createChapterDerivationSlice,
   type ChapterDerivationSlice,
 } from '../src/shared/store/chapterDerivationSlice';
-import { createCraftSlice, type CraftSlice } from '../src/shared/store/craftSlice';
+import { useCraftStore, type CraftState as CraftSlice } from '../src/shared/store/craftStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { useToastStore } from '../src/shared/store/toastStore';
 
@@ -177,12 +178,15 @@ describe('Round 27 (P1C23) — lintSlice projectEpoch & scan/classify/apply seq 
   let reloadFileSpy: ReturnType<typeof vi.fn>;
 
   function createLintStore(initialPath: string | null = '/proj/A'): StoreApi<LintTestState> {
-    return createStore<LintTestState>()((set, get, api) => ({
-      currentProject: initialPath ? { path: initialPath } : null,
-      resolvedLocale: 'en-US',
-      reloadFile: reloadFileSpy,
-      ...createLintSlice(set, get, api),
-    }));
+    return createDomainStoreProxy<LintTestState>(
+      useLintStore,
+      ['currentProject', 'resolvedLocale', 'reloadFile'],
+      {
+        currentProject: initialPath ? { path: initialPath } : null,
+        resolvedLocale: 'en-US',
+        reloadFile: reloadFileSpy,
+      },
+    );
   }
 
   beforeEach(() => {
@@ -529,11 +533,10 @@ describe('Round 27 (P1C23) — craftSlice patchCraftCard & reviewCraftCard detai
   let reviewCardSpy: ReturnType<typeof vi.fn>;
 
   function createCraftStore(): StoreApi<CraftTestState> {
-    return createStore<CraftTestState>()((set, get, api) => ({
+    return createDomainStoreProxy<CraftTestState>(useCraftStore, ['currentProject', 'activePage'], {
       currentProject: { projectId: '00001', path: '/proj/A' },
       activePage: 'craft',
-      ...createCraftSlice(set, get, api),
-    }));
+    });
   }
 
   beforeEach(() => {
@@ -603,11 +606,9 @@ describe('Round 27 (P1C23) — craftSlice patchCraftCard & reviewCraftCard detai
     expect(store.getState().craftCardDetailId).toBe('card-B');
     expect(store.getState().craftCardDetail).toBe(cardB);
     expect(store.getState().craftCardDetailLoading).toBe(false);
-
     // Card-A review resolves AFTER card-B is already loaded -> must NOT pull craftCardDetail back to card-A
     reviewADef.resolve({ ok: true, card: makeCraftCard('card-A', { status: 'verified' }) });
     await pReviewA;
-
     expect(store.getState().craftCardDetailId).toBe('card-B');
     expect(store.getState().craftCardDetail).toBe(cardB);
     expect(listCardsSpy).toHaveBeenCalled();
@@ -634,7 +635,6 @@ describe('Round 27 (P1C23) — craftSlice patchCraftCard & reviewCraftCard detai
     patchDef.resolve({ ok: true, card: makeCraftCard('card-A', { title: 'Patched A' }) });
     reviewDef.resolve({ ok: true, card: makeCraftCard('card-A', { status: 'verified' }) });
     await Promise.all([pPatch, pReview]);
-
     expect(store.getState().craftCardDetailId).toBeNull();
     expect(store.getState().craftCardDetail).toBeNull();
   });

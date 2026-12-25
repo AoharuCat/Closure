@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isSameCanonicalProjectPath } from '../store/canonicalProjectPath';
-import { registerProjectReset } from '../store/resetRegistry';
+import { registerDomainStoreReset, registerProjectReset } from '../store/resetRegistry';
 
 // Shared deduplicated document.visibilitychange listener (at most 1 DOM listener).
 type VisibilityListener = (visible: boolean) => void;
@@ -62,6 +62,7 @@ export interface ProjectEpochGuard {
 }
 
 export function createProjectEpochGuard(options?: {
+  domainId?: string;
   getProject?: () => ProjectIdentity | null | undefined;
   onReset?: () => void;
 }): ProjectEpochGuard {
@@ -92,10 +93,15 @@ export function createProjectEpochGuard(options?: {
   };
   if (options?.onReset) {
     const fn = options.onReset;
-    registerProjectReset(() => {
+    const handler = () => {
       invalidate();
       fn();
-    });
+    };
+    if (options.domainId) {
+      registerDomainStoreReset(options.domainId, handler);
+    } else {
+      registerProjectReset(handler);
+    }
   }
   return {
     get epoch() {

@@ -34,6 +34,7 @@ import { openExternalLink } from '../../api/usagePanel';
 import { showItemInFolder } from '../../api/assets';
 import { useAppStore } from '../../store/appStore';
 
+import { useVisualStudioStore } from '../../store/visualStudioStore';
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
 
 const DEFAULT_TOOL_DOWNLOAD_DRAFTS: Record<
@@ -296,13 +297,13 @@ export function OptionalVisualToolsSection({
     setPickingToolIds((prev) => new Set(prev).add(tool.toolId));
     onNotice(null);
     try {
-      const storePick = useAppStore.getState().pickVisualOptionalToolPath;
+      const storePick = useVisualStudioStore.getState().pickVisualOptionalToolPath;
       const input = clear ? { toolId: tool.toolId, clear: true as const } : { toolId: tool.toolId };
       let pickedResult: Awaited<ReturnType<typeof storePick>> = null;
       let errMessage: string | null = null;
       if (typeof storePick === 'function') {
         pickedResult = await storePick(input);
-        if (!pickedResult) errMessage = useAppStore.getState().visualProfileError;
+        if (!pickedResult) errMessage = useVisualStudioStore.getState().visualProfileError;
       } else {
         const res = await visualStudioApi.pickPublishToolPath(input);
         if (res.ok) pickedResult = res.data;

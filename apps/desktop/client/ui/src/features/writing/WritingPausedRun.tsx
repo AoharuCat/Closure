@@ -3,6 +3,10 @@ import { Button } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { PanelBody, PanelError, PanelHeader, PanelShell } from '../../shared/components/panel';
 import { useAppStore } from '../../shared/store/appStore';
+import {
+  metadataFromPausedSummary,
+  useChapterReviewStore,
+} from '../../shared/store/chapterReviewStore';
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { openManuscriptInspection, type ManuscriptInspectionFailure } from './manuscriptInspection';
@@ -13,7 +17,6 @@ import {
   currentChapterReviewUnavailableSchema,
 } from '@closure/shared-contracts';
 import { fetchAgentSession } from '../../shared/api/agent';
-import { metadataFromPausedSummary } from '../../shared/store/chapterReviewSlice';
 import {
   extractPlanEscalateFromSummary,
   projectEscalateFindingItems,
@@ -46,20 +49,26 @@ export function WritingPausedRun({
   suppressedByEnhancedGoal?: boolean;
 }) {
   const project = useAppStore((state) => state.currentProject);
-  const meta = useAppStore((state) => state.pausedReviewBySession[sessionId]);
+  const meta = useChapterReviewStore((state) => state.pausedReviewBySession[sessionId]);
   const escalateEntry = useAppStore((state) => state.escalateFindingsBySession?.[sessionId]);
   const hasPendingQuestion = useAppStore(
     (state) => (state.pendingQuestionsBySession?.[sessionId]?.length ?? 0) > 0,
   );
-  const resuming = useAppStore((state) => state.reviewResumingBySession[sessionId] === true);
-  const reviewSelection = useAppStore(
+  const resuming = useChapterReviewStore(
+    (state) => state.reviewResumingBySession[sessionId] === true,
+  );
+  const reviewSelection = useChapterReviewStore(
     (state) => state.reviewSelectionBySession?.[sessionId] ?? null,
   );
-  const compiledIntent = useAppStore((state) => state.compiledIntentBySession?.[sessionId]);
-  const intentCompiling = useAppStore(
+  const compiledIntent = useChapterReviewStore(
+    (state) => state.compiledIntentBySession?.[sessionId],
+  );
+  const intentCompiling = useChapterReviewStore(
     (state) => state.intentCompilingBySession?.[sessionId] === true,
   );
-  const intentCompileError = useAppStore((state) => state.intentCompileErrorBySession?.[sessionId]);
+  const intentCompileError = useChapterReviewStore(
+    (state) => state.intentCompileErrorBySession?.[sessionId],
+  );
   const locale = useAppStore((state) => state.resolvedLocale);
   const { t } = useI18n(locale);
   const [failure, setFailure] = useState<{
@@ -182,7 +191,7 @@ export function WritingPausedRun({
           setCheckpoint({ run, status: 'unavailable' });
           return;
         }
-        useAppStore.getState().setPausedReview(sessionId, {
+        useChapterReviewStore.getState().setPausedReview(sessionId, {
           ...metadataFromPausedSummary(parsed.data.summary),
           ...(normalizedChapterId ? { chapterId: normalizedChapterId } : {}),
         });
@@ -239,7 +248,7 @@ export function WritingPausedRun({
       alive.current &&
       state.currentProject === project &&
       state.chainRunBySession[sessionId] === run &&
-      state.pausedReviewBySession[sessionId] === meta
+      useChapterReviewStore.getState().pausedReviewBySession[sessionId] === meta
     );
   };
   const inspect = async () => {
@@ -276,14 +285,14 @@ export function WritingPausedRun({
   const resume = async () => {
     if (!current() || !available) return;
     setRetainedResume(undefined);
-    await useAppStore.getState().reviewContinue(sessionId);
+    await useChapterReviewStore.getState().reviewContinue(sessionId);
     // The existing action returns no receipt. An unchanged pause cannot be shown as a successful continuation.
     if (current()) setRetainedResume(meta);
   };
   const redoBriefPlan = async () => {
     if (!current() || !isBriefStage) return;
     setRetainedResume(undefined);
-    await useAppStore.getState().reviewRedo(briefFeedback.trim() || undefined, sessionId);
+    await useChapterReviewStore.getState().reviewRedo(briefFeedback.trim() || undefined, sessionId);
     if (current()) setRetainedResume(meta);
   };
   const canSelectCompileIntent = Boolean(
@@ -302,7 +311,7 @@ export function WritingPausedRun({
       !redoInstruction.trim()
     )
       return;
-    void useAppStore
+    void useChapterReviewStore
       .getState()
       .compileIntent(redoInstruction, sessionId, meta?.draftContent, reviewSelection);
   };
@@ -390,7 +399,7 @@ export function WritingPausedRun({
               bubbleMenu={false}
               onSelectionChange={(sel) => {
                 if (sel) {
-                  useAppStore.getState().setReviewSelection(sessionId, sel);
+                  useChapterReviewStore.getState().setReviewSelection(sessionId, sel);
                 }
               }}
             />
@@ -405,7 +414,7 @@ export function WritingPausedRun({
                 size="small"
                 disabled={intentCompiling || resuming}
                 onClick={() => {
-                  useAppStore.getState().setReviewSelection(sessionId, null);
+                  useChapterReviewStore.getState().setReviewSelection(sessionId, null);
                 }}
               >
                 {t('agent.clearSelection')}
@@ -476,7 +485,7 @@ export function WritingPausedRun({
                 data-testid="writing-paused-confirm-redo-btn"
                 disabled={resuming}
                 onClick={() => {
-                  void useAppStore.getState().confirmRedoWithIntent(sessionId);
+                  void useChapterReviewStore.getState().confirmRedoWithIntent(sessionId);
                 }}
               >
                 {t('agent.intentConfirmRedo')}
@@ -486,7 +495,7 @@ export function WritingPausedRun({
                 size="small"
                 disabled={resuming}
                 onClick={() => {
-                  useAppStore.getState().clearCompiledIntent(sessionId);
+                  useChapterReviewStore.getState().clearCompiledIntent(sessionId);
                 }}
               >
                 {t('agent.cancel')}
@@ -552,7 +561,7 @@ export function WritingPausedRun({
               size="small"
               disabled={resuming || reading}
               onClick={() => {
-                void useAppStore.getState().reviewAcceptFinal(undefined, sessionId);
+                void useChapterReviewStore.getState().reviewAcceptFinal(undefined, sessionId);
               }}
             >
               {t('agent.reviewAcceptFinal')}
@@ -576,7 +585,7 @@ export function WritingPausedRun({
               size="small"
               disabled={resuming || reading}
               onClick={() => {
-                void useAppStore.getState().reviewAbort(sessionId);
+                void useChapterReviewStore.getState().reviewAbort(sessionId);
               }}
             >
               {t('agent.reviewAbort')}
@@ -600,7 +609,7 @@ export function WritingPausedRun({
               size="small"
               disabled={resuming || reading}
               onClick={() => {
-                void useAppStore.getState().reviewContinue(sessionId);
+                void useChapterReviewStore.getState().reviewContinue(sessionId);
               }}
             >
               {t(resuming ? 'workbench.continuation.resuming' : 'workbench.continuation.resume')}

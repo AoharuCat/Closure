@@ -26,6 +26,7 @@ import { registerCloseSaveParticipant } from '../../shared/hooks/closeSavePartic
 import { useVisualHostHydration } from '../../shared/hooks/useVisualHostHydration';
 import { visualStudioApi, type PosterPackAvatarSlot } from '../../shared/api/visualStudioApi';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
 import { useToastStore } from '../../shared/store/toastStore';
 
 const GRAPH_LAYOUT_AUTOSAVE_DEBOUNCE_MS = 1200;
@@ -832,13 +833,13 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
     }
     return graphForCanvas(result, view, t);
   }, [dualActive, dualSnapshot, view, t, props.showObserverComparison, nodeIdByActorId, result]);
-  const { storeBookTitle, storeAssetCards, storeVisualAssets } = useAppStore(
+  const { storeBookTitle, storeAssetCards } = useAppStore(
     useShallow((s) => ({
       storeBookTitle: s.currentProject?.name,
       storeAssetCards: s.creativeFields.asset_cards,
-      storeVisualAssets: s.visualAssets,
     })),
   );
+  const storeVisualAssets = useVisualStudioStore((s) => s.visualAssets);
   const showToast = useToastStore((s) => s.showToast);
   useVisualHostHydration({ projectId: context.projectId, projectPath: props.mediaProjectPath });
   const [posterExporting, setPosterExporting] = useState(false);

@@ -1,5 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { getSessionProject } from '../../shared/store/agentEvents';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { StatusIndicator } from '../../shared/components/feedback';
@@ -22,7 +23,6 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
   const {
     chainRunBySession,
     projectPath,
-    pausedReviewBySession,
     novelChapters,
     setSelectedChainSessionId,
     resolvedLocale,
@@ -30,12 +30,12 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
     useShallow((s) => ({
       chainRunBySession: s.chainRunBySession,
       projectPath: s.currentProject?.path,
-      pausedReviewBySession: s.pausedReviewBySession,
       novelChapters: s.novelChapters,
       setSelectedChainSessionId: s.setSelectedChainSessionId,
       resolvedLocale: s.resolvedLocale,
     })),
   );
+  const pausedReviewBySession = useChapterReviewStore((s) => s.pausedReviewBySession);
   const { t } = useI18n(resolvedLocale);
 
   const chips = projectChainChips({

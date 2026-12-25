@@ -12,15 +12,16 @@ import { Button, FluentIcon, Select } from '../../shared/components/fluent';
 import { PanelLoading } from '../../shared/components/panel';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useCraftStore } from '../../shared/store/craftStore';
 import { useToastStore } from '../../shared/store/toastStore';
 
 export function CraftTermsView({ searchQuery = '' }: { searchQuery?: string } = {}) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
-  const terms = useAppStore((s) => s.craftTerms);
-  const termsLoading = useAppStore((s) => s.craftTermsLoading);
-  const approveCraftTerm = useAppStore((s) => s.approveCraftTerm);
-  const mergeCraftTerm = useAppStore((s) => s.mergeCraftTerm);
+  const terms = useCraftStore((s) => s.craftTerms);
+  const termsLoading = useCraftStore((s) => s.craftTermsLoading);
+  const approveCraftTerm = useCraftStore((s) => s.approveCraftTerm);
+  const mergeCraftTerm = useCraftStore((s) => s.mergeCraftTerm);
   const showToast = useToastStore((s) => s.showToast);
   /** 每个待并词目的归并目标选择（termId → target termId；空 = 未选）。 */
   const [mergeTargets, setMergeTargets] = useState<Record<string, string>>({});

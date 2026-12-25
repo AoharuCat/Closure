@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
   Button,
@@ -37,7 +39,11 @@ import {
 } from './ValidationOverlay';
 import { resolveEmotionCurve } from './EmotionOverlay';
 import { resolvePacingCurve } from './PacingOverlay';
-import { stepCanvasZoom, type StructureBandToggles } from '../../shared/store/structureSlice';
+import {
+  stepCanvasZoom,
+  type StructureBandToggles,
+  useStructureStore,
+} from '../../shared/store/structureStore';
 import { buildPromiseSceneFilter } from './promiseSceneFilter';
 import { samePlanSource, storyItems } from './storyTimeModel';
 import { undoAuthorTimeEdit } from './useAuthorTimeEdit';
@@ -112,39 +118,23 @@ export function StructureToolbar({
   const {
     canvasZoom,
     setCanvasZoom,
-    resolvedLocale,
     overlayToggles,
-    rawEmotionCurve,
-    rawPacingCurve,
     focusedLineId,
     setFocusedLineId,
-    currentProject,
-    committedPair,
-    rawAssetCards,
     lastAuthorTimeEdit,
-    sceneGraphWritePending,
-    sceneGraphSaveError,
     lineGroupingMode,
     setLineGroupingMode,
     bandToggles,
     toggleBand,
     setBandToggles,
-  } = useAppStore(
+  } = useStructureStore(
     useShallow((s) => ({
       canvasZoom: s.canvasZoom,
       setCanvasZoom: s.setCanvasZoom,
-      resolvedLocale: s.resolvedLocale,
       overlayToggles: s.overlayToggles,
-      rawEmotionCurve: s.creativeFields.emotion_curve,
-      rawPacingCurve: s.creativeFields.pacing_curve,
       focusedLineId: s.focusedLineId,
       setFocusedLineId: s.setFocusedLineId,
-      currentProject: s.currentProject,
-      committedPair: s.sceneGraphCommitted,
-      rawAssetCards: s.creativeFields.asset_cards,
       lastAuthorTimeEdit: s.lastAuthorTimeEdit,
-      sceneGraphWritePending: s.sceneGraphWritePending,
-      sceneGraphSaveError: s.sceneGraphSaveError,
       lineGroupingMode: s.lineGroupingMode,
       setLineGroupingMode: s.setLineGroupingMode,
       bandToggles: s.bandToggles,
@@ -152,11 +142,34 @@ export function StructureToolbar({
       setBandToggles: s.setBandToggles,
     })),
   );
+  const {
+    resolvedLocale,
+    rawEmotionCurve,
+    rawPacingCurve,
+    currentProject,
+    committedPair,
+    rawAssetCards,
+    sceneGraphWritePending,
+    sceneGraphSaveError,
+  } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      rawEmotionCurve: s.creativeFields.emotion_curve,
+      rawPacingCurve: s.creativeFields.pacing_curve,
+      currentProject: s.currentProject,
+      committedPair: s.sceneGraphCommitted,
+      rawAssetCards: s.creativeFields.asset_cards,
+      sceneGraphWritePending: s.sceneGraphWritePending,
+      sceneGraphSaveError: s.sceneGraphSaveError,
+    })),
+  );
   const { t } = useI18n(resolvedLocale);
-  const order = useAppStore((s) => s.structureOrder);
-  const setOrder = useAppStore((s) => s.setStructureOrder);
-  const refreshAtlasContinuityIssues = useAppStore((s) => s.refreshAtlasContinuityIssues);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
+  const order = useStructureStore((s) => s.structureOrder);
+  const setOrder = useStructureStore((s) => s.setStructureOrder);
+  const refreshAtlasContinuityIssues = useAtlasEcosystemStore(
+    (s) => s.refreshAtlasContinuityIssues,
+  );
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
   const spatialValidationEnabled = useSpatialValidationEnabled();
   const undercurrentOverlayEnabled = useUndercurrentOverlayEnabled();
   const foreshadowBridge = useForeshadowStructureBridge();
@@ -403,7 +416,9 @@ export function StructureToolbar({
             aria-label={t('structure.zoom.out')}
             title={t('structure.zoom.out')}
             style={{ minWidth: 28, minHeight: 28 }}
-            onClick={() => setCanvasZoom(stepCanvasZoom(useAppStore.getState().canvasZoom, -1))}
+            onClick={() =>
+              setCanvasZoom(stepCanvasZoom(useStructureStore.getState().canvasZoom, -1))
+            }
           >
             {'−'}
           </Button>
@@ -415,7 +430,7 @@ export function StructureToolbar({
             aria-label={t('structure.zoom.reset')}
             title={t('structure.zoom.reset')}
             style={{ minWidth: 48, minHeight: 28 }}
-            onClick={() => useAppStore.getState().resetCanvasZoom()}
+            onClick={() => useStructureStore.getState().resetCanvasZoom()}
           >
             {`${Math.round(canvasZoom * 100)}%`}
           </Button>
@@ -427,7 +442,9 @@ export function StructureToolbar({
             aria-label={t('structure.zoom.in')}
             title={t('structure.zoom.in')}
             style={{ minWidth: 28, minHeight: 28 }}
-            onClick={() => setCanvasZoom(stepCanvasZoom(useAppStore.getState().canvasZoom, 1))}
+            onClick={() =>
+              setCanvasZoom(stepCanvasZoom(useStructureStore.getState().canvasZoom, 1))
+            }
           >
             {'＋'}
           </Button>
@@ -522,7 +539,7 @@ export function StructureToolbar({
               if (nextUndercurrent && currentProject?.path) {
                 void loadWorldSimDashboard();
               }
-              useAppStore
+              useStructureStore
                 .getState()
                 .setOverlayToggles(
                   Object.fromEntries(OVERLAY_MENU_KEYS.map((k) => [k, next.has(k)])),

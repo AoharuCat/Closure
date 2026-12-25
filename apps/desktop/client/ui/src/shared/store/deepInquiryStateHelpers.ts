@@ -10,8 +10,8 @@ import type {
   DeepInquiryAwaitingBranchFocus,
   DeepInquiryDetailTabTarget,
   DeepInquiryLinkTab,
-  DeepInquirySlice,
-} from './deepInquirySlice';
+  DeepInquiryStoreState,
+} from './deepInquiryTypes';
 
 export function dropRecordKey<T>(record: Record<string, T>, key: string): Record<string, T> {
   if (!Object.prototype.hasOwnProperty.call(record, key)) return record;
@@ -102,12 +102,12 @@ export function pruneCompletedStreamingEntries(
 }
 
 export function buildArchivedRunStatePatch(
-  state: DeepInquirySlice,
+  state: DeepInquiryStoreState,
   runId: string,
   archivedRun: DeepInquiryRunSummary | undefined,
   nowMs: number,
   projectPath: string,
-): Partial<DeepInquirySlice> {
+): Partial<DeepInquiryStoreState> {
   const nextOpenRunIds = removeOpenTabId(state.diOpenRunIds, runId);
   writePersistedOpenTabs(projectPath, {
     runIds: nextOpenRunIds,
@@ -140,10 +140,10 @@ export function buildArchivedRunStatePatch(
 }
 
 export function buildDeletedRunStatePatch(
-  state: DeepInquirySlice,
+  state: DeepInquiryStoreState,
   runId: string,
   projectPath: string,
-): Partial<DeepInquirySlice> {
+): Partial<DeepInquiryStoreState> {
   const nextOpenRunIds = removeOpenTabId(state.diOpenRunIds, runId);
   writePersistedOpenTabs(projectPath, {
     runIds: nextOpenRunIds,
@@ -172,9 +172,9 @@ export function buildDeletedRunStatePatch(
 }
 
 export function patchRunSummaryInState(
-  state: DeepInquirySlice,
+  state: DeepInquiryStoreState,
   updatedRun: DeepInquiryRunSummary,
-): Pick<DeepInquirySlice, 'diRuns' | 'diDetailByRunId' | 'diCurrentDetail'> {
+): Pick<DeepInquiryStoreState, 'diRuns' | 'diDetailByRunId' | 'diCurrentDetail'> {
   const rid = updatedRun.runId;
   const cached = state.diDetailByRunId[rid];
   const nextCached = cached ? { ...cached, run: updatedRun } : undefined;
@@ -201,7 +201,7 @@ export function upsertReadingSessionSummary(
 }
 
 export function computeReadingStartDoneBusy(
-  state: Pick<DeepInquirySlice, 'diCurrentReadingId' | 'diReadingActionBusyBySessionId'>,
+  state: Pick<DeepInquiryStoreState, 'diCurrentReadingId' | 'diReadingActionBusyBySessionId'>,
   nextStarting: number,
 ): boolean {
   return Boolean(
@@ -212,10 +212,10 @@ export function computeReadingStartDoneBusy(
 }
 
 export function buildDeletedReadingStatePatch(
-  state: DeepInquirySlice,
+  state: DeepInquiryStoreState,
   sessionId: string,
   projectPath: string,
-): { patch: Partial<DeepInquirySlice>; nextReadingToOpen: string | null } {
+): { patch: Partial<DeepInquiryStoreState>; nextReadingToOpen: string | null } {
   const nextOpenReadingIds = removeOpenTabId(state.diOpenReadingIds, sessionId);
   writePersistedOpenTabs(projectPath, {
     runIds: state.diOpenRunIds,
@@ -254,11 +254,11 @@ export function buildDeletedReadingStatePatch(
 }
 
 export function buildClosedReadingTabPatch(
-  state: DeepInquirySlice,
+  state: DeepInquiryStoreState,
   sessionId: string,
   projectPath: string | null,
 ): {
-  patch: Partial<DeepInquirySlice>;
+  patch: Partial<DeepInquiryStoreState>;
   closingCurrent: boolean;
   nextReadingToOpen: string | null;
   nextRunToOpen: string | null;
@@ -310,13 +310,13 @@ export function buildClosedReadingTabPatch(
 }
 
 export function buildPromoteReadingNotePatch(
-  state: DeepInquirySlice,
+  state: DeepInquiryStoreState,
   promotedRun: DeepInquiryRunSummary,
   sessionId: string,
   turnId: string | undefined,
   projectPath: string,
   nextOpenRunIds: string[],
-): Partial<DeepInquirySlice> {
+): Partial<DeepInquiryStoreState> {
   writePersistedOpenTabs(projectPath, {
     runIds: nextOpenRunIds,
     readingIds: state.diOpenReadingIds,
@@ -469,11 +469,11 @@ export function applyDeepInquiryRetryEvent(
 
 export function syncCachedDetailsWithRunList(
   state: Pick<
-    DeepInquirySlice,
+    DeepInquiryStoreState,
     'diRuns' | 'diDetailByRunId' | 'diCurrentDetail' | 'diCurrentRunId'
   >,
   freshRuns: readonly DeepInquiryRunSummary[],
-): Pick<DeepInquirySlice, 'diDetailByRunId' | 'diCurrentDetail'> {
+): Pick<DeepInquiryStoreState, 'diDetailByRunId' | 'diCurrentDetail'> {
   const byId = new Map<string, DeepInquiryRunSummary>();
   for (const run of freshRuns) byId.set(run.runId, run);
   const nextDetailByRunId: Record<string, DeepInquiryDetailResult> = {};

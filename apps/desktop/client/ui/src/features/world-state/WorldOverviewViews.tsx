@@ -8,7 +8,7 @@ import {
   PanelLoading,
   PanelRow,
 } from '../../shared/components/panel';
-import { WORLD_AXES } from '../../shared/store/worldStateSlice';
+import { WORLD_AXES } from '../../shared/store/worldStateStore';
 import { useVirtualWindow } from '../../shared/components/VirtualList';
 import {
   AxisDots,
@@ -257,8 +257,7 @@ export function WorldTimeList(props: {
 // ── 「主体」分段（全高分组主体列表）──
 
 type SubjectListRow =
-  | { kind: 'head'; group: SubjectGroup }
-  | { kind: 'subject'; subject: WorldSubjectRow };
+  { kind: 'head'; group: SubjectGroup } | { kind: 'subject'; subject: WorldSubjectRow };
 
 export function WorldSubjectList(props: {
   overview: WorldOverview | null;

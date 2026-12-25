@@ -53,6 +53,8 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { AnimatedMetric, ContentTransition } from '../../shared/components/motion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
@@ -184,15 +186,15 @@ export function AssetsPanel() {
   const projectPath = useAppStore((s) => s.currentProject?.path);
   const projectId = useAppStore((s) => s.currentProject?.projectId);
   const isSandboxShowcase = useAppStore((s) => isSandboxShowcaseMeta(s.currentProject));
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
-  const atlasSnapshotProjectPath = useAppStore((s) => s.atlasSnapshotProjectPath);
-  const refreshAtlasSnapshot = useAppStore((s) => s.refreshAtlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
+  const atlasSnapshotProjectPath = useAtlasEcosystemStore((s) => s.atlasSnapshotProjectPath);
+  const refreshAtlasSnapshot = useAtlasEcosystemStore((s) => s.refreshAtlasSnapshot);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
   const navigateFromAtlas = useAppStore((s) => s.navigateFromAtlas);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const novelChapters = useAppStore((s) => s.novelChapters);
   const creativeFields = useAppStore((s) => s.creativeFields);
-  const blurShieldEnabled = useAppStore((s) => s.visualSafeBlurShieldEnabled);
+  const blurShieldEnabled = useVisualStudioStore((s) => s.visualSafeBlurShieldEnabled);
   const assetCards = useAppStore((s) => (s as { assetCards?: unknown }).assetCards);
   const requestConfirm = useConfirmStore((s) => s.requestConfirm);
   const showToast = useToastStore((s) => s.showToast);
@@ -274,7 +276,7 @@ export function AssetsPanel() {
       const allowedRail = resolveProjectAllowedRail(
         st.projectWritingRulesByPath,
         projectPath,
-        st.visualAuthoritativeAllowAdult,
+        useVisualStudioStore.getState().visualAuthoritativeAllowAdult,
       );
       const [registryRes, dbRecords] = await Promise.all([
         projectId

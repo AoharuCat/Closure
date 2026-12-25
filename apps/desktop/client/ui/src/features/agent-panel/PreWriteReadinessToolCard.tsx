@@ -3,6 +3,7 @@ import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
 import { AlertBanner } from '../../shared/components/feedback';
 import { requestConfirm } from '../../shared/components/shells';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeconStore } from '../../shared/store/deconStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import {
@@ -106,7 +107,7 @@ export function PreWriteReadinessToolCard({ metadata }: { metadata: unknown }) {
   const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
   const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
-  const setDeconWizardOpen = useAppStore((s) => s.setDeconWizardOpen);
+  const setDeconWizardOpen = useDeconStore((s) => s.setDeconWizardOpen);
   const sendAgentMessage = useAppStore((s) => s.sendAgentMessage);
   const { t } = useI18n(resolvedLocale);
 

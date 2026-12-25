@@ -4,6 +4,8 @@ import { Button } from '../../shared/components/fluent';
 import { AlertBanner } from '../../shared/components/feedback';
 import { SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
+import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
@@ -105,7 +107,7 @@ export function InterruptedWorkBanner({
   const recoverInterruptedWork = useAppStore((s) => s.recoverInterruptedWork);
   const dismissInterruptedBanner = useAppStore((s) => s.dismissInterruptedBanner);
   const switchAgentSession = useAppStore((s) => s.switchAgentSession);
-  const diRequestOpenWorkbench = useAppStore((s) => s.diRequestOpenWorkbench);
+  const diRequestOpenWorkbench = useDeepInquiryStore((s) => s.diRequestOpenWorkbench);
 
   const [expandedByProject, setExpandedByProject] = useState<Record<string, boolean>>({});
   const expanded = Boolean(projectKey && expandedByProject[projectKey]);
@@ -450,8 +452,9 @@ export function InterruptedWorkBanner({
                             : undefined,
                           setAgentPanelOpen: store.setAgentPanelOpen,
                           setSelectedChainSessionId: store.setSelectedChainSessionId,
-                          showSourceUpdates: store.showSourceUpdates,
-                          diRequestOpenWorkbench: store.diRequestOpenWorkbench,
+                          showSourceUpdates: useSourceUpdatesStore.getState().showSourceUpdates,
+                          diRequestOpenWorkbench:
+                            useDeepInquiryStore.getState().diRequestOpenWorkbench,
                           switchAgentSession: store.switchAgentSession,
                           agentSessionId: store.agentSessionId,
                         });

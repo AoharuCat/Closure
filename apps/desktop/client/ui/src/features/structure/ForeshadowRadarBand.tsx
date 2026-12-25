@@ -13,6 +13,8 @@ import {
 } from '../../shared/components/fluent';
 import { promiseWorkspaceApi } from '../../shared/api/promiseWorkspace';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -61,6 +63,12 @@ type ForeshadowRadarBandProps = {
  *   `[在对应章补喂草拍]` and inline cadence adjustment.
  */
 export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandProps) {
+  const { selectSettingCard, requestSettingDetailOpen } = useSettingStore(
+    useShallow((s) => ({
+      selectSettingCard: s.selectSettingCard,
+      requestSettingDetailOpen: s.requestSettingDetailOpen,
+    })),
+  );
   const {
     rawRegistry,
     rawEpisodes,
@@ -71,9 +79,6 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
     resolvedLocale,
     currentProject,
     updateField,
-    setStructureChapterFocus,
-    selectSettingCard,
-    requestSettingDetailOpen,
     setActivePage,
   } = useAppStore(
     useShallow((s) => ({
@@ -86,12 +91,10 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
       resolvedLocale: s.resolvedLocale,
       currentProject: s.currentProject,
       updateField: s.updateField,
-      setStructureChapterFocus: s.setStructureChapterFocus,
-      selectSettingCard: s.selectSettingCard,
-      requestSettingDetailOpen: s.requestSettingDetailOpen,
       setActivePage: s.setActivePage,
     })),
   );
+  const setStructureChapterFocus = useStructureStore((s) => s.setStructureChapterFocus);
   const { t } = useI18n(resolvedLocale);
   const foreshadowBridge = useForeshadowStructureBridge();
   const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);

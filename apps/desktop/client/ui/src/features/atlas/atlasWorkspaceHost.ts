@@ -5,6 +5,7 @@ import type {
 } from '@closure/shared-contracts/contracts/atlas-workspace';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useAppStore } from '../../shared/store/appStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import type { AtlasEditorPort, AtlasFilePort, AtlasReadingPort } from './ports';
 import type { ClosureDesktopApi } from '@closure/shared-contracts';
 
@@ -288,9 +289,10 @@ export function createAtlasWorkspaceHost(
         return;
       const cardId = object.locationId?.trim() || undefined;
       if (cardId) {
-        state.setSettingTab('cards');
-        state.selectSettingCard(cardId);
-        state.requestSettingDetailOpen();
+        const setting = useSettingStore.getState();
+        setting.setSettingTab('cards');
+        setting.selectSettingCard(cardId);
+        setting.requestSettingDetailOpen();
       }
       state.navigateFromAtlas(
         projectPath,

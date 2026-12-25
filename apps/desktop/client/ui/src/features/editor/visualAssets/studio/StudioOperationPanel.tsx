@@ -40,6 +40,8 @@ import {
 import { PanelBody, PanelEmpty, PanelShell } from '../../../../shared/components/panel';
 import { useDialogMotion } from '../../../../shared/components/settings/useDialogMotion';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
+import { useAtlasEcosystemStore } from '../../../../shared/store/atlasEcosystemStore';
 import { useToastStore } from '../../../../shared/store/toastStore';
 import { useModalStackRegistration } from '../../../../shared/store/modalStackStore';
 import { sameProjectPath } from '../../../../shared/store/projectRunBusy';
@@ -248,13 +250,13 @@ export function StudioOperationPanel(props: Props) {
     setPendingSubmission: props.setPendingSubmission,
   });
   const projectId = useAppStore((s) => s.currentProject?.projectId) ?? 'project-default';
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
-  const atlasSnapshotProjectPath = useAppStore((s) => s.atlasSnapshotProjectPath);
-  const refreshAtlasSnapshot = useAppStore((s) => s.refreshAtlasSnapshot);
-  const refreshVisualOperationQueue = useAppStore((s) => s.refreshVisualOperationQueue);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
+  const atlasSnapshotProjectPath = useAtlasEcosystemStore((s) => s.atlasSnapshotProjectPath);
+  const refreshAtlasSnapshot = useAtlasEcosystemStore((s) => s.refreshAtlasSnapshot);
+  const refreshVisualOperationQueue = useVisualStudioStore((s) => s.refreshVisualOperationQueue);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
   const assetCards = useAppStore((s) => s.creativeFields?.asset_cards);
-  const visualAssets = useAppStore((s) => s.visualAssets);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets);
   const showToast = useToastStore((s) => s.showToast);
   const [sourceId, setSourceId] = useState(studio.context?.sourceId ?? '');
   const [historyId, setHistoryId] = useState('');

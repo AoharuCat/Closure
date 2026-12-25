@@ -37,6 +37,9 @@ import {
 } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import type { AtlasWorkspaceHost } from './atlasWorkspaceHost';
 import { AtlasVisualBackdropStrip } from './AtlasVisualBackdropStrip';
 
@@ -282,14 +285,14 @@ export function AtlasOverviewTab({
   const { t } = useI18n(locale);
   const creativeFields = useAppStore((s) => s.creativeFields);
   const novelChapters = useAppStore((s) => s.novelChapters);
-  const worldCustomTables = useAppStore((s) => s.worldCustomTables);
-  const worldCustomTableDetail = useAppStore((s) => s.worldCustomTableDetail);
-  const worldOverview = useAppStore((s) => s.worldOverview);
+  const worldCustomTables = useWorldStateStore((s) => s.worldCustomTables);
+  const worldCustomTableDetail = useWorldStateStore((s) => s.worldCustomTableDetail);
+  const worldOverview = useWorldStateStore((s) => s.worldOverview);
   const navigateFromAtlas = useAppStore((s) => s.navigateFromAtlas);
   const selectChapter = useAppStore((s) => s.selectChapter);
-  const selectSettingCard = useAppStore((s) => s.selectSettingCard);
-  const setSettingTab = useAppStore((s) => s.setSettingTab);
-  const requestSettingDetailOpen = useAppStore((s) => s.requestSettingDetailOpen);
+  const selectSettingCard = useSettingStore((s) => s.selectSettingCard);
+  const setSettingTab = useSettingStore((s) => s.setSettingTab);
+  const requestSettingDetailOpen = useSettingStore((s) => s.requestSettingDetailOpen);
 
   const projectedObject = ownValue(projectedWorkspace.objects, object.objectId) ?? object;
   const isLocked = Boolean(object.locks?.length);
@@ -935,7 +938,7 @@ export function AtlasOverviewTab({
   };
 
   const handleJumpImageStudio = () => {
-    useAppStore.getState().setVisualActiveStudioTab('composer');
+    useVisualStudioStore.getState().setVisualActiveStudioTab('composer');
     navigateFromAtlas(
       projectPath,
       {

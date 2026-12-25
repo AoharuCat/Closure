@@ -28,6 +28,7 @@ import { outlineV2Schema, validateSceneGraph } from '@closure/shared-contracts';
 import { applyEpisodeActions, episodeOutlineSchema } from '@closure/shared-contracts';
 import { FluentIcon } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { setHoveredTimelineLineId, useHoveredTimelineLineId } from './nodeSharedState';
 import { isSceneGraphLike } from './layout';
@@ -210,48 +211,43 @@ type DeleteTarget = { kind: 'scene'; nodeId: string } | { kind: 'line'; lineId: 
  * 批 8.7 起随组件升页级 chrome 移出）。
  */
 export function NarrativeTimelinePanel() {
-  const selected = useAppStore(
+  const selectedApp = useAppStore(
     useShallow((s) => ({
-      // CR-001: shape-guard the store cast — partial/malformed scene_graph coerces
-      // to undefined here so the derivation never receives a graph it can't map over.
       sceneGraph: isSceneGraphLike(s.creativeFields.scene_graph)
         ? (s.creativeFields.scene_graph as SceneGraph)
         : undefined,
-      // 卷带 + 两区单源派生的 episode 数据源（unknown 原样取引用，derive 内防御）。
       rawEpisodes: s.creativeFields.episode_outlines as EpisodeOutline[] | undefined,
-      overlayToggles: s.overlayToggles,
-      setOverlayToggles: s.setOverlayToggles,
       resolvedLocale: s.resolvedLocale,
-      selectedNodeId: s.selectedNodeId,
-      setSelectedNodeId: s.setSelectedNodeId,
-      focusedLineId: s.focusedLineId,
-      setFocusedLineId: s.setFocusedLineId,
-      // Story 3.3 线 A：从 chat「在时间线修复」跳转传入的 issue targets（聚焦定位）。
-      focusIssueTargets: s.focusIssueTargets,
-      setFocusIssueTargets: s.setFocusIssueTargets,
-      // dogfood R2 批次 D2：agent 落盘新增节点高亮集（✦ 角标脉冲）。
-      highlightNodeIds: s.highlightNodeIds,
-      // dogfood R2 批次 A（SP-3）：线改名 inline 态。
-      editingLineId: s.editingLineId,
-      setEditingLineId: s.setEditingLineId,
-      // dogfood R2 批次 A（SP-1）：建场景/右键改名 → 抽屉聚焦标题的一次性旗标。
-      setDrawerTitleFocus: s.setDrawerTitleFocus,
-      // dogfood R2 批次 B（SP-4/SP-5）：曲线叠层 + 卷带数据源（unknown 原样取引用，
-      // memo 内 safeParse 归一——useShallow 只比引用，patch 落盘换引用才重算）。
       rawEmotionCurve: s.creativeFields.emotion_curve,
       rawPacingCurve: s.creativeFields.pacing_curve,
       rawOutline: s.creativeFields.outline,
       rawAssetCards: s.creativeFields.asset_cards,
       rawPromiseRegistry: s.creativeFields.promise_registry,
       rawCreativeBrief: s.creativeFields.creative_brief,
-      lineGroupingMode: s.lineGroupingMode,
-      bandToggles: s.bandToggles,
-      structureChapterFocus: s.structureChapterFocus,
-      // CR 组 5：空白右键的屏坐标 → 自然量纲归一因子（colIndexAtX 查表是自然 px）。
-      canvasZoom: s.canvasZoom,
       isSandboxShowcase: isSandboxShowcaseMeta(s.currentProject),
     })),
   );
+  const selectedStructure = useStructureStore(
+    useShallow((s) => ({
+      overlayToggles: s.overlayToggles,
+      setOverlayToggles: s.setOverlayToggles,
+      selectedNodeId: s.selectedNodeId,
+      setSelectedNodeId: s.setSelectedNodeId,
+      focusedLineId: s.focusedLineId,
+      setFocusedLineId: s.setFocusedLineId,
+      focusIssueTargets: s.focusIssueTargets,
+      setFocusIssueTargets: s.setFocusIssueTargets,
+      highlightNodeIds: s.highlightNodeIds,
+      editingLineId: s.editingLineId,
+      setEditingLineId: s.setEditingLineId,
+      setDrawerTitleFocus: s.setDrawerTitleFocus,
+      lineGroupingMode: s.lineGroupingMode,
+      bandToggles: s.bandToggles,
+      structureChapterFocus: s.structureChapterFocus,
+      canvasZoom: s.canvasZoom,
+    })),
+  );
+  const selected = { ...selectedApp, ...selectedStructure };
   const sceneGraph = selected.sceneGraph;
   const {
     overlayToggles,
@@ -277,7 +273,7 @@ export function NarrativeTimelinePanel() {
   const { t } = useI18n(resolvedLocale);
   const handleSceneClick = (nodeId: string | null) => {
     if (tourActive) {
-      useAppStore.getState().setHighlightNodeIds(nodeId ? [nodeId] : []);
+      useStructureStore.getState().setHighlightNodeIds(nodeId ? [nodeId] : []);
       return;
     }
     setSelectedNodeId(nodeId);
@@ -429,7 +425,7 @@ export function NarrativeTimelinePanel() {
   const addSceneAtColumn = async (chapterIdx: number) => {
     if (!sceneGraph) return;
     const scope = useAppStore.getState().sceneGraphEpoch;
-    const selection = useAppStore.getState().selectedNodeId;
+    const selection = useStructureStore.getState().selectedNodeId;
     const action = buildNewSceneAtChapterAction(sceneGraph, chapterIdx, {
       episodes: selected.rawEpisodes,
       focusedLineId,
@@ -438,7 +434,7 @@ export function NarrativeTimelinePanel() {
     if (
       !saved ||
       useAppStore.getState().sceneGraphEpoch !== scope ||
-      useAppStore.getState().selectedNodeId !== selection
+      useStructureStore.getState().selectedNodeId !== selection
     )
       return;
     // 落选前置校验（CR3 edge ghost drawer）：投影器拒收（图缺/形状坏/写通道 no-op）时
@@ -474,12 +470,12 @@ export function NarrativeTimelinePanel() {
   const addLine = async () => {
     if (!sceneGraph) return;
     const scope = useAppStore.getState().sceneGraphEpoch;
-    const editing = useAppStore.getState().editingLineId;
+    const editing = useStructureStore.getState().editingLineId;
     const action = buildAddLineAction(sceneGraph, t('structure.line.defaultName'));
     if (
       !(await applyActions([action])) ||
       useAppStore.getState().sceneGraphEpoch !== scope ||
-      useAppStore.getState().editingLineId !== editing
+      useStructureStore.getState().editingLineId !== editing
     )
       return;
     if (action.op === 'add_line') setEditingLineId(action.line.id);
@@ -508,7 +504,7 @@ export function NarrativeTimelinePanel() {
       return (
         saved &&
         latest.sceneGraphEpoch === scope &&
-        latest.editingLineId === lineId &&
+        useStructureStore.getState().editingLineId === lineId &&
         !latest.sceneGraphDraft
       );
     } catch (error) {
@@ -743,15 +739,18 @@ export function NarrativeTimelinePanel() {
         useAppStore.getState().sceneGraphEpoch !== scope
       )
         return;
-      if (useAppStore.getState().selectedNodeId === deleteTarget.nodeId) setSelectedNodeId(null);
+      if (useStructureStore.getState().selectedNodeId === deleteTarget.nodeId)
+        setSelectedNodeId(null);
     } else {
       if (
         !(await applyActions(buildRemoveLineActions(sceneGraph, deleteTarget.lineId))) ||
         useAppStore.getState().sceneGraphEpoch !== scope
       )
         return;
-      if (useAppStore.getState().focusedLineId === deleteTarget.lineId) setFocusedLineId(null);
-      if (useAppStore.getState().editingLineId === deleteTarget.lineId) setEditingLineId(null);
+      if (useStructureStore.getState().focusedLineId === deleteTarget.lineId)
+        setFocusedLineId(null);
+      if (useStructureStore.getState().editingLineId === deleteTarget.lineId)
+        setEditingLineId(null);
     }
     setDeleteTarget((current) => (current === deleteTarget ? null : current));
   };
@@ -2059,7 +2058,7 @@ const LaneRow = memo(function LaneRow({
         if (
           saved &&
           current.sceneGraphEpoch === editScope &&
-          current.editingLineId === lineId &&
+          useStructureStore.getState().editingLineId === lineId &&
           renamePending.current === request &&
           renameGeneration.current === sentGeneration
         )
@@ -2074,7 +2073,11 @@ const LaneRow = memo(function LaneRow({
   };
   const cancelRename = () => {
     const current = useAppStore.getState();
-    if (current.sceneGraphEpoch !== editScope || current.editingLineId !== lineId) return;
+    if (
+      current.sceneGraphEpoch !== editScope ||
+      useStructureStore.getState().editingLineId !== lineId
+    )
+      return;
     renameGeneration.current += 1;
     renamePending.current = {}; // Suppress a removal blur after Escape as well.
     onCancelLineRename();

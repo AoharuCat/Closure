@@ -26,6 +26,7 @@ import {
 } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { registerProjectReset } from '../../shared/store/resetRegistry';
 import { useToastStore } from '../../shared/store/toastStore';
 import {
@@ -50,11 +51,7 @@ export type IssueTargetKind = 'node' | 'edge' | 'line';
  * keeps this pure-render module decoupled from the store slice.
  */
 export type StructureOverlayKey =
-  | 'validation'
-  | 'displacement'
-  | 'visibility'
-  | 'emotion'
-  | 'pacing';
+  'validation' | 'displacement' | 'visibility' | 'emotion' | 'pacing';
 
 // ── Wave 8B: Project-scoped reactive toggle for the Spatial Validation overlay ──
 // Lives here (mirroring sceneDetailPaneState.ts + registerProjectReset) so StructureToolbar,
@@ -539,7 +536,7 @@ export function UndercurrentOverrideMenu({
   onAfterOverride?: (action: WorldSimV2OverrideAction) => void;
 }) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const overrideUndercurrentItem = useAppStore((s) => s.overrideUndercurrentItem);
+  const overrideUndercurrentItem = useWorldStateStore((s) => s.overrideUndercurrentItem);
   const { t } = useI18n(resolvedLocale);
   const [busy, setBusy] = useState(false);
 
@@ -617,8 +614,8 @@ export function SceneUndercurrentBadgePopover({
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
   const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
-  const setWorldActiveTab = useAppStore((s) => s.setWorldActiveTab);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
+  const setWorldActiveTab = useWorldStateStore((s) => s.setWorldActiveTab);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
   const { t } = useI18n(resolvedLocale);
   const [open, setOpen] = useState(false);
   const popoverId = useId();

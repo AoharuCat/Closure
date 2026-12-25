@@ -35,6 +35,7 @@ import {
   visualStudioApi,
 } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { sameProjectPath } from '../../../../shared/store/projectRunBusy';
 import type { SettingsSection } from '../../../../shared/store/panelsSlice';
 import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
@@ -171,14 +172,16 @@ export function ComposerStudioWorkspace({
   managedMediaSection,
   t,
 }: ComposerStudioWorkspaceProps) {
-  const compiledResult = useAppStore((s) => s.visualCompiledResult);
-  const compileBusy = useAppStore((s) => s.visualCompileBusy);
-  const compileError = useAppStore((s) => s.visualCompileError);
-  const compileVisualStudioPrompt = useAppStore((s) => s.compileVisualStudioPrompt);
-  const refreshVisualOperationQueue = useAppStore((s) => s.refreshVisualOperationQueue);
-  const refreshVisualQueueBatchStatus = useAppStore((s) => s.refreshVisualQueueBatchStatus);
+  const compiledResult = useVisualStudioStore((s) => s.visualCompiledResult);
+  const compileBusy = useVisualStudioStore((s) => s.visualCompileBusy);
+  const compileError = useVisualStudioStore((s) => s.visualCompileError);
+  const compileVisualStudioPrompt = useVisualStudioStore((s) => s.compileVisualStudioPrompt);
+  const refreshVisualOperationQueue = useVisualStudioStore((s) => s.refreshVisualOperationQueue);
+  const refreshVisualQueueBatchStatus = useVisualStudioStore(
+    (s) => s.refreshVisualQueueBatchStatus,
+  );
   const currentProject = useAppStore((s) => s.currentProject);
-  const stylePacks = useAppStore((s) => s.visualStylePacks);
+  const stylePacks = useVisualStudioStore((s) => s.visualStylePacks);
   const novelChapters = useAppStore((s) => s.novelChapters);
   const storeModelConfig = useAppStore((s) => s.modelConfig);
   const effectiveModelConfig = modelConfig ?? storeModelConfig;

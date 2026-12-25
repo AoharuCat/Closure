@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { SceneGraph, SourceRef } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isZoomWheelMod } from '../../shared/platform/macosShortcuts';
 import { Button, FluentIcon, Select, Tooltip } from '../../shared/components/fluent';
@@ -60,8 +61,8 @@ export function StoryTimeCanvas({ hostedFilters }: { hostedFilters?: StoryTimeFi
   const setPromiseId = hostedFilters ? hostedFilters.setPromiseId : setLocalPromiseId;
   const error = hostedFilters ? hostedFilters.error : localError;
   const setError = hostedFilters ? hostedFilters.setError : setLocalError;
-  const selected = useAppStore((s) => s.selectedNodeId);
-  const inverse = useAppStore((s) => s.lastAuthorTimeEdit);
+  const selected = useStructureStore((s) => s.selectedNodeId);
+  const inverse = useStructureStore((s) => s.lastAuthorTimeEdit);
   const pending = useAppStore((s) => s.sceneGraphWritePending);
   const saveError = useAppStore((s) => s.sceneGraphSaveError);
   const graph = pair?.graph;
@@ -94,7 +95,7 @@ export function StoryTimeCanvas({ hostedFilters }: { hostedFilters?: StoryTimeFi
       : id;
   };
   const select = (id: string) => {
-    useAppStore.getState().setSelectedNodeId(id);
+    useStructureStore.getState().setSelectedNodeId(id);
     setSceneDetailPaneTab('time');
   };
   if (!graph || !pair)

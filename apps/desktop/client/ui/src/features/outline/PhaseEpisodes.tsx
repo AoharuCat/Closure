@@ -45,6 +45,7 @@ import {
   useRestoreFocusTarget,
 } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { SpringCollapse } from '../../shared/components/motion';
 import { VirtualList } from '../../shared/components/VirtualList';
 import { randomUUID } from '../../shared/util/id';
@@ -195,7 +196,7 @@ export function EpisodeLocationChip({
   const assetCards = useAppStore(
     (s) => s.creativeFields.asset_cards as ReadonlyArray<OutlineAssetCardLite> | undefined,
   );
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
   const updateField = useAppStore((s) => s.updateField);
 

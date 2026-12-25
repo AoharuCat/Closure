@@ -27,6 +27,7 @@ import { CollapseMotion } from '../../shared/components/motion';
 import { PanelBody, PanelHeader, PanelLoading, PanelShell } from '../../shared/components/panel';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { AtlasCanvas } from './AtlasCanvas';
 import { fitCamera } from './editorModel';
 import { projectAtlasUndercurrentLayer, readWorldSimCanvasColors } from './paintAtlas';
@@ -131,8 +132,8 @@ export function AtlasReadingPanel({
 }) {
   const r = m.reading;
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
   const appTheme = useAppStore((s) => s.theme);
   const appThemePalette = useAppStore((s) => s.themePalette);
   const [themeRevision, setThemeRevision] = useState(0);
