@@ -47,12 +47,12 @@ Pacing moves at sprint speed—**Chapters 1–3 must complete "transmigration fr
   - *Vol. 2 (High Society / Variety Livestreams / Morning Imperial Court, Ch. 31–100)*: Step onto live reality sets, charity auctions, or morning court in historical AUs—letting the entire cabinet or live chat eat gossip together catching corrupt officials, spies, and fraudulent celebrities!
   - *Vol. 3 (Original Heavenly Dao / Luck-Thief System Showdown, Ch. 100+)*: Expose the rogue *"Luck-Plundering System"* latched onto the fake heiress or canon lead and hunt it down together.
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Inner voice reading like a dry encyclopedia dump**. **Iron Rule**: Keep inner thoughts snappy, meme-savvy, vivid, and conversational—cut back-and-forth with listeners choking on tea, snapping calligraphy brushes, or walking same-arm-same-leg in panic!
-- **Trap 2: Biological parents torture the real heiress brutally, then force a "happy dumpling reunion" later**. **Iron Rule**: **Pampered mind-read families** can only start *"misled yet protective at heart, never crossing physical/abusive lines."* Once genuine abuse occurs, enforce **clean disownment and zero-forgiveness crematorium forever**—never whitewash rotten family!
-- **Trap 3: Reducing every villain takedown to cheap tabloid sex-scandals**. **Iron Rule**: Rotate gossip categories—embezzlement cook-books, academic plagiarism, swapped-cradle bloodlines, foreign espionage, cursed-fengshui backfires—delivering both laughs and sharp justice.
-- **Trap 4: Turning the male lead into a forgettable human ATM**. **Iron Rule**: Make him either the lone accomplice who reads her micro-expressions without mind-reading—or a scheming powerhouse staging wild feats daily just to bait her inner thoughts into praising him!
+- **Trap 1: Inner voice reading like a dry encyclopedia dump**. **Recommended Fix**: Keep inner thoughts snappy, meme-savvy, vivid, and conversational—cut back-and-forth with listeners choking on tea, snapping calligraphy brushes, or walking same-arm-same-leg in panic!
+- **Trap 2: Biological parents torture the real heiress brutally, then force a "happy dumpling reunion" later**. **Recommended Fix**: **Pampered mind-read families** can only start *"misled yet protective at heart, never crossing physical/abusive lines."* Once genuine abuse occurs, enforce **clean disownment and zero-forgiveness crematorium forever**—never whitewash rotten family!
+- **Trap 3: Reducing every villain takedown to cheap tabloid sex-scandals**. **Recommended Fix**: Rotate gossip categories—embezzlement cook-books, academic plagiarism, swapped-cradle bloodlines, foreign espionage, cursed-fengshui backfires—delivering both laughs and sharp justice.
+- **Trap 4: Turning the male lead into a forgettable human ATM**. **Recommended Fix**: Make him either the lone accomplice who reads her micro-expressions without mind-reading—or a scheming powerhouse staging wild feats daily just to bait her inner thoughts into praising him!
 
 ## Reader Promises & World Rules
 
@@ -72,12 +72,3 @@ Recommended world-rule seeds:
   3. **Choked Straight-Man Assists**: Eavesdropping family or colleagues fight off cracking expressions while smoothly handing the villain rope to hang themselves.
   4. **Public Social Death**: Exact witnesses or physical proof walk in right on cue; villain crashes socially onstage while the heroine pockets points innocently.
 - **Prose Craft Tip**: Mark inner thoughts distinctly (`【……】` or clean brackets/italics), cap blocks at 2–4 punchy lines, and ping-pong rapidly against bystanders' physical micro-reactions for silky, addictive rhythm.
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Heroine, accomplice ML, and core family at **Tier S** (configure `dramaticMisalignment` with `identity_value_mismatch` or `forced_persona_contrast`—meek slacker exterior vs. chaotic roast interior + elite hidden cards); gossiped-about relatives, fake heiress, and rival luck-system hosts at **Tier A** (enforce `CognitionGraph` hearing allowlists + Heavenly Mute boundaries so outsiders never hear illegally); friendly court peers/besties at **Tier B**; party bystanders at 3-line **Tier C** powering tiered reaction comedy.
-- **`CustomSystemTables` Recommended Ledgers**: Run `melon_system_ledger` (`mode: "singleton_kv"`, `category: "system_panel"`) tracking gossip shock points, unlocked archive tiers, and mute-rule alerts alongside `family_fate_board` (`mode: "multi_row"`, `category: "quest_board"`) tracking rescued family death flags and affection—limiting routine point gains to 1-line alerts.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Pair **`webnovel-dual-interleave`** (slacker livestream/daily beat × behind-the-scenes fate repair) or **`lotus-converging`**. Run **3–5 chapter** `StoryUnit` loops highlighting **Tiered Cast Reactions** (stifled laughs, choking on tea) and **Tangible Loot** (gossip points + saved fates).
-- **`Atlas` Spatial Topology & Transit Costs**: Model `"Estate Inner Court → Gala Halls / Variety Stages → Imperial Court / Core Labs"` with **physical acoustic radii (e.g., 10-meter mind-read bubble)** and screen partitions as hard constraints for comedic *"almost stepped outside ten meters"* suspense.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Default to **`undercurrent_auto`**. Attach **`FactionWorldClock`** timers to canon family bankruptcy/death deadlines (clearing and remapping once saved) while **`ActorAgendaClock`** drives the fake heiress or rogue system to pivot targets behind the scenes.
-- **`BookStyleKit` Visual Mood Anchors**: Crisp, lively high-saturation modern or ancient comedy illustration—bright sunlit salons, champagne gala chandeliers, golden court bricks framing sly side-eye micro-expressions and suppressed-laughter contrasts.

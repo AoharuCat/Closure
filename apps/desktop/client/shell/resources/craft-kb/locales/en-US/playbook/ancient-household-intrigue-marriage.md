@@ -50,12 +50,12 @@ Historical intrigue dies instantly if Chapters 1–3 burn 5,000 words describing
   - **Endgame Players**: Powerbrokers steering dynastic succession and masterminds behind decades-old cover-ups.
 - **Inner Circle**: Pair the heroine with 1–2 complementary confidantes (an abacus-sharp head maid for ledgers; a martial-trained guard maid versed in medicine)—master-and-servant teamwork reads crisply and warmly.
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Every villain relies on the cliché trio—aphrodisiacs, pond-pushing, and cursed voodoo dolls**. Veteran readers groan on sight. **Iron Rule**: Lean on **open-board traps and self-interest**—let the Second Branch embezzle public funds unchecked until the year-end clan audit coincides with title succession, blowing the roof off cleanly to force a household split!
-- **Trap 2: Selective etiquette dictated by author convenience**. Earlier you claim concubine daughters dare not lift their heads; later a scheming half-sister screams curses in the main hall unpunished. **Iron Rule**: Etiquette binds everyone equally—whoever breaks decorum first loses moral high ground, keeping elite duels inside the rules.
-- **Trap 3: Billing an "empowered heroine" who waits for a prince to rescue her from every jam**. **Iron Rule**: **The heroine avenges her own wrongs and revives her own shops!** The male lead shares court intel puzzles or fights alongside her on higher tiers without stealing her spotlight.
-- **Trap 4: Jarred period diction laced with modern slang**. **Iron Rule**: Keep wit pointed yet classically poised (*"Mother speaks gravely; I am young and dull-witted, and scarcely knew the public ledger rules had changed"*), banning modernisms like *"gaslight me," "bestie,"* or *"hustle culture."*
+- **Trap 1: Every villain relies on the cliché trio—aphrodisiacs, pond-pushing, and cursed voodoo dolls**. Veteran readers groan on sight. **Recommended Fix**: Lean on **open-board traps and self-interest**—let the Second Branch embezzle public funds unchecked until the year-end clan audit coincides with title succession, blowing the roof off cleanly to force a household split!
+- **Trap 2: Selective etiquette dictated by author convenience**. Earlier you claim concubine daughters dare not lift their heads; later a scheming half-sister screams curses in the main hall unpunished. **Recommended Fix**: Etiquette binds everyone equally—whoever breaks decorum first loses moral high ground, keeping elite duels inside the rules.
+- **Trap 3: Billing an "empowered heroine" who waits for a prince to rescue her from every jam**. **Recommended Fix**: **The heroine avenges her own wrongs and revives her own shops!** The male lead shares court intel puzzles or fights alongside her on higher tiers without stealing her spotlight.
+- **Trap 4: Jarred period diction laced with modern slang**. **Recommended Fix**: Keep wit pointed yet classically poised (*"Mother speaks gravely; I am young and dull-witted, and scarcely knew the public ledger rules had changed"*), banning modernisms like *"gaslight me," "bestie,"* or *"hustle culture."*
 
 ## Reader Promises & World Rules
 
@@ -76,12 +76,3 @@ Recommended world-rule seeds:
   4. **Dagger Revealed**: Lift the lid gently during a birthday banquet, ancestral sacrifice, or imperial-merchant bid so the rival has zero defense.
   5. **Claiming the Board**: Absorb their storefronts or political chips naturally, closing under evening candlelight reviewing moves with her spouse/ally.
 - **Prose Craft Tip**: Lean on **teacups, account ledgers, clicking abacus beads, screen shadows, seasonal blooms, and incense smoke** to carry subtext; say seven parts, leave three unspoken—a shared glance across a room carries maximum heat.
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Heroine, contract spouse, and core allies at **Tier S** (highlight contrast between `surface` decorum and `innerTruth` calculation, locking relationship milestones against premature sweetness); biased mothers-in-law, scheming half-sisters, and rival politicians at **Tier A** (bind separate family ledgers and `npcAutonomy`; retire or demote Ch. 20–40 exits); personal head maids, shopkeepers, and censors at **Tier B** (3 anchors); errand pages and banquet guests at **Tier C**.
-- **`CustomSystemTables` Recommended Ledgers**: Maintain `dowry_and_household_ledger` (`mode: "singleton_kv"` + `append_ledger`, `category: "faction_economy"`) separating private dowry silver, public treasury deficits, monthly shop net yield (`computed_formula`), and court reputation (`bounded_meter`), guarded by `min: 0` invariants and summarized in 1 abacus line for routine cashflows.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Pair **`main-sub-dual`** (household treasury thread + court politics thread converging on major banquets/audits) or **`webnovel-dual-interleave`** (trade expansion alternating with courtyard traps). Frame **6–10 chapter** scheme `StoryUnit` loops emphasizing **Tangible Loot** and **Tiered Cast Reactions**.
-- **`Atlas` Spatial Topology & Transit Costs**: Model `"Inner Chambers → Marquis Outer Courtyard → Capital Wards / Imperial City → Jiangnan Canal & Post Routes"`, pairing `mortal_foot` (courtyard walks) and `fast_horse` (inter-city relays) while respecting morning-greeting schedules and canal shipping delays so capital news never teleports instantaneously.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Default to **`undercurrent_auto`**. Wire **`FactionWorldClock`** timers to `"Year-End Clan Audit," "Imperial Merchant Bid Deadline,"` and `"Spring Exam / Succession Winds"`, plus **`ActorAgendaClock`** tracks for Tier-A rivals (e.g., secretly mortgaging estates to cover shortfalls) leaking `detectableSlipCue` hints at tea gatherings once pressure hits `80+`.
-- **`BookStyleKit` Visual Mood Anchors**: Fine-line mineral-pigment Song–Ming aesthetic—warm golden candlelight against celadon tiles, dark-wood lattice shadows, madder-red and moon-white silk robes framing quiet lantern silhouettes, avoiding gaudy studio-drama oversaturation.

@@ -41,7 +41,7 @@ In serialized web fiction, a disposable walk-on often proves unexpectedly charis
 
 - **Protagonist Ready at Launch**: Before drafting Chapter 1, prepare at least 1 complete Tier-S protagonist sheet (with `growth_curve`) and 1 Tier-S/A core antagonist for the opening arc.
 - **Relationships Go in the Graph, Not Bloated Profiles**: Store rivalries, mentorships, masquerade secrets, and debts as entity-graph edges—never pad character profiles with rambling summaries of "their shared history."
-- **Read-Only `npcAutonomy` Blueprint Rule**: `npcAutonomy` on Tier-S/A sheets serves strictly as a read-only seed for `WorldClockEngine` offline chess moves (`ActorAgendaClock`). All background simulation writes to an isolated undercurrent table and **never overwrites character sheet body text** (especially protecting `AuthorLock`). When betrayal pressure `currentPressure` hits `80+`, an imminent-defection warning fires; `100` triggers an open turncoat flip.
+- **Read-Only `npcAutonomy` Blueprint Rule**: `npcAutonomy` on Tier-S/A sheets serves strictly as a read-only seed for `WorldClockEngine` offline chess moves (`offline agenda plan`). All background simulation writes to an isolated undercurrent table and **never overwrites character sheet body text** (especially protecting `AuthorLock`). When betrayal pressure `currentPressure` hits `80+`, an imminent-defection warning fires; `100` triggers an open turncoat flip.
 
 ---
 

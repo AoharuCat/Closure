@@ -43,13 +43,13 @@ Jamais abra o romance gastando três parágrafos elogiando a beleza divina dos p
   - Melhores amigos, colegas e vizinhos têm seus próprios trabalhos, contas e amores — não existem só para entregar recado ao casal principal.
 - **Cadeia de escalada**: atrito de hábitos/trabalho → toque em segredos e travas antigas → pressão familiar ou de interesses obriga a escolher → queda do orgulho e entrega lúcida para construir parceria.
 
-## Armadilhas comuns (pecados fatais) e regras de blindagem
+## Problemas comuns e soluções práticas
 
-- **Pecado 1: Amor à primeira vista forçado e açúcar artificial**. Mal se conhecem há dois dias e já jogam fortunas ou soltam frases bregas como "mulher, você chamou minha atenção!". **Blindagem**: todo encanto e favoritismo precisam ancorar-se em afinidade real de caráter, vivências divididas e gestos sutis.
-- **Pecado 2: Mal-entendido mudo arrastado só para fazer sofrer**. Uma frase resolveria tudo, mas ambos criam filmes mentais de cinquenta mil palavras sofrendo vinte capítulos. **Blindagem**: aplique `romanceAndPersonaGuard` — qualquer afastamento exige motivo objetivo grave (risco vital, trauma profundo ou prova falsa fechada).
-- **Pecado 3: Confundir invasão de limites com romantismo**. Vigiar passos, isolar amizades ou decidir a vida do outro à força embrulhado como "amor protetor". **Blindagem**: tensão saudável apoia-se em respeito mútuo e leitura real da reação do outro; quando o mais forte perde o controle, freia a própria força primeiro para não machucar.
-- **Pecado 4: Fazer as pazes sem custo nenhum logo após briga grave**. **Blindagem**: o tamanho da ferida exige reparação proporcional em conversa franca, ações concretas e tempo para reconstruir confiança.
-- **Pecado 5: Entrar no namoro e apagar profissão e talento dos protagonistas**. **Blindagem**: preserve as agendas próprias ativas; vencer desafios profissionais lado a lado é o maior combustível do afeto.
+- **Problema 1: Amor à primeira vista forçado e açúcar artificial**. Mal se conhecem há dois dias e já jogam fortunas ou soltam frases bregas como "mulher, você chamou minha atenção!". **Blindagem**: todo encanto e favoritismo precisam ancorar-se em afinidade real de caráter, vivências divididas e gestos sutis.
+- **Problema 2: Mal-entendido mudo arrastado só para fazer sofrer**. Uma frase resolveria tudo, mas ambos criam filmes mentais de cinquenta mil palavras sofrendo vinte capítulos. **Blindagem**: aplique `romanceAndPersonaGuard` — qualquer afastamento exige motivo objetivo grave (risco vital, trauma profundo ou prova falsa fechada).
+- **Problema 3: Confundir invasão de limites com romantismo**. Vigiar passos, isolar amizades ou decidir a vida do outro à força embrulhado como "amor protetor". **Blindagem**: tensão saudável apoia-se em respeito mútuo e leitura real da reação do outro; quando o mais forte perde o controle, freia a própria força primeiro para não machucar.
+- **Problema 4: Fazer as pazes sem custo nenhum logo após briga grave**. **Blindagem**: o tamanho da ferida exige reparação proporcional em conversa franca, ações concretas e tempo para reconstruir confiança.
+- **Problema 5: Entrar no namoro e apagar profissão e talento dos protagonistas**. **Blindagem**: preserve as agendas próprias ativas; vencer desafios profissionais lado a lado é o maior combustível do afeto.
 
 ## Guia contra clichês e variações originais
 
@@ -76,12 +76,3 @@ Sementes recomendadas de regras do mundo:
   3. **Meio passo além do limite (quebra silenciosa)**: sem sermão moral, o outro ampara a emoção com gesto prático, às vezes até meio desajeitado, mas sincero.
   4. **Calor residual num objeto (fecho aberto)**: o vínculo avançou de fato, encerrando sobre uma xícara ainda morna, bilhete inacabado ou olhar atrasado meio segundo ao se despedir.
 - **Dica prática**: **cenário e objeto vêm antes da declaração** — troque "ela se sentiu profundamente aquecida e comovida" por "ela pegou a xícara de vinho de osmanthus aquecida entre as palmas alheias; só ao tocar a porcelana morna percebeu como seus próprios dedos vindos da chuva estavam pálidos e gelados".
-
-## Recomendações técnicas para Wave 7–9B
-
-- **Camadas S/A/B/C e orçamento de contexto**: ambos os membros do casal em **nível S** (`relationshipMilestoneLock` bloqueando excesso precoce antes do degelo, `growth_curve` pareada e `oocAnchors` barrando perda de lucidez); familiares, rivais profissionais ou antigos conhecidos com poder real de pressão em **nível A** (`npcAutonomy` com metas próprias); amigos íntimos e colegas em **nível B** (3 âncoras com problemas próprios); vizinhos e convidados em **nível C** de 3 linhas fora do L0.
-- **Sugestão de `CustomSystemTables`**: monte `relationship_and_career_tracker` (`mode: "singleton_kv"`, `category: "rule_tracker"`) enxuto com estágio do vínculo (`enum`: germinação / sondagem / abalo / degelo / parceria), termômetro de confiança (`bounded_meter`), estado dos segredos e marcos profissionais — apenas referência interna pré-escrita.
-- **Esqueleto recomendado de `StoryUnit` e `PATTERN_SEEDS`**: **`main-sub-dual`** (carreira/vida real × linha discreta do afeto cruzando em grandes marcos) ou **`lotus-converging`** (pequenos objetos cotidianos convergindo numa confissão sincera). Monte unidades de **4–6 capítulos**, destacando **alívio moral** e **gancho contínuo** (segredo ainda não dito ou pressão externa).
-- **Topologia espacial `Atlas` e custo de deslocamento**: ancore "trajeto e trabalho ↔ moradia comum / ponto de encontro (copa, terraço, corredor chuvoso) ↔ espaços fechados catalisadores (elevador parado, trem noturno, casarão na chuva)", alinhando tempos de deslocamento e privacidade acústica.
-- **Relógio de facções e correntes no `WorldSim V2`**: **`undercurrent_auto`** discreto ou **`passive_ledger`**. Coloque prazos reais (entrega de licitação, transferência de setor, data de casamento familiar, rastros de caso antigo) no **`FactionWorldClock`** para manter pressão externa legítima sem reduzir o romance a bate-papo de café.
-- **Âncora visual no `BookStyleKit`**: fotografia cinematográfica suave e luminosa (sol de outono entre folhas de ginkgo, luz amarela de corredor atravessando vidro embaçado na chuva, contraluz de dois perfis dividindo o mesmo guarda-chuva), reforçando a memória emocional em close de objetos-símbolo (marcador de livro, chá quente, fita de cabelo, abotoadura).

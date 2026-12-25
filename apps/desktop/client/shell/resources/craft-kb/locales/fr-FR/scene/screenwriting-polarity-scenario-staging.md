@@ -122,7 +122,7 @@ Rehausser le triptyque classique « Cadre / Intrigue / Personnage » en trois pi
 | **5** | **Didascalies entre parenthèses** *(furieux) / (penaud)* | Traduisez en **friction avec les objets, hésitation motrice, dissonance vocale et jugement froid irrépressible en POV restreint**. | ❌ *« Fais comme tu veux »*, dit-il penaud et furieux.<br>✅ Le couvercle de porcelaine cliqueta deux fois contre le bord avant de se poser. *« Fais comme tu veux. »* À ses propres oreilles même, la phrase sonna creux. |
 
 - **Deux Règles Complémentaires de Respiration Romanesque** :
-  1. **Stop au recul par pronom/nom en POV** : Une fois entré en POV subjectif rapproché, cessez d'ouvrir chaque phrase par *« Lin Mo vit… Lin Mo pensa… Il sentit… »* ; passez au **suivi subjectif sans reprise pronominale** collé aux perceptions.
+  1. **Stop au recul par pronom/nom en POV** : Une fois entré en POV subjectif rapproché, cessez d'ouvrir chaque phrase par *« Song Chuan vit… Song Chuan pensa… Il sentit… »* ; passez au **suivi subjectif sans reprise pronominale** collé aux perceptions.
   2. **Alternance respiratoire à quatre temps** : Évitez autant les 20 lignes de ping-pong dialogué dans le vide que le hachis d'une réplique pour trois phrases de paysage ; alternez souplement **salves groupées de dialogue** et **action–sensation–jugement froid du POV**.
 
 ---

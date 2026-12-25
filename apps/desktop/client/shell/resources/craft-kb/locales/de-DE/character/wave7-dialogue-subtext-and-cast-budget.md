@@ -53,7 +53,7 @@ Selbst ein kurzer Pförtner oder Informant verliert seinen Quest-Automaten-Klang
 
 ---
 
-## 5. Ensemble-Netz, Spiegel der Hauptfigur & Anti-Sonnenblumen-Regel
+## 5. Ensemble-Netz, Spiegel der Hauptfigur & eigenständige Nebenfiguren
 
 Der leiseste Kollaps großer Ensembles ist der **Sonnenblumen-Cast**: alle Figuren drehen sich allein zur Hauptfigur und haben null eigene Reibung, Schulden oder Abmachungen untereinander. Verlässt der Held den Raum, steht alles still.
 

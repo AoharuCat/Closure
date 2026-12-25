@@ -62,9 +62,9 @@ One card schema should serve wildly different storytelling traditions rather tha
 
 ---
 
-## 5. Four Autopsy Questions, Flaw vs. Handicap & Six Failure Traps
+## 5. Four Deep-Dive Character Questions, Flaw vs. Handicap & Six Common Traps
 
-### 1. The Four Autopsy Questions (plus Cozy-Genre Fallback)
+### 1. The Four Deep-Dive Questions (plus Cozy-Genre Fallback)
 When building a core character or diagnosing a flat draft, ask:
 1. **Reader hook (`readerHook`)**: what contrast, cue, or slider trade-off makes them unforgettable in 30 seconds?
 2. **Belief, lie & cage (`beliefLieAndCage`)**: what protective lie do they live by—and how does their greatest virtue double as a prison?

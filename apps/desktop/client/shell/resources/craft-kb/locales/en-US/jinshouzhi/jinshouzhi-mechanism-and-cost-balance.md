@@ -28,7 +28,7 @@ Across structured story design, every cheat maps onto one of 7 standard archetyp
 | **6. Conceptual Esper Power / Rule Authority** | Bypasses raw stat gaps via conditional absolute rule effects (equivalent exchange, causal mark, absolute stasis) | **Harsh Preconditions & Equal Backlash**—narrow triggers, tight radius, every reality edit incurs matching karma debt | Sloppily stretching concepts mid-fight (turning *"sever ropes"* into *"sever time and causality"*) |
 | **7. Evolving Natal Artifact** | Scales with wielder intent, absorbed materials, or merit across offense, defense, and utility | **Soul-Link Risk & Material Hunger**—artifact shattered = host maimed, irreversible forge paths, devouring rare loot triggers owner trace-backs | Conveniently sprouting the exact boss-countering form during a climax with zero prior setup |
 
-**Design Iron Rule**: Keep at most **1 primary cheat + at most 1 secondary mechanic** per book. Never pile *"Regression + System + Pocket Space + Ring Spirit + God Body"* on top of one another, or every crisis turns into a farce.
+**Design Core Principle**: Keep at most **1 primary cheat + at most 1 secondary mechanic** per book. Never pile *"Regression + System + Pocket Space + Ring Spirit + God Body"* on top of one another, or every crisis turns into a farce.
 
 ---
 

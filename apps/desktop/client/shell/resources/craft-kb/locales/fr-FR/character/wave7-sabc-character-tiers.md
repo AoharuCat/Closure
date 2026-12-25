@@ -10,7 +10,7 @@ tags: [character, "hiérarchie SABC", "budget de détail", "promotion des second
 
 # Budget de détail S/A/B/C, frontières des acteurs autonomes et promotion des seconds rôles
 
-> L'erreur fatale des romans au long cours est de « doser l'effort partout à l'identique » : rédiger cinq cents mots d'enfance tragique pour un tenancier de maison de thé présent trois lignes, saturant la fenêtre de contexte de scories, tout en laissant à l'antagoniste principal un vague « fourbe et sournois ». **Le temps de présence dicte la profondeur de fiche et le budget verrouille la densité mémorielle ; seuls les rangs S/A actifs entrent comme « acteurs autonomes » dans l'horloge de simulation du monde en arrière-plan, tandis que les rangs B/C restent à zéro calcul d'horloge et zéro bruit d'interface.**
+> L'erreur fréquente des romans au long cours est de « doser l'effort partout à l'identique » : rédiger cinq cents mots d'enfance tragique pour un tenancier de maison de thé présent trois lignes, saturant la fenêtre de contexte de scories, tout en laissant à l'antagoniste principal un vague « fourbe et sournois ». **Le temps de présence dicte la profondeur de fiche et le budget verrouille la densité mémorielle ; seuls les rangs S/A actifs entrent comme « acteurs autonomes » dans l'horloge de simulation du monde en arrière-plan, tandis que les rangs B/C restent à zéro calcul d'horloge et zéro bruit d'interface.**
 
 ---
 
@@ -41,7 +41,7 @@ En publication feuilleton, il arrive souvent qu'un figurant improvisé séduise 
 
 - **Protagoniste complet dès le départ** : avant d'écrire le premier chapitre doivent exister au moins 1 fiche S complète pour le protagoniste (avec `growth_curve`) et 1 antagoniste central S/A pour le premier arc.
 - **Relations dans le graphe, jamais entassées dans la fiche** : inimitiés, liens maître-disciple, secrets d'imposture et dettes s'inscrivent sur les arêtes du graphe d'entités, jamais en longs paragraphes résumant leur passé à l'intérieur des fiches.
-- **Principe du plan en lecture seule pour `npcAutonomy`** : le bloc `npcAutonomy` des fiches S/A sert uniquement de graine en lecture seule au moteur `WorldClockEngine` pour calculer les coups hors scène (`ActorAgendaClock`). Toute simulation en arrière-plan écrit dans une table dédiée aux courants souterrains et **n'écrase jamais à rebours le corps de la fiche** (préservant notamment `AuthorLock`) ; lorsque la pression de trahison `currentPressure` atteint `80+`, une alerte de défection imminente s'allume, et `100` déclenche la rupture.
+- **Principe du plan en lecture seule pour `npcAutonomy`** : le bloc `npcAutonomy` des fiches S/A sert uniquement de graine en lecture seule au moteur `WorldClockEngine` pour calculer les coups hors scène (`plan d'action hors scène`). Toute simulation en arrière-plan écrit dans une table dédiée aux courants souterrains et **n'écrase jamais à rebours le corps de la fiche** (préservant notamment `AuthorLock`) ; lorsque la pression de trahison `currentPressure` atteint `80+`, une alerte de défection imminente s'allume, et `100` déclenche la rupture.
 
 ---
 

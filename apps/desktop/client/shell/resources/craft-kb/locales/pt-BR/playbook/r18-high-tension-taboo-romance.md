@@ -52,12 +52,12 @@ Dois extremos matam esse subgênero: três capítulos de exposição seca sem fa
     3. **Ruptura de crise**: teste de confiança, segredo vazado ou despedida iminente carregando cada toque de dor e urgência;
     4. **Ressonância plena**: sem máscaras nem chantagens, entrega inteira em ternura e fogo compartilhado.
 
-## Armadilhas comuns (pecados fatais) e regras de blindagem
+## Problemas comuns e soluções práticas
 
-- **Pecado 1: Fórmulas batidas e checklist mecânico de movimentos**. Repetir verbos secos e clichês vulgares destrói no ato toda a elegância construída! **Blindagem**: dedique 60% da cena íntima a **tensão emocional, duelos de olhar, sussurros de sondagem e texturas dos cinco sentidos**, e 40% à progressão física, preservando gênero, pronomes e voz exatos do elenco.
-- **Pecado 2: Jogo de controle sem duelo psicológico virando repetição fria**. **Blindagem**: a alta tensão mora em **pausas de ritmo, foco sensorial, a linha tênue de pedir e ceder, o recuo passo a passo das defesas mentais e a rachadura na postura da figura dominante**.
-- **Pecado 3: Trama externa vazia, sobrando só cenas íntimas soltas**. **Blindagem**: mantenha pressão real constante de carreira, mistério ou conflito de facções — quanto mais forte a tempestade lá fora, mais magnético o refúgio no olho do furacão.
-- **Pecado 4: Pular direto aos fatos antes de aquecer tensão e resistência**. **Blindagem**: o combustível do desejo proibido é "quanto mais reprimido, mais devastador quando cede" — não alivie a pressão antes de gastar olhares, meias-palavras e embate interno.
+- **Problema 1: Fórmulas batidas e checklist mecânico de movimentos**. Repetir verbos secos e clichês vulgares destrói no ato toda a elegância construída! **Blindagem**: dedique 60% da cena íntima a **tensão emocional, duelos de olhar, sussurros de sondagem e texturas dos cinco sentidos**, e 40% à progressão física, preservando gênero, pronomes e voz exatos do elenco.
+- **Problema 2: Jogo de controle sem duelo psicológico virando repetição fria**. **Blindagem**: a alta tensão mora em **pausas de ritmo, foco sensorial, a linha tênue de pedir e ceder, o recuo passo a passo das defesas mentais e a rachadura na postura da figura dominante**.
+- **Problema 3: Trama externa vazia, sobrando só cenas íntimas soltas**. **Blindagem**: mantenha pressão real constante de carreira, mistério ou conflito de facções — quanto mais forte a tempestade lá fora, mais magnético o refúgio no olho do furacão.
+- **Problema 4: Pular direto aos fatos antes de aquecer tensão e resistência**. **Blindagem**: o combustível do desejo proibido é "quanto mais reprimido, mais devastador quando cede" — não alivie a pressão antes de gastar olhares, meias-palavras e embate interno.
 
 ## Promessa do gênero e regras de mundo
 
@@ -78,12 +78,3 @@ Sementes recomendadas de regras do mundo:
   4. **Pico de ressonância**: detalhes sensoriais (luz e sombra, vapor, nós dos dedos crispados, olhar turvo) e entrega emocional atingem juntos o cume.
   5. **Brisa morna do depois**: cuidado terno surpreendente logo após ou silêncio tenso do despertar diante do tabuleiro real, passando o gancho para o próximo capítulo.
 - **Dica prática**: troque adjetivos por **verbos precisos e objetos concretos** — em vez de "o clima ficou denso e erótico", escreva "ela tirou os óculos de aro fino e pousou sobre o mármore frio, as hastes estalando secas; ao erguer os olhos de novo, todo o sorriso polido de sempre tinha evaporado" (ajustando pronomes rigorosamente ao par da obra).
-
-## Recomendações técnicas para Wave 7–9B
-
-- **Camadas S/A/B/C e orçamento de contexto**: ambas as protagonistas do duelo em **nível S** (travando `oocAnchors` para que nenhuma perca sua essência altiva ou contida na intimidade; registrando papel público vs. vínculo secreto em `masqueradeIdentities`, compatível com Yuri e pares diversos); familiares de casamento arranjado, rivais ou ex com poder de pressão em **nível A** (`npcAutonomy` gerando tempestades externas); amigas confidentes ou assistentes em **nível B**; convidados e recepcionistas em **nível C** de 3 linhas.
-- **Sugestão de `CustomSystemTables`**: monte `tension_and_leverage_board` (`mode: "singleton_kv"`, `category: "rule_tracker"`) medindo limiar das defesas mentais, balança de barganhas (`bounded_meter`), estabilidade da fachada pública e fase afetiva (`enum`: primeiro desvio / entrega dividida / ruptura de crise / ressonância plena) — consultado só antes de escrever, nunca colado no texto.
-- **Esqueleto recomendado de `StoryUnit` e `PATTERN_SEEDS`**: use **`main-sub-dual`** (carreira/poder externo × desmonte noturno das defesas) ou **`webnovel-dual-interleave`** (contenção diurna alternada com perda de controle em espaço fechado). Planeje unidades de **4–6 capítulos** por transição de fase emocional alinhadas aos 5 passos, destacando **alívio moral** e **gancho contínuo** (risco de flagra ou troca de trunfo).
-- **Topologia espacial `Atlas` e custo de deslocamento**: três zonas claras ("Palco social formal [salão, corredor, auditório] ↔ zona tampão semiprivada [varanda escura, carro na chuva] ↔ espaço privado selado [escritório trancado no topo, abrigo]") com atributos de isolamento acústico, fechaduras e visibilidade, validando sempre continuidade física das quatro mãos, diferença de altura e estado das roupas.
-- **Relógio de facções e correntes no `WorldSim V2`**: use **`undercurrent_auto`** discreto ou **`passive_ledger`**. Pendure **`FactionWorldClock`** nos prazos externos (ultimato familiar de casamento, licitação, investigação de terceiro perto de descobrir o segredo) — quanto mais aperta lá fora, mais intensa a tensão no olho do furacão, evitando que figurantes aleatórios quebrem o clima à toa.
-- **Âncora visual no `BookStyleKit`**: iluminação cinematográfica contrastando gelo e brasa (sombras azul-profundo e veludo preto, luar frio recortado por persianas contra arandelas âmbar, vidro embaçado pela chuva, close em óculos, grampo de cabelo ou fita de seda), mantendo rigor estrito nos traços do elenco e na trilha isolada `adult_only`.

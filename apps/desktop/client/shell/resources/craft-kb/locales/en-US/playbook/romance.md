@@ -37,19 +37,19 @@ Never open a romance with three paragraphs praising peerless cheekbones, nor dro
 
 ## Character Archetypes & Conflict Escalation
 
-- **Mutual Agency (Anti-Love-Brain OOC Iron Rule)**: Both leads keep careers, pride, loved ones, and non-negotiable red lines (`oocAnchors`) completely intact outside love—never dropping IQ to zero as doting puppets.
+- **Mutual Agency (Anti-Love-Brain OOC Core Principle)**: Both leads keep careers, pride, loved ones, and non-negotiable red lines (`oocAnchors`) completely intact outside love—never dropping IQ to zero as doting puppets.
 - **Ban Cheap Cartoons & Megaphone Sidekicks**:
   - Cut shrill, motiveless jealous rivals! Parents, exes, and workplace competitors hold sensible real-world goals (worrying over mismatched families, fighting over the same promotion or resource).
   - Best friends and coworkers lead lives, careers, and romances of their own—never flat props whispering *"Go kiss him already!"*
 - **Escalation Chain**: Daily lifestyle or work friction → scraping private scars and insecurities → external faction or family pressure forcing impossible choices → tearing away ego to choose each other wide awake.
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Instant love & artificial sugar-bombs**. Dumping billions on someone met forty-eight hours ago or barking *"Woman, you've caught my attention"* makes modern readers gag. **Iron Rule**: Anchor every flutter in concrete compatibility, shared trials, and tiny telltale gestures.
-- **Trap 2: Manufactured "mute-button" misunderstandings**. A one-sentence problem stretched across 50,000 words of sulking kills patience fast. **Iron Rule**: Enforce `romanceAndPersonaGuard`—any silence or push-away must tie to objective danger, deep trauma, or sealed evidence traps.
-- **Trap 3: Packaging boundary violations as "devotion"**. Stalking, cutting off friends, or overriding life decisions isn't romantic—it's creepy. **Iron Rule**: Build real tension on mutual respect and consent; even when losing composure, strong leads pull their own punch first to protect the other.
-- **Trap 4: Zero repair cost after deep fights**. **Iron Rule**: Match apology and rebuilding effort cleanly to the size of the wound.
-- **Trap 5: Heroine's career/skills evaporating once romance starts**. **Iron Rule**: Keep independent plot goals alive so competence and shared victories stay top chemistry fuel.
+- **Trap 1: Instant love & artificial sugar-bombs**. Dumping billions on someone met forty-eight hours ago or barking *"Woman, you've caught my attention"* makes modern readers gag. **Recommended Fix**: Anchor every flutter in concrete compatibility, shared trials, and tiny telltale gestures.
+- **Trap 2: Manufactured "mute-button" misunderstandings**. A one-sentence problem stretched across 50,000 words of sulking kills patience fast. **Recommended Fix**: Enforce `romanceAndPersonaGuard`—any silence or push-away must tie to objective danger, deep trauma, or sealed evidence traps.
+- **Trap 3: Packaging boundary violations as "devotion"**. Stalking, cutting off friends, or overriding life decisions isn't romantic—it's creepy. **Recommended Fix**: Build real tension on mutual respect and consent; even when losing composure, strong leads pull their own punch first to protect the other.
+- **Trap 4: Zero repair cost after deep fights**. **Recommended Fix**: Match apology and rebuilding effort cleanly to the size of the wound.
+- **Trap 5: Heroine's career/skills evaporating once romance starts**. **Recommended Fix**: Keep independent plot goals alive so competence and shared victories stay top chemistry fuel.
 
 ## Anti-Trope & Innovation Angles
 
@@ -76,12 +76,3 @@ Recommended world-rule seeds:
   3. **Half-Inch Breach (Thaw)**: The other skips grand lectures, stepping up with one quiet protective act or clumsy sincere gesture.
   4. **Warm Freeze-Frame (Whitespace)**: Intimacy advances half an inch, pausing cleanly over a warm teacup, a half-written note, or a half-second lingering glance.
 - **Prose Craft Tip**: **Objects precede emotion**—skip *"she felt deeply moved and warm inside"*; write *"she took the cup of osmanthus brew still warm from his palms, realizing only when porcelain touched skin how ice-cold her own fingers were from the rain."*
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Both ship leads at **Tier S** (lock `relationshipMilestoneLock`, inverted dual `growth_curve`, and `oocAnchors` guarding against love-brain drift); stakeholders wielding family/work leverage (elders, rivals, exes) at **Tier A** (must carry independent `npcAutonomy` agendas); best friends/coworkers at **Tier B** (3 anchors + personal headaches); neighbors/guests at 3-line **Tier C**.
-- **`CustomSystemTables` Recommended Ledgers**: Optional lightweight `relationship_and_career_tracker` (`mode: "singleton_kv"`, `category: "rule_tracker"`) tracking phase enum (Spark / Probing / Wavering / Thaw / Symbiosis), trust meter (`bounded_meter`), secret awareness, and career milestones—kept strictly out of prose.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Pair **`main-sub-dual`** (career/life arc × romance slow-burn converging at key milestones) or **`lotus-converging`** (everyday prop setups converging into one heartfelt confession). Run **4–6 chapter** units prioritizing **Emotional Catharsis** and **Foreshadowing Hooks**.
-- **`Atlas` Spatial Topology & Transit Costs**: Anchor `"Daily Workplaces ↔ Shared Housing / Frequent Cross-Paths (breakroom, rooftop, rainy hallway) ↔ Sealed Catalyst Spaces (stalled elevator, overnight train, stormy manor)"` with realistic commute times and privacy acoustics.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Low-noise **`undercurrent_auto`** or **`passive_ledger`**. Run career deadlines, transfer notices, marriage pressure, and buried truths on background **`FactionWorldClock`** timers so external pressure keeps pushing without turning romance into empty tea-chat.
-- **`BookStyleKit` Visual Mood Anchors**: Clean, soft cinematic lighting—golden autumn ginkgo sunbeams, warm corridor lamps glowing behind rain-mist glass, two profiles sharing one umbrella—centering quiet whitespace and keepsake close-ups (bookmarks, warm tea, hair ribbons, cufflinks).

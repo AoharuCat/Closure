@@ -40,7 +40,7 @@ Never waste ten slow chapters writing how they first met and dated before the pa
 
 ## Character Archetypes & Mid-Book Pacing
 
-- **Heroine Iron Rule: Clear-Eyed, Dignified, Never Flip-Flopping**: Once she leaves, never let her melt because he stands in rain or lands in a hospital with stomach ulcers! Her detachment isn't pouting—her focus genuinely shifted to career, research, reclaiming power, or living joyfully.
+- **Heroine Core Principle: Clear-Eyed, Dignified, Never Flip-Flopping**: Once she leaves, never let her melt because he stands in rain or lands in a hospital with stomach ulcers! Her detachment isn't pouting—her focus genuinely shifted to career, research, reclaiming power, or living joyfully.
 - **Male Lead's Four-Step Breakdown (No Cheap Lip-Service Apologies)**:
   1. **Smug Denial** (*"She'll come back"*);
   2. **Withdrawal Panic** (touching an empty bed at 3 AM, snapping whenever a stranger's silhouette resembles hers);
@@ -48,12 +48,12 @@ Never waste ten slow chapters writing how they first met and dated before the pa
   4. **Bone-Scraping Atonement** (smashing his own arrogance and clearing thorns from her path in silence without even daring to beg for a seat beside her).
 - **Keeping Mid-Book Momentum Alive**: Don't stage static crying monologues! Weave **career victories, rival-suitor tension, and layered mystery peels of old secrets** into mandatory professional/public encounters.
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Ten chapters of suffering, two chapters of groveling**. Putting her through hell only to melt the instant he blocks one knife or sheds two tears sparks instant reader fury. **Iron Rule**: **The groveling phase must stretch at least 2–3x longer and cut deeper than her early hurt!** Full forgiveness power sits 100% in her hands after long, equal-footing courtship.
-- **Trap 2: Heroine incapable of surviving solo, rescued only by a richer second man**. Trading one cage for another kills empowerment. **Iron Rule**: Give her formidable independent craft (elite medicine, heritage artistry, sharp commerce, ruthless strategy); the second lead walks beside her as an equal partner, never a daddy-savior.
-- **Trap 3: Whitewashing the male lead by blaming drugging/hypnosis on a wicked rival woman**. If he was blameless all along, there's zero catharsis in watching him pay! **Iron Rule**: Force him to own wrong choices made cold sober—buying back what his own arrogance broke hurts far better.
-- **Trap 4: Claiming heartbreak detachment while still sharing a house and tangling endlessly**. **Iron Rule**: Clean physical and legal separation—force clashes strictly through inescapable work, court, or public arenas where icy professional politeness cuts deepest.
+- **Trap 1: Ten chapters of suffering, two chapters of groveling**. Putting her through hell only to melt the instant he blocks one knife or sheds two tears sparks instant reader fury. **Recommended Fix**: **The groveling phase must stretch at least 2–3x longer and cut deeper than her early hurt!** Full forgiveness power sits 100% in her hands after long, equal-footing courtship.
+- **Trap 2: Heroine incapable of surviving solo, rescued only by a richer second man**. Trading one cage for another kills empowerment. **Recommended Fix**: Give her formidable independent craft (elite medicine, heritage artistry, sharp commerce, ruthless strategy); the second lead walks beside her as an equal partner, never a daddy-savior.
+- **Trap 3: Whitewashing the male lead by blaming drugging/hypnosis on a wicked rival woman**. If he was blameless all along, there's zero catharsis in watching him pay! **Recommended Fix**: Force him to own wrong choices made cold sober—buying back what his own arrogance broke hurts far better.
+- **Trap 4: Claiming heartbreak detachment while still sharing a house and tangling endlessly**. **Recommended Fix**: Clean physical and legal separation—force clashes strictly through inescapable work, court, or public arenas where icy professional politeness cuts deepest.
 
 ## Reader Promises & World Rules
 
@@ -73,12 +73,3 @@ Recommended world-rule seeds:
   3. **Public Snap**: First public reunion—she greets him with polished stranger courtesy, and his mask cracks in front of a crowd.
   4. **Truth Backlash**: Old hidden sacrifices or framed lies surface, slicing straight into his worst regret.
 - **Prose Craft Tip**: Maximum ache comes from **restraint and tactile objects**—skip exclamation-mark yelling; show him smoothing and crumpling that signed sheet past midnight until knuckles turn white, while her breathing doesn't hitch half a beat passing him in a hallway.
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Heroine, early high-status target, and rival second lead (if swapping) at **Tier S** (inverted polarity `growth_curve` and strict `oocAnchors` blocking sudden doormat softening); pressuring elders, industry giants, or the "white moonlight" (never mindless cartoons) at **Tier A** (independent `npcAutonomy` agendas); trusted friends/colleagues at **Tier B**; party gossips/assistants at **Tier C**.
-- **`CustomSystemTables` Recommended Ledgers**: Optional `emotional_leverage_tracker` (`mode: "singleton_kv"`, `category: "rule_tracker"`) tracking independent career milestones/asset control, public boundary lock status, and his withdrawal obsession gauge (`bounded_meter` 0–100)—enforcing via invariants that reconciliation milestones stay locked until probation gates pass.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Pair **`main-sub-dual`** (heroine career ascent × hidden truth peeling converging at summits/banquets). Run **5–8 chapter** payoff cycles prioritizing **Emotional Catharsis** (dignity vindicated) and **Tiered Cast Reactions** (high-status composure cracking publicly).
-- **`Atlas` Spatial Topology & Transit Costs**: Enforce hard spatial separation across `"Former Shared Residence (severed) → Heroine's Studio / Lab / Family Estate (warm order) → Industry Summits / Galas (forced public collision)"`, blocking lazy post-breakup cohabitation.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Use **`undercurrent_auto`** or low-noise **`passive_ledger`**. Advance old truth threads (past rescue records, rival accounting fraud, clan-alliance collapse) silently via **`FactionWorldClock`** so he slams headfirst into ugly facts before she ever lifts a finger.
-- **`BookStyleKit` Visual Mood Anchors**: Cinematic modern lighting contrasts—rain-streaked cold blue neon glass framing his solitary silhouette vs. sunlit warm studio posture highlighting clean spatial gaps and crossed sightlines.

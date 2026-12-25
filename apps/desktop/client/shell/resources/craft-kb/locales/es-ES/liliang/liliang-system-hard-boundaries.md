@@ -72,7 +72,7 @@ El sentido de estas prohibiciones es dotar de un peso inmenso a los rarísimos �
 
 ---
 
-## V. Autoverificación cotidiana contra el colapso del sistema
+## V. Autoverificación cotidiana prácticas del sistema
 
 1. **¿Siguen importando las personas corrientes?** Incluso en mundos de alta magia, la población ordinaria debe seguir sosteniendo el tablero mediante infraestructuras de formaciones, redes de información, capacidad industrial, logística médica o reglas contractuales, en lugar de quedar reducida a víctimas mudas que solo gritan «¡cielos!».
 2. **¿Las debilidades rigen por igual?** Si el villano paga cincuenta años de vida por usar una técnica prohibida mientras el protagonista emplea otra equivalente sin secuelas gracias al «aura de protagonista o arte exclusivo», bastan dos episodios de doble rasero para destruir toda confianza en el sistema.

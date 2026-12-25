@@ -41,9 +41,9 @@ Hay dos extremos letales al comenzar: pasar tres capítulos fríos con trasfondo
 
 ## Paradigmas de personajes y ritmo en el tramo medio
 
-- **Regla de hierro para la parte dominante: fuera poses artificiales; manda «contención y devoción obsesiva»**:
+- **Principio clave para la parte dominante: fuera poses artificiales; manda «contención y devoción obsesiva»**:
   - Jamás escribas un personaje dominante soltando frases cursis de manual barato. Lo que acelera el pulso es que **cuanto más estricto y contenido sea en público, más concentrado y devoto resulte al perder el control**: antes, remangarse despacio o desabrochar el cuello con pulso firme; durante, repetir con voz ronca pegado al oído preguntas para confirmar su entrega; después, medio arrodillado junto al lecho secándole con paciencia cada dedo con una toalla tibia y apartando el pelo húmedo de la frente.
-- **Regla de hierro para la contraparte: deseo y voluntad propios, nunca un muñeco inerte**:
+- **Principio clave para la contraparte: deseo y voluntad propios, nunca un muñeco inerte**:
   - Nunca seas un receptor pasivo sin alma: forcejear, estremecerse, rodear el cuello del otro o morderle el hombro dejando marca, e incluso alzar la mirada lúcida en la cúspide para devolver el jaque mate demuestran agencia real del deseo e igualdad en la partida.
 - **Escalada progresiva en cuatro fases emocionales (evitar monotonía)**:
   1. **Primer cruce del límite**: tanteo, resistencia y descontrol tras probar la fruta prohibida;
@@ -51,12 +51,12 @@ Hay dos extremos letales al comenzar: pasar tres capítulos fríos con trasfondo
   3. **Crisis y desgarro**: pruebas de confianza, secretos expuestos o amagos de huida cargados de dolor y súplica por retener;
   4. **Resonancia total**: caída de toda máscara y baza en una entrega lúcida, tierna y abrasadora.
 
-## Errores fatales y reglas de hierro contra el colapso
+## Problemas frecuentes y soluciones prácticas
 
-- **Error fatal 1: frases manidas y coreografía mecánica repetitiva**. Acumular verbos mecánicos uniformes destruye en segundos la elegancia construida durante capítulos. **Regla de hierro**: dedica el **60 %** de cada escena íntima a **tensión emocional, cruces de miradas, susurros y texturas de los cinco sentidos**, y el **40 %** a progresión física coherente, manteniendo intactos género, pronombres y voz de cada personaje.
-- **Error fatal 2: juegos de control sin pulso psicológico, convertidos en repetición plana**. **Regla de hierro**: la electricidad nace de **pausas calculadas, foco sensorial, suspenso sobre cuánto cederá el otro, rendición gradual de barreras y el choque de ver agrietarse la templanza del poderoso**.
-- **Error fatal 3: trama principal hueca sin conflicto fuera de la cama**. **Regla de hierro**: mantén viva la presión externa profesional, política o de misterio; cuanto más ruge la tormenta fuera, más magnético resulta refugiarse juntos en el ojo del huracán.
-- **Error fatal 4: correr directo al acto físico sin calentar el preámbulo**. **Regla de hierro**: la esencia de lo prohibido es «cuanto más se contiene, más violenta es la caída»; sin miradas previas, esgrima verbal y cesión gradual de límites no descargues la tensión antes de tiempo.
+- **Problema frecuente 1: frases manidas y coreografía mecánica repetitiva**. Acumular verbos mecánicos uniformes destruye en segundos la elegancia construida durante capítulos. **Solución recomendada**: dedica el **60 %** de cada escena íntima a **tensión emocional, cruces de miradas, susurros y texturas de los cinco sentidos**, y el **40 %** a progresión física coherente, manteniendo intactos género, pronombres y voz de cada personaje.
+- **Problema frecuente 2: juegos de control sin pulso psicológico, convertidos en repetición plana**. **Solución recomendada**: la electricidad nace de **pausas calculadas, foco sensorial, suspenso sobre cuánto cederá el otro, rendición gradual de barreras y el choque de ver agrietarse la templanza del poderoso**.
+- **Problema frecuente 3: trama principal hueca sin conflicto fuera de la cama**. **Solución recomendada**: mantén viva la presión externa profesional, política o de misterio; cuanto más ruge la tormenta fuera, más magnético resulta refugiarse juntos en el ojo del huracán.
+- **Problema frecuente 4: correr directo al acto físico sin calentar el preámbulo**. **Solución recomendada**: la esencia de lo prohibido es «cuanto más se contiene, más violenta es la caída»; sin miradas previas, esgrima verbal y cesión gradual de límites no descargues la tensión antes de tiempo.
 
 ## Promesas del género y reglas del mundo
 
@@ -77,12 +77,3 @@ Semillas sugeridas de reglas del mundo:
   4. **Cúspide sensorial y afectiva**: luz, vapor, presión de nudillos y mirada desenfocada suben al unísono con la entrega emocional.
   5. **Resaca tibia y nuevo gancho**: cuidado posterior contrastadamente tierno o despertar sutil frente al tablero real de la mañana siguiente, pasando el testigo al hilo principal.
 - **Clave práctica de estilo**: sustituye adjetivos abstractos por **verbos y objetos concretos** —en vez de «el ambiente era sumamente erótico», escribe «se quitó las gafas de montura dorada y las dejó sobre el mármol frío con un chasquido nítido; al alzar de nuevo los ojos, la sonrisa cortés de siempre había desaparecido sin dejar rastro» (adaptando los pronombres exactos de la obra)—.
-
-## Guía de implementación técnica Wave 7–9B
-
-- **Niveles S/A/B/C y presupuesto de contexto**: sitúa en **nivel S** a ambos polos del duelo afectivo (fijando `oocAnchors` firmes para no perder temple frío o altivez al entrar en intimidad, y precisando en `masqueradeIdentities` fachada pública frente a vínculo privado en plena compatibilidad con yuri y formatos diversos); familiares casamenteros, rivales laborales o ex que aportan presión externa en **nivel A** (`npcAutonomy` independiente); confidentes o asistentes al tanto en **nivel B**; invitados y porteros en **nivel C**.
-- **Tablas recomendadas en `CustomSystemTables`**: crea `tension_and_leverage_board` (`mode: "singleton_kv"`, `category: "rule_tracker"`) para umbral defensivo mutuo, balanza de bazas comprometedoras (`bounded_meter`), estabilidad del disfraz público y fase afectiva (`enum`: primer cruce / inmersión / crisis / resonancia), manteniendo coherencia sin imprimir tablas en la prosa.
-- **Esqueletos recomendados en `StoryUnit` y `PATTERN_SEEDS`**: **`main-sub-dual`** (duelo público de carrera o poder × derrumbe privado de defensas) o **`webnovel-dual-interleave`** (contención diurna alternada con descontrol en recinto cerrado). Organiza transiciones de fase en `StoryUnit` de **4–6 capítulos**, centrando la liquidación cuádruple en **desahogo psicológico** e **hilos de continuidad** (peligro de ser descubiertos o cambio de manos de una baza).
-- **Topología espacial `Atlas` y coste de viaje**: modela tres anillos: «salón social público ↔ zona intermedia semiprivada (terraza, coche nocturno) ↔ recinto hermético privado (despacho cerrado, casa segura)» con atributos de aislamiento acústico, cerraduras y visibilidad, verificando continuidad física de manos libres, estatura y prendas vestidas o quitadas.
-- **Relojes de facción en `WorldSim V2`**: **`undercurrent_auto`** discreto o **`passive_ledger`**. Asigna **`FactionWorldClock`** a presiones reales externas (plazo de boda pactada, licitación, avance de un tercero investigando su relación secreta) para apretar el cerco sin interrupciones arbitrarias de figurantes sin peso.
-- **Anclas visuales en `BookStyleKit`**: composición cinematográfica oscura de lujo contrastando hielo y fuego —sombras de terciopelo azul noche y oro negro, luz lunar fría cortada por persianas frente a apliques ámbar cálidos, cristales empañados por lluvia y primeros planos de gafas, horquillas o cintas— respetando siempre los rasgos fijados y la frontera dual `adult_only`.

@@ -41,7 +41,7 @@ Na escrita seriada, é comum um figurante criado de improviso conquistar o leito
 
 - **Elenco principal pronto antes da linha um**: antes de começar a prosa, é obrigatório existir ao menos 1 ficha S completa de protagonista (com `growth_curve`) e 1 oponente central S/A para o primeiro arco.
 - **Relações vão para o grafo, nunca para blocos de texto na ficha**: inimizades, laços de mestre e discípulo, segredos de disfarce e dívidas ficam exclusivamente nas arestas do grafo de entidades, sem entupir o corpo da ficha com longos resumos de "o que houve entre os dois no passado".
-- **Princípio de somente leitura de `npcAutonomy`**: o campo `npcAutonomy` nas fichas S/A serve apenas como semente somente leitura para o `WorldClockEngine` calcular jogadas offline (`ActorAgendaClock`). Toda dedução em segundo plano grava-se em tabela própria de correntes subterrâneas e **jamais sobrescreve o texto da ficha de personagem** (especialmente para proteger `AuthorLock`); quando a pressão de deserção `currentPressure` atinge `80+`, dispara alerta de ruptura iminente, e em `100` ocorre a traição aberta.
+- **Princípio de somente leitura de `npcAutonomy`**: o campo `npcAutonomy` nas fichas S/A serve apenas como semente somente leitura para o `WorldClockEngine` calcular jogadas offline (`plano de ação fora de cena`). Toda dedução em segundo plano grava-se em tabela própria de correntes subterrâneas e **jamais sobrescreve o texto da ficha de personagem** (especialmente para proteger `AuthorLock`); quando a pressão de deserção `currentPressure` atinge `80+`, dispara alerta de ruptura iminente, e em `100` ocorre a traição aberta.
 
 ---
 

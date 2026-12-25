@@ -68,7 +68,7 @@ Al redactar una escena heavy dramatize, intentar controlar a la vez trama, movim
 
 ## 4. Sala de Guionistas (*Writers' Room*): Lectura en Mesa y Cirugía Dirigida
 
-> Regla de Hierro: **Jamás pases tres días puliendo prosa sobre una estructura inestable.** Ejecuta en orden solo las 1–2 pasadas quirúrgicas donde realmente sangra el borrador.
+> Principio clave: **Jamás pases tres días puliendo prosa sobre una estructura inestable.** Ejecuta en orden solo las 1–2 pasadas quirúrgicas donde realmente sangra el borrador.
 
 ### 1. Lectura en Mesa a Ciegas × Prueba de Voz Sin Nombre × *Punch-Up* de Diálogo
 - **Cazar tres zonas muertas de oído**: Lee en voz alta para marcar ① parlamentos imposibles de decir de un aliento; ② giros acartonados de «traducción escrita»; ③ dos párrafos seguidos sin nueva información ni tensión.

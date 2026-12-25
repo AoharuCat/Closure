@@ -72,7 +72,7 @@ Ces interdits donnent tout leur poids aux rarissimes « instants de transgressio
 
 ---
 
-## V. Contrôle quotidien anti-effondrement
+## V. Contrôle quotidien pratiques
 
 1. **Les gens ordinaires ont-ils encore une utilité ?** Même en haute magie, la population commune doit soutenir le monde par l'infrastructure de formations, les réseaux d'information, l'industrie, le soin ou le droit contractuel, au lieu de n'exister que pour mourir et crier « ciel ! ».
 2. **Les faiblesses frappent-elles tout le monde à égalité ?** Si le méchant paie cinquante ans de vie pour une technique interdite alors que le héros lance son équivalent sans séquelles grâce à « l'aura du héros ou une technique exclusive », deux occurrences suffisent à ruiner la confiance du lecteur.

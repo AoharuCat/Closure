@@ -122,7 +122,7 @@ Elevar «Ambiente / Enredo / Personagem» a três pilares de palco cura rascunho
 | **5** | **Rubricas entre parênteses** *(com raiva) / (culpado)* | Traduza em **atrito com objetos, hesitação corporal, quebra de tom e um julgamento frio irrefreável no POV restrito**. | ❌ *«Faça como quiser»*, disse ele culpado e furioso.<br>✅ A tampa de porcelana bateu duas vezes na borda antes de encaixar. *«Faça como quiser.»* Até nos próprios ouvidos soou oca. |
 
 - **Duas Regras Extras de Fôlego Romanesco**:
-  1. **Corte o recuo por pronome/nome no POV**: Dentro de um POV subjetivo próximo, pare de abrir frases seguidas com *«Lin Mo viu… Lin Mo pensou… Ele sentiu…»* — isso puxa a câmera para trás. Use **rastreio subjetivo sem sujeito repetido** colado às sensações.
+  1. **Corte o recuo por pronome/nome no POV**: Dentro de um POV subjetivo próximo, pare de abrir frases seguidas com *«Song Chuan viu… Song Chuan pensou… Ele sentiu…»* — isso puxa a câmera para trás. Use **rastreio subjetivo sem sujeito repetido** colado às sensações.
   2. **Alternância respiratória em quatro tempos**: Evite tanto 20 linhas de pingue-pongue vazio quanto serrote de 1 fala para 3 linhas de paisagem; alterne organicamente **rajadas concentradas de diálogo** com **ação–sensação–julgamento frio de POV**.
 
 ---

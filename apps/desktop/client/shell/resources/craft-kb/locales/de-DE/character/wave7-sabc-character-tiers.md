@@ -41,7 +41,7 @@ In laufenden Serien wächst manche ursprünglich beiläufig angelegte Randfigur 
 
 - **Vollständiger Start beim Hauptcast**: Vor dem ersten Prosasatz existieren mindestens 1 vollständige S-Protagonistenkarte (mit `growth_curve`) sowie 1 zentraler Gegenspieler der Stufe S/A für den ersten Handlungsbogen.
 - **Beziehungen gehören in den Graphen, nicht in Fließtext-Karten**: Feindschaft, Meister-Schüler-Verhältnis, Tarngeheimnisse und Schulden wandern vollständig in die Kanten des Entitäten-Beziehungsgraphen, statt Kartentexte mit langen Zusammenfassungen über „was früher zwischen ihnen war“ vollzustopfen.
-- **Prinzip des schreibgeschützten `npcAutonomy`-Bauplans**: Die `npcAutonomy`-Daten auf S-/A-Karten dienen der `WorldClockEngine` ausschließlich als schreibgeschützter Ausgangssamen für Offline-Züge (`ActorAgendaClock`). Alle Hintergrund-Berechnungen landen in einer separaten Unterströmungstabelle und **überschreiben niemals den Kartentext zurück** (insbesondere zum Schutz von `AuthorLock`); erreicht der Abfalldruck `currentPressure` den Wert `80+`, wird eine Vorwarnung vor bevorstehendem Seitenwechsel ausgelöst, bei `100` erfolgt der offene Bruch.
+- **Prinzip des schreibgeschützten `npcAutonomy`-Bauplans**: Die `npcAutonomy`-Daten auf S-/A-Karten dienen der `WorldClockEngine` ausschließlich als schreibgeschützter Ausgangssamen für Offline-Züge (`Offline-Aktionsplan`). Alle Hintergrund-Berechnungen landen in einer separaten Unterströmungstabelle und **überschreiben niemals den Kartentext zurück** (insbesondere zum Schutz von `AuthorLock`); erreicht der Abfalldruck `currentPressure` den Wert `80+`, wird eine Vorwarnung vor bevorstehendem Seitenwechsel ausgelöst, bei `100` erfolgt der offene Bruch.
 
 ---
 

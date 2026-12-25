@@ -92,9 +92,9 @@ Antes de redactar una escaleta de cien mil palabras, comprueba en tres pasos si 
 
 - **Rechazos típicos vs. reescritura lista para contrato**:
   - ❌ *Inicio enciclopédico cosmogónico*: *«El Continente Celeste se divide en Nueve Provincias y Cuatro Mares; hace tres mil años…»* → el lector abandona en 10 segundos.
-  - ✅ *Corte directo al aprieto*: *«Antes de que se enfriara el horno de alquimia reventado, el administrador le estampó el pagaré en el pecho a Shen Yan: si no reúne tres piedras espirituales antes del anochecer, mañana lo venden a las minas negras.»* (sitúa lugar, estatus, reloj y meta en un solo golpe).
+  - ✅ *Corte directo al aprieto*: *«Antes de que se enfriara el horno de alquimia reventado, el administrador le estampó el pagaré en el pecho a Han Shi: si no reúne tres piedras espirituales antes del anochecer, mañana lo venden a las minas negras.»* (sitúa lugar, estatus, reloj y meta en un solo golpe).
   - ❌ *Inicio de rutina al despertar*: *«El sol matinal entró en el piso alquilado; el protagonista se desperezó, se lavó los dientes y recordó diez años atrás…»*
-  - ✅ *Inicio de choque de intereses*: *«"Firma esta renuncia a las opciones sobre acciones y te pongo una B a fin de año." El aire acondicionado de la sala cortaba como hielo; Lin Mo miró la pluma del abogado y abrió en el móvil las facturas falsas del proveedor capturadas anoche.»*
+  - ✅ *Inicio de choque de intereses*: *«"Firma esta renuncia a las opciones sobre acciones y te pongo una B a fin de año." El aire acondicionado de la sala cortaba como hielo; Zheng Yang miró la pluma del abogado y abrió en el móvil las facturas falsas del proveedor capturadas anoche.»*
 - **Arena de Apertura de 5 Variantes**:
   Antes de cerrar el Cap. 1, genera **5 ángulos de entrada ortogonales** (rango 2–10) conectados al filtro cruzado anti cliche blacklist y clasifícalos a ciegas mediante Bradley-Terry:
   1. **Corte directo a la crisis**: arranca dentro de la cuenta atrás, el embargo o la persecución;

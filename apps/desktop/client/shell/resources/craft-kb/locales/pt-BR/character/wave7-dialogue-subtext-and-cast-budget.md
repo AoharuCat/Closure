@@ -53,7 +53,7 @@ Mesmo um porteiro ou informante rápido deixa de soar como menu de missão quand
 
 ---
 
-## 5. Teia coral, espelhos do protagonista e ecologia antigirassol
+## 5. Teia coral, espelhos do protagonista e vínculos independentes
 
 O colapso mais silencioso de elencos longos é o **elenco girassol**: todo mundo orbita apenas o protagonista, sem contas, acordos ou afetos próprios entre si. Quando o herói sai da sala, tudo trava.
 

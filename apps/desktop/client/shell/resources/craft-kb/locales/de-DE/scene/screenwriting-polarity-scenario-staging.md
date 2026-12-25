@@ -122,7 +122,7 @@ Wer klassisches „Umfeld / Handlung / Figur“ zu drei Spiel-Pfeilern aufwertet
 | **5** | **Regie-Klammern** *(wütend) / (schuldbewusst)* | Übersetzen in **Reibung an Dingen, motorisches Zögern, Stimmungsbruch und ein ununterdrückbares kühles POV-Urteil**. | ❌ *„Mach doch, was du willst“*, sagte er schuldbewusst und wütend.<br>✅ Der Porzellandeckel klirrte zweimal am Tassenrand, ehe er saß. *„Mach doch, was du willst.“* Sogar in seinen eigenen Ohren klang es hohl. |
 
 - **Zwei Zusatzregeln für Roman-Atem**:
-  1. **Stoppt das POV-Pronomen-Wegziehen**: Einmal im nahen subjektiven POV angelangt, beginne nicht Satz für Satz mit *„Lin Mo sah… Lin Mo dachte… Er spürte…“* — das reißt die Kamera zurück. Nutze **subjektloses Nah-Verfolgen** direkt durch die Wahrnehmung.
+  1. **Stoppt das POV-Pronomen-Wegziehen**: Einmal im nahen subjektiven POV angelangt, beginne nicht Satz für Satz mit *„Song Chuan sah… Song Chuan dachte… Er spürte…“* — das reißt die Kamera zurück. Nutze **subjektloses Nah-Verfolgen** direkt durch die Wahrnehmung.
   2. **Vier-Phasen-Atemwechsel**: Vermeide sowohl 20 Zeilen luftleeren Dialog-Tischtennis als auch stures Hin-und-Her von 1 Dialogzeile zu 3 Landschaftssätzen; wechsle organisch zwischen **geballten Dialogsalven** und **Handlung–Sinneseindruck–POV-Urteil**.
 
 ---
