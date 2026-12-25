@@ -690,23 +690,23 @@
       ]
     },
     {
-      "id": "@earendil-works/chord@1.8.0",
+      "id": "@earendil-works/chord@1.11.0",
       "name": "@earendil-works/chord",
-      "version": "1.8.0",
+      "version": "1.11.0",
       "license": "MIT",
       "sourceUrl": "https://github.com/earendil-works/pi",
       "scope": "runtime",
       "notices": [
         {
-          "title": "LICENSES/pi-runtime-1.8.0-MIT.txt",
+          "title": "LICENSES/pi-runtime-1.11.0-MIT.txt",
           "text": "MIT License\n\nCopyright (c) 2026 Earendil Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
         }
       ]
     },
     {
-      "id": "@earendil-works/pi-ai@1.8.0",
+      "id": "@earendil-works/pi-ai@1.11.0",
       "name": "@earendil-works/pi-ai",
-      "version": "1.8.0",
+      "version": "1.11.0",
       "license": "MIT",
       "sourceUrl": "https://github.com/earendil-works/pi",
       "scope": "runtime",
@@ -716,29 +716,29 @@
           "text": "MIT License\n\nCopyright (c) 2026 Earendil Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
         },
         {
-          "title": "LICENSES/pi-runtime-1.8.0-MIT.txt",
+          "title": "LICENSES/pi-runtime-1.11.0-MIT.txt",
           "text": "MIT License\n\nCopyright (c) 2026 Earendil Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
         }
       ]
     },
     {
-      "id": "@earendil-works/pi-codemode@1.8.0",
+      "id": "@earendil-works/pi-codemode@1.11.0",
       "name": "@earendil-works/pi-codemode",
-      "version": "1.8.0",
+      "version": "1.11.0",
       "license": "MIT",
       "sourceUrl": "https://github.com/earendil-works/pi",
       "scope": "runtime",
       "notices": [
         {
-          "title": "LICENSES/pi-runtime-1.8.0-MIT.txt",
+          "title": "LICENSES/pi-runtime-1.11.0-MIT.txt",
           "text": "MIT License\n\nCopyright (c) 2026 Earendil Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
         }
       ]
     },
     {
-      "id": "@earendil-works/pi-durable@1.8.0",
+      "id": "@earendil-works/pi-durable@1.11.0",
       "name": "@earendil-works/pi-durable",
-      "version": "1.8.0",
+      "version": "1.11.0",
       "license": "MIT",
       "sourceUrl": "https://github.com/earendil-works/pi",
       "scope": "runtime",
@@ -748,7 +748,7 @@
           "text": "MIT License\n\nCopyright (c) 2026 Earendil Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
         },
         {
-          "title": "LICENSES/pi-runtime-1.8.0-MIT.txt",
+          "title": "LICENSES/pi-runtime-1.11.0-MIT.txt",
           "text": "MIT License\n\nCopyright (c) 2026 Earendil Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
         }
       ]
@@ -768,29 +768,29 @@
       ]
     },
     {
-      "id": "@earendil-works/pi-schema@1.8.0",
+      "id": "@earendil-works/pi-schema@1.11.0",
       "name": "@earendil-works/pi-schema",
-      "version": "1.8.0",
+      "version": "1.11.0",
       "license": "MIT",
       "sourceUrl": "https://github.com/earendil-works/pi",
       "scope": "runtime",
       "notices": [
         {
-          "title": "LICENSES/pi-runtime-1.8.0-MIT.txt",
+          "title": "LICENSES/pi-runtime-1.11.0-MIT.txt",
           "text": "MIT License\n\nCopyright (c) 2026 Earendil Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
         }
       ]
     },
     {
-      "id": "@earendil-works/pi-telemetry@1.8.0",
+      "id": "@earendil-works/pi-telemetry@1.11.0",
       "name": "@earendil-works/pi-telemetry",
-      "version": "1.8.0",
+      "version": "1.11.0",
       "license": "MIT",
       "sourceUrl": "https://github.com/earendil-works/pi",
       "scope": "runtime",
       "notices": [
         {
-          "title": "LICENSES/pi-runtime-1.8.0-MIT.txt",
+          "title": "LICENSES/pi-runtime-1.11.0-MIT.txt",
           "text": "MIT License\n\nCopyright (c) 2026 Earendil Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
         }
       ]
@@ -20380,7 +20380,7 @@
     "workspaceManifestHashes": {
       ".": "dc0086baf1fec7863b95aa8fd6198e7bad46e32f1a961798c2bb564ed70d4b9d",
       "apps/desktop/agent": "0789223c1007407c6ad1b87a362cebdfe43b0c87029357fa63bce323e526026c",
-      "apps/desktop/client/shell": "c1daa6328a7366cfc00a4db6005734b7c2991abcc1b949e8402803cf6330bb49",
+      "apps/desktop/client/shell": "8339563090dfef9f1d2713f43db5e2ad1bd04f62269f269615b8fdb9d60daca0",
       "apps/desktop/client/shell/main/runtime/cliBridge/claudeCode/sdk-runtime": "3586c1ae0cdae771c65ba5ad79c0383e76673253da5dc31d60fc2bfacb58ebc2",
       "apps/desktop/client/ui": "1998993a56dc336d72cfb82f5566b6dcf3b53371aa3cae23848a29bf494bedd6",
       "apps/desktop/e2e": "4ee019a030bf0395288af987a45b6860b9bc5b8a84bdac510ad9f8c9a742284f",
@@ -20396,7 +20396,7 @@
         "evidence": [
           {
             "file": "NOTICE",
-            "sha256": "be509e10f61f8b37c717da298b302b4094ed06b2fac3a953201651da32fad8f7"
+            "sha256": "f3a952a14f6a4585c242ce6d81cf76979a00ac21f5c3c1797df7846bb6b6dca2"
           },
           {
             "file": "apps/desktop/client/shell/main/research/vendor/search-boost/README.md",
@@ -20412,7 +20412,7 @@
         "evidence": [
           {
             "file": "NOTICE",
-            "sha256": "be509e10f61f8b37c717da298b302b4094ed06b2fac3a953201651da32fad8f7"
+            "sha256": "f3a952a14f6a4585c242ce6d81cf76979a00ac21f5c3c1797df7846bb6b6dca2"
           }
         ],
         "sourceNote": "Fork commit and attribution are recorded in root NOTICE. Version is not supplied. The existing local copyright attribution differs from the fixed upstream license header; the root NOTICE is retained separately.",
@@ -20424,7 +20424,7 @@
         "evidence": [
           {
             "file": "NOTICE",
-            "sha256": "be509e10f61f8b37c717da298b302b4094ed06b2fac3a953201651da32fad8f7"
+            "sha256": "f3a952a14f6a4585c242ce6d81cf76979a00ac21f5c3c1797df7846bb6b6dca2"
           },
           {
             "file": "apps/desktop/agent/src/lint/vendor/llmlint/README.md",
@@ -20440,7 +20440,7 @@
         "evidence": [
           {
             "file": "NOTICE",
-            "sha256": "be509e10f61f8b37c717da298b302b4094ed06b2fac3a953201651da32fad8f7"
+            "sha256": "f3a952a14f6a4585c242ce6d81cf76979a00ac21f5c3c1797df7846bb6b6dca2"
           },
           {
             "file": "apps/desktop/agent/src/lint/vendor/llmlint/src/handler-rules/index.ts",
@@ -20456,7 +20456,7 @@
         "evidence": [
           {
             "file": "NOTICE",
-            "sha256": "be509e10f61f8b37c717da298b302b4094ed06b2fac3a953201651da32fad8f7"
+            "sha256": "f3a952a14f6a4585c242ce6d81cf76979a00ac21f5c3c1797df7846bb6b6dca2"
           }
         ],
         "sourceNote": null,
@@ -20468,7 +20468,7 @@
         "evidence": [
           {
             "file": "NOTICE",
-            "sha256": "be509e10f61f8b37c717da298b302b4094ed06b2fac3a953201651da32fad8f7"
+            "sha256": "f3a952a14f6a4585c242ce6d81cf76979a00ac21f5c3c1797df7846bb6b6dca2"
           },
           {
             "file": "apps/desktop/client/ui/src/shared/components/react-bits/ShinyText.tsx",
@@ -20488,11 +20488,11 @@
         "evidence": [
           {
             "file": "LICENSES/native-runtime.MANIFEST.json",
-            "sha256": "c3ba4e947f63e084f53933d893ae326b316a084178c16b5b0991b9c7a48731c6"
+            "sha256": "fe0b52e85607199f42f58acc95dec7695e13b540560a94f4ebf18b7d8d86e325"
           },
           {
             "file": "apps/desktop/client/shell/main/runtime/codeMode/resources.ts",
-            "sha256": "c0d2cbac7a436ddbbc6486b9e9c40fcea86c282937c7046729074814267e3fd7"
+            "sha256": "9114e2785f0c9ccbab2fcfd9215b901cce21955b038a2f4320b789da6638502f"
           }
         ],
         "sourceNote": "The installed quickjs-wasi 3.10.0 package (the runtime-resolved top-level copy Closure loads quickjs.wasm from) declares its bundled QuickJS-NG engine. The approved original-license catalog supplies the fixed source commit and MIT text; no separate component release version is supplied.",
@@ -20517,7 +20517,7 @@
         "evidence": [
           {
             "file": "LICENSES/native-runtime.MANIFEST.json",
-            "sha256": "c3ba4e947f63e084f53933d893ae326b316a084178c16b5b0991b9c7a48731c6"
+            "sha256": "fe0b52e85607199f42f58acc95dec7695e13b540560a94f4ebf18b7d8d86e325"
           },
           {
             "file": "apps/desktop/client/shell/electron-builder.yml",
@@ -20579,7 +20579,7 @@
         "evidence": [
           {
             "file": "apps/desktop/client/shell/main/runtime/codeMode/resources.ts",
-            "sha256": "c0d2cbac7a436ddbbc6486b9e9c40fcea86c282937c7046729074814267e3fd7"
+            "sha256": "9114e2785f0c9ccbab2fcfd9215b901cce21955b038a2f4320b789da6638502f"
           }
         ],
         "sourceNote": "The installed quickjs-wasi 3.10.0 README explicitly describes dlmalloc heap metadata within its WASM VM snapshots. The matching quickjs.wasm is the file resolved by Closure runtime. No separately pinned allocator version, source URL or original license text is available in these inputs; the entry records the package declaration with those limitations.",
@@ -20600,25 +20600,25 @@
         ]
       },
       {
-        "id": "original-notices/pi-monorepo@867444aa64f64a5dd69efe74a620530fa5fd37ea",
+        "id": "original-notices/pi-monorepo@968e93846beaa5c881d32ed95dd8b7be072e323f",
         "evidence": [
           {
             "file": "LICENSES/native-runtime.MANIFEST.json",
-            "sha256": "c3ba4e947f63e084f53933d893ae326b316a084178c16b5b0991b9c7a48731c6"
+            "sha256": "fe0b52e85607199f42f58acc95dec7695e13b540560a94f4ebf18b7d8d86e325"
           },
           {
             "file": "apps/desktop/client/shell/package.json",
-            "sha256": "56e7cca11fa13c307aa7ab68f0d622c00e2325ef7aeb50506cab0ede4d3724ad"
+            "sha256": "4b4d88a8616beb834101a81e3c8c83ea0c1b73742ef0ae788700c4a25f30af6b"
           }
         ],
-        "sourceNote": "The current resolved six Pi packages are 1.8.0, declare MIT and the same earendil-works/pi repository (commit 867444aa64f64a5dd69efe74a620530fa5fd37ea). Installed 1.8.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.8.0-MIT.txt; supplement all six 1.8.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added.",
+        "sourceNote": "The current resolved six Pi packages are 1.11.0, declare MIT and the same earendil-works/pi repository (commit 968e93846beaa5c881d32ed95dd8b7be072e323f). Installed 1.11.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.11.0-MIT.txt; supplement all six 1.11.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added.",
         "packageIds": [
-          "@earendil-works/chord@1.8.0",
-          "@earendil-works/pi-ai@1.8.0",
-          "@earendil-works/pi-codemode@1.8.0",
-          "@earendil-works/pi-durable@1.8.0",
-          "@earendil-works/pi-schema@1.8.0",
-          "@earendil-works/pi-telemetry@1.8.0"
+          "@earendil-works/chord@1.11.0",
+          "@earendil-works/pi-ai@1.11.0",
+          "@earendil-works/pi-codemode@1.11.0",
+          "@earendil-works/pi-durable@1.11.0",
+          "@earendil-works/pi-schema@1.11.0",
+          "@earendil-works/pi-telemetry@1.11.0"
         ],
         "bundledEvidence": []
       },
@@ -20627,7 +20627,7 @@
         "evidence": [
           {
             "file": "NOTICE",
-            "sha256": "be509e10f61f8b37c717da298b302b4094ed06b2fac3a953201651da32fad8f7"
+            "sha256": "f3a952a14f6a4585c242ce6d81cf76979a00ac21f5c3c1797df7846bb6b6dca2"
           },
           {
             "file": "packages/novelai-core/UPSTREAM.json",
@@ -20643,7 +20643,7 @@
         "evidence": [
           {
             "file": "NOTICE",
-            "sha256": "be509e10f61f8b37c717da298b302b4094ed06b2fac3a953201651da32fad8f7"
+            "sha256": "f3a952a14f6a4585c242ce6d81cf76979a00ac21f5c3c1797df7846bb6b6dca2"
           },
           {
             "file": "LICENSES/storyforge-4.0.9-MIT.txt",
@@ -20661,9 +20661,9 @@
     },
     "lockfile": {
       "file": "pnpm-lock.yaml",
-      "sha256": "6ed092094bfcffb56671bd0c1ee5e1551d9ed67f249eef1f69655697b35abcb8",
+      "sha256": "9127ad867be3a88c0e392701ce98dd9d2df4c1203144df1bb93676357cc39e50",
       "installedFile": "node_modules/.pnpm/lock.yaml",
-      "installedSha256": "c3d4612408581708fc491ed822a657fb039abc541df777a7242cabe26dbc6498",
+      "installedSha256": "bfcdd44ef804a595eed98ecceb7b1d014b262d318e0fcb853e90078311080a8d",
       "byteIdentical": false
     }
   }

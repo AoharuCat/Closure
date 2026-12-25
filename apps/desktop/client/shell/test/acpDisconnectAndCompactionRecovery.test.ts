@@ -1018,7 +1018,11 @@ describe('ACP Disconnect Infinite Hang & Auto-Compaction Recovery', () => {
             trigger: 'overflow',
             blocking: true,
             attempt: 1,
-            retry: { at: 1_003_000, error: 'cli-acp-network-issue: unexpected EOF' },
+            retry: {
+              from: 1_000_000,
+              at: 1_003_000,
+              error: 'cli-acp-network-issue: unexpected EOF',
+            },
           },
         ],
       };

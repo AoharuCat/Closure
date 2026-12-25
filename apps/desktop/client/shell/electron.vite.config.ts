@@ -52,6 +52,9 @@ const bundledMainDeps = [
   ...bundledWorkspaceDeps,
   '@earendil-works/chord',
   '@earendil-works/pi-ai',
+  // Pi 1.11.0 pi-durable imports ESM-only subpaths @earendil-works/pi-codemode/{names,declarations,discovery,source};
+  // bundle them into dist/main while keeping asarUnpack intact for dynamic worker.js loading.
+  '@earendil-works/pi-codemode',
   '@earendil-works/pi-durable',
   '@earendil-works/pi-schema',
   '@agentclientprotocol/sdk',

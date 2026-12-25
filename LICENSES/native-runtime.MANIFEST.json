@@ -13,26 +13,26 @@
       "note": "npm 1.0.0 tarball 无 LICENSE/NOTICE/COPYING；本全文取自固定 commit 根 LICENSE，供打包资源钩子与历史兼容保留。"
     },
     {
-      "file": "pi-runtime-1.8.0-MIT.txt",
-      "component": "@earendil-works/pi 1.8.0（覆盖 pi-ai / pi-durable / pi-codemode / chord / pi-schema / pi-telemetry 六包）",
+      "file": "pi-runtime-1.11.0-MIT.txt",
+      "component": "@earendil-works/pi 1.11.0（覆盖 pi-ai / pi-durable / pi-codemode / chord / pi-schema / pi-telemetry 六包）",
       "spdx": "MIT",
-      "sourceUrl": "https://raw.githubusercontent.com/earendil-works/pi/867444aa64f64a5dd69efe74a620530fa5fd37ea/LICENSE",
-      "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
+      "sourceUrl": "https://raw.githubusercontent.com/earendil-works/pi/968e93846beaa5c881d32ed95dd8b7be072e323f/LICENSE",
+      "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
       "copyright": "Copyright (c) 2026 Earendil Inc.",
       "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7",
       "npmTarballHasLicense": true,
-      "note": "Pi 1.8.0 固定上游 commit 867444aa64f64a5dd69efe74a620530fa5fd37ea 根 LICENSE 全文（版权署名为 Earendil Inc. 2026），为六项 Pi 1.8.0 运行时包补充完整 MIT 声明；传递依赖 @earendil-works/pi-images@0.1.1 自身 tarball 已携带同版权 MIT LICENSE。"
+      "note": "Pi 1.11.0 固定上游 commit 968e93846beaa5c881d32ed95dd8b7be072e323f 根 LICENSE 全文（版权署名为 Earendil Inc. 2026），为六项 Pi 1.11.0 运行时包补充完整 MIT 声明；传递依赖 @earendil-works/pi-images@0.1.1 自身 tarball 已携带同版权 MIT LICENSE。"
     },
     {
       "file": "quickjs-wasi-3.6.3-host-MIT.txt",
-      "component": "quickjs-wasi 3.7.1（宿主 npm 包；历史文件名兼容保留）",
+      "component": "quickjs-wasi 3.10.0（宿主 npm 包；历史文件名兼容保留）",
       "spdx": "MIT",
       "sourceUrl": "https://raw.githubusercontent.com/vercel-labs/quickjs-wasi/5a7a0eeda87c99542f8cf3095b6d61ecfa755977/LICENSE",
       "commit": "5a7a0eeda87c99542f8cf3095b6d61ecfa755977",
       "copyright": "Copyright (c) 2026 Vercel, Inc.",
       "sha256": "f7735da3b2531ddf451937117343cfadb853fd8054b499e7a70695dc57ffd184",
       "npmTarballHasLicense": true,
-      "note": "npm tarball 顶层 package/LICENSE 即此 MIT。依赖升级至 3.7.1 实测：顶层 LICENSE 与 3.6.3/3.7.0 逐字节一致（sha256 同上）；文件名保留兼容打包资源钩子。宿主 MIT 不覆盖 quickjs.wasm 内嵌引擎与其余二进制——见另两条。"
+      "note": "npm tarball 顶层 package/LICENSE 即此 MIT。依赖升级至 3.10.0 实测：顶层 LICENSE 与 3.6.3/3.7.0/3.7.1 逐字节一致（sha256 同上）；文件名保留兼容打包资源钩子。宿主 MIT 不覆盖 quickjs.wasm 内嵌引擎与其余二进制——见另两条。"
     },
     {
       "file": "quickjs-ng-6d46d07-MIT.txt",

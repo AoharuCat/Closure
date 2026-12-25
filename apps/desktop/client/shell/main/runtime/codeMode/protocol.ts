@@ -25,6 +25,8 @@ export interface CodeModeWorkerData {
   readonly code: string;
   readonly tools: readonly CodeModeWorkerToolSpec[];
   readonly globals: readonly CodeModeWorkerGlobalSpec[];
+  /** pi-codemode 1.11.0+: pending namespaces whose tools may arrive while the script runs. */
+  readonly pendingNamespaces: readonly string[];
   /** run-scratch 初始快照（key → JSON 文本；持久面走宿主 store leaf）。 */
   readonly store: Readonly<Record<string, string>>;
   readonly wasm: WebAssembly.Module;

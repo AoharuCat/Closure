@@ -2,8 +2,8 @@
 +++ b/CLOSURE-MODIFICATIONS.json
 @@ -0,0 +1,32 @@
 +{
-+  "upstream": "@earendil-works/pi-durable@1.8.0",
-+  "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
++  "upstream": "@earendil-works/pi-durable@1.11.0",
++  "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
 +  "license": "MIT",
 +  "modifiedBy": "Closure",
 +  "modifiedFiles": [
@@ -162,7 +162,7 @@
                      timestamp: now,
                  },
              ];
-@@ -129,27 +162,63 @@
+@@ -129,28 +162,64 @@
                  telemetry: context.telemetry,
                  sessionId: await ensureProviderSessionId(runtime, context),
                  ...(thinkingLevel === "off" ? {} : { reasoning: thinkingLevel }),
@@ -184,9 +184,10 @@
                  isRetryableAssistantError(message) &&
                  policy.enabled &&
 -                attempt <= policy.maxRetries;
--            const until = retry ? runtime.now() + retryDelayMs(policy, attempt) : 0;
 +                chunkAttempt <= policy.maxRetries;
-+            const until = retry ? runtime.now() + retryDelayMs(policy, chunkAttempt) : 0;
+             const from = runtime.now();
+-            const until = retry ? from + retryDelayMs(policy, attempt) : 0;
++            const until = retry ? from + retryDelayMs(policy, chunkAttempt) : 0;
              await runtime.commit(async (tx, current) => {
                  await recordUsage(tx, runtime.conversationId, "models", `${message.provider}/${message.model}`, message.usage);
                  const live = await tx.doc(LiveDoc, runtime.conversationId);
@@ -218,7 +219,7 @@
                  if (retry) {
                      const status = compactionStatus(live, runtime.taskId);
                      if (status !== undefined)
-                         status.retry = { at: until, error: message.errorMessage ?? "" };
+                         status.retry = { from, at: until, error: message.errorMessage ?? "" };
 -                    const checkpoint = { phase: "retry", ...request, until };
 +                    const checkpoint = {
 +                        phase: "retry",
@@ -230,7 +231,7 @@
                      return { status: "sleeping", checkpoint, until };
                  }
                  const text = summaryFailure(message);
-@@ -168,13 +237,22 @@
+@@ -169,13 +238,22 @@
              if (until > runtime.now())
                  return runtime.sleepUntil(until, task.state.checkpoint, context);
              const attempt = request.attempt + 1;
@@ -254,7 +255,7 @@
              }, context);
          },
      },
-@@ -213,10 +291,14 @@
+@@ -214,10 +292,14 @@
          conversation,
      ];
      const field = (name) => layers.find((layer) => layer?.[name] !== undefined)?.[name] ?? harness[name];
@@ -269,7 +270,7 @@
          backgroundTokens: field("backgroundTokens"),
      };
  }
-@@ -226,7 +308,50 @@
+@@ -227,7 +309,50 @@
   * that entry: an entry whose contribution starts with a user or assistant message, never a tool result, and never a
   * user entry that a result of the preceding assistant's calls still follows.
   */
@@ -321,7 +322,7 @@
      const { contributions } = view;
      const start = view.head === undefined ? 0 : 1;
      const candidates = [];
-@@ -234,12 +359,21 @@
+@@ -235,12 +360,21 @@
          if (isCandidate(contributions, index))
              candidates.push(index);
      }
@@ -345,7 +346,7 @@
              continue;
          cut = candidates.find((candidate) => candidate >= index) ?? candidates.at(-1);
          break;
-@@ -247,7 +381,7 @@
+@@ -248,7 +382,7 @@
      if (cut === undefined)
          return undefined;
      for (let index = start; index < cut; index++)
@@ -354,7 +355,7 @@
              return cut;
      return undefined;
  }
-@@ -303,6 +437,14 @@
+@@ -304,6 +438,14 @@
          tokens += estimateMessageTokens(message);
      return tokens;
  }
@@ -369,7 +370,7 @@
  /** The summary of a clean `stop` with text and no tool call; anything else is not a summary. */
  function summaryText(message) {
      if (message.stopReason !== "stop" || message.content.some((content) => content.type === "toolCall"))
-@@ -322,6 +464,284 @@
+@@ -323,6 +465,284 @@
      if (message.content.some((content) => content.type === "toolCall"))
          return "Summarization attempted to call a tool";
      return "Summarization produced no text";
@@ -654,7 +655,7 @@
  }
  /** The summarizer's user message: the serialized conversation, the prompt, and any instructions. */
  function summaryPrompt(messages, instructions) {
-@@ -398,7 +818,7 @@
+@@ -399,7 +819,7 @@
      };
      const result = current.owner === undefined
          ? {
@@ -677,7 +678,7 @@
  export type GenerationInput = Record<string, never>;
  export type GenerationCheckpoint = {
      phase: "prepare";
-@@ -114,4 +114,26 @@
+@@ -124,4 +124,26 @@
  }): Promise<void>;
  /** Hand run control from `from` to `to`; the run's inputs move with it. */
  export declare function handOver(live: Draft<LiveState>, from: TaskId, to: TaskId): void;
@@ -711,25 +712,25 @@
  import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.js";
  import { defineTask } from "../tasks.js";
  import { addTools, agentHooks, sectionExtension } from "./agent.js";
--import { compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
-+import { compactionPolicy, createCompaction, estimateContext, estimateContextUtf8Bytes, selectCut } from "./compaction.js";
+-import { CompactionTask, compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
++import { CompactionTask, compactionPolicy, createCompaction, estimateContext, estimateContextUtf8Bytes, selectCut } from "./compaction.js";
  import { applyBoundary, hasQueuedReset, prepareBoundary, withdrawQueuedInputs } from "./inbox.js";
- import { cutOffCount, cutOffTooOften, endRun, LiveDoc, PROGRESS_COMMIT, salvageable, } from "./live.js";
+ import { answerOf, cutOffCount, cutOffTooOften, endRun, LiveDoc, PROGRESS_COMMIT, salvageable, } from "./live.js";
  import { PartialChanges } from "./partial-changes.js";
-@@ -86,8 +86,11 @@
+@@ -87,8 +87,11 @@
                  ...optionalExtension(sectionExtension(agent, section.key)),
              }), context);
-             const entries = planSystemEntries(view, desired, agent.tools, runtime.now());
+             const entry = planSystemEntry(view, desired, agent.tools, runtime.now());
 +            const policy = compactionPolicy(settings, model, agent.compaction);
 +            const keepRecentBytes = policy.keepRecentBytes ?? settings.compaction.resolveKeepRecentBytes?.({ conversationId, model });
 +            const thresholdBytes = settings.compaction.resolveThresholdBytes?.({ conversationId, model });
              const threshold = compacted === undefined
--                ? thresholdCompaction(view, entries, resolved.contextWindow, compactionPolicy(settings, model, agent.compaction))
-+                ? thresholdCompaction(view, entries, resolved.contextWindow, policy, keepRecentBytes, thresholdBytes)
+-                ? thresholdCompaction(view, entry, resolved.contextWindow, compactionPolicy(settings, model, agent.compaction))
++                ? thresholdCompaction(view, entry, resolved.contextWindow, policy, keepRecentBytes, thresholdBytes)
                  : undefined;
              if (threshold === "blocking") {
                  // Compact first and prepare again; the transcript is unchanged until the compaction appends.
-@@ -151,6 +154,7 @@
+@@ -152,6 +155,7 @@
                  telemetry: context.telemetry,
                  sessionId: await ensureProviderSessionId(runtime, context),
                  ...(thinkingLevel === "off" ? {} : { reasoning: thinkingLevel }),
@@ -737,7 +738,7 @@
                  onPayload: (payload) => providerPayload(runtime, model, payload, context),
              };
              const message = await streamResponse(runtime, model, messages, options, attempt, context);
-@@ -195,6 +199,7 @@
+@@ -196,6 +200,7 @@
              if (model === undefined)
                  return failNoModel(runtime, ref, context);
              const message = await runtime.models.fetchDeferred(model, handle, {
@@ -745,21 +746,21 @@
                  signal: runtime.signal,
                  telemetry: context.telemetry,
              });
-@@ -348,14 +353,31 @@
-  * `contextWindow - reserveTokens`, `background` above the background threshold, and only when range selection finds a
-  * cut. The caller starts a background one only while no compaction is listed.
+@@ -358,14 +363,31 @@
+  * cut, counting the `pi.system` entry preparation is about to append (`planned`). The caller starts a background one
+  * only while no compaction is listed.
   */
 -function thresholdCompaction(view, planned, contextWindow, policy) {
 -    if (!policy.enabled || contextWindow <= 0)
 +function thresholdCompaction(view, planned, contextWindow, policy, keepRecentBytes, thresholdBytes) {
 +    if (!policy.enabled || (contextWindow <= 0 && thresholdBytes === undefined))
          return undefined;
--    const tokens = estimateContext(view, planned.flatMap((entry) => entry.model ?? []));
+-    const tokens = estimateContext(view, planned?.model ?? []);
 -    const blocking = contextWindow - policy.reserveTokens;
 -    const background = blocking - policy.backgroundTokens;
 -    const over = tokens > blocking ? "blocking" : policy.backgroundTokens > 0 && tokens > background ? "background" : undefined;
 -    if (over === undefined || selectCut(view, policy.keepRecentTokens) === undefined)
-+    const extra = planned.flatMap((entry) => entry.model ?? []);
++    const extra = planned?.model ?? [];
 +    let over;
 +    if (contextWindow > 0) {
 +        const tokens = estimateContext(view, extra);
@@ -784,7 +785,7 @@
          return undefined;
      return over;
  }
-@@ -653,8 +675,9 @@
+@@ -664,8 +686,9 @@
          ? compactionPolicy(settings, ref, (await runtime.agent(context)).compaction)
          : undefined;
      if (compaction?.enabled === true) {
@@ -795,7 +796,7 @@
              const text = message.errorMessage ?? "Context overflow";
              await runtime.commit(async (tx) => {
                  const live = await tx.doc(LiveDoc, conversationId);
-@@ -705,6 +728,46 @@
+@@ -717,6 +740,46 @@
   * `afterRun` hooks selected the run waits for the tasks they ask for, in `finish` and `drain`, before the final
   * boundary; without, selected user items start the next run now.
   */
@@ -842,7 +843,7 @@
  async function answer(runtime, message, context) {
      let decided = false;
      let continuation;
-@@ -722,6 +785,35 @@
+@@ -734,6 +797,35 @@
              continuation = decision.continue;
      });
      const conversationId = runtime.conversationId;
@@ -862,7 +863,7 @@
 +            if (decision.action === "wait") {
 +                // The domain barrier holds: the run ends unanswered and every queued item stays in `pi.inbox`
 +                // unconsumed, for a later admission the gate authorizes to flush.
-+                endRun(tx, live, runtime.taskId, {
++                await endRun(tx, live, conversationId, runtime.taskId, {
 +                    status: "unanswered",
 +                    reason: "domain-wait",
 +                    ...(decision.reason === undefined ? {} : { detail: decision.reason }),
@@ -870,7 +871,7 @@
 +                return result;
 +            }
 +            // The domain completes the run itself; no boundary is applied and no successor starts.
-+            endRun(tx, live, runtime.taskId, { status: "done", answer: entry.id });
++            await endRun(tx, live, conversationId, runtime.taskId, { status: "done", ...plainAnswer(entry.id) });
 +            return result;
 +        }, context);
 +        return;
@@ -878,7 +879,7 @@
      if (prepared.length > 0) {
          // The answer waits for its deciders: appended, no boundary, the inputs still open.
          await runtime.commit(async (tx) => {
-@@ -1007,15 +1099,41 @@
+@@ -1046,17 +1138,48 @@
      const added = ordered.flatMap((control) => control?.addTools ?? []);
      // The last handoff in call order wins.
      const handoff = ordered.findLast((control) => control?.handoff !== undefined)?.handoff;
@@ -903,9 +904,11 @@
              await addTools(tx, conversationId, added);
          const live = await tx.doc(LiveDoc, conversationId);
          const now = runtime.now();
+         // The run's last entry so far: the newest result, or the assistant when no result has an entry.
+         let last = results.reduce((newest, id) => (id > newest ? id : newest), assistant);
 +        if (decision.action === "wait") {
 +            // The domain barrier holds: the run ends unanswered and queued intent stays unconsumed.
-+            endRun(tx, live, runtime.taskId, {
++            await endRun(tx, live, conversationId, runtime.taskId, {
 +                status: "unanswered",
 +                reason: "domain-wait",
 +                ...(decision.reason === undefined ? {} : { detail: decision.reason }),
@@ -914,15 +917,20 @@
 +        }
 +        if (decision.action === "end") {
 +            // The domain completes the run itself; no boundary is applied and no successor starts.
-+            endRun(tx, live, runtime.taskId, { status: "done", answer: assistant });
++            await endRun(tx, live, conversationId, runtime.taskId, {
++                status: "done",
++                reason: "terminate",
++                answer: assistant,
++                last,
++            });
 +            return { status: "terminal", outcome: { status: "completed", result: { entryId: assistant } } };
 +        }
-         // The run's last entry so far: the newest result, or the assistant when no result has an entry.
-         let last = results.reduce((newest, id) => (id > newest ? id : newest), assistant);
          if (handoff !== undefined) {
+             // The handoff's reset precedes every queued item, so queued writes and selected steers land in its context.
+             const message = { role: "user", content: handoff, timestamp: now };
 --- a/dist/harness/harness.js
 +++ b/dist/harness/harness.js
-@@ -139,6 +139,8 @@
+@@ -144,6 +144,8 @@
              gated: gatedCall,
              settleOutcome: settleSchedulerOutcome,
              withdrawInputs: withdrawAbortedInputs,
@@ -931,18 +939,18 @@
              conversation: async (id, binding, callContext) => {
                  const record = await this.readOnLine((line) => line.conversation(id, callContext));
                  return record === undefined ? undefined : boundConversation(id, binding, this.#submissions, this.#tasks);
-@@ -146,7 +148,7 @@
+@@ -151,7 +153,7 @@
              context: withoutAbortSignal(context),
              readOnly: options.readOnly === true,
          });
 -        this.#submissions = new Submissions(this, now, settings, () => this.#tasks.resume(), options.telemetry);
 +        this.#submissions = new Submissions(this, now, settings, () => this.#tasks.resume(), options.telemetry, options.domainBoundary);
-         this.#taskGraph = new TaskGraphView(this, {
-             blocked: (record) => this.#tasks.blockedReason(record),
-             subscribeBlocked: (listener) => this.#tasks.subscribeBlocked(listener),
+         followRunEnds({
+             documents: this,
+             entry: async (conversationId, id, callContext) => (await this.readOnLine((line) => line.entry(conversationId, id, callContext)))?.entry,
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
-@@ -200,6 +200,7 @@
+@@ -201,6 +201,7 @@
      #closed = new AbortController();
      #dirty = false;
      #draining = false;
@@ -950,7 +958,7 @@
      constructor(options) {
          this.#telemetry = options.telemetry ?? NOOP_TELEMETRY_CONTEXT;
          const metrics = createTypedMetrics(this.#telemetry.metrics ?? NOOP_TELEMETRY_METRICS, [DURABLE_TELEMETRY_SCHEMA]);
-@@ -225,6 +226,7 @@
+@@ -226,6 +227,7 @@
          this.#conversation = options.conversation;
          this.#context = options.context;
          this.#readOnly = options.readOnly === true;
@@ -958,7 +966,7 @@
      }
      /**
       * Load live tasks and change surviving `running` tasks back to `pending`, counting the restart. Dispatches nothing;
-@@ -2601,6 +2603,7 @@
+@@ -2607,6 +2609,7 @@
              taskId: invocation.taskId,
              conversationId: invocation.conversationId,
              signal: invocation.controller.signal,
@@ -1043,7 +1051,7 @@
          return admission.id;
      }
      /** Run one admission in its `pi.durable.submit` span, asking for progress first, as the run it starts needs it. */
-@@ -165,7 +168,7 @@
+@@ -168,7 +171,7 @@
   * input's own) and starts a run, and an idle write appends its entry and settles `done`, or `stale` when its head
   * reaches before the active range.
   */
@@ -1052,7 +1060,7 @@
      if (draft.type === "input" && draft.entry !== undefined)
          checkInputEntry(draft.entry);
      if (draft.requestId !== undefined) {
-@@ -174,6 +177,7 @@
+@@ -177,6 +180,7 @@
              if (existing.type !== draft.type) {
                  throw new Error(`Request ${draft.requestId} already identifies a submission of type ${existing.type}`);
              }
@@ -1060,7 +1068,7 @@
              return { id: existing.id, status: existing.status === "unanswered" ? "done" : existing.status };
          }
      }
-@@ -190,6 +194,9 @@
+@@ -193,6 +197,9 @@
          const write = { ...fields, type: "write", status: "done", entry: entry.id };
          return { id: (await tx.createSubmission(write)).id, status: "done" };
      }
@@ -1070,7 +1078,7 @@
      const live = await tx.doc(LiveDoc, conversationId);
      const busy = live.run !== undefined;
      if (draft.type === "input" &&
-@@ -206,7 +213,7 @@
+@@ -209,7 +216,7 @@
          throw new ConversationIdle(conversationId);
      if (draft.type === "continue") {
          // Never queued: whether a run can continue depends on how the current one ends. Rejected before any write.
@@ -1079,7 +1087,7 @@
              throw new ConversationBusy(conversationId);
          const boundary = await prepareBoundary(tx, conversationId, queueModes);
          const { id } = await tx.createSubmission({ ...fields, type: "continue", status: "placed" });
-@@ -218,7 +225,7 @@
+@@ -221,7 +228,7 @@
      }
      // A boundary reads the table, so it is prepared before the first table write; a busy one needs none.
      const boundary = busy ? undefined : await prepareBoundary(tx, conversationId, queueModes);
@@ -1088,7 +1096,7 @@
          const { id } = await tx.createSubmission({
              ...fields,
              type: draft.type,
-@@ -237,7 +244,7 @@
+@@ -240,7 +247,7 @@
              const entry = draft.entry === undefined ? {} : { entry: pickInputEntry(draft.entry) };
              items.push({ id, mode, content, ...entry, ...(draft.onAbort === "keep" ? { onAbort: "keep" } : {}) });
          }
@@ -1097,7 +1105,7 @@
              return { id, status: "queued" };
          const { users, first } = await applyBoundary(tx, boundary, "final", now);
          if (users.length > 0)
-@@ -262,4 +269,76 @@
+@@ -265,4 +272,76 @@
      await startRun(tx, conversationId, live, { inputs: [id], first: entry.id });
      return { id, status: "placed" };
  }
@@ -1177,7 +1185,7 @@
 \ No newline at end of file
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
-@@ -592,6 +592,12 @@
+@@ -657,6 +657,12 @@
      headers?: Record<string, string>;
      metadata?: JsonObject;
      cacheRetention?: CacheRetention;
@@ -1190,7 +1198,7 @@
      deferred?: boolean | {
          window?: "15m" | "1h" | "24h";
      };
-@@ -611,8 +617,17 @@
+@@ -676,8 +682,17 @@
      reserveTokens: number;
      /** Approximate size of the recent context a summary keeps verbatim. */
      keepRecentTokens: number;
@@ -1208,7 +1216,7 @@
  };
  /**
   * Compaction settings of the harness (`HarnessSettings.compaction`) or of one conversation (`AgentState.compaction`).
-@@ -621,6 +636,21 @@
+@@ -686,6 +701,21 @@
   */
  export type CompactionSettings = Partial<CompactionPolicy> & {
      readonly modelOverrides?: Readonly<Record<string, Partial<CompactionPolicy>>>;
@@ -1230,7 +1238,7 @@
  };
  /**
   * How often running progress is committed, and how long it may wait in memory before it is stored. Progress commits are
-@@ -655,7 +685,7 @@
+@@ -720,7 +750,7 @@
      readonly extensions?: readonly Extension[];
      readonly stream?: ConversationStreamOptions;
      readonly retry?: Partial<ConversationRetryPolicy>;
@@ -1239,7 +1247,7 @@
      readonly progress?: Partial<ProgressPolicy>;
      readonly toolExecution?: ToolExecutionMode;
      readonly steeringMode?: QueueMode;
-@@ -701,7 +731,7 @@
+@@ -766,7 +796,7 @@
      readonly stream: ConversationStreamOptions;
      readonly retry: ConversationRetryPolicy;
      /** Harness-wide policy over the defaults; per-model overrides apply where the model is known. */
@@ -1248,7 +1256,7 @@
      readonly progress: ProgressPolicy;
      readonly toolExecution: ToolExecutionMode;
      readonly steeringMode: QueueMode;
-@@ -718,7 +748,58 @@
+@@ -783,7 +813,58 @@
      readonly cwd?: string;
      readonly read: DocumentReader;
  };
@@ -1316,15 +1324,15 @@
 -export { type GenerationCheckpoint, type GenerationInput, type GenerationResult, GenerationTask, } from "./harness/generation.ts";
 +export { type GenerationCheckpoint, type GenerationInput, type GenerationResult, GenerationTask, decideBoundary, invocationMetadata, } from "./harness/generation.ts";
  export { DEFAULT_HARNESS_IDENTITY, Harness } from "./harness/harness.ts";
- export { InboxDoc, type InboxItem, type InboxState } from "./harness/inbox.ts";
+ export { InboxDoc, type InboxItem, type InboxState, type WithdrawnInput } from "./harness/inbox.ts";
  export { type CompactionFailure, type CompactionStatus, LiveDoc, type LiveRun, type LiveState, type NestedToolSlot, type NestedToolSummary, type RunFailure, type RunFailureReason, type ToolSlot, } from "./harness/live.ts";
 @@ -17,7 +17,7 @@
  export { DURABLE_TELEMETRY_SCHEMA } from "./harness/telemetry.ts";
  export { NestedCallDoc, type NestedCallState, ToolTask, type ToolTaskCheckpoint, type ToolTaskInput, type ToolTaskResult, } from "./harness/tool.ts";
  export { ConversationTranscript, type ConversationTranscriptOptions, type EntryLoader, type TranscriptItem, type TranscriptView, } from "./harness/transcript.ts";
--export type { AfterFailedRun, AfterToolsDecision, Agent, AgentChange, AgentState, AnyTask, CompactionHooks, CompactionPolicy, CompactionReason, CompactionResult, CompactionSettings, ContextView, Conversation, ConversationAbortOptions, ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationRetryPolicy, ConversationStreamOptions, ConversationWatch, EnvTarget, Extension, GenerationHooks, HarnessInspection, HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult, HooksOf, HookTask, InputEntry, InputSubmissionDraft, ModelRef, NestedToolCall, NestedToolExecutionResult, ProgressPolicy, PromptInput, PromptSection, QueueMode, Registry, RegistryReader, RegistrySnapshot, RunSummary, Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolHookCall, ToolHooks, ToolNamespace, ToolPark, ToolRegistration, UserInput, Wake, Wrap, YieldDecision, } from "./harness/types.ts";
-+export type { AfterFailedRun, AfterToolsDecision, Agent, AgentChange, AgentState, AnyTask, CompactionHooks, CompactionPolicy, CompactionReason, CompactionResult, CompactionSettings, ContextView, Conversation, ConversationAbortOptions, ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationRetryPolicy, ConversationStreamOptions, ConversationWatch, DomainBoundaryDecision, DomainBoundaryHook, DomainBoundaryResult, EnvTarget, Extension, GenerationHooks, HarnessInspection, HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult, HooksOf, HookTask, InputEntry, InputSubmissionDraft, ModelRef, NestedToolCall, NestedToolExecutionResult, ProgressPolicy, PromptInput, PromptSection, QueueMode, Registry, RegistryReader, RegistrySnapshot, RunSummary, Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolHookCall, ToolHooks, ToolNamespace, ToolPark, ToolRegistration, UserInput, Wake, Wrap, YieldDecision, } from "./harness/types.ts";
- export { UsageDoc, type UsageState } from "./harness/usage.ts";
+-export type { AfterFailedRun, AfterToolsDecision, Agent, AgentChange, AgentState, AnyTask, CompactionHooks, CompactionPolicy, CompactionReason, CompactionResult, CompactionSettings, ContextView, Conversation, ConversationAbortOptions, ConversationAbortResult, ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationRetryPolicy, ConversationStreamOptions, ConversationWatch, EnvTarget, Extension, GenerationHooks, HarnessInspection, HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult, HooksOf, HookTask, InputEntry, InputSubmissionDraft, ModelRef, NestedCallOptions, NestedToolCall, NestedToolExecutionResult, ProgressPolicy, PromptInput, PromptSection, QueueMode, Registry, RegistryReader, RegistrySnapshot, RunCut, RunEnd, RunEndApi, RunSummary, Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolHookCall, ToolHooks, ToolNamespace, ToolOutcome, ToolPark, ToolRegistration, UserInput, Wake, Wrap, YieldDecision, } from "./harness/types.ts";
++export type { AfterFailedRun, AfterToolsDecision, Agent, AgentChange, AgentState, AnyTask, CompactionHooks, CompactionPolicy, CompactionReason, CompactionResult, CompactionSettings, ContextView, Conversation, ConversationAbortOptions, ConversationAbortResult, ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationRetryPolicy, ConversationStreamOptions, ConversationWatch, DomainBoundaryDecision, DomainBoundaryHook, DomainBoundaryResult, EnvTarget, Extension, GenerationHooks, HarnessInspection, HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult, HooksOf, HookTask, InputEntry, InputSubmissionDraft, ModelRef, NestedCallOptions, NestedToolCall, NestedToolExecutionResult, ProgressPolicy, PromptInput, PromptSection, QueueMode, Registry, RegistryReader, RegistrySnapshot, RunCut, RunEnd, RunEndApi, RunSummary, Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolHookCall, ToolHooks, ToolNamespace, ToolOutcome, ToolPark, ToolRegistration, UserInput, Wake, Wrap, YieldDecision, } from "./harness/types.ts";
+ export { recordUsage, UsageDoc, type UsageState } from "./harness/usage.ts";
  export type { ConversationView, ConversationWindow } from "./harness/view.ts";
  export { createSession } from "./session/session.ts";
 --- a/dist/index.js

@@ -175,26 +175,26 @@
       "sourceNote": "The installed quickjs-wasi 3.10.0 README explicitly describes dlmalloc heap metadata within its WASM VM snapshots. The matching quickjs.wasm is the file resolved by Closure runtime. No separately pinned allocator version, source URL or original license text is available in these inputs; the entry records the package declaration with those limitations."
     },
     {
-      "id": "original-notices/pi-monorepo@867444aa64f64a5dd69efe74a620530fa5fd37ea",
+      "id": "original-notices/pi-monorepo@968e93846beaa5c881d32ed95dd8b7be072e323f",
       "packageIds": [
-        "@earendil-works/chord@1.8.0",
-        "@earendil-works/pi-ai@1.8.0",
-        "@earendil-works/pi-codemode@1.8.0",
-        "@earendil-works/pi-durable@1.8.0",
-        "@earendil-works/pi-schema@1.8.0",
-        "@earendil-works/pi-telemetry@1.8.0"
+        "@earendil-works/chord@1.11.0",
+        "@earendil-works/pi-ai@1.11.0",
+        "@earendil-works/pi-codemode@1.11.0",
+        "@earendil-works/pi-durable@1.11.0",
+        "@earendil-works/pi-schema@1.11.0",
+        "@earendil-works/pi-telemetry@1.11.0"
       ],
       "license": "MIT",
       "expectedSourceUrl": "https://github.com/earendil-works/pi",
       "noticeFiles": [
-        "LICENSES/pi-runtime-1.8.0-MIT.txt"
+        "LICENSES/pi-runtime-1.11.0-MIT.txt"
       ],
       "originalCatalog": "LICENSES/native-runtime.MANIFEST.json",
       "evidenceFiles": [
         "LICENSES/native-runtime.MANIFEST.json",
         "apps/desktop/client/shell/package.json"
       ],
-      "sourceNote": "The current resolved six Pi packages are 1.8.0, declare MIT and the same earendil-works/pi repository (commit 867444aa64f64a5dd69efe74a620530fa5fd37ea). Installed 1.8.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.8.0-MIT.txt; supplement all six 1.8.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added."
+      "sourceNote": "The current resolved six Pi packages are 1.11.0, declare MIT and the same earendil-works/pi repository (commit 968e93846beaa5c881d32ed95dd8b7be072e323f). Installed 1.11.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.11.0-MIT.txt; supplement all six 1.11.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added."
     },
     {
       "id": "vendored/NovelAIPromptStudio@2.0.10",

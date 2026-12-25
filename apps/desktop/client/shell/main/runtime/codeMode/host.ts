@@ -43,13 +43,7 @@ export interface CodeModeHostHandlers {
 }
 
 export type CodeModeHostOutcomeKind =
-  | 'completed'
-  | 'script-error'
-  | 'stalled'
-  | 'timeout'
-  | 'aborted'
-  | 'sandbox'
-  | 'crash';
+  'completed' | 'script-error' | 'stalled' | 'timeout' | 'aborted' | 'sandbox' | 'crash';
 
 export interface CodeModeHostOutcome {
   readonly kind: CodeModeHostOutcomeKind;
@@ -109,6 +103,7 @@ export async function runCodeModeWorker(
       code: options.code,
       tools: options.tools,
       globals: options.globals,
+      pendingNamespaces: [],
       store: options.storeSnapshot,
       wasm: options.wasmModule ?? loadCodeModeWasm(),
       memoryLimitBytes: options.budgets.memoryLimitBytes,
