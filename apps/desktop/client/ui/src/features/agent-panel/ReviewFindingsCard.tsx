@@ -1,7 +1,7 @@
 import './agent-chain-review.css';
 import { useId, useState } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { CollapseMotion } from '../../shared/components/motion';
 import type { AgentMessage } from '../../shared/store/agentSlice';

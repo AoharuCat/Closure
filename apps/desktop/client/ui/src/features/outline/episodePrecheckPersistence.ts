@@ -10,6 +10,7 @@ import {
   writeTypedStorage,
 } from '../../shared/store/storage';
 import { normalizePath } from '../../shared/utils/paths';
+import { hasDesktopMethod } from '../../shared/api/callDesktop';
 
 export interface PersistedEpisodePrecheckRecord {
   version: 1;
@@ -107,7 +108,7 @@ export async function loadPersistedEpisodePrecheck(
   try {
     if (
       typeof window !== 'undefined' &&
-      typeof window.closureDesktop?.fs?.readFile === 'function'
+      hasDesktopMethod('fs', 'readFile')
     ) {
       const diskRaw = await readFile(precheckFilePath(projectPath, phaseId));
       const parsed = parsePersistedRecord(diskRaw, projectPath, phaseId);
@@ -148,12 +149,12 @@ export async function savePersistedEpisodePrecheck(
   try {
     if (
       typeof window !== 'undefined' &&
-      typeof window.closureDesktop?.fs?.writeFile === 'function'
+      hasDesktopMethod('fs', 'writeFile')
     ) {
       const closureDir = normalizePath(`${projectPath}/.closure`);
       const targetDir = precheckDirPath(projectPath);
       const targetFile = precheckFilePath(projectPath, phaseId);
-      if (typeof window.closureDesktop.fs.createEntry === 'function') {
+      if (hasDesktopMethod('fs', 'createEntry')) {
         await createEntry(closureDir, true).catch(() => false);
         await createEntry(targetDir, true).catch(() => false);
         await createEntry(targetFile, false).catch(() => false);
@@ -176,7 +177,7 @@ export async function clearPersistedEpisodePrecheck(
   try {
     if (
       typeof window !== 'undefined' &&
-      typeof window.closureDesktop?.fs?.writeFile === 'function'
+      hasDesktopMethod('fs', 'writeFile')
     ) {
       await writeFile(precheckFilePath(projectPath, phaseId), '');
     }

@@ -99,6 +99,97 @@
   }
 }
 
+/* Shared context/collapsible body enter (moved from base/components.css). */
+@keyframes closure-ctx-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Shared status/activity keyframes (single source of truth in motion.css). */
+@keyframes closure-lattice-pulse {
+  0%,
+  100% {
+    opacity: 0.24;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes closure-di-lamp-pulse {
+  0%,
+  100% {
+    opacity: 0.68;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes closure-scene-card-new-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes closure-spotlight-ring-breathe {
+  0%,
+  100% {
+    stroke-opacity: 0.92;
+    stroke-width: 2;
+  }
+  50% {
+    stroke-opacity: 0.45;
+    stroke-width: 3;
+  }
+}
+
+@keyframes closure-writing-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes closure-outline-pulse {
+  0%,
+  100% {
+    box-shadow: none;
+  }
+  20%,
+  60% {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
+
+@keyframes closure-status-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Streaming caret glow (glow / stardust effects). */
 @keyframes closure-caret-glow {
   0%,
@@ -335,7 +426,8 @@ html[data-motion="reduced"]
     .workspace-agent-pane--unexpanding,
     .workspace-main--unexpanding,
     .icon-rail--motion,
-    .icon-rail-label
+    .icon-rail-label,
+    .agent-batch-group-body
   ),
 html[data-motion="reduced"]
   :is(
@@ -501,7 +593,8 @@ html[data-motion="reduced"] * {
       .workspace-agent-pane--unexpanding,
       .workspace-main--unexpanding,
       .icon-rail--motion,
-      .icon-rail-label
+      .icon-rail-label,
+      .agent-batch-group-body
     ),
   html:root
     :is(
@@ -516,7 +609,8 @@ html[data-motion="reduced"] * {
       .workspace-agent-pane--unexpanding,
       .workspace-main--unexpanding,
       .icon-rail--motion,
-      .icon-rail-label
+      .icon-rail-label,
+      .agent-batch-group-body
     )::before,
   html:root
     :is(
@@ -531,7 +625,8 @@ html[data-motion="reduced"] * {
       .workspace-agent-pane--unexpanding,
       .workspace-main--unexpanding,
       .icon-rail--motion,
-      .icon-rail-label
+      .icon-rail-label,
+      .agent-batch-group-body
     )::after {
     animation: none !important;
     transition-property: opacity, background-color, color, border-color;

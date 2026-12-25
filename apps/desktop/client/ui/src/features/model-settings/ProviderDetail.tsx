@@ -6,21 +6,8 @@ import {
   type ProviderTag,
   type RequestTimeoutPolicy,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Radio,
-  RadioGroup,
-  Select,
-  Switch,
-  Tooltip,
-} from '../../shared/components/fluent';
-import { StatusIndicator } from '../../shared/components/feedback';
+import { Badge, Button, FluentIcon, Input, Radio, RadioGroup, Select, Switch, Tooltip } from '../../shared/components/fluent';
+import { StatusIndicator, AlertBanner } from '../../shared/components/feedback';
 import { AgyCliUpgradeAdvisory } from './AgyCliUpgradeAdvisory';
 import { CustomHeadersEditor } from './CustomHeadersEditor';
 import { LocalServiceSetting } from './LocalServiceSetting';
@@ -622,19 +609,12 @@ export function ProviderDetail({
                   ) : null}
                 </SettingsCard>
                 {lib.cliLoginHint && draft.protocol === 'codex-cli' ? (
-                  <MessageBar
-                    layout="multiline"
-                    intent="warning"
-                    role="status"
-                    className="provider-message"
-                  >
-                    <MessageBarBody>
-                      <span>
+                  <AlertBanner intent="warning" role="status" className="provider-message">
+<span>
                         {managedCodexErrorMessage(lib.cliDiscovery?.detail, t) ??
                           t('settings.cliLoginProviderHint')}
                       </span>
-                    </MessageBarBody>
-                  </MessageBar>
+</AlertBanner>
                 ) : null}
                 <SettingsCard
                   icon={<FluentIcon name="code" />}
@@ -882,13 +862,8 @@ export function ProviderDetail({
       {/* 底部固定操作条：保存结果提示就在按钮上方（始终在视口内）。 */}
       <div className="provider-action-dock" ref={dockRef}>
         {lib.saveError ? (
-          <MessageBar
-            layout="multiline"
-            intent="error"
-            role="alert"
-            className="provider-message provider-save-error"
-          >
-            <MessageBarBody>{lib.saveError}</MessageBarBody>
+          <AlertBanner intent="error" role="alert" className="provider-message provider-save-error">
+<MessageBarBody>{lib.saveError}</MessageBarBody>
             <MessageBarActions
               containerAction={
                 <Button
@@ -900,7 +875,7 @@ export function ProviderDetail({
                 />
               }
             />
-          </MessageBar>
+</AlertBanner>
         ) : null}
         <div className="provider-action-bar">
           <span className="provider-action-bar__status" role="status">

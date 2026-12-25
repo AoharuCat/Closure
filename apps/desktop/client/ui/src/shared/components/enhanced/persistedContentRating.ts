@@ -3,6 +3,7 @@ import {
   persistedContentRatingTagSchema,
   type PersistedContentRatingTag,
 } from '@closure/shared-contracts';
+import { getDesktopNamespace } from '../../api/callDesktop';
 
 export type { PersistedContentRatingTag };
 
@@ -73,7 +74,7 @@ export function useProjectPersistedChapterRatings(
       setDiskRatings({});
       return;
     }
-    const loader = window.closureDesktop?.project?.loadProjectDocument;
+    const loader = getDesktopNamespace('project')?.loadProjectDocument;
     if (typeof loader !== 'function') {
       setDiskRatings({});
       return;

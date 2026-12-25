@@ -4,17 +4,7 @@ import type {
   VisualStylePack,
   VisualWeightSamplingConfig,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Slider,
-  Textarea,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Field, FluentIcon, Input, Slider, Textarea } from '../../../../shared/components/fluent';
 import {
   visualStudioApi,
   type EvolvedStyleCandidate,
@@ -31,6 +21,7 @@ import {
 } from '../../../../shared/store/storage';
 import { extractArtistsFromPromptText } from './visualStudioWave6Helpers';
 import type { LoadIntoComposerTabPayload } from './visualStudioDraftStore';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 interface PersistedEvolutionState {
   readonly cards: PromptCardItem[];
@@ -892,19 +883,19 @@ export function StyleEvolutionLab({
         </div>
 
         {styleError && (
-          <MessageBar intent="error">
-            <MessageBarBody>{styleError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error">
+{styleError}
+</AlertBanner>
         )}
         {localError && (
-          <MessageBar intent="error" data-testid="vs-style-error-notice">
-            <MessageBarBody>{localError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" data-testid="vs-style-error-notice">
+{localError}
+</AlertBanner>
         )}
         {statusNotice && (
-          <MessageBar intent="success" data-testid="vs-style-status-notice">
-            <MessageBarBody>{statusNotice}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="success" data-testid="vs-style-status-notice">
+{statusNotice}
+</AlertBanner>
         )}
 
         <Field

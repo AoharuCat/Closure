@@ -416,17 +416,6 @@ html[data-theme="dark"] .agent-panel {
   word-break: break-word;
 }
 
-@keyframes agent-caret-blink {
-  0%,
-  55% {
-    opacity: 1;
-  }
-  56%,
-  100% {
-    opacity: 0;
-  }
-}
-
 .agent-reasoning-shimmer {
   flex-shrink: 0;
   width: 1.4rem;
@@ -3311,18 +3300,6 @@ html[data-theme="dark"][data-motion="reduced"]
 .agent-panel:not(.agent-panel--expanded) .agent-messages {
   padding-right: 22px;
   padding-bottom: calc(var(--space-xl) + var(--space-md));
-}
-
-@keyframes closure-lattice-pulse {
-  0%,
-  100% {
-    opacity: 0.24;
-    transform: scale(0.75);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1);
-  }
 }
 
 .closure-lattice-loader {

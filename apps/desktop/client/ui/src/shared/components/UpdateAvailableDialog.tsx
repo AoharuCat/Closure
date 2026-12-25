@@ -16,6 +16,7 @@ import { useDialogMotion } from './settings/useDialogMotion';
 import { useRetainedOpenValue } from '../hooks/useDialogExitLifecycle';
 import { useModalStackRegistration } from '../store/modalStackStore';
 import { isMacPlatform } from '../platform/macosShortcuts';
+import { callDesktop, getDesktopNamespace } from '../api/callDesktop';
 
 /** Renderer-side fail-closed guard: only allow explicit `https:` release download URLs. */
 export function isSafeHttpsDownloadUrl(url: string | null | undefined): url is string {
@@ -55,9 +56,9 @@ export function UpdateAvailableDialog() {
   const openDownload = (url: string) => {
     if (!isSafeHttpsDownloadUrl(url)) return;
     const safeUrl = url.trim();
-    if (window.closureDesktop?.system?.openExternal) {
+    if (getDesktopNamespace('system')?.openExternal) {
       try {
-        void Promise.resolve(window.closureDesktop.system.openExternal(safeUrl)).catch(() => {});
+        void Promise.resolve(callDesktop('system', 'openExternal', safeUrl)).catch(() => {});
       } catch {
         /* best-effort */
       }

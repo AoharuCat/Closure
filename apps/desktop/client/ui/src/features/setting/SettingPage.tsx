@@ -30,19 +30,7 @@ import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { useSettingStore } from '../../shared/store/settingStore';
 import { refreshProjectDocument } from '../../shared/store/projectSubscription';
 import { useConfirmStore } from '../../shared/store/confirmStore';
-import {
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Tab,
-  TabList,
-  Tooltip,
-  Select,
-  controlSize,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon, Input, Tab, TabList, Tooltip, Select, controlSize } from '../../shared/components/fluent';
 import { SettingCocreationRenameSlot } from '../cocreation/SettingCocreationRenameSlot';
 import { PanelEmpty, PanelShell } from '../../shared/components/panel';
 import { AnimatedMetric, ContentTransition } from '../../shared/components/motion';
@@ -71,6 +59,8 @@ import { SettingFieldStatus } from './SettingFieldStatus';
 import { SettingTablesTabHost } from './SettingTablesTabHost';
 import type { SettingPageTab } from '../../shared/store/settingStore';
 import { dispatchDeepCreativeHandoff } from '../../shared/utils/deepCreativeEntryBridge';
+import { hasDesktopMethod } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export function collectAdultCardCategoryIds(
   customCategories: readonly { id: string; adultOnly?: boolean }[] = [],
@@ -137,8 +127,8 @@ export function resolveSettingAdultUnlocked(input: {
 function hasSafeDeleteBridge(): boolean {
   return (
     typeof window !== 'undefined' &&
-    typeof window.closureDesktop?.fs?.previewDeleteImpact === 'function' &&
-    typeof window.closureDesktop?.fs?.executeSafeDelete === 'function'
+    hasDesktopMethod('fs', 'previewDeleteImpact') &&
+    hasDesktopMethod('fs', 'executeSafeDelete')
   );
 }
 
@@ -841,18 +831,9 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
         </div>
       </div>
       {hiddenAdultCardCount > 0 && (
-        <MessageBar
-          intent="info"
-          layout="multiline"
-          className="setting-lockbar"
-          style={{ margin: '0 var(--space-2xs) var(--space-2xs)' }}
-          role="status"
-          data-testid="setting-adult-hidden-banner"
-        >
-          <MessageBarBody>
-            {t('settingPage.adultHidden.banner', { count: hiddenAdultCardCount })}
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info" className="setting-lockbar" style={{ margin: '0 var(--space-2xs) var(--space-2xs)' }} role="status" data-testid="setting-adult-hidden-banner">
+{t('settingPage.adultHidden.banner', { count: hiddenAdultCardCount })}
+</AlertBanner>
       )}
       <div
         className={`setting-layout${detailOpen ? ' is-detail-open' : ''}${onTablesTab ? ' setting-layout--tables' : ''}`}
@@ -929,24 +910,16 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
         {!onTablesTab && (
           <div className="setting-detail" data-setting-detail={showDocDetail ? 'doc' : 'card'}>
             {locked && !showDocDetail && (
-              <MessageBar
-                intent="warning"
-                className="setting-lockbar"
-                role="status"
-                data-setting-locked
-              >
-                <MessageBarBody>{t('settingPage.locked.banner')}</MessageBarBody>
-                <MessageBarActions>
-                  <Button
+              <AlertBanner intent="warning" className="setting-lockbar" role="status" data-setting-locked extraActions={<Button
                     size="small"
                     onClick={() => {
                       toggleFieldLock('asset_cards');
                     }}
                   >
                     {t('settingPage.locked.unlock')}
-                  </Button>
-                </MessageBarActions>
-              </MessageBar>
+                  </Button>}>
+{t('settingPage.locked.banner')}
+</AlertBanner>
             )}
             {/* 窄窗返回列表（AC3 [D-11]）：宽屏 display:none（cssLock 锁；W11a 起双类压过 Griffel），
               选中/过滤不动。 */}
@@ -981,20 +954,7 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
             ) : (
               <div className="setting-right" ref={detailScrollRef}>
                 {(locationCards.busy || locationCards.error || locationCards.notice) && (
-                  <MessageBar
-                    intent={locationCards.error ? 'warning' : 'info'}
-                    role="status"
-                    data-location-card-status
-                  >
-                    <MessageBarBody>
-                      {t(
-                        'locationCards.' +
-                          (locationCards.busy ? 'saving' : (locationCards.notice ?? 'failed')),
-                      )}
-                      {locationCards.error && <span> {locationCards.error}</span>}
-                    </MessageBarBody>
-                    <MessageBarActions>
-                      {locationCards.pending && (
+                  <AlertBanner intent={locationCards.error ? 'warning' : 'info'} role="status" data-location-card-status extraActions={<>{locationCards.pending && (
                         <Button
                           disabled={locationCards.busy}
                           onClick={() => {
@@ -1044,9 +1004,13 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
                         >
                           {t('locationCards.discardDraft')}
                         </Button>
+                      )}</>}>
+{t(
+                        'locationCards.' +
+                          (locationCards.busy ? 'saving' : (locationCards.notice ?? 'failed')),
                       )}
-                    </MessageBarActions>
-                  </MessageBar>
+                      {locationCards.error && <span> {locationCards.error}</span>}
+</AlertBanner>
                 )}
                 {mergeTarget !== null && formCard?.type === 'location' && (
                   <div className="card-form-meta" data-location-card-merge>

@@ -21,18 +21,8 @@ import {
   useDismissedEnhancedGoalIds,
 } from '../../../shared/components/enhanced';
 import { useI18n } from '../../../shared/i18n/useI18n';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Spinner,
-  Tab,
-  TabList,
-} from '../../../shared/components/fluent';
-import { FieldError } from '../../../shared/components/feedback';
+import { Badge, Button, FluentIcon, Spinner, Tab, TabList } from '../../../shared/components/fluent';
+import { FieldError, AlertBanner } from '../../../shared/components/feedback';
 import { PanelLoading } from '../../../shared/components/panel';
 import { ContentTransition } from '../../../shared/components/motion';
 import { useRetryCountdownSeconds } from '../../../shared/utils/modelRetryDisplay';
@@ -611,26 +601,23 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
               />
             )}
             {diDetailError && (
-              <MessageBar intent="error">
-                <MessageBarBody>{formatInquiryErrorDisplay(diDetailError, t)}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="error">
+{formatInquiryErrorDisplay(diDetailError, t)}
+</AlertBanner>
             )}
             {showLeaseUnhealthyBanner && activeRun && (
-              <MessageBar intent="warning" data-testid="di-lease-unhealthy-banner">
-                <MessageBarBody>{t('deepCreative.v2.leaseUnhealthyBanner')}</MessageBarBody>
-                <MessageBarActions>
-                  <Button
+              <AlertBanner intent="warning" data-testid="di-lease-unhealthy-banner" extraActions={<Button
                     size="small"
                     onClick={() => void diControlRun({ runId: activeRun.runId, action: 'resume' })}
                   >
                     {t('deepCreative.v2.controls.resume')}
-                  </Button>
-                </MessageBarActions>
-              </MessageBar>
+                  </Button>}>
+{t('deepCreative.v2.leaseUnhealthyBanner')}
+</AlertBanner>
             )}
             {showPartialErrorBanner && activeRun && activeRunHealth && (
-              <MessageBar intent="warning" data-testid="di-partial-error-banner">
-                <MessageBarBody style={DI_WRAP_TEXT_STYLE}>
+              <AlertBanner intent="warning" data-testid="di-partial-error-banner">
+<MessageBarBody style={DI_WRAP_TEXT_STYLE}>
                   {activeRunHealth.errorCards > 0
                     ? t('deepCreative.v2.partialErrorBanner', {
                         failed: activeRunHealth.errorCards,
@@ -693,32 +680,24 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
                     )}
                   </MessageBarActions>
                 )}
-              </MessageBar>
+</AlertBanner>
             )}
             {retryCardsError && (
               <FieldError data-testid="di-retry-error-cards-error">{retryCardsError}</FieldError>
             )}
             {activeRun && activeRunErrorDetail && !diDetailError && (
-              <MessageBar intent="error" data-testid="di-run-error-banner">
-                <MessageBarBody>{activeRunErrorDetail}</MessageBarBody>
-                <MessageBarActions>
-                  <Button
+              <AlertBanner intent="error" data-testid="di-run-error-banner" extraActions={<Button
                     size="small"
                     onClick={() => void diControlRun({ runId: activeRun.runId, action: 'resume' })}
                   >
                     {t('deepCreative.v2.controls.resume')}
-                  </Button>
-                </MessageBarActions>
-              </MessageBar>
+                  </Button>}>
+{activeRunErrorDetail}
+</AlertBanner>
             )}
             {isAwaitingAuthor && activeRun && (Boolean(diCurrentDetail) || !diDetailError) && (
-              <MessageBar
-                intent="warning"
-                layout="multiline"
-                data-testid="di-awaiting-author-banner"
-                data-awaiting-phase={awaitingPhase ?? ''}
-              >
-                <MessageBarBody>
+              <AlertBanner intent="warning" data-testid="di-awaiting-author-banner" data-awaiting-phase={awaitingPhase ?? ''}>
+<MessageBarBody>
                   {isAwaitingDispose
                     ? t('deepCreative.v2.awaitingBanner.disposeBody', {
                         count: displayBlockingCount,
@@ -784,7 +763,7 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
                     </Button>
                   </MessageBarActions>
                 )}
-              </MessageBar>
+</AlertBanner>
             )}
 
             {planApproveError && (
@@ -1006,9 +985,9 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
         ) : (
           <div className="di-home">
             {diRunsError && (
-              <MessageBar intent="error">
-                <MessageBarBody>{diRunsError}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="error">
+{diRunsError}
+</AlertBanner>
             )}
 
             {!showingLauncher ? (

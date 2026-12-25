@@ -8,14 +8,7 @@ import {
   type VisualDirectorPolicy,
   type VisualOpportunityCandidate,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Field,
-  MessageBar,
-  MessageBarBody,
-  Select,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Field, Select } from '../../../../shared/components/fluent';
 import { visualStudioApi } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
 import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
@@ -23,6 +16,7 @@ import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { buildDirectorCandidatePrompt, estimateVisualBatchAnlas } from './visualStudioWave6Helpers';
 import { formatVisualDirectorCandidateRationale } from './visualDirectorI18n';
 import type { LoadIntoComposerTabPayload } from './visualStudioDraftStore';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export interface VisualDirectorBoardProps {
   projectId: string;
@@ -721,15 +715,15 @@ export function VisualDirectorBoard({
       </div>
 
       {error && (
-        <MessageBar intent="error">
-          <MessageBarBody>{error}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{error}
+</AlertBanner>
       )}
 
       {statusMessage && (
-        <MessageBar intent="success">
-          <MessageBarBody>{statusMessage}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="success">
+{statusMessage}
+</AlertBanner>
       )}
 
       {/* Topological DAG Execution Order */}

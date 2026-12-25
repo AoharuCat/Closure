@@ -19,6 +19,7 @@ import {
   writeTypedJsonStorage,
 } from '../store/storage';
 import type { ResolvedTheme } from './fluentTheme';
+import { hasDesktopMethod } from '../api/callDesktop';
 
 export interface CustomThemeSeed extends CustomThemePreference {
   enabled: boolean;
@@ -372,7 +373,7 @@ function canLoadPreferencesSafe(): boolean {
 function canSavePreferences(): boolean {
   return (
     typeof window !== 'undefined' &&
-    typeof window.closureDesktop?.settings?.saveUserPreferences === 'function'
+    hasDesktopMethod('settings', 'saveUserPreferences')
   );
 }
 

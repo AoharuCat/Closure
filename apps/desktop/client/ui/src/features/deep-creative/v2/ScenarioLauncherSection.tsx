@@ -33,20 +33,7 @@ import { useMaterialsStore } from '../../../shared/store/materialsStore';
 import { useAtlasEcosystemStore } from '../../../shared/store/atlasEcosystemStore';
 import { useWorldStateStore } from '../../../shared/store/worldStateStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  SpinButton,
-  Textarea,
-  ToggleButton,
-} from '../../../shared/components/fluent';
+import { Badge, Button, Checkbox, Field, FluentIcon, Input, Select, SpinButton, Textarea, ToggleButton } from '../../../shared/components/fluent';
 import { Collapsible } from '../../../shared/components/Collapsible';
 import { SegmentedControl } from '../../../shared/components/SegmentedControl';
 import { isShowcaseSandboxProjectLike } from '../../../shared/store/deepInquiryRunActions';
@@ -54,6 +41,7 @@ import { listMaterials } from '../../../shared/api/materials';
 import { listNovelTextModelRefs } from '../../../shared/model/novelModel';
 import { formatTokenCount } from '../../../shared/utils/numberFormat';
 import { sameProjectPath } from '../../../shared/store/projectRunBusy';
+import { AlertBanner } from '../../../shared/components/feedback';
 
 export interface ScenarioLauncherSectionProps {
   latestWorldbuildingCoverage?: WorldbuildingCoverageScores;
@@ -876,9 +864,9 @@ export function ScenarioLauncherSection({
           >
             <div data-testid="di-spatial-context-panel">
               {spatialHandoffActive && (
-                <MessageBar intent="info" data-testid="di-spatial-handoff-banner">
-                  <MessageBarBody>{t('deepCreative.v2.spatial.handoffBanner')}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="info" data-testid="di-spatial-handoff-banner">
+{t('deepCreative.v2.spatial.handoffBanner')}
+</AlertBanner>
               )}
               <Checkbox
                 checked={spatialAttachEnabled}
@@ -1269,9 +1257,9 @@ export function ScenarioLauncherSection({
         />
 
         {formError && (
-          <MessageBar intent="error">
-            <MessageBarBody>{formError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error">
+{formError}
+</AlertBanner>
         )}
 
         <div className="di-launcher__actions">

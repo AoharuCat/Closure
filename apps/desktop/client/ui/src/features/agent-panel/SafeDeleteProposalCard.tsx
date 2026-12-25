@@ -10,7 +10,7 @@ import { AlertBanner } from '../../shared/components/feedback';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { executeSafeDelete, rollbackLatestChapter } from '../../shared/api/safeDelete';
 import { useI18n } from '../../shared/i18n/useI18n';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { randomUUID } from '../../shared/util/id';
@@ -22,6 +22,7 @@ import {
 import { buildSafeDeleteTopSummary } from '../safe-delete/safeDeleteI18n';
 import { classifyBlastRef } from '../safe-delete/SafeDeleteModal';
 import '../safe-delete/safeDelete.css';
+import { callDesktop, getDesktopNamespace } from '../../shared/api/callDesktop';
 
 export type SafeDeleteProposalEnvelope =
   | {
@@ -389,12 +390,12 @@ export function SafeDeleteProposalCard({ proposal }: SafeDeleteProposalCardProps
           setErrorText(t('agent.safeDeleteProposal.gitRunActiveBlocked'));
           return;
         }
-        if (!window.closureDesktop?.git?.gitRestoreVersion) {
+        if (!getDesktopNamespace('git')?.gitRestoreVersion) {
           setStatus('idle');
           setErrorText('desktop-git-restore-unavailable');
           return;
         }
-        const res = await window.closureDesktop.git.gitRestoreVersion({
+        const res = await callDesktop('git', 'gitRestoreVersion', {
           projectPath,
           targetOid: proposal.targetOid,
           actionId: `prop_${proposal.proposalId}_${randomUUID().slice(0, 8)}`,

@@ -13,6 +13,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 export interface LocationAtlasMiniCardProps {
   card: AssetCard;
@@ -209,7 +210,7 @@ export function LocationAtlasMiniCard({
 
   useEffect(() => {
     if (!effectiveProjectPath) return;
-    if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
+    if (typeof window === 'undefined' || !getDesktopNamespace('atlas')) return;
     if (atlasSnapshotLoading) return;
     if (atlasSnapshot !== null && sameProjectPath(atlasSnapshotProjectPath, effectiveProjectPath))
       return;

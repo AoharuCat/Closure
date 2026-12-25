@@ -50,6 +50,7 @@ import { Step3FeatureShowcase } from './steps/Step3FeatureShowcase';
 import { Step4LaunchShowcase } from './steps/Step4LaunchShowcase';
 import { useGuideOwners } from './useGuideOwners';
 import './OnboardingStage.css';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 const TOTAL_STEPS = 4;
 function stepFromGuideSection(section: GuideSectionId): number {
   switch (section) {
@@ -305,7 +306,7 @@ export function OnboardingStage() {
     if (wasSettingsOpen && !settingsOpen && open) {
       setRefresh((v) => v + 1);
       void loadModelConfig();
-      const desktop = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+      const desktop = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
       if (typeof desktop?.models?.agyBridgeStatus === 'function') {
         void useAgyBridgeStore.getState().refreshStatus();
       }
@@ -356,7 +357,7 @@ export function OnboardingStage() {
   const handleRefreshOwners = useCallback(() => {
     setRefresh((v) => v + 1);
     void loadModelConfig();
-    const desktop = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+    const desktop = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
     if (typeof desktop?.models?.agyBridgeStatus === 'function') {
       void useAgyBridgeStore.getState().refreshStatus();
     }

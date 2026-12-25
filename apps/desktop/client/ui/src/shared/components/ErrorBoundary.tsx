@@ -11,6 +11,7 @@ import { Button, FluentIcon } from './fluent';
 import { translate } from '../i18n/useI18n';
 import { useAppStore } from '../store/appStore';
 import { rememberDiagnosticInvokingFocus } from '../../features/observability/diagnosticDialogFocus';
+import { callDesktopOptional } from '../api/callDesktop';
 
 const LazyErrorBoundaryDiagnosticHost = lazy(() =>
   import('../../features/observability/DiagnosticReportDialog').then((mod) => ({
@@ -53,7 +54,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    void window.closureDesktop?.observability?.writeLog?.({
+    void callDesktopOptional('observability', 'writeLog', {
       level: 'error',
       message: error.message || 'Unhandled renderer error',
       meta: {

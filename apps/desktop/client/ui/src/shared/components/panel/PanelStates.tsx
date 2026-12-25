@@ -1,14 +1,8 @@
 import type { HTMLAttributes, ReactNode } from 'react';
-import {
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  MessageBarTitle,
-} from '../fluent';
+import { Button, FluentIcon } from '../fluent';
 import { EmptyState, type EmptyStateProps } from '../EmptyState';
 import { usePanelI18n } from './usePanelI18n';
+import { AlertBanner } from '../feedback';
 
 function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -96,8 +90,8 @@ export function PanelError({
   const t = usePanelI18n();
   return (
     <div {...rest} className={cx('closure-panel-error', className)}>
-      <MessageBar intent="error" layout="multiline">
-        <MessageBarBody>
+      <AlertBanner intent="error">
+<MessageBarBody>
           <MessageBarTitle>{title ?? t('panel.errorTitle')}</MessageBarTitle>
           {message}
         </MessageBarBody>
@@ -113,7 +107,7 @@ export function PanelError({
             </Button>
           </MessageBarActions>
         )}
-      </MessageBar>
+</AlertBanner>
     </div>
   );
 }

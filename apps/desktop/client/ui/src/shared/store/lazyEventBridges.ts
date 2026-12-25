@@ -5,6 +5,7 @@
  * unsolicited main-process push events the moment the first event arrives.
  */
 import type { DeepInquiryStreamEvent } from '@closure/shared-contracts';
+import { getDesktopNamespace } from '../api/callDesktop';
 
 let activeBoundBridge: unknown = null;
 let activeBridgeUnsub: (() => void) | null = null;
@@ -14,7 +15,7 @@ let pendingEvents: DeepInquiryStreamEvent[] = [];
 
 function getDeepInquiryBridgeOrNull() {
   if (typeof window === 'undefined') return null;
-  const candidate = window.closureDesktop?.deepInquiry;
+  const candidate = getDesktopNamespace('deepInquiry');
   return candidate && typeof candidate.onEvent === 'function' ? candidate : null;
 }
 

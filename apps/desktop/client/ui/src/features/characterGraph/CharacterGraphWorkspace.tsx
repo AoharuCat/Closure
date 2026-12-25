@@ -20,21 +20,7 @@ import {
   hasDualTrackCharacterGraphApi,
 } from '../../shared/api/characterGraph';
 import { hasWorldSimV2Bridge } from '../../shared/api/worldSim';
-import {
-  Button,
-  Checkbox,
-  Field,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-  Select,
-  Slider,
-  ToggleButton,
-  Tooltip,
-} from '../../shared/components/fluent';
+import { Button, Checkbox, Field, FluentIcon, Popover, PopoverSurface, PopoverTrigger, Select, Slider, ToggleButton, Tooltip } from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelEmpty,
@@ -73,6 +59,7 @@ import type {
   GraphProducerPort,
 } from './domain/types';
 import type { GraphContextOptions, GraphTranslator } from './uiTypes';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const DUAL_BOARD_MODES: readonly DualTrackGraphViewMode[] = [
   'authored',
@@ -1308,14 +1295,14 @@ function GraphWorkScope({
       <div className="closure-character-graph__host-notices">
         {nativeStatusNotes}
         {view.layoutError && (
-          <MessageBar intent="warning">
-            <MessageBarBody>{t('layoutReadFailed')}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning">
+{t('layoutReadFailed')}
+</AlertBanner>
         )}
         {view.recoveryError && (
-          <MessageBar intent="warning">
-            <MessageBarBody>{t('recoveryUnavailable')}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning">
+{t('recoveryUnavailable')}
+</AlertBanner>
         )}
         {!exportPort && <p className="closure-character-graph__status">{t('exportUnavailable')}</p>}
         {admissionNotice}

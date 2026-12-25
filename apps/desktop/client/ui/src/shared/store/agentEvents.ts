@@ -7,6 +7,7 @@ import type {
   RuntimeIncidentCardPayload,
 } from '@closure/shared-contracts';
 import { clearSessionModelRetry, setSessionModelRetry } from './agentModelRetry';
+import { getDesktopBridge } from '../api/callDesktop';
 import type { AgentMode, AgentRunPhase, AgentRunStatePatch } from './types';
 export type { AgentRunPhase, AgentRunStatePatch } from './types';
 import type { AgentMessage, AgentStreamEvent } from '../api/agent';
@@ -71,6 +72,7 @@ import {
 } from './chainTimeline';
 import { parseBridgeConsentError, useAgyBridgeStore } from './agyBridgeStore';
 import { randomUUID } from '../util/id';
+import { hasDesktopMethod } from '../api/callDesktop';
 
 // Store-scoped singleton stream event dispatcher (idempotent via WeakSet; active view vs background routing).
 
@@ -565,10 +567,7 @@ const initedStores = new WeakSet<object>();
 type WindowWithAgentEventsToken = Window & { __agentEventsUnsubscribe?: () => void };
 
 export function initAgentEvents<S extends AgentDispatchState>(store: AgentDispatchStore<S>): void {
-  const api =
-    typeof window !== 'undefined'
-      ? (window as unknown as { closureDesktop?: StreamEventApi }).closureDesktop
-      : undefined;
+  const api = getDesktopBridge() as unknown as StreamEventApi | undefined;
   if (!api?.agent?.onAgentStreamEvent) return;
   if (initedStores.has(store)) return;
   initedStores.add(store);
@@ -1926,7 +1925,7 @@ function handleToolEvent<S extends AgentDispatchState>(
   if (
     shouldRefreshNativeProposals &&
     typeof window !== 'undefined' &&
-    typeof window.closureDesktop?.research?.authorSessionPending === 'function'
+    hasDesktopMethod('research', 'authorSessionPending')
   ) {
     void store.getState().restoreNativeAuthorProposals?.(sid);
   }

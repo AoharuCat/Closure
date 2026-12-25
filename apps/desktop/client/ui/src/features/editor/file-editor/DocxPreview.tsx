@@ -7,6 +7,7 @@ import { useToastStore } from '../../../shared/store/toastStore';
 import { normalizePath } from '../../../shared/utils/paths';
 import { FluentIcon } from '../../../shared/components/fluent';
 import type { FileTab } from '../../../shared/store/fileTabsSlice';
+import { callDesktopOptional } from '../../../shared/api/callDesktop';
 
 const DOCX_ALLOWED_URI_REGEXP = /^(?:https?:|data:image\/(?:png|jpe?g|gif|webp);base64,|#)/i;
 const DOCX_FORBID_TAGS = [
@@ -84,7 +85,7 @@ export function DocxPreview({ file }: { file: FileTab }) {
     try {
       const parsed = new URL(rawHref);
       if (parsed.protocol === 'https:' && parsed.hostname) {
-        window.closureDesktop?.system?.openExternal?.(parsed.toString());
+        callDesktopOptional('system', 'openExternal', parsed.toString());
       }
     } catch {
       // Malformed href — navigation already prevented above.
@@ -95,15 +96,12 @@ export function DocxPreview({ file }: { file: FileTab }) {
     if (converting || !currentProject?.path) return;
     setConverting(true);
     try {
-      const mdPath = await window.closureDesktop?.fs?.docxToMarkdown(
-        file.path,
-        currentProject.path,
-      );
+      const mdPath = await callDesktopOptional('fs', 'docxToMarkdown', file.path, currentProject.path);
       if (!mdPath) {
         showToast(t('fileEditor.docxConvertFailed'), 'error');
         return;
       }
-      const content = (await window.closureDesktop?.fs?.readFile(mdPath)) ?? '';
+      const content = (await callDesktopOptional('fs', 'readFile', mdPath)) ?? '';
       const name = mdPath.split(/[\\/]/).pop() ?? mdPath;
       openFile(normalizePath(mdPath), name, content, { kind: 'text' });
       void refreshWordCount();

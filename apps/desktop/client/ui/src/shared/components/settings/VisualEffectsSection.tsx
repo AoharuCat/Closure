@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useManagedTick } from '../../hooks/useManagedTick';
 import {
   ColorRegular,
   PersonRegular,
@@ -51,9 +52,8 @@ export function StreamEffectPreview({
   const [round, setRound] = useState(0);
   useEffect(() => {
     setRound((r) => r + 1);
-    const timer = window.setInterval(() => setRound((r) => r + 1), 2800);
-    return () => window.clearInterval(timer);
   }, [effect]);
+  useManagedTick(2800, effect !== 'none', () => setRound((r) => r + 1));
   const chunks = Array.from(sample.matchAll(/.{1,3}/gsu), (m) => m[0]);
   const revealClass =
     effect === 'none' ? 'stream-chunk is-fresh' : 'stream-chunk closure-stream-reveal is-fresh';

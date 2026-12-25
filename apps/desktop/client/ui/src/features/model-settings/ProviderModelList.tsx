@@ -1,18 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import type { CliDiscoveryResult, ModelCapabilityProbeProfile } from '@closure/shared-contracts';
 import { callDesktop, hasDesktopMethod } from '../../shared/api/callDesktop';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Select,
-  Spinner,
-  Switch,
-} from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Input, Select, Spinner, Switch } from '../../shared/components/fluent';
 import {
   SettingsCard,
   SettingsExpander,
@@ -23,6 +12,7 @@ import { ModelDefaultsPanel } from './ModelDefaultsPanel';
 import { CAPABILITY_LABEL_KEYS } from './providerLabels';
 import type { KeyDraft, KeyDraftModel } from './utils';
 import { cliModelOutputLimitSupported } from './utils';
+import { AlertBanner } from '../../shared/components/feedback';
 
 /** 超过此数出现筛选框（大供应商几十个模型；dogfood 2026-08-21 起的折叠阈值沿用）。 */
 export const MODEL_FILTER_THRESHOLD = 10;
@@ -215,18 +205,13 @@ export function ProviderModelList({
       }
     >
       {refreshError ? (
-        <MessageBar layout="multiline" intent="error" role="alert" className="provider-message">
-          <MessageBarBody>{`${t('settings.refreshFailedBanner')} — ${refreshError}`}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error" role="alert" className="provider-message">
+{`${t('settings.refreshFailedBanner')} — ${refreshError}`}
+</AlertBanner>
       ) : null}
       {notice ? (
-        <MessageBar
-          layout="multiline"
-          intent={isCli ? 'info' : 'success'}
-          role="status"
-          className="provider-message"
-        >
-          <MessageBarBody>{notice}</MessageBarBody>
+        <AlertBanner intent={isCli ? 'info' : 'success'} role="status" className="provider-message">
+<MessageBarBody>{notice}</MessageBarBody>
           <MessageBarActions
             containerAction={
               <Button
@@ -238,7 +223,7 @@ export function ProviderModelList({
               />
             }
           />
-        </MessageBar>
+</AlertBanner>
       ) : null}
       {isCli &&
       draft.models.some((model) => {
@@ -251,9 +236,9 @@ export function ProviderModelList({
         }
         return true;
       }) ? (
-        <MessageBar layout="multiline" intent="warning" role="status" className="provider-message">
-          <MessageBarBody>{t('settings.cliSavedModelsNeedCheck')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="warning" role="status" className="provider-message">
+{t('settings.cliSavedModelsNeedCheck')}
+</AlertBanner>
       ) : null}
 
       {isDecision ? (

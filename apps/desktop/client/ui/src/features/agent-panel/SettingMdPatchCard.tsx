@@ -11,7 +11,7 @@ import {
   nativeSettingCardKey,
   nativeSettingDetailKey,
 } from '../../shared/store/settingMdPatchSlice';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useToastStore } from '../../shared/store/toastStore';
 import {

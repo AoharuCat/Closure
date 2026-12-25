@@ -11,6 +11,7 @@ import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle'
 import { ConfirmCloseDialog } from './ConfirmCloseDialog';
 import type { FileTab } from '../../shared/store/fileTabsSlice';
 import './file-editor/editor-overhaul.css';
+import { callDesktopOptional } from '../../shared/api/callDesktop';
 
 /**
  * F5（09-27-fluent2）：tab 类型图标——旧 Material ligature（data_object/article/draft）的
@@ -139,7 +140,7 @@ export function FileTabBar() {
       label: t(isMacPlatform() ? 'fileEditor.showInFinder' : 'fileEditor.showInExplorer'),
       icon: 'folder_open',
       onClick: () => {
-        window.closureDesktop?.system?.showItemInFolder?.(tab.path);
+        callDesktopOptional('system', 'showItemInFolder', tab.path);
       },
     },
     { type: 'separator' },

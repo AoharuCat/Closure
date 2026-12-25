@@ -19,19 +19,7 @@ import { buildInterludeChapterId } from '../../shared/store/novelChapterSlice';
 import { useToastStore } from '../../shared/store/toastStore';
 import { restoreFrontmatter, splitFrontmatter } from '../../shared/utils/frontmatter';
 import { LocationRegular, OpenRegular } from '@fluentui/react-icons';
-import {
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-  PresenceBadge,
-  Select,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon, Input, Popover, PopoverSurface, PopoverTrigger, PresenceBadge, Select } from '../../shared/components/fluent';
 import type { SpatialContinuityIssue } from '../../shared/api/atlasEcosystem';
 import { normalizePath } from '../../shared/utils/paths';
 import { canonicalProjectPath } from '../../shared/store/canonicalProjectPath';
@@ -54,6 +42,8 @@ import {
   type ChapterPositionInfo,
   type ExtendedNovelChapterMeta,
 } from './referenceDrawer/useChapterAlignedReference';
+import { callDesktop, getDesktopBridge, getDesktopNamespace, hasDesktopMethod } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const CONSULTATION_MODES_REL_PATH = 'settings/chapter-consultation-modes.json';
 
@@ -237,8 +227,8 @@ export async function insertOrAppendInterludeBonusDraft(options: {
       const fullPath = projectPath ? `${normalizePath(projectPath)}/${relFile}` : relFile;
       const openHit = store.openFiles.find((f) => f.path === fullPath);
       let currentBody = openHit?.content ?? '';
-      if (!currentBody && projectPath && window.closureDesktop?.fs?.readFile) {
-        currentBody = (await window.closureDesktop.fs.readFile(fullPath)) ?? '';
+      if (!currentBody && projectPath && getDesktopNamespace('fs')?.readFile) {
+        currentBody = (await callDesktop('fs', 'readFile', fullPath)) ?? '';
       }
       const nextBody = seedBodyText.trim()
         ? `${currentBody.trimEnd()}\n\n---\n\n${seedBodyText.trim()}\n`
@@ -249,9 +239,9 @@ export async function insertOrAppendInterludeBonusDraft(options: {
         const fileName = fullPath.slice(fullPath.lastIndexOf('/') + 1);
         store.openFile(fullPath, fileName, nextBody, { activate: false });
       }
-      if (projectPath && window.closureDesktop?.fs?.writeFile) {
+      if (projectPath && getDesktopNamespace('fs')?.writeFile) {
         try {
-          await window.closureDesktop.fs.writeFile(fullPath, nextBody);
+          await callDesktop('fs', 'writeFile', fullPath, nextBody);
         } catch {
           // Keep in-memory tab content when mock writeFile is read-only
         }
@@ -345,12 +335,12 @@ export async function insertOrAppendInterludeBonusDraft(options: {
     : `${frontmatterHeader}# ${bonusTitle}\n\n`;
 
   const fullPath = projectPath ? `${normalizePath(projectPath)}/${relContentFile}` : relContentFile;
-  if (projectPath && window.closureDesktop?.fs?.writeFile) {
+  if (projectPath && getDesktopNamespace('fs')?.writeFile) {
     try {
-      if (typeof window.closureDesktop.fs.createEntry === 'function') {
-        await window.closureDesktop.fs.createEntry(`${normalizePath(projectPath)}/chapters`, true);
+      if (hasDesktopMethod('fs', 'createEntry')) {
+        await callDesktop('fs', 'createEntry', `${normalizePath(projectPath)}/chapters`, true);
       }
-      await window.closureDesktop.fs.writeFile(fullPath, initialMarkdown);
+      await callDesktop('fs', 'writeFile', fullPath, initialMarkdown);
     } catch {
       // Keep in-memory state if mock desktop is read-only
     }
@@ -444,7 +434,7 @@ export function ChapterRuleCapsuleBar({
 
   useEffect(() => {
     if (!activeProjectPath) return;
-    if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
+    if (typeof window === 'undefined' || !getDesktopNamespace('atlas')) return;
     void refreshAtlasContinuityIssues(activeProjectPath);
   }, [activeProjectPath, chapter.id, refreshAtlasContinuityIssues]);
 
@@ -453,7 +443,7 @@ export function ChapterRuleCapsuleBar({
     if (
       !activeProjectPath ||
       typeof window === 'undefined' ||
-      !window.closureDesktop?.fs?.readFile
+      !getDesktopNamespace('fs')?.readFile
     ) {
       return;
     }
@@ -463,7 +453,7 @@ export function ChapterRuleCapsuleBar({
     const targetProject = activeProjectPath;
     void (async () => {
       try {
-        const raw = await window.closureDesktop!.fs.readFile!(
+        const raw = await getDesktopBridge()!.fs.readFile!(
           `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`,
         );
         if (cancelled) return;
@@ -527,12 +517,10 @@ export function ChapterRuleCapsuleBar({
           if (
             targetProject &&
             typeof window !== 'undefined' &&
-            window.closureDesktop?.fs?.readFile
+            getDesktopNamespace('fs')?.readFile
           ) {
             try {
-              const raw = await window.closureDesktop.fs.readFile(
-                `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`,
-              );
+              const raw = await callDesktop('fs', 'readFile', `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`);
               if (raw) {
                 mergedMap = { ...normalizeConsultationModesMap(JSON.parse(raw)), ...mergedMap };
               }
@@ -551,17 +539,14 @@ export function ChapterRuleCapsuleBar({
           if (
             targetProject &&
             typeof window !== 'undefined' &&
-            window.closureDesktop?.fs?.writeFile
+            getDesktopNamespace('fs')?.writeFile
           ) {
             try {
               const settingsDir = `${normalizePath(targetProject)}/settings`;
-              if (typeof window.closureDesktop.fs.createEntry === 'function') {
-                await window.closureDesktop.fs.createEntry(settingsDir, true);
+              if (hasDesktopMethod('fs', 'createEntry')) {
+                await callDesktop('fs', 'createEntry', settingsDir, true);
               }
-              await window.closureDesktop.fs.writeFile(
-                `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`,
-                JSON.stringify(mergedMap, null, 2),
-              );
+              await callDesktop('fs', 'writeFile', `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`, JSON.stringify(mergedMap, null, 2));
             } catch {
               // Keep in-memory + localStorage state even if read-only in tests
             }
@@ -737,19 +722,19 @@ export function ChapterRuleCapsuleBar({
             if (
               wasClean &&
               activeProjectPath &&
-              typeof window.closureDesktop?.fs?.writeFile === 'function'
+              hasDesktopMethod('fs', 'writeFile')
             ) {
               void store.saveFile(currentTab.path);
             }
           }
         } else if (
           activeProjectPath &&
-          typeof window.closureDesktop?.fs?.readFile === 'function' &&
-          typeof window.closureDesktop?.fs?.writeFile === 'function'
+          hasDesktopMethod('fs', 'readFile') &&
+          hasDesktopMethod('fs', 'writeFile')
         ) {
           void (async () => {
             try {
-              const diskRaw = await window.closureDesktop.fs.readFile(manuscriptPath);
+              const diskRaw = await callDesktop('fs', 'readFile', manuscriptPath);
               if (typeof diskRaw !== 'string') return;
               const headingSwapped = swapFirstLineHeading(diskRaw, selectedHook, oldTitle);
               const updatedDisk = upsertFrontmatterCandidateTitles(headingSwapped, nextCandidates);
@@ -761,7 +746,7 @@ export function ChapterRuleCapsuleBar({
                     f.path === manuscriptPath || canonicalProjectPath(f.path) === normManuscript,
                 );
               if (stillClosed) {
-                await window.closureDesktop.fs.writeFile(manuscriptPath, updatedDisk, diskRaw);
+                await callDesktop('fs', 'writeFile', manuscriptPath, updatedDisk, diskRaw);
               }
             } catch {
               // Ignore optional disk heading sync errors when tab is closed
@@ -829,19 +814,19 @@ export function ChapterRuleCapsuleBar({
           if (
             wasClean &&
             activeProjectPath &&
-            typeof window.closureDesktop?.fs?.writeFile === 'function'
+            hasDesktopMethod('fs', 'writeFile')
           ) {
             void store.saveFile(currentTab.path);
           }
         }
       } else if (
         activeProjectPath &&
-        typeof window.closureDesktop?.fs?.readFile === 'function' &&
-        typeof window.closureDesktop?.fs?.writeFile === 'function'
+        hasDesktopMethod('fs', 'readFile') &&
+        hasDesktopMethod('fs', 'writeFile')
       ) {
         void (async () => {
           try {
-            const diskRaw = await window.closureDesktop.fs.readFile(manuscriptPath);
+            const diskRaw = await callDesktop('fs', 'readFile', manuscriptPath);
             if (typeof diskRaw !== 'string') return;
             const updatedDisk = upsertFrontmatterCandidateTitles(diskRaw, nextCandidates, {
               createIfMissing: true,
@@ -853,7 +838,7 @@ export function ChapterRuleCapsuleBar({
                 (f) => f.path === manuscriptPath || canonicalProjectPath(f.path) === normManuscript,
               );
             if (stillClosed) {
-              await window.closureDesktop.fs.writeFile(manuscriptPath, updatedDisk, diskRaw);
+              await callDesktop('fs', 'writeFile', manuscriptPath, updatedDisk, diskRaw);
             }
           } catch {
             // Ignore optional disk frontmatter sync errors
@@ -951,9 +936,9 @@ export function ChapterRuleCapsuleBar({
         .openFiles.find((f) => f.path === manuscriptPath || canonicalProjectPath(f.path) === norm);
       if (openTab) {
         textToCopy = openTab.content;
-      } else if (activeProjectPath && typeof window.closureDesktop?.fs?.readFile === 'function') {
+      } else if (activeProjectPath && hasDesktopMethod('fs', 'readFile')) {
         try {
-          const diskRaw = await window.closureDesktop.fs.readFile(manuscriptPath);
+          const diskRaw = await callDesktop('fs', 'readFile', manuscriptPath);
           if (typeof diskRaw === 'string') {
             textToCopy = diskRaw;
           }
@@ -1708,13 +1693,8 @@ export function ChapterRuleCapsuleBar({
         </Popover>
       </div>
       {activeWarningText && (
-        <MessageBar
-          intent="warning"
-          layout="multiline"
-          className="writing-capsule-guard-bar"
-          data-testid="internal-copy-guard-banner"
-        >
-          <MessageBarBody>{activeWarningText}</MessageBarBody>
+        <AlertBanner intent="warning" className="writing-capsule-guard-bar" data-testid="internal-copy-guard-banner">
+<MessageBarBody>{activeWarningText}</MessageBarBody>
           <MessageBarActions
             containerAction={
               <Button
@@ -1729,7 +1709,7 @@ export function ChapterRuleCapsuleBar({
               />
             }
           />
-        </MessageBar>
+</AlertBanner>
       )}
     </div>
   );

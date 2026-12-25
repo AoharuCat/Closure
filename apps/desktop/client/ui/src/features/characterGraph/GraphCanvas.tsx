@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import { Button } from '../../shared/components/fluent';
 import {
   mountCytoscape,
   type CanvasCallbacks,
@@ -12,6 +12,7 @@ import {
 } from './engine/cytoscapeAdapter';
 import { cytoscapeFactory } from './engine/cytoscapeFactory';
 import type { GraphTranslator } from './uiTypes';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface GraphCanvasProps {
   factory?: CytoscapeFactory;
@@ -255,9 +256,9 @@ export function GraphCanvas({
   return (
     <div className="closure-character-graph__visual">
       {failed && (
-        <MessageBar intent="info" layout="multiline">
-          <MessageBarBody>{t('canvasUnavailable')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info">
+{t('canvasUnavailable')}
+</AlertBanner>
       )}
       <div
         className="closure-character-graph__canvas"

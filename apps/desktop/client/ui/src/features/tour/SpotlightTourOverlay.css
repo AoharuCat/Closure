@@ -117,18 +117,6 @@
   animation: closure-spotlight-ring-breathe 2.4s ease-in-out infinite;
 }
 
-@keyframes closure-spotlight-ring-breathe {
-  0%,
-  100% {
-    stroke-opacity: 0.92;
-    stroke-width: 2;
-  }
-  50% {
-    stroke-opacity: 0.45;
-    stroke-width: 3;
-  }
-}
-
 /* Surround blockers intercept clicks OUTSIDE the spotlight hole while leaving
    the spotlight cutout itself 100% pointer-transparent (click/hover pass-through!). */
 

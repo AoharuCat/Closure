@@ -4,23 +4,7 @@ import type {
   DeleteImpactReport,
   ExecuteChapterRollbackResult,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  DangerButton,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
-  Spinner,
-} from '../../shared/components/fluent';
+import { Badge, Button, Checkbox, DangerButton, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, FluentIcon, Spinner } from '../../shared/components/fluent';
 import {
   executeSafeDelete,
   previewDeleteImpact,
@@ -41,6 +25,7 @@ import {
   formatVisualBacklinkRefText,
 } from './safeDeleteI18n';
 import './safeDelete.css';
+import { AlertBanner } from '../../shared/components/feedback';
 export { buildSafeDeleteTopSummary, formatVisualBacklinkRefText };
 export type BlastBucketKey =
   'visual_assets' | 'scenes' | 'outlines' | 'promises' | 'atlas' | 'graph' | 'derived';
@@ -597,42 +582,23 @@ export function SafeDeleteModal() {
             )}
 
             {errorText && (
-              <MessageBar
-                intent="error"
-                layout="multiline"
-                role="alert"
-                data-testid="safe-delete-error-banner"
-              >
-                <MessageBarBody>{errorText}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="error" role="alert" data-testid="safe-delete-error-banner">
+{errorText}
+</AlertBanner>
             )}
 
             {/* Recommended Soft Action */}
             {report?.recommendedSoftAction && (
-              <MessageBar
-                intent="info"
-                layout="multiline"
-                data-testid="safe-delete-soft-recommendation"
-              >
-                <MessageBarBody>
-                  <MessageBarTitle>{t('overviewSetup.safeDelete_softActionTitle')}</MessageBarTitle>
-                  {formatRecommendedSoftAction(report.recommendedSoftAction, t)}
-                </MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="info" data-testid="safe-delete-soft-recommendation" title={<>{t('overviewSetup.safeDelete_softActionTitle')}</>}>
+{formatRecommendedSoftAction(report.recommendedSoftAction, t)}
+</AlertBanner>
             )}
 
             {/* Lock / Block Warning */}
             {report?.blockedReason && (
-              <MessageBar
-                intent="warning"
-                layout="multiline"
-                data-testid="safe-delete-blocked-warning"
-              >
-                <MessageBarBody>
-                  <MessageBarTitle>{blockedWarningTitle}</MessageBarTitle>
-                  {report.blockedReason}
-                </MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="warning" data-testid="safe-delete-blocked-warning" title={<>{blockedWarningTitle}</>}>
+{report.blockedReason}
+</AlertBanner>
             )}
 
             {/* Wave 9B 7th Bucket Visual Asset 2-Policy Selector */}
@@ -688,13 +654,9 @@ export function SafeDeleteModal() {
                   />
                 </div>
               ) : (
-                <MessageBar
-                  intent="info"
-                  layout="multiline"
-                  data-testid="visual-asset-unused-notice"
-                >
-                  <MessageBarBody>{t('safeDelete.visualPolicyUnusedNotice')}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="info" data-testid="visual-asset-unused-notice">
+{t('safeDelete.visualPolicyUnusedNotice')}
+</AlertBanner>
               ))}
 
             {/* Intermediate Chapter 2-Policy Selector */}

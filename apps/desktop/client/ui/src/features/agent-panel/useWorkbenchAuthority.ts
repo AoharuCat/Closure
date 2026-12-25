@@ -85,13 +85,22 @@ export function useWorkbenchAuthority(
 
   useEffect(() => {
     if (!running || authority || readError || !projectPath || !sessionId) return;
+    let disposed = false;
     let attempts = 0;
-    const timer = setInterval(() => {
-      attempts += 1;
-      void refresh();
-      if (attempts >= 4) clearInterval(timer);
-    }, 600);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      timer = setTimeout(() => {
+        if (disposed) return;
+        attempts += 1;
+        void refresh();
+        if (attempts < 4) schedule();
+      }, 600);
+    };
+    schedule();
+    return () => {
+      disposed = true;
+      if (timer !== null) clearTimeout(timer);
+    };
   }, [running, authority, readError, projectPath, sessionId, refresh]);
   const perform = useCallback(
     async (operation: () => Promise<WorkbenchAuthority>) => {

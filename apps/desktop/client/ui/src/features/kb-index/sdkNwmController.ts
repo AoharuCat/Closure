@@ -20,6 +20,7 @@ import type {
   SdkNwmSettingsStatus,
 } from '@closure/shared-contracts';
 import { randomUUID } from '../../shared/util/id';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 export const BUILTIN_LOCAL_EMBEDDING_MODEL_ID = 'onnx-community/embeddinggemma-2-ONNX';
 export const BUILTIN_LOCAL_EMBEDDING_DISPLAY_NAME = 'EmbeddingGemma 2';
@@ -109,7 +110,7 @@ export function resolveStoryVectorModelDisplay(input: {
 }
 
 export function bindSdkNwmBridge(): SdkNwmSettingsDesktopApi | null {
-  const localMl = typeof window !== 'undefined' ? window.closureDesktop?.localMl : undefined;
+  const localMl = typeof window !== 'undefined' ? getDesktopNamespace('localMl') : undefined;
   if (
     !localMl ||
     typeof localMl.sdkNwmRead !== 'function' ||

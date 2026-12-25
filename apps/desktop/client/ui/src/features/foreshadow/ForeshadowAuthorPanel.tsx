@@ -10,7 +10,6 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { MessageBar, MessageBarBody } from '../../shared/components/fluent';
 import { PanelShell } from '../../shared/components/panel';
 import { promiseWorkspaceApi } from '../../shared/api/promiseWorkspace';
 import { registerCloseSaveParticipant } from '../../shared/hooks/closeSaveParticipants';
@@ -26,6 +25,7 @@ import {
   type NormalizedPromiseRegistry,
   type PromiseRead,
 } from './promiseUiModel';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface ForeshadowStructureBridge {
   open: boolean;
@@ -275,29 +275,23 @@ export function ForeshadowAuthorPanel({ children }: { children: ReactNode }) {
           </p>
         )}
         {canCommit && snapshot.commitState === 'idle' && (
-          <MessageBar intent="warning" layout="multiline" data-foreshadow-uncommitted-banner="true">
-            <MessageBarBody>
-              <p>
+          <AlertBanner intent="warning" data-foreshadow-uncommitted-banner="true">
+<p>
                 <strong>{t('local')}</strong>
                 {t('separator')}
                 {t('commitHelp')}
               </p>
-            </MessageBarBody>
-          </MessageBar>
+</AlertBanner>
         )}
         {current && snapshot.commitState !== 'idle' && (
-          <MessageBar
-            intent={
+          <AlertBanner intent={
               snapshot.commitState === 'saving'
                 ? 'info'
                 : snapshot.commitState === 'unknown'
                   ? 'warning'
                   : 'error'
-            }
-            layout="multiline"
-          >
-            <MessageBarBody>
-              <p>
+            }>
+<p>
                 {t(
                   snapshot.commitState === 'saving'
                     ? 'saving'
@@ -307,8 +301,7 @@ export function ForeshadowAuthorPanel({ children }: { children: ReactNode }) {
                 )}
               </p>
               {snapshot.error && <p>{snapshot.error}</p>}
-            </MessageBarBody>
-          </MessageBar>
+</AlertBanner>
         )}
         <ForeshadowWorkspace
           hostedInStructure

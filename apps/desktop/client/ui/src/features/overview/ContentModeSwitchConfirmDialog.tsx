@@ -1,20 +1,10 @@
 import type { BookDistributionProfile } from '@closure/shared-contracts';
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-} from '../../shared/components/fluent';
+import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, FluentIcon } from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export type ContentModeSwitchConfirmDialogProps = {
   open: boolean;
@@ -111,11 +101,9 @@ export function ContentModeSwitchConfirmDialog({
               ))}
             </ul>
 
-            <MessageBar intent="info" className="content-mode-switch-dialog__promise">
-              <MessageBarBody>
-                {t('overviewSetup.switchChapterSafePromise', { count: existingChapterCount })}
-              </MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="info" className="content-mode-switch-dialog__promise">
+{t('overviewSetup.switchChapterSafePromise', { count: existingChapterCount })}
+</AlertBanner>
           </DialogContent>
 
           <DialogActions>

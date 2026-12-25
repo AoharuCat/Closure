@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Badge,
-  Button,
-  Divider,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-} from '../../shared/components/fluent';
+import { Badge, Button, Divider, Field, FluentIcon, Input, Select } from '../../shared/components/fluent';
 import { AppDrawer, EmptyState, LoadingState, MarkdownView } from '../../shared/components/shells';
 import {
   hasRecallPreviewBridge,
@@ -22,6 +12,7 @@ import { canonicalProjectKey } from '../../shared/store/canonicalProjectPath';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { clampPercent, localizeCocreationError } from './helpers';
 import './cocreation.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface RecallPreviewDrawerProps {
   open: boolean;
@@ -300,9 +291,9 @@ export function RecallPreviewDrawer({
             </section>
 
             {error && (
-              <MessageBar intent="error" layout="multiline" role="alert">
-                <MessageBarBody>{error}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="error" role="alert">
+{error}
+</AlertBanner>
             )}
 
             {loading ? (

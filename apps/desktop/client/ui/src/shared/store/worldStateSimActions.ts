@@ -10,6 +10,7 @@ import {
 import { normalizeProjectPathForCompare } from './projectRunBusy';
 import { useAppStore } from './appStore';
 import { worldErrorReason, type WorldStateStoreState } from './worldStateTypes';
+import { hasDesktopMethod } from '../api/callDesktop';
 
 export interface WorldSimEpochHandle {
   getEpoch: () => number;
@@ -249,7 +250,7 @@ export function createWorldSimActionGroup(getEpoch: () => number): WorldSimEpoch
                 if (!isSimScope(capturedEpoch, openEpoch, normalizedPath) || seq !== manualTickSeq)
                   return res;
               }
-              if (typeof window.closureDesktop?.world?.worldCustomTablesList === 'function') {
+              if (hasDesktopMethod('world', 'worldCustomTablesList')) {
                 void get().loadWorldCustomTables(true);
               }
             } else {
@@ -298,7 +299,7 @@ export function createWorldSimActionGroup(getEpoch: () => number): WorldSimEpoch
                 )
                   return res;
               }
-              if (typeof window.closureDesktop?.world?.worldCustomTablesList === 'function') {
+              if (hasDesktopMethod('world', 'worldCustomTablesList')) {
                 void get().loadWorldCustomTables(true);
               }
             } else set({ worldSimDashboardError: res.error ?? null });

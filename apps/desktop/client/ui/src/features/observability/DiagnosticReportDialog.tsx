@@ -18,22 +18,7 @@ import {
 } from '../../shared/components/enhanced';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useI18n } from '../../shared/i18n/useI18n';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  Field,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Textarea,
-} from '../../shared/components/fluent';
+import { Badge, Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, FluentIcon, Textarea } from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import {
@@ -47,6 +32,7 @@ import {
   formatObservationCode,
   formatObservationSource,
 } from './observabilityFormatters';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_DESCRIPTION_CHARS = 4096;
@@ -516,27 +502,26 @@ export function DiagnosticReportDialog({ isFallbackHost = false }: Props) {
 
           <DialogContent className="observability-report-content">
             {storageFailed && (
-              <MessageBar intent="error" layout="multiline" className="observability-message-bar">
-                <MessageBarBody>{t('observability.connection.storageFailedBanner')}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="error" className="observability-message-bar">
+{t('observability.connection.storageFailedBanner')}
+</AlertBanner>
             )}
 
             {isUnconfigured && (
-              <MessageBar intent="warning" layout="multiline" className="observability-message-bar">
-                <MessageBarBody>{t('observability.connection.unconfiguredBanner')}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="warning" className="observability-message-bar">
+{t('observability.connection.unconfiguredBanner')}
+</AlertBanner>
             )}
 
             {connection === 'offline' && (
-              <MessageBar intent="info" layout="multiline" className="observability-message-bar">
-                <MessageBarBody>{t('observability.connection.offlineBanner')}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="info" className="observability-message-bar">
+{t('observability.connection.offlineBanner')}
+</AlertBanner>
             )}
 
             {snapshot?.noticeRequired && (
-              <MessageBar intent="info" layout="multiline" className="observability-message-bar">
-                <MessageBarBody>
-                  <div className="observability-dialog-notice-gate">
+              <AlertBanner intent="info" className="observability-message-bar">
+<div className="observability-dialog-notice-gate">
                     <span>{t('observability.dialog.noticeGateBanner')}</span>
                     <div className="observability-dialog-notice-gate__actions">
                       {snapshot.preferences.basicEnabled && (
@@ -563,14 +548,13 @@ export function DiagnosticReportDialog({ isFallbackHost = false }: Props) {
                       </Button>
                     </div>
                   </div>
-                </MessageBarBody>
-              </MessageBar>
+</AlertBanner>
             )}
 
             {localError && (
-              <MessageBar intent="error" layout="multiline" className="observability-message-bar">
-                <MessageBarBody>{localError}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="error" className="observability-message-bar">
+{localError}
+</AlertBanner>
             )}
 
             {/* Section 1: Issue Details */}
@@ -674,14 +658,12 @@ export function DiagnosticReportDialog({ isFallbackHost = false }: Props) {
               </div>
 
               {overBundleLimit && (
-                <MessageBar intent="error" layout="multiline" className="observability-message-bar">
-                  <MessageBarBody>
-                    {t('observability.dialog.bundleLimitExceeded', {
+                <AlertBanner intent="error" className="observability-message-bar">
+{t('observability.dialog.bundleLimitExceeded', {
                       maxFiles: OBSERVABILITY_LIMITS.files,
                       maxBytes: formatBytes(OBSERVABILITY_LIMITS.bundleBytes),
                     })}
-                  </MessageBarBody>
-                </MessageBar>
+</AlertBanner>
               )}
 
               {stagedAttachments.length === 0 ? (
@@ -796,15 +778,9 @@ export function DiagnosticReportDialog({ isFallbackHost = false }: Props) {
               </h4>
 
               {draftInvalidated && !draft && (
-                <MessageBar
-                  intent="warning"
-                  layout="multiline"
-                  className="observability-message-bar"
-                >
-                  <MessageBarBody>
-                    {t('observability.dialog.draftInvalidatedBanner')}
-                  </MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="warning" className="observability-message-bar">
+{t('observability.dialog.draftInvalidatedBanner')}
+</AlertBanner>
               )}
 
               {!draft ? (

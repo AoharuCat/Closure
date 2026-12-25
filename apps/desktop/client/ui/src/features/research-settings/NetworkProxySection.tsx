@@ -8,19 +8,10 @@ import {
   type ResearchProxyProtocolMode,
   type ResearchProxyTestResult,
 } from '@closure/shared-contracts';
-import {
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
-  Spinner,
-  makeStyles,
-  tokens,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon, Input, Spinner, makeStyles, tokens } from '../../shared/components/fluent';
 import { SettingsCard, SettingsGroup } from '../../shared/components/settings/SettingsCard';
 import { testResearchProxy } from '../../shared/api/researchConfig';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -686,36 +677,18 @@ export function NetworkProxySection({ draft, onChange, disabled, t }: NetworkPro
         </div>
 
         {testState.status === 'ok' ? (
-          <MessageBar
-            intent="success"
-            layout="multiline"
-            className={styles.testResultBar}
-            data-testid="proxy-test-result"
-            data-status="ok"
-          >
-            <MessageBarBody>
-              <MessageBarTitle>{t('researchSettings.proxyTestOkTitle')}</MessageBarTitle>
-              {testState.resolvedProxy
+          <AlertBanner intent="success" className={styles.testResultBar} data-testid="proxy-test-result" data-status="ok" title={<>{t('researchSettings.proxyTestOkTitle')}</>}>
+{testState.resolvedProxy
                 ? t('researchSettings.proxyTestOkWithProxy', {
                     ms: testState.latencyMs,
                     proxy: testState.resolvedProxy,
                   })
                 : t('researchSettings.proxyTestOk', { ms: testState.latencyMs })}
-            </MessageBarBody>
-          </MessageBar>
+</AlertBanner>
         ) : testState.status === 'error' ? (
-          <MessageBar
-            intent="error"
-            layout="multiline"
-            className={styles.testResultBar}
-            data-testid="proxy-test-result"
-            data-status="error"
-          >
-            <MessageBarBody>
-              <MessageBarTitle>{t('researchSettings.proxyTestFailedTitle')}</MessageBarTitle>
-              {testState.message}
-            </MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" className={styles.testResultBar} data-testid="proxy-test-result" data-status="error" title={<>{t('researchSettings.proxyTestFailedTitle')}</>}>
+{testState.message}
+</AlertBanner>
         ) : null}
       </SettingsCard>
     </SettingsGroup>

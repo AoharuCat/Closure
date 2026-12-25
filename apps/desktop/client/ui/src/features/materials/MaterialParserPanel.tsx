@@ -6,15 +6,7 @@ import {
   type DocumentParseState,
   type DocumentParseTarget,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Field,
-  MessageBar,
-  MessageBarBody,
-  ProgressBar,
-  Select,
-} from '../../shared/components/fluent';
+import { Badge, Button, Field, ProgressBar, Select } from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelEmpty,
@@ -28,6 +20,7 @@ import { SettingsExpander } from '../../shared/components/settings/SettingsCard'
 import { getDocumentParseState, runDocumentParseAction } from '../../shared/api/documentParse';
 import { fetchResearchConfig } from '../../shared/api/researchConfig';
 import { MaterialParserPageSource } from './MaterialParserPageSource';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -324,13 +317,11 @@ export function MaterialParserPanel({
           />
         )}
         {state?.unavailableReason && (
-          <MessageBar intent="warning">
-            <MessageBarBody>
-              {t('materials.parser.unavailable', {
+          <AlertBanner intent="warning">
+{t('materials.parser.unavailable', {
                 message: formatUnavailableReason(state.unavailableReason, t),
               })}
-            </MessageBarBody>
-          </MessageBar>
+</AlertBanner>
         )}
         {state && !job && !state.unavailableReason && (
           <PanelEmpty
@@ -380,9 +371,9 @@ export function MaterialParserPanel({
               <ProgressBar aria-label={t('materials.parser.working')} />
             )}
             {job.reason && (
-              <MessageBar intent={job.status === 'failed' ? 'error' : 'warning'}>
-                <MessageBarBody>{job.reason}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent={job.status === 'failed' ? 'error' : 'warning'}>
+{job.reason}
+</AlertBanner>
             )}
             {job.coverage !== 'complete' && <p>{t(`materials.parser.coverage.${job.coverage}`)}</p>}
             <div className="materials-parser-actions">

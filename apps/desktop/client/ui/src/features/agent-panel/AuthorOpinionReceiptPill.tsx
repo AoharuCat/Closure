@@ -12,6 +12,7 @@ import type { AgentMessage } from '../../shared/store/agentSlice';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 export const WRITING_RULES_TAB_INTENT_EVENT = 'closure:writing-rules-tab' as const;
 export const WRITING_RULES_TAB_WINDOW_KEY = '__CLOSURE_WRITING_RULES_TAB__' as const;
@@ -89,7 +90,7 @@ export function useSessionOpinionReceipts(
   }, [latestAssistantId]);
 
   useEffect(() => {
-    const onStream = window.closureDesktop?.agent?.onAgentStreamEvent;
+    const onStream = getDesktopNamespace('agent')?.onAgentStreamEvent;
     if (typeof onStream !== 'function') return;
     const unsubscribe = onStream((rawEvent: unknown) => {
       if (!rawEvent || typeof rawEvent !== 'object') return;
@@ -196,7 +197,7 @@ export function AuthorOpinionReceiptPill({
       return;
     }
     if (isReadOnly || !projectPath) return;
-    const retractFn = window.closureDesktop?.craft?.hindsightRetract;
+    const retractFn = getDesktopNamespace('craft')?.hindsightRetract;
     if (typeof retractFn !== 'function') {
       showToast(t('agent.opinionReceipt.bridgeUnavailable'), 'warning');
       return;
@@ -243,7 +244,7 @@ export function AuthorOpinionReceiptPill({
         showToast(t('agent.opinionReceipt.adultGlobalBlocked'), 'warning');
         return;
       }
-      const promoteFn = window.closureDesktop?.craft?.hindsightPromoteScope;
+      const promoteFn = getDesktopNamespace('craft')?.hindsightPromoteScope;
       if (typeof promoteFn !== 'function') {
         showToast(t('agent.opinionReceipt.bridgeUnavailable'), 'warning');
         return;

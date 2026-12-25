@@ -12,16 +12,7 @@ import type {
   AtlasQualifiedScene,
   AtlasSelectedRead,
 } from '@closure/shared-contracts/contracts/atlas-workspace';
-import {
-  Button,
-  Checkbox,
-  Field,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  ToggleButton,
-} from '../../shared/components/fluent';
+import { Button, Checkbox, Field, FluentIcon, Select, ToggleButton } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { CollapseMotion } from '../../shared/components/motion';
 import { PanelBody, PanelHeader, PanelLoading, PanelShell } from '../../shared/components/panel';
@@ -42,6 +33,7 @@ import {
   type ReadingCollection,
   type ReadingPages,
 } from './atlasReadingModel';
+import { AlertBanner } from '../../shared/components/feedback';
 
 function Evidence({
   value,
@@ -434,15 +426,15 @@ export function AtlasReadingPanel({
           {r.help}
         </p>
         {!enabled && (
-          <MessageBar intent="warning">
-            <MessageBarBody>{r.unavailable}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning">
+{r.unavailable}
+</AlertBanner>
         )}
         {optionsLoading && enabled && <PanelLoading label={r.loadingOptions} rows={2} />}
         {error && enabled && (
-          <MessageBar intent="warning" layout="multiline">
-            <MessageBarBody>{m.linkLabel(r.error, error)}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning">
+{m.linkLabel(r.error, error)}
+</AlertBanner>
         )}
         <div className="atlas-reading-scope-bar">
           <div className="atlas-reading-scope-fields">
@@ -552,9 +544,9 @@ export function AtlasReadingPanel({
         )}
         {current && (
           <section aria-label={r.result}>
-            <MessageBar intent="info">
-              <MessageBarBody>{r.readonly}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="info">
+{r.readonly}
+</AlertBanner>
             <div className="atlas-reading-collections">
               {readingCollections.map((collection) => {
                 const page: ReadPage<unknown> | undefined = pages[collection];

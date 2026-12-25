@@ -19,22 +19,7 @@ import type {
   SceneGraph,
   StoryUnit,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  ProgressBar,
-  Select,
-  Switch,
-  Tooltip,
-  makeStyles,
-  shorthands,
-  tokens,
-} from '../../shared/components/fluent';
+import { Badge, Button, Field, FluentIcon, Input, ProgressBar, Select, Switch, Tooltip, makeStyles, shorthands, tokens } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
@@ -42,6 +27,7 @@ import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { useSettingStore } from '../../shared/store/settingStore';
 import type { AtlasWorkspaceHost } from './atlasWorkspaceHost';
 import { AtlasVisualBackdropStrip } from './AtlasVisualBackdropStrip';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type LocationCard = Extract<AssetCard, { type: 'location' }>;
 type CharacterCard = Extract<AssetCard, { type: 'character' }>;
@@ -974,9 +960,9 @@ export function AtlasOverviewTab({
   return (
     <div className={styles.root} data-atlas-tab="overview">
       {feedback && (
-        <MessageBar intent={feedback.intent}>
-          <MessageBarBody>{feedback.text}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent={feedback.intent}>
+{feedback.text}
+</AlertBanner>
       )}
 
       {/* Cross-page quick jump bar */}

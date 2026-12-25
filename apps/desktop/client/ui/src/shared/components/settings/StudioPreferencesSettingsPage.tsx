@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
-import { Button, FluentIcon, Input, MessageBar, MessageBarBody, Select, Switch } from '../fluent';
+import { getDesktopNamespace } from '../../api/callDesktop';
+import { Button, FluentIcon, Input, Select, Switch } from '../fluent';
 import { useAppStore } from '../../store/appStore';
 import {
   readTypedStorage,
@@ -9,6 +10,7 @@ import {
 } from '../../store/storage';
 import { MODEL_CAPS, MODEL_ORDER } from '@closure/novelai-core/params';
 import { SettingsCard, SettingsGroup, SettingsPageHeader } from './SettingsCard';
+import { AlertBanner } from '../feedback';
 
 const PREFERENCES_STORAGE_KEY = STORAGE_KEYS.studioPreferences;
 const DEPRECATED_NOVELAI_MODEL_IDS = new Set(['nai-diffusion-3', 'nai-diffusion-furry-3']);
@@ -52,15 +54,9 @@ function readPreferences(): StudioPreferencesState {
 
 async function sendStudioGlobalCommand(name: string, input: unknown = {}): Promise<void> {
   try {
-    const api = (
-      window as unknown as {
-        closureDesktop?: {
-          imageStudio?: {
-            request?: (req: unknown) => Promise<unknown>;
-          };
-        };
-      }
-    ).closureDesktop?.imageStudio;
+    const api = getDesktopNamespace('imageStudio') as
+      | { request?: (req: unknown) => Promise<unknown> }
+      | undefined;
     if (typeof api?.request === 'function') {
       await api.request({ action: 'global-command', name, input });
     }
@@ -141,9 +137,9 @@ export function StudioPreferencesSettingsPage({ t }: Props) {
       />
 
       {savedNotice ? (
-        <MessageBar intent="success" role="status">
-          <MessageBarBody>{savedNotice}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="success" role="status">
+{savedNotice}
+</AlertBanner>
       ) : null}
 
       <SettingsGroup

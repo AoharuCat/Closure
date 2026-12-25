@@ -2,19 +2,7 @@ import { useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { normalizeThemePalette, type PreWriteFailedCheck } from '@closure/shared-contracts';
 import { FluentProvider } from '@fluentui/react-components';
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-} from '../../shared/components/fluent';
+import { Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, FluentIcon } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
@@ -38,6 +26,8 @@ import {
   formatPreWriteResultSummary,
 } from './preWriteReadinessI18n';
 import './outlineMirrorPrecheck.css';
+import { callDesktop, getDesktopNamespace } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 let explicitValveMountCount = 0;
 let valvePortalRoot: Root | null = null;
@@ -213,7 +203,7 @@ function PreWriteReadinessModalInner() {
 
   const handleRecheck = async () => {
     if (rechecking) return;
-    if (!window.closureDesktop?.chapter?.checkPreWriteReadiness) {
+    if (!getDesktopNamespace('chapter')?.checkPreWriteReadiness) {
       closeValveModal();
       void openOrCreateChapterForEpisode({
         episode,
@@ -226,7 +216,7 @@ function PreWriteReadinessModalInner() {
 
     setRechecking(true);
     try {
-      const next = await window.closureDesktop.chapter.checkPreWriteReadiness({
+      const next = await callDesktop('chapter', 'checkPreWriteReadiness', {
         projectPath,
         episodeId: episode.id,
         ...(chapterId ? { chapterId } : {}),
@@ -304,9 +294,9 @@ function PreWriteReadinessModalInner() {
               <span className="outline-valve-summary">{localizedResultSummary}</span>
             </div>
 
-            <MessageBar intent="info" layout="multiline">
-              <MessageBarBody>{t('outlinePage.readinessValve.zeroOrphanPromise')}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="info">
+{t('outlinePage.readinessValve.zeroOrphanPromise')}
+</AlertBanner>
 
             {/* Track A: Auto-Remediable by Leader */}
             {autoChecks.length > 0 && (

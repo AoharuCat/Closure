@@ -5,6 +5,7 @@ import { translate } from '../i18n/useI18n';
 import { useAppStore } from '../store/appStore';
 import { useConfirmStore } from '../store/confirmStore';
 import { useToastStore } from '../store/toastStore';
+import { callDesktopOptional } from '../api/callDesktop';
 
 export const CLOSURE_EXTERNAL_OPEN_DOM_EVENT = 'closure:external-open';
 export const CLOSURE_POWER_DOM_EVENT = 'closure:power-event';
@@ -135,7 +136,7 @@ function dispatchWindowEvent(name: string, detail: unknown): void {
 
 function recordDesktopLog(message: string, meta?: Record<string, unknown>): void {
   try {
-    const res = window.closureDesktop?.observability?.writeLog?.({
+    const res = callDesktopOptional('observability', 'writeLog', {
       level: 'info',
       message,
       meta,
@@ -304,7 +305,7 @@ export function useDesktopSystemEvents(): void {
     let effectActive = true;
     const isEffectActive = () => effectActive && mountedRef.current;
 
-    const unsubscribeExternalOpen = window.closureDesktop?.system?.onExternalOpen?.((payload) => {
+    const unsubscribeExternalOpen = callDesktopOptional('system', 'onExternalOpen', (payload) => {
       externalOpenQueueRef.current = externalOpenQueueRef.current.then(async () => {
         if (!isEffectActive()) return;
         try {
@@ -315,7 +316,7 @@ export function useDesktopSystemEvents(): void {
       });
     });
 
-    const unsubscribePowerEvent = window.closureDesktop?.system?.onPowerEvent?.((event) => {
+    const unsubscribePowerEvent = callDesktopOptional('system', 'onPowerEvent', (event) => {
       try {
         handlePowerMonitorEvent(event);
       } catch {

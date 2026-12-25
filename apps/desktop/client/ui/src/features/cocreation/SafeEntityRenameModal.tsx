@@ -5,18 +5,7 @@ import {
   normalizeCardCategoryId,
   type CardSchemaSpec,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Divider,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
-  Select,
-} from '../../shared/components/fluent';
+import { Badge, Button, Divider, Field, FluentIcon, Input, Select } from '../../shared/components/fluent';
 import { AppDialog, EmptyState, LoadingState, showAppToast } from '../../shared/components/shells';
 import { cardSchemaApi, hasCardSchemaBridge } from '../../shared/api/cardSchema';
 import {
@@ -43,6 +32,7 @@ import {
   toRenamableEntityKind,
 } from './helpers';
 import './cocreation.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 function inferAdultUnlockedFromProject(
   project: unknown,
@@ -568,9 +558,9 @@ export function SafeEntityRenameModal({
         </div>
 
         {error && (
-          <MessageBar intent="error" layout="multiline" role="alert">
-            <MessageBarBody>{error}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" role="alert">
+{error}
+</AlertBanner>
         )}
 
         {!bridgeReady || !projectPath ? (
@@ -640,25 +630,19 @@ export function SafeEntityRenameModal({
         ) : step === 2 && preview ? (
           <div className="cc-stack" data-testid="rename-preview-stage">
             {blockers.length > 0 && (
-              <MessageBar intent="error" layout="multiline" data-testid="rename-blockers-bar">
-                <MessageBarBody>
-                  <MessageBarTitle>{t('cocreation.rename.blockersTitle')}</MessageBarTitle>
-                  {blockers.map((msg, idx) => (
+              <AlertBanner intent="error" data-testid="rename-blockers-bar" title={<>{t('cocreation.rename.blockersTitle')}</>}>
+{blockers.map((msg, idx) => (
                     <div key={idx}>{msg}</div>
                   ))}
-                </MessageBarBody>
-              </MessageBar>
+</AlertBanner>
             )}
 
             {warnings.length > 0 && (
-              <MessageBar intent="warning" layout="multiline" data-testid="rename-warnings-bar">
-                <MessageBarBody>
-                  <MessageBarTitle>{t('cocreation.rename.warningsTitle')}</MessageBarTitle>
-                  {warnings.map((msg, idx) => (
+              <AlertBanner intent="warning" data-testid="rename-warnings-bar" title={<>{t('cocreation.rename.warningsTitle')}</>}>
+{warnings.map((msg, idx) => (
                     <div key={idx}>{msg}</div>
                   ))}
-                </MessageBarBody>
-              </MessageBar>
+</AlertBanner>
             )}
 
             <div className="cc-kpi-grid">
@@ -708,16 +692,13 @@ export function SafeEntityRenameModal({
           </div>
         ) : step === 3 && executed ? (
           <div className="cc-stack" data-testid="rename-committed-stage">
-            <MessageBar intent="success" layout="multiline">
-              <MessageBarBody>
-                <MessageBarTitle>{t('cocreation.rename.committedTitle')}</MessageBarTitle>
-                {t('cocreation.rename.committedSummary', {
+            <AlertBanner intent="success" title={<>{t('cocreation.rename.committedTitle')}</>}>
+{t('cocreation.rename.committedSummary', {
                   oldName: executed.undoPatch.oldName,
                   newName: executed.undoPatch.newName,
                   files: executed.changedFiles,
                 })}
-              </MessageBarBody>
-            </MessageBar>
+</AlertBanner>
 
             <section className="cc-surface-card cc-surface-card--opaque">
               <div className="cc-row cc-row--between cc-row--wrap">
@@ -749,13 +730,8 @@ export function SafeEntityRenameModal({
               {undoResult && (
                 <>
                   <Divider />
-                  <MessageBar
-                    intent={undoResult.skippedFiles.length > 0 ? 'warning' : 'success'}
-                    layout="multiline"
-                    data-testid="rename-undo-result"
-                  >
-                    <MessageBarBody>
-                      {t('cocreation.rename.undoResultSummary', {
+                  <AlertBanner intent={undoResult.skippedFiles.length > 0 ? 'warning' : 'success'} data-testid="rename-undo-result">
+{t('cocreation.rename.undoResultSummary', {
                         restored: undoResult.restoredFiles.length,
                         skipped: undoResult.skippedFiles.length,
                       })}
@@ -766,8 +742,7 @@ export function SafeEntityRenameModal({
                           ))}
                         </ul>
                       )}
-                    </MessageBarBody>
-                  </MessageBar>
+</AlertBanner>
                 </>
               )}
             </section>

@@ -5,6 +5,7 @@ import type {
   BrowserResearchUiSession,
 } from '@closure/shared-contracts/contracts/browser-research-ui';
 import { useAppStore } from '../../shared/store/appStore';
+import { useManagedTick } from '../../shared/hooks/useManagedTick';
 import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
@@ -266,10 +267,42 @@ export function WorkbenchTaskCapsule({
   const hasActiveBrowserSession = browserSessions.some((entry) => entry.session.state !== 'closed');
   useEffect(() => {
     if (!s.projectPath || (!open && !hasActiveBrowserSession)) return;
-    const timer = setInterval(() => {
-      void refreshBrowserSessions();
-    }, 10_000);
-    return () => clearInterval(timer);
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    const schedule = () => {
+      stop();
+      if (disposed || (typeof document !== 'undefined' && document.hidden)) return;
+      timer = setTimeout(() => {
+        void Promise.resolve(refreshBrowserSessions()).finally(() => {
+          schedule();
+        });
+      }, 10_000);
+    };
+    const handleVisibility = () => {
+      if (typeof document === 'undefined') return;
+      if (document.hidden) stop();
+      else {
+        void refreshBrowserSessions();
+        schedule();
+      }
+    };
+    schedule();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+    return () => {
+      disposed = true;
+      stop();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+    };
   }, [s.projectPath, open, hasActiveBrowserSession, refreshBrowserSessions]);
 
   const runBrowserCommand = useCallback(
@@ -673,11 +706,7 @@ export function WorkbenchTaskCapsule({
     enhancedReadError;
 
   // Elapsed times and the recent-finish window are minute-grained; refresh while anything is listed.
-  useEffect(() => {
-    if (!visible) return;
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, [visible]);
+  useManagedTick(30_000, visible, () => setNow(Date.now()));
 
   if (!visible) return null;
 

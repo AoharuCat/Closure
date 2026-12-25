@@ -57,6 +57,7 @@ import {
 import { sameProjectPath } from './projectRunBusy';
 import { creativeFieldsApi } from '../api/creativeFields';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../../features/tour/sandboxGuard';
+import { hasDesktopMethod } from '../api/callDesktop';
 
 export type SceneGraphSnapshot = {
   source: SourceRef;
@@ -601,7 +602,7 @@ export const createCreativeFieldsSlice: StateCreator<
         });
         if (
           typeof window !== 'undefined' &&
-          typeof window.closureDesktop?.project?.loadProjectDocument === 'function'
+          hasDesktopMethod('project', 'loadProjectDocument')
         ) {
           try {
             const doc = await readAuthorAppliedDocument(targetPath);

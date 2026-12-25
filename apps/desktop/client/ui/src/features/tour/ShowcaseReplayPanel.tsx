@@ -8,6 +8,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { getTourCopy } from './tourSteps';
 import { useTourStore } from './tourStore';
 import './SpotlightTourOverlay.css';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 type ReplayPersona = 'closure_engineer' | 'neko_liuli';
 interface ReplayAuditHighlight {
   readonly dimension: string;
@@ -484,7 +485,7 @@ export function ShowcaseReplayPanel() {
   // Best-effort read of bundled `.closure/showcase-replay.json` if not yet cached
   useEffect(() => {
     if (sandboxReplayData || !projectPath) return undefined;
-    const readFile = window.closureDesktop?.fs?.readFile;
+    const readFile = getDesktopNamespace('fs')?.readFile;
     if (typeof readFile !== 'function') return undefined;
     let cancelled = false;
     const sep = projectPath.includes('\\') ? '\\' : '/';

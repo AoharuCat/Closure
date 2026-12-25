@@ -1,5 +1,5 @@
 import { applySceneGraphActions } from '@closure/shared-contracts';
-import { Button, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import { Button } from '../../shared/components/fluent';
 import { Fragment, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { DragEvent, MouseEvent } from 'react';
@@ -52,11 +52,12 @@ import { TimelineContextMenu, type ContextMenuItem } from './TimelineContextMenu
 import { DeleteConfirmDialog } from '../model-settings/DeleteConfirmDialog';
 import { useTourStore } from '../tour/tourStore';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import {
   findChapterForEpisode,
   openOrCreateChapterForEpisode,
 } from '../outline/episodeWritingBridge';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
 
@@ -1080,9 +1081,8 @@ export function SceneGraphSaveStatus() {
   if (!error && !readError) return null;
   const currentScene = readback?.graph?.nodes.find((node) => node.id === selectedId);
   return (
-    <MessageBar role="alert" intent="error" layout="multiline">
-      <MessageBarBody>
-        {t(
+    <AlertBanner role="alert" intent="error">
+{t(
           !error && readError
             ? 'structure.save.readFailed'
             : error === 'scene-graph-episodes-invalid'
@@ -1125,8 +1125,7 @@ export function SceneGraphSaveStatus() {
             {t('structure.save.discard')}
           </Button>
         )}
-      </MessageBarBody>
-    </MessageBar>
+</AlertBanner>
   );
 }
 

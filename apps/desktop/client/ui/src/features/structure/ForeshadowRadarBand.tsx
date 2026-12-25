@@ -39,12 +39,13 @@ import {
 } from './foreshadowRadarModel';
 import { PropCustodyAlertStrip } from './PropCustodyAlertStrip';
 import { resolveRadarAllowAdult, scanPropCustodyAlerts } from './propCustodyRadar';
+import { hasDesktopMethod } from '../../shared/api/callDesktop';
 
 function hasPromiseWorkspaceBridge(): boolean {
   return (
     typeof window !== 'undefined' &&
-    typeof window.closureDesktop?.setting?.readPromiseWorkspace === 'function' &&
-    typeof window.closureDesktop?.setting?.commitPromiseWorkspace === 'function'
+    hasDesktopMethod('setting', 'readPromiseWorkspace') &&
+    hasDesktopMethod('setting', 'commitPromiseWorkspace')
   );
 }
 

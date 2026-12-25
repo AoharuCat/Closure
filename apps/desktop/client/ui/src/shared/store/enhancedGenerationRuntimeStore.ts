@@ -18,6 +18,7 @@ import { deriveChaptersFromDisk } from './chapterDiskDerivation';
 import { sameProjectPath } from './projectRunBusy';
 import { registerProjectReset } from './resetRegistry';
 import { deriveEnhancedGoalState } from '../components/enhanced/enhancedGoalState';
+import { getDesktopBridge } from '../api/callDesktop';
 
 export type EnhancedRuntimeScope =
   | { kind: 'session'; projectPath: string; sessionId: string }
@@ -111,7 +112,7 @@ export async function syncBusinessStateAfterEnhancedContinue(
       state.clearAgentError();
     }
 
-    const desktop = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+    const desktop = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
     const targetSessionId = goal.ref.operation.sessionId;
 
     const refreshMatchingChatSession = async () => {

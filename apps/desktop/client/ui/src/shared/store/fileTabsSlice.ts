@@ -17,6 +17,7 @@ import {
   type ProjectSessionSnapshot,
 } from './workspaceSession';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../../features/tour/sandboxGuard';
+import { callDesktop, callDesktopOptional, hasDesktopMethod } from '../api/callDesktop';
 
 let tabIdCounter = 0;
 
@@ -265,13 +266,13 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     try {
       const expected =
         file.externalOverwriteId || options?.acceptExternalChange
-          ? await window.closureDesktop?.fs?.readFile(file.path)
+          ? await callDesktopOptional('fs', 'readFile', file.path)
           : file.diskAbsent === true
             ? null
             : file.savedContent;
       if (expected === undefined || !get().openFiles.some((f) => f.id === tabId && f.path === path))
         return 'failed';
-      const ok = await window.closureDesktop?.fs?.writeFile(file.path, contentToSave, expected);
+      const ok = await callDesktopOptional('fs', 'writeFile', file.path, contentToSave, expected);
       if (ok !== true) return 'failed';
       set((s) => ({
         openFiles: s.openFiles.map((f) =>
@@ -624,7 +625,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       const originProjectPath = (state as { currentProject?: { path?: string } | null })
         .currentProject?.path;
       const originEpoch = projectEpoch;
-      const content = await window.closureDesktop?.fs?.readFile(last.path);
+      const content = await callDesktopOptional('fs', 'readFile', last.path);
       const currentProjectPath = (get() as { currentProject?: { path?: string } | null })
         .currentProject?.path;
       if (projectEpoch !== originEpoch || !sameProjectPath(currentProjectPath, originProjectPath))
@@ -737,7 +738,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       const loadSingleCandidate = async (saved: (typeof candidates)[number]): Promise<boolean> => {
         eagerPathSet.add(saved.path);
         if (saved.kind === 'text') {
-          const raw = await window.closureDesktop?.fs?.readFile(saved.path);
+          const raw = await callDesktopOptional('fs', 'readFile', saved.path);
           if (!isCurrentRestoreScope()) return false;
           if (typeof raw !== 'string') {
             missingPathSet.add(saved.path);
@@ -747,7 +748,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
           return true;
         }
         if (saved.kind === 'docx') {
-          const html = await window.closureDesktop?.fs?.docxToHtml?.(saved.path);
+          const html = await callDesktopOptional('fs', 'docxToHtml', saved.path);
           if (!isCurrentRestoreScope()) return false;
           loadedContentByPath.set(saved.path, typeof html === 'string' ? html : '');
           return true;
@@ -847,7 +848,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       const flight = (async () => {
         try {
           if (tab.kind === 'docx') {
-            const html = await window.closureDesktop?.fs?.docxToHtml?.(path);
+            const html = await callDesktopOptional('fs', 'docxToHtml', path);
             if ((get() as any).currentProject?.path !== capturedProjectPath) return;
             const content = typeof html === 'string' ? html : '';
             set((s) => ({
@@ -859,7 +860,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
             }));
             return;
           }
-          const raw = await window.closureDesktop?.fs?.readFile?.(path);
+          const raw = await callDesktopOptional('fs', 'readFile', path);
           if ((get() as any).currentProject?.path !== capturedProjectPath) return;
           if (typeof raw !== 'string') {
             if (
@@ -924,9 +925,9 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         if (!isCurrent()) return;
         if (tab.kind === 'image') continue;
         if (tab.unloaded) {
-          if (typeof window.closureDesktop?.fs?.pathExists === 'function') {
+          if (hasDesktopMethod('fs', 'pathExists')) {
             try {
-              const exists = await window.closureDesktop.fs.pathExists(tab.path);
+              const exists = await callDesktop('fs', 'pathExists', tab.path);
               if (!isCurrent()) return;
               if (exists === false) get().closeFile(tab.path);
             } catch {
@@ -937,7 +938,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         }
         if (tab.kind === 'docx') {
           try {
-            const html = await window.closureDesktop?.fs?.docxToHtml?.(tab.path);
+            const html = await callDesktopOptional('fs', 'docxToHtml', tab.path);
             if (!isCurrent()) return;
             if (html == null) {
               get().closeFile(tab.path);
@@ -961,11 +962,11 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
           }
           continue;
         }
-        if (typeof window.closureDesktop?.fs?.readFile !== 'function') {
+        if (!hasDesktopMethod('fs', 'readFile')) {
           continue;
         }
         try {
-          const raw = await window.closureDesktop.fs.readFile(tab.path);
+          const raw = await callDesktop('fs', 'readFile', tab.path);
           if (!isCurrent()) return;
           if (raw === null) {
             get().closeFile(tab.path);
@@ -1053,7 +1054,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       const reqSeq = ++reloadReqSeq;
       latestReloadSeqByTabId.set(capturedTabId, reqSeq);
       try {
-        const raw = await window.closureDesktop?.fs?.readFile(path);
+        const raw = await callDesktopOptional('fs', 'readFile', path);
         if (typeof raw !== 'string') return;
         if (
           capturedEpoch !== projectEpoch ||

@@ -20,19 +20,7 @@ import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import type { WorldMapFocusTarget } from '../../shared/store/panelsSlice';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  Switch,
-  ToggleButton,
-  Tooltip,
-} from '../../shared/components/fluent';
+import { Badge, Button, Checkbox, FluentIcon, Input, Select, Switch, ToggleButton, Tooltip } from '../../shared/components/fluent';
 import { PanelBody, PanelEmpty, PanelError, PanelLoading } from '../../shared/components/panel';
 import { CopyIconButton } from '../../shared/components/motion';
 import { coerceAssetCards } from '../setting/cardList';
@@ -43,6 +31,7 @@ import {
   isBooleanEnumColumn,
   type QuickTablePresetKind,
 } from './WorldTableDesignerDialog';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const TRIGGERS: readonly CustomTableInlineTrigger[] = [
   'routine_delta',
@@ -1987,13 +1976,9 @@ export function WorldSystemTablesView(props: {
       aria-labelledby={labelledBy}
     >
       {sandboxReadonly && !hideSandboxBanner && (
-        <MessageBar
-          intent="info"
-          className="world-error-strip"
-          data-testid="world-sys-sandbox-readonly-banner"
-        >
-          <MessageBarBody>{t('worldState.tables.sandboxReadonlyBanner')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info" className="world-error-strip" data-testid="world-sys-sandbox-readonly-banner">
+{t('worldState.tables.sandboxReadonlyBanner')}
+</AlertBanner>
       )}
       {renderBodyContent()}
       <WorldTableDesignerDialog

@@ -1,16 +1,10 @@
 import { useState } from 'react';
 import { promiseArrangementSchema } from '@closure/shared-contracts';
-import {
-  Button,
-  Field,
-  Select,
-  Textarea,
-  MessageBar,
-  MessageBarBody,
-} from '../../shared/components/fluent';
+import { Button, Field, Select, Textarea } from '../../shared/components/fluent';
 import type { PromiseDraftController, ArrangementInput } from './promiseDraftState';
 import type { PromiseChapter, PromiseScene } from './promiseUiModel';
 import type { PromiseText } from './promiseMessages';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export function PromiseArrangementEditor({
   controller,
@@ -119,9 +113,9 @@ export function PromiseArrangementEditor({
         />
       </Field>
       {message && (
-        <MessageBar intent={message === 'invalid' ? 'error' : 'info'} layout="multiline">
-          <MessageBarBody>{t(message)}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent={message === 'invalid' ? 'error' : 'info'}>
+{t(message)}
+</AlertBanner>
       )}
       <div className="closure-foreshadow__actions">
         <Button

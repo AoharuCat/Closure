@@ -5,7 +5,7 @@ import type {
   AtlasArchiveMappingItem,
   AtlasArchiveMappingPage,
 } from '@closure/shared-contracts/contracts/atlas-workspace';
-import { Button, Field, MessageBar, MessageBarBody, Select } from '../../shared/components/fluent';
+import { Button, Field, Select } from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelEmpty,
@@ -17,6 +17,7 @@ import {
 } from '../../shared/components/panel';
 import type { AtlasEditorPort } from './ports';
 import type { AtlasMessages } from './messages';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type Slot = Exclude<AtlasArchiveMappingItem, { kind: 'option' }>;
 type Option = Extract<AtlasArchiveMappingItem, { kind: 'option' }>;
@@ -438,16 +439,14 @@ export function AtlasArchiveAdoptionPanel({
           </>
         )}
         {currentPreparation && (
-          <MessageBar intent="warning">
-            <MessageBarBody>
-              <p>
+          <AlertBanner intent="warning">
+<p>
                 {currentPreparation.status === 'needs-mapping' ? m.files.needsMapping : m.rejected}
               </p>
               {currentPreparation.diagnostics.map((item, index) => (
                 <p key={`${item.code}:${index}`}>{m.historyFieldLabel(item.code, item.message)}</p>
               ))}
-            </MessageBarBody>
-          </MessageBar>
+</AlertBanner>
         )}
       </PanelBody>
     </PanelShell>

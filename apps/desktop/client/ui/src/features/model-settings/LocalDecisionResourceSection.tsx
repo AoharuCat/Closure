@@ -11,13 +11,7 @@ import {
   type LocalLlamaResourcesDesktopApi,
   type ModelConfig,
 } from '@closure/shared-contracts';
-import {
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon } from '../../shared/components/fluent';
 import {
   createDefaultLocalLlamaStatus,
   localLlamaResourcesApi,
@@ -26,6 +20,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { LocalModelCard, type LocalModelStatusTone } from './LocalModelCard';
 import { LocalModelProgressBox } from './LocalModelProgressBox';
 import { formatLocalDecisionError } from './localModelErrorFormat';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export { formatLocalDecisionError };
 
@@ -622,13 +617,8 @@ export function LocalDecisionResourceSection({
   const alertSlot = hasAlerts ? (
     <>
       {feedback ? (
-        <MessageBar
-          layout="multiline"
-          intent={feedback.intent}
-          role="status"
-          className="provider-message"
-        >
-          <MessageBarBody>{feedback.text}</MessageBarBody>
+        <AlertBanner intent={feedback.intent} role="status" className="provider-message">
+<MessageBarBody>{feedback.text}</MessageBarBody>
           <MessageBarActions
             containerAction={
               <Button
@@ -641,17 +631,17 @@ export function LocalDecisionResourceSection({
               />
             }
           />
-        </MessageBar>
+</AlertBanner>
       ) : null}
       {showStateErrorAlert ? (
-        <MessageBar intent="error" layout="multiline">
-          <MessageBarBody>{formatLocalDecisionError(t, status.error)}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{formatLocalDecisionError(t, status.error)}
+</AlertBanner>
       ) : null}
       {showCorruptedEngineAlert ? (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>{t('localDecision.engineCorruptedHint')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="warning">
+{t('localDecision.engineCorruptedHint')}
+</AlertBanner>
       ) : null}
     </>
   ) : null;

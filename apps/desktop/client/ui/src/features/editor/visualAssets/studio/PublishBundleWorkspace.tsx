@@ -7,18 +7,7 @@ import type {
   VisualAssetRecord,
 } from '@closure/shared-contracts';
 import type { ImageStudioView } from '@closure/shared-contracts/contracts/image-studio';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Field,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Radio,
-  RadioGroup,
-  Select,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Checkbox, Field, Input, Radio, RadioGroup, Select } from '../../../../shared/components/fluent';
 import { captureManuscriptExport } from '../../../../shared/api/manuscriptExport';
 import {
   isOptionalVisualToolVulkanBlocked,
@@ -58,6 +47,8 @@ import {
   toProjectRelativeVisualPath,
   triggerBlobDownload,
 } from './publishBundlePathUtils';
+import { getDesktopBridge, hasDesktopMethod } from '../../../../shared/api/callDesktop';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export interface PublishBundleWorkspaceProps {
   projectId: string;
@@ -447,7 +438,7 @@ export function PublishBundleWorkspace({
 
     if (
       typeof window !== 'undefined' &&
-      typeof window.closureDesktop?.fs?.captureManuscriptExportSnapshot === 'function' &&
+      hasDesktopMethod('fs', 'captureManuscriptExportSnapshot') &&
       effectivePath &&
       effectiveRegistryId
     ) {
@@ -476,8 +467,8 @@ export function PublishBundleWorkspace({
 
     const openFiles = storeState.openFiles ?? [];
     const readFileFn =
-      typeof window !== 'undefined' && typeof window.closureDesktop?.fs?.readFile === 'function'
-        ? window.closureDesktop.fs.readFile.bind(window.closureDesktop)
+      typeof window !== 'undefined' && hasDesktopMethod('fs', 'readFile')
+        ? getDesktopNamespace('fs')?.readFile?.bind(getDesktopBridge())
         : null;
 
     const resolved: ExportChapterPayload[] = [];
@@ -906,19 +897,19 @@ export function PublishBundleWorkspace({
         </div>
 
         {preflightError && (
-          <MessageBar intent="error" data-testid="vs-publish-preflight-error">
-            <MessageBarBody>{preflightError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" data-testid="vs-publish-preflight-error">
+{preflightError}
+</AlertBanner>
         )}
         {errorNotice && (
-          <MessageBar intent="error" data-testid="vs-publish-error-notice">
-            <MessageBarBody>{errorNotice}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" data-testid="vs-publish-error-notice">
+{errorNotice}
+</AlertBanner>
         )}
         {resultNotice && (
-          <MessageBar intent="success" data-testid="vs-publish-result-notice">
-            <MessageBarBody>{resultNotice}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="success" data-testid="vs-publish-result-notice">
+{resultNotice}
+</AlertBanner>
         )}
 
         <div className="vs-split-grid vs-split-grid--equal">

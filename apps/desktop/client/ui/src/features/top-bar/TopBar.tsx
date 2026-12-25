@@ -53,6 +53,7 @@ import {
   rememberSettingsDialogOpener,
   restoreSettingsDialogOpener,
 } from '../../shared/components/settingsDialogFocus';
+import { callDesktopOptional } from '../../shared/api/callDesktop';
 const SettingsDialog = lazy(() =>
   import('../../shared/components/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
 );
@@ -270,7 +271,7 @@ export function TopBar() {
   }, [refreshActiveBranch, projectWorktreeRevision]);
 
   useEffect(() => {
-    const unsubTool = window.closureDesktop?.agent?.onToolEvent?.((data) => {
+    const unsubTool = callDesktopOptional('agent', 'onToolEvent', (data) => {
       if (data.type === 'git:changed') void refreshActiveBranch();
     });
     const onBranchChanged = (e: Event) => {
@@ -783,7 +784,7 @@ export function TopBar() {
     ) {
       return;
     }
-    window.closureDesktop?.system?.maximize?.();
+    callDesktopOptional('system', 'maximize');
   }, []);
 
   return (

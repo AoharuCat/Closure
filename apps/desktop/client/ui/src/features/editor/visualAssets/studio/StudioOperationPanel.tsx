@@ -17,26 +17,7 @@ import type {
 import { imageOperationStartSchema } from '@closure/shared-contracts/contracts/image-operation';
 import { useRetainedOpenValue } from '../../../../shared/hooks/useDialogExitLifecycle';
 import type { ImageOperationStart } from '@closure/shared-contracts/contracts/image-operation';
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  Textarea,
-  makeStyles,
-  shorthands,
-  tokens,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, FluentIcon, Input, Select, Textarea, makeStyles, shorthands, tokens } from '../../../../shared/components/fluent';
 import { PanelBody, PanelEmpty, PanelShell } from '../../../../shared/components/panel';
 import { useDialogMotion } from '../../../../shared/components/settings/useDialogMotion';
 import { useAppStore } from '../../../../shared/store/appStore';
@@ -64,6 +45,8 @@ import {
   estimateVisualBatchAnlas,
   snapVisualDimensionToMultipleOf64,
 } from './visualStudioWave6Helpers';
+import { getDesktopNamespace, hasDesktopMethod } from '../../../../shared/api/callDesktop';
+import { AlertBanner } from '../../../../shared/components/feedback';
 export interface AtlasImageStudioLaunchBrief {
   requestId: number;
   locationCardId?: string;
@@ -281,7 +264,7 @@ export function StudioOperationPanel(props: Props) {
   const handleClearUnknown = async () => {
     const connId = operations.operation?.target.connectionId;
     const clearFn =
-      typeof window !== 'undefined' ? window.closureDesktop?.imageStudio?.clearUnknown : undefined;
+      typeof window !== 'undefined' ? getDesktopNamespace('imageStudio')?.clearUnknown : undefined;
     if (!connId || typeof clearFn !== 'function') return;
     setClearingUnknown(true);
     try {
@@ -829,13 +812,9 @@ export function StudioOperationPanel(props: Props) {
                 </div>
               )}
               {pipelineHandoffNotice && (
-                <MessageBar
-                  intent={pipelineHandoffNotice.intent}
-                  data-testid="vs-ops-handoff-notice"
-                  data-status-intent={pipelineHandoffNotice.intent}
-                >
-                  <MessageBarBody>{pipelineHandoffNotice.message}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent={pipelineHandoffNotice.intent} data-testid="vs-ops-handoff-notice" data-status-intent={pipelineHandoffNotice.intent}>
+{pipelineHandoffNotice.message}
+</AlertBanner>
               )}
             </div>
           )}
@@ -1123,9 +1102,9 @@ export function StudioOperationPanel(props: Props) {
             )}
           </Button>
           {operations.error && (
-            <MessageBar intent="error" role="alert">
-              <MessageBarBody>{operations.error}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error" role="alert">
+{operations.error}
+</AlertBanner>
           )}
           {operations.submissionUnconfirmed && (
             <p role="status">
@@ -1177,7 +1156,7 @@ export function StudioOperationPanel(props: Props) {
                 <div className={styles.row} data-testid="studio-unknown-recovery-bar">
                   <p role="status">{t('imageStudio.operation.unknown')}</p>
                   {typeof window !== 'undefined' &&
-                    typeof window.closureDesktop?.imageStudio?.clearUnknown === 'function' && (
+                    hasDesktopMethod('imageStudio', 'clearUnknown') && (
                       <Button
                         size="small"
                         appearance="secondary"

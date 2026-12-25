@@ -1,5 +1,6 @@
 import { foldPathForDenyOrKey, normalizeUnicodePath } from '@closure/shared-contracts';
 import { isMacPlatform } from '../platform/macosShortcuts';
+import { getDesktopNamespace } from '../api/callDesktop';
 
 /**
  * Single-source canonical project path normalization for renderer caches,
@@ -57,7 +58,7 @@ function normalizePathSlashes(rawPath: string): { normalized: string; isUnc: boo
 function resolveCanonicalPosixPlatform(platformOverride?: NodeJS.Platform): NodeJS.Platform {
   if (platformOverride !== undefined) return platformOverride;
   if (typeof window !== 'undefined') {
-    const bridgePlatform = window.closureDesktop?.system?.platform;
+    const bridgePlatform = getDesktopNamespace('system')?.platform;
     if (typeof bridgePlatform === 'string' && bridgePlatform.length > 0) {
       const lower = bridgePlatform.toLowerCase();
       if (lower === 'darwin' || lower === 'win32' || lower === 'linux') {
@@ -78,7 +79,7 @@ export function isCaseInsensitivePathPlatform(platformOverride?: string): boolea
     typeof platformOverride === 'string' && platformOverride.length > 0
       ? platformOverride
       : typeof window !== 'undefined'
-        ? window.closureDesktop?.system?.platform
+        ? getDesktopNamespace('system')?.platform
         : undefined;
   return platform === 'win32';
 }

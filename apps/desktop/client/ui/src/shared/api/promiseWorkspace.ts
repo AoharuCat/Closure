@@ -13,7 +13,7 @@ import { flushPendingEditorContent } from '../store/editorContentFlush';
 import { getDesktopNamespace } from './callDesktop';
 
 function bridge(): PromiseWorkspaceDesktopApi {
-  const setting = window.closureDesktop?.setting;
+  const setting = getDesktopNamespace('setting');
   if (!setting || typeof setting.readPromiseWorkspace !== 'function') {
     throw new Error('promise-workspace-bridge-unavailable');
   }

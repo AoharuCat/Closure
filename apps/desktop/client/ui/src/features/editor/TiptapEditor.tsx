@@ -82,6 +82,7 @@ import {
   isLargeDocumentSafeMode,
 } from './tiptapSerializationScheduler';
 import './inlineAiPreview.css';
+import { hasDesktopMethod } from '../../shared/api/callDesktop';
 
 export type TiptapEditorFormat = 'html' | 'markdown';
 
@@ -1513,7 +1514,7 @@ export function TiptapEditor({
 
     const hasGenerateBridge =
       typeof window !== 'undefined' &&
-      typeof window.closureDesktop?.models?.generateText === 'function';
+      hasDesktopMethod('models', 'generateText');
     if (!hasGenerateBridge) {
       if (onSelectionAction) {
         onSelectionAction(mode, buildSelectionInfoFromInlineRequest(request));

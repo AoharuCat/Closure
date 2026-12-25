@@ -4,22 +4,7 @@ import type {
   WorldDisplayOrigin,
   WorldSimV2OverrideAction,
 } from '@closure/shared-contracts';
-import {
-  Button,
-  DangerButton,
-  Field,
-  FluentIcon,
-  Input,
-  Menu,
-  MenuDivider,
-  MenuItem,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
-  MessageBar,
-  MessageBarBody,
-  Select,
-} from '../../shared/components/fluent';
+import { Button, DangerButton, Field, FluentIcon, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Select } from '../../shared/components/fluent';
 import { DetailPane } from '../../shared/components/detail-pane';
 import { PanelSection } from '../../shared/components/panel';
 import type {
@@ -36,6 +21,7 @@ import {
   type DualTrackEnrichedEdge,
 } from './GraphViewState';
 import type { GraphNavigationPort, GraphTranslator } from './uiTypes';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const EMPTY: GraphCommandSnapshot = { operations: [], layouts: [] };
 const emptySnapshot = () => EMPTY;
@@ -256,9 +242,9 @@ export function RelationshipDetail({
       tabsLabel={t('details')}
     >
       {notice && (
-        <MessageBar intent="info" layout="multiline">
-          <MessageBarBody>{t(notice)}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info">
+{t(notice)}
+</AlertBanner>
       )}
       {tab === 'evidence' ? (
         <>

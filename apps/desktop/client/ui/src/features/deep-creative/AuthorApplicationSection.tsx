@@ -2,13 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
-import {
-  Button,
-  Checkbox,
-  DangerButton,
-  FluentIcon,
-  MessageBar,
-} from '../../shared/components/fluent';
+import { Button, Checkbox, DangerButton, FluentIcon } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { PanelRow, PanelSection } from '../../shared/components/panel';
 import { OutlinePatchDiff } from '../agent-panel/OutlinePatchDiff';
@@ -26,6 +20,7 @@ import type {
   AuthorApplyTarget,
   AuthorProposalDetailView,
 } from '@closure/shared-contracts';
+import { AlertBanner } from '../../shared/components/feedback';
 
 function formatTimestamp(ms: number, locale: string): string {
   try {
@@ -172,12 +167,16 @@ export function AuthorApplicationSection({ activityId }: { activityId: string })
       <PanelSection collapsible={false} title={t('deepCreative.author.title')}>
         <p className="deep-creative-note">{t('deepCreative.author.producerNote')}</p>
         {typedRejected !== null && (
-          <MessageBar intent="warning">
-            {t('deepCreative.author.loadRejected', { reason: typedRejected })}
-          </MessageBar>
+          <AlertBanner intent="warning">
+{t('deepCreative.author.loadRejected', { reason: typedRejected })}
+</AlertBanner>
         )}
-        {loadError !== null && <MessageBar intent="error">{loadError}</MessageBar>}
-        {proposalsError !== null && <MessageBar intent="error">{proposalsError}</MessageBar>}
+        {loadError !== null && <AlertBanner intent="error">
+{loadError}
+</AlertBanner>}
+        {proposalsError !== null && <AlertBanner intent="error">
+{proposalsError}
+</AlertBanner>}
         {proposals !== null && proposals.length > 0 && (
           <>
             <p className="deep-creative-note">{t('deepCreative.author.existingProposals')}</p>
@@ -330,14 +329,18 @@ export function AuthorApplicationSection({ activityId }: { activityId: string })
         </p>
         <p className="deep-creative-note">{latest.summaryText}</p>
         {view.staleDisclosure.length > 0 && (
-          <MessageBar intent="warning">
-            {t('deepCreative.author.staleNote', {
+          <AlertBanner intent="warning">
+{t('deepCreative.author.staleNote', {
               findings: view.staleDisclosure.map((f) => `${f.ref} (${f.reason})`).join(' · '),
             })}
-          </MessageBar>
+</AlertBanner>
         )}
-        {actionError !== null && <MessageBar intent="error">{actionError}</MessageBar>}
-        {repairNote !== null && <MessageBar intent="info">{repairNote}</MessageBar>}
+        {actionError !== null && <AlertBanner intent="error">
+{actionError}
+</AlertBanner>}
+        {repairNote !== null && <AlertBanner intent="info">
+{repairNote}
+</AlertBanner>}
 
         <p className="deep-creative-note">{t('deepCreative.author.selectHint')}</p>
         {latest.targets.map((target) => (
@@ -505,12 +508,12 @@ function ApplyResultView({
   const outcomes = result.status === 'rejected' ? (result.outcomes ?? []) : result.outcomes;
   return (
     <PanelSection collapsible={false} title={t('deepCreative.author.applyResultTitle')}>
-      <MessageBar intent={aggregate.intent}>
-        {aggregate.text}
+      <AlertBanner intent={aggregate.intent}>
+{aggregate.text}
         {result.status === 'applied' && result.replayed
           ? ` ${t('deepCreative.author.replayedNote')}`
           : ''}
-      </MessageBar>
+</AlertBanner>
       {result.status === 'reconciliation-waiting' && (
         <p className="deep-creative-note">{t('deepCreative.author.waitingNote')}</p>
       )}

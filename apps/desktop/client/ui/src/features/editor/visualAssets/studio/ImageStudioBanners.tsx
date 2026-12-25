@@ -15,6 +15,7 @@ import { StudioManualUse } from './StudioManagedInputs';
 import type { RetainedStudioDraft } from './studioDraftRecovery';
 import { studioMediaUrl as mediaUrl } from './studioMediaUrl';
 import { SafeVisualImage } from './SafeVisualImage';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export interface ImageStudioBannersProps {
   projectPath: string;
@@ -50,8 +51,8 @@ export const ImageStudioBanners = memo(function ImageStudioBanners({
     <>
       {atlasLaunchBrief &&
         (MessageBar !== undefined && MessageBarBody !== undefined ? (
-          <MessageBar intent="info" data-testid="studio-atlas-handoff-banner">
-            <MessageBarBody>
+          <AlertBanner intent="info" data-testid="studio-atlas-handoff-banner">
+<MessageBarBody>
               {t(
                 atlasLaunchBrief.intent === 'select-base-image'
                   ? 'imageStudio.atlas.handoffBaseImageBanner'
@@ -82,7 +83,7 @@ export const ImageStudioBanners = memo(function ImageStudioBanners({
                 </Button>
               </MessageBarActions>
             )}
-          </MessageBar>
+</AlertBanner>
         ) : (
           <div role="status" data-testid="studio-atlas-handoff-banner">
             <span>
@@ -104,9 +105,9 @@ export const ImageStudioBanners = memo(function ImageStudioBanners({
 
       {error &&
         (MessageBar !== undefined && MessageBarBody !== undefined ? (
-          <MessageBar intent="error" role="alert">
-            <MessageBarBody>{error}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" role="alert">
+{error}
+</AlertBanner>
         ) : (
           <p role="alert">{error}</p>
         ))}
@@ -115,16 +116,7 @@ export const ImageStudioBanners = memo(function ImageStudioBanners({
         MessageBar !== undefined &&
         MessageBarBody !== undefined &&
         MessageBarActions !== undefined ? (
-          <MessageBar
-            intent="warning"
-            role="alert"
-            key={draft.bufferId}
-            data-studio-buffer={draft.bufferId}
-            data-project-id={draft.binding.closureProjectId}
-          >
-            <MessageBarBody>{`${t('imageStudio.retained')} ${draft.projectPath} ${draft.error}`}</MessageBarBody>
-            <MessageBarActions>
-              <Button
+          <AlertBanner intent="warning" role="alert" key={draft.bufferId} data-studio-buffer={draft.bufferId} data-project-id={draft.binding.closureProjectId} extraActions={<><Button
                 size="small"
                 disabled={busy || draft.status === 'pending'}
                 onClick={() => onRecoverDraft(draft)}
@@ -133,9 +125,9 @@ export const ImageStudioBanners = memo(function ImageStudioBanners({
               </Button>
               <Button size="small" disabled={busy} onClick={() => onDiscardDraft(draft)}>
                 {t('imageStudio.discardDraft')}
-              </Button>
-            </MessageBarActions>
-          </MessageBar>
+              </Button></>}>
+{`${t('imageStudio.retained')} ${draft.projectPath} ${draft.error}`}
+</AlertBanner>
         ) : (
           <div
             role="alert"

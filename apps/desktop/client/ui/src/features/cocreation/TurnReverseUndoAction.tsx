@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Badge,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
-} from '../../shared/components/fluent';
+import { Badge, FluentIcon } from '../../shared/components/fluent';
 import { requestConfirm, showAppToast } from '../../shared/components/shells';
 import {
   executeTurnReverseUndo,
@@ -21,6 +15,7 @@ import { refreshProjectDocument } from '../../shared/store/projectSubscription';
 import { normalizePath } from '../../shared/utils/paths';
 import { localizeCocreationError } from './helpers';
 import './cocreation.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface TurnReverseUndoActionProps {
   projectPath?: string;
@@ -185,15 +180,11 @@ export function TurnReverseUndoAction({
           className="cc-turn-undo-notice"
           data-testid={`turn-reverse-undo-skip-notice-${turnId}`}
         >
-          <MessageBar intent="warning" layout="multiline" role="status">
-            <MessageBarBody>
-              <MessageBarTitle>
-                {t('cocreation.turnUndo.skipNoticeTitle', {
+          <AlertBanner intent="warning" role="status" title={<>{t('cocreation.turnUndo.skipNoticeTitle', {
                   skipped: undoReport.skipped.length,
                   restored: undoReport.restored.length,
-                })}
-              </MessageBarTitle>
-              <span>{t('cocreation.turnUndo.skipNoticeDesc')}</span>
+                })}</>}>
+<span>{t('cocreation.turnUndo.skipNoticeDesc')}</span>
               <ul className="cc-turn-undo-skip-list">
                 {undoReport.skipped.map((item) => (
                   <li key={item.entryId}>
@@ -204,8 +195,7 @@ export function TurnReverseUndoAction({
                   </li>
                 ))}
               </ul>
-            </MessageBarBody>
-          </MessageBar>
+</AlertBanner>
         </div>
       )}
     </>

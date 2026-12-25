@@ -5,24 +5,7 @@ import { useI18n } from '../i18n/useI18n';
 import { useToastStore } from '../store/toastStore';
 import { ensureProjectRegistration, pickProjectParent } from '../api/projects';
 import { resolveProjectCoverUrl } from '../utils/projectCoverUrl';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  MessageBarTitle,
-  useId,
-} from './fluent';
+import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, FluentIcon, Input, useId } from './fluent';
 import { useDialogMotion } from './settings/useDialogMotion';
 import { Collapsible } from './Collapsible';
 import { SegmentedControl } from './SegmentedControl';
@@ -37,6 +20,8 @@ import {
   RECOMMENDED_POST_WRITE_DEPTH,
   type WorkingStylePresetKey,
 } from './NewProjectWorkingStyleFields';
+import { callDesktop, callDesktopOptional } from '../api/callDesktop';
+import { AlertBanner } from './feedback';
 
 type Props = {
   open?: boolean;
@@ -100,7 +85,7 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
   };
 
   const handlePickCover = async () => {
-    const file = await window.closureDesktop?.project?.pickCoverImage();
+    const file = await callDesktopOptional('project', 'pickCoverImage');
     if (file) setCoverSrc(file);
   };
 
@@ -142,14 +127,11 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
         }
       }
 
-      const projectDir = await window.closureDesktop.project.createProjectDirectory(
-        parentDir,
-        name.trim(),
-      );
+      const projectDir = await callDesktop('project', 'createProjectDirectory', parentDir, name.trim());
 
       let coverImage: string | undefined;
       if (coverSrc) {
-        coverImage = await window.closureDesktop.project.copyCoverImage(coverSrc, projectDir);
+        coverImage = await callDesktop('project', 'copyCoverImage', coverSrc, projectDir);
       }
 
       let projectId: string | undefined;
@@ -187,7 +169,7 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
           : {}),
       };
       // CR-008：save-meta 失败返回 {ok:false,error}（不抛错），此处检查以保留错误可见性。
-      const saveResult = await window.closureDesktop.project.saveProjectMeta(projectDir, meta);
+      const saveResult = await callDesktop('project', 'saveProjectMeta', projectDir, meta);
       if (!saveResult.ok) {
         throw new Error(saveResult.error);
       }
@@ -327,20 +309,7 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
                       onChange={(_, data) => setR18Confirmed(Boolean(data.checked))}
                     />
                     {!enhancedReadiness.r18ReadyForAdultMode ? (
-                      <MessageBar
-                        layout="multiline"
-                        intent="warning"
-                        className="new-project-r18-bar"
-                        data-testid="new-project-r18-enhanced-guide"
-                      >
-                        <MessageBarBody>
-                          <MessageBarTitle>
-                            {t('modelRoles.r18ReadinessBannerTitle')}
-                          </MessageBarTitle>
-                          {t('modelRoles.r18ReadinessMissingDesc')}
-                        </MessageBarBody>
-                        <MessageBarActions>
-                          <Button
+                      <AlertBanner intent="warning" className="new-project-r18-bar" data-testid="new-project-r18-enhanced-guide" title={<>{t('modelRoles.r18ReadinessBannerTitle')}</>} extraActions={<Button
                             type="button"
                             size="small"
                             appearance="secondary"
@@ -353,9 +322,9 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
                             }}
                           >
                             {t('modelRoles.r18ReadinessJumpAction')}
-                          </Button>
-                        </MessageBarActions>
-                      </MessageBar>
+                          </Button>}>
+{t('modelRoles.r18ReadinessMissingDesc')}
+</AlertBanner>
                     ) : null}
                     <Collapsible
                       className="new-project-scale-details closure-disclosure"

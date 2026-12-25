@@ -5,9 +5,10 @@ import type {
   AtlasEntryResolution,
 } from '@closure/shared-contracts/contracts/atlas-workspace';
 import type { WorldMapTarget } from '../../shared/store/panelsSlice';
-import { Button, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import { Button } from '../../shared/components/fluent';
 import type { AtlasMessages } from './messages';
 import type { AtlasEditorPort } from './ports';
+import { AlertBanner } from '../../shared/components/feedback';
 
 /** Entry resolution is a native locator, not a temporal or disclosure scope. */
 export function AtlasEntryPanel({
@@ -65,12 +66,8 @@ export function AtlasEntryPanel({
   const resolution = current?.resolution;
   const stale = resolution && resolution.mapRevision !== workspace.revision;
   return (
-    <MessageBar
-      intent={current?.error || stale || resolution?.status === 'missing' ? 'warning' : 'info'}
-      layout="multiline"
-    >
-      <MessageBarBody>
-        {current?.error
+    <AlertBanner intent={current?.error || stale || resolution?.status === 'missing' ? 'warning' : 'info'}>
+{current?.error
           ? m.entry.error
           : stale
             ? m.entry.stale
@@ -97,7 +94,6 @@ export function AtlasEntryPanel({
             ))}
           </div>
         )}
-      </MessageBarBody>
-    </MessageBar>
+</AlertBanner>
   );
 }

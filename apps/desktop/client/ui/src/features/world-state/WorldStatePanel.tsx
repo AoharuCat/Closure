@@ -22,17 +22,8 @@ import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
 import { useSettingStore } from '../../shared/store/settingStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import type { WorldMapFocusTarget } from '../../shared/store/panelsSlice';
-import {
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Tab,
-  TabList,
-  Tooltip,
-} from '../../shared/components/fluent';
-import { StatusIndicator } from '../../shared/components/feedback';
+import { Button, FluentIcon, Input, Tab, TabList, Tooltip } from '../../shared/components/fluent';
+import { StatusIndicator, AlertBanner } from '../../shared/components/feedback';
 import {
   PanelEmpty,
   PanelHeader,
@@ -68,6 +59,7 @@ import { WorldSystemTablesView } from './WorldSystemTablesView';
 import { WorldUndercurrentView } from './WorldUndercurrentView';
 import { ContentRatingBadge, EnhancedGoalStatusStrip } from '../../shared/components/enhanced';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 /** 世界状态面板：演进轨迹（时点/主体）、自定义系统表与暗流时钟三视图。 */
 
@@ -350,7 +342,7 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
   // Wave 8B: 按需惰性拉取 Atlas 空间快照（仅桥接就绪且当前项目未加载时触发，不增加世界状态主 IPC）。
   useEffect(() => {
     if (!projectPath) return;
-    if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
+    if (typeof window === 'undefined' || !getDesktopNamespace('atlas')) return;
     if (atlasSnapshotLoading || atlasSnapshotProjectPath === projectPath) return;
     void refreshAtlasSnapshot(projectPath);
   }, [projectPath, atlasSnapshotLoading, atlasSnapshotProjectPath, refreshAtlasSnapshot]);
@@ -1291,13 +1283,9 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
       </div>
 
       {isSandboxShowcase && (
-        <MessageBar
-          intent="info"
-          className="world-error-strip"
-          data-testid="world-state-sandbox-readonly-banner"
-        >
-          <MessageBarBody>{t('worldState.sandboxReadonlyBanner')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info" className="world-error-strip" data-testid="world-state-sandbox-readonly-banner">
+{t('worldState.sandboxReadonlyBanner')}
+</AlertBanner>
       )}
 
       <ContentTransition transitionKey={activeMode} className="world-mode-transition">

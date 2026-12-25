@@ -75,6 +75,7 @@ import {
   resolveExportWritingRules,
   subscribeWritingRulesCache,
 } from '../../features/writing-rules/writingRulesApi';
+import { callDesktopOptional } from '../api/callDesktop';
 export { buildChapterHintMap };
 type ExportFormat = 'md' | 'txt' | 'docx' | 'pdf' | 'epub3';
 function downloadBlob(blob: Blob, filename: string) {
@@ -1553,7 +1554,7 @@ export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose
           throw new Error(pdfRes?.error || 'manuscript-export:unknown');
         }
         if (pdfRes.outputPath) {
-          window.closureDesktop?.system?.showItemInFolder?.(pdfRes.outputPath);
+          callDesktopOptional('system', 'showItemInFolder', pdfRes.outputPath);
         }
       } else {
         // Legacy fallback when preload bridge lacks exportManuscriptPdf (e.g. DOM print boundary tests).

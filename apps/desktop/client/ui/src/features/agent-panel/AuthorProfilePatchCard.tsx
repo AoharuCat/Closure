@@ -6,7 +6,7 @@ import {
   nativeProfileCardKey,
   nativeProfileDetailKey,
 } from '../../shared/store/authorProfilePatchSlice';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useToastStore } from '../../shared/store/toastStore';
 import { decideAuthorProposal } from '../../shared/api/researchAuthorApplication';

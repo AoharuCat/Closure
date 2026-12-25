@@ -1,16 +1,4 @@
 :root {
-  --viz-line-0: hsl(218 45% 58%);
-  --viz-line-1: hsl(248 45% 58%);
-  --viz-line-2: hsl(278 45% 58%);
-  --viz-line-3: hsl(308 45% 58%);
-  --viz-line-4: hsl(338 45% 58%);
-  --viz-line-5: hsl(8 45% 58%);
-  --viz-line-6: hsl(38 45% 58%);
-  --viz-line-7: hsl(68 45% 58%);
-  --viz-line-8: hsl(98 45% 58%);
-  --viz-line-9: hsl(128 45% 58%);
-  --viz-line-10: hsl(158 45% 58%);
-  --viz-line-11: hsl(188 45% 58%);
   --viz-volume-0: color-mix(in srgb, var(--accent) 8%, transparent);
   --viz-volume-1: color-mix(in srgb, var(--accent-2) 10%, transparent);
   --viz-volume-2: color-mix(
@@ -19,31 +7,7 @@
     transparent
   );
   --viz-volume-unassigned: color-mix(in srgb, var(--on-surface-variant) 6%, transparent);
-  --viz-pacing-heat: #e88c3c;
   --structure-lane-shadow: 6px 0 10px -8px color-mix(in srgb, var(--on-surface) 30%, transparent);
-}
-
-[data-theme="dark"] {
-  --viz-line-0: hsl(218 45% 66%);
-  --viz-line-1: hsl(248 45% 66%);
-  --viz-line-2: hsl(278 45% 66%);
-  --viz-line-3: hsl(308 45% 66%);
-  --viz-line-4: hsl(338 45% 66%);
-  --viz-line-5: hsl(8 45% 66%);
-  --viz-line-6: hsl(38 45% 66%);
-  --viz-line-7: hsl(68 45% 66%);
-  --viz-line-8: hsl(98 45% 66%);
-  --viz-line-9: hsl(128 45% 66%);
-  --viz-line-10: hsl(158 45% 66%);
-  --viz-line-11: hsl(188 45% 66%);
-}
-
-:root {
-  --structure-grid-line: rgba(30, 34, 30, 0.05);
-}
-
-[data-theme="dark"] {
-  --structure-grid-line: rgba(235, 240, 235, 0.05);
 }
 
 .lane-hue--c0 {
@@ -433,7 +397,7 @@
  * token 等价走 color-mix oklab 暗化，outline 不占边框色轴）。 */
 
 .scene-card--selected {
-  outline: 2px solid color-mix(in oklab, var(--structure-line-color) 84%, black);
+  outline: 2px solid color-mix(in oklab, var(--structure-line-color) 84%, var(--structure-darken-base));
   outline-offset: 2px;
 }
 
@@ -524,16 +488,6 @@
 
 .closure-scene-card-new {
   animation: closure-scene-card-new-pulse 1.6s var(--ease-standard) 3;
-}
-
-@keyframes closure-scene-card-new-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.35);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -939,7 +893,7 @@
  * 与工作台 chip 同场景同显，design §5 跨视图同步）。 */
 
 .workbench-chip--selected {
-  outline: 2px solid color-mix(in oklab, var(--structure-line-color) 84%, black);
+  outline: 2px solid color-mix(in oklab, var(--structure-line-color) 84%, var(--structure-darken-base));
   outline-offset: 2px;
 }
 
@@ -1672,7 +1626,7 @@
   right: 0;
   z-index: var(--z-sticky);
   border-left: 1px solid var(--outline-variant);
-  box-shadow: -6px 0 12px -6px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--structure-pin-shadow);
 }
 
 .narrative-timeline-grid > .narrative-timeline-col-header.structure-pin-right {
@@ -1806,7 +1760,7 @@
   position: absolute;
   outline: 1px dashed var(--accent-strong);
   outline-offset: 1px;
-  z-index: 3;
+  z-index: var(--z-sticky);
   opacity: 0.6;
 }
 

@@ -6,22 +6,7 @@ import {
   type SceneGraph,
   type SceneGraphAction,
 } from '@closure/shared-contracts';
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  Field,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  Textarea,
-  controlSize,
-} from '../../shared/components/fluent';
+import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, Select, Textarea, controlSize } from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useAppStore } from '../../shared/store/appStore';
@@ -35,6 +20,7 @@ import {
 } from './sceneGraphEditModel';
 import { PENDING_CHAPTER_SENTINEL } from './workbenchLayout';
 import { useSceneGraphEdit } from './useSceneGraphEdit';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
 
@@ -200,9 +186,9 @@ export function CreateSceneDialog({
           <DialogTitle id={titleId}>{t('structure.createSceneDialog.title')}</DialogTitle>
           <DialogContent className="structure-line-family-dialog__content">
             {saveError ? (
-              <MessageBar intent="error" role="alert" data-testid="create-scene-save-error">
-                <MessageBarBody>{saveError}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="error" role="alert" data-testid="create-scene-save-error">
+{saveError}
+</AlertBanner>
             ) : null}
             <Field label={t('structure.createSceneDialog.sceneTitleLabel')} required>
               <Input

@@ -90,6 +90,7 @@ import {
   type creativeBriefSchema,
 } from '@closure/shared-contracts';
 import type { z } from 'zod';
+import { callDesktop, callDesktopOptional, getDesktopNamespace, hasDesktopMethod } from '../../shared/api/callDesktop';
 
 type OutlineV2 = z.infer<typeof outlineV2Schema>;
 type WorldSetting = z.infer<typeof worldSettingSchema>;
@@ -415,7 +416,7 @@ export function OverviewPage() {
   useEffect(() => {
     if (!projectPath) return;
     let cancelled = false;
-    const unsub = window.closureDesktop?.agent?.onToolEvent?.((data) => {
+    const unsub = callDesktopOptional('agent', 'onToolEvent', (data) => {
       if (data.type !== 'git:changed') return;
       void gitLog(projectPath, 4).then(
         (log) => {
@@ -606,9 +607,9 @@ export function OverviewPage() {
     const isCurrentProject = () =>
       normalizePath(useAppStore.getState().currentProject?.path ?? '') ===
       normalizePath(capturedProjectPath);
-    const src = await window.closureDesktop?.project?.pickCoverImage();
+    const src = await callDesktopOptional('project', 'pickCoverImage');
     if (!src || !isCurrentProject()) return;
-    const dest = await window.closureDesktop.project.copyCoverImage(src, capturedProjectPath);
+    const dest = await callDesktop('project', 'copyCoverImage', src, capturedProjectPath);
     if (!isCurrentProject()) return;
     updateProjectMeta({ coverImage: dest });
     try {
@@ -766,7 +767,7 @@ export function OverviewPage() {
 
   useEffect(() => {
     if (!projectPath || isSandboxShowcase) return;
-    if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
+    if (typeof window === 'undefined' || !getDesktopNamespace('atlas')) return;
     const st = useAppStore.getState();
     if (
       useAtlasEcosystemStore.getState().atlasSnapshotProjectPath === projectPath &&
@@ -1047,8 +1048,8 @@ export function OverviewPage() {
         projectPath &&
           target.id &&
           typeof window !== 'undefined' &&
-          typeof window.closureDesktop?.fs?.previewDeleteImpact === 'function' &&
-          typeof window.closureDesktop?.fs?.executeSafeDelete === 'function',
+          hasDesktopMethod('fs', 'previewDeleteImpact') &&
+          hasDesktopMethod('fs', 'executeSafeDelete'),
       );
       if (hasSafeDeleteBridge) {
         ensureSafeDeletePortalMounted();

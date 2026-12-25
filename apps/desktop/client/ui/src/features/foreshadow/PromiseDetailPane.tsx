@@ -3,20 +3,7 @@ import type { SceneGraph } from '@closure/shared-contracts';
 import { useShallow } from 'zustand/react/shallow';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { DetailPane, useRetainedItem } from '../../shared/components/detail-pane';
-import {
-  Badge,
-  Button,
-  Field,
-  Input,
-  Textarea,
-  Menu,
-  MenuTrigger,
-  MenuPopover,
-  MenuList,
-  MenuItem,
-  MessageBar,
-  MessageBarBody,
-} from '../../shared/components/fluent';
+import { Badge, Button, Field, Input, Textarea, Menu, MenuTrigger, MenuPopover, MenuList, MenuItem } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
 import { isSceneGraphLike } from '../structure/layout';
 import { TwistFairnessCard } from '../structure/TwistFairnessCard';
@@ -27,6 +14,7 @@ import { ownDraft } from './promiseDraftState';
 import type { PromiseUiModel, PromiseUiRow } from './promiseUiModel';
 import { formatPromiseSourceLabel, type PromiseText } from './promiseMessages';
 import type { locatePromiseOccurrence } from '../../shared/api/promiseWorkspace';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type PromiseSourceAction = {
   label?: string;
@@ -69,9 +57,8 @@ export function PromiseDraftRecovery({
         ? value
         : JSON.stringify(value, null, 2);
   return (
-    <MessageBar intent="warning" layout="multiline">
-      <MessageBarBody className="closure-foreshadow__cell">
-        <p>{t('changedSource')}</p>
+    <AlertBanner intent="warning">
+<p>{t('changedSource')}</p>
         {!project.sourceConflicts.length && (
           <Button size="small" onClick={() => controller.reconcileSource()}>
             {t('reconcileSource')}
@@ -116,8 +103,7 @@ export function PromiseDraftRecovery({
             </Collapsible>
           </div>
         ))}
-      </MessageBarBody>
-    </MessageBar>
+</AlertBanner>
   );
 }
 export function PromiseDetailPane({
@@ -485,13 +471,11 @@ export function PromiseDetailPane({
                     {locating?.pending ? t('locating') : (action?.label ?? t('locate'))}
                   </Button>
                   {locating?.error && (
-                    <MessageBar intent="error" layout="multiline">
-                      <MessageBarBody>
-                        {t('locateFailed')}
+                    <AlertBanner intent="error">
+{t('locateFailed')}
                         {t('separator')}
                         {locating.error}
-                      </MessageBarBody>
-                    </MessageBar>
+</AlertBanner>
                   )}
                 </section>
               );

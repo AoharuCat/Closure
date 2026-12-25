@@ -16,29 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useFirstOpenMount } from '../../shared/hooks/useDialogExitLifecycle';
 import type { AssetRecord, VisualAssetRecord, VisualStylePack } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  Dropdown,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Option,
-  Select,
-  Slider,
-  Spinner,
-  Tab,
-  TabList,
-  Tooltip,
-} from '../../shared/components/fluent';
+import { Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field, FluentIcon, Input, Option, Select, Slider, Spinner, Tab, TabList, Tooltip } from '../../shared/components/fluent';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import {
   PanelBody,
@@ -106,6 +84,8 @@ import {
 } from '../editor/visualAssets/studio/visualStudioWave6Helpers';
 import { AssetsDetailPane } from './AssetsDetailPane';
 import './assets.css';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type SortMode = 'name' | 'time' | 'backlinks';
 type ViewMode = 'grid' | 'list';
@@ -1328,7 +1308,7 @@ export function AssetsPanel() {
     setZipBusy(true);
     try {
       const entries: Array<{ fileName: string; bytes: Uint8Array }> = [];
-      const readBinary = window.closureDesktop?.fs?.readFileBinary;
+      const readBinary = getDesktopNamespace('fs')?.readFileBinary;
 
       for (const asset of filtered) {
         if (typeof readBinary === 'function') {
@@ -1604,9 +1584,9 @@ export function AssetsPanel() {
         </div>
 
         {isSandboxShowcase && (
-          <MessageBar intent="info" data-testid="assets-sandbox-readonly-banner">
-            <MessageBarBody>{t('assets.sandboxReadonlyBanner')}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="info" data-testid="assets-sandbox-readonly-banner">
+{t('assets.sandboxReadonlyBanner')}
+</AlertBanner>
         )}
 
         <ContentTransition transitionKey={scope} className="asset-scope-stage">

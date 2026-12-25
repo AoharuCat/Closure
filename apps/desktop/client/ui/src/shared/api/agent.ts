@@ -86,7 +86,7 @@ export type {
 };
 
 // Preserves legacy module-load fallback when a test pre-populates window.closureDesktop once.
-const initialApi = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+const initialApi = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
 const agentBridge = () => getDesktopNamespace('agent') ?? initialApi?.agent;
 const chapterBridge = () => getDesktopNamespace('chapter') ?? initialApi?.chapter;
 

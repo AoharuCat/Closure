@@ -1,4 +1,4 @@
-import { Button, FluentIcon, MessageBar, MessageBarBody, MessageBarTitle } from '../fluent';
+import { Button, FluentIcon } from '../fluent';
 import { useAppStore } from '../../store/appStore';
 import { Portrait, usePortraitsEnabled } from '../Portrait';
 import { SettingsGroup, SettingsPageHeader } from './SettingsCard';
@@ -9,6 +9,7 @@ import { openExternalLink } from '../../api/usagePanel';
 import { useTourStore } from '../../../features/tour/tourStore';
 import { getTourCopy } from '../../../features/tour/tourSteps';
 import '../../../features/tour/SpotlightTourOverlay.css';
+import { AlertBanner } from '../feedback';
 
 // 08-28 快速发布回填：GitHub 公仓 AoharuCat/Closure 上线，外部链接恢复跳转。
 const HOMEPAGE_URL = 'https://github.com/AoharuCat/Closure';
@@ -103,12 +104,9 @@ export function AboutSettingsPage({ t, appVersion, onCheckForUpdate }: Props) {
           {copy.aboutOpenShowcaseTour}
         </Button>
       </div>
-      <MessageBar intent="info" layout="multiline" data-testid="about-experimental-notice">
-        <MessageBarBody>
-          <MessageBarTitle>{t('settings.aboutExperimentalTitle')}</MessageBarTitle>
-          {t('settings.aboutExperimentalNotice')}
-        </MessageBarBody>
-      </MessageBar>
+      <AlertBanner intent="info" data-testid="about-experimental-notice" title={<>{t('settings.aboutExperimentalTitle')}</>}>
+{t('settings.aboutExperimentalNotice')}
+</AlertBanner>
 
       <SettingsGroup title={t('settings.aboutLinks')}>
         <div className="about-links">

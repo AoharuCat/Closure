@@ -1,19 +1,7 @@
 import { DeepCreativeTrackField, READING_ACTIONS } from './DeepCreativeTrackField';
 import { useDeepReadSessionState } from './useDeepReadSessionState';
-import {
-  Badge,
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Select,
-  Textarea,
-  ToggleButton,
-} from '../../../shared/components/fluent';
-import { InlineNotice } from '../../../shared/components/feedback';
+import { Badge, Button, Field, FluentIcon, Input, Select, Textarea, ToggleButton } from '../../../shared/components/fluent';
+import { InlineNotice, AlertBanner } from '../../../shared/components/feedback';
 import { renderAgentMessageMarkdown } from '../../../shared/utils/markdown';
 import { renderAgentErrorMessage } from '../../../shared/utils/agentErrorDisplay';
 import { ReadingDagGraphView } from './ReadingDagGraphView';
@@ -72,8 +60,8 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
   return (
     <div className="di-read-workspace" data-testid="di-deep-read-workspace">
       {diReadingError && (
-        <MessageBar intent="error">
-          <MessageBarBody>{renderAgentErrorMessage(diReadingError, t)}</MessageBarBody>
+        <AlertBanner intent="error">
+<MessageBarBody>{renderAgentErrorMessage(diReadingError, t)}</MessageBarBody>
           {lastRetryAction && (
             <MessageBarActions>
               <Button
@@ -87,7 +75,7 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
               </Button>
             </MessageBarActions>
           )}
-        </MessageBar>
+</AlertBanner>
       )}
 
       {handoffBanner && (

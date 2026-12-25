@@ -1,21 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { ModelConfig } from '@closure/shared-contracts';
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Radio,
-  RadioGroup,
-  useRestoreFocusTarget,
-} from '../../shared/components/fluent';
+import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, FluentIcon, Radio, RadioGroup, useRestoreFocusTarget } from '../../shared/components/fluent';
 import { SettingsCard, SettingsGroup } from '../../shared/components/settings/SettingsCard';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
@@ -27,6 +13,7 @@ import type { SettingsSlice } from '../../shared/store/settingsSlice';
 import { LocalModelCard, type LocalModelStatusTone } from './LocalModelCard';
 import { LocalModelProgressBox, formatTransferBytes } from './LocalModelProgressBox';
 import { formatEmbeddingErrorCode } from './localModelErrorFormat';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export { formatEmbeddingErrorCode };
 
@@ -493,56 +480,46 @@ export function EmbeddingSettingsSection({
   const alertSlot = hasAlerts ? (
     <>
       {status && !localSupported ? (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>{t('embeddingSettings.unsupported')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="warning">
+{t('embeddingSettings.unsupported')}
+</AlertBanner>
       ) : null}
       {files?.errorCode ? (
-        <MessageBar intent="error" layout="multiline">
-          <MessageBarBody>
-            {t('embeddingSettings.fileError', {
+        <AlertBanner intent="error">
+{t('embeddingSettings.fileError', {
               reason: formatEmbeddingErrorCode(t, files.errorCode),
             })}
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       ) : null}
       {retiring ? (
-        <MessageBar intent="info" layout="multiline">
-          <MessageBarBody>{t('embeddingSettings.retiringHint')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info">
+{t('embeddingSettings.retiringHint')}
+</AlertBanner>
       ) : null}
       {cleanupFailed ? (
-        <MessageBar intent="error" layout="multiline">
-          <MessageBarBody>
-            {t('embeddingSettings.cleanupFailedHint', {
+        <AlertBanner intent="error">
+{t('embeddingSettings.cleanupFailedHint', {
               reason: formatEmbeddingErrorCode(t, status?.activation.errorCode),
             })}
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       ) : showActivationError ? (
-        <MessageBar intent="error" layout="multiline">
-          <MessageBarBody>
-            {t('embeddingSettings.activationError', {
+        <AlertBanner intent="error">
+{t('embeddingSettings.activationError', {
               reason: formatEmbeddingErrorCode(t, status?.activation.errorCode),
             })}
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       ) : null}
       {showRuntimeError ? (
-        <MessageBar intent="error" layout="multiline">
-          <MessageBarBody>
-            {t('embeddingSettings.runtimeError', {
+        <AlertBanner intent="error">
+{t('embeddingSettings.runtimeError', {
               reason: formatEmbeddingErrorCode(t, runtime?.errorCode),
             })}
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       ) : null}
       {showTransportError ? (
-        <MessageBar intent="error" layout="multiline">
-          <MessageBarBody>
-            {t('embeddingSettings.transportError', { reason: formatEmbeddingErrorCode(t, error) })}
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{t('embeddingSettings.transportError', { reason: formatEmbeddingErrorCode(t, error) })}
+</AlertBanner>
       ) : null}
     </>
   ) : null;
@@ -794,11 +771,9 @@ export function EmbeddingSettingsSection({
               </p>
               <p>{t('embeddingSettings.otherProjectsUnknown')}</p>
               {saveError ? (
-                <MessageBar intent="error">
-                  <MessageBarBody>
-                    {t('embeddingSettings.saveFailed', { reason: saveError })}
-                  </MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="error">
+{t('embeddingSettings.saveFailed', { reason: saveError })}
+</AlertBanner>
               ) : null}
             </DialogContent>
             <DialogActions>

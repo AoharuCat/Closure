@@ -16,24 +16,7 @@ import {
   type WorldSimV2OverrideAction,
   type WorldSimV2OverrideItemKind,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  Input,
-  Menu,
-  MenuDivider,
-  MenuItem,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
-  MessageBar,
-  MessageBarBody,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-  Tooltip,
-} from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Popover, PopoverSurface, PopoverTrigger, Tooltip } from '../../shared/components/fluent';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useAppStore } from '../../shared/store/appStore';
 import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
@@ -55,6 +38,7 @@ import {
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 import type { Translate } from './worldLabels';
 import { WorldErrorStrip, toggleInSet } from './worldParts';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const AUTONOMY_MODES: readonly WorldSimAutonomyMode[] = [
   'passive_ledger',
@@ -615,13 +599,9 @@ export function WorldUndercurrentView(props: WorldUndercurrentViewProps) {
     >
       {error && dashboard && <WorldErrorStrip error={error} onRetry={onRetry} t={t} />}
       {sandboxReadonly && !hideSandboxBanner && (
-        <MessageBar
-          intent="info"
-          className="world-error-strip"
-          data-testid="world-sim-sandbox-readonly-banner"
-        >
-          <MessageBarBody>{t('worldState.undercurrent.sandboxReadonlyBanner')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info" className="world-error-strip" data-testid="world-sim-sandbox-readonly-banner">
+{t('worldState.undercurrent.sandboxReadonlyBanner')}
+</AlertBanner>
       )}
 
       {/* 顶部紧致控制卡：三档自主度开关 + 推演/回退按钮 */}
