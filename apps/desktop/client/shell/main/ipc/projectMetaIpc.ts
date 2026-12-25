@@ -232,15 +232,10 @@ function reportQuarantine(
  * null 时再裸 load 一次），两段的判腐隔离事实都上报。project.yaml 均不可得时返回 null。
  */
 async function loadExistingDocument(projectDir: string): Promise<{ document: unknown | null }> {
-  const { migrateLegacyProjectJsonWithQuarantine, loadProjectWithQuarantine } = await import(
-    '../sync'
-  );
-  const migrated = migrateLegacyProjectJsonWithQuarantine(projectDir);
-  reportQuarantine(projectDir, migrated.quarantined);
-  if (migrated.document) return { document: migrated.document };
-  const reloaded = loadProjectWithQuarantine(projectDir);
-  reportQuarantine(projectDir, reloaded.quarantined);
-  return { document: reloaded.document };
+  const { loadProjectWithQuarantine } = await import('../sync');
+  const loaded = loadProjectWithQuarantine(projectDir);
+  reportQuarantine(projectDir, loaded.quarantined);
+  return { document: loaded.document };
 }
 
 /**
@@ -813,42 +808,13 @@ export function registerProjectMetaIpc(): void {
     resolveProjectTarget: pathArgTarget,
     handler: async (_ctx, projectDir) => {
       try {
-        const { readProjectDocumentReadOnly, bootstrapProjectFromMeta } = await import('../sync');
+        const { readProjectDocumentReadOnly } = await import('../sync');
         const readResult = readProjectDocumentReadOnly(projectDir);
-        if (!readResult.ok) return null;
-        const legacyPath = path.join(projectDir, 'project.json');
-        let hasValidLegacy = false;
-        if (existsSync(legacyPath)) {
-          try {
-            const raw = JSON.parse(readFileSync(legacyPath, 'utf-8'));
-            hasValidLegacy = Boolean(raw && typeof raw === 'object' && !Array.isArray(raw));
-          } catch {
-            /* ignore */
-          }
-        }
-        if (!readResult.document)
-          return hasValidLegacy
-            ? projectMetaToLegacyShape(bootstrapProjectFromMeta(projectDir).meta, projectDir)
-            : null;
-        const meta = structuredClone(readResult.document.meta) as Record<string, any>;
-        if (hasValidLegacy) {
-          const legacyMeta = bootstrapProjectFromMeta(projectDir).meta as Record<string, unknown>;
-          for (const k of [
-            'name',
-            'logline',
-            'synopsis',
-            'genre',
-            'theme',
-            'writing_style',
-            'tone',
-            'cover_image',
-            'project_id',
-          ]) {
-            if (!meta[k] && typeof legacyMeta[k] === 'string' && legacyMeta[k])
-              meta[k] = legacyMeta[k];
-          }
-        }
-        return projectMetaToLegacyShape(meta, projectDir);
+        if (!readResult.ok || !readResult.document) return null;
+        return projectMetaToLegacyShape(
+          structuredClone(readResult.document.meta) as Record<string, any>,
+          projectDir,
+        );
       } catch {
         return null;
       }

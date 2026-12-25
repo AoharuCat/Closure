@@ -13,6 +13,7 @@ import {
   CANON_SHARD_FILES,
   CANON_SHARD_NAMES,
   isShardedProjectRecord,
+  notifyCanonShardSelfWrite,
   resolveCanonShardPath,
   sha256Buffer,
   splitProjectDocumentIntoShards,
@@ -92,6 +93,13 @@ function isShowcaseSandboxPathLexical(projectPath: string): boolean {
     posix.includes(`/${SHOWCASE_SANDBOX_POSIX_SEGMENT}`) ||
     posix.endsWith(SHOWCASE_SANDBOX_POSIX_SEGMENT)
   );
+}
+
+function registerProjectDocumentSelfWrites(projectPath: string): void {
+  notifyCanonShardSelfWrite(path.join(projectPath, PROJECT_FILE));
+  for (const shardName of CANON_SHARD_NAMES) {
+    notifyCanonShardSelfWrite(resolveCanonShardPath(projectPath, shardName));
+  }
 }
 
 async function isShowcaseSandboxProject(
@@ -308,6 +316,7 @@ export async function migrateProjectToCanonShards(
     await atomicWriteFileAsync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
     // 2. Write all 4 shards atomically BEFORE swapping root `project.yaml`.
+    registerProjectDocumentSelfWrites(projectPath);
     const canonDir = path.join(projectPath, CANON_DIR_NAME);
     await fsPromises.mkdir(canonDir, { recursive: true });
     await Promise.all(
@@ -331,6 +340,7 @@ export async function migrateProjectToCanonShards(
       verified.document === null ||
       !stableDeepEqual(validated, verified.document)
     ) {
+      registerProjectDocumentSelfWrites(projectPath);
       await atomicWriteFileAsync(rootPath, originalBytes);
       invalidateParsedProjectDocumentCache(rootPath);
       throw new Error(

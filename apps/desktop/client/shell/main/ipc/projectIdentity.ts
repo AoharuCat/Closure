@@ -14,14 +14,11 @@ export async function loadVerifiedProjectDocument(
   projectPath: string,
   registration: ProjectRecord,
 ) {
-  const {
-    loadProjectWithQuarantine,
-    migrateLegacyProjectJsonWithQuarantine,
-    saveProject,
-    upgradeNarrativeDomainProject,
-  } = await import('../sync');
-  const loaded = migrateLegacyProjectJsonWithQuarantine(projectPath);
-  const document = loaded.document ?? loadProjectWithQuarantine(projectPath).document;
+  const { loadProjectWithQuarantine, saveProject, upgradeNarrativeDomainProject } = await import(
+    '../sync'
+  );
+  const loaded = loadProjectWithQuarantine(projectPath);
+  const document = loaded.document;
   if (!document) return { document: null, quarantined: loaded.quarantined };
 
   const diskProjectId =

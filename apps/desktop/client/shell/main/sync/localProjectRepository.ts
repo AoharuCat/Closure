@@ -5,7 +5,6 @@ import {
   mkdirSync,
   promises as fsPromises,
   readFileSync,
-  unlinkSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -16,7 +15,6 @@ import {
   preserveNarrativeLegacyFields,
 } from '@closure/shared-contracts';
 import YAML from 'yaml';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { backupCorruptFile, salvageYamlPrefix } from './corruptRecovery';
 import {
   PROJECT_FILE,
@@ -32,7 +30,6 @@ import {
 import {
   assembleShardedProjectAsync,
   assembleShardedProjectSync,
-  detectShardedProjectOnDisk,
   isShardedProjectRecord,
   splitProjectDocumentIntoShards,
   writeDirtyShardsSync,
@@ -40,11 +37,8 @@ import {
   type DirtyShardWriteSummary,
 } from './projectCanonShards';
 import {
-  LEGACY_META_FILE,
   NarrativeDomainMigrationError,
   applyInMemoryProjectMigrations,
-  createEmptyProjectDocument,
-  readLegacyMeta,
   repairMetaDefaults,
   type ProjectDocument,
 } from './projectMigrations';
@@ -63,7 +57,6 @@ export {
   FIELD_TO_KEY,
   NarrativeDomainMigrationError,
   createEmptyProjectDocument,
-  bootstrapProjectFromMeta,
 } from './projectMigrations';
 
 const projectSavedListeners = new Set<(projectPath: string) => void>();
@@ -94,6 +87,7 @@ export function saveProjectSharded(
 }
 
 /** Internal synchronous preparation of the ONE existing writer. No filesystem/events occur here.
+ * Always writes canonical Option A+ v2 sharded layout (`project.yaml` + dirty `canon/*.yaml` shards).
  * The exact serialization is consumed once in this turn, including after a failed commit. */
 export function prepareProjectSave(
   projectPath: string,
@@ -102,19 +96,11 @@ export function prepareProjectSave(
 ) {
   const validated = projectDocumentSchema.parse(preserveNarrativeLegacyFields(document));
   const filePath = path.join(projectPath, PROJECT_FILE);
-  const cachedBefore = readValidCacheEntry(filePath);
-  const sharded =
-    options?.forceSharded === true ||
-    cachedBefore?.isSharded === true ||
-    (!cachedBefore && detectShardedProjectOnDisk(projectPath));
-
-  const shardedLayout = sharded
-    ? splitProjectDocumentIntoShards(validated as unknown as Record<string, unknown>, projectPath)
-    : null;
-  const serialized = shardedLayout ? null : YAML.stringify(validated);
-  const byteLength = shardedLayout
-    ? shardedLayout.totalByteLength
-    : Buffer.byteLength(serialized!, 'utf8');
+  const shardedLayout = splitProjectDocumentIntoShards(
+    validated as unknown as Record<string, unknown>,
+    projectPath,
+  );
+  const byteLength = shardedLayout.totalByteLength;
   let available = true;
   if (!options?.allowCrossTurn) {
     queueMicrotask(() => {
@@ -122,22 +108,15 @@ export function prepareProjectSave(
     });
   }
 
-  const commitInternal = (): DirtyShardWriteSummary | null => {
+  const commitInternal = (): DirtyShardWriteSummary => {
     if (!available) throw new Error('project-save-prepared-expired');
     available = false;
     if (!existsSync(projectPath)) mkdirSync(projectPath, { recursive: true });
-    let shardSummary: DirtyShardWriteSummary | null = null;
-    if (shardedLayout) {
-      const verifiedCache = readValidCacheEntry(filePath);
-      const verifiedShardShas = verifiedCache?.isSharded ? verifiedCache.shardShas : undefined;
-      invalidateParsedProjectDocumentCache(filePath);
-      shardSummary = writeDirtyShardsSync(projectPath, shardedLayout, verifiedShardShas);
-      invalidateParsedProjectDocumentCache(filePath);
-    } else {
-      invalidateParsedProjectDocumentCache(filePath);
-      atomicWriteFileSync(filePath, serialized!, 'utf8');
-      invalidateParsedProjectDocumentCache(filePath);
-    }
+    const verifiedCache = readValidCacheEntry(filePath);
+    const verifiedShardShas = verifiedCache?.isSharded ? verifiedCache.shardShas : undefined;
+    invalidateParsedProjectDocumentCache(filePath);
+    const shardSummary = writeDirtyShardsSync(projectPath, shardedLayout, verifiedShardShas);
+    invalidateParsedProjectDocumentCache(filePath);
     const resolved = path.resolve(projectPath);
     for (const listener of projectSavedListeners) {
       try {
@@ -151,11 +130,11 @@ export function prepareProjectSave(
 
   return Object.freeze({
     byteLength,
-    isSharded: sharded,
+    isSharded: true as const,
     commit(): void {
       commitInternal();
     },
-    commitWithSummary(): DirtyShardWriteSummary | null {
+    commitWithSummary(): DirtyShardWriteSummary {
       return commitInternal();
     },
   });
@@ -702,43 +681,4 @@ export function upgradeNarrativeDomainProject(
       { cause: error },
     );
   }
-}
-
-export function migrateLegacyProjectJsonWithQuarantine(projectPath: string): ProjectLoadResult {
-  const legacyPath = path.join(projectPath, LEGACY_META_FILE);
-  if (!existsSync(legacyPath)) return loadProjectWithQuarantine(projectPath);
-
-  const legacy = readLegacyMeta(projectPath);
-  const loaded = loadProjectWithQuarantine(projectPath);
-
-  if (loaded.quarantined && !loaded.document)
-    throw new NarrativeDomainMigrationError('quarantined-source-not-upgradeable');
-
-  const doc = (
-    loaded.document
-      ? structuredClone(loaded.document)
-      : createEmptyProjectDocument(
-          legacy.name ?? path.basename(projectPath),
-          legacy.type ?? 'novel',
-        )
-  ) as Record<string, any>;
-
-  if (!doc.meta.name && legacy.name) doc.meta.name = legacy.name;
-  if (legacy.type && loaded.document == null) doc.meta.type = legacy.type;
-  for (const [key, value] of Object.entries(legacy.extra)) {
-    if (doc.meta[key] === undefined) doc.meta[key] = value;
-  }
-
-  const validated = projectDocumentSchema.parse(doc);
-  saveProject(projectPath, validated);
-  try {
-    unlinkSync(legacyPath);
-  } catch {
-    // 删不掉（占用/权限）不阻断：yaml 已是真相源，残留 json 下次再试。
-  }
-  return { document: validated, quarantined: loaded.quarantined };
-}
-
-export function migrateLegacyProjectJson(projectPath: string): ProjectDocument | null {
-  return migrateLegacyProjectJsonWithQuarantine(projectPath).document;
 }

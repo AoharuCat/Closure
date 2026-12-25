@@ -161,6 +161,19 @@ interface CachedSerializedShard {
 
 const MAX_SHARD_SERIALIZATION_CACHE_ENTRIES = 256;
 const shardSerializationCache = new Map<string, CachedSerializedShard>();
+let shardSelfWriteNotifier: ((fullPath: string) => void) | null = null;
+
+/** Register a leaf self-write suppression hook (wired by `projectWatcher` to avoid static cycles). */
+export function setCanonShardSelfWriteNotifier(
+  notifier: ((fullPath: string) => void) | null,
+): void {
+  shardSelfWriteNotifier = notifier;
+}
+
+/** Notify the active watcher (if any) that `fullPath` is about to be written by the app. */
+export function notifyCanonShardSelfWrite(fullPath: string): void {
+  shardSelfWriteNotifier?.(fullPath);
+}
 
 function shardMemoKey(projectPath: string, shardName: CanonShardName): string {
   return `${path.resolve(projectPath).toLowerCase()}::${shardName}`;
@@ -661,6 +674,7 @@ export function writeDirtyShardsSync(
       continue;
     }
 
+    shardSelfWriteNotifier?.(shardPath);
     atomicWriteFileSync(shardPath, shard.bytes);
     writtenShards.push(shardName);
     totalBytesWritten += shard.byteLength;
@@ -673,6 +687,7 @@ export function writeDirtyShardsSync(
   const rootPath = path.join(projectPath, 'project.yaml');
   let rootWritten = false;
   if (!diskFileMatchesBytes(rootPath, layout.rootBytes)) {
+    shardSelfWriteNotifier?.(rootPath);
     atomicWriteFileSync(rootPath, layout.rootBytes);
     rootWritten = true;
     totalBytesWritten += layout.rootByteLength;
