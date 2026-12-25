@@ -1737,7 +1737,7 @@ enhancedRuntime:
 observability:
   notice:
     title: "匿名统计与问题反馈说明"
-    bodyDefaultOn: "Closure 默认开启匿名使用统计（仅含应用版本与基础功能的运行成败次数，绝不含创作内容、提示词、密钥或本地路径），在你确认前不会发送任何数据。自动错误报告默认关闭。"
+    bodyDefaultOn: "Closure 默认开启匿名使用统计（仅含版本与基础功能运行成败次数，绝不含创作内容、提示词、密钥或本地路径），确认前不发送任何数据；自动错误报告默认关闭。"
     bodyRetainedOff: "已保留你此前关闭使用统计的设置；未开启的项目不会上传任何数据。你可以随时在「隐私与诊断」中调整。"
     openSettings: "隐私与诊断设置"
     turnOffBasic: "关闭使用统计"

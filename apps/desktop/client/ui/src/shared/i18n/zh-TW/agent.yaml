@@ -1653,7 +1653,7 @@ enhancedRuntime:
 observability:
   notice:
     title: "匿名統計與問題回報說明"
-    bodyDefaultOn: "Closure 預設開啟匿名使用統計（僅含應用程式版本與基礎功能的執行成敗次數，絕不含創作內容、提示詞、金鑰或本機路徑），在您確認前不會傳送任何資料。自動錯誤報告預設關閉。"
+    bodyDefaultOn: "Closure 預設開啟匿名使用統計（僅含版本與基礎功能執行成敗次數，絕不含創作內容、提示詞、金鑰或本機路徑），確認前不傳送任何資料；自動錯誤報告預設關閉。"
     bodyRetainedOff: "已保留您先前關閉使用統計的設定；未開啟的項目不會上傳任何資料。您可隨時於「隱私與診斷」中調整。"
     openSettings: "隱私與診斷設定"
     turnOffBasic: "關閉使用統計"
