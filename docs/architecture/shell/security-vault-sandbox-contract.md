@@ -619,6 +619,20 @@
 
 ---
 
+## 5.16 Wave 1–5 跨宿主安全端口、`HeadlessPlatformAdapter`、`rawGuardedIpcCount === 0` 与懒桩安全交接
+
+1. **`frameGuardPort.ts` 跨宿主请求权威守卫（零 Electron 导入）**：
+   - `apps/desktop/client/shell/main/core/frameGuardPort.ts`（Wave 5 规划迁入 `@closure/shell-core`）将主帧/请求鉴权从 `ipc/nativeMainFrame.ts` 解耦，定义 `FrameGuardPort` 联合支持桌面 `electron-ipc`（`event.sender` & `event.senderFrame === mainFrame`）与 BS Mode 2 `http-rpc` 上下文；**未注册守卫时严格 Fail-Closed**。
+2. **`SecretStorageBackendPort`（含 Electron 45+ `decryptStringAsync` / `encryptStringAsync` 兼容缝）**：
+   - `apps/desktop/client/shell/main/platform/adapter/types.ts` 的 `SecretStorageBackendPort` 同时声明同步 `encryptString`/`decryptString` 与可选异步 `encryptStringAsync`/`decryptStringAsync` 方法，平滑承接 Electron 45+ 异步 `safeStorage` 及远程 KMS 后端（由 `platform/electronUiBindings.ts` 桥接）。
+3. **`HeadlessPlatformAdapter`（BS Mode 2）Fail-Closed 凭据边界**：
+   - `apps/desktop/client/shell/main/platform/adapter/headless.ts`（`hostMode: 'headless-server'`，零 Electron 导入）在未注入外部 `SecretStorageBackendPort`（KMS / Vault / systemd credentials）时严格 **Fail-Closed** 返回 `remediationCode: 'linux-headless-session-only'`，**绝不降级明文落盘**；桌面可选端口（`desktopOpen` / `appIntegration` / `windowChrome`）显式为 `undefined`，防止无头环境崩溃。
+4. **全仓 `defineDomainAction` 100% 覆盖（`rawGuardedIpcCount === 0`）与 `guardedIpc` 懒桩安全交接**：
+   - `scripts/check-architecture.mjs` Rule 15（`no-raw-guarded-ipc-in-new-domain`）已收紧覆盖整个 `apps/desktop/client/shell/main/`，`securitySurface.test.ts` 硬锁 **`rawGuardedIpcCount === 0`**（全仓除 `security/{domainAction,guardedIpc}.ts` 外零裸 `registerGuardedIpc(` 调用）。
+   - `main/security/guardedIpc.ts` 配合 15 个懒加载 `MainFeatureModule`（`main/bootstrap/{mainFeatureModules,lazyFeatureRegistry}.ts`）：激活前由 `registerLazyGuardedIpc` 注册通过 `channelRegistry.ts` 策略与主帧校验的懒代理桩；模块真实激活调用 `createDomainActionRegistrar` 时，经 `hasPendingLazyStub(channel, ipc)` 原子判定并安全替换懒桩（即使 `idempotent: false` 仍允许合法一次性懒桩交接），卸载期通过 `deletePendingLazyStubIfCurrent` / `deleteLiveGuardedHandlerIfCurrent` 精准清理防止误删新注册处理器。
+
+---
+
 ## 6. 提交前必跑自检命令
 
 ```bash
