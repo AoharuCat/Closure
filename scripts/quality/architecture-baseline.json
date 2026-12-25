@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1759,
+  "totalViolations": 1758,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 371,
+    "no-new-file-over-500-lines": 370,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
@@ -4877,17 +4877,6 @@
       "line": 553,
       "count": 1,
       "maxLines": 553
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/bootstrap/registerDomainPorts.ts|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/shell/main/bootstrap/registerDomainPorts.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "575 lines (limit 500)",
-      "line": 575,
-      "count": 1,
-      "maxLines": 575
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/db/closureCraftIndexer.ts|<file-lines>|max-lines:500",

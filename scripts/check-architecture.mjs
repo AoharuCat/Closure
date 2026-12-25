@@ -26,7 +26,7 @@
  *  19. `no-new-eager-import-in-main-index`  — Ratchets static top-level runtime imports in `shell/main/index.ts` (forces lazy domain registration)
  *  20. `no-unwired-orphan-module`           — Static import-graph check flagging `shell/main/**` non-entry/non-index/non-test `.ts` modules with 0 production business importers (barrel `index.ts` `export *` and `dispose*`-only hooks excluded)
  *  21. `no-raw-os-shell-command`            — 0-debt hard error banning direct OS shell/CLI invocations outside `platform/adapter/**`, `shared-contracts/src/platform/posixProcess.ts`, and `scripts/**`
- *  22. `no-electron-in-headless-packages`   — 0-debt hard error banning `electron` imports in L1–L5 packages and `BrowserWindow` references in L4–L5 packages (`packages/{shell-core,storage-engine,pi-runtime-host,media-research,creative-domains}/src/**`)
+ *  22. `no-electron-in-headless-packages`   — 0-debt hard error banning `electron` imports and `BrowserWindow` references across L1–L5 headless packages (`packages/{shell-core,storage-engine,pi-runtime-host,media-research,creative-domains}/src/**`)
  *
  * Usage:
  *   node scripts/check-architecture.mjs                    # Verify against baseline (exit 1 on any regression)
@@ -662,7 +662,7 @@ function needsAstScan(relPath, text) {
     !isTestFile(relPath) &&
     (QUOTED_ELECTRON_SPEC_RE.test(text) ||
       text.includes('@closure/') ||
-      (hl >= 4 && text.includes('BrowserWindow')))
+      (hl >= 1 && text.includes('BrowserWindow')))
   ) {
     return true;
   }
@@ -1479,9 +1479,9 @@ export function analyzeSourceText(relPath, text) {
       }
     }
 
-    // Rule 22: L4-L5 packages must not reference BrowserWindow (except comments/strings/property keys)
+    // Rule 22: L1-L5 headless packages must not reference BrowserWindow (except comments/strings/property keys)
     if (
-      srcHeadlessLayer >= 4 &&
+      srcHeadlessLayer >= 1 &&
       ts.isIdentifier(node) &&
       node.text === 'BrowserWindow' &&
       !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)
@@ -2860,15 +2860,22 @@ export function runSelfTest() {
     'packages/shell-core/src/bad.ts',
     `import { app } from 'electron'; import { x } from '@closure/pi-runtime-host/index'; export { app, x };`,
   );
+  const r22L1Bw = analyzeSourceText(
+    'packages/shell-core/src/badBw.ts',
+    `export function mk(w: BrowserWindow) { return w; }`,
+  ).filter((f) => f.rule === 'no-electron-in-headless-packages');
   const r22L4 = analyzeSourceText(
     'packages/media-research/src/bad.ts',
     `export function mk(w: BrowserWindow) { return w; }`,
   ).filter((f) => f.rule === 'no-electron-in-headless-packages');
   assert(
     r22L1.some((f) => f.rule === 'no-electron-in-headless-packages') &&
-      r22L1.some((f) => f.rule === 'no-db-layer-inversion' && f.symbol === 'layer-inversion:L1->L3') &&
+      r22L1.some(
+        (f) => f.rule === 'no-db-layer-inversion' && f.symbol === 'layer-inversion:L1->L3',
+      ) &&
+      r22L1Bw.length === 1 &&
       r22L4.length === 1,
-    `Rule 22 failed: L1=${r22L1.map((f) => f.rule).join(',')}, L4=${r22L4.length}`,
+    `Rule 22 failed: L1=${r22L1.map((f) => f.rule).join(',')}, L1Bw=${r22L1Bw.length}, L4=${r22L4.length}`,
   );
 
   if (errors.length > 0) {
