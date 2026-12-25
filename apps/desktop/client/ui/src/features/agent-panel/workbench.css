@@ -879,19 +879,57 @@
   outline: none;
 }
 
-.agent-turn-scrubber.wb-turn-rail {
-  left: auto;
-  right: 16px;
-  z-index: var(--z-sticky);
-  padding: 4px 2px;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
+.agent-panel:not(.agent-panel--expanded) .agent-panel-main > .agent-messages {
+  padding-inline-end: 40px;
 }
 
-.agent-turn-scrubber.wb-turn-rail .agent-turn-scrubber-btn {
-  width: 18px;
+.agent-panel.agent-panel--expanded .agent-panel-main > .agent-messages {
+  padding-inline-start: max(var(--space-xl), 40px);
+  padding-inline-end: max(var(--space-xl), 40px);
+}
+
+.agent-turn-scrubber.wb-turn-rail {
+  left: auto;
+  right: 12px;
+  z-index: var(--z-sticky);
+  width: auto;
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  box-shadow: none;
+  transition:
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    border-color var(--duration-faster) var(--curve-easy-ease),
+    box-shadow var(--duration-faster) var(--curve-easy-ease);
+}
+
+.agent-turn-scrubber.wb-turn-rail:hover,
+.agent-turn-scrubber.wb-turn-rail:focus-within {
+  background: color-mix(in srgb, var(--surface-container-lowest) 82%, transparent);
+  border-color: color-mix(in srgb, var(--border-subtle) 80%, transparent);
+  box-shadow: var(--elevation-2);
+}
+
+.agent-turn-scrubber.wb-turn-rail .agent-turn-scrubber-btn,
+.agent-turn-scrubber.wb-turn-rail .agent-turn-scrubber-btn.fui-Button {
+  width: 16px;
+  min-width: 0;
   height: 16px;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--radius-circle);
+  background: transparent;
+}
+
+.agent-turn-scrubber.wb-turn-rail .agent-turn-scrubber-btn.fui-Button:hover,
+.agent-turn-scrubber.wb-turn-rail .agent-turn-scrubber-btn.fui-Button:active {
+  background: transparent;
+}
+
+.agent-turn-scrubber.wb-turn-rail .agent-turn-scrubber-btn.fui-Button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--colorStrokeFocus2, var(--accent));
+  outline-offset: 0;
 }
 
 .agent-turn-scrubber.wb-turn-rail .agent-turn-scrubber-dot {
@@ -899,6 +937,10 @@
   height: 5px;
   border-radius: var(--radius-circle);
   background: color-mix(in srgb, var(--on-surface-variant) 34%, transparent);
+}
+
+.agent-turn-scrubber.wb-turn-rail:is(:hover, :focus-within) .agent-turn-scrubber-dot {
+  background: color-mix(in srgb, var(--on-surface-variant) 50%, transparent);
 }
 
 .agent-turn-scrubber.wb-turn-rail .agent-turn-scrubber-slot.is-hovered .agent-turn-scrubber-dot {
@@ -916,7 +958,7 @@
 
 @container (max-width: 720px) {
   .agent-turn-scrubber.wb-turn-rail {
-    right: 12px;
+    right: 10px;
   }
 }
 
