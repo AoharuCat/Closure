@@ -14,6 +14,7 @@ import {
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
+import { readProjectDocumentRecordSync } from '../sync/projectShardedReader';
 import {
   appendChapterSwipe,
   buildE9ConditionalFeedbackBlock,
@@ -70,15 +71,14 @@ export function resolveChapterSwipeRatingScope(
 ): ChapterSwipeRatingScope {
   if (hasAdultFrontmatterLeaf(rawContent)) return 'adult_only';
   try {
-    const yamlPath = path.join(path.resolve(projectPath), 'project.yaml');
-    if (existsSync(yamlPath)) {
-      const doc = YAML.parse(decodeFileToUtf8(readFileSync(yamlPath))) as {
-        novel?: { chapters?: Array<Record<string, unknown>> };
-      } | null;
-      const ch = doc?.novel?.chapters?.find((c) => c?.id === chapterId);
-      if (ch && shouldExcludeChapterFromTrack(ch as unknown as ChapterTrackMetadata, 'all_ages'))
-        return 'adult_only';
-    }
+    const doc = readProjectDocumentRecordSync(path.resolve(projectPath), {
+      decodeNonUtf8: true,
+    }) as {
+      novel?: { chapters?: Array<Record<string, unknown>> };
+    } | null;
+    const ch = doc?.novel?.chapters?.find((c) => c?.id === chapterId);
+    if (ch && shouldExcludeChapterFromTrack(ch as unknown as ChapterTrackMetadata, 'all_ages'))
+      return 'adult_only';
   } catch {
     /* Best-effort track check */
   }

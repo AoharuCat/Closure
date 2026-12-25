@@ -3,10 +3,9 @@
  * immutable source basis, actual author grant and held project lock. Model flags
  * select no authority; post-write failures remain possible partial effects.
  */
-import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import type { ToolHandler, ToolExecuteResponse } from './types';
+import { collectRawYamlHiddenAdultCardIds } from './storySyncDualTrackHelpers';
 import {
   PROTECTED_CORE_FIELD_PREFIXES,
   applyAssetCardActionsWithGuard,
@@ -239,30 +238,6 @@ function buildCardErrorResult(
         }
       : {}),
   };
-}
-
-function collectRawYamlHiddenAdultCardIds(
-  projectDir: string,
-  cardSchema: CardSchemaSpec | null,
-): Set<string> {
-  const ids = new Set<string>();
-  try {
-    const yamlPath = path.resolve(projectDir, 'project.yaml');
-    if (!existsSync(yamlPath)) return ids;
-    const rawDoc = yaml.parse(readFileSync(yamlPath, 'utf-8').replace(/^\uFEFF/, '')) as Record<
-      string,
-      unknown
-    > | null;
-    for (const raw of Array.isArray(rawDoc?.asset_cards) ? rawDoc.asset_cards : []) {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-      const rec = raw as Record<string, unknown>;
-      const id = typeof rec.id === 'string' ? rec.id.trim() : '';
-      if (id && isExistingAdultCard(rec, cardSchema)) ids.add(id);
-    }
-  } catch {
-    /* unreadable/mocked project */
-  }
-  return ids;
 }
 
 function isRawActionAdultPayload(rawAction: unknown, cardSchema: CardSchemaSpec | null): boolean {

@@ -32,11 +32,10 @@
  * 读查询参数全绑定，无路径安全面）；Zod 在 handler 入口校验（ipc-handlers.md「Zod 在边界」），
  * 坏参 throw（模式 B 不变量，mirror task:upsert 的 parse 形态）。
  */
-import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { IpcMainInvokeEvent } from 'electron';
-import * as yaml from 'yaml';
 import { z } from 'zod';
+import { readProjectDocumentRecordSync } from '../sync/projectShardedReader';
 import {
   customTableOpSchema,
   customTableRowSchema,
@@ -316,17 +315,14 @@ export function collectAdultAssetCardIds(projectPath?: string): Set<string> {
   if (!projectPath?.trim()) return ids;
   try {
     const resolved = path.resolve(projectPath);
-    const yamlPath = path.join(resolved, 'project.yaml');
-    if (!existsSync(yamlPath)) return ids;
+    const doc = readProjectDocumentRecordSync(resolved) as { asset_cards?: unknown } | null;
+    if (!doc) return ids;
     let cardSchema: ReturnType<typeof readCardSchemaOptionalSync> | undefined;
     try {
       cardSchema = readCardSchemaOptionalSync(resolved);
     } catch {
       cardSchema = undefined;
     }
-    const doc = yaml.parse(readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '')) as {
-      asset_cards?: unknown;
-    } | null;
     for (const raw of Array.isArray(doc?.asset_cards) ? doc.asset_cards : []) {
       const rec = asPlainObj(raw);
       const id = typeof rec?.id === 'string' ? rec.id.trim() : '';

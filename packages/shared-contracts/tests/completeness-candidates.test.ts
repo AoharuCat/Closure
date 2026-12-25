@@ -18,12 +18,8 @@ import {
   type EpisodeOutlineForCompleteness,
   type StoryUnitForCompleteness,
 } from '../src/contracts/completeness-candidates';
-import {
-  growthCurveSchema,
-  promiseRegistrySchema,
-  sceneGraphSchema,
-} from '../src/contracts/creative-fields';
-import type { EmotionCurve, PromiseRegistry, SceneGraph } from '../src/contracts/creative-fields';
+import { growthCurveSchema, promiseRegistrySchema, sceneGraphSchema } from '../src';
+import type { EmotionCurve, PromiseRegistry, SceneGraph } from '../src';
 import type { EmotionVerifyResult } from '../src/contracts/emotion-verify';
 
 // ─────────────────────────────────────────────────────────────────────────────

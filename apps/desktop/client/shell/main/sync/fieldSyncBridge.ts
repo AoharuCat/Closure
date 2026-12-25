@@ -1,8 +1,6 @@
 import { prepareAuthorDomainField } from './authorDomainField';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import YAML from 'yaml';
 import {
   assertScenePlanStateUnchanged,
   sceneGraphSchema,
@@ -27,7 +25,7 @@ import {
   prepareProjectSave,
 } from './localProjectRepository';
 import type { ProjectQuarantineInfo } from './localProjectRepository';
-import { assembleShardedProjectSync, isShardedProjectRecord } from './projectCanonShards';
+import { readProjectDocumentSnapshotSync } from './projectShardedReader';
 import { quarantineProjectDir } from './corruptRecovery';
 
 function loadProjectForFieldEdit(projectPath: string) {
@@ -171,21 +169,19 @@ export function prepareScenePlanEdit(
 
 function readPlanBasis(projectPath: string, expectedSource: SourceRef) {
   const expected = scenePlanSourceBasisSchema.parse(expectedSource);
-  const bytes = readFileSync(path.join(projectPath, 'project.yaml'));
-  const rootSha256 = createHash('sha256').update(bytes).digest('hex');
-  const parsedRaw = YAML.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
-  let docInput: unknown = parsedRaw;
-  let compositeSha256: string | null = null;
-  if (isShardedProjectRecord(parsedRaw)) {
-    const assembled = assembleShardedProjectSync(projectPath, parsedRaw, rootSha256);
-    if (!assembled.ok) throw new Error('scene-plan-source-conflict');
-    docInput = assembled.assembled;
-    compositeSha256 = assembled.compositeSha256;
+  let snapshot;
+  try {
+    snapshot = readProjectDocumentSnapshotSync(projectPath, {
+      throwOnError: true,
+      throwOnMissing: true,
+    })!;
+  } catch {
+    throw new Error('scene-plan-source-conflict');
   }
-  const project = requireProjectDocumentLenient(docInput, 'readPlanBasis');
+  const project = requireProjectDocumentLenient(snapshot.doc, 'readPlanBasis');
   const hashMatches =
-    expected.contentHash === rootSha256 ||
-    (compositeSha256 !== null && expected.contentHash === compositeSha256);
+    expected.contentHash === snapshot.rootSha256 ||
+    (snapshot.isSharded && expected.contentHash === snapshot.compositeSha256);
   if (
     expected.work.namespace !== 'project' ||
     expected.work.workId !== project.meta.id ||

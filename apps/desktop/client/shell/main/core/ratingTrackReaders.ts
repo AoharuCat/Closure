@@ -9,6 +9,7 @@ import { hasExplicitR18Tag } from '@closure/shared-contracts';
 import { getExecutionPolicyPorts } from './executionPolicyPorts';
 import { hasRestrictedFrontmatterDocument } from './restrictedBlockSanitizer';
 import { canonicalizeExistingRealpath } from './showcaseSandboxPolicy';
+import { readProjectDocumentRecordSync } from '../sync/projectShardedReader';
 
 export function asPlainRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -127,15 +128,7 @@ export function readProjectYamlRecord(projectDir: string): Record<string, unknow
     const cached = reader(projectDir, { populateOnMiss: true });
     if (cached) return cached.doc;
   }
-  const p = path.resolve(projectDir, 'project.yaml');
-  // sync-fs-allow: moved-security-guard
-  if (!existsSync(p)) return undefined;
-  try {
-    // sync-fs-allow: moved-security-guard
-    return asPlainRecord(yaml.parse(readFileSync(p, 'utf-8').replace(/^\uFEFF/, '')));
-  } catch {
-    return undefined;
-  }
+  return readProjectDocumentRecordSync(path.resolve(projectDir)) ?? undefined;
 }
 
 export function readWritingRulesBookProfile(projectDir: string): string | undefined {

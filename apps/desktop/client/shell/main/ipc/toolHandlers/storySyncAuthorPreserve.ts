@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
+import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
 import { computeBoundedCharDiffHunks, preserveAuthorEditsOnRederive } from '@closure/native-core';
 import {
   parseSettingMdLockedSegments,
@@ -158,15 +158,8 @@ export function captureStorySyncBaselinesFromDisk(
 ): void {
   if (!projectPath) return;
   if (opts?.projectDoc !== false) {
-    const yamlPath = path.join(projectPath, 'project.yaml');
-    if (existsSync(yamlPath)) {
-      try {
-        const raw = readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '');
-        recordStorySyncProjectDocBaseline(projectPath, yaml.parse(raw));
-      } catch {
-        /* best-effort baseline capture */
-      }
-    }
+    const doc = readProjectDocumentRecordSync(projectPath);
+    if (doc) recordStorySyncProjectDocBaseline(projectPath, doc);
   }
   if (opts?.settingMd !== false) {
     const settingsDir = path.join(projectPath, 'settings');

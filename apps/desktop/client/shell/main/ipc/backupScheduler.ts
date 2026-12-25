@@ -4,10 +4,10 @@
  * flush failures never block writing and retry on the next change window.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import fs, { readFileSync } from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import git from 'isomorphic-git';
+import { readProjectDocumentRecordSync } from '../sync/projectShardedReader';
 import { ensureOrisonGitIgnore } from '../fs/localHistory';
 import { withProjectLock } from '../fs/projectWriteLock';
 import { getLogger } from '../logger';
@@ -187,15 +187,10 @@ export function sealBackupSchedulerForRestore(owner: NativeRestoreWriteOwner): v
  */
 function readChapterCountLenient(projectPath: string): number | null {
   try {
-    const cachedRaw = readCachedRawProjectYamlWithSha(projectPath);
-    if (cachedRaw) {
-      const chapters = (cachedRaw.doc as { novel?: { chapters?: unknown } }).novel?.chapters;
-      return Array.isArray(chapters) ? chapters.length : 0;
-    }
-    const raw = readFileSync(path.join(projectPath, 'project.yaml'), 'utf8');
-    const doc = yaml.parse(raw) as { novel?: { chapters?: unknown } } | null;
-    const chapters = doc?.novel?.chapters;
-    return Array.isArray(chapters) ? chapters.length : 0;
+    const doc = (readCachedRawProjectYamlWithSha(projectPath)?.doc ??
+      readProjectDocumentRecordSync(projectPath)) as { novel?: { chapters?: unknown } } | null;
+    if (!doc) return null;
+    return Array.isArray(doc.novel?.chapters) ? doc.novel.chapters.length : 0;
   } catch {
     return null;
   }

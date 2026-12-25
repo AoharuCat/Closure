@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
+import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
 import {
   applySettingMdActions,
   containsLockOrRestrictedMarker,
@@ -421,12 +421,8 @@ async function recordGuardDegradedNoteBestEffort(
       import('../../db/index'),
     ]);
     const projectId = getProject(path.resolve(projectPath))?.projectId;
-    const yamlPath = path.join(projectPath, 'project.yaml');
-    if (!projectId || !existsSync(yamlPath)) return;
-    const doc = yaml.parse(readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '')) as Record<
-      string,
-      unknown
-    > | null;
+    const doc = projectId ? readProjectDocumentRecordSync(projectPath) : null;
+    if (!projectId || !doc) return;
     const eps = ((doc?.episode_outlines as unknown[]) ?? []).filter(
       (e): e is ResolvableEpisode =>
         typeof (e as ResolvableEpisode)?.id === 'string' &&
