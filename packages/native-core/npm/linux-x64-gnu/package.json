@@ -6,5 +6,6 @@
   "cpu": ["x64"],
   "libc": ["glibc"],
   "main": "closure-native-core.linux-x64-gnu.node",
-  "files": ["closure-native-core.linux-x64-gnu.node"]
+  "files": ["closure-native-core.linux-x64-gnu.node"],
+  "license": "AGPL-3.0-or-later"
 }

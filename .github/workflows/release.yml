@@ -182,12 +182,23 @@ jobs:
       - name: Verify Full runtime manifest & release pipeline tests
         run: |
           node scripts/fetch-full-runtime-assets.mjs --mode full --dry-run
-          node --test scripts/tests/fetch-full-runtime-assets.test.mjs scripts/tests/release-workflow.test.mjs
+          node --test scripts/tests/fetch-full-runtime-assets.test.mjs scripts/tests/release-workflow.test.mjs scripts/tests/build-native-core-workflow.test.mjs
+
+  # Reusable 4+2 platform Rust N-API prebuild matrix (win32 x64/arm64, darwin arm64/x64, linux x64/arm64).
+  build-native-core:
+    needs: [prepare, preflight]
+    if: >-
+      always() &&
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
+    uses: ./.github/workflows/build-native-core.yml
+    with:
+      include_arm64_extra: true
+    secrets: inherit
 
   # Windows Lite (x64 NSIS + latest.yml + Portable Lite zip + ARM64 NSIS).
   # Built with --publish never; atomic publication happens in publish-release.
   release-windows:
-    needs: [prepare, preflight]
+    needs: [prepare, preflight, build-native-core]
     if: >-
       always() &&
       needs.prepare.outputs.include_windows_lite == 'true' &&
@@ -211,6 +222,28 @@ jobs:
 
       - name: Rebuild native modules (better-sqlite3)
         run: pnpm rebuild -r better-sqlite3
+
+      - name: Download native-core-manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-manifest
+          path: native-core-artifacts/native-core-manifest
+
+      - name: Download native-core win32-x64-msvc
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-win32-x64-msvc
+          path: native-core-artifacts/native-core-win32-x64-msvc
+
+      - name: Download native-core win32-arm64-msvc
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-win32-arm64-msvc
+          path: native-core-artifacts/native-core-win32-arm64-msvc
+
+      - name: Verify & hydrate Windows native-core bindings
+        shell: bash
+        run: node scripts/hydrate-native-core.mjs --artifacts-dir native-core-artifacts --targets win32-x64-msvc,win32-arm64-msvc --verify-sha256
 
       - name: Inject release version
         shell: bash
@@ -330,7 +363,7 @@ jobs:
   # Windows Full Offline x64 installer (local-llama + ONNX runtime + EmbeddingGemma 2 + GTE Reranker).
   # Uses electron-builder.full.nopublish.yml (publish: null) + --publish never so it NEVER touches latest.yml.
   release-windows-full:
-    needs: [prepare, preflight]
+    needs: [prepare, preflight, build-native-core]
     if: >-
       always() &&
       needs.prepare.outputs.include_windows_full == 'true' &&
@@ -354,6 +387,22 @@ jobs:
 
       - name: Rebuild native modules (better-sqlite3)
         run: pnpm rebuild -r better-sqlite3
+
+      - name: Download native-core-manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-manifest
+          path: native-core-artifacts/native-core-manifest
+
+      - name: Download native-core win32-x64-msvc
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-win32-x64-msvc
+          path: native-core-artifacts/native-core-win32-x64-msvc
+
+      - name: Verify & hydrate Windows Full native-core binding
+        shell: bash
+        run: node scripts/hydrate-native-core.mjs --artifacts-dir native-core-artifacts --targets win32-x64-msvc --verify-sha256
 
       - name: Inject release version
         shell: bash
@@ -429,7 +478,7 @@ jobs:
 
   # macOS Lite (arm64 + x64 dmg + zip + latest-mac.yml).
   release-macos:
-    needs: [prepare, preflight]
+    needs: [prepare, preflight, build-native-core]
     if: >-
       always() &&
       needs.prepare.outputs.include_macos == 'true' &&
@@ -459,6 +508,28 @@ jobs:
           test -s "${PREBUILDS_DIR}/darwin-arm64.node"
           test -s "${PREBUILDS_DIR}/darwin-x64.node"
           rm -rf apps/desktop/client/shell/node_modules/better-sqlite3/build/Release
+
+      - name: Download native-core-manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-manifest
+          path: native-core-artifacts/native-core-manifest
+
+      - name: Download native-core darwin-arm64
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-darwin-arm64
+          path: native-core-artifacts/native-core-darwin-arm64
+
+      - name: Download native-core darwin-x64
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-darwin-x64
+          path: native-core-artifacts/native-core-darwin-x64
+
+      - name: Verify & hydrate macOS native-core bindings
+        shell: bash
+        run: node scripts/hydrate-native-core.mjs --artifacts-dir native-core-artifacts --targets darwin-arm64,darwin-x64 --verify-sha256
 
       - name: Inject release version
         shell: bash
@@ -529,7 +600,7 @@ jobs:
 
   # Linux Lite (x64 + arm64 AppImage + deb + latest-linux.yml).
   release-linux:
-    needs: [prepare, preflight]
+    needs: [prepare, preflight, build-native-core]
     if: >-
       always() &&
       needs.prepare.outputs.include_linux == 'true' &&
@@ -559,6 +630,28 @@ jobs:
 
       - name: Rebuild native modules (better-sqlite3)
         run: pnpm rebuild -r better-sqlite3
+
+      - name: Download native-core-manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-manifest
+          path: native-core-artifacts/native-core-manifest
+
+      - name: Download native-core linux-x64-gnu
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-linux-x64-gnu
+          path: native-core-artifacts/native-core-linux-x64-gnu
+
+      - name: Download native-core linux-arm64-gnu
+        uses: actions/download-artifact@v4
+        with:
+          name: native-core-linux-arm64-gnu
+          path: native-core-artifacts/native-core-linux-arm64-gnu
+
+      - name: Verify & hydrate Linux native-core bindings
+        shell: bash
+        run: node scripts/hydrate-native-core.mjs --artifacts-dir native-core-artifacts --targets linux-x64-gnu,linux-arm64-gnu --verify-sha256
 
       - name: Inject release version
         shell: bash

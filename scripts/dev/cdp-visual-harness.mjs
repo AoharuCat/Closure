@@ -2,8 +2,8 @@
 /**
  * Closure isolated hidden-window CDP visual capture harness (os.tmpdir() profile, 0 paid calls).
  * Usage: node scripts/dev/cdp-visual-harness.mjs --out <dir>
- *   [--pages overview,decon,craft,materials,writing-rules,settings]
- *   [--themes light,dark] [--viewport 1280x800] [--self-test]
+ *   [--pages overview,decon,craft,materials,writing-rules,settings,model-roles,home-hub]
+ *   [--themes light,dark] [--viewport 1280x800] [--workers 1] [--min-png-bytes 4096] [--self-test]
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -21,8 +21,28 @@ const SHELL_DIR = path.resolve(path.dirname(__filename), '../..', 'apps/desktop/
 const requireFromShell = createRequire(path.join(SHELL_DIR, 'package.json'));
 const getElectronExe = () => requireFromShell('electron');
 const MAIN_ENTRY = path.join(SHELL_DIR, 'dist/main/index.cjs');
-const ALL_PAGES =
-  'overview,decon,craft,materials,writing-rules,settings,model-roles,home-hub'.split(',');
+export const WORKSPACE_PAGES = Object.freeze([
+  'overview',
+  'decon',
+  'craft',
+  'materials',
+  'writing-rules',
+  'settings',
+  'model-roles',
+]);
+const ALL_PAGES = [...WORKSPACE_PAGES, 'home-hub'];
+const DEFAULT_MIN_PNG_BYTES = 4096;
+export const WHATWG_FETCH_BAD_PORTS = new Set([
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102,
+  103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465,
+  512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993,
+  995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668,
+  6669, 6697, 10080,
+]);
+export const isSafeCdpPort = (port) =>
+  Number.isInteger(port) && port >= 1024 && port <= 65535 && !WHATWG_FETCH_BAD_PORTS.has(port);
+export const IN_WORKSPACE_EXPR =
+  'Boolean(document.querySelector(".icon-rail")) && !document.querySelector(\'[data-testid="home-shell"]\') && Boolean(document.querySelector(".workspace-agent-pane, .workbench-rail, .status-bar"))';
 const ALL_THEMES = ['light', 'dark'];
 const [TOTAL_MS, STEP_MS] = [120_000, 15_000];
 const [PROJECT_ID, SOURCE_PATH] = ['00001', 'materials/golden-sample.txt'];
@@ -74,13 +94,17 @@ export function parseArgs(argv = process.argv.slice(2)) {
     pages: [...ALL_PAGES],
     themes: [...ALL_THEMES],
     viewport: parseViewport(),
+    workers: 1,
+    minPngBytes: DEFAULT_MIN_PNG_BYTES,
   };
-  const val = (i, f) =>
-    !argv[i + 1] || argv[i + 1].startsWith('--')
-      ? (() => {
-          throw new Error(`Missing value for ${f}`);
-        })()
-      : argv[i + 1];
+  const val = (i, f, inlineVal) => {
+    if (inlineVal !== undefined) {
+      if (!inlineVal) throw new Error(`Missing value for ${f}`);
+      return { value: inlineVal, nextIndex: i };
+    }
+    if (!argv[i + 1] || argv[i + 1].startsWith('--')) throw new Error(`Missing value for ${f}`);
+    return { value: argv[i + 1], nextIndex: i + 1 };
+  };
   const pick = (s, ok, f, lc) => {
     const xs = s
       .split(',')
@@ -91,14 +115,45 @@ export function parseArgs(argv = process.argv.slice(2)) {
     return xs;
   };
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--') continue;
-    if (a === '--self-test') out.selfTest = true;
-    else if (a === '--out') out.outDir = path.resolve(val(i++, a));
-    else if (a === '--pages') out.pages = pick(val(i++, a), ALL_PAGES, '--pages');
-    else if (a === '--themes') out.themes = pick(val(i++, a), ALL_THEMES, '--themes', true);
-    else if (a === '--viewport') out.viewport = parseViewport(val(i++, a));
-    else throw new Error(`Unknown argument: ${a}`);
+    const raw = argv[i];
+    if (raw === '--') continue;
+    const eqIdx = raw.startsWith('--') ? raw.indexOf('=') : -1;
+    const flag = eqIdx > 0 ? raw.slice(0, eqIdx) : raw;
+    const inlineVal = eqIdx > 0 ? raw.slice(eqIdx + 1) : undefined;
+    if (flag === '--self-test') out.selfTest = true;
+    else if (flag === '--out') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      out.outDir = path.resolve(r.value);
+    } else if (flag === '--pages') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      out.pages = pick(r.value, ALL_PAGES, '--pages');
+    } else if (flag === '--themes') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      out.themes = pick(r.value, ALL_THEMES, '--themes', true);
+    } else if (flag === '--viewport') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      out.viewport = parseViewport(r.value);
+    } else if (flag === '--workers') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      const n = Number(r.value);
+      if (!Number.isInteger(n) || n !== 1) {
+        throw new Error(`Invalid --workers "${r.value}": only serial --workers=1 is permitted`);
+      }
+      out.workers = n;
+    } else if (flag === '--min-png-bytes') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      const n = Number(r.value);
+      if (!Number.isSafeInteger(n) || n < 1) {
+        throw new Error(`Invalid --min-png-bytes "${r.value}" (expected positive integer)`);
+      }
+      out.minPngBytes = n;
+    } else throw new Error(`Unknown argument: ${raw}`);
   }
   if (!out.selfTest && !out.outDir) throw new Error('Missing --out <dir> (or use --self-test)');
   return out;
@@ -113,7 +168,7 @@ const withTimeout = (p, ms, label) => {
     }),
   ]).finally(() => clearTimeout(t));
 };
-const findFreePort = () =>
+const bindFreePortOnce = () =>
   new Promise((res, rej) => {
     const s = net.createServer().on('error', rej);
     s.listen(0, '127.0.0.1', () => {
@@ -121,13 +176,56 @@ const findFreePort = () =>
       s.close(() => (p ? res(p) : rej(new Error('No free port'))));
     });
   });
-const killTree = (pid) =>
-  pid &&
-  safe(() =>
-    process.platform === 'win32'
-      ? execFileSync('taskkill', ['/PID', `${pid}`, '/T', '/F'], { stdio: 'ignore', timeout: 8000 })
-      : process.kill(pid, 'SIGKILL'),
+const findFreePort = async (maxAttempts = 24) => {
+  for (let i = 0; i < maxAttempts; i++) {
+    const p = await bindFreePortOnce();
+    if (isSafeCdpPort(p)) return p;
+  }
+  throw new Error(`Failed to allocate a safe non-blocked CDP port after ${maxAttempts} attempts`);
+};
+const killTree = (pid) => {
+  if (!pid) return;
+  if (process.platform === 'win32') {
+    safe(() =>
+      execFileSync('taskkill', ['/PID', `${pid}`, '/T', '/F'], { stdio: 'ignore', timeout: 8000 }),
+    );
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch (err) {
+    if (err?.code === 'EPERM' || err?.code === 'EINVAL' || err?.code === 'ESRCH') {
+      safe(() => process.kill(pid, 'SIGKILL'));
+    }
+  }
+};
+const normReal = (p) => {
+  const abs = path.resolve(p);
+  const real = fs.existsSync(abs)
+    ? typeof fs.realpathSync.native === 'function'
+      ? fs.realpathSync.native(abs)
+      : fs.realpathSync(abs)
+    : abs;
+  return process.platform === 'win32' ? real.toLowerCase() : real;
+};
+function assertProfileIsolation(profileDir) {
+  const adm = JSON.parse(
+    fs.readFileSync(path.join(profileDir, 'bootstrap-admission.json'), 'utf8'),
   );
+  const root = normReal(profileDir);
+  const rootPrefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+  const inRoot = (p) => Boolean(p) && (p === root || p.startsWith(rootPrefix));
+  const rawHome =
+    adm?.envRedirect?.[process.platform === 'win32' ? 'USERPROFILE' : 'HOME']?.to ||
+    adm?.envRedirect?.USERPROFILE?.to ||
+    '';
+  const rawUserData = adm?.appPaths?.userData || '';
+  const homeEnv = rawHome ? normReal(rawHome) : '';
+  const userData = rawUserData ? normReal(rawUserData) : '';
+  if (!inRoot(homeEnv) || !inRoot(userData))
+    throw new Error(`Isolation failed: home=${homeEnv} userData=${userData}`);
+  return { homeEnv, userData };
+}
 
 function writeScaffold(projectDir, now) {
   fs.mkdirSync(path.join(projectDir, 'chapters'), { recursive: true });
@@ -143,21 +241,7 @@ function writeScaffold(projectDir, now) {
 }
 
 function assertAndSeedDb(profileDir, projectDir, now) {
-  const adm = JSON.parse(
-    fs.readFileSync(path.join(profileDir, 'bootstrap-admission.json'), 'utf8'),
-  );
-  const normReal = (p) => {
-    const abs = path.resolve(p);
-    const real = fs.existsSync(abs) ? fs.realpathSync(abs) : abs;
-    return process.platform === 'win32' ? real.toLowerCase() : real;
-  };
-  const root = normReal(profileDir);
-  const rootPrefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
-  const inRoot = (p) => p === root || p.startsWith(rootPrefix);
-  const homeEnv = normReal(adm?.envRedirect?.USERPROFILE?.to || '');
-  const userData = normReal(adm?.appPaths?.userData || '');
-  if (!inRoot(homeEnv) || !inRoot(userData))
-    throw new Error(`Isolation failed: home=${homeEnv} userData=${userData}`);
+  const { homeEnv, userData } = assertProfileIsolation(profileDir);
   const dbPath = path.join(profileDir, 'home/.closure/data/projects.db');
   if (!fs.existsSync(dbPath)) throw new Error(`Missing SQLite DB: ${dbPath}`);
   const Database = requireFromShell('better-sqlite3');
@@ -471,7 +555,7 @@ function createCdpClient(wsUrl) {
       if (await evalJs(expr).catch(() => null)) return true;
     return false;
   };
-  const screenshot = async (outFile) => {
+  const screenshot = async (outFile, minPngBytes = DEFAULT_MIN_PNG_BYTES) => {
     await evalJs(
       `(() => { if (document.getElementById('__cdp_viz_ticker')) return; const st = document.createElement('style'); st.textContent = '@keyframes __cdpViz{from{opacity:.004}to{opacity:.009}}#__cdp_viz_ticker{position:fixed;left:0;bottom:0;width:2px;height:2px;background:#888;pointer-events:none;z-index:2147483647;animation:__cdpViz 200ms linear infinite alternate}'; document.head.appendChild(st); const el = document.createElement('div'); el.id = '__cdp_viz_ticker'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el); })()`,
     ).catch(() => {});
@@ -482,7 +566,10 @@ function createCdpClient(wsUrl) {
         '',
       'base64',
     );
-    if (!buf.length) throw new Error(`Empty screenshot: ${path.basename(outFile)}`);
+    if (buf.length < minPngBytes)
+      throw new Error(
+        `Blank/tiny screenshot: ${path.basename(outFile)} (${buf.length}B < min ${minPngBytes}B)`,
+      );
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     fs.writeFileSync(outFile, buf);
     return { file: outFile, bytes: buf.length };
@@ -525,6 +612,7 @@ async function launchElectron(profileDir, port, viewport, logName, pids) {
     env,
     stdio: ['ignore', fd, fd],
     windowsHide: true,
+    detached: process.platform !== 'win32',
   });
   safe(() => fs.closeSync(fd));
   pids.add(proc.pid);
@@ -581,14 +669,14 @@ async function dismissModals(cdp) {
 
 async function openWorkspace(cdp, projectDir, now, seedPack) {
   await dismissModals(cdp);
-  if (!(await cdp.waitFor('Boolean(document.querySelector(".icon-rail"))', 3500))) {
+  if (!(await cdp.waitFor(IN_WORKSPACE_EXPR, 3500))) {
     if (!(await cdp.waitFor('Boolean(document.querySelector("button.projects-card"))')))
       throw new Error('Bookshelf missing');
     await cdp.eval(
       '(() => { const cs = [...document.querySelectorAll("button.projects-card")]; (cs.find((c) => (c.textContent || "").includes("雾城档案")) || cs[0])?.click(); })()',
     );
   }
-  if (!(await cdp.waitFor('Boolean(document.querySelector(".icon-rail"))')))
+  if (!(await cdp.waitFor(IN_WORKSPACE_EXPR)))
     throw new Error('Workspace missing');
   await sleep(400);
   await dismissModals(cdp);
@@ -688,18 +776,34 @@ export function summarizeAuditResults({ shots, consoleErrors, pageErrors, httpEr
 
 export function runSelfTest() {
   const p = parseArgs(
-    '-- --out ./t --pages decon,craft --themes light --viewport 1440x900'.split(' '),
+    '-- --out ./t --pages decon,craft --themes light --viewport 1440x900 --workers=1 --min-png-bytes=8192'.split(
+      ' ',
+    ),
   );
   assert.deepEqual(
-    [p.pages, p.themes, p.viewport.width, p.viewport.height],
-    [['decon', 'craft'], ['light'], 1440, 900],
+    [p.pages, p.themes, p.viewport.width, p.viewport.height, p.workers, p.minPngBytes],
+    [['decon', 'craft'], ['light'], 1440, 900, 1, 8192],
   );
   assert.equal(parseArgs(['--', '--self-test']).selfTest, true);
+  assert.equal(parseArgs(['--out', './t', '--workers', '1']).minPngBytes, DEFAULT_MIN_PNG_BYTES);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'model-roles']).pages, ['model-roles']);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'home-hub']).pages, ['home-hub']);
+  assert.equal(WORKSPACE_PAGES.includes('home-hub'), false);
+  assert.equal(ALL_PAGES.includes('home-hub'), true);
+  assert.throws(() => parseArgs(['--out', './t', '--workers=2']));
+  assert.throws(() => parseArgs(['--out', './t', '--workers', '0']));
+  assert.throws(() => parseArgs(['--out', './t', '--min-png-bytes=0']));
+  assert.throws(() => parseArgs(['--out', './t', '--min-png-bytes', '-10']));
   assert.throws(() => parseViewport('bad'));
   assert.throws(() => parseArgs([]));
   assert.throws(() => parseArgs(['--out', './t', '--pages', 'invalid']));
+  assert.equal(isSafeCdpPort(6669), false);
+  assert.equal(isSafeCdpPort(10080), false);
+  assert.equal(isSafeCdpPort(6000), false);
+  assert.equal(isSafeCdpPort(80), false);
+  assert.equal(isSafeCdpPort(65536), false);
+  assert.equal(isSafeCdpPort(9222), true);
+  assert.match(IN_WORKSPACE_EXPR, /!document\.querySelector\('\[data-testid="home-shell"\]'\)/);
   assert.match(MAT_ID, /^mat-[0-9a-f]{12}$/);
   assert.match(JOB_ID, /^decon-[0-9a-f]{12}$/);
   assert.equal(computeProjectMaterialId(PROJECT_ID, SOURCE_PATH), MAT_ID);
@@ -726,7 +830,18 @@ export function runSelfTest() {
   return {
     passed: true,
     materialId: MAT_ID,
-    checks: ['cli-args', 'pnpm-dashdash', 'viewport', 'materialId', 'audit-summary', 'sanitized'],
+    checks: [
+      'cli-args',
+      'workers-serial',
+      'min-png-bytes',
+      'safe-cdp-port',
+      'workspace-expr',
+      'pnpm-dashdash',
+      'viewport',
+      'materialId',
+      'audit-summary',
+      'sanitized',
+    ],
   };
 }
 
@@ -765,23 +880,7 @@ async function runHomeHub(opts) {
     await sleep(900);
     await cdp.waitFor('Boolean(document.querySelector(\'[data-testid="home-shell"]\'))');
     await dismissModals(cdp);
-    const adm = JSON.parse(
-      fs.readFileSync(path.join(profileDir, 'bootstrap-admission.json'), 'utf8'),
-    );
-    const normReal = (p) => {
-      const abs = path.resolve(p);
-      const real = fs.existsSync(abs) ? fs.realpathSync(abs) : abs;
-      return process.platform === 'win32' ? real.toLowerCase() : real;
-    };
-    const root = normReal(profileDir);
-    const rootPrefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
-    const inRoot = (p) => p === root || p.startsWith(rootPrefix);
-    const isolation = {
-      homeEnv: normReal(adm?.envRedirect?.USERPROFILE?.to || ''),
-      userData: normReal(adm?.appPaths?.userData || ''),
-    };
-    if (!inRoot(isolation.homeEnv) || !inRoot(isolation.userData))
-      throw new Error(`Isolation failed: ${j(isolation)}`);
+    const isolation = assertProfileIsolation(profileDir);
     const homeFacts = () =>
       cdp.eval(
         `(() => { const rail = document.querySelector('.icon-rail'); const active = rail?.querySelector('[aria-current="page"]'); const ind = rail?.querySelector('.icon-rail-indicator'); const right = document.querySelector('.agent-panel, .workspace-agent, [data-testid="agent-panel"], .copilot-panel, .workbench-panel'); const txt = document.body.innerText || ''; return { hasHomeShell: Boolean(document.querySelector('[data-testid="home-shell"]')), hasRightAgentPanel: Boolean(right), hasNavIndicator: Boolean(ind), activeNav: (active?.getAttribute('aria-label') || active?.textContent || '').trim() || null, railWidth: rail ? Math.round(rail.getBoundingClientRect().width) : null, railExpanded: Boolean(rail?.classList.contains('icon-rail--labelled')), hasProjectScopeTab: Boolean(document.querySelector('[data-materials-scope-tab="project"]')), hasRecoveryBanner: /需要恢复|recovery-required|恢复全局资料库/.test(txt), hasDeconDagBtn: /深读共读\\s*DAG|共读\\s*DAG/.test(txt), hasGoMaterialsBtn: /前往材料|去材料库|导入材料|材料库/.test(txt), hasDoubleScrollbar: document.documentElement.scrollHeight > window.innerHeight + 2 && [...document.querySelectorAll('.workspace-main, .projects-page')].some((el) => el.scrollHeight > el.clientHeight + 2), theme: document.documentElement.dataset.theme || null, bodyLen: txt.trim().length }; })()`,
@@ -790,7 +889,7 @@ async function runHomeHub(opts) {
       await sleep(350);
       const audit = await cdp.eval(DOM_AUDIT_EXPR);
       const domFacts = await homeFacts();
-      const snap = await cdp.screenshot(path.join(opts.outDir, filename));
+      const snap = await cdp.screenshot(path.join(opts.outDir, filename), opts.minPngBytes);
       shots.push({ page, theme, file: snap.file, bytes: snap.bytes, ...audit, domFacts });
       console.error(`[cdp-visual-harness] ${filename} domFacts=${j(domFacts)}`);
     };
@@ -816,11 +915,22 @@ async function runHomeHub(opts) {
     await takeShot('04-home-craft-light.png', 'home-craft', 'light');
     await cdp.eval(`document.querySelector('[data-testid="home-nav-projects"]')?.click()`);
     await sleep(300);
-    await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
-    await waitNav('.icon-rail:not(.icon-rail--labelled)');
-    await takeShot('05-home-rail-collapsed-light.png', 'home-rail-collapsed', 'light');
-    await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
-    await waitNav('.icon-rail--labelled');
+    const isExpanded = await cdp.eval(
+      'Boolean(document.querySelector(".icon-rail--labelled"))',
+    );
+    if (!isExpanded) {
+      await takeShot('05-home-rail-collapsed-light.png', 'home-rail-collapsed', 'light');
+      await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
+      await waitNav('.icon-rail--labelled');
+      await takeShot('05b-home-rail-expanded-light.png', 'home-rail-expanded', 'light');
+    } else {
+      await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
+      await waitNav('.icon-rail:not(.icon-rail--labelled)');
+      await takeShot('05-home-rail-collapsed-light.png', 'home-rail-collapsed', 'light');
+      await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
+      await waitNav('.icon-rail--labelled');
+      await takeShot('05b-home-rail-expanded-light.png', 'home-rail-expanded', 'light');
+    }
     await cdp.eval(
       `(async () => { const s = window.closureDesktop.settings; const p = await s.loadUserPreferences(); await s.saveUserPreferences({ ...p, theme: 'dark' }); })()`,
     );
@@ -872,8 +982,7 @@ async function runHomeHub(opts) {
   }
 }
 
-async function runLive(opts) {
-  if (opts.pages.length === 1 && opts.pages[0] === 'home-hub') return runHomeHub(opts);
+async function runWorkspace(opts, workspacePages) {
   const [startedAt, now, pids, shots] = [Date.now(), new Date().toISOString(), new Set(), []];
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'closure-visual-harness-'));
   const projectDir = path.join(profileDir, 'documents/Closure/golden-visual');
@@ -934,11 +1043,14 @@ async function runLive(opts) {
         );
         await openWorkspace(cdp, projectDir, now, false);
       }
-      for (const page of opts.pages) {
+      for (const page of workspacePages) {
         const domFacts = await navigatePage(cdp, page);
         await sleep(320);
         const audit = await cdp.eval(DOM_AUDIT_EXPR);
-        const snap = await cdp.screenshot(path.join(opts.outDir, `${page}-${theme}.png`));
+        const snap = await cdp.screenshot(
+          path.join(opts.outDir, `${page}-${theme}.png`),
+          opts.minPngBytes,
+        );
         shots.push({
           page,
           theme,
@@ -967,7 +1079,7 @@ async function runLive(opts) {
       durationMs: Date.now() - startedAt,
       outDir: opts.outDir,
       viewport: `${opts.viewport.width}x${opts.viewport.height}`,
-      pages: opts.pages,
+      pages: workspacePages,
       themes: opts.themes,
       isolation,
       shots,
@@ -988,6 +1100,43 @@ async function runLive(opts) {
       fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }),
     );
   }
+}
+
+async function runLive(opts) {
+  const wantsHomeHub = opts.pages.includes('home-hub');
+  const workspacePages = opts.pages.filter((p) => WORKSPACE_PAGES.includes(p));
+  if (wantsHomeHub && !workspacePages.length) return runHomeHub(opts);
+  if (!wantsHomeHub) return runWorkspace(opts, workspacePages);
+  const startedAt = Date.now();
+  const wsRes = await runWorkspace({ ...opts, pages: workspacePages }, workspacePages);
+  const hhRes = await runHomeHub({ ...opts, pages: ['home-hub'] });
+  const shots = [...wsRes.shots, ...hhRes.shots];
+  const consoleErrors = [...wsRes.consoleErrors, ...hhRes.consoleErrors];
+  const pageErrors = [...wsRes.pageErrors, ...hhRes.pageErrors];
+  const httpErrors = [...wsRes.httpErrors, ...hhRes.httpErrors];
+  const { ok, leakedKeys, rawEmojis, overflowX } = summarizeAuditResults({
+    shots,
+    consoleErrors,
+    pageErrors,
+    httpErrors,
+  });
+  return {
+    ok,
+    durationMs: Date.now() - startedAt,
+    outDir: opts.outDir,
+    viewport: `${opts.viewport.width}x${opts.viewport.height}`,
+    pages: opts.pages,
+    themes: opts.themes,
+    isolation: { workspace: wsRes.isolation, homeHub: hhRes.isolation },
+    globalLibraryStatus: hhRes.globalLibraryStatus ?? null,
+    shots,
+    consoleErrors,
+    pageErrors,
+    httpErrors,
+    leakedKeys,
+    rawEmojis,
+    overflowX,
+  };
 }
 
 async function main() {
