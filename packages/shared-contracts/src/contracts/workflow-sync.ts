@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { FieldDependencyGraph, WorkflowSyncEvent } from './agent-contract';
-import { creativeFieldKeys, type CreativeFieldKey } from './creative-fields';
+import { creativeFieldKeys, type CreativeFieldKey } from './creativeFields/fieldMetadata';
 
 // ── 硬编码依赖图 ──
 // upstream 变化 → downstream 需要重算

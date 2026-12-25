@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { promiseRegistrySchema, type PromiseRegistry } from './creative-fields';
+import { promiseRegistrySchema, type PromiseRegistry } from './creativeFields/promiseRegistry';
 
 // ── Foreshadow migration（Story 6.5：foreshadow_registry → promise_registry 迁移模块）──
 //

@@ -1,6 +1,6 @@
 import { buildCognitionSnapshot, buildPresenceSignal } from './cognition';
 import { reduceSubject } from './world-state-reduce';
-import type { SceneNode } from './creative-fields';
+import type { SceneNode } from './creativeFields/sceneGraph';
 import type { WorldPatch } from './world-state';
 
 // ── Story 8.4 C1/C2（design §3.2）：同切点不变量对拍器（纯代码核心，Step 9 从测试提升为可导出纯函数）──

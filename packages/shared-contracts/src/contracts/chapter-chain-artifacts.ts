@@ -7,16 +7,16 @@ import {
 } from './read-context';
 import { sourceRefSchema } from './source-lifecycle';
 import { readEvidenceBudgetSchema } from './read-evidence';
+import { sceneGraphSchema } from './creativeFields/sceneGraph';
+import { promiseRegistrySchema } from './creativeFields/promiseRegistry';
+import { episodeOutlinesSchema } from './creativeFields/outlineV2SchemaAndHelpers';
 import {
-  sceneGraphSchema,
-  promiseRegistrySchema,
-  episodeOutlinesSchema,
   infoReleaseMapSchema,
   manipulationDirectiveSchema,
   emotionPointSchema,
   emotionCurveSchema,
-} from './creative-fields';
-import type { EmotionPoint, EmotionCurve } from './creative-fields';
+} from './creativeFields/curvesAndInfoRelease';
+import type { EmotionPoint, EmotionCurve } from './creativeFields/curvesAndInfoRelease';
 import {
   type SettingPrefixInput,
   type SettingPrefixOptions,

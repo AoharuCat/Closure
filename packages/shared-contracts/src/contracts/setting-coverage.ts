@@ -36,7 +36,9 @@
 //   this chapter's scenes, append as warning annotation — same single source).
 
 import { z } from 'zod';
-import type { AssetCard, EpisodeOutline, SceneGraph } from './creative-fields';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
+import type { EpisodeOutline } from './creativeFields/outlineV2SchemaAndHelpers';
+import type { SceneGraph } from './creativeFields/sceneGraph';
 
 /** Max scene ids embedded in a gap message before folding to "等 N 场" (display only; sceneIds keeps all). */
 const MESSAGE_SCENE_CAP = 5;

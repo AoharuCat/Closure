@@ -3,7 +3,7 @@ import {
   recommendCharacterDesignSchools,
   type CharacterDesignSchoolId,
 } from './character-design-schools';
-import type { AssetCard } from './creative-fields';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
 import type { PreWriteCheckResult } from './pre-write-valve';
 
 export interface TextModelConfiguredCheckInput {

@@ -7,13 +7,10 @@ import {
   type ExtendedMicroBibleFields,
   type ScenePhaseKind,
 } from './characterSchoolContextHelpers';
-import type {
-  AssetCard,
-  CharacterAddressEntry,
-  EmotionalOpenness,
-  GrowthCurve,
-  RelationshipGraph,
-} from './creative-fields';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
+import type { CharacterAddressEntry } from './creativeFields/assetCardDomainFields';
+import type { EmotionalOpenness, RelationshipGraph } from './creativeFields/relationshipGraph';
+import type { GrowthCurve } from './creativeFields/curvesAndInfoRelease';
 import type { NarrativePov } from './read-context';
 import type { DramaticBone, FourBeatJourney } from './screenwritingBlueprint';
 import { RELATION_ADVANCE_CAP_LABELS, type RelationAdvanceCap } from './screenwritingRelationCap';

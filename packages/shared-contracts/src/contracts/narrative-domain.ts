@@ -1,12 +1,11 @@
 import { z } from 'zod';
 import { preserveTypedLegacyFields } from './legacy-fields';
+import { assetCardSchema, type AssetCard } from './creativeFields/assetCardUnionSchema';
 import {
-  assetCardSchema,
   relationshipGraphSchema,
   relationTypeSchema,
-  type AssetCard,
   type RelationshipGraph,
-} from './creative-fields';
+} from './creativeFields/relationshipGraph';
 
 export const narrativeDomainVersionSchema = z.object({
   version: z.literal(1),

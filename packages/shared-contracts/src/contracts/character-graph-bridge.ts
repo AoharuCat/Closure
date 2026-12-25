@@ -17,7 +17,7 @@ import type {
   CardRelationCommand,
   CardRelationUndoCommand,
 } from '@closure/shared-contracts/contracts/character-graph';
-import type { RelationshipGraph } from './creative-fields';
+import type { RelationshipGraph } from './creativeFields/relationshipGraph';
 import type { CardTemporalStateRequest, CardTemporalStateResult } from './card-temporal-state';
 import type {
   AssetCard,

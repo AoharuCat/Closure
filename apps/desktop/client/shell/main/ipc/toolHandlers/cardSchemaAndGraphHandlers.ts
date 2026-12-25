@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { IpcMainInvokeEvent } from 'electron';
 import * as yaml from 'yaml';
 import { z } from 'zod';
-import { registerGuardedIpc } from '../../security/guardedIpc';
+import { defineDomainAction } from '../../security/domainAction';
 import {
   BUILTIN_CARD_PRESET_PACKS,
   CARD_SCHEMA_RELATIVE_PATH,
@@ -42,7 +42,6 @@ import {
 } from '../../runtime/nativeChapterSourceReceipt';
 import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
 import {
-  assertSenderBoundToProject,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
 } from '../../core/showcaseExecutionPolicy';
@@ -862,12 +861,17 @@ export const relationshipGraphApplyHandler = createRelationshipGraphHandler(
 
 function handleIdempotent<TArgs extends unknown[] = unknown[], TResult = unknown>(
   channel: string,
+  sandboxWrite: 'allow' | 'write',
   listener: (event: IpcMainInvokeEvent, ...args: TArgs) => TResult | Promise<TResult>,
 ): void {
-  registerGuardedIpc<TArgs, TResult>(channel, {
+  defineDomainAction<TArgs, TResult>({
+    channel,
     frame: 'main',
+    auth: 'project-bound',
+    sandboxWrite,
+    pathScope: sandboxWrite === 'write' ? 'write' : 'read',
     idempotent: true,
-    handler: listener,
+    handler: ({ event }, ...args) => listener(event, ...args),
   });
 }
 
@@ -899,13 +903,8 @@ const applyCardPresetIpcInputSchema = z
   .strict();
 
 export function registerCardSchemaIpc(): void {
-  handleIdempotent('setting:get-card-schema', async (event, rawInput: unknown) => {
+  handleIdempotent('setting:get-card-schema', 'allow', async (_event, rawInput: unknown) => {
     const parsed = getCardSchemaIpcInputSchema.parse(rawInput);
-    assertSenderBoundToProject(event, {
-      projectDir: parsed.projectPath,
-      channel: 'setting:get-card-schema',
-    });
-    assertSafePath(parsed.projectPath);
     const adultUnlocked = resolveCardSchemaAllowAdult(parsed.projectPath, {
       bookSettingsGui: true,
     });
@@ -929,13 +928,8 @@ export function registerCardSchemaIpc(): void {
     };
   });
 
-  handleIdempotent('setting:save-card-schema', async (event, rawInput: unknown) => {
+  handleIdempotent('setting:save-card-schema', 'write', async (_event, rawInput: unknown) => {
     const parsed = saveCardSchemaIpcInputSchema.parse(rawInput);
-    assertSenderBoundToProject(event, {
-      projectDir: parsed.projectPath,
-      channel: 'setting:save-card-schema',
-    });
-    assertWritableSafePath(parsed.projectPath);
     const allowAdult = resolveCardSchemaAllowAdult(parsed.projectPath, { bookSettingsGui: true });
     const nextSchema = cardSchemaSpecSchema.parse(parsed.schema);
     assertSchemaAdultConstraints(nextSchema, allowAdult);
@@ -948,13 +942,8 @@ export function registerCardSchemaIpc(): void {
     return { ok: true as const, schema: sanitizeCardSchemaForTrack(saved, allowAdult) };
   });
 
-  handleIdempotent('setting:apply-card-preset', async (event, rawInput: unknown) => {
+  handleIdempotent('setting:apply-card-preset', 'write', async (_event, rawInput: unknown) => {
     const parsed = applyCardPresetIpcInputSchema.parse(rawInput);
-    assertSenderBoundToProject(event, {
-      projectDir: parsed.projectPath,
-      channel: 'setting:apply-card-preset',
-    });
-    assertWritableSafePath(parsed.projectPath);
     const allowAdult = resolveCardSchemaAllowAdult(parsed.projectPath, { bookSettingsGui: true });
     const result = await applyCardSchemaActionsLocked(
       parsed.projectPath,

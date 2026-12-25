@@ -3,30 +3,33 @@ import {
   collectAllStoryUnits,
   normalizeStoryUnitSixSteps,
   resolveEpisodeUnitRef,
-  type AssetCard,
-  type creativeBriefSchema,
-  type EmotionCurve,
-  type EmotionPoint,
   type EpisodeClimaxStakesCard,
   type EpisodeConflictChain,
   type EpisodeOutline,
   type EpisodePayoffSettlement,
-  type GrowthCurve,
-  type InfoReleaseEntry,
-  type InfoReleaseMap,
-  type MapChangePrecursors,
   type OutlinePhase,
   type OutlineV2,
-  type RelationshipGraph,
-  type SceneGraph,
-  type SceneNode,
-  type SpatialTransition,
-  type StoryUnitAntiBlockLock,
-  type StoryUnitAntiDeflationRenewal,
-  type StoryUnitFunctionalCastMember,
-  type StoryUnitSixSteps,
-  type StoryUnitSpatialTrajectory,
-} from './creative-fields';
+} from './creativeFields/outlineV2SchemaAndHelpers';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
+import type {
+  creativeBriefSchema,
+  MapChangePrecursors,
+  SpatialTransition,
+  StoryUnitAntiBlockLock,
+  StoryUnitAntiDeflationRenewal,
+  StoryUnitFunctionalCastMember,
+  StoryUnitSixSteps,
+  StoryUnitSpatialTrajectory,
+} from './creativeFields/creativeBriefAndWorld';
+import type {
+  EmotionCurve,
+  EmotionPoint,
+  GrowthCurve,
+  InfoReleaseEntry,
+  InfoReleaseMap,
+} from './creativeFields/curvesAndInfoRelease';
+import type { RelationshipGraph } from './creativeFields/relationshipGraph';
+import type { SceneGraph, SceneNode } from './creativeFields/sceneGraph';
 import { isSceneInEpisode } from './scene-graph-analytics';
 import {
   COMPLEMENTARY_PHILOSOPHY_PAIR,

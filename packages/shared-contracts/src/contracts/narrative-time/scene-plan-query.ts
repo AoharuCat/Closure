@@ -1,4 +1,4 @@
-import type { SceneGraph } from '../creative-fields';
+import type { SceneGraph } from '../creativeFields/sceneGraph';
 import type { SourceRef } from '../source-lifecycle';
 import { durationTicks, elapsedTicks, shiftAnchor } from './arithmetic';
 import { compileCalendar } from './calendar';

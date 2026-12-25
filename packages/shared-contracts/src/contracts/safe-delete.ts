@@ -11,7 +11,7 @@ import {
   type MapDocument,
   type SpatialObject,
 } from '../atlas';
-import type { GrowthCurve } from './creative-fields';
+import type { GrowthCurve } from './creativeFields/curvesAndInfoRelease';
 
 // ── Target & Policy Schemas ───────────────────────────────────────────────
 

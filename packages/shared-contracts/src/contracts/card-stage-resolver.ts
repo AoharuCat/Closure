@@ -1,4 +1,8 @@
-import type { AssetCard, CardEvolutionStage, GoldenFingerSuppressionArc } from './creative-fields';
+import type {
+  AssetCard,
+  CardEvolutionStage,
+  GoldenFingerSuppressionArc,
+} from './creativeFields/assetCardUnionSchema';
 import { resolveApplicableCustomFields, type CardSchemaSpec } from './card-schema';
 import type { NarrativePov } from './read-context';
 import { isPlainRecord as isPlainRecordGuard } from '../utils/pureHelpers';

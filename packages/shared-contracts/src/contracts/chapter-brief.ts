@@ -1,11 +1,11 @@
 import { z } from 'zod';
+import type { SceneGraph } from './creativeFields/sceneGraph';
+import { promiseBeatKindSchema } from './creativeFields/promiseRegistry';
 import {
-  type SceneGraph,
-  promiseBeatKindSchema,
   manipulationDirectiveSchema,
   vadTripleSchema,
-  spatialTransitionSchema,
-} from './creative-fields';
+} from './creativeFields/curvesAndInfoRelease';
+import { spatialTransitionSchema } from './creativeFields/creativeBriefAndWorld';
 import { sceneAuthoredBySchema, sceneCraftBlueprintSchema } from './screenwritingBlueprint';
 import { isSceneInEpisode } from './scene-graph-analytics';
 import { storyDecisionSchema } from './story-decision';

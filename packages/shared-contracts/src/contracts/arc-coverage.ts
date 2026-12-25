@@ -23,7 +23,8 @@
 // - Story 8.6 预留：「有曲线」阶段判定 = totalCurves > 0（epics 8.6 规划注记已标单源复用本函数）。
 
 import { z } from 'zod';
-import { growthCurveSchema, type EpisodeOutline, type GrowthCurve } from './creative-fields';
+import { growthCurveSchema, type GrowthCurve } from './creativeFields/curvesAndInfoRelease';
+import type { EpisodeOutline } from './creativeFields/outlineV2SchemaAndHelpers';
 
 // ── 三形态归一（单源导出）──
 

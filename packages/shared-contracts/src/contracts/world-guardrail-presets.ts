@@ -1,4 +1,7 @@
-import { worldGuardrailsSchema, type WorldGuardrails } from './creative-fields';
+import {
+  worldGuardrailsSchema,
+  type WorldGuardrails,
+} from './creativeFields/creativeBriefAndWorld';
 
 export const CORE_GUARDRAIL_MODULE_KEYS = [
   'rationalAntagonistAndAntiSycophancy',

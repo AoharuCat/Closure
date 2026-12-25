@@ -153,7 +153,7 @@ const rendererCodeSplittingGroups = [
   {
     name: 'shared-contracts-creative',
     priority: 10,
-    test: /[\\/]packages[\\/]shared-contracts[\\/](?:src|dist)[\\/]contracts[\\/](?:creative-fields|scene-graph-analytics)\./,
+    test: /[\\/]packages[\\/]shared-contracts[\\/](?:src|dist)[\\/]contracts[\\/](?:creativeFields[\\/]|scene-graph-analytics\.)/,
   },
 ];
 

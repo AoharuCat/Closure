@@ -4,7 +4,7 @@
  * Pure TypeScript only — safe for Node, Electron main, agent runtime, and renderer bundles.
  * All audit results are non-blocking soft advisories (`ok` indicates absence of `warn` severity).
  */
-import type { CharacterNamingTier } from '../contracts/creative-fields';
+import type { CharacterNamingTier } from '../contracts/creativeFields/assetCardDomainFields';
 
 export interface NameAuditCardSummary {
   id?: string;

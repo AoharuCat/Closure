@@ -21,7 +21,7 @@
 // dependency injection — agent injects the concrete tagger at call time, keeping
 // shared-contracts native-free (consistent with ADR-2 injection seams).
 
-import type { SceneGraph } from './creative-fields';
+import type { SceneGraph } from './creativeFields/sceneGraph';
 import { selectScenesForEpisode, type SceneStructureDigest } from './scene-graph-analytics';
 import { CLICHE_PHRASES_ZH, CRUTCH_WORDS_ZH, FILTER_WORDS_ZH, escapeRegExp } from './wordbanks';
 

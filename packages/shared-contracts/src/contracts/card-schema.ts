@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { assetCardTypeSchema, type AssetCard } from './creative-fields';
+import { assetCardTypeSchema } from './creativeFields/assetCardDomainFields';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
 
 // ── Wave 7 M4：一等公民设定卡自定义系统契约（.closure/setting/card-schema.yaml）──
 

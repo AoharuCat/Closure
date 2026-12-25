@@ -1,6 +1,14 @@
 import { z } from 'zod';
-import { structureStrictnessSchema, vadTripleSchema } from './creative-fields';
-import type { VadTriple, EmotionPoint, EmotionCurve, StructureStrictness } from './creative-fields';
+import {
+  structureStrictnessSchema,
+  type StructureStrictness,
+} from './creativeFields/fieldMetadata';
+import {
+  vadTripleSchema,
+  type EmotionCurve,
+  type EmotionPoint,
+  type VadTriple,
+} from './creativeFields/curvesAndInfoRelease';
 import type { WorldPatch } from './world-state';
 
 // ── Story 5.3：verify-loop DTW/setpoint 数学纯函数层（design §1-§12 / ADR-3 / AGENT-005）──

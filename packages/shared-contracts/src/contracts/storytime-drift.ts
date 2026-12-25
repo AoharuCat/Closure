@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isSceneInEpisode } from './scene-graph-analytics';
-import type { SceneGraph } from './creative-fields';
+import type { SceneGraph } from './creativeFields/sceneGraph';
 
 // ── Story 8.4 C2（design §3.3）：提取器 storyTime 漂移守卫（纯代码核心）──
 //

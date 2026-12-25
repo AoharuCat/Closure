@@ -1,6 +1,6 @@
 // ── MR-6 R5：exact author application 契约（generic staged generated-proposal 协议）──
 //
-// 冻结源：.trellis/tasks/10-02-mr-pi-agent-runtime/research/m6-r5-author-application/
+// 冻结源：m6-r5-author-application 契约规范
 // interface-contract.md（2026-10-06）。一条通用协议服务所有生成提案来源（deep
 // research 报告 / world rules / characters / assets / chapter prose / revisions）：
 //   stage（宿主冻结不可变提案版本 + manifest hash）
@@ -20,7 +20,8 @@
 // - 本文件 JSON-safe、自包含（plain readonly interface，mirror researchMaterial.ts
 //   形态）；结构性校验在 shell lane 的纯函数模块（authorApplicationState.ts）。
 
-import type { AssetCardAction, CreativeFieldKey } from './creative-fields';
+import type { AssetCardAction } from './creativeFields/assetCardUnionSchema';
+import type { CreativeFieldKey } from './creativeFields/fieldMetadata';
 import type { ChapterCandidate } from './chapter-integration';
 import type { SettingMdAction } from './setting-md-edit';
 import type { StoryDecision } from './story-decision';

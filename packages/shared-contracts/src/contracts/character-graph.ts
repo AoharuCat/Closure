@@ -1,4 +1,5 @@
-import type { AssetCard, RelationshipGraph } from './creative-fields';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
+import type { RelationshipGraph } from './creativeFields/relationshipGraph';
 import type { WorldSubject } from './world-state';
 import type {
   DramaticDiscrepancy,
@@ -261,8 +262,7 @@ export type GraphWriteResult =
   | { status: 'rejected'; projectId: string; operationId: string; message: string }
   | { status: 'unknown'; projectId: string; operationId: string; message: string };
 export type GraphReconcileResult =
-  | GraphWriteResult
-  | { status: 'not-found'; projectId: string; operationId: string };
+  GraphWriteResult | { status: 'not-found'; projectId: string; operationId: string };
 
 export interface GraphLayoutCommand {
   operationId: string;
@@ -287,8 +287,7 @@ export type GraphLayoutResult =
     }
   | { status: 'error' | 'unknown'; projectId: string; operationId: string; message: string };
 export type GraphLayoutReconcileResult =
-  | GraphLayoutResult
-  | { status: 'not-found'; projectId: string; operationId: string };
+  GraphLayoutResult | { status: 'not-found'; projectId: string; operationId: string };
 
 /**
  * Proposed qualified native seam, NOT an implementation of field:sync/undoField.

@@ -1,24 +1,18 @@
 import { z } from 'zod';
+import { creativeBriefSchema, worldSettingSchema } from './creativeFields/creativeBriefAndWorld';
+import { outlineV2Schema, episodeOutlinesSchema } from './creativeFields/outlineV2SchemaAndHelpers';
 import {
-  creativeBriefSchema,
-  worldSettingSchema,
-  outlineV2Schema,
-  episodeOutlinesSchema,
-  // Story 8.5 D2：growth_curve 顶层形态 array canonical——growthCurveFieldSchema（union 宽容读：
-  // 旧 yaml 单条/Record 归一为 array，canonical 写恒 array）。growthCurveSchema（单条）不再作顶层
-  // 存储契约（消费端读侧归一单源 readGrowthCurves，arc-coverage.ts）。
   growthCurveFieldSchema,
   pacingCurveSchema,
   emotionCurveSchema,
-  assetCardsSchema,
-  relationshipGraphSchema,
-  promiseRegistrySchema,
   infoReleaseMapSchema,
-  sceneGraphSchema,
-  creativePreferencesSchema,
-  fieldMetadataSchema,
-  creativeFieldKeySchema,
-} from './creative-fields';
+} from './creativeFields/curvesAndInfoRelease';
+import { assetCardsSchema } from './creativeFields/assetCardUnionSchema';
+import { relationshipGraphSchema } from './creativeFields/relationshipGraph';
+import { promiseRegistrySchema } from './creativeFields/promiseRegistry';
+import { sceneGraphSchema } from './creativeFields/sceneGraph';
+import { creativePreferencesSchema } from './creative-preferences';
+import { fieldMetadataSchema, creativeFieldKeySchema } from './creativeFields/fieldMetadata';
 import { storyDecisionSchema } from './story-decision';
 import { arcRegistrySchema } from './arc-registry';
 import { narrativeDomainVersionSchema } from './narrative-domain';

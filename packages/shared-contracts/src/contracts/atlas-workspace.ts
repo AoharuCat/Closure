@@ -17,7 +17,7 @@ import type {
 import type { SourceRef } from './source-lifecycle';
 import type { ReadOrdinalDomainRef } from './read-context';
 import type { GraphNavigationTarget } from './character-graph-bridge';
-import type { AssetCard } from './creative-fields';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
 
 /** A Main document lifetime locator. It is never a write or source qualification. */
 export interface AtlasWorkspaceSession {
@@ -72,8 +72,7 @@ export interface AtlasArchiveAdoptionRequest {
  * canonical receipt is returned by adoption, undo/redo and reconcile. JSON
  * annotations or undoOf alone never grant native restore. */
 export type AtlasArchiveAdoptionDelivery =
-  | AtlasAuthorDelivery
-  | { status: 'needs-mapping' | 'rejected'; diagnostics: Diagnostic[] };
+  AtlasAuthorDelivery | { status: 'needs-mapping' | 'rejected'; diagnostics: Diagnostic[] };
 export interface AtlasArchiveDiscoveryRequest {
   previewId: string;
   baseRevision: number;
@@ -174,8 +173,7 @@ export interface AtlasBindingPage {
   nextCursor?: string;
 }
 export type AtlasEntryTarget =
-  | { kind: 'location-card'; assetCardId: string }
-  | { kind: 'scene'; actualsceneId: string };
+  { kind: 'location-card'; assetCardId: string } | { kind: 'scene'; actualsceneId: string };
 export interface AtlasEntryMatch {
   mapId: string;
   objectId: string;

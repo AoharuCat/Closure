@@ -4,7 +4,9 @@ import {
   getNextOnionRevealLayer,
   type OnionRevealLayer,
 } from './character-design-schools';
-import type { AssetCard, GrowthCurve, RelationshipGraph } from './creative-fields';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
+import type { GrowthCurve } from './creativeFields/curvesAndInfoRelease';
+import type { RelationshipGraph } from './creativeFields/relationshipGraph';
 
 /**
  * Pure 0-LLM character pipeline radar aggregator.

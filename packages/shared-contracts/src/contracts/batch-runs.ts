@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { promiseBeatKindSchema, vadTripleSchema } from './creative-fields';
+import { promiseBeatKindSchema } from './creativeFields/promiseRegistry';
+import { vadTripleSchema } from './creativeFields/curvesAndInfoRelease';
 
 // ── Story 3.5 chat-fatigue 防护与渐进披露：参与档位 + 批量运行状态 + 场权重信号契约 ──
 //

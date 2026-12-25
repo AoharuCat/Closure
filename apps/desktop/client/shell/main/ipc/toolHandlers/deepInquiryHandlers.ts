@@ -38,7 +38,7 @@ import {
   markStaleFields,
   normalizeSettingMdContent,
   outlineV2Schema,
-  projectDocumentSchema,
+  requireProjectDocumentLenient,
   promiseActionSchema,
   promiseRegistrySchema,
   relationshipEdgeSchema,
@@ -2092,7 +2092,7 @@ export async function executeDeepInquiryDirectApply(input: {
         version: typeof nextDoc.meta?.version === 'number' ? nextDoc.meta.version + 1 : 1,
         updated_at: nowIso,
       };
-      const validatedDoc = projectDocumentSchema.parse(nextDoc);
+      const validatedDoc = requireProjectDocumentLenient(nextDoc, 'deepInquiryApply');
 
       const executionReport: LandingExecutionReport = {
         runId,
