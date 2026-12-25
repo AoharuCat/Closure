@@ -3,7 +3,7 @@ import type { Usage } from '@earendil-works/pi-ai';
 import type { NativeRemoteEmbeddingAdmission } from '../../model/remoteEmbeddingProvider';
 import type { GatewayModelsHandle, GatewayModelHardLimits } from './modelsGateway';
 import type { PiGatewayServices, SdkNwmEmbeddingAdmissionInput } from './gatewayServices';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import { usageConsumedTokens } from './runBudget';
 
 type Original = Omit<

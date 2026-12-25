@@ -11,7 +11,7 @@ import {
 import { readEvidenceBudgetSchema } from '@closure/shared-contracts/agent-tools';
 import type { ToolHandler, ToolExecuteResponse } from '../ipc/toolHandlers/types';
 import { capturePackageBSourceEvidence } from './packageBSourceCapture';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import { cognitionTimeWithinReadBound } from '../db/narrativeReadQualification';
 import {
   narrativeReadUsage,

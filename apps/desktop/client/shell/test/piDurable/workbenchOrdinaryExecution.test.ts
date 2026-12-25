@@ -27,23 +27,25 @@ vi.mock('electron', () => ({
   },
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveSummaryModel: () => null,
-  resolveModel: () => ({
-    keyId: 'owned',
-    modelId: 'bounded',
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveSummaryModel: () => null,
+    resolveModel: () => ({
+      keyId: 'owned',
+      modelId: 'bounded',
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+  })),
+);
 const hosts: ClosureDialogueHost[] = [],
   aborts: AbortController[] = [];
 afterEach(async () => {

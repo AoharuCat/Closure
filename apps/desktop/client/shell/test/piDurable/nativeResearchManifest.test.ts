@@ -12,30 +12,31 @@ import {
   type VerificationVerdict,
 } from '@closure/shared-contracts';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-
 const observed = vi.hoisted(() => ({ runtime: undefined as ClosurePiDurableRuntime | undefined }));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+  })),
+);
 vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../main/runtime/piDurable/factory')>();
   return {
@@ -65,7 +66,6 @@ vi.mock('../../main/ipc/toolHandlers/researchArchiveRead', async (importOriginal
     },
   };
 });
-
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { registry } from '../../../../agent/src/tool/registry';
 import { buildAmmoText, fetchAmmoViaTools } from '../../../../agent/src/nodes/research-verifier';

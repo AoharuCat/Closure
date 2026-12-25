@@ -79,8 +79,11 @@ import {
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
 } from '../core/showcaseExecutionPolicy';
-import { createSsrfGuardedSystemFetch, resolveSystemFetch, systemFetch } from '../net/systemFetch';
-import { detectActiveSystemProxyRoute } from '../tools/verifiedArtifactDownloader';
+import {
+  createSsrfGuardedImageDownloadFetch,
+  type GuardedImageDownloadFetchDeps,
+} from '../net/systemFetch';
+import { registerModelResolutionPorts } from '../core/modelResolutionPort';
 import {
   ModelResolutionError,
   enrichSlotAssignment,
@@ -1012,41 +1015,7 @@ export async function handleGenerateTextStream(
   );
 }
 
-const IMAGE_DOWNLOAD_ACTIVE_PROXY_RE = /\b(?:PROXY|HTTPS|SOCKS|SOCKS4|SOCKS5)\s+\S+/i;
-
-export interface GuardedImageDownloadFetchDeps {
-  proxyResolver?: (url: string, signal?: AbortSignal) => Promise<string | null>;
-  directFetch?: typeof fetch;
-  proxyFetch?: typeof fetch;
-  resolveHost?: (hostname: string) => Promise<string[]>;
-  maxRedirects?: number;
-}
-
-/** SSRF-hardened image download transport: per-hop DNS validation, TCP IP pinning on direct routes, and proxy fallback via `systemFetch`. */
-export function createSsrfGuardedImageDownloadFetch(
-  deps: GuardedImageDownloadFetchDeps = {},
-): typeof fetch {
-  const proxyResolver = deps.proxyResolver ?? detectActiveSystemProxyRoute;
-  const directFetch = deps.directFetch ?? globalThis.fetch;
-  const proxyFetch = deps.proxyFetch ?? systemFetch;
-  return createSsrfGuardedSystemFetch({
-    allowRedirects: true,
-    maxRedirects: deps.maxRedirects ?? 5,
-    resolveHost: deps.resolveHost,
-    baseFetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const href =
-        input instanceof URL ? input.href : typeof input === 'string' ? input : input.url;
-      const route = await proxyResolver(href, init?.signal ?? undefined);
-      if (route && IMAGE_DOWNLOAD_ACTIVE_PROXY_RE.test(route)) {
-        const { dispatcher: _d, ...proxyInit } = (init ?? {}) as RequestInit & {
-          dispatcher?: unknown;
-        };
-        return proxyFetch(href, proxyInit);
-      }
-      return directFetch(href, init);
-    }) as typeof fetch,
-  });
-}
+export { createSsrfGuardedImageDownloadFetch, type GuardedImageDownloadFetchDeps };
 
 const defaultGuardedImageDownloadFetch = createSsrfGuardedImageDownloadFetch();
 
@@ -1096,3 +1065,8 @@ export async function handleRerank(
   assertOrdinaryApiModel(resolved, 'rerank');
   return rerank(resolved, payload.request, { signal, taskType: 'renderer-rerank' }); // CR-5：同 handleGenerateEmbedding
 }
+
+registerModelResolutionPorts({
+  handleGenerateText: handleGenerateText as never,
+  handleGenerateTextStream: handleGenerateTextStream as never,
+});

@@ -212,3 +212,8 @@ export function readNativeManualChapterLandingInTx(
   if (mutations.length > 1) return refuse('native-manual-chapter-landing-ambiguous');
   return mutations[0];
 }
+
+import { registerNativeDialoguePorts } from '../../core/nativeDialoguePorts';
+registerNativeDialoguePorts({
+  readNativeManualChapterLandingInTx: readNativeManualChapterLandingInTx as never,
+});

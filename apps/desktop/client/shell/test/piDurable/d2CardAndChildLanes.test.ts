@@ -1,5 +1,6 @@
 // Consolidated M4 (d2CardRuns, d2CardTaskBinding, d2ChildLanes): zero mocks; uses d2CardHarness.
 import { afterAll, describe, expect, it } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import type {
   PiNativeChildInput,
   PiNativeChildResult,
@@ -30,7 +31,6 @@ import {
   withCardHost,
   type CardEnv,
 } from './d2CardHarness';
-
 function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(

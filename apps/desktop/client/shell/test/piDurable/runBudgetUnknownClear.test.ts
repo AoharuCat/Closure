@@ -3,15 +3,17 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: vi.fn(),
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('runBudgetUnknownClear: raw gateway dispatch reached');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('runBudgetUnknownClear: raw gateway dispatch reached');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: vi.fn(),
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error('runBudgetUnknownClear: raw gateway dispatch reached');
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error('runBudgetUnknownClear: raw gateway dispatch reached');
+    },
+  })),
+);
 
 import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
 import {

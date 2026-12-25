@@ -35,7 +35,7 @@ import {
   resolveProjectEffectiveRatingTrack,
 } from '../../core/showcaseExecutionPolicy';
 import { resolveBoundedAuthorConstraint } from './authorReferenceRead';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,

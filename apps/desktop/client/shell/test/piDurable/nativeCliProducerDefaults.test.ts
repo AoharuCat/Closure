@@ -13,7 +13,6 @@ import type {
   ThinkingControl,
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../../main/sync';
-
 const fixture = vi.hoisted(() => ({
   home: '',
   protocol: 'claude-code-cli' as ResolvedModel['protocol'],
@@ -44,25 +43,29 @@ vi.mock('node:os', async (original) => {
   const mock = { ...actual, homedir: () => fixture.home };
   return { ...mock, default: mock };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => ({
-    keyId: 'fixture-key',
-    modelId: 'fixture-model',
-    protocol: fixture.protocol,
-    cliExecutable: 'owned-no-process-fixture',
-    ...(fixture.configuredCap === undefined
-      ? {}
-      : { configuredMaxOutputTokens: fixture.configuredCap }),
-  }),
-  ModelResolutionError: class ModelResolutionError extends Error {},
-  handleGenerateText: () => {
-    throw new Error('unexpected HTTP');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected HTTP');
-  },
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => ({
+      keyId: 'fixture-key',
+      modelId: 'fixture-model',
+      protocol: fixture.protocol,
+      cliExecutable: 'owned-no-process-fixture',
+      ...(fixture.configuredCap === undefined
+        ? {}
+        : { configuredMaxOutputTokens: fixture.configuredCap }),
+    }),
+    ModelResolutionError: class ModelResolutionError extends Error {},
+    handleGenerateText: () => {
+      throw new Error('unexpected HTTP');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected HTTP');
+    },
+  })),
+);
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => fixture.home,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => fixture.home }));
 vi.mock('../../main/logger', () => ({
   getLogger: () => ({ warn: fixture.warn, info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
@@ -86,7 +89,7 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
   };
 });
 // Native checkpoint rows are real; Git I/O is an owned deterministic fixture.
-vi.mock('../../main/ipc/gitIpc', () => ({
+vi.mock('../../main/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -124,7 +127,6 @@ import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { ensureProject } from '../../main/db/projectRepository';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
-
 let host: ClosureDialogueHost | undefined, unregister: (() => void) | undefined;
 const calls: CliTurnInput[] = [];
 beforeEach(() => {
@@ -222,7 +224,6 @@ async function open(
   fixture.ports = host.ports;
   __setNativeRoutingPortsForTest(host.ports);
 }
-
 it('retains strict HTTP accounting when the author retries a retired pure model error', async () => {
   fixture.protocol = 'openai-compatible';
   let fail = true;
@@ -304,7 +305,6 @@ it('retains strict HTTP accounting when the author retries a retired pure model 
   expect(requests.at(-1)?.payload.request.maxTokens).toBe(16);
   db.close();
 });
-
 it.each(['claude-code-cli', 'antigravity-cli'] as const)(
   'admits an explicit %s retry of old failed p1b on the same budget without upgrading old proof or selected model',
   async (protocol) => {

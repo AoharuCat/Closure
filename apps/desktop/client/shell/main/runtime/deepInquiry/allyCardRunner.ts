@@ -32,7 +32,7 @@ import {
   releaseProbe,
 } from '../../ipc/circuitBreaker';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
-import { resolveModel } from '../../ipc/modelGatewayIpc';
+import { resolveModel } from '../modelGateway/modelResolution';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxTarget,

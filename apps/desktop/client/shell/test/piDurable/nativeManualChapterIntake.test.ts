@@ -1,6 +1,4 @@
-import { WORKSPACE_DIRECTORY_NAME } from '../../../../../../packages/shared-contracts/src/contracts/workspace-paths';
-// Real main IPC/watch association, workflow, SQLite gate/action binding and fs writers.
-// Only physical model replies, unused watchers/indexers and checkpoint Git effects are bounded fixtures.
+// Real main IPC/watch/SQLite/fs; only model replies, unused watchers/indexers & Git are fixtures.
 import Database from 'better-sqlite3';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,10 +6,11 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import type { IpcMainInvokeEvent } from 'electron';
-import type {
-  ModelRef,
-  NativeDialoguePorts,
-  RunChapterChainSummary,
+import {
+  WORKSPACE_DIRECTORY_NAME,
+  type ModelRef,
+  type NativeDialoguePorts,
+  type RunChapterChainSummary,
 } from '@closure/shared-contracts';
 import {
   PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
@@ -22,17 +21,16 @@ import {
 } from './preWriteReadyFixture';
 const isolatedRegistry = vi.hoisted(() => ({ dir: '' }));
 vi.mock('../../main/db/registryStateRoot', async () => {
-  const fsMod = await import('node:fs');
-  const osMod = await import('node:os');
-  const pathMod = await import('node:path');
+  const [fsMod, osMod, pathMod] = await Promise.all([
+    import('node:fs'),
+    import('node:os'),
+    import('node:path'),
+  ]);
   return {
-    resolveRegistryStateRoot: () => {
-      if (!isolatedRegistry.dir)
-        isolatedRegistry.dir = fsMod.mkdtempSync(
-          pathMod.join(osMod.tmpdir(), 'manual-intake-registry-'),
-        );
-      return isolatedRegistry.dir;
-    },
+    resolveRegistryStateRoot: () =>
+      (isolatedRegistry.dir ||= fsMod.mkdtempSync(
+        pathMod.join(osMod.tmpdir(), 'manual-intake-reg-'),
+      )),
   };
 });
 const fixture = vi.hoisted(() => ({
@@ -93,26 +91,26 @@ vi.mock('../../main/ipc/configIpc', () => ({
     ],
   }),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
-  ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible' as const,
-    baseUrl: 'http://offline.invalid',
-    apiKey: 'fixture',
-    capability: 'text' as const,
-  }),
-  handleGenerateText: () => {
-    throw new Error('uncontrolled provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('uncontrolled provider');
-  },
-}));
-vi.mock('../../main/ipc/gitIpc', () => ({
+const noProv = vi.hoisted(() => () => {
+  throw new Error('uncontrolled provider');
+});
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'http://offline.invalid',
+      apiKey: 'fixture',
+      capability: 'text' as const,
+    }),
+    handleGenerateText: noProv,
+    handleGenerateTextStream: noProv,
+  })),
+);
+vi.mock('../../main/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,

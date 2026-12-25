@@ -14,7 +14,7 @@ import { resolveAssetCardRatingScope } from '../db/assetCardRepresentation';
 import type { DerivedGraphBuildContext } from '../db/derivedIndexBusHelpers';
 import { resolveProjectIdReadCandidates } from '../db/projectDatabase';
 import { loadProjectReadonly } from '../sync/localProjectRepository';
-import { readCardSchemaOptionalSync } from '../ipc/toolHandlers/cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
 import {
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,

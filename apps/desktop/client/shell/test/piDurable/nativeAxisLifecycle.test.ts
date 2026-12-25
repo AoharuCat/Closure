@@ -6,6 +6,7 @@ import {
   nativeAxisFixtureState,
   type NativeAxisCompletionFixture,
 } from '../fixtures/nativeAxisCompletionFixture';
+import '../../main/ipc/modelGatewayIpc';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -33,7 +34,6 @@ import * as nativeHost from '../../main/runtime/piDurable/dialogueHost';
 import * as nativeRuntime from '../../main/runtime/piDurable/factory';
 import { PiAdmissionAuthorityError } from '../../main/runtime/piDurable/authority';
 import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
-
 function withoutBudgetUnits<
   T extends {
     budgetUnits?: unknown;

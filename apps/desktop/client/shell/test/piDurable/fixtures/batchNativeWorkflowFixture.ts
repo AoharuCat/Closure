@@ -21,7 +21,6 @@ import type {
 } from '@closure/shared-contracts';
 import type { WorkflowRuntime } from '@closure/desktop-agent';
 import type { SessionMessage, ToolCall } from '../../../../../agent/src/types';
-
 const ipc = vi.hoisted(() => ({
   runtime: undefined as WorkflowRuntime | undefined,
   ports: {} as NativeDialoguePorts,
@@ -118,9 +117,10 @@ vi.mock('../../../main/ipc/configIpc', async () => {
     },
   };
 });
-vi.mock('../../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
+vi.mock('../../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 vi.mock('../../../../../agent/src/skill/discovery', () => ({ discoverSkills: async () => [] }));
-
 import {
   createWorkflowRuntime,
   installGatewayServices,

@@ -34,9 +34,9 @@ import {
 import type { NativeDialoguePorts } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
-import { readNativeChapterAcceptedInputFromSnapshot } from './dialogueHost';
-
-export const MANUAL_CHAPTER_RESULT_KIND = 'closure.manual-chapter-result';
+import { readNativeChapterAcceptedInputFromSnapshot } from './dialogueHost/ownerReadSelectors';
+import { MANUAL_CHAPTER_RESULT_KIND } from './nativeRecipeConstants';
+export { MANUAL_CHAPTER_RESULT_KIND };
 type Reader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;
 /** Native facts only. This projection grants/claims/resumes nothing. */
 export function projectNativeManualChapterInTx(
@@ -378,3 +378,15 @@ function withNativeManualRead<T>(
     db.close();
   }
 }
+
+import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+import { registerNativeDialoguePorts } from '../../core/nativeDialoguePorts';
+registerDbRuntimePorts({
+  mentionQualificationNative: {
+    readNativeMentionByteAssemblyDetached: readNativeMentionByteAssemblyDetached as never,
+  },
+});
+registerNativeDialoguePorts({
+  projectNativeManualChapterInTx: projectNativeManualChapterInTx as never,
+  readNativeMentionByteAssemblyDetached: readNativeMentionByteAssemblyDetached as never,
+});

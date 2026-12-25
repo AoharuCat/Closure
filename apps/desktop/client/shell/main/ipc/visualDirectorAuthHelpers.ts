@@ -12,7 +12,13 @@ import {
 import * as projectRepositoryMod from '../db/projectRepository';
 import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
 import { findVisualAssetBySha256, getVisualAsset } from '../db/visualRegistryRepository';
-import { isAuthoritativeAdultCapableProject } from '../imageStudio/visualDualTrackGuard';
+import {
+  isAuthoritativeAdultCapableProject,
+  isVisualStylePackAdultOnly,
+  lookupProjectIdByDir,
+  normalizeVisualPathKey,
+} from '../imageStudio/visualDualTrackGuard';
+export { isVisualStylePackAdultOnly, lookupProjectIdByDir, normalizeVisualPathKey };
 import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
 import { resolveRealPathWithAncestors } from '../imageStudio/visualDiskScanAuthority';
 import type { VisualPipelineService } from '../imageStudio/visualPipelineService';
@@ -51,11 +57,6 @@ export function extractProjectDirFromReq(req: Record<string, unknown>): string |
   return undefined;
 }
 
-export function normalizeVisualPathKey(target: string): string {
-  const folded = foldPathForDenyOrKey(path.resolve(target));
-  return /^[a-z]:/i.test(folded) ? folded.toLowerCase() : folded;
-}
-
 export function lookupRegisteredProjectDir(projectId: string | undefined): string | undefined {
   if (!projectId) return undefined;
   try {
@@ -69,37 +70,6 @@ export function lookupRegisteredProjectDir(projectId: string | undefined): strin
     /* Partial mock or uninitialized DB in isolated tests */
   }
   return undefined;
-}
-
-export function lookupProjectIdByDir(projectDir: string | undefined): string | undefined {
-  if (!projectDir || !projectDir.trim()) return undefined;
-  const resolved = path.resolve(projectDir);
-  try {
-    const repo = projectRepositoryMod as {
-      getProject?: (p: string) => { projectId?: string; deletedAt?: string | null } | undefined;
-      listProjects?: () => Array<{ projectId?: string; path?: string; deletedAt?: string | null }>;
-    };
-    const direct = typeof repo.getProject === 'function' ? repo.getProject(resolved) : undefined;
-    if (
-      direct &&
-      !direct.deletedAt &&
-      typeof direct.projectId === 'string' &&
-      direct.projectId.trim()
-    )
-      return direct.projectId.trim();
-    if (typeof repo.listProjects === 'function') {
-      const targetKey = normalizeVisualPathKey(resolved);
-      const match = repo
-        .listProjects()
-        .find((p) => !p.deletedAt && p.path && normalizeVisualPathKey(p.path) === targetKey);
-      if (match?.projectId?.trim()) return match.projectId.trim();
-    }
-  } catch {
-    /* Partial mock or uninitialized DB in isolated tests */
-  }
-  return resolveExecutionPolicy({ projectDir: resolved }).mode === 'showcase-readonly'
-    ? SHOWCASE_SANDBOX_PROJECT_ID
-    : undefined;
 }
 
 export function resolveValidatedExplicitProjectDir(
@@ -279,30 +249,6 @@ export function resolveAuthoritativeProjectAllowAdult(
       (galleryAdult
         ? isAuthoritativeAdultCapableProject(dir)
         : resolveProjectEffectiveRatingTrack(dir, { targetChapterId, targetEpisodeId }).allowAdult),
-  );
-}
-
-export function isVisualStylePackAdultOnly(pack: VisualStylePack): boolean {
-  if (pack.ratingScope === 'adult_only') return true;
-  const tags = [...pack.genreTags, ...pack.novelAiConfig.eraAndMediumTags];
-  const positiveTextParts = [
-    pack.description,
-    pack.novelAiConfig.artistString,
-    pack.novelAiConfig.qualityPrefix,
-    pack.naturalLanguageStyleGuide.medium,
-    pack.naturalLanguageStyleGuide.lighting,
-    pack.naturalLanguageStyleGuide.palette,
-    pack.naturalLanguageStyleGuide.brushworkAndTexture,
-    pack.naturalLanguageStyleGuide.cameraLanguage,
-    ...pack.novelAiConfig.vibeEncodings.map((v) => v.name),
-  ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
-  return (
-    detectConservativeRatingScope({
-      explicitScope: pack.ratingScope,
-      name: pack.name,
-      tags,
-      text: positiveTextParts.length > 0 ? positiveTextParts.join('\n') : undefined,
-    }) === 'adult_only'
   );
 }
 

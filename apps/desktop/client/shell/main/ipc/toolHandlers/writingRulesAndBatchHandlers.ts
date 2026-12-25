@@ -94,7 +94,7 @@ import {
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
 } from '../../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
 import { confirmProjectWritingStyleSync } from './styleConfirmationSync';
 import { effectApplied, effectNoOp } from './effectEvidence';
 import {

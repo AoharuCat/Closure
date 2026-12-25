@@ -15,7 +15,6 @@
 // requiresConfirmation——方向/计划/autoApply 载荷 hash ≠ 本面载荷 → begin 即
 // decision-required 拒）；逐目标真值 = closure_pi_occurrences；零第二 approval
 // issuer / write ledger / scheduler / DB。withProjectLock 是进程内串行（非 OS 锁）。
-
 import {
   PROMISE_AUTHOR_PROPOSAL_KIND,
   preparePromiseAuthorTarget,
@@ -31,7 +30,7 @@ import {
   withAuthorProfileScope,
   qualifyAuthorProfileTarget,
 } from './authorProfileScope';
-import { appendAuthorProfileNote } from '../../ipc/toolHandlers/authorProfileHandlers';
+import { appendAuthorProfileNote } from '../../fs/authorProfileStore';
 import type {
   AuthorApplyInput,
   AuthorApplyResult,
@@ -67,8 +66,9 @@ import {
   LeafDispatchRefusedError,
   LeafOccurrenceConflictError,
   ModelAdmissionDeniedError,
-} from '../piDurable/gatewayServices';
-import { newDecisionId } from '../piDurable/authority';
+  newDecisionId,
+} from '../../core/piDurableLeafErrors';
+import { getPiDurableHostPorts } from '../../core/piDurableHostPorts';
 import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from '../piDurable/sqliteAdapter';
 import {
@@ -81,11 +81,7 @@ import { projectNativeAuthorCandidate } from './nativeProposalProjection';
 import { projectAuthorSessionPending } from './authorSessionPresentation';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import { assertWithinProject } from '../../core/pathGuard';
-import {
-  applyAndPersistSettingMd,
-  isSafeSettingSlug,
-} from '../../ipc/toolHandlers/settingMdHandlers';
-
+import { isSafeSettingSlug } from '../../core/settingSlug';
 export function normalizeSettingMdTargetSlug(rawTargetId: string): string | null {
   const trimmed = rawTargetId.trim().replace(/\\/g, '/');
   if (!trimmed || trimmed.startsWith('/') || trimmed.includes('..') || /^[a-zA-Z]:/.test(trimmed)) {
@@ -128,7 +124,6 @@ import {
   type ApplyParams,
   type StaleSourceFinding,
 } from './authorApplicationState';
-
 // ── 进程内 lane 注册表（mirror researchMaterial 惰性解析 idiom）──
 
 const authorApplicationLanes = new Map<string, ClosureAuthorApplicationLane>();
@@ -2083,8 +2078,14 @@ export class ClosureAuthorApplicationLane {
     if (conflict) return conflict;
     const slug = normalizeSettingMdTargetSlug(target.targetId)!;
     const filePath = path.join(projectPath, 'settings', `${slug}.md`);
-    // 既有 writer（自带 fresh-read + actions 重放 + atomicWrite + reindex）。
-    const result = await applyAndPersistSettingMd(path.resolve(projectPath), slug, target.ops);
+    const applySettingMd = getPiDurableHostPorts().settingMdApply?.applyAndPersistSettingMd;
+    if (typeof applySettingMd !== 'function')
+      throw new Error(
+        'core-port-unregistered:piDurableHostPorts.settingMdApply.applyAndPersistSettingMd',
+      );
+    const result = (await applySettingMd(path.resolve(projectPath), slug, target.ops)) as
+      | { ok: true; filePath: string; appliedCount: number; indexed: boolean }
+      | { ok: false; reason: string };
     if (!result.ok) {
       // writer 在写盘前拒绝（读/apply 失败）→ 零文件效果。
       return {

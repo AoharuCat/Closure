@@ -8,14 +8,10 @@ import {
 } from '@closure/shared-contracts';
 import { getDb } from '../../db';
 import { hashSourceFileBytes } from '../../db/materialIndexer';
-import {
-  derivedRelPathFor,
-  materialIdFor,
-  materialSourcePath,
-} from '../../ipc/toolHandlers/materialIngest';
+import { derivedRelPathFor, materialIdFor, materialSourcePath } from '../../core/materialPaths';
 import { BYTE_LIMIT, readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import {
   nativeCueArtifactIntentSchema,
@@ -315,3 +311,15 @@ export function assertPublicationObserved(
     throw new Error('global-material-publication-projection-changed');
   }
 }
+
+import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+registerDbRuntimePorts({
+  globalMaterialPublication: {
+    readGlobalMaterialPublication: readGlobalMaterialPublication as never,
+    publicationRowIsAfter: publicationRowIsAfter as never,
+    materialMaintenanceKey: materialMaintenanceKey as never,
+    materialMaintenanceRowKey: materialMaintenanceRowKey as never,
+    materialMaintenanceMatches: materialMaintenanceMatches as never,
+    materialProjectionMatches: materialProjectionMatches as never,
+  },
+});

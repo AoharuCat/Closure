@@ -6,15 +6,17 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createWorkflowRuntime } from '@closure/desktop-agent';
 import { closeDb as closeAgentPersistence } from '../../../../agent/src/agent/persistence';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
-vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
-  ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, async (original) => ({
+    ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

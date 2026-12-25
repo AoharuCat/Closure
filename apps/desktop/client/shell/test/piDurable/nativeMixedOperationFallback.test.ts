@@ -25,23 +25,27 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: ref.keyId === 'http' ? 'openai-compatible' : 'claude-code-cli',
-    ...(selected.configuredCap === undefined
-      ? {}
-      : { configuredMaxOutputTokens: selected.configuredCap }),
-    cliExecutable: 'owned-no-process-fixture',
-  }),
-  handleGenerateText: () => {
-    throw new Error('real provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('real provider forbidden');
-  },
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
 }));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: ref.keyId === 'http' ? 'openai-compatible' : 'claude-code-cli',
+      ...(selected.configuredCap === undefined
+        ? {}
+        : { configuredMaxOutputTokens: selected.configuredCap }),
+      cliExecutable: 'owned-no-process-fixture',
+    }),
+    handleGenerateText: () => {
+      throw new Error('real provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('real provider forbidden');
+    },
+  })),
+);
 
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {

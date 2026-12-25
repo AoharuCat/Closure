@@ -40,7 +40,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ModelRef, PiNativeOneShotInput } from '@closure/shared-contracts';
-import { resolveModel } from '../ipc/modelGatewayIpc';
+import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import { resolveModelForProject } from '../runtime/modelGateway/localOnlyPolicy';
 import { assertWritableSafePath } from '../core/pathGuard';
 import {
@@ -55,112 +55,28 @@ import {
 } from '../runtime/piDurable/nativeOneShotRouting';
 import { getLogger } from '../logger';
 import { pruneMediaDirBestEffort } from './renderCapture';
-import { NATIVE_ORIGINAL_IMAGE_BYTES } from './imagePayloadLimits';
+import {
+  MIME_BY_SNIFFED_FORMAT,
+  prepareOriginalVisionImage,
+  sniffImageFormat,
+  VISION_FORMAT_WHITELIST,
+  type PreparedVisionImage,
+  type SniffedImageFormat,
+} from './imageSniff';
+export {
+  prepareOriginalVisionImage,
+  sniffImageFormat,
+  VISION_FORMAT_WHITELIST,
+  type PreparedVisionImage,
+  type SniffedImageFormat,
+};
 // ── Limits + whitelist (D3) ──
 
 /** Anthropic per-image payload cap (survey, multimodal-parsing). */
 export const VISION_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** Recommended long-edge cap — larger images are downscaled before sending. */
 export const VISION_MAX_EDGE = 1568;
-export type SniffedImageFormat = 'png' | 'jpeg' | 'gif' | 'webp';
-/** Formats both the sniffer recognizes and the vision APIs accept. */
-export const VISION_FORMAT_WHITELIST: readonly SniffedImageFormat[] = [
-  'png',
-  'jpeg',
-  'gif',
-  'webp',
-];
-const MIME_BY_FORMAT: Record<SniffedImageFormat, string> = {
-  png: 'image/png',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-};
-/**
- * Sniff the real image format from magic bytes. Pure (no electron, no fs) —
- * the DECLARED mimeType is never trusted blind: Anthropic strictly 400s when
- * media_type does not match the actual bytes, and middlemen/re-encoders may
- * hand back a different format than the caller asked for.
- */
-export function sniffImageFormat(buffer: Buffer): SniffedImageFormat | null {
-  if (
-    buffer.length >= 8 &&
-    buffer[0] === 0x89 &&
-    buffer[1] === 0x50 &&
-    buffer[2] === 0x4e &&
-    buffer[3] === 0x47
-  ) {
-    return 'png'; // 89 50 4E 47 0D 0A 1A 0A
-  }
-  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-    return 'jpeg'; // FF D8 FF
-  }
-  if (buffer.length >= 6 && buffer.toString('ascii', 0, 3) === 'GIF') {
-    return 'gif'; // GIF87a / GIF89a
-  }
-  if (
-    buffer.length >= 12 &&
-    buffer.toString('ascii', 0, 4) === 'RIFF' &&
-    buffer.toString('ascii', 8, 12) === 'WEBP'
-  ) {
-    return 'webp'; // RIFF....WEBP
-  }
-  return null;
-}
-
-// ── Pre-validation (pure code + nativeImage probe/resize) ──
-
-export type PreparedVisionImage =
-  { ok: true; buffer: Buffer; mimeType: string; note?: string } | { ok: false; reason: string };
-
-/** Validation only for an admitted native CLI vision target. Never rewrites pixels. */
-export function prepareOriginalVisionImage(
-  imageB64: string,
-  declaredMimeType: string,
-): PreparedVisionImage {
-  const dataUrl = /^data:([^;,]+);base64,(.*)$/s.exec(imageB64);
-  const b64 = dataUrl?.[2] ?? imageB64;
-  if (
-    b64.length > Math.ceil(NATIVE_ORIGINAL_IMAGE_BYTES / 3) * 4 ||
-    b64.length === 0 ||
-    b64.length % 4 !== 0 ||
-    !/^[A-Za-z0-9+/]*={0,2}$/.test(b64)
-  ) {
-    return { ok: false, reason: 'native-original-image:invalid-base64-or-byte-limit' };
-  }
-  const buffer = Buffer.from(b64, 'base64');
-  if (
-    buffer.length === 0 ||
-    buffer.length > NATIVE_ORIGINAL_IMAGE_BYTES ||
-    buffer.toString('base64') !== b64
-  ) {
-    return { ok: false, reason: 'native-original-image:invalid-base64-or-byte-limit' };
-  }
-  const format = sniffImageFormat(buffer);
-  if (
-    format === null ||
-    declaredMimeType.trim().toLowerCase() !== MIME_BY_FORMAT[format] ||
-    (dataUrl !== null && dataUrl[1].toLowerCase() !== MIME_BY_FORMAT[format])
-  ) {
-    return { ok: false, reason: 'native-original-image:format-or-mime-mismatch' };
-  }
-  try {
-    const image = nativeImage.createFromBuffer(buffer);
-    const { width, height } = image.getSize();
-    if (
-      image.isEmpty() ||
-      !Number.isSafeInteger(width) ||
-      !Number.isSafeInteger(height) ||
-      width <= 0 ||
-      height <= 0
-    ) {
-      return { ok: false, reason: 'native-original-image:undecodable-image' };
-    }
-  } catch {
-    return { ok: false, reason: 'native-original-image:undecodable-image' };
-  }
-  return { ok: true, buffer, mimeType: MIME_BY_FORMAT[format] };
-}
+const MIME_BY_FORMAT = MIME_BY_SNIFFED_FORMAT;
 
 /**
  * Validate + normalize the image payload so the bytes/mimeType pair we finally

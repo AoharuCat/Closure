@@ -30,24 +30,26 @@ vi.mock('electron', () => ({
   },
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('no real provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('no real provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('no real provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('no real provider');
+    },
+  })),
+);
 import { allowPath } from '../../main/core/pathGuard';
 import { ensureProject, getProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';

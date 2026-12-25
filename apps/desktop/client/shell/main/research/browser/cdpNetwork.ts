@@ -3,7 +3,7 @@ import {
   fulfillResearchRoute,
   type BrowserNetworkOptions,
   type ResearchBrowserRoute,
-} from './network';
+} from './routeFulfill';
 
 interface Client {
   send(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;

@@ -17,11 +17,13 @@ import {
 } from '../../main/runtime/piDurable/nativeProfileSourceReceipt';
 import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => {
-    throw new Error('profile-only intake must not resolve an unrelated model');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => {
+      throw new Error('profile-only intake must not resolve an unrelated model');
+    },
+  })),
+);
 import {
   captureNativeAuthorOperation,
   readNativeOperationCapture,

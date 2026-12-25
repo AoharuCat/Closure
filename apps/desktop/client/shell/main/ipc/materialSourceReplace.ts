@@ -38,7 +38,7 @@ import {
   consumeTransientFileGrant,
 } from '../core/pathGuard';
 import { hasValidBufferMagicForExtension, isBinaryExecutableMagic } from './projectFileIpc';
-import { MATERIAL_MAX_FILE_BYTES } from './toolHandlers/materialIngest';
+import { MATERIAL_MAX_FILE_BYTES } from '../core/materialPaths';
 
 export interface MaterialSourceReplacementInput {
   grantToken?: string;

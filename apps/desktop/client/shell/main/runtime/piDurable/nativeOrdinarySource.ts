@@ -15,7 +15,7 @@ import {
 } from '../nativeChapterSourceReceipt';
 import { captureNativeSettingSources } from '../../db/settingMdConsumedSources';
 import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
-import { captureAuthorProfileTarget } from '../researchAuthor/authorProfileScope';
+import { getPiDurableHostPorts } from '../../core/piDurableHostPorts';
 import { readNativeOperationCapture } from './nativeOperation';
 
 // This is an opaque main-process intake attachment, not another source ledger.
@@ -108,7 +108,13 @@ export function captureNativeSourceBasis(projectPath: string): PiNativeChapterSo
     existsSync(path.join(userDirs.dataDir, 'data', 'projects.db')) ||
     existsSync(path.join(userDirs.configDir, 'author_profile.md'))
   ) {
-    const target = captureAuthorProfileTarget();
+    const captureProfile = getPiDurableHostPorts().authorProfileScope?.captureAuthorProfileTarget;
+    if (typeof captureProfile !== 'function')
+      throw new Error(
+        'core-port-unregistered:piDurableHostPorts.authorProfileScope.captureAuthorProfileTarget',
+      );
+    const target =
+      captureProfile() as import('@closure/shared-contracts').AuthorProfileTargetWitness;
     profile = { target, source: readNativeConsumedFile(target.profilePath).source };
   }
   return structuredClone({

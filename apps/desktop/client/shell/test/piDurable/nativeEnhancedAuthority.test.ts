@@ -26,25 +26,29 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('no credentials in fixture');
   },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => {
-    if (ref.keyId === 'judge') {
-      state.judgeResolutions++;
-      throw new Error('decision must never enter chat resolution');
-    }
-    return {
-      ...(ref.keyId === 'default' ? { keyId: 'writer', modelId: 'draft' } : ref),
-      protocol: 'openai-compatible',
-    };
-  },
-  handleGenerateText: () => {
-    throw new Error('unconfigured real provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unconfigured real provider');
-  },
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => {
+      if (ref.keyId === 'judge') {
+        state.judgeResolutions++;
+        throw new Error('decision must never enter chat resolution');
+      }
+      return {
+        ...(ref.keyId === 'default' ? { keyId: 'writer', modelId: 'draft' } : ref),
+        protocol: 'openai-compatible',
+      };
+    },
+    handleGenerateText: () => {
+      throw new Error('unconfigured real provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unconfigured real provider');
+    },
+  })),
+);
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
 
 import {
   openClosureDialogueHost,

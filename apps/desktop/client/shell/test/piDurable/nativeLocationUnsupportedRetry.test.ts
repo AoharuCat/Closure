@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import '../../main/ipc/modelGatewayIpc';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +12,6 @@ import type {
 } from '@closure/shared-contracts';
 import { INVOCATION_CARRIER_KEY } from '@closure/shared-contracts/server';
 import { setGenerationUsageSink } from '@closure/model-protocols';
-
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));

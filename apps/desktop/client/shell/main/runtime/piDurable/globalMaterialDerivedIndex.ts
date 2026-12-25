@@ -24,7 +24,7 @@ import type {
   CapturedGlobalMaterialAuthorization,
 } from './globalMaterialOwner';
 import type { RunBudgetPlanStore } from './runPlanStore';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import {
   globalDocumentParserPending,
   type GlobalParserDocumentRow,

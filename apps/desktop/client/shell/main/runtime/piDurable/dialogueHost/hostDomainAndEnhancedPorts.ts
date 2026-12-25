@@ -81,8 +81,8 @@ import {
   carrierKeyForSelection,
   withNativeEnhancedCarrierLease,
 } from '../nativeEnhancedCarrierGuard';
-import { AtlasReadWork } from '../../../atlas/nativeRead';
-import { qualifyAtlasSyncSource, captureAtlasSyncCoverage } from '../../../atlas/syncReview';
+import { AtlasReadWork } from '../atlasHostProxy';
+import { qualifyAtlasSyncSource, captureAtlasSyncCoverage } from '../atlasHostProxy';
 import {
   captureAtlasSyncProducerInTx,
   atlasSyncProposedResultSchema,
@@ -202,7 +202,7 @@ import type {
 } from '@closure/shared-contracts';
 import { loadProject } from '../../../sync';
 import { withProjectLock } from '../../../fs/projectWriteLock';
-import { resolveModel } from '../../../ipc/modelGatewayIpc';
+import { resolveModel } from '../../modelGateway/modelResolution';
 import { readNativeForkPoint } from '../nativeBranchOrigin';
 import { readNativeMentionByteAssemblyDetached } from '../nativeManualChapterRead';
 import { isCliProtocol } from '@closure/shared-contracts';

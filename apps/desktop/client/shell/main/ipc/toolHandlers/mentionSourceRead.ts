@@ -12,7 +12,7 @@ import { readMentionBasisJson } from '../../db/mentionLedgerRepository';
 import { getProject } from '../../db/projectRepository';
 import { getDb } from '../../db/index';
 import { queryMentionLedger } from '../../db/mentionLedgerRepository';
-import { nativeSourceHash } from '../../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import type { ToolHandler } from './types';
 
 /** Preserve the tool's original detail text, then label its qualification. */

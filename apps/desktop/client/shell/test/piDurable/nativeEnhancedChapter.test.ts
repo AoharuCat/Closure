@@ -37,15 +37,24 @@ vi.mock('../../main/runtime/piDurable/nativeOperationTool', async () => {
     nativeSourceHash: (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value))),
   };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: () => {
-    throw new Error('paid model forbidden');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: () => {
+      throw new Error('paid model forbidden');
+    },
+  })),
+);
 
+import { registerNativeDialoguePorts } from '../../main/core/nativeDialoguePorts';
+registerNativeDialoguePorts({
+  readNativeChapterCheckpoint: (...args: unknown[]) =>
+    state.ports.readNativeChapterCheckpoint?.(...args),
+  readNativeOperationSourceRevisions: (...args: unknown[]) =>
+    state.ports.readNativeOperationSourceRevisions?.(...args),
+});
 import { closeDb } from '../../main/db/index';
 import { ensureProject } from '../../main/db/projectRepository';
 import { allowPath, revokePath } from '../../main/core/pathGuard';

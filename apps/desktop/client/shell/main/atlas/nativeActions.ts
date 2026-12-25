@@ -5,6 +5,7 @@ import {
   projectDocumentSchema,
 } from '@closure/shared-contracts';
 import { AtlasReadWork } from './nativeRead';
+import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
 import {
   qualifyAtlasSyncSource,
   atlasSyncAdditionDiagnostics,
@@ -70,7 +71,7 @@ import { nativeChapterSourceMutationSchema } from '../runtime/nativeChapterSourc
 import { nativeConsumedFileStateSchema, readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
-import { nativeSourceHash, nativeSourceJson } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '../core/storeRuntimeCore';
 import { newDecisionId, PiAdmissionAuthorityError } from '../runtime/piDurable/authority';
 import {
   withNativeReadonlyConnection,
@@ -5995,3 +5996,4 @@ export function installAtlasNativeHost(input: AtlasNativeInstallation) {
       ),
   };
 }
+registerPiDurableHostPorts({ atlas: { installAtlasNativeHost: installAtlasNativeHost as never } });

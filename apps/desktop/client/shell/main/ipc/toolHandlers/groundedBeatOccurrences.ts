@@ -20,7 +20,7 @@ import { NarrativeReadScope } from '../../db/narrativeReadQualification';
 import { qualifySource, resolveProjectWorkIdentity } from '../../fs/sourceObserver';
 import { getProject } from '../../db/projectRepository';
 import { readChapterSourceChecked } from '../../db/chapterChunkIndexer';
-import { nativeSourceHash } from '../../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import { readNativeManualChapterDetached } from '../../runtime/piDurable/nativeManualChapterRead';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../runtime/piDurable/nativeSessionPresentationWitness';
 import {

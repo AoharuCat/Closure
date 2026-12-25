@@ -4,7 +4,7 @@ import { getProjectById } from '../db/projectRepository';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 
 /** Version of the deterministic published-assertion/chunk projection consumed
  * by SDK HostExtraction. Bump when that projection's semantics change. */

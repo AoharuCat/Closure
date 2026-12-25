@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import '../../main/ipc/modelGatewayIpc';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -13,7 +14,6 @@ import {
   type PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
-
 const mocks = vi.hoisted(() => ({
   config: { keys: [] } as Pick<ModelConfig, 'keys' | 'enhancedGeneration'>,
   warn: vi.fn(),
@@ -36,7 +36,7 @@ vi.mock('../../main/ipc/configIpc', () => ({
   decrypt: (v: string) => v,
 }));
 
-vi.mock('../../main/ipc/projectIpc', () => ({
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
   getSenderWatchedProjectAssociation: () => undefined,
 }));

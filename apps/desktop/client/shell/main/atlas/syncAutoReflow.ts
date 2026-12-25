@@ -35,11 +35,9 @@ import {
   assertAtlasSessionRevisionCurrent,
   assertAtlasWriteGateOpen,
   getAtlasSessionRevisionEpoch,
-} from '../ipc/gitRestoreCoordinator';
-import {
-  createAtlasSafetyAnchorCheckpoint,
-  type MilestoneCheckpointResult,
-} from '../ipc/milestoneCheckpointService';
+} from './writeGate';
+import { createAtlasSafetyAnchorCheckpointViaPort } from '../core/checkpointPort';
+import type { MilestoneCheckpointResult } from '../ipc/milestoneCheckpointService';
 import { assertWithinProject } from '../core/pathGuard';
 import {
   resolveCanonMemoryPolicyForTarget,
@@ -141,7 +139,7 @@ export async function createAtlasPreWriteSafetyBackup(input: {
   const label =
     input.label?.trim() ||
     (labelSuffix ? `地图自动更新前安全存档（${labelSuffix}）` : '地图自动更新前安全存档');
-  const gitCheckpoint = await createAtlasSafetyAnchorCheckpoint({
+  const gitCheckpoint = (await createAtlasSafetyAnchorCheckpointViaPort({
     projectPath: root,
     label,
     anchorKey: input.anchorKey,
@@ -149,7 +147,7 @@ export async function createAtlasPreWriteSafetyBackup(input: {
     episodeId: input.episodeId,
     chapterId: input.chapterId,
     runId: input.runId,
-  });
+  })) as MilestoneCheckpointResult;
 
   let localSnapshot: AtlasLocalHistorySnapshotResult;
   if (preSnapshotState === 'absent') localSnapshot = { captured: false, skippedReason: 'absent' };

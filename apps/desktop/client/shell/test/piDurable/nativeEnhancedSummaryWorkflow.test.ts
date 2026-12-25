@@ -19,7 +19,6 @@ import {
   type EnhancedRequirementIR,
 } from '@closure/desktop-agent';
 import { ENHANCED_TVD_BOOT_PROTOCOL } from '../../../../agent/src/runtime/enhancedGeneration/workspace';
-
 const physical = vi.hoisted(() => ({
   config: { keys: [] } as Pick<ModelConfig, 'keys' | 'enhancedGeneration'>,
   generate: undefined as
@@ -62,38 +61,41 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
 // and host qualify the held owner, committed producer, authority and binding, then
 // routeNativeDocSummary compares the input model with that frozen role.
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => physical.config }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...(ref.keyId === 'default' ? { keyId: 'TEST-summary', modelId: 'TEST-summary-model' } : ref),
-    protocol: 'openai-compatible',
-    capability: 'text',
-    baseUrl: 'https://offline.invalid/v1',
-    apiKey: 'TEST-no-account',
-  }),
-  resolveSummaryModel: () => ({
-    keyId: 'TEST-summary',
-    modelId: 'TEST-summary-model',
-    protocol: 'openai-compatible',
-    capability: 'text',
-    baseUrl: 'https://offline.invalid/v1',
-    apiKey: 'TEST-no-account',
-  }),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  handleGenerateText: () => {
-    throw new Error('unexpected second physical executor');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected second physical executor');
-  },
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...(ref.keyId === 'default' ? { keyId: 'TEST-summary', modelId: 'TEST-summary-model' } : ref),
+      protocol: 'openai-compatible',
+      capability: 'text',
+      baseUrl: 'https://offline.invalid/v1',
+      apiKey: 'TEST-no-account',
+    }),
+    resolveSummaryModel: () => ({
+      keyId: 'TEST-summary',
+      modelId: 'TEST-summary-model',
+      protocol: 'openai-compatible',
+      capability: 'text',
+      baseUrl: 'https://offline.invalid/v1',
+      apiKey: 'TEST-no-account',
+    }),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    handleGenerateText: () => {
+      throw new Error('unexpected second physical executor');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected second physical executor');
+    },
+  })),
+);
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
 import { closeDb as closeAgentDb } from '../../../../agent/src/agent/persistence';
 import { evictSession } from '../../../../agent/src/agent/session';
@@ -117,7 +119,6 @@ import {
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
 import { rmBestEffort } from '../rmBestEffort';
-
 const roots: string[] = [],
   sessions: string[] = [],
   controllers: AbortController[] = [];
@@ -144,7 +145,6 @@ afterEach(async () => {
     rmBestEffort(root);
   }
 });
-
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const model = { keyId: 'TEST-summary', modelId: 'TEST-summary-model' };
 const summary = '港口城的写作参考说明潮汐钟如何指引船队，以及守钟人维护航路的职责。';

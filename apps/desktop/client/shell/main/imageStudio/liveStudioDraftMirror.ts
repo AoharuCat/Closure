@@ -43,7 +43,7 @@ import {
   isVisualStylePackAdultOnly,
   lookupProjectIdByDir,
   normalizeVisualPathKey,
-} from '../ipc/visualDirectorAuthHelpers';
+} from './visualDualTrackGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,

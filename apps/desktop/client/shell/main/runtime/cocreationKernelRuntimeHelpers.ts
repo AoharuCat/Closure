@@ -19,7 +19,7 @@ import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
 import { snapshotToLocalHistory } from '../fs/localHistory';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { ModelResolutionError } from '../ipc/modelGatewayIpc';
+import { ModelResolutionError } from '../core/modelResolutionPort';
 import {
   assertNotDangerousExecutableFile,
   assertNotInternalProjectMetadataPath,

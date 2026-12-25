@@ -37,7 +37,7 @@ import {
   buildProjectChapterTrackMap,
   resolveProjectEffectiveRatingTrack,
 } from '../../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
 import {
   assembleEvidence,
   expandEvidence,

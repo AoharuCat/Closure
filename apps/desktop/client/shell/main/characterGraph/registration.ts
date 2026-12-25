@@ -14,6 +14,7 @@ import {
   isShowcaseSandboxTarget,
 } from '../core/showcaseExecutionPolicy';
 import { installNativeCharacterGraph } from '../runtime/piDurable/dialogueHostRegistry';
+import './nativeOwner';
 import type {
   CharacterGraphNativeInstallation,
   installCharacterGraphNativeHost,

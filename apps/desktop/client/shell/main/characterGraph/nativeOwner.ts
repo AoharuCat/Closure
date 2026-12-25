@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import type { Context } from '@earendil-works/chord/context';
+import { BACKGROUND_CONTEXT, type Context } from '@earendil-works/chord/context';
+import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
 import { z } from 'zod';
 import {
   buildNativeReadContext,
@@ -37,10 +37,9 @@ import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAutho
 import {
   currentNativeToolSourceGuard,
   executeNativeOperationTool,
-  nativeSourceHash,
-  nativeSourceJson,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '../core/storeRuntimeCore';
 import { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
 import {
   readNativeChapterProjectDocumentWithSha,
@@ -109,7 +108,6 @@ import {
   readCharacterGraphLayoutState,
 } from './readonlyGraphState';
 export { CHARACTER_GRAPH_ACTION_KIND };
-
 const key = z.string().min(1).max(256);
 const requestSchema = z.union([
   graphSemanticCommandSchema,
@@ -179,7 +177,6 @@ const fail = (reason: string): never => {
 function check(value: unknown, reason: string): asserts value {
   if (!value) fail(reason);
 }
-
 export interface CharacterGraphNativeInstallation {
   runtime: ClosurePiDurableRuntime;
   actor: string;
@@ -1416,3 +1413,6 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
     },
   };
 }
+registerPiDurableHostPorts({
+  characterGraph: { installCharacterGraphNativeHost: installCharacterGraphNativeHost as never },
+});

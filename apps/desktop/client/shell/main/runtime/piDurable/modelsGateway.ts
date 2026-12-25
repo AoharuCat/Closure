@@ -40,7 +40,7 @@ import type {
 } from '@closure/shared-contracts';
 import type { GenerationDelta } from '@closure/model-protocols';
 import { createHash } from 'node:crypto';
-import { handleGenerateText, handleGenerateTextStream } from '../../ipc/modelGatewayIpc';
+import { requireModelResolutionPort } from '../../core/modelResolutionPort';
 import { imageContentToGenerationPart } from './nativeGenerationTransport';
 import type { PiTextCarrierContext } from './piTextCarrier';
 import { currentNativeCarrierPreparationContext } from './nativePreparationWitness';
@@ -61,13 +61,29 @@ import {
 // MR-3 D2: pi-ai provider adapter bridging Harness to shell ModelGateway.
 // Credentials stay strictly inside shell gateway; ::bg twin uses background lane.
 // Diagnostics attach `closure.fallback` / `closure.usage-unknown` / `closure.stream-replaced`.
+import {
+  PI_FALLBACK_DIAGNOSTIC_TYPE,
+  PI_STREAM_REPLACED_DIAGNOSTIC_TYPE,
+  PI_USAGE_UNKNOWN_DIAGNOSTIC_TYPE,
+  createEmitter,
+  errorMessageOf,
+  mapTranscriptToWire,
+  zeroCost,
+  zeroUsage,
+  type StreamEmitter,
+  type StreamReplacementNotice,
+} from './modelsGatewayTypes';
+export {
+  PI_FALLBACK_DIAGNOSTIC_TYPE,
+  PI_STREAM_REPLACED_DIAGNOSTIC_TYPE,
+  PI_USAGE_UNKNOWN_DIAGNOSTIC_TYPE,
+  createEmitter,
+  mapTranscriptToWire,
+  type StreamReplacementNotice,
+};
 export { PI_BACKGROUND_PROVIDER_SUFFIX, realKeyIdOf } from './providerIdentity';
 export const PI_FALLBACK_PROVIDER_SUFFIX = '::fb';
 export const PI_OUTPUT_CAP_PROVIDER_SUFFIX = '::cap';
-export const PI_FALLBACK_DIAGNOSTIC_TYPE = 'closure.fallback';
-
-/** Diagnostics marker for unknown wire usage facts. */
-export const PI_USAGE_UNKNOWN_DIAGNOSTIC_TYPE = 'closure.usage-unknown';
 
 /** Per-turn assignment provider identity (`::bg` / `::fb<hash>` / `::cap<hash>`). */
 export function resolveAssignmentProviderId(
@@ -97,162 +113,7 @@ export function resolveAssignmentProviderId(
   return id;
 }
 
-// ── Transcript → wire 映射 ──
-
-function systemContentText(content: SystemMessage['content']): string {
-  if (typeof content === 'string') return content;
-  return content.map((part) => (part.type === 'text' ? part.text : '')).join('');
-}
-
-function renderFoldedSystemText(
-  contentParts: readonly string[],
-  sections: ReadonlyMap<string, string>,
-): string {
-  const base = contentParts.join('\n\n');
-  if (sections.size === 0) return base;
-  const renderedSections = [...sections.entries()].map(
-    ([name, value]) => `<section name="${name}">\n${value}\n</section>`,
-  );
-  return `${base}\n${renderedSections.join('\n')}`;
-}
-
-/** pi 系统/用户/助手/工具消息 → closure wire GenerationMessage[]（保序；pi.system 按 sections 键级替换折叠为单份最新系统提示）。 */
-export function mapTranscriptToWire(
-  messages: readonly Message[],
-  options?: { preserveToolFacts?: true },
-): {
-  wireMessages: import('@closure/shared-contracts').CliGenerationMessage[];
-  tools: Tool[];
-  removedTools: ReadonlySet<string>;
-} {
-  const bodyMessages: import('@closure/shared-contracts').CliGenerationMessage[] = [];
-  const systemContentParts: string[] = [];
-  const systemSections = new Map<string, string>();
-  const tools = new Map<string, Tool>();
-  const removedTools = new Set<string>();
-  for (const message of messages) {
-    if (message.role === 'system') {
-      // 按 @earendil-works/pi-ai SystemMessage 规范在 transcript 顺序重放：
-      // - 非空 content 追加；
-      // - sections 按键级覆盖，null 删除，undefined 忽略保原值；
-      // - toolsRemoved/toolsAdded 按序折叠为请求时刻活跃工具集。
-      const partText = systemContentText(message.content);
-      if (partText.length > 0) systemContentParts.push(partText);
-      if (message.sections !== undefined) {
-        for (const [name, value] of Object.entries(message.sections)) {
-          if (value === null) {
-            systemSections.delete(name);
-          } else if (typeof value === 'string') {
-            systemSections.set(name, value);
-          }
-        }
-      }
-      if (message.toolsRemoved !== undefined) {
-        for (const ref of message.toolsRemoved) {
-          tools.delete(ref.name);
-          removedTools.add(ref.name);
-        }
-      }
-      if (message.toolsAdded !== undefined) {
-        for (const tool of message.toolsAdded) {
-          tools.set(tool.name, tool);
-          removedTools.delete(tool.name);
-        }
-      }
-      continue;
-    }
-    if (message.role === 'user') {
-      if (typeof message.content === 'string') {
-        bodyMessages.push({ role: 'user', content: message.content });
-        continue;
-      }
-      const parts: GenerationPart[] = message.content.map((part) =>
-        part.type === 'text'
-          ? { type: 'text' as const, text: part.text }
-          : imageContentToGenerationPart(part as ImageContent),
-      );
-      if (parts.length === 0) continue;
-      bodyMessages.push({ role: 'user', content: parts });
-      continue;
-    }
-    if (message.role === 'assistant') {
-      let text = '';
-      let reasoning = '';
-      const signatures = new Set<string>();
-      const toolCalls: { id: string; name: string; arguments: string }[] = [];
-      for (const part of message.content) {
-        if (part.type === 'text') text += part.text;
-        else if (part.type === 'thinking') {
-          reasoning += (reasoning.length > 0 ? '\n\n' : '') + part.thinking;
-          if (part.thinkingSignature !== undefined && part.thinkingSignature !== '')
-            signatures.add(part.thinkingSignature);
-        } else {
-          toolCalls.push({
-            id: part.id,
-            name: part.name,
-            arguments: JSON.stringify(part.arguments),
-          });
-        }
-      }
-      bodyMessages.push({
-        role: 'assistant',
-        content: text,
-        ...(options?.preserveToolFacts
-          ? {
-              stopReason: message.stopReason,
-              isError: message.stopReason === 'error' || message.stopReason === 'aborted',
-              ...(message.diagnostics?.some((item) => item.type === 'closure.external-usage')
-                ? {
-                    metadata: message.diagnostics.find(
-                      (item) => item.type === 'closure.external-usage',
-                    )?.details,
-                  }
-                : {}),
-            }
-          : {}),
-        ...(toolCalls.length > 0 ? { toolCalls } : {}),
-        ...(reasoning.length > 0 ? { reasoning_content: reasoning } : {}),
-        // 单槽约束：仅当全部签名块共享一个非空签名时回传；互异时省略（不伪造合并）。
-        ...(signatures.size === 1 ? { reasoningSignature: [...signatures][0] } : {}),
-      });
-      continue;
-    }
-    // toolResult：wire tool 角色仅文本；仅含非文本块（如图片）时保留 parts，避免纯文本结果
-    // 与 content 重复序列化造成 2x+ 体积膨胀。
-    const tool = message as ToolResultMessage;
-    const content = tool.content.map((part) => (part.type === 'text' ? part.text : '')).join('');
-    const hasNonTextParts = tool.content.some((part) => part.type !== 'text');
-    bodyMessages.push({
-      role: 'tool',
-      toolCallId: tool.toolCallId,
-      content,
-      ...(options?.preserveToolFacts
-        ? {
-            isError: tool.isError,
-            ...(tool.details !== undefined ? { metadata: tool.details } : {}),
-            ...(hasNonTextParts ? { parts: structuredClone(tool.content) } : {}),
-          }
-        : {}),
-    });
-  }
-  const foldedSystemText = renderFoldedSystemText(systemContentParts, systemSections);
-  const wireMessages: import('@closure/shared-contracts').CliGenerationMessage[] =
-    foldedSystemText.length > 0
-      ? [{ role: 'system', content: foldedSystemText }, ...bodyMessages]
-      : bodyMessages;
-  return { wireMessages, tools: [...tools.values()], removedTools };
-}
-
 // ── wire 响应 → pi AssistantMessage ──
-
-function zeroCost(): Usage['cost'] {
-  return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
-}
-
-function zeroUsage(): Usage {
-  // pi 目录 cost 是估算不能结算（设计 §9）：真账在 shell gateway callId 台账；此处恒 0。
-  return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: zeroCost() };
-}
 
 function mapUsage(response: TextGenerationResponse): Usage {
   const usage = response.usage;
@@ -463,24 +324,7 @@ function coerceAssistantToolCallArguments(
   return message;
 }
 
-function errorMessageOf(
-  model: AnyModel,
-  reason: 'error' | 'aborted',
-  error: unknown,
-): AssistantMessage {
-  const message = error instanceof Error ? error.message : String(error);
-  return {
-    role: 'assistant',
-    content: [],
-    api: model.api,
-    provider: model.provider,
-    model: model.id,
-    usage: zeroUsage(),
-    stopReason: reason,
-    ...(reason === 'error' ? { errorMessage: message } : {}),
-    timestamp: Date.now(),
-  };
-}
+// errorMessageOf imported from ./modelsGatewayTypes
 
 function fallbackDiagnostic(event: ModelFallbackSwitchEvent): AssistantMessageDiagnostic {
   return {
@@ -588,183 +432,6 @@ function buildPayload(
     ref: { keyId: realKeyIdOf(ctx.model.provider), modelId: ctx.model.id },
     request,
     ...(fallbacks !== undefined && fallbacks.length > 0 ? { fallbacks: [...fallbacks] } : {}),
-  };
-}
-
-// Stream event emission (pi AssistantMessageEvent protocol).
-export const PI_STREAM_REPLACED_DIAGNOSTIC_TYPE = 'closure.stream-replaced';
-
-export interface StreamReplacementNotice {
-  readonly stage?: 'l1-same-model' | 'l2-tavern' | 'l3-fallback';
-  readonly reason?: string;
-  readonly attempt?: number;
-  readonly maxAttempts?: number;
-}
-
-interface StreamEmitter {
-  /** 生长中的 partial（pi 约定：provider 可持续变异同一对象，消费者同步拷贝）。 */
-  readonly partial: AssistantMessage;
-  emitStart(): void;
-  emitThinkingDelta(delta: string): void;
-  emitTextDelta(delta: string): void;
-  emitToolDelta(name: string | undefined, delta: string): void;
-  resetForStreamReplacement(notice?: StreamReplacementNotice): void;
-  finish(message: AssistantMessage): void;
-  fail(
-    reason: 'error' | 'aborted',
-    error: unknown,
-    diagnostics?: AssistantMessageDiagnostic[],
-    native?: AssistantMessage,
-  ): void;
-}
-
-export function createEmitter(out: AssistantMessageEventStream, model: AnyModel): StreamEmitter {
-  const partial: AssistantMessage = {
-    role: 'assistant',
-    content: [],
-    api: model.api,
-    provider: model.provider,
-    model: model.id,
-    usage: zeroUsage(),
-    stopReason: 'pending',
-    timestamp: Date.now(),
-  };
-  let started = false;
-  /** 当前开放块通道 → content index；通道切换时闭块（块结束事件可省略 content 由 done 权威）。 */
-  let openChannel: 'thinking' | 'text' | 'tool' | undefined;
-  let openIndex = -1;
-  const ensureStarted = () => {
-    if (!started) {
-      started = true;
-      out.push({ type: 'start', partial });
-    }
-  };
-  const openBlock = (channel: 'thinking' | 'text' | 'tool'): number => {
-    const index = partial.content.length;
-    if (channel === 'thinking') {
-      partial.content.push({ type: 'thinking', thinking: '' });
-      out.push({ type: 'thinking_start', contentIndex: index, partial });
-    } else if (channel === 'text') {
-      partial.content.push({ type: 'text', text: '' });
-      out.push({ type: 'text_start', contentIndex: index, partial });
-    } else {
-      // 工具参数流：id 在终帧权威（wire delta 不携带）；partial 阶段不可执行。
-      partial.content.push({ type: 'toolCall', id: '', name: '', arguments: {} });
-      out.push({ type: 'toolcall_start', contentIndex: index, partial });
-    }
-    openChannel = channel;
-    openIndex = index;
-    return index;
-  };
-  const closeOpenBlock = () => {
-    if (openChannel !== undefined) {
-      const block = partial.content[openIndex];
-      if (block.type === 'thinking') {
-        out.push({
-          type: 'thinking_end',
-          contentIndex: openIndex,
-          content: block.thinking,
-          partial,
-        });
-      } else if (block.type === 'text') {
-        out.push({ type: 'text_end', contentIndex: openIndex, content: block.text, partial });
-      } else {
-        out.push({ type: 'toolcall_end', contentIndex: openIndex, toolCall: block, partial });
-      }
-      openChannel = undefined;
-      openIndex = -1;
-    }
-  };
-  return {
-    partial,
-    emitStart: ensureStarted,
-    emitThinkingDelta(delta: string) {
-      ensureStarted();
-      if (openChannel !== 'thinking') {
-        closeOpenBlock();
-        openBlock('thinking');
-      }
-      const block = partial.content[openIndex] as ThinkingContent;
-      block.thinking += delta;
-      out.push({ type: 'thinking_delta', contentIndex: openIndex, delta, partial });
-    },
-    emitTextDelta(delta: string) {
-      ensureStarted();
-      if (openChannel !== 'text') {
-        closeOpenBlock();
-        openBlock('text');
-      }
-      const block = partial.content[openIndex] as TextContent;
-      block.text += delta;
-      out.push({ type: 'text_delta', contentIndex: openIndex, delta, partial });
-    },
-    emitToolDelta(name: string | undefined, delta: string) {
-      ensureStarted();
-      if (
-        openChannel !== 'tool' ||
-        (name !== undefined && (partial.content[openIndex] as ToolCall).name !== name)
-      ) {
-        closeOpenBlock();
-        openBlock('tool');
-        if (name !== undefined) (partial.content[openIndex] as ToolCall).name = name;
-      }
-      // 参数增量追加进 partial 的私有暂存（arguments 是 JsonObject，无法存字符串增量；
-      // 权威参数由终帧 toolCalls 提供，partial 仅活性信号）。
-      const block = partial.content[openIndex] as ToolCall & { __argsBuffer?: string };
-      block.__argsBuffer = (block.__argsBuffer ?? '') + delta;
-      out.push({ type: 'toolcall_delta', contentIndex: openIndex, delta, partial });
-    },
-    resetForStreamReplacement(notice?: StreamReplacementNotice) {
-      closeOpenBlock();
-      partial.content = [];
-      partial.stopReason = 'pending';
-      partial.timestamp = Date.now();
-      if (notice) {
-        partial.diagnostics = [
-          ...(partial.diagnostics ?? []),
-          {
-            type: PI_STREAM_REPLACED_DIAGNOSTIC_TYPE,
-            timestamp: partial.timestamp,
-            details: { ...notice },
-          },
-        ];
-      }
-      started = true;
-      out.push({ type: 'start', partial });
-    },
-    finish(message: AssistantMessage) {
-      ensureStarted();
-      closeOpenBlock();
-      out.push({
-        type: 'done',
-        reason:
-          message.stopReason === 'toolUse'
-            ? 'toolUse'
-            : message.stopReason === 'length'
-              ? 'length'
-              : 'stop',
-        message,
-      });
-    },
-    fail(
-      reason: 'error' | 'aborted',
-      error: unknown,
-      diagnostics?: AssistantMessageDiagnostic[],
-      native?: AssistantMessage,
-    ) {
-      ensureStarted();
-      const message =
-        native !== undefined
-          ? {
-              ...native,
-              stopReason: reason,
-              errorMessage: error instanceof Error ? error.message : String(error),
-            }
-          : errorMessageOf(model, reason, error);
-      if (diagnostics !== undefined && diagnostics.length > 0)
-        message.diagnostics = [...(message.diagnostics ?? []), ...diagnostics];
-      out.push({ type: 'error', reason, error: message });
-    },
   };
 }
 
@@ -1200,14 +867,16 @@ export function createGatewayModels(options: GatewayModelsOptions = {}): Gateway
                   native,
                 })
               : responseMode === 'json'
-                ? await handleGenerateText(
-                    payload,
-                    streamOptions?.signal,
-                    onFallback,
-                    native,
-                    tavernNotice,
-                  )
-                : await handleGenerateTextStream(
+                ? await (
+                    requireModelResolutionPort('handleGenerateText') as (
+                      ...args: unknown[]
+                    ) => Promise<TextGenerationResponse>
+                  )(payload, streamOptions?.signal, onFallback, native, tavernNotice)
+                : await (
+                    requireModelResolutionPort('handleGenerateTextStream') as (
+                      ...args: unknown[]
+                    ) => Promise<TextGenerationResponse>
+                  )(
                     payload,
                     streamOptions?.signal,
                     emitGatewayDelta,
@@ -1345,21 +1014,16 @@ export function createGatewayModels(options: GatewayModelsOptions = {}): Gateway
             native,
           })
         : responseMode === 'json'
-          ? await handleGenerateText(
-              payload,
-              streamOptions?.signal,
-              undefined,
-              native,
-              tavernNotice,
-            )
-          : await handleGenerateTextStream(
-              payload,
-              streamOptions?.signal,
-              onDelta,
-              undefined,
-              native,
-              tavernNotice,
-            );
+          ? await (
+              requireModelResolutionPort('handleGenerateText') as (
+                ...args: unknown[]
+              ) => Promise<TextGenerationResponse>
+            )(payload, streamOptions?.signal, undefined, native, tavernNotice)
+          : await (
+              requireModelResolutionPort('handleGenerateTextStream') as (
+                ...args: unknown[]
+              ) => Promise<TextGenerationResponse>
+            )(payload, streamOptions?.signal, onDelta, undefined, native, tavernNotice);
       const message = coerceAssistantToolCallArguments(
         nativeMessage ?? assistantMessageOf(model, response, streamOptions?.reasoning),
         payload.request.tools,

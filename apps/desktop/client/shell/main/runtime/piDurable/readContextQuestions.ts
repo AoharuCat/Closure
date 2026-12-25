@@ -27,7 +27,7 @@ import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import type { ReadContextProjectFacts } from '../../fs/readContextProjectFacts';
 import type { NativeLiveToolProducer } from './nativeOriginalRequestWitness';
 import { qualifyNativeAcceptedToolProducer } from './nativeOriginalRequestWitness';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
 import { buildManualCreatedFactsHash } from './nativeChapterReadHelpers';
 
 export const READ_QUESTION_KIND = 'closure.read-context-question';

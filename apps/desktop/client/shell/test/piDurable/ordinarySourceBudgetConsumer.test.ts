@@ -100,24 +100,26 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
   ),
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: route.baseUrl,
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('No real provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('No real provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: route.baseUrl,
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('No real provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('No real provider');
+    },
+  })),
+);
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
@@ -133,7 +135,6 @@ import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTo
 import { resolveTurnControlsToolManifest } from '../../main/runtime/piDurable/piBlobStore';
 import type { DiscussionClaimOrigin } from '../../main/runtime/piDurable/workbenchDiscussionPlans';
 import { WORKBENCH_DISCUSSION_READ_TOOLS } from '../../../../../../packages/shared-contracts/src/contracts/workbench-discussion';
-
 const hosts: ClosureDialogueHost[] = [],
   roots: string[] = [],
   aborts: AbortController[] = [];
@@ -243,7 +244,6 @@ it.each(scenarios)(
       durableMode: 'off',
       applicationEvidenceAdapters: [SHELL_EFFECT_EVIDENCE_ADAPTER],
     });
-
     let phase = 1,
       rootStep = 0,
       rootCalls = 0,

@@ -17,7 +17,6 @@ import type {
 import { modelConfigSchema, WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type { DocSummaryTarget } from '../../main/db/docSummaryNativeRoute';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-
 const captured = vi.hoisted(() => ({ runtime: undefined as ClosurePiDurableRuntime | undefined }));
 vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../main/runtime/piDurable/factory')>();
@@ -32,33 +31,36 @@ vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
     },
   };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => {
-    if (ref.keyId !== 'live-origin-key' || ref.modelId !== 'live-origin-model')
-      throw new Error('unconfigured fixture model');
-    return {
-      ...ref,
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => {
+      if (ref.keyId !== 'live-origin-key' || ref.modelId !== 'live-origin-model')
+        throw new Error('unconfigured fixture model');
+      return {
+        ...ref,
+        protocol: 'openai-compatible',
+        baseUrl: 'https://fixture.invalid/v1',
+        apiKey: 'synthetic',
+      };
+    },
+    resolveSummaryModel: () => ({
+      keyId: 'live-origin-key',
+      modelId: 'live-origin-model',
       protocol: 'openai-compatible',
       baseUrl: 'https://fixture.invalid/v1',
-      apiKey: 'synthetic',
-    };
-  },
-  resolveSummaryModel: () => ({
-    keyId: 'live-origin-key',
-    modelId: 'live-origin-model',
-    protocol: 'openai-compatible',
-    baseUrl: 'https://fixture.invalid/v1',
-    apiKey: 'offline-fixture',
-  }),
-  handleGenerateText: async () => {
-    throw new Error('unqualified real model dispatch');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('unqualified real model dispatch');
-  },
+      apiKey: 'offline-fixture',
+    }),
+    handleGenerateText: async () => {
+      throw new Error('unqualified real model dispatch');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('unqualified real model dispatch');
+    },
+  })),
+);
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -78,9 +80,7 @@ import { rmBestEffort } from './piDurableFixture';
 import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
 import * as modelConfig from '../../main/ipc/configIpc';
 import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-
 const root = mkdtempSync(join(tmpdir(), 'live-tool-origin-'));
-
 // hermetic 模型配置（10-17 依赖现代化）：native vision intake 的
 // readModelConfigFromDisk 默认读真实 ~/.orison/model——开发机存 safeStorage v10
 // 密钥时 Electron-as-Node 车道无 safeStorage，decrypt 抛 SecretDecryptionError

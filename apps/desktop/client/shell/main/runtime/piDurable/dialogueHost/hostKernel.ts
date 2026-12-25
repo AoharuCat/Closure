@@ -62,7 +62,7 @@ import type {
   ResearchActivityConversationEntry,
 } from '@closure/shared-contracts';
 import { loadProject } from '../../../sync';
-import { resolveModel } from '../../../ipc/modelGatewayIpc';
+import { resolveModel } from '../../modelGateway/modelResolution';
 import { readNativeForkPoint, readNativeBranchOrigin } from '../nativeBranchOrigin';
 import type { DocumentParseNativeOwnerRegistration } from '../../../research/documentParseService';
 import type { NativeOriginalRequestBookend } from '../nativeOriginalRequestBookend';

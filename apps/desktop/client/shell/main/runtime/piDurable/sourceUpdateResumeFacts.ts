@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { PiNativeOperationRef } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import {
   readNativeSourceUpdateInTx,
   SOURCE_UPDATE_CLAIM_KIND,
   SOURCE_UPDATE_RESULT_KIND,
-} from './sourceUpdateActions';
+} from './sourceUpdateKinds';
 
 export const SOURCE_UPDATE_RESUME_KIND = 'closure.source-update-resume';
 export const SOURCE_UPDATE_RESUME_RESULT_KIND = 'closure.source-update-resume-result';

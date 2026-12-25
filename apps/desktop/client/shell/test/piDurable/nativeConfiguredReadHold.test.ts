@@ -20,15 +20,17 @@ vi.mock('../../../../agent/src/runtime/chainNodeScope', () => ({
     chainNodeId: scope.current.nativeExecution.nodeId,
   }),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: Record<string, unknown>) => ({ ...ref, protocol: 'openai-compatible' }),
-  handleGenerateText: async () => {
-    throw new Error('real transport forbidden');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('real transport forbidden');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: Record<string, unknown>) => ({ ...ref, protocol: 'openai-compatible' }),
+    handleGenerateText: async () => {
+      throw new Error('real transport forbidden');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('real transport forbidden');
+    },
+  })),
+);
 vi.mock('../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
   encrypt: () => {
@@ -38,7 +40,9 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {

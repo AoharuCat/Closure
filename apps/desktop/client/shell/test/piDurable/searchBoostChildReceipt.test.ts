@@ -6,14 +6,16 @@ import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import type { PiNativeChildInput, PiNativeToolExecute } from '@closure/shared-contracts';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: vi.fn(() => {
-    throw new Error('raw live model forbidden');
-  }),
-  handleGenerateTextStream: vi.fn(() => {
-    throw new Error('raw live model forbidden');
-  }),
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: vi.fn(() => {
+      throw new Error('raw live model forbidden');
+    }),
+    handleGenerateTextStream: vi.fn(() => {
+      throw new Error('raw live model forbidden');
+    }),
+  })),
+);
 vi.mock('../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
   encrypt: () => {

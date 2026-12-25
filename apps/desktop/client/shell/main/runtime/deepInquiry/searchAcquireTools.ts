@@ -7,7 +7,7 @@ import { getProject } from '../../db/projectRepository';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import { assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
 import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
-import { ingestMaterial } from '../../ipc/toolHandlers/materialIngest';
+import { getDbRuntimePorts } from '../../core/dbRuntimePorts';
 import {
   mergeSearchHits,
   runWikiSiteSearches,
@@ -51,9 +51,7 @@ import {
   shouldAcceptWebHitForDeepFetch,
   type SearchFocusAnchors,
 } from './searchQueryFocus';
-
 export { extractFocusedSearchQueries };
-
 export interface InquiryWebSearchHit {
   readonly title: string;
   readonly url: string;
@@ -63,14 +61,12 @@ export interface InquiryWebSearchHit {
   readonly wikiTitle?: string;
   readonly sourceKind?: 'wiki' | 'web';
 }
-
 export interface InquiryWebSearchResult {
   readonly query: string;
   readonly queryVariants: readonly string[];
   readonly hits: readonly InquiryWebSearchHit[];
   readonly warnings: readonly string[];
 }
-
 export interface InquiryFetchedPage {
   readonly url: string;
   readonly finalUrl: string;
@@ -81,7 +77,6 @@ export interface InquiryFetchedPage {
   readonly fromCache: boolean;
   readonly via: string;
 }
-
 export interface DeepInquiryWebResearchResult {
   readonly query: string;
   readonly hits: readonly InquiryWebSearchHit[];
@@ -906,10 +901,15 @@ export async function acquireSourceToMaterials(input: {
         return 'local-project';
       }
     })();
-    const ingested = await ingestMaterial(
+    const ingestFn = getDbRuntimePorts().materialIngest?.ingestMaterial;
+    if (typeof ingestFn !== 'function')
+      throw new Error('core-port-unregistered:dbRuntimePorts.materialIngest.ingestMaterial');
+    const ingested = (await ingestFn(
       { scope: 'project', projectId, materialsRoot },
       sourceRelPath,
-    );
+    )) as Awaited<
+      ReturnType<typeof import('../../ipc/toolHandlers/materialIngest').ingestMaterial>
+    >;
     if (!ingested.ok) {
       return {
         ok: false,

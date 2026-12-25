@@ -20,7 +20,7 @@ import {
   runWithinProjectLock,
   withProjectLock,
 } from '../../fs/projectWriteLock';
-import { getGitRoot, isGitRepo, isProtectedGitRuntimePath } from '../../ipc/gitIpc';
+import { getGitRoot, isGitRepo, isProtectedGitRuntimePath } from '../../fs/gitOperations';
 import { assertNotDangerousExecutableFile, assertStrictlyInside } from '../../core/pathGuard';
 import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
 

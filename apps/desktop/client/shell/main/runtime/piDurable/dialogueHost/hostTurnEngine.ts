@@ -67,7 +67,7 @@ import {
   type PiNativeBridgeTurnInput,
   type PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
-import { resolveModel } from '../../../ipc/modelGatewayIpc';
+import { resolveModel } from '../../modelGateway/modelResolution';
 import {
   getCliProviderAdapter,
   qualifyCliExecution,
@@ -106,7 +106,7 @@ import {
   parseNativeOperationSnapshot,
   OPERATION_ORIGIN_REVISION,
 } from '../nativeOperation';
-import { nativeSourceHash } from '../nativeOperationTool';
+import { nativeSourceHash } from '../../../core/storeRuntimeCore';
 import {
   externalAuthorityMatches,
   externalAuthorityRowMatches,

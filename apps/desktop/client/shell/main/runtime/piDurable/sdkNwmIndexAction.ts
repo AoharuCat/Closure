@@ -17,7 +17,7 @@ import { captureSdkNwmProjectBasis } from '../../graphRag/nativeAuthorityBasis';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import type { ClosurePiDurableRuntime } from './factory';
 import { createNativeAuthorActionWriter } from './nativeAuthorActionWrite';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
 import { readQualifiedReadContextFacts as readReadContextProjectFacts } from './readQualifiedReadContextFacts';
 import type { RunBudgetPlanStore } from './runPlanStore';
 import {

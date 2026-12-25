@@ -37,14 +37,20 @@ vi.mock('../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
   readTaskModelSlots: () => undefined,
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: vi.fn(),
-  handleGenerateTextStream: vi.fn(),
-  resolveModel: vi.fn(() => ({ keyId: 'offline', modelId: 'gemini-2.5-pro', protocol: 'openai' })),
-  resolveDefaultNativeModelRef: () => ({ keyId: 'offline', modelId: 'gemini-2.5-pro' }),
-  enrichSlotAssignment: (a: unknown) => a,
-}));
-vi.mock('../../main/ipc/gitIpc', () => ({ createNode, initRepo, isGitRepo, statusCount }));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: vi.fn(),
+    handleGenerateTextStream: vi.fn(),
+    resolveModel: vi.fn(() => ({
+      keyId: 'offline',
+      modelId: 'gemini-2.5-pro',
+      protocol: 'openai',
+    })),
+    resolveDefaultNativeModelRef: () => ({ keyId: 'offline', modelId: 'gemini-2.5-pro' }),
+    enrichSlotAssignment: (a: unknown) => a,
+  })),
+);
+vi.mock('../../main/fs/gitOperations', () => ({ createNode, initRepo, isGitRepo, statusCount }));
 vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../main/runtime/piDurable/factory')>();
   type OpenArgs = Parameters<typeof actual.openClosurePiDurableRuntime>;

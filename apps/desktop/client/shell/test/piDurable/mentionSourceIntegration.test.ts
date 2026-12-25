@@ -111,16 +111,18 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', () => ({
   },
 }));
 vi.mock('../../main/ipc/codexLoginIpc', () => ({ registerCodexLoginIpc: () => undefined }));
-vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
-  ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
-  handleGenerateText: () => {
-    throw new Error('uncontrolled provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('uncontrolled provider');
-  },
-}));
-vi.mock('../../main/ipc/gitIpc', () => ({
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, async (original) => ({
+    ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
+    handleGenerateText: () => {
+      throw new Error('uncontrolled provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('uncontrolled provider');
+    },
+  })),
+);
+vi.mock('../../main/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -337,7 +339,7 @@ import {
   readModelConfigFromDisk,
   readTaskModelSlots,
 } from '../../main/ipc/configIpc';
-import { resolveModel } from '../../main/ipc/modelGatewayIpc';
+import { resolveModel } from '../../main/runtime/modelGateway/modelResolution';
 class Sender extends EventEmitter {
   mainFrame = {};
   isDestroyed() {
@@ -393,7 +395,6 @@ async function joinOwnedScenarioRuns(
   for (const pending of [...ownedScenarioRuns])
     await attempt('original scenario/native promise join', () => pending);
 }
-
 afterEach(async () => {
   const errors: unknown[] = [],
     closed: string[] = [];
@@ -463,7 +464,6 @@ afterEach(async () => {
   if (errors.length)
     throw new AggregateError(errors, 'TEST native mention normal close/restoration failures');
 });
-
 import {
   qualifyMentionEpisode,
   assertMentionSnapshotCurrent,

@@ -10,13 +10,11 @@ import type {
   PiNativeOperationRef,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-
 const LEADER_REF: ModelRef = { keyId: 'key_001', modelId: 'gemini-4-hydrogen-high' };
 const DIRECTOR_REF: ModelRef = { keyId: 'key_001', modelId: 'gemini-4-hydrogen-xhigh' };
 const REVIEWER_REF: ModelRef = { keyId: 'key_001', modelId: 'gemini-4-neon-high' };
 const HTTP_LEADER_REF: ModelRef = { keyId: 'http-key', modelId: 'http-leader' };
 const HTTP_DIRECTOR_REF: ModelRef = { keyId: 'http-key', modelId: 'http-director' };
-
 const resolverState = vi.hoisted(() => ({
   current: undefined as
     | ((
@@ -39,19 +37,21 @@ vi.mock('../../main/ipc/configIpc', () => ({
   },
 }));
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => {
-    if (!resolverState.current)
-      throw new Error(`unexpected resolveModel(${ref.keyId}/${ref.modelId})`);
-    return resolverState.current(ref);
-  },
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('offline fixture gateway required');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('offline fixture gateway required');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => {
+      if (!resolverState.current)
+        throw new Error(`unexpected resolveModel(${ref.keyId}/${ref.modelId})`);
+      return resolverState.current(ref);
+    },
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error('offline fixture gateway required');
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error('offline fixture gateway required');
+    },
+  })),
+);
 
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';

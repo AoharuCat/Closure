@@ -36,7 +36,7 @@ import {
   MATERIAL_MAX_FILE_BYTES,
   materialIdFor,
   normalizeMaterialRelPath,
-} from '../../ipc/toolHandlers/materialIngest';
+} from '../../core/materialPaths';
 import {
   createTranscriptRevision,
   mediaDigest,
@@ -45,7 +45,6 @@ import {
 } from './transcriptEvidence';
 import { runMediaWorker, type MediaExecutables } from './mediaProcess';
 import { defaultMediaExecutables } from './mediaDependencies';
-
 const probeSchema = z.object({
   streams: z
     .array(
@@ -103,7 +102,6 @@ export async function cancelMaterialMediaOperations(
     if (result.status === 'rejected' && String(result.reason).includes('tree-stop-failed'))
       throw result.reason;
 }
-
 /** Bound by the main process to a registered project and its original dialogue/research parent. */
 export class LocalMediaRuntime {
   private readonly controller = new AbortController();
@@ -124,7 +122,6 @@ export class LocalMediaRuntime {
     this.materialsRoot = path.join(binding.projectPath, 'materials');
     assertWithinProject(binding.projectPath, this.materialsRoot);
   }
-
   private operation<T>(
     limits: MediaLimits,
     signal: AbortSignal | undefined,
@@ -164,7 +161,6 @@ export class LocalMediaRuntime {
       .catch(() => {});
     return promise;
   }
-
   private directory(materialId: string, revisionId: string): string {
     if (!/^mat-[0-9a-f]{12}$/.test(materialId) || !/^sha256:[0-9a-f]{64}$/.test(revisionId))
       throw new Error('invalid-media-identity');
@@ -172,7 +168,6 @@ export class LocalMediaRuntime {
     assertWithinProject(this.materialsRoot, dir);
     return dir;
   }
-
   private async worker<T>(
     directory: string,
     request: Record<string, unknown>,
@@ -187,7 +182,6 @@ export class LocalMediaRuntime {
       deadlineMs: context.remaining(),
     });
   }
-
   /** Input has ALREADY been authorized/imported into this project's materials directory. */
   importLocalVideo(
     relativePath: string,
@@ -463,7 +457,6 @@ export class LocalMediaRuntime {
       ),
     );
   }
-
   /** Cold consumers use the exact view selected by the existing material row, never newest-file guessing. */
   readMaterialView(material: Material): {
     source: MediaSourceRevision;
@@ -500,7 +493,6 @@ export class LocalMediaRuntime {
       throw new Error('media-view-source-mismatch');
     return view;
   }
-
   observe(
     source: MediaSourceRevision,
     input: {
@@ -697,3 +689,11 @@ async function hashFile(file: string, maxBytes: number, signal: AbortSignal): Pr
   }
   return 'sha256:' + hash.digest('hex');
 }
+import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+registerDbRuntimePorts({
+  localMediaRuntime: {
+    LocalMediaRuntimeCtor: LocalMediaRuntime as never,
+    createLocalMediaRuntime: ((...args: unknown[]) =>
+      new LocalMediaRuntime(...(args as ConstructorParameters<typeof LocalMediaRuntime>))) as never,
+  },
+});

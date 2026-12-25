@@ -5,10 +5,8 @@ import { createMcpHandler, fromJsonSchema, McpServer } from '@modelcontextprotoc
 import { hostHeaderValidation, originValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { coerceToolArgumentsByJsonSchema } from '@closure/shared-contracts/agent-tools';
 import { getLogger } from '../../logger';
-import {
-  isAcpHumanWaitYieldAbortError,
-  type AntigravityAcpNativeDispatch,
-} from './antigravityAcpTurn';
+import { isAcpHumanWaitYieldAbortError } from './antigravityAcpTurnHelpers';
+import type { AntigravityAcpNativeDispatch } from './antigravityAcpTurn';
 import {
   buildBoundedAcpMcpToolContent,
   formatAcpToolMetadataForModel,

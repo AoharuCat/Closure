@@ -32,18 +32,20 @@ vi.mock('../../main/ipc/configIpc', () => ({
   decrypt: (v: string) => v,
 }));
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('unexpected HTTP in zombie host recovery test');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected HTTP in zombie host recovery test');
-  },
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-  }),
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('unexpected HTTP in zombie host recovery test');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected HTTP in zombie host recovery test');
+    },
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+    }),
+  })),
+);
 
 vi.mock('../../main/fs/sourceObserver', () => ({
   sourceLifecycleReadPort: {},

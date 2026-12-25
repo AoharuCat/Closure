@@ -10,7 +10,7 @@ import {
   type CliProtocol,
 } from '@closure/shared-contracts';
 import { resolveClosureConfigDir } from '../../bootstrap/closureUserDirs';
-import { getProductionAgyBridgeConsentStore } from '../../ipc/agyBridge';
+import { getProductionAgyBridgeConsentStore } from '../../core/agyBridgeConsentStore';
 import {
   readAgySettingsFromDisk,
   resolveAgyBridgeConsentState,

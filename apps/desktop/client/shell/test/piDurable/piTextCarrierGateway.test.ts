@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import type { ModelConfig } from '@closure/shared-contracts';
 import { setGenerationUsageSink } from '@closure/model-protocols';
 

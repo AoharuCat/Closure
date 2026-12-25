@@ -10,7 +10,7 @@ import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { getProject, getProjectById } from '../db/projectRepository';
 import type { SdkNwmApplication } from '../graphRag/application';
 import { SdkNwmApplicationError } from '../graphRag/configuration';
-import { getSenderWatchedProjectAssociation } from './projectIpc';
+import { getSenderWatchedProjectAssociation } from '../core/watchedProjectRegistry';
 import { normalizeProjectKey } from '../core/pathGuard';
 import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { canonicalDocumentUrl as documentUrl } from './rendererDocumentUrl';

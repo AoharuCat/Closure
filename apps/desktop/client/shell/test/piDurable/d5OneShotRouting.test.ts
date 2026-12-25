@@ -18,10 +18,16 @@ vi.mock('electron', () => ({ ipcMain: { handle } }));
 vi.mock('../../main/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: senderProject }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({ resolveModel: vi.fn() }));
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: senderProject,
+}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: vi.fn(),
+  })),
+);
 
-import { resolveModel } from '../../main/ipc/modelGatewayIpc';
+import { resolveModel } from '../../main/runtime/modelGateway/modelResolution';
 import {
   __setNativeRoutingPortsForTest,
   deriveOneShotRequestId,

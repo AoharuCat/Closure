@@ -1,16 +1,18 @@
 // Pure capture/parser fixture: configured model reads are bounded mocks. No provider/App/filesystem execution.
 import { expect, it, vi } from 'vitest';
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => ({
-    keyId: 'owned',
-    modelId: 'bounded',
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => ({
+      keyId: 'owned',
+      modelId: 'bounded',
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+  })),
+);
 import {
   captureNativeAuthorOperation,
   parseNativeConfiguredRole,

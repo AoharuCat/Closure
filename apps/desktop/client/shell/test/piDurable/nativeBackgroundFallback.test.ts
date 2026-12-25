@@ -17,17 +17,19 @@ import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/provide
 import { rmBestEffort } from './piDurableFixture';
 import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => {
-    throw new Error('fixture must resolve only its declared models');
-  },
-  handleGenerateText: () => {
-    throw new Error('unscripted HTTP transport');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unscripted HTTP transport');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => {
+      throw new Error('fixture must resolve only its declared models');
+    },
+    handleGenerateText: () => {
+      throw new Error('unscripted HTTP transport');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unscripted HTTP transport');
+    },
+  })),
+);
 const roots: string[] = [];
 const hosts: ClosureDialogueHost[] = [];
 const registrations: Array<() => void> = [];

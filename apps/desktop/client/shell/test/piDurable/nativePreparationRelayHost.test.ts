@@ -18,22 +18,24 @@ const config = vi.hoisted(() => ({
 vi.mock('../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [], visionModel: config.vision }),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef): ResolvedModel => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'https://unused.invalid',
-    apiKey: 'fixture-only',
-    capability: 'text',
-    vision: config.modelVision[ref.modelId],
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected physical network');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected physical network');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef): ResolvedModel => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'https://unused.invalid',
+      apiKey: 'fixture-only',
+      capability: 'text',
+      vision: config.modelVision[ref.modelId],
+    }),
+    handleGenerateText: () => {
+      throw new Error('unexpected physical network');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected physical network');
+    },
+  })),
+);
 vi.mock('../../main/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));

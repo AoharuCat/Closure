@@ -30,7 +30,7 @@ import {
   LeafAuthorityRefusedError,
   LeafDispatchRefusedError,
   newDecisionId,
-} from '../runtime/piDurable';
+} from '../core/piDurableLeafErrors';
 import type { ClosurePiAuthority, PiGatewayServices } from '../runtime/piDurable';
 import { defineExtension, defineTool } from '@earendil-works/pi-durable';
 import type { Extension, ToolExecutionApi, ToolRegistration } from '@earendil-works/pi-durable';

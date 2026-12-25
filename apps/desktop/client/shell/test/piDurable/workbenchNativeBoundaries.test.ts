@@ -19,17 +19,19 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
-  resolveModel: () => {
-    throw new Error('fixture must inject model');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+    resolveModel: () => {
+      throw new Error('fixture must inject model');
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -208,7 +210,6 @@ it.each(['natural-final', 'parallel-tools', 'model-result-tools'] as const)(
   },
   30_000,
 );
-
 async function waitCurrent(call: GatewayDispatchCall, waiting: ReturnType<typeof barrier>) {
   const signal = call.signal;
   if (!signal) throw new Error('native request has no cancellation signal');
@@ -425,7 +426,6 @@ it('targets a grandchild Stop exactly and repairs only failed parent notificatio
       .messages,
   ).toEqual([]);
 }, 30_000);
-
 it('reopens an in-flight SQLite crash image with exact intake evidence and uncertain effects, without automatic provider/effect replay', async () => {
   const entered = barrier(),
     release = barrier();

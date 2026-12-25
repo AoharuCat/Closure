@@ -29,24 +29,26 @@ vi.mock('../../main/ipc/configIpc', async () => {
   const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
   return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://offline.invalid',
-    apiKey: 'fixture',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('uncontrolled provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('uncontrolled provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://offline.invalid',
+      apiKey: 'fixture',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('uncontrolled provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('uncontrolled provider');
+    },
+  })),
+);
 const physical = vi.hoisted(() => ({
   dispatch: undefined as
     | ((
@@ -109,7 +111,6 @@ afterEach(async () => {
   __clearGatewayServicesForTest();
   closeDb();
 });
-
 it.each(['complete', 'incomplete-first'] as const)(
   'ordinary production chapter saves before derived publication with original discussion carrier: %s',
   async (scenario) => {
@@ -644,7 +645,6 @@ it.each(['complete', 'incomplete-first'] as const)(
   },
   480_000,
 );
-
 it('summary writer requalifies after source await', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'summary-guard-'));
   roots.push(root);

@@ -4,7 +4,7 @@ import { projectNativeEnhancedRequest, projectNativeEnhancedLcm } from '../nativ
 import { readNativeEnhancedGoalState } from '../nativeEnhancedGoalStore';
 import { ATLAS_SYNC_RECIPE_REVISION } from '../nativeAtlasSyncReview';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { installAtlasNativeHost } from '../../../atlas/nativeActions';
+import { installAtlasNativeHost } from '../atlasHostProxy';
 import type { AtlasAgentToolContext } from '../../../atlas/agentActions';
 import { runConfiguredAtlasChild } from '@closure/desktop-agent';
 import { stableStringify } from '@closure/shared-contracts/atlas';
@@ -24,7 +24,7 @@ import {
   atlasStepKeys,
   atlasStepSchema,
   isAtlasBootstrapOperationInput,
-} from '../../../atlas/agentOperationProof';
+} from '../atlasHostProxy';
 import {
   type AtlasStoredOuterRow,
   readAtlasOuterProducer,
@@ -36,8 +36,8 @@ import {
   classifyAtlasOperationResultInTx,
   readAtlasSealedRefusalInTx,
   sealAtlasAdmissionRefusal,
-} from '../../../atlas/agentOperationRecords';
-import { readAtlasPriorUnknownDeliveryInTx } from '../../../atlas/agentOperationRecords';
+} from '../atlasHostProxy';
+import { readAtlasPriorUnknownDeliveryInTx } from '../atlasHostProxy';
 import type { ImageOperationCaller } from '../../../imageStudio/imageOperation';
 import type { JsonValue } from '@earendil-works/chord/json';
 import { assertPlanTurnCurrent, currentChatgptPlanTurn } from '../chatgptPlanNative';

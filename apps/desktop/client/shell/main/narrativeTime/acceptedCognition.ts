@@ -23,9 +23,9 @@ import { decodeOptionalEpistemicMeta } from '../db/worldPatchEpistemicCodec';
 import { qualifySource } from '../fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import { readQualifiedReadContextFacts } from '../runtime/piDurable/readQualifiedReadContextFacts';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import type { ActualTimeRead, AcceptedPatchTimeWork } from './acceptedPatchTimes';
-import { atlasSourceRef } from '../atlas/qualification';
+import { atlasSourceRef } from '../atlas/sourceRefLeaf';
 
 export interface AcceptedCognitionFact {
   episodeId: string;

@@ -12,21 +12,22 @@ import type {
   TextGenerationResponse,
 } from '@closure/shared-contracts';
 import { z } from '../../../../agent/node_modules/zod';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'https://finite-author.invalid',
-    apiKey: 'synthetic',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unowned provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unowned provider forbidden');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'https://finite-author.invalid',
+      apiKey: 'synthetic',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unowned provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unowned provider forbidden');
+    },
+  })),
+);
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (original) => {
   const actual = await original<typeof import('../../../../agent/src/nodes/chapter-chain')>();
   const loops = actual.CHAPTER_CHAIN_LOOPS.slice(0, 1);
@@ -79,7 +80,6 @@ import {
   PRE_WRITE_STYLE_MARKDOWN_PATH,
   withPreWriteReadyProtagonist,
 } from './preWriteReadyFixture';
-
 const parentModel = { keyId: 'finite-normal-author', modelId: 'parent' };
 const planModel = { keyId: 'finite-normal-plan', modelId: 'plan' };
 const directorModel = { keyId: 'finite-normal-director', modelId: 'director' };

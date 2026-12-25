@@ -6,9 +6,9 @@ import {
   derivedRelPathFor,
   materialIdFor,
   MATERIAL_MAX_FILE_BYTES,
-} from '../../ipc/toolHandlers/materialIngest';
+} from '../../core/materialPaths';
 import { hashSourceFileBytes, materialFailureBackoffIdentity } from '../../db/materialIndexer';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import {
   materialProjectionMatches,
@@ -233,3 +233,13 @@ export function assertLocalFailureProjection(
       throw new Error('global-material-local-outcome-projection-changed');
   }
 }
+
+import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+registerDbRuntimePorts({
+  globalMaterialLocalOutcome: {
+    assertLocalFailureSource: assertLocalFailureSource as never,
+    isKnownLocalFailureReason: isKnownLocalFailureReason as never,
+    localFailureProjection: localFailureProjection as never,
+    observeLocalMaterialSource: observeLocalMaterialSource as never,
+  },
+});

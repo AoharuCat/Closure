@@ -12,32 +12,36 @@ import {
 import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { captureNativeOperationForAuthor } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
-
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例；本文件
 // 恒经 createGatewayModels({ gatewayDispatch }) 注入脚本响应，真 gateway 派发在
 // D2 fixture 中不可达——mock 掉整模块，保持 piDurable 测试族零 electron 依赖的
 // 既有纪律（先例：agentIpcBgLane.test.ts 的同形 mock）。
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('d2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('d2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing');
-  },
-  resolveModel: () => ({
-    keyId: 'd2-fixture-key',
-    modelId: 'd2-fixture-model',
-    protocol: 'openai-compatible',
-    capability: 'text',
-  }),
-  resolveSummaryModel: () => ({
-    keyId: 'd2-fixture-key',
-    modelId: 'd2-fixture-model',
-    protocol: 'openai-compatible',
-    capability: 'text',
-  }),
-}));
-
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error(
+        'd2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error(
+        'd2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    resolveModel: () => ({
+      keyId: 'd2-fixture-key',
+      modelId: 'd2-fixture-model',
+      protocol: 'openai-compatible',
+      capability: 'text',
+    }),
+    resolveSummaryModel: () => ({
+      keyId: 'd2-fixture-key',
+      modelId: 'd2-fixture-model',
+      protocol: 'openai-compatible',
+      capability: 'text',
+    }),
+  })),
+);
 import type {
   PiNativeToolCall,
   PiNativeToolSpec,
@@ -50,7 +54,6 @@ import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueH
 import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
-
 // ── MR-3 D2 fixture leaf：dialogue/event lanes（V-matrix 投影面）──
 //
 // 经 openClosureDialogueHost({ resolveExternalModel: finiteHttpModelResolver([{ keyId: MODEL_KEY_ID, modelId: MODEL_ID }]), gateway: createGatewayModels({ gatewayDispatch }) })
@@ -68,13 +71,10 @@ import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGat
 // ② 预中止 signal：原缺陷 = idle 会话上 conversation.abort() 是 no-op，submit
 //    照跑整轮。已由 executeTurn 提交前 abort 短路（零 dispatch）修复。详 leaf
 //    报告与本轮 delivery §4 复验。
-
 const MODEL_KEY_ID = 'd2-fixture-key';
 const MODEL_ID = 'd2-fixture-model';
 const MODEL_USAGE = { promptTokens: 12, completionTokens: 6, totalTokens: 18 } as const;
-
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 type DispatchHandler = (call: GatewayDispatchCall) => Promise<TextGenerationResponse>;
 
 /** 逐调用脚本化 gateway 派发；越界派发（脚本耗尽）显式失败。 */

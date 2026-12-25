@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import type { ModelRef, ResolvedModel } from '@closure/shared-contracts';
-import { resolveModel } from '../../main/ipc/modelGatewayIpc';
+import { resolveModel } from '../../main/runtime/modelGateway/modelResolution';
 import type { Conversation } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord/context';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -48,30 +48,33 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: () => {
-    if (!state.model) throw new Error('No model configured for deterministic action');
-    return {
-      keyId: 'owned',
-      modelId: state.configDrift ? 'changed' : 'bounded',
-      protocol: state.sameConfig === 'protocol' ? 'anthropic' : 'openai-compatible',
-      baseUrl: state.sameConfig === 'endpoint' ? 'http://changed.invalid' : 'http://owned.invalid',
-      ...(state.sameConfig === 'defaults' ? { defaultTemperature: 0.7 } : {}),
-      apiKey: 'offline',
-      capability: 'text',
-      ...state.effective,
-    };
-  },
-  handleGenerateText: () => {
-    throw new Error('no provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('no provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: () => {
+      if (!state.model) throw new Error('No model configured for deterministic action');
+      return {
+        keyId: 'owned',
+        modelId: state.configDrift ? 'changed' : 'bounded',
+        protocol: state.sameConfig === 'protocol' ? 'anthropic' : 'openai-compatible',
+        baseUrl:
+          state.sameConfig === 'endpoint' ? 'http://changed.invalid' : 'http://owned.invalid',
+        ...(state.sameConfig === 'defaults' ? { defaultTemperature: 0.7 } : {}),
+        apiKey: 'offline',
+        capability: 'text',
+        ...state.effective,
+      };
+    },
+    handleGenerateText: () => {
+      throw new Error('no provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('no provider');
+    },
+  })),
+);
 vi.mock('../../main/runtime/piDurable/nativeAuthorActionWrite', async (original) => {
   const module =
     await original<typeof import('../../main/runtime/piDurable/nativeAuthorActionWrite')>();
@@ -147,7 +150,6 @@ import {
 } from '../../main/runtime/piDurable/sourceUpdateRead';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-
 const hosts: ClosureDialogueHost[] = [],
   allowed: string[] = [];
 afterEach(async () => {
@@ -342,7 +344,6 @@ async function prepareWorld(
 function native(root: string) {
   return new Database(path.join(root, '.closure/runtime/pi-durable.sqlite'), { readonly: true });
 }
-
 vi.mock('../../main/runtime/piDurable/factory', async (original) => {
   const module = await original<typeof import('../../main/runtime/piDurable/factory')>();
   return {
@@ -407,7 +408,6 @@ vi.mock('../../main/runtime/piDurable/factory', async (original) => {
     },
   };
 });
-
 async function interrupted(
   actionId: string,
   fault: 'none' | 'usage' | 'receipt' = 'none',

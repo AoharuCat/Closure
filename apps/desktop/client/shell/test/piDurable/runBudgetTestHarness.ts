@@ -1,4 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import '../../main/ipc/modelGatewayIpc';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { expect } from 'vitest';

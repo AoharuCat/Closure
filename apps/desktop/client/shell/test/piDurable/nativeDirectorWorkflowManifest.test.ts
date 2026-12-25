@@ -16,19 +16,21 @@ import { z } from '../../../../agent/node_modules/zod';
 const fixture = vi.hoisted(() => ({
   protocol: 'openai-compatible' as 'openai-compatible' | CliProtocol,
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: fixture.protocol,
-    cliExecutable: 'owned-no-process-director',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unqualified HTTP');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unqualified HTTP');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: fixture.protocol,
+      cliExecutable: 'owned-no-process-director',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unqualified HTTP');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unqualified HTTP');
+    },
+  })),
+);
 vi.mock('../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
   encrypt: () => {
@@ -38,7 +40,9 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 vi.mock('../../main/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));

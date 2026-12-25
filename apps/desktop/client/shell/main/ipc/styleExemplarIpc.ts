@@ -49,7 +49,7 @@ import {
   resolveProjectEffectiveRatingTrack,
 } from '../core/showcaseExecutionPolicy';
 import { findIntersectingBlockRange, mapChaptersToBlockRanges } from '../core/materialParagraphMap';
-import { splitParagraphBlocks, type MaterialParagraphBlock } from './toolHandlers/materialIngest';
+import { splitParagraphBlocks, type MaterialParagraphBlock } from '../core/materialPaths';
 import { confirmProjectWritingStyleSync } from './toolHandlers/styleConfirmationSync';
 
 export const STYLE_EXEMPLARS_LOAD_CHANNEL = 'style-exemplars:load' as const;

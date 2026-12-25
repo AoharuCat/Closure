@@ -12,7 +12,7 @@ import { getWorldSubject, latestPublishedWorldGeneration } from '../db/worldStat
 import { observeSourceLive } from '../fs/sourceObserver';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
 import type { ReadContextProjectFacts } from '../fs/readContextProjectFacts';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import {
   CharacterGraphBudgetExceeded,
   CharacterGraphUnavailable,

@@ -1,5 +1,4 @@
-// Real main IPC/watch association, workflow, SQLite gate/action binding and fs writers.
-// Only physical model replies, unused watchers/indexers and checkpoint Git effects are bounded fixtures.
+// Real main IPC/watch/SQLite/fs; only model replies, unused watchers/indexers & Git are fixtures.
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -131,26 +130,28 @@ vi.mock('../../main/ipc/configIpc', () => ({
     ],
   }),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
-  ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible' as const,
-    baseUrl: 'http://offline.invalid',
-    apiKey: 'fixture',
-    capability: 'text' as const,
-  }),
-  handleGenerateText: () => {
-    throw new Error('uncontrolled provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('uncontrolled provider');
-  },
-}));
-vi.mock('../../main/ipc/gitIpc', () => ({
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, async (original) => ({
+    ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'http://offline.invalid',
+      apiKey: 'fixture',
+      capability: 'text' as const,
+    }),
+    handleGenerateText: () => {
+      throw new Error('uncontrolled provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('uncontrolled provider');
+    },
+  })),
+);
+vi.mock('../../main/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -376,7 +377,6 @@ afterEach(async () => {
   __clearGatewayServicesForTest();
   closeDb();
 });
-
 import { readChapterSourceChecked } from '../../main/db/chapterChunkIndexer';
 import { queryArcHandler } from '../../main/ipc/toolHandlers/arcLedgerHandlers';
 import {

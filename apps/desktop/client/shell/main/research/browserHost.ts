@@ -23,7 +23,11 @@ import {
   recordResearchImageObservation,
   submitResearchMediaCandidate,
 } from './researchMediaAnalysis';
-import { captureResearchToolParentForProject } from '../runtime/piDurable/dialogueHostRegistry';
+import type { captureResearchToolParentForProject as CaptureResearchToolParentFn } from '../runtime/piDurable/dialogueHostRegistry';
+import { captureResearchToolParentForProject as captureResearchToolParentViaPort } from '../core/nativeDialoguePorts';
+const captureResearchToolParentForProject = ((
+  ...args: Parameters<typeof CaptureResearchToolParentFn>
+) => captureResearchToolParentViaPort(...args)) as typeof CaptureResearchToolParentFn;
 import { BrowserResearchRuntime } from './browser/runtime';
 import { registerBrowserToolHandlers } from './browser/toolHandlers';
 import { readBrowserArtifact, RegisteredBrowserSnapshotRegistry } from './browserSnapshotRegistry';

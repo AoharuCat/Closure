@@ -2,9 +2,10 @@ import type { PiNativeOperationOneShotInput, SdkNwmViewBinding } from '@closure/
 import type { NarrativeReadScope } from '../../db/narrativeReadQualification';
 import { publishedVectorIntegrationOwner } from '../../db/vectorIntegration';
 import type { SdkNwmProject } from '../../graphRag/application';
-import { createSdkNwmHostCallbacks } from '../../graphRag/hostCallbacks';
+import type { createSdkNwmHostCallbacks as CreateSdkNwmHostCallbacksFn } from '../../graphRag/hostCallbacks';
+import { getPiDurableHostPorts } from '../../core/piDurableHostPorts';
 import type { SdkNwmOperationAuthority } from '../../graphRag/runtime';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import {
   withNativeRemoteEmbeddingAdmission,
   type NativeRemoteEmbeddingAdmission,
@@ -114,7 +115,13 @@ export function createSdkNwmNativeAuthority(input: {
         const callbackSignal = AbortSignal.any([signal, call.signal]);
         callbackSignal.throwIfAborted();
         if (model) {
-          const callbacks = createSdkNwmHostCallbacks({
+          const createCallbacks = getPiDurableHostPorts().sdkNwmHostCallbacks
+            ?.createSdkNwmHostCallbacks as typeof CreateSdkNwmHostCallbacksFn | undefined;
+          if (typeof createCallbacks !== 'function')
+            throw new Error(
+              'core-port-unregistered:piDurableHostPorts.sdkNwmHostCallbacks.createSdkNwmHostCallbacks',
+            );
+          const callbacks = createCallbacks({
             model,
             embedding: {
               provider: physical.owner.provider,

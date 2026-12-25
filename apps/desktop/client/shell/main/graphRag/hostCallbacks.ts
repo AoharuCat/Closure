@@ -6,6 +6,7 @@ import type { VectorEmbeddingProvider } from '../db/vectorIntegration';
 import type { EmbeddingRequestContext } from '../model/localEmbedding/types';
 import type { RetrievalQuerySession } from '../db/retrievalQuerySession';
 import { validateVector } from '../db/vectorStore';
+import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
 import { runRoutedNativeOperationOneShot } from '../runtime/piDurable/nativeOneShotRouting';
 import type { SdkNwmOperationAuthority } from './runtime';
 
@@ -87,3 +88,7 @@ export function createSdkNwmHostCallbacks(options: SdkNwmHostCallbackOptions): C
     };
   };
 }
+
+registerPiDurableHostPorts({
+  sdkNwmHostCallbacks: { createSdkNwmHostCallbacks: createSdkNwmHostCallbacks as never },
+});

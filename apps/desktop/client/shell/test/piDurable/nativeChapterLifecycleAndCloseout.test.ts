@@ -1,6 +1,7 @@
 // Consolidated M3a (nativeChapterCancelCloseout, nativeChapterCancelledOwner,
 // nativeChapterCheckpoint, nativeChapterResumableCloseout, nativeChapterSourceReceipt): zero mocks.
 import { createHash } from 'node:crypto';
+import '../../main/ipc/modelGatewayIpc';
 import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,7 +47,6 @@ import {
   type NativeChapterSourceReceipt,
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
-
 describe('nativeChapterCancelCloseout', () => {
   const cleanup: Array<() => Promise<void>> = [];
   afterEach(async () => {

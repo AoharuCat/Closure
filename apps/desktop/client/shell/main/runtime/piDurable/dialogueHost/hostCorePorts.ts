@@ -13,14 +13,14 @@ import { bindNativeEnhancedBudget } from '../nativeEnhancedBudget';
 import { readModelConfigFromDisk } from '../../../ipc/configIpc';
 import { readNativeEnhancedGoalState } from '../nativeEnhancedGoalStore';
 import { consumeNativeEnhancedAttempt } from '../nativeEnhancedAttempts';
-import { AtlasReadWork } from '../../../atlas/nativeRead';
+import { AtlasReadWork } from '../atlasHostProxy';
 import {
   ATLAS_SYNC_RECIPE_REVISION,
   captureAtlasSyncProducerInTx,
   captureNativeAtlasSyncRecipe,
 } from '../nativeAtlasSyncReview';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { ATLAS_STEP_REVISION } from '../../../atlas/agentOperationProof';
+import { ATLAS_STEP_REVISION } from '../atlasHostProxy';
 import {
   ARC_RECIPE_REVISION,
   captureNativeArcRecipe,
@@ -105,7 +105,7 @@ import type {
   PiNativeBridgeTurnInput,
 } from '@closure/shared-contracts';
 import { piNativeUserContentSchema, textGenerationRequestSchema } from '@closure/shared-contracts';
-import { resolveModel } from '../../../ipc/modelGatewayIpc';
+import { resolveModel } from '../../modelGateway/modelResolution';
 import { reportedModelIdentityOf } from '../providerIdentity';
 import { readNativeForkPoint } from '../nativeBranchOrigin';
 import { isCliProtocol } from '@closure/shared-contracts';
@@ -147,7 +147,7 @@ import {
 } from '../nativeOperation';
 import { readTurnControls, stagePendingPiBlobs } from '../piBlobStore';
 import { readNativeOrdinarySource } from '../nativeOrdinarySource';
-import { nativeSourceHash } from '../nativeOperationTool';
+import { nativeSourceHash } from '../../../core/storeRuntimeCore';
 import { createNativeChapterSourceValidator } from '../../nativeChapterSourceReceipt';
 import { canonicalJsonHash } from '../../../core/storeRuntimeCore';
 import { isNeverAdmittedOperationMap } from '../nativeEmptyOperationMap';

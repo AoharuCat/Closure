@@ -26,25 +26,27 @@ vi.mock('node:os', async (original) => {
   const mock = { ...actual, homedir: () => fixture.home };
   return { ...mock, default: mock };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => ({
-    keyId: 'fixture-key',
-    modelId: 'fixture-model',
-    protocol: fixture.protocol,
-    cliExecutable: 'owned-no-process-fixture',
-    configuredMaxOutputTokens: fixture.cap,
-  }),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  ModelResolutionError: class ModelResolutionError extends Error {},
-  handleGenerateText: () => {
-    throw new Error('raw HTTP is not authorized in this fixture');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('raw HTTP is not authorized in this fixture');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => ({
+      keyId: 'fixture-key',
+      modelId: 'fixture-model',
+      protocol: fixture.protocol,
+      cliExecutable: 'owned-no-process-fixture',
+      configuredMaxOutputTokens: fixture.cap,
+    }),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    ModelResolutionError: class ModelResolutionError extends Error {},
+    handleGenerateText: () => {
+      throw new Error('raw HTTP is not authorized in this fixture');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('raw HTTP is not authorized in this fixture');
+    },
+  })),
+);
 vi.mock('../../main/ipc/craftDistillNotify', () => ({
   sendCraftDistillProgress: (event: unknown) => {
     fixture.progress.push(event);

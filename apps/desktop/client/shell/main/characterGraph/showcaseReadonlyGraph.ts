@@ -13,7 +13,7 @@ import {
   ShowcaseSandboxReadonlyError,
 } from '../core/showcaseExecutionPolicy';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import { projectReadContextFacts } from '../fs/readContextProjectFacts';
 import {
   assertGraphContextLocator,

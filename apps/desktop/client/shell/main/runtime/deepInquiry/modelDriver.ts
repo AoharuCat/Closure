@@ -34,7 +34,7 @@ import {
 } from '../../ipc/circuitBreaker';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { runWithModelRetryObserver } from '../../model/modelRetryContext';
-import { resolveModel } from '../../ipc/modelGatewayIpc';
+import { resolveModel } from '../modelGateway/modelResolution';
 import type { runRoutedNativeOneShot } from '../piDurable/nativeOneShotRouting';
 import { computeDynamicLeaseRequestAmount } from '../piDurable/runBudget';
 import {

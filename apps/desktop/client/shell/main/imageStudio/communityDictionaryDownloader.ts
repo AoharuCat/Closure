@@ -41,7 +41,7 @@ import {
   issueTransientFileGrant,
   type TransientFileGrant,
 } from '../core/pathGuard';
-import { isSensitiveImportSource } from '../ipc/projectFileIpc';
+import { isSensitiveImportSource } from '../security/linuxSensitiveImportPaths';
 import { isRestrictedAdultRelativePath } from '../core/restrictedBlockSanitizer';
 import { assertPublicHttpUrl } from '../research/netGuard';
 import {

@@ -16,11 +16,10 @@ import { createNode as createNodeImpl, isGitRepo, statusCount as statusCountImpl
 import { projectWriteKey } from '../fs/projectWriteLock';
 import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
 import { notifyUI, subscribeToolEventsInternal } from '../core/toolNotify';
+import { registerProjectBackupFlusher } from '../core/backupHooks';
 import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 import { readCachedRawProjectYamlWithSha, subscribeProjectSaved } from '../sync';
-
 /* ── 参数面（design §1.2：V1 无 UI 配置，硬编码合理默认；配置需求 dogfood 后议）── */
-
 /**
  * 防抖窗 = 2 分钟（1–5 分钟量级带中点）：commit 成本全树重哈希亚秒级、写作流无感；
  * 窗内突发（编辑器 1.5s autosave 连发 / 一章链 3–5 次 saveProject）合并为一次节点，
@@ -769,3 +768,4 @@ export function stopBackupSchedulerForTest(): void {
   }
   wired = false;
 }
+registerProjectBackupFlusher(flushProjectBackupNow);

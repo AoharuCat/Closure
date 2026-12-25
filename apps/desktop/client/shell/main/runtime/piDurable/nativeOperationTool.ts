@@ -49,7 +49,7 @@ import {
   readAtlasLink,
   readAtlasOuterRow,
   readAtlasSealedRefusalInTx,
-} from '../../atlas/agentOperationRecords';
+} from './atlasHostProxy';
 async function settleAtlasOperationErrorFromActualState(
   input: { adapter: BetterSqliteAdapter; services: PiGatewayServices },
   producer: NativeToolProducer,
@@ -101,31 +101,22 @@ async function settleAtlasOperationErrorFromActualState(
   });
 }
 
-export const NATIVE_TOOL_PRODUCER_REVISION = 'closure.native-tool-producer';
-export const NATIVE_PROFILE_AUTO_ORIGIN = 'native-author-profile-auto';
-export interface NativeToolProducer {
-  readonly version: 1;
-  readonly operation: PiNativeOperationRef;
-  readonly role: string;
-  readonly conversationId: string;
-  readonly requestId: string;
-  readonly invocationKey: string;
-  readonly toolId: string;
-  readonly paramsHash: string;
-  readonly manifestRevision: string;
-  readonly toolOccurrence?: PiNativeLiveToolOccurrence;
-  readonly rootToolOccurrence?: PiNativeLiveToolOccurrence;
-  readonly toolTaskId?: number;
-  readonly generationTaskId?: number;
-  readonly submissionId?: number;
-  readonly lineage: readonly PiNativeOperationRef[];
-  readonly params: Json;
-  readonly profileAutoSource?: Json;
-  /** Exact durable purpose-specific claim, only readonly chapter reader may carry it. */
-  readonly discussionSource?: Json;
-  /** Exact main-owned action claim; never a model tool capability. */
-  readonly sourceUpdateSource?: Json;
-}
+import {
+  NATIVE_PROFILE_AUTO_ORIGIN,
+  NATIVE_TOOL_PRODUCER_REVISION,
+  nativeProfileAutoOperand,
+  nativeToolSessionId,
+  parseNativeToolProducer,
+  type NativeToolProducer,
+} from './nativeProducerConstants';
+export {
+  NATIVE_PROFILE_AUTO_ORIGIN,
+  NATIVE_TOOL_PRODUCER_REVISION,
+  nativeProfileAutoOperand,
+  nativeToolSessionId,
+  parseNativeToolProducer,
+  type NativeToolProducer,
+};
 type SourceMutation = ReturnType<typeof nativeChapterSourceMutationSchema.parse>;
 const mentionSha = z.string().regex(/^[a-f0-9]{64}$/);
 const nonEmptyStr = z.string().min(1);
@@ -285,72 +276,6 @@ export function withCurrentNativeToolSourceGuard<T>(read: () => T): T {
   const live = occurrenceScope.getStore();
   const guarded = live && activeSourceReads.get(live);
   return guarded ? guarded(read) : read();
-}
-export function parseNativeToolProducer(text: unknown): NativeToolProducer {
-  const value = JSON.parse(typeof text === 'string' ? text : '') as unknown;
-  if (!isPlainObject(value) || value.version !== 1 || !isPlainObject(value.operation))
-    throw new Error('native-operation-tool-producer-corrupt');
-  const operation = value.operation;
-  if (
-    !['projectPath', 'sessionId', 'originalRequestId'].every(
-      (key) => typeof operation[key] === 'string' && operation[key],
-    ) ||
-    ![
-      'role',
-      'conversationId',
-      'requestId',
-      'invocationKey',
-      'toolId',
-      'paramsHash',
-      'manifestRevision',
-    ].every((key) => typeof value[key] === 'string' && value[key]) ||
-    !Array.isArray(value.lineage) ||
-    !value.lineage.length ||
-    value.lineage.length > 64 ||
-    value.lineage.some(
-      (ref) =>
-        !isPlainObject(ref) ||
-        !['projectPath', 'sessionId', 'originalRequestId'].every(
-          (key) => typeof ref[key] === 'string' && ref[key],
-        ),
-    )
-  )
-    throw new Error('native-operation-tool-producer-corrupt');
-  return value as unknown as NativeToolProducer;
-}
-export const nativeToolSessionId = (producer: NativeToolProducer) =>
-  `native-operation-tool:${producer.conversationId}:${producer.requestId}:${producer.role}:${producer.toolId}:${producer.invocationKey}`;
-export function nativeProfileAutoOperand(
-  producer: NativeToolProducer,
-): PiNativeAuthorProfileAutoOperand {
-  const value = producer.params;
-  const target = isPlainObject(value) && isPlainObject(value.target) ? value.target : undefined;
-  if (
-    producer.role !== 'author-profile-auto' ||
-    producer.toolId !== 'author_profile_update' ||
-    !isPlainObject(producer.profileAutoSource) ||
-    !isPlainObject(value) ||
-    value.version !== 1 ||
-    typeof value.note !== 'string' ||
-    !value.note.trim() ||
-    value.note.length > 4000 ||
-    !Number.isSafeInteger(value.atMs) ||
-    Number(value.atMs) <= 0 ||
-    Number(value.atMs) > 8640000000000000 ||
-    !target ||
-    Object.keys(target).length !== 6 ||
-    ![
-      'homePath',
-      'profilePath',
-      'registryPath',
-      'realHomePath',
-      'realOrisonPath',
-      'realRegistryPath',
-    ].every((key) => typeof target[key] === 'string' && target[key]) ||
-    producer.paramsHash !== nativeSourceHash(value)
-  )
-    throw new Error('native-profile-auto-operand-corrupt');
-  return value as unknown as PiNativeAuthorProfileAutoOperand;
 }
 export function assertNativeOperationToolsSettledInTx(
   tx: BetterSqliteTransactionContext,

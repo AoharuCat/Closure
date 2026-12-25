@@ -14,23 +14,23 @@ import {
 } from '../../main/runtime/piDurable/nativeOperation';
 import { setGenerationUsageSink, type GenerationCallRecord } from '@closure/model-protocols';
 import { isRetryableAssistantError, retryAssistantCall } from '@earendil-works/pi-ai/utils/retry';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (selected: { keyId: string; modelId: string }) => ({
-    ...selected,
-    protocol: 'openai-chatgpt',
-    baseUrl: '',
-    apiKey: '',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('ordinary API fallback forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('ordinary API fallback forbidden');
-  },
-}));
-
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (selected: { keyId: string; modelId: string }) => ({
+      ...selected,
+      protocol: 'openai-chatgpt',
+      baseUrl: '',
+      apiKey: '',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('ordinary API fallback forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('ordinary API fallback forbidden');
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

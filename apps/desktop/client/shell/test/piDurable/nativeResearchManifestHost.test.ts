@@ -15,7 +15,6 @@ import type {
   ResearchBrief,
   VerificationVerdict,
 } from '@closure/shared-contracts';
-
 const physicalTarget = vi.hoisted(() => ({
   protocol: 'openai-compatible' as 'openai-compatible' | 'anthropic-compatible',
   baseUrl: 'https://physical.invalid/v1',
@@ -27,24 +26,25 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    ...physicalTarget,
-    apiKey: 'synthetic-not-a-real-key',
-    capability: 'text',
-    limits: { contextWindow: 32768, maxOutputTokens: 4096 },
-  }),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
-}));
-
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      ...physicalTarget,
+      apiKey: 'synthetic-not-a-real-key',
+      capability: 'text',
+      limits: { contextWindow: 32768, maxOutputTokens: 4096 },
+    }),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+  })),
+);
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { registry } from '../../../../agent/src/tool/registry';
 import { buildAmmoText, fetchAmmoViaTools } from '../../../../agent/src/nodes/research-verifier';

@@ -14,7 +14,7 @@ import {
   resolveProjectEffectiveRatingTrack,
 } from '../core/showcaseExecutionPolicy';
 import { resolveConservativeArtifactRatingScope } from '../ipc/dualTrackShellHelpers';
-import { derivedRelPathFor, materialIdFor } from '../ipc/toolHandlers/materialIngest';
+import { derivedRelPathFor, materialIdFor } from '../core/materialPaths';
 import {
   BrowserSnapshotStore,
   type BrowserSnapshotRegistration,

@@ -15,17 +15,19 @@ import {
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => {
-    throw new Error('finite resolver required');
-  },
-  handleGenerateText: () => {
-    throw new Error('real provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('real provider forbidden');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => {
+      throw new Error('finite resolver required');
+    },
+    handleGenerateText: () => {
+      throw new Error('real provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('real provider forbidden');
+    },
+  })),
+);
 const ref = { keyId: 'finite-result-route', modelId: 'finite-http' };
 const projects: string[] = [];
 const hosts: ClosureDialogueHost[] = [];

@@ -29,10 +29,10 @@ import {
 } from '@closure/shared-contracts';
 import { readNativeEnhancedGoalState, nativeEnhancedGoalId } from '../nativeEnhancedGoalStore';
 import { consumeNativeEnhancedAttempt } from '../nativeEnhancedAttempts';
-import { AtlasReadWork } from '../../../atlas/nativeRead';
-import { qualifyAtlasSyncSource } from '../../../atlas/syncReview';
+import { AtlasReadWork } from '../atlasHostProxy';
+import { qualifyAtlasSyncSource } from '../atlasHostProxy';
 import { atlasSyncMeteredTx, resolveAtlasSyncProposalInTx } from '../nativeAtlasSyncReview';
-import { installAtlasNativeHost } from '../../../atlas/nativeActions';
+import { installAtlasNativeHost } from '../atlasHostProxy';
 import type { AcceptedPublicationReader } from '../../../narrativeTime/acceptedPatchTimes';
 import { readPromiseAuthorDocument } from '../../../foreshadow/promiseAuthorTarget';
 import { isAsyncFunction } from 'node:util/types';
@@ -90,7 +90,7 @@ import {
 import { resolveEpisodeMetaForChapter, readChapterSource } from '../../../db/chapterChunkIndexer';
 import { readNativeConsumedFile } from '../../../fs/nativeConsumedFiles';
 import { latestWorldGeneration } from '../../../db/worldStateRepository';
-import { writeWorldEventsHandler } from '../../../ipc/toolHandlers/worldStateHandlers';
+import { getPiDurableHostPorts } from '../../../core/piDurableHostPorts';
 import {
   type DiscussionExecutionBudget,
   createWorkbenchDiscussionPlans,
@@ -109,7 +109,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { assertProjectRestoreAdmissionOpen } from '../../../fs/projectWriteLock';
 import type { EntryId, ConversationId, Conversation } from '@earendil-works/pi-durable';
-import { resolveModel } from '../../../ipc/modelGatewayIpc';
+import { resolveModel } from '../../modelGateway/modelResolution';
 import { resolveModelForProject } from '../../modelGateway/localOnlyPolicy';
 import {
   type NativeOriginalRequestBookend,
@@ -187,7 +187,6 @@ import {
 import type { HostKernel } from './hostKernel';
 import type { HostEnhancedAndChapterSupport } from './hostEnhancedAndChapterSupport';
 import type { HostToolsAndProjection } from './hostToolsAndProjection';
-
 export function readWorkbenchDiscussionMaterials(
   tx: BetterSqliteTransactionContext,
   scope: { projectPath: string; workId: string; callerSessionId: string; now: () => number },
@@ -206,7 +205,6 @@ export function readWorkbenchDiscussionMaterials(
     return { ref: structuredClone(ref), title: r.title, body: r.body, sha256 };
   });
 }
-
 export function createHostWorkflowSupport(deps: {
   kernel: HostKernel;
   enhanced: HostEnhancedAndChapterSupport;
@@ -259,7 +257,6 @@ export function createHostWorkflowSupport(deps: {
   } = deps.enhanced;
   const { assertDocumentOwnerCurrent, documentWorkIdentity } = deps.tools;
   // ── 端口实现 ──
-
   const forkNativeSession = async (
     input: PiNativeSessionForkInput,
     targetKind: 'session' | 'child',
@@ -407,7 +404,6 @@ export function createHostWorkflowSupport(deps: {
       if (targetClaimed) activeNativeForkTargets.delete(input.targetSessionId);
     }
   };
-
   const assertDiscussionBudgetReadyInTx = (
     _host: ProjectHostState,
     tx: BetterSqliteTransactionContext,
@@ -734,7 +730,6 @@ export function createHostWorkflowSupport(deps: {
         },
         options.resolveExternalModel ?? resolveModel,
       );
-
   const readSourceUpdateAxisCompletions: NativeAxisCompletionPorts['readNativeSourceUpdateAxisCompletions'] =
     async (input, captureFinalRead) => {
       assertProject(input.operation.projectPath);
@@ -1424,12 +1419,17 @@ export function createHostWorkflowSupport(deps: {
         });
       },
       execute: async (occurrence) => {
-        const result = await writeWorldEventsHandler({
+        const writeWorldEvents = getPiDurableHostPorts().worldEventsWrite?.writeWorldEventsHandler;
+        if (typeof writeWorldEvents !== 'function')
+          throw new Error(
+            'core-port-unregistered:piDurableHostPorts.worldEventsWrite.writeWorldEventsHandler',
+          );
+        const result = (await writeWorldEvents({
           params: producer.params as Record<string, unknown>,
           projectDir: projectPath,
           sessionId: operation.sessionId,
           abort: new AbortController().signal,
-        });
+        })) as { output?: string; metadata?: Record<string, unknown> };
         const mutation = result.metadata?.nativeChapterSourceMutation;
         if (
           result.metadata?.ok !== true ||

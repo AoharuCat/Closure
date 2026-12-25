@@ -9,7 +9,6 @@ import type {
   PiNativeTurnEvent,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-
 const observed = vi.hoisted(() => ({
   artifacts: {} as Record<string, unknown>,
   cli: false,
@@ -107,15 +106,17 @@ vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
     }),
   };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: import('@closure/shared-contracts').ModelRef) => resolveFinite(ref),
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('offline fixture gateway required');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('offline fixture gateway required');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: import('@closure/shared-contracts').ModelRef) => resolveFinite(ref),
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error('offline fixture gateway required');
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error('offline fixture gateway required');
+    },
+  })),
+);
 import { z } from '../../../../agent/node_modules/zod';
 import { createWorkflowRuntime, registry, setTaskSlotResolver } from '@closure/desktop-agent';
 import { WRITER_READONLY_TOOL_IDS } from '../../../../agent/src/nodes/writer-node';
@@ -134,7 +135,6 @@ import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/provide
 import { NATIVE_TOOL_PRODUCER_REVISION } from '../../main/runtime/piDurable/nativeOperationTool';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
-
 const MODEL = { keyId: 'native-tool-consumer-fixture', modelId: 'scripted' };
 const PRELUDE_MODEL = { keyId: 'native-tool-consumer-plan', modelId: 'finite-plan-review' };
 const hosts: ClosureDialogueHost[] = [];

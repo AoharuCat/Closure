@@ -31,12 +31,8 @@ import {
   type AtlasBindingRead,
 } from './bindingTargets';
 
-export const atlasSourceRef = (ref: SourceRef): AuthorityRef => ({
-  authority: 'closure:source-lifecycle',
-  id: ref.domain + ':' + ref.sourceId,
-  ...(ref.revision === undefined ? {} : { revision: ref.revision }),
-  payload: cloneJson(ref),
-});
+import { atlasSourceRef } from './sourceRefLeaf';
+export { atlasSourceRef };
 const result = (status: Qualification['status'], code?: string): Qualification => ({
   status,
   sourceVersions: [],

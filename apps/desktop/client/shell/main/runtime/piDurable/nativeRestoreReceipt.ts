@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import { openClosurePiStorage } from './storage';
 import type {
   GitRestoreInput,
@@ -381,3 +381,6 @@ export async function persistNativeRestorePhase(
     await storage.storage.close(BACKGROUND_CONTEXT);
   }
 }
+
+import { registerWriteLockNativeHooks } from '../../core/writeLockHooks';
+registerWriteLockNativeHooks({ assertNoPendingNativeRestore });

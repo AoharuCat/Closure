@@ -4,7 +4,7 @@ import {
   type WorkbenchChildRoundTarget,
 } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import { qualifyNativeOriginalAnswer } from './nativeOriginalRequestWitness';
 import { readRunBudgetFromBindingJson } from './runBudget';
 export const workbenchChildRoundRequestId = (actionId: string) =>

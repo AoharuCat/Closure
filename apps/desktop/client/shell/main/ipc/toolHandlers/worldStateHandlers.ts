@@ -13,11 +13,9 @@ import {
   cognitionTimeWithinReadBound,
   NarrativeReadScope,
 } from '../../db/narrativeReadQualification';
-import { GraphWorkBudget, CHARACTER_GRAPH_LIMITS } from '../../characterGraph/context';
-import {
-  readAcceptedPatchTimes,
-  type ActualTimeRead,
-} from '../../narrativeTime/acceptedPatchTimes';
+import { readQualifiedActualWorld } from '../../characterGraph/qualifiedActualWorldRead';
+export { readQualifiedActualWorld };
+import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
 import { qualifySource } from '../../fs/sourceObserver';
 import {
   assertSourceUpdateAnnotationPublication,
@@ -255,225 +253,6 @@ function formatStateOutput(
 
 function qualificationNote(value: Awaited<ReturnType<typeof readQualifiedWorld>>): string {
   return `\n\n_范围: T≤${value.at}；${value.domain}；来源闭包${value.completeness === 'qualified-sources' ? '已核对' : '不完整，有来源被排除'}；未做语义核实。_`;
-}
-
-/** Actual time stays in its registered domain. The accepted publisher reopens
- * the original patch/span receipts; legacy storyTime never orders these states. */
-export async function readQualifiedActualWorld(
-  ctx: Parameters<ToolHandler>[0],
-  scope: NarrativeReadScope,
-  input: { subjectIds?: string[]; attrs?: string[]; axis?: WorldPatchInput['axis']; type?: string },
-  supplied?: { work: GraphWorkBudget; actualTime: ActualTimeRead; maxPatches: number },
-) {
-  if (scope.context.t.kind !== 'actual-ordinal-bound' || !ctx.validateReadContext)
-    throw new Error('actual-world-native-context-required');
-  const time = scope.context.t;
-  const work = supplied?.work ?? new GraphWorkBudget(CHARACTER_GRAPH_LIMITS.maxWork, ctx.abort);
-  await scope.prepareEntries();
-  // Reuse the held native publisher, not a fabricated tool occurrence or model root.
-  const actual =
-    supplied?.actualTime ??
-    (await (async () => {
-      const { ensureDialogueHost } = await import('../../runtime/piDurable/dialogueHostRegistry');
-      const native = await ensureDialogueHost(ctx.projectDir);
-      await ctx.validateReadContext!();
-      return readAcceptedPatchTimes({
-        scope,
-        work,
-        readAcceptedPublication: native.readAtlasSourceUpdatePublication.bind(native),
-        assertOriginal: async () => {
-          await ctx.validateReadContext!();
-          await scope.revalidate();
-          scope.assertSourcesCurrent();
-        },
-      });
-    })());
-  const qualified = await readQualifiedWorld(scope.projectId, ctx, {
-    scope,
-    actualTime: actual,
-    subjectIds: input.subjectIds,
-    attrs: input.attrs,
-    axis: input.axis,
-    type: input.type,
-    maxPatches: supplied?.maxPatches ?? DEFAULT_WORLD_READ_MAX_PATCHES,
-    allowPartial: true,
-    captureProjection: true,
-  });
-  const subjects = work.read(() => listWorldSubjects(scope.projectId));
-  const assertions: NarrativeAssertion[] = [],
-    gaps: string[] = [];
-  const pov = scope.context.pov;
-  for (const patch of qualified.patches) {
-    work.charge('visitedNodes');
-    const when = actual.times.find((row) => row.patchId === patch.id);
-    const publication = when && actual.publications.get(when.witness.episodeId);
-    const annotation = publication?.sourceAnnotations?.find(
-      (row) => row.id === when?.witness.annotationId,
-    );
-    const subject = subjects.find((row) => row.id === patch.subjectId);
-    if (!when || !publication || !annotation || !subject) {
-      gaps.push(`actual-assertion-unavailable:${patch.id}`);
-      continue;
-    }
-    const source = await qualifySource({
-      projectPath: ctx.projectDir,
-      ref: annotation.source.sourceRef,
-      signal: ctx.abort,
-    });
-    if (
-      source.status !== 'current' ||
-      (await scope.qualifyAcceptedSpan(annotation.source, source)) === undefined
-    ) {
-      gaps.push(`assertion-span-unavailable:${patch.id}`);
-      continue;
-    }
-    const generation = work.read(() =>
-      latestPublishedWorldGeneration(scope.projectId, publication.episodeId),
-    );
-    if (!generation || generation.generation !== publication.generation)
-      throw new Error('actual-world-generation-changed');
-    const assertion = narrativeAssertionFromPublication({
-      subject,
-      patch,
-      annotation,
-      generation: publication.generation,
-      recipeId: canonicalJsonHash(JSON.parse(JSON.stringify(generation.recipe))),
-    });
-    if (!assertion) {
-      gaps.push(`assertion-domain-unavailable:${patch.id}`);
-      continue;
-    }
-    if (pov.kind === 'character') {
-      const claimId = `claim:${canonicalJsonHash(JSON.parse(JSON.stringify({ subjectId: patch.subjectId, path: patch.path, value: patch.value })))}`;
-      const admitted =
-        assertion.domain === 'character-belief' &&
-        assertion.perspectiveSubjectId === pov.subjectId &&
-        [...scope.coveredEntries.values()].some((entry) =>
-          entry.basis.supportingFacts.some(
-            (fact) =>
-              fact.characterSubjectId === pov.subjectId &&
-              fact.claimId === claimId &&
-              fact.publication.sourceId === publication.episodeId &&
-              fact.publication.revision === `${publication.generation}:published`,
-          ),
-        );
-      if (!admitted) {
-        gaps.push(`character-acquisition-unavailable:${patch.id}`);
-        continue;
-      }
-    }
-    assertions.push(assertion);
-  }
-  const known = assertions.filter(
-    (row) => row.domain !== 'unknown' && row.domain !== 'author-plan',
-  );
-  const projected = projectNarrativeState(known, time);
-  const evidenceOnly = [
-    ...projected.evidenceOnly,
-    ...assertions.filter((row) => row.domain === 'unknown' || row.domain === 'author-plan'),
-  ];
-  const selectedCards = new Set(
-    subjects
-      .filter((subject) => input.subjectIds?.includes(subject.id))
-      .map((subject) => subject.sourceCardId),
-  );
-  const knowledge: Array<Record<string, unknown>> = [];
-  for (const publication of actual.publications.values())
-    for (const annotation of publication.sourceAnnotations ?? []) {
-      work.charge('visitedNodes');
-      const cognition = annotation.cognition;
-      if (
-        !cognition ||
-        (input.subjectIds?.length &&
-          !input.subjectIds.includes(cognition.claim.subjectId) &&
-          !selectedCards.has(cognition.characterSubjectId))
-      )
-        continue;
-      const admittedSpan = async (span: typeof annotation.source) => {
-        const source = await qualifySource({
-          projectPath: ctx.projectDir,
-          ref: span.sourceRef,
-          signal: ctx.abort,
-        });
-        return (
-          source.status === 'current' &&
-          (await scope.qualifyAcceptedSpan(span, source)) !== undefined
-        );
-      };
-      const qualifyMoment = async (moment: typeof cognition.acquisition) => {
-        if (!moment) return { status: 'unrecorded' as const };
-        if (!moment.time) return { status: 'time-unrecorded' as const };
-        if (
-          !cognitionTimeWithinReadBound(time, moment.time) ||
-          !(await admittedSpan(moment.source)) ||
-          !(await admittedSpan(moment.time.source))
-        )
-          return { status: 'not-qualified' as const };
-        return { status: 'qualified' as const, source: moment.source, time: moment.time };
-      };
-      if (!(await admittedSpan(annotation.source))) continue;
-      const acquisition = await qualifyMoment(cognition.acquisition),
-        disclosure = await qualifyMoment(cognition.disclosure);
-      if (pov.kind === 'reader' && disclosure.status !== 'qualified') continue;
-      if (
-        pov.kind === 'character' &&
-        (pov.cardId !== cognition.characterSubjectId ||
-          acquisition.status !== 'qualified' ||
-          disclosure.status !== 'qualified')
-      )
-        continue;
-      knowledge.push({
-        characterCardId: cognition.characterSubjectId,
-        claim: cognition.claim,
-        acquisition,
-        readerDisclosure: disclosure,
-        evidence: annotation.source,
-        interpretation: 'recorded-claim-not-objective-truth',
-      });
-    }
-  if (actual.gap) gaps.push('actual-time-source-gap');
-  if (evidenceOnly.length) gaps.push('assertion-time-or-domain-unknown');
-  const narrativeState = {
-    time,
-    fields: projected.fields,
-    evidenceOnly,
-    knowledge,
-    knowledgeRule: '人物获知、误信与读者已见分别保留；未记录不等于不知道。',
-    gaps,
-  };
-  const sourceProjection = nativeChapterWorldSource(readWorldSourceProjection(scope.projectId));
-  if (
-    !qualified.sourceProjection ||
-    nativeChapterWorldSource(qualified.sourceProjection).valueSha256 !==
-      sourceProjection.valueSha256
-  )
-    throw new Error('actual-world-source-projection-changed');
-  await scope.revalidate();
-  actual.assertCurrent();
-  const assertDelivery = () => {
-    // The accepted-time guard already checks this exact scope's sources.
-    actual.assertSourcesCurrent();
-    if (
-      nativeChapterWorldSource(readWorldSourceProjection(scope.projectId)).valueSha256 !==
-      sourceProjection.valueSha256
-    )
-      throw new Error('actual-world-source-projection-changed');
-  };
-  // No await separates actual.assertCurrent (which includes the source scope)
-  // from this projection check. Callers retain assertDelivery after their awaits.
-  if (
-    nativeChapterWorldSource(readWorldSourceProjection(scope.projectId)).valueSha256 !==
-    sourceProjection.valueSha256
-  )
-    throw new Error('actual-world-source-projection-changed');
-  return {
-    time,
-    narrativeState,
-    assertions,
-    qualified,
-    sourceProjection,
-    assertCurrent: assertDelivery,
-  };
 }
 
 async function readActualWorld(
@@ -3410,3 +3189,7 @@ export async function requestWorldAmendmentViaFocusedRepair(
 
 if (typeof setFocusedWorldAmendmentBridge === 'function')
   setFocusedWorldAmendmentBridge((req) => requestWorldAmendmentViaFocusedRepair(req));
+
+registerPiDurableHostPorts({
+  worldEventsWrite: { writeWorldEventsHandler: writeWorldEventsHandler as never },
+});

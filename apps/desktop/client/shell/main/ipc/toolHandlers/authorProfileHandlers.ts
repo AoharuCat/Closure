@@ -17,97 +17,19 @@ import { withProjectLock } from '../../fs/projectWriteLock';
 import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { nativeAuthorProfileSourceMutation } from '../../runtime/nativeChapterSourceReceipt';
 
-/**
- * Entry 文本：`## YYYY-MM-DD HH:mm\n<note>\n`（本地时间，分钟粒度——同分钟多条是合法的）。
- */
-export function formatAuthorProfileEntry(note: string, at: Date = new Date()): string {
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
-  return `## ${stamp}\n${note}\n`;
-}
-
-/**
- * 读档案当前内容（result-object，mirror readSettingMdFile CR-08-16-110）：`ok:true` 且
- * `content` 缺省 = 文件不存在（合法空起步）；`ok:false` = 文件存在但读不了（EACCES/EISDIR）
- * ——调用方不可把读不了当不存在。
- */
-type ReadAuthorProfileResult = { ok: true; content?: string } | { ok: false; reason: string };
-function readAuthorProfileFile(filePath: string): ReadAuthorProfileResult {
-  try {
-    if (!existsSync(filePath)) return { ok: true };
-    return { ok: true, content: readFileSync(filePath, 'utf-8') };
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    getLogger().warn({ err: reason, filePath }, '[author_profile] profile read failed');
-    return { ok: false, reason };
-  }
-}
-
-/**
- * 现档案尾部末 1 条 entry（最后一个 `## ` 段；无任何 entry 形态内容则空串）——suggest 档
- * envelope 的 before 面与 after 预览的上下文。
- */
-export function extractLastEntry(content: string): string {
-  if (!content) return '';
-  const idx = content.lastIndexOf('\n## ');
-  if (idx >= 0) return content.slice(idx + 1).trim();
-  // 无换行引导的 `## `：唯一 entry 恰在文件头。
-  return content.trim().startsWith('## ') ? content.trim() : '';
-}
-
-/** Entry 间分隔（保证 entry 间至少一个空行，至多两个——纯排版，无语义）。 */
-function entrySeparator(previous: string): string {
-  if (previous.length === 0) return '';
-  return previous.endsWith('\n') ? '\n' : '\n\n';
-}
+import {
+  appendAuthorProfileNote,
+  entrySeparator,
+  extractLastEntry,
+  formatAuthorProfileEntry,
+  readAuthorProfileFile,
+} from '../../fs/authorProfileStore';
+export { appendAuthorProfileNote, extractLastEntry, formatAuthorProfileEntry };
 
 /** 追加后尾部预览（suggest 档 after 面）：before entry + 新 entry（display-only，非载荷）。 */
 function previewTail(lastEntry: string, newEntry: string): string {
   const trimmedNew = newEntry.trim();
   return lastEntry ? `${lastEntry}\n\n${trimmedNew}` : trimmedNew;
-}
-
-/**
- * Persist core（native auto leaf 与 author Apply 共用）：mkdir → 读当前 → 追加 dated entry（缺文件 = 合法空起步
- * 首条创建）。appendFileSync 真·追加——绝不重写既有内容（防覆盖作者手改）。永不 throw
- * （失败返 `{ok:false, reason}`）。
- */
-export function appendAuthorProfileNote(
-  note: string,
-  at: Date = new Date(),
-  beforeWrite?: () => void,
-): { ok: true; filePath: string } | { ok: false; reason: string; effectUncertain?: true } {
-  const trimmed = sanitizeProfileNoteLines(note.trim());
-  if (!trimmed || trimmed.length > 4000)
-    return { ok: false, reason: 'note 必须是 1–4000 字符的观察笔记' };
-
-  const filePath = getAuthorProfilePath();
-  let attempted = false;
-  try {
-    mkdirSync(path.dirname(filePath), { recursive: true });
-    const entry = formatAuthorProfileEntry(trimmed, at);
-    if (!existsSync(filePath)) {
-      beforeWrite?.();
-      attempted = true;
-      atomicWriteFileSync(filePath, entry, 'utf-8');
-      return { ok: true, filePath };
-    }
-    const read = readAuthorProfileFile(filePath);
-    if (!read.ok) {
-      return {
-        ok: false,
-        reason: `无法读取当前档案（${read.reason}）——请检查文件权限，或确认它是常规文件`,
-      };
-    }
-    beforeWrite?.();
-    attempted = true;
-    appendFileSync(filePath, `${entrySeparator(read.content ?? '')}${entry}`, 'utf-8');
-    return { ok: true, filePath };
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    getLogger().warn({ err: reason, filePath }, '[author_profile] append failed');
-    return { ok: false, reason, ...(attempted ? { effectUncertain: true as const } : {}) };
-  }
 }
 
 /**

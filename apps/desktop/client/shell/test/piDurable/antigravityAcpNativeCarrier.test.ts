@@ -25,7 +25,6 @@ import type {
   PiNativeTurnInput,
   ResolvedModel,
 } from '@closure/shared-contracts';
-
 const externalBoundaries = vi.hoisted(() => ({
   vectorOpen: vi.fn(() => {
     throw new Error('unexpected vector operation');
@@ -37,23 +36,24 @@ const externalBoundaries = vi.hoisted(() => ({
 vi.mock('../../main/db/sqliteVecVectorStore', () => ({
   SqliteVecVectorStore: { open: externalBoundaries.vectorOpen },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('ACP native fixture forbids HTTP dispatch');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('ACP native fixture forbids HTTP dispatch');
-  },
-  resolveModel: () => {
-    throw new Error('ACP native fixture injects model resolution');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('ACP native fixture forbids HTTP dispatch');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('ACP native fixture forbids HTTP dispatch');
+    },
+    resolveModel: () => {
+      throw new Error('ACP native fixture injects model resolution');
+    },
+  })),
+);
 vi.mock('../../main/ipc/toolExecution', () => ({
   handleToolExecute: () => {
     throw new Error('ACP native fixture forbids the legacy executor');
   },
 }));
-
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

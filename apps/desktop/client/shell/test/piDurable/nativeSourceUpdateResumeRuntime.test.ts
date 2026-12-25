@@ -60,28 +60,30 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: () => {
-    if (!state.model) throw new Error('No model configured for deterministic action');
-    return {
-      keyId: 'owned',
-      modelId: 'bounded',
-      protocol: 'openai-compatible',
-      baseUrl: 'http://owned.invalid',
-      apiKey: 'offline',
-      capability: 'text',
-    };
-  },
-  handleGenerateText: () => {
-    throw new Error('no provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('no provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: () => {
+      if (!state.model) throw new Error('No model configured for deterministic action');
+      return {
+        keyId: 'owned',
+        modelId: 'bounded',
+        protocol: 'openai-compatible',
+        baseUrl: 'http://owned.invalid',
+        apiKey: 'offline',
+        capability: 'text',
+      };
+    },
+    handleGenerateText: () => {
+      throw new Error('no provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('no provider');
+    },
+  })),
+);
 vi.mock('../../main/runtime/piDurable/nativeAuthorActionWrite', async (original) => {
   const module =
     await original<typeof import('../../main/runtime/piDurable/nativeAuthorActionWrite')>();
@@ -161,7 +163,6 @@ import {
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-
 const hosts: ClosureDialogueHost[] = [],
   allowed: string[] = [];
 afterEach(async () => {
@@ -383,7 +384,6 @@ async function prepare(
   });
   return current.ports.prepareNativeSourceUpdate!(input);
 }
-
 async function prepareWorld(
   current: ClosureDialogueHost,
   root: string,

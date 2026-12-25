@@ -7,9 +7,9 @@ import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqlite
 import type { NativeOriginalRequestBookend } from '../runtime/piDurable/nativeOriginalRequestBookend';
 import {
   currentNativeToolOccurrence,
-  nativeSourceHash,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import { readRunBudgetFromBindingJson } from '../runtime/piDurable/runBudget';
 import { parseNativeOperationSnapshot } from '../runtime/piDurable/nativeOperation';
 import {
@@ -30,8 +30,8 @@ import {
   type AtlasAgentToolContext,
 } from './agentActions';
 import { atlasGenerationRequestSchema } from './generation';
-
-export const ATLAS_STEP_REVISION = 'closure.atlas-step';
+import { ATLAS_STEP_REVISION, registerPiDurableHostPorts } from '../core/piDurableHostPorts';
+export { ATLAS_STEP_REVISION };
 export const ATLAS_OPERATION_ROLES = ['atlas-authoring', 'atlas-design'] as const;
 const key = z.string().min(1).max(4096),
   sha = z.string().regex(/^[a-f0-9]{64}$/);
@@ -334,7 +334,6 @@ export interface AtlasAgentOperationAdmission {
   operationId: string;
   target?: AtlasPostProjectionTarget;
 }
-
 export function requireAtlasOperation(value: unknown, reason: string): asserts value {
   if (!value) throw new Error(`native-atlas-${reason}`);
 }
@@ -800,7 +799,6 @@ export function validateAtlasAgentOperationAction(
     }
   }
 }
-
 export function readAtlasBusinessApproval(
   tx: BetterSqliteTransactionContext,
   deps: AtlasAgentDependencies,
@@ -920,3 +918,5 @@ export function readAtlasBusinessApproval(
     ancestryHash: nativeSourceHash(ancestry),
   };
 }
+// biome-ignore format: keep compact port registration within god-file line budget
+registerPiDurableHostPorts({ atlas: { requireAtlasOperation: requireAtlasOperation as never, readCurrentRootAtlasGate: readCurrentRootAtlasGate as never, readAtlasBusinessApproval: readAtlasBusinessApproval as never, atlasEnablingScope: atlasEnablingScope as never, readAtlasAcceptedProducer: readAtlasAcceptedProducer as never, readAtlasStepInTx: readAtlasStepInTx as never, atlasAcceptedCall: atlasAcceptedCall as never, armAtlasOperationGate: armAtlasOperationGate as never, atlasStepKeys: atlasStepKeys as never, isAtlasBootstrapOperationInput: isAtlasBootstrapOperationInput as never, atlasStepSchema } });

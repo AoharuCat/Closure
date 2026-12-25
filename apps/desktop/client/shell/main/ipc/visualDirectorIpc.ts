@@ -213,22 +213,22 @@ import {
   extractVisualShowcaseTarget,
   isJobAdultOnly,
   isProposalAdultOnly,
-  isVisualStylePackAdultOnly,
-  lookupProjectIdByDir,
   lookupRegisteredProjectDir,
-  normalizeVisualPathKey,
   readAuthorizedVpackFileBuffer,
   resolveAuthoritativeProjectAllowAdult,
   resolveAuthoritativeStylePackAllowAdult,
   resolveVisualProjectDir,
 } from './visualDirectorAuthHelpers';
+import {
+  isVisualStylePackAdultOnly,
+  lookupProjectIdByDir,
+  normalizeVisualPathKey,
+} from '../imageStudio/visualDualTrackGuard';
 import { resolveDirectorPlanView } from './showcaseVisualDirectorSeed';
-
 const MAX_PNG_TEXT_INFLATE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_COMMUNITY_PACK_PICK_EXTS = new Set(['.csv', '.json', '.zip', '.txt']);
 const ALLOWED_CODEX_PICK_EXTS = new Set<string>(PERSONAL_CODEX_SUPPORTED_EXTENSIONS);
 const MAX_CODEX_PICK_BATCH = 256;
-
 function validatePickedLocalImportDirectory(
   picked: string,
   label: string,

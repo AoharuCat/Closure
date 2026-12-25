@@ -11,7 +11,8 @@ import type {
   EntryId,
   EntryRecord,
 } from '@earendil-works/pi-durable';
-import { flushProjectBackupNow } from '../../../ipc/backupScheduler';
+import { flushProjectBackupNowViaHook } from '../../../core/backupHooks';
+import { registerPiDurableHostPorts } from '../../../core/piDurableHostPorts';
 import {
   canConsumeRefusalRetry,
   consumeRefusalRetry,
@@ -40,6 +41,7 @@ import {
 import type { ProjectHostState, TurnOutcome } from './typesAndGuards';
 
 export { isLikelyReadonlyToolName, isReadonlyToolCall };
+registerPiDurableHostPorts({ isReadonlyToolCall });
 
 const STREAM_REPLACED_DIAG_TYPE = 'closure.stream-replaced';
 const hostWatermarks = new WeakMap<ProjectHostState, Map<string, TurnMutationWatermark>>();
@@ -65,7 +67,7 @@ export function wrapPreWriteBackupExecutor(params: {
     if (!isReadonlyToolCall(call.toolName, call.args) && call.toolName !== 'ask_author') {
       const liveMode = resolvePermissionMode ? await resolvePermissionMode() : permissionMode;
       if (liveMode === 'execution' || liveMode === 'auto') {
-        checkpointPromise ??= flushProjectBackupNow(
+        checkpointPromise ??= flushProjectBackupNowViaHook(
           projectPath,
           `写前检查点 · ${call.toolName}`,
         ).catch(() => undefined);

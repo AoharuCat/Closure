@@ -19,7 +19,7 @@ import {
 } from '@closure/shared-contracts';
 import { assertSafePath, normalizeProjectKey } from '../../core/pathGuard';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,

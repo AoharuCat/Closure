@@ -6,14 +6,20 @@ import { join } from 'node:path';
 
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例——mock 掉整
 // 模块保持 piDurable 测试族零 electron 依赖（先例：d2DialogueLanes.test.ts 同形 mock）。
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('d2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('d2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error(
+        'd2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error(
+        'd2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+  })),
+);
 
 import type {
   PiAuthoritySpec,

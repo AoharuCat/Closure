@@ -7,17 +7,19 @@ import { WORKSPACE_DIRECTORY_NAME, type PiNativeTurnEvent } from '@closure/share
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => {
-    throw new Error('finite resolver required');
-  },
-  handleGenerateText: () => {
-    throw new Error('real provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('real provider forbidden');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => {
+      throw new Error('finite resolver required');
+    },
+    handleGenerateText: () => {
+      throw new Error('real provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('real provider forbidden');
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

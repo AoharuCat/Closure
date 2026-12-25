@@ -19,10 +19,12 @@ vi.mock('electron', () => ({
   },
   app: { isPackaged: false },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', async (original) => {
-  const actual = await original<typeof import('../../main/ipc/modelGatewayIpc')>();
-  return { ...actual, resolveEmbeddingModel: () => model, resolveModel: () => model };
-});
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, async (original) => {
+    const actual = await original<typeof import('../../main/ipc/modelGatewayIpc')>();
+    return { ...actual, resolveEmbeddingModel: () => model, resolveModel: () => model };
+  }),
+);
 import * as factory from '../../main/runtime/piDurable/factory';
 import * as service from '../../main/research/documentParseService';
 import * as indexConsumer from '../../main/db/documentParseIndexConsumer';
@@ -93,7 +95,6 @@ import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTo
 import { withMaterialResourceAdmission } from '../../main/db/materialIndexer';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { boot, fixture, mainFrame, unknownOccurrence } from './globalMaterialOwnerFixture';
-
 const model: ResolvedModel = {
   keyId: 'controlled-key',
   modelId: 'controlled-model',
@@ -207,7 +208,6 @@ function observation(
     assertCurrent,
   };
 }
-
 it('DIR01 missing registration rejects without activation and keeps a stable reader entry', async () => {
   const { owner } = await library(false);
   const register = vi.spyOn(service, 'registerDocumentParseNativeOwner');

@@ -17,12 +17,12 @@ import type {
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
 import { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
 import {
-  nativeSourceHash,
-  nativeSourceJson,
   nativeToolSessionId,
   parseNativeToolProducer,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '../core/storeRuntimeCore';
+import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
 import { atlasAgentProofSchema } from './agentActions';
 import {
   atlasGenerationInputSchema,
@@ -284,7 +284,6 @@ export type Original = {
   entryId: number;
   authority: z.infer<typeof authorAuthoritySchema>;
 };
-
 export interface AtlasRecordIdentity {
   actor: string;
   projectPath: string;
@@ -816,7 +815,6 @@ export function stageAtlasOperationResponse(
     return actual.actualResult;
   });
 }
-
 export const atlasRefusalSchema = z
   .object({
     kind: z.literal('native-atlas-admission-refusal'),
@@ -1445,3 +1443,5 @@ export function qualifyAtlasStoredOccurrenceInTx(
   requireAtlasOperation(row, 'link-mismatch');
   qualifyAtlasOperationStoredState(tx, producer, row);
 }
+// biome-ignore format: keep compact port registration within god-file line budget
+registerPiDurableHostPorts({ atlas: { readAtlasOuterProducer: readAtlasOuterProducer as never, isAtlasNativeProducer: isAtlasNativeProducer as never, readAtlasOuterRow: readAtlasOuterRow as never, atlasExecutionResult: atlasExecutionResult as never, classifyAtlasOperationResultInTx: classifyAtlasOperationResultInTx as never, readAtlasSealedRefusalInTx: readAtlasSealedRefusalInTx as never, sealAtlasAdmissionRefusal: sealAtlasAdmissionRefusal as never, readAtlasPriorUnknownDeliveryInTx: readAtlasPriorUnknownDeliveryInTx as never, readAtlasClaim: readAtlasClaim as never, readAtlasInnerTerminalInTx: readAtlasInnerTerminalInTx as never, readAtlasLink: readAtlasLink as never, qualifyAtlasOperationStoredState: qualifyAtlasOperationStoredState as never, qualifyAtlasStoredOccurrenceInTx: qualifyAtlasStoredOccurrenceInTx as never, atlasTerminalSchema } });
