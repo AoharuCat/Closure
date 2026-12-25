@@ -21,7 +21,8 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
 } from '../../core/showcaseExecutionPolicy';
-import { executeChapterRollback, previewDeleteImpact } from '../safeDeleteCoordinator';
+import { previewDeleteImpact } from '../safeDelete/analysisSignals';
+import { executeChapterRollback } from '../safeDelete/executeChapterRollback';
 import { deleteReassignmentsSchema, extendedChapterDeletePolicySchema } from '../safeDeleteSchemas';
 import type { ToolHandler } from './types';
 

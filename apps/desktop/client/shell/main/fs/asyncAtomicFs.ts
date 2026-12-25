@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Dirent, RmOptions, Stats } from 'node:fs';
 import { promises as fsPromises } from 'node:fs';
 import path from 'node:path';
 
@@ -146,4 +147,89 @@ export async function atomicWriteFileAsync(
     }
     throw error;
   }
+}
+
+function isMissingPathError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException)?.code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+export async function existsAsync(targetPath: string): Promise<boolean> {
+  try {
+    await fsPromises.access(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function statOrNullAsync(targetPath: string): Promise<Stats | null> {
+  try {
+    return await fsPromises.stat(targetPath);
+  } catch (err) {
+    if (isMissingPathError(err)) return null;
+    throw err;
+  }
+}
+
+export async function lstatOrNullAsync(targetPath: string): Promise<Stats | null> {
+  try {
+    return await fsPromises.lstat(targetPath);
+  } catch (err) {
+    if (isMissingPathError(err)) return null;
+    throw err;
+  }
+}
+
+export async function readTextOrNullAsync(
+  filePath: string,
+  encoding: BufferEncoding = 'utf8',
+): Promise<string | null> {
+  try {
+    return await fsPromises.readFile(filePath, encoding);
+  } catch (err) {
+    if (isMissingPathError(err)) return null;
+    throw err;
+  }
+}
+
+export async function readBufferOrNullAsync(filePath: string): Promise<Buffer | null> {
+  try {
+    return await fsPromises.readFile(filePath);
+  } catch (err) {
+    if (isMissingPathError(err)) return null;
+    throw err;
+  }
+}
+
+export async function readDirEntriesAsync(dirPath: string): Promise<Dirent[]> {
+  try {
+    return await fsPromises.readdir(dirPath, { withFileTypes: true });
+  } catch (err) {
+    if (isMissingPathError(err)) return [];
+    throw err;
+  }
+}
+
+export async function ensureDirAsync(dirPath: string, mode?: number): Promise<void> {
+  await fsPromises.mkdir(
+    dirPath,
+    mode !== undefined ? { recursive: true, mode } : { recursive: true },
+  );
+}
+
+export async function removeIfExistsAsync(targetPath: string, options?: RmOptions): Promise<void> {
+  await fsPromises.rm(targetPath, { force: true, ...options });
+}
+
+export async function atomicWriteJsonAsync(
+  filePath: string,
+  value: unknown,
+  options?: AtomicWriteFileAsyncOptions & { readonly space?: number; readonly ensureDir?: boolean },
+): Promise<void> {
+  if (options?.ensureDir) {
+    await ensureDirAsync(path.dirname(filePath));
+  }
+  const space = options?.space ?? 2;
+  await atomicWriteFileAsync(filePath, JSON.stringify(value, null, space), options);
 }

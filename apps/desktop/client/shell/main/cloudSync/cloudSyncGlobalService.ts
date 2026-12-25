@@ -1,9 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import * as C from '@closure/shared-contracts';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import { resolveClosureConfigDir, resolveClosureDataDir } from '../bootstrap/closureUserDirs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  readBufferOrNullAsync,
+  readDirEntriesAsync,
+} from '../fs/asyncAtomicFs';
 import { isSensitiveCustomHeader, readRedactedModelConfigFromDisk } from '../ipc/configIpc';
 import {
   acquireGlobalHindsightDbForRead,
@@ -54,12 +59,11 @@ export interface CloudSyncGlobalServiceDeps {
   readonly readRedactedModelConfig?: () => C.ModelConfig;
 }
 
-function writeAtomicSafe(target: string, data: Uint8Array | string): void {
+async function writeAtomicSafeAsync(target: string, data: Uint8Array | string): Promise<void> {
   assertNoSymlinkPath(target);
-  const dir = path.dirname(target);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  if (typeof data === 'string') atomicWriteFileSync(target, data, 'utf8');
-  else atomicWriteFileSync(target, Buffer.from(data));
+  await ensureDirAsync(path.dirname(target));
+  if (typeof data === 'string') await atomicWriteFileAsync(target, data, 'utf8');
+  else await atomicWriteFileAsync(target, Buffer.from(data));
 }
 
 export function buildRedactedModelSkeleton(mc: C.ModelConfig): Record<string, unknown> {
@@ -85,22 +89,22 @@ export function buildRedactedModelSkeleton(mc: C.ModelConfig): Record<string, un
   return skeleton;
 }
 
-function walkDir(
+async function walkDirAsync(
   baseDir: string,
   cur: string,
   prefix: string,
   keep: (rel: string) => boolean,
   out: Array<{ rel: string; bytes: Uint8Array }>,
-): void {
-  if (!existsSync(cur)) return;
-  for (const d of readdirSync(cur, { withFileTypes: true })) {
+): Promise<void> {
+  for (const d of await readDirEntriesAsync(cur)) {
     if (d.isSymbolicLink()) continue;
     const abs = path.join(cur, d.name);
     const rel = normalizePortablePath(path.relative(baseDir, abs));
-    if (d.isDirectory()) walkDir(baseDir, abs, prefix, keep, out);
+    if (d.isDirectory()) await walkDirAsync(baseDir, abs, prefix, keep, out);
     else if (d.isFile() && keep(rel)) {
       const full = assertPortablePathSafe(normalizePortablePath(`${prefix}/${rel}`));
-      out.push({ rel: full, bytes: readFileSync(abs) });
+      const bytes = await readBufferOrNullAsync(abs);
+      if (bytes) out.push({ rel: full, bytes });
     }
   }
 }
@@ -114,32 +118,36 @@ function resolveDirs(deps?: CloudSyncGlobalServiceDeps) {
   };
 }
 
-function collectLocalScopes(scopes: C.CloudSyncGlobalScopes, deps?: CloudSyncGlobalServiceDeps) {
+async function collectLocalScopesAsync(
+  scopes: C.CloudSyncGlobalScopes,
+  deps?: CloudSyncGlobalServiceDeps,
+) {
   const { configDir, tavernDir } = resolveDirs(deps);
   const items: Array<{ scope: T.GlobalSyncBundleEntry['scope']; path: string; bytes: Uint8Array }> =
     [];
-  const addWalk = (
+  const addWalk = async (
     scope: T.GlobalSyncBundleEntry['scope'],
     dir: string,
     prefix: string,
     keep: (r: string) => boolean,
   ) => {
     const tmp: Array<{ rel: string; bytes: Uint8Array }> = [];
-    walkDir(dir, dir, prefix, keep, tmp);
+    await walkDirAsync(dir, dir, prefix, keep, tmp);
     for (const c of tmp) items.push({ scope, path: c.rel, bytes: c.bytes });
   };
 
   if (scopes.preferences) {
     const p = path.join(configDir, 'user', 'preferences.yaml');
-    if (existsSync(p)) {
+    if (await existsAsync(p)) {
       assertNoSymlinkPath(p);
-      const portable = extractPortablePreferencesYaml(decodeFileToUtf8(readFileSync(p)));
+      const bytes = await readBufferOrNullAsync(p);
+      const portable = bytes ? extractPortablePreferencesYaml(decodeFileToUtf8(bytes)) : '';
       if (portable.trim())
         items.push({ scope: 'preferences', path: PREFS_REL, bytes: Buffer.from(portable, 'utf8') });
     }
   }
   if (scopes.presetHub)
-    addWalk(
+    await addWalk(
       'presetHub',
       path.join(configDir, 'preset-hub'),
       'preset-hub',
@@ -147,11 +155,12 @@ function collectLocalScopes(scopes: C.CloudSyncGlobalScopes, deps?: CloudSyncGlo
     );
   if (scopes.taskModels) {
     const tm = path.join(configDir, 'model', 'task-models.yaml');
-    if (existsSync(tm)) {
+    if (await existsAsync(tm)) {
       assertNoSymlinkPath(tm);
-      items.push({ scope: 'taskModels', path: TASK_MODELS_REL, bytes: readFileSync(tm) });
+      const bytes = await readBufferOrNullAsync(tm);
+      if (bytes) items.push({ scope: 'taskModels', path: TASK_MODELS_REL, bytes });
     }
-    addWalk(
+    await addWalk(
       'taskModels',
       path.join(configDir, 'model', 'task-model-presets'),
       'model/task-model-presets',
@@ -190,8 +199,8 @@ function collectLocalScopes(scopes: C.CloudSyncGlobalScopes, deps?: CloudSyncGlo
       }
     }
   }
-  if (scopes.tavernCompat && existsSync(tavernDir)) {
-    addWalk('tavernCompat', tavernDir, 'tavern-compat', (r) => {
+  if (scopes.tavernCompat && (await existsAsync(tavernDir))) {
+    await addWalk('tavernCompat', tavernDir, 'tavern-compat', (r) => {
       const p = r.split('/');
       return p.length === 1
         ? TAVERN_ROOT_FILES.has(p[0]!)
@@ -201,7 +210,7 @@ function collectLocalScopes(scopes: C.CloudSyncGlobalScopes, deps?: CloudSyncGlo
   return items;
 }
 
-function applyPulledEntry(
+async function applyPulledEntryAsync(
   entry: T.GlobalSyncBundleEntry,
   bytes: Uint8Array,
   deps?: CloudSyncGlobalServiceDeps,
@@ -215,8 +224,12 @@ function applyPulledEntry(
   const { configDir, tavernDir } = resolveDirs(deps);
   if (entry.scope === 'preferences') {
     const t = path.join(configDir, 'user', 'preferences.yaml');
-    const prev = existsSync(t) ? decodeFileToUtf8(readFileSync(t)) : '';
-    writeAtomicSafe(t, mergePortablePreferencesYaml(prev, decodeFileToUtf8(Buffer.from(bytes))));
+    const prevBytes = await readBufferOrNullAsync(t);
+    const prev = prevBytes ? decodeFileToUtf8(prevBytes) : '';
+    await writeAtomicSafeAsync(
+      t,
+      mergePortablePreferencesYaml(prev, decodeFileToUtf8(Buffer.from(bytes))),
+    );
   } else if (entry.scope === 'authorHindsight') {
     importHindsightFromJsonl(
       openGlobalHindsightDb(deps?.globalHindsightDbPath),
@@ -227,11 +240,14 @@ function applyPulledEntry(
     assertNoSecretLeakInDto(JSON.parse(decodeFileToUtf8(Buffer.from(bytes))), {
       forbiddenKeys: CLOUD_SYNC_FORBIDDEN_DTO_KEYS,
     });
-    writeAtomicSafe(path.join(configDir, 'model', 'redacted-model-skeleton.remote.json'), bytes);
+    await writeAtomicSafeAsync(
+      path.join(configDir, 'model', 'redacted-model-skeleton.remote.json'),
+      bytes,
+    );
   } else if (entry.scope === 'tavernCompat') {
-    writeAtomicSafe(path.join(tavernDir, rel.slice('tavern-compat/'.length)), bytes);
+    await writeAtomicSafeAsync(path.join(tavernDir, rel.slice('tavern-compat/'.length)), bytes);
   } else {
-    writeAtomicSafe(path.join(configDir, rel), bytes);
+    await writeAtomicSafeAsync(path.join(configDir, rel), bytes);
   }
 }
 
@@ -256,12 +272,12 @@ export async function syncGlobalConfiguration(
       if (!scopes[e.scope]) continue;
       const bytes = await remote.readEntryBytes(e);
       if (!bytes) continue;
-      applyPulledEntry(e, bytes, deps);
+      await applyPulledEntryAsync(e, bytes, deps);
       pulled.add(e.scope);
     }
   }
   if (direction === 'push' || direction === 'auto') {
-    const items = collectLocalScopes(scopes, deps);
+    const items = await collectLocalScopesAsync(scopes, deps);
     for (const item of items) pushed.add(item.scope);
     await adapter.pushGlobalBundle({
       items,
@@ -347,11 +363,12 @@ export async function cloneRemoteProjectFromBackend(opts: {
   }
 
   const baseRoot = path.resolve(opts.projectsRoot);
-  if (!existsSync(baseRoot)) mkdirSync(baseRoot, { recursive: true });
+  await ensureDirAsync(baseRoot);
   const dirBase = sanitizeCloneDirectoryName(opts.targetName?.trim() || head.title || syncId);
   let targetDir = path.join(baseRoot, dirBase);
-  for (let i = 1; existsSync(targetDir); i += 1) targetDir = path.join(baseRoot, `${dirBase}-${i}`);
-  mkdirSync(targetDir, { recursive: true });
+  for (let i = 1; await existsAsync(targetDir); i += 1)
+    targetDir = path.join(baseRoot, `${dirBase}-${i}`);
+  await ensureDirAsync(targetDir);
 
   const localId = allocateLocalProjectIdDefault(
     targetDir,
@@ -376,7 +393,7 @@ export async function cloneRemoteProjectFromBackend(opts: {
       rel.toLowerCase() === 'project.yaml'
         ? Tree.applyLocalProjectIdToYaml(decodeFileToUtf8(Buffer.from(bytes)), localId)
         : bytes;
-    writeAtomicSafe(abs, content);
+    await writeAtomicSafeAsync(abs, content);
   }
   if (parts.hindsightJsonl?.trim()) {
     const allowAdult = resolveProjectHindsightAllowAdult(targetDir);

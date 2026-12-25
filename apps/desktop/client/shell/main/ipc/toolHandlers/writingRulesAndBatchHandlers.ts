@@ -1,6 +1,13 @@
 /** Writing rules, presets, leader persona, episode batch review & audit-rescue handlers + IPC. */
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  readTextOrNullAsync,
+  removeIfExistsAsync,
+} from '../../fs/asyncAtomicFs';
 import path from 'node:path';
 import { registerGuardedIpc } from '../../security/guardedIpc';
 import {
@@ -492,7 +499,7 @@ export async function saveProjectWritingRules(
     const fromMode = contentModeOfProfile(currentRules.bookDistributionProfile);
     const toMode = contentModeOfProfile(validated.bookDistributionProfile);
     const crossesContentModeBoundary = fromMode !== toMode;
-    const hasProjectYaml = existsSync(path.join(projectDir, 'project.yaml'));
+    const hasProjectYaml = await existsAsync(path.join(projectDir, 'project.yaml'));
     let loadedDoc: Record<string, unknown> | null = null;
     try {
       const { loadProject } = await import('../../sync');
@@ -529,10 +536,10 @@ export async function saveProjectWritingRules(
     }
 
     const filePath = getProjectWritingRulesPath(projectDir);
-    mkdirSync(path.dirname(filePath), { recursive: true });
-    const prevRulesRaw = existsSync(filePath) ? readFileSync(filePath, 'utf-8') : null;
+    await ensureDirAsync(path.dirname(filePath));
+    const prevRulesRaw = await readTextOrNullAsync(filePath);
     await registerSelfWriteBestEffort(filePath);
-    atomicWriteFileSync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+    await atomicWriteFileAsync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
 
     if (crossesContentModeBoundary && loadedDoc) {
       try {
@@ -556,9 +563,9 @@ export async function saveProjectWritingRules(
         try {
           await registerSelfWriteBestEffort(filePath);
           if (prevRulesRaw !== null) {
-            atomicWriteFileSync(filePath, prevRulesRaw, 'utf-8');
-          } else if (existsSync(filePath)) {
-            rmSync(filePath, { force: true });
+            await atomicWriteFileAsync(filePath, prevRulesRaw, 'utf-8');
+          } else {
+            await removeIfExistsAsync(filePath);
           }
         } catch {
           // Best-effort rollback of writing-rules.json if project.yaml sync fails
@@ -864,9 +871,9 @@ export async function saveProjectLeaderPersonaOverride(
     }
     const validated = projectLeaderPersonaOverrideSchema.parse(candidate);
     const filePath = getProjectLeaderPersonaPath(projectDir);
-    mkdirSync(path.dirname(filePath), { recursive: true });
+    await ensureDirAsync(path.dirname(filePath));
     await registerSelfWriteBestEffort(filePath);
-    atomicWriteFileSync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+    await atomicWriteFileAsync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
     try {
       (await import('../../core/toolNotify')).notifyUI({
         type: 'file:changed',
@@ -2135,7 +2142,8 @@ export async function runAuditRescueForProject(
         code: 'DUAL_TRACK_ISOLATED',
         error: `当前轨道（${effectiveTrack.track}）禁止读取或转译成人限定章节 chapters/${request.chapterId}.md`,
       };
-    const diskChapterExists = existsSync(chapterPath);
+    const diskRawText = (await readTextOrNullAsync(chapterPath)) ?? undefined;
+    const diskChapterExists = diskRawText !== undefined;
     if ((providedManuscriptText === undefined || applyToChapter) && !diskChapterExists)
       return {
         ok: false,
@@ -2143,7 +2151,6 @@ export async function runAuditRescueForProject(
         error: `未找到章节文件 chapters/${request.chapterId}.md`,
       };
 
-    const diskRawText = diskChapterExists ? readFileSync(chapterPath, 'utf-8') : undefined;
     const chapterText =
       providedManuscriptText !== undefined &&
       (providedManuscriptText.length > 0 || !diskChapterExists)

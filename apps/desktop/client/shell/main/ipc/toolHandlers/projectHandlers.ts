@@ -2,13 +2,13 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 /**
  * Project tool handlers — project_meta, project_structured_read, memory_query, memory_update, skill
  */
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, promises as fsPromises, readFileSync } from 'node:fs';
+import { atomicWriteFileAsync, existsAsync, readTextOrNullAsync } from '../../fs/asyncAtomicFs';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import { assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
 import { notifyUI } from '../../core/toolNotify';
 import type { ToolHandler } from './types';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { effectApplied, effectNoOp } from './effectEvidence';
 import {
   creativeFieldKeys,
@@ -77,9 +77,8 @@ export const projectMetaHandler: ToolHandler = async ({ projectDir, readContext 
     };
   }
   const metaPath = path.join(projectDir, 'project.yaml');
-  if (!existsSync(metaPath)) return { title: 'project_meta', output: '未找到项目设定文件。' };
-
-  const rawContent = readFileSync(metaPath, 'utf-8');
+  const rawContent = await readTextOrNullAsync(metaPath);
+  if (rawContent === null) return { title: 'project_meta', output: '未找到项目设定文件。' };
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
     resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
@@ -1283,7 +1282,8 @@ export const memoryQueryHandler: ToolHandler = async ({ params, projectDir, read
   const { query } = (params ?? {}) as { query?: string };
   const memPath = path.join(projectDir, 'story-memory.yaml');
   assertWithinProject(projectDir, memPath);
-  if (!existsSync(memPath))
+  const rawContent = await readTextOrNullAsync(memPath);
+  if (rawContent === null)
     return { title: 'memory_query', output: '未找到故事记忆文件（story-memory.yaml）。' };
 
   const allowAdult =
@@ -1304,7 +1304,6 @@ export const memoryQueryHandler: ToolHandler = async ({ params, projectDir, read
     readContext?.h.kind === 'chapter-bounded' ? readContext.h.targetOrdinal : undefined;
   const maxEpisodeIndex = constraint.bounded ? constraint.maxEpisodeIndex : undefined;
 
-  const rawContent = readFileSync(memPath, 'utf-8');
   let content = rawContent;
   const blockedTokenIds = new Set<string>(adultEpisodeIds);
   const disallowedEpisodeIds = new Set<string>();
@@ -1456,41 +1455,43 @@ export const memoryUpdateHandler: ToolHandler = async ({ params, projectDir, rea
   }
 
   let finalContent = content;
-  const writeLocked = () => {
+  const writeLocked = async () => {
     assertWritableSafePath(projectDir);
     const memPath = path.join(projectDir, 'story-memory.yaml');
     assertWithinProject(projectDir, memPath);
     assertWritableSafePath(memPath);
 
-    if (!allowAdult && existsSync(memPath)) {
-      try {
-        const adultEpisodeIds = collectAdultProjectEpisodeIds(projectDir);
-        const existingRaw = readFileSync(memPath, 'utf-8');
-        const existingParsed = yaml.parse(existingRaw);
-        const incomingParsed = yaml.parse(content);
-        if (
-          existingParsed &&
-          incomingParsed &&
-          typeof existingParsed === 'object' &&
-          typeof incomingParsed === 'object'
-        ) {
-          const merged = mergePreservedAdultMemoryTree(
-            existingParsed,
-            incomingParsed,
-            adultEpisodeIds,
-          );
-          finalContent = yaml.stringify(merged);
+    if (!allowAdult) {
+      const existingRaw = await readTextOrNullAsync(memPath);
+      if (existingRaw !== null) {
+        try {
+          const adultEpisodeIds = collectAdultProjectEpisodeIds(projectDir);
+          const existingParsed = yaml.parse(existingRaw);
+          const incomingParsed = yaml.parse(content);
+          if (
+            existingParsed &&
+            incomingParsed &&
+            typeof existingParsed === 'object' &&
+            typeof incomingParsed === 'object'
+          ) {
+            const merged = mergePreservedAdultMemoryTree(
+              existingParsed,
+              incomingParsed,
+              adultEpisodeIds,
+            );
+            finalContent = yaml.stringify(merged);
+          }
+        } catch {
+          // Non-YAML or unparseable memory file: keep validated content (already verified free of adult markers).
         }
-      } catch {
-        // Non-YAML or unparseable memory file: keep validated content (already verified free of adult markers).
       }
     }
 
     snapshotToLocalHistory(projectDir, memPath, finalContent);
     registerSelfWrite(memPath);
-    atomicWriteFileSync(memPath, finalContent, 'utf-8');
+    await atomicWriteFileAsync(memPath, finalContent, 'utf-8');
   };
-  if (isProjectLockHeld(projectDir)) writeLocked();
+  if (isProjectLockHeld(projectDir)) await writeLocked();
   else await withProjectLock(projectDir, writeLocked);
 
   notifyUI({ type: 'memory:changed', projectPath: projectDir });
@@ -1507,16 +1508,16 @@ export const skillHandler: ToolHandler = async ({ params, projectDir }) => {
   const skillsDir = path.join(projectDir, WORKSPACE_DIRECTORY_NAME, 'skills');
   assertWithinProject(projectDir, skillsDir);
 
-  if (!existsSync(skillsDir))
+  if (!(await existsAsync(skillsDir)))
     return { title: 'skill', output: `未找到技能「${name}」。当前没有可用技能。` };
 
-  const files = readdirSync(skillsDir).filter((f) => f.endsWith('.md'));
+  const files = (await fsPromises.readdir(skillsDir)).filter((f) => f.endsWith('.md'));
   const match = files.find((f) => f.replace('.md', '') === name);
   if (!match) {
     const available = files.map((f) => f.replace('.md', '')).join(', ');
     return { title: 'skill', output: `未找到技能「${name}」。可用技能：${available || '无'}` };
   }
 
-  const content = readFileSync(path.join(skillsDir, match), 'utf-8');
+  const content = (await readTextOrNullAsync(path.join(skillsDir, match))) ?? '';
   return { title: `skill: ${name}`, output: content };
 };

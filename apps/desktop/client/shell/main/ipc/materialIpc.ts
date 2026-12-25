@@ -27,15 +27,23 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  promises as fsPromises,
   readdirSync,
   readFileSync,
   realpathSync,
   readSync,
-  renameSync,
   rmSync,
   statSync,
   type BigIntStats,
 } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  lstatOrNullAsync,
+  removeIfExistsAsync,
+  statOrNullAsync,
+} from '../fs/asyncAtomicFs';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
@@ -1491,8 +1499,8 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
             material.materialId,
           );
           assertWithinProject(resolved.materialsRoot, evidence);
-          if (existsSync(evidence)) {
-            if (lstatSync(evidence).isSymbolicLink())
+          if (await existsAsync(evidence)) {
+            if ((await lstatOrNullAsync(evidence))?.isSymbolicLink())
               throw new Error('media-evidence-directory-link');
             const archived = path.join(
               resolved.historyRoot,
@@ -1503,11 +1511,11 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
             );
             assertWithinProject(resolved.historyRoot, archived);
             deleteCapture?.assertCurrent();
-            mkdirSync(path.dirname(archived), { recursive: true });
+            await ensureDirAsync(path.dirname(archived));
             assertWithinProject(resolved.materialsRoot, evidence);
             assertWithinProject(resolved.historyRoot, archived);
             deleteCapture?.assertCurrent();
-            renameSync(evidence, archived);
+            await fsPromises.rename(evidence, archived);
           }
         } catch (error) {
           return { ok: false, error: 'operation-failed', message: errMsg(error) };
@@ -1531,9 +1539,9 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           materialsRoot: resolved.materialsRoot,
           projectId: resolved.projectId,
         };
-        const unlinkSide = (
+        const unlinkSideAsync = async (
           side: 'source' | 'derived',
-        ): { landed: boolean; sparedReason?: string } => {
+        ): Promise<{ landed: boolean; sparedReason?: string }> => {
           if (rel === null) return { landed: true };
           const decision = qualifyMaterialSideUnlink(
             material,
@@ -1545,14 +1553,14 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           if (decision.absent) return { landed: true };
           if (!decision.unlink) return { landed: false, sparedReason: decision.reason };
           try {
-            rmSync(decision.abs, { force: true });
+            await removeIfExistsAsync(decision.abs);
             return { landed: true };
           } catch (err) {
             return { landed: false, sparedReason: `unlink failed: ${errMsg(err)}` };
           }
         };
         if (rel !== null) {
-          const sourceOutcome = unlinkSide('source');
+          const sourceOutcome = await unlinkSideAsync('source');
           if (sourceOutcome.landed) removedSourceFile = true;
           else {
             sourceUnlinkFailed = true;
@@ -1561,7 +1569,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
               'materials:delete source side spared (unqualified/replaced) - delete-pending',
             );
           }
-          const derivedOutcome = unlinkSide('derived');
+          const derivedOutcome = await unlinkSideAsync('derived');
           if (derivedOutcome.landed) removedDerivedFile = true;
           else {
             derivedUnlinkFailed = true;
@@ -1918,8 +1926,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
 
       try {
         try {
-          if (!existsSync(resolved.materialsRoot))
-            mkdirSync(resolved.materialsRoot, { recursive: true });
+          await ensureDirAsync(resolved.materialsRoot);
         } catch (err) {
           return {
             ok: false,
@@ -1944,7 +1951,11 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           }
           let size: number;
           try {
-            const stats = statSync(src);
+            const stats = await statOrNullAsync(src);
+            if (!stats) {
+              rejected.push({ name, kind: 'missing' });
+              continue;
+            }
             if (!stats.isFile()) {
               rejected.push({ name, kind: 'unsupported-format' });
               continue;
@@ -1956,7 +1967,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           }
           let realSrc: string;
           try {
-            realSrc = realpathSync(src);
+            realSrc = await fsPromises.realpath(src);
           } catch {
             rejected.push({ name, kind: 'missing' });
             continue;
@@ -1995,7 +2006,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
             reservedPendingPaths,
           );
           try {
-            copyFileSync(src, dest);
+            await fsPromises.copyFile(src, dest);
           } catch (err) {
             getLogger().warn({ err: errMsg(err), src }, 'materials:import copy failed');
             failed.push({ name, relPath: '', reason: `拷入失败：${errMsg(err)}` });
@@ -2058,7 +2069,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           );
           try {
             assertWithinProject(resolved.materialsRoot, dest);
-            atomicWriteFileSync(dest, buf);
+            await atomicWriteFileAsync(dest, buf);
           } catch (err) {
             getLogger().warn(
               { err: errMsg(err), name: trimmed },
@@ -2235,7 +2246,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
       let fileName: string | null = null;
       for (const width of ONLINE_STEM_HASH_WIDTHS) {
         const candidate = onlineFileNameFor(input.url, width);
-        if (!existsSync(path.join(onlineDir, candidate))) {
+        if (!(await existsAsync(path.join(onlineDir, candidate)))) {
           fileName = candidate;
           break;
         }
@@ -2268,8 +2279,8 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
       }
       const relPath = `${ONLINE_SOURCE_DIR}/${fileName}`;
       try {
-        mkdirSync(onlineDir, { recursive: true });
-        atomicWriteFileSync(path.join(onlineDir, fileName), extraction.content, 'utf-8');
+        await ensureDirAsync(onlineDir);
+        await atomicWriteFileAsync(path.join(onlineDir, fileName), extraction.content, 'utf-8');
       } catch (err) {
         return { ok: false, error: 'ingest-failed', message: `在线材料落盘失败：${errMsg(err)}` };
       }

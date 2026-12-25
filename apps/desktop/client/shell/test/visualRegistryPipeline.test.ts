@@ -63,11 +63,9 @@ import {
 } from '../main/db/visualRegistryRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import { allowPath, revokePath } from '../main/core/pathGuard';
-import {
-  executeSafeDelete,
-  previewDeleteImpact,
-  restoreTrashEntry,
-} from '../main/ipc/safeDeleteCoordinator';
+import { previewDeleteImpact } from '../main/ipc/safeDelete/analysisSignals';
+import { executeSafeDelete } from '../main/ipc/safeDelete/executeEntityAndAssetDelete';
+import { restoreTrashEntry } from '../main/ipc/safeDelete/trashListAndRestore';
 import {
   OptionalLocalVisualToolManager,
   VisualPipelineError,

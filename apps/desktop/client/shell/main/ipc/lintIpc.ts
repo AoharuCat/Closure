@@ -39,7 +39,13 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
  * rulesets 生产路径：vendored 引擎默认 `import.meta.url` 解析在 bundle 下指向 `dist/rulesets`
  * ——由 electron.vite.config.ts lintRulesetsCopyPlugin 静态拷贝兜住（vendor README「已知注意点」）。
  */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  readBufferOrNullAsync,
+  readTextOrNullAsync,
+} from '../fs/asyncAtomicFs';
 import path from 'node:path';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import {
@@ -61,7 +67,6 @@ import type {
   LintSkippedChapter,
 } from '@closure/shared-contracts';
 import { lintFixPatchSchema, lintFullReportSchema } from '@closure/shared-contracts/server';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {
   aggregateFullReport,
   assignmentFallbackChain,
@@ -238,11 +243,10 @@ function enumerateChapterFiles(
  * 章文件写/报告刷新同锁串行，防并发写留 stale 报告）；apply-fix 路径已在既有锁内直调本函数
  * （withProjectLock 不可重入——锁内再取锁会死锁）。
  */
-function persistFullReport(projectPath: string, report: LintFullReport): void {
+async function persistFullReportAsync(projectPath: string, report: LintFullReport): Promise<void> {
   const filePath = lintFullReportPath(projectPath);
-  const dir = path.dirname(filePath);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  atomicWriteFileSync(filePath, JSON.stringify(report, null, 2), 'utf-8');
+  await ensureDirAsync(path.dirname(filePath));
+  await atomicWriteFileAsync(filePath, JSON.stringify(report, null, 2), 'utf-8');
 }
 
 /**
@@ -504,13 +508,17 @@ function sameLintIssueSpan(issue: LintIssue, patch: LintFixPatch): boolean {
   );
 }
 
-function loadCachedChapterIssues(projectPath: string, chapterId: string): LintIssue[] | undefined {
+async function loadCachedChapterIssuesAsync(
+  projectPath: string,
+  chapterId: string,
+): Promise<LintIssue[] | undefined> {
   try {
-    const reportPath = lintFullReportPath(projectPath);
-    if (!existsSync(reportPath)) return undefined;
-    const parsed = lintFullReportSchema.safeParse(JSON.parse(readFileSync(reportPath, 'utf-8')));
-    if (!parsed.success) return undefined;
-    return parsed.data.chapters.find((c) => c.chapterId === chapterId)?.issues;
+    const raw = await readTextOrNullAsync(lintFullReportPath(projectPath));
+    const parsed =
+      raw !== null ? lintFullReportSchema.safeParse(JSON.parse(raw)) : { success: false as const };
+    return parsed.success
+      ? parsed.data.chapters.find((c) => c.chapterId === chapterId)?.issues
+      : undefined;
   } catch {
     return undefined;
   }
@@ -661,7 +669,12 @@ export function registerLintIpc(): void {
         try {
           // CR-003 编码探测读（project:read-file 同款）：盲读 utf-8 会把 GBK/UTF-16/BOM 章读成
           // mojibake，且 apply-fix 重写会把 U+FFFD 永久固化进正文。
-          text = decodeFileToUtf8(readFileSync(chapter.filePath));
+          const rawBytes = await readBufferOrNullAsync(chapter.filePath);
+          if (rawBytes === null) {
+            skipped.push({ chapterId: chapter.chapterId, reason: 'not-landed' });
+            continue;
+          }
+          text = decodeFileToUtf8(rawBytes);
         } catch (err) {
           getLogger().warn(
             { err: err instanceof Error ? err.message : String(err), chapterId: chapter.chapterId },
@@ -697,9 +710,7 @@ export function registerLintIpc(): void {
       if (!isShowcaseSandboxTarget(projectPath)) {
         try {
           // CR-009 锁纪律：与 apply-fix 的章文件写/报告刷新同锁串行（防并发留 stale 报告）。
-          await withProjectLock(projectPath, () => {
-            persistFullReport(projectPath, report);
-          });
+          await withProjectLock(projectPath, () => persistFullReportAsync(projectPath, report));
         } catch (err) {
           getLogger().warn(
             { err: err instanceof Error ? err.message : String(err), projectPath },
@@ -758,9 +769,11 @@ export function registerLintIpc(): void {
         // 读最近一次全稿扫描产物（classify 是扫描后的跟进动作；无报告 = 无可判对象 → degraded）。
         let report: LintFullReport | null = null;
         try {
-          const raw = readFileSync(lintFullReportPath(projectPath), 'utf-8');
-          const parsed = lintFullReportSchema.safeParse(JSON.parse(raw));
-          if (parsed.success) report = parsed.data;
+          const raw = await readTextOrNullAsync(lintFullReportPath(projectPath));
+          if (raw !== null) {
+            const parsed = lintFullReportSchema.safeParse(JSON.parse(raw));
+            if (parsed.success) report = parsed.data;
+          }
         } catch {
           // 缺文件/坏 JSON → 下方 report null 分支统一 degraded
         }
@@ -1072,7 +1085,9 @@ export function registerLintIpc(): void {
               let text: string;
               try {
                 // CR-003 编码探测读（scan-full 同款；写回恒 UTF-8——修后自然归整）。
-                text = decodeFileToUtf8(readFileSync(chapter.filePath));
+                const rawBytes = await readBufferOrNullAsync(chapter.filePath);
+                if (rawBytes === null) throw new Error('chapter-file-missing');
+                text = decodeFileToUtf8(rawBytes);
               } catch (err) {
                 getLogger().warn(
                   { err: err instanceof Error ? err.message : String(err), chapterId },
@@ -1089,7 +1104,7 @@ export function registerLintIpc(): void {
               }
               const preFixLintOpts = projectLintCtx.forChapter(chapterId, text);
               const preScanIssues = engine.scanText(text, { chapterId, ...preFixLintOpts }).issues;
-              const cachedIssues = loadCachedChapterIssues(projectPath, chapterId);
+              const cachedIssues = await loadCachedChapterIssuesAsync(projectPath, chapterId);
               const surgicalPlan = planChapterSurgicalOrBatch({
                 text,
                 chapterId,
@@ -1206,8 +1221,11 @@ export function registerLintIpc(): void {
           // full-report 对应章刷新（有 full-report 才刷新；无 = 从未全稿扫描，跳过）。
           if (rescanned.size > 0) {
             try {
-              const raw = readFileSync(lintFullReportPath(projectPath), 'utf-8');
-              const parsedReport = lintFullReportSchema.safeParse(JSON.parse(raw));
+              const raw = await readTextOrNullAsync(lintFullReportPath(projectPath));
+              const parsedReport =
+                raw !== null
+                  ? lintFullReportSchema.safeParse(JSON.parse(raw))
+                  : { success: false as const };
               if (parsedReport.success) {
                 const refreshed = parsedReport.data.chapters.map(
                   (chapterReport) => rescanned.get(chapterReport.chapterId) ?? chapterReport,
@@ -1215,7 +1233,7 @@ export function registerLintIpc(): void {
                 // CR-018：generatedAt 语义 = 最后一次**全稿扫描**时间——apply-fix 刷新只换章
                 // 数据，不冒充新扫描（aggregateFullReport 会盖当前时刻，须以原值为准）。
                 const refreshedReport = aggregateFullReport(refreshed);
-                persistFullReport(projectPath, {
+                await persistFullReportAsync(projectPath, {
                   ...refreshedReport,
                   generatedAt: parsedReport.data.generatedAt,
                 });
