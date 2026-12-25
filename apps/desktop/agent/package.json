@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@node-rs/jieba": "2.0.4",
+    "@closure/native-core": "workspace:*",
     "@closure/shared-contracts": "workspace:*",
     "@closure/story-sync": "workspace:*",
     "pino": "^10.4.0",

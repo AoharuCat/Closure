@@ -1,30 +1,19 @@
+import {
+  scanCrossChapterRepetitionRadar as scanCrossChapterRepetitionRadarNative,
+  type RadarChapterInput,
+  type RepetitionRadarHit,
+  type RepetitionRadarReport,
+  type RepetitionRadarSpan,
+} from '@closure/native-core';
 import { extractAssetCardIgnoreTerms } from './assetCardTerms';
-import { buildEqualLengthLayerView, computeThreeLayerRanges } from './threeLayerMask';
-import { computeMaskedRanges } from './vendor/llmlint/src/markdown-mask';
-import { splitScanLines } from './vendor/llmlint/src/scan-context';
-import { buildLineStarts, locatePosition } from './vendor/llmlint/src/scanner';
 
 // ── 本地跨章高频复读词雷达（Slice P1 §6.2.4）──
-//
-// 基于 V8 原生 `Intl.Segmenter('zh', { granularity: 'word' })` 扫描当前章与最近 N 章（默认 3 章，
-// 共 4 章窗口）的叙述层实词与紧凑双词惯用短语：
-// 1. 先按三层掩码剥离口语对话与人物内心独白（保护角色专属口癖零误伤）；
-// 2. 先在等长视图上将 `asset_cards` 专名/别名/马甲名等长度遮罩为 `'。'`（彻底杜绝分词器把
-//    「沈寒川」「林晚星」切碎成「寒川」「晚星」产生专名残片假阳性，同时保持 UTF-16 偏移恒等）；
-// 3. 过滤语法虚词/代词/助词/数词量词后，同步检出：
-//    - 单章突刺词（spikeWords）：在当前章内密集爆发的高频实词/短语；
-//    - 跨章黏着口头禅（stickyWords）：在当前章及最近多章连续复读的惯性套词；
-// 4. 性能红线：单例复用 `Intl.Segmenter` + 历史章仅追踪当前章已露头词集（零冗余 Map/数组分配）
-//    + 零分配码点计数 + 仅对最终 Top-K 命中回算 1-based 码点行列，
-//    3,500 字 × 4 章（14,000 字）实测耗时稳定 < 10ms（远低于 < 30ms 契约门禁）。
+// 核心分词、三层掩码、专名遮罩、统计、子词吸收、排序与码点行列定位全部单源委托 `@closure/native-core`（Rust）。
 
-const ZH_WORD_SEGMENTER = new Intl.Segmenter('zh', { granularity: 'word' });
-const PURE_NUMERAL_OR_ORDINAL =
-  /^[第零一二三四五六七八九十百千万两半几数0-9章节卷回幕次遍个位名条声下点]+$/;
+export type { RadarChapterInput, RepetitionRadarSpan, RepetitionRadarHit, RepetitionRadarReport };
 
-/** 中文语法虚词、人称/指示代词、基础介连助词、纯趋向补语与泛化方位量词停用表（特意保留副词/神态词如“缓缓/微微/下意识”以供抓口头禅）。 */
+/** 中文语法虚词、人称/指示代词、基础介连助词、纯趋向补语与泛化方位量词停用表（保留神态/副词以供抓口头禅）。 */
 export const ZH_RADAR_STOPWORDS = new Set<string>([
-  // 代词与指示词
   '我们',
   '你们',
   '他们',
@@ -64,7 +53,6 @@ export const ZH_RADAR_STOPWORDS = new Set<string>([
   '为何',
   '谁也',
   '各自',
-  // 系词、助动词、否定与连词介词
   '不是',
   '没有',
   '未曾',
@@ -153,7 +141,6 @@ export const ZH_RADAR_STOPWORDS = new Set<string>([
   '相当',
   '稍微',
   '略微',
-  // 基础泛化名词、方位与趋向补语
   '时候',
   '时间',
   '地方',
@@ -200,7 +187,6 @@ export const ZH_RADAR_STOPWORDS = new Set<string>([
   '出去',
   '回来',
   '回去',
-  // 常见泛化数量结构与基础感知轻动词
   '一个',
   '两个',
   '三个',
@@ -251,63 +237,6 @@ export const ZH_RADAR_STOPWORDS = new Set<string>([
   '回到',
 ]);
 
-/** 组合短语拼接时不允许充当首尾边界的单字结构助词/介词。 */
-const COMPOUND_BOUNDARY_PARTICLES = new Set<string>([
-  '的',
-  '地',
-  '得',
-  '了',
-  '着',
-  '过',
-  '在',
-  '是',
-  '有',
-  '把',
-  '被',
-  '将',
-  '给',
-  '让',
-  '叫',
-  '向',
-  '往',
-  '从',
-  '对',
-  '和',
-  '与',
-  '及',
-  '或',
-  '而',
-  '但',
-  '却',
-  '又',
-  '也',
-  '都',
-  '就',
-  '才',
-  '还',
-  '很',
-  '太',
-  '更',
-  '最',
-  '不',
-  '没',
-  '别',
-  '我',
-  '你',
-  '他',
-  '她',
-  '它',
-  '这',
-  '那',
-  '哪',
-  '谁',
-]);
-
-export interface RadarChapterInput {
-  chapterId: string;
-  text: string;
-}
-
 export interface RepetitionRadarOptions {
   /** 当前扫描主章（也可直接在顶层传 chapterId + text） */
   currentChapter?: RadarChapterInput;
@@ -339,485 +268,29 @@ export interface RepetitionRadarOptions {
   maxItems?: number;
 }
 
-export interface RepetitionRadarSpan {
-  line: number;
-  column: number;
-  endLine: number;
-  endColumn: number;
-}
-
-export interface RepetitionRadarHit {
-  term: string;
-  kind: 'spike' | 'sticky' | 'both';
-  currentCount: number;
-  currentPerKilo: number;
-  totalCount: number;
-  totalPerKilo: number;
-  chapterSpread: number;
-  chapterCounts: Array<{ chapterId: string; count: number }>;
-  /** 当前章内的前 5 处 1-based Unicode 码点行列定位 */
-  currentChapterSpans: RepetitionRadarSpan[];
-}
-
-export interface RepetitionRadarReport {
-  chapterId: string;
-  windowChapterIds: string[];
-  scannedChars: number;
-  narrativeVisibleChars: number;
-  elapsedMs: number;
-  items: RepetitionRadarHit[];
-  spikeWords: RepetitionRadarHit[];
-  stickyWords: RepetitionRadarHit[];
-}
-
-interface TermAccumulator {
-  totalCount: number;
-  byChapter: number[]; // 与 windowChapters 下标一一对应，byChapter[0] 为当前章
-  currentOffsets: Array<{ index: number; length: number }>;
-  isCompound: boolean;
-  parts?: string[];
-}
-
-const MAX_SPANS_PER_TERM = 5;
-
-/** 在等长视图上将豁免专名原地替换为等长 `'。'`，阻断分词器切出半截人名且保持 UTF-16 索引恒等。 */
-function maskIgnoreTermsInPlace(view: string, terms: readonly string[]): string {
-  if (terms.length === 0 || view.length === 0) return view;
-  let current = view;
-  for (const term of terms) {
-    if (term.length === 0 || !current.includes(term)) continue;
-    const replacement = '。'.repeat(term.length);
-    current = current.replaceAll(term, replacement);
-  }
-  return current;
-}
-
-function prepareChapterRadarView(
-  text: string,
-  narrativeOnly: boolean,
-  ignoreTerms: readonly string[],
-): string {
-  let view = text;
-  if (narrativeOnly) {
-    const maskedRanges = computeMaskedRanges(text);
-    const lines = splitScanLines(text);
-    const { protectedRanges } = computeThreeLayerRanges(text, lines, maskedRanges);
-    if (protectedRanges.length > 0) {
-      view = buildEqualLengthLayerView(text, protectedRanges, 'inside');
-    }
-    if (maskedRanges.length > 0) {
-      view = buildEqualLengthLayerView(view, maskedRanges, 'inside');
-    }
-  }
-  return maskIgnoreTermsInPlace(view, ignoreTerms);
-}
-
-/** 零分配统计非空白可见码点数（避开 vendor visibleLength 的正则拷贝与 Array.from 逐字符分配）。 */
-function countVisibleCodePoints(str: string): number {
-  let count = 0;
-  for (let i = 0; i < str.length; i++) {
-    const code = str.charCodeAt(i);
-    if (code === 0x20 || code === 0x0a || code === 0x0d || code === 0x09 || code === 0x3000) {
-      continue;
-    }
-    if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
-      const next = str.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        i++;
-      }
-    }
-    count++;
-  }
-  return count;
-}
-
-/** 单次紧循环同时统计码点长度与是否包含汉字（位打包返回 `(cpLen << 1) | hasCjk`，零正则、零对象分配）。 */
-function analyzeSegmentPacked(str: string): number {
-  let cpLen = 0;
-  let hasCjk = 0;
-  for (let i = 0; i < str.length; i++) {
-    const code = str.charCodeAt(i);
-    if (code >= 0x4e00 && code <= 0x9fff) {
-      hasCjk = 1;
-    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
-      const next = str.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        i++;
-      }
-    }
-    cpLen++;
-  }
-  return (cpLen << 1) | hasCjk;
-}
-
-function isEligibleContentToken(
-  token: string,
-  cpLen: number,
-  hasCjk: boolean,
-  stopwords: ReadonlySet<string>,
-  ignoreSet: ReadonlySet<string>,
-): boolean {
-  if (!hasCjk || cpLen < 2 || cpLen > 8) return false;
-  if (stopwords.has(token) || ignoreSet.has(token)) return false;
-  if (PURE_NUMERAL_OR_ORDINAL.test(token)) return false;
-  return true;
-}
-
-function roundTwoDecimals(num: number): number {
-  return Math.round(num * 100) / 100;
-}
-
 /**
- * 扫描当前章与最近 N 章的高频复读实词与惯用短语。
+ * 扫描当前章与最近 N 章的高频复读实词与惯用短语（Rust 原生单源内核）。
  */
 export function scanCrossChapterRepetitionRadar(
   options: RepetitionRadarOptions,
 ): RepetitionRadarReport {
-  const startedAt = performance.now();
-
   const currentChapter: RadarChapterInput = options.currentChapter ?? {
     chapterId: options.chapterId ?? 'current',
     text: options.text ?? '',
   };
-  const maxRecent =
-    options.maxRecentChapters !== undefined && options.maxRecentChapters >= 0
-      ? Math.floor(options.maxRecentChapters)
-      : 3;
-  const recentSlice = (options.recentChapters ?? [])
-    .filter((ch) => ch.chapterId !== currentChapter.chapterId)
-    .slice(0, maxRecent);
-  const windowChapters: RadarChapterInput[] = [currentChapter, ...recentSlice];
-
-  const narrativeOnly = options.narrativeOnly ?? true;
-  const minSpikeCount = options.minSpikeCount ?? 4;
-  const minSpikePerKilo = options.minSpikePerKilo ?? 1.5;
-  const minStickyChapters = options.minStickyChapters ?? (windowChapters.length >= 2 ? 2 : 1);
-  const minStickyTotalCount = options.minStickyTotalCount ?? 4;
-  const maxItems = options.maxItems ?? 20;
-
   const ignoreTerms = extractAssetCardIgnoreTerms(options.assetCards, options.ignoreTerms);
-  const ignoreSet = new Set(ignoreTerms);
 
-  const stopwords: Set<string> = options.extraStopwords?.length
-    ? new Set([...ZH_RADAR_STOPWORDS, ...options.extraStopwords])
-    : ZH_RADAR_STOPWORDS;
-
-  const stats = new Map<string, TermAccumulator>();
-  const chapterCount = windowChapters.length;
-
-  let scannedChars = 0;
-  let currentNarrativeChars = 0;
-  let totalNarrativeChars = 0;
-
-  function recordCurrentChapterHit(
-    term: string,
-    offset: number,
-    length: number,
-    isCompound: boolean,
-    part1?: string,
-    part2?: string,
-    part3?: string,
-  ): void {
-    let acc = stats.get(term);
-    if (!acc) {
-      acc = {
-        totalCount: 0,
-        byChapter: new Array<number>(chapterCount).fill(0),
-        currentOffsets: [],
-        isCompound,
-        ...(part1 !== undefined && part2 !== undefined
-          ? {
-              parts:
-                part3 !== undefined
-                  ? [part1, part2, part3, part1 + part2, part2 + part3]
-                  : [part1, part2],
-            }
-          : {}),
-      };
-      stats.set(term, acc);
-    }
-    acc.totalCount += 1;
-    acc.byChapter[0]! += 1;
-    if (acc.currentOffsets.length < MAX_SPANS_PER_TERM) {
-      acc.currentOffsets.push({ index: offset, length });
-    }
-  }
-
-  for (let chapterIdx = 0; chapterIdx < chapterCount; chapterIdx++) {
-    const ch = windowChapters[chapterIdx]!;
-    scannedChars += ch.text.length;
-
-    const view = prepareChapterRadarView(ch.text, narrativeOnly, ignoreTerms);
-    const visChars = countVisibleCodePoints(view);
-    totalNarrativeChars += visChars;
-
-    if (chapterIdx === 0) {
-      currentNarrativeChars = visChars;
-    } else if (stats.size === 0) {
-      continue;
-    }
-
-    let prevPrev = { active: false, text: '', index: 0, end: 0, cpLen: 0, hasCjk: false };
-    let prev = { active: false, text: '', index: 0, end: 0, cpLen: 0, hasCjk: false };
-
-    for (const seg of ZH_WORD_SEGMENTER.segment(view)) {
-      if (!seg.isWordLike) {
-        prevPrev.active = false;
-        prev.active = false;
-        continue;
-      }
-
-      const token = seg.segment;
-      const packed = analyzeSegmentPacked(token);
-      const cpLen = packed >>> 1;
-      const hasCjk = (packed & 1) === 1;
-      const start = seg.index;
-      const end = start + token.length;
-
-      if (chapterIdx === 0) {
-        if (isEligibleContentToken(token, cpLen, hasCjk, stopwords, ignoreSet)) {
-          recordCurrentChapterHit(token, start, token.length, false);
-        }
-
-        // 捕获紧邻无间隔的 3~6 字双词固定搭配（如「瞳孔」+「微缩」→「瞳孔微缩」、「喉结」+「滚动」→「喉结滚动」）
-        if (
-          prev.active &&
-          prev.end === start &&
-          prev.hasCjk &&
-          hasCjk &&
-          !COMPOUND_BOUNDARY_PARTICLES.has(prev.text) &&
-          !COMPOUND_BOUNDARY_PARTICLES.has(token)
-        ) {
-          const combinedLen = prev.cpLen + cpLen;
-          if (combinedLen >= 3 && combinedLen <= 6) {
-            const compound = prev.text + token;
-            if (
-              !stopwords.has(compound) &&
-              !ignoreSet.has(compound) &&
-              !PURE_NUMERAL_OR_ORDINAL.test(compound)
-            ) {
-              recordCurrentChapterHit(
-                compound,
-                prev.index,
-                end - prev.index,
-                true,
-                prev.text,
-                token,
-              );
-            }
-          }
-
-          // 捕获被 ICU 切成三段的四字成语/惯用语（如「微」+「不可」+「察」→「微不可察」）
-          if (
-            prevPrev.active &&
-            prevPrev.end === prev.index &&
-            prevPrev.hasCjk &&
-            !COMPOUND_BOUNDARY_PARTICLES.has(prevPrev.text) &&
-            prevPrev.cpLen + combinedLen === 4
-          ) {
-            const idiom4 = prevPrev.text + prev.text + token;
-            if (
-              !stopwords.has(idiom4) &&
-              !ignoreSet.has(idiom4) &&
-              !PURE_NUMERAL_OR_ORDINAL.test(idiom4)
-            ) {
-              recordCurrentChapterHit(
-                idiom4,
-                prevPrev.index,
-                end - prevPrev.index,
-                true,
-                prevPrev.text,
-                prev.text,
-                token,
-              );
-            }
-          }
-        }
-      } else {
-        // 历史对比章快车道：仅追踪当前章已露头的候选词集，零新对象/数组分配与零正则开销
-        if (hasCjk && cpLen >= 2 && cpLen <= 8) {
-          const acc = stats.get(token);
-          if (acc) {
-            acc.totalCount += 1;
-            acc.byChapter[chapterIdx]! += 1;
-          }
-        }
-
-        if (prev.active && prev.end === start && prev.hasCjk && hasCjk) {
-          const combinedLen = prev.cpLen + cpLen;
-          if (combinedLen >= 3 && combinedLen <= 6) {
-            const compoundAcc = stats.get(prev.text + token);
-            if (compoundAcc) {
-              compoundAcc.totalCount += 1;
-              compoundAcc.byChapter[chapterIdx]! += 1;
-            }
-          }
-          if (
-            prevPrev.active &&
-            prevPrev.end === prev.index &&
-            prevPrev.hasCjk &&
-            prevPrev.cpLen + combinedLen === 4
-          ) {
-            const idiomAcc = stats.get(prevPrev.text + prev.text + token);
-            if (idiomAcc) {
-              idiomAcc.totalCount += 1;
-              idiomAcc.byChapter[chapterIdx]! += 1;
-            }
-          }
-        }
-      }
-
-      const recycled = prevPrev;
-      prevPrev = prev;
-      recycled.active = true;
-      recycled.text = token;
-      recycled.index = start;
-      recycled.end = end;
-      recycled.cpLen = cpLen;
-      recycled.hasCjk = hasCjk;
-      prev = recycled;
-    }
-  }
-
-  // 第一轮筛选满足突刺或跨章口头禅门槛的候选词
-  const qualified = new Map<
-    string,
-    {
-      acc: TermAccumulator;
-      isSpike: boolean;
-      isSticky: boolean;
-      chapterSpread: number;
-      currentCount: number;
-      currentPerKilo: number;
-      totalPerKilo: number;
-    }
-  >();
-
-  for (const [term, acc] of stats) {
-    const currentCount = acc.byChapter[0] ?? 0;
-    if (currentCount === 0) {
-      // 仅关注在当前正编辑章内实际露头的突刺词/跨章口头禅，避免展示当前章根本没写的历史旧词
-      continue;
-    }
-
-    let chapterSpread = 0;
-    for (let i = 0; i < chapterCount; i++) {
-      if (acc.byChapter[i]! > 0) {
-        chapterSpread += 1;
-      }
-    }
-
-    const currentPerKilo =
-      currentNarrativeChars > 0 ? (currentCount / currentNarrativeChars) * 1000 : 0;
-    const totalPerKilo =
-      totalNarrativeChars > 0 ? (acc.totalCount / totalNarrativeChars) * 1000 : 0;
-
-    const isSpike = currentCount >= minSpikeCount && currentPerKilo >= minSpikePerKilo;
-    const isSticky =
-      chapterCount >= 2 &&
-      ((chapterSpread >= minStickyChapters && acc.totalCount >= minStickyTotalCount) ||
-        (chapterSpread >= 3 && acc.totalCount >= 3));
-
-    if (isSpike || isSticky) {
-      qualified.set(term, {
-        acc,
-        isSpike,
-        isSticky,
-        chapterSpread,
-        currentCount,
-        currentPerKilo,
-        totalPerKilo,
-      });
-    }
-  }
-
-  // 若完整双词短语（如「瞳孔微缩」）已入选，自动吸收被其 ≥80% 覆盖的碎片子词（如「瞳孔」「微缩」），避免同处翻倍刷屏
-  const subsumedParts = new Set<string>();
-  for (const [, entry] of qualified) {
-    if (!entry.acc.isCompound || !entry.acc.parts) continue;
-    for (const part of entry.acc.parts) {
-      const partEntry = qualified.get(part);
-      if (partEntry && entry.acc.totalCount >= partEntry.acc.totalCount * 0.8) {
-        subsumedParts.add(part);
-      }
-    }
-  }
-  for (const part of subsumedParts) {
-    qualified.delete(part);
-  }
-
-  // 排序：优先双命中(both) > 跨章广度与当前章频次综合得分 > 词长降序 > 字典序稳定序
-  const ranked = [...qualified.entries()].sort(([termA, a], [termB, b]) => {
-    const scoreA = a.currentCount * 2 + a.acc.totalCount + a.chapterSpread * 2;
-    const scoreB = b.currentCount * 2 + b.acc.totalCount + b.chapterSpread * 2;
-    if (scoreB !== scoreA) return scoreB - scoreA;
-    if (termB.length !== termA.length) return termB.length - termA.length;
-    return termA.localeCompare(termB);
+  return scanCrossChapterRepetitionRadarNative({
+    currentChapter,
+    recentChapters: options.recentChapters ? [...options.recentChapters] : undefined,
+    maxRecentChapters: options.maxRecentChapters,
+    ignoreTerms,
+    extraStopwords: options.extraStopwords ? [...options.extraStopwords] : undefined,
+    narrativeOnly: options.narrativeOnly,
+    minSpikeCount: options.minSpikeCount,
+    minSpikePerKilo: options.minSpikePerKilo,
+    minStickyChapters: options.minStickyChapters,
+    minStickyTotalCount: options.minStickyTotalCount,
+    maxItems: options.maxItems,
   });
-
-  const topEntries = ranked.slice(0, maxItems);
-  const currentLineStarts = topEntries.length > 0 ? buildLineStarts(currentChapter.text) : [];
-
-  const items: RepetitionRadarHit[] = topEntries.map(([term, entry]) => {
-    const kind: RepetitionRadarHit['kind'] =
-      entry.isSpike && entry.isSticky ? 'both' : entry.isSpike ? 'spike' : 'sticky';
-
-    const chapterCounts: Array<{ chapterId: string; count: number }> = [];
-    for (let i = 0; i < chapterCount; i++) {
-      const count = entry.acc.byChapter[i]!;
-      if (count > 0) {
-        chapterCounts.push({
-          chapterId: windowChapters[i]!.chapterId,
-          count,
-        });
-      }
-    }
-
-    const currentChapterSpans: RepetitionRadarSpan[] = entry.acc.currentOffsets.map(
-      ({ index, length }) => {
-        const startPos = locatePosition(currentChapter.text, currentLineStarts, index);
-        const exclusiveEnd = index + length;
-        const endLinePos = locatePosition(
-          currentChapter.text,
-          currentLineStarts,
-          Math.max(index, exclusiveEnd - 1),
-        );
-        const lineStart = currentLineStarts[endLinePos.line - 1] ?? 0;
-        const endColumn = Array.from(currentChapter.text.slice(lineStart, exclusiveEnd)).length;
-        return {
-          line: startPos.line,
-          column: startPos.column,
-          endLine: endLinePos.line,
-          endColumn,
-        };
-      },
-    );
-
-    return {
-      term,
-      kind,
-      currentCount: entry.currentCount,
-      currentPerKilo: roundTwoDecimals(entry.currentPerKilo),
-      totalCount: entry.acc.totalCount,
-      totalPerKilo: roundTwoDecimals(entry.totalPerKilo),
-      chapterSpread: entry.chapterSpread,
-      chapterCounts,
-      currentChapterSpans,
-    };
-  });
-
-  const spikeWords = items.filter((item) => item.kind === 'spike' || item.kind === 'both');
-  const stickyWords = items.filter((item) => item.kind === 'sticky' || item.kind === 'both');
-  const elapsedMs = roundTwoDecimals(performance.now() - startedAt);
-
-  return {
-    chapterId: currentChapter.chapterId,
-    windowChapterIds: windowChapters.map((c) => c.chapterId),
-    scannedChars,
-    narrativeVisibleChars: currentNarrativeChars,
-    elapsedMs,
-    items,
-    spikeWords,
-    stickyWords,
-  };
 }
