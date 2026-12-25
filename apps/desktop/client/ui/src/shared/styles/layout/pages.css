@@ -75,8 +75,8 @@
 
 .overview-resume h2 {
   margin: 0 0 var(--space-xs);
-  font-size: var(--fontSizeBase500, 1.25rem);
-  line-height: var(--lineHeightBase500, 1.75rem);
+  font-size: var(--fontSizeBase500);
+  line-height: var(--lineHeightBase500);
   font-weight: 600;
 }
 
@@ -227,7 +227,7 @@
 .overview-synopsis-wrap--collapsed {
   max-height: calc(6 * 1.65em + 8px);
   overflow: hidden;
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   border-bottom: 1px solid var(--colorNeutralStroke1);
 }
 
@@ -239,13 +239,13 @@
   height: 32px;
   z-index: 2;
   pointer-events: none;
-  border-bottom-left-radius: var(--borderRadiusMedium, 4px);
-  border-bottom-right-radius: var(--borderRadiusMedium, 4px);
+  border-bottom-left-radius: var(--borderRadiusMedium);
+  border-bottom-right-radius: var(--borderRadiusMedium);
   background: linear-gradient(
     to bottom,
     transparent 0%,
-    var(--colorNeutralBackground1, var(--surface-container-low)) 70%,
-    var(--colorNeutralBackground1, var(--surface-container-low)) 100%
+    var(--colorNeutralBackground1) 70%,
+    var(--colorNeutralBackground1) 100%
   );
 }
 
@@ -422,8 +422,8 @@
 .overview-section-title {
   margin: 0 0 var(--space-lg);
   font-family: var(--font-display);
-  font-size: var(--fontSizeBase400, 1rem);
-  line-height: var(--lineHeightBase400, 1.375rem);
+  font-size: var(--fontSizeBase400);
+  line-height: var(--lineHeightBase400);
   font-weight: 600;
   color: var(--on-surface);
   letter-spacing: 0;

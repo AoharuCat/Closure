@@ -1,3 +1,4 @@
+import './observability-dialog.css';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   OBSERVABILITY_POLICY_VERSION,

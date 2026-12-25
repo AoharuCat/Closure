@@ -11,8 +11,10 @@ import {
   useEffect,
   createContext,
   useContext,
+  type MutableRefObject,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, FluentIcon } from '../../shared/components/fluent';
@@ -538,12 +540,7 @@ export function ReasoningFold({
     revealed,
     track: false,
   });
-  useEffect(() => {
-    if (!streaming || !open || !followRef.current) return;
-    const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-    // 依赖 visibleReasoning（非原文）——平滑轨每步生长都贴底，不然 250ms flush 粒度跟不上帧级生长。
-  }, [visibleReasoning, streaming, open]);
+  useRafAutoScrollBottom(bodyRef, followRef, visibleReasoning, streaming && open);
   const handleBodyScroll = () => {
     const el = bodyRef.current;
     if (!el) return;
@@ -628,11 +625,7 @@ export function ReasoningBody({ reasoning, streaming }: { reasoning: string; str
     revealed: revealRef.current,
     track: false,
   });
-  useEffect(() => {
-    if (!streaming || !followRef.current) return;
-    const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [visibleReasoning, streaming]);
+  useRafAutoScrollBottom(bodyRef, followRef, visibleReasoning, streaming);
   const handleBodyScroll = () => {
     const el = bodyRef.current;
     if (!el) return;
@@ -649,6 +642,44 @@ export function ReasoningBody({ reasoning, streaming }: { reasoning: string; str
         {renderStreamChunks(reasoningStream.chunks, reasoningStream.effect)}
       </span>
     </div>
+  );
+}
+
+function useRafAutoScrollBottom(
+  ref: RefObject<HTMLDivElement | null>,
+  followRef: MutableRefObject<boolean>,
+  dep: string,
+  enabled: boolean,
+): void {
+  const rafRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!enabled || !followRef.current) {
+      if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      return;
+    }
+    if (typeof requestAnimationFrame !== 'function') {
+      const el = ref.current;
+      if (el) el.scrollTop = el.scrollHeight;
+      return;
+    }
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const el = ref.current;
+      if (followRef.current && el) el.scrollTop = el.scrollHeight;
+    });
+  }, [dep, enabled, followRef, ref]);
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    },
+    [],
   );
 }
 

@@ -4,8 +4,8 @@
  * depending on lazy-loaded SettingsDialog / settings.css. */
 
 :where(.closure-settings-group, .closure-settings-card) {
-  --settings-card-fill: var(--colorNeutralBackground1, var(--surface));
-  --settings-card-stroke: var(--colorNeutralStroke2, var(--border-subtle));
+  --settings-card-fill: var(--colorNeutralBackground1);
+  --settings-card-stroke: var(--colorNeutralStroke2);
   --settings-card-fill-hover: color-mix(in srgb, var(--settings-card-fill) 95%, var(--on-surface));
   --settings-card-pad-x: 16px;
   --settings-card-pad-y: 12px;
@@ -13,7 +13,7 @@
 }
 
 :where(html[data-theme="dark"]) :where(.closure-settings-group, .closure-settings-card) {
-  --settings-card-fill: var(--colorNeutralBackground2, var(--surface-container-low));
+  --settings-card-fill: var(--colorNeutralBackground2);
 }
 
 .closure-settings-page-header.settings-page-header {
@@ -45,8 +45,8 @@
 .closure-settings-page-header .closure-settings-page-header__description {
   margin: 0;
   max-width: 60rem;
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   color: var(--on-surface-variant);
 }
 
@@ -87,8 +87,8 @@
 
 .closure-settings-group__title {
   margin: 0;
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   font-weight: 600;
   color: var(--on-surface);
 }
@@ -96,8 +96,8 @@
 .closure-settings-group__description {
   margin: 0;
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
 }
 
 .closure-settings-group__actions {
@@ -147,14 +147,14 @@
 }
 
 .closure-settings-card__header {
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   color: var(--on-surface);
 }
 
 .closure-settings-card__description {
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 

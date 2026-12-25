@@ -58,7 +58,7 @@ html[data-motion="reduced"] .closure-sparkle-burst {
 .closure-nav-indicator--pill {
   margin-top: 0;
   z-index: 0;
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   background: var(--accent-soft);
   border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border-subtle));
   box-shadow: none;
@@ -198,12 +198,12 @@ html[data-motion="reduced"] .closure-nav-indicator {
 }
 html[data-motion="reduced"] .closure-spring-collapse,
 html[data-motion="reduced"] .closure-spring-collapse[data-open="true"] {
-  transition: opacity var(--duration-reduced-fade, 150ms) ease;
+  transition: opacity var(--duration-reduced-fade) ease;
 }
 @media (prefers-reduced-motion: reduce) {
   html:root .closure-spring-collapse,
   html:root .closure-spring-collapse[data-open="true"] {
-    transition: opacity var(--duration-reduced-fade, 150ms) ease;
+    transition: opacity var(--duration-reduced-fade) ease;
   }
 }
 .closure-animated-metric {

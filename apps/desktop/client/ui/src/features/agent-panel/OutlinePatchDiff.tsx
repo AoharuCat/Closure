@@ -1,3 +1,4 @@
+import './agent-diff.css';
 import { Fragment, useMemo } from 'react';
 import {
   diffOutline,

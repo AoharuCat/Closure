@@ -292,7 +292,7 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   border: 1px solid var(--border-default);
   background: var(--surface-container-low);
   color: var(--on-surface);
@@ -486,7 +486,7 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
   align-items: center;
   gap: 4px;
   padding: 2px 7px;
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   background: var(--surface-container);
   border: 1px solid var(--border-subtle);
   color: var(--on-surface-variant);
@@ -507,7 +507,7 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border-radius: var(--borderRadiusLarge, 6px);
+  border-radius: var(--borderRadiusLarge);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
@@ -595,7 +595,7 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
   flex-shrink: 1;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container);
   color: var(--on-surface);

@@ -1,3 +1,4 @@
+import './agent-multimodal.css';
 import { useMemo } from 'react';
 import { Badge } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';

@@ -49,7 +49,7 @@
 }
 
 .search-result-line {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   font-variant-numeric: tabular-nums;
 }
@@ -83,14 +83,14 @@
 
 [data-theme="dark"] .search-result-mark {
   background: color-mix(in srgb, var(--warning) 24%, transparent);
-  color: var(--plot-reservoir-rebound-text, var(--on-surface));
+  color: var(--plot-reservoir-rebound-text);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 44%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
   [data-theme="system"] .search-result-mark {
     background: color-mix(in srgb, var(--warning) 24%, transparent);
-    color: var(--plot-reservoir-rebound-text, var(--on-surface));
+    color: var(--plot-reservoir-rebound-text);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 44%, transparent);
   }
 }
@@ -143,7 +143,7 @@
   border-radius: var(--radius-2xs);
   background: transparent;
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
   text-align: left;
   cursor: pointer;

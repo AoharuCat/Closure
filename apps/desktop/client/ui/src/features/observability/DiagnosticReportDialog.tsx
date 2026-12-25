@@ -1,3 +1,4 @@
+import './observability-dialog.css';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   OBSERVABILITY_LIMITS,

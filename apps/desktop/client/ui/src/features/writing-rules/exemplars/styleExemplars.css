@@ -37,20 +37,17 @@
   max-width: 24rem;
 }
 
-.se-stat-text {
+.se-stat-text,
+.se-card-meta,
+.se-picker-count {
   font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   font-variant-numeric: tabular-nums;
 }
 
-.se-toolbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
-.se-filter-row {
+.se-toolbar-actions,
+.se-filter-row,
+.se-picker-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -81,7 +78,8 @@
   width: 5.5rem;
 }
 
-.se-card-list {
+.se-card-list,
+.se-gate-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -125,13 +123,8 @@
   overflow-wrap: anywhere;
 }
 
-.se-card-meta {
-  font-size: var(--fontSizeBase200);
-  color: var(--on-surface-variant);
-  font-variant-numeric: tabular-nums;
-}
-
-.se-card-actions {
+.se-card-actions,
+.se-gate-item-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -354,13 +347,6 @@
   width: 100%;
 }
 
-.se-picker-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
 .se-picker-controls .fui-Select,
 .se-picker-controls .fui-Select select,
 .se-picker-controls .fui-Input {
@@ -375,12 +361,6 @@
   background: var(--surface-container-high);
   color: var(--on-surface-variant);
   opacity: 1;
-}
-
-.se-picker-count {
-  font-size: var(--fontSizeBase200);
-  color: var(--on-surface-variant);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ── PreWriteReadinessToolCard / DeconModeSelector / DeliveryReceipt ── */
@@ -426,12 +406,6 @@
   line-height: 1.5;
 }
 
-.se-gate-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-}
-
 .se-gate-list {
   list-style: none;
   margin: 0;
@@ -474,13 +448,6 @@
   margin: 0;
   font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
-}
-
-.se-gate-item-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2xs);
 }
 
 .se-skip-section {

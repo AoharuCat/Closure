@@ -1,3 +1,4 @@
+import './agent-chain-review.css';
 import { useMemo } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';

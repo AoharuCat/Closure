@@ -1,3 +1,4 @@
+import './observability-bar.css';
 import { useEffect, useRef, useState } from 'react';
 import { OBSERVABILITY_POLICY_VERSION } from '@closure/shared-contracts';
 import { useShallow } from 'zustand/react/shallow';

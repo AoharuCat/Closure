@@ -197,30 +197,126 @@ export function AgentMessages({
     [loading, t, truncateAgentMessages, requestConfirm, showToast],
   );
 
-  const toolResultsByCallId = useMemo(() => {
-    const map = new Map<string, NonNullable<AgentMessage['toolResults']>[number]>();
+  const prevToolCacheRef = useRef<{
+    resultRefs: readonly (NonNullable<AgentMessage['toolResults']>[number] | undefined)[];
+    byCallId: Map<string, NonNullable<AgentMessage['toolResults']>[number]>;
+    resolvedIds: Set<string>;
+  }>({ resultRefs: [], byCallId: new Map(), resolvedIds: new Set() });
+
+  const { toolResultsByCallId, resolvedToolCallIds } = useMemo(() => {
+    const refs: NonNullable<AgentMessage['toolResults']>[number][] = [];
     for (const m of messages) {
-      for (const tr of m.toolResults ?? []) {
-        if (tr.toolCallId) map.set(tr.toolCallId, tr);
+      const list = m.toolResults;
+      if (!list) continue;
+      for (const tr of list) {
+        if (tr.toolCallId) refs.push(tr);
       }
     }
-    return map;
+    const prev = prevToolCacheRef.current;
+    let same = refs.length === prev.resultRefs.length;
+    if (same) {
+      for (let i = 0; i < refs.length; i += 1) {
+        if (refs[i] !== prev.resultRefs[i]) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (same) {
+      return { toolResultsByCallId: prev.byCallId, resolvedToolCallIds: prev.resolvedIds };
+    }
+    const map = new Map<string, NonNullable<AgentMessage['toolResults']>[number]>();
+    for (const tr of refs) map.set(tr.toolCallId!, tr);
+    const ids = new Set<string>(map.keys());
+    prevToolCacheRef.current = { resultRefs: refs, byCallId: map, resolvedIds: ids };
+    return { toolResultsByCallId: map, resolvedToolCallIds: ids };
   }, [messages]);
-  const renderableMessages = useMemo(
-    () =>
-      messages
-        .filter((m) => !isHiddenSystemUserMessage(m))
-        .map((m) => {
-          const fallbackSummary = extractPresentResultFallbackSummary(m, toolResultsByCallId);
-          return fallbackSummary ? { ...m, content: fallbackSummary } : m;
-        }),
-    [messages, toolResultsByCallId],
-  );
-  const resolvedToolCallIds = useMemo(
-    () => new Set<string>(toolResultsByCallId.keys()),
-    [toolResultsByCallId],
-  );
-  const turns = useMemo(() => groupTurns(renderableMessages), [renderableMessages]);
+  const prevRenderableRef = useRef<AgentMessage[]>([]);
+  const renderableMessages = useMemo(() => {
+    const next: AgentMessage[] = [];
+    const prev = prevRenderableRef.current;
+    let unchanged = true;
+    for (const m of messages) {
+      if (isHiddenSystemUserMessage(m)) continue;
+      const fallbackSummary = extractPresentResultFallbackSummary(m, toolResultsByCallId);
+      const item = fallbackSummary ? { ...m, content: fallbackSummary } : m;
+      const idx = next.length;
+      const prevItem = prev[idx];
+      if (prevItem === item) {
+        next.push(prevItem);
+      } else if (
+        prevItem &&
+        fallbackSummary &&
+        prevItem.id === m.id &&
+        prevItem.content === item.content &&
+        prevItem.reasoning === item.reasoning &&
+        prevItem.streaming === item.streaming
+      ) {
+        next.push(prevItem);
+      } else {
+        unchanged = false;
+        next.push(item);
+      }
+    }
+    if (unchanged && next.length === prev.length) return prev;
+    prevRenderableRef.current = next;
+    return next;
+  }, [messages, toolResultsByCallId]);
+  const prevTurnsRef = useRef<ReturnType<typeof groupTurns>>([]);
+  const turns = useMemo(() => {
+    const next = groupTurns(renderableMessages);
+    const prev = prevTurnsRef.current;
+    const stabilized = next.map((block, i) => {
+      const oldBlock = prev[i];
+      if (!oldBlock || oldBlock.type !== block.type) return block;
+      if (oldBlock.type === 'user' && block.type === 'user') {
+        return oldBlock.message === block.message ? oldBlock : block;
+      }
+      if (oldBlock.type === 'turn' && block.type === 'turn') {
+        if (
+          oldBlock.key !== block.key ||
+          oldBlock.steps.length !== block.steps.length ||
+          oldBlock.prose.length !== block.prose.length ||
+          oldBlock.messageIds.length !== block.messageIds.length
+        ) {
+          return block;
+        }
+        const sameProse = oldBlock.prose.every((pm, j) => pm === block.prose[j]);
+        const sameIds = oldBlock.messageIds.every((id, j) => id === block.messageIds[j]);
+        if (!sameProse || !sameIds) return block;
+        const allSame = oldBlock.steps.every((s, j) => {
+          const ns = block.steps[j]!;
+          if (s.type !== ns.type || s.key !== ns.key) return false;
+          if (s.type === 'children' && ns.type === 'children') {
+            return (
+              s.groups.length === ns.groups.length &&
+              s.groups.every(
+                (g, k) =>
+                  g.messages.length === ns.groups[k]!.messages.length &&
+                  g.messages.every((gm, l) => gm === ns.groups[k]!.messages[l]),
+              )
+            );
+          }
+          if (s.type === 'batch' && ns.type === 'batch') {
+            return (
+              s.group.batchId === ns.group.batchId &&
+              s.group.messages.length === ns.group.messages.length &&
+              s.group.messages.every((gm, l) => gm === ns.group.messages[l])
+            );
+          }
+          if (s.type === 'batch-report' && ns.type === 'batch-report') {
+            return s.batchId === ns.batchId;
+          }
+          if ('message' in s && 'message' in ns) return s.message === ns.message;
+          return false;
+        });
+        return allSame ? oldBlock : block;
+      }
+      return block;
+    });
+    prevTurnsRef.current = stabilized;
+    return stabilized;
+  }, [renderableMessages]);
   const foremostLiveChildGroup = useMemo((): ChildGroupModel | null => {
     for (const block of turns) {
       if (block.type !== 'turn') continue;

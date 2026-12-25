@@ -31,7 +31,7 @@
   flex-direction: column;
   gap: var(--space-3xs);
   padding: var(--space-sm) var(--space-md);
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   border: 1px solid var(--border-subtle);
   background: var(--settings-surface, var(--surface-container-low));
   min-width: 0;
@@ -54,13 +54,13 @@
 }
 
 .usage-cache-card__label {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 500;
   color: var(--on-surface-variant);
 }
 
 .usage-cache-card__value {
-  font-size: var(--text-md, 16px);
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--on-surface);
   font-variant-numeric: tabular-nums;
@@ -70,7 +70,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3xs) var(--space-xs);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   font-variant-numeric: tabular-nums;
 }
@@ -85,7 +85,7 @@
 
 .usage-drilldown-subtitle {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
   color: var(--on-surface);
 }
@@ -101,7 +101,7 @@
   justify-content: flex-start;
   text-align: left;
   font-weight: 500;
-  color: var(--accent-strong, var(--accent));
+  color: var(--accent-strong);
 }
 
 .usage-drilldown-project-btn.fui-Button:hover {

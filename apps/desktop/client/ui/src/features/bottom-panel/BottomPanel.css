@@ -8,5 +8,5 @@
   min-height: 28px;
   padding-inline: var(--space-sm);
   border-radius: var(--radius-2xs);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }

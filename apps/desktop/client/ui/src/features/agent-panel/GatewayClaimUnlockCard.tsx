@@ -1,3 +1,4 @@
+import './agent-narrative-incidents.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, FluentIcon, Spinner } from '../../shared/components/fluent';

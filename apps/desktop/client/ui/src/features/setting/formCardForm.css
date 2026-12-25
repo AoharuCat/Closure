@@ -10,7 +10,7 @@
   z-index: var(--z-sticky);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs, var(--space-xs));
+  gap: var(--space-2xs);
   max-height: min(12rem, 38vh);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -43,8 +43,8 @@
 }
 
 .card-form-title .card-form-name {
-  font-size: var(--fontSizeBase500, 1.25rem);
-  line-height: var(--lineHeightBase500, 1.75rem);
+  font-size: var(--fontSizeBase500);
+  line-height: var(--lineHeightBase500);
   font-weight: 600;
 }
 
@@ -58,8 +58,8 @@
   flex-wrap: wrap;
   gap: var(--space-xs) var(--space-sm);
   min-width: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -107,8 +107,8 @@
   color: var(--on-surface-variant);
   cursor: pointer;
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   transition:
     background-color var(--duration-faster) var(--curve-easy-ease),
     color var(--duration-faster) var(--curve-easy-ease);
@@ -188,8 +188,8 @@
 
 .card-form-jump-label {
   flex-shrink: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
   margin-right: var(--space-3xs);
 }
@@ -250,8 +250,8 @@
   padding: var(--space-3xs) var(--space-2xs) var(--space-3xs) 0;
   border-radius: var(--radius-2xs);
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   font-weight: 600;
   color: var(--on-surface-variant);
 }
@@ -263,12 +263,12 @@ button.card-form-sect-header:hover {
   color: var(--on-surface);
 }
 .card-form-sect.is-main .card-form-sect-header {
-  color: var(--accent-strong, var(--accent));
+  color: var(--accent-strong);
 }
 
 .card-form-sect-chevron {
   flex-shrink: 0;
-  font-size: var(--fontSizeBase300, 0.875rem);
+  font-size: var(--fontSizeBase300);
   transition: transform var(--duration-normal) var(--curve-easy-ease);
 }
 
@@ -308,8 +308,8 @@ button.card-form-sect-header:hover {
 
 .card-form-field-label,
 .card-atlas-strip__meta {
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -329,11 +329,11 @@ button.card-form-sect-header:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
-  background: var(--surface-container-high, var(--surface-container));
+  background: var(--surface-container-high);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
   padding: var(--space-3xs) var(--space-2xs) var(--space-3xs) var(--space-md);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .card-form-chip-remove {
@@ -355,7 +355,7 @@ button.card-form-sect-header:hover {
   border-radius: var(--radius-sm);
   color: var(--on-surface);
   padding: var(--space-3xs) var(--space-md);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   min-width: 7rem;
 }
 
@@ -371,7 +371,7 @@ button.card-form-sect-header:hover {
 .card-form-quickpick {
   flex-basis: 100%;
   min-width: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .card-form-quickpick-summary {
@@ -382,7 +382,7 @@ button.card-form-sect-header:hover {
   background: transparent;
   padding: var(--space-3xs) 0;
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   cursor: pointer;
   user-select: none;
@@ -393,7 +393,7 @@ button.card-form-sect-header:hover {
 }
 .card-form-quickpick-chevron {
   flex-shrink: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .card-form-quickpick-list {
@@ -404,12 +404,12 @@ button.card-form-sect-header:hover {
 }
 
 .card-form-quickpick-item {
-  background: var(--surface-container-high, var(--surface-container));
+  background: var(--surface-container-high);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
   color: var(--on-surface);
   cursor: pointer;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   padding: var(--space-3xs) var(--space-md);
 }
 
@@ -440,7 +440,7 @@ button.card-form-sect-header:hover {
 .card-form-kv-key,
 .card-form-kv-value {
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   min-width: 0;
 }
 
@@ -471,7 +471,7 @@ button.card-form-sect-header:hover {
   border-radius: var(--radius-sm);
   color: var(--on-surface-variant);
   cursor: pointer;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   padding: var(--space-2xs) var(--space-md);
 }
 
@@ -487,10 +487,10 @@ button.card-form-sect-header:hover {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border: 1px solid var(--warning, var(--border-default));
+  border: 1px solid var(--warning);
   border-radius: var(--radius-2xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
-  color: var(--warning, var(--on-surface-variant));
+  font-size: var(--fontSizeBase200);
+  color: var(--warning);
   white-space: nowrap;
 }
 
@@ -499,7 +499,7 @@ button.card-form-sect-header:hover {
   padding: var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--surface-container-low, var(--surface-container));
+  background: var(--surface-container-low);
 }
 
 .card-form-identity-grid {
@@ -519,9 +519,9 @@ button.card-form-sect-header:hover {
   align-items: center;
   align-self: flex-start;
   font-family: var(--font-mono);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface);
-  background: var(--surface-container-high, var(--surface-container));
+  background: var(--surface-container-high);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xs);
   padding: var(--space-3xs) var(--space-sm);
@@ -545,7 +545,7 @@ button.card-form-sect-header:hover {
 .card-timeline-planned-detail,
 .card-form-char-tier-missing-label,
 .card-form-c-tier-notice {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -578,7 +578,7 @@ button.card-form-sect-header:hover {
 }
 
 .card-form-rel-source-badge {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -593,12 +593,12 @@ button.card-form-sect-header:hover {
 .card-form-temporal-empty,
 .card-form-legacy-hint {
   margin: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
 .card-form-rel-warning {
-  color: var(--warning, var(--on-surface-variant));
+  color: var(--warning);
 }
 .card-form-rel-count {
   margin-left: var(--space-2xs);
@@ -624,13 +624,13 @@ button.card-form-sect-header:hover {
   padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs, var(--radius-2xs));
-  font-size: var(--fontSizeBase300, 0.875rem);
+  font-size: var(--fontSizeBase300);
   min-width: 0;
 }
 
 .card-form-rel-item.has-endpoint-gap,
 .card-form-rel-item.has-conflict {
-  border-color: var(--warning, var(--border-default));
+  border-color: var(--warning);
 }
 
 .card-form-rel-main,
@@ -646,9 +646,9 @@ button.card-form-sect-header:hover {
 }
 
 .card-form-rel-orientation {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
-  background: var(--surface-container-high, var(--surface-container));
+  background: var(--surface-container-high);
   border-radius: var(--radius-2xs);
   padding: 0 var(--space-2xs);
   white-space: nowrap;
@@ -683,7 +683,7 @@ button.card-form-sect-header:hover {
 .card-form-rel-gap,
 .card-form-rel-conflict-badge {
   overflow-wrap: anywhere;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xs);
@@ -692,12 +692,12 @@ button.card-form-sect-header:hover {
 
 .card-form-rel-gap,
 .card-form-rel-conflict-badge {
-  border-color: var(--warning, var(--border-default));
-  color: var(--warning, var(--on-surface));
+  border-color: var(--warning);
+  color: var(--warning);
 }
 
 .card-form-rel-label {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   overflow-wrap: anywhere;
 }
@@ -707,7 +707,7 @@ button.card-form-sect-header:hover {
   flex-direction: column;
   gap: var(--space-2xs);
   padding: var(--space-xs) var(--space-sm);
-  border: 1px dashed var(--warning, var(--border-default));
+  border: 1px dashed var(--warning);
   border-radius: var(--radius-xs, var(--radius-2xs));
 }
 
@@ -715,7 +715,7 @@ button.card-form-sect-header:hover {
 .card-temporal-natural-time,
 .card-timeline-chapter-title,
 .card-form-custom-group-heading {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
   color: var(--on-surface);
 }
@@ -725,7 +725,7 @@ button.card-form-sect-header:hover {
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -739,7 +739,7 @@ button.card-form-sect-header:hover {
 
 .card-form-rel-hint {
   margin: var(--space-2xs) 0 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -763,7 +763,7 @@ button.card-form-sect-header:hover {
   padding: var(--space-sm);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xs, var(--radius-2xs));
-  background: var(--surface-container-low, var(--surface-container));
+  background: var(--surface-container-low);
 }
 
 .card-form-rel-editor-grid {
@@ -776,20 +776,20 @@ button.card-form-sect-header:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-3xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   min-width: 0;
 }
 
 .card-form-rel-editor-input {
-  min-height: var(--ui-control-height-compact, 1.75rem);
+  min-height: var(--ui-control-height-compact);
   padding: 0 var(--space-xs);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-2xs);
-  background: var(--surface-container-lowest, var(--surface));
+  background: var(--surface-container-lowest);
   color: var(--on-surface);
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .card-form-rel-editor-actions,
@@ -805,8 +805,8 @@ button.card-form-sect-header:hover {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
-  color: var(--warning, var(--on-surface));
+  font-size: var(--fontSizeBase200);
+  color: var(--warning);
 }
 
 .card-form-temporal-htpov {
@@ -826,7 +826,7 @@ button.card-form-sect-header:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -838,7 +838,7 @@ button.card-form-sect-header:hover {
   padding: var(--space-2xs) var(--space-sm);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .card-form-legacy-path {
@@ -861,7 +861,7 @@ button.card-form-sect-header:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -906,7 +906,7 @@ button.card-form-sect-header:hover {
   border-radius: var(--radius-sm);
   background-color: var(--surface-container-low);
   border: 1px dashed var(--border-default);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -927,7 +927,7 @@ button.card-form-sect-header:hover {
   gap: var(--space-2xs);
   padding: 2px var(--space-sm);
   border-radius: var(--radius-sm);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   font-weight: 500;
 }
 
@@ -985,7 +985,7 @@ button.card-form-sect-header:hover {
   border-radius: var(--radius-2xs);
   background-color: var(--surface-container-low);
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .card-temporal-current-value {
@@ -993,7 +993,7 @@ button.card-form-sect-header:hover {
   border-radius: var(--radius-sm);
   background-color: var(--accent-soft);
   color: var(--on-surface);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   font-weight: 500;
 }
 
@@ -1039,13 +1039,13 @@ button.card-form-sect-header:hover {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .card-temporal-coord-badge {
   font-family: var(--font-mono);
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .card-temporal-quote-list {
@@ -1086,7 +1086,7 @@ button.card-form-sect-header:hover {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -1103,7 +1103,7 @@ button.card-form-sect-header:hover {
 
 .card-temporal-quote-excerpt {
   margin: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.65;
   color: var(--on-surface);
   font-style: italic;
@@ -1128,7 +1128,7 @@ button.card-form-sect-header:hover {
   border: none;
   background: transparent;
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -1155,7 +1155,7 @@ button.card-form-sect-header:hover {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
   overflow: hidden;
-  background: var(--surface-container-low, var(--surface-container));
+  background: var(--surface-container-low);
 }
 
 .card-form-lock-capsule.is-core_identity,
@@ -1174,7 +1174,7 @@ button.card-form-sect-header:hover {
   margin-right: var(--space-3xs);
   width: 0.875rem;
   height: 0.875rem;
-  font-size: var(--fontSizeBase300, 0.875rem);
+  font-size: var(--fontSizeBase300);
   color: var(--on-surface-variant);
   flex-shrink: 0;
 }
@@ -1182,12 +1182,12 @@ button.card-form-sect-header:hover {
 .card-form-lock-inline-icon {
   width: 0.875rem;
   height: 0.875rem;
-  font-size: var(--fontSizeBase300, 0.875rem);
+  font-size: var(--fontSizeBase300);
   flex-shrink: 0;
 }
 
 .card-form-lock-capsule.is-core_identity .card-form-lock-capsule-icon {
-  color: var(--accent-strong, var(--accent));
+  color: var(--accent-strong);
 }
 
 .card-form-lock-capsule.is-full_card .card-form-lock-capsule-icon {
@@ -1200,8 +1200,8 @@ button.card-form-sect-header:hover {
   color: var(--on-surface-variant);
   cursor: pointer;
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   padding: var(--space-3xs) var(--space-sm);
   white-space: nowrap;
   transition:
@@ -1223,8 +1223,8 @@ button.card-form-sect-header:hover {
 }
 
 .card-form-lock-btn--full_card.is-active {
-  background: var(--warning-bg, var(--accent-soft));
-  color: var(--warning, var(--on-surface));
+  background: var(--warning-bg);
+  color: var(--warning);
 }
 
 .card-form-lock-btn:disabled {
@@ -1237,8 +1237,8 @@ button.card-form-sect-header:hover {
 }
 
 .card-form-head .card-form-view-tab.card-form-view-tab {
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   white-space: nowrap;
 }
 
@@ -1267,9 +1267,9 @@ button.card-form-sect-header:hover {
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-sm);
   border: 1px solid var(--warning);
-  background: var(--warning-bg, var(--surface-container-low));
+  background: var(--warning-bg);
   color: var(--on-surface);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .card-form-subcard-empty {
@@ -1290,8 +1290,8 @@ button.card-form-sect-header:hover {
   gap: var(--space-sm);
   padding: var(--space-md);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card, var(--radius-sm));
-  background: var(--surface-container-low, var(--surface-container));
+  border-radius: var(--radius-card);
+  background: var(--surface-container-low);
 }
 
 .card-form-subcard-top {
@@ -1317,14 +1317,14 @@ button.card-form-sect-header:hover {
 .card-form-subcard-input {
   width: 100%;
   box-sizing: border-box;
-  min-height: var(--ui-control-height-compact, 1.75rem);
+  min-height: var(--ui-control-height-compact);
   padding: var(--space-3xs) var(--space-sm);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-2xs);
   background: var(--surface-container-lowest);
   color: var(--on-surface);
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .card-form-pill-group,
@@ -1341,8 +1341,8 @@ button.card-form-sect-header:hover {
   border-radius: var(--radius-sm);
   padding: var(--space-3xs) var(--space-sm);
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   cursor: pointer;
 }
 
@@ -1360,14 +1360,14 @@ button.card-form-sect-header:hover {
   border-radius: var(--radius-sm);
   padding: var(--space-3xs) var(--space-sm);
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   cursor: pointer;
 }
 
 .card-form-active-toggle.is-active {
   border-color: var(--warning);
-  background: var(--warning-bg, var(--accent-soft));
-  color: var(--warning, var(--on-surface));
+  background: var(--warning-bg);
+  color: var(--warning);
   font-weight: 600;
 }
 
@@ -1388,7 +1388,7 @@ button.card-form-sect-header:hover {
   border-radius: var(--radius-sm);
   padding: var(--space-3xs) var(--space-sm);
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   cursor: pointer;
 }
 
@@ -1436,8 +1436,8 @@ button.card-form-sect-header:hover {
 
 .card-timeline-track-title {
   margin: 0;
-  font-size: var(--fontSizeBase300, 0.875rem);
-  line-height: var(--lineHeightBase300, 1.25rem);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   font-weight: 600;
   color: var(--on-surface);
 }
@@ -1445,8 +1445,8 @@ button.card-form-sect-header:hover {
 .card-timeline-track-subtitle,
 .card-atlas-mini__hint {
   margin: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -1459,7 +1459,7 @@ button.card-form-sect-header:hover {
 }
 
 .card-timeline-dot--solid {
-  background: var(--accent-strong, var(--accent));
+  background: var(--accent-strong);
 }
 .card-timeline-dot--dashed {
   border: 2px dashed var(--on-surface-variant);
@@ -1472,9 +1472,9 @@ button.card-form-sect-header:hover {
   gap: var(--space-xs);
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-sm);
-  background: var(--surface-container-low, var(--surface-container));
+  background: var(--surface-container-low);
   border: 1px solid var(--border-subtle);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -1483,9 +1483,9 @@ button.card-form-sect-header:hover {
   flex-direction: column;
   gap: var(--space-2xs);
   padding: var(--space-lg);
-  border-radius: var(--radius-card, var(--radius-sm));
+  border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
-  background: var(--surface-container-low, var(--surface-container));
+  background: var(--surface-container-low);
 }
 
 .card-timeline-empty--planned,
@@ -1493,13 +1493,13 @@ button.card-form-sect-header:hover {
   border-style: dashed;
 }
 .card-timeline-empty-title {
-  font-size: var(--fontSizeBase300, 0.875rem);
+  font-size: var(--fontSizeBase300);
   color: var(--on-surface);
 }
 
 .card-timeline-empty-desc {
   margin: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.6;
   color: var(--on-surface-variant);
 }
@@ -1532,7 +1532,7 @@ button.card-form-sect-header:hover {
   width: var(--space-xs);
   height: var(--space-xs);
   border-radius: var(--radius-pill);
-  background: var(--accent-strong, var(--accent));
+  background: var(--accent-strong);
   border: 2px solid var(--surface-container-lowest);
   box-sizing: border-box;
 }
@@ -1547,9 +1547,9 @@ button.card-form-sect-header:hover {
   flex-direction: column;
   gap: var(--space-xs);
   padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-card, var(--radius-sm));
+  border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
-  background: var(--surface-container-low, var(--surface-container));
+  background: var(--surface-container-low);
 }
 
 .card-timeline-node--planned .card-timeline-node-body {
@@ -1558,9 +1558,9 @@ button.card-form-sect-header:hover {
 }
 
 .card-timeline-chapter {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
-  color: var(--accent-strong, var(--accent));
+  color: var(--accent-strong);
 }
 
 .card-timeline-latest-badge,
@@ -1570,13 +1570,13 @@ button.card-form-sect-header:hover {
   align-items: center;
   padding: 0 var(--space-xs);
   border-radius: var(--radius-sm);
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
 }
 
 .card-timeline-latest-badge {
   background: var(--accent-soft);
-  color: var(--accent-strong, var(--accent));
+  color: var(--accent-strong);
   font-weight: 600;
 }
 
@@ -1587,7 +1587,7 @@ button.card-form-sect-header:hover {
 }
 
 .card-timeline-source-badge {
-  background: var(--surface-container-high, var(--surface-container));
+  background: var(--surface-container-high);
   color: var(--on-surface-variant);
 }
 
@@ -1602,8 +1602,8 @@ button.card-form-sect-header:hover {
 
 .card-timeline-entry-summary,
 .card-timeline-planned-summary {
-  font-size: var(--fontSizeBase300, 0.875rem);
-  line-height: var(--lineHeightBase300, 1.25rem);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   color: var(--on-surface);
 }
 
@@ -1613,7 +1613,7 @@ button.card-form-sect-header:hover {
   border-left: 3px solid var(--accent);
   background: var(--surface-container-lowest);
   border-radius: var(--radius-2xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.55;
   color: var(--on-surface-variant);
 }
@@ -1657,8 +1657,8 @@ button.card-form-sect-header:hover {
 .card-form-sect-custom-schema {
   padding: var(--space-md);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card, var(--radius-sm));
-  background: var(--surface-container-low, var(--surface-container));
+  border-radius: var(--radius-card);
+  background: var(--surface-container-low);
 }
 
 .card-form-sect-char-tier.is-tier-S {
@@ -1675,21 +1675,21 @@ button.card-form-sect-header:hover {
   border: 1px solid var(--border-default);
   background: var(--surface-container-lowest);
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   white-space: nowrap;
 }
 
 .card-form-char-tier-completeness.is-complete {
-  border-color: var(--success, var(--accent));
-  color: var(--success, var(--accent-strong, var(--accent)));
+  border-color: var(--success);
+  color: var(--success);
   font-weight: 600;
 }
 
 .card-form-char-tier-max {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent-strong, var(--accent));
+  color: var(--accent-strong);
   font-weight: 600;
 }
 
@@ -1701,13 +1701,13 @@ button.card-form-sect-header:hover {
 }
 
 .card-form-missing-anchor-chip {
-  border: 1px dashed var(--warning, var(--border-default));
+  border: 1px dashed var(--warning);
   background: var(--surface-container-lowest);
   color: var(--on-surface);
   border-radius: var(--radius-sm);
   padding: var(--space-3xs) var(--space-sm);
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   cursor: pointer;
 }
 
@@ -1771,8 +1771,8 @@ button.card-form-sect-header:hover {
   background: var(--surface-container-lowest);
   color: var(--on-surface-variant);
   font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   white-space: nowrap;
 }
 
@@ -1783,13 +1783,13 @@ button.card-form-field-lock-pill {
 .card-form-prompt-tier-badge.is-core {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent-strong, var(--accent));
+  color: var(--accent-strong);
   font-weight: 600;
 }
 
 .card-form-secret-scope-badge {
-  border-color: var(--warning, var(--border-default));
-  color: var(--warning, var(--on-surface));
+  border-color: var(--warning);
+  color: var(--warning);
 }
 
 .card-form-field-lock-pill.is-configured {
@@ -1798,9 +1798,9 @@ button.card-form-field-lock-pill {
 }
 
 .card-form-field-lock-pill.is-lock-active {
-  border-color: var(--warning, var(--accent));
-  background: var(--warning-bg, var(--accent-soft));
-  color: var(--warning, var(--on-surface));
+  border-color: var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning);
   font-weight: 600;
 }
 
@@ -1830,7 +1830,7 @@ button.card-form-field-lock-pill {
 }
 
 .card-form-custom-unit {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   white-space: nowrap;
   flex-shrink: 0;
@@ -1847,7 +1847,7 @@ button.card-form-field-lock-pill {
   flex: 1 1 auto;
   height: 0.5rem;
   border-radius: var(--radius-pill);
-  background: var(--surface-container-high, var(--surface-container));
+  background: var(--surface-container-high);
   border: 1px solid var(--border-subtle);
   overflow: hidden;
 }
@@ -1860,7 +1860,7 @@ button.card-form-field-lock-pill {
 }
 
 .card-form-gauge-readout {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   font-variant-numeric: tabular-nums;
   color: var(--on-surface);
   white-space: nowrap;
@@ -1881,7 +1881,7 @@ button.card-form-field-lock-pill {
   padding: var(--space-xs) var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--surface-container-low, var(--surface-container));
+  background: var(--surface-container-low);
   box-sizing: border-box;
   min-width: 0;
 }
@@ -1971,8 +1971,8 @@ button.card-form-field-lock-pill {
 }
 
 .card-atlas-mini__map {
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   font-weight: 600;
   color: var(--on-surface);
   overflow-wrap: anywhere;
@@ -1983,8 +1983,8 @@ button.card-form-field-lock-pill {
   align-items: center;
   padding: 0 var(--space-xs);
   border-radius: var(--radius-sm);
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   background: var(--surface-container-high);
   color: var(--on-surface-variant);
 }
@@ -2006,8 +2006,8 @@ button.card-form-field-lock-pill {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -2030,13 +2030,13 @@ button.card-form-field-lock-pill {
   padding: var(--space-2xs) var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--surface-container-low, var(--surface-container));
+  background: var(--surface-container-low);
   box-sizing: border-box;
 }
 
 .card-atlas-strip__primary {
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   font-weight: 600;
   color: var(--on-surface);
 }
@@ -2049,7 +2049,7 @@ button.card-form-field-lock-pill {
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   border-left: 3px solid var(--world-sim-undercurrent);
-  background: var(--surface-container-low, var(--card-bg));
+  background: var(--surface-container-low);
   scroll-margin-top: 56px;
 }
 
@@ -2086,7 +2086,7 @@ button.card-form-field-lock-pill {
   margin: 0;
   padding: var(--space-2xs) var(--space-sm);
   border-radius: var(--radius-sm);
-  background: var(--surface-container-lowest, var(--card-bg));
+  background: var(--surface-container-lowest);
   border: 1px solid var(--border-subtle);
   font-size: var(--fontSizeBase200);
   line-height: 1.5;
@@ -2198,7 +2198,7 @@ button.card-form-field-lock-pill {
   flex-direction: column;
   gap: var(--space-2xs);
   padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-card, var(--radius-sm));
+  border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
   min-width: 0;
@@ -2306,8 +2306,8 @@ button.card-form-field-lock-pill {
 }
 
 .card-form-onion-hint {
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
   opacity: 0.85;
 }

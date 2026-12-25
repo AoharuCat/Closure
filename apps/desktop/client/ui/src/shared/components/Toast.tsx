@@ -1,3 +1,4 @@
+import '../styles/layout/toast.css';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Button,

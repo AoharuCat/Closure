@@ -30,7 +30,9 @@ import { AgentMessages } from './AgentMessages';
 import { AgentTurnScrubber } from './AgentTurnScrubber';
 import type { AgentMessagesScrollHandle } from './useAgentMessageScroll';
 import { AgentInput } from './AgentInput';
-import { AgentHistory } from './AgentHistory';
+const AgentHistory = lazy(() =>
+  import('./AgentHistory').then((m) => ({ default: m.AgentHistory })),
+);
 import {
   isDualTrackHybridProject,
   NewSessionTrackButton,
@@ -55,8 +57,12 @@ import { InterruptedWorkBanner } from './InterruptedWorkBanner';
 import { DeepInquiryFocusStrip } from './DeepInquiryFocusStrip';
 import { GatewayClaimUnlockCard } from './GatewayClaimUnlockCard';
 import { ChildInspector } from './ChildInspector';
-import { MethodologyPicker } from './MethodologyPicker';
-import { ResearchPicker } from './ResearchPicker';
+const MethodologyPicker = lazy(() =>
+  import('./MethodologyPicker').then((m) => ({ default: m.MethodologyPicker })),
+);
+const ResearchPicker = lazy(() =>
+  import('./ResearchPicker').then((m) => ({ default: m.ResearchPicker })),
+);
 const DeepCreativeView = lazy(() =>
   import('../deep-creative/DeepCreativeView').then((m) => ({ default: m.DeepCreativeView })),
 );
@@ -902,11 +908,17 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
             className="agent-panel-subview-host"
           >
             {view === 'history' ? (
-              <AgentHistory onClose={() => setView('chat')} />
+              <Suspense fallback={null}>
+                <AgentHistory onClose={() => setView('chat')} />
+              </Suspense>
             ) : view === 'methodologies' ? (
-              <MethodologyPicker onClose={() => setView('chat')} />
+              <Suspense fallback={null}>
+                <MethodologyPicker onClose={() => setView('chat')} />
+              </Suspense>
             ) : view === 'research' ? (
-              <ResearchPicker key={bgHydrateProjectPath} onClose={() => setView('chat')} />
+              <Suspense fallback={null}>
+                <ResearchPicker key={bgHydrateProjectPath} onClose={() => setView('chat')} />
+              </Suspense>
             ) : view === 'deep-creative' ? (
               <Suspense fallback={null}>
                 <DeepCreativeView onClose={() => setView('chat')} />
@@ -1156,7 +1168,9 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
               !(view === 'chat' && agentExpanded && historyRailOpen && !recallOpen) || undefined
             }
           >
-            <AgentHistory onClose={() => setHistoryRailOpen(false)} keepOpenOnQuote />
+            <Suspense fallback={null}>
+              <AgentHistory onClose={() => setHistoryRailOpen(false)} keepOpenOnQuote />
+            </Suspense>
           </aside>
         </SlideIn>
       </div>

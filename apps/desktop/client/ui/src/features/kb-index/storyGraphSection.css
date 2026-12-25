@@ -3,6 +3,7 @@
   align-items: center;
   gap: var(--space-sm);
 }
+
 .story-graph-body {
   display: flex;
   flex-direction: column;
@@ -17,7 +18,7 @@
   gap: var(--space-xs) var(--space-md);
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-sm);
-  background-color: var(--surface-container-low, var(--surface-container));
+  background-color: var(--surface-container-low);
   border: 1px solid var(--settings-card-stroke, var(--border-subtle));
 }
 
@@ -57,7 +58,8 @@
   color: var(--on-surface-variant);
 }
 
-.story-graph-stats-info {
+.story-graph-stats-info,
+.story-graph-stats-breakdown {
   color: var(--on-surface-variant);
 }
 
@@ -68,10 +70,6 @@
   font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--on-surface);
-}
-
-.story-graph-stats-breakdown {
-  color: var(--on-surface-variant);
 }
 
 .story-graph-footer-actions {

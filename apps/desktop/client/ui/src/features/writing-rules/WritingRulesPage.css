@@ -167,7 +167,7 @@
   padding: 14px 16px;
   border-radius: var(--borderRadiusLarge);
   border: 1px solid var(--colorBrandStroke2);
-  background: var(--accent-soft, var(--colorBrandBackground2));
+  background: var(--accent-soft);
 }
 
 .wr-unestablished-card__icon {
@@ -177,8 +177,8 @@
   width: 32px;
   height: 32px;
   border-radius: var(--borderRadiusCircular);
-  background: var(--card-bg, var(--colorNeutralBackground1));
-  color: var(--colorBrandForeground1, var(--accent));
+  background: var(--card-bg);
+  color: var(--colorBrandForeground1);
   flex-shrink: 0;
 }
 

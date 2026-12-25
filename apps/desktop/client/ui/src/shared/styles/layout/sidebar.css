@@ -327,8 +327,7 @@ html[data-motion="reduced"]
   padding-inline-end: var(--space-sm);
   border-radius: var(--radius-md);
   background:
-    linear-gradient(var(--sidebar-item-hover), var(--sidebar-item-hover)),
-    var(--acrylic-fallback, var(--colorNeutralBackground1));
+    linear-gradient(var(--sidebar-item-hover), var(--sidebar-item-hover)), var(--acrylic-fallback);
   box-shadow:
     inset 0 0 0 1px var(--layer-stroke),
     var(--elevation-16);
@@ -352,11 +351,7 @@ html[data-motion="reduced"]
 }
 
 .icon-rail:not(.icon-rail--labelled) .icon-rail-btn.icon-rail-btnActive:is(:hover, :focus-visible) {
-  background: color-mix(
-    in srgb,
-    var(--accent) 12%,
-    var(--acrylic-fallback, var(--colorNeutralBackground1))
-  );
+  background: color-mix(in srgb, var(--accent) 12%, var(--acrylic-fallback));
 }
 
 .icon-rail .icon-rail-btn:hover {
@@ -607,134 +602,4 @@ html[data-platform="darwin"]:not([data-window-fullscreen="true"])
   color: var(--sidebar-icon);
   cursor: pointer;
   font: inherit;
-}
-
-.project-tree-panel {
-  background: transparent;
-}
-.ptree-list {
-  padding: var(--space-2xs);
-}
-
-.ptree-list--drag-active {
-  outline: 1px dashed var(--accent);
-  outline-offset: -3px;
-  background: var(--accent-soft);
-  transition:
-    background-color var(--duration-faster) var(--curve-easy-ease),
-    outline-color var(--duration-faster) var(--curve-easy-ease);
-}
-
-.ptree-node.is-drop-target {
-  background: var(--accent-soft);
-  color: var(--project-tree-item-text);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-.ptree-node {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  min-height: 28px;
-  padding: 0 var(--space-md);
-  border-radius: var(--radius-2xs);
-  cursor: pointer;
-  font-size: var(--text-base);
-  color: var(--on-surface-variant);
-  transition:
-    background-color var(--duration-faster) var(--curve-easy-ease),
-    color var(--duration-faster) var(--curve-easy-ease);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ptree-node:hover {
-  background: var(--project-tree-item-hover);
-  color: var(--project-tree-item-text);
-}
-
-.ptree-node.ptree-node:focus-visible {
-  outline: var(--focus-ring-width) solid var(--accent);
-  outline-offset: calc(-1 * var(--focus-ring-width));
-  border-radius: var(--radius-2xs);
-}
-
-.ptree-icon {
-  font-size: 16px;
-  flex-shrink: 0;
-}
-.ptree-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ptree-folder {
-  font-weight: 500;
-}
-
-.ptree-chevron {
-  font-size: 16px;
-  flex-shrink: 0;
-  transition: transform var(--duration-normal) var(--curve-easy-ease);
-}
-
-.ptree-chevron.is-open {
-  transform: rotate(90deg);
-}
-.ptree-children-inner {
-  overflow: hidden;
-}
-.ptree-node.is-active {
-  background: var(--active-indicator);
-  color: var(--on-surface);
-}
-.ptree-node.is-active:hover {
-  background: var(--active-indicator);
-}
-
-.ptree-node.is-active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 3px;
-  height: 16px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, var(--accent), var(--accent-2));
-  transform: translateY(-50%);
-}
-
-.ptree-label-muted {
-  color: var(--outline);
-  font-style: italic;
-  font-size: var(--text-sm);
-}
-.ptree-empty {
-  cursor: default;
-}
-.ptree-empty:hover {
-  background: transparent;
-}
-
-.ptree-dirty-dot {
-  color: var(--accent);
-  font-size: 0.75rem;
-  line-height: 1;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.ptree-inline-input {
-  flex: 1;
-  min-width: 0;
-  padding: 0.1rem 0.35rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-2xs);
-  background: var(--surface-container-lowest);
-  color: var(--on-surface);
-  font: inherit;
-  font-size: var(--text-base);
-  outline: none;
 }

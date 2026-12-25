@@ -1,8 +1,4 @@
-.task-feed {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
+.task-feed,
 .task-feed-list {
   display: flex;
   flex-direction: column;
@@ -21,7 +17,7 @@
   flex-shrink: 0;
   color: var(--colorNeutralForeground3);
   font-variant-numeric: tabular-nums;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 .task-row-status {
@@ -35,12 +31,15 @@
 .task-row-icon {
   font-size: 16px;
 }
+
 .task-row-icon--completed {
   color: var(--colorStatusSuccessForeground1);
 }
+
 .task-row-icon--failed {
   color: var(--colorPaletteRedForeground1);
 }
+
 .task-row-icon--cancelled {
   color: var(--colorNeutralForeground3);
 }
@@ -66,13 +65,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 .task-row-status-text {
   flex-shrink: 0;
   color: var(--colorNeutralForeground3);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 .task-row-actions {

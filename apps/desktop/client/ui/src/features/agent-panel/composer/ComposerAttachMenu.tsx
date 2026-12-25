@@ -1,3 +1,4 @@
+import '../agent-composer-menus.css';
 import { Fragment, memo, useEffect, useRef, useState } from 'react';
 import {
   Button,

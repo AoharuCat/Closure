@@ -1,3 +1,4 @@
+import './agent-multimodal.css';
 import { z } from 'zod';
 import { Button } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';

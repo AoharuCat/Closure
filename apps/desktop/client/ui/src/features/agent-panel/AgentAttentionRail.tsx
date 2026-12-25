@@ -1,3 +1,4 @@
+import './agent-narrative-incidents.css';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { RuntimeIncidentCardPayload } from '@closure/shared-contracts';
 import { useShallow } from 'zustand/react/shallow';

@@ -5,7 +5,7 @@
   min-height: 0;
   overflow: hidden;
   position: relative;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--colorNeutralForeground1);
 }
 
@@ -30,18 +30,18 @@
 .lint-radar-window-label,
 .lint-radar-card-empty {
   color: var(--colorNeutralForeground3);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 .lint-warning-note {
   color: var(--colorStatusWarningForeground1);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 .lint-warning-banner {
   padding: 4px 10px;
   color: var(--colorStatusWarningForeground1);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 .lint-static-scroll {
@@ -53,7 +53,7 @@
 .lint-section-title {
   padding: 6px 10px;
   font-weight: 600;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--colorNeutralForeground1);
 }
 
@@ -211,7 +211,7 @@ html[data-motion="reduced"] .lint-family-chevron {
   border: 1px solid var(--colorNeutralStroke1);
   background: var(--colorNeutralBackground2);
   color: var(--colorBrandForeground1);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 400;
 }
 
@@ -229,7 +229,7 @@ html[data-motion="reduced"] .lint-family-chevron {
   border: 1px solid var(--colorBrandStroke1);
   background: transparent;
   color: var(--colorBrandForeground1);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 500;
 }
 
@@ -341,14 +341,14 @@ html[data-motion="reduced"] .lint-family-chevron {
 
 .lint-radar-card-title {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
   color: var(--colorNeutralForeground1);
 }
 
 .lint-radar-card-desc {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--colorNeutralForeground3);
 }
 
@@ -388,7 +388,7 @@ html[data-motion="reduced"] .lint-family-chevron {
 }
 
 .lint-radar-stat {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-variant-numeric: tabular-nums;
   color: var(--colorNeutralForeground2);
   flex-shrink: 0;

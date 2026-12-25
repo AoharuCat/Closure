@@ -1,3 +1,4 @@
+import './agent-composer-menus.css';
 import type { WorkbenchState } from '@closure/shared-contracts';
 import { ShieldCheckmarkFilled, ShieldRegular } from '@fluentui/react-icons';
 import {

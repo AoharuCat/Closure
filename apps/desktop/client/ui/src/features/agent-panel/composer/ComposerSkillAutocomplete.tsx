@@ -1,3 +1,4 @@
+import '../agent-composer-menus.css';
 import { memo, useEffect, useRef } from 'react';
 import type { AgentSkillInfo } from '../../../shared/api/agent';
 import { agentSkillSourceBadgeKey, groupAgentSkills } from '../../../shared/store/agentSkillSlice';

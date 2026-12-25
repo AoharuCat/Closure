@@ -3,74 +3,6 @@
   -webkit-app-region: no-drag;
 }
 
-.observability-notice-bar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-md) var(--space-xl);
-  padding: var(--space-sm) var(--space-xl);
-  background: var(--surface-container-low);
-  border-bottom: 1px solid var(--border-default);
-  color: var(--on-surface);
-  z-index: var(--z-sticky);
-}
-
-.observability-notice-bar__body {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-md);
-  flex: 1 1 360px;
-  min-width: 0;
-}
-
-.observability-notice-bar__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
-  font-size: 18px;
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-
-.observability-notice-bar__text,
-.observability-report-header__text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.observability-notice-bar__title,
-.observability-upload-row__title {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--on-surface);
-}
-
-.observability-notice-bar__desc {
-  font-size: var(--text-xs);
-  line-height: 1.45;
-  color: var(--on-surface-variant);
-}
-
-.observability-notice-bar__error {
-  font-size: var(--text-xs);
-  color: var(--error);
-  margin-top: 2px;
-}
-
-.observability-notice-bar__actions,
-.observability-upload-row__right {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  flex-shrink: 0;
-}
-
 .observability-settings-page {
   display: flex;
   flex-direction: column;
@@ -272,7 +204,7 @@
   gap: var(--space-sm);
   padding: var(--space-md) var(--space-lg);
   border-radius: var(--radius-md);
-  background: var(--colorNeutralBackground2, var(--surface-container-low));
+  background: var(--colorNeutralBackground2);
   border: 1px solid var(--border-subtle);
 }
 
@@ -296,7 +228,7 @@
   margin: 0;
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-2xs);
-  background: var(--colorNeutralBackground1, var(--surface-container));
+  background: var(--colorNeutralBackground1);
   font-size: var(--text-xs);
   color: var(--on-surface-variant);
 }
@@ -313,17 +245,13 @@
   gap: var(--space-xs);
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-sm);
-  background: var(--colorNeutralBackground1, var(--card-bg));
+  background: var(--colorNeutralBackground1);
   border: 1px solid var(--border-default);
 }
 
 .observability-attachment-card.is-selected {
   border-color: var(--accent);
-  background: color-mix(
-    in srgb,
-    var(--accent-soft) 35%,
-    var(--colorNeutralBackground1, var(--card-bg))
-  );
+  background: color-mix(in srgb, var(--accent-soft) 35%, var(--colorNeutralBackground1));
 }
 
 .observability-attachment-card__header {
@@ -382,7 +310,7 @@
   height: auto;
   object-fit: contain;
   border-radius: var(--radius-2xs);
-  background: var(--colorNeutralBackground1, var(--surface-container));
+  background: var(--colorNeutralBackground1);
   border: 1px solid var(--border-subtle);
 }
 
@@ -398,7 +326,7 @@
   max-height: 180px;
   overflow: auto;
   border-radius: var(--radius-2xs);
-  background: var(--colorNeutralBackground1, var(--surface-container));
+  background: var(--colorNeutralBackground1);
   border: 1px solid var(--border-subtle);
   color: var(--on-surface);
   font-size: var(--text-xs);
@@ -417,7 +345,7 @@
 .observability-seal-placeholder {
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-sm);
-  background: var(--colorNeutralBackground1, var(--surface-container));
+  background: var(--colorNeutralBackground1);
   border: 1px dashed var(--border-default);
   font-size: var(--text-xs);
   color: var(--on-surface-variant);
@@ -433,7 +361,7 @@
   gap: var(--space-xs);
   padding: var(--space-md);
   border-radius: var(--radius-sm);
-  background: var(--colorNeutralBackground1, var(--card-bg));
+  background: var(--colorNeutralBackground1);
   border: 1px solid var(--accent);
 }
 
@@ -450,6 +378,7 @@
   margin: 0;
   line-height: 1.5;
 }
+
 .observability-seal-card__dest {
   color: var(--on-surface-variant);
 }

@@ -24,8 +24,7 @@ import {
 import { useToastStore } from './toastStore';
 import { translate } from '../i18n/useI18n';
 import type { PendingDiff, PendingQuestionView, PendingToolConfirm } from './agentDiffSlice';
-// W4（09-21-subagent-bg-decouple）：toast role 人话化（toolMeta 纯映射——无 store 依赖不成环）。
-import { roleLabel } from '../../features/agent-panel/toolMeta';
+import { roleLabel } from './agentRoleLabel';
 import {
   beginSessionRunPhase,
   clearAllSessionRunPhases,
@@ -315,10 +314,13 @@ export function isSessionDeleted(sessionId: string): boolean {
   return deletedSessionIds.has(sessionId);
 }
 
+const deltaRunPhaseVerifiedSessions = new Set<string>();
+
 export function forgetSessionTrack(sessionId: string): void {
   sessionProjectPaths.delete(sessionId);
   sessionModes.delete(sessionId);
   sessionDeltaActivity.delete(sessionId);
+  deltaRunPhaseVerifiedSessions.delete(sessionId);
   deletedSessionIds.add(sessionId);
   clearBackgroundToastThrottle(sessionId);
   endSessionRunPhase(sessionId);
@@ -328,6 +330,7 @@ export function __clearAgentEventTracks(): void {
   sessionProjectPaths.clear();
   sessionModes.clear();
   sessionDeltaActivity.clear();
+  deltaRunPhaseVerifiedSessions.clear();
   childGroupLastEventAt.clear();
   childTagSessionIds.clear();
   deletedSessionIds.clear();
@@ -509,11 +512,7 @@ function handleRuntimeIncidentCardEvent<S extends AgentDispatchState>(
 
 /** Session badge derived from active run state and pending author questions. */
 export type SessionBadgeState =
-  | 'running'
-  | 'awaiting_confirm'
-  | 'awaiting_review'
-  | 'awaiting_answer'
-  | 'idle';
+  'running' | 'awaiting_confirm' | 'awaiting_review' | 'awaiting_answer' | 'idle';
 
 /** Structural input for `deriveSessionBadge`. */
 export type BadgeStateInput = {
@@ -1109,6 +1108,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       return;
     }
     case 'tool': {
+      deltaRunPhaseVerifiedSessions.delete(sid);
       noteSessionRunActivity(sid, { clearPhase: true });
       markActiveLeaderRunRunning(store, sid, isActiveView, event.projectPath, event.sessionRole);
       handleToolEvent(store, sid, isActiveView, event);
@@ -1311,27 +1311,48 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
     case 'chain-delta': {
       const prev = sessionDeltaActivity.get(sid);
       sessionDeltaActivity.set(sid, { count: (prev?.count ?? 0) + 1, lastAt: Date.now() });
-      const curState = store.getState();
-      const abortedLeaderDelta =
-        event.type === 'delta' && curState.runOutcomeBySession?.[sid] === 'aborted';
-      if (!abortedLeaderDelta && curState.agentRunStates[sid]?.phase !== 'running') {
-        curState.setAgentRunState(sid, {
-          phase: 'running',
-          ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
-        });
-      }
       if (event.type === 'delta') {
+        const isTextOrReasoning =
+          event.data.channel === 'text' || event.data.channel === 'reasoning';
+        const verified = deltaRunPhaseVerifiedSessions.has(sid);
+        if (
+          verified &&
+          isTextOrReasoning &&
+          isActiveView &&
+          store.getState().runOutcomeBySession?.[sid] !== 'aborted'
+        ) {
+          noteSessionRunActivity(sid, {
+            ensureActive: true,
+            firstDelta: event.data.delta.length > 0,
+          });
+          bufferStreamDelta(
+            store,
+            sid,
+            event.data.messageId,
+            event.data.channel,
+            event.data.delta,
+            event.data.toolName,
+          );
+          return;
+        }
+        const curState = store.getState();
+        const abortedLeaderDelta = curState.runOutcomeBySession?.[sid] === 'aborted';
+        if (!abortedLeaderDelta && curState.agentRunStates[sid]?.phase !== 'running') {
+          curState.setAgentRunState(sid, {
+            phase: 'running',
+            ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
+          });
+        }
         if (!abortedLeaderDelta) {
           noteSessionRunActivity(sid, {
             ensureActive: true,
-            firstDelta:
-              (event.data.channel === 'text' || event.data.channel === 'reasoning') &&
-              event.data.delta.length > 0,
+            firstDelta: isTextOrReasoning && event.data.delta.length > 0,
           });
         }
         markActiveLeaderRunRunning(store, sid, isActiveView, event.projectPath, event.sessionRole);
         if (event.data.channel === 'text' && event.data.delta.trim().length > 0) {
           clearToolPhaseForSession(store, sid);
+          if (!abortedLeaderDelta) deltaRunPhaseVerifiedSessions.add(sid);
         }
         if (isActiveView) {
           bufferStreamDelta(
@@ -1343,11 +1364,18 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
             event.data.toolName,
           );
         }
-      } else {
-        anchorChainRun(store, sid, event.projectPath);
-        applyTimelineChainDelta(store, sid, event.data);
-        applyChainDelta(store, sid, event.data);
+        return;
       }
+      const curState = store.getState();
+      if (curState.agentRunStates[sid]?.phase !== 'running') {
+        curState.setAgentRunState(sid, {
+          phase: 'running',
+          ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
+        });
+      }
+      anchorChainRun(store, sid, event.projectPath);
+      applyTimelineChainDelta(store, sid, event.data);
+      applyChainDelta(store, sid, event.data);
       return;
     }
     case 'model-fallback': {
@@ -1471,6 +1499,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       return;
     }
     case 'done': {
+      deltaRunPhaseVerifiedSessions.delete(sid);
       endSessionRunPhase(sid);
       clearToolPhaseForSession(store, sid);
       const rawDoneStatus = (event.data as { status?: unknown } | undefined)?.status;
@@ -1580,6 +1609,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       return;
     }
     case 'error': {
+      deltaRunPhaseVerifiedSessions.delete(sid);
       endSessionRunPhase(sid);
       clearToolPhaseForSession(store, sid);
       const wasAborted = store.getState().runOutcomeBySession?.[sid] === 'aborted';
