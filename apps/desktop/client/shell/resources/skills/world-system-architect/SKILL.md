@@ -9,7 +9,9 @@ allowed-tools: [query_world_tables, world_table_define, world_table_mutate, asse
 
 # world-system-architect · 自定义系统面板与规则表架构师
 
-> 核心铁律：**算账归代码，叙事归正文；平时只给 1–2 行紧凑战报，绝不拿整张属性大表水字数。** 具体 4 大题材完整表结构与 `upgrade_schema` v1→v2 演进样板见 `references/custom-system-tables-presets.md`。
+> **沟通纪律**：本技能里的方法论术语只作你的内部思考框架；和作者沟通时请用日常白话与具体场景说清楚，不要把内部术语（如“尸检四问”“三骨相”“五阶剥洋葱”“全员向日葵”“主角摄像头化”“非理性人性毛边”“箱书”“甲提乙附”“活棋手”“落盘”“拍板”“总阀门”）原样甩给作者。
+
+> 核心原则：**算账归代码，叙事归正文；平时只给 1–2 行紧凑战报，绝不拿整张属性大表水字数。** 具体 4 大题材完整表结构与 `upgrade_schema` v1→v2 演进样板见 `references/custom-system-tables-presets.md`。
 
 ---
 
@@ -24,7 +26,7 @@ allowed-tools: [query_world_tables, world_table_define, world_table_mutate, asse
    - 未解锁或归零项通过 `inlineRender.omitZeroOrEmpty: true` 自动隐藏，不在早期刷空白占行。
 3. **纯代码算账 + `dryRun` 预检，严禁大模型心算**：
    - 灵石扣除、升级经验溢出进位、技能冷却倒数、属性联动衍生值一律交给 `world_table_mutate`（服务端引擎纯代码结算 + `computed_formula` 安全 AST）。
-   - 写大段购物/升级/越阶搏杀正文前，先带 `dryRun: true` 跑一次预演确认余额、前置解锁与冷却是否合法，再正式落盘。
+   - 写大段购物/升级/越阶搏杀正文前，先带 `dryRun: true` 跑一次预演确认余额、前置解锁与冷却是否合法，再正式保存。
 4. **严格的 HUD 防注水纪律（Structural-Only Full Display）**：
    - **完整系统面板（Full HUD）只允许在 3 个结构性时机出现**：
      1. `first_awakening_or_unlock`：系统金手指首次觉醒、新模块/新面板首次解锁。
@@ -36,17 +38,17 @@ allowed-tools: [query_world_tables, world_table_define, world_table_mutate, asse
 
 ---
 
-## 交互提问与落盘纪律（方法论激活期铁律）
+## 交互提问与保存纪律（方法论激活期核心原则）
 
 进入交互式系统建表或跨卷演进规划时，严格遵守以下执行纪律：
-- **一问一停 + 提问期不落盘**：每轮只通过 `ask_author` 发出一个聚焦问题（方向选择问附 2–4 个真实不同流派/架构方向，开放细节问留自写），作者拍板前只可调用 `query_world_tables` 查重，禁止提前调 `world_table_define` / `world_table_mutate` / `asset_cards_update`。
+- **一问一停 + 提问期不保存**：每轮只通过 `ask_author` 发出一个聚焦问题（方向选择问附 2–4 个真实不同流派/架构方向，开放细节问留自写），作者确认前只可调用 `query_world_tables` 查重，禁止提前调 `world_table_define` / `world_table_mutate` / `asset_cards_update`。
 - **拒收套话，追问不超过两轮**：「数值我看着写」「到时候再加」不算有效结构；最多追问两次具体列、上下限或触发条件，两轮仍抽象则标「待补」并给安全默认草稿推进。
 - **已答内容自动带入**：创意简报或前轮已定题材、货币单位、境界名直接复用，不重复盘问。
 - **三问敏捷收敛流**：
   1. **第一问（定账表形态与分工）**：确认需要建单行主面板（`singleton_kv`）、多行清单（`multi_row`）还是只增流水（`append_ledger`），或基于现有表走 `upgrade_schema`；
   2. **第二问（定 4–8 列与衍生算式）**：敲定核心列键名、货币/冷却单位与只读 `computed_formula` 计算逻辑；
-  3. **第三问（定硬不变量与 HUD 露面时机）**：钉死防止写崩/负余额/越阶溢出的 `invariants` 与 `inlineRender` 紧凑提示模板。
-- **终章收束（成块派专职 · 单项直调）**：汇总表结构草稿交作者确认后，若需成块新建多张系统表并联动创建配套世界观/规则/角色设定卡，必须派发无头专职规划 Agent **`dispatch_asset_architect`** 批量落盘；若仅为单表微调或剧情中原子数值变更，由 Leader 直调 `world_table_define` / `world_table_mutate`（及按需 `asset_cards_update`）落盘。汇报「表 ID + 不变量清单 + HUD 紧凑示例」后，立即调用 `end_methodology` 结束本方法论。
+  3. **第三问（定硬不变量与 HUD 露面时机）**：明确防止写崩/负余额/越阶溢出的 `invariants` 与 `inlineRender` 紧凑提示模板。
+- **终章收束（成块派专职 · 单项直调）**：汇总表结构草稿交作者确认后，若需成块新建多张系统表并联动创建配套世界观/规则/角色设定卡，必须派发无头专职规划 Agent **`dispatch_asset_architect`** 批量保存；若仅为单表微调或剧情中原子数值变更，由 Leader 直调 `world_table_define` / `world_table_mutate`（及按需 `asset_cards_update`）保存。汇报「表 ID + 不变量清单 + HUD 紧凑示例」后，立即调用 `end_methodology` 结束本方法论。
 
 ---
 
@@ -68,7 +70,7 @@ allowed-tools: [query_world_tables, world_table_define, world_table_mutate, asse
 
 ## 三、7 种不变量 (`invariants[].kind`) 守门规则
 
-定义 Schema 时把硬规则写进 `invariants`，让底层引擎在每次 `world_table_mutate` 时自动校验并拦截逻辑穿帮：
+定义 Schema 时把基本要求则写进 `invariants`，让底层引擎在每次 `world_table_mutate` 时自动校验并拦截逻辑穿帮：
 
 1. `min`：`{ "kind": "min", "column": "sanity", "min": 0, "message": "理智崩溃后不可继续扣除" }`
 2. `max`：`{ "kind": "max", "column": "corruption", "max": 100 }`
@@ -84,8 +86,8 @@ allowed-tools: [query_world_tables, world_table_define, world_table_mutate, asse
 
 ### Step 1：先查现表再建表
 调用 `query_world_tables({})` 检查项目中是否已有同类表（可选按整数 `atStoryTime` 切片、`renderMode: "auto" | "full" | "compact"`、`includeRadar`）。若有，严禁重复创建冲突 `tableId`；如字段不够用，走 `upgrade_schema` 演进版本。
-- **主动命名硬钩子**：若建表/跨卷演进过程中需要 AI 自主构思**尚未由作者定名的新体系/势力/境界序列或关联 S/A 级宿主/首领角色**，必须主动先调用 `skill({ name: 'character-naming' })`（单轮叠加，不中断当前流程）完成语源/封闭序列命名与防撞名自检，并同步落盘角色卡 `namingProfile`。
-- **同源代价列与世界观悖论联动钩子**：建超凡能源、灵气、污染、理智或异能面板时，主动引导用 **`bounded_meter` 代价列 + 硬 `invariants`** 把「能源即绝症」的累积反噬（如污染刻度、理智磨损、硅化/异变阈值）量化入表，避免无代价纯正面数值通胀；若同时需要设计世界底层反常识公理、同源灾变悖论、三方阶层生态、多文明器物分化或表里双层真相（而非纯数值面板），先单轮叠加调用 `skill({ name: 'narrative-depth-architect' })`（读 `world-axiom-and-paradox.md`），定好世界底座后再回本方法论落表。
+- **主动命名硬钩子**：若建表/跨卷演进过程中需要 AI 自主构思**尚未由作者定名的新体系/势力/境界序列或关联 S/A 级宿主/首领角色**，必须主动先调用 `skill({ name: 'character-naming' })`（单轮叠加，不中断当前流程）完成语源/封闭序列命名与防撞名自检，并同步保存角色卡 `namingProfile`。
+- **同源代价列与世界观悖论联动钩子**：建超凡能源、灵气、污染、理智或异能面板时，主动引导用 **`bounded_meter` 代价列 + 硬 `invariants`** 把「能源即绝症」的累积反噬（如污染刻度、理智磨损、硅化/异变阈值）量化入表，避免无代价纯正面数值通胀；若同时需要设计世界底层反常识公理、资源与危机同源设计、三方阶层生态、多文明器物分化或表里双层真相（而非纯数值面板），先单轮叠加调用 `skill({ name: 'narrative-depth-architect' })`（读 `world-axiom-and-paradox.md`），定好世界底座后再回本方法论落表。
 
 ### Step 2：用 `world_table_define` 创建 4–8 列专属表
 ```json
@@ -119,9 +121,9 @@ allowed-tools: [query_world_tables, world_table_define, world_table_mutate, asse
   },
   "rows": [
     {
-      "rowKey": "陈砚",
+      "rowKey": "杜铮",
       "values": {
-        "holder": "陈砚",
+        "holder": "杜铮",
         "realm": "炼气三层",
         "spirit_qi": 40,
         "qi_cap": 100,
@@ -135,7 +137,7 @@ allowed-tools: [query_world_tables, world_table_define, world_table_mutate, asse
 
 ### Step 3：剧情中用 `world_table_mutate` 做原子更新
 - **常规消耗/收账**（走紧凑通知，不刷屏）：
-  - `tableId`: `"cultivation_core"`，`ops`: `[{ "op": "subtract", "rowKey": "陈砚", "column": "spirit_stones", "amount": 12 }, { "op": "add", "rowKey": "陈砚", "column": "spirit_qi", "amount": 35 }]`
+  - `tableId`: `"cultivation_core"`，`ops`: `[{ "op": "subtract", "rowKey": "杜铮", "column": "spirit_stones", "amount": 12 }, { "op": "add", "rowKey": "杜铮", "column": "spirit_qi", "amount": 35 }]`
   - `trigger`: `"routine_delta"`，`storyTime`: `14`（合法整数时间点；如需关联章/集可另传 `chapterId` / `episodeId`），`dryRun`: `false`
 - **技能冷却与任务完成**：
   - 过了一天/一回合：`{ "op": "tick_cooldown", "rowKey": "<skillId>", "column": "cooldown", "steps": 1 }`

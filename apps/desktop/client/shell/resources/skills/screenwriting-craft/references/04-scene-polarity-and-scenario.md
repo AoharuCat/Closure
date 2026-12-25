@@ -70,5 +70,5 @@
 2. **物理地形与物件是否被行动真正利用？** 把这场戏搬到纯白空房间里，剧情还能照常演完吗？（若能，说明当前场景纯属背景贴图，白白浪费！）
 3. **场景变化是否在替角色表演加分？** 灯光、天气、地形塌陷、人群围拢或倒计时有没有切实改变角色的攻守姿态，还是全靠角色站在原地单口秀念台词硬撑？
 
-### 落盘映射
+### 保存映射
 - 写入 `scene_graph_update` 的 `craftBlueprint`（`weight`、`activePhilosophyLens`、`goal`/`obstacle`/`tacticShift`、`polarity`、`scenario3x3`）及 `info_release_map_update`。
