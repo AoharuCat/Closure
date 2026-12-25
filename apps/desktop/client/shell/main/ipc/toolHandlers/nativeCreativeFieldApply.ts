@@ -1,6 +1,7 @@
 import path from 'node:path';
 import {
   projectDocumentSchema,
+  requireProjectDocumentLenient,
   type CreativeFieldKey,
   type ProjectFieldPatch,
   type SourceRef,
@@ -247,7 +248,7 @@ export async function applyNativeCreativeField(
         const beforeDocument = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
         const before = beforeDocument.doc;
         // Refuse malformed input before onFieldEdited's legacy quarantine/bootstrap lane.
-        const validated = projectDocumentSchema.parse(before);
+        const validated = requireProjectDocumentLenient(before, 'applyNativeCreativeField');
         // Its existing schema may normalize the field being edited (for example
         // a legacy growth-curve Record). It must not normalize unrelated content.
         const outsideEditedField = (doc: Record<string, unknown>) => {

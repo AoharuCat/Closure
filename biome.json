@@ -21,6 +21,8 @@
       "!scripts/quality/architecture-baseline.json",
       "!**/designSystemGuards.baseline.json",
       "!packages/shared-contracts/src/ipc/channelRegistry.ts",
+      "!packages/shared-contracts/src/ipc/manifests/*.manifest.ts",
+      "!packages/shared-contracts/src/ipc/generated/*.gen.ts",
       "!apps/desktop/agent/src/lint/vendor",
       "!apps/desktop/client/shell/main/research/vendor",
       "!**/*.yaml",

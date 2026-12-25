@@ -9,6 +9,7 @@ import {
   vectorIntegrationDescriptor,
 } from '../../db/vectorIntegration';
 import { prepareCraftCardClaim } from '../../db/closureCraftCardRepository';
+import { createManagedHeartbeat } from '../../core/managedHeartbeat';
 import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
 /**
  * E10.2b（task 09-05）Wave 3：经验文档蒸馏管线主体（design §0 管线 / §1.3 台账 / §2.1-2.3 各缝）。
@@ -290,6 +291,8 @@ export interface CraftDistillDeps {
   notify?: (event: CraftDistillProgressEvent) => void;
   /** 相位内进度 tick 间隔（CR-2b-5；默认 CRAFT_DISTILL_PROGRESS_TICK_MS——测试注入缩短）。 */
   progressTickMs?: number;
+  /** 可选取消信号，触发时自动停止心跳。 */
+  signal?: AbortSignal;
   /** 时钟注入（createdAt/distilledAt 可测）。 */
   now?: () => Date;
 }
@@ -1118,11 +1121,14 @@ export async function distillMaterial(
       ...(error !== undefined ? { error } : {}),
     });
   };
-  // CR-2b-5 相位内周期发射：只靠相位切换发事件会让 3 分钟切条全程显示 0s——相位内按 tick
-  // 重复发 running 事件（同相位 elapsedMs 递增）；无相位（skip/未开跑段）不发电不空转。
-  const ticker = setInterval(() => {
-    if (currentPhase !== null) emit('running', currentPhase);
-  }, deps.progressTickMs ?? CRAFT_DISTILL_PROGRESS_TICK_MS);
+  // CR-2b-5 相位内周期发射：无相位不发电；AbortSignal + unref() 托管心跳
+  const ticker = createManagedHeartbeat(
+    deps.progressTickMs ?? CRAFT_DISTILL_PROGRESS_TICK_MS,
+    () => {
+      if (currentPhase !== null) emit('running', currentPhase);
+    },
+    deps.signal,
+  );
   try {
     return await runDistillMaterial(materialId, deps, now, emit);
   } catch (err) {
@@ -1149,7 +1155,7 @@ export async function distillMaterial(
     emit('failed', null, `蒸馏异常中断：${errMsg(err)}`);
     return { ok: false, reason: 'failed', message: errMsg(err) };
   } finally {
-    clearInterval(ticker);
+    ticker.stop();
   }
 }
 

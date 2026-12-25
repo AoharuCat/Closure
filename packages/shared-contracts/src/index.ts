@@ -1,6 +1,7 @@
 export * from './contracts/onboarding';
 export * from './contracts/project-meta';
 export * from './contracts/project';
+export * from './contracts/project-parse';
 export * from './contracts/user-preferences';
 export * from './contracts/material-style-constants';
 export * from './contracts/observability-constants';

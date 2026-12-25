@@ -5,6 +5,7 @@ import {
   assertScenePlanStateUnchanged,
   markStaleFields,
   projectDocumentSchema,
+  requireProjectDocumentLenient,
   storyDecisionActionSchema,
   type ChapterIntegrationProject,
   type CreativeFieldKey,
@@ -320,7 +321,7 @@ export function applyFieldPatchesWithSkipped(
     fieldPatch.patches,
   );
   finalizePatchedDocumentMetadata(next, appliedCreativeFields);
-  const validated = projectDocumentSchema.parse(next);
+  const validated = requireProjectDocumentLenient(next, 'applyFieldPatchesWithSkipped');
   if (committedChapters.length > 0 && !options?.collectCommittedChapters) {
     registerSelfWriteSyncBestEffort(path.join(projectPath, 'project.yaml'));
   }

@@ -310,21 +310,32 @@ export function checkSharedContractsSurface() {
     }
   }
 
-  // `channelRegistry.ts` must remain a zero-dependency leaf (no zod, no node:*, no barrel import)
+  // `channelRegistry.ts` & its transitive manifest graph must remain zero-external-dependency leaves
+  // (only `./manifests/*.manifest` allowed from `channelRegistry.ts`; 0 runtime imports in every manifest).
   const channelRegistryPath = path.join(
     ROOT,
     'packages/shared-contracts/src/ipc/channelRegistry.ts',
   );
-  for (const spec of collectRuntimeModuleSpecifiers(channelRegistryPath)) {
-    if (
-      spec === 'zod' ||
-      spec.startsWith('node:') ||
-      spec.includes('@closure/shared-contracts') ||
-      spec === 'electron'
-    ) {
-      issues.push(
-        `channelRegistry.ts violates zero-dependency leaf contract by importing "${spec}"`,
-      );
+  const manifestsDir = path.join(ROOT, 'packages/shared-contracts/src/ipc/manifests');
+  const ALLOWED_REGISTRY_MANIFEST_SPEC = /^\.\/manifests\/[A-Za-z0-9_-]+\.manifest$/;
+  const channelRegistryAudit = auditRuntimeTransitiveImports(
+    channelRegistryPath,
+    (spec) => !ALLOWED_REGISTRY_MANIFEST_SPEC.test(spec),
+  );
+  for (const v of channelRegistryAudit.violations) {
+    issues.push(`channelRegistry.ts runtime transitive leaf violation: ${v}`);
+  }
+  if (fs.existsSync(manifestsDir)) {
+    for (const file of fs
+      .readdirSync(manifestsDir)
+      .filter((f) => f.endsWith('.manifest.ts'))
+      .sort()) {
+      const manifestAbs = path.join(manifestsDir, file);
+      for (const spec of collectRuntimeModuleSpecifiers(manifestAbs)) {
+        issues.push(
+          `packages/shared-contracts/src/ipc/manifests/${file} violates zero-runtime-import manifest contract by importing "${spec}"`,
+        );
+      }
     }
   }
 

@@ -5,7 +5,7 @@ import type { PiNativeOperationOneShotInput, SdkNwmCommand } from '@closure/shar
 import type { VectorEmbeddingProvider } from '../main/db/vectorIntegration';
 import type { EmbeddingInput, EmbeddingRequestContext } from '../main/model/localEmbedding/types';
 import { createSdkNwmHostCallbacks } from '../main/graphRag/hostCallbacks';
-import { SdkNwmRuntime } from '../main/graphRag/runtime';
+import { EmbeddedSqliteGraphRuntime as SdkNwmRuntime } from '../main/graphRag/embeddedSqliteRuntime';
 import { sdkNwmGraphsDbPath } from '../main/graphRag/runtimeResources';
 
 const native = vi.hoisted(() => vi.fn(async () => ({ content: 'Alice' })));

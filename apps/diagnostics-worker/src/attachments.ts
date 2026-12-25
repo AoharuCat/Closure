@@ -1,4 +1,4 @@
-import { sealedAttachmentManifestSchema } from '../../../packages/shared-contracts/src/contracts/observability';
+import { sealedAttachmentManifestSchema } from '@closure/shared-contracts/contracts/observability';
 import { DriveClient, MAX_CHUNK } from './drive';
 import { verifyFormat, validateFileDeclaration } from './formats';
 import { fail, Fault, readBounded, sha256, timingSafeEqualHex } from './platform';

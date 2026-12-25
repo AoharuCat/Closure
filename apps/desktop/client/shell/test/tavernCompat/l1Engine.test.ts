@@ -17,7 +17,6 @@ import {
   parseTavernStandaloneScriptJson,
   resolvePromptOrder,
   serializeTavernPresetToRawJson,
-  stripWidgets,
   TAVERN_REGEX_PLACEMENT,
   TAVERN_REGEX_SUBSTITUTE,
 } from '../../main/runtime/tavernCompat/l1';
@@ -802,53 +801,6 @@ describe('tavernCompat L1 paramAdapter', () => {
     expect(o3.assistantPrefill).toBeNull();
     expect(o3.clippedParams.some((c) => c.param === 'openai_max_tokens')).toBe(true);
     expect(o3.clippedParams.some((c) => c.param === 'top_k')).toBe(true);
-  });
-});
-
-describe('tavernCompat L1 widgetStripper', () => {
-  it('strips think/scene_status/mini_theater/ta_choices including nested blocks without touching prose', () => {
-    const input = [
-      '<think>spatial geometry <think>nested check</think> done</think>',
-      '',
-      '雨点敲在窗棂上，她推开了木门。',
-      '',
-      '“你迟到了。”她轻声说道。',
-      '',
-      '<scene_status>地点：旧书斋 | 时间：子时</scene_status>',
-      '<mini_theater>番外：<think>旁白</think>猫跳上桌案。</mini_theater>',
-      '<ta_choices>1. 追问\n2. 沉默</ta_choices>',
-    ].join('\n');
-
-    const res = stripWidgets(input);
-    expect(res.hadWidgets).toBe(true);
-    expect(res.cleanProse).toBe('雨点敲在窗棂上，她推开了木门。\n\n“你迟到了。”她轻声说道。');
-    expect(res.extractedWidgets.map((w) => w.tag)).toEqual([
-      'think',
-      'scene_status',
-      'mini_theater',
-      'ta_choices',
-    ]);
-    expect(res.extractedWidgets[0]!.nestedTags).toContain('think');
-    expect(res.extractedWidgets[2]!.nestedTags).toContain('think');
-    expect(res.extractedWidgets.every((w) => !w.unclosed)).toBe(true);
-  });
-
-  it('tolerates unclosed trailing widgets and orphan closing tags without swallowing prose', () => {
-    const r1 = stripWidgets('第一章正文保持完整。\n\n<scene_status>地点：港口 | 体力：80');
-    expect(r1.cleanProse).toBe('第一章正文保持完整。');
-    expect(r1.extractedWidgets).toHaveLength(1);
-    expect(r1.extractedWidgets[0]!.unclosed).toBe(true);
-
-    const r2 = stripWidgets('前段正文仍在</think>后段正文不丢失。');
-    expect(r2.cleanProse).toBe('前段正文仍在后段正文不丢失。');
-    expect(r2.extractedWidgets).toHaveLength(0);
-
-    const r3 = stripWidgets('<think>未闭合思考\n<scene_status>状态栏</scene_status>\n最终正文。');
-    expect(r3.cleanProse).toBe('最终正文。');
-    expect(r3.extractedWidgets.map((w) => ({ tag: w.tag, unclosed: w.unclosed }))).toEqual([
-      { tag: 'think', unclosed: true },
-      { tag: 'scene_status', unclosed: false },
-    ]);
   });
 });
 

@@ -375,12 +375,11 @@ export function readCachedRawProjectYamlWithSha(
   let hit = readValidCacheEntry(filePath);
   if (hit?.rawParsed !== undefined) {
     parsedProjectDocumentCacheHits += 1;
-    return { doc: hit.rawParsed, sha256: hit.rootSha256 ?? hit.sha256 };
+    return { doc: hit.rawParsed, sha256: hit.sha256 };
   }
   if (options?.populateOnMiss && readStrictCachedProjectDocumentInternal(projectPath, true)) {
     hit = readValidCacheEntry(filePath);
-    if (hit?.rawParsed !== undefined)
-      return { doc: hit.rawParsed, sha256: hit.rootSha256 ?? hit.sha256 };
+    if (hit?.rawParsed !== undefined) return { doc: hit.rawParsed, sha256: hit.sha256 };
   }
   return null;
 }

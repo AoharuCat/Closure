@@ -12,7 +12,7 @@ import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import { readPackageBOrdinalDomainRegistrations } from '../../narrativeTime/packageBOrdinalDomains';
 import type { SdkNwmRecipes } from '../../graphRag/scopeView';
-import type { SdkNwmOperationAuthority } from '../../graphRag/runtime';
+import type { SdkNwmOperationAuthority } from '../../graphRag/embeddedSqliteRuntime';
 import { captureSdkNwmProjectBasis } from '../../graphRag/nativeAuthorityBasis';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import type { ClosurePiDurableRuntime } from './factory';

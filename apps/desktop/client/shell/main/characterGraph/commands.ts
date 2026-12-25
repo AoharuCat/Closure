@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
-  projectDocumentSchema,
+  requireProjectDocumentLenient,
   relationshipGraphSchema,
   relationshipEdgeSchema,
   relationshipNodeSchema,
@@ -333,7 +333,7 @@ export function readCharacterGraphWriteState(projectId: string) {
     'registered-work-unavailable',
   );
   const raw = readNativeChapterProjectDocumentWithSha(projectPath);
-  const document = projectDocumentSchema.parse(raw.doc);
+  const document = requireProjectDocumentLenient(raw.doc, 'readCharacterGraphWriteState');
   requireGraph(document.meta.id === identity.identity.workId, 'registered-work-changed');
   const graph = document.relationship_graph ?? relationshipGraphSchema.parse({});
   requireGraph(

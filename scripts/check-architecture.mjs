@@ -100,6 +100,11 @@ const EXEMPT_RENDERER_BUILD_CLI_FILES = new Set([
   'apps/desktop/client/ui/src/shared/themes/buildThemes.ts',
 ]);
 
+const EXEMPT_VITE_BUILD_CONFIG_FILES = new Set([
+  // Electron-Vite bundler config imports renderer build-time Vite plugins (production code stays 0 escape)
+  'apps/desktop/client/shell/electron.vite.config.ts',
+]);
+
 const UI_SRC_PREFIX = 'apps/desktop/client/ui/src/';
 
 const EXEMPT_DESKTOP_BRIDGE_FILES = new Set([
@@ -795,8 +800,8 @@ export function analyzeSourceText(relPath, text) {
   }
 
   function checkModuleSpecifier(specNode, specText, { isTypeOnly = false } = {}) {
-    // Rule 4: Cross-package relative path escape (repo-root ?raw legal notices exempted)
-    if (srcPkg && specText.startsWith('../')) {
+    // Rule 4: Cross-package relative path escape (repo-root ?raw legal notices & Vite build configs exempted)
+    if (srcPkg && !EXEMPT_VITE_BUILD_CONFIG_FILES.has(normFile) && specText.startsWith('../')) {
       const resolved = path.posix.normalize(
         path.posix.join(path.posix.dirname(normFile), specText),
       );

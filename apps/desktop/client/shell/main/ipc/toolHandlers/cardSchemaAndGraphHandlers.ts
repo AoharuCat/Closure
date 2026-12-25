@@ -18,6 +18,7 @@ import {
   listBuiltinCardPresetPacks,
   normalizeCardCategoryId,
   projectDocumentSchema,
+  requireProjectDocumentLenient,
   relationshipEdgeSchema,
   relationshipGraphSchema,
   relationshipNodeSchema,
@@ -457,7 +458,7 @@ function createRelationshipGraphHandler(
         const native = await assertNativeChapterSourceCurrent(ctx.projectDir);
         const before = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
         const { doc } = before;
-        const parsedDoc = projectDocumentSchema.parse(doc);
+        const parsedDoc = requireProjectDocumentLenient(doc, 'createRelationshipGraphHandler');
         if (parsedDoc.field_metadata?.relationship_graph?.locked) {
           return {
             title: '更新角色关系图',

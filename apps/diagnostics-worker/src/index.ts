@@ -2,7 +2,7 @@ import {
   basicSnapshotSchema,
   sealedReportEnvelopeSchema,
   canonicalObservabilityJson,
-} from '../../../packages/shared-contracts/src/contracts/observability';
+} from '@closure/shared-contracts/contracts/observability';
 import { Attachments } from './attachments';
 import { DriveClient } from './drive';
 import {

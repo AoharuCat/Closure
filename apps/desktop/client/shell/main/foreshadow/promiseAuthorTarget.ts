@@ -1,7 +1,7 @@
 import path from 'node:path';
 import {
   applyPromiseLifecycleActions,
-  projectDocumentSchema,
+  requireProjectDocumentLenient,
   promiseRegistrySchema,
   sameSourceIdentity,
   sameSourceRevision,
@@ -34,7 +34,7 @@ export function readPromiseAuthorDocument(projectDir: string, expected?: SourceR
     throw new Error('promise-author/source-conflict');
   const raw = readNativeChapterProjectDocumentWithSha(projectDir);
   if (raw.sha256 !== source.contentHash) throw new Error('promise-author/source-conflict');
-  const document = projectDocumentSchema.parse(raw.doc);
+  const document = requireProjectDocumentLenient(raw.doc, 'readPromiseAuthorDocument');
   if (document.meta.id !== work.identity.workId) throw new Error('promise-author/work-conflict');
   return { source, document };
 }

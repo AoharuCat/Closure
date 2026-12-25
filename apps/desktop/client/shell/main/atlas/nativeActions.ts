@@ -2,7 +2,7 @@ import {
   assetCardsSchema,
   atlasSyncOccurrenceSchema,
   atlasSyncProposalSelectionSchema,
-  projectDocumentSchema,
+  requireProjectDocumentLenient,
 } from '@closure/shared-contracts';
 import { AtlasReadWork } from './nativeRead';
 import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
@@ -4250,7 +4250,7 @@ export function installAtlasNativeHost(input: AtlasNativeInstallation) {
   }
   function canonicalLocationCardDocument() {
     const read = readNativeChapterProjectDocumentWithSha(projectPath);
-    const validated = projectDocumentSchema.parse(read.doc);
+    const validated = requireProjectDocumentLenient(read.doc, 'canonicalLocationCardDocument');
     // onFieldEdited normalizes the whole document. Refuse before effect if that
     // would discard/normalize unrelated data, including unknown legacy aliases.
     requireAtlas(

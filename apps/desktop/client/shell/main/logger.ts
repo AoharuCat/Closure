@@ -70,6 +70,17 @@ let _logger: pino.Logger | null = null;
 let _logsDir: string | null = null;
 let fileSink: ReturnType<typeof createDesktopLogSink> | undefined;
 let errorsInstalled = false;
+type DesktopLogErrorListener = (error: NonNullable<DesktopLogSinkStatus['lastError']>) => void;
+const desktopLogErrorListeners = new Set<DesktopLogErrorListener>();
+function notifyDesktopLogError(error: NonNullable<DesktopLogSinkStatus['lastError']>): void {
+  for (const listener of desktopLogErrorListeners) {
+    try {
+      listener(error);
+    } catch {
+      // Keep logger error fanout isolated.
+    }
+  }
+}
 // electron-vite bundles main (including agent) into dist/main/*.cjs. In source
 // ESM/tests use this module's own URL; neither cwd nor the Node/Electron install is code.
 const logCodeDirectory =
@@ -115,7 +126,7 @@ function buildLogger(): pino.Logger {
       pino.multistream([{ level: 'info', stream: process.stderr }]),
     );
   }
-  fileSink = createDesktopLogSink({ directory: getLogsDir() });
+  fileSink = createDesktopLogSink({ directory: getLogsDir(), onError: notifyDesktopLogError });
   const streams: pino.StreamEntry[] = [{ level: isDev ? 'debug' : 'info', stream: fileSink }];
   if (isDev) {
     streams.push({
@@ -179,6 +190,12 @@ export function installGlobalErrorHandlers(): void {
 
 export function getDesktopLogStatus(): DesktopLogSinkStatus | undefined {
   return fileSink?.getStatus();
+}
+export function subscribeDesktopLogErrors(listener: DesktopLogErrorListener): () => void {
+  desktopLogErrorListeners.add(listener);
+  return () => {
+    desktopLogErrorListeners.delete(listener);
+  };
 }
 export async function flushDesktopLogs(): Promise<DesktopLogSinkStatus | undefined> {
   return fileSink?.flush();

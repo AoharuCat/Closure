@@ -4,6 +4,14 @@ import path from 'node:path';
 import * as yaml from 'yaml';
 import { foldPathForDenyOrKey, type PiNativeConsumedFileState } from '@closure/shared-contracts';
 import { assertSafePath, assertWithinProject } from '../core/pathGuard';
+import {
+  CANON_DIR_NAME,
+  CANON_SHARD_NAMES,
+  assembleShardedProjectSync,
+  isShardedProjectRecord,
+  resolveCanonShardPath,
+  type CanonShardName,
+} from '../sync/projectCanonShards';
 import { BYTE_LIMIT, readNativeConsumedFile } from './nativeConsumedFiles';
 
 export const NATIVE_DOC_CACHE_MAX = 16;
@@ -24,14 +32,23 @@ export interface VerifiedProjectYamlStat {
   readonly fileStat: BigIntStats;
 }
 
-interface NativeProjectDocCacheEntry {
-  readonly dirDev: bigint;
-  readonly dirIno: bigint;
+interface BigIntFileIdentity {
   readonly dev: bigint;
   readonly ino: bigint;
   readonly size: bigint;
   readonly mtimeNs: bigint;
   readonly ctimeNs: bigint;
+}
+
+type ConsumedFingerprint = NonNullable<PiNativeConsumedFileState['fingerprint']>;
+
+interface NativeProjectDocCacheEntry extends BigIntFileIdentity {
+  readonly dirDev: bigint;
+  readonly dirIno: bigint;
+  readonly isSharded: boolean;
+  readonly canonDirDev?: bigint;
+  readonly canonDirIno?: bigint;
+  readonly shardStats?: Partial<Record<CanonShardName, BigIntFileIdentity>>;
   readonly value: CachedNativeProjectDocResult;
 }
 
@@ -158,10 +175,138 @@ export function verifyProjectYamlStatForCache(
   }
 }
 
-export function readNativeProjectDocumentFresh(
+interface FreshNativeProjectDocInternal {
+  readonly result: CachedNativeProjectDocResult;
+  readonly isSharded: boolean;
+  readonly shardFingerprints?: Partial<Record<CanonShardName, ConsumedFingerprint>>;
+}
+
+function fingerprintToBigIntIdentity(fp: ConsumedFingerprint): BigIntFileIdentity {
+  return {
+    dev: BigInt(fp.dev),
+    ino: BigInt(fp.ino),
+    size: BigInt(fp.size),
+    mtimeNs: BigInt(fp.mtimeNs),
+    ctimeNs: BigInt(fp.ctimeNs),
+  };
+}
+
+function verifyShardedCacheEntry(
+  physical: string,
+  cached: NativeProjectDocCacheEntry,
+  requireSafePath: boolean,
+): boolean {
+  if (cached.canonDirDev === undefined || cached.canonDirIno === undefined) return false;
+  try {
+    const canonDir = path.join(physical, CANON_DIR_NAME);
+    if (requireSafePath) assertWithinProject(physical, canonDir);
+    // sync-fs-allow: moved-stat-cache
+    const canonDirStat = lstatSync(canonDir, { bigint: true });
+    if (
+      canonDirStat.isSymbolicLink() ||
+      !canonDirStat.isDirectory() ||
+      canonDirStat.ino === 0n ||
+      canonDirStat.dev !== cached.canonDirDev ||
+      canonDirStat.ino !== cached.canonDirIno
+    ) {
+      return false;
+    }
+    for (const shardName of CANON_SHARD_NAMES) {
+      const shardPath = resolveCanonShardPath(physical, shardName);
+      if (requireSafePath) assertWithinProject(physical, shardPath);
+      const expected = cached.shardStats?.[shardName];
+      if (!expected) {
+        try {
+          // sync-fs-allow: moved-stat-cache
+          lstatSync(shardPath, { bigint: true });
+          return false;
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue;
+          return false;
+        }
+      }
+      // sync-fs-allow: moved-stat-cache
+      const stat = lstatSync(shardPath, { bigint: true });
+      if (
+        stat.isSymbolicLink() ||
+        !stat.isFile() ||
+        stat.nlink !== 1n ||
+        stat.ino === 0n ||
+        stat.size > BigInt(BYTE_LIMIT) ||
+        isWithinRacyWriteGuard(stat.mtimeNs) ||
+        !sameBigIntFileStat(stat, expected)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function captureVerifiedShardStats(
+  physical: string,
+  shardFingerprints: Partial<Record<CanonShardName, ConsumedFingerprint>>,
+  requireSafePath: boolean,
+): {
+  readonly canonDirDev: bigint;
+  readonly canonDirIno: bigint;
+  readonly shardStats: Partial<Record<CanonShardName, BigIntFileIdentity>>;
+} | null {
+  try {
+    const canonDir = path.join(physical, CANON_DIR_NAME);
+    if (requireSafePath) assertWithinProject(physical, canonDir);
+    // sync-fs-allow: moved-stat-cache
+    const canonDirStat = lstatSync(canonDir, { bigint: true });
+    if (canonDirStat.isSymbolicLink() || !canonDirStat.isDirectory() || canonDirStat.ino === 0n) {
+      return null;
+    }
+    const shardStats: Partial<Record<CanonShardName, BigIntFileIdentity>> = {};
+    for (const shardName of CANON_SHARD_NAMES) {
+      const shardPath = resolveCanonShardPath(physical, shardName);
+      if (requireSafePath) assertWithinProject(physical, shardPath);
+      const shardFp = shardFingerprints[shardName];
+      if (!shardFp) {
+        try {
+          // sync-fs-allow: moved-stat-cache
+          lstatSync(shardPath, { bigint: true });
+          return null;
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue;
+          return null;
+        }
+      }
+      // sync-fs-allow: moved-stat-cache
+      const stat = lstatSync(shardPath, { bigint: true });
+      const expected = fingerprintToBigIntIdentity(shardFp);
+      if (
+        stat.isSymbolicLink() ||
+        !stat.isFile() ||
+        stat.nlink !== 1n ||
+        stat.ino === 0n ||
+        stat.size > BigInt(BYTE_LIMIT) ||
+        isWithinRacyWriteGuard(stat.mtimeNs) ||
+        !sameBigIntFileStat(stat, expected)
+      ) {
+        return null;
+      }
+      shardStats[shardName] = expected;
+    }
+    return {
+      canonDirDev: canonDirStat.dev,
+      canonDirIno: canonDirStat.ino,
+      shardStats,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readNativeProjectDocumentFreshInternal(
   projectPath: string,
   options?: { readonly requireSafePath?: boolean },
-): CachedNativeProjectDocResult {
+): FreshNativeProjectDocInternal {
   if (options?.requireSafePath) assertSafePath(projectPath);
   const resolvedProject = path.resolve(projectPath);
   // sync-fs-allow: moved-stat-cache
@@ -184,15 +329,72 @@ export function readNativeProjectDocumentFresh(
     assertWithinProject(physical, projectFile);
   }
   if (!isUtf8(bytes)) throw new Error('project document is not UTF-8');
-  const doc = yaml.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
-  if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) {
+  const parsedDoc = yaml.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+  if (parsedDoc === null || typeof parsedDoc !== 'object' || Array.isArray(parsedDoc)) {
     throw new Error('project document invalid');
   }
+  const rootRecord = parsedDoc as Record<string, unknown>;
+  if (isShardedProjectRecord(rootRecord)) {
+    const assembled = assembleShardedProjectSync<ConsumedFingerprint>(
+      physical,
+      rootRecord,
+      read.source.sha256,
+      (shardPath) => {
+        if (options?.requireSafePath) assertWithinProject(physical, shardPath);
+        const shardRead = readNativeConsumedFile(shardPath, physical);
+        if (shardRead.bytes === null || shardRead.source.sha256 === null) {
+          const err = new Error('canon shard absent') as NodeJS.ErrnoException;
+          err.code = 'ENOENT';
+          throw err;
+        }
+        return {
+          rawBuffer: shardRead.bytes,
+          cacheStat: shardRead.source.fingerprint,
+          isSymlink: false,
+        };
+      },
+    );
+    if (!assembled.ok) {
+      throw new Error(assembled.error);
+    }
+    if (options?.requireSafePath) {
+      // sync-fs-allow: moved-stat-cache
+      if (
+        realpathSync.native(resolvedProject) !== physical ||
+        // sync-fs-allow: moved-stat-cache
+        realpathSync.native(physical) !== physical
+      ) {
+        throw new Error('project directory redirected');
+      }
+    }
+    return {
+      result: {
+        doc: assembled.assembled,
+        sha256: assembled.compositeSha256,
+        source: {
+          sha256: assembled.compositeSha256,
+          fingerprint: read.source.fingerprint,
+        },
+      },
+      isSharded: true,
+      shardFingerprints: assembled.shardStats,
+    };
+  }
   return {
-    doc: doc as Record<string, unknown>,
-    sha256: read.source.sha256,
-    source: read.source,
+    result: {
+      doc: rootRecord,
+      sha256: read.source.sha256,
+      source: read.source,
+    },
+    isSharded: false,
   };
+}
+
+export function readNativeProjectDocumentFresh(
+  projectPath: string,
+  options?: { readonly requireSafePath?: boolean },
+): CachedNativeProjectDocResult {
+  return readNativeProjectDocumentFreshInternal(projectPath, options).result;
 }
 
 export function readNativeProjectDocumentCached(
@@ -204,11 +406,13 @@ export function readNativeProjectDocumentCached(
   if (verified) {
     const cached = nativeProjectDocCache.get(verified.cacheKey);
     if (cached) {
-      if (
+      const rootMatches =
         cached.dirDev === verified.dirStat.dev &&
         cached.dirIno === verified.dirStat.ino &&
-        sameBigIntFileStat(verified.fileStat, cached)
-      ) {
+        sameBigIntFileStat(verified.fileStat, cached);
+      const shardsMatch =
+        !cached.isSharded || verifyShardedCacheEntry(verified.physical, cached, requireSafePath);
+      if (rootMatches && shardsMatch) {
         nativeProjectDocCache.delete(verified.cacheKey);
         nativeProjectDocCache.set(verified.cacheKey, cached);
         cacheHits += 1;
@@ -221,7 +425,8 @@ export function readNativeProjectDocumentCached(
   }
 
   cacheMisses += 1;
-  const fresh = readNativeProjectDocumentFresh(projectPath, options);
+  const freshInternal = readNativeProjectDocumentFreshInternal(projectPath, options);
+  const fresh = freshInternal.result;
   const frozen: CachedNativeProjectDocResult = Object.freeze({
     doc: deepFreezeValue(fresh.doc),
     sha256: fresh.sha256,
@@ -234,14 +439,19 @@ export function readNativeProjectDocumentCached(
       const postVerified = verifyProjectYamlStatForCache(projectPath, requireSafePath);
       if (
         postVerified &&
-        sameBigIntFileStat(postVerified.fileStat, {
-          dev: BigInt(fp.dev),
-          ino: BigInt(fp.ino),
-          size: BigInt(fp.size),
-          mtimeNs: BigInt(fp.mtimeNs),
-          ctimeNs: BigInt(fp.ctimeNs),
-        })
+        sameBigIntFileStat(postVerified.fileStat, fingerprintToBigIntIdentity(fp))
       ) {
+        let verifiedShards: ReturnType<typeof captureVerifiedShardStats> = null;
+        if (freshInternal.isSharded) {
+          verifiedShards = captureVerifiedShardStats(
+            postVerified.physical,
+            freshInternal.shardFingerprints ?? {},
+            requireSafePath,
+          );
+          if (!verifiedShards) {
+            return frozen;
+          }
+        }
         nativeProjectDocCache.delete(postVerified.cacheKey);
         if (nativeProjectDocCache.size >= NATIVE_DOC_CACHE_MAX) {
           const oldest = nativeProjectDocCache.keys().next().value;
@@ -255,6 +465,14 @@ export function readNativeProjectDocumentCached(
           size: postVerified.fileStat.size,
           mtimeNs: postVerified.fileStat.mtimeNs,
           ctimeNs: postVerified.fileStat.ctimeNs,
+          isSharded: freshInternal.isSharded,
+          ...(verifiedShards
+            ? {
+                canonDirDev: verifiedShards.canonDirDev,
+                canonDirIno: verifiedShards.canonDirIno,
+                shardStats: verifiedShards.shardStats,
+              }
+            : {}),
           value: frozen,
         });
       }

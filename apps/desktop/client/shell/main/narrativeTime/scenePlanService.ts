@@ -8,7 +8,7 @@ import {
 } from '@closure/shared-contracts';
 import path from 'node:path';
 import {
-  projectDocumentSchema,
+  requireProjectDocumentLenient,
   sceneGraphSchema,
   sameSourceIdentity,
   sameSourceRevision,
@@ -96,7 +96,7 @@ function readCurrent(projectDir: string, expected?: SourceRef) {
   if (source.contentHash !== raw.sha256)
     throw new PlanAdmissionError('conflict', 'Project changed during source capture');
   // Parse without invoking the legacy quarantine/bootstrap loader on a failed read.
-  const document = projectDocumentSchema.parse(raw.doc);
+  const document = requireProjectDocumentLenient(raw.doc, 'scenePlanService.readCurrent');
   if (document.meta.id !== identity.identity.workId)
     throw new PlanAdmissionError('conflict', 'Project identity changed during source capture');
   if (
@@ -109,7 +109,7 @@ function readCurrent(projectDir: string, expected?: SourceRef) {
 }
 
 /** Companion fields come from the very same admitted document as the returned source. */
-function authorSceneCompanions(document: ReturnType<typeof projectDocumentSchema.parse>) {
+function authorSceneCompanions(document: ReturnType<typeof requireProjectDocumentLenient>) {
   return {
     ...(document.episode_outlines !== undefined
       ? { episodeOutlines: structuredClone(document.episode_outlines) }

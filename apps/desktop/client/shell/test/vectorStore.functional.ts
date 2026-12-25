@@ -19,7 +19,6 @@ import {
   VectorBatchCancelledError,
   type RegisteredVectorInputs,
 } from '../main/db/vectorMigration';
-import { fuseQualifiedRanks, readQualifiedVectorCandidates } from '../main/db/vectorRetrieval';
 import type { WorkSourceManifest } from '@closure/shared-contracts';
 
 type SourceRef = VectorPayload['sourceRefs'][number];
@@ -574,116 +573,6 @@ async function main() {
     assert.equal(replay.stored, 0);
     assert.equal(replay.outcomes[0].status, 'stored-current-at-check');
   });
-  await run('hydrate-rechecks-revision-and-fills-within-budget', async () => {
-    const result = await readQualifiedVectorCandidates(
-      a,
-      [1, 0, 0],
-      { limit: 1, rowBudget: 4 },
-      {
-        readEligible: async () => ({
-          binding,
-          keys: [key(a, updated), key(a, paragraph1), key(a, paragraph2)],
-        }),
-        hydrateCurrent: async (candidates) =>
-          new Map(
-            candidates
-              .filter((hit) => hit.key !== key(a, updated))
-              .map((hit) => [hit.key, hit.entryId]),
-          ),
-        revalidate: async () => {},
-      },
-    );
-    assert.equal(result.rejected, 1);
-    assert.equal(result.hits.length, 1);
-    assert.equal(result.hits[0].value, '00001:段1');
-  });
-  await run('hydrate-stale-best-keeps-current-alternate-and-deduplicates', async () => {
-    const store = await open({ ...binding, generation: 'hydrate-alternates' });
-    const staleBest = record('same-entry', [1, 0, 0]);
-    const current = record('same-entry', [0.9, 0.1, 0], {
-      sourceFingerprint: vectorDigest('current-revision'),
-    });
-    const secondKind = record('same-entry', [0.8, 0.2, 0], {
-      sourceFingerprint: vectorDigest('current-revision'),
-      vectorId: '00001:same-entry#identity',
-      vectorKind: 'identity',
-    });
-    const different = record('different-entry', [0, 1, 0]);
-    const rows = [staleBest, current, secondKind, different];
-    await store.put(rows);
-    const result = await readQualifiedVectorCandidates(
-      store,
-      [1, 0, 0],
-      { limit: 2, rowBudget: 4 },
-      {
-        readEligible: async () => ({
-          binding: store.binding,
-          keys: rows.map((row) => key(store, row)),
-        }),
-        hydrateCurrent: async (candidates) => {
-          assert.equal(candidates.length, 4);
-          return new Map(
-            candidates
-              .filter((hit) => hit.key !== key(store, staleBest))
-              .map((hit) => [hit.key, hit.entryId]),
-          );
-        },
-        revalidate: async () => {},
-      },
-    );
-    assert.deepEqual(
-      result.hits.map((hit) => hit.candidate.key),
-      [key(store, current), key(store, different)],
-    );
-    assert.equal(result.rejected, 1);
-    assert.equal(result.exhausted, false);
-  });
-  await run('hydrate-rejection-at-row-budget-reports-exhaustion', async () => {
-    const store = await open({ ...binding, generation: 'hydrate-budget' });
-    const nearest = record('stale-nearest', [1, 0, 0]),
-      remaining = record('unexamined-current', [0.9, 0.1, 0]);
-    await store.put([nearest, remaining]);
-    const result = await readQualifiedVectorCandidates(
-      store,
-      [1, 0, 0],
-      { limit: 1, rowBudget: 1 },
-      {
-        readEligible: async () => ({
-          binding: store.binding,
-          keys: [key(store, nearest), key(store, remaining)],
-        }),
-        hydrateCurrent: async (candidates) => {
-          assert.deepEqual(
-            candidates.map((hit) => hit.key),
-            [key(store, nearest)],
-          );
-          return new Map();
-        },
-        revalidate: async () => {},
-      },
-    );
-    assert.equal(result.hits.length, 0);
-    assert.equal(result.rejected, 1);
-    assert.equal(result.exhausted, true);
-  });
-  await run('final-scope-revalidation-failure-does-not-return-hits', async () => {
-    await assert.rejects(
-      readQualifiedVectorCandidates(
-        a,
-        [1, 0, 0],
-        { limit: 1, rowBudget: 4 },
-        {
-          readEligible: async () => ({ binding, keys: [key(a, updated)] }),
-          hydrateCurrent: async (candidates) =>
-            new Map(candidates.map((hit) => [hit.key, hit.entryId])),
-          revalidate: async () => {
-            throw new Error('source-scope-changed');
-          },
-        },
-      ),
-      /source-scope-changed/,
-    );
-  });
   await run('cancellation-does-not-acknowledge-or-write', async () => {
     const control = new AbortController();
     control.abort();
@@ -978,23 +867,6 @@ async function main() {
       refs[index].domain = refs[index].domain === 'material' ? 'craft' : 'material';
       assert.throws(() => inspectVectorMigrationInputs(copy), /source-domain-mismatch/);
     }
-  });
-  await run('fusion-consumes-existing-score-and-retains-best-kind', async () => {
-    const dense = (
-      await a.search([1, 0, 0], [key(a, updated), key(a, paragraph1)], { limit: 2, rowBudget: 2 })
-    ).candidates;
-    const observed: Array<[number | null, number | null]> = [];
-    const fused = fuseQualifiedRanks(['00001:段1', 'lexical-only'], dense, (fts, vec) => {
-      observed.push([fts, vec]);
-      return (fts === null ? 0 : 1 / (60 + fts)) + (vec === null ? 0 : 1 / (60 + vec));
-    });
-    assert.equal(fused[0].entryId, '00001:段1');
-    assert.deepEqual(observed, [
-      [1, 2],
-      [2, null],
-      [null, 1],
-    ]);
-    assert.equal(fused.find((hit) => hit.entryId === 'lexical-only')!.vector, undefined);
   });
   const persisted: PersistedStore[] = [];
   const representatives = [

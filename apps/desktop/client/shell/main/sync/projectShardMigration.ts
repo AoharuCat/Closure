@@ -4,7 +4,7 @@ import YAML from 'yaml';
 import {
   WORKSPACE_DIRECTORY_NAME,
   preserveNarrativeLegacyFields,
-  projectDocumentSchema,
+  requireProjectDocumentLenient,
 } from '@closure/shared-contracts';
 import { atomicWriteFileAsync } from '../fs/asyncAtomicFs';
 import {
@@ -245,7 +245,10 @@ export async function migrateProjectToCanonShards(
       return { status: 'missing', migrated: false };
     }
 
-    const validated = projectDocumentSchema.parse(preserveNarrativeLegacyFields(loaded.document));
+    const validated = requireProjectDocumentLenient(
+      preserveNarrativeLegacyFields(loaded.document),
+      'migrateProjectToCanonShards',
+    );
     const layout = splitProjectDocumentIntoShards(
       validated as unknown as Record<string, unknown>,
       projectPath,
