@@ -12,6 +12,7 @@ import path from 'node:path';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
+import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
 import { arcRegistrySchema, estimateTextTokens } from '@closure/shared-contracts';
 import { researchArchiveDependencySchema } from '@closure/shared-contracts/server';
 import type {
@@ -105,7 +106,7 @@ const originalBookend = vi.hoisted(() => ({
     | undefined,
 }));
 vi.mock('electron', () => ({
-  app: { getPath: () => process.env.APPDATA!, isPackaged: false },
+  app: { getPath: () => process.env.APPDATA || fixtureHome.owned || tmpdir(), isPackaged: false },
   ipcMain: { handle: vi.fn() },
   BrowserWindow: { getAllWindows: () => [] },
   shell: {},
@@ -3118,11 +3119,18 @@ ordinaryCase.each(['projected', 'legacy'] as const)(
     try {
       await nativeDomainCase('parse-retry', 'A');
       expect(homedir()).toBe(fixtureHome.owned);
-      expect(existsSync(path.join(fixtureHome.owned!, '.closure/data/projects.db'))).toBe(true);
+      const ownedDb = path.join(
+        resolveClosureDataDir({ homedir: fixtureHome.owned! }),
+        'data',
+        'projects.db',
+      );
+      expect(existsSync(ownedDb)).toBe(true);
       expect(loadProject(project)).toEqual(saved);
       expect(readFileSync(body, 'utf8')).toBe('Protected external chapter body');
       expect(readFileSync(homeMarker, 'utf8')).toBe('Protected external home');
-      expect(existsSync(path.join(home, '.closure/data/projects.db'))).toBe(false);
+      expect(
+        existsSync(path.join(resolveClosureDataDir({ homedir: home }), 'data', 'projects.db')),
+      ).toBe(false);
     } finally {
       for (const key of keys) {
         if (prior[key] === undefined) delete process.env[key];

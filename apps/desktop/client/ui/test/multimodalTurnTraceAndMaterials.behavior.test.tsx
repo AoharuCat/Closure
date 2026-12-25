@@ -523,7 +523,7 @@ describe('MaterialsPage scope-aware 512MB local video vs 50MB docs/subtitles', (
     rerender(<MaterialsPage />);
 
     await waitFor(() => {
-      expect(dropzone).toHaveTextContent('本地视频仅支持导入「本项目」');
+      expect(dropzone).toHaveTextContent('打开项目后支持导入本地视频');
     });
     expect(fileInput.accept).not.toContain('.mp4');
     expect(container.querySelector('[data-rejected-list="true"]')).toHaveTextContent(

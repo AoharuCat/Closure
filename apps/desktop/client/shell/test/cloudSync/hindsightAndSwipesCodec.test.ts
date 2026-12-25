@@ -106,13 +106,13 @@ describe('hindsightJsonlCodec', () => {
       )
       .run();
 
-    const exportedA = exportHindsightToJsonl(dbA);
+    const exportedA = exportHindsightToJsonl(dbA, { allowAdult: true });
     expect(exportedA).not.toContain('local-emb');
     expect(exportedA).not.toContain('embedding_blob');
 
-    const exportedB = exportHindsightToJsonl(dbB);
+    const exportedB = exportHindsightToJsonl(dbB, { allowAdult: true });
     const merged = mergeHindsightJsonl(exportedA, exportedB);
-    const summary = importHindsightFromJsonl(dbB, merged);
+    const summary = importHindsightFromJsonl(dbB, merged, { allowAdult: true });
 
     expect(summary.unitsUpserted).toBe(2);
     expect(summary.linksUpserted).toBe(1);
@@ -142,6 +142,36 @@ describe('hindsightJsonlCodec', () => {
     expect(dirtyRows.length).toBeGreaterThanOrEqual(4);
     expect(dirtyRows.every((r) => r.dirty === 1)).toBe(true);
 
+    dbA.close();
+    dbB.close();
+  });
+
+  it('fails closed by excluding adult_only rows when allowAdult is omitted', () => {
+    const dbA = new Database(':memory:');
+    const dbB = new Database(':memory:');
+    initHindsightSchema(dbA, 'project');
+    initHindsightSchema(dbB, 'project');
+    dbA
+      .prepare(
+        `INSERT INTO hs_memory_units (
+           unit_id, fact_type, source, domain, scope, rating_scope, canonical_key,
+           content, status, proof_count, confidence, evidence_ids_json, locked,
+           created_at_ms, updated_at_ms
+         ) VALUES
+           ('u-adult', 'world', 'author_explicit', 'prose_style', 'project', 'adult_only', 'k1', 'adult note', 'active', 1, 0.9, '[]', 0, 100, 100),
+           ('u-gen', 'world', 'author_explicit', 'prose_style', 'project', 'general', 'k2', 'general note', 'active', 1, 0.9, '[]', 0, 100, 100)`,
+      )
+      .run();
+    const defaultExport = exportHindsightToJsonl(dbA);
+    expect(defaultExport).toContain('u-gen');
+    expect(defaultExport).not.toContain('u-adult');
+    const adultExport = exportHindsightToJsonl(dbA, { allowAdult: true });
+    const summary = importHindsightFromJsonl(dbB, adultExport);
+    expect(summary.unitsUpserted).toBe(1);
+    expect(summary.dirtyScopes).toEqual(['general']);
+    expect(
+      dbB.prepare('SELECT unit_id FROM hs_memory_units WHERE unit_id = ?').get('u-adult'),
+    ).toBeUndefined();
     dbA.close();
     dbB.close();
   });

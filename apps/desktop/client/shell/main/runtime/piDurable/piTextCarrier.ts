@@ -78,6 +78,7 @@ import {
   mergeContinuationProse,
   runPiDraftRollbackLoop,
   sanitizeAnthropicThinkingConflicts,
+  wrapStreamReplacedNoticeForBuffer,
   type PiAutoContinuationOptions,
   type PiDraftRollbackOptions,
   type PiStreamWatchdogOptions,
@@ -673,6 +674,7 @@ export async function generatePiTextAttempt(
     attemptRequest: TextGenerationRequest,
     attemptCtx: PiTextCarrierCallContext,
     attemptOnDelta?: (delta: GenerationDelta) => void,
+    resetDeltaBuffer?: () => void,
   ): Promise<TextGenerationResponse> => {
     const tavernHints = resolveTavernCarrierHints(
       attemptCtx.tavern,
@@ -684,10 +686,7 @@ export async function generatePiTextAttempt(
         ...attemptCtx.tavern,
         ...tavernHints,
         ...(tavernHints.projectPath ? { projectPath: tavernHints.projectPath } : {}),
-        ...(attemptCtx.tavern?.onStreamReplacedNotice === undefined &&
-        attemptCtx.draftRollback?.onStreamReplacedNotice
-          ? { onStreamReplacedNotice: attemptCtx.draftRollback.onStreamReplacedNotice }
-          : {}),
+        ...wrapStreamReplacedNoticeForBuffer(attemptCtx, resetDeltaBuffer),
         resolved,
         request: attemptRequest,
         onDelta: attemptOnDelta,
@@ -700,7 +699,7 @@ export async function generatePiTextAttempt(
           ...attemptCtx.tavern?.deps,
           onCommitAssistantMessage: (msg, res) => {
             if (msg) notify(attemptCtx.native?.onMessage, msg);
-            attemptCtx.tavern?.deps?.onCommitAssistantMessage?.(msg, res);
+            if (res !== undefined) attemptCtx.tavern?.deps?.onCommitAssistantMessage?.(msg, res);
           },
         },
         runDirect: (nextReq, ov) =>

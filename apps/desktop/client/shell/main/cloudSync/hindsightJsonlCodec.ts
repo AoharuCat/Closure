@@ -103,7 +103,7 @@ function readHindsightBankKind(db: Database.Database): 'project' | 'global' | nu
 
 function resolveAllowAdultForDb(db: Database.Database, opts?: HindsightSyncRatingOptions): boolean {
   if (readHindsightBankKind(db) === 'global') return false;
-  return opts?.allowAdult !== false;
+  return opts?.allowAdult === true;
 }
 
 function isAdultHindsightPayload(row: {

@@ -40,6 +40,24 @@ export interface PiDraftRollbackOptions {
   readonly tavernActive?: boolean;
 }
 
+export function wrapStreamReplacedNoticeForBuffer(
+  attemptCtx: {
+    readonly tavern?: TavernCarrierCallOptions;
+    readonly draftRollback?: PiDraftRollbackOptions;
+  },
+  resetDeltaBuffer: (() => void) | undefined,
+): { onStreamReplacedNotice?: (notice: TavernStreamReplacedNotice) => void } {
+  const userNotice =
+    attemptCtx.tavern?.onStreamReplacedNotice ?? attemptCtx.draftRollback?.onStreamReplacedNotice;
+  if (!resetDeltaBuffer && !userNotice) return {};
+  return {
+    onStreamReplacedNotice: (notice) => {
+      if (notice.stage !== undefined || notice.streamedChunkCount > 0) resetDeltaBuffer?.();
+      userNotice?.(notice);
+    },
+  };
+}
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -203,6 +221,7 @@ export async function runPiDraftRollbackLoop<
     attemptRequest: TextGenerationRequest,
     attemptCtx: TCtx,
     attemptOnDelta?: (delta: GenerationDelta) => void,
+    resetDeltaBuffer?: () => void,
   ) => Promise<TextGenerationResponse>;
   readonly notifyMessage: (
     observer: ((msg: AssistantMessage) => void) | undefined,
@@ -272,6 +291,11 @@ export async function runPiDraftRollbackLoop<
           else bufferedDeltas.push(delta);
         }
       : undefined;
+    const resetDeltaBuffer = () => {
+      if (liveFlushed) return;
+      bufferedDeltas.length = 0;
+      streamedChunkCount = 0;
+    };
     const attemptCtx: TCtx = {
       ...ctx,
       ...(deferredNative ? { native: deferredNative } : {}),
@@ -280,7 +304,12 @@ export async function runPiDraftRollbackLoop<
     try {
       // Safety refusal retries are owned strictly by the unified RefusalRetryBudget ladder
       // inside tavernCarrierOrchestrator / backgroundRescueRunner (no 3x2 multiplication here).
-      const response = await executeOnce(currentRequest, attemptCtx, trackedDelta);
+      const response = await executeOnce(
+        currentRequest,
+        attemptCtx,
+        trackedDelta,
+        resetDeltaBuffer,
+      );
       flushBufferedDeltas();
       if (capturedMsg) notifyMessage(ctx.native?.onMessage, capturedMsg);
       return response;

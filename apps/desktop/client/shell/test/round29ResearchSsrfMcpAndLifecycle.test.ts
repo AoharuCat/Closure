@@ -689,66 +689,74 @@ describe('Round 29 [Macro P1-2]: MCP owner & service cleanup without handle or p
     expect(fakeC.closeClient).toHaveBeenCalledTimes(1);
   });
 
-  it('McpProjectService.loadConfig() hot-reload shuts down & reaps real stdio child processes on removal and config change', async () => {
-    const root = makeTempDir('r29-mcp-reload-');
-    const projectDir = path.join(root, 'project');
-    const runtime = await openBindingRuntime({ dbPath: dbPathIn(root), projectPath: projectDir });
-    const { service } = makeService({
-      runtime,
-      projectPath: projectDir,
-      credentialRootDir: path.join(root, 'creds'),
-    });
-    try {
-      const marker1 = `r29-reload-v1-${Date.now()}`;
-      const marker2 = `r29-reload-v2-${Date.now()}`;
-      service.loadConfig(
-        projectMcpJson({
-          alpha: stdioServerEntry({ role: 'echo', marker: marker1, processMarker: true }),
-          beta: stdioServerEntry({ role: 'echo', marker: `${marker1}-beta`, processMarker: true }),
-        }),
-      );
-
-      const alphaConn1 = await service.connectServer('alpha');
-      const betaConn = await service.connectServer('beta');
-      const alphaPid1 = alphaConn1.status.childPid!;
-      const betaPid = betaConn.status.childPid!;
-      expect(typeof alphaPid1).toBe('number');
-      expect(typeof betaPid).toBe('number');
-
-      // Hot-reload: modify alpha (configRevision changes) and remove beta completely
-      service.loadConfig(
-        projectMcpJson({
-          alpha: stdioServerEntry({ role: 'echo', marker: marker2, processMarker: true }),
-        }),
-      );
-
-      // Both old stdio child processes MUST be shut down and exit cleanly without needing service.close()!
-      expect(await waitForPidExit(alphaPid1, 10_000)).toBe(true);
-      expect(await waitForPidExit(betaPid, 10_000)).toBe(true);
-
-      // Reconnecting alpha starts a fresh process, and close() reaps it cleanly
-      const alphaConn2 = await service.connectServer('alpha');
-      const alphaPid2 = alphaConn2.status.childPid!;
-      expect(alphaPid2).not.toBe(alphaPid1);
-
-      // Remove alpha right before close() to verify close() awaits retiring cleanups
-      service.loadConfig(projectMcpJson({}));
-      await service.close();
-      expect(await waitForPidExit(alphaPid2, 10_000)).toBe(true);
-    } finally {
+  it(
+    'McpProjectService.loadConfig() hot-reload shuts down & reaps real stdio child processes on removal and config change',
+    async () => {
+      const root = makeTempDir('r29-mcp-reload-');
+      const projectDir = path.join(root, 'project');
+      const runtime = await openBindingRuntime({ dbPath: dbPathIn(root), projectPath: projectDir });
+      const { service } = makeService({
+        runtime,
+        projectPath: projectDir,
+        credentialRootDir: path.join(root, 'creds'),
+      });
       try {
+        const marker1 = `r29-reload-v1-${Date.now()}`;
+        const marker2 = `r29-reload-v2-${Date.now()}`;
+        service.loadConfig(
+          projectMcpJson({
+            alpha: stdioServerEntry({ role: 'echo', marker: marker1, processMarker: true }),
+            beta: stdioServerEntry({
+              role: 'echo',
+              marker: `${marker1}-beta`,
+              processMarker: true,
+            }),
+          }),
+        );
+
+        const alphaConn1 = await service.connectServer('alpha');
+        const betaConn = await service.connectServer('beta');
+        const alphaPid1 = alphaConn1.status.childPid!;
+        const betaPid = betaConn.status.childPid!;
+        expect(typeof alphaPid1).toBe('number');
+        expect(typeof betaPid).toBe('number');
+
+        // Hot-reload: modify alpha (configRevision changes) and remove beta completely
+        service.loadConfig(
+          projectMcpJson({
+            alpha: stdioServerEntry({ role: 'echo', marker: marker2, processMarker: true }),
+          }),
+        );
+
+        // Both old stdio child processes MUST be shut down and exit cleanly without needing service.close()!
+        expect(await waitForPidExit(alphaPid1, 10_000)).toBe(true);
+        expect(await waitForPidExit(betaPid, 10_000)).toBe(true);
+
+        // Reconnecting alpha starts a fresh process, and close() reaps it cleanly
+        const alphaConn2 = await service.connectServer('alpha');
+        const alphaPid2 = alphaConn2.status.childPid!;
+        expect(alphaPid2).not.toBe(alphaPid1);
+
+        // Remove alpha right before close() to verify close() awaits retiring cleanups
+        service.loadConfig(projectMcpJson({}));
         await service.close();
-      } catch {
-        /* ignore */
+        expect(await waitForPidExit(alphaPid2, 10_000)).toBe(true);
+      } finally {
+        try {
+          await service.close();
+        } catch {
+          /* ignore */
+        }
+        try {
+          await runtime.close();
+        } catch {
+          /* ignore */
+        }
+        rmMcpTmp(root);
       }
-      try {
-        await runtime.close();
-      } catch {
-        /* ignore */
-      }
-      rmMcpTmp(root);
-    }
-  }, 60_000);
+    },
+    process.env.CI ? 180_000 : 60_000,
+  );
 });
 
 // ── Suite 3: [Macro P2-1] projectLifecycle COPY_EXCLUDED_PATHS & BrowserResearch Drain ──

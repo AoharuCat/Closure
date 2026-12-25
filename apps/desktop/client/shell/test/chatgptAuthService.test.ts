@@ -1320,6 +1320,7 @@ describe('main-owned ChatGPT lifecycle', () => {
       const fetcher = vi.fn<typeof fetch>(async () => {
         throw new Error('network forbidden in physical storage probe');
       });
+      vi.resetModules();
       vi.doMock('../main/auth/chatgpt/privateDirectory', () => ({
         ...physical,
         createPrivateAuthDirectoryRoot: createRoot,

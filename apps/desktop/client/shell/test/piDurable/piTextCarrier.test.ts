@@ -649,6 +649,7 @@ describe('installed Pi physical text carrier', () => {
         {
           fetch: fixture.fetch,
           responseMode: 'stream',
+          tavern: { bypass: true },
           native: {
             context: { messages: [{ role: 'user', content: 'fixture question', timestamp: 0 }] },
             onUsage,

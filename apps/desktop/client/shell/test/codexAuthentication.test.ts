@@ -426,22 +426,67 @@ describe('authentication byte/ownership state (pure virtual files)', () => {
       fake.writeFile.mock.calls.some(([value]) => value.endsWith('.closure-auth-retained.json')),
     ).toBe(false);
   });
-  it('preserves a changed copy when its fresh ACL proof becomes unqualified', async () => {
-    const state = lifecycle();
-    await state.owner.initialize();
-    fake.files.set(state.owned, Buffer.from('synthetic-rotated'));
-    await expect(state.owner.check()).rejects.toMatchObject({
-      code: 'codex-authentication-state-changed',
-    });
-    fake.aclResult = 'unqualified';
-    await expect(state.owner.finish()).rejects.toMatchObject({
-      authenticationDiagnostic: { ownedChanged: true, aclVerified: false, retention: 'unverified' },
-    });
-    expect(fake.files.get(state.owned)?.toString()).toBe('synthetic-rotated');
-    expect(
-      fake.writeFile.mock.calls.some(([value]) => value.endsWith('.closure-auth-retained.json')),
-    ).toBe(false);
-  });
+  it.runIf(process.platform === 'win32')(
+    'preserves a changed copy when its fresh ACL proof becomes unqualified',
+    async () => {
+      const state = lifecycle();
+      await state.owner.initialize();
+      fake.files.set(state.owned, Buffer.from('synthetic-rotated'));
+      await expect(state.owner.check()).rejects.toMatchObject({
+        code: 'codex-authentication-state-changed',
+      });
+      fake.aclResult = 'unqualified';
+      await expect(state.owner.finish()).rejects.toMatchObject({
+        authenticationDiagnostic: {
+          ownedChanged: true,
+          aclVerified: false,
+          retention: 'unverified',
+        },
+      });
+      expect(fake.files.get(state.owned)?.toString()).toBe('synthetic-rotated');
+      expect(
+        fake.writeFile.mock.calls.some(([value]) => value.endsWith('.closure-auth-retained.json')),
+      ).toBe(false);
+    },
+  );
+  it.runIf(process.platform !== 'win32')(
+    'preserves a changed copy when its fresh POSIX mode becomes unqualified',
+    async () => {
+      const state = lifecycle();
+      await state.owner.initialize();
+      fake.files.set(state.owned, Buffer.from('synthetic-rotated'));
+      await expect(state.owner.check()).rejects.toMatchObject({
+        code: 'codex-authentication-state-changed',
+      });
+      fake.lstat.mockImplementationOnce(async () => ({
+        isDirectory: () => false,
+        isFile: () => true,
+        isSymbolicLink: () => false,
+        size: fake.files.get(state.owned)?.length ?? 0,
+        uid: process.getuid?.(),
+        mode: 0o600,
+      }));
+      fake.lstat.mockImplementation(async (value) => ({
+        isDirectory: () => !fake.files.has(value),
+        isFile: () => fake.files.has(value),
+        isSymbolicLink: () => fake.linked.has(value),
+        size: fake.files.get(value)?.length ?? 0,
+        uid: process.getuid?.(),
+        mode: value === state.owned ? 0o644 : 0o700,
+      }));
+      await expect(state.owner.finish()).rejects.toMatchObject({
+        authenticationDiagnostic: {
+          ownedChanged: true,
+          aclVerified: false,
+          retention: 'unverified',
+        },
+      });
+      expect(fake.files.get(state.owned)?.toString()).toBe('synthetic-rotated');
+      expect(
+        fake.writeFile.mock.calls.some(([value]) => value.endsWith('.closure-auth-retained.json')),
+      ).toBe(false);
+    },
+  );
   it('refuses a pre-existing retention receipt without overwriting it or leaking the IO error', async () => {
     const state = lifecycle();
     await state.owner.initialize();

@@ -289,7 +289,7 @@ describe('agent session project isolation', () => {
     await vi.waitFor(() => expect(useTestStore.getState().agentMode).toBe('suggest'));
   });
 
-  it('defaults fresh agentMode to execution (Spec §2.2) while preserving explicit discussion/readonly/suggest', async () => {
+  it('defaults fresh agentMode to execution (Spec §2.2) and normalizes legacy discussion/readonly/suggest to discussion', async () => {
     localStorage.clear();
     const { create } = await import('zustand');
     const freshStore = create<any>()((...args) => ({
@@ -304,7 +304,7 @@ describe('agent session project isolation', () => {
         currentProject: { path: 'I:/project-a' },
         ...createAgentSessionSlice(...(args as Parameters<typeof createAgentSessionSlice>)),
       }));
-      expect(explicitStore.getState().agentMode).toBe(explicit);
+      expect(explicitStore.getState().agentMode).toBe('discussion');
     }
   });
 

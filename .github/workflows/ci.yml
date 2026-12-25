@@ -154,6 +154,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11 ffmpeg
 
+      - name: Ensure ffmpeg is installed (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path', 'User')
+          }
+          $ffmpegDir = Split-Path -Parent (Get-Command ffmpeg).Source
+          Add-Content -Path $env:GITHUB_PATH -Value $ffmpegDir
+          ffmpeg -version
+          ffprobe -version
+
       - name: Test shell shard ${{ matrix.shard }}
         if: matrix.os != 'ubuntu-latest'
         run: pnpm test -- --concurrency=1 --filter=@closure/desktop-shell --log-order=stream
@@ -378,6 +392,13 @@ jobs:
       - name: Build offline visual dictionary
         run: node scripts/build-visual-dictionary.mjs --offline-only
 
+      - name: Ensure ffmpeg is installed (macOS)
+        shell: bash
+        run: |
+          command -v ffmpeg >/dev/null 2>&1 || brew install ffmpeg
+          ffmpeg -version
+          ffprobe -version
+
       - name: Test shell shard 1/2
         run: pnpm test -- --concurrency=1 --filter=@closure/desktop-shell --log-order=stream
 
@@ -408,6 +429,13 @@ jobs:
 
       - name: Build offline visual dictionary
         run: node scripts/build-visual-dictionary.mjs --offline-only
+
+      - name: Ensure ffmpeg is installed (macOS)
+        shell: bash
+        run: |
+          command -v ffmpeg >/dev/null 2>&1 || brew install ffmpeg
+          ffmpeg -version
+          ffprobe -version
 
       - name: Test shell shard 2/2
         run: pnpm test -- --concurrency=1 --filter=@closure/desktop-shell --log-order=stream

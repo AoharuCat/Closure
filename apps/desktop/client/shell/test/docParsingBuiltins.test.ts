@@ -448,6 +448,7 @@ describe('End-to-end MinerU-first + built-in fallback across parse_document, inb
     writeFileSync(path.join(projectDir, imageRel), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 
     const handler = createParseDocumentHandler({
+      platform: 'win32',
       parseMineruPdf: async () => ({
         ok: false,
         reason: 'parse-failed',

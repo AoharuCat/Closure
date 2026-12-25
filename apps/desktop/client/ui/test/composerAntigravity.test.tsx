@@ -464,7 +464,6 @@ describe('ComposerContextRing & ComposerSpeedMeter', () => {
 
 describe('WorkbenchStateControl sandbox lock, quick actions, Draw baselineText, Settings & Credits', () => {
   it('disables execution mode in 00000 sandbox readonly projects', async () => {
-    const user = userEvent.setup();
     const request = vi.fn();
     render(
       <WorkbenchStateControl
@@ -475,10 +474,11 @@ describe('WorkbenchStateControl sandbox lock, quick actions, Draw baselineText, 
         onStateRequest={request}
       />,
     );
-    await user.click(screen.getByRole('button', { name: '工作状态' }));
-    const execItem = screen.getByRole('menuitemradio', { name: '执行' });
-    expect(execItem).toHaveAttribute('aria-disabled', 'true');
-    await user.click(execItem);
+    const trigger = screen.getByRole('button', { name: '工作状态' });
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveAttribute('data-sandbox-readonly', 'true');
+    await userEvent.setup().click(trigger);
+    expect(screen.queryByRole('menuitemradio', { name: '执行' })).toBeNull();
     expect(request).not.toHaveBeenCalled();
   });
 

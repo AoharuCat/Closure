@@ -76,7 +76,7 @@ import {
   assertGlobalMaterialOwnerBinding,
 } from '../../main/db/materialIndexer';
 import { closeDb, getDb } from '../../main/db';
-import { searchCraft } from '../../main/db/closureCraftRetrieval';
+import { searchGlobalMaterialsForRecall } from '../../main/db/closureRetrieval';
 import { getCurrentCraftVecDim } from '../../main/db/closureCraftIndexer';
 import { floatArrayToBuffer } from '../../main/db/closureIndexer';
 import { isSqliteVecAvailable } from '../../main/db/sqliteVecLoader';
@@ -1042,8 +1042,10 @@ it('H-R1-1 completed production import preserves manual derived bytes through au
   expect(after.contentHash).toBe(before.contentHash);
   expect(after.sourceByteHash).toBe(hash(raw));
   const chunks = getDb()
-    .prepare('SELECT body_text FROM closure_craft_entry WHERE craft_id LIKE ? ORDER BY craft_id')
-    .all(`mat:${materialId}.ch%`) as { body_text: string }[];
+    .prepare(
+      'SELECT body_text FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id',
+    )
+    .all(materialId) as { body_text: string }[];
   expect(chunks.length).toBeGreaterThan(0);
   expect(chunks.map((row) => row.body_text).join('\n')).toContain('manual-preserved-edit');
   const completions = completedRequests(owner),
@@ -1107,8 +1109,8 @@ it('H-R1-1 pending same-raw manual reingest refuses later unknown edits in both 
   writeFileSync(derived, unknown);
   const originals = parserOriginals(owner),
     chunks = getDb()
-      .prepare('SELECT * FROM closure_craft_entry WHERE craft_id LIKE ? ORDER BY craft_id')
-      .all(`mat:${materialId}.ch%`);
+      .prepare('SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id')
+      .all(materialId);
   expect(await ipc.reingest(mainFrame().event, { materialId })).toMatchObject({
     ok: false,
     error: 'operation-failed',
@@ -1123,8 +1125,8 @@ it('H-R1-1 pending same-raw manual reingest refuses later unknown edits in both 
   expect(completedRequests(owner)).toEqual([firstRequest]);
   expect(
     getDb()
-      .prepare('SELECT * FROM closure_craft_entry WHERE craft_id LIKE ? ORDER BY craft_id')
-      .all(`mat:${materialId}.ch%`),
+      .prepare('SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id')
+      .all(materialId),
   ).toEqual(chunks);
   expect(parserOriginals(owner)).toEqual(originals);
   // Restoring the exact committed after bytes finishes its existing publication,
@@ -1218,8 +1220,8 @@ it('H-R3-1 real pending admission cannot be completed by pending nonexistent for
   const unknown = accepted.replaceAll('accepted-pointer-manual', 'unknown-pointer-edit');
   writeFileSync(derived, unknown);
   const chunks = getDb()
-    .prepare('SELECT * FROM closure_craft_entry WHERE craft_id LIKE ? ORDER BY craft_id')
-    .all(`mat:${materialId}.ch%`);
+    .prepare('SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id')
+    .all(materialId);
   const parse = vi.fn(async () => {
     throw new Error('pending refusal must precede parsing');
   });
@@ -1246,8 +1248,10 @@ it('H-R3-1 real pending admission cannot be completed by pending nonexistent for
     ).toEqual(rowBefore);
     expect(
       getDb()
-        .prepare('SELECT * FROM closure_craft_entry WHERE craft_id LIKE ? ORDER BY craft_id')
-        .all(`mat:${materialId}.ch%`),
+        .prepare(
+          'SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id',
+        )
+        .all(materialId),
     ).toEqual(chunks);
     expect(allEntries(owner)).toEqual(nativeBefore);
     expect(parserOriginals(owner)).toEqual(admissions);
@@ -1305,8 +1309,8 @@ it('H-R3-2 actual IPC import delete and different-byte same-basename import reta
   expect(completedRequests(owner)).toHaveLength(2);
   expect(allEntries(owner).slice(0, before.length)).toEqual(before);
   const chunks = getDb()
-    .prepare('SELECT body_text FROM closure_craft_entry WHERE craft_id LIKE ?')
-    .all(`mat:${materialId}.ch%`) as { body_text: string }[];
+    .prepare('SELECT body_text FROM closure_global_material_chunk WHERE material_id=?')
+    .all(materialId) as { body_text: string }[];
   expect(chunks.map((row) => row.body_text).join(' ')).toContain('imported-B');
 });
 
@@ -1495,9 +1499,9 @@ it('H-R4-V1 raw-qualified completed B rebuilds lost projections after A then B w
     native = allEntries(owner);
   const chunksB = getDb()
     .prepare(
-      'SELECT craft_id,body_text FROM closure_craft_entry WHERE craft_id LIKE ? ORDER BY craft_id',
+      'SELECT chunk_id,body_text FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id',
     )
-    .all(`mat:${materialId}.ch%`);
+    .all(materialId);
   expect(chunksB.length).toBeGreaterThan(0);
   deleteMaterialRows(materialId);
   rmSync(derived);
@@ -1517,9 +1521,9 @@ it('H-R4-V1 raw-qualified completed B rebuilds lost projections after A then B w
   expect(
     getDb()
       .prepare(
-        'SELECT craft_id,body_text FROM closure_craft_entry WHERE craft_id LIKE ? ORDER BY craft_id',
+        'SELECT chunk_id,body_text FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id',
       )
-      .all(`mat:${materialId}.ch%`),
+      .all(materialId),
   ).toEqual(chunksB);
   expect(allEntries(owner)).toEqual(native);
   expect(parse).not.toHaveBeenCalled();
@@ -1586,8 +1590,8 @@ it('H-R4-V1 multiple completed B originals remain ambiguous after raw filtering 
   expect(readFileSync(sourceFile)).toEqual(raw);
   expect(
     getDb()
-      .prepare('SELECT * FROM closure_craft_entry WHERE craft_id LIKE ?')
-      .all(`mat:${materialId}.ch%`),
+      .prepare('SELECT * FROM closure_global_material_chunk WHERE material_id=?')
+      .all(materialId),
   ).toEqual([]);
   expect(allEntries(owner)).toEqual(native);
   expect(parse).not.toHaveBeenCalled();
@@ -1639,8 +1643,10 @@ it.each(['missing', 'matching'] as const)(
         owner.binding.canonicalMaterialsRoot,
       ),
       index: getDb()
-        .prepare('SELECT * FROM closure_craft_entry WHERE craft_id LIKE ? ORDER BY craft_id')
-        .all(`mat:${materialId}.ch%`),
+        .prepare(
+          'SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id',
+        )
+        .all(materialId),
       native: allEntries(owner),
     });
     const before = snapshot();
@@ -2456,14 +2462,11 @@ it('R10 genuine ready-to-failed transition excludes retained chunks from current
   const ready = await register(owner, rel, content),
     id = ready.materialId!;
   const lookup = () =>
-    searchCraft('UniqueRetainedNeedle', undefined, {
-      resolveModel: () => null,
-      resolveRerankModel: () => null,
-    });
-  expect((await lookup()).some((hit) => hit.craftId.startsWith(`mat:${id}.ch`))).toBe(true);
+    searchGlobalMaterialsForRecall({ query: 'UniqueRetainedNeedle', allowAdult: false });
+  expect(lookup().some((hit) => hit.materialId === id)).toBe(true);
   const chunks = getDb()
-    .prepare('SELECT * FROM closure_craft_entry WHERE craft_id LIKE ? ORDER BY craft_id')
-    .all(`mat:${id}.ch%`);
+    .prepare('SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id')
+    .all(id);
   expect(chunks.length).toBeGreaterThan(0);
   const native = allEntries(owner),
     derived = readFileSync(
@@ -2481,11 +2484,11 @@ it('R10 genuine ready-to-failed transition excludes retained chunks from current
     }),
   ).toMatchObject({ outcome: 'rejected', reason: 'parse-failed', materialId: id });
   expect(getMaterialRow(id)?.status).toBe('failed');
-  expect(await lookup()).toEqual([]);
+  expect(lookup()).toEqual([]);
   expect(
     getDb()
-      .prepare('SELECT * FROM closure_craft_entry WHERE craft_id LIKE ? ORDER BY craft_id')
-      .all(`mat:${id}.ch%`),
+      .prepare('SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id')
+      .all(id),
   ).toEqual(chunks);
   expect(
     readFileSync(
@@ -2503,8 +2506,8 @@ it('R10 native-qualified absent raw and row clean residual actual chunks and vec
     id = ready.materialId!,
     db = getDb();
   const chunks = db
-    .prepare('SELECT craft_id FROM closure_craft_entry WHERE craft_id LIKE ?')
-    .all(`mat:${id}.ch%`) as { craft_id: string }[];
+    .prepare('SELECT chunk_id AS craft_id FROM closure_global_material_chunk WHERE material_id=?')
+    .all(id) as { craft_id: string }[];
   expect(chunks.length).toBeGreaterThan(0);
   db.prepare(
     'INSERT INTO closure_vector_payload(payload_key,lane,owner_kind,entry_id,vector_id,binding_json,payload_json,source_json,policy,retired) VALUES(?,?,?,?,?,?,?,?,?,0)',
@@ -2543,9 +2546,7 @@ it('R10 native-qualified absent raw and row clean residual actual chunks and vec
     materialId: id,
   });
   expect(
-    db
-      .prepare('SELECT craft_id FROM closure_craft_entry WHERE craft_id LIKE ?')
-      .all(`mat:${id}.ch%`),
+    db.prepare('SELECT chunk_id FROM closure_global_material_chunk WHERE material_id=?').all(id),
   ).toEqual([]);
   expect(
     db

@@ -37,6 +37,7 @@ vi.mock('../../main/logger', () => ({
 }));
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb, getDb } from '../../main/db';
+import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import {
   openClosureDialogueHost,
@@ -137,7 +138,9 @@ function registeredProject() {
     path: projectPath,
   });
   expect(homedir()).toBe(fixture.home);
-  expect(getDb().name).toBe(path.join(fixture.home, '.closure/data/projects.db'));
+  expect(getDb().name).toBe(
+    path.join(resolveClosureDataDir({ homedir: fixture.home }), 'data', 'projects.db'),
+  );
   const work = actualIdentity(projectPath);
   expect(work).toEqual({
     namespace: 'project',

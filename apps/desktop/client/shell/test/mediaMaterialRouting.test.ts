@@ -72,6 +72,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 }));
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
 import { closeDb, getDb } from '../main/db';
+import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import {
   bindGlobalMaterialOwner,
@@ -226,9 +227,10 @@ it('normal IPC import/reingest/get/delete registers real video, dispatches by ma
 }, 180_000);
 
 it('normal authorized global subtitle import publishes independent cue effects before the prose receipt and reuses exact facts', async () => {
+  const dataDir = resolveClosureDataDir({ homedir: home });
   const roots = {
-    registryStateRoot: path.join(home, '.closure', 'data'),
-    materialsRoot: path.join(home, '.closure', 'materials'),
+    registryStateRoot: path.join(dataDir, 'data'),
+    materialsRoot: path.join(dataDir, 'materials'),
   };
   mkdirSync(roots.registryStateRoot, { recursive: true });
   const owner = await boot(roots);

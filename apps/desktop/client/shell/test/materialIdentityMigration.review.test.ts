@@ -123,9 +123,9 @@ function refs(materialRef: string, id = materialRef) {
   db.prepare(
     `INSERT INTO closure_decon_job (job_id,material_ref,tier,dimensions_json,status,budget_json,cost_json,material_content_hash,derived_hash) VALUES (?,?,'coarse','[]','done','{}','{}','content','derived')`,
   ).run(id, materialRef);
-  db.prepare(`INSERT INTO closure_decon_facts VALUES (?,'derived',0,'{"curated":"facts"}')`).run(
-    materialRef,
-  );
+  db.prepare(
+    `INSERT INTO closure_decon_facts (material_ref,derived_hash,chapter_index,facts_json) VALUES (?,'derived',0,'{"curated":"facts"}')`,
+  ).run(materialRef);
   db.prepare(
     `INSERT INTO closure_decon_entity (material_ref,derived_hash,canonical_name,type) VALUES (?,'derived','character','person')`,
   ).run(materialRef);

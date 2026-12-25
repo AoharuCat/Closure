@@ -1,7 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+
+const SHELL_PACKAGE_VERSION = (
+  JSON.parse(readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')) as {
+    version: string;
+  }
+).version;
 
 const { appMock, handleMock } = vi.hoisted(() => ({
   appMock: { isPackaged: false, getVersion: (): string => '45.6.1' },
@@ -45,7 +51,7 @@ describe('appVersion single source', () => {
   });
 
   it('returns shell package.json version when unpackaged even if Electron reports 45.6.1', () => {
-    expect(getAppVersion()).toBe('0.5.2');
+    expect(getAppVersion()).toBe(SHELL_PACKAGE_VERSION);
     expect(getAppVersion()).not.toBe('45.6.1');
   });
 
@@ -82,6 +88,6 @@ describe('appVersion single source', () => {
       sender: { id: 1, mainFrame, isDestroyed: () => false },
       senderFrame: mainFrame,
     };
-    await expect(handler!(mainEvent)).resolves.toBe('0.5.2');
+    await expect(handler!(mainEvent)).resolves.toBe(SHELL_PACKAGE_VERSION);
   });
 });

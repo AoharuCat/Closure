@@ -3236,7 +3236,7 @@ export function createHostToolsAndProjection(deps: {
         modelRef: projectionModelRef(message.provider, message.model),
         stopReason: message.stopReason,
         modelIdentity,
-        usage,
+        ...(usage !== undefined ? { usage } : {}),
         timing,
       } as PiNativeTurnEvent);
       for (const diagnostic of message.diagnostics ?? []) {

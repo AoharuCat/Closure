@@ -1448,7 +1448,7 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
         }),
       ),
     );
-    expect(screen.getByTestId('mock-graph-canvas')).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-graph-canvas')).toBeInTheDocument();
     expect(container.querySelector('.world-sim-slider')).not.toBeNull();
     expect(container.querySelector('[data-dual-observer-select="true"]')).not.toBeNull();
     expect(latestCanvasProps?.graph.edges.some((e) => e.discrepancyBadge === '明盟暗敌')).toBe(

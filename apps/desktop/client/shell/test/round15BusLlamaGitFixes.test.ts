@@ -262,7 +262,10 @@ function writeCatalogRuntimeFixture(
   const runtimeRoot = path.join(baseDir, 'runtime');
   mkdirSync(runtimeRoot, { recursive: true });
   const exeName = target.platform === 'win32' ? 'llama-server.exe' : 'llama-server';
-  const exeBytes = Buffer.from('MZ-fixture-llama');
+  const exeBytes =
+    target.platform === 'linux'
+      ? Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.from('-fixture-llama')])
+      : Buffer.from('MZ-fixture-llama');
   const licBytes = Buffer.from('MIT');
   if (opts?.createExe !== false) {
     writeFileSync(path.join(runtimeRoot, exeName), exeBytes, { mode: 0o755 });

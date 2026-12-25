@@ -17,6 +17,7 @@ interface LegacyCraftMaterialChunkRow {
   body_text: string;
   rating_scope: string | null;
   content_hash: string | null;
+  source_proof_json: string | null;
   model: string | null;
   dim: number | null;
   updated_at: string | null;
@@ -30,9 +31,10 @@ const GLOBAL_MATERIAL_CHUNK_DDL = `
     chunk_no      INTEGER NOT NULL,
     name          TEXT NOT NULL,
     body_text     TEXT NOT NULL,
-    rating_scope  TEXT NOT NULL DEFAULT 'general',
-    content_hash  TEXT,
-    model         TEXT,
+    rating_scope      TEXT NOT NULL DEFAULT 'general',
+    content_hash      TEXT,
+    source_proof_json TEXT,
+    model             TEXT,
     dim           INTEGER,
     updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -114,6 +116,17 @@ export function ensureGlobalMaterialChunkSchemaAndMigrate(
 ): GlobalMaterialChunkMigrationResult {
   db.exec(GLOBAL_MATERIAL_CHUNK_DDL);
 
+  const chunkCols = new Set(
+    (
+      db.prepare('PRAGMA table_info(closure_global_material_chunk)').all() as Array<{
+        name: string;
+      }>
+    ).map((col) => col.name),
+  );
+  if (!chunkCols.has('source_proof_json')) {
+    db.exec('ALTER TABLE closure_global_material_chunk ADD COLUMN source_proof_json TEXT');
+  }
+
   const result: GlobalMaterialChunkMigrationResult = {
     migratedRows: 0,
     retiredPayloads: 0,
@@ -124,13 +137,26 @@ export function ensureGlobalMaterialChunkSchemaAndMigrate(
     return result;
   }
 
-  const legacyRows = db
-    .prepare(
-      `SELECT craft_id, name, body_text, rating_scope, content_hash, model, dim, updated_at
-       FROM closure_craft_entry
-       WHERE source_kind = 'material_chunk'`,
-    )
-    .all() as LegacyCraftMaterialChunkRow[];
+  const craftCols = new Set(
+    (db.prepare('PRAGMA table_info(closure_craft_entry)').all() as Array<{ name: string }>).map(
+      (col) => col.name,
+    ),
+  );
+  const legacyRows = craftCols.has('source_kind')
+    ? (db
+        .prepare(
+          `SELECT craft_id, name, body_text,
+                  ${craftCols.has('rating_scope') ? 'rating_scope' : 'NULL AS rating_scope'},
+                  ${craftCols.has('content_hash') ? 'content_hash' : 'NULL AS content_hash'},
+                  ${craftCols.has('source_proof_json') ? 'source_proof_json' : 'NULL AS source_proof_json'},
+                  ${craftCols.has('model') ? 'model' : 'NULL AS model'},
+                  ${craftCols.has('dim') ? 'dim' : 'NULL AS dim'},
+                  ${craftCols.has('updated_at') ? 'updated_at' : 'NULL AS updated_at'}
+           FROM closure_craft_entry
+           WHERE source_kind = 'material_chunk'`,
+        )
+        .all() as LegacyCraftMaterialChunkRow[])
+    : [];
 
   const hasVectorPayloadTable = tableExists(db, 'closure_vector_payload');
   const hasLegacyCraftVecTable = isSqliteVecAvailable() && tableExists(db, 'closure_craft_vec');
@@ -141,7 +167,12 @@ export function ensureGlobalMaterialChunkSchemaAndMigrate(
         .prepare(
           `UPDATE closure_vector_payload
            SET retired = 1
-           WHERE retired = 0 AND owner_kind = 'craft' AND entry_id LIKE 'mat:%'`,
+           WHERE retired = 0 AND owner_kind = 'craft' AND entry_id LIKE 'mat:%'
+             AND NOT EXISTS (
+               SELECT 1 FROM closure_global_material_chunk g
+               WHERE g.chunk_id = closure_vector_payload.entry_id
+                 AND g.source_proof_json IS NOT NULL
+             )`,
         )
         .run();
       result.retiredPayloads = retired.changes;
@@ -166,8 +197,8 @@ export function ensureGlobalMaterialChunkSchemaAndMigrate(
     const insertChunk = db.prepare(
       `INSERT OR IGNORE INTO closure_global_material_chunk
          (chunk_id, material_id, chapter_index, chunk_no, name, body_text,
-          rating_scope, content_hash, model, dim, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))`,
+          rating_scope, content_hash, source_proof_json, model, dim, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))`,
     );
 
     for (const row of legacyRows) {
@@ -182,6 +213,7 @@ export function ensureGlobalMaterialChunkSchemaAndMigrate(
         row.body_text,
         ratingScope,
         row.content_hash,
+        row.source_proof_json,
         row.model,
         row.dim,
         row.updated_at,
@@ -190,13 +222,15 @@ export function ensureGlobalMaterialChunkSchemaAndMigrate(
     }
 
     if (hasVectorPayloadTable) {
+      const legacyCraftIds = JSON.stringify(legacyRows.map((row) => row.craft_id));
       const retired = db
         .prepare(
           `UPDATE closure_vector_payload
            SET retired = 1
-           WHERE retired = 0 AND owner_kind = 'craft' AND entry_id LIKE 'mat:%'`,
+           WHERE retired = 0 AND owner_kind = 'craft'
+             AND entry_id IN (SELECT value FROM json_each(?))`,
         )
-        .run();
+        .run(legacyCraftIds);
       txResult.retiredPayloads = retired.changes;
     }
 

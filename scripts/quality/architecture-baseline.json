@@ -779,7 +779,7 @@
       "symbol": "db->ipc",
       "anchor": "f807c8f94d1a1f1c",
       "sample": "../ipc/modelGatewayIpc (resolves to apps/desktop/client/shell/main/ipc/modelGatewayIpc)",
-      "line": 2435,
+      "line": 2444,
       "count": 1
     },
     {
@@ -789,7 +789,7 @@
       "symbol": "db->runtime",
       "anchor": "02ec335c9358226a",
       "sample": "../runtime/nativeChapterSourceReceipt (resolves to apps/desktop/client/shell/main/runtime/nativeChapterSourceReceipt)",
-      "line": 1947,
+      "line": 1959,
       "count": 1
     },
     {
@@ -799,7 +799,7 @@
       "symbol": "db->runtime",
       "anchor": "a541ab5135f7324c",
       "sample": "../runtime/localResources (resolves to apps/desktop/client/shell/main/runtime/localResources)",
-      "line": 77,
+      "line": 89,
       "count": 1
     },
     {
@@ -809,7 +809,7 @@
       "symbol": "db->runtime",
       "anchor": "c108ff3aee81be9d",
       "sample": "../runtime/nativeChapterSourceReceipt (resolves to apps/desktop/client/shell/main/runtime/nativeChapterSourceReceipt)",
-      "line": 3339,
+      "line": 3354,
       "count": 2
     },
     {
@@ -4453,10 +4453,10 @@
       "file": "apps/desktop/client/shell/main/db/closureCraftRetrieval.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "822 lines (limit 800)",
-      "line": 822,
+      "sample": "818 lines (limit 800)",
+      "line": 818,
       "count": 1,
-      "maxLines": 822
+      "maxLines": 818
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/closureRetrieval.ts|<file-lines>|max-lines:800",
@@ -4563,10 +4563,10 @@
       "file": "apps/desktop/client/shell/main/db/vectorIntegration.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4162 lines (limit 800)",
-      "line": 4162,
+      "sample": "4150 lines (limit 800)",
+      "line": 4150,
       "count": 1,
-      "maxLines": 4162
+      "maxLines": 4150
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/visualRegistryRepository.ts|<file-lines>|max-lines:800",
@@ -6455,10 +6455,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/piTextCarrier.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1527 lines (limit 800)",
-      "line": 1527,
+      "sample": "1526 lines (limit 800)",
+      "line": 1526,
       "count": 1,
-      "maxLines": 1527
+      "maxLines": 1526
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/readContextQuestions.ts|<file-lines>|max-lines:800",

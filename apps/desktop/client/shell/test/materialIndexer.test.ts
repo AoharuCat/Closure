@@ -106,6 +106,7 @@ import {
 import { listCatalogEntries } from '../main/db/catalogRepository';
 import { EMBED_DIM, ensureEntryVecDim, getCurrentVecDim } from '../main/db/closureIndexer';
 import { closeDb, getDb } from '../main/db/index';
+import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -133,6 +134,7 @@ try {
   sqliteUsable = false;
 }
 
+const CLOSURE_DATA_ROOT = resolveClosureDataDir({ homedir: TEST_HOME });
 let fixtureOwner: Awaited<ReturnType<typeof boot>> | undefined;
 async function closeFixtureOwner(): Promise<void> {
   const owner = fixtureOwner;
@@ -140,7 +142,8 @@ async function closeFixtureOwner(): Promise<void> {
   if (owner) await owner.closeForMaintenance();
 }
 async function openFixtureOwner(): Promise<void> {
-  const nativeDirectory = path.resolve(TEST_HOME, '.closure', 'data', 'native', 'global-materials');
+  const registryStateRoot = path.join(CLOSURE_DATA_ROOT, 'data');
+  const nativeDirectory = path.resolve(registryStateRoot, 'native', 'global-materials');
   if (
     !path.isAbsolute(TEST_HOME) ||
     !nativeDirectory.startsWith(path.resolve(TEST_HOME) + path.sep)
@@ -148,8 +151,9 @@ async function openFixtureOwner(): Promise<void> {
     throw new Error('private owner fixture path escaped');
   // The prior real owner was closed before this fixture-only native store is reset.
   rmBestEffort(nativeDirectory);
+  mkdirSync(registryStateRoot, { recursive: true });
   fixtureOwner = await boot({
-    registryStateRoot: path.join(TEST_HOME, '.closure', 'data'),
+    registryStateRoot,
     materialsRoot: GLOBAL_MATERIALS,
   });
   bindGlobalMaterialOwner(fixtureOwner);
@@ -214,7 +218,7 @@ function writeProjectSource(rel: string, content: string): void {
 }
 
 /** 全局车道根 = ~/.orison/materials（design §4.4——craft-kb 同级；home mock（os.homedir）→ TEST_HOME/.orison/materials）。 */
-const GLOBAL_MATERIALS = path.join(TEST_HOME, '.closure', 'materials');
+const GLOBAL_MATERIALS = path.join(CLOSURE_DATA_ROOT, 'materials');
 
 function writeGlobalSource(rel: string, content: string): void {
   const full = path.join(GLOBAL_MATERIALS, rel);
@@ -404,7 +408,7 @@ describe('id/路径 helpers（纯函数）', () => {
 describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave C)', () => {
   beforeAll(async () => {
     await clean();
-    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
+    mkdirSync(path.join(CLOSURE_DATA_ROOT, 'data'), { recursive: true });
     mkdirSync(PROJECT_DIR, { recursive: true });
     saveProject(PROJECT_DIR, createEmptyProjectDocument('Test', 'novel'));
     ensureProject({
@@ -1822,6 +1826,19 @@ describe.skipIf(!sqliteUsable)(
       const db = getDb();
       const legacyMatId = 'mat-abcdef123456';
       const legacyChunkId = `mat:${legacyMatId}.ch2#c1`;
+      const activeMatId = 'mat-112233445566';
+      const activeChunkId = `mat:${activeMatId}.ch0#c0`;
+      const orphanChunkId = 'mat:mat-999999999999.ch0#c0';
+      db.prepare(
+        `INSERT INTO closure_global_material_chunk
+           (chunk_id, material_id, chapter_index, chunk_no, name, body_text, rating_scope, content_hash, source_proof_json, model, dim)
+         VALUES (?, ?, 0, 0, ?, ?, 'general', 'hash-active', '{"refs":[]}', 'm1', 768)`,
+      ).run(activeChunkId, activeMatId, '活跃全局小说·第1章·c0', '已签发活跃全局材料正文');
+      db.prepare(
+        `INSERT INTO closure_vector_payload
+           (payload_key, lane, owner_kind, entry_id, vector_id, binding_json, payload_json, source_json, policy, owner_hash, retired)
+         VALUES ('pk-active-mat', 'craft', 'craft', ?, ?, '{}', '{}', '{}', 'pol', 'hash-active', 0)`,
+      ).run(activeChunkId, activeChunkId);
       db.prepare(
         `INSERT INTO closure_craft_entry
            (craft_id, craft_type, source_kind, name, body_text, rating_scope, content_hash, model, dim)
@@ -1858,6 +1875,13 @@ describe.skipIf(!sqliteUsable)(
             .get() as { retired: number }
         ).retired,
       ).toBe(1);
+      expect(
+        (
+          db
+            .prepare("SELECT retired FROM closure_vector_payload WHERE payload_key='pk-active-mat'")
+            .get() as { retired: number }
+        ).retired,
+      ).toBe(0);
       const fts = db
         .prepare(
           'SELECT chunk_id FROM closure_global_material_chunk_fts WHERE closure_global_material_chunk_fts MATCH ?',
@@ -1865,8 +1889,29 @@ describe.skipIf(!sqliteUsable)(
         .all('"玄铁重剑"') as Array<{ chunk_id: string }>;
       expect(fts.map((r) => r.chunk_id)).toContain(legacyChunkId);
 
+      db.prepare(
+        `INSERT INTO closure_vector_payload
+           (payload_key, lane, owner_kind, entry_id, vector_id, binding_json, payload_json, source_json, policy, owner_hash, retired)
+         VALUES ('pk-orphan-mat', 'craft', 'craft', ?, ?, '{}', '{}', '{}', 'pol', 'hash-orphan', 0)`,
+      ).run(orphanChunkId, orphanChunkId);
+
       const second = ensureGlobalMaterialChunkSchemaAndMigrate(db);
       expect(second.migratedRows).toBe(0);
+      expect(second.retiredPayloads).toBe(1);
+      expect(
+        (
+          db
+            .prepare("SELECT retired FROM closure_vector_payload WHERE payload_key='pk-active-mat'")
+            .get() as { retired: number }
+        ).retired,
+      ).toBe(0);
+      expect(
+        (
+          db
+            .prepare("SELECT retired FROM closure_vector_payload WHERE payload_key='pk-orphan-mat'")
+            .get() as { retired: number }
+        ).retired,
+      ).toBe(1);
 
       if (isSqliteVecAvailable()) {
         db.prepare(
@@ -1992,7 +2037,7 @@ describe.skipIf(!sqliteUsable)(
 
 it('R6 qualified project material embedding survives a real entry vector dimension rebuild', async () => {
   await clean();
-  mkdirSync(path.join(TEST_HOME, '.closure/data'), { recursive: true });
+  mkdirSync(path.join(CLOSURE_DATA_ROOT, 'data'), { recursive: true });
   mkdirSync(PROJECT_DIR, { recursive: true });
   saveProject(PROJECT_DIR, createEmptyProjectDocument('Project dimensions', 'novel'));
   getDb();

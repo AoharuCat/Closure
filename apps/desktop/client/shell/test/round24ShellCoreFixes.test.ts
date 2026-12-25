@@ -901,13 +901,21 @@ describe('Round 24 (Convergence #20) — Shell Core Fixes', () => {
           expect(fs.existsSync(targetPath)).toBe(true);
           const writtenContent = readFileSync(targetPath, 'utf-8');
 
-          // 1) registerSelfWrite called inside withProjectLock BEFORE file existed on disk
-          expect(fixture.registerSelfWriteCalls).toHaveLength(1);
-          expect(fixture.registerSelfWriteCalls[0]).toEqual({
-            target: targetPath,
-            lockHeld: true,
-            existedAtCall: false,
-          });
+          // 1) registerSelfWrite called inside withProjectLock BEFORE files existed on disk
+          //    (settings/style.md projection + settings/writing-rules.json styleConfirmed sync)
+          const writingRulesPath = path.resolve(projectDir, 'settings', 'writing-rules.json');
+          expect(fixture.registerSelfWriteCalls).toEqual([
+            {
+              target: targetPath,
+              lockHeld: true,
+              existedAtCall: false,
+            },
+            {
+              target: writingRulesPath,
+              lockHeld: true,
+              existedAtCall: false,
+            },
+          ]);
 
           // 2) notifyUI emitted file:changed for /settings/style.md (both internal bus & BrowserWindow)
           expect(internalEvents).toContainEqual({

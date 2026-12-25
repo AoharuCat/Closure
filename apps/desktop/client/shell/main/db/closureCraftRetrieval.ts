@@ -69,33 +69,24 @@ function rowToCraftHit(r: CraftRow): CraftHit {
     score: r.score,
     ftsRank: r.fts_rank ?? undefined,
     vecDistance: r.vec_distance ?? undefined,
-    // Story 8.7: summary is doc-level (present on every arm's SELECT); the
-    // vector kind is only set when the vec arm surfaced this hit.
     summaryText: r.summary_text ?? undefined,
     vectorKind: r.vector_kind ?? undefined,
   };
 }
 
-function buildCraftTypeFilterCandidates(rawCraftType: string): {
-  docTypes: string[];
-  cardCategories: string[];
-} {
+function buildCraftTypeFilterCandidates(rawCraftType: string) {
   const trimmed = rawCraftType.trim();
   const normalizedDocType = normalizeCraftDocType(trimmed);
   const docTypes = new Set<string>([trimmed, normalizedDocType]);
   const cardCategories = new Set<string>([trimmed]);
-
   if (normalizedDocType in CRAFT_DOC_TO_CARD_CATEGORY_MAP) {
-    for (const cat of CRAFT_DOC_TO_CARD_CATEGORY_MAP[normalizedDocType as CanonicalCraftDocType]) {
+    for (const cat of CRAFT_DOC_TO_CARD_CATEGORY_MAP[normalizedDocType as CanonicalCraftDocType])
       cardCategories.add(cat);
-    }
   }
   const lower = trimmed.toLowerCase();
   if (lower in CRAFT_CARD_TO_DOC_TYPE_MAP) {
     cardCategories.add(lower);
-    for (const dt of CRAFT_CARD_TO_DOC_TYPE_MAP[lower as CraftCardCategory]) {
-      docTypes.add(dt);
-    }
+    for (const dt of CRAFT_CARD_TO_DOC_TYPE_MAP[lower as CraftCardCategory]) docTypes.add(dt);
   }
   return { docTypes: [...docTypes], cardCategories: [...cardCategories] };
 }
@@ -301,16 +292,10 @@ export function searchBundledSkillReferenceDocs(
   const plan = extractSkillRefQueryTokens(trimmedQuery);
   if (plan.exactPhrases.length === 0 && plan.tokens.length === 0) return [];
   const ranked = filtered
-    .map((doc) => {
+    .flatMap((doc) => {
       const scored = scoreSkillRefDoc(doc, plan);
-      return scored ? { doc, ...scored } : null;
+      return scored ? [{ doc, ...scored }] : [];
     })
-    .filter(
-      (
-        item,
-      ): item is { doc: BundledSkillReferenceDoc; score: number; exactTitleOrTagHit: boolean } =>
-        item !== null,
-    )
     .sort((a, b) => b.score - a.score || a.doc.craftId.localeCompare(b.doc.craftId))
     .slice(0, limit);
   return ranked.map((entry, idx) => ({
@@ -346,6 +331,7 @@ export async function searchCraft(
     onRerankTrace?: (trace: RerankTrace) => void;
     projectPath?: string;
     localOnly?: boolean;
+    includeMaterialChunks?: boolean;
   },
   deps?: RetrievalDeps,
 ): Promise<CraftHit[]> {
@@ -369,17 +355,22 @@ export async function searchCraft(
   const tags = [
     ...new Set((opts?.tags ?? []).map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean)),
   ];
+  const includeMaterialChunks =
+    opts?.includeMaterialChunks === true || opts?.craftType?.trim() === 'material';
   const cardGate = allowAdult
     ? `card.status='verified'`
     : `card.status='verified' AND card.rating_scope='general'`;
+  const materialChunkGate = allowAdult
+    ? `m.scope='global' AND m.project_id IS NULL AND m.status IN ('ready','low-confidence')`
+    : `m.scope='global' AND m.project_id IS NULL AND m.status IN ('ready','low-confidence') AND m.rating_scope='general'`;
   const filters = [
     `(c.source_kind!='craft_card' OR EXISTS (SELECT 1 FROM closure_craft_card card WHERE c.craft_id='card:' || card.card_id AND ${cardGate}))`,
-    `c.source_kind!='material_chunk'`,
+    includeMaterialChunks
+      ? `(c.source_kind!='material_chunk' OR (json_valid(c.source_proof_json) AND EXISTS (SELECT 1 FROM closure_material m JOIN json_each(c.source_proof_json,'$.refs') ref ON json_extract(ref.value,'$.domain')='material' AND json_extract(ref.value,'$.sourceId')=m.material_id WHERE ${materialChunkGate})))`
+      : `c.source_kind!='material_chunk'`,
   ];
   const parameters: unknown[] = [];
-  if (!allowAdult) {
-    filters.push("c.rating_scope = 'general'");
-  }
+  if (!allowAdult) filters.push("c.rating_scope = 'general'");
   if (opts?.craftType !== undefined) {
     const trimmedCraftType = opts.craftType.trim();
     if (trimmedCraftType.length > 0) {
@@ -431,7 +422,8 @@ export async function searchCraft(
   opts?.signal?.throwIfAborted();
   const term = sanitizeFtsTerm(query);
   const lexicalPlan = buildLexicalQueryPlan([query]);
-  const archiveFilters = filters.slice(2).join(' AND ') || '1=1';
+  const archiveFilters =
+    (includeMaterialChunks ? filters.slice(2) : filters.slice(1)).join(' AND ') || '1=1';
   const likeClauses = lexicalPlan.shortCjkTerms.map(
     () => `(c.name LIKE ? ESCAPE '\\' OR c.body_text LIKE ? ESCAPE '\\')`,
   );
@@ -569,7 +561,11 @@ export async function searchCraft(
     const primarySpan = match
       ? { start: match.found.index, end: match.found.index + match.found[0].length }
       : { start: 0, end: hit.bodyText.length };
-    if (row.source_kind === 'craft_card' || row.source_kind === 'document_parse') {
+    if (
+      row.source_kind === 'craft_card' ||
+      row.source_kind === 'material_chunk' ||
+      row.source_kind === 'document_parse'
+    ) {
       let sourceRevision: string | undefined;
       if (row.source_proof_json) {
         try {
@@ -804,7 +800,7 @@ export async function searchCraft(
       {
         recipe: 'craft-hybrid-selection:v1',
         query,
-        filters: { craftType: opts.craftType, tags, allowAdult, k, limit },
+        filters: { craftType: opts.craftType, tags, allowAdult, includeMaterialChunks, k, limit },
         vector: vector.basis,
         rerank: rerankStage.basis,
         lexical: archiveRows,

@@ -768,9 +768,9 @@ export const queryCraftHandler: ToolHandler = async (ctx) => {
       querySession: ctx.retrievalQuerySession,
       revalidate: ctx.validateReadContext,
       rerankIdentity,
-      onArchiveSelection: (basis, assertCurrent) => {
-        archiveSelection = { basis, assertCurrent };
-      },
+      includeMaterialChunks: true,
+      onArchiveSelection: (basis, assertCurrent) =>
+        void (archiveSelection = { basis, assertCurrent }),
     });
     const spanNotes = await collectMaterialSpanNotes(hits);
     const cardCtx = await collectCardRenderContext(hits, ctx.projectDir, abort);

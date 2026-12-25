@@ -297,8 +297,16 @@ describe('Composer Step 1 backend: thinking fixes, 2-tier permissions & pre-writ
       'recall_story',
       'inspect_world',
       'ask_author',
-      'present_result',
       'discover_tools',
+      'query_app_help',
+      'git_status',
+      'workbench_read',
+    ]) {
+      expect(isLikelyReadonlyToolName(readonlyTool)).toBe(true);
+    }
+    // Fail-Closed (b64cd49): meta/skill/dispatch/phantom/write tools are not in STRICT_READONLY_TOOL_NAMES.
+    for (const nonStrictTool of [
+      'present_result',
       'load_skill',
       'skill',
       'skill_resource',
@@ -306,11 +314,11 @@ describe('Composer Step 1 backend: thinking fixes, 2-tier permissions & pre-writ
       'dispatch_researcher',
       'dispatch_council_member',
       'run_critic',
+      'chapter_write',
+      'write_file',
     ]) {
-      expect(isLikelyReadonlyToolName(readonlyTool)).toBe(true);
+      expect(isLikelyReadonlyToolName(nonStrictTool)).toBe(false);
     }
-    expect(isLikelyReadonlyToolName('chapter_write')).toBe(false);
-    expect(isLikelyReadonlyToolName('write_file')).toBe(false);
 
     const root = mkdtempSync(path.join(tmpdir(), 'composer-prewrite-'));
     roots.push(root);

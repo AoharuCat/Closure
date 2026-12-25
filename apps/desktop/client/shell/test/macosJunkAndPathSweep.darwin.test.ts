@@ -312,8 +312,9 @@ describe('macOS Finder / AppleDouble Junk Filtering & APFS Path Sweep (mocked da
       const upperUrl = pathToFileURL(path.join(appDir, 'INDEX.HTML')).href;
       const siblingUrl = pathToFileURL(path.join(appDir, 'evil.html')).href;
 
+      const hostCaseInsensitive = fs.existsSync(path.join(appDir, 'INDEX.HTML'));
       expect(isAllowedMainWindowNavigation(exactUrl, entry)).toBe(true);
-      expect(isAllowedMainWindowNavigation(upperUrl, entry)).toBe(true);
+      expect(isAllowedMainWindowNavigation(upperUrl, entry)).toBe(hostCaseInsensitive);
       expect(isAllowedMainWindowNavigation(siblingUrl, entry)).toBe(false);
 
       // 2. Case-sensitive APFS volume (Fail-Closed): normalizeScopePathForCompare preserves case
@@ -417,9 +418,16 @@ describe('macOS Finder / AppleDouble Junk Filtering & APFS Path Sweep (mocked da
     expect(tree[0]?.children?.map((e) => e.name)).toEqual(['Hero.md']);
 
     withMockedPlatform('darwin', () => {
-      const hits = searchProjectFiles(proj, 'needle_token_alpha', 20, 'chapters/*.MD');
-      expect(hits).toHaveLength(1);
-      expect(hits[0]?.path.replace(/\\/g, '/')).toBe('chapters/Hero.md');
+      const lowerHits = searchProjectFiles(proj, 'needle_token_alpha', 20, 'chapters/*.md');
+      expect(lowerHits).toHaveLength(1);
+      expect(lowerHits[0]?.path.replace(/\\/g, '/')).toBe('chapters/Hero.md');
+
+      const hostCaseInsensitive = fs.existsSync(path.join(proj, 'chapters', 'HERO.MD'));
+      const upperHits = searchProjectFiles(proj, 'needle_token_alpha', 20, 'chapters/*.MD');
+      expect(upperHits).toHaveLength(hostCaseInsensitive ? 1 : 0);
+      if (hostCaseInsensitive) {
+        expect(upperHits[0]?.path.replace(/\\/g, '/')).toBe('chapters/Hero.md');
+      }
     });
 
     // Sanity check shared-contracts primitives directly

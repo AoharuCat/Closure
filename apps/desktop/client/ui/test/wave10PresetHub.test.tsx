@@ -525,9 +525,9 @@ describe('2. CraftPage 全局知识与预设中心（Guides / Skills / Packs / �
           markdown: '# 唐代服饰考据\n\n已修订版笔记。',
         }),
       );
+      expect(container.querySelector('[data-craft-guide-editor="true"]')).toBeNull();
+      expect(container.querySelector('[data-craft-guide-action="reset-overlay"]')).toBeEnabled();
     });
-
-    // 一键还原官方默认
     fireEvent.click(container.querySelector('[data-craft-guide-action="reset-overlay"]')!);
     await waitFor(() => {
       expect(resetOverlaySpy).toHaveBeenCalledWith({

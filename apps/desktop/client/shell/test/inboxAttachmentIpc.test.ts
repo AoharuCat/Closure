@@ -273,9 +273,9 @@ describe('project:parse-inbox-doc', () => {
     }
   });
 
-  it('非 UTF-8（GBK）txt：preview 抑制为空 + 转换提示进 notes（不喂乱码）', async () => {
+  it('GBK txt：Wave 1 自动按 GB18030/GBK 准确解码，非 UTF-8 乱码二进制仍抑制 preview', async () => {
     const { handlers } = makeIpc();
-    // 「设定」的 GBK 字节（C9 E8 B6 A8）× 30——按 UTF-8 解码 = 近全替换符。
+    // 「设定」的 GBK 字节（C9 E8 B6 A8）× 30——GB18030/GBK 自动解码不应抑制为乱码。
     const gbkBytes: number[] = [];
     for (let i = 0; i < 30; i += 1) gbkBytes.push(0xc9, 0xe8, 0xb6, 0xa8);
     writeFile('inbox/gbk.txt', Buffer.from(gbkBytes));
@@ -286,9 +286,20 @@ describe('project:parse-inbox-doc', () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.preview).toBe('');
-    expect(result.notes.join('\n')).toContain('疑似非 UTF-8');
-    expect(result.notes.join('\n')).toContain('建议先转存为 UTF-8');
+    expect(result.preview).toContain('设定');
+    expect(result.notes.join('\n')).toContain('GB18030/GBK');
+
+    // 含 NUL/控制字符的二进制伪装 txt 仍抑制 preview 并给出非 UTF-8 提示。
+    writeFile('inbox/bin.txt', Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe, 0x00, 0x03, 0x04]));
+    const binResult = await handlers.parseInboxDoc({
+      projectPath: projectDir,
+      filePath: 'inbox/bin.txt',
+    });
+    expect(binResult.ok).toBe(true);
+    if (!binResult.ok) return;
+    expect(binResult.preview).toBe('');
+    expect(binResult.notes.join('\n')).toContain('疑似非 UTF-8');
+    expect(binResult.notes.join('\n')).toContain('转存 UTF-8');
   });
 
   it('不支持的格式 / 文件不存在 / 参数无效 → ok:false 友好错误', async () => {
@@ -711,7 +722,7 @@ describe('CR-008：sidecar 读-改-写串行（resolve/store 入口过锁）', (
 });
 
 describe('CR-010：resolve 透传 notes（非 UTF-8 提示可达）', () => {
-  it('GBK txt：preview 抑制为空 + notes 携带转换提示', async () => {
+  it('GBK txt：resolve 透传 GB18030/GBK 解码备注，二进制伪装 txt 抑制 preview 并透传提示', async () => {
     const { handlers } = makeIpc();
     const gbkBytes: number[] = [];
     for (let i = 0; i < 30; i += 1) gbkBytes.push(0xc9, 0xe8, 0xb6, 0xa8);
@@ -723,8 +734,18 @@ describe('CR-010：resolve 透传 notes（非 UTF-8 提示可达）', () => {
 
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.preview).toBe('');
-    expect(r.notes?.join('\n')).toContain('疑似非 UTF-8');
+    expect(r.preview).toContain('设定');
+    expect(r.notes?.join('\n')).toContain('GB18030/GBK');
+
+    writeFile('inbox/bin.txt', Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe, 0x00, 0x03, 0x04]));
+    const bin = await handlers.resolveInboxAttachment({
+      projectPath: projectDir,
+      filePath: 'inbox/bin.txt',
+    });
+    expect(bin.ok).toBe(true);
+    if (!bin.ok) return;
+    expect(bin.preview).toBe('');
+    expect(bin.notes?.join('\n')).toContain('疑似非 UTF-8');
   });
 
   it('无备注时 notes 键省略（additive 形态）', async () => {

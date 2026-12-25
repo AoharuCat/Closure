@@ -478,9 +478,9 @@ it('GN02 ordinary global material chunks preserve actual UTF16 spans and lexical
   );
   const chunks = getDb()
     .prepare(
-      "SELECT craft_id,body_text,content_hash,source_proof_json FROM closure_craft_entry WHERE source_kind='material_chunk'",
+      'SELECT chunk_id AS craft_id,body_text,content_hash,source_proof_json FROM closure_global_material_chunk WHERE material_id=?',
     )
-    .all() as Array<{
+    .all(f.job.sourceId) as Array<{
     craft_id: string;
     body_text: string;
     content_hash: string | null;
@@ -856,8 +856,8 @@ it('GN11 a genuine empty-output material COW publishes actual writer spans and d
   expect(current.scope).toBe('global');
   expect(
     getDb()
-      .prepare("SELECT count(*) AS n FROM closure_craft_entry WHERE source_kind='material_chunk'")
-      .get(),
+      .prepare('SELECT count(*) AS n FROM closure_global_material_chunk WHERE material_id=?')
+      .get(f.job.sourceId),
   ).toEqual({ n: 0 });
   expect(
     getDb()
@@ -871,10 +871,8 @@ it('GN11 a genuine empty-output material COW publishes actual writer spans and d
 it('GN12 material live-state CAS preserves a concurrent actual curation update after an empty-output target is ready', async () => {
   const f = await emptyOutputMaterial();
   const rows = getDb()
-    .prepare(
-      "SELECT * FROM closure_craft_entry WHERE source_kind='material_chunk' ORDER BY craft_id",
-    )
-    .all();
+    .prepare('SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id')
+    .all(f.job.sourceId);
   const target = prepareTargetVectorGeneration(
     nextOwner(f, 'material-cas'),
     generationAdmission(f.source),
@@ -890,9 +888,9 @@ it('GN12 material live-state CAS preserves a concurrent actual curation update a
     expect(
       getDb()
         .prepare(
-          "SELECT * FROM closure_craft_entry WHERE source_kind='material_chunk' ORDER BY craft_id",
+          'SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id',
         )
-        .all(),
+        .all(f.job.sourceId),
     ).toEqual(rows);
     expect(publishedVectorIntegrationOwner()).toBe(f.inference.integration);
   } finally {
@@ -904,14 +902,14 @@ it('GN13 a persisted foreign namespace proof is preserved by a real empty-output
   const f = await emptyOutputMaterial();
   const row = getDb()
     .prepare(
-      "SELECT craft_id,source_proof_json FROM closure_craft_entry WHERE source_kind='material_chunk' LIMIT 1",
+      'SELECT chunk_id AS craft_id,source_proof_json FROM closure_global_material_chunk WHERE material_id=? LIMIT 1',
     )
-    .get() as { craft_id: string; source_proof_json: string };
+    .get(f.job.sourceId) as { craft_id: string; source_proof_json: string };
   const corrupt = JSON.parse(row.source_proof_json);
   corrupt.refs[0].globalMaterialOwner.scope.libraryGeneration++;
   const proof = JSON.stringify(corrupt);
   getDb()
-    .prepare('UPDATE closure_craft_entry SET source_proof_json=? WHERE craft_id=?')
+    .prepare('UPDATE closure_global_material_chunk SET source_proof_json=? WHERE chunk_id=?')
     .run(proof, row.craft_id);
   const target = prepareTargetVectorGeneration(
     nextOwner(f, 'foreign-proof-control'),
@@ -921,7 +919,7 @@ it('GN13 a persisted foreign namespace proof is preserved by a real empty-output
   await target.activate();
   expect(
     getDb()
-      .prepare('SELECT source_proof_json FROM closure_craft_entry WHERE craft_id=?')
+      .prepare('SELECT source_proof_json FROM closure_global_material_chunk WHERE chunk_id=?')
       .get(row.craft_id),
   ).toEqual({ source_proof_json: proof });
   expect(f.inference.global).not.toHaveBeenCalled();
@@ -1230,9 +1228,9 @@ async function prepareHeldTarget(
 function materialRows(id: string) {
   return getDb()
     .prepare(
-      "SELECT craft_id,body_text,content_hash FROM closure_craft_entry WHERE source_kind='material_chunk' AND json_extract(source_proof_json,'$.refs[0].sourceId')=? ORDER BY craft_id",
+      "SELECT chunk_id AS craft_id,body_text,content_hash FROM closure_global_material_chunk WHERE material_id=? AND json_extract(source_proof_json,'$.refs[0].sourceId')=? ORDER BY chunk_id",
     )
-    .all(id) as Array<{ craft_id: string; body_text: string; content_hash: string | null }>;
+    .all(id, id) as Array<{ craft_id: string; body_text: string; content_hash: string | null }>;
 }
 async function currentNumericRows(
   rows: Array<{ craft_id: string }>,
@@ -1449,15 +1447,17 @@ it('GN25 postcommit old cleanup failure keeps actual active pointer and explicit
   await expect(staged.activate()).rejects.toThrow(/retirement-incomplete/);
   expect(staged.receipt.activationCommitted).toBe(true);
   expect(publishedVectorIntegrationOwner()).toBe(next.integration);
-  const committed = getDb().prepare('SELECT * FROM closure_craft_entry ORDER BY craft_id').all();
+  const committed = getDb()
+    .prepare('SELECT * FROM closure_global_material_chunk ORDER BY chunk_id')
+    .all();
   expect(committed.length).toBeGreaterThan(0);
   const changes = getDb().prepare('SELECT total_changes() AS n').get(),
     payloads = getDb().prepare('SELECT * FROM closure_vector_payload ORDER BY payload_key').all();
   await release(action);
   expect(tries).toBe(2);
-  expect(getDb().prepare('SELECT * FROM closure_craft_entry ORDER BY craft_id').all()).toEqual(
-    committed,
-  );
+  expect(
+    getDb().prepare('SELECT * FROM closure_global_material_chunk ORDER BY chunk_id').all(),
+  ).toEqual(committed);
   expect(getDb().prepare('SELECT total_changes() AS n').get()).toEqual(changes);
   expect(
     getDb().prepare('SELECT * FROM closure_vector_payload ORDER BY payload_key').all(),
@@ -1806,7 +1806,7 @@ it('GN34 actual SQLite publication and disposal faults retain the same preparati
     const result = await embed(context, inputs);
     privateDb = vectorWriterDb();
     privateDb.exec(
-      "CREATE TEMP TRIGGER fail_publication BEFORE INSERT ON closure_craft_entry BEGIN SELECT RAISE(ABORT,'controlled-publication-failed'); END",
+      "CREATE TEMP TRIGGER fail_publication BEFORE INSERT ON closure_global_material_chunk BEGIN SELECT RAISE(ABORT,'controlled-publication-failed'); END",
     );
     privateDb.exec(
       "CREATE TEMP TRIGGER fail_disposal BEFORE UPDATE OF retired ON closure_vector_payload WHEN NEW.retired=1 AND OLD.owner_hash IS NULL BEGIN SELECT RAISE(ABORT,'controlled-disposal-failed'); END",

@@ -1,5 +1,6 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import {
+  isGoogleProtocol,
   resolveEffectiveTavernEscalationFallback,
   resolveEnhancedGenerationForTrack,
   type EffectiveRatingTrack,
@@ -114,9 +115,6 @@ export async function executeBackgroundBreakOnlyRescueOrPassthrough(
       input.refusalSameModelRetries ?? resolvedEnhanced?.refusalSameModelRetries,
     );
 
-  if (!safetyRefusalFallbackEnabled) {
-    return passthrough();
-  }
   const eligible =
     Boolean(assetStore) &&
     isEligibleForBackgroundBreakOnlyRescue({
@@ -131,6 +129,9 @@ export async function executeBackgroundBreakOnlyRescueOrPassthrough(
       lane: input.lane ?? input.request.lane,
       operationSource: input.operationSource,
     });
+  if (!safetyRefusalFallbackEnabled || (isGoogleProtocol(input.resolved.protocol) && !eligible)) {
+    return passthrough();
+  }
 
   const evalAttempt = (attempt: {
     readonly signalPayload: ReturnType<
@@ -178,7 +179,15 @@ export async function executeBackgroundBreakOnlyRescueOrPassthrough(
         independentAttempt: independent,
       });
     } catch (err) {
-      if (input.signal?.aborted) throw err;
+      if (input.signal?.aborted) {
+        if (capturedMsg) {
+          deps.onCommitAssistantMessage?.(
+            capturedMsg,
+            undefined as unknown as TextGenerationResponse,
+          );
+        }
+        throw err;
+      }
       caught = err;
     }
     const httpStatus =
@@ -197,6 +206,12 @@ export async function executeBackgroundBreakOnlyRescueOrPassthrough(
   const firstAttempt = await runAttempt(input.request, false);
   throwIfAborted(input.signal);
   if (firstAttempt.caught !== undefined && !firstAttempt.signalPayload.isProtocolRefusal) {
+    if (firstAttempt.capturedMsg) {
+      deps.onCommitAssistantMessage?.(
+        firstAttempt.capturedMsg,
+        undefined as unknown as TextGenerationResponse,
+      );
+    }
     throw firstAttempt.caught;
   }
   const firstDec = await evalAttempt(firstAttempt);
@@ -385,7 +400,15 @@ export async function executeBackgroundBreakOnlyRescueOrPassthrough(
     });
   }
 
-  if (attempt.caught !== undefined) throw attempt.caught;
+  if (attempt.caught !== undefined) {
+    if (attempt.capturedMsg) {
+      deps.onCommitAssistantMessage?.(
+        attempt.capturedMsg,
+        undefined as unknown as TextGenerationResponse,
+      );
+    }
+    throw attempt.caught;
+  }
   deps.onCommitAssistantMessage?.(attempt.capturedMsg, attempt.response!);
   input.onExecutionMetadata?.({
     ...PASSTHROUGH_META,

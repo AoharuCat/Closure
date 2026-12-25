@@ -1700,49 +1700,49 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
     const shouldFinalizeNonMethodologySkill =
       !args.completionRepair && !(args.autoContinueDepth && args.autoContinueDepth > 0);
     try {
-      const result = await ports.runNativeTurn(
-        {
-          externalMode,
-          sessionId: args.sessionId,
-          projectPath: args.session.projectPath,
-          userContent: args.userImages?.length
-            ? [
-                { type: 'text', text: args.userContent },
-                ...args.userImages.map((image) =>
-                  piNativeImageReferenceSchema.parse({
-                    type: 'image-reference',
-                    path: image.path,
-                    sha256: image.b64hash,
-                  }),
-                ),
-              ]
-            : args.userContent,
-          requestId: args.requestId,
-          followUpOfRequestId: args.followUpOfRequestId,
-          recoveredAuthorQuestion: args.recoveredAuthorQuestion,
-          systemPrompt,
-          tools: resolveVisibleTools().map(projectToolSpecForNative),
-          toolCandidates,
-          resolveTools,
-          prepareSolverTools,
-          modelRef: args.modelRef,
-          thinkingLevel,
-          thinkingOverride,
-          permissionMode: args.session.permissionMode ?? 'discussion',
-          sourceRevisions: args.sourceRevisions,
-          fallbacks: args.fallbacks?.length ? args.fallbacks : undefined,
-          stopMarkers: args.stopMarkers?.length ? args.stopMarkers : undefined,
-          maxRounds: args.maxRounds,
-          toolErrorPolicy: 'three-consecutive-all-error-rounds',
-          runPlan: args.runPlan,
-          operationCapture: args.operationCapture,
-          childRoundTarget: args.childRoundTarget,
-          childRoundActionId: args.childRoundActionId,
-          abort: args.abort,
-          onEvent,
-        },
-        executeTool,
-      );
+      const turnInput: Parameters<typeof ports.runNativeTurn>[0] = {
+        externalMode,
+        sessionId: args.sessionId,
+        projectPath: args.session.projectPath,
+        userContent: args.userImages?.length
+          ? [
+              { type: 'text', text: args.userContent },
+              ...args.userImages.map((image) =>
+                piNativeImageReferenceSchema.parse({
+                  type: 'image-reference',
+                  path: image.path,
+                  sha256: image.b64hash,
+                }),
+              ),
+            ]
+          : args.userContent,
+        requestId: args.requestId,
+        followUpOfRequestId: args.followUpOfRequestId,
+        recoveredAuthorQuestion: args.recoveredAuthorQuestion,
+        systemPrompt,
+        tools: resolveVisibleTools().map(projectToolSpecForNative),
+        toolCandidates,
+        resolveTools,
+        prepareSolverTools,
+        modelRef: args.modelRef,
+        thinkingLevel,
+        thinkingOverride,
+        permissionMode: args.session.permissionMode ?? 'discussion',
+        sourceRevisions: args.sourceRevisions,
+        fallbacks: args.fallbacks?.length ? args.fallbacks : undefined,
+        stopMarkers: args.stopMarkers?.length ? args.stopMarkers : undefined,
+        maxRounds: args.maxRounds,
+        toolErrorPolicy: 'three-consecutive-all-error-rounds',
+        runPlan: args.runPlan,
+        operationCapture: args.operationCapture,
+        childRoundTarget: args.childRoundTarget,
+        childRoundActionId: args.childRoundActionId,
+        abort: args.abort,
+        onEvent,
+      };
+      for (const k of Object.keys(turnInput) as (keyof typeof turnInput)[])
+        if (turnInput[k] === undefined) delete turnInput[k];
+      const result = await ports.runNativeTurn(turnInput, executeTool);
       if (result.status === 'aborted') {
         publishAbortedPartial();
         throw new DOMException('native dialogue turn aborted', 'AbortError');

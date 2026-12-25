@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -15,7 +16,7 @@ import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { allowPath } from '../main/ipc/pathGuard';
 import { reindexChapter, chapterEntryId } from '../main/db/chapterChunkIndexer';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
-import { _setBundledSkillsDirForTest } from '../main/db/craftKbPaths';
+import { _setBundledSkillsDirForTest, getCraftKbUserDir } from '../main/db/craftKbPaths';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 
 const fixture = vi.hoisted(() => ({ home: process.env.TEMP ?? '' }));
@@ -281,7 +282,7 @@ describe('contiguous literal evidence window', () => {
 describe('real SQLite FTS to existing query handlers', () => {
   beforeEach(() => {
     closeDb();
-    fixture.home = mkdtempSync(path.join(process.env.TEMP!, 'evidence-window-'));
+    fixture.home = mkdtempSync(path.join(process.env.TEMP || tmpdir(), 'evidence-window-'));
     projectDir = path.join(fixture.home, 'local-work');
     foreignDir = path.join(fixture.home, 'foreign-work');
     mkdirSync(path.join(projectDir, 'chapters'), { recursive: true });
@@ -355,7 +356,7 @@ describe('real SQLite FTS to existing query handlers', () => {
   it('delivers a global craft tail phrase through query_craft, preserving full-body metadata and global/project isolation', async () => {
     _setBundledSkillsDirForTest(null);
     const text = `${'Introduction paragraph.\n'.repeat(160)}Before SAPPHIRE PHRASE after the decisive original context.\n${'ending '.repeat(30)}`;
-    const source = path.join(fixture.home, WORKSPACE_DIRECTORY_NAME, 'craft-kb', 'global.md');
+    const source = path.join(getCraftKbUserDir(), 'global.md');
     mkdirSync(path.dirname(source), { recursive: true });
     writeFileSync(
       source,

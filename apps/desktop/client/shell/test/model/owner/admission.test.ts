@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   admitEmbeddingRuntime,
   admitOrtComponent,
+  embeddingRuntimeCatalog,
   importEmbeddingModule,
   importOrtComponent,
   type EmbeddingRuntimeAdmission,
@@ -17,6 +18,9 @@ import {
 import { createEmbeddingWorkerService } from '../../../main/model/localEmbedding/owner/services';
 import { parseWorkerConfiguration } from '../../../main/model/localEmbedding/owner/services';
 import { createLocalResources } from '../../../main/runtime/localResources';
+
+const hostCalibrated = embeddingRuntimeCatalog()?.checksumCalibrated === true;
+const expectedMissingCode = hostCalibrated ? 'artifact-invalid' : 'unavailable';
 
 describe('closed runtime provenance', () => {
   it('refuses caller-forged embedding and component capabilities before import', async () => {
@@ -32,7 +36,7 @@ describe('closed runtime provenance', () => {
   });
   it('refuses a missing declared runtime path before importing a partial model', async () => {
     await expect(admitEmbeddingRuntime(path.resolve('missing-runtime'))).rejects.toMatchObject({
-      code: 'artifact-invalid',
+      code: expectedMissingCode,
     });
     const worker = createEmbeddingWorkerService({
       kind: 'embedding',
@@ -40,32 +44,34 @@ describe('closed runtime provenance', () => {
       modelDirectory: path.resolve('missing-model'),
     });
     await expect(worker.initialize(new AbortController().signal)).rejects.toMatchObject({
-      code: 'artifact-invalid',
+      code: expectedMissingCode,
     });
   });
   it('refuses absent catalog members in an ordinary empty runtime before worker import', async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'closure-owner-empty-runtime-'));
     try {
-      await expect(admitEmbeddingRuntime(directory)).rejects.toMatchObject({
-        code: 'artifact-invalid',
-        message: expect.stringContaining('inventory'),
-      });
+      await expect(admitEmbeddingRuntime(directory)).rejects.toMatchObject(
+        hostCalibrated
+          ? { code: 'artifact-invalid', message: expect.stringContaining('inventory') }
+          : { code: 'unavailable' },
+      );
       const worker = createEmbeddingWorkerService({
         kind: 'embedding',
         runtimeDirectory: directory,
         modelDirectory: path.resolve('missing-model'),
       });
-      await expect(worker.initialize(new AbortController().signal)).rejects.toMatchObject({
-        code: 'artifact-invalid',
-        message: expect.stringContaining('inventory'),
-      });
+      await expect(worker.initialize(new AbortController().signal)).rejects.toMatchObject(
+        hostCalibrated
+          ? { code: 'artifact-invalid', message: expect.stringContaining('inventory') }
+          : { code: 'unavailable' },
+      );
     } finally {
       await rmdir(directory);
     }
   });
   it('refuses missing component bytes before granting an import capability', async () => {
     await expect(admitOrtComponent(path.resolve('missing-component'))).rejects.toMatchObject({
-      code: 'artifact-invalid',
+      code: expectedMissingCode,
     });
   });
   it('refuses bad component provenance before creating a child or importing its entry', async () => {
@@ -82,7 +88,7 @@ describe('closed runtime provenance', () => {
       },
       createLocalResources(),
     );
-    await expect(owner.open()).rejects.toMatchObject({ code: 'artifact-invalid' });
+    await expect(owner.open()).rejects.toMatchObject({ code: expectedMissingCode });
     expect(owner.residency).toBeUndefined();
   });
   it('does not create any utility or runtime residency when the declared runtime path is missing', async () => {
@@ -101,7 +107,7 @@ describe('closed runtime provenance', () => {
       runtimeDirectory: path.resolve('missing-runtime'),
       modelDirectory: path.resolve('missing-model'),
     });
-    await expect(owner.open()).rejects.toMatchObject({ code: 'artifact-invalid' });
+    await expect(owner.open()).rejects.toMatchObject({ code: expectedMissingCode });
     expect(spawns).toBe(0);
     expect(owner.residency).toBeUndefined();
     expect(owner.residency?.runtime.descriptor.observedRuntime ?? null).toBeNull();

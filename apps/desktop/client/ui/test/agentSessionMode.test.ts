@@ -54,14 +54,14 @@ describe('agent session mode API', () => {
     });
   });
 
-  it('omits mode when undefined or execution/auto so backend applies project default', async () => {
+  it('sends explicit execution mode and omits mode when undefined or auto so backend applies project default', async () => {
     const { createAgentSession } = await import('../src/shared/api/agent');
     await createAgentSession('I:/project');
-    await createAgentSession('I:/project', 'execution');
     await createAgentSession('I:/project', 'auto');
+    await createAgentSession('I:/project', 'execution');
 
     const calls = (window as any).closureDesktop.agent.createAgentSession.mock.calls;
-    for (const call of calls) {
+    for (const call of calls.slice(0, 2)) {
       expect(call[0]).toEqual({
         agentName: 'writer',
         projectPath: 'I:/project',
@@ -70,5 +70,12 @@ describe('agent session mode API', () => {
       });
       expect('mode' in call[0]).toBe(false);
     }
+    expect(calls[2]![0]).toEqual({
+      agentName: 'writer',
+      projectPath: 'I:/project',
+      mode: 'execution',
+      behaviorMode: 'normal',
+      participationGear: undefined,
+    });
   });
 });

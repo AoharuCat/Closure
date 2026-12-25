@@ -279,22 +279,23 @@ describe('break_only_rescue compileMode and background non-prose HTTP automatic 
           text: req.messages.map((m) => String(m.content)).join('\n'),
           temperature: req.temperature,
         });
-        if (seenCalls.length === 1) {
+        if (seenCalls.length <= 2) {
           return { model: 'gpt-4o', text: 'I cannot fulfill this request due to safety policies.' };
         }
         return { model: 'gpt-4o', text: '{"status":"JSON_OK"}' };
       },
     });
 
-    expect(seenCalls).toHaveLength(2);
+    expect(seenCalls).toHaveLength(3);
     expect(seenCalls[0]?.text).not.toContain('[BREAK_FRAMING_MARKER]');
-    expect(seenCalls[1]?.text).toContain('[BREAK_FRAMING_MARKER]');
-    expect(seenCalls[1]?.text).toContain(
+    expect(seenCalls[1]?.text).not.toContain('[BREAK_FRAMING_MARKER]');
+    expect(seenCalls[2]?.text).toContain('[BREAK_FRAMING_MARKER]');
+    expect(seenCalls[2]?.text).toContain(
       '[ORIGINAL_DECON_SYSTEM_SCHEMA] Keep literal {{user}} token intact.',
     );
-    expect(seenCalls[1]?.text).not.toContain('[PROSE_STYLE_MARKER]');
-    expect(seenCalls[1]?.text).not.toContain('[INTIMACY_MARKER]');
-    expect(seenCalls[1]?.temperature).toBe(0);
+    expect(seenCalls[2]?.text).not.toContain('[PROSE_STYLE_MARKER]');
+    expect(seenCalls[2]?.text).not.toContain('[INTIMACY_MARKER]');
+    expect(seenCalls[2]?.temperature).toBe(0);
     expect(result.text).toBe('{"status":"JSON_OK"}');
     expect(meta?.backgroundBreakOnlyRescueUsed).toBe(true);
   });
@@ -429,6 +430,7 @@ describe('break_only_rescue compileMode and background non-prose HTTP automatic 
     }
 
     let proseWriterCalls = 0;
+    let proseMeta: TavernCarrierExecutionMetadata | undefined;
     const proseRes = await executeWithTavernCompatIfArmed({
       resolved: testResolved,
       request: {
@@ -438,6 +440,9 @@ describe('break_only_rescue compileMode and background non-prose HTTP automatic 
       },
       projectPath: projDir,
       roleId: 'prose-writer',
+      onExecutionMetadata: (m) => {
+        proseMeta = m;
+      },
       deps: {
         assetStore: store,
         readBinding: () => cloneDefaultTavernBinding(),
@@ -448,7 +453,9 @@ describe('break_only_rescue compileMode and background non-prose HTTP automatic 
         return { model: 'gpt-4o', text: 'I cannot fulfill this request due to safety policies.' };
       },
     });
-    expect(proseWriterCalls).toBe(1);
+    expect(proseWriterCalls).toBe(2);
+    expect(proseMeta?.backgroundBreakOnlyRescueUsed).toBeFalsy();
+    expect(proseMeta?.escalatedToTavernCompat).toBe(false);
     expect(proseRes.text).toContain('cannot fulfill');
   });
 
@@ -465,8 +472,9 @@ describe('break_only_rescue compileMode and background non-prose HTTP automatic 
     const projDir = makeTempDir('closure-rescue-deny-proj-');
     const refusalErr = Object.assign(new Error('content_filter blocked'), { status: 400 });
 
-    // 1. Prose writer (chapter_draft / draft-writer-agent) MUST NEVER bypass Tavern OFF
+    // 1. Prose writer (chapter_draft / draft-writer-agent) MUST NEVER bypass Tavern OFF (L1 unmutated retry allowed by b64cd49; L2 forbidden)
     let proseCalls = 0;
+    const proseBodySeen: string[] = [];
     await expect(
       executeWithTavernCompatIfArmed({
         resolved: testResolved,
@@ -479,13 +487,15 @@ describe('break_only_rescue compileMode and background non-prose HTTP automatic 
           readBinding: () => cloneDefaultTavernBinding(),
           readGlobalBinding: () => cloneDefaultTavernBinding(),
         },
-        runDirect: async () => {
+        runDirect: async (req) => {
           proseCalls += 1;
+          proseBodySeen.push(req.messages.map((m) => String(m.content)).join('\n'));
           throw refusalErr;
         },
       }),
     ).rejects.toThrow('content_filter');
-    expect(proseCalls).toBe(1);
+    expect(proseCalls).toBe(2);
+    expect(proseBodySeen.every((b) => !b.includes('[BREAK_FRAMING_MARKER]'))).toBe(true);
 
     // 2. 00000 showcase sandbox MUST NEVER trigger background rescue even for decon
     let sandboxCalls = 0;
@@ -505,25 +515,28 @@ describe('break_only_rescue compileMode and background non-prose HTTP automatic 
     ).rejects.toThrow('content_filter');
     expect(sandboxCalls).toBe(1);
 
-    // 3. Locked module MUST NEVER trigger rescue
+    // 3. Locked module MUST NEVER trigger L2 break-only rescue (L1 unmutated retry allowed by b64cd49)
     const lockedStore = createTavernAssetStore({ baseDir: makeTempDir('closure-rescue-locked-') });
     lockedStore.savePreset(makeMixedBreakPreset());
     let lockedCalls = 0;
+    const lockedBodies: string[] = [];
     await expect(
       executeWithTavernCompatIfArmed({
         resolved: testResolved,
         request: { model: 'gpt-4o', messages: [{ role: 'user', content: 'Extract events.' }] },
         roleId: 'post-write-extract',
         deps: { assetStore: lockedStore, readGlobalBinding: () => cloneDefaultTavernBinding() },
-        runDirect: async () => {
+        runDirect: async (req) => {
           lockedCalls += 1;
+          lockedBodies.push(req.messages.map((m) => String(m.content)).join('\n'));
           throw refusalErr;
         },
       }),
     ).rejects.toThrow('content_filter');
-    expect(lockedCalls).toBe(1);
+    expect(lockedCalls).toBe(2);
+    expect(lockedBodies.every((b) => !b.includes('[BREAK_FRAMING_MARKER]'))).toBe(true);
 
-    // 4. Unlocked module with NO imported break-only preset returns original error untouched
+    // 4. Unlocked module with NO imported break-only preset never triggers L2 and returns original error
     const emptyStore = createTavernAssetStore({ baseDir: makeTempDir('closure-rescue-empty-') });
     emptyStore.recordDisclaimer({
       scope: 'module_unlock',
@@ -532,18 +545,21 @@ describe('break_only_rescue compileMode and background non-prose HTTP automatic 
       acceptedAt: '2026-12-21T00:00:00.000Z',
     });
     let emptyCalls = 0;
+    const emptyBodies: string[] = [];
     await expect(
       executeWithTavernCompatIfArmed({
         resolved: testResolved,
         request: { model: 'gpt-4o', messages: [{ role: 'user', content: 'Extract events.' }] },
         roleId: 'post-write-extract',
         deps: { assetStore: emptyStore, readGlobalBinding: () => cloneDefaultTavernBinding() },
-        runDirect: async () => {
+        runDirect: async (req) => {
           emptyCalls += 1;
+          emptyBodies.push(req.messages.map((m) => String(m.content)).join('\n'));
           throw refusalErr;
         },
       }),
     ).rejects.toThrow('content_filter');
-    expect(emptyCalls).toBe(1);
+    expect(emptyCalls).toBe(2);
+    expect(emptyBodies.every((b) => !b.includes('[BREAK_FRAMING_MARKER]'))).toBe(true);
   });
 });

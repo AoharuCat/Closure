@@ -15,6 +15,18 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import {
+  fetchMissingGlobalChunkProofs,
+  fetchMissingGlobalChunkQualifyRows,
+  readCraftOrGlobalChunkContentHash,
+  readCraftOrGlobalChunkOwnerMeta,
+  readCraftOrGlobalChunkSourceProof,
+  revokeCraftOrGlobalChunkAck,
+  scopedGlobalMaterialChunkRows,
+  seedEntryAndCraftOwnerRows,
+  updateCraftOrGlobalChunkSourceProof,
+  upsertProjectionRow as upsertProjection,
+} from './vectorGlobalMaterialChunks';
+import {
   foldPathForDenyOrKey,
   sameSourceRevision,
   sourceLifecycleRefSchema,
@@ -434,6 +446,7 @@ function globalBusinessAddress(id: string, parsed: boolean, value: Target): bool
 function previousGlobalEntries(
   db: Database.Database,
   value: Target,
+  globalChunks = false,
 ): Array<Record<string, unknown>> {
   const members = cleanupMembership(value);
   const payloads = db
@@ -447,23 +460,22 @@ function previousGlobalEntries(
     group.push(payload);
     byEntry.set(payload.entry_id, group);
   }
-  return (
-    db
-      .prepare(
-        "SELECT * FROM closure_craft_entry WHERE source_kind IN ('material_chunk','document_parse')",
-      )
-      .all() as Array<Record<string, unknown>>
-  ).filter((row) => {
-    const id = String(row.craft_id),
-      parsed = row.source_kind === 'document_parse';
+  const sourceRows = globalChunks
+    ? scopedGlobalMaterialChunkRows(db, () => true)
+    : (db
+        .prepare(
+          "SELECT * FROM closure_craft_entry WHERE source_kind IN ('material_chunk','document_parse')",
+        )
+        .all() as Array<Record<string, unknown>>);
+  return sourceRows.filter((row) => {
+    const id = String(globalChunks ? row.chunk_id : row.craft_id),
+      parsed = !globalChunks && row.source_kind === 'document_parse';
     if (!globalBusinessAddress(id, parsed, value)) return false;
     if (typeof row.source_proof_json === 'string')
       return admittedGlobalProof(row.source_proof_json, members, parsed, false);
     if (row.source_proof_json !== null) return false;
     const lineage = byEntry.get(id) ?? [],
       policy = parsed ? VECTOR_POLICIES.documentParse : VECTOR_POLICIES.materials;
-    // A namespace-bearing parser address is an actual writer business identity.
-    // Material addresses lack that namespace: a matching current owner payload is required.
     const owned = lineage.filter(
       (payload) =>
         payload.policy === policy &&
@@ -509,8 +521,24 @@ function syncGlobalMaterialState(db: Database.Database, value: Target): void {
 function scopedRows(
   db: Database.Database,
   value: Target,
-  table: 'closure_entry' | 'closure_craft_entry' | 'closure_craft_card',
+  table:
+    | 'closure_entry'
+    | 'closure_craft_entry'
+    | 'closure_craft_card'
+    | 'closure_global_material_chunk',
 ): Array<Record<string, unknown>> {
+  if (table === 'closure_global_material_chunk') {
+    if (!value.admission.globalMaterials?.length) return [];
+    if (db !== value.db) return previousGlobalEntries(db, value, true);
+    const materialMembers = globalMaterialMembership(value.admission, false);
+    return scopedGlobalMaterialChunkRows(db, (row) =>
+      admittedGlobalProof(
+        typeof row.source_proof_json === 'string' ? row.source_proof_json : null,
+        materialMembers,
+        false,
+      ),
+    );
+  }
   if (table === 'closure_entry')
     return db
       .prepare(
@@ -596,6 +624,7 @@ function publicationBaseline(db: Database.Database, value: Target): string {
   return vectorDigest([
     scopedRows(db, value, 'closure_entry'),
     scopedRows(db, value, 'closure_craft_entry'),
+    scopedRows(db, value, 'closure_global_material_chunk'),
     scopedRows(db, value, 'closure_craft_card'),
     scopedPayloads(db, value),
     scopedSettingLinks(db, value),
@@ -611,7 +640,7 @@ function scopedSettingLinks(db: Database.Database, value: Target): Array<Record<
 function syncWriterProjection(
   db: Database.Database,
   value: Target,
-  table: 'closure_entry' | 'closure_craft_entry',
+  table: 'closure_entry' | 'closure_craft_entry' | 'closure_global_material_chunk',
   key: string,
 ): void {
   const next = scopedRows(value.db!, value, table),
@@ -697,24 +726,6 @@ async function readTarget(value: Target): Promise<Projection[]> {
     throw new Error('vector-generation/readback-raced');
   value.readback = rows.length;
   return rows;
-}
-function upsertProjection(
-  db: Database.Database,
-  table: 'closure_entry' | 'closure_craft_entry' | 'closure_vector_payload' | 'closure_relation',
-  row: Record<string, unknown>,
-  key: string,
-): void {
-  // Column names are trusted existing SQLite schema, not renderer/config input.
-  const columns = (db.pragma(`table_info(${table})`) as Array<{ name: string }>).map(
-    (column) => column.name,
-  );
-  const names = columns.map((column) => `"${column}"`);
-  db.prepare(
-    `INSERT INTO ${table}(${names.join(',')}) VALUES(${columns.map(() => '?').join(',')}) ON CONFLICT(${key}) DO UPDATE SET ${columns
-      .filter((column) => column !== key)
-      .map((column) => `"${column}"=excluded."${column}"`)
-      .join(',')}`,
-  ).run(...columns.map((column) => row[column]));
 }
 async function disposeTarget(value: Target): Promise<void> {
   if (value.committed) {
@@ -957,6 +968,7 @@ export function prepareTargetVectorGeneration(
                   );
                   syncWriterProjection(db, value, 'closure_entry', 'entry_id');
                   syncWriterProjection(db, value, 'closure_craft_entry', 'craft_id');
+                  syncWriterProjection(db, value, 'closure_global_material_chunk', 'chunk_id');
                   syncGlobalMaterialState(db, value);
                   // Publish source rows before their basis-dependent setting links.
                   // Mention and all other producers keep their own relation rows.
@@ -2324,10 +2336,7 @@ export function prepareGlobalMaterialLexicalVectors(
     publish: () => {
       assertSource();
       for (const id of entryIds)
-        db.prepare('UPDATE closure_craft_entry SET source_proof_json=? WHERE craft_id=?').run(
-          JSON.stringify(snapshot),
-          id,
-        );
+        updateCraftOrGlobalChunkSourceProof(db, id, JSON.stringify(snapshot));
     },
     dispose: () => {},
   };
@@ -2497,23 +2506,25 @@ export async function prepareWriterVectors(
   }
   const publishSource = () => {
     if (ownerKind === 'claim') return;
-    const table = ownerKind === 'entry' ? 'closure_entry' : 'closure_craft_entry',
-      column = ownerKind === 'entry' ? 'entry_id' : 'craft_id';
+    const proofJson = JSON.stringify(snapshot);
     for (const id of pendingInputs.keys()) {
-      db.prepare(`UPDATE ${table} SET source_proof_json=? WHERE ${column}=?`).run(
-        JSON.stringify(snapshot),
-        id,
-      );
+      if (ownerKind === 'entry')
+        db.prepare('UPDATE closure_entry SET source_proof_json=? WHERE entry_id=?').run(
+          proofJson,
+          id,
+        );
+      else updateCraftOrGlobalChunkSourceProof(db, id, proofJson);
     }
   };
   const publishPending = () => {
     if (ownerKind !== 'claim') {
-      const table = ownerKind === 'entry' ? 'closure_entry' : 'closure_craft_entry';
-      const column = ownerKind === 'entry' ? 'entry_id' : 'craft_id';
       for (const [id, expected] of pendingInputs) {
-        const current = db.prepare(`SELECT content_hash FROM ${table} WHERE ${column}=?`).get(id) as
-          | { content_hash: string | null }
-          | undefined;
+        const current =
+          ownerKind === 'entry'
+            ? (db.prepare('SELECT content_hash FROM closure_entry WHERE entry_id=?').get(id) as
+                | { content_hash: string | null }
+                | undefined)
+            : readCraftOrGlobalChunkContentHash(db, id);
         if (!current?.content_hash) continue;
         const previous = db
           .prepare(`SELECT payload_json FROM closure_vector_payload
@@ -2537,12 +2548,13 @@ export async function prepareWriterVectors(
           observed.size !== expected.size ||
           [...expected].some(([key, count]) => observed.get(key) !== count)
         ) {
-          // Raw document hashes omit generated summaries. A changed rendered identity
-          // without a new exact pair acknowledgement is pending, even for the same file
-          // and recipe. Keep the historical payload bytes/proofs; revoke only this SQL ack.
-          db.prepare(
-            `UPDATE ${table} SET content_hash=NULL,model=NULL,dim=NULL WHERE ${column}=? AND content_hash=?`,
-          ).run(id, current.content_hash);
+          if (ownerKind === 'entry') {
+            db.prepare(
+              'UPDATE closure_entry SET content_hash=NULL,model=NULL,dim=NULL WHERE entry_id=? AND content_hash=?',
+            ).run(id, current.content_hash);
+          } else {
+            revokeCraftOrGlobalChunkAck(db, id, current.content_hash);
+          }
         }
       }
     }
@@ -3331,6 +3343,9 @@ export async function qualifyWriterEntries(
       project_id?: string;
     }>;
     for (const r of fetched) rowMap.set(r.id, r);
+    if (lane === 'craft') {
+      for (const r of fetchMissingGlobalChunkQualifyRows(db, slice, rowMap)) rowMap.set(r.id, r);
+    }
   }
   if (rowMap.size === 0) return [];
   // Pre-warm lazy modules once before the scan so pass1Memo never crosses an async boundary.
@@ -3418,6 +3433,7 @@ export async function qualifyWriterEntries(
     }>) {
       proofMap.set(r.id, r.source_proof_json);
     }
+    if (lane === 'craft') fetchMissingGlobalChunkProofs(db, slice, proofMap);
   }
   const pass2Memo = createSourceReaderPassMemo();
   const pass2Checked = new Map<(memo?: SourceReaderPassMemo) => boolean, boolean>();
@@ -3439,11 +3455,12 @@ export async function qualifyWriterEntries(
         proof: value.proof,
         assertCurrent: () => {
           signal?.throwIfAborted();
-          if (
-            !value.current() ||
-            (singleProofStmt.get(value.id) as { source_proof_json: string } | undefined)
-              ?.source_proof_json !== value.proof
-          )
+          const latestProof =
+            lane === 'entry'
+              ? (singleProofStmt.get(value.id) as { source_proof_json: string } | undefined)
+                  ?.source_proof_json
+              : readCraftOrGlobalChunkSourceProof(db, value.id);
+          if (!value.current() || latestProof !== value.proof)
             throw new Error('archive-entry-source-changed');
           signal?.throwIfAborted();
         },
@@ -3538,13 +3555,14 @@ async function qualifiedProjection(
     if (initialMemo && initialMemo.ownerRows.has(ownerKey)) {
       ownerMeta = initialMemo.ownerRows.get(ownerKey);
     } else {
-      const table = row.owner_kind === 'entry' ? 'closure_entry' : 'closure_craft_entry';
-      const column = row.owner_kind === 'entry' ? 'entry_id' : 'craft_id';
-      const fetched = vectorWriterDb()
-        .prepare(
-          `SELECT source_kind,source_proof_json,content_hash FROM ${table} WHERE ${column}=?`,
-        )
-        .get(row.entry_id) as OwnerRowMeta | undefined;
+      const fetched =
+        row.owner_kind === 'entry'
+          ? (vectorWriterDb()
+              .prepare(
+                'SELECT source_kind,source_proof_json,content_hash FROM closure_entry WHERE entry_id=?',
+              )
+              .get(row.entry_id) as OwnerRowMeta | undefined)
+          : readCraftOrGlobalChunkOwnerMeta(vectorWriterDb(), row.entry_id);
       ownerMeta = fetched ?? null;
       initialMemo?.ownerRows.set(ownerKey, ownerMeta);
     }
@@ -3678,13 +3696,12 @@ async function qualifiedProjection(
       ownerMeta.content_hash === row.owner_hash
     );
   }
-  const current = vectorWriterDb()
-    .prepare(
-      row.owner_kind === 'entry'
-        ? 'SELECT content_hash FROM closure_entry WHERE entry_id=?'
-        : 'SELECT content_hash FROM closure_craft_entry WHERE craft_id=?',
-    )
-    .get(row.entry_id) as { content_hash: string | null } | undefined;
+  const current =
+    row.owner_kind === 'entry'
+      ? (vectorWriterDb()
+          .prepare('SELECT content_hash FROM closure_entry WHERE entry_id=?')
+          .get(row.entry_id) as { content_hash: string | null } | undefined)
+      : readCraftOrGlobalChunkContentHash(vectorWriterDb(), row.entry_id);
   signal?.throwIfAborted();
   return current?.content_hash !== null && current?.content_hash === row.owner_hash;
 }
@@ -3787,37 +3804,8 @@ async function searchWriterVectorsImpl(
   if (!cachedNativeReceiptMod)
     cachedNativeReceiptMod = await import('../runtime/nativeChapterSourceReceipt');
   const passMemoBox: SourceReaderPassMemoBox = { current: createSourceReaderPassMemo() };
-  const seedOwnerRows = (memo: SourceReaderPassMemo, targetRows: readonly Projection[]) => {
-    const db = vectorWriterDb();
-    for (const kind of ['entry', 'craft'] as const) {
-      const missing: string[] = [];
-      for (const r of targetRows) {
-        if (r.owner_kind === kind && !memo.ownerRows.has(`${kind}\0${r.entry_id}`)) {
-          missing.push(r.entry_id);
-        }
-      }
-      if (missing.length === 0) continue;
-      const unique = [...new Set(missing)];
-      const table = kind === 'entry' ? 'closure_entry' : 'closure_craft_entry';
-      const col = kind === 'entry' ? 'entry_id' : 'craft_id';
-      const stmt = db.prepare(
-        `SELECT ${col} AS id, source_kind, source_proof_json, content_hash FROM ${table} WHERE ${col} IN (SELECT value FROM json_each(?))`,
-      );
-      for (let offset = 0; offset < unique.length; offset += 500) {
-        const slice = unique.slice(offset, offset + 500);
-        for (const id of slice) memo.ownerRows.set(`${kind}\0${id}`, null);
-        for (const fetched of stmt.all(JSON.stringify(slice)) as Array<
-          { id: string } & OwnerRowMeta
-        >) {
-          memo.ownerRows.set(`${kind}\0${fetched.id}`, {
-            source_kind: fetched.source_kind,
-            source_proof_json: fetched.source_proof_json,
-            content_hash: fetched.content_hash,
-          });
-        }
-      }
-    }
-  };
+  const seedOwnerRows = (memo: SourceReaderPassMemo, targetRows: readonly Projection[]) =>
+    seedEntryAndCraftOwnerRows(vectorWriterDb(), targetRows, memo.ownerRows);
   seedOwnerRows(passMemoBox.current, rows);
   const spaceByPolicy = new Map<string, string>();
   const eligible: Projection[] = [];

@@ -13,11 +13,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       CLOSURE_TEST_LANE: heavy
-      SHELL_TEST_MAX_WORKERS: '1'
-      VITEST_MAX_WORKERS: '1'
+      SHELL_TEST_MAX_WORKERS: '2'
+      VITEST_MAX_WORKERS: '2'
     steps:
       - uses: actions/checkout@v4
 
@@ -39,12 +39,36 @@ jobs:
       - name: Build offline visual dictionary
         run: node scripts/build-visual-dictionary.mjs --offline-only
 
-      - name: Install Linux display and keychain packages (xvfb, libsecret, dbus)
+      - name: Install Linux display, keychain, and media packages (xvfb, libsecret, dbus, ffmpeg)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11
+          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11 ffmpeg
+          ffmpeg -version
+          ffprobe -version
+
+      - name: Ensure ffmpeg is installed (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path', 'User')
+          }
+          $ffmpegDir = Split-Path -Parent (Get-Command ffmpeg).Source
+          Add-Content -Path $env:GITHUB_PATH -Value $ffmpegDir
+          ffmpeg -version
+          ffprobe -version
+
+      - name: Ensure ffmpeg is installed (macOS)
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          command -v ffmpeg >/dev/null 2>&1 || brew install ffmpeg
+          ffmpeg -version
+          ffprobe -version
 
       - name: Run heavy test lane
         if: matrix.os != 'ubuntu-latest'

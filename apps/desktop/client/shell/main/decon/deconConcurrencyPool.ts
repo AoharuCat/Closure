@@ -229,8 +229,7 @@ export async function runWindowedDeconUnits<TItem, TResult>(
 
   const dispatchOne = (idx: number) => {
     inFlightCount += 1;
-    let p!: Promise<void>;
-    p = (async () => {
+    const p = (async () => {
       try {
         const result = await executeUnit(items[idx], idx, {
           signal: localAbort.signal,
@@ -243,13 +242,14 @@ export async function runWindowedDeconUnits<TItem, TResult>(
           stopDispatching = true;
           localAbort.abort();
         }
-      } finally {
-        inFlightCount -= 1;
-        inFlightPromises.delete(p);
-        wake();
       }
     })();
     inFlightPromises.add(p);
+    void p.finally(() => {
+      inFlightCount -= 1;
+      inFlightPromises.delete(p);
+      wake();
+    });
   };
 
   try {

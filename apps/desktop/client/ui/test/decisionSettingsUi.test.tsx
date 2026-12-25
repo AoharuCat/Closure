@@ -739,7 +739,7 @@ describe('Slice S5 — Decision Settings & Roles UI', () => {
     const r18Switch = screen.getByRole('switch', { name: '遇到 R18 显式标签直接触发增强生成' });
     const postTagSwitch = screen.getByRole('switch', { name: '生成落盘后自动分级打标并缓存' });
     const safetyFallbackSwitch = screen.getByRole('switch', {
-      name: '普通流式生成遇安全拦截拒答时自动转入增强生成',
+      name: '遇拒答自动丢弃草稿并按阶梯重试',
     });
 
     expect(r18Switch).toBeChecked();

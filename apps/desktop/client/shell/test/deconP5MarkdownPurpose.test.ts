@@ -249,8 +249,8 @@ it('carries the same separate purpose through real grouped drafts and synthesis 
     },
   });
   expect(result.status).toBe('done');
-  expect(calls.length).toBeGreaterThanOrEqual(4);
-  expect(calls.length).toBeLessThanOrEqual(6);
+  // 12 ~48k-char single-chapter arcs under 90k dynamic group limit -> 12 group drafts + 1 synthesis (no hard cap of 5).
+  expect(calls).toHaveLength(13);
   expect(calls.at(-1)?.user).toContain('【分组草稿');
   for (const call of calls) {
     expect(call.markdownOutputAllocation).toEqual(proof);

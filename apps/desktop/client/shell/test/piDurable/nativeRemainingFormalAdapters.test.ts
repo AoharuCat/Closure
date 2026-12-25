@@ -28,7 +28,7 @@ const route = vi.hoisted(() => ({
 }));
 vi.mock('node:os', async (original) => {
   const module = await original<typeof import('node:os')>();
-  const homedir = () => route.home || process.env.HOME!;
+  const homedir = () => route.home || module.homedir();
   return { ...module, homedir, default: { ...module, homedir } };
 });
 vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
