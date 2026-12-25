@@ -3,6 +3,7 @@ import {
   DEFAULT_REQUEST_TIMEOUT_POLICY,
   isCliProtocol,
   isGoogleProtocol,
+  type ModelCapability,
   type ProviderTag,
   type RequestTimeoutPolicy,
 } from '@closure/shared-contracts';
@@ -34,6 +35,7 @@ import { ChatGPTConnectionSection } from './ChatGPTConnectionSection';
 import { DecisionConnectionSection } from './DecisionConnectionSection';
 import { GoogleConnectionSection } from './GoogleConnectionSection';
 import { ProviderModelList } from './ProviderModelList';
+import { createManualModelEntry } from './ProviderManualModelForm';
 import { RequestTimeoutField } from './RequestTimeoutField';
 import { CliConsentSection } from './CliConsentSection';
 import { CodexLoginSection } from './CodexLoginSection';
@@ -113,22 +115,11 @@ export function ProviderDetail({
     draft.verifySsl ||
     draft.localService === true;
   const onChange = (values: Partial<KeyDraft>) => lib.updateDraft(values);
-  const addDecisionModel = (id: string, alias: string) => {
+  const addManualModel = (id: string, alias: string, capability: ModelCapability) => {
     const trimmedId = id.trim();
-    if (!trimmedId || draft.models.some((m) => m.id === trimmedId)) return;
+    if (!trimmedId || draft.models.some((m) => m.id.trim() === trimmedId)) return;
     onChange({
-      models: [
-        ...draft.models,
-        {
-          id: trimmedId,
-          alias: alias.trim() || trimmedId,
-          capability: 'decision',
-          enabled: true,
-          defaults: emptyModelDefaults(),
-          extraBody: '',
-          pricing: emptyModelPricing(),
-        },
-      ],
+      models: [...draft.models, createManualModelEntry(trimmedId, alias, capability, isDecision)],
     });
   };
   const updateHeader = (index: number, values: Partial<KeyDraftHeader>) => {
@@ -875,7 +866,7 @@ export function ProviderDetail({
         onUpdateModel={lib.updateModelEntry}
         onRemoveModel={lib.removeModelEntry}
         onFillNovelAiPreset={fillNovelAiPreset}
-        onAddDecisionModel={addDecisionModel}
+        onAddModel={addManualModel}
         savedKeyId={lib.selectedKey?.id ?? null}
         dirty={lib.dirty}
         t={t}

@@ -342,6 +342,14 @@
   width: 100%;
 }
 
+.provider-manual-model-grid {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.3fr) minmax(140px, 1fr) minmax(120px, 0.8fr) auto;
+  gap: var(--space-sm) var(--space-md);
+  align-items: end;
+  width: 100%;
+}
+
 .provider-decision-manual-error {
   margin: var(--space-xs) 0 0;
   color: var(--danger);
@@ -391,6 +399,7 @@
 
 @container (max-width: 560px) {
   .provider-decision-manual-grid,
+  .provider-manual-model-grid,
   .provider-pricing-row {
     grid-template-columns: 1fr;
   }
