@@ -20,7 +20,7 @@ import {
   MenuPopover,
   Badge,
 } from '../../shared/components/fluent';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import { Portrait } from '../../shared/components/Portrait';
 import { NavIndicator } from '../../shared/components/NavIndicator';
 import { ContentTransition, SlideIn } from '../../shared/components/motion';
@@ -976,7 +976,13 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
             <DeepInquiryFocusStrip />
             <GatewayClaimUnlockCard />
             {imageRelayProgress && (
-              <div className="agent-relay-progress" role="status">
+              <InlineNotice
+                intent="neutral"
+                compact
+                animated={false}
+                className="agent-relay-progress"
+                role="status"
+              >
                 <AgentFluentIcon
                   name="progress_activity"
                   className="agent-relay-progress-icon closure-agent-spin"
@@ -987,18 +993,20 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
                     total: imageRelayProgress.total,
                   })}
                 </span>
-              </div>
+              </InlineNotice>
             )}
             {pendingSummaryBase.questions > 0 && (
               <div className="agent-pending-summary" role="status">
-                <button
+                <Button
+                  appearance="transparent"
+                  size="small"
                   type="button"
                   className="agent-pending-summary-segment"
                   onClick={handlePendingSummaryLocate}
                 >
                   <AgentFluentIcon name="pending_actions" />
                   {t('agent.pendingSummaryQuestion', { count: pendingSummaryBase.questions })}
-                </button>
+                </Button>
               </div>
             )}
             <AgentTurnScrubber

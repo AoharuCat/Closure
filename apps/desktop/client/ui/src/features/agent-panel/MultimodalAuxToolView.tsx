@@ -4,6 +4,7 @@ import { Button } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { formatMediaTimestampMs } from './multimodalEvidence';
+import { InlineNotice } from '../../shared/components/feedback';
 
 const trackRefSchema = z.object({
   transcriptRevisionId: z.string().min(1),
@@ -295,10 +296,16 @@ export function MultimodalAuxToolDetail({ aux }: { aux: MultimodalAuxExtract }) 
           <span className="agent-mm-pill agent-mm-pill--neutral">{range}</span>
         </div>
 
-        <div className="agent-mm-warning-note" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-mm-warning-note"
+          role="status"
+        >
           <strong>{reasonText}</strong>
           <div>{t('agent.multimodal.subtitlesNoConcatNote')}</div>
-        </div>
+        </InlineNotice>
 
         <div className="agent-mm-section">
           <div className="agent-mm-section__head">

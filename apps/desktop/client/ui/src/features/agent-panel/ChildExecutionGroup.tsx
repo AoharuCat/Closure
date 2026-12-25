@@ -9,7 +9,7 @@ import {
   childGroupGraceRemainingMs,
   isChildGroupDispatchActive,
 } from '../../shared/store/agentEvents';
-import { FluentIcon, Tree, TreeItem, TreeItemLayout } from '../../shared/components/fluent';
+import { FluentIcon, Tree, TreeItem, TreeItemLayout, Button } from '../../shared/components/fluent';
 import { StatusIndicator } from '../../shared/components/feedback';
 import { AgentMessageItem } from './AgentMessageItem';
 import { Collapsible } from '../../shared/components/Collapsible';
@@ -309,7 +309,9 @@ export function ChildExecutionGroup({
           {depth > 1 && <span className="agent-child-group-depth">d{depth}</span>}
           {/* Open readonly records beside the parent; legacy groups without identity keep inline reading. */}
           {childSessionId && onInspectChild && (
-            <button
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               className="agent-child-group-inspect"
               onClick={(e) => {
@@ -320,7 +322,7 @@ export function ChildExecutionGroup({
               aria-label={t('agent.childInspect')}
             >
               <AgentFluentIcon name="open_in_new" />
-            </button>
+            </Button>
           )}
           {/* 活动状态指示（design §7.3）：收起态活跃时留在头部右侧；完成时转 success 一闪。 */}
           {active && !open && (

@@ -20,7 +20,7 @@ import {
   formatEmbeddingModelDisplayName,
   resolveStoryVectorModelDisplay,
 } from './sdkNwmController';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Props = {
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -157,7 +157,13 @@ function DegradedBanner({
   const others = configuredModelId ? models.filter((m) => m !== configuredModelId) : [];
   const mixed = models.length > 1 && others.length > 0;
   return (
-    <div className="kb-index-degraded" role="status">
+    <InlineNotice
+      intent="neutral"
+      compact
+      animated={false}
+      className="kb-index-degraded"
+      role="status"
+    >
       <FluentIcon name="warning" />
       <div className="kb-index-degraded-body">
         <span className="kb-index-degraded-title">{t('kbIndex.degradedTitle')}</span>
@@ -177,7 +183,7 @@ function DegradedBanner({
         ) : null}
         <span className="kb-index-degraded-line">{t('kbIndex.degradedAction')}</span>
       </div>
-    </div>
+    </InlineNotice>
   );
 }
 
@@ -529,20 +535,18 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
           </>
         }
       />
-      <AlertBanner intent="info">
-{t('embeddingSettings.indexSeparate')}
-</AlertBanner>
+      <AlertBanner intent="info">{t('embeddingSettings.indexSeparate')}</AlertBanner>
       {sweepInflight ? (
         <AlertBanner intent="info" data-kb-rebuilding-banner="true">
-{totalPending > 0
-              ? `${t('kbIndex.errorSweepInProgress')} (${t('kbIndex.pendingHint', { n: totalPending })})`
-              : t('kbIndex.errorSweepInProgress')}
-</AlertBanner>
+          {totalPending > 0
+            ? `${t('kbIndex.errorSweepInProgress')} (${t('kbIndex.pendingHint', { n: totalPending })})`
+            : t('kbIndex.errorSweepInProgress')}
+        </AlertBanner>
       ) : null}
       {indexError ? (
         <AlertBanner intent="error">
-{t('kbIndex.statusLoadFailed', { reason: indexError })}
-</AlertBanner>
+          {t('kbIndex.statusLoadFailed', { reason: indexError })}
+        </AlertBanner>
       ) : null}
 
       {indexLoading && !indexStatus ? (
@@ -578,22 +582,20 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
         }
       >
         {embeddingStatus?.activation.phase === 'retiring' ? (
-          <AlertBanner intent="info">
-{t('embeddingSettings.retiringHint')}
-</AlertBanner>
+          <AlertBanner intent="info">{t('embeddingSettings.retiringHint')}</AlertBanner>
         ) : null}
         {embeddingStatus?.activation.phase === 'cleanup-failed' ? (
           <AlertBanner intent="error">
-{t('embeddingSettings.cleanupFailedHint', {
-                reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
-              })}
-</AlertBanner>
+            {t('embeddingSettings.cleanupFailedHint', {
+              reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
+            })}
+          </AlertBanner>
         ) : embeddingStatus?.activation.errorCode ? (
           <AlertBanner intent="error">
-{t('embeddingSettings.activationError', {
-                reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
-              })}
-</AlertBanner>
+            {t('embeddingSettings.activationError', {
+              reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
+            })}
+          </AlertBanner>
         ) : null}
       </SettingsCard>
 

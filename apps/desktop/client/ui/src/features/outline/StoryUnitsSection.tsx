@@ -956,7 +956,9 @@ export function StoryUnitsSection({
                                 </span>
                               )}
                               {!locked && (
-                                <button
+                                <Button
+                                  appearance="transparent"
+                                  size="small"
                                   type="button"
                                   className="outline-story-unit-cast-chip__remove"
                                   aria-label={t('outlinePage.storyUnits.functionalCastRemoveAria', {
@@ -965,7 +967,7 @@ export function StoryUnitsSection({
                                   onClick={() => handleRemoveCastMember(unit.id, mIdx)}
                                 >
                                   ×
-                                </button>
+                                </Button>
                               )}
                             </span>
                           );

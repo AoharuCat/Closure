@@ -512,7 +512,9 @@ export function WorldGuardrailsSection({ bookDistributionProfile }: Props) {
               data-testid="guardrails-summary-strip"
             >
               {enabledModules.map((item) => (
-                <button
+                <Button
+                  appearance="transparent"
+                  size="small"
                   key={item.key}
                   type="button"
                   className="overview-guardrails__summary-chip"
@@ -524,7 +526,7 @@ export function WorldGuardrailsSection({ bookDistributionProfile }: Props) {
                 >
                   <FluentIcon name="check" className="overview-guardrails__summary-chip-icon" />
                   <span>{t(`overviewSetup.guardShort_${item.key}`)}</span>
-                </button>
+                </Button>
               ))}
             </div>
           ) : null}

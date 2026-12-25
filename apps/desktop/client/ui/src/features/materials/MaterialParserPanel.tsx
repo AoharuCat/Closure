@@ -20,7 +20,7 @@ import { SettingsExpander } from '../../shared/components/settings/SettingsCard'
 import { getDocumentParseState, runDocumentParseAction } from '../../shared/api/documentParse';
 import { fetchResearchConfig } from '../../shared/api/researchConfig';
 import { MaterialParserPageSource } from './MaterialParserPageSource';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -318,10 +318,10 @@ export function MaterialParserPanel({
         )}
         {state?.unavailableReason && (
           <AlertBanner intent="warning">
-{t('materials.parser.unavailable', {
-                message: formatUnavailableReason(state.unavailableReason, t),
-              })}
-</AlertBanner>
+            {t('materials.parser.unavailable', {
+              message: formatUnavailableReason(state.unavailableReason, t),
+            })}
+          </AlertBanner>
         )}
         {state && !job && !state.unavailableReason && (
           <PanelEmpty
@@ -352,12 +352,12 @@ export function MaterialParserPanel({
         )}
         {job && (
           <>
-            <p role="status">
+            <InlineNotice intent="neutral" compact animated={false} role="status">
               {t('materials.parser.jobSummary', {
                 status: t(`materials.parser.status.${job.status}`),
                 mode: t(`materials.parser.mode.${job.mode}`),
               })}
-            </p>
+            </InlineNotice>
             <p className="form-field-hint">{t('materials.parser.frozenSettings')}</p>
             <ol className="materials-parser-stages" aria-label={t('materials.parser.stages')}>
               {DOCUMENT_PARSE_STAGES.map((stage) => (
@@ -372,8 +372,8 @@ export function MaterialParserPanel({
             )}
             {job.reason && (
               <AlertBanner intent={job.status === 'failed' ? 'error' : 'warning'}>
-{job.reason}
-</AlertBanner>
+                {job.reason}
+              </AlertBanner>
             )}
             {job.coverage !== 'complete' && <p>{t(`materials.parser.coverage.${job.coverage}`)}</p>}
             <div className="materials-parser-actions">

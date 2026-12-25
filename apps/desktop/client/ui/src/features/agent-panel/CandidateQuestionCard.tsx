@@ -4,7 +4,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Button, FluentIcon, Textarea } from '../../shared/components/fluent';
-import { FieldError } from '../../shared/components/feedback';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 import { SpringCollapse } from '../../shared/components/motion';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import {
@@ -226,9 +226,15 @@ function QuestionCardItem({
         <div className="agent-question-card-open-hint">{t('agent.readContext.choiceHint')}</div>
       )}
       {ordinalNotice && (
-        <div className="agent-question-card-open-hint" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-question-card-open-hint"
+          role="status"
+        >
           {ordinalNotice}
-        </div>
+        </InlineNotice>
       )}
       {hasCandidates && (
         <SegmentedControl
@@ -286,13 +292,15 @@ function QuestionCardItem({
                 className={`agent-question-candidate${selected ? ' is-selected' : ''}`}
               >
                 <div className="agent-question-candidate-row">
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     {...buttonProps}
                     className="agent-question-candidate-label closure-segmented__candidate-radio"
                   >
                     <span className="closure-segmented__radio-dot" aria-hidden="true" />
                     <span className="agent-question-candidate-headline">{visibleHeadline}</span>
-                  </button>
+                  </Button>
                   {visibleAxisTag && (
                     <span className="agent-question-candidate-axis" title={visibleAxisTag}>
                       {visibleAxisTag}

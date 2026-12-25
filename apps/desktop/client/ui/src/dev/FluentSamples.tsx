@@ -38,6 +38,7 @@ import { useConfirmStore } from '../shared/store/confirmStore';
 import { useToastStore } from '../shared/store/toastStore';
 import { useI18n } from '../shared/i18n/useI18n';
 import { DesignSystemSamples } from './DesignSystemSamples';
+import { InlineNotice } from '../shared/components/feedback';
 
 const useStyles = makeStyles({
   page: {
@@ -320,10 +321,10 @@ export default function FluentSamples() {
               }}
             />
             {submitted && (
-              <div role="status">
+              <InlineNotice intent="neutral" compact animated={false} role="status">
                 <Text weight="semibold">{t('fluent.samples.submitted')}</Text>
                 <p className={styles.message}>{submitted}</p>
-              </div>
+              </InlineNotice>
             )}
           </section>
         </div>

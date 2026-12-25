@@ -11,7 +11,17 @@ import {
   type AtlasImageControlPoint,
   type MapDocument,
 } from '@closure/shared-contracts/atlas';
-import { Button, Field, FluentIcon, Input, Popover, PopoverSurface, PopoverTrigger, Select, Spinner } from '../../shared/components/fluent';
+import {
+  Button,
+  Field,
+  FluentIcon,
+  Input,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+  Select,
+  Spinner,
+} from '../../shared/components/fluent';
 import { AtlasPngExportContext } from './editor/atlasPngExport';
 import {
   AtlasPngExportMenuItems,
@@ -20,7 +30,7 @@ import {
 } from './editor/AtlasPngExportMenuItems';
 import type { AtlasMessages } from './messages';
 import type { AtlasFilePort } from './ports';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice, FieldError } from '../../shared/components/feedback';
 
 type PointInput = { pixelX: string; pixelY: string; planeX: string; planeY: string };
 const emptyPoints = (): [PointInput, PointInput, PointInput] => [
@@ -446,36 +456,36 @@ export function AtlasFilesFeedback({ controller }: { controller: AtlasFilesContr
   return (
     <section className="atlas-files-section" aria-label={f.title}>
       {save?.status === 'saved' && (
-        <p role="status">{m.fileSavedLabel(save.revision, save.byteSize)}</p>
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {m.fileSavedLabel(save.revision, save.byteSize)}
+        </InlineNotice>
       )}
       {(save?.status === 'cancelled' || preview?.status === 'cancelled') && (
-        <p role="status">{f.cancelled}</p>
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {f.cancelled}
+        </InlineNotice>
       )}
       {save?.status === 'rejected' && (
         <AlertBanner intent="warning">
-{save.writeCompleted ? f.writeCompleted : f.rejected}
-            <p>{save.message}</p>
-</AlertBanner>
+          {save.writeCompleted ? f.writeCompleted : f.rejected}
+          <p>{save.message}</p>
+        </AlertBanner>
       )}
       {preview?.status === 'rejected' && (
         <AlertBanner intent="warning">
-{f.rejected}
-            <p>{preview.message}</p>
-</AlertBanner>
+          {f.rejected}
+          <p>{preview.message}</p>
+        </AlertBanner>
       )}
       {unknown && (
         <AlertBanner intent="warning">
-<p>{f.unknown}</p>
-            <Button size="small" disabled={busy} onClick={() => setUnknown(false)}>
-              {f.checkedDestination}
-            </Button>
-</AlertBanner>
+          <p>{f.unknown}</p>
+          <Button size="small" disabled={busy} onClick={() => setUnknown(false)}>
+            {f.checkedDestination}
+          </Button>
+        </AlertBanner>
       )}
-      {error && (
-        <AlertBanner intent="error">
-{error}
-</AlertBanner>
-      )}
+      {error && <AlertBanner intent="error">{error}</AlertBanner>}
       {enabled && preview && 'previewId' in preview && (
         <div className="atlas-preview-card" role="region" aria-label={f.preview}>
           {preview.status === 'needs-mapping' ? (
@@ -554,7 +564,7 @@ export function AtlasFilesFeedback({ controller }: { controller: AtlasFilesContr
                     </div>
                   </fieldset>
                 ))}
-              {invalidMapping && <p role="alert">{m.baseImage.invalid}</p>}
+              {invalidMapping && <FieldError role="alert">{m.baseImage.invalid}</FieldError>}
               <div className="atlas-actions">
                 <Button
                   appearance="primary"

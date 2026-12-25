@@ -231,7 +231,9 @@ const WritingOutlinePopover = memo(function WritingOutlinePopover({
         ) : (
           <nav className="writing-header-outline-list" aria-label={navAria}>
             {headings.map((h) => (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 key={`${h.line}-${h.index}`}
                 type="button"
                 className="doc-outline-item"
@@ -242,7 +244,7 @@ const WritingOutlinePopover = memo(function WritingOutlinePopover({
                 }}
               >
                 {h.text}
-              </button>
+              </Button>
             ))}
           </nav>
         )}

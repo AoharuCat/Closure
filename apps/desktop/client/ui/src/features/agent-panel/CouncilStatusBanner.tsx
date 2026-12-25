@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { FluentIcon } from '../../shared/components/fluent';
+import { FluentIcon, Button } from '../../shared/components/fluent';
 import { SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -149,11 +149,19 @@ export function CouncilStatusBanner({ onOpenDrafts }: Props) {
             />
           </button>
           {onOpenDrafts && (
-            <button type="button" className="wb-council-banner__btn" onClick={onOpenDrafts}>
+            <Button
+              appearance="transparent"
+              size="small"
+              type="button"
+              className="wb-council-banner__btn"
+              onClick={onOpenDrafts}
+            >
               {t('workbench.council.viewDrafts')}
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="wb-council-banner__btn wb-council-banner__btn--close"
             disabled={activeSessionRunning}
@@ -165,7 +173,7 @@ export function CouncilStatusBanner({ onOpenDrafts }: Props) {
           >
             {t('workbench.council.offShort')}
             <FluentIcon name="close" />
-          </button>
+          </Button>
         </div>
       </div>
 

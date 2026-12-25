@@ -10,7 +10,7 @@ import { useAgyBridgeStore } from '../../shared/store/agyBridgeStore';
 import { Button, FluentIcon } from '../../shared/components/fluent';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
 import { PROTOCOL_LABEL_KEYS } from './providerLabels';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Props = {
   protocol: CliProtocol;
@@ -102,25 +102,31 @@ export function CliConsentSection({ protocol, hideWhenUnconfigured = false, t }:
       header={t('settings.cliConsentTitle', { provider: t(PROTOCOL_LABEL_KEYS[protocol]) })}
       description={t('settings.cliConsentDisclosure')}
     >
-      <p role="status" data-consent-state={view?.state}>
+      <InlineNotice
+        intent="neutral"
+        compact
+        animated={false}
+        role="status"
+        data-consent-state={view?.state}
+      >
         {busy ? t('settings.cliConsentLoading') : view ? t(STATE_KEYS[view.state]) : null}
-      </p>
+      </InlineNotice>
       {error ? (
         <AlertBanner intent="error" role="alert">
-{t('settings.cliConsentFailed')}
-</AlertBanner>
+          {t('settings.cliConsentFailed')}
+        </AlertBanner>
       ) : null}
       {view?.state === 'conflict' ? (
         <AlertBanner intent="warning" role="alert">
-{t('settings.cliConsentConflictHint')}
-            {view.conflicts.length > 0 ? (
-              <ul>
-                {view.conflicts.map((conflict, index) => (
-                  <li key={`${index}:${conflict}`}>{conflict}</li>
-                ))}
-              </ul>
-            ) : null}
-</AlertBanner>
+          {t('settings.cliConsentConflictHint')}
+          {view.conflicts.length > 0 ? (
+            <ul>
+              {view.conflicts.map((conflict, index) => (
+                <li key={`${index}:${conflict}`}>{conflict}</li>
+              ))}
+            </ul>
+          ) : null}
+        </AlertBanner>
       ) : null}
       <div className="agy-bridge-actions">
         {view && view.state !== 'ok' && view.state !== 'conflict' ? (

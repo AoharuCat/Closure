@@ -16,7 +16,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useFirstOpenMount } from '../../shared/hooks/useDialogExitLifecycle';
 import type { AssetRecord, VisualAssetRecord, VisualStylePack } from '@closure/shared-contracts';
-import { Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field, FluentIcon, Input, Option, Select, Slider, Spinner, Tab, TabList, Tooltip } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  Dropdown,
+  Field,
+  FluentIcon,
+  Input,
+  Option,
+  Select,
+  Slider,
+  Spinner,
+  Tab,
+  TabList,
+  Tooltip,
+} from '../../shared/components/fluent';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import {
   PanelBody,
@@ -1585,8 +1605,8 @@ export function AssetsPanel() {
 
         {isSandboxShowcase && (
           <AlertBanner intent="info" data-testid="assets-sandbox-readonly-banner">
-{t('assets.sandboxReadonlyBanner')}
-</AlertBanner>
+            {t('assets.sandboxReadonlyBanner')}
+          </AlertBanner>
         )}
 
         <ContentTransition transitionKey={scope} className="asset-scope-stage">
@@ -1905,7 +1925,9 @@ export function AssetsPanel() {
                                     <span className="asset-panel-card-name">{asset.assetName}</span>
                                   </article>
                                 ) : (
-                                  <button
+                                  <Button
+                                    appearance="transparent"
+                                    size="small"
                                     key={asset.assetId}
                                     type="button"
                                     className={`asset-panel-card closure-card${selected?.assetId === asset.assetId ? ' is-selected' : ''}`}
@@ -1929,7 +1951,7 @@ export function AssetsPanel() {
                                           </Badge>
                                         )}
                                     </span>
-                                  </button>
+                                  </Button>
                                 ),
                               )}
                             </div>
@@ -1949,7 +1971,9 @@ export function AssetsPanel() {
                               {thumbFailedActions(row.asset, true)}
                             </article>
                           ) : (
-                            <button
+                            <Button
+                              appearance="transparent"
+                              size="small"
                               type="button"
                               className={`asset-panel-row closure-card${selected?.assetId === row.asset.assetId ? ' is-selected' : ''}`}
                               data-testid={`asset-row-${row.asset.assetId}`}
@@ -1963,7 +1987,7 @@ export function AssetsPanel() {
                               <span className="asset-panel-row-date">
                                 {new Date(row.asset.updatedAt).toLocaleDateString(resolvedLocale)}
                               </span>
-                            </button>
+                            </Button>
                           )}
                         </div>
                       );

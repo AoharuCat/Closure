@@ -14,6 +14,7 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { FieldError } from '../../shared/components/feedback';
 
 /**
  * 2A Layer 2: modal confirmation when leaving the writing page or switching chapters
@@ -75,14 +76,14 @@ export function StaleChapterLeaveDialog() {
               {t('writing.staleLeave.message', { title: visible?.chapterTitle ?? '' })}
             </p>
             {visible?.syncError ? (
-              <div
+              <FieldError
                 className="stale-leave-dialog__error"
                 role="alert"
                 data-testid="stale-leave-sync-error"
               >
                 <FluentIcon name="warning" width={14} height={14} />
                 <span>{visible.syncError}</span>
-              </div>
+              </FieldError>
             ) : null}
           </DialogContent>
           <DialogActions>

@@ -16,11 +16,11 @@ export function useManagedTick(
 
   useEffect(() => {
     if (!enabled || intervalMs <= 0 || typeof window === 'undefined') return;
-    let timer: ReturnType<typeof window.setInterval> | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
 
     const stop = () => {
       if (timer !== null) {
-        window.clearInterval(timer);
+        clearInterval(timer);
         timer = null;
       }
     };
@@ -28,7 +28,7 @@ export function useManagedTick(
       if (timer !== null) return;
       if (typeof document !== 'undefined' && document.hidden) return;
       // interval-guard-allow: shared visibility-aware UI clock
-      timer = window.setInterval(() => {
+      timer = setInterval(() => {
         onTickRef.current();
       }, intervalMs);
     };

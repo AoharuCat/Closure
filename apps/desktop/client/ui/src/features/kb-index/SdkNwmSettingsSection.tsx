@@ -33,6 +33,7 @@ import {
   resolveStoryVectorModelDisplay,
 } from './sdkNwmController';
 import './storyGraphSection.css';
+import { FieldError } from '../../shared/components/feedback';
 
 export interface SdkNwmSettingsSectionProps {
   projectId: string | null;
@@ -388,9 +389,13 @@ export function SdkNwmSettingsSection({ projectId, t }: SdkNwmSettingsSectionPro
           )}
 
           {commandError && (
-            <p className="kb-index-error" role="alert" data-sdk-nwm-command-error={commandError}>
+            <FieldError
+              className="kb-index-error"
+              role="alert"
+              data-sdk-nwm-command-error={commandError}
+            >
               {t(mapErrorCodeKey(commandError), { reason: commandError })}
-            </p>
+            </FieldError>
           )}
 
           {status && (
@@ -415,7 +420,7 @@ export function SdkNwmSettingsSection({ projectId, t }: SdkNwmSettingsSectionPro
               {projectId && status.enabled && (
                 <>
                   {projectRuntime?.errorCode && (
-                    <div className="story-graph-error-row" role="alert">
+                    <FieldError className="story-graph-error-row" role="alert">
                       <span
                         className="story-graph-error-text"
                         data-sdk-nwm-project-error={projectRuntime.errorCode}
@@ -435,7 +440,7 @@ export function SdkNwmSettingsSection({ projectId, t }: SdkNwmSettingsSectionPro
                       >
                         {t('storyGraph.retryEngineAction')}
                       </Button>
-                    </div>
+                    </FieldError>
                   )}
 
                   <div className="story-graph-footer" data-story-graph-project-footer>
@@ -541,13 +546,13 @@ export function SdkNwmSettingsSection({ projectId, t }: SdkNwmSettingsSectionPro
                   )}
 
                   {lastIndexResult && !lastIndexResult.ok && (
-                    <p
+                    <FieldError
                       className="kb-index-error"
                       role="alert"
                       data-sdk-nwm-index-result={lastIndexResult.errorCode}
                     >
                       {t(mapIndexErrorCodeKey(lastIndexResult.errorCode))}
-                    </p>
+                    </FieldError>
                   )}
                 </>
               )}

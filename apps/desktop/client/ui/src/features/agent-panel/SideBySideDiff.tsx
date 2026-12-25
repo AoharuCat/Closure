@@ -7,6 +7,7 @@ import type { PendingDiff } from '../../shared/store/agentSlice';
 import { diffLineWords } from '../../shared/diff/wordDiff';
 import type { TokenDiff } from '../../shared/diff/wordDiff';
 import { CardFluentIcon } from './fluentCardIcons';
+import { Button } from '../../shared/components/fluent';
 
 type DiffLine = {
   type: 'same' | 'add' | 'remove';
@@ -270,7 +271,9 @@ export function SideBySideDiff({
         <span className="diff-sbs-filename">{resolvedFileName}</span>
         <div className="diff-sbs-actions">
           {/* 视图切换（split ↔ unified），readonly 模式也可用。 */}
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="diff-sbs-btn diff-sbs-view-toggle"
             onClick={() => setViewMode((m) => (m === 'split' ? 'unified' : 'split'))}
@@ -280,29 +283,39 @@ export function SideBySideDiff({
             }
           >
             <CardFluentIcon name={viewMode === 'split' ? 'view_stream' : 'compare'} />
-          </button>
+          </Button>
           {!readonly && (
             <>
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="diff-sbs-btn diff-sbs-btn--accept"
                 onClick={handleAcceptAll}
               >
                 {t('agent.acceptAll')}
-              </button>
-              <button
+              </Button>
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="diff-sbs-btn diff-sbs-btn--reject"
                 onClick={handleRejectAll}
               >
                 {t('agent.rejectAll')}
-              </button>
+              </Button>
             </>
           )}
           {onClose && (
-            <button type="button" className="diff-sbs-btn" onClick={onClose}>
+            <Button
+              appearance="transparent"
+              size="small"
+              type="button"
+              className="diff-sbs-btn"
+              onClick={onClose}
+            >
               <CardFluentIcon name="close" />
-            </button>
+            </Button>
           )}
         </div>
       </div>

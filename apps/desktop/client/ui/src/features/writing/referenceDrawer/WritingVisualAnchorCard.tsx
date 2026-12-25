@@ -231,7 +231,9 @@ export function WritingVisualAnchorCard({
               </span>
               <div className="writing-ref-visual-thumbs">
                 {characterAnchors.map((item) => (
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     key={item.id}
                     type="button"
                     className="writing-ref-visual-tile"
@@ -260,7 +262,7 @@ export function WritingVisualAnchorCard({
                       </span>
                     )}
                     <span className="writing-ref-visual-tile__name">{item.name}</span>
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -281,7 +283,9 @@ export function WritingVisualAnchorCard({
                   {boundLocationAnchors.length > 0 && (
                     <div className="writing-ref-visual-locations">
                       {boundLocationAnchors.map((loc) => (
-                        <button
+                        <Button
+                          appearance="transparent"
+                          size="small"
                           key={loc.id}
                           type="button"
                           className="writing-ref-visual-loc-tile"
@@ -297,7 +301,7 @@ export function WritingVisualAnchorCard({
                             className="writing-ref-visual-loc-tile__img"
                           />
                           <span className="writing-ref-visual-loc-tile__name">{loc.name}</span>
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   )}
@@ -334,7 +338,9 @@ export function WritingVisualAnchorCard({
               data-testid="writing-ref-character-anchors"
             >
               {characterAnchors.map((item) => (
-                <button
+                <Button
+                  appearance="transparent"
+                  size="small"
                   key={item.id}
                   type="button"
                   className="writing-ref-visual-chip"
@@ -351,7 +357,7 @@ export function WritingVisualAnchorCard({
                 >
                   <FluentIcon name="people" width={12} height={12} />
                   <span>{item.name}</span>
-                </button>
+                </Button>
               ))}
             </div>
           )}
@@ -361,7 +367,9 @@ export function WritingVisualAnchorCard({
               data-testid="writing-ref-location-anchors"
             >
               {locationAnchors.map((loc) => (
-                <button
+                <Button
+                  appearance="transparent"
+                  size="small"
                   key={loc.id}
                   type="button"
                   className="writing-ref-visual-chip"
@@ -371,7 +379,7 @@ export function WritingVisualAnchorCard({
                 >
                   <FluentIcon name="pin" width={12} height={12} />
                   <span>{loc.name}</span>
-                </button>
+                </Button>
               ))}
             </div>
           )}

@@ -7,7 +7,16 @@ import type {
   VisualAssetRecord,
 } from '@closure/shared-contracts';
 import type { ImageStudioView } from '@closure/shared-contracts/contracts/image-studio';
-import { Badge, Button, Checkbox, Field, Input, Radio, RadioGroup, Select } from '../../../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  Radio,
+  RadioGroup,
+  Select,
+} from '../../../../shared/components/fluent';
 import { captureManuscriptExport } from '../../../../shared/api/manuscriptExport';
 import {
   isOptionalVisualToolVulkanBlocked,
@@ -47,7 +56,11 @@ import {
   toProjectRelativeVisualPath,
   triggerBlobDownload,
 } from './publishBundlePathUtils';
-import { getDesktopBridge, hasDesktopMethod } from '../../../../shared/api/callDesktop';
+import {
+  getDesktopBridge,
+  getDesktopNamespace,
+  hasDesktopMethod,
+} from '../../../../shared/api/callDesktop';
 import { AlertBanner } from '../../../../shared/components/feedback';
 
 export interface PublishBundleWorkspaceProps {
@@ -898,18 +911,18 @@ export function PublishBundleWorkspace({
 
         {preflightError && (
           <AlertBanner intent="error" data-testid="vs-publish-preflight-error">
-{preflightError}
-</AlertBanner>
+            {preflightError}
+          </AlertBanner>
         )}
         {errorNotice && (
           <AlertBanner intent="error" data-testid="vs-publish-error-notice">
-{errorNotice}
-</AlertBanner>
+            {errorNotice}
+          </AlertBanner>
         )}
         {resultNotice && (
           <AlertBanner intent="success" data-testid="vs-publish-result-notice">
-{resultNotice}
-</AlertBanner>
+            {resultNotice}
+          </AlertBanner>
         )}
 
         <div className="vs-split-grid vs-split-grid--equal">

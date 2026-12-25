@@ -617,31 +617,21 @@ export function LocalDecisionResourceSection({
   const alertSlot = hasAlerts ? (
     <>
       {feedback ? (
-        <AlertBanner intent={feedback.intent} role="status" className="provider-message">
-<MessageBarBody>{feedback.text}</MessageBarBody>
-          <MessageBarActions
-            containerAction={
-              <Button
-                type="button"
-                appearance="transparent"
-                size="small"
-                icon={<FluentIcon name="close" />}
-                aria-label={t('settings.dismiss')}
-                onClick={() => setFeedback(null)}
-              />
-            }
-          />
-</AlertBanner>
+        <AlertBanner
+          intent={feedback.intent}
+          role="status"
+          className="provider-message"
+          onDismiss={() => setFeedback(null)}
+          dismissLabel={t('settings.dismiss')}
+        >
+          {feedback.text}
+        </AlertBanner>
       ) : null}
       {showStateErrorAlert ? (
-        <AlertBanner intent="error">
-{formatLocalDecisionError(t, status.error)}
-</AlertBanner>
+        <AlertBanner intent="error">{formatLocalDecisionError(t, status.error)}</AlertBanner>
       ) : null}
       {showCorruptedEngineAlert ? (
-        <AlertBanner intent="warning">
-{t('localDecision.engineCorruptedHint')}
-</AlertBanner>
+        <AlertBanner intent="warning">{t('localDecision.engineCorruptedHint')}</AlertBanner>
       ) : null}
     </>
   ) : null;

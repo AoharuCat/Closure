@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Divider, Field, FluentIcon, Input, Tab, TabList, Textarea } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Divider,
+  Field,
+  FluentIcon,
+  Input,
+  Tab,
+  TabList,
+  Textarea,
+} from '../../shared/components/fluent';
 import {
   AppDrawer,
   EmptyState,
@@ -405,22 +415,22 @@ export function StyleLearningDrawer({
     >
       <div className="cc-stack">
         {!readiness.textModel.ready && (
-          <AlertBanner intent="info">
-<MessageBarBody>{t('cocreation.style.modelStandbyHint')}</MessageBarBody>
-            <Button
-              size="small"
-              appearance="transparent"
-              onClick={() => openSettingsSection('model')}
-            >
-              {t('cocreation.common.openModelSettings')}
-            </Button>
-</AlertBanner>
+          <AlertBanner
+            intent="info"
+            action={{
+              label: t('cocreation.common.openModelSettings'),
+              appearance: 'transparent',
+              onClick: () => openSettingsSection('model'),
+            }}
+          >
+            {t('cocreation.style.modelStandbyHint')}
+          </AlertBanner>
         )}
 
         {error && (
           <AlertBanner intent="error" role="alert">
-{error}
-</AlertBanner>
+            {error}
+          </AlertBanner>
         )}
 
         {!bridgeReady || !projectPath ? (

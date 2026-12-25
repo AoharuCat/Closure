@@ -65,6 +65,7 @@ import {
   type WikiSiteDraft,
 } from './researchSettingsUtils';
 import './research-settings.css';
+import { FieldError } from '../../shared/components/feedback';
 
 type Props = {
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -660,9 +661,9 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
   if (loadFailed) {
     return (
       <div className="settings-page research-settings-page">
-        <p className="research-hint" role="alert">
+        <FieldError className="research-hint" role="alert">
           {t('researchSettings.loadFailed')}
-        </p>
+        </FieldError>
         <Button disabled={reading} onClick={() => void reloadSaved()}>
           {t('researchSettings.reloadSaved')}
         </Button>
@@ -780,9 +781,9 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
       {notice || !loaded.docParserV2 ? (
         <div className="research-banner-row">
           {notice ? (
-            <p className="research-block-desc" role="alert">
+            <FieldError className="research-block-desc" role="alert">
               {t(notice)}
-            </p>
+            </FieldError>
           ) : (
             <span />
           )}
@@ -1090,9 +1091,9 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
                 )}
 
                 {browserStatus.errorMessage ? (
-                  <span className="research-inline-warn" role="alert">
+                  <FieldError className="research-inline-warn" role="alert">
                     {browserStatus.errorMessage}
-                  </span>
+                  </FieldError>
                 ) : null}
               </div>
 
@@ -1401,9 +1402,13 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
                         {t('searchBoostXSettings.importHint')}
                       </span>
                       {grokJsonInvalid ? (
-                        <span id={xSessionErrorId} role="alert" className="research-inline-warn">
+                        <FieldError
+                          id={xSessionErrorId}
+                          role="alert"
+                          className="research-inline-warn"
+                        >
                           {t('searchBoostXSettings.invalidSessionJson')}
-                        </span>
+                        </FieldError>
                       ) : null}
                     </>
                   )}

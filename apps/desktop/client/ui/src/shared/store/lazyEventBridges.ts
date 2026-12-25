@@ -41,7 +41,7 @@ export function ensureLazyDeepInquiryEventBridge(): void {
     activeBridgeUnsub = null;
   }
   activeBoundBridge = currentBridge;
-  if (!currentBridge) return;
+  if (!currentBridge || typeof currentBridge.onEvent !== 'function') return;
   activeBridgeUnsub = currentBridge.onEvent((ev: DeepInquiryStreamEvent) => {
     if (deepInquiryBridgeReady) return;
     pendingEvents.push(ev);

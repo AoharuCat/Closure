@@ -4,7 +4,20 @@ import type {
   DeleteImpactReport,
   ExecuteChapterRollbackResult,
 } from '@closure/shared-contracts';
-import { Badge, Button, Checkbox, DangerButton, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, FluentIcon, Spinner } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  DangerButton,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  FluentIcon,
+  Spinner,
+} from '../../shared/components/fluent';
 import {
   executeSafeDelete,
   previewDeleteImpact,
@@ -25,7 +38,7 @@ import {
   formatVisualBacklinkRefText,
 } from './safeDeleteI18n';
 import './safeDelete.css';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 export { buildSafeDeleteTopSummary, formatVisualBacklinkRefText };
 export type BlastBucketKey =
   'visual_assets' | 'scenes' | 'outlines' | 'promises' | 'atlas' | 'graph' | 'derived';
@@ -575,30 +588,44 @@ export function SafeDeleteModal() {
             </div>
 
             {loading && (
-              <div role="status" className="safe-delete-loading">
+              <InlineNotice
+                intent="neutral"
+                compact
+                animated={false}
+                role="status"
+                className="safe-delete-loading"
+              >
                 <Spinner size="tiny" />
                 <span>{t('overviewSetup.safeDelete_loadingImpact')}</span>
-              </div>
+              </InlineNotice>
             )}
 
             {errorText && (
               <AlertBanner intent="error" role="alert" data-testid="safe-delete-error-banner">
-{errorText}
-</AlertBanner>
+                {errorText}
+              </AlertBanner>
             )}
 
             {/* Recommended Soft Action */}
             {report?.recommendedSoftAction && (
-              <AlertBanner intent="info" data-testid="safe-delete-soft-recommendation" title={<>{t('overviewSetup.safeDelete_softActionTitle')}</>}>
-{formatRecommendedSoftAction(report.recommendedSoftAction, t)}
-</AlertBanner>
+              <AlertBanner
+                intent="info"
+                data-testid="safe-delete-soft-recommendation"
+                title={<>{t('overviewSetup.safeDelete_softActionTitle')}</>}
+              >
+                {formatRecommendedSoftAction(report.recommendedSoftAction, t)}
+              </AlertBanner>
             )}
 
             {/* Lock / Block Warning */}
             {report?.blockedReason && (
-              <AlertBanner intent="warning" data-testid="safe-delete-blocked-warning" title={<>{blockedWarningTitle}</>}>
-{report.blockedReason}
-</AlertBanner>
+              <AlertBanner
+                intent="warning"
+                data-testid="safe-delete-blocked-warning"
+                title={<>{blockedWarningTitle}</>}
+              >
+                {report.blockedReason}
+              </AlertBanner>
             )}
 
             {/* Wave 9B 7th Bucket Visual Asset 2-Policy Selector */}
@@ -655,8 +682,8 @@ export function SafeDeleteModal() {
                 </div>
               ) : (
                 <AlertBanner intent="info" data-testid="visual-asset-unused-notice">
-{t('safeDelete.visualPolicyUnusedNotice')}
-</AlertBanner>
+                  {t('safeDelete.visualPolicyUnusedNotice')}
+                </AlertBanner>
               ))}
 
             {/* Intermediate Chapter 2-Policy Selector */}
@@ -945,14 +972,17 @@ export function SafeDeleteModal() {
                     />
                   )}
                   {disabledReasonText && (
-                    <p
+                    <InlineNotice
+                      intent="neutral"
+                      compact
+                      animated={false}
                       className="safe-delete-disabled-hint"
                       role="status"
                       data-testid="safe-delete-disabled-hint"
                     >
                       <FluentIcon name="warning" />
                       <span>{disabledReasonText}</span>
-                    </p>
+                    </InlineNotice>
                   )}
                 </div>
               )}

@@ -16,6 +16,7 @@ import type {
 } from '../../../shared/api/atlasEcosystem';
 import type { ChapterAlignedReferenceResult } from './useChapterAlignedReference';
 import { getDesktopNamespace } from '../../../shared/api/callDesktop';
+import { InlineNotice } from '../../../shared/components/feedback';
 
 export interface SpatialMiniRadarCardProps {
   chapterId?: string;
@@ -498,7 +499,13 @@ export function SpatialMiniRadarCard({
                 {t('writingReferenceDrawer.spatialRadar.nearbyCharactersTitle')}
               </h5>
               {relevantAlerts.length > 0 && (
-                <div className="writing-spatial-radar__alerts" role="status">
+                <InlineNotice
+                  intent="neutral"
+                  compact
+                  animated={false}
+                  className="writing-spatial-radar__alerts"
+                  role="status"
+                >
                   {relevantAlerts.slice(0, 2).map((alert) => (
                     <p key={alert.id} className="writing-spatial-radar__alert-line">
                       <WarningRegular
@@ -511,7 +518,7 @@ export function SpatialMiniRadarCard({
                       </span>
                     </p>
                   ))}
-                </div>
+                </InlineNotice>
               )}
               {hereCharacters.length === 0 && oneHopCharacters.length === 0 ? (
                 <p className="writing-ref-card-empty">

@@ -86,7 +86,9 @@ export const ComposerContextRing = memo(function ComposerContextRing({
       trapFocus={false}
     >
       <PopoverTrigger disableButtonEnhancement>
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className={`agent-context-usage composer-context-ring${isRedline ? ' is-redline' : ''}${isWarning ? ' is-warning' : ''}`}
           title={tokenSummary}
@@ -129,7 +131,7 @@ export const ComposerContextRing = memo(function ComposerContextRing({
             suffix="%"
             className="agent-context-usage-text composer-context-ring-pct"
           />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverSurface className="composer-context-popover">
         <div className="composer-context-popover-head">

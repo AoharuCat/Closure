@@ -53,6 +53,7 @@ import {
   type DraftApplyTargetKind,
 } from './workbenchDraftApply';
 import './workbench.css';
+import { FieldError } from '../../shared/components/feedback';
 
 type DraftContent = Omit<
   WorkbenchDraft,
@@ -704,14 +705,16 @@ export function WorkbenchDraftPanel({
   useEffect(() => {
     if (hidden || !projectPath) return;
     let cancelled = false;
-    const desktop = getDesktopBridge() as unknown as {
-      agent?: {
-        listAgentSessions?: (
-          path: string,
-          opts?: { includeAllRoles?: boolean },
-        ) => Promise<Array<{ id: string; title?: string; updatedAt?: string | number }>>;
-      };
-    } | undefined;
+    const desktop = getDesktopBridge() as unknown as
+      | {
+          agent?: {
+            listAgentSessions?: (
+              path: string,
+              opts?: { includeAllRoles?: boolean },
+            ) => Promise<Array<{ id: string; title?: string; updatedAt?: string | number }>>;
+          };
+        }
+      | undefined;
     if (typeof desktop?.agent?.listAgentSessions === 'function') {
       void desktop.agent
         .listAgentSessions(projectPath, { includeAllRoles: true })
@@ -1250,7 +1253,9 @@ export function WorkbenchDraftPanel({
                           key={item.key}
                           className={`wb-draft-card-item${selected === item.key ? ' is-active' : ''}`}
                         >
-                          <button
+                          <Button
+                            appearance="transparent"
+                            size="small"
                             type="button"
                             aria-label={item.title || t('workbench.drafts.untitled')}
                             className={`wb-draft-card${selected === item.key ? ' is-active' : ''}`}
@@ -1286,8 +1291,10 @@ export function WorkbenchDraftPanel({
                                 </span>
                               )}
                             </div>
-                          </button>
-                          <button
+                          </Button>
+                          <Button
+                            appearance="transparent"
+                            size="small"
                             type="button"
                             className="wb-draft-card__delete"
                             aria-label={`${t('workbench.drafts.delete')}: ${item.title || t('workbench.drafts.untitled')}`}
@@ -1299,7 +1306,7 @@ export function WorkbenchDraftPanel({
                             }}
                           >
                             <AgentFluentIcon name="delete" />
-                          </button>
+                          </Button>
                         </div>
                       ))
                     ) : (
@@ -1324,7 +1331,9 @@ export function WorkbenchDraftPanel({
                           key={item.key}
                           className={`wb-draft-card-item${selected === item.key ? ' is-active' : ''}`}
                         >
-                          <button
+                          <Button
+                            appearance="transparent"
+                            size="small"
                             type="button"
                             aria-label={item.title || t('workbench.drafts.untitled')}
                             className={`wb-draft-card wb-draft-card--other${selected === item.key ? ' is-active' : ''}`}
@@ -1372,7 +1381,7 @@ export function WorkbenchDraftPanel({
                                 </span>
                               )}
                             </div>
-                          </button>
+                          </Button>
                         </div>
                       ))}
                     </div>
@@ -1824,9 +1833,9 @@ export function WorkbenchDraftPanel({
                   </>
                 )}
                 {applyError && (
-                  <p className="wb-draft-apply-dialog__error" role="alert">
+                  <FieldError className="wb-draft-apply-dialog__error" role="alert">
                     {applyError}
-                  </p>
+                  </FieldError>
                 )}
               </div>
             </DialogContent>

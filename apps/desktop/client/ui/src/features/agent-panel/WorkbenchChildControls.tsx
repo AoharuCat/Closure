@@ -8,6 +8,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { useWorkbenchMessages, type WorkbenchOutgoingMessage } from './useWorkbenchMessages';
 import { WorkbenchMessageReceipts } from './WorkbenchMessageReceipts';
 import { useWorkbenchChildRound } from './useWorkbenchChildRound';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 
 type ComposerIntent = {
   revision: number;
@@ -333,9 +334,13 @@ export function WorkbenchChildControls({
             ))}
         </div>
       )}
-      {round.failed && <p role="alert">{t('workbench.messages.roundFailed')}</p>}
-      {stopReceipt && <p role="status">{t(`workbench.messages.stop.${stopReceipt.status}`)}</p>}
-      {stopError && <p role="alert">{t('workbench.messages.stopFailed')}</p>}
+      {round.failed && <FieldError role="alert">{t('workbench.messages.roundFailed')}</FieldError>}
+      {stopReceipt && (
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {t(`workbench.messages.stop.${stopReceipt.status}`)}
+        </InlineNotice>
+      )}
+      {stopError && <FieldError role="alert">{t('workbench.messages.stopFailed')}</FieldError>}
     </div>
   );
 }

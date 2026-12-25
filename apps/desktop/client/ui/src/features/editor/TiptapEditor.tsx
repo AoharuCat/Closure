@@ -83,6 +83,7 @@ import {
 } from './tiptapSerializationScheduler';
 import './inlineAiPreview.css';
 import { hasDesktopMethod } from '../../shared/api/callDesktop';
+import { FieldError } from '../../shared/components/feedback';
 
 export type TiptapEditorFormat = 'html' | 'markdown';
 
@@ -1513,8 +1514,7 @@ export function TiptapEditor({
     }
 
     const hasGenerateBridge =
-      typeof window !== 'undefined' &&
-      hasDesktopMethod('models', 'generateText');
+      typeof window !== 'undefined' && hasDesktopMethod('models', 'generateText');
     if (!hasGenerateBridge) {
       if (onSelectionAction) {
         onSelectionAction(mode, buildSelectionInfoFromInlineRequest(request));
@@ -2155,9 +2155,9 @@ export function TiptapEditor({
           )}
 
           {inlinePreview.status === 'error' && (
-            <p className="inline-ai-preview-error" role="alert">
+            <FieldError className="inline-ai-preview-error" role="alert">
               {inlinePreview.errorMessage}
-            </p>
+            </FieldError>
           )}
 
           {inlinePreview.status === 'ready' && inlinePreview.generatedText && (

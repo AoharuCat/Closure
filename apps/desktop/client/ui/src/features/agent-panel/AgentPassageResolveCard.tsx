@@ -3,6 +3,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { CardFluentIcon } from './fluentCardIcons';
+import { Button } from '../../shared/components/fluent';
 
 /**
  * Candidate-location confirm card for a passage rewrite that could not be
@@ -44,26 +45,30 @@ export function AgentPassageResolveCard() {
           {resolve.candidates.map((c, i) => (
             <li key={`${c.from}-${c.to}-${i}`} className="agent-passage-resolve-item">
               <span className="agent-passage-resolve-excerpt">{c.excerpt}</span>
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="agent-passage-resolve-btn"
                 onClick={() => resolvePassageAt(sessionId, resolve.diffId, i)}
               >
                 {t('agent.useThisLocation')}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
       )}
 
       <div className="agent-passage-resolve-actions">
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className="agent-passage-resolve-cancel"
           onClick={() => cancelPassageResolve(sessionId)}
         >
           {t('agent.cancel')}
-        </button>
+        </Button>
       </div>
     </div>
   );

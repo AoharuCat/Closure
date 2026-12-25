@@ -20,7 +20,7 @@ import {
   Select,
 } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
-import { InlineNotice } from '../../shared/components/feedback';
+import { InlineNotice, FieldError } from '../../shared/components/feedback';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
 import {
   applyTaskPreset,
@@ -248,9 +248,9 @@ export function RolesPresetCard({
         </InlineNotice>
       ) : null}
       {error ? (
-        <p className="model-task-slot-meta is-invalid" role="alert">
+        <FieldError className="model-task-slot-meta is-invalid" role="alert">
           {error}
-        </p>
+        </FieldError>
       ) : null}
       {violations.length > 0 ? (
         <ul className="model-task-slot-meta is-invalid">

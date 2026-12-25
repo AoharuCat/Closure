@@ -90,13 +90,11 @@ export function PanelError({
   const t = usePanelI18n();
   return (
     <div {...rest} className={cx('closure-panel-error', className)}>
-      <AlertBanner intent="error">
-<MessageBarBody>
-          <MessageBarTitle>{title ?? t('panel.errorTitle')}</MessageBarTitle>
-          {message}
-        </MessageBarBody>
-        {onRetry && (
-          <MessageBarActions>
+      <AlertBanner
+        intent="error"
+        title={title ?? t('panel.errorTitle')}
+        extraActions={
+          onRetry ? (
             <Button
               size="small"
               icon={<FluentIcon name="refresh" />}
@@ -105,9 +103,11 @@ export function PanelError({
             >
               {retryLabel ?? t('panel.retry')}
             </Button>
-          </MessageBarActions>
-        )}
-</AlertBanner>
+          ) : undefined
+        }
+      >
+        {message}
+      </AlertBanner>
     </div>
   );
 }

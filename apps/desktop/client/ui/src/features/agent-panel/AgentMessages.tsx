@@ -898,7 +898,10 @@ export function AgentMessages({
             <ManuscriptOriginContext.Provider key={block.key} value={manuscriptSessionId}>
               <div className="agent-turn" data-index={bi} ref={measureRef}>
                 {turnActive && block.steps.length === 0 ? (
-                  <div
+                  <InlineNotice
+                    intent="neutral"
+                    compact
+                    animated={false}
                     className="agent-turn-thinking-row closure-agent-thinking"
                     role="status"
                     aria-label={t('agent.generating')}
@@ -908,7 +911,7 @@ export function AgentMessages({
                       active={sessionActive}
                       t={t}
                     />
-                  </div>
+                  </InlineNotice>
                 ) : null}
                 <AssistantTurnTrace
                   steps={block.steps}
@@ -972,13 +975,16 @@ export function AgentMessages({
         }}
       />
       {showPendingTurnThinkingRow && (
-        <div
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
           className="agent-turn-thinking-row closure-agent-thinking"
           role="status"
           aria-label={t('agent.generating')}
         >
           <AgentRunPhaseIndicator sessionId={agentSessionId} active={sessionActive} t={t} />
-        </div>
+        </InlineNotice>
       )}
       {chainRun.run && (
         <ChainRunCard
@@ -1062,11 +1068,17 @@ export function AgentMessages({
         </div>
       )}
       {Boolean(activeEnhancedModelName) && (
-        <div className="agent-current-model-chip" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-current-model-chip"
+          role="status"
+        >
           <AgentFluentIcon name="neurology" />
           <span className="agent-current-model-label">{t('agent.currentModel')}</span>
           <span className="agent-current-model-value">{activeEnhancedModelName}</span>
-        </div>
+        </InlineNotice>
       )}
       {activeModelRetry && !error && <ModelRetryNoticeStrip retry={activeModelRetry} t={t} />}
       <AgentAttentionRail
@@ -1167,14 +1179,16 @@ export function AgentMessages({
         t={t}
       />
       {showNewContentHint && (
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className="agent-new-content-pill"
           onClick={handleNewContentHintClick}
         >
           <AgentFluentIcon name="expand_more" />
           <span>{t('agent.newContentHint')}</span>
-        </button>
+        </Button>
       )}
       <div ref={bottomRef} />
     </div>

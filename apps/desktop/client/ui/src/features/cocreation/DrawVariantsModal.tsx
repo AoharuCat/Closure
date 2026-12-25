@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Field, FluentIcon, Input, Select, Textarea } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Field,
+  FluentIcon,
+  Input,
+  Select,
+  Textarea,
+} from '../../shared/components/fluent';
 import {
   AppDialog,
   EmptyState,
@@ -303,7 +311,9 @@ export function DrawVariantsModal({
     abortControllerRef.current = null;
     contextEpochRef.current += 1;
     setRunning(false);
-    const agentApi = getDesktopNamespace('agent');
+    const agentApi = getDesktopNamespace('agent') as
+      | { cancelDrawVariants?: (input: { projectPath: string }) => Promise<unknown> }
+      | undefined;
     if (projectPath && typeof agentApi?.cancelDrawVariants === 'function') {
       void agentApi.cancelDrawVariants({ projectPath }).catch(() => {});
     }
@@ -664,8 +674,8 @@ export function DrawVariantsModal({
       <div className="cc-stack">
         {error && (
           <AlertBanner intent="error" role="alert">
-{error}
-</AlertBanner>
+            {error}
+          </AlertBanner>
         )}
         {!bridgeReady || !projectPath ? (
           <EmptyState
@@ -758,18 +768,18 @@ export function DrawVariantsModal({
                     </Select>
                   ) : (
                     <AlertBanner intent="warning" data-testid="draw-no-target-banner">
-{isOpeningMode
-                          ? t('cocreation.draw.arena.autoCreateCh1Hint')
-                          : t('cocreation.draw.noTargetChapterHint')}
-</AlertBanner>
+                      {isOpeningMode
+                        ? t('cocreation.draw.arena.autoCreateCh1Hint')
+                        : t('cocreation.draw.noTargetChapterHint')}
+                    </AlertBanner>
                   )}
                 </Field>
               )}
 
               {needsChapterPicker && novelChapters.length > 0 && !hasAdoptTarget && (
                 <AlertBanner intent="warning" data-testid="draw-no-target-banner">
-{t('cocreation.draw.noTargetChapterHint')}
-</AlertBanner>
+                  {t('cocreation.draw.noTargetChapterHint')}
+                </AlertBanner>
               )}
 
               <Field label={t('cocreation.draw.basePromptLabel')} required>
@@ -865,9 +875,7 @@ export function DrawVariantsModal({
                 onToggleHybridPick={handleToggleHybridPick}
                 onAdoptVariant={(variantId, label) => void handleSelectWinner(variantId, label)}
                 renderVariantError={(message) => (
-                  <AlertBanner intent="error">
-{message}
-</AlertBanner>
+                  <AlertBanner intent="error">{message}</AlertBanner>
                 )}
                 t={t}
               />

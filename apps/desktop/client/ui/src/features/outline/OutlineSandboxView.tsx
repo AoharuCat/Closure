@@ -1295,7 +1295,9 @@ function SandboxEpisodeRow({
 
       <span className="outline-ep-id">E{(episode.index ?? 0) + 1}</span>
 
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         type="button"
         disabled={locked}
         data-testid={`sandbox-ep-beat-${episode.id}`}
@@ -1306,7 +1308,7 @@ function SandboxEpisodeRow({
         onClick={onCycleBeat}
       >
         {beatShort}
-      </button>
+      </Button>
 
       <input
         type="text"

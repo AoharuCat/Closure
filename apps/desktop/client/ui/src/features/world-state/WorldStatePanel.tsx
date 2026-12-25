@@ -23,7 +23,7 @@ import { useSettingStore } from '../../shared/store/settingStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import type { WorldMapFocusTarget } from '../../shared/store/panelsSlice';
 import { Button, FluentIcon, Input, Tab, TabList, Tooltip } from '../../shared/components/fluent';
-import { StatusIndicator, AlertBanner } from '../../shared/components/feedback';
+import { StatusIndicator, AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import {
   PanelEmpty,
   PanelHeader,
@@ -1283,9 +1283,13 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
       </div>
 
       {isSandboxShowcase && (
-        <AlertBanner intent="info" className="world-error-strip" data-testid="world-state-sandbox-readonly-banner">
-{t('worldState.sandboxReadonlyBanner')}
-</AlertBanner>
+        <AlertBanner
+          intent="info"
+          className="world-error-strip"
+          data-testid="world-state-sandbox-readonly-banner"
+        >
+          {t('worldState.sandboxReadonlyBanner')}
+        </AlertBanner>
       )}
 
       <ContentTransition transitionKey={activeMode} className="world-mode-transition">
@@ -1317,9 +1321,16 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
         ) : activeMode === 'undercurrent' ? (
           <>
             {worldSimTickRunning && (
-              <div className="world-live-bar" role="status" data-world-sim-live-bar="true">
+              <InlineNotice
+                intent="neutral"
+                compact
+                animated={false}
+                className="world-live-bar"
+                role="status"
+                data-world-sim-live-bar="true"
+              >
                 <StatusIndicator status="running" label={t('worldState.sim.runningStatusBar')} />
-              </div>
+              </InlineNotice>
             )}
             <WorldUndercurrentView
               dashboard={worldSimDashboard}
@@ -1465,9 +1476,15 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
             )}
 
             {worldOverview?.extracting && (
-              <div className="world-live-bar" role="status">
+              <InlineNotice
+                intent="neutral"
+                compact
+                animated={false}
+                className="world-live-bar"
+                role="status"
+              >
                 <StatusIndicator status="running" label={t('worldState.extracting')} />
-              </div>
+              </InlineNotice>
             )}
 
             <ContentTransition

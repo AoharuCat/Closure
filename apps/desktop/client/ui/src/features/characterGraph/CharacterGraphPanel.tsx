@@ -30,7 +30,20 @@ import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
 import { useToastStore } from '../../shared/store/toastStore';
 
 const GRAPH_LAYOUT_AUTOSAVE_DEBOUNCE_MS = 1200;
-import { Button, Field, FluentIcon, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select, Tab, TabList } from '../../shared/components/fluent';
+import {
+  Button,
+  Field,
+  FluentIcon,
+  Input,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  Select,
+  Tab,
+  TabList,
+} from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelEmpty,
@@ -90,7 +103,7 @@ import type {
   GraphNavigationPort,
   GraphTranslator,
 } from './uiTypes';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 const GraphCanvas = lazy(() => import('./GraphCanvas').then((m) => ({ default: m.GraphCanvas })));
 
@@ -1587,43 +1600,45 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
       {props.workspaceNotices}
       {posterNotice && (
         <AlertBanner intent="info" data-testid="character-poster-notice">
-{posterNotice}
-</AlertBanner>
+          {posterNotice}
+        </AlertBanner>
       )}
-      {notice && (
-        <AlertBanner intent="info">
-{t(notice)}
-</AlertBanner>
-      )}
+      {notice && <AlertBanner intent="info">{t(notice)}</AlertBanner>}
       {commands && <GraphRecovery commands={commands} projectId={context.projectId} t={t} />}
       {(!props.draftsAvailable || Object.keys(props.drafts).length >= MAX_EDGE_DRAFTS) && (
         <AlertBanner intent="warning">
-{t('draftCapacity')}
-            <Button size="small" onClick={props.onDiscardDrafts}>
-              {t('discardRetainedDrafts')}
-            </Button>
-</AlertBanner>
+          {t('draftCapacity')}
+          <Button size="small" onClick={props.onDiscardDrafts}>
+            {t('discardRetainedDrafts')}
+          </Button>
+        </AlertBanner>
       )}
       {props.localLayout.issue && (
-        <p className="closure-character-graph__status" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="closure-character-graph__status"
+          role="status"
+        >
           {t(props.localLayout.issue)}
-        </p>
+        </InlineNotice>
       )}
       {props.localLayout.needsRebase && (
         <AlertBanner intent="warning">
-{t(props.onRefreshLayout ? 'layoutRebaseRequired' : 'layoutReadUnavailable')}
-            {props.onRefreshLayout && (
-              <Button
-                size="small"
-                disabled={props.layoutRefreshing || layoutUnresolved}
-                onClick={() => {
-                  void props.onRebaseLayout();
-                }}
-              >
-                {t('layoutRefresh')}
-              </Button>
-            )}
-</AlertBanner>
+          {t(props.onRefreshLayout ? 'layoutRebaseRequired' : 'layoutReadUnavailable')}
+          {props.onRefreshLayout && (
+            <Button
+              size="small"
+              disabled={props.layoutRefreshing || layoutUnresolved}
+              onClick={() => {
+                void props.onRebaseLayout();
+              }}
+            >
+              {t('layoutRefresh')}
+            </Button>
+          )}
+        </AlertBanner>
       )}
       {(
         dualActive

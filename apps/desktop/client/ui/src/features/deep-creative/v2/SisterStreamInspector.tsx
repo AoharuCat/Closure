@@ -292,7 +292,10 @@ function SingleCardPane({
       )}
 
       {isRetrying && (
-        <div
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
           className="di-card-retry-banner"
           role="status"
           aria-live="polite"
@@ -304,11 +307,11 @@ function SingleCardPane({
               ? formatModelRetryStatusMessage(card.retryState, retryRemainingSeconds, t)
               : t('agent.modelRetry.retryingGeneric')}
           </span>
-        </div>
+        </InlineNotice>
       )}
 
       {isError && friendlyErrorText && (
-        <div className="di-card-error-box" role="alert" data-testid="di-card-error-box">
+        <FieldError className="di-card-error-box" role="alert" data-testid="di-card-error-box">
           <FluentIcon name="warning" />
           <div style={DI_CARD_ERROR_BODY_STYLE}>
             <span style={DI_WRAP_TEXT_STYLE}>{friendlyErrorText}</span>
@@ -335,7 +338,7 @@ function SingleCardPane({
               </div>
             )}
           </div>
-        </div>
+        </FieldError>
       )}
       {retryCardError && (
         <FieldError data-testid="di-retry-card-error">{retryCardError}</FieldError>
@@ -382,13 +385,13 @@ function SingleCardPane({
       {isSteerable ? (
         <div className="di-sister-pane__steer" data-testid="di-sister-steer-box">
           {steerRejectedNotice && (
-            <div
+            <FieldError
               className="di-steer-disabled-notice"
               role="alert"
               data-testid="di-sister-steer-rejected"
             >
               {steerRejectedNotice}
-            </div>
+            </FieldError>
           )}
           <Composer
             value={steerText}
@@ -552,14 +555,17 @@ export function SisterStreamInspector(props: SisterStreamInspectorProps) {
   return (
     <section className="di-sisters-section" data-testid="di-sister-inspector">
       {isNodeFallback && (
-        <div
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
           className="di-sisters-fallback-notice"
           role="status"
           data-testid="di-sisters-fallback-notice"
         >
           <FluentIcon name="info" />
           <span>{t('deepCreative.v2.sisters.nodeNoCardsFallback')}</span>
-        </div>
+        </InlineNotice>
       )}
       <div className="di-sisters-toolbar" ref={tabToolbarRef}>
         <TabList

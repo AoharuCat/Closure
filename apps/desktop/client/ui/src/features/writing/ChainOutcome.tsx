@@ -25,6 +25,7 @@ import {
   humanizeOutcomeErrorLine,
   isAuthorityRevokedErrorLine,
 } from './chainOutcomeProjection';
+import { FieldError } from '../../shared/components/feedback';
 
 /** Writing chain terminal outcome zone (completed / error / aborted) + pending candidate slot. */
 
@@ -233,7 +234,9 @@ export function ChainOutcome({
                 <span className="writing-disk-name">{rows.prose.path}</span>
                 <span className="writing-disk-grow" />
                 {proseChapter ? (
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     type="button"
                     className="writing-disk-link"
                     onClick={() => {
@@ -241,7 +244,7 @@ export function ChainOutcome({
                     }}
                   >
                     {t('writing.outcome.openProse')}
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             ) : null}
@@ -260,7 +263,9 @@ export function ChainOutcome({
                       : 'writing.outcome.unitItems',
                   )}
                   {row.metric === 'worldEvents' ? (
-                    <button
+                    <Button
+                      appearance="transparent"
+                      size="small"
                       type="button"
                       className="writing-disk-link"
                       onClick={() => {
@@ -268,7 +273,7 @@ export function ChainOutcome({
                       }}
                     >
                       {t('writing.outcome.openWorld')}
-                    </button>
+                    </Button>
                   ) : null}
                 </span>
               </li>
@@ -301,7 +306,9 @@ export function ChainOutcome({
                   {row.line}
                 </span>
                 {row.metric === 'storySync' ? (
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     type="button"
                     className="writing-disk-link"
                     onClick={() => {
@@ -309,7 +316,7 @@ export function ChainOutcome({
                     }}
                   >
                     {t('writing.outcome.openChat')}
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             ))}
@@ -357,14 +364,16 @@ export function ChainOutcome({
             : t('writing.outcome.retryHint')}
         </p>
         {resumeError?.message ? (
-          <p className="writing-outcome-hint" role="alert">
+          <FieldError className="writing-outcome-hint" role="alert">
             {renderAgentErrorMessage(resumeError.message, t)}
-          </p>
+          </FieldError>
         ) : null}
         <div className="writing-outcome-actions">
           {canContinueFromCheckpoint && (
             <>
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="writing-final-btn writing-final-btn--primary"
                 disabled={resumeBusy}
@@ -378,8 +387,10 @@ export function ChainOutcome({
                   : completedStepCount > 0
                     ? t('writing.outcome.continueFromStep', { step: nextStepIndex })
                     : t('writing.outcome.continueChapter')}
-              </button>
-              <button
+              </Button>
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="writing-final-btn"
                 disabled={resumeBusy}
@@ -388,7 +399,7 @@ export function ChainOutcome({
                 }}
               >
                 {t('writing.outcome.abortChapter')}
-              </button>
+              </Button>
             </>
           )}
           {canRetryFirstStep && (
@@ -404,10 +415,18 @@ export function ChainOutcome({
               {t('agent.retry')}
             </Button>
           )}
-          <button type="button" className="writing-final-btn" onClick={handleCopyDiagnostics}>
+          <Button
+            appearance="transparent"
+            size="small"
+            type="button"
+            className="writing-final-btn"
+            onClick={handleCopyDiagnostics}
+          >
             {copied ? t('writing.outcome.copied') : t('writing.outcome.copyDiagnostics')}
-          </button>
-          <button
+          </Button>
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className={`writing-final-btn${!canContinueFromCheckpoint ? ' writing-final-btn--primary' : ''}`}
             onClick={() => {
@@ -415,7 +434,7 @@ export function ChainOutcome({
             }}
           >
             {t('writing.outcome.backToChat')}
-          </button>
+          </Button>
         </div>
       </section>
     );
@@ -445,14 +464,16 @@ export function ChainOutcome({
           : t('writing.outcome.retryHint')}
       </p>
       {resumeError?.message ? (
-        <p className="writing-outcome-hint" role="alert">
+        <FieldError className="writing-outcome-hint" role="alert">
           {resumeError.message}
-        </p>
+        </FieldError>
       ) : null}
       <div className="writing-outcome-actions">
         {canContinueFromCheckpoint && (
           <>
-            <button
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               className="writing-final-btn writing-final-btn--primary"
               disabled={resumeBusy}
@@ -466,8 +487,10 @@ export function ChainOutcome({
                 : completedStepCount > 0
                   ? t('writing.outcome.continueFromStep', { step: nextStepIndex })
                   : t('writing.outcome.continueChapter')}
-            </button>
-            <button
+            </Button>
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               className="writing-final-btn"
               disabled={resumeBusy}
@@ -476,10 +499,12 @@ export function ChainOutcome({
               }}
             >
               {t('writing.outcome.abortChapter')}
-            </button>
+            </Button>
           </>
         )}
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className={`writing-final-btn${!canContinueFromCheckpoint ? ' writing-final-btn--primary' : ''}`}
           onClick={() => {
@@ -487,7 +512,7 @@ export function ChainOutcome({
           }}
         >
           {t('writing.outcome.backToChat')}
-        </button>
+        </Button>
       </div>
     </section>
   );

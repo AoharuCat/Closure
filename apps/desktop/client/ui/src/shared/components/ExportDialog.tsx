@@ -76,6 +76,7 @@ import {
   subscribeWritingRulesCache,
 } from '../../features/writing-rules/writingRulesApi';
 import { callDesktopOptional } from '../api/callDesktop';
+import { FieldError, InlineNotice } from './feedback';
 export { buildChapterHintMap };
 type ExportFormat = 'md' | 'txt' | 'docx' | 'pdf' | 'epub3';
 function downloadBlob(blob: Blob, filename: string) {
@@ -1618,8 +1619,12 @@ export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose
             </DialogTitle>
             <DialogContent>
               <p>{t('export.saveBoundary')}</p>
-              {error && <p role="alert">{error}</p>}
-              {busy && <p role="status">{t(`export.phases.${phase}`)}</p>}
+              {error && <FieldError role="alert">{error}</FieldError>}
+              {busy && (
+                <InlineNotice intent="neutral" compact animated={false} role="status">
+                  {t(`export.phases.${phase}`)}
+                </InlineNotice>
+              )}
               {effectiveProfile === 'dual_track_hybrid' && (
                 <div
                   data-testid="export-dual-track-guard"
@@ -1806,9 +1811,15 @@ export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose
                       </p>
                     )}
                     {preflightError && (
-                      <p style={{ margin: 0, color: 'var(--warning)' }} role="status">
+                      <InlineNotice
+                        intent="neutral"
+                        compact
+                        animated={false}
+                        style={{ margin: 0, color: 'var(--warning)' }}
+                        role="status"
+                      >
                         {preflightError}
-                      </p>
+                      </InlineNotice>
                     )}
                     {preflightReport && (
                       <div

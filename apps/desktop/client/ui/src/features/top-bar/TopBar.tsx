@@ -871,7 +871,9 @@ export function TopBar() {
 
         {projectPath && isNonDefaultProjectBranch(activeGitBranch) && activeGitBranch && (
           <Tooltip label={t('topbar.ifBranchBadgeHint', { branch: activeGitBranch })}>
-            <button
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               style={IF_BRANCH_PILL_STYLE}
               aria-label={t('topbar.ifBranchBadgeAria', { branch: activeGitBranch })}
@@ -882,7 +884,7 @@ export function TopBar() {
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {t('topbar.ifBranchBadge', { branch: activeGitBranch })}
               </span>
-            </button>
+            </Button>
           </Tooltip>
         )}
 

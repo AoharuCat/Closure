@@ -7,7 +7,7 @@ import {
   Select,
   Switch,
 } from '../../../shared/components/fluent';
-import { InlineNotice } from '../../../shared/components/feedback';
+import { InlineNotice, FieldError } from '../../../shared/components/feedback';
 import { SlideIn, useReducedMotion } from '../../../shared/components/motion';
 import { showAppToast } from '../../../shared/components/shells';
 import { useAppStore } from '../../../shared/store/appStore';
@@ -155,7 +155,11 @@ export function AtlasBaseImagePrecisionDrawer({
               map.floorId ?? m.mapScope,
             )}
           </p>
-          {!authorImage && <p role="status">{m.baseImage.inactive}</p>}
+          {!authorImage && (
+            <InlineNotice intent="neutral" compact animated={false} role="status">
+              {m.baseImage.inactive}
+            </InlineNotice>
+          )}
           {imageSize && <p>{m.baseImageSizeLabel(imageSize.width, imageSize.height)}</p>}
           {!imagePainted && <p>{m.baseImage.pngPending}</p>}
           {authorImage?.placement && <p>{m.baseImagePlacementLabel(authorImage.placement)}</p>}
@@ -201,14 +205,14 @@ export function AtlasBaseImagePrecisionDrawer({
               </fieldset>
             ))}
           {imageDraftStale && (
-            <div role="alert">
+            <FieldError role="alert">
               <p>{m.baseImage.stale}</p>
               <Button size="small" disabled={blocked || !authorImage} onClick={onRebaseImageDraft}>
                 {m.baseImage.rebase}
               </Button>
-            </div>
+            </FieldError>
           )}
-          {imageInputError && <p role="alert">{m.baseImage.invalid}</p>}
+          {imageInputError && <FieldError role="alert">{m.baseImage.invalid}</FieldError>}
           <div className="atlas-actions">
             <Button
               size="small"

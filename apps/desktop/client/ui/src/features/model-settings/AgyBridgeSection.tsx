@@ -19,7 +19,7 @@ import {
 import { discoverCliProvider } from '../../shared/api/cliBridge';
 import { invalidateCliDiscoverySnapshotCache } from './useCliModelDiscovery';
 import { getDesktopNamespace } from '../../shared/api/callDesktop';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, FieldError } from '../../shared/components/feedback';
 
 /**
  * 设置页「MCP 工具桥」小节（09-12 子4 W6，design §4.4/§8 交付清单 2）。挂在模型
@@ -234,7 +234,14 @@ export function AgyBridgeSection({ t, cliVersion: cliVersionProp }: Props) {
       <AgyCliUpgradeAdvisory version={detectedCliVersion} t={t} />
 
       {showFourXWarning && detectedCliVersion ? (
-        <AlertBanner intent="warning" politeness="polite" className="agy-quota-version-warning" data-testid="agy-quota-version-warning" title={<>{t('agyBridge.quotaVersionWarningTitle')}</>} extraActions={<Button
+        <AlertBanner
+          intent="warning"
+          politeness="polite"
+          className="agy-quota-version-warning"
+          data-testid="agy-quota-version-warning"
+          title={<>{t('agyBridge.quotaVersionWarningTitle')}</>}
+          extraActions={
+            <Button
               type="button"
               appearance="secondary"
               size="small"
@@ -242,10 +249,12 @@ export function AgyBridgeSection({ t, cliVersion: cliVersionProp }: Props) {
               onClick={() => setAgyAcpQuotaSaver(true)}
             >
               {t('agyBridge.quotaVersionWarningAction')}
-            </Button>}>
-{' '}
-            {t('agyBridge.quotaVersionWarningBody', { version: detectedCliVersion })}
-</AlertBanner>
+            </Button>
+          }
+        >
+          {' '}
+          {t('agyBridge.quotaVersionWarningBody', { version: detectedCliVersion })}
+        </AlertBanner>
       ) : null}
 
       <SettingsCard
@@ -308,7 +317,7 @@ export function AgyBridgeSection({ t, cliVersion: cliVersionProp }: Props) {
           description={t('agyBridge.sectionSubtitle')}
           action={<Switch checked={false} disabled aria-label={t('agyBridge.sectionTitle')} />}
         >
-          <div className="agy-bridge-state-block" role="alert">
+          <FieldError className="agy-bridge-state-block" role="alert">
             <FluentIcon name="cloudOff" />
             <span>{t('agyBridge.statusFailed')}</span>
             <Button
@@ -322,7 +331,7 @@ export function AgyBridgeSection({ t, cliVersion: cliVersionProp }: Props) {
             >
               {t('agyBridge.recheck')}
             </Button>
-          </div>
+          </FieldError>
         </SettingsCard>
         {quotaControls}
       </>
@@ -361,7 +370,7 @@ export function AgyBridgeSection({ t, cliVersion: cliVersionProp }: Props) {
         }
       >
         {state === 'conflict' && (
-          <div className="agy-bridge-conflict" role="alert">
+          <FieldError className="agy-bridge-conflict" role="alert">
             <span className="agy-bridge-conflict-title">{t('agyBridge.conflictTitle')}</span>
             {status.conflicts.length > 0 ? (
               <ul className="agy-bridge-conflict-rules">
@@ -392,7 +401,7 @@ export function AgyBridgeSection({ t, cliVersion: cliVersionProp }: Props) {
                 {t('agyBridge.recheck')}
               </Button>
             </div>
-          </div>
+          </FieldError>
         )}
 
         {state === 'declined' && <p className="agy-bridge-hint">{t('agyBridge.declinedNote')}</p>}

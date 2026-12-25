@@ -5,7 +5,7 @@ import { useAppStore } from '../../../shared/store/appStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import { useToastStore } from '../../../shared/store/toastStore';
 import { normalizePath } from '../../../shared/utils/paths';
-import { FluentIcon } from '../../../shared/components/fluent';
+import { FluentIcon, Button } from '../../../shared/components/fluent';
 import type { FileTab } from '../../../shared/store/fileTabsSlice';
 import { callDesktopOptional } from '../../../shared/api/callDesktop';
 
@@ -96,7 +96,12 @@ export function DocxPreview({ file }: { file: FileTab }) {
     if (converting || !currentProject?.path) return;
     setConverting(true);
     try {
-      const mdPath = await callDesktopOptional('fs', 'docxToMarkdown', file.path, currentProject.path);
+      const mdPath = await callDesktopOptional(
+        'fs',
+        'docxToMarkdown',
+        file.path,
+        currentProject.path,
+      );
       if (!mdPath) {
         showToast(t('fileEditor.docxConvertFailed'), 'error');
         return;
@@ -117,7 +122,9 @@ export function DocxPreview({ file }: { file: FileTab }) {
     <div className="file-editor-docx">
       <div className="docx-preview-toolbar" role="toolbar" aria-label={file.name}>
         <span className="docx-preview-name">{file.name}</span>
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className="docx-preview-convert"
           onClick={handleConvert}
@@ -125,7 +132,7 @@ export function DocxPreview({ file }: { file: FileTab }) {
         >
           <FluentIcon name="document" />
           {t('fileEditor.convertToMd')}
-        </button>
+        </Button>
       </div>
       <div className="docx-preview-body">
         {/* Sanitize mammoth HTML via DOMPurify and intercept anchor clicks to

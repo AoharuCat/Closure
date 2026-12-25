@@ -751,7 +751,9 @@ export function CharacterNamingProfileSection({
                       >
                         <span className="naming-profile-badge-label">{name}</span>
                         {!readOnly && (
-                          <button
+                          <Button
+                            appearance="transparent"
+                            size="small"
                             type="button"
                             className="naming-profile-tag-remove"
                             aria-label={t(
@@ -761,7 +763,7 @@ export function CharacterNamingProfileSection({
                             onClick={() => handleRemoveDeprecatedName(name)}
                           >
                             <FluentIcon name="close" width={11} height={11} />
-                          </button>
+                          </Button>
                         )}
                       </Badge>
                     ))}
@@ -953,7 +955,9 @@ export function CharacterNamingProfileSection({
                     >
                       <span className="naming-profile-badge-label">{term}</span>
                       {!readOnly && (
-                        <button
+                        <Button
+                          appearance="transparent"
+                          size="small"
                           type="button"
                           className="naming-profile-tag-remove"
                           aria-label={t('settingLocksTimeline.namingProfile.removeDerivedAria', {
@@ -962,7 +966,7 @@ export function CharacterNamingProfileSection({
                           onClick={() => handleRemoveDerivedTerm(term)}
                         >
                           <FluentIcon name="close" width={11} height={11} />
-                        </button>
+                        </Button>
                       )}
                     </Badge>
                   ))}

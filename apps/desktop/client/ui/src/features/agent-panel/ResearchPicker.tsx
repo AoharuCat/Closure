@@ -16,6 +16,7 @@ import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { AgentFluentIcon } from './fluentAgentIcons';
+import { InlineNotice } from '../../shared/components/feedback';
 
 const MODES = ['search-boost-fast', 'search-boost-complex'] as const;
 type Mode = (typeof MODES)[number];
@@ -240,7 +241,9 @@ export function ResearchPicker({ onClose }: { onClose: () => void }) {
                     })}
                   </div>
                   {!loading && !selectedAvailable && (
-                    <p role="status">{t('searchBoostResearch.selectMode')}</p>
+                    <InlineNotice intent="neutral" compact animated={false} role="status">
+                      {t('searchBoostResearch.selectMode')}
+                    </InlineNotice>
                   )}
                   <Field label={t('searchBoostResearch.question')}>
                     <Textarea
@@ -250,7 +253,11 @@ export function ResearchPicker({ onClose }: { onClose: () => void }) {
                       onChange={(_, data) => setQuestion(data.value)}
                     />
                   </Field>
-                  {uploading && <p role="status">{t('searchBoostResearch.attachmentsPending')}</p>}
+                  {uploading && (
+                    <InlineNotice intent="neutral" compact animated={false} role="status">
+                      {t('searchBoostResearch.attachmentsPending')}
+                    </InlineNotice>
+                  )}
                   <Button
                     appearance="primary"
                     disabled={disabled}

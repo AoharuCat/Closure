@@ -18,6 +18,7 @@ import {
 } from './StudioOperationPanel';
 import type { StudioPendingSubmission } from './useStudioOperations';
 import type { LoadIntoComposerTabPayload } from './visualStudioDraftStore';
+import { InlineNotice } from '../../../../shared/components/feedback';
 
 export interface StudioManagedOpsDrawerProps {
   open: boolean;
@@ -172,9 +173,15 @@ export const StudioManagedOpsDrawer = memo(function StudioManagedOpsDrawer({
             </div>
           )}
           <div className="vs-row-between">
-            <p role="status" className="vs-muted">
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              role="status"
+              className="vs-muted"
+            >
               {error || t('imageStudio.operation.noTarget')}
-            </p>
+            </InlineNotice>
             <Button
               size="small"
               appearance="primary"

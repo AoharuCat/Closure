@@ -196,7 +196,9 @@ export function ImageStudioCompactEvolutionStrip({
                     const versionLabel = node.label || `v${index + 1}`;
                     return (
                       <Tooltip key={node.id} label={`${versionLabel} · ${diffSummary}`}>
-                        <button
+                        <Button
+                          appearance="transparent"
+                          size="small"
                           type="button"
                           role="listitem"
                           className={[
@@ -242,7 +244,7 @@ export function ImageStudioCompactEvolutionStrip({
                               </span>
                             )}
                           </div>
-                        </button>
+                        </Button>
                       </Tooltip>
                     );
                   })}

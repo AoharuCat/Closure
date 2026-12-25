@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { LocationRegular } from '@fluentui/react-icons';
 import type { ResolvedStoryUnit, VisualOpportunityCandidate } from '@closure/shared-contracts';
-import { FluentIcon } from '../../shared/components/fluent';
+import { FluentIcon, Button } from '../../shared/components/fluent';
 import { SpringCollapse } from '../../shared/components/motion';
 import type { StoryUnitSilentSignals } from '../editor/outlinePanelModel';
 import { OutlineVisualDirectorStrip } from './OutlineVisualDirectorStrip';
@@ -104,7 +104,9 @@ export function OutlineUnitTacticalDisclosure({
               </span>
             )}
             {signals.obstacleSolutionStatus === 'missing_solution' && (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="outline-signal-pill outline-signal-pill--alert"
                 data-testid={`unit-signal-missing-solution-${unit.id}`}
@@ -115,7 +117,7 @@ export function OutlineUnitTacticalDisclosure({
                 <span className="outline-signal-pill__text">
                   {t('outlinePage.v3.unitSignalMissingSolution')}
                 </span>
-              </button>
+              </Button>
             )}
             {signals.hasRenewalHook && (
               <span

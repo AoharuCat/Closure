@@ -9,7 +9,7 @@ export function imageStudioAvailable(): boolean {
 }
 export function requestImageStudio(input: ImageStudioRequest): Promise<StudioWireResult> {
   const api = getDesktopNamespace('imageStudio');
-  if (!api)
+  if (!api || typeof api.request !== 'function')
     return Promise.resolve({
       ok: false,
       error: { code: 'unavailable', message: 'Studio host unavailable' },

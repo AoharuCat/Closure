@@ -6,8 +6,18 @@ import {
   type ProviderTag,
   type RequestTimeoutPolicy,
 } from '@closure/shared-contracts';
-import { Badge, Button, FluentIcon, Input, Radio, RadioGroup, Select, Switch, Tooltip } from '../../shared/components/fluent';
-import { StatusIndicator, AlertBanner } from '../../shared/components/feedback';
+import {
+  Badge,
+  Button,
+  FluentIcon,
+  Input,
+  Radio,
+  RadioGroup,
+  Select,
+  Switch,
+  Tooltip,
+} from '../../shared/components/fluent';
+import { StatusIndicator, AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import { AgyCliUpgradeAdvisory } from './AgyCliUpgradeAdvisory';
 import { CustomHeadersEditor } from './CustomHeadersEditor';
 import { LocalServiceSetting } from './LocalServiceSetting';
@@ -210,9 +220,15 @@ export function ProviderDetail({
         className="provider-detail-header"
         title={
           <nav className="provider-breadcrumb" aria-label={t('settings.breadcrumb')}>
-            <button type="button" className="provider-breadcrumb__root" onClick={onBack}>
+            <Button
+              appearance="transparent"
+              size="small"
+              type="button"
+              className="provider-breadcrumb__root"
+              onClick={onBack}
+            >
               {t('settings.modelConfig')}
-            </button>
+            </Button>
             <FluentIcon
               name="chevronRight"
               className="provider-breadcrumb__sep"
@@ -489,16 +505,22 @@ export function ProviderDetail({
                     lib.cliLoginHint &&
                     !lib.refreshing
                   ) ? (
-                    <p role="status">
+                    <InlineNotice intent="neutral" compact animated={false} role="status">
                       {lib.refreshing
                         ? t('settings.cliChecking')
                         : lib.cliDiscovery
                           ? t(`settings.cliStatus.${lib.cliDiscovery.status}`)
                           : t('settings.cliNotChecked')}
-                    </p>
+                    </InlineNotice>
                   ) : null}
                   {lib.cliLoginHint && draft.protocol !== 'codex-cli' ? (
-                    <p role="status" className="cli-login-inline-hint">
+                    <InlineNotice
+                      intent="neutral"
+                      compact
+                      animated={false}
+                      role="status"
+                      className="cli-login-inline-hint"
+                    >
                       <span>{t('settings.cliLoginProviderHint')}</span>
                       {draft.protocol === 'antigravity-cli' &&
                         antigravityAcpDiagnosticMessage(lib.cliDiscovery?.detail, t) && (
@@ -507,7 +529,7 @@ export function ProviderDetail({
                             · {antigravityAcpDiagnosticMessage(lib.cliDiscovery?.detail, t)}
                           </span>
                         )}
-                    </p>
+                    </InlineNotice>
                   ) : null}
                   {agyCatalogNote ? (
                     <p className="cli-channel-catalog-note">{agyCatalogNote}</p>
@@ -610,11 +632,11 @@ export function ProviderDetail({
                 </SettingsCard>
                 {lib.cliLoginHint && draft.protocol === 'codex-cli' ? (
                   <AlertBanner intent="warning" role="status" className="provider-message">
-<span>
-                        {managedCodexErrorMessage(lib.cliDiscovery?.detail, t) ??
-                          t('settings.cliLoginProviderHint')}
-                      </span>
-</AlertBanner>
+                    <span>
+                      {managedCodexErrorMessage(lib.cliDiscovery?.detail, t) ??
+                        t('settings.cliLoginProviderHint')}
+                    </span>
+                  </AlertBanner>
                 ) : null}
                 <SettingsCard
                   icon={<FluentIcon name="code" />}
@@ -862,20 +884,15 @@ export function ProviderDetail({
       {/* 底部固定操作条：保存结果提示就在按钮上方（始终在视口内）。 */}
       <div className="provider-action-dock" ref={dockRef}>
         {lib.saveError ? (
-          <AlertBanner intent="error" role="alert" className="provider-message provider-save-error">
-<MessageBarBody>{lib.saveError}</MessageBarBody>
-            <MessageBarActions
-              containerAction={
-                <Button
-                  appearance="transparent"
-                  size="small"
-                  icon={<FluentIcon name="close" />}
-                  aria-label={t('settings.dismiss')}
-                  onClick={lib.dismissSaveError}
-                />
-              }
-            />
-</AlertBanner>
+          <AlertBanner
+            intent="error"
+            role="alert"
+            className="provider-message provider-save-error"
+            onDismiss={lib.dismissSaveError}
+            dismissLabel={t('settings.dismiss')}
+          >
+            {lib.saveError}
+          </AlertBanner>
         ) : null}
         <div className="provider-action-bar">
           <span className="provider-action-bar__status" role="status">

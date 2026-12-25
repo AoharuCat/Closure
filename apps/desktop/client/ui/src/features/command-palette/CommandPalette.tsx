@@ -41,6 +41,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { gitCreateNode } from '../../shared/api/git';
 import { useCommandPaletteLifecycle } from './useCommandPaletteLifecycle';
 import './CommandPalette.css';
+import { FieldError } from '../../shared/components/feedback';
 
 const STAGGER_CAP_INDEX = 8;
 function staggerStyle(index: number): CSSProperties {
@@ -560,14 +561,14 @@ export function CommandPalette() {
                 </div>
               )}
               {listError && (
-                <div className="cmd-palette-empty" role="alert">
+                <FieldError className="cmd-palette-empty" role="alert">
                   {listError}
-                </div>
+                </FieldError>
               )}
               {!loadingFiles && !listError && openError && (
-                <div className="cmd-palette-empty" role="alert">
+                <FieldError className="cmd-palette-empty" role="alert">
                   {openError}
-                </div>
+                </FieldError>
               )}
               {!loadingFiles &&
                 !listError &&

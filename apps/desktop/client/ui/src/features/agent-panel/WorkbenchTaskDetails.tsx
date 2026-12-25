@@ -12,6 +12,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { modelRouteLabel } from '../../shared/model/modelDisplay';
 import { attributeModelFallbacks, ModelFallbackRow } from './modelFallbackView';
 import { toolLabel } from './toolMeta';
+import { FieldError } from '../../shared/components/feedback';
 
 /** Facts are kept separate: inherited constraints, requests, outcomes and model routing. */
 export function WorkbenchTaskDetails({
@@ -128,7 +129,7 @@ export function WorkbenchTaskDetails({
     ));
   return (
     <div className="workbench-task-details" aria-busy={loading}>
-      {failed && <p role="alert">{t('workbench.child.unavailable')}</p>}
+      {failed && <FieldError role="alert">{t('workbench.child.unavailable')}</FieldError>}
       <Collapsible
         className="wb-collapsible"
         headerClassName="wb-collapsible-trigger"

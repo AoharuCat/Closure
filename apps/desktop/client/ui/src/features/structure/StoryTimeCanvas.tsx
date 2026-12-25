@@ -22,6 +22,7 @@ import { commitAuthorTimeEdit, undoAuthorTimeEdit } from './useAuthorTimeEdit';
 import { unitLabel } from './SceneTimePlanEditor';
 import { buildPromiseSceneFilter } from './promiseSceneFilter';
 import { lineHueIndex } from './linePalette';
+import { InlineNotice } from '../../shared/components/feedback';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 const TIME_DRAG = 'application/x-closure-author-time';
@@ -182,9 +183,15 @@ export function StoryTimeCanvas({ hostedFilters }: { hostedFilters?: StoryTimeFi
           </Tooltip>
         </div>
       )}
-      {promiseStale && <p role="status">{t('structure.time.promiseFiltered')}</p>}
+      {promiseStale && (
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {t('structure.time.promiseFiltered')}
+        </InlineNotice>
+      )}
       {selected && !filtered.some((i) => i.node.id === selected) && (
-        <p role="status">{t('structure.time.selectionFiltered')}</p>
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {t('structure.time.selectionFiltered')}
+        </InlineNotice>
       )}
       {error && <PanelError message={error} />}
       {filtered.length === 0 && (

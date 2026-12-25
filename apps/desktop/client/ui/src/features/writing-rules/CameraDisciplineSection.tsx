@@ -22,6 +22,7 @@ import {
   estimateHotLayerTokens,
   isR18UnlockedProfile,
 } from './builtInSuites';
+import { InlineNotice } from '../../shared/components/feedback';
 
 export interface CameraDisciplineSectionProps {
   config: WritingRulesConfig;
@@ -146,7 +147,14 @@ export function CameraDisciplineSection({
       </div>
 
       {visibleWarnings.length > 0 && (
-        <div className="wr-conflict-banner" role="status" data-testid="conflict-arbitration-banner">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="wr-conflict-banner"
+          role="status"
+          data-testid="conflict-arbitration-banner"
+        >
           <div className="wr-conflict-header">
             <FluentIcon name="warning" />
             <span>{t('writingRulesStudio.camera.conflictBannerTitle')}</span>
@@ -161,7 +169,7 @@ export function CameraDisciplineSection({
               </li>
             ))}
           </ul>
-        </div>
+        </InlineNotice>
       )}
 
       <div className="wr-camera-grid">

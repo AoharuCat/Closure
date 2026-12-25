@@ -26,7 +26,7 @@ import type {
 import type { EmotionPoint } from '@closure/shared-contracts';
 import { outlineV2Schema, validateSceneGraph } from '@closure/shared-contracts';
 import { applyEpisodeActions, episodeOutlineSchema } from '@closure/shared-contracts';
-import { FluentIcon } from '../../shared/components/fluent';
+import { FluentIcon, Button } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
 import { useStructureStore } from '../../shared/store/structureStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -1482,7 +1482,9 @@ export function NarrativeTimelinePanel() {
                   />
                 )}
                 {!isSandboxShowcase && (
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     type="button"
                     className="narrative-timeline-col-add"
                     data-action="add-scene"
@@ -1491,7 +1493,7 @@ export function NarrativeTimelinePanel() {
                     title={t('structure.ctx.addSceneAt', { col: col.index + 1 })}
                   >
                     ＋
-                  </button>
+                  </Button>
                 )}
               </div>
             );
@@ -1669,14 +1671,16 @@ export function NarrativeTimelinePanel() {
                 gridRow: renderedGridRows.length + 2,
               }}
             >
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="narrative-timeline-add-line-btn"
                 data-action="add-line"
                 onClick={addLine}
               >
                 ＋ {t('structure.line.add')}
-              </button>
+              </Button>
               <span className="narrative-timeline-add-line-hint">
                 {t('structure.line.menuHint')}
               </span>
@@ -2185,7 +2189,9 @@ const LaneRow = memo(function LaneRow({
           </div>
         </div>
         {onEditLineFamily && !editing && (
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="narrative-timeline-lane-config-btn"
             data-action="edit-line-family"
@@ -2198,7 +2204,7 @@ const LaneRow = memo(function LaneRow({
             }}
           >
             <FluentIcon name="settings" width={13} height={13} />
-          </button>
+          </Button>
         )}
         <ValidationBadges issues={lineIssues} />
       </div>

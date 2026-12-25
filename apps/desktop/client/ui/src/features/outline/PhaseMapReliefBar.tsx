@@ -332,14 +332,16 @@ export function PhaseMapReliefBar({
                   <span key={ref} className="outline-story-unit-cast-chip">
                     <span>{cardNameById.get(ref) ?? ref}</span>
                     {!locked && (
-                      <button
+                      <Button
+                        appearance="transparent"
+                        size="small"
                         type="button"
                         className="outline-story-unit-cast-chip__remove"
                         aria-label={`${t('outlinePage.remove')}: ${cardNameById.get(ref) ?? ref}`}
                         onClick={() => removeToolFaction(ref)}
                       >
                         ×
-                      </button>
+                      </Button>
                     )}
                   </span>
                 ))}
@@ -389,14 +391,16 @@ export function PhaseMapReliefBar({
                     <span key={ref} className="outline-story-unit-cast-chip">
                       <span>{cardNameById.get(ref) ?? ref}</span>
                       {!locked && (
-                        <button
+                        <Button
+                          appearance="transparent"
+                          size="small"
                           type="button"
                           className="outline-story-unit-cast-chip__remove"
                           aria-label={`${t('outlinePage.remove')}: ${cardNameById.get(ref) ?? ref}`}
                           onClick={() => removeLocationRef(ref)}
                         >
                           ×
-                        </button>
+                        </Button>
                       )}
                     </span>
                   ))}

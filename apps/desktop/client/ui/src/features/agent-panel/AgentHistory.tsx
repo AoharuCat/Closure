@@ -281,7 +281,9 @@ export function AgentHistory({ onClose, keepOpenOnQuote = false }: Props) {
                           }
                         }}
                       />
-                      <button
+                      <Button
+                        appearance="transparent"
+                        size="small"
                         type="submit"
                         className="agent-history-item-action"
                         data-testid="agent-history-rename-save"
@@ -290,8 +292,10 @@ export function AgentHistory({ onClose, keepOpenOnQuote = false }: Props) {
                         aria-label={t('agent.renameSessionSave')}
                       >
                         <AgentFluentIcon name="check" />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        appearance="transparent"
+                        size="small"
                         type="button"
                         className="agent-history-item-action"
                         data-testid="agent-history-rename-cancel"
@@ -300,10 +304,12 @@ export function AgentHistory({ onClose, keepOpenOnQuote = false }: Props) {
                         aria-label={t('projects.cancel')}
                       >
                         <AgentFluentIcon name="close" />
-                      </button>
+                      </Button>
                     </form>
                   ) : (
-                    <button
+                    <Button
+                      appearance="transparent"
+                      size="small"
                       type="button"
                       className="agent-history-item-btn"
                       aria-current={s.id === agentSessionId ? 'true' : undefined}
@@ -383,12 +389,14 @@ export function AgentHistory({ onClose, keepOpenOnQuote = false }: Props) {
                           </Badge>
                         )}
                       </span>
-                    </button>
+                    </Button>
                   )}
                   {!isEditing && (
                     <div className="agent-history-item-actions">
                       {badge === 'running' && (
-                        <button
+                        <Button
+                          appearance="transparent"
+                          size="small"
                           type="button"
                           className="agent-history-item-stop"
                           onClick={() => stopBackgroundRun(s.id)}
@@ -396,7 +404,7 @@ export function AgentHistory({ onClose, keepOpenOnQuote = false }: Props) {
                           aria-label={t('agent.stop')}
                         >
                           <AgentFluentIcon name="stop" />
-                        </button>
+                        </Button>
                       )}
                       {derivedKind === null &&
                         s.id !== agentSessionId &&
@@ -427,7 +435,9 @@ export function AgentHistory({ onClose, keepOpenOnQuote = false }: Props) {
                           );
                         })()}
                       {derivedKind === null && (
-                        <button
+                        <Button
+                          appearance="transparent"
+                          size="small"
                           type="button"
                           className="agent-history-item-rename"
                           data-testid={`agent-history-rename-btn-${s.id}`}
@@ -436,9 +446,11 @@ export function AgentHistory({ onClose, keepOpenOnQuote = false }: Props) {
                           aria-label={t('agent.renameSession')}
                         >
                           <AgentFluentIcon name="edit_note" />
-                        </button>
+                        </Button>
                       )}
-                      <button
+                      <Button
+                        appearance="transparent"
+                        size="small"
                         type="button"
                         className="agent-history-item-delete"
                         onClick={() => openDeleteDialog(s, derivedKind)}
@@ -446,7 +458,7 @@ export function AgentHistory({ onClose, keepOpenOnQuote = false }: Props) {
                         aria-label={t('agent.deleteSession')}
                       >
                         <AgentFluentIcon name="delete" />
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>

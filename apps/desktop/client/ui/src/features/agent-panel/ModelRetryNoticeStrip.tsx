@@ -27,7 +27,10 @@ export function ModelRetryNoticeStrip({
   const message = formatModelRetryStatusMessage(retry, remainingSeconds, t);
 
   return (
-    <div
+    <InlineNotice
+      intent="neutral"
+      compact
+      animated={false}
       className={
         className ? `agent-model-retry-bar-host ${className}` : 'agent-model-retry-bar-host'
       }
@@ -47,6 +50,6 @@ export function ModelRetryNoticeStrip({
       >
         <span className="agent-model-retry-bar__text">{message}</span>
       </InlineNotice>
-    </div>
+    </InlineNotice>
   );
 }

@@ -772,7 +772,9 @@ export function StoryUnitInspectorPane({
                     <span className="outline-story-unit-cast-chip__role">· {info.role}</span>
                   )}
                   {!locked && (
-                    <button
+                    <Button
+                      appearance="transparent"
+                      size="small"
                       type="button"
                       className="outline-story-unit-cast-chip__remove"
                       aria-label={t('outlinePage.storyUnits.functionalCastRemoveAria', {
@@ -781,7 +783,7 @@ export function StoryUnitInspectorPane({
                       onClick={() => handleRemoveCast(idx)}
                     >
                       ×
-                    </button>
+                    </Button>
                   )}
                 </span>
               );

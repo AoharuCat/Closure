@@ -34,6 +34,7 @@ import { presetHubApi } from '../../shared/api/presetHubApi';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import type { Translate } from './worldLabels';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 
 /**
  * UI designer column type: maps 1:1 to all 9 `CustomColumnType` schema types plus a
@@ -659,14 +660,20 @@ export function WorldTableDesignerDialog(props: {
           <DialogContent>
             <div className="world-sys-designer-body">
               {validationError && (
-                <div role="alert" className="world-sys-alert world-sys-alert--error">
+                <FieldError role="alert" className="world-sys-alert world-sys-alert--error">
                   {validationError}
-                </div>
+                </FieldError>
               )}
               {statusNotice && !validationError && (
-                <div role="status" className="world-sys-alert world-sys-alert--status">
+                <InlineNotice
+                  intent="neutral"
+                  compact
+                  animated={false}
+                  role="status"
+                  className="world-sys-alert world-sys-alert--status"
+                >
                   {statusNotice}
-                </div>
+                </InlineNotice>
               )}
 
               {/* Wave 10.2: 6 套多流派系统表蓝图预设快捷选择（按本书题材置顶） */}

@@ -6,6 +6,6 @@ type CreativeFieldsApi = Pick<
   'syncField' | 'toggleFieldLock' | 'applyAgentFieldPatch'
 >;
 
-export function creativeFieldsApi(): CreativeFieldsApi | undefined {
+export function creativeFieldsApi(): Partial<CreativeFieldsApi> | undefined {
   return getDesktopNamespace('setting');
 }

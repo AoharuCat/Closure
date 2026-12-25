@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { WORKBENCH_EXECUTION_QUESTION_PREFIX } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import { useToastStore } from '../../shared/store/toastStore';
 import { GlidingTextareaOverlay, useSparkleBurst } from '../../shared/components/motion';
 import {
@@ -34,6 +34,7 @@ import {
   useLeaderChatHandoff,
 } from './composer/useAgentInputHooks';
 import { canContinueAbortedTurn, resolveContinueTargetUserMessageId } from './turnResumeState';
+import { Button } from '../../shared/components/fluent';
 let boundaryHintShownInWindow = false;
 
 export function resetBoundaryHintShownForTest(): void {
@@ -426,7 +427,9 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
         <div className="agent-input-readonly-banner" role="status">
           <AgentFluentIcon name="visibility" />
           <span className="agent-input-readonly-text">{t('agent.childViewReadonlyBanner')}</span>
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="agent-input-readonly-back"
             onClick={returnToParentSession}
@@ -434,7 +437,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
           >
             <AgentFluentIcon name="undo" />
             {t('agent.childViewBack')}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -497,7 +500,9 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
           <div className="agent-input-question-banner" role="status">
             <AgentFluentIcon name="pending_actions" />
             <span className="agent-input-question-text">{t('agent.questionAwaitingBanner')}</span>
-            <button
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               className="agent-input-readonly-back"
               onClick={cancelAgent}
@@ -505,7 +510,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
             >
               <AgentFluentIcon name="stop" />
               {t('agent.stop')}
-            </button>
+            </Button>
           </div>
         ) : (
           <>
@@ -522,13 +527,19 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
             )}
             <div className="closure-composer-inner">
               {showBoundaryHint && activeSessionRunning && (
-                <div className="workbench-input-hint closure-workbench-input-hint" role="status">
+                <InlineNotice
+                  intent="neutral"
+                  compact
+                  animated={false}
+                  className="workbench-input-hint closure-workbench-input-hint"
+                  role="status"
+                >
                   {t(
                     pendingAttachments.length > 0
                       ? 'workbench.messages.attachmentsWaiting'
                       : 'workbench.messages.boundaryHint',
                   )}
-                </div>
+                </InlineNotice>
               )}
               <div
                 className="agent-input-resize"

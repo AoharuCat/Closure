@@ -20,7 +20,19 @@ import {
   hasDualTrackCharacterGraphApi,
 } from '../../shared/api/characterGraph';
 import { hasWorldSimV2Bridge } from '../../shared/api/worldSim';
-import { Button, Checkbox, Field, FluentIcon, Popover, PopoverSurface, PopoverTrigger, Select, Slider, ToggleButton, Tooltip } from '../../shared/components/fluent';
+import {
+  Button,
+  Checkbox,
+  Field,
+  FluentIcon,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+  Select,
+  Slider,
+  ToggleButton,
+  Tooltip,
+} from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelEmpty,
@@ -59,7 +71,7 @@ import type {
   GraphProducerPort,
 } from './domain/types';
 import type { GraphContextOptions, GraphTranslator } from './uiTypes';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 const DUAL_BOARD_MODES: readonly DualTrackGraphViewMode[] = [
   'authored',
@@ -128,9 +140,15 @@ export function CharacterGraphWorkspace() {
       <PanelShell data-tour-target="tour-character-graph">
         <PanelHeader title={t('title')} titleAs="h1" />
         <PanelBody>
-          <p className="closure-character-graph__status" role="status">
+          <InlineNotice
+            intent="neutral"
+            compact
+            animated={false}
+            className="closure-character-graph__status"
+            role="status"
+          >
             {t('bridgeUnavailable')}
-          </p>
+          </InlineNotice>
           <Button size="small" onClick={() => setApi(bindCharacterGraphApi())}>
             {t('retry')}
           </Button>
@@ -1225,24 +1243,43 @@ function GraphWorkScope({
   const nativeStatusNotes = hasNativeNotes ? (
     <>
       {selection?.options.actualStoryTime.status === 'unavailable' && (
-        <p className="closure-character-graph__status" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="closure-character-graph__status"
+          role="status"
+        >
           {t('actualStoryTimeUnavailable')}
-        </p>
+        </InlineNotice>
       )}
       {unavailableAxes.map((item) => (
-        <p className="closure-character-graph__status" role="status" key={item.axis}>
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="closure-character-graph__status"
+          role="status"
+          key={item.axis}
+        >
           {t('selectionAxisUnavailable', {
             axis: t(item.axis === 'time' ? timeAxis : item.axis),
             reason: item.reason,
           })}
-        </p>
+        </InlineNotice>
       ))}
     </>
   ) : null;
   const unavailableReason = phase.status === 'unavailable' ? errorText(phase.reason, t) : '';
   const admissionNotice = admission ? (
     <div className="closure-character-graph__admission-status">
-      <p className="closure-character-graph__status" role="status">
+      <InlineNotice
+        intent="neutral"
+        compact
+        animated={false}
+        className="closure-character-graph__status"
+        role="status"
+      >
         {t(
           admission.status === 'pending'
             ? 'saving'
@@ -1252,7 +1289,7 @@ function GraphWorkScope({
                 ? 'notApplied'
                 : admission.status,
         )}
-      </p>
+      </InlineNotice>
       {admission.status === 'unknown' && (
         <Button
           size="small"
@@ -1294,15 +1331,9 @@ function GraphWorkScope({
     hasWorkspaceNotices && available && view ? (
       <div className="closure-character-graph__host-notices">
         {nativeStatusNotes}
-        {view.layoutError && (
-          <AlertBanner intent="warning">
-{t('layoutReadFailed')}
-</AlertBanner>
-        )}
+        {view.layoutError && <AlertBanner intent="warning">{t('layoutReadFailed')}</AlertBanner>}
         {view.recoveryError && (
-          <AlertBanner intent="warning">
-{t('recoveryUnavailable')}
-</AlertBanner>
+          <AlertBanner intent="warning">{t('recoveryUnavailable')}</AlertBanner>
         )}
         {!exportPort && <p className="closure-character-graph__status">{t('exportUnavailable')}</p>}
         {admissionNotice}
@@ -1377,13 +1408,19 @@ function GraphWorkScope({
             {phase.status === 'loading' ? (
               <PanelLoading label={t('loading')} />
             ) : phase.status === 'choosing' ? (
-              <p className="closure-character-graph__status" role="status">
+              <InlineNotice
+                intent="neutral"
+                compact
+                animated={false}
+                className="closure-character-graph__status"
+                role="status"
+              >
                 {t(
                   actualStoryTimeAvailable
                     ? 'nativeActualSelectionRequired'
                     : 'nativeSelectionRequired',
                 )}
-              </p>
+              </InlineNotice>
             ) : (
               <PanelError
                 title={t('title')}

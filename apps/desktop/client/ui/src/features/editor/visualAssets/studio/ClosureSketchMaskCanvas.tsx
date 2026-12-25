@@ -3,6 +3,7 @@ import Konva from 'konva';
 import { getStroke } from 'perfect-freehand';
 import { Badge, Button, Field, Slider } from '../../../../shared/components/fluent';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { FieldError, InlineNotice } from '../../../../shared/components/feedback';
 
 /** Seam warning boundary (matches NAPS Inpaint EDGE=32px invariant). */
 export const EDGE_SEAM_WARNING_PX = 32;
@@ -613,9 +614,9 @@ export function ClosureSketchMaskCanvas({
       )}
 
       {seamRisk && (
-        <div className="vs-seam-warning" role="alert" data-testid="vs-seam-risk-warning">
+        <FieldError className="vs-seam-warning" role="alert" data-testid="vs-seam-risk-warning">
           {t('imageStudio.workbench.canvas.seamWarning')}
-        </div>
+        </FieldError>
       )}
 
       <div className="vs-sketch-stage-wrap">
@@ -632,9 +633,9 @@ export function ClosureSketchMaskCanvas({
       </div>
 
       {exportStatus && (
-        <p className="vs-muted" role="status">
+        <InlineNotice intent="neutral" compact animated={false} className="vs-muted" role="status">
           {exportStatus}
-        </p>
+        </InlineNotice>
       )}
     </div>
   );

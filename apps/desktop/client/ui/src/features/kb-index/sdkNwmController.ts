@@ -121,12 +121,14 @@ export function bindSdkNwmBridge(): SdkNwmSettingsDesktopApi | null {
   ) {
     return null;
   }
+  const { sdkNwmRead, sdkNwmCommand, sdkNwmBuildIndex, sdkNwmCancelIndex, sdkNwmOnChanged } =
+    localMl;
   return {
-    read: () => localMl.sdkNwmRead(),
-    command: (input) => localMl.sdkNwmCommand(input),
-    buildIndex: (input) => localMl.sdkNwmBuildIndex(input),
-    cancelIndex: (input) => localMl.sdkNwmCancelIndex(input),
-    onChanged: (listener) => localMl.sdkNwmOnChanged(listener),
+    read: () => sdkNwmRead(),
+    command: (input) => sdkNwmCommand(input),
+    buildIndex: (input) => sdkNwmBuildIndex(input),
+    cancelIndex: (input) => sdkNwmCancelIndex(input),
+    onChanged: (listener) => sdkNwmOnChanged(listener),
   };
 }
 

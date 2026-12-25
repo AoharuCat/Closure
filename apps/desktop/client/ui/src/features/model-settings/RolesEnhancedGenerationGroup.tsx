@@ -20,7 +20,19 @@ import {
   type ThinkingKind,
   type TvdModelSelection,
 } from '@closure/shared-contracts';
-import { Badge, Button, FluentIcon, InfoLabel, Input, Radio, RadioGroup, Select, Switch, Tab, TabList } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  FluentIcon,
+  InfoLabel,
+  Input,
+  Radio,
+  RadioGroup,
+  Select,
+  Switch,
+  Tab,
+  TabList,
+} from '../../shared/components/fluent';
 import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import { ContentTransition } from '../../shared/components/motion';
 import {
@@ -933,17 +945,11 @@ export function RolesEnhancedGenerationGroup({
       ) : null}
 
       {!validation.ok ? (
-        <AlertBanner intent="warning" role="alert">
-<MessageBarBody>
-            <span>{t('modelRoles.enhancedValidationPending')}</span>
-            <ul className="model-roles-issue-list">
-              {uniqueIssueMessages.map((msg) => (
-                <li key={msg}>{msg}</li>
-              ))}
-            </ul>
-          </MessageBarBody>
-          {hasUnpersistedEdit ? (
-            <MessageBarActions>
+        <AlertBanner
+          intent="warning"
+          role="alert"
+          extraActions={
+            hasUnpersistedEdit ? (
               <Button
                 type="button"
                 size="small"
@@ -952,20 +958,33 @@ export function RolesEnhancedGenerationGroup({
               >
                 {t('modelRoles.enhancedDiscardDraft')}
               </Button>
-            </MessageBarActions>
-          ) : null}
-</AlertBanner>
+            ) : undefined
+          }
+        >
+          <span>{t('modelRoles.enhancedValidationPending')}</span>
+          <ul className="model-roles-issue-list">
+            {uniqueIssueMessages.map((msg) => (
+              <li key={msg}>{msg}</li>
+            ))}
+          </ul>
+        </AlertBanner>
       ) : hasUnpersistedEdit ? (
-        <AlertBanner intent="info" role="status" extraActions={<Button
+        <AlertBanner
+          intent="info"
+          role="status"
+          extraActions={
+            <Button
               type="button"
               size="small"
               appearance="primary"
               onClick={() => applyDraft(draft)}
             >
               {t('settings.save')}
-            </Button>}>
-{t('modelRoles.enhancedReadyToSaveHint')}
-</AlertBanner>
+            </Button>
+          }
+        >
+          {t('modelRoles.enhancedReadyToSaveHint')}
+        </AlertBanner>
       ) : null}
 
       <h5 className="model-roles-subheading">{t('modelRoles.enhancedDualTrackHeading')}</h5>

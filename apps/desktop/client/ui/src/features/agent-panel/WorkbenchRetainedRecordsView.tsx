@@ -6,6 +6,7 @@ import { selectWorkbenchRetainedRecords } from '../../shared/store/workbenchReta
 import { Button } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { FieldError } from '../../shared/components/feedback';
 
 /** Existing renderer records stay readable until an actual native draft save succeeds. */
 export function WorkbenchRetainedRecordsView({
@@ -79,7 +80,7 @@ export function WorkbenchRetainedRecordsView({
             header={`${title} · ${t(`workbench.retained.${record.scope}`)}`}
           >
             {body === undefined ? (
-              <p role="alert">{t('workbench.retained.unreadable')}</p>
+              <FieldError role="alert">{t('workbench.retained.unreadable')}</FieldError>
             ) : (
               <>
                 <pre className="workbench-draft-original">{body}</pre>

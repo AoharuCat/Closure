@@ -4,7 +4,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
-import { Badge, FluentIcon } from '../../shared/components/fluent';
+import { Badge, FluentIcon, Button } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import {
   resolveObservedChainPostWriteMode,
@@ -737,14 +737,16 @@ export function ChainRunMetaBar({
       ) : null}
       {/* CR-4②：手动再入审阅（paused 链在 run 相位时的页内唯一入口）。 */}
       {enterReview ? (
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className="writing-runmeta-enter-review"
           data-run-enter-review
           onClick={enterReview.onClick}
         >
           {enterReview.label}
-        </button>
+        </Button>
       ) : null}
     </div>
   );
