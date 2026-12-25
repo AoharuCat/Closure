@@ -29,9 +29,9 @@
   "bugs": {
     "url": "https://github.com/AoharuCat/Closure/issues"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
-    "node": ">=24.22.3 <25",
+    "node": ">=24.24.0 <25",
     "pnpm": ">=12.0.0"
   },
   "scripts": {
@@ -75,20 +75,20 @@
     "credits:test": "node --test scripts/tests/open-source-credits.test.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
+    "@biomejs/biome": "^2.6.12",
     "@eslint/js": "^10.0.1",
-    "@types/node": "^24.19.2",
-    "@typescript/native": "npm:typescript@7.0.2",
-    "dependency-cruiser": "^18.9.0",
-    "eslint": "^10.16.0",
+    "@types/node": "^24.19.5",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.17.0",
     "eslint-plugin-i18next": "^6.1.5",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.15.0",
-    "jsdom": "^31.0.1",
-    "knip": "^6.51.1",
-    "turbo": "^2.11.13",
+    "globals": "^17.15.1",
+    "jsdom": "^31.3.0",
+    "knip": "^6.58.0",
+    "turbo": "^2.11.17",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "typescript-eslint": "^8.74.0",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }
 }

@@ -9,7 +9,7 @@ packages:
 # allowBuilds 取代 onlyBuiltDependencies（name -> bool 映射，pnpm 12 自身 workspace state 同款 schema）。
 # better-sqlite3 13 为 N-API prebuild（无 install script），不再列允许项——若未来版本
 # 重新携带构建脚本，缺省拒绝会显式警告而不是静默执行。
-# electron 45.6.1 二进制按需拉取（本仓 .npmrc electron_mirror）。
+# electron 45.8.2 二进制按需拉取（本仓 .npmrc electron_mirror）。
 # electron: true 为恢复脚本时的预授权。
 allowBuilds:
   "@swc/core": true
@@ -102,6 +102,8 @@ minimumReleaseAgeExclude:
   - "@typescript-eslint/utils@8.74.0"
   - "@typescript-eslint/visitor-keys@8.74.0"
   - typescript-eslint@8.74.0
+  - "@isaacs/nonrecursive-glob-match@1.1.11"
+  - minimatch@11.0.23
 
 overrides:
   # Pi 运行时单实例：file: tarball 补丁制品（patches/pi-runtime，README.md 为补丁 ledger）。
@@ -123,11 +125,21 @@ overrides:
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-darwin-arm64": "-"
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-x64": "-"
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-arm64": "-"
-  # 依赖收敛与安全传递升级（2026-12-06）：
-  "@types/node": "^24.19.2"
+  # 依赖收敛与安全传递升级（2026-12-25 Wave 0-A）：
+  "@types/node": "^24.19.5"
   "undici": "8.14.1"
   "@electron/asar": "4.3.4"
   "body-parser": ">=2.4.0"
-  "hono": ">=4.13.16"
+  "cross-spawn": ">=7.1.1 <8"
+  "ws": ">=8.23.4"
+  "domutils": ">=4.1.2"
+  "css-what": ">=8.1.0"
+  "semver": ">=7.8.6"
+  "hono": ">=4.13.26 <5"
   "@hono/node-server": ">=2.1.6"
+  "minimatch": ">=11.0.23"
+  # Stay on tar 7.x: tar@8.2.1 breaks node-gyp@12.4.0/lib/install.js:234 streaming pipeline(..., tar.extract(...))
+  # (throws TypeError: extract needs input or file when called without file/input).
+  # @electron/rebuild@4.2.1 (latest) still pins node-gyp@^12.2.0; app-builder-lib@26.18.0 declares tar@^7.5.7.
+  "tar": ">=7.5.24 <8"
   "fast-uri": "^3.1.9"

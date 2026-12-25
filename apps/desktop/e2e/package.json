@@ -12,9 +12,9 @@
     "drive": "tsx src/drive.ts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "@types/node": "^24.19.2",
-    "electron": "^45.6.1",
-    "tsx": "^4.23.15"
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.19.5",
+    "electron": "^45.8.2",
+    "tsx": "^4.23.16"
   }
 }

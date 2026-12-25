@@ -36,7 +36,7 @@ function supplier(modules: string, workerExport = './dist/runtime/worker.js') {
   write(
     path.join(piRoot, 'package.json'),
     JSON.stringify({
-      // Mirror the admitted Pi 1.8.0 / QuickJS 3.7.1 resource lane.
+      // Mirror the admitted Pi 1.8.0 / QuickJS 3.10.0 resource lane.
       name: '@earendil-works/pi-codemode',
       version: '1.8.0',
       type: 'module',
@@ -50,7 +50,7 @@ function supplier(modules: string, workerExport = './dist/runtime/worker.js') {
     path.join(quickjsRoot, 'package.json'),
     JSON.stringify({
       name: 'quickjs-wasi',
-      version: '3.7.1',
+      version: '3.10.0',
       type: 'module',
       exports: { '.': { default: './dist/index.js' }, './quickjs.wasm': './quickjs.wasm' },
     }),
@@ -70,7 +70,7 @@ afterEach(() => {
 });
 
 describe('CodeMode resource injection', () => {
-  it('selects the real admitted Pi 1.8.0 and QuickJS 3.7.1 installed resources', () => {
+  it('selects the real admitted Pi 1.8.0 and QuickJS 3.10.0 installed resources', () => {
     const modules = path.resolve(import.meta.dirname, '../../node_modules');
     const piRoot = path.join(modules, '@earendil-works', 'pi-codemode');
     const quickjsRoot = path.join(modules, 'quickjs-wasi');
@@ -83,7 +83,7 @@ describe('CodeMode resource injection', () => {
     });
     expect({ name: quickjs.name, version: quickjs.version, type: quickjs.type }).toEqual({
       name: 'quickjs-wasi',
-      version: '3.7.1',
+      version: '3.10.0',
       type: 'module',
     });
     expect(resolveCodeModePackageResources(modules)).toEqual({
@@ -158,7 +158,7 @@ describe('CodeMode resource injection', () => {
     const metadata = JSON.parse(readFileSync(metadataPath, 'utf8'));
     metadata.version = '9.0.0';
     write(metadataPath, JSON.stringify(metadata));
-    expect(() => resolveCodeModePackageResources(modules)).toThrow('expected 3.7.1, ESM');
+    expect(() => resolveCodeModePackageResources(modules)).toThrow('expected 3.10.0, ESM');
   });
 
   it.each(['prelude-source.js', 'protocol.js'])(

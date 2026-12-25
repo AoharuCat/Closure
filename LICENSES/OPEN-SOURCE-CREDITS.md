@@ -80,7 +80,7 @@ Fonts and artwork use their separate About page notices and are not duplicated
 as npm dependency entries.
 
 The same explicit source catalog also declares embedded runtime components:
-QuickJS-NG in `quickjs-wasi@3.7.1/quickjs.wasm`, and Mbed TLS in that package's
+QuickJS-NG in `quickjs-wasi@3.10.0/quickjs.wasm`, and Mbed TLS in that package's
 `extensions/crypto/crypto.so`. Their existing pinned license originals are
 verified against `LICENSES/native-runtime.MANIFEST.json` before being copied into
 the inventory; neither original text nor copyright is rewritten. Mbed TLS's

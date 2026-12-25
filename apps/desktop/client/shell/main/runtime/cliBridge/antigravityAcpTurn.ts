@@ -71,6 +71,7 @@ import {
   resolveAcpTurnTimeouts,
   runAcpChunkedSeedRounds,
   runAcpWarmupProbeRounds,
+  type AcpPromptResponseWithUsage,
   type AcpStreamIdleTimeoutEvent,
   type AcpStreamIdleTimeoutPhase,
   type AcpWarmupProbePolicy,
@@ -1241,7 +1242,9 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
           };
         }
         const finalPromptUsage =
-          'response' in terminal ? parseAcpPromptUsage(terminal.response.usage) : undefined;
+          'response' in terminal
+            ? parseAcpPromptUsage((terminal.response as AcpPromptResponseWithUsage).usage)
+            : undefined;
         const usage = addAcpUsage(preMainUsage, finalPromptUsage);
         receiptUsage = addAcpUsage(accumulatedSeedUsage, finalPromptUsage);
         if ('response' in terminal && terminal.response.stopReason !== 'end_turn')

@@ -96,7 +96,7 @@ export function resolveCodeModePackageResources(nodeModulesDir: string): CodeMod
   requireFile(join(dirname(workerUrl), 'protocol.js'), 'worker protocol');
 
   const wasmRoot = join(nodeModulesDir, 'quickjs-wasi');
-  const wasmPackage = readPackage(wasmRoot, 'quickjs-wasi', '3.7.1');
+  const wasmPackage = readPackage(wasmRoot, 'quickjs-wasi', '3.10.0');
   const wasmExports = wasmPackage.exports as Record<string, unknown> | undefined;
   const runtimeExport = wasmExports?.['.'] as { default?: unknown } | undefined;
   exportedFile(wasmRoot, runtimeExport?.default, 'QuickJS runtime');

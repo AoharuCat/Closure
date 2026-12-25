@@ -99,7 +99,7 @@
       ],
       "originalCatalog": "LICENSES/native-runtime.MANIFEST.json",
       "bundle": {
-        "packageId": "quickjs-wasi@3.7.1",
+        "packageId": "quickjs-wasi@3.10.0",
         "files": [
           "quickjs.wasm",
           "README.md"
@@ -109,10 +109,10 @@
         "LICENSES/native-runtime.MANIFEST.json",
         "apps/desktop/client/shell/main/runtime/codeMode/resources.ts"
       ],
-      "sourceNote": "The installed quickjs-wasi 3.7.1 package (the runtime-resolved top-level copy Closure loads quickjs.wasm from) declares its bundled QuickJS-NG engine. The approved original-license catalog supplies the fixed source commit and MIT text; no separate component release version is supplied."
+      "sourceNote": "The installed quickjs-wasi 3.10.0 package (the runtime-resolved top-level copy Closure loads quickjs.wasm from) declares its bundled QuickJS-NG engine. The approved original-license catalog supplies the fixed source commit and MIT text; no separate component release version is supplied."
     },
     {
-      "id": "embedded/mbedtls-in-quickjs-wasi@3.7.1",
+      "id": "embedded/mbedtls-in-quickjs-wasi@3.10.0",
       "name": "Mbed TLS",
       "version": "",
       "license": "Apache-2.0 OR GPL-2.0-or-later",
@@ -122,7 +122,7 @@
       ],
       "originalCatalog": "LICENSES/native-runtime.MANIFEST.json",
       "bundle": {
-        "packageId": "quickjs-wasi@3.7.1",
+        "packageId": "quickjs-wasi@3.10.0",
         "files": [
           "extensions/crypto/crypto.so",
           "package.json"
@@ -133,17 +133,17 @@
         "apps/desktop/client/shell/electron-builder.yml",
         "apps/desktop/client/shell/electron-builder.portable.yml"
       ],
-      "sourceNote": "The original-license catalog identifies Mbed TLS inside quickjs-wasi crypto.so. That binary is present in the packaged quickjs-wasi 3.7.1 runtime directory resolved by the host. The preserved text contains both declared license alternatives; this entry does not choose a license branch or infer an Mbed TLS release version."
+      "sourceNote": "The original-license catalog identifies Mbed TLS inside quickjs-wasi crypto.so. That binary is present in the packaged quickjs-wasi 3.10.0 runtime directory resolved by the host. The preserved text contains both declared license alternatives; this entry does not choose a license branch or infer an Mbed TLS release version."
     },
     {
-      "id": "embedded/ada-url-in-quickjs-wasi@3.7.1",
+      "id": "embedded/ada-url-in-quickjs-wasi@3.10.0",
       "name": "ada-url",
       "version": "",
       "license": "UNKNOWN",
       "sourceUrl": null,
       "noticeFiles": [],
       "bundle": {
-        "packageId": "quickjs-wasi@3.7.1",
+        "packageId": "quickjs-wasi@3.10.0",
         "files": [
           "extensions/url/url.so",
           "README.md"
@@ -153,17 +153,17 @@
         "apps/desktop/client/shell/electron-builder.yml",
         "apps/desktop/client/shell/electron-builder.portable.yml"
       ],
-      "sourceNote": "The installed quickjs-wasi 3.7.1 README explicitly identifies ada-url in its bundled URL extension. The present url.so is packaged with the runtime. This installed package and the approved original-license catalog supply no separate pinned ada-url version, source URL or original license text; those fields remain unknown rather than inheriting the wrapper MIT declaration."
+      "sourceNote": "The installed quickjs-wasi 3.10.0 README explicitly identifies ada-url in its bundled URL extension. The present url.so is packaged with the runtime. This installed package and the approved original-license catalog supply no separate pinned ada-url version, source URL or original license text; those fields remain unknown rather than inheriting the wrapper MIT declaration."
     },
     {
-      "id": "embedded/dlmalloc-in-quickjs-wasi@3.7.1",
+      "id": "embedded/dlmalloc-in-quickjs-wasi@3.10.0",
       "name": "dlmalloc",
       "version": "",
       "license": "UNKNOWN",
       "sourceUrl": null,
       "noticeFiles": [],
       "bundle": {
-        "packageId": "quickjs-wasi@3.7.1",
+        "packageId": "quickjs-wasi@3.10.0",
         "files": [
           "quickjs.wasm",
           "README.md"
@@ -172,7 +172,7 @@
       "evidenceFiles": [
         "apps/desktop/client/shell/main/runtime/codeMode/resources.ts"
       ],
-      "sourceNote": "The installed quickjs-wasi 3.7.1 README explicitly describes dlmalloc heap metadata within its WASM VM snapshots. The matching quickjs.wasm is the file resolved by Closure runtime. No separately pinned allocator version, source URL or original license text is available in these inputs; the entry records the package declaration with those limitations."
+      "sourceNote": "The installed quickjs-wasi 3.10.0 README explicitly describes dlmalloc heap metadata within its WASM VM snapshots. The matching quickjs.wasm is the file resolved by Closure runtime. No separately pinned allocator version, source URL or original license text is available in these inputs; the entry records the package declaration with those limitations."
     },
     {
       "id": "original-notices/pi-monorepo@867444aa64f64a5dd69efe74a620530fa5fd37ea",

@@ -1,5 +1,10 @@
 import type { CliAssistantBatch, CliToolReply, GenerationUsage } from '@closure/shared-contracts';
-import type { ContentBlock, PromptResponse, StopReason } from '@agentclientprotocol/sdk/unstable';
+import type {
+  ContentBlock,
+  PromptResponse,
+  StopReason,
+  Usage,
+} from '@agentclientprotocol/sdk/unstable';
 import type { ToolResultMessage } from '@earendil-works/pi-ai';
 import {
   DEFAULT_ACP_POST_REASONING_IDLE_TIMEOUT_MS,
@@ -187,9 +192,9 @@ export function extractToolImagePathsForAcp(
   return [...paths];
 }
 
-const ACP_USAGE_FIELDS: ReadonlyArray<
-  readonly [keyof NonNullable<PromptResponse['usage']>, keyof GenerationUsage]
-> = [
+export type AcpPromptResponseWithUsage = PromptResponse & { usage?: Usage | null };
+
+const ACP_USAGE_FIELDS: ReadonlyArray<readonly [keyof Usage, keyof GenerationUsage]> = [
   ['inputTokens', 'promptTokens'],
   ['outputTokens', 'completionTokens'],
   ['totalTokens', 'totalTokens'],
@@ -198,7 +203,7 @@ const ACP_USAGE_FIELDS: ReadonlyArray<
   ['cachedWriteTokens', 'cacheWriteTokens'],
 ];
 
-export function parseAcpPromptUsage(raw: PromptResponse['usage']): GenerationUsage | undefined {
+export function parseAcpPromptUsage(raw: Usage | null | undefined): GenerationUsage | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('cli-acp-usage-invalid');
   const usage: Partial<Record<keyof GenerationUsage, number>> = {};
@@ -401,7 +406,7 @@ export async function runAcpChunkedSeedRounds(
       mapError,
       closedErrorCode: 'cli-acp-seed-round-closed',
     });
-    const seedUsage = parseAcpPromptUsage(res.usage);
+    const seedUsage = parseAcpPromptUsage((res as AcpPromptResponseWithUsage).usage);
     if (seedUsage) {
       accumulated = addAcpUsage(accumulated, seedUsage);
       if (accumulated) params.onSeedUsage(accumulated);
@@ -439,7 +444,7 @@ export async function runAcpWarmupProbeRounds(
       mapError: mapWarmupProbeFailure,
       closedErrorCode: 'cli-acp-warmup-round-closed',
     });
-    const warmupUsage = parseAcpPromptUsage(res.usage);
+    const warmupUsage = parseAcpPromptUsage((res as AcpPromptResponseWithUsage).usage);
     if (warmupUsage) {
       accumulated = addAcpUsage(accumulated, warmupUsage);
       params.onWarmupUsage(warmupUsage, round);
