@@ -8,11 +8,7 @@ import {
   ordinaryAppInstanceAcquired,
   ordinaryGlobalMaterialStartup,
 } from './bootstrap/ordinaryGlobalMaterialStartup';
-import {
-  openAndBindGlobalMaterialOwner,
-  openAndBindGlobalMaterialOwnerForAuthor,
-  initializeAndBindGlobalMaterialLibrary,
-} from './bootstrap/globalMaterialFirstRelease';
+import { openAndBindGlobalMaterialOwner } from './bootstrap/globalMaterialFirstRelease';
 import { createHardenedBrowserWindow, resolveMainRendererEntry } from './security/hardenedWindow';
 import { setGuardedIpcSandboxEnforcer } from './security/guardedIpc';
 import {
@@ -47,11 +43,7 @@ import {
   setPromptsBaseDir,
 } from '@closure/desktop-agent';
 import * as desktopAgentHostSeams from '@closure/desktop-agent';
-import {
-  INTERFACE_SCALE_DEFAULT,
-  clampUsageRetentionDays,
-  type ModelConfig,
-} from '@closure/shared-contracts';
+import { INTERFACE_SCALE_DEFAULT, type ModelConfig } from '@closure/shared-contracts';
 import { getLogger, getLogsDirPath, installGlobalErrorHandlers, closeDesktopLogs } from './logger';
 import { startObservability, stopObservability } from './observability/runtime';
 import { writeStartupSummary } from './observability/startup';
@@ -62,11 +54,7 @@ import {
 import * as showcaseSandboxIpc from './ipc/showcaseSandboxIpc';
 import * as projectRepository from './db/projectRepository';
 import { initProjectsRoot } from './core/pathGuard';
-import {
-  hasActiveDeconWork,
-  hasAnyMainProcessActiveWork,
-  registerActiveWorkProbe,
-} from './core/activeWorkRegistry';
+import { hasActiveDeconWork, hasAnyMainProcessActiveWork } from './core/activeWorkRegistry';
 import {
   readUserPreferencesFromDisk,
   readModelConfigFromDisk,
@@ -104,7 +92,12 @@ import type { DocumentParseIndexRead } from './db/documentParseIndexConsumer';
 import type { EmbeddingGlobalIndexCapture } from './model/embeddingSettings';
 import * as dbMod from './db';
 import { subscribeProjectSaved } from './sync';
-import { defineMainFeatureModule, MainFeatureRegistry } from './bootstrap/lazyFeatureRegistry';
+import { MainFeatureRegistry } from './bootstrap/lazyFeatureRegistry';
+import { createColdStartIdleController } from './bootstrap/coldStartIdleTasks';
+import {
+  buildMainFeatureModules,
+  type CloudSyncWiringHandle,
+} from './bootstrap/mainFeatureModules';
 import {
   applyApplicationMenu,
   applyLinuxStartupWmClass,
@@ -135,10 +128,6 @@ import {
   getAppVersion,
   getDocumentParseIndexResources,
   getProductionAgyBridgeRegistry,
-  getSenderWatchedProjectAssociation,
-  getSenderWatchedProjectRegistrationIdentity,
-  globalMaterialLegacyReaders,
-  globalMaterialNative,
   initAppProxyManager,
   installPosixSignalHandlers,
   installShellAgyBridgeCore,
@@ -335,13 +324,7 @@ let localLlamaResourcesIpcOff: (() => void) | undefined;
 let chatGPTAuth: ReturnType<typeof createProductionChatGPTAuth> | undefined;
 let openRouterService: OpenRouterService | undefined;
 let openRouterIpcOff: (() => void) | undefined;
-let cloudSyncWiring:
-  | { hasPendingWork(): boolean; flushWithBudget(ms: number): Promise<void>; dispose(): void }
-  | undefined;
-let studioPrefsScrubPromise: Promise<void> | undefined;
-let deconJobsReconcilePromise: Promise<void> | undefined;
-let craftDistillsReconcilePromise: Promise<void> | undefined;
-let deepInquiryReconcilePromise: Promise<void> | undefined;
+let cloudSyncWiring: CloudSyncWiringHandle | undefined;
 const featureRegistry = new MainFeatureRegistry({
   onError: (moduleId, err) => {
     getLogger().warn(
@@ -350,105 +333,22 @@ const featureRegistry = new MainFeatureRegistry({
     );
   },
 });
-
-function scrubLegacyStudioPrefsOnce(): Promise<void> {
-  if (!studioPrefsScrubPromise) {
-    studioPrefsScrubPromise = (async () => {
-      try {
-        const { scrubLegacyStudioPreferencesOnStartup } = await import(
-          './imageStudio/studioPreferencesStore'
-        );
-        const scrubResult = scrubLegacyStudioPreferencesOnStartup();
-        if (scrubResult.scrubbedFiles.length > 0) {
-          getLogger().info(
-            {
-              scrubbedFileCount: scrubResult.scrubbedFiles.length,
-              migratedFields: scrubResult.migratedFields,
-            },
-            'studio preferences: legacy plaintext credentials scrubbed on startup',
-          );
-        }
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          'studio preferences: startup legacy plaintext scrub failed (non-fatal)',
-        );
-      }
-    })();
-  }
-  return studioPrefsScrubPromise;
-}
-
-function reconcileDeconJobsOnce(): Promise<void> {
-  if (!deconJobsReconcilePromise) {
-    deconJobsReconcilePromise = (async () => {
-      try {
-        const { reconcileStaleDeconJobsOnStartup } = await import('./decon/deconJob');
-        const flipped = reconcileStaleDeconJobsOnStartup();
-        if (flipped > 0) {
-          getLogger().info(
-            { flipped },
-            'decon: stale running jobs reconciled to paused on startup',
-          );
-        }
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          'decon: stale-job startup reconciliation failed (non-fatal)',
-        );
-      }
-    })();
-  }
-  return deconJobsReconcilePromise;
-}
-
-function reconcileCraftDistillsOnce(): Promise<void> {
-  if (!craftDistillsReconcilePromise) {
-    craftDistillsReconcilePromise = (async () => {
-      try {
-        const { closeStaleRunningDistills } = await import('./db/closureCraftDistillRepository');
-        const closed = closeStaleRunningDistills();
-        if (closed > 0) {
-          getLogger().info(
-            { closed },
-            'craft distill: stale non-terminal ledgers reconciled to failed on startup',
-          );
-        }
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          'craft distill: startup ledger reconciliation failed (non-fatal)',
-        );
-      }
-    })();
-  }
-  return craftDistillsReconcilePromise;
-}
-
-function reconcileDeepInquiryOnce(): Promise<void> {
-  if (!deepInquiryReconcilePromise) {
-    deepInquiryReconcilePromise = (async () => {
-      try {
-        const { reconcileAllStaleDeepInquiryWorkOnStartup } = await import(
-          './runtime/deepInquiry/resumabilityBridge'
-        );
-        const reconciled = reconcileAllStaleDeepInquiryWorkOnStartup();
-        if (reconciled.reconciledRuns > 0 || reconciled.reconciledReadingSessions > 0) {
-          getLogger().info(
-            reconciled,
-            'deep inquiry: stale running work reconciled to interrupted on startup',
-          );
-        }
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          'deep inquiry: startup reconciliation failed (non-fatal)',
-        );
-      }
-    })();
-  }
-  return deepInquiryReconcilePromise;
-}
+const coldStartIdle = createColdStartIdleController({
+  getLogger,
+  getUserDataPath: () => app.getPath('userData'),
+  readUsageRetentionDays: () => readUserPreferencesFromDisk().usageRetentionDays,
+  getMainWindow,
+  isQuitting: () => physicalQuitStarted,
+  isAborted: () => coldStartSweepAbort.signal.aborted,
+  ensureMineruStartup: () => {
+    if (!mineruStartup) {
+      mineruStartup = installMainMineruRuntime().catch((err) => {
+        getLogger().warn({ err }, 'MinerU installation unavailable');
+      });
+    }
+  },
+  featureRegistry,
+});
 /** Retain only the actual admitted owner already bound by the existing startup/action path. */
 function bindMainGlobalMaterialOwner(owner: GlobalMaterialOwnerRuntime): void {
   bindGlobalMaterialOwner(owner);
@@ -1437,483 +1337,27 @@ function registerAllIpc() {
   registerTextModelReadinessProbeBridge();
 
   // Partition B: 15 lazy-on-invoke MainFeatureModules (41 deferred register* calls).
-  featureRegistry.registerAll([
-    defineMainFeatureModule({
-      id: 'decon',
-      domains: ['decon'],
-      activate: async (ctx) => {
-        const [
-          { installDeconLlmCoreProduction },
-          { hasAnyInflightDeconPipeline },
-          { registerDeconIpc },
-        ] = await Promise.all([
-          import('./decon/deconLlmCore'),
-          import('./decon/deconInflight'),
-          import('./ipc/deconIpc'),
-        ]);
-        installDeconLlmCoreProduction();
-        await reconcileDeconJobsOnce();
-        ctx.registerDisposer(
-          'begin-quit',
-          registerActiveWorkProbe('decon', hasAnyInflightDeconPipeline),
-        );
-        registerDeconIpc();
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'visual-studio',
-      domains: ['image-studio', 'visual-studio'],
-      activate: async (ctx) => {
-        const [
-          {
-            createControlledVisualPipelineExecutor,
-            createNovelAiAnlasBalanceReader,
-            disposeSharedVisualPipelineService,
-          },
-          { registerImageStudioIpc },
-          { registerVisualDirectorIpc },
-        ] = await Promise.all([
-          import('./imageStudio/visualPipelineService'),
-          import('./ipc/imageStudioIpc'),
-          import('./ipc/visualDirectorIpc'),
-        ]);
-        await scrubLegacyStudioPrefsOnce();
-        registerImageStudioIpc();
-        const off = registerVisualDirectorIpc({
-          executeVisualPipelineItem: createControlledVisualPipelineExecutor(),
-          readAnlasBalance: createNovelAiAnlasBalanceReader(),
-        });
-        ctx.registerDisposer('begin-quit', () => off?.());
-        ctx.registerDisposer('global-drain', async () => {
-          if (typeof disposeSharedVisualPipelineService === 'function') {
-            await disposeSharedVisualPipelineService(1_500);
-          }
-        });
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'tavern-compat',
-      channelPrefixes: ['tavern-compat:'],
-      activate: async (ctx) => {
-        const [
-          { registerTavernCompatIpc, shutdownTavernCompatRuntime },
-          { createDefaultTavernDecisionRunner, createDefaultTavernNovelizeTextRunner },
-        ] = await Promise.all([
-          import('./ipc/tavernCompatIpc'),
-          import('./runtime/tavernCompat/store'),
-        ]);
-        registerTavernCompatIpc({
-          getDecisionRunner: createDefaultTavernDecisionRunner,
-          novelizeText: createDefaultTavernNovelizeTextRunner(),
-        });
-        ctx.registerDisposer('native-drain', () => shutdownTavernCompatRuntime());
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'cloud-sync',
-      channelPrefixes: ['cloud-sync:'],
-      activate: async (ctx) => {
-        const { registerCloudSyncMainWiring } = await import('./ipc/cloudSyncIpc');
-        const wiring = registerCloudSyncMainWiring();
+  featureRegistry.registerAll(
+    buildMainFeatureModules({
+      getMainWindow,
+      trustedRendererDocumentUrl,
+      coldStartAbortSignal: coldStartSweepAbort.signal,
+      activateGlobalDocumentParser,
+      reinstallMainMineruRuntime,
+      retireMainMineruRuntimeForMutation,
+      bindMainGlobalMaterialOwner,
+      ensureSdkNwmWired,
+      drainAndCloseAllDeepInquiry,
+      setCloudSyncWiring: (wiring) => {
         cloudSyncWiring = wiring;
-        ctx.registerDisposer('final-quit', () => {
-          wiring.dispose();
-          if (cloudSyncWiring === wiring) cloudSyncWiring = undefined;
-        });
       },
+      getCloudSyncWiring: () => cloudSyncWiring,
+      scrubLegacyStudioPrefsOnce: coldStartIdle.scrubLegacyStudioPrefsOnce,
+      reconcileDeconJobsOnce: coldStartIdle.reconcileDeconJobsOnce,
+      reconcileCraftDistillsOnce: coldStartIdle.reconcileCraftDistillsOnce,
+      reconcileDeepInquiryOnce: coldStartIdle.reconcileDeepInquiryOnce,
     }),
-    defineMainFeatureModule({
-      id: 'manuscript-export',
-      channels: [
-        'project:manuscript-export-snapshot',
-        'project:manuscript-export-assert-current',
-        'manuscript-export:pdf',
-      ],
-      activate: async () => {
-        const { registerManuscriptExportIpc } = await import('./ipc/manuscriptExportIpc');
-        registerManuscriptExportIpc();
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'atlas',
-      domains: ['atlas'],
-      activate: async (ctx) => {
-        const {
-          registerAtlasEcosystemIpc,
-          registerAtlasSyncConflictInboxIpc,
-          registerAtlasWorkspaceIpc,
-        } = await import('./atlas/registration');
-        registerAtlasWorkspaceIpc({
-          getMainWindow,
-          rendererDocumentUrl: trustedRendererDocumentUrl,
-        });
-        const offInbox = registerAtlasSyncConflictInboxIpc({
-          getMainWindow,
-          rendererDocumentUrl: trustedRendererDocumentUrl,
-        });
-        const offEco = registerAtlasEcosystemIpc({
-          getMainWindow,
-          rendererDocumentUrl: trustedRendererDocumentUrl,
-        });
-        ctx.registerDisposer('begin-quit', () => {
-          offInbox?.();
-          offEco?.();
-        });
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'character-graph',
-      domains: ['character-graph'],
-      activate: async () => {
-        const [{ registerCharacterGraphIpc }, { registerCharacterGraphExportIpc }] =
-          await Promise.all([
-            import('./characterGraph/registration'),
-            import('./ipc/characterGraphExportIpc'),
-          ]);
-        registerCharacterGraphIpc({
-          getMainWindow,
-          rendererDocumentUrl: trustedRendererDocumentUrl,
-        });
-        registerCharacterGraphExportIpc();
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'deep-inquiry',
-      domains: ['deep-inquiry'],
-      channels: ['deepInquiry:adoptSandboxToUndercurrent'],
-      activate: async (ctx) => {
-        const [{ registerDeepInquiryIpc }, { hasActiveDeepWork }] = await Promise.all([
-          import('./ipc/deepInquiryIpc'),
-          import('./runtime/deepInquiry/multiOpenConcurrency'),
-        ]);
-        await reconcileDeepInquiryOnce();
-        ctx.registerDisposer(
-          'begin-quit',
-          registerActiveWorkProbe('deep-inquiry', hasActiveDeepWork),
-        );
-        ctx.registerDisposer('native-drain', () => drainAndCloseAllDeepInquiry(1_500));
-        registerDeepInquiryIpc();
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'browser-research',
-      domains: ['research'],
-      channels: ['research:load-config', 'research:save-config'],
-      activate: async (ctx) => {
-        const [
-          { registerBrowserResearchIpc },
-          { registerResearchAuthorIpc },
-          { registerResearchConfigIpc },
-          { createProductionMineruResourceDownloader, registerMineruResourcesIpc },
-          { browserResearchHost },
-          { stopManagedResearchEngine },
-        ] = await Promise.all([
-          import('./ipc/browserResearchIpc'),
-          import('./ipc/researchAuthorIpc'),
-          import('./ipc/researchConfigIpc'),
-          import('./research/mineruResourcesIpc'),
-          import('./research/browserHost'),
-          import('./research/managedResearchEngine'),
-        ]);
-        registerBrowserResearchIpc();
-        registerResearchAuthorIpc();
-        registerResearchConfigIpc(activateGlobalDocumentParser);
-        const offMineru = registerMineruResourcesIpc(
-          createProductionMineruResourceDownloader(
-            reinstallMainMineruRuntime,
-            retireMainMineruRuntimeForMutation,
-          ),
-          getMainWindow,
-        );
-        ctx.registerDisposer('begin-quit', () => offMineru?.());
-        ctx.registerDisposer('native-drain', async () => {
-          await Promise.allSettled([browserResearchHost.closeAll(), stopManagedResearchEngine()]);
-        });
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'craft-and-cocreation',
-      domains: ['craft'],
-      channelPrefixes: ['preset-hub:'],
-      channels: [
-        'cocreation:zero-llm-recall-preview',
-        'cocreation:final-context-snapshots-list',
-        'cocreation:final-context-snapshots-clear',
-        'cocreation:foreshadow-footer-reminder',
-        'cocreation:foreshadow-gantt',
-        'cocreation:foreshadow-upsert',
-        'cocreation:volume-retrospective-build',
-        'cocreation:volume-retrospective-get',
-        'cocreation:volume-retrospective-update-notes',
-        'cocreation:next-volume-opening-context',
-        'cocreation:chapter-pov-audit',
-        'cocreation:draw-variants-run',
-        'cocreation:draw-variants-select',
-        'cocreation:entity-rename-preview',
-        'cocreation:entity-rename-execute',
-        'cocreation:entity-rename-undo',
-        'cocreation:turn-write-journals-list',
-        'cocreation:turn-reverse-undo-execute',
-      ],
-      frame: 'main-or-internal',
-      activate: async (ctx) => {
-        const [
-          { installCraftDistillLlmCoreProduction },
-          { registerClosureCraftIpc },
-          { registerCraftKbAndPresetHubIpc },
-          { registerCocreationKernelIpc },
-          { registerCraftIpc },
-        ] = await Promise.all([
-          import('./ipc/toolHandlers/craftDistillLlmCore'),
-          import('./ipc/closureCraftIpc'),
-          import('./ipc/craftKbAndPresetHubIpc'),
-          import('./ipc/cocreationKernelIpc'),
-          import('./ipc/craftIpc'),
-        ]);
-        installCraftDistillLlmCoreProduction();
-        await reconcileCraftDistillsOnce();
-        registerClosureCraftIpc({ signal: coldStartSweepAbort.signal });
-        const offKb = registerCraftKbAndPresetHubIpc();
-        const offCo = registerCocreationKernelIpc();
-        ctx.registerDisposer('begin-quit', () => {
-          offKb?.();
-          offCo?.();
-        });
-        registerCraftIpc();
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'world-and-sim',
-      domains: ['world', 'world-sim'],
-      excludeChannels: [
-        'deepInquiry:adoptSandboxToUndercurrent',
-        'cocreation:foreshadow-footer-reminder',
-        'cocreation:foreshadow-gantt',
-        'cocreation:foreshadow-upsert',
-        'cocreation:volume-retrospective-build',
-        'cocreation:volume-retrospective-get',
-        'cocreation:volume-retrospective-update-notes',
-        'cocreation:next-volume-opening-context',
-        'cocreation:chapter-pov-audit',
-      ],
-      activate: async (ctx) => {
-        const [{ registerWorldIpc }, { registerWorldSimV2Ipc }] = await Promise.all([
-          import('./ipc/worldIpc'),
-          import('./ipc/worldSimV2Ipc'),
-        ]);
-        registerWorldIpc();
-        const offSim = registerWorldSimV2Ipc();
-        ctx.registerDisposer('begin-quit', () => offSim?.());
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'chapter-chain-and-lint',
-      domains: ['chapter-chain', 'lint'],
-      excludeChannels: [
-        'chapter:set-provenance-lock',
-        'closure:index-status',
-        'closure:rebuild-story-index',
-        'chapter:list-swipes',
-        'chapter:switch-swipe',
-        'closure:focused-repair-preview',
-        'closure:focused-repair-commit',
-        'closure:focused-repair-undo',
-        'author-profile:apply',
-        'setting:get-card-schema',
-        'setting:save-card-schema',
-        'setting:apply-card-preset',
-      ],
-      activate: async () => {
-        const [
-          { registerEnhancedGenerationRuntimeIpc },
-          { registerClosureChainIpc },
-          { registerLintIpc },
-        ] = await Promise.all([
-          import('./ipc/enhancedGenerationRuntimeIpc'),
-          import('./ipc/closureChainIpc'),
-          import('./ipc/lintIpc'),
-        ]);
-        registerEnhancedGenerationRuntimeIpc();
-        registerClosureChainIpc(getMainWindow, captureAuthorizedNativeProject);
-        registerLintIpc();
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'safe-delete',
-      domains: ['safe-delete'],
-      activate: async () => {
-        const { registerSafeDeleteIpc } = await import('./ipc/safeDeleteCoordinator');
-        registerSafeDeleteIpc();
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'materials-and-inbox',
-      domains: ['materials'],
-      channels: [
-        'project:parse-inbox-doc',
-        'project:resolve-inbox-attachment',
-        'project:store-attachment-description',
-        'closure:index-status',
-        'closure:rebuild-story-index',
-        'sdk-nwm:read',
-        'sdk-nwm:command',
-        'sdk-nwm:build-index',
-        'sdk-nwm:cancel-index',
-      ],
-      activate: async () => {
-        const [
-          { installMaterialLLMCoreProduction },
-          { registerInboxAttachmentIpc },
-          { registerClosureIndexIpc },
-          { registerMaterialIpc },
-        ] = await Promise.all([
-          import('./ipc/toolHandlers/materialLLMCore'),
-          import('./ipc/toolHandlers/parseDocumentHandlers'),
-          import('./ipc/closureIndexIpc'),
-          import('./ipc/materialIpc'),
-        ]);
-        installMaterialLLMCoreProduction();
-        registerInboxAttachmentIpc();
-        registerClosureIndexIpc({
-          autoBackfillOnStatus: true,
-          signal: coldStartSweepAbort.signal,
-        });
-        await ensureSdkNwmWired();
-        registerMaterialIpc({
-          initializeGlobalOwner: (event) => {
-            const sender = event.sender;
-            const association = getSenderWatchedProjectAssociation(sender.id);
-            const registration = getSenderWatchedProjectRegistrationIdentity(sender.id);
-            return withDocumentParseNativeOwnerOpening(() =>
-              openAndBindGlobalMaterialOwnerForAuthor(
-                ordinaryGlobalMaterialStartup,
-                event,
-                globalMaterialNative,
-                bindMainGlobalMaterialOwner,
-                () => {
-                  if (
-                    getSenderWatchedProjectAssociation(sender.id) !== association ||
-                    getSenderWatchedProjectRegistrationIdentity(sender.id) !== registration
-                  )
-                    throw new Error('native IPC: project-association-changed');
-                },
-              ),
-            );
-          },
-          getGlobalLibraryStatus: (event) => {
-            const fn = ordinaryGlobalMaterialStartup.getGlobalLibraryStatus;
-            if (!fn) throw new Error('global-material-status-unavailable');
-            return fn(event, globalMaterialNative, globalMaterialLegacyReaders);
-          },
-          initializeLegacyGlobalLibrary: (event, snapshotKey, mode) => {
-            const sender = event.sender,
-              association = getSenderWatchedProjectAssociation(sender.id),
-              registration = getSenderWatchedProjectRegistrationIdentity(sender.id);
-            return withDocumentParseNativeOwnerOpening(() =>
-              initializeAndBindGlobalMaterialLibrary(
-                ordinaryGlobalMaterialStartup,
-                event,
-                snapshotKey,
-                globalMaterialNative,
-                bindMainGlobalMaterialOwner,
-                () => {
-                  if (
-                    getSenderWatchedProjectAssociation(sender.id) !== association ||
-                    getSenderWatchedProjectRegistrationIdentity(sender.id) !== registration
-                  )
-                    throw new Error('native IPC: project-association-changed');
-                },
-                globalMaterialLegacyReaders,
-                mode,
-              ),
-            );
-          },
-        });
-      },
-    }),
-    defineMainFeatureModule({
-      id: 'workspace-aux',
-      channels: [
-        'scene-plan:read',
-        'scene-plan:preview',
-        'scene-plan:commit',
-        'promise-workspace:read',
-        'promise-workspace:commit',
-        'promise-workspace:open-source',
-        'task:list',
-        'task:upsert',
-        'task:update-status',
-        'task:delete',
-        'asset:list',
-        'asset:upsert',
-        'asset:update',
-        'asset:delete',
-        'asset:import-files',
-        'mcp:servers',
-        'mcp:discover-external-configs',
-        'credits:read-electron-notice',
-        'style-exemplars:load',
-        'style-exemplars:mutate',
-        'chapter:list-swipes',
-        'chapter:switch-swipe',
-        'chapter:set-provenance-lock',
-        'closure:focused-repair-preview',
-        'closure:focused-repair-commit',
-        'closure:focused-repair-undo',
-        'author-profile:apply',
-        'setting:get-card-schema',
-        'setting:save-card-schema',
-        'setting:apply-card-preset',
-        'setting:generate-cultural-names',
-        'project:write-file-cas',
-        'usage:drilldown',
-        'models:list-capability-probes',
-        'models:probe-capabilities',
-        'writing-rules:dry-run',
-      ],
-      activate: async () => {
-        const [
-          { registerScenePlanIpc },
-          { registerPromiseWorkspaceIpc },
-          { registerTaskIpc },
-          { registerAssetIpc },
-          { registerMcpEntryIpc },
-          { registerCreditsIpc },
-          { registerStyleExemplarIpc },
-          { registerChapterSwipesIpc },
-          { registerFocusedStateRepairIpc },
-          { registerAuthorProfileIpc },
-          { registerCardSchemaIpc },
-          { register05xIpc },
-        ] = await Promise.all([
-          import('./ipc/scenePlanIpc'),
-          import('./ipc/promiseWorkspaceIpc'),
-          import('./ipc/taskIpc'),
-          import('./ipc/assetIpc'),
-          import('./ipc/mcpEntryIpc'),
-          import('./ipc/creditsIpc'),
-          import('./ipc/styleExemplarIpc'),
-          import('./ipc/chapterSwipesIpc'),
-          import('./ipc/focusedStateRepairIpc'),
-          import('./ipc/authorProfileIpc'),
-          import('./ipc/toolHandlers/cardSchemaAndGraphHandlers'),
-          import('./ipc/register05xIpc'),
-        ]);
-        registerScenePlanIpc(getMainWindow, trustedRendererDocumentUrl);
-        registerPromiseWorkspaceIpc(getMainWindow, trustedRendererDocumentUrl);
-        registerTaskIpc();
-        registerAssetIpc();
-        registerMcpEntryIpc();
-        registerCreditsIpc({ getMainWindow, rendererDocumentUrl: trustedRendererDocumentUrl });
-        registerStyleExemplarIpc();
-        registerChapterSwipesIpc();
-        registerFocusedStateRepairIpc();
-        registerAuthorProfileIpc();
-        registerCardSchemaIpc();
-        register05xIpc();
-      },
-    }),
-  ]);
+  );
   ensureSdkNwmWiredRef = ensureSdkNwmWired;
 }
 
@@ -2242,7 +1686,10 @@ app
     detachPowerMonitorBridge = attachPowerMonitorBridge({ getMainWindow });
     createWindow();
     trayManager.initialize();
-    scheduleIdleAfterWindowTasks();
+    mineruStartup = installMainMineruRuntime().catch((err) => {
+      getLogger().warn({ err }, 'MinerU installation unavailable');
+    });
+    coldStartIdle.scheduleIdleAfterWindowTasks();
     scheduleDeferredColdStartGlobalSweeps(embeddingStartupReady);
 
     app.on('activate', () => {
@@ -2294,96 +1741,9 @@ app.on('window-all-closed', () => {
 });
 
 const COLD_START_SWEEP_DELAY_MS = 8_000;
-const COLD_START_IDLE_DELAY_MS = 3_000;
 const COLD_START_HYDRATION_RETRY_MS = 2_000;
 let coldStartSweepTimer: ReturnType<typeof setTimeout> | null = null;
-let idleAfterWindowTimer: ReturnType<typeof setTimeout> | null = null;
 let coldStartSweepsDispatched = false;
-
-function scheduleIdleAfterWindowTasks(): void {
-  if (physicalQuitStarted || coldStartSweepAbort.signal.aborted) return;
-
-  // T+0s post-window micro-idle: usage ledger prune + conditional cloud-sync config probe.
-  const microIdleTimer = setTimeout(() => {
-    if (physicalQuitStarted || coldStartSweepAbort.signal.aborted) return;
-    void import('./db/llmUsageLedgerRepository')
-      .then(({ pruneExpiredLedger }) => {
-        const pruned = pruneExpiredLedger(
-          clampUsageRetentionDays(readUserPreferencesFromDisk().usageRetentionDays),
-        );
-        if (pruned > 0) {
-          getLogger().info(
-            { pruned },
-            'usage ledger: startup retention prune removed expired rows',
-          );
-        }
-      })
-      .catch((err) => {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          'usage ledger: startup retention prune failed (non-fatal)',
-        );
-      });
-
-    const cloudSyncConfigPath = path.join(app.getPath('userData'), 'cloud-sync', 'config.json');
-    // sync-fs-allow: idle-cloud-sync-config-probe
-    if (existsSync(cloudSyncConfigPath)) {
-      void featureRegistry.activate('cloud-sync').catch((err) => {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          'cloud sync idle activation failed (non-fatal)',
-        );
-      });
-    }
-  }, 0);
-  (microIdleTimer as { unref?: () => void }).unref?.();
-
-  // T+3s post-did-finish-load: craft-kb watcher, MinerU probe/install & idempotent reconcilers.
-  const armIdleTasks = () => {
-    if (physicalQuitStarted || coldStartSweepAbort.signal.aborted) return;
-    if (idleAfterWindowTimer !== null) {
-      clearTimeout(idleAfterWindowTimer);
-      idleAfterWindowTimer = null;
-    }
-    const timer = setTimeout(() => {
-      idleAfterWindowTimer = null;
-      if (physicalQuitStarted || coldStartSweepAbort.signal.aborted) return;
-      void import('./db/craftKbWatcher')
-        .then(({ startCraftKbWatcher }) => startCraftKbWatcher())
-        .catch((err) => {
-          getLogger().warn(
-            { err: err instanceof Error ? err.message : String(err) },
-            'craft-kb watcher start failed (non-fatal)',
-          );
-        });
-      if (!mineruStartup) {
-        mineruStartup = installMainMineruRuntime().catch((err) => {
-          getLogger().warn({ err }, 'MinerU installation unavailable');
-        });
-      }
-      void scrubLegacyStudioPrefsOnce();
-      void reconcileDeconJobsOnce();
-      void reconcileCraftDistillsOnce();
-      void reconcileDeepInquiryOnce();
-    }, COLD_START_IDLE_DELAY_MS);
-    (timer as { unref?: () => void }).unref?.();
-    idleAfterWindowTimer = timer;
-  };
-
-  const win = getMainWindow();
-  if (
-    win &&
-    (typeof win.isDestroyed !== 'function' || !win.isDestroyed()) &&
-    win.webContents &&
-    (typeof win.webContents.isDestroyed !== 'function' || !win.webContents.isDestroyed()) &&
-    typeof win.webContents.isLoading === 'function' &&
-    win.webContents.isLoading()
-  ) {
-    win.webContents.once('did-finish-load', armIdleTasks);
-  } else {
-    armIdleTasks();
-  }
-}
 
 function scheduleDeferredColdStartGlobalSweeps(embeddingStartupReady: Promise<unknown>): void {
   if (physicalQuitStarted || coldStartSweepsDispatched || coldStartSweepAbort.signal.aborted)
@@ -2571,10 +1931,7 @@ const shutdownCoordinator = createMainShutdownCoordinator({
       clearTimeout(coldStartSweepTimer);
       coldStartSweepTimer = null;
     }
-    if (idleAfterWindowTimer !== null) {
-      clearTimeout(idleAfterWindowTimer);
-      idleAfterWindowTimer = null;
-    }
+    coldStartIdle.cancel();
     // M-P3-03: cooperatively abort any in-flight 8s deferred vector rebuild immediately on quit.
     coldStartSweepAbort.abort(new Error('app-quit'));
     cancelAllProjectOpenSessions('app-quit');

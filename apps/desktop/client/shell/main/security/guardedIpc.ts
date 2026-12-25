@@ -1,5 +1,4 @@
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import path from 'node:path';
 import {
   assertChannelRegistered,
   getIpcChannelPolicy,
@@ -11,13 +10,36 @@ import type {
   SecurityAndScopeRequest,
   SecurityMiddlewarePipelineOptions,
 } from './securityAndScopeMiddleware';
+import {
+  GUARDED_IPC_SANDBOX_READONLY_ERROR,
+  assertBaselineShowcaseSandboxTarget,
+  createLazyGuardedStub,
+  deleteLiveGuardedHandlerIfCurrent,
+  inferSandboxTargetFromArgs,
+  isSandboxRestrictedPolicy,
+  setLiveGuardedHandler,
+  type GuardedIpcFramePolicy,
+  type GuardedIpcSandboxEnforcer,
+  type GuardedIpcSandboxTarget,
+  type RegisterLazyGuardedIpcOptions,
+  type ZodLikeSchema,
+  type ZodLikeValidationIssue,
+} from './lazyGuardedIpcHelpers';
+
+export { GUARDED_IPC_SANDBOX_READONLY_ERROR };
+
+export type {
+  GuardedIpcFramePolicy,
+  GuardedIpcSandboxEnforcer,
+  GuardedIpcSandboxTarget,
+  RegisterLazyGuardedIpcOptions,
+  ZodLikeSchema,
+  ZodLikeValidationIssue,
+};
 
 const MAIN_PROCESS_INTERNAL_CALL_BRAND: unique symbol = Symbol(
   'closure.ipc.main-process-internal-call',
 );
-const SHOWCASE_SANDBOX_PROJECT_ID = '00000';
-const SHOWCASE_SANDBOX_SUBDIR_NORM = 'showcase-sandbox/magical-girl-rice-shower';
-export const GUARDED_IPC_SANDBOX_READONLY_ERROR = 'showcase-sandbox-readonly';
 
 export interface MainProcessInternalEvent {
   readonly [MAIN_PROCESS_INTERNAL_CALL_BRAND]: true;
@@ -25,36 +47,6 @@ export interface MainProcessInternalEvent {
 }
 
 export type GuardedIpcEvent = IpcMainInvokeEvent | IpcMainEvent | MainProcessInternalEvent;
-
-export interface GuardedIpcSandboxTarget {
-  readonly projectId?: unknown;
-  readonly projectDir?: unknown;
-  readonly projectPath?: unknown;
-  readonly event?:
-    | Pick<IpcMainInvokeEvent, 'sender'>
-    | { readonly sender?: { readonly id?: number } };
-}
-
-export type GuardedIpcSandboxEnforcer = (target: GuardedIpcSandboxTarget) => void;
-
-export interface ZodLikeValidationIssue {
-  readonly path?: readonly (string | number | symbol)[];
-  readonly message?: string;
-}
-
-export interface ZodLikeSchema<T = unknown> {
-  safeParse(input: unknown):
-    | { readonly success: true; readonly data: T }
-    | {
-        readonly success: false;
-        readonly error: {
-          readonly message?: string;
-          readonly issues?: readonly ZodLikeValidationIssue[];
-        };
-      };
-}
-
-export type GuardedIpcFramePolicy = 'main' | 'main-or-internal';
 
 export interface GuardedIpcSecurityScopeConfig<TArgs extends unknown[] = unknown[]> {
   readonly buildRequest: (
@@ -137,10 +129,6 @@ export interface RegisterGuardedIpcOnOptions<TArgs extends unknown[] = unknown[]
 }
 
 let registeredSandboxEnforcer: GuardedIpcSandboxEnforcer | null = null;
-const liveGuardedHandlers = new Map<
-  string,
-  (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
->();
 
 /**
  * Install the production `00000` showcase sandbox enforcer (e.g. `assertNotShowcaseSandboxWrite`)
@@ -205,73 +193,6 @@ export function requireCurrentMainFrame(
   }
 }
 
-function normalizePathHint(candidate: string): string {
-  return path.resolve(candidate).replace(/\\/g, '/').toLowerCase();
-}
-
-function assertBaselineShowcaseSandboxTarget(target: GuardedIpcSandboxTarget): void {
-  if (
-    typeof target.projectId === 'string' &&
-    target.projectId.trim() === SHOWCASE_SANDBOX_PROJECT_ID
-  ) {
-    throw new Error(GUARDED_IPC_SANDBOX_READONLY_ERROR);
-  }
-  for (const candidate of [target.projectDir, target.projectPath]) {
-    if (typeof candidate !== 'string' || candidate.trim().length === 0) continue;
-    const normalized = normalizePathHint(candidate);
-    if (
-      normalized === SHOWCASE_SANDBOX_SUBDIR_NORM ||
-      normalized.endsWith(`/${SHOWCASE_SANDBOX_SUBDIR_NORM}`) ||
-      normalized.includes(`/${SHOWCASE_SANDBOX_SUBDIR_NORM}/`)
-    ) {
-      throw new Error(GUARDED_IPC_SANDBOX_READONLY_ERROR);
-    }
-  }
-}
-
-function isExplicitFilesystemPathArg(trimmed: string): boolean {
-  if (trimmed.startsWith('/') || trimmed.startsWith('\\\\') || /^[A-Za-z]:[\\/]/.test(trimmed)) {
-    return true;
-  }
-  if (/^\.\.?[\\/]/.test(trimmed)) {
-    return true;
-  }
-  const normalized = trimmed.replace(/\\/g, '/').toLowerCase();
-  return (
-    normalized === SHOWCASE_SANDBOX_SUBDIR_NORM ||
-    normalized.endsWith(`/${SHOWCASE_SANDBOX_SUBDIR_NORM}`) ||
-    normalized.includes(`/${SHOWCASE_SANDBOX_SUBDIR_NORM}/`)
-  );
-}
-
-function inferSandboxTargetFromArgs(args: readonly unknown[]): GuardedIpcSandboxTarget | undefined {
-  const first = args[0];
-  if (typeof first === 'string' && first.trim().length > 0) {
-    const trimmed = first.trim();
-    if (trimmed === SHOWCASE_SANDBOX_PROJECT_ID || /^\d{5}$/.test(trimmed)) {
-      return { projectId: trimmed };
-    }
-    if (isExplicitFilesystemPathArg(trimmed)) {
-      return { projectPath: first, projectDir: first };
-    }
-    return undefined;
-  }
-  if (first && typeof first === 'object' && !Array.isArray(first)) {
-    const rec = first as Record<string, unknown>;
-    const projectId = rec.projectId;
-    const projectDir = rec.projectDir ?? rec.dir;
-    const projectPath = rec.projectPath ?? rec.targetProjectPath;
-    if (projectId !== undefined || projectDir !== undefined || projectPath !== undefined) {
-      return {
-        projectId,
-        projectDir,
-        projectPath,
-      };
-    }
-  }
-  return undefined;
-}
-
 function enforceSandboxPolicy(
   policy: IpcSandboxPolicy,
   event: GuardedIpcEvent,
@@ -279,7 +200,7 @@ function enforceSandboxPolicy(
   extract?: (...args: never[]) => GuardedIpcSandboxTarget | undefined,
   enforcerOverride?: GuardedIpcSandboxEnforcer,
 ): void {
-  if (policy !== 'deny-showcase-write' && policy !== 'deny-showcase-billing') {
+  if (!isSandboxRestrictedPolicy(policy)) {
     return;
   }
   const target = extract
@@ -429,7 +350,7 @@ export function registerGuardedIpc<TArgs extends unknown[] = unknown[], TResult 
     ...rawArgs: unknown[]
   ): TResult | Promise<TResult> => runWithGuardMapping(event, rawArgs);
 
-  liveGuardedHandlers.set(channel, invokeGuarded);
+  setLiveGuardedHandler(channel, invokeGuarded);
 
   if (options.syncPrecheck) {
     ipc.handle(channel, (event: IpcMainInvokeEvent, ...rawArgs: unknown[]) =>
@@ -442,46 +363,15 @@ export function registerGuardedIpc<TArgs extends unknown[] = unknown[], TResult 
   }
 
   return () => {
-    if (liveGuardedHandlers.get(channel) === invokeGuarded) {
-      liveGuardedHandlers.delete(channel);
-    }
+    deleteLiveGuardedHandlerIfCurrent(channel, invokeGuarded);
     ipc.removeHandler?.(channel);
   };
 }
 
-export interface RegisterLazyGuardedIpcOptions {
-  /**
-   * Frame origin guard policy checked synchronously BEFORE calling `activate()`:
-   * - `'main'` (default): requires a live Electron main frame (`senderFrame === sender.mainFrame`).
-   * - `'main-or-internal'`: additionally accepts unforgeable `MainProcessInternalEvent` tokens.
-   */
-  readonly frame?: GuardedIpcFramePolicy;
-  /**
-   * Single-flight lazy module activator expected to register the real guarded handler
-   * for `channel` (via `registerGuardedIpc` / `defineGuardedIpcDomain` / `defineDomainAction`).
-   */
-  readonly activate: () => Promise<void>;
-  /**
-   * Require the channel to be declared in `channelRegistry.ts`. Defaults to `true`.
-   */
-  readonly requireRegisteredChannel?: boolean;
-  /** Remove any previous handler before registering. Defaults to `true`. */
-  readonly idempotent?: boolean;
-  /** Dependency-injection seam for tests. Defaults to Electron's `ipcMain`. */
-  readonly ipc?: Pick<typeof ipcMain, 'handle'> & Partial<Pick<typeof ipcMain, 'removeHandler'>>;
-}
-
 /**
- * Register a lazy `ipcMain.handle` proxy that:
- * 1. Synchronously enforces `channelRegistry.ts` parity at boot (`assertChannelRegistered`).
- * 2. Enforces `requireCurrentMainFrame` BEFORE triggering `activate()` so untrusted subframes
- *    never dynamically import lazy feature chunks.
- * 3. Delegates the first valid invocation directly into the real handler recorded in
- *    `liveGuardedHandlers`, preserving full Zod validation, `SecurityAndScopeMiddleware`,
- *    `00000` sandbox checks, and Mode-A `onGuardRejected` envelopes.
- *
- * Subsequent calls bypass this proxy completely because `registerGuardedIpc` (`idempotent: true`)
- * replaces the Electron `ipcMain.handle` slot with the real handler.
+ * Register a lazy `ipcMain.handle` proxy that checks `channelRegistry.ts` and
+ * `requireCurrentMainFrame` BEFORE triggering `activate()`, then delegates straight
+ * into the real guarded handler recorded in `liveGuardedHandlers`.
  */
 export function registerLazyGuardedIpc(
   channel: string,
@@ -498,24 +388,18 @@ export function registerLazyGuardedIpc(
   }
 
   let disposed = false;
-  const stub = async (event: IpcMainInvokeEvent, ...rawArgs: unknown[]): Promise<unknown> => {
-    requireCurrentMainFrame(event, { allowInternalMainCall });
-    await options.activate();
-    const liveHandler = liveGuardedHandlers.get(channel);
-    if (!liveHandler || liveHandler === stub) {
-      throw new Error(`native IPC [${channel}]: lazy-handler-not-registered`);
-    }
-    return liveHandler(event, ...rawArgs);
-  };
+  const stub = createLazyGuardedStub(channel, {
+    allowInternalMainCall,
+    activate: options.activate,
+    requireMainFrame: requireCurrentMainFrame,
+  });
 
   ipc.handle(channel, stub);
 
   return () => {
     if (disposed) return;
     disposed = true;
-    if (liveGuardedHandlers.get(channel) === stub) {
-      liveGuardedHandlers.delete(channel);
-    }
+    deleteLiveGuardedHandlerIfCurrent(channel, stub);
     ipc.removeHandler?.(channel);
   };
 }
