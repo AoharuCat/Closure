@@ -1,6 +1,6 @@
 import type { LeaderMilestoneEventPayload } from '@closure/shared-contracts';
 import { renderBgDigestLine } from './eventsAndGuards';
-import type { BgWakeEntry } from './types';
+import type { BgWakeEntry } from './types/runtimeOptionsAndLeaderTypes';
 
 const wakeEntryMilestones = new WeakMap<BgWakeEntry, readonly LeaderMilestoneEventPayload[]>();
 

@@ -27,11 +27,10 @@ export {
   type ProgressiveDisclosureSurface,
   type ToolDisclosureDomain,
 } from '../tool/progressiveDisclosure';
-export {
-  RETIRED_LEGACY_READ_TOOL_COUNT,
-  RETIRED_LEGACY_READ_TOOL_IDS,
-  registerInternalLegacyReadDelegates,
-} from '../tool/internalLegacyDelegates';
+import { LEGACY_SCATTERED_READ_TOOL_IDS } from '@closure/shared-contracts';
+export const RETIRED_LEGACY_READ_TOOL_IDS = LEGACY_SCATTERED_READ_TOOL_IDS;
+export const RETIRED_LEGACY_READ_TOOL_COUNT = LEGACY_SCATTERED_READ_TOOL_IDS.length;
+export { registerInternalLegacyReadDelegates } from '../tool/internalLegacyDelegates';
 export {
   applyRangeRead,
   applyFacadeRangeAndReadCache,

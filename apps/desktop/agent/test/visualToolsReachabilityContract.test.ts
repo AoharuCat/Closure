@@ -295,7 +295,7 @@ describe('Visual / Image Tools Reachability & Progressive Disclosure Contract (#
 
     // Director & shell M2_READONLY_TOOL_IDS source guards
     const writeChapterSrc = readFileSync(
-      path.resolve(__dirname, '../src/tool/write-chapter.ts'),
+      path.resolve(__dirname, '../src/tool/writeChapter/directorDispatch.ts'),
       'utf-8',
     );
     expect(writeChapterSrc).toMatch(

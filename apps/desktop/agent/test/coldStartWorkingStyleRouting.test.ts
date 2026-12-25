@@ -16,10 +16,8 @@ import {
 import { setTaskSlotResolver } from '../src/runtime/taskModelRouting';
 import { createWorkflowRuntime } from '../src/runtime/workflow';
 import { buildSessionStateSnapshot } from '../src/runtime/workflow/sessionStateNote';
-import {
-  buildMainRunConfig,
-  listConsistentMethodologies,
-} from '../src/runtime/workflow/systemPrompt';
+import { buildMainRunConfig } from '../src/runtime/workflow/systemPrompt';
+import { listConsistentMethodologies } from '../src/runtime/workflow/systemPromptCouncilAndSkills';
 import {
   buildColdStartGuidanceBlock,
   COLD_START_BASE_TOOLS,

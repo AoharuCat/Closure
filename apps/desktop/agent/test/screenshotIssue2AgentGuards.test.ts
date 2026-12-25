@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { classifyAuthorScopeGateHold } from '../src/runtime/workflow/nativeDialogueBridge';
+import { classifyAuthorScopeGateHold } from '../src/runtime/workflow/nativeDialogueGateHelpers';
 import { deepInquiryReadParamsSchema, deepInquiryReadTool } from '../src/tool/deep-inquiry-tools';
 import { setExecuteToolFn } from '../src/tool/remote';
 

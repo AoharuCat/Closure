@@ -214,7 +214,7 @@ describe('write_chapter original arc consumer unit / C10 entry refusal', () => {
     extra?: { assetCards?: unknown[] },
   ) {
     const fixture = readArcFixture();
-    const { runArcAuditPostSettle } = await import('../src/tool/write-chapter');
+    const { runArcAuditPostSettle } = await import('../src/tool/writeChapter/arcAuditPostSettle');
     const lines = await runArcAuditPostSettle({
       summary,
       ctx,
@@ -227,7 +227,6 @@ describe('write_chapter original arc consumer unit / C10 entry refusal', () => {
     expect(runChapterChain).not.toHaveBeenCalled();
     return { output: lines.join('\n') };
   }
-
   /** Observe the original Director feedback branch without claiming writer entry. */
   async function runDirectorConsumer() {
     const fixture = readArcFixture();
@@ -237,7 +236,9 @@ describe('write_chapter original arc consumer unit / C10 entry refusal', () => {
       { goal: 'g' },
     );
     artifacts.outline_phases = fixture.outline.phases;
-    const { dispatchDirectorAndAuthorInfoRelease } = await import('../src/tool/write-chapter');
+    const { dispatchDirectorAndAuthorInfoRelease } = await import(
+      '../src/tool/writeChapter/directorDispatch'
+    );
     await dispatchDirectorAndAuthorInfoRelease(
       'ep2',
       { goal: 'g' },
@@ -249,7 +250,6 @@ describe('write_chapter original arc consumer unit / C10 entry refusal', () => {
     expect(runChapterChain).not.toHaveBeenCalled();
     return artifacts;
   }
-
   beforeEach(async () => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-write-chapter-arc-audit-'));
     runChapterChain = vi

@@ -62,11 +62,13 @@ import { executeChainToolCall } from '../gateway';
 import { resolveAiReadinessSkipGate } from './readinessSkipChallenge';
 import {
   buildPreWriteValveRemediationPlan,
-  collectAgentPreWriteValveInput,
   formatPreWriteValveFailureOutput,
+} from './writeChapter/preWriteValveRemediation';
+import {
+  collectAgentPreWriteValveInput,
   shouldEnforceExtendedPreWriteValve,
   triggerMilestoneCheckpointBestEffort,
-} from './write-chapter';
+} from './writeChapter/preWriteValveInput';
 import {
   clearActiveBatchStamp,
   loadBatchRuns,

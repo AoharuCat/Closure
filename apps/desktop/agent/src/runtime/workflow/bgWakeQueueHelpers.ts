@@ -8,7 +8,8 @@ import {
   isDeepInquiryWakeEntry,
   renderDeepInquiryMilestoneAggregateMessage,
 } from './bgWakeMilestoneRender';
-import type { BgCompletedEventInfo, BgWakeEntry } from './types';
+import type { BgCompletedEventInfo } from './types/sessionInputTypes';
+import type { BgWakeEntry } from './types/runtimeOptionsAndLeaderTypes';
 
 export {
   attachWakeEntryMilestones,

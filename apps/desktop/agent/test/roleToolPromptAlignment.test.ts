@@ -20,14 +20,16 @@ import { registry } from '../src/tool/registry';
 import { createWorkflowRuntime } from '../src/runtime/workflow';
 import { buildMainRunConfig, buildRuntimeSystemPrompt } from '../src/runtime/workflow/systemPrompt';
 import {
-  LEADER_HIGH_FREQ_LEVEL2_GROUPS,
-  LEADER_RESIDENT_LEVEL1_TOOL_IDS,
-  LEADER_TOOL_MAP_MARKER,
   SPECIALIST_TOOL_GUIDE_MARKER,
-  buildLeaderHighFrequencyToolMap,
   buildSpecialistRoleToolGuide,
   isZeroToolGuideRole,
 } from '../src/runtime/workflow/roleToolGuides';
+import {
+  LEADER_HIGH_FREQ_LEVEL2_GROUPS,
+  LEADER_RESIDENT_LEVEL1_TOOL_IDS,
+  LEADER_TOOL_MAP_MARKER,
+  buildLeaderHighFrequencyToolMap,
+} from '../src/runtime/workflow/leaderToolMapData';
 import {
   injectNativeLoopRoleToolGuide,
   requireNativeAgentLoopSession,

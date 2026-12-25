@@ -5,7 +5,7 @@ import type { NormalizedSkill } from '../../skill/types';
 import { renderSkillPayload } from '../../skill/payload';
 import type { ResolvedReferencePayload } from '../../skill/runtime/referenceResolver';
 import { type SessionMessage } from '../../types';
-import type { MessageAttachment } from './types';
+import type { MessageAttachment } from './types/sessionInputTypes';
 
 /**
  * Construct the user message for a send/stream turn. 导出面 = 纯构造测试锚点

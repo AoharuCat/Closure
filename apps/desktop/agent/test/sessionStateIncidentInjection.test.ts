@@ -9,11 +9,13 @@ import { getBgTaskRegistry } from '../src/runtime/bgTasks';
 import {
   appendSessionStateNote,
   buildSessionStateSnapshot,
+} from '../src/runtime/workflow/sessionStateNote';
+import {
   clearInjectedRuntimeIncidentIds,
   peekInjectedRuntimeIncidentIds,
   registerRuntimeIncidentAgentHooks,
   registerRuntimeIncidentsProvider,
-} from '../src/runtime/workflow/sessionStateNote';
+} from '../src/runtime/workflow/sessionStateProvidersAndRadar';
 import { buildSkillCatalog } from '../src/skill/catalog';
 import { createWorkflowRuntime } from './nativeWorkflowFixture';
 import { rmBestEffort } from './rmBestEffort';

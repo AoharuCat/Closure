@@ -28,7 +28,7 @@ import { buildEpisodeBatchReviewPromptVars } from '../src/nodes/episode-batch-re
 import { createLintNode } from '../src/nodes/lint-node';
 import { buildAntiCollapseAuditContext } from '../src/nodes/multi-review-node';
 import { compileWritingMemory } from '../src/nodes/writing-memory';
-import { applyDualTrackCanonIsolationToArtifacts } from '../src/tool/write-chapter';
+import { applyDualTrackCanonIsolationToArtifacts } from '../src/tool/writeChapter/dualTrackAndProjectLock';
 import { extractChapterRuleOverrides } from '../src/writing-rules/projectRulesLoader';
 import { rmBestEffort } from './rmBestEffort';
 

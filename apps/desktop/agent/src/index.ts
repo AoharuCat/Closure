@@ -49,7 +49,7 @@ export {
   type ToolEffectEvidence,
   type NativeTurnReference,
 } from './types';
-export { drainPendingLeaderWakeupsForProject } from './runtime/workflow/childAndBgRuntime';
+export { drainPendingLeaderWakeupsForProject } from './runtime/workflow/leaderWakeupQueue';
 export {
   getSession as getAgentSession,
   updateStatus as updateSessionStatus,
@@ -268,22 +268,30 @@ export {
 export {
   formatStorySyncChapterLabel,
   STORY_SYNC_REVIEW_CAP,
-  parseArcAuditOutput,
-  prepareChapterChainSession,
+} from './tool/writeChapter/storySyncAndSuspension';
+export { parseArcAuditOutput } from './tool/writeChapter/arcAuditPostSettle';
+export { prepareChapterChainSession } from './tool/writeChapter/prepareChainSession';
+export {
   loadChainProjectInput,
   projectCharacterGraphEdges,
   isAuthorizedDirectWriteMode,
-  setTextModelReadinessProbe,
-  type TextModelReadinessProbe,
   type LoadedChainProjectInput,
   type ProjectedCharacterGraphEdge,
-  type PreparedChapterChainBase,
-  type PrepareChapterChainSessionInput,
-  type PrepareChapterChainSessionResult,
-} from './tool/write-chapter';
+} from './tool/writeChapter/paramsAndProjectInput';
+export {
+  setTextModelReadinessProbe,
+  type TextModelReadinessProbe,
+} from './tool/writeChapter/preWriteValveInput';
+export type {
+  PreparedChapterChainBase,
+  PrepareChapterChainSessionInput,
+  PrepareChapterChainSessionResult,
+} from './tool/writeChapter/prepareSessionContext';
 export {
   appendSessionStateNote,
   buildSessionStateSnapshot,
+} from './runtime/workflow/sessionStateNote';
+export {
   clearInjectedRuntimeIncidentIds,
   registerPendingInquiryBranchesProvider,
   registerRuntimeIncidentAgentHooks,
@@ -293,7 +301,7 @@ export {
   type RuntimeIncidentAgentHooks,
   type RuntimeIncidentSessionSummary,
   type RuntimeIncidentsProvider,
-} from './runtime/workflow/sessionStateNote';
+} from './runtime/workflow/sessionStateProvidersAndRadar';
 export { applyEditedDraft, recountDraftWordCount } from './nodes/chapter-nodes';
 export { readStyleCardBody, buildStyleContext } from './tool/style-card';
 export { parseStyleSections } from './tool/style-card';
@@ -566,7 +574,7 @@ export {
   TOOL_DISCOVERY_ALIASES,
   inferAutoExpandedDisclosureTools,
 } from './tool/progressiveDisclosure';
-export type { LiveStudioDraftBriefSummary } from './runtime/workflow/types';
+export type { LiveStudioDraftBriefSummary } from './runtime/workflow/types/sessionInputTypes';
 
 export {
   createAgentPathologyGuards,
@@ -594,14 +602,14 @@ export type {
 export {
   RuntimeThreePointTrace,
   getSharedRuntimeThreePointTrace,
-} from './runtime/workflow/eventsAndGuards';
+} from './runtime/workflow/runtimeThreePointTrace';
 export type {
   ThreePointTraceStage,
   ThreePointTraceOutcome,
   ThreePointTraceEvent,
   ThreePointTraceCallRecord,
   RuntimeThreePointTraceOptions,
-} from './runtime/workflow/eventsAndGuards';
+} from './runtime/workflow/runtimeThreePointTrace';
 export {
   SKILL_PROMPT_DESC_LIMIT,
   truncateSkillPromptDescription,
