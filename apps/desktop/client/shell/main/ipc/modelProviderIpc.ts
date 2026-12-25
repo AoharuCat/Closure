@@ -18,7 +18,8 @@ import {
 } from '@closure/shared-contracts';
 import { discoverCliProvider, cancelCliProviderTurns } from '../runtime/cliBridge/providerRegistry';
 import { readCliBridgeConsent, setCliBridgeConsent } from '../runtime/cliBridge/consent';
-import { defineGuardedIpcDomain, registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
+import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { isLocalLoopbackProviderUrl, probeLocalRuntimes } from '../model/localRuntimeProbe';
 import { systemFetch } from '../net/systemFetch';
 
@@ -160,9 +161,11 @@ function resolveListModelsRequest(request: ListRemoteModelsRequest): {
 
 export function registerModelProviderIpc() {
   const domain = defineGuardedIpcDomain({ domain: 'model-providers' });
-  registerGuardedIpc('model:discover-cli', {
-    frame: 'main',
-    handler: (_event, input: unknown, rawOptions?: unknown) => {
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'frame-only', redactDto: true });
+  reg.action({
+    channel: 'model:discover-cli',
+    sandboxWrite: 'allow',
+    handler: (_ctx, input: unknown, rawOptions?: unknown) => {
       const parsed = cliDiscoveryInputSchema.parse(input);
       const forceRefresh =
         (input !== null &&
@@ -178,13 +181,15 @@ export function registerModelProviderIpc() {
       );
     },
   });
-  registerGuardedIpc('cli-bridge:get-consent', {
-    frame: 'main',
-    handler: (_event, protocol: unknown) => readCliBridgeConsent(cliProtocolSchema.parse(protocol)),
+  reg.action({
+    channel: 'cli-bridge:get-consent',
+    sandboxWrite: 'allow',
+    handler: (_ctx, protocol: unknown) => readCliBridgeConsent(cliProtocolSchema.parse(protocol)),
   });
-  registerGuardedIpc('cli-bridge:set-consent', {
-    frame: 'main',
-    handler: async (_event, protocol: unknown, value: unknown) => {
+  reg.action({
+    channel: 'cli-bridge:set-consent',
+    sandboxWrite: 'allow',
+    handler: async (_ctx, protocol: unknown, value: unknown) => {
       const parsedProtocol = cliProtocolSchema.parse(protocol);
       const parsedValue = cliBridgeConsentValueSchema.parse(value);
       const view = setCliBridgeConsent(parsedProtocol, parsedValue);
@@ -192,9 +197,10 @@ export function registerModelProviderIpc() {
       return view;
     },
   });
-  registerGuardedIpc('model:list-remote-models', {
-    frame: 'main',
-    handler: async (_event, request: ListRemoteModelsRequest): Promise<RemoteModel[]> => {
+  reg.action({
+    channel: 'model:list-remote-models',
+    sandboxWrite: 'allow',
+    handler: async (_ctx, request: ListRemoteModelsRequest): Promise<RemoteModel[]> => {
       const resolved = resolveListModelsRequest(request);
       return listModels({
         ...resolved,

@@ -34,7 +34,7 @@ import {
 } from '../imageStudio/visualCoverAndPosterRenderer';
 import { resolveDialogOwnerWindow, showSaveDialogForEvent } from '../platform/macosDialog';
 import { getProject } from '../db/projectRepository';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import { authorizedNativeProject } from '../core/nativeProjectAuthority';
 import {
   allowRevealableFile,
@@ -155,9 +155,11 @@ export function registerManuscriptExportIpc(): void {
       throw error;
     }
   };
-  registerGuardedIpc(MANUSCRIPT_EXPORT_CHANNELS.capture, {
-    frame: 'main',
-    handler: async (event: IpcMainInvokeEvent, raw: unknown) => {
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
+  reg.action({
+    channel: MANUSCRIPT_EXPORT_CHANNELS.capture,
+    sandboxWrite: 'allow',
+    handler: async ({ event }, raw: unknown) => {
       const input = manuscriptExportRequestSchema.parse(raw);
       authorize(event, input.projectPath);
       const snapshot = await read(() => captureManuscriptExportSnapshot(input, ports));
@@ -165,9 +167,10 @@ export function registerManuscriptExportIpc(): void {
       return snapshot;
     },
   });
-  registerGuardedIpc(MANUSCRIPT_EXPORT_CHANNELS.assertCurrent, {
-    frame: 'main',
-    handler: async (event: IpcMainInvokeEvent, raw: unknown) => {
+  reg.action({
+    channel: MANUSCRIPT_EXPORT_CHANNELS.assertCurrent,
+    sandboxWrite: 'allow',
+    handler: async ({ event }, raw: unknown) => {
       const snapshot = manuscriptExportSnapshotSchema.parse(raw);
       authorize(event, snapshot.projectPath);
       await read(() => assertManuscriptExportSnapshotCurrent(snapshot, ports));
@@ -175,12 +178,10 @@ export function registerManuscriptExportIpc(): void {
       return;
     },
   });
-  registerGuardedIpc(MANUSCRIPT_EXPORT_CHANNELS.pdf, {
-    frame: 'main',
-    handler: async (
-      event: IpcMainInvokeEvent,
-      raw: unknown,
-    ): Promise<ExportManuscriptPdfResult> => {
+  reg.action({
+    channel: MANUSCRIPT_EXPORT_CHANNELS.pdf,
+    sandboxWrite: 'allow',
+    handler: async ({ event }, raw: unknown): Promise<ExportManuscriptPdfResult> => {
       if (!raw || typeof raw !== 'object') {
         return { ok: false, error: 'Invalid PDF export payload' };
       }

@@ -89,7 +89,7 @@ import {
 } from '../db/materialIndexer';
 import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
 import { getLogger } from '../logger';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import { assertSafePath, isSafePath } from '../core/pathGuard';
 import { isAuthoritativeDualTrackHybridProject } from './toolHandlers/writingRulesAndBatchHandlers';
 import {
@@ -1380,18 +1380,19 @@ function assertNotCraftShowcaseWrite(event: unknown, input: unknown): void {
 
 export function registerCraftKbAndPresetHubIpc(): () => void {
   const disposers: Array<() => void> = [];
-  const handle = (
-    channel: string,
-    listener: (event: IpcMainInvokeEvent, input?: unknown) => unknown,
-  ): void => {
+  const reg = createDomainActionRegistrar({
+    auth: 'optional-project-bound',
+    syncPrecheck: true,
+    sandboxEnforcer: assertNotShowcaseSandboxWrite,
+  });
+  const handle = (ch: string, fn: (e: IpcMainInvokeEvent, i?: unknown) => unknown, w = false) =>
     disposers.push(
-      registerGuardedIpc<[unknown?], unknown>(channel, {
-        frame: 'main',
-        syncPrecheck: true,
-        handler: (event, input) => listener(event, input),
+      reg.action<[unknown?], unknown>({
+        channel: ch,
+        sandboxWrite: w ? 'write' : 'allow',
+        handler: ({ event }, input) => fn(event, input),
       }),
     );
-  };
 
   handle(CRAFT_KB_IPC_CHANNELS.listDocs, (event, input) =>
     listCraftKbDocs(applyAuthoritativeProjectRatingToInput(event, input)),
@@ -1399,28 +1400,25 @@ export function registerCraftKbAndPresetHubIpc(): () => void {
   handle(CRAFT_KB_IPC_CHANNELS.readDoc, (event, input) =>
     readCraftKbDoc(applyAuthoritativeProjectRatingToInput(event, input)),
   );
-  handle(CRAFT_KB_IPC_CHANNELS.saveOverlay, (event, input) => {
-    assertNotCraftShowcaseWrite(event, input);
-    return saveCraftKbOverlay(applyAuthoritativeWriteRatingToInput(event, input));
-  });
-  handle(CRAFT_KB_IPC_CHANNELS.resetOverlay, (event, input) => {
-    assertNotCraftShowcaseWrite(event, input);
-    return resetCraftKbOverlay(applyAuthoritativeProjectRatingToInput(event, input));
-  });
+  const handleW = (ch: string, fn: (e: IpcMainInvokeEvent, i?: unknown) => unknown) =>
+    handle(ch, (e, i) => (assertNotCraftShowcaseWrite(e, i), fn(e, i)), true);
+  handleW(CRAFT_KB_IPC_CHANNELS.saveOverlay, (e, i) =>
+    saveCraftKbOverlay(applyAuthoritativeWriteRatingToInput(e, i)),
+  );
+  handleW(CRAFT_KB_IPC_CHANNELS.resetOverlay, (e, i) =>
+    resetCraftKbOverlay(applyAuthoritativeProjectRatingToInput(e, i)),
+  );
   handle(CRAFT_KB_IPC_CHANNELS.listSkills, (_event, input) => listCraftKbSkills(input));
   handle(CRAFT_KB_IPC_CHANNELS.readSkill, (_event, input) => readCraftKbSkill(input));
-
   handle(PRESET_HUB_IPC_CHANNELS.listPacks, (event, input) =>
     listPresetHubPacks(applyAuthoritativeProjectRatingToInput(event, input, true)),
   );
-  handle(PRESET_HUB_IPC_CHANNELS.savePack, (event, input) => {
-    assertNotCraftShowcaseWrite(event, input);
-    return savePresetHubPack(applyAuthoritativeWriteRatingToInput(event, input, true));
-  });
-  handle(PRESET_HUB_IPC_CHANNELS.deletePack, (event, input) => {
-    assertNotCraftShowcaseWrite(event, input);
-    return deletePresetHubPack(applyAuthoritativeWriteRatingToInput(event, input, true));
-  });
+  handleW(PRESET_HUB_IPC_CHANNELS.savePack, (e, i) =>
+    savePresetHubPack(applyAuthoritativeWriteRatingToInput(e, i, true)),
+  );
+  handleW(PRESET_HUB_IPC_CHANNELS.deletePack, (e, i) =>
+    deletePresetHubPack(applyAuthoritativeWriteRatingToInput(e, i, true)),
+  );
   handle(PRESET_HUB_IPC_CHANNELS.readGlobalMaterialPreview, (event, input) => {
     const authoritative = resolveAuthoritativeRatingForEvent(event, input);
     return readGlobalMaterialPreview(input, { allowAdult: authoritative.allowAdult });

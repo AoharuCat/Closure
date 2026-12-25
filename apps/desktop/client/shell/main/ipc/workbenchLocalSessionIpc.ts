@@ -3,7 +3,7 @@ import {
   workbenchLocalSessionInputSchema,
   workbenchLocalSessionResultSchema,
 } from '@closure/shared-contracts';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { defineDomainAction } from '../security/domainAction';
 import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { normalizeProjectKey } from '../core/pathGuard';
 import { ensureWorkbenchLocalSessionConversation } from '../runtime/piDurable/dialogueHostRegistry';
@@ -12,10 +12,13 @@ import { ensureWorkbenchLocalSessionConversation } from '../runtime/piDurable/di
 export function registerWorkbenchLocalSessionIpc(deps: {
   runtime(): Pick<WorkflowRuntime, 'getSession'>;
 }): void {
-  registerGuardedIpc<[unknown]>('agent:ensure-workbench-local-session', {
+  defineDomainAction<[unknown]>({
+    channel: 'agent:ensure-workbench-local-session',
     frame: 'main',
+    auth: 'optional-project-bound',
+    sandboxWrite: 'allow',
     idempotent: false,
-    handler: async (event, raw: unknown) => {
+    handler: async ({ event }, raw: unknown) => {
       const input = workbenchLocalSessionInputSchema.parse(raw);
       const authorization = captureAuthorizedNativeProject(event, input.projectPath);
       const runtime = deps.runtime();

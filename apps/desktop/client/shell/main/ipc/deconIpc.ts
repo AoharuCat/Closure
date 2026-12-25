@@ -2,7 +2,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { emitClassifiedTaskFailureIncident } from '../observability/incidentSink';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
@@ -1983,102 +1983,43 @@ function extractDeconShowcaseTarget(event: IpcMainInvokeEvent | undefined, input
 export function registerDeconIpc(): void {
   const handlers = createDeconIpcHandlers();
   registeredDeconHandlers = handlers;
-  const extractTarget = (input: unknown) => extractDeconShowcaseTarget(undefined, input);
-
-  registerGuardedIpc('decon:create', {
-    frame: 'main',
-    sandboxPolicy: 'deny-showcase-billing',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxBilling(extractDeconShowcaseTarget(e, input));
-      return handlers.createDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:start', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxBilling(extractDeconShowcaseTarget(e, input));
-      return handlers.startDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:pause', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxWrite(extractDeconShowcaseTarget(e, input));
-      return handlers.pauseDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:cancel', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxWrite(extractDeconShowcaseTarget(e, input));
-      return handlers.cancelDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:delete', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxWrite(extractDeconShowcaseTarget(e, input));
-      return handlers.deleteDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:get', {
-    frame: 'main',
-    handler: (e, input: unknown) => handlers.getDecon(input, e),
-  });
-  registerGuardedIpc('decon:list', {
-    frame: 'main',
-    handler: (e, input: unknown) => handlers.listDecon(input, e),
-  });
-  registerGuardedIpc('decon:approve-review', {
-    frame: 'main',
-    sandboxPolicy: 'deny-showcase-billing',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxBilling(extractDeconShowcaseTarget(e, input));
-      return handlers.approveDeconReview(input, e);
-    },
-  });
-  registerGuardedIpc('decon:confirm-rerun', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxBilling(extractDeconShowcaseTarget(e, input));
-      return handlers.confirmRerunDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:products', {
-    frame: 'main',
-    handler: (e, input: unknown) => handlers.productsDecon(input, e),
-  });
-  registerGuardedIpc('decon:reports', {
-    frame: 'main',
-    handler: (e, input: unknown) => handlers.reportsDecon(input, e),
-  });
-  registerGuardedIpc('decon:export-style', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxWrite(extractDeconShowcaseTarget(e, input));
-      return handlers.exportStyleDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:list-plot-ruler-sources', {
-    frame: 'main',
-    handler: (e, input: unknown) => handlers.listPlotRulerSourcesDecon(input, e),
-  });
-  registerGuardedIpc('decon:export-plot-ruler', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxWrite(extractDeconShowcaseTarget(e, input));
-      return handlers.exportPlotRulerDecon(input, e);
-    },
-  });
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
+  const resolveProjectTarget = (input: unknown) => {
+    const t = extractDeconShowcaseTarget(undefined, input);
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+    return {
+      projectId: str(t.projectId),
+      projectPath: str(t.projectPath),
+      projectDir: str(t.projectDir),
+    };
+  };
+  const act = (
+    channel: string,
+    sandboxWrite: 'allow' | 'write' | 'billing',
+    fn: (input: unknown, e: IpcMainInvokeEvent) => unknown,
+  ) =>
+    reg.action({
+      channel,
+      sandboxWrite,
+      resolveProjectTarget,
+      handler: ({ event }, input: unknown) => fn(input, event),
+    });
+  act('decon:create', 'billing', (input, e) => handlers.createDecon(input, e));
+  act('decon:start', 'billing', (input, e) => handlers.startDecon(input, e));
+  act('decon:pause', 'write', (input, e) => handlers.pauseDecon(input, e));
+  act('decon:cancel', 'write', (input, e) => handlers.cancelDecon(input, e));
+  act('decon:delete', 'write', (input, e) => handlers.deleteDecon(input, e));
+  act('decon:get', 'allow', (input, e) => handlers.getDecon(input, e));
+  act('decon:list', 'allow', (input, e) => handlers.listDecon(input, e));
+  act('decon:approve-review', 'billing', (input, e) => handlers.approveDeconReview(input, e));
+  act('decon:confirm-rerun', 'billing', (input, e) => handlers.confirmRerunDecon(input, e));
+  act('decon:products', 'allow', (input, e) => handlers.productsDecon(input, e));
+  act('decon:reports', 'allow', (input, e) => handlers.reportsDecon(input, e));
+  act('decon:export-style', 'write', (input, e) => handlers.exportStyleDecon(input, e));
+  act('decon:list-plot-ruler-sources', 'allow', (input, e) =>
+    handlers.listPlotRulerSourcesDecon(input, e),
+  );
+  act('decon:export-plot-ruler', 'write', (input, e) => handlers.exportPlotRulerDecon(input, e));
   const sliceDeps = {
     resolveAuthoritativeContext: resolveDeconAuthoritativeContext,
     authorizeJob: authorizeDeconJobForContext,

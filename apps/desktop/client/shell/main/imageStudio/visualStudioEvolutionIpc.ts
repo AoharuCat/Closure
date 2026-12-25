@@ -22,7 +22,7 @@ import {
   VISUAL_STUDIO_IPC_CHANNELS,
 } from '@closure/shared-contracts/contracts/channels';
 import { assertSafePath } from '../core/pathGuard';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import { liveStudioDraftMirror } from './liveStudioDraftMirror';
 import {
   asRecord,
@@ -71,15 +71,25 @@ export function registerVisualStudioEvolutionIpc(
   options: RegisterVisualStudioEvolutionIpcOptions,
 ): () => void {
   const disposers: Array<() => void> = [];
+  const registrar = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
   const handle = <Args extends unknown[], Result>(
     channel: string,
     handler: (event: Electron.IpcMainInvokeEvent, ...args: Args) => Promise<Result> | Result,
   ): void => {
     disposers.push(
-      registerGuardedIpc(channel, {
-        frame: 'main',
-        extractSandboxTarget: (...args: Args) => extractVisualShowcaseTarget(args[0]),
-        handler,
+      registrar.action<Args, Result>({
+        channel,
+        sandboxWrite: 'allow',
+        resolveProjectTarget: (...args: Args) => {
+          const t = extractVisualShowcaseTarget(args[0]);
+          const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+          return {
+            projectId: str(t.projectId),
+            projectDir: str(t.projectDir),
+            projectPath: str(t.projectPath),
+          };
+        },
+        handler: (ctx, ...args: Args) => handler(ctx.event, ...args),
       }),
     );
   };

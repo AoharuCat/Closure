@@ -189,7 +189,7 @@ import {
   type PickedImportFile,
 } from './projectFileIpc';
 import { registerProjectLifecycleTeardownHook } from './projectLifecycle';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import { registerVisualPublishToolPickIpc } from './visualPublishToolPickIpc';
 import {
   assertVisualUseBindingAllowed,
@@ -682,30 +682,25 @@ export function registerVisualDirectorIpc(
   options: RegisterVisualDirectorIpcOptions = {},
 ): () => void {
   const disposers: Array<() => void> = [];
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
   const handle = (
     channel: string,
     listener: (event: Electron.IpcMainInvokeEvent, payload?: unknown) => Promise<unknown> | unknown,
   ) => {
     disposers.push(
-      registerGuardedIpc<[unknown?], unknown>(channel, {
-        frame: 'main',
-        extractSandboxTarget: (raw) => {
-          const target = extractVisualShowcaseTarget(raw);
-          if (
-            target.projectId === undefined &&
-            target.projectDir === undefined &&
-            target.projectPath === undefined &&
-            target.targetPath === undefined
-          ) {
-            return undefined;
-          }
-          return {
-            projectId: target.projectId,
-            projectDir: target.projectDir ?? target.targetPath,
-            projectPath: target.projectPath,
-          };
+      reg.action<[unknown?], unknown>({
+        channel,
+        sandboxWrite: 'allow',
+        resolveProjectTarget: (raw) => {
+          const t = extractVisualShowcaseTarget(raw);
+          const s = (v: unknown) => (typeof v === 'string' ? v : undefined);
+          const dir = s(t.projectDir) ?? s(t.targetPath);
+          const p = s(t.projectPath);
+          return t.projectId === undefined && dir === undefined && p === undefined
+            ? undefined
+            : { projectId: t.projectId, projectDir: dir, projectPath: p };
         },
-        handler: (event, payload) => listener(event, payload),
+        handler: ({ event }, payload) => listener(event, payload),
       }),
     );
   };
@@ -2120,36 +2115,35 @@ export function registerVisualDirectorIpc(
   );
 
   disposers.push(
-    registerGuardedIpc<[], PickedImportFile | null>(
-      VISUAL_STUDIO_IPC_CHANNELS.pickCommunityPackArchive,
-      {
-        frame: 'main',
-        handler: async (event) => {
-          const dialogPromise = openNativeDialog(event, {
-            properties: ['openFile'],
-            filters: expandLinuxCaseInsensitiveFilters([
-              { name: 'Community Dictionary Archives', extensions: ['zip', 'csv', 'json', 'txt'] },
-            ]),
-          });
-          if (!dialogPromise) return null;
-          const result = await dialogPromise;
-          if (result.canceled || !Array.isArray(result.filePaths) || !result.filePaths[0])
-            return null;
-          const real = validatePickedLocalImportFile(
-            result.filePaths[0],
-            ALLOWED_COMMUNITY_PACK_PICK_EXTS,
-            'community pack archive',
-            resolveVisualProjectDir(event, {}),
-          );
-          const grant = authorizeCommunityPackLocalArchive(real, { senderId: event.sender.id });
-          return {
-            grantId: grant.grantId,
-            filePath: grant.filePath,
-            name: path.basename(grant.filePath),
-          };
-        },
+    reg.action<[], PickedImportFile | null>({
+      channel: VISUAL_STUDIO_IPC_CHANNELS.pickCommunityPackArchive,
+      auth: 'frame-only',
+      sandboxWrite: 'allow',
+      handler: async ({ event }) => {
+        const dialogPromise = openNativeDialog(event, {
+          properties: ['openFile'],
+          filters: expandLinuxCaseInsensitiveFilters([
+            { name: 'Community Dictionary Archives', extensions: ['zip', 'csv', 'json', 'txt'] },
+          ]),
+        });
+        if (!dialogPromise) return null;
+        const result = await dialogPromise;
+        if (result.canceled || !Array.isArray(result.filePaths) || !result.filePaths[0])
+          return null;
+        const real = validatePickedLocalImportFile(
+          result.filePaths[0],
+          ALLOWED_COMMUNITY_PACK_PICK_EXTS,
+          'community pack archive',
+          resolveVisualProjectDir(event, {}),
+        );
+        const grant = authorizeCommunityPackLocalArchive(real, { senderId: event.sender.id });
+        return {
+          grantId: grant.grantId,
+          filePath: grant.filePath,
+          name: path.basename(grant.filePath),
+        };
       },
-    ),
+    }),
   );
 
   handle(VISUAL_STUDIO_IPC_CHANNELS.installCommunityPack, async (event, raw) => {
@@ -2205,65 +2199,64 @@ export function registerVisualDirectorIpc(
   });
 
   disposers.push(
-    registerGuardedIpc<[unknown?], PickedImportFile[]>(
-      VISUAL_STUDIO_IPC_CHANNELS.codexPickLocalFiles,
-      {
-        frame: 'main',
-        handler: async (event, raw) => {
-          const req = asRecord(raw);
-          const pickMode = req.mode === 'directory' ? 'directory' : 'files';
-          const dialogPromise = openNativeDialog(
-            event,
-            pickMode === 'directory'
-              ? { properties: ['openDirectory'] }
-              : {
-                  properties: ['openFile', 'multiSelections'],
-                  filters: expandLinuxCaseInsensitiveFilters([
-                    {
-                      name: 'Personal Prompt Codex',
-                      extensions: PERSONAL_CODEX_SUPPORTED_EXTENSIONS.map((e) =>
-                        e.replace(/^\./, ''),
-                      ),
-                    },
-                  ]),
-                },
-          );
-          if (!dialogPromise) return [];
-          const result = await dialogPromise;
-          if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0)
-            return [];
-          const allowedDir = resolveVisualProjectDir(event, req);
-          const senderId = event.sender.id;
-          const validatedRealPaths =
-            pickMode === 'directory'
-              ? [
-                  validatePickedLocalImportDirectory(
-                    result.filePaths[0]!,
-                    'personal codex directory',
+    reg.action<[unknown?], PickedImportFile[]>({
+      channel: VISUAL_STUDIO_IPC_CHANNELS.codexPickLocalFiles,
+      auth: 'frame-only',
+      sandboxWrite: 'allow',
+      handler: async ({ event }, raw) => {
+        const req = asRecord(raw);
+        const pickMode = req.mode === 'directory' ? 'directory' : 'files';
+        const dialogPromise = openNativeDialog(
+          event,
+          pickMode === 'directory'
+            ? { properties: ['openDirectory'] }
+            : {
+                properties: ['openFile', 'multiSelections'],
+                filters: expandLinuxCaseInsensitiveFilters([
+                  {
+                    name: 'Personal Prompt Codex',
+                    extensions: PERSONAL_CODEX_SUPPORTED_EXTENSIONS.map((e) =>
+                      e.replace(/^\./, ''),
+                    ),
+                  },
+                ]),
+              },
+        );
+        if (!dialogPromise) return [];
+        const result = await dialogPromise;
+        if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0)
+          return [];
+        const allowedDir = resolveVisualProjectDir(event, req);
+        const senderId = event.sender.id;
+        const validatedRealPaths =
+          pickMode === 'directory'
+            ? [
+                validatePickedLocalImportDirectory(
+                  result.filePaths[0]!,
+                  'personal codex directory',
+                  allowedDir,
+                ),
+              ]
+            : result.filePaths
+                .slice(0, MAX_CODEX_PICK_BATCH)
+                .map((picked) =>
+                  validatePickedLocalImportFile(
+                    picked,
+                    ALLOWED_CODEX_PICK_EXTS,
+                    'personal codex',
                     allowedDir,
                   ),
-                ]
-              : result.filePaths
-                  .slice(0, MAX_CODEX_PICK_BATCH)
-                  .map((picked) =>
-                    validatePickedLocalImportFile(
-                      picked,
-                      ALLOWED_CODEX_PICK_EXTS,
-                      'personal codex',
-                      allowedDir,
-                    ),
-                  );
-          return validatedRealPaths.map((realPath) => {
-            const grant = authorizeLocalCodexPath(realPath, { senderId });
-            return {
-              grantId: grant.grantId,
-              filePath: grant.filePath,
-              name: path.basename(grant.filePath),
-            };
-          });
-        },
+                );
+        return validatedRealPaths.map((realPath) => {
+          const grant = authorizeLocalCodexPath(realPath, { senderId });
+          return {
+            grantId: grant.grantId,
+            filePath: grant.filePath,
+            name: path.basename(grant.filePath),
+          };
+        });
       },
-    ),
+    }),
   );
 
   handle(VISUAL_STUDIO_IPC_CHANNELS.codexImportLocal, async (event, raw) => {

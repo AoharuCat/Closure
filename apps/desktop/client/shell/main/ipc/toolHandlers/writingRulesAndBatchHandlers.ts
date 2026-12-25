@@ -9,7 +9,7 @@ import {
   removeIfExistsAsync,
 } from '../../fs/asyncAtomicFs';
 import path from 'node:path';
-import { registerGuardedIpc } from '../../security/guardedIpc';
+import { createDomainActionRegistrar } from '../../security/domainAction';
 import {
   deleteWritingPresetFromHub,
   getEffectiveClosureUserRoot,
@@ -2351,11 +2351,12 @@ export const runAuditRescueHandler: ToolHandler = async ({
 
 // ── 7. Renderer IPC Registration (Idempotent + Main-Frame & 00000 Sandbox Guarded) ──
 
-function handleIdempotent<TArgs extends unknown[], TResult>(
-  channel: string,
-  handler: (_event: Electron.IpcMainInvokeEvent, ...args: TArgs) => TResult | Promise<TResult>,
+const ipcReg = createDomainActionRegistrar({ auth: 'optional-project-bound' });
+function handleIdempotent<A extends unknown[], R>(
+  ch: string,
+  fn: (_e: Electron.IpcMainInvokeEvent, ...a: A) => R | Promise<R>,
 ): void {
-  registerGuardedIpc(channel, { frame: 'main', idempotent: true, handler });
+  ipcReg.action<A, R>({ channel: ch, handler: ({ event }, ...a) => fn(event, ...a) });
 }
 
 export function registerWritingRulesAndBatchIpc(): void {
