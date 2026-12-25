@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xs);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -26,7 +26,7 @@
   margin: 0;
   padding: var(--space-3xs) var(--space-xs);
   border-left: 2px solid var(--accent);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface);
   background: var(--surface-container);
   border-radius: var(--radius-2xs);
@@ -47,7 +47,7 @@
   border-radius: var(--radius-2xs);
   background: var(--input-bg-focus);
   color: var(--input-text);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 .writing-paused-intent-input:focus {
@@ -64,7 +64,7 @@
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--notice-bg);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface);
 }
 
@@ -100,7 +100,7 @@
   border-radius: var(--radius-sm);
   background: var(--surface-container-low);
   color: var(--on-surface);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.55;
 }
 
@@ -142,7 +142,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-container-low);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -178,7 +178,7 @@
   border-radius: var(--radius-sm);
   background: var(--colorStatusDangerBackground1);
   color: var(--colorStatusDangerForeground1);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
 }
 
@@ -216,7 +216,7 @@
 }
 
 .audit-project-banned-label {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 

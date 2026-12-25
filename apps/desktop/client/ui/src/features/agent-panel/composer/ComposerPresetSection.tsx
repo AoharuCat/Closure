@@ -1,3 +1,4 @@
+import '../agent-composer-menus.css';
 import type { TaskPresetSummary } from '@closure/shared-contracts';
 import { Button, MenuItem, MenuList, Switch, Text } from '../../../shared/components/fluent';
 import { InlineNotice } from '../../../shared/components/feedback';

@@ -1,3 +1,4 @@
+import './agent-multimodal.css';
 import { useEffect, useState } from 'react';
 import type {
   BrowserSessionView,

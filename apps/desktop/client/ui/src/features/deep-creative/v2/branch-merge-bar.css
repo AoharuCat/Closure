@@ -69,7 +69,7 @@
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
   margin-top: var(--space-2xs);
-  border-radius: var(--borderRadiusLarge, 6px);
+  border-radius: var(--borderRadiusLarge);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-lowest);
   min-width: 0;
@@ -99,7 +99,7 @@
   flex-wrap: wrap;
   gap: var(--space-2xs);
   padding: var(--space-3xs) var(--space-xs);
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
 }
@@ -120,7 +120,7 @@
   flex-direction: column;
   gap: var(--space-3xs);
   padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
   min-width: 0;
@@ -170,7 +170,7 @@
 .di-branch-merge__diff-pre {
   margin: var(--space-2xs) 0 0;
   padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container);
   color: var(--on-surface);

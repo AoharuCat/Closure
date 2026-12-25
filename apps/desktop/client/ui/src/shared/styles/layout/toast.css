@@ -1,0 +1,20 @@
+.closure-toast {
+  animation: closure-slide-in-right var(--duration-gentle) var(--curve-decelerate-max) backwards;
+  min-width: 280px;
+  max-width: min(420px, calc(100vw - 32px));
+}
+
+.closure-toast .closure-toast-actions {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.closure-toast-sparkle {
+  display: inline-block;
+  margin-left: var(--space-2xs);
+  vertical-align: 0.1em;
+}

@@ -27,9 +27,7 @@ import {
 export type { WorkbenchOutgoingMessage };
 
 export type WorkbenchMessageCancelOutcome =
-  | { status: 'cancelled' }
-  | { status: 'already-consumed' }
-  | { status: 'failed' };
+  { status: 'cancelled' } | { status: 'already-consumed' } | { status: 'failed' };
 
 /** Durable receipt projection. A queued message is never presented as model input. */
 export function useWorkbenchMessages(

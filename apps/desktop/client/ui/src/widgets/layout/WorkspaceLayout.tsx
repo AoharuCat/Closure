@@ -1,3 +1,6 @@
+import '../../shared/styles/layout/pages.css';
+import '../../shared/styles/layout/statusbar.css';
+import '../../shared/styles/layout/workspace-panes.css';
 import {
   lazy,
   Suspense,
@@ -33,7 +36,7 @@ import { CraftPage, DeconPage, MaterialsPage } from '../../pages/home/globalPage
 
 const AgentPanel = lazy(async () => {
   const [, m] = await Promise.all([
-    import('../../features/agent-panel/agent-panel.css'),
+    import('../../features/agent-panel/agent-panel-core.css'),
     import('../../features/agent-panel/AgentPanel'),
   ]);
   return { default: m.AgentPanel };

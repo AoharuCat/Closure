@@ -360,7 +360,7 @@
   border-radius: var(--radius-sm);
   background: var(--colorNeutralBackground1);
   border: 1px solid var(--colorNeutralStroke2);
-  font-family: var(--fontFamilyMonospace, monospace);
+  font-family: var(--fontFamilyMonospace);
   font-size: var(--text-xs);
   color: var(--colorNeutralForeground3);
 }
@@ -410,5 +410,5 @@
   font-size: var(--text-xs);
   max-height: 120px;
   overflow-y: auto;
-  font-family: var(--fontFamilyMonospace, monospace);
+  font-family: var(--fontFamilyMonospace);
 }

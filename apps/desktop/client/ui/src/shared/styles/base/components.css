@@ -2,8 +2,8 @@
  * translucent. Reading typography remains controlled by the existing user vars. */
 
 .closure-reading-surface {
-  background: var(--colorNeutralBackground1, var(--surface));
-  color: var(--colorNeutralForeground1, var(--on-surface));
+  background: var(--colorNeutralBackground1);
+  color: var(--colorNeutralForeground1);
   font-family: var(--ui-reading-font);
   font-size: var(--ui-reading-size);
   font-weight: var(--reading-font-weight);

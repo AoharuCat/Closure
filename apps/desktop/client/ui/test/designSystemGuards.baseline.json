@@ -27,7 +27,7 @@
     },
     {
       "rule": "keyframes-name",
-      "file": "features/agent-panel/agent-panel.css",
+      "file": "features/agent-panel/agent-panel-core.css",
       "selector": "",
       "snippet": "@keyframes agent-caret-blink",
       "count": 1
@@ -1847,14 +1847,14 @@
     },
     {
       "rule": "no-duplicate-status-keyframes",
-      "file": "features/agent-panel/agent-panel.css",
+      "file": "features/agent-panel/agent-panel-core.css",
       "selector": "",
       "snippet": "@keyframes agent-caret-blink",
       "count": 1
     },
     {
       "rule": "no-duplicate-status-keyframes",
-      "file": "features/agent-panel/agent-panel.css",
+      "file": "features/agent-panel/agent-panel-core.css",
       "selector": "",
       "snippet": "@keyframes closure-lattice-pulse",
       "count": 1
@@ -4472,28 +4472,28 @@
     },
     {
       "rule": "pill-radius-ratchet",
-      "file": "features/agent-panel/agent-panel.css",
+      "file": "features/agent-panel/agent-panel-core.css",
       "selector": ".agent-reasoning-shimmer",
       "snippet": "border-radius: var(--radius-pill)",
       "count": 1
     },
     {
       "rule": "pill-radius-ratchet",
-      "file": "features/agent-panel/agent-panel.css",
+      "file": "features/agent-panel/agent-panel-core.css",
       "selector": ".agent-trace-dot:not(.closure-status-indicator)",
       "snippet": "border-radius: var(--radius-pill)",
       "count": 1
     },
     {
       "rule": "pill-radius-ratchet",
-      "file": "features/agent-panel/agent-panel.css",
+      "file": "features/agent-panel/agent-composer-menus.css",
       "selector": ".composer-context-popover-bar",
       "snippet": "border-radius: var(--radius-pill)",
       "count": 1
     },
     {
       "rule": "pill-radius-ratchet",
-      "file": "features/agent-panel/agent-panel.css",
+      "file": "features/agent-panel/agent-composer-menus.css",
       "selector": ".composer-context-popover-bar-fill",
       "snippet": "border-radius: var(--radius-pill)",
       "count": 1
@@ -4579,14 +4579,14 @@
       "rule": "pill-radius-ratchet",
       "file": "features/overview/overviewSetup.css",
       "selector": ".overview-ruler-track",
-      "snippet": "border-radius: var(--radius-pill, 999px)",
+      "snippet": "border-radius: var(--radius-pill)",
       "count": 1
     },
     {
       "rule": "pill-radius-ratchet",
       "file": "features/overview/overviewSetup.css",
       "selector": ".overview-ruler-track__outer, .overview-ruler-track__inner",
-      "snippet": "border-radius: var(--radius-pill, 999px)",
+      "snippet": "border-radius: var(--radius-pill)",
       "count": 1
     },
     {
@@ -4787,7 +4787,7 @@
     },
     {
       "rule": "pill-radius-ratchet",
-      "file": "shared/styles/layout/notifications.css",
+      "file": "shared/styles/layout/notification-center.css",
       "selector": ".notification-badge",
       "snippet": "border-radius: var(--radius-pill)",
       "count": 1
@@ -5077,34 +5077,6 @@
       "file": "shared/styles/editor/file.css",
       "selector": ".file-conflict-banner",
       "snippet": "background: var(--surface-warning, rgba(220, 160, 40, 0.12))",
-      "count": 1
-    },
-    {
-      "rule": "raw-color",
-      "file": "shared/styles/editor/file.css",
-      "selector": ".file-conflict-banner",
-      "snippet": "border-bottom: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.25))",
-      "count": 1
-    },
-    {
-      "rule": "raw-color",
-      "file": "shared/styles/editor/file.css",
-      "selector": ".file-conflict-btn",
-      "snippet": "border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.3))",
-      "count": 1
-    },
-    {
-      "rule": "raw-color",
-      "file": "shared/styles/editor/file.css",
-      "selector": ".file-conflict-btn--primary",
-      "snippet": "background: var(--accent, #4a78d0)",
-      "count": 1
-    },
-    {
-      "rule": "raw-color",
-      "file": "shared/styles/editor/file.css",
-      "selector": ".file-conflict-btn--primary",
-      "snippet": "border-color: var(--accent, #4a78d0)",
       "count": 1
     },
     {

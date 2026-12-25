@@ -25,7 +25,7 @@
 
 .ext-mcp-discovery__desc {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.5;
   color: var(--on-surface-variant);
 }
@@ -35,7 +35,7 @@
   align-items: center;
   gap: var(--space-2xs);
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
   color: var(--on-surface-variant);
 }
@@ -71,7 +71,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  font-size: var(--fontSizeBase300, 14px);
+  font-size: var(--fontSizeBase300);
   font-weight: 600;
   color: var(--on-surface);
   min-width: 0;
@@ -79,8 +79,8 @@
 
 .ext-mcp-source__path {
   display: block;
-  font-family: var(--font-mono, monospace);
-  font-size: var(--fontSizeBase200, 12px);
+  font-family: var(--font-mono);
+  font-size: var(--fontSizeBase200);
   line-height: 1.4;
   color: var(--on-surface-variant);
   overflow-wrap: anywhere;
@@ -88,7 +88,7 @@
 
 .ext-mcp-source__error {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--danger);
   overflow-wrap: anywhere;
 }
@@ -140,15 +140,15 @@
 }
 
 .ext-mcp-server-item__name {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
   color: var(--on-surface);
   overflow-wrap: anywhere;
 }
 
 .ext-mcp-server-item__cmd {
-  font-family: var(--font-mono, monospace);
-  font-size: var(--fontSizeBase200, 12px);
+  font-family: var(--font-mono);
+  font-size: var(--fontSizeBase200);
   line-height: 1.4;
   color: var(--on-surface-variant);
   overflow-wrap: anywhere;
@@ -159,7 +159,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2xs);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -168,8 +168,8 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xs);
   background: var(--surface-container);
-  font-family: var(--font-mono, monospace);
-  font-size: var(--fontSizeBase200, 12px);
+  font-family: var(--font-mono);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface);
 }
 
@@ -207,8 +207,8 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   background: var(--surface-container);
-  font-family: var(--font-mono, monospace);
-  font-size: var(--fontSizeBase200, 12px);
+  font-family: var(--font-mono);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
   color: var(--on-surface);
   overflow-x: auto;

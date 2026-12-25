@@ -1,3 +1,4 @@
+import './agent-diff.css';
 import { useAppStore } from '../../shared/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';

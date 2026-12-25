@@ -83,6 +83,7 @@ html:not([data-platform="darwin"]) .notification-dropdown {
 .notification-item:hover {
   background: var(--menu-item-hover);
 }
+
 .notification-header-actions {
   display: inline-flex;
   align-items: center;
@@ -134,6 +135,7 @@ html:not([data-platform="darwin"]) .notification-dropdown {
   background: var(--menu-item-hover);
   color: var(--on-surface);
 }
+
 .notification-tab.is-selected {
   background: var(--active-indicator);
   color: var(--on-surface);
@@ -190,6 +192,7 @@ html:not([data-platform="darwin"]) .notification-dropdown {
 .notification-item-icon--warning {
   color: var(--warning);
 }
+
 .notification-item-icon--error,
 .notification-item-icon--fatal {
   color: var(--error);
@@ -267,10 +270,12 @@ html:not([data-platform="darwin"]) .notification-dropdown {
 .notification-inline-action:hover {
   background: var(--menu-item-hover);
 }
+
 .notification-inline-action--subtle {
   color: var(--on-surface-variant);
   font-weight: 500;
 }
+
 .notification-inline-action--danger {
   color: var(--error);
 }
@@ -297,27 +302,6 @@ html:not([data-platform="darwin"]) .notification-dropdown {
   font-variant-numeric: tabular-nums;
 }
 
-.closure-toast {
-  animation: closure-slide-in-right var(--duration-gentle) var(--curve-decelerate-max) backwards;
-  min-width: 280px;
-  max-width: min(420px, calc(100vw - 32px));
-}
-
-.closure-toast .closure-toast-actions {
-  grid-column: 2 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-xs);
-  margin-top: var(--space-xs);
-}
-
 .closure-tooltip {
   animation: closure-overlay-fade var(--duration-faster) var(--curve-decelerate-mid) backwards;
-}
-
-.closure-toast-sparkle {
-  display: inline-block;
-  margin-left: var(--space-2xs);
-  vertical-align: 0.1em;
 }

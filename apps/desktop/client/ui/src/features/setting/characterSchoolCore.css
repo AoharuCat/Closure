@@ -3,9 +3,9 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: var(--radius-card, 8px);
-  border: 1px solid var(--colorNeutralStroke2, var(--border-default));
-  background: var(--surface-container-low, var(--colorNeutralBackground2));
+  border-radius: var(--radius-card);
+  border: 1px solid var(--colorNeutralStroke2);
+  background: var(--surface-container-low);
 }
 
 .char-soul-core__head {
@@ -33,7 +33,7 @@
 
 .char-soul-core__source {
   font-size: 12px;
-  color: var(--colorNeutralForeground3, var(--on-surface-variant));
+  color: var(--colorNeutralForeground3);
 }
 
 .char-soul-core__guide {
@@ -70,7 +70,7 @@
 }
 
 .char-soul-core__more {
-  border-top: 1px solid var(--colorNeutralStroke2, var(--border-subtle));
+  border-top: 1px solid var(--colorNeutralStroke2);
   padding-top: 6px;
 }
 
@@ -113,5 +113,5 @@
 
 .char-soul-core__related-label {
   font-size: 12px;
-  color: var(--colorNeutralForeground3, var(--on-surface-variant));
+  color: var(--colorNeutralForeground3);
 }

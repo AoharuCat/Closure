@@ -5,7 +5,8 @@
   min-width: 0;
 }
 
-.focused-repair-section__trigger {
+.focused-repair-section__trigger,
+.focused-repair-label {
   font-size: var(--fontSizeBase200);
   font-weight: var(--fontWeightSemibold);
   color: var(--on-surface);
@@ -43,12 +44,6 @@
   justify-content: space-between;
   gap: var(--space-xs);
   min-width: 0;
-}
-
-.focused-repair-label {
-  color: var(--on-surface);
-  font-size: var(--fontSizeBase200);
-  font-weight: var(--fontWeightSemibold);
 }
 
 .focused-repair-counter {

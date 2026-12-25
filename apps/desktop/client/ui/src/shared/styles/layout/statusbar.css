@@ -75,6 +75,7 @@
 .status-bar-page {
   text-transform: capitalize;
 }
+
 .status-bar-agent-icon {
   font-size: 14px;
 }
@@ -85,15 +86,19 @@
 .status-bar-agent.is-running {
   color: var(--accent-strong);
 }
+
 .status-bar-save {
   color: var(--on-surface-variant);
 }
+
 .status-bar-save-icon {
   font-size: 14px;
 }
+
 .status-bar-save.is-saving .closure-status-spin {
   animation: closure-status-spin 1s linear infinite;
 }
+
 .status-bar-save.is-saved .status-bar-save-icon {
   color: var(--primary);
 }
@@ -109,9 +114,11 @@
 .status-bar-save.is-error {
   color: var(--error);
 }
+
 .status-bar-save.is-error .status-bar-save-icon {
   color: var(--error);
 }
+
 .status-bar-save-retry.is-error:hover {
   text-decoration: underline;
 }
@@ -174,13 +181,17 @@
   opacity: 0.4;
   cursor: default;
 }
+
 .status-bar-palette {
   flex-shrink: 0;
   color: var(--on-surface-variant);
 }
-.status-bar-palette:hover {
+
+.status-bar-palette:hover,
+html[data-theme="dark"] .status-bar-palette {
   color: var(--on-surface);
 }
+
 .status-bar-keys {
   display: inline-flex;
   align-items: center;
@@ -207,8 +218,4 @@ html[data-theme="dark"] .status-bar-kbd {
   color: var(--on-surface);
   border-color: var(--outline);
   background: var(--surface-container-low);
-}
-
-html[data-theme="dark"] .status-bar-palette {
-  color: var(--on-surface);
 }

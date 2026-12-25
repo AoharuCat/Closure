@@ -1,0 +1,283 @@
+.agent-history-rail {
+  display: flex;
+  width: 260px;
+  flex-shrink: 0;
+  min-height: 0;
+  border-left: 1px solid var(--outline-variant);
+}
+
+.agent-tool-card-header:hover,
+.agent-history-item:hover {
+  background: var(--hover-overlay);
+}
+
+.agent-tool-card-header svg[data-fui-icon],
+.agent-input-btn svg[data-fui-icon],
+.agent-history-item-delete svg[data-fui-icon],
+.agent-history-item-rename svg[data-fui-icon],
+.agent-history-item-action svg[data-fui-icon] {
+  font-size: var(--text-lg);
+}
+
+.agent-chain-directive-icon,
+.agent-child-group-dot,
+.agent-history-badge-dot {
+  flex-shrink: 0;
+}
+
+.agent-history {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+}
+
+.agent-history-header {
+  border-bottom: 1px solid var(--layer-stroke);
+}
+
+.agent-history-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-xs);
+}
+
+.agent-history-empty {
+  padding: var(--space-2xl) var(--space-lg);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--on-surface-variant);
+}
+
+.agent-history-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  transition: background var(--duration-faster);
+}
+
+.agent-history-item.is-active {
+  background: var(--active-indicator);
+}
+
+.agent-history-item-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-md) var(--space-md) var(--space-md) var(--space-lg);
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.agent-history-item-btn--draft {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.agent-history-item-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
+  color: var(--on-surface);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.agent-history-item-meta {
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.agent-history-item-status:empty {
+  display: none;
+}
+
+.agent-history-item-actions {
+  display: flex;
+  gap: var(--space-3xs);
+  align-items: center;
+  padding: var(--space-md) var(--space-2xs) 0 0;
+}
+
+.agent-history-item-delete,
+.agent-history-item-rename,
+.agent-history-item-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ui-control-height-compact);
+  height: var(--ui-control-height-compact);
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  color: var(--on-surface-variant);
+  cursor: pointer;
+  opacity: 0.65;
+  transition:
+    opacity var(--duration-faster),
+    color var(--duration-faster);
+}
+
+.agent-history-item:is(:hover, :focus-within) .agent-history-item-delete,
+.agent-history-item:is(:hover, :focus-within) .agent-history-item-rename,
+.agent-history-item-action {
+  opacity: 1;
+}
+
+.agent-history-item-delete:hover {
+  color: var(--error);
+}
+
+.agent-history-item-action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.agent-history-rename-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.agent-history-rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--ui-control-height-compact);
+  padding: 0 var(--space-xs);
+  border: 1px solid var(--input-border-focus);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg-focus);
+  color: var(--input-text);
+  font-size: var(--text-sm);
+}
+
+.agent-history-cascade-loading {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--text-xs);
+  color: var(--on-surface-variant);
+}
+
+.agent-history-delete-drafts {
+  margin-top: var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--outline-variant);
+  background: var(--colorNeutralBackground2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.agent-history-delete-drafts-hint {
+  margin: 0;
+  padding-left: 26px;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--on-surface-variant);
+}
+
+.agent-history-delete-drafts-list {
+  margin: 2px 0 0;
+  padding-left: 42px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--on-surface);
+}
+
+.agent-history-delete-drafts-item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-history-delete-drafts-more {
+  list-style: none;
+  margin-left: -14px;
+  color: var(--on-surface-variant);
+}
+
+.agent-history-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.agent-history-badge-label {
+  font-size: var(--fontSizeBase200);
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.agent-history-badge--awaiting_confirm .agent-history-badge-label,
+.agent-history-role-badge--stub,
+.agent-tool-card-status--partial,
+.agent-tool-card-status--warn,
+.agent-expert-profile-reason.is-warn {
+  color: var(--warning);
+}
+
+.agent-history-badge--awaiting_review .agent-history-badge-label,
+.agent-history-badge--awaiting_answer .agent-history-badge-label,
+.agent-history-role-badge--child {
+  color: var(--info);
+}
+
+.agent-history-item-stop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  color: var(--on-surface-variant);
+  cursor: pointer;
+  transition:
+    color var(--duration-faster),
+    background var(--duration-faster);
+}
+
+.agent-history-item-stop:hover {
+  color: var(--error);
+  background: var(--hover-overlay);
+}
+
+.agent-history-item-stop svg[data-fui-icon] {
+  font-size: var(--text-base);
+}
+
+.agent-history-role-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0 0.3rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--fontSizeBase200);
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--on-surface-variant);
+  background: var(--hover-overlay);
+}

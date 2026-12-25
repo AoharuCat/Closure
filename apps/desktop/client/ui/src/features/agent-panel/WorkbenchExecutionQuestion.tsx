@@ -1,3 +1,4 @@
+import './agent-chain-review.css';
 import type { WorkbenchExecutionQuestion as ExecutionQuestion } from '@closure/shared-contracts';
 import { Button } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';

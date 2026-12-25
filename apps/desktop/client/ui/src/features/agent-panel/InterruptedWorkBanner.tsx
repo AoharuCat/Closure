@@ -1,3 +1,4 @@
+import './agent-narrative-incidents.css';
 import { useId, useMemo, useState } from 'react';
 import { Button } from '../../shared/components/fluent';
 import { AlertBanner } from '../../shared/components/feedback';

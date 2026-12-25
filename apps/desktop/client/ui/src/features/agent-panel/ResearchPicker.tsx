@@ -1,3 +1,4 @@
+import './agent-methodology.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Field, Textarea } from '../../shared/components/fluent';

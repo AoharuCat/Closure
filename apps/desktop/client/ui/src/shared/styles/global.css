@@ -6,17 +6,12 @@
 @import "./primitives.css";
 @import "./base/forms.css";
 @import "../components/motion/motion-components.css";
-@import "../components/panel/panel.css";
 @import "../components/portrait.css";
 @import "./layout/topbar.css";
 @import "./layout/workspace.css";
-@import "./layout/statusbar.css";
-@import "./layout/notifications.css";
 @import "./layout/sidebar.css";
-@import "./layout/pages.css";
 @import "./layout/projects.css";
 @import "./base/components.css";
-@import "../../features/observability/observability.css";
 @import "./components/ellipsis-marquee.css";
 #root {
   display: flex;
@@ -129,37 +124,66 @@ html[data-custom-theme="on"][data-custom-theme="on"] {
  *   so translucent panels composite cleanly over the wallpaper. */
 
 html[data-wallpaper="on"][data-wallpaper="on"]:not([data-transparency="off"]) {
+  --wp-a: 60%;
+  --wp-b: 68%;
+  --wp-c: 74%;
+  --wp-d: 86%;
+  --wp-e: 80%;
   background-color: var(--wallpaper-canvas-base);
   --background: transparent;
-  --surface: color-mix(in srgb, var(--wallpaper-surface-base) 60%, transparent);
+  --surface: color-mix(in srgb, var(--wallpaper-surface-base) var(--wp-a), transparent);
   --layer-fill: var(--surface);
   --chrome-fill: var(--sidebar-bg);
-  --sidebar-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
-  --project-tree-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
-  --agent-panel-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
-  --agent-panel-header-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
-  --bottom-panel-bg: color-mix(in srgb, var(--wallpaper-surface-base) 60%, transparent);
-  --bottom-panel-header-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
-  --bottom-panel-toolbar-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 60%, transparent);
-  --surface-container-low: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
-  --surface-container: color-mix(in srgb, var(--wallpaper-container-base) 74%, transparent);
-  --surface-variant: color-mix(in srgb, var(--wallpaper-variant-base) 74%, transparent);
-  --agent-panel-skills-bg: color-mix(in srgb, var(--wallpaper-container-base) 74%, transparent);
-  --agent-panel-tail-bg: color-mix(in srgb, var(--wallpaper-container-base) 74%, transparent);
-  --assets-search-bg: color-mix(in srgb, var(--wallpaper-container-base) 74%, transparent);
+  --sidebar-bg: color-mix(in srgb, var(--wallpaper-chrome-base) var(--wp-a), transparent);
+  --project-tree-bg: color-mix(in srgb, var(--wallpaper-chrome-base) var(--wp-a), transparent);
+  --agent-panel-bg: color-mix(in srgb, var(--wallpaper-chrome-base) var(--wp-a), transparent);
+  --agent-panel-header-bg: color-mix(
+    in srgb,
+    var(--wallpaper-chrome-base) var(--wp-a),
+    transparent
+  );
+  --bottom-panel-bg: color-mix(in srgb, var(--wallpaper-surface-base) var(--wp-a), transparent);
+  --bottom-panel-header-bg: color-mix(
+    in srgb,
+    var(--wallpaper-chrome-base) var(--wp-a),
+    transparent
+  );
+  --bottom-panel-toolbar-bg: color-mix(
+    in srgb,
+    var(--wallpaper-chrome-base) var(--wp-a),
+    transparent
+  );
+  --surface-container-low: color-mix(
+    in srgb,
+    var(--wallpaper-chrome-base) var(--wp-b),
+    transparent
+  );
+  --surface-container: color-mix(in srgb, var(--wallpaper-container-base) var(--wp-c), transparent);
+  --surface-variant: color-mix(in srgb, var(--wallpaper-variant-base) var(--wp-c), transparent);
+  --agent-panel-skills-bg: color-mix(
+    in srgb,
+    var(--wallpaper-container-base) var(--wp-c),
+    transparent
+  );
+  --agent-panel-tail-bg: color-mix(
+    in srgb,
+    var(--wallpaper-container-base) var(--wp-c),
+    transparent
+  );
+  --assets-search-bg: color-mix(in srgb, var(--wallpaper-container-base) var(--wp-c), transparent);
   --input-bg: color-mix(
     in srgb,
-    var(--wallpaper-input-base, var(--wallpaper-container-base)) 74%,
+    var(--wallpaper-input-base, var(--wallpaper-container-base)) var(--wp-c),
     transparent
   );
   --chip-bg: color-mix(
     in srgb,
-    var(--wallpaper-chip-base, var(--wallpaper-container-high-base)) 74%,
+    var(--wallpaper-chip-base, var(--wallpaper-container-high-base)) var(--wp-c),
     transparent
   );
   --surface-container-high: color-mix(
     in srgb,
-    var(--wallpaper-container-high-base) 86%,
+    var(--wallpaper-container-high-base) var(--wp-d),
     transparent
   );
   --surface-container-highest: color-mix(
@@ -174,12 +198,12 @@ html[data-wallpaper="on"][data-wallpaper="on"]:not([data-transparency="off"]) {
   );
   --card-bg: color-mix(
     in srgb,
-    var(--wallpaper-card-base, var(--wallpaper-container-lowest-base)) 86%,
+    var(--wallpaper-card-base, var(--wallpaper-container-lowest-base)) var(--wp-d),
     transparent
   );
   --card-bg-hover: color-mix(
     in srgb,
-    var(--wallpaper-card-hover-base, var(--wallpaper-chrome-base)) 86%,
+    var(--wallpaper-card-hover-base, var(--wallpaper-chrome-base)) var(--wp-d),
     transparent
   );
   --assets-card-bg: color-mix(
@@ -187,7 +211,7 @@ html[data-wallpaper="on"][data-wallpaper="on"]:not([data-transparency="off"]) {
     var(--wallpaper-card-base, var(--wallpaper-container-lowest-base)) 90%,
     transparent
   );
-  --agent-panel-card-bg: color-mix(in srgb, var(--wallpaper-surface-base) 80%, transparent);
+  --agent-panel-card-bg: color-mix(in srgb, var(--wallpaper-surface-base) var(--wp-e), transparent);
   --input-bg-focus: color-mix(
     in srgb,
     var(--wallpaper-input-focus-base, var(--wallpaper-container-lowest-base)) 92%,
@@ -197,71 +221,11 @@ html[data-wallpaper="on"][data-wallpaper="on"]:not([data-transparency="off"]) {
 }
 
 html[data-wallpaper="on"][data-wallpaper="on"][data-theme="dark"]:not([data-transparency="off"]) {
-  background-color: var(--wallpaper-canvas-base);
-  --background: transparent;
-  --surface: color-mix(in srgb, var(--wallpaper-surface-base) 68%, transparent);
-  --layer-fill: var(--surface);
-  --chrome-fill: var(--sidebar-bg);
-  --sidebar-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
-  --project-tree-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
-  --agent-panel-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
-  --agent-panel-header-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
-  --bottom-panel-bg: color-mix(in srgb, var(--wallpaper-surface-base) 68%, transparent);
-  --bottom-panel-header-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
-  --bottom-panel-toolbar-bg: color-mix(in srgb, var(--wallpaper-chrome-base) 68%, transparent);
-  --surface-container-low: color-mix(in srgb, var(--wallpaper-chrome-base) 78%, transparent);
-  --surface-container: color-mix(in srgb, var(--wallpaper-container-base) 80%, transparent);
-  --surface-variant: color-mix(in srgb, var(--wallpaper-variant-base) 80%, transparent);
-  --agent-panel-skills-bg: color-mix(in srgb, var(--wallpaper-container-base) 80%, transparent);
-  --agent-panel-tail-bg: color-mix(in srgb, var(--wallpaper-container-base) 80%, transparent);
-  --assets-search-bg: color-mix(in srgb, var(--wallpaper-container-base) 80%, transparent);
-  --input-bg: color-mix(
-    in srgb,
-    var(--wallpaper-input-base, var(--wallpaper-container-base)) 80%,
-    transparent
-  );
-  --chip-bg: color-mix(
-    in srgb,
-    var(--wallpaper-chip-base, var(--wallpaper-container-high-base)) 80%,
-    transparent
-  );
-  --surface-container-high: color-mix(
-    in srgb,
-    var(--wallpaper-container-high-base) 88%,
-    transparent
-  );
-  --surface-container-highest: color-mix(
-    in srgb,
-    var(--wallpaper-container-highest-base) 90%,
-    transparent
-  );
-  --surface-container-lowest: color-mix(
-    in srgb,
-    var(--wallpaper-container-lowest-base) 92%,
-    transparent
-  );
-  --card-bg: color-mix(
-    in srgb,
-    var(--wallpaper-card-base, var(--wallpaper-container-lowest-base)) 88%,
-    transparent
-  );
-  --card-bg-hover: color-mix(
-    in srgb,
-    var(--wallpaper-card-hover-base, var(--wallpaper-chrome-base)) 88%,
-    transparent
-  );
-  --assets-card-bg: color-mix(
-    in srgb,
-    var(--wallpaper-card-base, var(--wallpaper-container-lowest-base)) 90%,
-    transparent
-  );
-  --agent-panel-card-bg: color-mix(in srgb, var(--wallpaper-surface-base) 82%, transparent);
-  --input-bg-focus: color-mix(
-    in srgb,
-    var(--wallpaper-input-focus-base, var(--wallpaper-container-lowest-base)) 92%,
-    transparent
-  );
-  --layer-on-chrome: color-mix(in srgb, var(--surface) 35%, transparent);
+  --wp-a: 68%;
+  --wp-b: 78%;
+  --wp-c: 80%;
+  --wp-d: 88%;
+  --wp-e: 82%;
 }
 
 /* body 与两个全页基面让位（壁纸开启且透明效果开启时透出 Layer 2 壁纸；

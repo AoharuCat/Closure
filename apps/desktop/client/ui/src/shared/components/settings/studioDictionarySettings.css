@@ -33,7 +33,7 @@
 }
 
 .visual-dict-stat-tile__value {
-  font-size: var(--fontSizeBase500, 1.25rem);
+  font-size: var(--fontSizeBase500);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--on-surface);

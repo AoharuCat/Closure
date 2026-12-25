@@ -1,3 +1,4 @@
+import './agent-history.css';
 import { useCallback, useRef, useState } from 'react';
 import { Checkbox } from '../../shared/components/fluent';
 import { DeleteConfirmDialog } from '../model-settings/DeleteConfirmDialog';

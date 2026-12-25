@@ -92,8 +92,8 @@
 
 .model-roles-subheading {
   margin: var(--space-md) 2px 0;
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   font-weight: 600;
   color: var(--on-surface-variant);
 }
@@ -101,9 +101,11 @@
 .model-roles-subheading:first-child {
   margin-top: 0;
 }
+
 .model-roles-slot-summary {
-  color: var(--colorBrandForeground1, var(--accent-strong));
+  color: var(--colorBrandForeground1);
 }
+
 .model-roles-slot-summary::before {
   content: " · ";
   color: var(--on-surface-variant);
@@ -134,8 +136,8 @@
 
 .model-roles-field-label {
   min-width: 5rem;
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   color: var(--on-surface);
 }
 
@@ -143,6 +145,7 @@
   width: min(260px, 100%);
   min-width: 0;
 }
+
 .model-roles-field-control--narrow.model-roles-field-control--narrow {
   width: min(160px, 100%);
 }
@@ -158,12 +161,15 @@
   flex-wrap: wrap;
   align-items: flex-end;
 }
+
 .model-roles-add.model-roles-add {
   align-self: flex-start;
 }
+
 .model-roles-preset .closure-settings-card__content:empty {
   display: none;
 }
+
 .model-roles-collapse-motion {
   padding: 0;
 }
@@ -176,6 +182,7 @@
 .model-roles-preset-chevron.is-open {
   transform: rotate(180deg);
 }
+
 html[data-motion="reduced"] .model-roles-preset-chevron {
   transition: none;
 }
@@ -218,8 +225,8 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
 
 .model-roles-hint,
 .enhanced-execution-mode-card__desc {
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -236,6 +243,7 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
   margin-top: 1px;
   color: var(--success);
 }
+
 .model-roles-sidecar .closure-settings-card__action > .model-roles-hint {
   max-width: min(22rem, 38cqi);
 }
@@ -259,9 +267,11 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
   margin: var(--space-2xs) 0 0;
   padding-left: var(--space-lg);
 }
+
 .model-roles-pool-body .model-fallback-entry {
   align-items: center;
 }
+
 .model-roles-pool-body .model-fallback-entry-model {
   display: flex;
   flex: 1;
@@ -450,7 +460,7 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
   background: transparent;
   color: var(--on-surface-variant);
   font-family: var(--font-ui);
-  font-size: var(--fontSizeBase300, 14px);
+  font-size: var(--fontSizeBase300);
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -490,7 +500,7 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
 
 .enhanced-track-switcher__tab.enhanced-track-switcher__tab.is-active {
   background: var(--settings-card-fill);
-  border-color: var(--colorBrandStroke1, var(--accent));
+  border-color: var(--colorBrandStroke1);
   color: var(--on-surface);
   font-weight: 600;
 }
@@ -524,15 +534,15 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
 
 .enhanced-track-panel-desc {
   margin: var(--space-xs) 2px var(--space-sm);
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 18px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
 .enhanced-shared-models-subtitle {
   margin: -4px 0 4px;
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 18px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -579,16 +589,18 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
   width: 100%;
   align-items: flex-start;
 }
+
 .enhanced-execution-mode-card .fui-Radio__label {
   flex: 1 1 auto;
   min-width: 0;
 }
+
 .enhanced-execution-mode-card:hover {
   background: var(--settings-card-fill-hover);
 }
 
 .enhanced-execution-mode-card.is-selected {
-  border-color: var(--colorBrandStroke1, var(--accent));
+  border-color: var(--colorBrandStroke1);
   background: var(--settings-card-fill-hover);
 }
 
@@ -608,8 +620,8 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
 }
 
 .enhanced-execution-mode-card__title {
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   font-weight: 600;
   color: var(--on-surface);
   overflow-wrap: anywhere;
@@ -632,8 +644,9 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
 .decision-routing-tier--hard {
   border-left: 3px solid var(--colorPaletteMarigoldBorderActive, var(--accent));
 }
+
 .decision-routing-tier--optional {
-  border-left: 3px solid var(--colorBrandStroke1, var(--accent-strong));
+  border-left: 3px solid var(--colorBrandStroke1);
 }
 
 .decision-routing-tier__header,
@@ -658,17 +671,18 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
 
 .decision-routing-tier__title {
   margin: 0;
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   font-weight: 600;
   color: var(--on-surface);
 }
 
 .decision-routing-tier__desc,
-.decision-tier-item__desc {
+.decision-tier-item__desc,
+.refusal-ladder__step-desc {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -686,14 +700,14 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
 }
 
 .decision-tier-item__title {
-  font-size: var(--fontSizeBase300, 14px);
+  font-size: var(--fontSizeBase300);
   font-weight: 600;
   color: var(--on-surface);
 }
 
 .decision-tier-item__binding {
   margin: var(--space-2xs) 0 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 500;
   color: var(--on-surface);
 }
@@ -744,17 +758,10 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
 }
 
 .refusal-ladder__step-title {
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   font-weight: 600;
   color: var(--on-surface);
-}
-
-.refusal-ladder__step-desc {
-  margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
-  color: var(--on-surface-variant);
 }
 
 .refusal-ladder__select.refusal-ladder__select {

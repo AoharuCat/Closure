@@ -1,3 +1,4 @@
+import './agent-chain-review.css';
 import { useId, useState } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
 import { isProjectRunActive } from '../../shared/store/agentSessionSlice';

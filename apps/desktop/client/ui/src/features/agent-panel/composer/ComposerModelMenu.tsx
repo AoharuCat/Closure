@@ -1,3 +1,4 @@
+import '../agent-composer-menus.css';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   ModelConfig,

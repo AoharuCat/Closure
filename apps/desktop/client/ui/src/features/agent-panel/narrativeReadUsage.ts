@@ -267,8 +267,7 @@ export function describeScopePov(
 }
 
 export type EstablishedCountDescription =
-  | { established: true; count: number }
-  | { established: false };
+  { established: true; count: number } | { established: false };
 
 /**
  * Rule 3: `sourceCount` and `assertionCount` are emitted only when established;
@@ -282,12 +281,7 @@ export function describeEstablishedCount(value: number | undefined): Established
 }
 
 export type TurnNarrativeReadState =
-  | 'used'
-  | 'partial'
-  | 'unavailable'
-  | 'reading'
-  | 'legacy'
-  | 'not-read';
+  'used' | 'partial' | 'unavailable' | 'reading' | 'legacy' | 'not-read';
 
 export interface TurnNarrativeReadEntry {
   messageId: string;

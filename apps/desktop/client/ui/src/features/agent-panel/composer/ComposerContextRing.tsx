@@ -1,3 +1,4 @@
+import '../agent-composer-menus.css';
 import { memo, useState } from 'react';
 import { Button, Popover, PopoverSurface, PopoverTrigger } from '../../../shared/components/fluent';
 import { AnimatedMetric } from '../../../shared/components/motion';

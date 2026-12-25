@@ -1,3 +1,4 @@
+import './panel.css';
 import {
   createContext,
   forwardRef,

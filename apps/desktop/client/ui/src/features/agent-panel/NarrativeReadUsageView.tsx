@@ -1,3 +1,4 @@
+import './agent-narrative-incidents.css';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';

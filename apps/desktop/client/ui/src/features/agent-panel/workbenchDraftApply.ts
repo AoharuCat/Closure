@@ -22,10 +22,7 @@ import { randomUUID } from '../../shared/util/id';
 import { projectEpisodeAdd, projectEpisodeUpdate } from '../editor/outlinePanelModel';
 
 export type DraftApplyTargetKind =
-  | 'chapter_prose'
-  | 'episode_outline'
-  | 'setting_card'
-  | 'setting_note';
+  'chapter_prose' | 'episode_outline' | 'setting_card' | 'setting_note';
 
 export const DRAFT_APPLY_CARD_CATEGORIES = ASSET_CARD_TYPE_VALUES;
 export type DraftApplyCardCategory = AssetCardTypeDto;

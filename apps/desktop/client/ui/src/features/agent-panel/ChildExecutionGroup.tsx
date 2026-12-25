@@ -1,3 +1,4 @@
+import './agent-methodology.css';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';

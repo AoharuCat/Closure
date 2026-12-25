@@ -144,12 +144,7 @@ export type ChainToolEventData = {
 export type ChainNodeDonePauseKind = 'final' | 'escalate' | 'brief' | 'draft' | 'revision-guard';
 
 export type ChainRunStatus =
-  | 'running'
-  | 'completed'
-  | 'error'
-  | 'aborted'
-  | 'paused'
-  | 'interrupted';
+  'running' | 'completed' | 'error' | 'aborted' | 'paused' | 'interrupted';
 
 /** Live chain presentation; selected route facts can also hydrate from committed native tool metadata. */
 export type ChainRunState = {
@@ -289,23 +284,33 @@ function noChainBuffersLeft(): boolean {
   return chainBuffers.size === 0 && chainReasoningBuffers.size === 0;
 }
 
-let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let rafId: number | null = null;
+let bgFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** 基准 flush 间隔 250ms（design §6.2）；>20K 字符自适应拉长到 500ms（§6.2 尾坑）。 */
-const BASE_FLUSH_MS = 250;
-const LONG_FLUSH_MS = 500;
+/** rAF 16ms foreground batching; >20K chars throttle to 64ms (~15 FPS); hidden tab falls back to 120ms. */
+const LONG_FLUSH_MS = 64;
+const HIDDEN_TAB_FLUSH_MS = 120;
+const FALLBACK_FRAME_MS = 16;
 const LONG_TEXT_THRESHOLD = 20000;
 
 let latestStore: ChainBufferStore | null = null;
+
+function cancelPendingChainRaf(): void {
+  if (rafId !== null) {
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+  if (bgFlushTimer !== null) {
+    clearTimeout(bgFlushTimer);
+    bgFlushTimer = null;
+  }
+}
 
 /** 测试 helper：清模块级缓冲 + 停计时器。 */
 export function __clearChainStreamState(): void {
   chainBuffers.clear();
   chainReasoningBuffers.clear();
-  if (flushTimer !== null) {
-    clearTimeout(flushTimer);
-    flushTimer = null;
-  }
+  cancelPendingChainRaf();
   latestStore = null;
 }
 
@@ -890,13 +895,11 @@ export function applyChainNodeDone<S extends ChainBufferState>(
   applyChainRunBoundary(base, sessionId, data.runId);
 
   if (data.nodeId === CHAIN_RUN_SENTINEL_NODE_ID) {
-    // CR-T1-051：终帧先 flush 后删——「中断保留已流出文本」承诺此前只兑现到上个 flush 点
-    //（丢 ≤500ms 尾巴）。force 跳过 per-entry 降频门（终态一帧定形，尾巴必须落）。
-    // 09-13 子2 W1：reasoning 尾窗同点 flush 后清（mirror 正文——防跨 run 泄漏）。
+    cancelPendingChainRaf();
     flushChainBuffers(base, { force: true });
     chainBuffers.delete(sessionId);
     chainReasoningBuffers.delete(sessionId);
-    if (noChainBuffersLeft()) stopFlushTimer();
+    if (!noChainBuffersLeft()) ensureFlushTimer(base);
     // run 终态映射：blocked 归 error（链未走通）；paused 保留累积（步进条降级态可见）。
     // CR-22（W-CR 批）：legacy 'auto_revise_pending'（09-13 W1a 前的哨兵终态值——环收敛 break 交
     // leader 的中转态）按退役前语义映射 completed——dev 热重载 / 持久化时间线回放会把旧帧重放进
@@ -955,7 +958,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
 export function forgetChainRunBuffer(sessionId: string): void {
   chainBuffers.delete(sessionId);
   chainReasoningBuffers.delete(sessionId); // 09-13 子2 W1：同点清理 reasoning 尾窗（mirror 正文键）
-  if (noChainBuffersLeft()) stopFlushTimer();
+  if (noChainBuffersLeft()) cancelPendingChainRaf();
 }
 
 /**
@@ -968,11 +971,11 @@ export function finalizeChainRun<S extends ChainBufferState>(
   status: 'aborted' | 'error',
 ): void {
   const base = asBaseStore(store);
-  // CR-T1-051：终帧先 flush 后删（同哨兵分支——force 跳过降频门，中断尾巴不丢）。
+  cancelPendingChainRaf();
   flushChainBuffers(base, { force: true });
   chainBuffers.delete(sessionId);
-  chainReasoningBuffers.delete(sessionId); // 09-13 子2 W1：同点清理（mirror 哨兵分支）
-  if (noChainBuffersLeft()) stopFlushTimer();
+  chainReasoningBuffers.delete(sessionId);
+  if (!noChainBuffersLeft()) ensureFlushTimer(base);
   // dogfood T1 CR-T1-049：终态同步 run 态（agentRunStates）——finalize 是链终态漏斗（done/
   // error 事件兜底路径），dogfood stub 会话的链车道无 done 事件复位（普通 node-done 分支置
   // running）→ 不在此归位则 stub 会话永久 running 徽标 + 停止钮。aborted 归 idle（mirror
@@ -993,35 +996,29 @@ export function finalizeChainRun<S extends ChainBufferState>(
   }));
 }
 
-function ensureFlushTimer(store: ChainBufferStore): void {
-  latestStore = store;
-  if (flushTimer !== null) return;
-  flushTimer = setTimeout(() => {
-    flushTimer = null;
-    const target = latestStore;
-    if (!target || noChainBuffersLeft()) return;
-    flushChainBuffers(target);
-    // dogfood T1 CR-T1-051：计时器恒按基准窗重排——长文降频改为 per-entry 门（flushChainBuffers
-    // 内按 entry.lastFlushAt + 文本长度判）。旧 nextFlushDelayMs 全局扫描会让 A 会话超 20K
-    // 拖慢 B 会话的 flush（块5 附注跨会话耦合）；>20K 的 entry 隔一窗（500ms）才写。
-    ensureFlushTimer(target);
-  }, BASE_FLUSH_MS);
+function runChainFrameFlush(): void {
+  rafId = null;
+  bgFlushTimer = null;
+  const target = latestStore;
+  if (!target || noChainBuffersLeft()) return;
+  flushChainBuffers(target);
+  if (!noChainBuffersLeft()) ensureFlushTimer(target);
 }
 
-function stopFlushTimer(): void {
-  if (flushTimer !== null) {
-    clearTimeout(flushTimer);
-    flushTimer = null;
+function ensureFlushTimer(store: ChainBufferStore): void {
+  latestStore = store;
+  if (rafId !== null || bgFlushTimer !== null) return;
+  const isHidden = typeof document !== 'undefined' && document.hidden === true;
+  if (!isHidden && typeof requestAnimationFrame === 'function') {
+    rafId = requestAnimationFrame(runChainFrameFlush);
+    return;
   }
+  bgFlushTimer = setTimeout(runChainFrameFlush, isHidden ? HIDDEN_TAB_FLUSH_MS : FALLBACK_FRAME_MS);
 }
 
 /**
- * 节流 flush：缓冲累积文本 → store streamText（每 250/500ms 一次 set，memo 友好）。
- * per-entry 降频（CR-T1-051）：>20K 长文隔窗到 500ms 才写，短文会话不受拖累；
- * `force`（终帧前最后落盘）跳过降频门——中断尾巴必须落，同点不重写（streamText 等值跳过）。
- *
- * 09-13 子2 W1（R5）：reasoning 尾窗 flush 同窗（flushChainReasoning）——独立字段
- * reasoningPreview，不受正文降频门 / 锚点匹配约束（reasoning 容量已被尾窗 cap 钳制）。
+ * rAF coalesced flush: short docs flush once per frame; >20K docs throttle per entry to 64ms.
+ * `force` skips the throttle gate so terminal frames never drop trailing deltas.
  */
 function flushChainBuffers(store: ChainBufferStore, opts: { force?: boolean } = {}): void {
   const now = Date.now();
@@ -1029,9 +1026,8 @@ function flushChainBuffers(store: ChainBufferStore, opts: { force?: boolean } = 
     const prev = store.getState().chainRunBySession[sessionId];
     if (prev === undefined || prev.streamNodeId !== entry.nodeId) continue;
     if (prev.streamText === entry.text) continue;
-    if (!opts.force) {
-      const delayMs = entry.text.length > LONG_TEXT_THRESHOLD ? LONG_FLUSH_MS : BASE_FLUSH_MS;
-      if (now - entry.lastFlushAt < delayMs) continue;
+    if (!opts.force && entry.text.length > LONG_TEXT_THRESHOLD) {
+      if (now - entry.lastFlushAt < LONG_FLUSH_MS) continue;
     }
     entry.lastFlushAt = now;
     writeForSession(store, sessionId, (p) => ({

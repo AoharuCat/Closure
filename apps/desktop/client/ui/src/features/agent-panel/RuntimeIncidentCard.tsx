@@ -1,3 +1,4 @@
+import './agent-narrative-incidents.css';
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type {
@@ -28,10 +29,7 @@ export interface RuntimeIncidentCardProps {
   excludeIncidentIds?: ReadonlySet<string>;
 }
 type AsyncAction =
-  | 'resume_deep_inquiry'
-  | 'resume_chapter_chain'
-  | 'resume_decon'
-  | 'resume_bg_task';
+  'resume_deep_inquiry' | 'resume_chapter_chain' | 'resume_decon' | 'resume_bg_task';
 type CardActionKey = ActionKind | 'resume_bg_task';
 type CardUi = { busy?: CardActionKey; error?: string };
 

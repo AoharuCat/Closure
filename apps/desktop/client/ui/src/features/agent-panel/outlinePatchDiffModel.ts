@@ -155,12 +155,7 @@ export type CoreFieldDiff = {
 };
 
 export type PhaseFieldKey =
-  | 'title'
-  | 'goal'
-  | 'antagonist'
-  | 'climax'
-  | 'hook'
-  | 'estimated_chapters';
+  'title' | 'goal' | 'antagonist' | 'climax' | 'hook' | 'estimated_chapters';
 const PHASE_FIELD_KEYS: PhaseFieldKey[] = [
   'title',
   'goal',

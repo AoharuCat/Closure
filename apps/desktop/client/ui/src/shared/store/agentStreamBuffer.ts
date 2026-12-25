@@ -206,10 +206,15 @@ export function childTagPrefix(scope: {
   return `[${scope.source}:${scope.role}${scope.depth > 1 ? `:d${scope.depth}` : ''}]`;
 }
 
-let flushTimer: ReturnType<typeof setInterval> | null = null;
+const HIDDEN_TAB_FLUSH_MS = 100;
+const FALLBACK_FRAME_MS = 16;
 
-/** flush 间隔（250ms，design §6.1）；测试可调（fake-timer 快进）。 */
-let flushIntervalMs = 250;
+let rafId: number | null = null;
+let bgFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let stallWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+let summaryDirty = false;
+/** Test override (null = production rAF 16ms / hidden-tab 100ms). */
+let flushIntervalMsOverride: number | null = null;
 
 export { STREAM_STALL_MS };
 
@@ -339,8 +344,8 @@ export function readAgentStreamSummarySnapshot(
 
 let latestStore: StreamBufferStore | null = null;
 
-export function setStreamFlushIntervalMs(ms: number): void {
-  flushIntervalMs = ms;
+export function setStreamFlushIntervalMs(ms: number | null): void {
+  flushIntervalMsOverride = ms;
 }
 
 export function __clearAgentStreamBuffers(): void {
@@ -349,34 +354,94 @@ export function __clearAgentStreamBuffers(): void {
   lastCalibratedSpeedBySession.clear();
   activeChildStreamByChildSession.clear();
   childParentByChildSession.clear();
-  if (flushTimer !== null) {
-    clearInterval(flushTimer);
-    flushTimer = null;
-  }
+  cancelPendingFrameFlush();
+  summaryDirty = false;
+  flushIntervalMsOverride = null;
   clearAllSessionRunPhases();
   latestStore = null;
   emitBufferSummaryChange();
 }
 
-function ensureFlushTimer(store: StreamBufferStore): void {
-  latestStore = store;
-  if (flushTimer !== null) return;
-  flushTimer = setInterval(() => {
-    // 计时器回调内最新 store 优先（视图可能已换 store 引用——测试多 store 场景）。
-    const target = latestStore;
-    if (!target || streamBuffers.size === 0) {
-      stopFlushTimer();
-      return;
-    }
-    flushStreamBuffers(target);
-  }, flushIntervalMs);
+function runFrameFlush(): void {
+  rafId = null;
+  bgFlushTimer = null;
+  const target = latestStore;
+  if (!target) {
+    summaryDirty = false;
+    return;
+  }
+  const hadDirtySummary = summaryDirty;
+  summaryDirty = false;
+  if (streamBuffers.size > 0) {
+    flushStreamBuffers(target, false);
+  }
+  if (hadDirtySummary || streamBuffers.size === 0) {
+    emitBufferSummaryChange();
+  }
 }
 
-function stopFlushTimer(): void {
-  if (flushTimer !== null) {
-    clearInterval(flushTimer);
-    flushTimer = null;
+function scheduleFrameFlush(store: StreamBufferStore): void {
+  latestStore = store;
+  if (rafId !== null || bgFlushTimer !== null) return;
+  if (flushIntervalMsOverride !== null) {
+    bgFlushTimer = setTimeout(runFrameFlush, flushIntervalMsOverride);
+    return;
   }
+  const isHidden = typeof document !== 'undefined' && document.hidden === true;
+  if (!isHidden && typeof requestAnimationFrame === 'function') {
+    rafId = requestAnimationFrame(runFrameFlush);
+    return;
+  }
+  bgFlushTimer = setTimeout(runFrameFlush, isHidden ? HIDDEN_TAB_FLUSH_MS : FALLBACK_FRAME_MS);
+}
+
+function cancelPendingFrameFlush(): void {
+  if (rafId !== null) {
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+  if (bgFlushTimer !== null) {
+    clearTimeout(bgFlushTimer);
+    bgFlushTimer = null;
+  }
+  if (stallWatchdogTimer !== null) {
+    clearTimeout(stallWatchdogTimer);
+    stallWatchdogTimer = null;
+  }
+}
+
+function scheduleStallWatchdog(store: StreamBufferStore, now: number): void {
+  if (stallWatchdogTimer !== null) {
+    clearTimeout(stallWatchdogTimer);
+    stallWatchdogTimer = null;
+  }
+  if (streamBuffers.size === 0) return;
+  let earliestRemainingMs = Infinity;
+  for (const entry of streamBuffers.values()) {
+    const elapsed = now - entry.lastDeltaAt;
+    if (elapsed < STREAM_STALL_MS) {
+      const remaining = STREAM_STALL_MS - elapsed;
+      if (remaining < earliestRemainingMs) earliestRemainingMs = remaining;
+    }
+  }
+  if (!Number.isFinite(earliestRemainingMs)) return;
+  latestStore = store;
+  stallWatchdogTimer = setTimeout(() => {
+    stallWatchdogTimer = null;
+    const target = latestStore;
+    if (!target || streamBuffers.size === 0) return;
+    flushStreamBuffers(target, true);
+  }, earliestRemainingMs + 1);
+}
+
+export function flushStreamBuffersNow<S extends StreamBufferState>(
+  store: StreamBufferStore<S>,
+): void {
+  cancelPendingFrameFlush();
+  const hadDirtySummary = summaryDirty;
+  summaryDirty = false;
+  flushStreamBuffers(asBaseStore(store), false);
+  if (hadDirtySummary) emitBufferSummaryChange();
 }
 
 /** 泛型 S 收敛到基形态（S extends StreamBufferState 只收窄——cast 运行时安全，
@@ -456,6 +521,7 @@ export function bufferStreamDelta<S extends StreamBufferState>(
     streamBuffers.set(messageId, entry);
     activeStreamBySession.set(sessionId, messageId);
   }
+  const prevToolName = entry.toolName;
   if (channel === 'text' || channel === 'reasoning') {
     if (channel === 'text') entry.text += delta;
     else entry.reasoning += delta;
@@ -480,13 +546,19 @@ export function bufferStreamDelta<S extends StreamBufferState>(
       streamingToolName: entry.toolName,
     });
   }
+  const toolChanged = channel === 'tool' && Boolean(toolName) && prevToolName !== toolName;
   entry.lastDeltaAt = now;
   noteSessionRunActivity(sessionId, {
     firstDelta: (channel === 'text' || channel === 'reasoning') && delta.length > 0,
     now,
   });
-  ensureFlushTimer(base);
-  emitBufferSummaryChange();
+  scheduleFrameFlush(base);
+  if (isNew || toolChanged) {
+    summaryDirty = false;
+    emitBufferSummaryChange();
+  } else {
+    summaryDirty = true;
+  }
 }
 
 /**
@@ -557,6 +629,7 @@ export function bufferChildStreamDelta<S extends StreamBufferState>(
     activeChildStreamByChildSession.set(scope.childSessionId, messageId);
     childParentByChildSession.set(scope.childSessionId, sessionId);
   }
+  const prevToolName = entry.toolName;
   if (channel === 'text') entry.text += delta;
   else if (channel === 'reasoning') entry.reasoning += delta;
   // R2 #30：tool 通道同 leader 路径——活性 + 首块工具名标记（组内子代理消息同样渲染指示）。
@@ -573,10 +646,16 @@ export function bufferChildStreamDelta<S extends StreamBufferState>(
       streamingToolName: entry.toolName,
     });
   }
+  const toolChanged = channel === 'tool' && Boolean(toolName) && prevToolName !== toolName;
   entry.lastDeltaAt = now;
   noteSessionRunActivity(sessionId, { now });
-  ensureFlushTimer(base);
-  emitBufferSummaryChange();
+  scheduleFrameFlush(base);
+  if (isNew || toolChanged) {
+    summaryDirty = false;
+    emitBufferSummaryChange();
+  } else {
+    summaryDirty = true;
+  }
 }
 
 /** 首条 child delta 或 started 建占位（带分组前缀，首条 delta 同步写入避免 0–250ms 空壳竞态）。 */
@@ -710,7 +789,7 @@ export function clearStreamingPlaceholderBuffer<S extends StreamBufferState>(
     activeStreamBySession.delete(sessionId);
     removeSessionStreamingPlaceholders(base, sessionId);
   }
-  if (streamBuffers.size === 0) stopFlushTimer();
+  if (streamBuffers.size === 0) cancelPendingFrameFlush();
   emitBufferSummaryChange();
 }
 
@@ -735,7 +814,7 @@ export function settleStreamPlaceholder<S extends StreamBufferState>(
       childParentByChildSession.delete(childSid);
     }
   }
-  if (streamBuffers.size === 0) stopFlushTimer();
+  if (streamBuffers.size === 0) cancelPendingFrameFlush();
   emitBufferSummaryChange();
   const state = base.getState();
   if (state.agentSessionId !== sessionId) return;
@@ -782,7 +861,7 @@ export function forgetSessionStreams(sessionId: string): void {
   if (activeStreamBySession.has(sessionId)) activeStreamBySession.delete(sessionId);
   lastCalibratedSpeedBySession.delete(sessionId);
   endSessionRunPhase(sessionId);
-  if (streamBuffers.size === 0) stopFlushTimer();
+  if (streamBuffers.size === 0) cancelPendingFrameFlush();
   emitBufferSummaryChange();
 }
 
@@ -800,7 +879,7 @@ export function purgeSessionStreams<S extends StreamBufferState>(
     if (entry.sessionId === sessionId) streamBuffers.delete(messageId);
   }
   if (activeStreamBySession.get(sessionId) !== undefined) activeStreamBySession.delete(sessionId);
-  if (streamBuffers.size === 0) stopFlushTimer();
+  if (streamBuffers.size === 0) cancelPendingFrameFlush();
   removeSessionStreamingPlaceholders(asBaseStore(store), sessionId);
   emitBufferSummaryChange();
 }
@@ -813,7 +892,7 @@ function removeSessionStreamingPlaceholders(store: StreamBufferStore, sessionId:
   writeState(store, { agentMessages: next });
 }
 
-function flushStreamBuffers(store: StreamBufferStore): void {
+function flushStreamBuffers(store: StreamBufferStore, emitSummary = true): void {
   const state = store.getState();
   const activeSessionId = state.agentSessionId;
   const now = Date.now();
@@ -869,6 +948,7 @@ function flushStreamBuffers(store: StreamBufferStore): void {
     messages = base.map((m, i) => (i === index ? updated : m));
   }
   if (messages) writeState(store, { agentMessages: messages });
-  if (streamBuffers.size === 0) stopFlushTimer();
-  emitBufferSummaryChange();
+  if (streamBuffers.size === 0) cancelPendingFrameFlush();
+  else scheduleStallWatchdog(store, now);
+  if (emitSummary) emitBufferSummaryChange();
 }

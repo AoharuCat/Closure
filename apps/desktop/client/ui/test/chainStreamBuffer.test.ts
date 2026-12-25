@@ -216,11 +216,11 @@ describe('applyChainDelta — (nodeId, seq) 拼接', () => {
     expect(run()?.streamText).toBe('第二轮正文');
   });
 
-  it('>20K 字符自适应：flush 间隔拉长到 500ms（250ms 不写，500ms 写）', () => {
+  it('>20K 字符自适应：rAF 前景下节流至 64ms（16ms 不写，64ms 写）', () => {
     applyChainDelta(useTestStore, 'sess-a', chainDelta({ delta: '长'.repeat(21000) }));
-    vi.advanceTimersByTime(250);
-    expect(run()?.streamText).toBe(''); // 基准窗不 flush
-    vi.advanceTimersByTime(250);
+    vi.advanceTimersByTime(16);
+    expect(run()?.streamText).toBe(''); // 基准帧不 flush
+    vi.advanceTimersByTime(64);
     expect(run()?.streamText).toBe('长'.repeat(21000));
   });
 });
@@ -483,17 +483,17 @@ describe('CR-T1-051 终帧先 flush 后删 + per-session 降频', () => {
     expect(run()?.streamText).toBe('尾巴');
   });
 
-  it('per-session 降频：A 会话 >20K 长文不再拖慢 B 会话的 250ms flush（块5 附注跨会话耦合）', () => {
+  it('per-session 降频：A 会话 >20K 长文不再拖慢 B 会话的 rAF 首帧 flush', () => {
     applyChainDelta(useTestStore, 'sess-a', chainDelta({ delta: '长'.repeat(21000) }));
     applyChainDelta(useTestStore, 'sess-b', chainDelta({ delta: '短文本' }));
 
-    vi.advanceTimersByTime(250);
-    // B 会话基准窗照 flush（旧全局 nextFlushDelayMs 会因 A >20K 把 B 也拖到 500ms）。
+    vi.advanceTimersByTime(16);
+    // B 会话基准帧照 flush（A >20K 不再拖慢 B）。
     expect(useTestStore.getState().chainRunBySession['sess-b']?.streamText).toBe('短文本');
     expect(useTestStore.getState().chainRunBySession['sess-a']?.streamText).toBe('');
 
-    // A 会话降频窗（500ms）到——写。
-    vi.advanceTimersByTime(250);
+    // A 会话降频窗（64ms）到——写。
+    vi.advanceTimersByTime(64);
     expect(useTestStore.getState().chainRunBySession['sess-a']?.streamText).toBe(
       '长'.repeat(21000),
     );
