@@ -41,6 +41,7 @@ import {
   ALLOWED_HF_HOSTS,
   DEFAULT_HF_ORIGINS,
   DEFAULT_REPO_ROOT,
+  SUPPORTED_RUNTIME_TARGETS,
   buildHfResolveUrl,
   loadFullRuntimeManifest,
 } from './lib/full-runtime-manifest.mjs';
@@ -266,7 +267,8 @@ export async function verifyOutputDirectory(outputRoot, manifest, guard) {
 export async function fetchFullRuntimeAssets(options = {}) {
   const repoRoot = options.repoRoot ?? DEFAULT_REPO_ROOT;
   const mode = options.mode === 'lite' ? 'lite' : 'full';
-  const manifest = loadFullRuntimeManifest(repoRoot, { mode });
+  const targetKey = options.targetKey ?? 'win32-x64';
+  const manifest = loadFullRuntimeManifest(repoRoot, { mode, targetKey });
   const hfOrigins = resolveHfOrigins(options.mirror);
   const timeoutSec = options.timeoutSec ?? (options.dryRun ? 120 : 1800);
   const guard = new HeartbeatGuard(timeoutSec, `fetch-${mode}`, options.logFn ?? log);
@@ -352,6 +354,7 @@ export async function fetchFullRuntimeAssets(options = {}) {
 export function parseCliArgs(argv) {
   const opts = {
     mode: 'full',
+    targetKey: 'win32-x64',
     outputDir: null,
     dryRun: false,
     verifyOnly: false,
@@ -374,7 +377,7 @@ export function parseCliArgs(argv) {
       case '-h':
         log(
           'Usage: node scripts/fetch-full-runtime-assets.mjs ' +
-            '[--mode lite|full] [--output <dir>] [--dry-run] [--verify-only] ' +
+            `[--mode lite|full] [--target ${SUPPORTED_RUNTIME_TARGETS.join('|')}] [--output <dir>] [--dry-run] [--verify-only] ` +
             '[--manifest-hash] [--mirror <https-origin>] [--concurrency <n>] [--timeout <sec>] [--json-out <path>]',
         );
         process.exit(0);
@@ -385,6 +388,16 @@ export function parseCliArgs(argv) {
           throw new Error(`Unsupported --mode "${val}", expected lite or full`);
         }
         opts.mode = val;
+        break;
+      }
+      case '--target': {
+        const val = nextVal().toLowerCase();
+        if (!SUPPORTED_RUNTIME_TARGETS.includes(val)) {
+          throw new Error(
+            `Unsupported --target "${val}", expected one of ${SUPPORTED_RUNTIME_TARGETS.join('|')}`,
+          );
+        }
+        opts.targetKey = val;
         break;
       }
       case '--output':
@@ -455,7 +468,10 @@ async function main() {
   try {
     const opts = parseCliArgs(process.argv.slice(2));
     if (opts.manifestHash) {
-      const manifest = loadFullRuntimeManifest(DEFAULT_REPO_ROOT, { mode: opts.mode });
+      const manifest = loadFullRuntimeManifest(DEFAULT_REPO_ROOT, {
+        mode: opts.mode,
+        targetKey: opts.targetKey,
+      });
       process.stdout.write(`${manifest.manifestShortHash}\n`);
       return;
     }

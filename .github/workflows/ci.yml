@@ -48,7 +48,9 @@ jobs:
         run: pnpm credits:check
 
       - name: Release & runtime script unit tests
-        run: node --test scripts/tests/release-workflow.test.mjs scripts/tests/fetch-full-runtime-assets.test.mjs
+        run: |
+          node scripts/dev/cdp-visual-harness.mjs --self-test
+          node --test scripts/tests/release-workflow.test.mjs scripts/tests/fetch-full-runtime-assets.test.mjs scripts/tests/build-native-core-workflow.test.mjs
 
   test-core-agent:
     strategy:
@@ -259,6 +261,16 @@ jobs:
       - name: Build shell (renderer + main)
         run: pnpm --filter @closure/desktop-shell build
 
+      - name: Upload built shell dist & visual-kb for visual-cdp-mac
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-arm64-built-shell
+          path: |
+            apps/desktop/client/shell/dist
+            apps/desktop/client/shell/resources/visual-kb/visual-dictionary.sqlite
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Verify shell build leaves committed credits clean
         if: matrix.os == 'ubuntu-latest'
         shell: bash
@@ -307,7 +319,7 @@ jobs:
 
   # ── macOS 严格双轨流水线（任意时刻 macos-latest 并发数 <= 2，避免排队取消）────
   # 轨 A: test-core-agent-mac -> test-shell-mac-1 -> build-smoke-pack-mac
-  # 轨 B: test-ui-mac -> test-shell-mac-2
+  # 轨 B: test-ui-mac -> test-shell-mac-2 -> visual-cdp-mac (needs build-smoke-pack-mac, test-shell-mac-2)
   test-core-agent-mac:
     runs-on: macos-latest
     timeout-minutes: 25
@@ -468,6 +480,16 @@ jobs:
       - name: Build shell (renderer + main)
         run: pnpm --filter @closure/desktop-shell build
 
+      - name: Upload built shell dist & visual-kb for visual-cdp-mac
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-arm64-built-shell
+          path: |
+            apps/desktop/client/shell/dist
+            apps/desktop/client/shell/resources/visual-kb/visual-dictionary.sqlite
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Bundle size & credits isolation gate
         run: pnpm check:bundle-size
 
@@ -490,3 +512,93 @@ jobs:
           else
             node scripts/verify-mac-app-bundle.mjs --app-dir release/mac --arch x64
           fi
+
+  # ── macOS Apple Silicon 隔离藏窗 Electron CDP 视觉实拍 + consoleErrors=0 门禁 ──
+  # 依赖 build-smoke-pack-mac 与 test-shell-mac-2，确保任意时刻 macos-latest 并发数 <= 2。
+  visual-cdp-mac:
+    needs: [build-smoke-pack-mac, test-shell-mac-2]
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Rebuild native modules (better-sqlite3)
+        run: pnpm rebuild -r better-sqlite3
+
+      - name: Download built shell dist & visual-kb from build-smoke-pack-mac
+        uses: actions/download-artifact@v4
+        with:
+          name: mac-arm64-built-shell
+          path: apps/desktop/client/shell
+
+      - name: Verify CDP visual harness self-test
+        run: node scripts/dev/cdp-visual-harness.mjs --self-test
+
+      - name: Run isolated hidden-window Electron CDP capture (serial --workers=1 + caffeinate)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-out/cdp-mac-arm64/workspace release-out/cdp-mac-arm64/home-hub
+
+          # caffeinate -d -i prevents macOS display/idle sleep throttling Chromium compositor frames.
+          caffeinate -d -i -- node scripts/dev/cdp-visual-harness.mjs \
+            --workers=1 \
+            --min-png-bytes 4096 \
+            --out release-out/cdp-mac-arm64/workspace \
+            --pages overview,craft,writing-rules,settings \
+            --themes light,dark \
+            --viewport 1280x800
+
+          caffeinate -d -i -- node scripts/dev/cdp-visual-harness.mjs \
+            --workers=1 \
+            --min-png-bytes 4096 \
+            --out release-out/cdp-mac-arm64/home-hub \
+            --pages home-hub \
+            --themes light,dark \
+            --viewport 1280x800
+
+      - name: Assert zero console/page/http errors & non-empty PNG screenshots
+        shell: bash
+        run: |
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            import assert from 'node:assert/strict';
+            for (const dir of ['release-out/cdp-mac-arm64/workspace', 'release-out/cdp-mac-arm64/home-hub']) {
+              const m = JSON.parse(fs.readFileSync(dir + '/manifest.json', 'utf8'));
+              assert.equal(m.ok, true, dir + ' manifest.ok must be true');
+              assert.equal(m.consoleErrors.length, 0, dir + ' consoleErrors=' + JSON.stringify(m.consoleErrors));
+              assert.equal(m.pageErrors.length, 0, dir + ' pageErrors=' + JSON.stringify(m.pageErrors));
+              assert.equal(m.httpErrors.length, 0, dir + ' httpErrors=' + JSON.stringify(m.httpErrors));
+              assert.equal(m.leakedKeys.length, 0, dir + ' leakedKeys=' + JSON.stringify(m.leakedKeys));
+              assert.equal(m.rawEmojis.length, 0, dir + ' rawEmojis=' + JSON.stringify(m.rawEmojis));
+              assert.equal(m.overflowX.length, 0, dir + ' overflowX=' + JSON.stringify(m.overflowX));
+              assert.ok(m.shots.length >= 6, dir + ' expected >= 6 shots, got ' + m.shots.length);
+              for (const s of m.shots) {
+                assert.ok(s.bytes >= 10_000, dir + ' blank/tiny screenshot: ' + s.file + ' (' + s.bytes + 'B)');
+              }
+              console.log('[visual-cdp-mac] PASS', dir, 'shots=' + m.shots.length, 'consoleErrors=0');
+            }
+          "
+
+      - name: Upload macOS ARM64 CDP visual screenshots & manifest for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cdp-visual-mac-arm64
+          path: |
+            release-out/cdp-mac-arm64/**/*.png
+            release-out/cdp-mac-arm64/**/manifest.json
+          if-no-files-found: warn
+          retention-days: 14

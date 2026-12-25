@@ -1,0 +1,62 @@
+name: Calibrate macOS Runtimes
+
+on:
+  workflow_dispatch:
+    inputs:
+      llama_tag:
+        description: 'Official ggml-org/llama.cpp release tag to measure (e.g. b12676)'
+        required: true
+        default: 'b12676'
+        type: string
+      arches:
+        description: 'Comma-separated macOS architectures to calibrate (arm64,x64)'
+        required: true
+        default: 'arm64,x64'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  calibrate-llama-macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Measure official macOS llama.cpp assets & verify Metal
+        shell: bash
+        env:
+          LLAMA_TAG: ${{ inputs.llama_tag }}
+          ARCHES: ${{ inputs.arches }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${LLAMA_TAG}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "[calibrate] FAIL: invalid llama_tag '${LLAMA_TAG}'"
+            exit 1
+          fi
+          if ! [[ "${ARCHES}" =~ ^(arm64|x64)(,(arm64|x64))?$ ]]; then
+            echo "[calibrate] FAIL: invalid arches '${ARCHES}'"
+            exit 1
+          fi
+          mkdir -p release-out
+          node scripts/calibrate-macos-llama.mjs \
+            --tag "${LLAMA_TAG}" \
+            --arches "${ARCHES}" \
+            --out release-out/local-llama-calibration.json \
+            --sha256sums release-out/SHA256SUMS.txt
+
+      - name: Upload calibration report & SHA256SUMS.txt
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-llama-calibration
+          path: |
+            release-out/local-llama-calibration.json
+            release-out/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

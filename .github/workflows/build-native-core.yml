@@ -1,0 +1,444 @@
+name: Build Native Core
+
+on:
+  workflow_call:
+    inputs:
+      include_arm64_extra:
+        description: 'Build extra ARM64 targets (win32-arm64-msvc and linux-arm64-gnu)'
+        required: false
+        default: true
+        type: boolean
+    outputs:
+      artifact_prefix:
+        description: 'Artifact name prefix for per-triple native-core bindings'
+        value: 'native-core-'
+      native_core_sha:
+        description: 'Commit SHA built by build-native-core'
+        value: ${{ jobs.assemble-checksums.outputs.native_core_sha }}
+  workflow_dispatch:
+    inputs:
+      include_arm64_extra:
+        description: 'Build extra ARM64 targets (win32-arm64-msvc and linux-arm64-gnu)'
+        required: false
+        default: true
+        type: boolean
+      publish_release:
+        description: 'Publish native-core prebuilds as a GitHub Release'
+        required: false
+        default: false
+        type: boolean
+  push:
+    paths:
+      - 'packages/native-core/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/build-native-core.yml'
+  pull_request:
+    paths:
+      - 'packages/native-core/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/build-native-core.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-native-core-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  resolve-matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.gen.outputs.matrix }}
+      expected_triples: ${{ steps.gen.outputs.expected_triples }}
+    steps:
+      - name: Build platform matrix JSON
+        id: gen
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_INCLUDE_ARM64_EXTRA: ${{ inputs.include_arm64_extra }}
+        run: |
+          set -euo pipefail
+          INCLUDE_EXTRA="${INPUT_INCLUDE_ARM64_EXTRA:-}"
+          if [ -z "${INCLUDE_EXTRA}" ]; then
+            if [ "${EVENT_NAME}" = "workflow_call" ] || [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+              INCLUDE_EXTRA="true"
+            else
+              INCLUDE_EXTRA="false"
+            fi
+          fi
+          export INCLUDE_EXTRA="${INCLUDE_EXTRA}"
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            const includeExtra = process.env.INCLUDE_EXTRA === 'true';
+            const core = [
+              {
+                triple: 'win32-x64-msvc',
+                rust_target: 'x86_64-pc-windows-msvc',
+                os: 'windows-latest',
+                lib_name: 'closure_native_core.dll',
+                expected_format: 'pe',
+                expected_arch: 'x64',
+                platform: 'win32',
+                native_test: true,
+                check_glibc: false,
+                rustflags: '-C target-feature=+crt-static',
+                macosx_target: '',
+              },
+              {
+                triple: 'darwin-arm64',
+                rust_target: 'aarch64-apple-darwin',
+                os: 'macos-latest',
+                lib_name: 'libclosure_native_core.dylib',
+                expected_format: 'macho',
+                expected_arch: 'arm64',
+                platform: 'darwin',
+                native_test: true,
+                check_glibc: false,
+                rustflags: '',
+                macosx_target: '12.0',
+              },
+              {
+                triple: 'darwin-x64',
+                rust_target: 'x86_64-apple-darwin',
+                os: 'macos-latest',
+                lib_name: 'libclosure_native_core.dylib',
+                expected_format: 'macho',
+                expected_arch: 'x64',
+                platform: 'darwin',
+                native_test: false,
+                check_glibc: false,
+                rustflags: '',
+                macosx_target: '12.0',
+              },
+              {
+                triple: 'linux-x64-gnu',
+                rust_target: 'x86_64-unknown-linux-gnu',
+                os: 'ubuntu-22.04',
+                lib_name: 'libclosure_native_core.so',
+                expected_format: 'elf',
+                expected_arch: 'x64',
+                platform: 'linux',
+                native_test: true,
+                check_glibc: true,
+                rustflags: '',
+                macosx_target: '',
+              },
+            ];
+            const extra = includeExtra
+              ? [
+                  {
+                    triple: 'linux-arm64-gnu',
+                    rust_target: 'aarch64-unknown-linux-gnu',
+                    os: 'ubuntu-22.04',
+                    lib_name: 'libclosure_native_core.so',
+                    expected_format: 'elf',
+                    expected_arch: 'arm64',
+                    platform: 'linux',
+                    native_test: false,
+                    check_glibc: true,
+                    rustflags: '',
+                    macosx_target: '',
+                  },
+                  {
+                    triple: 'win32-arm64-msvc',
+                    rust_target: 'aarch64-pc-windows-msvc',
+                    os: 'windows-latest',
+                    lib_name: 'closure_native_core.dll',
+                    expected_format: 'pe',
+                    expected_arch: 'arm64',
+                    platform: 'win32',
+                    native_test: false,
+                    check_glibc: false,
+                    rustflags: '-C target-feature=+crt-static',
+                    macosx_target: '',
+                  },
+                ]
+              : [];
+            const include = [...core, ...extra];
+            const triples = include.map((x) => x.triple).join(',');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'matrix=' + JSON.stringify({ include }) + '\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'expected_triples=' + triples + '\n');
+            console.log('[resolve-matrix] targets:', triples);
+          "
+
+  build-matrix:
+    needs: [resolve-matrix]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve-matrix.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/native-core
+          key: ${{ matrix.triple }}-${{ matrix.rust_target }}
+
+      - name: Install zig & cargo-zigbuild for Linux GLIBC <= 2.31
+        if: matrix.check_glibc == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends binutils python3-pip
+          python3 -m pip install --user ziglang
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+          if ! command -v cargo-zigbuild >/dev/null 2>&1; then
+            cargo install --locked cargo-zigbuild
+          fi
+
+      - name: Compile Rust cdylib to .node
+        shell: bash
+        env:
+          TRIPLE: ${{ matrix.triple }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+          LIB_NAME: ${{ matrix.lib_name }}
+          CHECK_GLIBC: ${{ matrix.check_glibc }}
+          EXTRA_RUSTFLAGS: ${{ matrix.rustflags }}
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macosx_target }}
+        run: |
+          set -euo pipefail
+          if [ -n "${EXTRA_RUSTFLAGS}" ]; then
+            export RUSTFLAGS="${EXTRA_RUSTFLAGS}"
+          fi
+          if [ "${CHECK_GLIBC}" = "true" ]; then
+            cargo zigbuild --release --target "${RUST_TARGET}.2.31" --manifest-path packages/native-core/Cargo.toml
+          else
+            cargo build --release --target "${RUST_TARGET}" --manifest-path packages/native-core/Cargo.toml
+          fi
+          OUT_DIR="packages/native-core/npm/${TRIPLE}"
+          NODE_BIN="${OUT_DIR}/closure-native-core.${TRIPLE}.node"
+          mkdir -p "${OUT_DIR}"
+          cp "packages/native-core/target/${RUST_TARGET}/release/${LIB_NAME}" "${NODE_BIN}"
+          ls -lh "${NODE_BIN}"
+
+      - name: Codesign macOS .node (conditional Developer ID or ad-hoc)
+        if: matrix.platform == 'darwin'
+        shell: bash
+        env:
+          TRIPLE: ${{ matrix.triple }}
+          REPO: ${{ github.repository }}
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          NODE_BIN="packages/native-core/npm/${TRIPLE}/closure-native-core.${TRIPLE}.node"
+          if [ "${REPO}" = "AoharuCat/Closure" ] && [ -n "${MAC_CSC_LINK:-}" ]; then
+            KEYCHAIN_PATH="${RUNNER_TEMP}/native-core-signing.keychain-db"
+            KEYCHAIN_PWD="$(openssl rand -hex 24)"
+            CERT_PATH="${RUNNER_TEMP}/native-core-cert.p12"
+            echo "${MAC_CSC_LINK}" | base64 --decode > "${CERT_PATH}"
+            security create-keychain -p "${KEYCHAIN_PWD}" "${KEYCHAIN_PATH}"
+            security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+            security unlock-keychain -p "${KEYCHAIN_PWD}" "${KEYCHAIN_PATH}"
+            security import "${CERT_PATH}" -k "${KEYCHAIN_PATH}" -P "${MAC_CSC_KEY_PASSWORD:-}" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PWD}" "${KEYCHAIN_PATH}"
+            security list-keychains -d user -s "${KEYCHAIN_PATH}"
+            IDENTITY="$(security find-identity -v -p codesigning "${KEYCHAIN_PATH}" | awk -F'"' '/Developer ID Application/{print $2; exit}')"
+            test -n "${IDENTITY}"
+            codesign --force --options runtime --timestamp --sign "${IDENTITY}" "${NODE_BIN}"
+            rm -f "${CERT_PATH}"
+            security delete-keychain "${KEYCHAIN_PATH}" || true
+          else
+            codesign --force --sign - "${NODE_BIN}"
+          fi
+          codesign --verify --strict --verbose=2 "${NODE_BIN}"
+
+      - name: Verify binary header format & architecture
+        shell: bash
+        env:
+          TRIPLE: ${{ matrix.triple }}
+          EXPECTED_FORMAT: ${{ matrix.expected_format }}
+          EXPECTED_ARCH: ${{ matrix.expected_arch }}
+        run: |
+          node --input-type=module -e "
+            import assert from 'node:assert/strict';
+            import { inspectBinaryFormatAndArch } from './apps/desktop/client/shell/build/binaryArchInspect.mjs';
+            const fp = 'packages/native-core/npm/' + process.env.TRIPLE + '/closure-native-core.' + process.env.TRIPLE + '.node';
+            const info = inspectBinaryFormatAndArch(fp);
+            assert.equal(info.error, undefined, 'header error: ' + info.error);
+            assert.equal(info.format, process.env.EXPECTED_FORMAT, 'unexpected format: ' + JSON.stringify(info));
+            assert.ok(info.arches.includes(process.env.EXPECTED_ARCH), 'unexpected arch: ' + JSON.stringify(info));
+            console.log('[binaryArchInspect] OK', fp, JSON.stringify(info));
+          "
+
+      - name: Verify Linux GLIBC symbol ceiling (<= GLIBC_2.31)
+        if: matrix.check_glibc == true
+        shell: bash
+        env:
+          TRIPLE: ${{ matrix.triple }}
+        run: |
+          set -euo pipefail
+          NODE_BIN="packages/native-core/npm/${TRIPLE}/closure-native-core.${TRIPLE}.node"
+          MAX_GLIBC="$(objdump -T "${NODE_BIN}" | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 1 || true)"
+          echo "[glibc-check] ${NODE_BIN} max=${MAX_GLIBC:-none}"
+          if [ -n "${MAX_GLIBC}" ]; then
+            HIGHEST="$(printf '%s\nGLIBC_2.31\n' "${MAX_GLIBC}" | sort -V | tail -n 1)"
+            if [ "${HIGHEST}" != "GLIBC_2.31" ]; then
+              echo "[glibc-check] FAIL: ${NODE_BIN} requires ${MAX_GLIBC} (> GLIBC_2.31)"
+              exit 1
+            fi
+          fi
+
+      - name: Install dependencies & run native host tests (R1-R5)
+        if: matrix.native_test == true
+        shell: bash
+        env:
+          TRIPLE: ${{ matrix.triple }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+          EXTRA_RUSTFLAGS: ${{ matrix.rustflags }}
+        run: |
+          set -euo pipefail
+          if [ -n "${EXTRA_RUSTFLAGS}" ]; then
+            export RUSTFLAGS="${EXTRA_RUSTFLAGS}"
+          fi
+          pnpm install --frozen-lockfile
+          cp "packages/native-core/npm/${TRIPLE}/closure-native-core.${TRIPLE}.node" "packages/native-core/closure-native-core.${TRIPLE}.node"
+          cargo test --manifest-path packages/native-core/Cargo.toml --target "${RUST_TARGET}"
+          pnpm --filter @closure/native-core test
+          rm -f "packages/native-core/closure-native-core.${TRIPLE}.node"
+
+      - name: Generate SHA-256 and target metadata
+        shell: bash
+        env:
+          TRIPLE: ${{ matrix.triple }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+          EXPECTED_FORMAT: ${{ matrix.expected_format }}
+          EXPECTED_ARCH: ${{ matrix.expected_arch }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          node --input-type=module -e "
+            import { createHash } from 'node:crypto';
+            import fs from 'node:fs';
+            const triple = process.env.TRIPLE;
+            const dir = 'packages/native-core/npm/' + triple;
+            const file = 'closure-native-core.' + triple + '.node';
+            const buf = fs.readFileSync(dir + '/' + file);
+            const sha = createHash('sha256').update(buf).digest('hex');
+            fs.writeFileSync(dir + '/' + triple + '.sha256', sha + '  ' + file + '\n');
+            fs.writeFileSync(dir + '/' + triple + '.meta.json', JSON.stringify({
+              triple,
+              rustTarget: process.env.RUST_TARGET,
+              file,
+              bytes: buf.length,
+              sha256: sha,
+              format: process.env.EXPECTED_FORMAT,
+              arch: process.env.EXPECTED_ARCH,
+              commitSha: process.env.COMMIT_SHA,
+              builtAt: new Date().toISOString(),
+            }, null, 2) + '\n');
+          "
+
+      - name: Upload native-core-${{ matrix.triple }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-core-${{ matrix.triple }}
+          path: |
+            packages/native-core/npm/${{ matrix.triple }}/closure-native-core.${{ matrix.triple }}.node
+            packages/native-core/npm/${{ matrix.triple }}/${{ matrix.triple }}.sha256
+            packages/native-core/npm/${{ matrix.triple }}/${{ matrix.triple }}.meta.json
+          if-no-files-found: error
+          retention-days: 14
+
+  assemble-checksums:
+    needs: [resolve-matrix, build-matrix]
+    runs-on: ubuntu-latest
+    outputs:
+      native_core_sha: ${{ github.sha }}
+    steps:
+      - name: Download all native-core-* artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: native-core-staging
+          pattern: native-core-*
+          merge-multiple: true
+
+      - name: Verify matrix completeness & write SHA256SUMS.txt + manifest
+        shell: bash
+        env:
+          EXPECTED_TRIPLES: ${{ needs.resolve-matrix.outputs.expected_triples }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          node --input-type=module -e "
+            import { createHash } from 'node:crypto';
+            import fs from 'node:fs';
+            import assert from 'node:assert/strict';
+            const dir = 'native-core-staging';
+            const triples = process.env.EXPECTED_TRIPLES.split(',').filter(Boolean).sort();
+            const entries = [];
+            const lines = [];
+            for (const t of triples) {
+              const file = 'closure-native-core.' + t + '.node';
+              const fp = dir + '/' + file;
+              assert.ok(fs.existsSync(fp), 'Missing binary: ' + file);
+              const meta = JSON.parse(fs.readFileSync(dir + '/' + t + '.meta.json', 'utf8'));
+              const sha = createHash('sha256').update(fs.readFileSync(fp)).digest('hex');
+              assert.equal(sha, meta.sha256, 'SHA mismatch for ' + file);
+              entries.push(meta);
+              lines.push(sha + '  ' + file);
+            }
+            fs.writeFileSync(dir + '/SHA256SUMS.txt', lines.join('\n') + '\n');
+            fs.writeFileSync(dir + '/native-core-manifest.json', JSON.stringify({
+              schema: 'closure-native-core-manifest/1',
+              commitSha: process.env.COMMIT_SHA,
+              generatedAt: new Date().toISOString(),
+              targets: entries,
+            }, null, 2) + '\n');
+            console.log('[assemble-checksums] Verified', triples.length, 'targets');
+          "
+
+      - name: Upload native-core-manifest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-core-manifest
+          path: |
+            native-core-staging/SHA256SUMS.txt
+            native-core-staging/native-core-manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-native-prebuilds:
+    permissions:
+      contents: write
+    needs: [assemble-checksums]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all native-core artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: publish-staging
+          pattern: native-core-*
+          merge-multiple: true
+
+      - name: Publish native-core prebuild release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: native-core-${{ github.sha }}
+          name: native-core (${{ github.sha }})
+          prerelease: true
+          files: |
+            publish-staging/closure-native-core.*.node
+            publish-staging/SHA256SUMS.txt
+            publish-staging/native-core-manifest.json
