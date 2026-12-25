@@ -5,6 +5,8 @@ import type { SessionTrackScope } from '@closure/shared-contracts/renderer';
 import { isDualTrackHybridProject } from '../../agent-panel/SessionTrackControls';
 import { buildReadingDagSubmitPayload } from './DeepCreativeTrackField';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useMaterialsStore } from '../../../shared/store/materialsStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useConfirmStore } from '../../../shared/store/confirmStore';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../../tour/sandboxGuard';
 import { useI18n } from '../../../shared/i18n/useI18n';
@@ -17,13 +19,21 @@ import {
 const EMPTY_TURN_IDS: string[] = [];
 
 export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPrompt?: string) {
+  const { resolvedLocale, currentProject, projectWritingRulesByPath, projectPath } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      currentProject: s.currentProject,
+      projectWritingRulesByPath: s.projectWritingRulesByPath,
+      projectPath: s.currentProject?.path ?? null,
+    })),
+  );
+  const { materials, loadMaterialsList } = useMaterialsStore(
+    useShallow((s) => ({
+      materials: s.materialsList,
+      loadMaterialsList: s.loadMaterialsList,
+    })),
+  );
   const {
-    resolvedLocale,
-    currentProject,
-    projectWritingRulesByPath,
-    projectPath,
-    materials,
-    loadMaterialsList,
     diReadingSessions,
     rawReadingError,
     diReadingErrorBySessionId,
@@ -44,14 +54,8 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
     diRunReadingDagAction,
     diPromoteNoteToInquiry,
     diPatchReadingDraft,
-  } = useAppStore(
+  } = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      currentProject: s.currentProject,
-      projectWritingRulesByPath: s.projectWritingRulesByPath,
-      projectPath: s.currentProject?.path ?? null,
-      materials: s.materialsList,
-      loadMaterialsList: s.loadMaterialsList,
       diReadingSessions: s.diReadingSessions,
       rawReadingError: s.diReadingError,
       diReadingErrorBySessionId: s.diReadingErrorBySessionId,
@@ -151,7 +155,7 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
         const matId = payload.materialId;
         setSelectedDocIds((prev) => (prev.includes(matId) ? prev : [...prev, matId]));
         setCustomDocInput(matId);
-        const curSession = useAppStore.getState().diCurrentReadingDetail?.session;
+        const curSession = useDeepInquiryStore.getState().diCurrentReadingDetail?.session;
         if (curSession && !curSession.docIds.includes(matId)) diCloseReadingSession();
       }
       if (payload.prompt) setHomeFocusPrompt(payload.prompt);

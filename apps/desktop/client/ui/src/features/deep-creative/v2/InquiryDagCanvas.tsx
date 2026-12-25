@@ -8,6 +8,7 @@ import type {
   InquirySisterCardView,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import { Badge, Button, FluentIcon } from '../../../shared/components/fluent';
 import {
@@ -147,12 +148,8 @@ export function InquiryDagCanvas({
   selectedNodeId,
   onSelectNode,
 }: InquiryDagCanvasProps) {
-  const { resolvedLocale, diControlRun } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      diControlRun: s.diControlRun,
-    })),
-  );
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const diControlRun = useDeepInquiryStore((s) => s.diControlRun);
   const { t } = useI18n(resolvedLocale);
   const [viewMode, setViewMode] = useState<'dag' | 'list'>('dag');
   const nodeRefs = useRef<Record<string, HTMLButtonElement | null>>({});

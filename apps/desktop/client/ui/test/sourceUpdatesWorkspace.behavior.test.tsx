@@ -11,7 +11,7 @@ import {
 } from '@closure/shared-contracts';
 import { sourceUpdateAxisUsageGapSchema } from '@closure/shared-contracts/server';
 import { SourceUpdatesWorkspace } from '../src/features/source-updates/SourceUpdatesWorkspace';
-import { canUpdateSourceRow } from '../src/shared/store/sourceUpdatesSlice';
+import { canUpdateSourceRow } from '../src/shared/store/sourceUpdatesStore';
 import { useAppStore } from '../src/shared/store/appStore';
 import { registerEditorContentFlush } from '../src/shared/store/editorContentFlush';
 import { translate } from '../src/shared/i18n/useI18n';

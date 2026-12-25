@@ -7,6 +7,7 @@ import type {
   InquiryRunStatus,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   Badge,
@@ -150,12 +151,8 @@ export function ContradictionTriageSection({
   runStatus,
   onSubmitted,
 }: ContradictionTriageSectionProps) {
-  const { resolvedLocale, diSubmitDecision } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      diSubmitDecision: s.diSubmitDecision,
-    })),
-  );
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const diSubmitDecision = useDeepInquiryStore((s) => s.diSubmitDecision);
   const { t } = useI18n(resolvedLocale);
 
   const [filter, setFilter] = useState<'all' | ContradictionCategory>('all');

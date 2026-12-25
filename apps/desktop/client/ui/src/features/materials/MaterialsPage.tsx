@@ -29,6 +29,9 @@ import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/
 import { useFirstOpenMount } from '../../shared/hooks/useDialogExitLifecycle';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeconStore } from '../../shared/store/deconStore';
+import { useCraftStore } from '../../shared/store/craftStore';
+import { useMaterialsStore } from '../../shared/store/materialsStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -49,7 +52,7 @@ import {
   readMaterialImportBuffers,
   revealInFolder,
 } from '../../shared/api/materials';
-import type { MaterialsImportBatchInput } from '../../shared/store/materialsSlice';
+import type { MaterialsImportBatchInput } from '../../shared/store/materialsStore';
 import { isShowcaseSandboxProjectLike } from '../../shared/store/deepInquiryRunActions';
 import { renderMaterialMetricText } from './materialMetricText';
 import { runMaterialPromoteToGlobal } from './materialPromoteFlow';
@@ -94,30 +97,30 @@ export function MaterialsPage() {
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
   const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
-  const materialsScope = useAppStore((s) => s.materialsScope);
-  const setMaterialsScope = useAppStore((s) => s.setMaterialsScope);
-  const materialsList = useAppStore((s) => s.materialsList);
-  const materialsListLoading = useAppStore((s) => s.materialsListLoading);
-  const materialsListError = useAppStore((s) => s.materialsListError);
-  const loadMaterialsList = useAppStore((s) => s.loadMaterialsList);
-  const deleteMaterialById = useAppStore((s) => s.deleteMaterialById);
-  const reingestMaterialById = useAppStore((s) => s.reingestMaterialById);
-  const importMaterialFiles = useAppStore((s) => s.importMaterialFiles);
-  const materialsImporting = useAppStore((s) => s.materialsImporting);
-  const materialsImportProgress = useAppStore((s) => s.materialsImportProgress);
-  const materialsImportFeedback = useAppStore((s) => s.materialsImportFeedback);
-  const materialDetailId = useAppStore((s) => s.materialDetailId);
-  const materialDetail = useAppStore((s) => s.materialDetail);
-  const loadMaterialDetail = useAppStore((s) => s.loadMaterialDetail);
-  const clearMaterialDetail = useAppStore((s) => s.clearMaterialDetail);
+  const materialsScope = useMaterialsStore((s) => s.materialsScope);
+  const setMaterialsScope = useMaterialsStore((s) => s.setMaterialsScope);
+  const materialsList = useMaterialsStore((s) => s.materialsList);
+  const materialsListLoading = useMaterialsStore((s) => s.materialsListLoading);
+  const materialsListError = useMaterialsStore((s) => s.materialsListError);
+  const loadMaterialsList = useMaterialsStore((s) => s.loadMaterialsList);
+  const deleteMaterialById = useMaterialsStore((s) => s.deleteMaterialById);
+  const reingestMaterialById = useMaterialsStore((s) => s.reingestMaterialById);
+  const importMaterialFiles = useMaterialsStore((s) => s.importMaterialFiles);
+  const materialsImporting = useMaterialsStore((s) => s.materialsImporting);
+  const materialsImportProgress = useMaterialsStore((s) => s.materialsImportProgress);
+  const materialsImportFeedback = useMaterialsStore((s) => s.materialsImportFeedback);
+  const materialDetailId = useMaterialsStore((s) => s.materialDetailId);
+  const materialDetail = useMaterialsStore((s) => s.materialDetail);
+  const loadMaterialDetail = useMaterialsStore((s) => s.loadMaterialDetail);
+  const clearMaterialDetail = useMaterialsStore((s) => s.clearMaterialDetail);
   const openFile = useAppStore((s) => s.openFile);
   // E10.2b W5 蒸馏联动：台账/进度（徽章源）+ 入队 + N 卡跳转（手艺页该材料过滤）。
-  const craftDistillLedgers = useAppStore((s) => s.craftDistillLedgers);
-  const craftDistillProgress = useAppStore((s) => s.craftDistillProgress);
-  const loadCraftDistillLedgers = useAppStore((s) => s.loadCraftDistillLedgers);
-  const runCraftDistill = useAppStore((s) => s.runCraftDistill);
-  const openCraftForMaterial = useAppStore((s) => s.openCraftForMaterial);
-  const requestDeconMaterialPrefill = useAppStore((s) => s.requestDeconMaterialPrefill);
+  const craftDistillLedgers = useCraftStore((s) => s.craftDistillLedgers);
+  const craftDistillProgress = useCraftStore((s) => s.craftDistillProgress);
+  const loadCraftDistillLedgers = useCraftStore((s) => s.loadCraftDistillLedgers);
+  const runCraftDistill = useCraftStore((s) => s.runCraftDistill);
+  const openCraftForMaterial = useCraftStore((s) => s.openCraftForMaterial);
+  const requestDeconMaterialPrefill = useDeconStore((s) => s.requestDeconMaterialPrefill);
   const navigateToGlobalOrWorkspacePage = useAppStore((s) => s.navigateToGlobalOrWorkspacePage);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const [onlineImportOpen, setOnlineImportOpen] = useState(false);
@@ -163,6 +166,19 @@ export function MaterialsPage() {
   }, [materialsScope, currentProject?.path]);
 
   useEffect(() => {
+    const mat = useMaterialsStore.getState();
+    mat.subscribeMaterialEvents();
+    mat.onMaterialsPageVisibility(true);
+    const craft = useCraftStore.getState();
+    craft.subscribeCraftEvents();
+    craft.onCraftSurfacesVisibility(true);
+    return () => {
+      useMaterialsStore.getState().onMaterialsPageVisibility(false);
+      useCraftStore.getState().onCraftSurfacesVisibility(false);
+    };
+  }, []);
+
+  useEffect(() => {
     void loadMaterialsList(false);
     void loadCraftDistillLedgers(false);
   }, [loadMaterialsList, loadCraftDistillLedgers, currentProject?.path, currentProject?.projectId]);
@@ -174,7 +190,7 @@ export function MaterialsPage() {
     return (
       mountedRef.current &&
       !globalWritesBlockedRef.current &&
-      latest.materialsScope === expectedScope &&
+      useMaterialsStore.getState().materialsScope === expectedScope &&
       (expectedScope !== 'project' ||
         (latest.currentProject?.projectId ?? null) === expectedProjectId)
     );
@@ -249,17 +265,19 @@ export function MaterialsPage() {
     deletingRef.current = true;
     setActionBusyId(row.materialId);
     const original = useAppStore.getState();
+    const originalMaterialsScope = useMaterialsStore.getState().materialsScope;
     let invalidated = false;
     let dispatched = false;
     const unchanged = (state: ReturnType<typeof useAppStore.getState>) => {
+      const mat = useMaterialsStore.getState();
       if (
         state.currentProject?.path !== original.currentProject?.path ||
         state.currentProject?.projectId !== original.currentProject?.projectId ||
-        state.materialsScope !== original.materialsScope
+        mat.materialsScope !== originalMaterialsScope
       )
         return false;
       if (dispatched) return true;
-      const current = state.materialsList.find((item) => item.materialId === row.materialId);
+      const current = mat.materialsList.find((item) => item.materialId === row.materialId);
       return (
         current?.scope === row.scope &&
         current.projectId === row.projectId &&

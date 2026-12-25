@@ -24,6 +24,7 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeconStore } from '../../shared/store/deconStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { listMaterials } from '../../shared/api/materials';
 import {
@@ -47,13 +48,13 @@ export function DeconNewJobWizard({
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
-  const createDeconJob = useAppStore((s) => s.createDeconJob);
-  const startDeconJob = useAppStore((s) => s.startDeconJob);
+  const createDeconJob = useDeconStore((s) => s.createDeconJob);
+  const startDeconJob = useDeconStore((s) => s.startDeconJob);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const navigateToGlobalOrWorkspacePage = useAppStore((s) => s.navigateToGlobalOrWorkspacePage);
-  const materialIntent = useAppStore((s) => s.deconMaterialIntent);
-  const consumeDeconMaterialIntent = useAppStore((s) => s.consumeDeconMaterialIntent);
-  const clearDeconMaterialIntent = useAppStore((s) => s.clearDeconMaterialIntent);
+  const materialIntent = useDeconStore((s) => s.deconMaterialIntent);
+  const consumeDeconMaterialIntent = useDeconStore((s) => s.consumeDeconMaterialIntent);
+  const clearDeconMaterialIntent = useDeconStore((s) => s.clearDeconMaterialIntent);
   const showToast = useToastStore((s) => s.showToast);
   const titleId = useId('decon-wizard-title');
   const motion = useDialogMotion(open);

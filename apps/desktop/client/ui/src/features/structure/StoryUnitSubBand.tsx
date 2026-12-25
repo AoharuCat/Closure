@@ -11,6 +11,7 @@ import {
 } from '@closure/shared-contracts';
 import { Button, FluentIcon, Tooltip, controlSize } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { jumpToOutlineFromStructure } from './outlineJumpBridge';
 
@@ -42,8 +43,8 @@ export function StoryUnitSubBand({ chapterTrackCount }: StoryUnitSubBandProps) {
   const rawOutline = useAppStore((s) => s.creativeFields.outline);
   const rawEpisodes = useAppStore((s) => s.creativeFields.episode_outlines);
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const activeFocusUnitId = useAppStore((s) => s.structureChapterFocus?.unitId ?? null);
-  const setStructureChapterFocus = useAppStore((s) => s.setStructureChapterFocus);
+  const activeFocusUnitId = useStructureStore((s) => s.structureChapterFocus?.unitId ?? null);
+  const setStructureChapterFocus = useStructureStore((s) => s.setStructureChapterFocus);
   const { t } = useI18n(resolvedLocale);
 
   const spans = useMemo<StoryUnitSpan[]>(() => {

@@ -1,4 +1,5 @@
 import { useAppStore } from '../store/appStore';
+import { useDeepInquiryStore } from '../store/deepInquiryStore';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../../features/tour/sandboxGuard';
 
 export const DEEP_CREATIVE_HANDOFF_EVENT = 'closure:deep-inquiry-handoff' as const;
@@ -72,13 +73,13 @@ export function dispatchDeepCreativeHandoff(
   state.setAgentPanelOpen?.(true);
 
   if (normalized.target === 'living_gap_tree') {
-    state.diRequestOpenWorkbench?.({
+    useDeepInquiryStore.getState().diRequestOpenWorkbench?.({
       mode: 'inquiry',
       ...(normalized.runId ? { runId: normalized.runId } : {}),
       tab: 'dag',
     });
   } else if (normalized.target === 'deep_read_dag') {
-    state.diRequestOpenWorkbench?.({ mode: 'read' });
+    useDeepInquiryStore.getState().diRequestOpenWorkbench?.({ mode: 'read' });
   }
 
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {

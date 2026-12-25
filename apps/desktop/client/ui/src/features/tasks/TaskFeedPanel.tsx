@@ -10,6 +10,8 @@ import {
 } from '../../shared/components/enhanced';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
+import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import type { BgTask } from '../../shared/store/backgroundTasksSlice';
 import './TaskFeedPanel.css';
@@ -136,8 +138,8 @@ export function TaskFeedPanel() {
                       setAgentExpanded: store.agentExpanded ? store.setAgentExpanded : undefined,
                       setAgentPanelOpen: store.setAgentPanelOpen,
                       setSelectedChainSessionId: store.setSelectedChainSessionId,
-                      showSourceUpdates: store.showSourceUpdates,
-                      diRequestOpenWorkbench: store.diRequestOpenWorkbench,
+                      showSourceUpdates: useSourceUpdatesStore.getState().showSourceUpdates,
+                      diRequestOpenWorkbench: useDeepInquiryStore.getState().diRequestOpenWorkbench,
                       switchAgentSession: store.switchAgentSession,
                       agentSessionId: store.agentSessionId,
                     });

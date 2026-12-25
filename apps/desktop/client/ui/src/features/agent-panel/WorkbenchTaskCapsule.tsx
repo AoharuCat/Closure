@@ -5,6 +5,7 @@ import type {
   BrowserResearchUiSession,
 } from '@closure/shared-contracts/contracts/browser-research-ui';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
   Badge,
@@ -102,7 +103,7 @@ export function WorkbenchTaskCapsule({
   onShowAll,
 }: WorkbenchTaskCapsuleProps) {
   const { t } = useI18n(locale);
-  const s = useAppStore(
+  const appS = useAppStore(
     useShallow((state) => ({
       bgTasks: state.bgTasksByChildSession,
       resumingBgTaskIds: state.resumingBgTaskIds,
@@ -118,11 +119,6 @@ export function WorkbenchTaskCapsule({
       sessions: state.agentSessions,
       chainRuns: state.chainRunBySession,
       chainAnchors: state.chainRunAnchorByProject,
-      diRuns: state.diRuns,
-      diCurrentRunId: state.diCurrentRunId,
-      diCurrentDetail: state.diCurrentDetail,
-      diReadingSessions: state.diReadingSessions,
-      diRequestOpenWorkbench: state.diRequestOpenWorkbench,
       modelRetryBySession: state.modelRetryBySession,
       switchAgentSession: state.switchAgentSession,
       resumeAgentBgTask: state.resumeAgentBgTask,
@@ -132,6 +128,16 @@ export function WorkbenchTaskCapsule({
       unreadReplyBySession: state.unreadReplyBySession,
     })),
   );
+  const diS = useDeepInquiryStore(
+    useShallow((state) => ({
+      diRuns: state.diRuns,
+      diCurrentRunId: state.diCurrentRunId,
+      diCurrentDetail: state.diCurrentDetail,
+      diReadingSessions: state.diReadingSessions,
+      diRequestOpenWorkbench: state.diRequestOpenWorkbench,
+    })),
+  );
+  const s = { ...appS, ...diS };
   const sessionBadges = useMemo(
     () => s.sessions.map((session) => deriveSessionBadge(s, session.id)),
     [s.sessions, s.agentRunStates, s.pendingQuestionsBySession],

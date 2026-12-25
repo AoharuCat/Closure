@@ -39,6 +39,9 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { hasWorldSimV2Bridge } from '../../shared/api/worldSim';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { OutlineFluentIcon } from '../editor/fluentOutlineIcons';
 import {
@@ -183,24 +186,24 @@ export function OutlineSandboxView({
   const projectPath = useAppStore((s) => s.currentProject?.path ?? null);
   const collapseBaseId = useId();
   const novelChapters = useAppStore((s) => s.novelChapters);
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
-  const atlasSnapshotProjectPath = useAppStore((s) => s.atlasSnapshotProjectPath);
-  const refreshAtlasSnapshot = useAppStore((s) => s.refreshAtlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
+  const atlasSnapshotProjectPath = useAtlasEcosystemStore((s) => s.atlasSnapshotProjectPath);
+  const refreshAtlasSnapshot = useAtlasEcosystemStore((s) => s.refreshAtlasSnapshot);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
-  const worldSimDashboardProjectPath = useAppStore((s) => s.worldSimDashboardProjectPath);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
-  const overrideUndercurrentItem = useAppStore((s) => s.overrideUndercurrentItem);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
+  const worldSimDashboardProjectPath = useWorldStateStore((s) => s.worldSimDashboardProjectPath);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
+  const overrideUndercurrentItem = useWorldStateStore((s) => s.overrideUndercurrentItem);
   const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
   const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
-  const setWorldActiveTab = useAppStore((s) => s.setWorldActiveTab);
+  const setWorldActiveTab = useWorldStateStore((s) => s.setWorldActiveTab);
   const assetCards = useAppStore(
     (s) => s.creativeFields.asset_cards as readonly AssetCardLite[] | undefined,
   );
 
   const [collapsedUnits, setCollapsedUnits] = useState<Record<string, boolean>>({});
   const [tacticalOpenByUnit, setTacticalOpenByUnit] = useState<Record<string, boolean>>({});
-  const visualDirectorPlan = useAppStore((s) => s.visualDirectorPlan);
+  const visualDirectorPlan = useVisualStudioStore((s) => s.visualDirectorPlan);
   const [consumedForceSeq, setConsumedForceSeq] = useState<number>(0);
   const [openingCastDismissed, setOpeningCastDismissed] = useState(false);
   const [focusEpisodeId, setFocusEpisodeId] = useState<string | null>(null);

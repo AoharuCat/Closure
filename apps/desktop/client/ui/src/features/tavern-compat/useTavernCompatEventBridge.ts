@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { subscribeTavernEvent } from '../../shared/api/tavernCompatApi';
-import { showAppToast } from '../../shared/components/shells';
+import { showAppToast } from '../../shared/components/shells/AppToast';
 import { translate } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import {

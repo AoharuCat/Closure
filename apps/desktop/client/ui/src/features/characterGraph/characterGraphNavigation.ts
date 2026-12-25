@@ -3,11 +3,11 @@ import type { GraphEvidence } from '@closure/shared-contracts/contracts/characte
 import type { GraphNavigationResult } from '@closure/shared-contracts/contracts/character-graph-bridge';
 import { coerceAssetCards } from '../setting/cardList';
 import { useAppStore } from '../../shared/store/appStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 
 type NavigationRequest =
-  | { kind: 'character'; assetCardId: string }
-  | { kind: 'chapter'; evidence: GraphEvidence };
+  { kind: 'character'; assetCardId: string } | { kind: 'chapter'; evidence: GraphEvidence };
 
 /** Capture the current project before IPC; a project reset cannot revive an old delivery. */
 export function characterGraphNavigationRoute(projectId: string, projectPath: string) {
@@ -39,17 +39,18 @@ export function characterGraphNavigationRoute(projectId: string, projectPath: st
         )
       )
         return 'unavailable';
-      state.setSettingTab('cards');
-      state.setSettingTypeFilter('character');
-      state.selectSettingCard(target.assetCardId);
-      state.requestSettingDetailOpen();
+      const setting = useSettingStore.getState();
+      setting.setSettingTab('cards');
+      setting.setSettingTypeFilter('character');
+      setting.selectSettingCard(target.assetCardId);
+      setting.requestSettingDetailOpen();
       state.setActivePage('setting');
       state.setMainView('page');
       const next = useAppStore.getState();
       return current() &&
         next.activePage === 'setting' &&
         next.mainView === 'page' &&
-        next.settingView.selectedCardId === target.assetCardId
+        useSettingStore.getState().settingView.selectedCardId === target.assetCardId
         ? 'opened'
         : 'unavailable';
     }

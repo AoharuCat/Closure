@@ -15,7 +15,7 @@ import {
   stripInquiryCardTrailingJson,
   stripSisterToolCallTags,
 } from '../src/features/deep-creative/v2/inquiryStatusFormat';
-import { sisterStreamKey } from '../src/shared/store/deepInquirySlice';
+import { sisterStreamKey } from '../src/shared/store/deepInquiryStore';
 import { useAppStore } from '../src/shared/store/appStore';
 import { translate } from '../src/shared/i18n/useI18n';
 

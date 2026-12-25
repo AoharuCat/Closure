@@ -8,7 +8,7 @@ import {
   type InquirySisterCardView,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
-import { sisterStreamKey } from '../../shared/store/deepInquirySlice';
+import { sisterStreamKey, useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Badge, Button, FluentIcon, Input } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
@@ -59,16 +59,15 @@ export interface InlineCardOwnerBoardProps {
 }
 
 export function InlineCardOwnerBoard({ board }: InlineCardOwnerBoardProps) {
-  const { resolvedLocale, liveBoard, streamingByCard, diConsultCard, diRequestOpenWorkbench } =
-    useAppStore(
-      useShallow((s) => ({
-        resolvedLocale: s.resolvedLocale,
-        liveBoard: s.diCardBoardsByRunId[board.runId],
-        streamingByCard: s.diStreamingByCard,
-        diConsultCard: s.diConsultCard,
-        diRequestOpenWorkbench: s.diRequestOpenWorkbench,
-      })),
-    );
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const { liveBoard, streamingByCard, diConsultCard, diRequestOpenWorkbench } = useDeepInquiryStore(
+    useShallow((s) => ({
+      liveBoard: s.diCardBoardsByRunId[board.runId],
+      streamingByCard: s.diStreamingByCard,
+      diConsultCard: s.diConsultCard,
+      diRequestOpenWorkbench: s.diRequestOpenWorkbench,
+    })),
+  );
   const { t } = useI18n(resolvedLocale);
 
   const effectiveBoard = liveBoard ?? board;

@@ -15,6 +15,7 @@ import {
   Textarea,
 } from '../../../../shared/components/fluent';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { ContentTransition } from '../../../../shared/components/motion';
 import { resolveProjectAllowedRail } from './visualStudioWave6Helpers';
 import { studioEvolutionBridge } from './studioEvolutionBridge';
@@ -73,7 +74,7 @@ export function ImageStudioPromptPresetsPopover({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ intent: 'success' | 'error'; text: string } | null>(null);
   const writingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
-  const authoritativeAllowAdult = useAppStore((s) => s.visualAuthoritativeAllowAdult);
+  const authoritativeAllowAdult = useVisualStudioStore((s) => s.visualAuthoritativeAllowAdult);
   const ratingScope = useMemo<'general' | 'adult_only'>(() => {
     if (isSandboxShowcase) return 'general';
     const rail = resolveProjectAllowedRail(

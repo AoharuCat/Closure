@@ -37,6 +37,7 @@ import { upsertWorldCustomTable } from '../../shared/api/worldState';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { hasConfiguredWorldGuardrails } from '../../shared/store/agentSettingsSlice';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
 import { storage } from '../../shared/store/storage';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -125,8 +126,8 @@ export function GenreCascadeBar({
 }: GenreCascadeBarProps) {
   const { t } = useI18n(resolvedLocale);
   const showToast = useToastStore((s) => s.showToast);
-  const worldCustomTables = useAppStore((s) => s.worldCustomTables);
-  const loadWorldCustomTables = useAppStore((s) => s.loadWorldCustomTables);
+  const worldCustomTables = useWorldStateStore((s) => s.worldCustomTables);
+  const loadWorldCustomTables = useWorldStateStore((s) => s.loadWorldCustomTables);
 
   const [expanded, setExpanded] = useState(true);
   const [schemaPreviewOpen, setSchemaPreviewOpen] = useState(false);

@@ -1,5 +1,5 @@
 import type { AtlasHostTarget } from '../../../../shared/store/panelsSlice';
-import type { VisualStudioWorkspaceTab } from '../../../../shared/store/visualStudioSlice';
+import type { VisualStudioWorkspaceTab } from '../../../../shared/store/visualStudioStore';
 
 export const STUDIO_HANDSHAKE_TIMEOUT_MS = 9_000;
 export const STUDIO_DOCUMENT_URL = 'closure-studio://local/index.html';

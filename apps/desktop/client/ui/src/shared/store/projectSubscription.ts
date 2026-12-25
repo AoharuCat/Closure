@@ -650,7 +650,15 @@ export function installProjectSubscription(useAppStore: AppStoreApi) {
     if (isSamePathReopen) {
       const capturedReopenSeq = ++reopenSeq;
       clearSharedShellFlight(useAppStore, project.path);
-      runProjectResets();
+      const isSandbox = isShowcaseSandboxProject(project);
+      runProjectResets({
+        reason: 'reopen',
+        previousProjectPath: project.path ?? null,
+        nextProjectPath: project.path ?? null,
+        previousIsSandbox: isSandbox,
+        nextIsSandbox: isSandbox,
+        openEpoch,
+      });
       useAppStore.setState({
         chapterCandidate: null,
         chapterCandidateStatus: 'idle',
@@ -695,7 +703,15 @@ export function installProjectSubscription(useAppStore: AppStoreApi) {
     clearSharedShellFlight(useAppStore, prev?.path ?? undefined);
 
     if (!project && prev) {
-      runProjectResets();
+      const prevIsSandbox = isShowcaseSandboxProject(prev);
+      runProjectResets({
+        reason: prevIsSandbox ? 'sandbox-exit' : 'close',
+        previousProjectPath: prev.path ?? null,
+        nextProjectPath: null,
+        previousIsSandbox: prevIsSandbox,
+        nextIsSandbox: false,
+        openEpoch,
+      });
       useAppStore.setState({
         chapterCandidate: null,
         chapterCandidateStatus: 'idle',
@@ -710,7 +726,16 @@ export function installProjectSubscription(useAppStore: AppStoreApi) {
     }
 
     if (project && project !== prev) {
-      runProjectResets();
+      const prevIsSandbox = isShowcaseSandboxProject(prev);
+      const nextIsSandbox = isShowcaseSandboxProject(project);
+      runProjectResets({
+        reason: nextIsSandbox ? 'sandbox-enter' : prevIsSandbox ? 'sandbox-exit' : 'switch',
+        previousProjectPath: prev?.path ?? null,
+        nextProjectPath: project.path ?? null,
+        previousIsSandbox: prevIsSandbox,
+        nextIsSandbox,
+        openEpoch,
+      });
       useAppStore.setState({
         chapterCandidate: null,
         chapterCandidateStatus: 'idle',

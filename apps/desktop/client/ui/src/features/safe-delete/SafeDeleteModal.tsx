@@ -32,6 +32,7 @@ import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { syncWorkspaceAfterSafeDeleteMutation, useSafeDeleteStore } from './safeDeleteStore';
 import {
@@ -42,13 +43,7 @@ import {
 import './safeDelete.css';
 export { buildSafeDeleteTopSummary, formatVisualBacklinkRefText };
 export type BlastBucketKey =
-  | 'visual_assets'
-  | 'scenes'
-  | 'outlines'
-  | 'promises'
-  | 'atlas'
-  | 'graph'
-  | 'derived';
+  'visual_assets' | 'scenes' | 'outlines' | 'promises' | 'atlas' | 'graph' | 'derived';
 type VisualAssetDeletePolicy = 'keep_referenced_canon' | 'unbind_and_soft_delete_to_trash';
 type VisualBacklinkRoleKey =
   | 'safeDelete.visualRoleCover'
@@ -154,7 +149,7 @@ export function SafeDeleteModal() {
   const novelChapters = useAppStore((s) => s.novelChapters);
   const creativeFields = useAppStore((s) => s.creativeFields);
   const assetCards = useAppStore((s) => (s as { assetCards?: unknown }).assetCards);
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const currentProjectName = useAppStore((s) => s.currentProject?.name);
   const { t } = useI18n(resolvedLocale);
   const modalOpen = useSafeDeleteStore((s) => s.modalOpen);

@@ -19,6 +19,7 @@ import {
 import type { OptionalLocalVisualToolStatusWithMeta } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
 
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 const usePublishToolStyles = makeStyles({
   toolStack: {
     display: 'flex',
@@ -92,7 +93,7 @@ export function PublishOptionalUpscalersSection({
   t,
 }: PublishOptionalUpscalersSectionProps) {
   const publishStyles = usePublishToolStyles();
-  const pickVisualOptionalToolPath = useAppStore((s) => s.pickVisualOptionalToolPath);
+  const pickVisualOptionalToolPath = useVisualStudioStore((s) => s.pickVisualOptionalToolPath);
   const [pickingToolIds, setPickingToolIds] = useState<Set<OptionalLocalVisualToolId>>(
     () => new Set(),
   );
@@ -130,7 +131,7 @@ export function PublishOptionalUpscalersSection({
         const picked = await pickVisualOptionalToolPath?.(input);
         if (!mountedRef.current || toolPickSeqRef.current.get(tool.toolId) !== seq) return;
         if (!picked) {
-          const reason = useAppStore.getState().visualProfileError;
+          const reason = useVisualStudioStore.getState().visualProfileError;
           if (reason) {
             onErrorNotice(
               t(

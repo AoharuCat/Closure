@@ -2,6 +2,7 @@ import { WorkbenchRecallPanel } from './WorkbenchRecallPanel';
 import { recallNativeEntryId } from './useWorkbenchRecall';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import type { WorkbenchDraftTarget } from '../../shared/store/panelsSlice';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
@@ -72,7 +73,7 @@ import {
   type DeepCreativeHandoffPayload,
 } from '../deep-creative/v2/deepCreativeHandoff';
 import { hasDeepInquiryBridge } from '../../shared/api/deepInquiryApi';
-import { ensureDeepInquiryEventSubscription } from '../../shared/store/deepInquirySlice';
+import { ensureDeepInquiryEventSubscription } from '../../shared/store/deepInquiryStore';
 import { summarizeDeepCreativeBadgeMetrics } from '../../shared/store/deepInquiryMultiOpenHelpers';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { extractPresentResultFallbackSummary } from './toolMeta';
@@ -123,13 +124,6 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
     uploadChatImages,
     loadAgentBgTasks,
     loadInterruptedWork,
-    diRuns,
-    diReadingSessions,
-    diReadingActionBusyBySessionId,
-    diLoadRuns,
-    diLoadReadingSessions,
-    diSetWorkbenchMode,
-    diOpenWorkbenchTick,
   } = useAppStore(
     useShallow((s) => ({
       agentMessages: s.agentMessages,
@@ -156,6 +150,18 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
       uploadChatImages: s.uploadChatImages,
       loadAgentBgTasks: s.loadAgentBgTasks,
       loadInterruptedWork: s.loadInterruptedWork,
+    })),
+  );
+  const {
+    diRuns,
+    diReadingSessions,
+    diReadingActionBusyBySessionId,
+    diLoadRuns,
+    diLoadReadingSessions,
+    diSetWorkbenchMode,
+    diOpenWorkbenchTick,
+  } = useDeepInquiryStore(
+    useShallow((s) => ({
       diRuns: s.diRuns,
       diReadingSessions: s.diReadingSessions,
       diReadingActionBusyBySessionId: s.diReadingActionBusyBySessionId,
@@ -443,7 +449,7 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
   useEffect(() => {
     if (!bgHydrateProjectPath || isSandboxShowcase) return;
     if (hasDeepInquiryBridge()) {
-      ensureDeepInquiryEventSubscription(useAppStore);
+      ensureDeepInquiryEventSubscription(useDeepInquiryStore);
       void diLoadRuns();
       void diLoadReadingSessions();
     }

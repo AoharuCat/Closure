@@ -48,6 +48,7 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { ContentTransition } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
+import { useMaterialsStore } from '../../shared/store/materialsStore';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { importOnlineMaterial, searchOnlineSources } from '../../shared/api/materials';
@@ -87,7 +88,7 @@ export function OnlineImportDialog({
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
-  const loadMaterialsList = useAppStore((s) => s.loadMaterialsList);
+  const loadMaterialsList = useMaterialsStore((s) => s.loadMaterialsList);
   const showToast = useToastStore((s) => s.showToast);
   const [tab, setTab] = useState<'url' | 'search'>('url');
   const [scope, setScope] = useState<Scope>('global');

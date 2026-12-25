@@ -5,15 +5,19 @@ import {
   initializeGlobalMaterialLibrary,
 } from '../../shared/api/materials';
 import { useAppStore } from '../../shared/store/appStore';
+import { useMaterialsStore } from '../../shared/store/materialsStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
-type AppState = ReturnType<typeof useAppStore.getState>;
+type AppState = ReturnType<typeof useAppStore.getState> & {
+  materialsScope?: ReturnType<typeof useMaterialsStore.getState>['materialsScope'];
+};
 
 function sameScope(a: AppState, b: AppState) {
   return (
-    a.materialsScope === b.materialsScope &&
+    (a.materialsScope ?? useMaterialsStore.getState().materialsScope) ===
+      (b.materialsScope ?? useMaterialsStore.getState().materialsScope) &&
     a.currentProject?.projectId === b.currentProject?.projectId &&
     sameProjectPath(a.currentProject?.path, b.currentProject?.path)
   );
@@ -21,7 +25,7 @@ function sameScope(a: AppState, b: AppState) {
 
 /** Local display/request lifetime only; main independently qualifies every author invocation. */
 export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = false) {
-  const scope = useAppStore((s) => s.materialsScope);
+  const scope = useMaterialsStore((s) => s.materialsScope);
   const projectPath = useAppStore((s) => s.currentProject?.path);
   const projectId = useAppStore((s) => s.currentProject?.projectId);
   const [status, setStatus] = useState<GlobalMaterialLibraryStatus | null>(null);
@@ -89,7 +93,10 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
 
   const refresh = useCallback(async () => {
     const original = useAppStore.getState();
-    if (!life.current.mounted || (original.materialsScope !== 'global' && !globalStatusVisible))
+    if (
+      !life.current.mounted ||
+      (useMaterialsStore.getState().materialsScope !== 'global' && !globalStatusVisible)
+    )
       return;
     const epoch = life.current.epoch;
     const read = ++life.current.read;
@@ -128,7 +135,7 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
     const original = useAppStore.getState();
     if (
       !life.current.mounted ||
-      original.materialsScope !== 'global' ||
+      useMaterialsStore.getState().materialsScope !== 'global' ||
       useConfirmStore.getState().confirmOpen
     )
       return;
@@ -194,7 +201,7 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
       }
       // Acceptance alone is not a ready-state claim. Query actual status and refresh the list.
       await refresh();
-      if (current()) await useAppStore.getState().loadMaterialsList(true);
+      if (current()) await useMaterialsStore.getState().loadMaterialsList(true);
     } catch (cause) {
       if (current()) {
         preview.current = null;

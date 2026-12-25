@@ -4,6 +4,7 @@ import type {
   PresuppositionSymptom,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import { Badge, Button, FluentIcon, ProgressBar } from '../../../shared/components/fluent';
 import { EmptyState } from '../../../shared/components/shells/EmptyState';
@@ -57,11 +58,11 @@ export function SemanticCoverageAuditView({
 
   const getRunTrackMeta = () => {
     if (!runId) return {};
-    const st = useAppStore.getState();
+    const di = useDeepInquiryStore.getState();
     const matchedRun =
-      st.diCurrentDetail?.run?.runId === runId
-        ? st.diCurrentDetail.run
-        : st.diRuns.find((r) => r.runId === runId);
+      di.diCurrentDetail?.run?.runId === runId
+        ? di.diCurrentDetail.run
+        : di.diRuns.find((r) => r.runId === runId);
     return resolveRunHandoffTrackMeta(matchedRun);
   };
 

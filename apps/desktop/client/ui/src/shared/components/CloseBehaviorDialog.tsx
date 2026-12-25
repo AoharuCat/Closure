@@ -5,6 +5,11 @@ import {
   type WindowCloseRequestedPayload,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../store/appStore';
+import {
+  getActiveDeepInquiryCount,
+  hasActiveSourceUpdate,
+  subscribeDomainActiveRuns,
+} from '../store/domainActiveRunRegistry';
 import { useModalStackRegistration, useModalStackStore } from '../store/modalStackStore';
 import { useI18n } from '../i18n/useI18n';
 import {
@@ -110,6 +115,7 @@ export function selectHasActiveTrayWork(state: TrayActivitySourceState): boolean
     }
   }
   if ((state.diReadingStartingCount ?? 0) > 0) return true;
+  if (getActiveDeepInquiryCount() > 0 || hasActiveSourceUpdate()) return true;
   return false;
 }
 
@@ -141,10 +147,14 @@ export function TraySystemBridge() {
     const unsubStore = useAppStore.subscribe((state) => {
       syncActivity(selectHasActiveTrayWork(state));
     });
+    const unsubDomainRuns = subscribeDomainActiveRuns(() => {
+      syncActivity(selectHasActiveTrayWork(useAppStore.getState()));
+    });
 
     return () => {
       unsubOpenSettings?.();
       unsubStore();
+      unsubDomainRuns();
     };
   }, []);
 

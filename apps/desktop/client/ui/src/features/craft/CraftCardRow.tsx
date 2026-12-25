@@ -15,6 +15,7 @@ import type { CraftCardSummary, CraftTerm } from '@closure/shared-contracts';
 import { Badge, Button, Tooltip } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useCraftStore } from '../../shared/store/craftStore';
 import { craftConfidenceTier, craftStatusBadgeKey } from './craftView';
 
 /** 次级纯文字元信息分隔符（aria-hidden，参照 SettingCardList.tsx）。 */
@@ -39,7 +40,7 @@ export function CraftCardRow({
   onToggleTag,
 }: CraftCardRowProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const materialNames = useAppStore((s) => s.craftMaterialNames);
+  const materialNames = useCraftStore((s) => s.craftMaterialNames);
   const { t } = useI18n(resolvedLocale);
   const tier = craftConfidenceTier(card.confidence);
   const termName =

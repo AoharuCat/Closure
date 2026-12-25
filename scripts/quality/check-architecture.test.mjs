@@ -466,6 +466,33 @@ test('Rule 17-20: sync fs aliases/bracket/destructure, appStore strict object ch
   ).filter((f) => f.rule === 'no-new-non-core-appstore-slice');
   assert.equal(storeHits.length, 3);
 
+  // Wave 3 ratchet: none of the 17 extracted domain slices may return to appStore.ts
+  const extractedHits = analyzeSourceText(
+    'apps/desktop/client/ui/src/shared/store/appStore.ts',
+    `
+      export const useAppStore = create()((...a) => ({
+        ...createDeepInquirySlice(...a),
+        ...createVisualStudioSlice(...a),
+        ...createWorldStateSlice(...a),
+        ...createSourceUpdatesSlice(...a),
+        ...createDeconSlice(...a),
+        ...createCraftSlice(...a),
+        ...createLintSlice(...a),
+        ...createMaterialsSlice(...a),
+        ...createAtlasEcosystemSlice(...a),
+        ...createOutlineViewSlice(...a),
+        ...createStructureSlice(...a),
+        ...createSettingSlice(...a),
+        ...createKbIndexSlice(...a),
+        ...createLocalEmbeddingSlice(...a),
+        ...createRerankerResourceSlice(...a),
+        ...createTasksSlice(...a),
+        ...createChapterReviewSlice(...a),
+      }));
+    `,
+  ).filter((f) => f.rule === 'no-new-non-core-appstore-slice');
+  assert.equal(extractedHits.length, 17);
+
   // Rule 19: main/index.ts eager static import count ratchet includes bare side-effect imports
   const eagerEntries = groupFindingsToEntries(
     analyzeSourceText(

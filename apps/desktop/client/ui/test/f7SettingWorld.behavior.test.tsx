@@ -29,7 +29,7 @@ import type { WorldOverview, WorldSubjectRow } from '@closure/shared-contracts';
 import { SettingPage } from '../src/features/setting/SettingPage';
 import { WorldStatePanel } from '../src/features/world-state/WorldStatePanel';
 import { useAppStore } from '../src/shared/store/appStore';
-import type { WorldViewState } from '../src/shared/store/worldStateSlice';
+import type { WorldViewState } from '../src/shared/store/worldStateStore';
 import type { AssetCard } from '@closure/shared-contracts';
 
 // ── 设定页 fixtures（settingPage.test 谱的精简形）──

@@ -57,6 +57,7 @@ import {
 } from '../../api/visualStudioApi';
 import { openExternalLink } from '../../api/usagePanel';
 import { useAppStore } from '../../store/appStore';
+import { useVisualStudioStore } from '../../store/visualStudioStore';
 import { sameProjectPath } from '../../store/projectRunBusy';
 import './studioDictionarySettings.css';
 
@@ -98,11 +99,7 @@ export const TAG_CATEGORIES: Array<{
 ];
 
 type SettingsSubTab =
-  | 'builtin-kb'
-  | 'codex-importer'
-  | 'community-packs'
-  | 'local-tools'
-  | 'credits';
+  'builtin-kb' | 'codex-importer' | 'community-packs' | 'local-tools' | 'credits';
 
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
 
@@ -393,7 +390,7 @@ export function StudioDictionarySettingsPage({ t }: Props) {
         if (statsRes.ok) setStats(statsRes.data);
         if (prefsRes.ok) {
           setScopePrefs(prefsRes.data);
-          useAppStore.setState({
+          useVisualStudioStore.setState({
             visualDictionaryScopePrefs: prefsRes.data,
             visualSafeBlurShieldEnabled: prefsRes.data.linkSafeVisualBlurShield,
           });
@@ -409,7 +406,7 @@ export function StudioDictionarySettingsPage({ t }: Props) {
           const nextAutoMosaics = toolsRes.data.autoMosaicsHook ?? DEFAULT_AUTO_MOSAICS_HOOK;
           setOptionalTools(toolsRes.data.tools.length > 0 ? toolsRes.data.tools : FALLBACK_TOOLS);
           setAutoMosaicsHook(nextAutoMosaics);
-          useAppStore.setState({
+          useVisualStudioStore.setState({
             visualOptionalTools: toolsRes.data.tools,
             visualAutoMosaicsHook: nextAutoMosaics,
           });
@@ -471,7 +468,7 @@ export function StudioDictionarySettingsPage({ t }: Props) {
     setSavingScope(false);
     if (res.ok) {
       setScopePrefs(res.data);
-      useAppStore.setState({
+      useVisualStudioStore.setState({
         visualDictionaryScopePrefs: res.data,
         visualSafeBlurShieldEnabled: res.data.linkSafeVisualBlurShield,
       });
@@ -479,7 +476,7 @@ export function StudioDictionarySettingsPage({ t }: Props) {
     } else if (res.unavailable) {
       const nextPrefs: VisualDictionaryScopePreferences = { ...scopePrefs, ...patch };
       setScopePrefs(nextPrefs);
-      useAppStore.setState({
+      useVisualStudioStore.setState({
         visualDictionaryScopePrefs: nextPrefs,
         visualSafeBlurShieldEnabled: nextPrefs.linkSafeVisualBlurShield,
       });
@@ -499,7 +496,7 @@ export function StudioDictionarySettingsPage({ t }: Props) {
     setSavingScope(false);
     if (res.ok) {
       setScopePrefs(res.data);
-      useAppStore.setState({
+      useVisualStudioStore.setState({
         visualDictionaryScopePrefs: res.data,
         visualSafeBlurShieldEnabled: res.data.linkSafeVisualBlurShield,
       });
@@ -510,7 +507,7 @@ export function StudioDictionarySettingsPage({ t }: Props) {
         linkSafeVisualBlurShield: checked,
       };
       setScopePrefs(nextPrefs);
-      useAppStore.setState({
+      useVisualStudioStore.setState({
         visualDictionaryScopePrefs: nextPrefs,
         visualSafeBlurShieldEnabled: checked,
       });

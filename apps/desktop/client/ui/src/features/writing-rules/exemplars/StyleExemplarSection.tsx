@@ -12,6 +12,7 @@ import {
   subscribeStyleExemplarsCache,
 } from '../../../shared/api/styleExemplarsApi';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeconStore } from '../../../shared/store/deconStore';
 import { useToastStore } from '../../../shared/store/toastStore';
 import { StyleExemplarLibraryPanel } from './StyleExemplarLibraryPanel';
 import './styleExemplars.css';
@@ -30,7 +31,7 @@ export function StyleExemplarSection({
   t,
 }: StyleExemplarSectionProps) {
   const setActivePage = useAppStore((s) => s.setActivePage);
-  const setDeconWizardOpen = useAppStore((s) => s.setDeconWizardOpen);
+  const setDeconWizardOpen = useDeconStore((s) => s.setDeconWizardOpen);
   const showToast = useToastStore((s) => s.showToast);
 
   const [library, setLibrary] = useState<ProjectStyleExemplarLibrary | null>(

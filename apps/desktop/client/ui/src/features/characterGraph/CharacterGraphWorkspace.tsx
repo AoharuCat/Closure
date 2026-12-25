@@ -48,6 +48,8 @@ import {
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import type { CharacterGraphTarget } from '../../shared/store/panelsSlice';
 import { coerceAssetCards } from '../setting/cardList';
@@ -100,8 +102,7 @@ interface View {
   queryAbort: AbortController;
 }
 type Phase =
-  | { status: 'loading' | 'choosing' | 'ready' }
-  | { status: 'unavailable'; reason: unknown };
+  { status: 'loading' | 'choosing' | 'ready' } | { status: 'unavailable'; reason: unknown };
 const errorText = (error: unknown, t: GraphTranslator) => sanitizeCharacterGraphError(error, t);
 const newId = () => crypto.randomUUID();
 const EMPTY_COMMANDS: GraphCommandSnapshot = { operations: [], layouts: [] };
@@ -220,11 +221,11 @@ function GraphWorkScope({
   const assetCards = useAppStore((s) => s.creativeFields.asset_cards);
   const episodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
   const novelChapters = useAppStore((s) => s.novelChapters);
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
-  const overrideUndercurrentItem = useAppStore((s) => s.overrideUndercurrentItem);
-  const selectSettingCard = useAppStore((s) => s.selectSettingCard);
-  const requestSettingDetailOpen = useAppStore((s) => s.requestSettingDetailOpen);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
+  const overrideUndercurrentItem = useWorldStateStore((s) => s.overrideUndercurrentItem);
+  const selectSettingCard = useSettingStore((s) => s.selectSettingCard);
+  const requestSettingDetailOpen = useSettingStore((s) => s.requestSettingDetailOpen);
   const setActivePage = useAppStore((s) => s.setActivePage);
 
   const [mode, setMode] = useState<Mode>('authored');

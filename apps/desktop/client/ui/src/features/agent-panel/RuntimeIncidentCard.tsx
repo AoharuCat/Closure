@@ -14,6 +14,7 @@ import {
 } from '../../shared/components/fluent';
 import { InlineNotice } from '../../shared/components/feedback';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -58,7 +59,7 @@ async function runResume(c: CardPayload, act: AsyncAction, p?: string, sid?: str
   if (act === 'resume_deep_inquiry') {
     const runId = c.runId!;
     const r = await deepInquiryApi.controlRun({ projectPath: p!, runId, action: 'resume' });
-    if (r?.ok) void useAppStore.getState().diLoadRuns?.();
+    if (r?.ok) void useDeepInquiryStore.getState().diLoadRuns?.();
     return [Boolean(r?.ok), 'agent.runtimeIncident.feedback.deepInquiryResumed', r?.error] as const;
   }
   if (act === 'resume_chapter_chain') {

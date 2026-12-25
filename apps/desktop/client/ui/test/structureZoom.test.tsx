@@ -23,7 +23,7 @@ import {
   fitCanvasZoom,
   stepCanvasZoom,
   zoomFromWheel,
-} from '../src/shared/store/structureSlice';
+} from '../src/shared/store/structureStore';
 
 /** 1 线 2 场景最小图（hasGraph 门槛过即可——zoom 不依赖图形态）。 */
 function graph(): SceneGraph {

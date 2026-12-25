@@ -4,7 +4,10 @@ import { Button, FluentIcon } from '../../../shared/components/fluent';
 import { CollapseMotion } from '../../../shared/components/motion';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import { useAppStore } from '../../../shared/store/appStore';
-import { selectScopedAtlasSnapshot } from '../../../shared/store/atlasEcosystemSlice';
+import {
+  selectScopedAtlasSnapshot,
+  useAtlasEcosystemStore,
+} from '../../../shared/store/atlasEcosystemStore';
 import type {
   AtlasCharacterCollisionAlert,
   AtlasCharacterPlacement,
@@ -69,7 +72,7 @@ export function SpatialMiniRadarCard({
 }: SpatialMiniRadarCardProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const projectPath = useAppStore((s) => s.currentProject?.path ?? null);
-  const refreshAtlasSnapshot = useAppStore((s) => s.refreshAtlasSnapshot);
+  const refreshAtlasSnapshot = useAtlasEcosystemStore((s) => s.refreshAtlasSnapshot);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const { t } = useI18n(resolvedLocale);
@@ -85,7 +88,7 @@ export function SpatialMiniRadarCard({
   const asOfChapterOrdinal = Number.isFinite(rawOrdinal) ? rawOrdinal : 1;
   const desiredViewpoint = reference.horizonMode === 'pre_chapter_baseline' ? 'reader' : 'author';
 
-  const atlasSnapshot = useAppStore((s) =>
+  const atlasSnapshot = useAtlasEcosystemStore((s) =>
     selectScopedAtlasSnapshot(s, projectPath, {
       asOfChapterOrdinal,
       viewpoint: desiredViewpoint,

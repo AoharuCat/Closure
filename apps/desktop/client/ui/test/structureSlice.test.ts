@@ -1,20 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { create } from 'zustand';
 import {
   CANVAS_ZOOM_DEFAULT,
   CANVAS_ZOOM_MAX,
   CANVAS_ZOOM_MIN,
   DEFAULT_BAND_TOGGLES,
-  createStructureSlice,
-  type StructureSlice,
-} from '../src/shared/store/structureSlice';
+  useStructureStore,
+} from '../src/shared/store/structureStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 
-type TestState = StructureSlice;
-
-const useTestStore = create<TestState>()((...args) => ({
-  ...createStructureSlice(...args),
-}));
+const useTestStore = useStructureStore;
 
 describe('structureSlice', () => {
   beforeEach(() => {

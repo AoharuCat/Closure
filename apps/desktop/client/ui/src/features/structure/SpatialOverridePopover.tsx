@@ -12,6 +12,7 @@ import {
 } from '../../shared/components/fluent';
 import { translate, useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { isSceneGraphLike } from './layout';
 
 export const SPATIAL_OVERRIDE_REASON_KEYS = [
@@ -141,7 +142,7 @@ export async function persistSpatialArtOverride(
   const saved = await state.saveSceneGraph(nextGraph);
   const projectPath = useAppStore.getState().currentProject?.path;
   if (projectPath && typeof window !== 'undefined' && window.closureDesktop?.atlas) {
-    void useAppStore.getState().refreshAtlasContinuityIssues(projectPath);
+    void useAtlasEcosystemStore.getState().refreshAtlasContinuityIssues(projectPath);
   }
   return saved;
 }
@@ -155,7 +156,7 @@ export async function revokeSpatialArtOverride(issue: SpatialContinuityIssue): P
   const saved = await state.saveSceneGraph(nextGraph);
   const projectPath = useAppStore.getState().currentProject?.path;
   if (projectPath && typeof window !== 'undefined' && window.closureDesktop?.atlas) {
-    void useAppStore.getState().refreshAtlasContinuityIssues(projectPath);
+    void useAtlasEcosystemStore.getState().refreshAtlasContinuityIssues(projectPath);
   }
   return saved;
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { InquiryDivergenceOptionView, InquiryRunStatus } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { sameProjectPath } from '../../../shared/store/projectRunBusy';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import { Badge, Button, Checkbox, FluentIcon, Textarea } from '../../../shared/components/fluent';
@@ -129,9 +130,9 @@ export function DivergenceRulingSection({
   onJumpToContradictions,
   onJumpToTab,
 }: DivergenceRulingSectionProps) {
-  const { resolvedLocale, diRunDraftByRunId, diSubmitDecision, diPatchRunDraft } = useAppStore(
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const { diRunDraftByRunId, diSubmitDecision, diPatchRunDraft } = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
       diRunDraftByRunId: s.diRunDraftByRunId,
       diSubmitDecision: s.diSubmitDecision,
       diPatchRunDraft: s.diPatchRunDraft,

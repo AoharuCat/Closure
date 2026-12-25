@@ -150,6 +150,11 @@ const rendererCodeSplittingGroups = [
     priority: 10,
     test: /[\\/]packages[\\/]shared-contracts[\\/](?:src|dist)[\\/]atlas[\\/]/,
   },
+  {
+    name: 'shared-contracts-creative',
+    priority: 10,
+    test: /[\\/]packages[\\/]shared-contracts[\\/](?:src|dist)[\\/]contracts[\\/](?:creative-fields|scene-graph-analytics)\./,
+  },
 ];
 
 const themesDir = path.resolve(desktopUiSrc, 'shared/themes');

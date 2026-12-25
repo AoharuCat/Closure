@@ -35,6 +35,7 @@ import { AnimatedMetric, AnimatedShortList } from '../../shared/components/motio
 import { useI18n } from '../../shared/i18n/useI18n';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeconStore } from '../../shared/store/deconStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { listMaterials } from '../../shared/api/materials';
 import { deconJobTierBadgeKey, deconStatusBadgeClass, deconStatusKey } from './deconView';
@@ -62,16 +63,25 @@ export function DeconPage() {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
-  const jobs = useAppStore((s) => s.deconJobs);
-  const jobsLoading = useAppStore((s) => s.deconJobsLoading);
-  const jobsError = useAppStore((s) => s.deconJobsError);
-  const loadDeconJobs = useAppStore((s) => s.loadDeconJobs);
-  const selectedJobId = useAppStore((s) => s.deconSelectedJobId);
-  const selectDeconJob = useAppStore((s) => s.selectDeconJob);
-  const wizardOpen = useAppStore((s) => s.deconWizardOpen);
+  const jobs = useDeconStore((s) => s.deconJobs);
+  const jobsLoading = useDeconStore((s) => s.deconJobsLoading);
+  const jobsError = useDeconStore((s) => s.deconJobsError);
+  const loadDeconJobs = useDeconStore((s) => s.loadDeconJobs);
+  const selectedJobId = useDeconStore((s) => s.deconSelectedJobId);
+  const selectDeconJob = useDeconStore((s) => s.selectDeconJob);
+  const wizardOpen = useDeconStore((s) => s.deconWizardOpen);
   const wizardMounted = useFirstOpenMount(wizardOpen);
-  const setDeconWizardOpen = useAppStore((s) => s.setDeconWizardOpen);
+  const setDeconWizardOpen = useDeconStore((s) => s.setDeconWizardOpen);
   const navigateToGlobalOrWorkspacePage = useAppStore((s) => s.navigateToGlobalOrWorkspacePage);
+
+  useEffect(() => {
+    const decon = useDeconStore.getState();
+    decon.subscribeDeconEvents();
+    decon.onDeconPageVisibility(true);
+    return () => {
+      useDeconStore.getState().onDeconPageVisibility(false);
+    };
+  }, []);
 
   useEffect(() => {
     void loadDeconJobs(false);

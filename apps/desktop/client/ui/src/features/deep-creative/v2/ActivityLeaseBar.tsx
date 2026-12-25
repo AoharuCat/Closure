@@ -6,6 +6,7 @@ import type {
   InquirySisterCardView,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   Badge,
@@ -26,12 +27,8 @@ export interface ActivityLeaseBarProps {
 }
 
 export function ActivityLeaseBar({ run, cards, nodes }: ActivityLeaseBarProps) {
-  const { resolvedLocale, diControlRun } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      diControlRun: s.diControlRun,
-    })),
-  );
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const diControlRun = useDeepInquiryStore((s) => s.diControlRun);
   const { t } = useI18n(resolvedLocale);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [triggerEl, setTriggerEl] = useState<HTMLElement | null>(null);

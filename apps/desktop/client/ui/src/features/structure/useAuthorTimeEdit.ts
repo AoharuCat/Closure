@@ -1,4 +1,5 @@
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { samePlanSource, type PlanChange } from './storyTimeModel';
 
 /** One inverse of an acknowledged author edit, usable only at its exact source basis. */
@@ -17,7 +18,7 @@ export async function commitAuthorTimeEdit(change: PlanChange): Promise<boolean>
         }))
       : [];
   // Replace cannot represent absence of the carrier. Do not advertise a false inverse for first setup.
-  after.setLastAuthorTimeEdit(
+  useStructureStore.getState().setLastAuthorTimeEdit(
     graph?.narrativeTime &&
       change.operation.kind === 'replace' &&
       JSON.stringify(graph.narrativeTime.calendars) ===
@@ -32,7 +33,7 @@ export async function commitAuthorTimeEdit(change: PlanChange): Promise<boolean>
 }
 export async function undoAuthorTimeEdit(): Promise<boolean> {
   const state = useAppStore.getState();
-  const inverse = state.lastAuthorTimeEdit;
+  const inverse = useStructureStore.getState().lastAuthorTimeEdit;
   if (
     !inverse ||
     !state.sceneGraphCommitted ||
@@ -43,6 +44,6 @@ export async function undoAuthorTimeEdit(): Promise<boolean> {
   const epoch = state.sceneGraphEpoch;
   const saved = await state.commitAuthorScenePlan(inverse);
   if (epoch === useAppStore.getState().sceneGraphEpoch && saved)
-    useAppStore.getState().setLastAuthorTimeEdit(null);
+    useStructureStore.getState().setLastAuthorTimeEdit(null);
   return saved;
 }

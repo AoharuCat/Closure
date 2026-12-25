@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { hasVisualStudioBridge } from '../api/visualStudioApi';
 import { useAppStore } from '../store/appStore';
+import { useVisualStudioStore } from '../store/visualStudioStore';
 import { canonicalProjectPath } from '../store/canonicalProjectPath';
 
 let lastObservedScopeKey: string | null = null;
@@ -32,9 +33,13 @@ export function useVisualHostHydration(override?: {
   projectId?: string | null;
   projectPath?: string | null;
 }): void {
+  const { storeProjectId, storeProjectPath } = useAppStore(
+    useShallow((s) => ({
+      storeProjectId: s.currentProject?.projectId ?? null,
+      storeProjectPath: s.currentProject?.path ?? null,
+    })),
+  );
   const {
-    storeProjectId,
-    storeProjectPath,
     visualStudioProjectId,
     visualAssetsCount,
     visualAssetsLoading,
@@ -42,10 +47,8 @@ export function useVisualHostHydration(override?: {
     visualDirectorLoading,
     refreshVisualAssets,
     refreshVisualDirectorPlan,
-  } = useAppStore(
+  } = useVisualStudioStore(
     useShallow((s) => ({
-      storeProjectId: s.currentProject?.projectId ?? null,
-      storeProjectPath: s.currentProject?.path ?? null,
       visualStudioProjectId: s.visualStudioProjectId,
       visualAssetsCount: s.visualAssets.length,
       visualAssetsLoading: s.visualAssetsLoading,

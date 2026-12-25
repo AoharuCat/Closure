@@ -1,39 +1,93 @@
 /**
- * Project-switch reset registry.
+ * Unified project-switch & sandbox reset registry.
  *
- * The app uses a single global Zustand store composed of many slices. When the
- * active project changes, every slice that holds project-scoped state must drop
- * it — otherwise the previous project's open files, chapters, agent conversation
- * and pending diffs bleed into the new project (and acting on a stale diff can
- * write to the wrong project's files).
+ * When the active project switches, closes, reopens (same-path Git checkout / worktree
+ * refresh), or enters/exits a `00000` showcase sandbox, every core slice and standalone
+ * lazy-loaded domain store that holds project-scoped state must drop it — otherwise stale
+ * state or late IPC responses bleed across projects.
  *
- * Rather than maintaining one hand-written field list in `projectSubscription`
- * (which inevitably drifts as slices gain new state), each slice registers its
- * own reset at creation time via `registerProjectReset`. `runProjectResets` then
- * invokes them all on switch. Ownership stays with the slice that defines the
- * state, so adding new project-scoped state can't silently miss the reset.
+ * - Core slices continue to register via `registerProjectReset(fn)`.
+ * - Standalone domain stores register idempotently via `registerDomainStoreReset(domainId, fn)`
+ *   (Map-backed, immune to Vite HMR / StrictMode double-registration).
+ * - `projectSubscription` invokes `runProjectResets(ctx)` with the exact transition reason
+ *   and `openEpoch`, incrementing the monotonic `resetEpoch`.
  */
-type ResetFn = () => void;
+export type ProjectResetReason = 'switch' | 'close' | 'reopen' | 'sandbox-enter' | 'sandbox-exit';
 
-const resetFns: ResetFn[] = [];
-
-/** Register a slice's project-switch reset. Called once per slice at store init. */
-export function registerProjectReset(fn: ResetFn): void {
-  resetFns.push(fn);
+export interface ProjectResetContext {
+  readonly reason: ProjectResetReason;
+  readonly previousProjectPath: string | null;
+  readonly nextProjectPath: string | null;
+  readonly previousIsSandbox: boolean;
+  readonly nextIsSandbox: boolean;
+  readonly openEpoch: number;
+  readonly resetEpoch: number;
 }
 
-/** Run every registered slice reset. Invoked by `projectSubscription` on switch. */
-export function runProjectResets(): void {
-  for (const fn of resetFns) {
+type ResetFn = () => void;
+type DomainResetFn = (ctx: ProjectResetContext) => void;
+
+const coreResetFns: ResetFn[] = [];
+const domainResetFns = new Map<string, DomainResetFn>();
+let resetEpoch = 0;
+
+/** Current monotonic reset epoch (increments on every `runProjectResets` call). */
+export function getProjectResetEpoch(): number {
+  return resetEpoch;
+}
+
+/**
+ * Idempotently register a standalone domain store's reset handler under a unique `domainId`.
+ * Returns an unsubscribe function.
+ */
+export function registerDomainStoreReset(domainId: string, fn: DomainResetFn): () => void {
+  domainResetFns.set(domainId, fn);
+  return () => {
+    if (domainResetFns.get(domainId) === fn) {
+      domainResetFns.delete(domainId);
+    }
+  };
+}
+
+/** Register a core appStore slice's project-switch reset. Called once per slice at store init. */
+export function registerProjectReset(fn: ResetFn): void {
+  coreResetFns.push(fn);
+}
+
+/**
+ * Run every registered core and domain store reset.
+ * Invoked by `projectSubscription` on project switch, close, reopen, or sandbox transition.
+ */
+export function runProjectResets(partial?: Partial<Omit<ProjectResetContext, 'resetEpoch'>>): void {
+  resetEpoch += 1;
+  const ctx: ProjectResetContext = {
+    reason: partial?.reason ?? 'switch',
+    previousProjectPath: partial?.previousProjectPath ?? null,
+    nextProjectPath: partial?.nextProjectPath ?? null,
+    previousIsSandbox: partial?.previousIsSandbox ?? false,
+    nextIsSandbox: partial?.nextIsSandbox ?? false,
+    openEpoch: partial?.openEpoch ?? 0,
+    resetEpoch,
+  };
+  for (const fn of coreResetFns) {
     try {
       fn();
     } catch {
       // A single slice's reset must not abort the others.
     }
   }
+  for (const fn of domainResetFns.values()) {
+    try {
+      fn(ctx);
+    } catch {
+      // A single domain store's reset must not abort the others.
+    }
+  }
 }
 
-/** Test helper: drop all registrations so a fresh store can re-register cleanly. */
-function __clearProjectResets(): void {
-  resetFns.length = 0;
+/** Test helper: drop all registrations and reset epoch so tests start isolated. */
+export function __clearProjectResets(): void {
+  coreResetFns.length = 0;
+  domainResetFns.clear();
+  resetEpoch = 0;
 }

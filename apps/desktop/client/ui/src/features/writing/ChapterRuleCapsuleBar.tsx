@@ -12,6 +12,8 @@ import {
 } from '@closure/shared-contracts';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { flushPendingEditorContent } from '../../shared/store/editorContentFlush';
 import { buildInterludeChapterId } from '../../shared/store/novelChapterSlice';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -383,9 +385,11 @@ export function ChapterRuleCapsuleBar({
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const activeProjectPath = useAppStore((s) => s.currentProject?.path ?? null);
   const novelChapters = useAppStore((s) => s.novelChapters) as ExtendedNovelChapterMeta[];
-  const pausedReviewBySession = useAppStore((s) => s.pausedReviewBySession);
-  const atlasContinuityIssues = useAppStore((s) => s.atlasContinuityIssues);
-  const refreshAtlasContinuityIssues = useAppStore((s) => s.refreshAtlasContinuityIssues);
+  const pausedReviewBySession = useChapterReviewStore((s) => s.pausedReviewBySession);
+  const atlasContinuityIssues = useAtlasEcosystemStore((s) => s.atlasContinuityIssues);
+  const refreshAtlasContinuityIssues = useAtlasEcosystemStore(
+    (s) => s.refreshAtlasContinuityIssues,
+  );
   const sceneGraph = useAppStore((s) => s.creativeFields.scene_graph);
   const episodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);

@@ -17,6 +17,9 @@ import {
 } from '@closure/shared-contracts';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import type { WorldMapFocusTarget } from '../../shared/store/panelsSlice';
 import {
@@ -47,7 +50,8 @@ import {
   WORLD_AXES,
   type WorldPanelTab,
   type WorldSegment,
-} from '../../shared/store/worldStateSlice';
+  useWorldStateStore,
+} from '../../shared/store/worldStateStore';
 import { makeSceneJumpResolver } from './worldSceneJump';
 import {
   filterAnchors,
@@ -74,9 +78,43 @@ const EMPTY_TYPES: string[] = [];
 const SEGMENTS: readonly WorldSegment[] = ['time', 'subject'];
 
 export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
+  const { selectSettingCard, setSettingTab, requestSettingDetailOpen } = useSettingStore(
+    useShallow((s) => ({
+      selectSettingCard: s.selectSettingCard,
+      setSettingTab: s.setSettingTab,
+      requestSettingDetailOpen: s.requestSettingDetailOpen,
+    })),
+  );
   const {
     currentProject,
     resolvedLocale,
+    sceneGraph,
+    episodeOutlines,
+    novelChapters,
+    assetCards,
+    setActivePage,
+    openCharacterGraph,
+    activePage,
+    focusWorldMap,
+    atlasHostTarget,
+    clearAtlasHostTarget,
+  } = useAppStore(
+    useShallow((s) => ({
+      currentProject: s.currentProject,
+      resolvedLocale: s.resolvedLocale,
+      sceneGraph: s.creativeFields.scene_graph,
+      episodeOutlines: s.creativeFields.episode_outlines,
+      novelChapters: s.novelChapters,
+      assetCards: s.creativeFields.asset_cards,
+      setActivePage: s.setActivePage,
+      openCharacterGraph: s.openCharacterGraph,
+      activePage: s.activePage,
+      focusWorldMap: s.focusWorldMap,
+      atlasHostTarget: s.atlasHostTarget,
+      clearAtlasHostTarget: s.clearAtlasHostTarget,
+    })),
+  );
+  const {
     worldView,
     worldOverview,
     worldOverviewLoading,
@@ -99,16 +137,6 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
     loadWorldOverview,
     loadWorldSliceDetail,
     loadWorldSubjectDetail,
-    sceneGraph,
-    episodeOutlines,
-    novelChapters,
-    assetCards,
-    selectSettingCard,
-    setSettingTab,
-    setActivePage,
-    requestSettingDetailOpen,
-    sourceUpdatesOperation,
-    showSourceUpdates,
     worldActiveTab,
     setWorldActiveTab,
     worldCustomTables,
@@ -132,19 +160,8 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
     runManualTick,
     rollbackLastTick,
     overrideUndercurrentItem,
-    openCharacterGraph,
-    activePage,
-    atlasSnapshot,
-    atlasSnapshotProjectPath,
-    atlasSnapshotLoading,
-    refreshAtlasSnapshot,
-    focusWorldMap,
-    atlasHostTarget,
-    clearAtlasHostTarget,
-  } = useAppStore(
+  } = useWorldStateStore(
     useShallow((s) => ({
-      currentProject: s.currentProject,
-      resolvedLocale: s.resolvedLocale,
       worldView: s.worldView,
       worldOverview: s.worldOverview,
       worldOverviewLoading: s.worldOverviewLoading,
@@ -167,17 +184,6 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
       loadWorldOverview: s.loadWorldOverview,
       loadWorldSliceDetail: s.loadWorldSliceDetail,
       loadWorldSubjectDetail: s.loadWorldSubjectDetail,
-      sceneGraph: s.creativeFields.scene_graph,
-      episodeOutlines: s.creativeFields.episode_outlines,
-      novelChapters: s.novelChapters,
-      assetCards: s.creativeFields.asset_cards,
-      selectSettingCard: s.selectSettingCard,
-      setSettingTab: s.setSettingTab,
-      setActivePage: s.setActivePage,
-      // CR-1：跨页落卡后请求设定页呈现详情面（窄窗单面 detailOpenNarrow 是其局部态）。
-      requestSettingDetailOpen: s.requestSettingDetailOpen,
-      sourceUpdatesOperation: s.sourceUpdatesView?.operation,
-      showSourceUpdates: s.showSourceUpdates,
       worldActiveTab: s.worldActiveTab,
       setWorldActiveTab: s.setWorldActiveTab,
       worldCustomTables: s.worldCustomTables,
@@ -201,17 +207,23 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
       runManualTick: s.runManualTick,
       rollbackLastTick: s.rollbackLastTick,
       overrideUndercurrentItem: s.overrideUndercurrentItem,
-      openCharacterGraph: s.openCharacterGraph,
-      activePage: s.activePage,
-      atlasSnapshot: s.atlasSnapshot,
-      atlasSnapshotProjectPath: s.atlasSnapshotProjectPath,
-      atlasSnapshotLoading: s.atlasSnapshotLoading,
-      refreshAtlasSnapshot: s.refreshAtlasSnapshot,
-      focusWorldMap: s.focusWorldMap,
-      atlasHostTarget: s.atlasHostTarget,
-      clearAtlasHostTarget: s.clearAtlasHostTarget,
     })),
   );
+  const { sourceUpdatesOperation, showSourceUpdates } = useSourceUpdatesStore(
+    useShallow((s) => ({
+      sourceUpdatesOperation: s.sourceUpdatesView?.operation,
+      showSourceUpdates: s.showSourceUpdates,
+    })),
+  );
+  const { atlasSnapshot, atlasSnapshotProjectPath, atlasSnapshotLoading, refreshAtlasSnapshot } =
+    useAtlasEcosystemStore(
+      useShallow((s) => ({
+        atlasSnapshot: s.atlasSnapshot,
+        atlasSnapshotProjectPath: s.atlasSnapshotProjectPath,
+        atlasSnapshotLoading: s.atlasSnapshotLoading,
+        refreshAtlasSnapshot: s.refreshAtlasSnapshot,
+      })),
+    );
 
   const creativeBriefRaw = useAppStore((s) => s.creativeFields.creative_brief) as
     | { genre_tags?: unknown }
@@ -265,7 +277,7 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
         setActivePage('writing');
       }
       showSourceUpdates('batch');
-      useAppStore.setState({
+      useSourceUpdatesStore.setState({
         sourceUpdatesDetailOpen: true,
         sourceUpdatesChapterId: null,
       });
@@ -278,14 +290,16 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
             op.sessionId === targetOp.sessionId &&
             sameProjectPath(op.projectPath, targetOp.projectPath),
         );
-      if (sameOp(store.sourceUpdatesView?.operation)) {
-        void store.refreshSourceUpdate?.();
+      if (sameOp(useSourceUpdatesStore.getState().sourceUpdatesView?.operation)) {
+        void useSourceUpdatesStore.getState().refreshSourceUpdate?.();
       } else {
-        const matchedTask = (store.sourceUpdatesTasks ?? []).find((item) => sameOp(item.operation));
+        const matchedTask = (useSourceUpdatesStore.getState().sourceUpdatesTasks ?? []).find(
+          (item) => sameOp(item.operation),
+        );
         if (matchedTask) {
-          void store.viewSourceUpdate?.(matchedTask);
+          void useSourceUpdatesStore.getState().viewSourceUpdate?.(matchedTask);
         } else {
-          void store.loadSourceUpdatesTasks?.();
+          void useSourceUpdatesStore.getState().loadSourceUpdatesTasks?.();
         }
       }
     },
@@ -302,6 +316,15 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
 
   // 打开即拉 + 项目切换换向（reset 清缓存后此处重进水合/重拉）。loadWorldDataForView
   // 幂等（加载中/已装跳过），StrictMode 双调无副作用。
+  useEffect(() => {
+    const world = useWorldStateStore.getState();
+    world.subscribeWorldEvents();
+    world.onWorldPanelVisibility(true);
+    return () => {
+      useWorldStateStore.getState().onWorldPanelVisibility(false);
+    };
+  }, []);
+
   useEffect(() => {
     loadWorldDataForView();
   }, [projectPath, loadWorldDataForView]);
@@ -735,7 +758,7 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
 
   // 过滤空恢复（[D-14]）：L2 重开全部轴；L3 另清路径钻取——全部本地零 IPC。
   const resetAxisFilters = useCallback(() => {
-    const axisNow = useAppStore.getState().worldView.axisOn;
+    const axisNow = useWorldStateStore.getState().worldView.axisOn;
     for (const axis of WORLD_AXES) {
       if (axisNow[axis] === false) toggleWorldAxis(axis);
     }

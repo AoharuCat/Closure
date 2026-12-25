@@ -7,6 +7,7 @@ import {
   type SourceRef,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Button, Checkbox, Field, Input, Select, Textarea } from '../../shared/components/fluent';
 import { PanelError } from '../../shared/components/panel';
@@ -88,7 +89,7 @@ function PlanForm({
   const pending = useAppStore((s) => s.sceneGraphWritePending);
   const saveError = useAppStore((s) => s.sceneGraphSaveError);
   const retained = useAppStore((s) => s.scenePlanDraft);
-  const retainedEditor = useAppStore((s) => s.sceneTimePlanEditorDrafts[draftKey]?.value) as
+  const retainedEditor = useStructureStore((s) => s.sceneTimePlanEditorDrafts[draftKey]?.value) as
     | RetainedEditor
     | undefined;
   const [initial] = useState(() => {
@@ -255,24 +256,26 @@ function PlanForm({
   useEffect(() => {
     const state = useAppStore.getState();
     if (dirty || bindingDirty) {
-      state.setSceneTimePlanEditorDraft(
-        draftKey,
-        projectPath,
-        useAppStore.getState().sceneGraphEpoch,
-        {
-          graph: basis.graph,
-          source: basis.source,
-          carrier,
-          draft,
-          binding,
-          bindingGeneration,
-          bindingAcknowledged,
-          dirty,
-          feedback,
-        } satisfies RetainedEditor,
-      );
+      useStructureStore
+        .getState()
+        .setSceneTimePlanEditorDraft(
+          draftKey,
+          projectPath,
+          useAppStore.getState().sceneGraphEpoch,
+          {
+            graph: basis.graph,
+            source: basis.source,
+            carrier,
+            draft,
+            binding,
+            bindingGeneration,
+            bindingAcknowledged,
+            dirty,
+            feedback,
+          } satisfies RetainedEditor,
+        );
     } else {
-      state.clearSceneTimePlanEditorDraft(draftKey);
+      useStructureStore.getState().clearSceneTimePlanEditorDraft(draftKey);
     }
   }, [
     draftKey,
@@ -384,7 +387,7 @@ function PlanForm({
     setError('');
     setFeedback('');
     generation.current++;
-    useAppStore.getState().clearSceneTimePlanEditorDraft(draftKey);
+    useStructureStore.getState().clearSceneTimePlanEditorDraft(draftKey);
   };
   const rebind = (planId: string | null) =>
     save(

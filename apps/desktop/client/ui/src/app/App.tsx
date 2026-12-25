@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useAppStore } from '../shared/store/appStore';
-import { normalizeProjectPathForCompare } from '../shared/store/projectRunBusy';
 import { TopBar } from '../features/top-bar/TopBar';
 import { HomeShell } from '../pages/home/HomeShell';
 import { CommandPalette } from '../features/command-palette/CommandPalette';
@@ -14,7 +13,6 @@ import { ensureI18nDomains, useI18n } from '../shared/i18n/useI18n';
 import { useToolEvents } from '../shared/hooks/useToolEvents';
 import { useCloseGuard } from '../shared/hooks/useCloseGuard';
 import { useFirstOpenMount } from '../shared/hooks/useDialogExitLifecycle';
-import { useProjectSurfaceVisibility } from '../shared/hooks/createProjectResource';
 import { useAgyBridgeStore } from '../shared/store/agyBridgeStore';
 import { useTavernCompatStore } from '../shared/store/tavernCompatStore';
 import { useTavernCompatEventBridge } from '../features/tavern-compat/useTavernCompatEventBridge';
@@ -90,32 +88,9 @@ export function App() {
   const [modelConfigLoaded, setModelConfigLoaded] = useState(false);
   const loadAppVersion = useAppStore((s) => s.loadAppVersion);
   const subscribeUpdateEvents = useAppStore((s) => s.subscribeUpdateEvents);
-  const subscribeWorldEvents = useAppStore((s) => s.subscribeWorldEvents);
-  const subscribeMaterialEvents = useAppStore((s) => s.subscribeMaterialEvents);
-  const subscribeCraftEvents = useAppStore((s) => s.subscribeCraftEvents);
-  const subscribeDeconEvents = useAppStore((s) => s.subscribeDeconEvents);
   const initObservability = useAppStore((s) => s.initObservability);
   const restoreLastProject = useAppStore((s) => s.restoreLastProject);
-  // Event-gated surfaces refresh on closed->open transitions so hidden panels drop intermediate push events safely.
-  const activeSidebarPanel = useAppStore((s) => s.activeSidebarPanel);
-  const onWorldPanelVisibility = useAppStore((s) => s.onWorldPanelVisibility);
-  const worldPanelVisible = activeSidebarPanel === 'world';
-  const currentProjectKey =
-    currentProject !== null ? normalizeProjectPathForCompare(currentProject.path) : null;
   const projectOpenEpoch = useAppStore((s) => s.projectOpenEpoch);
-  const activePage = useAppStore((s) => s.activePage);
-  const homeSection = useAppStore((s) => s.homeSection);
-  const onMaterialsPageVisibility = useAppStore((s) => s.onMaterialsPageVisibility);
-  const materialsPageVisible =
-    currentProject !== null ? activePage === 'materials' : homeSection === 'materials';
-  const onCraftSurfacesVisibility = useAppStore((s) => s.onCraftSurfacesVisibility);
-  const craftSurfacesVisible =
-    currentProject !== null
-      ? activePage === 'craft' || activePage === 'materials'
-      : homeSection === 'craft' || homeSection === 'materials';
-  const onDeconPageVisibility = useAppStore((s) => s.onDeconPageVisibility);
-  const deconPageVisible =
-    currentProject !== null ? activePage === 'decon' : homeSection === 'decon';
   const wallpaperUrl = useAppStore((s) => s.wallpaperUrl);
   const safeWallpaperUrl = sanitizeWallpaperUrl(wallpaperUrl);
   const wallpaperLoadStatus = useAppStore((s) => s.wallpaperLoadStatus);
@@ -172,10 +147,6 @@ export function App() {
     void loadAppVersion();
     restoreLastProject();
     subscribeUpdateEvents();
-    subscribeWorldEvents();
-    subscribeMaterialEvents();
-    subscribeCraftEvents();
-    subscribeDeconEvents();
     void useAgyBridgeStore.getState().refreshStatus();
     return () => {
       alive = false;
@@ -186,10 +157,6 @@ export function App() {
     loadAppVersion,
     restoreLastProject,
     subscribeUpdateEvents,
-    subscribeWorldEvents,
-    subscribeMaterialEvents,
-    subscribeCraftEvents,
-    subscribeDeconEvents,
   ]);
 
   useEffect(() => initObservability(), [initObservability]);
@@ -230,22 +197,6 @@ export function App() {
       probe.onerror = null;
     };
   }, [safeWallpaperUrl, setWallpaperLoadStatus]);
-
-  useProjectSurfaceVisibility(
-    [
-      {
-        key: 'world',
-        visible: worldPanelVisible,
-        onVisibility: onWorldPanelVisibility,
-        projectScoped: false,
-      },
-      { key: 'materials', visible: materialsPageVisible, onVisibility: onMaterialsPageVisibility },
-      { key: 'craft', visible: craftSurfacesVisible, onVisibility: onCraftSurfacesVisibility },
-      { key: 'decon', visible: deconPageVisible, onVisibility: onDeconPageVisibility },
-    ],
-    currentProjectKey,
-    projectOpenEpoch,
-  );
 
   return (
     <>

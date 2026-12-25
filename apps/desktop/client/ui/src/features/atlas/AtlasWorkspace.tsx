@@ -13,6 +13,7 @@ import {
 import { ContentTransition } from '../../shared/components/motion';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import type {
   AtlasReturnOrigin,
@@ -96,7 +97,7 @@ function AtlasAuthorWorkspace({
   const messages = useAtlasMessages();
   const [qualifiedAuditOpen, setQualifiedAuditOpen] = useState(false);
   const [undercurrentOverlayOpen, setUndercurrentOverlayOpen] = useState(false);
-  const loadWorldSimDashboard = useAppStore((state) => state.loadWorldSimDashboard);
+  const loadWorldSimDashboard = useWorldStateStore((state) => state.loadWorldSimDashboard);
 
   const handleToggleUndercurrentOverlay = useCallback(
     (next: boolean) => {

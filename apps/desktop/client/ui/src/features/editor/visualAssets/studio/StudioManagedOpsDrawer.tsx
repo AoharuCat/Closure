@@ -7,7 +7,7 @@ import type {
 } from '@closure/shared-contracts/contracts/image-studio';
 import { Button, FluentIcon } from '../../../../shared/components/fluent';
 import { AppDrawer } from '../../../../shared/components/shells/AppDrawer';
-import type { useAppStore } from '../../../../shared/store/appStore';
+import type { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import type { SettingsSection } from '../../../../shared/store/panelsSlice';
 import type { ComposerOperationHandoff } from './ComposerStudioWorkspace';
 import type { ManagedReferenceEdit } from './StudioManagedInputs';
@@ -35,7 +35,7 @@ export interface StudioManagedOpsDrawerProps {
   deriveRequest: VisualDeriveVariantRequest | null;
   onClearDeriveRequest: () => void;
   atlasLaunchBrief: AtlasImageStudioLaunchBrief | null;
-  visualCompiledResult: ReturnType<typeof useAppStore.getState>['visualCompiledResult'];
+  visualCompiledResult: ReturnType<typeof useVisualStudioStore.getState>['visualCompiledResult'];
   pendingSubmission: StudioPendingSubmission | null;
   setPendingSubmission: Dispatch<SetStateAction<StudioPendingSubmission | null>>;
   saveOperationDraft: () => Promise<ImageStudioView>;

@@ -4,7 +4,8 @@ import {
   type DeepInquiryProposalPayload,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
-import { buildDeepInquiryProposalKey } from '../../shared/store/deepInquirySlice';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
+import { buildDeepInquiryProposalKey } from '../../shared/store/deepInquiryStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
 import { FieldError } from '../../shared/components/feedback';
@@ -124,20 +125,25 @@ export interface DeepInquiryProposalCardProps {
 const DEFAULT_PROPOSAL_UI_STATE = { status: 'idle' as const };
 
 export function DeepInquiryProposalCard({ proposal, messageId }: DeepInquiryProposalCardProps) {
+  const { resolvedLocale, agentSessionId, projectPath } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      agentSessionId: s.agentSessionId,
+      projectPath: s.currentProject?.path,
+    })),
+  );
   const {
-    resolvedLocale,
-    agentSessionId,
     proposalKey,
     uiState,
     matchedExistingRunId,
     diCreateRun,
     diSetProposalState,
     diRequestOpenWorkbench,
-  } = useAppStore(
+  } = useDeepInquiryStore(
     useShallow((s) => {
       const key = buildDeepInquiryProposalKey({
-        projectPath: s.currentProject?.path,
-        sessionId: s.agentSessionId,
+        projectPath,
+        sessionId: agentSessionId,
         messageId,
         proposalId: proposal.proposalId,
       });
@@ -148,7 +154,7 @@ export function DeepInquiryProposalCard({ proposal, messageId }: DeepInquiryProp
       let existingRunId: string | undefined;
       if (
         resolvedState.status === 'idle' &&
-        s.agentSessionId &&
+        agentSessionId &&
         Array.isArray(s.diRuns) &&
         s.diRuns.length > 0
       ) {
@@ -156,15 +162,13 @@ export function DeepInquiryProposalCard({ proposal, messageId }: DeepInquiryProp
         const targetQuestion = proposal.rootQuestion.trim();
         const matched = s.diRuns.find(
           (run) =>
-            run.sourceSessionId === s.agentSessionId &&
+            run.sourceSessionId === agentSessionId &&
             ((targetTitle.length > 0 && run.title.trim() === targetTitle) ||
               (targetQuestion.length > 0 && run.rootQuestion.trim() === targetQuestion)),
         );
         existingRunId = matched?.runId;
       }
       return {
-        resolvedLocale: s.resolvedLocale,
-        agentSessionId: s.agentSessionId,
         proposalKey: key,
         uiState: resolvedState,
         matchedExistingRunId: existingRunId,

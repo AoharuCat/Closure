@@ -27,6 +27,8 @@ import {
   isManagedLocalDecisionKey,
 } from '../model/antigravityAutoProvisionState';
 import { useAppStore } from '../store/appStore';
+import { useLocalEmbeddingStore } from '../store/localEmbeddingStore';
+import { useRerankerResourceStore } from '../store/rerankerResourceStore';
 import type { SettingsSection } from '../store/panelsSlice';
 
 export type ModelReadinessOverall = 'ready' | 'degraded' | 'missing' | 'loading';
@@ -269,12 +271,12 @@ export interface UseModelReadinessOptions {
 export function useModelReadiness(options?: UseModelReadinessOptions): ModelReadinessSnapshot {
   const observeLocalLlama = options?.observeLocalLlama !== false;
   const modelConfig = useAppStore((s) => s.modelConfig);
-  const localEmbeddingStatus = useAppStore((s) => s.localEmbeddingStatus);
-  const localEmbeddingReading = useAppStore((s) => s.localEmbeddingReading);
-  const localEmbeddingError = useAppStore((s) => s.localEmbeddingError);
-  const rerankerResourceSnapshot = useAppStore((s) => s.rerankerResourceSnapshot);
-  const rerankerResourceReading = useAppStore((s) => s.rerankerResourceReading);
-  const rerankerResourceError = useAppStore((s) => s.rerankerResourceError);
+  const localEmbeddingStatus = useLocalEmbeddingStore((s) => s.localEmbeddingStatus);
+  const localEmbeddingReading = useLocalEmbeddingStore((s) => s.localEmbeddingReading);
+  const localEmbeddingError = useLocalEmbeddingStore((s) => s.localEmbeddingError);
+  const rerankerResourceSnapshot = useRerankerResourceStore((s) => s.rerankerResourceSnapshot);
+  const rerankerResourceReading = useRerankerResourceStore((s) => s.rerankerResourceReading);
+  const rerankerResourceError = useRerankerResourceStore((s) => s.rerankerResourceError);
 
   const [localLlamaStatus, setLocalLlamaStatus] = useState<LocalLlamaResourceStatus | null>(null);
 

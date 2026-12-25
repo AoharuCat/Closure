@@ -13,7 +13,7 @@ import { useConfirmStore } from '../src/shared/store/confirmStore';
 import {
   ensureDeepInquiryEventSubscription,
   sisterStreamKey,
-} from '../src/shared/store/deepInquirySlice';
+} from '../src/shared/store/deepInquiryStore';
 import {
   readPersistedOpenTabs,
   readPersistedStreamingByCard,

@@ -7,7 +7,11 @@ import type {
   SteerIntentKind,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
-import { sisterStreamKey, type DeepInquiryCardDraft } from '../../../shared/store/deepInquirySlice';
+import {
+  sisterStreamKey,
+  type DeepInquiryCardDraft,
+  useDeepInquiryStore,
+} from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   Badge,
@@ -73,9 +77,9 @@ function SingleCardPane({
   steerReceipts,
   onLocateInTree,
 }: SingleCardPaneProps) {
-  const store = useAppStore(
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const diStore = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
       liveDelta: s.diStreamingByCard[sisterStreamKey(runId, card.cardId)],
       cardDraft: s.diCardDraftByKey[sisterStreamKey(runId, card.cardId)],
       isCardRetrying: Boolean(
@@ -90,6 +94,7 @@ function SingleCardPane({
       diPatchCardDraft: s.diPatchCardDraft,
     })),
   );
+  const store = { resolvedLocale, ...diStore };
   const { t } = useI18n(store.resolvedLocale);
   const steerText = store.cardDraft?.steerText ?? '';
   const steerIntent: SteerIntentKind = store.cardDraft?.steerIntent ?? 'follow_up';
@@ -150,7 +155,7 @@ function SingleCardPane({
     if (!canRetryCard || store.isCardRetrying) return;
     setRetryCardError(null);
     const res = await store.diControlRun({ runId, action: 'retry-card', cardId: card.cardId });
-    if (!res?.ok && useAppStore.getState().diCurrentRunId === runId) {
+    if (!res?.ok && useDeepInquiryStore.getState().diCurrentRunId === runId) {
       setRetryCardError(
         t('deepCreative.v2.sisters.retryCardFailed', {
           reason: formatInquiryErrorDisplay(res?.error, t),

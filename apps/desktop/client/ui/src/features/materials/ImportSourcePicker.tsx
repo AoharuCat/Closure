@@ -25,6 +25,7 @@ import type { MaterialImportedItem, MaterialProvenancePatchInput } from '@closur
 import { Select } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useMaterialsStore } from '../../shared/store/materialsStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { MATERIAL_MEDIUM_OPTIONS } from './MaterialRow';
 
@@ -40,7 +41,7 @@ const EMPTY_DRAFT: SourceDraft = { medium: '', tier: '' };
 export function ImportSourcePicker({ items }: { items: MaterialImportedItem[] }) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
-  const patchMaterialProvenance = useAppStore((s) => s.patchMaterialProvenance);
+  const patchMaterialProvenance = useMaterialsStore((s) => s.patchMaterialProvenance);
   const showToast = useToastStore((s) => s.showToast);
 
   const [drafts, setDrafts] = useState<Record<string, SourceDraft>>({});

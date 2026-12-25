@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { INTENTIONAL_VARIANCE_BADGE_PREFIX, type SceneGraph } from '@closure/shared-contracts';
 import { Button, FluentIcon, Input, Tooltip, controlSize } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 import { isSceneGraphLike } from './layout';
@@ -38,7 +39,6 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
     resolvedLocale,
     currentProject,
     updateField,
-    setStructureChapterFocus,
   } = useAppStore(
     useShallow((s) => ({
       rawEmotionCurve: s.creativeFields.emotion_curve,
@@ -51,9 +51,9 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
       resolvedLocale: s.resolvedLocale,
       currentProject: s.currentProject,
       updateField: s.updateField,
-      setStructureChapterFocus: s.setStructureChapterFocus,
     })),
   );
+  const setStructureChapterFocus = useStructureStore((s) => s.setStructureChapterFocus);
   const { t } = useI18n(resolvedLocale);
   const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
   const [reasonDraft, setReasonDraft] = useState('');

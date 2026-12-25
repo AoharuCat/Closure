@@ -26,6 +26,7 @@ import {
 } from '../../shared/components/fluent';
 import { PanelHeaderAction } from '../../shared/components/panel';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import {
   applyCascadeCleanupFields,
   buildDeleteImpactSnapshotFromStore,
@@ -427,7 +428,7 @@ export const SceneDetailDeleteDialog = memo(function SceneDetailDeleteDialog({
         applyCascadeCleanupFields(cleanup.changedFields, postState.updateField, {
           skipFields: hasExtraSceneGraphCleanup ? [] : ['scene_graph'],
         });
-        if (useAppStore.getState().selectedNodeId !== nodeId) return;
+        if (useStructureStore.getState().selectedNodeId !== nodeId) return;
         onDeleted();
       }}
       onCancel={onCancel}

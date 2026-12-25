@@ -5,6 +5,7 @@ import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
 import { useVisualHostHydration } from '../../shared/hooks/useVisualHostHydration';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
 import { formatVisualDirectorCandidateRationale } from '../editor/visualAssets/studio/visualDirectorI18n';
 
 export function matchUnitVisualDirectorCandidate(
@@ -67,22 +68,23 @@ export function OutlineVisualDirectorStrip({
   className,
 }: OutlineVisualDirectorStripProps) {
   useVisualHostHydration();
-  const {
-    resolvedLocale,
-    projectId,
-    visualDirectorPolicy,
-    visualDirectorPlan,
-    setVisualActiveStudioTab,
-    setActivePage,
-    dismissVisualDirectorCandidate,
-  } = useAppStore(
+  const { resolvedLocale, projectId, setActivePage } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       projectId: s.currentProject?.projectId,
+      setActivePage: s.setActivePage,
+    })),
+  );
+  const {
+    visualDirectorPolicy,
+    visualDirectorPlan,
+    setVisualActiveStudioTab,
+    dismissVisualDirectorCandidate,
+  } = useVisualStudioStore(
+    useShallow((s) => ({
       visualDirectorPolicy: s.visualDirectorPolicy,
       visualDirectorPlan: s.visualDirectorPlan,
       setVisualActiveStudioTab: s.setVisualActiveStudioTab,
-      setActivePage: s.setActivePage,
       dismissVisualDirectorCandidate: s.dismissVisualDirectorCandidate,
     })),
   );

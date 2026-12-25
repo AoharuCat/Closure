@@ -30,7 +30,7 @@ import { sharedColumnTracks } from '../src/features/structure/timelineGeometry';
 import { pendingColumnWidthFor } from '../src/features/structure/workbenchLayout';
 import { useTourStore } from '../src/features/tour/tourStore';
 import { useAppStore } from '../src/shared/store/appStore';
-import { DEFAULT_BAND_TOGGLES } from '../src/shared/store/structureSlice';
+import { DEFAULT_BAND_TOGGLES } from '../src/shared/store/structureStore';
 
 function buildEpisodes(): EpisodeOutline[] {
   return episodeOutlinesSchema.parse([

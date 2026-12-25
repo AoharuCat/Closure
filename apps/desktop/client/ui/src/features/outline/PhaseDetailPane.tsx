@@ -30,6 +30,8 @@ import {
   isBlankWithin,
 } from '../../shared/components/detail-pane';
 import { useAppStore } from '../../shared/store/appStore';
+import { useOutlineViewStore } from '../../shared/store/outlineViewStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import {
   scenesByLineForPhase,
   turningPointIndexesForPhase,
@@ -183,7 +185,7 @@ export function PhaseDetailPane({
   const { width, tab } = phaseDetailPaneStore.useState();
   const projectPath = useAppStore((s) => s.currentProject?.path ?? null);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const assetCards = useAppStore(
     (s) => s.creativeFields.asset_cards as ReadonlyArray<OutlineAssetCardLite> | undefined,
   );
@@ -761,8 +763,10 @@ export function PhaseDetailPane({
                         label: phase.title || phase.id,
                       },
                       onCompleted: () => {
-                        if (useAppStore.getState().outlineView.selectedPhaseId === phase.id) {
-                          useAppStore.getState().selectOutlinePhase(null);
+                        if (
+                          useOutlineViewStore.getState().outlineView.selectedPhaseId === phase.id
+                        ) {
+                          useOutlineViewStore.getState().selectOutlinePhase(null);
                         }
                       },
                     });

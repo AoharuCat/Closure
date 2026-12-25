@@ -376,7 +376,6 @@ export function nativeForkTarget(
         pendingToolConfirmBySession: state.pendingToolConfirmBySession ?? {},
         pendingDiffsBySession: state.pendingDiffsBySession ?? {},
         pendingPatchBySession: state.pendingPatchBySession ?? {},
-        pausedReviewBySession: state.pausedReviewBySession ?? {},
         pendingQuestionsBySession: state.pendingQuestionsBySession,
       },
       sessionId,

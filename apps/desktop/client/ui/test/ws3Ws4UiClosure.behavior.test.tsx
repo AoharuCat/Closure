@@ -20,7 +20,7 @@ import {
   type ChainRunState,
 } from '../src/shared/store/chainStreamBuffer';
 import { __clearAgentEventTracks } from '../src/shared/store/agentEvents';
-import { canUpdateSourceRow, getCatalogStageState } from '../src/shared/store/sourceUpdatesSlice';
+import { canUpdateSourceRow, getCatalogStageState } from '../src/shared/store/sourceUpdatesStore';
 import { WritingPausedRun } from '../src/features/writing/WritingPausedRun';
 import { StaleChapterLeaveDialog } from '../src/features/writing/StaleChapterLeaveDialog';
 import { ChainRunCard } from '../src/features/agent-panel/ChainRunCard';

@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import type { DeconReviewCheckpoint } from '@closure/shared-contracts';
 import { Button, FluentIcon, Spinner } from '../../shared/components/fluent';
 import { AnimatedMetric } from '../../shared/components/motion';
-import type { useAppStore } from '../../shared/store/appStore';
+import type { useDeconStore } from '../../shared/store/deconStore';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import {
   deconDimensionLabelKey,
@@ -22,7 +22,7 @@ export {
 } from './DeconJobHeaderActions';
 export type DeconJobData = DeconDetailData['job'];
 export type DeconPendingReview = NonNullable<DeconDetailData['reviews']>[number];
-export type DeconProgressEvent = ReturnType<typeof useAppStore.getState>['deconProgress'][string];
+export type DeconProgressEvent = ReturnType<typeof useDeconStore.getState>['deconProgress'][string];
 export type DeconPassSummary = ReturnType<typeof summarizeDeconPassStates>[number];
 export type DeconFindingLike = {
   insight: string;

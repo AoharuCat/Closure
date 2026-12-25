@@ -7,6 +7,7 @@ import { SettingsCard, SettingsGroup } from '../../shared/components/settings/Se
 import { canaryProbeVisionModel } from '../../shared/api/researchConfig';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useAppStore } from '../../shared/store/appStore';
+import { useLocalEmbeddingStore } from '../../shared/store/localEmbeddingStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import {
   groupEnabledModelsByCapability,
@@ -152,8 +153,8 @@ export function RolesRetrievalGroup({
   bridgeAuthorized = false,
 }: Props) {
   const showToast = useToastStore((s) => s.showToast);
-  const localEmbeddingStatus = useAppStore((s) => s.localEmbeddingStatus);
-  const readLocalEmbedding = useAppStore((s) => s.readLocalEmbedding);
+  const localEmbeddingStatus = useLocalEmbeddingStore((s) => s.localEmbeddingStatus);
+  const readLocalEmbedding = useLocalEmbeddingStore((s) => s.readLocalEmbedding);
   const [canary, setCanary] = useState<CanaryState>({ status: 'idle' });
   const embeddingId = useId();
   const rerankId = useId();

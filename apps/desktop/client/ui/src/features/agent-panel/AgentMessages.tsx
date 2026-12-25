@@ -1,6 +1,7 @@
 import { useCallback, useRef, useEffect, useMemo, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -619,8 +620,8 @@ export function AgentMessages({
     subtleRevision,
   });
 
-  const pausedReviewForView = useAppStore((s) =>
-    s.agentSessionId !== null ? s.pausedReviewBySession[s.agentSessionId] : undefined,
+  const pausedReviewForView = useChapterReviewStore((s) =>
+    agentSessionId !== null ? s.pausedReviewBySession[agentSessionId] : undefined,
   );
   const chainResumeAvailable =
     chainRun.run?.status === 'paused' &&
@@ -671,11 +672,11 @@ export function AgentMessages({
     const state = useAppStore.getState();
     const canFallbackToChat =
       !retryScope.disabled && retryScope.sessionId === ownerSid && Boolean(retryScope.projectPath);
-    await state.reviewContinue(ownerSid, undefined, {
+    await useChapterReviewStore.getState().reviewContinue(ownerSid, undefined, {
       suppressAuthorityRevokedToast: canFallbackToChat,
     });
     const latest = useAppStore.getState();
-    const resumeErr = latest.reviewResumeErrorBySession?.[ownerSid];
+    const resumeErr = useChapterReviewStore.getState().reviewResumeErrorBySession?.[ownerSid];
     const stillCanFallbackToChat =
       canFallbackToChat &&
       !latest.activeSessionRunning &&
@@ -693,7 +694,7 @@ export function AgentMessages({
           : t('agent.chainCard.continueChapter');
       const sent = await sendAgentMessage(continuePrompt);
       if (sent) {
-        useAppStore.getState().clearReviewResumeError(ownerSid);
+        useChapterReviewStore.getState().clearReviewResumeError(ownerSid);
       } else {
         useToastStore.getState().showToast(resumeErr.message, 'warning', 6000);
       }
@@ -991,7 +992,7 @@ export function AgentMessages({
             retryMessage && !retryScope.disabled
               ? () => {
                   if (chainRun.ownerSid) {
-                    useAppStore.getState().clearReviewResumeError(chainRun.ownerSid);
+                    useChapterReviewStore.getState().clearReviewResumeError(chainRun.ownerSid);
                   }
                   if (retryScope.sessionId && retryScope.projectPath) {
                     void sendAgentMessage(retryMessage.content, {

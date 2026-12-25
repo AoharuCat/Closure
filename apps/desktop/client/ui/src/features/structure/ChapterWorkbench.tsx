@@ -12,6 +12,7 @@ import {
   validateSceneGraph,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isSceneGraphLike } from './layout';
 import { TIMELINE_GEOMETRY } from './timelineGeometry';
@@ -146,39 +147,39 @@ export function ChapterWorkbench() {
     sceneGraph,
     episodes,
     novelChapters,
-    overlayValidation,
     resolvedLocale,
-    selectedNodeId,
-    setSelectedNodeId,
     rawOutline,
-    focusedLineId,
-    setDrawerTitleFocus,
-    canvasZoom,
     isSandboxShowcase,
     aiDisabled,
-    structureChapterFocus,
   } = useAppStore(
     useShallow((s) => ({
-      // CR-001: shape-guard the store cast（同 NTP/OutlineEditor 防御缝）。
       sceneGraph: isSceneGraphLike(s.creativeFields.scene_graph)
         ? (s.creativeFields.scene_graph as SceneGraph)
         : undefined,
       episodes: s.creativeFields.episode_outlines as EpisodeOutline[] | undefined,
       novelChapters: s.novelChapters,
-      overlayValidation: s.overlayToggles.validation,
       resolvedLocale: s.resolvedLocale,
-      // SP-3 接线沿用：chip 点击 → 选中（selectedNodeId 单源，因果卡同显）。
-      selectedNodeId: s.selectedNodeId,
-      setSelectedNodeId: s.setSelectedNodeId,
-      // 卷带数据源（unknown 原样取引用，memo 内 safeParse 归一——同 NTP）。
       rawOutline: s.creativeFields.outline,
-      // R11 工作台新建入口：默认归属线解析（聚焦线∥主线）+ 建后抽屉聚焦标题旗标。
-      focusedLineId: s.focusedLineId,
-      setDrawerTitleFocus: s.setDrawerTitleFocus,
-      // §6.3 列命中的几何签名（rect 表缓存键参与——见 useMemo 注）。
-      canvasZoom: s.canvasZoom,
       isSandboxShowcase: isSandboxShowcaseMeta(s.currentProject),
       aiDisabled: isProjectRunActive(s),
+    })),
+  );
+  const {
+    overlayValidation,
+    selectedNodeId,
+    setSelectedNodeId,
+    focusedLineId,
+    setDrawerTitleFocus,
+    canvasZoom,
+    structureChapterFocus,
+  } = useStructureStore(
+    useShallow((s) => ({
+      overlayValidation: s.overlayToggles.validation,
+      selectedNodeId: s.selectedNodeId,
+      setSelectedNodeId: s.setSelectedNodeId,
+      focusedLineId: s.focusedLineId,
+      setDrawerTitleFocus: s.setDrawerTitleFocus,
+      canvasZoom: s.canvasZoom,
       structureChapterFocus: s.structureChapterFocus,
     })),
   );
@@ -186,7 +187,7 @@ export function ChapterWorkbench() {
   const { t } = useI18n(resolvedLocale);
   const handleSceneClick = (nodeId: string | null) => {
     if (tourActive) {
-      useAppStore.getState().setHighlightNodeIds(nodeId ? [nodeId] : []);
+      useStructureStore.getState().setHighlightNodeIds(nodeId ? [nodeId] : []);
       return;
     }
     setSelectedNodeId(nodeId);
@@ -206,7 +207,7 @@ export function ChapterWorkbench() {
     [sceneGraph, episodes],
   );
   // W10（design §15.4）：区头折叠——收起 = 区主体裁切不卸载（列宽/实测/拖放目标照常）。
-  const zoneCollapsed = useAppStore((s) => s.structureZonesCollapsed.workbench);
+  const zoneCollapsed = useStructureStore((s) => s.structureZonesCollapsed.workbench);
   const bodyId = useId();
 
   // 泳道场景数（该线 chip 数 = 已编排 + 待编排；与因果骨架泳道同口径——多线场景
@@ -411,7 +412,7 @@ export function ChapterWorkbench() {
   const addSceneInChapter = async (chapterIdx: number) => {
     if (!sceneGraph) return;
     const scope = useAppStore.getState().sceneGraphEpoch;
-    const selection = useAppStore.getState().selectedNodeId;
+    const selection = useStructureStore.getState().selectedNodeId;
     const action = buildNewSceneAtChapterAction(sceneGraph, chapterIdx, {
       episodes,
       focusedLineId,
@@ -420,7 +421,7 @@ export function ChapterWorkbench() {
     if (
       !saved ||
       useAppStore.getState().sceneGraphEpoch !== scope ||
-      useAppStore.getState().selectedNodeId !== selection
+      useStructureStore.getState().selectedNodeId !== selection
     )
       return;
     // 落选前置校验（CR3 edge ghost drawer）：投影器拒收（图缺/形状坏/写通道 no-op）时
@@ -641,7 +642,7 @@ export function ChapterWorkbench() {
       useAppStore.getState().sceneGraphEpoch !== scope
     )
       return;
-    if (useAppStore.getState().selectedNodeId === targetId) setSelectedNodeId(null);
+    if (useStructureStore.getState().selectedNodeId === targetId) setSelectedNodeId(null);
     setDeleteSceneId((current) => (current === targetId ? null : current));
   };
 
@@ -1072,7 +1073,7 @@ export function SceneGraphSaveStatus() {
   const retained = useAppStore((s) => s.hasPendingSceneGraph());
   const pending = useAppStore((s) => s.sceneGraphWritePending);
   const readback = useAppStore((s) => s.sceneGraphReadback);
-  const selectedId = useAppStore((s) => s.selectedNodeId);
+  const selectedId = useStructureStore((s) => s.selectedNodeId);
   const chapterDraft = useAppStore((s) => s.sceneGraphChapterDraft);
   const locale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(locale);

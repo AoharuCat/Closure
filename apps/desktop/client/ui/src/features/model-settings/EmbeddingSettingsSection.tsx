@@ -21,6 +21,8 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { modelDisplayName } from '../../shared/model/modelDisplay';
 import { useAppStore } from '../../shared/store/appStore';
+import { useKbIndexStore } from '../../shared/store/kbIndexStore';
+import { useLocalEmbeddingStore } from '../../shared/store/localEmbeddingStore';
 import type { SettingsSlice } from '../../shared/store/settingsSlice';
 import { LocalModelCard, type LocalModelStatusTone } from './LocalModelCard';
 import { LocalModelProgressBox, formatTransferBytes } from './LocalModelProgressBox';
@@ -50,19 +52,7 @@ export function EmbeddingSettingsSection({
   onOpenAssignments,
   part = 'all',
 }: Props) {
-  const {
-    status,
-    reading,
-    action,
-    error,
-    watch,
-    read,
-    command,
-    index,
-    fetchIndex,
-    projectPath,
-    projectName,
-  } = useAppStore(
+  const { status, reading, action, error, watch, read, command } = useLocalEmbeddingStore(
     useShallow((s) => ({
       status: s.localEmbeddingStatus,
       reading: s.localEmbeddingReading,
@@ -71,8 +61,16 @@ export function EmbeddingSettingsSection({
       watch: s.watchLocalEmbedding,
       read: s.readLocalEmbedding,
       command: s.runLocalEmbeddingCommand,
+    })),
+  );
+  const { index, fetchIndex } = useKbIndexStore(
+    useShallow((s) => ({
       index: s.indexStatus,
       fetchIndex: s.fetchIndexStatus,
+    })),
+  );
+  const { projectPath, projectName } = useAppStore(
+    useShallow((s) => ({
       projectPath: s.currentProject?.path,
       projectName: s.currentProject?.name,
     })),

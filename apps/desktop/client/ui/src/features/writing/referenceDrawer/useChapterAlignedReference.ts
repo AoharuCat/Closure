@@ -13,6 +13,7 @@ import { getChapterSubtextPacket, hasWorldSimV2Bridge } from '../../../shared/ap
 import { CHAPTER_SETTINGS_CHANGED_EVENT } from '../../../shared/hooks/useToolEvents';
 import { translate } from '../../../shared/i18n/useI18n';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useWorldStateStore } from '../../../shared/store/worldStateStore';
 import {
   canonicalProjectPath,
   isSameCanonicalProjectPath,
@@ -242,7 +243,7 @@ export function useChapterAlignedReference(input: {
       Record<string, unknown>
     >;
   });
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
 
   const [horizonMode, setHorizonMode] = useState<P.ReferenceHorizonMode>('pre_chapter_baseline');
   const [subtextPacket, setSubtextPacket] = useState<ChapterSubtextPacket | null>(null);

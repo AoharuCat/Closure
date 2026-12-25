@@ -1,5 +1,6 @@
 import { useAppStore } from '../../shared/store/appStore';
-import type { StructureZone } from '../../shared/store/structureSlice';
+import { useStructureStore } from '../../shared/store/structureStore';
+import type { StructureZone } from '../../shared/store/structureStore';
 
 /**
  * W10（design §15.4）：结构页两区可折叠的定位辅助。
@@ -22,7 +23,7 @@ export function zoneOfElement(el: Element | null | undefined): StructureZone | n
 /** 元素是否在收起区里（不在区内恒 false）。 */
 export function isInCollapsedZone(el: Element | null | undefined): boolean {
   const zone = zoneOfElement(el);
-  return zone !== null && useAppStore.getState().structureZonesCollapsed[zone];
+  return zone !== null && useStructureStore.getState().structureZonesCollapsed[zone];
 }
 
 /** 下一帧执行（jsdom / 非浏览器环境回退 setTimeout 0）。 */
@@ -42,8 +43,8 @@ export function revealStructureTarget(
   if (!target) return;
   const zone = zoneOfElement(target);
   const state = useAppStore.getState();
-  if (zone !== null && state.structureZonesCollapsed[zone]) {
-    state.setStructureZoneCollapsed(zone, false);
+  if (zone !== null && useStructureStore.getState().structureZonesCollapsed[zone]) {
+    useStructureStore.getState().setStructureZoneCollapsed(zone, false);
     nextFrame(() => {
       if (target.isConnected) reveal(target);
     });

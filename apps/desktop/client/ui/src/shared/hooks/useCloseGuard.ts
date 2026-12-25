@@ -4,6 +4,7 @@ import {
 } from './closeSaveParticipants';
 import { useEffect } from 'react';
 import { useAppStore } from '../store/appStore';
+import { hasActiveDeconJob } from '../store/domainActiveRunRegistry';
 import {
   discardUnresolvedPendingEditFailures,
   flushAllPendingEdits,
@@ -101,8 +102,7 @@ export function useCloseGuard() {
         const hasRunningDecon =
           typeof payload?.hasActiveDecon === 'boolean'
             ? payload.hasActiveDecon
-            : (latest.deconJobs ?? []).some((j) => j.status === 'running') ||
-              Object.values(latest.deconProgress ?? {}).some((e) => e.status === 'running');
+            : hasActiveDeconJob();
         const confirmDeconIfNeeded = async (): Promise<boolean> => {
           if (!hasRunningDecon || payload?.activeWorkQuitConfirmed) return true;
           return requestConfirm({

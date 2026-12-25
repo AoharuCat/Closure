@@ -13,7 +13,7 @@ import {
   PanelLoading,
   PanelRow,
 } from '../../shared/components/panel';
-import type { WorldAxisToggles } from '../../shared/store/worldStateSlice';
+import type { WorldAxisToggles } from '../../shared/store/worldStateStore';
 import { useVirtualWindow } from '../../shared/components/VirtualList';
 import {
   AxisDots,

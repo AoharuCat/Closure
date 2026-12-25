@@ -21,12 +21,14 @@ import {
   dropRecordKey,
   upsertReadingSessionSummary,
 } from './deepInquiryStateHelpers';
-import type { DeepInquirySlice } from './deepInquirySlice';
+import type { DeepInquiryStoreState } from './deepInquiryTypes';
 
 export interface DeepInquiryReadingActionsHost {
-  get: () => DeepInquirySlice & { currentProject?: { path: string } | null };
+  get: () => DeepInquiryStoreState & { currentProject?: { path: string } | null };
   set: (
-    partial: Partial<DeepInquirySlice> | ((state: DeepInquirySlice) => Partial<DeepInquirySlice>),
+    partial:
+      | Partial<DeepInquiryStoreState>
+      | ((state: DeepInquiryStoreState) => Partial<DeepInquiryStoreState>),
   ) => void;
   resolveProjectPath: (explicit?: string) => string | null;
   getProjectEpoch: () => number;
@@ -43,7 +45,7 @@ export interface DeepInquiryReadingActionsHost {
 export function createDeepInquiryReadingActions(
   host: DeepInquiryReadingActionsHost,
 ): Pick<
-  DeepInquirySlice,
+  DeepInquiryStoreState,
   | 'diLoadReadingSessions'
   | 'diStartReading'
   | 'diOpenReadingSession'

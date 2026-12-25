@@ -12,9 +12,10 @@ import type {
   DeepReadingSessionSummary,
 } from '@closure/shared-contracts';
 import {
-  createDeepInquirySlice,
-  type DeepInquirySlice,
-} from '../src/shared/store/deepInquirySlice';
+  useDeepInquiryStore,
+  type DeepInquiryState as DeepInquirySlice,
+} from '../src/shared/store/deepInquiryStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 
 type TestStoreState = DeepInquirySlice & {
@@ -168,10 +169,9 @@ function createMockBridge(overrides: Partial<DeepInquiryDesktopApi> = {}): DeepI
 }
 
 function createTestStore(initialProjectPath: string | null = '/proj/A'): StoreApi<TestStoreState> {
-  return createStore<TestStoreState>()((set, get, api) => ({
+  return createDomainStoreProxy<TestStoreState>(useDeepInquiryStore, ['currentProject'], {
     currentProject: initialProjectPath ? { path: initialProjectPath } : null,
-    ...createDeepInquirySlice(set, get, api),
-  }));
+  });
 }
 
 async function flushMicrotasks(): Promise<void> {

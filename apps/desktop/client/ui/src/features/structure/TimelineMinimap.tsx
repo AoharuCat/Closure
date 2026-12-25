@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { SceneLine } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import type { CausalCardData } from './workbenchLayout';
 import { lineHueIndex } from './linePalette';
 import { nominalTimelineRegionWidth, TIMELINE_GEOMETRY } from './timelineGeometry';
@@ -170,7 +171,7 @@ export function TimelineMinimap({
   const [viewportBox, setViewportBox] = useState({ left: 0, width: 0 });
 
   // 08-26 批 1（AC5）：canvas zoom——IO 边界的屏↔自然换算因子（zoom=1 恒等）。
-  const canvasZoom = useAppStore((s) => s.canvasZoom);
+  const canvasZoom = useStructureStore((s) => s.canvasZoom);
 
   // 批 7：内容宽运行时实测（RO 跟随布局变化。jsdom 无 RO → measured 保持 0 →
   // 名义表兜底，断言确定性保持）。批 8（8.7）迁出 zoom 容器后不再是 canvas 后代

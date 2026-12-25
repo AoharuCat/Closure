@@ -47,6 +47,7 @@ import { PanelError, PanelLoading } from '../../shared/components/panel';
 import { registerCloseSaveParticipant } from '../../shared/hooks/closeSaveParticipants';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useCraftStore } from '../../shared/store/craftStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { normalizePath } from '../../shared/utils/paths';
@@ -121,16 +122,16 @@ export function CraftCardDetail({ cardId }: { cardId: string }) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
-  const rawCard = useAppStore((s) => s.craftCardDetail);
+  const rawCard = useCraftStore((s) => s.craftCardDetail);
   const card = rawCard !== null && rawCard.cardId === targetCardId ? rawCard : null;
-  const detailLoading = useAppStore((s) => s.craftCardDetailLoading);
-  const detailError = useAppStore((s) => s.craftCardDetailError);
-  const loadCraftCard = useAppStore((s) => s.loadCraftCard);
-  const clearCraftCard = useAppStore((s) => s.clearCraftCard);
-  const patchCraftCard = useAppStore((s) => s.patchCraftCard);
-  const deleteCraftCard = useAppStore((s) => s.deleteCraftCard);
-  const reviewCraftCard = useAppStore((s) => s.reviewCraftCard);
-  const terms = useAppStore((s) => s.craftTerms);
+  const detailLoading = useCraftStore((s) => s.craftCardDetailLoading);
+  const detailError = useCraftStore((s) => s.craftCardDetailError);
+  const loadCraftCard = useCraftStore((s) => s.loadCraftCard);
+  const clearCraftCard = useCraftStore((s) => s.clearCraftCard);
+  const patchCraftCard = useCraftStore((s) => s.patchCraftCard);
+  const deleteCraftCard = useCraftStore((s) => s.deleteCraftCard);
+  const reviewCraftCard = useCraftStore((s) => s.reviewCraftCard);
+  const terms = useCraftStore((s) => s.craftTerms);
   const openFile = useAppStore((s) => s.openFile);
   const showToast = useToastStore((s) => s.showToast);
 
@@ -175,12 +176,12 @@ export function CraftCardDetail({ cardId }: { cardId: string }) {
     nextId: string | null;
   }) => {
     if (!switched.switched) return;
-    const currentId = useAppStore.getState().craftCardDetailId;
+    const currentId = useCraftStore.getState().craftCardDetailId;
     if (currentId !== targetCardId) return;
     if (switched.nextId === null) {
-      useAppStore.getState().clearCraftCard();
+      useCraftStore.getState().clearCraftCard();
     } else {
-      void useAppStore.getState().loadCraftCard(switched.nextId, true);
+      void useCraftStore.getState().loadCraftCard(switched.nextId, true);
     }
   };
 
@@ -193,10 +194,10 @@ export function CraftCardDetail({ cardId }: { cardId: string }) {
     const prevStatus: CraftCardStatus = activeCard.status;
     savingRef.current += 1;
     let switchedDuringSave: { switched: boolean; nextId: string | null } = {
-      switched: !mountedRef.current && useAppStore.getState().craftCardDetailId !== targetCardId,
-      nextId: useAppStore.getState().craftCardDetailId,
+      switched: !mountedRef.current && useCraftStore.getState().craftCardDetailId !== targetCardId,
+      nextId: useCraftStore.getState().craftCardDetailId,
     };
-    const unsub = useAppStore.subscribe((s) => {
+    const unsub = useCraftStore.subscribe((s) => {
       if (s.craftCardDetailId !== targetCardId) {
         switchedDuringSave = { switched: true, nextId: s.craftCardDetailId };
       }
@@ -307,10 +308,10 @@ export function CraftCardDetail({ cardId }: { cardId: string }) {
   const runReview = async (input: CraftCardReviewInput, successKey: string) => {
     const scopedInput: CraftCardReviewInput = { ...input, cardId: targetCardId };
     let switchedDuringReview: { switched: boolean; nextId: string | null } = {
-      switched: !mountedRef.current && useAppStore.getState().craftCardDetailId !== targetCardId,
-      nextId: useAppStore.getState().craftCardDetailId,
+      switched: !mountedRef.current && useCraftStore.getState().craftCardDetailId !== targetCardId,
+      nextId: useCraftStore.getState().craftCardDetailId,
     };
-    const unsub = useAppStore.subscribe((s) => {
+    const unsub = useCraftStore.subscribe((s) => {
       if (s.craftCardDetailId !== targetCardId) {
         switchedDuringReview = { switched: true, nextId: s.craftCardDetailId };
       }

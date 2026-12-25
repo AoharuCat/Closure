@@ -18,6 +18,7 @@ import {
 } from '../../../../shared/components/fluent';
 import { visualStudioApi } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { buildDirectorCandidatePrompt, estimateVisualBatchAnlas } from './visualStudioWave6Helpers';
 import { formatVisualDirectorCandidateRationale } from './visualDirectorI18n';
@@ -99,13 +100,13 @@ export function VisualDirectorBoard({
   onLoadIntoComposerTab,
   t,
 }: VisualDirectorBoardProps) {
-  const policy = useAppStore((s) => s.visualDirectorPolicy);
-  const cadence = useAppStore((s) => s.visualDirectorCadence);
-  const plan = useAppStore((s) => s.visualDirectorPlan);
-  const loading = useAppStore((s) => s.visualDirectorLoading);
-  const error = useAppStore((s) => s.visualDirectorError);
-  const stylePacks = useAppStore((s) => s.visualStylePacks);
-  const visualAssets = useAppStore((s) => s.visualAssets);
+  const policy = useVisualStudioStore((s) => s.visualDirectorPolicy);
+  const cadence = useVisualStudioStore((s) => s.visualDirectorCadence);
+  const plan = useVisualStudioStore((s) => s.visualDirectorPlan);
+  const loading = useVisualStudioStore((s) => s.visualDirectorLoading);
+  const error = useVisualStudioStore((s) => s.visualDirectorError);
+  const stylePacks = useVisualStudioStore((s) => s.visualStylePacks);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets);
   const currentProject = useAppStore((s) => s.currentProject);
   const isReadOnly = isSandboxShowcaseMeta(currentProject);
   const novelChapters = useAppStore((s) => s.novelChapters);
@@ -123,12 +124,14 @@ export function VisualDirectorBoard({
     return EMPTY_ASSET_CARDS;
   });
 
-  const refreshVisualDirectorPlan = useAppStore((s) => s.refreshVisualDirectorPlan);
-  const runVisualDirectorAssessment = useAppStore((s) => s.runVisualDirectorAssessment);
-  const updateVisualDirectorPolicy = useAppStore((s) => s.updateVisualDirectorPolicy);
-  const updateVisualDirectorCadence = useAppStore((s) => s.updateVisualDirectorCadence);
-  const dismissVisualDirectorCandidate = useAppStore((s) => s.dismissVisualDirectorCandidate);
-  const refreshVisualOperationQueue = useAppStore((s) => s.refreshVisualOperationQueue);
+  const refreshVisualDirectorPlan = useVisualStudioStore((s) => s.refreshVisualDirectorPlan);
+  const runVisualDirectorAssessment = useVisualStudioStore((s) => s.runVisualDirectorAssessment);
+  const updateVisualDirectorPolicy = useVisualStudioStore((s) => s.updateVisualDirectorPolicy);
+  const updateVisualDirectorCadence = useVisualStudioStore((s) => s.updateVisualDirectorCadence);
+  const dismissVisualDirectorCandidate = useVisualStudioStore(
+    (s) => s.dismissVisualDirectorCandidate,
+  );
+  const refreshVisualOperationQueue = useVisualStudioStore((s) => s.refreshVisualOperationQueue);
 
   const [classFilter, setClassFilter] = useState<'all' | VisualAssetClass>('all');
   const [tierFilter, setTierFilter] = useState<'all' | 'S' | 'A' | 'B' | 'C'>('all');

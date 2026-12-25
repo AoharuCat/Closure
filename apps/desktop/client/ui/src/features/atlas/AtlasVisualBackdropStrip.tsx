@@ -12,6 +12,7 @@ import {
 import { useVisualHostHydration } from '../../shared/hooks/useVisualHostHydration';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
 import { studioMediaUrl } from '../editor/visualAssets/studio/studioMediaUrl';
 import { formatVisualDirectorCandidateRationale } from '../editor/visualAssets/studio/visualDirectorI18n';
 
@@ -191,21 +192,16 @@ export function AtlasVisualBackdropStrip({
 }: AtlasVisualBackdropStripProps) {
   const styles = useStyles();
   useVisualHostHydration({ projectId, projectPath });
-  const {
-    resolvedLocale,
-    visualAssets,
-    visualDirectorPlan,
-    visualDirectorPolicy,
-    dismissVisualDirectorCandidate,
-  } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      visualAssets: s.visualAssets,
-      visualDirectorPlan: s.visualDirectorPlan,
-      visualDirectorPolicy: s.visualDirectorPolicy,
-      dismissVisualDirectorCandidate: s.dismissVisualDirectorCandidate,
-    })),
-  );
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const { visualAssets, visualDirectorPlan, visualDirectorPolicy, dismissVisualDirectorCandidate } =
+    useVisualStudioStore(
+      useShallow((s) => ({
+        visualAssets: s.visualAssets,
+        visualDirectorPlan: s.visualDirectorPlan,
+        visualDirectorPolicy: s.visualDirectorPolicy,
+        dismissVisualDirectorCandidate: s.dismissVisualDirectorCandidate,
+      })),
+    );
 
   const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(() => new Set());
   const { t } = useI18n(resolvedLocale);

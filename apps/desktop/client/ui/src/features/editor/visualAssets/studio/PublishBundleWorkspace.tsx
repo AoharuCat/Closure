@@ -44,6 +44,7 @@ import {
 import { normalizeProjectPathForCompare } from '../../../../shared/store/projectRunBusy';
 import { normalizeRelativePathForCompare } from '../../../../shared/store/canonicalProjectPath';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { getAsyncShellBridge } from '../../../../shared/store/chapterDiskDerivation';
 import { readVisualAssetMetadataRecord } from './visualStudioWave6Helpers';
@@ -124,17 +125,19 @@ export function PublishBundleWorkspace({
 }: PublishBundleWorkspaceProps) {
   const currentProject = useAppStore((s) => s.currentProject);
   const isReadOnly = isSandboxShowcaseMeta(currentProject);
-  const visualAssets = useAppStore((s) => s.visualAssets);
-  const optionalTools = useAppStore((s) => s.visualOptionalTools);
-  const preflightReport = useAppStore((s) => s.visualExportPreflight);
-  const preflightLoading = useAppStore((s) => s.visualExportPreflightLoading);
-  const preflightError = useAppStore((s) => s.visualExportPreflightError);
-  const runVisualExportPreflight = useAppStore((s) => s.runVisualExportPreflight);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets);
+  const optionalTools = useVisualStudioStore((s) => s.visualOptionalTools);
+  const preflightReport = useVisualStudioStore((s) => s.visualExportPreflight);
+  const preflightLoading = useVisualStudioStore((s) => s.visualExportPreflightLoading);
+  const preflightError = useVisualStudioStore((s) => s.visualExportPreflightError);
+  const runVisualExportPreflight = useVisualStudioStore((s) => s.runVisualExportPreflight);
   const resolvedLocale = useAppStore((s) => s.resolvedLocale) ?? 'zh-CN';
   const novelChapters = useAppStore((s) => s.novelChapters);
   const creativeFields = useAppStore((s) => s.creativeFields);
   const sceneGraphCommitted = useAppStore((s) => s.sceneGraphCommitted);
-  const visualAuthoritativeAllowAdult = useAppStore((s) => s.visualAuthoritativeAllowAdult);
+  const visualAuthoritativeAllowAdult = useVisualStudioStore(
+    (s) => s.visualAuthoritativeAllowAdult,
+  );
   const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const projectOpenEpoch = useAppStore((s) => s.projectOpenEpoch);
 

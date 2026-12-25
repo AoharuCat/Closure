@@ -23,6 +23,7 @@ import {
 import { isWritingRulesPath, useToolEvents } from '../src/shared/hooks/useToolEvents';
 import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore, type ProjectMeta } from '../src/shared/store/appStore';
+import { useVisualStudioStore } from '../src/shared/store/visualStudioStore';
 import { normalizeProjectPathForCompare } from '../src/shared/store/projectRunBusy';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { useToastStore } from '../src/shared/store/toastStore';
@@ -201,21 +202,23 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = { visualStudio: bridge };
 
       useAppStore.setState({ currentProject: { ...PROJ_R18 }, projectOpenEpoch: 1 } as never);
-      await useAppStore.getState().refreshVisualProfileResources();
+      await useVisualStudioStore.getState().refreshVisualProfileResources();
 
       expect(bridge.dictionaryStats).toHaveBeenCalledWith({ projectPath: PROJ_R18.path });
-      expect(useAppStore.getState().visualDictionaryStats?.personalCodexAdultOnly).toBe(77);
-      expect(useAppStore.getState().visualCodexSources).toHaveLength(1);
-      expect(useAppStore.getState().visualCommunityPacks[0]?.installed).toBe(true);
+      expect(useVisualStudioStore.getState().visualDictionaryStats?.personalCodexAdultOnly).toBe(
+        77,
+      );
+      expect(useVisualStudioStore.getState().visualCodexSources).toHaveLength(1);
+      expect(useVisualStudioStore.getState().visualCommunityPacks[0]?.installed).toBe(true);
 
       // 切换至全龄 / 00000 示范书，runProjectResets 必须立即清空三项敏感状态
       runProjectResets();
 
-      expect(useAppStore.getState().visualDictionaryStats).toBeNull();
-      expect(useAppStore.getState().visualCodexSources).toEqual([]);
-      expect(useAppStore.getState().visualCommunityPacks).toEqual([]);
-      expect(useAppStore.getState().visualProfileLoading).toBe(false);
-      expect(useAppStore.getState().visualProfileError).toBeNull();
+      expect(useVisualStudioStore.getState().visualDictionaryStats).toBeNull();
+      expect(useVisualStudioStore.getState().visualCodexSources).toEqual([]);
+      expect(useVisualStudioStore.getState().visualCommunityPacks).toEqual([]);
+      expect(useVisualStudioStore.getState().visualProfileLoading).toBe(false);
+      expect(useVisualStudioStore.getState().visualProfileError).toBeNull();
     });
 
     it('丢弃切项目（runProjectResets / projectOpenEpoch 变更）后晚到的 R18 refreshVisualProfileResources 响应，以及同项目内慢响应', async () => {
@@ -231,8 +234,8 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = { visualStudio: bridge };
 
       useAppStore.setState({ currentProject: { ...PROJ_R18 }, projectOpenEpoch: 10 } as never);
-      const r18Flight = useAppStore.getState().refreshVisualProfileResources();
-      expect(useAppStore.getState().visualProfileLoading).toBe(true);
+      const r18Flight = useVisualStudioStore.getState().refreshVisualProfileResources();
+      expect(useVisualStudioStore.getState().visualProfileLoading).toBe(true);
 
       // 切到 00000 示范书
       useAppStore.setState({ currentProject: { ...PROJ_SANDBOX }, projectOpenEpoch: 11 } as never);
@@ -244,9 +247,9 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       slowR18Packs.resolve(R18_PACKS);
       await r18Flight;
 
-      expect(useAppStore.getState().visualDictionaryStats).toBeNull();
-      expect(useAppStore.getState().visualCodexSources).toEqual([]);
-      expect(useAppStore.getState().visualCommunityPacks).toEqual([]);
+      expect(useVisualStudioStore.getState().visualDictionaryStats).toBeNull();
+      expect(useVisualStudioStore.getState().visualCodexSources).toEqual([]);
+      expect(useVisualStudioStore.getState().visualCommunityPacks).toEqual([]);
 
       // 同项目并发两次刷新：第 1 次慢响应不得覆盖第 2 次新响应
       const firstStats = deferred<VisualDictionaryStats>();
@@ -258,16 +261,16 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       bridge.codexListSources = vi.fn(async () => ALL_AGES_CODEX_SOURCES);
       bridge.listCommunityPacks = vi.fn(async () => ALL_AGES_PACKS);
 
-      const flight1 = useAppStore.getState().refreshVisualProfileResources();
-      const flight2 = useAppStore.getState().refreshVisualProfileResources();
+      const flight1 = useVisualStudioStore.getState().refreshVisualProfileResources();
+      const flight2 = useVisualStudioStore.getState().refreshVisualProfileResources();
 
       secondStats.resolve(ALL_AGES_STATS);
       await flight2;
-      expect(useAppStore.getState().visualDictionaryStats?.personalCodexAdultOnly).toBe(0);
+      expect(useVisualStudioStore.getState().visualDictionaryStats?.personalCodexAdultOnly).toBe(0);
 
       firstStats.resolve(R18_STATS);
       await flight1;
-      expect(useAppStore.getState().visualDictionaryStats?.personalCodexAdultOnly).toBe(0);
+      expect(useVisualStudioStore.getState().visualDictionaryStats?.personalCodexAdultOnly).toBe(0);
     });
 
     it('仅 projectOpenEpoch 递增（同路径重开）时亦丢弃旧 refreshVisualProfileResources 响应', async () => {
@@ -280,7 +283,7 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = { visualStudio: bridge };
 
       useAppStore.setState({ currentProject: { ...PROJ_R18 }, projectOpenEpoch: 20 } as never);
-      const flight = useAppStore.getState().refreshVisualProfileResources();
+      const flight = useVisualStudioStore.getState().refreshVisualProfileResources();
 
       // 模拟同路径重开递增 projectOpenEpoch（即使尚未显式调用 runProjectResets）
       useAppStore.setState({ projectOpenEpoch: 21 } as never);
@@ -288,8 +291,8 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       staleStats.resolve(R18_STATS);
       await flight;
 
-      expect(useAppStore.getState().visualDictionaryStats).toBeNull();
-      expect(useAppStore.getState().visualCodexSources).toEqual([]);
+      expect(useVisualStudioStore.getState().visualDictionaryStats).toBeNull();
+      expect(useVisualStudioStore.getState().visualCodexSources).toEqual([]);
     });
   });
 
@@ -460,7 +463,6 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
         fs: { readFile: readFileSpy },
       };
 
-      // 1. 有过期缓存时仍优先拉取主进程 IPC 并回刷缓存与 store
       const resolved = await resolveExportWritingRules(PROJ_R18.path);
       expect(ipcReadSpy).toHaveBeenCalledTimes(1);
       expect(readFileSpy).not.toHaveBeenCalled();
@@ -474,7 +476,6 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
         ]?.bookDistributionProfile,
       ).toBe('public_serialized');
 
-      // 2. IPC 不可用时降级读内存缓存
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
         fs: { readFile: readFileSpy },
       };
@@ -482,7 +483,6 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       expect(readFileSpy).not.toHaveBeenCalled();
       expect(fallback?.bookDistributionProfile).toBe('public_serialized');
 
-      // 3. 在途 IPC 期间发生项目切换 -> 丢弃旧项目结果，返回 null 且不污染缓存
       const slowIpc = deferred<WritingRulesConfig>();
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
         setting: { loadWritingRules: vi.fn(() => slowIpc.promise) },
@@ -646,9 +646,11 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
         projectWritingRulesByPath: {},
       } as never);
 
-      // 同项目内并发两次加载：req1 慢（旧值 R18），req2 快（新值 public）
+      // 同项目内并发两次加载：req1 先发起挂起（慢请求 R18），req2 后发起并先返回（新值 public）
       const p1 = useAppStore.getState().loadProjectWritingRulesConfig(PROJ_R18.path);
+      await vi.waitFor(() => expect(ipcRead).toHaveBeenCalledTimes(1));
       const p2 = useAppStore.getState().loadProjectWritingRulesConfig(PROJ_R18.path);
+      await vi.waitFor(() => expect(ipcRead).toHaveBeenCalledTimes(2));
 
       fastNew.resolve(freshPub);
       await p2;
@@ -726,7 +728,6 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
           })),
         },
       };
-
       // ExportDialog 挂载后应由过期 adult_native_r18 更新为 dual_track_hybrid 护栏
       const { unmount } = render(
         createElement(
@@ -738,7 +739,6 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       expect(await screen.findByTestId('export-dual-track-guard')).toBeInTheDocument();
       expect(screen.queryByTestId('export-r18-native-badge')).toBeNull();
       unmount();
-
       // PublishBundleWorkspace 面对重新注入的过期缓存亦应读取主进程最新 dual_track_hybrid
       setCachedWritingRules(PROJ_R18.path, staleR18);
       render(

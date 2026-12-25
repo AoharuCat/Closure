@@ -5,6 +5,7 @@ import { Badge, Button, FluentIcon, ProgressBar } from '../../shared/components/
 import { AlertBanner, InlineNotice, StatusIndicator } from '../../shared/components/feedback';
 import { SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
   resolveChainNodeOrder,
@@ -69,24 +70,20 @@ export function ChainRunCard({
   onContinueFromCheckpoint,
   onAbortChain,
 }: Props) {
-  const {
-    resolvedLocale,
-    modelConfigForCard,
-    activeSessionId,
-    reviewContinue,
-    reviewAbort,
-    resumeBusy,
-    resumeError,
-  } = useAppStore(
+  const { resolvedLocale, modelConfigForCard, activeSessionId } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      // 09-12 子2：模型切换行的显示名查表源。
+      modelConfigForCard: s.modelConfig as
+        | import('@closure/shared-contracts').ModelConfig
+        | undefined,
+      activeSessionId: s.agentSessionId ?? undefined,
+    })),
+  );
+  const { reviewContinue, reviewAbort, resumeBusy, resumeError } = useChapterReviewStore(
     useShallow((s) => {
-      const targetSid = sessionId ?? s.agentSessionId ?? run.sessionId ?? undefined;
+      const targetSid = sessionId ?? activeSessionId ?? run.sessionId ?? undefined;
       return {
-        resolvedLocale: s.resolvedLocale,
-        // 09-12 子2：模型切换行的显示名查表源。
-        modelConfigForCard: s.modelConfig as
-          | import('@closure/shared-contracts').ModelConfig
-          | undefined,
-        activeSessionId: s.agentSessionId ?? undefined,
         reviewContinue: s.reviewContinue,
         reviewAbort: s.reviewAbort,
         resumeBusy: Boolean(targetSid && s.reviewResumingBySession?.[targetSid]),
