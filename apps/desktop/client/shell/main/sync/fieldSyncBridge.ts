@@ -9,12 +9,12 @@ import {
   scenePlanSourceBasisSchema,
   type SceneGraph,
   type SourceRef,
-} from '@closure/shared-contracts';
-import type { CreativeFieldKey, WorkflowSyncEvent } from '@closure/shared-contracts';
-import {
+  type CreativeFieldKey,
+  type WorkflowSyncEvent,
   createSyncEvent,
   markStaleFields,
   projectDocumentSchema,
+  requireProjectDocumentLenient,
   rippleDocumentWitness,
   changedRippleCardIds,
   assetCardsSchema,
@@ -182,7 +182,7 @@ function readPlanBasis(projectPath: string, expectedSource: SourceRef) {
     docInput = assembled.assembled;
     compositeSha256 = assembled.compositeSha256;
   }
-  const project = projectDocumentSchema.parse(docInput);
+  const project = requireProjectDocumentLenient(docInput, 'readPlanBasis');
   const hashMatches =
     expected.contentHash === rootSha256 ||
     (compositeSha256 !== null && expected.contentHash === compositeSha256);
@@ -463,7 +463,7 @@ function prepareFieldEdit(
 
   bumpProjectMetaVersion(next);
 
-  const validated = projectDocumentSchema.parse(next);
+  const validated = requireProjectDocumentLenient(next, 'prepareFieldEdit');
   for (const meta of Object.values(validated.field_metadata ?? {}))
     if (meta) delete meta.diagnosticBasis;
   const changedCount =
@@ -536,7 +536,7 @@ export function toggleFieldLock(
   const currentMeta = next.field_metadata[field] ?? defaultFieldMeta();
   next.field_metadata[field] = { ...currentMeta, locked: !currentMeta.locked };
   bumpProjectMetaVersion(next);
-  const validated = projectDocumentSchema.parse(next);
+  const validated = requireProjectDocumentLenient(next, 'toggleFieldLock');
   saveProject(projectPath, validated);
   return quarantined;
 }

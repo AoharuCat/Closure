@@ -73,11 +73,3 @@ export {
   type TavernParamSource,
   type TavernTargetProtocol,
 } from './paramAdapter';
-
-export {
-  DEFAULT_WIDGET_TAGS,
-  stripWidgets,
-  type ExtractedWidget,
-  type WidgetStripOptions,
-  type WidgetStripResult,
-} from './widgetStripper';

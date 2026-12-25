@@ -33,7 +33,6 @@ import {
 } from '../../../bootstrap/linuxShellEnv';
 import { activeChildGroups } from '../../../platform/activeChildGroups';
 import { getHydratedPosixPath } from '../../../platform/macosShellPath';
-import type { CodexOriginalImageEcho } from './originalImages';
 import { codexLoginRejection } from './loginProtocol';
 
 export interface CodexCommand {
@@ -326,7 +325,6 @@ export class CodexStdioConnection implements CodexRpcConnection {
   private exited = false;
   private closing?: Promise<void>;
   private readonly closed: Promise<void>;
-  private originalImageEcho?: CodexOriginalImageEcho;
   private readonly untrackChildGroup: () => void;
   /** Main-only source fact, never renderer/native history. */
   protocolIdentity?: string;
@@ -378,17 +376,6 @@ export class CodexStdioConnection implements CodexRpcConnection {
   get pid(): number | undefined {
     return this.child.pid;
   }
-  /** Main-owned, one-epoch echo proof; never a renderer-configurable frame cap. */
-  expectOriginalImageEcho(echo: CodexOriginalImageEcho | undefined): void {
-    if (this.failure || this.closing || this.exited)
-      throw this.failure ?? new CodexCliError('codex-stdin-closed');
-    this.revokeOriginalImageEcho();
-    this.originalImageEcho = echo;
-  }
-  revokeOriginalImageEcho(): void {
-    this.originalImageEcho?.revoke();
-    this.originalImageEcho = undefined;
-  }
   async waitForExit(signal: AbortSignal): Promise<void> {
     if (signal.aborted) throw signal.reason;
     let stop!: () => void;
@@ -419,7 +406,6 @@ export class CodexStdioConnection implements CodexRpcConnection {
   ): Promise<unknown> {
     if (this.failure) throw this.failure;
     if (signal?.aborted) throw new DOMException('Codex request aborted', 'AbortError');
-    if (method === 'turn/interrupt' || method === 'thread/start') this.revokeOriginalImageEcho();
     const id = `closure:${++this.sequence}`;
     const startedAt = Date.now();
     const timeoutMs =
@@ -429,7 +415,6 @@ export class CodexStdioConnection implements CodexRpcConnection {
         : CODEX_RPC_TIMEOUT_MS);
     const result = new Promise<unknown>((resolve, reject) => {
       const cancel = () => {
-        this.revokeOriginalImageEcho();
         this.expiredIds.add(id);
         this.pending.get(id)?.cleanup();
         this.pending.delete(id);
@@ -444,7 +429,6 @@ export class CodexStdioConnection implements CodexRpcConnection {
         );
       };
       const timer = setTimeout(() => {
-        this.revokeOriginalImageEcho();
         this.expiredIds.add(id);
         this.pending.get(id)?.cleanup();
         this.pending.delete(id);
@@ -495,17 +479,12 @@ export class CodexStdioConnection implements CodexRpcConnection {
       for (;;) {
         const newline = this.buffer.indexOf(10);
         const size = newline < 0 ? this.buffer.length : newline;
-        if (size > (this.originalImageEcho?.maxFrameBytes ?? 8 * 1024 * 1024))
-          throw new CodexCliError('codex-protocol-frame-too-large');
+        if (size > 8 * 1024 * 1024) throw new CodexCliError('codex-protocol-frame-too-large');
         if (newline < 0) return;
         const line = this.buffer.subarray(0, newline).toString('utf8').replace(/\r$/, '');
         this.buffer = this.buffer.subarray(newline + 1);
         if (!line.trim()) continue;
         const frame = parseRpcMessage(line);
-        if (size > 8 * 1024 * 1024 && !this.originalImageEcho?.accept(frame, size))
-          throw new CodexCliError('codex-protocol-frame-too-large');
-        this.originalImageEcho?.observe(frame);
-        if ('method' in frame && frame.method === 'turn/completed') this.revokeOriginalImageEcho();
         if ('id' in frame && !('method' in frame)) {
           const pending = this.pending.get(frame.id);
           if (!pending) {
@@ -540,7 +519,6 @@ export class CodexStdioConnection implements CodexRpcConnection {
   }
   private fail(error: Error): void {
     if (this.failure) return;
-    this.revokeOriginalImageEcho();
     this.failure = error;
     for (const pending of this.pending.values()) {
       pending.cleanup();
@@ -554,7 +532,6 @@ export class CodexStdioConnection implements CodexRpcConnection {
     return this.closing;
   }
   private async closeOwned(): Promise<void> {
-    this.revokeOriginalImageEcho();
     const alive = () =>
       !this.exited && this.child.exitCode === null && this.child.signalCode === null;
     if (!alive()) {

@@ -1,4 +1,4 @@
-import { projectDocumentSchema } from '@closure/shared-contracts';
+import { requireProjectDocumentLenient } from '@closure/shared-contracts';
 import { OVERVIEW_META_KEYS } from '../../runtime/researchAuthor/authorApplicationState';
 import {
   nativeFormalProjectMutation,
@@ -38,7 +38,10 @@ export const overviewUpdateHandler: ToolHandler = async (ctx) => {
     'overview_update',
     [{ domain: 'field', id: 'overview' }],
     async (writer) => {
-      const next = projectDocumentSchema.parse(structuredClone(writer.before.doc));
+      const next = requireProjectDocumentLenient(
+        structuredClone(writer.before.doc),
+        'overviewUpdateHandler',
+      );
       if (
         Object.entries(data).every(
           ([key, value]) => (next.meta as unknown as Record<string, unknown>)[key] === value,

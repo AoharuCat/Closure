@@ -25,6 +25,7 @@ import {
   isToolAllowedInShadowBranch,
   nativeReadContextSchema,
   projectDocumentSchema,
+  requireProjectDocumentLenient,
   screenwritingBlueprintCommitInputSchema,
   storyDecisionsUpdateRequestSchema,
   writeWorldStateRequestSchema,
@@ -910,7 +911,10 @@ async function handleShadowFormalProjectTool(
           '无法读取影子项目 project.yaml。',
           'project-doc-unavailable',
         );
-      const next = projectDocumentSchema.parse(structuredClone(current));
+      const next = requireProjectDocumentLenient(
+        structuredClone(current),
+        'handleShadowFormalProjectTool',
+      );
       Object.assign(next.meta, data);
       next.meta.version = (next.meta.version ?? 0) + 1;
       next.meta.updated_at = new Date().toISOString();

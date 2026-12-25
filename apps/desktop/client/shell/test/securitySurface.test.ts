@@ -4,6 +4,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { ipcRenderer } from 'electron';
+import { assertChannelRegistryManifestPurity } from './helpers/channelRegistryGuard';
 import {
   MANUSCRIPT_EXPORT_CHANNELS,
   SOURCE_LIFECYCLE_UI_CHANNELS,
@@ -446,10 +447,8 @@ describe('preload security surface', () => {
     const customBindingsPath = resolve(here, '../preload/customBindings.ts');
     const registryPath = resolve(repoRoot, 'packages/shared-contracts/src/ipc/channelRegistry.ts');
 
-    // Guard 1: channelRegistry.ts MUST stay zero-dependency / Zod-free for sandboxed preload.
-    const registrySrc = readFileSync(registryPath, 'utf8');
-    expect(registrySrc).not.toMatch(/^\s*(import|export)\s+(?!type\b)[\s\S]*?\bfrom\s+['"]/m);
-    expect(registrySrc).not.toMatch(/^\s*import\s+['"]/m);
+    // Guard 1: channelRegistry.ts & manifests/*.manifest.ts stay zero-external-dep / Zod-free leaves.
+    assertChannelRegistryManifestPurity(repoRoot, registryPath);
 
     // Guard 2: preload/customBindings.ts may ONLY use static string literal channels declared in channelRegistry.
     const customSrc = readFileSync(customBindingsPath, 'utf8');

@@ -66,17 +66,10 @@ import { getLogger } from '../logger';
  * vector (#body full text + #identity name+type+summary, design §1.3).
  */
 
-/**
- * Read the current `closure_craft_vec` embedding dimension from the live schema
- * (mirror of `getCurrentVecDim` for the craft table). null when the table is
- * absent (vec extension not loaded, or not yet created).
- *
- * E10.2b Wave 2: implementation moved to the `craftVecDim.ts` leaf (breaks the
- * indexer ↔ card-repository cycle — see that file). Re-exported here so the
- * existing import points (materialIndexer / retrieval side) stay untouched.
- */
-
-export { getCurrentCraftVecDim } from './craftVecDim';
+/** Compatibility diagnostic; dimension is an explicit recipe property, never a readiness witness. */
+export function getCurrentCraftVecDim(_db?: unknown): number | null {
+  return vectorIntegrationDescriptor()?.dimension ?? null;
+}
 
 /**
  * Dependency-injection seam (mirrors closureIndexer.ReindexDeps). Tests pass

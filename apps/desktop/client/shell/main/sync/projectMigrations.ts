@@ -1,5 +1,9 @@
 import type { z } from 'zod';
-import { projectDocumentSchema, type CreativeFieldKey } from '@closure/shared-contracts';
+import {
+  requireProjectDocumentLenient,
+  type CreativeFieldKey,
+  type projectDocumentSchema,
+} from '@closure/shared-contracts';
 import { normalizePromiseProjectInput } from '@closure/shared-contracts/server';
 
 export type ProjectDocument = z.infer<typeof projectDocumentSchema>;
@@ -39,20 +43,23 @@ export function createEmptyProjectDocument(
   extraMeta: Record<string, string> = {},
 ): ProjectDocument {
   const now = new Date().toISOString();
-  return projectDocumentSchema.parse({
-    meta: {
-      id: crypto.randomUUID(),
-      name,
-      type,
-      version: 1,
-      created_at: now,
-      updated_at: now,
-      ...extraMeta,
+  return requireProjectDocumentLenient(
+    {
+      meta: {
+        id: crypto.randomUUID(),
+        name,
+        type,
+        version: 1,
+        created_at: now,
+        updated_at: now,
+        ...extraMeta,
+      },
+      storyboard: {
+        shots: [],
+      },
     },
-    storyboard: {
-      shots: [],
-    },
-  });
+    'createEmptyProjectDocument',
+  );
 }
 
 export function normalizeMetaTimestamp(value: unknown): unknown {

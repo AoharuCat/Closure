@@ -8,7 +8,7 @@ import {
   foldPathForDenyOrKey,
   normalizeUnicodePath,
   parseChapterFrontmatterOrder,
-  projectDocumentSchema,
+  requireProjectDocumentLenient,
   sortChapterOrderingEntries,
   sourceProjectIdentitySchema,
   type SourceRef,
@@ -385,13 +385,13 @@ async function captureOnce(
     identities,
     'project-read-failed',
   );
-  let doc: ReturnType<typeof projectDocumentSchema.parse>;
+  let doc: ReturnType<typeof requireProjectDocumentLenient>;
   try {
     if (!isUtf8(documentFile.bytes)) throw new Error('project.yaml is not UTF-8');
     // YAML 1.2 Core schema keeps ISO timestamps as strings while supporting standard unquoted YAML keys/values.
     const raw: unknown = yaml.parse(documentFile.bytes.toString('utf8').replace(/^\uFEFF/, ''));
     checkRawManuscriptBounds(raw, limits);
-    doc = projectDocumentSchema.parse(raw);
+    doc = requireProjectDocumentLenient(raw, 'manuscriptExportSnapshot');
   } catch (error) {
     if (error instanceof ManuscriptExportSnapshotError) throw error;
     return fail(

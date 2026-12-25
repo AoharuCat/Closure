@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Static preload inspection owns no DB; teardown must not initialize one.
 vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { IPC_CHANNEL_POLICY_MAP } from '@closure/shared-contracts/ipc/channelRegistry';
 
 // ── dogfood R2 #99：preload sandbox 值导入闭包静态守卫 ──
 //
@@ -115,12 +116,30 @@ describe('preload sandbox 值导入闭包（dogfood R2 #99 守卫）', () => {
     ).toEqual([]);
   });
 
-  it('preload 值导入仍接单源 channelRegistry（零依赖叶子路径，不含 Zod）', () => {
+  it('preload 值导入仍接单源 channelRegistry（零外部依赖叶子图，仅允许 manifests/*.manifest）', () => {
     const source = readFileSync(PRELOAD_ENTRY, 'utf-8');
     expect(source).toContain('@closure/shared-contracts/ipc/channelRegistry');
     const registry = join(WORKSPACE_SRC['@closure/shared-contracts']!, 'ipc', 'channelRegistry.ts');
     const registrySource = readFileSync(registry, 'utf-8');
-    expect(parseImports(registrySource).filter((imp) => !imp.typeOnly)).toEqual([]);
+    const runtimeImports = parseImports(registrySource).filter((imp) => !imp.typeOnly);
+    expect(runtimeImports.length).toBeGreaterThanOrEqual(10);
+    expect(
+      runtimeImports.filter(
+        (imp) => !/^\.\/manifests\/[A-Za-z0-9_-]+\.manifest$/.test(imp.specifier),
+      ),
+    ).toEqual([]);
+    const manifestsDir = join(WORKSPACE_SRC['@closure/shared-contracts']!, 'ipc', 'manifests');
+    const manifestFiles = readdirSync(manifestsDir)
+      .filter((f) => f.endsWith('.manifest.ts'))
+      .sort();
+    expect(manifestFiles.length).toBeGreaterThanOrEqual(10);
+    for (const mf of manifestFiles) {
+      const mSource = readFileSync(join(manifestsDir, mf), 'utf-8');
+      expect(
+        parseImports(mSource).filter((imp) => !imp.typeOnly),
+        `${mf} must have 0 non-type-only imports`,
+      ).toEqual([]);
+    }
   });
 
   it('channels 叶子保持零依赖（任何人给它加 import 都会炸守卫，此测试给出可读锚点）', () => {
@@ -130,11 +149,9 @@ describe('preload sandbox 值导入闭包（dogfood R2 #99 守卫）', () => {
   });
 
   it('atlasEcosystem 预加载接口在 channelRegistry 仅使用固定字符串通道且零运行时值导入泄漏', () => {
-    const registry = join(WORKSPACE_SRC['@closure/shared-contracts']!, 'ipc', 'channelRegistry.ts');
-    const source = readFileSync(registry, 'utf-8');
-    expect(source).toContain('atlas-ecosystem:snapshot');
-    expect(source).toContain('atlas-ecosystem:bootstrap');
-    expect(source).toContain('atlas-ecosystem:continuity-issues');
-    expect(source).toContain('atlas-ecosystem:adopt-base-image');
+    expect(IPC_CHANNEL_POLICY_MAP.has('atlas-ecosystem:snapshot')).toBe(true);
+    expect(IPC_CHANNEL_POLICY_MAP.has('atlas-ecosystem:bootstrap')).toBe(true);
+    expect(IPC_CHANNEL_POLICY_MAP.has('atlas-ecosystem:continuity-issues')).toBe(true);
+    expect(IPC_CHANNEL_POLICY_MAP.has('atlas-ecosystem:adopt-base-image')).toBe(true);
   });
 });

@@ -14,6 +14,7 @@ import {
   getDesktopLogStatus,
   flushDesktopLogs,
   readRecentSafeLogRecords,
+  subscribeDesktopLogErrors,
 } from '../logger';
 import {
   allowReadableStaticRoot,
@@ -306,26 +307,26 @@ export function startObservability(
     }
   });
   let logFailure: string | undefined;
-  const timer = setInterval(() => {
-    const status = getDesktopLogStatus();
-    if (status?.lastError && status.lastError.at !== logFailure) {
-      logFailure = status.lastError.at;
-      service.capture({
-        code: 'log_write_failed',
-        source: 'storage',
-        severity: 'warning',
-        outcome: 'unknown',
-        failureKind: 'storage',
-      });
-    }
+  const captureLogFailure = (at: string) => {
+    if (at === logFailure) return;
+    logFailure = at;
+    service.capture({
+      code: 'log_write_failed',
+      source: 'storage',
+      severity: 'warning',
+      outcome: 'unknown',
+      failureKind: 'storage',
+    });
     void flushDesktopLogs();
     void service
       .pump()
       .catch(() =>
         getLogger().warn({ code: 'observability-pump-failed' }, 'diagnostic sender unavailable'),
       );
-  }, 30_000);
-  timer.unref();
+  };
+  const initialLogError = getDesktopLogStatus()?.lastError;
+  if (initialLogError) captureLogFailure(initialLogError.at);
+  const offLogErrors = subscribeDesktopLogErrors((err) => captureLogFailure(err.at));
   void service
     .pump()
     .catch(() =>
@@ -335,7 +336,7 @@ export function startObservability(
       ),
     );
   stop = () => {
-    clearInterval(timer);
+    offLogErrors();
     service.dispose();
     offChanged();
     offBusiness();

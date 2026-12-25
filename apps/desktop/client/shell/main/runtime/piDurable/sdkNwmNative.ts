@@ -4,7 +4,7 @@ import { publishedVectorIntegrationOwner } from '../../db/vectorIntegration';
 import type { SdkNwmProject } from '../../graphRag/application';
 import type { createSdkNwmHostCallbacks as CreateSdkNwmHostCallbacksFn } from '../../graphRag/hostCallbacks';
 import { getPiDurableHostPorts } from '../../core/piDurableHostPorts';
-import type { SdkNwmOperationAuthority } from '../../graphRag/runtime';
+import type { SdkNwmOperationAuthority } from '../../graphRag/embeddedSqliteRuntime';
 import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import {
   withNativeRemoteEmbeddingAdmission,

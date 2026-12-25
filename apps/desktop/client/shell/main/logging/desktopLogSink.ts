@@ -13,6 +13,8 @@ export interface DesktopLogSinkOptions {
   maxAgeDays?: number;
   maxPendingBytes?: number;
   now?: () => Date;
+  /** Optional push callback invoked whenever a log I/O failure is recorded. */
+  onError?: (error: NonNullable<DesktopLogSinkStatus['lastError']>) => void;
 }
 
 export interface DesktopLogSinkStatus {
@@ -89,6 +91,11 @@ export function createDesktopLogSink(options: DesktopLogSinkOptions) {
       code: typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? code : 'LOG_IO_ERROR',
       at: at.toISOString(),
     };
+    try {
+      options.onError?.({ ...state.lastError });
+    } catch {
+      // Never allow observer callbacks to destabilize log writing.
+    }
   }
 
   async function ensureDirectory(): Promise<void> {

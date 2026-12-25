@@ -11,8 +11,8 @@ import type {
 } from '@closure/shared-contracts';
 import type { VectorIntegrationOwner } from '../main/db/vectorIntegration';
 import type { SdkNwmGenerations } from '../main/graphRag/generation';
-import type { SdkNwmOperationAuthority, SdkNwmRuntimeOptions } from '../main/graphRag/runtime';
 import { SdkNwmApplication, type SdkNwmApplicationOptions } from '../main/graphRag/application';
+import type { SdkNwmOperationAuthority } from '../main/graphRag/embeddedSqliteRuntime';
 import {
   _resetSdkNwmBackgroundRefreshStateForTests,
   _setSdkNwmPostWriteDebounceMsForTests,
@@ -104,7 +104,7 @@ function fixture() {
   let nextStartup: Promise<void> | undefined;
   const events: string[] = [];
   const runtimes: Array<{
-    options: SdkNwmRuntimeOptions;
+    options: import('../main/graphRag/embeddedSqliteRuntime').EmbeddedSqliteGraphRuntimeOptions;
     status: SdkNwmRuntimeStatus;
     start: ReturnType<typeof vi.fn>;
     execute: ReturnType<typeof vi.fn>;

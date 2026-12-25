@@ -2,7 +2,7 @@ import {
   attachmentItemSchema,
   observationEnvironmentSchema,
   safeLogPackageSchema,
-} from '../../../packages/shared-contracts/src/contracts/observability';
+} from '@closure/shared-contracts/contracts/observability';
 import { fail } from './platform';
 
 export function validateFileDeclaration(kind: string, mime: string, size: number): void {

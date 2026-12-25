@@ -9,6 +9,7 @@
  */
 
 export * from './ipc/channelRegistry';
+export * from './contracts/project-parse';
 export * from './contracts/safe-delete';
 export * from './utils/novelAiStealthPng';
 export * from './contracts/durableRuntime';
