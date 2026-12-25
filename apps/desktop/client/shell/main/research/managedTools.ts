@@ -35,9 +35,9 @@ import {
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
 import {
-  ensureLinuxShellEnvHydrated,
   getLinuxStaticUserBinDirs,
-} from '../bootstrap/linuxShellEnv.js';
+  hydrateLinuxProcessPath as ensureLinuxShellEnvHydrated,
+} from '../platform/adapter/linux/shellEnv';
 import { getLogger } from '../logger';
 import {
   copyStagedSharedLibrariesWithMode,
@@ -50,9 +50,10 @@ import {
   getMacosWhisperModelDirs,
   resolveManagedToolProbeTimeoutMs,
   runManagedChildExecAsync,
-} from '../platform/macosQuarantine';
+} from '../platform/adapter/darwin/quarantineTools';
+import { DARWIN_BROWSER_APP_SPECS as MACOS_BROWSER_APP_SPECS } from '../platform/adapter/darwin/shellAndProxy';
+import { queryWindowsInstalledBrowsers } from '../platform/adapter/win32/proxyAndReg';
 import { discoverLinuxSystemBrowsers } from './browser/linuxBrowserSupport';
-import { MACOS_BROWSER_APP_SPECS } from './browser/macosProcess';
 import {
   MANAGED_TOOL_SET_PATH_REQUIRES_PICKER_ERROR,
   assertRawManagedToolPathValid,
@@ -1199,22 +1200,6 @@ function defaultRegQuery(_regKey: string): string | null {
   return null;
 }
 
-async function defaultRegQueryAsync(regKey: string): Promise<string | null> {
-  if (process.platform !== 'win32') return null;
-  const sysRoot = process.env.SystemRoot ?? 'C:\\Windows';
-  const regExe = path.join(sysRoot, 'System32', 'reg.exe');
-  try {
-    const { stdout } = await execFileAsync(regExe, ['query', regKey, '/ve'], {
-      windowsHide: true,
-      timeout: 2_000,
-      encoding: 'utf8',
-    });
-    return stdout ?? null;
-  } catch {
-    return null;
-  }
-}
-
 async function refreshRegistryBrowserCacheAsync(
   deps: ManagedToolsDeps,
   force = false,
@@ -1225,8 +1210,15 @@ async function refreshRegistryBrowserCacheAsync(
   if (!force && registryBrowserCache && now - registryBrowserCache.at < MANAGED_TOOLS_SWR_TTL_MS) {
     return;
   }
-  const queryAsync =
-    deps.regQueryAsyncFn ?? (depsOverrideForTest ? async () => null : defaultRegQueryAsync);
+  if (!deps.regQueryAsyncFn && !depsOverrideForTest) {
+    const entries = await queryWindowsInstalledBrowsers({ env: deps.env });
+    registryBrowserCache = {
+      at: (deps.nowFn ?? Date.now)(),
+      entries: entries.map((e) => ({ backend: e.backend, path: e.path, label: e.label })),
+    };
+    return;
+  }
+  const queryAsync = deps.regQueryAsyncFn ?? (async () => null);
   const regSpecs: Array<{ backend: 'chrome' | 'edge' | 'brave'; exe: string; label: string }> = [
     { backend: 'chrome', exe: 'chrome.exe', label: 'Google Chrome' },
     { backend: 'edge', exe: 'msedge.exe', label: 'Microsoft Edge' },
@@ -1715,7 +1707,6 @@ async function defaultVerifyExec(
       executable,
       err,
       path.basename(executable),
-      { platform },
     );
   }
 }

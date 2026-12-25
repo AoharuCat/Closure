@@ -5,8 +5,8 @@ import { resolveModelInfo, type RemoteModel } from '@closure/shared-contracts';
 import {
   getLinuxStaticUserBinDirs,
   mergeLinuxPathWithUserBins,
-} from '../../bootstrap/linuxShellEnv';
-import { getHydratedPosixPath } from '../../platform/macosShellPath';
+} from '../../platform/adapter/linux/shellEnv';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../../platform/adapter/darwin/shellPath';
 import { resolvePrivateProfileHostHome } from './antigravityHostHome';
 
 const binaryNames = (platform: NodeJS.Platform): readonly string[] =>

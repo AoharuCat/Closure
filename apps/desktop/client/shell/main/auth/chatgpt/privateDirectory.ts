@@ -1,8 +1,13 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertWithinProject } from '../../core/pathGuard';
+import {
+  WIN32_PRIVATE_ACL_TIMEOUT_MS,
+  runWin32PrivateRootCreate,
+  runWin32TrustedAclCheck,
+  type Win32PrivateAclExecResult,
+} from '../../platform/adapter/win32/privateAcl';
 
 export type PrivateAuthGuardStage =
   | 'root-parent'
@@ -130,55 +135,7 @@ export async function isLinkFreeSamePath(target: string): Promise<boolean> {
 }
 
 // Cold Windows PowerShell startup/module load is included; caller signal can cancel earlier.
-export const PRIVATE_AUTH_HELPER_TIMEOUT_MS = 45_000;
-const MAX_CONCURRENT_POWERSHELL_HELPERS = 2;
-let activePowerShellHelpers = 0;
-const powerShellWaiters: Array<() => void> = [];
-
-function acquirePowerShellHelperSlot(
-  stage: PrivateAuthGuardStage,
-  signal?: AbortSignal,
-): (() => void) | Promise<() => void> {
-  assertPrivateAuthActive(signal, stage);
-  let released = false;
-  const release = () => {
-    if (released) return;
-    released = true;
-    activePowerShellHelpers = Math.max(0, activePowerShellHelpers - 1);
-    powerShellWaiters.shift()?.();
-  };
-  if (activePowerShellHelpers < MAX_CONCURRENT_POWERSHELL_HELPERS) {
-    activePowerShellHelpers++;
-    return release;
-  }
-  return new Promise((resolve, reject) => {
-    const grant = () => {
-      signal?.removeEventListener('abort', onAbort);
-      if (signal?.aborted) {
-        powerShellWaiters.shift()?.();
-        try {
-          assertPrivateAuthActive(signal, stage);
-        } catch (err) {
-          reject(err);
-          return;
-        }
-      }
-      activePowerShellHelpers++;
-      resolve(release);
-    };
-    const onAbort = () => {
-      const idx = powerShellWaiters.indexOf(grant);
-      if (idx >= 0) powerShellWaiters.splice(idx, 1);
-      try {
-        assertPrivateAuthActive(signal, stage);
-      } catch (err) {
-        reject(err);
-      }
-    };
-    signal?.addEventListener('abort', onAbort, { once: true });
-    powerShellWaiters.push(grant);
-  });
-}
+export const PRIVATE_AUTH_HELPER_TIMEOUT_MS = WIN32_PRIVATE_ACL_TIMEOUT_MS;
 
 const abortReason = (signal: AbortSignal): 'helper-cancelled' | 'helper-deadline' =>
   signal.reason instanceof DOMException &&
@@ -199,96 +156,14 @@ export function assertPrivateAuthActive(
   }
 }
 
-async function runHelperCommand(
-  executable: string,
-  args: string[],
-  stage: PrivateAuthGuardStage,
-  signal?: AbortSignal,
-): Promise<{ output: string; elapsedMs: number }> {
-  const startedAt = Date.now();
-  const elapsed = () => Math.max(0, Date.now() - startedAt);
-  const failure = (reason: PrivateAuthGuardReason, timedOut = false) =>
-    new PrivateAuthGuardError(
-      'codex-authentication-acl-unverified',
-      makePrivateAuthGuardDiagnostic(stage, reason, {
-        elapsedMs: elapsed(),
-        timeoutMs: PRIVATE_AUTH_HELPER_TIMEOUT_MS,
-        timedOut,
-      }),
-    );
-  assertPrivateAuthActive(signal, stage);
-  const env = { ...process.env };
-  const isPowerShell = path.basename(executable).toLowerCase() === 'powershell.exe';
-  if (isPowerShell) {
-    const modules = path.join(
-      process.env.SystemRoot ?? 'C:/Windows',
-      'System32',
-      'WindowsPowerShell',
-      'v1.0',
-      'Modules',
-    );
-    try {
-      const stat = await lstat(modules);
-      if (!stat.isDirectory() || stat.isSymbolicLink()) throw failure('module-path');
-    } catch {
-      throw failure('module-path');
-    }
-    // Windows env keys are case-insensitive, but the copied JS object is not.
-    for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
-    env.PSModulePath = modules;
-  }
-  const slotOrPromise = isPowerShell ? acquirePowerShellHelperSlot(stage, signal) : undefined;
-  const releaseSlot =
-    typeof slotOrPromise === 'function'
-      ? slotOrPromise
-      : slotOrPromise
-        ? await slotOrPromise
-        : undefined;
-  try {
-    assertPrivateAuthActive(signal, stage);
-  } catch (err) {
-    releaseSlot?.();
-    throw err;
-  }
-  return new Promise((resolve, reject) =>
-    execFile(
-      executable,
-      args,
-      {
-        env,
-        signal,
-        windowsHide: true,
-        timeout: PRIVATE_AUTH_HELPER_TIMEOUT_MS,
-        maxBuffer: 64 * 1024,
-      },
-      (error, stdout) => {
-        releaseSlot?.();
-        if (signal?.aborted) {
-          const reason = abortReason(signal);
-          reject(failure(reason, reason === 'helper-deadline'));
-          return;
-        }
-        if (!error) {
-          resolve({ output: stdout, elapsedMs: elapsed() });
-          return;
-        }
-        const outputLimit = error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
-        const timedOut =
-          !outputLimit && error.killed === true && elapsed() >= PRIVATE_AUTH_HELPER_TIMEOUT_MS;
-        reject(
-          failure(
-            outputLimit
-              ? 'helper-output-limit'
-              : timedOut
-                ? 'helper-timeout'
-                : ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(error.code))
-                  ? 'helper-start'
-                  : 'helper-exit',
-            timedOut,
-          ),
-        );
-      },
-    ),
+function throwAclExecFailure(stage: PrivateAuthGuardStage, exec: Win32PrivateAclExecResult): never {
+  throw new PrivateAuthGuardError(
+    'codex-authentication-acl-unverified',
+    makePrivateAuthGuardDiagnostic(stage, exec.failureReason ?? 'helper-exit', {
+      elapsedMs: exec.elapsedMs,
+      timeoutMs: PRIVATE_AUTH_HELPER_TIMEOUT_MS,
+      timedOut: exec.timedOut ?? false,
+    }),
   );
 }
 
@@ -297,42 +172,6 @@ const windowsAclRefusalReasons: Record<string, PrivateAuthGuardReason> = {
   'closure-owned-acl-outside-refused': 'outside-whitelist',
   'closure-owned-acl-rights-refused': 'current-rights',
 };
-
-function windowsTrustedAclScript(
-  paths: readonly string[],
-  acknowledgement: 'closure-owned-acl-ok' | 'closure-owned-root-created' = 'closure-owned-acl-ok',
-): string {
-  const literals = paths.map((value) => `'${value.replaceAll("'", "''")}'`).join(',');
-  return `$ErrorActionPreference='Stop';Import-Module Microsoft.PowerShell.Security -Cmdlet Get-Acl;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$allowed=@($sid,'S-1-5-18','S-1-5-32-544');foreach($p in @(${literals})){$a=Get-Acl -LiteralPath $p;if($a.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $allowed){Write-Output 'closure-owned-acl-owner-refused';exit};$r=$a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]);if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed}).Count -ne 0){Write-Output 'closure-owned-acl-outside-refused';exit};if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -eq $sid -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl}).Count -eq 0){Write-Output 'closure-owned-acl-rights-refused';exit}};Write-Output '${acknowledgement}'`;
-}
-
-function windowsPrivateRootScript(root: string): string {
-  return `$ErrorActionPreference='Stop';Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-using System.Security.AccessControl;
-public static class ClosurePrivateDirectory {
-  [StructLayout(LayoutKind.Sequential)] struct SecurityAttributes {
-    public int Length;
-    public IntPtr Descriptor;
-    [MarshalAs(UnmanagedType.Bool)] public bool InheritHandle;
-  }
-  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
-  [return: MarshalAs(UnmanagedType.Bool)]
-  static extern bool CreateDirectoryW(string path, ref SecurityAttributes attributes);
-  public static int Create(string path, string sid) {
-    var descriptor = new RawSecurityDescriptor("O:" + sid + "D:P(A;OICI;FA;;;" + sid + ")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
-    var bytes = new byte[descriptor.BinaryLength]; descriptor.GetBinaryForm(bytes, 0);
-    var memory = Marshal.AllocHGlobal(bytes.Length);
-    try {
-      Marshal.Copy(bytes, 0, memory, bytes.Length);
-      var attributes = new SecurityAttributes { Length=Marshal.SizeOf(typeof(SecurityAttributes)), Descriptor=memory, InheritHandle=false };
-      return CreateDirectoryW(path, ref attributes) ? 0 : Marshal.GetLastWin32Error();
-    } finally { Marshal.FreeHGlobal(memory); }
-  }
-}
-'@;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$code=[ClosurePrivateDirectory]::Create('${root.replaceAll("'", "''")}',$sid);if($code -eq 0){${windowsTrustedAclScript([root], 'closure-owned-root-created')}}elseif($code -eq 183){Write-Output 'closure-owned-root-exists'}else{Write-Output 'closure-owned-root-failed'}`;
-}
 
 export async function inspectTrustedPrivateAcl(
   paths: readonly string[],
@@ -354,21 +193,10 @@ export async function inspectTrustedPrivateAcl(
       ...(verified ? {} : { diagnostic: makePrivateAuthGuardDiagnostic(stage, 'unix-mode') }),
     };
   }
-  const script = windowsTrustedAclScript(paths);
   try {
-    const execution = await runHelperCommand(
-      path.join(
-        process.env.SystemRoot ?? 'C:/Windows',
-        'System32',
-        'WindowsPowerShell',
-        'v1.0',
-        'powershell.exe',
-      ),
-      ['-NoProfile', '-NonInteractive', '-Command', script],
-      stage,
-      signal,
-    );
-    const result = execution.output.trim();
+    const execution = await runWin32TrustedAclCheck(paths, signal);
+    if (!execution.ok) throwAclExecFailure(stage, execution);
+    const result = (execution.output ?? '').trim();
     if (result === 'closure-owned-acl-ok') return { verified: true };
     return {
       verified: false,
@@ -457,20 +285,9 @@ export async function createPrivateAuthDirectoryRoot(
   if (process.platform === 'win32') {
     let result: string;
     try {
-      result = (
-        await runHelperCommand(
-          path.join(
-            process.env.SystemRoot ?? 'C:/Windows',
-            'System32',
-            'WindowsPowerShell',
-            'v1.0',
-            'powershell.exe',
-          ),
-          ['-NoProfile', '-NonInteractive', '-Command', windowsPrivateRootScript(root)],
-          'root-create',
-          signal,
-        )
-      ).output.trim();
+      const execution = await runWin32PrivateRootCreate(root, signal);
+      if (!execution.ok) throwAclExecFailure('root-create', execution);
+      result = (execution.output ?? '').trim();
     } catch (error) {
       throw new PrivateAuthRootError(
         'codex-authentication-directory-create-failed',

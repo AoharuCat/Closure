@@ -36,6 +36,7 @@ const GNOME_DESKTOP_RE = /(?:gnome|ubuntu|cinnamon|mate|budgie|pantheon|unity)/i
 const ALLOWED_KDE_PROTOCOLS = new Set(['http:', 'https:', 'socks5:', 'socks5h:']);
 
 export interface LinuxShellAndProxyDeps extends LinuxShellEnvDeps {
+  readonly getShellProxyEnv?: () => Readonly<Record<string, string | undefined>>;
   readonly execFileFn?: (
     file: string,
     args: readonly string[],
@@ -210,7 +211,9 @@ export async function resolveLinuxSystemProxy(
     }
   }
 
-  const shellProxy = getCachedLinuxShellProxyEnv();
+  const shellProxy = deps.getShellProxyEnv
+    ? deps.getShellProxyEnv()
+    : getCachedLinuxShellProxyEnv();
   const fromShellRaw =
     shellProxy.HTTPS_PROXY ??
     shellProxy.HTTP_PROXY ??

@@ -214,6 +214,34 @@ export async function inspectWindowsProcessIdentity(
   }
 }
 
+/**
+ * Queries whether a Windows process has a hidden main window (`MainWindowHandle === 0`).
+ * Returns `undefined` when unavailable or exited.
+ */
+export async function isWindowsProcessWindowHidden(
+  pid: number,
+  deps: Win32ProcessDeps = {},
+): Promise<boolean | undefined> {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return undefined;
+  const execFn = deps.execFileFn ?? defaultWin32ExecFile;
+  const env = deps.env ?? process.env;
+  const script = `(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).MainWindowHandle | ConvertTo-Json -Compress`;
+  try {
+    const { stdout } = await execFn(
+      resolveWindowsPowerShellExecutable(env),
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      { timeout: 15_000, windowsHide: true },
+    );
+    const parsed = JSON.parse(stdout.trim() || 'null') as unknown;
+    if (parsed === null || parsed === undefined) return undefined;
+    const handle = typeof parsed === 'number' ? parsed : Number.parseInt(String(parsed), 10);
+    if (!Number.isFinite(handle)) return undefined;
+    return handle === 0;
+  } catch {
+    return undefined;
+  }
+}
+
 export function attachWindowsProcessGuardian(
   options: AttachProcessGuardianOptions,
   deps: Win32ProcessDeps = {},

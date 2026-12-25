@@ -138,7 +138,14 @@ export {
   resolveAppIcon,
   resolveSafeDocumentsDir,
 } from './linuxWindowAndSignals';
-export { ensureLinuxShellEnvHydrated } from './linuxShellEnv.js';
+export {
+  registerElectronHostPorts,
+  resetElectronHostPortsRegistrationForTest,
+} from './registerHostPlatform';
+export async function ensureLinuxShellEnvHydrated(opts?: { timeoutMs?: number }) {
+  const { getHostPlatformAdapter } = await import('../platform/adapter');
+  return getHostPlatformAdapter().shellEnv.hydrateProcessPath(opts);
+}
 export { isPackagedRuntime } from './runtimePackaging';
 
 /** Idempotent hook invoked early in `whenReady()` before `registerAllIpc()`. */

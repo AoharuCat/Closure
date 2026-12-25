@@ -30,9 +30,9 @@ import { assertWithinProject } from '../../../core/pathGuard';
 import {
   getLinuxStaticUserBinDirs,
   mergeLinuxPathWithUserBins,
-} from '../../../bootstrap/linuxShellEnv';
+} from '../../../platform/adapter/linux/shellEnv';
 import { activeChildGroups } from '../../../platform/activeChildGroups';
-import { getHydratedPosixPath } from '../../../platform/macosShellPath';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../../../platform/adapter/darwin/shellPath';
 import { codexLoginRejection } from './loginProtocol';
 
 export interface CodexCommand {
@@ -557,18 +557,6 @@ export class CodexStdioConnection implements CodexRpcConnection {
           detachedGroup: isDetachedProcessGroupSupported(),
           unrefTimers: true,
           isExited: () => !alive(),
-          taskkillFn: (targetPid) =>
-            new Promise<void>((resolve) =>
-              execFile(
-                'taskkill',
-                ['/PID', String(targetPid), '/T', '/F'],
-                { windowsHide: true, timeout: 3_000 },
-                (error) => {
-                  if (error && alive()) this.child.kill();
-                  resolve();
-                },
-              ),
-            ),
         });
       } catch {
         if (alive()) this.child.kill('SIGKILL');

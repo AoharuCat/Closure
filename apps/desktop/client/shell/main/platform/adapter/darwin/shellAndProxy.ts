@@ -36,7 +36,7 @@ import {
 const DEFAULT_PROXY_PROBE_TIMEOUT_MS = 1_500;
 const SCUTIL_CACHE_TTL_MS = 15_000;
 const MACOS_XATTR_BIN = '/usr/bin/xattr';
-const MACOS_QUARANTINE_ATTR = 'com.apple.quarantine';
+export const MACOS_QUARANTINE_ATTR = 'com.apple.quarantine';
 
 export const DARWIN_BROWSER_APP_SPECS: ReadonlyArray<{
   readonly backend: 'chrome' | 'edge' | 'brave';
@@ -146,11 +146,6 @@ export async function resolveDarwinSystemProxy(
   const env = options.env ?? deps.env ?? process.env;
   const envNoProxy = splitNoProxy(env.NO_PROXY ?? env.no_proxy);
 
-  if (!options.skipEnv) {
-    const fromEnv = resolveEnvProxyForUrl(parsedTarget, env);
-    if (fromEnv) return fromEnv;
-  }
-
   if (options.resolveSessionProxy) {
     try {
       const raw = await options.resolveSessionProxy(parsedTarget.href);
@@ -160,8 +155,13 @@ export async function resolveDarwinSystemProxy(
         if (/^\s*DIRECT\b/i.test(raw)) return undefined;
       }
     } catch {
-      // Fall through to scutil.
+      // Fall through to env / scutil.
     }
+  }
+
+  if (!options.skipEnv) {
+    const fromEnv = resolveEnvProxyForUrl(parsedTarget, env);
+    if (fromEnv) return fromEnv;
   }
 
   const useCache = !options.bypassCache && !deps.execFileFn;

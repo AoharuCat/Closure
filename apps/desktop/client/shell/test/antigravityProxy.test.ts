@@ -19,11 +19,38 @@ import {
   resolveAntigravityProxyEnvironment,
 } from '../main/runtime/cliBridge/antigravityProxy';
 import {
-  detectLinuxSystemProxyUrl,
   parseGnomeGsettingsProxy,
   parseKdeKioslavercProxy,
-  resetLinuxSystemProxyCacheForTest,
-} from '../main/runtime/cliBridge/linuxSystemProxy';
+  resetLinuxShellAndProxyCacheForTest as resetLinuxSystemProxyCacheForTest,
+  resolveLinuxSystemProxy,
+} from '../main/platform/adapter/linux/shellAndProxy';
+
+const detectLinuxSystemProxyUrl = async (opts?: {
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+  skipEnv?: boolean;
+  homedir?: () => string;
+  getShellProxyEnv?: () => Readonly<Record<string, string | undefined>>;
+  readFileText?: (p: string) => Promise<string | undefined>;
+  execFileAsync?: (
+    file: string,
+    args: readonly string[],
+    options: { timeout: number; maxBuffer: number; env: NodeJS.ProcessEnv },
+  ) => Promise<{ stdout: string; stderr: string }>;
+}) =>
+  (
+    await resolveLinuxSystemProxy(
+      'https://api.openai.com',
+      { skipEnv: true, env: opts?.env, bypassCache: true },
+      {
+        env: opts?.env,
+        homeDir: opts?.homedir?.(),
+        getShellProxyEnv: opts?.getShellProxyEnv,
+        readFileTextFn: opts?.readFileText,
+        execFileFn: opts?.execFileAsync,
+      },
+    )
+  )?.url;
 
 afterEach(() => {
   resetAntigravityProxyCacheForTest();

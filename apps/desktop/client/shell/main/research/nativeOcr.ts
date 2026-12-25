@@ -1,62 +1,57 @@
-/** Cross-platform native offline OCR facade (WinRT / Apple Vision / Linux Tesseract). */
+/**
+ * Cross-platform native offline OCR thin orchestration facade.
+ *
+ * Delegates all OS-specific OCR probes and executions to `HostPlatformAdapter.computeBackend`
+ * (and `platform/adapter/{win32,darwin,linux}` for injected-platform tests) with zero raw
+ * OS shell invocations and zero Electron imports.
+ */
 
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import path from 'node:path';
 import type { NativeOcrCapability } from '@closure/shared-contracts';
+import { getMediaHostPort, type RasterizedPdfPageImage } from '../core/mediaHostPort';
+import { getHostPlatformAdapter } from '../platform/adapter';
 import {
-  isLinuxOcrSupportedImagePath,
+  MACOS_OSASCRIPT_BIN,
+  probeDarwinVisionOcrCapability,
+  runDarwinVisionOcr,
+  runDarwinVisionOcrBuffer,
+} from '../platform/adapter/darwin/visionAndMetal';
+import {
   probeLinuxTesseractCapability,
-  probeLinuxTesseractCapabilitySync,
   runLinuxTesseractOcr,
   runLinuxTesseractOcrBuffer,
-  type LinuxOcrImageExtension,
-  type LinuxTesseractOcrOptions,
-  type LinuxTesseractProbeOptions,
-} from './linuxTesseractOcr';
+} from '../platform/adapter/linux/vulkanAndOcr';
 import {
-  MACOS_OSASCRIPT_EXECUTABLE,
-  isMacosOcrSupportedImagePath,
-  runMacosVisionOcr,
-  runMacosVisionOcrBuffer,
-  type MacosOcrExecFn,
-  type MacosOcrImageExtension,
-  type MacosVisionOcrOptions,
-} from './macosVisionOcr';
-import {
-  extractEmbeddedPdfImages,
   isWindowsOcrSupportedImagePath,
-  renderPdfViaHiddenElectronWindow,
+  probeWindowsNativeOcrCapability,
   runWindowsNativeOcr,
   runWindowsNativeOcrBuffer,
-  type EmbeddedPdfImage,
-  type OcrPdfPagesResult,
-  type WindowsNativeOcrOptions,
-  type WindowsOcrExecFn,
-  type WindowsOcrImageExtension,
-} from './windowsNativeOcr';
+} from '../platform/adapter/win32/aclAndOcr';
+import { extractEmbeddedPdfImages } from '../platform/electronPdfRenderer';
 
 export type NativeOcrVia = 'builtin-win-ocr' | 'builtin-macos-ocr' | 'builtin-linux-ocr';
-
 export type NativeOcrImageExtension =
-  WindowsOcrImageExtension | MacosOcrImageExtension | LinuxOcrImageExtension;
+  '.png' | '.jpg' | '.jpeg' | '.webp' | '.bmp' | '.tif' | '.tiff' | '.heic';
+
+const MACOS_SUPPORTED_EXTS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.bmp',
+  '.tif',
+  '.tiff',
+  '.heic',
+]);
+const LINUX_SUPPORTED_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff']);
+const MACOS_DEFAULT_LANGUAGES = ['zh-Hans', 'zh-Hant', 'en-US', 'ja-JP', 'ko-KR'] as const;
 
 export interface NativeOcrOptions {
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
   readonly platform?: NodeJS.Platform;
-  readonly fileExists?: (filePath: string) => boolean;
-  readonly windowsOptions?: Omit<
-    WindowsNativeOcrOptions,
-    'signal' | 'timeoutMs' | 'platform' | 'fileExists'
-  >;
-  readonly macosOptions?: Omit<
-    MacosVisionOcrOptions,
-    'signal' | 'timeoutMs' | 'platform' | 'fileExists'
-  >;
-  readonly linuxOptions?: Omit<
-    LinuxTesseractOcrOptions,
-    'signal' | 'timeoutMs' | 'platform' | 'fileExists'
-  >;
+  readonly languages?: string;
 }
 
 export interface NativeOcrPdfOptions extends NativeOcrOptions {
@@ -65,8 +60,7 @@ export interface NativeOcrPdfOptions extends NativeOcrOptions {
     pdfBytes: Buffer,
     maxPages: number,
     signal?: AbortSignal,
-  ) => Promise<EmbeddedPdfImage[]>;
-  /** Test seam for overriding per-page buffer OCR. */
+  ) => Promise<readonly RasterizedPdfPageImage[]>;
   readonly ocrBufferFn?: (
     bytes: Buffer | Uint8Array,
     ext: NativeOcrImageExtension,
@@ -80,39 +74,16 @@ export interface ProbeNativeOcrCapabilityOptions {
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
   readonly fileExists?: (filePath: string) => boolean;
-  readonly windowsExecFileFn?: WindowsOcrExecFn;
-  readonly macosExecFileFn?: MacosOcrExecFn;
-  readonly linuxOptions?: Omit<LinuxTesseractProbeOptions, 'platform' | 'signal' | 'timeoutMs'>;
 }
 
-const NATIVE_OCR_PROBE_TIMEOUT_MS = 5_000;
+export interface NativeOcrPdfPagesResult {
+  text: string;
+  pagesRecognized: number;
+  imagesInspected: number;
+  pagesProcessed?: number;
+}
+
 const NATIVE_OCR_CAPABILITY_CACHE_TTL_MS = 5 * 60 * 1_000;
-
-const WINDOWS_OCR_PROBE_PS_SCRIPT = [
-  "$ErrorActionPreference = 'Stop'",
-  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
-  '$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]',
-  '$langs = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | ForEach-Object { $_.LanguageTag }',
-  '[Console]::Out.Write(($langs -join "`n"))',
-].join('\n');
-
-const WINDOWS_OCR_PROBE_ARGS: readonly string[] = Object.freeze([
-  '-NoProfile',
-  '-NonInteractive',
-  '-WindowStyle',
-  'Hidden',
-  '-Command',
-  WINDOWS_OCR_PROBE_PS_SCRIPT,
-]);
-
-const MACOS_VISION_PROBE_ARGS: readonly string[] = Object.freeze([
-  '-l',
-  'JavaScript',
-  '-e',
-  "ObjC.import('Vision'); typeof $.VNRecognizeTextRequest !== 'undefined' ? 'ok' : 'missing'",
-]);
-
-const MACOS_DEFAULT_LANGUAGES = ['zh-Hans', 'zh-Hant', 'en-US', 'ja-JP', 'ko-KR'] as const;
 
 let capabilityTestOverride: NativeOcrCapability | null = null;
 let cachedCapability: {
@@ -146,92 +117,18 @@ export function isNativeOcrSupportedImagePath(
   filePath: string,
   platform: NodeJS.Platform = process.platform,
 ): boolean {
-  if (platform === 'darwin') return isMacosOcrSupportedImagePath(filePath);
-  if (platform === 'linux') return isLinuxOcrSupportedImagePath(filePath);
+  if (typeof filePath !== 'string' || !filePath.trim()) return false;
+  const ext = path.extname(filePath.trim()).toLowerCase();
+  if (platform === 'darwin') return MACOS_SUPPORTED_EXTS.has(ext);
+  if (platform === 'linux') return LINUX_SUPPORTED_EXTS.has(ext);
   if (platform === 'win32') return isWindowsOcrSupportedImagePath(filePath);
   return false;
 }
 
-function defaultExecWindowsProbe(
-  file: string,
-  args: readonly string[],
-  options: {
-    env: NodeJS.ProcessEnv;
-    timeout: number;
-    windowsHide: true;
-    maxBuffer: number;
-    signal?: AbortSignal;
-  },
-): Promise<{ stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      file,
-      [...args],
-      {
-        encoding: 'utf8',
-        env: options.env,
-        timeout: options.timeout,
-        windowsHide: true,
-        maxBuffer: options.maxBuffer,
-        shell: false,
-        signal: options.signal,
-      },
-      (error, stdout, stderr) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        resolve({ stdout: String(stdout ?? ''), stderr: String(stderr ?? '') });
-      },
-    );
-  });
-}
-
-function defaultExecMacosProbe(
-  file: string,
-  args: readonly string[],
-  options: { env: NodeJS.ProcessEnv; timeout: number; maxBuffer: number; signal?: AbortSignal },
-): Promise<{ stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      file,
-      [...args],
-      {
-        encoding: 'utf8',
-        env: options.env,
-        timeout: options.timeout,
-        maxBuffer: options.maxBuffer,
-        shell: false,
-        signal: options.signal,
-      },
-      (error, stdout, stderr) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        resolve({ stdout: String(stdout ?? ''), stderr: String(stderr ?? '') });
-      },
-    );
-  });
-}
-
-/**
- * Real cross-platform native OCR capability probe:
- * - `win32`: inspects WinRT `Windows.Media.Ocr.OcrEngine.AvailableRecognizerLanguages`
- * - `darwin`: verifies `/usr/bin/osascript` + Apple Vision `VNRecognizeTextRequest`
- * - `linux`: delegates to `probeLinuxTesseractCapability` (`tesseract --list-langs`)
- * - other platforms: returns `{ status: 'unsupported', backend: 'none', platform }`.
- */
 export async function probePlatformNativeOcrCapability(
   options: ProbeNativeOcrCapabilityOptions = {},
 ): Promise<NativeOcrCapability> {
-  const hasInjectedDeps = Boolean(
-    options.platform !== undefined ||
-      options.fileExists ||
-      options.windowsExecFileFn ||
-      options.macosExecFileFn ||
-      options.linuxOptions,
-  );
+  const hasInjectedDeps = Boolean(options.platform !== undefined || options.fileExists);
   if (!hasInjectedDeps && capabilityTestOverride !== null) {
     return structuredClone(capabilityTestOverride);
   }
@@ -248,93 +145,22 @@ export async function probePlatformNativeOcrCapability(
     return structuredClone(cachedCapability.value);
   }
 
-  const timeout = Math.max(200, Math.min(options.timeoutMs ?? NATIVE_OCR_PROBE_TIMEOUT_MS, 15_000));
+  const adapter = getHostPlatformAdapter();
   let capability: NativeOcrCapability;
-
-  if (platform === 'win32') {
-    const execFn = options.windowsExecFileFn ?? defaultExecWindowsProbe;
-    try {
-      const { stdout } = await execFn('powershell.exe', WINDOWS_OCR_PROBE_ARGS, {
-        env: process.env,
-        timeout,
-        windowsHide: true,
-        maxBuffer: 256 * 1024,
-        signal: options.signal,
-      });
-      const availableLanguages = stdout
-        .replace(/^\uFEFF/, '')
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) => /^[A-Za-z0-9_-]{2,32}$/.test(line));
-      if (availableLanguages.length === 0) {
-        capability = {
-          status: 'missing_lang_pack',
-          backend: 'windows-winrt',
-          platform: 'win32',
-          availableLanguages: [],
-          missingLanguages: ['zh-Hans-CN', 'en-US'],
-          installHint: 'Windows Settings → Time & language → Language & region',
-        };
-      } else {
-        capability = {
-          status: 'ready',
-          backend: 'windows-winrt',
-          platform: 'win32',
-          availableLanguages,
-        };
-      }
-    } catch {
-      capability = {
-        status: 'missing_engine',
-        backend: 'windows-winrt',
-        platform: 'win32',
-      };
-    }
-  } else if (platform === 'darwin') {
-    const exists = options.fileExists ?? existsSync;
-    if (!exists(MACOS_OSASCRIPT_EXECUTABLE)) {
-      capability = {
-        status: 'missing_engine',
-        backend: 'macos-vision',
-        platform: 'darwin',
-      };
-    } else {
-      const execFn = options.macosExecFileFn ?? defaultExecMacosProbe;
-      try {
-        const { stdout } = await execFn(MACOS_OSASCRIPT_EXECUTABLE, MACOS_VISION_PROBE_ARGS, {
-          env: process.env,
-          timeout,
-          maxBuffer: 64 * 1024,
-          signal: options.signal,
-        });
-        capability =
-          stdout.trim() === 'ok'
-            ? {
-                status: 'ready',
-                backend: 'macos-vision',
-                platform: 'darwin',
-                availableLanguages: [...MACOS_DEFAULT_LANGUAGES],
-              }
-            : {
-                status: 'missing_engine',
-                backend: 'macos-vision',
-                platform: 'darwin',
-              };
-      } catch {
-        capability = {
-          status: 'missing_engine',
-          backend: 'macos-vision',
-          platform: 'darwin',
-        };
-      }
-    }
-  } else if (platform === 'linux') {
-    capability = await probeLinuxTesseractCapability({
-      ...options.linuxOptions,
-      platform: 'linux',
+  if (!hasInjectedDeps || platform === adapter.platform) {
+    capability = await adapter.computeBackend.probeNativeOcrCapability({
+      force: options.force,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });
+  } else if (platform === 'win32') {
+    capability = await probeWindowsNativeOcrCapability(options);
+  } else if (platform === 'darwin') {
+    capability = await probeDarwinVisionOcrCapability(options, {
+      ...(options.fileExists ? { fileExistsFn: async (p) => options.fileExists!(p) } : {}),
+    });
+  } else if (platform === 'linux') {
+    capability = await probeLinuxTesseractCapability(options);
   } else {
     capability = { status: 'unsupported', backend: 'none', platform };
   }
@@ -346,22 +172,13 @@ export async function probePlatformNativeOcrCapability(
 }
 
 /**
- * Low-latency synchronous native OCR capability read for synchronous config views:
- * - Reuses the cached result from `probePlatformNativeOcrCapability` when available;
- * - On `linux`: inspects PATH + bounded `tesseract --list-langs` (cached for 5 min);
- * - On `darwin`: checks `/usr/bin/osascript` availability (`<0.5ms`);
- * - On `win32`: checks Windows PowerShell availability (`<0.5ms`, zero spawn).
+ * Low-latency synchronous native OCR capability read for synchronous config views.
+ * Never spawns subprocesses; returns cached async probe result when fresh.
  */
 export function probePlatformNativeOcrCapabilitySync(
-  options: {
-    platform?: NodeJS.Platform;
-    fileExists?: (filePath: string) => boolean;
-    linuxOptions?: Omit<LinuxTesseractProbeOptions, 'platform' | 'signal' | 'execFileFn'>;
-  } = {},
+  options: { platform?: NodeJS.Platform; fileExists?: (filePath: string) => boolean } = {},
 ): NativeOcrCapability {
-  const hasInjectedDeps = Boolean(
-    options.platform !== undefined || options.fileExists || options.linuxOptions,
-  );
+  const hasInjectedDeps = Boolean(options.platform !== undefined || options.fileExists);
   if (!hasInjectedDeps && capabilityTestOverride !== null) {
     return structuredClone(capabilityTestOverride);
   }
@@ -378,37 +195,23 @@ export function probePlatformNativeOcrCapabilitySync(
   }
 
   let capability: NativeOcrCapability;
-  if (platform === 'linux') {
-    capability = probeLinuxTesseractCapabilitySync({
-      ...options.linuxOptions,
-      platform: 'linux',
-    });
-  } else if (platform === 'darwin') {
+  if (platform === 'darwin') {
+    // sync-fs-allow: fast non-spawning existence check for synchronous OCR status read
     const exists = options.fileExists ?? existsSync;
-    capability = exists(MACOS_OSASCRIPT_EXECUTABLE)
+    capability = exists(MACOS_OSASCRIPT_BIN)
       ? {
           status: 'ready',
           backend: 'macos-vision',
           platform: 'darwin',
           availableLanguages: [...MACOS_DEFAULT_LANGUAGES],
         }
-      : {
-          status: 'missing_engine',
-          backend: 'macos-vision',
-          platform: 'darwin',
-        };
+      : { status: 'missing_engine', backend: 'macos-vision', platform: 'darwin' };
   } else if (platform === 'win32') {
-    capability = {
-      status: 'ready',
-      backend: 'windows-winrt',
-      platform: 'win32',
-    };
+    capability = { status: 'ready', backend: 'windows-winrt', platform: 'win32' };
+  } else if (platform === 'linux') {
+    capability = { status: 'ready', backend: 'linux-tesseract', platform: 'linux' };
   } else {
-    capability = {
-      status: 'unsupported',
-      backend: 'none',
-      platform,
-    };
+    capability = { status: 'unsupported', backend: 'none', platform };
   }
 
   if (!hasInjectedDeps) {
@@ -421,34 +224,14 @@ export async function runNativeOcr(
   imagePath: string,
   options: NativeOcrOptions = {},
 ): Promise<string | null> {
-  const platform = options.platform ?? process.platform;
-  if (platform === 'win32') {
-    return runWindowsNativeOcr(imagePath, {
-      ...options.windowsOptions,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-      platform,
-      fileExists: options.fileExists,
-    });
+  const adapter = getHostPlatformAdapter();
+  const platform = options.platform ?? adapter.platform;
+  if (platform === adapter.platform) {
+    return adapter.computeBackend.runNativeOcr(imagePath, options);
   }
-  if (platform === 'darwin') {
-    return runMacosVisionOcr(imagePath, {
-      ...options.macosOptions,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-      platform,
-      fileExists: options.fileExists,
-    });
-  }
-  if (platform === 'linux') {
-    return runLinuxTesseractOcr(imagePath, {
-      ...options.linuxOptions,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-      platform,
-      fileExists: options.fileExists,
-    });
-  }
+  if (platform === 'win32') return runWindowsNativeOcr(imagePath, options);
+  if (platform === 'darwin') return runDarwinVisionOcr(imagePath, options);
+  if (platform === 'linux') return runLinuxTesseractOcr(imagePath, options);
   return null;
 }
 
@@ -457,61 +240,38 @@ export async function runNativeOcrBuffer(
   extension: NativeOcrImageExtension = '.png',
   options: NativeOcrOptions = {},
 ): Promise<string | null> {
-  const platform = options.platform ?? process.platform;
-  if (platform === 'win32') {
-    const winExt: WindowsOcrImageExtension = isWindowsOcrSupportedImagePath(`page${extension}`)
-      ? (extension as WindowsOcrImageExtension)
-      : '.png';
-    return runWindowsNativeOcrBuffer(bytes, winExt, {
-      ...options.windowsOptions,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-      platform,
-      fileExists: options.fileExists,
-    });
+  const adapter = getHostPlatformAdapter();
+  const platform = options.platform ?? adapter.platform;
+  if (platform === adapter.platform) {
+    return adapter.computeBackend.runNativeOcrBuffer(bytes, extension, options);
   }
-  if (platform === 'darwin') {
-    return runMacosVisionOcrBuffer(bytes, extension, {
-      ...options.macosOptions,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-      platform,
-      fileExists: options.fileExists,
-    });
-  }
-  if (platform === 'linux') {
-    const linuxExt: LinuxOcrImageExtension = isLinuxOcrSupportedImagePath(`page${extension}`)
-      ? (extension as LinuxOcrImageExtension)
-      : '.png';
-    return runLinuxTesseractOcrBuffer(bytes, linuxExt, {
-      ...options.linuxOptions,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-      platform,
-      fileExists: options.fileExists,
-    });
-  }
+  if (platform === 'win32') return runWindowsNativeOcrBuffer(bytes, extension, options);
+  if (platform === 'darwin') return runDarwinVisionOcrBuffer(bytes, extension, options);
+  if (platform === 'linux') return runLinuxTesseractOcrBuffer(bytes, extension, options);
   return null;
 }
 
-export interface NativeOcrPdfPagesResult extends OcrPdfPagesResult {
-  pagesProcessed?: number;
-}
 export async function ocrPdfPagesWithNativeOcr(
   pdfInput: Buffer | Uint8Array,
   options: NativeOcrPdfOptions = {},
 ): Promise<NativeOcrPdfPagesResult | null> {
   const platform = options.platform ?? process.platform;
-  if (!isNativeOcrSupportedPlatform(platform)) return null;
-  if (options.signal?.aborted) return null;
+  if (!isNativeOcrSupportedPlatform(platform) || options.signal?.aborted) return null;
   if (!pdfInput || pdfInput.byteLength === 0) return null;
 
   const pdfBytes = Buffer.isBuffer(pdfInput) ? pdfInput : Buffer.from(pdfInput);
   const maxPages = Math.max(1, Math.min(options.maxPages ?? 8, 20));
 
-  let images = extractEmbeddedPdfImages(pdfBytes, maxPages);
+  let images: readonly RasterizedPdfPageImage[] = extractEmbeddedPdfImages(pdfBytes, maxPages);
   if (images.length === 0) {
-    const renderer = options.renderPages ?? renderPdfViaHiddenElectronWindow;
+    const renderer =
+      options.renderPages ??
+      (async (bytes: Buffer, pages: number, signal?: AbortSignal) => {
+        const port = getMediaHostPort();
+        return port?.renderPdfPagesToImages
+          ? port.renderPdfPagesToImages(bytes, pages, signal)
+          : [];
+      });
     images = await renderer(pdfBytes, maxPages, options.signal);
   }
   if (images.length === 0) return null;

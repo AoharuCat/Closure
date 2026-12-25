@@ -15,7 +15,7 @@ import {
   buildLinuxBridgeSocketPath,
   cleanupLinuxUdsSocketFile,
   secureLinuxUdsSocketFile,
-} from '../../bootstrap/linuxUdsSocket';
+} from '../../platform/adapter/linux/udsAndProc';
 import { qualifyInstalledAntigravityAcp } from './antigravityAcpQualification';
 import { resolveAntigravityProxyEnvironment } from './antigravityProxy';
 import {

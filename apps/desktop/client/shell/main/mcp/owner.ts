@@ -21,12 +21,12 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import type { Transport } from '@modelcontextprotocol/client';
 import {
-  ensureLinuxShellEnvHydrated,
+  hydrateLinuxProcessPath as ensureLinuxShellEnvHydrated,
   getLinuxStaticUserBinDirs,
   mergeLinuxPathWithUserBins,
-} from '../bootstrap/linuxShellEnv';
+} from '../platform/adapter/linux/shellEnv';
 import type { McpHttpConfig, McpStdioConfig } from './config';
-import { getHydratedPosixPath } from '../platform/macosShellPath';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../platform/adapter/darwin/shellPath';
 
 /** owner 层错误：reason 区分失败类别（不把 stale 说成网络错误）。 */
 export class McpOwnerError extends Error {

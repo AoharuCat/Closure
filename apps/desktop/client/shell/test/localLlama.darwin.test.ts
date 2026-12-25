@@ -15,7 +15,7 @@ import { LocalLlamaError } from '../main/model/localLlama/catalog';
 import {
   sameNormalizedExecutablePath,
   terminateProcessByPid,
-} from '../main/model/localLlama/windowsJobObject';
+} from '../main/platform/adapter/sharedProcess';
 
 const tempDirs: string[] = [];
 

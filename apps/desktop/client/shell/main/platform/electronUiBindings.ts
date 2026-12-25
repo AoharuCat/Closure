@@ -1,10 +1,4 @@
-/**
- * Electron Desktop UI Bindings for `HostPlatformAdapter` (Layer 6 desktop shell ONLY).
- *
- * Sole bridge module permitted to import `'electron'`: binds `BrowserWindow`, `dialog`,
- * `shell`, `safeStorage`, `app`, `Notification`, `powerMonitor`, `nativeTheme`, and
- * `session` into the optional desktop ports of `HostPlatformAdapter`.
- */
+/** Electron desktop-shell UI bindings for `HostPlatformAdapter` (Layer 6 ONLY). */
 
 import * as electron from 'electron';
 import { existsSync } from 'node:fs';
@@ -81,6 +75,13 @@ export interface ElectronUiBindingsDeps {
   readonly osReleaseFn?: () => string;
 }
 
+const safeOpt = <V>(fn: () => V | undefined): V | undefined => {
+  try {
+    return fn();
+  } catch {
+    return undefined;
+  }
+};
 const errStr = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 const safeBool = (fn: () => boolean): boolean => {
   try {
@@ -118,34 +119,31 @@ export function wrapBrowserWindowAsHostHandle(win: electron.BrowserWindow): T.Ho
   return handle;
 }
 
-export function unwrapHostWindowHandle(
-  handle: T.HostWindowHandle | null | undefined,
-): electron.BrowserWindow | undefined {
-  const win = handle ? winMap.get(handle) : undefined;
+export function unwrapHostWindowHandle(h: T.HostWindowHandle | null | undefined) {
+  const win = h ? winMap.get(h) : undefined;
   return win && !win.isDestroyed() ? win : undefined;
 }
 
-/** Adapts Electron `safeStorage` into `SecretStorageBackendPort` (sync + Electron 45+ async). */
 export function createElectronSecretStorageBackend(
-  api: ElectronSafeStorageLike | undefined = electron.safeStorage as
-    | ElectronSafeStorageLike
-    | undefined,
+  api: ElectronSafeStorageLike | undefined = safeOpt(
+    () => electron.safeStorage as ElectronSafeStorageLike | undefined,
+  ),
 ): T.SecretStorageBackendPort | undefined {
   if (!api || typeof api.isEncryptionAvailable !== 'function') return undefined;
   return {
     isEncryptionAvailable: () => api.isEncryptionAvailable(),
-    encryptString: (text) => api.encryptString(text),
-    decryptString: (buf) => api.decryptString(buf),
+    encryptString: (t) => api.encryptString(t),
+    decryptString: (b) => api.decryptString(b),
     ...(typeof api.getSelectedStorageBackend === 'function'
       ? { getSelectedStorageBackend: () => api.getSelectedStorageBackend!() }
       : {}),
-    encryptStringAsync: async (text) =>
+    encryptStringAsync: async (t) =>
       typeof api.encryptStringAsync === 'function'
-        ? api.encryptStringAsync(text)
-        : api.encryptString(text),
-    decryptStringAsync: async (buf) => {
-      if (typeof api.decryptStringAsync !== 'function') return api.decryptString(buf);
-      const out = await api.decryptStringAsync(buf);
+        ? api.encryptStringAsync(t)
+        : api.encryptString(t),
+    decryptStringAsync: async (b) => {
+      if (typeof api.decryptStringAsync !== 'function') return api.decryptString(b);
+      const out = await api.decryptStringAsync(b);
       return typeof out === 'string' ? out : out.result;
     },
   };
@@ -416,7 +414,9 @@ export function attachElectronUiBindings(
   const resolveSessionProxy =
     deps.resolveSessionProxy ??
     (async (url: string) =>
-      electron.session?.defaultSession?.resolveProxy?.(url).catch(() => undefined));
+      safeOpt(() => electron.session)
+        ?.defaultSession?.resolveProxy?.(url)
+        .catch(() => undefined));
 
   return {
     ...baseAdapter,
@@ -436,18 +436,24 @@ export function attachElectronUiBindings(
         }),
       getSecretStorageBackend: () => secretBackend,
     },
-    desktopOpen: createDesktopOpenPort(platform, env, deps.shellApi ?? electron.shell),
+    desktopOpen: createDesktopOpenPort(
+      platform,
+      env,
+      deps.shellApi ?? safeOpt(() => electron.shell) ?? ({} as typeof electron.shell),
+    ),
     appIntegration: createAppIntegrationPort(
       platform,
-      deps.appApi ?? electron.app,
-      deps.powerMonitorApi ?? electron.powerMonitor,
+      deps.appApi ?? safeOpt(() => electron.app) ?? ({} as typeof electron.app),
+      deps.powerMonitorApi ?? safeOpt(() => electron.powerMonitor),
       deps.notificationCtor ??
-        (electron.Notification as unknown as ElectronUiBindingsDeps['notificationCtor']),
+        (safeOpt(
+          () => electron.Notification,
+        ) as unknown as ElectronUiBindingsDeps['notificationCtor']),
     ),
     windowChrome: createWindowChromePort(
       platform,
-      deps.dialogApi ?? electron.dialog,
-      deps.nativeThemeApi ?? electron.nativeTheme,
+      deps.dialogApi ?? safeOpt(() => electron.dialog) ?? ({} as typeof electron.dialog),
+      deps.nativeThemeApi ?? safeOpt(() => electron.nativeTheme),
       existsFn,
       deps.osReleaseFn ?? (() => os.release()),
     ),

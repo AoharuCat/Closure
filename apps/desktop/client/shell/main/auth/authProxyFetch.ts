@@ -11,8 +11,9 @@ import {
   resolveProxyEndpointForTarget,
   type NormalizedProxyProtocol,
 } from '../net/proxyRules';
-import { matchesNoProxyHost, resolveMacosSystemProxy } from '../platform/systemProxyResolver';
-import { detectLinuxSystemProxyUrl } from '../runtime/cliBridge/linuxSystemProxy';
+import { matchesNoProxyHost } from '../platform/adapter/sharedProxy';
+import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '../platform/adapter/darwin/shellAndProxy';
+import { resolveLinuxSystemProxy } from '../platform/adapter/linux/shellAndProxy';
 import type { ResearchNetConfig } from '@closure/shared-contracts';
 
 export { runWithAuthProxyIdleTimeout };
@@ -320,7 +321,10 @@ export async function resolveAuthProxy(
   if (options.resolveMacosProxy || (platform === 'darwin' && !isDefaultVitest)) {
     const macProxy = await (
       options.resolveMacosProxy ??
-      ((url: string) => resolveMacosSystemProxy(url, { skipEnv: true, platform, env }))
+      ((url: string) =>
+        platform === 'darwin'
+          ? resolveMacosSystemProxy(url, { skipEnv: true, env })
+          : Promise.resolve(undefined))
     )(parsedTarget.href).catch(() => undefined);
     const sanitized = sanitizeProxyUrl(macProxy?.url);
     if (sanitized) {
@@ -333,7 +337,9 @@ export async function resolveAuthProxy(
       return { mode: 'direct', source: 'no-proxy' };
     }
     const linuxRaw = await (
-      options.resolveLinuxProxy ?? (() => detectLinuxSystemProxyUrl({ platform, env }))
+      options.resolveLinuxProxy ??
+      (async () =>
+        (await resolveLinuxSystemProxy('https://api.openai.com', { skipEnv: true, env }))?.url)
     )().catch(() => undefined);
     const sanitized = sanitizeProxyUrl(linuxRaw);
     if (sanitized) {

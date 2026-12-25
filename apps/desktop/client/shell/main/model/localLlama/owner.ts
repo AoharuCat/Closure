@@ -15,13 +15,25 @@ import { LocalLlamaError } from './catalog';
 import { buildMacosLlamaSpawnEnv } from './macosRuntimeSupport';
 import { assertLocalLlamaResources, type LocalLlamaResources } from './resources';
 import { removeLocalLlamaLeaseIfMatches, writeLocalLlamaLease } from './runtimeLease';
-import {
-  attachWindowsJobGuardian,
-  inspectLiveProcessIdentity,
-  type AttachWindowsJobGuardianFn,
-  type InspectProcessIdentityFn,
-  type WindowsJobGuardianHandle,
-} from './windowsJobObject';
+import { getHostPlatformAdapter } from '../../platform/adapter';
+import { attachWindowsProcessGuardian as attachWindowsJobGuardian } from '../../platform/adapter/win32/processJob';
+import type {
+  AttachProcessGuardianOptions,
+  InspectProcessIdentityOptions,
+  LiveProcessIdentity,
+  ProcessGuardianHandle as WindowsJobGuardianHandle,
+} from '../../platform/adapter/types';
+
+const inspectLiveProcessIdentity = (pid: number, opts?: InspectProcessIdentityOptions) =>
+  getHostPlatformAdapter().process.inspectProcessIdentity(pid, opts);
+
+type AttachWindowsJobGuardianFn = (
+  options: AttachProcessGuardianOptions,
+) => WindowsJobGuardianHandle;
+type InspectProcessIdentityFn = (
+  pid: number,
+  options?: InspectProcessIdentityOptions,
+) => Promise<LiveProcessIdentity | null>;
 
 export interface LocalLlamaRegistration {
   readonly endpoint: string;

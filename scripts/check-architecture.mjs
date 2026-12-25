@@ -25,6 +25,7 @@
  *  18. `no-new-non-core-appstore-slice`     — Freezes `ui/src/shared/store/appStore.ts` to the current 43-slice allowlist (only shrinking allowed)
  *  19. `no-new-eager-import-in-main-index`  — Ratchets static top-level runtime imports in `shell/main/index.ts` (forces lazy domain registration)
  *  20. `no-unwired-orphan-module`           — Static import-graph check flagging `shell/main/**` non-entry/non-index/non-test `.ts` modules with 0 production business importers (barrel `index.ts` `export *` and `dispose*`-only hooks excluded)
+ *  21. `no-raw-os-shell-command`            — 0-debt hard error banning direct OS shell/CLI invocations outside `platform/adapter/**`, `shared-contracts/src/platform/posixProcess.ts`, and `scripts/**`
  *
  * Usage:
  *   node scripts/check-architecture.mjs                    # Verify against baseline (exit 1 on any regression)
@@ -124,6 +125,49 @@ const INTERVAL_GUARD_ALLOW_STANDALONE_RE = /^\s*\/\/\s*interval-guard-allow:\s*\
 
 const SYNC_FS_ALLOW_RE = /\/\/\s*sync-fs-allow:\s*\S+/;
 const SYNC_FS_ALLOW_STANDALONE_RE = /^\s*\/\/\s*sync-fs-allow:\s*\S+/;
+
+const EXEMPT_RAW_OS_SHELL_PREFIXES = [
+  'apps/desktop/client/shell/main/platform/adapter/',
+  'packages/shell-core/src/platform/adapter/',
+  'scripts/',
+];
+const EXEMPT_RAW_OS_SHELL_FILES = new Set([
+  'packages/shared-contracts/src/platform/posixProcess.ts',
+]);
+const RAW_OS_SHELL_CALL_NAMES = new Set([
+  'spawn',
+  'spawnSync',
+  'exec',
+  'execSync',
+  'execFile',
+  'execFileSync',
+  'execFileAsync',
+  'runExec',
+  'join',
+]);
+const RAW_OS_SHELL_BIN_RE =
+  /^(?:cmd\.exe|powershell(?:\.exe)?|pwsh(?:\.exe)?|taskkill(?:\.exe)?|wmic(?:\.exe)?|reg\.exe|rundll32\.exe|osascript|scutil|xattr|xdg-open|gsettings)$/i;
+const RAW_OS_SHELL_ABS_BIN_RE =
+  /^\/usr\/(?:bin\/(?:security|osascript|xattr|xdg-open|gsettings)|sbin\/scutil|libexec\/path_helper)$/i;
+const RAW_OS_SHELL_PREFILTER_RE =
+  /cmd\.exe|powershell|pwsh|taskkill|wmic|reg\.exe|rundll32|osascript|scutil|xattr|\/usr\/bin\/security|\/usr\/libexec\/path_helper|xdg-open|gsettings/i;
+
+function isExemptFromRawOsShellRule(normFile) {
+  return (
+    EXEMPT_RAW_OS_SHELL_FILES.has(normFile) ||
+    EXEMPT_RAW_OS_SHELL_PREFIXES.some((prefix) => normFile.startsWith(prefix))
+  );
+}
+
+function matchForbiddenOsShellExecutable(rawValue) {
+  const trimmed = rawValue.trim();
+  if (!trimmed) return null;
+  if (RAW_OS_SHELL_ABS_BIN_RE.test(trimmed)) return trimmed;
+  const norm = trimmed.replace(/\\/g, '/');
+  const base = norm.slice(norm.lastIndexOf('/') + 1);
+  if (RAW_OS_SHELL_BIN_RE.test(base)) return base;
+  return null;
+}
 
 const APPSTORE_PATH = 'apps/desktop/client/ui/src/shared/store/appStore.ts';
 const MAIN_INDEX_PATH = 'apps/desktop/client/shell/main/index.ts';
@@ -571,6 +615,8 @@ function needsAstScan(relPath, text) {
   if (relPath === APPSTORE_PATH) return true;
   // Rule 19: shell/main/index.ts eager top-level imports
   if (relPath === MAIN_INDEX_PATH) return true;
+  // Rule 21: raw OS shell commands outside platform/adapter/**
+  if (!isExemptFromRawOsShellRule(relPath) && RAW_OS_SHELL_PREFILTER_RE.test(text)) return true;
 
   return false;
 }
@@ -630,6 +676,7 @@ export function analyzeSourceText(relPath, text) {
   const checkSyncFs = normFile.startsWith(SHELL_MAIN_PREFIX) && !isTestFile(normFile);
   const checkAppStoreSlices = normFile === APPSTORE_PATH;
   const checkMainEagerImports = normFile === MAIN_INDEX_PATH;
+  const checkRawOsShell = !isExemptFromRawOsShellRule(normFile) && !isTestFile(normFile);
 
   let cachedLines = null;
   function getLineTextCached(lineNumber) {
@@ -1227,6 +1274,36 @@ export function analyzeSourceText(relPath, text) {
         }
       }
 
+      // Rule 21: Raw OS shell/CLI binary invocation outside platform/adapter/**
+      if (checkRawOsShell && !isInsideTypeNode(node)) {
+        const callName = ts.isIdentifier(callee)
+          ? callee.text
+          : ts.isPropertyAccessExpression(callee)
+            ? callee.name.text
+            : null;
+        if (callName && RAW_OS_SHELL_CALL_NAMES.has(callName)) {
+          const checkArgs = callName === 'join' ? node.arguments : node.arguments.slice(0, 1);
+          for (const arg of checkArgs) {
+            const unwrappedArg = unwrapExpr(arg);
+            if (
+              unwrappedArg &&
+              (ts.isStringLiteral(unwrappedArg) || ts.isNoSubstitutionTemplateLiteral(unwrappedArg))
+            ) {
+              const matchedBin = matchForbiddenOsShellExecutable(unwrappedArg.text);
+              if (matchedBin) {
+                recordFinding(
+                  'no-raw-os-shell-command',
+                  node,
+                  `${getEnclosingSymbol(node)}->${callName}(${matchedBin})`,
+                  getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+                );
+                break;
+              }
+            }
+          }
+        }
+      }
+
       // Rule 17: Sync fs calls in `shell/main/**` unless explicitly allowed via `// sync-fs-allow: <reason>`
       if (checkSyncFs && !isInsideTypeNode(node)) {
         let syncFsTarget = null;
@@ -1417,6 +1494,7 @@ export function summarizeByRule(entries) {
     'no-new-non-core-appstore-slice': 0,
     'no-new-eager-import-in-main-index': 0,
     'no-unwired-orphan-module': 0,
+    'no-raw-os-shell-command': 0,
   };
   for (const e of entries) {
     counts[e.rule] = (counts[e.rule] ?? 0) + e.count;
@@ -2652,10 +2730,41 @@ export function runSelfTest() {
     `Rule 20 unexpected orphans: ${orphanRes.orphans.join(', ')}`,
   );
 
+  // 22. Rule 21 (no-raw-os-shell-command): bans raw OS shell commands outside platform/adapter & posixProcess.ts
+  const r21Bad = analyzeSourceText(
+    'apps/desktop/client/shell/main/runtime/demo.ts',
+    `
+      import { execFile, spawn } from 'node:child_process';
+      import path from 'node:path';
+      // execFile('taskkill', ['/PID', '1'])
+      const msg = 'Install xdg-open to open links.';
+      export function bad() {
+        execFile('taskkill', ['/PID', '1']);
+        spawn('powershell.exe', ['-NoProfile']);
+        execFile('/usr/bin/osascript', ['-e', '1']);
+        return path.join('C:/Windows', 'System32', 'reg.exe');
+      }
+    `,
+  ).filter((f) => f.rule === 'no-raw-os-shell-command');
+  const r21Exempt = [
+    ...analyzeSourceText(
+      'apps/desktop/client/shell/main/platform/adapter/win32/demo.ts',
+      `execFile('powershell.exe', []);`,
+    ),
+    ...analyzeSourceText(
+      'packages/shared-contracts/src/platform/posixProcess.ts',
+      `execFile('taskkill', []);`,
+    ),
+  ].filter((f) => f.rule === 'no-raw-os-shell-command');
+  assert(
+    r21Bad.length === 4 && r21Exempt.length === 0,
+    `Rule 21 expected 4 raw OS shell hits & 0 exempt hits, got ${r21Bad.length}/${r21Exempt.length}`,
+  );
+
   if (errors.length > 0) {
     throw new Error(`[check-architecture --self-test] FAILED:\n  - ${errors.join('\n  - ')}`);
   }
-  return { passed: true, checks: 29 };
+  return { passed: true, checks: 31 };
 }
 
 function buildBaselinePayload(scan) {

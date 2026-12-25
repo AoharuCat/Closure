@@ -147,7 +147,7 @@ export function createLinuxPlatformAdapter(
         pid: number,
         opts?: TerminateProcessTreeOptions,
       ): Promise<TerminateProcessTreeResult> =>
-        terminateProcessTree(pid, { ...opts, platform: 'linux' }),
+        terminateProcessTree(pid, { platform: 'linux', ...opts }),
       sendGroupSignal: (pid: number, signal: NodeJS.Signals | number): PosixSignalDelivery =>
         sendPosixSignalWithFallback(pid, signal, { detachedGroup: true }),
       snapshotProcesses: async (): Promise<readonly ProcessIdentity[]> => {

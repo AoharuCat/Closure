@@ -6,17 +6,24 @@ import path from 'node:path';
 import {
   getLinuxStaticUserBinDirs,
   mergeLinuxPathWithUserBins,
-} from '../../../bootstrap/linuxShellEnv';
-import { getHydratedPosixPath } from '../../../platform/macosShellPath';
-import {
-  probeClaudeCodeKeychainCredentials,
-  type ClaudeCodeKeychainProbeResult,
-} from '../../../platform/macosKeychainReader';
-import {
-  buildCliProxyEnv,
-  resolveMacosSystemProxy,
-  type ResolvedSystemProxyInfo,
-} from '../../../platform/systemProxyResolver';
+} from '../../../platform/adapter/linux/shellEnv';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../../../platform/adapter/darwin/shellPath';
+import { probeDarwinExternalCliCredentials } from '../../../platform/adapter/darwin/keychainAndPath';
+import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '../../../platform/adapter/darwin/shellAndProxy';
+import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '../../../platform/adapter/sharedProxy';
+import type {
+  ExternalCliCredentialProbe as ClaudeCodeKeychainProbeResult,
+  ResolvedSystemProxyInfo,
+} from '../../../platform/adapter/types';
+
+const probeClaudeCodeKeychainCredentials = () =>
+  process.platform === 'darwin'
+    ? probeDarwinExternalCliCredentials('claude-code')
+    : Promise.resolve<ClaudeCodeKeychainProbeResult>({
+        tool: 'claude-code',
+        found: false,
+        reason: 'unsupported-platform',
+      });
 import { abortable, abortError, bounded, closeClaudeResources } from './process';
 
 export const CLAUDE_SDK_VERSION = '0.3.278';

@@ -30,7 +30,6 @@ import {
   createNativeDecisionExecutor,
   type NativeDecisionExecutorOptions,
 } from '../main/runtime/piDurable/nativeDecisionExecutor';
-
 const electron = vi.hoisted(() => ({ root: '', user: '' }));
 vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => electron.root, getPath: () => electron.user },
@@ -39,12 +38,11 @@ import {
   createProductionLocalLlama,
   resolveProductionLocalLlamaPaths,
 } from '../main/model/localLlama/production';
+import { inspectLinuxProcessIdentity } from '../main/platform/adapter/linux/udsAndProc';
 import {
-  inspectLiveProcessIdentity,
   parseLinuxProcStatStartTime,
   terminateProcessByPid,
-} from '../main/model/localLlama/windowsJobObject';
-
+} from '../main/platform/adapter/sharedProcess';
 const roots: string[] = [],
   owners: LocalLlamaOwner[] = [];
 afterEach(async () => {
@@ -220,7 +218,6 @@ function physical(registration: LocalLlamaRegistration): PreparedDecisionHttpReq
   return prepared;
 }
 const limits = { timeoutMs: 3000, maxRequestBytes: 4096, maxResponseBytes: 4096 };
-
 describe('local llama release resources (no real build/model qualification)', () => {
   it('admits exact real fixture bytes, detects replacement, and rejects forged resource receipts', async () => {
     const f = await fixture();
@@ -296,7 +293,6 @@ describe('local llama release resources (no real build/model qualification)', ()
     mkdirSync(appDir, { recursive: true });
     mkdirSync(userRuntime, { recursive: true });
     mkdirSync(userModels, { recursive: true });
-
     const serverBytes = Buffer.concat([
       Buffer.from([0x7f, 0x45, 0x4c, 0x46]),
       Buffer.from('user-downloaded-llama-server'),
@@ -320,7 +316,6 @@ describe('local llama release resources (no real build/model qualification)', ()
         source: 'download',
       }),
     );
-
     const userCatalog: LocalLlamaCatalog = {
       ...f.catalog,
       buildId: 'user-downloaded-runtime',
@@ -442,18 +437,20 @@ describe('local llama release resources (no real build/model qualification)', ()
     expect(parseLinuxProcStatStartTime('invalid-line')).toBeNull();
 
     const execFileSpy = vi.fn(async () => ({ stdout: '', stderr: '' }));
-    const identity = await inspectLiveProcessIdentity(4242, {
-      platform: 'linux',
-      readFileFn: async (p) => {
-        expect(p).toBe('/proc/4242/stat');
-        return statLine;
+    const identity = await inspectLinuxProcessIdentity(
+      4242,
+      {},
+      {
+        readFileFn: async (p) => {
+          expect(p).toBe('/proc/4242/stat');
+          return statLine;
+        },
+        readlinkFn: async (p) => {
+          expect(p).toBe('/proc/4242/exe');
+          return '/home/alice/.config/Closure/local-llama/runtime/llama-server';
+        },
       },
-      readlinkFn: async (p) => {
-        expect(p).toBe('/proc/4242/exe');
-        return '/home/alice/.config/Closure/local-llama/runtime/llama-server';
-      },
-      execFileFn: execFileSpy,
-    });
+    );
     expect(execFileSpy).not.toHaveBeenCalled();
     expect(identity).toEqual({
       pid: 4242,

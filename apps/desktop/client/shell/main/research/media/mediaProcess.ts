@@ -11,7 +11,6 @@ import {
 import path from 'node:path';
 import {
   isDetachedProcessGroupSupported,
-  terminateProcessTree,
   type TerminateProcessTreeOptions,
 } from '@closure/shared-contracts';
 import { assertWithinProject } from '../../core/pathGuard';
@@ -118,35 +117,20 @@ export function isolatedMediaEnvironment(root: string): NodeJS.ProcessEnv {
   return env;
 }
 
-function defaultWin32Taskkill(pid: number): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const executable = path.join(process.env.SystemRoot ?? 'C:/Windows', 'System32/taskkill.exe');
-    const child = spawn(executable, ['/PID', String(pid), '/T', '/F'], {
-      windowsHide: true,
-      stdio: 'ignore',
-    });
-    child.on('error', reject);
-    child.on('exit', (code) =>
-      code === 0 || code === 128
-        ? resolve()
-        : reject(new Error('media-process-tree-stop-failed:' + code)),
-    );
-  });
-}
+import { getHostPlatformAdapter } from '../../platform/adapter';
 
 export async function terminateTree(
   pid: number,
   opts?: TerminateProcessTreeOptions,
 ): Promise<void> {
   const platform = opts?.platform ?? process.platform;
-  await terminateProcessTree(pid, {
+  await getHostPlatformAdapter().process.terminateProcessTree(pid, {
     platform,
     graceSignal: 'SIGTERM',
     graceMs: 1500,
     forceKillWaitMs: 300,
     detachedGroup: isDetachedProcessGroupSupported(platform),
     unrefTimers: true,
-    taskkillFn: opts?.taskkillFn ?? defaultWin32Taskkill,
     ...opts,
   });
 }

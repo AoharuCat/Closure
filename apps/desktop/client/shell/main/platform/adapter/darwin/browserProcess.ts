@@ -19,8 +19,9 @@ import {
   sendPosixSignalWithFallback,
   type ProcessKillFn,
 } from '@closure/shared-contracts';
-import { activeChildGroups } from '../../platform/activeChildGroups';
-import { BrowserTerminationError } from './windowsProcess';
+import { activeChildGroups } from '../../activeChildGroups';
+import { BrowserTerminationError } from '../win32/browserProcess';
+export { DARWIN_BROWSER_APP_SPECS as MACOS_BROWSER_APP_SPECS } from './shellAndProxy';
 
 const execFileAsync = promisify(execFile);
 
@@ -35,30 +36,6 @@ export interface MacosBrowserAppSpec {
   readonly executableName: string;
   readonly label: string;
 }
-
-export const MACOS_BROWSER_APP_SPECS: readonly MacosBrowserAppSpec[] = Object.freeze([
-  {
-    backend: 'chrome',
-    bundle: 'Google Chrome.app',
-    executableName: 'Google Chrome',
-    label: 'Google Chrome',
-  },
-  { backend: 'chrome', bundle: 'Chromium.app', executableName: 'Chromium', label: 'Chromium' },
-  {
-    backend: 'edge',
-    bundle: 'Microsoft Edge.app',
-    executableName: 'Microsoft Edge',
-    label: 'Microsoft Edge',
-  },
-  {
-    backend: 'brave',
-    bundle: 'Brave Browser.app',
-    executableName: 'Brave Browser',
-    label: 'Brave Browser',
-  },
-  { backend: 'chrome', bundle: 'Arc.app', executableName: 'Arc', label: 'Arc' },
-  { backend: 'chrome', bundle: 'Vivaldi.app', executableName: 'Vivaldi', label: 'Vivaldi' },
-]);
 
 export interface MacosChromiumLaunchArgsOptions {
   readonly profileDir: string;
