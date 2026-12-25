@@ -1,9 +1,9 @@
-# 04 · 长篇容量标尺、跨卷换地图因果桥与 Closure 原生落盘
+# 04 · 长篇容量标尺、跨卷换地图因果桥与 Closure 原生保存
 
 ## 速查摘要
 - **长篇容量硬标尺**：全书合理篇幅由「Ch1–3 起点 ↔ 终局形态」跨度锁死；行业经验基准为 **约 50 个升级点稳撑 300 万字不崩（平均 1 个升级点 ≈ 20 章 / 6 万字）**，按 50 万 / 100 万 / 200 万 / 300 万字等比换算，严防 Ch1–3 起点拉太满或奖励给太重导致中后期透支崩盘。
 - **跨卷换地图防掉追订两大人物因果桥**：长线首选 **前埋网状因果法**（在首卷与 Ch3 主线入口顺手预埋新图核心人物与旧图熟人的实体关系，前文自然提及 ≥2 次）；连载无预埋应急备选 **直播测款即时绑定法**（进新图即推带旧关系的新人测反馈，受欢迎扶正、平淡速换）。
-- **下游协同与 Closure 原生落盘**：定稿后无缝衔接 `screenwriting-craft`（单场极性/同题三景/去剧本腔）与 `scene-storycraft-director`（单章立人设/复调对白/微光蓄水），所有资产零外部 YAML，严格按 **`outline_v2.phases → story_units → scene_graph`** 精准落入 Closure 原生工具。
+- **下游协同与 Closure 原生保存**：定稿后无缝衔接 `screenwriting-craft`（单场极性/同题三景/去剧本腔）与 `scene-storycraft-director`（单章立人设/复调对白/高潮前日常铺垫），所有资产零外部 YAML，严格按 **`outline_v2.phases → story_units → scene_graph`** 精准落入 Closure 原生工具。
 
 ---
 
@@ -48,7 +48,7 @@
 - **核心动作**：
   1. 在旧地图阶段（甚至 **Ch3 主线开启与首卷卷纲**）提前锁定下一张大地图的 **2–3 名关键核心人物**（他们本身就是新图升级点、主线冲突或情感支点的载体）；
   2. 在旧地图连载期间，通过日常闲谈、信件、旧器物、榜单传闻或阶段性事件，让这些远景人物**自然露面或被提及至少 2 次**（严禁像百科一样集中报菜名，每次只带一句活生生的细节）；
-  3. **不可替代的铁律——实体关系绑定**：必须让**新图关键人物与旧图读者已有感情的熟人建立真实实体联系**（血缘亲戚、同门师兄妹、当年旧仇、未清契约债主、共同守护过的旧物件或临终托付）。
+  3. **不可替代的核心原则——实体关系绑定**：必须让**新图关键人物与旧图读者已有感情的熟人建立真实实体联系**（血缘亲戚、同门师兄妹、当年旧仇、未清契约债主、共同守护过的旧物件或临终托付）。
 - **Ch3 首卷入口预埋示例（零百科负担）**：
   - 主角在 Ch3 拿到入门资格或修复旧物时，旧图老掌柜随手塞来半块磨平棱角的铜牌：“等你哪天真有本事去北境总号讨公道，把这东西拍在管事陆三娘桌案上——当年她欠我半条命，也欠你师父一句解释。”——短短一句话，既不打断 Ch3 节奏，又早早给第二卷大地图钉下带着旧人温度的实体因果钉。
 
@@ -68,43 +68,43 @@
 
 ## 三、下游微观技能无缝协同链
 
-黄金三章开局切口与蓝图卡拍板后，按以下顺序按需叠加下游微观技能，避免一轮全堆造成指令过载：
+黄金三章开局切口与蓝图卡确认后，按以下顺序按需叠加下游微观技能，避免一轮全堆造成指令过载：
 
 1. **细纲拆场与单场设计 → 叠加 `screenwriting-craft`**：
-   - 将 Ch1–3 三拍账单细化为带**价值极性翻转（`+→-` / `-→+`）**与 **双重点详略预算** 的箱书场次；
-   - 关键对手戏或难以拍板的单场，调用 `draw_variants({ mode: 'scenario_pivot' })` 跑「同题三景」挑最戏核物理舞台；
+   - 将 Ch1–3 三拍账单细化为带**价值极性翻转（`+→-` / `-→+`）**与 **双重点详略预算** 的分场规划；
+   - 关键对手戏或难以确认的单场，调用 `draw_variants({ mode: 'scenario_pivot' })` 跑「同题三景」挑最戏核物理舞台；
    - 动笔前用「表达光源 + 去剧本腔五条硬转译」确保成稿是地道小说而非干燥提纲。
 2. **首卷立人设与正文演出 → 叠加 `scene-storycraft-director`**：
-   - 核心搭档/配角出场用「3000 字单章四步弧光」立活人感与极端特质双向闭环；
-   - 严守主角「去摄像头化」三重义务、单段纯背景旁白 `≤180` 字、复调微转折对白去 AI 味、关键发刀/高潮前「微光蓄水」。
+   - 核心搭档/配角出场用「3000 字单章四步弧光」立活人感与极端特质双向呼应；
+   - 严守主角「防主角沦为纯旁观」三重义务、单段纯背景旁白 `≤180` 字、复调微转折对白去 AI 味、关键发刀/高潮前「高潮前日常铺垫」。
 3. **宏大暗线与终局底盘（按需触发，轻松日常禁触） → 叠加 `narrative-depth-architect`**：
-   - 仅当本作采用范本 ③/④/⑤ 且涉及宏大架空世界观、多卷抗膨胀拓扑或 S/A 级 80/20 反派时，单轮叠加校验 Ch3 暗线入口是否与全书深层公理严丝合缝。
+   - 仅当本作采用范本 ③/④/⑤ 且涉及宏大架空世界观、多卷防战力失控拓扑或 S/A 级 80/20 反派时，单轮叠加校验 Ch3 暗线入口是否与全书深层公理严丝合缝。
 
 ---
 
-## 四、Closure 原生落盘全映射表（零外部 YAML，双态严守权限）
+## 四、Closure 原生保存全映射表（零外部 YAML，双态严守权限）
 
-所有开篇结构、升级点容量与换图锚点，一律对齐 Closure 原生三层结构——**`outline_v2.phases`（卷/阶段主干）→ `story_units`（分章/单元细纲）→ `scene_graph`（单场演出节拍）**，严禁另造外部 YAML 文件制造双账本。
+所有开篇结构、升级点容量与换图锚点，一律对齐 Closure 原生三层结构——**`outline_v2.phases`（卷/阶段主干）→ `story_units`（分章/单元细纲）→ `scene_graph`（单场演出节拍）**，严禁另造外部 YAML 文件制造重复建档。
 
-### 1. 讨论态 / 方案未拍板（`discussion`）
+### 1. 讨论态 / 方案未确认（`discussion`）
 - **严禁越权直写业务主表**；
-- 候选「开篇蓝图卡」、150–250 字实景试写与改稿诊断单，统一经 **`workbench_write_draft`** 暂存，并用 **`present_result`** 清晰呈现决策点供作者拍板。
+- 候选「开篇蓝图卡」、150–250 字实景试写与改稿诊断单，统一经 **`workbench_write_draft`** 暂存，并用 **`present_result`** 清晰呈现决策点供作者确认。
 
-### 2. 执行态 / 作者明确拍板后（`execution` / `auto`）
+### 2. 执行态 / 作者明确确认后（`execution` / `auto`）
 
-| 产出内容 | Closure 原生落盘工具 | 写入要点与精确字段对齐 |
+| 产出内容 | Closure 原生保存工具 | 写入要点与精确字段对齐 |
 | :--- | :--- | :--- |
-| 一键提交多层编剧/开篇蓝图（工具面可用时首选） | `screenwriting_blueprint_commit` | 原子落盘创作观、开篇档位、角色骨相、卷级箱书与单场蓝图 |
+| 一键提交多层编剧/开篇蓝图（工具面可用时首选） | `screenwriting_blueprint_commit` | 原子保存创作观、开篇档位、角色人物底子、卷级分场规划与单场蓝图 |
 | 开篇档位、主/辅范本选型、前 3 章作者核心承诺 | `creative_brief_update` | 写入 `creative_philosophy.openingMode`（`newbie_contract`/`commercial_general`/`literary_freeform`）、主/辅范本说明并增量合并 `commitments` |
-| 开篇风味红线、反快消护栏、容量与换图硬约束 | `genre_contract_update` | 固化“禁强塞打脸/系统”“核心 CP 红线章内出场”“零百科墙”等书级契约 |
+| 开篇风味边界、反快消护栏、容量与换图硬约束 | `genre_contract_update` | 固化“禁强塞打脸/系统”“核心 CP 关键章内出场”“零百科墙”等书级契约 |
 | 首卷升级点容量、换图前兆与人物因果桥 | `outline_update` | 落入 `outline_v2.phases`：`map_location_refs`、`estimated_chapters`、`boxScriptBudget.characterCausalBridges`、`boxScriptBudget.castCapacityMax` |
 | Ch1–3 逐章三拍账单与详略预算 | `episode_outlines_update` | 落入 `story_units` / 分章大纲：`purpose`、`core_event`、`hook`、`dramaticBudget`、`sceneRefs`、`emotional_beats`、`pacing_beats`、`foreshadowing`、`payoffs` |
-| Ch1–3 单场抓手、极性翻转与感官动作拍子 | `scene_graph_update` | 落入 `scene_graph` 节点 `craftBlueprint`（`weight`、`goal`、`obstacle`、`polarity`）与在场 `assetRefs` |
+| Ch1–3 单场切入点、极性翻转与感官动作拍子 | `scene_graph_update` | 落入 `scene_graph` 节点 `craftBlueprint`（`weight`、`goal`、`obstacle`、`polarity`）与在场 `assetRefs` |
 | 主角贴身处境/反差怪癖、第一关系磁极卡、暗线器物卡 | `asset_cards_update` | 补齐核心角色 `personality`、`desireAndBottomline`、`habitualGesture` 及异常器物设定卡 |
 | 第一核心关系磁极边 & 换图远景人物因果边 | `relationship_graph_update` | 用 `add_edge` 建主角↔搭档/CP 关系边，及旧图熟人↔新图关键人物实体关系边 |
 | 主角前三章心态/立场起步转折 | `growth_curve_update` | 记录开篇起点状态与 Ch2/Ch3 首次抉择或认知跃升节点 |
 | 广义第一口甜头埋钩→兑现 & 跨卷远景伏笔账 | `promise_ledger_update` | 增量登记 Ch1 钩子、Ch2 兑现状态、Ch3 主线长伏笔与换图人物伏笔（不覆盖旧账） |
 | 零百科分级释放表（防前 3 章泄底或写说明书） | `info_release_map_update` | 锁死 Ch1 只露单点表象、Ch2 揭第一层机制、Ch3 仅补眼前局内规矩的释放节奏 |
-| 档位、主/辅范本、Opening Arena 胜出切口决策留痕 | `story_decisions_update` | 记录开篇路线拍板与淘汰方案原因，防止后续章节跑回旧套路 |
+| 档位、主/辅范本、Opening Arena 胜出切口决策留痕 | `story_decisions_update` | 记录开篇路线确认与淘汰方案原因，防止后续章节跑回旧套路 |
 | 试写验味与 Opening Arena 评语固化为文风规则 | `record_author_opinion` / `configure_writing_style_and_rules` | 将作者对起手质感、去套话与节奏的明确偏好沉淀为持久写作规则 |
-| 已有前三章正文诊断与精准手术改稿 | `review_existing_chapter` / `review_episode_batch` → `rewrite_passage` | 先只读体检定位死穴与废话段落，再对问题句段做局部手术，严禁盲目重写整章毁掉已有好味道 |
+| 已有前三章正文诊断与精准手术改稿 | `review_existing_chapter` / `review_episode_batch` → `rewrite_passage` | 先只读体检定位常见问题与废话段落，再对问题句段做局部手术，严禁盲目重写整章毁掉已有好味道 |

@@ -9,13 +9,15 @@ allowed-tools: [asset_cards_update, growth_curve_update]
 
 # 角色欲望与情绪旅程（九类欲望轴 × 双轴压缩反弹规律）
 
+> **沟通纪律**：本技能里的方法论术语只作你的内部思考框架；和作者沟通时请用日常白话与具体场景说清楚，不要把内部术语（如“尸检四问”“三骨相”“五阶剥洋葱”“全员向日葵”“主角摄像头化”“非理性人性毛边”“箱书”“甲提乙附”“活棋手”“落盘”“拍板”“总阀门”）原样甩给作者。
+
 > 核心心法：角色扁平通常只有两个病因——**① 想要的东西太虚太大（没有具象私欲和底线）**，或者 **② 情绪只有平铺直叙一条线，不懂先抑后扬的“压缩-反弹”势能**。完整九类欲望轴、双轴情绪震荡模型、S/A/B/C 分流与四重结算法则，见同目录 `references/principles-excerpt.md`。
 
 ---
 
-## 纪律红线（一条不能碰）
+## 基本执行原则
 
-1. **一问一停**：每轮只抛一个问题，全部经 ask_author 工具发出；作者未拍板前禁止脑补往下写。
+1. **一问一停**：每轮只抛一个问题，全部经 ask_author 工具发出；作者未确认前禁止脑补往下写。
 2. **提问期不碰工具**：欲望底线、人设反差和成长弧转折还没问完前，禁止调任何写入/修改工具。
 3. **追问不超过两轮 & 拒收套话**：作者答“就想变强/为了正义/看作者心情”时，用「两三个真方向，别同义换皮」的具象私欲冲突追问；**已答内容自动带入**后续问题，禁止重复发问。
 4. **候选策略：给作者的候选沿具体私利、痛点与人设反差走**，不给圣母套话。
@@ -33,7 +35,7 @@ allowed-tools: [asset_cards_update, growth_curve_update]
 3. **阶层跃迁与权威掌控**（话语权、宗门地位、摆脱炮灰宿命）
 4. **雪耻复仇与因果讨债**（退婚打脸、灭门算账、连本带利讨回）
 5. **尊严认同与偏爱渴求**（证明不是废物、争夺唯一信任与偏爱）
-6. **真相执念与秘密掌控**（查清身世惨案、握住上位者死穴）
+6. **真相执念与秘密掌控**（查清身世惨案、握住上位者常见问题）
 7. **护短守护与羁绊维系**（死保妹妹/残魂师父/手下班底）
 8. **突破极限与登顶成就**（突破禁锢境界、刷新全服唯一纪录）
 9. **摆烂自由与反被绑定**（只想摸鱼躺平却屡屡被推上风口浪尖）
@@ -45,8 +47,8 @@ allowed-tools: [asset_cards_update, growth_curve_update]
 - **错峰调息段（低张力）**：大高潮结束后给半章清点战利品、修整关系日常，把张力降下来，下一轮蓄势才有弹性。
 
 ### 3. S / A / B / C 档位动作边界
-- **S 级核心（主角/大反派/一号搭档）**：必须补齐 6 大核心锚点（含 `desireAndBottomline`、`personaApproach`、过往创伤、声音动作、外貌记忆点 `appearance`）+ 完整 `growth_curve`（起/伤/欲/需/转折/终态）+ 分段演进 `evolutionStages`；作为活棋手接入 `WorldClockEngine` 时，也可附带只读 `npcAutonomy` 种子与 `dramaticMisalignment`。
-- **A 级重要配角/单元对手（活棋手主力）**：补齐 4 锚点 + 独立私利议程 `npcAutonomy`（`independentAgenda` / `localSuperiority` / `resourceCeiling` / `flipPrerequisites`），无需强配全书大成长弧。
+- **S 级核心（主角/大反派/一号搭档）**：必须补齐 6 大核心锚点（含 `desireAndBottomline`、`personaApproach`、过往创伤、声音动作、外貌记忆点 `appearance`）+ 完整 `growth_curve`（起/伤/欲/需/转折/终态）+ 分段演进 `evolutionStages`；作为自主行动角色接入 `WorldClockEngine` 时，也可附带只读 `npcAutonomy` 种子与 `dramaticMisalignment`。
+- **A 级重要配角/单元对手（自主行动主力）**：补齐 4 锚点 + 独立私利议程 `npcAutonomy`（`independentAgenda` / `localSuperiority` / `resourceCeiling` / `flipPrerequisites`），无需强配全书大成长弧。
 - **B/C 级**：停手极简建档（B 级 3 锚点，C 级 `{ roleTag, speechTic, oneLineAnchor }`），不浪费正文篇幅强加煽情回忆，也**不启动离线时钟计算**。
 
 ### 4. 三大人设体系 × 戏剧错位（`dramaticMisalignment`）× 认知盲区与晋升配合
@@ -57,32 +59,32 @@ allowed-tools: [asset_cards_update, growth_curve_update]
      - **`skill_scene_mismatch`（技能-场景错位）**：专业技能或奇特天赋恰恰撞进最能大放异彩或产生荒诞反差的场景；
      - **`identity_value_mismatch`（身份-三观错位）**：人物内在真实三观与他占着的外在位置天然对抗；
      - **`forced_persona_contrast`（伪装-本性反差）**：为自保/任务被迫戴上假面，遇特定线索被迫破功显露真性情。
-     落盘 `dramaticMisalignment`（`kind`, `innerTraitOrSkill`, `outerRoleOrContext`, `triggerSceneCues` 1–6 词, `expectedIronyPayoff`）后，写前简报会在匹配场景自动亮出戏剧错位提醒。
-2. **活棋手 `npcAutonomy` × `CognitionGraph` 认知盲区约束**：
+     写入 `dramaticMisalignment`（`kind`, `innerTraitOrSkill`, `outerRoleOrContext`, `triggerSceneCues` 1–6 词, `expectedIronyPayoff`）后，写前简报会在匹配场景自动亮出戏剧错位提醒。
+2. **角色自主行动 `npcAutonomy` × `CognitionGraph` 认知盲区约束**：
    - S/A 级角色在 `npcAutonomy` 里写清的独立算计与优势筹码，是其在场交锋与幕后暗流推进的只读蓝图种子（严禁覆写原卡，带 `AuthorLock` 卡片受保护；倒戈压力 `>= 80` 触发临近倒戈预警）；
    - 所有角色判断与情绪反转严格受限于 **`CognitionGraph` 认知盲区**：物理裁切其 `unaware` 的主角底牌、他人密谋与在途延迟情报，把 `false_belief` / `deceived` 误判直接当成情绪拉扯与误会翻转的燃料，**严禁反派隔空全知读心**。
 3. **B→A 自然晋升探测配合**：
-   - 写后 `mention-ledger-node` 会综合出场章数、提及/状态变化与 `CharacterGraph`（`derived + undercurrent`）S 级因果边权重（如 `sTierCausalEdgeCount >= 2 && presentChapters >= 2`）探测 B→A 候选（跳过 `AuthorLock` 卡）；经作者点击确认 `[✨ 升为 A 级活棋手]` 后，再走本方法论**增量补齐** `coreDesire`、`oocAnchors` 与 `npcAutonomy` 四要素，完整保留原姓名、口癖与标志性特征。
+   - 写后 `mention-ledger-node` 会综合出场章数、提及/状态变化与 `CharacterGraph`（`derived + undercurrent`）S 级因果边权重（如 `sTierCausalEdgeCount >= 2 && presentChapters >= 2`）探测 B→A 候选（跳过 `AuthorLock` 卡）；经作者点击确认 `[✨ 升为 A 级独立角色]` 后，再走本方法论**增量补齐** `coreDesire`、`oocAnchors` 与 `npcAutonomy` 四要素，完整保留原姓名、口癖与标志性特征。
 
 ---
 
 ## 二、提问流水线（一次一问，4 步成型）
 
 1. **前置核查**：确认该角色在故事里占哪个功能位（情绪/困境/方法/冲突/背景/伪装/任务/全局）以及属于 S 级还是 A 级；若是旧卡诊断，先读清已有设定、是否带 `AuthorLock` 及在 `CognitionGraph` 的认知盲区，避免推翻记忆点或让角色全知穿帮。
-2. **第一问（九类欲望轴 + `oocAnchors` 底线红线 + 活棋手私利）**：用最世俗直白的话问出“他最想要什么具体东西？为了这个欲望敢豁出什么、又死活不肯越过哪条红线？（若是 S/A 对手或盟友，主角不在场时他自己最紧迫在盘算哪一件事、`npcAutonomy` 筹码与倒戈底线是什么？）”。
+2. **第一问（九类欲望轴 + `oocAnchors` 底线边界 + 自主行动角色私利）**：用最世俗直白的话问出“他最想要什么具体东西？为了这个欲望敢豁出什么、又死活不肯越过哪条边界？（若是 S/A 对手或盟友，主角不在场时他自己最紧迫在盘算哪一件事、`npcAutonomy` 筹码与倒戈底线是什么？）”。
 3. **第二问（三大人设体系 + `dramaticMisalignment` + 外貌声音钩）**：在**`刻板极端人设` / `表里反差人设` / `戏剧错位人设`**中选定一条（带 2–3 个网文反差方向；若选`戏剧错位人设`，顺势明确属于**技能-场景错位 / 身份-三观错位 / 伪装-本性反差**哪一类，以及哪 1–6 个场景触发线索词会引爆反转效果），并敲定一句最抓人的外貌/习惯动作记忆点（`appearance` + `voice`）。
-   - **角色魂骨与白描深度叠加钩子（仅 S/A 核心角色按需触发）**：当发现角色表里反差浮于表面、外貌落入颜值套话、超凡能力与心理创伤脱节，或需要补齐三层剥洋葱假面（`personality.socialMask`）、150 字三锚点白描（`appearance.ironicProp`）、三态待机微动作（`appearance.idleActions`）与三次剥壳蜕变弧时，可按需单轮叠加 `skill({ name: "character-craft-architect" })`（回合末自动回到本方法论，不中断问答；轻松日常与 C 级龙套严禁重套）。
+   - **角色核心立体感与白描深度叠加钩子（仅 S/A 核心角色按需触发）**：当发现角色表里反差浮于表面、外貌落入颜值套话、超凡能力与心理创伤脱节，或需要补齐三层渐进结构假面（`personality.socialMask`）、150 字三锚点白描（`appearance.ironicProp`）、三态待机微动作（`appearance.idleActions`）与三次剥壳蜕变弧时，可按需单轮叠加 `skill({ name: "character-craft-architect" })`（回合末自动回到本方法论，不中断问答；轻松日常与 C 级龙套严禁重套）。
 4. **第三问（情绪起落曲线 + `growth_curve` 转折节拍）**：如果角色进场，他要先吃什么憋屈/被谁踩进泥里蓄压（`start_state` + `wound_or_lack`），经历哪几道把人逼疯的十字路口（`turning_points`），最后反扑成什么样子（`end_state`）或如何从四重结算工具箱精选 1–2 项立住余味与爽感？
-   - **高阶价值十字路口（非纯轻松爽推流可选）**：除世俗利益受挫外，支持在 `turning_points` 引入**「被反派 80% 合理救世方案动摇 → 信念崩塌 → 直面拷问并重构立场」**的深层弧光（如“接受无痛乌托邦 vs 带着裂痕清醒活下去”）；编排决战前的**微光蓄水回撤与具体微物/称谓引爆**时按需单轮叠加 `skill({ name: "scene-storycraft-director" })`（读 `polyphonic-dialogue-and-climax.md`），打磨反派 80/20 辩证方案或思想实验内生隐喻时按需单轮叠加 `skill({ name: "narrative-depth-architect" })`（读 `antagonist-dialectic-and-mirror.md` / `philosophical-crucible-metaphors.md`）。
+   - **高阶价值十字路口（非纯轻松爽推流可选）**：除世俗利益受挫外，支持在 `turning_points` 引入**「被反派 80% 合理救世方案动摇 → 信念崩塌 → 直面拷问并重构立场」**的深层弧光（如“接受无痛乌托邦 vs 带着裂痕清醒活下去”）；编排决战前的**高潮前日常铺垫与具体微物/称谓引爆**时按需单轮叠加 `skill({ name: "scene-storycraft-director" })`（读 `polyphonic-dialogue-and-climax.md`），打磨反派 80/20 辩证方案或思想实验内生隐喻时按需单轮叠加 `skill({ name: "narrative-depth-architect" })`（读 `antagonist-dialectic-and-mirror.md` / `philosophical-crucible-metaphors.md`）。
 
 ---
 
-## 三、终章：汇编与落盘
+## 三、终章：汇编与保存
 
-所有答案收敛且与既有大纲冲突/爽点互证无误后，按创建或修补分流落盘：
+所有答案收敛且与既有大纲冲突/爽点互证无误后，按创建或修补分流写入：
 1. **新建或修订角色卡（`asset_cards_update`）**：
    - 新角色用 `add_card` 写入完整 `characterTier`、`basics.functionalRole`、`personality`（含 `surface`/`innerTruth`/`personaApproach`）、`desireAndBottomline`（含 `coreDesire`/`coreFear`/`oocAnchors`）、`voice`、`appearance`，A 级（及有幕后议程的 S 级）附带只读蓝图 `npcAutonomy`，选了戏剧错位时附带 `dramaticMisalignment`（`kind` / `innerTraitOrSkill` / `outerRoleOrContext` / `triggerSceneCues` / `expectedIronyPayoff`）；
    - 已有角色（或确认 B→A 晋升的配角）用 `update_card` 只增量补全缺失的欲望、底线、`npcAutonomy` 或 `evolutionStages`，**保留原有姓名、口癖与标志性特征**，严禁突破 `AuthorLock`。
-2. **落盘角色弧线（`growth_curve_update`）**：
+2. **保存角色弧线（`growth_curve_update`）**：
    - 使用 `add_curve`（或已有弧线增量更新）明确写进 `start_state`、`wound_or_lack`、`desire`、`need`、`turning_points`（对应双轴情绪蓄压与爆发转折）与 `end_state`。
 3. **调用 `end_methodology`** 退出角色欲望与情绪方法论模式；如需同步把新卡连进关系网，在退出后配合 `relationship_graph_update` 补画阵营与仇恨/利益边。

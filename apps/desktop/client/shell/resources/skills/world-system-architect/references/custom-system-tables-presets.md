@@ -1,6 +1,6 @@
 # 自定义系统表行业预置蓝图与跨卷升级参考
 
-> 供 `world-system-architect` 在为具体题材落盘 `world_table_define` 与 `world_table_mutate(upgrade_schema)` 时直接取用与微调。所有数值与列名可按书名与世界观本地化。
+> 供 `world-system-architect` 在为具体题材写入 `world_table_define` 与 `world_table_mutate(upgrade_schema)` 时直接取用与微调。所有数值与列名可按书名与世界观本地化。
 
 ---
 
@@ -31,7 +31,7 @@
 
 ---
 
-## 预置二：修仙境界瓶颈与灵石账本
+## 预置二：修仙境界瓶颈与灵石收支记录
 
 ### 2A. 修行境界卡（`mode: "singleton_kv"`, `category: "attribute_sheet"`）
 - **列设计（7 列）**：

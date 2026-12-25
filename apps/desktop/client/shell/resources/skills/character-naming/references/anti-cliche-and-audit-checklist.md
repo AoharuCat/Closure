@@ -1,8 +1,8 @@
-# 反 AI 味排雷手册、5 维体检清单与 Closure 设定卡落盘规范
+# 反 AI 味排雷手册、5 维体检清单与 Closure 设定卡保存规范
 
-## 速查摘要（核心算子与避坑铁律）
-- **5 维确定性防撞审计（对齐 Closure `nameAudit`）**：落盘前必查 ① 精确/别名撞名；② 姓氏频率聚集（同姓已 `>= 2` 人或占现有角色 `>= 25%` 须避让，同宗血亲除外）；③ 首字/尾字与现有角色重叠；④ 高频同音/形近字组碰撞；⑤ AI 高频烂大街整名与无典故废字根拦截。
-- **结构化落盘铁律**：新建/更新角色卡同步填齐 **`namingProfile`**（激活设定卡考据区与编辑器「悬停考据卡」）；多身份/隐藏真名落 **`basics.aliases` + `masqueradeIdentities` + `info_release_map`**；旧角色改名**严禁手动改卡名**，必须走 `safe_entity_rename(preview → execute)`。
+## 速查摘要（核心算子与避坑核心原则）
+- **5 维确定性防撞审计（对齐 Closure `nameAudit`）**：保存前必查 ① 精确/别名撞名；② 姓氏频率聚集（同姓已 `>= 2` 人或占现有角色 `>= 25%` 须避让，同宗血亲除外）；③ 首字/尾字与现有角色重叠；④ 高频同音/形近字组碰撞；⑤ AI 高频烂大街整名与无典故废字根拦截。
+- **结构化保存核心原则**：新建/更新角色卡同步填齐 **`namingProfile`**（激活设定卡考据区与编辑器「悬停考据卡」）；多身份/隐藏真名落 **`basics.aliases` + `masqueradeIdentities` + `info_release_map`**；旧角色改名**严禁手动改卡名**，必须走 `safe_entity_rename(preview → execute)`。
 
 ---
 
@@ -33,7 +33,7 @@
 
 ---
 
-## 二、落盘前 5 维命名体检自查清单
+## 二、保存前 5 维命名体检自查清单
 
 在向作者呈交最终候选或调用 `asset_cards_update` 之前，对照 `recall_story(mode="catalog")` 逐项过关：
 
@@ -43,14 +43,14 @@
 4. **同音近音避让（`homophone-collision`）**：大声默读一遍所有同场出场人物名字，确认快节奏对话里“喊名字”绝不会让读者听混或看花眼。
 5. **阶梯华丽度与题材贴合（Ornamentation Check）**：C 级路人是否压回了市井烟火气？是否严守当前书目语源锁（没在历史剧里塞西幻名，没在写实都市里塞仙帝名）？
 
-> **软提醒处理原则**：调用 `asset_cards_update` 落盘后，底层会自动执行 `nameAudit` 并在回执中附带非阻断的 `[命名体检提示]`。遇到软告警时：若确系疏漏则当场微调；若为作者明确坚持的同族姓氏或剧情彩蛋，则如实向作者说明即可，绝不硬拗或静默忽略。
+> **软提醒处理原则**：调用 `asset_cards_update` 保存后，底层会自动执行 `nameAudit` 并在回执中附带非阻断的 `[命名体检提示]`。遇到软告警时：若确系疏漏则当场微调；若为作者明确坚持的同族姓氏或剧情彩蛋，则如实向作者说明即可，绝不硬拗或静默忽略。
 
 ---
 
-## 三、Closure 设定卡结构化落盘映射规范
+## 三、Closure 设定卡结构化保存映射规范
 
 ### 1. `asset_cards_update` 的 `namingProfile` 完整字段样板
-落盘新角色卡或补全命名考据时，将下列结构化对象写入角色卡的 `namingProfile` 字段（**前端角色详情卡与写作编辑器「悬停考据卡」直接读取此结构**）：
+保存新角色卡或补全命名考据时，将下列结构化对象写入角色卡的 `namingProfile` 字段（**前端角色详情卡与写作编辑器「悬停考据卡」直接读取此结构**）：
 
 ```json
 {
@@ -95,9 +95,9 @@
 | **尘世通行名 / 当前高频名** | `card.name` | 正文、大纲、悬停考据卡主标题与全书索引主名 |
 | **外文原名 / 表字 / 曾用名 / 俗称** | `basics.aliases` + `namingProfile.originLanguageName` / `deprecatedNames` | 写作编辑器悬停考据卡同时匹配 `name` 与 `aliases`；`deprecatedNames` 渲染为删除线徽章 |
 | **隐藏本源真名 / 卧底代号 / 阶段马甲** | `masqueradeIdentities[]`（`surface_mundane` / `mid_alias` / `hidden_mastermind`、`codename`、`knownByCharacterIds`、`status`、`plannedRevealEpisodeRef`） | `brief-compiler-node` 自动编译 `mustHide` 隔离规则，严防写手在揭晓章前把隐藏真名写漏嘴 |
-| **真名揭晓剧情锁** | `info_release_map_update` | 将“真名/身世揭晓”登记到目标章节或卷末节点，确保信息差与伏笔回收闭环 |
+| **真名揭晓剧情锁** | `info_release_map_update` | 将“真名/身世揭晓”登记到目标章节或卷末节点，确保信息差与伏笔回收完整流程 |
 
-### 3. 既有角色改名铁律（`safe_entity_rename` 两步闭环）
+### 3. 既有角色改名核心原则（`safe_entity_rename` 两步流程）
 需要把全书已建档的角色、组织或地名换掉（例如去 AI 味、解决撞名、主角觉醒正式改名）时，**严禁只改一张角色卡而留下大纲/旧章残留**：
 1. 先调用 `safe_entity_rename({ action: "preview", oldName, newName, ... })`：检查精确命中范围、是否存在与既有卡碰撞阻断、是否触及 `AuthorLock` 锁定卡；
 2. 将预览报告简洁呈报作者确认；
