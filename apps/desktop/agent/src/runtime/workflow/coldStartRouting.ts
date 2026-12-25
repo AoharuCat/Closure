@@ -51,6 +51,12 @@ export const COLD_START_COUNCIL_TOOLS = [
   'dispatch_council_member',
 ] as const;
 
+export const COLD_START_PLANNER_TOOLS = [
+  'dispatch_story_planner',
+  'dispatch_episode_planner',
+  'dispatch_asset_architect',
+] as const;
+
 const DEEP_INQUIRY_OR_BRAINSTORM_INTENT_RE =
   /(?:深度推演|推演|议会|多模型|头脑风暴|开书|灵感|世界观|设定推演|路线分叉|\b(?:deep\s*inquiry|council|brainstorm)\b)/iu;
 
@@ -430,6 +436,7 @@ export function inferColdStartAutoExpandedTools(input: {
 
   if (input.isColdStart) {
     for (const id of COLD_START_BASE_TOOLS) expanded.add(id);
+    for (const id of COLD_START_PLANNER_TOOLS) expanded.add(id);
 
     if (input.preset === 'lightweight') {
       for (const id of COLD_START_LIGHTWEIGHT_EXTRA_TOOLS) expanded.add(id);

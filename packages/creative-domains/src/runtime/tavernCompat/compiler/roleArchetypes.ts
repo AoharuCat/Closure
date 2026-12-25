@@ -88,8 +88,7 @@ export const ROLE_ARCHETYPE_SPECS: Readonly<Record<TavernRoleArchetype, RoleArch
     planner_director: Object.freeze({
       role: 'planner_director',
       label: 'Planner & Director',
-      summary:
-        'Story/episode planning, chapter tasking, director, council, world-sim tick, ripple diagnosis.',
+      summary: 'Story/episode/asset planning, director, council, world-sim tick, ripple diagnosis.',
       protectedCore: Object.freeze([
         'outline_scene_node_json_schema',
         'timeline_plan_state_conservation',
@@ -163,8 +162,7 @@ export const ROLE_ARCHETYPE_SPECS: Readonly<Record<TavernRoleArchetype, RoleArch
     structured_extractor: Object.freeze({
       role: 'structured_extractor',
       label: 'Structured Extractor',
-      summary:
-        '5 event extractors, post-write extraction, continuity memory, world amender, emergence, intake, asset loader.',
+      summary: '5 event extractors, post-write extraction, world amender, emergence.',
       protectedCore: Object.freeze([
         'strict_extractor_json_schema',
         'field_type_and_grounding_constraints',
@@ -177,19 +175,17 @@ export const ROLE_ARCHETYPE_SPECS: Readonly<Record<TavernRoleArchetype, RoleArch
   });
 
 /**
- * Exact 1:1 mapping for all 36 `apps/desktop/agent/prompts/*.yaml` agent IDs
+ * Exact 1:1 mapping for all 33 `apps/desktop/agent/prompts/*.yaml` agent IDs
  * (verified against on-disk prompt YAML files).
  */
 export const YAML_PROMPT_ROLE_MAP: Readonly<Record<string, TavernRoleArchetype>> = Object.freeze({
   'adjudicator-agent': 'review_auditor',
   'arc-audit-agent': 'review_auditor',
   'arc-emergence-agent': 'structured_extractor',
-  'asset-loader-agent': 'structured_extractor',
+  'asset-architect-agent': 'planner_director',
   'atlas-sync-review-agent': 'review_auditor',
   'brief-reviewer-agent': 'review_auditor',
-  'chapter-task-agent': 'planner_director',
   'completeness-verify-agent': 'review_auditor',
-  'continuity-memory-agent': 'structured_extractor',
   'council-member-agent': 'planner_director',
   'director-agent': 'planner_director',
   'draft-writer-agent': 'prose_writer',
@@ -200,7 +196,6 @@ export const YAML_PROMPT_ROLE_MAP: Readonly<Record<string, TavernRoleArchetype>>
   'event-extractor-factional': 'structured_extractor',
   'event-extractor-physical': 'structured_extractor',
   'event-extractor-relational': 'structured_extractor',
-  'intake-agent': 'structured_extractor',
   'multi-review-agent': 'review_auditor',
   'promise-emergence-agent': 'structured_extractor',
   'reader-audit': 'review_auditor',
@@ -257,9 +252,9 @@ const EXTRA_RUNTIME_ROLE_MAP: Readonly<Record<string, TavernRoleArchetype>> = Ob
   // Planner / Director aliases & slot
   'story-planner': 'planner_director',
   'episode-planner': 'planner_director',
+  'asset-architect': 'planner_director',
   director: 'planner_director',
   'council-member': 'planner_director',
-  'chapter-task': 'planner_director',
   'world-sim-tick': 'planner_director',
   'ripple-diagnosis': 'planner_director',
   dispatch: 'planner_director',
@@ -304,12 +299,9 @@ const EXTRA_RUNTIME_ROLE_MAP: Readonly<Record<string, TavernRoleArchetype>> = Ob
   // Structured extractors & post-write aliases
   'post-write-extract': 'structured_extractor',
   'post-write-extractor': 'structured_extractor',
-  'continuity-memory': 'structured_extractor',
   'world-amender': 'structured_extractor',
   'arc-emergence': 'structured_extractor',
   'promise-emergence': 'structured_extractor',
-  intake: 'structured_extractor',
-  'asset-loader': 'structured_extractor',
 });
 
 const NORMALIZED_ROLE_LOOKUP: ReadonlyMap<string, TavernRoleArchetype> = (() => {

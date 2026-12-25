@@ -2,7 +2,7 @@
 name: narrative-depth-architect
 description: 宏大叙事与深层母题架构师（单轮叠加层）：提供世界观公理与同源悖论、S/A反派三阶救世80/20压测、百万字抗膨胀拓扑与公平反转、深层哲学内生隐喻转译。遇到宏大创世、立体大反派、多卷拓扑或决战立意时AI须主动调用，严禁对轻松日常/无脑爽推流强行上价值。
 appliesTo: 宏大世界观创世公理与同源悖论/S或A级核心反派三阶救世与80/20压测/百万字多卷抗膨胀拓扑与整卷公平悬疑反转/界面劫持Meta-Shift/深层哲学内生隐喻转译与决战立意拔高（轻松种田甜宠无脑爽推禁触发）
-allowed-tools: [creative_brief_update, genre_contract_update, asset_cards_update, growth_curve_update, relationship_graph_update, info_release_map_update, promise_ledger_update, story_decisions_update, workbench_write_draft, present_result]
+allowed-tools: [dispatch_story_planner, dispatch_asset_architect, creative_brief_update, genre_contract_update, asset_cards_update, growth_curve_update, relationship_graph_update, info_release_map_update, promise_ledger_update, story_decisions_update, workbench_write_draft, present_result]
 ---
 
 # narrative-depth-architect · 宏大叙事与深层母题架构师
@@ -72,7 +72,10 @@ allowed-tools: [creative_brief_update, genre_contract_update, asset_cards_update
 
 ### Step 5：按会话权限精准落盘（讨论态 vs 执行态）
 - **讨论态（`discussion`）或方案尚未拍板**：严禁强写业务主表；用 `workbench_write_draft` 保存受控宏观策划草稿（`candidate`），并通过 `present_result` 呈交方案与决策点。
-- **执行态（`execution`）且作者已明确确认**：按落位精准写入对应单一真源（增量合集，绝不覆盖旧有效条目）：
+- **执行态（`execution`）且作者已明确确认（成块派专职 · 单项直调微调）**：
+  - **成块多卷拓扑/分卷大纲/多线场骨架** → 必须派发 **`dispatch_story_planner`** 执行无头落盘；
+  - **成块世界观法则、三方阵营、器物卡、S/A 反派卡、关系网与成长弧** → 必须派发 **`dispatch_asset_architect`** 执行无头落盘；
+  - **Leader 仅在单条微调/小字段修改**或更新简报/承诺/信息差/伏笔/ADR 时直调下表细粒度工具（增量合集，绝不覆盖旧有效条目）：
 
 | 产出内容 | 落盘工具 | 写入要点 |
 | :--- | :--- | :--- |

@@ -4,7 +4,7 @@ description: 六步法场景设计（时间+角色+欲望+冲突+选择+行动�
 kind: methodology
 appliesTo: 场景设计/新场景起步/场景空转诊断
 produces: scene-design
-allowed-tools: [scene_graph_update, creative_brief_update]
+allowed-tools: [scene_graph_update, creative_brief_update, dispatch_story_planner, dispatch_episode_planner]
 ---
 
 # 六步法场景设计（单场动作链 × 中观 `story_units` 小高潮单元）
@@ -19,7 +19,7 @@ allowed-tools: [scene_graph_update, creative_brief_update]
 2. **提问期不碰工具**：在六步没问完、作者没拍板前，禁止调任何写入/修改工具。
 3. **追问不超过两轮 & 拒收套话**：作者答出“看情况/顺其自然/打一架就行”时，用「两三个真方向，别同义换皮」的具象选项追问；已答内容自动带入后续问题，不重复问。
 4. **候选策略：给作者的候选沿贴合题材的强冲突路径走**，避免温吞日常和同义换皮。
-5. **严守车道写工具权限**：本技能进行中只调用 `produces: scene-design` 路由允许的 `scene_graph_update` 与 `creative_brief_update`；中途如需切换到其他技能或临时调用调研/自定义单轮技能（如 `search-boost-fast`），可直接调用 `skill({ name })`（无需先调 `end_methodology`，临时单轮技能结束或回合末后会自动回到六步法）；若需在完成工作坊后调用 `outline_update`（`story_units`）或 `episode_outlines_update`（`unit_ref`/`unit_phase`/`conflict_chain`），调用 `end_methodology` 归位常规写作模式后即可执行。
+5. **严守车道写工具权限与专职派发分工**：本技能进行中放行 `produces: scene-design` 路由的 `scene_graph_update`、`creative_brief_update` 以及无头专职规划派发工具 `dispatch_story_planner`、`dispatch_episode_planner`；达成方向共识后的**成块多场骨架/分卷单元落盘**必须派发 `dispatch_story_planner`（多集细纲派发 `dispatch_episode_planner`），Leader 只在单场微调或小字段更新时直调 `scene_graph_update` / `creative_brief_update`。中途如需切换到其他技能或临时调用调研/自定义单轮技能（如 `search-boost-fast`），可直接调用 `skill({ name })`（无需先调 `end_methodology`，临时单轮技能结束或回合末后会自动回到六步法）。
 6. **与编剧主干协同（网文节奏精修透镜）**：本技能作为通用编剧方法论 `screenwriting-craft` 主干下的商业网文节奏与单场六拍精修透镜，所有提问、选项与案例均以贴合题材的具象网文节奏落地，不做脱离剧情的空泛说教。
 
 ---
@@ -61,9 +61,9 @@ allowed-tools: [scene_graph_update, creative_brief_update]
    - 欲望是否能被具体物象（契约/伤势/筹码/倒计时）看见？
    - 反转是否已在前文或开场三埋其一？
    - 结尾是否从四重结算工具箱精选 1–2 项写透（或采用惨胜/留白克制收束，绝不机械四选全满或硬塞僵硬钩子）？
-2. **写入授权的工具**：
-   - 调用 `scene_graph_update` 写入/更新场景节点、因果前置边、`unit_phase` 对应动作链与具体破局手段；
-   - 若本场定下了全书核心卖点、主要 plot mode（`PLOT_MODE_VOCAB` 9 类之一）或全局承诺变动，同步增量调用 `creative_brief_update`（**必须保留既有 `commitments` 不被当次覆盖**）。
+2. **写入授权的工具（成块派专职 · 单场直调微调）**：
+   - 成块起草多线场景结构、多场 `story_units` 单元或整卷大纲骨架时，必须派发 `dispatch_story_planner` 执行无头落盘；涉及多集分章细纲时派发 `dispatch_episode_planner`；
+   - 仅做单场场景节点微调或局部字段更新时，由 Leader 直调 `scene_graph_update`；若本场定下了全书核心卖点、主要 plot mode（`PLOT_MODE_VOCAB` 9 类之一）或全局承诺变动，同步增量调用 `creative_brief_update`（**必须保留既有 `commitments` 不被当次覆盖**）。
 3. **收束提示与出车道**：
    - 调用 `end_methodology` 结束六步法提问状态；
    - **在 `end_methodology` 之后**，如作者需要直接生成多集单元或跨卷大纲轮廓，若涉及防连卷复读同型流派、6 大抗膨胀长线拓扑或整卷公平反转（时间循环/假结局/预言偷换），先单轮叠加 `skill({ name: "narrative-depth-architect" })`（读 `long-serial-topologies-and-tricks.md`）定好拓扑，再调用 `outline_update` 写入 `story_units`（含 `six_steps`、`functional_cast`、`plot_mode`、`line_role`）以及 `episode_outlines_update` 写入 `unit_ref`、`unit_phase`、`conflict_chain`。

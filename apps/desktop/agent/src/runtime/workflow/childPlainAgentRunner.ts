@@ -99,6 +99,7 @@ export function createRunPlainChildAgent(
           includeSkills,
           excludeColdStartSkills: true,
           excludeMethodologySkills: true,
+          neutralSpecialistBase: true,
         });
     const baseWithAgent = agentDefinition?.systemPrompt
       ? `${agentDefinition.systemPrompt}\n\n---\n${baseSystemPrompt}`

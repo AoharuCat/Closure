@@ -93,12 +93,12 @@ function makeMockDecisionRunner(handler: (request: DecisionRequest) => Record<st
 }
 
 describe('tavernCompat compiler — roleArchetypes', () => {
-  it('covers 100% of all 36 apps/desktop/agent/prompts/*.yaml files on disk', () => {
+  it('covers 100% of all 33 apps/desktop/agent/prompts/*.yaml files on disk', () => {
     const promptsDir = resolve(__dirname, '../../../../agent/prompts');
     const yamlFiles = readdirSync(promptsDir)
       .filter((n) => n.endsWith('.yaml'))
       .sort();
-    expect(yamlFiles.length).toBe(36);
+    expect(yamlFiles.length).toBe(33);
     for (const filename of yamlFiles) {
       const stem = filename.replace(/\.yaml$/i, '');
       expect(

@@ -170,6 +170,7 @@ export function createRunChildAgentWithExplicitSystem(
           includeSkills,
           excludeColdStartSkills: true,
           excludeMethodologySkills: true,
+          neutralSpecialistBase: true,
         });
     const withheldToolIds = candidateTools
       .filter((t) => !policyVisibleTools.some((v) => v.id === t.id))

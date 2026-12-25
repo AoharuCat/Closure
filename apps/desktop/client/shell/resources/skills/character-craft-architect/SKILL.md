@@ -2,7 +2,7 @@
 name: character-craft-architect
 description: 角色魂骨与白描架构师（单轮叠加层）：内置6大角色设计学派自适应路由（日常微光/命运诅咒/社会伤疤/反差高光/心理手术/经典王道），融合尸检四问、一杯水法则、非理性人性毛边、六大翻车避坑、三层剥洋葱与L1–L5 revealLayer、150字三锚点白描、三态待机微动作、创伤异能同构及主角镜像防撞味。遇人物扁平、颜值套话、异能割裂或配角撞味时主动叠加；C级龙套禁重套。
 appliesTo: 6大角色设计学派路由与魂骨建模/S或A核心角色去脸谱化/尸检四问与人性毛边/L1-L5五阶剥洋葱与soulCraft落盘/150字三锚点白描/三态待机微动作/创伤异能同构/主角镜像防撞味与双人对照组（C级龙套禁重套）
-allowed-tools: [asset_cards_update, growth_curve_update, relationship_graph_update, workbench_write_draft, present_result]
+allowed-tools: [dispatch_asset_architect, asset_cards_update, growth_curve_update, relationship_graph_update, workbench_write_draft, present_result]
 ---
 
 # character-craft-architect · 角色魂骨与白描架构师
@@ -92,7 +92,9 @@ allowed-tools: [asset_cards_update, growth_curve_update, relationship_graph_upda
 ### Step 5：六大翻车避坑质检 + 双态精准落盘（零外部独立 YAML）
 通过下方质检后，严格按权限落盘，**严禁创建或读写任何外部独立 YAML 人物账本**：
 - **讨论态（`discussion`）或方案未拍板**：绝不强写正式角色卡；暂存 `workbench_write_draft`，通过 `present_result` 呈交作者拍板。
-- **执行态（`execution`）且作者已确认**：严格按 `references/visual-prose-and-idles.md` 落盘总表精准写入：
+- **执行态（`execution`）且作者已确认**：
+  - **成块创建/批建多张核心角色卡、魂骨设定、成长弧与对照组关系网**：必须派发无头专职规划 Agent **`dispatch_asset_architect`** 执行落盘，保证上下文纯净与零人设串味；
+  - **Leader 仅在单卡微调或小字段修改时**按 `references/visual-prose-and-idles.md` 落盘总表直调细粒度工具：
   - `asset_cards_update`：写入 `basics.faction/occupation`、`designSchoolOverride`（仅异质角色按需写）、`soulCraft`（6 字段按需，满足 S/A 最小必填核）、`personality.{surface,socialMask,innerTruth,personaApproach}`、`dramaticMisalignment`、`appearance.{attireAndDemeanor,visualSignature,ironicProp,habitualGesture,idleActions}`、`abilities.{core,cost}`、`voice.{speechStyle,behaviorStyle}`、`background.keyPastEvents`、`desireAndBottomline`（严禁把关系写进卡内旧数组；严禁覆盖 `AuthorLock` 字段）；
   - `growth_curve_update`：将剥壳节点写入 `turning_points[]`，并逐项标注 `revealLayer`（`L1_hook`..`L5_resonance`）；
   - `relationship_graph_update`：用 `add_edge` 写入主角镜像折射边与 Foil 双人对照组边。

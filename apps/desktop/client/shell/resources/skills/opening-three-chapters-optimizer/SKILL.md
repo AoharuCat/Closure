@@ -2,7 +2,7 @@
 name: opening-three-chapters-optimizer
 description: 跨全题材黄金三章公式范本与长篇开局协同专家：4步通用元公式、5套正交开篇范本、主辅双拍混搭、蓝图卡实景试写、Opening Arena竞选与长篇容量/换图因果桥。
 appliesTo: 新书前三章构思与定稿/全题材开篇切口设计/商业签约与风味防误杀诊断/开篇废话体检/Opening Arena多版比选/长篇升级点容量估算与跨卷换地图人物因果桥
-allowed-tools: [screenwriting_blueprint_commit, record_author_opinion, creative_brief_update, genre_contract_update, outline_update, episode_outlines_update, scene_graph_update, asset_cards_update, growth_curve_update, relationship_graph_update, info_release_map_update, promise_ledger_update, story_decisions_update, configure_writing_style_and_rules, review_episode_batch, review_existing_chapter, rewrite_passage, draw_variants, workbench_write_draft, present_result]
+allowed-tools: [dispatch_story_planner, dispatch_episode_planner, dispatch_asset_architect, screenwriting_blueprint_commit, record_author_opinion, creative_brief_update, genre_contract_update, outline_update, episode_outlines_update, scene_graph_update, asset_cards_update, growth_curve_update, relationship_graph_update, info_release_map_update, promise_ledger_update, story_decisions_update, configure_writing_style_and_rules, review_episode_batch, review_existing_chapter, rewrite_passage, draw_variants, workbench_write_draft, present_result]
 ---
 
 # opening-three-chapters-optimizer · 跨全题材黄金三章公式范本与长篇开局协同
@@ -68,9 +68,13 @@ allowed-tools: [screenwriting_blueprint_commit, record_author_opinion, creative_
 - **`screenwriting-craft`**：落单场价值极性翻转、同题三景（`scenario_pivot`）挑最戏核物理舞台、执行“去剧本腔”转译；
 - **`scene-storycraft-director`**：用单章 3000 字四步弧光立住首卷核心角色、冲突带设定（纯背景旁白 `≤180` 字）、复调微转折对白去 AI 味、微光蓄水。
 
-### Step 5：双态精准落盘（对齐 `outline_v2.phases → story_units → scene_graph`）
+### Step 5：双态精准落盘（成块派发无头专职规划员 · 单条微调主会话直改）
 - **讨论态 / 未拍板**：严禁强写业务主表；用 `workbench_write_draft` 暂存候选蓝图卡与试写稿，经 `present_result` 呈交决策。
-- **执行态 / 拍板后**：零外部 YAML，直接按 Closure 原生层级落盘：开篇档位与核心承诺入 `creative_brief_update` / `genre_contract_update`；首卷容量与换图前兆入 `outline_update`（`outline_v2.phases`）；Ch1–3 分章细纲与场景拍子入 `episode_outlines_update`（`story_units`）与 `scene_graph_update`（`scene_graph`）；关系磁极、伏笔与信息差入 `relationship_graph_update` / `promise_ledger_update` / `info_release_map_update` / `story_decisions_update`；已有正文改稿经 `review_existing_chapter` / `review_episode_batch` 体检后用 `rewrite_passage` 精准手术。
+- **执行态 / 拍板后（成块起草必须派发无头专职规划 Agent 落盘，保证上下文纯净与零人设串味）**：
+  - **首卷大纲、容量尺、换图前兆与多线场骨架** → 派发 `dispatch_story_planner`；
+  - **黄金三章 / Ch1–3 及多集分章细纲** → 派发 `dispatch_episode_planner`；
+  - **人物班底、批量设定卡、世界观、关系网与成长弧** → 派发 `dispatch_asset_architect`；
+  - **Leader 仅在「单条微调/小字段修改」时**直调细粒度更新工具（`creative_brief_update` / `genre_contract_update` / `screenwriting_blueprint_commit` / `outline_update` / `episode_outlines_update` / `scene_graph_update` / `asset_cards_update` / `relationship_graph_update` / `promise_ledger_update` / `info_release_map_update` / `story_decisions_update`）；已有正文改稿经 `review_existing_chapter` / `review_episode_batch` 体检后用 `rewrite_passage` 精准手术。
 
 ---
 

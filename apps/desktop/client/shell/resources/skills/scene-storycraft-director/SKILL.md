@@ -2,7 +2,7 @@
 name: scene-storycraft-director
 description: 叙事演出与群像调度导演（单轮叠加层）：单章三千字立人设、主角去摄像头化三重义务、冲突带设定≤180字旁白、复调微转折对白去AI味、圣遗物五维卷首残卷与微光蓄水微物引爆决战。遇人物登场、对白平淡、暗线铺设或群像主角边缘化时主动调用；轻松日常与局部字词校对严禁误触。
 appliesTo: 单章3000字立人设/主角去摄像头化与群像平衡/冲突带设定≤180字旁白/复调微转折对白去AI味/圣遗物五维器物卷首残卷/微光蓄水与微物引爆决战（轻松文与局部校对慎用）
-allowed-tools: [asset_cards_update, growth_curve_update, relationship_graph_update, info_release_map_update, promise_ledger_update, scene_graph_update, workbench_write_draft, present_result]
+allowed-tools: [dispatch_story_planner, dispatch_episode_planner, dispatch_asset_architect, asset_cards_update, growth_curve_update, relationship_graph_update, info_release_map_update, promise_ledger_update, scene_graph_update, workbench_write_draft, present_result]
 ---
 
 # scene-storycraft-director · 叙事演出与群像调度导演
@@ -64,7 +64,7 @@ allowed-tools: [asset_cards_update, growth_curve_update, relationship_graph_upda
 ### Step 5：四项硬核自检 + Closure 原生落盘
 交付方案或改写建议前，先过文末四项硬核自检，再严格按当前会话权限落盘：
 - **讨论态 / 规划态**：绝不强写正式资产，通过 `present_result` 呈现结构化演出/改稿方案，并将未定型卷级演出清单暂存 `workbench_write_draft`。
-- **执行态 / 作者明确拍板后**：按 `references/five-relic-lore-and-blueprint.md` 的 Closure 原生工具映射表落盘——人物弧光与专属隐喻/反差入 `asset_cards_update` + `growth_curve_update`、泛用羁绊与偏见张力入 `relationship_graph_update`、五维器物残卷与暗线节点入 `info_release_map_update` + `promise_ledger_update`、单场冲突带设定与微物爆破拍子入 `scene_graph_update`（层级术语统一对齐 **`outline_v2.phases → story_units → scene_graph`**，**严禁指示创建或读写外部独立 YAML 文件**）。
+- **执行态 / 作者明确拍板后（成块派专职 · 单项直调微调）**：成块大纲/多场骨架落盘派发 `dispatch_story_planner`，多集细纲落盘派发 `dispatch_episode_planner`，成块人物班底/设定卡/关系网/成长弧落盘派发 `dispatch_asset_architect`；仅做单场或单卡微调时，由 Leader 按 `references/five-relic-lore-and-blueprint.md` 的 Closure 原生工具映射表直调细粒度工具（人物入 `asset_cards_update` + `growth_curve_update`、羁绊入 `relationship_graph_update`、残卷暗线入 `info_release_map_update` + `promise_ledger_update`、单场演出入 `scene_graph_update`；层级术语统一对齐 **`outline_v2.phases → story_units → scene_graph`**，**严禁指示创建或读写外部独立 YAML 文件**）。
 
 ---
 

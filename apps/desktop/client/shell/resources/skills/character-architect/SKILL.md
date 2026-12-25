@@ -4,7 +4,7 @@ description: 角色架构师（S/A/B/C 四级人物建档与关系网成型）�
 kind: methodology
 appliesTo: 新书角色班底组建/S或A级核心人物精雕/配角晋升/PreWriteReadinessValve缺卡补救
 produces: character-ensemble
-allowed-tools: [card_schema_read, asset_cards_update, growth_curve_update, relationship_graph_update]
+allowed-tools: [card_schema_read, asset_cards_update, growth_curve_update, relationship_graph_update, dispatch_asset_architect]
 ---
 
 # character-architect · S/A/B/C 角色架构师
@@ -116,9 +116,11 @@ allowed-tools: [card_schema_read, asset_cards_update, growth_curve_update, relat
 
 ---
 
-## 五、终章：汇编与落盘（工具调用顺序模板）
+## 五、终章：汇编与落盘（成块建班底派 `dispatch_asset_architect` · 单卡微调直调细粒度工具）
 
-当提案已获确认或信息齐全准备写入时，严格按以下顺序落盘（**先读后写，卡与图分离**）：
+当提案已获确认或信息齐全准备写入时，严格按分工落盘（**先读后写，卡与图分离**）：
+- **成块新建人物班底、批量建卡/世界观/关系网/成长弧（如模式 A 全书班底或模式 D 批量快建）**：必须将已确认的中性设定清单派发给无头专职规划 Agent **`dispatch_asset_architect`** 执行批量落盘，保证上下文纯净与零人设串味。
+- **Leader 仅在「单张卡微调 / 单条关系或成长弧小字段修改 / 单个配角增量晋升」时**直调下方细粒度工具：
 1. `card_schema_read({ cardType: "character", includePresets: true })`：获取该项目必填自定义字段键名。
 2. `asset_cards_update({ actions: [...] })`：
    - S/A 级必须显式写入 `characterTier`、`basics.functionalRole`、`personality.personaApproach`、`desireAndBottomline`、`voice`、`appearance`，A 级（及需要离线推进的 S 级）加写 `npcAutonomy`，`伪装人物`加写 `masqueradeIdentities`；选用`戏剧错位人设`时按需加写结构化 `dramaticMisalignment`（`kind`: `'skill_scene_mismatch' | 'identity_value_mismatch' | 'forced_persona_contrast'`、`innerTraitOrSkill`、`outerRoleOrContext`、`triggerSceneCues`、`expectedIronyPayoff`）；**禁止在卡内写入非空 `relationships` 数组**。
