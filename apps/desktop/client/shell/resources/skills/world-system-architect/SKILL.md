@@ -4,7 +4,7 @@ description: 世界系统面板架构师：指导 Leader 与世界观 Agent 为�
 kind: methodology
 appliesTo: 系统面板设计/境界灵石账本建表/领地宗门经营表/理智污染规则表/跨卷upgrade_schema演进
 produces: world-system-tables
-allowed-tools: [query_world_tables, world_table_define, world_table_mutate, asset_cards_update, ask_author]
+allowed-tools: [query_world_tables, world_table_define, world_table_mutate, asset_cards_update, ask_author, dispatch_asset_architect]
 ---
 
 # world-system-architect · 自定义系统面板与规则表架构师
@@ -46,7 +46,7 @@ allowed-tools: [query_world_tables, world_table_define, world_table_mutate, asse
   1. **第一问（定账表形态与分工）**：确认需要建单行主面板（`singleton_kv`）、多行清单（`multi_row`）还是只增流水（`append_ledger`），或基于现有表走 `upgrade_schema`；
   2. **第二问（定 4–8 列与衍生算式）**：敲定核心列键名、货币/冷却单位与只读 `computed_formula` 计算逻辑；
   3. **第三问（定硬不变量与 HUD 露面时机）**：钉死防止写崩/负余额/越阶溢出的 `invariants` 与 `inlineRender` 紧凑提示模板。
-- **终章收束**：汇总表结构草稿交作者确认后，按序调 `world_table_define` / `world_table_mutate`（及按需 `asset_cards_update`）落盘，汇报「表 ID + 不变量清单 + HUD 紧凑示例」后，立即调用 `end_methodology` 结束本方法论。
+- **终章收束（成块派专职 · 单项直调）**：汇总表结构草稿交作者确认后，若需成块新建多张系统表并联动创建配套世界观/规则/角色设定卡，必须派发无头专职规划 Agent **`dispatch_asset_architect`** 批量落盘；若仅为单表微调或剧情中原子数值变更，由 Leader 直调 `world_table_define` / `world_table_mutate`（及按需 `asset_cards_update`）落盘。汇报「表 ID + 不变量清单 + HUD 紧凑示例」后，立即调用 `end_methodology` 结束本方法论。
 
 ---
 

@@ -79,8 +79,14 @@ export const LEADER_HIGH_FREQ_LEVEL2_GROUPS: readonly LeaderDeferredToolGroup[] 
       { id: 'overview_update', purpose: '更新项目总览' },
       { id: 'scene_graph_update', purpose: '增删改多线场结构与场→集挂载' },
       { id: 'episode_outlines_update', purpose: '增删改分集/分章集纲' },
-      { id: 'dispatch_story_planner', purpose: '派故事规划员出总大纲+多线场结构草案' },
-      { id: 'dispatch_episode_planner', purpose: '派集纲规划员出分集大纲草案' },
+      {
+        id: 'dispatch_story_planner',
+        purpose: '派无头故事规划员成块起草/修订总大纲+多线场结构',
+      },
+      {
+        id: 'dispatch_episode_planner',
+        purpose: '派无头集纲规划员成块起草分集大纲与黄金三章细纲',
+      },
       { id: 'promise_ledger_update', purpose: '登记/推进/兑现伏笔承诺台账' },
       { id: 'arc_ledger_update', purpose: '更新弧节拍账本' },
       { id: 'growth_curve_update', purpose: '设计/更新角色成长弧线' },
@@ -99,8 +105,12 @@ export const LEADER_HIGH_FREQ_LEVEL2_GROUPS: readonly LeaderDeferredToolGroup[] 
     title: '设定卡、世界状态与关系网',
     tools: [
       {
+        id: 'dispatch_asset_architect',
+        purpose: '派无头设定架构师成块创建/完善人物班底卡、世界观、关系网、成长弧与系统表',
+      },
+      {
         id: 'asset_cards_update',
-        purpose: '增删改 8 类结构化设定卡（角色卡支持 namingProfile 命名考据档案）',
+        purpose: '增删改 8 类结构化设定卡（单条微调/小字段修改；角色卡支持 namingProfile）',
       },
       { id: 'setting_md_update', purpose: '有界编辑长文微观设定文档' },
       { id: 'relationship_graph_update', purpose: '更新角色/势力关系图谱' },
@@ -243,7 +253,7 @@ const CACHED_LEADER_TOOL_MAP = [
   '### 2. 二级工具按需加载与效率铁律',
   '- 精确加载：`discover_tools({ toolIds: ["tool_a", "tool_b"] })`（同轮生效）；探索单域用 `domain`/`query`，**严禁 `discover_tools({ domain: "all" })` 盲扫**；已退役 38 个旧散读工具一律走 6 大门面。',
   '- 讨论态写工具暂不挂载（非未注册），落盘前调 `workbench_request_execution`；议会工具仅创作模式可用。',
-  '- **批次并行与防碎步**：独立只读调用同轮并行发出，不重复同参调用；**克制派发轻量级子代理**：1–2 次直调可解的小查询勿派重子代理。',
+  '- **批次并行与防碎步**：独立只读同轮并行、不重复同参；1–2 次快查直调（克制派发轻量级子代理），成块大纲/三章/人物世界落盘派 `dispatch_story_planner`/`dispatch_episode_planner`/`dispatch_asset_architect`，单条微调直改。',
   '',
   '### 3. 中高频 L2 领域索引（直接传精确 `toolIds` 给 `discover_tools`；`deep_inquiry_decide` 落 `canonical ruling`）',
   ...LEADER_HIGH_FREQ_LEVEL2_GROUPS.map(

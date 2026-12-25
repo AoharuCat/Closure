@@ -102,9 +102,28 @@ export function appendSessionStateLeadSections(
       if (facts.episodeCount === 0) missing.push('集纲');
       const haveText = have.length > 0 ? have.join(' · ') : '什么都还没有';
       const missingText = missing.length > 0 ? `还没有的站：${missing.join('、')}。` : '';
+      const plannerDispatchHints: string[] = [];
+      if (
+        facts.characterCardCount === 0 ||
+        (!facts.hasWorldSetting && facts.worldEntryCount === 0)
+      ) {
+        plannerDispatchHints.push(
+          '成块建人物班底/世界设定/关系网/成长弧 → dispatch_asset_architect',
+        );
+      }
+      if (facts.outlinePhaseCount === 0 || facts.sceneNodeCount === 0) {
+        plannerDispatchHints.push('成块起草总纲/分卷/多线场骨架 → dispatch_story_planner');
+      }
+      if (facts.episodeCount === 0) {
+        plannerDispatchHints.push('成块起草集纲/黄金三章细纲 → dispatch_episode_planner');
+      }
+      const plannerHintText =
+        plannerDispatchHints.length > 0
+          ? ` 达成方向共识后请派无头专职规划员落盘（${plannerDispatchHints.join('；')}），主会话仅做单条微调。`
+          : '';
       const readyText = facts.writeReadyLikely ? '看起来可以开写——写时仍会做逐章检查。' : '';
       lines.push(
-        `创作旅程现状（每轮现查项目档案，纯代码计数）：${haveText}。${missingText}${readyText}`,
+        `创作旅程现状（每轮现查项目档案，纯代码计数）：${haveText}。${missingText}${plannerHintText}${readyText}`,
       );
     }
     lines.push(...buildCreativePreferencesNoteLines(pipelineStage, facts));
@@ -224,7 +243,7 @@ export function appendSessionStateLeadSections(
         ? `（此处列前 ${settingCoverage.length} 条 / 共 ${settingCoverageTotal} 条；修了还会浮现剩余的，非新回归）`
         : '';
     lines.push(
-      `设定覆盖（scene_graph.assetRefs × asset_cards 交叉检查，纯代码检测）：当前有以下设定覆盖缺口${countLabel}。若与作者本次指令相关，主动在回复里提出（指明缺口 + 提议方向），按「设定深化能力」段流程对话补齐——dangling_ref（warning）= 补建卡或修正引用，走 asset_cards_update；scene_no_refs（info）= 弱结构信号，补 assetRefs 归 scene_graph_update，不算设定债：`,
+      `设定覆盖（scene_graph.assetRefs × asset_cards 交叉检查，纯代码检测）：当前有以下设定覆盖缺口${countLabel}。若与作者本次指令相关，主动在回复里提出（指明缺口 + 提议方向），按「设定深化能力」段流程对话补齐——批量补建多张设定卡/关系网优先派 dispatch_asset_architect，单条微调或修正引用走 asset_cards_update；scene_no_refs（info）= 弱结构信号，补 assetRefs 归 scene_graph_update，不算设定债：`,
       gapLines.join('\n'),
     );
   } else if (settingCoverage && settingCoverage.length === 0) {
@@ -242,7 +261,7 @@ export function appendSessionStateLeadSections(
     pipelineStage?.facts.coldStart !== true
   ) {
     lines.push(
-      `角色卡现状（纯代码盘点）：项目还没有任何角色卡。写手对人物的把握将只能来自大纲与集纲的转述——开写前建议为出场人物各建一张一句话基础卡（asset_cards_update，一句话也行），这是生成质量的底线，不算「铺设定」。`,
+      `角色卡现状（纯代码盘点）：项目还没有任何角色卡。写手对人物的把握将只能来自大纲与集纲的转述——开写前建议为出场人物建好基础卡（批量建班底优先派 dispatch_asset_architect，单张一句话基础卡可直调 asset_cards_update），这是生成质量的底线，不算「铺设定」。`,
     );
   }
 

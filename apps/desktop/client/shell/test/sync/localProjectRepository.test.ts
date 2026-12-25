@@ -377,7 +377,7 @@ describe('local project repository helpers', () => {
             open_questions: [],
           },
           fieldVersion: 1,
-          generatedBy: 'asset-loader-agent',
+          generatedBy: 'asset-architect-agent',
         },
         {
           field: 'asset_cards',
@@ -396,7 +396,7 @@ describe('local project repository helpers', () => {
             },
           ],
           fieldVersion: 1,
-          generatedBy: 'asset-loader-agent',
+          generatedBy: 'asset-architect-agent',
         },
       ],
     };

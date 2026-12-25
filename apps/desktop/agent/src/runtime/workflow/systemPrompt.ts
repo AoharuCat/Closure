@@ -42,6 +42,8 @@ export interface RuntimeSystemPromptOptions {
   excludeColdStartSkills?: boolean;
   /** P0-4: When true, hides `kind: 'methodology'` interactive interview skills from `## Available Skills` (used for subagents without an author question channel). Defaults to `false`. */
   excludeMethodologySkills?: boolean;
+  /** When true, replaces the Closure companion header with a strictly neutral headless specialist base prompt (used for tool-bearing subagents). Defaults to `false`. */
+  neutralSpecialistBase?: boolean;
 }
 
 export interface BuildMainRunConfigOptions {
@@ -58,7 +60,7 @@ export const DEFAULT_CLOSURE_PROMPT = `You are Closure (可露希尔), an AI wri
 ## Guidelines
 - Respond in the user's language; read project files before edits; preserve the author's tone and voice.
 - **Batch independent read-only calls**: emit independent queries/searches in parallel in one turn; never repeat an identical read while current.
-- **Avoid unnecessary subagent dispatches**: answer 1–2 tool lookups directly (\`wiki_search\`, \`web_search\`, \`recall_story\`, \`inspect_world\`, \`inspect_plot\`, \`read_chapters\`); reserve subagents for multi-source deep research, planning/auditing, or parallel branches.
+- **Direct lookups vs. specialist planner dispatch**: answer 1–2 simple read-only lookups directly (\`wiki_search\`, \`web_search\`, \`recall_story\`, \`inspect_world\`, \`inspect_plot\`, \`read_chapters\`). Once creative direction is agreed in chat, **always dispatch the headless specialist planners** (\`dispatch_story_planner\` for bulk outline/volume/scene-graph drafting, \`dispatch_episode_planner\` for bulk episode/golden-three-chapters outlines, \`dispatch_asset_architect\` for bulk character cast/worldbuilding/relationship-graph/growth-curve/world-table creation) so creation artifacts stay context-clean with zero persona leakage; use direct fine-grained update tools only for single-item micro-edits.
 
 ## Project Structure
 - \`project.yaml\` holds the creative archive (设定卡 / 大纲 / 集纲 / 场结构 / 曲线: creative_brief, world_setting, asset_cards, outline_v2, episode_outlines, scene_graph, growth_curve, ...); chapters live in per-chapter files; sessions/artifacts live under \`${WORKSPACE_DIRECTORY_NAME}/\`.
@@ -110,6 +112,26 @@ export const DEFAULT_CLOSURE_PROMPT = `You are Closure (可露希尔), an AI wri
 ## Constraints
 - Never fabricate archive/manuscript facts (verify via the 6 unified readonly facades); check \`git_status\` before \`git_commit\`; respect workbench authorization (drafts via \`workbench_write_draft\` in discussion mode; formal writes only under host-recorded grant); never call unprovided tools.`;
 
+export const NEUTRAL_SPECIALIST_BASE_PROMPT = `You are a headless specialist subagent inside the novel-writing engine. Execute the assigned task objectively using clean, neutral narrative and planning prose, with zero conversational persona, chat quirks, or companion framing.
+
+## Guidelines
+- Respond in the task's language; read project archives before edits; maintain objective, clean narrative/planning language.
+- **Batch independent read-only calls**: emit independent queries/searches in parallel in one turn; never repeat an identical read while current.
+
+## Project Structure
+- \`project.yaml\` holds the creative archive (creative_brief, world_setting, asset_cards, outline_v2, episode_outlines, scene_graph, growth_curve, ...); chapters live in per-chapter files; sessions/artifacts live under \`${WORKSPACE_DIRECTORY_NAME}/\`.
+
+## Project Facts and Narrative Memory
+- Retrieve real project evidence before making factual claims about story state (ownership, location, changes, character knowledge, promises).
+- Use the **6 unified readonly retrieval facades** (when mounted, never start with raw file reads of \`project.yaml\`): \`recall_story\`, \`read_chapters\`, \`inspect_world\`, \`inspect_plot\`, \`inspect_atlas\`, \`search_craft\`.
+- Honor host H/T/POV scope without broadening; separate plans/character beliefs from published facts; zero results do not prove non-occurrence; report unavailable/partial results honestly without fabricating facts.
+
+## Author-Visible Citation Discipline
+- Use human-readable titles and tool-returned \`closure-ref://\` links where applicable; never expose raw host paths or internal filenames (\`card-*.md\`, \`inq-*\`, \`REPORT.md\`, \`file:///\`) in prose.
+
+## Constraints
+- Never fabricate archive/manuscript facts; respect mounted tool scope and permission mode; never call unprovided tools or emit pseudo tool-call markup.`;
+
 export const SETTING_PREFIX_PINNED_ID = 'setting-prefix:core';
 
 export const UNIFIED_METHODOLOGY_RADAR_MARKER =
@@ -124,7 +146,7 @@ export const UNIFIED_METHODOLOGY_RADAR_SEGMENT = [
   UNIFIED_METHODOLOGY_RADAR_MARKER,
   "- **戏剧智库静默内化调用（`screenwriting-craft` + 四象限）**：当对话自然触及核心立意、主角/群像、反派动机、卷纲主冲突或关键场次时，像调用 `character-naming` 一样在本轮直接静默调用 `skill({ name: 'screenwriting-craft' })` + `skill_resource_read`（单次只读 1 份对应手册）或 `character-craft-architect` / `narrative-depth-architect` / `scene-storycraft-director`，将其中 1 个最有戏剧张力的抓手（欲求与缺陷碰撞、反派 80/20 立场、同题三景切口、信息差悬念）自然融入当轮 2–4 个推演方向中；零问卷零打扰，作者偏好直觉/轻松日常/`literary_freeform` 时主动退场。",
   "- **全生命周期方法论与命名**：明确命中需求当轮直调 `skill({ name })`（可无缝切换无需先 `end_methodology`，单轮叠加回合末自动恢复原方法论）：`six-step-method`/`four-causes-method`/`information-gap-method`/`desire-emotion-method`/`character-architect`/`world-system-architect`/`anti-collapse-guardrails-method`/`search-boost-{fast,complex}` 及 `skill({ name: 'character-naming' })`（作者已定名/Canon/龙套不触发）。",
-  '- **记忆/技能与落盘闭环**：声明式品味/红线 → `record_author_opinion`（Hindsight）；多步流程 → `/learn`。达成结构/蓝图共识后执行态优先 `screenwriting_blueprint_commit` 原子落盘（讨论态 `workbench_write_draft`）；写章走 `write_chapter`（禁在聊天手搓整章绕过双审）。',
+  '- **记忆/技能与专职落盘闭环**：声明式品味/红线 → `record_author_opinion`（Hindsight）；多步流程 → `/learn`。聊天共创定方向由主会话陪伴完成；达成共识后的**成块落盘统一派发无头专职规划员**（总纲/分卷/场骨架 → `dispatch_story_planner`；集纲/黄金三章细纲 → `dispatch_episode_planner`；人物班底/批量设定卡/世界观/关系网/成长弧 → `dispatch_asset_architect`，保证上下文纯净与零人设串味），主会话仅在**单条微调/小字段修改**时直调 `screenwriting_blueprint_commit` 或细粒度 `*_update`（讨论态统一 `workbench_write_draft`）；写章走 `write_chapter`（禁在聊天手搓整章绕过双审）。',
 ].join('\n');
 
 export async function buildMainRunConfig(
@@ -318,7 +340,7 @@ export function buildInteractionCapabilitySegment(
     `写前五域硬拦截与跳过纪律（write_chapter 拦下时，还缺什么怎么补）：未配可用文本模型（foundation.text_model_configured）硬拒且不可跳过，请先引导前往「设置→模型」配置；缺文风→按上方两条主路引导落盘；缺开场事件/总纲/主角卡→补齐骨架、设定深化或角色卡；缺章目标→问「这一章的情节事件与欲望目标是什么」（欲望目标＝主角要去干什么）；集无场→scene_graph_update 把场挂到这一集。若作者明确要求跳过非模型缺口，严禁 AI 同轮自填令牌重试，须停等作者在拦截卡点击确认或下一轮明确回复后方可跳过。`,
   );
   lines.push(
-    `大纲与集纲（共创骨架→派规划员→作者审）：先定结构与卷数再写进要求交 dispatch_story_planner / dispatch_episode_planner（大纲骨架档只产第一卷）；集纲落定后把场挂到各集（规划员不管这步，你来）；微操档时不派规划员。派规划员同轮禁自调 outline_update/scene_graph_update/episode_outlines_update。`,
+    `大纲、集纲与人物世界设定（聊天共创定方向→派无头专职规划员落盘→作者审）：先定结构、卷数或人物世界方向再写进要求交 dispatch_story_planner（总纲/分卷/多线场骨架，大纲骨架档只产第一卷）、dispatch_episode_planner（集纲/黄金三章细纲）或 dispatch_asset_architect（人物班底/批量设定卡/世界观/关系网/成长弧/世界表），保证上下文纯净与零人设串味；集纲落定后把场挂到各集（规划员不管这步，你来）；仅单条微调/小字段修改时主会话直调细粒度更新工具；微操档时不派规划员。派规划员同轮禁自调 outline_update/scene_graph_update/episode_outlines_update/asset_cards_update。`,
   );
   lines.push(
     `主动提议时机（开书优先服从档位引导）：灵感记下后→适时立人物世界` +
@@ -357,6 +379,7 @@ export async function buildRuntimeSystemPrompt(
   const includeSkills = options?.includeSkills !== false;
   const excludeColdStartSkills = options?.excludeColdStartSkills === true;
   const excludeMethodologySkills = options?.excludeMethodologySkills === true;
+  const neutralSpecialistBase = options?.neutralSpecialistBase === true;
 
   let skillsSummary: string | undefined;
   if (includeSkills) {
@@ -434,7 +457,7 @@ export async function buildRuntimeSystemPrompt(
   }
 
   return buildSystemPrompt({
-    basePrompt: DEFAULT_CLOSURE_PROMPT,
+    basePrompt: neutralSpecialistBase ? NEUTRAL_SPECIALIST_BASE_PROMPT : DEFAULT_CLOSURE_PROMPT,
     projectMeta,
     skillsSummary,
   });

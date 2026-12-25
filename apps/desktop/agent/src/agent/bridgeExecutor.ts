@@ -146,6 +146,7 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   'dispatch_researcher',
   'dispatch_story_planner',
   'dispatch_episode_planner',
+  'dispatch_asset_architect',
   'dispatch_style_analyzer',
   'dispatch_council_member',
   'ask_author',
@@ -156,13 +157,12 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   // Stage 2（Misaka v0.19.29）：CardOwner 通用并行拆卡看板 + R40 已完成卡只读追问。
   'card_board_dispatch',
   'card_board_consult',
-  // Atlas 读写与同步工具（5 件；只读 5 件已收口至 inspect_atlas）。
+  // Atlas 读写与同步工具（5 件；只读 5 件已收口至 inspect_atlas）+ 后台子代理续跑（1 件）。
   'atlas_edit',
   'atlas_operation',
   'atlas_sync_propose',
   'atlas_sync_review',
   'atlas_sync_apply',
-  // 后台子代理续跑（1 件）。
   'bg_task_resume',
   // 浏览器与音视频研究证据工具（10 件）。
   'browser_start',

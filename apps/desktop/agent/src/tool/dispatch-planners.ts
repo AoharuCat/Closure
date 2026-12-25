@@ -54,12 +54,13 @@ import { sanitizeProjectDocForPublicTrack } from '../runtime/dualTrackCreativeSa
 import { resolvePlannerAllowAdult } from './plannerTrackResolver';
 export { resolvePlannerAllowAdult };
 import { getBundledSkillRoots } from '../skill/catalog';
+import { sanitizePersonaQuirksFromText } from '../prompt/personaOutputSanitizer';
 
-// 冷启动规划派发两工具（story-planner / episode-planner）：经 runAgentWithExplicitSystem 派发 YAML 契约子 agent。
+// 无头规划派发核（story-planner / episode-planner / asset-architect）：经 runAgentWithExplicitSystem 派发 YAML 契约子 agent。
 // 🔑 工具面白名单（硬约束，spec orchestration-pattern「caller 必传 allowedTools」）：
 // story-planner = owns 契约两件（outline_update + scene_graph_update）；episode-planner =
 // episode_outlines_update（**不扩 scene_graph_update**——场→集挂锚归 leader 直改 scene_graph_update，
-// design GAP-1 修法，扩权越 owns 契约）。白名单外的写工具/派发工具子 agent 一律不可见。
+// design GAP-1 修法，扩权越 owns 契约）；asset-architect = 设定/关系/成长弧/世界表写工具。白名单外一律不可见。
 //
 // 🔑 classifyTool 不进 WRITE/DIFF（默认 read 编排类，design D11）：工具本体只读 project.yaml +
 // 派发，不写任何持久化状态；真正的写动作在子 agent 的 gated 写工具里过闸——mirror write_chapter
@@ -70,12 +71,8 @@ import { getBundledSkillRoots } from '../skill/catalog';
 //
 // graceful（mirror dispatch_researcher / diagnose_impacts）：skillExecutor 缺（旧 runtime / mock）/
 // project.yaml 不可读 / dispatch 抛错 / 空返回 → 友善降级消息（leader 转文字共创路径），绝不假成功。
-//
-// expected_downstream_consumers:
-// - buildInteractionModeSegment 管线能力段（8.6 Step 4）：派发协议（何时派 / intent 携带作者
-//   已确认的选型结论 + 范围随偏好；readonly 档不派发——GAP-4，子 agent 写工具全被滤）。
-// - prompts/story-planner-agent.yaml 三型段微调（GAP-2）：requirement 已含作者确认的选型结论时
-//   按结论直接产出——后台子 agent 无法与作者对话，不补则停等死路。
+// 所有 3 个规划派发工具统一经 executePlannerDispatch 对 intent 调用 sanitizePersonaQuirksFromText 清洗，
+// 并透传 Fail-Closed EffectiveRatingTrack。
 
 /** story-planner 契约文件（prompts/ 下，ADR-4 单契约源；runAgentWithExplicitSystem 按此名加载）。 */
 export const STORY_PLANNER_ROLE = 'story-planner-agent';
@@ -83,7 +80,7 @@ export const STORY_PLANNER_ROLE = 'story-planner-agent';
 /** episode-planner 契约文件（同上）。 */
 export const EPISODE_PLANNER_ROLE = 'episode-planner-agent';
 
-const PLANNER_SHARED_READONLY_TOOLS: readonly string[] = [
+export const PLANNER_SHARED_READONLY_TOOLS: readonly string[] = [
   'recall_story',
   'read_chapters',
   'inspect_world',
@@ -151,7 +148,7 @@ const COMPACT_OVERVIEW_MAX_CHARS = 40_000;
 
 /** 结构化字段 → var 串（Wave 11 扁平 KV 序列化，供规划员阅读）；缺失 → 空串。
  * CR-010：超 maxChars 字符截断 + 尾标注。 */
-function serializeDocField(value: unknown, maxChars = DOC_FIELD_VAR_MAX_CHARS): string {
+export function serializeDocField(value: unknown, maxChars = DOC_FIELD_VAR_MAX_CHARS): string {
   if (value === undefined || value === null) return '';
   const s = formatCompactPromptKv(value);
   if (!s) return '';
@@ -169,7 +166,7 @@ function asPlainRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-function extractTaboos(projectDoc: Record<string, unknown>): string {
+export function extractTaboos(projectDoc: Record<string, unknown>): string {
   const creativeBrief = asPlainRecord(projectDoc.creative_brief);
   const writingRules = asPlainRecord(projectDoc.writing_rules);
   const worldSetting = asPlainRecord(projectDoc.world_setting);
@@ -189,7 +186,7 @@ function extractTaboos(projectDoc: Record<string, unknown>): string {
   return items.length > 0 ? serializeDocField(items, COMPACT_OVERVIEW_MAX_CHARS) : '';
 }
 
-function extractUserConstraints(projectDoc: Record<string, unknown>): string {
+export function extractUserConstraints(projectDoc: Record<string, unknown>): string {
   const outline = asPlainRecord(projectDoc.outline_v2);
   const creativeBrief = asPlainRecord(projectDoc.creative_brief);
   const items: unknown[] = [];
@@ -208,7 +205,7 @@ function extractUserConstraints(projectDoc: Record<string, unknown>): string {
   return items.length > 0 ? serializeDocField(items, COMPACT_OVERVIEW_MAX_CHARS) : '';
 }
 
-function buildCompactWorldStateOverview(projectDoc: Record<string, unknown>): string {
+export function buildCompactWorldStateOverview(projectDoc: Record<string, unknown>): string {
   // Wave 7 M1: Never read dead legacy YAML `projectDoc.world_state`.
   // Live dynamic world state (5-axis + author amendments + custom world tables) is hydrated
   // into `world_state_snapshot` / `world_state_overview` from SQLite / tool / radar sources.
@@ -269,7 +266,7 @@ function summarizeAtlasWorkspace(workspace: {
   return { objects: objs, connections: conns };
 }
 
-function buildCompactAtlasOverview(projectDoc: Record<string, unknown>): string {
+export function buildCompactAtlasOverview(projectDoc: Record<string, unknown>): string {
   const raw = projectDoc.atlas ?? projectDoc.atlas_overview;
   if (raw === undefined || raw === null) return '';
   const rec = asPlainRecord(raw);
@@ -1425,7 +1422,7 @@ export function buildProjectAutoNamingContext(input: {
   };
 }
 
-function extractPlannerNamingInputs(
+export function extractPlannerNamingInputs(
   projectDoc: Record<string, unknown>,
   styleBrief: string,
 ): { genreTags: string[]; overviewText: string; writingRulesText: string } {
@@ -1501,8 +1498,9 @@ export function buildStoryPlannerVars(
     allowAdult,
     cardSchema,
   });
+  const cleanIntent = sanitizePersonaQuirksFromText(intent).text;
   return {
-    requirement: intent,
+    requirement: cleanIntent,
     world_setting: serializeDocField(safeProjectDoc.world_setting),
     asset_cards: serializeDocField(safeAssetCards),
     existingCastNamesDigest: namingCtx.existingCastNamesDigest,
@@ -1515,7 +1513,7 @@ export function buildStoryPlannerVars(
     atlas: buildCompactAtlasOverview(safeProjectDoc),
     commercialBrief: buildCommercialBriefVar(safeProjectDoc),
     plotRuler: buildPlotRulerVar(safeProjectDoc),
-    storyUnitsContext: buildStoryUnitsAndEcologyVar(safeProjectDoc, intent),
+    storyUnitsContext: buildStoryUnitsAndEcologyVar(safeProjectDoc, cleanIntent),
     patternGuide: derivePatternGuide(safeProjectDoc) ?? '',
     narrativeEnumGuide: formatNarrativeEnumGuide(),
     craftGuide: STORY_PLANNER_CRAFT_GUIDE,
@@ -1567,8 +1565,9 @@ export function buildEpisodePlannerVars(
     allowAdult,
     cardSchema,
   });
+  const cleanIntent = sanitizePersonaQuirksFromText(intent).text;
   return {
-    requirement: intent,
+    requirement: cleanIntent,
     outline: serializeDocField(safeProjectDoc.outline_v2),
     world_setting: serializeDocField(safeProjectDoc.world_setting),
     episode_outlines: episodeOutlines,
@@ -1585,7 +1584,7 @@ export function buildEpisodePlannerVars(
     atlas: buildCompactAtlasOverview(safeProjectDoc),
     commercialBrief: buildCommercialBriefVar(safeProjectDoc),
     plotRuler: buildPlotRulerVar(safeProjectDoc),
-    storyUnitsContext: buildStoryUnitsAndEcologyVar(safeProjectDoc, intent),
+    storyUnitsContext: buildStoryUnitsAndEcologyVar(safeProjectDoc, cleanIntent),
     craftGuide: EPISODE_PLANNER_CRAFT_GUIDE,
     styleBrief,
   };
@@ -1593,7 +1592,7 @@ export function buildEpisodePlannerVars(
 
 // ── 共用派发核（两工具共享 graceful 骨架，mirror dispatch-researcher execute 结构）──
 
-interface PlannerDispatchPlan {
+export interface PlannerDispatchPlan {
   toolId: string;
   role: string;
   allowedTools: readonly string[];
@@ -1615,11 +1614,12 @@ interface PlannerDispatchPlan {
   fallbackHint: string;
 }
 
-async function executePlannerDispatch(
+export async function executePlannerDispatch(
   params: { intent: string },
   ctx: ToolContext,
   plan: PlannerDispatchPlan,
 ) {
+  const cleanIntent = sanitizePersonaQuirksFromText(params.intent).text;
   if (!ctx.skillExecutor?.runAgentWithExplicitSystem) {
     logger.warn(
       { sessionId: ctx.sessionId },
@@ -1658,7 +1658,7 @@ async function executePlannerDispatch(
         )
       : [];
     const matchedPhase = outlinePhases.find(
-      (p) => params.intent.includes(p.id) || (p.title && params.intent.includes(p.title)),
+      (p) => cleanIntent.includes(p.id) || (p.title && cleanIntent.includes(p.title)),
     );
     const rawEpisodes = Array.isArray(projectDoc.episode_outlines)
       ? projectDoc.episode_outlines
@@ -1671,7 +1671,7 @@ async function executePlannerDispatch(
       )
       .filter((t) => t.length > 0);
     rulesStyleBrief = compilePlannerWritingRules(writingRules, {
-      target: plan.role === STORY_PLANNER_ROLE ? 'story-planner' : 'episode-planner',
+      target: plan.role === EPISODE_PLANNER_ROLE ? 'episode-planner' : 'story-planner',
       phaseId: matchedPhase?.id ?? (outlinePhases.length === 1 ? outlinePhases[0]!.id : undefined),
       phaseTitle:
         matchedPhase?.title ?? (outlinePhases.length === 1 ? outlinePhases[0]!.title : undefined),
@@ -1771,7 +1771,7 @@ async function executePlannerDispatch(
 
   try {
     const vars = plan.buildVars(
-      params.intent,
+      cleanIntent,
       enrichedProjectDoc,
       styleBrief,
       danglingRefs,

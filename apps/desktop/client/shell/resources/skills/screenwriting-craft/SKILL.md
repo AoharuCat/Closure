@@ -2,7 +2,7 @@
 name: screenwriting-craft
 description: 通用对话式编剧思维方法论：将创作观定锚、人物三骨相与四格弧、箱书双重点预算、场次极性反转、同题三景演出与去剧本腔转译融入自然讨论与执笔；非强制锁死，按需加载参考手册。
 appliesTo: 新书立项与灵感分诊/卷纲箱书与详略卡文/关键场次极性与同题三景/人物三骨相与潜台词/对白演出与去剧本腔/卡文急救与编剧室改稿（纯直觉随笔或轻松日常可随时退出）
-allowed-tools: [screenwriting_blueprint_commit, record_author_opinion, creative_brief_update, outline_update, episode_outlines_update, scene_graph_update, asset_cards_update, growth_curve_update, relationship_graph_update, info_release_map_update, promise_ledger_update, story_decisions_update, configure_writing_style_and_rules, workbench_write_draft, present_result, draw_variants]
+allowed-tools: [dispatch_story_planner, dispatch_episode_planner, dispatch_asset_architect, screenwriting_blueprint_commit, record_author_opinion, creative_brief_update, outline_update, episode_outlines_update, scene_graph_update, asset_cards_update, growth_curve_update, relationship_graph_update, info_release_map_update, promise_ledger_update, story_decisions_update, configure_writing_style_and_rules, workbench_write_draft, present_result, draw_variants]
 ---
 
 # screenwriting-craft · 通用对话式编剧思维方法论
@@ -46,6 +46,6 @@ allowed-tools: [screenwriting_blueprint_commit, record_author_opinion, creative_
 | 会话模式 | 推荐落盘路径 | 写入目标（`project.yaml` 四层蓝图） |
 | :--- | :--- | :--- |
 | **`discussion`（讨论态）** | `workbench_write_draft(draftType='scene_blueprint')` + `present_result` | 以候选草稿留档创作观、人物骨相、箱书预算或场次执行单；作者确认授权后再正式入库，绝不越权直写。 |
-| **`execution` / `auto`（执行态）** | **首选原子落盘**：工具面已提供 `screenwriting_blueprint_commit` 时单次提交四层蓝图；**精细落盘**按需调用右侧细粒度工具 | ① L1 构思：`creative_brief_update`（`creative_philosophy` / 创作观 / 表达光源 / 开篇档位）+ `configure_writing_style_and_rules`（文笔认知标尺）<br>② L2 人物：`asset_cards_update`（`dramaticBone` / 习惯动作 / 称呼矩阵）+ `growth_curve_update`（`fourBeatJourney`）+ `relationship_graph_update`<br>③ L3 卷/集箱书：`outline_update`（`boxScriptBudget` / 换图人物桥）+ `episode_outlines_update`（`dramaticBudget` / `sceneRefs`）<br>④ L4 单场演出：`scene_graph_update`（`craftBlueprint`：极性/3×3/舞台表演/声画锚点/去剧本腔提示）+ `info_release_map_update`（信息差镜像）+ `story_decisions_update`（重大分叉 ADR） |
+| **`execution` / `auto`（执行态）** | **成块起草与批量创建必须派发无头专职规划 Agent**（保上下文纯净与零人设串味）；**Leader 仅在单条微调/小字段修改时**直调 `screenwriting_blueprint_commit` 或细粒度 `*_update` | ① 总纲/分卷箱书/多线场骨架成块落盘 → **`dispatch_story_planner`**<br>② 集纲/黄金三章细纲成块落盘 → **`dispatch_episode_planner`**<br>③ 人物班底/批量设定卡/世界观/关系网/成长弧成块落盘 → **`dispatch_asset_architect`**<br>④ 单条微调/小字段修改与构思/文风/信息差/ADR 局部更新 → `screenwriting_blueprint_commit` / `creative_brief_update` / `configure_writing_style_and_rules` / `outline_update` / `episode_outlines_update` / `scene_graph_update` / `asset_cards_update` / `growth_curve_update` / `relationship_graph_update` / `info_release_map_update` / `story_decisions_update` |
 
 > 协同提示：需要做「同题三景」或「开篇多方案比选」时，可直接调用 `draw_variants` 生成多版情景/开篇变体供作者像导演一样盲选或混拼。

@@ -81,6 +81,13 @@ const SPECIALIST_TOOL_DESCRIPTIONS: Readonly<Record<string, string>> = {
   outline_update: '输出/更新总大纲 `outlineV2Schema` 草案',
   scene_graph_update: '通过有界 actions 构建/修订多线场景结构 `scene_graph`',
   episode_outlines_update: '通过有界 actions 新增/更新/删除分集集纲 `episode_outlines`',
+  asset_cards_update:
+    '批量创建/增量更新 8 类结构化设定卡（严禁覆写锁定字段或写入旧 relationships）',
+  setting_md_update: '成块编写或有界更新长文世界观设定文档',
+  relationship_graph_update: '通过有界 actions 建立/更新人物与势力关系网边',
+  growth_curve_update: '为 S/A 级核心角色建立/更新成长弧与转折节拍',
+  world_table_define: '定义 4–8 列自定义世界系统表（配公式与不变量）',
+  world_table_mutate: '按原子操作与不变量演进或初始化自定义世界系统表',
   info_release_map_update: '在 `autoApplyFlag=true` 下持久化逐场信息差操控指令',
   emotion_curve_update: '在 `autoApplyFlag=true` 下持久化逐场情绪目标点',
   story_decisions_update: '仅在 `autoApply=true` 且发现 `deviation` 时登记弧审创作决策',
@@ -189,6 +196,27 @@ function resolveSpecialistRoleProfile(role: string): SpecialistRoleProfile {
         boundaries: [
           '仅使用当前实际挂载的只读门面与 `episode_outlines_update`；未挂载写工具时直接输出完整结构化集纲草案。',
           '严禁修改总大纲、`scene_graph`、成长曲线或直接写章节正文。',
+        ],
+      };
+
+    case 'asset-architect-agent':
+    case 'asset-architect':
+      return {
+        roleLabel: '人物与世界设定架构师',
+        summary:
+          '先用只读门面与卡片 Schema 核对既有设定与角色名录，再成块创建或完善设定卡、世界观、关系网、成长弧与世界系统表。',
+        preferredOrder: [
+          'asset_cards_update',
+          'setting_md_update',
+          'relationship_graph_update',
+          'growth_curve_update',
+          'world_table_define',
+          'world_table_mutate',
+          ...M2_READONLY_ORDER,
+        ],
+        boundaries: [
+          '仅使用当前实际挂载的只读门面与设定/关系/成长弧/系统表写工具；未挂载写工具（如讨论态）时直接在回复中输出完整结构化草案。',
+          '严禁修改总大纲/集纲或直接写章节正文，严禁覆写 `AuthorLock` 锁定字段或在角色卡内写旧 `relationships` 数组。',
         ],
       };
 

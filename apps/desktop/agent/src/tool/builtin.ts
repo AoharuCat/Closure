@@ -81,6 +81,7 @@ import { writeChapterTool } from './write-chapter';
 import { requestWorldAmendmentTool } from './request-world-amendment';
 import { dispatchResearcherTool } from './dispatch-researcher';
 import { dispatchEpisodePlannerTool, dispatchStoryPlannerTool } from './dispatch-planners';
+import { dispatchAssetArchitectTool } from './dispatch-asset-architect';
 import { dispatchCouncilMemberTool, planCouncilDiscussionTool } from './dispatch-council';
 import { dispatchStyleAnalyzerTool } from './dispatch-style-analyzer';
 import { presentResultTool } from './present-result';
@@ -1759,9 +1760,9 @@ export function registerBuiltinTools() {
   // + runAgentWithExplicitSystem allowedTools 白名单（研究只读工具，无写权限）。
   // 快查（单点事实）leader 直调 wiki_*/web_* 工具，不经此 tool（DEFAULT_CLOSURE_PROMPT Research 段）。
   registry.register(dispatchResearcherTool);
-
   registry.register(dispatchStoryPlannerTool);
   registry.register(dispatchEpisodePlannerTool);
+  registry.register(dispatchAssetArchitectTool);
 
   // ── 9.8 创作模式 W2（design §2.1-§2.2 / D2/D5）：议会成员派发工具（local tool）──
   // 多模型多视角设定讨论的成员派发件：leader 按协议段形态库选定形态后，同一条消息对每位成员
@@ -1772,7 +1773,6 @@ export function registerBuiltinTools() {
   // 写动作可外溢，ask_author 挂起中拉人合法）。
   registry.register(planCouncilDiscussionTool);
   registry.register(dispatchCouncilMemberTool);
-
   registry.register(dispatchStyleAnalyzerTool);
 
   // save_craft_doc：研究结论策展入全局 craft KB（~/.orison/craft-kb/，跨项目参考库非项目数据）。

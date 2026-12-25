@@ -12,23 +12,11 @@ import { toolInputJsonSchema } from './jsonSchema';
 import { registry } from './registry';
 
 /**
- * Two-Stage Progressive Tool Disclosure (generous 64 KiB resident MCP schema ceiling).
- *
- * Level 1 (threshold = 0, permanently resident — 29 tools):
- *   - All 6 unified readonly retrieval facades (`recall_story`, `read_chapters`,
- *     `inspect_world`, `inspect_plot`, `inspect_atlas`, `search_craft`)
- *   - `discover_tools` (lightweight domain catalog & on-demand Level-2 schema expander)
- *   - Essential core interaction/writing tools (`ask_author`, `present_result`,
- *     `workbench_request_execution`, `write_chapter`)
- *   - 18 high-frequency research, paired readonly, document, vision, world-table,
- *     schema, draft, skill (+ `skill_resource_list` / `skill_resource_read`), deep-inquiry,
- *     and card-board tools so readonly workflows and ACP parallel `[skill, skill_resource_read]`
- *     batches never stall behind Level-2 indirection.
- *
- * Level 2 (threshold > 0, deferred until discovered via `discover_tools` or pinned):
- *   - All remaining non-retired write, planning, atlas, research, visual, git, and
- *     co-creation tools (including `draw_variants` and `safe_entity_rename`).
- *   - Zero of the 38 retired legacy read tools are ever exposed at either level.
+ * Two-Stage Progressive Tool Disclosure (64 KiB resident MCP schema ceiling).
+ * Level 1 (threshold = 0, 30 resident tools): 6 unified facades, discover_tools,
+ * core interaction/write_chapter, and 19 high-frequency readonly/draft/skill/inquiry/board tools.
+ * Level 2 (threshold = 1, deferred): remaining write/planning/atlas/research/visual/git/cocreation tools;
+ * zero of the 38 retired legacy read tools are ever exposed.
  */
 
 export const RESIDENT_MCP_SCHEMA_BUDGET_BYTES = 65_536; // 64 KiB generous ceiling for full Level-1 readonly tools & parameter guidance
@@ -260,7 +248,7 @@ const TOOL_DOMAIN_RULES: ReadonlyArray<{ domain: ToolDisclosureDomain; match: Re
   {
     domain: 'world_settings',
     match:
-      /^(asset_cards_|setting_md_|card_schema_|relationship_graph_|world_table_|write_world_events|amend_world_state|request_world_amendment|info_release_map_|story_sync_apply|memory_update|list_stale_fields|dismiss_stale_fields|author_profile_update|query_world_tables|card_schema_read)/,
+      /^(asset_cards_|setting_md_|card_schema_|relationship_graph_|world_table_|write_world_events|amend_world_state|request_world_amendment|info_release_map_|story_sync_apply|memory_update|list_stale_fields|dismiss_stale_fields|author_profile_update|query_world_tables|card_schema_read|dispatch_asset_architect)/,
   },
   {
     domain: 'workflow_git',
@@ -367,13 +355,9 @@ function compactUnionBranch(branch: unknown): Record<string, unknown> {
 }
 
 /**
- * Compact a Draft-7 JSON Schema for Level-1 resident MCP delivery while strictly honoring:
- * 1. Preserves top-level `type: 'object'` and ALL top-level routing/mode properties + enums + defaults;
- * 2. Preserves `anyOf` / `oneOf` unions and multi-type arrays (e.g. `['string', 'null']`) without
- *    corrupting nullable or union shapes into `{ type: 'object' }`;
- * 3. Preserves concise guidance descriptions on required and core routing parameters;
- * 4. NEVER emits `additionalProperties: false` when any nested schema is compacted;
- * 5. NEVER collapses a non-empty `properties` object to empty `{}`.
+ * Compact a Draft-7 JSON Schema for Level-1 resident MCP delivery: preserves top-level routing
+ * properties/enums/defaults/unions and guided descriptions; never emits additionalProperties:false
+ * or collapses non-empty properties.
  */
 export function compactResidentJsonSchema(
   rawSchema: Record<string, unknown>,
@@ -644,12 +628,9 @@ export function resolveProgressiveSessionToolDefinitions(
 }
 
 /**
- * Build the Level-1 resident (plus any Level-2 expanded) MCP tool surface.
- *
- * Guarantees:
- * - Zero of the 38 retired legacy scattered read tools ever enter the surface;
- * - All 6 unified readonly retrieval facades are ALWAYS present at `threshold = 0`;
- * - `withinBudget` measures `residentBytes < RESIDENT_MCP_SCHEMA_BUDGET_BYTES` (64 KiB) even after Level-2 expansion.
+ * Build the Level-1 resident (plus any Level-2 expanded) MCP tool surface:
+ * zero retired legacy scattered read tools, all 6 unified facades at threshold=0,
+ * and `withinBudget` measures `residentBytes < RESIDENT_MCP_SCHEMA_BUDGET_BYTES` (64 KiB).
  */
 export function buildProgressiveMcpToolSurface(
   tools: readonly ToolDefinition[],
@@ -772,6 +753,13 @@ export const SCREENWRITING_BLUEPRINT_AUTO_EXPAND_TOOL_IDS = [
   'screenwriting_blueprint_commit',
 ] as const;
 
+/** Dedicated headless planner specialist dispatch tools auto-expanded on outline/episode/character/world planning intent (stay L2). */
+export const PLANNER_DISPATCH_AUTO_EXPAND_TOOL_IDS = [
+  'dispatch_story_planner',
+  'dispatch_episode_planner',
+  'dispatch_asset_architect',
+] as const;
+
 const VISUAL_MEDIA_INTENT_RE =
   /(?:提示词|画风|配图|插图|插画|封面|立绘|生图|出图|改图|看图|识图|审图|分镜|画布|草稿标签|\b(?:prompt|studio|visual|image|illustration|cover|portrait)\b)/iu;
 
@@ -786,6 +774,9 @@ const WORLD_TABLES_SCHEMA_INTENT_RE =
 
 const SCREENWRITING_BLUEPRINT_INTENT_RE =
   /(?:戏剧|角色班底|人物骨相|反派动机|大纲|卷纲|分场|场结构|箱书|同题三景|单场极性|编剧蓝图|创作观|冲突引擎|\b(?:screenwriting[-_\s]?blueprint|dramaturgy|box[-_\s]?script|scene[-_\s]?polarity)\b)/iu;
+
+const PLANNER_DISPATCH_INTENT_RE =
+  /(?:大纲|总纲|卷纲|分卷|分场|场结构|编剧蓝图|集纲|分集|细纲|黄金三章|前三章|人物卡|角色卡|角色班底|人物骨相|人设卡|设定卡|世界观|世界设定|势力|关系网|成长弧|箱书|创作观|反派动机|冲突引擎|\b(?:story[-_\s]?planner|episode[-_\s]?planner|asset[-_\s]?architect|outline|world[-_\s]?building|character[-_\s]?card|screenwriting[-_\s]?blueprint|box[-_\s]?script)\b)/iu;
 
 /**
  * Rich bilingual search aliases so Chinese/English `discover_tools(query=...)`
@@ -838,6 +829,12 @@ export const TOOL_DISCOVERY_ALIASES: Readonly<Record<string, string>> = Object.f
   safe_entity_rename: '改名 换名 重名 撞名 实体重命名 角色改名 批量改名 rename entity collision',
   asset_cards_update:
     '起名 命名 人物命名 考据档案 命名档案 设定卡 角色卡 更新卡片 character naming profile etymology asset card update',
+  dispatch_story_planner:
+    '故事规划 总纲 大纲 卷纲 分卷 场结构 多线场景 架构师 story planner outline volume phase scene graph',
+  dispatch_episode_planner:
+    '集纲规划 分集 细纲 黄金三章 前三章 章节规划 episode planner golden opening chapters',
+  dispatch_asset_architect:
+    '设定架构师 人物卡 角色卡 角色班底 人物骨相 世界观 世界设定 势力 关系网 成长弧 系统表 asset architect character card worldbuilding faction relationship growth curve',
   screenwriting_blueprint_commit:
     '编剧蓝图 原子提交 共识落盘 箱书 场次蓝图 极性 人物骨相 表达光源 认知标尺 创作观 screenwriting blueprint commit box script polarity dramatic bone',
   record_author_opinion:
@@ -866,6 +863,9 @@ export function inferAutoExpandedDisclosureTools(input: {
     }
     if (SCREENWRITING_BLUEPRINT_INTENT_RE.test(text)) {
       for (const id of SCREENWRITING_BLUEPRINT_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
+    }
+    if (PLANNER_DISPATCH_INTENT_RE.test(text)) {
+      for (const id of PLANNER_DISPATCH_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
     }
   }
   if (input.hasLiveStudioDraft) {

@@ -2,6 +2,7 @@
 name: cold-start-backbone
 description: 骨架先行 · 三柱立项开书法——3–5 轮主动推演共创，每柱先由 AI 递出 2–3 个具体差异化方向供速选混搭，立稳首卷三根承重柱并快速衔接第一章。
 appliesTo: 新项目冷启动/骨架先行档位/三柱立项快速起盘
+allowed-tools: [dispatch_story_planner, dispatch_episode_planner, dispatch_asset_architect, creative_brief_update, creative_preferences_update, workbench_write_draft, workbench_read_draft, workbench_discover_drafts, asset_cards_update, outline_update, scene_graph_update, episode_outlines_update, growth_curve_update, relationship_graph_update, setting_md_update, genre_contract_update, screenwriting_blueprint_commit, configure_writing_style_and_rules, request_style_input, dispatch_style_analyzer, workbench_plan_discussion, dispatch_council_member, card_board_dispatch, card_board_consult, deep_inquiry_start, deep_inquiry_read, write_chapter, present_result]
 ---
 
 # 骨架先行 · 三柱立项开书法
@@ -19,11 +20,11 @@ appliesTo: 新项目冷启动/骨架先行档位/三柱立项快速起盘
 - 第二卷以后的远景脑洞与庞大年表一律暂存 `workbench_write_draft` 后置，聚焦立稳第一卷。
 
 ### 第二柱：第一卷主冲突与阶段高潮骨架（第 2–3 轮）
-- 只聚焦**第一卷**：先主动推演 **2–3 条差异鲜明的第一卷主冲突与卷末高潮路线**（起势事件、中段升级/翻盘、卷末高潮及张力与代价取舍）供速选混搭，拍板后用 `dispatch_story_planner` 或轻量工具落盘，不强求全书逐章细纲。
+- 只聚焦**第一卷**：先主动推演 **2–3 条差异鲜明的第一卷主冲突与卷末高潮路线**（起势事件、中段升级/翻盘、卷末高潮及张力与代价取舍）供速选混搭；拍板后的**成块大纲与场骨架落盘必须派发无头专职规划员 `dispatch_story_planner`**（若需顺带起草前三章/首卷细纲则派发 `dispatch_episode_planner`），Leader 仅在单条微调或小字段修改时直调细粒度更新工具，不强求全书逐章细纲。
 
 ### 第三柱：主角 + 1–2 个核心对手/搭档骨架卡 + 最小世界规则（第 3–4 轮）
 - **轻挂 `character-craft-architect` 定学派与骨架卡（零拖慢节奏）**：先按本书题材先验主动推荐 **2–3 个角色设计学派**供作者拍板（1 主 + 可选 1 副，落盘 `creative_brief.creative_philosophy.characterDesignSchools`：`daily_bond_charm` 日常微光 / `mythic_curse_bond` 命运诅咒 / `structural_wound_dossier` 社会伤疤 / `catharsis_contrast_stage` 反差高光 / `toxic_defense_surgery` 心理手术 / `classic_dramatic_web` 经典王道；异质角色可按需设 `designSchoolOverride`）。
-- 围绕拍板学派，立「一句话至半页」骨架卡（核心欲望、当下处境、锋利关系张力）与够撑起第一卷的 2–3 条最小世界规则：顺手做 **2 道尸检提问**（例如“他每晚哄自己的谎言是什么”“他宁可毁掉友情也要守的秘密是什么”，轻松题材改问嘴硬心软/丢脸小心思），补 **150 字三锚点**（服饰磨损/身体印记/反讽私物）+ 最小 `soulCraft` 必填核（`readerHook` 厨力钩子 + `arcType` 弧光类型；S 级再至少补 `humanNoise` 非理性毛边或 `beliefLieAndCage` 误信牢笼其一）；人设/规则未定型时先推演 2–3 组反差方案供速选。
+- 围绕拍板学派，立「一句话至半页」骨架卡（核心欲望、当下处境、锋利关系张力）与够撑起第一卷的 2–3 条最小世界规则：顺手做 **2 道尸检提问**（例如“他每晚哄自己的谎言是什么”“他宁可毁掉友情也要守的秘密是什么”，轻松题材改问嘴硬心软/丢脸小心思），补 **150 字三锚点**（服饰磨损/身体印记/反讽私物）+ 最小 `soulCraft` 必填核（`readerHook` 厨力钩子 + `arcType` 弧光类型；S 级再至少补 `humanNoise` 非理性毛边或 `beliefLieAndCage` 误信牢笼其一）；人设/规则未定型时先推演 2–3 组反差方案供速选；拍板后**成块批量创建人物班底/设定卡/最小世界规则与关系网必须派发无头专职规划员 `dispatch_asset_architect`**（单卡小修才由主会话直调 `asset_cards_update`）。
 - **主动命名与按需叠加**：未由作者定名（且非 Canon 真名）的 S/A 级核心角色/关键势力，落卡前先调 `skill({ name: 'character-naming' })` 写入 `namingProfile`；仅当追求厚重世界/立体反派或校验群像去摄像头化/首章冲突带设定时，轻量单轮叠加 `narrative-depth-architect` / `scene-storycraft-director`（仅读 1 份手册，轻松日常不触发）。关键考据点到为止。
 
 ---

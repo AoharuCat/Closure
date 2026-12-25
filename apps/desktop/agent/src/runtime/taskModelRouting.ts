@@ -184,6 +184,7 @@ export function assignmentFallbackChain(
 export const YAML_AGENT_SLOT: Readonly<Record<string, TaskModelSlot>> = {
   'story-planner-agent': 'dispatch',
   'episode-planner-agent': 'dispatch',
+  'asset-architect-agent': 'dispatch',
   'director-agent': 'dispatch',
   'researcher-agent': 'dispatch',
   'search-boost-searcher-agent': 'dispatch',
