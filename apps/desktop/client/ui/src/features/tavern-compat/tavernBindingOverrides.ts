@@ -14,7 +14,6 @@ import { isSameCanonicalProjectPath } from '../../shared/store/canonicalProjectP
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import { createDefaultTavernBinding } from './tavernCompatConstants';
 import { getTavernErrorMessage } from './tavernCompatI18n';
-import type { PromptModuleGroup } from './tavernPresetGrouping';
 import type { ResolvedPromptRow } from './TavernPresetPromptRow';
 import type { CombinedRegexRow } from './tavernRegexHelpers';
 
@@ -258,38 +257,13 @@ export function countActiveRegexOverrides(
   return count;
 }
 
+/** Toggles a single prompt identifier override without mutating any sibling entry. */
 export function buildSinglePromptToggleOverrides(
   current: Record<string, boolean>,
   identifier: string,
   checked: boolean,
-  targetGroup: PromptModuleGroup | undefined,
 ): Record<string, boolean> {
-  const next: Record<string, boolean> = { ...current, [identifier]: checked };
-  if (checked && targetGroup?.isExclusive) {
-    for (const row of targetGroup.rows) {
-      if (row.identifier !== identifier && !row.entry.marker) {
-        next[row.identifier] = false;
-      }
-    }
-  }
-  return next;
-}
-
-export function buildGroupPromptToggleOverrides(
-  current: Record<string, boolean>,
-  group: PromptModuleGroup,
-  checked: boolean,
-): Record<string, boolean> {
-  const next: Record<string, boolean> = { ...current };
-  const firstPick =
-    checked && group.isExclusive
-      ? (group.rows.find((r) => !r.entry.marker) ?? group.rows[0])
-      : undefined;
-  for (const row of group.rows) {
-    next[row.identifier] =
-      checked && group.isExclusive ? row.identifier === firstPick?.identifier : checked;
-  }
-  return next;
+  return { ...current, [identifier]: checked };
 }
 
 export function buildNextRegexBinding(

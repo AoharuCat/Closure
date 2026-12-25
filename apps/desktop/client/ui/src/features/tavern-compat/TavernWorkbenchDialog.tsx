@@ -322,6 +322,7 @@ export function TavernWorkbenchDialog({
               isSandboxShowcase={isSandboxShowcase}
               activePresetId={activePresetId}
               onActivePresetChange={handleSelectActivePreset}
+              onJumpToLocalModel={handleJumpToLocalModel}
               onDirtyChange={(dirty) => handleDirtyChange('presets', dirty)}
             />
           ) : activeTab === 'matrix' ? (

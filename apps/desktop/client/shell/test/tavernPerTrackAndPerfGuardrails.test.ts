@@ -368,31 +368,31 @@ describe('Wave B1: per-track Tavern isolation + G1/G2/G3 chapterId propagation',
 
 describe('Wave B1: static anti-fragmentation & P0 performance guardrails', () => {
   it('static guardrail: every tavernCompat consumer reading raw binding projects per track and forwards targetChapterId', () => {
-    const root = path.resolve(__dirname, '../main/runtime/tavernCompat');
-    const walk = (dir: string): string[] =>
-      readdirSync(dir, { withFileTypes: true }).flatMap((ent) => {
-        const full = path.join(dir, ent.name);
-        if (ent.isDirectory()) return walk(full);
-        return ent.name.endsWith('.ts') ? [full] : [];
-      });
+    const root = path.resolve(
+      __dirname,
+      '../../../../../packages/creative-domains/src/runtime/tavernCompat',
+    );
+    const walk = (d: string): string[] =>
+      readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory()
+          ? walk(path.join(d, e.name))
+          : e.name.endsWith('.ts')
+            ? [path.join(d, e.name)]
+            : [],
+      );
 
     const files = walk(root);
     const bindingReaders: string[] = [];
+    const skipRels = new Set(['store/projectBindingStore.ts', 'store/globalBindingStore.ts']);
+    const readerRe =
+      /\b(?:readProjectTavernBinding|readProjectTavernBindingIfExists|readGlobalTavernBinding|readEffectiveTavernBindingForTrack)\b/;
     for (const file of files) {
       const rel = path.relative(root, file).replace(/\\/g, '/');
-      if (
-        rel === 'store/projectBindingStore.ts' ||
-        rel === 'store/globalBindingStore.ts' ||
-        rel.endsWith('index.ts')
-      ) {
+      if (skipRels.has(rel) || rel.endsWith('index.ts')) {
         continue;
       }
       const src = readFileSync(file, 'utf8');
-      if (
-        !/\b(?:readProjectTavernBinding|readProjectTavernBindingIfExists|readGlobalTavernBinding|readEffectiveTavernBindingForTrack)\b/.test(
-          src,
-        )
-      ) {
+      if (!readerRe.test(src)) {
         continue;
       }
       bindingReaders.push(rel);
@@ -413,13 +413,13 @@ describe('Wave B1: static anti-fragmentation & P0 performance guardrails', () =>
     }
     expect(bindingReaders.length).toBeGreaterThanOrEqual(5);
 
-    for (const rel of [
-      'carrier/cliTavernL1L2Bridge.ts',
-      'carrier/tavernCarrierOrchestrator.ts',
-      'carrier/chapterChainSovereigntyBridge.ts',
-    ]) {
-      const src = readFileSync(path.join(root, rel), 'utf8');
-      expect(src, `${rel} must forward targetChapterId`).toContain('targetChapterId');
+    const rels = [
+      'cliTavernL1L2Bridge.ts',
+      'tavernCarrierOrchestrator.ts',
+      'chapterChainSovereigntyBridge.ts',
+    ];
+    for (const rel of rels) {
+      expect(readFileSync(path.join(root, 'carrier', rel), 'utf8')).toContain('targetChapterId');
     }
   });
 

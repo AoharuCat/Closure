@@ -9,8 +9,11 @@ import type {
   TavernConflictLevel,
   TavernDetectedExtension,
   TavernDiagnosticEntry,
+  TavernDryRunEntryStatus,
   TavernOverlapKind,
   TavernPluginTier,
+  TavernPromptEffectiveness,
+  TavernPromptFunctionalCategory,
   TavernPromptPostProcessing,
   TavernRoleArchetype,
   TavernRoutingMode,
@@ -178,6 +181,27 @@ export function getTavernStyleSovereigntyLabel(
 
 export function getTavernRoutingModeLabel(t: TavernTranslateFn, mode: TavernRoutingMode): string {
   return t(`tavernCompat.matrix.routingModes.${mode}`);
+}
+
+export function getTavernFunctionalCategoryLabel(
+  t: TavernTranslateFn,
+  category: TavernPromptFunctionalCategory,
+): string {
+  return t(`tavernCompat.smartAdapt.categories.${category}`);
+}
+
+export function getTavernEffectivenessLabel(
+  t: TavernTranslateFn,
+  effectiveness: TavernPromptEffectiveness,
+): string {
+  return t(`tavernCompat.smartAdapt.effectiveness.${effectiveness}`);
+}
+
+export function getTavernDryRunStatusLabel(
+  t: TavernTranslateFn,
+  status: TavernDryRunEntryStatus,
+): string {
+  return t(`tavernCompat.dryRun.statuses.${status}`);
 }
 
 const KNOWN_BLOCK_CATEGORIES = new Set<string>(TAVERN_BLOCK_CATEGORIES);

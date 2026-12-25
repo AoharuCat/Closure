@@ -12,8 +12,7 @@ import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 
-export type PromptFilterMode = 'all' | 'enabled' | 'marker' | 'in_chat';
-export type PresetPromptViewMode = 'grouped' | 'flat';
+export type PromptFilterMode = 'all' | 'effective' | 'enabled' | 'marker' | 'isolated';
 
 export interface TavernPresetToolbarProps {
   hasPreset: boolean;
@@ -22,7 +21,6 @@ export interface TavernPresetToolbarProps {
   safeGroupIdx: number;
   search: string;
   filterMode: PromptFilterMode;
-  viewMode: PresetPromptViewMode;
   overrideCount: number;
   canResetOverrides: boolean;
   onImportClick: () => void;
@@ -32,7 +30,6 @@ export interface TavernPresetToolbarProps {
   onGroupIdxChange: (idx: number) => void;
   onSearchChange: (value: string) => void;
   onFilterModeChange: (mode: PromptFilterMode) => void;
-  onViewModeChange: (mode: PresetPromptViewMode) => void;
   onResetOverridesClick: () => void;
 }
 
@@ -43,7 +40,6 @@ export function TavernPresetToolbar({
   safeGroupIdx,
   search,
   filterMode,
-  viewMode,
   overrideCount,
   canResetOverrides,
   onImportClick,
@@ -53,7 +49,6 @@ export function TavernPresetToolbar({
   onGroupIdxChange,
   onSearchChange,
   onFilterModeChange,
-  onViewModeChange,
   onResetOverridesClick,
 }: TavernPresetToolbarProps) {
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
@@ -61,25 +56,30 @@ export function TavernPresetToolbar({
 
   const filterOptions = useMemo(
     () => [
-      { value: 'all' as const, label: t('tavernCompat.presets.filterAll') },
-      { value: 'enabled' as const, label: t('tavernCompat.presets.filterEnabled') },
-      { value: 'marker' as const, label: t('tavernCompat.presets.filterMarker') },
-      { value: 'in_chat' as const, label: t('tavernCompat.presets.filterInChat') },
-    ],
-    [t],
-  );
-
-  const viewOptions = useMemo(
-    () => [
       {
-        value: 'grouped' as const,
-        label: t('tavernCompat.presets.viewGrouped'),
-        testId: 'tavern-preset-view-grouped',
+        value: 'all' as const,
+        label: t('tavernCompat.presets.filterAll'),
+        testId: 'tavern-filter-all',
       },
       {
-        value: 'flat' as const,
-        label: t('tavernCompat.presets.viewFlat'),
-        testId: 'tavern-preset-view-flat',
+        value: 'effective' as const,
+        label: t('tavernCompat.presets.filterEffective'),
+        testId: 'tavern-filter-effective',
+      },
+      {
+        value: 'enabled' as const,
+        label: t('tavernCompat.presets.filterEnabled'),
+        testId: 'tavern-filter-enabled',
+      },
+      {
+        value: 'marker' as const,
+        label: t('tavernCompat.presets.filterMarker'),
+        testId: 'tavern-filter-marker',
+      },
+      {
+        value: 'isolated' as const,
+        label: t('tavernCompat.presets.filterIsolated'),
+        testId: 'tavern-filter-isolated',
       },
     ],
     [t],
@@ -148,16 +148,6 @@ export function TavernPresetToolbar({
         ) : null}
       </div>
       <div className="tavern-toolbar__group">
-        {hasPreset ? (
-          <SegmentedControl
-            variant="compact"
-            size="sm"
-            aria-label={t('tavernCompat.presets.viewModeAria')}
-            options={viewOptions}
-            value={viewMode}
-            onChange={onViewModeChange}
-          />
-        ) : null}
         {effectiveGroups.length > 1 ? (
           <Select
             size="small"

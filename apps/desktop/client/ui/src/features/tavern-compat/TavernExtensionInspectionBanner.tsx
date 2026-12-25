@@ -11,6 +11,7 @@ import {
 
 export interface TavernExtensionInspectionBannerProps {
   extensions?: readonly TavernDetectedExtension[];
+  affectedEntryCount?: number;
   onDismiss?: () => void;
 }
 
@@ -24,6 +25,7 @@ function handlingBadgeColor(
 
 export function TavernExtensionInspectionBanner({
   extensions,
+  affectedEntryCount = 0,
   onDismiss,
 }: TavernExtensionInspectionBannerProps) {
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
@@ -51,7 +53,14 @@ export function TavernExtensionInspectionBanner({
             {getTavernExtensionHandlingLabel(t, ext.handling)}
           </Badge>
           <span className="tavern-extension-item__title">{getTavernExtensionTitle(t, ext)}</span>
-          <span className="tavern-extension-item__detail">{getTavernExtensionDetail(t, ext)}</span>
+          <span className="tavern-extension-item__detail">
+            {ext.kind === 'xiaobai_ext' ? ext.summary : getTavernExtensionDetail(t, ext)}
+            {ext.kind === 'xiaobai_ext' && affectedEntryCount > 0
+              ? ` ${t('tavernCompat.presets.extensions.affectedEntriesNote', {
+                  count: affectedEntryCount,
+                })}`
+              : ''}
+          </span>
         </li>
       ))}
     </ul>

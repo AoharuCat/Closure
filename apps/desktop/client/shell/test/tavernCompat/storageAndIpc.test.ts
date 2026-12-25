@@ -5,9 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const registerSelfWriteMock = vi.hoisted(() => vi.fn());
-vi.mock('../../main/fs/projectWatcher', () => ({
-  registerSelfWrite: registerSelfWriteMock,
-}));
+vi.mock('../../main/fs/projectWatcher', () => ({ registerSelfWrite: registerSelfWriteMock }));
 import {
   DEFAULT_TAVERN_PROJECT_BINDING,
   TAVERN_COMPAT_IPC_CHANNELS,
@@ -18,6 +16,10 @@ import {
 } from '@closure/shared-contracts';
 import { DEFAULT_PROJECT_GITIGNORE } from '@closure/storage-engine/fs/localHistory';
 import { COPY_EXCLUDED_PATHS } from '../../main/ipc/projectLifecycle';
+import {
+  registerL5CreativePorts,
+  resetL5CreativePortsForTest,
+} from '@closure/shell-core/core/l5CreativePorts';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
@@ -161,6 +163,8 @@ describe('tavern-compat storage & guarded IPC', () => {
   let activeHandle: TavernCompatRuntimeHandle | null = null;
 
   beforeEach(() => {
+    registerSelfWriteMock.mockClear();
+    registerL5CreativePorts({ registerSelfWrite: registerSelfWriteMock });
     tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'closure-tavern-ipc-'));
     userDataDir = path.join(tmpRoot, 'tavern-compat');
     projectA = path.join(tmpRoot, 'project-a');
@@ -169,16 +173,11 @@ describe('tavern-compat storage & guarded IPC', () => {
     mkdirSync(projectA, { recursive: true });
     mkdirSync(projectB, { recursive: true });
     mkdirSync(showcaseDir, { recursive: true });
-    writeFileSync(
-      path.join(projectA, 'project.yaml'),
-      'meta:\n  id: "00001"\n  name: "Project A"\n',
-      'utf-8',
-    );
-    writeFileSync(
-      path.join(projectB, 'project.yaml'),
-      'meta:\n  id: "00002"\n  name: "Project B"\n',
-      'utf-8',
-    );
+    for (const [d, y] of [
+      [projectA, 'meta:\n  id: "00001"\n  name: "Project A"\n'],
+      [projectB, 'meta:\n  id: "00002"\n  name: "Project B"\n'],
+    ])
+      writeFileSync(path.join(d, 'project.yaml'), y, 'utf-8');
     allowPath(projectA);
     allowPath(projectB);
     allowPath(showcaseDir);
@@ -196,6 +195,7 @@ describe('tavern-compat storage & guarded IPC', () => {
       activeHandle = null;
     }
     registerShowcaseSenderProjectResolver(null);
+    resetL5CreativePortsForTest();
     revokePath(projectA);
     revokePath(projectB);
     revokePath(showcaseDir);
