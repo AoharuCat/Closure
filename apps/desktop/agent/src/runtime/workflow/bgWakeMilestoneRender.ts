@@ -63,7 +63,7 @@ export function renderDeepInquiryMilestoneAggregateMessage(
   const hints: string[] = [];
   if (hasAwaiting) {
     hints.push(
-      '如含待作者拍板支线，请结合 `<session_state>` 活缺口树或 `deep_inquiry_control(action="living_tree_snapshot")` / `deep_inquiry_read` 一次性呈报全部待拍板点（风险仅坦诚指出一次、不强迫），待作者明确指示后调用 `deep_inquiry_decide` 放行。',
+      '如含待确认支线，请结合 `<session_state>` 待补设定清单或 `deep_inquiry_control(action="living_tree_snapshot")` / `deep_inquiry_read` 一次性呈报全部待确认项（风险仅坦诚指出一次、不强迫），待作者明确决定后调用 `deep_inquiry_decide` 放行。',
     );
   }
   if (hasCompleted) {

@@ -76,21 +76,21 @@ function formatUserContent(
       return [
         `[系统里程碑：awaiting_author_focus · runId=${runId}]`,
         `课题：《${runTitle}》（其余独立分支已并行完成 ${opts.completedCount ?? 0} 个节点）`,
-        '待拍板支线：',
+        '待确认支线：',
         formatLines(awaitingList, 5),
         '',
-        '请坦诚指出关键风险（仅一次、不强迫），待作者明确决定后立即调用 `deep_inquiry_decide` 将作者意志落盘为最高权威 `canonical ruling`。',
+        '请坦诚指出关键风险（仅一次、不强迫），待作者明确决定后立即调用 `deep_inquiry_decide` 将作者决定保存为权威 `canonical ruling`。',
       ].join('\n');
     }
     return [
       `[系统里程碑：awaiting_author_focus · runId=${runId} · nodeId=${node.nodeId}]`,
-      `课题：《${runTitle}》单分支已挂起待作者拍板（其他独立兄弟分支仍在后台并行推进，无需等待整轮结束）。`,
+      `课题：《${runTitle}》单分支已暂停，需要你确认（其他独立兄弟分支仍在后台并行推进，无需等待整轮结束）。`,
       `- [${node.nodeId} · L${node.realDepth ?? node.depth ?? 0} · ${effectivePrompt?.kind ?? 'review'}] ${node.title}：${effectivePrompt?.summary ?? node.question}`,
       ...(effectivePrompt?.candidateImpact
-        ? [`- 拟议重构方向：${effectivePrompt.candidateImpact}`]
+        ? [`- 拟议调整方向：${effectivePrompt.candidateImpact}`]
         : []),
       '',
-      '请简明呈现该支线的关键分歧与风险（仅一次、不强迫），待作者拍板后可随时调用 `deep_inquiry_decide` 放行该支线，后台其余兄弟分支将继续推进。',
+      '请简明呈现该支线的关键分歧与风险（仅一次、不强迫），待作者确认后可随时调用 `deep_inquiry_decide` 放行该支线，后台其余兄弟分支将继续推进。',
     ].join('\n');
   }
   const display = opts.runParked ? awaitingList : targets;
@@ -99,18 +99,18 @@ function formatUserContent(
     ? [
         `[系统里程碑：awaiting_author_focus · runId=${runId} · 批量 ${awaitingList.length} 项]`,
         `课题：《${runTitle}》（其余独立分支已并行完成 ${opts.completedCount ?? 0} 个节点）`,
-        '待拍板支线：',
+        '待确认支线：',
       ]
     : [
         `[系统里程碑：awaiting_author_focus · runId=${runId} · 批量 ${targets.length} 项]`,
-        `课题：《${runTitle}》有 ${targets.length} 个新支线同时挂起待作者拍板（其余独立兄弟分支仍在后台并行推进）。`,
+        `课题：《${runTitle}》有 ${targets.length} 个新支线同时暂停，需要你确认（其余独立兄弟分支仍在后台并行推进）。`,
       ];
   return [
     ...header,
     formatLines(display, 8),
-    ...(overflow > 0 ? [`- （其余 ${overflow} 个待拍板支线见活缺口树摘要）`] : []),
+    ...(overflow > 0 ? [`- （其余 ${overflow} 个待确认支线见待补设定清单摘要）`] : []),
     '',
-    '请一次性简明呈现上述待拍板支线的关键分歧与风险（仅一次、不强迫），待作者明确决定后调用 `deep_inquiry_decide` 放行。',
+    '请一次性简明呈现上述待确认支线的关键分歧与风险（仅一次、不强迫），待作者明确决定后调用 `deep_inquiry_decide` 放行。',
   ].join('\n');
 }
 
@@ -167,12 +167,12 @@ export function createAwaitingAuthorNotifier(deps: {
     const promptKind = effectivePrompt?.kind ?? 'review';
     const awaitingList = opts.awaitingNodes?.length ? opts.awaitingNodes : [targetNode];
     const digest = opts.runParked
-      ? `待作者拍板（${awaitingList.length} 个支线）：${targetNode.title}`
-      : `单分支待拍板（L${targetNode.realDepth ?? targetNode.depth ?? 0} · ${promptKind}）：${targetNode.title}`;
+      ? `需要你确认（${awaitingList.length} 个支线）：${targetNode.title}`
+      : `单分支待确认（L${targetNode.realDepth ?? targetNode.depth ?? 0} · ${promptKind}）：${targetNode.title}`;
     return sendAndRecord(
       {
         nodeId: targetNode.nodeId,
-        title: `待作者聚焦拍板：${targetNode.title}`,
+        title: `需要你确认：${targetNode.title}`,
         dedupeKey,
         digest,
         userContent: formatUserContent(
@@ -226,9 +226,9 @@ export function createAwaitingAuthorNotifier(deps: {
     return sendAndRecord(
       {
         nodeId: first.nodeId,
-        title: `待作者聚焦拍板（${unnotifiedNodes.length} 个支线）：${first.title}`,
+        title: `需要你确认（${unnotifiedNodes.length} 个支线）：${first.title}`,
         dedupeKey: batchDedupeKey,
-        digest: `待作者拍板（${unnotifiedNodes.length} 个支线）：${unnotifiedNodes
+        digest: `需要你确认（${unnotifiedNodes.length} 个支线）：${unnotifiedNodes
           .slice(0, 3)
           .map((n) => n.title)
           .join('、')}`,

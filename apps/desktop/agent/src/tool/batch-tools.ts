@@ -502,21 +502,21 @@ const startBatchParams = z
       .boolean()
       .optional()
       .describe('可选：显式指定是否使用系统面板（强制校验自定义系统表已定义）'),
-    enforceReadinessValve: z.boolean().optional().describe('可选：显式强制启用完整五维写前总阀门'),
+    enforceReadinessValve: z.boolean().optional().describe('可选：显式强制启用完整开写前检查'),
     skipReadinessValve: z
       .boolean()
       .optional()
-      .describe('可选：显式跳过扩展写前总阀门（AI 首次传 true 须经二次确认挑战）'),
+      .describe('可选：显式跳过扩展开写前检查（AI 首次传 true 须经二次确认）'),
     skipReadinessConfirmToken: z
       .string()
       .min(1)
       .optional()
-      .describe('可选：写前跳过二次确认一次性令牌'),
+      .describe('可选：开写前跳过二次确认一次性令牌'),
     skipReadinessConfirmReason: z
       .string()
       .min(1)
       .optional()
-      .describe('可选：确认跳过写前就绪门禁的具体理由'),
+      .describe('可选：确认跳过开写前检查的具体理由'),
     safetyRefusalFallback: z
       .boolean()
       .optional()
@@ -602,8 +602,8 @@ export const startBatchTool = defineTool({
         return batchRefusal(
           'start_batch',
           `当前项目为仅有大纲/集纲（共 ${project.episodeOutlines.length} 集：${epIds.join(', ')}）而尚无 scene_graph 场节点。无需卡死，两条平滑路径任选其一：\n` +
-            '1. 调 `screenwriting_blueprint_commit` 一次性提交结构化分场与 `craftBlueprint`（Tier 0/1 蓝图落盘）后再启 `start_batch`；\n' +
-            '2. 直接按集调用 `write_chapter`（在 execution/auto 模式下，Director 将自动执行 Tier 1–2 自主分场并落盘 2–4 个真实 SceneNode 后无缝成稿）。',
+            '1. 调 `screenwriting_blueprint_commit` 一次性提交结构化分场与 `craftBlueprint`（Tier 0/1 蓝图保存）后再启 `start_batch`；\n' +
+            '2. 直接按集调用 `write_chapter`（在 execution/auto 模式下，Director 将自动执行 Tier 1–2 自主分场并保存 2–4 个真实 SceneNode 后无缝成稿）。',
           'empty-scene-graph-outline-only',
           {
             ok: false,
@@ -736,7 +736,7 @@ export const startBatchTool = defineTool({
           return {
             title: 'start_batch',
             output: formatPreWriteValveFailureOutput(
-              `start_batch(${targetEpisodeId}) 被写前总阀门拦截`,
+              `start_batch(${targetEpisodeId}) 开写前还有 ${valveResult.failedChecks.length} 项未就绪`,
               valveResult,
               remediationPlan,
             ),
@@ -1021,7 +1021,7 @@ export const batchStatusTool = defineTool({
         .map((d) => `${d.chapterId ?? d.episodeId}（${d.patchCount} 条待审：${d.reason}）`)
         .join('；');
       lines.push(
-        `【跨章反哺提醒】当前存在 ${pendingStorySyncDrafts.length} 章未落盘的 story-sync 草稿：${draftSummary}。建议先确认/合并上述反哺草稿再开下一章，避免后续章节丢失新出场角色与关系更新。`,
+        `【跨章反哺提醒】当前存在 ${pendingStorySyncDrafts.length} 章未保存的 story-sync 草稿：${draftSummary}。建议先确认/合并上述反哺草稿再开下一章，避免后续章节丢失新出场角色与关系更新。`,
       );
     }
 

@@ -119,7 +119,7 @@ export function appendSessionStateLeadSections(
       }
       const plannerHintText =
         plannerDispatchHints.length > 0
-          ? ` 达成方向共识后请派无头专职规划员落盘（${plannerDispatchHints.join('；')}），主会话仅做单条微调。`
+          ? ` 达成方向共识后请派无头专职规划员写入（${plannerDispatchHints.join('；')}），主会话仅做单条微调。`
           : '';
       const readyText = facts.writeReadyLikely ? '看起来可以开写——写时仍会做逐章检查。' : '';
       lines.push(
@@ -144,7 +144,7 @@ export function appendSessionStateLeadSections(
     }
     const thoroughColdStartCoordination =
       isColdStartPhase && workingStylePreset === 'thorough'
-        ? '（深谋远虑档位协调：当前处于第一幕双轴主动推演阶段，围绕已有线索主动推演具体方向并可随时静默参考 screenwriting-craft 等无问卷戏剧智库；不急于用正式卡片、表单或问卷锁打断共创，大方向收束后再分层落盘。）'
+        ? '（深谋远虑档位协调：当前处于第一幕双轴主动推演阶段，围绕已有线索主动推演具体方向并可随时静默参考 screenwriting-craft 等无问卷戏剧智库；不急于用正式卡片、表单或问卷锁打断共创，大方向定好后再分层保存。）'
         : '';
     if (creativePhilosophyHintLine) lines.push(creativePhilosophyHintLine);
     if (isColdStartPhase && methodologyRecommendation?.kind === 'judged') {
@@ -217,7 +217,7 @@ export function appendSessionStateLeadSections(
         );
       } else if (priorGenreTagList.length > 0 && pipelineStage.commitments.length === 0) {
         lines.push(
-          `承诺提议信号：类型标签已定，但还没定核心承诺——找个自然时机提议按 Genre 设定/承诺能力段流程查题材 playbook，给作者提议核心承诺与世界规则（人审后落盘）。分寸：提议一次就够，作者婉拒过或已有承诺方向就不再提（回顾对话自行判断）。${thoroughColdStartCoordination}`,
+          `承诺提议信号：类型标签已定，但还没定核心承诺——找个自然时机提议按 Genre 设定/承诺能力段流程查题材 playbook，给作者提议核心承诺与世界规则（确认后保存）。分寸：提议一次就够，作者婉拒过或已有承诺方向就不再提（回顾对话自行判断）。${thoroughColdStartCoordination}`,
         );
       }
     }

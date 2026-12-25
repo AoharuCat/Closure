@@ -185,6 +185,10 @@ describe('Wave 1C — unified pre-write hard gate, unskippable text model & cros
     );
     expect(runChapterChain).not.toHaveBeenCalled();
     expect((res.metadata as { type?: string }).type).toBe('prewrite-readiness-blocked');
+    expect(res.output).toContain('write_chapter(ep-01) 开写前还有');
+    expect(res.output).toContain('【B 轨：需要你确认的事项');
+    expect(res.output).not.toContain('被写前总阀门拦截');
+    expect(res.output).not.toContain('需作者拍板决策项');
     const valve = (
       res.metadata as { readinessValve?: { failedChecks: Array<{ checkId: string }> } }
     ).readinessValve;
@@ -330,6 +334,8 @@ describe('Wave 1C — unified pre-write hard gate, unskippable text model & cros
     expect(firstMeta.type).toBe('prewrite-skip-confirmation-required');
     expect(firstMeta.confirmToken).toBeTruthy();
     expect(firstMeta.issuedAtUserTurnBoundary).toBe(1);
+    expect(first.output).toContain('开写前检查');
+    expect(first.output).not.toContain('写前就绪阀门');
 
     // Inject a synthetic session_state_note (must NOT advance real author turn count)
     addMessage(session.id, {

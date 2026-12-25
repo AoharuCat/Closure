@@ -217,7 +217,7 @@ export async function runPreFlightBeforeDirector(args: {
           : '';
       const missingSceneGuidance =
         err.readiness === 'needs_plot'
-          ? '\n建议先调用 scene_graph_update 为本集落盘真实分场后再写章；若作者明确要求跳过分场按骨架直接开写，请显式传入 outlineDepth="skeleton" 或 skipReadinessValve=true。'
+          ? '\n建议先调用 scene_graph_update 为本集保存真实分场后再写章；若作者明确要求跳过分场按骨架直接开写，请显式传入 outlineDepth="skeleton" 或 skipReadinessValve=true。'
           : '';
       const valveResult = await evalValve(params.skipReadinessValve);
       const remediationPlan = buildPreWriteValveRemediationPlan(valveResult);
@@ -230,7 +230,7 @@ export async function runPreFlightBeforeDirector(args: {
       gateState.earlyBlockedResult = {
         title: `write_chapter: ${params.episodeId}`,
         output: enforceExtended
-          ? `${legacyOutput}\n\n${formatPreWriteValveFailureOutput('写前总阀门未通过', valveResult, remediationPlan)}`
+          ? `${legacyOutput}\n\n${formatPreWriteValveFailureOutput(`开写前还有 ${valveResult.failedChecks.length} 项未就绪`, valveResult, remediationPlan)}`
           : legacyOutput,
         metadata: {
           type: 'prewrite-readiness-blocked',
@@ -255,7 +255,7 @@ export async function runPreFlightBeforeDirector(args: {
       gateState.earlyBlockedResult = {
         title: `write_chapter: ${params.episodeId}`,
         output: formatPreWriteValveFailureOutput(
-          `write_chapter(${params.episodeId}) 被写前总阀门拦截`,
+          `write_chapter(${params.episodeId}) 开写前还有 ${valveResult.failedChecks.length} 项未就绪`,
           valveResult,
           remediationPlan,
         ),
@@ -296,7 +296,7 @@ export async function runPreFlightBeforeDirector(args: {
   } catch (error) {
     gateState.earlyBlockedResult = {
       title: `write_chapter: ${params.episodeId}`,
-      output: `章节执行范围不覆盖完整落盘效果：${error instanceof Error ? error.message : String(error)}`,
+      output: `章节执行范围不覆盖完整保存效果：${error instanceof Error ? error.message : String(error)}`,
       metadata: { type: 'workbench-chapter-refused', reason: 'exact-landing-scope-required' },
     };
     return { stop: true };

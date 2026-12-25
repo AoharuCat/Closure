@@ -158,8 +158,8 @@ export function buildLivingGapTreeSnapshotFromData(
   const rejectedPathsCount = input.paths.filter((p) => p.status === 'rejected_with_reason').length;
 
   const lines: string[] = [
-    `[活体缺口树 · ${input.summary.title} (${input.summary.runId})]`,
-    `状态=${input.summary.status} | 模式=${limits.executionMode} | 深度=${currentMaxDepthReached}/${limits.maxDepth} | 节点=${projectedNodes.length}/${limits.maxNodes} (活跃 ${activeNodes} / 完成 ${completedNodes} / 待拍板 ${awaitingAuthorNodes}) | 账本(延后 ${deferredPathsCount} / 拒否 ${rejectedPathsCount})`,
+    `[待补设定清单 · ${input.summary.title} (${input.summary.runId})]`,
+    `状态=${input.summary.status} | 模式=${limits.executionMode} | 深度=${currentMaxDepthReached}/${limits.maxDepth} | 节点=${projectedNodes.length}/${limits.maxNodes} (活跃 ${activeNodes} / 完成 ${completedNodes} / 待确认 ${awaitingAuthorNodes}) | 账本(延后 ${deferredPathsCount} / 拒否 ${rejectedPathsCount})`,
   ];
 
   if (input.userInstructions.length > 0) {
@@ -172,7 +172,7 @@ export function buildLivingGapTreeSnapshotFromData(
   }
 
   if (awaitingPrompts.length > 0) {
-    lines.push('待作者单点拍板：');
+    lines.push('需要你确认：');
     for (const item of awaitingPrompts.slice(0, 5)) {
       lines.push(
         `- [L${item.realDepth} · ${item.nodeId} · ${item.prompt.kind}] ${item.title}：${item.prompt.summary.slice(0, 120)}`,

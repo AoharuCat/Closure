@@ -351,7 +351,7 @@ export function buildStructuralCoverageMapAudit(
         symptomId: `presuppose-contra-${dim.key}`,
         dimension: dim.key,
         premise: `「${dim.label}」下存在相互冲突的隐含前提未裁决`,
-        unexaminedRisk: `若直接落盘可能将未决冲突带入正文，引发设定自相矛盾`,
+        unexaminedRisk: `若直接保存可能将未决冲突带入正文，引发设定自相矛盾`,
         severity: 'high',
         evidenceNodeIds: [...nodeIdsByDim.get(dim.key)!],
         suggestedProbe: `通过 deep_inquiry_decide 或补充卡片明确该维度冲突的权威口径`,
@@ -386,7 +386,7 @@ export function buildStructuralCoverageMapAudit(
 
   for (const aw of awaitingNodes.slice(0, 3)) {
     globalBlindSpots.push(
-      `待作者拍板节点「${aw.title}」(${aw.pendingAuthorPrompt?.kind ?? 'review'})`,
+      `需要你确认的节点「${aw.title}」(${aw.pendingAuthorPrompt?.kind ?? 'review'})`,
     );
   }
 
@@ -482,14 +482,14 @@ export async function runSemanticCoverageMapAudit(
 
   const systemPrompt = [
     '你是深度创作的语义覆盖率与隐含前提审计官（CoverageMapAudit · Misaka Presuppose）。',
-    '请基于活体缺口树闭环状态与报告内容，挖掘报告中「理所当然跳过未论证的隐含前提（presuppositions）」与结构盲区。',
+    '请基于待补设定清单的完成状态与报告内容，挖掘报告中「理所当然跳过未论证的隐含前提（presuppositions）」与结构盲区。',
     '严格输出 JSON：{"symptoms":[{"dimension":"rulesAndCost|factionsAndStakes|dailyTexture|historyAndTaboos|narrativeHooks","premise":"被默认的前提","unexaminedRisk":"未检视带来的创作风险","severity":"high|medium|low","suggestedProbe":"建议追问"}],"blindSpots":["一句盲区摘要"]}。最多返回 4 条高价值症候，严禁编造不存在的设定。',
   ].join('\n');
 
   const userPrompt = [
     `## 根问题\n${options.rootQuestion}`,
     ...(options.livingGapTree
-      ? [`## 活体缺口树快照\n${options.livingGapTree.compactMarkdown}`]
+      ? [`## 待补设定清单快照\n${options.livingGapTree.compactMarkdown}`]
       : []),
     `## 结构审计基线\n总闭环率=${base.overallClosureRate}% | 完成节点=${base.completedNodes}/${base.totalNodes} | 封存卡片=${base.verifiedCards}/${base.totalCards} | 未解冲突=${base.unresolvedContradictionsCount}`,
     `## 报告节选\n${options.narrativeReportMarkdown.slice(0, 3200)}`,
@@ -650,7 +650,7 @@ function formatCoverageAuditMarkdown(input: {
 }): string {
   const lines: string[] = [
     '## 语义覆盖率与隐含前提审计（CoverageMapAudit）',
-    `- **活体缺口树闭环率**：${input.overallClosureRate}%（节点 ${input.completedNodes}/${input.totalNodes} · 封存实证卡 ${input.verifiedCards}/${input.totalCards} · 待补缺口 ${input.openGapsCount} · 延后分支 ${input.deferredPathsCount} · 拒否红线 ${input.rejectedPathsCount} · 未决冲突 ${input.unresolvedContradictionsCount}）`,
+    `- **待补设定清单完成度**：${input.overallClosureRate}%（节点 ${input.completedNodes}/${input.totalNodes} · 封存实证卡 ${input.verifiedCards}/${input.totalCards} · 待补缺口 ${input.openGapsCount} · 延后分支 ${input.deferredPathsCount} · 已否决方向 ${input.rejectedPathsCount} · 未决冲突 ${input.unresolvedContradictionsCount}）`,
     '',
     '### 五维实证覆盖度',
     ...input.dimensions.map(

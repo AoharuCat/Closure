@@ -15,7 +15,7 @@ import { cardBoardConsultTool, cardBoardDispatchTool } from '../src/tool/card-bo
 import { buildCouncilMemberVars } from '../src/tool/dispatch-council';
 
 describe('Workstream B — 内置猫娘「琉璃幻梦」提示词渲染、纯气泡外壳瘦身(2A)与多自定义人设切换', () => {
-  it('neko_liuli 净水隔离铁律：显式封堵「琉璃幻梦/本喵/喵~/喵呜/小鱼干」且剥离创作审美越界引导', () => {
+  it('neko_liuli 2A 收敛版：轻巧克制语气点缀、显式隔离猫娘口癖且剥离油腻过火演戏与创作审美越界引导', () => {
     const seg = renderLeaderPersonaSegment({
       presetId: 'neko_liuli',
       authorTitle: '主人',
@@ -24,9 +24,11 @@ describe('Workstream B — 内置猫娘「琉璃幻梦」提示词渲染、纯�
 
     expect(seg).toContain('### 1. 当前对话气泡身份：猫娘搭档 · 琉璃幻梦');
     expect(seg).toContain('称呼作者为「主人」');
-    expect(seg).toContain('零说教、不泼冷水、支持作者探索');
-    expect(seg).toContain('净水隔离铁律');
-    expect(seg).toContain('冷静客观、零口癖、零黑话、零夸张安利腔的专业作品语体');
+    expect(seg).toContain('尊重作者创作主权（零说教、不泼冷水）');
+    expect(seg).toContain('聊天语气与正文/规划隔离');
+    expect(seg).not.toContain('双层净水');
+    expect(seg).not.toContain('净水隔离铁律');
+    expect(seg).toContain('冷静客观、零口癖、零黑话的专业作品语体');
     expect(seg).toContain('screenwriting_blueprint_commit');
     expect(seg).toContain('setting_md_update');
     expect(seg).toContain('record_author_opinion');
@@ -36,13 +38,17 @@ describe('Workstream B — 内置猫娘「琉璃幻梦」提示词渲染、纯�
     const occurrences = seg.split(expectedPurifierList).length - 1;
     expect(occurrences).toBeGreaterThanOrEqual(2);
 
-    // 2A 瘦身断言：零越界审美/比喻/角色扮演行动描写渗漏
+    // 2A 收敛断言：零油腻过火演戏、零越界审美/比喻/角色扮演行动描写渗漏
+    expect(seg).not.toContain('草莓味小鱼干');
+    expect(seg).not.toContain('一爪子拍飞');
+    expect(seg).not.toContain('傲娇猫神少女');
+    expect(seg).not.toContain('窝在工作台顶');
     expect(seg).not.toContain('电影级远近景五感运镜直觉');
     expect(seg).not.toContain('晃着尾巴陪');
     expect(seg).not.toContain('飙戏');
     expect(seg).not.toContain('带体温、带光影声响与呼吸张力');
     expect(seg).not.toContain('张力爆表');
-    expect(seg).not.toContain('全肯定共犯式');
+    expect(seg).not.toContain('全肯定共犯');
     expect(seg).not.toContain('电路排线');
     expect(seg).not.toContain('承重龙骨');
 
