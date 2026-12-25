@@ -17,8 +17,9 @@ export interface ProjectScopedSqliteTableSpec {
 }
 
 /**
- * 权威项目级派生 SQLite 表清单（子表优先 / 外键安全顺序，单一真源，M-P0-07 + M-P0-05 + W2A）：
- * 涵盖 `projects.db` 与单项目 `<projectDir>/.closure/project.sqlite` 中全部项目级派生表。
+ * 权威项目级派生 SQLite 表清单（子表优先 / 外键安全顺序，单一真源，M-P0-07 + M-P0-05 + W2A + Wave 2C）：
+ * 涵盖 `projects.db` 与单项目 `<projectDir>/.closure/workspace.sqlite` 中全部项目级派生表
+ * （含原 `project.sqlite`、`hindsight.sqlite`、`inquiry/inquiry.sqlite` 合并表）。
  */
 export const PROJECT_SCOPED_SQLITE_TABLES: readonly ProjectScopedSqliteTableSpec[] = Object.freeze([
   // 1. Tasks & Assets (child-first)
@@ -94,7 +95,7 @@ export const PROJECT_SCOPED_SQLITE_TABLES: readonly ProjectScopedSqliteTableSpec
   { table: 'closure_sdk_nwm_generation', strategy: 'project_id' },
   { table: 'closure_sdk_nwm_scope', strategy: 'project_id' },
 
-  // 12. W2A + W3A Unified Per-Project Single-DB Derived Tables (<projectDir>/.closure/project.sqlite, child-first)
+  // 12. W2A + W3A + Wave 2C Unified Per-Project Single-DB Tables (<projectDir>/.closure/workspace.sqlite, child-first)
   { table: 'project_story_graph_edges', strategy: 'project_id' },
   { table: 'project_graph_edges', strategy: 'project_id' },
   { table: 'project_graph_nodes', strategy: 'project_id' },
@@ -117,6 +118,33 @@ export const PROJECT_SCOPED_SQLITE_TABLES: readonly ProjectScopedSqliteTableSpec
   { table: 'closure_research_cache_fts', strategy: 'optional_project_id' },
   { table: 'embedding_cache', strategy: 'optional_project_id' },
 
+  // 12b. Consolidated Project Hindsight Tables (child-first FK order)
+  { table: 'hs_memory_vectors', strategy: 'optional_project_id' },
+  { table: 'hs_memory_links', strategy: 'optional_project_id' },
+  { table: 'hs_directives', strategy: 'optional_project_id' },
+  { table: 'hs_memory_units_fts', strategy: 'optional_project_id' },
+  { table: 'hs_memory_units', strategy: 'optional_project_id' },
+  { table: 'hs_mental_models', strategy: 'optional_project_id' },
+  { table: 'hs_retracted_fingerprints', strategy: 'optional_project_id' },
+
+  // 12c. Consolidated DeepInquiry & Reading Tables (child-first FK order)
+  { table: 'inquiry_consultations', strategy: 'optional_project_id' },
+  { table: 'inquiry_steers', strategy: 'optional_project_id' },
+  { table: 'inquiry_sources', strategy: 'optional_project_id' },
+  { table: 'inquiry_contradictions', strategy: 'optional_project_id' },
+  { table: 'inquiry_divergence_options', strategy: 'optional_project_id' },
+  { table: 'inquiry_cards', strategy: 'optional_project_id' },
+  { table: 'inquiry_edges', strategy: 'optional_project_id' },
+  { table: 'inquiry_paths', strategy: 'optional_project_id' },
+  { table: 'inquiry_nodes', strategy: 'optional_project_id' },
+  { table: 'inquiry_runs', strategy: 'optional_project_id' },
+  { table: 'reading_turns', strategy: 'optional_project_id' },
+  { table: 'reading_sessions', strategy: 'optional_project_id' },
+
+  // 12d. Workspace Consolidation Metadata
+  { table: 'workspace_source_manifest', strategy: 'optional_project_id' },
+  { table: 'workspace_consolidation_meta', strategy: 'project_id' },
+
   // 13. Optional project-scoped rows in LLM log (machine-global today without project_id; auto-cleans if column exists)
   { table: 'closure_llm_log', strategy: 'optional_project_id' },
 ]);
@@ -125,6 +153,7 @@ export const PROJECT_SCOPED_SQLITE_TABLES: readonly ProjectScopedSqliteTableSpec
 export const KNOWN_GLOBAL_SQLITE_TABLES: readonly string[] = Object.freeze([
   'projects',
   'project_meta',
+  'hs_meta',
   'closure_db_migrations',
   'closure_craft_entry',
   'closure_craft_fts',

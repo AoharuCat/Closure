@@ -3,9 +3,14 @@ import { mkdirSync, existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { openManagedSqliteDatabase } from '../../db';
+import {
+  closeProjectSqliteDatabase,
+  isProjectSqliteDatabaseOpen,
+  openProjectSqliteDatabase,
+  resolveProjectSqlitePath,
+} from '../../db/projectDatabase';
 import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
 import {
-  WORKSPACE_DIRECTORY_NAME,
   foldPathForDenyOrKey,
   resolveDeepInquiryRuntimeLimits,
   type AuthorRulingInput,
@@ -333,13 +338,28 @@ interface ReadingTurnRow {
   created_at_ms: number;
 }
 
+const bootstrappedInquiryConns = new WeakSet<Database.Database>();
+const hasInquiryRunsTable = (db: Database.Database): boolean => {
+  try { return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inquiry_runs' LIMIT 1").get()); } catch { return false; }
+};
+
 export function resolveInquiryDbPath(projectPath: string): string {
-  const root = path.resolve(projectPath);
-  return path.join(root, WORKSPACE_DIRECTORY_NAME, 'inquiry', 'inquiry.sqlite');
+  return resolveProjectSqlitePath(projectPath);
 }
 
+/** Pure-read check: true iff `.closure/workspace.sqlite` exists and contains `inquiry_runs`. */
 export function hasInquiryDbOnDisk(projectPath: string): boolean {
-  return existsSync(resolveInquiryDbPath(projectPath));
+  if (!projectPath?.trim()) return false;
+  if (isProjectSqliteDatabaseOpen(projectPath)) return hasInquiryRunsTable(openProjectSqliteDatabase(projectPath));
+  const dbPath = resolveProjectSqlitePath(projectPath);
+  if (!existsSync(dbPath)) return false; // sync-fs-allow: sqlite-readonly-presence-probe
+  let ro: Database.Database | null = null;
+  try {
+    ro = openManagedSqliteDatabase(dbPath, { readonly: true, fileMustExist: true, queryOnly: true, enforceForeignKeys: false, trackForShutdown: false });
+    return hasInquiryRunsTable(ro);
+  } catch { return false; } finally {
+    try { ro?.close(); } catch { /* ignore */ }
+  }
 }
 
 function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
@@ -661,36 +681,38 @@ export class DeepInquirySqliteStore {
   readonly dbPath: string;
   private readonly db: Database.Database;
   private readonly readonlyMode: boolean;
+  private readonly ownsConnection: boolean;
   private closed = false;
 
   constructor(
     projectPath: string,
-    opts?: { reconcileOrphansOnOpen?: boolean; readonly?: boolean },
+    opts?: { reconcileOrphansOnOpen?: boolean; readonly?: boolean; customDbPath?: string },
   ) {
     this.projectPath = path.resolve(projectPath);
-    this.dbPath = resolveInquiryDbPath(this.projectPath);
+    const customPath = opts?.customDbPath?.trim() ? path.resolve(opts.customDbPath.trim()) : null;
+    this.dbPath = customPath ?? resolveInquiryDbPath(this.projectPath);
     this.readonlyMode = opts?.readonly === true;
     if (this.readonlyMode) {
-      this.db = openManagedSqliteDatabase(this.dbPath, {
-        readonly: true,
-        fileMustExist: true,
-        queryOnly: true,
-        enforceForeignKeys: false,
-        trackForShutdown: false,
-      });
+      this.ownsConnection = true;
+      this.db = openManagedSqliteDatabase(this.dbPath, { readonly: true, fileMustExist: true, queryOnly: true, enforceForeignKeys: false, trackForShutdown: false });
       return;
     }
     if (isShowcaseSandboxTarget({ projectDir: this.projectPath })) {
-      throw new Error(
-        'showcase-sandbox-readonly: deep inquiry sqlite store cannot write in 00000 sandbox',
-      );
+      throw new Error('showcase-sandbox-readonly: deep inquiry sqlite store cannot write in 00000 sandbox');
     }
-    mkdirSync(path.dirname(this.dbPath), { recursive: true });
-    this.db = openManagedSqliteDatabase(this.dbPath, { synchronous: 'NORMAL' });
-    this.bootstrap();
-    if (opts?.reconcileOrphansOnOpen !== false) {
-      this.reconcileOrphanedWork(Date.now());
+    if (customPath) {
+      mkdirSync(path.dirname(customPath), { recursive: true }); // sync-fs-allow: sqlite-custom-test-db-init
+      this.ownsConnection = true;
+      this.db = openManagedSqliteDatabase(customPath, { synchronous: 'NORMAL' });
+    } else {
+      this.ownsConnection = false;
+      this.db = openProjectSqliteDatabase(this.projectPath);
     }
+    if (!bootstrappedInquiryConns.has(this.db)) {
+      this.bootstrap();
+      bootstrappedInquiryConns.add(this.db);
+    }
+    if (opts?.reconcileOrphansOnOpen !== false) this.reconcileOrphanedWork(Date.now());
   }
 
   private bootstrap(): void {
@@ -960,20 +982,18 @@ export class DeepInquirySqliteStore {
   }
 
   isOpen(): boolean {
-    return !this.closed;
+    return !this.closed && this.db.open;
   }
 
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    for (const [k, s] of storesByProject) if (s === this) storesByProject.delete(k);
+    if (!this.ownsConnection) return;
     if (!this.readonlyMode) {
-      try {
-        this.db.pragma('wal_checkpoint(TRUNCATE)');
-      } catch {
-        /* best-effort */
-      }
+      try { this.db.pragma('wal_checkpoint(TRUNCATE)'); } catch { /* best-effort */ }
     }
-    this.db.close();
+    try { this.db.close(); } catch { /* ignore */ }
   }
 
   transaction<T>(fn: () => T): T {
@@ -2898,20 +2918,13 @@ function normalizeInquiryProjectLexicalKey(projectPath: string): string {
 
 function normalizeInquiryProjectRealKey(projectPath: string): string {
   let resolved = path.resolve(projectPath);
-  try {
-    resolved = realpathSync.native(resolved);
-  } catch {
-    // Non-existent or deleted project path falls back to lexical resolution.
-  }
+  try { resolved = realpathSync.native(resolved); } catch { /* lexical fallback */ }
   return foldPathForDenyOrKey(resolved);
 }
 
-function isSameInquiryProjectPath(a: string, b: string): boolean {
-  return (
-    normalizeInquiryProjectRealKey(a) === normalizeInquiryProjectRealKey(b) ||
-    normalizeInquiryProjectLexicalKey(a) === normalizeInquiryProjectLexicalKey(b)
-  );
-}
+const isSameInquiryProjectPath = (a: string, b: string): boolean =>
+  normalizeInquiryProjectRealKey(a) === normalizeInquiryProjectRealKey(b) ||
+  normalizeInquiryProjectLexicalKey(a) === normalizeInquiryProjectLexicalKey(b);
 
 function isSameOrInsideInquiryProjectPath(candidate: string, targetRoot: string): boolean {
   for (const [cand, root] of [
@@ -2927,27 +2940,17 @@ function isSameOrInsideInquiryProjectPath(candidate: string, targetRoot: string)
 
 export function isDeepInquiryStoreOpen(projectPath: string): boolean {
   for (const [key, store] of storesByProject) {
-    if (
-      (isSameInquiryProjectPath(key, projectPath) ||
-        isSameInquiryProjectPath(store.projectPath, projectPath)) &&
-      store.isOpen()
-    ) {
+    if ((isSameInquiryProjectPath(key, projectPath) || isSameInquiryProjectPath(store.projectPath, projectPath)) && store.isOpen()) {
       return true;
     }
   }
   return false;
 }
 
-export function getDeepInquiryStore(
-  projectPath: string,
-  opts?: { reconcileOrphansOnOpen?: boolean },
-): DeepInquirySqliteStore {
+export function getDeepInquiryStore(projectPath: string, opts?: { reconcileOrphansOnOpen?: boolean }): DeepInquirySqliteStore {
   const normalized = path.resolve(projectPath);
   for (const [key, existing] of storesByProject) {
-    if (
-      isSameInquiryProjectPath(key, normalized) ||
-      isSameInquiryProjectPath(existing.projectPath, normalized)
-    ) {
+    if (isSameInquiryProjectPath(key, normalized) || isSameInquiryProjectPath(existing.projectPath, normalized)) {
       if (existing.isOpen()) return existing;
       storesByProject.delete(key);
     }
@@ -2967,10 +2970,7 @@ export function withExistingDeepInquiryStoreReadonly<T>(
   const isShowcase = isShowcaseSandboxTarget({ projectDir: normalized });
   if (!isShowcase) {
     for (const [key, existing] of storesByProject) {
-      if (
-        isSameInquiryProjectPath(key, normalized) ||
-        isSameInquiryProjectPath(existing.projectPath, normalized)
-      ) {
+      if (isSameInquiryProjectPath(key, normalized) || isSameInquiryProjectPath(existing.projectPath, normalized)) {
         if (existing.isOpen()) return fn(existing);
         storesByProject.delete(key);
       }
@@ -2983,12 +2983,9 @@ export function withExistingDeepInquiryStoreReadonly<T>(
     return fn(ro);
   } catch (err) {
     if (isShowcase) return fallback;
-    if (
-      /no such table|SQLITE_NOTADB|SQLITE_CANTOPEN|SQLITE_READONLY/i.test(
-        err instanceof Error ? err.message : String(err),
-      )
-    )
+    if (/no such table|SQLITE_NOTADB|SQLITE_CANTOPEN|SQLITE_READONLY/i.test(err instanceof Error ? err.message : String(err))) {
       return fallback;
+    }
     throw err;
   } finally {
     ro?.close();
@@ -2997,23 +2994,21 @@ export function withExistingDeepInquiryStoreReadonly<T>(
 
 export function closeDeepInquiryStoreForProject(projectPath: string): void {
   for (const [key, store] of [...storesByProject.entries()]) {
-    if (
-      isSameOrInsideInquiryProjectPath(key, projectPath) ||
-      isSameOrInsideInquiryProjectPath(store.projectPath, projectPath)
-    ) {
+    if (isSameOrInsideInquiryProjectPath(key, projectPath) || isSameOrInsideInquiryProjectPath(store.projectPath, projectPath)) {
       storesByProject.delete(key);
       store.close();
     }
   }
 }
 
-export function closeDeepInquiryStore(projectPath: string): void {
-  closeDeepInquiryStoreForProject(projectPath);
-}
+export const closeDeepInquiryStore = (projectPath: string): void => closeDeepInquiryStoreForProject(projectPath);
 
 export function closeAllDeepInquiryStores(): void {
+  const sharedProjects = new Set<string>();
   for (const [key, store] of [...storesByProject.entries()]) {
     storesByProject.delete(key);
+    if (store.dbPath === resolveProjectSqlitePath(store.projectPath)) sharedProjects.add(store.projectPath);
     store.close();
   }
+  for (const projectPath of sharedProjects) closeProjectSqliteDatabase(projectPath);
 }

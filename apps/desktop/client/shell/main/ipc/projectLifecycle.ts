@@ -140,8 +140,8 @@ export async function runLifecycleTeardownHooks(
 
 /**
  * Releases all per-project OS handles (5 `fs.watch` directory watchers + in-flight
- * indexers + per-project SQLite databases: unified `.closure/project.sqlite`,
- * DeepInquiry `inquiry.sqlite`, PiDurable `pi-durable.sqlite`, and agent `sessions/index.db`).
+ * indexers + per-project SQLite databases: unified `.closure/workspace.sqlite`,
+ * PiDurable `pi-durable.sqlite`, and agent `sessions/index.db`).
  */
 export async function releaseProjectHandles(
   projectPathInput: string,
@@ -212,15 +212,11 @@ export async function releaseProjectHandles(
     );
   }
   try {
+    closeDeepInquiryStoreForProject(projectPath);
     const { closeProjectSqliteDatabase } = await import('../db/projectDatabase');
     closeProjectSqliteDatabase(projectPath);
   } catch (error) {
-    getLogger().warn({ projectPath, err: error }, 'failed to close project sqlite database');
-  }
-  try {
-    closeDeepInquiryStoreForProject(projectPath);
-  } catch (error) {
-    getLogger().warn({ projectPath, err: error }, 'failed to close deep inquiry store');
+    getLogger().warn({ projectPath, err: error }, 'failed to close project workspace sqlite database');
   }
   await withBoundedWait(closeDialogueHostsForProject(projectPath), BG_TASK_SETTLE_BUDGET_MS);
   try {
@@ -737,6 +733,7 @@ async function shouldCopyPath(projectPath: string, source: string): Promise<bool
   const relative = relativeRaw.toLowerCase();
   if (relative.split('/')[0].startsWith('.closure-migration-')) return false;
   if (
+    relative.startsWith('.closure/workspace.sqlite') ||
     relative.startsWith('.closure/project.sqlite') ||
     relative.startsWith('.orison/project.sqlite')
   ) {
