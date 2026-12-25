@@ -41,7 +41,7 @@ En las entregas serializadas es habitual que un figurante concebido al vuelo res
 
 - **Protagonista listo desde el arranque**: antes de redactar el texto principal debe existir al menos 1 ficha S completa para el protagonista (con `growth_curve`) y 1 antagonista nuclear S/A para el primer arco.
 - **Relaciones al grafo, no apiladas en la ficha**: enemistades, vínculos maestro-discípulo, secretos de identidad y deudas van a las aristas del grafo de entidades, nunca en parrafadas interminables dentro de la ficha resumiendo «qué ocurrió entre ambos en el pasado».
-- **Principio de plano de solo lectura para `npcAutonomy`**: el bloque `npcAutonomy` de las fichas S/A sirve únicamente como semilla de solo lectura para que `WorldClockEngine` haga avanzar las jugadas fuera de escena (`ActorAgendaClock`). Toda inferencia en segundo plano se escribe en una tabla separada de corrientes ocultas y **jamás sobrescribe a la inversa el cuerpo de la ficha** (protegiendo especialmente `AuthorLock`); cuando la presión de traición `currentPressure` alcanza `80+`, se dispara la alerta de deserción inminente, y en `100` estalla la ruptura.
+- **Principio de plano de solo lectura para `npcAutonomy`**: el bloque `npcAutonomy` de las fichas S/A sirve únicamente como semilla de solo lectura para que `WorldClockEngine` haga avanzar las jugadas fuera de escena (`plan de acción fuera de escena`). Toda inferencia en segundo plano se escribe en una tabla separada de corrientes ocultas y **jamás sobrescribe a la inversa el cuerpo de la ficha** (protegiendo especialmente `AuthorLock`); cuando la presión de traición `currentPressure` alcanza `80+`, se dispara la alerta de deserción inminente, y en `100` estalla la ruptura.
 
 ---
 

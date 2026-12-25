@@ -47,12 +47,12 @@ Never burn 2,000 words of Chapter 1 inside a sterile white System Void explainin
   - **Tragic (Earned Darkness)**: Never born mindlessly evil—betrayed and stripped bare by those he served sincerely, making readers ache for his rescue.
 - **Seamless World-Hopping Cliffhangers**: Never drag an entire world's peaceful old-age epilogue out till Chapter 20 and wander lazily back to the Void! Cut **at peak emotional resonance straight into the next world's blade-at-the-throat shock.**
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Copy-pasting the exact same dynamic in eight different costumes**. Same lines, same misunderstandings across eight worlds kill curiosity by World 3! **Iron Rule**: Even shards of one soul must grow **distinct facets shaped by each world's upbringing**—a taciturn, guarded slum boy in Arc 1; a smiling, cut-throat invalid patriarch in Arc 2; an emotionless lab-born bio-weapon in Arc 3.
-- **Trap 2: System issuing stupid electrocution punishments to force romance**. *"Kiss him in ten seconds or get zapped dead"* feels clunky and outdated. **Iron Rule**: Demote the system into comedic straight-man commentary or an outcomes-only grader—return 100% of problem-solving and flirtation agency to the protagonist's charm and wit!
-- **Trap 3: Baselessly demonizing innocent canon protagonists just to justify saving the villain**. **Iron Rule**: Either establish early that outside luck-thieves corrupted the worldline, or let the hero save the villain while staying cleanly neutral—or even teaming up—with upright canon leads.
-- **Trap 4: Forcing nonstop Bad-Ending fake-death exits with zero sweet payback**. **Iron Rule**: Angst is seasoning—always clear the host's grievances and punish foes inside each world, and if mission rules mandate fake-death exits, deliver lush reunions and compensation in extras or the true world!
+- **Trap 1: Copy-pasting the exact same dynamic in eight different costumes**. Same lines, same misunderstandings across eight worlds kill curiosity by World 3! **Recommended Fix**: Even shards of one soul must grow **distinct facets shaped by each world's upbringing**—a taciturn, guarded slum boy in Arc 1; a smiling, cut-throat invalid patriarch in Arc 2; an emotionless lab-born bio-weapon in Arc 3.
+- **Trap 2: System issuing stupid electrocution punishments to force romance**. *"Kiss him in ten seconds or get zapped dead"* feels clunky and outdated. **Recommended Fix**: Demote the system into comedic straight-man commentary or an outcomes-only grader—return 100% of problem-solving and flirtation agency to the protagonist's charm and wit!
+- **Trap 3: Baselessly demonizing innocent canon protagonists just to justify saving the villain**. **Recommended Fix**: Either establish early that outside luck-thieves corrupted the worldline, or let the hero save the villain while staying cleanly neutral—or even teaming up—with upright canon leads.
+- **Trap 4: Forcing nonstop Bad-Ending fake-death exits with zero sweet payback**. **Recommended Fix**: Angst is seasoning—always clear the host's grievances and punish foes inside each world, and if mission rules mandate fake-death exits, deliver lush reunions and compensation in extras or the true world!
 
 ## Reader Promises & World Rules
 
@@ -72,12 +72,3 @@ Recommended world-rule seeds:
   - **Ch. 9–14 [Co-Op Board Flip]**: Fully backed, the villain partners inside-out with the heroine to unmask hypocritical enemies, reclaim what was stolen, and send chemistry boiling.
   - **Ch. 15–18 [Aftermath & Hard Cut]**: Settle ultimate obsessions (HE lifetime or high-tension extraction) → soul mark stirs → smash cut into World Next's crisis.
 - **Prose Craft Tip**: Polish **physical distance and trust-thawing micro-beats**—from every muscle snapping taut for murder when she reaches out, to instinctively pressing his cheek into her palm half-asleep—tactile progression moves hearts ten times faster than `[Affection +10]`.
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Protagonist and overarching soul-core villain/god at **Tier S** (map shard-specific aliases/looks via `evolutionStages` while keeping a single soul mark and `oocAnchors`); current-world scheming foes and canon protagonists at **Tier A** (assign realistic `npcAutonomy` stakes; archive cleanly on world exit); current-world butlers/allies at **Tier B**; petty servants/fodder at 3-line **Tier C**.
-- **`CustomSystemTables` Recommended Ledgers**: Maintain `quick_transmigration_hub` (`mode: "singleton_kv"`, `category: "quest_board"`) tracking Bureau soul-seal unlock %, host grievance checklists, karma points, and world-exit `cooldown_timer`, running `upgrade_schema` or clearing arc-local rows per jump while emitting 1-line compact darkening/trust cues.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Run **`progressive-jigsaw`** at book level (unlocking one lost memory/conspiracy tile per cleared world) wrapping **`main-sub-dual`** per 15–20 chapter world (redemption thaw × host revenge converging at arc climax). Stress **Emotional Catharsis** and **Foreshadowing Hooks** (soul resonance bleeding across jumps).
-- **`Atlas` Spatial Topology & Transit Costs**: Sketch lightweight per-world maps (`Manor / Cold Palace Dungeon / Star-Station`) tagging safe havens and kill zones; inter-world jumps execute via `teleport_array` Bureau warps while in-world movement obeys local physics.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Default to **`undercurrent_auto`**. Attach **`FactionWorldClock`** timers to canon villain blackening thresholds, host death dates, and luck-thief tampering while **`ActorAgendaClock`** drives local schemers to corner the young villain—pushing the hero to pull thorns early.
-- **`BookStyleKit` Visual Mood Anchors**: Unify the main cover around Temporal Bureau star-threads and the heroine's silhouette, shifting sub-arc palettes per world (rainy neon cyan, crimson plum blossoms on deep snow, cold silver starfields)—always centering **"fractured beauty catching one lone warm light in pitch dark."**

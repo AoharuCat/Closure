@@ -46,12 +46,12 @@ Platform positioning nuances:
 - **Mid-Book Pacing (Trimming Panels & Scaling Horizons)**:
   - Past 300,000 words, **fuse obsolete low-tier skills in a Martial Crucible** (merging eight maxed starter forms into one custom True Art) so panels stay sleek instead of hogging half a chapter! Expand simulator horizons from *"next three days"* to *"ten-year dynastic collapse / grand era wars."*
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Pasting full unchanged character sheets twice every chapter**. Paying subscribers rage seeing twenty static lines pasted verbatim! **Iron Rule**: Display full panels **at most once every 10–15 chapters (major breakthroughs only)**; use single-line incremental prompts elsewhere (`[Blade Draw XP +42 | Grandmaster (998/1000)]`).
-- **Trap 2: Owning a simulator yet still tripping into dumb ambushes IRL**. Paying ten silver to scout an auction back-alley prevents ambushes—walking in blind makes the author look negligent. **Iron Rule**: Real crises must arise only from **"emergencies during simulation cooldowns"** or **"butterfly branches triggered by the hero's own tampering."**
-- **Trap 3: Boring chronological logs (*"Year 1 you were born. Year 2 you learned to walk."*)**. **Iron Rule**: Skip filler years in one sweep; extract only **high-density turning points, eerie deaths, and pivotal quotes**, capping each simulation readout at **400–800 crisp words/characters** where every line draws blood!
-- **Trap 4: Mindless daily sign-in freebies draining combat weight**. **Iron Rule**: Tie every payout strictly to immediate obstacles and real action so steel lands straight on the blade's edge.
+- **Trap 1: Pasting full unchanged character sheets twice every chapter**. Paying subscribers rage seeing twenty static lines pasted verbatim! **Recommended Fix**: Display full panels **at most once every 10–15 chapters (major breakthroughs only)**; use single-line incremental prompts elsewhere (`[Blade Draw XP +42 | Grandmaster (998/1000)]`).
+- **Trap 2: Owning a simulator yet still tripping into dumb ambushes IRL**. Paying ten silver to scout an auction back-alley prevents ambushes—walking in blind makes the author look negligent. **Recommended Fix**: Real crises must arise only from **"emergencies during simulation cooldowns"** or **"butterfly branches triggered by the hero's own tampering."**
+- **Trap 3: Boring chronological logs (*"Year 1 you were born. Year 2 you learned to walk."*)**. **Recommended Fix**: Skip filler years in one sweep; extract only **high-density turning points, eerie deaths, and pivotal quotes**, capping each simulation readout at **400–800 crisp words/characters** where every line draws blood!
+- **Trap 4: Mindless daily sign-in freebies draining combat weight**. **Recommended Fix**: Tie every payout strictly to immediate obstacles and real action so steel lands straight on the blade's edge.
 
 ## Reader Promises & World Rules
 
@@ -71,12 +71,3 @@ Recommended world-rule seeds:
   3. **Turn (Targeted Patch)**: Claim the exact missing limit-break stat or technique memory; sever the enemy array node half a double-hour early.
   4. **Resolution (One-Strike Sweep)**: As the villain plays his expected trump card, call out its flaw mid-swing and crush him—harvesting fresh fuel for the next cycle.
 - **Prose Craft Tip**: Give **"skill grinding"** tactile artisan grit—calluses peeling into jade-smooth skin, breath locking rhythm with forge bellows, one sword slash splitting curtain rain without wetting the blade—so ticking stats pulse with living sweat.
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Protagonist and system spirit/sim-linked fated companion at **Tier S** (cheat sheets must specify scarce fuel loops, limit-break rules, and mid-book `suppressionArcs` cooldown freezes); sharp rivals sensing fate tremors and fallen sim allies at **Tier A** (`CognitionGraph`-bounded adaptation so real foes pivot after divergence); bazaar suppliers/outer elders at **Tier B**; test-run cannon fodder at 3-line **Tier C**.
-- **`CustomSystemTables` Recommended Ledgers**: Prime showcase for `world-system-architect`—split into ① `host_panel_core` (`mode: "singleton_kv"`, `category: "system_panel"`) tracking realm, `level_progress` XP rollovers, fuel balance, and `computed_formula`; ② `skills_and_traits` (`mode: "multi_row"`, `category: "attribute_sheet"`) tracking proficiency, limit-break traits, and cooldowns; ③ `simulation_fuel_ledger` (`mode: "append_ledger"`) for sim-fuel audit trails. Validate every delta via `world_table_mutate(dryRun: true)`, emitting 1–2 line `routine_delta` prompts in normal chapters and Full HUD only at awakenings/limit-breaks/breakthroughs.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Pair **`webnovel-prerequisite-ladder`** (fuel-gathering prerequisite → sim-intel prerequisite → surgical IRL snipe). Frame **4–6 chapter** units stressing **Tangible Loot** (limit-break traits / sim rewards) and **Foreshadowing Hooks** (butterfly ripples).
-- **`Atlas` Spatial Topology & Transit Costs**: Mark real-world resource hubs, windfall spawn points, and sim scan radii while strictly honoring real travel hours between simulations so knowledge never teleports loot across provinces instantaneously.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Default to **`undercurrent_auto`**. Whenever the hero snipes a windfall using sim intel, recompute rival **`FactionWorldClock`** and Tier-A **`ActorAgendaClock`** counters cleanly so the outside world adapts rather than freezing like mannequins.
-- **`BookStyleKit` Visual Mood Anchors**: Sleek dark-slate glowing UI minimalism paired with razor-sharp character silhouettes (morning dust drifting through an ink-green training hall, silver arc splitting rain, understated gold or ice-blue limit-break seals), banning tacky web-game neon explosions.

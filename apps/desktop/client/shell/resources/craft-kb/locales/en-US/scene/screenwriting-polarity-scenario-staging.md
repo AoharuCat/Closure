@@ -122,7 +122,7 @@ Upgrading traditional *"Setting / Plot / Character"* into three staging pillars 
 | **5** | **Parenthetical Acting Cues** *(angrily) / (guiltily)* | Translate into **prop friction, physical hesitation, tonal mismatch, and one irrepressible close-POV judgment**. | ❌ *"Suit yourself,"* he said guiltily and angrily.<br>✅ The porcelain lid clinked twice against the rim before seating. *"Suit yourself."* Even to his own ears, it sounded hollow. |
 
 - **Two Bonus Novel-Breath Rules**:
-  1. **Stop POV Pronoun Pullback**: Once inside close subjective POV, stop starting consecutive sentences with *"Lin Mo saw... Lin Mo thought... He felt..."*—that yanks the camera back to an omniscient bench. Use **subjectless close tracking** straight through the character's eyes.
+  1. **Stop POV Pronoun Pullback**: Once inside close subjective POV, stop starting consecutive sentences with *"Song Chuan saw... Song Chuan thought... He felt..."*—that yanks the camera back to an omniscient bench. Use **subjectless close tracking** straight through the character's eyes.
   2. **Four-Phase Breath Alternation**: Avoid both 20-line vacuum ping-pong dialogue and choppy 1-line-dialogue / 3-line-scenery tug-of-war; alternate naturally between **clustered dialogue volleys** and **action–sensation–POV judgment** beats.
 
 ---

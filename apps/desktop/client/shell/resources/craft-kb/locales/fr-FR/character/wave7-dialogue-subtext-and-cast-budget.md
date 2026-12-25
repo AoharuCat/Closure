@@ -53,7 +53,7 @@ Même un gardien ou un informateur passager cesse d'être un distributeur de qu�
 
 ---
 
-## 5. Toile chorale, miroirs du protagoniste et écologie anti-tournesol
+## 5. Toile chorale, miroirs du protagoniste et relations indépendantes
 
 Le naufrage le plus discret d'une troupe longue durée est la **distribution tournesol** : chaque personnage ne tourne que vers le héros, sans rancunes, pactes ni loyautés entre pairs. Quand le héros sort, la pièce se fige.
 

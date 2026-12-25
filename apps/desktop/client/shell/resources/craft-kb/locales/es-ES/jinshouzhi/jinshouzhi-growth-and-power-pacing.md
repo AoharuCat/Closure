@@ -8,7 +8,7 @@ summary: "Planifica sistemáticamente la curva de progresión inicial, media y t
 tags: ["curva de progresión de ventaja", "prevención de inflación de poder", CustomSystemTables, "moderación de panel HUD", "invariantes numéricos"]
 ---
 
-# Curva de crecimiento de paneles, sistemas y ventajas especiales, y guía contra el colapso de escala de poder
+# Curva de crecimiento de paneles, sistemas y ventajas especiales, y guía prácticas de escala de poder
 
 > **Planteamiento central**: Cuanto más gratificante sea la ventaja inicial en los primeros capítulos, más rápido llegará el latigazo de la inflación numérica y el relleno repetitivo de paneles en las fases media y tardía. Un sistema longevo y adictivo depende, en la superficie narrativa, de **rendimientos decrecientes y saltos de paradigma**, y en la trastienda técnica, de **estructuras de datos estrictas, restricciones invariantes y una presentación sobria del HUD** para que, tras medio millón de palabras, cada cifra siga siendo auditable y coherente.
 

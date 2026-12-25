@@ -92,9 +92,9 @@ Before writing a 100k-word outline, prove the story engine actually turns:
 
 - **Rejection Anti-Patterns vs. Signing-Ready Rewrites**:
   - ❌ *Encyclopedia Genesis Open*: *"The Azure Continent is divided into Nine Provinces and Four Seas; three millennia ago..."* → readers bounce in 10 seconds.
-  - ✅ *Predicament Cold-Open*: *"Before the shattered alchemy furnace cooled, the steward slapped the debt note against Shen Yan's chest—three spirit stones by dusk, or tomorrow he gets sold to the black mines."* (locks place, status, ticking clock, and goal in one beat)
+  - ✅ *Predicament Cold-Open*: *"Before the shattered alchemy furnace cooled, the steward slapped the debt note against Han Shi's chest—three spirit stones by dusk, or tomorrow he gets sold to the black mines."* (locks place, status, ticking clock, and goal in one beat)
   - ❌ *Morning Routine Open*: *"Morning sunlight spilled into the rental room as the protagonist stretched, brushed his teeth, and reminisced..."*
-  - ✅ *Live-Stake Clash Open*: *"'Sign the equity waiver and you get a B review.' The conference room AC bit like ice; Lin Mo eyed the counsel's pen, thumb hovering over last night's screenshots of forged supplier invoices."*
+  - ✅ *Live-Stake Clash Open*: *"'Sign the equity waiver and you get a B review.' The conference room AC bit like ice; Zheng Yang eyed the counsel's pen, thumb hovering over last night's screenshots of forged supplier invoices."*
 - **Five-Variant Opening Arena**:
   Before locking Chapter 1, generate **5 orthogonal entry angles** (range 2–10) with cross-variant anti cliche blacklist and Bradley-Terry blind ranking to select or hybridize:
   1. **Crisis Cold-Open**: Open straight inside the debt-deadline, ambush, or countdown;

@@ -42,12 +42,12 @@ Nada mata um policial mais rápido do que duas mil palavras de currículo do det
 - **Culpado real e racionalidade limitada**: o verdadeiro assassino não fica esperando algemas — ele também tem pontos cegos, e muitas vezes se entrega justamente ao tentar corrigir um erro sem saber que o investigador já encontrou uma prova discreta.
 - **Cadeia de escalada**: quebra de álibis aparentes → depoimentos se mordendo e risco de segunda queima de arquivo → colapso do motivo inicial revelando a face oculta da vítima → contra-ataque direto do culpado ao investigador → encaixe final das provas no limite do tempo.
 
-## Armadilhas comuns (pecados fatais) e regras de blindagem
+## Problemas comuns e soluções práticas
 
-- **Pecado 1: Esconder pistas do leitor e resolver o caso "por intuição"**. Passagem secreta nunca citada ou irmão gêmeo tirado do chapéu no último capítulo. **Blindagem**: todo dado físico e premissa lógica da reviravolta precisa estar posto na mesa com justiça antes da revelação, permitindo releitura perfeita.
-- **Pecado 2: Transformar o elenco inteiro em peças frias sem sentimentos nem rotina**. **Blindagem**: grande suspense corta através do crime as dobras da alma humana; motivos brotam de ganância, ressentimento ou afeto distorcido.
-- **Pecado 3: Culpado preso que recita um monólogo de cinco mil palavras explicando o próprio plano**. **Blindagem**: a verdade é desmontada elo por elo pelo investigador diante das provas irrefutáveis; ao criminoso resta desabar ou soltar uma única frase gélida no fim.
-- **Pecado 4: Furos cronológicos, destro/canhoto trocado ou erros básicos de física**. **Blindagem**: mantenha uma planilha viva ("primeira aparição → leitura enganosa → prova cruzada → cobrança final") checando minutos exatos e estado de cada evidência antes de escrever.
+- **Problema 1: Esconder pistas do leitor e resolver o caso "por intuição"**. Passagem secreta nunca citada ou irmão gêmeo tirado do chapéu no último capítulo. **Blindagem**: todo dado físico e premissa lógica da reviravolta precisa estar posto na mesa com justiça antes da revelação, permitindo releitura perfeita.
+- **Problema 2: Transformar o elenco inteiro em peças frias sem sentimentos nem rotina**. **Blindagem**: grande suspense corta através do crime as dobras da alma humana; motivos brotam de ganância, ressentimento ou afeto distorcido.
+- **Problema 3: Culpado preso que recita um monólogo de cinco mil palavras explicando o próprio plano**. **Blindagem**: a verdade é desmontada elo por elo pelo investigador diante das provas irrefutáveis; ao criminoso resta desabar ou soltar uma única frase gélida no fim.
+- **Problema 4: Furos cronológicos, destro/canhoto trocado ou erros básicos de física**. **Blindagem**: mantenha uma planilha viva ("primeira aparição → leitura enganosa → prova cruzada → cobrança final") checando minutos exatos e estado de cada evidência antes de escrever.
 
 ## Guia contra clichês e variações originais
 
@@ -74,12 +74,3 @@ Sementes recomendadas de regras do mundo:
   3. **Colisão dos nós (crise)**: nova evidência ou segundo ataque destrói a hipótese antiga e dispara o relógio de fuga ou queima de arquivo.
   4. **Fecho das provas (revelação)**: dois detalhes cotidianos aparentemente ignorados se cruzam para pulverizar álibi e máscara, deixando à vista um rastro antigo que aponta para a teia maior.
 - **Dica prática**: horror e pressão psicológica morrem quando você empilha adjetivos como "sinistro", "macabro" ou "arrepiante" — troque por **ângulo exato de luz, cheiro de ferrugem úmida, segundos entre pingos d'água e um engolir em seco meio compasso atrasado antes da resposta**. Frieza descritiva corta muito mais fundo.
-
-## Recomendações técnicas para Wave 7–9B
-
-- **Camadas S/A/B/C e orçamento de contexto**: investigador principal e (se já presente disfarçado) o verdadeiro culpado final em **nível S** (configurando obrigatoriamente `masqueradeIdentities` com máscara pública, camada oculta e sigilo estrito); suspeitos centrais do caso, testemunhas-chave e superiores obstruidores em **nível A** (`CognitionGraph` define `false_belief` e lacunas reais para interrogatórios coerentes); legistas, peritos e informantes em **nível B**; denunciantes e vigias em **nível C** de 3 linhas para não transformar interrogatórios em chamada escolar.
-- **Sugestão de `CustomSystemTables`**: monte `case_evidence_ledger` (`mode: "multi_row"`, `category: "rule_tracker"`) controlando o estado de provas centrais (`enum`: não localizada / aguardando perícia / validada na cadeia / adulterada), capítulo do achado e direção lógica; some `timeline_countdown` (`mode: "singleton_kv"`) para janelas de crimes em série ou destruição de evidências.
-- **Esqueleto recomendado de `StoryUnit` e `PATTERN_SEEDS`**: ajuste natural com **`webnovel-mystery-foreshadow-web`** (investigação principal + linhas ocultas `hidden-until` + pistas de regra + contagem regressiva). Estruture blocos de **5–10 capítulos** com **`info_release_map` + `promise_ledger`** gerenciando leituras duplas; a liquidação destaca **ganho direto** (prova cabal travada) e **gancho contínuo** (rede maior emergindo).
-- **Topologia espacial `Atlas` e custo de deslocamento**: em quartos fechados, mansões ou crimes urbanos, mapeie conexões entre cômodos, trancas unidirecionais, ângulos mortos e tempo real de `modern_transit` nas vias urbanas para validar em código se um suspeito conseguiria ir e voltar em 12 minutos.
-- **Relógio de facções e correntes no `WorldSim V2`**: autonomia **`undercurrent_auto`**. Vincule **`FactionWorldClock`** às próximas janelas de ataque, destruição de arquivos ou sumiço de testemunha; dê **`ActorAgendaClock`** ao culpado e suspeitos mentirosos para ocultarem provas ou combinarem bodes expiatórios conforme seu conhecimento limitado atual, gerando deslizes detectáveis `detectableSlipCue`.
-- **Âncora visual no `BookStyleKit`**: estética Noir fotográfica fria e documental — reflexos de postes na chuva noturna, sombra dura de luminária de teto na sala de interrogatório, tons azulados gélidos no IML ou feixes de poeira em arquivos antigos, fechando em enquadramento seco sobre o indício físico da vez.

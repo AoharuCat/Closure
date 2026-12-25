@@ -34,7 +34,7 @@ Drive unit pacing across **Emotional Tension Intensity × Positive/Negative Cont
 - **Power / Resource Twists**: ① Revealing a hidden trump card, ② Exploiting a literal loophole in the rules to counter-kill, ③ Concealed tier/strength disparity reversal
 - **Relationship / Allegiance Twists**: ④ Deep-cover masquerader flipping sides, ⑤ Temporary enemy-to-ally truce, ⑥ Mastermind body-double / scapegoat swap
 - **Information / Objective Twists**: ⑦ Decoy-and-true-target feint, ⑧ Inverted cause-and-effect or timeline sequence, ⑨ Critical secret identity / alt-persona unmasking
-> **Fair-Play Iron Rule**: Any trump card, rule loophole, or turncoat evidence powering a reversal must be **planted overtly or subtly at least twice earlier**—never pull *"conveniently, the System just gifted me an Invincibility Trial Card"* out of thin air at the climax.
+> **Fair-Play Core Principle**: Any trump card, rule loophole, or turncoat evidence powering a reversal must be **planted overtly or subtly at least twice earlier**—never pull *"conveniently, the System just gifted me an Invincibility Trial Card"* out of thin air at the climax.
 
 ---
 

@@ -62,9 +62,9 @@ Una misma ficha debe servir a la comedia cotidiana, la tragedia épica y el dram
 
 ---
 
-## 5. Cuatro preguntas de autopsia, Flaw vs. Handicap y seis trampas comunes
+## 5. Cuatro preguntas clave de personaje, Flaw vs. Handicap y seis trampas comunes
 
-### 1. Cuatro preguntas de autopsia (con versión ligera)
+### 1. Cuatro preguntas clave de personaje (con versión ligera)
 1. **Gancho inicial (`readerHook`)**: ¿qué contraste, símbolo o equilibrio fija al personaje en 30 segundos?
 2. **Mentira y jaula (`beliefLieAndCage`)**: ¿qué creencia falsa lo protege y cómo se vuelve prisión su mayor virtud?
 3. **Ruido humano (`humanNoise`)**: fuera de su función narrativa, ¿qué manías, egoísmos pequeños o sesgos lo vuelven real?

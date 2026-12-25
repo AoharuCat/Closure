@@ -52,12 +52,12 @@ Avoid both extremes: three dry chapters of corporate lore with zero spark, or du
     3. *Rupture Crisis*: Trust fractures, exposed secrets, or walking out—charging every touch with desperation;
     4. *Soul Resonance*: Masks dropped cleanly, absolute surrender and fierce mutual warmth.
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Greasy clichés and mechanical step-by-step choreography**. Stiff boilerplate verbs shatter carefully built elegance overnight! **Iron Rule**: Dedicate **60% to emotional push-pull, locked gazes, whispered probes, and five-sense texture**, and **40% to clear physical progression**, honoring exact character genders and voices throughout.
-- **Trap 2: Power play lacking psychological give-and-take**. **Iron Rule**: Real voltage comes from **pacing whitespace, sensory zoom-ins, suspended anticipation, incremental surrender of mental defenses, and watching the untouchable top lose her own composure first.**
-- **Trap 3: Hollowing out the external plot until nothing exists outside the bedroom**. **Iron Rule**: Keep real career, mystery, or faction storms raging outside—the tighter the storm beyond the walls, the sweeter taking shelter inside the eye feels.
-- **Trap 4: Rushing straight to climax before foreplay tension peaks**. **Iron Rule**: Forbidden allure feeds on *"the harder you hold back, the harder you break"*—never release pressure before eye-contact sparring and verbal blades finish winding the spring.
+- **Trap 1: Greasy clichés and mechanical step-by-step choreography**. Stiff boilerplate verbs shatter carefully built elegance overnight! **Recommended Fix**: Dedicate **60% to emotional push-pull, locked gazes, whispered probes, and five-sense texture**, and **40% to clear physical progression**, honoring exact character genders and voices throughout.
+- **Trap 2: Power play lacking psychological give-and-take**. **Recommended Fix**: Real voltage comes from **pacing whitespace, sensory zoom-ins, suspended anticipation, incremental surrender of mental defenses, and watching the untouchable top lose her own composure first.**
+- **Trap 3: Hollowing out the external plot until nothing exists outside the bedroom**. **Recommended Fix**: Keep real career, mystery, or faction storms raging outside—the tighter the storm beyond the walls, the sweeter taking shelter inside the eye feels.
+- **Trap 4: Rushing straight to climax before foreplay tension peaks**. **Recommended Fix**: Forbidden allure feeds on *"the harder you hold back, the harder you break"*—never release pressure before eye-contact sparring and verbal blades finish winding the spring.
 
 ## Reader Promises & World Rules
 
@@ -78,12 +78,3 @@ Recommended world-rule seeds:
   4. **Resonant Peak**: Sensory details (shadowed light, steam, tightening knuckles, unfocused eyes) crest simultaneously with emotional surrender.
   5. **Contrasting Afterglow**: Quiet, tender caretaking afterward—or waking to cold morning realities with an unmistakable plot hook pulling forward.
 - **Prose Craft Tip**: Trade adjective soup for **sharp verbs and tangible props**—instead of *"the air turned terribly ambiguous,"* write: *"She slipped off her gold-rimmed glasses and set them down on the cold marble counter with a crisp click; when her eyes lifted again, every trace of polite warmth had vanished"* (adapting pronouns faithfully to your cast).
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Both primary leads at **Tier S** (lock `oocAnchors` so icy/proud characters don't go mushy mid-scene; track public roles vs. private ties in `masqueradeIdentities`, honoring FF Yuri or chosen dynamics strictly); pressuring family elders, industry rivals, or exes at **Tier A** (`npcAutonomy` driving external plots); in-the-know confidantes/assistants at **Tier B**; party guests/valets at 3-line **Tier C**.
-- **`CustomSystemTables` Recommended Ledgers**: Maintain `tension_and_leverage_board` (`mode: "singleton_kv"`, `category: "rule_tracker"`) tracking mutual emotional defense thresholds, leverage balance (`bounded_meter`), public cover stability, and relationship phase (`enum`: Trespass / Sparring / Rupture / Resonance) so heat pacing never skips beats—strictly offscreen from prose.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Pair **`main-sub-dual`** (career/power chess × private wall-breaking) or **`webnovel-dual-interleave`** (daytime restraint alternating with locked-room loss of control). Frame **4–6 chapter** emotional phase shifts stressing **Emotional Catharsis** and **Foreshadowing Hooks**.
-- **`Atlas` Spatial Topology & Transit Costs**: Map three clean tiers—`Public Stage (Ballrooms / Halls / Campuses) ↔ Semi-Private Buffer (Balconies / Rainy Sedans) ↔ Sealed Sanctuary (Bolted Penthouse Studies / Safehouses)`—logging wall acoustics, sightlines, hand-occupancy, height differences, and clothing state across continuous beats.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Low-noise **`undercurrent_auto`** or **`passive_ledger`**. Track marriage deadlines, corporate bids, or snooping investigators on **`FactionWorldClock`** to squeeze external pressure without letting random clowns barge in mid-scene.
-- **`BookStyleKit` Visual Mood Anchors**: Sleek nocturnal cinema contrasts—deep indigo or black-velvet shadows, Venetian-blind moonlight slicing amber sconces, steamed glass rain streaks, sharp close-ups of glasses, hairpins, or silk ribbons, strictly honoring character genders and `adult_only` dual-track isolation.

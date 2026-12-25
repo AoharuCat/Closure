@@ -62,9 +62,9 @@ Ein einziges Kartenschema soll Alltagskomödie, mythische Tragödie und dunkles 
 
 ---
 
-## 5. Vier Autopsie-Fragen, Flaw vs. Handicap & sechs Stolperfallen
+## 5. Vier Tiefenfragen zur Figur, Flaw vs. Handicap & sechs Stolperfallen
 
-### 1. Vier Autopsie-Fragen (mit leichter Variante)
+### 1. Vier Tiefenfragen zur Figur (mit leichter Variante)
 1. **Leserhaken (`readerHook`)**: welcher Kontrast, welches Zeichen oder Gleichgewicht prägt sich in 30 Sekunden ein?
 2. **Lüge und Käfig (`beliefLieAndCage`)**: welcher Irrglaube schützt die Figur — und wie wird ihre Stärke zum Gefängnis?
 3. **Menschliches Rauschen (`humanNoise`)**: welche Marotten, kleinen Eigeninteressen oder Vorurteile bleiben jenseits der Plotrolle?

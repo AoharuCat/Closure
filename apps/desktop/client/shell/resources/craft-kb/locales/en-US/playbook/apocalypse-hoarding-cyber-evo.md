@@ -41,17 +41,17 @@ Both breakout subgenres command fierce loyal readerships:
 
 ## Character Archetypes & Mid-Book Pacing
 
-- **Protagonist Iron Rule: Ruthless Decisiveness, Welded Boundaries, Zero Bleeding-Heart Naivety**: Nothing triggers instant drops faster than *"pitying a crying kid outside, handing over half a bag of rice, and letting wolves through the door."* Give the hero a trusted partner or clever guard dog, and run cold fair trades (ten grams of gold for two packs of fever meds, not a penny less)—never cave to moral blackmail.
+- **Protagonist Core Principle: Ruthless Decisiveness, Welded Boundaries, Zero Bleeding-Heart Naivety**: Nothing triggers instant drops faster than *"pitying a crying kid outside, handing over half a bag of rice, and letting wolves through the door."* Give the hero a trusted partner or clever guard dog, and run cold fair trades (ten grams of gold for two packs of fever meds, not a penny less)—never cave to moral blackmail.
 - **Human Nature Lab & Toxic Neighbors**: Parasitic kin, HOA busybodies, and petty property managers make great early friction—**yet never drag the same door-banging clowns across fifty chapters!** Crush their schemes within three provocations, then escalate threats to armed raider bands, mutant apexes, or megacorp strike teams hoarding survival quotas.
 - **Mid-Book Pivot (Bunker Turtle → Mobile Fortress / Wasteland Expedition)**:
   - Staying inside one apartment past Chapter 80 gets stale fast! When tectonic shifts or rising seas threaten the block, roll out a heavy armored RV, amphibious icebreaker, or armed airship to raid abandoned armories and trade ordnance with official survivor citadels.
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Copy-pasting a shopping receipt encyclopedia across ten chapters**. Listing *"500 cases of instant noodles, 800 self-heating pots, 3,000 milk teas"* with zero conflict bores readers stiff. **Iron Rule**: Pair every haul with **ticking deadlines, financial sleight-of-hand, and counter-scamming villains** (tricking your past-life murderers into taking loans on doomed flood-zone mansions so you spend their cash on bulletproof plating).
-- **Trap 2: Owning an invincible pocket space yet going outside to cosplay poor and swallow insults**. **Iron Rule**: Keep wealth hidden to skip hassle, never to eat disrespect—anyone crossing your red line gets handled quietly before dawn.
-- **Trap 3: Cyberpunk aesthetics all neon buzzwords, zero undercity grit**. **Iron Rule**: Cyberpunk lives in **"High Tech, Low Life"** contrast—holo-idols singing overhead while a scavenger bites a wooden stick to pry open his own jammed cyber-arm without paying two credits for anesthetic.
-- **Trap 4: Uncounted supplies or infinite refills killing late-game hunger**. **Iron Rule**: Even when calories are solved, rare fuel cores, high-tier crystal chips, surgical consumables, and intel still force risky excursions.
+- **Trap 1: Copy-pasting a shopping receipt encyclopedia across ten chapters**. Listing *"500 cases of instant noodles, 800 self-heating pots, 3,000 milk teas"* with zero conflict bores readers stiff. **Recommended Fix**: Pair every haul with **ticking deadlines, financial sleight-of-hand, and counter-scamming villains** (tricking your past-life murderers into taking loans on doomed flood-zone mansions so you spend their cash on bulletproof plating).
+- **Trap 2: Owning an invincible pocket space yet going outside to cosplay poor and swallow insults**. **Recommended Fix**: Keep wealth hidden to skip hassle, never to eat disrespect—anyone crossing your red line gets handled quietly before dawn.
+- **Trap 3: Cyberpunk aesthetics all neon buzzwords, zero undercity grit**. **Recommended Fix**: Cyberpunk lives in **"High Tech, Low Life"** contrast—holo-idols singing overhead while a scavenger bites a wooden stick to pry open his own jammed cyber-arm without paying two credits for anesthetic.
+- **Trap 4: Uncounted supplies or infinite refills killing late-game hunger**. **Recommended Fix**: Even when calories are solved, rare fuel cores, high-tier crystal chips, surgical consumables, and intel still force risky excursions.
 
 ## Reader Promises & World Rules
 
@@ -71,12 +71,3 @@ Recommended world-rule seeds:
   3. **Fire-and-Ice Payoff**: Warm broth simmering indoors while raiders prying the blast door walk straight into electrified traps and silent crossbows.
   4. **Scarcity Harvest**: Post-storm mutant cores or official emergency bounties emerge; the hero gears up to reap next-stage tech blueprints.
 - **Prose Craft Tip**: Render indoor comfort in lush sensory richness (bubbling chili tallow hotpot, thick wool rugs, dry radiant warmth) beside pitiless wasteland cold (frost-blackened fingers, metallic tang of acid rain)—the sharper the contrast, the stronger the dopamine hit.
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Hero and core ride-or-die partner (mechanic / combat companion) at **Tier S** (lock cold equivalent-exchange `oocAnchors`); warlord bosses, megacorp strike captains, and black-market arms dealers at **Tier A** (wire `npcAutonomy` resource-grab schedules and gear ceilings); security guards and ripperdocs at **Tier B**; moral-blackmail neighbors and gutter scavs at 3-line **Tier C**, purged once exited.
-- **`CustomSystemTables` Recommended Ledgers**: Use `survival_bunker_ledger` (`mode: "singleton_kv"`, `category: "faction_economy"`) tracking potable water, kWh reserve, fuel, and food/med days—plus `cyberware_load_sheet` (`mode: "multi_row"`, `category: "attribute_sheet"`) tracking slots, neural load %, and rejection cooldowns (with `max: 100` cyberpsychosis circuit-breaker invariants). Emit 1-line `routine_delta` updates only; never dump 10,000-word shopping lists.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Pair **`webnovel-prerequisite-ladder`** (countdown scramble → shelter tuning → post-disaster harvest) or **`progressive-jigsaw`** (heatwave → flood → deep freeze → mutation seasons). Run **5–8 chapter** `StoryUnit` loops highlighting **Tangible Loot** and **Emotional Catharsis** (sanctuary security vs. wasteland cruelty).
-- **`Atlas` Spatial Topology & Transit Costs**: Partition `"Safehouse Bunker → Flooded Scavenging District → Official Citadel → High-Rad Wastes / Floating Upper City"`; pair `mortal_foot` and armored vehicles with fuel burn, acid corrosion, and `closure:spatial-fog` ruin exploration fog.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Default to **`undercurrent_auto`**. Wire **`FactionWorldClock`** timers to seasonal pivots, horde gatherings, and corporate purge windows (coupled to supply burn `tickFormulaExpr`), and set **`ActorAgendaClock`** raiders probing vent flues or power spikes to trigger night-raid hooks.
-- **`BookStyleKit` Visual Mood Anchors**: Split warm-amber hearth glow inside bunkers against icy slate-blue blizzards or crimson fog outside; for cyberpunk wasteland, favor rain-slick asphalt, stark cyan-magenta neon glare, and scarred matte steel textures.

@@ -122,7 +122,7 @@ Elevar los clásicos «Ambiente / Trama / Personaje» a tres pilares escénicos 
 | **5** | **Acotaciones entre paréntesis** *(con ira) / (culpable)* | Convierte en **fricción con objetos, vacilación motriz, discordancia tonal y un juicio frío e irreprimible del POV limitado**. | ❌ *«Haz lo que quieras»*, dijo él culpable y furioso.<br>✅ La tapa de porcelana repiqueteó dos veces contra el borde antes de encajar. *«Haz lo que quieras.»* Hasta en sus propios oídos sonó hueca. |
 
 - **Dos Reglas Extra de Respiración Novelística**:
-  1. **Evita pronombres y nombres que alejan la cámara**: Dentro de un POV cercano, deja de abrir frases seguidas con *«Lin Mo vio… Lin Mo pensó… Él sintió…»*; usa **seguimiento subjetivo sin sujeto explícito** pegado a los sentidos.
+  1. **Evita pronombres y nombres que alejan la cámara**: Dentro de un POV cercano, deja de abrir frases seguidas con *«Song Chuan vio… Song Chuan pensó… Él sintió…»*; usa **seguimiento subjetivo sin sujeto explícito** pegado a los sentidos.
   2. **Alternancia respiratoria de cuatro fases**: Evita tanto las 20 líneas de ping-pong dialógico en el vacío como el serrucho de 1 línea de diálogo cada 3 de paisaje; alterna orgánicamente **ráfagas concentradas de diálogo** con **acción–sensación–juicio frío del POV**.
 
 ---
