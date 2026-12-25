@@ -872,7 +872,7 @@ writingRulesStudio:
     banEmDash: "Prohibir raya larga (——)"
     banColon: "Prohibir dos puntos (：/:)"
     banSubtitles: "Prohibir subtítulos compuestos raya + dos puntos"
-    requireConcrete: "Exigir imagen concreta (Objeto/Acción/Hora/Lugar)"
+    requireConcrete: "Evitar palabras abstractas sueltas (p. ej. «Crisis» o «Destino»)"
     antiSpoiler: "Antispoiler (sin revelar giros en el título)"
     antiCloneModeLabel: "Modo de variedad entre capítulos"
     antiCloneModes:
@@ -880,7 +880,7 @@ writingRulesStudio:
       fixed_pattern_vary_core: "Patrón fijo · variar imagen central"
     presetStyleLabel: "Preajuste global de estilo de título"
     blacklistTitle: "Frases cliché vetadas en títulos"
-    blacklistPlaceholder: "Introduce frase prohibida, p. ej., Sinfonía del destino"
+    blacklistPlaceholder: "Frase prohibida, p. ej. Sinfonía del destino"
     addPatternBtn: "Añadir frase"
     volumesTitle: "Reglas por volumen y títulos de muestra"
     noVolumesHint: "Aún no hay volúmenes en el esquema; añádelos en Esquema o crea una regla propia abajo."
@@ -888,7 +888,7 @@ writingRulesStudio:
     volumeEnabled: "Activar regla propia para este volumen"
     volumePatternLabel: "Descripción del patrón del volumen"
     volumeExamplesLabel: "Títulos de muestra (detecta exenciones de puntuación y longitud)"
-    volumeExamplePlaceholder: "Ejemplo de título, p. ej., Caída — The Revolution"
+    volumeExamplePlaceholder: "Título de ejemplo, p. ej. Prólogo: Vida felina"
     addExampleBtn: "Añadir muestra"
     smartExemptionTitle: "Exenciones inteligentes activas"
     exemptions:
@@ -896,18 +896,19 @@ writingRulesStudio:
       banColon: "Muestra con dos puntos · Exención auto."
       banEmDashAndColonSubtitles: "Muestra con subtítulo · Exención auto."
       lengthRangeWidened: "La muestra amplía el rango a {min}–{max} car."
-      requireConcreteAnchor: "Muestra abstracta · Regla de imagen concreta exenta"
+      requireConcreteAnchor: "Ejemplo abstracto/extranjero · Regla relajada automáticamente"
     defaultVolumeTitle: Volumen {index}
     presetOptionFormat: "{label} ({examples})"
     presets:
-      reversalSlap: Gancho urbano de giro rápido
-      ruleTaboo: Cláusula de regla insólita
-      ancientFate: Destino poético clásico
-      folkloreEerie: Reliquia inquietante de folclore
-      suspenseParadox: Paradoja noir de evidencia
-      lightNovelQuip: Réplica ágil de novela ligera
-      bittersweetHalfline: Media frase de resonancia sutil
-      r18Undercurrent: Tensión privada y corriente oculta
+      minimalPunch: "Mínimo y Directo"
+      reversalSlap: "Giro y Choque Directo"
+      ruleTaboo: "Extraño cotidiano y Reglas"
+      ancientFate: "Épico y Conciso"
+      folkloreEerie: "Folclore y Superstición"
+      suspenseParadox: "Misterio y Mentira"
+      lightNovelQuip: "Light Novel y Contraste"
+      bittersweetHalfline: "Romance y Tensión Cercana"
+      r18Undercurrent: "Tensión R18 directa"
   intimacy:
     welfareTitle: "Tensión emocional y contención apta para plataformas"
     welfareDesc: "Pensado para capítulos públicos y química gradual: maximiza la tensión con detalle sensorial, atmósfera y contención oportuna."
@@ -1139,13 +1140,13 @@ writingRulesStudio:
     sectionTitle: Memoria creativa y directrices de autor (Hindsight)
     sectionDesc: Consolida directrices permanentes nacidas de tus revisiones y charlas, observaciones reforzadas y cartas mentales; fija reglas, promueve alcance o retira evitando reaprendizaje.
     addDirectiveBtn: Añadir directriz
-    reflectNowBtn: Destilar ahora
+    reflectNowBtn: "Resumir hábitos"
     reflecting: Destilando…
     refreshBtn: Actualizar memoria
     bridgeUnavailable: El puente local de memoria Hindsight no está disponible en esta vista previa; se muestra el estado vacío de solo lectura.
     sandboxReadonlyNotice: El modo demo o solo lectura está activo; la memoria creativa es de consulta y las modificaciones están bloqueadas.
     retryBtn: Reintentar
-    tombstoneNotice: Se retiró «{label}» y se registraron {count} lápidas antirreaprendizaje para que no vuelva a inferirse automáticamente.
+    tombstoneNotice: "Se retiró «{label}». No volverá a guardarse automáticamente."
     dismissNotice: Cerrar aviso
     directiveContentLabel: Contenido de la directriz
     directiveContentPlaceholder: p. ej., Evitar muletillas genéricas al abrir frase; mantener los combates en párrafos cortos y tercera persona cercana.
@@ -1182,7 +1183,7 @@ writingRulesStudio:
     reinforceCount: ×{count}
     subtabDirectives: Directrices ({count})
     subtabObservations: Observaciones ({count})
-    subtabModels: Cartas mentales ({count})
+    subtabModels: "Resúmenes de hábitos ({count})"
     subtabSelfEvolved: Autoaprendizaje IA ({count})
     subtabHistory: Historial y retiros ({count})
     loading: Cargando memoria creativa…

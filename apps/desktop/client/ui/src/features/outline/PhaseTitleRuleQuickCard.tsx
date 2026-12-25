@@ -408,7 +408,7 @@ export function PhaseTitleRuleQuickCard({
 
   const handleFillDemoSample = () => {
     if (locked) return;
-    const demoRaw = '沉沦——The Revolution, 灰烬——The Awakening';
+    const demoRaw = '序幕：转生猫娘, 逃亡——先活过今晚';
     setSampleInputText(demoRaw);
     updateVolumeOverride(
       (prev) => ({
@@ -608,7 +608,7 @@ export function PhaseTitleRuleQuickCard({
           </div>
 
           <ContentTransition transitionKey={activeMode} className="outline-title-rule-transition">
-            {/* 2A. 流派钩子模板（8 类内置钩子，R18 按项目尺度显隐） */}
+            {/* 2A. 流派钩子模板（9 类内置模板，含 minimal_punch，R18 按项目尺度显隐） */}
             {activeMode === 'preset_hook' && (
               <div className="outline-title-rule-row">
                 <span className="outline-title-rule-label">
@@ -660,7 +660,7 @@ export function PhaseTitleRuleQuickCard({
               </div>
             )}
 
-            {/* 2B. 自然语言规律 + 示范样题（支持「沉沦——The Revolution」触发自动标点与长度豁免） */}
+            {/* 2B. 自然语言规律 + 示范样题（支持冒号/破折号自动标点与长度豁免） */}
             {activeMode === 'custom_pattern' && (
               <div className="outline-title-rule-custom-grid">
                 <div className="outline-title-rule-row">

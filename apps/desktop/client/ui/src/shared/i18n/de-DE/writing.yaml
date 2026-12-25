@@ -874,7 +874,7 @@ writingRulesStudio:
     banEmDash: "Gedankenstrich (——) verbieten"
     banColon: "Doppelpunkt (：/:) verbieten"
     banSubtitles: "Kombinierte Untertitel mit Strich/Doppelpunkt verbieten"
-    requireConcrete: "Konkrete Bildsprache fordern (Ding/Handlung/Zeit/Ort)"
+    requireConcrete: "Vage Einzelwörter vermeiden (z. B. „Krise“ oder „Schicksal“)"
     antiSpoiler: "Anti-Spoiler (keine Schlusswende im Titel verraten)"
     antiCloneModeLabel: "Abwechslungsmodus über Kapitel"
     antiCloneModes:
@@ -882,7 +882,7 @@ writingRulesStudio:
       fixed_pattern_vary_core: "Festes Muster · Kernbild wechseln"
     presetStyleLabel: "Globale Titelstil-Vorlage"
     blacklistTitle: "Verbotene Klischee-Titelphrasen"
-    blacklistPlaceholder: "Verbotene Floskel eingeben, z. B. Symphonie des Schicksals"
+    blacklistPlaceholder: "Verbotenen Begriff eingeben, z. B. Symphonie des Schicksals"
     addPatternBtn: "Phrase hinzufügen"
     volumesTitle: "Band-Regeln & Beispieltitel"
     noVolumesHint: "Noch keine Bände in der Gliederung; lege dort Bände an oder erstelle unten eine Bandregel."
@@ -890,7 +890,7 @@ writingRulesStudio:
     volumeEnabled: "Eigene Regel für diesen Band aktivieren"
     volumePatternLabel: "Musterbeschreibung des Bandes"
     volumeExamplesLabel: "Beispieltitel (erkennt automatisch Satzzeichen- & Längenausnahmen)"
-    volumeExamplePlaceholder: "Beispieltitel eingeben, z. B. Abstieg — The Revolution"
+    volumeExamplePlaceholder: "Beispieltitel eingeben, z. B. Prolog: Katzenleben"
     addExampleBtn: "Beispiel hinzufügen"
     smartExemptionTitle: "Intelligente Beispiel-Ausnahmen aktiv"
     exemptions:
@@ -898,18 +898,19 @@ writingRulesStudio:
       banColon: "Beispiel nutzt Doppelpunkt · Verbot automatisch ausgesetzt"
       banEmDashAndColonSubtitles: "Beispiel nutzt Untertitel · Verbot automatisch ausgesetzt"
       lengthRangeWidened: "Beispiel erweitert Längenbereich auf {min}–{max} Zeichen"
-      requireConcreteAnchor: "Abstraktes Beispiel · Pflicht zu konkretem Bild ausgesetzt"
+      requireConcreteAnchor: "Abstraktes/fremdsprachiges Beispiel · Prüfung automatisch gelockert"
     defaultVolumeTitle: Band {index}
     presetOptionFormat: "{label} ({examples})"
     presets:
-      reversalSlap: Urbaner Wendepunkt-Hook
-      ruleTaboo: Unheimliche Regel-Klausel
-      ancientFate: Klassisch-poetisches Schicksal
-      folkloreEerie: Düsteres Folklore-Relikt
-      suspenseParadox: Noir-Beweisparadoxon
-      lightNovelQuip: Flotte Light-Novel-Pointe
-      bittersweetHalfline: Zarter Halbzeilen-Nachklang
-      r18Undercurrent: Private Spannung & Unterströmung
+      minimalPunch: "Minimalistisch & Direkt"
+      reversalSlap: "Direkter Konflikt-Hook"
+      ruleTaboo: "Alltags-Grusel & Regeln"
+      ancientFate: "Klassisch & Klar"
+      folkloreEerie: "Folklore & Dorfschauer"
+      suspenseParadox: "Krimi & Lügen-Hook"
+      lightNovelQuip: "Light-Novel-Spott & Kontrast"
+      bittersweetHalfline: "Romance & Funkenflug"
+      r18Undercurrent: "R18-Spannung direkt"
   intimacy:
     welfareTitle: "Emotionale Spannung & plattformkonforme Zurückhaltung"
     welfareDesc: "Für öffentliche Kapitel und behutsames Knistern: maximiere Spannung durch sinnliche Details, Atmosphäre und wohlgesetzte Zurückhaltung."
@@ -1141,13 +1142,13 @@ writingRulesStudio:
     sectionTitle: Schreibgedächtnis & Autorenregeln (Hindsight)
     sectionDesc: Sammle feste Autorenregeln aus Überarbeitungen und Gesprächen, verstärkte Beobachtungen und verdichtete Leitbilder; sperre Regeln, erweitere den Geltungsbereich oder ziehe sie mit Wiederlern-Schutz zurück.
     addDirectiveBtn: Regel hinzufügen
-    reflectNowBtn: Jetzt verdichten
+    reflectNowBtn: "Gewohnheiten bündeln"
     reflecting: Verdichten…
     refreshBtn: Gedächtnis aktualisieren
     bridgeUnavailable: Die lokale Hindsight-Speicherbrücke ist in dieser Vorschau nicht verfügbar; schreibgeschützter Leerzustand aktiv.
     sandboxReadonlyNotice: "Demo- oder Schreibschutzmodus aktiv: Das Schreibgedächtnis lässt sich einsehen, Änderungen sind jedoch gesperrt."
     retryBtn: Erneut versuchen
-    tombstoneNotice: „{label}“ zurückgezogen und {count} Anti-Wiederlern-Markierung(en) gespeichert, damit es nicht erneut automatisch gelernt wird.
+    tombstoneNotice: "„{label}“ zurückgezogen. Diese Vorliebe wird nicht mehr automatisch gespeichert."
     dismissNotice: Hinweis schließen
     directiveContentLabel: Regelinhalt
     directiveContentPlaceholder: z. B. Keine Floskel-Satzanfänge; Kampfabsätze kurz und aus enger personaler Perspektive halten.
@@ -1184,7 +1185,7 @@ writingRulesStudio:
     reinforceCount: ×{count}
     subtabDirectives: Autorenregeln ({count})
     subtabObservations: Beobachtungen ({count})
-    subtabModels: Mentale Leitbilder ({count})
+    subtabModels: "Gewohnheiten ({count})"
     subtabSelfEvolved: KI-Selbsterlernt ({count})
     subtabHistory: Konflikte & Verlauf ({count})
     loading: Schreibgedächtnis wird geladen…

@@ -62,19 +62,19 @@ outlinePage:
     createFailedError: "建立章節檔案失敗，請檢查專案目錄權限後重試。"
     aiDraftShort: "AI 起草"
   readinessValve:
-    modalTitle: "開寫前就緒閥門"
+    modalTitle: "開寫前檢查"
     episodeBadge: "第 {index} 章 · {title}"
     zeroOrphanPromise: "未通過就緒檢查前不會在磁碟預建空白章節 .md 檔案，補齊後再開寫零髒檔殘留。"
-    domain_book_foundation: "立書地基"
+    domain_book_foundation: "基礎設定"
     domain_plot_hierarchy: "劇情錨點"
     domain_entity_character_atlas: "人物與地圖"
     domain_world_and_system_engine: "世界與系統表"
-    domain_pending_author_decisions: "待拍板決策"
+    domain_pending_author_decisions: "待確認事項"
     autoSectionTitle: "可由總編自動補齊（{count} 項）"
     autoSectionHint: "以下衍生同步、排場拆解或配角預留項可一鍵交給右側總編自動補齊並重新過檢。"
     autoRemediateBtn: "交給總編自動補齊並重檢"
     autoDispatchedToast: "已向總編傳送自動補齊與重檢指令"
-    authorSectionTitle: "需作者拍板確認（{count} 項）"
+    authorSectionTitle: "需要你確認（{count} 項）"
     authorSectionHint: "以下核心立意、主線目標或關鍵設定需由你決定方向，點擊右側按鈕直達對應頁面補齊。"
     suggestedToolsLabel: "關聯工具：{tools}"
     jumpOverview: "前往總覽頁補齊"
@@ -86,7 +86,7 @@ outlinePage:
     jumpWriting: "前往寫作頁查看前章"
     jumpWritingRules: "前往文風與規則頁"
     jumpModels: "前往設定 → 模型"
-    jumpWorkbench: "開啟工作台拍板"
+    jumpWorkbench: "前往工作台確認"
     skipWithRiskBtn: "已知風險，跳過護欄直接開寫"
     skipWithRiskHint: "跳過護欄可能導致文風未定型或設定脫節，需你二次確認。"
     skipWithRiskConfirmTitle: "確認跳過寫前護欄直接開寫？"
@@ -95,22 +95,22 @@ outlinePage:
     skipDisabledSandbox: "00000 展示沙盒專案禁止跳過寫前護欄。"
     recheckAndContinueBtn: "重新偵測並繼續"
     recheckingBtn: "偵測中…"
-    recheckPassedToast: "就緒閥門已全部通過，正在進入寫作…"
+    recheckPassedToast: "開寫前檢查已全部通過，正在進入寫作…"
     recheckStillBlockedToast: "仍有 {count} 項未就緒，請繼續補齊後再試"
     closeBtn: "稍後處理"
     defaultChapterTitle: 第{index}章
     autoRemediateSuggestedTools: （建議工具：{tools}）
-    autoRemediateHeader: "請針對第 {index} 章「{title}」（episodeId: {episodeId}）執行【開寫前就緒閥門 · 自動補齊並重檢】："
+    autoRemediateHeader: "請針對第 {index} 章「{title}」（episodeId: {episodeId}）執行【開寫前檢查 · 自動補齊並重檢】："
     autoRemediateLead: 請先自動補齊以下 {count} 項可由總編完成的準備項目，補齊後重新核驗開寫前就緒狀態：
-    resultSummaryPassed: 寫前就緒閥門全部通過（第 {chapter} 章），可進入正文寫作。
-    resultSummaryBlocked: 寫前就緒閥門攔截：共 {total} 項未就緒（可自動補齊 {auto} 項，需作者確認 {author} 項）。
+    resultSummaryPassed: "開寫前檢查已全部通過（第 {chapter} 章），可以開始寫作。"
+    resultSummaryBlocked: "開寫前檢查未通過：共 {total} 項未就緒（可自動補齊 {auto} 項，需你確認 {author} 項）。"
     listSeparator: 、
     clauseSeparator: ；
     chapterNumLabel: 第 {num} 章
     check_foundation_text_model_configured: "尚未設定可用的文字生成模型，請先前往「設定 → 模型」完成設定後才能開寫。"
     checkSummary:
-      project_document_readable: 專案設定檔缺失或無法解析（project.yaml），無法執行開寫前就緒檢查。
-      input_valid: 開寫前就緒閥門參數驗證失敗，請確認目前專案與目標章節資訊後重試。
+      project_document_readable: "專案設定檔缺失或無法解析（project.yaml），無法執行開寫前檢查。"
+      input_valid: "開寫前檢查參數驗證失敗，請確認目前專案與目標章節資訊後重試。"
       project_safe_path: 專案路徑未通過安全範圍驗證，請重新開啟受信任的專案目錄後再試。
       foundation_creative_brief_core: 創作簡報的核心前提、題材方向或基調缺失，需由你確認補齊後才能開寫。
       foundation_protagonist_card: 缺少主角設定卡（S 級立體核心人物），請先補建後再開寫。
@@ -133,7 +133,7 @@ outlinePage:
       entity_atlas_spatial_anchors: 本章出場地點尚未全數綁定至世界地圖空間錨點。
       world_system_panel_ready: 系統面板流尚缺已初始化的自訂系統表（含初值列）或金手指規則卡。
       world_golden_finger_ready: 已宣告金手指流派，但尚無對應的金手指設定卡。
-      world_previous_chapter_landed: 前序章節尚無落盤正文且未登記跳章，請先補寫前章或明確跳章。
+      world_previous_chapter_landed: "前序章節尚無已儲存正文且未登記跳章，請先補寫前章或明確跳章。"
       world_previous_chapter_landed_num: 第 {prev} 章尚無正文且未登記跳章，暫不建議跨章斷層直接開寫第 {current} 章。
       world_prior_chapters_derived_fresh: 前序已寫章節存在未擷取或過期的章摘要或世界狀態，需自動補擷取後再寫。
       world_prior_chapters_derived_fresh_with_list: 前序已寫章節存在未擷取或過期的章摘要／世界狀態（{items}），需自動補擷取後再寫。
@@ -155,8 +155,8 @@ outlinePage:
       world_system_panel_ready: 請先確認系統規則、自訂系統表結構與初值設定。
       world_golden_finger_ready: 請先補建金手指設定卡及其限制與代價規則。
       world_previous_chapter_landed: 請確認先補寫前序章節，或明確登記跳過前章。
-      world_previous_chapter_landed_num: 準備開寫第 {current} 章，但第 {prev} 章尚無落盤正文且未登記跳章；請確認先補寫該章或明確跳過。
-      decisions_open_story_decisions: 請先逐條拍板確認影響本章的未決創作分歧。
+      world_previous_chapter_landed_num: "準備開寫第 {current} 章，但第 {prev} 章尚無已儲存正文且未登記跳章；請確認先補寫該章或明確跳過。"
+      decisions_open_story_decisions: "請先逐條確認影響本章的未決創作分歧。"
       decisions_pending_workbench_drafts: 請先於工作台確認套用或捨棄針對本集的待審方案草稿。
   storyUnits:
     sectionTitle: "小故事單元（3–10 集閉環）"
@@ -607,43 +607,47 @@ outlineMirrorPrecheck:
     presetLabel: "類型鉤子範本"
     r18Badge: "R18"
     presets:
+      minimal_punch:
+        label: "極簡點題（兩到五字）"
+        directive: "只抓本章最核心的 1 個人物、動作、身分或異常狀態，兩到五字俐落點題，不加多餘修飾。"
+        samples: "轉生貓娘 · 敲門 · 不對勁"
       reversal_slap:
-        label: "籌碼反差鉤子"
-        directive: "錨定本章核心利益籌碼、席位錯位或關鍵數字反差，乾脆俐落留懸念。"
-        samples: "三千萬違約金 · 末席簽字人 · 作廢的底牌"
+        label: "爽點直給 / 衝突爆點"
+        directive: "直接亮出本章的核心反轉、打臉衝突或緊迫局面，口語有力，可用問號/驚嘆號，一眼看見看點。"
+        samples: "你管這叫新人？ · 錢我收了，人你帶走 · 不好意思，我不裝了！"
       rule_taboo:
-        label: "告示編號冷感"
-        directive: "擷取空間門牌、時刻刻度或守則殘句入題，保持冷靜檔案違和感。"
-        samples: "404室夜間守則 · 零點十三分停錶 · 請勿核對倒影"
+        label: "怪談懸疑 / 日常違和"
+        directive: "用一句平常卻讓人發毛的話、反常細節或簡短規則漏洞入題，靠直覺寒意抓人，不套檔案編號模板。"
+        samples: "門外不是你室友 · 規則裡沒寫這一條 · 別回頭看"
       ancient_fate:
-        label: "風物半句藏鋒"
-        directive: "取節氣器物、棋局禮制或古典半句入題，字面清雅而暗藏機鋒。"
-        samples: "驚蟄借刀 · 半盞冷茶局 · 風雪夜歸印"
+        label: "仙俠玄幻 / 古風俐落"
+        directive: "用順口俐落的古風短語、江湖動作或修煉事件點題，有勁不拗口，不生造矯情偽古風。"
+        samples: "入山門 · 借劍一用 · 這一劍，我接了"
       folklore_eerie:
-        label: "俗物詭事並置"
-        directive: "以民間行當器物、節令忌諱或短諺作題，煙火樸素中透出一絲邪性。"
-        samples: "紙馬飲水 · 夜路莫應聲 · 借壽紅帳"
+        label: "民俗誌怪 / 詭異俗聞"
+        directive: "用接地氣的民間行當、鄉土忌諱或直白怪事入題，真實順口，不堆生僻字。"
+        samples: "紮紙匠 · 夜裡別答應 · 誰在唱戲"
       suspense_paradox:
-        label: "證物時刻切片"
-        directive: "以關鍵物證特徵、不在場時間切口或悖論狀態入題，冷硬不劇透。"
-        samples: "第二枚泥鞋印 · 失蹤的通話紀錄 · 乾涸雨衣"
+        label: "懸疑刑偵 / 智鬥疑點"
+        directive: "點出本章最讓人起疑的謊言、異常或破綻，一句勾起好奇心，不寫機械證物清單，也不劇透真兇。"
+        samples: "他在說謊 · 多出來的那個人 · 誰動了監視器？"
       light_novel_quip:
-        label: "靈動反差小命題"
-        directive: "允許帶冷幽默或常識錯位的鮮活短句入題，與俐落名詞片語交替使用。"
-        samples: "勇者的報銷單被駁回了 · 地下城禁止外帶火鍋 · 替補隊員的底牌"
+        label: "日輕 / 吐槽反差流"
+        directive: "像主角本人在吐槽或反差自述一樣起題，支援「關於我……」與驚嘆反問，活人感優先。"
+        samples: "貓娘很不高興為您服務 · 開局被關，這不對吧？！ · 說好的龍傲天劇本呢？"
       bittersweet_halfline:
-        label: "餘溫留白短章"
-        directive: "擷取時令風物、日常吃食或舊物細節入題，平淡克制而餘韻綿長。"
-        samples: "晚來風急 · 溫在爐上的粥 · 第二把傘"
+        label: "都市言情 / 情緒拉扯"
+        directive: "用當代人真會說的話、親密稱呼或心動拉扯瞬間入題，清爽有網感，拒絕矯情文青腔。"
+        samples: "越界 · 放學別走 · 你臉紅什麼"
       r18_undercurrent:
-        label: "私密器物與臨界暗流"
-        directive: "擷取領帶、門鎖、體溫刻度或半掩光影等私密張力意象入題，冷感克制。"
-        samples: "反鎖的百葉窗 · 第三顆鈕扣 · 失溫臨界"
+        label: "曖昧越界 / 強張力直給"
+        directive: "直扣私密空間壓迫感、關係失控或鮮活人設情趣，自然帶感，禁用冷硬翻譯腔。"
+        samples: "鎖上門再說 · 別躲 · 今晚不准走"
     customPromptLabel: "自然語言規律描述"
-    customPromptPlaceholder: "例：本卷統一採用「雙字狀態詞——英文命題」對仗排式，克制冷峻"
+    customPromptPlaceholder: "例：本卷採用「序幕：短題」或口語反差長句，單章只抓 1 個核心焦點"
     sampleTitlesLabel: "示範樣題（最多 5 個，逗號或換行分隔）"
-    sampleTitlesPlaceholder: "例：沉淪——The Revolution, 灰燼——The Awakening"
-    fillDemoSample: "填入「沉淪——The Revolution」樣題"
+    sampleTitlesPlaceholder: "例：序幕：轉生貓娘, 逃亡——先活過今晚"
+    fillDemoSample: "填入「序幕：轉生貓娘」豁免樣題"
     antiCloneLabel: "跨章防重複策略"
     antiClone:
       diverse_hooks:
@@ -663,7 +667,7 @@ outlineMirrorPrecheck:
       banEmDashAndColonSubtitles: "正副標題標點解限"
       requireConcreteAnchor: "抽象／外文命題豁免具象物錨點"
       lengthRangeWidened: "字數上限隨樣題自適應放寬"
-    noExemptions: "通用標點與具象錨點檢查生效中"
+    noExemptions: "通用標點與字數檢查生效中"
     saveSaved: "已同步尺規"
     saveSaving: "同步中…"
     lockedHint: "大綱已鎖定：分卷標題規律唯讀"
@@ -895,7 +899,7 @@ overviewSetup:
   guardF_addCoreRuleBtn: "新增真規則"
   guardF_removeItemAria: "移除條目 {item}"
   personaGroupTitle: "主 Agent 對話人設"
-  personaGroupDesc: "客製化右側工作台主 Agent 的陪伴身分、稱呼與互動濃度。雙層淨水隔離：聊天口吻僅於對話框生效，絕不混入大綱、設定卡或章節正文。"
+  personaGroupDesc: "客製化右側工作台主助手的身分、稱呼與互動風格。聊天與正文嚴格隔離：聊天口吻僅在對話框生效，不會混入大綱、設定卡或章節正文。"
   personaSearchKeywords: "人設 對話人設 主 Agent 可露希爾 Closure 羅德島總工程師 貓娘 琉璃幻夢 本喵 小魚乾 稱呼 老師 博士 老闆 主人 鏟屎官 口癖 沉穩責編 溫柔搭檔 自訂人設 自訂人設庫"
   personaJumpPillLabel: "對話搭檔：{name} · 調整"
   personaShortDisabled: "已關閉"
@@ -911,7 +915,7 @@ overviewSetup:
   personaScopeLabel: "目前設定作用域"
   personaScopeGlobal: "跟隨全域預設設定"
   personaScopeProjectOverride: "僅目前專案獨立覆蓋"
-  personaIsolationBadge: "淨水隔離保護已開啟：零口癖進入大綱／卡片／正文"
+  personaIsolationBadge: "聊天與正文隔離保護已開啟：聊天口吻不會進入大綱、設定卡或正文"
   personaPresetCardLabel: "選擇官方對話搭檔"
   personaPresetCardDesc: "四套開箱即用的內建工作台搭檔；也可在下方「自訂人設庫」中複製微調或自由新建。"
   personaDefaultBadge: "預設推薦"
@@ -964,7 +968,7 @@ overviewSetup:
   personaQuirk_moderate: "自然適中"
   personaQuirk_lively: "元氣拉滿"
   personaCustomHeader: "編輯目前自訂人設"
-  personaCustomDesc: "僅注入工作台主對話車道，自動攔截分隔符並強制維持寫入工具參數淨水隔離。"
+  personaCustomDesc: "僅用於工作台主對話，工具寫入參數與正文保持完全隔離。"
   personaCustomNameLabel: "名稱"
   personaCustomNamePlaceholder: "例如：毒舌副主編、星艦領航員…"
   personaCustomSubtitleLabel: "一句話簡介"
@@ -1999,7 +2003,7 @@ sceneDetail:
   summaryPlaceholder: "場景摘要（可直接寫，也可讓 AI 補全）"
   aiSummary: "讓 AI 補全摘要"
   aiBusy: "Agent 正在執行中，請稍後再試"
-  aiSummaryMessage: "請補全場景「{scene}」的摘要，並透過 scene_graph_update 工具寫入磁碟。"
+  aiSummaryMessage: "請補全場景「{scene}」的摘要，並透過 scene_graph_update 工具儲存。"
   noLines: "無（請先於泳道清單新增線）"
   addLineTag: "＋ 加線"
   removeLineTag: "移除此線歸屬"

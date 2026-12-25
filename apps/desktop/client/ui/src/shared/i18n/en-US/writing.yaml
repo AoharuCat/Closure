@@ -885,7 +885,7 @@ writingRulesStudio:
     banEmDash: Ban Em-Dash (——)
     banColon: Ban Colon (：/:)
     banSubtitles: Ban Em-Dash + Colon Compound Subtitles
-    requireConcrete: Require Concrete Imagery (Object/Action/Time/Place)
+    requireConcrete: "Avoid vague single words (e.g., avoid bare \"Crisis\" or \"Destiny\")"
     antiSpoiler: Anti-Spoiler (No Twist Giveaways in Title)
     antiCloneModeLabel: Cross-Chapter Variety Mode
     antiCloneModes:
@@ -893,7 +893,7 @@ writingRulesStudio:
       fixed_pattern_vary_core: Fixed Pattern · Vary Core Imagery
     presetStyleLabel: Global Title Style Preset
     blacklistTitle: Banned Cliché Title Phrases
-    blacklistPlaceholder: Enter banned phrase, e.g., Symphony of Fate
+    blacklistPlaceholder: "Enter banned phrase, e.g., Symphony of Fate"
     addPatternBtn: Add Phrase
     volumesTitle: Per-Volume Custom Rules & Sample Titles
     noVolumesHint: No outline volumes yet; add volumes in Outline or create a custom volume rule below.
@@ -901,7 +901,7 @@ writingRulesStudio:
     volumeEnabled: Enable Custom Rule for This Volume
     volumePatternLabel: Volume Pattern Description
     volumeExamplesLabel: Sample Titles (Auto-detects punctuation & length exemptions)
-    volumeExamplePlaceholder: Enter sample title, e.g., Descent — The Revolution
+    volumeExamplePlaceholder: "Enter sample title, e.g., Prologue: Catgirl Life"
     addExampleBtn: Add Sample
     smartExemptionTitle: Smart Sample Exemptions Active
     exemptions:
@@ -909,18 +909,19 @@ writingRulesStudio:
       banColon: Sample uses colon · Colon ban auto-exempted
       banEmDashAndColonSubtitles: Sample uses subtitle · Subtitle ban auto-exempted
       lengthRangeWidened: "Sample widens length range to {min}–{max} chars"
-      requireConcreteAnchor: Abstract sample · Concrete imagery rule auto-exempted
+      requireConcreteAnchor: "Abstract or foreign sample · Vague-word check auto-relaxed"
     defaultVolumeTitle: Volume {index}
     presetOptionFormat: "{label} ({examples})"
     presets:
-      reversalSlap: Urban Reversal Hook
-      ruleTaboo: Weird Rule Taboo
-      ancientFate: Classical Poetic Fate
-      folkloreEerie: Folklore Eerie Object
-      suspenseParadox: Noir Evidence Paradox
-      lightNovelQuip: Light-Novel Snappy Quip
-      bittersweetHalfline: Delicate Half-Line Resonance
-      r18Undercurrent: Private Tension & Undercurrent
+      minimalPunch: "Minimal Punch (2–5 chars)"
+      reversalSlap: "Direct Hook & Conflict"
+      ruleTaboo: "Eerie Everyday & Rules"
+      ancientFate: "Xianxia & Classical Crisp"
+      folkloreEerie: "Folklore & Rural Uncanny"
+      suspenseParadox: "Mystery & Mind-Game Hook"
+      lightNovelQuip: "Light-Novel Quip & Contrast"
+      bittersweetHalfline: "Romance & Everyday Spark"
+      r18Undercurrent: "R18 Tension & Bold Pull"
   intimacy:
     welfareTitle: Emotional Tension & Platform-Safe Restraint
     welfareDesc: Designed for public chapters and slow-burn chemistry — maximize tension through sensory detail, atmosphere, and well-timed restraint.
@@ -1149,18 +1150,18 @@ writingRulesStudio:
     specDiag_d5_before: "\"You must understand that power is never free; whatever you gain you must pay for—that is the iron law of human nature.\""
     specDiag_d5_after: "\"Before you sit in this chair, strike your brother's name from the Ministry roster. There isn't room up here for two clean reputations.\""
   hindsight:
-    sectionTitle: Craft Memory & Author Directives (Hindsight)
-    sectionDesc: Manage permanent author directives, reinforced observations, and distilled mental charters; lock rules, promote scope, or retract with anti-relearn protection.
-    addDirectiveBtn: Add Directive
-    reflectNowBtn: Reflect Now
-    reflecting: Reflecting…
+    sectionTitle: "Craft Memory & Writing Rules"
+    sectionDesc: "Keep lasting preferences, repeated observations, and concise style summaries from your edits and chats; lock, promote, or retract anytime."
+    addDirectiveBtn: "Add Rule"
+    reflectNowBtn: "Summarize Habits"
+    reflecting: "Summarizing…"
     refreshBtn: Refresh craft memory
     bridgeUnavailable: Local Hindsight memory bridge is unavailable in this preview; showing read-only empty state.
     sandboxReadonlyNotice: Demo sandbox or read-only mode is active; craft memory is view-only and mutations are locked.
     retryBtn: Retry
-    tombstoneNotice: "Retracted \"{label}\" and recorded {count} anti-relearn tombstone(s) so it will not be re-learned automatically."
+    tombstoneNotice: "Retracted \"{label}\". It will not be remembered automatically again."
     dismissNotice: Dismiss notice
-    directiveContentLabel: Directive Content
+    directiveContentLabel: "Rule Content"
     directiveContentPlaceholder: "e.g., Avoid stock filler openings; keep combat paragraphs in tight close-third short sentences."
     positiveReplacementLabel: Positive Replacement (Optional)
     positiveReplacementPlaceholder: "e.g., Anchor emotion through concrete physical cues and tactile verbs."
@@ -1170,8 +1171,8 @@ writingRulesStudio:
     ratingGeneral: General Audience
     ratingAdult: Adult-Only Track (Cannot Promote to Global)
     lockOnCreateLabel: Lock immediately (prevent auto-override)
-    contentRequired: Enter directive content before saving.
-    saveDirectiveBtn: Save Directive
+    contentRequired: "Enter rule content before saving."
+    saveDirectiveBtn: "Save Rule"
     cancelBtn: Cancel
     filterDomainLabel: Filter by domain
     domainAll: All Domains
@@ -1193,26 +1194,26 @@ writingRulesStudio:
     retractBtn: Retract
     replacementPrefix: "Use instead: {text}"
     reinforceCount: "×{count}"
-    subtabDirectives: "Author Directives ({count})"
+    subtabDirectives: "My Rules ({count})"
     subtabObservations: "Observations ({count})"
-    subtabModels: "Mental Models ({count})"
+    subtabModels: "Habit Summaries ({count})"
     subtabSelfEvolved: "AI Self-Evolved ({count})"
     subtabHistory: "Conflict & History ({count})"
     loading: Loading craft memory…
-    emptyDirectivesTitle: No Author Directives Yet
-    emptyDirectivesDesc: Click "Add Directive" above or state a lasting preference in co-creation to pin it permanently.
+    emptyDirectivesTitle: "No Writing Rules Yet"
+    emptyDirectivesDesc: "Click \"Add Rule\" above or state a lasting preference in chat to pin it."
     emptyObservationsTitle: No Reinforced Observations Yet
     emptyObservationsDesc: Repeated prose edits and review feedback automatically crystallize into tracked observations here.
-    emptyModelsTitle: No Distilled Mental Models Yet
-    emptyModelsDesc: Click "Reflect Now" once memory units accumulate to synthesize compact standing craft charters.
+    emptyModelsTitle: "No Habit Summaries Yet"
+    emptyModelsDesc: "Click \"Summarize Habits\" once enough notes gather to build concise standing summaries."
     emptySelfEvolvedTitle: No AI Self-Evolved Lessons Yet
     emptySelfEvolvedDesc: Craft lessons distilled during autonomous self-revision appear here for review or one-click retraction.
     emptyHistoryTitle: No Superseded or Retracted History
     emptyHistoryDesc: Superseded preferences and retracted items stay recorded here so you can inspect or restore superseded rules.
-    model_prose_charter: Prose Charter
-    model_narrative_craft_charter: Narrative Craft Charter
-    model_character_voice_charter: Character Voice Charter
-    model_craft_evolution_ledger: AI Craft Evolution Ledger
+    model_prose_charter: "Prose Habits"
+    model_narrative_craft_charter: "Narrative Preferences"
+    model_character_voice_charter: "Character Voices"
+    model_craft_evolution_ledger: "AI Notes"
     modelVersion: "v{version}"
     modelDirtyBadge: Needs Rebuild
     selfEvolvedSubordinateNotice: Entries below were distilled autonomously during AI self-revision and remain strictly subordinate to your author directives. Retract any entry in one click to prevent re-learning.

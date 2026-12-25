@@ -872,7 +872,7 @@ writingRulesStudio:
     banEmDash: "대시(——) 금지"
     banColon: "콜론(：/:) 금지"
     banSubtitles: "대시+콜론 복합 부제 금지"
-    requireConcrete: "구체적 심상 필수 (사물/행동/시각/장소)"
+    requireConcrete: "추상적인 한 단어 제목 피하기 (\"위기\", \"운명\" 등)"
     antiSpoiler: "스포일러 방지 (제목으로 장말 반전 누설 금지)"
     antiCloneModeLabel: "챕터 간 제목 다양성 모드"
     antiCloneModes:
@@ -880,7 +880,7 @@ writingRulesStudio:
       fixed_pattern_vary_core: "고정 문형 · 핵심 심상 순환 (형식은 유지하되 핵심 사물·이미지 반복 회피)"
     presetStyleLabel: "전역 제목 스타일 프리셋"
     blacklistTitle: "금지할 상투적 제목 문구"
-    blacklistPlaceholder: "금지 문구 입력 (예: 숙명의 교향곡)"
+    blacklistPlaceholder: "금지어 입력 (예: 운명의 대결)"
     addPatternBtn: "문구 추가"
     volumesTitle: "권별 맞춤 규칙 및 예시 제목"
     noVolumesHint: "현재 아웃라인에 권 구분이 없습니다. 아웃라인 페이지에서 권을 추가하거나 아래 버튼을 눌러 권별 맞춤 규칙을 생성하세요."
@@ -888,7 +888,7 @@ writingRulesStudio:
     volumeEnabled: "이 권 전용 작명 규칙 활성화"
     volumePatternLabel: "이 권 문형 규칙 설명"
     volumeExamplesLabel: "예시 제목 (문장부호와 글자 수 예외 자동 인식)"
-    volumeExamplePlaceholder: "예시 제목 입력 (예: 몰락——The Revolution)"
+    volumeExamplePlaceholder: "예시 제목 입력 (예: 프롤로그: 고양이 소녀)"
     addExampleBtn: "예시 추가"
     smartExemptionTitle: "예시 제목 스마트 면제 활성화됨"
     exemptions:
@@ -896,18 +896,19 @@ writingRulesStudio:
       banColon: "예시에 콜론 포함 · 콜론 금지 자동 면제"
       banEmDashAndColonSubtitles: "예시에 부제 구조 포함 · 부제 제한 자동 면제"
       lengthRangeWidened: "예시가 기본 글자 수 초과 · {min}~{max}자로 자동 확장"
-      requireConcreteAnchor: "추상 이미지 예시 · 구체 심상 규칙 자동 면제"
+      requireConcreteAnchor: "추상/외국어 예시 · 추상어 제한 자동 완화"
     defaultVolumeTitle: 제{index}권
     presetOptionFormat: "{label} ({examples})"
     presets:
-      reversalSlap: 현대 반전·사이다 훅 스타일
-      ruleTaboo: 괴담 규칙·금기 조항 스타일
-      ancientFate: 고전 풍설·서정 운명 스타일
-      folkloreEerie: 민속 기괴·기물 공포 스타일
-      suspenseParadox: 하드보일드 증거 역설 스타일
-      lightNovelQuip: 라이트노벨 재치·태클 스타일
-      bittersweetHalfline: 섬세한 여운·반문장 여백 스타일
-      r18Undercurrent: 은밀한 텐션·암류 스타일
+      minimalPunch: "초간결 핵심 제목"
+      reversalSlap: "사이다 직격 · 충돌 훅"
+      ruleTaboo: "괴담 · 일상의 위화감"
+      ancientFate: "선협·무협 깔끔한 한 방"
+      folkloreEerie: "민속 기담 · 낯선 소문"
+      suspenseParadox: "추리 · 거짓말과 균열"
+      lightNovelQuip: "라노벨 · 츳코미 갭모에"
+      bittersweetHalfline: "로맨스 · 설레는 줄다리기"
+      r18Undercurrent: "농밀한 긴장 · 직구"
   intimacy:
     welfareTitle: "감정 텐션 및 플랫폼 준수 절제"
     welfareDesc: "공개 연재 본편과 은근히 달아오르는 장면을 위해 감각 디테일, 분위기, 절제된 타이밍으로 극적 긴장을 끌어올립니다."
@@ -1136,18 +1137,18 @@ writingRulesStudio:
     specDiag_d5_before: '"반드시 명심해라, 권력은 결코 공짜가 아니다. 얻는 만큼 잃게 되는 것이 인간 본성의 철칙이지."'
     specDiag_d5_after: '"이 의자에 앉기 전에 네 동생 이름부터 행정부 명단에서 지워. 자리가 좁아서 두 사람의 체면까지 올릴 순 없으니까."'
   hindsight:
-    sectionTitle: 창작 기억 및 작가 철칙 (Hindsight)
-    sectionDesc: 퇴고와 대화 속에서 확립한 장기 철칙, 반복 관찰, 정신 헌장을 축적합니다. 원클릭 잠금, 적용 범위 승격, 재학습 방지 철회를 지원합니다.
-    addDirectiveBtn: 작가 철칙 추가
-    reflectNowBtn: 지금 헌장 정제
-    reflecting: 정제 중…
+    sectionTitle: "집필 기억과 내 규칙"
+    sectionDesc: "퇴고와 대화에서 쌓인 규칙, 반복 관찰, 습관 요약을 관리합니다. 잠금·승격·철회를 지원합니다."
+    addDirectiveBtn: "규칙 추가"
+    reflectNowBtn: "습관 정리"
+    reflecting: "정리 중…"
     refreshBtn: 창작 기억 새로고침
     bridgeUnavailable: 현재 미리보기 환경은 로컬 창작 기억 엔진에 연결되어 있지 않아 읽기 전용 빈 상태로 전환되었습니다.
     sandboxReadonlyNotice: 현재 데모 책 또는 읽기 전용 모드이므로 창작 기억은 조회만 가능하며 추가·잠금·승격·철회·정제가 잠겨 있습니다.
     retryBtn: 다시 시도
-    tombstoneNotice: '"{label}" 항목을 철회하고 재학습 방지 묘비 {count}건을 기록했습니다. 이후 자동으로 다시 학습되지 않습니다.'
+    tombstoneNotice: "\"{label}\" 항목을 철회했습니다. 이후 자동으로 다시 기억하지 않습니다."
     dismissNotice: 알림 닫기
-    directiveContentLabel: 철칙 내용
+    directiveContentLabel: "규칙 내용"
     directiveContentPlaceholder: "예: '문득', '마치', '한 줄기'로 문장을 시작하지 않기; 전투 문단은 짧은 문장과 밀착 시점 유지."
     positiveReplacementLabel: 긍정 대체 표현 (선택)
     positiveReplacementPlaceholder: "예: 구체적인 감각 동사와 근육 반응으로 감정을 착지시킨다."
@@ -1157,8 +1158,8 @@ writingRulesStudio:
     ratingGeneral: 공개 공통
     ratingAdult: 성인 전용 트랙 (전역 승격 불가)
     lockOnCreateLabel: 생성 즉시 잠금 (자동 덮어쓰기 금지)
-    contentRequired: 저장하기 전에 철칙 내용을 입력해 주세요.
-    saveDirectiveBtn: 철칙 저장
+    contentRequired: "규칙 내용을 입력한 뒤 저장하세요."
+    saveDirectiveBtn: "규칙 저장"
     cancelBtn: 취소
     filterDomainLabel: 영역별 필터
     domainAll: 전체 영역
@@ -1180,26 +1181,26 @@ writingRulesStudio:
     retractBtn: 철회
     replacementPrefix: "긍정 대체: {text}"
     reinforceCount: ×{count}
-    subtabDirectives: 작가 철칙 ({count})
+    subtabDirectives: "내 규칙 ({count})"
     subtabObservations: 빈도 관찰 ({count})
-    subtabModels: 정신 헌장 ({count})
+    subtabModels: "습관 요약 ({count})"
     subtabSelfEvolved: AI 자율 축적 ({count})
     subtabHistory: 충돌·철회 기록 ({count})
     loading: 창작 기억을 불러오는 중…
-    emptyDirectivesTitle: 작가 철칙이 아직 없습니다
-    emptyDirectivesDesc: 위쪽 '작가 철칙 추가'를 누르거나 공동 창작 대화에서 영구 원칙을 밝히면 이후 집필 최상단에 고정됩니다.
+    emptyDirectivesTitle: "등록된 규칙이 없습니다"
+    emptyDirectivesDesc: "위의 \"규칙 추가\"를 누르거나 대화에서 선호를 말하면 계속 적용됩니다."
     emptyObservationsTitle: 빈도 관찰 기록이 아직 없습니다
     emptyObservationsDesc: 본문을 수정하거나 검수 피드백을 누적하면 반복되는 스타일 선호가 이곳에 자동 축적됩니다.
-    emptyModelsTitle: 정제된 정신 헌장이 아직 없습니다
-    emptyModelsDesc: 기억 단위가 충분히 쌓이면 '지금 헌장 정제'를 눌러 간결한 상주 집필 헌장을 합성할 수 있습니다.
+    emptyModelsTitle: "정리된 습관 요약이 없습니다"
+    emptyModelsDesc: "기록이 쌓이면 \"습관 정리\"로 간결한 요약을 만들 수 있습니다."
     emptySelfEvolvedTitle: AI 자율 축적 기록이 아직 없습니다
     emptySelfEvolvedDesc: AI가 자가 점검·수정 과정에서 도출한 경험 규칙이 이곳에 표시되며, 검토하거나 원클릭으로 철회할 수 있습니다.
     emptyHistoryTitle: 대체 또는 철회 내역이 아직 없습니다
     emptyHistoryDesc: 이전 규칙이 새 결정으로 대체되거나 직접 철회되면 복원을 위한 스냅샷이 이곳에 보관됩니다.
-    model_prose_charter: 문체 헌장
-    model_narrative_craft_charter: 서사 기법 헌장
-    model_character_voice_charter: 인물 어조 헌장
-    model_craft_evolution_ledger: AI 자율 진화 장부
+    model_prose_charter: "문체 습관"
+    model_narrative_craft_charter: "서사 선호"
+    model_character_voice_charter: "캐릭터 말투"
+    model_craft_evolution_ledger: "AI 메모"
     modelVersion: v{version}
     modelDirtyBadge: 재정제 필요
     selfEvolvedSubordinateNotice: 아래 항목은 AI가 자가 수정 환류 과정에서 자율적으로 요약한 것으로, 우선순위가 작가 철칙보다 엄격히 낮습니다. 의도와 맞지 않으면 언제든 원클릭으로 철회해 재학습을 막을 수 있습니다.

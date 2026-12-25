@@ -84,6 +84,7 @@ export const STYLE_SUITE_I18N_KEY_MAP: Readonly<Record<string, string>> = {
 };
 
 export const TITLE_PRESET_I18N_KEY_MAP: Readonly<Record<string, string>> = {
+  minimal_punch: 'writingRulesStudio.titles.presets.minimalPunch',
   reversal_slap: 'writingRulesStudio.titles.presets.reversalSlap',
   rule_taboo: 'writingRulesStudio.titles.presets.ruleTaboo',
   ancient_fate: 'writingRulesStudio.titles.presets.ancientFate',

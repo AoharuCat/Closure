@@ -141,7 +141,7 @@ writing:
       reason3: "對話太書面"
       reason4: "環境描寫再加"
       abandonTitle: "放棄本章？"
-      abandonBody: "放棄將中斷本鏈段，已產出的草稿不寫入磁碟、時間軸保留供回看。"
+      abandonBody: "放棄將中斷本鏈段，已產出的草稿不會儲存、時間線保留可回看。"
       abandonConfirm: "確認放棄"
       selectionBar: "選區操作"
       selectionRefine: "指令精修"
@@ -205,14 +205,14 @@ writing:
     continueFromStep: "繼續寫章（從第 {step} 步續跑）"
     continueChapter: "繼續寫章"
     abortChapter: "放棄本章"
-    resumableHint: "已完成步驟的產出已寫入磁碟保留，可直接從斷點繼續寫章，或放棄本章。"
+    resumableHint: "已完成步驟的產出已儲存保留，可直接從斷點繼續寫章，或放棄本章。"
     errAuthorityRevoked: "目前對話已停止或執行授權已收回，請回對話欄重新發起寫章"
     errHarnessClosed: "模型連線通道已關閉，請稍後重試或檢查模型連線狀態"
     errChapterUnresolved: "未能關聯至目標章節檔案，請確認章節清單已同步後重試"
   derivation:
     done: "重擷取完成：衍生狀態已重新整理"
     failed: "重擷取失敗：{reason}"
-    landed: "重擷取完成：{fields} 已自動寫入磁碟"
+    landed: "重提取完成：{fields} 已自動儲存"
   consultationMode:
     label: "高難會診"
     ariaLabel: "章節高難度推演與劇情議會模式"
@@ -874,7 +874,7 @@ writingRulesStudio:
     banEmDash: "禁用破折號（——）"
     banColon: "禁用冒號（：/:）"
     banSubtitles: "禁用破折號＋冒號複合副標題"
-    requireConcrete: "要求具象畫面入題（器物／動作／時辰／地點）"
+    requireConcrete: "避免空泛大詞（禁單用「危機」「宿命」等空詞）"
     antiSpoiler: "防劇透（標題不提前揭露章末反轉）"
     antiCloneModeLabel: "跨章防重複模式"
     antiCloneModes:
@@ -882,7 +882,7 @@ writingRulesStudio:
       fixed_pattern_vary_core: "固定句式·內核輪換（保留儀式感格式，不重複核心意象）"
     presetStyleLabel: "全域命名風格預設"
     blacklistTitle: "禁用套路標題詞（攔截高頻廢話）"
-    blacklistPlaceholder: "輸入禁用詞，如：宿命的交響"
+    blacklistPlaceholder: "輸入禁用詞，如：宿命的對決"
     addPatternBtn: "加入禁用詞"
     volumesTitle: "依分卷自訂命名規律與示範樣題"
     noVolumesHint: "目前大綱暫無分卷，可於大綱頁新增分卷，或直接點擊下方按鈕建立分卷客製規則。"
@@ -890,7 +890,7 @@ writingRulesStudio:
     volumeEnabled: "啟用本卷專屬命名規律"
     volumePatternLabel: "本卷句式規律說明"
     volumeExamplesLabel: "示範樣題（加入後自動辨識標點與字數豁免）"
-    volumeExamplePlaceholder: "輸入示範樣題，如：沉淪——The Revolution"
+    volumeExamplePlaceholder: "輸入示範樣題，如：序幕：轉生貓娘, 逃亡——先活過今晚"
     addExampleBtn: "加入樣題"
     smartExemptionTitle: "樣題智慧豁免已啟用"
     exemptions:
@@ -898,18 +898,19 @@ writingRulesStudio:
       banColon: "樣題含冒號 · 自動豁免禁冒號"
       banEmDashAndColonSubtitles: "樣題含副標題結構 · 自動豁免副標題限制"
       lengthRangeWidened: "樣題字數超預設區間 · 自動拓寬為 {min}~{max} 字"
-      requireConcreteAnchor: "抽象意象樣題 · 自動豁免具象入題要求"
+      requireConcreteAnchor: "抽象或外文樣題 · 自動放寬空泛詞限制"
     defaultVolumeTitle: 第{index}卷
     presetOptionFormat: "{label}（{examples}）"
     presets:
-      reversalSlap: 都市反差亮牌風
-      ruleTaboo: 怪談禁忌條文風
-      ancientFate: 古典風雪意境風
-      folkloreEerie: 民俗詭譎器物風
-      suspenseParadox: 冷硬證物悖論風
-      lightNovelQuip: 輕小說靈動吐槽風
-      bittersweetHalfline: 細膩半句留白風
-      r18Undercurrent: 暗湧與私密張力風
+      minimalPunch: "極簡點題（兩到五字）"
+      reversalSlap: "爽點直給 / 衝突爆點"
+      ruleTaboo: "怪談懸疑 / 日常違和"
+      ancientFate: "仙俠玄幻 / 古風俐落"
+      folkloreEerie: "民俗誌怪 / 詭異俗聞"
+      suspenseParadox: "懸疑刑偵 / 智鬥疑點"
+      lightNovelQuip: "日輕 / 吐槽反差流"
+      bittersweetHalfline: "都市言情 / 情緒拉扯"
+      r18Undercurrent: "曖昧越界 / 強張力直給"
   intimacy:
     welfareTitle: "情感張力與合規留白（公開連載）"
     welfareDesc: "面向公開連載主線與曖昧升溫橋段，透過感官細節、氛圍烘托與恰當留白拉滿戲劇張力。"
@@ -1099,57 +1100,57 @@ writingRulesStudio:
     specimenBeforeLabel: 修改前
     specimenAfterLabel: 校準後
     specThickness_t1_label: T1 · 清透白描
-    specThickness_t1_sample: 門開了。陳硯把濕透的傘靠在玄關，沒抬頭，只問了一句：「人呢？」
+    specThickness_t1_sample: "門開了。周明把濕透的傘靠在玄關，沒抬頭，只問了一句：「人呢？」"
     specThickness_t2_label: T2 · 動作在場
-    specThickness_t2_sample: 門鎖彈開時帶進一陣雨腥。陳硯抖了兩下傘，水珠甩在磁磚上，他盯著玄關那雙多出來的皮鞋：「人呢？」
+    specThickness_t2_sample: "門鎖彈開時帶進一陣雨氣。周明抖了兩下傘，水珠甩在磁磚上，他盯著玄關那雙多出來的皮鞋：「人呢？」"
     specThickness_t3_label: T3 · 感官潛台詞
-    specThickness_t3_sample: 雨水順著傘尖匯成一小窪冷光，映出玄關那雙擦得發亮的陌生皮鞋。陳硯手指在門把上停了半秒，聲線壓得很平：「人呢？」
+    specThickness_t3_sample: "雨水順著傘尖匯成一小窪微光，映出玄關那雙擦得發亮的陌生皮鞋。周明手指在門把上停了半秒，聲音壓得很平：「人呢？」"
     specThickness_t4_label: T4 · 複調意象
-    specThickness_t4_sample: 整條樓道的潮氣隨門縫湧進來，像遲到了十年的舊帳。那雙不屬於這間屋子的皮鞋整齊得刺眼，陳硯把傘收攏，傘骨合攏的脆響替他問出了那句「人呢」。
+    specThickness_t4_sample: "整條樓道的潮氣隨門縫湧進來，像等了十年的回音。那雙不屬於這間屋子的皮鞋整齊得刺眼，周明收攏雨傘，傘骨喀嗒合上，替他問出了那句「人呢」。"
     spec_space_before: 他走進酒館，酒館裡很吵，很多人都在喝酒聊天，他在角落裡看到了目標人物，然後走過去坐了下來。
     spec_space_after: 推開厚重的橡木門，麥芽酒酸與松煙味迎面撞來。穿過三張碰杯喧嘩的矮桌，最裡側壁爐的暗影裡，那隻戴著鐵戒的手正緩緩摩挲杯沿。他側身繞過端盤的侍者，在對方對面拉開了椅子。
     spec_speed_before: 她拿起桌上的信，慢慢拆開信封，掏出裡面的信紙，仔細地把信紙展開，從第一行開始往下看，看完之後她的臉色一下子就變白了，手也開始發抖。
-    spec_speed_after: 蠟封應聲而裂。信紙攤開不到三行，她指尖一緊，紙角揉出了深摺痕，血色瞬間從唇邊退盡。
+    spec_speed_after: "信封被一把撕開。紙頁攤開不到三行，她指尖猛地攥緊，邊角揉出折痕，唇色一下褪白。"
     spec_typographic_before: |
-      他推開門走進茶樓，茶樓裡很安靜。
-      「你來了。」掌櫃說。
-      他走過去坐下，倒了一杯茶。
-      「帳本呢？」他問。
-      掌櫃低下頭，沒有回答。
+      他推開門走進茶館，店裡很安靜。
+      「你來了。」老闆說。
+      他走過去坐下，倒了杯茶。
+      「鑰匙呢？」他問。
+      老闆低下頭，沒說話。
     spec_typographic_after: |
-      推門進屋，爐火微跳，茶壺壓著低低的沸聲，半張暗桌全陷在燈影裡。
-      「帳本呢？」
+      推門進屋，燒水壺嘶嘶作響，半張桌子浸在窗外的陰光裡。
+      「鑰匙呢？」
       「不在我這。」
-      「你前夜親手封的蠟印，三道私章、七頁欠條，此刻還押在後堂地磚底下——你真要逼我當著這滿堂夥計的面撬開它嗎？！」
-      掌櫃手指猛地一僵，瓷蓋落地碎成兩半，屋內霎時靜得只剩火炭劈啪作響。
+      「你前晚親手拿走的備用門卡，收據和監視器紀錄現在就在我口袋裡——真要當著滿店客人的面翻出來嗎？！」
+      老闆手指猛地一僵，瓷蓋脫手摔在地上裂成兩半，店裡霎時靜得只剩水沸聲。
     specDiag_d1_title: 診斷 1 · 結論先行（播報情緒）
-    specDiag_d1_before: 林舟非常憤怒，他覺得自己被徹底背叛了，內心充滿了殺意。
-    specDiag_d1_after: 林舟盯著帳本最後一頁的私印，喉結滾了一下，茶盞在指縫裡發出細微的瓷裂聲。
+    specDiag_d1_before: "鄭河非常憤怒，他覺得自己被徹底背叛了，內心充滿了殺意。"
+    specDiag_d1_after: "鄭河盯著合約末頁那個陌生的簽名，喉結滾了一下，杯沿在指縫裡發出細微的磕碰聲。"
     specDiag_d2_title: 診斷 2 · 修飾堆砌（形容詞過載）
     specDiag_d2_before: 漆黑冰冷而死寂的漫長走廊盡頭，閃爍著詭異陰森又令人毛骨悚然的慘白微光。
     specDiag_d2_after: 走廊盡頭的日光燈管每隔三秒閃一下，把磨石子地上的積水照得像一面裂開的鏡子。
     specDiag_d3_title: 診斷 3 · 視角漂移（全知穿幫）
-    specDiag_d3_before: 沈青緊盯著對面的顧沉，卻不知道顧沉此時心裡正暗自盤算著半小時後如何滅口。
-    specDiag_d3_after: 沈青緊盯著顧沉；對方的右手一直垂在桌下，袖口露出的腕錶在半分鐘內被拇指按了兩次。
+    specDiag_d3_before: "許晴緊盯著對面的韓野，卻不知道韓野此時心裡正盤算著半小時後如何脫身。"
+    specDiag_d3_after: "許晴緊盯著韓野；對方的右手一直垂在桌下，袖口露出的手機螢幕在半分鐘內亮了兩次。"
     specDiag_d4_title: 診斷 4 · 流水帳動作（零資訊增量）
     specDiag_d4_before: 他站起身，拉開椅子，走到門口，伸手擰開門把手，走了出去，然後把門關上了。
     specDiag_d4_after: 椅子在地板上拖出刺耳的一聲。他頭也不回地摔上門，門框震落一層細灰。
     specDiag_d5_title: 診斷 5 · 對白說教（台詞直譯主題）
-    specDiag_d5_before: 「你必須明白，權力從來不是免費的，得到多少就會失去多少，這是人性的鐵律。」
+    specDiag_d5_before: "「你必須明白，權力從來不是免費的，得到多少就會失去多少，這是人性的規律。」"
     specDiag_d5_after: 「坐上這張椅子前，先把你弟弟從禮部名單裡劃掉。位置就這麼大，裝不下兩份體面。」
   hindsight:
-    sectionTitle: 創作記憶與作者鐵律（Hindsight）
-    sectionDesc: 沉澱你在改稿與對話中確立的長期鐵律、高頻觀察與心智憲法；支援一鍵鎖定、升格範圍與撤回防復學。
-    addDirectiveBtn: 新增作者鐵律
-    reflectNowBtn: 立即提煉憲法
-    reflecting: 提煉中…
+    sectionTitle: "創作記憶與寫作規則"
+    sectionDesc: "沉澱你在改稿與對話中確立的長期規則、高頻觀察與寫作習慣總結；支援鎖定、調整範圍與撤回。"
+    addDirectiveBtn: "新增寫作規則"
+    reflectNowBtn: "整理習慣總結"
+    reflecting: "整理中…"
     refreshBtn: 重新整理創作記憶
     bridgeUnavailable: 目前預覽環境未連接本機創作記憶引擎，已切換為唯讀空態。
     sandboxReadonlyNotice: 目前處於示範書或唯讀模式，創作記憶僅可瀏覽，新增、鎖定、升格、撤回與提煉已保護鎖定。
     retryBtn: 重試
-    tombstoneNotice: 已撤回「{label}」，並寫入 {count} 條防復學墓碑，後續不會再次自動習得。
+    tombstoneNotice: "已撤回「{label}」，以後不會再自動記住這條偏好。"
     dismissNotice: 關閉提示
-    directiveContentLabel: 鐵律內容
+    directiveContentLabel: "規則內容"
     directiveContentPlaceholder: 例如：禁止用「不禁」「彷彿」「一絲」起句；戰鬥段落保持短句貼身視角。
     positiveReplacementLabel: 正向替代寫法（可選）
     positiveReplacementPlaceholder: 例如：改用具體感官動詞與肌肉反應落地情緒。
@@ -1159,8 +1160,8 @@ writingRulesStudio:
     ratingGeneral: 公開通用
     ratingAdult: 僅成人軌（禁止升格全域）
     lockOnCreateLabel: 建立後立即鎖定（禁止自動覆寫）
-    contentRequired: 請輸入鐵律內容後再儲存。
-    saveDirectiveBtn: 儲存鐵律
+    contentRequired: "請輸入規則內容後再儲存。"
+    saveDirectiveBtn: "儲存規則"
     cancelBtn: 取消
     filterDomainLabel: 依域篩選
     domainAll: 全部域
@@ -1182,26 +1183,26 @@ writingRulesStudio:
     retractBtn: 撤回
     replacementPrefix: 正向替代：{text}
     reinforceCount: ×{count}
-    subtabDirectives: 作者鐵律 ({count})
+    subtabDirectives: "我的規則 ({count})"
     subtabObservations: 高頻觀察 ({count})
-    subtabModels: 心智憲法 ({count})
+    subtabModels: "習慣總結 ({count})"
     subtabSelfEvolved: AI 自主沉澱 ({count})
     subtabHistory: 衝突與撤回史 ({count})
     loading: 正在讀取創作記憶…
-    emptyDirectivesTitle: 暫無作者鐵律
-    emptyDirectivesDesc: 點擊上方「新增作者鐵律」，或在協作對話中明確要求，即可永久置頂約束後續創作。
+    emptyDirectivesTitle: "暫無寫作規則"
+    emptyDirectivesDesc: "點擊上方「新增寫作規則」，或在對話中明確提出偏好，即可常駐生效。"
     emptyObservationsTitle: 暫無高頻觀察
     emptyObservationsDesc: 隨著你多次修改正文或給出審稿回饋，系統會自動沉澱重複出現的風格偏好。
-    emptyModelsTitle: 暫無已提煉的心智憲法
-    emptyModelsDesc: 當累積足夠記憶單元後，點擊「立即提煉憲法」即可合成緊湊的常駐寫作憲法。
+    emptyModelsTitle: "暫無寫作習慣總結"
+    emptyModelsDesc: "當累積足夠記錄後，點擊「整理習慣總結」即可彙整出精簡的常駐偏好。"
     emptySelfEvolvedTitle: 暫無 AI 自主沉澱記錄
     emptySelfEvolvedDesc: AI 在自審改稿中總結出的經驗條目會顯示於此，供你審閱或一鍵撤回。
     emptyHistoryTitle: 暫無衝突替代或撤回歷史
     emptyHistoryDesc: 當舊規則被新決定替代或被你手動撤回後，歷史快照會保留於此以支援恢復。
-    model_prose_charter: 文風憲法
-    model_narrative_craft_charter: 敘事手藝憲法
-    model_character_voice_charter: 角色聲口憲法
-    model_craft_evolution_ledger: AI 自主進化台帳
+    model_prose_charter: "文風習慣"
+    model_narrative_craft_charter: "敘事偏好"
+    model_character_voice_charter: "角色聲口"
+    model_craft_evolution_ledger: "AI 經驗記錄"
     modelVersion: v{version}
     modelDirtyBadge: 待重新提煉
     selfEvolvedSubordinateNotice: 以下條目由 AI 在自審回流中自主總結，優先順序嚴格低於你的作者鐵律；若與你的意圖不符，可隨時一鍵撤回並禁止復學。

@@ -874,7 +874,7 @@ writingRulesStudio:
     banEmDash: "ダッシュ（——）を禁止"
     banColon: "コロン（：/:）を禁止"
     banSubtitles: "ダッシュ＋コロン複合副題を禁止"
-    requireConcrete: "具体的な手掛かり（物・動作・時刻・場所）を必須にする"
+    requireConcrete: "抽象的すぎる一語タイトルを避ける（「危機」「運命」など）"
     antiSpoiler: "ネタバレ防止（タイトルで章末の反転を明かさない）"
     antiCloneModeLabel: "章間の似た命名を回避する方法"
     antiCloneModes:
@@ -882,7 +882,7 @@ writingRulesStudio:
       fixed_pattern_vary_core: "定型リズム・核語句変更（形式を保ちつつ象徴語の反復を避ける）"
     presetStyleLabel: "タイトル全体の作風プリセット"
     blacklistTitle: "避けたい定番フレーズ・構文（禁止リスト）"
-    blacklistPlaceholder: "避けたい語句や構文を入力（例：宿命のシンフォニー）"
+    blacklistPlaceholder: "禁止語を入力（例：運命の対決）"
     addPatternBtn: "リストに追加"
     volumesTitle: "巻ごとの個別ルールと見本タイトル"
     noVolumesHint: "現在プロットに巻がありません。プロット画面で巻を追加するか、下のボタンから巻別ルールを作成できます。"
@@ -890,7 +890,7 @@ writingRulesStudio:
     volumeEnabled: "この巻専用の命名ルールを有効にする"
     volumePatternLabel: "この巻の構文ルール説明"
     volumeExamplesLabel: "見本タイトル（追加すると記号や文字数の例外を自動判定）"
-    volumeExamplePlaceholder: "見本タイトルを入力（例：沈淪——The Revolution）"
+    volumeExamplePlaceholder: "サンプルを入力（例：序幕：猫娘転生）"
     addExampleBtn: "見本を追加"
     smartExemptionTitle: "見本による例外判定が有効"
     exemptions:
@@ -898,18 +898,19 @@ writingRulesStudio:
       banColon: "見本にコロンを含む · コロン禁止を自動免除"
       banEmDashAndColonSubtitles: "見本に副題構造を含む · 副題制限を自動免除"
       lengthRangeWidened: "見本の文字数が既定範囲を超過 · {min}〜{max} 文字へ自動拡張"
-      requireConcreteAnchor: "抽象イメージの見本 · 具象語必須を自動免除"
+      requireConcreteAnchor: "抽象・外国語サンプル · 抽象語制限を自動緩和"
     defaultVolumeTitle: 第{index}巻
     presetOptionFormat: "{label}（{examples}）"
     presets:
-      reversalSlap: 現代逆転・切り札フック風
-      ruleTaboo: 怪談ルール・禁忌条文風
-      ancientFate: 古典風雪・叙情宿命風
-      folkloreEerie: 民俗怪異・器物不気味風
-      suspenseParadox: ハードボイルド証拠逆説風
-      lightNovelQuip: ライトノベル軽快ツッコミ風
-      bittersweetHalfline: 繊細余韻・半句余白風
-      r18Undercurrent: 密やかな張力・暗流風
+      minimalPunch: "超短直球タイトル"
+      reversalSlap: "爽快衝突・直球フック"
+      ruleTaboo: "怪談・日常の違和感"
+      ancientFate: "仙侠・切れ味古風"
+      folkloreEerie: "民俗怪異・土俗の噂"
+      suspenseParadox: "推理・嘘と綻び"
+      lightNovelQuip: "ラノベ・ツッコミ反差"
+      bittersweetHalfline: "恋愛・距離の揺らぎ"
+      r18Undercurrent: "艶やか・直球の緊張"
   intimacy:
     welfareTitle: "抑えた距離感と張力の演出（一般公開向け）"
     welfareDesc: "一般公開される本編の親密シーン向けに、五感のズレ・衣服の陰影・余白を使って上品かつ印象的な緊張感を描きます。"
@@ -1138,18 +1139,18 @@ writingRulesStudio:
     specDiag_d5_before: 「理解しろ、権力にタダはない。得た分だけ失うのが人間の鉄則だ」
     specDiag_d5_after: 「この椅子に座る前に、まず弟の名を省の名簿から削れ。この席は狭い、二つの体面は載らない」
   hindsight:
-    sectionTitle: 創作メモリと作者の鉄則（Hindsight）
-    sectionDesc: 推敲や対話の中で定めた恒久ルール・反復観察・執筆憲章を蓄積します。ワンクリックロック、適用範囲の昇格、再学習防止付き取り消しに対応。
-    addDirectiveBtn: 作者の鉄則を追加
-    reflectNowBtn: 今すぐ憲章を抽出
-    reflecting: 抽出中…
+    sectionTitle: "執筆メモとマイルール"
+    sectionDesc: "推敲や会話で定まったルールや頻出の傾向、習慣まとめを管理します。ロック・昇格・取り消しも可能です。"
+    addDirectiveBtn: "ルールを追加"
+    reflectNowBtn: "習慣をまとめる"
+    reflecting: "整理中…"
     refreshBtn: 創作メモリを更新
     bridgeUnavailable: 現在のプレビュー環境ではローカル創作メモリエンジンに接続できないため、読み取り専用の空状態を表示しています。
     sandboxReadonlyNotice: デモ作品または読み取り専用モードのため、創作メモリは閲覧のみ可能で、追加・ロック・昇格・取り消し・抽出は保護されています。
     retryBtn: 再試行
-    tombstoneNotice: 「{label}」を取り消し、再学習防止墓標を {count} 件記録しました。今後自動で再学習されません。
+    tombstoneNotice: "「{label}」を取り消しました。今後この好みは自動で覚えません。"
     dismissNotice: 通知を閉じる
-    directiveContentLabel: 鉄則の内容
+    directiveContentLabel: "ルール内容"
     directiveContentPlaceholder: 例：「思わず」「まるで」「一筋の」で文を始めない。戦闘段落は短文の密着視点で保つ。
     positiveReplacementLabel: 肯定的な代替表現（任意）
     positiveReplacementPlaceholder: 例：具体的な感覚動詞や筋肉の反応で感情を着地させる。
@@ -1159,8 +1160,8 @@ writingRulesStudio:
     ratingGeneral: 公開共通
     ratingAdult: 成人向け専用（全作品への昇格不可）
     lockOnCreateLabel: 作成後すぐロック（自動上書きを禁止）
-    contentRequired: 保存する前に鉄則の内容を入力してください。
-    saveDirectiveBtn: 鉄則を保存
+    contentRequired: "ルール内容を入力してから保存してください。"
+    saveDirectiveBtn: "ルールを保存"
     cancelBtn: キャンセル
     filterDomainLabel: 領域で絞り込み
     domainAll: すべての領域
@@ -1182,26 +1183,26 @@ writingRulesStudio:
     retractBtn: 取り消し
     replacementPrefix: 代替方針：{text}
     reinforceCount: ×{count}
-    subtabDirectives: 作者の鉄則 ({count})
+    subtabDirectives: "マイルール ({count})"
     subtabObservations: 反復観察 ({count})
-    subtabModels: 執筆憲章 ({count})
+    subtabModels: "習慣まとめ ({count})"
     subtabSelfEvolved: AI 自律蓄積 ({count})
     subtabHistory: 競合・履歴 ({count})
     loading: 創作メモリを読み込み中…
-    emptyDirectivesTitle: 作者の鉄則はまだありません
-    emptyDirectivesDesc: 上の「作者の鉄則を追加」を押すか、共創チャットで恒久方針を伝えると、以降の執筆に最優先で固定されます。
+    emptyDirectivesTitle: "マイルールはまだありません"
+    emptyDirectivesDesc: "上の「ルールを追加」または会話での指定で常駐ルールにできます。"
     emptyObservationsTitle: 反復観察はまだありません
     emptyObservationsDesc: 本文の修正や講評フィードバックを重ねるにつれ、繰り返される文体の好みが自動で蓄積されます。
-    emptyModelsTitle: 抽出された執筆憲章はまだありません
-    emptyModelsDesc: 記憶ユニットが十分に溜まったら「今すぐ憲章を抽出」を押し、常駐用のコンパクトな執筆憲章を合成してください。
+    emptyModelsTitle: "習慣まとめはまだありません"
+    emptyModelsDesc: "記録が溜まったら「習慣をまとめる」で簡潔な傾向を整理できます。"
     emptySelfEvolvedTitle: AI 自律蓄積の記録はまだありません
     emptySelfEvolvedDesc: AI が自己推敲の中でまとめた経験則がここに表示され、確認やワンクリック取り消しができます。
     emptyHistoryTitle: 置換・取り消し履歴はまだありません
     emptyHistoryDesc: 古いルールが新方針で置き換わったり手動で取り消されたりすると、復元用スナップショットがここに残ります。
-    model_prose_charter: 文体憲章
-    model_narrative_craft_charter: 語り技法憲章
-    model_character_voice_charter: 人物声色憲章
-    model_craft_evolution_ledger: AI 自己進化台帳
+    model_prose_charter: "文体の習慣"
+    model_narrative_craft_charter: "構成の好み"
+    model_character_voice_charter: "キャラの口調"
+    model_craft_evolution_ledger: "AI の学習メモ"
     modelVersion: v{version}
     modelDirtyBadge: 要再抽出
     selfEvolvedSubordinateNotice: 以下の項目は AI が自己推敲の過程で自律的にまとめたもので、優先度は作者の鉄則より厳格に下位です。意図と合わない場合はワンクリックで取り消し、再学習を禁止できます。
