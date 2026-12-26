@@ -57,6 +57,10 @@ export * from './contracts/creativeFields/assetCardActions';
 export * from './contracts/creativeFields/characterTierCompleteness';
 export * from './contracts/creativeFields/relationshipGraph';
 export * from './contracts/creativeFields/sceneGraph';
+export * from './contracts/literaryTime';
+export * from './contracts/narrativeAccessors';
+export * from './contracts/promiseUnified';
+export * from './contracts/curveResolver';
 export * from './contracts/scene-graph-analytics';
 // Author calendar/time-plan dedicated surface (scene_graph.narrativeTime); generic engine
 // helpers stay in the narrative-time modules (wiring macro 2026-10-23 — additive only).

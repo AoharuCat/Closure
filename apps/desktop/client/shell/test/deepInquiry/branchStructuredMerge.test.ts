@@ -193,4 +193,225 @@ describe('branchStructuredMerge RFC v6 authorial array merge keys', () => {
     ]);
     expect(brief.commitment_revisions.map((r) => r.id)).toEqual(['rev-1', 'rev-2', 'rev-3']);
   });
+
+  it('merges arc_registry.beats, promise_registry sub-arrays, info_release_map.entries, and scene_graph.lines by id', () => {
+    const baseDoc = {
+      arc_registry: {
+        beats: [
+          {
+            id: 'arc-b1',
+            episodeId: 'ep-1',
+            episodeIndex: 0,
+            arcRef: 'line-main',
+            arcKind: 'line',
+            action: 'advance',
+            note: 'base note 1',
+          },
+          {
+            id: 'arc-b2',
+            episodeId: 'ep-2',
+            episodeIndex: 1,
+            arcRef: 'line-main',
+            arcKind: 'line',
+            action: 'advance',
+            note: 'base note 2',
+          },
+        ],
+        version: 1,
+        updatedBy: 'agent',
+      },
+      promise_registry: {
+        promises: [{ id: 'p-1', title: 'Secret', summary: 'Hidden key' }],
+        beats: [{ id: 'pb-1', promiseId: 'p-1', sceneRef: 'sc-1', kind: 'plant', note: 'base' }],
+        arrangements: [
+          { id: 'arr-1', promiseId: 'p-1', episodeId: 'ep-1', kind: 'plant', note: 'plan-1' },
+        ],
+        occurrences: [
+          { id: 'occ-1', promiseId: 'p-1', episodeId: 'ep-1', kind: 'plant', note: 'fact-1' },
+        ],
+        version: 1,
+        updatedBy: 'agent',
+      },
+      info_release_map: {
+        entries: [{ id: 'ir-1', sceneRef: 'sc-1', notes: 'base-ir' }],
+        version: 1,
+        updatedBy: 'agent',
+      },
+      scene_graph: {
+        nodes: [],
+        edges: [],
+        lines: [{ id: 'line-main', name: 'Main Line', topology_role: 'converging' }],
+        version: 1,
+        updatedBy: 'agent',
+      },
+    };
+
+    const mainDoc = structuredClone(baseDoc);
+    mainDoc.arc_registry.beats[0]!.note = 'main edited beat 1';
+    mainDoc.promise_registry.arrangements.push({
+      id: 'arr-main',
+      promiseId: 'p-1',
+      episodeId: 'ep-2',
+      kind: 'advance',
+      note: 'main-plan',
+    });
+    mainDoc.scene_graph.lines.push({
+      id: 'line-sub-a',
+      name: 'Sub A',
+      topology_role: 'side',
+    });
+
+    const branchDoc = structuredClone(baseDoc);
+    branchDoc.arc_registry.beats[1]!.note = 'branch edited beat 2';
+    branchDoc.arc_registry.beats.push({
+      id: 'arc-b3',
+      episodeId: 'ep-3',
+      episodeIndex: 2,
+      arcRef: 'line-main',
+      arcKind: 'line',
+      action: 'advance',
+      note: 'branch added beat 3',
+    });
+    branchDoc.promise_registry.beats.push({
+      id: 'pb-branch',
+      promiseId: 'p-1',
+      sceneRef: 'sc-2',
+      kind: 'advance',
+      note: 'branch-beat',
+    });
+    branchDoc.promise_registry.arrangements.push({
+      id: 'arr-branch',
+      promiseId: 'p-1',
+      episodeId: 'ep-3',
+      kind: 'payoff',
+      note: 'branch-plan',
+    });
+    branchDoc.promise_registry.occurrences.push({
+      id: 'occ-branch',
+      promiseId: 'p-1',
+      episodeId: 'ep-2',
+      kind: 'advance',
+      note: 'branch-fact',
+    });
+    branchDoc.info_release_map.entries.push({
+      id: 'ir-branch',
+      sceneRef: 'sc-2',
+      notes: 'branch-ir',
+    });
+    branchDoc.scene_graph.lines.push({
+      id: 'line-sub-b',
+      name: 'Sub B',
+      topology_role: 'side',
+    });
+
+    const res = mergeProjectYamlThreeWay({
+      baseYaml: YAML.stringify(baseDoc),
+      mainYaml: YAML.stringify(mainDoc),
+      branchYaml: YAML.stringify(branchDoc),
+    });
+
+    expect(res.conflicts).toHaveLength(0);
+    const arcBeats = (res.mergedDoc.arc_registry as { beats: Array<{ id: string; note: string }> })
+      .beats;
+    expect(arcBeats.map((b) => b.id)).toEqual(['arc-b1', 'arc-b2', 'arc-b3']);
+    expect(arcBeats.find((b) => b.id === 'arc-b1')?.note).toBe('main edited beat 1');
+    expect(arcBeats.find((b) => b.id === 'arc-b2')?.note).toBe('branch edited beat 2');
+
+    const promiseReg = res.mergedDoc.promise_registry as {
+      beats: Array<{ id: string }>;
+      arrangements: Array<{ id: string }>;
+      occurrences: Array<{ id: string }>;
+    };
+    expect(promiseReg.beats.map((b) => b.id)).toEqual(['pb-1', 'pb-branch']);
+    expect(promiseReg.arrangements.map((a) => a.id)).toEqual(['arr-1', 'arr-main', 'arr-branch']);
+    expect(promiseReg.occurrences.map((o) => o.id)).toEqual(['occ-1', 'occ-branch']);
+
+    const irEntries = (res.mergedDoc.info_release_map as { entries: Array<{ id: string }> })
+      .entries;
+    expect(irEntries.map((e) => e.id)).toEqual(['ir-1', 'ir-branch']);
+
+    const lines = (res.mergedDoc.scene_graph as { lines: Array<{ id: string }> }).lines;
+    expect(lines.map((l) => l.id)).toEqual(['line-main', 'line-sub-a', 'line-sub-b']);
+  });
+
+  it('protects nodes with lockedByAuthor: true and isolates literaryTime.lockedByAuthor: true to temporal fields', () => {
+    const baseDoc = {
+      scene_graph: {
+        nodes: [
+          {
+            id: 'sc-author-locked',
+            title: 'Author Canon Scene',
+            summary: 'Original summary',
+            lockedByAuthor: true,
+          },
+          {
+            id: 'sc-time-locked',
+            title: 'Time Locked Scene',
+            summary: 'Original non-time summary',
+            storyTime: 5,
+            storyTimeLabel: '第三日',
+            literaryTime: {
+              label: '第三日黄昏',
+              lockedByAuthor: true,
+            },
+          },
+        ],
+        edges: [],
+        lines: [],
+      },
+    };
+
+    const mainDoc = structuredClone(baseDoc);
+    const branchDoc = structuredClone(baseDoc);
+    branchDoc.scene_graph.nodes[0]!.summary = 'Branch attempted overwrite';
+    branchDoc.scene_graph.nodes[1]!.summary = 'Branch updated scene summary cleanly';
+    branchDoc.scene_graph.nodes[1]!.storyTime = 99;
+    branchDoc.scene_graph.nodes[1]!.storyTimeLabel = '第十日';
+    branchDoc.scene_graph.nodes[1]!.literaryTime!.label = '第十日清晨';
+
+    const res = mergeProjectYamlThreeWay({
+      baseYaml: YAML.stringify(baseDoc),
+      mainYaml: YAML.stringify(mainDoc),
+      branchYaml: YAML.stringify(branchDoc),
+    });
+
+    const nodes = (
+      res.mergedDoc.scene_graph as {
+        nodes: Array<{
+          id: string;
+          summary?: string;
+          storyTime?: number;
+          storyTimeLabel?: string;
+          literaryTime?: { label?: string };
+        }>;
+      }
+    ).nodes;
+
+    expect(nodes.find((n) => n.id === 'sc-author-locked')?.summary).toBe('Original summary');
+    expect(nodes.find((n) => n.id === 'sc-time-locked')?.summary).toBe(
+      'Branch updated scene summary cleanly',
+    );
+    expect(nodes.find((n) => n.id === 'sc-time-locked')?.storyTime).toBe(5);
+    expect(nodes.find((n) => n.id === 'sc-time-locked')?.storyTimeLabel).toBe('第三日');
+    expect(nodes.find((n) => n.id === 'sc-time-locked')?.literaryTime?.label).toBe('第三日黄昏');
+
+    expect(res.conflicts.length).toBe(4);
+    expect(
+      res.conflicts.every((c) => c.reason === 'locked_field_protected' && c.locked === true),
+    ).toBe(true);
+    expect(res.conflicts.some((c) => c.entityId === 'sc-author-locked')).toBe(true);
+    expect(
+      res.conflicts.some(
+        (c) => c.entityId === 'sc-time-locked' && c.fieldPath === 'literaryTime.label',
+      ),
+    ).toBe(true);
+    expect(
+      res.conflicts.some(
+        (c) => c.entityId === 'sc-time-locked' && c.fieldPath === 'storyTimeLabel',
+      ),
+    ).toBe(true);
+    expect(
+      res.conflicts.some((c) => c.entityId === 'sc-time-locked' && c.fieldPath === 'summary'),
+    ).toBe(false);
+  });
 });

@@ -1,17 +1,12 @@
 /**
  * Single-source Fail-Closed dual-track write guard & hidden-adult scope collector
- * shared across creative-field tool handlers (`outlineHandlers`, `episodeOutlinesHandlers`,
- * `sceneGraphHandlers`, `promiseLedgerHandlers`, `storyDecisionHandlers`,
- * `genreContractHandlers`, `creativeBriefHandlers`, `curveHandlers`, `infoReleaseHandlers`,
- * `arcLedgerHandlers`, `storySyncHandlers`, `deepInquiryHandlers`, `worldStateHandlers`,
- * and `projectHandlers`).
+ * shared across creative-field tool handlers.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import {
   CARD_SCHEMA_RELATIVE_PATH,
-  detectConservativeRatingScope,
   isAdultOnlyAssetCard,
   shouldExcludeChapterFromTrack,
   type AssetCard,
@@ -32,6 +27,77 @@ import {
 export { valueContainsAdultSignal };
 
 const ADULT_RESTRICTED_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
+const PROMISE_LEDGER_META_OPEN_RE = /<!--\s*closure-foreshadow-meta/gi;
+const PROMISE_LEDGER_META_RE =
+  /<!--\s*closure-foreshadow-meta(?:\s*:\s*|\s+)(\{[\s\S]*?\})\s*-->/gi;
+
+function asRecord(v: unknown): Record<string, unknown> | undefined {
+  return v && typeof v === 'object' && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : undefined;
+}
+const trimmedStr = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+function collectStrings(...values: unknown[]): string[] {
+  const out: string[] = [];
+  for (const val of values) {
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (s) out.push(s);
+    } else if (Array.isArray(val)) {
+      for (const item of val) if (typeof item === 'string' && item.trim()) out.push(item.trim());
+    }
+  }
+  return out;
+}
+
+function isAdultRatingScopeField(rec: Record<string, unknown>): boolean {
+  for (const raw of [rec.ratingScope, rec.rating_scope]) {
+    if (raw === undefined || raw === null) continue;
+    if (typeof raw !== 'string' || raw.trim().toLowerCase() !== 'general') return true;
+  }
+  return false;
+}
+
+function hasAdultPromiseMetaComment(text: unknown): boolean {
+  if (typeof text !== 'string' || !text.toLowerCase().includes('closure-foreshadow-meta'))
+    return false;
+  const totalOpenings = (text.match(PROMISE_LEDGER_META_OPEN_RE) ?? []).length;
+  PROMISE_LEDGER_META_RE.lastIndex = 0;
+  let parsedCount = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PROMISE_LEDGER_META_RE.exec(text)) !== null) {
+    const rawJson = match[1];
+    if (!rawJson) return true;
+    try {
+      const rec = asRecord(JSON.parse(rawJson));
+      if (
+        !rec ||
+        isAdultRatingScopeField(rec) ||
+        isRestrictedJsonRecord(rec, ADULT_RESTRICTED_OPTS)
+      )
+        return true;
+      parsedCount += 1;
+    } catch {
+      return true;
+    }
+  }
+  return (
+    (totalOpenings > 0 && parsedCount !== totalOpenings) || hasAdultRestrictedTextContent(text)
+  );
+}
+
+function hasAdultPromiseRecordSignal(
+  rec: Record<string, unknown>,
+  adultCustomCategoryIds: ReadonlySet<string>,
+): boolean {
+  return (
+    isAdultRatingScopeField(rec) ||
+    hasAdultPromiseMetaInValue(rec) ||
+    isRestrictedJsonRecord(rec, ADULT_RESTRICTED_OPTS) ||
+    valueContainsAdultSignal(rec, adultCustomCategoryIds)
+  );
+}
 
 export interface ProjectAdultIsolationScope {
   readonly adultCustomCategoryIds: ReadonlySet<string>;
@@ -76,15 +142,10 @@ export function collectAdultCustomCategoryIds(projectDir: string): Set<string> {
         string,
         unknown
       > | null;
-      const cats = Array.isArray(parsed?.customCategories) ? parsed.customCategories : [];
-      for (const cat of cats) {
-        if (cat && typeof cat === 'object' && (cat as Record<string, unknown>).adultOnly === true) {
-          const id =
-            typeof (cat as Record<string, unknown>).id === 'string'
-              ? ((cat as Record<string, unknown>).id as string)
-              : '';
-          if (id.trim()) out.add(id.trim().toLowerCase());
-        }
+      for (const rawCat of Array.isArray(parsed?.customCategories) ? parsed.customCategories : []) {
+        const cat = asRecord(rawCat);
+        const id = cat?.adultOnly === true ? trimmedStr(cat.id) : '';
+        if (id) out.add(id.toLowerCase());
       }
     } catch {
       // ignore malformed schema file
@@ -132,12 +193,10 @@ export function collectProjectAdultIsolationScope(
   }
 
   if (doc && typeof doc === 'object') {
-    const cards = Array.isArray(doc.asset_cards) ? doc.asset_cards : [];
-    for (const rawCard of cards) {
-      if (!rawCard || typeof rawCard !== 'object') continue;
-      const card = rawCard as Partial<AssetCard> & Record<string, unknown>;
-      const id = typeof card.id === 'string' ? card.id.trim() : '';
-      if (!id) continue;
+    for (const rawCard of Array.isArray(doc.asset_cards) ? doc.asset_cards : []) {
+      const card = asRecord(rawCard) as (Partial<AssetCard> & Record<string, unknown>) | undefined;
+      const id = card ? trimmedStr(card.id) : '';
+      if (!card || !id) continue;
       if (
         isAdultOnlyAssetCard(card as AssetCard, cardSchemaSpec) ||
         isRestrictedJsonRecord(card, ADULT_RESTRICTED_OPTS) ||
@@ -147,136 +206,186 @@ export function collectProjectAdultIsolationScope(
       }
     }
 
-    const episodes = Array.isArray(doc.episode_outlines) ? doc.episode_outlines : [];
-    for (const rawEp of episodes) {
-      if (!rawEp || typeof rawEp !== 'object') continue;
-      const ep = rawEp as Record<string, unknown>;
-      const id = typeof ep.id === 'string' ? ep.id.trim() : '';
-      if (!id) continue;
-      if (valueContainsAdultSignal(ep, adultCustomCategoryIds)) {
-        adultEpisodeIds.add(id);
+    const episodeIndexById = new Map<string, number>();
+    for (const rawEp of Array.isArray(doc.episode_outlines) ? doc.episode_outlines : []) {
+      const ep = asRecord(rawEp);
+      const id = ep ? trimmedStr(ep.id) : '';
+      if (!ep || !id) continue;
+      if (typeof ep.index === 'number' && Number.isInteger(ep.index) && ep.index >= 0) {
+        episodeIndexById.set(id, ep.index);
       }
+      if (valueContainsAdultSignal(ep, adultCustomCategoryIds)) adultEpisodeIds.add(id);
     }
 
-    const novel =
-      doc.novel && typeof doc.novel === 'object'
-        ? (doc.novel as Record<string, unknown>)
-        : undefined;
-    const chapters = Array.isArray(novel?.chapters) ? novel.chapters : [];
-    for (const rawCh of chapters) {
-      if (!rawCh || typeof rawCh !== 'object') continue;
-      const ch = rawCh as Record<string, unknown>;
-      const chId = typeof ch.id === 'string' ? ch.id.trim() : '';
-      const epRefs = Array.isArray(ch.episodeRefs)
-        ? ch.episodeRefs.filter((r): r is string => typeof r === 'string')
-        : [];
+    const novel = asRecord(doc.novel);
+    const adultEpisodeIndices = new Set<number>();
+    for (const rawCh of Array.isArray(novel?.chapters) ? novel.chapters : []) {
+      const ch = asRecord(rawCh);
+      if (!ch) continue;
+      const chId = trimmedStr(ch.id);
+      const epRefs = collectStrings(ch.episodeRefs);
       const isChAdult =
         (chId && adultChapterIds.has(chId)) || valueContainsAdultSignal(ch, adultCustomCategoryIds);
       if (isChAdult) {
         if (chId) adultChapterIds.add(chId);
+        if (typeof ch.index === 'number' && Number.isInteger(ch.index) && ch.index >= 0) {
+          adultEpisodeIndices.add(ch.index);
+        }
         for (const epId of epRefs) adultEpisodeIds.add(epId);
       } else if (chId && epRefs.some((epId) => adultEpisodeIds.has(epId))) {
         adultChapterIds.add(chId);
       }
     }
+    for (const [epId, idx] of episodeIndexById) {
+      if (adultEpisodeIds.has(epId)) adultEpisodeIndices.add(idx);
+    }
 
-    const sceneGraph =
-      doc.scene_graph && typeof doc.scene_graph === 'object'
-        ? (doc.scene_graph as Record<string, unknown>)
-        : undefined;
-    const nodes = Array.isArray(sceneGraph?.nodes) ? sceneGraph.nodes : [];
-    for (const rawNode of nodes) {
-      if (!rawNode || typeof rawNode !== 'object') continue;
-      const node = rawNode as Record<string, unknown>;
-      const id = typeof node.id === 'string' ? node.id.trim() : '';
-      if (!id) continue;
-      const epId = typeof node.episodeId === 'string' ? node.episodeId.trim() : '';
-      const charIds = Array.isArray(node.characterIds)
-        ? node.characterIds.filter((c): c is string => typeof c === 'string')
+    const sceneGraph = asRecord(doc.scene_graph);
+    for (const rawNode of Array.isArray(sceneGraph?.nodes) ? sceneGraph.nodes : []) {
+      const node = asRecord(rawNode);
+      const id = node ? trimmedStr(node.id) : '';
+      if (!node || !id) continue;
+      const cardRefs = collectStrings(
+        node.assetRefs,
+        node.characterIds,
+        node.location_refs,
+        node.locationIds,
+      );
+      const pl = asRecord(node.placement);
+      const po = asRecord(node.presentationOrder);
+      const spans = Array.isArray(node.presentationSpans)
+        ? node.presentationSpans.flatMap((sp) => {
+            const sr = asRecord(sp);
+            return sr ? [sr.episodeId, sr.chapterId] : [sp];
+          })
         : [];
+      const epRefs = collectStrings(
+        node.episodeId,
+        spans,
+        pl?.episodeId,
+        pl?.episodeIds,
+        pl?.chapterId,
+        pl?.chapterIds,
+      );
       if (
-        (epId && adultEpisodeIds.has(epId)) ||
-        charIds.some((c) => adultCardIds.has(c)) ||
+        (typeof po?.chapter === 'number' && adultEpisodeIndices.has(po.chapter)) ||
+        epRefs.some((ep) => adultEpisodeIds.has(ep) || adultChapterIds.has(ep)) ||
+        cardRefs.some((c) => adultCardIds.has(c)) ||
         valueContainsAdultSignal(node, adultCustomCategoryIds)
       ) {
         adultSceneIds.add(id);
       }
     }
 
-    const promiseReg =
-      doc.promise_registry && typeof doc.promise_registry === 'object'
-        ? (doc.promise_registry as Record<string, unknown>)
-        : undefined;
-    const promises = Array.isArray(promiseReg?.promises) ? promiseReg.promises : [];
-    const beats = Array.isArray(promiseReg?.beats) ? promiseReg.beats : [];
-    for (const rawP of promises) {
-      if (!rawP || typeof rawP !== 'object') continue;
-      const p = rawP as Record<string, unknown>;
-      const id = typeof p.id === 'string' ? p.id.trim() : '';
-      if (!id) continue;
-      if (valueContainsAdultSignal(p, adultCustomCategoryIds)) {
+    const promiseReg = asRecord(doc.promise_registry);
+    const childEntries: Array<{ item: Record<string, unknown>; fallbackPromiseId?: string }> = [];
+    for (const rawP of Array.isArray(promiseReg?.promises) ? promiseReg.promises : []) {
+      const p = asRecord(rawP);
+      const id = p ? trimmedStr(p.id) : '';
+      if (!p || !id) continue;
+      const pCardRefs = collectStrings(p.related_asset_ids, p.assetRefs, p.characterIds);
+      const pEpRefs = collectStrings(
+        p.deadlineEpisodeId,
+        p.resolvedChapter,
+        p.episodeId,
+        p.sourceRefs,
+      );
+      if (
+        hasAdultPromiseRecordSignal(p, adultCustomCategoryIds) ||
+        pCardRefs.some((c) => adultCardIds.has(c)) ||
+        pEpRefs.some((ep) => adultEpisodeIds.has(ep) || adultChapterIds.has(ep))
+      ) {
         adultPromiseIds.add(id);
       }
-    }
-    for (const rawBeat of beats) {
-      if (!rawBeat || typeof rawBeat !== 'object') continue;
-      const beat = rawBeat as Record<string, unknown>;
-      const pId = typeof beat.promiseId === 'string' ? beat.promiseId.trim() : '';
-      const epId = typeof beat.episodeId === 'string' ? beat.episodeId.trim() : '';
-      const sceneRef = typeof beat.sceneRef === 'string' ? beat.sceneRef.trim() : '';
-      if (
-        pId &&
-        ((epId && adultEpisodeIds.has(epId)) ||
-          (sceneRef && adultSceneIds.has(sceneRef)) ||
-          valueContainsAdultSignal(beat, adultCustomCategoryIds))
-      ) {
-        adultPromiseIds.add(pId);
-      }
-    }
-
-    const outline =
-      doc.outline_v2 && typeof doc.outline_v2 === 'object'
-        ? (doc.outline_v2 as Record<string, unknown>)
-        : undefined;
-    const phases = Array.isArray(outline?.phases) ? outline.phases : [];
-    for (const rawPhase of phases) {
-      if (!rawPhase || typeof rawPhase !== 'object') continue;
-      const phase = rawPhase as Record<string, unknown>;
-      const id = typeof phase.id === 'string' ? phase.id.trim() : '';
-      const { story_units: rawUnits, ...phaseOwnFields } = phase;
-      if (id && valueContainsAdultSignal(phaseOwnFields, adultCustomCategoryIds)) {
-        adultPhaseIds.add(id);
-      }
-      if (Array.isArray(rawUnits)) {
-        for (const rawUnit of rawUnits) {
-          if (!rawUnit || typeof rawUnit !== 'object') continue;
-          const unit = rawUnit as Record<string, unknown>;
-          const uid = typeof unit.id === 'string' ? unit.id.trim() : '';
-          if (uid && valueContainsAdultSignal(unit, adultCustomCategoryIds)) {
-            adultPhaseIds.add(uid);
-          }
+      if (Array.isArray(p.milestones)) {
+        for (const rawMs of p.milestones) {
+          const ms = asRecord(rawMs);
+          if (ms) childEntries.push({ item: ms, fallbackPromiseId: id });
         }
       }
     }
-    const topUnits = Array.isArray(outline?.story_units) ? outline.story_units : [];
-    for (const rawUnit of topUnits) {
-      if (!rawUnit || typeof rawUnit !== 'object') continue;
-      const unit = rawUnit as Record<string, unknown>;
-      const uid = typeof unit.id === 'string' ? unit.id.trim() : '';
-      if (uid && valueContainsAdultSignal(unit, adultCustomCategoryIds)) {
-        adultPhaseIds.add(uid);
+    for (const key of ['beats', 'arrangements', 'occurrences', 'milestones'] as const) {
+      for (const rawItem of Array.isArray(promiseReg?.[key])
+        ? (promiseReg[key] as unknown[])
+        : []) {
+        const item = asRecord(rawItem);
+        if (item) childEntries.push({ item });
       }
     }
-
-    const decisions = Array.isArray(novel?.story_decisions) ? novel.story_decisions : [];
-    for (const rawDec of decisions) {
-      if (!rawDec || typeof rawDec !== 'object') continue;
-      const dec = rawDec as Record<string, unknown>;
-      const id = typeof dec.id === 'string' ? dec.id.trim() : '';
-      if (!id) continue;
-      if (valueContainsAdultSignal(dec, adultCustomCategoryIds)) {
-        adultDecisionIds.add(id);
+    const childIdsByPromiseId = new Map<string, string[]>();
+    for (const { item, fallbackPromiseId } of childEntries) {
+      const itemId = trimmedStr(item.id);
+      const parentIds = Array.from(new Set(collectStrings(item.promiseId, fallbackPromiseId)));
+      for (const pid of parentIds) {
+        if (!itemId) continue;
+        const list = childIdsByPromiseId.get(pid) ?? [];
+        list.push(itemId);
+        childIdsByPromiseId.set(pid, list);
       }
+      const gr = asRecord(item.groundingRef);
+      const pl = asRecord(item.placement);
+      const epRefs = collectStrings(
+        item.episodeId,
+        item.chapterId,
+        item.sourceRef,
+        item.sourceRefs,
+        gr?.episodeId,
+        gr?.chapterId,
+        gr?.sourceRef,
+        asRecord(gr?.sourceRef)?.sourceId,
+        pl?.episodeId,
+        pl?.episodeIds,
+        pl?.chapterId,
+        pl?.chapterIds,
+      );
+      const sceneRefs = collectStrings(item.sceneRef, item.sceneId, item.sceneIds);
+      const cardRefs = collectStrings(
+        item.assetRefs,
+        item.characterIds,
+        item.related_asset_ids,
+        item.location_refs,
+        item.locationIds,
+      );
+      if (
+        (typeof item.chapterIndex === 'number' && adultEpisodeIndices.has(item.chapterIndex)) ||
+        epRefs.some((ep) => adultEpisodeIds.has(ep) || adultChapterIds.has(ep)) ||
+        sceneRefs.some((sc) => adultSceneIds.has(sc)) ||
+        cardRefs.some((c) => adultCardIds.has(c)) ||
+        hasAdultPromiseRecordSignal(item, adultCustomCategoryIds)
+      ) {
+        for (const pid of parentIds) adultPromiseIds.add(pid);
+        if (itemId) adultPromiseIds.add(itemId);
+      }
+    }
+    for (const [pId, childIds] of childIdsByPromiseId) {
+      if (adultPromiseIds.has(pId)) for (const cid of childIds) adultPromiseIds.add(cid);
+    }
+
+    const outline = asRecord(doc.outline_v2);
+    const scanUnits = (units: unknown) => {
+      for (const rawUnit of Array.isArray(units) ? units : []) {
+        const unit = asRecord(rawUnit);
+        const uid = unit ? trimmedStr(unit.id) : '';
+        if (uid && unit && valueContainsAdultSignal(unit, adultCustomCategoryIds))
+          adultPhaseIds.add(uid);
+      }
+    };
+    for (const rawPhase of Array.isArray(outline?.phases) ? outline.phases : []) {
+      const phase = asRecord(rawPhase);
+      if (!phase) continue;
+      const { story_units: rawUnits, ...phaseOwnFields } = phase;
+      const id = trimmedStr(phase.id);
+      if (id && valueContainsAdultSignal(phaseOwnFields, adultCustomCategoryIds))
+        adultPhaseIds.add(id);
+      scanUnits(rawUnits);
+    }
+    scanUnits(outline?.story_units);
+
+    for (const rawDec of Array.isArray(novel?.story_decisions) ? novel.story_decisions : []) {
+      const dec = asRecord(rawDec);
+      const id = dec ? trimmedStr(dec.id) : '';
+      if (id && dec && valueContainsAdultSignal(dec, adultCustomCategoryIds))
+        adultDecisionIds.add(id);
     }
   }
 
@@ -289,7 +398,6 @@ export function collectProjectAdultIsolationScope(
     ...adultPhaseIds,
     ...adultDecisionIds,
   ]);
-
   return {
     adultCustomCategoryIds,
     adultCardIds,
@@ -303,21 +411,30 @@ export function collectProjectAdultIsolationScope(
   };
 }
 
+function hasAdultPromiseMetaInValue(value: unknown, depth = 0): boolean {
+  if (depth > 10 || value === null || value === undefined) return false;
+  if (typeof value === 'string') return hasAdultPromiseMetaComment(value);
+  if (Array.isArray(value)) return value.some((v) => hasAdultPromiseMetaInValue(v, depth + 1));
+  if (typeof value === 'object') {
+    const rec = value as Record<string, unknown>;
+    return (
+      isAdultRatingScopeField(rec) ||
+      Object.values(rec).some((v) => hasAdultPromiseMetaInValue(v, depth + 1))
+    );
+  }
+  return false;
+}
+
 function collectReferencedStrings(value: unknown, out: Set<string>, depth = 0): void {
   if (depth > 10 || value === null || value === undefined) return;
   if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (trimmed) out.add(trimmed);
-    return;
-  }
-  if (Array.isArray(value)) {
+    const s = value.trim();
+    if (s) out.add(s);
+  } else if (Array.isArray(value)) {
     for (const item of value) collectReferencedStrings(item, out, depth + 1);
-    return;
-  }
-  if (typeof value === 'object') {
-    for (const v of Object.values(value as Record<string, unknown>)) {
+  } else if (typeof value === 'object') {
+    for (const v of Object.values(value as Record<string, unknown>))
       collectReferencedStrings(v, out, depth + 1);
-    }
   }
 }
 
@@ -329,14 +446,7 @@ export interface CreativeFieldWriteGuardResult {
   readonly message?: string;
 }
 
-/**
- * Fail-Closed dual-track write guard for all creative fields and structured domain payloads.
- * - When `allowAdult === true`: passes through.
- * - When `allowAdult === false`:
- *   1. Rejects any payload containing adult-only markers, R18 tags/text, or adult customCategory;
- *   2. Rejects any explicit target ID or referenced ID matching hidden adult cards/episodes/chapters/scenes/promises/phases/decisions
- *      with a generic non-oracle error message (never echoes hidden adult names).
- */
+/** Fail-Closed dual-track write guard: passes when allowAdult; rejects adult signals/hidden refs otherwise. */
 export function checkCreativeFieldWriteAllowedForTrack(input: {
   projectDir: string;
   doc: Record<string, unknown> | null | undefined;
@@ -352,50 +462,32 @@ export function checkCreativeFieldWriteAllowedForTrack(input: {
       ? input.allowAdultOverride
       : resolveCreativeFieldAllowAdult(input.projectDir, input.readContext);
   const scope = collectProjectAdultIsolationScope(input.projectDir, input.doc);
-  if (allowAdult) {
-    return { allowed: true, allowAdult: true, scope };
-  }
+  if (allowAdult) return { allowed: true, allowAdult: true, scope };
 
-  if (valueContainsAdultSignal(input.payload, scope.adultCustomCategoryIds)) {
-    return {
-      allowed: false,
-      allowAdult: false,
-      scope,
-      reason: 'dual-track-isolated',
-      message: `${input.fieldLabel ?? '设定写入'}被双轨安全策略拒绝：当前处于全龄/公开轨，禁止写入成人向/R18受限标记或内容。`,
-    };
-  }
+  const reject = (detail: string): CreativeFieldWriteGuardResult => ({
+    allowed: false,
+    allowAdult: false,
+    scope,
+    reason: 'dual-track-isolated',
+    message: `${input.fieldLabel ?? '设定写入'}被双轨安全策略拒绝：${detail}`,
+  });
 
-  if (input.targetIds) {
-    for (const rawId of input.targetIds) {
-      const id = typeof rawId === 'string' ? rawId.trim() : '';
-      if (id && scope.allHiddenIds.has(id)) {
-        return {
-          allowed: false,
-          allowAdult: false,
-          scope,
-          reason: 'dual-track-isolated',
-          message: `${input.fieldLabel ?? '设定写入'}被双轨安全策略拒绝：目标条目不在当前全龄/公开轨可见范围内。`,
-        };
-      }
-    }
+  if (
+    valueContainsAdultSignal(input.payload, scope.adultCustomCategoryIds) ||
+    hasAdultPromiseMetaInValue(input.payload)
+  ) {
+    return reject('当前处于全龄/公开轨，禁止写入成人向/R18受限标记或内容。');
   }
-
+  for (const rawId of input.targetIds ?? []) {
+    const id = trimmedStr(rawId);
+    if (id && scope.allHiddenIds.has(id)) return reject('目标条目不在当前全龄/公开轨可见范围内。');
+  }
   if (input.checkPayloadReferencedIds !== false && scope.allHiddenIds.size > 0) {
     const refs = new Set<string>();
     collectReferencedStrings(input.payload, refs);
     for (const ref of refs) {
-      if (scope.allHiddenIds.has(ref)) {
-        return {
-          allowed: false,
-          allowAdult: false,
-          scope,
-          reason: 'dual-track-isolated',
-          message: `${input.fieldLabel ?? '设定写入'}被双轨安全策略拒绝：包含当前全龄/公开轨不可见的受限目标引用。`,
-        };
-      }
+      if (scope.allHiddenIds.has(ref)) return reject('包含当前全龄/公开轨不可见的受限目标引用。');
     }
   }
-
   return { allowed: true, allowAdult: false, scope };
 }

@@ -78,13 +78,7 @@ export function buildMergeConflictId(
   entityId?: string,
   fieldPath?: string,
 ): string {
-  return [
-    'conflict',
-    filePath,
-    domain,
-    ...(entityId ? [entityId] : []),
-    ...(fieldPath ? [fieldPath] : []),
-  ].join('::');
+  return ['conflict', filePath, domain, entityId, fieldPath].filter(Boolean).join('::');
 }
 
 const SHARD_DEFAULT_DOMAIN: Readonly<Record<CanonShardName, string>> = {
@@ -160,13 +154,18 @@ const KNOWN_ID_ARRAY_PATHS = new Set([
   'episode_outlines',
   'promise_registry',
   'promise_registry.promises',
+  'promise_registry.beats',
+  'promise_registry.arrangements',
+  'promise_registry.occurrences',
+  'info_release_map.entries',
   'story_decisions',
   'arc_ledger',
   'arc_registry',
-  'arc_registry.arcs',
+  'arc_registry.beats',
   'growth_curve',
   'scene_graph.nodes',
   'scene_graph.edges',
+  'scene_graph.lines',
   'outline_v2.phases',
   'outline_v2.story_units',
   'outline.phases',
@@ -185,16 +184,10 @@ function extractEntityId(item: unknown, pathKey: string): string | null {
     const v = item[key];
     if (typeof v === 'string' && v.trim().length > 0) return v.trim();
   }
-  if (pathKey.endsWith('.edges') && typeof item.from === 'string' && typeof item.to === 'string') {
+  if (pathKey.endsWith('.edges') && typeof item.from === 'string' && typeof item.to === 'string')
     return `${item.from}->${item.to}`;
-  }
-  if (
-    pathKey.endsWith('.major_turning_points') &&
-    typeof item.label === 'string' &&
-    item.label.trim()
-  ) {
-    return item.label.trim();
-  }
+  if (pathKey.endsWith('.major_turning_points') && typeof item.label === 'string')
+    return item.label.trim() || null;
   return null;
 }
 
@@ -208,13 +201,10 @@ function isIdKeyedArray(
   if (arrays.length === 0) return false;
   const nonEmpty = arrays.filter((a) => a.length > 0);
   if (nonEmpty.length === 0) return KNOWN_ID_ARRAY_PATHS.has(pathKey);
-  if (KNOWN_ID_ARRAY_PATHS.has(pathKey)) {
+  if (KNOWN_ID_ARRAY_PATHS.has(pathKey))
     return nonEmpty.every((arr) => arr.every((item) => extractEntityId(item, pathKey) !== null));
-  }
   return nonEmpty.every((arr) =>
-    arr.every(
-      (item) => isPlainObject(item) && typeof item.id === 'string' && item.id.trim().length > 0,
-    ),
+    arr.every((it) => isPlainObject(it) && typeof it.id === 'string' && it.id.trim().length > 0),
   );
 }
 
@@ -250,6 +240,7 @@ function isEntityLockedInMain(entity: unknown): boolean {
   if (!isPlainObject(entity)) return false;
   return (
     entity.locked === true ||
+    entity.lockedByAuthor === true ||
     entity.lockLevel === 'full_card' ||
     entity.lockLevel === 'core_identity' ||
     (Array.isArray(entity.locks) && entity.locks.length > 0)
@@ -279,10 +270,11 @@ function recordStat(
   entityId?: string,
 ): void {
   let stat = ctx.domainStats.get(domain);
-  if (!stat) {
-    stat = { added: 0, modified: 0, deleted: 0, entityIds: new Set() };
-    ctx.domainStats.set(domain, stat);
-  }
+  if (!stat)
+    ctx.domainStats.set(
+      domain,
+      (stat = { added: 0, modified: 0, deleted: 0, entityIds: new Set() }),
+    );
   stat[kind] += 1;
   if (entityId) stat.entityIds.add(entityId);
 }
@@ -356,7 +348,9 @@ function mergeNodeThreeWay(
 ): unknown {
   if (deepEqual(baseVal, branchVal) || deepEqual(mainVal, branchVal)) return cloneDeep(mainVal);
   const locked =
-    inheritedLocked || isLockedInFieldMetadata(ctx.mainFieldMetadata, domain, entityId, fieldPath);
+    inheritedLocked ||
+    isLockedInFieldMetadata(ctx.mainFieldMetadata, domain, entityId, fieldPath) ||
+    isEntityLockedInMain(mainVal);
   const mainChanged = !deepEqual(baseVal, mainVal);
   // Always descend into ID-keyed arrays & plain objects BEFORE `!mainChanged` fast-forward so nested locks are NEVER bypassed.
   if (isIdKeyedArray(pathKey, baseVal, mainVal, branchVal))
@@ -471,6 +465,7 @@ function mergeObjectThreeWay(
   inheritedLocked = false,
 ): Record<string, unknown> {
   const [b, m, br] = [baseObj ?? {}, mainObj ?? {}, branchObj ?? {}];
+  const ltLocked = isPlainObject(m.literaryTime) && m.literaryTime.lockedByAuthor === true;
   const out: Record<string, unknown> = {};
   for (const key of new Set([...Object.keys(m), ...Object.keys(br), ...Object.keys(b)])) {
     if (
@@ -496,7 +491,8 @@ function mergeObjectThreeWay(
       br[key],
       entityId,
       parentFieldPath ? `${parentFieldPath}.${key}` : key,
-      inheritedLocked,
+      inheritedLocked ||
+        (ltLocked && (key === 'storyTime' || key === 'storyTimeLabel' || key === 'timePlanRef')),
     );
     if (val !== undefined) out[key] = val;
   }

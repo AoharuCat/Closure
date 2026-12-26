@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { literaryTimeSpecSchema } from '../literaryTime';
 import {
   sceneNarrativeTimeSchema,
   sceneTimePlanRefSchema,
@@ -43,6 +44,18 @@ export const presentationSpanSchema = z.object({
   episodeId: z.string().min(1), // refs episode_outlines[].id
   pos: z.number().int().nonnegative(),
 });
+
+/** Single-source additive chapter placement (replaces scattered episodeId/presentationSpans/999_999 sentinel). */
+export const scenePlacementSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('unscheduled') }),
+  z.object({
+    status: z.literal('scheduled'),
+    episodeIds: z.array(z.string().min(1)),
+    orderInChapter: z.number().int().nonnegative().optional(),
+    span: z.enum(['single', 'multi']).optional(),
+  }),
+]);
+export type ScenePlacement = z.infer<typeof scenePlacementSchema>;
 
 export const sceneNodeSchema = z.object({
   id: z.string().min(1),
@@ -93,6 +106,10 @@ export const sceneNodeSchema = z.object({
   // 场级空间转场模式（含 freeform_override / montage_skip / hard_cut / flashback）与显式地点引用（100% additive optional）
   spatialTransition: spatialTransitionSchema.optional(),
   location_refs: z.array(z.string().min(1)).optional(),
+  // 单源章-场排期、地点引用与三阶文学时序（100% additive optional，零破坏既有调用方）
+  placement: scenePlacementSchema.optional(),
+  locationIds: z.array(z.string().min(1)).optional(),
+  literaryTime: literaryTimeSpecSchema.optional(),
   // L4 场次编剧执行蓝图（自动继承至 .strict() structuralNodeSchema 与 scene_graph_update）
   craftBlueprint: sceneCraftBlueprintSchema.optional(),
 });

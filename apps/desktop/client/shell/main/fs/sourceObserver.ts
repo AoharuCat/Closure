@@ -1,36 +1,8 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 /**
- * task2 source lifecycle（S3，2026-10-21）：统一来源观察/对账服务（sole observer service）。
- *
- * 冻结语义见 shared-contracts contracts/source-lifecycle.ts（F1–F3）与任务
- * research/parallel-readiness-20261020/contract-freeze.md。本模块是 SourceLifecycleReadPort /
- * SourceObserverPort 的 shell 实现：
- *
- *   - **observeSource = 纯活读**（内容+清单哈希，非仅 mtime），不落库、不持锁——资格探测高频复用
- *     不灌日志；持久化只经 reportSourceObservation（显式渠道 intake）与 reconcileProjectSources
- *     （重开对账全量走查）。live 探测观察统一记 channel 'reopen-reconcile'（冻结枚举的「对账」
- *     语义；不改冻结枚举）。
- *   - **所有变更渠道收敛同一 intake**：managed-save（projectMetaIpc）、tool-write（chapterHandlers
- *     等工具写面）、external-change（projectWatcher 钩子——best-effort 输入，不是保证每个事件到达，
- *     依赖重开对账兜底）、reopen-reconcile、delete（S7 删除补偿接）、其余渠道（import/git-restore/
- *     rename/reorder）由持有对应写面的调用方报告。
- *   - **身份闸**：project 车道观察先验证 registration（getProject）+ project.yaml meta.id（workId）
- *     与 caller 身份配对一致，不一致 = identity-mismatch 类型化失败，绝不按路径猜归属（F1）。
- *   - **research-source 域已接线（task2 S5，2026-10-21）**：detached 只读 version-refs 活读
- *     （researchSourceBridge——activity 域内最新 r<counter>-<sha8>，sourceId 编码
- *     `${activityId}/${sourceKey}`；research 核心对 task2 仍只读，不取 OwnerFence 租约）。
- *   - **S4 生成账已接线（world-generation 域）**：observeSourceLive 活读最新 **published** 代
- *     （失败/拒绝尝试是 attempt history，经 qualifyDerived 行账呈现，不充当当前事实），
- *     qualifyDerived 按成功代 + basis 依赖闭包判 current/stale('generation-superseded'/
- *     'dependency-not-current'/'dependency-unverified')；无证明闭包（basis 缺席/不可读/空）
- *     → unverified，不 vacuous current。
- *   - **S5 章摘要生成账已接线（chapter-summary 域）**：closure_chapter_summary generation/
- *     basis_json 列（materializeChapterSummaryCore 发布时锚定 project-document + world-
- *     projection 闭包）；observeSourceLive 活读 `${generation}:materialized`（legacy 行如实报
- *     `legacy:unproved`），qualifyDerived 与 world-generation 共用 basis 闭包回放器。
- *
- * 红线（contract 冻结）：引用不授写权；revision 仅同族等值比较；资格 ≠ 内容相等（同字节 stale
- * 合法）；失败/未知生产不折叠成 current 或空。
+ * Unified source observation & reconciliation service (SourceLifecycleReadPort / SourceObserverPort).
+ * Pure live reads (content+manifest hash, lock-free) + intake persistence via reportSourceObservation
+ * & reconcileProjectSources; strict project identity gate; derived basis replay qualification.
  */
 import { setImmediate as yieldToCaller } from 'node:timers/promises';
 import { createHash, randomUUID } from 'node:crypto';
@@ -112,6 +84,12 @@ import { readWorldSourceProjection } from '../db/worldStateRepository';
 import { observeResearchSourceRevision } from '@closure/storage-engine/fs/researchSourceBridge';
 import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { reconcileSdkNwmObservation } from '@closure/storage-engine/graphRag/generationRepository';
+import {
+  CANON_DIR_NAME,
+  CANON_SHARD_NAMES,
+  resolveCanonShardPath,
+  type CanonShardName,
+} from '@closure/storage-engine/sync/projectCanonShards';
 import { readCachedRawProjectYamlWithSha } from '../sync';
 
 const CHAPTERS_DIR = 'chapters';
@@ -166,47 +144,27 @@ type ResolveResult =
       message: string;
     };
 
+type ObserverFileIdentity = Pick<BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs'>;
+type ObserverShardStats = Partial<Record<CanonShardName, ObserverFileIdentity>>;
+interface VerifiedObserverProjectStat {
+  readonly dirStat: BigIntStats;
+  readonly fileStat: BigIntStats;
+  readonly canonDirStat: BigIntStats | null;
+  readonly shardStats: ObserverShardStats;
+}
 interface ObserverRawYamlCacheEntry {
-  readonly dirDev: bigint;
-  readonly dirIno: bigint;
-  readonly dev: bigint;
-  readonly ino: bigint;
-  readonly size: bigint;
-  readonly mtimeNs: bigint;
-  readonly ctimeNs: bigint;
+  readonly verified: VerifiedObserverProjectStat;
   readonly sha256: string;
   readonly doc: Record<string, unknown>;
 }
 
 const OBSERVER_RAW_YAML_CACHE_MAX = 16;
-/**
- * Racy-Write guard window (100ms covers Windows NTFS ~15.6ms file clock ticks).
- * Enforced on CACHE WRITE: hot files modified within this window are NEVER stored
- * in stat-only caches so a same-tick, same-length overwrite cannot poison the cache.
- */
 const OBSERVER_RACY_WRITE_GUARD_MS = 100;
 const observerRawYamlCache = new Map<string, ObserverRawYamlCacheEntry>();
+const observerRawYamlCacheKey = (projectPath: string): string =>
+  foldPathForDenyOrKey(path.resolve(projectPath));
 
-function observerRawYamlCacheKey(projectPath: string): string {
-  return foldPathForDenyOrKey(path.resolve(projectPath));
-}
-
-function sameObserverFileStat(
-  a: {
-    readonly dev: bigint;
-    readonly ino: bigint;
-    readonly size: bigint;
-    readonly mtimeNs: bigint;
-    readonly ctimeNs: bigint;
-  },
-  b: {
-    readonly dev: bigint;
-    readonly ino: bigint;
-    readonly size: bigint;
-    readonly mtimeNs: bigint;
-    readonly ctimeNs: bigint;
-  },
-): boolean {
+function sameObserverFileStat(a: ObserverFileIdentity, b: ObserverFileIdentity): boolean {
   return (
     a.dev === b.dev &&
     a.ino === b.ino &&
@@ -216,102 +174,50 @@ function sameObserverFileStat(
   );
 }
 
+function sameVerifiedObserverStat(
+  a: VerifiedObserverProjectStat,
+  b: VerifiedObserverProjectStat,
+): boolean {
+  return (
+    a.dirStat.dev === b.dirStat.dev &&
+    a.dirStat.ino === b.dirStat.ino &&
+    sameObserverFileStat(a.fileStat, b.fileStat) &&
+    a.canonDirStat?.dev === b.canonDirStat?.dev &&
+    a.canonDirStat?.ino === b.canonDirStat?.ino &&
+    CANON_SHARD_NAMES.every((n) =>
+      a.shardStats[n] && b.shardStats[n]
+        ? sameObserverFileStat(a.shardStats[n]!, b.shardStats[n]!)
+        : a.shardStats[n] === b.shardStats[n],
+    )
+  );
+}
+
+function isVerifiedObserverStatRacy(v: VerifiedObserverProjectStat, nowMs = Date.now()): boolean {
+  const isHot = (s: ObserverFileIdentity) =>
+    nowMs - Number(s.mtimeNs / 1_000_000n) <= OBSERVER_RACY_WRITE_GUARD_MS;
+  return (
+    isHot(v.fileStat) ||
+    CANON_SHARD_NAMES.some((n) => Boolean(v.shardStats[n] && isHot(v.shardStats[n]!)))
+  );
+}
+
 function deepFreezeRecord<T>(root: T): T {
   if (root === null || typeof root !== 'object') return root;
   const stack: unknown[] = [root];
   while (stack.length > 0) {
-    const current = stack.pop();
-    if (current === null || typeof current !== 'object' || Object.isFrozen(current)) continue;
-    Object.freeze(current);
-    const values = Array.isArray(current)
-      ? current
-      : Object.values(current as Record<string, unknown>);
-    for (let i = 0; i < values.length; i += 1) {
-      const child = values[i];
-      if (child !== null && typeof child === 'object' && !Object.isFrozen(child)) {
-        stack.push(child);
-      }
+    const cur = stack.pop();
+    if (cur === null || typeof cur !== 'object' || Object.isFrozen(cur)) continue;
+    Object.freeze(cur);
+    for (const child of Array.isArray(cur) ? cur : Object.values(cur as Record<string, unknown>)) {
+      if (child !== null && typeof child === 'object' && !Object.isFrozen(child)) stack.push(child);
     }
   }
   return root;
 }
 
-function verifyProjectYamlStatForCache(
-  projectPath: string,
-): { readonly dirStat: BigIntStats; readonly fileStat: BigIntStats } | null {
+function verifyProjectYamlStatForCache(projectPath: string): VerifiedObserverProjectStat | null {
   const filePath = path.join(projectPath, 'project.yaml');
   try {
-    assertWithinProject(projectPath, filePath);
-    const dirStat = lstatSync(projectPath, { bigint: true });
-    const fileStat = lstatSync(filePath, { bigint: true });
-    if (
-      !dirStat.isSymbolicLink() &&
-      dirStat.isDirectory() &&
-      dirStat.ino !== 0n &&
-      !fileStat.isSymbolicLink() &&
-      fileStat.isFile() &&
-      fileStat.nlink === 1n &&
-      fileStat.ino !== 0n
-    ) {
-      return { dirStat, fileStat };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function readObserverCachedProjectYaml(
-  projectPath: string,
-  verified: { readonly dirStat: BigIntStats; readonly fileStat: BigIntStats },
-): { doc: Record<string, unknown>; sha256: string } | null {
-  const key = observerRawYamlCacheKey(projectPath);
-  const cached = observerRawYamlCache.get(key);
-  if (!cached) return null;
-  if (cached.dirIno === 0n || cached.ino === 0n) {
-    observerRawYamlCache.delete(key);
-    return null;
-  }
-  const { dirStat, fileStat } = verified;
-  if (
-    dirStat.dev !== cached.dirDev ||
-    dirStat.ino !== cached.dirIno ||
-    !sameObserverFileStat(fileStat, cached) ||
-    Date.now() - Number(fileStat.mtimeNs / 1_000_000n) <= OBSERVER_RACY_WRITE_GUARD_MS
-  ) {
-    observerRawYamlCache.delete(key);
-    return null;
-  }
-  observerRawYamlCache.delete(key);
-  observerRawYamlCache.set(key, cached);
-  // `cached.doc` is deep-frozen on cache write so callers cannot mutate shared state.
-  return { doc: cached.doc, sha256: cached.sha256 };
-}
-
-function writeObserverCachedProjectYaml(
-  projectPath: string,
-  doc: Record<string, unknown>,
-  sha256: string,
-  fingerprint: {
-    readonly dev: string;
-    readonly ino: string;
-    readonly size: string;
-    readonly mtimeNs: string;
-    readonly ctimeNs: string;
-  } | null,
-): void {
-  if (!fingerprint) return;
-  const filePath = path.join(projectPath, 'project.yaml');
-  try {
-    const dev = BigInt(fingerprint.dev);
-    const ino = BigInt(fingerprint.ino);
-    const size = BigInt(fingerprint.size);
-    const mtimeNs = BigInt(fingerprint.mtimeNs);
-    const ctimeNs = BigInt(fingerprint.ctimeNs);
-    // Reject unreliable zero inodes (FAT32/exFAT/SMB) and hot files inside the racy-write window.
-    if (ino === 0n) return;
-    if (Date.now() - Number(mtimeNs / 1_000_000n) <= OBSERVER_RACY_WRITE_GUARD_MS) return;
-
     assertWithinProject(projectPath, filePath);
     const dirStat = lstatSync(projectPath, { bigint: true });
     const fileStat = lstatSync(filePath, { bigint: true });
@@ -322,7 +228,95 @@ function writeObserverCachedProjectYaml(
       fileStat.isSymbolicLink() ||
       !fileStat.isFile() ||
       fileStat.nlink !== 1n ||
-      !sameObserverFileStat(fileStat, { dev, ino, size, mtimeNs, ctimeNs })
+      fileStat.ino === 0n
+    ) {
+      return null;
+    }
+    const canonDir = path.join(projectPath, CANON_DIR_NAME);
+    let canonDirStat: BigIntStats | null = null;
+    const shardStats: ObserverShardStats = {};
+    try {
+      assertWithinProject(projectPath, canonDir);
+      // sync-fs-allow: sync-observer-stat-cache
+      const cd = lstatSync(canonDir, { bigint: true });
+      if (cd.isSymbolicLink() || !cd.isDirectory() || cd.ino === 0n) return null;
+      canonDirStat = cd;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') return null;
+    }
+    if (canonDirStat !== null) {
+      for (const shardName of CANON_SHARD_NAMES) {
+        const shardPath = resolveCanonShardPath(projectPath, shardName);
+        assertWithinProject(projectPath, shardPath);
+        try {
+          // sync-fs-allow: sync-observer-stat-cache
+          const st = lstatSync(shardPath, { bigint: true });
+          if (st.isSymbolicLink() || !st.isFile() || st.nlink !== 1n || st.ino === 0n) return null;
+          shardStats[shardName] = st;
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') return null;
+        }
+      }
+    }
+    return { dirStat, fileStat, canonDirStat, shardStats };
+  } catch {
+    return null;
+  }
+}
+
+function readObserverCachedProjectYaml(
+  projectPath: string,
+  verified: VerifiedObserverProjectStat,
+): { doc: Record<string, unknown>; sha256: string } | null {
+  const key = observerRawYamlCacheKey(projectPath);
+  const cached = observerRawYamlCache.get(key);
+  if (!cached) return null;
+  if (
+    cached.verified.dirStat.ino === 0n ||
+    cached.verified.fileStat.ino === 0n ||
+    !sameVerifiedObserverStat(verified, cached.verified) ||
+    isVerifiedObserverStatRacy(verified)
+  ) {
+    observerRawYamlCache.delete(key);
+    return null;
+  }
+  observerRawYamlCache.delete(key);
+  observerRawYamlCache.set(key, cached);
+  return { doc: cached.doc, sha256: cached.sha256 };
+}
+
+function writeObserverCachedProjectYaml(
+  projectPath: string,
+  doc: Record<string, unknown>,
+  sha256: string,
+  pre: VerifiedObserverProjectStat | null,
+  fp: { dev: string; ino: string; size: string; mtimeNs: string; ctimeNs: string } | null,
+): void {
+  if (!fp || !pre) return;
+  try {
+    const fpId: ObserverFileIdentity = {
+      dev: BigInt(fp.dev),
+      ino: BigInt(fp.ino),
+      size: BigInt(fp.size),
+      mtimeNs: BigInt(fp.mtimeNs),
+      ctimeNs: BigInt(fp.ctimeNs),
+    };
+    if (fpId.ino === 0n) return;
+    const post = verifyProjectYamlStatForCache(projectPath);
+    if (!post || !sameVerifiedObserverStat(post, pre) || isVerifiedObserverStatRacy(post)) return;
+    const { fileStat, shardStats } = post;
+    let compositeSize = fileStat.size;
+    let hasShards = false;
+    for (const n of CANON_SHARD_NAMES) {
+      if (shardStats[n]) {
+        hasShards = true;
+        compositeSize += shardStats[n]!.size;
+      }
+    }
+    if (
+      !hasShards
+        ? !sameObserverFileStat(fileStat, fpId)
+        : fileStat.dev !== fpId.dev || fileStat.ino !== fpId.ino || compositeSize !== fpId.size
     ) {
       return;
     }
@@ -333,13 +327,7 @@ function writeObserverCachedProjectYaml(
       if (oldest !== undefined) observerRawYamlCache.delete(oldest);
     }
     observerRawYamlCache.set(key, {
-      dirDev: dirStat.dev,
-      dirIno: dirStat.ino,
-      dev,
-      ino,
-      size,
-      mtimeNs,
-      ctimeNs,
+      verified: post,
       sha256,
       doc: deepFreezeRecord(structuredClone(doc)),
     });
@@ -456,7 +444,13 @@ function resolveProjectSource(
       const read = readNativeChapterProjectDocumentWithSha(projectPath);
       doc = read.doc;
       documentSha256 = read.sha256;
-      writeObserverCachedProjectYaml(projectPath, doc, documentSha256, read.source.fingerprint);
+      writeObserverCachedProjectYaml(
+        projectPath,
+        doc,
+        documentSha256,
+        verifiedStat,
+        read.source.fingerprint,
+      );
     } catch {
       return {
         ok: false,

@@ -79,6 +79,30 @@ export type PromiseBeatKind = z.infer<typeof promiseBeatKindSchema>;
 export const promiseBeatStateSchema = z.enum(['planned', 'factual', 'archived']);
 export type PromiseBeatState = z.infer<typeof promiseBeatStateSchema>;
 
+/** Unified milestone track separating author intent from claimed and verified prose evidence. */
+export const promiseMilestoneTrackSchema = z.enum([
+  'planned',
+  'manuscript_claimed',
+  'manuscript_verified',
+]);
+export type PromiseMilestoneTrack = z.infer<typeof promiseMilestoneTrackSchema>;
+
+export const promiseMilestoneBeatSchema = z.enum(['plant', 'hint', 'advance', 'payoff', 'twist']);
+export type PromiseMilestoneBeat = z.infer<typeof promiseMilestoneBeatSchema>;
+
+export const promiseMilestoneSchema = z.object({
+  id: z.string().min(1),
+  track: promiseMilestoneTrackSchema,
+  beat: promiseMilestoneBeatSchema,
+  episodeId: z.string().min(1).optional(),
+  sceneId: z.string().min(1).optional(),
+  chapterIndex: z.number().int().nonnegative().optional(),
+  summary: z.string().optional(),
+  sourceRef: z.string().min(1).optional(),
+  recordedAt: z.string().min(1).optional(),
+});
+export type PromiseMilestone = z.infer<typeof promiseMilestoneSchema>;
+
 /**
  * Promise 主体（mirror 既有 foreshadowEntrySchema 字段集 + NeuroBook Promise 字段，design §2）。
  * 挂 creative field（project.yaml promise_registry），跨双轨（debt 本身 + planned beats 目标轨 / factual beats 实际轨）。
@@ -117,6 +141,12 @@ export const promiseEntryObjectSchema = z.object({
   /** Preference for qualified automatic work disposition. Never rewrites the stored author status. */
   autoFulfill: z.boolean().default(true),
   sourceRefs: z.array(z.string().min(1)).default([]),
+  /** First-class dual-track scope (promoted out of legacy HTML comment metadata). */
+  ratingScope: z.enum(['general', 'adult_only']).optional(),
+  lockedFields: z.array(z.string().min(1)).optional(),
+  volumeId: z.string().min(1).optional(),
+  customTag: z.string().min(1).optional(),
+  milestones: z.array(promiseMilestoneSchema).optional(),
   created_at: z.string().datetime().optional(),
   updated_at: z.string().datetime().optional(),
 });
