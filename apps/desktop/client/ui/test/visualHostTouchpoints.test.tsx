@@ -39,7 +39,7 @@ import {
 } from '../src/features/atlas/AtlasVisualBackdropStrip';
 import { StoryUnitsSection } from '../src/features/outline/StoryUnitsSection';
 import { OutlineSandboxView } from '../src/features/outline/OutlineSandboxView';
-import { SceneCard } from '../src/features/structure/SceneCard';
+import { StreamSceneCard } from '../src/features/structure/stream/StreamSceneCard';
 import { SceneDetailPane } from '../src/features/structure/SceneDetailPane';
 import { SceneVisualDirectorSection } from '../src/features/structure/SceneVisualDirectorSection';
 import { WritingReferenceDrawer } from '../src/features/writing/referenceDrawer/WritingReferenceDrawer';
@@ -103,167 +103,144 @@ function makeVisualAsset(overrides: Partial<VisualAssetRecord>): VisualAssetReco
 }
 
 function makeDirectorPlan(): VisualProductionPlan {
+  const mkCand = (
+    c: Omit<
+      VisualProductionPlan['candidates'][number],
+      | 'decision'
+      | 'dependsOnCandidateIds'
+      | 'requiresBookStyleKit'
+      | 'opusZeroAnlasEligible'
+      | 'estimatedAnlas'
+      | 'spoilerGuardChecked'
+    >,
+  ): VisualProductionPlan['candidates'][number] => ({
+    ...c,
+    decision: 'propose',
+    dependsOnCandidateIds: [],
+    requiresBookStyleKit: true,
+    opusZeroAnlasEligible: true,
+    estimatedAnlas: 0,
+    spoilerGuardChecked: true,
+  });
+  const mkCoverSpec = (milestone: 'volume_relay' | 'milestone_b_launch_final') => ({
+    width: COVER_OPUS_FREE_SPEC.width,
+    height: COVER_OPUS_FREE_SPEC.height,
+    opusZeroAnlas: true,
+    compositionScheme: 'single_focal_thumbnail_punch' as const,
+    titleRenderMode: 'konva_vector_overlay_no_text' as const,
+    platforms: [BUILTIN_COVER_PLATFORM_SAFE_AREAS[0]!],
+    milestone,
+  });
+  const candidates: VisualProductionPlan['candidates'] = [
+    mkCand({
+      candidateId: 'cand-sheet-hero',
+      assetClass: 'character_sheet_multi_view',
+      subjectKind: 'character',
+      subjectId: 'char-hero',
+      subjectLabel: '林渊',
+      characterTier: 'S',
+      score: 96,
+      rationaleZh: 'S 级主角建议补齐定妆三视图，锁定全书面部与服饰锚点',
+      evidence: [
+        {
+          signalKey: 'tier_s',
+          deltaScore: 50,
+          summaryZh: 'S 级主角无三视图',
+          sourceIds: ['char-hero'],
+        },
+      ],
+      recommendedWidth: 1216,
+      recommendedHeight: 832,
+    }),
+    mkCand({
+      candidateId: 'cand-loc-lighting',
+      assetClass: 'lighting_variant',
+      subjectKind: 'location',
+      subjectId: 'loc-harbor',
+      subjectLabel: '雾港码头',
+      score: 84,
+      rationaleZh: '雾港码头已定稿母背景，可复用底图派生暴雨夜光影变体',
+      evidence: [
+        {
+          signalKey: 'master_reuse',
+          deltaScore: 30,
+          summaryZh: '母背景可复用',
+          sourceIds: ['loc-harbor'],
+        },
+      ],
+      recommendedWidth: 1216,
+      recommendedHeight: 832,
+      parentMasterBackgroundAssetId: 'asset-loc-harbor-master',
+    }),
+    mkCand({
+      candidateId: 'cand-vol-cover-1',
+      assetClass: 'volume_cover',
+      subjectKind: 'volume',
+      subjectId: 'phase-1',
+      subjectLabel: '第一卷 雾港暗潮',
+      score: 90,
+      rationaleZh: '第一卷已进入收束节点，建议制作 832×1216 分卷封',
+      evidence: [
+        {
+          signalKey: 'volume_milestone',
+          deltaScore: 40,
+          summaryZh: '分卷封节点命中',
+          sourceIds: ['phase-1'],
+        },
+      ],
+      recommendedWidth: 832,
+      recommendedHeight: 1216,
+      coverSpec: mkCoverSpec('volume_relay'),
+    }),
+    mkCand({
+      candidateId: 'cand-cg-u1',
+      assetClass: 'event_cg',
+      eventCgVariant: 'color_cg',
+      subjectKind: 'scene',
+      subjectId: 'scene-climax',
+      subjectLabel: '雨夜决裂',
+      score: 92,
+      rationaleZh: '本单元高潮爆发冲突命中彩页事件 CG 阈值，建议制作跨页名场面',
+      evidence: [
+        {
+          signalKey: 'climax_peak',
+          deltaScore: 45,
+          summaryZh: '高潮节点',
+          sourceIds: ['u-1', 'ep-5', 'scene-climax', 'ch-5'],
+        },
+      ],
+      recommendedWidth: 1216,
+      recommendedHeight: 832,
+    }),
+    mkCand({
+      candidateId: 'cand-book-cover',
+      assetClass: 'book_cover',
+      subjectKind: 'project',
+      subjectId: PROJECT_ID,
+      subjectLabel: '雾港密档',
+      score: 95,
+      rationaleZh: 'Milestone B 首发定版封：建议校验 100px 手机端缩略图安全区',
+      evidence: [
+        {
+          signalKey: 'milestone_b',
+          deltaScore: 50,
+          summaryZh: '首发封面节点',
+          sourceIds: [PROJECT_ID],
+        },
+      ],
+      recommendedWidth: 832,
+      recommendedHeight: 1216,
+      coverSpec: mkCoverSpec('milestone_b_launch_final'),
+    }),
+  ];
   return {
     planId: 'plan-w9b-1',
     projectId: PROJECT_ID,
     policy: 'auto_propose',
     cadencePreset: 'balanced_webnovel',
     bookStyleKitLocked: true,
-    candidates: [
-      {
-        candidateId: 'cand-sheet-hero',
-        assetClass: 'character_sheet_multi_view',
-        subjectKind: 'character',
-        subjectId: 'char-hero',
-        subjectLabel: '林渊',
-        characterTier: 'S',
-        score: 96,
-        decision: 'propose',
-        rationaleZh: 'S 级主角建议补齐定妆三视图，锁定全书面部与服饰锚点',
-        evidence: [
-          {
-            signalKey: 'tier_s',
-            deltaScore: 50,
-            summaryZh: 'S 级主角无三视图',
-            sourceIds: ['char-hero'],
-          },
-        ],
-        dependsOnCandidateIds: [],
-        requiresBookStyleKit: true,
-        recommendedWidth: 1216,
-        recommendedHeight: 832,
-        opusZeroAnlasEligible: true,
-        estimatedAnlas: 0,
-        spoilerGuardChecked: true,
-      },
-      {
-        candidateId: 'cand-loc-lighting',
-        assetClass: 'lighting_variant',
-        subjectKind: 'location',
-        subjectId: 'loc-harbor',
-        subjectLabel: '雾港码头',
-        score: 84,
-        decision: 'propose',
-        rationaleZh: '雾港码头已定稿母背景，可复用底图派生暴雨夜光影变体',
-        evidence: [
-          {
-            signalKey: 'master_reuse',
-            deltaScore: 30,
-            summaryZh: '母背景可复用',
-            sourceIds: ['loc-harbor'],
-          },
-        ],
-        dependsOnCandidateIds: [],
-        requiresBookStyleKit: true,
-        recommendedWidth: 1216,
-        recommendedHeight: 832,
-        opusZeroAnlasEligible: true,
-        estimatedAnlas: 0,
-        parentMasterBackgroundAssetId: 'asset-loc-harbor-master',
-        spoilerGuardChecked: true,
-      },
-      {
-        candidateId: 'cand-vol-cover-1',
-        assetClass: 'volume_cover',
-        subjectKind: 'volume',
-        subjectId: 'phase-1',
-        subjectLabel: '第一卷 雾港暗潮',
-        score: 90,
-        decision: 'propose',
-        rationaleZh: '第一卷已进入收束节点，建议制作 832×1216 分卷封',
-        evidence: [
-          {
-            signalKey: 'volume_milestone',
-            deltaScore: 40,
-            summaryZh: '分卷封节点命中',
-            sourceIds: ['phase-1'],
-          },
-        ],
-        dependsOnCandidateIds: [],
-        requiresBookStyleKit: true,
-        recommendedWidth: 832,
-        recommendedHeight: 1216,
-        opusZeroAnlasEligible: true,
-        estimatedAnlas: 0,
-        coverSpec: {
-          width: COVER_OPUS_FREE_SPEC.width,
-          height: COVER_OPUS_FREE_SPEC.height,
-          opusZeroAnlas: true,
-          compositionScheme: 'single_focal_thumbnail_punch',
-          titleRenderMode: 'konva_vector_overlay_no_text',
-          platforms: [BUILTIN_COVER_PLATFORM_SAFE_AREAS[0]!],
-          milestone: 'volume_relay',
-        },
-        spoilerGuardChecked: true,
-      },
-      {
-        candidateId: 'cand-cg-u1',
-        assetClass: 'event_cg',
-        eventCgVariant: 'color_cg',
-        subjectKind: 'scene',
-        subjectId: 'scene-climax',
-        subjectLabel: '雨夜决裂',
-        score: 92,
-        decision: 'propose',
-        rationaleZh: '本单元高潮爆发冲突命中彩页事件 CG 阈值，建议制作跨页名场面',
-        evidence: [
-          {
-            signalKey: 'climax_peak',
-            deltaScore: 45,
-            summaryZh: '高潮节点',
-            sourceIds: ['u-1', 'ep-5', 'scene-climax', 'ch-5'],
-          },
-        ],
-        dependsOnCandidateIds: [],
-        requiresBookStyleKit: true,
-        recommendedWidth: 1216,
-        recommendedHeight: 832,
-        opusZeroAnlasEligible: true,
-        estimatedAnlas: 0,
-        spoilerGuardChecked: true,
-      },
-      {
-        candidateId: 'cand-book-cover',
-        assetClass: 'book_cover',
-        subjectKind: 'project',
-        subjectId: PROJECT_ID,
-        subjectLabel: '雾港密档',
-        score: 95,
-        decision: 'propose',
-        rationaleZh: 'Milestone B 首发定版封：建议校验 100px 手机端缩略图安全区',
-        evidence: [
-          {
-            signalKey: 'milestone_b',
-            deltaScore: 50,
-            summaryZh: '首发封面节点',
-            sourceIds: [PROJECT_ID],
-          },
-        ],
-        dependsOnCandidateIds: [],
-        requiresBookStyleKit: true,
-        recommendedWidth: 832,
-        recommendedHeight: 1216,
-        opusZeroAnlasEligible: true,
-        estimatedAnlas: 0,
-        coverSpec: {
-          width: COVER_OPUS_FREE_SPEC.width,
-          height: COVER_OPUS_FREE_SPEC.height,
-          opusZeroAnlas: true,
-          compositionScheme: 'single_focal_thumbnail_punch',
-          titleRenderMode: 'konva_vector_overlay_no_text',
-          platforms: [BUILTIN_COVER_PLATFORM_SAFE_AREAS[0]!],
-          milestone: 'milestone_b_launch_final',
-        },
-        spoilerGuardChecked: true,
-      },
-    ],
-    executionOrder: [
-      'cand-sheet-hero',
-      'cand-loc-lighting',
-      'cand-vol-cover-1',
-      'cand-cg-u1',
-      'cand-book-cover',
-    ],
+    candidates,
+    executionOrder: candidates.map((c) => c.candidateId),
     totalEstimatedAnlas: 0,
     opusFreeCandidateCount: 5,
     paidCandidateCount: 0,
@@ -791,36 +768,30 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
 
     const sceneGraph: SceneGraph = { version: 2, nodes: [], edges: [], lines: [] };
     const phase1 = { id: 'phase-1', title: '第一卷 雾港暗潮', estimated_chapters: 10 };
+    const unit1 = {
+      id: 'u-1',
+      phase_ref: 'phase-1',
+      title: '雨夜黑市',
+      estimated_episodes: 3,
+      source: 'explicit' as const,
+    };
+    const ep5 = {
+      id: 'ep-5',
+      index: 4,
+      phase_ref: 'phase-1',
+      story_unit_id: 'u-1',
+      title: '雨夜决裂',
+    };
     const { container: sandboxContainer } = render(
       <FluentProvider theme={webLightTheme}>
         <OutlineSandboxView
           phases={[phase1]}
           activePhase={phase1}
           activePhaseIndex={0}
-          allStoryUnits={[
-            {
-              id: 'u-1',
-              phase_ref: 'phase-1',
-              title: '雨夜黑市',
-              estimated_episodes: 3,
-              source: 'explicit',
-            },
-          ]}
-          phaseUnits={[
-            {
-              id: 'u-1',
-              phase_ref: 'phase-1',
-              title: '雨夜黑市',
-              estimated_episodes: 3,
-              source: 'explicit',
-            },
-          ]}
-          phaseEpisodes={[
-            { id: 'ep-5', index: 4, phase_ref: 'phase-1', story_unit_id: 'u-1', title: '雨夜决裂' },
-          ]}
-          allEpisodes={[
-            { id: 'ep-5', index: 4, phase_ref: 'phase-1', story_unit_id: 'u-1', title: '雨夜决裂' },
-          ]}
+          allStoryUnits={[unit1]}
+          phaseUnits={[unit1]}
+          phaseEpisodes={[ep5]}
+          allEpisodes={[ep5]}
           episodeCountByPhase={new Map([['phase-1', 1]])}
           sceneGraph={sceneGraph}
           pulseTarget={null}
@@ -874,24 +845,23 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
     expect(screen.queryByTestId('phase-visual-director-phase-1')).toBeNull();
   });
 
-  it('Host 5 (Structure): SceneDetailPane displays adopted scene visual & event CG director suggestion, and SceneCard keeps strict 0px outer-box invariant', () => {
+  it('Host 5 (Structure): SceneDetailPane displays adopted scene visual & event CG director suggestion, and StreamSceneCard keeps strict 0px outer-box invariant', () => {
+    const climaxNode = {
+      id: 'scene-climax',
+      title: '雨夜决裂',
+      summary: '码头对峙',
+      lineTags: ['line-main'],
+      role: 'core-anchor' as const,
+      episodeId: 'ep-5',
+      storyTime: 5,
+      assetRefs: [],
+    };
     const sceneGraph: SceneGraph = {
       version: 2,
       lines: [
         { id: 'line-main', name: '主线', displacement: 'none', visibility: { status: 'open' } },
       ],
-      nodes: [
-        {
-          id: 'scene-climax',
-          title: '雨夜决裂',
-          summary: '码头对峙',
-          lineTags: ['line-main'],
-          role: 'core-anchor',
-          episodeId: 'ep-5',
-          storyTime: 5,
-          assetRefs: [],
-        },
-      ],
+      nodes: [climaxNode],
       edges: [],
     };
     useAppStore.setState({
@@ -901,24 +871,43 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
 
     const { container: cardContainer, unmount: unmountCard } = render(
       <FluentProvider theme={webLightTheme}>
-        <SceneCard
-          cell={{
-            nodeId: 'scene-climax',
+        <StreamSceneCard
+          placement={{
+            key: 'scene-climax@ch0#primary',
+            kind: 'primary',
+            node: climaxNode,
+            chapterIndex: 0,
+            startChapterIndex: 0,
+            endChapterIndex: 0,
+            isCrossChapter: false,
+            colIndex: 0,
+            colSpan: 1,
             lineId: 'line-main',
-            title: '雨夜决裂',
-            role: 'core-anchor',
-            colStart: 1,
-            colEnd: 1,
-            subIndex: 0,
+            allLineIds: ['line-main'],
+            visibleLineIds: ['line-main'],
+            hiddenLineCount: 0,
+            orderInChapter: 0,
           }}
-          displacement="none"
-          visibility={{ status: 'open' }}
-          showDisplacement={false}
-          showVisibility={false}
+          selected={false}
+          isLinkSource={false}
+          linkModeActive={false}
+          isSingleLineMode={false}
+          showEmotion={false}
+          showValidation={false}
+          issues={[]}
+          undercurrents={[]}
+          locationNames={[]}
+          characterNames={[]}
+          isSandboxShowcase={false}
+          onSelect={vi.fn()}
+          onStartLink={vi.fn()}
+          onCompleteLink={vi.fn()}
+          tOr={(_k, fb) => fb}
         />
       </FluentProvider>,
     );
-    expect(cardContainer.querySelector('[data-scene-visual-badge="adopted"]')).not.toBeNull();
+    expect(cardContainer.querySelector('[data-node-id="scene-climax"]')).not.toBeNull();
+    expect(cardContainer.querySelector('img')).toBeNull();
     unmountCard();
 
     render(
@@ -926,6 +915,7 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
         <SceneDetailPane />
       </FluentProvider>,
     );
+    fireEvent.click(screen.getByTestId('scene-detail-visual-toggle'));
     const visualSection = document.querySelector(
       '[data-scene-detail-visual="scene-climax"]',
     ) as HTMLElement;

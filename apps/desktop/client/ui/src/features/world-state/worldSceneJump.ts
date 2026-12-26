@@ -27,7 +27,7 @@ import {
   resolveSceneChapterIndices,
   resolveSceneEpisodeIds,
 } from '@closure/shared-contracts/renderer';
-import { isSceneGraphLike } from '../structure/layout';
+import { isSceneGraphLike } from '../structure/stream/sceneGraphGuards';
 
 /** 章元数据最小面（NovelChapterMeta 的结构子集——测试可自造轻量章）。 */
 export interface WorldChapterLike {

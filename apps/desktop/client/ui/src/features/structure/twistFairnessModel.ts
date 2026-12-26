@@ -15,8 +15,11 @@ import {
   type SceneGraphIssue,
   type SceneNode,
 } from '@closure/shared-contracts';
-import { normalizePromiseRegistry } from './foreshadowRadarModel';
-import { PENDING_CHAPTER_SENTINEL, resolveSceneChapterRange } from './workbenchLayout';
+import {
+  PENDING_CHAPTER_SENTINEL,
+  normalizePromiseRegistry,
+  resolveSceneChapterRange,
+} from './stream/sceneGraphGuards';
 
 export const DEFAULT_MIN_TWIST_FORESHADOWS = 2;
 
@@ -584,7 +587,6 @@ export function applyForwardPlantToRegistry(input: {
     related_asset_ids: relatedAssetIds,
     ...(input.twistEpisodeId ? { deadlineEpisodeId: input.twistEpisodeId } : {}),
   });
-
   const arrangement: PromiseArrangement = {
     id: `arr-plant-${stamp}`,
     promiseId,
@@ -593,7 +595,6 @@ export function applyForwardPlantToRegistry(input: {
     kind: 'plant',
     note: input.summary.trim() || input.title.trim(),
   };
-
   const beat: PromiseBeat = {
     id: `${promiseId}::${input.window.sceneId ?? input.window.episodeId}`,
     promiseId,
@@ -602,7 +603,6 @@ export function applyForwardPlantToRegistry(input: {
     kind: 'plant',
     note: input.summary.trim() || input.title.trim(),
   };
-
   const nextRegistry = promiseRegistrySchema.parse({
     ...current,
     promises: [...current.promises, entry],
@@ -610,6 +610,5 @@ export function applyForwardPlantToRegistry(input: {
     beats: [...(current.beats ?? []), beat],
     updatedBy: 'user',
   });
-
   return { nextRegistry, promiseId };
 }

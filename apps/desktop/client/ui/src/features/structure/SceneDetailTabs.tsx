@@ -19,13 +19,13 @@ import type { useAppStore } from '../../shared/store/appStore';
 import { AtlasSceneEntry } from '../atlas/AtlasCardEntry';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
 import { TwistFairnessCard } from './TwistFairnessCard';
-import { SceneVisualDirectorSection } from './SceneVisualDirectorSection';
 import {
-  UndercurrentOverrideMenu,
-  ValidationTwistFairnessSection,
-  isTwistFairnessIssue,
-  type matchSceneUndercurrents,
-} from './ValidationOverlay';
+  SceneDetailLiteraryTimeField,
+  SceneDetailUndercurrentSection,
+  SceneDetailVisualDirectorFold,
+} from './SceneDetailSummaryExtras';
+import { isTwistFairnessIssue, type matchSceneUndercurrents } from './stream/analysisLensModel';
+import { ValidationTwistFairnessSection } from './stream/AnalysisLensBadges';
 import {
   SpatialOverridePopover,
   resolveSpatialIssueOverrideState,
@@ -183,13 +183,6 @@ export const SceneDetailSummaryTab = memo(function SceneDetailSummaryTab({
           </Button>
         </div>
       </div>
-      <SceneVisualDirectorSection
-        nodeId={node.id}
-        episodeId={node.episodeId}
-        sceneTitle={node.title}
-        projectPath={projectPath}
-        projectId={projectId}
-      />
       {twistAudit.isTwist && (
         <TwistFairnessCard
           audit={twistAudit}
@@ -374,40 +367,32 @@ export const SceneDetailSummaryTab = memo(function SceneDetailSummaryTab({
             />
           </div>
         </div>
+        <SceneDetailLiteraryTimeField
+          node={node}
+          isSandboxShowcase={isSandboxShowcase}
+          resolvedLocale={resolvedLocale}
+          swallowEscape={swallowEscape}
+          onWriteScenePatch={onWriteScenePatch}
+          fieldId={fieldId}
+          t={t}
+        />
       </SceneDetailSection>
 
-      {nodeUndercurrents.length > 0 && (
-        <div className="scene-detail-pane__undercurrent" data-scene-detail-undercurrent="true">
-          <div className="scene-detail-pane__undercurrent-head">
-            <h4 className="scene-detail-pane__undercurrent-title">
-              {t('structure.undercurrent.detailSectionTitle')}
-            </h4>
-            <Button size="small" appearance="subtle" onClick={onOpenUndercurrentClock}>
-              {t('structure.undercurrent.openClockBtn')}
-            </Button>
-          </div>
-          <ul className="scene-detail-pane__undercurrent-list">
-            {nodeUndercurrents.map((item) => (
-              <li
-                key={`${item.itemKind}:${item.itemId}`}
-                className="scene-detail-pane__undercurrent-item"
-                data-scene-detail-undercurrent-item={item.itemId}
-              >
-                <span className="structure-undercurrent-popover__item-title">{item.title}</span>
-                <p className="structure-undercurrent-popover__item-summary">{item.summary}</p>
-                {item.etaChapter !== undefined && (
-                  <span className="scene-detail-pane__undercurrent-meta">
-                    {t('structure.undercurrent.etaChapter', { chapter: item.etaChapter })}
-                  </span>
-                )}
-                <div className="structure-undercurrent-popover__item-actions">
-                  <UndercurrentOverrideMenu item={item} readOnly={isSandboxShowcase} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <SceneDetailVisualDirectorFold
+        nodeId={node.id}
+        episodeId={node.episodeId}
+        sceneTitle={node.title}
+        projectPath={projectPath}
+        projectId={projectId}
+        t={t}
+      />
+
+      <SceneDetailUndercurrentSection
+        matches={nodeUndercurrents}
+        isSandboxShowcase={isSandboxShowcase}
+        onOpenUndercurrentClock={onOpenUndercurrentClock}
+        t={t}
+      />
     </>
   );
 });

@@ -16,7 +16,7 @@ import {
   MenuItem,
 } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
-import { isSceneGraphLike } from '../structure/layout';
+import { isSceneGraphLike } from '../structure/stream/sceneGraphGuards';
 import { TwistFairnessCard } from '../structure/TwistFairnessCard';
 import { auditTwistFairness } from '../structure/twistFairnessModel';
 import { PromiseArrangementEditor } from './PromiseArrangementEditor';

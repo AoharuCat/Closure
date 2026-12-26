@@ -35,11 +35,11 @@
 | `world_setting.society_and_ecology`（政体/阶层/职业/货币） | `P/contracts/creativeFields/creativeBriefAndWorld.ts` | `无UI` | 总览与设定页均未渲染 |
 | 卷/单元/分集沙盘与鸟瞰网格 + 写前就绪阀门 | `P/contracts/{creativeFields/outline*,pre-write-valve*}.ts` · `U/features/outline/` | `直达` | 左栏 → 大纲（沙盘/网格 + 三层右检视抽屉） |
 | 结构画布（按章/故事时间/伏笔三透镜）+ 编剧蓝图抽屉 | `P/contracts/creativeFields/sceneGraph.ts` · `U/features/structure/` | `直达` | 左栏 → 结构（高阶编剧组在详情第 2 Tab 内折叠） |
-| `relationAdvanceCap` 场景关系推进上限（4 档硬红线） | `P/contracts/screenwritingRelationCap.ts` | `无UI` | 写章双审硬红线，`ui/src/` 零引用 |
-| 叙事时间轴 `narrativeTime` / 历法 / 漂移检测 | `P/contracts/narrative-time/*` · `S/narrativeTime/scenePlanService.ts` | `直达` | 结构页「按故事时间」Tab |
-| `info_release_map` 信息释放计划（6 模式+操控细节） | `P/contracts/creativeFields/curvesAndInfoRelease.ts` · `S/ipc/toolHandlers/infoReleaseHandlers.ts` | `半接` | 大纲分集仅改 `mode`+`notes`；缺 `reveal`/`withhold`/讽刺/禁用 CRUD |
-| `pacing_curve` 节奏曲线 & `emotion_curve` 情绪曲线 | `P/contracts/creativeFields/curvesAndInfoRelease.ts` · `U/features/structure/` | `半接` | 叠层只读，仅 `AuthorPulseControl` 可写作者脉搏 |
-| `novel.story_decisions` 创作决策 ADR 工作台 | `P/contracts/story-decision.ts` · `S/ipc/toolHandlers/storyDecisionHandlers.ts` | `无UI` | 状态机完备且阻断写前阀门，仅零星只读片断 |
+| `relationAdvanceCap` 场景关系推进上限（4 档硬红线） | `P/contracts/screenwritingRelationCap.ts` · `U/features/structure/` | `直达` | 结构页场次详情「编剧工艺」Tab 补齐 4 档关系推进阀门 |
+| 叙事时间轴 `narrativeTime` / 历法 / 漂移检测 | `P/contracts/narrative-time/*` · `S/narrativeTime/scenePlanService.ts` | `直达` | 结构页 Tab 3「故事时序」 |
+| `info_release_map` 信息释放计划（6 模式+操控细节） | `P/contracts/creativeFields/curvesAndInfoRelease.ts` · `U/features/structure/tabs/` | `直达` | 结构页 Tab 2「信息差矩阵」直达编辑（大纲保留轻摘要） |
+| `pacing_curve` 节奏曲线 & `emotion_curve` 情绪曲线 | `P/contracts/creativeFields/curvesAndInfoRelease.ts` · `U/features/structure/tabs/` | `直达` | 结构页 Tab 2「情绪与节奏」双轨可编波形台 |
+| `novel.story_decisions` 创作决策 ADR 工作台 | `P/contracts/story-decision.ts` · `U/features/structure/tabs/` | `直达` | 结构页 Tab 4「伏笔与弧光」支持登记/拍板/作废/关闭 |
 
 ### 1.3 设定集、人物生态、伏笔、自定义世界表与空间图册
 
@@ -48,8 +48,8 @@
 | 8 类设定卡、S/A/B/C 梯级、自定义模板与全书安全重命名 | `P/contracts/{creativeFields/assetCard*,card-schema}.ts` · `U/features/setting/` | `直达` | 左栏 → 设定（卡内关系区仅只读投影） |
 | `activationGates` & `activationCondition`（纯 AST 门控） | `P/contracts/setting-gate-rules.ts` | `无UI` | 已入写章链与前缀编译，设定卡表单零入口 |
 | `settings/*.md` 散文设定 & 段级盲引用锁辅助 | `P/contracts/{setting-md-section-lock,setting-md-surgical-guard}.ts` · `SE/db/settingMd*.ts` | `半接` | 文件编辑直达；缺 `<!-- LOCKED -->` 插锁与高亮辅助 |
-| 成长曲线 `growth_curve` & 人物管道雷达 | `P/contracts/{creativeFields/curvesAndInfoRelease,character-pipeline-radar}.ts` | `深埋` | 仅 S/A 级角色卡底部可见，缺跨角色总览 |
-| `arc_registry` 弧节拍账本 | `P/contracts/arc-registry.ts` | `半接` | 仅人物管道雷达只读聚合，缺增删改 UI |
+| 成长曲线 `growth_curve` & 人物管道雷达 | `P/contracts/{creativeFields/curvesAndInfoRelease,character-pipeline-radar}.ts` · `U/features/structure/tabs/` | `直达` | 设定卡精修 + 结构页 Tab 4 跨角色总览与退步记录 |
+| `arc_registry` 弧节拍账本 | `P/contracts/arc-registry.ts` · `U/features/structure/tabs/` | `直达` | 结构页 Tab 4 跨角色节拍聚合与 10 章停滞告警 |
 | 人物关系双轨认知图谱（作者/实态+暗流/观察者） | `CD/characterGraph/*` · `S/characterGraph/*` · `U/features/characterGraph/` | `直达` | 左栏 → 人物关系 |
 | 伏笔承诺账本 `promise_registry` 与悬念甘特图 | `P/contracts/creativeFields/promise*.ts` · `SE/foreshadow/foreshadowLedgerService.ts` | `重复` | 跨结构页/写作底条/✦ 甘特图/参考抽屉 5 处分散 |
 | 自定义世界系统表 & `columnsShorthand` 速写建表 | `P/contracts/world-custom-tables{,-shorthand}.ts` · `SE/db/worldCustomTablesRepository.ts` | `半接` | 宽屏+窄栏重复入口；6 原语速写建表/导入 `无UI` |
@@ -77,7 +77,7 @@
 | 方案 B 并行双独立审稿 + 零工具裁决 + E9 重审 | `A/src/nodes/{multi-review-node,screenwritingProseAuditor,standaloneChapterReview}.ts` | `直达` | 写作右抽屉「审稿」Tab（`Alt+R`） |
 | `RevisionIntent.revisionScope: 'whole_chapter_reshape'` | `P/contracts/revision-intent.ts` · `A/src/nodes/revision-optimizer-node.ts` | `无UI` | 改稿 UI 无法显式切换「局部微创 vs 整章重塑」 |
 | RFC v6 描绘曝光台账 & 短程因果护栏 | `SE/db/depictionExposureRepository.ts` · `A/src/nodes/shortHorizonCausalGuard.ts` | `无UI` | 后台静默运行，仅宏审脉冲卡提及 1 处 |
-| L5 无头三层级宏审 `MacroReviewEngine` | `CD/macroReview/*` · `SE/db/macroReviewRepository.ts` · `S/ipc/macroReviewIpc.ts` | `深埋` | 仅写作页 `✦ 共创工具`，总览/大纲/结构无入口 |
+| L5 无头三层级宏审 `MacroReviewEngine` | `CD/macroReview/*` · `SE/db/macroReviewRepository.ts` · `S/ipc/macroReviewIpc.ts` | `直达` | 结构页顶栏「全书体检」直开 `MacroReviewDrawer` + 写作页 `✦` |
 | `WorldSim v2` 活态世界暗流时钟（7 表） | `A/src/worldSim/*` · `S/ipc/worldSimV2Ipc.ts` | `直达` | 左栏 → 世界状态「暗流」Tab + 角色卡 |
 | 批量连写控制台（`start_batch`/`set_participation_gear`） | `A/src/tool/batch-*.ts` · `A/src/nodes/episode-batch-reviewer-node.ts` | `无UI` | 仅对话内 AI 触发，无手动控制台/参与档位 |
 | 五轴来源同步与聚焦增量修补 `FocusedStateRepairEngine` | `P/contracts/focused-state-repair.ts` · `S/runtime/sourceUpdates/focusedStateRepair*.ts` | `深埋` | 写作左栏「单章源头 / 批量同步」内部 |
@@ -119,32 +119,27 @@
 
 ## 2. 缺口雷达汇总（规划前必扫）
 
-### A. 完全无 UI 入口（13 类）
+### A. 完全无 UI 入口（11 类）
 
 | # | 能力 | 真源锚点 | 备注 / 状态 |
 |---|---|---|---|
-| 1 | `relationAdvanceCap`（4 档关系推进上限） | `P/contracts/screenwritingRelationCap.ts` | 写章双审硬红线，`ui/src/` 零引用 |
-| 2 | `novel.story_decisions` 创作决策 ADR 工作台 | `P/contracts/story-decision.ts` | 阻断写前阀门，缺列表/拍板/取代/放弃 UI |
-| 3 | `world_setting.society_and_ecology` 社会生态字段 | `P/contracts/creativeFields/creativeBriefAndWorld.ts` | 总览与设定页均未渲染 |
-| 4 | `activationGates` / `activationCondition`（纯 AST 门控） | `P/contracts/setting-gate-rules.ts` | 设定卡表单无配置入口 |
-| 5 | `postWriteMode` 写后双轨开关 | `A/src/nodes/postWriteCompactPipeline.ts` | 仅环境变量/参数切换 |
-| 6 | `RevisionIntent.revisionScope: 'whole_chapter_reshape'` | `P/contracts/revision-intent.ts` | 改稿 UI 缺微创/整章重塑切换 |
-| 7 | 角色认知优先级门控 / 谣言冲突 / 过期认知差 / 失真向量 | `P/contracts/{epistemic-gating,epistemic-partition}.ts` | `WorldStatePanel` 未展示 |
-| 8 | 5 章漂移账本 / RFC v6 描绘曝光 / 短程因果护栏 | `A/src/lint/` · `SE/db/depictionExposureRepository.ts` | 无独立趋势/重置查看面 |
-| 9 | 批量连写控制台 & 多模型议会手动面板 | `A/src/tool/{batch-*,dispatch-council,card-board-tools}.ts` | 仅对话内由 AI 触发 |
-| 10 | `settings/*.md` 段级盲引用锁编辑辅助 | `P/contracts/setting-md-section-lock.ts` | 编辑器缺一键插锁与高亮 |
-| 11 | `CodeMode` 沙盒宿主 & Whisper/ASR 音视频取证 | `PR/runtime/codeMode/` · `MR/research/media/` | 材料页无直接触发入口 |
-| 12 | 零调用 IPC + `shared/api/` 未挂载通道（见 §3 扫描脚本） | `P/ipc/manifests/*.manifest.ts` | 含 `atlas:{scene-readback,execute-story-redo}`、旧卷复盘孤儿通道、`agent:{list,restore}-continuations`/`execute-skill`、`workbench:request-execution`、`log:open-dir` 等 |
-| 13 | `script` / `storyboard` / `video` 媒体剧本 Schema | `P/contracts/project.ts` | 历史预留未启用 |
+| 1 | `world_setting.society_and_ecology` 社会生态字段 | `P/contracts/creativeFields/creativeBriefAndWorld.ts` | 总览与设定页均未渲染 |
+| 2 | `activationGates` / `activationCondition`（纯 AST 门控） | `P/contracts/setting-gate-rules.ts` | 设定卡表单无配置入口 |
+| 3 | `postWriteMode` 写后双轨开关 | `A/src/nodes/postWriteCompactPipeline.ts` | 仅环境变量/参数切换 |
+| 4 | `RevisionIntent.revisionScope: 'whole_chapter_reshape'` | `P/contracts/revision-intent.ts` | 改稿 UI 缺微创/整章重塑切换 |
+| 5 | 角色认知优先级门控 / 谣言冲突 / 过期认知差 / 失真向量 | `P/contracts/{epistemic-gating,epistemic-partition}.ts` | `WorldStatePanel` 未展示 |
+| 6 | 5 章漂移账本 / RFC v6 描绘曝光 / 短程因果护栏 | `A/src/lint/` · `SE/db/depictionExposureRepository.ts` | 无独立趋势/重置查看面 |
+| 7 | 批量连写控制台 & 多模型议会手动面板 | `A/src/tool/{batch-*,dispatch-council,card-board-tools}.ts` | 仅对话内由 AI 触发 |
+| 8 | `settings/*.md` 段级盲引用锁编辑辅助 | `P/contracts/setting-md-section-lock.ts` | 编辑器缺一键插锁与高亮 |
+| 9 | `CodeMode` 沙盒宿主 & Whisper/ASR 音视频取证 | `PR/runtime/codeMode/` · `MR/research/media/` | 材料页无直接触发入口 |
+| 10 | 零调用 IPC + `shared/api/` 未挂载通道（见 §3 扫描脚本） | `P/ipc/manifests/*.manifest.ts` | 含 `atlas:{scene-readback,execute-story-redo}`、旧卷复盘孤儿通道、`agent:{list,restore}-continuations`/`execute-skill`、`workbench:request-execution`、`log:open-dir` 等 |
+| 11 | `script` / `storyboard` / `video` 媒体剧本 Schema | `P/contracts/project.ts` | 历史预留未启用 |
 
-### B. 半接线 / 仅只读 / 关键字段缺失（4 类）
+### B. 半接线 / 仅只读 / 关键字段缺失（1 类）
 
 | # | 能力 | 现状 | 缺失部分 |
 |---|---|---|---|
-| 1 | `info_release_map` 信息释放计划 | 大纲分集仅改 `directive.mode`（6 模式）与 `notes` | 缺 `reveal[]`/`withhold[]`/`dramaticIrony[]`/`directive.actions[]`/`forbiddenMoves[]`/`target` 与多条目 CRUD |
-| 2 | `pacing_curve` & `emotion_curve` | 结构页叠层纯只读，仅 `AuthorPulseControl` 可写脉搏 | 缺节奏目标/风险、情绪承诺/宣泄点/角色 VAD 表单编辑 |
-| 3 | `arc_registry` 弧节拍账本 | 人物管道雷达只读聚合 | 缺节拍列表与增删改 UI |
-| 4 | 自定义世界表 `columnsShorthand` | 已有宽屏表格编辑 | 6 原语速写建表/导入未接 UI |
+| 1 | 自定义世界表 `columnsShorthand` | 已有宽屏表格编辑 | 6 原语速写建表/导入未接 UI |
 
 ### C. UI 已建但埋太深 / 重复 / 易误判只读（9 项）
 

@@ -18,12 +18,18 @@ import type { ChapterAlignedReferenceResult } from '../src/features/writing/refe
 import { StoryUnitsSection } from '../src/features/outline/StoryUnitsSection';
 import { OutlineSandboxView } from '../src/features/outline/OutlineSandboxView';
 import {
+  getUndercurrentOverlayEnabled,
+  matchSceneUndercurrents,
   resetUndercurrentOverlayState,
   setUndercurrentOverlayEnabled,
-} from '../src/features/structure/ValidationOverlay';
-import { StructureToolbar } from '../src/features/structure/StructureToolbar';
-import { SceneCard } from '../src/features/structure/SceneCard';
+} from '../src/features/structure/stream/analysisLensModel';
+import { buildStreamModel } from '../src/features/structure/stream/streamModel';
+import { StreamToolbar } from '../src/features/structure/stream/StreamToolbar';
+import { StreamSceneCard } from '../src/features/structure/stream/StreamSceneCard';
 import { SceneDetailPane } from '../src/features/structure/SceneDetailPane';
+import { DEFAULT_STREAM_FILTERS, useStructureStore } from '../src/shared/store/structureStore';
+import { useWorldStateStore } from '../src/shared/store/worldStateStore';
+import { useDeepInquiryStore } from '../src/shared/store/deepInquiryStore';
 import {
   paintAtlas,
   projectAtlasUndercurrentLayer,
@@ -37,20 +43,23 @@ import {
 import { useAppStore } from '../src/shared/store/appStore';
 import { translate } from '../src/shared/i18n/useI18n';
 
-class ResizeObserverStub {
-  observe(): void {}
-  unobserve(): void {}
-  disconnect(): void {}
-}
 if (typeof window !== 'undefined' && typeof window.ResizeObserver !== 'function') {
   Object.defineProperty(window, 'ResizeObserver', {
-    value: ResizeObserverStub,
+    value: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
     configurable: true,
     writable: true,
   });
 }
 
 const PROJECT_PATH = '/proj/w9a-touchpoints';
+const PID = 'proj-w9a';
+const TS = '2026-11-20T08:00:00Z';
+const fillKeys = <T,>(keys: string, make: () => T) =>
+  Object.fromEntries(keys.split(' ').map((k) => [k, make()]));
 const initialState = useAppStore.getState();
 
 function makeDashboard(overrides: Partial<WorldSimDashboardState> = {}): WorldSimDashboardState {
@@ -140,25 +149,25 @@ function makeDashboard(overrides: Partial<WorldSimDashboardState> = {}): WorldSi
     atlasOverlays: [
       {
         overlayId: 'ov-pressure-1',
-        projectId: 'proj-w9a',
+        projectId: PID,
         simTickId: 'tick-1',
         kind: 'faction_control',
         atlasNodeId: 'obj-harbor',
         pressureLevel: 78,
         label: '商帮封锁 4/6',
         status: 'active',
-        updatedAt: '2026-11-20T08:00:00Z',
+        updatedAt: TS,
       },
       {
         overlayId: 'ov-actor-1',
-        projectId: 'proj-w9a',
+        projectId: PID,
         simTickId: 'tick-1',
         kind: 'actor_presence',
         atlasNodeId: 'obj-citadel',
         actorId: 'char-shen',
         label: 'A · 沈砚',
         status: 'active',
-        updatedAt: '2026-11-20T08:00:00Z',
+        updatedAt: TS,
       },
     ],
     recentAuditLogs: [],
@@ -217,7 +226,7 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
       } as never,
     });
     // Set after currentProject so installProjectSubscription's project-change reset runs first
-    useAppStore.setState({
+    useWorldStateStore.setState({
       worldSimDashboard: makeDashboard(),
       worldSimDashboardProjectPath: PROJECT_PATH,
     });
@@ -252,22 +261,17 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
     onSave.mockClear();
     fireEvent.click(container.querySelector('[data-misalignment-open]')!);
     fireEvent.click(container.querySelector('[data-misalignment-kind="forced_persona_contrast"]')!);
-
-    const innerInput = screen.getByLabelText('内在特质 / 隐藏本领');
-    fireEvent.change(innerInput, { target: { value: '杀伐果断的旧谍王' } });
-    fireEvent.blur(innerInput);
-
-    const outerInput = screen.getByLabelText('外在身份 / 所处情境');
-    fireEvent.change(outerInput, { target: { value: '书肆账房先生' } });
-    fireEvent.blur(outerInput);
-
+    const fillBlur = (label: string, value: string) => {
+      const el = screen.getByLabelText(label);
+      fireEvent.change(el, { target: { value } });
+      fireEvent.blur(el);
+    };
+    fillBlur('内在特质 / 隐藏本领', '杀伐果断的旧谍王');
+    fillBlur('外在身份 / 所处情境', '书肆账房先生');
     const cueInput = screen.getByLabelText('触发线索词');
     fireEvent.change(cueInput, { target: { value: '密文' } });
     fireEvent.keyDown(cueInput, { key: 'Enter' });
-
-    const payoffInput = screen.getByLabelText('戏剧反转效果');
-    fireEvent.change(payoffInput, { target: { value: '一眼识破杀手假账并反设死局' } });
-    fireEvent.blur(payoffInput);
+    fillBlur('戏剧反转效果', '一眼识破杀手假账并反设死局');
 
     expect(onSave).toHaveBeenCalled();
     const lastSaved = onSave.mock.calls[onSave.mock.calls.length - 1]![0] as CharacterAssetCard;
@@ -292,34 +296,33 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
       },
     };
 
+    const renderB = (overrides: Partial<CharacterAssetCard>, onSave = vi.fn()) =>
+      render(
+        <CardForm
+          card={makeCharacterCard({
+            characterTier: 'B',
+            tier: 'micro',
+            npcAutonomy: undefined,
+            ...overrides,
+          })}
+          projectPath={PROJECT_PATH}
+          onSave={onSave}
+        />,
+      );
+
     // B-tier with NO promotion recommendation -> zero noise
-    const quietB = makeCharacterCard({
-      id: 'char-quiet-b',
-      name: '路人甲',
-      characterTier: 'B',
-      tier: 'micro',
-      npcAutonomy: undefined,
-    });
-    const { container: quietContainer, unmount } = render(
-      <CardForm card={quietB} projectPath={PROJECT_PATH} onSave={vi.fn()} />,
-    );
+    const { container: quietContainer, unmount } = renderB({ id: 'char-quiet-b', name: '路人甲' });
     expect(quietContainer.querySelector('[data-character-chess-agenda]')).toBeNull();
     expect(quietContainer.querySelector('[data-character-promotion-banner]')).toBeNull();
     unmount();
 
     // B-tier WITH promotion recommendation & AuthorLock -> button disabled, lock notice shown
-    const lockedB = makeCharacterCard({
+    const { container: lockedContainer, unmount: unmountLocked } = renderB({
       id: 'char-lin-b',
       name: '林掌柜',
-      characterTier: 'B',
-      tier: 'micro',
       locked: true,
       lockScope: 'core_identity',
-      npcAutonomy: undefined,
     });
-    const { container: lockedContainer, unmount: unmountLocked } = render(
-      <CardForm card={lockedB} projectPath={PROJECT_PATH} onSave={vi.fn()} />,
-    );
     expect(lockedContainer.querySelector('[data-character-promotion-banner]')).not.toBeNull();
     expect(lockedContainer.querySelector('[data-promotion-lock-notice]')).not.toBeNull();
     const lockedBtn = lockedContainer.querySelector(
@@ -329,18 +332,10 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
     unmountLocked();
 
     // Unlocked B-tier -> requires confirmation click before calling promoteCharacterToActiveActor
-    const unlockedB = makeCharacterCard({
-      id: 'char-lin-b',
-      name: '林掌柜',
-      characterTier: 'B',
-      tier: 'micro',
-      locked: false,
-      lockScope: undefined,
-      npcAutonomy: undefined,
-    });
     const onSave = vi.fn();
-    const { container } = render(
-      <CardForm card={unlockedB} projectPath={PROJECT_PATH} onSave={onSave} />,
+    const { container } = renderB(
+      { id: 'char-lin-b', name: '林掌柜', locked: false, lockScope: undefined },
+      onSave,
     );
     fireEvent.click(container.querySelector('[data-character-promote-active-actor]')!);
     expect(promoteMock).not.toHaveBeenCalled();
@@ -426,26 +421,26 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
     );
     expect(alignedChars.find((c) => c.id === 'char-passerby')?.agendaSubtext).toBeUndefined();
 
-    const refStub: ChapterAlignedReferenceResult = {
+    const refStub = {
       hasActiveChapter: true,
       chapterInfo: horizonCtx.chapterInfo,
       horizonMode: 'pre_chapter_baseline',
       setHorizonMode: vi.fn(),
       maxChapterOrdinal: 4,
       maxTimelinePosition: 4,
-      dualTrackSanitizedActive: false,
-      fullCanonMergeActive: false,
       inSceneCount: 2,
       alignedCharacters: alignedChars,
-      alignedRelationships: [],
-      activeSuppressions: [],
-      alignedPropsAndLocations: [],
-      pendingPromises: [],
-      activeGuardrails: [],
       writingRules: {} as never,
       chapterOverrides: {},
-      pinnedCardIds: [],
-      pinnedPromiseIds: [],
+      ...fillKeys('dualTrackSanitizedActive fullCanonMergeActive', () => false),
+      ...fillKeys(
+        'alignedRelationships activeSuppressions alignedPropsAndLocations pendingPromises activeGuardrails pinnedCardIds pinnedPromiseIds',
+        () => [],
+      ),
+      ...fillKeys(
+        'updateChapterOverrides togglePinnedCard togglePinnedPromise reloadWritingRules',
+        () => vi.fn(),
+      ),
       effectiveRulesSummary: {
         bookDistributionProfile: 'public_serialized',
         povMode: 'third_limited',
@@ -457,11 +452,7 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
         hasChapterOverrides: false,
         overrideCount: 0,
       },
-      updateChapterOverrides: vi.fn(),
-      togglePinnedCard: vi.fn(),
-      togglePinnedPromise: vi.fn(),
-      reloadWritingRules: vi.fn(),
-    };
+    } as unknown as ChapterAlignedReferenceResult;
 
     render(
       <WritingReferenceDrawer open onClose={vi.fn()} reference={refStub} chapterTitle="第5章" />,
@@ -523,10 +514,16 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
         scene_graph: sceneGraph,
         episode_outlines: [{ id: 'ep-5', index: 4, title: '黑市风起', story_unit_id: 'u-1' }],
       },
-      selectedNodeId: 'scene-5',
     });
+    useStructureStore.setState({ selectedNodeId: 'scene-5' });
 
     const t = (k: string, vars?: Record<string, string | number>) => translate('zh-CN', k, vars);
+    const deferReq = expect.objectContaining({
+      projectPath: PROJECT_PATH,
+      itemKind: 'actor_agenda',
+      itemId: 'clock-shen',
+      action: 'defer',
+    });
 
     // 3A. Outline StoryUnitsSection gentle strip + defer menu
     const { unmount: unmountOutline } = render(
@@ -542,81 +539,51 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
     expect(screen.getByTestId('unit-undercurrent-u-1')).toBeTruthy();
     fireEvent.click(screen.getByTestId('unit-undercurrent-override-u-1'));
     fireEvent.click(await screen.findByTestId('unit-undercurrent-defer-u-1'));
-    await waitFor(() => {
-      expect(overrideMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          projectPath: PROJECT_PATH,
-          itemKind: 'actor_agenda',
-          itemId: 'clock-shen',
-          action: 'defer',
-        }),
-      );
-    });
+    await waitFor(() => expect(overrideMock).toHaveBeenCalledWith(deferReq));
     unmountOutline();
 
     // 3A-bis. OutlineSandboxView (default Outline view) renders unit undercurrent strip & defer/ignore menu
     overrideMock.mockClear();
+    const phase = { id: 'phase-1', title: '第一卷 · 暗流初起' };
+    const units = [
+      {
+        id: 'u-1',
+        phase_ref: 'phase-1',
+        title: '黑市夺账单元',
+        estimated_episodes: 3,
+        source: 'explicit' as const,
+      },
+    ];
+    const episodes = [
+      { id: 'ep-5', index: 4, phase_ref: 'phase-1', story_unit_id: 'u-1', title: '黑市风起' },
+    ];
+    const noop = vi.fn();
+    const noopNull = vi.fn(() => null);
+    const sandboxProps = {
+      ...fillKeys(
+        'onSelectPhase onOpenPhaseSettings onAddPhase onUpdatePhase onSwitchToGrid onFocusAtlasPhase onFocusAtlasUnitRoute onMoveUnit onRemoveUnit onOpenUnitInspector onJumpStructureUnit onUpdateEpisode onRemoveEpisode onReorderEpisodes onAssignEpisodesToUnit onDiscussEpisode onOpenEpisodeInspector onJumpStructureEpisode',
+        () => noop,
+      ),
+      ...fillKeys(
+        'pulseTarget activeInspectorUnitId activeInspectorEpisodeId forceExpandRequest',
+        () => null,
+      ),
+      ...fillKeys('outlineLocked episodesLocked aiDisabled canFocusAtlas', () => false),
+      onAddUnit: noopNull,
+      onAddEpisode: noopNull,
+      phases: [phase],
+      activePhase: phase,
+      activePhaseIndex: 0,
+      phaseUnits: units,
+      allStoryUnits: units,
+      phaseEpisodes: episodes,
+      allEpisodes: episodes,
+      episodeCountByPhase: new Map([['phase-1', 1]]),
+      sceneGraph,
+      t,
+    } as unknown as Parameters<typeof OutlineSandboxView>[0];
     const { container: sandboxContainer, unmount: unmountSandbox } = render(
-      <OutlineSandboxView
-        phases={[{ id: 'phase-1', title: '第一卷 · 暗流初起' }]}
-        activePhase={{ id: 'phase-1', title: '第一卷 · 暗流初起' }}
-        activePhaseIndex={0}
-        phaseUnits={[
-          {
-            id: 'u-1',
-            phase_ref: 'phase-1',
-            title: '黑市夺账单元',
-            estimated_episodes: 3,
-            source: 'explicit',
-          },
-        ]}
-        allStoryUnits={[
-          {
-            id: 'u-1',
-            phase_ref: 'phase-1',
-            title: '黑市夺账单元',
-            estimated_episodes: 3,
-            source: 'explicit',
-          },
-        ]}
-        phaseEpisodes={[
-          { id: 'ep-5', index: 4, phase_ref: 'phase-1', story_unit_id: 'u-1', title: '黑市风起' },
-        ]}
-        allEpisodes={[
-          { id: 'ep-5', index: 4, phase_ref: 'phase-1', story_unit_id: 'u-1', title: '黑市风起' },
-        ]}
-        episodeCountByPhase={new Map([['phase-1', 1]])}
-        sceneGraph={sceneGraph}
-        pulseTarget={null}
-        activeInspectorUnitId={null}
-        activeInspectorEpisodeId={null}
-        forceExpandRequest={null}
-        outlineLocked={false}
-        episodesLocked={false}
-        aiDisabled={false}
-        canFocusAtlas={false}
-        onSelectPhase={vi.fn()}
-        onOpenPhaseSettings={vi.fn()}
-        onAddPhase={vi.fn()}
-        onUpdatePhase={vi.fn()}
-        onSwitchToGrid={vi.fn()}
-        onFocusAtlasPhase={vi.fn()}
-        onFocusAtlasUnitRoute={vi.fn()}
-        onAddUnit={vi.fn(() => null)}
-        onMoveUnit={vi.fn()}
-        onRemoveUnit={vi.fn()}
-        onOpenUnitInspector={vi.fn()}
-        onJumpStructureUnit={vi.fn()}
-        onAddEpisode={vi.fn(() => null)}
-        onUpdateEpisode={vi.fn()}
-        onRemoveEpisode={vi.fn()}
-        onReorderEpisodes={vi.fn()}
-        onAssignEpisodesToUnit={vi.fn()}
-        onDiscussEpisode={vi.fn()}
-        onOpenEpisodeInspector={vi.fn()}
-        onJumpStructureEpisode={vi.fn()}
-        t={t}
-      />,
+      <OutlineSandboxView {...sandboxProps} />,
     );
     // 默认收起在「战术诊断」折叠区内；展开后可正常延后/忽略暗流
     expect(screen.queryByTestId('unit-tactical-panel-u-1')).toBeNull();
@@ -627,62 +594,91 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
     expect(sandboxContainer.querySelectorAll('.outline-ep-form button')).toHaveLength(0);
     fireEvent.click(screen.getByTestId('sandbox-unit-undercurrent-override-u-1'));
     fireEvent.click(await screen.findByTestId('sandbox-unit-undercurrent-defer-u-1'));
-    await waitFor(() => {
-      expect(overrideMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          projectPath: PROJECT_PATH,
-          itemKind: 'actor_agenda',
-          itemId: 'clock-shen',
-          action: 'defer',
-        }),
-      );
-    });
+    await waitFor(() => expect(overrideMock).toHaveBeenCalledWith(deferReq));
     unmountSandbox();
 
-    // 3B. StructureToolbar toggles undercurrent overlay + SceneCard badge popover + SceneDetailPane
+    // 3B. StreamToolbar toggles undercurrent overlay + StreamSceneCard badge popover + SceneDetailPane
     overrideMock.mockClear();
+    const streamModel = buildStreamModel({
+      ...fillKeys(
+        'rawOutline rawEmotionCurve rawPacingCurve rawPromiseRegistry rawInfoReleaseMap',
+        () => undefined,
+      ),
+      sceneGraph,
+      episodes: [{ id: 'ep-5', index: 4, title: '黑市风起' }] as never[],
+      rawAssetCards: [],
+      novelChapters: [],
+      filters: DEFAULT_STREAM_FILTERS,
+      activeVolumeId: null,
+    } as Parameters<typeof buildStreamModel>[0]);
+    const toolbarProps = {
+      model: streamModel,
+      streamViewMode: 'tracks',
+      activeVolumeId: null,
+      filters: DEFAULT_STREAM_FILTERS,
+      pendingCount: 0,
+      ...fillKeys(
+        'showValidation showEmotion showPacing showSpatial showUndercurrent',
+        () => false,
+      ),
+      ...fillKeys(
+        'onChangeViewMode onSelectVolume onJumpToWrittenAnchor onUpdateFilters onResetFilters onToggleLineHidden onOpenPendingTray',
+        () => vi.fn(),
+      ),
+      onToggleOverlay: (key: string) => {
+        if (key === 'undercurrent') setUndercurrentOverlayEnabled(true);
+      },
+      tOr: (_k: string, fb: string) => fb,
+    } as unknown as Parameters<typeof StreamToolbar>[0];
     const { container: toolbarContainer, unmount: unmountToolbar } = render(
-      <StructureToolbar
-        scopeOptions={[]}
-        scopeId={null}
-        scopeSummary={null}
-        onScopeChange={vi.fn()}
-        canLocate={false}
-        onLocate={vi.fn()}
-        onFitWidth={vi.fn()}
-        lines={[{ id: 'line-main', name: '主线' }]}
-      />,
+      <StreamToolbar {...toolbarProps} />,
     );
-    fireEvent.click(toolbarContainer.querySelector('[data-toolbar-action="display-options"]')!);
-    const ucMenuItem = await screen.findByRole('menuitemcheckbox', { name: '暗流撞车' });
-    expect(ucMenuItem.getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(ucMenuItem);
+    fireEvent.click(toolbarContainer.querySelector('[data-action="stream-lens-menu"]')!);
+    const ucCheckbox = (await screen.findByLabelText(/暗流碰撞/)) as HTMLInputElement;
+    expect(ucCheckbox.checked).toBe(false);
+    fireEvent.click(ucCheckbox);
+    expect(getUndercurrentOverlayEnabled()).toBe(true);
     unmountToolbar();
 
     setUndercurrentOverlayEnabled(true);
+    const matchedUndercurrents = matchSceneUndercurrents(makeDashboard(), {
+      episodeId: 'ep-5',
+      chapterOrdinal: 5,
+      actorIds: ['char-shen'],
+    });
+    const cardProps = {
+      placement: {
+        key: 'scene-5@ch4#primary',
+        kind: 'primary',
+        node: sceneGraph.nodes[0]!,
+        chapterIndex: 4,
+        startChapterIndex: 4,
+        endChapterIndex: 4,
+        isCrossChapter: false,
+        colIndex: 0,
+        colSpan: 1,
+        lineId: 'line-main',
+        allLineIds: ['line-main'],
+        visibleLineIds: ['line-main'],
+        hiddenLineCount: 0,
+        orderInChapter: 0,
+      },
+      ...fillKeys(
+        'selected isLinkSource linkModeActive isSingleLineMode showEmotion showValidation isSandboxShowcase',
+        () => false,
+      ),
+      ...fillKeys('issues locationNames characterNames', () => []),
+      ...fillKeys('onSelect onStartLink onCompleteLink', () => vi.fn()),
+      undercurrents: matchedUndercurrents,
+      tOr: (_k: string, fb: string) => fb,
+    } as unknown as Parameters<typeof StreamSceneCard>[0];
     const { container: cardContainer, unmount: unmountCard } = render(
-      <SceneCard
-        cell={{
-          nodeId: 'scene-5',
-          lineId: 'line-main',
-          title: '黑市拍卖会截货',
-          role: 'normal',
-          colStart: 4,
-          colEnd: 4,
-          subIndex: 0,
-        }}
-        displacement="none"
-        visibility={{ status: 'open' }}
-        showDisplacement={false}
-        showVisibility={false}
-      />,
+      <StreamSceneCard {...cardProps} />,
     );
     const badgeBtn = cardContainer.querySelector(
       '[data-scene-undercurrent-badge]',
     ) as HTMLButtonElement;
     expect(badgeBtn).not.toBeNull();
-    const sceneCardEl = cardContainer.querySelector('.scene-card');
-    expect(sceneCardEl?.classList.contains('scene-card--has-undercurrent')).toBe(true);
     fireEvent.click(badgeBtn);
     const triggerInPopover = await waitFor(() => {
       const el = document.querySelector(
@@ -713,43 +709,27 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
   });
 
   it('Touchpoint 4: Atlas projectAtlasUndercurrentLayer & paintAtlas paint read-only rings/actors/ripples without mutating base items', () => {
+    const mkAtlasItem = (slug: string, title: string, x: number, y: number) => ({
+      feature: {
+        featureId: `f-${slug}`,
+        mapId: 'm1',
+        layerId: 'l1',
+        objectId: `obj-${slug}`,
+        presentation: {},
+      },
+      object: {
+        objectId: `obj-${slug}`,
+        domainId: 'd1',
+        kind: 'settlement',
+        title,
+        adoption: 'adopted',
+      },
+      geometry: { type: 'point', point: { x, y } },
+      label: title,
+    });
     const items = [
-      {
-        feature: {
-          featureId: 'f-harbor',
-          mapId: 'm1',
-          layerId: 'l1',
-          objectId: 'obj-harbor',
-          presentation: {},
-        },
-        object: {
-          objectId: 'obj-harbor',
-          domainId: 'd1',
-          kind: 'settlement',
-          title: '雾港',
-          adoption: 'adopted',
-        },
-        geometry: { type: 'point', point: { x: 100, y: 100 } },
-        label: '雾港',
-      },
-      {
-        feature: {
-          featureId: 'f-citadel',
-          mapId: 'm1',
-          layerId: 'l1',
-          objectId: 'obj-citadel',
-          presentation: {},
-        },
-        object: {
-          objectId: 'obj-citadel',
-          domainId: 'd1',
-          kind: 'settlement',
-          title: '主城',
-          adoption: 'adopted',
-        },
-        geometry: { type: 'point', point: { x: 320, y: 200 } },
-        label: '主城',
-      },
+      mkAtlasItem('harbor', '雾港', 100, 100),
+      mkAtlasItem('citadel', '主城', 320, 200),
     ] as unknown as Parameters<typeof projectAtlasUndercurrentLayer>[1];
     const itemsSnapshot = JSON.stringify(items);
 
@@ -780,27 +760,23 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
     const calls: string[] = [];
     const pillDraws: Array<{ x: number; y: number; w: number; h: number; fillStyle: string }> = [];
     let pendingRect: { x: number; y: number; w: number; h: number } | null = null;
+    const ctxNoops = fillKeys(
+      'save restore clearRect fillRect closePath moveTo lineTo stroke setLineDash',
+      () => vi.fn(),
+    );
     const ctx = {
-      save: vi.fn(),
-      restore: vi.fn(),
-      clearRect: vi.fn(),
-      fillRect: vi.fn(),
+      ...ctxNoops,
       beginPath: vi.fn(() => {
         pendingRect = null;
       }),
-      closePath: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
       quadraticCurveTo: vi.fn(() => calls.push('quadraticCurveTo')),
       arc: vi.fn(() => calls.push('arc')),
-      stroke: vi.fn(),
       fill: vi.fn(function (this: { fillStyle: string }) {
         if (pendingRect) {
           pillDraws.push({ ...pendingRect, fillStyle: String(this.fillStyle) });
           pendingRect = null;
         }
       }),
-      setLineDash: vi.fn(),
       fillText: vi.fn((text: string) => calls.push(`text:${text}`)),
       measureText: vi.fn((text: string) => ({ width: Math.max(24, Array.from(text).length * 9) })),
       roundRect: vi.fn((x: number, y: number, w: number, h: number) => {
@@ -822,9 +798,7 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
       fill: 'Canvas',
       accent: 'Highlight',
       water: 'Highlight',
-      tokens: {
-        nodeCardBg: 'rgb(28, 33, 40)',
-      },
+      tokens: { nodeCardBg: 'rgb(28, 33, 40)' },
     };
 
     paintAtlas(
@@ -869,17 +843,21 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
     expect(backingDraws.length).toBeGreaterThanOrEqual(3);
 
     // Collision-avoidance invariant: deduplicate identical backing+tint rects, then assert 0 pairwise overlap across ALL pills
+    const eq = (a: number, b: number) => Math.abs(a - b) < 0.5;
     const uniquePills: Array<{ left: number; top: number; right: number; bottom: number }> = [];
     for (const p of pillDraws) {
       const box = { left: p.x, top: p.y, right: p.x + p.w, bottom: p.y + p.h };
-      const isSameRect = uniquePills.some(
-        (u) =>
-          Math.abs(u.left - box.left) < 0.5 &&
-          Math.abs(u.top - box.top) < 0.5 &&
-          Math.abs(u.right - box.right) < 0.5 &&
-          Math.abs(u.bottom - box.bottom) < 0.5,
-      );
-      if (!isSameRect) uniquePills.push(box);
+      if (
+        !uniquePills.some(
+          (u) =>
+            eq(u.left, box.left) &&
+            eq(u.top, box.top) &&
+            eq(u.right, box.right) &&
+            eq(u.bottom, box.bottom),
+        )
+      ) {
+        uniquePills.push(box);
+      }
     }
     expect(uniquePills.length).toBeGreaterThanOrEqual(6);
     for (let i = 0; i < uniquePills.length; i++) {
@@ -930,6 +908,8 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
         ...initialState.creativeFields,
         asset_cards: actors,
       },
+    });
+    useWorldStateStore.setState({
       worldCustomTables: [
         {
           tableId: 'tbl-economy',
@@ -937,6 +917,9 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
           rowCount: 4,
         } as never,
       ],
+    });
+    const origDiCreateRun = useDeepInquiryStore.getState().diCreateRun;
+    useDeepInquiryStore.setState({
       diCreateRun: createRunMock as never,
     });
 
@@ -977,10 +960,36 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
       );
     });
     expect(onRunCreated).toHaveBeenCalledWith('inq-sandbox-1');
+    useDeepInquiryStore.setState({ diCreateRun: origDiCreateRun });
     unmount();
 
     // DualStyleReportReader breakthrough branch adoption
-    const detail: DeepInquiryDetailResult = {
+    const mkBranch = (
+      candidateId: string,
+      branchId: string,
+      title: string,
+      summary: string,
+      sourceCardId: string,
+      payloadExtra: Record<string, unknown>,
+    ) => ({
+      candidateId,
+      targetKind: 'world-undercurrent-plan' as const,
+      title,
+      targetLabel: '下阶段暗流计划',
+      summary,
+      markdownBody: '',
+      sourceCardIds: [sourceCardId],
+      structuredPayload: {
+        branchId,
+        title,
+        summary,
+        actorAgendaPlans: [],
+        factionClocks: [],
+        causalRipples: [],
+        ...payloadExtra,
+      },
+    });
+    const detail = {
       ok: true,
       run: {
         runId: 'inq-sandbox-1',
@@ -1004,29 +1013,20 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
         createdAtMs: 1_700_000_000_000,
         updatedAtMs: 1_700_000_050_000,
       },
-      nodes: [],
-      edges: [],
-      cards: [],
-      contradictions: [],
-      divergenceOptions: [],
-      consultations: [],
-      steerReceipts: [],
-      sources: [],
+      ...fillKeys(
+        'nodes edges cards contradictions divergenceOptions consultations steerReceipts sources',
+        () => [],
+      ),
       narrativeReportMarkdown: '## 多方博弈结论\n\n三方在第三回合形成脆弱均势。',
       applyPlanCandidateCount: 2,
       applyPlanCandidates: [
-        {
-          candidateId: 'cand-br-1',
-          targetKind: 'world-undercurrent-plan',
-          title: '破局分支 A：商帮暗度陈仓联手沈砚',
-          targetLabel: '下阶段暗流计划',
-          summary: '商帮与沈砚互换情报，主城暗卫扑空',
-          markdownBody: '',
-          sourceCardIds: ['c1'],
-          structuredPayload: {
-            branchId: 'branch-a',
-            title: '破局分支 A：商帮暗度陈仓联手沈砚',
-            summary: '商帮与沈砚互换情报，主城暗卫扑空',
+        mkBranch(
+          'cand-br-1',
+          'branch-a',
+          '破局分支 A：商帮暗度陈仓联手沈砚',
+          '商帮与沈砚互换情报，主城暗卫扑空',
+          'c1',
+          {
             pros: ['信息差张力拉满'],
             cons: ['城主猜忌值上升'],
             recommended: true,
@@ -1036,28 +1036,17 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
             factionClocks: [{ clockId: 'fc-salt' }],
             causalRipples: [{ rippleId: 'rip-new' }],
           },
-        },
-        {
-          candidateId: 'cand-br-2',
-          targetKind: 'world-undercurrent-plan',
-          title: '破局分支 B：陆长老先发制人封港',
-          targetLabel: '下阶段暗流计划',
-          summary: '提前引爆盐荒冲突，迫使主角亮底牌',
-          markdownBody: '',
-          sourceCardIds: ['c2'],
-          structuredPayload: {
-            branchId: 'branch-b',
-            title: '破局分支 B：陆长老先发制人封港',
-            summary: '提前引爆盐荒冲突，迫使主角亮底牌',
-            pros: ['节奏紧凑'],
-            cons: ['消耗中期伏笔'],
-            actorAgendaPlans: [],
-            factionClocks: [],
-            causalRipples: [],
-          },
-        },
+        ),
+        mkBranch(
+          'cand-br-2',
+          'branch-b',
+          '破局分支 B：陆长老先发制人封港',
+          '提前引爆盐荒冲突，迫使主角亮底牌',
+          'c2',
+          { pros: ['节奏紧凑'], cons: ['消耗中期伏笔'] },
+        ),
       ],
-    };
+    } as unknown as DeepInquiryDetailResult;
 
     expect(extractSandboxBranchPlans(detail)).toHaveLength(2);
 
@@ -1067,22 +1056,19 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
       window as unknown as { closureDesktop: { deepInquiry: Record<string, unknown> } }
     ).closureDesktop.deepInquiry.getRunDetail = getRunDetailMock;
 
-    await useAppStore.getState().diOpenRun('inq-sandbox-1');
-    expect(getRunDetailMock).toHaveBeenCalledWith({
+    const detailReq = {
       projectPath: PROJECT_PATH,
       runId: 'inq-sandbox-1',
       includeApplyPlanCandidates: true,
-    });
-    const loadedDetail = useAppStore.getState().diCurrentDetail;
+    };
+    await useDeepInquiryStore.getState().diOpenRun('inq-sandbox-1');
+    expect(getRunDetailMock).toHaveBeenCalledWith(detailReq);
+    const loadedDetail = useDeepInquiryStore.getState().diCurrentDetail;
     expect(loadedDetail?.applyPlanCandidates).toHaveLength(2);
 
     getRunDetailMock.mockClear();
-    await useAppStore.getState().diRefreshCurrentRun();
-    expect(getRunDetailMock).toHaveBeenCalledWith({
-      projectPath: PROJECT_PATH,
-      runId: 'inq-sandbox-1',
-      includeApplyPlanCandidates: true,
-    });
+    await useDeepInquiryStore.getState().diRefreshCurrentRun();
+    expect(getRunDetailMock).toHaveBeenCalledWith(detailReq);
 
     render(<DualStyleReportReader detail={loadedDetail!} />);
     expect(screen.getByTestId('di-sandbox-outcome-section')).toBeTruthy();

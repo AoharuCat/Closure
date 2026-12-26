@@ -1,0 +1,169 @@
+/* Birds-Eye Ribbon View */
+.ribbon-view {
+  padding: 12px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ribbon-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.ribbon-board {
+  background: var(--card-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  overflow: auto;
+}
+
+.ribbon-grid-row {
+  display: grid;
+  border-bottom: 1px solid var(--border-subtle);
+  min-height: 38px;
+}
+
+.ribbon-grid-row:last-child {
+  border-bottom: none;
+}
+
+.ribbon-label-cell {
+  padding: 6px 10px;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--surface-container-low);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  min-width: 0;
+}
+
+.ribbon-vol-hdr {
+  padding: 6px 8px;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--surface-container-low);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.ribbon-cell {
+  padding: 5px 7px;
+  border-right: 1px solid var(--border-faint);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.ribbon-cell:hover {
+  background: var(--card-bg-hover);
+}
+
+.ribbon-bars {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 18px;
+}
+
+.ribbon-bar-seg {
+  flex: 1 1 2px;
+  max-width: 8px;
+  border-radius: 2px 2px 0 0;
+  background: var(--structure-line-color, var(--accent));
+}
+
+/* Pending Staging Tray & Plotline Drawer */
+.stream-tray-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stream-tray-card {
+  padding: 10px 12px;
+  background: var(--surface-container-low);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--structure-line-color, var(--accent));
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stream-tray-dropzone {
+  padding: 10px;
+  border: 1px dashed var(--border-default);
+  border-radius: 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.stream-tray-dropzone--active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.stream-drawer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stream-drawer-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.stream-filter-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 240px;
+}
+
+.stream-diag-pill {
+  font-size: 11px;
+}
+
+.stream-badge-xs {
+  font-size: 11px;
+}
+
+.stream-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+/* Closed MacroReviewDrawer host must be inert + visibility: hidden to prevent scroll/Tab traps */
+.structure-v3-macro-drawer-host[data-open="false"] {
+  visibility: hidden;
+  pointer-events: none;
+  position: fixed;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.stream-line-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  background: var(--structure-line-color, var(--accent));
+}

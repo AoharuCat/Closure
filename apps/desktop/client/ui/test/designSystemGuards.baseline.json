@@ -11,7 +11,7 @@
     "messagebar-multiline": 0,
     "no-bare-messagebar": 0,
     "no-raw-alert-container": 0,
-    "no-raw-status-container": 40,
+    "no-raw-status-container": 39,
     "no-duplicate-status-keyframes": 0,
     "no-raw-action-button": 80,
     "pill-radius-ratchet": 46,
@@ -758,13 +758,6 @@
       "file": "features/setting/SettingFieldStatus.tsx",
       "selector": "<span role=\"status\">",
       "snippet": "<span className=\"setting-fieldstatus-stale\" role=\"status\" data-setting-field-stale>",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-status-container",
-      "file": "features/structure/StructurePage.tsx",
-      "selector": "<div role=\"status\">",
-      "snippet": "<div className=\"structure-focus-banner\" data-structure-focus-banner=\"true\" data-focus-from={structureChapterFocus.chapterFrom} data-focus-to",
       "count": 1
     },
     {

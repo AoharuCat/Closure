@@ -9,12 +9,12 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import {
-  CREATIVE_PHILOSOPHY_ARCHETYPES,
   DRAMATIC_BUDGETS,
   PERFORMANCE_MOTIVATION_SOURCES,
   type CanonicalCreativePhilosophyArchetype,
   type DramaticBudget,
   type PerformanceMotivationSource,
+  type RelationAdvanceCap,
   type SceneAuthoredBy,
   type SceneCraftBlueprint,
 } from '@closure/shared-contracts';
@@ -26,13 +26,14 @@ import {
   Input,
   Select,
   Textarea,
-  ToggleButton,
 } from '../../shared/components/fluent';
 import { SpringCollapse } from '../../shared/components/motion';
 import type { useAppStore } from '../../shared/store/appStore';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
 import { SceneDetailSection } from './SceneDetailFields';
 import { AuthorPulseControl } from './AuthorPulseControl';
+import { SceneCraftLensSection, SceneCraftRelationCapGroup } from './SceneCraftRelationCapGroup';
+import type { TwistFairnessAudit } from './twistFairnessModel';
 import type { SceneNode, Translate } from './sceneDetailHelpers';
 import { SceneCraftCuesGroup } from './SceneCraftCuesGroup';
 import {
@@ -63,6 +64,8 @@ export interface SceneDetailCraftTabProps {
   resolvedLocale: Locale;
   swallowEscape: (e: ReactKeyboardEvent) => void;
   onWriteScenePatch: (patch: Record<string, unknown>) => void;
+  twistAudit?: TwistFairnessAudit;
+  onBindDisguiser?: (characterId: string) => void;
   fieldId: (name: string) => string;
   t: Translate;
 }
@@ -73,6 +76,8 @@ export const SceneDetailCraftTab = memo(function SceneDetailCraftTab({
   resolvedLocale,
   swallowEscape,
   onWriteScenePatch,
+  twistAudit,
+  onBindDisguiser,
   fieldId,
   t,
 }: SceneDetailCraftTabProps) {
@@ -185,6 +190,29 @@ export const SceneDetailCraftTab = memo(function SceneDetailCraftTab({
     draftRef.current = next;
     setDraft(next);
     commitNow(next);
+  };
+
+  const handleRelationCapChange = (raw: string) => {
+    if (guardReadonly()) return;
+    const next: CraftDraft = {
+      ...draftRef.current,
+      relationAdvanceCap: (raw || '') as RelationAdvanceCap | '',
+      authoredBy: nextManualAuth(draftRef.current.authoredBy),
+    };
+    draftRef.current = next;
+    setDraft(next);
+    commitNow(next);
+  };
+
+  const handleRelationCapNoteChange = (value: string) => {
+    if (guardReadonly()) return;
+    const next: CraftDraft = {
+      ...draftRef.current,
+      relationAdvanceCapNote: value,
+      authoredBy: nextManualAuth(draftRef.current.authoredBy),
+    };
+    setDraft(next);
+    scheduleCommit(next);
   };
 
   const handleToggleLens = (arch: CanonicalCreativePhilosophyArchetype) => {
@@ -400,6 +428,19 @@ export const SceneDetailCraftTab = memo(function SceneDetailCraftTab({
             ))}
           </Select>
         </div>
+        <SceneCraftRelationCapGroup
+          cap={draft.relationAdvanceCap}
+          note={draft.relationAdvanceCapNote}
+          isSandboxShowcase={isSandboxShowcase}
+          twistAudit={twistAudit}
+          onBindDisguiser={onBindDisguiser}
+          onChangeCap={handleRelationCapChange}
+          onChangeNote={handleRelationCapNoteChange}
+          onBlurNote={flushIfDirty}
+          swallowEscape={swallowEscape}
+          fieldId={fieldId}
+          t={t}
+        />
         <AuthorPulseControl
           unit="scene"
           refId={node.id}
@@ -409,89 +450,16 @@ export const SceneDetailCraftTab = memo(function SceneDetailCraftTab({
           t={t}
         />
 
-        {/* Silent-by-Default per-scene activePhilosophyLens override */}
-        <div className="scene-craft-lens" data-testid="scene-craft-lens">
-          <div className="scene-craft-lens__head">
-            <span className="scene-detail-pane__label">{t('sceneDetail.craft.lensLabel')}</span>
-            <div className="scene-craft-lens__head-right">
-              {activeLens.length === 0 ? (
-                <span
-                  className="scene-craft-lens__inherited"
-                  data-testid="scene-craft-lens-inherited"
-                >
-                  {t('sceneDetail.craft.lensInherited')}
-                </span>
-              ) : !lensOpen ? (
-                <Badge
-                  size="small"
-                  appearance="tint"
-                  color="brand"
-                  data-testid="scene-craft-lens-summary"
-                >
-                  {activeLens.map((a) => t(`overview.philosophy.archetype_${a}`)).join(' · ')}
-                </Badge>
-              ) : null}
-              <Button
-                size="small"
-                appearance="subtle"
-                aria-expanded={lensOpen}
-                aria-controls={lensOpen ? `${localId}-lens` : undefined}
-                data-testid="scene-craft-lens-toggle"
-                onClick={() => setLensOpen((prev) => !prev)}
-              >
-                {lensOpen
-                  ? t('sceneDetail.craft.lensCollapseBtn')
-                  : t('sceneDetail.craft.lensOverrideBtn')}
-              </Button>
-            </div>
-          </div>
-          <SpringCollapse open={lensOpen} id={`${localId}-lens`}>
-            <div className="scene-craft-lens__body">
-              <div className="scene-craft-lens__meta">
-                <span className="scene-craft-hint-note">
-                  {t('sceneDetail.craft.lensCountHint', {
-                    count: activeLens.length,
-                    max: MAX_SCENE_LENS_ARCHETYPES,
-                  })}
-                </span>
-                {activeLens.length > 0 && !isSandboxShowcase && (
-                  <Button
-                    size="small"
-                    appearance="subtle"
-                    data-testid="scene-craft-lens-clear"
-                    onClick={handleClearLens}
-                  >
-                    {t('sceneDetail.craft.lensClearBtn')}
-                  </Button>
-                )}
-              </div>
-              <div
-                className="scene-craft-lens__chips"
-                role="group"
-                aria-label={t('sceneDetail.craft.lensLabel')}
-              >
-                {CREATIVE_PHILOSOPHY_ARCHETYPES.map((arch) => {
-                  const active = activeLens.includes(arch);
-                  const limitReached = !active && activeLens.length >= MAX_SCENE_LENS_ARCHETYPES;
-                  return (
-                    <ToggleButton
-                      key={arch}
-                      size="small"
-                      checked={active}
-                      appearance={active ? 'primary' : 'subtle'}
-                      disabled={isSandboxShowcase || limitReached}
-                      data-testid={`scene-craft-lens-${arch}`}
-                      title={t(`overview.philosophy.archetype_${arch}_desc`)}
-                      onClick={() => handleToggleLens(arch)}
-                    >
-                      {t(`overview.philosophy.archetype_${arch}`)}
-                    </ToggleButton>
-                  );
-                })}
-              </div>
-            </div>
-          </SpringCollapse>
-        </div>
+        <SceneCraftLensSection
+          localId={localId}
+          activeLens={activeLens}
+          lensOpen={lensOpen}
+          isSandboxShowcase={isSandboxShowcase}
+          onToggleOpen={() => setLensOpen((prev) => !prev)}
+          onClearLens={handleClearLens}
+          onToggleLens={handleToggleLens}
+          t={t}
+        />
 
         {CORE_TEXTAREA_SPECS.map((spec) => (
           <div key={spec.key} className="scene-detail-pane__field">

@@ -29,7 +29,7 @@ import type {
   SceneNodeRole,
 } from '@closure/shared-contracts';
 import { episodeOutlineSchema } from '@closure/shared-contracts';
-import { PENDING_CHAPTER_SENTINEL, resolveSceneChapterRange } from './workbenchLayout';
+import { PENDING_CHAPTER_SENTINEL, resolveSceneChapterRange } from './stream/sceneGraphGuards';
 
 type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
 

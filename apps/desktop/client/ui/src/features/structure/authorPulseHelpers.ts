@@ -6,15 +6,149 @@ import {
   emotionCurveSchema,
   episodeOutlineSchema,
   outlineV2Schema,
+  pacingCurveSchema,
   resolveEpisodeUnitRef,
   type AuthorPulse,
   type DualClimaxInChapterMode,
   type EmotionCurve,
   type EmotionPoint,
   type EpisodeOutline,
+  type PacingCurve,
   type PlotSignificance,
   type WritingOrientation,
 } from '@closure/shared-contracts';
+
+const VALENCE_TIER_THRESHOLD = 0.15;
+const SEMANTIC_ONLY_OPACITY = 0.8;
+const AROUSAL_OPACITY_FLOOR = 0.4;
+const AROUSAL_OPACITY_SPAN = 0.6;
+const HEAT_OPACITY_MIN = 0.4;
+const HEAT_OPACITY_MAX = 1;
+const INTENSITY_MAX = 10;
+
+export type EmotionReservoirPolarity = 'rebound' | 'compress' | 'neutral' | 'semantic';
+
+export type EmotionTint = {
+  tier: 'pos' | 'neg' | 'mid' | 'semantic';
+  polarity: EmotionReservoirPolarity;
+  strokeVar:
+    | '--plot-reservoir-rebound-stroke'
+    | '--plot-reservoir-compress-stroke'
+    | '--plot-reservoir-override-stroke'
+    | '--plot-reservoir-arousal-stroke';
+  opacity: number;
+  title: string;
+  authorPulse?: Exclude<AuthorPulse, 'craft'>;
+  pulseStrokeVar?:
+    | '--plot-reservoir-rebound-stroke'
+    | '--plot-reservoir-override-stroke'
+    | '--plot-reservoir-arousal-stroke';
+};
+
+const AUTHOR_PULSE_STROKE_MAP: Readonly<
+  Record<Exclude<AuthorPulse, 'craft'>, NonNullable<EmotionTint['pulseStrokeVar']>>
+> = {
+  skip: '--plot-reservoir-override-stroke',
+  fond: '--plot-reservoir-rebound-stroke',
+  obsessed: '--plot-reservoir-arousal-stroke',
+};
+
+const AUTHOR_PULSE_FALLBACK_LABELS: Readonly<Record<Exclude<AuthorPulse, 'craft'>, string>> = {
+  skip: '略过过门',
+  fond: '顺手偏爱',
+  obsessed: '倾注执念',
+};
+
+const TIER_TO_RESERVOIR: Record<
+  EmotionTint['tier'],
+  { polarity: EmotionReservoirPolarity; strokeVar: EmotionTint['strokeVar'] }
+> = {
+  pos: { polarity: 'rebound', strokeVar: '--plot-reservoir-rebound-stroke' },
+  neg: { polarity: 'compress', strokeVar: '--plot-reservoir-compress-stroke' },
+  mid: { polarity: 'neutral', strokeVar: '--plot-reservoir-override-stroke' },
+  semantic: { polarity: 'semantic', strokeVar: '--plot-reservoir-arousal-stroke' },
+};
+
+function mean(xs: number[]): number {
+  return xs.reduce((a, b) => a + b, 0) / xs.length;
+}
+
+export function deriveAuthorPulseTint(
+  pulse?: AuthorPulse,
+):
+  | { pulse: Exclude<AuthorPulse, 'craft'>; strokeVar: NonNullable<EmotionTint['pulseStrokeVar']> }
+  | undefined {
+  if (!pulse || pulse === 'craft') return undefined;
+  return { pulse, strokeVar: AUTHOR_PULSE_STROKE_MAP[pulse] };
+}
+
+export function deriveEmotionTint(point: EmotionPoint): EmotionTint {
+  const characters = point.characters ?? [];
+  const parts: string[] = [];
+  if (point.sceneMood) parts.push(point.sceneMood);
+  for (const c of characters) {
+    parts.push(c.emotionEnd ? `${c.emotion}→${c.emotionEnd}` : c.emotion);
+  }
+  const pulseTint = deriveAuthorPulseTint(point.authorPulse);
+  if (parts.length === 0 && pulseTint) {
+    parts.push(AUTHOR_PULSE_FALLBACK_LABELS[pulseTint.pulse]);
+  }
+  if (point.authorImpulseNote?.trim()) {
+    parts.push(point.authorImpulseNote.trim());
+  }
+  const title = parts.join(' · ');
+  const pulseFields = pulseTint
+    ? { authorPulse: pulseTint.pulse, pulseStrokeVar: pulseTint.strokeVar }
+    : {};
+
+  let v: number | null = null;
+  let a = 0;
+  if (point.sceneVad) {
+    v = point.sceneVad.v;
+    a = point.sceneVad.a;
+  } else {
+    const vads = characters.flatMap((c) => (c.vad ? [c.vad] : []));
+    if (vads.length > 0) {
+      v = mean(vads.map((x) => x.v));
+      a = mean(vads.map((x) => x.a));
+    }
+  }
+  if (v === null) {
+    return {
+      tier: 'semantic',
+      ...TIER_TO_RESERVOIR.semantic,
+      opacity: SEMANTIC_ONLY_OPACITY,
+      title,
+      ...pulseFields,
+    };
+  }
+  const tier: EmotionTint['tier'] =
+    v > VALENCE_TIER_THRESHOLD ? 'pos' : v < -VALENCE_TIER_THRESHOLD ? 'neg' : 'mid';
+  const arousal = Math.min(1, Math.max(-1, a));
+  const opacity = AROUSAL_OPACITY_FLOOR + (AROUSAL_OPACITY_SPAN / 2) * (arousal + 1);
+  return {
+    tier,
+    ...TIER_TO_RESERVOIR[tier],
+    opacity,
+    title,
+    ...pulseFields,
+  };
+}
+
+export function pacingHeatOpacity(intensity: number): number {
+  const clamped = Math.min(INTENSITY_MAX, Math.max(0, intensity));
+  return HEAT_OPACITY_MIN + (clamped / INTENSITY_MAX) * (HEAT_OPACITY_MAX - HEAT_OPACITY_MIN);
+}
+
+export function resolveEmotionCurve(raw: unknown): EmotionCurve | undefined {
+  const parsed = emotionCurveSchema.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export function resolvePacingCurve(raw: unknown): PacingCurve | undefined {
+  const parsed = pacingCurveSchema.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
 
 export function mapDramaticBudgetToPlotSignificance(budget: string | undefined): PlotSignificance {
   if (budget === 'functional_summary') return 'transition';
@@ -149,8 +283,6 @@ export function computeAuthorialFlowTips(input: {
   rawOutline: unknown;
   rawEpisodes: unknown;
 }): AuthorialFlowTips {
-  // Cold craft streak: only check when explicit emotion points exist on >= 6 consecutive chapters
-  // under `living_human_default` and every chapter in that run is pure `craft`.
   let coldCraftStreak: number | null = null;
   if (
     input.writingOrientation === 'living_human_default' &&
@@ -172,7 +304,6 @@ export function computeAuthorialFlowTips(input: {
     }
   }
 
-  // Unit prose/indulgent quota imbalance
   const quotaImbalanceUnits: AuthorialQuotaImbalanceTip[] = [];
   const parsedOutline = outlineV2Schema.safeParse(input.rawOutline);
   const episodes: EpisodeOutline[] = [];

@@ -30,7 +30,11 @@ export function matchSceneVisualState(options: {
   const activeAssets = options.visualAssets.filter(
     (a) => !a.deletedAt && a.blurOverride !== 'force_blur' && a.rail !== 'adult_only',
   );
+  // Prefer explicit sceneId binding when present before falling back to path substring matching.
   const adoptedAsset =
+    activeAssets.find(
+      (a) => (a as VisualAssetRecord & { sceneId?: string }).sceneId === options.nodeId,
+    ) ??
     activeAssets.find((a) => `${a.assetId} ${a.relativePath}`.toLowerCase().includes(normNode)) ??
     (normEp
       ? activeAssets.find((a) => {

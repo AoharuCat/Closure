@@ -7,10 +7,12 @@ import {
   type SceneGraph,
 } from '@closure/shared-contracts';
 import { StructurePage } from '../src/features/structure/StructurePage';
-import { UNASSIGNED_LINE_ID } from '../src/features/structure/workbenchLayout';
+import { UNASSIGNED_LINE_ID } from '../src/features/structure/stream/sceneGraphGuards';
 import { useTourStore } from '../src/features/tour/tourStore';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useModalStackStore } from '../src/shared/store/modalStackStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
+import { runProjectResets } from '../src/shared/store/resetRegistry';
 
 const EPISODES = () =>
   episodeOutlinesSchema.parse([
@@ -23,15 +25,12 @@ describe('BUG-BLOCKER-01：结构页手动新建场景入口 + nodes>0 & lines=[
 
   beforeEach(() => {
     cleanup();
+    runProjectResets();
     useTourStore.setState({ active: false, stepIndex: 0 });
     useAppStore.setState(initialState, true);
     useAppStore.setState({
       resolvedLocale: 'zh-CN',
       currentProject: null,
-      structureOrder: 'chapter',
-      canvasZoom: 1,
-      selectedNodeId: null,
-      focusedLineId: null,
       creativeFields: {
         episode_outlines: EPISODES(),
       },
@@ -78,8 +77,10 @@ describe('BUG-BLOCKER-01：结构页手动新建场景入口 + nodes>0 & lines=[
 
     const { container } = render(<StructurePage />);
     expect(container.querySelector('.structure-empty')).toBeNull();
-    expect(container.querySelector('[data-structure-canvas]')).not.toBeNull();
-    expect(container.querySelector(`[data-lane-id="${UNASSIGNED_LINE_ID}"]`)).not.toBeNull();
+    expect(container.querySelector('[data-testid="stream-score-view"]')).not.toBeNull();
+    expect(
+      container.querySelector(`[data-stream-col-line="${UNASSIGNED_LINE_ID}"]`),
+    ).not.toBeNull();
     expect(container.querySelector('[data-node-id="sc-1"]')).not.toBeNull();
     expect(container.querySelector('[data-node-id="sc-2"]')).not.toBeNull();
   });
@@ -171,7 +172,7 @@ describe('BUG-BLOCKER-01：结构页手动新建场景入口 + nodes>0 & lines=[
       lineTags: [savedGraph.lines[0]!.id],
       presentationOrder: { chapter: 1, pos: 0 },
     });
-    expect(useAppStore.getState().selectedNodeId).toBe(savedGraph.nodes[0]!.id);
+    expect(useStructureStore.getState().selectedNodeId).toBe(savedGraph.nodes[0]!.id);
   });
 
   it('P1-1：弹窗打开期间后台刷新不清空表单、IME 选词回车不误提交、已有线续建新线用「新线」且保存失败展示可读报错', async () => {

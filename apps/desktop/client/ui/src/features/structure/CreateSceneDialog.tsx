@@ -6,7 +6,20 @@ import {
   type SceneGraph,
   type SceneGraphAction,
 } from '@closure/shared-contracts';
-import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, Select, Textarea, controlSize } from '../../shared/components/fluent';
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  Field,
+  Input,
+  Select,
+  Textarea,
+  controlSize,
+} from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useAppStore } from '../../shared/store/appStore';
@@ -18,7 +31,7 @@ import {
   nextStoryTime,
   resolveDefaultLineId,
 } from './sceneGraphEditModel';
-import { PENDING_CHAPTER_SENTINEL } from './workbenchLayout';
+import { PENDING_CHAPTER_SENTINEL } from './stream/sceneGraphGuards';
 import { useSceneGraphEdit } from './useSceneGraphEdit';
 import { AlertBanner } from '../../shared/components/feedback';
 
@@ -187,8 +200,8 @@ export function CreateSceneDialog({
           <DialogContent className="structure-line-family-dialog__content">
             {saveError ? (
               <AlertBanner intent="error" role="alert" data-testid="create-scene-save-error">
-{saveError}
-</AlertBanner>
+                {saveError}
+              </AlertBanner>
             ) : null}
             <Field label={t('structure.createSceneDialog.sceneTitleLabel')} required>
               <Input

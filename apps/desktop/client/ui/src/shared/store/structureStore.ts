@@ -4,6 +4,28 @@ import type { SceneGraphIssue, ScenePlanChangeInput } from '@closure/shared-cont
 
 export type StructureDrillLevel = 'overview' | 'line' | 'scene';
 export type StructureLineGroupingMode = 'topology' | 'five-families';
+export type StructureActiveTab = 'stream' | 'flow' | 'time' | 'promises';
+export type StreamViewMode = 'tracks' | 'ribbon';
+
+export type StreamFilterState = {
+  query: string;
+  characterId: string;
+  locationId: string;
+  promiseId: string;
+  obsession: string;
+  infoGap: string;
+  hiddenLineIds: string[];
+};
+
+export const DEFAULT_STREAM_FILTERS: StreamFilterState = {
+  query: '',
+  characterId: '',
+  locationId: '',
+  promiseId: '',
+  obsession: '',
+  infoGap: '',
+  hiddenLineIds: [],
+};
 
 export type StructureBandToggles = {
   storyUnits: boolean;
@@ -90,6 +112,23 @@ const DEFAULT_ZONES_COLLAPSED = {
 } as const satisfies StructureZonesCollapsed;
 
 export type StructureState = {
+  activeTab: StructureActiveTab;
+  streamViewMode: StreamViewMode;
+  macroReviewOpen: boolean;
+  pendingTrayOpen: boolean;
+  streamFilters: StreamFilterState;
+  collapsedUnitIds: string[];
+  setActiveTab: (tab: StructureActiveTab) => void;
+  setStreamViewMode: (mode: StreamViewMode) => void;
+  setMacroReviewOpen: (open: boolean) => void;
+  setPendingTrayOpen: (open: boolean) => void;
+  setStreamFilters: (patch: Partial<StreamFilterState>) => void;
+  resetStreamFilters: () => void;
+  toggleStreamLineHidden: (lineId: string) => void;
+  toggleUnitCollapsed: (unitId: string) => void;
+  setCollapsedUnitIds: (ids: string[]) => void;
+
+  // Backward-compatible state consumed by OutlineEditor, tourStore, and scene time editors.
   structureOrder: 'chapter' | 'story';
   lastAuthorTimeEdit: ScenePlanChangeInput['change'] | null;
   sceneTimePlanEditorDrafts: Record<string, SceneTimePlanEditorRetention>;
@@ -137,10 +176,54 @@ export type StructureState = {
 };
 
 export const useStructureStore = create<StructureState>()((set) => ({
+  activeTab: 'stream',
+  streamViewMode: 'tracks',
+  macroReviewOpen: false,
+  pendingTrayOpen: false,
+  streamFilters: { ...DEFAULT_STREAM_FILTERS, hiddenLineIds: [] },
+  collapsedUnitIds: [],
+  setActiveTab: (activeTab) =>
+    set((s) => ({
+      activeTab,
+      structureOrder:
+        activeTab === 'time' ? 'story' : activeTab === 'stream' ? 'chapter' : s.structureOrder,
+    })),
+  setStreamViewMode: (streamViewMode) => set({ streamViewMode }),
+  setMacroReviewOpen: (macroReviewOpen) => set({ macroReviewOpen }),
+  setPendingTrayOpen: (pendingTrayOpen) => set({ pendingTrayOpen }),
+  setStreamFilters: (patch) =>
+    set((s) => ({
+      streamFilters: {
+        ...s.streamFilters,
+        ...patch,
+      },
+    })),
+  resetStreamFilters: () =>
+    set({ streamFilters: { ...DEFAULT_STREAM_FILTERS, hiddenLineIds: [] } }),
+  toggleStreamLineHidden: (lineId) =>
+    set((s) => {
+      const exists = s.streamFilters.hiddenLineIds.includes(lineId);
+      const hiddenLineIds = exists
+        ? s.streamFilters.hiddenLineIds.filter((id) => id !== lineId)
+        : [...s.streamFilters.hiddenLineIds, lineId];
+      return { streamFilters: { ...s.streamFilters, hiddenLineIds } };
+    }),
+  toggleUnitCollapsed: (unitId) =>
+    set((s) => ({
+      collapsedUnitIds: s.collapsedUnitIds.includes(unitId)
+        ? s.collapsedUnitIds.filter((id) => id !== unitId)
+        : [...s.collapsedUnitIds, unitId],
+    })),
+  setCollapsedUnitIds: (collapsedUnitIds) => set({ collapsedUnitIds }),
+
   structureOrder: 'chapter',
   lastAuthorTimeEdit: null,
   sceneTimePlanEditorDrafts: {},
-  setStructureOrder: (order) => set({ structureOrder: order }),
+  setStructureOrder: (order) =>
+    set((s) => ({
+      structureOrder: order,
+      activeTab: order === 'story' ? 'time' : s.activeTab === 'time' ? 'stream' : s.activeTab,
+    })),
   setLastAuthorTimeEdit: (change) => set({ lastAuthorTimeEdit: change }),
   setSceneTimePlanEditorDraft: (key, projectPath, epoch, value) =>
     set((state) => ({
@@ -219,6 +302,12 @@ export const useStructureStore = create<StructureState>()((set) => ({
 
 registerDomainStoreReset('structure', () => {
   useStructureStore.setState({
+    activeTab: 'stream',
+    streamViewMode: 'tracks',
+    macroReviewOpen: false,
+    pendingTrayOpen: false,
+    streamFilters: { ...DEFAULT_STREAM_FILTERS, hiddenLineIds: [] },
+    collapsedUnitIds: [],
     structureOrder: 'chapter',
     lastAuthorTimeEdit: null,
     sceneTimePlanEditorDrafts: {},

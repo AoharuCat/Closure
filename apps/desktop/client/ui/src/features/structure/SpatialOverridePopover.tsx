@@ -13,7 +13,7 @@ import {
 import { translate, useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
-import { isSceneGraphLike } from './layout';
+import { isSceneGraphLike } from './stream/sceneGraphGuards';
 import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 export const SPATIAL_OVERRIDE_REASON_KEYS = [

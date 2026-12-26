@@ -53,7 +53,7 @@ import {
 import {
   PENDING_CHAPTER_SENTINEL,
   resolveSceneChapterRange,
-} from '../src/features/structure/workbenchLayout';
+} from '../src/features/structure/stream/sceneGraphGuards';
 import { episodeOutlinesSchema } from '@closure/shared-contracts';
 
 function parseGraph(raw: unknown): SceneGraph {

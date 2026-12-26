@@ -1076,8 +1076,6 @@ const PANEL_SHELL_EXEMPTIONS: Record<string, string> = {
     '底部面板「任务」标签页的内容，外壳由 BottomPanel 的 PanelShell 提供',
   'features/model-settings/ModelDefaultsPanel.tsx':
     '设置卡片内的子区块（设置对话框「模型配置」页），不是独立面板',
-  'features/structure/NarrativeTimelinePanel.tsx':
-    '结构页叙事时间轴主画布：W6 已完成专项视觉；画布是 subgrid 传递链成员，套面板外壳会断链（design-system §14.2）',
 };
 
 const usesPanelShell = (source: string) => /<PanelShell\b/.test(source);

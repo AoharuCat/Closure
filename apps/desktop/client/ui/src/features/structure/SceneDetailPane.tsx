@@ -22,13 +22,12 @@ import { PanelBody, PanelShell, PanelToolbar } from '../../shared/components/pan
 import { ContentTransition, SlideIn } from '../../shared/components/motion';
 import { ResizeHandle } from '../../shared/components/ResizeHandle';
 import { SceneTimePlanEditor } from './SceneTimePlanEditor';
-import { useSpatialValidationEnabled } from './ValidationOverlay';
-import { isSceneGraphLike } from './layout';
+import { useSpatialValidationEnabled } from './stream/analysisLensModel';
+import { isSceneGraphLike } from './stream/sceneGraphGuards';
 import { buildAddEdgeAction, clampStoryTime } from './sceneGraphEditModel';
 import { useSceneGraphEdit } from './useSceneGraphEdit';
 import { useSceneDetailDerived } from './useSceneDetailDerived';
 import { flashSceneElement, locateScrollBehavior } from './sceneFlash';
-import { isInCollapsedZone, preferVisibleInstance, revealStructureTarget } from './structureZones';
 import {
   SCENE_DETAIL_TABS,
   resizeSceneDetailPaneBy,
@@ -410,28 +409,14 @@ const SceneDetailPaneView = forwardRef<HTMLElement, ViewProps>(function SceneDet
 
   const handleLocate = () => {
     const escaped = escapeSelector(node.id);
-    const doc = window.document;
-    const scoped = doc.querySelector(
-      `[data-skeleton="${openerRefs.region.current}"] [data-node-id="${escaped}"]`,
-    );
-    const opener = openerRefs.opener.current;
-    const openerOfNode =
-      opener !== null && opener.getAttribute('data-node-id') === node.id ? opener : null;
-    const visible = (el: Element | null) => (el !== null && !isInCollapsedZone(el) ? el : null);
-    const cell =
-      visible(scoped) ??
-      visible(openerOfNode) ??
-      preferVisibleInstance(doc.querySelectorAll(`[data-node-id="${escaped}"]`)) ??
-      scoped ??
-      openerOfNode;
-    revealStructureTarget(cell, (el) => {
-      el.scrollIntoView?.({
-        block: 'nearest',
-        inline: 'nearest',
-        behavior: locateScrollBehavior(),
-      });
-      flashSceneElement(el, 'locate');
+    const cell = window.document.querySelector(`[data-node-id="${escaped}"]`);
+    if (!cell) return;
+    cell.scrollIntoView?.({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: locateScrollBehavior(),
     });
+    flashSceneElement(cell, 'locate');
   };
 
   const handleCopyId = () => {
@@ -695,6 +680,8 @@ const SceneDetailPaneView = forwardRef<HTMLElement, ViewProps>(function SceneDet
                   resolvedLocale={resolvedLocale}
                   swallowEscape={swallowEscape}
                   onWriteScenePatch={writeScenePatch}
+                  twistAudit={twistAudit}
+                  onBindDisguiser={handleBindDisguiser}
                   fieldId={fieldId}
                   t={t}
                 />

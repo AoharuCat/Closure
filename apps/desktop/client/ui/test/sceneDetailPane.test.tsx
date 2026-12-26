@@ -46,7 +46,7 @@ import {
   setSceneDetailPaneTab,
   setSceneDetailPaneWidth,
 } from '../src/features/structure/sceneDetailPaneState';
-import { PENDING_CHAPTER_SENTINEL } from '../src/features/structure/workbenchLayout';
+import { PENDING_CHAPTER_SENTINEL } from '../src/features/structure/stream/sceneGraphGuards';
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useStructureStore } from '../src/shared/store/structureStore';
@@ -371,7 +371,8 @@ describe('formatSceneIdentity (header identity line)', () => {
           lineTags: [],
           storyTime: 2,
           role: 'normal',
-          presentationOrder: { chapter: 9, pos: 0 },
+          placement: { status: 'unscheduled' },
+          presentationOrder: { chapter: PENDING_CHAPTER_SENTINEL, pos: 0 },
         },
       ],
       edges: [],
@@ -929,110 +930,71 @@ describe('SceneDetailPane on the Structure page', () => {
   it('clicking a card opens it; clicking another card only switches content (same node)', () => {
     const { container } = render(<StructurePage />);
     expect(pane(container)).toBeNull();
-    fireEvent.click(container.querySelector('[data-skeleton="causal"] [data-node-id="s2"]')!);
+    fireEvent.click(container.querySelector('[data-node-id="s2"]')!);
     const first = pane(container)!;
     expect(first.dataset.sceneId).toBe('s2');
-    fireEvent.click(
-      container.querySelector('[data-skeleton="workbench"] .workbench-chip[data-node-id="s1"]')!,
-    );
+    fireEvent.click(container.querySelector('[data-node-id="s1"]')!);
     expect(container.querySelectorAll('[data-scene-detail]')).toHaveLength(1);
     expect(pane(container)).toBe(first);
     expect(first.dataset.sceneId).toBe('s1');
   });
 
-  it('a blank canvas click closes it; toolbar / zone header / lane clicks do not', () => {
+  it('a blank canvas click closes it; toolbar / column header / tab clicks do not', () => {
     const { container } = render(<StructurePage />);
-    fireEvent.click(container.querySelector('[data-skeleton="causal"] [data-node-id="s2"]')!);
+    fireEvent.click(container.querySelector('[data-node-id="s2"]')!);
     expect(useStructureStore.getState().selectedNodeId).toBe('s2');
 
     const keepOpen = [
-      container.querySelector('[data-zoom-action="in"]'),
-      container.querySelector(
-        '[data-zone-header], .structure-zone-header, .structure-skeleton-title',
-      ),
-      container.querySelector('[data-minimap-track]'),
-      container.querySelector('[data-lane-id]'),
-      container.querySelector('[data-col-value]'),
+      container.querySelector('[data-action="open-macro-review"]'),
+      container.querySelector('[data-stream-col-line]'),
+      container.querySelector('[data-stream-mode="tracks"]'),
+      container.querySelector('[data-structure-tab="stream"]'),
     ].filter((el): el is Element => el !== null);
     expect(keepOpen.length).toBeGreaterThanOrEqual(4);
     for (const el of keepOpen) {
       fireEvent.click(el);
       expect(useStructureStore.getState().selectedNodeId, el.className || el.tagName).toBe('s2');
     }
-    // 窗格自身（标签切换）也不关。
     clickTab(container, 'reference');
     expect(useStructureStore.getState().selectedNodeId).toBe('s2');
 
-    fireEvent.click(container.querySelector('[data-structure-canvas]')!);
+    fireEvent.click(container.querySelector('.stream-viewport')!);
     expect(useStructureStore.getState().selectedNodeId).toBeNull();
     expect(pane(container)).toBeNull();
   });
 
-  it('locate scrolls the WORKBENCH chip when opened from a workbench chip (source-region scope)', () => {
+  it('locate scrolls the active scene card into view', () => {
     const scroll = stubScrollIntoViewCapture();
     const { container } = render(<StructurePage />);
-    fireEvent.click(
-      container.querySelector('[data-skeleton="workbench"] .workbench-chip[data-node-id="s2"]')!,
-    );
+    fireEvent.click(container.querySelector('[data-node-id="s2"]')!);
     fireEvent.click(container.querySelector('[data-scene-detail] [data-action="locate"]')!);
-    const target = scroll.get();
-    expect(target?.getAttribute('data-node-id')).toBe('s2');
-    expect(target?.closest('[data-skeleton="workbench"]')).not.toBeNull();
+    expect(scroll.get()?.getAttribute('data-node-id')).toBe('s2');
     scroll.restore();
   });
 
-  it("locate on a scoped miss falls back to the OPENER element itself, never the other zone's twin", () => {
+  it('locate follows programmatic re-selection cleanly', () => {
     const scroll = stubScrollIntoViewCapture();
     const { container } = render(<StructurePage />);
-    const chip = container.querySelector(
-      '[data-skeleton="workbench"] .workbench-chip[data-node-id="s2"]',
-    ) as HTMLElement;
-    fireEvent.click(chip);
-    const causalTwin = container.querySelector('[data-skeleton="causal"] [data-node-id="s2"]');
-    container
-      .querySelectorAll('[data-skeleton="workbench"] .workbench-chip[data-node-id="s2"]')
-      .forEach((el) => el.remove());
-    fireEvent.click(container.querySelector('[data-scene-detail] [data-action="locate"]')!);
-    expect(scroll.get()).toBe(chip);
-    expect(scroll.get()).not.toBe(causalTwin);
-    scroll.restore();
-  });
-
-  it('locate: the opener is cleared on close and identity-checked (programmatic re-selection)', () => {
-    const scroll = stubScrollIntoViewCapture();
-    const { container } = render(<StructurePage />);
-    const s1Card = container.querySelector(
-      '[data-skeleton="causal"] [data-node-id="s1"]',
-    ) as HTMLElement;
-    // ① 打开 s1 → ✕ 关闭 → 程序化选中 s2（无点击）。
+    const s1Card = container.querySelector('[data-node-id="s1"]') as HTMLElement;
     fireEvent.click(s1Card);
     fireEvent.click(container.querySelector('[data-scene-detail] [data-action="close"]')!);
     act(() => {
       useStructureStore.setState({ selectedNodeId: 's2' } as any);
     });
-    container
-      .querySelectorAll('[data-skeleton="causal"] [data-node-id="s2"]')
-      .forEach((el) => el.remove());
     fireEvent.click(container.querySelector('[data-scene-detail] [data-action="locate"]')!);
     expect(scroll.get()).not.toBe(s1Card);
     expect(scroll.get()?.getAttribute('data-node-id')).toBe('s2');
-    expect(scroll.get()?.closest('[data-skeleton="workbench"]')).not.toBeNull();
     scroll.restore();
   });
 
-  it('locate: an alive opener belonging to ANOTHER scene is skipped', () => {
+  it('locate skips previous scene element after programmatic switch', () => {
     const scroll = stubScrollIntoViewCapture();
     const { container } = render(<StructurePage />);
-    const s1Card = container.querySelector(
-      '[data-skeleton="causal"] [data-node-id="s1"]',
-    ) as HTMLElement;
+    const s1Card = container.querySelector('[data-node-id="s1"]') as HTMLElement;
     fireEvent.click(s1Card);
     act(() => {
       useStructureStore.setState({ selectedNodeId: 's2' } as any);
     });
-    container
-      .querySelectorAll('[data-skeleton="causal"] [data-node-id="s2"]')
-      .forEach((el) => el.remove());
     fireEvent.click(container.querySelector('[data-scene-detail] [data-action="locate"]')!);
     expect(scroll.get()).not.toBe(s1Card);
     expect(scroll.get()?.getAttribute('data-node-id')).toBe('s2');

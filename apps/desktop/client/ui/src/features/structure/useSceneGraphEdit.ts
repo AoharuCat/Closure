@@ -9,7 +9,7 @@ import {
   type SceneGraphAction,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
-import { isSceneGraphLike } from './layout';
+import { isSceneGraphLike } from './stream/sceneGraphGuards';
 
 const EMPTY_SCENE_GRAPH: SceneGraph = sceneGraphSchema.parse({
   version: 2,

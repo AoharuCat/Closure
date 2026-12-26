@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MotionProvider } from '../src/shared/components/motion';
 import { useAppStore } from '../src/shared/store/appStore';
-import { deriveAuthorPulseTint, deriveEmotionTint } from '../src/features/structure/EmotionOverlay';
+import {
+  deriveAuthorPulseTint,
+  deriveEmotionTint,
+} from '../src/features/structure/authorPulseHelpers';
 import {
   computeAuthorialFlowTips,
   upsertEmotionPointAuthorialPatch,

@@ -6,7 +6,7 @@ import {
   type SceneGraph,
   type SceneNodeRole,
 } from '@closure/shared-contracts';
-import { PENDING_CHAPTER_SENTINEL, resolveSceneChapterRange } from './workbenchLayout';
+import { PENDING_CHAPTER_SENTINEL, resolveSceneChapterRange } from './stream/sceneGraphGuards';
 
 export type OutlineV2 = z.infer<typeof outlineV2Schema>;
 export type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
@@ -54,6 +54,13 @@ export function escapeSelector(value: string): string {
 const NON_BLANK_SELECTOR = [
   '[data-scene-detail]',
   '[data-node-id]',
+  '[data-stream-col-line]',
+  '.stream-sticky-header',
+  '.stream-volume-band',
+  '.stream-unit-band',
+  '.stream-chapter-gutter',
+  '.stream-subbar',
+  '.structure-v3-header',
   '[data-lane-id]',
   '[data-lane-edit]',
   '[data-col-value]',
@@ -99,7 +106,7 @@ const NON_BLANK_SELECTOR = [
 
 export function isBlankCanvasTarget(target: Element | null): boolean {
   if (!target || !target.isConnected) return false;
-  if (!target.closest('.structure-page')) return false;
+  if (!target.closest('.structure-page, .stream-viewport')) return false;
   return target.closest(NON_BLANK_SELECTOR) === null;
 }
 
