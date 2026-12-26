@@ -437,6 +437,104 @@ button.card-form-sect-header:hover {
   align-items: center;
 }
 
+.card-form-kv-row--readable,
+.card-form-kv-row--editing {
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) auto;
+  align-items: start;
+  padding: var(--space-2xs) 0;
+}
+
+.card-form-kv-key-label {
+  font-size: var(--fontSizeBase200);
+  font-weight: 600;
+  color: var(--on-surface);
+  padding-top: var(--space-2xs);
+  word-break: break-word;
+}
+
+.card-form-kv-readable-val {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.card-form-kv-array-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  align-items: center;
+}
+
+.card-form-kv-empty-text {
+  font-size: var(--fontSizeBase200);
+  color: var(--on-surface-variant);
+}
+
+.card-form-kv-object-card {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-low);
+  padding: var(--space-2xs) var(--space-sm);
+}
+
+.card-form-kv-object-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  font-size: var(--fontSizeBase200);
+  color: var(--on-surface-variant);
+  cursor: pointer;
+}
+
+.card-form-kv-object-body {
+  margin-top: var(--space-xs);
+  padding-top: var(--space-xs);
+  border-top: 1px solid var(--border-default);
+}
+
+.card-form-kv-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.card-form-kv-tree-item {
+  display: grid;
+  grid-template-columns: minmax(5rem, 9rem) minmax(0, 1fr);
+  gap: var(--space-xs);
+  font-size: var(--fontSizeBase200);
+  align-items: start;
+}
+
+.card-form-kv-tree-item > .card-form-kv-tree {
+  grid-column: 1 / -1;
+  padding-left: var(--space-md);
+  border-left: 2px solid var(--border-default);
+}
+
+.card-form-kv-tree-label {
+  color: var(--on-surface-variant);
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.card-form-kv-tree-value {
+  color: var(--on-surface);
+  word-break: break-word;
+}
+
+.card-form-kv-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.card-form-kv-json-error {
+  font-size: var(--fontSizeBase200);
+  color: var(--error);
+}
+
 .card-form-kv-key,
 .card-form-kv-value {
   font: inherit;

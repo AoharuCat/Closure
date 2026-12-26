@@ -16,6 +16,20 @@ import {
 } from './fieldSpec';
 import { FormEnumDropdownControl } from './FormEnumDropdownControl';
 import { asChipValues, asDetailsRecord, clampNumber } from './formCardOps';
+import {
+  buildKvRecord,
+  createEmptyKvRow,
+  FormKvReadableRow,
+  initKvRows,
+  useFormKvReadableState,
+  valueToText,
+  type KvRow,
+} from './FormKvReadableRow';
+import {
+  formatDetailKeyLabel,
+  hasKnownDetailKeyLabel,
+  parseDetailStructuredValue,
+} from './settingDetailsDisplay';
 
 export interface VocabSuggestion {
   value: string;
@@ -561,41 +575,6 @@ export function FormBooleanControl({
   );
 }
 
-interface KvRow {
-  _rowId: string;
-  key: string;
-  valText: string;
-  origKey: string | null;
-  origValText: string | null;
-  origValue: unknown;
-}
-let nextKvRowSeq = 0;
-function allocKvRowId(): string {
-  nextKvRowSeq += 1;
-  return `kv-row-${nextKvRowSeq}`;
-}
-function valueToText(v: unknown): string {
-  if (v === undefined) return '';
-  if (typeof v === 'string') return v;
-  const s = JSON.stringify(v);
-  return s === undefined ? '' : s;
-}
-
-function initKvRows(details: Record<string, unknown> | undefined): KvRow[] {
-  if (!details) return [];
-  return Object.entries(details).map(([k, v]) => {
-    const text = valueToText(v);
-    return {
-      _rowId: allocKvRowId(),
-      key: k,
-      valText: text,
-      origKey: k,
-      origValText: text,
-      origValue: v,
-    };
-  });
-}
-
 export interface FormKvTableProps {
   details: unknown;
   onCommit: (next: Record<string, unknown> | undefined) => void;
@@ -615,36 +594,23 @@ export function FormKvTable({
   const disabled = disabledProp || readOnly;
   const detailsRec = asDetailsRecord(details);
   const [rows, setRows] = useState<KvRow[]>(() => initKvRows(detailsRec));
+  const readable = useFormKvReadableState();
   const rowsRef = useRef<KvRow[]>(rows);
   rowsRef.current = rows;
   const lastSyncedRef = useRef(detailsRec);
   useEffect(() => {
-    if (detailsRec !== lastSyncedRef.current) {
+    if (JSON.stringify(detailsRec ?? {}) !== JSON.stringify(lastSyncedRef.current ?? {})) {
       lastSyncedRef.current = detailsRec;
       const fresh = initKvRows(detailsRec);
       rowsRef.current = fresh;
       setRows(fresh);
+      readable.reset();
     }
   }, [detailsRec]);
 
-  const buildRecord = (source: readonly KvRow[]): Record<string, unknown> | undefined => {
-    const out: Record<string, unknown> = {};
-    for (const r of source) {
-      const effectiveValue = r.valText === r.origValText ? r.origValue : r.valText;
-      const key = r.key.trim();
-      if (!key) {
-        if (r.origKey !== null && !(r.origKey in out)) out[r.origKey] = effectiveValue;
-        continue;
-      }
-      if (key in out) continue;
-      out[key] = effectiveValue;
-    }
-    return Object.keys(out).length > 0 ? out : undefined;
-  };
-
   const commitRows = (source: readonly KvRow[]) => {
     if (disabled) return;
-    const next = buildRecord(source);
+    const next = buildKvRecord(source);
     if (JSON.stringify(next ?? {}) === JSON.stringify(lastSyncedRef.current ?? {})) return;
     lastSyncedRef.current = next;
     onCommit(next);
@@ -663,6 +629,18 @@ export function FormKvTable({
     rowsRef.current = next;
     setRows(next);
   };
+  const updateRowStructuredValue = (rowId: string, nextValue: unknown) => {
+    if (disabled) return;
+    const nextText = valueToText(nextValue);
+    const next = rowsRef.current.map((r) =>
+      r._rowId === rowId
+        ? { ...r, valText: nextText, origValText: nextText, origValue: nextValue }
+        : r,
+    );
+    rowsRef.current = next;
+    setRows(next);
+    commitRows(next);
+  };
   const deleteRow = (rowId: string) => {
     if (disabled) return;
     const next = rowsRef.current.filter((r) => r._rowId !== rowId);
@@ -672,17 +650,7 @@ export function FormKvTable({
   };
   const addRow = () => {
     if (disabled) return;
-    const next = [
-      ...rowsRef.current,
-      {
-        _rowId: allocKvRowId(),
-        key: '',
-        valText: '',
-        origKey: null,
-        origValText: null,
-        origValue: undefined,
-      },
-    ];
+    const next = [...rowsRef.current, createEmptyKvRow()];
     rowsRef.current = next;
     setRows(next);
   };
@@ -698,6 +666,42 @@ export function FormKvTable({
       {rows.map((r, i) => {
         const k = r.key.trim();
         const isDup = k !== '' && firstKeyIndex.get(k) !== i;
+        const effectiveValue = r.valText === r.origValText ? r.origValue : r.valText;
+        const parsed = parseDetailStructuredValue(effectiveValue);
+        const isStructured = parsed.kind === 'array' || parsed.kind === 'object';
+        const displayKeyLabel = formatDetailKeyLabel(r.key, t);
+        const hasAliasLabel =
+          Boolean(t) && hasKnownDetailKeyLabel(r.key) && displayKeyLabel !== r.key;
+        const isEditing = readable.editingRowIds.has(r._rowId);
+        if (isStructured || hasAliasLabel) {
+          return (
+            <FormKvReadableRow
+              key={r._rowId}
+              rowKey={r.key}
+              rowIndex={i}
+              valText={r.valText}
+              effectiveValue={effectiveValue}
+              parsed={parsed}
+              displayKeyLabel={displayKeyLabel}
+              isDup={isDup}
+              isEditing={isStructured && isEditing}
+              disabled={disabled}
+              disabledProp={disabledProp}
+              readOnly={readOnly}
+              draftJson={readable.rawDraftByRowId[r._rowId]}
+              jsonError={readable.rawErrorByRowId[r._rowId]}
+              t={t}
+              onUpdateValText={(valText) => updateRow(r._rowId, { valText })}
+              onCommit={() => commitRows(rowsRef.current)}
+              onUpdateStructured={(nextVal) => updateRowStructuredValue(r._rowId, nextVal)}
+              onToggleEdit={(next) => readable.toggleEdit(r._rowId, next, effectiveValue)}
+              onDraftJsonChange={(nextJson) => readable.setDraftJson(r._rowId, nextJson)}
+              onJsonError={(msg) => readable.setJsonError(r._rowId, msg)}
+              onDelete={() => deleteRow(r._rowId)}
+            />
+          );
+        }
+
         return (
           <div key={r._rowId} className="card-form-kv-row">
             <Input
@@ -710,12 +714,8 @@ export function FormKvTable({
               value={r.key}
               disabled={disabledProp}
               readOnly={readOnly && !disabledProp}
-              onChange={(e) => {
-                updateRow(r._rowId, { key: e.target.value });
-              }}
-              onBlur={() => {
-                commitRows(rowsRef.current);
-              }}
+              onChange={(e) => updateRow(r._rowId, { key: e.target.value })}
+              onBlur={() => commitRows(rowsRef.current)}
             />
             <Input
               size="small"
@@ -725,12 +725,8 @@ export function FormKvTable({
               value={r.valText}
               disabled={disabledProp}
               readOnly={readOnly && !disabledProp}
-              onChange={(e) => {
-                updateRow(r._rowId, { valText: e.target.value });
-              }}
-              onBlur={() => {
-                commitRows(rowsRef.current);
-              }}
+              onChange={(e) => updateRow(r._rowId, { valText: e.target.value })}
+              onBlur={() => commitRows(rowsRef.current)}
             />
             <button
               type="button"
@@ -738,9 +734,7 @@ export function FormKvTable({
               aria-label={kvDeleteAriaLabel(t, i + 1)}
               title="×"
               disabled={disabled}
-              onClick={() => {
-                deleteRow(r._rowId);
-              }}
+              onClick={() => deleteRow(r._rowId)}
             >
               ×
             </button>

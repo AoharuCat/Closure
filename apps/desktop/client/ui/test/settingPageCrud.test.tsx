@@ -216,7 +216,7 @@ describe('onSave 落盘契约（B1 + dispatch 契约 2：垃圾元素保留）',
     expect(items[0].querySelector('.card-form-rel-target')?.getAttribute('title')).toBe(
       'heroine-two',
     );
-    expect(items[0].textContent).toContain('romance');
+    expect(items[0].textContent).toContain('情感');
     expect(items[0].textContent).toContain('同桌→CP');
     expect(items[1].textContent).toContain('little-sister');
     expect(sect.querySelector('.card-form-rel-hint')?.textContent).toContain('图形化视图'); // 「后置」语义文案（zh 真渲染）

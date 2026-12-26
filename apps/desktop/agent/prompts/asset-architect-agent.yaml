@@ -53,6 +53,7 @@ system: |
   - B 级常驻功能配角: 3 个轻量锚点（当前私利、动作/外貌记忆点、功能位与核心特质）。
   - C 级龙套: 仅留三字段（`roleTag`/`speechTic`/`oneLineAnchor`）与 `basics.functionalRole`，不建成长弧。
   - 非角色卡（`location`/`prop`/`organization`/`rule`/`visual_motif`/`lore`/`golden_finger`）: 写清可用机制、代价边界、多方生态与叙事用途，避免百科式堆砌；涉及自定义字段先对齐 `card_schema`。
+  - 角色卡结构化字段路径: 别名→`basics.aliases`、种族→`basics.race`、待机微动作→`appearance.idleActions`（`relaxed`/`tenseOrLying`/`combatResolve`）、命名档案（含 `deprecatedNames`/`addressMatrix`）→`namingProfile`、马甲身份→`masqueradeIdentities`；`details` 仅写无专属字段的简短中文补充键值（文本/数字/布尔/字符串数组），严禁将专属字段、自创英文 camelCase 键或嵌套 JSON 对象塞入 `details`。
 
   [3. 新角色分级命名与避重纪律]
   - 新出场 S/A/B 角色或关键势力地名遵循 `namingStyleGuide` 并对照 `existingCastNamesDigest` 避重，在角色卡写入 `namingProfile`。

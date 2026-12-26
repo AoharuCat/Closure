@@ -1658,14 +1658,9 @@ export async function executeDeepInquiryDirectApply(input: {
                           ...(prevLocked !== undefined ? { locked: prevLocked } : {}),
                           ...(prevLockScope !== undefined ? { lockScope: prevLockScope } : {}),
                           status: restoredStatus,
-                          details: {
-                            ...(c.details && typeof c.details === 'object' ? c.details : {}),
-                            lastAuditOverride: {
-                              runId,
-                              reason: auditOverrideReason || 'leader-audit-override',
-                              appliedAt: nowIso,
-                            },
-                          },
+                          sourceRefs: [
+                            ...new Set([...(c.sourceRefs ?? []), `deep-inquiry-override:${runId}`]),
+                          ],
                         };
                       })
                     : guardRes.cards;

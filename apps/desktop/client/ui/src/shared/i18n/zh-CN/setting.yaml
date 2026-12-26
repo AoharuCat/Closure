@@ -303,7 +303,7 @@ settingPage:
     fields:
       addTitle: "新建 / 更新自定义字段模板"
       empty: "尚未定义专属字段模板，可一键装载预设包或在上方创建"
-      keyLabel: "字段键名（存入 details.<key>）"
+      keyLabel: "字段标识"
       keyPlaceholder: "例：cultivationRealm"
       labelField: "字段显示名"
       labelPlaceholder: "例：当前大境界"
@@ -492,18 +492,40 @@ settingPage:
         rejected: "关系写入被拒绝：{message}"
         error: "关系操作出错：{message}"
   # ── S5 continuation：卡片事件记录浏览与 H/T/POV 正文证据区 ──
+  detailsLabels:
+    aliases: "别名"
+    deprecatedNames: "曾用旧名"
+    callsign: "代号"
+    cpPartner: "搭档关系"
+    identityTrack: "身份线索"
+    namingProfile: "称呼与命名档案"
+    species: "种族"
+    threeAnchors: "三大记忆锚点"
+    threeStateMicroActions: "三态微动作"
+    coSignatureProp: "联动信物"
+    engineeringRole: "核心职责"
+    subtextNotes: "潜台词备注"
+    authorNote: "作者备注"
+    addressMatrix: "称呼对照表"
+    objectSummaryCount: "包含 {count} 项明细（点击展开）"
+    emptyList: "暂无条目"
+    emptyObject: "空记录"
+    editAction: "编辑"
+    doneAction: "完成"
+    cancelAction: "取消"
+    invalidJsonError: "内容格式有误，已保留原值"
   temporal:
-    title: "事件记录浏览与 H/T/POV 正文证据"
-    factVsPlanDisclaimer: "仅展示已建立主体的事件记录与已核验正文证据（不从作者档案或关系图伪造历史）"
+    title: "按章节与角色视角查看变化明细"
+    factVsPlanDisclaimer: "仅展示已建立记录的变化历史与正文依据（不会根据作者设定档案或关系图推测历史）"
     openWorldPanel: "在世界状态面板中打开"
-    subjectUnsetNotice: "当前设定卡尚未建立叙事主体身份（identity.subjectId 未建立）；上方作者档案与关系图属于创作规划，不代表已发生正文历史。"
+    subjectUnsetNotice: "当前设定卡尚未在正文中建立对应记录；上方作者档案与关系图属于创作规划，不代表已发生的故事历史。"
     bridgeUnavailableNotice: "当前环境未接入世界状态查询通道，无法读取事件记录与正文证据。"
     loading: "正在读取事件记录与正文证据…"
     errorNotice: "读取事件记录失败：{error}"
     retry: "重试"
-    recordOrderAuthorityNotice: "下方「作者事件记录浏览」按旧版记录序（WorldPatch.storyTime / WorldAnchorRow.t）筛选与累加预览，仅供回跳场景正文，不代表已登记的实际故事时间域（ReadOrdinalDomainRef）定论；未知实际 T 绝不自动视作「最新」。"
-    asOfLabel: "记录序上限筛选（旧版记录序 #，非实际故事时间 T）"
-    asOfLatest: "全部记录（按记录序累加预览，非实际时间最新态）"
+    recordOrderAuthorityNotice: "下方「早期记录顺序归档」仅按记录先后顺序筛选与汇总，方便回看对应场景，不代表严格的故事时间先后定论；时间未定的记录不会自动当作最新。"
+    asOfLabel: "记录顺序筛选（非严格故事时间）"
+    asOfLatest: "全部记录（按顺序汇总预览）"
     recordAnchorOption: "记录序 <= #{seq}"
     recordAnchorOptionWithLabel: "记录序 <= #{seq} · {label}"
     recordBadge: "记录 #{seq}"
@@ -513,50 +535,50 @@ settingPage:
     sourceDerived: "正文抽取"
     sourceAmendment: "作者修订"
     openSceneEvidence: "跳至场景正文（{sceneId}）"
-    htpovTitle: "已登记 H/T/POV 卡片实际状态与正文证据"
-    htpovUnavailable: "当前无法读取 H/T/POV 选项：{reason}"
-    actualTimeAvailableBadge: "实际故事时间域（actual-ordinal）：可用"
-    actualTimeUnavailableBadge: "实际故事时间域不可用（{reason}）：仅提供旧版记录序上限"
+    htpovTitle: "按章节与角色视角查看当前状态"
+    htpovUnavailable: "暂无法读取视角与时间选项：{reason}"
+    actualTimeAvailableBadge: "故事时间顺序：可用"
+    actualTimeUnavailableBadge: "故事时间暂不可用（{reason}）：仅按记录顺序筛选"
     modeLabel: "查询模式"
-    modeHistory: "客观历史（History）"
-    modeBelief: "主观认知（Belief）"
-    chapterLabel: "阅读边界章节（H）"
+    modeHistory: "客观事实"
+    modeBelief: "角色认知"
+    chapterLabel: "截止章节"
     selectChapterPlaceholder: "请选择截止章节"
-    htpovTimeLabel: "时间维资格（T：已登记序域 / 旧版记录序上限）"
-    selectTimePlaceholder: "请选择时间维边界（不将未知 T 默认作最新）"
-    timeOptionLegacyRecordOrder: "[旧版记录序上限·非实际时间] 记录 # <= {ceiling}"
-    timeOptionActualOrdinal: "[实际故事时间域] {domainId}:{point}"
-    povCharacterLabel: "主观视角角色（POV）"
+    htpovTimeLabel: "时间范围"
+    selectTimePlaceholder: "请选择时间范围（时间未定时不会默认最新）"
+    timeOptionLegacyRecordOrder: "[按记录顺序 · 非故事时间] 记录 # <= {ceiling}"
+    timeOptionActualOrdinal: "[故事时间] {domainId}:{point}"
+    povCharacterLabel: "视角角色"
     selectPovCharacterPlaceholder: "请选择主观视角角色"
-    htpovEmpty: "所选 H/T/POV 范围下暂无已核验状态或正文证据。"
-    htpovEmptyWithReason: "所选 H/T/POV 范围下无可用结果：{reason}"
-    nodeUnmappedNotice: "当前角色卡在所选 H/T/POV 上下文中尚未建立关系图节点映射（character-node-unmapped），未执行猜测节点 ID 或自动准入。"
-    nodeAmbiguousNotice: "当前角色卡在所选 H/T/POV 上下文中存在多个冲突的关系图节点映射（character-node-ambiguous），无法唯一定位查询节点。"
+    htpovEmpty: "所选章节与视角下暂无已记录的状态或正文依据。"
+    htpovEmptyWithReason: "所选章节与视角下暂无可用结果：{reason}"
+    nodeUnmappedNotice: "该角色卡在当前视角下尚未对应到关系网人物，暂不自动关联猜测。"
+    nodeAmbiguousNotice: "该角色卡在当前视角下对应到多个重名或冲突人物，暂无法唯一定位。"
     actualState:
-      statusAvailable: "状态：已核验可用（available）"
-      statusPartial: "状态：部分受限（partial）"
-      identitySummary: "卡片 {cardId}（{cardType}）↔ 主体 {subjectId}（{subjectType}）"
-      unavailableActualTimeRequired: "实际故事时间状态不可用（actual-time-required）：当前所选时间并非已登记的实际故事时间域（actual-ordinal-bound），旧版记录序不能作为实际故事时间 T。"
-      unavailableWithReason: "当前 H/T/POV 实际状态不可用：{reason}"
-      incompleteClaimNotice: "当前结果存在缺口或截断（非完整事实定论）：请结合下方缺口码与反证核查，切勿将此部分状态视作完整事实断言。"
-      truncatedBadge: "历史记录已达预算上限截断（truncated）"
-      charPovNoChapterNavNotice: "角色主观视角（Character POV）当前不提供整章正文跳转许可；无真实 navigationRef 的证据仅展示状态与摘要，绝不伪造句柄、偏移或路由。"
-      fieldsTitle: "后端已折叠字段状态（NarrativeFieldState）"
-      fieldsEmptyNotice: "当前有界历史无法确立折叠字段状态（如因截断、冲突或仅有不可比时间证据）。"
+      statusAvailable: "状态：已核验可用"
+      statusPartial: "状态：信息不完整"
+      identitySummary: "卡片 {cardId}（{cardType}）↔ 对应记录 {subjectId}（{subjectType}）"
+      unavailableActualTimeRequired: "当前所选范围不是有效的故事时间点，无法按时间推导最新状态。"
+      unavailableWithReason: "当前章节与视角下状态暂不可用：{reason}"
+      incompleteClaimNotice: "当前结果存在缺口或未完全展开，请结合下方说明与反证核查，勿当作完整定论。"
+      truncatedBadge: "历史记录过多，已按上限节选"
+      charPovNoChapterNavNotice: "角色主观视角下暂不开放整章正文跳转，无准确引用位置的记录仅显示摘要。"
+      fieldsTitle: "当前已汇总字段状态"
+      fieldsEmptyNotice: "当前范围内暂无法确定汇总状态（可能存在缺口、冲突或时间不可比较）。"
       fieldIssuesBadge: "折叠问题：{count}"
       fieldConflictsBadge: "同刻冲突断言：{ids}"
-      fieldHistoryTitle: "字段变更时序（按实际故事时间域保序，field.history）"
-      historyTitle: "已核验断言记录集合（含 replace / remove / 反证，无跨域时间全序保证）"
-      historyCollectionNotice: "此列表仅为已核验断言记录集合，不承诺跨时间域或跨字段的全局时间全序；单字段演化顺序请以各字段下方的「字段变更时序」为准。"
-      evidenceOnlyTitle: "仅作证据断言（不可比时间或未折叠项，evidenceOnly）"
+      fieldHistoryTitle: "字段变化顺序（按故事时间）"
+      historyTitle: "已核验变化记录（含替换、解除与反证）"
+      historyCollectionNotice: "此列表汇集所有已核验记录，不保证跨字段的全局时间顺序；单个字段的演变请看上方对应时间线。"
+      evidenceOnlyTitle: "仅作佐证的记录（时间无法比较或暂未汇总）"
       timeUncomparableBadge: "实际时间未定/不可比"
       contradictsBadge: "反证/矛盾断言：{ids}"
-      evidenceNavUnavailable: "不可跳转（{reason}）"
+      evidenceNavUnavailable: "暂无法跳转（{reason}）"
       op:
-        replace: "替换（replace）"
-        remove: "删除（remove）"
-        increment: "增量（increment）"
-        append: "追加（append）"
+        replace: "替换为"
+        remove: "解除"
+        increment: "增减"
+        append: "追加"
     evidenceFeedback:
       unavailable: "该正文证据对应的章节文件当前不可打开"
       stale: "该正文证据引用的章节内容已发生变更（需重新同步）"
@@ -573,6 +595,18 @@ settingPage:
     jumpDisabledCharacterPov: "角色主观视角下已锁定整章跳转以防剧透越界；切换至读者全知视角可直跳正文"
     rawRecordsDrawerTitle: "跨时间域原始断言流水账（高级溯源）"
     legacyRecordsDrawerTitle: "早期记录顺序归档（仅供历史对照）"
+    povAuthor: "作者全知视角"
+    povReader: "读者视角"
+    horizonBoundaryBefore: "本章之前"
+    horizonBoundaryThrough: "截至本章发布"
+    scopeChapter: "截至第 {ordinal} 章"
+    scopeAuthorPlan: "全书规划"
+    scopeUnavailable: "范围暂不可用"
+    scopeTimePoint: "时间点 {point}"
+    scopeLegacyOrder: "记录序 #{ceiling}"
+    scopeTimeUnknown: "时间未定"
+    scopePovCharacter: "{name} 视角"
+    scopePovUnavailable: "视角暂不可用"
     fieldPath:
       statusLocation: "当前状态 · 所在位置"
       statusHealth: "当前状态 · 身体状况"
@@ -972,7 +1006,7 @@ settingLocksTimeline:
     masqueradeIdentities: 多重马甲与知情面
     namingProfile: 命名与考据档案
     suppressionArcs: 中盘封禁 / 休眠破局弧
-    advancedTemporalLedger: 高级状态与视角调试台账
+    advancedTemporalLedger: "高级状态与视角记录"
     progressionTier: 地图进阶与权力生态
     narrativePositioning: 势力生态位与独占壁垒
     evolutionStages: 阶段演化与状态覆写
@@ -1133,9 +1167,9 @@ settingLocksTimeline:
       backlash_inverted: 反噬代价倒挂
       stolen_contested: 被夺 / 权限争夺中
     fromEpisodeLabel: 起始章 / 集
-    fromEpisodePlaceholder: 例：EP-30 / 第 30 章
+    fromEpisodePlaceholder: "如：第 30 集 / 第 30 章"
     toEpisodeLabel: 结束章 / 集
-    toEpisodePlaceholder: 例：EP-42 / 第 42 章
+    toEpisodePlaceholder: "如：第 42 集 / 第 42 章"
     volumeIndexLabel: 所属卷序（可选）
     triggerConditionLabel: 封禁原因 / 触发事件
     triggerConditionPlaceholder: 因何种剧情代价或外部压制进入封禁
@@ -1204,32 +1238,33 @@ settingLocksTimeline:
       story_sync: 正文同步
       deep_inquiry: 深度推演
     phaseRefLabel: 所属分卷 / 阶段锚点
-    phaseRefPlaceholder: 例：phase-2 / 第二卷
+    phaseRefPlaceholder: "如：第一卷 / 崛起篇"
     fromEpisodeLabel: 起始集纲锚点
-    fromEpisodePlaceholder: 例：EP-12
+    fromEpisodePlaceholder: "如：第 12 集"
     toEpisodeLabel: 结束集纲锚点
-    toEpisodePlaceholder: 例：EP-25
+    toEpisodePlaceholder: "如：第 25 集"
     hardFromChapterLabel: 已保存起始章（优先参考）
-    hardFromChapterPlaceholder: 例：ch-12
+    hardFromChapterPlaceholder: "如：第 12 章"
     hardToChapterLabel: 已保存结束章（可选）
-    hardToChapterPlaceholder: 例：ch-25
+    hardToChapterPlaceholder: "如：第 25 章"
     triggerSummaryLabel: 阶段触发事件摘要
     triggerSummaryPlaceholder: 因何种剧情突破、变故或转折进入本阶段
-    residualTraceLabel: 退场后旧态残影（Residual Trace）
+    residualTraceLabel: "退场后旧态残影"
     residualTracePlaceholder: 例：左手经脉暗伤未愈 / 废墟断碑威压犹存
     stageTaboosLabel: 本阶段禁写规则
-    fieldOverridesLabel: 卡片内置字段覆写（如 personality.surface → 铁血长老）
-    fieldOverridePathPlaceholder: 字段路径（例：personality.surface）
+    fieldOverridesLabel: "卡片内置字段覆写（如 表层印象 → 铁血长老）"
+    fieldOverridePathPlaceholder: "选择内置字段"
     fieldOverrideValuePlaceholder: 本阶段覆写值
     addFieldOverride: ＋ 添加内置字段覆写
-    customOverridesLabel: 自定义模板字段覆写（details.<key>）
-    customOverrideKeyPlaceholder: 自定义键名（例：cultivationRealm）
+    customOverridesLabel: "自定义模板字段覆写"
+    customOverrideKeyPlaceholder: "选择或输入自定义字段"
     customOverrideValuePlaceholder: 本阶段覆写值
     addCustomOverride: ＋ 添加自定义字段覆写
     removeOverrideAria: 删除覆写项 {key}
+    legacyOverrideOption: "保留项：{key}"
   ledger:
-    toggleTitle: 高级状态与视角调试台账
-    toggleHint: 展开查看底层 H/T/POV 视角快照、记录序补丁与跨视角对拍详情
+    toggleTitle: "高级状态与视角记录"
+    toggleHint: "展开按章节与角色视角查看变化明细、历史记录与原文依据"
   chessCard:
     title: 角色自主行动与底线
     tierBadgeS: S 级核心角色

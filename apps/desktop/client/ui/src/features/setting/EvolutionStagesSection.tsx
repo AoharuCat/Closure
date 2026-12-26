@@ -13,19 +13,21 @@ import {
 import { Button, FluentIcon } from '../../shared/components/fluent';
 import { registerCloseSaveParticipant } from '../../shared/hooks/closeSaveParticipants';
 import { randomUUID } from '../../shared/util/id';
-import { FIELD_SPEC, labelFor, type Translate } from './fieldSpec';
+import { FIELD_SPEC, groupLabelFor, labelFor, type Translate } from './fieldSpec';
+import {
+  FocusDatalistInput,
+  OverrideMapEditor,
+  type AnchorSuggestionItem,
+} from './EvolutionOverrideMapEditor';
 import { FormChipsControl } from './formControls';
 import { InlineNotice } from '../../shared/components/feedback';
+
+export type { AnchorSuggestionItem };
 
 const EVOLUTION_DEBOUNCE_MS = 400;
 
 export const EVOLUTION_STAGE_STATUSES = cardEvolutionStageStatusSchema.options;
 export const EVOLUTION_STAGE_VISIBILITIES = cardEvolutionStageVisibilitySchema.options;
-
-export interface AnchorSuggestionItem {
-  value: string;
-  gloss: string;
-}
 
 export interface EvolutionStagesSectionProps {
   card: AssetCard;
@@ -177,121 +179,6 @@ function normalizeStagesForEmit(list: readonly CardEvolutionStage[]): CardEvolut
   });
 }
 
-function formatOverrideValue(val: unknown): string {
-  if (val === undefined || val === null) return '';
-  if (typeof val === 'string') return val;
-  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
-  try {
-    return JSON.stringify(val);
-  } catch {
-    return String(val);
-  }
-}
-
-function parseOverrideDraftValue(raw: string, customDef?: CustomFieldDef): unknown {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  if (customDef) {
-    if (customDef.control === 'boolean') {
-      if (trimmed === 'true' || trimmed === '是' || trimmed === '1') return true;
-      if (trimmed === 'false' || trimmed === '否' || trimmed === '0') return false;
-    }
-    if (customDef.control === 'number' || customDef.control === 'gauge') {
-      const num = Number(trimmed);
-      if (Number.isFinite(num)) return num;
-    }
-    if (customDef.control === 'chips') {
-      if (trimmed.startsWith('[')) {
-        try {
-          const parsed = JSON.parse(trimmed);
-          if (Array.isArray(parsed)) return parsed.map(String);
-        } catch {
-          // fall through
-        }
-      }
-      return trimmed
-        .split(/[、,，]/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-    }
-  }
-  if (trimmed === 'true') return true;
-  if (trimmed === 'false') return false;
-  if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
-    const num = Number(trimmed);
-    if (Number.isFinite(num)) return num;
-  }
-  if (
-    (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
-    (trimmed.startsWith('{') && trimmed.endsWith('}'))
-  ) {
-    try {
-      return JSON.parse(trimmed);
-    } catch {
-      return raw;
-    }
-  }
-  return raw;
-}
-
-function FocusDatalistInput({
-  value,
-  placeholder,
-  ariaLabel,
-  disabled,
-  suggestions = [],
-  dataAttr,
-  onChange,
-  onBlur,
-  onCompositionStart,
-  onCompositionEnd,
-}: {
-  value: string;
-  placeholder?: string;
-  ariaLabel: string;
-  disabled?: boolean;
-  suggestions?: readonly AnchorSuggestionItem[];
-  dataAttr?: string;
-  onChange: (next: string) => void;
-  onBlur?: () => void;
-  onCompositionStart?: () => void;
-  onCompositionEnd?: () => void;
-}) {
-  const listId = useId();
-  const [focused, setFocused] = useState(false);
-  const attachList = focused && suggestions.length > 0;
-
-  return (
-    <>
-      <input
-        type="text"
-        className="card-form-subcard-input"
-        list={attachList ? listId : undefined}
-        aria-label={ariaLabel}
-        placeholder={placeholder}
-        value={value}
-        disabled={disabled}
-        data-evolution-field={dataAttr}
-        onFocus={() => setFocused(true)}
-        onBlur={() => {
-          setFocused(false);
-          onBlur?.();
-        }}
-        onCompositionStart={onCompositionStart}
-        onCompositionEnd={onCompositionEnd}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {attachList && (
-        <datalist id={listId}>
-          {suggestions.map((s) => (
-            <option key={s.value} value={s.value} label={s.gloss} />
-          ))}
-        </datalist>
-      )}
-    </>
-  );
-}
-
 function StageLabelInput({
   value,
   placeholder,
@@ -357,146 +244,6 @@ function StageLabelInput({
         onCommitImmediate(trimmed);
       }}
     />
-  );
-}
-
-function OverrideMapEditor({
-  title,
-  entriesRecord,
-  keyPlaceholder,
-  valuePlaceholder,
-  addLabel,
-  suggestions = [],
-  customDefsByKey,
-  readOnly,
-  dataKind,
-  onCommitRecord,
-  t,
-}: {
-  title: string;
-  entriesRecord: Record<string, unknown> | undefined;
-  keyPlaceholder: string;
-  valuePlaceholder: string;
-  addLabel: string;
-  suggestions?: readonly AnchorSuggestionItem[];
-  customDefsByKey?: ReadonlyMap<string, CustomFieldDef>;
-  readOnly?: boolean;
-  dataKind: 'field' | 'custom';
-  onCommitRecord: (next: Record<string, unknown> | undefined) => void;
-  t: Translate;
-}) {
-  const canonicalRows = useMemo(
-    () =>
-      entriesRecord
-        ? Object.entries(entriesRecord).map(([k, v]) => ({
-            key: k,
-            value: formatOverrideValue(v),
-          }))
-        : [],
-    [entriesRecord],
-  );
-  const canonicalJson = JSON.stringify(canonicalRows);
-  const [rows, setRows] = useState<Array<{ key: string; value: string }>>(canonicalRows);
-  const lastJsonRef = useRef(canonicalJson);
-
-  useEffect(() => {
-    if (canonicalJson === lastJsonRef.current) return;
-    lastJsonRef.current = canonicalJson;
-    setRows(canonicalRows);
-  }, [canonicalJson, canonicalRows]);
-
-  const emitRows = (nextRows: Array<{ key: string; value: string }>) => {
-    const out: Record<string, unknown> = {};
-    for (const r of nextRows) {
-      const k = r.key.trim();
-      if (!k) continue;
-      if (Object.prototype.hasOwnProperty.call(out, k)) continue;
-      const customDef = customDefsByKey?.get(k);
-      out[k] = parseOverrideDraftValue(r.value, customDef);
-    }
-    const finalRec = Object.keys(out).length > 0 ? out : undefined;
-    lastJsonRef.current = JSON.stringify(
-      finalRec
-        ? Object.entries(finalRec).map(([k, v]) => ({ key: k, value: formatOverrideValue(v) }))
-        : [],
-    );
-    onCommitRecord(finalRec);
-  };
-
-  return (
-    <div className="card-form-subcard-field" data-evolution-overrides={dataKind}>
-      <span className="card-form-field-label">{title}</span>
-      <div className="card-form-kv">
-        {rows.map((row, idx) => (
-          <div
-            key={idx}
-            className="card-form-kv-row"
-            data-evolution-override-row={`${dataKind}-${idx}`}
-          >
-            <FocusDatalistInput
-              value={row.key}
-              placeholder={keyPlaceholder}
-              ariaLabel={`${title} key ${idx + 1}`}
-              disabled={readOnly}
-              suggestions={suggestions}
-              dataAttr={`${dataKind}OverrideKey`}
-              onChange={(nextKey) => {
-                const next = rows.map((r, i) => (i === idx ? { ...r, key: nextKey } : r));
-                setRows(next);
-              }}
-              onBlur={() => emitRows(rows)}
-            />
-            <input
-              type="text"
-              className="card-form-subcard-input"
-              aria-label={`${title} value ${idx + 1}`}
-              placeholder={valuePlaceholder}
-              value={row.value}
-              disabled={readOnly}
-              data-evolution-field={`${dataKind}OverrideValue`}
-              onChange={(e) => {
-                const val = e.target.value;
-                setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, value: val } : r)));
-              }}
-              onBlur={() => emitRows(rows)}
-            />
-            {!readOnly && (
-              <Button
-                appearance="transparent"
-                size="small"
-                type="button"
-                className="card-form-kv-delete"
-                aria-label={t('settingLocksTimeline.evolution.removeOverrideAria', {
-                  key: row.key || String(idx + 1),
-                })}
-                data-evolution-override-remove={`${dataKind}-${idx}`}
-                onClick={() => {
-                  const next = rows.filter((_, i) => i !== idx);
-                  setRows(next);
-                  emitRows(next);
-                }}
-              >
-                ×
-              </Button>
-            )}
-          </div>
-        ))}
-        {!readOnly && (
-          <Button
-            appearance="transparent"
-            size="small"
-            type="button"
-            className="card-form-kv-add"
-            data-evolution-override-add={dataKind}
-            onClick={() => {
-              setRows((prev) => [...prev, { key: '', value: '' }]);
-            }}
-          >
-            {addLabel}
-          </Button>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -596,12 +343,15 @@ export function EvolutionStagesSection({
     const seen = new Set<string>();
     const out: AnchorSuggestionItem[] = [];
     for (const g of spec.groups) {
+      const gLabel = groupLabelFor(g.key, t);
       for (const f of g.fields) {
         if (f.path === 'characterTier' || f.path === 'customCategory' || seen.has(f.path)) continue;
         seen.add(f.path);
+        const fLabel = labelFor(card.type as keyof typeof FIELD_SPEC, f.path, t);
         out.push({
           value: f.path,
-          gloss: `${f.path} · ${labelFor(card.type as keyof typeof FIELD_SPEC, f.path, t)}`,
+          gloss: `${gLabel} · ${fLabel}`,
+          groupLabel: gLabel,
         });
       }
     }
@@ -612,7 +362,7 @@ export function EvolutionStagesSection({
     () =>
       applicableCustomFields.map((def) => ({
         value: def.key,
-        gloss: `${def.key} · ${def.label}`,
+        gloss: def.label,
       })),
     [applicableCustomFields],
   );

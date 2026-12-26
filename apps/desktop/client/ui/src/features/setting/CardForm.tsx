@@ -117,6 +117,7 @@ import {
   formatRelationTypeBadge,
   isFullWidthField,
 } from './cardFormHelpers';
+import { isHiddenInternalDetailKey } from './settingDetailsDisplay';
 import {
   ACTUALITY_OPTIONS,
   ASSERTION_KIND_OPTIONS,
@@ -350,10 +351,12 @@ export const CardForm = memo(function CardForm({
       (effectiveChapters ?? []).map((ch, idx) => ({
         value: ch.id,
         gloss: ch.title
-          ? `${ch.id} · ${ch.title}`
-          : `${ch.id} · #${(ch as TimelineChapterMeta).order ?? ch.sortOrder ?? idx + 1}`,
+          ? ch.title
+          : t('settingLocksTimeline.timeline.chapterLabel', {
+              chapter: (ch as TimelineChapterMeta).order ?? ch.sortOrder ?? idx + 1,
+            }),
       })),
-    [effectiveChapters],
+    [effectiveChapters, t],
   );
 
   const previewTimelineCount = useMemo(
@@ -638,40 +641,31 @@ export const CardForm = memo(function CardForm({
     [applicableCustomFields],
   );
 
+  const rawDetails =
+    card.details && typeof card.details === 'object' && !Array.isArray(card.details)
+      ? card.details
+      : undefined;
   const freeFormDetails = useMemo<Record<string, unknown> | undefined>(() => {
-    if (!card.details || typeof card.details !== 'object' || Array.isArray(card.details)) {
-      return undefined;
-    }
-    if (managedCustomKeys.size === 0) return card.details;
-    const entries = Object.entries(card.details).filter(([k]) => !managedCustomKeys.has(k));
+    if (!rawDetails) return undefined;
+    const entries = Object.entries(rawDetails).filter(
+      ([k]) => !managedCustomKeys.has(k) && !isHiddenInternalDetailKey(k),
+    );
     return entries.length > 0 ? Object.fromEntries(entries) : undefined;
-  }, [card.details, managedCustomKeys]);
+  }, [rawDetails, managedCustomKeys]);
 
   const handleUpdateCustomDetailField = (key: string, value: unknown) => {
     if (readOnly) return;
-    const prevDetails =
-      card.details && typeof card.details === 'object' && !Array.isArray(card.details)
-        ? { ...card.details }
-        : {};
-    if (value === undefined) {
-      delete prevDetails[key];
-    } else {
-      prevDetails[key] = value;
-    }
+    const prevDetails = rawDetails ? { ...rawDetails } : {};
+    if (value === undefined) delete prevDetails[key];
+    else prevDetails[key] = value;
     save(setCardDetails(card, prevDetails));
   };
 
   const handleCommitFreeFormDetails = (nextFreeForm: Record<string, unknown> | undefined) => {
-    if (managedCustomKeys.size === 0) {
-      save(setCardDetails(card, nextFreeForm));
-      return;
-    }
     const merged: Record<string, unknown> = nextFreeForm ? { ...nextFreeForm } : {};
-    if (card.details && typeof card.details === 'object' && !Array.isArray(card.details)) {
-      for (const [k, v] of Object.entries(card.details)) {
-        if (managedCustomKeys.has(k) && v !== undefined) {
-          merged[k] = v;
-        }
+    for (const [k, v] of Object.entries(rawDetails ?? {})) {
+      if ((managedCustomKeys.has(k) || isHiddenInternalDetailKey(k)) && v !== undefined) {
+        merged[k] = v;
       }
     }
     save(setCardDetails(card, Object.keys(merged).length > 0 ? merged : undefined));
@@ -2471,14 +2465,17 @@ export const CardForm = memo(function CardForm({
                             className="card-form-rel-conflict-item"
                             data-rel-conflict-reason={conflict.reason}
                           >
-                            <span className="card-form-rel-conflict-reason">
+                            <span className="card-form-rel-conflict-reason" title={conflict.path}>
                               {conflictReasonLabel(conflict.reason, t)}
                             </span>
-                            <code className="card-form-rel-conflict-path">{conflict.path}</code>
                             <span className="card-form-rel-conflict-detail">
                               {[
-                                conflict.targetId ? `→ ${conflict.targetId}` : null,
-                                conflict.relationType ?? null,
+                                conflict.targetId
+                                  ? `→ ${resolveCardName?.(conflict.targetId) ?? conflict.targetId}`
+                                  : null,
+                                conflict.relationType
+                                  ? formatRelationTypeBadge(conflict.relationType, undefined, t)
+                                  : null,
                                 conflict.label ?? null,
                               ]
                                 .filter(Boolean)

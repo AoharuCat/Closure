@@ -69,7 +69,10 @@ import {
   observeCreativeFieldBaseline,
 } from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { getDeepInquiryStore, type StoredApplyPlanCandidate } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
+import {
+  getDeepInquiryStore,
+  type StoredApplyPlanCandidate,
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 export interface InquiryStageOutcomeItem {
   readonly candidateId: string;
@@ -302,37 +305,25 @@ export function buildInquiryApplyPlanCandidates(input: {
         .join('；') ||
       summary.rootQuestion
     ).slice(0, 240);
-    const synthesizedCard: AssetCard = isPersonaFocus
-      ? {
-          id: `inq-char-${runSlice}`,
-          type: 'character',
-          name: `推演认知备忘：${summary.title.slice(0, 24)}`,
-          summary: cardSummary,
-          tags: ['deep-inquiry', summary.genrePreset],
-          relationships: [],
-          sourceRefs: [`deep-inquiry:${summary.runId}`],
-          status: 'draft',
-          visibility: 'author_only',
-          details: {
-            runId: summary.runId,
-            subtextNotes: subtextNotes || undefined,
-            authorNote: authorNote || undefined,
-          },
-        }
-      : {
-          id: `inq-lore-${runSlice}`,
-          type: 'lore',
-          name: `推演设定卡：${summary.title.slice(0, 24)}`,
-          summary: cardSummary,
-          tags: ['deep-inquiry', summary.genrePreset],
-          relationships: [],
-          sourceRefs: [`deep-inquiry:${summary.runId}`],
-          status: 'draft',
-          details: {
-            runId: summary.runId,
-            authorNote: authorNote || undefined,
-          },
-        };
+    const personaDetails: Record<string, string> = {
+      ...(subtextNotes ? { 潜台词备忘: subtextNotes } : {}),
+      ...(authorNote ? { 作者批注: authorNote } : {}),
+    };
+    const synthesizedCard: AssetCard = {
+      id: `${isPersonaFocus ? 'inq-char' : 'inq-lore'}-${runSlice}`,
+      type: isPersonaFocus ? 'character' : 'lore',
+      name: `${isPersonaFocus ? '推演认知备忘' : '推演设定卡'}：${summary.title.slice(0, 24)}`,
+      summary: cardSummary,
+      tags: ['deep-inquiry', summary.genrePreset],
+      relationships: [],
+      sourceRefs: [`deep-inquiry:${summary.runId}`],
+      status: 'draft',
+      ...(isPersonaFocus ? { visibility: 'author_only' as const } : {}),
+      ...(Object.keys(isPersonaFocus ? personaDetails : authorNote ? { 作者批注: authorNote } : {})
+        .length > 0
+        ? { details: isPersonaFocus ? personaDetails : { 作者批注: authorNote! } }
+        : {}),
+    };
     const loreCard: AssetCard | undefined =
       isPersonaFocus && contradictions.length > 0
         ? {
@@ -342,12 +333,13 @@ export function buildInquiryApplyPlanCandidates(input: {
             summary: (contradictions[0]?.claimB.text || cardSummary).slice(0, 240),
             tags: ['deep-inquiry', summary.genrePreset, 'lore-anchor'],
             relationships: [],
-            sourceRefs: [`deep-inquiry:${summary.runId}`],
+            sourceRefs: [
+              `deep-inquiry:${summary.runId}`,
+              ...(contradictions[0]?.contradictionId
+                ? [`deep-inquiry-contradiction:${contradictions[0].contradictionId}`]
+                : []),
+            ],
             status: 'draft',
-            details: {
-              runId: summary.runId,
-              contradictionId: contradictions[0]?.contradictionId,
-            },
           }
         : undefined;
     const relationshipGraphActions = loreCard

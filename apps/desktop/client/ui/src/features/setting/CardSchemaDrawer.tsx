@@ -36,6 +36,7 @@ import { ASSET_CARD_TYPES, type AssetCardType } from './cardList';
 import { tierLabelFor, typeLabelFor, type Translate } from './fieldSpec';
 import { FormChipsControl } from './formControls';
 import { SettingFluentIcon } from './settingIcons';
+import { formatPackFieldSummary } from './settingDetailsDisplay';
 import { FieldError, InlineNotice } from '../../shared/components/feedback';
 
 export interface CardSchemaDrawerProps {
@@ -570,9 +571,7 @@ export function CardSchemaDrawer({
                                 </div>
                               )}
                               <div className="setting-schema-meta-text">
-                                {pack.customFields
-                                  .map((f) => `${f.label} (${f.control})`)
-                                  .join(' · ')}
+                                {formatPackFieldSummary(pack, t)}
                               </div>
                             </div>
                           </SpringCollapse>

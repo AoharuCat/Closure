@@ -1813,13 +1813,13 @@ export function registerBuiltinTools() {
     remoteToolProxy({
       id: 'asset_cards_update',
       description:
-        'Apply bounded edits (add_card, update_card, remove_card, set_card_lock, accept_ai_supplement, revert_ai_supplement) to project setting cards (character, location, prop, organization, rule, visual_motif, lore, golden_finger) under host-authorized direct execution. Requires host-recorded execution authorization; edits are indexed immediately and respect card locks (core_identity or full_card return LOCKED_CARD_PROTECTED on protected edits). add_card requires id, type, and name (store character relationships in relationship_graph rather than inside cards); update_card shallow-merges fields; remove_card is idempotent; set_card_lock may only tighten protection (unlocking or downgrading full_card to core_identity requires manual author UI action).',
+        'Apply bounded edits (add_card, update_card, remove_card, set_card_lock, accept_ai_supplement, revert_ai_supplement) to project setting cards (character, location, prop, organization, rule, visual_motif, lore, golden_finger) under host-authorized direct execution. Requires host-recorded execution authorization; edits are indexed immediately and respect card locks (core_identity or full_card return LOCKED_CARD_PROTECTED on protected edits). add_card requires id, type, and name (store character relationships in relationship_graph rather than inside cards); update_card shallow-merges fields; remove_card is idempotent; set_card_lock may only tighten protection (unlocking or downgrading full_card to core_identity requires manual author UI action). For character cards, use canonical nested paths (basics.aliases, basics.race, appearance.idleActions, namingProfile including deprecatedNames/addressMatrix, masqueradeIdentities). Reserve details strictly for concise Chinese free-form key-value notes (primitives or string arrays only); never put structured card fields, English camelCase keys, or nested JSON objects in details.',
       parameters: z.object({
         actions: z
           .array(assetCardActionSchema)
           .min(1)
           .describe(
-            'Ordered bounded edits: add_card (id, type, name required; duplicate id refused), update_card (cardId + shallow patch; id/type immutable), remove_card (cardId; refuses locked cards), set_card_lock (tighten lock only; unlocking requires author UI), accept_ai_supplement (cardId), or revert_ai_supplement (cardId).',
+            'Ordered bounded edits: add_card (id, type, name required; duplicate id refused), update_card (cardId + shallow patch; id/type immutable; use basics.aliases, basics.race, appearance.idleActions, namingProfile, masqueradeIdentities for character fields and keep details for concise Chinese primitive/string[] notes only), remove_card (cardId; refuses locked cards), set_card_lock (tighten lock only; unlocking requires author UI), accept_ai_supplement (cardId), or revert_ai_supplement (cardId).',
           ),
         autoApply: z
           .boolean()

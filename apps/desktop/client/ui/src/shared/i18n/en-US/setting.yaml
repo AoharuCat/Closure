@@ -304,7 +304,7 @@ settingPage:
     fields:
       addTitle: "Add / Update Custom Field"
       empty: "No custom fields defined yet — apply a preset pack or create one above"
-      keyLabel: "Field key (stored in details.<key>)"
+      keyLabel: "Field identifier"
       keyPlaceholder: "e.g. cultivationRealm"
       labelField: "Display label"
       labelPlaceholder: "e.g. Cultivation Realm"
@@ -494,18 +494,40 @@ settingPage:
         rejected: "Relationship change rejected: {message}"
         error: "Relationship operation error: {message}"
   # S5 continuation: Card event-record browser & H/T/POV prose evidence section
+  detailsLabels:
+    aliases: "Aliases"
+    deprecatedNames: "Former Names"
+    callsign: "Callsign"
+    cpPartner: "Partner / Bond"
+    identityTrack: "Identity Track"
+    namingProfile: "Naming & Address Profile"
+    species: "Species"
+    threeAnchors: "Three Memory Anchors"
+    threeStateMicroActions: "Three-State Micro-Actions"
+    coSignatureProp: "Paired Motif Prop"
+    engineeringRole: "Core Role"
+    subtextNotes: "Subtext Notes"
+    authorNote: "Author Note"
+    addressMatrix: "Address Matrix"
+    objectSummaryCount: "{count} detail items (click to expand)"
+    emptyList: "No entries"
+    emptyObject: "Empty record"
+    editAction: "Edit"
+    doneAction: "Done"
+    cancelAction: "Cancel"
+    invalidJsonError: "Invalid format; original value preserved"
   temporal:
-    title: "Event-record browser & H/T/POV prose evidence"
-    factVsPlanDisclaimer: "Shows only established subject event records and qualified prose evidence (never synthesized from author profile or relationship graph)"
+    title: "Changes by Chapter & Perspective"
+    factVsPlanDisclaimer: "Shows only recorded changes and manuscript references (never inferred from planning profiles or graphs)"
     openWorldPanel: "Open in World State panel"
-    subjectUnsetNotice: "Narrative subject identity (identity.subjectId) is not established for this card yet; author profile and relationship graph above are writing plans, not established prose history."
+    subjectUnsetNotice: "No manuscript records exist for this card yet; planning profiles and graphs above do not represent written story history."
     bridgeUnavailableNotice: "World state query bridge is unavailable in this environment."
     loading: "Loading event records and prose evidence…"
     errorNotice: "Failed to load event records: {error}"
     retry: "Retry"
-    recordOrderAuthorityNotice: "The author event-record browser below filters and folds patches by legacy record order (WorldPatch.storyTime / WorldAnchorRow.t) for scene navigation only, NOT a verified actual-ordinal story-time (ReadOrdinalDomainRef) conclusion; unknown actual T is never treated as latest."
-    asOfLabel: "Record-order filter (legacy record order #, not actual story time T)"
-    asOfLatest: "All records (cumulative record-order preview, not actual-time latest)"
+    recordOrderAuthorityNotice: "The archive below filters by record sequence only for scene lookup, not strict story chronology; undated records are never assumed to be latest."
+    asOfLabel: "Record sequence filter (not strict story time)"
+    asOfLatest: "All records (sequence preview)"
     recordAnchorOption: "Record # <= {seq}"
     recordAnchorOptionWithLabel: "Record # <= {seq} · {label}"
     recordBadge: "Record #{seq}"
@@ -515,50 +537,50 @@ settingPage:
     sourceDerived: "Derived from prose"
     sourceAmendment: "Author amendment"
     openSceneEvidence: "Jump to scene prose ({sceneId})"
-    htpovTitle: "Qualified H/T/POV card actual state & prose evidence"
-    htpovUnavailable: "H/T/POV options unavailable: {reason}"
-    actualTimeAvailableBadge: "Actual story-time domain (actual-ordinal): available"
-    actualTimeUnavailableBadge: "Actual story-time domain unavailable ({reason}): legacy record-order ceiling only"
+    htpovTitle: "Current State by Chapter & Perspective"
+    htpovUnavailable: "Perspective and time options unavailable: {reason}"
+    actualTimeAvailableBadge: "Story timeline: available"
+    actualTimeUnavailableBadge: "Story timeline unavailable ({reason}): record order only"
     modeLabel: "Query mode"
-    modeHistory: "History"
-    modeBelief: "Subjective belief (POV)"
-    chapterLabel: "As-of chapter (H)"
+    modeHistory: "Objective Facts"
+    modeBelief: "Character Belief"
+    chapterLabel: "Cutoff chapter"
     selectChapterPlaceholder: "Select cutoff chapter"
-    htpovTimeLabel: "Time bound (T: registered ordinal / legacy record-order ceiling)"
-    selectTimePlaceholder: "Select time bound (unknown T is not defaulted to latest)"
-    timeOptionLegacyRecordOrder: "[Legacy record-order ceiling · not actual time] Record # <= {ceiling}"
-    timeOptionActualOrdinal: "[Actual story-time domain] {domainId}:{point}"
-    povCharacterLabel: "POV character"
+    htpovTimeLabel: "Time range"
+    selectTimePlaceholder: "Select a time range (unknown time is never treated as latest)"
+    timeOptionLegacyRecordOrder: "[Record order · not story time] Record # <= {ceiling}"
+    timeOptionActualOrdinal: "[Story time] {domainId}:{point}"
+    povCharacterLabel: "Perspective character"
     selectPovCharacterPlaceholder: "Select POV character"
-    htpovEmpty: "No qualified state or prose evidence for the selected H/T/POV scope."
-    htpovEmptyWithReason: "No result available for the selected H/T/POV scope: {reason}"
-    nodeUnmappedNotice: "This character card has no admitted relationship-graph node mapping in the selected H/T/POV context (character-node-unmapped); no node ID is guessed or auto-admitted."
-    nodeAmbiguousNotice: "This character card maps to multiple conflicting relationship-graph nodes in the selected H/T/POV context (character-node-ambiguous)."
+    htpovEmpty: "No recorded state or prose evidence in the selected scope."
+    htpovEmptyWithReason: "No result available in the selected scope: {reason}"
+    nodeUnmappedNotice: "This character card is not yet linked to a graph person in this view."
+    nodeAmbiguousNotice: "This character card matches multiple conflicting graph people in this view."
     actualState:
-      statusAvailable: "Status: Available (qualified)"
-      statusPartial: "Status: Partial (bounded/incomplete)"
-      identitySummary: "Card {cardId} ({cardType}) ↔ Subject {subjectId} ({subjectType})"
-      unavailableActualTimeRequired: "Actual-time state unavailable (actual-time-required): the selected time bound is not a registered actual story-time ordinal (actual-ordinal-bound); legacy record order is never used as actual story time T."
-      unavailableWithReason: "Card actual state unavailable for the selected H/T/POV scope: {reason}"
-      incompleteClaimNotice: "Gaps or truncation remain (not a complete factual claim): review the gap codes and counter-evidence below rather than treating this partial state as exhaustive fact."
-      truncatedBadge: "History truncated at budget cap (truncated)"
-      charPovNoChapterNavNotice: "Character POV currently does not grant whole-chapter navigation; evidence without an actual navigationRef is shown honestly without fabricating handles, offsets, or routes."
-      fieldsTitle: "Backend folded field state (NarrativeFieldState)"
-      fieldsEmptyNotice: "Bounded history cannot establish a folded field state (e.g., due to truncation, conflict, or evidence-only assertions)."
+      statusAvailable: "Status: Verified"
+      statusPartial: "Status: Incomplete"
+      identitySummary: "Card {cardId} ({cardType}) ↔ Record {subjectId} ({subjectType})"
+      unavailableActualTimeRequired: "The selected bound is not a valid story time point."
+      unavailableWithReason: "State unavailable in this scope: {reason}"
+      incompleteClaimNotice: "Some records are missing or truncated; review the notes and counter-evidence below before treating this as complete."
+      truncatedBadge: "History truncated at display limit"
+      charPovNoChapterNavNotice: "Whole-chapter jumps are disabled under character perspective; records without an exact anchor show summaries only."
+      fieldsTitle: "Summarized Field State"
+      fieldsEmptyNotice: "Cannot establish summarized state from the current bounded records."
       fieldIssuesBadge: "Reducer issues: {count}"
       fieldConflictsBadge: "Same-tick conflicting assertions: {ids}"
-      fieldHistoryTitle: "Field change history (ordered by actual story-time projection, field.history)"
-      historyTitle: "Qualified assertion records (collection including replace / remove / counter-evidence; no cross-domain total order)"
-      historyCollectionNotice: "This list is a collection of qualified assertion records without a cross-domain global chronological order; refer to each field's ordered history above for per-field progression."
-      evidenceOnlyTitle: "Evidence-only assertions (incomparable time or unfolded, evidenceOnly)"
+      fieldHistoryTitle: "Field Change Timeline (by story time)"
+      historyTitle: "Verified Change Records (including replacements, removals, and contradictions)"
+      historyCollectionNotice: "This list collects verified records without guaranteeing global order across fields; use each field timeline above for progression."
+      evidenceOnlyTitle: "Supporting Evidence Only (uncomparable time or unsummarized)"
       timeUncomparableBadge: "Actual time uncomparable / unspecified"
       contradictsBadge: "Contradicts: {ids}"
-      evidenceNavUnavailable: "Navigation unavailable ({reason})"
+      evidenceNavUnavailable: "Jump unavailable ({reason})"
       op:
-        replace: "Replace (replace)"
-        remove: "Remove (remove)"
-        increment: "Increment (increment)"
-        append: "Append (append)"
+        replace: "Replaced with"
+        remove: "Cleared"
+        increment: "Adjusted"
+        append: "Appended"
     evidenceFeedback:
       unavailable: "The chapter file for this prose evidence cannot be opened right now"
       stale: "The chapter manuscript has changed since this prose evidence was recorded"
@@ -575,6 +597,18 @@ settingPage:
     jumpDisabledCharacterPov: "Whole-chapter jump is locked under Character POV to prevent spoiler bleed; switch to Reader POV to jump"
     rawRecordsDrawerTitle: "Cross-Domain Raw Assertion Ledger (Advanced)"
     legacyRecordsDrawerTitle: "Legacy Record-Order Archive (Reference Only)"
+    povAuthor: "Author POV"
+    povReader: "Reader POV"
+    horizonBoundaryBefore: "Before episode"
+    horizonBoundaryThrough: "Through published episode"
+    scopeChapter: "Through Ch. {ordinal}"
+    scopeAuthorPlan: "Full-book plan"
+    scopeUnavailable: "Scope unavailable"
+    scopeTimePoint: "Time {point}"
+    scopeLegacyOrder: "Record #{ceiling}"
+    scopeTimeUnknown: "Time unknown"
+    scopePovCharacter: "{name} POV"
+    scopePovUnavailable: "POV unavailable"
     fieldPath:
       statusLocation: "Status · Location"
       statusHealth: "Status · Health"
@@ -974,7 +1008,7 @@ settingLocksTimeline:
     masqueradeIdentities: Masquerade Identities & Awareness
     namingProfile: Naming & Lore Profile
     suppressionArcs: Mid-Story Suppression & Breakthrough Arcs
-    advancedTemporalLedger: Advanced State & Perspective Ledger
+    advancedTemporalLedger: "Advanced State & Perspective Records"
     progressionTier: Progression Tier & Power Ecology
     narrativePositioning: Narrative Niche & Exclusive Edge
     evolutionStages: Evolution Stages & Overrides
@@ -1135,9 +1169,9 @@ settingLocksTimeline:
       backlash_inverted: Backlash / Inverted Cost
       stolen_contested: Contested / Seized
     fromEpisodeLabel: Start Chapter / Episode
-    fromEpisodePlaceholder: e.g. EP-30 / Ch. 30
+    fromEpisodePlaceholder: "e.g. Episode 30 / Chapter 30"
     toEpisodeLabel: End Chapter / Episode
-    toEpisodePlaceholder: e.g. EP-42 / Ch. 42
+    toEpisodePlaceholder: "e.g. Episode 42 / Chapter 42"
     volumeIndexLabel: Volume # (Optional)
     triggerConditionLabel: Seal Reason / Trigger
     triggerConditionPlaceholder: Why the ability enters suppression
@@ -1206,32 +1240,33 @@ settingLocksTimeline:
       story_sync: Story Sync
       deep_inquiry: Deep Inquiry
     phaseRefLabel: Volume / Phase Anchor
-    phaseRefPlaceholder: e.g. phase-2 / Volume 2
+    phaseRefPlaceholder: "e.g. Volume 1 / Opening Arc"
     fromEpisodeLabel: Start Episode Anchor
-    fromEpisodePlaceholder: e.g. EP-12
+    fromEpisodePlaceholder: "e.g. Episode 12"
     toEpisodeLabel: End Episode Anchor
-    toEpisodePlaceholder: e.g. EP-25
+    toEpisodePlaceholder: "e.g. Episode 25"
     hardFromChapterLabel: Saved Start Chapter (Preferred)
-    hardFromChapterPlaceholder: e.g. ch-12
+    hardFromChapterPlaceholder: "e.g. Chapter 12"
     hardToChapterLabel: Saved End Chapter (Optional)
-    hardToChapterPlaceholder: e.g. ch-25
+    hardToChapterPlaceholder: "e.g. Chapter 25"
     triggerSummaryLabel: Trigger Event Summary
     triggerSummaryPlaceholder: What story event or breakthrough initiates this stage
-    residualTraceLabel: Residual Trace After Retirement
+    residualTraceLabel: "Lingering Trace After Retirement"
     residualTracePlaceholder: e.g. Lingering meridian scar / Ruined monument aura
     stageTaboosLabel: Stage Writing Restrictions
-    fieldOverridesLabel: Built-in Field Overrides (e.g. personality.surface)
-    fieldOverridePathPlaceholder: Field path (e.g. personality.surface)
+    fieldOverridesLabel: "Built-in Field Overrides (e.g. Surface → Iron Elder)"
+    fieldOverridePathPlaceholder: "Select built-in field"
     fieldOverrideValuePlaceholder: Stage override value
     addFieldOverride: + Add Built-in Override
-    customOverridesLabel: Custom Field Overrides (details.<key>)
-    customOverrideKeyPlaceholder: Custom key (e.g. cultivationRealm)
+    customOverridesLabel: "Custom Template Field Overrides"
+    customOverrideKeyPlaceholder: "Select or enter custom field"
     customOverrideValuePlaceholder: Stage override value
     addCustomOverride: + Add Custom Override
     removeOverrideAria: Remove override {key}
+    legacyOverrideOption: "Preserved: {key}"
   ledger:
-    toggleTitle: Advanced State & Perspective Ledger
-    toggleHint: Inspect low-level H/T/POV snapshots, patches, and perspective queries
+    toggleTitle: "Advanced State & Perspective Records"
+    toggleHint: "Expand to inspect chapter-by-chapter changes, history, and prose references"
   chessCard:
     title: "Independent Actions & Boundaries"
     tierBadgeS: S-Tier Core Character

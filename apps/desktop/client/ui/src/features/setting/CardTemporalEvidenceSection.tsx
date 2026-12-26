@@ -336,14 +336,14 @@ function resolveFieldEffectiveScalar(state: unknown, path: string): string {
         break;
       }
     }
-    if (cursor !== undefined) {
-      return formatSnapshotScalar(cursor);
-    }
+    if (cursor !== undefined) return formatSnapshotScalar(cursor);
   }
   return formatSnapshotScalar(state);
 }
 
 type DomainPillTone = 'fact' | 'belief' | 'claim';
+const BELIEF_DOMAINS = new Set(['belief', 'cognitive', 'character_belief', 'character-belief']);
+const CLAIM_DOMAINS = new Set(['public-claim', 'social', 'rumor', 'unspoken_subtext']);
 
 function resolveDomainBadge(input: {
   domain: string;
@@ -354,80 +354,60 @@ function resolveDomainBadge(input: {
   t: (key: string, vars?: Record<string, string | number>) => string;
 }): { tone: DomainPillTone; label: string } {
   const { domain, path, pov, perspectiveSubjectId, characterNameByRef, t } = input;
-  const isBelief =
-    Boolean(perspectiveSubjectId) ||
-    pov?.kind === 'character' ||
-    domain === 'belief' ||
-    domain === 'cognitive' ||
-    domain === 'character_belief' ||
-    domain === 'character-belief';
-  if (isBelief) {
-    const resolvedName =
-      (perspectiveSubjectId ? characterNameByRef.get(perspectiveSubjectId) : undefined) ??
-      (pov?.kind === 'character' && pov.cardId ? characterNameByRef.get(pov.cardId) : undefined) ??
-      (pov?.kind === 'character' ? characterNameByRef.get(pov.subjectId) : undefined);
-    return {
-      tone: 'belief',
-      label: resolvedName
-        ? t('settingPage.temporal.domainBelief', { name: resolvedName })
-        : t('settingPage.temporal.domainBeliefGeneric'),
-    };
+  if (perspectiveSubjectId || pov?.kind === 'character' || BELIEF_DOMAINS.has(domain)) {
+    const name =
+      (perspectiveSubjectId && characterNameByRef.get(perspectiveSubjectId)) ||
+      (pov?.kind === 'character' &&
+        ((pov.cardId && characterNameByRef.get(pov.cardId)) ||
+          characterNameByRef.get(pov.subjectId)));
+    const label = name
+      ? t('settingPage.temporal.domainBelief', { name })
+      : t('settingPage.temporal.domainBeliefGeneric');
+    return { tone: 'belief', label };
   }
-  const isClaim =
-    domain === 'public-claim' ||
-    domain === 'social' ||
-    domain === 'rumor' ||
-    domain === 'unspoken_subtext' ||
-    path.startsWith('/rumor/');
-  if (isClaim) {
-    return {
-      tone: 'claim',
-      label: t('settingPage.temporal.domainPublicClaim'),
-    };
+  if (CLAIM_DOMAINS.has(domain) || path.startsWith('/rumor/')) {
+    return { tone: 'claim', label: t('settingPage.temporal.domainPublicClaim') };
   }
-  return {
-    tone: 'fact',
-    label: t('settingPage.temporal.domainFact'),
-  };
+  return { tone: 'fact', label: t('settingPage.temporal.domainFact') };
 }
 
-function formatFriendlyOp(
-  op: NarrativeAssertion['patch']['op'],
+const OP_LABEL_KEYS: Record<string, string> = {
+  replace: 'settingPage.temporal.opSet',
+  increment: 'settingPage.temporal.opIncrement',
+  append: 'settingPage.temporal.opAppend',
+  remove: 'settingPage.temporal.opRemove',
+};
+const formatFriendlyOp = (op: NarrativeAssertion['patch']['op'], t: (k: string) => string) =>
+  t(OP_LABEL_KEYS[op] ?? `settingPage.temporal.actualState.op.${String(op)}`);
+
+export function formatScopeSummary(
+  scope: CardTemporalScope,
   t: (key: string, vars?: Record<string, string | number>) => string,
+  characterNameByRef: ReadonlyMap<string, string>,
 ): string {
-  switch (op) {
-    case 'replace':
-      return t('settingPage.temporal.opSet');
-    case 'increment':
-      return t('settingPage.temporal.opIncrement');
-    case 'append':
-      return t('settingPage.temporal.opAppend');
-    case 'remove':
-      return t('settingPage.temporal.opRemove');
-    default:
-      return t(`settingPage.temporal.actualState.op.${String(op)}`);
-  }
-}
-
-function formatScopeSummary(scope: CardTemporalScope): string {
+  const { h, t: tm, pov } = scope;
   const hPart =
-    scope.h.kind === 'chapter-bounded'
-      ? `H:ch#${scope.h.targetOrdinal}${scope.h.includeTargetPublished ? '(published)' : scope.h.includeTargetPreEdit ? '(pre-edit)' : ''}`
-      : scope.h.kind === 'whole-book-author-plan'
-        ? 'H:whole-book-author-plan'
-        : `H:unavailable(${scope.h.reason})`;
+    h.kind === 'chapter-bounded'
+      ? t('settingPage.temporal.scopeChapter', { ordinal: h.targetOrdinal })
+      : t(
+          `settingPage.temporal.${h.kind === 'whole-book-author-plan' ? 'scopeAuthorPlan' : 'scopeUnavailable'}`,
+        );
   const tPart =
-    scope.t.kind === 'actual-ordinal-bound'
-      ? `T:${scope.t.ordinalDomainRef.domainId}@r${scope.t.ordinalDomainRef.revision}:${scope.t.point}`
-      : scope.t.kind === 'ordinal-bound'
-        ? `T:legacy<=${scope.t.ceiling}`
-        : `T:unknown(${scope.t.reason})`;
-  const povPart =
-    scope.pov.kind === 'character'
-      ? `POV:character(${scope.pov.cardId ? `${scope.pov.cardId}/` : ''}${scope.pov.subjectId})`
-      : scope.pov.kind === 'unavailable'
-        ? `POV:unavailable(${scope.pov.reason})`
-        : `POV:${scope.pov.kind}`;
+    tm.kind === 'actual-ordinal-bound'
+      ? t('settingPage.temporal.scopeTimePoint', { point: tm.point })
+      : tm.kind === 'ordinal-bound'
+        ? t('settingPage.temporal.scopeLegacyOrder', { ceiling: tm.ceiling })
+        : t('settingPage.temporal.scopeTimeUnknown');
+  let povPart = t('settingPage.temporal.povReader');
+  if (pov.kind === 'author') povPart = t('settingPage.temporal.povAuthor');
+  else if (pov.kind === 'unavailable') povPart = t('settingPage.temporal.scopePovUnavailable');
+  else if (pov.kind === 'character') {
+    const ref =
+      (pov.cardId && characterNameByRef.get(pov.cardId)) || characterNameByRef.get(pov.subjectId);
+    povPart = t('settingPage.temporal.scopePovCharacter', {
+      name: ref ?? pov.cardId ?? pov.subjectId,
+    });
+  }
   return `${hPart} · ${tPart} · ${povPart}`;
 }
 
@@ -1141,7 +1121,11 @@ export function CardTemporalEvidenceSection({
               className="card-form-rel-badge"
               data-card-temporal-assertion-perspective={assertion.perspectiveSubjectId}
             >
-              {`POV:${assertion.perspectiveSubjectId}`}
+              {t('settingPage.temporal.scopePovCharacter', {
+                name:
+                  characterNameByRef.get(assertion.perspectiveSubjectId) ??
+                  assertion.perspectiveSubjectId,
+              })}
             </span>
           )}
           {assertion.contradicts.length > 0 && (
@@ -1283,11 +1267,23 @@ export function CardTemporalEvidenceSection({
                     }}
                   >
                     <option value="">{t('settingPage.temporal.selectChapterPlaceholder')}</option>
-                    {charOptions.horizons.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {`${h.ordinal}. ${h.chapterId}${h.boundary ? ` (${h.boundary})` : ''}`}
-                      </option>
-                    ))}
+                    {charOptions.horizons.map((h) => {
+                      const ch = novelChapters.find((c) => c.id === h.chapterId)?.title;
+                      const lbl = ch
+                        ? `${h.ordinal}. ${ch}`
+                        : t('settingPage.temporal.scopeChapter', { ordinal: h.ordinal });
+                      const bKey =
+                        h.boundary === 'before-episode'
+                          ? 'horizonBoundaryBefore'
+                          : h.boundary === 'through-published-episode'
+                            ? 'horizonBoundaryThrough'
+                            : '';
+                      return (
+                        <option key={h.id} value={h.id}>
+                          {bKey ? `${lbl} · ${t(`settingPage.temporal.${bKey}`)}` : lbl}
+                        </option>
+                      );
+                    })}
                   </Select>
                 </label>
                 <label className="card-form-temporal-control">
@@ -1297,9 +1293,7 @@ export function CardTemporalEvidenceSection({
                     aria-label={t('settingPage.temporal.htpovTimeLabel')}
                     data-card-temporal-time-select
                     value={charTimeId}
-                    onChange={(e) => {
-                      setCharTimeId(e.target.value);
-                    }}
+                    onChange={(e) => setCharTimeId(e.target.value)}
                   >
                     <option value="">{t('settingPage.temporal.selectTimePlaceholder')}</option>
                     {charOptions.times.map((tm) => (
@@ -1324,16 +1318,19 @@ export function CardTemporalEvidenceSection({
                       aria-label={t('settingPage.temporal.povCharacterLabel')}
                       data-card-temporal-pov-select
                       value={charViewpointId}
-                      onChange={(e) => {
-                        setCharViewpointId(e.target.value);
-                      }}
+                      onChange={(e) => setCharViewpointId(e.target.value)}
                     >
                       <option value="">
                         {t('settingPage.temporal.selectPovCharacterPlaceholder')}
                       </option>
                       {charOptions.viewpoints.map((vp) => (
                         <option key={vp.id} value={vp.id}>
-                          {vp.kind === 'reader' ? 'reader' : `${vp.cardId} (${vp.subjectId})`}
+                          {vp.kind === 'reader'
+                            ? t('settingPage.temporal.povReader')
+                            : ((vp.cardId ? characterNameByRef.get(vp.cardId) : undefined) ??
+                              characterNameByRef.get(vp.subjectId) ??
+                              vp.cardId ??
+                              vp.subjectId)}
                         </option>
                       ))}
                     </Select>
@@ -1404,7 +1401,7 @@ export function CardTemporalEvidenceSection({
                           })}
                         </span>
                         <code className="card-temporal-raw-path" data-card-temporal-state-scope>
-                          {formatScopeSummary(cardTemporalState.scope)}
+                          {formatScopeSummary(cardTemporalState.scope, t, characterNameByRef)}
                         </code>
                       </div>
                       {(cardTemporalState.status === 'partial' ||
@@ -1492,12 +1489,12 @@ export function CardTemporalEvidenceSection({
                                 >
                                   <div className="card-temporal-evolution-header">
                                     <div className="card-temporal-evolution-title-group">
-                                      <span className="card-temporal-field-title">
+                                      <span
+                                        className="card-temporal-field-title"
+                                        title={field.path}
+                                      >
                                         {humanizeTemporalFieldPath(field.path, t)}
                                       </span>
-                                      <code className="card-temporal-raw-path" title={field.path}>
-                                        {field.path}
-                                      </code>
                                       <span
                                         className={`card-temporal-domain-pill card-temporal-domain-pill--${domainBadge.tone}`}
                                         data-card-temporal-domain-pill={domainBadge.tone}
