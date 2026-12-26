@@ -448,14 +448,13 @@ export function CardSchemaDrawer({
 
             {combinedStatus && !combinedError && (
               <InlineNotice
-                intent="neutral"
+                intent="success"
                 compact
                 animated={false}
                 className="setting-schema-banner is-status"
                 role="status"
                 data-schema-drawer-status
               >
-                <FluentIcon name="check" />
                 <span>{combinedStatus}</span>
               </InlineNotice>
             )}

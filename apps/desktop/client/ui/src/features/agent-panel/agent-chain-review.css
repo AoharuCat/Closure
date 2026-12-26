@@ -9,8 +9,14 @@
   flex-shrink: 0;
 }
 
-.agent-batch-banner svg[data-fui-icon],
-.agent-relay-progress-icon {
+.agent-relay-progress.closure-status-indicator {
+  display: flex;
+  color: var(--accent-strong);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.agent-batch-banner svg[data-fui-icon] {
   font-size: var(--text-md);
   color: var(--accent-strong);
 }

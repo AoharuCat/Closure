@@ -143,6 +143,12 @@ export function Step2ModelConnect({ t, byId, onOpenSettings, onRefresh }: Step2M
       {(summary.ready || summary.loading) && (
         <InlineNotice
           intent="neutral"
+          icon={
+            <FluentIcon
+              name={summary.ready ? 'check' : 'info'}
+              className="closure-onb-model-status__icon"
+            />
+          }
           compact
           animated={false}
           className={`closure-onb-model-status${summary.ready ? ' is-ready' : ''}`}
@@ -150,10 +156,6 @@ export function Step2ModelConnect({ t, byId, onOpenSettings, onRefresh }: Step2M
           role="status"
         >
           <div className="closure-onb-model-status__body">
-            <FluentIcon
-              name={summary.ready ? 'check' : 'info'}
-              className="closure-onb-model-status__icon"
-            />
             <span className="closure-onb-model-status__text">
               {summary.ready
                 ? t('guide.v3.step2.statusReady', {

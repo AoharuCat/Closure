@@ -1761,10 +1761,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentMessageItem.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1406 lines (limit 800)",
-      "line": 1406,
+      "sample": "1400 lines (limit 800)",
+      "line": 1400,
       "count": 1,
-      "maxLines": 1406
+      "maxLines": 1400
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/AgentMessages.tsx|<file-lines>|max-lines:800",
@@ -1772,10 +1772,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentMessages.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1397 lines (limit 800)",
-      "line": 1397,
+      "sample": "1389 lines (limit 800)",
+      "line": 1389,
       "count": 1,
-      "maxLines": 1397
+      "maxLines": 1389
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/AgentPanel.tsx|<file-lines>|max-lines:800",
@@ -1783,10 +1783,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1194 lines (limit 800)",
-      "line": 1194,
+      "sample": "1185 lines (limit 800)",
+      "line": 1185,
       "count": 1,
-      "maxLines": 1194
+      "maxLines": 1185
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/MethodologyPicker.tsx|<file-lines>|max-lines:800",
@@ -2476,10 +2476,10 @@
       "file": "apps/desktop/client/ui/src/features/safe-delete/SafeDeleteModal.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1051 lines (limit 800)",
-      "line": 1051,
+      "sample": "1050 lines (limit 800)",
+      "line": 1050,
       "count": 1,
-      "maxLines": 1051
+      "maxLines": 1050
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/setting/CardForm.tsx|<file-lines>|max-lines:800",
@@ -2498,10 +2498,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/CardSchemaDrawer.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1282 lines (limit 800)",
-      "line": 1282,
+      "sample": "1281 lines (limit 800)",
+      "line": 1281,
       "count": 1,
-      "maxLines": 1282
+      "maxLines": 1281
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/setting/CardTemporalEvidenceSection.tsx|<file-lines>|max-lines:800",
@@ -2663,10 +2663,10 @@
       "file": "apps/desktop/client/ui/src/features/world-state/WorldStatePanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1502 lines (limit 800)",
-      "line": 1502,
+      "sample": "1497 lines (limit 800)",
+      "line": 1497,
       "count": 1,
-      "maxLines": 1502
+      "maxLines": 1497
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/world-state/WorldSystemTablesView.tsx|<file-lines>|max-lines:800",
@@ -2696,10 +2696,10 @@
       "file": "apps/desktop/client/ui/src/features/world-state/WorldUndercurrentView.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1367 lines (limit 800)",
-      "line": 1367,
+      "sample": "1366 lines (limit 800)",
+      "line": 1366,
       "count": 1,
-      "maxLines": 1367
+      "maxLines": 1366
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/writing-rules/CameraDisciplineSection.tsx|<file-lines>|max-lines:800",
@@ -2707,10 +2707,10 @@
       "file": "apps/desktop/client/ui/src/features/writing-rules/CameraDisciplineSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "845 lines (limit 800)",
-      "line": 845,
+      "sample": "843 lines (limit 800)",
+      "line": 843,
       "count": 1,
-      "maxLines": 845
+      "maxLines": 843
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/writing-rules/HindsightMemorySection.tsx|<file-lines>|max-lines:800",
@@ -5852,10 +5852,10 @@
       "file": "apps/desktop/client/ui/src/features/deep-creative/v2/SisterStreamInspector.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "645 lines (limit 500)",
-      "line": 645,
+      "sample": "644 lines (limit 500)",
+      "line": 644,
       "count": 1,
-      "maxLines": 645
+      "maxLines": 644
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/editor/file-editor/CodeEditor.tsx|<file-lines>|max-lines:500",
@@ -5984,10 +5984,10 @@
       "file": "apps/desktop/client/ui/src/features/kb-index/KbIndexSettingsPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "634 lines (limit 500)",
-      "line": 634,
+      "sample": "633 lines (limit 500)",
+      "line": 633,
       "count": 1,
-      "maxLines": 634
+      "maxLines": 633
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/kb-index/SdkNwmSettingsSection.tsx|<file-lines>|max-lines:500",
@@ -6160,10 +6160,10 @@
       "file": "apps/desktop/client/ui/src/features/overview/DeconPlotRulerImportDialog.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "541 lines (limit 500)",
-      "line": 541,
+      "sample": "537 lines (limit 500)",
+      "line": 537,
       "count": 1,
-      "maxLines": 541
+      "maxLines": 537
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/overview/GenreCascadeBar.tsx|<file-lines>|max-lines:500",
@@ -6281,10 +6281,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/SuppressionArcSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "759 lines (limit 500)",
-      "line": 759,
+      "sample": "758 lines (limit 500)",
+      "line": 758,
       "count": 1,
-      "maxLines": 759
+      "maxLines": 758
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/setting/timeline/buildCardEvolutionTimelineModel.ts|<file-lines>|max-lines:500",
@@ -6303,10 +6303,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/timeline/CardEvolutionTimeline.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "502 lines (limit 500)",
-      "line": 502,
+      "sample": "501 lines (limit 500)",
+      "line": 501,
       "count": 1,
-      "maxLines": 502
+      "maxLines": 501
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/structure/AssocLayer.tsx|<file-lines>|max-lines:500",
@@ -6611,10 +6611,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/referenceDrawer/SpatialMiniRadarCard.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "579 lines (limit 500)",
-      "line": 579,
+      "sample": "575 lines (limit 500)",
+      "line": 575,
       "count": 1,
-      "maxLines": 579
+      "maxLines": 575
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/WritingPausedRun.tsx|<file-lines>|max-lines:500",

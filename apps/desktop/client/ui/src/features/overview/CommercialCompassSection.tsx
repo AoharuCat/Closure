@@ -450,14 +450,16 @@ export function CommercialCompassSection({
 
         {overSoftLimit ? (
           <InlineNotice
-            intent="neutral"
+            intent="warning"
+            icon={
+              <WarningRegular aria-hidden="true" className="overview-compass__soft-warning-icon" />
+            }
             compact
             animated={false}
             role="status"
             className="overview-compass__soft-warning"
             data-testid="plot-modes-soft-warning"
           >
-            <WarningRegular aria-hidden="true" className="overview-compass__soft-warning-icon" />
             <span>{t('overviewSetup.compassPlotModesSoftWarning')}</span>
           </InlineNotice>
         ) : null}

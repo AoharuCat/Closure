@@ -28,7 +28,12 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { KeyInputRow } from './KeyInputRow';
 import { MineruLocalRuntimeCard } from './MineruLocalRuntimeCard';
 import { getDesktopNamespace } from '../../shared/api/callDesktop';
-import { AlertBanner, InlineNotice, FieldError } from '../../shared/components/feedback';
+import {
+  AlertBanner,
+  FieldError,
+  InlineNotice,
+  StatusIndicator,
+} from '../../shared/components/feedback';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 const BUILTIN_FORMAT_CAPS = ['pdf', 'docx', 'xlsx', 'pptx', 'epub', 'html', 'subtitle'] as const;
@@ -45,7 +50,6 @@ const useStyles = makeStyles({
     minWidth: 0,
   },
   ocrHeader: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', minWidth: 0 },
-  ocrBadgeIcon: { fontSize: '13px', flexShrink: 0 },
   ocrHintRow: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', minWidth: 0 },
   ocrHintLabel: {
     fontSize: tokens.fontSizeBase200,
@@ -336,8 +340,6 @@ function NativeOcrCapabilityBlock({
       : isWarning
         ? 'research-status-badge--warning'
         : 'research-status-badge--neutral';
-  const iconName: 'check' | 'warning' | 'info' =
-    status === 'ready' ? 'check' : isWarning ? 'warning' : 'info';
   const missingLangs = capability?.missingLanguages?.filter(Boolean) ?? [];
   const description =
     status === 'ready'
@@ -360,23 +362,21 @@ function NativeOcrCapabilityBlock({
 
   return (
     <div className={styles.ocrSection} data-testid="native-ocr-capability-row">
-      <InlineNotice
-        intent="neutral"
-        compact
-        animated={false}
-        className={styles.ocrHeader}
-        role="status"
-      >
+      <div className={styles.ocrHeader}>
         <span className="research-block-title">{t('researchSettings.nativeOcrTitle')}</span>
         <span
           className={`research-status-badge ${toneClass}`}
           data-testid="native-ocr-capability-badge"
           data-status={status}
         >
-          <FluentIcon name={iconName} className={styles.ocrBadgeIcon} />
-          <span>{t(`researchSettings.nativeOcrStatus_${status}`)}</span>
+          <StatusIndicator
+            status={status === 'ready' ? 'success' : isWarning ? 'warning' : 'idle'}
+            visual="icon"
+            role="status"
+            label={t(`researchSettings.nativeOcrStatus_${status}`)}
+          />
         </span>
-      </InlineNotice>
+      </div>
       <p className="research-block-desc">{description}</p>
       {isWarning && installHint ? (
         <div className={styles.ocrHintRow}>

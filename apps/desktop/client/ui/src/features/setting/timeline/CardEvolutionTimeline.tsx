@@ -8,7 +8,7 @@ import {
   type GraphEvidence,
   type QualifiedGraphResult,
 } from '@closure/shared-contracts';
-import { Button, FluentIcon } from '../../../shared/components/fluent';
+import { Button } from '../../../shared/components/fluent';
 import { randomUUID } from '../../../shared/util/id';
 import { characterGraphNavigationRoute } from '../../characterGraph/characterGraphNavigation';
 import {
@@ -349,7 +349,6 @@ export function CardEvolutionTimeline({
             role="status"
             data-timeline-jump-feedback
           >
-            <FluentIcon name="info" />
             <span>{jumpFeedback}</span>
           </InlineNotice>
         )}

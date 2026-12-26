@@ -113,6 +113,7 @@ export function UpdateAvailableDialog() {
       actions = (
         <InlineNotice
           intent="neutral"
+          icon={null}
           compact
           animated={false}
           className="update-progress"

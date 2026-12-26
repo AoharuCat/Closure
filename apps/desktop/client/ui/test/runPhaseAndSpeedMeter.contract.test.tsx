@@ -23,6 +23,8 @@ import {
   formatRunPhaseElapsed,
 } from '../src/features/agent-panel/AgentRunPhaseIndicator';
 import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
+import { InlineNotice } from '../src/shared/components/feedback/InlineNotice';
+import { Spinner } from '../src/shared/components/fluent';
 
 const PROJECT_PATH = 'I:/echo/observability-test';
 
@@ -187,6 +189,13 @@ describe('P0-2 & P1-5 Full-lifecycle run_phase indicator, elapsed counter, and 6
 
     const row = container.querySelector('.agent-turn-thinking-row');
     expect(row).not.toBeNull();
+    expect(row?.classList.contains('closure-inline-notice')).toBe(false);
+    expect(row?.querySelector('.closure-inline-notice')).toBeNull();
+    expect(row?.querySelector('.closure-inline-notice__icon')).toBeNull();
+    expect(row?.querySelectorAll('.closure-status-indicator')).toHaveLength(1);
+    expect(row?.querySelector('[role="status"]')?.getAttribute('aria-label')).toBe(
+      tZh('agent.generating'),
+    );
     expect(row?.textContent).toContain(tZh('agent.statusThinking'));
     expect(container.querySelector('[data-testid="agent-run-phase-elapsed"]')).toBeNull();
 
@@ -230,6 +239,34 @@ describe('P0-2 & P1-5 Full-lifecycle run_phase indicator, elapsed counter, and 6
     expect(container.querySelector('.agent-turn-thinking-row')?.textContent).toContain(
       tZh('agent.runPhase.waitingFirstToken'),
     );
+  });
+
+  it('supports InlineNotice icon={null}/icon={false} omission and custom icon replacement without default info icon', () => {
+    const omitted = render(
+      <InlineNotice intent="neutral" animated={false} icon={null}>
+        <span data-testid="custom-only-body">loading</span>
+      </InlineNotice>,
+    );
+    expect(omitted.container.querySelector('.closure-inline-notice__icon')).toBeNull();
+    expect(omitted.container.querySelector('[data-testid="custom-only-body"]')).not.toBeNull();
+
+    const falsy = render(
+      <InlineNotice intent="neutral" animated={false} icon={false}>
+        <span data-testid="falsy-icon-body">plain</span>
+      </InlineNotice>,
+    );
+    expect(falsy.container.querySelector('.closure-inline-notice__icon')).toBeNull();
+    expect(falsy.container.querySelector('[data-testid="falsy-icon-body"]')).not.toBeNull();
+
+    const replaced = render(
+      <InlineNotice intent="neutral" animated={false} icon={<Spinner size="tiny" />}>
+        <span>working</span>
+      </InlineNotice>,
+    );
+    const iconSlot = replaced.container.querySelector('.closure-inline-notice__icon');
+    expect(iconSlot).not.toBeNull();
+    expect(iconSlot?.querySelector('.fui-Spinner')).not.toBeNull();
+    expect(iconSlot?.querySelector('svg[data-fui-icon]')).toBeNull();
   });
 
   it('renders accurate localized copy for every run_phase kind, detailKey, queuePosition, and toolName', () => {

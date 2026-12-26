@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { LocationRegular, MapRegular, OpenRegular, WarningRegular } from '@fluentui/react-icons';
+import { LocationRegular, MapRegular, OpenRegular } from '@fluentui/react-icons';
 import { Button, FluentIcon } from '../../../shared/components/fluent';
 import { CollapseMotion } from '../../../shared/components/motion';
 import { useI18n } from '../../../shared/i18n/useI18n';
@@ -16,7 +16,7 @@ import type {
 } from '../../../shared/api/atlasEcosystem';
 import type { ChapterAlignedReferenceResult } from './useChapterAlignedReference';
 import { getDesktopNamespace } from '../../../shared/api/callDesktop';
-import { InlineNotice } from '../../../shared/components/feedback';
+import { StatusIndicator } from '../../../shared/components/feedback';
 
 export interface SpatialMiniRadarCardProps {
   chapterId?: string;
@@ -499,17 +499,13 @@ export function SpatialMiniRadarCard({
                 {t('writingReferenceDrawer.spatialRadar.nearbyCharactersTitle')}
               </h5>
               {relevantAlerts.length > 0 && (
-                <InlineNotice
-                  intent="neutral"
-                  compact
-                  animated={false}
-                  className="writing-spatial-radar__alerts"
-                  role="status"
-                >
+                <div className="writing-spatial-radar__alerts">
                   {relevantAlerts.slice(0, 2).map((alert) => (
                     <p key={alert.id} className="writing-spatial-radar__alert-line">
-                      <WarningRegular
-                        aria-hidden="true"
+                      <StatusIndicator
+                        status="warning"
+                        visual="icon"
+                        role="status"
                         className="writing-spatial-radar__alert-icon"
                       />
                       <span>
@@ -518,7 +514,7 @@ export function SpatialMiniRadarCard({
                       </span>
                     </p>
                   ))}
-                </InlineNotice>
+                </div>
               )}
               {hereCharacters.length === 0 && oneHopCharacters.length === 0 ? (
                 <p className="writing-ref-card-empty">

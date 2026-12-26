@@ -15,12 +15,12 @@ export function SourceModeBanner() {
   return (
     <InlineNotice
       intent="neutral"
+      icon={<FluentIcon name="code" className="file-conflict-icon" />}
       compact
       animated={false}
       className="file-conflict-banner file-conflict-banner--info"
       role="status"
     >
-      <FluentIcon name="code" className="file-conflict-icon" />
       <div className="file-conflict-text">
         <strong>{t('fileEditor.sourceModeTitle')}</strong>
         <span>{t('fileEditor.sourceModeDesc')}</span>

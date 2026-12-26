@@ -23,7 +23,7 @@ import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { formatBandCore, formatBandOuter } from './plotRulerHelpers';
 import { getDesktopBridge } from '../../shared/api/callDesktop';
-import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface DeconPlotRulerImportDialogProps {
   open: boolean;
@@ -320,15 +320,13 @@ export function DeconPlotRulerImportDialog({
             </p>
 
             {loadingSources ? (
-              <InlineNotice
-                intent="neutral"
-                compact
-                animated={false}
-                className="decon-ruler-dialog__state"
-                role="status"
-              >
-                <Spinner size="small" label={t('overviewSetup.deconImportLoadingSources')} />
-              </InlineNotice>
+              <div className="decon-ruler-dialog__state">
+                <Spinner
+                  size="small"
+                  role="status"
+                  label={t('overviewSetup.deconImportLoadingSources')}
+                />
+              </div>
             ) : sourcesError ? (
               <AlertBanner
                 intent="error"
@@ -423,15 +421,13 @@ export function DeconPlotRulerImportDialog({
 
                 <div className="decon-ruler-dialog__preview">
                   {loadingPreview ? (
-                    <InlineNotice
-                      intent="neutral"
-                      compact
-                      animated={false}
-                      className="decon-ruler-dialog__state"
-                      role="status"
-                    >
-                      <Spinner size="small" label={t('overviewSetup.deconImportLoadingPreview')} />
-                    </InlineNotice>
+                    <div className="decon-ruler-dialog__state">
+                      <Spinner
+                        size="small"
+                        role="status"
+                        label={t('overviewSetup.deconImportLoadingPreview')}
+                      />
+                    </div>
                   ) : exportException ? (
                     <AlertBanner intent="error">{exportException}</AlertBanner>
                   ) : !exportResult ? (

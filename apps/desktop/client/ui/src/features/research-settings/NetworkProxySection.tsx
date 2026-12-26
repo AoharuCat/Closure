@@ -448,13 +448,13 @@ export function NetworkProxySection({ draft, onChange, disabled, t }: NetworkPro
         {draft.proxyMode === 'system' ? (
           <InlineNotice
             intent="neutral"
+            icon={<FluentIcon name="globe" className={styles.infoStripIcon} />}
             compact
             animated={false}
             className={styles.infoStrip}
             role="status"
             data-testid="proxy-system-status"
           >
-            <FluentIcon name="globe" className={styles.infoStripIcon} />
             <p className={styles.infoStripText}>
               {detectedSystemProxy
                 ? t('researchSettings.proxySystemDetected', { proxy: detectedSystemProxy })
@@ -466,13 +466,13 @@ export function NetworkProxySection({ draft, onChange, disabled, t }: NetworkPro
         {draft.proxyMode === 'off' ? (
           <InlineNotice
             intent="neutral"
+            icon={<FluentIcon name="cloudOff" className={styles.infoStripIcon} />}
             compact
             animated={false}
             className={styles.infoStrip}
             role="status"
             data-testid="proxy-off-notice"
           >
-            <FluentIcon name="cloudOff" className={styles.infoStripIcon} />
             <p className={styles.infoStripText}>{t('researchSettings.proxyOffNotice')}</p>
           </InlineNotice>
         ) : null}

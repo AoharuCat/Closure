@@ -898,20 +898,14 @@ export function AgentMessages({
             <ManuscriptOriginContext.Provider key={block.key} value={manuscriptSessionId}>
               <div className="agent-turn" data-index={bi} ref={measureRef}>
                 {turnActive && block.steps.length === 0 ? (
-                  <InlineNotice
-                    intent="neutral"
-                    compact
-                    animated={false}
-                    className="agent-turn-thinking-row closure-agent-thinking"
-                    role="status"
-                    aria-label={t('agent.generating')}
-                  >
+                  <div className="agent-turn-thinking-row closure-agent-thinking">
                     <AgentRunPhaseIndicator
                       sessionId={agentSessionId}
                       active={sessionActive}
                       t={t}
+                      ariaLabel={t('agent.generating')}
                     />
-                  </InlineNotice>
+                  </div>
                 ) : null}
                 <AssistantTurnTrace
                   steps={block.steps}
@@ -975,16 +969,14 @@ export function AgentMessages({
         }}
       />
       {showPendingTurnThinkingRow && (
-        <InlineNotice
-          intent="neutral"
-          compact
-          animated={false}
-          className="agent-turn-thinking-row closure-agent-thinking"
-          role="status"
-          aria-label={t('agent.generating')}
-        >
-          <AgentRunPhaseIndicator sessionId={agentSessionId} active={sessionActive} t={t} />
-        </InlineNotice>
+        <div className="agent-turn-thinking-row closure-agent-thinking">
+          <AgentRunPhaseIndicator
+            sessionId={agentSessionId}
+            active={sessionActive}
+            t={t}
+            ariaLabel={t('agent.generating')}
+          />
+        </div>
       )}
       {chainRun.run && (
         <ChainRunCard
@@ -1072,10 +1064,10 @@ export function AgentMessages({
           intent="neutral"
           compact
           animated={false}
+          icon={<AgentFluentIcon name="neurology" />}
           className="agent-current-model-chip"
           role="status"
         >
-          <AgentFluentIcon name="neurology" />
           <span className="agent-current-model-label">{t('agent.currentModel')}</span>
           <span className="agent-current-model-value">{activeEnhancedModelName}</span>
         </InlineNotice>

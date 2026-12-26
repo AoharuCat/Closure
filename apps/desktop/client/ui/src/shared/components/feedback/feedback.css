@@ -117,6 +117,10 @@
   color: var(--info);
 }
 
+.closure-inline-notice__icon:has(.fui-Spinner) {
+  margin-top: 0;
+}
+
 .closure-inline-notice--warning .closure-inline-notice__icon,
 .closure-status-indicator--warning .closure-status-indicator__icon,
 .closure-status-indicator--pending .closure-status-indicator__icon {

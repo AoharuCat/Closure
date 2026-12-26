@@ -432,14 +432,13 @@ export function SuppressionArcSection({
 
       {anyActive && (
         <InlineNotice
-          intent="neutral"
+          intent="warning"
           compact
           animated={false}
           className="card-form-suppression-banner"
           role="status"
           data-suppression-active-banner
         >
-          <FluentIcon name="warning" />
           <span>{t('settingLocksTimeline.suppression.activeBanner')}</span>
         </InlineNotice>
       )}

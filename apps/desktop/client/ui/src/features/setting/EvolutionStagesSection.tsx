@@ -738,13 +738,13 @@ export function EvolutionStagesSection({
       {previewSummaryLine && (
         <InlineNotice
           intent="neutral"
+          iconName="history"
           compact
           animated={false}
           className="card-form-suppression-banner card-form-evolution-banner"
           role="status"
           data-evolution-active-banner
         >
-          <FluentIcon name="history" />
           <span>
             {t('settingLocksTimeline.evolution.activeBanner', { summary: previewSummaryLine })}
           </span>

@@ -20,7 +20,7 @@ import {
   MenuPopover,
   Badge,
 } from '../../shared/components/fluent';
-import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
+import { AlertBanner, StatusIndicator } from '../../shared/components/feedback';
 import { Portrait } from '../../shared/components/Portrait';
 import { NavIndicator } from '../../shared/components/NavIndicator';
 import { ContentTransition, SlideIn } from '../../shared/components/motion';
@@ -976,24 +976,15 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
             <DeepInquiryFocusStrip />
             <GatewayClaimUnlockCard />
             {imageRelayProgress && (
-              <InlineNotice
-                intent="neutral"
-                compact
-                animated={false}
-                className="agent-relay-progress"
+              <StatusIndicator
+                status="running"
                 role="status"
-              >
-                <AgentFluentIcon
-                  name="progress_activity"
-                  className="agent-relay-progress-icon closure-agent-spin"
-                />
-                <span className="agent-relay-progress-text">
-                  {t('agent.imageRelayProgress', {
-                    current: imageRelayProgress.current,
-                    total: imageRelayProgress.total,
-                  })}
-                </span>
-              </InlineNotice>
+                className="agent-relay-progress"
+                label={t('agent.imageRelayProgress', {
+                  current: imageRelayProgress.current,
+                  total: imageRelayProgress.total,
+                })}
+              />
             )}
             {pendingSummaryBase.questions > 0 && (
               <div className="agent-pending-summary" role="status">

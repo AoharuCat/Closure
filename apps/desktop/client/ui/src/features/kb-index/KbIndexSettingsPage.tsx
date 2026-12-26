@@ -158,13 +158,12 @@ function DegradedBanner({
   const mixed = models.length > 1 && others.length > 0;
   return (
     <InlineNotice
-      intent="neutral"
+      intent="warning"
       compact
       animated={false}
       className="kb-index-degraded"
       role="status"
     >
-      <FluentIcon name="warning" />
       <div className="kb-index-degraded-body">
         <span className="kb-index-degraded-title">{t('kbIndex.degradedTitle')}</span>
         {mixed ? (

@@ -1367,21 +1367,15 @@ function AgentMessageItemImpl({
         <AuthorOpinionReceiptPill receipt={effectiveOpinionReceipt} />
       )}
       {!proseOnly && isStreaming && message.streamingToolName && (
-        <InlineNotice
-          intent="neutral"
-          compact
-          animated={false}
-          className="agent-tool-call-badge agent-tool-call-badge--live"
-          role="status"
-        >
-          <StatusIndicator status="running" />
+        <div className="agent-tool-call-badge agent-tool-call-badge--live">
+          <StatusIndicator status="running" role="status" />
           {t('agent.toolCalling', { name: toolLabel(message.streamingToolName, t) })}
           {bridgeLaneActive && !childTag ? (
             <span className="agent-tool-call-bridge-chip" title={t('agent.bridgeToolBadgeTitle')}>
               {t('agent.bridgeToolBadge')}
             </span>
           ) : null}
-        </InlineNotice>
+        </div>
       )}
       {!proseOnly &&
         message.toolCalls

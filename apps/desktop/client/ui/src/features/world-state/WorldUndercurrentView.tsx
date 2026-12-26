@@ -1174,14 +1174,13 @@ export function WorldUndercurrentView(props: WorldUndercurrentViewProps) {
         {/* 作者锁/硬约束拦截温和提示条 */}
         {totalBlockedCount > 0 && (
           <InlineNotice
-            intent="neutral"
+            intent="warning"
             compact
             animated={false}
             className="world-sim-blocked-strip"
             role="status"
             data-world-sim-blocked-strip="true"
           >
-            <FluentIcon name="warning" />
             <span>{t('worldState.sim.auditBlockedBanner', { count: totalBlockedCount })}</span>
           </InlineNotice>
         )}

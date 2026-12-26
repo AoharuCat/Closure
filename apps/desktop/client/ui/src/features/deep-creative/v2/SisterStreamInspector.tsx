@@ -293,7 +293,8 @@ function SingleCardPane({
 
       {isRetrying && (
         <InlineNotice
-          intent="neutral"
+          intent="warning"
+          iconName="refresh"
           compact
           animated={false}
           className="di-card-retry-banner"
@@ -301,7 +302,6 @@ function SingleCardPane({
           aria-live="polite"
           data-testid="di-card-retry-banner"
         >
-          <FluentIcon name="refresh" />
           <span>
             {card.retryState
               ? formatModelRetryStatusMessage(card.retryState, retryRemainingSeconds, t)
@@ -563,7 +563,6 @@ export function SisterStreamInspector(props: SisterStreamInspectorProps) {
           role="status"
           data-testid="di-sisters-fallback-notice"
         >
-          <FluentIcon name="info" />
           <span>{t('deepCreative.v2.sisters.nodeNoCardsFallback')}</span>
         </InlineNotice>
       )}

@@ -380,12 +380,12 @@ export function TrashRestoreDrawer() {
               {loading ? (
                 <InlineNotice
                   intent="neutral"
+                  icon={<Spinner size="tiny" />}
                   compact
                   animated={false}
                   role="status"
                   style={{ display: 'flex', alignItems: 'center', gap: 8 }}
                 >
-                  <Spinner size="tiny" />
                   <span>{t('overviewSetup.safeDelete_trashLoading')}</span>
                 </InlineNotice>
               ) : entries.length === 0 ? (

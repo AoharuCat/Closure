@@ -590,12 +590,12 @@ export function SafeDeleteModal() {
             {loading && (
               <InlineNotice
                 intent="neutral"
+                icon={<Spinner size="tiny" />}
                 compact
                 animated={false}
                 role="status"
                 className="safe-delete-loading"
               >
-                <Spinner size="tiny" />
                 <span>{t('overviewSetup.safeDelete_loadingImpact')}</span>
               </InlineNotice>
             )}
@@ -973,14 +973,13 @@ export function SafeDeleteModal() {
                   )}
                   {disabledReasonText && (
                     <InlineNotice
-                      intent="neutral"
+                      intent="warning"
                       compact
                       animated={false}
                       className="safe-delete-disabled-hint"
                       role="status"
                       data-testid="safe-delete-disabled-hint"
                     >
-                      <FluentIcon name="warning" />
                       <span>{disabledReasonText}</span>
                     </InlineNotice>
                   )}

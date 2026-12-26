@@ -192,19 +192,6 @@ html[data-theme="dark"] .agent-panel {
   font-size: 1.125rem;
 }
 
-.agent-relay-progress-icon.closure-agent-spin {
-  animation: closure-status-spin 1.2s linear infinite;
-}
-
-.agent-relay-progress-text {
-  font-size: var(--text-xs);
-  color: var(--accent-strong);
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .agent-messages {
   flex: 1;
   min-height: 0;
@@ -4490,10 +4477,6 @@ html[data-theme="dark"] .runtime-incident-card--fatal {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-relay-progress-icon {
-    animation: none;
-  }
-
   .agent-upload-spin {
     animation: none;
   }

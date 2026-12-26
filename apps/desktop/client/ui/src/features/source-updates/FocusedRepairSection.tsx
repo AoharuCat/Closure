@@ -173,6 +173,7 @@ export function FocusedRepairSection({
         {ctrl.phase === 'previewing' && (
           <InlineNotice
             intent="info"
+            icon={null}
             compact
             locale={locale}
             data-testid="focused-repair-running-notice"
