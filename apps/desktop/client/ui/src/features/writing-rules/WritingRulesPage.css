@@ -686,31 +686,12 @@ html[data-theme="dark"] .wr-suite-card.is-recommended {
   background: var(--card-bg);
 }
 
-.wr-specimens-collapsible {
-  gap: 0;
-  padding: 0;
-  overflow: hidden;
-}
-.wr-specimens-toggle {
-  padding: 12px 16px;
-}
-.wr-specimens-head {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.wr-specimens-body {
-  padding: 0 16px 14px;
-  border-top: 1px solid var(--colorNeutralStroke2);
-}
-
 .wr-specimens-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  padding-top: 8px;
 }
 
 .wr-specimen-typographic-guide {

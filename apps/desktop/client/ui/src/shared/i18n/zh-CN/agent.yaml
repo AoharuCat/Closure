@@ -1483,26 +1483,6 @@ agent:
     unlockSuccess: "写入锁已核验并解除，可继续正常操作。"
     unlockFailed: "解锁失败：{error}"
     unavailable: "当前运行环境暂不支持手动解锁，请重启应用后自动恢复。"
-  quickControls:
-    ariaLabel: 快捷创作控制
-  quickGear:
-    groupAriaLabel: 批量连写参与档位
-    handsOff: 全自动
-    handsOffTitle: 连续写完后统一汇总验收清单，减少中途打断
-    balanced: 关键确认
-    balancedTitle: 仅在主角安危、关键信息差或剧情转向时停下确认
-    steer: 逐步把关
-    steerTitle: 每场动笔前先向你确认走向，精细掌控节奏
-    smart: 智能
-    smartTitle: 由模型判断重点场景停下询问，其余顺畅连写
-  quickCouncil:
-    label: 多模型议会
-    title: 开启多模型讨论模式，并填入 PlotCouncil 剧情议会模板
-    readyToast: 已开启多模型模式并填入议会模板，补充议题后即可发送
-    promptTemplate: |-
-      请召开 PlotCouncil 多模型剧情议会，从冲突张力、人物动机、信息差与读者追读感几个视角讨论以下问题：
-
-      议题：
 
 # ── tasks ──
 tasks:

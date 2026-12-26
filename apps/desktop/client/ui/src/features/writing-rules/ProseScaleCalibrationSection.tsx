@@ -22,7 +22,7 @@ import {
 } from '../../shared/components/fluent';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { ContentTransition } from '../../shared/components/motion';
-import { Collapsible } from '../../shared/components/Collapsible';
+import { SettingsExpander } from '../../shared/components/settings/SettingsCard';
 
 export const MAX_PRIMARY_PROSE_RULERS = 2;
 
@@ -358,19 +358,11 @@ export function ProseScaleCalibrationSection({
       </div>
 
       {/* 4. 0-LLM Static Specimen Comparison Tabs */}
-      <Collapsible
-        defaultOpen={false}
-        className="wr-Subpanel wr-specimens-collapsible"
-        headerClassName="wr-specimens-toggle"
-        bodyClassName="wr-specimens-body"
-        header={
-          <div className="wr-specimens-head">
-            <FluentIcon name="book" />
-            <span className="wr-subpanel-title">
-              {t('writingRulesStudio.proseScale.specimensTitle')}
-            </span>
-          </div>
-        }
+      <SettingsExpander
+        icon={<FluentIcon name="book" />}
+        header={t('writingRulesStudio.proseScale.specimensTitle')}
+        defaultExpanded={false}
+        data-testid="prose-scale-specimens-expander"
       >
         <div
           data-testid="prose-scale-specimens"
@@ -499,7 +491,7 @@ export function ProseScaleCalibrationSection({
             )}
           </ContentTransition>
         </div>
-      </Collapsible>
+      </SettingsExpander>
     </section>
   );
 }

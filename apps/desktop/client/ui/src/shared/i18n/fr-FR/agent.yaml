@@ -1404,26 +1404,6 @@ agent:
     unlockSuccess: "Verrou vérifié et levé. Les écritures peuvent reprendre."
     unlockFailed: "Échec du déverrouillage : {error}"
     unavailable: "Le déverrouillage manuel est indisponible ici. Redémarrez l'application pour récupérer."
-  quickControls:
-    ariaLabel: Commandes rapides d’écriture
-  quickGear:
-    groupAriaLabel: Niveau de suivi en écriture groupée
-    handsOff: Autonome
-    handsOffTitle: Termine la série puis regroupe la vérification à la fin pour limiter les interruptions
-    balanced: Points clés
-    balancedTitle: Fait une pause uniquement pour les dangers du héros, secrets clés ou tournants majeurs
-    steer: Pas à pas
-    steerTitle: Confirme la direction avant chaque scène pour garder un contrôle précis du rythme
-    smart: Intelligent
-    smartTitle: Laisse l’assistant s’arrêter sur les scènes clés et enchaîner le reste
-  quickCouncil:
-    label: Conseil multimodèle
-    title: Active le mode multimodèle et insère le modèle de discussion PlotCouncil
-    readyToast: "Mode multimodèle activé avec le modèle prêt : ajoutez votre sujet puis envoyez"
-    promptTemplate: |-
-      Convoque un conseil multimodèle PlotCouncil pour examiner le point suivant sous quatre angles : tension du conflit, motivation des personnages, écarts d’information et envie de tourner la page :
-
-      Sujet : 
 
 # ── tasks ──
 tasks:

@@ -439,9 +439,10 @@
   width: 16px;
   height: 48px;
   align-self: center;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-right: 0;
-  border-radius: var(--radius-xs) 0 0 var(--radius-xs);
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
   background: var(--surface-container);
   color: var(--on-surface-variant);
   cursor: pointer;
@@ -457,6 +458,7 @@
     color var(--duration-faster) var(--curve-easy-ease);
 }
 
+.fui-Button.agent-side-tab.agent-side-tab,
 .agent-side-tab.agent-side-tab {
   width: 16px;
   min-width: 16px;
@@ -465,7 +467,12 @@
   padding: 0;
   margin-left: 0;
   margin-right: 0;
-  border-radius: var(--radius-xs) 0 0 var(--radius-xs);
+  overflow: hidden;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+}
+
+.fui-Button.agent-side-tab.agent-side-tab:is(:hover, :active, :focus-visible, .is-open) {
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
 }
 
 .agent-side-tab:hover {

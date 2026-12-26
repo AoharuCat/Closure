@@ -1401,26 +1401,6 @@ agent:
     unlockSuccess: "寫入鎖已核驗並解除，可繼續正常操作。"
     unlockFailed: "解鎖失敗：{error}"
     unavailable: "目前執行環境暫不支援手動解鎖，請重新啟動應用程式後自動復原。"
-  quickControls:
-    ariaLabel: 快捷創作控制
-  quickGear:
-    groupAriaLabel: 批次連寫參與檔位
-    handsOff: 全自動
-    handsOffTitle: 連續寫完後統一彙總驗收清單，減少中途打斷
-    balanced: 關鍵確認
-    balancedTitle: 僅在主角安危、關鍵資訊差或劇情轉向時停下確認
-    steer: 逐步把關
-    steerTitle: 每場動筆前先向你確認走向，精細掌控節奏
-    smart: 智慧
-    smartTitle: 由模型判斷重點場景停下詢問，其餘順暢連寫
-  quickCouncil:
-    label: 多模型議會
-    title: 開啟多模型討論模式，並填入 PlotCouncil 劇情議會模板
-    readyToast: 已開啟多模型模式並填入議會模板，補充議題後即可發送
-    promptTemplate: |-
-      請召開 PlotCouncil 多模型劇情議會，從衝突張力、人物動機、資訊差與讀者追讀感幾個視角討論以下問題：
-
-      議題：
 
 # ── tasks ──
 tasks:

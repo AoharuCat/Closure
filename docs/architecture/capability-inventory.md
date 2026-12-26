@@ -65,7 +65,7 @@
 | LCM v2 压缩、阶梯滑窗与 `···` 更多工具菜单 | `PR/runtime/lcm/*` · `A/src/context/steppedSlidingWindow.ts` | `深埋` | 压缩/检视器/本地记忆/抽卡埋在工作台 `···` |
 | `DeepInquiry` 递归 DAG、共读与影子 Git 三路合并 | `CD/runtime/deepInquiry/*` · `S/runtime/deepInquiry/*` · `P/utils/charThreeWayMerge.ts` | `直达` | AI 工作台 → 深度创作 Tab |
 | `Workbench` 五态权限、草稿对比与运行中插话 | `PR/runtime/piDurable/workbench*.ts` · `S/ipc/workbenchIpc.ts` | `直达` | AI 工作台常驻 |
-| `PlotCouncil` 多模型议会快启（`CardBoard` 仍 `无UI`） | `A/src/tool/{card-board-tools,dispatch-council}.ts` · `U/features/agent-panel/WorkbenchQuickControls.tsx` | `直达` | AI 工作台快捷控制栏多模型议会快启（`CardBoard` 仅对话内 AI 触发） |
+| `PlotCouncil` 多模型议会（`CardBoard` 仍 `无UI`） | `A/src/tool/{card-board-tools,dispatch-council}.ts` · `U/features/agent-panel/composer/ComposerFooterBar.tsx` | `直达` | 输入框底栏 `👥` 按钮与 `···` 菜单切换（`CardBoard` 仅对话内 AI 触发） |
 | `CodeMode` 沙盒脚本执行宿主（13 文件） | `PR/runtime/codeMode/*` | `无UI` | 仅拆书槽位极少数引用，无直接操作面 |
 
 ### 1.5 写章主干、审稿、宏审、`WorldSim v2` 与写后同步
@@ -79,7 +79,7 @@
 | RFC v6 描绘曝光台账 & 5 章文笔漂移账本 | `SE/db/depictionExposureRepository.ts` · `A/src/lint/proseStyleDriftLedger.ts` · `U/features/bottom-panel/DepictionAndDriftView.tsx` | `直达` | 底部 `LintPanel` 交互表与释放/重置 + `MacroReviewCenter` 1 行跳转 |
 | L5 无头三层级宏审 `MacroReviewEngine` | `CD/macroReview/*` · `SE/db/macroReviewRepository.ts` · `S/ipc/macroReviewIpc.ts` | `直达` | 结构页顶栏「全书体检」直开 `MacroReviewDrawer` + 写作页 `✦` |
 | `WorldSim v2` 活态世界暗流时钟（7 表） | `A/src/worldSim/*` · `S/ipc/worldSimV2Ipc.ts` | `直达` | 左栏 → 世界状态「暗流」Tab + 角色卡 |
-| 批量连写参与档位（`set_participation_gear`）& `PlotCouncil` | `A/src/tool/batch-*.ts` · `U/features/agent-panel/WorkbenchQuickControls.tsx` | `直达` | AI 工作台快捷控制栏参与档位胶囊与多模型议会快启 |
+| 批量连写参与档位（`set_participation_gear`） | `A/src/tool/batch-*.ts` | `AI 内部编排` | 供 AI 批量连写内部调用（常驻 4 档控制条已精简淘汰） |
 | 五轴来源同步与聚焦增量修补 `FocusedStateRepairEngine` | `P/contracts/focused-state-repair.ts` · `S/runtime/sourceUpdates/focusedStateRepair*.ts` | `深埋` | 写作左栏「单章源头 / 批量同步」内部 |
 | 角色认知 5 阶分级 / 谣言冲突 / 过期认知差 | `P/contracts/{epistemic-gating,epistemic-partition}.ts` · `U/features/world-state/WorldEpistemicOverlay.tsx` | `直达` | `WorldStatePanel` 保持 3 Tab 的认知轴 5 阶徽标与冲突横幅 |
 | 单章 POV 审计 & 旧 `VolumeRetrospective` 孤儿通道 | `S/ipc/cocreationKernelIpc.ts` · `U/features/writing/ChapterPovAuditSection.tsx` | `直达` | 单章 POV 审计直达写作审阅抽屉；旧卷复盘 3 条孤儿通道已物理退役并由宏审吸收 |

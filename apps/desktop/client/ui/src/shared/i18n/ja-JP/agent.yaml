@@ -1401,26 +1401,6 @@ agent:
     unlockSuccess: "書き込みロックを確認・解除しました。通常どおり書き込みを続けられます。"
     unlockFailed: "ロック解除に失敗しました：{error}"
     unavailable: "この環境では手動解除に対応していません。アプリを再起動して自動回復してください。"
-  quickControls:
-    ariaLabel: クイック執筆コントロール
-  quickGear:
-    groupAriaLabel: 連続執筆の確認頻度
-    handsOff: おまかせ
-    handsOffTitle: まとめて書き終えてから確認リストを提示し、途中の停止を減らします
-    balanced: 要点確認
-    balancedTitle: 主人公の安否、重要な情報の食い違い、物語の転機だけ確認のため停止します
-    steer: 一歩ずつ
-    steerTitle: 各場面を書き始める前に方向性を確認し、展開を細かく管理します
-    smart: スマート
-    smartTitle: 重要な場面だけ確認し、それ以外は途切れず執筆を進めます
-  quickCouncil:
-    label: 複数モデル合議
-    title: 複数モデル討議モードを有効にし、PlotCouncil の相談テンプレートを入力欄に挿入します
-    readyToast: 複数モデルモードを有効にし、テンプレートを挿入しました。議題を添えて送信してください
-    promptTemplate: |-
-      PlotCouncil 複数モデル合議を開き、対立の緊張感・人物の動機・情報の非対称性・読者の引きの4つの視点から次の議題を検討してください：
-
-      議題：
 
 # ── tasks ──
 tasks:

@@ -42,7 +42,10 @@ import {
 import { WorkbenchStateControl } from './WorkbenchStateControl';
 import { WorkbenchExecutionQuestion } from './WorkbenchExecutionQuestion';
 import { WorkbenchTaskCapsule } from './WorkbenchTaskCapsule';
-import { AgentCocreationMenuItems } from '../cocreation/AgentCocreationSlot';
+import {
+  AgentCocreationMenuItems,
+  AgentCocreationOverlays,
+} from '../cocreation/AgentCocreationSlot';
 import './workbench.css';
 import {
   buildWorkbenchStateControlProps,
@@ -51,7 +54,6 @@ import {
 } from './useWorkbenchAuthority';
 import { WorkbenchDraftPanel, type WorkbenchDraftBuffer } from './WorkbenchDraftPanel';
 import { CouncilStatusBanner } from './CouncilStatusBanner';
-import { WorkbenchQuickControls } from './WorkbenchQuickControls';
 import { InterruptedWorkBanner } from './InterruptedWorkBanner';
 import { DeepInquiryFocusStrip } from './DeepInquiryFocusStrip';
 import { GatewayClaimUnlockCard } from './GatewayClaimUnlockCard';
@@ -1049,7 +1051,10 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
                 />
               </div>
             )}
-            <WorkbenchQuickControls projectPath={bgHydrateProjectPath} sessionId={agentSessionId} />
+            <AgentCocreationOverlays
+              projectPath={bgHydrateProjectPath}
+              sessionId={agentSessionId}
+            />
             <AgentInput
               stateControl={
                 <WorkbenchStateControl

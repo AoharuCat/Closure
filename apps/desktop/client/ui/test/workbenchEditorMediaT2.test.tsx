@@ -8,7 +8,6 @@ import {
   parseSettingMdLockedSegments,
 } from '@closure/shared-contracts/renderer';
 import { useAppStore } from '../src/shared/store/appStore';
-import { WorkbenchQuickControls } from '../src/features/agent-panel/WorkbenchQuickControls';
 import {
   MdSectionLockToolbar,
   useRichMarkdownMdLock,
@@ -59,36 +58,6 @@ describe('Wave 5B T2 controls', () => {
         name: 'Demo',
         projectId: 'proj-1',
       } as never,
-    });
-  });
-
-  describe('WorkbenchQuickControls', () => {
-    it('switches participation gear and launches PlotCouncil draft template', () => {
-      const setGearSpy = vi.fn();
-      const setCreationModeSpy = vi.fn();
-      const presetDraftSpy = vi.fn();
-      useAppStore.setState({
-        setAgentParticipationGear: setGearSpy,
-        setAgentCreationMode: setCreationModeSpy,
-        presetDraft: presetDraftSpy,
-      });
-
-      render(<WorkbenchQuickControls />);
-
-      expect(screen.getByTestId('workbench-gear-smart')).toHaveAttribute('aria-pressed', 'true');
-      fireEvent.click(screen.getByTestId('workbench-gear-hands_off'));
-      expect(setGearSpy).toHaveBeenCalledWith('hands_off');
-
-      fireEvent.click(screen.getByTestId('workbench-gear-balanced'));
-      expect(setGearSpy).toHaveBeenCalledWith('balanced');
-
-      fireEvent.click(screen.getByTestId('workbench-gear-steer'));
-      expect(setGearSpy).toHaveBeenCalledWith('steer');
-
-      fireEvent.click(screen.getByTestId('workbench-quick-council-btn'));
-      expect(setCreationModeSpy).toHaveBeenCalledWith(true);
-      expect(presetDraftSpy).toHaveBeenCalledTimes(1);
-      expect(String(presetDraftSpy.mock.calls[0]?.[0])).toContain('PlotCouncil');
     });
   });
 
