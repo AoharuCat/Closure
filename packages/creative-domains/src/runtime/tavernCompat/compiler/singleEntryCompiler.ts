@@ -17,6 +17,8 @@ import { classifyBlockHeuristically, prescreenPromptBlock } from './heuristicCla
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
   buildBaseMatrix,
+  buildSkippedCells,
+  buildStNativeSlotCells,
   computeMatrixCacheKey,
   resolveEffectivePromptEnabledMap,
 } from './matrixGuardrails';
@@ -82,15 +84,44 @@ export async function compileSinglePromptEntry(
     : entry.enabled !== false;
 
   const baselineAnnotations = annotatePresetSmartHeuristically(preset);
+  const stNativeIds = new Set(
+    Object.entries(baselineAnnotations)
+      .filter(([id, ann]) => ann.source === 'st_native' && id !== targetPromptId)
+      .map(([id]) => id),
+  );
   const hasReusableBase =
     Boolean(existingMatrix) &&
     existingMatrix!.presetSha256 === preset.sha256 &&
     (existingMatrix!.smartAdaptSchemaVersion ?? 0) >= TAVERN_SMART_ADAPT_SCHEMA_VERSION;
 
+  const rebuiltStNativeCells: TavernMatrixCell[] = [];
+  if (hasReusableBase) {
+    for (const p of preset.prompts) {
+      if (!stNativeIds.has(p.identifier)) continue;
+      const ann = baselineAnnotations[p.identifier]!;
+      if (ann.functionalCategory === 'st_marker') continue;
+      const pEnabled = enabledMap.has(p.identifier)
+        ? Boolean(enabledMap.get(p.identifier))
+        : p.enabled !== false;
+      const pScreen = prescreenPromptBlock(p, pEnabled);
+      rebuiltStNativeCells.push(
+        ...(ann.functionalCategory === 'st_system_slot'
+          ? buildStNativeSlotCells(p, pScreen, pEnabled)
+          : buildSkippedCells(p, pScreen)),
+      );
+    }
+  }
+
   const preservedCells = hasReusableBase
-    ? existingMatrix!.cells.filter(
-        (c) => c.promptId !== targetPromptId && c.source !== 'user_override',
-      )
+    ? [
+        ...existingMatrix!.cells.filter(
+          (c) =>
+            c.promptId !== targetPromptId &&
+            !stNativeIds.has(c.promptId) &&
+            c.source !== 'user_override',
+        ),
+        ...rebuiltStNativeCells,
+      ]
     : (
         await compileRoleRoutingMatrix({
           preset,
@@ -106,6 +137,9 @@ export async function compileSinglePromptEntry(
     ...baselineAnnotations,
     ...(hasReusableBase ? existingMatrix!.smartAnnotations : undefined),
   };
+  for (const id of stNativeIds) {
+    mergedAnnotations[id] = baselineAnnotations[id]!;
+  }
 
   // Evaluate semantics as if active so disabled optional cards still receive full judgment.
   const prescreen = prescreenPromptBlock(entry, true);

@@ -9,9 +9,11 @@ import {
 } from '@closure/shared-contracts';
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
+  analyzePresetStNativeStructure,
   compileSinglePromptEntry,
   computeMatrixCacheKey,
   countMatrixCompileWorkItems,
+  deriveRelaxedAuditDimensions,
   type TavernDecisionRunner,
 } from '../compiler';
 import type { TavernAssetStore } from './assetStore';
@@ -46,6 +48,122 @@ export function makeMatrixProgressEvent(params: {
     ...(params.updatedEntryId ? { updatedEntryId: params.updatedEntryId } : {}),
     ...(params.updatedAnnotation ? { updatedAnnotation: params.updatedAnnotation } : {}),
     ...(params.error ? { error: params.error } : {}),
+  };
+}
+
+/**
+ * Non-destructively overlays fresh Layer 1 `st_native` annotations (and normalizes stale
+ * non-`user_override` cells for those Layer-1 entries) over cached matrices.
+ * Because iteration is restricted to `analyzePresetStNativeStructure(preset).annotations`,
+ * non-Layer-1 entries (`decision_model` or otherwise) are left untouched.
+ */
+export function overlayStNativeLayer1OnMatrix(
+  preset: TavernPresetAsset,
+  matrix: TavernRoleRoutingMatrix,
+): TavernRoleRoutingMatrix {
+  const existing = matrix.smartAnnotations;
+  if (!existing) return matrix;
+  const analysis = analyzePresetStNativeStructure(preset);
+  const enabledById = new Map<string, boolean>();
+  for (const item of [...analysis.orderedEntries, ...analysis.detachedEntries]) {
+    enabledById.set(item.entry.identifier, item.orderEnabled);
+  }
+  let merged: Record<string, TavernPromptSmartAnnotation> | null = null;
+  for (const [id, fresh] of analysis.annotations) {
+    const prev = existing[id];
+    if (
+      prev &&
+      prev.source === fresh.source &&
+      prev.functionalCategory === fresh.functionalCategory &&
+      prev.effectiveness === fresh.effectiveness &&
+      prev.reason === fresh.reason &&
+      prev.recommendedEnabled === fresh.recommendedEnabled
+    ) {
+      continue;
+    }
+    if (!merged) merged = { ...existing };
+    merged[id] = fresh;
+  }
+
+  let nextCells: TavernRoleRoutingMatrix['cells'] | null = null;
+  for (let i = 0; i < matrix.cells.length; i += 1) {
+    const cell = matrix.cells[i]!;
+    const stAnn =
+      cell.source === 'user_override' ? undefined : analysis.annotations.get(cell.promptId);
+    if (!stAnn) {
+      if (nextCells) nextCells.push(cell);
+      continue;
+    }
+    if (stAnn.functionalCategory === 'st_marker') {
+      if (!nextCells) nextCells = matrix.cells.slice(0, i);
+      continue;
+    }
+    if (stAnn.effectiveness === 'inert_shell') {
+      const normalized =
+        cell.action === 'skip' &&
+        cell.category === 'doc_or_slot_meta' &&
+        cell.conflictLevel === 'none' &&
+        cell.source !== 'decision_model'
+          ? cell
+          : {
+              ...cell,
+              category: 'doc_or_slot_meta' as const,
+              action: 'skip' as const,
+              conflictLevel: 'none' as const,
+              replacesSlots: [],
+              conditionTags: [],
+              source: 'heuristic' as const,
+              reason: 'stage0:doc_or_slot_meta',
+            };
+      if (normalized !== cell && !nextCells) nextCells = matrix.cells.slice(0, i);
+      if (nextCells) nextCells.push(normalized);
+      continue;
+    }
+    if (stAnn.functionalCategory === 'st_system_slot') {
+      const enabled = enabledById.get(cell.promptId) ?? true;
+      const targetAction = enabled && cell.role === 'prose_writer' ? 'overlay' : 'skip';
+      const targetCategory = enabled ? 'collab_framing' : 'doc_or_slot_meta';
+      const normalized =
+        cell.action === targetAction &&
+        cell.category === targetCategory &&
+        cell.conflictLevel === 'none' &&
+        cell.source !== 'decision_model'
+          ? cell
+          : {
+              ...cell,
+              category: targetCategory as 'collab_framing' | 'doc_or_slot_meta',
+              action: targetAction as 'overlay' | 'skip',
+              conflictLevel: 'none' as const,
+              replacesSlots: [],
+              conditionTags: [],
+              source: 'heuristic' as const,
+              reason: enabled ? 'st_native:system_slot_overlay' : 'stage0:disabled_in_prompt_order',
+            };
+      if (normalized !== cell && !nextCells) nextCells = matrix.cells.slice(0, i);
+      if (nextCells) nextCells.push(normalized);
+      continue;
+    }
+    if (nextCells) nextCells.push(cell);
+  }
+
+  if (!merged && !nextCells) return matrix;
+  const finalCells = nextCells ?? matrix.cells;
+  const relaxedAuditDimensions = nextCells
+    ? deriveRelaxedAuditDimensions(
+        finalCells
+          .filter(
+            (c) =>
+              c.role === 'prose_writer' &&
+              c.action === 'replace' &&
+              (enabledById.get(c.promptId) ?? true),
+          )
+          .flatMap((c) => c.replacesSlots),
+      )
+    : matrix.relaxedAuditDimensions;
+  return {
+    ...matrix,
+    ...(merged ? { smartAnnotations: merged } : {}),
+    ...(nextCells ? { cells: finalCells, relaxedAuditDimensions } : {}),
   };
 }
 

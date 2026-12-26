@@ -33,6 +33,7 @@ import {
   type WriteProjectTavernBindingOptions,
 } from './projectBindingStore';
 import { errMsg, readWritingRulesDigest, safeCall } from './runtimeSupport';
+import { overlayStNativeLayer1OnMatrix } from './smartCompileHelpers';
 
 export type DryRunPresetQueryRequest = Extract<TavernQueryRequest, { kind: 'dry_run_preset' }>;
 
@@ -166,7 +167,8 @@ export function executeDryRunPreset(
     cachedMatrix.presetSha256 === preset.sha256 &&
     (cachedMatrix.smartAdaptSchemaVersion ?? 0) >= TAVERN_SMART_ADAPT_SCHEMA_VERSION &&
     cachedMatrix.smartAnnotations
-      ? cachedMatrix.smartAnnotations
+      ? (overlayStNativeLayer1OnMatrix(preset, cachedMatrix).smartAnnotations ??
+        cachedMatrix.smartAnnotations)
       : annotatePresetSmartHeuristically(preset);
 
   const entries: TavernDryRunEntry[] = dry.entries.map((item) => {

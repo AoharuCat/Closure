@@ -55,6 +55,7 @@ export {
 } from './singleEntryCompiler';
 export { isMatrixNeedsSmartUpgrade } from './matrixGuardrails';
 export {
+  ST_NATIVE_SYSTEM_SLOT_ALIAS_NAMES,
   ST_NATIVE_SYSTEM_SLOT_IDS,
   analyzePresetStNativeStructure,
   classifySingleEntryStNative,

@@ -40,6 +40,7 @@ import {
 } from './runtimeSupport';
 import { deriveSafeTavernProjectId } from './storageGuards';
 import { executeDryRunPreset } from './smartAdaptHandlers';
+import { overlayStNativeLayer1OnMatrix } from './smartCompileHelpers';
 import {
   createTavernSmartCompileScheduler,
   type TavernSmartCompileScheduler,
@@ -215,7 +216,10 @@ export function executeTavernQuery(
       const projected = resolveBindingForQueryTrack(req.projectPath, preset.id);
       return {
         kind: 'routing_matrix',
-        matrix: overlayMatrixUserOverrides(baseline, projected.matrixUserOverrides),
+        matrix: overlayMatrixUserOverrides(
+          overlayStNativeLayer1OnMatrix(preset, baseline),
+          projected.matrixUserOverrides,
+        ),
       };
     }
     case 'diagnostics':
@@ -383,7 +387,10 @@ export async function executeTavernCompileMatrix(
       preferHeuristicOnly: req.preferHeuristicOnly,
       targetPromptId: req.targetPromptId,
     });
-    const matrix = overlayMatrixUserOverrides(output.matrix, binding.matrixUserOverrides);
+    const matrix = overlayMatrixUserOverrides(
+      overlayStNativeLayer1OnMatrix(preset, output.matrix),
+      binding.matrixUserOverrides,
+    );
     return {
       ok: true,
       matrix,

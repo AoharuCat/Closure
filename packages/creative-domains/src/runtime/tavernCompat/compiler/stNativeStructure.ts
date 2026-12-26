@@ -20,17 +20,28 @@ export const ST_NATIVE_SYSTEM_SLOT_IDS: ReadonlySet<string> = new Set([
   'jailbreak',
 ]);
 
+/** Exact canonical ST base-slot alias names (case-insensitive trimmed match) for short framing headers. */
+export const ST_NATIVE_SYSTEM_SLOT_ALIAS_NAMES: ReadonlySet<string> = new Set([
+  'main prompt',
+  'nsfw prompt',
+  'enhance definitions',
+  'auxiliary prompt',
+  'post-history instructions',
+]);
+
 const MAX_PAIRED_XML_BOUNDARY_CHARS = 240;
 const MAX_CHAT_HISTORY_ANCHOR_CHARS = 160;
 const MAX_UNPAIRED_XML_SHELL_RESIDUAL_CHARS = 40;
+const MAX_CUSTOM_ST_SLOT_HEADER_CHARS = 120;
 
 const STRIP_MACRO_COMMENT_RE = /\{\{\/\/(?:(?!\}\})[\s\S])*?\}\}/g;
 const STRIP_HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
 const PURE_SYMBOL_NAME_RE = /^[^\p{L}\p{N}]+$/u;
 const XML_TAG_TITLE_RE = /^\s*(?:<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>\s*)+$/;
 const XML_TAG_TOKEN_RE = /<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>/g;
-const LEADING_OPEN_TAG_RE = /^<([A-Za-z][A-Za-z0-9_.:-]*)(?:\s+[^<>]*[^/<>])?>/;
-const TRAILING_OPEN_TAG_RE = /<([A-Za-z][A-Za-z0-9_.:-]*)(?:\s+[^<>]*[^/<>])?>$/;
+const OPEN_TAG_ATTR_PATTERN = '(?:\\s+(?:[^<>]*[^/<>\\s])?\\s*)?';
+const LEADING_OPEN_TAG_RE = new RegExp(`^<([A-Za-z][A-Za-z0-9_.:-]*)${OPEN_TAG_ATTR_PATTERN}>`);
+const TRAILING_OPEN_TAG_RE = new RegExp(`<([A-Za-z][A-Za-z0-9_.:-]*)${OPEN_TAG_ATTR_PATTERN}>$`);
 const LEADING_CLOSE_TAG_RE = /^<\/([A-Za-z][A-Za-z0-9_.:-]*)\s*>/;
 const TRAILING_CLOSE_TAG_RE = /<\/([A-Za-z][A-Za-z0-9_.:-]*)\s*>$/;
 
@@ -142,13 +153,22 @@ export function isStMarkerEntry(
   return entry.marker === true || BUILTIN_ST_MARKERS.has(entry.identifier);
 }
 
-/** True for the 4 ST native `system_prompt: true` base slots (`main`, `nsfw`, `enhanceDefinitions`, `jailbreak`). */
+/** True for ST native base slots (`system_prompt: true`, built-in IDs, or short canonical alias headers). */
 export function isStNativeSystemSlot(
-  entry: Pick<TavernPresetPromptEntry, 'identifier' | 'marker' | 'system_prompt'>,
+  entry: Pick<TavernPresetPromptEntry, 'identifier' | 'marker' | 'system_prompt'> &
+    Partial<Pick<TavernPresetPromptEntry, 'name' | 'content'>>,
 ): boolean {
   if (isStMarkerEntry(entry)) return false;
   if (entry.system_prompt === true) return true;
-  return entry.system_prompt !== false && ST_NATIVE_SYSTEM_SLOT_IDS.has(entry.identifier);
+  if (ST_NATIVE_SYSTEM_SLOT_IDS.has(entry.identifier)) {
+    return entry.system_prompt !== false;
+  }
+  const normalizedName = (entry.name ?? '').trim().toLowerCase();
+  if (!ST_NATIVE_SYSTEM_SLOT_ALIAS_NAMES.has(normalizedName)) return false;
+  if (typeof entry.content !== 'string') return false;
+  if (stripCommentsAndTrim(entry.content).length > MAX_CUSTOM_ST_SLOT_HEADER_CHARS) return false;
+  if (hasExtensionDependencySignal(entry)) return false;
+  return !hasExplicitFrontendCodeWidget(entry.content);
 }
 
 const stripCommentsAndTrim = (raw: string | undefined): string =>
@@ -156,12 +176,12 @@ const stripCommentsAndTrim = (raw: string | undefined): string =>
 
 const escapeRegExp = (raw: string): string => raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-function containsSelfClosedTag(cleaned: string, tagName: string): boolean {
+function countTagNetBalance(cleaned: string, tagName: string): number {
   const esc = escapeRegExp(tagName);
-  return (
-    new RegExp(`<${esc}(?:\\s+[^<>]*[^/<>])?>`, 'i').test(cleaned) &&
-    new RegExp(`</${esc}\\s*>`, 'i').test(cleaned)
-  );
+  const openCount =
+    cleaned.match(new RegExp(`<${esc}${OPEN_TAG_ATTR_PATTERN}>`, 'gi'))?.length ?? 0;
+  const closeCount = cleaned.match(new RegExp(`</${esc}\\s*>`, 'gi'))?.length ?? 0;
+  return openCount - closeCount;
 }
 
 function extractXmlBoundaryCandidate(
@@ -173,16 +193,22 @@ function extractXmlBoundaryCandidate(
 
   const openTags: string[] = [];
   const closeTags: string[] = [];
-  const addIfUnbalanced = (tag: string | undefined, target: string[]): void => {
+  const addIfUnbalanced = (
+    tag: string | undefined,
+    target: string[],
+    direction: 'open' | 'close',
+  ): void => {
     if (!tag) return;
     const lower = tag.toLowerCase();
-    if (HTML_WIDGET_OR_VOID_TAGS.has(lower) || containsSelfClosedTag(cleaned, tag)) return;
+    if (HTML_WIDGET_OR_VOID_TAGS.has(lower)) return;
+    const balance = countTagNetBalance(cleaned, tag);
+    if (direction === 'open' ? balance <= 0 : balance >= 0) return;
     if (!target.includes(lower)) target.push(lower);
   };
-  addIfUnbalanced(LEADING_CLOSE_TAG_RE.exec(cleaned)?.[1], closeTags);
-  addIfUnbalanced(TRAILING_CLOSE_TAG_RE.exec(cleaned)?.[1], closeTags);
-  addIfUnbalanced(LEADING_OPEN_TAG_RE.exec(cleaned)?.[1], openTags);
-  addIfUnbalanced(TRAILING_OPEN_TAG_RE.exec(cleaned)?.[1], openTags);
+  addIfUnbalanced(LEADING_CLOSE_TAG_RE.exec(cleaned)?.[1], closeTags, 'close');
+  addIfUnbalanced(TRAILING_CLOSE_TAG_RE.exec(cleaned)?.[1], closeTags, 'close');
+  addIfUnbalanced(LEADING_OPEN_TAG_RE.exec(cleaned)?.[1], openTags, 'open');
+  addIfUnbalanced(TRAILING_OPEN_TAG_RE.exec(cleaned)?.[1], openTags, 'open');
   return openTags.length === 0 && closeTags.length === 0 ? null : { openTags, closeTags };
 }
 
@@ -203,7 +229,7 @@ function isUnpairedXmlWrapperShell(
   const tagName = openMatch[1]!;
   if (
     HTML_WIDGET_OR_VOID_TAGS.has(tagName.toLowerCase()) ||
-    containsSelfClosedTag(cleaned, tagName)
+    countTagNetBalance(cleaned, tagName) <= 0
   ) {
     return false;
   }
@@ -212,7 +238,10 @@ function isUnpairedXmlWrapperShell(
   return residual.length <= MAX_UNPAIRED_XML_SHELL_RESIDUAL_CHARS && !residual.includes('{{');
 }
 
-function hasExtensionDependencySignal(entry: TavernPresetPromptEntry): boolean {
+function hasExtensionDependencySignal(
+  entry: Pick<TavernPresetPromptEntry, 'identifier'> &
+    Partial<Pick<TavernPresetPromptEntry, 'name' | 'content'>>,
+): boolean {
   if (entry.identifier.startsWith('lwb_')) return true;
   if ((entry as Record<string, unknown>).extension === true) return true;
   return BROKEN_EXTENSION_RE.test(`${entry.name ?? ''}\n${entry.content ?? ''}`);
