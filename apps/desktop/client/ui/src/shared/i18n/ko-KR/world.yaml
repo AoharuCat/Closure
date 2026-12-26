@@ -408,6 +408,26 @@ worldState:
   deepInquiryGap: 전후 인과 공백 추궁
   deepInquirySlicePrompt: "세계 상태 시점 「{anchor}」을(를) 중심으로 전후의 인과 연쇄, 정보 격차 변화, 아직 풀리지 않은 앞뒤 문제를 짚어 주세요."
   deepInquirySubjectPrompt: "세계 상태 주체 「{name}」(유형: {category})의 시점별 변화에서 인과 단절, 동기 공백, 전후 파급 효과를 추궁해 주세요."
+  epistemic:
+    tier:
+      actor: 직접 경험
+      witness: 목격
+      inferred: 추론
+      hearsay: 소문
+      rumorFalse: 왜곡된 소문
+    tierTooltip: "인식 출처: {tier}"
+    defaultTierNote: 신뢰 단계가 지정되지 않아 기본 단계로 분류되었습니다
+    conflictCountNote: 충돌하는 소문이 {count}건 있습니다
+    bannerTitle: 소문 충돌 {conflicts} · 지난 인식 {outdated}
+    collapse: 접기
+    expandDetails: 상세 펼치기
+    conflictGroupTitle: 소문 충돌 ({count})
+    outdatedGroupTitle: 지난 인식 ({count})
+    knownTruthPrefix: "알려진 사실: "
+    rumorClaimPrefix: "소문 내용: "
+    staleBeliefPrefix: "인물의 기존 인식: "
+    currentWorldPrefix: "현재 사실: "
+    stripAria: 인식 단계 필터
 
 # ── characterGraph ──
 characterGraph:

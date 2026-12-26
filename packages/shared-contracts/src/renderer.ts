@@ -38,6 +38,26 @@ export * from './contracts/tavernBindingResolver';
 export * from './contracts/sessionTrackScope';
 export * from './contracts/narrativeAccessors';
 export * from './contracts/curveResolver';
+export * from './contracts/settingGateSummary';
+export {
+  BLIND_REF_TOKEN_PREFIX,
+  BLIND_REF_TOKEN_SUFFIX,
+  SETTING_MD_LOCK_OPEN_MARKER,
+  SETTING_MD_LOCK_CLOSE_MARKER,
+  SETTING_MD_HEADING_LOCK_MARKER,
+  hasBlindRefTokenReference,
+  containsLockOrRestrictedMarker,
+  parseSettingMdLockedSegments,
+  stripSettingMdLockMarkersForIndex,
+  type LockedSegmentKind,
+  type LockedSegmentSpan,
+} from './contracts/setting-md-section-lock';
+export {
+  POST_WRITE_MODES,
+  DEFAULT_POST_WRITE_MODE,
+  normalizePostWriteMode,
+  type PostWriteModePreference,
+} from './contracts/user-preferences';
 export * from './model-registry';
 export * from './model-thinking-profiles';
 export * from './logging/eventNames';
@@ -156,5 +176,6 @@ export type * from './contracts/card-schema';
 export type * from './contracts/card-temporal-state';
 export type * from './contracts/lint';
 export type * from './contracts/deconQueryAndOverrideSchemas';
+export type * from './contracts/depiction-drift-epistemic';
 export type * from './ipc';
 export * from './ipc/cocreationKernelTypes';

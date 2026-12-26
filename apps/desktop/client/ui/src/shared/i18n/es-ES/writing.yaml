@@ -377,6 +377,17 @@ writing:
     forbiddenHitBadge: "{term} ({count})"
     compiledPreviewToggle: "Vista previa de reglas compiladas"
     compiledPreviewEmpty: "(sin salida)"
+  postWriteMode:
+    label: Sincronización para esta sesión
+    hint: Sigue por defecto tu preferencia global. Al cambiarlo, solo afecta a esta sesión.
+    full5Axis: 5 ejes completos
+    compactBudgeted: Compacto económico
+    inheritGlobal: Usar valor global
+    projectLockedFull: "La sincronización completa de 5 ejes está bloqueada en este proyecto"
+  revisionScope:
+    label: Alcance de revisión
+    localPatch: Ajuste puntual
+    wholeChapterReshape: Reestructurar capítulo
 
 # ── writingReferenceDrawer ──
 writingReferenceDrawer:
@@ -640,6 +651,7 @@ auditRescue:
   scanFailedBanner: "No se pudo completar el escaneo de auditoría. Revisa los permisos del capítulo e inténtalo de nuevo."
   manualInterventionNotice: "No se generó ninguna propuesta válida (el modelo no está disponible o no superó los controles). Se conservaron los anclajes y la copia original; revisa la configuración del modelo o edita manualmente."
   projectBannedWordsLabel: "Palabras prohibidas sincronizadas ({count})"
+  revisionScopeReshapeNote: "Alcance de revisión: Reestructurar el capítulo (puedes reorganizar la estructura y el ritmo manteniendo intactas las reglas del mundo y lo que sabe cada personaje)."
 
 # ── writingRulesStudio ──
 writingRulesStudio:
@@ -1378,6 +1390,63 @@ lint:
   errorInvalidPatches: "Carga de parches no válida; vuelve a escanear e inténtalo de nuevo."
   errorOperation: "Operación fallida: {reason}"
   flushFailed: "No se pudieron guardar ediciones pendientes antes de corregir (cancelado para proteger tu borrador): {reason}"
+  exposure:
+    tabLabel: Exposición y deriva
+    refreshBtn: Actualizar
+    title: Registro de exposición y enfriamiento
+    summary: "{indexed}/{total} capítulos indexados · {items} elementos · {cooled} en pausa ({cooldown} cap.)"
+    resetAllBtn: Restablecer todo
+    empty: Aún no hay registros. Al escribir capítulos, se rastrean rasgos, gestos y detalles sensoriales repetidos.
+    loadFailed: No se pudieron cargar los registros de exposición y deriva. Inténtalo más tarde.
+    releasedOneToast: Se liberó la pausa de «{name}»
+    resetAllToast: Se restablecieron todos los registros de enfriamiento ({count} en total)
+    resetFailedToast: No se pudo liberar o restablecer el registro. Inténtalo de nuevo.
+    bridgeUnavailable: Este servicio no está conectado en este entorno. Ábrelo desde la app de escritorio.
+    loading: Cargando exposición y deriva de los últimos 5 capítulos…
+    chapterOrdinal: Cap. {n}
+    sandboxReadonly: "Este proyecto de ejemplo es de solo lectura: puedes consultar los registros, pero no liberarlos ni restablecerlos."
+    colEntityFacet: Sujeto / Rasgo
+    colCount: Usos
+    colLastChapter: Último capítulo
+    colState: Estado
+    colAction: Acción
+    state:
+      cooled: En pausa
+      fading: Atenuándose
+      fresh: Disponible
+    releaseBtn: Liberar
+    facet:
+      visualSignature: "Rasgo visual"
+      attireAndDemeanor: "Atuendo y porte"
+      habitualGesture: "Gesto habitual"
+      ironicProp: "Objeto distintivo"
+      idleActions: "Gestos menores"
+      cardless_mod: "Detalle libre"
+      indulgence: "Detalle predilecto"
+      other: "Otro detalle"
+  drift:
+    title: Registro de deriva de estilo (5 capítulos)
+    scoreLabel: "Puntuación de deriva: {score}"
+    totalChapters: "{count} capítulos registrados"
+    resetBtn: Restablecer registro
+    resetToast: Registro de deriva restablecido ({count} capítulos borrados)
+    resetFailedToast: No se pudo restablecer el registro de deriva. Inténtalo de nuevo.
+    status:
+      aligned: En línea con la referencia
+      mildDrift: Deriva leve
+      significantDrift: Deriva marcada
+      noBaseline: Sin referencia aún
+    avgClause: "Cláusula media: {n}"
+    avgParagraph: "Párrafo medio: {n}"
+    avgDialogue: "Diálogo: {n}%"
+    avgPurple: "Riesgo de recargo: {n}"
+    empty: Aún no hay muestras de estilo. Tras guardar capítulos se registran longitud de frase, párrafo, diálogo y riesgo de recargo.
+    colChapter: Capítulo
+    colClause: Frase media
+    colParagraph: Párrafo medio
+    colDialogue: Diálogo
+    colBurstiness: Ritmo
+    colPurple: Recargo
 
 # ── authorCalendar ──
 authorCalendar:

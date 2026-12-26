@@ -1,4 +1,5 @@
 import {
+  extractProjectPostWriteDepth,
   workbenchChildRoundTargetSchema,
   workbenchRecallSendRejectionSchema,
 } from '@closure/shared-contracts';
@@ -19,6 +20,7 @@ import { rememberSessionMode, rememberSessionProject } from '../agentEvents';
 import { omitSessionRetryKey } from '../agentModelRetry';
 import { checkLocalOnlyStoreSend } from '../../model/localOnlyReadiness';
 import { beginSessionRunPhase, endSessionRunPhase } from '../agentRunPhaseTracker';
+import { getChapterReviewPostWriteModeOverride } from '../domainActiveRunRegistry';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../projectRunBusy';
 import {
   makeSessionInputDraftKey,
@@ -304,10 +306,22 @@ export function createSendMessageActions(
       get().setAgentRunState(sid, { phase: 'running', projectPath });
       beginSessionRunPhase(sid, { reset: true });
 
-      const promise =
-        hasChildRound || isResumeTurn
-          ? streamAgentMessage(sid, content, attachments, childRound)
-          : streamAgentMessage(sid, content, attachments);
+      const projectPostWriteDepth = extractProjectPostWriteDepth(
+        get().creativeFields?.creative_preferences,
+      );
+      const rawPostWriteModeOverride = getChapterReviewPostWriteModeOverride();
+      const postWriteMode =
+        projectPostWriteDepth === 'full' ? undefined : (rawPostWriteModeOverride ?? undefined);
+      const streamOptions =
+        hasChildRound || isResumeTurn || postWriteMode !== undefined
+          ? {
+              ...(hasChildRound || isResumeTurn ? childRound : {}),
+              ...(postWriteMode !== undefined ? { postWriteMode } : {}),
+            }
+          : undefined;
+      const promise = streamOptions
+        ? streamAgentMessage(sid, content, attachments, streamOptions)
+        : streamAgentMessage(sid, content, attachments);
       void promise
         .then((result) => {
           const recallRejection = workbenchRecallSendRejectionSchema.safeParse(result);

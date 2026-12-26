@@ -152,7 +152,7 @@ export async function executeChapterChainAndDecide(args: {
   const policy = deriveCheckpointPolicy(sessionPermissionMode);
   const emitChainEvent = ctx.emitChainEvent;
   const postWriteRunOptions = buildChapterChainPostWriteOptions(
-    params.postWriteMode,
+    params.postWriteMode ?? ctx.postWriteModeOverride,
     project.creativePreferences,
   );
   let summary = await ctx.skillExecutor!.runChapterChain!(ctx.sessionId, initialArtifacts, {

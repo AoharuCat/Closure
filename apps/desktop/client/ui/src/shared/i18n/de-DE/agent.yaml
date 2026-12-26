@@ -1401,6 +1401,26 @@ agent:
     unlockSuccess: "Schreibsperre geprüft und aufgehoben. Schreibvorgänge sind wieder frei."
     unlockFailed: "Entsperren fehlgeschlagen: {error}"
     unavailable: "Manuelles Entsperren ist hier nicht verfügbar. Starte die App zur automatischen Wiederherstellung neu."
+  quickControls:
+    ariaLabel: Schnellsteuerung fürs Schreiben
+  quickGear:
+    groupAriaLabel: Mitwirkungsstufe beim Serienschreiben
+    handsOff: Vollautomatisch
+    handsOffTitle: Schreibt die Serie durch und fasst die Prüfliste am Ende zusammen, mit weniger Unterbrechungen
+    balanced: Wichtige Punkte
+    balancedTitle: Pausiert nur bei Gefahr für die Hauptfigur, zentralen Geheimnissen oder großen Wendungen
+    steer: Schrittweise
+    steerTitle: Bestätigt vor jeder Szene die Richtung für feine Kontrolle über das Tempo
+    smart: Smart
+    smartTitle: Lässt den Assistenten an Schlüsselszenen fragen und dazwischen flüssig weiterschreiben
+  quickCouncil:
+    label: Mehr-Modell-Rat
+    title: Aktiviert den Mehr-Modell-Modus und fügt die PlotCouncil-Diskussionsvorlage ein
+    readyToast: Mehr-Modell-Modus aktiv und Vorlage bereit — Thema ergänzen und absenden
+    promptTemplate: |-
+      Bitte berufe einen PlotCouncil-Rat aus mehreren Modellen ein und diskutiere folgende Frage aus vier Blickwinkeln: Konfliktspannung, Figurenmotivation, Wissensgefälle und Lesesog:
+
+      Thema: 
 
 # ── tasks ──
 tasks:

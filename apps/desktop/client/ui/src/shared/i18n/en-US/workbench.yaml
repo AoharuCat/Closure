@@ -896,6 +896,29 @@ overview:
       ratingScope_adult_only: "Adult only"
       enforcementLabel: "Handling"
       enforcement_hard_on_endorsement: "Block and rewrite only if the prose endorses this boundary; allow it in villain dialogue or setup."
+  societyEcology:
+    title: Society & Ecology
+    subtitle: Define the world’s ruling order, social tiers, everyday trades, and circulating currencies
+    expand: Expand
+    collapse: Collapse
+    addBtn: Add
+    removeBtn: Remove
+    empty: Not set yet
+    hierarchyBadge: Tiers {count}
+    professionsBadge: Trades {count}
+    currenciesBadge: Currencies {count}
+    powerRegimeLabel: Government & Power Order
+    powerRegimeHint: Describe how power works, such as guild domains, a centralized empire, city-state councils, or corporate rule
+    powerRegimePlaceholder: e.g. Imperial provinces governed alongside local noble houses
+    hierarchyLabel: Social Hierarchy
+    hierarchyHint: Add the main social strata or status ranks from top to bottom
+    hierarchyPlaceholder: e.g. Council elders, inner disciples, outer attendants
+    professionsLabel: Trades & Professions
+    professionsHint: List everyday trades, side crafts, or specialized callings that keep this world running
+    professionsPlaceholder: e.g. Apothecary, rune smith, black-market broker
+    currenciesLabel: Currencies & Key Resources
+    currenciesHint: Add daily coinage, scarce hard currency, or strategic trade goods
+    currenciesPlaceholder: e.g. Low-grade spirit stones, silver notes, guild credits
 outline:
   characters: "Characters"
   charactersPlaceholder: "Describe main characters' backgrounds, personalities, motivations..."
@@ -1105,6 +1128,16 @@ editor:
   unsaved: "Unsaved changes"
   closeTab: "Close {name}"
   openFiles: "Open files"
+  mdLock:
+    toolbarAriaLabel: Section lock toolbar
+    lockSelection: Lock selection
+    unlockSelection: Unlock section
+    lockHint: Wrap the selected passage in a lock marker so AI edits leave it untouched
+    unlockHint: Remove the lock marker from this section
+    lockedCount: "{count} locked"
+    emptySelectionHint: Select a passage to lock first
+    lockedToast: Section locked; AI edits will skip this passage
+    unlockedToast: Section unlocked
 
 # ── deepCreative ──
 # MR-6 R2 Deep Creative (workbench activity view + Last Order/Sister conversations;

@@ -19,6 +19,7 @@ import type {
   PiNativeToolSpec,
   PipelineStageFacts,
   PlanWorldBackfillPort,
+  PostWriteModePreference,
   StaleChapterNoticeItem,
   ThinkingControl,
 } from '@closure/shared-contracts';
@@ -206,6 +207,7 @@ export type NativeDialogueTurnArgs = {
   emitChildEvent?: (event: ChildStreamEvent) => void;
   emitChainEvent?: (event: ChainStreamEvent) => void;
   emitConfirmation?: (pending: PendingConfirmationState) => void;
+  postWriteMode?: PostWriteModePreference;
   lane?: 'session' | 'child';
   parentSessionId?: string;
   role?: string;
@@ -263,6 +265,7 @@ export type NativeDialogueToolBridgeArgs = Pick<
   | 'emitChildEvent'
   | 'emitChainEvent'
   | 'emitConfirmation'
+  | 'postWriteMode'
   | 'enableQuestionChannel'
   | 'observeToolExecution'
   | 'requirePresentResult'

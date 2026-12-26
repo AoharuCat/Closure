@@ -890,6 +890,29 @@ overview:
       ratingScope_adult_only: "僅成人軌"
       enforcementLabel: "處理方式"
       enforcement_hard_on_endorsement: "若正文流露認同或讚賞該雷區則攔截改寫，僅作反派台詞或鋪墊則放行"
+  societyEcology:
+    title: 社會結構與生態
+    subtitle: 設定世界的政體秩序、社會階層、常見職業與流通貨幣資源
+    expand: 展開
+    collapse: 收合
+    addBtn: 新增
+    removeBtn: 移除
+    empty: 尚未填寫
+    hierarchyBadge: 階層 {count}
+    professionsBadge: 職業 {count}
+    currenciesBadge: 貨幣 {count}
+    powerRegimeLabel: 政體與權力秩序
+    powerRegimeHint: 說明核心統治方式，例如宗門割據、中央集權帝國、城邦議會或財閥自治
+    powerRegimePlaceholder: 例如：皇權郡縣制 · 地方世家共治
+    hierarchyLabel: 社會階層
+    hierarchyHint: 按上下秩序逐項新增主要階層或身分梯隊
+    hierarchyPlaceholder: 例如：宗門核心長老、內門弟子、外門雜役
+    professionsLabel: 職業與行當體系
+    professionsHint: 列出支撐世界運轉的常見職業、副業或特殊行當
+    professionsPlaceholder: 例如：煉丹師、符文匠、黑市掮客
+    currenciesLabel: 貨幣與硬通貨資源
+    currenciesHint: 填寫日常交易貨幣、稀缺硬通貨或戰略資源
+    currenciesPlaceholder: 例如：下品靈石、銀票、貢獻點
 outline:
   characters: "人物小傳"
   charactersPlaceholder: "描述主要角色的背景、性格、動機..."
@@ -1081,6 +1104,16 @@ editor:
   unsaved: "未儲存的變更"
   closeTab: "關閉 {name}"
   openFiles: "已開啟的檔案"
+  mdLock:
+    toolbarAriaLabel: 段落鎖定工具列
+    lockSelection: 鎖定選區
+    unlockSelection: 解除鎖定
+    lockHint: 用鎖定標記保護選中段落，避免 AI 改寫
+    unlockHint: 移除當前段落的鎖定標記
+    lockedCount: 已鎖定 {count} 段
+    emptySelectionHint: 請先選中一段要鎖定的正文內容
+    lockedToast: 已鎖定所選段落，AI 改寫時將跳過此處
+    unlockedToast: 已解除當前段落鎖定
 
 # ── deepCreative ──
 deepCreative:

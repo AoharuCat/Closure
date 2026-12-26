@@ -312,3 +312,24 @@
   color: var(--on-surface-variant);
   overflow-wrap: anywhere;
 }
+
+.mr-exposure-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--colorNeutralBackground1);
+}
+
+.mr-exposure-strip__info {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-width: 0;
+  color: var(--on-surface-variant);
+}

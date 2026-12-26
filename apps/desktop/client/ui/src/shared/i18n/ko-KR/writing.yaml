@@ -377,6 +377,17 @@ writing:
     forbiddenHitBadge: "{term} ({count}회)"
     compiledPreviewToggle: "규칙 지침 미리보기"
     compiledPreviewEmpty: "(출력 없음)"
+  postWriteMode:
+    label: 이번 실행 동기화
+    hint: 기본적으로 설정 페이지의 전역 값을 따릅니다. 바꾸면 이번 장 작성에만 적용됩니다.
+    full5Axis: 전체 5축
+    compactBudgeted: 간편 절약
+    inheritGlobal: 전역 기본값 사용
+    projectLockedFull: "이 프로젝트는 전체 5축 동기화로 고정되어 있습니다"
+  revisionScope:
+    label: 개고 강도
+    localPatch: 부분 다듬기
+    wholeChapterReshape: 장 전체 재구성
 
 # ── writingReferenceDrawer ──
 writingReferenceDrawer:
@@ -640,6 +651,7 @@ auditRescue:
   scanFailedBanner: "검수 스캔을 완료하지 못했습니다. 회차 권한을 확인한 뒤 다시 시도하세요."
   manualInterventionNotice: "모델을 사용할 수 없거나 글자 수 및 검수 기준을 통과한 수정 후보를 생성하지 못했습니다. 위험 위치와 원본 스냅샷은 보존되었으니 모델 설정을 확인해 재시도하거나 직접 수정하세요."
   projectBannedWordsLabel: "동기화된 작품 금칙어 ({count})"
+  revisionScopeReshapeNote: "개고 강도: 장 전체 재구성 (핵심 설정과 인물의 인식 범위를 지키는 안에서 문장 구조와 호흡을 전체적으로 조정할 수 있습니다)."
 
 # ── writingRulesStudio ──
 writingRulesStudio:
@@ -1378,6 +1390,63 @@ lint:
   errorInvalidPatches: "수정 패치 페이로드가 유효하지 않습니다. 다시 스캔한 뒤 시도하세요."
   errorOperation: "작업 실패: {reason}"
   flushFailed: "저장되지 않은 본문을 기록하지 못해 최신 입력 보호를 위해 수정 적용을 중단했습니다: {reason}"
+  exposure:
+    tabLabel: 묘사 노출 및 문체 변화
+    refreshBtn: 새로 고침
+    title: 묘사 노출 및 휴식 기록
+    summary: "{indexed}/{total}장 색인됨 · 총 {items}건 · 휴식 중 {cooled}건 (간격 {cooldown}장)"
+    resetAllBtn: 모두 초기화
+    empty: 아직 묘사 노출 기록이 없습니다. 장을 쓰면 반복되는 외모·동작·감각 묘사를 자동으로 추적합니다.
+    loadFailed: 묘사 노출 및 문체 변화 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
+    releasedOneToast: 「{name}」의 휴식 기록을 해제했습니다
+    resetAllToast: 모든 묘사 휴식 기록을 초기화했습니다 (총 {count}건)
+    resetFailedToast: 묘사 기록 해제 또는 초기화에 실패했습니다. 다시 시도해 주세요.
+    bridgeUnavailable: 현재 환경에서는 묘사 노출·문체 변화 서비스를 사용할 수 없습니다. 데스크톱 앱에서 확인해 주세요.
+    loading: 묘사 노출 및 최근 5장 문체 변화 기록을 불러오는 중…
+    chapterOrdinal: 제{n}장
+    sandboxReadonly: 읽기 전용 예시 프로젝트입니다. 기록은 볼 수 있지만 해제나 초기화는 할 수 없습니다.
+    colEntityFacet: 대상 / 요소
+    colCount: 노출 횟수
+    colLastChapter: 최근 장
+    colState: 상태
+    colAction: 동작
+    state:
+      cooled: 휴식 중
+      fading: 완화 중
+      fresh: 사용 가능
+    releaseBtn: 해제
+    facet:
+      visualSignature: "외모 특징"
+      attireAndDemeanor: "복장과 태도"
+      habitualGesture: "습관적 동작"
+      ironicProp: "상징 소지품"
+      idleActions: "작은 버릇"
+      cardless_mod: "즉석 묘사"
+      indulgence: "선호 디테일"
+      other: "기타 묘사"
+  drift:
+    title: 최근 5장 문체 변화 기록
+    scoreLabel: "변화 점수: {score}"
+    totalChapters: 누적 {count}장 기록
+    resetBtn: 기록 초기화
+    resetToast: 문체 변화 기록을 초기화했습니다 ({count}장 삭제)
+    resetFailedToast: 문체 변화 기록 초기화에 실패했습니다. 다시 시도해 주세요.
+    status:
+      aligned: 기준과 일치
+      mildDrift: 가벼운 변화
+      significantDrift: 뚜렷한 변화
+      noBaseline: 아직 기준 없음
+    avgClause: "평균 구절: {n}자"
+    avgParagraph: "평균 문단: {n}자"
+    avgDialogue: "대사 비중: {n}%"
+    avgPurple: "과장 위험: {n}"
+    empty: 최근 5장 문체 변화 기록이 없습니다. 장을 저장하면 문장 길이, 문단 길이, 대사 비중, 과장 위험을 자동으로 기록합니다.
+    colChapter: 장
+    colClause: 평균 구절
+    colParagraph: 평균 문단
+    colDialogue: 대사 비율
+    colBurstiness: 리듬 변화
+    colPurple: 과장 위험
 
 # ── authorCalendar ──
 authorCalendar:

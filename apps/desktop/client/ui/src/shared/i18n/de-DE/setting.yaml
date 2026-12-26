@@ -902,6 +902,19 @@ settingPage:
     empty: "Keine Vorschläge verfügbar. Anderen Stil wählen oder erneut versuchen."
     failed: "Erzeugung fehlgeschlagen. Bitte später erneut versuchen."
     footerHint: "Lokal erzeugt; vorhandene Namen werden automatisch übersprungen"
+  gateBadge:
+    activatePrefix: Aktivieren
+    suppressPrefix: Ausblenden
+    linePrefix: Aktiv wenn
+    compactLabel: "{count} Regel(n)"
+    tooltipTitle: Wirkbedingungen (schreibgeschützt, insgesamt {count})
+    op:
+      and: "und"
+      or: "oder"
+      not: "nicht"
+      exists: "vorhanden"
+      contains: "enthält"
+      length: "Länge"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

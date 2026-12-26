@@ -408,6 +408,26 @@ worldState:
   deepInquiryGap: 前後の因果欠落を追及
   deepInquirySlicePrompt: "世界状態の時点「{anchor}」を中心に、前後の因果連鎖・情報差の変化・まだ詰まっていない前後関係を掘り下げてください。"
   deepInquirySubjectPrompt: 世界状態の主体「{name}」（種別：{category}）について、各時点での変遷における因果の断絶、動機の欠落、前後への波及を深掘りしてください。
+  epistemic:
+    tier:
+      actor: 当事者
+      witness: 目撃
+      inferred: 推論
+      hearsay: 伝聞
+      rumorFalse: 誤った噂
+    tierTooltip: 認識の出所：{tier}
+    defaultTierNote: 信頼度が未設定のため、既定の区分で表示しています
+    conflictCountNote: 矛盾する噂が {count} 件あります
+    bannerTitle: 噂の矛盾 {conflicts} · 古い認識 {outdated}
+    collapse: 折りたたむ
+    expandDetails: 詳細を表示
+    conflictGroupTitle: 噂の矛盾 ({count})
+    outdatedGroupTitle: 古い認識 ({count})
+    knownTruthPrefix: 既知の事実：
+    rumorClaimPrefix: 噂の内容：
+    staleBeliefPrefix: 人物の古い認識：
+    currentWorldPrefix: 現在の事実：
+    stripAria: 認識区分で絞り込み
 
 # ── characterGraph ──
 characterGraph:

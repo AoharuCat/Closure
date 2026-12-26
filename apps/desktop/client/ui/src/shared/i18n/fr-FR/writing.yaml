@@ -377,6 +377,17 @@ writing:
     forbiddenHitBadge: "{term} ({count})"
     compiledPreviewToggle: "Aperçu des règles compilées"
     compiledPreviewEmpty: "(aucune sortie)"
+  postWriteMode:
+    label: Synchronisation de cette session
+    hint: Suit par défaut votre préférence globale. Un changement ne s’applique qu’à cette session.
+    full5Axis: 5 axes complets
+    compactBudgeted: Compact économe
+    inheritGlobal: Revenir au global
+    projectLockedFull: "La synchronisation complète sur 5 axes est verrouillée pour ce projet"
+  revisionScope:
+    label: Ampleur de révision
+    localPatch: Retouche ciblée
+    wholeChapterReshape: Refonte du chapitre
 
 # ── writingReferenceDrawer ──
 writingReferenceDrawer:
@@ -642,6 +653,7 @@ auditRescue:
   scanFailedBanner: "L’analyse d’audit a échoué. Vérifiez les droits du chapitre ou réessayez."
   manualInterventionNotice: "Aucune réécriture conforme n’a pu être générée (modèle indisponible ou contrôles non validés). Les repères et l’instantané d’origine sont conservés : vérifiez le modèle ou modifiez manuellement."
   projectBannedWordsLabel: "Mots proscrits synchronisés ({count})"
+  revisionScopeReshapeNote: "Ampleur de révision : Refonte du chapitre (vous pouvez réorganiser la structure et le rythme tout en respectant l’univers et les connaissances des personnages)."
 
 # ── writingRulesStudio ──
 writingRulesStudio:
@@ -1380,6 +1392,63 @@ lint:
   errorInvalidPatches: "Charge utile de correctif invalide — relancez l'analyse et réessayez."
   errorOperation: "Échec de l'opération : {reason}"
   flushFailed: "Échec de sauvegarde des modifications en attente avant application (annulé pour protéger votre brouillon) : {reason}"
+  exposure:
+    tabLabel: Exposition et dérive
+    refreshBtn: Actualiser
+    title: Journal d’exposition et de refroidissement
+    summary: "{indexed}/{total} chapitres indexés · {items} entrées · {cooled} en pause (fenêtre : {cooldown} ch.)"
+    resetAllBtn: Tout réinitialiser
+    empty: Aucun enregistrement pour l’instant. Les descriptions récurrentes d’apparence, de gestes et de sensations sont suivies après l’écriture.
+    loadFailed: Impossible de charger les journaux d’exposition et de dérive. Veuillez réessayer plus tard.
+    releasedOneToast: Pause levée pour « {name} »
+    resetAllToast: Tous les enregistrements de refroidissement ont été réinitialisés ({count})
+    resetFailedToast: Échec de la levée ou réinitialisation des entrées. Veuillez réessayer.
+    bridgeUnavailable: Ce suivi n’est pas connecté dans cet environnement. Consultez-le dans l’application de bureau.
+    loading: Chargement de l’exposition et de la dérive des 5 derniers chapitres…
+    chapterOrdinal: Ch. {n}
+    sandboxReadonly: "Ce projet d’exemple est en lecture seule : la consultation est possible, mais pas la réinitialisation."
+    colEntityFacet: Sujet / Aspect
+    colCount: Occurrences
+    colLastChapter: Dernier chapitre
+    colState: État
+    colAction: Action
+    state:
+      cooled: En pause
+      fading: En baisse
+      fresh: Disponible
+    releaseBtn: Libérer
+    facet:
+      visualSignature: "Trait visuel"
+      attireAndDemeanor: "Tenue et allure"
+      habitualGesture: "Geste habituel"
+      ironicProp: "Objet fétiche"
+      idleActions: "Petits gestes"
+      cardless_mod: "Détail libre"
+      indulgence: "Détail favori"
+      other: "Autre détail"
+  drift:
+    title: Journal de dérive stylistique (5 chapitres)
+    scoreLabel: "Score de dérive : {score}"
+    totalChapters: "{count} chapitres suivis"
+    resetBtn: Réinitialiser le journal
+    resetToast: Journal de dérive réinitialisé ({count} chapitres effacés)
+    resetFailedToast: Impossible de réinitialiser le journal de dérive. Veuillez réessayer.
+    status:
+      aligned: Conforme au style de base
+      mildDrift: Légère dérive
+      significantDrift: Forte dérive
+      noBaseline: Aucune référence
+    avgClause: "Proposition moy. : {n}"
+    avgParagraph: "Paragraphe moy. : {n}"
+    avgDialogue: "Dialogues : {n}%"
+    avgPurple: "Risque d’emphase : {n}"
+    empty: Aucun échantillon pour l’instant. Après l’enregistrement des chapitres, longueur des phrases, paragraphes, dialogues et emphase sont mesurés.
+    colChapter: Chapitre
+    colClause: Phrase moy.
+    colParagraph: Paragraphe moy.
+    colDialogue: Dialogue
+    colBurstiness: Rythme
+    colPurple: Emphase
 
 # ── authorCalendar ──
 authorCalendar:

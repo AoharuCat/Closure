@@ -408,6 +408,26 @@ worldState:
   deepInquiryGap: 追問上下游缺口
   deepInquirySlicePrompt: "請圍繞世界狀態時點「{anchor}」，幫我逐層追問該時點前後的因果連鎖、資訊差變化與尚未圓上的上下游問題。"
   deepInquirySubjectPrompt: 請圍繞世界狀態主體「{name}」（類別：{category}），幫我追問它在各時點演變中的因果斷點、動機缺口與上下游牽連。
+  epistemic:
+    tier:
+      actor: 親歷
+      witness: 目擊
+      inferred: 推斷
+      hearsay: 傳聞
+      rumorFalse: 失真謠言
+    tierTooltip: 認知來源：{tier}
+    defaultTierNote: 未標註分級，暫按預設層級歸類
+    conflictCountNote: 存在 {count} 條衝突傳聞
+    bannerTitle: 謠言衝突 {conflicts} · 過期認知 {outdated}
+    collapse: 收合
+    expandDetails: 展開明細
+    conflictGroupTitle: 謠言衝突 ({count})
+    outdatedGroupTitle: 過期認知 ({count})
+    knownTruthPrefix: 已知真相：
+    rumorClaimPrefix: 傳聞說法：
+    staleBeliefPrefix: 角色舊認知：
+    currentWorldPrefix: 當前事實：
+    stripAria: 認知層級篩選
 
 # ── characterGraph ──
 characterGraph:

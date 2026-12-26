@@ -1002,6 +1002,12 @@ settings:
     modelsCount: "Найдено моделей: {count}"
     latencyMs: "{ms} мс"
     prefillAction: Заполнить
+  postWriteMode:
+    groupTitle: Обновление после главы
+    label: Режим по умолчанию после главы
+    hint: Определяет глубину архивации и обновления заметок после каждой главы. Можно временно переопределить на один запуск.
+    full5Axis: Полное обновление по 5 осям (14 шагов)
+    compactBudgeted: Экономный режим (2 шага, меньше времени и расхода)
 welcome:
   brand: "Closure"
 update:

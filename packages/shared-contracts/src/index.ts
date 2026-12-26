@@ -159,6 +159,7 @@ export type * from './contracts/pipeline-stage';
 export type * from './contracts/author-profile';
 export * from './contracts/completeness-candidates';
 export * from './contracts/attachment';
+export { normalizeRevisionScope } from './contracts/revision-intent';
 export type * from './contracts/revision-intent';
 export * from './contracts/passage-splice';
 export * from './contracts/revision-guard-l1';
@@ -367,5 +368,7 @@ export * from './contracts/chapter-swipes';
 export * from './contracts/cloudSyncGit';
 export * from './contracts/cloudSync';
 export * from './contracts/conditional-feedback';
+export * from './contracts/depiction-drift-epistemic';
+export * from './contracts/settingGateSummary';
 export { FOCUSED_REPAIR_CHANNELS } from './contracts/channels';
 // Moved to @closure/shared-contracts/server: ./contracts/narrative-time/value

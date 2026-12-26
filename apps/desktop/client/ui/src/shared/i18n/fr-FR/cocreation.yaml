@@ -550,3 +550,6 @@ cocreation:
       jumped: Chapitre {order} ouvert
       notesSaved: Notes enregistrées
       highlightPromoted: Extrait ajouté aux exemples
+    exposureStrip:
+      summary: "{cooled} descriptions en pause · {warnings} alertes de dérive"
+      openBtn: Voir dans le panneau de révision

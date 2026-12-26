@@ -1401,6 +1401,26 @@ agent:
     unlockSuccess: "Bloqueo verificado y liberado. Ya puedes reanudar las operaciones de escritura."
     unlockFailed: "Error al desbloquear: {error}"
     unavailable: "El desbloqueo manual no está disponible en este entorno. Reinicia la aplicación para recuperarlo."
+  quickControls:
+    ariaLabel: Controles rápidos de escritura
+  quickGear:
+    groupAriaLabel: Nivel de supervisión por lotes
+    handsOff: Automático
+    handsOffTitle: Completa la tanda y presenta una lista final de revisión con menos interrupciones
+    balanced: Puntos clave
+    balancedTitle: Se detiene solo ante riesgos para el protagonista, giros clave o secretos importantes
+    steer: Paso a paso
+    steerTitle: Confirma el rumbo antes de cada escena para controlar el ritmo con precisión
+    smart: Inteligente
+    smartTitle: Deja que el asistente pause en escenas clave y avance fluido en el resto
+  quickCouncil:
+    label: Consejo multimodelo
+    title: Activa el modo multimodelo e inserta la plantilla de debate de PlotCouncil
+    readyToast: Modo multimodelo activado con la plantilla lista; añade tu tema y envía
+    promptTemplate: |-
+      Convoca un consejo multimodelo PlotCouncil para debatir lo siguiente desde cuatro ángulos: tensión del conflicto, motivación de los personajes, brechas de información y gancho para seguir leyendo:
+
+      Tema: 
 
 # ── tasks ──
 tasks:

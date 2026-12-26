@@ -1002,6 +1002,12 @@ settings:
     modelsCount: 發現 {count} 個模型
     latencyMs: "{ms} ms"
     prefillAction: 預填供應商
+  postWriteMode:
+    groupTitle: 寫後同步
+    label: 預設寫後同步模式
+    hint: 控制每章定稿後的自動歸檔與狀態更新深度。單次寫章仍可在寫作執行區臨時覆寫。
+    full5Axis: 完整五軸同步（14 節點）
+    compactBudgeted: 精簡預算模式（2 節點，省額度與耗時）
 welcome:
   brand: "Closure"
 update:

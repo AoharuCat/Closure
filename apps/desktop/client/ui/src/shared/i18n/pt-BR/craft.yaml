@@ -871,6 +871,19 @@ materials:
     mappingAbsent: "Nenhum mapeamento calibrado parágrafo-linha do tempo ainda"
     transcriptDigest: "Resumo criptográfico da transcrição: {hash}"
     modalityBoundaryNote: "Folhas de contato permitem visão geral e quadros cobrem apenas trechos amostrados; música, ambiente e tom vocal não são analisados."
+  transcribe:
+    action: Transcrever áudio (Whisper)
+    running: Transcrevendo…
+    hint: Transforma áudio ou vídeo em texto e legendas com Whisper local ou configurado
+    noProject: Abra um projeto antes de transcrever arquivos de mídia
+    successToast: "Transcrição concluída: {chars} caracteres ({cues} legendas)"
+    summaryTitle: Transcrição concluída ({chars} caracteres · {cues} legendas)
+    provider: "Motor: {provider}"
+    srtPath: "Arquivo de legendas: {path}"
+    truncated: O resultado é longo; exibindo apenas o trecho inicial
+    envMissingHint: O Whisper ainda não está configurado neste computador ou o serviço está indisponível. Verifique as configurações e tente novamente.
+    failed: "Falha na transcrição: {message}"
+    emptyOutput: A transcrição terminou, mas nenhuma fala legível foi detectada.
 
 # ── kbIndex ──
 kbIndex:

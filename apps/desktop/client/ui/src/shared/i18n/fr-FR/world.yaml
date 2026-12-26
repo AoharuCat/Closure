@@ -408,6 +408,26 @@ worldState:
   deepInquiryGap: Explorer les lacunes causales
   deepInquirySlicePrompt: "Autour du point temporel « {anchor} », examine la chaîne causale avant et après, l'évolution des écarts d'information et les questions restées ouvertes."
   deepInquirySubjectPrompt: "Autour du sujet « {name} » (type : {category}), explore les ruptures causales, lacunes de motivation et répercussions en amont et en aval au fil des jalons."
+  epistemic:
+    tier:
+      actor: Vécu direct
+      witness: Témoin direct
+      inferred: Déduit
+      hearsay: Ouï-dire
+      rumorFalse: Fausse rumeur
+    tierTooltip: "Source de connaissance : {tier}"
+    defaultTierNote: Aucun niveau indiqué ; classé provisoirement dans le niveau par défaut
+    conflictCountNote: "{count} rumeur(s) contradictoire(s)"
+    bannerTitle: Rumeurs contradictoires {conflicts} · Croyances dépassées {outdated}
+    collapse: Réduire
+    expandDetails: Afficher les détails
+    conflictGroupTitle: Rumeurs contradictoires ({count})
+    outdatedGroupTitle: Croyances dépassées ({count})
+    knownTruthPrefix: "Vérité connue : "
+    rumorClaimPrefix: "Version de la rumeur : "
+    staleBeliefPrefix: "Ancienne croyance du personnage : "
+    currentWorldPrefix: "Fait actuel : "
+    stripAria: Filtrer par niveau de fiabilité
 
 # ── characterGraph ──
 "characterGraph":

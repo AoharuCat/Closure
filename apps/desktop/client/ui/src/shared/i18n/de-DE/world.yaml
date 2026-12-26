@@ -408,6 +408,26 @@ worldState:
   deepInquiryGap: Kausallücken prüfen
   deepInquirySlicePrompt: "Betrachte den Weltzustand-Zeitpunkt „{anchor}“ und verfolge Ursachenkette, Wissensgefälle und noch offene Zusammenhänge davor und danach."
   deepInquirySubjectPrompt: "Untersuche für das Subjekt „{name}“ (Typ: {category}) Kausalbrüche, Motivationslücken und Folgewirkungen über die Zeitpunkte hinweg."
+  epistemic:
+    tier:
+      actor: Selbst erlebt
+      witness: Bezeugt
+      inferred: Gefolgert
+      hearsay: Hörensagen
+      rumorFalse: Falsches Gerücht
+    tierTooltip: "Wissensquelle: {tier}"
+    defaultTierNote: Keine Stufe angegeben; vorerst der Standardstufe zugeordnet
+    conflictCountNote: "{count} widersprüchliche(s) Gerücht(e)"
+    bannerTitle: Gerüchtekonflikte {conflicts} · Veraltetes Wissen {outdated}
+    collapse: Einklappen
+    expandDetails: Details anzeigen
+    conflictGroupTitle: Gerüchtekonflikte ({count})
+    outdatedGroupTitle: Veraltetes Wissen ({count})
+    knownTruthPrefix: "Bekannte Wahrheit: "
+    rumorClaimPrefix: "Gerüchtebehauptung: "
+    staleBeliefPrefix: "Alte Annahme der Figur: "
+    currentWorldPrefix: "Aktueller Fakt: "
+    stripAria: Nach Wissensstufe filtern
 
 # ── characterGraph ──
 "characterGraph":

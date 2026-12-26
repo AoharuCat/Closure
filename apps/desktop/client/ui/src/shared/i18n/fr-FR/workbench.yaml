@@ -893,6 +893,29 @@ overview:
       ratingScope_adult_only: "Adulte uniquement"
       enforcementLabel: "Traitement"
       enforcement_hard_on_endorsement: "Bloquer seulement si le texte cautionne cette limite ; autorisé en dialogue d'antagoniste ou en amorce."
+  societyEcology:
+    title: Société et écologie
+    subtitle: Définissez l’ordre politique, les strates sociales, les métiers courants et les monnaies du monde
+    expand: Déplier
+    collapse: Réduire
+    addBtn: Ajouter
+    removeBtn: Retirer
+    empty: Non renseigné
+    hierarchyBadge: Strates {count}
+    professionsBadge: Métiers {count}
+    currenciesBadge: Monnaies {count}
+    powerRegimeLabel: Régime et ordre du pouvoir
+    powerRegimeHint: "Décrivez la gouvernance : domaines de sectes, empire centralisé, conseils de cités ou conglomérats"
+    powerRegimePlaceholder: "Ex. : Empire provincial cogouverné avec les grandes maisons locales"
+    hierarchyLabel: Hiérarchie sociale
+    hierarchyHint: Ajoutez les principales classes ou rangs sociaux du haut vers le bas
+    hierarchyPlaceholder: "Ex. : Anciens du conseil, disciples internes, serviteurs externes"
+    professionsLabel: Métiers et corporations
+    professionsHint: Listez les métiers courants, activités annexes ou corporations propres à cet univers
+    professionsPlaceholder: "Ex. : Apothicaire, graveur de runes, courtier du marché noir"
+    currenciesLabel: Monnaies et ressources clés
+    currenciesHint: Indiquez la monnaie courante, les devises rares ou les ressources stratégiques
+    currenciesPlaceholder: "Ex. : Pierres spirituelles mineures, billets d’argent, points de mérite"
 outline:
   characters: "Portraits des personnages"
   charactersPlaceholder: "Décrivez l'histoire, le caractère et les motivations des rôles principaux..."
@@ -1084,6 +1107,16 @@ editor:
   unsaved: "Modifications non enregistrées"
   closeTab: "Fermer {name}"
   openFiles: "Fichiers ouverts"
+  mdLock:
+    toolbarAriaLabel: Barre de verrouillage de sections
+    lockSelection: Verrouiller la sélection
+    unlockSelection: Déverrouiller
+    lockHint: Protégez le passage sélectionné afin que l’IA ne le modifie pas
+    unlockHint: Retire le verrou de ce passage
+    lockedCount: "{count} verrouillé(s)"
+    emptySelectionHint: Sélectionnez d’abord un passage à verrouiller
+    lockedToast: Passage verrouillé ; l’IA ne le réécrira pas
+    unlockedToast: Passage déverrouillé
 
 # ── deepCreative ──
 deepCreative:

@@ -871,6 +871,19 @@ materials:
     mappingAbsent: "段落からタイムラインへの校正済み対応表はまだ生成されていません"
     transcriptDigest: "字幕チェックサム：{hash}"
     modalityBoundaryNote: "コンタクトシートは簡易一覧表示のみで、フレーム抽出解析もサンプリングされた区間のみを対象とします。音声認識を有効化するまで BGM・環境音・声のトーンは解析されません。"
+  transcribe:
+    action: 音声を文字起こし（Whisper）
+    running: 文字起こし中…
+    hint: ローカルまたは設定済みの Whisper で音声・動画をテキスト字幕に変換します
+    noProject: 音声・動画ファイルを文字起こしする前にプロジェクトを開いてください
+    successToast: 文字起こしが完了しました：{chars} 文字（字幕 {cues} 件）
+    summaryTitle: 文字起こし完了（{chars} 文字・字幕 {cues} 件）
+    provider: エンジン：{provider}
+    srtPath: 字幕ファイル：{path}
+    truncated: 結果が長いため、冒頭部分のみ表示しています
+    envMissingHint: Whisper の文字起こし環境が未設定か、現在利用できません。設定を確認してからもう一度お試しください。
+    failed: 文字起こしに失敗しました：{message}
+    emptyOutput: 文字起こしは完了しましたが、有効な発話が検出されませんでした。
 
 # ── kbIndex ──
 kbIndex:

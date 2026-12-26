@@ -892,6 +892,19 @@ materials:
     mappingAbsent: "No calibrated paragraph-to-timeline mapping yet"
     transcriptDigest: "Transcript digest: {hash}"
     modalityBoundaryNote: "Storyboards provide coarse browsing and frame inspection covers sampled clips only; music, ambience, and vocal tone are not analyzed."
+  transcribe:
+    action: Transcribe audio (Whisper)
+    running: Transcribing…
+    hint: Turn audio or video into text and subtitles using local or configured Whisper
+    noProject: Open a project before transcribing media files
+    successToast: "Transcription complete: {chars} chars ({cues} subtitle cues)"
+    summaryTitle: Transcription complete ({chars} chars · {cues} cues)
+    provider: "Engine: {provider}"
+    srtPath: "Subtitle file: {path}"
+    truncated: Output is long; showing an opening preview only
+    envMissingHint: Whisper transcription isn’t configured locally or the service is currently unavailable. Check your transcription settings and try again.
+    failed: "Transcription failed: {message}"
+    emptyOutput: Transcription finished, but no usable speech was detected.
 
 # ── kbIndex ──
 kbIndex:

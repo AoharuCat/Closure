@@ -1002,6 +1002,12 @@ settings:
     modelsCount: "{count} Modelle"
     latencyMs: "{ms} ms"
     prefillAction: Vorausfüllen
+  postWriteMode:
+    groupTitle: Abgleich nach dem Schreiben
+    label: Standardmodus nach dem Schreiben
+    hint: Bestimmt, wie gründlich Notizen und Stände nach jedem Kapitel aktualisiert werden. Pro Lauf jederzeit einzeln anpassbar.
+    full5Axis: Vollständiger 5-Achsen-Abgleich (14 Schritte)
+    compactBudgeted: Kompaktmodus (2 Schritte, spart Kontingent und Zeit)
 welcome:
   brand: "Closure"
 update:

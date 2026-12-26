@@ -5,6 +5,7 @@ import {
   workbenchChildRoundTargetSchema,
   workbenchRecallSendRejectionSchema,
   type PiNativeRecoveredAuthorQuestion,
+  type PostWriteModePreference,
   type ResumeTurnInput,
   type WorkbenchChildRoundTarget,
 } from '@closure/shared-contracts';
@@ -40,6 +41,7 @@ export interface StreamMessageInput {
   childRoundActionId?: string;
   childRoundTarget?: WorkbenchChildRoundTarget;
   resumeTurn?: ResumeTurnInput;
+  postWriteMode?: PostWriteModePreference;
 }
 
 export type StreamMessageFn = (
@@ -86,6 +88,13 @@ export function createStreamMessageHandler(
     }
     const parsedResumeTurn =
       input.resumeTurn !== undefined ? resumeTurnInputSchema.parse(input.resumeTurn) : undefined;
+    let parsedPostWriteMode: PostWriteModePreference | undefined;
+    if (input.postWriteMode !== undefined) {
+      if (input.postWriteMode !== 'full_5axis' && input.postWriteMode !== 'compact_budgeted') {
+        throw new Error('stream-message-invalid:postWriteMode');
+      }
+      parsedPostWriteMode = input.postWriteMode;
+    }
     const abortController = new AbortController();
 
     let session = runtime.getSession(input.sessionId);
@@ -277,6 +286,9 @@ export function createStreamMessageHandler(
                         ...(effectiveResumeTurn === undefined
                           ? {}
                           : { resumeTurn: effectiveResumeTurn }),
+                        ...(parsedPostWriteMode === undefined
+                          ? {}
+                          : { postWriteMode: parsedPostWriteMode }),
                       }),
                   ),
                 backgroundRerankIdentity,

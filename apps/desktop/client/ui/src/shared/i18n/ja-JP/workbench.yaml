@@ -890,6 +890,29 @@ overview:
       ratingScope_adult_only: "成人向けのみ"
       enforcementLabel: "扱い方"
       enforcement_hard_on_endorsement: "本文がこのNG項目を肯定・賛美した場合のみ修正を求め、敵役の台詞や伏線なら許容します。"
+  societyEcology:
+    title: 社会構造と生態
+    subtitle: 世界の政体、社会階層、主な職業、流通する通貨や資源を整理します
+    expand: 開く
+    collapse: 折りたたむ
+    addBtn: 追加
+    removeBtn: 削除
+    empty: 未入力
+    hierarchyBadge: 階層 {count}
+    professionsBadge: 職業 {count}
+    currenciesBadge: 通貨 {count}
+    powerRegimeLabel: 政体と権力秩序
+    powerRegimeHint: 主な統治体制を記入します（例：宗派の割拠、中央集権帝国、都市国家の議会、財閥自治）
+    powerRegimePlaceholder: 例：皇帝の下の郡県制と地方名家の共同統治
+    hierarchyLabel: 社会階層
+    hierarchyHint: 上下の順序に沿って主な階層や身分を一つずつ追加します
+    hierarchyPlaceholder: 例：中枢の長老、内弟子、外門の雑役
+    professionsLabel: 職業と生業
+    professionsHint: 世界を支える一般的な職業、副業、特殊な生業を列挙します
+    professionsPlaceholder: 例：薬師、ルーン職人、闇市の仲介人
+    currenciesLabel: 通貨と希少資源
+    currenciesHint: 日常の通貨、希少な硬貨、戦略的な取引資源を記入します
+    currenciesPlaceholder: 例：下級霊石、銀票、貢献ポイント
 outline:
   characters: "人物略歴"
   charactersPlaceholder: "主要キャラクターの背景、性格、動機を記入..."
@@ -1081,6 +1104,16 @@ editor:
   unsaved: "未保存の変更"
   closeTab: "閉じる {name}"
   openFiles: "開いているファイル"
+  mdLock:
+    toolbarAriaLabel: 段落ロックツールバー
+    lockSelection: 選択範囲をロック
+    unlockSelection: ロックを解除
+    lockHint: 選択した段落にロック目印を付け、AI による書き換えを防ぎます
+    unlockHint: この段落のロック目印を外します
+    lockedCount: "{count} 件ロック中"
+    emptySelectionHint: 先にロックしたい本文を選択してください
+    lockedToast: 選択範囲をロックしました。AI の書き換え対象から外れます
+    unlockedToast: この段落のロックを解除しました
 
 # ── deepCreative ──
 deepCreative:

@@ -1002,6 +1002,12 @@ settings:
     modelsCount: "{count} modelos"
     latencyMs: "{ms} ms"
     prefillAction: Preencher
+  postWriteMode:
+    groupTitle: Sincronização pós-escrita
+    label: Modo padrão pós-escrita
+    hint: Define quão completo será o arquivamento e a atualização após cada capítulo. Pode ser ajustado por execução na escrita.
+    full5Axis: Sincronização completa em 5 eixos (14 etapas)
+    compactBudgeted: Modo compacto econômico (2 etapas, poupa cota e tempo)
 welcome:
   brand: "Closure"
 update:

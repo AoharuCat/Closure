@@ -1002,6 +1002,12 @@ settings:
     modelsCount: "{count} modelos"
     latencyMs: "{ms} ms"
     prefillAction: Rellenar
+  postWriteMode:
+    groupTitle: Sincronización tras escribir
+    label: Modo predeterminado tras escribir
+    hint: Elige con qué profundidad se archivan y actualizan los registros tras cada capítulo. Puedes cambiarlo temporalmente en cada sesión.
+    full5Axis: Sincronización completa de 5 ejes (14 pasos)
+    compactBudgeted: Modo compacto económico (2 pasos, ahorra cuota y tiempo)
 welcome:
   brand: "Closure"
 update:

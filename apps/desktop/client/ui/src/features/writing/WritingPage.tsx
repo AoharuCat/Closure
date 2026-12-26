@@ -50,7 +50,7 @@ import {
   TabList,
   Tooltip,
 } from '../../shared/components/fluent';
-import { StatusIndicator, type StatusIndicatorStatus } from '../../shared/components/feedback';
+import { StatusIndicator } from '../../shared/components/feedback';
 import { TavernScriptButtonsMenu } from '../tavern-compat/TavernScriptButtonsMenu';
 import { useToastStore } from '../../shared/store/toastStore';
 import { PanelEmpty, PanelLoading } from '../../shared/components/panel';
@@ -67,9 +67,10 @@ import {
 // 09-13 子3 W3（design §1.2/§3）：运行摘要条 + 运行时间线（观察链数据面只读消费）。
 import { ChainRunMetaBar, ChainTimelineFeed } from './ChainTimeline';
 import { modelChipView, resolveObservedChainSession } from './chainTimelineView';
+import { mapChainStatusToIndicator } from './reviewPhase';
 // 09-13 子3 W5（design §1.3/§4）：审阅相位（相位状态机 effect + ReviewPhaseView 容器）。
 // 09-13 子3 W6（design §1.2/§6）：多会话条（chip 切观察）+ 终态产物区（三态卡钉时间线底部）。
-import { ChainSessionBar } from './ChainSessionBar';
+import { ChainSessionBar, PostWriteModeOverrideStrip } from './ChainSessionBar';
 import { ChainOutcome } from './ChainOutcome';
 import { SourceUpdatesWorkspace } from '../source-updates/SourceUpdatesWorkspace';
 import { WritingManuscriptInspection } from './WritingManuscriptInspection';
@@ -114,14 +115,6 @@ import {
 export type { ChapterChainDot, ChapterDerivationView };
 
 const EMPTY_HEADINGS: HeadingEntry[] = [];
-
-function mapChainStatusToIndicator(status: string): StatusIndicatorStatus {
-  if (status === 'running') return 'running';
-  if (status === 'paused') return 'warning';
-  if (status === 'completed') return 'success';
-  if (status === 'error') return 'error';
-  return 'idle';
-}
 
 const WritingOutlinePopover = memo(function WritingOutlinePopover({
   manuscriptPath,
@@ -305,7 +298,11 @@ const WritingChainHost = memo(function WritingChainHost({
   return (
     <>
       {/* W6：多会话条（chip 列表 = chainRunBySession × sessionProjectPaths 项目过滤；无 chip 不渲染）。 */}
-      <ChainSessionBar observedChainId={observedChainId} />
+      {observedChainId === null ? (
+        <PostWriteModeOverrideStrip />
+      ) : (
+        <ChainSessionBar observedChainId={observedChainId} />
+      )}
       {observedChainId !== null ? createFirstChapterButton : null}
       {/* W3：运行摘要条（无观察链不渲染——无物可汇总，空态卡承载引导）。 */}
       {observedChainId !== null ? (

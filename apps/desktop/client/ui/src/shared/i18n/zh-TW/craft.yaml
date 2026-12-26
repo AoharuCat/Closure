@@ -871,6 +871,19 @@ materials:
     mappingAbsent: "尚未產生段落至時間軸的校準對映"
     transcriptDigest: "字幕雜湊值：{hash}"
     modalityBoundaryNote: "縮圖總覽僅作粗略瀏覽，抽影格分析僅涵蓋受觀察片段；未啟用語音辨識前不會解讀背景音樂、環境音或說話語氣。"
+  transcribe:
+    action: 語音轉文字（Whisper）
+    running: 正在轉寫…
+    hint: 使用本機或已設定的 Whisper 服務將音影片轉寫為文字字幕
+    noProject: 請先開啟專案後再轉寫音影片材料
+    successToast: 已完成語音轉文字，共 {chars} 字（{cues} 條字幕）
+    summaryTitle: 已完成語音轉文字（{chars} 字 · {cues} 條字幕）
+    provider: 引擎：{provider}
+    srtPath: 字幕檔案：{path}
+    truncated: 結果較長，僅顯示前段預覽
+    envMissingHint: 本機尚未設定 Whisper 語音轉寫環境，或目前轉寫服務無法使用。請在設定中檢查語音轉寫設定後重試。
+    failed: 語音轉文字失敗：{message}
+    emptyOutput: 已完成轉寫，但未辨識出有效文字內容。
 
 # ── kbIndex ──
 kbIndex:

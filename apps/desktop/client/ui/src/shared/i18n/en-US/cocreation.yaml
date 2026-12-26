@@ -550,3 +550,6 @@ cocreation:
       jumped: Jumped to Chapter {order}
       notesSaved: Notes saved
       highlightPromoted: Highlight saved to exemplar library
+    exposureStrip:
+      summary: "{cooled} depictions cooling down · {warnings} drift warnings"
+      openBtn: Open review panel

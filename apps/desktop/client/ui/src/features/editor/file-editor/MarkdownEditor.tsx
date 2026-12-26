@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { TiptapEditor, type SelectionInfo } from '../TiptapEditor';
 import { DocOutline } from '../DocOutline';
 import { EditorStatusBar } from './EditorStatusBar';
+import { MdSectionLockToolbar, useRichMarkdownMdLock } from './MdSectionLockToolbar';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   getFrontmatterBlock,
@@ -439,8 +440,39 @@ export function MarkdownEditor({
     clearFileReveal(file.path);
   }, [clearFileReveal, file.path]);
 
+  const mdLock = useRichMarkdownMdLock({
+    fileName: file.name,
+    isReadOnly,
+    content: file.content,
+    contentRef,
+    containerRef,
+    onApplyContent: useCallback(
+      (nextContent: string) => {
+        contentRef.current = nextContent;
+        documentBufferRegistry.update(file.path, nextContent);
+        updateFileContent(file.path, nextContent);
+        setRevision((r) => r + 1);
+      },
+      [file.path, updateFileContent],
+    ),
+  });
+
   return (
-    <div className="file-editor-md" ref={containerRef}>
+    <div
+      className={`file-editor-md${mdLock.lockedSegmentCount > 0 ? ' has-locked-sections' : ''}`}
+      data-locked-sections={
+        mdLock.lockedSegmentCount > 0 ? String(mdLock.lockedSegmentCount) : undefined
+      }
+      ref={containerRef}
+    >
+      {mdLock.isMdLockable && (
+        <MdSectionLockToolbar
+          lockedCount={mdLock.lockedSegmentCount}
+          selectionInsideLock={mdLock.selectionInsideLock}
+          disabled={isReadOnly}
+          onToggleLock={mdLock.handleToggleLock}
+        />
+      )}
       {!hideOutline && <DocOutline content={file.content} onJump={handleJumpToLine} />}
       <TiptapEditor
         key={file.id}

@@ -14,6 +14,7 @@ import {
   isValidCloseBehavior,
   normalizeBooleanPreference,
   normalizeCloseBehavior,
+  normalizePostWriteMode,
   normalizeStreamTextEffect,
   normalizeThemePalette,
   normalizeWindowMaterialPreference,
@@ -192,6 +193,7 @@ export function readUserPreferences(): UserPreferencesConfig {
         raw?.agyAcpConservativeConcurrency,
         AGY_ACP_CONSERVATIVE_CONCURRENCY_DEFAULT,
       ),
+      defaultPostWriteMode: normalizePostWriteMode(raw?.defaultPostWriteMode),
     };
   } catch {
     return { ...DEFAULT_USER_PREFERENCES, preferencesPresence: 'unavailable' };
@@ -270,6 +272,15 @@ export function writeUserPreferences(config: UserPreferencesConfig): void {
       throw new Error('preferences-invalid:agyAcpConservativeConcurrency');
     flat.agyAcpConservativeConcurrency = config.agyAcpConservativeConcurrency;
   }
+  if (config.defaultPostWriteMode !== undefined) {
+    if (
+      config.defaultPostWriteMode !== 'full_5axis' &&
+      config.defaultPostWriteMode !== 'compact_budgeted'
+    ) {
+      throw new Error('preferences-invalid:defaultPostWriteMode');
+    }
+    flat.defaultPostWriteMode = config.defaultPostWriteMode;
+  }
   writeCustomThemeToFlatYaml(flat, config.customTheme);
   if (onboarding) flat.onboarding = JSON.stringify(onboarding);
   if (existsSync(p)) {
@@ -291,6 +302,12 @@ export function writeUserPreferences(config: UserPreferencesConfig): void {
       typeof previous.agyAcpConservativeConcurrency === 'boolean'
     )
       flat.agyAcpConservativeConcurrency = previous.agyAcpConservativeConcurrency;
+    if (
+      config.defaultPostWriteMode === undefined &&
+      (previous.defaultPostWriteMode === 'full_5axis' ||
+        previous.defaultPostWriteMode === 'compact_budgeted')
+    )
+      flat.defaultPostWriteMode = previous.defaultPostWriteMode;
     if (config.onboarding === undefined && previous.onboarding !== undefined)
       flat.onboarding =
         typeof previous.onboarding === 'string'

@@ -871,6 +871,19 @@ materials:
     mappingAbsent: "문단-타임라인 보정 매핑이 아직 생성되지 않았습니다"
     transcriptDigest: "자막 체크섬: {hash}"
     modalityBoundaryNote: "콘택트 시트는 대략적인 훑어보기 용도이며 프레임 추출 분석은 샘플 구간만 다룹니다. 음성 인식을 켜기 전에는 배경 음악, 환경음, 말투는 분석하지 않습니다."
+  transcribe:
+    action: 음성을 텍스트로 변환 (Whisper)
+    running: 변환 중…
+    hint: 로컬 또는 설정된 Whisper 서비스로 오디오·영상을 자막 텍스트로 변환합니다
+    noProject: 오디오·영상 자료를 변환하기 전에 먼저 프로젝트를 열어 주세요
+    successToast: "변환 완료: {chars}자 (자막 {cues}개)"
+    summaryTitle: 변환 완료 ({chars}자 · 자막 {cues}개)
+    provider: "엔진: {provider}"
+    srtPath: "자막 파일: {path}"
+    truncated: 결과가 길어 앞부분만 미리 보기로 표시합니다
+    envMissingHint: 로컬에 Whisper 변환 환경이 설정되지 않았거나 현재 서비스를 사용할 수 없습니다. 설정을 확인한 뒤 다시 시도해 주세요.
+    failed: "변환 실패: {message}"
+    emptyOutput: 변환은 끝났지만 인식된 음성이 없습니다.
 
 # ── kbIndex ──
 kbIndex:

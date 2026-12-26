@@ -1030,9 +1030,9 @@ export const auditRescueRequestSchema = z.object({
   preferredStrategy: auditRescueStrategySchema.default('imagery_metaphor'),
   strictnessLevel: auditRescueStrictnessSchema.default('standard_platform'),
   preserveWordCount: z.boolean().default(true),
+  revisionScope: z.enum(['surgical', 'local_patch', 'whole_chapter_reshape']).optional(),
 });
 export type AuditRescueRequest = z.infer<typeof auditRescueRequestSchema>;
-
 export const auditRescueAnchorSpanSchema = z
   .object({
     spanId: z.string().min(1),

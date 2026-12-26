@@ -871,6 +871,19 @@ materials:
     mappingAbsent: "Aún sin mapa calibrado párrafo-línea temporal"
     transcriptDigest: "Huella de subtítulos: {hash}"
     modalityBoundaryNote: "Los paneles dan vista general y los fotogramas cubren solo clips muestreados; música, ambiente y tono vocal no se analizan."
+  transcribe:
+    action: Transcribir audio (Whisper)
+    running: Transcribiendo…
+    hint: Convierte audio o vídeo en texto y subtítulos con Whisper local o configurado
+    noProject: Abre un proyecto antes de transcribir archivos multimedia
+    successToast: "Transcripción completada: {chars} caracteres ({cues} subtítulos)"
+    summaryTitle: Transcripción completada ({chars} caracteres · {cues} subtítulos)
+    provider: "Motor: {provider}"
+    srtPath: "Archivo de subtítulos: {path}"
+    truncated: El resultado es extenso; solo se muestra el inicio
+    envMissingHint: Whisper no está configurado en este equipo o el servicio no está disponible. Revisa los ajustes de transcripción e inténtalo de nuevo.
+    failed: "Falló la transcripción: {message}"
+    emptyOutput: La transcripción terminó, pero no se detectó voz reconocible.
 
 # ── kbIndex ──
 kbIndex:

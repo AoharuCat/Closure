@@ -890,6 +890,29 @@ overview:
       ratingScope_adult_only: "성인 전용"
       enforcementLabel: "적용 방식"
       enforcement_hard_on_endorsement: "본문이 이 금기를 긍정하거나 옹호할 때만 수정하고, 악역 대사나 복선으로는 허용합니다."
+  societyEcology:
+    title: 사회 구조와 생태
+    subtitle: 세계의 통치 질서, 사회 계층, 주요 직업, 유통 화폐와 자원을 정리합니다
+    expand: 펼치기
+    collapse: 접기
+    addBtn: 추가
+    removeBtn: 제거
+    empty: 아직 입력되지 않음
+    hierarchyBadge: 계층 {count}
+    professionsBadge: 직업 {count}
+    currenciesBadge: 화폐 {count}
+    powerRegimeLabel: 정체와 권력 질서
+    powerRegimeHint: "핵심 통치 방식을 적어 주세요 (예: 문파 할거, 중앙 집권 제국, 도시 국가 의회, 재벌 자치)"
+    powerRegimePlaceholder: "예: 황권 군현제 · 지방 세가 공동 통치"
+    hierarchyLabel: 사회 계층
+    hierarchyHint: 위아래 순서에 따라 주요 계층이나 신분을 하나씩 추가하세요
+    hierarchyPlaceholder: "예: 문파 핵심 장로, 내문 제자, 외문 잡역"
+    professionsLabel: 직업과 업종
+    professionsHint: 세계를 굴러가게 하는 흔한 직업, 부업, 특수 업종을 적어 주세요
+    professionsPlaceholder: "예: 연단사, 룬 장인, 암시장 중개인"
+    currenciesLabel: 화폐와 핵심 자원
+    currenciesHint: 일상 거래 화폐, 희귀 경화, 전략 자원을 입력해 주세요
+    currenciesPlaceholder: "예: 하급 영석, 은표, 공헌 포인트"
 outline:
   characters: "인물 소개"
   charactersPlaceholder: "주요 인물의 배경, 성격, 동기를 설명하세요..."
@@ -1081,6 +1104,16 @@ editor:
   unsaved: "저장되지 않은 변경 사항"
   closeTab: "{name} 닫기"
   openFiles: "열린 파일"
+  mdLock:
+    toolbarAriaLabel: 문단 잠금 도구 모음
+    lockSelection: 선택 영역 잠그기
+    unlockSelection: 잠금 해제
+    lockHint: 선택한 문단에 잠금 표시를 넣어 AI가 수정하지 못하게 보호합니다
+    unlockHint: 현재 문단의 잠금 표시를 제거합니다
+    lockedCount: "{count}개 잠김"
+    emptySelectionHint: 먼저 잠글 본문 영역을 선택해 주세요
+    lockedToast: 선택한 문단을 잠갔습니다. AI 수정 시 건너뜁니다
+    unlockedToast: 현재 문단 잠금이 해제되었습니다
 
 # ── deepCreative ──
 deepCreative:

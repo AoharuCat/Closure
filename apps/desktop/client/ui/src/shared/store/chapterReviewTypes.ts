@@ -1,10 +1,13 @@
 import { researchSuspensionSchema } from '@closure/shared-contracts';
 import type {
   ChapterReviewMetadata,
+  PostWriteModePreference,
   ProjectFieldPatch,
   RevisionIntent,
   RunChapterChainSummary,
 } from '@closure/shared-contracts';
+
+export type RevisionScopeChoice = 'local_patch' | 'whole_chapter_reshape';
 import type { AgentMessage } from '../api/agent';
 import type { SelectionInfo } from '../types/editorSelection';
 import { useToastStore } from './toastStore';
@@ -66,6 +69,10 @@ export type ChapterReviewState = {
   compiledIntentBySession: Record<string, RevisionIntent | undefined>;
   intentCompilingBySession: Record<string, boolean>;
   intentCompileErrorBySession: Record<string, string | undefined>;
+  revisionScopeBySession: Record<string, RevisionScopeChoice | undefined>;
+  postWriteModeOverride: PostWriteModePreference | null;
+  setRevisionScope: (sessionId: string, scope: RevisionScopeChoice) => void;
+  setPostWriteModeOverride: (mode: PostWriteModePreference | null) => void;
   setPausedReview: (sessionId: string, meta: ChapterReviewMetadata | null) => void;
   clearPausedReviewFor: (sessionId: string) => void;
   setReviewSelection: (sessionId: string, selection: SelectionInfo | null) => void;
@@ -79,6 +86,7 @@ export type ChapterReviewState = {
     feedback?: string,
     sessionId?: string,
     findingsSource?: EscalateFindingsEntry,
+    revisionScope?: RevisionScopeChoice,
   ) => Promise<ReviewRedoResult>;
   reviewAbort: (sessionId?: string, findingsSource?: EscalateFindingsEntry) => Promise<void>;
   compileIntent: (
@@ -91,6 +99,7 @@ export type ChapterReviewState = {
   confirmRedoWithIntent: (
     sessionId?: string,
     findingsSource?: EscalateFindingsEntry,
+    revisionScope?: RevisionScopeChoice,
   ) => Promise<ReviewRedoResult>;
   reviewAcceptFinal: (
     editedDraft?: string,

@@ -52,3 +52,4 @@ export {
   type FoldableSlotContent,
   type IndulgenceCadenceHint,
 } from './nodes/depictionDeltaView';
+export { setDefaultChapterChainPostWriteMode } from './nodes/chapter-chain';

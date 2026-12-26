@@ -902,6 +902,19 @@ settingPage:
     empty: "Подходящих вариантов нет. Смените стиль или повторите попытку."
     failed: "Не удалось подобрать имена. Попробуйте позже."
     footerHint: "Локальный подбор; совпадения с существующими именами исключаются"
+  gateBadge:
+    activatePrefix: Включить
+    suppressPrefix: Скрыть
+    linePrefix: Активно при
+    compactLabel: "Условий: {count}"
+    tooltipTitle: Условия действия (только чтение, всего {count})
+    op:
+      and: "и"
+      or: "или"
+      not: "не"
+      exists: "существует"
+      contains: "содержит"
+      length: "длина"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

@@ -22,7 +22,6 @@ import type {
 import type {
   AuditChapterPovIpcInput,
   AuditChapterPovIpcResult,
-  BuildVolumeRetrospectiveIpcInput,
   ForeshadowFooterReminderDto,
   ForeshadowFooterReminderIpcInput,
   ForeshadowGanttIpcInput,
@@ -31,8 +30,19 @@ import type {
   NextVolumeOpeningContextIpcInput,
   UpsertForeshadowIpcInput,
   UpsertForeshadowIpcResult,
-  VolumeRetrospectiveRecordDto,
 } from './cocreationKernelTypes';
+import type {
+  GetDriftLedgerInput,
+  GetDriftLedgerResult,
+  GetEpistemicSummaryInput,
+  ListDepictionExposureInput,
+  ListDepictionExposureResult,
+  ResetDepictionExposureInput,
+  ResetDepictionExposureResult,
+  ResetDriftLedgerInput,
+  ResetDriftLedgerResult,
+  WorldEpistemicSummaryResult,
+} from '../contracts/depiction-drift-epistemic';
 
 export type AtlasDesktopApi = AtlasWorkspaceApi &
   AtlasEcosystemApi & {
@@ -80,28 +90,13 @@ export interface WorldDesktopApi {
   ): Promise<ForeshadowFooterReminderDto>;
   getForeshadowGantt(input: ForeshadowGanttIpcInput): Promise<ForeshadowGanttProjectionDto>;
   upsertForeshadowItem(input: UpsertForeshadowIpcInput): Promise<UpsertForeshadowIpcResult>;
-  buildVolumeRetrospective(
-    input: BuildVolumeRetrospectiveIpcInput,
-  ): Promise<VolumeRetrospectiveRecordDto>;
-  getVolumeRetrospective(input: {
-    projectPath: string;
-    projectId?: string;
-    volumeId: string;
-    targetChapterId?: string | null;
-  }): Promise<VolumeRetrospectiveRecordDto | null>;
-  updateVolumeRetrospectiveNotes(input: {
-    projectPath: string;
-    projectId?: string;
-    sessionId?: string;
-    volumeId: string;
-    authorHighlights?: readonly string[];
-    nextVolumeMandates?: readonly string[];
-    ratingScope?: 'general' | 'adult_only';
-    targetChapterId?: string | null;
-    permissionMode?: 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto';
-  }): Promise<VolumeRetrospectiveRecordDto | null>;
   getNextVolumeOpeningContext(
     input: NextVolumeOpeningContextIpcInput,
   ): Promise<NextVolumeOpeningContextDto | null>;
   auditChapterPov(input: AuditChapterPovIpcInput): Promise<AuditChapterPovIpcResult>;
+  listDepictionExposure(input: ListDepictionExposureInput): Promise<ListDepictionExposureResult>;
+  resetDepictionExposure(input: ResetDepictionExposureInput): Promise<ResetDepictionExposureResult>;
+  getDriftLedger(input: GetDriftLedgerInput): Promise<GetDriftLedgerResult>;
+  resetDriftLedger(input: ResetDriftLedgerInput): Promise<ResetDriftLedgerResult>;
+  getEpistemicSummary(input: GetEpistemicSummaryInput): Promise<WorldEpistemicSummaryResult>;
 }

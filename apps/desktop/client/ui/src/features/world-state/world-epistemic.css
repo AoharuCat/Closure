@@ -1,0 +1,149 @@
+.world-epistemic-banner-wrap {
+  flex-shrink: 0;
+  margin: var(--space-xs) var(--space-sm) 0;
+}
+
+.world-epistemic-banner__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.world-epistemic-banner__counts {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.world-epistemic-banner__toggle.world-epistemic-banner__toggle {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.world-epistemic-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+  max-height: min(36vh, 240px);
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.world-epistemic-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.world-epistemic-group__title {
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+
+.world-epistemic-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-container-low);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
+  color: var(--on-surface);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.world-epistemic-item__top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.world-epistemic-item__link.world-epistemic-item__link {
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.world-epistemic-item__path {
+  color: var(--on-surface-variant);
+  font-size: var(--fontSizeBase200);
+  overflow-wrap: anywhere;
+}
+
+.world-epistemic-item__diff {
+  color: var(--on-surface-variant);
+  font-size: var(--fontSizeBase200);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.world-epistemic-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  padding: var(--space-2xs) var(--space-sm) 0;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.world-epistemic-strip__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3xs);
+}
+
+.world-epistemic-tier-badge.world-epistemic-tier-badge {
+  font-size: var(--fontSizeBase100, 11px);
+  min-height: 18px;
+  padding-inline: var(--space-xs);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.world-epistemic-tier-chip.world-epistemic-tier-chip {
+  min-width: 0;
+  height: auto;
+  min-height: 22px;
+  padding: 0 var(--space-xs);
+  gap: var(--space-3xs);
+  font-size: var(--fontSizeBase100, 11px);
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.world-epistemic-tier-chip__count {
+  opacity: 0.78;
+}
+
+.world-epistemic-entries-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  max-height: 180px;
+  overflow-y: auto;
+  padding-bottom: var(--space-2xs);
+}

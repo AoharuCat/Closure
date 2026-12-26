@@ -952,6 +952,19 @@ settingPage:
     empty: "No suggestions available. Try another style or refresh."
     failed: "Could not generate names. Please try again."
     footerHint: "Generated locally; existing names are skipped automatically"
+  gateBadge:
+    activatePrefix: Enable
+    suppressPrefix: Hide
+    linePrefix: Active when
+    compactLabel: "{count} rule(s)"
+    tooltipTitle: Active conditions (read-only, {count} total)
+    op:
+      and: "and"
+      or: "or"
+      not: "not"
+      exists: "exists"
+      contains: "contains"
+      length: "length"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

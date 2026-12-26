@@ -896,6 +896,29 @@ overview:
       ratingScope_adult_only: "仅成人轨"
       enforcementLabel: "处理方式"
       enforcement_hard_on_endorsement: "若正文流露认同或赞赏该雷区则拦截改写，仅作反派台词或铺垫则放行"
+  societyEcology:
+    title: 社会结构与生态
+    subtitle: 设定世界的政体秩序、社会阶层、常见职业与流通货币资源
+    expand: 展开
+    collapse: 收起
+    addBtn: 添加
+    removeBtn: 移除
+    empty: 暂未填写
+    hierarchyBadge: 阶层 {count}
+    professionsBadge: 职业 {count}
+    currenciesBadge: 货币 {count}
+    powerRegimeLabel: 政体与权力秩序
+    powerRegimeHint: 说明核心统治方式，例如宗门割据、中央集权帝国、城邦议会或财阀自治
+    powerRegimePlaceholder: 例如：皇权郡县制 · 地方世家共治
+    hierarchyLabel: 社会阶层
+    hierarchyHint: 按上下秩序逐项添加主要阶层或身份梯队
+    hierarchyPlaceholder: 例如：宗门核心长老、内门弟子、外门杂役
+    professionsLabel: 职业与行当体系
+    professionsHint: 列出支撑世界运转的常见职业、副业或特殊行当
+    professionsPlaceholder: 例如：炼丹师、符文匠、黑市掮客
+    currenciesLabel: 货币与硬通货资源
+    currenciesHint: 填写日常交易货币、稀缺硬通货或战略资源
+    currenciesPlaceholder: 例如：下品灵石、银票、贡献点
 outline:
   characters: "人物小传"
   charactersPlaceholder: "描述主要角色的背景、性格、动机..."
@@ -1098,6 +1121,16 @@ editor:
   unsaved: "未保存的更改"
   closeTab: "关闭 {name}"
   openFiles: "已打开的文件"
+  mdLock:
+    toolbarAriaLabel: 段落锁定工具栏
+    lockSelection: 锁定选区
+    unlockSelection: 解除锁定
+    lockHint: 用锁定标记保护选中段落，避免 AI 改写
+    unlockHint: 移除当前段落的锁定标记
+    lockedCount: 已锁定 {count} 段
+    emptySelectionHint: 请先选中一段要锁定的正文内容
+    lockedToast: 已锁定所选段落，AI 改写时将跳过此处
+    unlockedToast: 已解除当前段落锁定
 
 # ── deepCreative ──
 # MR-6 R2 深度创作（工作台活动视图 + Last Order/Sister 对话；task m6-r2-activity）。

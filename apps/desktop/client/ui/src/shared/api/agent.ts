@@ -478,7 +478,7 @@ export function streamAgentMessage(
     Parameters<
       import('@closure/shared-contracts').ClosureDesktopApi['agent']['streamAgentMessage']
     >[0],
-    'childRoundTarget' | 'childRoundActionId' | 'resumeTurn'
+    'childRoundTarget' | 'childRoundActionId' | 'resumeTurn' | 'postWriteMode'
   >,
 ): Promise<StreamAgentMessageResult> {
   return (getDesktopBridge()?.agent ?? initialApi!.agent).streamAgentMessage({

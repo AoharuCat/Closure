@@ -641,14 +641,11 @@ register('sync_chapter_state', async (ctx) => {
   const summaryParts: string[] = [
     `已完成章节 ${res.chapterId} 的衍生状态同步，并清除该章的过期待同步标记。`,
   ];
-  if (stats) {
+  if (stats)
     summaryParts.push(
       `统计：世界写入 ${stats.worldWrites} 条（补丁 ${stats.worldPatches}）、伏笔动作 ${stats.promiseActions}、弧节拍 ${stats.arcBeats}、时间漂移告警 ${stats.driftWarnings}。`,
     );
-  }
-  if (res.result?.storySyncDraft) {
-    summaryParts.push('同步同时产出了设定反哺草稿，已呈交作者审阅。');
-  }
+  if (res.result?.storySyncDraft) summaryParts.push('同步同时产出了设定反哺草稿，已呈交作者审阅。');
   return {
     title: `sync_chapter_state: ${res.chapterId}`,
     output: summaryParts.join('\n'),
@@ -676,7 +673,8 @@ register('review_existing_chapter', async (ctx) => {
   }
   const episodeId = typeof ctx.params.episodeId === 'string' ? ctx.params.episodeId.trim() : '';
   const rs = ctx.params.revisionScope;
-  const revisionScope = rs === 'whole_chapter_reshape' || rs === 'surgical' ? rs : undefined;
+  const revisionScope =
+    rs === 'whole_chapter_reshape' || rs === 'surgical' || rs === 'local_patch' ? rs : undefined;
   const res = await reviewExistingChapterForProject({
     projectPath: ctx.projectDir,
     sessionId: ctx.sessionId,
@@ -723,9 +721,11 @@ register('screenwriting_blueprint_commit', async (ctx) => {
   const meta = res.metadata;
   const didMutate =
     meta?.ok === true &&
-    (meta.projectSaved === true ||
-      meta.writingRulesUpdated === true ||
-      (Array.isArray(meta.retainedPreferences) && meta.retainedPreferences.length > 0));
+    Boolean(
+      meta.projectSaved ||
+        meta.writingRulesUpdated ||
+        (Array.isArray(meta.retainedPreferences) && meta.retainedPreferences.length > 0),
+    );
   return didMutate ? { ...res, ...effectApplied('screenwriting_blueprint_commit') } : res;
 });
 function normalizeProjectDirForSessionMatch(dir: string): string {

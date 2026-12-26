@@ -377,6 +377,17 @@ writing:
     forbiddenHitBadge: "{term}（{count} 次）"
     compiledPreviewToggle: "規則提示編譯預覽"
     compiledPreviewEmpty: "（目前無編譯輸出）"
+  postWriteMode:
+    label: 本次寫後同步
+    hint: 預設繼承設定頁中的全域偏好；切換後僅對本次寫章執行生效。
+    full5Axis: 完整五軸
+    compactBudgeted: 精簡預算
+    inheritGlobal: 恢復跟隨全域
+    projectLockedFull: "本專案已鎖定完整五軸同步"
+  revisionScope:
+    label: 改稿力道
+    localPatch: 局部微創
+    wholeChapterReshape: 整章重塑
 
 # ── writingReferenceDrawer ──
 writingReferenceDrawer:
@@ -642,6 +653,7 @@ auditRescue:
   scanFailedBanner: "審校掃描未能完成，請檢查目前章節權限或稍後重試。"
   manualInterventionNotice: "目前模型暫時無法使用，或未產出通過字數與紅線門檻的候選改寫。已保留風險定位與原稿快照，請檢查模型設定後重試或手動修改對應段落。"
   projectBannedWordsLabel: "已同步專案禁寫詞 ({count})"
+  revisionScopeReshapeNote: 改稿力道：整章重塑（請在保留核心設定與角色認知邊界的前提下，允許統籌調整行文結構與節奏）。
 
 # ── writingRulesStudio ──
 writingRulesStudio:
@@ -1380,6 +1392,63 @@ lint:
   errorInvalidPatches: "修復修補檔載荷無效，請重新掃描後再試。"
   errorOperation: "操作失敗：{reason}"
   flushFailed: "未儲存正文寫入磁碟失敗，已中止套用修復以防覆寫最新輸入：{reason}"
+  exposure:
+    tabLabel: 描繪曝光與漂移
+    refreshBtn: 重新整理紀錄
+    title: 描繪曝光與冷卻台帳
+    summary: 已索引 {indexed}/{total} 章 · 共 {items} 條 · 冷卻中 {cooled} 條（冷卻視窗 {cooldown} 章）
+    resetAllBtn: 全部重設
+    empty: 暫無描繪曝光紀錄。寫章後會自動追蹤高頻外貌、動作與感官描寫，避免反覆重複。
+    loadFailed: 暫時無法讀取描繪曝光與文筆漂移紀錄，請稍後重試。
+    releasedOneToast: 已釋放「{name}」的冷卻紀錄
+    resetAllToast: 已重設全部描繪曝光冷卻紀錄（共 {count} 條）
+    resetFailedToast: 釋放或重設描繪曝光紀錄失敗，請稍後重試。
+    bridgeUnavailable: 目前環境暫未連接描繪曝光與漂移服務，請在桌面端查看。
+    loading: 正在讀取描繪曝光與近 5 章文筆漂移紀錄…
+    chapterOrdinal: 第 {n} 章
+    sandboxReadonly: 目前為唯讀範例專案，僅可查看描繪曝光與文筆漂移紀錄，無法執行釋放或重設。
+    colEntityFacet: 實體 / 維度
+    colCount: 曝光次數
+    colLastChapter: 最近章節
+    colState: 冷卻狀態
+    colAction: 操作
+    state:
+      cooled: 冷卻中
+      fading: 逐漸淡出
+      fresh: 可再用
+    releaseBtn: 手動釋放
+    facet:
+      visualSignature: "外貌標誌"
+      attireAndDemeanor: "衣著儀態"
+      habitualGesture: "習慣動作"
+      ironicProp: "隨身物件"
+      idleActions: "閒散小動作"
+      cardless_mod: "臨場修飾"
+      indulgence: "偏愛細節"
+      other: "其他描繪"
+  drift:
+    title: 近 5 章文筆漂移帳本
+    scoreLabel: 漂移分：{score}
+    totalChapters: 累計紀錄 {count} 章
+    resetBtn: 重設帳本
+    resetToast: 已重設文筆漂移帳本（清空 {count} 章紀錄）
+    resetFailedToast: 重設文筆漂移帳本失敗，請稍後重試。
+    status:
+      aligned: 與文風基準一致
+      mildDrift: 輕度漂移
+      significantDrift: 明顯漂移
+      noBaseline: 尚未建立文風基準
+    avgClause: 平均分句：{n} 字
+    avgParagraph: 平均段落：{n} 字
+    avgDialogue: 對白佔比：{n}%
+    avgPurple: 堆砌風險：{n}
+    empty: 暫無近 5 章文筆漂移紀錄。完成章節寫入後會自動取樣句長、段長、對白佔比與堆砌風險。
+    colChapter: 章節
+    colClause: 均句長
+    colParagraph: 均段長
+    colDialogue: 對白比
+    colBurstiness: 節奏起伏
+    colPurple: 堆砌風險
 
 # ── authorCalendar ──
 authorCalendar:

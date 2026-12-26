@@ -314,7 +314,7 @@ function mergeChapterIntoWindow(
   return [...filtered, current].slice(-Math.max(1, windowSize));
 }
 
-function computeDriftReportFromWindow(
+export function computeDriftReportFromWindow(
   windowSamples: readonly ChapterStyleDriftSample[],
   baseline: StyleDriftBaseline | null,
   windowSize: number,

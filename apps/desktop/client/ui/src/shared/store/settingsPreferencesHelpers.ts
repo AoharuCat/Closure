@@ -151,3 +151,36 @@ export function applyWallpaper(
     delete document.documentElement.dataset.wallpaperFrost;
   }
 }
+
+export function readInitialBoolDataAttr(
+  readRaw: () => string | null | undefined,
+  datasetKey: 'streamCaret' | 'typingReveal',
+): boolean {
+  let initial = true;
+  try {
+    const raw = readRaw();
+    if (raw === 'false' || raw === '0') initial = false;
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset[datasetKey] = initial ? 'on' : 'off';
+    }
+  } catch {
+    /* Ignore storage access errors */
+  }
+  return initial;
+}
+
+export function writeBoolDataAttr(
+  writeRaw: (val: string) => void,
+  datasetKey: 'streamCaret' | 'typingReveal',
+  value: boolean,
+  effective: boolean = value,
+): void {
+  try {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset[datasetKey] = effective ? 'on' : 'off';
+    }
+    writeRaw(String(value));
+  } catch {
+    /* Ignore storage write errors */
+  }
+}

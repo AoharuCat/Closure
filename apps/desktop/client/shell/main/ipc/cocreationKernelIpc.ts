@@ -5,7 +5,6 @@ import {
   foldPathForDenyOrKey,
   normalizeChapterIdParam,
   type AuditChapterPovIpcInput,
-  type BuildVolumeRetrospectiveIpcInput,
   type ExecuteEntityRenameIpcInput,
   type ExecuteTurnReverseUndoIpcInput,
   type FinalContextSnapshotsClearInput,
@@ -48,14 +47,12 @@ import {
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   auditChapterPovSchema,
-  buildVolumeRetroSchema,
   executeEntityRenameSchema,
   executeTurnReverseUndoSchema,
   finalContextClearSchema,
   finalContextListSchema,
   foreshadowFooterSchema,
   foreshadowGanttSchema,
-  getVolumeRetroSchema,
   listTurnJournalsSchema,
   nextVolumeOpeningSchema,
   previewEntityRenameSchema,
@@ -66,7 +63,6 @@ import {
   styleSampleReviewSchema,
   styleSamplesListSchema,
   undoEntityRenameSchema,
-  updateVolumeRetroNotesSchema,
   upsertForeshadowSchema,
   zeroLlmRecallPreviewSchema,
 } from '@closure/creative-domains/runtime/cocreationKernelIpcSchemas';
@@ -76,8 +72,6 @@ export type CocreationWriteChannel =
   | 'cocreation:style-sample-review'
   | 'cocreation:final-context-snapshots-clear'
   | 'cocreation:foreshadow-upsert'
-  | 'cocreation:volume-retrospective-build'
-  | 'cocreation:volume-retrospective-update-notes'
   | 'cocreation:draw-variants-run'
   | 'cocreation:draw-variants-select'
   | 'cocreation:entity-rename-execute'
@@ -113,8 +107,6 @@ export const COCREATION_WRITE_CHANNEL_POLICIES: Readonly<
   'cocreation:style-diff-record': 'author-direct-gui',
   'cocreation:style-sample-review': 'author-direct-gui',
   'cocreation:foreshadow-upsert': 'author-direct-gui',
-  'cocreation:volume-retrospective-build': 'author-direct-gui',
-  'cocreation:volume-retrospective-update-notes': 'author-direct-gui',
   'cocreation:entity-rename-execute': 'author-direct-gui',
   'cocreation:entity-rename-undo': 'author-direct-gui',
   'cocreation:draw-variants-run': 'author-direct-gui',
@@ -598,32 +590,6 @@ export function registerCocreationKernelIpc(
     'write',
     upsertForeshadowSchema,
     (i, s) => service.upsertForeshadowItem(i, s),
-    (i) => ({
-      targetChapterId: i.targetChapterId,
-      requireAdultTrack: i.ratingScope === 'adult_only',
-    }),
-  );
-  regWrite<BuildVolumeRetrospectiveIpcInput>(
-    'cocreation:volume-retrospective-build',
-    'write',
-    buildVolumeRetroSchema,
-    (i, s) => service.buildVolumeRetrospective(i, s),
-    (i) => ({
-      targetChapterId: i.targetChapterId,
-      requireAdultTrack: i.ratingScope === 'adult_only',
-    }),
-  );
-  regRead<z.infer<typeof getVolumeRetroSchema>>(
-    'cocreation:volume-retrospective-get',
-    getVolumeRetroSchema,
-    (i, s) => service.getVolumeRetrospective(i, s),
-    (i) => ({ targetChapterId: i.targetChapterId }),
-  );
-  regWrite<z.infer<typeof updateVolumeRetroNotesSchema>>(
-    'cocreation:volume-retrospective-update-notes',
-    'write',
-    updateVolumeRetroNotesSchema,
-    (i, s) => service.updateVolumeRetrospectiveNotes(i, s),
     (i) => ({
       targetChapterId: i.targetChapterId,
       requireAdultTrack: i.ratingScope === 'adult_only',

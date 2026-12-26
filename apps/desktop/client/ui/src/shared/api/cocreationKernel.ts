@@ -118,7 +118,6 @@ export const hasWorldContinuityBridge = () =>
     'getForeshadowFooterReminder',
     'getForeshadowGantt',
     'upsertForeshadowItem',
-    'buildVolumeRetrospective',
     'getNextVolumeOpeningContext',
     'auditChapterPov',
   ]);
@@ -132,10 +131,6 @@ export const isCocreationKernelAvailable = () =>
   hasWorldContinuityBridge() &&
   hasDrawModeBridge() &&
   hasSafeRenameAndUndoBridge();
-export const hasVolumeRetrospectiveReadBridge = () =>
-  hasDesktopMethod('world', 'getVolumeRetrospective');
-export const hasVolumeRetrospectiveNotesBridge = () =>
-  hasDesktopMethod('world', 'updateVolumeRetrospectiveNotes');
 
 export interface MacroReviewCostEstimateDto {
   readonly estimatedChunks: number;
@@ -340,13 +335,6 @@ export const readMacroReviewTelemetry = bindWorldMacroMethod<
   ReadMacroReviewTelemetryIpcResult
 >('readMacroReviewTelemetry');
 
-export type GetVolumeRetrospectiveIpcInput = Parameters<
-  ClosureDesktopApi['world']['getVolumeRetrospective']
->[0];
-export type UpdateVolumeRetrospectiveNotesIpcInput = Parameters<
-  ClosureDesktopApi['world']['updateVolumeRetrospectiveNotes']
->[0];
-
 export type DrawVariantMode = 'standard' | 'opening' | 'scenario_pivot' | 'next_beat_cards';
 
 /** Default candidate count per draw mode without importing React panels into shared API adapters. */
@@ -420,9 +408,6 @@ export const clearFinalContextSnapshots = bindKernel('workbench', 'clearFinalCon
 export const getForeshadowFooterReminder = bindKernel('world', 'getForeshadowFooterReminder');
 export const getForeshadowGantt = bindKernel('world', 'getForeshadowGantt');
 export const upsertForeshadowItem = bindKernel('world', 'upsertForeshadowItem');
-export const buildVolumeRetrospective = bindKernel('world', 'buildVolumeRetrospective');
-export const getVolumeRetrospective = bindKernel('world', 'getVolumeRetrospective');
-export const updateVolumeRetrospectiveNotes = bindKernel('world', 'updateVolumeRetrospectiveNotes');
 export const getNextVolumeOpeningContext = bindKernel('world', 'getNextVolumeOpeningContext');
 export const auditChapterPov = bindKernel('world', 'auditChapterPov');
 export const runDrawVariants = bindKernel('agent', 'runDrawVariants') as unknown as (
@@ -464,9 +449,6 @@ export const cocreationKernelApi = {
     getForeshadowFooterReminder,
     getForeshadowGantt,
     upsertForeshadowItem,
-    buildVolumeRetrospective,
-    getVolumeRetrospective,
-    updateVolumeRetrospectiveNotes,
     getNextVolumeOpeningContext,
     auditChapterPov,
     hasMacroReviewBridge,

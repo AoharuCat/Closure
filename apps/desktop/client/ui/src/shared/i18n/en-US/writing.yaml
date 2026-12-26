@@ -388,6 +388,17 @@ writing:
     forbiddenHitBadge: "{term} ({count})"
     compiledPreviewToggle: "Compiled rule prompt preview"
     compiledPreviewEmpty: "(no compiled output)"
+  postWriteMode:
+    label: Post-write sync for this run
+    hint: Follows your global preference by default. Changing it applies only to this chapter run.
+    full5Axis: Full 5-axis
+    compactBudgeted: Compact budget
+    inheritGlobal: Use global default
+    projectLockedFull: "Full 5-axis sync is locked for this project"
+  revisionScope:
+    label: Revision scope
+    localPatch: Targeted patch
+    wholeChapterReshape: Whole-chapter reshape
 
 # ── writingReferenceDrawer ──
 writingReferenceDrawer:
@@ -653,6 +664,7 @@ auditRescue:
   scanFailedBanner: "Audit scan failed. Check chapter permissions or try again shortly."
   manualInterventionNotice: "No compliant rewrite candidate was produced (the model is unavailable or candidates failed word-count/redline guards). Anchor highlights and the uncut snapshot are preserved—check your model settings to retry or edit manually."
   projectBannedWordsLabel: "Synced project forbidden words ({count})"
+  revisionScopeReshapeNote: "Revision scope: Whole-chapter reshape (you may restructure pacing and flow while keeping core lore and what each character knows intact)."
 
 # ── writingRulesStudio ──
 writingRulesStudio:
@@ -1400,6 +1412,63 @@ lint:
   errorInvalidPatches: "Invalid fix patch payload — rescan and retry."
   errorOperation: "Operation failed: {reason}"
   flushFailed: "Failed to save pending editor edits before applying fixes (aborted to protect your draft): {reason}"
+  exposure:
+    tabLabel: Depiction & Drift
+    refreshBtn: Refresh
+    title: Depiction Exposure & Cooldown Log
+    summary: Indexed {indexed}/{total} chapters · {items} items · {cooled} cooling down ({cooldown}-chapter window)
+    resetAllBtn: Reset all
+    empty: No depiction records yet. After drafting chapters, repeated looks, gestures, and sensory details are tracked automatically.
+    loadFailed: Could not load depiction exposure and drift records right now. Please try again later.
+    releasedOneToast: Released cooldown for “{name}”
+    resetAllToast: Reset all depiction cooldown records ({count} total)
+    resetFailedToast: Failed to release or reset depiction records. Please try again.
+    bridgeUnavailable: Depiction exposure and drift tracking aren’t connected here. Open the desktop app to view them.
+    loading: Loading depiction exposure and 5-chapter style drift…
+    chapterOrdinal: Ch. {n}
+    sandboxReadonly: This is a read-only sample project. You can inspect these records, but releasing or resetting is disabled.
+    colEntityFacet: Subject / Aspect
+    colCount: Uses
+    colLastChapter: Last chapter
+    colState: Status
+    colAction: Action
+    state:
+      cooled: Cooling
+      fading: Fading
+      fresh: Ready
+    releaseBtn: Release
+    facet:
+      visualSignature: "Visual signature"
+      attireAndDemeanor: "Attire & demeanor"
+      habitualGesture: "Habitual gesture"
+      ironicProp: "Signature prop"
+      idleActions: "Idle habits"
+      cardless_mod: "Improvised detail"
+      indulgence: "Favorite motif"
+      other: "Other detail"
+  drift:
+    title: 5-Chapter Style Drift Log
+    scoreLabel: "Drift score: {score}"
+    totalChapters: "{count} chapters tracked"
+    resetBtn: Reset log
+    resetToast: Style drift log reset ({count} chapters cleared)
+    resetFailedToast: Failed to reset the style drift log. Please try again.
+    status:
+      aligned: On baseline
+      mildDrift: Mild drift
+      significantDrift: Strong drift
+      noBaseline: No baseline yet
+    avgClause: "Avg clause: {n}"
+    avgParagraph: "Avg paragraph: {n}"
+    avgDialogue: "Dialogue: {n}%"
+    avgPurple: "Ornate risk: {n}"
+    empty: No 5-chapter drift samples yet. Sentence length, paragraph length, dialogue share, and ornate phrasing are sampled after chapters are saved.
+    colChapter: Chapter
+    colClause: Avg clause
+    colParagraph: Avg para
+    colDialogue: Dialogue
+    colBurstiness: Rhythm
+    colPurple: Ornate risk
 
 # ── authorCalendar ──
 authorCalendar:

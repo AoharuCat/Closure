@@ -377,6 +377,17 @@ writing:
     forbiddenHitBadge: "{term} ({count}×)"
     compiledPreviewToggle: "Vorschau der zusammengestellten Regeln"
     compiledPreviewEmpty: "(keine Ausgabe)"
+  postWriteMode:
+    label: Abgleich für diesen Lauf
+    hint: Übernimmt standardmäßig die globale Einstellung. Eine Änderung gilt nur für diesen Lauf.
+    full5Axis: Voll 5-Achsen
+    compactBudgeted: Kompakt
+    inheritGlobal: Global nutzen
+    projectLockedFull: "Voll 5-Achsen-Abgleich ist für dieses Projekt gesperrt"
+  revisionScope:
+    label: Überarbeitungstiefe
+    localPatch: Punktuelle Korrektur
+    wholeChapterReshape: Kapitel neu formen
 
 # ── writingReferenceDrawer ──
 writingReferenceDrawer:
@@ -642,6 +653,7 @@ auditRescue:
   scanFailedBanner: "Prüfscan fehlgeschlagen. Bitte Kapitelrechte prüfen oder erneut versuchen."
   manualInterventionNotice: "Es konnte kein regelkonformer Vorschlag erzeugt werden (Modell nicht verfügbar oder Prüfregeln verfehlt). Markierungen und Original-Snapshot bleiben erhalten – bitte Modell prüfen oder manuell bearbeiten."
   projectBannedWordsLabel: "Synchronisierte Projekt-Sperrwörter ({count})"
+  revisionScopeReshapeNote: "Überarbeitungstiefe: Kapitel neu formen (Aufbau und Rhythmus dürfen ganzheitlich angepasst werden, solange Kernfakten und Figurenwissen gewahrt bleiben)."
 
 # ── writingRulesStudio ──
 writingRulesStudio:
@@ -1380,6 +1392,63 @@ lint:
   errorInvalidPatches: "Ungültige Patch-Nutzlast — erneut prüfen und wiederholen."
   errorOperation: "Vorgang fehlgeschlagen: {reason}"
   flushFailed: "Ungespeicherte Editor-Änderungen konnten vor der Korrektur nicht gesichert werden (abgebrochen): {reason}"
+  exposure:
+    tabLabel: Darstellung & Stilverlauf
+    refreshBtn: Aktualisieren
+    title: Darstellungshäufigkeit & Abkühlung
+    summary: "{indexed}/{total} Kapitel erfasst · {items} Einträge · {cooled} pausiert ({cooldown} Kap.)"
+    resetAllBtn: Alle zurücksetzen
+    empty: Noch keine Einträge. Nach dem Schreiben werden häufige Merkmale, Gesten und Sinneseindrücke automatisch erfasst.
+    loadFailed: Einträge zu Darstellung und Stilverlauf konnten gerade nicht geladen werden. Bitte später erneut versuchen.
+    releasedOneToast: Pause für „{name}“ aufgehoben
+    resetAllToast: Alle Abkühleinträge zurückgesetzt ({count} insgesamt)
+    resetFailedToast: Aufheben oder Zurücksetzen der Einträge fehlgeschlagen. Bitte erneut versuchen.
+    bridgeUnavailable: Dieser Dienst ist in dieser Umgebung nicht verbunden. Bitte in der Desktop-App öffnen.
+    loading: Lade Darstellungshäufigkeit und Stilverlauf der letzten 5 Kapitel…
+    chapterOrdinal: Kap. {n}
+    sandboxReadonly: Dies ist ein schreibgeschütztes Beispielprojekt. Ansehen ist möglich, Aufheben oder Zurücksetzen nicht.
+    colEntityFacet: Figur / Aspekt
+    colCount: Treffer
+    colLastChapter: Letztes Kapitel
+    colState: Status
+    colAction: Aktion
+    state:
+      cooled: Pausiert
+      fading: Abklingend
+      fresh: Bereit
+    releaseBtn: Freigeben
+    facet:
+      visualSignature: "Optisches Merkmal"
+      attireAndDemeanor: "Kleidung & Auftreten"
+      habitualGesture: "Typische Geste"
+      ironicProp: "Begleitgegenstand"
+      idleActions: "Nebenbei-Bewegung"
+      cardless_mod: "Freies Detail"
+      indulgence: "Lieblingsmotiv"
+      other: "Sonstiges Detail"
+  drift:
+    title: Stilverlauf der letzten 5 Kapitel
+    scoreLabel: "Abweichungswert: {score}"
+    totalChapters: "{count} Kapitel erfasst"
+    resetBtn: Verlauf zurücksetzen
+    resetToast: Stilverlauf zurückgesetzt ({count} Kapitel gelöscht)
+    resetFailedToast: Stilverlauf konnte nicht zurückgesetzt werden. Bitte erneut versuchen.
+    status:
+      aligned: Im Stilrahmen
+      mildDrift: Leichte Abweichung
+      significantDrift: Deutliche Abweichung
+      noBaseline: Noch keine Basis
+    avgClause: "Ø Satzglied: {n}"
+    avgParagraph: "Ø Absatz: {n}"
+    avgDialogue: "Dialoganteil: {n}%"
+    avgPurple: "Überladung: {n}"
+    empty: Noch keine Stilproben. Nach dem Speichern werden Satzlänge, Absatzlänge, Dialoganteil und Überladungsrisiko erfasst.
+    colChapter: Kapitel
+    colClause: Ø Satz
+    colParagraph: Ø Absatz
+    colDialogue: Dialog
+    colBurstiness: Rhythmus
+    colPurple: Überladung
 
 # ── authorCalendar ──
 authorCalendar:

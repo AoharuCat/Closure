@@ -4,8 +4,7 @@ export const COCREATION_NON_CRAFT_CHANNELS = list(`
   cocreation:zero-llm-recall-preview cocreation:final-context-snapshots-list
   cocreation:final-context-snapshots-clear cocreation:foreshadow-footer-reminder
   cocreation:foreshadow-gantt cocreation:foreshadow-upsert
-  cocreation:volume-retrospective-build cocreation:volume-retrospective-get
-  cocreation:volume-retrospective-update-notes cocreation:next-volume-opening-context
+  cocreation:next-volume-opening-context
   cocreation:chapter-pov-audit cocreation:draw-variants-run
   cocreation:draw-variants-select cocreation:entity-rename-preview
   cocreation:entity-rename-execute cocreation:entity-rename-undo
@@ -14,8 +13,7 @@ export const COCREATION_NON_CRAFT_CHANNELS = list(`
 
 export const WORLD_EXCLUDED_CHANNELS = list(`
   deepInquiry:adoptSandboxToUndercurrent cocreation:foreshadow-footer-reminder
-  cocreation:foreshadow-gantt cocreation:foreshadow-upsert cocreation:volume-retrospective-build
-  cocreation:volume-retrospective-get cocreation:volume-retrospective-update-notes
+  cocreation:foreshadow-gantt cocreation:foreshadow-upsert
   cocreation:next-volume-opening-context cocreation:chapter-pov-audit
   world:macro-review-list world:macro-review-run-pulse world:macro-review-run-layer2
   world:macro-review-cancel world:macro-review-update-decisions world:macro-review-read-telemetry

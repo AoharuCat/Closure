@@ -890,6 +890,29 @@ overview:
       ratingScope_adult_only: "Solo adultos"
       enforcementLabel: "Aplicación"
       enforcement_hard_on_endorsement: "Bloquear solo si el texto respalda este límite; se permite en diálogos de villanos o planteamiento."
+  societyEcology:
+    title: Sociedad y ecología
+    subtitle: Define el orden político, los estratos sociales, los oficios comunes y las monedas del mundo
+    expand: Expandir
+    collapse: Contraer
+    addBtn: Añadir
+    removeBtn: Quitar
+    empty: Sin rellenar
+    hierarchyBadge: Estratos {count}
+    professionsBadge: Oficios {count}
+    currenciesBadge: Monedas {count}
+    powerRegimeLabel: Régimen y orden de poder
+    powerRegimeHint: "Describe cómo se gobierna este mundo: feudos de sectas, imperio centralizado, consejos urbanos o consorcios"
+    powerRegimePlaceholder: "Ej.: Imperio provincial cogobernado con casas nobles locales"
+    hierarchyLabel: Jerarquía social
+    hierarchyHint: Añade los principales estratos o rangos sociales de arriba abajo
+    hierarchyPlaceholder: "Ej.: Ancianos del consejo, discípulos internos, aprendices externos"
+    professionsLabel: Oficios y profesiones
+    professionsHint: Enumera oficios habituales, tareas secundarias o gremios especiales que sostienen este mundo
+    professionsPlaceholder: "Ej.: Boticario, grabador de runas, intermediario del mercado negro"
+    currenciesLabel: Monedas y recursos clave
+    currenciesHint: Añade monedas cotidianas, divisas escasas o bienes estratégicos
+    currenciesPlaceholder: "Ej.: Piedras espirituales básicas, vales de plata, puntos de mérito"
 outline:
   characters: "Personajes"
   charactersPlaceholder: "Describe trasfondo, carácter y motivaciones clave..."
@@ -1081,6 +1104,16 @@ editor:
   unsaved: "Cambios sin guardar"
   closeTab: "Cerrar {name}"
   openFiles: "Archivos abiertos"
+  mdLock:
+    toolbarAriaLabel: Barra de bloqueo de párrafos
+    lockSelection: Bloquear selección
+    unlockSelection: Desbloquear
+    lockHint: Protege el párrafo seleccionado con una marca para que la IA no lo modifique
+    unlockHint: Quita la marca de bloqueo de este párrafo
+    lockedCount: "{count} bloqueado(s)"
+    emptySelectionHint: Selecciona primero un fragmento de texto para bloquear
+    lockedToast: Párrafo bloqueado; la IA omitirá este fragmento al reescribir
+    unlockedToast: Bloqueo del párrafo eliminado
 
 # ── deepCreative ──
 deepCreative:

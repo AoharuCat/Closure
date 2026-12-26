@@ -377,6 +377,17 @@ writing:
     forbiddenHitBadge: "{term}（{count} 回）"
     compiledPreviewToggle: "ルール指示の生成プレビュー"
     compiledPreviewEmpty: "（出力はありません）"
+  postWriteMode:
+    label: 今回の執筆後同期
+    hint: 既定では設定ページの全体設定を引き継ぎます。切り替えると今回の執筆だけに適用されます。
+    full5Axis: フル5軸
+    compactBudgeted: 軽量節約
+    inheritGlobal: 全体設定に戻す
+    projectLockedFull: "この作品ではフル5軸同期に固定されています"
+  revisionScope:
+    label: 改稿の度合い
+    localPatch: 部分修正
+    wholeChapterReshape: 章全体の再構成
 
 # ── writingReferenceDrawer ──
 writingReferenceDrawer:
@@ -642,6 +653,7 @@ auditRescue:
   scanFailedBanner: "検収スキャンを完了できませんでした。章の権限を確認して再試行してください。"
   manualInterventionNotice: "モデルが利用できないか、文字数・規制ガードを満たす書き換え候補を生成できませんでした。該当箇所と原稿スナップショットは保持されています。モデル設定を確認して再試行するか、手動で修正してください。"
   projectBannedWordsLabel: "同期済みの作品禁止語 ({count})"
+  revisionScopeReshapeNote: 改稿の度合い：章全体の再構成（中核設定と人物の認識範囲を保ったまま、構成とテンポを全体から調整してかまいません）。
 
 # ── writingRulesStudio ──
 writingRulesStudio:
@@ -1380,6 +1392,63 @@ lint:
   errorInvalidPatches: "修正パッチのデータが無効です。再スキャンしてお試しください。"
   errorOperation: "操作に失敗しました：{reason}"
   flushFailed: "未保存の本文をディスクへ書き込めなかったため、最新の入力を保護するため修正の適用を中止しました：{reason}"
+  exposure:
+    tabLabel: 描写頻度と文体変化
+    refreshBtn: 更新
+    title: 描写頻度とクールダウン記録
+    summary: "{indexed}/{total} 章を索引済み・全 {items} 件・冷却中 {cooled} 件（間隔 {cooldown} 章）"
+    resetAllBtn: すべてリセット
+    empty: 描写頻度の記録はまだありません。執筆すると外見・所作・五感表現の偏りを自動で追跡します。
+    loadFailed: 描写頻度と文体変化の記録を読み込めませんでした。しばらくしてからもう一度お試しください。
+    releasedOneToast: 「{name}」の冷却記録を解除しました
+    resetAllToast: すべての描写クールダウン記録をリセットしました（全 {count} 件）
+    resetFailedToast: 描写記録の解除またはリセットに失敗しました。もう一度お試しください。
+    bridgeUnavailable: この環境では描写頻度・文体変化サービスに接続できません。デスクトップ版で確認してください。
+    loading: 描写頻度と直近5章の文体変化を読み込み中…
+    chapterOrdinal: 第 {n} 章
+    sandboxReadonly: これは読み取り専用のサンプル作品です。閲覧のみ可能で、解除やリセットはできません。
+    colEntityFacet: 対象 / 要素
+    colCount: 回数
+    colLastChapter: 直近の章
+    colState: 状態
+    colAction: 操作
+    state:
+      cooled: 冷却中
+      fading: 薄れかけ
+      fresh: 使用可
+    releaseBtn: 解除
+    facet:
+      visualSignature: "外見の印象"
+      attireAndDemeanor: "服装と佇まい"
+      habitualGesture: "癖のある仕草"
+      ironicProp: "持ち物"
+      idleActions: "何気ない動き"
+      cardless_mod: "即興の描写"
+      indulgence: "お気に入りの細部"
+      other: "その他の描写"
+  drift:
+    title: 直近5章の文体変化記録
+    scoreLabel: 変化度：{score}
+    totalChapters: 累計 {count} 章
+    resetBtn: 記録をリセット
+    resetToast: 文体変化の記録をリセットしました（{count} 章分を消去）
+    resetFailedToast: 文体変化の記録をリセットできませんでした。もう一度お試しください。
+    status:
+      aligned: 基準通り
+      mildDrift: 軽微な変化
+      significantDrift: 大きな変化
+      noBaseline: 基準未設定
+    avgClause: 平均句長：{n} 字
+    avgParagraph: 平均段落：{n} 字
+    avgDialogue: 会話比率：{n}%
+    avgPurple: 過剰装飾：{n}
+    empty: 直近5章の文体変化記録はまだありません。章を保存すると文長・段落長・会話比率・過剰装飾を自動で記録します。
+    colChapter: 章
+    colClause: 平均句長
+    colParagraph: 平均段落
+    colDialogue: 会話率
+    colBurstiness: 緩急
+    colPurple: 過剰装飾
 
 # ── authorCalendar ──
 authorCalendar:

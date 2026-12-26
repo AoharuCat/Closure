@@ -890,6 +890,29 @@ overview:
       ratingScope_adult_only: "Только 18+"
       enforcementLabel: "Обработка"
       enforcement_hard_on_endorsement: "Блокировать только если текст одобряет это ограничение; в репликах антагонистов или завязке допустимо."
+  societyEcology:
+    title: Общество и уклад
+    subtitle: Задайте устройство власти, социальные слои, распространённые занятия и валюты мира
+    expand: Развернуть
+    collapse: Свернуть
+    addBtn: Добавить
+    removeBtn: Удалить
+    empty: Пока не заполнено
+    hierarchyBadge: "Слои: {count}"
+    professionsBadge: "Занятия: {count}"
+    currenciesBadge: "Валюты: {count}"
+    powerRegimeLabel: Власть и устройство правления
+    powerRegimeHint: "Опишите устройство власти: владения кланов, централизованная империя, совет городов или власть синдикатов"
+    powerRegimePlaceholder: "Напр.: имперские провинции под совместным управлением со знатью"
+    hierarchyLabel: Социальная иерархия
+    hierarchyHint: Добавьте основные сословия или статусные ступени сверху вниз
+    hierarchyPlaceholder: "Напр.: старейшины совета, внутренние ученики, внешние служки"
+    professionsLabel: Профессии и ремёсла
+    professionsHint: Перечислите привычные занятия, подработки и особые ремёсла этого мира
+    professionsPlaceholder: "Напр.: алхимик, резчик рун, посредник чёрного рынка"
+    currenciesLabel: Валюты и ценные ресурсы
+    currenciesHint: Укажите повседневные деньги, редкие средства обмена или стратегические ресурсы
+    currenciesPlaceholder: "Напр.: малые камни духа, серебряные расписки, очки заслуг"
 outline:
   characters: "Заметки о героях"
   charactersPlaceholder: "Опишите предысторию, характер и мотивацию главных героев..."
@@ -1081,6 +1104,16 @@ editor:
   unsaved: "Несохранённые изменения"
   closeTab: "Закрыть {name}"
   openFiles: "Открытые файлы"
+  mdLock:
+    toolbarAriaLabel: Панель блокировки фрагментов
+    lockSelection: Заблокировать выделение
+    unlockSelection: Снять блокировку
+    lockHint: Защищает выделенный фрагмент от правок ИИ
+    unlockHint: Убирает отметку блокировки с этого фрагмента
+    lockedCount: "Заблокировано: {count}"
+    emptySelectionHint: Сначала выделите фрагмент текста для блокировки
+    lockedToast: Фрагмент заблокирован; ИИ пропустит его при правках
+    unlockedToast: Блокировка фрагмента снята
 
 # ── deepCreative ──
 deepCreative:

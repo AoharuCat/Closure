@@ -902,6 +902,19 @@ settingPage:
     empty: "Nenhuma sugestão disponível. Troque o estilo ou tente novamente."
     failed: "Falha ao gerar nomes. Tente novamente mais tarde."
     footerHint: "Gerado localmente; nomes já existentes são evitados automaticamente"
+  gateBadge:
+    activatePrefix: Ativar
+    suppressPrefix: Ocultar
+    linePrefix: Ativo quando
+    compactLabel: "{count} regra(s)"
+    tooltipTitle: Condições ativas (somente leitura, {count} no total)
+    op:
+      and: "e"
+      or: "ou"
+      not: "não"
+      exists: "existe"
+      contains: "contém"
+      length: "tamanho"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

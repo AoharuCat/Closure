@@ -1038,6 +1038,12 @@ settings:
     modelsCount: "{count} models found"
     latencyMs: "{ms} ms"
     prefillAction: Prefill provider
+  postWriteMode:
+    groupTitle: Post-write sync
+    label: Default post-write sync mode
+    hint: Choose how thoroughly drafts archive and update story records after each chapter. You can still override this for a single run.
+    full5Axis: Full 5-axis sync (14 steps)
+    compactBudgeted: Compact budget mode (2 steps, saves quota & time)
 welcome:
   brand: "Closure"
 update:

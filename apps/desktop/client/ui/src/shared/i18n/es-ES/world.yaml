@@ -408,6 +408,26 @@ worldState:
   deepInquiryGap: Indagar vacíos causales
   deepInquirySlicePrompt: "Céntrate en el momento «{anchor}» y analiza la cadena causal anterior y posterior, los cambios en la información y los cabos sueltos."
   deepInquirySubjectPrompt: "Centrándote en el sujeto «{name}» (tipo: {category}), investiga rupturas causales, vacíos de motivación y repercusiones aguas arriba y abajo a lo largo de los hitos."
+  epistemic:
+    tier:
+      actor: Vivencia propia
+      witness: Presenciado
+      inferred: Inferido
+      hearsay: Rumor
+      rumorFalse: Rumor falso
+    tierTooltip: "Fuente del conocimiento: {tier}"
+    defaultTierNote: Sin nivel marcado; agrupado por ahora en el nivel predeterminado
+    conflictCountNote: Hay {count} rumor(es) en conflicto
+    bannerTitle: Conflictos de rumores {conflicts} · Creencias obsoletas {outdated}
+    collapse: Contraer
+    expandDetails: Ver detalles
+    conflictGroupTitle: Conflictos de rumores ({count})
+    outdatedGroupTitle: Creencias obsoletas ({count})
+    knownTruthPrefix: "Verdad conocida: "
+    rumorClaimPrefix: "Lo que dice el rumor: "
+    staleBeliefPrefix: "Creencia anterior del personaje: "
+    currentWorldPrefix: "Hecho actual: "
+    stripAria: Filtrar por nivel de conocimiento
 
 # ── characterGraph ──
 characterGraph:

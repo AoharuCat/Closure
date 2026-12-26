@@ -24,6 +24,7 @@ import { WorldPatchValue } from './worldPatchValue';
 import type { WorldSceneChapterTarget } from './worldSceneJump';
 import { axisLabel, humanizeWorldPath, worldOpLabel, type Translate } from './worldLabels';
 import { AlertBanner } from '../../shared/components/feedback';
+import { EpistemicTierBadge, type EpistemicBadgeInfo } from './WorldEpistemicOverlay';
 
 /**
  * 窗口化行高模型估计（px）——保守偏大吸收换行方差，配合 overscan 兜住可见区。**改行高 /
@@ -58,11 +59,13 @@ export type JumpSceneHandler = (target: SceneJumpTarget) => void;
 /** 变更值渲染所需的上下文（三视图共用，一次组装向下传）。 */
 export type WorldValueContext = {
   t: Translate;
+  tOr?: (key: string, fallback: string, vars?: Record<string, string | number>) => string;
   layerLabel: (key: string) => string;
   resolveSubjectName: (subjectId: string) => string | undefined;
   onSubjectClick: (subjectId: string) => void;
   resolveSceneChapter: ResolveSceneChapter;
   onJumpScene: JumpSceneHandler;
+  resolveEpistemicTier?: (patch: WorldPatch) => EpistemicBadgeInfo | null;
 };
 
 /** 轴点组（至多三枚；轴身份不只靠颜色——每点带轴名提示，旁边有文字承载语义）。 */
@@ -157,6 +160,14 @@ export function WorldPatchRow({
     displayOrigin ?? (patch.source === 'amendment' ? 'amendment' : 'derived');
   const jumpTarget =
     patch.evidenceSceneId !== undefined ? ctx.resolveSceneChapter(patch.evidenceSceneId) : null;
+  const epistemicBadge =
+    patch.axis === 'cognitive' ? (ctx.resolveEpistemicTier?.(patch) ?? null) : null;
+  const fallbackTOr = (key: string, fallback: string, vars?: Record<string, string | number>) => {
+    const val = t(key, vars);
+    return val === key
+      ? fallback.replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? `{${k}}`))
+      : val;
+  };
   const pathText = humanizeWorldPath(patch.path, t, ctx.resolveSubjectName);
   const opText = worldOpLabel(patch.op, patch.value, t);
   return (
@@ -192,6 +203,14 @@ export function WorldPatchRow({
                 <span className="world-origin-badge world-origin-badge--amendment">
                   {t('worldState.origins.amendment')}
                 </span>
+              )}
+              {epistemicBadge && (
+                <EpistemicTierBadge
+                  tier={epistemicBadge.acquisitionTier}
+                  isDefaultTier={epistemicBadge.isDefaultTier}
+                  conflictRumorCount={epistemicBadge.conflictRumorCount}
+                  tOr={ctx.tOr ?? fallbackTOr}
+                />
               )}
               {issue && (
                 <Tooltip label={issue.message}>
@@ -251,16 +270,22 @@ export function WorldErrorStrip({
   t: Translate;
 }) {
   return (
-    <AlertBanner intent="error" className="world-error-strip" extraActions={<Button
+    <AlertBanner
+      intent="error"
+      className="world-error-strip"
+      extraActions={
+        <Button
           size="small"
           appearance="subtle"
           icon={<FluentIcon name="refresh" />}
           onClick={onRetry}
         >
           {t('worldState.retry')}
-        </Button>}>
-{error}
-</AlertBanner>
+        </Button>
+      }
+    >
+      {error}
+    </AlertBanner>
   );
 }
 

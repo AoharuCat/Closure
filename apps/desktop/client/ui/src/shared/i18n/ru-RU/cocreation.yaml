@@ -550,3 +550,6 @@ cocreation:
       jumped: Переход к главе {order}
       notesSaved: Заметки сохранены
       highlightPromoted: Фрагмент добавлен в примеры
+    exposureStrip:
+      summary: "На паузе: {cooled} · предупреждений о сдвиге: {warnings}"
+      openBtn: Открыть панель проверки

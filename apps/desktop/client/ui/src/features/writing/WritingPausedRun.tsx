@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../shared/components/fluent';
+import { RevisionScopeToggle } from './RevisionScopeToggle';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { PanelBody, PanelError, PanelHeader, PanelShell } from '../../shared/components/panel';
 import { useAppStore } from '../../shared/store/appStore';
@@ -7,6 +8,7 @@ import {
   metadataFromPausedSummary,
   useChapterReviewStore,
 } from '../../shared/store/chapterReviewStore';
+import type { RevisionScopeChoice } from '../../shared/store/chapterReviewTypes';
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { openManuscriptInspection, type ManuscriptInspectionFailure } from './manuscriptInspection';
@@ -16,26 +18,15 @@ import {
   currentChapterReviewSchema,
   currentChapterReviewUnavailableSchema,
 } from '@closure/shared-contracts';
-import { fetchAgentSession } from '../../shared/api/agent';
 import {
   extractPlanEscalateFromSummary,
   projectEscalateFindingItems,
 } from '../../shared/store/chainTimeline';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { EscalateAdjudicationCard } from './EscalateAdjudicationCard';
+import { extractBriefSummaryText, readPausedRunCheckpoint as readCheckpoint } from './reviewPhase';
 import './writingWave4Sync.css';
 import { InlineNotice } from '../../shared/components/feedback';
-
-// Both mounted entry surfaces share only the in-flight readonly checkpoint read.
-const checkpointReads = new WeakMap<ChainRunState, ReturnType<typeof fetchAgentSession>>();
-function readCheckpoint(projectPath: string, sessionId: string, run: ChainRunState) {
-  let read = checkpointReads.get(run);
-  if (!read) {
-    read = fetchAgentSession(sessionId, projectPath).finally(() => checkpointReads.delete(run));
-    checkpointReads.set(run, read);
-  }
-  return read;
-}
 
 /** Both writing entry surfaces consume the same paused run and the existing resume action. */
 export function WritingPausedRun({
@@ -70,8 +61,12 @@ export function WritingPausedRun({
   const intentCompileError = useChapterReviewStore(
     (state) => state.intentCompileErrorBySession?.[sessionId],
   );
+  const revisionScope: RevisionScopeChoice = useChapterReviewStore(
+    (state) => state.revisionScopeBySession?.[sessionId] ?? 'local_patch',
+  );
+  const setRevisionScope = useChapterReviewStore((state) => state.setRevisionScope);
   const locale = useAppStore((state) => state.resolvedLocale);
-  const { t } = useI18n(locale);
+  const { t, tOr } = useI18n(locale);
   const [failure, setFailure] = useState<{
     run: ChainRunState;
     reason: ManuscriptInspectionFailure;
@@ -224,24 +219,7 @@ export function WritingPausedRun({
   const available = paused && checkpointStatus === 'available';
   const sessionAborted = paused && checkpointStatus === 'aborted';
   const isBriefStage = available && !incomplete && meta?.stage === 'brief';
-  const briefSummaryText = (() => {
-    if (
-      !isBriefStage ||
-      !meta?.briefContent ||
-      typeof meta.briefContent !== 'object' ||
-      Array.isArray(meta.briefContent)
-    ) {
-      return null;
-    }
-    const brief = meta.briefContent as Record<string, unknown>;
-    const parts: string[] = [];
-    if (typeof brief.chapterTitle === 'string' && brief.chapterTitle.trim())
-      parts.push(brief.chapterTitle.trim());
-    if (typeof brief.goal === 'string' && brief.goal.trim()) parts.push(brief.goal.trim());
-    else if (typeof brief.summary === 'string' && brief.summary.trim())
-      parts.push(brief.summary.trim());
-    return parts.length > 0 ? parts.join(' — ') : null;
-  })();
+  const briefSummaryText = isBriefStage ? extractBriefSummaryText(meta?.briefContent) : null;
   const partialText = incomplete ? extractChainDraftView(incomplete.rawContent).text : undefined;
   const current = () => {
     const state = useAppStore.getState();
@@ -293,7 +271,9 @@ export function WritingPausedRun({
   const redoBriefPlan = async () => {
     if (!current() || !isBriefStage) return;
     setRetainedResume(undefined);
-    await useChapterReviewStore.getState().reviewRedo(briefFeedback.trim() || undefined, sessionId);
+    await useChapterReviewStore
+      .getState()
+      .reviewRedo(briefFeedback.trim() || undefined, sessionId, undefined, revisionScope);
     if (current()) setRetainedResume(meta);
   };
   const canSelectCompileIntent = Boolean(
@@ -421,6 +401,15 @@ export function WritingPausedRun({
                 {t('agent.clearSelection')}
               </Button>
             </div>
+            <RevisionScopeToggle
+              value={revisionScope}
+              onChange={(next) => setRevisionScope(sessionId, next)}
+              disabled={intentCompiling || resuming}
+              label={tOr('writing.revisionScope.label', '改稿力度')}
+              localLabel={tOr('writing.revisionScope.localPatch', '局部微创')}
+              reshapeLabel={tOr('writing.revisionScope.wholeChapterReshape', '整章重塑')}
+              testIdPrefix="writing-paused"
+            />
             <blockquote className="writing-paused-selection-quote">
               {reviewSelection.text}
             </blockquote>
@@ -486,7 +475,9 @@ export function WritingPausedRun({
                 data-testid="writing-paused-confirm-redo-btn"
                 disabled={resuming}
                 onClick={() => {
-                  void useChapterReviewStore.getState().confirmRedoWithIntent(sessionId);
+                  void useChapterReviewStore
+                    .getState()
+                    .confirmRedoWithIntent(sessionId, undefined, revisionScope);
                 }}
               >
                 {t('agent.intentConfirmRedo')}

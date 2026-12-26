@@ -1002,6 +1002,12 @@ settings:
     modelsCount: 모델 {count}개 발견
     latencyMs: "{ms} ms"
     prefillAction: 공급자 자동 입력
+  postWriteMode:
+    groupTitle: 작성 후 동기화
+    label: 기본 작성 후 동기화 모드
+    hint: 각 장 확정 후 기록 정리와 상태 갱신 깊이를 정합니다. 개별 집필 실행 화면에서 일시적으로 바꿀 수 있습니다.
+    full5Axis: 전체 5축 동기화 (14단계)
+    compactBudgeted: 간편 절약 모드 (2단계, 비용·시간 절감)
 welcome:
   brand: "Closure"
 update:

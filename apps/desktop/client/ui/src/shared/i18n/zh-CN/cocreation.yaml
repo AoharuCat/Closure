@@ -550,3 +550,6 @@ cocreation:
       jumped: 已跳转到第 {order} 章
       notesSaved: 备注已保存
       highlightPromoted: 已将高光原段收入范例库
+    exposureStrip:
+      summary: 描绘曝光冷却中 {cooled} 项 · 漂移预警 {warnings} 项
+      openBtn: 前往审校面板查看/释放

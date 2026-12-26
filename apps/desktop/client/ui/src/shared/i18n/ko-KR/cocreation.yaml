@@ -550,3 +550,6 @@ cocreation:
       jumped: "{order}장으로 이동했습니다"
       notesSaved: 메모를 저장했습니다
       highlightPromoted: 하이라이트를 예시 라이브러리에 저장했습니다
+    exposureStrip:
+      summary: 묘사 휴식 중 {cooled}건 · 문체 변화 알림 {warnings}건
+      openBtn: 검토 패널에서 보기/해제

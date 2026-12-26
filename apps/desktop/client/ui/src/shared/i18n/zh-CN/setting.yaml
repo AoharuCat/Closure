@@ -165,7 +165,11 @@ settingPage:
     unsetMode: "未指定学派 · 通用模式"
     aiDeepDiveBtn: "请 AI 帮我把人物写立体"
     aiDeepDiveTooltip: "在主助手对话中预填本角色的深挖提示词，由你确认后发送"
-    aiDeepDivePrompt: "请作为角色设计搭档，围绕角色「{name}」与当前生效风格「{school}」，从动机、弱点、习惯和关键冲突几个方面帮我把人物写立体。\n已填维度：{filledSummary}\n待补维度：{missingSummary}"
+    aiDeepDivePrompt: "请作为角色设计搭档，围绕角色「{name}」与当前生效风格「{school}」，从动机、弱点、习惯和关键冲突几个方面帮我把人物写立体。
+
+      已填维度：{filledSummary}
+
+      待补维度：{missingSummary}"
     followBookSchoolOption: "跟随全书学派"
     arcTypeUnsetOption: "未指定弧光"
     moreFieldsToggle: "展开其余塑造字段 ({filled}/{total})"
@@ -946,6 +950,19 @@ settingPage:
     empty: "暂未生成可用候选，请切换风貌或再试一次"
     failed: "生成失败，请稍后重试"
     footerHint: "本地生成，已自动避开现有设定重名"
+  gateBadge:
+    activatePrefix: 启用
+    suppressPrefix: 屏蔽
+    linePrefix: 生效条件
+    compactLabel: "{count}条条件"
+    tooltipTitle: 生效条件（只读，共 {count} 条）
+    op:
+      and: "且"
+      or: "或"
+      not: "非"
+      exists: "存在"
+      contains: "包含"
+      length: "长度"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

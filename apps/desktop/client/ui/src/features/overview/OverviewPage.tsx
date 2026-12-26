@@ -52,6 +52,7 @@ import { CreativePhilosophySection } from './CreativePhilosophySection';
 import { ContentModeSwitchConfirmDialog } from './ContentModeSwitchConfirmDialog';
 import { GenreCascadeBar } from './GenreCascadeBar';
 import { GenreContractSection } from './GenreContractSection';
+import { SocietyEcologySection } from './SocietyEcologySection';
 import {
   MapTransitionPrecursorsBar,
   type OverviewLocationCardLite,
@@ -83,6 +84,7 @@ import {
   type NarrativePerspective,
   type PovMode,
   type ProtagonistFocus,
+  type WorldSocietyAndEcology,
   type outlineV2Schema,
   type worldSettingSchema,
   type assetCardSchema,
@@ -125,52 +127,8 @@ const SCALE_BADGE_KEYS: Record<BookDistributionProfile, string> = {
   adult_native_r18: 'overviewSetup.scaleBadgeR18',
 };
 
-export function allocateVolumeChapters(
-  count: number,
-  totalTarget: number,
-  mode: 'even' | 'ascending' | 'three_act',
-): number[] {
-  if (count <= 0) return [];
-  const target = totalTarget > 0 ? Math.round(totalTarget) : Math.max(count * 30, 90);
-  if (count === 1) return [target];
-
-  if (mode === 'even') {
-    const base = Math.floor(target / count);
-    const remainder = target - base * count;
-    return Array.from({ length: count }, (_, i) => base + (i < remainder ? 1 : 0));
-  }
-
-  if (mode === 'ascending') {
-    const weights = Array.from({ length: count }, (_, i) => i + 2);
-    const weightSum = weights.reduce((s, w) => s + w, 0);
-    const raw = weights.map((w) => Math.max(1, Math.floor((target * w) / weightSum)));
-    let diff = target - raw.reduce((s, v) => s + v, 0);
-    let idx = count - 1;
-    while (diff > 0) {
-      raw[idx] += 1;
-      diff -= 1;
-      idx = idx > 0 ? idx - 1 : count - 1;
-    }
-    return raw;
-  }
-
-  // three_act
-  if (count === 2) {
-    const first = Math.max(1, Math.round(target * 0.35));
-    return [first, Math.max(1, target - first)];
-  }
-  if (count === 3) {
-    const act1 = Math.max(1, Math.round(target * 0.2));
-    const act3 = Math.max(1, Math.round(target * 0.25));
-    const act2 = Math.max(1, target - act1 - act3);
-    return [act1, act2, act3];
-  }
-  const opening = Math.max(1, Math.round(target * 0.18));
-  const finale = Math.max(1, Math.round(target * 0.22));
-  const middleTotal = Math.max(count - 2, target - opening - finale);
-  const middleSplits = allocateVolumeChapters(count - 2, middleTotal, 'even');
-  return [opening, ...middleSplits, finale];
-}
+import { allocateVolumeChapters } from './overviewVolumeHelpers';
+export { allocateVolumeChapters };
 
 // 轴标签走 i18n（UI 可见文案纪律）；值本身是内容术语不 i18n（mirror FormChipsControl
 // 的 VocabSuggestion 词表快选先例——值直显、只有框架文案进 locale）。
@@ -1133,6 +1091,16 @@ export function OverviewPage() {
       world_constitution: next,
     });
   };
+  const updateSocietyEcology = (next: WorldSocietyAndEcology) => {
+    if (isSandboxShowcase) {
+      notifySandboxReadonly(resolvedLocale);
+      return;
+    }
+    updateField('world_setting', {
+      ...worldSetting,
+      society_and_ecology: next,
+    });
+  };
   const updateCommitments = (next: Array<{ type: string; content: string }>) => {
     if (isSandboxShowcase) {
       notifySandboxReadonly(resolvedLocale);
@@ -2032,6 +2000,15 @@ export function OverviewPage() {
           resolvedLocale={resolvedLocale}
           onUpdateWorldConstitution={updateWorldConstitution}
           onUpdateCommitments={updateCommitments}
+        />
+
+        {/* ── 世界社会结构与生态折叠卡（world_setting.society_and_ecology）── */}
+        <SocietyEcologySection
+          societyEcology={worldSetting?.society_and_ecology}
+          projectPath={projectPath}
+          isReadOnly={isSandboxShowcase}
+          resolvedLocale={resolvedLocale}
+          onUpdateSocietyEcology={updateSocietyEcology}
         />
 
         {/* ── Wave 3A：六大网文防写崩护栏面板（按频道与项目尺度自适应显隐）── */}

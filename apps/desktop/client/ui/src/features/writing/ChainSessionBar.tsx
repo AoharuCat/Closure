@@ -1,10 +1,94 @@
 import { useShallow } from 'zustand/react/shallow';
+import {
+  POST_WRITE_MODES,
+  extractProjectPostWriteDepth,
+  type PostWriteModePreference,
+} from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
 import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { getSessionProject } from '../../shared/store/agentEvents';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { StatusIndicator } from '../../shared/components/feedback';
+import { Badge, Button, ToggleButton, Tooltip } from '../../shared/components/fluent';
 import { projectChainChips } from './chainTimelineView';
+
+export function PostWriteModeOverrideStrip() {
+  const defaultPostWriteMode = useAppStore((s) => s.defaultPostWriteMode ?? 'full_5axis');
+  const creativePreferences = useAppStore((s) => s.creativeFields.creative_preferences);
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const overrideMode = useChapterReviewStore((s) => s.postWriteModeOverride);
+  const setOverrideMode = useChapterReviewStore((s) => s.setPostWriteModeOverride);
+  const { tOr } = useI18n(resolvedLocale);
+
+  const isProjectLockedFull = extractProjectPostWriteDepth(creativePreferences) === 'full';
+  const effectiveMode: PostWriteModePreference = isProjectLockedFull
+    ? 'full_5axis'
+    : (overrideMode ?? defaultPostWriteMode);
+  const isOverridden =
+    !isProjectLockedFull && overrideMode !== null && overrideMode !== defaultPostWriteMode;
+  const lockedLabel = tOr('writing.postWriteMode.projectLockedFull', '本项目已锁定完整五轴同步');
+
+  return (
+    <div
+      className="writing-postwrite-bar"
+      role="group"
+      aria-label={tOr('writing.postWriteMode.label', '本次写后同步')}
+      data-testid="writing-post-write-mode-strip"
+      data-locked-full={isProjectLockedFull ? 'true' : undefined}
+    >
+      <Tooltip
+        label={
+          isProjectLockedFull
+            ? lockedLabel
+            : tOr(
+                'writing.postWriteMode.hint',
+                '默认继承设置页中的全局偏好；切换后仅对本次写章运行生效。',
+              )
+        }
+      >
+        <span className="writing-scope-toggle-label">
+          {tOr('writing.postWriteMode.label', '本次写后同步')}
+        </span>
+      </Tooltip>
+      {POST_WRITE_MODES.map((mode) => (
+        <ToggleButton
+          key={mode}
+          size="small"
+          data-testid={`writing-post-write-mode-${mode}`}
+          checked={effectiveMode === mode}
+          disabled={isProjectLockedFull}
+          onClick={() => {
+            if (isProjectLockedFull) return;
+            setOverrideMode(mode === defaultPostWriteMode ? null : mode);
+          }}
+        >
+          {mode === 'full_5axis'
+            ? tOr('writing.postWriteMode.full5Axis', '完整五轴')
+            : tOr('writing.postWriteMode.compactBudgeted', '精简预算')}
+        </ToggleButton>
+      ))}
+      {isProjectLockedFull ? (
+        <Badge
+          size="small"
+          appearance="tint"
+          color="informative"
+          data-testid="writing-post-write-mode-locked"
+        >
+          {lockedLabel}
+        </Badge>
+      ) : isOverridden ? (
+        <Button
+          size="small"
+          appearance="subtle"
+          data-testid="writing-post-write-mode-reset"
+          onClick={() => setOverrideMode(null)}
+        >
+          {tOr('writing.postWriteMode.inheritGlobal', '恢复跟随全局')}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * 09-13 子3 W6（design §1.2/§6.1）：多会话条——本项目全部链 chip 观察器。
@@ -101,6 +185,7 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
           );
         })}
       </div>
+      <PostWriteModeOverrideStrip />
     </div>
   );
 }

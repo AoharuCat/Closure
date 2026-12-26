@@ -387,6 +387,17 @@ writing:
     forbiddenHitBadge: "{term}（{count} 次）"
     compiledPreviewToggle: "规则提示编译预览"
     compiledPreviewEmpty: "（当前无编译输出）"
+  postWriteMode:
+    label: 本次写后同步
+    hint: 默认继承设置页中的全局偏好；切换后仅对本次写章运行生效。
+    full5Axis: 完整五轴
+    compactBudgeted: 精简预算
+    inheritGlobal: 恢复跟随全局
+    projectLockedFull: "本项目已锁定完整五轴同步"
+  revisionScope:
+    label: 改稿力度
+    localPatch: 局部微创
+    wholeChapterReshape: 整章重塑
 
 # ── writingReferenceDrawer ──
 writingReferenceDrawer:
@@ -652,6 +663,7 @@ auditRescue:
   scanFailedBanner: "审校扫描未能完成，请检查当前章节权限或稍后重试。"
   manualInterventionNotice: "当前模型暂不可用或未生成通过字数与红线门禁的候选改写，已保留风险定位与原稿快照，请检查模型配置后重试或手动修改对应段落。"
   projectBannedWordsLabel: "已同步项目禁写词 ({count})"
+  revisionScopeReshapeNote: 改稿力度：整章重塑（请在保留核心设定与角色认知边界的前提下，允许统筹调整行文结构与节奏）。
 
 # ── writingRulesStudio ──
 writingRulesStudio:
@@ -1399,6 +1411,63 @@ lint:
   errorInvalidPatches: "修复补丁载荷无效，请重新扫描后再试。"
   errorOperation: "操作失败：{reason}"
   flushFailed: "未保存正文写入失败，已中止应用修复以防覆盖最新输入：{reason}"
+  exposure:
+    tabLabel: 描绘曝光与漂移
+    refreshBtn: 刷新记录
+    title: 描绘曝光与冷却台账
+    summary: 已索引 {indexed}/{total} 章 · 共 {items} 条 · 冷却中 {cooled} 条（冷却窗口 {cooldown} 章）
+    resetAllBtn: 全部重置
+    empty: 暂无描绘曝光记录。写章后会自动追踪高频外貌、动作与感官描写，避免反复重复。
+    loadFailed: 暂时无法读取描绘曝光与文笔漂移记录，请稍后重试。
+    releasedOneToast: 已释放「{name}」的冷却记录
+    resetAllToast: 已重置全部描绘曝光冷却记录（共 {count} 条）
+    resetFailedToast: 释放或重置描绘曝光记录失败，请稍后重试。
+    bridgeUnavailable: 当前环境暂未连接描绘曝光与漂移服务，请在桌面端查看。
+    loading: 正在读取描绘曝光与近 5 章文笔漂移记录…
+    chapterOrdinal: 第 {n} 章
+    sandboxReadonly: 当前为只读示例项目，仅可查看描绘曝光与文笔漂移记录，无法执行释放或重置。
+    colEntityFacet: 实体 / 维度
+    colCount: 曝光次数
+    colLastChapter: 最近章节
+    colState: 冷却状态
+    colAction: 操作
+    state:
+      cooled: 冷却中
+      fading: 逐渐淡出
+      fresh: 可再用
+    releaseBtn: 手动释放
+    facet:
+      visualSignature: "外貌标志"
+      attireAndDemeanor: "衣着仪态"
+      habitualGesture: "习惯动作"
+      ironicProp: "随身物件"
+      idleActions: "闲散小动作"
+      cardless_mod: "临场修饰"
+      indulgence: "偏爱细节"
+      other: "其他描绘"
+  drift:
+    title: 近 5 章文笔漂移账本
+    scoreLabel: 漂移分：{score}
+    totalChapters: 累计记录 {count} 章
+    resetBtn: 重置账本
+    resetToast: 已重置文笔漂移账本（清空 {count} 章记录）
+    resetFailedToast: 重置文笔漂移账本失败，请稍后重试。
+    status:
+      aligned: 与文风基准一致
+      mildDrift: 轻度漂移
+      significantDrift: 明显漂移
+      noBaseline: 尚未建立文风基准
+    avgClause: 平均分句：{n} 字
+    avgParagraph: 平均段落：{n} 字
+    avgDialogue: 对白占比：{n}%
+    avgPurple: 堆砌风险：{n}
+    empty: 暂无近 5 章文笔漂移记录。完成章节写入后会自动采样句长、段长、对白占比与堆砌风险。
+    colChapter: 章节
+    colClause: 均句长
+    colParagraph: 均段长
+    colDialogue: 对白比
+    colBurstiness: 节奏起伏
+    colPurple: 堆砌风险
 
 # ── authorCalendar ──
 authorCalendar:

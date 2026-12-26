@@ -550,3 +550,6 @@ cocreation:
       jumped: Zu Kapitel {order} gewechselt
       notesSaved: Notizen gespeichert
       highlightPromoted: Highlight in Beispielbibliothek gespeichert
+    exposureStrip:
+      summary: "{cooled} Darstellungen pausiert · {warnings} Stilhinweise"
+      openBtn: Im Prüfpanel ansehen/freigeben

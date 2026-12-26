@@ -890,6 +890,29 @@ overview:
       ratingScope_adult_only: "Apenas adulto"
       enforcementLabel: "Aplicação"
       enforcement_hard_on_endorsement: "Bloquear apenas se o texto endossar este limite; permitido em falas de vilões ou preparação."
+  societyEcology:
+    title: Sociedade e ecologia
+    subtitle: Defina a ordem política, os estratos sociais, os ofícios comuns e as moedas do mundo
+    expand: Expandir
+    collapse: Recolher
+    addBtn: Adicionar
+    removeBtn: Remover
+    empty: Não preenchido
+    hierarchyBadge: Estratos {count}
+    professionsBadge: Ofícios {count}
+    currenciesBadge: Moedas {count}
+    powerRegimeLabel: Regime e ordem de poder
+    powerRegimeHint: "Descreva como o poder funciona: domínios de seitas, império centralizado, conselhos urbanos ou corporações"
+    powerRegimePlaceholder: "Ex.: Império provincial cogovernado com casas nobres locais"
+    hierarchyLabel: Hierarquia social
+    hierarchyHint: Adicione os principais estratos ou posições sociais de cima para baixo
+    hierarchyPlaceholder: "Ex.: Anciãos do conselho, discípulos internos, servos externos"
+    professionsLabel: Ofícios e profissões
+    professionsHint: Liste ofícios comuns, ocupações paralelas ou guildas especiais que sustentam este mundo
+    professionsPlaceholder: "Ex.: Boticário, gravador de runas, corretor do mercado negro"
+    currenciesLabel: Moedas e recursos-chave
+    currenciesHint: Informe moedas do dia a dia, reservas valiosas ou bens estratégicos
+    currenciesPlaceholder: "Ex.: Pedras espirituais menores, notas de prata, pontos de mérito"
 outline:
   characters: "Personagens"
   charactersPlaceholder: "Descreva histórico, personalidade e motivação dos personagens principais..."
@@ -1081,6 +1104,16 @@ editor:
   unsaved: "Alterações não salvas"
   closeTab: "Fechar {name}"
   openFiles: "Arquivos abertos"
+  mdLock:
+    toolbarAriaLabel: Barra de bloqueio de trechos
+    lockSelection: Bloquear seleção
+    unlockSelection: Desbloquear
+    lockHint: Protege o trecho selecionado com uma marca para evitar reescritas da IA
+    unlockHint: Remove a marca de bloqueio deste trecho
+    lockedCount: "{count} bloqueado(s)"
+    emptySelectionHint: Selecione primeiro um trecho de texto para bloquear
+    lockedToast: Trecho bloqueado; a IA vai ignorá-lo ao reescrever
+    unlockedToast: Trecho desbloqueado
 
 # ── deepCreative ──
 deepCreative:

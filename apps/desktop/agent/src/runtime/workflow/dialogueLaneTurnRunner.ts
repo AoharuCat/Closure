@@ -278,6 +278,7 @@ export async function runDialogueLaneWithNudge(args: {
       emitChainEvent,
       emitConfirmation: (pending: PendingConfirmationState) =>
         input.sendEvent({ type: 'confirm_required', data: pending }),
+      ...(input.postWriteMode !== undefined ? { postWriteMode: input.postWriteMode } : {}),
       maxRounds: 50,
       requirePresentResult: session.behaviorMode === 'plan' || session.behaviorMode === 'discuss',
       ...(!isNudge && input.runPlan !== undefined ? { runPlan: input.runPlan } : {}),

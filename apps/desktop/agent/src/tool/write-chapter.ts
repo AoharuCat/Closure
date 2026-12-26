@@ -59,6 +59,7 @@ export async function executeChapterWorkflow(
   const control = createWorkflowControlBuilder({ ctx, readContextQualified });
   const gateState: WorkflowGateState = { executionLanding: false, advisoryWarnings: [] };
 
+  const effectivePostWriteMode = params.postWriteMode ?? ctx.postWriteModeOverride;
   const preparedSession = await prepareChapterChainSession({
     projectPath: ctx.projectPath,
     sessionId: ctx.sessionId,
@@ -76,7 +77,7 @@ export async function executeChapterWorkflow(
     ...(params.enforceReadinessValve !== undefined
       ? { enforceReadinessValve: params.enforceReadinessValve }
       : {}),
-    ...(params.postWriteMode ? { postWriteMode: params.postWriteMode } : {}),
+    ...(effectivePostWriteMode ? { postWriteMode: effectivePostWriteMode } : {}),
     ...(ctx.manualChapter?.basis.project ? { frozenProject: ctx.manualChapter.basis.project } : {}),
     readContext: readContextQualified,
     ctx,

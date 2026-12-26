@@ -8,6 +8,7 @@ import {
   setAgyBridgeModeResolver,
   setBridgeTurnFn,
   setContextPolicyProvider,
+  setDefaultChapterChainPostWriteMode,
   setExecuteToolFn,
   setGenerateTextFn,
   setLeaderPersonaProvider,
@@ -38,7 +39,10 @@ import {
 } from '../../imageStudio/liveStudioDraftMirror';
 import { getLogger } from '@closure/shell-core/logger';
 import { runWithGuardedChatObservers } from '@closure/shell-core/model/runPhaseContext';
-import { prepareOriginalVisionImage, prepareVisionImage } from '@closure/media-research/research/visionAnalysis';
+import {
+  prepareOriginalVisionImage,
+  prepareVisionImage,
+} from '@closure/media-research/research/visionAnalysis';
 import { installAntigravityCliAdapter } from '../../runtime/cliBridge/antigravityAdapter';
 import { installClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
 import { readCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
@@ -49,7 +53,10 @@ import {
 import { installStyleRevisionPairsChainArtifactInjector } from '../../runtime/cocreationRuntimeHooks';
 import { resolveNativeModelRefForProject } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
 import * as localPolicy from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
-import { enrichSlotAssignment, resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import {
+  enrichSlotAssignment,
+  resolveModel,
+} from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { createNativeChapterSourceValidator } from '../../runtime/nativeChapterSourceReceipt';
 import { prepareOrdinaryAuthorRunPlan } from '../../runtime/piDurable/dialogueHostRegistry';
 import {
@@ -180,6 +187,13 @@ export function initWorkflowRuntime(getWin: () => BrowserWindow | null): {
   setModelPoolResolver((name) => readTaskModelPools()?.[name]);
   setModelPoolCatalogResolver(() => readTaskModelPools());
   setContextPolicyProvider(() => readUserPreferencesFromDisk().contextCompaction);
+  const initialDefaultPostWriteMode = readUserPreferencesFromDisk().defaultPostWriteMode;
+  if (
+    initialDefaultPostWriteMode === 'full_5axis' ||
+    initialDefaultPostWriteMode === 'compact_budgeted'
+  ) {
+    setDefaultChapterChainPostWriteMode(initialDefaultPostWriteMode);
+  }
   setLeaderPersonaProvider((ctx) => resolveProjectEffectiveLeaderPersona(ctx?.projectPath));
 
   const executeToolImpl: ExecuteToolFn = async (toolId, params, ctx) =>

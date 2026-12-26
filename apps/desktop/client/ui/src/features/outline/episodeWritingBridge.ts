@@ -1,4 +1,9 @@
-import type { EpisodeOutline, PreWriteReadinessIpcResult } from '@closure/shared-contracts';
+import {
+  extractProjectPostWriteDepth,
+  type EpisodeOutline,
+  type PostWriteModePreference,
+  type PreWriteReadinessIpcResult,
+} from '@closure/shared-contracts';
 import {
   createEntry,
   deleteProjectFile,
@@ -6,6 +11,7 @@ import {
   writeFile,
 } from '../../shared/api/filesystem';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
 import { useToastStore } from '../../shared/store/toastStore';
 import { normalizePath } from '../../shared/utils/paths';
@@ -97,11 +103,31 @@ function buildUniqueChapterStem(
   };
 }
 
+/**
+ * Resolves the effective post-write sync mode for the next chapter draft launch.
+ * Honors project-level `creative_preferences.post_write_depth === 'full'` hard lock first,
+ * then per-run `useChapterReviewStore.postWriteModeOverride`, then global `defaultPostWriteMode`.
+ */
+export function resolveEffectivePostWriteModeForRun(): {
+  postWriteMode: PostWriteModePreference;
+  lockedByProject: boolean;
+} {
+  const app = useAppStore.getState();
+  const projectDepth = extractProjectPostWriteDepth(app.creativeFields?.creative_preferences);
+  if (projectDepth === 'full') {
+    return { postWriteMode: 'full_5axis', lockedByProject: true };
+  }
+  const override = useChapterReviewStore.getState().postWriteModeOverride;
+  const fallback = app.defaultPostWriteMode ?? 'full_5axis';
+  return { postWriteMode: override ?? fallback, lockedByProject: false };
+}
+
 function buildEpisodeAiDraftPrompt(
   episode: EpisodeWritingTarget,
   chapter: NovelChapterMeta | undefined,
   t: TranslatorFn,
 ): string {
+  const { postWriteMode, lockedByProject } = resolveEffectivePostWriteModeForRun();
   const parts = [
     t('outlinePage.episodeBridge.aiDraftPromptHeader', {
       index: (episode.index ?? 0) + 1,
@@ -114,6 +140,11 @@ function buildEpisodeAiDraftPrompt(
   if (episode.summary?.trim()) parts.push(`- 细纲: ${episode.summary.trim()}`);
   if (episode.core_event?.trim()) parts.push(`- 核心事件: ${episode.core_event.trim()}`);
   if (episode.hook?.trim()) parts.push(`- 章末钩子: ${episode.hook.trim()}`);
+  parts.push(
+    lockedByProject
+      ? `- postWriteMode: ${postWriteMode}（项目已锁定完整五轴同步）`
+      : `- postWriteMode: ${postWriteMode}`,
+  );
   return parts.join('\n');
 }
 

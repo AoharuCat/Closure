@@ -871,6 +871,19 @@ materials:
     mappingAbsent: "Aucune correspondance paragraphe-temps calibrée"
     transcriptDigest: "Empreinte sous-titres : {hash}"
     modalityBoundaryNote: "Les planches donnent un aperçu grossier et l'inspection d'images ne couvre que des extraits ; musique, ambiance et ton vocal ne sont pas analysés sans ASR."
+  transcribe:
+    action: Transcrire l’audio (Whisper)
+    running: Transcription en cours…
+    hint: Convertit l’audio ou la vidéo en texte et sous-titres via Whisper local ou configuré
+    noProject: Ouvrez un projet avant de transcrire un fichier audio ou vidéo
+    successToast: "Transcription terminée : {chars} caractères ({cues} segments)"
+    summaryTitle: Transcription terminée ({chars} caractères · {cues} segments)
+    provider: "Moteur : {provider}"
+    srtPath: "Fichier de sous-titres : {path}"
+    truncated: Résultat volumineux ; seul le début est affiché
+    envMissingHint: Whisper n’est pas encore configuré sur cet ordinateur ou le service est indisponible. Vérifiez vos réglages puis réessayez.
+    failed: "Échec de la transcription : {message}"
+    emptyOutput: La transcription est terminée, mais aucune parole exploitable n’a été détectée.
 
 # ── kbIndex ──
 kbIndex:

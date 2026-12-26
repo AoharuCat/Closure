@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import { setDefaultChapterChainPostWriteMode } from '@closure/desktop-agent';
 import {
   clampInterfaceScale,
   googleCredentialSelectionSchema,
@@ -179,11 +180,17 @@ export function registerConfigIpc() {
       if (agyQuotaPolicyChanged) {
         notifyAgyAcpQuotaPolicyChanged();
       }
+      const postWriteModeChanged =
+        savedPrefs.defaultPostWriteMode !== previousPrefs.defaultPostWriteMode;
+      if (postWriteModeChanged) {
+        setDefaultChapterChainPostWriteMode(savedPrefs.defaultPostWriteMode ?? 'full_5axis');
+      }
       if (
         nextLocale !== previousLocale ||
         savedPrefs.showTrayIcon !== previousPrefs.showTrayIcon ||
         savedPrefs.closeBehavior !== previousPrefs.closeBehavior ||
-        agyQuotaPolicyChanged
+        agyQuotaPolicyChanged ||
+        postWriteModeChanged
       ) {
         notifyUserPreferencesChanged(savedPrefs, previousPrefs);
       }

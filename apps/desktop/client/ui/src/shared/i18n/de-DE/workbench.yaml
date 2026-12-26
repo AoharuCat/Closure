@@ -890,6 +890,29 @@ overview:
       ratingScope_adult_only: "Nur Erwachsene"
       enforcementLabel: "Handhabung"
       enforcement_hard_on_endorsement: "Nur abblocken und umschreiben, wenn der Text diese Grenze gutheißt; als Figurenrede oder Aufbau erlaubt."
+  societyEcology:
+    title: Gesellschaft & Ökologie
+    subtitle: Legen Sie Herrschaftsordnung, Gesellschaftsschichten, Berufe und Währungen fest
+    expand: Aufklappen
+    collapse: Einklappen
+    addBtn: Hinzufügen
+    removeBtn: Entfernen
+    empty: Noch leer
+    hierarchyBadge: Schichten {count}
+    professionsBadge: Berufe {count}
+    currenciesBadge: Währungen {count}
+    powerRegimeLabel: Herrschafts- und Machtordnung
+    powerRegimeHint: Beschreiben Sie die Herrschaftsform, etwa Sektengebiete, Zentralreich, Stadtstaatenrat oder Konzernherrschaft
+    powerRegimePlaceholder: z. B. Kaiserliche Provinzen in gemeinsamer Verwaltung mit lokalen Adelshäusern
+    hierarchyLabel: Gesellschaftsordnung
+    hierarchyHint: Fügen Sie die wichtigsten Gesellschaftsschichten von oben nach unten hinzu
+    hierarchyPlaceholder: z. B. Ratsälteste, innere Schüler, äußere Gehilfen
+    professionsLabel: Berufe und Gewerke
+    professionsHint: Nennen Sie alltägliche Berufe, Nebentätigkeiten oder besondere Gewerke dieser Welt
+    professionsPlaceholder: z. B. Alchemist, Runenschmied, Schwarzmarktmakler
+    currenciesLabel: Währungen und Schlüsselressourcen
+    currenciesHint: Tragen Sie Alltagsgeld, knappe Wertmittel oder strategische Güter ein
+    currenciesPlaceholder: z. B. Niedere Geiststeine, Silberwechsel, Verdienstpunkte
 outline:
   characters: "Figurenübersicht"
   charactersPlaceholder: "Hintergrund, Wesen und Motive der Hauptfiguren beschreiben..."
@@ -1081,6 +1104,16 @@ editor:
   unsaved: "Ungespeicherte Änderungen"
   closeTab: "{name} schließen"
   openFiles: "Geöffnete Dateien"
+  mdLock:
+    toolbarAriaLabel: Absatzsperr-Leiste
+    lockSelection: Auswahl sperren
+    unlockSelection: Sperre aufheben
+    lockHint: Schützt den markierten Absatz mit einer Sperrmarke vor KI-Änderungen
+    unlockHint: Entfernt die Sperrmarke dieses Absatzes
+    lockedCount: "{count} gesperrt"
+    emptySelectionHint: Markieren Sie zuerst einen Textabschnitt zum Sperren
+    lockedToast: Absatz gesperrt; KI-Überarbeitungen überspringen diese Stelle
+    unlockedToast: Absatzsperre aufgehoben
 
 # ── deepCreative ──
 deepCreative:

@@ -902,6 +902,19 @@ settingPage:
     empty: "暫未產生可用候選，請切換風貌或再試一次"
     failed: "產生失敗，請稍後重試"
     footerHint: "本機產生，已自動避開現有設定重名"
+  gateBadge:
+    activatePrefix: 啟用
+    suppressPrefix: 遮蔽
+    linePrefix: 生效條件
+    compactLabel: "{count}條條件"
+    tooltipTitle: 生效條件（唯讀，共 {count} 條）
+    op:
+      and: "且"
+      or: "或"
+      not: "非"
+      exists: "存在"
+      contains: "包含"
+      length: "長度"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

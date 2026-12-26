@@ -1,4 +1,5 @@
 import type { IpcMainInvokeEvent } from 'electron';
+import { dispatchRevisionOptimizerForIpc } from '../runtime/closureChain/revisionOptimizerDispatch';
 import { emitChapterChainFailureIncident as emitChainFail } from '@closure/shell-core/observability/incidentSink';
 import { resolveShellPreWriteMetaFlags } from './closurePrewriteMetaHelper';
 import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
@@ -31,6 +32,7 @@ import {
   extractProjectPostWriteDepth,
   isWritingStyleEstablished,
   normalizeChapterIdParam,
+  normalizeRevisionScope,
   outlineDepthAxisSchema,
   parseAdjudication,
   planAutoCreateChapter,
@@ -66,6 +68,7 @@ import {
   type ResumeChapterChainInput,
   type RevisionIntent,
   type RevisionScope,
+  type RevisionScopeInput,
   type RunChapterChainInput,
   type RunChapterChainSummary,
   type StaleChapterNoticeItem,
@@ -442,66 +445,6 @@ async function dispatchAdjudicatorForIpc(
       'closure-chain-ipc: adjudicator dispatch failed → graceful skip adjudication',
     );
     return null;
-  }
-}
-
-/** Compile selection revision intent via revision-optimizer-agent with code-built anchor. */
-type RevisionOptimizerOutcome =
-  | { status: 'ok'; intent: RevisionIntent }
-  | { status: 'optimizer-unavailable' }
-  | { status: 'dispatch-failed'; message: string }
-  | { status: 'parse-failed'; contentLength: number };
-
-const OPTIMIZER_RAW_LOG_CAP = 2000;
-
-async function dispatchRevisionOptimizerForIpc(
-  runtime: ReturnType<typeof getAgentRuntime>,
-  input: CompileRevisionIntentInput,
-): Promise<RevisionOptimizerOutcome> {
-  if (typeof runtime.runAgentWithExplicitSystem !== 'function') {
-    return { status: 'optimizer-unavailable' };
-  }
-
-  const vars: Record<string, string> = {
-    selectedPassage: input.selectedPassage,
-    userInstruction: input.userInstruction,
-    chapterContext: input.chapterContext ?? '',
-    auditFindings: input.auditFindings ?? '',
-  };
-  try {
-    const result = await runtime.runAgentWithExplicitSystem(
-      input.sessionId,
-      'revision-optimizer-agent',
-      vars,
-      { allowedTools: [...UNIFIED_RETRIEVAL_TOOL_IDS, 'query_story'] },
-    );
-    const intent = parseRevisionIntent(result.content);
-    if (!intent) {
-      getLogger().warn(
-        {
-          sessionId: input.sessionId,
-          contentLength: result.content.length,
-          raw: result.content.slice(0, OPTIMIZER_RAW_LOG_CAP),
-        },
-        'closure:compile-revision-intent: revision-optimizer output failed RevisionIntent parse (raw truncated in log)',
-      );
-      return { status: 'parse-failed', contentLength: result.content.length };
-    }
-    const anchor = buildSelectionAnchor(
-      input.draftText,
-      input.selectedPassage,
-      input.selectionFrom,
-      input.selectionTo,
-      input.anchorContextChars,
-    );
-    return { status: 'ok', intent: { ...intent, scope: { anchor } } };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    getLogger().warn(
-      { sessionId: input.sessionId, err: message },
-      'closure:compile-revision-intent: revision-optimizer dispatch failed → graceful null',
-    );
-    return { status: 'dispatch-failed', message };
   }
 }
 
@@ -1579,6 +1522,7 @@ export function registerClosureChainIpc(
         ...(parsed.data.chapterId ? { chapterId: parsed.data.chapterId } : {}),
         ...(parsed.data.sceneIds ? { sceneIds: parsed.data.sceneIds } : {}),
         ...(parsed.data.readContext ? { readContext: parsed.data.readContext } : {}),
+        ...(parsed.data.postWriteMode ? { postWriteMode: parsed.data.postWriteMode } : {}),
       };
       const operation = manualChapterOperation(request.projectPath, request.actionId);
       const prior = readNativeManualChapterDetached(operation, DEFAULT_NATIVE_DIALOGUE_ACTOR);
@@ -2491,13 +2435,24 @@ export function registerClosureChainIpc(
                 ? 'draft-write'
                 : 'draft-writer-agent';
           const resumeRedoFrom = action === 'redo' && !guardOverride ? redoNodeId : undefined;
+          const existingArtifactIntent = readArtifactRevisionIntent(
+            snap.artifacts['revision_intent'],
+          );
+          const effectiveRevisionIntent = resolveResumeRedoRevisionIntent({
+            action,
+            ...(revisionIntent ? { revisionIntent } : {}),
+            ...(parsed.data.revisionScope ? { revisionScope: parsed.data.revisionScope } : {}),
+            ...(feedback ? { feedback } : {}),
+            ...(guardOverride ? { guardOverride } : {}),
+            ...(existingArtifactIntent ? { existingRevisionIntent: existingArtifactIntent } : {}),
+          });
           const redoOpts =
             action === 'redo'
               ? {
                   redo: {
                     nodeId: redoNodeId,
                     ...(feedback ? { feedback } : {}),
-                    ...(revisionIntent ? { revisionIntent } : {}),
+                    ...(effectiveRevisionIntent ? { revisionIntent: effectiveRevisionIntent } : {}),
                     ...(guardOverride ? { guardOverride } : {}),
                   },
                 }
@@ -2791,9 +2746,6 @@ export function registerClosureChainIpc(
     handler: ({ event }, input) => handleResumeChapterChain(event, input),
   });
 
-  // Story 7.1 Route 1：B trigger 选区指挥精修——编译改稿意图（design §1[2] / §4.2）。
-  // UI 在 draft checkpoint pause 后用户选段 + 粗指令 → 本 IPC 派 revision-optimizer → 返 RevisionIntent
-  // （用户确认关用）OR null（编译失败 graceful）。确认后 UI 调 resumeChapterChain(action=redo, revisionIntent)。
   reg.action<[CompileRevisionIntentInput], CompileRevisionIntentResult>({
     channel: 'closure:compile-revision-intent',
     sandboxWrite: 'billing',
@@ -2818,13 +2770,12 @@ export function registerClosureChainIpc(
         assertWritableSafePath(projectPath);
       } catch (err) {
         if (isShowcaseSandboxReadonlyError(err)) throw err;
-        const msg = err instanceof Error ? err.message : String(err);
-        return { intent: null, error: `projectPath rejected: ${msg}` };
+        return {
+          intent: null,
+          error: `projectPath rejected: ${err instanceof Error ? err.message : String(err)}`,
+        };
       }
-      const runtime = getAgentRuntime();
-      const outcome = await dispatchRevisionOptimizerForIpc(runtime, parsed.data);
-      // dogfood R2 #90：error 文本按实际失败因分三类（此前「optimizer 不可用 / dispatch 失败 / parse 失败」
-      // 三因混一句，用户实碰后无法自诊）。UI 侧 intentCompileError 直显本字符串（i18n 模板透传，零 UI 改动）。
+      const outcome = await dispatchRevisionOptimizerForIpc(getAgentRuntime(), parsed.data);
       if (outcome.status === 'optimizer-unavailable') {
         return {
           intent: null,
@@ -2833,7 +2784,6 @@ export function registerClosureChainIpc(
         };
       }
       if (outcome.status === 'dispatch-failed') {
-        // err.message 摘要（截 300 字防超长堆栈文本糊死提示行；全文已在 dispatch warn 日志）。
         const brief =
           outcome.message.length > 300 ? `${outcome.message.slice(0, 300)}…` : outcome.message;
         return { intent: null, error: `意图编译失败：优化器派发失败（${brief}），请重试或手改` };
@@ -3638,6 +3588,56 @@ export async function executeSyncChapterStateForTool(input: {
       runGate.release();
     }
   });
+}
+
+function readArtifactRevisionIntent(raw: unknown): RevisionIntent | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = resumeChapterChainInputSchema.safeParse({
+    projectPath: 'x',
+    sessionId: 'x',
+    action: 'redo',
+    revisionIntent: raw,
+  });
+  return r.success ? r.data.revisionIntent : undefined;
+}
+
+export function resolveResumeRedoRevisionIntent(input: {
+  readonly action: 'continue' | 'accept' | 'redo' | 'abort';
+  readonly revisionIntent?: RevisionIntent;
+  readonly revisionScope?: RevisionScopeInput;
+  readonly feedback?: string;
+  readonly guardOverride?: 'force-accept';
+  readonly existingRevisionIntent?: RevisionIntent;
+}): RevisionIntent | undefined {
+  if (input.action !== 'redo') return undefined;
+  const scope: RevisionScope | undefined = input.revisionScope
+    ? normalizeRevisionScope(input.revisionScope)
+    : undefined;
+  if (input.revisionIntent)
+    return scope ? { ...input.revisionIntent, revisionScope: scope } : input.revisionIntent;
+  if (!scope) return undefined;
+  if (input.guardOverride)
+    return input.existingRevisionIntent
+      ? { ...input.existingRevisionIntent, revisionScope: scope }
+      : undefined;
+  const trimmed = input.feedback?.trim() ?? '';
+  const isReshape = scope === 'whole_chapter_reshape';
+  const directive = isReshape
+    ? '按受护栏整章重塑档位（whole_chapter_reshape）重构本章场景节奏、结构与叙事张力（严格保持已确立事实、时间线、角色认知边界与分级双轨守恒）'
+    : '按局部精修档位（surgical）执行最小必要修订（保持未涉及情节与设定原文不变）';
+  return {
+    change: { summary: trimmed || directive, ...(trimmed ? { details: [directive] } : {}) },
+    lockedItems: [],
+    rationale: {
+      source: 'redo-feedback',
+      note: isReshape ? '用户显式选择整章重塑档位重做' : '用户显式选择局部精修档位重做',
+    },
+    provenance: {
+      rawUserInstruction: trimmed || directive,
+      compilerNote: `由 redo 显式 revisionScope=${scope} 生成的最小修订意图（整章范围，无选区锚点）`,
+    },
+    revisionScope: scope,
+  };
 }
 
 export {

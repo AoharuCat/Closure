@@ -1002,6 +1002,12 @@ settings:
     modelsCount: "{count} 件のモデル"
     latencyMs: "{ms} ms"
     prefillAction: 自動入力
+  postWriteMode:
+    groupTitle: 執筆後の同期
+    label: 既定の執筆後同期モード
+    hint: 各章が確定した後の記録整理と状態更新の深さを選びます。1回ごとの執筆画面で一時的に切り替えることもできます。
+    full5Axis: フル5軸同期（14ステップ）
+    compactBudgeted: 軽量節約モード（2ステップ・消費と時間を節約）
 welcome:
   brand: "Closure"
 update:

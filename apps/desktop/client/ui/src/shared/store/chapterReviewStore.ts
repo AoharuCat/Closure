@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { RevisionIntent } from '@closure/shared-contracts';
+import type { PostWriteModePreference, RevisionIntent } from '@closure/shared-contracts';
 import { compileRevisionIntent } from '../api/agent';
 import { registerDomainStoreReset } from './resetRegistry';
 import { registerChapterReviewRuntimeHooks } from './domainActiveRunRegistry';
@@ -11,6 +11,7 @@ import {
   filterKeyed,
   type ChapterReviewState,
   type ReviewResumeError,
+  type RevisionScopeChoice,
 } from './chapterReviewTypes';
 import { createRunResumeHandler } from './chapterReviewResumeAction';
 import { useAppStore } from './appStore';
@@ -120,6 +121,13 @@ export const useChapterReviewStore = create<ChapterReviewState>()((set, get) => 
     compiledIntentBySession: {},
     intentCompilingBySession: {},
     intentCompileErrorBySession: {},
+    revisionScopeBySession: {},
+    postWriteModeOverride: null,
+    setRevisionScope: (sessionId, scope) =>
+      set((s) => ({
+        revisionScopeBySession: { ...s.revisionScopeBySession, [sessionId]: scope },
+      })),
+    setPostWriteModeOverride: (mode) => set({ postWriteModeOverride: mode }),
     setPausedReview: (sessionId, meta) =>
       set((s) => {
         if (!meta) {
@@ -211,8 +219,18 @@ export const useChapterReviewStore = create<ChapterReviewState>()((set, get) => 
         options,
       ).then(() => undefined);
     },
-    reviewRedo: (feedback, sessionId, findingsSource) =>
-      runResume('redo', feedback, undefined, undefined, sessionId, undefined, findingsSource),
+    reviewRedo: (feedback, sessionId, findingsSource, revisionScope) =>
+      runResume(
+        'redo',
+        feedback,
+        undefined,
+        undefined,
+        sessionId,
+        undefined,
+        findingsSource,
+        undefined,
+        revisionScope,
+      ),
     reviewAbort: (sessionId, findingsSource) => {
       const sid = sessionId ?? useAppStore.getState().agentSessionId;
       if (sid) clearB1State(sid);
@@ -285,11 +303,12 @@ export const useChapterReviewStore = create<ChapterReviewState>()((set, get) => 
               ? JSON.stringify(meta.briefContent)
               : undefined;
         const compileFn =
-          typeof window !== 'undefined' &&
-          hasDesktopMethod('chapter', 'compileRevisionIntent')
+          typeof window !== 'undefined' && hasDesktopMethod('chapter', 'compileRevisionIntent')
             ? (input: Parameters<typeof compileRevisionIntent>[0]) =>
                 getDesktopBridge()!.chapter.compileRevisionIntent(input)
             : compileRevisionIntent;
+        const activeScope: RevisionScopeChoice =
+          get().revisionScopeBySession[sessionId] ?? 'local_patch';
         const res = await compileFn({
           projectPath,
           sessionId,
@@ -300,6 +319,7 @@ export const useChapterReviewStore = create<ChapterReviewState>()((set, get) => 
           selectionFrom: selection.from,
           selectionTo: selection.to,
           draftText,
+          revisionScope: activeScope,
         });
         if (
           compileRequests.get(sessionId) !== request ||
@@ -377,12 +397,28 @@ export const useChapterReviewStore = create<ChapterReviewState>()((set, get) => 
       });
     },
 
-    confirmRedoWithIntent: (sessionIdParam, findingsSource) => {
+    confirmRedoWithIntent: (sessionIdParam, findingsSource, revisionScope) => {
       const sid = sessionIdParam ?? useAppStore.getState().agentSessionId;
       const intent = sid ? get().compiledIntentBySession[sid] : undefined;
       if (!sid || !intent) return Promise.resolve({ status: 'retained', reason: 'unavailable' });
       const feedback = intent.provenance.rawUserInstruction || intent.change.summary;
-      return runResume('redo', feedback, intent, undefined, sid, undefined, findingsSource);
+      const resolvedScope: RevisionScopeChoice =
+        revisionScope ??
+        get().revisionScopeBySession[sid] ??
+        (intent.revisionScope === 'whole_chapter_reshape'
+          ? 'whole_chapter_reshape'
+          : 'local_patch');
+      return runResume(
+        'redo',
+        feedback,
+        intent,
+        undefined,
+        sid,
+        undefined,
+        findingsSource,
+        undefined,
+        resolvedScope,
+      );
     },
 
     reviewAcceptFinal: (editedDraft, sessionId, feedback, findingsSource) => {
@@ -420,6 +456,7 @@ registerChapterReviewRuntimeHooks({
     s.clearPausedReviewFor(sid);
     s.clearReviewLocalStateFor(sid);
   },
+  getPostWriteModeOverride: () => useChapterReviewStore.getState().postWriteModeOverride,
 });
 
 registerDomainStoreReset('chapter-review', () => {
@@ -434,6 +471,8 @@ registerDomainStoreReset('chapter-review', () => {
     compiledIntentBySession: filterKeyed(s.compiledIntentBySession, keep),
     intentCompilingBySession: filterKeyed(s.intentCompilingBySession, keep),
     intentCompileErrorBySession: filterKeyed(s.intentCompileErrorBySession, keep),
+    revisionScopeBySession: filterKeyed(s.revisionScopeBySession, keep),
+    postWriteModeOverride: null,
     reviewPresentationUnavailableBySession: {},
   });
 });

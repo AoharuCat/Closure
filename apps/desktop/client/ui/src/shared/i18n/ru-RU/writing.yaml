@@ -377,6 +377,17 @@ writing:
     forbiddenHitBadge: "{term} ({count}×)"
     compiledPreviewToggle: "Предпросмотр собранных правил"
     compiledPreviewEmpty: "(пусто)"
+  postWriteMode:
+    label: Обновление для этого запуска
+    hint: По умолчанию используется общая настройка. Изменение действует только на этот запуск.
+    full5Axis: Полные 5 осей
+    compactBudgeted: Экономный
+    inheritGlobal: Как в общих настройках
+    projectLockedFull: "Для этого проекта закреплена полная синхронизация по 5 осям"
+  revisionScope:
+    label: Глубина правки
+    localPatch: Точечная правка
+    wholeChapterReshape: Перестройка главы
 
 # ── writingReferenceDrawer ──
 writingReferenceDrawer:
@@ -640,6 +651,7 @@ auditRescue:
   scanFailedBanner: "Не удалось завершить проверку. Проверьте права главы или повторите попытку."
   manualInterventionNotice: "Не удалось получить подходящий вариант переписывания (модель недоступна или не пройдены проверки). Метки риска и исходный снимок сохранены — проверьте модель или отредактируйте вручную."
   projectBannedWordsLabel: "Синхронизированные запретные слова ({count})"
+  revisionScopeReshapeNote: "Глубина правки: перестройка главы (допустимо менять композицию и темп, сохраняя ключевые правила мира и границы знаний персонажей)."
 
 # ── writingRulesStudio ──
 writingRulesStudio:
@@ -1378,6 +1390,63 @@ lint:
   errorInvalidPatches: "Некорректные данные патча исправления — пересканируйте и повторите."
   errorOperation: "Ошибка операции: {reason}"
   flushFailed: "Не удалось сохранить несохранённые правки редактора перед применением патчей (отменено для защиты черновика): {reason}"
+  exposure:
+    tabLabel: Повторы и сдвиг стиля
+    refreshBtn: Обновить
+    title: Журнал повторов и охлаждения
+    summary: "Проиндексировано глав: {indexed}/{total} · записей: {items} · на паузе: {cooled} (окно: {cooldown} гл.)"
+    resetAllBtn: Сбросить всё
+    empty: Записей пока нет. После написания глав повторяющиеся описания внешности, жестов и ощущений отслеживаются автоматически.
+    loadFailed: Не удалось загрузить журналы повторов и сдвига стиля. Повторите попытку позже.
+    releasedOneToast: Пауза для «{name}» снята
+    resetAllToast: "Сброшены все записи охлаждения (всего: {count})"
+    resetFailedToast: Не удалось снять паузу или сбросить записи. Повторите попытку.
+    bridgeUnavailable: Этот сервис недоступен в текущей среде. Откройте раздел в настольном приложении.
+    loading: Загрузка повторов и сдвига стиля за последние 5 глав…
+    chapterOrdinal: Гл. {n}
+    sandboxReadonly: "Это пример проекта только для чтения: просмотр доступен, но сброс и снятие паузы отключены."
+    colEntityFacet: Объект / Деталь
+    colCount: Упоминания
+    colLastChapter: Последняя глава
+    colState: Состояние
+    colAction: Действие
+    state:
+      cooled: На паузе
+      fading: Затухает
+      fresh: Можно снова
+    releaseBtn: Снять
+    facet:
+      visualSignature: "Внешняя примета"
+      attireAndDemeanor: "Одежда и манера"
+      habitualGesture: "Привычный жест"
+      ironicProp: "Личная вещь"
+      idleActions: "Мелкие движения"
+      cardless_mod: "Свободная деталь"
+      indulgence: "Любимая деталь"
+      other: "Другая деталь"
+  drift:
+    title: Журнал сдвига стиля (5 глав)
+    scoreLabel: "Сдвиг: {score}"
+    totalChapters: "Всего глав: {count}"
+    resetBtn: Сбросить журнал
+    resetToast: "Журнал сдвига стиля сброшен (очищено глав: {count})"
+    resetFailedToast: Не удалось сбросить журнал сдвига стиля. Повторите попытку.
+    status:
+      aligned: В норме
+      mildDrift: Лёгкий сдвиг
+      significantDrift: Заметный сдвиг
+      noBaseline: База ещё не задана
+    avgClause: "Ср. фраза: {n}"
+    avgParagraph: "Ср. абзац: {n}"
+    avgDialogue: "Диалоги: {n}%"
+    avgPurple: "Риск вычурности: {n}"
+    empty: Выборок пока нет. После сохранения глав автоматически измеряются длина фраз, абзацев, доля диалогов и вычурность.
+    colChapter: Глава
+    colClause: Ср. фраза
+    colParagraph: Ср. абзац
+    colDialogue: Диалоги
+    colBurstiness: Ритм
+    colPurple: Вычурность
 
 # ── authorCalendar ──
 authorCalendar:

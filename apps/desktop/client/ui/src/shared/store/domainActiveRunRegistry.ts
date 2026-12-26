@@ -1,3 +1,5 @@
+import type { PostWriteModePreference } from '@closure/shared-contracts';
+
 /**
  * Ultra-lightweight, zero-dependency active-run snapshot registry for extracted domain stores.
  *
@@ -99,6 +101,7 @@ type ChapterReviewRuntimeHooks = {
   isResuming: (sessionId: string) => boolean;
   hasPausedReview: (sessionId: string) => boolean;
   clearSession: (sessionId: string) => void;
+  getPostWriteModeOverride?: () => PostWriteModePreference | null;
 };
 
 let chapterReviewHooks: ChapterReviewRuntimeHooks | null = null;
@@ -117,4 +120,8 @@ export function hasPausedChapterReview(sessionId: string): boolean {
 
 export function clearChapterReviewSession(sessionId: string): void {
   chapterReviewHooks?.clearSession(sessionId);
+}
+
+export function getChapterReviewPostWriteModeOverride(): PostWriteModePreference | null {
+  return chapterReviewHooks?.getPostWriteModeOverride?.() ?? null;
 }

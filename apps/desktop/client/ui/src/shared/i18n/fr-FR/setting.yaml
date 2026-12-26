@@ -902,6 +902,19 @@ settingPage:
     empty: "Aucune suggestion disponible. Changez de style ou réessayez."
     failed: "Échec de la génération. Veuillez réessayer."
     footerHint: "Généré localement ; les noms existants sont évités automatiquement"
+  gateBadge:
+    activatePrefix: Activer
+    suppressPrefix: Masquer
+    linePrefix: Actif lorsque
+    compactLabel: "{count} règle(s)"
+    tooltipTitle: Conditions actives (lecture seule, {count} au total)
+    op:
+      and: "et"
+      or: "ou"
+      not: "non"
+      exists: "existe"
+      contains: "contient"
+      length: "longueur"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

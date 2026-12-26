@@ -377,6 +377,17 @@ writing:
     forbiddenHitBadge: "{term} ({count})"
     compiledPreviewToggle: "Prévia das regras compiladas"
     compiledPreviewEmpty: "(sem saída)"
+  postWriteMode:
+    label: Sincronização desta execução
+    hint: Segue por padrão sua preferência global. A troca vale só para esta execução.
+    full5Axis: 5 eixos completos
+    compactBudgeted: Compacto
+    inheritGlobal: Seguir padrão global
+    projectLockedFull: "A sincronização completa de 5 eixos está bloqueada neste projeto"
+  revisionScope:
+    label: Alcance da revisão
+    localPatch: Ajuste pontual
+    wholeChapterReshape: Reestruturar capítulo
 
 # ── writingReferenceDrawer ──
 writingReferenceDrawer:
@@ -640,6 +651,7 @@ auditRescue:
   scanFailedBanner: "A verificação de auditoria falhou. Verifique as permissões do capítulo ou tente novamente."
   manualInterventionNotice: "Nenhuma reescrita válida foi gerada (modelo indisponível ou candidatos reprovados nas regras). Os marcadores e o snapshot original foram preservados — verifique o modelo ou edite manualmente."
   projectBannedWordsLabel: "Palavras proibidas sincronizadas ({count})"
+  revisionScopeReshapeNote: "Alcance da revisão: Reestruturar capítulo (pode reorganizar a estrutura e o ritmo preservando a ambientação central e o que cada personagem sabe)."
 
 # ── writingRulesStudio ──
 writingRulesStudio:
@@ -1378,6 +1390,63 @@ lint:
   errorInvalidPatches: "Carga de patches de correção inválida — reescaneie e tente novamente."
   errorOperation: "Falha na operação: {reason}"
   flushFailed: "Falha ao salvar edições pendentes do editor antes de aplicar correções (abortado para proteger seu rascunho): {reason}"
+  exposure:
+    tabLabel: Exposição e deriva
+    refreshBtn: Atualizar
+    title: Registro de exposição e descanso
+    summary: "{indexed}/{total} capítulos indexados · {items} itens · {cooled} em descanso ({cooldown} cap.)"
+    resetAllBtn: Redefinir tudo
+    empty: Ainda não há registros. Após escrever capítulos, descrições repetidas de aparência, gestos e sensações são rastreadas automaticamente.
+    loadFailed: Não foi possível carregar os registros de exposição e deriva agora. Tente novamente mais tarde.
+    releasedOneToast: Descanso liberado para “{name}”
+    resetAllToast: Todos os registros de descanso foram redefinidos ({count} no total)
+    resetFailedToast: Falha ao liberar ou redefinir os registros. Tente novamente.
+    bridgeUnavailable: Este serviço não está conectado neste ambiente. Abra no aplicativo desktop.
+    loading: Carregando exposição e deriva dos últimos 5 capítulos…
+    chapterOrdinal: Cap. {n}
+    sandboxReadonly: Este projeto de exemplo é somente leitura; você pode consultar, mas não liberar nem redefinir.
+    colEntityFacet: Sujeito / Aspecto
+    colCount: Usos
+    colLastChapter: Último capítulo
+    colState: Status
+    colAction: Ação
+    state:
+      cooled: Em descanso
+      fading: Diminuindo
+      fresh: Disponível
+    releaseBtn: Liberar
+    facet:
+      visualSignature: "Marca visual"
+      attireAndDemeanor: "Traje e postura"
+      habitualGesture: "Gesto habitual"
+      ironicProp: "Objeto pessoal"
+      idleActions: "Pequenos gestos"
+      cardless_mod: "Detalhe livre"
+      indulgence: "Detalhe favorito"
+      other: "Outro detalhe"
+  drift:
+    title: Registro de deriva de estilo (5 capítulos)
+    scoreLabel: "Pontuação de deriva: {score}"
+    totalChapters: "{count} capítulos registrados"
+    resetBtn: Redefinir registro
+    resetToast: Registro de deriva redefinido ({count} capítulos limpos)
+    resetFailedToast: Falha ao redefinir o registro de deriva. Tente novamente.
+    status:
+      aligned: Alinhado à base
+      mildDrift: Deriva leve
+      significantDrift: Deriva acentuada
+      noBaseline: Sem base definida
+    avgClause: "Oração média: {n}"
+    avgParagraph: "Parágrafo médio: {n}"
+    avgDialogue: "Diálogo: {n}%"
+    avgPurple: "Risco de exagero: {n}"
+    empty: Ainda não há amostras dos últimos 5 capítulos. Após salvar capítulos, comprimento de frase, parágrafo, diálogo e exagero são medidos automaticamente.
+    colChapter: Capítulo
+    colClause: Frase média
+    colParagraph: Parágrafo médio
+    colDialogue: Diálogo
+    colBurstiness: Ritmo
+    colPurple: Exagero
 
 # ── authorCalendar ──
 authorCalendar:

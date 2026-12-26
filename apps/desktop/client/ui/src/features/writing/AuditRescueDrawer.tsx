@@ -22,7 +22,21 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { readTypedStorage, STORAGE_KEYS, writeTypedStorage } from '../../shared/store/storage';
 import { useToastStore } from '../../shared/store/toastStore';
-import { Button, Checkbox, FluentIcon, Input, Select, Textarea } from '../../shared/components/fluent';
+import {
+  Button,
+  Checkbox,
+  FluentIcon,
+  Input,
+  Select,
+  Textarea,
+} from '../../shared/components/fluent';
+import { RevisionScopeToggle } from './RevisionScopeToggle';
+import {
+  readLatestPreAuditUncutSnapshot,
+  type LoadedPreAuditUncutSnapshot,
+} from './auditRescueSnapshot';
+
+export { readLatestPreAuditUncutSnapshot, type LoadedPreAuditUncutSnapshot };
 import { PanelBody, PanelShell } from '../../shared/components/panel';
 import { SlideIn } from '../../shared/components/motion';
 import { normalizePath } from '../../shared/utils/paths';
@@ -418,11 +432,6 @@ export function spliceAuditRescueReplacements(
   return out;
 }
 
-export interface LoadedPreAuditUncutSnapshot {
-  content: string;
-  snapshotRef?: string;
-}
-
 /**
  * Pure post-single-apply offset rebase: removes the applied anchor and shifts
  * downstream anchor offsets by length delta, verifying each remaining anchor
@@ -465,130 +474,6 @@ export function rebaseAuditRescueAfterSingleApply(
   };
 }
 
-interface SnapshotDirEntryLike {
-  name?: string;
-  path?: string;
-  isDir?: boolean;
-  children?: SnapshotDirEntryLike[];
-}
-
-function collectSnapshotFiles(
-  entries: unknown,
-  baseDir: string,
-  out: Array<{ name: string; path: string }>,
-): void {
-  if (!Array.isArray(entries)) return;
-  for (const raw of entries) {
-    if (!raw || typeof raw !== 'object') continue;
-    const item = raw as SnapshotDirEntryLike;
-    if (item.children && Array.isArray(item.children)) {
-      collectSnapshotFiles(item.children, baseDir, out);
-    }
-    if (item.isDir) continue;
-    const name = typeof item.name === 'string' ? item.name : '';
-    const itemPath =
-      typeof item.path === 'string' && item.path.length > 0
-        ? normalizePath(item.path)
-        : name
-          ? `${baseDir}/${name}`
-          : '';
-    if (name && itemPath) {
-      out.push({ name, path: itemPath });
-    }
-  }
-}
-
-export async function readLatestPreAuditUncutSnapshot(
-  projectPath: string | null,
-  chapterId: string,
-): Promise<LoadedPreAuditUncutSnapshot | null> {
-  if (!chapterId) return null;
-  const desktop = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
-  const normProj = projectPath ? normalizePath(projectPath) : null;
-  const safeStem = chapterId.replace(/[^a-zA-Z0-9_-]/g, '_');
-
-  // 1. Primary unified backend disk location: `.closure/snapshots/pre_audit_uncut/<safeStem>-<stamp>.md`
-  if (
-    normProj &&
-    typeof desktop?.fs?.readDirectory === 'function' &&
-    typeof desktop?.fs?.readFile === 'function'
-  ) {
-    const snapshotDir = `${normProj}/.closure/snapshots/pre_audit_uncut`;
-    try {
-      const entries = await desktop.fs.readDirectory(snapshotDir, 1);
-      const files: Array<{ name: string; path: string }> = [];
-      collectSnapshotFiles(entries, snapshotDir, files);
-      const matching = files
-        .filter((f) => {
-          if (!f.name.endsWith('.md')) return false;
-          return (
-            f.name.startsWith(`${safeStem}-`) ||
-            f.name.startsWith(`${chapterId}-`) ||
-            f.name === `${safeStem}.md` ||
-            f.name === `${chapterId}.md`
-          );
-        })
-        .sort((a, b) => b.name.localeCompare(a.name));
-      for (const candidate of matching) {
-        try {
-          const content = await desktop.fs.readFile(candidate.path);
-          if (typeof content === 'string' && content.length > 0) {
-            return {
-              content,
-              snapshotRef: `.closure/snapshots/pre_audit_uncut/${candidate.name}`,
-            };
-          }
-        } catch {
-          // Try next older snapshot or fallback
-        }
-      }
-    } catch {
-      // Directory may not exist yet before first snapshot
-    }
-  }
-
-  // 2. LocalStorage snapshot record (with disk ref or inline uncut content)
-  try {
-    const raw = readTypedStorage(
-      STORAGE_KEYS.writingPreAuditSnapshot(projectPath ?? 'local', chapterId),
-    );
-    if (raw) {
-      const parsed = JSON.parse(raw) as { snapshotRef?: unknown; uncutContent?: unknown };
-      const ref = typeof parsed.snapshotRef === 'string' ? parsed.snapshotRef : undefined;
-      if (ref && normProj && typeof desktop?.fs?.readFile === 'function') {
-        try {
-          const diskContent = await desktop.fs.readFile(`${normProj}/${ref}`);
-          if (typeof diskContent === 'string' && diskContent.length > 0) {
-            return { content: diskContent, snapshotRef: ref };
-          }
-        } catch {
-          // Fall through to inline cached content
-        }
-      }
-      if (typeof parsed.uncutContent === 'string' && parsed.uncutContent.length > 0) {
-        return { content: parsed.uncutContent, ...(ref ? { snapshotRef: ref } : {}) };
-      }
-    }
-  } catch {
-    // Ignore malformed/blocked storage
-  }
-
-  // 3. Legacy fallback path (`chapters/.snapshots/<chapterId>.pre_audit_uncut.md`)
-  if (normProj && typeof desktop?.fs?.readFile === 'function') {
-    const legacyRel = `chapters/.snapshots/${chapterId}.pre_audit_uncut.md`;
-    try {
-      const legacyContent = await desktop.fs.readFile(`${normProj}/${legacyRel}`);
-      if (typeof legacyContent === 'string' && legacyContent.length > 0) {
-        return { content: legacyContent, snapshotRef: legacyRel };
-      }
-    } catch {
-      // Ignore missing legacy snapshot
-    }
-  }
-
-  return null;
-}
-
 const RESCUE_DRAWER_WIDTH_KEY = STORAGE_KEYS.auditRescueDrawerWidth;
 const RESCUE_WIDTH_DEFAULT = 460;
 const RESCUE_WIDTH_MIN = 340;
@@ -624,7 +509,7 @@ export function AuditRescueDrawer({
   );
   const novelChapters = useAppStore((s) => s.novelChapters) as ExtendedNovelChapterMeta[];
   const openFiles = useAppStore((s) => s.openFiles);
-  const { t } = useI18n(resolvedLocale);
+  const { t, tOr } = useI18n(resolvedLocale);
 
   const projectCustomBannedWords = useMemo(() => {
     const fromRef = extractProjectCustomBannedWords(reference.writingRules);
@@ -642,6 +527,9 @@ export function AuditRescueDrawer({
   const [rejectionReason, setRejectionReason] = useState('');
   const [keywordsInput, setKeywordsInput] = useState('');
   const [strictness, setStrictness] = useState<AuditRescueStrictness>('standard_platform');
+  const [revisionScope, setRevisionScope] = useState<'local_patch' | 'whole_chapter_reshape'>(
+    'local_patch',
+  );
   const [preserveWordCount, setPreserveWordCount] = useState(true);
   const [rescueResult, setRescueResult] = useState<AuditRescueResult | null>(null);
   const [manualIntervention, setManualIntervention] = useState<{
@@ -750,6 +638,7 @@ export function AuditRescueDrawer({
               manualRanges: [],
               preferredStrategy: 'imagery_metaphor',
               strictnessLevel: effectiveStrictness,
+              revisionScope,
               preserveWordCount: effectivePreserveWordCount,
             });
             const parsedOutcome = parseAuditRescueIpcResponse({
@@ -821,6 +710,7 @@ export function AuditRescueDrawer({
       preserveWordCount,
       allowUnlockedInterludeBonus,
       projectCustomBannedWords,
+      revisionScope,
     ],
   );
 
@@ -1027,6 +917,7 @@ export function AuditRescueDrawer({
               manualRanges: [],
               preferredStrategy: 'imagery_metaphor',
               strictnessLevel: strictness,
+              revisionScope,
               preserveWordCount,
             });
             const parsedSnap = auditRescueResultSchema.safeParse(snapRes);
@@ -1052,15 +943,16 @@ export function AuditRescueDrawer({
         }),
       );
 
-      if (
-        !savedViaShellIpc &&
-        activeProjectPath &&
-        hasDesktopMethod('fs', 'writeFile')
-      ) {
+      if (!savedViaShellIpc && activeProjectPath && hasDesktopMethod('fs', 'writeFile')) {
         const fullSnapPath = `${normalizePath(activeProjectPath)}/${snapshotRel}`;
         try {
           if (hasDesktopMethod('fs', 'createEntry')) {
-            await callDesktop('fs', 'createEntry', `${normalizePath(activeProjectPath)}/chapters/.snapshots`, true);
+            await callDesktop(
+              'fs',
+              'createEntry',
+              `${normalizePath(activeProjectPath)}/chapters/.snapshots`,
+              true,
+            );
           }
           await callDesktop('fs', 'writeFile', fullSnapPath, uncutSourceText);
         } catch {
@@ -1079,6 +971,7 @@ export function AuditRescueDrawer({
       strictness,
       preserveWordCount,
       projectCustomBannedWords,
+      revisionScope,
     ],
   );
 
@@ -1208,16 +1101,20 @@ export function AuditRescueDrawer({
     (anchor: AuditRescueAnchorSpan) => {
       if (!chapter) return;
       const keywords = anchor.matchedTerms.length > 0 ? anchor.matchedTerms.join('、') : '-';
-      const prompt = t('auditRescue.askAiRewriteDraftPrompt', {
+      const basePrompt = t('auditRescue.askAiRewriteDraftPrompt', {
         title: chapter.title || chapter.id,
         keywords,
         excerpt: anchor.originalText.trim(),
       });
+      const prompt =
+        revisionScope === 'whole_chapter_reshape'
+          ? `${basePrompt}\n${tOr('auditRescue.revisionScopeReshapeNote', '改稿力度：整章重塑（请在保留核心设定与角色认知边界的前提下，允许统筹调整行文结构与节奏）。')}`
+          : basePrompt;
       const store = useAppStore.getState();
       store.presetDraft(prompt);
       store.setAgentPanelOpen(true);
     },
-    [chapter, t],
+    [chapter, revisionScope, t, tOr],
   );
 
   const handleApplySingleAnchor = useCallback(
@@ -1581,6 +1478,15 @@ export function AuditRescueDrawer({
                 </div>
               )}
 
+              <RevisionScopeToggle
+                value={revisionScope}
+                onChange={setRevisionScope}
+                label={tOr('writing.revisionScope.label', '改稿力度')}
+                localLabel={tOr('writing.revisionScope.localPatch', '局部微创')}
+                reshapeLabel={tOr('writing.revisionScope.wholeChapterReshape', '整章重塑')}
+                testIdPrefix="audit"
+              />
+
               <div className="audit-rescue-actions-top">
                 <Checkbox
                   className="audit-rescue-fluent-checkbox"
@@ -1603,33 +1509,41 @@ export function AuditRescueDrawer({
             </section>
 
             {errorBanner && (
-              <AlertBanner intent="error" className="audit-rescue-feedback-bar" data-testid="audit-rescue-feedback">
-{errorBanner}
-</AlertBanner>
+              <AlertBanner
+                intent="error"
+                className="audit-rescue-feedback-bar"
+                data-testid="audit-rescue-feedback"
+              >
+                {errorBanner}
+              </AlertBanner>
             )}
 
             {manualIntervention?.required && (
-              <AlertBanner intent="warning" className="audit-rescue-feedback-bar" data-testid="audit-rescue-manual-intervention">
-<div className="audit-rescue-manual-intervention__content">
-                    <strong>{t('auditRescue.manualInterventionTitle')}</strong>
-                    <span>
-                      {manualIntervention.notice || t('auditRescue.manualInterventionNotice')}
-                    </span>
-                    <div className="audit-rescue-manual-intervention__actions">
-                      <Button
-                        appearance="subtle"
-                        size="small"
-                        icon={<FluentIcon name="refresh" width={14} height={14} />}
-                        data-testid="audit-rescue-manual-retry-btn"
-                        onClick={() => {
-                          void runScan();
-                        }}
-                      >
-                        {t('auditRescue.rescanBtn')}
-                      </Button>
-                    </div>
+              <AlertBanner
+                intent="warning"
+                className="audit-rescue-feedback-bar"
+                data-testid="audit-rescue-manual-intervention"
+              >
+                <div className="audit-rescue-manual-intervention__content">
+                  <strong>{t('auditRescue.manualInterventionTitle')}</strong>
+                  <span>
+                    {manualIntervention.notice || t('auditRescue.manualInterventionNotice')}
+                  </span>
+                  <div className="audit-rescue-manual-intervention__actions">
+                    <Button
+                      appearance="subtle"
+                      size="small"
+                      icon={<FluentIcon name="refresh" width={14} height={14} />}
+                      data-testid="audit-rescue-manual-retry-btn"
+                      onClick={() => {
+                        void runScan();
+                      }}
+                    >
+                      {t('auditRescue.rescanBtn')}
+                    </Button>
                   </div>
-</AlertBanner>
+                </div>
+              </AlertBanner>
             )}
 
             {latestSnapshot && (

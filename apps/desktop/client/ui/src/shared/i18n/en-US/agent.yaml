@@ -1502,6 +1502,26 @@ agent:
     unlockSuccess: "Write lock verified and released. Normal write operations can resume."
     unlockFailed: "Failed to unlock: {error}"
     unavailable: "Manual unlock is unavailable in this environment. Restart the app to recover automatically."
+  quickControls:
+    ariaLabel: Quick writing controls
+  quickGear:
+    groupAriaLabel: Batch drafting supervision level
+    handsOff: Hands-off
+    handsOffTitle: Finish the run first and summarize everything for review at the end with fewer pauses
+    balanced: Key checks
+    balancedTitle: Pause only when protagonist safety, key secrets, or major plot turns come up
+    steer: Step-by-step
+    steerTitle: Confirm the direction before every scene for tight pacing control
+    smart: Smart
+    smartTitle: Let the assistant pause on pivotal scenes while drafting routine beats smoothly
+  quickCouncil:
+    label: Multi-model council
+    title: Enable multi-model discussion and insert the PlotCouncil story review template
+    readyToast: Multi-model mode is on and the template is ready—add your topic and send
+    promptTemplate: |-
+      Please convene a PlotCouncil multi-model review and discuss the following question from four angles—conflict tension, character motivation, information gaps, and page-turning hook:
+
+      Topic: 
 
 # ── tasks ──
 tasks:

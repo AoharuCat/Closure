@@ -902,6 +902,19 @@ settingPage:
     empty: "사용 가능한 후보가 없습니다. 문화권을 바꾸거나 다시 시도하세요"
     failed: "이름 생성에 실패했습니다. 잠시 후 다시 시도하세요"
     footerHint: "로컬에서 생성되며 기존 설정 이름과 자동으로 중복을 피합니다"
+  gateBadge:
+    activatePrefix: 활성화
+    suppressPrefix: 숨김
+    linePrefix: 적용 조건
+    compactLabel: 조건 {count}개
+    tooltipTitle: 적용 조건 (읽기 전용, 총 {count}개)
+    op:
+      and: "그리고"
+      or: "또는"
+      not: "아님"
+      exists: "존재"
+      contains: "포함"
+      length: "길이"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

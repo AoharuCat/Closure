@@ -16,6 +16,7 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useMacroReviewStore } from '../../shared/store/macroReviewStore';
 import { MacroReviewActionBar } from './MacroReviewActionBar';
+import { MacroDepictionDriftStrip } from './MacroDepictionDriftStrip';
 import { MacroReviewPulseCard, MacroReviewTelemetrySection } from './MacroReviewPulseCard';
 import {
   MacroReviewFindingsColumn,
@@ -355,6 +356,8 @@ export function MacroReviewCenter({
                 onCancelLayer2={() => void handleCancelLayer2()}
                 t={t}
               />
+
+              <MacroDepictionDriftStrip projectPath={projectPath} onAfterJump={onClose} />
 
               {showPulseCard && activeReport && (
                 <MacroReviewPulseCard

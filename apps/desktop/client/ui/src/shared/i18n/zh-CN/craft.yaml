@@ -927,6 +927,19 @@ materials:
     mappingAbsent: "尚未生成段落到时间轴的校准映射"
     transcriptDigest: "字幕校验值：{hash}"
     modalityBoundaryNote: "接触表仅作粗略浏览，抽帧分析只覆盖被观察片段；未启用语音识别前不会解读背景音乐、环境声或说话语气。"
+  transcribe:
+    action: 语音转文字（Whisper）
+    running: 正在转写…
+    hint: 使用本机或已配置的 Whisper 服务将音视频转写为文字字幕
+    noProject: 请先打开项目后再转写音视频材料
+    successToast: 已完成语音转文字，共 {chars} 字（{cues} 条字幕）
+    summaryTitle: 已完成语音转文字（{chars} 字 · {cues} 条字幕）
+    provider: 引擎：{provider}
+    srtPath: 字幕文件：{path}
+    truncated: 结果较长，仅展示前段预览
+    envMissingHint: 本机尚未配置 Whisper 语音转写环境，或当前转写服务不可用。请在设置中检查语音转写配置后重试。
+    failed: 语音转文字失败：{message}
+    emptyOutput: 已完成转写，但未识别出有效文字内容。
 
 # ── kbIndex ──
 kbIndex:

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  FlowRegular,
   SaveRegular,
   TargetArrowRegular,
   TextGrammarCheckmarkRegular,
@@ -7,11 +8,13 @@ import {
   TextWordCountRegular,
   TimerRegular,
 } from '@fluentui/react-icons';
+import { POST_WRITE_MODES, type PostWriteModePreference } from '@closure/shared-contracts';
 import { Input, Switch, ToggleButton } from '../fluent';
 import { SettingsCard, SettingsGroup, SettingsPageHeader } from './SettingsCard';
 
 type Props = {
   t: (key: string) => string;
+  tOr?: (key: string, fallback: string) => string;
   paragraphIndent: boolean;
   setParagraphIndent: (value: boolean) => void;
   showWordCount: boolean;
@@ -25,6 +28,19 @@ type Props = {
   setSpellCheck: (value: boolean) => void;
   wordCountGoal: number;
   setWordCountGoal: (value: number) => void;
+  defaultPostWriteMode?: PostWriteModePreference;
+  setDefaultPostWriteMode?: (value: PostWriteModePreference) => void;
+};
+
+const POST_WRITE_MODE_LABELS: Record<PostWriteModePreference, { key: string; fallback: string }> = {
+  full_5axis: {
+    key: 'settings.postWriteMode.full5Axis',
+    fallback: '完整五轴同步（14 节点）',
+  },
+  compact_budgeted: {
+    key: 'settings.postWriteMode.compactBudgeted',
+    fallback: '精简预算模式（2 节点，省额度与耗时）',
+  },
 };
 
 const INTERVAL_OPTIONS: { value: number; key: string }[] = [
@@ -37,6 +53,7 @@ const INTERVAL_OPTIONS: { value: number; key: string }[] = [
 
 export function WritingSettingsPage({
   t,
+  tOr,
   paragraphIndent,
   setParagraphIndent,
   showWordCount,
@@ -50,7 +67,14 @@ export function WritingSettingsPage({
   setSpellCheck,
   wordCountGoal,
   setWordCountGoal,
+  defaultPostWriteMode = 'full_5axis',
+  setDefaultPostWriteMode,
 }: Props) {
+  const tr = (key: string, fallback: string) => {
+    if (tOr) return tOr(key, fallback);
+    const hit = t(key);
+    return hit === key ? fallback : hit;
+  };
   // Transient input ("-"/"1e"/empty) is invalid for Number(); committing it
   // rendered "NaN" and empty snapped to 0, blocking clearing to retype. Keep a
   // local draft, commit only parseable values, drop the draft on blur.
@@ -162,6 +186,37 @@ export function WritingSettingsPage({
               onBlur={() => setGoalDraft(null)}
               className="form-field-input form-field-input-narrow"
             />
+          }
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title={tr('settings.postWriteMode.groupTitle', '写后同步')}>
+        <SettingsCard
+          icon={<FlowRegular />}
+          header={tr('settings.postWriteMode.label', '默认写后同步模式')}
+          layout="stacked"
+          description={tr(
+            'settings.postWriteMode.hint',
+            '控制每章定稿后的自动归档与状态更新深度。单次写章仍可在写作运行区临时覆写。',
+          )}
+          action={
+            <div
+              className="form-field-options"
+              role="group"
+              aria-label={tr('settings.postWriteMode.label', '默认写后同步模式')}
+              data-testid="settings-post-write-mode-group"
+            >
+              {POST_WRITE_MODES.map((mode) => (
+                <ToggleButton
+                  key={mode}
+                  data-testid={`settings-post-write-mode-${mode}`}
+                  checked={defaultPostWriteMode === mode}
+                  onClick={() => setDefaultPostWriteMode?.(mode)}
+                >
+                  {tr(POST_WRITE_MODE_LABELS[mode].key, POST_WRITE_MODE_LABELS[mode].fallback)}
+                </ToggleButton>
+              ))}
+            </div>
           }
         />
       </SettingsGroup>

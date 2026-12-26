@@ -426,6 +426,26 @@ worldState:
   deepInquiryGap: Probe upstream/downstream gaps
   deepInquirySlicePrompt: "Focus on the world-state timepoint \"{anchor}\" and trace the causal chain before and after it, shifts in information asymmetry, and any loose ends still left open."
   deepInquirySubjectPrompt: 'Focus on the world-state subject "{name}" (type: {category}) and probe causal breaks, motivation gaps, and upstream/downstream ripple effects across timepoints.'
+  epistemic:
+    tier:
+      actor: Firsthand
+      witness: Witnessed
+      inferred: Inferred
+      hearsay: Hearsay
+      rumorFalse: False rumor
+    tierTooltip: "Source of knowledge: {tier}"
+    defaultTierNote: No reliability tier marked; grouped under the default tier for now
+    conflictCountNote: "{count} conflicting rumor(s)"
+    bannerTitle: Rumor conflicts {conflicts} · Outdated beliefs {outdated}
+    collapse: Collapse
+    expandDetails: Show details
+    conflictGroupTitle: Rumor conflicts ({count})
+    outdatedGroupTitle: Outdated beliefs ({count})
+    knownTruthPrefix: "Known truth: "
+    rumorClaimPrefix: "Rumor claim: "
+    staleBeliefPrefix: "Character’s old belief: "
+    currentWorldPrefix: "Current fact: "
+    stripAria: Filter by knowledge reliability tier
 
 # ── characterGraph ──
 "characterGraph":

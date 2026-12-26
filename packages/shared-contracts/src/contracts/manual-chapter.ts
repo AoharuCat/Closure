@@ -22,6 +22,7 @@ export interface PiNativeManualChapterInput {
   readonly chapterId?: string;
   readonly sceneIds?: readonly string[];
   readonly readContext?: import('./read-context').ReadContextSelection;
+  readonly postWriteMode?: 'full_5axis' | 'compact_budgeted';
 }
 export interface PiNativeManualChapterView {
   readonly author: PiNativeManualChapterAuthorRef;

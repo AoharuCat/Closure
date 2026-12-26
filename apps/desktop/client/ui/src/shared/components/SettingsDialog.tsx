@@ -109,6 +109,8 @@ const SETTINGS_STORE_KEYS = [
   'setSpellCheck',
   'wordCountGoal',
   'setWordCountGoal',
+  'defaultPostWriteMode',
+  'setDefaultPostWriteMode',
   'contextRedlinePercent',
   'setContextRedlinePercent',
   'wallpaperUrl',
@@ -244,7 +246,7 @@ function SettingsDialogContent({
   registerLeaveGuard: ReturnType<typeof useSettingsLeaveController>['registerLeaveGuard'];
 }) {
   const s = useAppStore(useShallow(selectSettingsSlice));
-  const { t } = useI18n(s.resolvedLocale);
+  const { t, tOr } = useI18n(s.resolvedLocale);
   const targetSection = useAppStore((st) => st.settingsSectionTarget);
   const [activePage, setActivePage] = useState<SettingsPageId>(
     () => targetSection?.section ?? 'general',
@@ -395,24 +397,7 @@ function SettingsDialogContent({
           />
         );
       case 'writing':
-        return (
-          <WritingSettingsPage
-            t={t}
-            paragraphIndent={s.paragraphIndent}
-            setParagraphIndent={s.setParagraphIndent}
-            showWordCount={s.showWordCount}
-            setShowWordCount={s.setShowWordCount}
-            autoSaveEnabled={s.autoSaveEnabled}
-            setAutoSaveEnabled={s.setAutoSaveEnabled}
-            persistPreferences={s.persistPreferences}
-            autoSaveInterval={s.autoSaveInterval}
-            setAutoSaveInterval={s.setAutoSaveInterval}
-            spellCheck={s.spellCheck}
-            setSpellCheck={s.setSpellCheck}
-            wordCountGoal={s.wordCountGoal}
-            setWordCountGoal={s.setWordCountGoal}
-          />
-        );
+        return <WritingSettingsPage {...s} t={t} tOr={tOr} />;
       case 'model':
         return (
           <ModelSettingsPage

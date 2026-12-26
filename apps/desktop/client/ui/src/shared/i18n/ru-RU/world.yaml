@@ -408,6 +408,26 @@ worldState:
   deepInquiryGap: Разобрать пробелы связей
   deepInquirySlicePrompt: "Сфокусируйся на точке «{anchor}» и разбери причинную цепочку до и после, сдвиги информированности и незакрытые вопросы."
   deepInquirySubjectPrompt: "Разбери субъект состояния мира «{name}» (тип: {category}): найди разрывы причинности, пробелы в мотивации и цепные последствия на разных временных точках."
+  epistemic:
+    tier:
+      actor: Личный опыт
+      witness: Очевидец
+      inferred: Вывод
+      hearsay: Слухи
+      rumorFalse: Ложный слух
+    tierTooltip: "Источник знания: {tier}"
+    defaultTierNote: Уровень не указан; временно отнесено к уровню по умолчанию
+    conflictCountNote: "Противоречивых слухов: {count}"
+    bannerTitle: "Конфликты слухов: {conflicts} · Устаревшие представления: {outdated}"
+    collapse: Свернуть
+    expandDetails: Показать детали
+    conflictGroupTitle: Конфликты слухов ({count})
+    outdatedGroupTitle: Устаревшие представления ({count})
+    knownTruthPrefix: "Известная правда: "
+    rumorClaimPrefix: "Версия слуха: "
+    staleBeliefPrefix: "Прежнее представление персонажа: "
+    currentWorldPrefix: "Текущий факт: "
+    stripAria: Фильтр по уровню достоверности знаний
 
 # ── characterGraph ──
 characterGraph:

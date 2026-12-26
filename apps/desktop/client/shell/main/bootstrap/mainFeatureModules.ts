@@ -292,11 +292,20 @@ export function buildMainFeatureModules(
       domains: ['world', 'world-sim'],
       excludeChannels: [...WORLD_EXCLUDED_CHANNELS],
       activate: async (ctx) => {
-        const [{ registerWorldIpc }, { registerWorldSimV2Ipc }] = await Promise.all([
+        const [
+          { registerWorldIpc },
+          { registerWorldSimV2Ipc },
+          { registerDepictionAndDriftIpc },
+          { registerWorldEpistemicIpc },
+        ] = await Promise.all([
           import('../ipc/worldIpc'),
           import('../ipc/worldSimV2Ipc'),
+          import('../ipc/depictionAndDriftIpc'),
+          import('../ipc/worldEpistemicIpc'),
         ]);
         registerWorldIpc();
+        registerDepictionAndDriftIpc();
+        registerWorldEpistemicIpc();
         const offSim = registerWorldSimV2Ipc();
         ctx.registerDisposer('begin-quit', () => offSim?.());
       },
@@ -348,11 +357,13 @@ export function buildMainFeatureModules(
           { registerInboxAttachmentIpc },
           { registerClosureIndexIpc },
           { registerMaterialIpc },
+          { registerMaterialTranscribeIpc },
         ] = await Promise.all([
           import('../ipc/toolHandlers/materialLLMCore'),
           import('../ipc/toolHandlers/parseDocumentHandlers'),
           import('../ipc/closureIndexIpc'),
           import('../ipc/materialIpc'),
+          import('../ipc/materialTranscribeIpc'),
         ]);
         installMaterialLLMCoreProduction();
         registerInboxAttachmentIpc();
@@ -361,6 +372,7 @@ export function buildMainFeatureModules(
           signal: deps.coldStartAbortSignal,
         });
         await deps.ensureSdkNwmWired();
+        registerMaterialTranscribeIpc();
         registerMaterialIpc({
           initializeGlobalOwner: (event) => {
             const sender = event.sender;

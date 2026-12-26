@@ -1401,6 +1401,26 @@ agent:
     unlockSuccess: "쓰기 잠금이 확인 및 해제되었습니다. 정상적으로 작업을 이어갈 수 있습니다."
     unlockFailed: "잠금 해제 실패: {error}"
     unavailable: "현재 환경에서는 수동 잠금 해제를 지원하지 않습니다. 앱을 다시 시작해 자동 복구해 주세요."
+  quickControls:
+    ariaLabel: 빠른 집필 제어
+  quickGear:
+    groupAriaLabel: 연속 집필 참여 단계
+    handsOff: 완전 자동
+    handsOffTitle: 연속 작성 후 마지막에 점검 목록을 묶어 보여 주며 중간 중단을 줄입니다
+    balanced: 핵심 확인
+    balancedTitle: 주인공의 안위, 핵심 정보 차, 주요 전개 전환 시에만 멈춰 확인합니다
+    steer: 단계별 확인
+    steerTitle: 매 장면을 쓰기 전에 방향을 먼저 확인해 전개 속도를 세밀하게 다룹니다
+    smart: 스마트
+    smartTitle: 중요 장면에서만 멈춰 묻고 나머지는 자연스럽게 이어서 작성합니다
+  quickCouncil:
+    label: 다중 모델 회의
+    title: 다중 모델 토론 모드를 켜고 PlotCouncil 스토리 회의 템플릿을 입력창에 채웁니다
+    readyToast: 다중 모델 모드를 켜고 템플릿을 채웠습니다. 안건을 입력한 뒤 보내 주세요
+    promptTemplate: |-
+      PlotCouncil 다중 모델 회의를 열어 갈등 긴장감, 인물 동기, 정보 격차, 독자 몰입도의 네 관점에서 아래 안건을 논의해 주세요:
+
+      안건: 
 
 # ── tasks ──
 tasks:

@@ -51,8 +51,7 @@ export type WorkbenchDraftTarget = {
 
 export type CharacterGraphTarget = { projectPath: string; assetCardId: string; requestId: number };
 export type WorldMapEntryTarget =
-  | { kind: 'location-card'; assetCardId: string }
-  | { kind: 'scene'; actualsceneId: string };
+  { kind: 'location-card'; assetCardId: string } | { kind: 'scene'; actualsceneId: string };
 export type AtlasHorizonViewMode = 'author' | 'reader' | 'character';
 export type AtlasReturnOrigin = { page: ActivePage; label?: string; contextId?: string };
 export type WorldMapOpenOptions = {
@@ -227,6 +226,10 @@ export type PanelsSlice = {
   setBottomPanelHeight: (h: number) => void;
   activeBottomTab: BottomPanelTab;
   setActiveBottomTab: (tab: BottomPanelTab) => void;
+  lintSubView: 'static' | 'radar' | 'exposure';
+  setLintSubView: (view: 'static' | 'radar' | 'exposure') => void;
+  openBottomPanelTab: (tab: BottomPanelTab) => void;
+  openLintDepictionDriftView: () => void;
   agentPanelOpen: boolean;
   toggleAgentPanel: () => void;
   setAgentPanelOpen: (open: boolean) => void;
@@ -313,6 +316,14 @@ export type PanelsSlice = {
 
 export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> = (set, get) => {
   let draftRequestCounter = 0;
+
+  const CLEARED_NAV_TARGETS = {
+    characterGraphTarget: null,
+    worldMapTarget: null,
+    worldMapFocusTarget: null,
+    atlasHostTarget: null,
+    atlasReturnOrigin: null,
+  } as const;
   let graphRequestCounter = 0;
   let mapRequestCounter = 0;
   let mapFocusRequestCounter = 0;
@@ -406,6 +417,11 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
     },
     activeBottomTab: 'output',
     setActiveBottomTab: (tab) => set({ activeBottomTab: tab }),
+    lintSubView: 'static',
+    setLintSubView: (view) => set({ lintSubView: view }),
+    openBottomPanelTab: (tab) => set({ bottomPanelOpen: true, activeBottomTab: tab }),
+    openLintDepictionDriftView: () =>
+      set({ bottomPanelOpen: true, activeBottomTab: 'lint', lintSubView: 'exposure' }),
     // 工作台（AgentPanel，冷启动邀请卡/leader 对话所在）默认可见——dogfood 2026-08-20
     // 实录：默认关着 + 唯一入口是右缘细 chevron 标签页，新作者找不到工作台=冷启动断路。
     agentPanelOpen: readOpen('agentPanelOpen', true),
@@ -585,30 +601,14 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
       const origin = get().atlasReturnOrigin;
       if (!origin) return false;
       storage.set('activePage', origin.page);
-      set({
-        activePage: origin.page,
-        mainView: 'page',
-        characterGraphTarget: null,
-        worldMapTarget: null,
-        worldMapFocusTarget: null,
-        atlasHostTarget: null,
-        atlasReturnOrigin: null,
-      });
+      set({ activePage: origin.page, mainView: 'page', ...CLEARED_NAV_TARGETS });
       return true;
     },
     clearAtlasReturnOrigin: () => set({ atlasReturnOrigin: null }),
     activePage: storage.get<ActivePage>('activePage', 'overview'),
     setActivePage: (page) => {
       storage.set('activePage', page);
-      set({
-        activePage: page,
-        mainView: 'page',
-        characterGraphTarget: null,
-        worldMapTarget: null,
-        worldMapFocusTarget: null,
-        atlasHostTarget: null,
-        atlasReturnOrigin: null,
-      });
+      set({ activePage: page, mainView: 'page', ...CLEARED_NAV_TARGETS });
     },
     mainView: 'page' as MainView,
     setMainView: (view) =>

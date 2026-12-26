@@ -16,6 +16,7 @@ import {
   stripChapterFrontmatter,
   type NativeReadContext,
   type RevisionScope,
+  type RevisionScopeInput,
 } from '@closure/shared-contracts';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import { consumeEphemeralRevisionNoteForChapter } from '../../fs/chapterSwipeCaptureHelper';
@@ -74,7 +75,7 @@ export async function reviewExistingChapterForProject(input: {
   sessionId?: string;
   chapterId: string;
   episodeId?: string;
-  revisionScope?: RevisionScope;
+  revisionScope?: RevisionScopeInput;
   mode?: StandaloneChapterReviewMode;
   generate?: Parameters<typeof runStandaloneChapterReview>[0]['generate'];
   readContext?: NativeReadContext;
@@ -235,7 +236,9 @@ export async function reviewExistingChapterForProject(input: {
   const prodGenerate: StandaloneChapterReviewInput['generate'] =
     !input.generate && effectiveMode === 'full_dual_review'
       ? async (messages, system, _tools, abortSignal, opts) => {
-          const { runUnifiedSlotOneShot } = await import('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting');
+          const { runUnifiedSlotOneShot } = await import(
+            '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting'
+          );
           const user = messages
             .map((m) => (typeof m.content === 'string' ? m.content : ''))
             .filter(Boolean)

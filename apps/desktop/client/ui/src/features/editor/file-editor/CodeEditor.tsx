@@ -19,7 +19,6 @@ import {
   matchesKeyCode,
 } from '../../../shared/platform/macosShortcuts';
 import type { FileTab } from '../../../shared/store/fileTabsSlice';
-import { Button, FluentIcon } from '../../../shared/components/fluent';
 import { countLinesFast, sliceDocumentWindow } from '../../../workers/documentWorker';
 import {
   FindReplaceBar,
@@ -29,6 +28,13 @@ import {
 } from '../FindReplaceBar';
 import { EditorStatusBar } from './EditorStatusBar';
 import { DeltaHistoryStack } from './deltaHistory';
+import {
+  CodeEditorLineGutter,
+  CodeEditorWindowBar,
+  MdSectionLockToolbar,
+  commitCodeEditorContent,
+  useCodeEditorMdLock,
+} from './MdSectionLockToolbar';
 
 type ViewportSnapshot = { selectionStart: number; selectionEnd: number; scrollTop: number };
 const VIEWPORT_DEBOUNCE_MS = 280;
@@ -115,6 +121,34 @@ export function CodeEditor({ file }: { file: FileTab }) {
   const isWindowedMode =
     localContent.length > HUGE_DOC_WINDOW_CHARS ||
     Boolean(chunkMeta && (chunkMeta.totalBytes > HUGE_DOC_WINDOW_CHARS || !chunkMeta.eof));
+  const commitFull = useCallback(
+    (prevFull: string, nextFull: string, nextSel?: { start: number; end: number }) =>
+      commitCodeEditorContent({
+        prevFull,
+        nextFull,
+        filePath: file.path,
+        history: historyRef.current,
+        contentRef,
+        lastStoreContentRef,
+        contentFlushTimerRef: contentFlushTimer,
+        textareaRef,
+        setLocalContent,
+        updateBuffer: (p, v) => documentBufferRegistry.update(p, v),
+        updateFileContent,
+        nextSel,
+      }),
+    [file.path, updateFileContent],
+  );
+  const mdLock = useCodeEditorMdLock({
+    fileName: file.name,
+    filePath: file.path,
+    enabled: !isWindowedMode,
+    isReadOnly,
+    localContent,
+    contentRef,
+    textareaRef,
+    onCommit: commitFull,
+  });
   const effectiveSpellCheck = spellCheck && !isLargeDoc;
 
   const activeWindow = useMemo(
@@ -272,8 +306,9 @@ export function CodeEditor({ file }: { file: FileTab }) {
   }, [file.id, file.path, file.savedContent, file.content]);
 
   const recordViewport = useCallback(() => {
+    mdLock.syncSelectionLock();
     scheduleViewportSync();
-  }, [scheduleViewportSync]);
+  }, [mdLock.syncSelectionLock, scheduleViewportSync]);
 
   useEffect(
     () => () => {
@@ -585,16 +620,7 @@ export function CodeEditor({ file }: { file: FileTab }) {
           prevFull.slice(0, offset + match.start) +
           replacement +
           prevFull.slice(offset + match.end);
-        historyRef.current.record(prevFull, next, Date.now(), false);
-        contentRef.current = next;
-        documentBufferRegistry.update(file.path, next);
-        setLocalContent(next);
-        if (contentFlushTimer.current) {
-          clearTimeout(contentFlushTimer.current);
-          contentFlushTimer.current = null;
-        }
-        lastStoreContentRef.current = next;
-        updateFileContent(file.path, next);
+        commitFull(prevFull, next);
       },
       replaceAll: (matches: FindMatch[], replacement: string) => {
         if (isReadOnly) return;
@@ -605,19 +631,10 @@ export function CodeEditor({ file }: { file: FileTab }) {
           const m = matches[i]!;
           result = result.slice(0, offset + m.start) + replacement + result.slice(offset + m.end);
         }
-        historyRef.current.record(prevFull, result, Date.now(), false);
-        contentRef.current = result;
-        documentBufferRegistry.update(file.path, result);
-        setLocalContent(result);
-        if (contentFlushTimer.current) {
-          clearTimeout(contentFlushTimer.current);
-          contentFlushTimer.current = null;
-        }
-        lastStoreContentRef.current = result;
-        updateFileContent(file.path, result);
+        commitFull(prevFull, result);
       },
     }),
-    [isReadOnly, textareaValue, displayLineCount, file.path, updateFileContent],
+    [isReadOnly, textareaValue, displayLineCount, commitFull],
   );
 
   const ext = file.name.split('.').pop()?.toUpperCase() ?? 'TEXT';
@@ -637,6 +654,14 @@ export function CodeEditor({ file }: { file: FileTab }) {
       data-windowed-mode={isWindowedMode ? 'true' : undefined}
       data-partial-chunk-readonly={isPartialChunkReadOnly ? 'true' : undefined}
     >
+      {mdLock.isMdLockable && (
+        <MdSectionLockToolbar
+          lockedCount={mdLock.lockedSegmentCount}
+          selectionInsideLock={mdLock.selectionInsideLock}
+          disabled={isReadOnly}
+          onToggleLock={mdLock.handleToggleLock}
+        />
+      )}
       {findMode && (
         <FindReplaceBar
           initialMode={findMode ?? 'find'}
@@ -645,67 +670,36 @@ export function CodeEditor({ file }: { file: FileTab }) {
         />
       )}
       {activeWindow && (
-        <div className="editor-status-bar" data-testid="code-editor-window-bar">
-          <span>
-            L{activeWindow.startLine + 1}–{activeWindow.endLine} / {activeWindow.totalLines}
-            {chunkMeta && !chunkMeta.eof
-              ? ` · ${Math.round(chunkMeta.loadedBytes / 1024)}/${Math.round(chunkMeta.totalBytes / 1024)} KB`
-              : ''}
-          </span>
-          <div className="editor-status-right">
-            <Button
-              size="small"
-              appearance="subtle"
-              disabled={!activeWindow.hasMoreBefore}
-              icon={<FluentIcon name="chevronLeft" width={12} height={12} />}
-              aria-label="Previous window"
-              onClick={() =>
-                setWindowStartLine((prev) => Math.max(0, prev - HUGE_WINDOW_MAX_LINES))
-              }
-            />
-            <Button
-              size="small"
-              appearance="subtle"
-              disabled={!activeWindow.hasMoreAfter}
-              icon={<FluentIcon name="chevronRight" width={12} height={12} />}
-              aria-label="Next window"
-              onClick={() => setWindowStartLine((prev) => prev + HUGE_WINDOW_MAX_LINES)}
-            />
-            {chunkMeta && !chunkMeta.eof && (
-              <Button
-                size="small"
-                appearance="subtle"
-                disabled={loadingMoreChunk}
-                icon={<FluentIcon name="chevronDown" width={12} height={12} />}
-                aria-label="Load next chunk"
-                onClick={() => {
-                  void handleLoadNextChunk();
-                }}
-              />
-            )}
-          </div>
-        </div>
+        <CodeEditorWindowBar
+          startLine={activeWindow.startLine}
+          endLine={activeWindow.endLine}
+          totalLines={activeWindow.totalLines}
+          hasMoreBefore={activeWindow.hasMoreBefore}
+          hasMoreAfter={activeWindow.hasMoreAfter}
+          chunkInfo={
+            chunkMeta && !chunkMeta.eof
+              ? `${Math.round(chunkMeta.loadedBytes / 1024)}/${Math.round(chunkMeta.totalBytes / 1024)} KB`
+              : null
+          }
+          loadingMoreChunk={loadingMoreChunk}
+          onPrev={() => setWindowStartLine((prev) => Math.max(0, prev - HUGE_WINDOW_MAX_LINES))}
+          onNext={() => setWindowStartLine((prev) => prev + HUGE_WINDOW_MAX_LINES)}
+          onLoadMore={() => {
+            void handleLoadNextChunk();
+          }}
+        />
       )}
       <div className="code-editor-body">
-        <div
-          className="code-editor-line-numbers"
-          ref={lineNumRef}
-          aria-hidden="true"
-          data-virtualized-gutter={virtualizedGutter ? 'true' : undefined}
-        >
-          {virtualizedGutter && visStart > 0 && (
-            <div style={{ height: `${visStart * GUTTER_DEFAULT_LINE_HEIGHT_PX}px` }} />
-          )}
-          {Array.from({ length: Math.max(0, visEnd - visStart) }, (_, idx) => {
-            const lineNumber = displayLineOffset + visStart + idx + 1;
-            return <span key={lineNumber}>{lineNumber}</span>;
-          })}
-          {virtualizedGutter && visEnd < displayLineCount && (
-            <div
-              style={{ height: `${(displayLineCount - visEnd) * GUTTER_DEFAULT_LINE_HEIGHT_PX}px` }}
-            />
-          )}
-        </div>
+        <CodeEditorLineGutter
+          lineNumRef={lineNumRef}
+          virtualizedGutter={virtualizedGutter}
+          visStart={visStart}
+          visEnd={visEnd}
+          displayLineOffset={displayLineOffset}
+          displayLineCount={displayLineCount}
+          lineHeightPx={GUTTER_DEFAULT_LINE_HEIGHT_PX}
+          lockedLineNumbers={mdLock.lockedLineNumbers}
+        />
         <textarea
           ref={textareaRef}
           className="code-editor-textarea"

@@ -1087,15 +1087,7 @@ export type RunStorySyncResult = {
 // handler loadProject → assembleChapterChainArtifacts → runtime.runChapterChain(stubParentSession, artifacts)。
 // 结构镜像 leader `write_chapter` tool（agent）——两入口共用 assembleChapterChainArtifacts 纯函数。
 
-/**
- * `closure:run-chapter-chain` 请求体。
- *
- * - projectPath：项目根绝对路径（loadProject 读 `<projectPath>/project.yaml`）。
- * - episodeId：本章目标 episode（refs episode_outlines[].id）。
- * - chapterBrief：leader 填的 LLM 段（#1-5,10）；缺 → 空 brief（brief-compiler 仅填 #6 from scene_graph）。
- * - sceneIds：可选场过滤（4.0 未用——brief-compiler 按 episodeId 匹配场；预留 4.1 细化）。
- * - chapterId：可选，用户工作台选章直传（4.1 Step 4；绕过 episode.index→sort_order 映射推断，优先）。
- */
+/** `closure:run-chapter-chain` 请求体。 */
 export type RunChapterChainInput = {
   actionId: string;
   projectPath: string;
@@ -1107,6 +1099,7 @@ export type RunChapterChainInput = {
   launchMode?: 'manual_author' | 'ai_draft';
   enforceReadinessValve?: boolean;
   skipReadinessValve?: boolean;
+  postWriteMode?: 'full_5axis' | 'compact_budgeted';
 };
 
 /**
@@ -1141,6 +1134,7 @@ export type ResumeChapterChainInput = {
   feedback?: string;
   /** Story 7.1 Route 1：B trigger 选区精修的 RevisionIntent（revision_intent artifact 注入）。 */
   revisionIntent?: RevisionIntent;
+  revisionScope?: import('./contracts/revision-intent').RevisionScopeInput;
   /** Story 7.2 art-mode：soft-violation 强行放行（revision_guard_override artifact 注入）。 */
   guardOverride?: 'force-accept';
   /** 链流程重排 W2：终稿手改全文（action=accept 可选载荷；F1a 立即落正文 + E 段对改后正文提取）。 */
@@ -1179,6 +1173,7 @@ export type CompileRevisionIntentInput = {
   draftText: string;
   /** 选区锚点上下文窗口（prefix/suffix 切多少字符，default 50）。optional。 */
   anchorContextChars?: number;
+  revisionScope?: import('./contracts/revision-intent').RevisionScopeInput;
 };
 
 /**

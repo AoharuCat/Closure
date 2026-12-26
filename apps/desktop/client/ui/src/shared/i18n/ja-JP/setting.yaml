@@ -902,6 +902,19 @@ settingPage:
     empty: "利用できる候補がありません。文化圏を変えるか再試行してください"
     failed: "生成に失敗しました。しばらくしてから再試行してください"
     footerHint: "ローカルで生成され、既存の名称との重複は自動で除外されます"
+  gateBadge:
+    activatePrefix: 有効化
+    suppressPrefix: 非表示
+    linePrefix: 適用条件
+    compactLabel: 条件 {count}件
+    tooltipTitle: 適用条件（読み取り専用・全 {count} 件）
+    op:
+      and: "かつ"
+      or: "または"
+      not: "否定"
+      exists: "存在"
+      contains: "含む"
+      length: "長さ"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

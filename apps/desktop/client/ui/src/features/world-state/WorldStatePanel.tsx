@@ -57,6 +57,13 @@ import { WorldSliceView } from './WorldSliceView';
 import { WorldSubjectView, type SettingCardLink } from './WorldSubjectView';
 import { WorldSystemTablesView } from './WorldSystemTablesView';
 import { WorldUndercurrentView } from './WorldUndercurrentView';
+import {
+  WorldEpistemicBanner,
+  WorldEpistemicTierStrip,
+  findEpistemicEntryForPatch,
+  useWorldEpistemicSummary,
+} from './WorldEpistemicOverlay';
+import { resolveWorldSubjectAtlasTarget } from './worldAtlasLocate';
 import { ContentRatingBadge, EnhancedGoalStatusStrip } from '../../shared/components/enhanced';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
 import { getDesktopNamespace } from '../../shared/api/callDesktop';
@@ -242,7 +249,7 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
     [enhancedWorldRuntime.goals],
   );
 
-  const { t } = useI18n(resolvedLocale);
+  const { t, tOr } = useI18n(resolvedLocale);
   const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
   const idBase = useId();
   const tabId = (segment: WorldSegment) => `${idBase}-tab-${segment}`;
@@ -353,6 +360,18 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
   const viewT = worldView.viewT;
   const selectedSubjectId = worldView.selectedSubjectId;
   const asOfT = worldView.asOfT;
+  const cognitiveAxisActive = activeMode === 'state' && worldView.axisOn.cognitive !== false;
+  const epistemicAsOf =
+    view === 'slice' && viewT !== null ? viewT : view === 'subject' ? asOfT : null;
+  const epistemicCharacterId =
+    view === 'subject' && selectedSubjectId !== null ? selectedSubjectId : null;
+  const { summary: epistemicSummary } = useWorldEpistemicSummary({
+    projectPath,
+    enabled: cognitiveAxisActive,
+    asOfStoryTime: epistemicAsOf,
+    characterId: epistemicCharacterId,
+    refreshKey: worldOverview?.patchTotal ?? 0,
+  });
   // 直种态（测试 seed / 旧内存态）可能缺 W11d 新字段——按 slice 读回同口径回落。
   const segment: WorldSegment = worldView.segment ?? (view === 'subject' ? 'subject' : 'time');
   const collapsedTypes = worldView.collapsedSubjectTypes ?? EMPTY_TYPES;
@@ -421,16 +440,33 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
     void openWriting(target.chapter);
   }, []);
 
+  const resolveEpistemicTier = useCallback(
+    (patch: Parameters<typeof findEpistemicEntryForPatch>[1]) =>
+      findEpistemicEntryForPatch(epistemicSummary, patch),
+    [epistemicSummary],
+  );
+
   const valueCtx = useMemo<WorldValueContext>(
     () => ({
       t,
+      tOr,
       layerLabel,
       resolveSubjectName,
       onSubjectClick: goWorldSubject,
       resolveSceneChapter: sceneJump,
       onJumpScene: handleJumpScene,
+      resolveEpistemicTier,
     }),
-    [t, layerLabel, resolveSubjectName, goWorldSubject, sceneJump, handleJumpScene],
+    [
+      t,
+      tOr,
+      layerLabel,
+      resolveSubjectName,
+      goWorldSubject,
+      sceneJump,
+      handleJumpScene,
+      resolveEpistemicTier,
+    ],
   );
 
   // F7 设定卡链接（[D-15]）：L3 选中主体的 sourceCardId → 当前项目 asset_cards 精确解析
@@ -625,89 +661,8 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
 
   // Wave 8B：解析当前 L3 主体在世界图册上的定位目标（地点/角色行踪/势力版图）。
   const atlasLocateTarget = useMemo<WorldMapFocusTarget | null>(() => {
-    if (view !== 'subject' || selectedSubjectId === null) return null;
-    const subject = subjects.find((s) => s.id === selectedSubjectId);
-    if (!subject) return null;
-    const cardId =
-      typeof subject.sourceCardId === 'string' && subject.sourceCardId.length > 0
-        ? subject.sourceCardId
-        : undefined;
-    const displayName = subjectDisplayName(subject).trim().toLowerCase();
-
-    if (subject.type === 'location') {
-      const binding = atlasSnapshot?.locationBindings.find(
-        (b) =>
-          (cardId && b.locationId === cardId) ||
-          b.locationId === subject.id ||
-          b.objectId === subject.id ||
-          b.title.trim().toLowerCase() === displayName,
-      );
-      if (binding) {
-        if (binding.locationId) {
-          return {
-            kind: 'location-card',
-            assetCardId: binding.locationId,
-            ...(binding.mapId ? { mapId: binding.mapId } : {}),
-          };
-        }
-        return {
-          kind: 'object',
-          objectId: binding.objectId,
-          ...(binding.mapId ? { mapId: binding.mapId } : {}),
-        };
-      }
-      if (cardId) {
-        return { kind: 'location-card', assetCardId: cardId };
-      }
-      return null;
-    }
-
-    if (subject.type === 'character') {
-      const placement = atlasSnapshot?.characterPlacements.find(
-        (p) =>
-          (cardId && p.sourceCardId === cardId) ||
-          p.characterId === subject.id ||
-          p.name.trim().toLowerCase() === displayName,
-      );
-      if (placement) {
-        const refId = placement.sourceCardId ?? cardId ?? placement.characterId;
-        if (refId) {
-          return { kind: 'character-trail', assetCardId: refId };
-        }
-        return {
-          kind: 'object',
-          objectId: placement.objectId,
-          ...(placement.mapId ? { mapId: placement.mapId } : {}),
-        };
-      }
-      return null;
-    }
-
-    if (subject.type === 'organization' || subject.type === 'faction') {
-      const territory = atlasSnapshot?.territoryOverlays.find(
-        (ov) =>
-          (cardId && ov.controllingFactionId === cardId) ||
-          ov.controllingFactionId === subject.id ||
-          (ov.factionName && ov.factionName.trim().toLowerCase() === displayName),
-      );
-      if (territory) {
-        const refId = cardId ?? territory.controllingFactionId ?? subject.id;
-        return { kind: 'faction-territory', assetCardId: refId };
-      }
-      return null;
-    }
-
-    const fallbackBinding = atlasSnapshot?.locationBindings.find(
-      (b) => (cardId && b.locationId === cardId) || b.objectId === subject.id,
-    );
-    if (fallbackBinding) {
-      return {
-        kind: 'object',
-        objectId: fallbackBinding.objectId,
-        ...(fallbackBinding.mapId ? { mapId: fallbackBinding.mapId } : {}),
-      };
-    }
-    return null;
+    if (view !== 'subject') return null;
+    return resolveWorldSubjectAtlasTarget({ selectedSubjectId, subjects, atlasSnapshot });
   }, [view, selectedSubjectId, subjects, atlasSnapshot]);
 
   const handleLocateSubjectOnAtlas = useCallback(() => {
@@ -1390,6 +1345,23 @@ export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
         ) : (
           <>
             {renderToolbar()}
+
+            {cognitiveAxisActive && (
+              <>
+                <WorldEpistemicBanner
+                  summary={epistemicSummary}
+                  onJumpSubject={goWorldSubject}
+                  resolveSubjectName={resolveSubjectName}
+                  t={t}
+                  tOr={tOr}
+                />
+                <WorldEpistemicTierStrip
+                  summary={epistemicSummary}
+                  onJumpSubject={goWorldSubject}
+                  tOr={tOr}
+                />
+              </>
+            )}
 
             {worldExtractionGoals.length > 0 && (
               <div className="enhanced-goal-strip-stack">

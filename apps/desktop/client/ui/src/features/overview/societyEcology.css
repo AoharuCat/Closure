@@ -1,0 +1,63 @@
+.overview-society-ecology__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding-top: var(--space-md);
+  min-width: 0;
+}
+
+.overview-society-ecology__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.overview-society-ecology__label {
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.overview-society-ecology__hint {
+  margin: 0;
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
+  color: var(--on-surface-variant);
+}
+
+.overview-society-ecology__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+}
+
+.overview-society-ecology__add-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.overview-society-ecology__add-input.overview-society-ecology__add-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.overview-society-ecology__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
+
+.overview-society-ecology__readonly-value {
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
+}

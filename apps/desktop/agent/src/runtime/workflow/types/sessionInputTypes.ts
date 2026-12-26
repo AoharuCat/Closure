@@ -2,6 +2,7 @@ import type {
   AgentBehaviorMode,
   ParticipationGear,
   PiNativeRecoveredAuthorQuestion,
+  PostWriteModePreference,
   SessionTrackScope,
   StaleChapterNoticeItem,
 } from '@closure/shared-contracts';
@@ -124,6 +125,7 @@ export interface SendMessageInput {
   recoveredAuthorQuestion?: PiNativeRecoveredAuthorQuestion;
   runPlan?: { readonly planId: string };
   resumeTurn?: ResumeTurnInput;
+  postWriteMode?: PostWriteModePreference;
   staleChapters?: readonly StaleChapterNoticeItem[];
   liveStudioDraftSummary?: LiveStudioDraftBriefSummary | null;
 }

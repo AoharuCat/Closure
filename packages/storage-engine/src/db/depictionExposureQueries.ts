@@ -252,3 +252,147 @@ export function queryChapterDepictionExposureContext(
 
   return { backfillProgress, entries, indulgenceRecentHits, referenceOrdinal: refOrd };
 }
+
+interface RawDepictionExposureDbRow {
+  project_id: string;
+  chapter_id: string;
+  entity_id: string;
+  facet_id: string;
+  facet_kind: string;
+  pov_track: string;
+  in_story_time_anchor: string;
+  is_flashback: number;
+  excerpt: string;
+  source_content_hash: string;
+  rating_scope: string;
+  updated_at_ms: number;
+}
+
+export function listProjectDepictionExposureRows(
+  db: Database.Database,
+  input: {
+    readonly projectId: string;
+    readonly allowAdult: boolean;
+    readonly entityId?: string;
+    readonly chapterId?: string;
+    readonly facetKind?: string;
+  },
+): DepictionExposureRecord[] {
+  const clauses = ['project_id = ?', 'entity_id != ?'];
+  const params: unknown[] = [input.projectId, DEPICTION_SCANNED_SENTINEL_ENTITY_ID];
+  if (!input.allowAdult) clauses.push("rating_scope = 'general'");
+  if (input.entityId) {
+    clauses.push('entity_id = ?');
+    params.push(input.entityId);
+  }
+  if (input.chapterId) {
+    clauses.push('chapter_id = ?');
+    params.push(input.chapterId);
+  }
+  if (input.facetKind) {
+    clauses.push('facet_kind = ?');
+    params.push(input.facetKind);
+  }
+  const rows = db
+    .prepare(
+      `SELECT project_id, chapter_id, entity_id, facet_id, facet_kind, pov_track,
+              in_story_time_anchor, is_flashback, excerpt, source_content_hash, rating_scope, updated_at_ms
+       FROM project_depiction_exposure
+       WHERE ${clauses.join(' AND ')}
+       ORDER BY updated_at_ms DESC, entity_id ASC, facet_id ASC`,
+    )
+    .all(...params) as RawDepictionExposureDbRow[];
+  return rows.map((r) => ({
+    projectId: r.project_id,
+    chapterId: r.chapter_id,
+    entityId: r.entity_id,
+    facetId: r.facet_id,
+    facetKind: r.facet_kind as DepictionExposureRecord['facetKind'],
+    povTrack: r.pov_track,
+    inStoryTimeAnchor: r.in_story_time_anchor,
+    isFlashback: r.is_flashback === 1,
+    excerpt: r.excerpt,
+    sourceContentHash: r.source_content_hash,
+    ratingScope: r.rating_scope === 'adult_only' ? 'adult_only' : 'general',
+    updatedAtMs: r.updated_at_ms,
+  }));
+}
+
+export function countIndexedDepictionChapters(
+  db: Database.Database,
+  input: {
+    readonly projectId: string;
+    readonly allowAdult: boolean;
+    readonly visibleChapterIds?: readonly string[];
+  },
+): number {
+  const scopeClause = input.allowAdult
+    ? "rating_scope IN ('general', 'adult_only')"
+    : "rating_scope = 'general'";
+  if (input.visibleChapterIds) {
+    if (input.visibleChapterIds.length === 0) return 0;
+    const row = db
+      .prepare(
+        `SELECT COUNT(DISTINCT chapter_id) AS cnt FROM project_depiction_exposure
+         WHERE project_id = ? AND ${scopeClause}
+           AND chapter_id IN (SELECT value FROM json_each(?))`,
+      )
+      .get(input.projectId, JSON.stringify(input.visibleChapterIds)) as
+      | { cnt?: number }
+      | undefined;
+    return typeof row?.cnt === 'number' ? row.cnt : 0;
+  }
+  const row = db
+    .prepare(
+      `SELECT COUNT(DISTINCT chapter_id) AS cnt FROM project_depiction_exposure
+       WHERE project_id = ? AND ${scopeClause}`,
+    )
+    .get(input.projectId) as { cnt?: number } | undefined;
+  return typeof row?.cnt === 'number' ? row.cnt : 0;
+}
+
+export function deleteProjectDepictionExposures(
+  db: Database.Database,
+  input: {
+    readonly projectId: string;
+    readonly allowAdult: boolean;
+    readonly clearAll?: boolean;
+    readonly entityId?: string;
+    readonly facetId?: string;
+    readonly chapterId?: string;
+    readonly excludedChapterIds?: readonly string[];
+    readonly excludedEntityIds?: readonly string[];
+  },
+): number {
+  const clauses = ['project_id = ?', 'entity_id != ?'];
+  const params: unknown[] = [input.projectId, DEPICTION_SCANNED_SENTINEL_ENTITY_ID];
+  if (!input.allowAdult) {
+    clauses.push("rating_scope = 'general'");
+    if (input.excludedChapterIds?.length) {
+      clauses.push('chapter_id NOT IN (SELECT value FROM json_each(?))');
+      params.push(JSON.stringify(input.excludedChapterIds));
+    }
+    if (input.excludedEntityIds?.length) {
+      clauses.push('entity_id NOT IN (SELECT value FROM json_each(?))');
+      params.push(JSON.stringify(input.excludedEntityIds));
+    }
+  }
+  if (!input.clearAll) {
+    if (input.entityId) {
+      clauses.push('entity_id = ?');
+      params.push(input.entityId);
+    }
+    if (input.facetId) {
+      clauses.push('facet_id = ?');
+      params.push(input.facetId);
+    }
+    if (input.chapterId) {
+      clauses.push('chapter_id = ?');
+      params.push(input.chapterId);
+    }
+    if (!input.entityId && !input.facetId && !input.chapterId) return 0;
+  }
+  return db
+    .prepare(`DELETE FROM project_depiction_exposure WHERE ${clauses.join(' AND ')}`)
+    .run(...params).changes;
+}

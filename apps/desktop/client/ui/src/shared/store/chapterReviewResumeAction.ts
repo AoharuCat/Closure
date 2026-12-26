@@ -25,6 +25,7 @@ import {
   type ReviewContinueOptions,
   type ReviewRedoResult,
   type ReviewResumeError,
+  type RevisionScopeChoice,
 } from './chapterReviewTypes';
 import { notifyResumeOutcomeToasts } from './chapterReviewToasts';
 import { useAppStore } from './appStore';
@@ -54,6 +55,7 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
     editedDraft?: string,
     findingsSource?: EscalateFindingsEntry,
     continueOptions?: ReviewContinueOptions,
+    revisionScopeParam?: RevisionScopeChoice,
   ): Promise<ReviewRedoResult> {
     const app = useAppStore.getState();
     const sessionId = sessionIdParam ?? app.agentSessionId;
@@ -171,6 +173,10 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
     ctx.setResumeError(sessionId, null);
     ctx.setResuming(sessionId, true);
     try {
+      const effectiveRevisionScope =
+        action === 'redo'
+          ? (revisionScopeParam ?? ctx.get().revisionScopeBySession[sessionId])
+          : undefined;
       const summary = await resumeChapterChain({
         projectPath,
         sessionId,
@@ -179,6 +185,9 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
         action,
         ...(feedback && (action === 'redo' || action === 'accept') ? { feedback } : {}),
         ...(action === 'redo' && revisionIntent ? { revisionIntent } : {}),
+        ...(action === 'redo' && effectiveRevisionScope
+          ? { revisionScope: effectiveRevisionScope }
+          : {}),
         ...(action === 'redo' && guardOverride ? { guardOverride } : {}),
         ...(action === 'accept' && editedDraft !== undefined ? { editedDraft } : {}),
       });

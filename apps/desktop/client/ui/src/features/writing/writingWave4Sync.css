@@ -249,6 +249,20 @@
   gap: var(--space-xs);
 }
 
+.writing-scope-toggle-row,
+.writing-postwrite-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.writing-scope-toggle-label {
+  font-size: var(--fontSizeBase200);
+  color: var(--on-surface-variant);
+  margin-inline-end: var(--space-3xs);
+}
+
 .chapter-pov-audit__spot-form {
   display: flex;
   flex-direction: column;

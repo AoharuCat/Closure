@@ -29,6 +29,7 @@ export interface LoadReadonlyTemporalFactsForLagOptions {
   readonly allowAdult: boolean;
   readonly targetChapterId?: string;
   readonly orderedChapterIds?: readonly string[];
+  readonly adultChapterIds?: ReadonlySet<string> | readonly string[];
 }
 
 const VALID_STATUSES = new Set<TemporalFactLagRecord['status']>([
@@ -40,6 +41,32 @@ const VALID_STATUSES = new Set<TemporalFactLagRecord['status']>([
 
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function normalizeChapterKey(chapterId: string): string {
+  return chapterId.trim().replace(/\.md$/i, '');
+}
+
+function buildNormalizedAdultChapterSet(
+  projectPath: string,
+  explicit?: ReadonlySet<string> | readonly string[],
+): Set<string> {
+  const out = new Set<string>();
+  const addId = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    out.add(trimmed);
+    out.add(normalizeChapterKey(trimmed));
+  };
+  if (explicit) {
+    for (const id of explicit) addId(id);
+  }
+  try {
+    for (const id of collectAdultProjectEpisodeIds(projectPath)) addId(id);
+  } catch {
+    /* degrade safely */
+  }
+  return out;
 }
 
 /** Strictly readonly loader for `project_temporal_facts` supersession chains. */
@@ -58,6 +85,9 @@ export function loadReadonlyTemporalFactsForLag(
   const projectCandidates = resolveProjectIdReadCandidates(trimmedPath, options.projectId);
   if (projectCandidates.length === 0) return [];
   const allowAdult = options.allowAdult === true;
+  const adultChapterSet = allowAdult
+    ? undefined
+    : buildNormalizedAdultChapterSet(trimmedPath, options.adultChapterIds);
   const allowedScopes = resolveAllowedRatingScopes({
     ratingScope: allowAdult ? 'adult_only' : 'general',
   });
@@ -102,6 +132,14 @@ export function loadReadonlyTemporalFactsForLag(
         row.rating_scope === 'adult_only' ? 'adult_only' : 'general';
       if (!allowAdult && ratingScope === 'adult_only') continue;
       const validFromChapterId = nonEmptyString(row.valid_from_chapter_id);
+      if (
+        !allowAdult &&
+        validFromChapterId &&
+        adultChapterSet &&
+        (adultChapterSet.has(validFromChapterId) ||
+          adultChapterSet.has(normalizeChapterKey(validFromChapterId)))
+      )
+        continue;
       const validFromOrdinal =
         validFromChapterId && orderOf ? orderOf.get(validFromChapterId) : undefined;
       if (
@@ -212,6 +250,7 @@ export function loadReadonlyTemporalFactsForWorldSim(options: {
   readonly targetChapterId?: string;
   readonly targetEpisodeId?: string;
   readonly fallbackOrderedEpisodeIds?: readonly string[];
+  readonly adultChapterIds?: ReadonlySet<string> | readonly string[];
 }): ResolvedTemporalLagChapterScope & { readonly temporalFacts: TemporalFactLagRecord[] } {
   const scope = resolveTemporalLagChapterScope(options.doc, options);
   const temporalFacts = loadReadonlyTemporalFactsForLag({
@@ -220,6 +259,7 @@ export function loadReadonlyTemporalFactsForWorldSim(options: {
     allowAdult: options.allowAdult,
     ...(scope.targetChapterId ? { targetChapterId: scope.targetChapterId } : {}),
     ...(scope.orderedChapterIds.length > 0 ? { orderedChapterIds: scope.orderedChapterIds } : {}),
+    ...(options.adultChapterIds ? { adultChapterIds: options.adultChapterIds } : {}),
   });
   return { ...scope, temporalFacts };
 }

@@ -872,6 +872,19 @@ materials:
     mappingAbsent: "Noch keine kalibrierte Absatz-zu-Zeitachse-Zuordnung"
     transcriptDigest: "Untertitel-Prüfsumme: {hash}"
     modalityBoundaryNote: "Kontaktbögen dienen nur der groben Übersicht und Frame-Analysen erfassen nur ausgewählte Clips; Musik, Raumklang und Stimmfärbung werden ohne aktivierte Spracherkennung nicht analysiert."
+  transcribe:
+    action: Audio transkribieren (Whisper)
+    running: Transkribiere…
+    hint: Wandelt Audio oder Video mit lokalem oder eingerichtetem Whisper in Text und Untertitel um
+    noProject: Öffnen Sie zuerst ein Projekt, bevor Sie Medien transkribieren
+    successToast: "Transkription abgeschlossen: {chars} Zeichen ({cues} Untertitel)"
+    summaryTitle: Transkription fertig ({chars} Zeichen · {cues} Untertitel)
+    provider: "Dienst: {provider}"
+    srtPath: "Untertiteldatei: {path}"
+    truncated: Ergebnis ist lang; nur der Anfang wird als Vorschau gezeigt
+    envMissingHint: Whisper ist lokal noch nicht eingerichtet oder der Dienst ist derzeit nicht erreichbar. Prüfen Sie die Einstellungen und versuchen Sie es erneut.
+    failed: "Transkription fehlgeschlagen: {message}"
+    emptyOutput: Transkription abgeschlossen, aber keine verwertbare Sprache erkannt.
 
 # ── kbIndex ──
 kbIndex:

@@ -408,6 +408,26 @@ worldState:
   deepInquiryGap: Investigar lacunas causais
   deepInquirySlicePrompt: "Foque no ponto “{anchor}” e analise a cadeia causal antes e depois, mudanças de informação e pontas ainda abertas."
   deepInquirySubjectPrompt: "Com foco no sujeito “{name}” (tipo: {category}), investigue quebras causais, lacunas de motivação e reflexos ao longo dos marcos temporais."
+  epistemic:
+    tier:
+      actor: Vivência direta
+      witness: Presenciado
+      inferred: Inferido
+      hearsay: Ouvi dizer
+      rumorFalse: Boato falso
+    tierTooltip: "Fonte do conhecimento: {tier}"
+    defaultTierNote: Sem nível definido; agrupado no nível padrão por enquanto
+    conflictCountNote: Há {count} boato(s) conflitante(s)
+    bannerTitle: Conflitos de boatos {conflicts} · Crenças desatualizadas {outdated}
+    collapse: Recolher
+    expandDetails: Ver detalhes
+    conflictGroupTitle: Conflitos de boatos ({count})
+    outdatedGroupTitle: Crenças desatualizadas ({count})
+    knownTruthPrefix: "Verdade conhecida: "
+    rumorClaimPrefix: "Versão do boato: "
+    staleBeliefPrefix: "Crença antiga do personagem: "
+    currentWorldPrefix: "Fato atual: "
+    stripAria: Filtrar por nível de conhecimento
 
 # ── characterGraph ──
 characterGraph:

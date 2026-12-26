@@ -1,11 +1,11 @@
 export const BLIND_REF_TOKEN_PREFIX = '[[CLOSURE_LOCKED_REF:';
 export const BLIND_REF_TOKEN_SUFFIX = ']]';
+export const SETTING_MD_LOCK_OPEN_MARKER = '<!-- CLOSURE_LOCKED -->';
+export const SETTING_MD_LOCK_CLOSE_MARKER = '<!-- /CLOSURE_LOCKED -->';
+export const SETTING_MD_HEADING_LOCK_MARKER = '<!-- closure_locked -->';
 
 export type LockedSegmentKind =
-  | 'comment_fence'
-  | 'heading_section'
-  | 'whole_doc_frontmatter'
-  | 'inline_author_only';
+  'comment_fence' | 'heading_section' | 'whole_doc_frontmatter' | 'inline_author_only';
 
 export interface LockedSegmentSpan {
   readonly index: number;

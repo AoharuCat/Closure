@@ -29,8 +29,7 @@
  * - 关系目标显示卡名（宿主 resolveCardName；查不到回落 id 且不可点），点击 = 宿主 onOpenCard
  *   选中那张卡；id 进 title 提示。
  *
- * 入口契约：card.type 须为 8 类（A1 波列表对未知 type 走 JSON 只读视图，不经本表单）；
- * 防御性兜底返回 null。卡上 spec 外的未知字段经 formCardOps 浅展平天然保留。
+ * 入口契约：card.type 须为 8 类（未知 type 走 JSON 只读视图）。卡上未知字段天然保留。
  */
 
 import { Suspense, lazy, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -159,6 +158,7 @@ import {
 import { CharacterGraphCardEntry } from '../characterGraph/CharacterGraphCardEntry';
 import { LocationAtlasMiniCard } from './LocationAtlasMiniCard';
 import { SettingVisualHeadAvatar, SettingVisualMorphStrip } from './SettingVisualMorphStrip';
+import { SettingGateBadge } from './SettingGateBadge';
 import './formCardForm.css';
 
 const LazyCulturalNameDicePopover = lazy(() =>
@@ -224,18 +224,13 @@ export interface CardFormProps {
 /** tier 分段的三个值（radiogroup 顺序 = 视觉顺序，方向键漫游按此序）。 */
 const TIER_OPTIONS = [undefined, 'core', 'micro'] as const;
 type TierOption = (typeof TIER_OPTIONS)[number];
-
-/** 单卡一键防改锁三态胶囊（button + aria-pressed，不使用 radio 以免干扰层级分段角色查询）。 */
+/** 单卡一键防改锁三态胶囊。 */
 const LOCK_CAPSULE_OPTIONS: ReadonlyArray<'unlocked' | AssetCardLockScope> = [
   'unlocked',
   'core_identity',
   'full_card',
 ];
-
-/** 元信息行的装饰分隔点（aria-hidden，非文案——不走 i18n）。 */
 const META_SEP = '·';
-
-/** 组内目录的锚：摘要 / 各显示组 / 专项区 / 关系 / 高级台账 / 自定义字段。 */
 type JumpSection = CardFormJumpSection;
 
 export const CardForm = memo(function CardForm({
@@ -274,7 +269,7 @@ export const CardForm = memo(function CardForm({
   const storeEpisodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
   const storeOutline = useAppStore((s) => s.creativeFields.outline);
   const storeChapters = useAppStore((s) => s.novelChapters);
-  const { t } = useI18n(resolvedLocale);
+  const { t, tOr } = useI18n(resolvedLocale);
   const collapseBaseId = useId();
 
   // 折叠态局部（design §5：交互 affordance 留组件局部；跨卡记忆归 settingSlice 的列表折叠，
@@ -1034,6 +1029,11 @@ export const CardForm = memo(function CardForm({
             )}
           </div>
         </div>
+        <SettingGateBadge
+          target={card as Parameters<typeof SettingGateBadge>[0]['target']}
+          variant="line"
+          tOr={tOr}
+        />
         {/* 顶部双视图切换：设定档案 | 按章变化轨迹 (N) */}
         <TabList
           size="small"

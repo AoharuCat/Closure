@@ -550,3 +550,6 @@ cocreation:
       jumped: 第 {order} 章へ移動しました
       notesSaved: メモを保存しました
       highlightPromoted: 名場面をお手本庫に追加しました
+    exposureStrip:
+      summary: 描写の冷却中 {cooled} 件・文体変化の注意 {warnings} 件
+      openBtn: 校正パネルで確認・解除

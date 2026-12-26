@@ -37,6 +37,8 @@ import {
   loadReadonlyTemporalFactsForWorldSim,
   resolveTemporalLagChapterScope,
 } from '../main/db/projectLedgerTemporalLag';
+import { insertWorldSlice } from '../main/db/worldStateRepository';
+import { executeGetEpistemicSummary } from '../main/ipc/worldEpistemicIpc';
 import { createShellWorldClockEnginePorts } from '../main/ipc/worldSimV2Ipc';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { rmBestEffort } from './rmBestEffort';
@@ -405,5 +407,131 @@ describe.skipIf(!sqliteUsable)('projectLedgerTemporalLag', () => {
     expect(snapshot.allowAdult).toBe(true);
     expect(snapshot.targetOrdinal).toBe(1);
     expect(snapshot.temporalFacts?.map((r) => r.factId)).toEqual(['tf-ws-1', 'tf-ws-2-adult']);
+  });
+
+  it('P0-3: prevents internal_unlocked chapter temporal facts from leaking into world:get-epistemic-summary outdatedNpcAwareness on public track', () => {
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
+    getDb();
+
+    const projectDir = createTempProjectDir('closure-epistemic-unlocked-');
+    const projectId = '00088';
+    const chapterOrder = ['ch-1', 'ch-2-unlocked'];
+    mkdirSync(path.join(projectDir, 'chapters'), { recursive: true });
+
+    const doc = createEmptyProjectDocument('公开轨解限章防泄露测试');
+    doc.meta.id = projectId;
+    doc.asset_cards = [
+      { id: 'char-lin', type: 'character', name: '林疏', tags: ['主角'] },
+    ] as typeof doc.asset_cards;
+    doc.novel = {
+      ...doc.novel,
+      chapters: [
+        {
+          id: 'ch-1',
+          title: '第一章 公开章',
+          sort_order: 1,
+          sections: [
+            { id: 'sec-1', title: '节1', sort_order: 1, content_file: 'chapters/ch-1.md' },
+          ],
+        },
+        {
+          id: 'ch-2-unlocked',
+          title: '第二章 解限番外',
+          sort_order: 2,
+          distribution_mode: 'internal_unlocked',
+          sections: [
+            {
+              id: 'sec-2',
+              title: '节2',
+              sort_order: 1,
+              content_file: 'chapters/ch-2-unlocked.md',
+            },
+          ],
+        },
+      ] as NonNullable<typeof doc.novel>['chapters'],
+    };
+    saveProject(projectDir, doc);
+    writeFileSync(
+      path.join(projectDir, 'chapters', 'ch-1.md'),
+      '林疏听说南门由李校尉把守。',
+      'utf8',
+    );
+    writeFileSync(
+      path.join(projectDir, 'chapters', 'ch-2-unlocked.md'),
+      '---\ndistribution_mode: internal_unlocked\n---\n南门守将换成了王统领。',
+      'utf8',
+    );
+
+    insertWorldSlice(
+      projectId,
+      { id: 'ch-1:s1', storyTime: 1, title: 'ch-1', episodeId: 'ch-1' },
+      [
+        {
+          subjectId: 'char-lin',
+          path: '/knows/south_gate.守将',
+          op: 'replace',
+          value: '李校尉',
+          axis: 'cognitive',
+          summary: '林疏以为南门守将是李校尉',
+        },
+      ],
+      [{ id: 'char-lin', type: 'character', name: '林疏', firstSeenStoryTime: 1 }],
+      'derived',
+    );
+
+    const db = openProjectSqliteDatabase(projectDir);
+    try {
+      const f1 = proposeTemporalFactCandidate(db, {
+        factId: 'tf-epi-1',
+        projectId,
+        subjectKey: 'south_gate',
+        subjectName: '南门',
+        predicate: '守将',
+        factKind: 'state',
+        value: '李校尉',
+        validFromChapterId: 'ch-1',
+        chapterOrder,
+        ratingScope: 'general',
+      });
+      expect(
+        confirmTemporalFact(db, { factId: f1.factId, projectId, chapterOrder }).confirmed,
+      ).toBe(true);
+
+      const f2 = proposeTemporalFactCandidate(db, {
+        factId: 'tf-epi-2',
+        projectId,
+        subjectKey: 'south_gate',
+        subjectName: '南门',
+        predicate: '守将',
+        factKind: 'state',
+        value: '王统领',
+        validFromChapterId: 'ch-2-unlocked',
+        chapterOrder,
+        ratingScope: 'general',
+      });
+      expect(
+        confirmTemporalFact(db, { factId: f2.factId, projectId, chapterOrder }).confirmed,
+      ).toBe(true);
+    } finally {
+      closeProjectSqliteDatabase(projectDir);
+    }
+
+    const publicSummary = executeGetEpistemicSummary(
+      { projectId, projectPath: projectDir, allowAdult: false, isShowcaseSandbox: false },
+      { projectPath: projectDir },
+    );
+    expect(publicSummary.outdatedNpcAwareness).toEqual([]);
+
+    const adultSummary = executeGetEpistemicSummary(
+      { projectId, projectPath: projectDir, allowAdult: true, isShowcaseSandbox: false },
+      { projectPath: projectDir },
+    );
+    expect(adultSummary.outdatedNpcAwareness).toHaveLength(1);
+    expect(adultSummary.outdatedNpcAwareness[0]).toMatchObject({
+      characterId: 'char-lin',
+      staleBeliefValue: '李校尉',
+      currentWorldValue: '王统领',
+      supersededAtChapterId: 'ch-2-unlocked',
+    });
   });
 });

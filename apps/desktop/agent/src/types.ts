@@ -882,15 +882,12 @@ export interface ToolContext {
   skillExecutor?: SkillExecutorRef;
   spawnDepth?: number;
   emitChildEvent?: (event: ChildStreamEvent) => void;
-  /**
-   * dogfood T1 Stage 6（design §4）：写章链事件通道（chain-delta / chain-node-done）——
-   * 与 emitChildEvent 同模式由 streamMessage 装配处注入（sendEvent 包装）；write_chapter
-   * 等 leader 工具转发给 runChapterChain（options.emitChainEvent）。缺省不开（mock / 非
-   * 流式车道零事件）。
-   */
+  /** Optional chapter-chain event channel injected by `streamMessage` (`write_chapter` forwards to `runChapterChain`). */
   emitChainEvent?: (event: ChainStreamEvent) => void;
   /** Surface a tool's (e.g. skill's) pending confirmation to the UI. */
   emitConfirmation?: (pending: PendingConfirmationState) => void;
+  /** Per-turn runtime post-write mode override propagated from `agent:stream-message`. */
+  postWriteModeOverride?: import('@closure/shared-contracts').PostWriteModePreference;
   /**
    * 9.3 强制选择（W2）：ask_author 提问通道——登记提问并挂起等作者提交（resolve/abort 经
    * runtime 面）。缺省 undefined = 工具 graceful 降级（无通道环境零崩溃，mirror skillExecutor?

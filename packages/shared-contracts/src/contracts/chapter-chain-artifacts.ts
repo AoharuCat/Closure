@@ -541,9 +541,7 @@ export const runChapterChainInputSchema = zValue.object({
   chapterBrief: chapterBriefSchema.optional(),
   sceneIds: zValue.array(zValue.string()).optional(),
   chapterId: zValue.string().optional(),
-  // Story 4.3：dogfood 跑链段的自治模式（design §3.5 / §4 映射）。默认 'auto'（全自动 = 4.0-4.6 端到端完成，
-  // 零回归——dogfood 是 dev/test 路径须跑完整章非交互）。传 'suggest'/'readonly' 可测半自动/微操 pause+resume。
-  // （leader write_chapter 路径不从这取——它读 session.permissionMode，KD1。）
+  postWriteMode: zValue.enum(['full_5axis', 'compact_budgeted']).optional(),
   autonomy: zValue.enum(['readonly', 'suggest', 'auto']).default('auto'),
 });
 
@@ -583,6 +581,7 @@ export const resumeChapterChainInputSchema = zValue
     action: zValue.enum(['continue', 'accept', 'redo', 'abort']),
     feedback: zValue.string().optional(),
     revisionIntent: revisionIntentSchema.optional(),
+    revisionScope: zValue.enum(['surgical', 'local_patch', 'whole_chapter_reshape']).optional(),
     // Story 7.2：art-mode force-accept（soft-violation pause 后作者强行放行）。**仅 action=redo 时透传**
     // （IPC redoOpts 据 guardOverride 切 redo.nodeId=revision-guard-agent；soft-violation pause 时 guard 已在
     // completedNodes，continue 会跳过 → splice 不发生，故 force-accept 必须 redo）。
@@ -635,6 +634,7 @@ export const compileRevisionIntentInputSchema = zValue.object({
   selectionTo: zValue.number().int().min(0),
   draftText: zValue.string(),
   anchorContextChars: zValue.number().int().min(1).optional(),
+  revisionScope: zValue.enum(['surgical', 'local_patch', 'whole_chapter_reshape']).optional(),
 });
 
 // ── 链流程重排 W4（R6 链外重提取）：`closure:re-extract-chapter` + `closure:chapter-derivation-status` ──
