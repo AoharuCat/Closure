@@ -9,6 +9,7 @@
 | 文档 | 说明 |
 |---|---|
 | [architecture-map.md](architecture-map.md) | **L1 架构总图**：18 个核心功能域语义导航、九大子系统代码入口与改动防漏触发矩阵（T1–T7） |
+| [capability-inventory.md](capability-inventory.md) | **能力总账 & UI 缺口雷达**：8 大能力域已实现代码能力、真源锚点与 UI 接入态（`直达/深埋/半接/无UI`）规划防遗忘单源 |
 | [code-standards.md](code-standards.md) | **7 支柱工程标准**：极简代码、一次迁移、无环分层、文档常新、防低效循环、优雅降级与注释卫生（含 15 条 AST 规则） |
 | [core/module-boundaries.md](core/module-boundaries.md) | `@closure/*` Monorepo 跨包所有权与单向依赖边界（权威 SSoT） |
 | [shell/security-vault-sandbox-contract.md](shell/security-vault-sandbox-contract.md) | 安全、IPC 守卫、OS Keyring 凭据加密、`00000` 沙盒、双轨隔离与出网协议白名单 |
