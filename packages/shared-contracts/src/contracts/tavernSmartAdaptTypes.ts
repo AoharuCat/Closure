@@ -23,6 +23,7 @@ export const TAVERN_PROMPT_FUNCTIONAL_CATEGORIES = [
   'st_marker',
   'broken_extension',
   'note_comment',
+  'general_instruction',
 ] as const;
 export const tavernPromptFunctionalCategorySchema = z.enum(TAVERN_PROMPT_FUNCTIONAL_CATEGORIES);
 export type TavernPromptFunctionalCategory = z.infer<typeof tavernPromptFunctionalCategorySchema>;
@@ -87,6 +88,7 @@ export const tavernDryRunEntrySchema = z.strictObject({
   inPromptOrder: z.boolean(),
   status: tavernDryRunEntryStatusSchema,
   realTokens: z.number().int().nonnegative(),
+  estimatedTokens: z.number().int().nonnegative().optional(),
   charCount: z.number().int().nonnegative(),
   mappedSourceLabel: z.string().optional(),
   previewText: z.string().default(''),
@@ -114,6 +116,7 @@ export const tavernDryRunPresetResultSchema = z.strictObject({
   chatHistoryTokens: z.number().int().nonnegative(),
   focusCharName: z.string().optional(),
   userPersonaName: z.string().optional(),
+  hasProjectContext: z.boolean().optional(),
   entries: z.array(tavernDryRunEntrySchema),
   markerSources: z.array(tavernDryRunMarkerSourceSchema),
   compiledMessages: z.array(tavernDryRunCompiledMessageSchema),
@@ -130,10 +133,29 @@ export const tavernMatrixProgressStatusSchema = z.enum([
 ]);
 export type TavernMatrixProgressStatus = z.infer<typeof tavernMatrixProgressStatusSchema>;
 
+export const tavernMatrixCompileStatusSchema = z.enum([
+  'decision_full',
+  'decision_partial',
+  'heuristic_only',
+]);
+export type TavernMatrixCompileStatus = z.infer<typeof tavernMatrixCompileStatusSchema>;
+
+/** Optional smart-adapt & observability metadata attached to `TavernRoleRoutingMatrix` snapshots. */
+export const tavernRoleRoutingMatrixSmartFields = {
+  smartAnnotations: z.record(z.string(), tavernPromptSmartAnnotationSchema).optional(),
+  smartAdaptSchemaVersion: z.number().int().nonnegative().optional(),
+  decisionEntryCount: z.number().int().nonnegative().optional(),
+  fallbackEntryCount: z.number().int().nonnegative().optional(),
+  compileStatus: tavernMatrixCompileStatusSchema.optional(),
+  lastCompileErrorCode: z.string().optional(),
+};
+
 /** Background streaming smart-compile progress pushed over existing `tavern-compat:event`. */
 export const tavernMatrixProgressEventSchema = z.strictObject({
   type: z.literal('matrix_progress'),
   kind: z.literal('matrix_progress').default('matrix_progress'),
+  runId: nonEmptyIdSchema.optional(),
+  phase: z.enum(['matrix', 'annotations']).optional(),
   presetId: nonEmptyIdSchema,
   presetSha256: sha256Schema,
   status: tavernMatrixProgressStatusSchema,

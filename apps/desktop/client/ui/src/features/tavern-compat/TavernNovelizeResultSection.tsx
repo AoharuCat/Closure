@@ -139,9 +139,10 @@ export function TavernNovelizeResultSection({
 
         <div className="tavern-novelizer-badge-row">
           <Badge
-            appearance="outline"
-            color="subtle"
+            appearance="tint"
+            color="informative"
             size="small"
+            className="tavern-badge-neutral"
             data-testid="tavern-novelizer-splitter-badge"
           >
             {result.splitterBackend === 'decision_model'

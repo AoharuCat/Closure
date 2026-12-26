@@ -339,28 +339,53 @@ describe('Wave T2: single 75/25 smart workbench, Dry-Run preview & Tab 2 button 
     expect(screen.queryByTestId('tavern-preset-grouped-list')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tavern-preset-view-grouped')).not.toBeInTheDocument();
 
+    // Default 2A view hides format tags, auto-fill markers, empty items, and disabled extensions.
     await screen.findByTestId('tavern-preset-row-jb_main');
+    expect(screen.queryByTestId('tavern-preset-row-xml_open_user')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tavern-preset-row-charDescription')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tavern-preset-row-detached_extra')).not.toBeInTheDocument();
-    expect(screen.getByTestId('tavern-detached-pool')).toBeInTheDocument();
+    expect(screen.queryByTestId('tavern-detached-pool')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tavern-hidden-noise-bar')).toBeInTheDocument();
 
     const extBanner = screen.getByTestId('tavern-extension-inspection-banner');
     expect(extBanner.textContent).toContain('配置选项盒');
     expect(extBanner.textContent).toContain('受影响依赖词条');
 
     expect(screen.getByTestId('tavern-smart-badge-jb_main').textContent).toContain('越狱/破限');
+    expect(screen.getByTestId('tavern-preset-tokens-jb_main').textContent).toBe('140 tok');
+
+    // Expand all reveals format tags, auto-fill markers, and the collapsible unused entries pool.
+    fireEvent.click(screen.getByTestId('tavern-expand-all-noise-btn'));
+    expect(await screen.findByTestId('tavern-preset-row-xml_open_user')).toBeInTheDocument();
+    expect(screen.getByTestId('tavern-preset-row-charDescription')).toBeInTheDocument();
+    expect(screen.getByTestId('tavern-detached-pool')).toBeInTheDocument();
     expect(screen.getByTestId('tavern-smart-badge-xml_open_user-pruned').textContent).toContain(
-      '空XML壳 · 已自动剪枝',
+      '空标签 · 自动跳过',
     );
     expect(screen.getByTestId('tavern-smart-badge-charDescription-marker').textContent).toContain(
       '已映射 · 角色卡',
     );
     expect(screen.getByTestId('tavern-preset-tokens-charDescription').textContent).toBe('280 tok');
-    expect(screen.getByTestId('tavern-preset-tokens-jb_main').textContent).toBe('140 tok');
 
-    fireEvent.click(screen.getByTestId('tavern-filter-effective'));
+    // Return to default noise-filtered view and verify selection + deduplicated <=2 badges.
+    fireEvent.click(screen.getByTestId('tavern-return-effective-btn'));
+    expect(screen.queryByTestId('tavern-preset-row-xml_open_user')).not.toBeInTheDocument();
     expect(screen.getByTestId('tavern-preset-row-jb_main')).toBeInTheDocument();
-    expect(screen.queryByTestId('tavern-preset-row-rp_hijack')).not.toBeInTheDocument();
+
+    // Selecting a marker in 'all' view never renders duplicate badges.
     fireEvent.click(screen.getByTestId('tavern-filter-all'));
+    fireEvent.click(screen.getByTestId('tavern-preset-row-charDescription'));
+    const detailBadges = screen.getByTestId('tavern-smart-detail-badges');
+    expect(detailBadges.children.length).toBeLessThanOrEqual(2);
+    expect(detailBadges.textContent).not.toContain('自动填充位自动填充位');
+    expect(screen.queryByTestId('tavern-smart-selected-detail')?.textContent).not.toContain(
+      '87ade5ee',
+    );
+
+    // Params & Advanced subview hosts sampling, macro vars, and inline custom prompt.
+    fireEvent.click(screen.getByTestId('tavern-subview-params'));
+    expect(await screen.findByTestId('tavern-preset-params-pane')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('tavern-subview-entries'));
 
     fireEvent.click(screen.getByTestId('tavern-apply-recommendations-btn'));
     expect(mutateMock).not.toHaveBeenCalled();

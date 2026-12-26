@@ -777,7 +777,7 @@ tavernCompat:
     trackBadgeR18: Трек R18 / Особые главы
     activePresetLabel: Активный пресет
     noActivePreset: Нет активного пресета
-    tabPresets: Пресеты и парам.
+    tabPresets: Пресеты
     tabMatrix: Матрица ролей
     tabScripts: Regex и скрипты
     tabDiagnostics: Диагностика
@@ -785,7 +785,6 @@ tavernCompat:
     unsavedDesc: В боковой панели есть несохранённые изменения. Отменить их и закрыть?
     unsavedDiscard: Отменить правки
     unsavedKeepEditing: Продолжить правку
-    statusCompiling: Компиляция матрицы
     statusFault: Обнаружен сбой песочницы
   presets:
     importJson: Импорт пресета JSON
@@ -798,19 +797,23 @@ tavernCompat:
     orderGroupLabel: Группа порядка промптов
     orderGroupItem: "Группа #{name}"
     searchPlaceholder: Поиск блоков по имени, ID или тексту…
+    subViewLabel: Вид пресета
+    subViewEntries: Записи
+    subViewParams: Параметры и расширенные
+    filterLabel: Фильтр записей
     filterAll: Все
-    filterEnabled: Включённые
-    filterMarker: Маркеры
+    filterAttention: Проверить
+    manageMenuLabel: Действия с пресетом
     emptyTitle: Импортированных пресетов SillyTavern нет
     emptyDesc: Нажмите «Импорт пресета JSON» выше, чтобы загрузить сторонний файл SillyTavern. Встроенных пресетов в программе нет.
     emptyFiltered: Нет блоков, подходящих под текущий фильтр.
     charsCount: "{chars} симв."
     roleSystem: system
-    roleUser: user
-    roleAssistant: assistant
-    markerBadge: Маркер
+    roleUser: Пользователь
+    roleAssistant: Помощник
+    markerBadge: Автозаполнение
     posRelative: По порядку
-    posInChat: В чате D{depth}·O{order}
+    posInChat: В чате · Глубина {depth}
     dragHandleTooltip: Перетащите для смены порядка (или Alt+↑/↓ при фокусе)
     dragDisabledSearchHint: Перетаскивание отключено при активном поиске или фильтре
     reorderAnnouncement: Блок «{name}» перемещён с позиции {from} на {to}.
@@ -874,8 +877,8 @@ tavernCompat:
           title: Телеметрия SPreset
           desc: Внешняя отправка логов заблокирована ({targets}) политикой нулевой телеметрии.
       affectedEntriesNote: "Затронуто зависимых записей: {count}."
-    markerMappingTitle: Локальная привязка встроенных маркеров
-    markerMappingSubtitle: "Подставляется один раз как якорь только для чтения напрямую из источников Closure без дублирования:"
+    markerMappingTitle: Привязка полей автозаполнения
+    markerMappingSubtitle: "Подставляется один раз только для чтения напрямую из данных Closure (без дублирования):"
     markers:
       worldInfoBefore: World Info Before → Статичный лор, правила мира и якоря Атласа Closure
       worldInfoAfter: World Info After → Динамический лор и локальный контекст сцены
@@ -885,15 +888,18 @@ tavernCompat:
       scenario: Scenario → Цели главы/сцены, причинность и текущая обстановка
       dialogueExamples: Dialogue Examples → Образцы речи и стиля (0 байт, если не задано)
       chatHistory: Chat History → История Leader / активное окно контекста письма
-      generic: "Встроенный якорь только для чтения: связывается автоматически при компиляции"
-    filterEffective: Эффективные
-    filterIsolated: Изолировано
+      generic: "Встроенное поле автозаполнения: заполняется автоматически из контекста книги"
+    filterEffective: Полезные
+    hiddenNoiseSummary: "Скрыто тегов формата, полей автозаполнения и пустых записей: {count}"
+    expandAllNoiseBtn: Показать все
+    showingAllSummary: "Показаны все {count} записей (включая теги формата и поля автозаполнения)"
+    returnEffectiveBtn: Только полезные
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
-    detachedPoolTitle: Detached Prompt Pool ({count})
-    detachedPoolDesc: These entries are absent from the active prompt_order and do not compile until attached.
-    attachDetachedBtn: Подключить
-    detachedAttachedToast: Attached "{id}" to the active prompt_order
+    detachedPoolTitle: Неиспользуемые записи ({count})
+    detachedPoolDesc: Эти записи отсутствуют в активном списке и пропускаются при отправке; добавьте их при необходимости.
+    attachDetachedBtn: Добавить в список
+    detachedAttachedToast: Запись «{id}» добавлена в активный список
   sampling:
     sectionTitle: Сэмплирование и постобработка
     customizedCount: "Настроено: {count}"
@@ -975,10 +981,10 @@ tavernCompat:
     clearBtn: Очистить
     savedToast: Пользовательский промпт проекта сохранён
     clearedToast: Пользовательский промпт очищен
-    agySanitizeTitle: Мягкая очистка триггеров AGY
-    agySanitizeDesc: Применяется только к скомпилированной копии для Antigravity CLI, не меняя исходный пресет; предотвращает циклы Model unavailable (включено по умолчанию).
+    agySanitizeTitle: Смягчать чувствительные фразы для Antigravity
+    agySanitizeDesc: Корректирует только копию, отправляемую в Antigravity, не меняя исходный файл пресета; помогает избежать повторных блокировок (включено по умолчанию).
   macroVars:
-    sectionTitle: Переменные макросов
+    sectionTitle: Переменные пресета
     summary: "{count} найдено · {overridden} переопределено"
     hint: Находит переменные {{setvar}} / {{getvar}} / {{xbgetvar}} в активном пресете для локального переопределения в проекте без изменения оригинала.
     xbVarNotice: "Переменные xbgetvar относятся к сторонним расширениям: пустые при отключённом расширении, при желании задаются вручную."
@@ -1419,85 +1425,94 @@ tavernCompat:
     withDetail: "Ошибка совместимости Tavern: {detail}"
   smartAdapt:
     sidebarTitle: Умная адаптация
-    statusRunning: Analyzing
-    statusDecisionReady: Decision Ready
-    statusDecisionAvailable: Upgrade Ready
-    statusHeuristicMode: Fast Rules
-    cancelCompileBtn: Cancel
-    heuristicUpgradeHint: Local decision model is ready. Click Re-analyze to upgrade to semantic annotations.
-    heuristicOnlyHint: No decision model detected. Using fast heuristic rules.
-    kpiEffective: Effective
-    kpiRecommendDisable: Suggest Off
-    kpiNeedsNovelize: Novelize
-    kpiMarkerHits: Marker Hits
-    reanalyzeBtn: Повторить анализ
-    applyAllBtn: Apply Recommended ({count})
-    dryRunPreviewBtn: Dry-Run превью
-    applyConfirmTitle: Apply Smart Toggle Recommendations
-    applyConfirmDesc: "Adjust {total} switches ({enableCount} on / {disableCount} off): {preview}. Original preset JSON stays untouched."
-    applyConfirmBtn: Apply Changes
-    appliedToast: Applied {count} smart toggle recommendations
-    compileDoneDecisionToast: Decision-model analysis completed
-    compileDoneHeuristicToast: Fast heuristic check completed
-    detailTitle: Selected Entry Details
-    detailEmptyHint: Select any row on the left to inspect its diagnosis, mapping, and actions.
-    markerSourceLabel: "Mapped source: {source}"
-    roleRoutingLabel: Role routing summary
-    novelizeSingleBtn: Novelize Entry
-    adoptEnableBtn: "Adopt: Enable"
-    adoptDisableBtn: "Adopt: Disable"
-    jumpEditBtn: Edit Entry
-    prunedXmlBadge: Empty XML · Pruned
-    markerMappedBadge: Mapped · {source}
-    markerEmptyBadge: Empty Marker
-    needsNovelizeBadge: Novelize
-    realTokensTooltip: Estimated real tokens from Dry-Run compilation
+    statusRunning: Анализ пресета…
+    statusDecisionReady: Умный анализ готов
+    statusDecisionPartial: Частично быстрые правила
+    statusDecisionAvailable: Доступно улучшение
+    statusHeuristicMode: Быстрые правила
+    cancelCompileBtn: Отмена
+    heuristicUpgradeHint: Локальная модель решений готова. Нажмите «Повторить анализ пресета» для семантического разбора.
+    heuristicOnlyHint: Модель решений не найдена. Используются быстрые правила.
+    kpiEffective: Полезные
+    kpiRecommendDisable: Лучше выкл.
+    kpiNeedsNovelize: Под прозу
+    markerHitSummary: "Поля заполнены: {hit}/{total}"
+    markerNoProjectHint: Откройте книгу для автозаполнения полей
+    compactCleanSummary: "Анализ завершён ({effective} полезных), правок не требуется."
+    expandSummaryBtn: Развернуть
+    reanalyzeBtn: Повторить анализ пресета
+    applyAllBtn: Применить рекомендации ({count})
+    dryRunPreviewBtn: Предпросмотр отправки
+    applyConfirmTitle: Применить рекомендованные переключатели
+    applyConfirmDesc: "Изменить {total} переключателей (вкл. {enableCount} / выкл. {disableCount}): {preview}. Исходный пресет не изменится."
+    applyConfirmBtn: Применить
+    appliedToast: "Применено рекомендаций: {count}"
+    compileDoneDecisionToast: Семантический анализ завершён
+    compileDonePartialToast: "Умный анализ завершён (быстрыми правилами: {count})"
+    compileDoneHeuristicToast: Анализ по быстрым правилам завершён
+    detailTitle: Свойства записи
+    detailEmptyHint: Выберите запись слева, чтобы увидеть предпросмотр, причину и действия.
+    untitledEntry: Запись без названия
+    emptyContentPlaceholder: (Нет содержимого)
+    markerSourceLabel: "Источник: {source}"
+    roleRoutingLabel: Сводка по ролям
+    novelizeSingleBtn: Адаптировать под прозу
+    adoptEnableBtn: "Принять: Вкл."
+    adoptDisableBtn: "Принять: Выкл."
+    jumpEditBtn: Изменить текст
+    prunedXmlBadge: Пустой тег · Пропущен
+    markerMappedBadge: Связан · {source}
+    markerEmptyBadge: Ожидает книгу
+    needsNovelizeBadge: Под прозу
+    realTokensTooltip: Примерно токенов при отправке во включённом состоянии
+    estimatedTokensTooltip: Сейчас выключено; примерный объём при включении
     categories:
-      jailbreak_collab: Jailbreak/Framing
-      prose_style: Prose Style
-      pov_perspective: POV Conflict
-      length_pacing: Length/Pacing
-      craft_plot: Craft/Plot
-      cot_structure: CoT
-      output_widget: Widget
-      rp_only: RP Only · Off
-      xml_shell: XML Shell
-      st_marker: Built-in Marker
-      broken_extension: LittleWhiteBox · Replaced
-      note_comment: Note
+      jailbreak_collab: Снятие ограничений
+      prose_style: Стиль прозы
+      pov_perspective: Конфликт точки зрения
+      length_pacing: Объём/Темп
+      craft_plot: Ремесло/Сюжет
+      cot_structure: Рассуждение
+      output_widget: Элемент вывода
+      rp_only: Только ролевая игра
+      xml_shell: Тег оформления
+      st_marker: Автозаполнение
+      broken_extension: Неактивное расширение
+      note_comment: Заметка
+      general_instruction: Общее
     effectiveness:
-      effective: Effective
-      needs_novelize: Novelize
-      recommend_disable: Suggest Off
-      inert_marker: Marker
-      inert_extension: Replaced
-      inert_shell: Pruned Shell
-      detached: Detached
+      effective: Полезно
+      needs_novelize: Под прозу
+      recommend_disable: Лучше выкл.
+      inert_marker: Автозаполнение
+      inert_extension: Неактивно
+      inert_shell: Тег пропущен
+      detached: Нет в списке
   dryRun:
-    drawerTitle: Предпросмотр Dry-Run
-    refreshBtn: Обновить
+    drawerTitle: Предпросмотр отправки
+    refreshBtn: Пересчитать
     closeBtn: Закрыть
-    emptyText: No Dry-Run compilation result available.
-    totalTokens: Total Tokens
-    staticPrefixTokens: Static Prefix
-    dynamicTokens: Dynamic
-    chatHistoryTokens: Chat History
-    focusCharChip: "Char: {name}"
-    userPersonaChip: "Persona: {name}"
-    prunedXmlNotice: "Automatically pruned {count} empty XML shells: {ids}"
-    unresolvedMacrosNotice: "{count} unresolved macros/variables: {vars}"
-    markerSourcesTitle: 8 Built-in Marker Sources
-    noData: No Data
-    compiledMessagesTitle: Compiled Messages ({count})
+    emptyText: Предпросмотр отправки пока недоступен.
+    totalTokens: Всего токенов
+    staticPrefixTokens: Постоянный блок
+    dynamicTokens: Динамика
+    chatHistoryTokens: История
+    focusCharChip: "Персонаж: {name}"
+    userPersonaChip: "Профиль: {name}"
+    prunedXmlNotice: "Автоматически пропущено пустых тегов оформления: {count} ({ids})"
+    unresolvedMacrosNotice: "Неразрешённых переменных: {count} ({vars})"
+    markerSourcesTitle: Статус 8 полей автозаполнения
+    noData: Нет данных
+    compiledMessagesTitle: Итоговые сообщения ({count})
     zones:
-      static_prefix: Static Prefix
-      dynamic_in_chat: Dynamic
-      chat_history: Chat History
-      post_history: Post-History
+      static_prefix: Постоянный блок
+      dynamic_in_chat: Динамическая зона
+      chat_history: История
+      post_history: После истории
     statuses:
-      active: Active
-      disabled: Disabled
-      empty_marker: Empty Marker
-      pruned_xml_shell: Pruned
-      detached: Detached
-      skipped_trigger: Trigger Skip
+      active: Активно
+      disabled: Выключено
+      empty_marker: Ожидает книгу
+      pruned_xml_shell: Пропущено
+      detached: Нет в списке
+      skipped_trigger: Пропуск по правилу

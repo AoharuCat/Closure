@@ -69,7 +69,7 @@ export function useTavernPresetSmartState(params: UseTavernPresetSmartStateParam
     setDryRunLoading(true);
     void tavernQueryDryRunPreset({
       presetId: preset.id,
-      projectPath: effectiveScope === 'project' ? projectPath : undefined,
+      projectPath: projectPath ?? undefined,
       track,
       characterId: activeGroup?.character_id,
     }).then((result) => {
@@ -80,7 +80,7 @@ export function useTavernPresetSmartState(params: UseTavernPresetSmartStateParam
     return () => {
       cancelled = true;
     };
-  }, [activeGroup?.character_id, effectiveScope, preset, projectPath, track]);
+  }, [activeGroup?.character_id, preset, projectPath, track]);
 
   useEffect(() => {
     return refreshDryRun();
@@ -101,8 +101,9 @@ export function useTavernPresetSmartState(params: UseTavernPresetSmartStateParam
     if (matrixAnns) {
       for (const [id, ann] of Object.entries(matrixAnns)) map.set(id, ann);
     }
+    // Prefer fresh Dry-Run annotations over potentially stale matrix cache.
     for (const item of dryRun?.entries ?? []) {
-      if (item.annotation && !map.has(item.identifier)) map.set(item.identifier, item.annotation);
+      if (item.annotation) map.set(item.identifier, item.annotation);
     }
     return map;
   }, [activeMatrix, dryRun?.entries, preset?.id]);

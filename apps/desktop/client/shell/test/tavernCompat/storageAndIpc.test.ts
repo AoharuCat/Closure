@@ -549,7 +549,7 @@ describe('tavern-compat storage & guarded IPC', () => {
     expect(compile1.ok).toBe(true);
     expect(compile1.cached).toBe(false);
     expect(compile1.matrix.cells.length).toBeGreaterThan(0);
-    expect(pushedEvents.some((e) => e.type === 'matrix_compile_progress')).toBe(true);
+    expect(pushedEvents.some((e) => e.type === 'matrix_progress')).toBe(true);
     expect(pushedEvents.some((e) => e.type === 'diagnostic')).toBe(true);
 
     const compile2 = (await call(TAVERN_COMPAT_IPC_CHANNELS.compileMatrix, mainEv, {

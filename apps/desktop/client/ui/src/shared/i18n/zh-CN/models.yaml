@@ -777,15 +777,14 @@ tavernCompat:
     trackBadgeR18: R18 / 解限番外轨
     activePresetLabel: 活动预设
     noActivePreset: 无活动预设
-    tabPresets: 预设编排与参数
-    tabMatrix: 分工路由与冲突矩阵
-    tabScripts: 正则与插件脚本
+    tabPresets: 预设编排
+    tabMatrix: 分工路由
+    tabScripts: 正则与脚本
     tabDiagnostics: 实况诊断
     unsavedTitle: 存在未保存的编辑
     unsavedDesc: 当前抽屉中有未保存的修改，确定放弃修改并关闭吗？
     unsavedDiscard: 放弃修改
     unsavedKeepEditing: 继续编辑
-    statusCompiling: 矩阵编译中
     statusFault: 检测到沙盒异常
   presets:
     importJson: 导入预设 JSON
@@ -798,19 +797,23 @@ tavernCompat:
     orderGroupLabel: 提示词顺序组
     orderGroupItem: "顺序分组 #{name}"
     searchPlaceholder: 按名称、标识或正文搜索词条…
+    subViewLabel: 预设视图
+    subViewEntries: 词条列表
+    subViewParams: 参数与高级
+    filterLabel: 词条筛选
     filterAll: 全部
-    filterEnabled: 已启用
-    filterMarker: 锚点 Marker
+    filterAttention: 需处理
+    manageMenuLabel: 预设管理
     emptyTitle: 暂无导入的 SillyTavern 预设
     emptyDesc: 点击上方「导入预设 JSON」载入第三方 SillyTavern 预设文件，软件不会内置任何预设。
     emptyFiltered: 当前筛选条件下没有匹配的词条。
     charsCount: "{chars} 字符"
     roleSystem: system
-    roleUser: user
-    roleAssistant: assistant
-    markerBadge: 锚点
+    roleUser: 用户
+    roleAssistant: 助手
+    markerBadge: 自动填充位
     posRelative: 相对顺序
-    posInChat: 对话内 D{depth}·O{order}
+    posInChat: 对话内 · 深度 {depth}
     dragHandleTooltip: 拖动调整提示词顺序（或聚焦行后按 Alt+↑/↓）
     dragDisabledSearchHint: 搜索或筛选状态下已禁用拖拽重排
     reorderAnnouncement: 已将「{name}」从第 {from} 位移至第 {to} 位。
@@ -874,8 +877,8 @@ tavernCompat:
           title: SPreset 日志外发遥测
           desc: 已硬拦截外发日志上传企图（{targets}），严守零遥测泄露红线。
       affectedEntriesNote: 受影响依赖词条：{count} 条。
-    markerMappingTitle: 内置 Marker 锚点原位映射
-    markerMappingSubtitle: 作为只读单次注入锚点，直接映射到 Closure 对应真实数据源（零重复拼接）：
+    markerMappingTitle: 自动填充位原位映射
+    markerMappingSubtitle: 作为只读单次自动填充位，直接映射到 Closure 对应真实数据源（零重复拼接）：
     markers:
       worldInfoBefore: 前置世界书 → Closure 编译后静态设定集、世界观与地图锚点
       worldInfoAfter: 后置世界书 → Closure 编译后动态设定集与局部世界信息
@@ -885,15 +888,18 @@ tavernCompat:
       scenario: 场景大纲 → 本章 / 本场大纲目标、前情因果与动态情境
       dialogueExamples: 对话示例 → 项目人物声线与文风样本（未配则 0 字节）
       chatHistory: 聊天历史 → Leader 历史对话 / 写章前文热窗上下文
-      generic: 内置只读占位锚点：编译时自动按上下文原位映射
-    filterEffective: 有效配置
-    filterIsolated: 已隔离/无效项
+      generic: 内置只读自动填充位：发送时自动按上下文原位填入
+    filterEffective: 常用可配
+    hiddenNoiseSummary: 已隐藏 {count} 项格式标签、自动填充位与无效项
+    expandAllNoiseBtn: 展开全部
+    showingAllSummary: 当前显示全部 {count} 项（含格式标签与自动填充位）
+    returnEffectiveBtn: 返回常用可配
     fieldTriggersHint: 对应 ST 生成类型（留空则全部触发）
     fieldForbidOverridesHint: 阻止角色卡或外部覆写 main/jailbreak 提示词
-    detachedPoolTitle: 未挂载词条池（{count}）
-    detachedPoolDesc: 以下词条不在当前生效的 prompt_order 中，编译期不生效；可按需手动追加挂载。
-    attachDetachedBtn: 追加挂载
-    detachedAttachedToast: 已将「{id}」追加挂载至当前 prompt_order
+    detachedPoolTitle: 未加入列表的词条（{count}）
+    detachedPoolDesc: 以下词条不在当前生效列表中，发送时不会启用；可按需加入列表。
+    attachDetachedBtn: 加入列表
+    detachedAttachedToast: 已将「{id}」加入当前列表
   sampling:
     sectionTitle: 采样与提示词后处理参数
     customizedCount: 已自定义 {count} 项
@@ -975,10 +981,10 @@ tavernCompat:
     clearBtn: 清空
     savedToast: 已保存项目轻量自定义提示词
     clearedToast: 已清空轻量自定义提示词
-    agySanitizeTitle: AGY 通道触发词软净化
-    agySanitizeDesc: 仅作用于发送给 Antigravity CLI 的编译副本，绝不改写原预设文件；可避免触发上游 Model unavailable 死循环（默认开启）。
+    agySanitizeTitle: 发往 Antigravity 时自动缓和触发词
+    agySanitizeDesc: 仅调整发往 Antigravity 的副本，绝不改写原预设文件；可避免上游反复拦截重试（默认开启）。
   macroVars:
-    sectionTitle: 宏变量覆写
+    sectionTitle: 预设变量设置
     summary: 共识别 {count} 个变量 · 已覆写 {overridden} 项
     hint: 扫描当前预设出现的 {{setvar}} / {{getvar}} / {{xbgetvar}} 变量，在本项目内覆盖其运行值而不修改原预设。
     xbVarNotice: 带 xbgetvar 标记的为第三方扩展变量：未启用对应扩展时默认留空，可按需手填自定义覆盖。
@@ -1419,39 +1425,47 @@ tavernCompat:
     withDetail: 酒馆兼容操作异常：{detail}
   smartAdapt:
     sidebarTitle: 智能适配助手
-    statusRunning: 流式体检中
-    statusDecisionReady: 判定模型已就绪
-    statusDecisionAvailable: 可升级智能编译
+    statusRunning: 正在分析预设…
+    statusDecisionReady: 智能分析已完成
+    statusDecisionPartial: 部分回退快速规则
+    statusDecisionAvailable: 可升级智能分析
     statusHeuristicMode: 快速规则模式
-    cancelCompileBtn: 取消体检
-    heuristicUpgradeHint: 本地判定模型已配置，点击下方「重新智能体检」即可升级为语义标注。
-    heuristicOnlyHint: 当前未检测到可用判定模型，正在使用快速规则模式。
-    kpiEffective: 有效可配项
-    kpiRecommendDisable: 推荐关闭
+    cancelCompileBtn: 取消分析
+    heuristicUpgradeHint: 本地判定模型已就绪，点击「重新分析预设」即可升级为语义分析。
+    heuristicOnlyHint: 当前未检测到可用判定模型，正在使用快速规则分析。
+    kpiEffective: 可配项
+    kpiRecommendDisable: 建议关闭
     kpiNeedsNovelize: 建议小说化
-    kpiMarkerHits: 锚点命中
-    reanalyzeBtn: 重新智能体检
-    applyAllBtn: 一键采纳推荐开关（{count}）
-    dryRunPreviewBtn: Dry-Run 实发预览
+    markerHitSummary: 自动填充位命中：{hit}/{total}
+    markerNoProjectHint: 打开作品后自动填充预设内容
+    compactCleanSummary: 分析完成（{effective} 项可配），暂无待调整项。
+    expandSummaryBtn: 展开
+    reanalyzeBtn: 重新分析预设
+    applyAllBtn: 应用推荐开关（{count}）
+    dryRunPreviewBtn: 发送效果预览
     applyConfirmTitle: 确认应用智能推荐开关
     applyConfirmDesc: 将按判定结果调整 {total} 条开关（开启 {enableCount} / 关闭 {disableCount}）：{preview}。不会修改原始预设文件。
     applyConfirmBtn: 确认应用
     appliedToast: 已应用 {count} 项智能推荐开关
-    compileDoneDecisionToast: 判定模型智能体检已完成
-    compileDoneHeuristicToast: 快速规则体检已完成
+    compileDoneDecisionToast: 语义分析已完成
+    compileDonePartialToast: 智能分析已完成，其中 {count} 条回退快速规则
+    compileDoneHeuristicToast: 已按快速规则完成分析
     detailTitle: 选中词条详情
-    detailEmptyHint: 点击左侧任意词条查看判定理由、映射来源与快捷操作。
+    detailEmptyHint: 点击左侧任意词条查看正文预览、分析理由与快捷操作。
+    untitledEntry: 未命名词条
+    emptyContentPlaceholder: （暂无正文内容）
     markerSourceLabel: 映射来源：{source}
     roleRoutingLabel: 角色路由摘要
     novelizeSingleBtn: 单条小说化改写
     adoptEnableBtn: 采纳建议：开启
     adoptDisableBtn: 采纳建议：关闭
-    jumpEditBtn: 跳转编辑
-    prunedXmlBadge: 空XML壳 · 已自动剪枝
+    jumpEditBtn: 编辑内容
+    prunedXmlBadge: 空标签 · 自动跳过
     markerMappedBadge: 已映射 · {source}
-    markerEmptyBadge: 空锚点
+    markerEmptyBadge: 待自动填充
     needsNovelizeBadge: 建议小说化
-    realTokensTooltip: Dry-Run 真实编译估算 Token 数
+    realTokensTooltip: 当前启用状态下实际发送的估算 Token 数
+    estimatedTokensTooltip: 当前已关闭；若开启约占用的估算 Token 数
     categories:
       jailbreak_collab: 越狱/破限
       prose_style: 文风
@@ -1460,33 +1474,34 @@ tavernCompat:
       craft_plot: 手艺/剧情
       cot_structure: 思考链
       output_widget: 输出挂件
-      rp_only: 纯RP · 建议关闭
-      xml_shell: XML结构壳
-      st_marker: 内置锚点
-      broken_extension: 依赖小白X · 已接管
+      rp_only: 纯互动
+      xml_shell: 格式包裹标签
+      st_marker: 自动填充位
+      broken_extension: 依赖未启用扩展
       note_comment: 说明备注
+      general_instruction: 通用指令
     effectiveness:
       effective: 有效
       needs_novelize: 建议小说化
       recommend_disable: 建议关闭
-      inert_marker: 内置锚点
-      inert_extension: 扩展已接管
-      inert_shell: 空壳已剪枝
-      detached: 未挂载
+      inert_marker: 自动填充位
+      inert_extension: 扩展未启用
+      inert_shell: 空标签已跳过
+      detached: 未加入列表
   dryRun:
-    drawerTitle: Dry-Run 实发预览
+    drawerTitle: 发送效果预览
     refreshBtn: 重新计算
     closeBtn: 关闭
-    emptyText: 暂无可预览的 Dry-Run 编译结果。
+    emptyText: 暂无可预览的发送效果结果。
     totalTokens: 总计 Tokens
     staticPrefixTokens: 静态前缀
     dynamicTokens: 动态注入
     chatHistoryTokens: 对话历史
     focusCharChip: 角色：{name}
     userPersonaChip: 人设：{name}
-    prunedXmlNotice: 已自动剪除 {count} 个悬挂空 XML 壳：{ids}
+    prunedXmlNotice: 已自动跳过 {count} 个空格式标签：{ids}
     unresolvedMacrosNotice: 存在 {count} 处未解析宏/变量：{vars}
-    markerSourcesTitle: 8 大内置锚点映射状态
+    markerSourcesTitle: 8 个自动填充位映射状态
     noData: 无数据
     compiledMessagesTitle: 最终编译消息列表（{count}）
     zones:
@@ -1497,7 +1512,7 @@ tavernCompat:
     statuses:
       active: 已生效
       disabled: 已关闭
-      empty_marker: 空锚点
-      pruned_xml_shell: 已剪枝
-      detached: 未挂载
+      empty_marker: 待自动填充
+      pruned_xml_shell: 已跳过
+      detached: 未加入列表
       skipped_trigger: 触发跳过

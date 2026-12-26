@@ -1,13 +1,12 @@
 import { lstatSync } from 'node:fs';
 import path from 'node:path';
 import { resolveHostPathsPort } from '@closure/shell-core/core/hostPathsPort';
-import { generateL5Text } from '@closure/shell-core/core/l5CreativePorts';
 import {
   LLAMA_DECISION_SOURCE_REVISION,
   parseDecisionResponse,
   prepareDecisionRequest,
 } from '@closure/model-protocols';
-import { isCliProtocol, type ModelConfig, type ModelRef } from '@closure/shared-contracts';
+import type { ModelConfig, ModelRef } from '@closure/shared-contracts';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { H2O_GGUF_FILENAME } from '@closure/shell-core/model/localLlama/h2oCatalogPreset';
 import { isLocalLoopbackProviderUrl } from '@closure/pi-runtime-host/model/localRuntimeProbe';
@@ -20,16 +19,18 @@ import {
   createSsrfGuardedSystemFetch,
   resolveSystemFetch,
 } from '@closure/shell-core/net/systemFetch';
-import { resolveEnhancedSafetyFallbackModelRef } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSafetyFallback';
-import {
-  isProjectLocalOnly,
-  scopeConfigForLocalOnly,
-} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
-import type { TavernDecisionRunner, TavernPromptNovelizeTextFn } from '../compiler';
+import { isProjectLocalOnly } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
+import type { TavernDecisionRunner } from '../compiler';
 import { assertPublicHostnameLexical } from '../sandbox';
+export {
+  createDefaultTavernNovelizeTextRunner,
+  selectTavernNovelizeModelRef,
+} from './novelizeTextBridge';
 
-const DEFAULT_DECISION_TIMEOUT_MS = 10_000;
+const LOCAL_DECISION_TIMEOUT_MS = 45_000;
 const HOSTED_DECISION_TIMEOUT_MS = 15_000;
+const LOCAL_LLAMA_MAX_CONCURRENCY = 1;
+const LOCAL_LLAMA_MAX_QUESTIONS_PER_REQUEST = 12;
 
 export interface CreateDefaultTavernDecisionRunnerOptions {
   readonly readConfig?: () => ModelConfig;
@@ -78,6 +79,18 @@ function hasEnsureLoaded(source: unknown): source is {
       'ensureLoaded' in source &&
       typeof (source as { ensureLoaded?: unknown }).ensureLoaded === 'function',
   );
+}
+
+function probeSyncLocalModelRevision(
+  resolver: NonNullable<ReturnType<typeof getOptionalDecisionLocalRuntimeResolver>>,
+): string | undefined {
+  try {
+    const probe = resolver();
+    if (!probe || typeof (probe as PromiseLike<unknown>).then === 'function') return undefined;
+    return unwrapLocalDecisionHandle(probe)?.registration?.modelRevision;
+  } catch {
+    return undefined;
+  }
 }
 
 function isLocalLlamaDecisionReadySync(
@@ -218,10 +231,14 @@ export function createDefaultTavernDecisionRunner(
     const { key, modelId } = localTarget;
     const modelRef: ModelRef = { keyId: key.id, modelId };
     const decisionConfig = localDecision;
+    const initialModelRevision = probeSyncLocalModelRevision(resolver);
     return {
       backend: 'llama-systemone',
       model: modelRef,
+      ...(initialModelRevision ? { modelRevision: initialModelRevision } : {}),
       adapterVersion: 'closure-tavern-runtime-v1',
+      maxConcurrency: LOCAL_LLAMA_MAX_CONCURRENCY,
+      maxQuestionsPerRequest: LOCAL_LLAMA_MAX_QUESTIONS_PER_REQUEST,
       async run(decisionReq, signal) {
         let rawSource = await Promise.resolve(resolver());
         let handle = unwrapLocalDecisionHandle(rawSource);
@@ -255,10 +272,12 @@ export function createDefaultTavernDecisionRunner(
           maxChoices: 255,
           imageMimeTypes: ['image/png', 'image/jpeg', 'image/webp'],
         };
-        const effectiveReq =
-          handle.registration?.modelRevision && !decisionReq.modelRevision
-            ? { ...decisionReq, modelRevision: handle.registration.modelRevision }
-            : decisionReq;
+        const injectedModelRevision = Boolean(
+          handle.registration?.modelRevision && !decisionReq.modelRevision,
+        );
+        const effectiveReq = injectedModelRevision
+          ? { ...decisionReq, modelRevision: handle.registration!.modelRevision }
+          : decisionReq;
         const prepared = prepareDecisionRequest(
           effectiveReq,
           {
@@ -276,19 +295,18 @@ export function createDefaultTavernDecisionRunner(
           llama: llamaPrepare,
         };
         handle.runtime.assertSelection(binding);
-        const timeoutCtrl = new AbortController();
-        const timer = setTimeout(
-          () => timeoutCtrl.abort(new Error('local-decision-timeout')),
-          DEFAULT_DECISION_TIMEOUT_MS,
-        );
-        const combined = signal
-          ? AbortSignal.any([signal, timeoutCtrl.signal])
-          : timeoutCtrl.signal;
-        try {
-          return await handle.runtime.runDecision(
-            binding,
-            combined,
-            async (ownedSignal, privateHeaders, liveEndpoint) => {
+        const queueSignal = signal ?? new AbortController().signal;
+        return await handle.runtime.runDecision(
+          binding,
+          queueSignal,
+          async (ownedSignal, privateHeaders, liveEndpoint) => {
+            const timeoutCtrl = new AbortController();
+            const timer = setTimeout(
+              () => timeoutCtrl.abort(new Error('local-decision-timeout')),
+              LOCAL_DECISION_TIMEOUT_MS,
+            );
+            const physicalSignal = AbortSignal.any([ownedSignal, timeoutCtrl.signal]);
+            try {
               const url = liveEndpoint
                 ? new URL(new URL(prepared.url).pathname, liveEndpoint).toString()
                 : prepared.url;
@@ -300,22 +318,27 @@ export function createDefaultTavernDecisionRunner(
                 method: prepared.method,
                 headers: { ...prepared.headers, ...privateHeaders },
                 body: JSON.stringify(prepared.body),
-                signal: ownedSignal,
+                signal: physicalSignal,
               });
               if (!res.ok) throw new Error(`local-decision-http-${res.status}`);
-              return parseDecisionResponse(prepared, await res.json(), {
+              const parsedResult = parseDecisionResponse(prepared, await res.json(), {
                 resolveNoul: (probability) => probability >= 0.5,
               }).result;
-            },
-          );
-        } catch (err) {
-          if (timeoutCtrl.signal.aborted && !signal?.aborted) {
-            throw new Error('local-decision-timeout');
-          }
-          throw err;
-        } finally {
-          clearTimeout(timer);
-        }
+              if (injectedModelRevision && parsedResult.modelRevision !== undefined) {
+                const { modelRevision: _omitted, ...aligned } = parsedResult;
+                return aligned;
+              }
+              return parsedResult;
+            } catch (err) {
+              if (timeoutCtrl.signal.aborted && !ownedSignal.aborted && !signal?.aborted) {
+                throw new Error('local-decision-timeout');
+              }
+              throw err;
+            } finally {
+              clearTimeout(timer);
+            }
+          },
+        );
       },
     };
   }
@@ -378,123 +401,5 @@ export function createDefaultTavernDecisionRunner(
         clearTimeout(timer);
       }
     },
-  };
-}
-
-function isEligibleNovelizeTextKey(key: ModelConfig['keys'][number]): boolean {
-  if (key.decision) return false;
-  if (isCliProtocol(key.protocol)) return false;
-  if (key.protocol === 'openai-chatgpt' || (key.protocol as string) === 'chatgpt-plan') {
-    return false;
-  }
-  const hasApiKey = typeof key.apiKey === 'string' && key.apiKey.trim().length > 0;
-  const isLoopback = Boolean(key.baseUrl && isLocalLoopbackProviderUrl(key.baseUrl));
-  // Stored localService marks only exist on HTTP-compatible keys (schema invariant).
-  const hasVertexCredential = key.google?.channel === 'vertex' && Boolean(key.google.credentialRef);
-  return hasApiKey || isLoopback || key.localService === true || hasVertexCredential;
-}
-
-/**
- * Selects the best enabled text model for minimal sanitized prompt novelization:
- * 1. Local loopback text model (zero cloud refusal risk).
- * 2. Low-moderation / unmoderated enhanced-generation direct/fallback text model.
- * 3. User's regular default chat text model.
- */
-export function selectTavernNovelizeModelRef(
-  config: ModelConfig,
-  projectPath?: string,
-): ModelRef | undefined {
-  const localOnly = isProjectLocalOnly(projectPath);
-  const scopedConfig = scopeConfigForLocalOnly(projectPath, config);
-  const keys = Array.isArray(scopedConfig.keys) ? scopedConfig.keys : [];
-  const enabledTextOn = (k: ModelConfig['keys'][number]) =>
-    isEligibleNovelizeTextKey(k)
-      ? k.models.find((m) => m.enabled !== false && m.capability === 'text')
-      : undefined;
-  const isEligibleRef = (ref: ModelRef): boolean => {
-    const key = keys.find((k) => k.id === ref.keyId);
-    if (!key || !isEligibleNovelizeTextKey(key)) return false;
-    return key.models.some(
-      (m) => m.id === ref.modelId && m.enabled !== false && m.capability === 'text',
-    );
-  };
-
-  // 1. Local loopback text model
-  for (const key of keys) {
-    if (!key.baseUrl || !isLocalLoopbackProviderUrl(key.baseUrl)) continue;
-    const model = enabledTextOn(key);
-    if (model) return { keyId: key.id, modelId: model.id };
-  }
-
-  // 2. Enhanced-generation uncensored/low-moderation fallback or tagged provider
-  const enhancedFallback = resolveEnhancedSafetyFallbackModelRef(undefined, scopedConfig, 'r18', {
-    localOnly,
-  });
-  if (enhancedFallback && isEligibleRef(enhancedFallback)) return enhancedFallback;
-
-  for (const tag of ['unmoderated', 'low-moderation'] as const) {
-    for (const key of keys) {
-      if (key.providerTag !== tag) continue;
-      const model = enabledTextOn(key);
-      if (model) return { keyId: key.id, modelId: model.id };
-    }
-  }
-
-  // 3. Regular user chat model (real taskModels slots or first eligible enabled text model)
-  const preferredSlots = ['dialogue', 'writer-draft', 'dispatch', 'writer-selfcheck'] as const;
-  for (const slot of preferredSlots) {
-    const raw = (scopedConfig.taskModels as Record<string, unknown> | undefined)?.[slot];
-    if (raw && typeof raw === 'object' && 'keyId' in raw && 'modelId' in raw) {
-      const ref = raw as ModelRef;
-      if (isEligibleRef(ref)) {
-        return { keyId: ref.keyId, modelId: ref.modelId };
-      }
-    }
-  }
-  for (const key of keys) {
-    const model = enabledTextOn(key);
-    if (model) return { keyId: key.id, modelId: model.id };
-  }
-  return undefined;
-}
-
-/**
- * Default text-rewriter runner for `preview_novelize_prompt`.
- * Always passes `tavern: { bypass: true }` to `handleGenerateText` to prevent recursive interception.
- */
-export function createDefaultTavernNovelizeTextRunner(options?: {
-  readonly readConfig?: () => ModelConfig;
-  readonly projectPath?: string;
-}): TavernPromptNovelizeTextFn {
-  return async (input) => {
-    const { systemPrompt, userPrompt, signal } = input;
-    const projectPath =
-      (input as { readonly projectPath?: string }).projectPath ?? options?.projectPath;
-    const config = readConfigSafe(options?.readConfig);
-    if (!config) return null;
-    const ref = selectTavernNovelizeModelRef(config, projectPath);
-    if (!ref) return null;
-    const res = await generateL5Text(
-      {
-        ref,
-        request: {
-          model: ref.modelId,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-          temperature: 0.2,
-        },
-      },
-      signal,
-      undefined,
-      undefined,
-      { bypass: true },
-      projectPath ? { projectPath } : undefined,
-    );
-    return {
-      text: res.text,
-      backendName: `${ref.keyId}:${ref.modelId}`,
-    };
   };
 }

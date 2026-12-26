@@ -221,6 +221,10 @@ export function buildBaseMatrix(params: {
   monolithPromptIds: readonly string[];
   smartAnnotations?: Record<string, TavernPromptSmartAnnotation>;
   smartAdaptSchemaVersion?: number;
+  decisionEntryCount?: number;
+  fallbackEntryCount?: number;
+  compileStatus?: 'decision_full' | 'decision_partial' | 'heuristic_only';
+  lastCompileErrorCode?: string;
 }): TavernRoleRoutingMatrix {
   const arbitratedCells = params.rawCells.map((cell) => arbitrateMatrixCell(cell));
   const proseReplacedSlots = arbitratedCells
@@ -243,5 +247,13 @@ export function buildBaseMatrix(params: {
     ...(params.smartAdaptSchemaVersion !== undefined
       ? { smartAdaptSchemaVersion: params.smartAdaptSchemaVersion }
       : {}),
+    ...(params.decisionEntryCount !== undefined
+      ? { decisionEntryCount: params.decisionEntryCount }
+      : {}),
+    ...(params.fallbackEntryCount !== undefined
+      ? { fallbackEntryCount: params.fallbackEntryCount }
+      : {}),
+    ...(params.compileStatus ? { compileStatus: params.compileStatus } : {}),
+    ...(params.lastCompileErrorCode ? { lastCompileErrorCode: params.lastCompileErrorCode } : {}),
   };
 }

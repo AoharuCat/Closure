@@ -190,8 +190,12 @@ describe('Option A UI: /u surrogate emoji fix, samplingOverridePolicy & channel 
         onActivePresetChange={vi.fn()}
       />,
     );
+    const paramsBtn = await screen.findByTestId('tavern-subview-params');
+    fireEvent.click(paramsBtn);
     const expander = await screen.findByTestId('tavern-sampling-expander');
-    fireEvent.click(expander.querySelector('[aria-expanded]')!);
+    if (expander.getAttribute('data-expanded') !== 'true') {
+      fireEvent.click(expander.querySelector('[aria-expanded]')!);
+    }
     fireEvent.click(screen.getByTestId('tavern-sampling-policy-preset_wins'));
     await waitFor(() =>
       expect(saveMock).toHaveBeenCalledWith(
@@ -218,8 +222,12 @@ describe('Option A UI: /u surrogate emoji fix, samplingOverridePolicy & channel 
         onActivePresetChange={vi.fn()}
       />,
     );
+    const sandboxParamsBtn = await screen.findByTestId('tavern-subview-params');
+    fireEvent.click(sandboxParamsBtn);
     const sandboxExpander = await screen.findByTestId('tavern-sampling-expander');
-    fireEvent.click(sandboxExpander.querySelector('[aria-expanded]')!);
+    if (sandboxExpander.getAttribute('data-expanded') !== 'true') {
+      fireEvent.click(sandboxExpander.querySelector('[aria-expanded]')!);
+    }
     expect(screen.getByTestId('tavern-sampling-policy-preset_wins')).toBeDisabled();
     fireEvent.click(screen.getByTestId('tavern-sampling-policy-preset_wins'));
     expect(saveMock).not.toHaveBeenCalled();

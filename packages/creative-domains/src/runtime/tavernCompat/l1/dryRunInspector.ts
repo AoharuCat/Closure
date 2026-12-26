@@ -35,6 +35,7 @@ export interface DryRunPromptEntry {
   readonly role: CompiledMessageRole;
   readonly isMarker: boolean;
   readonly realTokens: number;
+  readonly estimatedTokens: number;
   readonly status: DryRunEntryStatus;
   readonly mappedSourceLabel?: string;
   readonly previewText: string;
@@ -120,6 +121,7 @@ export function dryRunCompileTavernPreset(input: DryRunCompileInput): DryRunComp
     collectEntryTrace: true,
   });
 
+  const promptById = new Map(preset.prompts.map((p) => [p.identifier, p]));
   const entries: DryRunPromptEntry[] = [];
   for (const trace of compileResult.entryTraces ?? []) {
     const isBuiltin = BUILTIN_ST_MARKERS.has(trace.identifier);
@@ -127,12 +129,23 @@ export function dryRunCompileTavernPreset(input: DryRunCompileInput): DryRunComp
       ? (markerSourceLabels?.[trace.identifier] ?? DEFAULT_MARKER_SOURCE_LABELS[trace.identifier])
       : markerSourceLabels?.[trace.identifier];
     const realTokens = trace.status === 'active' ? estimateTokensCjkAware(trace.previewText) : 0;
+    const rawContent =
+      compileOpts.promptContentOverrides?.[trace.identifier]?.content ??
+      promptById.get(trace.identifier)?.content ??
+      '';
+    const estimatedTokens =
+      trace.status === 'active'
+        ? realTokens
+        : trace.isMarker
+          ? 0
+          : estimateTokensCjkAware(rawContent);
     entries.push({
       identifier: trace.identifier,
       name: trace.name,
       role: trace.role,
       isMarker: trace.isMarker,
       realTokens,
+      estimatedTokens,
       status: trace.status,
       ...(mappedSourceLabel ? { mappedSourceLabel } : {}),
       previewText: trace.previewText,
@@ -143,12 +156,14 @@ export function dryRunCompileTavernPreset(input: DryRunCompileInput): DryRunComp
 
   const detachedPrompts = listDetachedPresetPrompts(preset, characterId);
   for (const detached of detachedPrompts) {
+    const isMarker = Boolean(detached.marker) || BUILTIN_ST_MARKERS.has(detached.identifier);
     entries.push({
       identifier: detached.identifier,
       name: detached.name ?? '',
       role: detached.role ?? 'system',
-      isMarker: Boolean(detached.marker) || BUILTIN_ST_MARKERS.has(detached.identifier),
+      isMarker,
       realTokens: 0,
+      estimatedTokens: isMarker ? 0 : estimateTokensCjkAware(detached.content ?? ''),
       status: 'detached',
       previewText: '',
       injectionPosition: detached.injection_position === 1 ? 1 : 0,

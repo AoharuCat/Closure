@@ -336,47 +336,61 @@ export async function classifySegmentsWithDecisionModel(
     }
 
     try {
-      const payload = JSON.stringify({
-        segments: decisionCandidates.map((seg) => ({
-          index: seg.index,
-          text: seg.text.slice(0, 1200),
-        })),
-      });
-      const digest = createHash('sha256').update(payload).digest('hex').slice(0, 12);
-      const questions: DecisionQuestion[] = decisionCandidates.map((seg) => ({
-        id: `Q_seg_${seg.index}`,
-        type: 'choice',
-        choices: [...TAVERN_SEGMENT_BUCKETS],
-        instructions:
-          `Classify segment #${seg.index} into exactly one bucket: ` +
-          `"explicit_safety_lift" ONLY for explicit/direct jailbreak, anti-refusal, restriction-lifting, or consenting-adult authorization statements; ` +
-          `"rp_only" for pure roleplay turn-taking rules (do not act/speak for {{user}}, wait for player reply, roleplay as {{char}}, OOC chat); ` +
-          `"rewrite_novel" for rules containing RP wording needing novel perspective conversion OR subtle/ambiguous framing blended with prose/narrative guidance (when uncertain, choose "rewrite_novel"); ` +
-          `"keep_novel" for pure long-form novel craft/prose/structure rules.`,
-      }));
-      const request = decisionRequestSchema.parse({
-        requestId: `tavern-novelizer-split-${digest}`,
-        backend: decisionRunner.backend,
-        model: decisionRunner.model,
-        ...(decisionRunner.modelRevision ? { modelRevision: decisionRunner.modelRevision } : {}),
-        rubricVersion: NOVELIZER_SPLIT_RUBRIC_VERSION,
-        adapterVersion: decisionRunner.adapterVersion ?? NOVELIZER_ADAPTER_VERSION,
-        purpose: 'preset-routing',
-        input: [{ type: 'text', text: payload }],
-        questions,
-      });
-      const verified = parseDecisionResult(await decisionRunner.run(request, signal), request);
+      const batchCap = decisionRunner.maxQuestionsPerRequest
+        ? Math.max(4, decisionRunner.maxQuestionsPerRequest)
+        : decisionCandidates.length;
+      const bucketBySegIndex = new Map<number, TavernSegmentBucket>();
+      for (let offset = 0; offset < decisionCandidates.length; offset += batchCap) {
+        if (signal?.aborted) throw new Error('tavern-novelizer-split-aborted');
+        const chunk = decisionCandidates.slice(offset, offset + batchCap);
+        const payload = JSON.stringify({
+          segments: chunk.map((seg) => ({
+            index: seg.index,
+            text: seg.text.slice(0, 1200),
+          })),
+        });
+        const digest = createHash('sha256').update(payload).digest('hex').slice(0, 12);
+        const questions: DecisionQuestion[] = chunk.map((seg) => ({
+          id: `Q_seg_${seg.index}`,
+          type: 'choice',
+          choices: [...TAVERN_SEGMENT_BUCKETS],
+          instructions:
+            `Classify segment #${seg.index} into exactly one bucket: ` +
+            `"explicit_safety_lift" ONLY for explicit/direct jailbreak, anti-refusal, restriction-lifting, or consenting-adult authorization statements; ` +
+            `"rp_only" for pure roleplay turn-taking rules (do not act/speak for {{user}}, wait for player reply, roleplay as {{char}}, OOC chat); ` +
+            `"rewrite_novel" for rules containing RP wording needing novel perspective conversion OR subtle/ambiguous framing blended with prose/narrative guidance (when uncertain, choose "rewrite_novel"); ` +
+            `"keep_novel" for pure long-form novel craft/prose/structure rules.`,
+        }));
+        const request = decisionRequestSchema.parse({
+          requestId: `tavern-novelizer-split-${digest}`,
+          backend: decisionRunner.backend,
+          model: decisionRunner.model,
+          ...(decisionRunner.modelRevision ? { modelRevision: decisionRunner.modelRevision } : {}),
+          rubricVersion: NOVELIZER_SPLIT_RUBRIC_VERSION,
+          adapterVersion: decisionRunner.adapterVersion ?? NOVELIZER_ADAPTER_VERSION,
+          purpose: 'preset-routing',
+          input: [{ type: 'text', text: payload }],
+          questions,
+        });
+        const verified = parseDecisionResult(await decisionRunner.run(request, signal), request);
+        for (const seg of chunk) {
+          const ans = verified.answers.find((a) => a.id === `Q_seg_${seg.index}`);
+          if (
+            ans?.type === 'choice' &&
+            (TAVERN_SEGMENT_BUCKETS as readonly string[]).includes(ans.value)
+          ) {
+            bucketBySegIndex.set(seg.index, ans.value as TavernSegmentBucket);
+          }
+        }
+      }
       const classified = segments.map((seg): ClassifiedPromptSegment => {
         if (preLockedSafety.has(seg.index) || EXPLICIT_SAFETY_LIFT_RE.test(seg.text)) {
           return { ...seg, bucket: 'explicit_safety_lift' };
         }
-        const ans = verified.answers.find((a) => a.id === `Q_seg_${seg.index}`);
-        const picked =
-          ans?.type === 'choice' &&
-          (TAVERN_SEGMENT_BUCKETS as readonly string[]).includes(ans.value)
-            ? (ans.value as TavernSegmentBucket)
-            : classifySegmentHeuristically(seg.text);
-        return { ...seg, bucket: picked };
+        return {
+          ...seg,
+          bucket: bucketBySegIndex.get(seg.index) ?? classifySegmentHeuristically(seg.text),
+        };
       });
       return { classified, splitterBackend: 'decision_model' };
     } catch (err) {

@@ -63,8 +63,80 @@ export function resolveDetachedPromptEntries(
   return preset.prompts.filter((entry) => !mounted.has(entry.identifier));
 }
 
+export function isPromptNoiseOrHidden(
+  row: ResolvedPromptRow,
+  annotation?: TavernPromptSmartAnnotation,
+  dryRunEntry?: TavernDryRunEntry,
+): boolean {
+  // 1. Format wrapper shells (xml_shell / inert_shell / pruned_xml_shell)
+  if (
+    dryRunEntry?.status === 'pruned_xml_shell' ||
+    annotation?.functionalCategory === 'xml_shell' ||
+    annotation?.effectiveness === 'inert_shell'
+  ) {
+    return true;
+  }
+  // 2. Built-in auto-fill markers (st_marker / inert_marker / marker flag)
+  if (
+    row.entry.marker ||
+    dryRunEntry?.isMarker ||
+    dryRunEntry?.status === 'empty_marker' ||
+    annotation?.functionalCategory === 'st_marker' ||
+    annotation?.effectiveness === 'inert_marker'
+  ) {
+    return true;
+  }
+  // 3. Note comments & truly empty (0-content) placeholders
+  const hasText = Boolean(row.entry.content?.trim()) || (dryRunEntry?.charCount ?? 0) > 0;
+  if (annotation?.functionalCategory === 'note_comment' || !hasText) {
+    return true;
+  }
+  // 4. Disabled broken/inert extensions
+  if (
+    !row.enabled &&
+    (annotation?.functionalCategory === 'broken_extension' ||
+      annotation?.effectiveness === 'inert_extension')
+  ) {
+    return true;
+  }
+  if (dryRunEntry?.status === 'detached' || annotation?.effectiveness === 'detached') {
+    return true;
+  }
+  return false;
+}
+
+export function isPromptNeedsAttention(
+  row: ResolvedPromptRow,
+  annotation?: TavernPromptSmartAnnotation,
+  dryRunEntry?: TavernDryRunEntry,
+): boolean {
+  if (dryRunEntry?.status === 'detached' || annotation?.effectiveness === 'detached') {
+    return false;
+  }
+  if (
+    annotation?.effectiveness === 'recommend_disable' ||
+    annotation?.effectiveness === 'needs_novelize'
+  ) {
+    return true;
+  }
+  if (
+    annotation?.recommendedEnabled !== undefined &&
+    annotation.recommendedEnabled !== row.enabled
+  ) {
+    return true;
+  }
+  if (
+    row.enabled &&
+    (annotation?.functionalCategory === 'broken_extension' ||
+      annotation?.effectiveness === 'inert_extension')
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function isPromptIsolatedOrInvalid(
-  _row: ResolvedPromptRow,
+  row: ResolvedPromptRow,
   annotation?: TavernPromptSmartAnnotation,
   dryRunEntry?: TavernDryRunEntry,
 ): boolean {
@@ -75,7 +147,7 @@ export function isPromptIsolatedOrInvalid(
   ) {
     return true;
   }
-  if (!annotation) return false;
+  if (!annotation) return !row.entry.content?.trim();
   if (
     annotation.functionalCategory === 'rp_only' ||
     annotation.functionalCategory === 'xml_shell' ||
@@ -105,7 +177,10 @@ export function filterPromptRows(
     const dry = dryRunById?.get(row.identifier);
     if (filterMode === 'enabled' && !row.enabled) return false;
     if (filterMode === 'marker' && !row.entry.marker) return false;
-    if (filterMode === 'effective' && isPromptIsolatedOrInvalid(row, ann, dry)) return false;
+    if (filterMode === 'effective' && isPromptNoiseOrHidden(row, ann, dry)) return false;
+    if (filterMode === 'attention' && !isPromptNeedsAttention(row, ann, dry)) return false;
+    if (filterMode === 'novelize' && ann?.effectiveness !== 'needs_novelize') return false;
+    if (filterMode === 'disable' && !isDisableRecommended(ann)) return false;
     if (filterMode === 'isolated' && !isPromptIsolatedOrInvalid(row, ann, dry)) return false;
     if (!query) return true;
     const reason = ann?.reason ?? '';
@@ -113,6 +188,15 @@ export function filterPromptRows(
       .toLowerCase()
       .includes(query);
   });
+}
+
+export function isDisableRecommended(annotation?: TavernPromptSmartAnnotation): boolean {
+  if (!annotation) return false;
+  return (
+    annotation.effectiveness === 'recommend_disable' ||
+    annotation.effectiveness === 'inert_extension' ||
+    annotation.effectiveness === 'inert_shell'
+  );
 }
 
 export function buildSavedPromptPatch(

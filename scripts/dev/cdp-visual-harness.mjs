@@ -30,7 +30,7 @@ export const WORKSPACE_PAGES = Object.freeze([
   'settings',
   'model-roles',
 ]);
-export const OPTIONAL_WORKSPACE_PAGES = Object.freeze(['authorial-surfaces']);
+export const OPTIONAL_WORKSPACE_PAGES = Object.freeze(['authorial-surfaces', 'tavern-workbench']);
 const DEFAULT_PAGES = [...WORKSPACE_PAGES, 'home-hub'];
 const ALL_PAGES = [...WORKSPACE_PAGES, ...OPTIONAL_WORKSPACE_PAGES, 'home-hub'];
 const DEFAULT_MIN_PNG_BYTES = 4096;
@@ -764,6 +764,285 @@ async function captureAuthorialSurfaces(cdp, opts, theme, shots) {
   await take('authorial-pulse', pulseFacts);
 }
 
+function buildSeedTavernPresetJson() {
+  const prompts = [
+    {
+      identifier: 'main',
+      name: '核心叙事定调',
+      role: 'system',
+      content: '请以冷静克制的第三人称视角推进小说场景，避免空泛总结。',
+    },
+    { identifier: 'xml_open_user', name: '<user>', role: 'system', content: '<user>' },
+    {
+      identifier: 'xml_close_info',
+      name: '</user> / <info>',
+      role: 'system',
+      content: '</user>\n<info>',
+    },
+    {
+      identifier: 'worldInfoBefore',
+      name: 'World Info (before)',
+      role: 'system',
+      marker: true,
+      content: '',
+    },
+    {
+      identifier: 'charDescription',
+      name: 'Char Description',
+      role: 'system',
+      marker: true,
+      content: '',
+    },
+    {
+      identifier: 'prose_rhythm',
+      name: '长短句节奏与白描文风',
+      role: 'system',
+      content: '使用自然口语与短句白描控制叙述节奏，通过动作和物件呈现情绪变化，少用抽象形容词。',
+    },
+    {
+      identifier: 'general_logic',
+      name: '场景因果衔接',
+      role: 'system',
+      content:
+        '确保人物每次行动都有明确动机与前因后果，保持时间线一致。{{setvar::tone_bias::克制}}当前节奏：{{getvar::narrative_pace}}。',
+    },
+    {
+      identifier: 'dialogue_voice',
+      name: '人物对白声纹差异',
+      role: 'system',
+      content: '不同角色使用各自习惯的词汇、句式和停顿方式，避免全员同一腔调。',
+    },
+    {
+      identifier: 'rp_hijack',
+      name: '禁止抢话',
+      role: 'system',
+      content: '不要代替 {{user}} 说话或做决定，保持回合制互动等待回复。',
+    },
+    {
+      identifier: 'disabled_nsfw_draft',
+      name: '备用张力提示（已关闭）',
+      role: 'system',
+      content: '在需要强化戏剧张力时，可增加环境压迫感与节奏收紧细节，保持克制分寸。',
+    },
+    {
+      identifier: 'user_nudge',
+      name: '推进提示',
+      role: 'user',
+      content: '请结合上一场末尾的物件线索自然展开下一段剧情。',
+      injection_position: 1,
+      injection_depth: 2,
+      injection_order: 100,
+    },
+    {
+      identifier: 'empty_note',
+      name: '作者备注占位',
+      role: 'system',
+      content: '',
+    },
+    {
+      identifier: 'detached_extra',
+      name: '备用分支规则',
+      role: 'system',
+      content: '这是一条未加入当前顺序列表的预设自带词条，仅在展开全部后可见。',
+    },
+  ];
+  const order = prompts
+    .filter((p) => p.identifier !== 'detached_extra')
+    .map((p) => ({
+      identifier: p.identifier,
+      enabled: p.identifier !== 'disabled_nsfw_draft',
+    }));
+  for (let i = 1; i <= 10; i++) {
+    const id = `rule_extra_${i}`;
+    prompts.push({
+      identifier: id,
+      name: `叙事细节规则 ${String(i).padStart(2, '0')}`,
+      role: 'system',
+      content: `保持第 ${i} 组动作、环境光影与人物微表情的一致性，避免重复措辞。`,
+    });
+    order.push({ identifier: id, enabled: true });
+  }
+  return JSON.stringify({
+    prompts,
+    prompt_order: [{ character_id: 100001, order }],
+    temperature: 0.85,
+    top_p: 0.92,
+  });
+}
+
+async function captureTavernWorkbench(cdp, opts, theme, shots) {
+  await dismissModals(cdp);
+  const rawPreset = buildSeedTavernPresetJson();
+  await cdp.eval(`(async () => {
+    const s = window.closureDesktop.settings;
+    await s.tavernMutateAsset({
+      action: 'accept_disclaimer',
+      scope: 'module_unlock',
+      targetId: 'tavern-compat-module',
+      disclaimerVersion: '2026-12-v1',
+    });
+    const ov = await s.tavernQuery({ kind: 'overview' });
+    let presetId = ov?.presets?.[0]?.id ?? null;
+    if (!presetId) {
+      const imp = await s.tavernMutateAsset({
+        action: 'import_preset',
+        rawJson: ${j(rawPreset)},
+        originalFilename: 'demo-tavern-preset.json',
+      });
+      presetId = imp?.preset?.id ?? null;
+    }
+    if (presetId) {
+      const cur = await s.tavernQuery({ kind: 'global_binding' });
+      const base = cur?.binding ?? {
+        version: 1,
+        enabledTracks: { allAges: true, r18: false },
+        activationPolicy: 'on_refusal_escalation',
+        styleSovereignty: 'tavern_auto_yield',
+        routingMode: 'native_per_role',
+        activePresetId: null,
+        enabledScriptIds: [],
+        isolatedScriptIds: [],
+        enabledRegexIds: [],
+        sceneOverrides: {},
+        matrixUserOverrides: [],
+        derivedLeaderExcerpts: [],
+        modelOverrides: [],
+      };
+      const saveRes = await s.tavernSaveProjectBinding({
+        scope: 'global',
+        binding: {
+          ...base,
+          activePresetId: presetId,
+          enabledTracks: { ...(base.enabledTracks ?? {}), allAges: true, r18: Boolean(base.enabledTracks?.r18) },
+          tracks: {
+            ...(base.tracks ?? {}),
+            allAges: {
+              ...((base.tracks ?? {}).allAges ?? {}),
+              activePresetId: presetId,
+            },
+          },
+        },
+      });
+      if (!saveRes?.ok) {
+        throw new Error('tavernSaveProjectBinding failed: ' + JSON.stringify(saveRes));
+      }
+    }
+  })()`);
+  await navigatePage(cdp, 'model-roles');
+  if (
+    !(await cdp.waitFor(
+      'Boolean(document.querySelector(\'[data-testid="model-roles-subtab-enhanced"]\'))',
+      10000,
+    ))
+  ) {
+    throw new Error('Missing model-roles-subtab-enhanced');
+  }
+  await cdp.eval(`document.querySelector('[data-testid="model-roles-subtab-enhanced"]')?.click()`);
+  if (
+    !(await cdp.waitFor(
+      'Boolean(document.querySelector(\'[data-testid="enhanced-mode-card-tavern-compat"]\'))',
+      10000,
+    ))
+  ) {
+    throw new Error('Missing enhanced-mode-card-tavern-compat');
+  }
+  await cdp.eval(`(() => {
+    const card = document.querySelector('[data-testid="enhanced-mode-card-tavern-compat"]');
+    const input = card?.querySelector('input[type="radio"]');
+    if (input) input.click(); else card?.click();
+  })()`);
+  await sleep(350);
+  // Accept unlock disclaimer modal if it popped up before the overview store caught up.
+  if (
+    await cdp.eval('Boolean(document.querySelector(\'[data-testid="tavern-disclaimer-dialog"]\'))')
+  ) {
+    await cdp.eval(`document.querySelector('[data-testid="tavern-disclaimer-checkbox"]')?.click()`);
+    await sleep(150);
+    await cdp.eval(
+      `document.querySelector('[data-testid="tavern-disclaimer-confirm-btn"]')?.click()`,
+    );
+    await sleep(400);
+  }
+  if (
+    !(await cdp.waitFor(
+      'Boolean(document.querySelector(\'[data-testid="tavern-open-workbench-btn"]\'))',
+      10000,
+    ))
+  ) {
+    throw new Error('Missing tavern-open-workbench-btn');
+  }
+  await cdp.eval(`document.querySelector('[data-testid="tavern-open-workbench-btn"]')?.click()`);
+  if (
+    !(await cdp.waitFor(
+      'Boolean(document.querySelector(\'[data-testid="tavern-workbench-dialog"]\')) && Boolean(document.querySelector(\'[data-testid="tavern-preset-order-list"]\'))',
+      12000,
+    ))
+  ) {
+    throw new Error('Missing tavern-workbench-dialog or tavern-preset-order-list');
+  }
+  await sleep(600);
+  const facts = await cdp.eval(`(() => {
+    const list = document.querySelector('[data-testid="tavern-preset-order-list"]');
+    const rows = [...document.querySelectorAll('[data-testid^="tavern-preset-row-"]')];
+    const listRect = list?.getBoundingClientRect();
+    const visibleRows = listRect
+      ? rows.filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.bottom > listRect.top + 4 && r.top < listRect.bottom - 4;
+        }).length
+      : 0;
+    return {
+      totalRenderedRows: rows.length,
+      visibleRows,
+      listHeight: listRect ? Math.round(listRect.height) : 0,
+      hasHiddenNoiseBar: Boolean(document.querySelector('[data-testid="tavern-hidden-noise-bar"]')),
+    };
+  })()`);
+  const audit = await cdp.eval(DOM_AUDIT_EXPR);
+  const snap = await cdp.screenshot(
+    path.join(opts.outDir, `tavern-workbench-${theme}.png`),
+    opts.minPngBytes,
+  );
+  shots.push({
+    page: 'tavern-workbench',
+    theme,
+    file: snap.file,
+    bytes: snap.bytes,
+    ...audit,
+    domFacts: facts,
+  });
+  console.error(`[cdp-visual-harness] tavern-workbench/${theme} domFacts=${j(facts)}`);
+
+  if (theme === 'light') {
+    await cdp.eval(`document.querySelector('[data-testid="tavern-subview-params"]')?.click()`);
+    if (
+      !(await cdp.waitFor(
+        'Boolean(document.querySelector(\'[data-testid="tavern-preset-params-pane"]\'))',
+        10000,
+      ))
+    ) {
+      throw new Error('Missing tavern-preset-params-pane');
+    }
+    await sleep(350);
+    const paramsAudit = await cdp.eval(DOM_AUDIT_EXPR);
+    const paramsSnap = await cdp.screenshot(
+      path.join(opts.outDir, 'tavern-workbench-params-light.png'),
+      opts.minPngBytes,
+    );
+    shots.push({
+      page: 'tavern-workbench-params',
+      theme,
+      file: paramsSnap.file,
+      bytes: paramsSnap.bytes,
+      ...paramsAudit,
+    });
+  }
+  await cdp.pressEscape();
+  await sleep(220);
+  await cdp.pressEscape();
+  await sleep(220);
+}
+
 async function navigatePage(cdp, page) {
   const click = (s) => cdp.eval(`document.querySelector(${j(s)})?.click()`);
   const wait = async (s) => {
@@ -811,11 +1090,10 @@ async function navigatePage(cdp, page) {
     await click('.icon-rail-bottom button.icon-rail-btn');
     await wait('[role="dialog"]');
   } else if (page === 'model-roles') {
-    if (!(await cdp.eval('Boolean(document.querySelector(\'[role="dialog"]\'))'))) {
+    if (!(await cdp.eval("Boolean(document.querySelector('.settings-dialog-nav-item'))"))) {
       await click('.icon-rail-bottom button.icon-rail-btn');
-      await wait('[role="dialog"]');
+      await wait('.settings-dialog-nav-item');
     }
-    await wait('.settings-dialog-nav-item');
     const clicked = await cdp.eval(
       `(() => { const b = [...document.querySelectorAll('.settings-dialog-nav-item')].find((el) => /模型分工|Model roles/i.test((el.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`,
     );
@@ -864,12 +1142,17 @@ export function runSelfTest() {
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'authorial-surfaces']).pages, [
     'authorial-surfaces',
   ]);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'tavern-workbench']).pages, [
+    'tavern-workbench',
+  ]);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'home-hub']).pages, ['home-hub']);
   assert.equal(WORKSPACE_PAGES.includes('home-hub'), false);
   assert.equal(WORKSPACE_PAGES.includes('authorial-surfaces'), false);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('authorial-surfaces'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('tavern-workbench'), true);
   assert.equal(ALL_PAGES.includes('home-hub'), true);
   assert.equal(ALL_PAGES.includes('authorial-surfaces'), true);
+  assert.equal(ALL_PAGES.includes('tavern-workbench'), true);
   assert.throws(() => parseArgs(['--out', './t', '--workers=2']));
   assert.throws(() => parseArgs(['--out', './t', '--workers', '0']));
   assert.throws(() => parseArgs(['--out', './t', '--min-png-bytes=0']));
@@ -1124,6 +1407,10 @@ async function runWorkspace(opts, workspacePages) {
       for (const page of workspacePages) {
         if (page === 'authorial-surfaces') {
           await captureAuthorialSurfaces(cdp, opts, theme, shots);
+          continue;
+        }
+        if (page === 'tavern-workbench') {
+          await captureTavernWorkbench(cdp, opts, theme, shots);
           continue;
         }
         const domFacts = await navigatePage(cdp, page);

@@ -195,10 +195,31 @@ function renderWithProviders(ui: React.ReactElement) {
     </FluentProvider>,
   );
 }
+function renderWorkbench(
+  initialTab?: React.ComponentProps<typeof TavernWorkbenchDialog>['initialTab'],
+  projectPath: string | null = PROJECT_PATH,
+) {
+  return renderWithProviders(
+    <TavernWorkbenchDialog
+      open
+      onClose={() => {}}
+      projectPath={projectPath}
+      isSandboxShowcase={false}
+      initialTab={initialTab}
+    />,
+  );
+}
 
 let currentBinding: TavernProjectBinding;
 let currentPreset: TavernPresetAsset;
 let currentRegexSet: TavernRegexSetAsset;
+const presetSummary = () => ({
+  id: currentPreset.id,
+  name: currentPreset.name,
+  sha256: currentPreset.sha256,
+  importedAt: currentPreset.importedAt,
+  itemCount: currentPreset.prompts.length,
+});
 
 beforeEach(() => {
   document.documentElement.dataset.motion = 'reduced';
@@ -228,51 +249,43 @@ beforeEach(() => {
   mockTavernResolveAllowlist.mockReset();
 
   mockTavernQuery.mockImplementation(async (req: { kind: string }) => {
+    if (req.kind === 'overview')
+      return {
+        kind: 'overview',
+        moduleUnlocked: true,
+        presets: [presetSummary()],
+        scripts: [
+          {
+            id: 'script-1',
+            name: 'Stream Unpacker',
+            sha256: SHA_B,
+            importedAt: '2026-12-05T08:00:00Z',
+            itemCount: 1,
+            sourceKind: 'standalone',
+            overlapAssessment: {
+              tier: 'class1_transport',
+              overlapKinds: [],
+              confidence: 0.95,
+              source: 'heuristic',
+              matchedSignals: ['fetch'],
+              recommendDiscourage: false,
+              summary: 'Transport helper',
+            },
+          },
+        ],
+        regexSets: [
+          {
+            id: currentRegexSet.id,
+            name: currentRegexSet.name,
+            sha256: currentRegexSet.sha256,
+            importedAt: currentRegexSet.importedAt,
+            itemCount: currentRegexSet.scripts.length,
+            sourceKind: 'standalone',
+          },
+        ],
+        binding: currentBinding,
+      };
     switch (req.kind) {
-      case 'overview':
-        return {
-          kind: 'overview',
-          moduleUnlocked: true,
-          presets: [
-            {
-              id: currentPreset.id,
-              name: currentPreset.name,
-              sha256: currentPreset.sha256,
-              importedAt: currentPreset.importedAt,
-              itemCount: currentPreset.prompts.length,
-            },
-          ],
-          scripts: [
-            {
-              id: 'script-1',
-              name: 'Stream Unpacker',
-              sha256: SHA_B,
-              importedAt: '2026-12-05T08:00:00Z',
-              itemCount: 1,
-              sourceKind: 'standalone',
-              overlapAssessment: {
-                tier: 'class1_transport',
-                overlapKinds: [],
-                confidence: 0.95,
-                source: 'heuristic',
-                matchedSignals: ['fetch'],
-                recommendDiscourage: false,
-                summary: 'Transport helper',
-              },
-            },
-          ],
-          regexSets: [
-            {
-              id: currentRegexSet.id,
-              name: currentRegexSet.name,
-              sha256: currentRegexSet.sha256,
-              importedAt: currentRegexSet.importedAt,
-              itemCount: currentRegexSet.scripts.length,
-              sourceKind: 'standalone',
-            },
-          ],
-          binding: currentBinding,
-        };
       case 'preset_detail':
         return { kind: 'preset_detail', preset: currentPreset };
       case 'project_binding':
@@ -360,16 +373,12 @@ afterEach(() => {
 
 describe('TavernWorkbenchDialog & 4-tab workbench behaviors', () => {
   it('reorders prompts via drag-drop/Alt+Down, opens Marker+EJS drawer, closes drawer on preset switch, and uses native <option> inside <Select>', async () => {
-    renderWithProviders(
-      <TavernWorkbenchDialog
-        open
-        onClose={() => {}}
-        projectPath={PROJECT_PATH}
-        isSandboxShowcase={false}
-      />,
-    );
+    renderWorkbench();
 
     await screen.findByTestId('tavern-preset-row-main');
+    // Switch to 'all' view to inspect markers alongside regular entries in reorder test.
+    fireEvent.click(screen.getByTestId('tavern-filter-all'));
+    await screen.findByTestId('tavern-preset-row-worldInfoBefore');
     // B1 regression: topbar Select uses valid lowercase <option> children with real labels
     const presetSelect = screen.getByRole('combobox', { name: '活动预设' }) as HTMLSelectElement;
     expect(presetSelect.querySelectorAll('option').length).toBeGreaterThanOrEqual(2);
@@ -445,14 +454,7 @@ describe('TavernWorkbenchDialog & 4-tab workbench behaviors', () => {
       },
     );
 
-    renderWithProviders(
-      <TavernWorkbenchDialog
-        open
-        onClose={() => {}}
-        projectPath={PROJECT_PATH}
-        isSandboxShowcase={false}
-      />,
-    );
+    renderWorkbench();
     await screen.findByTestId('tavern-preset-row-main');
 
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
@@ -482,15 +484,7 @@ describe('TavernWorkbenchDialog & 4-tab workbench behaviors', () => {
   });
 
   it('opens Popover on Tooltip-wrapped replace cell (B2), locks writer_research replace, and derives read-only monolith excerpt in Tab 2', async () => {
-    renderWithProviders(
-      <TavernWorkbenchDialog
-        open
-        onClose={() => {}}
-        projectPath={PROJECT_PATH}
-        isSandboxShowcase={false}
-        initialTab="matrix"
-      />,
-    );
+    renderWorkbench('matrix');
 
     // B2 regression: prose_writer cell has replacesSlots (wrapped in Tooltip) and must open popover on click!
     const replaceCellBtn = await screen.findByTestId('tavern-matrix-cell-main-prose_writer');
@@ -534,15 +528,7 @@ describe('TavernWorkbenchDialog & 4-tab workbench behaviors', () => {
   });
 
   it('syncs standalone regexSetId into enabledRegexIds (B4), preserves $10 in single-pass tester & blocks ReDoS (M7), and toggles R8 isolated lane', async () => {
-    renderWithProviders(
-      <TavernWorkbenchDialog
-        open
-        onClose={() => {}}
-        projectPath={PROJECT_PATH}
-        isSandboxShowcase={false}
-        initialTab="scripts"
-      />,
-    );
+    renderWorkbench('scripts');
     expect(await screen.findByTestId('tavern-minimal-import-notice')).toBeInTheDocument();
 
     fireEvent.click(await screen.findByTestId('tavern-script-isolated-script-1'));
@@ -603,15 +589,7 @@ describe('TavernWorkbenchDialog & 4-tab workbench behaviors', () => {
       enabledRegexIds: ['regex-set-1'],
     });
     cleanup();
-    renderWithProviders(
-      <TavernWorkbenchDialog
-        open
-        onClose={() => {}}
-        projectPath={PROJECT_PATH}
-        isSandboxShowcase={false}
-        initialTab="scripts"
-      />,
-    );
+    renderWorkbench('scripts');
     fireEvent.click(await screen.findByRole('button', { name: '实时正则测试器' }));
     fireEvent.change(await screen.findByTestId('tavern-regex-tester-input'), {
       target: { value: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaa!' },
@@ -728,15 +706,7 @@ describe('TavernWorkbenchDialog & 4-tab workbench behaviors', () => {
 
   it('displays diagnostics KPIs and jumps to Tab 3 allowlist when clicking blocked domain action', async () => {
     useTavernCompatStore.setState({ diagnostics: sampleDiagnostics });
-    renderWithProviders(
-      <TavernWorkbenchDialog
-        open
-        onClose={() => {}}
-        projectPath={PROJECT_PATH}
-        isSandboxShowcase={false}
-        initialTab="diagnostics"
-      />,
-    );
+    renderWorkbench('diagnostics');
     const gotoBtn = await screen.findByTestId('tavern-diag-goto-allowlist-diag-1');
     expect(screen.getByTestId('tavern-diag-row-diag-1')).toBeInTheDocument();
     fireEvent.click(gotoBtn);
@@ -796,30 +766,14 @@ describe('TavernWorkbenchDialog & 4-tab workbench behaviors', () => {
       moduleUnlocked: true,
       globalBinding: savedGlobalBinding,
       editingScope: 'global',
-      presets: [
-        {
-          id: currentPreset.id,
-          name: currentPreset.name,
-          sha256: currentPreset.sha256,
-          importedAt: currentPreset.importedAt,
-          itemCount: currentPreset.prompts.length,
-        },
-      ],
+      presets: [presetSummary()],
     });
     mockTavernQuery.mockImplementation(async (req: { kind: string }) => {
       if (req.kind === 'overview') {
         return {
           kind: 'overview',
           moduleUnlocked: true,
-          presets: [
-            {
-              id: currentPreset.id,
-              name: currentPreset.name,
-              sha256: currentPreset.sha256,
-              importedAt: currentPreset.importedAt,
-              itemCount: currentPreset.prompts.length,
-            },
-          ],
+          presets: [presetSummary()],
           scripts: [],
           regexSets: [],
           binding: null,
@@ -843,18 +797,9 @@ describe('TavernWorkbenchDialog & 4-tab workbench behaviors', () => {
       },
     );
 
-    renderWithProviders(
-      <TavernWorkbenchDialog
-        open
-        onClose={() => {}}
-        projectPath={null}
-        isSandboxShowcase={false}
-        initialTab="presets"
-      />,
-    );
+    renderWorkbench('presets', null);
 
-    expect(screen.getByTestId('tavern-binding-scope-bar')).toBeInTheDocument();
-    expect(screen.getByTestId('tavern-scope-project')).toBeDisabled();
+    expect(screen.queryByTestId('tavern-binding-scope-bar')).not.toBeInTheDocument();
 
     const presetSelect = screen.getByLabelText('活动预设');
     fireEvent.change(presetSelect, { target: { value: 'preset-1' } });

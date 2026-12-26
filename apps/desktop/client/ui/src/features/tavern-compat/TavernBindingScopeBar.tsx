@@ -88,6 +88,10 @@ export function TavernBindingScopeBar({
   const showInheritingNotice =
     hasProject && scope === 'project' && !hasProjectOverride && !isSandboxShowcase;
 
+  if (compact && !hasProject) {
+    return null;
+  }
+
   const rootClass = [
     'tavern-scope-bar',
     compact ? 'tavern-scope-bar--compact' : '',
@@ -100,7 +104,7 @@ export function TavernBindingScopeBar({
     <div className={rootClass} data-testid="tavern-binding-scope-bar">
       <div className="tavern-scope-bar__row">
         <SegmentedControl
-          variant="pill"
+          variant={compact ? 'compact' : 'pill'}
           size="sm"
           aria-label={t('tavernCompat.scope.label')}
           options={options}
@@ -133,7 +137,7 @@ export function TavernBindingScopeBar({
         ) : null}
       </div>
 
-      {showInheritingNotice ? (
+      {!compact && showInheritingNotice ? (
         <InlineNotice
           intent="info"
           iconName="info"

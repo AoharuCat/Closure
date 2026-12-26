@@ -35,6 +35,17 @@ import { errMsg, readWritingRulesDigest, safeCall } from './runtimeSupport';
 
 export type DryRunPresetQueryRequest = Extract<TavernQueryRequest, { kind: 'dry_run_preset' }>;
 
+function isShowcaseProjectMeta(projectPath: string): boolean {
+  try {
+    const p = path.join(path.resolve(projectPath), 'project.yaml');
+    if (!existsSync(p)) return false;
+    const doc = yaml.parse(readFileSync(p, 'utf-8')) as { meta?: { id?: unknown } } | null;
+    return doc?.meta?.id === '00000';
+  } catch {
+    return false;
+  }
+}
+
 export function executeDryRunPreset(
   deps: {
     readonly store: TavernAssetStore;
@@ -45,10 +56,22 @@ export function executeDryRunPreset(
 ): TavernDryRunPresetResult {
   const { store, closurePromptVersion, isShowcaseSandbox } = deps;
   const preset = safeCall(() => store.getPreset(req.presetId));
-  const trimmedPath =
-    typeof req.projectPath === 'string' && req.projectPath.trim() && !isShowcaseSandbox
+  const rawProjectPath =
+    typeof req.projectPath === 'string' && req.projectPath.trim()
       ? req.projectPath.trim()
       : undefined;
+  const targetIsShowcase =
+    isShowcaseSandbox ||
+    Boolean(
+      rawProjectPath &&
+        (isShowcaseProjectMeta(rawProjectPath) ||
+          isShowcaseSandboxTarget({ projectPath: rawProjectPath, projectDir: rawProjectPath })),
+    );
+  const trimmedPath =
+    rawProjectPath && !targetIsShowcase && existsSync(path.resolve(rawProjectPath))
+      ? rawProjectPath
+      : undefined;
+  const hasProjectContext = Boolean(trimmedPath);
   const projectPermitsR18 = trimmedPath
     ? Boolean(
         safeCall(() => {
@@ -58,7 +81,7 @@ export function executeDryRunPreset(
       )
     : false;
   const track: EnhancedPolicyTrack =
-    req.track === 'r18' && (projectPermitsR18 || !trimmedPath) && !isShowcaseSandbox
+    req.track === 'r18' && (projectPermitsR18 || !trimmedPath) && !targetIsShowcase
       ? 'r18'
       : 'all_ages';
 
@@ -72,6 +95,7 @@ export function executeDryRunPreset(
       staticPrefixTokens: 0,
       dynamicTokens: 0,
       chatHistoryTokens: 0,
+      hasProjectContext,
       entries: [],
       markerSources: [],
       compiledMessages: [],
@@ -80,7 +104,7 @@ export function executeDryRunPreset(
     };
   }
 
-  const globalBinding = isShowcaseSandbox ? null : readGlobalTavernBinding();
+  const globalBinding = targetIsShowcase ? null : readGlobalTavernBinding();
   const projectBinding = trimmedPath ? readProjectTavernBindingIfExists(trimmedPath) : null;
   const binding = globalBinding
     ? resolveEffectiveTavernTrackConfig({
@@ -182,6 +206,8 @@ export function executeDryRunPreset(
       inPromptOrder,
       status: item.status,
       realTokens: item.realTokens,
+      estimatedTokens:
+        item.isMarker && item.status === 'disabled' ? (ms?.tokenCount ?? 0) : item.estimatedTokens,
       charCount,
       ...(ms
         ? { mappedSourceLabel: ms.label }
@@ -238,6 +264,7 @@ export function executeDryRunPreset(
     chatHistoryTokens,
     focusCharName: ctx.focusCharName,
     userPersonaName: ctx.userPersonaName,
+    hasProjectContext,
     entries,
     markerSources: ctx.markerSources,
     compiledMessages,
@@ -264,19 +291,9 @@ export async function executeApplySmartRecommendations(
     readonly withLock?: WriteProjectTavernBindingOptions['withLock'];
   },
 ): Promise<TavernMutateAssetResult> {
-  const isShowcaseMeta = (() => {
-    try {
-      const p = path.join(path.resolve(req.projectPath), 'project.yaml');
-      if (!existsSync(p)) return false;
-      const doc = yaml.parse(readFileSync(p, 'utf-8')) as { meta?: { id?: unknown } } | null;
-      return doc?.meta?.id === '00000';
-    } catch {
-      return false;
-    }
-  })();
   if (
     opts.isShowcaseSandbox ||
-    isShowcaseMeta ||
+    isShowcaseProjectMeta(req.projectPath) ||
     isShowcaseSandboxTarget({ projectPath: req.projectPath, projectDir: req.projectPath })
   ) {
     return {

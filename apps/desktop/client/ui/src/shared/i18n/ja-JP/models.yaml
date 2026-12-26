@@ -777,15 +777,14 @@ tavernCompat:
     trackBadgeR18: R18 / 解禁番外トラック
     activePresetLabel: アクティブプリセット
     noActivePreset: プリセットなし
-    tabPresets: プリセットとパラメータ
-    tabMatrix: 役割マトリクス
+    tabPresets: プリセット
+    tabMatrix: 役割割り当て
     tabScripts: 正規表現・スクリプト
     tabDiagnostics: ライブ診断
     unsavedTitle: 未保存の編集があります
     unsavedDesc: ドロワーに未保存の変更があります。破棄して閉じますか？
     unsavedDiscard: 変更を破棄
     unsavedKeepEditing: 編集を続ける
-    statusCompiling: マトリクスコンパイル中
     statusFault: サンドボックス異常を検出
   presets:
     importJson: プリセット JSON をインポート
@@ -798,19 +797,23 @@ tavernCompat:
     orderGroupLabel: プロンプト順序グループ
     orderGroupItem: "順序グループ #{name}"
     searchPlaceholder: 名前・識別子・本文で項目を検索…
+    subViewLabel: プリセット表示
+    subViewEntries: 項目一覧
+    subViewParams: パラメータと詳細
+    filterLabel: 項目の絞り込み
     filterAll: すべて
-    filterEnabled: 有効
-    filterMarker: マーカー
+    filterAttention: 要確認
+    manageMenuLabel: プリセット操作
     emptyTitle: インポート済みの SillyTavern プリセットはありません
     emptyDesc: 上の「プリセット JSON をインポート」からサードパーティ製 SillyTavern プリセットを読み込んでください。初期プリセットは同梱されていません。
     emptyFiltered: 現在のフィルター条件に一致する項目はありません。
     charsCount: "{chars} 文字"
     roleSystem: system
-    roleUser: user
-    roleAssistant: assistant
-    markerBadge: マーカー
+    roleUser: ユーザー
+    roleAssistant: アシスタント
+    markerBadge: 自動挿入枠
     posRelative: 相対順
-    posInChat: 会話内 D{depth}·O{order}
+    posInChat: 会話内 · 深さ {depth}
     dragHandleTooltip: ドラッグで順序を変更（または行にフォーカスして Alt+↑/↓）
     dragDisabledSearchHint: 検索・フィルター適用中はドラッグ並び替えが無効です
     reorderAnnouncement: 「{name}」を {from} 番目から {to} 番目へ移動しました。
@@ -874,8 +877,8 @@ tavernCompat:
           title: SPreset ログ外部送信
           desc: 外部ログ送信の試み（{targets}）をゼロテレメトリ方針に基づき遮断しました。
       affectedEntriesNote: "影響を受ける依存項目: {count} 件。"
-    markerMappingTitle: 内蔵 Marker アンカーのインプレース対応
-    markerMappingSubtitle: 重複結合なしで Closure 側の実データソースへ 1 回だけ直接マッピングされます：
+    markerMappingTitle: 自動挿入枠の対応付け
+    markerMappingSubtitle: 読み取り専用の自動挿入枠として、重複なしで Closure の実データソースへ 1 回だけ差し込まれます：
     markers:
       worldInfoBefore: 前置ワールド情報 → Closure コンパイル済み静的設定集・世界観・マップアンカー
       worldInfoAfter: 後置ワールド情報 → Closure コンパイル済み動的設定集・ローカルシーン情報
@@ -885,15 +888,18 @@ tavernCompat:
       scenario: シナリオ → 章・シーンのアウトライン目標、因果関係と動的状況
       dialogueExamples: 会話例 → プロジェクト内の口調・文体サンプル（未設定時は 0 バイト）
       chatHistory: 会話履歴 → Leader 対話履歴／執筆直前のホットコンテキスト
-      generic: 内蔵読み取り専用アンカー：コンパイル時にコンテキストへ自動対応付けされます
-    filterEffective: 有効設定
-    filterIsolated: 隔離/無効
+      generic: 組み込みの自動挿入枠（読み取り専用）：送信時に作品の内容が自動で入ります
+    filterEffective: よく使う項目
+    hiddenNoiseSummary: 形式タグ・自動挿入枠・空項目 {count} 件を非表示にしています
+    expandAllNoiseBtn: すべて表示
+    showingAllSummary: 全 {count} 件を表示中（形式タグ・自動挿入枠を含む）
+    returnEffectiveBtn: よく使う項目に戻る
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
-    detachedPoolTitle: Detached Prompt Pool ({count})
-    detachedPoolDesc: These entries are absent from the active prompt_order and do not compile until attached.
-    attachDetachedBtn: 追加
-    detachedAttachedToast: Attached "{id}" to the active prompt_order
+    detachedPoolTitle: 未追加の項目（{count}）
+    detachedPoolDesc: 以下の項目は現在の有効リストに含まれておらず、送信時は使われません。必要に応じて追加できます。
+    attachDetachedBtn: リストに追加
+    detachedAttachedToast: 「{id}」を現在のリストに追加しました
   sampling:
     sectionTitle: サンプリング・プロンプト後処理パラメータ
     customizedCount: "{count} 項目をカスタム済み"
@@ -975,10 +981,10 @@ tavernCompat:
     clearBtn: クリア
     savedToast: 作品の軽量カスタムプロンプトを保存しました
     clearedToast: 軽量カスタムプロンプトをクリアしました
-    agySanitizeTitle: AGY 経路トリガー語ソフト浄化
-    agySanitizeDesc: Antigravity CLI へ送るコンパイル済みコピーのみに作用し元のプリセットファイルは書き換えません。Model unavailable 無限ループを回避します（既定でオン）。
+    agySanitizeTitle: Antigravity 送信時に強い表現を自動でやわらげる
+    agySanitizeDesc: Antigravity へ送るコピーのみを調整し、元のプリセットファイルは書き換えません。上流での繰り返しの拒否・再試行を防ぎます（既定でオン）。
   macroVars:
-    sectionTitle: マクロ変数上書き
+    sectionTitle: プリセット変数
     summary: "{count} 個検出 · {overridden} 件上書き"
     hint: 有効プリセット内の {{setvar}} / {{getvar}} / {{xbgetvar}} 変数を検出し、元のファイルを変更せず作品内でのみ値を上書きします。
     xbVarNotice: xbgetvar 付きの変数はサードパーティ拡張変数です。拡張未有効時は自動的に空になり、必要に応じて手動上書きできます。
@@ -1419,85 +1425,94 @@ tavernCompat:
     withDetail: Tavern 互換エラー：{detail}
   smartAdapt:
     sidebarTitle: スマート適応
-    statusRunning: Analyzing
-    statusDecisionReady: Decision Ready
-    statusDecisionAvailable: Upgrade Ready
-    statusHeuristicMode: Fast Rules
-    cancelCompileBtn: Cancel
-    heuristicUpgradeHint: Local decision model is ready. Click Re-analyze to upgrade to semantic annotations.
-    heuristicOnlyHint: No decision model detected. Using fast heuristic rules.
-    kpiEffective: Effective
-    kpiRecommendDisable: Suggest Off
-    kpiNeedsNovelize: Novelize
-    kpiMarkerHits: Marker Hits
-    reanalyzeBtn: 再診断
-    applyAllBtn: Apply Recommended ({count})
-    dryRunPreviewBtn: Dry-Run プレビュー
-    applyConfirmTitle: Apply Smart Toggle Recommendations
-    applyConfirmDesc: "Adjust {total} switches ({enableCount} on / {disableCount} off): {preview}. Original preset JSON stays untouched."
-    applyConfirmBtn: Apply Changes
-    appliedToast: Applied {count} smart toggle recommendations
-    compileDoneDecisionToast: Decision-model analysis completed
-    compileDoneHeuristicToast: Fast heuristic check completed
-    detailTitle: Selected Entry Details
-    detailEmptyHint: Select any row on the left to inspect its diagnosis, mapping, and actions.
-    markerSourceLabel: "Mapped source: {source}"
-    roleRoutingLabel: Role routing summary
-    novelizeSingleBtn: Novelize Entry
-    adoptEnableBtn: "Adopt: Enable"
-    adoptDisableBtn: "Adopt: Disable"
-    jumpEditBtn: Edit Entry
-    prunedXmlBadge: Empty XML · Pruned
-    markerMappedBadge: Mapped · {source}
-    markerEmptyBadge: Empty Marker
-    needsNovelizeBadge: Novelize
-    realTokensTooltip: Estimated real tokens from Dry-Run compilation
+    statusRunning: プリセットを分析中…
+    statusDecisionReady: スマート分析が完了
+    statusDecisionPartial: 一部ルール判定にフォールバック
+    statusDecisionAvailable: スマート分析にアップグレード可能
+    statusHeuristicMode: 高速ルールモード
+    cancelCompileBtn: キャンセル
+    heuristicUpgradeHint: ローカル判定モデルの準備ができています。「プリセットを再分析」を押すと意味分析に切り替わります。
+    heuristicOnlyHint: 利用できる判定モデルが見つからないため、高速ルールで分析しています。
+    kpiEffective: 調整可能
+    kpiRecommendDisable: オフ推奨
+    kpiNeedsNovelize: 小説向け化推奨
+    markerHitSummary: "自動挿入枠の反映: {hit}/{total}"
+    markerNoProjectHint: 作品を開くと自動で内容が差し込まれます
+    compactCleanSummary: 分析完了（調整可能 {effective} 件）。今すぐ見直す項目はありません。
+    expandSummaryBtn: 展開
+    reanalyzeBtn: プリセットを再分析
+    applyAllBtn: おすすめ設定を適用（{count}）
+    dryRunPreviewBtn: 送信内容プレビュー
+    applyConfirmTitle: おすすめスイッチ設定を適用しますか？
+    applyConfirmDesc: "判定結果に基づき {total} 件のスイッチを調整します（オン {enableCount} / オフ {disableCount}）：{preview}。元のプリセットファイルは変更されません。"
+    applyConfirmBtn: 適用する
+    appliedToast: "{count} 件のおすすめスイッチ設定を適用しました"
+    compileDoneDecisionToast: 意味分析が完了しました
+    compileDonePartialToast: スマート分析が完了しました（うち {count} 件は高速ルールで判定）
+    compileDoneHeuristicToast: 高速ルールによる分析が完了しました
+    detailTitle: 選択項目の詳細
+    detailEmptyHint: 左の一覧から項目を選ぶと、本文プレビュー・分析理由・操作ボタンを確認できます。
+    untitledEntry: 無題の項目
+    emptyContentPlaceholder: （本文なし）
+    markerSourceLabel: 参照元：{source}
+    roleRoutingLabel: 役割ごとの割り当て概要
+    novelizeSingleBtn: この項目を小説向けに書き換える
+    adoptEnableBtn: 提案を採用：オン
+    adoptDisableBtn: 提案を採用：オフ
+    jumpEditBtn: 内容を編集
+    prunedXmlBadge: 空タグ · 自動スキップ
+    markerMappedBadge: 連携済み · {source}
+    markerEmptyBadge: 作品待ち
+    needsNovelizeBadge: 小説向け化推奨
+    realTokensTooltip: 現在の有効状態で実際に送られる推定トークン数
+    estimatedTokensTooltip: 現在はオフです。オンにした場合の推定トークン数
     categories:
-      jailbreak_collab: Jailbreak/Framing
-      prose_style: Prose Style
-      pov_perspective: POV Conflict
-      length_pacing: Length/Pacing
-      craft_plot: Craft/Plot
-      cot_structure: CoT
-      output_widget: Widget
-      rp_only: RP Only · Off
-      xml_shell: XML Shell
-      st_marker: Built-in Marker
-      broken_extension: LittleWhiteBox · Replaced
-      note_comment: Note
+      jailbreak_collab: 制限緩和/前置き
+      prose_style: 文体
+      pov_perspective: 視点競合
+      length_pacing: 文字数・テンポ
+      craft_plot: 執筆技法/構成
+      cot_structure: 思考手順
+      output_widget: 出力パーツ
+      rp_only: 対話ロールプレイ専用
+      xml_shell: 形式タグ
+      st_marker: 自動挿入枠
+      broken_extension: 無効な拡張依存
+      note_comment: メモ・注釈
+      general_instruction: 共通指示
     effectiveness:
-      effective: Effective
-      needs_novelize: Novelize
-      recommend_disable: Suggest Off
-      inert_marker: Marker
-      inert_extension: Replaced
-      inert_shell: Pruned Shell
-      detached: Detached
+      effective: 有効
+      needs_novelize: 小説向け化推奨
+      recommend_disable: オフ推奨
+      inert_marker: 自動挿入枠
+      inert_extension: 拡張未有効
+      inert_shell: 空タグをスキップ
+      detached: 未追加
   dryRun:
-    drawerTitle: Dry-Run コンパイル確認
+    drawerTitle: 送信内容プレビュー
     refreshBtn: 再計算
     closeBtn: 閉じる
-    emptyText: No Dry-Run compilation result available.
-    totalTokens: Total Tokens
-    staticPrefixTokens: Static Prefix
-    dynamicTokens: Dynamic
-    chatHistoryTokens: Chat History
-    focusCharChip: "Char: {name}"
-    userPersonaChip: "Persona: {name}"
-    prunedXmlNotice: "Automatically pruned {count} empty XML shells: {ids}"
-    unresolvedMacrosNotice: "{count} unresolved macros/variables: {vars}"
-    markerSourcesTitle: 8 Built-in Marker Sources
-    noData: No Data
-    compiledMessagesTitle: Compiled Messages ({count})
+    emptyText: 表示できる送信内容プレビューはまだありません。
+    totalTokens: 合計トークン
+    staticPrefixTokens: 固定先頭
+    dynamicTokens: 動的差し込み
+    chatHistoryTokens: 会話履歴
+    focusCharChip: 人物：{name}
+    userPersonaChip: ペルソナ：{name}
+    prunedXmlNotice: 空の形式タグ {count} 個を自動でスキップしました：{ids}
+    unresolvedMacrosNotice: 未解決の変数・マクロが {count} 件あります：{vars}
+    markerSourcesTitle: 8 つの自動挿入枠の状態
+    noData: データなし
+    compiledMessagesTitle: 送信されるメッセージ一覧（{count}）
     zones:
-      static_prefix: Static Prefix
-      dynamic_in_chat: Dynamic
-      chat_history: Chat History
-      post_history: Post-History
+      static_prefix: 固定先頭
+      dynamic_in_chat: 動的ゾーン
+      chat_history: 会話履歴
+      post_history: 末尾ゾーン
     statuses:
-      active: Active
-      disabled: Disabled
-      empty_marker: Empty Marker
-      pruned_xml_shell: Pruned
-      detached: Detached
-      skipped_trigger: Trigger Skip
+      active: 有効
+      disabled: オフ
+      empty_marker: 作品待ち
+      pruned_xml_shell: スキップ済み
+      detached: 未追加
+      skipped_trigger: 条件外スキップ

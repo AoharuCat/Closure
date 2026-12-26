@@ -39,7 +39,12 @@ export function TavernDetachedPoolSection({
               </span>
               <span className="closure-mono closure-muted">{entry.identifier}</span>
             </div>
-            <Badge appearance="outline" color="subtle" size="small">
+            <Badge
+              appearance="tint"
+              color="informative"
+              size="small"
+              className="tavern-badge-neutral"
+            >
               {t('tavernCompat.dryRun.statuses.detached')}
             </Badge>
             <Button

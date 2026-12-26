@@ -190,6 +190,29 @@ export function getTavernFunctionalCategoryLabel(
   return t(`tavernCompat.smartAdapt.categories.${category}`);
 }
 
+export function getTavernFunctionalBadgeColor(
+  cat: TavernPromptFunctionalCategory,
+): 'brand' | 'success' | 'warning' | 'danger' | 'informative' | 'subtle' {
+  switch (cat) {
+    case 'jailbreak_collab':
+      return 'brand';
+    case 'prose_style':
+    case 'craft_plot':
+      return 'success';
+    case 'pov_perspective':
+    case 'output_widget':
+    case 'rp_only':
+      return 'warning';
+    case 'broken_extension':
+      return 'danger';
+    case 'st_marker':
+    case 'length_pacing':
+      return 'informative';
+    default:
+      return 'subtle';
+  }
+}
+
 export function getTavernEffectivenessLabel(
   t: TavernTranslateFn,
   effectiveness: TavernPromptEffectiveness,

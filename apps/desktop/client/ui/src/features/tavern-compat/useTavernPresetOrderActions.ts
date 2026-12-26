@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import {
   patchTavernBindingForTrack,
   resolveTavernTrackConfig,
@@ -55,7 +55,8 @@ interface UseTavernPresetOrderActionsParams {
   effectiveGroups: TavernPromptOrderGroup[];
   safeGroupIdx: number;
   baseRows: ResolvedPromptRow[];
-  isFiltered: boolean;
+  visibleRows: readonly ResolvedPromptRow[];
+  dragDisabled: boolean;
   editingEntry: TavernPresetPromptEntry | null;
   setPreset: Dispatch<SetStateAction<TavernPresetAsset | null>>;
   setSaving: Dispatch<SetStateAction<boolean>>;
@@ -83,7 +84,8 @@ export function useTavernPresetOrderActions({
   effectiveGroups,
   safeGroupIdx,
   baseRows,
-  isFiltered,
+  visibleRows,
+  dragDisabled,
   editingEntry,
   setPreset,
   setSaving,
@@ -98,6 +100,8 @@ export function useTavernPresetOrderActions({
   t,
 }: UseTavernPresetOrderActionsParams) {
   const compileRoutingMatrix = useTavernCompatStore((s) => s.compileRoutingMatrix);
+  const compileLockRef = useRef(false);
+  const lastCompileToastRef = useRef<{ key: string; at: number } | null>(null);
 
   const persistPresetUpdate = useCallback(
     async (patch: {
@@ -159,17 +163,20 @@ export function useTavernPresetOrderActions({
   );
 
   const handleReorder = useCallback(
-    (fromIndex: number, toIndex: number) => {
-      if (isFiltered || isSandboxShowcase) return;
+    (fromVisibleIndex: number, toVisibleIndex: number) => {
+      if (dragDisabled || isSandboxShowcase) return;
+      const fromRow = visibleRows[fromVisibleIndex];
+      const toRow = visibleRows[toVisibleIndex];
+      if (!fromRow || !toRow || fromRow.orderIndex === toRow.orderIndex) return;
       void commitOrderChange(
         arrayMove(
           baseRows.map((r) => ({ identifier: r.identifier, enabled: r.enabled })),
-          fromIndex,
-          toIndex,
+          fromRow.orderIndex,
+          toRow.orderIndex,
         ),
       );
     },
-    [baseRows, commitOrderChange, isFiltered, isSandboxShowcase],
+    [baseRows, commitOrderChange, dragDisabled, isSandboxShowcase, visibleRows],
   );
 
   const handleToggleEnabled = useCallback(
@@ -291,26 +298,48 @@ export function useTavernPresetOrderActions({
   );
 
   const handleRunSmartCompile = useCallback(async () => {
-    if (!preset || isSandboxShowcase) return false;
-    const res = await compileRoutingMatrix({
-      ...(scope === 'project' && projectPath ? { projectPath } : {}),
-      presetId: preset.id,
-      forceRecompile: true,
-      preferHeuristicOnly: false,
-    });
-    if (!res.ok) {
-      showAppToast({ level: 'error', message: getTavernErrorMessage(t, res.code, res.error) });
-      return false;
+    if (!preset || isSandboxShowcase || compileLockRef.current) return false;
+    compileLockRef.current = true;
+    try {
+      const res = await compileRoutingMatrix({
+        ...(scope === 'project' && projectPath ? { projectPath } : {}),
+        presetId: preset.id,
+        forceRecompile: true,
+        preferHeuristicOnly: false,
+      });
+      if (!res.ok) {
+        if (res.stale || res.cancelled) return false;
+        showAppToast({ level: 'error', message: getTavernErrorMessage(t, res.code, res.error) });
+        return false;
+      }
+      const { compileStatus, compilerBackend, fallbackEntryCount = 0 } = res.matrix;
+      const toastKey =
+        compileStatus === 'decision_partial' && fallbackEntryCount > 0
+          ? 'tavernCompat.smartAdapt.compileDonePartialToast'
+          : compileStatus === 'decision_full' ||
+              (compilerBackend === 'decision_model' && compileStatus !== 'heuristic_only')
+            ? 'tavernCompat.smartAdapt.compileDoneDecisionToast'
+            : 'tavernCompat.smartAdapt.compileDoneHeuristicToast';
+      const now = Date.now();
+      const signature = `${preset.id}:${toastKey}:${fallbackEntryCount}`;
+      if (
+        !lastCompileToastRef.current ||
+        lastCompileToastRef.current.key !== signature ||
+        now - lastCompileToastRef.current.at > 1500
+      ) {
+        lastCompileToastRef.current = { key: signature, at: now };
+        showAppToast({
+          level: compileStatus === 'decision_partial' ? 'warning' : 'success',
+          message:
+            toastKey === 'tavernCompat.smartAdapt.compileDonePartialToast'
+              ? t(toastKey, { count: fallbackEntryCount })
+              : t(toastKey),
+        });
+      }
+      return true;
+    } finally {
+      compileLockRef.current = false;
     }
-    showAppToast({
-      level: 'success',
-      message: t(
-        res.matrix.compilerBackend === 'decision_model'
-          ? 'tavernCompat.smartAdapt.compileDoneDecisionToast'
-          : 'tavernCompat.smartAdapt.compileDoneHeuristicToast',
-      ),
-    });
-    return true;
   }, [compileRoutingMatrix, isSandboxShowcase, preset, projectPath, scope, t]);
 
   const handleCancelSmartCompile = useCallback(async () => {

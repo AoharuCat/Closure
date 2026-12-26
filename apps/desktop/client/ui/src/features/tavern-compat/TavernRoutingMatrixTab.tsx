@@ -69,18 +69,19 @@ export function TavernRoutingMatrixTab({
 }: TavernRoutingMatrixTabProps) {
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const { t } = useI18n(locale);
-
   const globalBinding = useTavernCompatStore((s) => s.globalBinding);
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
   const decisionModelAvailable = useTavernCompatStore((s) => s.decisionModelAvailable);
   const activeMatrix = useTavernCompatStore((s) => s.activeMatrix);
   const matrixLoading = useTavernCompatStore((s) => s.matrixLoading);
-  const compileProgress = useTavernCompatStore((s) => s.compileProgress);
+  const smartCompileRevision = useTavernCompatStore((s) => s.smartCompileRevision);
+  const compileProgress = useTavernCompatStore((s) =>
+    activePresetId ? (s.compileProgressByPresetId[activePresetId] ?? null) : null,
+  );
   const loadRoutingMatrix = useTavernCompatStore((s) => s.loadRoutingMatrix);
   const compileRoutingMatrix = useTavernCompatStore((s) => s.compileRoutingMatrix);
   const saveGlobalBinding = useTavernCompatStore((s) => s.saveGlobalBinding);
   const saveProjectBinding = useTavernCompatStore((s) => s.saveProjectBinding);
-
   const [preset, setPreset] = useState<TavernPresetAsset | null>(null);
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('all');
@@ -108,12 +109,18 @@ export function TavernRoutingMatrixTab({
       cancelled = true;
     };
   }, [activePresetId]);
-
   useEffect(() => {
     if (!isReadOnly && activePresetId) {
       void loadRoutingMatrix(effectiveScope === 'global' ? undefined : projectPath, activePresetId);
     }
-  }, [activePresetId, effectiveScope, isReadOnly, loadRoutingMatrix, projectPath]);
+  }, [
+    activePresetId,
+    effectiveScope,
+    isReadOnly,
+    loadRoutingMatrix,
+    projectPath,
+    smartCompileRevision,
+  ]);
 
   const updateBinding = useCallback(
     async (
@@ -153,7 +160,6 @@ export function TavernRoutingMatrixTab({
     },
     [effectiveScope, isReadOnly, projectPath, saveGlobalBinding, saveProjectBinding, t, track],
   );
-
   const handleCompile = useCallback(
     async (preferHeuristicOnly: boolean) => {
       if (isReadOnly || !activePresetId) return;
@@ -164,6 +170,7 @@ export function TavernRoutingMatrixTab({
         preferHeuristicOnly,
       });
       if (!res.ok) {
+        if (res.stale || res.cancelled) return;
         showAppToast({ level: 'error', message: getTavernErrorMessage(t, res.code, res.error) });
       }
     },
@@ -183,7 +190,6 @@ export function TavernRoutingMatrixTab({
     },
     [updateBinding],
   );
-
   const handleResetDefault = useCallback(
     async (role: TavernRoleArchetype, promptId: string) => {
       await updateBinding((latest) => ({
@@ -194,12 +200,10 @@ export function TavernRoutingMatrixTab({
     },
     [updateBinding],
   );
-
   const promptNameOf = useCallback(
     (promptId: string) => preset?.prompts.find((p) => p.identifier === promptId)?.name || promptId,
     [preset?.prompts],
   );
-
   const handleDeriveExcerpt = useCallback(
     async (promptId: string) => {
       if (isReadOnly || !activePresetId) return;
@@ -223,7 +227,6 @@ export function TavernRoutingMatrixTab({
     },
     [activePresetId, isReadOnly, preset?.prompts, t, updateBinding],
   );
-
   const handleApplyPromptOverride = useCallback(
     async (
       promptId: string,
@@ -248,7 +251,6 @@ export function TavernRoutingMatrixTab({
     },
     [promptNameOf, t, updateBinding],
   );
-
   const handleRevertPromptOverride = useCallback(
     async (promptId: string) => {
       const ok = await updateBinding((latest) => ({
@@ -276,17 +278,14 @@ export function TavernRoutingMatrixTab({
     () => buildMatrixOverrideMap(effectiveBinding.matrixUserOverrides),
     [effectiveBinding.matrixUserOverrides],
   );
-
   const rows = useMemo(
     () => buildTavernMatrixRows(activeMatrix, activePresetId, preset?.prompts, overrideMap),
     [activeMatrix, activePresetId, overrideMap, preset?.prompts],
   );
-
   const filteredRows = useMemo(
     () => filterTavernMatrixRows(rows, search, actionFilter, conflictFilter),
     [actionFilter, conflictFilter, rows, search],
   );
-
   const sovereigntyOptions = useMemo(
     () =>
       TAVERN_STYLE_SOVEREIGNTIES.map((mode) => ({
@@ -306,7 +305,6 @@ export function TavernRoutingMatrixTab({
   );
 
   const hasValidMatrix = Boolean(activeMatrix && activeMatrix.presetId === activePresetId);
-
   return (
     <div className="tavern-tab-pane" data-testid="tavern-routing-matrix-tab">
       <div className="tavern-matrix-controls">

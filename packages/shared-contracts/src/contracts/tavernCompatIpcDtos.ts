@@ -341,6 +341,7 @@ export const tavernCompileMatrixResultSchema = z.discriminatedUnion('ok', [
     ok: z.literal(false),
     code: z.enum(['SHOWCASE_SANDBOX_FORBIDDEN', 'PRESET_NOT_FOUND', 'COMPILE_FAILED']),
     error: z.string().min(1),
+    cancelled: z.literal(true).optional(),
   }),
 ]);
 export type TavernCompileMatrixResult = z.infer<typeof tavernCompileMatrixResultSchema>;

@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1750,
+  "totalViolations": 1749,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 369,
+    "no-new-file-over-500-lines": 368,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
@@ -6923,17 +6923,6 @@
       "line": 559,
       "count": 1,
       "maxLines": 559
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|packages/creative-domains/src/runtime/tavernCompat/store/novelizerModelBridge.ts|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "packages/creative-domains/src/runtime/tavernCompat/store/novelizerModelBridge.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "501 lines (limit 500)",
-      "line": 501,
-      "count": 1,
-      "maxLines": 501
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/media-research/src/fs/manuscriptExportSanitizer.ts|<file-lines>|max-lines:500",

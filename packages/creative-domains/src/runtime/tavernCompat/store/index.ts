@@ -54,7 +54,9 @@ export {
 } from './novelizerModelBridge';
 
 export {
+  DEFAULT_SMART_COMPILE_FAILURE_COOLDOWN_MS,
   createTavernSmartCompileScheduler,
+  type SmartCompileRunResult,
   type SmartCompileScheduleRequest,
   type SmartCompileScheduleResult,
   type TavernSmartCompileScheduler,

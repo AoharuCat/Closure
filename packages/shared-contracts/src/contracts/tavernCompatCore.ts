@@ -17,7 +17,7 @@ import {
   tavernModelOverridesSchema,
   tavernPresetInheritanceSchema,
 } from './tavernModelOverrideSchemas';
-import { tavernPromptSmartAnnotationSchema } from './tavernSmartAdaptTypes';
+import { tavernRoleRoutingMatrixSmartFields } from './tavernSmartAdaptTypes';
 export * from './tavernNovelizer';
 export * from './tavernModelOverrideSchemas';
 export * from './tavernSmartAdaptTypes';
@@ -349,8 +349,7 @@ export const tavernRoleRoutingMatrixSchema = z.strictObject({
   /** Audit dimensions relaxed on review_auditor to yield to prose_writer replacesSlots. */
   relaxedAuditDimensions: z.array(nonEmptyIdSchema).default([]),
   monolithPromptIds: z.array(nonEmptyIdSchema).default([]),
-  smartAnnotations: z.record(z.string(), tavernPromptSmartAnnotationSchema).optional(),
-  smartAdaptSchemaVersion: z.number().int().nonnegative().optional(),
+  ...tavernRoleRoutingMatrixSmartFields,
 });
 export type TavernRoleRoutingMatrix = z.infer<typeof tavernRoleRoutingMatrixSchema>;
 

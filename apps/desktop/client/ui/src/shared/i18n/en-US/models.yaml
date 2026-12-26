@@ -777,7 +777,7 @@ tavernCompat:
     trackBadgeR18: R18 / Unlocked extras track
     activePresetLabel: Active preset
     noActivePreset: No active preset
-    tabPresets: Presets & Params
+    tabPresets: Presets
     tabMatrix: Role Matrix
     tabScripts: Regex & Scripts
     tabDiagnostics: Diagnostics
@@ -785,7 +785,6 @@ tavernCompat:
     unsavedDesc: You have unsaved changes in the editor drawer. Discard them and close?
     unsavedDiscard: Discard changes
     unsavedKeepEditing: Keep editing
-    statusCompiling: Compiling matrix
     statusFault: Sandbox fault detected
   presets:
     importJson: Import preset JSON
@@ -798,19 +797,23 @@ tavernCompat:
     orderGroupLabel: Prompt order group
     orderGroupItem: "Order group #{name}"
     searchPlaceholder: Search prompts by name, identifier, or content…
+    subViewLabel: Preset view
+    subViewEntries: Entries
+    subViewParams: Params & Advanced
+    filterLabel: Filter entries
     filterAll: All
-    filterEnabled: Enabled
-    filterMarker: Marker
+    filterAttention: Needs Review
+    manageMenuLabel: Preset actions
     emptyTitle: No SillyTavern presets imported
     emptyDesc: Select "Import preset JSON" above to load a third-party SillyTavern preset. Closure ships with zero built-in presets.
     emptyFiltered: No prompt entries match the current filters.
     charsCount: "{chars} chars"
     roleSystem: system
-    roleUser: user
-    roleAssistant: assistant
-    markerBadge: Marker
+    roleUser: User
+    roleAssistant: Assistant
+    markerBadge: Auto-fill
     posRelative: Relative
-    posInChat: In-Chat D{depth}·O{order}
+    posInChat: In-Chat · Depth {depth}
     dragHandleTooltip: Drag to reorder prompts (or press Alt+↑/↓ when focused)
     dragDisabledSearchHint: Drag reordering is disabled while search or filters are active
     reorderAnnouncement: Moved "{name}" from position {from} to {to}.
@@ -874,8 +877,8 @@ tavernCompat:
           title: SPreset Log Telemetry Upload
           desc: Blocked outbound telemetry upload ({targets}) under zero-telemetry policy.
       affectedEntriesNote: "Affected dependent entries: {count}."
-    markerMappingTitle: Built-in Marker in-place mapping
-    markerMappingSubtitle: "Injected once as a read-only anchor mapped directly to Closure's native sources (zero duplication):"
+    markerMappingTitle: Auto-fill Slot Mapping
+    markerMappingSubtitle: "Injected once as a read-only auto-fill slot mapped directly to Closure's native sources (zero duplication):"
     markers:
       worldInfoBefore: World Info Before → Compiled Closure static worldbuilding, lore, and atlas anchors
       worldInfoAfter: World Info After → Compiled Closure dynamic lore and local scene world info
@@ -885,15 +888,18 @@ tavernCompat:
       scenario: Scenario → Chapter / scene outline goals, causality, and dynamic context
       dialogueExamples: Dialogue Examples → Character voice and style samples (0 bytes if unconfigured)
       chatHistory: Chat History → Leader conversation history / hot drafting context window
-      generic: "Built-in read-only anchor: mapped in place automatically at compile time"
-    filterEffective: Effective
-    filterIsolated: Isolated/Inert
+      generic: "Built-in read-only auto-fill slot: populated automatically from project context"
+    filterEffective: Useful
+    hiddenNoiseSummary: "Hidden {count} format tags, auto-fill slots, and empty items"
+    expandAllNoiseBtn: Show all
+    showingAllSummary: "Showing all {count} entries (including format tags and auto-fill slots)"
+    returnEffectiveBtn: Show useful only
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
-    detachedPoolTitle: Detached Prompt Pool ({count})
-    detachedPoolDesc: These entries are absent from the active prompt_order and do not compile until attached.
-    attachDetachedBtn: Attach
-    detachedAttachedToast: Attached "{id}" to the active prompt_order
+    detachedPoolTitle: Unused Preset Entries ({count})
+    detachedPoolDesc: These entries are not in the active order and are skipped when sending; add them if needed.
+    attachDetachedBtn: Add to list
+    detachedAttachedToast: Added "{id}" to the active list
   sampling:
     sectionTitle: Sampling & prompt post-processing
     customizedCount: "{count} customized"
@@ -975,10 +981,10 @@ tavernCompat:
     clearBtn: Clear
     savedToast: Saved project lightweight custom prompt
     clearedToast: Cleared lightweight custom prompt
-    agySanitizeTitle: AGY Soft Trigger Sanitization
-    agySanitizeDesc: Applies only to the compiled copy sent to Antigravity CLI without altering the original preset file; prevents Model unavailable retry loops (on by default).
+    agySanitizeTitle: Soften triggers when sending to Antigravity
+    agySanitizeDesc: Adjusts only the outgoing copy sent to Antigravity without altering your preset file; avoids repeated upstream retries (on by default).
   macroVars:
-    sectionTitle: Macro Variable Overrides
+    sectionTitle: Preset Variables
     summary: "{count} detected · {overridden} overridden"
     hint: Scans {{setvar}} / {{getvar}} / {{xbgetvar}} variables in the active preset and lets you override values per project without modifying the preset.
     xbVarNotice: "Variables tagged xbgetvar come from third-party extensions: automatically blank when that extension is not enabled, and can be overridden manually."
@@ -1419,39 +1425,47 @@ tavernCompat:
     withDetail: "Tavern compatibility error: {detail}"
   smartAdapt:
     sidebarTitle: Smart Adapt
-    statusRunning: Analyzing
-    statusDecisionReady: Decision Ready
-    statusDecisionAvailable: Upgrade Ready
-    statusHeuristicMode: Fast Rules
+    statusRunning: Analyzing preset…
+    statusDecisionReady: Smart analysis ready
+    statusDecisionPartial: Partial fast rules
+    statusDecisionAvailable: Upgrade available
+    statusHeuristicMode: Fast rules
     cancelCompileBtn: Cancel
-    heuristicUpgradeHint: Local decision model is ready. Click Re-analyze to upgrade to semantic annotations.
+    heuristicUpgradeHint: Local decision model is ready. Click "Re-analyze preset" for semantic analysis.
     heuristicOnlyHint: No decision model detected. Using fast heuristic rules.
-    kpiEffective: Effective
+    kpiEffective: Useful
     kpiRecommendDisable: Suggest Off
     kpiNeedsNovelize: Novelize
-    kpiMarkerHits: Marker Hits
-    reanalyzeBtn: Re-analyze Preset
-    applyAllBtn: Apply Recommended ({count})
-    dryRunPreviewBtn: Dry-Run Preview
+    markerHitSummary: "Auto-fill hits: {hit}/{total}"
+    markerNoProjectHint: Open a project to auto-fill slots
+    compactCleanSummary: "Analysis complete ({effective} useful entries); nothing pending."
+    expandSummaryBtn: Expand
+    reanalyzeBtn: Re-analyze preset
+    applyAllBtn: Apply recommended ({count})
+    dryRunPreviewBtn: Preview output
     applyConfirmTitle: Apply Smart Toggle Recommendations
     applyConfirmDesc: "Adjust {total} switches ({enableCount} on / {disableCount} off): {preview}. Original preset JSON stays untouched."
     applyConfirmBtn: Apply Changes
     appliedToast: Applied {count} smart toggle recommendations
-    compileDoneDecisionToast: Decision-model analysis completed
-    compileDoneHeuristicToast: Fast heuristic check completed
+    compileDoneDecisionToast: Semantic analysis completed
+    compileDonePartialToast: "Smart analysis completed ({count} fell back to fast rules)"
+    compileDoneHeuristicToast: Fast rule analysis completed
     detailTitle: Selected Entry Details
-    detailEmptyHint: Select any row on the left to inspect its diagnosis, mapping, and actions.
+    detailEmptyHint: Select any row on the left to inspect its preview, diagnosis, and actions.
+    untitledEntry: Untitled entry
+    emptyContentPlaceholder: (No content)
     markerSourceLabel: "Mapped source: {source}"
     roleRoutingLabel: Role routing summary
     novelizeSingleBtn: Novelize Entry
     adoptEnableBtn: "Adopt: Enable"
     adoptDisableBtn: "Adopt: Disable"
-    jumpEditBtn: Edit Entry
-    prunedXmlBadge: Empty XML · Pruned
+    jumpEditBtn: Edit content
+    prunedXmlBadge: Empty tag · Skipped
     markerMappedBadge: Mapped · {source}
-    markerEmptyBadge: Empty Marker
+    markerEmptyBadge: Awaiting project
     needsNovelizeBadge: Novelize
-    realTokensTooltip: Estimated real tokens from Dry-Run compilation
+    realTokensTooltip: Estimated tokens sent while enabled
+    estimatedTokensTooltip: Currently disabled; estimated tokens if enabled
     categories:
       jailbreak_collab: Jailbreak/Framing
       prose_style: Prose Style
@@ -1460,33 +1474,34 @@ tavernCompat:
       craft_plot: Craft/Plot
       cot_structure: CoT
       output_widget: Widget
-      rp_only: RP Only · Off
-      xml_shell: XML Shell
-      st_marker: Built-in Marker
-      broken_extension: LittleWhiteBox · Replaced
+      rp_only: Roleplay only
+      xml_shell: Format wrapper tag
+      st_marker: Auto-fill slot
+      broken_extension: Inactive extension
       note_comment: Note
+      general_instruction: General
     effectiveness:
       effective: Effective
       needs_novelize: Novelize
       recommend_disable: Suggest Off
-      inert_marker: Marker
-      inert_extension: Replaced
-      inert_shell: Pruned Shell
-      detached: Detached
+      inert_marker: Auto-fill slot
+      inert_extension: Inactive
+      inert_shell: Skipped tag
+      detached: Not in list
   dryRun:
-    drawerTitle: Dry-Run Compiled Preview
+    drawerTitle: Output Preview
     refreshBtn: Refresh
     closeBtn: Close
-    emptyText: No Dry-Run compilation result available.
+    emptyText: No output preview available.
     totalTokens: Total Tokens
     staticPrefixTokens: Static Prefix
     dynamicTokens: Dynamic
     chatHistoryTokens: Chat History
     focusCharChip: "Char: {name}"
     userPersonaChip: "Persona: {name}"
-    prunedXmlNotice: "Automatically pruned {count} empty XML shells: {ids}"
+    prunedXmlNotice: "Skipped {count} empty format wrapper tags: {ids}"
     unresolvedMacrosNotice: "{count} unresolved macros/variables: {vars}"
-    markerSourcesTitle: 8 Built-in Marker Sources
+    markerSourcesTitle: 8 Auto-fill Slot Sources
     noData: No Data
     compiledMessagesTitle: Compiled Messages ({count})
     zones:
@@ -1497,7 +1512,7 @@ tavernCompat:
     statuses:
       active: Active
       disabled: Disabled
-      empty_marker: Empty Marker
-      pruned_xml_shell: Pruned
-      detached: Detached
+      empty_marker: Awaiting project
+      pruned_xml_shell: Skipped
+      detached: Not in list
       skipped_trigger: Trigger Skip

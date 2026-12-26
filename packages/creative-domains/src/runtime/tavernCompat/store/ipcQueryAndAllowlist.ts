@@ -17,7 +17,6 @@ import {
 import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
-  compileRoleRoutingMatrix,
   computeMatrixCacheKey,
   type TavernDecisionRunner,
 } from '../compiler';
@@ -41,7 +40,10 @@ import {
 } from './runtimeSupport';
 import { deriveSafeTavernProjectId } from './storageGuards';
 import { executeDryRunPreset } from './smartAdaptHandlers';
-import type { TavernSmartCompileScheduler } from './smartCompileScheduler';
+import {
+  createTavernSmartCompileScheduler,
+  type TavernSmartCompileScheduler,
+} from './smartCompileScheduler';
 
 export { executeTavernSaveBinding, type ExecuteTavernSaveBindingDeps } from './ipcSaveBinding';
 export { executeTavernSandboxPanel, executeTavernTriggerButton } from './ipcSandboxActions';
@@ -353,6 +355,7 @@ export async function executeTavernCompileMatrix(
     readonly diagnostics: TavernDiagnosticRingBuffer;
     readonly closurePromptVersion: string;
     readonly getDecisionRunner?: () => TavernDecisionRunner | undefined;
+    readonly smartScheduler?: TavernSmartCompileScheduler;
     readonly pushEvent: (event: TavernCompatPushEvent) => void;
   },
   req: TavernCompileMatrixRequest,
@@ -363,44 +366,41 @@ export async function executeTavernCompileMatrix(
     return { ok: false, code: 'PRESET_NOT_FOUND', error: `Preset "${req.presetId}" not found.` };
   }
   try {
-    const rules = readWritingRulesDigest(req.projectPath);
     const binding = resolveBindingForQueryTrack(req.projectPath, preset.id);
-    const cacheKey = computeMatrixCacheKey({
-      presetSha256: preset.sha256,
-      writingRulesSha256: rules.sha256,
-      closurePromptVersion,
-      rubricVersion: MATRIX_COMPILER_RUBRIC_VERSION,
-    });
-    const previousMatrix =
-      store.getRoutingMatrix(cacheKey) ?? store.findLatestRoutingMatrixForPreset(preset.id);
-    const output = await compileRoleRoutingMatrix({
-      preset,
-      writingRulesSha256: rules.sha256,
-      writingRulesSummary: rules.summary,
-      closurePromptVersion,
-      rubricVersion: MATRIX_COMPILER_RUBRIC_VERSION,
-      decisionRunner: req.preferHeuristicOnly ? undefined : deps.getDecisionRunner?.(),
+    const scheduler =
+      deps.smartScheduler ??
+      createTavernSmartCompileScheduler({
+        store,
+        diagnostics,
+        closurePromptVersion,
+        getDecisionRunner: deps.getDecisionRunner,
+        pushEvent,
+      });
+    const output = await scheduler.compileAndWait({
+      presetId: preset.id,
+      projectPath: req.projectPath,
+      force: req.forceRecompile,
       preferHeuristicOnly: req.preferHeuristicOnly,
-      previousMatrix,
-      forceRecompile: req.forceRecompile,
-      matrixUserOverrides: [],
-      onProgress: (p) => pushEvent(p),
     });
-    const baseline = store.saveRoutingMatrix(output.matrix);
-    const matrix = overlayMatrixUserOverrides(baseline, binding.matrixUserOverrides);
-    const entry = diagnostics.push({
-      id: `diag_${randomUUID()}`,
-      timestamp: new Date().toISOString(),
-      ...(req.projectPath ? { projectId: deriveSafeTavernProjectId(req.projectPath) } : {}),
-      level: 'info',
-      stage: 'matrix_compile',
-      message: `Compiled routing matrix (${matrix.compilerBackend}, cached=${String(output.cached)}, recompiled=${output.recompiledCount})`,
-      l1ActivePromptCount: output.prescreenSummary.classified,
-      relaxedAuditDimensions: matrix.relaxedAuditDimensions,
-    });
-    pushEvent({ type: 'diagnostic', entry });
-    return { ok: true, matrix, cached: output.cached, recompiledCount: output.recompiledCount };
+    const matrix = overlayMatrixUserOverrides(output.matrix, binding.matrixUserOverrides);
+    return {
+      ok: true,
+      matrix,
+      cached: output.cached,
+      recompiledCount: output.recompiledCount,
+    };
   } catch (err) {
-    return { ok: false, code: 'COMPILE_FAILED', error: errMsg(err) };
+    const error = errMsg(err);
+    const cancelled =
+      (err instanceof Error && err.name === 'AbortError') ||
+      error === 'tavern-matrix-compile-aborted' ||
+      error === 'tavern-smart-compile-aborted' ||
+      error === 'tavern-smart-annotate-aborted';
+    return {
+      ok: false,
+      code: 'COMPILE_FAILED',
+      error,
+      ...(cancelled ? { cancelled: true as const } : {}),
+    };
   }
 }

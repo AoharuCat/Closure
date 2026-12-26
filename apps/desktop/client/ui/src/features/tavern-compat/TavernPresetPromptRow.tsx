@@ -1,7 +1,6 @@
 import type {
   TavernDryRunEntry,
   TavernPresetPromptEntry,
-  TavernPromptFunctionalCategory,
   TavernPromptSmartAnnotation,
 } from '@closure/shared-contracts';
 import {
@@ -19,7 +18,10 @@ import {
 } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
-import { getTavernFunctionalCategoryLabel } from './tavernCompatI18n';
+import {
+  getTavernFunctionalBadgeColor,
+  getTavernFunctionalCategoryLabel,
+} from './tavernCompatI18n';
 import type { useTavernListDragReorder } from './useTavernListDragReorder';
 
 export interface ResolvedPromptRow {
@@ -31,6 +33,8 @@ export interface ResolvedPromptRow {
 
 export interface TavernPresetPromptRowProps {
   row: ResolvedPromptRow;
+  visibleIndex?: number;
+  visibleCount?: number;
   totalRows: number;
   selected?: boolean;
   isFiltered: boolean;
@@ -45,36 +49,16 @@ export interface TavernPresetPromptRowProps {
   onDeleteEntry: (row: ResolvedPromptRow) => Promise<void> | void;
 }
 
-export function formatTokenCount(tokens: number | undefined): string {
+export function formatTokenCount(tokens: number | undefined, prefix = ''): string {
   if (!tokens || tokens <= 0) return '—';
-  return tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}K tok` : `${tokens} tok`;
-}
-
-function smartBadgeColor(
-  cat: TavernPromptFunctionalCategory,
-): 'brand' | 'success' | 'warning' | 'danger' | 'informative' | 'subtle' {
-  switch (cat) {
-    case 'jailbreak_collab':
-      return 'brand';
-    case 'prose_style':
-    case 'craft_plot':
-      return 'success';
-    case 'pov_perspective':
-    case 'output_widget':
-    case 'rp_only':
-      return 'warning';
-    case 'broken_extension':
-      return 'danger';
-    case 'st_marker':
-    case 'length_pacing':
-      return 'informative';
-    default:
-      return 'subtle';
-  }
+  const formatted = tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}K tok` : `${tokens} tok`;
+  return prefix ? `${prefix}${formatted}` : formatted;
 }
 
 export function TavernPresetPromptRow({
   row,
+  visibleIndex,
+  visibleCount,
   totalRows,
   selected = false,
   isFiltered,
@@ -91,22 +75,18 @@ export function TavernPresetPromptRow({
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const { t } = useI18n(locale);
 
+  const dragIdx = visibleIndex ?? row.orderIndex;
+  const moveMax = visibleCount ?? totalRows;
   const isMarker = Boolean(row.entry.marker);
   const role = row.entry.role ?? 'system';
-  const badgeColor = isMarker
-    ? 'subtle'
-    : role === 'user'
-      ? 'brand'
-      : role === 'assistant'
-        ? 'success'
-        : 'informative';
+  // Keep default system role quiet; show light badge only for user, assistant, or markers.
+  const showRoleBadge = isMarker || role === 'user' || role === 'assistant';
+  const badgeColor = isMarker ? 'informative' : role === 'user' ? 'brand' : 'success';
   const badgeText = isMarker
     ? t('tavernCompat.presets.markerBadge')
     : role === 'user'
       ? t('tavernCompat.presets.roleUser')
-      : role === 'assistant'
-        ? t('tavernCompat.presets.roleAssistant')
-        : t('tavernCompat.presets.roleSystem');
+      : t('tavernCompat.presets.roleAssistant');
   const posLabel =
     row.entry.injection_position === 1
       ? t('tavernCompat.presets.posInChat', {
@@ -116,7 +96,15 @@ export function TavernPresetPromptRow({
       : t('tavernCompat.presets.posRelative');
   const entryTitle = row.entry.name || row.identifier;
   const isPrunedShell = dryRunEntry?.status === 'pruned_xml_shell';
-  const tokenLabel = formatTokenCount(dryRunEntry ? dryRunEntry.realTokens : undefined);
+  const realTokens = dryRunEntry?.realTokens ?? 0;
+  const estimatedTokens = dryRunEntry?.estimatedTokens ?? 0;
+  const isEstimated = realTokens <= 0 && estimatedTokens > 0;
+  const tokenLabel =
+    realTokens > 0
+      ? formatTokenCount(realTokens)
+      : isEstimated
+        ? formatTokenCount(estimatedTokens, '~')
+        : '—';
   const markerMappedLabel =
     isMarker && dryRunEntry?.mappedSourceLabel
       ? dryRunEntry.status === 'active'
@@ -125,6 +113,12 @@ export function TavernPresetPromptRow({
           })
         : t('tavernCompat.smartAdapt.markerEmptyBadge')
       : null;
+  // Keep general_instruction quiet at rest; only surface meaningful classification tags.
+  const showCategoryBadge = Boolean(
+    annotation && annotation.functionalCategory !== 'general_instruction',
+  );
+  const showNeedsNovelize =
+    annotation?.effectiveness === 'needs_novelize' && annotation.functionalCategory !== 'rp_only';
 
   return (
     <div
@@ -133,7 +127,7 @@ export function TavernPresetPromptRow({
       data-selected={selected ? 'true' : undefined}
       data-disabled-entry={row.enabled ? undefined : 'true'}
       data-testid={`tavern-preset-row-${row.identifier}`}
-      {...drag.getRowProps(row.orderIndex)}
+      {...drag.getRowProps(dragIdx)}
       onClick={() => onSelect?.(row.identifier)}
       onFocus={() => onSelect?.(row.identifier)}
     >
@@ -147,7 +141,7 @@ export function TavernPresetPromptRow({
         <span
           className="tavern-drag-handle"
           data-testid={`tavern-drag-handle-${row.identifier}`}
-          {...drag.getHandleProps(row.orderIndex)}
+          {...drag.getHandleProps(dragIdx)}
           onClick={(e) => e.stopPropagation()}
         >
           <FluentIcon name="grid" />
@@ -156,22 +150,33 @@ export function TavernPresetPromptRow({
       <span className="closure-mono tavern-preset-row__index">
         #{String(row.orderIndex + 1).padStart(2, '0')}
       </span>
-      <Badge appearance="tint" color={badgeColor} size="small">
-        {badgeText}
-      </Badge>
       <div className="tavern-preset-row__main">
         <div className="tavern-preset-row__title-line">
           <span className="closure-truncate tavern-preset-row__name">{entryTitle}</span>
-          {row.entry.injection_position === 1 ? (
-            <span className="closure-chip tavern-preset-row__pos">{posLabel}</span>
+          {showRoleBadge ? (
+            <Badge
+              appearance="tint"
+              color={badgeColor}
+              size="small"
+              className={`tavern-row-inline-badge${isMarker ? ' tavern-badge-neutral' : ''}`}
+            >
+              {badgeText}
+            </Badge>
           ) : null}
-        </div>
-        <div className="tavern-preset-row__badges">
+          {row.entry.injection_position === 1 ? (
+            <span
+              className="closure-chip tavern-preset-row__pos tavern-row-inline-badge"
+              title={`D${row.entry.injection_depth ?? 4} · O${row.entry.injection_order ?? 100}`}
+            >
+              {posLabel}
+            </span>
+          ) : null}
           {isPrunedShell ? (
             <Badge
               appearance="tint"
-              color="subtle"
+              color="informative"
               size="small"
+              className="tavern-badge-neutral tavern-row-inline-badge"
               data-testid={`tavern-smart-badge-${row.identifier}-pruned`}
             >
               {t('tavernCompat.smartAdapt.prunedXmlBadge')}
@@ -179,33 +184,44 @@ export function TavernPresetPromptRow({
           ) : markerMappedLabel ? (
             <Badge
               appearance="tint"
-              color={dryRunEntry?.status === 'active' ? 'informative' : 'subtle'}
+              color="informative"
               size="small"
+              className={`tavern-row-inline-badge${dryRunEntry?.status === 'active' ? '' : ' tavern-badge-neutral'}`}
               data-testid={`tavern-smart-badge-${row.identifier}-marker`}
             >
               {markerMappedLabel}
             </Badge>
-          ) : annotation ? (
+          ) : showCategoryBadge && annotation ? (
             <Badge
               appearance="tint"
-              color={smartBadgeColor(annotation.functionalCategory)}
+              color={getTavernFunctionalBadgeColor(annotation.functionalCategory)}
               size="small"
+              className={`tavern-row-inline-badge${getTavernFunctionalBadgeColor(annotation.functionalCategory) === 'subtle' ? ' tavern-badge-neutral' : ''}`}
               data-testid={`tavern-smart-badge-${row.identifier}`}
             >
               {getTavernFunctionalCategoryLabel(t, annotation.functionalCategory)}
             </Badge>
           ) : null}
-          {annotation?.effectiveness === 'needs_novelize' ? (
-            <Badge appearance="outline" color="warning" size="small">
+          {showNeedsNovelize ? (
+            <Badge
+              appearance="tint"
+              color="warning"
+              size="small"
+              className="tavern-row-inline-badge"
+            >
               {t('tavernCompat.smartAdapt.needsNovelizeBadge')}
             </Badge>
           ) : null}
         </div>
       </div>
       <span
-        className="closure-mono tavern-preset-row__chars"
+        className={`closure-mono tavern-preset-row__chars${isEstimated ? ' tavern-preset-row__chars--estimated' : ''}`}
         data-testid={`tavern-preset-tokens-${row.identifier}`}
-        title={t('tavernCompat.smartAdapt.realTokensTooltip')}
+        title={
+          isEstimated
+            ? t('tavernCompat.smartAdapt.estimatedTokensTooltip')
+            : t('tavernCompat.smartAdapt.realTokensTooltip')
+        }
       >
         {tokenLabel}
       </span>
@@ -240,26 +256,26 @@ export function TavernPresetPromptRow({
           <MenuPopover>
             <MenuList>
               <MenuItem
-                disabled={isFiltered || isSandboxShowcase || row.orderIndex <= 0}
-                onClick={() => drag.moveItem(row.orderIndex, row.orderIndex - 1)}
+                disabled={isFiltered || isSandboxShowcase || dragIdx <= 0}
+                onClick={() => drag.moveItem(dragIdx, dragIdx - 1)}
               >
                 {t('tavernCompat.presets.actionMoveUp')}
               </MenuItem>
               <MenuItem
-                disabled={isFiltered || isSandboxShowcase || row.orderIndex >= totalRows - 1}
-                onClick={() => drag.moveItem(row.orderIndex, row.orderIndex + 1)}
+                disabled={isFiltered || isSandboxShowcase || dragIdx >= moveMax - 1}
+                onClick={() => drag.moveItem(dragIdx, dragIdx + 1)}
               >
                 {t('tavernCompat.presets.actionMoveDown')}
               </MenuItem>
               <MenuItem
-                disabled={isFiltered || isSandboxShowcase || row.orderIndex <= 0}
-                onClick={() => drag.moveItem(row.orderIndex, 0)}
+                disabled={isFiltered || isSandboxShowcase || dragIdx <= 0}
+                onClick={() => drag.moveItem(dragIdx, 0)}
               >
                 {t('tavernCompat.presets.actionMoveTop')}
               </MenuItem>
               <MenuItem
-                disabled={isFiltered || isSandboxShowcase || row.orderIndex >= totalRows - 1}
-                onClick={() => drag.moveItem(row.orderIndex, totalRows - 1)}
+                disabled={isFiltered || isSandboxShowcase || dragIdx >= moveMax - 1}
+                onClick={() => drag.moveItem(dragIdx, moveMax - 1)}
               >
                 {t('tavernCompat.presets.actionMoveBottom')}
               </MenuItem>

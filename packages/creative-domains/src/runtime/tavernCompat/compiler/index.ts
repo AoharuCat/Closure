@@ -36,6 +36,9 @@ export {
   buildBlockDecisionRequest,
   compileRoleRoutingMatrix,
   computeMatrixCacheKey,
+  countMatrixCompileWorkItems,
+  extractSafeDecisionErrorCode,
+  resolveDecisionRunnerConcurrency,
   resolveEffectivePromptEnabledMap,
   type CompileRoleRoutingMatrixOptions,
   type CompileRoleRoutingMatrixOutput,
@@ -45,12 +48,14 @@ export {
   type TavernDecisionRunner,
 } from './decisionMatrixCompiler';
 export { isMatrixNeedsSmartUpgrade } from './matrixGuardrails';
+export { isXmlWrapperShellEntry } from './heuristicPatterns';
 export {
   annotatePresetSmartHeuristically,
   annotatePromptHeuristically,
   attachSmartAnnotationsToMatrix,
   buildSmartAnnotationDecisionRequest,
   compileSmartAnnotationsWithDecisionModel,
+  countSmartAnnotationTargets,
   type CompileSmartAnnotationsOptions,
   type SmartAnnotatePromptContext,
 } from './smartPromptAnnotator';

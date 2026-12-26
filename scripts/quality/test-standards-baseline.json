@@ -2094,7 +2094,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/decisionSettingsUi.test.tsx",
-      "maxLines": 1016
+      "maxLines": 1014
     },
     {
       "rule": "max-test-file-lines",
@@ -2354,7 +2354,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/tavernCompatWorkbench.behavior.test.tsx",
-      "maxLines": 902
+      "maxLines": 847
     },
     {
       "rule": "max-test-file-lines",

@@ -5,6 +5,7 @@ import {
   type TavernCompatPushEvent,
   type TavernDiagnosticEntry,
   type TavernProjectBinding,
+  type TavernRoleRoutingMatrix,
 } from '@closure/shared-contracts';
 import { TAVERN_DIAGNOSTIC_RING_LIMIT } from '../../features/tavern-compat/tavernCompatConstants';
 import { useAppStore } from './appStore';
@@ -12,6 +13,8 @@ import { matchesTavernEventProjectId } from './tavernProjectKey';
 
 export interface TavernCompileProgress {
   presetId: string;
+  runId?: string;
+  phase?: 'matrix' | 'annotations';
   completed: number;
   total: number;
   currentPromptName?: string;
@@ -34,13 +37,66 @@ export interface TavernPushEventSlice {
   scripts: TavernAssetSummary[];
   globalBinding: TavernProjectBinding | null;
   projectBinding: TavernProjectBinding | null;
+  activeMatrix: TavernRoleRoutingMatrix | null;
+  viewedPresetId: string | null;
   compileProgress: TavernCompileProgress | null;
+  compileProgressByPresetId: Record<string, TavernCompileProgress>;
   smartCompileRevision: number;
   activeScriptButtons: TavernActiveScriptButtons[];
   pendingAllowlistQueue: TavernAllowlistPrompt[];
   diagnostics: TavernDiagnosticEntry[];
   faultByScriptId: Record<string, string>;
   enqueueAllowlistRequest: (prompt: TavernAllowlistPrompt) => void;
+}
+
+function isTrackedPresetId(state: TavernPushEventSlice, presetId: string): boolean {
+  const activePresetIds = new Set<string>();
+  const bindings = useAppStore.getState().currentProject
+    ? [state.projectBinding, state.globalBinding]
+    : [state.globalBinding];
+  for (const binding of bindings) {
+    for (const track of ['all_ages', 'r18'] as const) {
+      const id = resolveTavernTrackConfig(binding, track).activePresetId;
+      if (id) activePresetIds.add(id);
+    }
+  }
+  if (state.viewedPresetId) activePresetIds.add(state.viewedPresetId);
+  if (state.activeMatrix?.presetId) activePresetIds.add(state.activeMatrix.presetId);
+  return activePresetIds.has(presetId);
+}
+
+function shouldAcceptProgressRun(
+  current: TavernCompileProgress | null,
+  eventRunId: string | undefined,
+  eventPresetId: string,
+  isRunning: boolean,
+  completed: number,
+  total: number,
+): boolean {
+  if (!current?.runId) return true;
+  if (eventRunId && eventRunId === current.runId) return true;
+  // Allow a newly started run for the same/tracked preset to supersede the old run.
+  if (isRunning && (total <= 0 || completed <= total)) {
+    return Boolean(eventRunId) || eventPresetId !== current.presetId;
+  }
+  // Ignore stale terminal or untagged events so they never clear an active run.
+  return false;
+}
+
+function clampMonotonicCompleted(
+  current: TavernCompileProgress | null,
+  eventRunId: string | undefined,
+  presetId: string,
+  completed: number,
+  total: number,
+): number {
+  const bounded = total > 0 ? Math.min(Math.max(0, completed), total) : Math.max(0, completed);
+  if (!current || current.presetId !== presetId) return bounded;
+  const sameRun = eventRunId
+    ? current.runId === eventRunId
+    : !current.runId && current.total === total;
+  if (!sameRun) return bounded;
+  return Math.max(current.completed, bounded);
 }
 
 export function applyTavernPushEvent(
@@ -55,30 +111,57 @@ export function applyTavernPushEvent(
   switch (event.type) {
     case 'matrix_compile_progress': {
       const state = get();
-      const activePresetIds = new Set<string>();
-      const bindings = useAppStore.getState().currentProject
-        ? [state.projectBinding, state.globalBinding]
-        : [state.globalBinding];
-      for (const binding of bindings) {
-        for (const track of ['all_ages', 'r18'] as const) {
-          const presetId = resolveTavernTrackConfig(binding, track).activePresetId;
-          if (presetId) activePresetIds.add(presetId);
-        }
-      }
-      if (activePresetIds.size === 0 || !activePresetIds.has(event.presetId)) {
+      if (!isTrackedPresetId(state, event.presetId)) return;
+      const isTerminal = event.total > 0 && event.completed >= event.total;
+      const currentForPreset = state.compileProgressByPresetId[event.presetId] ?? null;
+      if (
+        !shouldAcceptProgressRun(
+          currentForPreset,
+          undefined,
+          event.presetId,
+          !isTerminal,
+          event.completed,
+          event.total,
+        )
+      ) {
         return;
       }
-      if (event.total > 0 && event.completed >= event.total) {
-        set({ compileProgress: null });
+      if (isTerminal) {
+        set((prev) => {
+          const nextByPreset = { ...prev.compileProgressByPresetId };
+          delete nextByPreset[event.presetId];
+          return {
+            compileProgressByPresetId: nextByPreset,
+            compileProgress: prev.viewedPresetId
+              ? (nextByPreset[prev.viewedPresetId] ?? null)
+              : null,
+            smartCompileRevision: prev.smartCompileRevision + 1,
+          };
+        });
       } else {
-        set({
-          compileProgress: {
-            presetId: event.presetId,
-            completed: event.completed,
-            total: event.total,
-            ...(event.currentPromptName ? { currentPromptName: event.currentPromptName } : {}),
-            backend: event.backend,
-          },
+        const nextCompleted = clampMonotonicCompleted(
+          currentForPreset,
+          undefined,
+          event.presetId,
+          event.completed,
+          event.total,
+        );
+        const nextEntry: TavernCompileProgress = {
+          presetId: event.presetId,
+          completed: nextCompleted,
+          total: event.total,
+          ...(event.currentPromptName ? { currentPromptName: event.currentPromptName } : {}),
+          backend: event.backend,
+          status: 'running',
+        };
+        set((prev) => {
+          const nextByPreset = { ...prev.compileProgressByPresetId, [event.presetId]: nextEntry };
+          return {
+            compileProgressByPresetId: nextByPreset,
+            compileProgress: prev.viewedPresetId
+              ? (nextByPreset[prev.viewedPresetId] ?? null)
+              : nextEntry,
+          };
         });
       }
       return;
@@ -140,21 +223,60 @@ export function applyTavernPushEvent(
       return;
     }
     case 'matrix_progress': {
-      if (event.status === 'running') {
-        set({
-          compileProgress: {
-            presetId: event.presetId,
-            completed: event.completedEntries,
-            total: event.totalEntries,
-            backend: event.backend,
-            status: 'running',
-          },
+      const state = get();
+      if (!isTrackedPresetId(state, event.presetId)) return;
+      const isRunning = event.status === 'running';
+      const currentForPreset = state.compileProgressByPresetId[event.presetId] ?? null;
+      if (
+        !shouldAcceptProgressRun(
+          currentForPreset,
+          event.runId,
+          event.presetId,
+          isRunning,
+          event.completedEntries,
+          event.totalEntries,
+        )
+      ) {
+        return;
+      }
+      if (isRunning) {
+        const nextCompleted = clampMonotonicCompleted(
+          currentForPreset,
+          event.runId,
+          event.presetId,
+          event.completedEntries,
+          event.totalEntries,
+        );
+        const nextEntry: TavernCompileProgress = {
+          presetId: event.presetId,
+          ...(event.runId ? { runId: event.runId } : {}),
+          ...(event.phase ? { phase: event.phase } : {}),
+          completed: nextCompleted,
+          total: event.totalEntries,
+          backend: event.backend,
+          status: 'running',
+        };
+        set((prev) => {
+          const nextByPreset = { ...prev.compileProgressByPresetId, [event.presetId]: nextEntry };
+          return {
+            compileProgressByPresetId: nextByPreset,
+            compileProgress: prev.viewedPresetId
+              ? (nextByPreset[prev.viewedPresetId] ?? null)
+              : nextEntry,
+          };
         });
       } else {
-        set((state) => ({
-          compileProgress: null,
-          smartCompileRevision: state.smartCompileRevision + 1,
-        }));
+        set((prev) => {
+          const nextByPreset = { ...prev.compileProgressByPresetId };
+          delete nextByPreset[event.presetId];
+          return {
+            compileProgressByPresetId: nextByPreset,
+            compileProgress: prev.viewedPresetId
+              ? (nextByPreset[prev.viewedPresetId] ?? null)
+              : null,
+            smartCompileRevision: prev.smartCompileRevision + 1,
+          };
+        });
       }
       return;
     }

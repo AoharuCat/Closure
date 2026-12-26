@@ -194,7 +194,12 @@ export function TavernModelOverrideRulesCard({
         </div>
         <div className="tavern-override-row__actions">
           {inherited ? (
-            <Badge appearance="outline" color="subtle" size="small">
+            <Badge
+              appearance="tint"
+              color="informative"
+              size="small"
+              className="tavern-badge-neutral"
+            >
               {t('tavernCompat.modelOverrides.inheritedFromGlobal')}
             </Badge>
           ) : (

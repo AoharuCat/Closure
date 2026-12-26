@@ -352,7 +352,7 @@ export function registerTavernCompatIpc(deps: TavernCompatIpcDeps = {}): TavernC
       req && typeof req.projectPath === 'string' && req.projectPath.trim() ? 'read' : 'none',
     handler: (_ctx, req): Promise<TavernCompileMatrixResult> =>
       executeTavernCompileMatrix(
-        { store, diagnostics, closurePromptVersion, getDecisionRunner, pushEvent },
+        { store, diagnostics, closurePromptVersion, getDecisionRunner, smartScheduler, pushEvent },
         req,
       ),
   });

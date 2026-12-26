@@ -145,7 +145,7 @@ export interface PresetPromptDependencyInfo {
 
 const XB_VAR_REF_RE = /\{\{\s*(?:xbgetvar|xbsetvar)\s*::?\s*([^:}]+)/gi;
 const XIAOBAI_FRONTEND_DEP_RE =
-  /(?:需小白[xX]|开启小白[xX]|小白[xX]渲染|自由创建前端|littlewhitebox|xiaobai_ext)/i;
+  /(?:需小白[xX]|开启小白[xX]|小白[xX]渲染|littlewhitebox|xiaobai_ext)/i;
 const XIAOBAI_MEDIA_DEP_RE =
   /(?:图片生成\s*\(?需小白|实时语音互动\s*\(?需小白|小白[xX]\s*(?:生图|语音))/i;
 const XIAOBAI_TASK_DEP_RE = /(?:sogon|sigon|档案馆|循环任务|剧情地图)/i;

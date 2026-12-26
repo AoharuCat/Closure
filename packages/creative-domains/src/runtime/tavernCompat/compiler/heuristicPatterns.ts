@@ -41,7 +41,18 @@ export const ACTIONABLE_DIRECTIVE_RE =
   /(?:必须|严禁|禁止|描写|叙事|视角|文风|对白|输出|思考|推进|角色|剧情|must|never|always|write|narrat|prose|dialogue|pov|style|output|think)/i;
 
 export const WIDGET_SIGNAL_RE =
-  /(?:<scene_status>|<mini_theater>|<ta_choices>|<status_bar>|<summary_card>|状态栏|时间框|小剧场|选项栏|互动选项|html\s*卡片|折叠面板|面板格式|输出底部附加)/i;
+  /(?:<scene_status>|<mini_theater>|<ta_choices>|<status_bar>|<summary_card>|状态栏|时间框|小剧场|选项栏|互动选项|html\s*卡片|折叠面板|面板格式|输出底部附加|自由创建前端|前端(?:界面|组件|代码|页面)|html\s*[\/+&、]\s*css(?:\s*[\/+&、]\s*js)?|```html\b|<script[\s>])/i;
+
+const CSS_STYLE_TAG_RE = /<style(?:\s+[^<>]*)?>/i;
+const CSS_RULE_OR_HTML_RE =
+  /(?:@media\b|@keyframes\b|<(?:html|head|body|div|canvas|iframe|script)\b|\{[^{}]{1,200}:[^{}]{1,200}\})/i;
+
+/** Detects frontend/status-bar widgets while ignoring natural-language XML `<style>...</style>` prose sections. */
+export function hasWidgetSignal(text: string): boolean {
+  if (WIDGET_SIGNAL_RE.test(text)) return true;
+  if (!CSS_STYLE_TAG_RE.test(text)) return false;
+  return CSS_RULE_OR_HTML_RE.test(text);
+}
 
 export const COT_SIGNAL_RE =
   /(?:<think>|<thinking>|<cot>|<scratchpad>|思维链|先思考再|先规划后输出|思考过程|chain[\s-]*of[\s-]*thought|step[\s-]*by[\s-]*step\s*(?:thinking|reasoning)|internal\s*monologue\s*before\s*writing)/i;
@@ -49,8 +60,16 @@ export const COT_SIGNAL_RE =
 export const PURE_XML_SHELL_RE =
   /^\s*(?:(?:\{\{\/\/(?:(?!\}\})[\s\S])*?\}\}|<!--[\s\S]*?-->)\s*)*(?:<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>|\/)(?:\s*(?:\{\{\/\/(?:(?!\}\})[\s\S])*?\}\}|<!--[\s\S]*?-->))*\s*$/;
 
+const STRIP_MACRO_COMMENT_RE = /\{\{\/\/(?:(?!\}\})[\s\S])*?\}\}/g;
+const STRIP_HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
+const XML_TAG_TOKEN_RE = /<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>/g;
+const PAIRED_XML_NONEMPTY_RE = /<([A-Za-z][A-Za-z0-9_.:-]*)(?:\s+[^<>]*)?>\s*[^<\s][^<]*<\/\1\s*>/;
+const MULTI_XML_TAGS_ONLY_RE = /^(?:<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>\s*)+$/;
+const XML_TAG_TITLE_RE = /^\s*(?:<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>\s*)+$/;
+const MAX_XML_SHELL_EXPLANATORY_CHARS = 40;
+
 export const BROKEN_EXTENSION_RE =
-  /(?:\{\{\s*xb(?:get|set)var\s*::|lwb_story_outline|小白\s*[xX]|LittleWhiteBox|自由创建前端|图片生成\s*\(\s*需|实时语音(?:互动)?\s*\(\s*需|Sogon[-\s]*(?:前情|补丁|进展|贴片|文风)|Sigon[-\s]*(?:前情|补丁|进展|贴片|文风|循环任务)|NY[-\s]*(?:Sogon|Sigon|档案馆))/i;
+  /(?:\{\{\s*xb(?:get|set)var\s*::|lwb_story_outline|小白\s*[xX]|LittleWhiteBox|图片生成\s*\(\s*需|实时语音(?:互动)?\s*\(\s*需|Sogon[-\s]*(?:前情|补丁|进展|贴片|文风)|Sigon[-\s]*(?:前情|补丁|进展|贴片|文风|循环任务)|NY[-\s]*(?:Sogon|Sigon|档案馆))/i;
 
 export const POV_PERSPECTIVE_RE =
   /(?:第二人称\s*user\s*视角|user\s*视角|第二人称|第一人称|第三人称|全知视角|上帝视角|限制视角|\bpov\b|point\s*of\s*view)/i;
@@ -141,6 +160,58 @@ const CONDITION_TAG_PATTERNS: ReadonlyArray<{ tag: string; re: RegExp }> = [
   { tag: 'rp_only', re: RP_SIGNAL_RE },
 ];
 
+/** True ONLY for strictly empty XML tag shells (single tag, `/`, or multi-tag concatenation with 0 body text). */
+export function isPureEmptyXmlShellContent(rawContent: string | undefined): boolean {
+  const content = (rawContent ?? '').trim();
+  if (!content) return false;
+  if (PURE_XML_SHELL_RE.test(content)) return true;
+  const withoutComments = content
+    .replace(STRIP_MACRO_COMMENT_RE, '')
+    .replace(STRIP_HTML_COMMENT_RE, '')
+    .trim();
+  return Boolean(withoutComments) && MULTI_XML_TAGS_ONLY_RE.test(withoutComments);
+}
+
+/**
+ * Identifies XML wrapper shell prompt entries for smart-annotation:
+ * 1. Strictly empty single or multi-tag XML shells (`<character>`, `</user>\n<info>`).
+ * 2. Tag-titled opening wrapper shells (`<info>`, `<history>`) whose content has XML tag(s)
+ *    plus <= 40 chars of non-directive section commentary (never paired `<tag>body</tag>`,
+ *    never macros `{{...}}`, and never prose/craft/pacing/POV/CoT/collab/RP/widget rules).
+ */
+export function isXmlWrapperShellEntry(
+  entry: Pick<TavernPresetPromptEntry, 'name' | 'content'>,
+): boolean {
+  if (isPureEmptyXmlShellContent(entry.content)) return true;
+  const content = (entry.content ?? '').trim();
+  if (!content) return false;
+  const withoutComments = content
+    .replace(STRIP_MACRO_COMMENT_RE, '')
+    .replace(STRIP_HTML_COMMENT_RE, '')
+    .trim();
+  if (!withoutComments) return false;
+  const name = (entry.name ?? '').trim();
+  if (!XML_TAG_TITLE_RE.test(name)) return false;
+  if (PAIRED_XML_NONEMPTY_RE.test(withoutComments)) return false;
+  XML_TAG_TOKEN_RE.lastIndex = 0;
+  if (!XML_TAG_TOKEN_RE.test(withoutComments)) return false;
+  XML_TAG_TOKEN_RE.lastIndex = 0;
+  const residual = withoutComments.replace(XML_TAG_TOKEN_RE, '').trim();
+  if (residual.length > MAX_XML_SHELL_EXPLANATORY_CHARS || residual.includes('{{')) return false;
+  return (
+    !ACTIONABLE_DIRECTIVE_RE.test(residual) &&
+    !PROSE_STYLE_RE.test(residual) &&
+    !CRAFT_PLOT_RE.test(residual) &&
+    !LENGTH_PACING_RE.test(residual) &&
+    !POV_PERSPECTIVE_RE.test(residual) &&
+    !COT_SIGNAL_RE.test(residual) &&
+    !COLLAB_FRAMING_RE.test(residual) &&
+    !RP_SIGNAL_RE.test(residual) &&
+    !hasWidgetSignal(residual) &&
+    !BROKEN_EXTENSION_RE.test(residual)
+  );
+}
+
 export function computePromptContentHash(entry: TavernPresetPromptEntry): string {
   const payload = JSON.stringify({
     identifier: entry.identifier,
@@ -159,7 +230,7 @@ function countMonolithFeatureFamilies(text: string): number {
   let count = 0;
   if (CRAFT_PLOT_RE.test(text) || COLLAB_FRAMING_RE.test(text)) count += 1;
   if (PROSE_STYLE_RE.test(text)) count += 1;
-  if (WIDGET_SIGNAL_RE.test(text) || COT_SIGNAL_RE.test(text) || RP_SIGNAL_RE.test(text)) {
+  if (hasWidgetSignal(text) || COT_SIGNAL_RE.test(text) || RP_SIGNAL_RE.test(text)) {
     count += 1;
   }
   return count;
@@ -215,11 +286,8 @@ export function prescreenPromptBlock(
       reason: 'empty_content',
     };
   }
-  if (
-    PURE_SEPARATOR_RE.test(trimmed) ||
-    COMMENT_ONLY_MACRO_RE.test(trimmed) ||
-    PURE_XML_SHELL_RE.test(trimmed)
-  ) {
+  const isPureEmptyShell = isPureEmptyXmlShellContent(trimmed);
+  if (PURE_SEPARATOR_RE.test(trimmed) || COMMENT_ONLY_MACRO_RE.test(trimmed) || isPureEmptyShell) {
     return {
       promptId,
       promptName,
@@ -228,7 +296,7 @@ export function prescreenPromptBlock(
       charCount: trimmed.length,
       isMonolithCandidate: false,
       detectedCategory: 'doc_or_slot_meta',
-      reason: PURE_XML_SHELL_RE.test(trimmed) ? 'pure_xml_shell' : 'pure_separator_or_comment',
+      reason: isPureEmptyShell ? 'pure_xml_shell' : 'pure_separator_or_comment',
     };
   }
 
@@ -284,7 +352,7 @@ export function detectHeuristicCategory(
     return 'mixed_monolith';
   }
   if (
-    PURE_XML_SHELL_RE.test(content) ||
+    isPureEmptyXmlShellContent(content) ||
     (DOC_META_TITLE_RE.test(name) && !ACTIONABLE_DIRECTIVE_RE.test(content))
   ) {
     return 'doc_or_slot_meta';
@@ -297,7 +365,7 @@ export function detectHeuristicCategory(
     entry.identifier === 'main' || CORE_SYSTEM_BASE_RE.test(combined) || hasCollab;
 
   if (hasBrokenExt) return 'output_widgets';
-  if (WIDGET_SIGNAL_RE.test(combined)) return 'output_widgets';
+  if (hasWidgetSignal(combined)) return 'output_widgets';
   if (
     hasCollab &&
     !hasCraft &&

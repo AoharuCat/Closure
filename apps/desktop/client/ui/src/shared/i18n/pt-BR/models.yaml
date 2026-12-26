@@ -777,7 +777,7 @@ tavernCompat:
     trackBadgeR18: Faixa R18 / Extras desbloqueados
     activePresetLabel: Predefinição ativa
     noActivePreset: Sem predefinição ativa
-    tabPresets: Predefinições e param.
+    tabPresets: Predefinições
     tabMatrix: Matriz de papéis
     tabScripts: Regex e scripts
     tabDiagnostics: Diagnósticos
@@ -785,7 +785,6 @@ tavernCompat:
     unsavedDesc: Há alterações não salvas na gaveta de edição. Descartar e fechar?
     unsavedDiscard: Descartar alterações
     unsavedKeepEditing: Continuar editando
-    statusCompiling: Compilando matriz
     statusFault: Falha no sandbox detectada
   presets:
     importJson: Importar JSON
@@ -798,19 +797,23 @@ tavernCompat:
     orderGroupLabel: Grupo de ordem de prompts
     orderGroupItem: "Grupo #{name}"
     searchPlaceholder: Buscar entradas por nome, ID ou conteúdo…
+    subViewLabel: Exibição da predefinição
+    subViewEntries: Entradas
+    subViewParams: Parâmetros e avançado
+    filterLabel: Filtrar entradas
     filterAll: Tudo
-    filterEnabled: Ativos
-    filterMarker: Marcador
+    filterAttention: Revisar
+    manageMenuLabel: Ações da predefinição
     emptyTitle: Nenhuma predefinição SillyTavern importada
     emptyDesc: Clique em "Importar JSON" acima para carregar uma predefinição externa do SillyTavern. Nenhuma predefinição vem embutida.
     emptyFiltered: Nenhuma entrada corresponde aos filtros atuais.
     charsCount: "{chars} car."
     roleSystem: system
-    roleUser: user
-    roleAssistant: assistant
-    markerBadge: Marcador
+    roleUser: Usuário
+    roleAssistant: Assistente
+    markerBadge: Preenchimento auto
     posRelative: Relativo
-    posInChat: No chat D{depth}·O{order}
+    posInChat: No chat · Profundidade {depth}
     dragHandleTooltip: Arraste para reordenar (ou pressione Alt+↑/↓ na linha focada)
     dragDisabledSearchHint: A reordenação por arraste fica desativada durante busca ou filtros
     reorderAnnouncement: '"{name}" movido da posição {from} para {to}.'
@@ -874,8 +877,8 @@ tavernCompat:
           title: Telemetria SPreset
           desc: Envio externo de logs bloqueado ({targets}) sob política zero telemetria.
       affectedEntriesNote: "Entradas dependentes afetadas: {count}."
-    markerMappingTitle: Mapeamento local de marcadores nativos
-    markerMappingSubtitle: "Injetado uma única vez como âncora somente leitura ligada diretamente às fontes nativas do Closure:"
+    markerMappingTitle: Mapeamento de campos de preenchimento automático
+    markerMappingSubtitle: "Inserido uma única vez como campo somente leitura ligado diretamente aos dados do Closure (sem duplicação):"
     markers:
       worldInfoBefore: World Info Before → Universo estático compilado, lore e âncoras do Atlas
       worldInfoAfter: World Info After → Lore dinâmico compilado e contexto local da cena
@@ -885,15 +888,18 @@ tavernCompat:
       scenario: Scenario → Metas do capítulo/cena, causalidade e contexto dinâmico
       dialogueExamples: Dialogue Examples → Amostras de voz e estilo (0 bytes se não configurado)
       chatHistory: Chat History → Histórico do Leader / janela ativa de redação
-      generic: "Âncora nativa somente leitura: vinculada automaticamente na compilação"
-    filterEffective: Efetivos
-    filterIsolated: Isolados/Inativos
+      generic: "Campo de preenchimento automático somente leitura: preenchido com o contexto da obra"
+    filterEffective: Úteis
+    hiddenNoiseSummary: "{count} tags de formato, campos automáticos e itens vazios ocultos"
+    expandAllNoiseBtn: Mostrar tudo
+    showingAllSummary: "Mostrando todas as {count} entradas (incluindo tags de formato e campos automáticos)"
+    returnEffectiveBtn: Apenas úteis
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
-    detachedPoolTitle: Detached Prompt Pool ({count})
-    detachedPoolDesc: These entries are absent from the active prompt_order and do not compile until attached.
-    attachDetachedBtn: Anexar
-    detachedAttachedToast: Attached "{id}" to the active prompt_order
+    detachedPoolTitle: Entradas não usadas ({count})
+    detachedPoolDesc: Estas entradas não estão na lista ativa e são ignoradas ao enviar; adicione se precisar.
+    attachDetachedBtn: Adicionar à lista
+    detachedAttachedToast: '"{id}" adicionada à lista ativa'
   sampling:
     sectionTitle: Amostragem e pós-processamento
     customizedCount: "{count} personalizado(s)"
@@ -975,10 +981,10 @@ tavernCompat:
     clearBtn: Limpar
     savedToast: Prompt leve personalizado salvo
     clearedToast: Prompt leve personalizado limpo
-    agySanitizeTitle: Saneamento suave no canal AGY
-    agySanitizeDesc: Atua apenas na cópia compilada enviada ao Antigravity CLI sem alterar o preset original; evita loops de Model unavailable (ativo por padrão).
+    agySanitizeTitle: Suavizar termos sensíveis ao enviar para Antigravity
+    agySanitizeDesc: Ajusta apenas a cópia enviada ao Antigravity sem alterar o arquivo original; evita bloqueios e novas tentativas repetidas (ativo por padrão).
   macroVars:
-    sectionTitle: Variáveis de macro
+    sectionTitle: Variáveis da predefinição
     summary: "{count} detectadas · {overridden} substituídas"
     hint: Examina variáveis {{setvar}} / {{getvar}} / {{xbgetvar}} no preset ativo para sobrescrever por projeto sem editar o preset.
     xbVarNotice: "Variáveis xbgetvar são de extensões de terceiros: ficam vazias se a extensão estiver inativa e podem ser preenchidas manualmente."
@@ -1419,85 +1425,94 @@ tavernCompat:
     withDetail: "Erro de compatibilidade Tavern: {detail}"
   smartAdapt:
     sidebarTitle: Adaptação inteligente
-    statusRunning: Analyzing
-    statusDecisionReady: Decision Ready
-    statusDecisionAvailable: Upgrade Ready
-    statusHeuristicMode: Fast Rules
-    cancelCompileBtn: Cancel
-    heuristicUpgradeHint: Local decision model is ready. Click Re-analyze to upgrade to semantic annotations.
-    heuristicOnlyHint: No decision model detected. Using fast heuristic rules.
-    kpiEffective: Effective
-    kpiRecommendDisable: Suggest Off
-    kpiNeedsNovelize: Novelize
-    kpiMarkerHits: Marker Hits
-    reanalyzeBtn: Reanalisar
-    applyAllBtn: Apply Recommended ({count})
-    dryRunPreviewBtn: Prévia Dry-Run
-    applyConfirmTitle: Apply Smart Toggle Recommendations
-    applyConfirmDesc: "Adjust {total} switches ({enableCount} on / {disableCount} off): {preview}. Original preset JSON stays untouched."
-    applyConfirmBtn: Apply Changes
-    appliedToast: Applied {count} smart toggle recommendations
-    compileDoneDecisionToast: Decision-model analysis completed
-    compileDoneHeuristicToast: Fast heuristic check completed
-    detailTitle: Selected Entry Details
-    detailEmptyHint: Select any row on the left to inspect its diagnosis, mapping, and actions.
-    markerSourceLabel: "Mapped source: {source}"
-    roleRoutingLabel: Role routing summary
-    novelizeSingleBtn: Novelize Entry
-    adoptEnableBtn: "Adopt: Enable"
-    adoptDisableBtn: "Adopt: Disable"
-    jumpEditBtn: Edit Entry
-    prunedXmlBadge: Empty XML · Pruned
-    markerMappedBadge: Mapped · {source}
-    markerEmptyBadge: Empty Marker
-    needsNovelizeBadge: Novelize
-    realTokensTooltip: Estimated real tokens from Dry-Run compilation
+    statusRunning: Analisando predefinição…
+    statusDecisionReady: Análise inteligente pronta
+    statusDecisionPartial: Parte com regras rápidas
+    statusDecisionAvailable: Melhoria disponível
+    statusHeuristicMode: Regras rápidas
+    cancelCompileBtn: Cancelar
+    heuristicUpgradeHint: O modelo de decisão local está pronto. Clique em "Reanalisar predefinição" para usar análise semântica.
+    heuristicOnlyHint: Nenhum modelo de decisão encontrado. Usando regras rápidas.
+    kpiEffective: Úteis
+    kpiRecommendDisable: Sugerir desativar
+    kpiNeedsNovelize: Adaptar para romance
+    markerHitSummary: "Campos automáticos preenchidos: {hit}/{total}"
+    markerNoProjectHint: Abra uma obra para preencher os campos automaticamente
+    compactCleanSummary: "Análise concluída ({effective} úteis), sem pendências."
+    expandSummaryBtn: Expandir
+    reanalyzeBtn: Reanalisar predefinição
+    applyAllBtn: Aplicar recomendados ({count})
+    dryRunPreviewBtn: Prévia do envio
+    applyConfirmTitle: Aplicar switches recomendados
+    applyConfirmDesc: "Ajustar {total} chaves ({enableCount} ligadas / {disableCount} desligadas): {preview}. O arquivo original não é alterado."
+    applyConfirmBtn: Aplicar
+    appliedToast: "{count} recomendações aplicadas"
+    compileDoneDecisionToast: Análise semântica concluída
+    compileDonePartialToast: "Análise concluída ({count} usaram regras rápidas)"
+    compileDoneHeuristicToast: Análise por regras rápidas concluída
+    detailTitle: Detalhes da entrada
+    detailEmptyHint: Selecione uma entrada à esquerda para ver a prévia, o motivo e as ações.
+    untitledEntry: Entrada sem título
+    emptyContentPlaceholder: (Sem conteúdo)
+    markerSourceLabel: "Origem vinculada: {source}"
+    roleRoutingLabel: Resumo por função
+    novelizeSingleBtn: Adaptar entrada para romance
+    adoptEnableBtn: "Adotar: Ativar"
+    adoptDisableBtn: "Adotar: Desativar"
+    jumpEditBtn: Editar conteúdo
+    prunedXmlBadge: Tag vazia · Ignorada
+    markerMappedBadge: Vinculado · {source}
+    markerEmptyBadge: Aguardando obra
+    needsNovelizeBadge: Adaptar
+    realTokensTooltip: Tokens estimados enviados enquanto está ativa
+    estimatedTokensTooltip: Desativada; tokens estimados se ativada
     categories:
-      jailbreak_collab: Jailbreak/Framing
-      prose_style: Prose Style
-      pov_perspective: POV Conflict
-      length_pacing: Length/Pacing
-      craft_plot: Craft/Plot
-      cot_structure: CoT
-      output_widget: Widget
-      rp_only: RP Only · Off
-      xml_shell: XML Shell
-      st_marker: Built-in Marker
-      broken_extension: LittleWhiteBox · Replaced
-      note_comment: Note
+      jailbreak_collab: Liberação/Enquadramento
+      prose_style: Estilo narrativo
+      pov_perspective: Conflito de POV
+      length_pacing: Tamanho/Ritmo
+      craft_plot: Técnica/Trama
+      cot_structure: Raciocínio
+      output_widget: Elemento de saída
+      rp_only: Apenas RPG
+      xml_shell: Tag de formato
+      st_marker: Preenchimento auto
+      broken_extension: Extensão inativa
+      note_comment: Nota
+      general_instruction: Geral
     effectiveness:
-      effective: Effective
-      needs_novelize: Novelize
-      recommend_disable: Suggest Off
-      inert_marker: Marker
-      inert_extension: Replaced
-      inert_shell: Pruned Shell
-      detached: Detached
+      effective: Útil
+      needs_novelize: Adaptar para romance
+      recommend_disable: Sugerir desativar
+      inert_marker: Preenchimento auto
+      inert_extension: Extensão inativa
+      inert_shell: Tag ignorada
+      detached: Fora da lista
   dryRun:
-    drawerTitle: Prévia Dry-Run
-    refreshBtn: Atualizar
+    drawerTitle: Prévia do envio
+    refreshBtn: Recalcular
     closeBtn: Fechar
-    emptyText: No Dry-Run compilation result available.
-    totalTokens: Total Tokens
-    staticPrefixTokens: Static Prefix
-    dynamicTokens: Dynamic
-    chatHistoryTokens: Chat History
-    focusCharChip: "Char: {name}"
-    userPersonaChip: "Persona: {name}"
-    prunedXmlNotice: "Automatically pruned {count} empty XML shells: {ids}"
-    unresolvedMacrosNotice: "{count} unresolved macros/variables: {vars}"
-    markerSourcesTitle: 8 Built-in Marker Sources
-    noData: No Data
-    compiledMessagesTitle: Compiled Messages ({count})
+    emptyText: Nenhuma prévia de envio disponível ainda.
+    totalTokens: Total de Tokens
+    staticPrefixTokens: Prefixo fixo
+    dynamicTokens: Dinâmico
+    chatHistoryTokens: Histórico
+    focusCharChip: "Personagem: {name}"
+    userPersonaChip: "Perfil: {name}"
+    prunedXmlNotice: "{count} tags de formato vazias ignoradas automaticamente: {ids}"
+    unresolvedMacrosNotice: "{count} variáveis não resolvidas: {vars}"
+    markerSourcesTitle: Status dos 8 campos automáticos
+    noData: Sem dados
+    compiledMessagesTitle: Mensagens finais enviadas ({count})
     zones:
-      static_prefix: Static Prefix
-      dynamic_in_chat: Dynamic
-      chat_history: Chat History
-      post_history: Post-History
+      static_prefix: Prefixo fixo
+      dynamic_in_chat: Zona dinâmica
+      chat_history: Histórico
+      post_history: Pós-histórico
     statuses:
-      active: Active
-      disabled: Disabled
-      empty_marker: Empty Marker
-      pruned_xml_shell: Pruned
-      detached: Detached
-      skipped_trigger: Trigger Skip
+      active: Ativo
+      disabled: Desativado
+      empty_marker: Aguardando obra
+      pruned_xml_shell: Ignorado
+      detached: Fora da lista
+      skipped_trigger: Ignorado por regra
