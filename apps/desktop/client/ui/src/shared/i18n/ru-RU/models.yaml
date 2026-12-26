@@ -890,9 +890,9 @@ tavernCompat:
       chatHistory: Chat History → История Leader / активное окно контекста письма
       generic: "Встроенное поле автозаполнения: заполняется автоматически из контекста книги"
     filterEffective: Полезные
-    hiddenNoiseSummary: "Скрыто тегов формата, полей автозаполнения и пустых записей: {count}"
+    hiddenNoiseSummary: "Скрыто структурных тегов, нативных слотов и заметок: {count}"
     expandAllNoiseBtn: Показать все
-    showingAllSummary: "Показаны все {count} записей (включая теги формата и поля автозаполнения)"
+    showingAllSummary: "Показаны все {count} записей (включая структурные теги, нативные слоты и заметки)"
     returnEffectiveBtn: Только полезные
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
@@ -1158,6 +1158,7 @@ tavernCompat:
       guardrailEmptySlotsToOverlay: "Ограничитель: допустимых слотов замены не осталось; переведено в наложение"
       guardrailEmptySlotsToSkip: "Ограничитель: допустимых слотов замены не осталось; переведено в пропуск"
       guardrailEmptyConditionTagsDowngraded: "Ограничитель: не заданы допустимые теги условий; действие скорректировано"
+      stNativeSystemSlotOverlay: "Базовый нативный слот SillyTavern, накладывается по исходной настройке"
     compileWithDecisionModelAction: Скомпилировать локальной моделью решений
     heuristicUpgradeAvailableNotice: A local decision model is ready, while the current cache uses heuristic rules. Recompile with the decision model for semantic routing.
   novelizer:
@@ -1460,6 +1461,12 @@ tavernCompat:
     adoptEnableBtn: "Принять: Вкл."
     adoptDisableBtn: "Принять: Выкл."
     jumpEditBtn: Изменить текст
+    analyzeSingleBtn: Проверить запись
+    analyzingSingleBtn: Анализ…
+    analyzeSingleUnavailableHint: Нет доступной модели семантической оценки для проверки этой записи
+    stNativeSlotDesc: Базовый нативный слот SillyTavern, сохраняется в исходной настройке
+    pendingAnalysisEnabledDesc: Работает как в оригинале, ожидает семантической оценки
+    pendingAnalysisDisabledDesc: Выключено автором по умолчанию; включите или нажмите ниже для анализа
     prunedXmlBadge: Пустой тег · Пропущен
     markerMappedBadge: Связан · {source}
     markerEmptyBadge: Ожидает книгу
@@ -1477,6 +1484,7 @@ tavernCompat:
       rp_only: Только ролевая игра
       xml_shell: Тег оформления
       st_marker: Автозаполнение
+      st_system_slot: Нативный слот
       broken_extension: Неактивное расширение
       note_comment: Заметка
       general_instruction: Общее
@@ -1485,6 +1493,8 @@ tavernCompat:
       needs_novelize: Под прозу
       recommend_disable: Лучше выкл.
       inert_marker: Автозаполнение
+      st_native_slot: Базовый нативный слот
+      pending_analysis: Ожидает анализа
       inert_extension: Неактивно
       inert_shell: Тег пропущен
       detached: Нет в списке

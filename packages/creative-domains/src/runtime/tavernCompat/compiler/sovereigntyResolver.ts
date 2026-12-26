@@ -16,7 +16,7 @@ import {
   resolveEffectivePromptEnabledMap,
 } from './matrixGuardrails';
 import { deriveRelaxedAuditDimensions } from './roleArchetypes';
-import { annotatePresetSmartHeuristically } from './smartPromptAnnotator';
+import { annotatePresetSmartHeuristically } from './smartPromptHeuristics';
 
 export interface CompileHeuristicBaselineOptions {
   readonly preset: TavernPresetAsset;

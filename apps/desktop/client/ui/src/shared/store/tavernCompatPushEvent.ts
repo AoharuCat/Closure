@@ -4,17 +4,21 @@ import {
   type TavernAssetSummary,
   type TavernCompatPushEvent,
   type TavernDiagnosticEntry,
+  type TavernDomainAllowlistEntry,
   type TavernProjectBinding,
+  type TavernPromptSmartAnnotation,
   type TavernRoleRoutingMatrix,
 } from '@closure/shared-contracts';
+import { tavernCompileMatrix } from '../api/tavernCompatApi';
 import { TAVERN_DIAGNOSTIC_RING_LIMIT } from '../../features/tavern-compat/tavernCompatConstants';
+import { isSameCanonicalProjectPath } from './canonicalProjectPath';
 import { useAppStore } from './appStore';
 import { matchesTavernEventProjectId } from './tavernProjectKey';
 
 export interface TavernCompileProgress {
   presetId: string;
   runId?: string;
-  phase?: 'matrix' | 'annotations';
+  phase?: 'matrix' | 'annotations' | 'unified';
   completed: number;
   total: number;
   currentPromptName?: string;
@@ -33,12 +37,64 @@ export interface TavernAllowlistPrompt {
   method: string;
 }
 
+export function clearTavernPresetProgress(
+  compileProgressByPresetId: Record<string, TavernCompileProgress>,
+  viewedPresetId: string | null,
+  presetId: string,
+) {
+  const nextByPreset = { ...compileProgressByPresetId };
+  delete nextByPreset[presetId];
+  return {
+    compileProgressByPresetId: nextByPreset,
+    compileProgress: viewedPresetId ? (nextByPreset[viewedPresetId] ?? null) : null,
+  };
+}
+
+export function clearTavernLiveAnnotations(
+  liveAnnotationsByPresetId: Record<string, Record<string, TavernPromptSmartAnnotation>>,
+  presetId: string,
+) {
+  if (!(presetId in liveAnnotationsByPresetId)) return {};
+  const nextLive = { ...liveAnnotationsByPresetId };
+  delete nextLive[presetId];
+  return { liveAnnotationsByPresetId: nextLive };
+}
+
+export function isTavernCompileCancelled(result: { cancelled?: boolean; error?: string }): boolean {
+  return Boolean(result.cancelled) || result.error === 'tavern-matrix-compile-aborted';
+}
+
+export const EMPTY_TAVERN_PROJECT_SCOPED_STATE = {
+  boundProjectPath: null as string | null,
+  projectBinding: null as TavernProjectBinding | null,
+  hasProjectOverride: false,
+  editingScope: 'global' as 'global' | 'project',
+  bindingLoading: false,
+  activeMatrix: null as TavernRoleRoutingMatrix | null,
+  viewedPresetId: null as string | null,
+  matrixLoading: false,
+  evaluatingPromptIds: {} as Record<string, boolean>,
+  liveAnnotationsByPresetId: {} as Record<string, Record<string, TavernPromptSmartAnnotation>>,
+  compileProgress: null as TavernCompileProgress | null,
+  compileProgressByPresetId: {} as Record<string, TavernCompileProgress>,
+  smartCompileRevision: 0,
+  activeScriptButtons: [] as TavernActiveScriptButtons[],
+  pendingAllowlistQueue: [] as TavernAllowlistPrompt[],
+  allowlistEntries: [] as TavernDomainAllowlistEntry[],
+  diagnostics: [] as TavernDiagnosticEntry[],
+  faultByScriptId: {} as Record<string, string>,
+  openSandboxPanelScriptId: null as string | null,
+};
+
 export interface TavernPushEventSlice {
   scripts: TavernAssetSummary[];
   globalBinding: TavernProjectBinding | null;
   projectBinding: TavernProjectBinding | null;
   activeMatrix: TavernRoleRoutingMatrix | null;
   viewedPresetId: string | null;
+  evaluatingPromptIds: Record<string, boolean>;
+  liveAnnotationsByPresetId: Record<string, Record<string, TavernPromptSmartAnnotation>>;
+  lastError: string | null;
   compileProgress: TavernCompileProgress | null;
   compileProgressByPresetId: Record<string, TavernCompileProgress>;
   smartCompileRevision: number;
@@ -97,6 +153,82 @@ function clampMonotonicCompleted(
     : !current.runId && current.total === total;
   if (!sameRun) return bounded;
   return Math.max(current.completed, bounded);
+}
+
+function mergeStreamedAnnotation(
+  activeMatrix: TavernRoleRoutingMatrix | null,
+  presetId: string,
+  updatedEntryId: string | undefined,
+  updatedAnnotation: TavernPromptSmartAnnotation | undefined,
+): TavernRoleRoutingMatrix | null | undefined {
+  if (!updatedEntryId || !updatedAnnotation || activeMatrix?.presetId !== presetId) {
+    return undefined;
+  }
+  return {
+    ...activeMatrix,
+    smartAnnotations: {
+      ...(activeMatrix.smartAnnotations ?? {}),
+      [updatedEntryId]: updatedAnnotation,
+    },
+  };
+}
+
+export async function runTavernSingleEntryEvaluation(
+  presetId: string,
+  promptId: string,
+  projectPath: string | undefined,
+  get: () => TavernPushEventSlice,
+  set: (
+    partial:
+      | Partial<TavernPushEventSlice>
+      | ((state: TavernPushEventSlice) => Partial<TavernPushEventSlice> | TavernPushEventSlice),
+  ) => void,
+): Promise<boolean> {
+  if (!presetId || !promptId) return false;
+  const openEpoch = useAppStore.getState().projectOpenEpoch;
+  set((prev) => ({
+    evaluatingPromptIds: { ...prev.evaluatingPromptIds, [promptId]: true },
+  }));
+  try {
+    const result = await tavernCompileMatrix({
+      presetId,
+      targetPromptId: promptId,
+      ...(projectPath ? { projectPath } : {}),
+    });
+    const currentPath = useAppStore.getState().currentProject?.path ?? null;
+    if (
+      useAppStore.getState().projectOpenEpoch !== openEpoch ||
+      (projectPath && !isSameCanonicalProjectPath(currentPath, projectPath))
+    ) {
+      return false;
+    }
+    if (!result.ok) {
+      const isCancelled =
+        Boolean((result as { cancelled?: boolean }).cancelled) ||
+        result.error === 'tavern-matrix-compile-aborted';
+      if (!isCancelled) set({ lastError: result.error });
+      return false;
+    }
+    const state = get();
+    if (state.viewedPresetId === presetId || state.activeMatrix?.presetId === presetId) {
+      set({ activeMatrix: result.matrix, lastError: null });
+    }
+    return true;
+  } catch (err) {
+    if (useAppStore.getState().projectOpenEpoch === openEpoch) {
+      set({ lastError: err instanceof Error ? err.message : String(err) });
+    }
+    return false;
+  } finally {
+    if (useAppStore.getState().projectOpenEpoch === openEpoch) {
+      set((prev) => {
+        if (!(promptId in prev.evaluatingPromptIds)) return prev;
+        const next = { ...prev.evaluatingPromptIds };
+        delete next[promptId];
+        return { evaluatingPromptIds: next };
+      });
+    }
+  }
 }
 
 export function applyTavernPushEvent(
@@ -258,23 +390,65 @@ export function applyTavernPushEvent(
         };
         set((prev) => {
           const nextByPreset = { ...prev.compileProgressByPresetId, [event.presetId]: nextEntry };
+          const mergedMatrix = mergeStreamedAnnotation(
+            prev.activeMatrix,
+            event.presetId,
+            event.updatedEntryId,
+            event.updatedAnnotation,
+          );
+          const nextLive =
+            event.updatedEntryId && event.updatedAnnotation
+              ? {
+                  liveAnnotationsByPresetId: {
+                    ...prev.liveAnnotationsByPresetId,
+                    [event.presetId]: {
+                      ...(prev.liveAnnotationsByPresetId[event.presetId] ?? {}),
+                      [event.updatedEntryId]: event.updatedAnnotation,
+                    },
+                  },
+                }
+              : {};
           return {
             compileProgressByPresetId: nextByPreset,
             compileProgress: prev.viewedPresetId
               ? (nextByPreset[prev.viewedPresetId] ?? null)
               : nextEntry,
+            ...(mergedMatrix ? { activeMatrix: mergedMatrix } : {}),
+            ...nextLive,
           };
         });
       } else {
         set((prev) => {
           const nextByPreset = { ...prev.compileProgressByPresetId };
           delete nextByPreset[event.presetId];
+          const mergedMatrix = mergeStreamedAnnotation(
+            prev.activeMatrix,
+            event.presetId,
+            event.updatedEntryId,
+            event.updatedAnnotation,
+          );
+          const nextLive =
+            event.updatedEntryId && event.updatedAnnotation
+              ? {
+                  liveAnnotationsByPresetId: {
+                    ...prev.liveAnnotationsByPresetId,
+                    [event.presetId]: {
+                      ...(prev.liveAnnotationsByPresetId[event.presetId] ?? {}),
+                      [event.updatedEntryId]: event.updatedAnnotation,
+                    },
+                  },
+                }
+              : mergedMatrix
+                ? clearTavernLiveAnnotations(prev.liveAnnotationsByPresetId, event.presetId)
+                : {};
           return {
             compileProgressByPresetId: nextByPreset,
             compileProgress: prev.viewedPresetId
               ? (nextByPreset[prev.viewedPresetId] ?? null)
               : null,
             smartCompileRevision: prev.smartCompileRevision + 1,
+            ...(mergedMatrix ? { activeMatrix: mergedMatrix } : {}),
+            ...nextLive,
           };
         });
       }

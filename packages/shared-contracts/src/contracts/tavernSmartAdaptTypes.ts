@@ -2,10 +2,11 @@ import { z } from 'zod';
 
 /**
  * Schema version for decision-model smart prompt adaptation annotations.
- * Version 2 adds full `prompt_order` (including disabled entries) `smartAnnotations`
- * so legacy v1 / `heuristic_fallback` caches are automatically recognized as upgradeable.
+ * Version 3 introduces ST-native Layer 1 structural classification (`st_system_slot`,
+ * `st_native_slot`, paired XML boundaries), minimal Layer 2 engineering guardrails
+ * (`pending_analysis`), and unified single-pass Layer 3 incremental persistence.
  */
-export const TAVERN_SMART_ADAPT_SCHEMA_VERSION = 2 as const;
+export const TAVERN_SMART_ADAPT_SCHEMA_VERSION = 3 as const;
 
 const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/, 'Expected lowercase 64-char hex sha256');
 const nonEmptyIdSchema = z.string().trim().min(1);
@@ -21,6 +22,7 @@ export const TAVERN_PROMPT_FUNCTIONAL_CATEGORIES = [
   'rp_only',
   'xml_shell',
   'st_marker',
+  'st_system_slot',
   'broken_extension',
   'note_comment',
   'general_instruction',
@@ -33,6 +35,8 @@ export const TAVERN_PROMPT_EFFECTIVENESS_VALUES = [
   'needs_novelize',
   'recommend_disable',
   'inert_marker',
+  'st_native_slot',
+  'pending_analysis',
   'inert_extension',
   'inert_shell',
   'detached',
@@ -48,7 +52,7 @@ export const tavernPromptSmartAnnotationSchema = z.strictObject({
   recommendedEnabled: z.boolean().optional(),
   exclusiveGroupId: nonEmptyIdSchema.optional(),
   reason: z.string().min(1),
-  source: z.enum(['decision_model', 'heuristic']),
+  source: z.enum(['decision_model', 'heuristic', 'st_native']),
 });
 export type TavernPromptSmartAnnotation = z.infer<typeof tavernPromptSmartAnnotationSchema>;
 
@@ -155,13 +159,15 @@ export const tavernMatrixProgressEventSchema = z.strictObject({
   type: z.literal('matrix_progress'),
   kind: z.literal('matrix_progress').default('matrix_progress'),
   runId: nonEmptyIdSchema.optional(),
-  phase: z.enum(['matrix', 'annotations']).optional(),
+  phase: z.enum(['matrix', 'annotations', 'unified']).optional(),
   presetId: nonEmptyIdSchema,
   presetSha256: sha256Schema,
   status: tavernMatrixProgressStatusSchema,
   completedEntries: z.number().int().nonnegative(),
   totalEntries: z.number().int().nonnegative(),
   backend: z.enum(['decision_model', 'heuristic_fallback']),
+  updatedEntryId: nonEmptyIdSchema.optional(),
+  updatedAnnotation: tavernPromptSmartAnnotationSchema.optional(),
   error: z.string().optional(),
 });
 export type TavernMatrixProgressEvent = z.infer<typeof tavernMatrixProgressEventSchema>;

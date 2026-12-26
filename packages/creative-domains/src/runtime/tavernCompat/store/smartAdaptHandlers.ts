@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import {
+  TAVERN_SMART_ADAPT_SCHEMA_VERSION,
   patchTavernBindingForTrack,
   resolveEffectiveTavernTrackConfig,
   resolveTavernTrackConfig,
@@ -161,7 +162,10 @@ export function executeDryRunPreset(
   const cachedMatrix =
     store.getRoutingMatrix(cacheKey) ?? store.findLatestRoutingMatrixForPreset(preset.id);
   const annotations =
-    cachedMatrix && cachedMatrix.presetSha256 === preset.sha256 && cachedMatrix.smartAnnotations
+    cachedMatrix &&
+    cachedMatrix.presetSha256 === preset.sha256 &&
+    (cachedMatrix.smartAdaptSchemaVersion ?? 0) >= TAVERN_SMART_ADAPT_SCHEMA_VERSION &&
+    cachedMatrix.smartAnnotations
       ? cachedMatrix.smartAnnotations
       : annotatePresetSmartHeuristically(preset);
 
@@ -192,7 +196,7 @@ export function executeDryRunPreset(
             identifier: id,
             functionalCategory: 'broken_extension' as const,
             effectiveness: 'inert_extension' as const,
-            recommendedEnabled: false,
+            ...(effectiveEnabled ? { recommendedEnabled: false } : {}),
             reason: `依赖已跳过扩展（${dep.extensionReasons.join(', ')}）`,
             source: 'heuristic' as const,
           }

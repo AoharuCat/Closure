@@ -890,9 +890,9 @@ tavernCompat:
       chatHistory: Chat History → Historique Leader / fenêtre de rédaction active
       generic: "Champ auto-rempli intégré en lecture seule : complété automatiquement avec votre œuvre"
     filterEffective: Utiles
-    hiddenNoiseSummary: "{count} balises de format, champs auto-remplis et éléments vides masqués"
+    hiddenNoiseSummary: "{count} balises de structure, emplacements natifs et notes masqués"
     expandAllNoiseBtn: Tout afficher
-    showingAllSummary: "Affichage des {count} entrées (balises de format et champs auto-remplis inclus)"
+    showingAllSummary: "Affichage des {count} entrées (balises de structure, emplacements natifs et notes inclus)"
     returnEffectiveBtn: Utiles uniquement
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
@@ -1158,6 +1158,7 @@ tavernCompat:
       guardrailEmptySlotsToOverlay: "Garde-fou : aucun emplacement remplaçable restant ; rétrogradé vers Superposer"
       guardrailEmptySlotsToSkip: "Garde-fou : aucun emplacement remplaçable restant ; rétrogradé vers Ignorer"
       guardrailEmptyConditionTagsDowngraded: "Garde-fou : aucune balise conditionnelle valide ; action ajustée automatiquement"
+      stNativeSystemSlotOverlay: "Emplacement de base natif SillyTavern, superposé selon la configuration d'origine"
     compileWithDecisionModelAction: Compiler avec le modèle de décision local
     heuristicUpgradeAvailableNotice: A local decision model is ready, while the current cache uses heuristic rules. Recompile with the decision model for semantic routing.
   novelizer:
@@ -1460,6 +1461,12 @@ tavernCompat:
     adoptEnableBtn: "Adopter : Activer"
     adoptDisableBtn: "Adopter : Désactiver"
     jumpEditBtn: Modifier le contenu
+    analyzeSingleBtn: Analyser cette entrée
+    analyzingSingleBtn: Analyse…
+    analyzeSingleUnavailableHint: Aucun modèle sémantique disponible pour analyser cette entrée
+    stNativeSlotDesc: Emplacement de base natif SillyTavern, conservé tel que configuré
+    pendingAnalysisEnabledDesc: Active selon le comportement d'origine, en attente d'analyse sémantique
+    pendingAnalysisDisabledDesc: Désactivée par défaut ; activez-la ou cliquez ci-dessous pour l'analyser
     prunedXmlBadge: Balise vide · Ignorée
     markerMappedBadge: Associé · {source}
     markerEmptyBadge: En attente d'œuvre
@@ -1477,6 +1484,7 @@ tavernCompat:
       rp_only: Jeu de rôle uniquement
       xml_shell: Balise de format
       st_marker: Remplissage auto
+      st_system_slot: Emplacement natif
       broken_extension: Extension inactive
       note_comment: Note
       general_instruction: Général
@@ -1485,6 +1493,8 @@ tavernCompat:
       needs_novelize: À adapter
       recommend_disable: À désactiver
       inert_marker: Remplissage auto
+      st_native_slot: Emplacement de base natif
+      pending_analysis: En attente
       inert_extension: Extension inactive
       inert_shell: Balise ignorée
       detached: Hors liste

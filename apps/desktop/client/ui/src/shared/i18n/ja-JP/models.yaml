@@ -890,9 +890,9 @@ tavernCompat:
       chatHistory: 会話履歴 → Leader 対話履歴／執筆直前のホットコンテキスト
       generic: 組み込みの自動挿入枠（読み取り専用）：送信時に作品の内容が自動で入ります
     filterEffective: よく使う項目
-    hiddenNoiseSummary: 形式タグ・自動挿入枠・空項目 {count} 件を非表示にしています
+    hiddenNoiseSummary: 構造タグ・ネイティブ枠・説明項目 {count} 件を非表示にしています
     expandAllNoiseBtn: すべて表示
-    showingAllSummary: 全 {count} 件を表示中（形式タグ・自動挿入枠を含む）
+    showingAllSummary: 全 {count} 件を表示中（構造タグ・ネイティブ枠・説明項目を含む）
     returnEffectiveBtn: よく使う項目に戻る
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
@@ -1158,6 +1158,7 @@ tavernCompat:
       guardrailEmptySlotsToOverlay: ガードレール：有効な置換スロットが残らなかったため重ね合わせへ降格しました
       guardrailEmptySlotsToSkip: ガードレール：有効な置換スロットが残らなかったためスキップへ降格しました
       guardrailEmptyConditionTagsDowngraded: ガードレール：有効な条件発動タグが未設定のため実行動作を調整しました
+      stNativeSystemSlotOverlay: 酒館ネイティブ基本枠。元のスイッチ設定に従って重ね合わせ適用されます
     compileWithDecisionModelAction: ローカル判定モデルで今すぐスマートコンパイル
     heuristicUpgradeAvailableNotice: A local decision model is ready, while the current cache uses heuristic rules. Recompile with the decision model for semantic routing.
   novelizer:
@@ -1460,6 +1461,12 @@ tavernCompat:
     adoptEnableBtn: 提案を採用：オン
     adoptDisableBtn: 提案を採用：オフ
     jumpEditBtn: 内容を編集
+    analyzeSingleBtn: この項目を分析
+    analyzingSingleBtn: 分析中…
+    analyzeSingleUnavailableHint: 利用可能な意味判定モデルがないため、単体分析できません
+    stNativeSlotDesc: 酒館のネイティブ基本枠。元の設定のまま保持されます
+    pendingAnalysisEnabledDesc: 元の挙動で有効です。意味判定を待機中
+    pendingAnalysisDisabledDesc: 作成者の初期設定でオフです。オンにするか下のボタンで単体分析できます
     prunedXmlBadge: 空タグ · 自動スキップ
     markerMappedBadge: 連携済み · {source}
     markerEmptyBadge: 作品待ち
@@ -1477,6 +1484,7 @@ tavernCompat:
       rp_only: 対話ロールプレイ専用
       xml_shell: 形式タグ
       st_marker: 自動挿入枠
+      st_system_slot: ネイティブ枠
       broken_extension: 無効な拡張依存
       note_comment: メモ・注釈
       general_instruction: 共通指示
@@ -1485,6 +1493,8 @@ tavernCompat:
       needs_novelize: 小説向け化推奨
       recommend_disable: オフ推奨
       inert_marker: 自動挿入枠
+      st_native_slot: ネイティブ基本枠
+      pending_analysis: 分析待ち
       inert_extension: 拡張未有効
       inert_shell: 空タグをスキップ
       detached: 未追加

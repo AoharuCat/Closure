@@ -890,9 +890,9 @@ tavernCompat:
       chatHistory: Chat History → Histórico do Leader / janela ativa de redação
       generic: "Campo de preenchimento automático somente leitura: preenchido com o contexto da obra"
     filterEffective: Úteis
-    hiddenNoiseSummary: "{count} tags de formato, campos automáticos e itens vazios ocultos"
+    hiddenNoiseSummary: "{count} tags de estrutura, slots nativos e notas ocultos"
     expandAllNoiseBtn: Mostrar tudo
-    showingAllSummary: "Mostrando todas as {count} entradas (incluindo tags de formato e campos automáticos)"
+    showingAllSummary: "Mostrando todas as {count} entradas (incluindo tags de estrutura, slots nativos e notas)"
     returnEffectiveBtn: Apenas úteis
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
@@ -1158,6 +1158,7 @@ tavernCompat:
       guardrailEmptySlotsToOverlay: "Guarda de proteção: não restaram slots substituíveis válidos; rebaixado para Sobrepor"
       guardrailEmptySlotsToSkip: "Guarda de proteção: não restaram slots substituíveis válidos; rebaixado para Pular"
       guardrailEmptyConditionTagsDowngraded: "Guarda de proteção: nenhuma tag condicional válida configurada; ação ajustada"
+      stNativeSystemSlotOverlay: "Slot base nativo do SillyTavern, sobreposto conforme a configuração original"
     compileWithDecisionModelAction: Compilar agora com o modelo de decisão local
     heuristicUpgradeAvailableNotice: A local decision model is ready, while the current cache uses heuristic rules. Recompile with the decision model for semantic routing.
   novelizer:
@@ -1460,6 +1461,12 @@ tavernCompat:
     adoptEnableBtn: "Adotar: Ativar"
     adoptDisableBtn: "Adotar: Desativar"
     jumpEditBtn: Editar conteúdo
+    analyzeSingleBtn: Analisar item
+    analyzingSingleBtn: Analisando…
+    analyzeSingleUnavailableHint: Nenhum modelo semântico disponível para analisar este item
+    stNativeSlotDesc: Slot base nativo do SillyTavern, mantido conforme a configuração original
+    pendingAnalysisEnabledDesc: Ativo com o comportamento original, aguardando análise semântica
+    pendingAnalysisDisabledDesc: Desativado por padrão; ative ou clique abaixo para analisar este item
     prunedXmlBadge: Tag vazia · Ignorada
     markerMappedBadge: Vinculado · {source}
     markerEmptyBadge: Aguardando obra
@@ -1477,6 +1484,7 @@ tavernCompat:
       rp_only: Apenas RPG
       xml_shell: Tag de formato
       st_marker: Preenchimento auto
+      st_system_slot: Slot nativo
       broken_extension: Extensão inativa
       note_comment: Nota
       general_instruction: Geral
@@ -1485,6 +1493,8 @@ tavernCompat:
       needs_novelize: Adaptar para romance
       recommend_disable: Sugerir desativar
       inert_marker: Preenchimento auto
+      st_native_slot: Slot base nativo
+      pending_analysis: Pendente
       inert_extension: Extensão inativa
       inert_shell: Tag ignorada
       detached: Fora da lista

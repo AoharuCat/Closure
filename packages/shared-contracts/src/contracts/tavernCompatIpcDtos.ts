@@ -327,6 +327,7 @@ export const tavernCompileMatrixRequestSchema = z.strictObject({
   presetId: nonEmptyIdSchema,
   forceRecompile: z.boolean().optional(),
   preferHeuristicOnly: z.boolean().optional(),
+  targetPromptId: nonEmptyIdSchema.optional(),
 });
 export type TavernCompileMatrixRequest = z.infer<typeof tavernCompileMatrixRequestSchema>;
 

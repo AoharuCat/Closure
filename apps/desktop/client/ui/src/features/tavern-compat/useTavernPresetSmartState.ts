@@ -14,6 +14,7 @@ import type {
 import { tavernQueryDryRunPreset } from '../../shared/api/tavernCompatApi';
 import { showAppToast } from '../../shared/components/shells';
 import type { TranslateVars } from '../../shared/i18n/useI18n';
+import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import type { ResolvedPromptRow } from './TavernPresetPromptRow';
 import { persistTavernScopedBindingPatch, type TavernSaveResult } from './tavernBindingOverrides';
 import { removePromptContentOverride, upsertPromptContentOverride } from './tavernNovelizerHelpers';
@@ -92,8 +93,15 @@ export function useTavernPresetSmartState(params: UseTavernPresetSmartStateParam
     return map;
   }, [dryRun?.entries]);
 
+  const liveAnnotations = useTavernCompatStore((s) =>
+    preset ? s.liveAnnotationsByPresetId[preset.id] : undefined,
+  );
   const annotationById = useMemo(() => {
     const map = new Map<string, TavernPromptSmartAnnotation>();
+    // Layer order: stale/base dryRun -> persisted/active matrix -> live streamed annotations.
+    for (const item of dryRun?.entries ?? []) {
+      if (item.annotation) map.set(item.identifier, item.annotation);
+    }
     const matrixAnns =
       activeMatrix && activeMatrix.presetId === preset?.id
         ? activeMatrix.smartAnnotations
@@ -101,12 +109,11 @@ export function useTavernPresetSmartState(params: UseTavernPresetSmartStateParam
     if (matrixAnns) {
       for (const [id, ann] of Object.entries(matrixAnns)) map.set(id, ann);
     }
-    // Prefer fresh Dry-Run annotations over potentially stale matrix cache.
-    for (const item of dryRun?.entries ?? []) {
-      if (item.annotation) map.set(item.identifier, item.annotation);
+    if (liveAnnotations) {
+      for (const [id, ann] of Object.entries(liveAnnotations)) map.set(id, ann);
     }
     return map;
-  }, [activeMatrix, dryRun?.entries, preset?.id]);
+  }, [activeMatrix, dryRun?.entries, liveAnnotations, preset?.id]);
 
   const affectedExtEntryCount = useMemo(() => {
     let count = 0;

@@ -890,9 +890,9 @@ tavernCompat:
       chatHistory: Chat History → Leader-Gesprächsverlauf / aktuelles Entwurfsfenster
       generic: "Integriertes schreibgeschütztes Auto-Feld: wird automatisch aus dem Projekt gefüllt"
     filterEffective: Nützlich
-    hiddenNoiseSummary: "{count} Format-Tags, Auto-Felder und leere Einträge ausgeblendet"
+    hiddenNoiseSummary: "{count} Struktur-Tags, native Slots und Hinweise ausgeblendet"
     expandAllNoiseBtn: Alle zeigen
-    showingAllSummary: "Alle {count} Einträge sichtbar (inkl. Format-Tags und Auto-Feldern)"
+    showingAllSummary: "Alle {count} Einträge sichtbar (inkl. Struktur-Tags, nativer Slots und Hinweise)"
     returnEffectiveBtn: Nur nützliche
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
@@ -1158,6 +1158,7 @@ tavernCompat:
       guardrailEmptySlotsToOverlay: "Schutzregel: Keine gültigen Ersetzungs-Slots verblieben; auf Überlagern herabgestuft"
       guardrailEmptySlotsToSkip: "Schutzregel: Keine gültigen Ersetzungs-Slots verblieben; auf Überspringen herabgestuft"
       guardrailEmptyConditionTagsDowngraded: "Schutzregel: Keine gültigen Bedingungs-Tags angegeben; Aktion angepasst"
+      stNativeSystemSlotOverlay: "Nativer SillyTavern-Basisslot, wird wie konfiguriert überlagert"
     compileWithDecisionModelAction: Jetzt mit lokalem Entscheidungsmodell kompilieren
     heuristicUpgradeAvailableNotice: A local decision model is ready, while the current cache uses heuristic rules. Recompile with the decision model for semantic routing.
   novelizer:
@@ -1460,6 +1461,12 @@ tavernCompat:
     adoptEnableBtn: "Übernehmen: Ein"
     adoptDisableBtn: "Übernehmen: Aus"
     jumpEditBtn: Inhalt bearbeiten
+    analyzeSingleBtn: Eintrag prüfen
+    analyzingSingleBtn: Wird geprüft…
+    analyzeSingleUnavailableHint: Kein semantisches Prüfmodell für Einzelanalyse verfügbar
+    stNativeSlotDesc: Nativer SillyTavern-Basisslot, bleibt wie konfiguriert erhalten
+    pendingAnalysisEnabledDesc: Aktiv nach Originalverhalten, wartet auf semantische Prüfung
+    pendingAnalysisDisabledDesc: Standardmäßig aus; aktivieren oder unten einzeln prüfen
     prunedXmlBadge: Leeres Tag · Übersprungen
     markerMappedBadge: Verbunden · {source}
     markerEmptyBadge: Wartet auf Werk
@@ -1477,6 +1484,7 @@ tavernCompat:
       rp_only: Nur Rollenspiel
       xml_shell: Format-Tag
       st_marker: Auto-Feld
+      st_system_slot: Nativer Slot
       broken_extension: Inaktive Erweiterung
       note_comment: Notiz
       general_instruction: Allgemein
@@ -1485,6 +1493,8 @@ tavernCompat:
       needs_novelize: Für Roman anpassen
       recommend_disable: Ausschalten empfohlen
       inert_marker: Auto-Feld
+      st_native_slot: Nativer Basisslot
+      pending_analysis: Ausstehend
       inert_extension: Inaktiv
       inert_shell: Tag übersprungen
       detached: Nicht in der Liste

@@ -1,10 +1,12 @@
 import {
   TAVERN_ROLE_ARCHETYPES,
+  TAVERN_SMART_ADAPT_SCHEMA_VERSION,
   type TavernCompatPushEvent,
   type TavernMatrixCell,
   type TavernMatrixUserOverride,
   type TavernPresetAsset,
   type TavernPresetPromptEntry,
+  type TavernPromptSmartAnnotation,
   type TavernRoleRoutingMatrix,
 } from '@closure/shared-contracts';
 import { getLogger } from '@closure/shell-core/logger';
@@ -12,10 +14,10 @@ import {
   buildBlockDecisionRequest,
   countMatrixCompileWorkItems,
   createMatrixAbortError,
-  decodeAnswersToCells,
+  decodeUnifiedDecisionResult,
   extractSafeDecisionErrorCode,
   resolveDecisionRunnerConcurrency,
-  runBlockDecisionModel,
+  runUnifiedEntryDecision,
   type TavernDecisionRunner,
 } from './decisionBlockBatcher';
 import {
@@ -34,9 +36,11 @@ import {
   arbitrateMatrixCell,
   buildBaseMatrix,
   buildSkippedCells,
+  buildStNativeSlotCells,
   computeMatrixCacheKey,
   resolveEffectivePromptEnabledMap,
 } from './matrixGuardrails';
+import { annotatePresetSmartHeuristically } from './smartPromptHeuristics';
 
 export {
   ALL_REPLACEABLE_NEGOTIABLE_SLOTS,
@@ -63,6 +67,15 @@ export type MatrixCompileProgressEvent = Extract<
   { type: 'matrix_compile_progress' }
 >;
 
+export interface UnifiedEntryCompletedInfo {
+  readonly entryId: string;
+  readonly annotation: TavernPromptSmartAnnotation;
+  readonly completed: number;
+  readonly total: number;
+  readonly usedDecisionModel: boolean;
+  readonly workingBaseMatrix: TavernRoleRoutingMatrix;
+}
+
 export interface CompileRoleRoutingMatrixOptions {
   readonly preset: TavernPresetAsset;
   readonly writingRulesSha256: string;
@@ -77,6 +90,7 @@ export interface CompileRoleRoutingMatrixOptions {
   readonly concurrency?: number;
   readonly signal?: AbortSignal;
   readonly onProgress?: (event: MatrixCompileProgressEvent) => void;
+  readonly onEntryCompleted?: (info: UnifiedEntryCompletedInfo) => void;
 }
 
 export interface CompileRoleRoutingMatrixOutput {
@@ -98,13 +112,20 @@ export interface CompileRoleRoutingMatrixOutput {
   };
 }
 
-function isAbortError(error: unknown, signal?: AbortSignal): boolean {
-  return Boolean(signal?.aborted) || (error instanceof Error && error.name === 'AbortError');
+export function isCancellationAbortError(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  return (
+    error instanceof Error &&
+    error.name === 'AbortError' &&
+    error.message !== 'local-decision-timeout'
+  );
 }
 
 /**
- * Offline batch pre-compiler for `7 Role Archetypes × Prompt Block` conflict matrix.
- * Returns clean `baseMatrix` (zero `user_override` cells, safe for global cache) plus project-effective `matrix`.
+ * Unified single-pass compiler producing 7-role routing cells AND `smartAnnotations` (v3):
+ * - Layer 1 (ST-native structure) + Layer 2 (minimal engineering guardrails) run first in 0ms.
+ * - Layer 3 runs ONLY for enabled entries whose Layer 1+2 effectiveness is `pending_analysis`,
+ *   sending ONE 4-question request per entry and emitting per-entry incremental snapshots.
  */
 export async function compileRoleRoutingMatrix(
   options: CompileRoleRoutingMatrixOptions,
@@ -122,6 +143,7 @@ export async function compileRoleRoutingMatrix(
     matrixUserOverrides,
     signal,
     onProgress,
+    onEntryCompleted,
   } = options;
   if (signal?.aborted) throw createMatrixAbortError();
 
@@ -132,30 +154,64 @@ export async function compileRoleRoutingMatrix(
     rubricVersion,
   });
   const enabledMap = resolveEffectivePromptEnabledMap(preset);
-  const prescreens = preset.prompts.map((entry) => ({
-    entry,
-    prescreen: prescreenPromptBlock(
-      entry,
-      enabledMap.has(entry.identifier)
-        ? Boolean(enabledMap.get(entry.identifier))
-        : entry.enabled !== false,
-    ),
-  }));
+  const baselineAnnotations = annotatePresetSmartHeuristically(preset);
+
+  const entryRecords = preset.prompts.map((entry) => {
+    const orderEnabled = enabledMap.has(entry.identifier)
+      ? Boolean(enabledMap.get(entry.identifier))
+      : entry.enabled !== false;
+    const baselineAnn = baselineAnnotations[entry.identifier]!;
+    const prescreen = prescreenPromptBlock(entry, orderEnabled);
+    const isPendingActive = orderEnabled && baselineAnn.effectiveness === 'pending_analysis';
+    return { entry, orderEnabled, baselineAnn, prescreen, isPendingActive };
+  });
+
   const prescreenSummary = {
-    total: prescreens.length,
-    markers: prescreens.filter((p) => p.prescreen.status === 'marker_anchor').length,
-    skippedInactive: prescreens.filter((p) => p.prescreen.status === 'skip_inactive').length,
-    skippedMeta: prescreens.filter((p) => p.prescreen.status === 'skip_meta').length,
-    classified: prescreens.filter((p) => p.prescreen.status === 'classify').length,
+    total: entryRecords.length,
+    markers: entryRecords.filter((r) => r.baselineAnn.functionalCategory === 'st_marker').length,
+    skippedInactive: entryRecords.filter(
+      (r) =>
+        r.baselineAnn.functionalCategory !== 'st_marker' &&
+        (!r.orderEnabled ||
+          r.baselineAnn.effectiveness === 'detached' ||
+          r.baselineAnn.effectiveness === 'inert_extension'),
+    ).length,
+    skippedMeta: entryRecords.filter(
+      (r) =>
+        r.orderEnabled &&
+        (r.baselineAnn.effectiveness === 'inert_shell' ||
+          r.baselineAnn.effectiveness === 'st_native_slot'),
+    ).length,
+    classified: entryRecords.filter((r) => r.isPendingActive).length,
   };
 
   const previousHasBakedOverrides = Boolean(
     previousMatrix?.cells.some((c) => c.source === 'user_override'),
   );
+  const previousSchemaCurrent =
+    (previousMatrix?.smartAdaptSchemaVersion ?? 0) >= TAVERN_SMART_ADAPT_SCHEMA_VERSION &&
+    Boolean(previousMatrix?.smartAnnotations);
+
+  const previousHasUnattemptedWork =
+    Boolean(decisionRunner) &&
+    !preferHeuristicOnly &&
+    previousMatrix?.compileStatus === 'decision_partial' &&
+    countMatrixCompileWorkItems({
+      preset,
+      writingRulesSha256,
+      closurePromptVersion,
+      rubricVersion,
+      previousMatrix,
+      forceRecompile: false,
+      useDecisionModel: true,
+    }) > (previousMatrix.fallbackEntryCount ?? 0);
+
   if (
     !forceRecompile &&
     previousMatrix &&
     !previousHasBakedOverrides &&
+    previousSchemaCurrent &&
+    !previousHasUnattemptedWork &&
     previousMatrix.cacheKey === cacheKey &&
     (!decisionRunner || preferHeuristicOnly || previousMatrix.compilerBackend === 'decision_model')
   ) {
@@ -176,6 +232,7 @@ export async function compileRoleRoutingMatrix(
   const canReuseIncremental =
     !forceRecompile &&
     Boolean(previousMatrix) &&
+    previousSchemaCurrent &&
     previousMatrix!.writingRulesSha256 === writingRulesSha256 &&
     previousMatrix!.closurePromptVersion === closurePromptVersion &&
     previousMatrix!.rubricVersion === rubricVersion;
@@ -191,34 +248,82 @@ export async function compileRoleRoutingMatrix(
 
   const useDecisionModel = Boolean(decisionRunner) && !preferHeuristicOnly;
   const workItems: Array<{
-    index: number;
-    entry: TavernPresetPromptEntry;
-    prescreen: Stage0PrescreenResult;
+    readonly index: number;
+    readonly entry: TavernPresetPromptEntry;
+    readonly orderEnabled: boolean;
+    readonly prescreen: Stage0PrescreenResult;
   }> = [];
-  const cellsByIndex: Array<TavernMatrixCell[] | undefined> = new Array(prescreens.length);
+  const cellsByIndex: Array<TavernMatrixCell[] | undefined> = new Array(entryRecords.length);
+  const workingAnnotations: Record<string, TavernPromptSmartAnnotation> = {
+    ...baselineAnnotations,
+  };
   const monolithPromptIds: string[] = [];
 
-  for (let i = 0; i < prescreens.length; i++) {
-    const { entry, prescreen } = prescreens[i]!;
-    if (prescreen.status === 'marker_anchor') {
+  for (let i = 0; i < entryRecords.length; i += 1) {
+    const { entry, orderEnabled, baselineAnn, prescreen, isPendingActive } = entryRecords[i]!;
+    if (baselineAnn.functionalCategory === 'st_marker') {
       cellsByIndex[i] = [];
       continue;
     }
-    if (prescreen.status === 'skip_inactive' || prescreen.status === 'skip_meta') {
+    if (baselineAnn.functionalCategory === 'st_system_slot') {
+      cellsByIndex[i] = buildStNativeSlotCells(entry, prescreen, orderEnabled);
+      continue;
+    }
+    if (!orderEnabled || baselineAnn.effectiveness === 'detached') {
+      const prevCells = previousByPromptId.get(entry.identifier);
+      const prevAnn = canReuseIncremental
+        ? previousMatrix?.smartAnnotations?.[entry.identifier]
+        : undefined;
+      if (
+        !orderEnabled &&
+        baselineAnn.effectiveness === 'pending_analysis' &&
+        prevAnn?.source === 'decision_model' &&
+        prevCells &&
+        prevCells.length === TAVERN_ROLE_ARCHETYPES.length &&
+        prevCells.every(
+          (c) => c.promptContentHash === prescreen.contentHash && c.source !== 'user_override',
+        )
+      ) {
+        cellsByIndex[i] = prevCells;
+        workingAnnotations[entry.identifier] = prevAnn;
+      } else {
+        cellsByIndex[i] = buildSkippedCells(entry, prescreen);
+      }
+      continue;
+    }
+    if (
+      baselineAnn.effectiveness === 'inert_shell' ||
+      baselineAnn.effectiveness === 'inert_extension'
+    ) {
       cellsByIndex[i] = buildSkippedCells(entry, prescreen);
       continue;
     }
+    if (!isPendingActive) {
+      cellsByIndex[i] = classifyBlockHeuristically(entry, prescreen);
+      continue;
+    }
     if (prescreen.isMonolithCandidate) monolithPromptIds.push(entry.identifier);
+
     const prevCells = previousByPromptId.get(entry.identifier);
+    const prevAnn = canReuseIncremental
+      ? previousMatrix?.smartAnnotations?.[entry.identifier]
+      : undefined;
     const prevCleanAndMatches =
       prevCells !== undefined &&
       prevCells.length === TAVERN_ROLE_ARCHETYPES.length &&
       prevCells.every(
         (c) => c.promptContentHash === prescreen.contentHash && c.source !== 'user_override',
       ) &&
-      (!useDecisionModel || prevCells.some((c) => c.source === 'decision_model'));
-    if (prevCleanAndMatches) cellsByIndex[i] = prevCells;
-    else workItems.push({ index: i, entry, prescreen });
+      (!useDecisionModel ||
+        (prevCells.some((c) => c.source === 'decision_model') &&
+          prevAnn?.source === 'decision_model'));
+    if (prevCleanAndMatches) {
+      cellsByIndex[i] = prevCells;
+      if (prevAnn) workingAnnotations[entry.identifier] = prevAnn;
+    } else {
+      cellsByIndex[i] = classifyBlockHeuristically(entry, prescreen);
+      workItems.push({ index: i, entry, orderEnabled, prescreen });
+    }
   }
 
   let completed = 0;
@@ -234,20 +339,61 @@ export async function compileRoleRoutingMatrix(
     4,
     16,
   );
-  let cursor = 0;
 
+  const buildSnapshot = (inProgress: boolean): TavernRoleRoutingMatrix => {
+    const flattenedCells = cellsByIndex.flatMap((bucket) => bucket ?? []);
+    const reusedDecisionCount = cellsByIndex.filter(
+      (bucket) => bucket && bucket.length > 0 && bucket.some((c) => c.source === 'decision_model'),
+    ).length;
+    const decisionEntryCount = Math.max(decisionSuccessCount, reusedDecisionCount);
+    const effectiveFallbackCount = useDecisionModel ? fallbackBlockCount : totalToCompile;
+    const nothingNeededDecision =
+      useDecisionModel && totalToCompile === 0 && effectiveFallbackCount === 0;
+    const compilerBackend: 'decision_model' | 'heuristic_fallback' =
+      decisionEntryCount > 0 || nothingNeededDecision ? 'decision_model' : 'heuristic_fallback';
+    const compileStatus: 'decision_full' | 'decision_partial' | 'heuristic_only' =
+      compilerBackend === 'heuristic_fallback'
+        ? 'heuristic_only'
+        : inProgress || effectiveFallbackCount > 0
+          ? 'decision_partial'
+          : 'decision_full';
+
+    return buildBaseMatrix({
+      cacheKey,
+      preset,
+      writingRulesSha256,
+      closurePromptVersion,
+      rubricVersion,
+      compilerBackend,
+      decisionBackendName:
+        compilerBackend === 'decision_model'
+          ? (decisionRunner?.backend ?? previousMatrix?.decisionBackendName)
+          : undefined,
+      rawCells: flattenedCells,
+      monolithPromptIds,
+      smartAnnotations: { ...workingAnnotations },
+      smartAdaptSchemaVersion: TAVERN_SMART_ADAPT_SCHEMA_VERSION,
+      decisionEntryCount,
+      fallbackEntryCount: effectiveFallbackCount,
+      compileStatus,
+      ...(lastCompileErrorCode ? { lastCompileErrorCode } : {}),
+    });
+  };
+
+  let cursor = 0;
   const worker = async (): Promise<void> => {
     while (true) {
       if (signal?.aborted) throw createMatrixAbortError();
       const pos = cursor++;
       if (pos >= workItems.length) return;
-      const { index, entry, prescreen } = workItems[pos]!;
+      const { index, entry, orderEnabled, prescreen } = workItems[pos]!;
       let blockCells: TavernMatrixCell[];
+      let annotation = workingAnnotations[entry.identifier]!;
       let usedBackend: 'decision_model' | 'heuristic_fallback' = 'heuristic_fallback';
 
       if (useDecisionModel && decisionRunner) {
         try {
-          const answers = await runBlockDecisionModel({
+          const answers = await runUnifiedEntryDecision({
             entry,
             prescreen,
             runner: decisionRunner,
@@ -255,11 +401,13 @@ export async function compileRoleRoutingMatrix(
             writingRulesSummary,
             signal,
           });
-          blockCells = decodeAnswersToCells(entry, prescreen, answers);
+          const decoded = decodeUnifiedDecisionResult(entry, prescreen, orderEnabled, answers);
+          blockCells = decoded.cells;
+          annotation = decoded.annotation;
           usedBackend = 'decision_model';
           decisionSuccessCount += 1;
         } catch (error) {
-          if (isAbortError(error, signal)) throw createMatrixAbortError();
+          if (isCancellationAbortError(error, signal)) throw createMatrixAbortError();
           const errorCode = extractSafeDecisionErrorCode(error);
           lastCompileErrorCode = errorCode;
           blockCells = classifyBlockHeuristically(entry, prescreen);
@@ -274,7 +422,7 @@ export async function compileRoleRoutingMatrix(
                 fallbackBlockCount,
                 totalToCompile,
               },
-              'tavern matrix decision block fallback to heuristic',
+              'tavern matrix unified decision entry fallback to heuristic',
             );
           }
         }
@@ -286,8 +434,18 @@ export async function compileRoleRoutingMatrix(
         monolithPromptIds.push(entry.identifier);
       }
       cellsByIndex[index] = blockCells;
+      workingAnnotations[entry.identifier] = annotation;
       recompiledCount += 1;
       completed += 1;
+
+      onEntryCompleted?.({
+        entryId: entry.identifier,
+        annotation,
+        completed,
+        total: totalToCompile,
+        usedDecisionModel: usedBackend === 'decision_model',
+        workingBaseMatrix: buildSnapshot(completed < totalToCompile),
+      });
       onProgress?.({
         type: 'matrix_compile_progress',
         presetId: preset.id,
@@ -313,50 +471,16 @@ export async function compileRoleRoutingMatrix(
         totalToCompile,
         lastCompileErrorCode,
       },
-      'tavern matrix decision compile completed with suppressed fallback warnings',
+      'tavern matrix unified compile completed with suppressed fallback warnings',
     );
   }
-
-  const flattenedCells = cellsByIndex.flatMap((bucket) => bucket ?? []);
-  const reusedDecisionBlockCount = cellsByIndex.filter(
-    (bucket) => bucket && bucket.length > 0 && bucket.some((c) => c.source === 'decision_model'),
-  ).length;
-  const decisionEntryCount = Math.max(decisionSuccessCount, reusedDecisionBlockCount);
-  const effectiveFallbackCount = useDecisionModel ? fallbackBlockCount : totalToCompile;
-  const compilerBackend: 'decision_model' | 'heuristic_fallback' =
-    decisionEntryCount > 0 ? 'decision_model' : 'heuristic_fallback';
-  const compileStatus: 'decision_full' | 'decision_partial' | 'heuristic_only' =
-    decisionEntryCount === 0
-      ? 'heuristic_only'
-      : effectiveFallbackCount > 0
-        ? 'decision_partial'
-        : 'decision_full';
-
-  const baseMatrix = buildBaseMatrix({
-    cacheKey,
-    preset,
-    writingRulesSha256,
-    closurePromptVersion,
-    rubricVersion,
-    compilerBackend,
-    decisionBackendName:
-      compilerBackend === 'decision_model'
-        ? (decisionRunner?.backend ?? previousMatrix?.decisionBackendName)
-        : undefined,
-    rawCells: flattenedCells,
-    monolithPromptIds,
-    decisionEntryCount,
-    fallbackEntryCount: effectiveFallbackCount,
-    compileStatus,
-    ...(lastCompileErrorCode ? { lastCompileErrorCode } : {}),
-  });
-
+  const baseMatrix = buildSnapshot(false);
   return {
     baseMatrix,
     matrix: applyMatrixUserOverrides(baseMatrix, matrixUserOverrides),
     cached: false,
     recompiledCount,
-    decisionEntryCount,
+    decisionEntryCount: baseMatrix.decisionEntryCount ?? 0,
     fallbackBlockCount,
     ...(lastCompileErrorCode ? { lastCompileErrorCode } : {}),
     prescreenSummary,

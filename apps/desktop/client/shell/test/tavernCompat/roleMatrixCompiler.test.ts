@@ -3,7 +3,6 @@ import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  TAVERN_ROLE_ARCHETYPES,
   decisionRequestSchema,
   type DecisionRequest,
   type DecisionResult,
@@ -12,8 +11,6 @@ import {
   type TavernRoleRoutingMatrix,
 } from '@closure/shared-contracts';
 import {
-  ALL_REPLACEABLE_NEGOTIABLE_SLOTS,
-  PROSE_WRITER_NEGOTIABLE_SLOTS,
   ROLE_ARCHETYPE_SPECS,
   YAML_PROMPT_ROLE_MAP,
   applyMatrixUserOverrides,
@@ -56,7 +53,9 @@ function makePreset(
   };
 }
 
-function makeMockDecisionRunner(handler: (request: DecisionRequest) => Record<string, string>): {
+function makeMockDecisionRunner(
+  handler: (request: DecisionRequest) => Record<string, string | boolean>,
+): {
   runner: TavernDecisionRunner;
   requests: DecisionRequest[];
 } {
@@ -78,13 +77,21 @@ function makeMockDecisionRunner(handler: (request: DecisionRequest) => Record<st
         rubricVersion: parsed.rubricVersion,
         adapterVersion: parsed.adapterVersion,
         answers: parsed.questions.map((q) => {
-          if (q.type !== 'choice') throw new Error(`Expected choice-only question, got ${q.type}`);
+          if (q.type === 'noul') {
+            return { id: q.id, type: 'noul' as const, value: Boolean(map[q.id] ?? false) };
+          }
+          if (q.type !== 'choice') throw new Error(`Expected choice/noul question, got ${q.type}`);
           const fallbackChoice = q.choices.includes('no')
             ? 'no'
             : q.choices.includes('inactive')
               ? 'inactive'
               : q.choices[0]!;
-          return { id: q.id, type: 'choice' as const, value: map[q.id] ?? fallbackChoice };
+          const rawVal = map[q.id];
+          return {
+            id: q.id,
+            type: 'choice' as const,
+            value: typeof rawVal === 'string' ? rawVal : fallbackChoice,
+          };
         }),
       };
     },
@@ -134,21 +141,11 @@ describe('tavernCompat compiler — roleArchetypes', () => {
     expect(ROLE_ARCHETYPE_SPECS.writer_research.allowReplace).toBe(false);
     expect(ROLE_ARCHETYPE_SPECS.structured_extractor.allowReplace).toBe(false);
     expect(ROLE_ARCHETYPE_SPECS.prose_writer.allowReplace).toBe(true);
-    for (const slot of [
-      'camera.D1',
-      'camera.D2',
-      'camera.D3',
-      'camera.D4',
-      'camera.D5',
-      'camera.D6',
-      'camera.D7',
-      'camera.D8',
-      'anti_ai_slop',
-      'intimacy_subpack',
-      'length_budget',
-      'cot_blocking',
-      'prose_order',
-    ]) {
+    const expectedSlots =
+      'camera.D1,camera.D2,camera.D3,camera.D4,camera.D5,camera.D6,camera.D7,camera.D8,anti_ai_slop,intimacy_subpack,length_budget,cot_blocking,prose_order'.split(
+        ',',
+      );
+    for (const slot of expectedSlots) {
       expect(ROLE_ARCHETYPE_SPECS.prose_writer.negotiableSlots).toContain(slot);
     }
     expect(
@@ -262,7 +259,7 @@ describe('tavernCompat compiler — Stage 0 prescreen & 0-LLM heuristic fallback
 });
 
 describe('tavernCompat compiler — DecisionRequest packing, Stage 2 guardrails & incremental cache', () => {
-  it('packs 1 choice-only DecisionRequest per enabled non-marker prompt with purpose preset-routing', async () => {
+  it('packs 1 compact 4-question DecisionRequest per active pending_analysis prompt and derives 7-role cells + smartAnnotation', async () => {
     const preset = makePreset([
       { identifier: 'worldInfoBefore', name: 'WI', marker: true, content: '' },
       { identifier: 'disabled-1', name: 'Off', content: 'Should be skipped', enabled: false },
@@ -274,19 +271,10 @@ describe('tavernCompat compiler — DecisionRequest packing, Stage 2 guardrails 
     ]);
 
     const { runner, requests } = makeMockDecisionRunner(() => ({
-      Q_cat: 'prose_style_pacing',
-      Q_conflict: 'medium',
-      Q_role_prose_writer: 'replace',
-      Q_role_leader: 'replace',
-      Q_role_planner_director: 'skip',
-      Q_role_deep_researcher: 'skip',
-      Q_role_review_auditor: 'skip',
-      Q_role_writer_research: 'skip',
-      Q_role_structured_extractor: 'skip',
-      'Q_slot_camera.D1': 'yes',
-      'Q_slot_camera.D4': 'yes',
-      Q_slot_anti_ai_slop: 'yes',
-      Q_slot_collab_tone: 'yes',
+      q_category: 'prose_style',
+      q_novelize: false,
+      q_conflict: 'override_style',
+      q_prose_slot: 'camera.D1',
     }));
 
     const progressEvents: MatrixCompileProgressEvent[] = [];
@@ -301,28 +289,27 @@ describe('tavernCompat compiler — DecisionRequest packing, Stage 2 guardrails 
     expect(requests).toHaveLength(1);
     const req = requests[0]!;
     expect(req.purpose).toBe('preset-routing');
-    expect(req.questions.every((q) => q.type === 'choice')).toBe(true);
+    expect(req.questions.map((q) => q.id)).toEqual([
+      'q_category',
+      'q_novelize',
+      'q_conflict',
+      'q_prose_slot',
+    ]);
+    expect(req.questions.find((q) => q.id === 'q_novelize')?.type).toBe('noul');
     expect(
-      req.questions.every(
-        (q) => q.type === 'choice' && q.choices.length >= 2 && q.choices.length <= 255,
-      ),
-    ).toBe(true);
-    const qIds = req.questions.map((q) => q.id);
-    expect(qIds).toContain('Q_cat');
-    expect(qIds).toContain('Q_conflict');
-    for (const role of TAVERN_ROLE_ARCHETYPES) expect(qIds).toContain(`Q_role_${role}`);
-    for (const slot of ALL_REPLACEABLE_NEGOTIABLE_SLOTS) expect(qIds).toContain(`Q_slot_${slot}`);
+      output.matrix.cells.find((c) => c.role === 'prose_writer' && c.promptId === 'prose-1'),
+    ).toMatchObject({ action: 'replace', replacesSlots: ['camera.D1'], source: 'decision_model' });
     expect(
-      output.matrix.cells.find((c) => c.role === 'leader' && c.promptId === 'prose-1')
-        ?.replacesSlots,
-    ).toEqual(['collab_tone']);
+      output.matrix.cells.find((c) => c.role === 'leader' && c.promptId === 'prose-1')?.action,
+    ).toBe('skip');
+    expect(output.matrix.smartAnnotations?.['prose-1']).toMatchObject({
+      functionalCategory: 'prose_style',
+      effectiveness: 'effective',
+      source: 'decision_model',
+    });
 
     expect(output.matrix.compilerBackend).toBe('decision_model');
-    expect(output.matrix.relaxedAuditDimensions).toEqual([
-      'camera.D1',
-      'camera.D4',
-      'anti_ai_slop',
-    ]);
+    expect(output.matrix.relaxedAuditDimensions).toEqual(['camera.D1']);
     expect(output.prescreenSummary).toEqual({
       total: 3,
       markers: 1,
@@ -440,10 +427,10 @@ describe('tavernCompat compiler — DecisionRequest packing, Stage 2 guardrails 
     const presetV1 = makePreset(promptsV1);
     const rulesHash = sha256('writing-rules-v1');
     const { runner, requests } = makeMockDecisionRunner(() => ({
-      Q_cat: 'prose_style_pacing',
-      Q_conflict: 'low',
-      Q_role_prose_writer: 'replace',
-      'Q_slot_camera.D1': 'yes',
+      q_category: 'prose_style',
+      q_novelize: false,
+      q_conflict: 'override_style',
+      q_prose_slot: 'camera.D1',
     }));
 
     const first = await compileRoleRoutingMatrix({
@@ -551,11 +538,11 @@ describe('tavernCompat compiler — DecisionRequest packing, Stage 2 guardrails 
     ).rejects.toThrow('tavern-matrix-compile-aborted');
   });
 
-  it('builds choice-only requests directly via buildBlockDecisionRequest', () => {
+  it('builds compact 4-question unified requests directly via buildBlockDecisionRequest', () => {
     const entry: TavernPresetPromptEntry = {
       identifier: 's1',
       name: 'Style',
-      content: 'Lean whitespace endings.',
+      content: 'Lean endings.',
     };
     const { runner } = makeMockDecisionRunner(() => ({}));
     const req = buildBlockDecisionRequest({
@@ -565,7 +552,12 @@ describe('tavernCompat compiler — DecisionRequest packing, Stage 2 guardrails 
       rubricVersion: 'closure-tavern-matrix-v1',
     });
     expect(req.purpose).toBe('preset-routing');
-    expect(req.questions.every((q) => q.type === 'choice')).toBe(true);
+    expect(req.questions.map((q) => q.id)).toEqual([
+      'q_category',
+      'q_novelize',
+      'q_conflict',
+      'q_prose_slot',
+    ]);
   });
 });
 

@@ -198,6 +198,28 @@ export function buildSkippedCells(
   }));
 }
 
+export function buildStNativeSlotCells(
+  entry: TavernPresetPromptEntry,
+  prescreen: Stage0PrescreenResult,
+  orderEnabled: boolean,
+): TavernMatrixCell[] {
+  if (!orderEnabled) return buildSkippedCells(entry, prescreen);
+  return TAVERN_ROLE_ARCHETYPES.map((role) =>
+    arbitrateMatrixCell({
+      role,
+      promptId: entry.identifier,
+      category: 'collab_framing',
+      action: role === 'prose_writer' ? 'overlay' : 'skip',
+      conflictLevel: 'none',
+      replacesSlots: [],
+      conditionTags: [],
+      source: 'heuristic',
+      reason: 'st_native:system_slot_overlay',
+      promptContentHash: prescreen.contentHash,
+    }),
+  );
+}
+
 export function isMatrixNeedsSmartUpgrade(
   matrix: TavernRoleRoutingMatrix | null | undefined,
   presetSha256: string,
@@ -206,6 +228,9 @@ export function isMatrixNeedsSmartUpgrade(
   if (matrix.presetSha256 !== presetSha256) return true;
   if (matrix.compilerBackend === 'heuristic_fallback') return true;
   if ((matrix.smartAdaptSchemaVersion ?? 0) < TAVERN_SMART_ADAPT_SCHEMA_VERSION) return true;
+  if (matrix.compileStatus === 'decision_partial' && (matrix.fallbackEntryCount ?? 0) === 0) {
+    return true;
+  }
   return !matrix.smartAnnotations;
 }
 
@@ -227,8 +252,12 @@ export function buildBaseMatrix(params: {
   lastCompileErrorCode?: string;
 }): TavernRoleRoutingMatrix {
   const arbitratedCells = params.rawCells.map((cell) => arbitrateMatrixCell(cell));
+  const enabledMap = resolveEffectivePromptEnabledMap(params.preset);
   const proseReplacedSlots = arbitratedCells
-    .filter((c) => c.role === 'prose_writer' && c.action === 'replace')
+    .filter((c) => {
+      if (c.role !== 'prose_writer' || c.action !== 'replace') return false;
+      return enabledMap.has(c.promptId) ? Boolean(enabledMap.get(c.promptId)) : true;
+    })
     .flatMap((c) => c.replacesSlots);
   return {
     cacheKey: params.cacheKey,

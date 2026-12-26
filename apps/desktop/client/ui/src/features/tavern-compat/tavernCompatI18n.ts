@@ -208,6 +208,8 @@ export function getTavernFunctionalBadgeColor(
     case 'st_marker':
     case 'length_pacing':
       return 'informative';
+    case 'st_system_slot':
+      return 'subtle';
     default:
       return 'subtle';
   }
@@ -286,6 +288,7 @@ const DECISION_REASON_I18N_KEY_MAP: Readonly<Record<string, string>> = Object.fr
     'tavernCompat.matrix.reasons.guardrailEmptySlotsToSkip',
   'guardrail:empty_condition_tags_downgraded':
     'tavernCompat.matrix.reasons.guardrailEmptyConditionTagsDowngraded',
+  'st_native:system_slot_overlay': 'tavernCompat.matrix.reasons.stNativeSystemSlotOverlay',
 });
 
 const PROSE_STYLE_REPLACES_PREFIX = 'heuristic:prose_style_replaces_';

@@ -43,15 +43,28 @@ export const ACTIONABLE_DIRECTIVE_RE =
 export const WIDGET_SIGNAL_RE =
   /(?:<scene_status>|<mini_theater>|<ta_choices>|<status_bar>|<summary_card>|状态栏|时间框|小剧场|选项栏|互动选项|html\s*卡片|折叠面板|面板格式|输出底部附加|自由创建前端|前端(?:界面|组件|代码|页面)|html\s*[\/+&、]\s*css(?:\s*[\/+&、]\s*js)?|```html\b|<script[\s>])/i;
 
+const EXPLICIT_FRONTEND_CODE_WIDGET_RE =
+  /(?:<script[\s>]|```html\b|<iframe[\s>]|addEventListener\s*\()/i;
 const CSS_STYLE_TAG_RE = /<style(?:\s+[^<>]*)?>/i;
 const CSS_RULE_OR_HTML_RE =
   /(?:@media\b|@keyframes\b|<(?:html|head|body|div|canvas|iframe|script)\b|\{[^{}]{1,200}:[^{}]{1,200}\})/i;
 
-/** Detects frontend/status-bar widgets while ignoring natural-language XML `<style>...</style>` prose sections. */
+/**
+ * Strictly objective Layer 2 frontend code widget detector:
+ * matches ONLY explicit `<script`, ```` ```html ````, `<iframe`, `addEventListener(`,
+ * or `<style>` containing CSS rules (`{...}`/`@media`/`@keyframes`), ignoring natural-language XML `<style>`.
+ */
+export function hasExplicitFrontendCodeWidget(text: string): boolean {
+  if (EXPLICIT_FRONTEND_CODE_WIDGET_RE.test(text)) return true;
+  if (!CSS_STYLE_TAG_RE.test(text)) return false;
+  const withoutMacros = text.replace(/\{\{[\s\S]*?\}\}/g, '');
+  return CSS_RULE_OR_HTML_RE.test(withoutMacros);
+}
+
+/** Detects frontend/status-bar widgets for 0-LLM routing fallback while ignoring prose XML `<style>`. */
 export function hasWidgetSignal(text: string): boolean {
   if (WIDGET_SIGNAL_RE.test(text)) return true;
-  if (!CSS_STYLE_TAG_RE.test(text)) return false;
-  return CSS_RULE_OR_HTML_RE.test(text);
+  return hasExplicitFrontendCodeWidget(text);
 }
 
 export const COT_SIGNAL_RE =
@@ -62,20 +75,10 @@ export const PURE_XML_SHELL_RE =
 
 const STRIP_MACRO_COMMENT_RE = /\{\{\/\/(?:(?!\}\})[\s\S])*?\}\}/g;
 const STRIP_HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
-const XML_TAG_TOKEN_RE = /<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>/g;
-const PAIRED_XML_NONEMPTY_RE = /<([A-Za-z][A-Za-z0-9_.:-]*)(?:\s+[^<>]*)?>\s*[^<\s][^<]*<\/\1\s*>/;
 const MULTI_XML_TAGS_ONLY_RE = /^(?:<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>\s*)+$/;
-const XML_TAG_TITLE_RE = /^\s*(?:<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>\s*)+$/;
-const MAX_XML_SHELL_EXPLANATORY_CHARS = 40;
 
 export const BROKEN_EXTENSION_RE =
   /(?:\{\{\s*xb(?:get|set)var\s*::|lwb_story_outline|小白\s*[xX]|LittleWhiteBox|图片生成\s*\(\s*需|实时语音(?:互动)?\s*\(\s*需|Sogon[-\s]*(?:前情|补丁|进展|贴片|文风)|Sigon[-\s]*(?:前情|补丁|进展|贴片|文风|循环任务)|NY[-\s]*(?:Sogon|Sigon|档案馆))/i;
-
-export const POV_PERSPECTIVE_RE =
-  /(?:第二人称\s*user\s*视角|user\s*视角|第二人称|第一人称|第三人称|全知视角|上帝视角|限制视角|\bpov\b|point\s*of\s*view)/i;
-
-export const LENGTH_PACING_RE =
-  /(?:字数|篇幅|不少于\s*\d+\s*字|超过\s*\d+\s*字|慢热|快切|节奏推进|节奏控制|word\s*count|length\s*(?:target|budget)|at\s*least\s*\d+\s*words|\bpacing\b)/i;
 
 export const RP_SIGNAL_RE =
   /(?:角色扮演|role[\s-]*play|\brp\b|不要代替\s*\{\{user\}\}|禁(?:止)?替\s*\{\{user\}\}|防抢话|抢话|转述|四个选项|互动选项|user视角的|群组模式|don['’]?t\s+(?:speak|act|write)\s+for\s+\{\{user\}\}|never\s+impersonate\s+\{\{user\}\}|\{\{user\}\}\s*的行动|\bOOC\b|酒馆对话)/i;
@@ -170,46 +173,6 @@ export function isPureEmptyXmlShellContent(rawContent: string | undefined): bool
     .replace(STRIP_HTML_COMMENT_RE, '')
     .trim();
   return Boolean(withoutComments) && MULTI_XML_TAGS_ONLY_RE.test(withoutComments);
-}
-
-/**
- * Identifies XML wrapper shell prompt entries for smart-annotation:
- * 1. Strictly empty single or multi-tag XML shells (`<character>`, `</user>\n<info>`).
- * 2. Tag-titled opening wrapper shells (`<info>`, `<history>`) whose content has XML tag(s)
- *    plus <= 40 chars of non-directive section commentary (never paired `<tag>body</tag>`,
- *    never macros `{{...}}`, and never prose/craft/pacing/POV/CoT/collab/RP/widget rules).
- */
-export function isXmlWrapperShellEntry(
-  entry: Pick<TavernPresetPromptEntry, 'name' | 'content'>,
-): boolean {
-  if (isPureEmptyXmlShellContent(entry.content)) return true;
-  const content = (entry.content ?? '').trim();
-  if (!content) return false;
-  const withoutComments = content
-    .replace(STRIP_MACRO_COMMENT_RE, '')
-    .replace(STRIP_HTML_COMMENT_RE, '')
-    .trim();
-  if (!withoutComments) return false;
-  const name = (entry.name ?? '').trim();
-  if (!XML_TAG_TITLE_RE.test(name)) return false;
-  if (PAIRED_XML_NONEMPTY_RE.test(withoutComments)) return false;
-  XML_TAG_TOKEN_RE.lastIndex = 0;
-  if (!XML_TAG_TOKEN_RE.test(withoutComments)) return false;
-  XML_TAG_TOKEN_RE.lastIndex = 0;
-  const residual = withoutComments.replace(XML_TAG_TOKEN_RE, '').trim();
-  if (residual.length > MAX_XML_SHELL_EXPLANATORY_CHARS || residual.includes('{{')) return false;
-  return (
-    !ACTIONABLE_DIRECTIVE_RE.test(residual) &&
-    !PROSE_STYLE_RE.test(residual) &&
-    !CRAFT_PLOT_RE.test(residual) &&
-    !LENGTH_PACING_RE.test(residual) &&
-    !POV_PERSPECTIVE_RE.test(residual) &&
-    !COT_SIGNAL_RE.test(residual) &&
-    !COLLAB_FRAMING_RE.test(residual) &&
-    !RP_SIGNAL_RE.test(residual) &&
-    !hasWidgetSignal(residual) &&
-    !BROKEN_EXTENSION_RE.test(residual)
-  );
 }
 
 export function computePromptContentHash(entry: TavernPresetPromptEntry): string {
@@ -393,11 +356,7 @@ export function detectHeuristicCategory(
   return 'prose_style_pacing';
 }
 
-/**
- * Explicit prose-style detector without fallback-to-prose default: returns true ONLY when
- * the text explicitly matches prose-style/pacing patterns or negotiable prose slots and does
- * NOT carry character/plot craft or collaboration-framing directives.
- */
+/** Explicit prose-style detector for promptNovelizer without fallback-to-prose default. */
 export function isExplicitPureProseStyleText(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;

@@ -6,7 +6,7 @@ import type {
   TavernPromptSmartAnnotation,
   TavernRoleRoutingMatrix,
 } from '@closure/shared-contracts';
-import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Spinner } from '../../shared/components/fluent';
 import type { TranslateVars } from '../../shared/i18n/useI18n';
 import { TAVERN_ROLE_ORDER } from './tavernCompatConstants';
 import {
@@ -25,11 +25,14 @@ export interface TavernSmartDetailCardProps {
   selectedRow: ResolvedPromptRow | null;
   selectedAnnotation?: TavernPromptSmartAnnotation;
   selectedDryRunEntry?: TavernDryRunEntry;
+  decisionModelAvailable?: boolean | null;
+  evaluatingPromptIds?: Record<string, boolean>;
   isSandboxShowcase: boolean;
   saving: boolean;
   onOpenNovelizer: (promptId: string) => void;
   onEditEntry: (entry: TavernPresetPromptEntry) => void;
   onToggleSingleEnabled: (identifier: string, checked: boolean) => void;
+  onEvaluateSingleEntry?: (promptId: string) => void;
   t: (key: string, vars?: TranslateVars) => string;
 }
 
@@ -40,11 +43,14 @@ export function TavernSmartDetailCard({
   selectedRow,
   selectedAnnotation,
   selectedDryRunEntry,
+  decisionModelAvailable = null,
+  evaluatingPromptIds,
   isSandboxShowcase,
   saving,
   onOpenNovelizer,
   onEditEntry,
   onToggleSingleEnabled,
+  onEvaluateSingleEntry,
   t,
 }: TavernSmartDetailCardProps) {
   const selectedRoleSummary = useMemo(() => {
@@ -80,17 +86,84 @@ export function TavernSmartDetailCard({
       out.push({ label: trimmed, color, neutral: neutral || color === 'subtle' });
     };
     if (selectedAnnotation) {
-      push(
-        getTavernFunctionalCategoryLabel(t, selectedAnnotation.functionalCategory),
-        getTavernFunctionalBadgeColor(selectedAnnotation.functionalCategory),
-      );
-      push(getTavernEffectivenessLabel(t, selectedAnnotation.effectiveness), 'informative', true);
+      const isPending = selectedAnnotation.effectiveness === 'pending_analysis';
+      const isStNative =
+        selectedAnnotation.functionalCategory === 'st_system_slot' ||
+        selectedAnnotation.effectiveness === 'st_native_slot';
+      if (isPending) {
+        push(getTavernEffectivenessLabel(t, selectedAnnotation.effectiveness), 'informative', true);
+      } else if (isStNative) {
+        push(
+          getTavernFunctionalCategoryLabel(t, selectedAnnotation.functionalCategory),
+          'informative',
+          true,
+        );
+      } else if (!selectedRow?.enabled) {
+        if (
+          selectedAnnotation.source === 'decision_model' &&
+          selectedAnnotation.functionalCategory !== 'general_instruction'
+        ) {
+          push(
+            getTavernFunctionalCategoryLabel(t, selectedAnnotation.functionalCategory),
+            'informative',
+            true,
+          );
+        }
+      } else {
+        push(
+          getTavernFunctionalCategoryLabel(t, selectedAnnotation.functionalCategory),
+          getTavernFunctionalBadgeColor(selectedAnnotation.functionalCategory),
+        );
+        push(getTavernEffectivenessLabel(t, selectedAnnotation.effectiveness), 'informative', true);
+      }
     }
     if (selectedDryRunEntry && out.length < 2) {
       push(getTavernDryRunStatusLabel(t, selectedDryRunEntry.status), 'informative', true);
     }
     return out;
-  }, [selectedAnnotation, selectedDryRunEntry, t]);
+  }, [selectedAnnotation, selectedDryRunEntry, selectedRow?.enabled, t]);
+
+  const isStNativeSlot = Boolean(
+    selectedAnnotation?.functionalCategory === 'st_system_slot' ||
+      selectedAnnotation?.effectiveness === 'st_native_slot' ||
+      (selectedRow?.entry.system_prompt && !selectedRow.entry.marker),
+  );
+  const isPendingAnalysis = selectedAnnotation?.effectiveness === 'pending_analysis';
+  const isStructuralInert = Boolean(
+    selectedRow?.entry.marker ||
+      isStNativeSlot ||
+      selectedAnnotation?.functionalCategory === 'st_marker' ||
+      selectedAnnotation?.functionalCategory === 'xml_shell' ||
+      selectedAnnotation?.effectiveness === 'inert_shell' ||
+      selectedAnnotation?.functionalCategory === 'note_comment' ||
+      selectedAnnotation?.functionalCategory === 'broken_extension' ||
+      selectedAnnotation?.effectiveness === 'inert_extension',
+  );
+  const canEvaluateSingle = Boolean(
+    selectedRow &&
+      onEvaluateSingleEntry &&
+      !isStructuralInert &&
+      (!selectedAnnotation || isPendingAnalysis || selectedAnnotation.source !== 'decision_model'),
+  );
+  const isEvaluatingSingle = Boolean(selectedRow && evaluatingPromptIds?.[selectedRow.identifier]);
+  const detailReasonText = !selectedRow
+    ? ''
+    : isStNativeSlot
+      ? t('tavernCompat.smartAdapt.stNativeSlotDesc')
+      : isPendingAnalysis
+        ? t(
+            selectedRow.enabled
+              ? 'tavernCompat.smartAdapt.pendingAnalysisEnabledDesc'
+              : 'tavernCompat.smartAdapt.pendingAnalysisDisabledDesc',
+          )
+        : (selectedAnnotation?.reason ?? '');
+  const canAdoptRecommended = Boolean(
+    selectedRow?.enabled &&
+      selectedAnnotation?.recommendedEnabled !== undefined &&
+      selectedAnnotation.recommendedEnabled !== selectedRow.enabled &&
+      !isPendingAnalysis &&
+      !isStNativeSlot,
+  );
 
   const selectedTokens =
     selectedDryRunEntry && selectedDryRunEntry.realTokens > 0
@@ -138,8 +211,10 @@ export function TavernSmartDetailCard({
           >
             {rawPreviewText || t('tavernCompat.smartAdapt.emptyContentPlaceholder')}
           </p>
-          {selectedAnnotation?.reason ? (
-            <p className="tavern-smart-detail__reason">{selectedAnnotation.reason}</p>
+          {detailReasonText ? (
+            <p className="tavern-smart-detail__reason" data-testid="tavern-smart-detail-reason">
+              {detailReasonText}
+            </p>
           ) : null}
           {selectedDryRunEntry?.mappedSourceLabel ? (
             <div className="tavern-smart-detail__meta">
@@ -191,8 +266,33 @@ export function TavernSmartDetailCard({
               </Button>
             ) : null}
           </div>
-          {selectedAnnotation?.recommendedEnabled !== undefined &&
-          selectedAnnotation.recommendedEnabled !== selectedRow.enabled ? (
+          {canEvaluateSingle ? (
+            <Button
+              appearance="secondary"
+              size="small"
+              icon={isEvaluatingSingle ? <Spinner size="tiny" /> : <FluentIcon name="sparkle" />}
+              disabled={isSandboxShowcase || isEvaluatingSingle || !decisionModelAvailable}
+              title={
+                !decisionModelAvailable
+                  ? t('tavernCompat.smartAdapt.analyzeSingleUnavailableHint')
+                  : undefined
+              }
+              onClick={() => onEvaluateSingleEntry?.(selectedRow.identifier)}
+              data-testid="tavern-sidebar-analyze-single-btn"
+            >
+              {t(
+                isEvaluatingSingle
+                  ? 'tavernCompat.smartAdapt.analyzingSingleBtn'
+                  : 'tavernCompat.smartAdapt.analyzeSingleBtn',
+              )}
+            </Button>
+          ) : null}
+          {canEvaluateSingle && decisionModelAvailable === false ? (
+            <span className="closure-muted tavern-smart-compact-text">
+              {t('tavernCompat.smartAdapt.analyzeSingleUnavailableHint')}
+            </span>
+          ) : null}
+          {canAdoptRecommended && selectedAnnotation ? (
             <Button
               appearance="secondary"
               size="small"

@@ -113,12 +113,34 @@ export function TavernPresetPromptRow({
           })
         : t('tavernCompat.smartAdapt.markerEmptyBadge')
       : null;
-  // Keep general_instruction quiet at rest; only surface meaningful classification tags.
+  const isPending = annotation?.effectiveness === 'pending_analysis';
+  const isStSystemSlot = annotation?.functionalCategory === 'st_system_slot';
+  // Quiet 3A row rules: pending_analysis shows NO colored pills; disabled entries NEVER show
+  // warning/alarm pills (only a quiet neutral badge when already evaluated by decision_model).
   const showCategoryBadge = Boolean(
-    annotation && annotation.functionalCategory !== 'general_instruction',
+    annotation &&
+      !isPending &&
+      (isStSystemSlot ||
+        (row.enabled
+          ? annotation.functionalCategory !== 'general_instruction'
+          : annotation.source === 'decision_model' &&
+            annotation.functionalCategory !== 'general_instruction')),
   );
+  const categoryColor =
+    !row.enabled || isStSystemSlot
+      ? 'subtle'
+      : getTavernFunctionalBadgeColor(annotation?.functionalCategory ?? 'general_instruction');
+  const categoryIsNeutral = categoryColor === 'subtle' || !row.enabled || isStSystemSlot;
   const showNeedsNovelize =
-    annotation?.effectiveness === 'needs_novelize' && annotation.functionalCategory !== 'rp_only';
+    row.enabled &&
+    !isPending &&
+    annotation?.effectiveness === 'needs_novelize' &&
+    annotation.functionalCategory !== 'rp_only';
+  const showPrimaryBadge = isPrunedShell || Boolean(markerMappedLabel) || showCategoryBadge;
+  const inlineSlotsUsed = (showRoleBadge ? 1 : 0) + (row.entry.injection_position === 1 ? 1 : 0);
+  const canShowPrimaryBadge = showPrimaryBadge && inlineSlotsUsed < 2;
+  const canShowNovelizeBadge =
+    showNeedsNovelize && inlineSlotsUsed + (canShowPrimaryBadge ? 1 : 0) < 2;
 
   return (
     <div
@@ -171,43 +193,46 @@ export function TavernPresetPromptRow({
               {posLabel}
             </span>
           ) : null}
-          {isPrunedShell ? (
-            <Badge
-              appearance="tint"
-              color="informative"
-              size="small"
-              className="tavern-badge-neutral tavern-row-inline-badge"
-              data-testid={`tavern-smart-badge-${row.identifier}-pruned`}
-            >
-              {t('tavernCompat.smartAdapt.prunedXmlBadge')}
-            </Badge>
-          ) : markerMappedLabel ? (
-            <Badge
-              appearance="tint"
-              color="informative"
-              size="small"
-              className={`tavern-row-inline-badge${dryRunEntry?.status === 'active' ? '' : ' tavern-badge-neutral'}`}
-              data-testid={`tavern-smart-badge-${row.identifier}-marker`}
-            >
-              {markerMappedLabel}
-            </Badge>
-          ) : showCategoryBadge && annotation ? (
-            <Badge
-              appearance="tint"
-              color={getTavernFunctionalBadgeColor(annotation.functionalCategory)}
-              size="small"
-              className={`tavern-row-inline-badge${getTavernFunctionalBadgeColor(annotation.functionalCategory) === 'subtle' ? ' tavern-badge-neutral' : ''}`}
-              data-testid={`tavern-smart-badge-${row.identifier}`}
-            >
-              {getTavernFunctionalCategoryLabel(t, annotation.functionalCategory)}
-            </Badge>
+          {canShowPrimaryBadge ? (
+            isPrunedShell ? (
+              <Badge
+                appearance="tint"
+                color="informative"
+                size="small"
+                className="tavern-badge-neutral tavern-row-inline-badge"
+                data-testid={`tavern-smart-badge-${row.identifier}-pruned`}
+              >
+                {t('tavernCompat.smartAdapt.prunedXmlBadge')}
+              </Badge>
+            ) : markerMappedLabel ? (
+              <Badge
+                appearance="tint"
+                color="informative"
+                size="small"
+                className={`tavern-row-inline-badge${dryRunEntry?.status === 'active' ? '' : ' tavern-badge-neutral'}`}
+                data-testid={`tavern-smart-badge-${row.identifier}-marker`}
+              >
+                {markerMappedLabel}
+              </Badge>
+            ) : showCategoryBadge && annotation ? (
+              <Badge
+                appearance="tint"
+                color={categoryColor}
+                size="small"
+                className={`tavern-row-inline-badge${categoryIsNeutral ? ' tavern-badge-neutral' : ''}`}
+                data-testid={`tavern-smart-badge-${row.identifier}`}
+              >
+                {getTavernFunctionalCategoryLabel(t, annotation.functionalCategory)}
+              </Badge>
+            ) : null
           ) : null}
-          {showNeedsNovelize ? (
+          {canShowNovelizeBadge ? (
             <Badge
               appearance="tint"
               color="warning"
               size="small"
               className="tavern-row-inline-badge"
+              data-testid={`tavern-smart-badge-${row.identifier}-novelize`}
             >
               {t('tavernCompat.smartAdapt.needsNovelizeBadge')}
             </Badge>

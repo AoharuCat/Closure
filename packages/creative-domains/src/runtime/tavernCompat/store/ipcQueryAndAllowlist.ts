@@ -381,6 +381,7 @@ export async function executeTavernCompileMatrix(
       projectPath: req.projectPath,
       force: req.forceRecompile,
       preferHeuristicOnly: req.preferHeuristicOnly,
+      targetPromptId: req.targetPromptId,
     });
     const matrix = overlayMatrixUserOverrides(output.matrix, binding.matrixUserOverrides);
     return {

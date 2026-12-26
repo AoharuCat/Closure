@@ -14,6 +14,7 @@ import type {
   TavernDiagnosticEntry,
   TavernDomainAllowlistEntry,
   TavernProjectBinding,
+  TavernPromptSmartAnnotation,
   TavernRoleRoutingMatrix,
   TavernSaveBindingResult,
 } from '@closure/shared-contracts';
@@ -35,6 +36,11 @@ import { deriveTavernProjectIdFromPath, matchesTavernEventProjectId } from './ta
 import { TAVERN_DIAGNOSTIC_RING_LIMIT } from '../../features/tavern-compat/tavernCompatConstants';
 import {
   applyTavernPushEvent,
+  clearTavernLiveAnnotations,
+  clearTavernPresetProgress,
+  EMPTY_TAVERN_PROJECT_SCOPED_STATE,
+  isTavernCompileCancelled,
+  runTavernSingleEntryEvaluation,
   type TavernAllowlistPrompt,
   type TavernCompileProgress,
 } from './tavernCompatPushEvent';
@@ -66,6 +72,8 @@ export interface TavernCompatState {
   activeMatrix: TavernRoleRoutingMatrix | null;
   viewedPresetId: string | null;
   matrixLoading: boolean;
+  evaluatingPromptIds: Record<string, boolean>;
+  liveAnnotationsByPresetId: Record<string, Record<string, TavernPromptSmartAnnotation>>;
   compileProgress: TavernCompileProgress | null;
   compileProgressByPresetId: Record<string, TavernCompileProgress>;
   smartCompileRevision: number;
@@ -94,6 +102,11 @@ export interface TavernCompatState {
   compileRoutingMatrix: (
     req: TavernCompileMatrixRequest,
   ) => Promise<TavernCompileMatrixStoreResult>;
+  evaluateSingleEntry: (
+    presetId: string,
+    promptId: string,
+    projectPath?: string,
+  ) => Promise<boolean>;
   setViewedPresetId: (presetId: string | null) => void;
   loadScriptButtons: (projectPath: string) => Promise<TavernActiveScriptButtons[]>;
   loadDiagnostics: (
@@ -113,26 +126,6 @@ export interface TavernCompatState {
   applyPushEvent: (event: TavernCompatPushEvent) => void;
   resetProjectScopedState: () => void;
 }
-
-const EMPTY_PROJECT_SCOPED_STATE = {
-  boundProjectPath: null as string | null,
-  projectBinding: null as TavernProjectBinding | null,
-  hasProjectOverride: false,
-  editingScope: 'global' as 'global' | 'project',
-  bindingLoading: false,
-  activeMatrix: null as TavernRoleRoutingMatrix | null,
-  viewedPresetId: null as string | null,
-  matrixLoading: false,
-  compileProgress: null as TavernCompileProgress | null,
-  compileProgressByPresetId: {} as Record<string, TavernCompileProgress>,
-  smartCompileRevision: 0,
-  activeScriptButtons: [] as TavernActiveScriptButtons[],
-  pendingAllowlistQueue: [] as TavernAllowlistPrompt[],
-  allowlistEntries: [] as TavernDomainAllowlistEntry[],
-  diagnostics: [] as TavernDiagnosticEntry[],
-  faultByScriptId: {} as Record<string, string>,
-  openSandboxPanelScriptId: null as string | null,
-};
 
 let globalOverviewSeq = 0;
 let scopeTouchedForEpoch = -1;
@@ -171,7 +164,7 @@ export const useTavernCompatStore = create<TavernCompatState>((set, get) => ({
   regexSets: [],
   globalBinding: null,
   lastError: null,
-  ...EMPTY_PROJECT_SCOPED_STATE,
+  ...EMPTY_TAVERN_PROJECT_SCOPED_STATE,
 
   loadOverview: async (projectPath, scope) => {
     const reqSeq = ++globalOverviewSeq;
@@ -353,7 +346,11 @@ export const useTavernCompatStore = create<TavernCompatState>((set, get) => ({
     try {
       const matrix = await tavernQueryRoutingMatrix(projectPath, presetId);
       if (!isScopeValid(token, openEpoch, projectPath)) return null;
-      set({ activeMatrix: matrix, matrixLoading: false });
+      set((prev) => ({
+        activeMatrix: matrix,
+        matrixLoading: false,
+        ...(matrix ? clearTavernLiveAnnotations(prev.liveAnnotationsByPresetId, presetId) : {}),
+      }));
       return matrix;
     } catch {
       if (token.isCurrent() && useAppStore.getState().projectOpenEpoch === openEpoch)
@@ -375,33 +372,27 @@ export const useTavernCompatStore = create<TavernCompatState>((set, get) => ({
     if (!isScopeValid(token, openEpoch, req.projectPath)) {
       return { ok: false, code: 'COMPILE_FAILED', error: 'stale', stale: true };
     }
-    const clearProgress = (prev: TavernCompatState) => {
-      const nextByPreset = { ...prev.compileProgressByPresetId };
-      delete nextByPreset[req.presetId];
-      return {
-        compileProgressByPresetId: nextByPreset,
-        compileProgress: prev.viewedPresetId ? (nextByPreset[prev.viewedPresetId] ?? null) : null,
-      };
-    };
+    const clear = (prev: TavernCompatState) =>
+      clearTavernPresetProgress(prev.compileProgressByPresetId, prev.viewedPresetId, req.presetId);
     if (result.ok) {
       set((prev) => ({
         activeMatrix: result.matrix,
         matrixLoading: false,
-        ...clearProgress(prev),
+        ...clear(prev),
+        ...clearTavernLiveAnnotations(prev.liveAnnotationsByPresetId, req.presetId),
       }));
       return result;
     }
-    const isCancelled =
-      Boolean((result as { cancelled?: boolean }).cancelled) ||
-      result.error === 'tavern-matrix-compile-aborted';
-    if (isCancelled) {
-      set((prev) => ({ matrixLoading: false, ...clearProgress(prev) }));
+    if (isTavernCompileCancelled(result as { cancelled?: boolean; error?: string })) {
+      set((prev) => ({ matrixLoading: false, ...clear(prev) }));
       return { ok: false, code: 'COMPILE_FAILED', error: result.error, cancelled: true };
     }
-    set((prev) => ({ matrixLoading: false, lastError: result.error, ...clearProgress(prev) }));
+    set((prev) => ({ matrixLoading: false, lastError: result.error, ...clear(prev) }));
     return result;
   },
 
+  evaluateSingleEntry: (presetId, promptId, projectPath) =>
+    runTavernSingleEntryEvaluation(presetId, promptId, projectPath, get, set),
   setViewedPresetId: (presetId) =>
     set((prev) => ({
       viewedPresetId: presetId,
@@ -460,7 +451,7 @@ export const useTavernCompatStore = create<TavernCompatState>((set, get) => ({
   resetProjectScopedState: () => {
     inFlightBinding = null;
     scopeTouchedForEpoch = -1;
-    set({ ...EMPTY_PROJECT_SCOPED_STATE });
+    set({ ...EMPTY_TAVERN_PROJECT_SCOPED_STATE });
   },
 }));
 const projectGuard = createProjectEpochGuard({
@@ -484,6 +475,6 @@ export function __resetTavernCompatStoreForTest(): void {
     regexSets: [],
     globalBinding: null,
     lastError: null,
-    ...EMPTY_PROJECT_SCOPED_STATE,
+    ...EMPTY_TAVERN_PROJECT_SCOPED_STATE,
   });
 }

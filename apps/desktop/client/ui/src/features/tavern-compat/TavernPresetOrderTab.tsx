@@ -80,6 +80,7 @@ export function TavernPresetOrderTab({
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
   const activeMatrix = useTavernCompatStore((s) => s.activeMatrix);
   const matrixLoading = useTavernCompatStore((s) => s.matrixLoading);
+  const evaluatingPromptIds = useTavernCompatStore((s) => s.evaluatingPromptIds);
   const decisionModelAvailable = useTavernCompatStore((s) => s.decisionModelAvailable);
   const compileProgress = useTavernCompatStore((s) =>
     activePresetId ? (s.compileProgressByPresetId[activePresetId] ?? null) : null,
@@ -249,6 +250,7 @@ export function TavernPresetOrderTab({
     visibleRows,
     dragDisabled: hasSearchQuery || isSandboxShowcase || saving,
     editingEntry,
+    annotationById: smart.annotationById,
     setPreset,
     setSaving,
     setGroupIdx,
@@ -426,6 +428,7 @@ export function TavernPresetOrderTab({
           matrixLoading={matrixLoading}
           annotationById={smart.annotationById}
           decisionModelAvailable={decisionModelAvailable}
+          evaluatingPromptIds={evaluatingPromptIds}
           compileProgress={compileProgress}
           isSandboxShowcase={isSandboxShowcase}
           saving={saving}
@@ -437,7 +440,7 @@ export function TavernPresetOrderTab({
           selectedDryRunEntry={
             selectedRow ? smart.dryRunById.get(selectedRow.identifier) : undefined
           }
-          activeFilterMode={filterMode}
+          activeFilterMode={subView === 'params' ? undefined : filterMode}
           onSelectFilterMode={handleSelectFilterFromKpi}
           onRunSmartCompile={actions.handleRunSmartCompile}
           onCancelSmartCompile={actions.handleCancelSmartCompile}
@@ -446,6 +449,7 @@ export function TavernPresetOrderTab({
           onOpenNovelizer={(id) => setNovelizerPromptId(id)}
           onEditEntry={handleEditEntry}
           onToggleSingleEnabled={actions.handleToggleEnabled}
+          onEvaluateSingleEntry={actions.handleEvaluateSingleEntry}
           onJumpToLocalModel={onJumpToLocalModel}
         />
       </div>

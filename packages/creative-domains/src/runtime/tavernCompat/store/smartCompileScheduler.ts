@@ -1,29 +1,25 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  TavernCompatPushEvent,
-  TavernMatrixProgressEvent,
-  TavernRoleRoutingMatrix,
-} from '@closure/shared-contracts';
+import type { TavernCompatPushEvent, TavernRoleRoutingMatrix } from '@closure/shared-contracts';
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
-  attachSmartAnnotationsToMatrix,
   compileRoleRoutingMatrix,
-  compileSmartAnnotationsWithDecisionModel,
-  computeMatrixCacheKey,
   countMatrixCompileWorkItems,
-  countSmartAnnotationTargets,
   type TavernDecisionRunner,
 } from '../compiler';
 import type { TavernAssetStore } from './assetStore';
 import type { TavernDiagnosticRingBuffer } from './diagnosticRingBuffer';
-import { errMsg, readWritingRulesDigest, safeCall } from './runtimeSupport';
+import { errMsg, type readWritingRulesDigest, safeCall } from './runtimeSupport';
 import {
-  buildSmartCompileCooldownKey,
+  createMonotonicProgressEmitter,
+  createPerPresetFifoQueue,
+  createSmartCompileCooldownTracker,
+  executeSingleEntryCompileAndPersist,
   isSmartCompileCacheUpToDate,
   makeMatrixProgressEvent,
+  pushSmartCompileDiagnostic,
+  resolveSmartCompileCacheInput,
   shouldPreserveSuperiorDiskCache,
 } from './smartCompileHelpers';
-import { deriveSafeTavernProjectId } from './storageGuards';
 
 export const DEFAULT_SMART_COMPILE_FAILURE_COOLDOWN_MS = 5 * 60 * 1000;
 
@@ -32,6 +28,7 @@ export interface SmartCompileScheduleRequest {
   readonly projectPath?: string;
   readonly force?: boolean;
   readonly preferHeuristicOnly?: boolean;
+  readonly targetPromptId?: string;
 }
 
 export interface SmartCompileScheduleResult {
@@ -71,6 +68,12 @@ interface ActiveJob {
   readonly promise: Promise<SmartCompileRunResult>;
 }
 
+interface ActiveSingleEntry {
+  readonly presetId: string;
+  readonly presetSha256: string;
+  readonly controller: AbortController;
+}
+
 export interface TavernSmartCompileScheduler {
   schedule(req: SmartCompileScheduleRequest): SmartCompileScheduleResult;
   compileAndWait(req: SmartCompileScheduleRequest): Promise<SmartCompileRunResult>;
@@ -82,42 +85,21 @@ export interface TavernSmartCompileScheduler {
 }
 
 /**
- * Single-source single-flight compile scheduler deduplicated by `presetSha256`.
- * Unifies background smart-upgrades and manual `compile-matrix` runs so every path always
- * produces full `cells + smartAnnotations + smartAdaptSchemaVersion: 2`, emits strictly
- * monotonic `matrix_progress` events (`runId`, `phase`), preserves superior caches on total
- * decision-model failure, and applies bounded cooldown for repeated automatic failures.
+ * Single-source single-flight compile scheduler deduplicated by `presetSha256`:
+ * unified single-pass Layer 3 compilation, per-entry incremental disk persistence,
+ * and bidirectional serialization with on-demand `targetPromptId` single-entry evals.
  */
 export function createTavernSmartCompileScheduler(
   deps: TavernSmartCompileSchedulerDeps,
 ): TavernSmartCompileScheduler {
   const { store, diagnostics, closurePromptVersion, pushEvent } = deps;
-  const cooldownMs = deps.cooldownMs ?? DEFAULT_SMART_COMPILE_FAILURE_COOLDOWN_MS;
-  const now = deps.now ?? Date.now;
+  const cooldown = createSmartCompileCooldownTracker(
+    deps.cooldownMs ?? DEFAULT_SMART_COMPILE_FAILURE_COOLDOWN_MS,
+    deps.now ?? Date.now,
+  );
   const activeBySha = new Map<string, ActiveJob>();
-  const failedCooldownUntil = new Map<string, number>();
-
-  const clearCooldownForSha = (presetSha256?: string): void => {
-    if (!presetSha256) {
-      failedCooldownUntil.clear();
-      return;
-    }
-    const prefix = `${presetSha256}::`;
-    for (const key of [...failedCooldownUntil.keys()]) {
-      if (key.startsWith(prefix)) failedCooldownUntil.delete(key);
-    }
-  };
-
-  const isInCooldown = (presetSha256: string, runner: TavernDecisionRunner): boolean => {
-    const key = buildSmartCompileCooldownKey(presetSha256, runner);
-    const until = failedCooldownUntil.get(key);
-    if (until === undefined) return false;
-    if (now() >= until) {
-      failedCooldownUntil.delete(key);
-      return false;
-    }
-    return true;
-  };
+  const presetOpQueue = createPerPresetFifoQueue();
+  const activeSingleEntries = new Set<ActiveSingleEntry>();
 
   const cancelJob = (job: ActiveJob): void => {
     if (!job.controller.signal.aborted) {
@@ -125,7 +107,7 @@ export function createTavernSmartCompileScheduler(
       pushEvent(
         makeMatrixProgressEvent({
           runId: job.runId,
-          phase: 'matrix',
+          phase: 'unified',
           presetId: job.presetId,
           presetSha256: job.presetSha256,
           status: 'cancelled',
@@ -135,9 +117,8 @@ export function createTavernSmartCompileScheduler(
         }),
       );
     }
-    if (activeBySha.get(job.presetSha256)?.runId === job.runId) {
+    if (activeBySha.get(job.presetSha256)?.runId === job.runId)
       activeBySha.delete(job.presetSha256);
-    }
   };
 
   const cancelForPreset = (presetId: string, onlyDifferentSha?: string): void => {
@@ -145,6 +126,40 @@ export function createTavernSmartCompileScheduler(
       if (job.presetId !== presetId) continue;
       if (onlyDifferentSha && job.presetSha256 === onlyDifferentSha) continue;
       cancelJob(job);
+    }
+  };
+
+  const runSingleEntrySerialized = async (params: {
+    readonly req: SmartCompileScheduleRequest;
+    readonly preset: NonNullable<ReturnType<TavernAssetStore['getPreset']>>;
+    readonly targetPromptId: string;
+    readonly decisionRunner: TavernDecisionRunner | undefined;
+    readonly preferHeuristicOnly: boolean;
+  }): Promise<SmartCompileRunResult> => {
+    const { req, preset, targetPromptId, decisionRunner, preferHeuristicOnly } = params;
+    const controller = new AbortController();
+    const handle: ActiveSingleEntry = {
+      presetId: preset.id,
+      presetSha256: preset.sha256,
+      controller,
+    };
+    activeSingleEntries.add(handle);
+    try {
+      return await presetOpQueue.enqueue(preset.id, () =>
+        executeSingleEntryCompileAndPersist({
+          store,
+          closurePromptVersion,
+          pushEvent,
+          preset,
+          projectPath: req.projectPath,
+          targetPromptId,
+          decisionRunner,
+          preferHeuristicOnly,
+          signal: controller.signal,
+        }),
+      );
+    } finally {
+      activeSingleEntries.delete(handle);
     }
   };
 
@@ -161,7 +176,7 @@ export function createTavernSmartCompileScheduler(
     const runId = randomUUID();
     const controller = new AbortController();
     const useDecisionModel = Boolean(decisionRunner) && !preferHeuristicOnly;
-    const matrixWorkCount = useDecisionModel
+    const workCount = useDecisionModel
       ? countMatrixCompileWorkItems({
           preset,
           writingRulesSha256: rules.sha256,
@@ -172,42 +187,52 @@ export function createTavernSmartCompileScheduler(
           useDecisionModel: true,
         })
       : 0;
-    const annotTargetCount = useDecisionModel ? countSmartAnnotationTargets(preset) : 0;
-    const totalEntries = useDecisionModel ? Math.max(1, matrixWorkCount + annotTargetCount) : 1;
+    const totalEntries = useDecisionModel ? Math.max(1, workCount) : 1;
+    const progress = createMonotonicProgressEmitter({
+      runId,
+      presetId: preset.id,
+      presetSha256: preset.sha256,
+      totalEntries,
+      pushEvent,
+    });
+    const emit = progress.emit;
 
-    let lastCompleted = 0;
-    let activePhase: 'matrix' | 'annotations' = 'matrix';
-    const emit = (
-      phase: 'matrix' | 'annotations',
-      status: TavernMatrixProgressEvent['status'],
-      completed: number,
-      backend: TavernMatrixProgressEvent['backend'],
-      error?: string,
-    ): void => {
-      activePhase = phase;
-      const nextCompleted =
-        status === 'completed'
-          ? totalEntries
-          : Math.max(lastCompleted, Math.min(totalEntries, completed));
-      lastCompleted = nextCompleted;
-      pushEvent(
-        makeMatrixProgressEvent({
-          runId,
-          phase,
-          presetId: preset.id,
-          presetSha256: preset.sha256,
-          status,
-          completedEntries: nextCompleted,
-          totalEntries,
-          backend,
-          ...(error ? { error } : {}),
-        }),
-      );
-    };
-
-    const promise = (async (): Promise<SmartCompileRunResult> => {
+    const promise = presetOpQueue.enqueue(preset.id, async (): Promise<SmartCompileRunResult> => {
       try {
-        emit('matrix', 'running', 0, useDecisionModel ? 'decision_model' : 'heuristic_fallback');
+        if (controller.signal.aborted) {
+          throw Object.assign(new Error('tavern-smart-compile-aborted'), { name: 'AbortError' });
+        }
+
+        const latestBeforeStart =
+          store.getRoutingMatrix(cacheKey) ?? store.findLatestRoutingMatrixForPreset(preset.id);
+        if (
+          !req.force &&
+          isSmartCompileCacheUpToDate(
+            latestBeforeStart,
+            preset.sha256,
+            cacheKey,
+            useDecisionModel,
+            {
+              preset,
+              writingRulesSha256: rules.sha256,
+              closurePromptVersion,
+            },
+          )
+        ) {
+          return {
+            matrix: latestBeforeStart,
+            cached: true,
+            recompiledCount: 0,
+            preservedPreviousCache: false,
+          };
+        }
+        const effectiveExisting = latestBeforeStart ?? existing;
+        const existingSameShaAtStart =
+          effectiveExisting && effectiveExisting.presetSha256 === preset.sha256
+            ? effectiveExisting
+            : null;
+
+        emit('running', 0, useDecisionModel ? 'decision_model' : 'heuristic_fallback');
 
         const matrixOut = await compileRoleRoutingMatrix({
           preset,
@@ -217,72 +242,45 @@ export function createTavernSmartCompileScheduler(
           rubricVersion: MATRIX_COMPILER_RUBRIC_VERSION,
           decisionRunner: useDecisionModel ? decisionRunner : undefined,
           preferHeuristicOnly: !useDecisionModel,
-          previousMatrix: existing,
+          previousMatrix: effectiveExisting,
           forceRecompile: req.force,
           matrixUserOverrides: [],
           signal: controller.signal,
-          onProgress: (p) => {
-            if (controller.signal.aborted || !useDecisionModel) return;
-            emit('matrix', 'running', Math.min(p.completed, matrixWorkCount), p.backend);
+          onEntryCompleted: (info) => {
+            if (controller.signal.aborted) return;
+            const protectDisk = shouldPreserveSuperiorDiskCache({
+              existingSameSha: existingSameShaAtStart,
+              finalBackend: info.workingBaseMatrix.compilerBackend,
+              decisionTotalFailure:
+                useDecisionModel && (info.workingBaseMatrix.decisionEntryCount ?? 0) === 0,
+            });
+            if (!protectDisk) {
+              store.writeRoutingMatrixCache(info.workingBaseMatrix, { expectedCacheKey: cacheKey });
+            }
+            if (useDecisionModel) {
+              emit(
+                'running',
+                info.completed,
+                info.usedDecisionModel ? 'decision_model' : 'heuristic_fallback',
+                {
+                  updatedEntryId: info.entryId,
+                  updatedAnnotation: info.annotation,
+                },
+              );
+            }
           },
         });
         if (controller.signal.aborted) {
           throw Object.assign(new Error('tavern-smart-compile-aborted'), { name: 'AbortError' });
         }
 
-        const matrixBaseCompleted = useDecisionModel ? Math.max(lastCompleted, matrixWorkCount) : 0;
-        const annotOut = await compileSmartAnnotationsWithDecisionModel({
-          preset,
-          decisionRunner: useDecisionModel ? decisionRunner : undefined,
-          signal: controller.signal,
-          onTargetProgress: (info) => {
-            if (controller.signal.aborted || !useDecisionModel) return;
-            emit(
-              'annotations',
-              'running',
-              matrixBaseCompleted + info.completedTargets,
-              info.usedDecisionModel ? 'decision_model' : 'heuristic_fallback',
-            );
-          },
-        });
-        if (controller.signal.aborted || annotOut.aborted) {
-          throw Object.assign(new Error('tavern-smart-compile-aborted'), { name: 'AbortError' });
-        }
-
-        const totalDecisionCount = matrixOut.decisionEntryCount + annotOut.decisionCount;
-        const totalFallbackCount =
-          (useDecisionModel
-            ? matrixOut.fallbackBlockCount
-            : matrixOut.prescreenSummary.classified) + annotOut.failedCount;
-        const lastCompileErrorCode = matrixOut.lastCompileErrorCode ?? annotOut.lastErrorCode;
-        const nothingNeededDecision =
-          useDecisionModel &&
-          matrixWorkCount === 0 &&
-          annotTargetCount === 0 &&
-          totalFallbackCount === 0;
-        const finalBackend: 'decision_model' | 'heuristic_fallback' =
-          totalDecisionCount > 0 || nothingNeededDecision ? 'decision_model' : 'heuristic_fallback';
-        const compileStatus: 'decision_full' | 'decision_partial' | 'heuristic_only' =
-          finalBackend === 'heuristic_fallback'
-            ? 'heuristic_only'
-            : totalFallbackCount > 0
-              ? 'decision_partial'
-              : 'decision_full';
-
-        const upgraded: TavernRoleRoutingMatrix = {
-          ...attachSmartAnnotationsToMatrix(matrixOut.baseMatrix, annotOut.annotations),
-          compilerBackend: finalBackend,
-          ...(finalBackend === 'decision_model'
-            ? {
-                decisionBackendName:
-                  decisionRunner?.backend ?? matrixOut.baseMatrix.decisionBackendName,
-              }
-            : { decisionBackendName: undefined }),
-          decisionEntryCount: totalDecisionCount,
-          fallbackEntryCount: totalFallbackCount,
-          compileStatus,
-          ...(lastCompileErrorCode ? { lastCompileErrorCode } : {}),
-        };
+        const totalDecisionCount = matrixOut.decisionEntryCount;
+        const totalFallbackCount = useDecisionModel
+          ? matrixOut.fallbackBlockCount
+          : matrixOut.prescreenSummary.classified;
+        const lastCompileErrorCode = matrixOut.lastCompileErrorCode;
+        const finalBackend = matrixOut.baseMatrix.compilerBackend;
+        const compileStatus = matrixOut.baseMatrix.compileStatus ?? 'heuristic_only';
 
         const latestOnDisk =
           store.getRoutingMatrix(cacheKey) ?? store.findLatestRoutingMatrixForPreset(preset.id);
@@ -296,39 +294,32 @@ export function createTavernSmartCompileScheduler(
           decisionTotalFailure,
         });
 
-        if (decisionTotalFailure && decisionRunner && cooldownMs > 0) {
-          failedCooldownUntil.set(
-            buildSmartCompileCooldownKey(preset.sha256, decisionRunner),
-            now() + cooldownMs,
-          );
+        if (decisionTotalFailure && decisionRunner) {
+          cooldown.recordFailure(preset.sha256, decisionRunner);
         } else if (totalDecisionCount > 0) {
-          clearCooldownForSha(preset.sha256);
+          cooldown.clear(preset.sha256);
         }
 
         const persisted = preservedPreviousCache
           ? existingSameSha!
-          : store.saveRoutingMatrix(upgraded);
+          : store.writeRoutingMatrixCache(matrixOut.baseMatrix, { expectedCacheKey: cacheKey });
 
-        const diagEntry = diagnostics.push({
-          id: `diag_${randomUUID()}`,
-          timestamp: new Date().toISOString(),
-          ...(req.projectPath ? { projectId: deriveSafeTavernProjectId(req.projectPath) } : {}),
-          level: decisionTotalFailure ? 'warn' : 'info',
-          stage: 'matrix_compile',
-          message: decisionTotalFailure
-            ? `Smart compile fell back to heuristics (0 decision entries, error=${lastCompileErrorCode ?? 'unknown'}, preservedCache=${String(preservedPreviousCache)})`
-            : `Smart compile completed (${persisted.compilerBackend}, status=${compileStatus}, decisionEntries=${totalDecisionCount}, fallbackEntries=${totalFallbackCount})`,
-          l1ActivePromptCount: matrixOut.prescreenSummary.classified,
-          relaxedAuditDimensions: persisted.relaxedAuditDimensions,
+        pushSmartCompileDiagnostic({
+          diagnostics,
+          pushEvent,
+          projectPath: req.projectPath,
+          decisionTotalFailure,
+          lastCompileErrorCode,
+          preservedPreviousCache,
+          persisted,
+          compileStatus,
+          totalDecisionCount,
+          totalFallbackCount,
+          activePromptCount: matrixOut.prescreenSummary.classified,
         });
-        pushEvent({ type: 'diagnostic', entry: diagEntry });
-        emit(
-          'annotations',
-          'completed',
-          totalEntries,
-          persisted.compilerBackend,
-          decisionTotalFailure ? lastCompileErrorCode : undefined,
-        );
+        emit('completed', totalEntries, persisted.compilerBackend, {
+          ...(decisionTotalFailure && lastCompileErrorCode ? { error: lastCompileErrorCode } : {}),
+        });
         return {
           matrix: persisted,
           cached: false,
@@ -336,15 +327,14 @@ export function createTavernSmartCompileScheduler(
           preservedPreviousCache,
         };
       } catch (err) {
-        if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError'))
           throw err;
-        }
-        emit(activePhase, 'failed', lastCompleted, 'heuristic_fallback', errMsg(err));
+        emit('failed', progress.getLastCompleted(), 'heuristic_fallback', { error: errMsg(err) });
         throw err;
       } finally {
         if (activeBySha.get(preset.sha256)?.runId === runId) activeBySha.delete(preset.sha256);
       }
-    })();
+    });
 
     void promise.catch(() => undefined);
     const job: ActiveJob = {
@@ -365,38 +355,37 @@ export function createTavernSmartCompileScheduler(
       const decisionRunner = preferHeuristicOnly
         ? undefined
         : (safeCall(() => deps.getDecisionRunner?.()) ?? undefined);
-      if (!preferHeuristicOnly && !decisionRunner) {
+      if (!preferHeuristicOnly && !decisionRunner)
         return { started: false, reason: 'no_decision_model' };
-      }
       const preset = safeCall(() => store.getPreset(req.presetId));
       if (!preset) return { started: false, reason: 'preset_not_found' };
 
       if (req.force) {
-        clearCooldownForSha(preset.sha256);
+        cooldown.clear(preset.sha256);
         cancelForPreset(preset.id);
       } else {
         if (activeBySha.has(preset.sha256)) return { started: false, reason: 'already_running' };
-        if (decisionRunner && isInCooldown(preset.sha256, decisionRunner)) {
+        if (decisionRunner && cooldown.isActive(preset.sha256, decisionRunner))
           return { started: false, reason: 'cooldown' };
-        }
       }
 
-      const rules = readWritingRulesDigest(req.projectPath);
-      const cacheKey = computeMatrixCacheKey({
-        presetSha256: preset.sha256,
-        writingRulesSha256: rules.sha256,
+      const { rules, cacheKey } = resolveSmartCompileCacheInput({
+        preset,
+        projectPath: req.projectPath,
         closurePromptVersion,
-        rubricVersion: MATRIX_COMPILER_RUBRIC_VERSION,
       });
       const exact = store.getRoutingMatrix(cacheKey);
       if (
         !req.force &&
-        isSmartCompileCacheUpToDate(exact, preset.sha256, cacheKey, !preferHeuristicOnly)
+        isSmartCompileCacheUpToDate(exact, preset.sha256, cacheKey, !preferHeuristicOnly, {
+          preset,
+          writingRulesSha256: rules.sha256,
+          closurePromptVersion,
+        })
       ) {
         return { started: false, reason: 'up_to_date' };
       }
       const existing = exact ?? store.findLatestRoutingMatrixForPreset(preset.id);
-
       cancelForPreset(preset.id, preset.sha256);
       launchJob({ req, preset, decisionRunner, preferHeuristicOnly, existing, cacheKey, rules });
       return { started: true, reason: 'started' };
@@ -411,34 +400,44 @@ export function createTavernSmartCompileScheduler(
         : (safeCall(() => deps.getDecisionRunner?.()) ?? undefined);
       const useDecisionModel = Boolean(decisionRunner) && !preferHeuristicOnly;
 
+      if (req.targetPromptId) {
+        return await runSingleEntrySerialized({
+          req,
+          preset,
+          targetPromptId: req.targetPromptId,
+          decisionRunner,
+          preferHeuristicOnly: !useDecisionModel,
+        });
+      }
+
       if (req.force) {
-        clearCooldownForSha(preset.sha256);
+        cooldown.clear(preset.sha256);
         cancelForPreset(preset.id);
       } else {
         const running = activeBySha.get(preset.sha256);
-        if (running && (!running.preferHeuristicOnly || preferHeuristicOnly)) {
+        if (running && (!running.preferHeuristicOnly || preferHeuristicOnly))
           return await running.promise;
-        }
       }
 
-      const rules = readWritingRulesDigest(req.projectPath);
-      const cacheKey = computeMatrixCacheKey({
-        presetSha256: preset.sha256,
-        writingRulesSha256: rules.sha256,
+      const { rules, cacheKey } = resolveSmartCompileCacheInput({
+        preset,
+        projectPath: req.projectPath,
         closurePromptVersion,
-        rubricVersion: MATRIX_COMPILER_RUBRIC_VERSION,
       });
       const exact = store.getRoutingMatrix(cacheKey);
       if (
         !req.force &&
-        isSmartCompileCacheUpToDate(exact, preset.sha256, cacheKey, useDecisionModel)
+        isSmartCompileCacheUpToDate(exact, preset.sha256, cacheKey, useDecisionModel, {
+          preset,
+          writingRulesSha256: rules.sha256,
+          closurePromptVersion,
+        })
       ) {
         return { matrix: exact, cached: true, recompiledCount: 0, preservedPreviousCache: false };
       }
       const existing = exact ?? store.findLatestRoutingMatrixForPreset(preset.id);
-
       cancelForPreset(preset.id);
-      const job = launchJob({
+      return await launchJob({
         req,
         preset,
         decisionRunner,
@@ -446,8 +445,7 @@ export function createTavernSmartCompileScheduler(
         existing,
         cacheKey,
         rules,
-      });
-      return await job.promise;
+      }).promise;
     },
 
     cancel(target) {
@@ -460,17 +458,32 @@ export function createTavernSmartCompileScheduler(
           count += 1;
         }
       }
+      for (const single of [...activeSingleEntries]) {
+        const matchSha = !target?.presetSha256 || single.presetSha256 === target.presetSha256;
+        const matchId = !target?.presetId || single.presetId === target.presetId;
+        if (matchSha && matchId && !single.controller.signal.aborted) {
+          single.controller.abort();
+          count += 1;
+        }
+      }
       return count;
     },
 
     isRunning: (presetSha256) => activeBySha.has(presetSha256),
-    clearCooldown: clearCooldownForSha,
+    clearCooldown: cooldown.clear,
     async waitForIdle() {
-      const pending = [...activeBySha.values()].map((j) => j.promise);
-      if (pending.length > 0) await Promise.allSettled(pending);
+      while (activeBySha.size > 0 || presetOpQueue.size() > 0) {
+        await Promise.allSettled([
+          ...[...activeBySha.values()].map((j) => j.promise),
+          ...presetOpQueue.values(),
+        ]);
+      }
     },
     disposeAll() {
       for (const job of [...activeBySha.values()]) cancelJob(job);
+      for (const single of [...activeSingleEntries]) {
+        if (!single.controller.signal.aborted) single.controller.abort();
+      }
     },
   };
 }

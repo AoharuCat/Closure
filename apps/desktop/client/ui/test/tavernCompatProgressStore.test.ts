@@ -260,4 +260,109 @@ describe('tavernCompatStore progress isolation, stale guards & cancel semantics'
     expect(useTavernCompatStore.getState().lastError).toBeNull();
     expect(useTavernCompatStore.getState().compileProgressByPresetId[presetA]).toBeUndefined();
   });
+
+  it('merges live matrix_progress updatedEntryId/updatedAnnotation immediately and supports evaluateSingleEntry', async () => {
+    const baseMatrix = makeHeuristicMatrix();
+    useTavernCompatStore.setState({
+      moduleUnlocked: true,
+      viewedPresetId: PRESET_ID,
+      activeMatrix: baseMatrix,
+      boundProjectPath: PROJECT_PATH,
+      projectBinding: { ...createDefaultTavernBinding(), activePresetId: PRESET_ID },
+    });
+
+    const store = useTavernCompatStore.getState();
+    store.applyPushEvent({
+      type: 'matrix_progress',
+      kind: 'matrix_progress',
+      runId: 'run-unified-1',
+      phase: 'unified',
+      presetId: PRESET_ID,
+      presetSha256: SHA,
+      status: 'running',
+      completedEntries: 1,
+      totalEntries: 4,
+      backend: 'decision_model',
+      updatedEntryId: 'jb_main',
+      updatedAnnotation: {
+        identifier: 'jb_main',
+        functionalCategory: 'prose_style',
+        effectiveness: 'effective',
+        reason: '语义判定完成。',
+        source: 'decision_model',
+      },
+    } as never);
+    expect(
+      useTavernCompatStore.getState().activeMatrix?.smartAnnotations?.jb_main?.functionalCategory,
+    ).toBe('prose_style');
+
+    // Also buffer live annotations when activeMatrix is still null (brand-new preset first compile).
+    useTavernCompatStore.setState({ activeMatrix: null, liveAnnotationsByPresetId: {} });
+    store.applyPushEvent({
+      type: 'matrix_progress',
+      kind: 'matrix_progress',
+      runId: 'run-new-preset',
+      phase: 'unified',
+      presetId: PRESET_ID,
+      presetSha256: SHA,
+      status: 'running',
+      completedEntries: 1,
+      totalEntries: 2,
+      backend: 'decision_model',
+      updatedEntryId: 'first_item',
+      updatedAnnotation: {
+        identifier: 'first_item',
+        functionalCategory: 'craft_plot',
+        effectiveness: 'effective',
+        reason: '首条流式结果。',
+        source: 'decision_model',
+      },
+    } as never);
+    expect(
+      useTavernCompatStore.getState().liveAnnotationsByPresetId[PRESET_ID]?.first_item
+        ?.functionalCategory,
+    ).toBe('craft_plot');
+    useTavernCompatStore.setState({ activeMatrix: baseMatrix });
+
+    const updatedMatrix: TavernRoleRoutingMatrix = {
+      ...baseMatrix,
+      smartAnnotations: {
+        ...baseMatrix.smartAnnotations,
+        anti_positivity: {
+          identifier: 'anti_positivity',
+          functionalCategory: 'craft_plot',
+          effectiveness: 'effective',
+          reason: '单条语义分析完成。',
+          source: 'decision_model',
+        },
+      },
+    };
+    let resolveCall!: (val: unknown) => void;
+    const compileMock = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveCall = resolve;
+        }),
+    );
+    vi.stubGlobal('window', {
+      closureDesktop: { settings: { tavernCompileMatrix: compileMock } },
+    });
+
+    const pending = useTavernCompatStore
+      .getState()
+      .evaluateSingleEntry(PRESET_ID, 'anti_positivity', PROJECT_PATH);
+    expect(useTavernCompatStore.getState().evaluatingPromptIds.anti_positivity).toBe(true);
+    expect(compileMock).toHaveBeenCalledWith({
+      presetId: PRESET_ID,
+      targetPromptId: 'anti_positivity',
+      projectPath: PROJECT_PATH,
+    });
+    resolveCall({ ok: true, matrix: updatedMatrix, cached: false, recompiledCount: 1 });
+    const ok = await pending;
+    expect(ok).toBe(true);
+    expect(useTavernCompatStore.getState().evaluatingPromptIds.anti_positivity).toBeUndefined();
+    expect(
+      useTavernCompatStore.getState().activeMatrix?.smartAnnotations?.anti_positivity?.source,
+    ).toBe('decision_model');
+  });
 });

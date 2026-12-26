@@ -202,7 +202,7 @@ async function resolveAvailableLoopbackPort(preferredPort: number): Promise<numb
   }
   return fallback;
 }
-async function delay(signal: AbortSignal): Promise<void> {
+async function delay(signal: AbortSignal, ms = 50): Promise<void> {
   signal.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
     const abort = () => {
@@ -212,7 +212,7 @@ async function delay(signal: AbortSignal): Promise<void> {
     const timer = setTimeout(() => {
       signal.removeEventListener('abort', abort);
       resolve();
-    }, 50);
+    }, ms);
     signal.addEventListener('abort', abort, { once: true });
   });
 }
@@ -338,23 +338,18 @@ export class LocalLlamaOwner implements LocalLlamaDecisionRuntime {
         } catch (error) {
           const callerAborted = owned.aborted || isAbortError(error);
           if (callerAborted && !captured.signal.aborted && !captured.broker.settled) {
-            // Single-request cancellation should NOT kill a healthy resident llama-server.
-            // Probe /health to confirm the server is still responsive; only retireFailed()
-            // when the process crashed, disconnected, or fails the health check.
-            let healthy = false;
-            try {
-              const health = await probe(
-                captured.registration.endpoint,
-                '/health',
-                {},
-                captured.signal,
-              );
-              healthy = health.status === 200 && object(health.body) && health.body.status === 'ok';
-            } catch {
-              healthy = false;
-            }
-            if (healthy) {
-              throw error;
+            // Keep healthy server alive on single-request abort/timeout; re-probe briefly on 503 busy.
+            const { endpoint } = captured.registration;
+            for (let attempt = 0; attempt < 3 && !captured.signal.aborted; attempt++) {
+              try {
+                const h = await probe(endpoint, '/health', {}, captured.signal);
+                if (h.status === 200 && object(h.body) && h.body.status === 'ok') throw error;
+                if (h.status !== 503) break;
+              } catch (probeErr) {
+                if (probeErr === error) throw error;
+                break;
+              }
+              if (attempt < 2) await delay(captured.signal, 500).catch(() => {});
             }
           }
           // Non-abort failure (timeout/crash) or failed health probe: observe exact process exit.

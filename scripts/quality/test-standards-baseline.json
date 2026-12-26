@@ -1714,7 +1714,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/tavernCompat/roleMatrixCompiler.test.ts",
-      "maxLines": 765
+      "maxLines": 757
     },
     {
       "rule": "max-test-file-lines",

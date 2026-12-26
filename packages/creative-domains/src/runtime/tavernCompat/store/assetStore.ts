@@ -98,6 +98,10 @@ export interface TavernAssetStore {
   // Precompiled routing matrix cache (routing-cache/<cacheKey>.json)
   getRoutingMatrix(cacheKey: string): TavernRoleRoutingMatrix | null;
   saveRoutingMatrix(matrix: TavernRoleRoutingMatrix): TavernRoleRoutingMatrix;
+  writeRoutingMatrixCache(
+    matrix: TavernRoleRoutingMatrix,
+    options?: { readonly expectedCacheKey?: string },
+  ): TavernRoleRoutingMatrix;
   findLatestRoutingMatrixForPreset(presetId: string): TavernRoleRoutingMatrix | null;
   deleteRoutingMatricesForPreset(presetId: string): number;
 }
@@ -398,6 +402,40 @@ export function createTavernAssetStore(options: TavernAssetStoreOptions = {}): T
       const filePath = resolveSubfile('routing-cache', parsed.cacheKey, 'cacheKey');
       writeJsonAtomic(filePath, parsed);
       return parsed;
+    },
+
+    writeRoutingMatrixCache(
+      matrix: TavernRoleRoutingMatrix,
+      writeOpts?: { readonly expectedCacheKey?: string },
+    ): TavernRoleRoutingMatrix {
+      const parsed = tavernRoleRoutingMatrixSchema.parse(matrix);
+      if (writeOpts?.expectedCacheKey && parsed.cacheKey !== writeOpts.expectedCacheKey) {
+        throw new Error(
+          `Routing matrix cacheKey mismatch: expected "${writeOpts.expectedCacheKey}", got "${parsed.cacheKey}".`,
+        );
+      }
+      const filePath = resolveSubfile('routing-cache', parsed.cacheKey, 'cacheKey');
+      const existingRaw = (() => {
+        try {
+          const raw = readJsonFileOrNull(filePath);
+          if (raw === null) return null;
+          const res = tavernRoleRoutingMatrixSchema.safeParse(raw);
+          return res.success ? res.data : null;
+        } catch {
+          return null;
+        }
+      })();
+      const shouldPreserveAnnotations =
+        existingRaw !== null &&
+        existingRaw.presetSha256 === parsed.presetSha256 &&
+        existingRaw.smartAnnotations !== undefined &&
+        Object.keys(existingRaw.smartAnnotations).length > 0 &&
+        (!parsed.smartAnnotations || Object.keys(parsed.smartAnnotations).length === 0);
+      const finalized = shouldPreserveAnnotations
+        ? { ...parsed, smartAnnotations: existingRaw.smartAnnotations }
+        : parsed;
+      writeJsonAtomic(filePath, finalized);
+      return finalized;
     },
 
     findLatestRoutingMatrixForPreset(presetId: string): TavernRoleRoutingMatrix | null {

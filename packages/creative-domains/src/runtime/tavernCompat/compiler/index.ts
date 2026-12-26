@@ -46,19 +46,30 @@ export {
   type MatrixCompileProgressEvent,
   type SceneConditionTag,
   type TavernDecisionRunner,
+  type UnifiedEntryCompletedInfo,
 } from './decisionMatrixCompiler';
+export {
+  compileSinglePromptEntry,
+  type CompileSinglePromptEntryOptions,
+  type CompileSinglePromptEntryOutput,
+} from './singleEntryCompiler';
 export { isMatrixNeedsSmartUpgrade } from './matrixGuardrails';
-export { isXmlWrapperShellEntry } from './heuristicPatterns';
+export {
+  ST_NATIVE_SYSTEM_SLOT_IDS,
+  analyzePresetStNativeStructure,
+  classifySingleEntryStNative,
+  isDisabledDocOrSectionHeader,
+  isStMarkerEntry,
+  isStNativeSystemSlot,
+  resolveOrderedPromptEntries,
+  type StNativeStructureAnalysis,
+  type StOrderedEntryContext,
+} from './stNativeStructure';
 export {
   annotatePresetSmartHeuristically,
   annotatePromptHeuristically,
-  attachSmartAnnotationsToMatrix,
-  buildSmartAnnotationDecisionRequest,
-  compileSmartAnnotationsWithDecisionModel,
-  countSmartAnnotationTargets,
-  type CompileSmartAnnotationsOptions,
   type SmartAnnotatePromptContext,
-} from './smartPromptAnnotator';
+} from './smartPromptHeuristics';
 
 export {
   GOAL_VERDICT_RUBRIC_VERSION,

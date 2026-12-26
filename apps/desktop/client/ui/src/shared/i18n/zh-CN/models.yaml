@@ -890,9 +890,9 @@ tavernCompat:
       chatHistory: 聊天历史 → Leader 历史对话 / 写章前文热窗上下文
       generic: 内置只读自动填充位：发送时自动按上下文原位填入
     filterEffective: 常用可配
-    hiddenNoiseSummary: 已隐藏 {count} 项格式标签、自动填充位与无效项
+    hiddenNoiseSummary: 已隐藏 {count} 项结构框架、原生底座与说明项
     expandAllNoiseBtn: 展开全部
-    showingAllSummary: 当前显示全部 {count} 项（含格式标签与自动填充位）
+    showingAllSummary: 当前显示全部 {count} 项（含结构框架、原生底座与说明项）
     returnEffectiveBtn: 返回常用可配
     fieldTriggersHint: 对应 ST 生成类型（留空则全部触发）
     fieldForbidOverridesHint: 阻止角色卡或外部覆写 main/jailbreak 提示词
@@ -1158,6 +1158,7 @@ tavernCompat:
       guardrailEmptySlotsToOverlay: 护栏降级：无可用替换槽位，已自动转为叠加模式
       guardrailEmptySlotsToSkip: 护栏降级：无可用替换槽位，已自动转为跳过
       guardrailEmptyConditionTagsDowngraded: 护栏降级：未配置有效条件激活标签，已自动调整执行方式
+      stNativeSystemSlotOverlay: 酒馆原生底座槽，按原版开关叠加生效
     compileWithDecisionModelAction: 立即用本地判定模型智能编译
     heuristicUpgradeAvailableNotice: 检测到本地判定模型已就绪，但当前缓存仍是规则启发结果；可一键用判定模型重新智能编译。
   novelizer:
@@ -1460,6 +1461,12 @@ tavernCompat:
     adoptEnableBtn: 采纳建议：开启
     adoptDisableBtn: 采纳建议：关闭
     jumpEditBtn: 编辑内容
+    analyzeSingleBtn: 分析此条
+    analyzingSingleBtn: 分析中…
+    analyzeSingleUnavailableHint: 未检测到可用的语义判定模型，暂时无法单条分析
+    stNativeSlotDesc: 酒馆原生底座槽，默认按原版配置保留
+    pendingAnalysisEnabledDesc: 按酒馆原版生效，等待语义判定
+    pendingAnalysisDisabledDesc: 作者默认关闭；开启开关或点击下方按钮后进行单条语义分析
     prunedXmlBadge: 空标签 · 自动跳过
     markerMappedBadge: 已映射 · {source}
     markerEmptyBadge: 待自动填充
@@ -1477,6 +1484,7 @@ tavernCompat:
       rp_only: 纯互动
       xml_shell: 格式包裹标签
       st_marker: 自动填充位
+      st_system_slot: 原生底座
       broken_extension: 依赖未启用扩展
       note_comment: 说明备注
       general_instruction: 通用指令
@@ -1485,6 +1493,8 @@ tavernCompat:
       needs_novelize: 建议小说化
       recommend_disable: 建议关闭
       inert_marker: 自动填充位
+      st_native_slot: 原生底座槽
+      pending_analysis: 待分析
       inert_extension: 扩展未启用
       inert_shell: 空标签已跳过
       detached: 未加入列表

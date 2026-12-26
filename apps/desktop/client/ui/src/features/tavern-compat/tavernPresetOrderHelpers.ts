@@ -1,12 +1,46 @@
 import type {
+  EnhancedPolicyTrack,
   TavernDryRunEntry,
+  TavernOverlapAssessment,
   TavernPresetAsset,
   TavernPresetPromptEntry,
+  TavernProjectBinding,
   TavernPromptOrderGroup,
   TavernPromptSmartAnnotation,
+  TavernSmartRecommendationItem,
 } from '@closure/shared-contracts';
+import { tavernApplySmartRecommendations } from '../../shared/api/tavernCompatApi';
+import { showAppToast } from '../../shared/components/shells';
+import type { TranslateVars } from '../../shared/i18n/useI18n';
+import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
+import { persistTavernScopedBindingPatch, type TavernSaveResult } from './tavernBindingOverrides';
+import { getTavernErrorMessage } from './tavernCompatI18n';
 import type { ResolvedPromptRow } from './TavernPresetPromptRow';
 import type { PromptFilterMode } from './TavernPresetToolbar';
+
+export interface PendingPresetImport {
+  rawJson: string;
+  originalFilename: string;
+  assessment: TavernOverlapAssessment | null;
+  step: 'overlap' | 'disclaimer';
+}
+
+export function resolveSmartCompileToastKey(
+  compileStatus: string | undefined,
+  compilerBackend: string | undefined,
+  fallbackEntryCount: number,
+): string {
+  if (compileStatus === 'decision_partial' && fallbackEntryCount > 0) {
+    return 'tavernCompat.smartAdapt.compileDonePartialToast';
+  }
+  if (
+    compileStatus === 'decision_full' ||
+    (compilerBackend === 'decision_model' && compileStatus !== 'heuristic_only')
+  ) {
+    return 'tavernCompat.smartAdapt.compileDoneDecisionToast';
+  }
+  return 'tavernCompat.smartAdapt.compileDoneHeuristicToast';
+}
 
 export function pickDefaultOrderGroupIndex(groups: readonly TavernPromptOrderGroup[]): number {
   const i1 = groups.findIndex((g) => g.character_id === 100001);
@@ -76,13 +110,16 @@ export function isPromptNoiseOrHidden(
   ) {
     return true;
   }
-  // 2. Built-in auto-fill markers (st_marker / inert_marker / marker flag)
+  // 2. Built-in auto-fill markers & ST native base slots (st_marker / st_system_slot)
   if (
     row.entry.marker ||
     dryRunEntry?.isMarker ||
     dryRunEntry?.status === 'empty_marker' ||
     annotation?.functionalCategory === 'st_marker' ||
-    annotation?.effectiveness === 'inert_marker'
+    annotation?.effectiveness === 'inert_marker' ||
+    annotation?.functionalCategory === 'st_system_slot' ||
+    annotation?.effectiveness === 'st_native_slot' ||
+    Boolean(row.entry.system_prompt && !row.entry.marker)
   ) {
     return true;
   }
@@ -91,11 +128,12 @@ export function isPromptNoiseOrHidden(
   if (annotation?.functionalCategory === 'note_comment' || !hasText) {
     return true;
   }
-  // 4. Disabled broken/inert extensions
+  // 4. Disabled broken/inert extensions and output widgets
   if (
     !row.enabled &&
     (annotation?.functionalCategory === 'broken_extension' ||
-      annotation?.effectiveness === 'inert_extension')
+      annotation?.effectiveness === 'inert_extension' ||
+      annotation?.functionalCategory === 'output_widget')
   ) {
     return true;
   }
@@ -110,7 +148,14 @@ export function isPromptNeedsAttention(
   annotation?: TavernPromptSmartAnnotation,
   dryRunEntry?: TavernDryRunEntry,
 ): boolean {
-  if (dryRunEntry?.status === 'detached' || annotation?.effectiveness === 'detached') {
+  // 3A invariant: disabled entries NEVER trigger alarms or count toward attention.
+  if (!row.enabled) return false;
+  if (
+    dryRunEntry?.status === 'detached' ||
+    annotation?.effectiveness === 'detached' ||
+    annotation?.effectiveness === 'pending_analysis' ||
+    annotation?.effectiveness === 'st_native_slot'
+  ) {
     return false;
   }
   if (
@@ -126,9 +171,8 @@ export function isPromptNeedsAttention(
     return true;
   }
   if (
-    row.enabled &&
-    (annotation?.functionalCategory === 'broken_extension' ||
-      annotation?.effectiveness === 'inert_extension')
+    annotation?.functionalCategory === 'broken_extension' ||
+    annotation?.effectiveness === 'inert_extension'
   ) {
     return true;
   }
@@ -151,6 +195,7 @@ export function isPromptIsolatedOrInvalid(
   if (
     annotation.functionalCategory === 'rp_only' ||
     annotation.functionalCategory === 'xml_shell' ||
+    annotation.functionalCategory === 'st_system_slot' ||
     annotation.functionalCategory === 'broken_extension' ||
     annotation.functionalCategory === 'note_comment'
   ) {
@@ -160,6 +205,7 @@ export function isPromptIsolatedOrInvalid(
     annotation.effectiveness === 'recommend_disable' ||
     annotation.effectiveness === 'inert_extension' ||
     annotation.effectiveness === 'inert_shell' ||
+    annotation.effectiveness === 'st_native_slot' ||
     annotation.effectiveness === 'detached'
   );
 }
@@ -179,8 +225,10 @@ export function filterPromptRows(
     if (filterMode === 'marker' && !row.entry.marker) return false;
     if (filterMode === 'effective' && isPromptNoiseOrHidden(row, ann, dry)) return false;
     if (filterMode === 'attention' && !isPromptNeedsAttention(row, ann, dry)) return false;
-    if (filterMode === 'novelize' && ann?.effectiveness !== 'needs_novelize') return false;
-    if (filterMode === 'disable' && !isDisableRecommended(ann)) return false;
+    if (filterMode === 'novelize' && (!row.enabled || ann?.effectiveness !== 'needs_novelize')) {
+      return false;
+    }
+    if (filterMode === 'disable' && (!row.enabled || !isDisableRecommended(ann))) return false;
     if (filterMode === 'isolated' && !isPromptIsolatedOrInvalid(row, ann, dry)) return false;
     if (!query) return true;
     const reason = ann?.reason ?? '';
@@ -192,10 +240,12 @@ export function filterPromptRows(
 
 export function isDisableRecommended(annotation?: TavernPromptSmartAnnotation): boolean {
   if (!annotation) return false;
+  if (annotation.effectiveness === 'inert_shell') {
+    return annotation.recommendedEnabled === false;
+  }
   return (
     annotation.effectiveness === 'recommend_disable' ||
-    annotation.effectiveness === 'inert_extension' ||
-    annotation.effectiveness === 'inert_shell'
+    annotation.effectiveness === 'inert_extension'
   );
 }
 
@@ -274,4 +324,74 @@ export function downloadJsonBlob(exportedJson: string, filename: string): void {
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+export function shouldAutoEvaluateOnEnable(
+  preset: TavernPresetAsset,
+  identifier: string,
+  annotation: TavernPromptSmartAnnotation | undefined,
+): boolean {
+  const entry = preset.prompts.find((p) => p.identifier === identifier);
+  if (entry?.marker || entry?.system_prompt) return false;
+  return !annotation || annotation.effectiveness === 'pending_analysis';
+}
+
+export async function applyTavernSmartRecommendationsFlow(params: {
+  scope: 'global' | 'project';
+  projectPath: string | null;
+  presetId: string;
+  track: EnhancedPolicyTrack;
+  isSandboxShowcase: boolean;
+  items: readonly TavernSmartRecommendationItem[];
+  saveGlobalBinding: (binding: TavernProjectBinding) => Promise<TavernSaveResult>;
+  saveProjectBinding: (
+    projectPath: string,
+    binding: TavernProjectBinding,
+  ) => Promise<TavernSaveResult>;
+  t: (key: string, vars?: TranslateVars) => string;
+}): Promise<boolean> {
+  const { scope, projectPath, presetId, track, isSandboxShowcase, items, t } = params;
+  if (scope === 'project' && projectPath) {
+    const res = await tavernApplySmartRecommendations({
+      projectPath,
+      presetId,
+      track,
+      recommendations: items,
+    });
+    if (!res.ok) {
+      showAppToast({ level: 'error', message: getTavernErrorMessage(t, res.code, res.error) });
+      return false;
+    }
+    if (res.binding) {
+      useTavernCompatStore.getState().setProjectBindingLocal(projectPath, res.binding);
+    }
+    showAppToast({
+      level: 'success',
+      message: t('tavernCompat.smartAdapt.appliedToast', {
+        count: res.appliedCount ?? items.length,
+      }),
+    });
+    return true;
+  }
+  const ok = await persistTavernScopedBindingPatch({
+    scope: 'global',
+    projectPath: null,
+    isSandboxShowcase,
+    track,
+    saveGlobalBinding: params.saveGlobalBinding,
+    saveProjectBinding: params.saveProjectBinding,
+    t,
+    buildTrackPatch: (prev) => {
+      const nextOverrides = { ...(prev.promptEnabledOverrides ?? {}) };
+      for (const item of items) nextOverrides[item.identifier] = item.enabled;
+      return { promptEnabledOverrides: nextOverrides };
+    },
+  });
+  if (ok) {
+    showAppToast({
+      level: 'success',
+      message: t('tavernCompat.smartAdapt.appliedToast', { count: items.length }),
+    });
+  }
+  return ok;
 }

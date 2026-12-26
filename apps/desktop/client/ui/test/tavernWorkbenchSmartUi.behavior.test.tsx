@@ -24,6 +24,30 @@ import { TavernRoutingMatrixTab } from '../src/features/tavern-compat/TavernRout
 const PROJECT_PATH = 'C:/books/smart-ui-t2';
 const SHA = 'c'.repeat(64);
 
+const mkDryRunEntry = (
+  identifier: string,
+  name: string,
+  status: TavernDryRunPresetResult['entries'][number]['status'],
+  realTokens: number,
+  charCount: number,
+  previewText: string,
+  annotation?: Record<string, unknown>,
+  extra?: Partial<TavernDryRunPresetResult['entries'][number]>,
+): TavernDryRunPresetResult['entries'][number] => ({
+  identifier,
+  name,
+  role: 'system',
+  enabled: status !== 'disabled' && status !== 'detached',
+  isMarker: false,
+  inPromptOrder: status !== 'detached',
+  status,
+  realTokens,
+  charCount,
+  previewText,
+  ...(annotation ? { annotation: { identifier, ...annotation } as never } : {}),
+  ...extra,
+});
+
 const wrapUi = (ui: React.ReactElement) =>
   render(
     <FluentProvider theme={webLightTheme}>
@@ -101,117 +125,52 @@ const makeDryRun = (): TavernDryRunPresetResult => ({
   focusCharName: '林晚',
   userPersonaName: '作者',
   entries: [
-    {
-      identifier: 'jb_main',
-      name: 'Ny-Gemini越狱',
-      role: 'system',
-      enabled: true,
-      isMarker: false,
-      inPromptOrder: true,
-      status: 'active',
-      realTokens: 140,
-      charCount: 24,
-      previewText: 'Framing.',
-      annotation: {
-        identifier: 'jb_main',
-        functionalCategory: 'jailbreak_collab',
-        effectiveness: 'effective',
-        reason: '核心破限词条。',
-        source: 'decision_model',
-      },
-    },
-    {
-      identifier: 'lwb_story_outline',
-      name: '剧情地图',
-      role: 'system',
-      enabled: true,
-      isMarker: false,
-      inPromptOrder: true,
-      status: 'active',
-      realTokens: 0,
-      charCount: 0,
-      previewText: '',
-      annotation: {
-        identifier: 'lwb_story_outline',
-        functionalCategory: 'broken_extension',
-        effectiveness: 'inert_extension',
-        recommendedEnabled: false,
-        reason: '依赖小白X扩展。',
-        source: 'decision_model',
-      },
-    },
-    {
-      identifier: 'charDescription',
-      name: 'Char Description',
-      role: 'system',
-      enabled: true,
-      isMarker: true,
-      inPromptOrder: true,
-      status: 'active',
-      realTokens: 280,
-      charCount: 400,
-      mappedSourceLabel: '角色卡',
-      previewText: '林晚档案',
-      annotation: {
-        identifier: 'charDescription',
+    mkDryRunEntry('jb_main', 'Ny-Gemini越狱', 'active', 140, 24, 'Framing.', {
+      functionalCategory: 'jailbreak_collab',
+      effectiveness: 'effective',
+      reason: '核心破限词条。',
+      source: 'decision_model',
+    }),
+    mkDryRunEntry('lwb_story_outline', '剧情地图', 'active', 0, 0, '', {
+      functionalCategory: 'broken_extension',
+      effectiveness: 'inert_extension',
+      recommendedEnabled: false,
+      reason: '依赖小白X扩展。',
+      source: 'decision_model',
+    }),
+    mkDryRunEntry(
+      'charDescription',
+      'Char Description',
+      'active',
+      280,
+      400,
+      '林晚档案',
+      {
         functionalCategory: 'st_marker',
         effectiveness: 'inert_marker',
         reason: '内置锚点。',
         source: 'decision_model',
       },
-    },
-    {
-      identifier: 'xml_open_user',
-      name: '<user>',
-      role: 'system',
-      enabled: true,
-      isMarker: false,
-      inPromptOrder: true,
-      status: 'pruned_xml_shell',
-      realTokens: 0,
-      charCount: 6,
-      previewText: '<user>',
-      annotation: {
-        identifier: 'xml_open_user',
-        functionalCategory: 'xml_shell',
-        effectiveness: 'inert_shell',
-        recommendedEnabled: false,
-        reason: '空 XML 壳已剪枝。',
-        source: 'heuristic',
-      },
-    },
-    {
-      identifier: 'rp_hijack',
-      name: '抢话',
-      role: 'system',
-      enabled: true,
-      isMarker: false,
-      inPromptOrder: true,
-      status: 'active',
-      realTokens: 42,
-      charCount: 28,
-      previewText: 'RP rule.',
-      annotation: {
-        identifier: 'rp_hijack',
-        functionalCategory: 'rp_only',
-        effectiveness: 'recommend_disable',
-        recommendedEnabled: false,
-        reason: '纯 RP 规则建议关闭。',
-        source: 'decision_model',
-      },
-    },
-    {
-      identifier: 'detached_extra',
-      name: 'G向开关',
-      role: 'system',
+      { isMarker: true, mappedSourceLabel: '角色卡' },
+    ),
+    mkDryRunEntry('xml_open_user', '<user>', 'pruned_xml_shell', 0, 6, '<user>', {
+      functionalCategory: 'xml_shell',
+      effectiveness: 'inert_shell',
+      recommendedEnabled: false,
+      reason: '空 XML 壳已剪枝。',
+      source: 'heuristic',
+    }),
+    mkDryRunEntry('rp_hijack', '抢话', 'active', 42, 28, 'RP rule.', {
+      functionalCategory: 'rp_only',
+      effectiveness: 'recommend_disable',
+      recommendedEnabled: false,
+      reason: '纯 RP 规则建议关闭。',
+      source: 'decision_model',
+    }),
+    mkDryRunEntry('detached_extra', 'G向开关', 'detached', 0, 16, '', undefined, {
       enabled: false,
-      isMarker: false,
       inPromptOrder: false,
-      status: 'detached',
-      realTokens: 0,
-      charCount: 16,
-      previewText: '',
-    },
+    }),
   ],
   markerSources: [
     {
@@ -455,5 +414,183 @@ describe('Wave T2: single 75/25 smart workbench, Dry-Run preview & Tab 2 button 
       ),
     );
     expect(jumpMock).not.toHaveBeenCalled();
+  });
+
+  it('enforces 3A quiet-off invariants, folds st_system_slot, keeps pending_analysis quiet, and triggers single-entry analysis', async () => {
+    const basePreset = makePreset();
+    const preset: TavernPresetAsset = {
+      ...basePreset,
+      prompts: [
+        ...basePreset.prompts,
+        {
+          identifier: 'nsfw',
+          name: 'NSFW Prompt',
+          role: 'system',
+          system_prompt: true,
+          content: 'Native.',
+        },
+        { identifier: 'anti_positivity', name: '▪防正能量', role: 'system', content: 'Grounded.' },
+        { identifier: 'disabled_alarm', name: '已关闭旧词条', role: 'system', content: '{{user}}' },
+      ],
+      prompt_order: [
+        {
+          character_id: 100001,
+          order: [
+            { identifier: 'jb_main', enabled: true },
+            { identifier: 'xml_open_user', enabled: true },
+            { identifier: 'nsfw', enabled: false },
+            { identifier: 'anti_positivity', enabled: false },
+            { identifier: 'disabled_alarm', enabled: false },
+          ],
+        },
+      ],
+    };
+    const dryRun: TavernDryRunPresetResult = {
+      ...makeDryRun(),
+      entries: [
+        mkDryRunEntry('jb_main', 'Ny-Gemini越狱', 'active', 140, 24, 'Framing.', {
+          functionalCategory: 'jailbreak_collab',
+          effectiveness: 'effective',
+          reason: '核心破限词条。',
+          source: 'decision_model',
+        }),
+        mkDryRunEntry('xml_open_user', '<user>', 'pruned_xml_shell', 0, 6, '<user>', {
+          functionalCategory: 'xml_shell',
+          effectiveness: 'inert_shell',
+          reason: 'Paired.',
+          source: 'st_native',
+        }),
+        mkDryRunEntry(
+          'nsfw',
+          'NSFW Prompt',
+          'disabled',
+          0,
+          15,
+          'Native.',
+          {
+            functionalCategory: 'st_system_slot',
+            effectiveness: 'st_native_slot',
+            reason: 'ST native.',
+            source: 'st_native',
+          },
+          { estimatedTokens: 24 },
+        ),
+        mkDryRunEntry(
+          'anti_positivity',
+          '▪防正能量',
+          'disabled',
+          0,
+          18,
+          'Grounded.',
+          {
+            functionalCategory: 'general_instruction',
+            effectiveness: 'pending_analysis',
+            reason: 'Pending.',
+            source: 'heuristic',
+          },
+          { estimatedTokens: 24 },
+        ),
+        mkDryRunEntry(
+          'disabled_alarm',
+          '已关闭旧词条',
+          'disabled',
+          0,
+          28,
+          '{{user}}',
+          {
+            functionalCategory: 'rp_only',
+            effectiveness: 'needs_novelize',
+            recommendedEnabled: false,
+            reason: 'Stale.',
+            source: 'heuristic',
+          },
+          { estimatedTokens: 24 },
+        ),
+      ],
+    };
+    const matrix = makeHeuristicMatrix();
+    const compileMock = vi.fn(async () => ({
+      ok: true as const,
+      matrix,
+      cached: false,
+      recompiledCount: 1,
+    }));
+    vi.stubGlobal('closureDesktop', {
+      settings: {
+        tavernQuery: vi.fn(async (req: { kind: string }) => {
+          if (req.kind === 'preset_detail') return { kind: 'preset_detail', preset };
+          if (req.kind === 'dry_run_preset') return { kind: 'dry_run_preset', dryRun };
+          if (req.kind === 'routing_matrix') return { kind: 'routing_matrix', matrix };
+          return null;
+        }),
+        tavernCompileMatrix: compileMock,
+        tavernSaveProjectBinding: vi.fn(async (req: { binding: unknown }) => ({
+          ok: true,
+          binding: req.binding,
+        })),
+      },
+    });
+    useTavernCompatStore.setState({
+      moduleUnlocked: true,
+      decisionModelAvailable: true,
+      boundProjectPath: PROJECT_PATH,
+      projectBinding: { ...createDefaultTavernBinding(), activePresetId: preset.id },
+    });
+
+    wrapUi(
+      <TavernPresetOrderTab
+        projectPath={PROJECT_PATH}
+        isSandboxShowcase={false}
+        activePresetId={preset.id}
+        onActivePresetChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByTestId('tavern-preset-row-anti_positivity');
+    expect(screen.queryByTestId('tavern-preset-row-nsfw')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tavern-preset-row-xml_open_user')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tavern-smart-badge-anti_positivity')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('tavern-smart-badge-disabled_alarm-novelize'),
+    ).not.toBeInTheDocument();
+    // 可配项 matches exact visible 'effective' rows (jb_main + anti_positivity + disabled_alarm = 3);
+    // enabled inert_shell without recommendedEnabled: false never inflates 建议关闭.
+    expect(screen.getByTestId('tavern-kpi-effective').textContent).toContain('3');
+    expect(screen.getByTestId('tavern-kpi-disable').textContent).toContain('0');
+    expect(screen.getByTestId('tavern-kpi-novelize').textContent).toContain('0');
+    expect(screen.getByTestId('tavern-apply-recommendations-btn').textContent).toContain('（0）');
+    // Params sub-view clears KPI active highlight.
+    fireEvent.click(screen.getByTestId('tavern-subview-params'));
+    expect(screen.getByTestId('tavern-kpi-effective').getAttribute('data-active')).toBeNull();
+    fireEvent.click(screen.getByTestId('tavern-subview-entries'));
+
+    fireEvent.click(screen.getByTestId('tavern-filter-attention'));
+    expect(screen.queryByTestId('tavern-preset-row-disabled_alarm')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('tavern-filter-all'));
+    expect(await screen.findByTestId('tavern-preset-row-nsfw')).toBeInTheDocument();
+    expect(screen.getByTestId('tavern-smart-badge-nsfw').className).toContain(
+      'tavern-badge-neutral',
+    );
+
+    fireEvent.click(screen.getByTestId('tavern-preset-row-anti_positivity'));
+    fireEvent.click(await screen.findByTestId('tavern-sidebar-analyze-single-btn'));
+    await waitFor(() =>
+      expect(compileMock).toHaveBeenCalledWith({
+        presetId: preset.id,
+        targetPromptId: 'anti_positivity',
+        projectPath: PROJECT_PATH,
+      }),
+    );
+
+    compileMock.mockClear();
+    fireEvent.click(screen.getByRole('switch', { name: '▪防正能量' }));
+    await waitFor(() =>
+      expect(compileMock).toHaveBeenCalledWith({
+        presetId: preset.id,
+        targetPromptId: 'anti_positivity',
+        projectPath: PROJECT_PATH,
+      }),
+    );
   });
 });

@@ -890,9 +890,9 @@ tavernCompat:
       chatHistory: Chat History → Leader conversation history / hot drafting context window
       generic: "Built-in read-only auto-fill slot: populated automatically from project context"
     filterEffective: Useful
-    hiddenNoiseSummary: "Hidden {count} format tags, auto-fill slots, and empty items"
+    hiddenNoiseSummary: "Hidden {count} structure tags, native slots, and note items"
     expandAllNoiseBtn: Show all
-    showingAllSummary: "Showing all {count} entries (including format tags and auto-fill slots)"
+    showingAllSummary: "Showing all {count} entries (including structure tags, native slots, and notes)"
     returnEffectiveBtn: Show useful only
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
@@ -1158,6 +1158,7 @@ tavernCompat:
       guardrailEmptySlotsToOverlay: "Guardrail: no replaceable slots remained; downgraded to overlay"
       guardrailEmptySlotsToSkip: "Guardrail: no replaceable slots remained; downgraded to skip"
       guardrailEmptyConditionTagsDowngraded: "Guardrail: no valid condition tags specified; downgraded action"
+      stNativeSystemSlotOverlay: "SillyTavern native base slot, overlaid as configured by default"
     compileWithDecisionModelAction: Smart-compile with local decision model
     heuristicUpgradeAvailableNotice: A local decision model is ready, while the current cache uses heuristic rules. Recompile with the decision model for semantic routing.
   novelizer:
@@ -1460,6 +1461,12 @@ tavernCompat:
     adoptEnableBtn: "Adopt: Enable"
     adoptDisableBtn: "Adopt: Disable"
     jumpEditBtn: Edit content
+    analyzeSingleBtn: Analyze entry
+    analyzingSingleBtn: Analyzing…
+    analyzeSingleUnavailableHint: No semantic decision model is available for single-entry analysis
+    stNativeSlotDesc: SillyTavern native base slot, kept as configured by default
+    pendingAnalysisEnabledDesc: Active with native SillyTavern behavior, awaiting semantic analysis
+    pendingAnalysisDisabledDesc: Disabled by default; turn on the switch or click below to analyze this entry
     prunedXmlBadge: Empty tag · Skipped
     markerMappedBadge: Mapped · {source}
     markerEmptyBadge: Awaiting project
@@ -1477,6 +1484,7 @@ tavernCompat:
       rp_only: Roleplay only
       xml_shell: Format wrapper tag
       st_marker: Auto-fill slot
+      st_system_slot: Native slot
       broken_extension: Inactive extension
       note_comment: Note
       general_instruction: General
@@ -1485,6 +1493,8 @@ tavernCompat:
       needs_novelize: Novelize
       recommend_disable: Suggest Off
       inert_marker: Auto-fill slot
+      st_native_slot: Native base slot
+      pending_analysis: Pending
       inert_extension: Inactive
       inert_shell: Skipped tag
       detached: Not in list

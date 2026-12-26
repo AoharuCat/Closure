@@ -67,7 +67,11 @@ function shortHash(value: string): string {
 
 function isAbortError(error: unknown, signal?: AbortSignal): boolean {
   if (signal?.aborted) return true;
-  return error instanceof Error && error.name === 'AbortError';
+  return (
+    error instanceof Error &&
+    error.name === 'AbortError' &&
+    error.message !== 'local-decision-timeout'
+  );
 }
 
 function evaluateTagsHeuristically(

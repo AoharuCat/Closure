@@ -1397,6 +1397,12 @@ html[data-motion="reduced"] .tavern-preset-row {
   gap: var(--space-2xs);
 }
 
+.tavern-smart-actions .fui-Button:disabled,
+.tavern-smart-detail .fui-Button:disabled {
+  color: var(--colorNeutralForeground3);
+  border-color: var(--border-subtle);
+}
+
 .tavern-smart-detail {
   flex: 1 0 auto;
 }

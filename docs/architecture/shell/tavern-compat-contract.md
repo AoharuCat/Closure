@@ -130,9 +130,10 @@
 2. **单源 8-Marker 双通道映射与 Dry-Run 实算**：
    - `closureContextAdapter.ts` 统一 HTTP API 与 CLI/ACP 双通道填充 8 大内置 ST Marker 与 `macroContext`（`{{user}}`/`{{char}}`），空槽位如实标注「无数据」并联动剪枝空 XML 壳。
    - `executeDryRunPreset`（`store/smartAdaptHandlers.ts`）单源复用 `dryRunCompileTavernPreset` 与 `inspectPresetPromptDependencies`，消除重复估算，精确返回 `realTokens`（CJK 感知）、`prunedXmlShellIds`、`unresolvedMacroVars` 与 `compiledMessages`。
-3. **小白X 分级治理与自动流式判定模型体检**：
+3. **小白X 分级治理、v3 三层判定管线（1A+2A+3A）与按需单条评估**：
    - `classifyXiaobaiScheduledTasks` 将 `xiaobai_ext.scheduledTasks` 精准拆分为 `config_panel`（配置选项盒，由 Closure 智能配置工作台接管）与 `native_overlap_task`（记忆/档案/大纲/文风/生图/语音定时任务，由 Closure 原生引擎接管），横幅诚实展示受影响依赖词条数，不再谎称「正文照常生效」。
-   - `smartCompileScheduler.ts` 在 `decisionModelAvailable === true` 时后台非阻塞流式升级 `v2` 全量 `smartAnnotations`（含默认关闭词条），经 `tavern-compat:event` 推送 `matrix_progress`（支持 `cancel_smart_compile`）；用户一键采纳推荐开关（`apply_smart_recommendations`）强制经过确认预览，绝不静默改写开关。
+   - **三层判定优先级（`TAVERN_SMART_ADAPT_SCHEMA_VERSION = 3`）**：Layer 1（`compiler/stNativeStructure.ts`）先于一切规则解析 8 个 ST 内置 `marker`（`st_marker`/`inert_marker`）、4 个 `system_prompt: true` 原生槽位（`st_system_slot`/`st_native_slot`）、`prompt_order` 序列级成对 XML 结构边界（同显同隐，永不半拆）、紧邻 `chatHistory` ±1 单符号边界与作者默认关闭的说明/版权/分隔卡片（`note_comment`/`inert_shell`）；Layer 2（`smartPromptHeuristics.ts`）零宽泛关键词猜语义，仅留 4 条客观工程护栏（失效扩展、空/注释、显式 HTML/CSS/JS 前端代码挂件、Stage 2 运行时安全守卫），其余词条中性透传为 `general_instruction`/`pending_analysis`。
+   - **统一单趟 Layer 3 + 逐条增量落盘 + 按需单条评估（`targetPromptId`）**：`smartCompileScheduler.ts` 将矩阵路由与智能标注合并为单趟 4 问请求（`q_category`/`q_novelize`/`q_conflict`/`q_prose_slot`），自动编译仅针对已启用且为 `pending_analysis` 的词条，逐条经 `writeRoutingMatrixCache` 增量落盘并流式推送 `matrix_progress`（`phase: 'unified'` + `updatedEntryId`/`updatedAnnotation`），支持中途取消后自动断点续跑与 `targetPromptId` 按需单条评估（含默认关闭词条，同预设串行且不擦除其余词条）；本地 `llama-server` 单请求 60s 超时仅在 `owner.ts` 内部触发 `AbortError` + 有界 `/health` 503 重探保活，对外降级普通错误免中断写作流。用户采纳推荐开关（`apply_smart_recommendations`）强制经过确认预览，关闭态词条静默不弹告警（3A）。
 4. **单一 75% / 25% 酒馆工作台（严禁拆双视图）**：
    - **左 75%**：1:1 ST 原版 `prompt_order` 列表 + 行内 Fluent 2 智能标注徽标（越狱/破限、文风、视角冲突、纯RP、空XML壳已剪枝、已映射来源、依赖小白X）+ Dry-Run 真实 Token 数 + 顶部快捷筛选（`全部` / `有效配置` / `已启用` / `锚点` / `已隔离/无效项`）+ 底部未挂载词条折叠池。
    - **右 25%（`TavernSmartAdaptSidebar.tsx`）**：判定模型状态与流式进度条/取消、4 项核心 KPI 摘要、一键重分析 / 确认采纳推荐 / 打开 `TavernDryRunPreviewDrawer`，以及选中词条诊断详情与快捷「单条小说化改写 / 采纳建议 / 跳转编辑」；窄视口响应式纵排。

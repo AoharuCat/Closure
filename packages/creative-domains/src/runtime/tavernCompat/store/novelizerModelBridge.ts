@@ -27,10 +27,10 @@ export {
   selectTavernNovelizeModelRef,
 } from './novelizeTextBridge';
 
-const LOCAL_DECISION_TIMEOUT_MS = 45_000;
+const LOCAL_DECISION_TIMEOUT_MS = 60_000;
 const HOSTED_DECISION_TIMEOUT_MS = 15_000;
 const LOCAL_LLAMA_MAX_CONCURRENCY = 1;
-const LOCAL_LLAMA_MAX_QUESTIONS_PER_REQUEST = 12;
+const LOCAL_LLAMA_MAX_QUESTIONS_PER_REQUEST = 6;
 
 export interface CreateDefaultTavernDecisionRunnerOptions {
   readonly readConfig?: () => ModelConfig;
@@ -296,49 +296,64 @@ export function createDefaultTavernDecisionRunner(
         };
         handle.runtime.assertSelection(binding);
         const queueSignal = signal ?? new AbortController().signal;
-        return await handle.runtime.runDecision(
-          binding,
-          queueSignal,
-          async (ownedSignal, privateHeaders, liveEndpoint) => {
-            const timeoutCtrl = new AbortController();
-            const timer = setTimeout(
-              () => timeoutCtrl.abort(new Error('local-decision-timeout')),
-              LOCAL_DECISION_TIMEOUT_MS,
-            );
-            const physicalSignal = AbortSignal.any([ownedSignal, timeoutCtrl.signal]);
-            try {
-              const url = liveEndpoint
-                ? new URL(new URL(prepared.url).pathname, liveEndpoint).toString()
-                : prepared.url;
-              const fetchImpl = options?.fetchImpl ?? resolveSystemFetch();
-              if (typeof fetchImpl !== 'function') {
-                throw new Error('local-decision-fetch-unavailable');
+        try {
+          return await handle.runtime.runDecision(
+            binding,
+            queueSignal,
+            async (ownedSignal, privateHeaders, liveEndpoint) => {
+              const timeoutCtrl = new AbortController();
+              const timer = setTimeout(
+                () => timeoutCtrl.abort(new Error('local-decision-timeout')),
+                LOCAL_DECISION_TIMEOUT_MS,
+              );
+              const physicalSignal = AbortSignal.any([ownedSignal, timeoutCtrl.signal]);
+              try {
+                const url = liveEndpoint
+                  ? new URL(new URL(prepared.url).pathname, liveEndpoint).toString()
+                  : prepared.url;
+                const fetchImpl = options?.fetchImpl ?? resolveSystemFetch();
+                if (typeof fetchImpl !== 'function') {
+                  throw new Error('local-decision-fetch-unavailable');
+                }
+                const res = await fetchImpl(url, {
+                  method: prepared.method,
+                  headers: { ...prepared.headers, ...privateHeaders },
+                  body: JSON.stringify(prepared.body),
+                  signal: physicalSignal,
+                });
+                if (!res.ok) throw new Error(`local-decision-http-${res.status}`);
+                const parsedResult = parseDecisionResponse(prepared, await res.json(), {
+                  resolveNoul: (probability) => probability >= 0.5,
+                }).result;
+                if (injectedModelRevision && parsedResult.modelRevision !== undefined) {
+                  const { modelRevision: _omitted, ...aligned } = parsedResult;
+                  return aligned;
+                }
+                return parsedResult;
+              } catch (err) {
+                if (timeoutCtrl.signal.aborted && !ownedSignal.aborted && !signal?.aborted) {
+                  const timeoutErr = new Error('local-decision-timeout');
+                  timeoutErr.name = 'AbortError';
+                  throw timeoutErr;
+                }
+                throw err;
+              } finally {
+                clearTimeout(timer);
               }
-              const res = await fetchImpl(url, {
-                method: prepared.method,
-                headers: { ...prepared.headers, ...privateHeaders },
-                body: JSON.stringify(prepared.body),
-                signal: physicalSignal,
-              });
-              if (!res.ok) throw new Error(`local-decision-http-${res.status}`);
-              const parsedResult = parseDecisionResponse(prepared, await res.json(), {
-                resolveNoul: (probability) => probability >= 0.5,
-              }).result;
-              if (injectedModelRevision && parsedResult.modelRevision !== undefined) {
-                const { modelRevision: _omitted, ...aligned } = parsedResult;
-                return aligned;
-              }
-              return parsedResult;
-            } catch (err) {
-              if (timeoutCtrl.signal.aborted && !ownedSignal.aborted && !signal?.aborted) {
-                throw new Error('local-decision-timeout');
-              }
-              throw err;
-            } finally {
-              clearTimeout(timer);
-            }
-          },
-        );
+            },
+          );
+        } catch (err) {
+          // Keep AbortError strictly inside LocalLlamaOwner.runDecision so live callers degrade cleanly.
+          if (
+            !signal?.aborted &&
+            err instanceof Error &&
+            err.name === 'AbortError' &&
+            err.message === 'local-decision-timeout'
+          ) {
+            throw new Error('local-decision-timeout');
+          }
+          throw err;
+        }
       },
     };
   }

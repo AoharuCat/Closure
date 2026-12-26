@@ -890,9 +890,9 @@ tavernCompat:
       chatHistory: 대화 기록 → Leader 대화 이력 / 집필 직전 핫 컨텍스트
       generic: "내장 읽기 전용 자동 채우기 칸: 전송 시 작품 내용으로 자동 채워집니다"
     filterEffective: 자주 쓰는 항목
-    hiddenNoiseSummary: 형식 태그·자동 채우기 칸·빈 항목 {count}개가 숨겨져 있습니다
+    hiddenNoiseSummary: 구조 태그·기본 슬롯·설명 항목 {count}개가 숨겨져 있습니다
     expandAllNoiseBtn: 모두 보기
-    showingAllSummary: 전체 {count}개 항목 표시 중(형식 태그·자동 채우기 칸 포함)
+    showingAllSummary: 전체 {count}개 항목 표시 중(구조 태그·기본 슬롯·설명 항목 포함)
     returnEffectiveBtn: 자주 쓰는 항목만 보기
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
@@ -1158,6 +1158,7 @@ tavernCompat:
       guardrailEmptySlotsToOverlay: "가드레일 강등: 유효한 교체 슬롯이 남아 있지 않아 중첩 모드로 전환했습니다"
       guardrailEmptySlotsToSkip: "가드레일 강등: 유효한 교체 슬롯이 남아 있지 않아 건너뛰기로 전환했습니다"
       guardrailEmptyConditionTagsDowngraded: "가드레일 강등: 유효한 조건 활성화 태그가 없어 실행 방식을 조정했습니다"
+      stNativeSystemSlotOverlay: "SillyTavern 기본 베이스 슬롯으로 원본 스위치 설정에 따라 덧씌워 적용됩니다"
     compileWithDecisionModelAction: 로컬 판정 모델로 즉시 스마트 컴파일
     heuristicUpgradeAvailableNotice: A local decision model is ready, while the current cache uses heuristic rules. Recompile with the decision model for semantic routing.
   novelizer:
@@ -1460,6 +1461,12 @@ tavernCompat:
     adoptEnableBtn: "제안 적용: 켜기"
     adoptDisableBtn: "제안 적용: 끄기"
     jumpEditBtn: 내용 편집
+    analyzeSingleBtn: 이 항목 분석
+    analyzingSingleBtn: 분석 중…
+    analyzeSingleUnavailableHint: 사용 가능한 의미 판별 모델이 없어 개별 분석을 할 수 없습니다
+    stNativeSlotDesc: SillyTavern 기본 슬롯으로 원래 설정 그대로 유지됩니다
+    pendingAnalysisEnabledDesc: 원본 동작으로 적용 중이며 의미 판별을 기다리는 중입니다
+    pendingAnalysisDisabledDesc: 기본 꺼짐 상태입니다. 스위치를 켜거나 아래 버튼으로 개별 분석하세요
     prunedXmlBadge: 빈 태그 · 자동 건너뜀
     markerMappedBadge: 연결됨 · {source}
     markerEmptyBadge: 작품 열기 대기
@@ -1477,6 +1484,7 @@ tavernCompat:
       rp_only: 역할극 전용
       xml_shell: 형식 감싸기 태그
       st_marker: 자동 채우기 칸
+      st_system_slot: 기본 슬롯
       broken_extension: 꺼진 확장 기능 의존
       note_comment: 메모/설명
       general_instruction: 일반 지침
@@ -1485,6 +1493,8 @@ tavernCompat:
       needs_novelize: 소설화 권장
       recommend_disable: 끄기 권장
       inert_marker: 자동 채우기 칸
+      st_native_slot: 기본 베이스 슬롯
+      pending_analysis: 분석 대기
       inert_extension: 확장 미사용
       inert_shell: 빈 태그 건너뜀
       detached: 목록에 없음

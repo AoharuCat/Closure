@@ -890,9 +890,9 @@ tavernCompat:
       chatHistory: Chat History → Historial del Leader / ventana activa de redacción
       generic: "Campo de autorrelleno integrado de solo lectura: se completa automáticamente con tu proyecto"
     filterEffective: Útiles
-    hiddenNoiseSummary: "Se ocultaron {count} etiquetas de formato, campos de autorrelleno y elementos vacíos"
+    hiddenNoiseSummary: "Se ocultaron {count} etiquetas estructurales, ranuras nativas y notas"
     expandAllNoiseBtn: Mostrar todo
-    showingAllSummary: "Mostrando las {count} entradas (incluidas etiquetas de formato y campos de autorrelleno)"
+    showingAllSummary: "Mostrando las {count} entradas (incluidas etiquetas estructurales, ranuras nativas y notas)"
     returnEffectiveBtn: Solo útiles
     fieldTriggersHint: Matches ST generation types (blank triggers all)
     fieldForbidOverridesHint: Prevent external overrides of main/jailbreak prompts
@@ -1158,6 +1158,7 @@ tavernCompat:
       guardrailEmptySlotsToOverlay: "Protección: no quedaron ranuras reemplazables válidas; degradado a superponer"
       guardrailEmptySlotsToSkip: "Protección: no quedaron ranuras reemplazables válidas; degradado a omitir"
       guardrailEmptyConditionTagsDowngraded: "Protección: no hay etiquetas condicionales válidas; acción ajustada automáticamente"
+      stNativeSystemSlotOverlay: "Ranura base nativa de SillyTavern; se superpone según la configuración original"
     compileWithDecisionModelAction: Compilar ahora con el modelo local de decisión
     heuristicUpgradeAvailableNotice: A local decision model is ready, while the current cache uses heuristic rules. Recompile with the decision model for semantic routing.
   novelizer:
@@ -1460,6 +1461,12 @@ tavernCompat:
     adoptEnableBtn: "Aplicar: Activar"
     adoptDisableBtn: "Aplicar: Desactivar"
     jumpEditBtn: Editar contenido
+    analyzeSingleBtn: Analizar entrada
+    analyzingSingleBtn: Analizando…
+    analyzeSingleUnavailableHint: No hay un modelo de análisis semántico disponible para evaluar esta entrada
+    stNativeSlotDesc: Ranura base nativa de SillyTavern; se conserva según la configuración original
+    pendingAnalysisEnabledDesc: Activa con el comportamiento original, a la espera de análisis semántico
+    pendingAnalysisDisabledDesc: Desactivada por defecto; actívala o pulsa abajo para analizarla
     prunedXmlBadge: Etiqueta vacía · Omitida
     markerMappedBadge: Asignado · {source}
     markerEmptyBadge: Esperando obra
@@ -1477,6 +1484,7 @@ tavernCompat:
       rp_only: Solo juego de rol
       xml_shell: Etiqueta de formato
       st_marker: Autorrelleno
+      st_system_slot: Ranura nativa
       broken_extension: Extensión inactiva
       note_comment: Nota
       general_instruction: General
@@ -1485,6 +1493,8 @@ tavernCompat:
       needs_novelize: Adaptar a novela
       recommend_disable: Sugerir desactivar
       inert_marker: Autorrelleno
+      st_native_slot: Ranura base nativa
+      pending_analysis: Pendiente
       inert_extension: Extensión inactiva
       inert_shell: Etiqueta omitida
       detached: No está en la lista
