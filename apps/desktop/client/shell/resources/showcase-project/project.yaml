@@ -180,6 +180,29 @@ novel:
       relatedEpisodeId: ep-03
       landingState: 已落地于 sp01 元数据与 ch03 正文
       createdAt: "2026-11-21T00:00:00.000Z"
+    - id: dec-showcase-004
+      summary: 第 6 章北防波堤踏勘是否短暂切出美浦波旁副视角观察残响读数（待拍板提案）
+      reason: 在不打破米浴主视角亲密感的前提下，更直观展示波旁理性护短与观测课读数变化。
+      alternatives:
+        - 全程严守米浴单视角，由波旁口述读数（当前默认）
+      risk: 切视角可能削弱“米浴以为自己会被上报”的信息差悬念，须等细纲复核后拍板。
+      status: open
+      source: workbench
+      relatedEpisodeId: ep-06
+      landingState: 待作者拍板（暂按米浴单视角保留）
+      createdAt: "2026-12-26T00:00:00.000Z"
+    - id: dec-showcase-005
+      summary: 旧案：第 5 章祈愿短剑受创后当章即借情绪爆发重新点亮剑身
+      reason: 早期草拟曾考虑缩短低谷期以保持节奏轻快，后评估违背守恒代价律与成长弧完整性。
+      alternatives:
+        - 延长为第 5–7 章失声封禁弧，靠测绘与同伴协作破局
+      risk: 当章重燃会稀释“反机械降神”承诺，已被 dec-showcase-002 取代。
+      status: superseded
+      source: director
+      relatedEpisodeId: ep-05
+      supersededBy: dec-showcase-002
+      landingState: 已废弃并由 dec-showcase-002 取代
+      createdAt: "2026-11-18T00:00:00.000Z"
 storyboard:
   shots: []
 creative_brief:
@@ -299,6 +322,79 @@ creative_brief:
     coreProseRubrics:
       - 空间镜头与器物细节先于抽象抒情
       - 严格区分三位角色的声纹与克制留白
+  author_taste_profile:
+    writingOrientation: living_human_default
+    originDrive: 把冷雨夜玻璃温室里的蓝蔷薇与宿舍后廊暖灯写得真实可触，让习惯道歉的守夜少女在同伴目光下卸下独自硬扛的执念。
+    bridgePreference: balanced
+    dualClimaxDefaultStrategy: two_chapter_relay
+    obsessions:
+      - id: obs-blue-rose-belltower
+        kind: sensory_object_gaze
+        title: 蓝蔷薇与雨夜钟楼的宿命感
+        motive: 用悬停雨滴、白霜分针、湿泥炭土与暖灯热茶反复锚定冷暖反差与守夜宿命。
+        cadence: signature_constant
+        confidence: author_confirmed
+        ratingScope: general
+        targetEntityIds:
+          - loc-belltower
+          - loc-greenhouse
+          - motif-blue-rose-rain
+        anchorKeywords:
+          - 蓝蔷薇
+          - 悬停雨滴
+          - 白霜
+      - id: obs-apology-to-resolve
+        kind: contrast_catharsis
+        title: 米浴自我否定后爆发的反差细节
+        motive: 先让白昼的怯生道歉压低情绪，再借收拢帽檐与拔剑时的沉静利落给出反差释放。
+        cadence: pinned_climax
+        confidence: author_confirmed
+        ratingScope: general
+        targetEntityIds:
+          - char-rice-shower
+          - gf-blue-rose-dagger
+        anchorKeywords:
+          - 折耳发带
+          - 道歉
+          - 拔剑
+      - id: obs-daily-vs-rift
+        kind: relationship_afterglow
+        title: 日常校园慢热与异界危机并置
+        motive: 每次冷冽时隙交锋后必接一杯洋甘菊茶或一盏廊灯，让日常温度托住怪谈悬念。
+        cadence: opportunistic_treat
+        confidence: author_confirmed
+        ratingScope: general
+        targetEntityIds:
+          - char-hoshino-aoi
+          - loc-dorm3
+        anchorKeywords:
+          - 洋甘菊茶
+          - 暖黄提灯
+    structuredTaboos:
+      - id: tab-no-forced-idiot-plot
+        title: 禁止强行降智与人为闭嘴误会
+        description: 星野葵与美浦波旁均保有独立观察力与分寸感，严禁靠违背人设的装聋作哑强行拉长冲突。
+        ratingScope: general
+        enforcement: hard_on_endorsement
+      - id: tab-no-deus-ex-machina
+        title: 禁止无铺垫机械降神
+        description: 短剑失声封禁期严禁临阵觉醒未铺垫新外挂，破局必须依托管网图、冷萃液与音叉协作。
+        ratingScope: general
+        enforcement: hard_on_endorsement
+    updatedAtIso: "2026-12-26T00:00:00.000Z"
+  commitment_revisions:
+    - id: crev-01-masquerade-pace
+      content: 双生马甲信息差调整为“波旁第 3 章暗语知情、星野葵第 8 章手势掉马”的三阶梯度。
+      reason: 第 1–2 章实写后发现单靠纯隐瞒缺乏对手戏火花，波旁理性试探护短可提升拉扯张力。
+      effectiveFromChapterId: ch02
+      ratingScope: general
+      createdAtIso: "2026-11-19T00:00:00.000Z"
+    - id: crev-02-canal-fairness
+      content: 将“第十三声夜钟”从单纯怪谈谜底明确修订为“十九年前的换班解除曲”，前置线索收紧至前 3 章管网图与音叉刻度。
+      reason: 兑现公平解谜承诺，使终章以温柔换班送别初代学姐而非暴力斩杀收尾。
+      effectiveFromChapterId: ch02
+      ratingScope: general
+      createdAtIso: "2026-11-21T00:00:00.000Z"
 world_setting:
   premise: 圣翠特学园建于十九年前平息的“星屑潮汐”海岬之上，学园地底的回音水道与旧钟楼音叉共同维持着昼夜时间流速的稳定；一旦雨夜湿度与残响越过阈值，午夜零点前便会裂开吞没时间的“停摆时隙”。
   era: 近现代架空环海学园都市 · 深秋十月百日守夜祭前夕
@@ -1335,7 +1431,8 @@ growth_curve:
       - turning_point: 在三层音叉室将最关键的零点校准一击完全托付给米浴
         linked_episode_ids:
           - ep-09
-    regressions: []
+    regressions:
+      - 第 4 章双层时隙爆发后一度想独自上报封楼并替米浴揽下全部风险，短暂退回纯数据管控思维
     end_state: 成为守夜小队最可靠的战术支点，学会在合上秒表后陪同伴喝一杯温热的洋甘菊茶。
     fourBeatJourney:
       origin: 开口只报湿度与读数的冷面风纪首席，严守程序防备十九年前事故重演。
@@ -1346,6 +1443,58 @@ growth_curve:
       - ep-02
       - ep-03
       - ep-05
+      - ep-09
+  - character_id: char-hoshino-aoi
+    start_state: 热情体贴却只当自己是“负责留灯和泡茶的普通室友”，把旧钟楼怪谈视作浪漫传说。
+    wound_or_lack: 总想用照顾别人的忙碌来藏住不安，生怕越界追问吓退敏感的米浴。
+    desire: 让总是紧张道歉的米浴把 304 室当成可以安心放松的家。
+    need: 承认普通人也能凭生活细节与坚定陪伴真正站在风暴前线并肩守夜。
+    turning_points:
+      - turning_point: 第 4 章提灯折返坡道寻找遗落诗集，首次亲历静止雨幕的真实危险
+        linked_episode_ids:
+          - ep-04
+      - turning_point: 第 8 章凭扶正花枝的习惯手势认出“蓝蔷薇”并真诚道谢，点亮整楼廊灯阵
+        linked_episode_ids:
+          - ep-08
+    regressions:
+      - 第 6 章缝补米浴撕裂内衬时仍下意识压住追问，陷入“怕自己帮不上忙只能假装不知情”的犹豫退缩
+    end_state: 成为地面灯火信标的总指挥，不再只站在安全区等待，而是主动点亮返航灯光接住同伴。
+    fourBeatJourney:
+      origin: 兜里塞满蜂蜜柠檬糖的元气室长，在宿舍门后替晚归朋友留灯。
+      transition: 第 4 章误入雨雾目睹异常，第 6 章默契缝衣蓄积信任底盘。
+      turn: 第 8 章认出米浴扶正花枝手势，用一句“谢谢你”解开心结。
+      destination: 掌管白三叶馆灯阵与米浴、波旁共同迎来雨霁晨光。
+    linked_episode_ids:
+      - ep-02
+      - ep-04
+      - ep-06
+      - ep-08
+      - ep-09
+  - character_id: char-stardust-remnant
+    start_state: 被困在十九年前十一点五十七分的执念残影，以霜雾屏障拒人于钟楼之外。
+    wound_or_lack: 失去语言与时间流逝感，误以为星屑潮汐从未退去、没人来替自己换班。
+    desire: 死守住最后三分钟防线，不让灾难越过旧钟楼吞没学园。
+    need: 听见后辈奏响的第十三声换班解除曲，被温柔告知“任务已完成，可以休息了”。
+    turning_points:
+      - turning_point: 第 4 章在双层时隙碰撞中听见米浴短剑与温室摇篮曲同频的微弱余韵
+        linked_episode_ids:
+          - ep-04
+      - turning_point: 第 9 章完整听见第十三声换班钟鸣，松开按住倒悬分针的左手
+        linked_episode_ids:
+          - ep-09
+    regressions:
+      - 第 8 章秋分暴雨刺激残响本能，一度重新收紧双层停摆壁垒险些封冻整座坡道
+    end_state: 在满天细雪般的星霜中安心卸任，把守夜的晨光交托给新一代同伴。
+    fourBeatJourney:
+      origin: 校园怪谈中冻结时间的雾银孤影。
+      transition: 第 4 章被摇篮曲余韵触动，第 7 章旧档揭晓其初代守护者身份。
+      turn: 第 8 章短暂失控收紧壁垒，第 9 章于三方同频钟鸣中醒悟。
+      destination: 化作晨光微风安然告别，旧钟楼分针越过零点恢复报时。
+    linked_episode_ids:
+      - ep-01
+      - ep-04
+      - ep-07
+      - ep-08
       - ep-09
 pacing_curve:
   unit: episode
@@ -1437,6 +1586,27 @@ emotion_curve:
             v: 0.2
             a: 0.55
             d: 0.45
+    - refId: node-ch02-morning-tea
+      sceneMood: 晨光热茶的松弛暖意里藏着细微心虚
+      plotSignificance: transition
+      authorPulse: fond
+      authorImpulseNote: 洋甘菊茶蒸汽与创可贴小动作的呼吸缓冲，为后文管网图暗线腾空。
+      sceneVad:
+        v: 0.48
+        a: 0.22
+        d: 0.25
+      characters:
+        - characterId: char-rice-shower
+          emotion: 被暖灯善意融化的安稳
+          emotionEnd: 藏起指尖擦伤时的局促防备
+          vad:
+            v: 0.5
+            a: 0.2
+            d: 0.1
+          vadEnd:
+            v: -0.05
+            a: 0.35
+            d: -0.15
     - refId: node-ch03-frozen-dial
       sceneMood: 阴天霜气下的克制试探与无声善意
       plotSignificance: backbone
@@ -1490,6 +1660,69 @@ emotion_curve:
             v: -0.45
             a: 0.6
             d: -0.4
+    - refId: node-ch05-dagger-seal
+      sceneMood: 失剑后的微凉沉寂与第一次主动求助的微光
+      plotSignificance: turning_point
+      authorPulse: craft
+      authorImpulseNote: 守恒反噬的实感落地，靠热毛巾与排水闸门导流兑现扎实小高潮。
+      sceneVad:
+        v: -0.32
+        a: 0.48
+        d: -0.22
+      characters:
+        - characterId: char-rice-shower
+          emotion: 短剑失声后的自责低落
+          emotionEnd: 接过热毛巾并肩协作的踏实回暖
+          vad:
+            v: -0.52
+            a: 0.38
+            d: -0.45
+          vadEnd:
+            v: 0.28
+            a: 0.42
+            d: 0.22
+    - refId: node-ch06-breakwater-survey
+      sceneMood: 海风咸湿的实地测绘感与欲言又止的温柔
+      plotSignificance: backbone
+      authorPulse: craft
+      authorImpulseNote: 无外挂外勤踏勘节奏清爽，辅以缝衣温情垫高第 8 章爆发势能。
+      sceneVad:
+        v: 0.18
+        a: 0.34
+        d: 0.35
+      characters:
+        - characterId: char-rice-shower
+          emotion: 失剑外勤时的谨慎专注
+          emotionEnd: 发现衣衬被悄悄缝补时的微微触动
+          vad:
+            v: 0.08
+            a: 0.36
+            d: 0.25
+          vadEnd:
+            v: 0.46
+            a: 0.28
+            d: 0.32
+    - refId: node-ch07-archive-19yr
+      sceneMood: 旧纸微尘中豁然开朗的跨代共鸣与敬意
+      plotSignificance: backbone
+      authorPulse: fond
+      authorImpulseNote: 十九年前换班曲真相落定，将恐怖怪谈彻底翻转为温柔接力。
+      sceneVad:
+        v: 0.38
+        a: 0.56
+        d: 0.48
+      characters:
+        - characterId: char-rice-shower
+          emotion: 解开潮汐误解后的震动释怀
+          emotionEnd: 决意替初代学姐奏响换班曲的笃定
+          vad:
+            v: 0.32
+            a: 0.52
+            d: 0.3
+          vadEnd:
+            v: 0.62
+            a: 0.58
+            d: 0.62
     - refId: node-ch08-unmask-gesture
       sceneMood: 薄雾散开时的泪光与温暖拥抱
       plotSignificance: turning_point
@@ -1511,6 +1744,27 @@ emotion_curve:
             v: 0.88
             a: 0.7
             d: 0.68
+    - refId: node-ch09-thirteenth-chime
+      sceneMood: 澄澈星霜漫卷的庄重换班礼与三方同频震撼
+      plotSignificance: turning_point
+      authorPulse: obsessed
+      authorImpulseNote: 钟楼音叉、宿舍灯阵与重燃短剑三线合奏，零点越过瞬间的释放巅峰。
+      sceneVad:
+        v: 0.86
+        a: 0.9
+        d: 0.78
+      characters:
+        - characterId: char-rice-shower
+          emotion: 迎风登顶校准钟摆的沉稳燃意
+          emotionEnd: 送别第一席前辈后的澄明安宁
+          vad:
+            v: 0.68
+            a: 0.88
+            d: 0.72
+          vadEnd:
+            v: 0.9
+            a: 0.52
+            d: 0.8
     - refId: node-ch10-dawn
       sceneMood: 雨后晨光穿透玻璃穹顶的清澈回甘
       plotSignificance: transition
@@ -1569,6 +1823,14 @@ asset_cards:
       - stageId: stage-rice-ch05-07
         label: 短剑失声智斗期（Ch5–Ch7）
         status: planned
+        activationCondition: mist_reading >= 0.30
+        activationGates:
+          - id: gate-rice-belltower-overload
+            when: mist_reading >= 0.30
+            effect: activate
+            defaultTableId: tbl-st-trecent-mist-sync
+            defaultRowKey: loc-belltower
+            label: 旧钟楼残响达双层临界（≥0.30μR）时触发失声智斗阶段
         phaseOrEpisodeAnchor:
           phaseRef: vol-01
           fromEpisodeId: ep-05
@@ -2359,6 +2621,15 @@ asset_cards:
       bottomLine:
         - 绝不拿普通学生做结界诱饵
         - 对善意协力的未登记守夜人保持克制保护
+    evolutionStages:
+      - stageId: stage-nightwatch-double-layer-alert
+        label: 双层时隙二级警戒态
+        status: active
+        activationCondition: mist_reading >= 0.30 && sync_rate < 50
+        triggerSummary: 残响读数越过 0.30μR 且同步率跌破 50% 时切换至备用音叉协防预案。
+        residualTrace: 三层拱窗银蓝指示灯长亮，旧钟楼坡道拉起修缮警戒带。
+        visibility: public
+        source: author
     type: organization
   - id: rule-night-mist-law
     name: 夜雾时隙守恒与双轨隔离律
@@ -2811,6 +3082,48 @@ promise_registry:
           sceneId: node-ch04-belltower
           chapterIndex: 3
           summary: 午夜前夕钟楼三层音叉重启，四条故事线正面交汇并引发反噬。
+    - id: prom-ch01-corridor-lamp-owner
+      title: 午夜宿舍后廊暖黄提灯的留灯人
+      summary: 第 1 章雨夜米浴归途撞见第三宿舍后廊意外亮起暖黄提灯，究竟是谁在午夜替她留灯？
+      payoffExpectation: 第 2 章晨间借洋甘菊茶温和揭晓是室友星野葵，立即以暖意兑现冷雨后的情绪对照。
+      status: fulfilled
+      resolvedChapter: ch02
+      statusOrigin: author
+      paused: false
+      importance: 0.72
+      category: setup_payoff
+      tags:
+        - 短期钩子
+        - 已兑现
+      cadenceChapters: 1
+      deadlineEpisodeId: ep-02
+      source_type: manual
+      related_asset_ids:
+        - char-rice-shower
+        - char-hoshino-aoi
+        - loc-dorm3
+      related_promise_ids: []
+      autoFulfill: true
+      sourceRefs:
+        - chapters/ch01.md
+        - chapters/ch02.md
+      milestones:
+        - id: ms-lamp-plant
+          track: manuscript_verified
+          beat: plant
+          episodeId: ep-01
+          sceneId: node-ch01-corridor-lamp
+          chapterIndex: 0
+          summary: 雨夜归途发现第三宿舍后廊多出一盏亮着的暖黄提灯。
+          sourceRef: chapters/ch01.md
+        - id: ms-lamp-payoff
+          track: manuscript_verified
+          beat: payoff
+          episodeId: ep-02
+          sceneId: node-ch02-morning-tea
+          chapterIndex: 1
+          summary: 次日清晨星野葵端来洋甘菊茶，确认昨晚后廊暖灯正是她替晚归室友留的。
+          sourceRef: chapters/ch02.md
   beats:
     - id: prom-echo-canal-19yr::node-ch01-rift-cut
       promiseId: prom-echo-canal-19yr
@@ -2860,6 +3173,18 @@ promise_registry:
       episodeId: ep-04
       kind: payoff
       note: 午夜前夕钟楼三层音叉重启，四条故事线如约正面交汇。
+    - id: prom-ch01-corridor-lamp-owner::node-ch01-corridor-lamp
+      promiseId: prom-ch01-corridor-lamp-owner
+      sceneRef: node-ch01-corridor-lamp
+      episodeId: ep-01
+      kind: plant
+      note: 午夜返程望见白三叶馆后廊意外亮起的暖黄提灯。
+    - id: prom-ch01-corridor-lamp-owner::node-ch02-morning-tea
+      promiseId: prom-ch01-corridor-lamp-owner
+      sceneRef: node-ch02-morning-tea
+      episodeId: ep-02
+      kind: payoff
+      note: 晨间洋甘菊茶温和揭晓提灯人正是室友星野葵（ch01→ch02 已兑现）。
   arrangements:
     - id: arr-echo-plant
       promiseId: prom-echo-canal-19yr
@@ -2954,6 +3279,51 @@ info_release_map:
         actions:
           - release
         target: 双生马甲掉马与情感主线兑现
+    - id: irm-ch01-night-advantage
+      sceneRef: node-ch01-rift-cut
+      episodeId: ep-01
+      reveal:
+        - 读者与米浴皆知她握有精准切开外溢时隙的“蓝蔷薇”底牌
+      withhold:
+        - 校园普通学生对此一无所知
+      dramaticIrony:
+        - 外人以为雨夜只是闷热怪天气，实则米浴已利落截断渗漏回路
+      directive:
+        mode: protagonist_advantage
+        actions:
+          - plant
+          - dramatic_irony
+        target: 园艺少女的隐藏守夜底牌爽感预期
+    - id: irm-ch02-tea-mislead
+      sceneRef: node-ch02-morning-tea
+      episodeId: ep-02
+      reveal:
+        - 米浴顺着“早睡怕冷”的生活话术悄悄遮掩指尖创可贴
+      withhold:
+        - 星野葵是否真的已察觉袖口潮湿的真实分寸
+      dramaticIrony:
+        - 读者以为米浴顺利瞒天过海，后文才揭晓葵其实一直替她留着台阶
+      directive:
+        mode: subjective_mislead
+        actions:
+          - withhold
+          - dramatic_irony
+        target: 白昼日常里的温和信息错位
+    - id: irm-ch06-breakwater-coincidence
+      sceneRef: node-ch06-breakwater-survey
+      episodeId: ep-06
+      reveal:
+        - 读者上帝视角同时看见米浴拓印海岬塔底刻度、波旁复核旧档与秋分暴雨逼近
+      withhold:
+        - 三方彼此尚未知晓各自拼图已接近合龙
+      dramaticIrony:
+        - 线索与危机盲盒正朝旧钟楼加速汇聚
+      directive:
+        mode: omniscient_coincidence
+        actions:
+          - plant
+          - release
+        target: 海岬刻痕、档案室与暴雨预警多线盲盒碰撞
   version: 3
   updatedBy: user
 scene_graph:

@@ -30,6 +30,7 @@ import {
 import { collectAdultProjectEpisodeIds } from '../db/worldStateRepository';
 import { createDomainActionRegistrar, type DomainActionContext } from '../security/domainAction';
 import { collectAdultAssetCardIds } from './worldIpc';
+import { resolveShowcaseEpistemicSummary } from './showcaseAuthorialSeed';
 
 function formatValuePreview(value: unknown): string {
   if (typeof value === 'string') return value.trim();
@@ -122,16 +123,18 @@ export function executeGetEpistemicSummary(
   const projectId = ctx.projectId || resolveAuthoritativeProjectId(projectPath);
 
   if (ctx.isShowcaseSandbox) {
-    return {
-      projectId,
-      allowAdult: false,
-      asOfStoryTime: input.asOfStoryTime ?? null,
-      tierCounts: emptyTierCounts(),
-      entriesByTier: emptyTierBuckets<WorldEpistemicEntryDto>(),
-      entries: [],
-      conflictRumors: [],
-      outdatedNpcAwareness: [],
-    };
+    return (
+      resolveShowcaseEpistemicSummary(projectPath, input) ?? {
+        projectId,
+        allowAdult: false,
+        asOfStoryTime: input.asOfStoryTime ?? null,
+        tierCounts: emptyTierCounts(),
+        entriesByTier: emptyTierBuckets<WorldEpistemicEntryDto>(),
+        entries: [],
+        conflictRumors: [],
+        outdatedNpcAwareness: [],
+      }
+    );
   }
 
   const doc = readProjectDocumentRecordSync(projectPath) as

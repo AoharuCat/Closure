@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "muteAbstractStyleRules": false,
+  "densityTier": "standard",
+  "ratingScope": "general",
+  "source": {
+    "kind": "manual",
+    "bookTitle": "魔法少女米浴（示范范段）",
+    "syncedAt": "2026-12-20T00:00:00.000Z"
+  },
+  "exemplars": [
+    {
+      "id": "ex-showcase-atmosphere-daily",
+      "sceneType": "atmosphere_desc",
+      "secondarySceneTypes": ["daily_dialogue"],
+      "moodTags": ["日常", "五感锚定", "冷暖对照"],
+      "title": "玻璃穹顶下的薄雾与姜茶",
+      "excerptText": "雨停后的傍晚，第三温室的通风窗只留了一条两指宽的缝。湿凉的潮气顺着铁艺花架往下沉，刚浇过水的泥炭土混着迷迭香叶脉的苦香，在玻璃内壁结出一层薄雾。米浴踮脚把最后一盆蓝蔷薇挪进暖风口内侧，袖口沾了一小点灰白水渍。走廊尽头的感应灯刚要暗下去，门外便传来拖鞋轻擦水磨石的声音。“又忘记留门栓啦。”星野葵把一只裹着针织杯套的陶瓷杯推到操作台角，热气慢慢散开，“姜丝只放了两片，怕辣的话我再帮你兑点温水。”",
+      "craftNote": "先落温度、气味与光线微差，再以轻量生活动作承接对话，情绪藏在留门与温水中。",
+      "charCount": 197,
+      "score": 94,
+      "pinned": true,
+      "excluded": false,
+      "origin": "style_reference",
+      "authorNote": "全龄示范：用于日常过渡与宿舍/温室慢节奏场景，维持白昼米浴轻软、葵温暖自然的声口。",
+      "chapterLabel": "示范 · 日常氛围慢写",
+      "ratingScope": "general"
+    },
+    {
+      "id": "ex-showcase-crisis-action",
+      "sceneType": "conflict_climax",
+      "secondarySceneTypes": ["atmosphere_desc"],
+      "moodTags": ["冷冽", "短句节拍", "协防"],
+      "title": "旧钟楼水道里的音叉与霜刃",
+      "excerptText": "“二十三点五十一分，东侧拱壁残响零点二八，霜线正在逼近检修梯。”波旁的声音隔着石阶传下来，短促平稳，金属音叉敲击石柱后震出一条细长的清响。悬停在半空的灰雾随声波向两侧裂开半步。米浴踏住湿滑的砖棱压低重心，黑色斗篷贴着墙根掠过，短剑斜切而下，只在触及晶核外膜时发出一声发闷的脆响。冰渣溅上护手，虎口震得微微发麻。她立刻收腕借力后撤半步，靴跟卡进砖缝稳住身形，同时反手将剑柄叩向石壁：“左舷回流已截断，波旁前辈，起第二拍！”",
+      "craftNote": "用短句与物理受力链推进危机动作：波旁报数给拍子，蓝蔷薇借力受挫再变招，忌无代价瞬秒。",
+      "charCount": 210,
+      "score": 95,
+      "pinned": true,
+      "excluded": false,
+      "origin": "style_reference",
+      "authorNote": "全龄示范：夜战/异变场景范式，保持清晰空间方位、刚体动作约束与双人协防配合。",
+      "chapterLabel": "示范 · 危机动作节奏",
+      "ratingScope": "general"
+    },
+    {
+      "id": "ex-showcase-inner-turn",
+      "sceneType": "inner_turn",
+      "secondarySceneTypes": ["ending_hook"],
+      "moodTags": ["克制", "反差", "余韵"],
+      "title": "创可贴边缘与折角的诗集",
+      "excerptText": "指腹上的透明创可贴已经卷起一点边，碰到凉水时还留着细微的刺痛。米浴把手悄悄缩回毛衣袖口，低头盯着桌角那本摊开的诗集。白天走廊里随口说过的一句抱歉，夜里风中那盏一直亮着的廊灯，还有折耳发带下压不住的疲惫，全都在这一页纸的折角上轻轻撞了一下。她原来总以为把一切藏进黑夜，就能让身边的人离麻烦远一点；直到指尖碰见书页夹层里那片温热的干花，才明白有些重量被轻轻分走一角时，握剑的手反而不会那么抖了。",
+      "craftNote": "情绪转折靠器物触感（创可贴、干花书签、袖口）外化，不靠直白心理总结句。",
+      "charCount": 195,
+      "score": 92,
+      "pinned": false,
+      "excluded": false,
+      "origin": "style_reference",
+      "authorNote": "全龄示范：内心转折与章节收束范式，保留“点到为止、余韵回甘”的尾声留白。",
+      "chapterLabel": "示范 · 内心情绪转折",
+      "ratingScope": "general"
+    }
+  ],
+  "prohibitions": [
+    "忌空洞情绪总结句（如‘心中五味杂陈’‘不祥的预感涌上心头’）",
+    "忌旁白替配角直接解释隐藏动机，维持米浴单一限知视角",
+    "忌网文高频陈词（如‘空气仿佛凝固了’‘嘴角勾起一抹弧度’）"
+  ],
+  "sourceProperNouns": [],
+  "updatedAt": "2026-12-20T00:00:00.000Z"
+}

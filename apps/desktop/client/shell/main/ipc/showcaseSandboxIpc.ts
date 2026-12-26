@@ -58,6 +58,13 @@ import {
   purgeShowcaseDeconChildTables,
   seedShowcaseMaterialAndDecon,
 } from './showcaseSandboxSeed';
+import {
+  clearShowcaseAuthorialSeedCache,
+  SHOWCASE_V1_COPY_FILES,
+  SHOWCASE_V1_OPTIONAL_FILES,
+  SHOWCASE_V2_CHAPTER_FILES,
+  SHOWCASE_WAVE_NEW_RELATIVE_FILES,
+} from './showcaseAuthorialSeed';
 
 export {
   SHOWCASE_SANDBOX_READONLY_ERROR,
@@ -103,6 +110,9 @@ const SHOWCASE_GITIGNORE = [
   '!.closure/showcase-world-seed.json',
   '!.closure/showcase-materials-decon-seed.json',
   '!.closure/showcase-visual-director-seed.json',
+  '!.closure/showcase-authorial-seed.json',
+  '!.closure/atlas-sync-conflicts.json',
+  '!settings/style-exemplars.json',
   '!.closure/showcase-template-stamp.json',
   '*.corrupt-*',
   '',
@@ -591,6 +601,7 @@ async function isHealthyShowcaseSandbox(sandboxDir: string, templateDir: string)
     '.closure/showcase-world-seed.json',
     '.closure/showcase-materials-decon-seed.json',
     '.closure/showcase-visual-director-seed.json',
+    ...SHOWCASE_WAVE_NEW_RELATIVE_FILES,
     SHOWCASE_TEMPLATE_STAMP_REL,
   ];
   for (const rel of requiredFiles) {
@@ -631,6 +642,7 @@ async function seedShowcaseSandboxWithGitTimeline(
   templateDir: string,
   sandboxDir: string,
 ): Promise<void> {
+  clearShowcaseAuthorialSeedCache();
   await projectLifecycleMod.runLifecycleTeardownHooks?.(sandboxDir, 'delete').catch((err) => {
     getLogger().warn({ sandboxDir, err }, 'showcase sandbox reset teardown hook warning');
   });
@@ -651,22 +663,10 @@ async function seedShowcaseSandboxWithGitTimeline(
 
   // Milestone v1: Project foundation, world guardrails, writing rules, World Atlas & bundled showcase metadata/assets
   await fsp.writeFile(path.join(sandboxDir, '.gitignore'), SHOWCASE_GITIGNORE, 'utf8');
-  await copyRelativeFile(templateDir, sandboxDir, 'project.yaml');
-  await copyRelativeFile(templateDir, sandboxDir, 'settings/writing-rules.json');
-  await copyRelativeFile(templateDir, sandboxDir, 'maps/atlas.json');
-  await copyRelativeFile(templateDir, sandboxDir, '.closure/showcase-replay.json');
-  await copyRelativeFileIfExists(templateDir, sandboxDir, '.closure/setting/card-schema.yaml');
-  await copyRelativeFileIfExists(templateDir, sandboxDir, '.closure/showcase-world-seed.json');
-  await copyRelativeFileIfExists(
-    templateDir,
-    sandboxDir,
-    '.closure/showcase-materials-decon-seed.json',
-  );
-  await copyRelativeFileIfExists(
-    templateDir,
-    sandboxDir,
-    '.closure/showcase-visual-director-seed.json',
-  );
+  for (const rel of SHOWCASE_V1_COPY_FILES) await copyRelativeFile(templateDir, sandboxDir, rel);
+  for (const rel of SHOWCASE_V1_OPTIONAL_FILES) {
+    await copyRelativeFileIfExists(templateDir, sandboxDir, rel);
+  }
   await copyRelativeDirIfExists(templateDir, sandboxDir, 'assets');
   await copyRelativeDirIfExists(templateDir, sandboxDir, 'maps/assets');
 
@@ -682,9 +682,7 @@ async function seedShowcaseSandboxWithGitTimeline(
   await git.tag({ fs, dir: sandboxDir, ref: 'v1', object: oidV1 });
 
   // Milestone v2: Chapters 1-2 finalized, SP 2.5 mounted, and Chapter 3 initial draft
-  await copyRelativeFile(templateDir, sandboxDir, 'chapters/ch01.md');
-  await copyRelativeFile(templateDir, sandboxDir, 'chapters/ch02.md');
-  await copyRelativeFile(templateDir, sandboxDir, 'chapters/sp01.md');
+  for (const rel of SHOWCASE_V2_CHAPTER_FILES) await copyRelativeFile(templateDir, sandboxDir, rel);
   const finalChapter3 = await fsp.readFile(path.join(templateDir, 'chapters/ch03.md'), 'utf8');
   const draftChapter3 = buildChapter3PrePolishDraft(finalChapter3);
   await fsp.writeFile(path.join(sandboxDir, 'chapters/ch03.md'), draftChapter3, 'utf8');
@@ -834,6 +832,7 @@ export async function closeShowcaseSandbox(options?: {
         getLogger().warn({ sandboxDir, err }, 'showcase sandbox handle release warning');
       });
     purgeShowcaseGlobalSqliteData();
+    clearShowcaseAuthorialSeedCache();
     clearEphemeralShowcaseProject();
     revokePath(sandboxDir);
     if (options?.removeFiles && fs.existsSync(sandboxDir)) {

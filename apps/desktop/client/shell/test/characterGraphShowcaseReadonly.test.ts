@@ -55,6 +55,7 @@ vi.mock('@closure/storage-engine/db', () => ({
   getDb: harness.getDbSpy,
   isDbOpen: () => false,
   closeDb: vi.fn(),
+  registerManagedDbCloser: vi.fn(),
 }));
 
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal) => {
@@ -70,8 +71,9 @@ vi.mock('../main/characterGraph/authorDomainUpgrade', () => ({
   upgradeAuthorDomainBeforeEdit: harness.upgradeDomainSpy,
 }));
 
-vi.mock('../main/ipc/projectIpc', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/projectIpc')>();
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@closure/shell-core/core/watchedProjectRegistry')>();
   return {
     ...actual,
     getSenderWatchedProjectDir: () => harness.watchedDir,

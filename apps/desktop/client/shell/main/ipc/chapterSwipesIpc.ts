@@ -39,6 +39,7 @@ import {
   type DomainActionRegistrar,
   type DomainActionRegistrarDefaults,
 } from '../security/domainAction';
+import { resolveShowcaseChapterSwipes } from './showcaseAuthorialSeed';
 
 const ADULT_FM = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 
@@ -173,8 +174,20 @@ export function registerChapterSwipesIpc(
     pathScope: 'read',
     dualTrack: (_e, _p, input) => ({ targetChapterId: input.chapterId }),
     projectLock: false,
-    handler: (ctx, input) =>
-      readChapterSwipes(ctx.projectPath ?? input.projectPath, input.chapterId, ctx),
+    handler: (ctx, input) => {
+      const projectPath = ctx.projectPath ?? input.projectPath;
+      if (ctx.isShowcaseSandbox) {
+        return (
+          resolveShowcaseChapterSwipes(projectPath, input.chapterId) ?? {
+            chapterId: sanitizeChapterIdForSwipeFile(input.chapterId),
+            activeSwipeId: null,
+            maxSwipes: 6,
+            swipes: [],
+          }
+        );
+      }
+      return readChapterSwipes(projectPath, input.chapterId, ctx);
+    },
   });
   registrar.action<[SwitchChapterSwipeInput], SwitchChapterSwipeResult>({
     channel: CHAPTER_SWIPE_CHANNELS.switch,

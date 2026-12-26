@@ -43,6 +43,7 @@ import {
 } from '@closure/storage-engine/db/projectDatabase';
 import { retainHindsightMemory } from '@closure/storage-engine/runtime/hindsight';
 import { loadProject } from '../sync';
+import { resolveShowcaseMacroReviewList } from '../ipc/showcaseAuthorialSeed';
 import { enrichChaptersWithAuthorialSignals } from './macroReviewSignalsLoader';
 import type {
   ListMacroReviewsHostInput,
@@ -265,6 +266,15 @@ export async function listMacroReviewsHost(
   ctx: MacroReviewHostContext,
 ) {
   assertSafePath(input.projectPath);
+  if (isShowcaseSandboxTarget({ projectId: input.projectId, projectPath: input.projectPath })) {
+    const seeded = resolveShowcaseMacroReviewList(input.projectPath, input.scopeLevel) ?? {
+      items: [],
+      unreadCount: 0,
+      backfillProgress: { done: 0, total: 0 },
+    };
+    assertNoSecretLeakInDto(seeded);
+    return seeded;
+  }
   const projectId = resolveAuthoritativeProjectId(input.projectPath, input.projectId);
   const candidates = resolveProjectIdReadCandidates(input.projectPath, input.projectId);
   const visibleChapterIds: string[] = [];

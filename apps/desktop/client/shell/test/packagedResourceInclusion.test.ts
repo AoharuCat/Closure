@@ -261,6 +261,9 @@ describe('normal and portable retained-resource inclusion', () => {
       '.closure/showcase-world-seed.json',
       '.closure/showcase-materials-decon-seed.json',
       '.closure/showcase-visual-director-seed.json',
+      '.closure/showcase-authorial-seed.json',
+      '.closure/atlas-sync-conflicts.json',
+      'settings/style-exemplars.json',
       'assets/images/visual-style-packs.json',
       'assets/images/cover.webp',
       'assets/images/avatar-rice.webp',
@@ -273,10 +276,7 @@ describe('normal and portable retained-resource inclusion', () => {
       'chapters/sp01.md',
       'chapters/ch03.md',
     ]) {
-      expect(
-        existsSync(path.join(showcaseDir, rel)),
-        `Missing showcase bundled resource: ${rel}`,
-      ).toBe(true);
+      expect(existsSync(path.join(showcaseDir, rel)), `Missing showcase: ${rel}`).toBe(true);
     }
   });
 
@@ -284,9 +284,7 @@ describe('normal and portable retained-resource inclusion', () => {
     const source = readFileSync(path.join(shellRoot, 'main', 'index.ts'), 'utf8');
     const firstImport = source.match(/^import[^;]+;/m)?.[0];
     expect(firstImport).toContain("from './bootstrap/privateProfile'");
-    expect(source).toContain(
-      "import { configureCodeModeResources } from './runtime/codeMode/resources'",
-    );
+    expect(source).toMatch(/configureCodeModeResources[\s\S]*from '\.\/bootstrap\/wireCorePorts'/);
     expect(source).toMatch(
       /configureCodeModeResources\(\{\s*isPackaged: isPackagedRuntime\(app\),\s*resourcesPath: process\.resourcesPath,/,
     );

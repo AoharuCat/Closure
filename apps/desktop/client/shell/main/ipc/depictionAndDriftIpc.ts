@@ -51,6 +51,10 @@ import {
 } from '../db/derivedIndexExposureHelper';
 import { createDomainActionRegistrar, type DomainActionContext } from '../security/domainAction';
 import { collectAdultAssetCardIds } from './worldIpc';
+import {
+  resolveShowcaseDepictionExposureOrEmpty,
+  resolveShowcaseDriftLedger,
+} from './showcaseAuthorialSeed';
 
 type DepictionDriftCtx = Pick<
   DomainActionContext,
@@ -187,6 +191,8 @@ export async function executeListDepictionExposure(
 ): Promise<ListDepictionExposureResult> {
   const { projectPath, allowAdult } = resolveScopedProject(ctx, input.projectPath);
   const projectId = resolveAuthoritativeProjectId(projectPath);
+  if (ctx.isShowcaseSandbox)
+    return resolveShowcaseDepictionExposureOrEmpty(projectPath, projectId, input);
   const narrativeOrderMap = buildNarrativeOrderMapFromProject(projectPath);
   const adultChapterIds = allowAdult ? new Set<string>() : collectAdultChapterIdSet(projectPath);
   const adultEntityIds = allowAdult ? new Set<string>() : collectAdultAssetCardIds(projectPath);
@@ -363,7 +369,11 @@ export function executeGetDriftLedger(
 ): GetDriftLedgerResult {
   const { projectPath, allowAdult } = resolveScopedProject(ctx, input.projectPath);
   const windowSize = Math.max(1, Math.min(20, Math.trunc(input.windowSize ?? 5)));
-  if (ctx.isShowcaseSandbox) return buildEmptyDriftResult(false, '', windowSize, null);
+  if (ctx.isShowcaseSandbox)
+    return (
+      resolveShowcaseDriftLedger(projectPath, windowSize) ??
+      buildEmptyDriftResult(false, '', windowSize, null)
+    );
 
   const ledger = readDriftLedgerSync(projectPath);
   const adultChapterIds = allowAdult ? new Set<string>() : collectAdultChapterIdSet(projectPath);

@@ -78,6 +78,7 @@ import {
 export { deriveStableEditDiffPatternKey };
 import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
+import { tryResolveShowcaseChapterPovKnowledge } from '../ipc/showcaseAuthorialSeed';
 import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
 
 const LEGACY_STYLE_LEDGER_ID = 'style_learning_pairs';
@@ -844,26 +845,22 @@ export function auditChapterPovOp(
   scope: ResolvedSecurityScope,
 ): AuditChapterPovIpcResult {
   const projected =
-    withExistingProjectDbReadonly(input.projectPath, (db) => {
-      const projectId = resolveStoredProjectIdInTable(
-        db,
-        'project_knowledge_events',
-        input.projectPath,
-        input.projectId,
-      );
-      return projectCharacterKnowledgeAtHorizon(db, {
-        projectId,
-        chapterOrder: input.chapterOrder,
-        atChapterId: input.atChapterId,
-        chapterTimeHorizon: input.chapterTimeHorizon,
-        includeHorizonChapter: input.includeHorizonChapter,
-        characterId: input.characterId,
+    tryResolveShowcaseChapterPovKnowledge(input) ??
+    withExistingProjectDbReadonly(input.projectPath, (db) =>
+      projectCharacterKnowledgeAtHorizon(db, {
+        ...input,
+        projectId: resolveStoredProjectIdInTable(
+          db,
+          'project_knowledge_events',
+          input.projectPath,
+          input.projectId,
+        ),
         targetTrack: scope.ratingTrack.track,
-      });
-    }) ?? [];
-  const audit = auditPovOmniscientLeaks(input.chapterText, input.claims, projected);
+      }),
+    ) ??
+    [];
   return {
-    ...audit,
+    ...auditPovOmniscientLeaks(input.chapterText, input.claims, projected),
     effectiveRatingTrack: scope.ratingTrack.track,
     boundaryContext: formatPovKnowledgeBoundaryContext(projected),
   };

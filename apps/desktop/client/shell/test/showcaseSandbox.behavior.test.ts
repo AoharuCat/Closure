@@ -141,6 +141,8 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
 
   it('validates bundled 《魔法少女米浴》 showcase-project A+B schemas, genre bus, episodeRefs, atlas routing, tier completeness, visual kit, and size < 650 KB', () => {
     const templateDir = resolveShowcaseTemplateDir();
+    const readText = (rel: string) => fs.readFileSync(path.join(templateDir, rel), 'utf8');
+    const readJson = (rel: string) => JSON.parse(readText(rel));
     expect(fs.existsSync(path.join(templateDir, 'project.yaml'))).toBe(true);
 
     // 1. Total template size strictly < 650 KB (far below 1.2 MiB packaging ceiling)
@@ -197,34 +199,25 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     expect(spChapter?.source_mainline_chapter_id).toBe('ch02');
     expect(spChapter?.sanitized_fact_summary?.length).toBeGreaterThan(20);
 
-    for (const rel of [
-      'chapters/ch01.md',
-      'chapters/ch02.md',
-      'chapters/sp01.md',
-      'chapters/ch03.md',
-    ]) {
-      const md = fs.readFileSync(path.join(templateDir, rel), 'utf8');
-      const len = countBodyChars(md);
-      expect(len).toBeGreaterThanOrEqual(900);
-      expect(len).toBeLessThanOrEqual(1500);
+    for (const [rel, expectedProv] of [
+      ['chapters/ch01.md', 'human_locked'],
+      ['chapters/ch02.md', 'human_edited'],
+      ['chapters/ch03.md', 'ai_generated'],
+      ['chapters/sp01.md', 'human_locked'],
+    ] as const) {
+      const md = readText(rel);
+      expect(countBodyChars(md)).toBeGreaterThanOrEqual(900);
+      expect(countBodyChars(md)).toBeLessThanOrEqual(1500);
+      expect(md).toContain(`author_provenance: ${expectedProv}`);
     }
 
     // A6 + B1: Legal guardrail pack ID, zero deprecated empty arrays in raw YAML, full Wave 7 tier completeness
     expect(doc.world_setting?.world_guardrails?.presetPackId).toBe('hybrid-multi-guard');
     expect(doc.world_setting?.society_and_ecology?.power_regime).toBeTruthy();
-    const rawProjectYaml = parseYaml(
-      fs.readFileSync(path.join(templateDir, 'project.yaml'), 'utf8'),
-    ) as { world_setting?: Record<string, unknown> };
-    for (const deprecatedKey of [
-      'locations',
-      'rules',
-      'power_structures',
-      'taboos',
-      'visual_language',
-    ]) {
-      expect(
-        Object.prototype.hasOwnProperty.call(rawProjectYaml.world_setting ?? {}, deprecatedKey),
-      ).toBe(false);
+    const rawWs =
+      (parseYaml(readText('project.yaml')) as { world_setting?: object }).world_setting ?? {};
+    for (const k of ['locations', 'rules', 'power_structures', 'taboos', 'visual_language']) {
+      expect(Object.prototype.hasOwnProperty.call(rawWs, k)).toBe(false);
     }
 
     const characterCards = (doc.asset_cards ?? []).filter((c) => c.type === 'character');
@@ -257,10 +250,9 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     );
 
     // B1: Custom card-schema.yaml validates cleanly
-    const rawCardSchema = parseYaml(
-      fs.readFileSync(path.join(templateDir, '.closure/setting/card-schema.yaml'), 'utf8'),
+    const parsedCardSchema = cardSchemaSpecSchema.parse(
+      parseYaml(readText('.closure/setting/card-schema.yaml')),
     );
-    const parsedCardSchema = cardSchemaSpecSchema.parse(rawCardSchema);
     expect(parsedCardSchema.customFields.some((f) => f.key === 'night_mist_sync_rate')).toBe(true);
     expect(parsedCardSchema.customFields.some((f) => f.key === 'barrier_clearance')).toBe(true);
 
@@ -311,10 +303,7 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     ).toBe(true);
 
     // B6: WritingRules aligned with A1 primary bundle & light-novel ensemble defaults
-    const rawRules = JSON.parse(
-      fs.readFileSync(path.join(templateDir, 'settings/writing-rules.json'), 'utf8'),
-    );
-    const parsedRules = writingRulesConfigSchema.parse(rawRules);
+    const parsedRules = writingRulesConfigSchema.parse(readJson('settings/writing-rules.json'));
     expect(parsedRules.bookDistributionProfile).toBe('dual_track_hybrid');
     expect(parsedRules.fiveStageStyle?.opening?.sourceSuiteId).toBe(
       resolvedGenre.primary.styleSuiteId,
@@ -328,7 +317,7 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     expect(parsedRules.cameraDiscipline?.rhetoric?.projectCustomLexicon?.length).toBeGreaterThan(0);
 
     // A3 + B3 + B5: Atlas routing, travel calibration, fog/narrative-spatial extensions, and base image
-    const rawAtlas = fs.readFileSync(path.join(templateDir, 'maps/atlas.json'), 'utf8');
+    const rawAtlas = readText('maps/atlas.json');
     expect(rawAtlas).not.toContain('银杏林荫道');
     expect(rawAtlas).toContain('学园银杏通学道（280m · 步行5分钟）');
     const atlasResult = readAtlasDocument(rawAtlas, SHOWCASE_SANDBOX_PROJECT_ID);
@@ -379,13 +368,9 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     }
 
     // B5: Visual style pack & bundled images
-    const rawStylePacks = JSON.parse(
-      fs.readFileSync(path.join(templateDir, 'assets/images/visual-style-packs.json'), 'utf8'),
-    ) as unknown[];
-    expect(Array.isArray(rawStylePacks)).toBe(true);
-    expect(rawStylePacks.length).toBeGreaterThanOrEqual(1);
-    const parsedPack = visualStylePackSchema.parse(rawStylePacks[0]);
-    expect(parsedPack.lockedForBook).toBe(true);
+    const rawStylePacks = readJson('assets/images/visual-style-packs.json') as unknown[];
+    expect(Array.isArray(rawStylePacks) && rawStylePacks.length >= 1).toBe(true);
+    expect(visualStylePackSchema.parse(rawStylePacks[0]).lockedForBook).toBe(true);
     for (const relImg of [
       'assets/images/cover.webp',
       'assets/images/avatar-rice.webp',
@@ -398,49 +383,74 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
       expect(fs.existsSync(path.join(templateDir, relImg)), `missing ${relImg}`).toBe(true);
     }
 
-    const rawReplay = JSON.parse(
-      fs.readFileSync(path.join(templateDir, '.closure/showcase-replay.json'), 'utf8'),
-    ) as Record<string, unknown>;
+    const rawReplay = readJson('.closure/showcase-replay.json') as Record<string, unknown>;
     expect(typeof rawReplay.closureReply).toBe('string');
     expect(typeof rawReplay.liuliReply).toBe('string');
 
     // Flat chapter-rule-overrides.json parsed cleanly by real Agent/UI loader (no wrapper keys)
     const loadedOverrides = loadChapterRuleOverridesMapSync(templateDir);
     expect(Object.keys(loadedOverrides).sort()).toEqual(['ch03', 'sp01']);
-    expect(loadedOverrides.ch03?.distributionPolicy?.distributionMode).toBe('public_platform');
-    expect(loadedOverrides.ch03?.povMode).toBe('third_person_single');
-    expect(loadedOverrides.ch03?.pinnedCardIds).toEqual([
-      'char-rice-shower',
-      'char-mihono-bourbon',
-      'char-hoshino-aoi',
-      'loc-belltower',
-    ]);
-    expect(loadedOverrides.ch03?.pinnedPromiseIds).toEqual([
-      'prom-belltower-2350-alliance',
-      'prom-blue-rose-bookmark',
-    ]);
-    expect(loadedOverrides.sp01?.distributionPolicy?.distributionMode).toBe('internal_unlocked');
-    expect(loadedOverrides.sp01?.distributionPolicy?.canonMemoryPolicy).toBe(
-      'facts_only_sanitized',
-    );
-    expect(loadedOverrides.sp01?.pinnedCardIds).toEqual([
-      'char-rice-shower',
-      'loc-greenhouse',
-      'prop-folded-ribbon',
-    ]);
-    expect(loadedOverrides.sp01?.pinnedPromiseIds).toEqual(['prom-blue-rose-bookmark']);
+    expect(loadedOverrides).toMatchObject({
+      ch03: {
+        distributionPolicy: { distributionMode: 'public_platform' },
+        povMode: 'third_person_single',
+        pinnedCardIds: [
+          'char-rice-shower',
+          'char-mihono-bourbon',
+          'char-hoshino-aoi',
+          'loc-belltower',
+        ],
+        pinnedPromiseIds: ['prom-belltower-2350-alliance', 'prom-blue-rose-bookmark'],
+      },
+      sp01: {
+        distributionPolicy: {
+          distributionMode: 'internal_unlocked',
+          canonMemoryPolicy: 'facts_only_sanitized',
+        },
+        pinnedCardIds: ['char-rice-shower', 'loc-greenhouse', 'prop-folded-ribbon'],
+        pinnedPromiseIds: ['prom-blue-rose-bookmark'],
+      },
+    });
 
-    // Setting chronicle uses valid LOCKED comment fence syntax recognized by section-lock engine
-    const chronicleMd = fs.readFileSync(
-      path.join(templateDir, 'settings/st-trecent-campus-chronicle.md'),
-      'utf8',
+    // Upgraded authorial fields: taste profile, commitment revisions, emotion/growth curves, 6 info_release modes
+    const taste = doc.creative_brief?.author_taste_profile;
+    expect(taste?.writingOrientation).toBe('living_human_default');
+    expect(taste?.obsessions?.length).toBeGreaterThanOrEqual(3);
+    expect(taste?.structuredTaboos?.length).toBeGreaterThanOrEqual(2);
+    expect(doc.creative_brief?.commitment_revisions?.length).toBeGreaterThanOrEqual(2);
+    expect(doc.emotion_curve?.points?.length).toBe(10);
+    expect(doc.growth_curve?.length).toBe(4);
+    const infoModes = new Set((doc.info_release_map?.entries ?? []).map((e) => e.directive?.mode));
+    expect([...infoModes].sort().join(',')).toBe(
+      'method_foreseen,omniscient_coincidence,protagonist_advantage,reveal_first,subjective_mislead,sustain_unknown',
     );
+    const exemplars = readJson('settings/style-exemplars.json') as {
+      schemaVersion: number;
+      ratingScope: string;
+      exemplars: unknown[];
+    };
+    expect(exemplars).toMatchObject({ schemaVersion: 1, ratingScope: 'general' });
+    expect(exemplars.exemplars.length).toBe(3);
+    const conflicts = readJson('.closure/atlas-sync-conflicts.json') as {
+      schemaVersion: number;
+      items: Array<{ projectId: string }>;
+    };
+    expect(conflicts.schemaVersion).toBe(1);
+    expect(conflicts.items.length).toBe(2);
+    expect(conflicts.items.every((i) => i.projectId === SHOWCASE_SANDBOX_PROJECT_ID)).toBe(true);
+
+    // Setting chronicle uses valid LOCKED comment fence + AUTHOR_ONLY syntax recognized by section-lock engine
+    const chronicleMd = readText('settings/st-trecent-campus-chronicle.md');
     expect(chronicleMd).not.toContain('@lock:');
-    const lockParse = parseSettingMdLockedSegments(chronicleMd);
-    expect(lockParse.segments.length).toBe(2);
-    expect(lockParse.segments.every((seg) => seg.kind === 'comment_fence')).toBe(true);
-    expect(lockParse.segments[0]?.rawText).toContain('canon-19yr');
-    expect(lockParse.segments[1]?.rawText).toContain('canon-finale');
+    const lockSegs = parseSettingMdLockedSegments(chronicleMd).segments;
+    expect(lockSegs.map((s) => s.kind)).toEqual([
+      'comment_fence',
+      'comment_fence',
+      'inline_author_only',
+    ]);
+    expect(lockSegs[0]?.rawText).toContain('canon-19yr');
+    expect(lockSegs[1]?.rawText).toContain('canon-finale');
+    expect(lockSegs[2]?.rawText).toContain('<!-- AUTHOR_ONLY -->');
   });
 
   it('mounts sandbox with template fingerprint upgrade, B4/B5 SQLite seeds, zero projects rows, 3 git milestones, and full SQLite cleanup on close', async () => {
@@ -748,34 +758,23 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
       expect(listRes.assets.length).toBe(6);
 
       // Read-only Visual Director seeded plan is loaded purely in memory with zero LLM tokens & zero Anlas
-      const directorRes = (await getHandler(VISUAL_STUDIO_IPC_CHANNELS.directorGetPlan)(
+      const directorRes = await getHandler(VISUAL_STUDIO_IPC_CHANNELS.directorGetPlan)(
         trustedEvent,
-        {
-          projectId: SHOWCASE_SANDBOX_PROJECT_ID,
-          projectDir: opened.path,
-        },
-      )) as {
-        projectId: string;
-        policy: string;
-        cadencePreset: string;
+        { projectId: SHOWCASE_SANDBOX_PROJECT_ID, projectDir: opened.path },
+      );
+      expect(directorRes).toMatchObject({
+        projectId: SHOWCASE_SANDBOX_PROJECT_ID,
+        policy: 'auto_propose',
+        cadencePreset: 'illustrated_light_novel',
         plan: {
-          planId: string;
-          projectId: string;
-          llmTokensConsumed: number;
-          totalEstimatedAnlas: number;
-          paidCandidateCount: number;
-          candidates: unknown[];
-        } | null;
-      };
-      expect(directorRes.projectId).toBe(SHOWCASE_SANDBOX_PROJECT_ID);
-      expect(directorRes.policy).toBe('auto_propose');
-      expect(directorRes.cadencePreset).toBe('illustrated_light_novel');
-      expect(directorRes.plan?.planId).toBe('vplan-showcase-rice-shower-001');
-      expect(directorRes.plan?.projectId).toBe(SHOWCASE_SANDBOX_PROJECT_ID);
-      expect(directorRes.plan?.llmTokensConsumed).toBe(0);
-      expect(directorRes.plan?.totalEstimatedAnlas).toBe(0);
-      expect(directorRes.plan?.paidCandidateCount).toBe(0);
-      expect(directorRes.plan?.candidates.length).toBe(3);
+          planId: 'vplan-showcase-rice-shower-001',
+          projectId: SHOWCASE_SANDBOX_PROJECT_ID,
+          llmTokensConsumed: 0,
+          totalEstimatedAnlas: 0,
+          paidCandidateCount: 0,
+        },
+      });
+      expect((directorRes as { plan: { candidates: unknown[] } }).plan.candidates.length).toBe(3);
 
       // Consecutive second call must return identical policy, cadencePreset, and plan
       const directorResSecond = await getHandler(VISUAL_STUDIO_IPC_CHANNELS.directorGetPlan)(
