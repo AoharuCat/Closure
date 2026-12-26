@@ -103,23 +103,7 @@ async function readSceneGraph(projectDir: string): Promise<SceneGraphReadResult>
   }
 }
 
-/**
- * ── Author calendar/time-plan branches (wiring macro 2026-10-23) ──
- *
- * `scene_graph_read {authorPlans:true | planPreview}` / `scene_graph_update {planChange}` ride the
- * SAME host-qualified read context as narrative evidence reads (narrativeRead seam in
- * toolExecution): the frozen context must be h=whole-book-author-plan AND pov=author, bound to
- * this project's work. A caller flag alone can never widen a chapter/reader/character scope;
- * missing seam, narrow H/POV, revoked/expired context or a foreign work all fail CLOSED before
- * any plan data is exposed (mirror NarrativeReadScope.open discipline). validateReadContext
- * proves read scope only — the write side stays gated by the wrapper's native workbench-effect
- * authorization (nativeTurnReference), which this handler never bypasses; the commit goes through
- * changeScenePlans (source CAS + project lock + FIFO), never raw onFieldEdited. planPreview stays
- * on the read tool: it acquires no write grant, no source-effect checkpoint and writes nothing —
- * scene_graph_update planChange is the only commit. Plan responses
- * deliberately use author_time_plan_* metadata types (no `applied`/`data` keys), so neither the
- * wrapper's patch-refusal list nor the agent-side dangling-gates reconciliation fires on them.
- */
+/** Author calendar/time-plan branches ride the host-qualified read context (h=whole-book-author-plan, pov=author). */
 type AuthorPlanGate = Pick<
   ToolHandlerContext,
   'projectDir' | 'abort' | 'readContext' | 'validateReadContext'
@@ -130,15 +114,11 @@ async function openAuthorPlanScope(
 ): Promise<
   { ok: true; revalidate: () => Promise<void> } | { ok: false; code: string; message: string }
 > {
-  // Security-relevant refusals (missing/forged/narrow scope, foreign work, infra failure) leave a
-  // structured warn trail — code only, never plan payload data — so a fail-closed gate is auditable.
   const refused = (code: string, message: string): { ok: false; code: string; message: string } => {
     if (code !== 'cancelled') getLogger().warn(`[scene-graph author-plan] scope refused: ${code}`);
     return { ok: false, code, message };
   };
   if (gate.abort.aborted) {
-    // Cancellation is not a scope problem — classify it as its own refusal so an aborted
-    // request is never misreported as an unavailable host read context.
     return refused('cancelled', '请求已取消；未执行作者时间计划操作。');
   }
   try {
@@ -482,6 +462,7 @@ async function runBoundedTimeHorizonRead(gate: AuthorPlanGate): Promise<ToolExec
       : {}),
     storyTime: node.storyTime,
     ...(node.storyTimeLabel !== undefined ? { storyTimeLabel: node.storyTimeLabel } : {}),
+    ...(node.literaryTime !== undefined ? { literaryTime: node.literaryTime } : {}),
     presentationOrder: { ...node.presentationOrder },
     ...(node.timePlanRef
       ? {
@@ -627,6 +608,7 @@ async function runAuthorPlanRead(gate: AuthorPlanGate): Promise<ToolExecuteRespo
       sceneId: node.id,
       storyTime: node.storyTime,
       ...(node.storyTimeLabel !== undefined ? { storyTimeLabel: node.storyTimeLabel } : {}),
+      ...(node.literaryTime !== undefined ? { literaryTime: node.literaryTime } : {}),
       presentationOrder: { ...node.presentationOrder },
       ...(node.timePlanRef
         ? {
@@ -1192,19 +1174,26 @@ export const sceneGraphReadHandler: ToolHandler = async ({
   );
 };
 
-/** 绑定集 diff（nodeId → planId）：当前图 vs 投影图。 */
+/** 绑定集 diff（nodeId → planId）：对齐顶层 timePlanRef 与 literaryTime.timePlanRef。 */
 function planBindingChanges(current: SceneGraph, projected: SceneGraph): string[] {
-  const before = new Map<string, string>();
-  for (const node of current.nodes)
-    if (node.timePlanRef) before.set(node.id, node.timePlanRef.planId);
-  const after = new Map<string, string>();
-  for (const node of projected.nodes)
-    if (node.timePlanRef) after.set(node.id, node.timePlanRef.planId);
+  const effectivePlanId = (n: SceneGraph['nodes'][number]) =>
+    n.timePlanRef?.planId ?? n.literaryTime?.timePlanRef?.planId;
+  const before = new Map(
+    current.nodes.flatMap((n) => {
+      const p = effectivePlanId(n);
+      return p ? [[n.id, p] as const] : [];
+    }),
+  );
+  const after = new Map(
+    projected.nodes.flatMap((n) => {
+      const p = effectivePlanId(n);
+      return p ? [[n.id, p] as const] : [];
+    }),
+  );
   const changes: string[] = [];
-  for (const [id, planId] of after) {
+  for (const [id, planId] of after)
     if (!before.has(id)) changes.push(`scene ${id}：新增绑定`);
     else if (before.get(id) !== planId) changes.push(`scene ${id}：绑定被替换`);
-  }
   for (const id of before.keys()) if (!after.has(id)) changes.push(`scene ${id}：绑定被移除`);
   return changes;
 }
@@ -1245,15 +1234,26 @@ async function computeProjectedGraph(
     return undefined;
   };
   const duplicateId = firstDuplicateId(current.nodes) ?? firstDuplicateId(validated.data.nodes);
-  if (
-    duplicateId !== undefined &&
-    [...current.nodes, ...validated.data.nodes].some((n) => n.timePlanRef)
-  ) {
+  const hasProtected = (n: SceneGraph['nodes'][number]) =>
+    Boolean(
+      n.timePlanRef || n.literaryTime?.timePlanRef || n.literaryTime?.lockedByAuthor === true,
+    );
+  if (duplicateId !== undefined && [...current.nodes, ...validated.data.nodes].some(hasProtected))
     return {
       ok: false,
       message: `场景结构更新被拒：场景图存在重复节点 id（${duplicateId}），绑定比对在重复 id 上不可靠（损坏数据）。请先修复重复 id 后再执行结构操作。`,
     };
-  }
+  const conflict = validated.data.nodes.find(
+    (n) =>
+      n.timePlanRef &&
+      n.literaryTime?.timePlanRef &&
+      n.timePlanRef.planId !== n.literaryTime.timePlanRef.planId,
+  );
+  if (conflict)
+    return {
+      ok: false,
+      message: `场景结构更新被拒：场景 ${conflict.id} 的 literaryTime.timePlanRef（${conflict.literaryTime!.timePlanRef!.planId}）与顶层 timePlanRef（${conflict.timePlanRef!.planId}）不一致。`,
+    };
   const bindingChanges = planBindingChanges(current, validated.data);
   if (bindingChanges.length > 0) {
     const shown = bindingChanges.slice(0, 8);

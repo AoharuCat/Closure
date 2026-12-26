@@ -646,7 +646,20 @@ export function compilePromiseTasks(
   return tasks;
 }
 
-/** 从 info_release_map 过滤本章相关条目并投影为信息控制字段与 manipulationDirectives。 */
+function extractInfoReleaseAnchorEpisodeId(
+  entry: InfoReleaseMap['entries'][number],
+): string | undefined {
+  if (typeof entry.episodeId === 'string' && entry.episodeId.trim().length > 0)
+    return entry.episodeId.trim();
+  const ref = entry.sceneRef?.trim() ?? '';
+  if (ref.startsWith('episode:')) return ref.slice('episode:'.length).trim() || undefined;
+  if (ref.startsWith('chapter-plan:')) return ref.slice('chapter-plan:'.length).trim() || undefined;
+  return undefined;
+}
+function pushUniqueNonEmpty(target: string[], value: string): void {
+  const trimmed = value.trim();
+  if (trimmed && !target.includes(trimmed)) target.push(trimmed);
+}
 function compileInfoRelease(
   infoReleaseMap: InfoReleaseMap | undefined,
   episodeIdOrIds: string | readonly string[] | undefined,
@@ -660,86 +673,89 @@ function compileInfoRelease(
   };
   directives: ManipulationDirective[];
 } {
-  if (!infoReleaseMap || infoReleaseMap.entries.length === 0) {
+  if (!infoReleaseMap || infoReleaseMap.entries.length === 0)
     return { infoControl: {}, directives: [] };
-  }
   const episodeSet = new Set(toEpisodeIdArray(episodeIdOrIds));
-
-  const readerKnowsParts: string[] = [];
-  const protagonistKnowsParts: string[] = [];
-  const mustHideParts: string[] = [];
-  const hintOnlyParts: string[] = [];
+  const [readerKnowsParts, protagonistKnowsParts, mustHideParts, hintOnlyParts]: string[][] = [
+    [],
+    [],
+    [],
+    [],
+  ];
   const directives: ManipulationDirective[] = [];
-
   for (const entry of infoReleaseMap.entries) {
-    // 本章相关：episodeId 匹配 OR sceneRef ∈ 本章 scenes（mirror filterPromiseRegistryForChapter relevance）。
-    const relevant =
-      (entry.episodeId !== undefined && episodeSet.has(entry.episodeId)) ||
-      sceneIds.has(entry.sceneRef);
-    if (!relevant) continue;
-    let directive = entry.directive;
-    if (!directive) continue; // 无 directive 的 entry 跳过（无操控指令不下发）
-
-    const directiveResult = manipulationDirectiveSchema.safeParse(directive);
+    const anchorEpisodeId = extractInfoReleaseAnchorEpisodeId(entry);
+    if (
+      !(
+        (anchorEpisodeId !== undefined && episodeSet.has(anchorEpisodeId)) ||
+        sceneIds.has(entry.sceneRef)
+      )
+    )
+      continue;
+    for (const item of Array.isArray(entry.reveal) ? entry.reveal : [])
+      if (typeof item === 'string') pushUniqueNonEmpty(readerKnowsParts, item);
+    for (const item of Array.isArray(entry.withhold) ? entry.withhold : [])
+      if (typeof item === 'string') pushUniqueNonEmpty(mustHideParts, item);
+    for (const item of Array.isArray(entry.dramaticIrony) ? entry.dramaticIrony : []) {
+      if (typeof item !== 'string' || !item.trim()) continue;
+      pushUniqueNonEmpty(readerKnowsParts, `戏剧反讽（读者先知）：${item.trim()}`);
+      pushUniqueNonEmpty(hintOnlyParts, `对角色隐瞒：${item.trim()}`);
+    }
+    const rawForbidden = (entry as { forbiddenMoves?: unknown }).forbiddenMoves;
+    if (Array.isArray(rawForbidden)) {
+      const cleaned = rawForbidden
+        .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+        .map((x) => x.trim());
+      if (cleaned.length > 0) pushUniqueNonEmpty(mustHideParts, `禁止透露：${cleaned.join('、')}`);
+    }
+    if (!entry.directive) continue;
+    const directiveResult = manipulationDirectiveSchema.safeParse(entry.directive);
     if (!directiveResult.success) continue;
-    directive = directiveResult.data;
-
+    const directive = directiveResult.data;
     const targetDesc = directive.target ?? '（未指定目标）';
-
     switch (directive.mode) {
       case 'protagonist_advantage':
-        readerKnowsParts.push(`爽感预期（读者知晓底牌）：${targetDesc}`);
-        protagonistKnowsParts.push(`主角手握优势/底牌：${targetDesc}`);
-        mustHideParts.push(`对在场旁人与对手隐瞒真实底牌：${targetDesc}`);
+        pushUniqueNonEmpty(readerKnowsParts, `爽感预期（读者知晓底牌）：${targetDesc}`);
+        pushUniqueNonEmpty(protagonistKnowsParts, `主角手握优势/底牌：${targetDesc}`);
+        pushUniqueNonEmpty(mustHideParts, `对在场旁人与对手隐瞒真实底牌：${targetDesc}`);
         break;
       case 'reveal_first':
-        readerKnowsParts.push(`${targetDesc} 已向读者前置透露`);
-        mustHideParts.push(`主角尚不知晓该前置情报：${targetDesc}`);
+        pushUniqueNonEmpty(readerKnowsParts, `${targetDesc} 已向读者前置透露`);
+        pushUniqueNonEmpty(mustHideParts, `主角尚不知晓该前置情报：${targetDesc}`);
         break;
       case 'sustain_unknown':
-        mustHideParts.push(`维持未知：${targetDesc}`);
+        pushUniqueNonEmpty(mustHideParts, `维持未知：${targetDesc}`);
         break;
       case 'method_foreseen':
-        protagonistKnowsParts.push(`方法预期（主角心中已定破局筹谋）：${targetDesc}`);
-        mustHideParts.push(`严禁向读者与对手提前剧透具体破局手段：${targetDesc}`);
-        hintOnlyParts.push(`方法预期，仅暗示表面筹备动作：${targetDesc}`);
+        pushUniqueNonEmpty(
+          protagonistKnowsParts,
+          `方法预期（主角心中已定破局筹谋）：${targetDesc}`,
+        );
+        pushUniqueNonEmpty(mustHideParts, `严禁向读者与对手提前剧透具体破局手段：${targetDesc}`);
+        pushUniqueNonEmpty(hintOnlyParts, `方法预期，仅暗示表面筹备动作：${targetDesc}`);
         break;
       case 'omniscient_coincidence':
-        readerKnowsParts.push(`全知巧合（读者俯瞰多线盲盒碰撞）：${targetDesc}`);
-        mustHideParts.push(`各方角色均不知晓彼此动向：${targetDesc}`);
+        pushUniqueNonEmpty(readerKnowsParts, `全知巧合（读者俯瞰多线盲盒碰撞）：${targetDesc}`);
+        pushUniqueNonEmpty(mustHideParts, `各方角色均不知晓彼此动向：${targetDesc}`);
         break;
       case 'subjective_mislead':
-        mustHideParts.push(`主观误导，隐瞒真相：${targetDesc}`);
-        hintOnlyParts.push(`引导误判：${targetDesc}`);
+        pushUniqueNonEmpty(mustHideParts, `主观误导，隐瞒真相：${targetDesc}`);
+        pushUniqueNonEmpty(hintOnlyParts, `引导误判：${targetDesc}`);
         break;
     }
-
     for (const action of directive.actions) {
-      switch (action) {
-        case 'plant':
-          hintOnlyParts.push(`埋伏：${targetDesc}`);
-          break;
-        case 'withhold':
-          mustHideParts.push(`保留：${targetDesc}`);
-          break;
-        case 'release':
-          readerKnowsParts.push(`释放：${targetDesc}`);
-          break;
-        case 'dramatic_irony':
-          readerKnowsParts.push(`戏剧反讽（读者先知）：${targetDesc}`);
-          hintOnlyParts.push(`对角色隐瞒：${targetDesc}`);
-          break;
+      if (action === 'plant') pushUniqueNonEmpty(hintOnlyParts, `埋伏：${targetDesc}`);
+      else if (action === 'withhold') pushUniqueNonEmpty(mustHideParts, `保留：${targetDesc}`);
+      else if (action === 'release') pushUniqueNonEmpty(readerKnowsParts, `释放：${targetDesc}`);
+      else if (action === 'dramatic_irony') {
+        pushUniqueNonEmpty(readerKnowsParts, `戏剧反讽（读者先知）：${targetDesc}`);
+        pushUniqueNonEmpty(hintOnlyParts, `对角色隐瞒：${targetDesc}`);
       }
     }
-
-    // forbiddenMoves → mustHide「禁止透露：...」（精确可验，供 Reader-Audit L2 裁判，ADR-3 L133）
-    if (directive.forbiddenMoves && directive.forbiddenMoves.length > 0) {
-      mustHideParts.push(`禁止透露：${directive.forbiddenMoves.join('、')}`);
-    }
-
+    if (directive.forbiddenMoves && directive.forbiddenMoves.length > 0)
+      pushUniqueNonEmpty(mustHideParts, `禁止透露：${directive.forbiddenMoves.join('、')}`);
     directives.push(directive);
   }
-
   const infoControl: {
     readerKnows?: string;
     protagonistKnows?: string;
@@ -753,29 +769,7 @@ function compileInfoRelease(
   if (hintOnlyParts.length > 0) infoControl.hintOnly = hintOnlyParts.join('；');
   return { infoControl, directives };
 }
-
-/**
- * Story 5.2：汇编 brief #10 emotionTarget（章级情绪目标，mirror compileInfoRelease 的 leader-vs-Director merge）。
- *
- * **章级 emotionTarget 由 Director 独立产**（design §5 D2：steer 无 per-scene 源无法 rollup + 情绪整体性归 LLM），
- * 本函数**不做 per-scene points → 章级 rollup**（那会机械选「代表情绪」= 暗藏语义判断，违范式）。per-scene
- * emotion_curve.points[] 经 emotion_curve artifact 透传供 5.3 verify-loop arc 比对 + 5.4 Reader-Audit（本节点不编 per-scene 进 brief，
- * brief #10 是章级，per-scene 在 #6 plotPoints 体系外另走 emotion_curve 持久化）。
- *
- * merge precedence（mirror compileInfoRelease #3 nonEmpty merge，leader 已填字段优先 = 人意图硬约束）：
- * 字段级 merge（leader 非空串/非空对象优先，Director 补未填）—— emotion/emotionEnd/steer 用 nonEmpty（trim 非空串），
- * vad/vadEnd 用 truthy（非 null 对象；nullish 容 LLM 产 null 但不进 brief 干扰 Writer）。
- *
- * 范式判据（ADR-3 / creative-vs-mechanical）：nonEmpty merge = 纯代码机械字符串/对象判空（非语义）。不判
- * 「这个情绪目标好不好」（归 Director LLM 产 + Reader-Audit 5.4 裁）。emotion 语义词 + steer + VAD 投影皆 Director 已产。
- *
- * graceful：leader + Director emotionTarget 全缺 / 全空 → undefined（brief #10 optional，Writer 照写无情绪 steer）。
- * director_emotion_target artifact 缺（Director 未产 / parse 失败 / 跳过）→ 仅用 leader 的。
- *
- * @param leaderEmotionTarget   leader 填的章级 emotionTarget（leaderBrief.emotionTarget，人意图硬约束优先）。
- * @param directorEmotionTarget Director 产的章级 emotionTarget（initialArtifacts['director_emotion_target']，5.2）。
- * @returns                     merge 后的 BriefEmotionTarget（字段级 leader 优先），全空 → undefined。
- */
+/** 汇编 brief #10 emotionTarget（章级情绪目标，字段级 leader 优先）。 */
 function compileEmotionTarget(
   leaderEmotionTarget: BriefEmotionTarget | undefined,
   directorEmotionTarget: BriefEmotionTarget | undefined,

@@ -307,7 +307,7 @@ async function runReindexAssetCards(
         'relationship_graph reindex failed — continuing (asset_cards indexing unaffected)',
       );
     }
-    // Story 6.4 D3：promise_registry → closure_foreshadow 物化（mirror relation 触发，on-save 复用 doc load）。
+    // Project promise_registry into project.sqlite:project_foreshadow_items on save (reusing loaded doc).
     try {
       if (!isTargetVectorWriter()) {
         reindexForeshadowRegistry(doc.promise_registry, projectId, {

@@ -1,7 +1,19 @@
 import type { z } from 'zod';
 import {
+  isSceneUnscheduled,
+  normalizePromiseCategory,
   requireProjectDocumentLenient,
+  resolveEffectivePromiseRatingScope,
+  resolvePromiseLockedFields,
+  resolvePromiseMilestones,
+  resolvePromiseVolumeId,
+  resolveSceneEpisodeIds,
+  resolveSceneLiteraryTime,
+  resolveSceneLocationIds,
   type CreativeFieldKey,
+  type EpisodeAccessorInput,
+  type PromiseRegistry,
+  type SceneNodeAccessorInput,
   type projectDocumentSchema,
 } from '@closure/shared-contracts';
 import { normalizePromiseProjectInput } from '@closure/shared-contracts/server';
@@ -191,7 +203,15 @@ export function applyInMemoryProjectMigrations(parsed: any): any {
     );
   }
 
+  migrateSceneGraphNodesInMemory(parsed);
+  // Promote raw rating_scope / malformed meta comments BEFORE Zod strips unknown keys inside normalizePromiseProjectInput.
+  promoteRawPromiseRatingScopeFailClosed(parsed.promise_registry);
+
   parsed = normalizePromiseProjectInput(parsed);
+
+  if (parsed.promise_registry && typeof parsed.promise_registry === 'object') {
+    migratePromiseRegistryInMemory(parsed.promise_registry as Record<string, unknown>);
+  }
 
   if (parsed.meta && typeof parsed.meta === 'object') {
     const meta = parsed.meta as Record<string, unknown>;
@@ -215,4 +235,235 @@ export function repairMetaDefaults(doc: Record<string, any>): void {
   if (typeof m.updated_at !== 'string') m.updated_at = now;
   if (!doc.storyboard || typeof doc.storyboard !== 'object') doc.storyboard = { shots: [] };
   if (!Array.isArray(doc.storyboard.shots)) doc.storyboard.shots = [];
+}
+
+function collectLocationCardIds(parsed: Record<string, unknown>): ReadonlySet<string> {
+  const ids = new Set<string>();
+  const cards = parsed.asset_cards;
+  if (!Array.isArray(cards)) return ids;
+  for (const card of cards) {
+    if (
+      card &&
+      typeof card === 'object' &&
+      (card as { type?: unknown }).type === 'location' &&
+      typeof (card as { id?: unknown }).id === 'string'
+    ) {
+      const id = (card as { id: string }).id.trim();
+      if (id) ids.add(id);
+    }
+  }
+  return ids;
+}
+
+function collectEpisodeAccessors(parsed: Record<string, unknown>): EpisodeAccessorInput[] {
+  const rawEpisodes = parsed.episode_outlines;
+  if (!Array.isArray(rawEpisodes)) return [];
+  const out: EpisodeAccessorInput[] = [];
+  for (const ep of rawEpisodes) {
+    if (!ep || typeof ep !== 'object') continue;
+    const rec = ep as { id?: unknown; index?: unknown };
+    if (typeof rec.id === 'string' && rec.id.trim() && typeof rec.index === 'number') {
+      out.push({ id: rec.id.trim(), index: rec.index });
+    }
+  }
+  return out;
+}
+
+function migrateSceneNodePlacement(
+  node: Record<string, unknown>,
+  episodes: readonly EpisodeAccessorInput[],
+): void {
+  if (node.placement && typeof node.placement === 'object' && !Array.isArray(node.placement)) {
+    return;
+  }
+  const rawChapterIndex =
+    typeof node.chapterIndex === 'number' && Number.isInteger(node.chapterIndex)
+      ? node.chapterIndex
+      : undefined;
+  const rawOrder =
+    node.presentationOrder &&
+    typeof node.presentationOrder === 'object' &&
+    !Array.isArray(node.presentationOrder)
+      ? (node.presentationOrder as { chapter?: unknown; pos?: unknown })
+      : undefined;
+  const effectiveChapter =
+    typeof rawOrder?.chapter === 'number' && Number.isInteger(rawOrder.chapter)
+      ? rawOrder.chapter
+      : rawChapterIndex;
+  const accessorInput: SceneNodeAccessorInput = {
+    presentationSpans: Array.isArray(node.presentationSpans)
+      ? (node.presentationSpans as SceneNodeAccessorInput['presentationSpans'])
+      : undefined,
+    episodeId: typeof node.episodeId === 'string' ? node.episodeId : undefined,
+    presentationOrder:
+      effectiveChapter !== undefined
+        ? {
+            chapter: effectiveChapter,
+            pos: typeof rawOrder?.pos === 'number' ? rawOrder.pos : 0,
+          }
+        : undefined,
+  };
+  if (isSceneUnscheduled(accessorInput)) {
+    node.placement = { status: 'unscheduled' };
+    return;
+  }
+  const episodeIds = resolveSceneEpisodeIds(accessorInput, episodes);
+  if (episodeIds.length === 0) return;
+  const spanPos =
+    Array.isArray(accessorInput.presentationSpans) &&
+    typeof accessorInput.presentationSpans[0]?.pos === 'number' &&
+    Number.isInteger(accessorInput.presentationSpans[0].pos) &&
+    accessorInput.presentationSpans[0].pos >= 0
+      ? accessorInput.presentationSpans[0].pos
+      : undefined;
+  const orderPos =
+    typeof rawOrder?.pos === 'number' && Number.isInteger(rawOrder.pos) && rawOrder.pos >= 0
+      ? rawOrder.pos
+      : undefined;
+  const orderInChapter = spanPos ?? orderPos;
+  const isMulti =
+    episodeIds.length > 1 ||
+    (Array.isArray(accessorInput.presentationSpans) && accessorInput.presentationSpans.length > 1);
+  node.placement = {
+    status: 'scheduled',
+    episodeIds,
+    ...(orderInChapter !== undefined ? { orderInChapter } : {}),
+    span: isMulti ? 'multi' : 'single',
+  };
+}
+
+function migrateSceneNodeLocations(
+  node: Record<string, unknown>,
+  locationCardIds: ReadonlySet<string>,
+): void {
+  const hasDirect =
+    Array.isArray(node.locationIds) &&
+    node.locationIds.some((id) => typeof id === 'string' && id.trim().length > 0);
+  if (hasDirect) return;
+  const legacyRefs: Array<string | null | undefined> = [];
+  if (Array.isArray(node.location_refs)) {
+    for (const ref of node.location_refs) {
+      if (typeof ref === 'string') legacyRefs.push(ref);
+    }
+  }
+  if (typeof node.locationId === 'string' && node.locationId.trim().length > 0) {
+    legacyRefs.push(node.locationId);
+  }
+  const resolved = resolveSceneLocationIds(
+    {
+      location_refs: legacyRefs,
+      assetRefs: Array.isArray(node.assetRefs)
+        ? (node.assetRefs as SceneNodeAccessorInput['assetRefs'])
+        : undefined,
+    },
+    locationCardIds.size > 0 ? { locationCardIds } : undefined,
+  );
+  if (resolved.length > 0) {
+    node.locationIds = resolved;
+  }
+}
+
+function migrateSceneNodeLiteraryTime(node: Record<string, unknown>): void {
+  if (
+    node.literaryTime &&
+    typeof node.literaryTime === 'object' &&
+    !Array.isArray(node.literaryTime)
+  ) {
+    return;
+  }
+  const rawPlanObj =
+    node.timePlanRef && typeof node.timePlanRef === 'object' && !Array.isArray(node.timePlanRef)
+      ? (node.timePlanRef as { planId?: unknown })
+      : undefined;
+  const timePlanRef =
+    typeof rawPlanObj?.planId === 'string' && rawPlanObj.planId.trim().length > 0
+      ? { planId: rawPlanObj.planId }
+      : undefined;
+  const storyTimeLabel = typeof node.storyTimeLabel === 'string' ? node.storyTimeLabel : undefined;
+  const storyTime =
+    typeof node.storyTime === 'number' && Number.isFinite(node.storyTime)
+      ? node.storyTime
+      : undefined;
+  if (!timePlanRef && !(storyTimeLabel && storyTimeLabel.trim()) && storyTime === undefined) {
+    return;
+  }
+  node.literaryTime = resolveSceneLiteraryTime({ timePlanRef, storyTimeLabel, storyTime });
+}
+
+function migrateSceneGraphNodesInMemory(parsed: Record<string, unknown>): void {
+  const graph = parsed.scene_graph;
+  if (!graph || typeof graph !== 'object' || Array.isArray(graph)) return;
+  const nodes = (graph as { nodes?: unknown }).nodes;
+  if (!Array.isArray(nodes)) return;
+  const episodes = collectEpisodeAccessors(parsed);
+  const locationCardIds = collectLocationCardIds(parsed);
+  for (const rawNode of nodes) {
+    if (!rawNode || typeof rawNode !== 'object' || Array.isArray(rawNode)) continue;
+    const node = rawNode as Record<string, unknown>;
+    migrateSceneNodePlacement(node, episodes);
+    migrateSceneNodeLocations(node, locationCardIds);
+    migrateSceneNodeLiteraryTime(node);
+  }
+}
+
+function promoteRawPromiseRatingScopeFailClosed(rawRegistry: unknown): void {
+  if (!rawRegistry || typeof rawRegistry !== 'object' || Array.isArray(rawRegistry)) return;
+  const promises = (rawRegistry as { promises?: unknown }).promises;
+  if (!Array.isArray(promises)) return;
+  for (const rawEntry of promises) {
+    if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
+    const entry = rawEntry as Record<string, unknown>;
+    entry.ratingScope = resolveEffectivePromiseRatingScope(
+      entry as {
+        ratingScope?: string | null;
+        rating_scope?: string | null;
+        notes?: string | null;
+      },
+    );
+  }
+}
+
+function migratePromiseRegistryInMemory(registry: Record<string, unknown>): void {
+  const promises = registry.promises;
+  if (!Array.isArray(promises)) return;
+  const typedRegistry = registry as unknown as Pick<
+    PromiseRegistry,
+    'promises' | 'beats' | 'arrangements' | 'occurrences'
+  >;
+  for (const rawEntry of promises) {
+    if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
+    const entry = rawEntry as Record<string, unknown>;
+    const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+
+    // Keep notes untouched (legacy HTML comments stay for dual-read compatibility).
+    entry.ratingScope = resolveEffectivePromiseRatingScope(
+      entry as {
+        ratingScope?: string | null;
+        rating_scope?: string | null;
+        notes?: string | null;
+      },
+    );
+
+    if (!Array.isArray(entry.lockedFields)) {
+      const locked = resolvePromiseLockedFields(entry as { notes?: string | null });
+      if (locked.length > 0) entry.lockedFields = locked;
+    }
+
+    if (typeof entry.volumeId !== 'string' || !entry.volumeId.trim()) {
+      const volumeId = resolvePromiseVolumeId(entry as { notes?: string | null });
+      if (volumeId) entry.volumeId = volumeId;
+    }
+
+    const norm = normalizePromiseCategory(
+      typeof entry.category === 'string' ? entry.category : undefined,
+      typeof entry.customTag === 'string' ? entry.customTag : undefined,
+    );
+    entry.category = norm.category;
+    if (norm.customTag !== undefined) entry.customTag = norm.customTag;
+
+    if (id && (!Array.isArray(entry.milestones) || entry.milestones.length === 0)) {
+      const milestones = resolvePromiseMilestones(typedRegistry, id);
+      if (milestones.length > 0) entry.milestones = milestones;
+    }
+  }
 }

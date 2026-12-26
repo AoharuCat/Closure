@@ -3,17 +3,20 @@ import { realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
   detectConservativeRatingScope,
+  hasAdultPromiseMetaInText,
   hasExplicitR18Tag,
-  isAdultOnlyAssetCard,
   isSceneInEpisode,
   promiseOccurrenceSchema,
   promiseRegistrySchema,
+  resolveEffectivePromiseRatingScope,
+  resolvePromiseMilestones,
   sameSourceIdentity,
   sameSourceRevision,
   sameWorkIdentity,
   shouldExcludeChapterFromTrack,
   stripChapterFrontmatter,
   type PromiseEntry,
+  type PromiseMilestone,
   type PromiseProjectedEntry,
   type PromiseRegistry,
   type SourceRef,
@@ -25,10 +28,11 @@ import {
   type PromiseWorkspaceOpenSourceResult,
 } from '@closure/shared-contracts';
 import {
+  mergeAcceptedOccurrencesIntoMilestones,
   promiseAuthorCommitInputSchema,
-  promiseWorkspaceReadInputSchema,
   promiseWorkspaceOpenSourceInputSchema,
-} from '@closure/shared-contracts/server';
+  promiseWorkspaceReadInputSchema,
+} from '@closure/shared-contracts/contracts/promise-author-workspace';
 import { readChapterSourceChecked } from '../db/chapterChunkIndexer';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
@@ -61,181 +65,108 @@ import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
 import { observeCreativeFieldBaseline } from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
 import { loadProject } from '../sync';
 import {
+  checkCreativeFieldWriteAllowedForTrack,
+  collectProjectAdultIsolationScope,
+  type ProjectAdultIsolationScope,
+} from '../ipc/toolHandlers/creativeFieldDualTrackGuard';
+import {
   PROMISE_AUTHOR_PROPOSAL_KIND,
   preparePromiseAuthorTarget,
   readPromiseAuthorDocument,
 } from './promiseAuthorTarget';
 
 const ADULT_ONLY_OPTS = { stripAdultOnly: true, stripAuthorOnly: false } as const;
-const PROMISE_LEDGER_META_RE = /\n?<!-- closure-foreshadow-meta:(\{[\s\S]*?\}) -->$/;
 
-function hasAdultLedgerMetaComment(notes: string | undefined): boolean {
-  if (!notes) return false;
-  const match = PROMISE_LEDGER_META_RE.exec(notes);
-  if (!match?.[1]) return false;
-  try {
-    const parsed = JSON.parse(match[1]) as Record<string, unknown>;
-    return parsed?.ratingScope === 'adult_only';
-  } catch {
-    return false;
-  }
+function isHiddenRef(ref: string | undefined, scope: ProjectAdultIsolationScope): boolean {
+  const t = ref?.trim();
+  return Boolean(
+    t && (scope.allHiddenIds.has(t) || scope.allHiddenIds.has(t.replace(/\.md$/i, ''))),
+  );
 }
 
-interface PromiseWorkspaceAdultContext {
-  readonly adultEpisodeOrChapterIds: ReadonlySet<string>;
-  readonly adultSceneIds: ReadonlySet<string>;
-  readonly adultCardIds: ReadonlySet<string>;
-}
-
-function buildPromiseWorkspaceAdultContext(
-  projectDir: string,
-  episodes: readonly { id: string }[] | undefined,
-  nodes: readonly { id: string; episodeId?: string }[] | undefined,
-): PromiseWorkspaceAdultContext {
-  const adultEpisodeOrChapterIds = new Set<string>(collectAdultProjectEpisodeIds(projectDir));
-  try {
-    for (const [chId, meta] of buildProjectChapterTrackMap(path.resolve(projectDir)).entries()) {
-      if (shouldExcludeChapterFromTrack(meta, 'all_ages')) {
-        adultEpisodeOrChapterIds.add(chId);
-      }
-    }
-  } catch {
-    /* ignore unreadable chapter track map */
+function isMilestoneAdult(ms: PromiseMilestone, scope: ProjectAdultIsolationScope): boolean {
+  if (
+    scope.adultPromiseIds.has(ms.id) ||
+    isHiddenRef(ms.episodeId, scope) ||
+    isHiddenRef(ms.sceneId, scope) ||
+    isHiddenRef(ms.sourceRef, scope)
+  ) {
+    return true;
   }
-  for (const ep of episodes ?? []) {
-    if (isRestrictedJsonRecord(ep as unknown as Record<string, unknown>, ADULT_ONLY_OPTS)) {
-      adultEpisodeOrChapterIds.add(ep.id);
-    }
-  }
-  const adultSceneIds = new Set<string>();
-  for (const node of nodes ?? []) {
-    if (
-      (node.episodeId && adultEpisodeOrChapterIds.has(node.episodeId)) ||
-      isRestrictedJsonRecord(node as unknown as Record<string, unknown>, ADULT_ONLY_OPTS)
-    ) {
-      adultSceneIds.add(node.id);
-    }
-  }
-  const adultCardIds = new Set<string>();
-  try {
-    const doc = loadProject(projectDir) as { asset_cards?: unknown[] } | null;
-    for (const rawCard of Array.isArray(doc?.asset_cards) ? doc.asset_cards : []) {
-      if (!rawCard || typeof rawCard !== 'object') continue;
-      const card = rawCard as Record<string, unknown>;
-      if (isAdultOnlyAssetCard(card) || isRestrictedJsonRecord(card, ADULT_ONLY_OPTS)) {
-        if (typeof card.id === 'string' && card.id.trim()) adultCardIds.add(card.id.trim());
-      }
-    }
-  } catch {
-    /* ignore unreadable project.yaml */
-  }
-  return { adultEpisodeOrChapterIds, adultSceneIds, adultCardIds };
+  const text = [ms.summary, ms.sourceRef].filter(Boolean).join('\n');
+  return Boolean(
+    text &&
+      (hasAdultPromiseMetaInText(text) ||
+        hasAdultRestrictedTextContent(text) ||
+        detectConservativeRatingScope({ text }) === 'adult_only'),
+  );
 }
 
 function isPromiseEntryAdultRestricted(
   entry: PromiseEntry,
   registry: PromiseRegistry,
-  adultCtx: PromiseWorkspaceAdultContext,
+  scope: ProjectAdultIsolationScope,
 ): boolean {
-  if (hasAdultLedgerMetaComment(entry.notes)) return true;
-  if (hasExplicitR18Tag(entry.tags)) return true;
-  if (isRestrictedJsonRecord(entry as unknown as Record<string, unknown>, ADULT_ONLY_OPTS))
+  if (
+    scope.adultPromiseIds.has(entry.id) ||
+    resolveEffectivePromiseRatingScope(entry) === 'adult_only' ||
+    hasExplicitR18Tag(entry.tags) ||
+    isRestrictedJsonRecord(entry as unknown as Record<string, unknown>, ADULT_ONLY_OPTS) ||
+    isHiddenRef(entry.deadlineEpisodeId, scope) ||
+    isHiddenRef(entry.resolvedChapter, scope) ||
+    entry.related_asset_ids.some((id) => scope.adultCardIds.has(id))
+  ) {
     return true;
+  }
   const text = [entry.title, entry.summary, entry.payoffExpectation, entry.notes]
     .filter(Boolean)
     .join('\n');
   if (
+    hasAdultPromiseMetaInText(text) ||
     hasAdultRestrictedTextContent(text) ||
     detectConservativeRatingScope({ title: entry.title, tags: entry.tags, text }) === 'adult_only'
   ) {
     return true;
   }
-  if (entry.deadlineEpisodeId && adultCtx.adultEpisodeOrChapterIds.has(entry.deadlineEpisodeId))
-    return true;
-  if (
-    entry.resolvedChapter &&
-    adultCtx.adultEpisodeOrChapterIds.has(entry.resolvedChapter.replace(/\.md$/i, ''))
-  )
-    return true;
-  if (entry.related_asset_ids.some((id) => adultCtx.adultCardIds.has(id))) return true;
-  for (const beat of registry.beats) {
-    if (beat.promiseId !== entry.id) continue;
-    if (
-      (beat.episodeId && adultCtx.adultEpisodeOrChapterIds.has(beat.episodeId)) ||
-      (beat.sceneRef &&
-        (adultCtx.adultSceneIds.has(beat.sceneRef) ||
-          adultCtx.adultEpisodeOrChapterIds.has(beat.sceneRef.replace(/\.md$/i, ''))))
-    ) {
-      return true;
-    }
-    const beatText = [beat.note, beat.grounding].filter(Boolean).join('\n');
-    if (
-      beatText &&
-      (hasAdultRestrictedTextContent(beatText) ||
-        detectConservativeRatingScope({ text: beatText }) === 'adult_only')
-    ) {
-      return true;
-    }
-  }
-  for (const arr of registry.arrangements ?? []) {
-    if (arr.promiseId !== entry.id) continue;
-    if (
-      adultCtx.adultEpisodeOrChapterIds.has(arr.episodeId) ||
-      (arr.sceneRef && adultCtx.adultSceneIds.has(arr.sceneRef))
-    ) {
-      return true;
-    }
-    if (
-      arr.note &&
-      (hasAdultRestrictedTextContent(arr.note) ||
-        detectConservativeRatingScope({ text: arr.note }) === 'adult_only')
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return resolvePromiseMilestones(registry, entry.id).some((ms) => isMilestoneAdult(ms, scope));
 }
 
 function filterRegistryForTrack(
   registry: PromiseRegistry,
-  adultCtx: PromiseWorkspaceAdultContext,
+  scope: ProjectAdultIsolationScope,
 ): { registry: PromiseRegistry; visiblePromiseIds: Set<string>; hiddenPromiseIds: Set<string> } {
   const visiblePromises: PromiseEntry[] = [];
   const visiblePromiseIds = new Set<string>();
   const hiddenPromiseIds = new Set<string>();
   for (const entry of registry.promises) {
-    if (isPromiseEntryAdultRestricted(entry, registry, adultCtx)) {
+    if (isPromiseEntryAdultRestricted(entry, registry, scope)) {
       hiddenPromiseIds.add(entry.id);
     } else {
-      visiblePromises.push(entry);
+      const safeMilestones = Array.isArray(entry.milestones)
+        ? entry.milestones.filter((ms) => !isMilestoneAdult(ms, scope))
+        : undefined;
+      visiblePromises.push(
+        safeMilestones !== undefined ? { ...entry, milestones: safeMilestones } : entry,
+      );
       visiblePromiseIds.add(entry.id);
     }
   }
-  const visibleBeats = registry.beats.filter(
-    (b) =>
-      visiblePromiseIds.has(b.promiseId) &&
-      !(b.episodeId && adultCtx.adultEpisodeOrChapterIds.has(b.episodeId)) &&
-      !(b.sceneRef && adultCtx.adultSceneIds.has(b.sceneRef)),
-  );
-  const visibleArrangements = (registry.arrangements ?? []).filter(
-    (a) =>
-      visiblePromiseIds.has(a.promiseId) &&
-      !adultCtx.adultEpisodeOrChapterIds.has(a.episodeId) &&
-      !(a.sceneRef && adultCtx.adultSceneIds.has(a.sceneRef)),
-  );
-  const visibleOccurrences = (registry.occurrences ?? []).filter(
-    (o) =>
-      visiblePromiseIds.has(o.promiseId) &&
-      !adultCtx.adultEpisodeOrChapterIds.has(o.episodeId) &&
-      !(o.sceneRef && adultCtx.adultSceneIds.has(o.sceneRef)),
-  );
+  const keep = <T extends { promiseId: string; episodeId?: string; sceneRef?: string }>(
+    rows: readonly T[],
+  ) =>
+    rows.filter(
+      (r) =>
+        visiblePromiseIds.has(r.promiseId) &&
+        !isHiddenRef(r.episodeId, scope) &&
+        !isHiddenRef(r.sceneRef, scope),
+    );
   return {
     registry: {
       ...registry,
       promises: visiblePromises,
-      beats: visibleBeats,
-      arrangements: visibleArrangements,
-      occurrences: visibleOccurrences,
+      beats: keep(registry.beats),
+      arrangements: keep(registry.arrangements ?? []),
+      occurrences: keep(registry.occurrences ?? []),
     },
     visiblePromiseIds,
     hiddenPromiseIds,
@@ -276,18 +207,29 @@ export async function readPromiseWorkspace(
     const isShowcase = isShowcaseSandboxTarget(projectDir);
     const allowAdult = !isShowcase && resolveProjectEffectiveRatingTrack(projectDir).allowAdult;
     const rawRegistry = promiseRegistrySchema.parse(snapshot.promiseRegistry ?? {});
-    const adultCtx = allowAdult
+    let docForScope: Record<string, unknown> | null = null;
+    if (!allowAdult) {
+      try {
+        docForScope = (loadProject(projectDir) as Record<string, unknown> | null) ?? null;
+      } catch {
+        docForScope = null;
+      }
+      docForScope = {
+        ...(docForScope ?? {}),
+        ...(snapshot.episodeOutlines ? { episode_outlines: snapshot.episodeOutlines } : {}),
+        ...(snapshot.graph ? { scene_graph: snapshot.graph } : {}),
+        promise_registry: rawRegistry,
+      };
+    }
+    const adultScope = allowAdult
       ? undefined
-      : buildPromiseWorkspaceAdultContext(
-          projectDir,
-          snapshot.episodeOutlines,
-          snapshot.graph?.nodes,
-        );
+      : collectProjectAdultIsolationScope(projectDir, docForScope);
     const visibleEpisodes = allowAdult
       ? (snapshot.episodeOutlines ?? [])
       : (snapshot.episodeOutlines ?? []).filter(
           (ep) =>
-            !adultCtx!.adultEpisodeOrChapterIds.has(ep.id) &&
+            !adultScope!.adultEpisodeIds.has(ep.id) &&
+            !adultScope!.adultChapterIds.has(ep.id) &&
             !isRestrictedJsonRecord(ep as unknown as Record<string, unknown>, ADULT_ONLY_OPTS),
         );
     const filtered = allowAdult
@@ -296,16 +238,16 @@ export async function readPromiseWorkspace(
           visiblePromiseIds: new Set(rawRegistry.promises.map((p) => p.id)),
           hiddenPromiseIds: new Set<string>(),
         }
-      : filterRegistryForTrack(rawRegistry, adultCtx!);
+      : filterRegistryForTrack(rawRegistry, adultScope!);
     const registry = filtered.registry;
     const visibleGraph =
       allowAdult || !snapshot.graph
         ? snapshot.graph
         : {
             ...snapshot.graph,
-            nodes: snapshot.graph.nodes.filter((n) => !adultCtx!.adultSceneIds.has(n.id)),
+            nodes: snapshot.graph.nodes.filter((n) => !adultScope!.adultSceneIds.has(n.id)),
             edges: snapshot.graph.edges.filter(
-              (e) => !adultCtx!.adultSceneIds.has(e.from) && !adultCtx!.adultSceneIds.has(e.to),
+              (e) => !adultScope!.adultSceneIds.has(e.from) && !adultScope!.adultSceneIds.has(e.to),
             ),
           };
 
@@ -313,11 +255,14 @@ export async function readPromiseWorkspace(
       status: 'unknown',
       basisRefs: [snapshot.source],
       entries: [],
+      milestonesByPromise: {},
       gaps: ['whole-line-fulfillment-unverified'],
     };
     const occurrences: ReturnType<typeof promiseOccurrenceSchema.parse>[] = [];
     const finalAssertions: (() => void)[] = [];
     const sourceQualifications: Awaited<ReturnType<typeof qualifySource>>[] = [];
+    let verifiedEpisodeCount = 0;
+
     for (const episode of visibleEpisodes) {
       const generation = latestPublishedWorldGeneration(work.identity.registryId, episode.id);
       if (!generation) {
@@ -373,6 +318,7 @@ export async function readPromiseWorkspace(
         throw new Error('promise-author/publication-proof-unavailable');
       assertPublication();
       finalAssertions.push(assertPublication);
+      verifiedEpisodeCount += 1;
       progress.basisRefs.push(product);
       const acceptance = {
         operation: accepted.operation,
@@ -389,18 +335,18 @@ export async function readPromiseWorkspace(
           !rawRegistry.promises.some((row) => row.id === assertion.promiseId)
         )
           throw new Error('promise-author/accepted-identity-conflict');
-        if (!allowAdult) {
+        if (!allowAdult && adultScope) {
           if (
             filtered.hiddenPromiseIds.has(assertion.promiseId) ||
             !filtered.visiblePromiseIds.has(assertion.promiseId)
           )
             continue;
-          if (assertion.sceneRef && adultCtx!.adultSceneIds.has(assertion.sceneRef)) continue;
+          if (assertion.sceneRef && adultScope.adultSceneIds.has(assertion.sceneRef)) continue;
           const srcChapterId =
             annotation.source.sourceRef.domain === 'chapter-file'
               ? annotation.source.sourceRef.sourceId.replace(/\.md$/i, '')
               : '';
-          if (srcChapterId && adultCtx!.adultEpisodeOrChapterIds.has(srcChapterId)) continue;
+          if (srcChapterId && isHiddenRef(srcChapterId, adultScope)) continue;
         }
         const source = await qualifySource({
           projectPath: projectDir,
@@ -428,8 +374,31 @@ export async function readPromiseWorkspace(
         progress.basisRefs.push(annotation.source.sourceRef);
       }
     }
+
+    const episodeIndexById = new Map(visibleEpisodes.map((ep) => [ep.id, ep.index]));
+    let anyVerifiedMilestone = false;
+    let anyClaimedMilestone = false;
+    let anyPlannedMilestone = false;
+
     for (const subject of registry.promises) {
       const actual = occurrences.filter((row) => row.promiseId === subject.id);
+      const baseMilestones = resolvePromiseMilestones(registry, subject.id).filter(
+        (ms) => allowAdult || !adultScope || !isMilestoneAdult(ms, adultScope),
+      );
+      const unifiedMilestones = mergeAcceptedOccurrencesIntoMilestones(
+        baseMilestones,
+        actual,
+        episodeIndexById,
+      );
+      progress.milestonesByPromise![subject.id] = unifiedMilestones;
+
+      const verifiedMilestones = unifiedMilestones.filter((m) => m.track === 'manuscript_verified');
+      const claimedMilestones = unifiedMilestones.filter((m) => m.track === 'manuscript_claimed');
+      const plannedMilestones = unifiedMilestones.filter((m) => m.track === 'planned');
+      if (verifiedMilestones.length > 0) anyVerifiedMilestone = true;
+      if (claimedMilestones.length > 0) anyClaimedMilestone = true;
+      if (plannedMilestones.length > 0) anyPlannedMilestone = true;
+
       const arrangements: PromiseProjectedEntry['arrangements'] = (registry.arrangements ?? [])
         .filter((row) => row.promiseId === subject.id)
         .map((arrangement) => ({
@@ -446,6 +415,28 @@ export async function readPromiseWorkspace(
                 ? 'bound'
                 : 'unresolved',
         }));
+      const fulfilledOccs = actual.filter(
+        (row) =>
+          row.semanticClaim.conclusion === 'fulfills' && row.semanticClaim.basisRefs.length > 0,
+      );
+      const hasFactualEvidence = actual.length > 0 || claimedMilestones.length > 0;
+      const stage: PromiseProjectedEntry['progress']['stage'] =
+        fulfilledOccs.length > 0
+          ? 'paid_off'
+          : actual.some((row) => row.kind === 'advance' || row.kind === 'setback')
+            ? 'echoed'
+            : actual.some((row) => row.kind === 'plant')
+              ? 'planted'
+              : claimedMilestones.some((m) => m.beat === 'payoff')
+                ? 'paid_off'
+                : claimedMilestones.some(
+                      (m) => m.beat === 'advance' || m.beat === 'twist' || m.beat === 'hint',
+                    )
+                  ? 'echoed'
+                  : claimedMilestones.some((m) => m.beat === 'plant')
+                    ? 'planted'
+                    : 'unknown';
+
       progress.entries.push({
         subject,
         disposition:
@@ -476,20 +467,30 @@ export async function readPromiseWorkspace(
               ],
         ),
         progress: {
-          stage: actual.some((row) => row.kind === 'advance' || row.kind === 'setback')
-            ? 'echoed'
-            : actual.some((row) => row.kind === 'plant')
-              ? 'planted'
-              : 'unknown',
-          fulfillment: 'unknown',
-          supportOccurrenceIds: [],
-          coverage: actual.length ? 'incomplete' : 'unknown',
-          extent: actual.length ? 'lower-bound' : 'unknown',
+          stage,
+          fulfillment: fulfilledOccs.length > 0 ? 'fulfills' : 'unknown',
+          supportOccurrenceIds: fulfilledOccs.map((row) => row.id),
+          coverage: hasFactualEvidence ? 'incomplete' : 'unknown',
+          extent: hasFactualEvidence ? 'lower-bound' : 'unknown',
         },
       });
     }
-    if (occurrences.length) progress.status = 'partial';
-    progress.gaps.push('actual-coverage-incomplete');
+
+    const allEpisodesVerified =
+      visibleEpisodes.length > 0 && verifiedEpisodeCount === visibleEpisodes.length;
+    if (allEpisodesVerified && (occurrences.length > 0 || anyVerifiedMilestone)) {
+      progress.status = 'verified';
+    } else if (occurrences.length > 0 || anyVerifiedMilestone || anyClaimedMilestone) {
+      progress.status = 'partial';
+    } else if (registry.promises.length > 0 || anyPlannedMilestone) {
+      progress.status = 'planning';
+    } else {
+      progress.status = 'unknown';
+    }
+    if (progress.status !== 'verified') {
+      progress.gaps.push('actual-coverage-incomplete');
+    }
+
     await context.assertCurrent();
     context.signal?.throwIfAborted();
     const assertCurrent = () => {
@@ -561,12 +562,11 @@ export async function openPromiseOccurrenceSource(
         adultIds.has(chapterId) ||
         adultIds.has(occurrence.episodeId) ||
         shouldExcludeChapterFromTrack(trackMeta, 'all_ages')
-      ) {
+      )
         return fail(
           'source-unavailable',
           'Promise occurrence is absent or its accepted evidence was withdrawn',
         );
-      }
     }
     const qualification = await qualifySource({
       projectPath: request.projectDir,
@@ -586,12 +586,11 @@ export async function openPromiseOccurrenceSource(
     );
     if (source.kind !== 'text' || !raw)
       return fail('source-unavailable', 'Promise original chapter is unavailable');
-    if (!allowAdult && hasRestrictedFrontmatterDocument(source.text, ADULT_ONLY_OPTS)) {
+    if (!allowAdult && hasRestrictedFrontmatterDocument(source.text, ADULT_ONLY_OPTS))
       return fail(
         'source-unavailable',
         'Promise occurrence is absent or its accepted evidence was withdrawn',
       );
-    }
     const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
     const rawHash = hash(raw);
     if (
@@ -605,14 +604,14 @@ export async function openPromiseOccurrenceSource(
     const quote = body.slice(span.bodyStart, span.bodyEnd);
     if (
       !allowAdult &&
-      (hasAdultRestrictedTextContent(quote) ||
+      (hasAdultPromiseMetaInText(quote) ||
+        hasAdultRestrictedTextContent(quote) ||
         detectConservativeRatingScope({ text: quote }) === 'adult_only')
-    ) {
+    )
       return fail(
         'source-unavailable',
         'Promise occurrence is absent or its accepted evidence was withdrawn',
       );
-    }
     if (
       span.bodyEnd > body.length ||
       span.fullStart !== offset + span.bodyStart ||
@@ -631,7 +630,6 @@ export async function openPromiseOccurrenceSource(
     assertPublicationCurrent();
     const prefix = source.text.slice(0, span.fullStart),
       lineStart = prefix.lastIndexOf('\n') + 1;
-    // Textarea values normalize CRLF but retain a leading BOM. Published offsets exclude the BOM.
     const bomOffset = raw.toString('utf-8').charCodeAt(0) === 0xfeff ? 1 : 0;
     return {
       ok: true,
@@ -655,6 +653,29 @@ export async function openPromiseOccurrenceSource(
   }
 }
 
+function collectCommitActionTargetIds(actions: readonly Record<string, unknown>[]): string[] {
+  const ids: string[] = [];
+  const push = (v: unknown) => {
+    if (typeof v === 'string' && v.trim()) ids.push(v.trim());
+  };
+  for (const action of actions) {
+    push(action.promiseId);
+    push(action.arrangementId);
+    for (const nk of ['promise', 'next', 'expected']) {
+      const rec = action[nk] as Record<string, unknown> | undefined;
+      if (!rec || typeof rec !== 'object') continue;
+      for (const k of ['id', 'promiseId', 'episodeId', 'sceneRef']) push(rec[k]);
+      if (Array.isArray(rec.milestones)) {
+        for (const ms of rec.milestones as Array<Record<string, unknown>>) {
+          if (ms && typeof ms === 'object')
+            for (const k of ['id', 'episodeId', 'sceneId', 'sourceRef']) push(ms[k]);
+        }
+      }
+    }
+  }
+  return ids;
+}
+
 /** One genuine author click uses the existing native stage/decision/effect lane. */
 export async function commitPromiseAuthorChange(
   input: unknown,
@@ -673,50 +694,23 @@ export async function commitPromiseAuthorChange(
     const current = readPromiseAuthorDocument(request.projectDir, request.expectedSource);
     const allowAdult = resolveProjectEffectiveRatingTrack(request.projectDir).allowAdult;
     if (!allowAdult) {
-      const docRecord = current.document as unknown as Record<string, unknown>;
-      const rawReg = promiseRegistrySchema.parse(docRecord.promise_registry ?? {});
-      const episodes = Array.isArray(docRecord.episode_outlines)
-        ? (docRecord.episode_outlines as { id: string }[])
-        : undefined;
-      const sceneGraph = docRecord.scene_graph as
-        | { nodes?: { id: string; episodeId?: string }[] }
-        | undefined;
-      const adultCtx = buildPromiseWorkspaceAdultContext(
-        request.projectDir,
-        episodes,
-        sceneGraph?.nodes,
-      );
-      const { hiddenPromiseIds } = filterRegistryForTrack(rawReg, adultCtx);
-      const reqObj = request as Record<string, unknown>;
-      const serialized = JSON.stringify(request);
+      const guard = checkCreativeFieldWriteAllowedForTrack({
+        projectDir: request.projectDir,
+        doc: current.document as unknown as Record<string, unknown>,
+        payload: request,
+        targetIds: collectCommitActionTargetIds(
+          request.actions as unknown as Record<string, unknown>[],
+        ),
+        allowAdultOverride: false,
+        fieldLabel: 'promise-workspace:commit',
+      });
       if (
-        hasAdultRestrictedTextContent(serialized) ||
-        detectConservativeRatingScope({ text: serialized }) === 'adult_only'
+        !guard.allowed ||
+        detectConservativeRatingScope({ text: JSON.stringify(request) }) === 'adult_only'
       ) {
         return fail(
           'rating-track-blocked',
-          'Adult content is not allowed on the current rating track',
-        );
-      }
-      if (typeof reqObj.promiseId === 'string' && hiddenPromiseIds.has(reqObj.promiseId)) {
-        return fail(
-          'rating-track-blocked',
-          'Target promise is unavailable on the current rating track',
-        );
-      }
-      if (
-        typeof reqObj.episodeId === 'string' &&
-        adultCtx.adultEpisodeOrChapterIds.has(reqObj.episodeId)
-      ) {
-        return fail(
-          'rating-track-blocked',
-          'Target episode is unavailable on the current rating track',
-        );
-      }
-      if (typeof reqObj.sceneRef === 'string' && adultCtx.adultSceneIds.has(reqObj.sceneRef)) {
-        return fail(
-          'rating-track-blocked',
-          'Target scene is unavailable on the current rating track',
+          guard.message ?? 'Adult content is not allowed on the current rating track',
         );
       }
     }

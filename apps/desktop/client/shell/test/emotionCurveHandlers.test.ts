@@ -50,6 +50,7 @@ import { loadProject, onFieldEdited } from '../main/sync';
 import {
   emotionCurveReadHandler,
   emotionCurveUpdateHandler,
+  pacingCurveReadHandler,
 } from '../main/ipc/toolHandlers/emotionCurveHandlers';
 import {
   sanitizeEmotionCurvePointForWrite,
@@ -391,5 +392,106 @@ describe('emotionCurveHandlers Wave 1B 三轨字段双轨脱敏与 POV 剥离', 
       readContext: { h: { kind: 'unbounded' }, pov: { kind: 'reader' } } as any,
     });
     expect(readRes.metadata).toMatchObject({ ok: false, reason: 'author-plan-scope-required' });
+  });
+
+  it('resolves mixed scene + episode + chapter points under unit:scene without blanking byChapter or dropping chapter points under chapter-bounded horizon', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      episode_outlines: [
+        { id: 'ep1', index: 0, title: '第一章' },
+        { id: 'ep2', index: 1, title: '第二章' },
+        { id: 'ep3', index: 2, title: '第三章' },
+      ],
+      scene_graph: {
+        nodes: [
+          {
+            id: 's_ep1',
+            episodeId: 'ep1',
+            storyTime: 0,
+            presentationOrder: { chapter: 0, pos: 0 },
+            role: 'normal',
+            lineTags: [],
+          },
+        ],
+        edges: [],
+        lines: [],
+        art_overrides: [],
+        version: 1,
+        updatedBy: 'user',
+      },
+      emotion_curve: {
+        unit: 'scene',
+        points: [
+          { refId: 's_ep1', sceneMood: '开篇', author_pulse: 'fond', characters: [] },
+          { refId: 'ep2', sceneMood: '转折', authorPulse: 'obsessed', characters: [] },
+          { refId: 'ep3', sceneMood: '未来剧透', authorPulse: 'craft', characters: [] },
+        ],
+      },
+      pacing_curve: {
+        unit: 'scene',
+        points: [
+          { refId: 's_ep1', intensity: 4 },
+          { refId: 'ep2', intensity: 8 },
+          { refId: 'ep3', intensity: 10 },
+        ],
+        risks: [],
+      },
+    } as any);
+
+    const boundedCtx = {
+      h: { kind: 'chapter-bounded', targetOrdinal: 1 },
+      pov: { kind: 'author' },
+      presentationOrder: { orderedEpisodeIds: ['ep1', 'ep2', 'ep3'] },
+    } as any;
+
+    const emoRes = await emotionCurveReadHandler({ ...ctx({}), readContext: boundedCtx });
+    expect(emoRes.metadata?.count).toBe(2);
+    expect(emoRes.metadata?.resolvedChapterCount).toBe(2);
+    const emoPoints = emoRes.metadata?.points as any[];
+    expect(emoPoints.map((p) => p.refId)).toEqual(['s_ep1', 'ep2']);
+    expect(emoPoints[0].authorPulse).toBe('fond'); // legacy snake_case double-read preserved
+
+    const pacingRes = await pacingCurveReadHandler({ ...ctx({}), readContext: boundedCtx });
+    expect(pacingRes.metadata?.count).toBe(2);
+    expect(pacingRes.metadata?.resolvedChapterCount).toBe(2);
+    expect((pacingRes.metadata?.curve as any).points.map((p: any) => p.refId)).toEqual([
+      's_ep1',
+      'ep2',
+    ]);
+  });
+
+  it('blocks update_point targeting an adult episode via chapter alias (ch-2 / 第2章 / 2)', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      episode_outlines: [
+        { id: 'ep1', index: 0, title: '第一章' },
+        { id: 'ep2_adult', index: 1, title: '第二章' },
+      ],
+      novel: {
+        chapters: [
+          { id: 'ch1', title: '第一章', sort_order: 1, episodeRefs: ['ep1'], sections: [] },
+          {
+            id: 'ch2',
+            title: '第二章',
+            sort_order: 2,
+            episodeRefs: ['ep2_adult'],
+            chapter_kind: 'interlude',
+            distribution_mode: 'internal_unlocked',
+            sections: [],
+          },
+        ],
+      },
+      emotion_curve: { unit: 'chapter', points: [] },
+    } as any);
+
+    for (const refId of ['ch-2', '第2章', '2']) {
+      const blocked = await emotionCurveUpdateHandler(
+        ctx({
+          actions: [{ op: 'add_point', point: { refId, sceneMood: '紧张', characters: [] } }],
+        }),
+      );
+      expect((blocked as { isError?: boolean }).isError).toBe(true);
+      expect(blocked.metadata?.reason).toBe('dual-track-isolated');
+    }
   });
 });

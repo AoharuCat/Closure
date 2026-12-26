@@ -34,7 +34,6 @@ export const PROJECT_SCOPED_SQLITE_TABLES: readonly ProjectScopedSqliteTableSpec
   { table: 'closure_entry', strategy: 'project_id' },
   { table: 'closure_relation', strategy: 'project_id' },
   { table: 'relation_type', strategy: 'project_id' },
-  { table: 'closure_foreshadow', strategy: 'project_id' },
 
   // 3. World State (child-first: patch -> slice -> subject/checkpoint/generation)
   { table: 'closure_world_patch', strategy: 'project_id' },

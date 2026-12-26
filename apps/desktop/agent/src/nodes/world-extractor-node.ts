@@ -6,6 +6,7 @@ import {
   collectAllStoryUnits,
   normalizeUnitPhase,
   resolveEpisodeUnitRef,
+  resolveSceneDriftStoryTime,
   selectScenesForEpisode,
   worldPatchAxisSchema,
   worldPatchInputSchema,
@@ -269,41 +270,35 @@ function extractorContract(axis: WorldPatchAxis): ReusableAgentNodeContract {
   };
 }
 
-/**
- * 从 scene_graph 本章场取首个 storyTime 数值（CR-E3 failed-extraction 兜底用）。
- *
- * 提取器失败时无 LLM 输出 storyTime，故从 scene_graph 推本章代表 storyTime 作占位（失败 artifact 的 patches/
- * subjects 均空，storyTime 仅占位——CR-E8 跳空组使该值不进 timeline）。scene_graph 缺/场无 storyTime → undefined
- * （caller 退 0）。
- */
+function fullNodesForEpisode(sceneGraph: SceneGraph | undefined, episodeId: string | undefined) {
+  const byId = new Map((sceneGraph?.nodes ?? []).map((n) => [n.id, n]));
+  return selectScenesForEpisode(sceneGraph, episodeId).map((s) => byId.get(s.id) ?? s);
+}
 function resolveSceneStoryTime(
-  sceneGraph: SceneGraph | undefined,
-  episodeId: string | undefined,
+  sg: SceneGraph | undefined,
+  ep: string | undefined,
 ): number | undefined {
-  const scenes = selectScenesForEpisode(sceneGraph, episodeId);
-  for (const s of scenes) {
+  for (const s of fullNodesForEpisode(sg, ep)) {
+    if ('literaryTime' in s && s.literaryTime) return resolveSceneDriftStoryTime(s);
     if (typeof s.storyTime === 'number') return s.storyTime;
   }
   return undefined;
 }
-
-/**
- * 构造 storyTime 提示串（from scene_graph 本章场的 storyTimeLabel/storyTime）。
- *
- * 提取器 prompt 用 `{{storyTime}}` 注入本章场的故事时间线索，供 LLM 判断 patches 所属 storyTime。
- * 优先 storyTimeLabel（语义标签如「day 3 dusk」）；缺省退 storyTime 数值；全缺 → 占位提示。
- */
-function buildStoryTimeHint(
-  sceneGraph: SceneGraph | undefined,
-  episodeId: string | undefined,
-): string {
-  const scenes = selectScenesForEpisode(sceneGraph, episodeId);
+function buildStoryTimeHint(sg: SceneGraph | undefined, ep: string | undefined): string {
+  const scenes = fullNodesForEpisode(sg, ep);
   if (scenes.length === 0) return '（scene_graph 未提供本章场的故事时间线索）';
   const labels = scenes
-    .map((s) => s.storyTimeLabel)
-    .filter((l): l is string => typeof l === 'string' && l.length > 0);
+    .map((s) => {
+      const lt = 'literaryTime' in s ? s.literaryTime : undefined;
+      return lt?.rawLabel?.trim() || lt?.fuzzyLabel?.trim() || s.storyTimeLabel?.trim();
+    })
+    .filter((l): l is string => Boolean(l));
   if (labels.length > 0) return labels.join(' / ');
-  const times = scenes.map((s) => s.storyTime).filter((t): t is number => typeof t === 'number');
+  const times = scenes
+    .map((s) =>
+      'literaryTime' in s && s.literaryTime ? resolveSceneDriftStoryTime(s) : s.storyTime,
+    )
+    .filter((t): t is number => typeof t === 'number' && Number.isFinite(t));
   return times.length > 0 ? `storyTime ${times.join(', ')}` : '（scene_graph 未提供故事时间线索）';
 }
 
@@ -935,37 +930,40 @@ function deriveStoryTimeDeltaDaysFromSceneGraph(
   episodeId: string | undefined,
 ): number {
   if (!sceneGraph || !episodeId) return 0;
-  const currScenes = selectScenesForEpisode(sceneGraph, episodeId);
+  const currScenes = fullNodesForEpisode(sceneGraph, episodeId);
   if (currScenes.length === 0) return 0;
-
+  const labelOf = (sc: (typeof currScenes)[number]) => {
+    const lt = 'literaryTime' in sc ? sc.literaryTime : undefined;
+    return lt?.rawLabel?.trim() || lt?.fuzzyLabel?.trim() || sc.storyTimeLabel;
+  };
+  const absDayOf = (sc: (typeof currScenes)[number]) => {
+    const lt = 'literaryTime' in sc ? sc.literaryTime : undefined;
+    return typeof lt?.dayOffset === 'number' && Number.isFinite(lt.dayOffset)
+      ? lt.dayOffset
+      : parseAbsoluteDayFromLabel(labelOf(sc));
+  };
   let maxRelativeJump = 0;
   let currMaxAbsDay: number | undefined;
   for (const sc of currScenes) {
-    const rel = parseRelativeJumpDaysFromLabel(sc.storyTimeLabel);
+    const rel = parseRelativeJumpDaysFromLabel(labelOf(sc));
     if (rel !== undefined && rel > maxRelativeJump) maxRelativeJump = rel;
-    const abs = parseAbsoluteDayFromLabel(sc.storyTimeLabel);
-    if (abs !== undefined && (currMaxAbsDay === undefined || abs > currMaxAbsDay)) {
+    const abs = absDayOf(sc);
+    if (abs !== undefined && (currMaxAbsDay === undefined || abs > currMaxAbsDay))
       currMaxAbsDay = abs;
-    }
   }
   if (maxRelativeJump > 0) return maxRelativeJump;
-
   if (currMaxAbsDay !== undefined && Array.isArray(episodeOutlines) && episodeOutlines.length > 0) {
     const sorted = [...episodeOutlines].sort((a, b) => a.index - b.index);
     const currIdx = sorted.findIndex((e) => e.id === episodeId);
     if (currIdx > 0) {
-      const prevEp = sorted[currIdx - 1]!;
-      const prevScenes = selectScenesForEpisode(sceneGraph, prevEp.id);
       let prevMaxAbsDay: number | undefined;
-      for (const sc of prevScenes) {
-        const abs = parseAbsoluteDayFromLabel(sc.storyTimeLabel);
-        if (abs !== undefined && (prevMaxAbsDay === undefined || abs > prevMaxAbsDay)) {
+      for (const sc of fullNodesForEpisode(sceneGraph, sorted[currIdx - 1]!.id)) {
+        const abs = absDayOf(sc);
+        if (abs !== undefined && (prevMaxAbsDay === undefined || abs > prevMaxAbsDay))
           prevMaxAbsDay = abs;
-        }
       }
-      if (prevMaxAbsDay !== undefined && currMaxAbsDay >= prevMaxAbsDay) {
+      if (prevMaxAbsDay !== undefined && currMaxAbsDay >= prevMaxAbsDay)
         return currMaxAbsDay - prevMaxAbsDay;
-      }
     }
   }
   return 0;

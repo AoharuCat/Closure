@@ -52,7 +52,20 @@ export interface SliceStoryTimeEntry {
 }
 
 /**
+ * Resolve a scene node's integer storyTime coordinate for drift window checks.
+ * Prefers structured `literaryTime.dayOffset` (Tier 1) and falls back to legacy `storyTime`.
+ */
+export function resolveSceneDriftStoryTime(node: SceneGraph['nodes'][number]): number {
+  const lt = node.literaryTime;
+  if (lt && typeof lt.dayOffset === 'number' && Number.isFinite(lt.dayOffset)) {
+    return Math.round(lt.dayOffset);
+  }
+  return node.storyTime;
+}
+
+/**
  * 本章场 storyTime 窗 [min, max]（`isSceneInEpisode` 单源归属判定 + min-max 归约）。
+ * 优先读取 `literaryTime.dayOffset`，缺省回退 `storyTime`。
  * 窗不可算（sceneGraph / episodeId 缺 / 本章无归属场）→ undefined。守卫与呈现侧共用（单源）。
  */
 export function computeChapterSceneWindow(
@@ -64,8 +77,9 @@ export function computeChapterSceneWindow(
   let max: number | undefined;
   for (const node of sceneGraph.nodes) {
     if (!isSceneInEpisode(node, episodeId)) continue;
-    if (min === undefined || node.storyTime < min) min = node.storyTime;
-    if (max === undefined || node.storyTime > max) max = node.storyTime;
+    const nodeTime = resolveSceneDriftStoryTime(node);
+    if (min === undefined || nodeTime < min) min = nodeTime;
+    if (max === undefined || nodeTime > max) max = nodeTime;
   }
   if (min === undefined || max === undefined) return undefined;
   return { min, max };

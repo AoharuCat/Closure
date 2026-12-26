@@ -261,18 +261,6 @@ describe('infoReleaseMapReadHandler (Story 6.1)', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// Story 6.3 R3 Step 7a（DW-4）：Director 自动 authoring autoApply 落盘路径。
-//
-// Director 是 leader 侧子 agent（非人决策的自动 authoring），传 autoApply:true 让 handler 直接
-// onFieldEdited(source:'agent') 落盘 info_release_map creative field（mirror 6.5 promiseLedgerHandlers
-// autoApply + 6.6 world-state 自动写，不经 PatchReview）。autoApply 绕开 PatchReview 直接落盘闭环
-// （工作台可 review + 后章 idempotency）。
-//
-// 本 suite 验 shell 侧：handler autoApply=true → onFieldEdited 被调（source='agent'，projected map）→
-// 返 {ok, applied:true, entryCount}。autoApply 缺省/false → 6.1 既有 field_patch envelope 行为不变。
-// ════════════════════════════════════════════════════════════════════════════
-
 describe('infoReleaseMapUpdateHandler autoApply (Story 6.3 R3 Step 7a — Director 自动 authoring)', () => {
   beforeEach(() => {
     vi.mocked(onFieldEdited).mockClear();
@@ -354,5 +342,248 @@ describe('infoReleaseMapUpdateHandler autoApply (Story 6.3 R3 Step 7a — Direct
     expect(res.metadata?.applied).toBeUndefined(); // 未 applied
     expect(res.output).toContain('自动生效失败');
     expect(res.output).toContain('locked');
+  });
+});
+
+describe('infoReleaseHandlers Wave 1C — 规范锚点与 infoGapHook 双向同步', () => {
+  beforeEach(() => {
+    vi.mocked(onFieldEdited).mockReset();
+    vi.mocked(onFieldEdited).mockReturnValue({ syncEvent: { id: 'evt' }, staleFields: [] } as any);
+  });
+
+  it('normalizes legacy episode:<id> to real scene node id when present, or chapter-plan:<id> when no scene exists (no fabricated episode: ref)', async () => {
+    // No scenes -> chapter-plan:ep2 + canonical episodeId
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      episode_outlines: [{ id: 'ep2', index: 1, title: '第二章' }],
+    } as any);
+    const noSceneRes = await infoReleaseMapUpdateHandler(
+      ctx({
+        actions: [
+          {
+            op: 'add_entry',
+            entry: { id: 'irm-no-scene', sceneRef: 'episode:ep2', reveal: ['幕后黑手是管家'] },
+          },
+        ],
+      }),
+    );
+    const noSceneEntry = (noSceneRes.metadata?.data as any).entries[0];
+    expect(noSceneEntry.sceneRef).toBe('chapter-plan:ep2');
+    expect(noSceneEntry.episodeId).toBe('ep2');
+
+    // Scene exists for ep2 -> resolves directly to s_study
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      episode_outlines: [{ id: 'ep2', index: 1, title: '第二章' }],
+      scene_graph: {
+        nodes: [
+          {
+            id: 's_study',
+            episodeId: 'ep2',
+            storyTime: 1,
+            presentationOrder: { chapter: 1, pos: 0 },
+            role: 'normal',
+            lineTags: [],
+          },
+        ],
+        edges: [],
+        lines: [],
+        art_overrides: [],
+        version: 1,
+        updatedBy: 'user',
+      },
+    } as any);
+    const withSceneRes = await infoReleaseMapUpdateHandler(
+      ctx({
+        actions: [
+          {
+            op: 'add_entry',
+            entry: { id: 'irm-with-scene', sceneRef: 'episode:ep2', withhold: ['真正的遗嘱位置'] },
+          },
+        ],
+      }),
+    );
+    const withSceneEntry = (withSceneRes.metadata?.data as any).entries[0];
+    expect(withSceneEntry.sceneRef).toBe('s_study');
+    expect(withSceneEntry.episodeId).toBe('ep2');
+    expect(withSceneRes.metadata?.syncedSceneIds).toEqual(['s_study']);
+    expect(
+      (withSceneRes.metadata?.sceneGraphPatch as any).data.nodes[0].craftBlueprint.infoGapHook,
+    ).toEqual({ characterBlinds: '真正的遗嘱位置' });
+  });
+
+  it('autoApply syncs info_release_map into scene_graph.nodes[].craftBlueprint.infoGapHook and clears orphan on remove_entry', async () => {
+    const baseGraph = {
+      nodes: [
+        {
+          id: 's_court',
+          episodeId: 'ep1',
+          storyTime: 0,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+          lineTags: [],
+          craftBlueprint: { infoGapHook: { readerKnows: '旧情报' } },
+        },
+      ],
+      edges: [],
+      lines: [],
+      art_overrides: [],
+      version: 2,
+      updatedBy: 'user',
+    };
+
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      scene_graph: baseGraph,
+    } as any);
+    const addRes = await infoReleaseMapUpdateHandler(
+      ctx({ autoApply: true, actions: [{ op: 'add_entry', entry: FULL_ENTRY }] }),
+    );
+    expect(addRes.metadata?.syncedSceneIds).toEqual(['s_court']);
+    const sgAddCall = vi.mocked(onFieldEdited).mock.calls.find((c) => c[1] === 'scene_graph');
+    expect((sgAddCall?.[2] as any).nodes[0].craftBlueprint.infoGapHook).toEqual({
+      readerKnows: '国王的密谋',
+      characterBlinds: '主角的真实身份',
+    });
+
+    vi.mocked(onFieldEdited).mockClear();
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      info_release_map: { entries: [FULL_ENTRY], version: 1, updatedBy: 'agent' },
+      scene_graph: {
+        ...baseGraph,
+        nodes: [
+          {
+            ...baseGraph.nodes[0],
+            craftBlueprint: {
+              infoGapHook: { readerKnows: '国王的密谋', characterBlinds: '主角的真实身份' },
+            },
+          },
+        ],
+      },
+    } as any);
+    const rmRes = await infoReleaseMapUpdateHandler(
+      ctx({
+        autoApply: true,
+        actions: [{ op: 'remove_entry', entryId: FULL_ENTRY.id }],
+      }),
+    );
+    expect(rmRes.metadata?.syncedSceneIds).toEqual(['s_court']);
+    const sgRmCall = vi.mocked(onFieldEdited).mock.calls.find((c) => c[1] === 'scene_graph');
+    expect((sgRmCall?.[2] as any).nodes[0].craftBlueprint).toBeUndefined();
+  });
+
+  it('respects episodeId filter and bounded horizon on legacy episode:<id> entries', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      info_release_map: {
+        entries: [
+          { id: 'legacy-ep1', sceneRef: 'episode:ep1', reveal: ['第一章秘密'] },
+          { id: 'legacy-ep2', sceneRef: 'episode:ep2', reveal: ['第二章秘密'] },
+        ],
+        version: 1,
+        updatedBy: 'user',
+      },
+    } as any);
+    const filtered = await infoReleaseMapReadHandler(ctx({ episodeId: 'ep1' }));
+    expect(filtered.metadata?.count).toBe(1);
+    expect((filtered.metadata?.entries as any[])[0].id).toBe('legacy-ep1');
+
+    const bounded = await infoReleaseMapReadHandler({
+      ...ctx({}),
+      readContext: {
+        h: { kind: 'chapter-bounded', targetOrdinal: 0 },
+        pov: { kind: 'author' },
+        presentationOrder: { orderedEpisodeIds: ['ep1', 'ep2'] },
+      } as any,
+    });
+    expect(bounded.metadata?.count).toBe(1);
+    expect((bounded.metadata?.entries as any[])[0].id).toBe('legacy-ep1');
+  });
+
+  it('blocks remove_entry/update_entry targeting adult entry or adult text, skips untouched/adult scene sync, and records scene_graph in nativeChapterSourceMutation', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      info_release_map: {
+        entries: [
+          {
+            id: 'irm-adult-txt',
+            sceneRef: 's_general',
+            episodeId: 'ep1',
+            reveal: ['R18 NSFW explicit secret'],
+          },
+          {
+            id: 'irm-adult-sc',
+            sceneRef: 's_adult',
+            reveal: ['hidden scene secret'],
+          },
+        ],
+        version: 1,
+        updatedBy: 'user',
+      },
+      scene_graph: {
+        nodes: [
+          {
+            id: 's_general',
+            episodeId: 'ep1',
+            storyTime: 0,
+            presentationOrder: { chapter: 0, pos: 0 },
+            role: 'normal',
+            lineTags: [],
+          },
+          {
+            id: 's_adult',
+            storyTime: 1,
+            presentationOrder: { chapter: 1, pos: 0 },
+            role: 'normal',
+            lineTags: [],
+            summary: '[ADULT_ONLY]secret[/ADULT_ONLY]',
+          },
+          {
+            id: 's_untouched',
+            episodeId: 'ep1',
+            storyTime: 2,
+            presentationOrder: { chapter: 0, pos: 1 },
+            role: 'normal',
+            lineTags: [],
+            craftBlueprint: { infoGapHook: { readerKnows: '既有钩子' } },
+          },
+        ],
+        edges: [],
+        lines: [],
+        art_overrides: [],
+        version: 1,
+        updatedBy: 'user',
+      },
+    } as any);
+
+    const rmAdultText = await infoReleaseMapUpdateHandler(
+      ctx({ actions: [{ op: 'remove_entry', entryId: 'irm-adult-txt' }] }),
+    );
+    expect((rmAdultText as { isError?: boolean }).isError).toBe(true);
+    expect(rmAdultText.metadata?.reason).toBe('dual-track-isolated');
+
+    const rmAdultScene = await infoReleaseMapUpdateHandler(
+      ctx({ actions: [{ op: 'remove_entry', entryId: 'irm-adult-sc' }] }),
+    );
+    expect((rmAdultScene as { isError?: boolean }).isError).toBe(true);
+    expect(rmAdultScene.metadata?.reason).toBe('dual-track-isolated');
+
+    // Sync touches only s_general, never s_untouched or s_adult, and records scene_graph in mutation targets
+    vi.mocked(onFieldEdited).mockClear();
+    const okRes = await infoReleaseMapUpdateHandler(
+      ctx({
+        autoApply: true,
+        actions: [
+          { op: 'add_entry', entry: { id: 'irm-gen', sceneRef: 's_general', reveal: ['新线索'] } },
+        ],
+      }),
+    );
+    expect(okRes.metadata?.syncedSceneIds).toEqual(['s_general']);
+    const targets = ((okRes.metadata?.nativeChapterSourceMutation as any)?.targets ?? []).map(
+      (t: any) => t.field,
+    );
+    expect(targets).toContain('info_release_map');
+    expect(targets).toContain('scene_graph');
   });
 });

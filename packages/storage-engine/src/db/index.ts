@@ -710,35 +710,11 @@ function initSchema(db: Database.Database): void {
     db.exec("ALTER TABLE closure_relation ADD COLUMN rating_scope TEXT NOT NULL DEFAULT 'general'");
   }
 
-  // ── Story 6.4 D3：foreshadow lifecycle 派生索引（物化 promise_registry）──
-  // 物化 6.5 promise_registry 的 lifecycle（status/category/plant/resolve_ref）供召回作种子/过滤
-  // （AC6：open 伏笔可作召回种子）。可 drop 重建（派生索引，source of truth = project.yaml promise_registry）。
+  // Clean up legacy closure_foreshadow table on existing DBs (single projection is project_foreshadow_items).
   db.exec(`
-    CREATE TABLE IF NOT EXISTS closure_foreshadow (
-      foreshadow_id       TEXT PRIMARY KEY,
-      project_id          TEXT NOT NULL,
-      title               TEXT NOT NULL,
-      summary             TEXT NOT NULL,
-      status              TEXT NOT NULL,
-      category            TEXT,
-      importance          REAL,
-      entry_id            TEXT,
-      plant_ref           TEXT,
-      resolve_ref         TEXT,
-      deadline_episode_id TEXT,
-      rating_scope        TEXT NOT NULL DEFAULT 'general',
-      updated_at          TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_closure_foreshadow_status
-      ON closure_foreshadow (project_id, status);
+    DROP INDEX IF EXISTS idx_closure_foreshadow_status;
+    DROP TABLE IF EXISTS closure_foreshadow;
   `);
-
-  const foreshadowCols = db.pragma('table_info(closure_foreshadow)') as { name: string }[];
-  if (!foreshadowCols.some((c) => c.name === 'rating_scope')) {
-    db.exec(
-      "ALTER TABLE closure_foreshadow ADD COLUMN rating_scope TEXT NOT NULL DEFAULT 'general'",
-    );
-  }
 
   // ─── Global craft KB derived retrieval index (ADR-3 / Story 2.1) ──────────
   // closure_craft_* mirrors closure_entry/entry_fts/entry_vec for the GLOBAL

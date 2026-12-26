@@ -7,6 +7,11 @@ const structuralNodeSchema = sceneNodeSchema
   .superRefine((node, ctx) => {
     if (Object.hasOwn(node, 'timePlanRef'))
       ctx.addIssue({ code: 'custom', message: 'Structural nodes cannot carry timePlanRef' });
+    if (node.literaryTime && Object.hasOwn(node.literaryTime, 'timePlanRef'))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Structural nodes cannot carry literaryTime.timePlanRef',
+      });
   });
 export const sceneGraphStructureSchema = z
   .object({
@@ -24,12 +29,38 @@ export const sceneGraphStructureSchema = z
   });
 export type SceneGraphStructure = z.infer<typeof sceneGraphStructureSchema>;
 
+function effectiveTimePlanRef(
+  node: SceneGraph['nodes'][number],
+): SceneGraph['nodes'][number]['timePlanRef'] {
+  return node.timePlanRef ?? node.literaryTime?.timePlanRef;
+}
+
+function assertAlignedNodeTimePlanRefs(graph: SceneGraph | undefined): void {
+  if (!graph) return;
+  for (const node of graph.nodes) {
+    if (
+      node.timePlanRef &&
+      node.literaryTime?.timePlanRef &&
+      node.timePlanRef.planId !== node.literaryTime.timePlanRef.planId
+    ) {
+      throw new Error(
+        `scene-graph-protected-state: literaryTime.timePlanRef conflicts with timePlanRef on scene ${node.id}`,
+      );
+    }
+  }
+}
+
 /** Intentional detached structural read/proposal projection, lifted from the native handler. */
 export function structureOnlyProjection(graph: SceneGraph): SceneGraphStructure {
   const structural = JSON.parse(JSON.stringify(graph)) as SceneGraph;
   delete structural.narrativeTime;
-  for (const node of structural.nodes) delete node.timePlanRef;
-  // The two deletions above establish the narrower structural result type.
+  for (const node of structural.nodes) {
+    delete node.timePlanRef;
+    if (node.literaryTime && Object.hasOwn(node.literaryTime, 'timePlanRef')) {
+      delete node.literaryTime.timePlanRef;
+    }
+  }
+  // The deletions above establish the narrower structural result type.
   return structural as SceneGraphStructure;
 }
 /**
@@ -58,7 +89,10 @@ export function canonical(value: unknown): string {
 export function hasScenePlanState(graph: SceneGraph | undefined): boolean {
   return (
     graph?.narrativeTime !== undefined ||
-    !!graph?.nodes.some((node) => node.timePlanRef !== undefined)
+    !!graph?.nodes.some(
+      (node) =>
+        effectiveTimePlanRef(node) !== undefined || node.literaryTime?.lockedByAuthor === true,
+    )
   );
 }
 export function assertUniqueSceneIds(graph: SceneGraph): void {
@@ -68,18 +102,34 @@ export function assertUniqueSceneIds(graph: SceneGraph): void {
     seen.add(node.id);
   }
 }
-/** Complete projected values only; field-version equality does not authorize author-plan edits. */
+/**
+ * Complete projected values only; field-version equality does not authorize author-plan edits.
+ * Protects Tier 3 calendar state (`narrativeTime`, `timePlanRef`, `literaryTime.timePlanRef`)
+ * and author-locked `literaryTime` (`lockedByAuthor === true`), while unlocking AI writes to
+ * unlocked Tier 1/2 `literaryTime` specs.
+ */
 export function assertScenePlanStateUnchanged(current: unknown, projected: unknown): void {
   const before = current === undefined ? undefined : sceneGraphSchema.parse(current);
   const after = projected === undefined ? undefined : sceneGraphSchema.parse(projected);
   if (before) assertUniqueSceneIds(before);
   if (after) assertUniqueSceneIds(after);
+  assertAlignedNodeTimePlanRefs(before);
+  assertAlignedNodeTimePlanRefs(after);
+  const byId = (a: readonly [string, unknown], b: readonly [string, unknown]) =>
+    a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0;
   const state = (graph: SceneGraph | undefined) => ({
     narrativeTime: graph?.narrativeTime,
     bindings: (graph?.nodes ?? [])
-      .filter((node) => node.timePlanRef !== undefined)
-      .map((node) => [node.id, node.timePlanRef] as const)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+      .map((node) => [node.id, effectiveTimePlanRef(node)] as const)
+      .filter(
+        (entry): entry is readonly [string, NonNullable<(typeof entry)[1]>] =>
+          entry[1] !== undefined,
+      )
+      .sort(byId),
+    lockedLiteraryTimes: (graph?.nodes ?? [])
+      .filter((node) => node.literaryTime?.lockedByAuthor === true)
+      .map((node) => [node.id, node.literaryTime] as const)
+      .sort(byId),
   });
   if (canonical(state(before)) !== canonical(state(after)))
     throw new Error('scene-graph-protected-state: author plan change requires the plan domain');
@@ -87,9 +137,19 @@ export function assertScenePlanStateUnchanged(current: unknown, projected: unkno
 /** Reassembly is allowed only after the caller qualifies this exact current source by CAS. */
 export function retainScenePlanState(current: SceneGraph, next: SceneGraphStructure): SceneGraph {
   assertUniqueSceneIds(current);
-  const bindings = new Map(
-    current.nodes.filter((node) => node.timePlanRef).map((node) => [node.id, node.timePlanRef!]),
-  );
+  assertAlignedNodeTimePlanRefs(current);
+  const bindings = new Map<string, NonNullable<SceneGraph['nodes'][number]['timePlanRef']>>();
+  const literaryBindings = new Map<
+    string,
+    NonNullable<SceneGraph['nodes'][number]['timePlanRef']>
+  >();
+  for (const node of current.nodes) {
+    const ref = effectiveTimePlanRef(node);
+    if (ref) bindings.set(node.id, ref);
+    if (node.literaryTime?.timePlanRef) {
+      literaryBindings.set(node.id, node.literaryTime.timePlanRef);
+    }
+  }
   const ids = new Set(next.nodes.map((node) => node.id));
   for (const id of bindings.keys())
     if (!ids.has(id))
@@ -97,10 +157,19 @@ export function retainScenePlanState(current: SceneGraph, next: SceneGraphStruct
   const graph = sceneGraphSchema.parse({
     ...next,
     ...(current.narrativeTime !== undefined ? { narrativeTime: current.narrativeTime } : {}),
-    nodes: next.nodes.map((node) => ({
-      ...node,
-      ...(bindings.has(node.id) ? { timePlanRef: bindings.get(node.id) } : {}),
-    })),
+    nodes: next.nodes.map((node) => {
+      const topRef = bindings.get(node.id);
+      const ltRef = literaryBindings.get(node.id);
+      const literaryTime =
+        node.literaryTime && ltRef
+          ? { ...node.literaryTime, timePlanRef: ltRef }
+          : node.literaryTime;
+      return {
+        ...node,
+        ...(topRef ? { timePlanRef: topRef } : {}),
+        ...(literaryTime !== undefined ? { literaryTime } : {}),
+      };
+    }),
   });
   assertScenePlanStateUnchanged(current, graph);
   return graph;

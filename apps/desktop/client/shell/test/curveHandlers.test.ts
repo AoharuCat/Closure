@@ -9,6 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
+  isDbOpen: () => false,
   getDb: () => {
     throw new Error('pure projection test has no DB');
   },
@@ -442,5 +443,43 @@ describe('pacingCurveUpdateHandler (Story 8.5 R1，mirror emotion_curve_update)'
     });
     expect(res.metadata?.type).not.toBe('field_patch');
     expect(res.effectEvidence).toBeUndefined();
+  });
+
+  it('resolves mixed scene + episode points under pacing_curve unit:scene via curveResolver', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      episode_outlines: [
+        { id: 'ep1', index: 0, title: '第一章' },
+        { id: 'ep2', index: 1, title: '第二章' },
+      ],
+      scene_graph: {
+        nodes: [
+          {
+            id: 's_1',
+            episodeId: 'ep1',
+            storyTime: 0,
+            presentationOrder: { chapter: 0, pos: 0 },
+            role: 'normal',
+            lineTags: [],
+          },
+        ],
+        edges: [],
+        lines: [],
+        art_overrides: [],
+        version: 1,
+        updatedBy: 'user',
+      },
+      pacing_curve: {
+        unit: 'scene',
+        points: [{ refId: 's_1', intensity: 4 }],
+        risks: [],
+      },
+    } as any);
+    const res = await pacingCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_point', point: { refId: 'ep2', intensity: 8 } }] }),
+    );
+    expect(res.metadata?.type).toBe('field_patch');
+    expect(res.metadata?.resolvedChapterCount).toBe(2);
+    expect((res.metadata?.data as any).points.map((p: any) => p.refId)).toEqual(['s_1', 'ep2']);
   });
 });

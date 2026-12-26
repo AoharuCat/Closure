@@ -387,4 +387,43 @@ describe('creativeFieldDualTrackGuard scene_graph and promise_registry isolation
     });
     expect(mixedScopePayload.allowed).toBe(false);
   });
+
+  it('propagates chapter index into adultEpisodeIndices when adult episodeId is referenced only via novel.chapters', () => {
+    const dir = createTempProjectDir();
+    writeFileSync(
+      path.join(dir, 'chapters', 'ch-02.md'),
+      '---\nid: ch-02\nratingScope: adult_only\n---\n\n正文内容\n',
+      'utf8',
+    );
+    const doc: Record<string, unknown> = {
+      novel: {
+        chapters: [
+          { id: 'ch-01', index: 0, episodeRefs: ['ep-pub'] },
+          { id: 'ch-02', index: 1, episodeRefs: ['ep-db-only-adult'] },
+        ],
+      },
+      scene_graph: {
+        nodes: [{ id: 'sc-idx-1', presentationOrder: { chapter: 1, pos: 0 } }],
+      },
+      promise_registry: {
+        promises: [
+          {
+            id: 'p-ms-idx-1',
+            title: '按索引挂载',
+            summary: '普通描述',
+            milestones: [
+              { id: 'ms-idx-1', track: 'manuscript_claimed', beat: 'plant', chapterIndex: 1 },
+            ],
+          },
+        ],
+        beats: [],
+      },
+    };
+    const scope = collectProjectAdultIsolationScope(dir, doc);
+    expect(scope.adultChapterIds.has('ch-02')).toBe(true);
+    expect(scope.adultEpisodeIds.has('ep-db-only-adult')).toBe(true);
+    expect(scope.adultSceneIds.has('sc-idx-1')).toBe(true);
+    expect(scope.adultPromiseIds.has('p-ms-idx-1')).toBe(true);
+    expect(scope.adultPromiseIds.has('ms-idx-1')).toBe(true);
+  });
 });

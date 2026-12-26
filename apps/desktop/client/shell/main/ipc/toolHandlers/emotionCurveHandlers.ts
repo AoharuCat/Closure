@@ -1,32 +1,7 @@
 /**
- * Story 5.2 EmotionCurve tool handlers（mirror infoReleaseHandlers.ts，ADR-3 / conclusions §3.1）。
- *
- * emotion_curve 是**目标轨** creative field（作者意图「打算怎么写」的情绪目标弧，Director per-scene 前向产生）。
- * 实际轨（写后抽实际情绪）在 worldStateHandlers 的 emotional axis（closure_world_state 派生，6.6）。两轨「计划 vs
- * 实际」由 5.3 verify-loop 比对、5.4 Reader-Audit 裁。
- *
- * Neither writes to disk directly（mirror infoReleaseHandlers / sceneGraphHandlers 创作字段写模式）：
- * - emotion_curve_read 返 project.yaml 的 emotion_curve（loadProject single source of truth），可按 sceneId 收窄 points。
- * - emotion_curve_update 收 bounded action enum（add_point / update_point / remove_point），经 applyEmotionCurveActions
- *   （纯代码 by-refId 投影）→ emotionCurveSchema revalidate → autoApply 双落盘：
- *   · autoApply=true（Director 自动 authoring，5.2 mirror 6.3 DW-4）：withProjectLock + onFieldEdited(source:'agent')
- *     直接落盘（返 applied metadata，非 field_patch）。
- *   · autoApply 缺省/false（leader PatchReview / 工作台手 authoring）：返 field_patch envelope（field:'emotion_curve',
- *     action:'set', data: fullCurve）→ UI patch-review → syncField → onFieldEdited(source:'user')。
- *
- * Trust-boundary defense（interface-contracts / data-flow spec）：LLM 输出经 emotionCurveActionSchema parse 后投影；
- * 投影再经 emotionCurveSchema revalidate。非法 action shape / 非法投影 surfaced 给 LLM 非持久化。corrupt-project
- * guard（mirror readInfoReleaseMap / sceneGraphReadHandler）：拒向 fresh empty curve 投影增量编辑——否则 action:'set'
- * 覆盖真实不可读数据（cross-field pollution）。
- *
- * Crosses processes via the UNIFIED `toolExecution` channel（remoteToolProxy → handleToolExecute → these handlers）。
- * NO dedicated IPC channel / preload / OrisonDesktopApi entry——同 scene_graph_* / query_story / info_release_*。
- *
- * Handlers NEVER throw on bad input（mirror worldStateHandlers / sceneGraph / infoReleaseHandlers「never throws」契约）：
- * malformed param / missing project / repo failure 降级为友好消息，agent runLoop turn 永不收 rejection。
- *
- * 范式判据（ADR-3 / creative-vs-mechanical）：projector = 纯代码机械 by-refId（非语义裁判）；「这个情绪点该不该加 /
- * 情绪值合不合理」归 Director LLM 产 + Reader-Audit 5.4 裁。
+ * EmotionCurve / GrowthCurve / PacingCurve tool handlers.
+ * Uses `@closure/shared-contracts` `curveResolver` for mixed-granularity resolution while
+ * preserving `EffectiveRatingTrack` Fail-Closed R18 filtering and `readContext` (H/POV) clipping.
  */
 import type { ToolHandler } from './types';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
@@ -41,14 +16,18 @@ import {
   isAdultOnlyAssetCard,
   pacingCurveReadInputSchema,
   pacingCurveSchema,
+  parseCurveChapterRefId,
   projectGrowthCurvesForReadContext,
   projectPacingCurveForReadContext,
   readGrowthCurves,
   readGrowthCurveSkipCount,
+  resolveEmotionCurveMixed,
+  resolvePacingCurveMixed,
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
   sceneGraphSchema,
   type EmotionCurve,
   type EmotionCurveAction,
-  type NativeReadContext,
 } from '@closure/shared-contracts';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
@@ -60,6 +39,9 @@ import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchem
 import { effectApplied } from './effectEvidence';
 import {
   EMOTION_ADULT_PRUNE_OPTS,
+  normalizeLegacyAuthorPulseFields,
+  readCurveEpisodesAndPhases,
+  resolveActPhaseId,
   sanitizeEmotionCurvePointForWrite,
   sanitizeEmotionCurvePointsForRead,
   sanitizePacingCurveForRead,
@@ -81,44 +63,48 @@ function collectAdultAndBoundedSceneContext(
   projectDir: string,
   allowAdult: boolean,
   allowedEpisodeIds: ReadonlySet<string> | null,
-): {
-  adultEpisodeIds: Set<string>;
-  adultSceneIds: Set<string>;
-  adultCardIds: Set<string>;
-  allowedSceneIds: Set<string>;
-} {
+) {
+  const { episodes, episodeById, phases } = readCurveEpisodesAndPhases(doc);
   const adultEpisodeIds = allowAdult
     ? new Set<string>()
     : collectAdultProjectEpisodeIds(projectDir);
+  const adultChapterIndices = new Set<number>();
+  for (const epId of adultEpisodeIds) {
+    const ep = episodeById.get(epId);
+    if (ep) adultChapterIndices.add(ep.index);
+  }
+  const allowedChapterIndices = new Set<number>();
+  if (allowedEpisodeIds !== null) {
+    for (const epId of allowedEpisodeIds) {
+      const ep = episodeById.get(epId);
+      if (ep) allowedChapterIndices.add(ep.index);
+    }
+  }
   const adultSceneIds = new Set<string>();
   const allowedSceneIds = new Set<string>();
   const adultCardIds = new Set<string>();
   const rawSg = doc.scene_graph as { nodes?: unknown[] } | undefined;
-  const nodes = Array.isArray(rawSg?.nodes) ? rawSg.nodes : [];
-  for (const rawNode of nodes) {
+  for (const rawNode of Array.isArray(rawSg?.nodes) ? rawSg.nodes : []) {
     if (!rawNode || typeof rawNode !== 'object' || Array.isArray(rawNode)) continue;
     const node = rawNode as Record<string, unknown>;
     const id = typeof node.id === 'string' ? node.id.trim() : '';
     if (!id) continue;
-    const anchors = [
-      typeof node.episodeId === 'string' ? node.episodeId.trim() : '',
-      ...(Array.isArray(node.presentationSpans)
-        ? (node.presentationSpans as Array<{ episodeId?: unknown }>).map((s) =>
-            typeof s?.episodeId === 'string' ? s.episodeId.trim() : '',
-          )
-        : []),
-    ].filter(Boolean);
+    const anchors = resolveSceneEpisodeIds(node, episodes);
+    const chIndices = resolveSceneChapterIndices(node, episodes);
     if (
       !allowAdult &&
       (anchors.some((ep) => adultEpisodeIds.has(ep)) ||
+        chIndices.some((idx) => adultChapterIndices.has(idx)) ||
         isRestrictedJsonRecord(node, ADULT_PRUNE_OPTS))
     ) {
       adultSceneIds.add(id);
     }
     if (
       allowedEpisodeIds !== null &&
-      anchors.length > 0 &&
-      anchors.every((ep) => allowedEpisodeIds.has(ep))
+      ((anchors.length > 0 && anchors.every((ep) => allowedEpisodeIds.has(ep))) ||
+        (anchors.length === 0 &&
+          chIndices.length > 0 &&
+          chIndices.every((idx) => allowedChapterIndices.has(idx))))
     ) {
       allowedSceneIds.add(id);
     }
@@ -143,7 +129,34 @@ function collectAdultAndBoundedSceneContext(
       }
     }
   }
-  return { adultEpisodeIds, adultSceneIds, adultCardIds, allowedSceneIds };
+  return {
+    adultEpisodeIds,
+    adultChapterIndices,
+    adultSceneIds,
+    adultCardIds,
+    allowedSceneIds,
+    allowedChapterIndices,
+    episodes,
+    episodeById,
+    phases,
+  };
+}
+
+function isMixedRefAllowed(
+  refId: string,
+  allowedEpisodeIds: ReadonlySet<string>,
+  ctxInfo: ReturnType<typeof collectAdultAndBoundedSceneContext>,
+  numericIsZeroBased: boolean,
+): boolean {
+  if (ctxInfo.allowedSceneIds.has(refId) || allowedEpisodeIds.has(refId)) return true;
+  const chIdx = parseCurveChapterRefId(refId, ctxInfo.episodeById, numericIsZeroBased);
+  if (chIdx !== null && ctxInfo.allowedChapterIndices.has(chIdx)) return true;
+  const phaseId = resolveActPhaseId(refId, ctxInfo.phases);
+  if (phaseId) {
+    const phaseEps = ctxInfo.episodes.filter((ep) => ep.phase_ref === phaseId);
+    return phaseEps.length > 0 && phaseEps.every((ep) => allowedEpisodeIds.has(ep.id));
+  }
+  return false;
 }
 
 type EmotionCurveReadResult =
@@ -151,12 +164,6 @@ type EmotionCurveReadResult =
   | { status: 'ok'; curve: EmotionCurve; doc: Record<string, unknown> }
   | { status: 'corrupt'; reason: string };
 
-/**
- * 读 emotion_curve（absent/ok/corrupt 三态，mirror readInfoReleaseMap）。
- *
- * ⚠ emotionCurveSchema.unit required（无 .default，5.1 schema）——absent 时 fresh empty curve 须显式给 unit:'scene'
- * （D-5.1-1：Director per-scene 产 → unit=scene），否则 parse 抛。
- */
 async function readEmotionCurve(projectDir: string): Promise<EmotionCurveReadResult> {
   let doc: Record<string, unknown> | null;
   try {
@@ -167,23 +174,21 @@ async function readEmotionCurve(projectDir: string): Promise<EmotionCurveReadRes
     console.warn(`[emotion_curve] loadProject threw for ${projectDir}: ${reason}`);
     return { status: 'corrupt', reason: `项目设定文件加载失败：${reason}` };
   }
-
-  // loadProject null = 整文档 corrupt/missing。不可当 absent-empty：update handler 会向 fresh curve 投影 →
-  // action:'set' overwrite 真实（不可读）数据（cross-field pollution）。拒 + surface。
   if (doc === null) {
     return {
       status: 'corrupt',
       reason: '项目设定文件无法读取（可能损坏或缺失）；为安全起见拒绝暂存情绪目标弧的增量编辑',
     };
   }
-
-  const raw = doc.emotion_curve;
-  if (raw == null) {
+  if (doc.emotion_curve == null) {
     return { status: 'absent', curve: emotionCurveSchema.parse({ unit: 'scene' }), doc };
   }
-
   try {
-    return { status: 'ok', curve: emotionCurveSchema.parse(raw), doc };
+    return {
+      status: 'ok',
+      curve: emotionCurveSchema.parse(normalizeLegacyAuthorPulseFields(doc.emotion_curve)),
+      doc,
+    };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     console.warn(
@@ -193,15 +198,9 @@ async function readEmotionCurve(projectDir: string): Promise<EmotionCurveReadRes
   }
 }
 
-/** 非空 string 归一（undefined/null/空串/非 string → undefined）。 */
-function optionalNonEmptyString(v: unknown): string | undefined {
-  return typeof v === 'string' && v.length > 0 ? v : undefined;
-}
+const optionalNonEmptyString = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.length > 0 ? v : undefined;
 
-/**
- * emotion_curve_read：读 project.yaml emotion_curve.points，可按 sceneId（refId）收窄；
- * 遵循 EffectiveRatingTrack（剔除成人集/场/角色点位）与 readContext（H/POV）。永不抛。
- */
 export const emotionCurveReadHandler: ToolHandler = async ({ params, projectDir, readContext }) => {
   if (readContext) {
     if (readContext.h.kind === 'unavailable') {
@@ -229,13 +228,9 @@ export const emotionCurveReadHandler: ToolHandler = async ({ params, projectDir,
     }
   }
   const sceneId = optionalNonEmptyString(params.sceneId);
-
   const result = await readEmotionCurve(projectDir);
   if (result.status === 'corrupt') {
-    return {
-      title: 'emotion_curve_read',
-      output: `情绪目标弧无法读取：${result.reason}`,
-    };
+    return { title: 'emotion_curve_read', output: `情绪目标弧无法读取：${result.reason}` };
   }
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
@@ -250,48 +245,55 @@ export const emotionCurveReadHandler: ToolHandler = async ({ params, projectDir,
           ),
         )
       : null;
-  const { adultEpisodeIds, adultSceneIds, adultCardIds, allowedSceneIds } =
-    collectAdultAndBoundedSceneContext(result.doc, projectDir, allowAdult, allowedEpisodeIds);
-
+  const ctxInfo = collectAdultAndBoundedSceneContext(
+    result.doc,
+    projectDir,
+    allowAdult,
+    allowedEpisodeIds,
+  );
+  const numericIsZeroBased = result.curve.points.some((p) => /^(?:e)?0$/i.test(p.refId.trim()));
   let points = sanitizeEmotionCurvePointsForRead(result.curve.points, {
     allowAdult,
     povKind: readContext?.pov.kind,
-    adultSceneIds,
-    adultEpisodeIds,
-    adultCardIds,
+    adultSceneIds: ctxInfo.adultSceneIds,
+    adultEpisodeIds: ctxInfo.adultEpisodeIds,
+    adultCardIds: ctxInfo.adultCardIds,
   });
+  if (!allowAdult && ctxInfo.adultChapterIndices.size > 0) {
+    points = points.filter((p) => {
+      const i = parseCurveChapterRefId(p.refId, ctxInfo.episodeById, numericIsZeroBased);
+      return i === null || !ctxInfo.adultChapterIndices.has(i);
+    });
+  }
   if (bounded && allowedEpisodeIds !== null) {
     points = points.filter((p) =>
-      result.curve.unit === 'scene'
-        ? allowedSceneIds.has(p.refId) || allowedEpisodeIds.has(p.refId)
-        : allowedEpisodeIds.has(p.refId),
+      isMixedRefAllowed(p.refId, allowedEpisodeIds, ctxInfo, numericIsZeroBased),
     );
   }
+  const mixed = resolveEmotionCurveMixed(
+    { ...result.curve, points },
+    result.doc.scene_graph as Parameters<typeof resolveEmotionCurveMixed>[1],
+    ctxInfo.episodes,
+    ctxInfo.phases,
+  );
   if (sceneId) points = points.filter((p) => p.refId === sceneId);
-
-  if (points.length === 0) {
-    return {
-      title: 'emotion_curve_read',
-      output: sceneId
-        ? `未找到匹配的情绪目标点（sceneId=${sceneId}）。`
-        : '项目尚未填写情绪目标弧（emotion_curve 为空）。',
-      metadata: { ok: true, count: 0, points: [], allowAdult, clipped: bounded },
-    };
-  }
+  const emptyOut = sceneId
+    ? `未找到匹配的情绪目标点（sceneId=${sceneId}）。`
+    : '项目尚未填写情绪目标弧（emotion_curve 为空）。';
   return {
-    title: `emotion_curve_read (${points.length})`,
-    output: JSON.stringify({ points }, null, 2),
-    metadata: { ok: true, count: points.length, points, allowAdult, clipped: bounded },
+    title: points.length ? `emotion_curve_read (${points.length})` : 'emotion_curve_read',
+    output: points.length ? JSON.stringify({ points }, null, 2) : emptyOut,
+    metadata: {
+      ok: true,
+      count: points.length,
+      points,
+      allowAdult,
+      clipped: bounded,
+      resolvedChapterCount: mixed.byChapter.size,
+    },
   };
 };
 
-/**
- * 投影 EmotionCurve actions 到当前 curve → schema-validated full curve（trust-boundary：parse → project → revalidate）。
- * read+project+validate 单源 helper，leader PatchReview 路径 + Director autoApply 路径共用。
- *
- * - corrupt on-disk curve（或整文档 corrupt）→ 拒（不投影到 fresh curve 致 action:'set' overwrite）。
- * - projected schema-invalid（projector drift / 坏 point）→ 拒（belt-and-suspenders，trust-boundary defense）。
- */
 async function computeProjectedCurve(
   projectDir: string,
   actions: EmotionCurveAction[],
@@ -304,19 +306,14 @@ async function computeProjectedCurve(
       message: `情绪目标弧更新被拒：${readResult.reason}。请先在项目设定文件中修复或移除损坏的 emotion_curve，再重新提交增量编辑。`,
     };
   }
-  const current = readResult.curve; // 'absent' -> fresh empty curve; 'ok' -> loaded curve
-
-  const projected = applyEmotionCurveActions(current, actions);
-  const sanitizedProjected = allowAdult
+  const projected = applyEmotionCurveActions(readResult.curve, actions);
+  const sanitized = allowAdult
     ? projected
     : {
         ...projected,
         points: projected.points.map((p) => sanitizeEmotionCurvePointForWrite(p, false)),
       };
-
-  // Trust-boundary defense：revalidate 投影。applyEmotionCurveActions 纯机械 by-refId，但坏 point（如 add_point 带
-  // 缺 refId 的 point 会在 actionSchema.parse 阶段已拒）。safeParse belt-and-suspenders + 防 projector drift。
-  const validated = emotionCurveSchema.safeParse(sanitizedProjected);
+  const validated = emotionCurveSchema.safeParse(sanitized);
   if (!validated.success) {
     return {
       ok: false,
@@ -326,25 +323,6 @@ async function computeProjectedCurve(
   return { ok: true, curve: validated.data };
 }
 
-/**
- * emotion_curve_update：bounded action enum（add/update/remove point）→ 纯代码投影 full curve。**两种落盘模式**
- * （Story 5.2，mirror info_release_map_update DW-4 / promise_ledger_update A1 双落盘模式）：
- *
- * 1. **autoApply=true（Director 自动 authoring 落盘）**：Director 是 leader 侧子 agent（非人决策的自动 authoring），
- *    mirror 6.3 Director / 6.5 emergence autoApply + 6.6 world-state 自动写。handler **直接调** local-bff
- *    `onFieldEdited(source:'agent')` 写盘（version bump in field_metadata + markStaleFields + projectDocumentSchema.parse
- *    + saveProject），经 withProjectLock 串行化（防并发编辑丢更新）。返 `{ok, applied:true, pointCount}` metadata
- *    （非 field_patch envelope）。onFieldEdited throw（locked field / save fail）→ graceful error 返（Director 记
- *    writeError 不破 chain，mirror infoReleaseMapUpdateHandler autoApply graceful）。
- *
- * 2. **autoApply 缺省/false（leader PatchReview 路径，默认）**：返 `{type:'field_patch', field:'emotion_curve',
- *    action:'set', data: fullCurve}` envelope。field_patch → UI patch-review → syncField → onFieldEdited(source:'user')
- *    落盘。leader / 工作台手 authoring 走此路径。
- *
- * LLM 经此工具写 emotion_curve 情绪目标点（AC「LLM 写入并对它负责」，mirror 6.3）。**sync version**
- * （field_metadata[field].version）由 fieldSyncBridge.onFieldEdited 落盘时 bump（sync 真值）。emotion_curve 无 in-data
- * version/updatedBy 字段（mirror emotion_curve 简洁形态，区别于 info_release_map/promise_registry 带 version）。
- */
 export const emotionCurveUpdateHandler: ToolHandler = async ({
   params,
   projectDir,
@@ -352,11 +330,7 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
 }) => {
   const rawActions = (params as { actions?: unknown }).actions;
   const actionList = Array.isArray(rawActions) ? rawActions : [];
-  // Story 5.2 DW-4：Director 调时传 autoApply:true → 自动落盘 creative field（绕开 PatchReview）。
-  // leader / 工作台手 authoring 调缺省 false → field_patch envelope 走 UI patch-review。
   const autoApply = (params as { autoApply?: unknown }).autoApply === true;
-
-  // Trust-boundary：逐 action 经 discriminated-union schema parse。非法 action shape surfaced 给 LLM（非静默丢/持久化坏 curve）。
   let actions: EmotionCurveAction[];
   try {
     actions = actionList.map((a) => emotionCurveActionSchema.parse(a));
@@ -369,7 +343,6 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
         '可用操作为 add_point/update_point（携带完整目标点：refId 必填）/ remove_point（携带 refId）。',
     };
   }
-
   let emotionDocForTrack: Record<string, unknown> | null = null;
   try {
     const { loadProject } = await import('../../sync');
@@ -377,11 +350,19 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
   } catch {
     emotionDocForTrack = null;
   }
+  const { episodes: emoEpisodes, episodeById: emoEpisodeById } = emotionDocForTrack
+    ? readCurveEpisodesAndPhases(emotionDocForTrack)
+    : { episodes: [], episodeById: new Map() };
+  const numericIsZeroBased = actions.some((a) =>
+    /^(?:e)?0$/i.test((a.op === 'remove_point' ? a.refId : a.point.refId).trim()),
+  );
   const emotionTargetIds = actions.flatMap((a) => {
-    if (a.op === 'remove_point') return [a.refId];
-    const ids: string[] = [a.point.refId];
-    if (Array.isArray(a.point.characters)) {
-      for (const ch of a.point.characters) {
+    const refId = a.op === 'remove_point' ? a.refId : a.point.refId;
+    const chIdx = parseCurveChapterRefId(refId, emoEpisodeById, numericIsZeroBased);
+    const matchedEp = chIdx !== null ? emoEpisodes.find((ep) => ep.index === chIdx) : undefined;
+    const ids: string[] = matchedEp && matchedEp.id !== refId ? [refId, matchedEp.id] : [refId];
+    if (a.op !== 'remove_point') {
+      for (const ch of Array.isArray(a.point.characters) ? a.point.characters : []) {
         if (typeof ch.characterId === 'string' && ch.characterId) ids.push(ch.characterId);
       }
     }
@@ -403,7 +384,6 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
       metadata: { ok: false, applied: false, reason: emotionTrackGuard.reason },
     };
   }
-
   if (autoApply) {
     let writerStarted = false;
     let hasNative = false;
@@ -414,10 +394,7 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
           actions,
           emotionTrackGuard.allowAdult,
         );
-        if (!result.ok) {
-          return { title: 'emotion_curve_update', output: result.message };
-        }
-        const curve = result.curve;
+        if (!result.ok) return { title: 'emotion_curve_update', output: result.message };
         const sync = await import('../../sync');
         const native = await assertNativeChapterSourceCurrent(projectDir);
         hasNative = Boolean(native);
@@ -426,7 +403,7 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
           sync,
           projectDir,
           'emotion_curve',
-          curve,
+          result.curve,
           { source: 'agent', reason: 'Director 自动 authoring（5.2，非人决策）' },
           () => {
             writerStarted = true;
@@ -443,11 +420,11 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
         await native?.recordSourceMutation(mutation);
         return {
           title: 'emotion_curve_update',
-          output: `情绪目标弧已生效（共 ${curve.points.length} 个目标点，已写入项目设定）。`,
+          output: `情绪目标弧已生效（共 ${result.curve.points.length} 个目标点，已写入项目设定）。`,
           metadata: {
             ok: true,
             applied: true,
-            pointCount: curve.points.length,
+            pointCount: result.curve.points.length,
             nativeChapterSourceMutation: mutation,
           },
           ...effectApplied('emotion_curve_update:autoApply'),
@@ -470,22 +447,17 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
   }
   const result = await computeProjectedCurve(projectDir, actions, emotionTrackGuard.allowAdult);
   if (!result.ok) return { title: 'emotion_curve_update', output: result.message };
-  const projectedCurve = result.curve;
-
-  const pointCount = projectedCurve.points.length;
   return {
     title: 'emotion_curve_update',
-    output: `情绪目标弧更新已备好：调整后共 ${pointCount} 个目标点。请在补丁面板审阅——确认后写入项目设定。`,
+    output: `情绪目标弧更新已备好：调整后共 ${result.curve.points.length} 个目标点。请在补丁面板审阅——确认后写入项目设定。`,
     metadata: {
       type: 'field_patch',
       field: 'emotion_curve',
       action: 'set',
-      data: projectedCurve,
+      data: result.curve,
     },
   };
 };
-
-// ── L3/P1-5 缺失曲线只读工具（growth_curve_read + pacing_curve_read，按 readContext.h/pov 安全裁剪）──
 
 async function loadProjectDocForRead(
   projectDir: string,
@@ -539,18 +511,15 @@ export const growthCurveReadHandler: ToolHandler = async ({
       metadata: { ok: false, reason: loaded.reason },
     };
   }
-
-  const rawGrowth = loaded.doc.growth_curve;
-  if (rawGrowth === undefined || rawGrowth === null) {
+  if (loaded.doc.growth_curve == null) {
     return {
       title: 'growth_curve_read (0)',
       output: '项目尚未填写角色成长弧（growth_curve 为空）。',
       metadata: { ok: true, count: 0, curves: [], clipped: false },
     };
   }
-
-  const curves = readGrowthCurves(rawGrowth) ?? [];
-  const skippedCount = readGrowthCurveSkipCount(rawGrowth);
+  const curves = readGrowthCurves(loaded.doc.growth_curve) ?? [];
+  const skippedCount = readGrowthCurveSkipCount(loaded.doc.growth_curve);
   if (curves.length === 0 && skippedCount > 0) {
     return {
       title: 'growth_curve_read',
@@ -558,7 +527,6 @@ export const growthCurveReadHandler: ToolHandler = async ({
       metadata: { ok: false, reason: 'corrupt', skippedCount },
     };
   }
-
   const episodesParsed = episodeOutlinesSchema.safeParse(loaded.doc.episode_outlines);
   const projected = projectGrowthCurvesForReadContext(curves, {
     readContext,
@@ -572,7 +540,6 @@ export const growthCurveReadHandler: ToolHandler = async ({
       metadata: { ok: false, reason: projected.reason ?? 'read-context-unavailable' },
     };
   }
-
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
     resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
@@ -612,7 +579,6 @@ export const growthCurveReadHandler: ToolHandler = async ({
         ];
       });
   }
-
   return {
     title: `growth_curve_read (${safeCurves.length})`,
     output: JSON.stringify(
@@ -659,9 +625,7 @@ export const pacingCurveReadHandler: ToolHandler = async ({
       metadata: { ok: false, reason: loaded.reason },
     };
   }
-
-  const rawPacing = loaded.doc.pacing_curve;
-  if (rawPacing === undefined || rawPacing === null) {
+  if (loaded.doc.pacing_curve == null) {
     const emptyCurve = { unit: 'episode' as const, points: [], risks: [] };
     return {
       title: 'pacing_curve_read (0)',
@@ -669,8 +633,7 @@ export const pacingCurveReadHandler: ToolHandler = async ({
       metadata: { ok: true, count: 0, curve: emptyCurve, clipped: false },
     };
   }
-
-  const parsedCurve = pacingCurveSchema.safeParse(rawPacing);
+  const parsedCurve = pacingCurveSchema.safeParse(loaded.doc.pacing_curve);
   if (!parsedCurve.success) {
     return {
       title: 'pacing_curve_read',
@@ -678,7 +641,6 @@ export const pacingCurveReadHandler: ToolHandler = async ({
       metadata: { ok: false, reason: 'corrupt' },
     };
   }
-
   const episodesParsed = episodeOutlinesSchema.safeParse(loaded.doc.episode_outlines);
   const sceneGraphParsed = sceneGraphSchema.safeParse(loaded.doc.scene_graph);
   const projected = projectPacingCurveForReadContext(parsedCurve.data, {
@@ -694,31 +656,60 @@ export const pacingCurveReadHandler: ToolHandler = async ({
       metadata: { ok: false, reason: projected.reason ?? 'read-context-unavailable' },
     };
   }
-
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
     resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
+  const bounded = readContext?.h.kind === 'chapter-bounded';
+  const allowedEpisodeIds =
+    readContext?.h.kind === 'chapter-bounded'
+      ? new Set(
+          (readContext.presentationOrder?.orderedEpisodeIds ?? []).slice(
+            0,
+            Math.max(0, Math.floor(readContext.h.targetOrdinal)) + 1,
+          ),
+        )
+      : null;
+  const ctxInfo = collectAdultAndBoundedSceneContext(
+    loaded.doc,
+    projectDir,
+    allowAdult,
+    allowedEpisodeIds,
+  );
+  const numericIsZeroBased = parsedCurve.data.points.some((p) => /^(?:e)?0$/i.test(p.refId.trim()));
   let safeCurve = projected.data;
-  if (!allowAdult) {
-    const { adultEpisodeIds, adultSceneIds } = collectAdultAndBoundedSceneContext(
-      loaded.doc,
-      projectDir,
-      false,
-      null,
+  if (bounded && allowedEpisodeIds !== null) {
+    const mixedPoints = parsedCurve.data.points.filter(
+      (pt) =>
+        (!parsedParams.data.refId || pt.refId === parsedParams.data.refId) &&
+        isMixedRefAllowed(pt.refId, allowedEpisodeIds, ctxInfo, numericIsZeroBased),
     );
-    safeCurve = sanitizePacingCurveForRead(safeCurve, adultEpisodeIds, adultSceneIds);
+    safeCurve = { ...safeCurve, points: mixedPoints };
   }
-
+  if (!allowAdult) {
+    safeCurve = sanitizePacingCurveForRead(
+      safeCurve,
+      ctxInfo.adultEpisodeIds,
+      ctxInfo.adultSceneIds,
+    );
+    if (ctxInfo.adultChapterIndices.size > 0) {
+      safeCurve = {
+        ...safeCurve,
+        points: safeCurve.points.filter((pt) => {
+          const chIdx = parseCurveChapterRefId(pt.refId, ctxInfo.episodeById, numericIsZeroBased);
+          return chIdx === null || !ctxInfo.adultChapterIndices.has(chIdx);
+        }),
+      };
+    }
+  }
+  const mixedResolved = resolvePacingCurveMixed(
+    safeCurve,
+    loaded.doc.scene_graph as Parameters<typeof resolvePacingCurveMixed>[1],
+    ctxInfo.episodes,
+    ctxInfo.phases,
+  );
   return {
     title: `pacing_curve_read (${safeCurve.points.length})`,
-    output: JSON.stringify(
-      {
-        ...safeCurve,
-        clipped: projected.clipped,
-      },
-      null,
-      2,
-    ),
+    output: JSON.stringify({ ...safeCurve, clipped: projected.clipped }, null, 2),
     metadata: {
       ok: true,
       count: safeCurve.points.length,
@@ -727,6 +718,7 @@ export const pacingCurveReadHandler: ToolHandler = async ({
       allowAdult,
       horizonKind: projected.horizonKind,
       povKind: projected.povKind,
+      resolvedChapterCount: mixedResolved.byChapter.size,
     },
   };
 };

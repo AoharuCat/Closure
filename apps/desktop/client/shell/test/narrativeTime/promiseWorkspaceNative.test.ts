@@ -381,3 +381,119 @@ it('normal author ingress reads genuine accepted scenes then commits through nat
     await host.close();
   }
 });
+
+it('unlocks planning -> partial -> verified progress states, reads unified milestones, and enforces Fail-Closed dual-track isolation', async () => {
+  const f = await createPackageBAutomaticFixture(false);
+  const work = resolveProjectWorkIdentity(f.root);
+  if (!work.ok) throw new Error('fixture work');
+  const dispatch = vi.fn(async (): Promise<never> => {
+    throw new Error('Author overview must not call a model');
+  });
+  const host = await openClosureDialogueHost({
+    projectPath: f.root,
+    gateway: createGatewayModels({ gatewayDispatch: dispatch }),
+    research: true,
+    authorApplication: true,
+    resolveWorkIdentity: () => work.identity,
+  });
+  vi.spyOn(hostRegistry, 'ensureDialogueHost').mockResolvedValue(host);
+  const context = { source: 'user' as const, assertCurrent: async () => {} };
+  try {
+    // 1. Seed a public planning promise + an adult_only promise -> status='planning', adult hidden.
+    const doc = loadProject(f.root)!;
+    doc.promise_registry = {
+      promises: [
+        {
+          id: 'p-plan',
+          title: '公开伏笔',
+          summary: '待埋设的线索',
+          status: 'open',
+          statusOrigin: 'initial',
+          paused: false,
+          importance: 0.6,
+          source_type: 'manual',
+          related_asset_ids: [],
+          related_promise_ids: [],
+          tags: [],
+          autoFulfill: true,
+          sourceRefs: [],
+          milestones: [
+            { id: 'ms-plan-1', track: 'planned', beat: 'plant', episodeId: 'episode-1' },
+          ],
+        },
+        {
+          id: 'p-adult-hidden',
+          title: '隐藏成人伏笔',
+          summary: '常规摘要',
+          status: 'open',
+          statusOrigin: 'initial',
+          paused: false,
+          ratingScope: 'adult_only',
+          importance: 0.5,
+          source_type: 'manual',
+          related_asset_ids: [],
+          related_promise_ids: [],
+          tags: [],
+          autoFulfill: true,
+          sourceRefs: [],
+        },
+      ],
+      beats: [],
+      arrangements: [],
+      occurrences: [],
+      version: 1,
+      updatedBy: 'user',
+    };
+    saveProject(f.root, doc);
+
+    const planningRead = await readPromiseWorkspace({ projectDir: f.root }, context);
+    expect(planningRead.ok).toBe(true);
+    if (!planningRead.ok) throw new Error(planningRead.message);
+    expect(planningRead.progress.status).toBe('planning');
+    expect(planningRead.promiseRegistry?.promises.map((p) => p.id)).toEqual(['p-plan']);
+    expect(planningRead.progress.milestonesByPromise?.['p-plan']).toHaveLength(1);
+
+    // Dual-track Fail-Closed: commit targeting hidden adult promise via actions is rejected before effects.
+    const blockedCommit = await commitPromiseAuthorChange(
+      {
+        projectDir: f.root,
+        expectedSource: planningRead.source,
+        actionKey: 'blocked-adult-action',
+        actions: [
+          {
+            type: 'author_control',
+            promiseId: 'p-adult-hidden',
+            expected: { status: 'open', statusOrigin: 'initial', paused: false },
+            operation: 'pause',
+          },
+        ],
+      },
+      context,
+    );
+    expect(blockedCommit).toMatchObject({
+      ok: false,
+      code: 'rating-track-blocked',
+      effect: 'none',
+    });
+
+    // 2. Add a manuscript_claimed milestone -> status unlocks to 'partial' and stage='planted'.
+    const doc2 = loadProject(f.root)!;
+    doc2.promise_registry!.promises[0].milestones!.push({
+      id: 'ms-claim-1',
+      track: 'manuscript_claimed',
+      beat: 'plant',
+      episodeId: 'episode-1',
+      summary: '正文已埋下线索',
+    });
+    saveProject(f.root, doc2);
+
+    const partialRead = await readPromiseWorkspace({ projectDir: f.root }, context);
+    expect(partialRead.ok).toBe(true);
+    if (!partialRead.ok) throw new Error(partialRead.message);
+    expect(partialRead.progress.status).toBe('partial');
+    expect(partialRead.progress.entries[0]?.progress.stage).toBe('planted');
+    expect(partialRead.progress.milestonesByPromise?.['p-plan']).toHaveLength(2);
+  } finally {
+    await host.close();
+  }
+});

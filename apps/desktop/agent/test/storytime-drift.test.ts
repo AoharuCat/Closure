@@ -8,6 +8,7 @@ import {
 import { summarizeRunSnapshot } from '../src/runtime/chainRunner';
 import type { RunSnapshot } from '../src/contracts/run';
 import { createStoryTimeDriftNode } from '../src/nodes/storytime-drift-node';
+import { worldExtractionPromptVariables } from '../src/nodes/world-extractor-node';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.4 C2（design §3.3）：提取器 storyTime 漂移守卫测试。
@@ -280,5 +281,68 @@ describe('summarizeRunSnapshot — driftWarnings 透出（3.3 校验议题通道
       status: 'completed',
     });
     expect(summary.driftWarnings).toEqual([WARNING]);
+  });
+
+  it('prefers literaryTime.dayOffset over legacy storyTime and falls back for Tier 2', () => {
+    const graph: SceneGraph = {
+      nodes: [
+        {
+          ...scene('s_lt', 0, 'ep-lt'),
+          literaryTime: {
+            tier: 1,
+            dayOffset: 17,
+            timeOfDay: '清晨',
+            timeOfDayRank: 18,
+            rawLabel: '火夜脱逃后第17天清晨',
+            orderKey: 1718,
+          },
+        },
+        {
+          ...scene('s_fuzzy', 20, 'ep-lt'),
+          literaryTime: {
+            tier: 2,
+            fuzzyLabel: '霜降前夕',
+            rawLabel: '霜降前夕',
+            orderKey: 2000,
+          },
+        },
+      ],
+      edges: [],
+      lines: [],
+      art_overrides: [],
+      version: 0,
+      updatedBy: 'agent',
+    };
+    expect(detectStoryTimeDrift(graph, 'ep-lt', [{ sliceId: 'ep-lt:18', storyTime: 18 }])).toEqual(
+      [],
+    );
+    expect(detectStoryTimeDrift(graph, 'ep-lt', [{ sliceId: 'ep-lt:5', storyTime: 5 }])).toEqual([
+      { sliceId: 'ep-lt:5', storyTime: 5, direction: 'before', windowMin: 17, windowMax: 20 },
+    ]);
+  });
+
+  it('worldExtractionPromptVariables prefers literaryTime label over legacy storyTimeLabel', () => {
+    const vars = worldExtractionPromptVariables('正文', 'ep-1', {
+      nodes: [
+        {
+          ...scene('sc-1', 1, 'ep-1'),
+          storyTimeLabel: '旧标签',
+          literaryTime: {
+            tier: 1,
+            dayOffset: 17,
+            timeOfDay: '清晨',
+            timeOfDayRank: 18,
+            rawLabel: '火夜脱逃后第17天清晨',
+            orderKey: 1718,
+          },
+        },
+      ],
+      edges: [],
+      lines: [],
+      art_overrides: [],
+      version: 0,
+      updatedBy: 'agent',
+    });
+    expect(vars.storyTime).toBe('火夜脱逃后第17天清晨');
   });
 });

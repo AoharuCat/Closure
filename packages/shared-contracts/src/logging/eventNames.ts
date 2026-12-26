@@ -82,8 +82,6 @@ export const LOCAL_LOG_EVENT_NAMES: readonly string[] = Object.freeze([
   'doc-summary-failed',
   // apps/desktop/client/shell/main/db/embeddingIndexReconcile.ts
   'embedding reconcile completed its observations; gaps remain pending',
-  // apps/desktop/client/shell/main/db/foreshadowIndexer.ts
-  'findOpenForeshadows failed → empty',
   // apps/desktop/client/shell/main/db/index.ts
   'closure closure_craft_fts integrity-check failed - rebuilding FTS index',
   'closure closure_craft_fts rebuild also failed - FTS index left degraded (closure_craft_entry data is intact)',
