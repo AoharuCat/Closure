@@ -224,7 +224,7 @@ export const CHARACTER_DESIGN_SCHOOLS: Readonly<
     preWriteLawsZh: [
       '用主动性与具体本事驱动剧情，缺陷与永久限制分开写、每次抉择必付真实代价。',
       '稳态主角（Flat Arc）须借坚定信念撞击并重塑周围配角弧，禁写成被动木头人。',
-      '核心配角之间必须存在独立于主角之外的关系张力与利益摩擦，杜绝全员向日葵。',
+      '核心配角之间必须存在独立于主角之外的关系张力与利益摩擦，杜绝全员围着主角转。',
     ],
     reviewProtectZh: [
       '保护稳态主角（Flat Arc）信念不变但持续冲击群像的写法，不得误判为「主角没成长」。',
@@ -232,7 +232,7 @@ export const CHARACTER_DESIGN_SCHOOLS: Readonly<
     ],
     reviewAntiPatternsZh: [
       '把稳态主角写成无波动工具人，或把缺陷写成无代价的面试式伪缺点。',
-      '核心配角之间零独立互动与立场摩擦（全员向日葵生态）。',
+      '核心配角之间零独立互动与立场摩擦（全员围着主角转）。',
     ],
     priorityFields: [
       'soulCraft.arcType',

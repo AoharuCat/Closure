@@ -40,6 +40,7 @@ import {
   DRAFT_DEBOUNCE_MS,
   INFOGAP_SPECS,
   MAX_SCENE_LENS_ARCHETYPES,
+  MAX_TRANSLATION_CUES,
   POLARITY_SPECS,
   SECONDARY_ACCORDIONS,
   authoredBadgeColor,
@@ -288,9 +289,8 @@ export const SceneDetailCraftTab = memo(function SceneDetailCraftTab({
     commitNow(next);
   };
 
-  const toggleGroup = (key: SecondaryGroupKey) => {
+  const toggleGroup = (key: SecondaryGroupKey) =>
     setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
 
   const activeLens = draft.activePhilosophyLens ?? [];
   const perfComplete = Boolean(draft.perfSource && draft.perfBeatHook?.trim());

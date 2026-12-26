@@ -30,7 +30,9 @@ export const WORKSPACE_PAGES = Object.freeze([
   'settings',
   'model-roles',
 ]);
-const ALL_PAGES = [...WORKSPACE_PAGES, 'home-hub'];
+export const OPTIONAL_WORKSPACE_PAGES = Object.freeze(['authorial-surfaces']);
+const DEFAULT_PAGES = [...WORKSPACE_PAGES, 'home-hub'];
+const ALL_PAGES = [...WORKSPACE_PAGES, ...OPTIONAL_WORKSPACE_PAGES, 'home-hub'];
 const DEFAULT_MIN_PNG_BYTES = 4096;
 export const WHATWG_FETCH_BAD_PORTS = new Set([
   1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102,
@@ -91,7 +93,7 @@ export function parseArgs(argv = process.argv.slice(2)) {
   const out = {
     selfTest: false,
     outDir: null,
-    pages: [...ALL_PAGES],
+    pages: [...DEFAULT_PAGES],
     themes: [...ALL_THEMES],
     viewport: parseViewport(),
     workers: 1,
@@ -227,16 +229,19 @@ function assertProfileIsolation(profileDir) {
   return { homeEnv, userData };
 }
 
-function writeScaffold(projectDir, now) {
+function writeScaffold(projectDir, now, includeAuthorial = false) {
   fs.mkdirSync(path.join(projectDir, 'chapters'), { recursive: true });
   fs.mkdirSync(path.join(projectDir, 'materials/.derived'), { recursive: true });
   fs.writeFileSync(
     path.join(projectDir, 'chapters/ch01.md'),
     '# 第 1 章 雾起旧港\n\n海雾漫过石阶。\n',
   );
+  const episodeYaml = includeAuthorial
+    ? `episode_outlines:\n  - id: ep-golden-01\n    index: 0\n    title: "雾起旧港"\n    summary: "开篇雾港相遇。"\n    character_progressions: []\n    emotional_beats: []\n    pacing_beats: []\n    foreshadowing: []\n    payoffs: []\n    dependsOn: []\n`
+    : `episode_outlines: []\n`;
   fs.writeFileSync(
     path.join(projectDir, 'project.yaml'),
-    `meta:\n  id: work-golden-visual\n  project_id: "${PROJECT_ID}"\n  version: 1\n  name: "雾城档案（黄金样本）"\n  type: novel\n  logline: "档案员与巡警追查消失的记录。"\n  genre: "悬疑"\n  target_audience: "adult"\n  distribution_profile: public_serialized\n  default_rating_track: all_ages\n  created_at: "${now}"\n  updated_at: "${now}"\noutline:\n  volumes: []\n  chapters:\n    - id: ch01\n      title: "雾起旧港"\n      sort_order: 0\n      episodeRefs: []\n      summary: "开篇雾港相遇。"\n      summary_source: user\n      status: final\n      word_count: 600\n      chapter_kind: mainline\n      display_number: "1"\n      distribution_mode: public_platform\n      canon_memory_policy: full_canon_merge\n      sections:\n        - id: ch01_main\n          sort_order: 0\n          content_file: chapters/ch01.md\n          word_count: 600\nepisode_outlines: []\nasset_cards: []\nstoryboard:\n  shots: []\nrelationship_graph:\n  nodes: []\n  edges: []\n`,
+    `meta:\n  id: work-golden-visual\n  project_id: "${PROJECT_ID}"\n  version: 1\n  name: "雾城档案（黄金样本）"\n  type: novel\n  logline: "档案员与巡警追查消失的记录。"\n  genre: "悬疑"\n  target_audience: "adult"\n  distribution_profile: public_serialized\n  default_rating_track: all_ages\n  created_at: "${now}"\n  updated_at: "${now}"\noutline:\n  volumes: []\n  chapters:\n    - id: ch01\n      title: "雾起旧港"\n      sort_order: 0\n      episodeRefs: []\n      summary: "开篇雾港相遇。"\n      summary_source: user\n      status: final\n      word_count: 600\n      chapter_kind: mainline\n      display_number: "1"\n      distribution_mode: public_platform\n      canon_memory_policy: full_canon_merge\n      sections:\n        - id: ch01_main\n          sort_order: 0\n          content_file: chapters/ch01.md\n          word_count: 600\n${episodeYaml}asset_cards: []\nstoryboard:\n  shots: []\nrelationship_graph:\n  nodes: []\n  edges: []\n`,
   );
 }
 
@@ -676,8 +681,7 @@ async function openWorkspace(cdp, projectDir, now, seedPack) {
       '(() => { const cs = [...document.querySelectorAll("button.projects-card")]; (cs.find((c) => (c.textContent || "").includes("雾城档案")) || cs[0])?.click(); })()',
     );
   }
-  if (!(await cdp.waitFor(IN_WORKSPACE_EXPR)))
-    throw new Error('Workspace missing');
+  if (!(await cdp.waitFor(IN_WORKSPACE_EXPR))) throw new Error('Workspace missing');
   await sleep(400);
   await dismissModals(cdp);
   if (seedPack) {
@@ -688,6 +692,76 @@ async function openWorkspace(cdp, projectDir, now, seedPack) {
       `window.closureDesktop.settings.savePack(${`{"packId":"${PACK_ID}","kind":"decon_bundle","name":"雾城长夜 · 拆书复用包（黄金样本）","description":"文风白描规范与双弧标尺。","genreTags":["悬疑"],"ratingScope":"general","sourceProjectName":"雾城档案（黄金样本）","projectPath":${j(projectDir)},"payload":{"bundleOrigin":"decon_bundle","deconJobId":"${JOB_ID}","materialRef":"${MAT_REF}","materialName":"雾城长夜（12章黄金样本）","tier":"fine","dimensions":["jiegou","renshe","style"],"canonCount":8,"craftCount":0,"styleSections":{"叙事视角":"第三人称限知。"},"plotRulerProfile":{"id":"ruler-golden","name":"双弧悬疑标尺","version":1,"createdAt":"${now}","updatedAt":"${now}","sourceLabel":"雾城长夜","arcs":[{"label":"起雾与暗契","share":0.5,"targetTension":68},{"label":"潮落真相","share":0.5,"targetTension":90}]}}}`})`,
     );
   }
+}
+
+async function openNavByLabel(cdp, re) {
+  await cdp.eval(
+    `(() => { const r = new RegExp(${j(re)}, 'i'); if (![...document.querySelectorAll('.icon-rail button.icon-rail-btn')].some((b) => r.test(b.getAttribute('aria-label') || '') || r.test(b.textContent || ''))) document.querySelector('[data-testid="sidenav-more-tools-toggle"]')?.click(); })()`,
+  );
+  await sleep(220);
+  await cdp.eval(
+    `(() => { const r = new RegExp(${j(re)}, 'i'); [...document.querySelectorAll('.icon-rail button.icon-rail-btn')].find((b) => r.test(b.getAttribute('aria-label') || '') || r.test(b.textContent || ''))?.click(); })()`,
+  );
+}
+
+async function captureAuthorialSurfaces(cdp, opts, theme, shots) {
+  const take = async (name, domFacts) => {
+    await sleep(320);
+    const audit = await cdp.eval(DOM_AUDIT_EXPR);
+    const snap = await cdp.screenshot(
+      path.join(opts.outDir, `${name}-${theme}.png`),
+      opts.minPngBytes,
+    );
+    shots.push({ page: name, theme, file: snap.file, bytes: snap.bytes, ...audit, domFacts });
+    console.error(`[cdp-visual-harness] ${name}/${theme} domFacts=${j(domFacts)}`);
+  };
+
+  await openNavByLabel(cdp, '总览|概览|Overview');
+  await cdp.waitFor(
+    'Boolean(document.querySelector(\'[data-testid="overview-philosophy-toggle-btn"]\'))',
+  );
+  await cdp.eval(
+    `(() => { const deck = document.querySelector('[data-testid="overview-deck-toggle-btn"]'); if (deck && deck.getAttribute('aria-expanded') !== 'true') deck.click(); const ph = document.querySelector('[data-testid="overview-philosophy-toggle-btn"]'); if (ph && ph.getAttribute('aria-expanded') !== 'true') ph.click(); })()`,
+  );
+  await cdp.waitFor(
+    'Boolean(document.querySelector(\'[data-testid="author-taste-profile-card"]\'))',
+  );
+  await cdp.eval(
+    `(() => { const tg = document.querySelector('[data-testid="author-taste-toggle"]'); if (tg && tg.getAttribute('aria-expanded') !== 'true') tg.click(); document.querySelector('[data-testid="author-taste-profile-card"]')?.scrollIntoView({ block: 'center', behavior: 'instant' }); })()`,
+  );
+  const tasteFacts = await cdp.eval(
+    `({ hasAuthorTasteCard: Boolean(document.querySelector('[data-testid="author-taste-profile-card"]')), tasteExpanded: document.querySelector('[data-testid="author-taste-toggle"]')?.getAttribute('aria-expanded') === 'true' })`,
+  );
+  await take('authorial-taste', tasteFacts);
+
+  await openNavByLabel(cdp, '写作|Writing');
+  await cdp.waitFor(
+    'Boolean(document.querySelector(\'[data-testid="writing-cocreation-menu-btn"]\'))',
+  );
+  await cdp.eval(`document.querySelector('[data-testid="writing-cocreation-menu-btn"]')?.click()`);
+  await cdp.waitFor(
+    'Boolean(document.querySelector(\'[data-testid="writing-cocreation-open-retro"]\'))',
+  );
+  await cdp.eval(
+    `document.querySelector('[data-testid="writing-cocreation-open-retro"]')?.click()`,
+  );
+  await cdp.waitFor('Boolean(document.querySelector(\'[data-testid="macro-review-center"]\'))');
+  const macroFacts = await cdp.eval(
+    `({ hasMacroReviewCenter: Boolean(document.querySelector('[data-testid="macro-review-center"]')) })`,
+  );
+  await take('authorial-macro-review', macroFacts);
+  await cdp.pressEscape();
+  await sleep(220);
+
+  await openNavByLabel(cdp, '大纲|Outline');
+  await sleep(450);
+  await cdp.eval(
+    `(() => { const el = document.querySelector('[data-testid="ep-author-pulse"], [data-author-pulse]'); el?.scrollIntoView({ block: 'center', behavior: 'instant' }); })()`,
+  );
+  const pulseFacts = await cdp.eval(
+    `({ hasAuthorPulseControl: Boolean(document.querySelector('[data-testid="ep-author-pulse"], [data-author-pulse]')) })`,
+  );
+  await take('authorial-pulse', pulseFacts);
 }
 
 async function navigatePage(cdp, page) {
@@ -711,7 +785,7 @@ async function navigatePage(cdp, page) {
       `(() => { const r = new RegExp(${j(re)}, 'i'); [...document.querySelectorAll('.icon-rail button.icon-rail-btn')].find((b) => r.test(b.getAttribute('aria-label') || '') || r.test(b.textContent || ''))?.click(); })()`,
     );
   };
-  if (page === 'overview') return openNav('概览|Overview');
+  if (page === 'overview') return openNav('总览|概览|Overview');
   if (page === 'decon') {
     await openNav('拆书|Decon');
     await wait('[data-decon-page="true"]');
@@ -787,9 +861,15 @@ export function runSelfTest() {
   assert.equal(parseArgs(['--', '--self-test']).selfTest, true);
   assert.equal(parseArgs(['--out', './t', '--workers', '1']).minPngBytes, DEFAULT_MIN_PNG_BYTES);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'model-roles']).pages, ['model-roles']);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'authorial-surfaces']).pages, [
+    'authorial-surfaces',
+  ]);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'home-hub']).pages, ['home-hub']);
   assert.equal(WORKSPACE_PAGES.includes('home-hub'), false);
+  assert.equal(WORKSPACE_PAGES.includes('authorial-surfaces'), false);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('authorial-surfaces'), true);
   assert.equal(ALL_PAGES.includes('home-hub'), true);
+  assert.equal(ALL_PAGES.includes('authorial-surfaces'), true);
   assert.throws(() => parseArgs(['--out', './t', '--workers=2']));
   assert.throws(() => parseArgs(['--out', './t', '--workers', '0']));
   assert.throws(() => parseArgs(['--out', './t', '--min-png-bytes=0']));
@@ -915,9 +995,7 @@ async function runHomeHub(opts) {
     await takeShot('04-home-craft-light.png', 'home-craft', 'light');
     await cdp.eval(`document.querySelector('[data-testid="home-nav-projects"]')?.click()`);
     await sleep(300);
-    const isExpanded = await cdp.eval(
-      'Boolean(document.querySelector(".icon-rail--labelled"))',
-    );
+    const isExpanded = await cdp.eval('Boolean(document.querySelector(".icon-rail--labelled"))');
     if (!isExpanded) {
       await takeShot('05-home-rail-collapsed-light.png', 'home-rail-collapsed', 'light');
       await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
@@ -1010,7 +1088,7 @@ async function runWorkspace(opts, workspacePages) {
   }, TOTAL_MS);
   watchdog.unref?.();
   try {
-    writeScaffold(projectDir, now);
+    writeScaffold(projectDir, now, workspacePages.includes('authorial-surfaces'));
     session = await withTimeout(
       launchElectron(profileDir, await findFreePort(), opts.viewport, 'p1.log', pids),
       35_000,
@@ -1044,6 +1122,10 @@ async function runWorkspace(opts, workspacePages) {
         await openWorkspace(cdp, projectDir, now, false);
       }
       for (const page of workspacePages) {
+        if (page === 'authorial-surfaces') {
+          await captureAuthorialSurfaces(cdp, opts, theme, shots);
+          continue;
+        }
         const domFacts = await navigatePage(cdp, page);
         await sleep(320);
         const audit = await cdp.eval(DOM_AUDIT_EXPR);
@@ -1104,7 +1186,9 @@ async function runWorkspace(opts, workspacePages) {
 
 async function runLive(opts) {
   const wantsHomeHub = opts.pages.includes('home-hub');
-  const workspacePages = opts.pages.filter((p) => WORKSPACE_PAGES.includes(p));
+  const workspacePages = opts.pages.filter(
+    (p) => WORKSPACE_PAGES.includes(p) || OPTIONAL_WORKSPACE_PAGES.includes(p),
+  );
   if (wantsHomeHub && !workspacePages.length) return runHomeHub(opts);
   if (!wantsHomeHub) return runWorkspace(opts, workspacePages);
   const startedAt = Date.now();

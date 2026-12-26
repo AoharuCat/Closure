@@ -33,6 +33,7 @@ import {
   MAX_CORE_PROSE_RUBRICS,
   MAX_PHILOSOPHY_ARCHETYPES,
   TEXT_FIELD_LIMITS,
+  TRIAGE_FIELD_LIMIT,
   normalizeCharacterDesignSchools,
   sanitizeCreativePhilosophy,
   type DraftFieldKey,
@@ -226,9 +227,8 @@ export function CreativePhilosophySection({
   const hasSummaryBadges = Boolean(
     archetypeSummaryText || schoolSummaryText || selectedOpeningMode,
   );
-  const handleCharacterSchoolsChange = (next: CharacterDesignSchoolId[] | undefined) => {
+  const handleCharacterSchoolsChange = (next: CharacterDesignSchoolId[] | undefined) =>
     commitPatch({ characterDesignSchools: next });
-  };
 
   return (
     <section

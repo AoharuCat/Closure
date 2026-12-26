@@ -134,3 +134,42 @@ export function OverviewSynopsisField({
     </div>
   );
 }
+
+export interface OverviewLoglineFieldProps {
+  value: string;
+  ariaLabel: string;
+  placeholder: string;
+  onChange: (nextValue: string) => void;
+}
+
+export function OverviewLoglineField({
+  value,
+  ariaLabel,
+  placeholder,
+  onChange,
+}: OverviewLoglineFieldProps) {
+  return (
+    <div className="overview-hero-field">
+      <span className="overview-hero-field-label" aria-hidden="true">
+        {placeholder}
+      </span>
+      <AutoGrowTextarea
+        className="overview-logline-input"
+        textareaClassName="overview-logline-text"
+        aria-label={ariaLabel}
+        placeholder={placeholder}
+        value={value}
+        rows={1}
+        textarea={{
+          onKeyDown: (e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          },
+        }}
+        onChange={(e) => onChange(e.target.value.replace(/[\r\n]+/g, ' '))}
+      />
+    </div>
+  );
+}

@@ -730,12 +730,11 @@ writingRulesStudio:
     pickerConfirm: "Utiliser ce passage"
   fiveStage:
     sectionTitle: "Bibliothèque de style combinable en 5 étapes"
-    sectionDesc: "Appliquez l'une des {count} panoplies de genre en un clic ou échangez librement chaque modèle d'étape. Pour émuler fidèlement la plume d'un auteur précis, utilisez « Apprendre un style dans Analyse » ci-dessus pour importer un roman de référence et extraire des passages originaux."
+    sectionDesc: "Appliquez l'une des {count} panoplies de genre en un clic ou échangez librement chaque modèle d'étape. Pour émuler fidèlement la plume d'un auteur précis, commencez par « Demander à l'IA de définir le style » ou utilisez « Apprendre un style dans Analyse » pour importer un roman de référence et extraire des passages originaux."
     suiteBarTitle: "Panoplies de genre ({count} disponibles · 1 clic)"
     applyFullSuite: "Appliquer la panoplie"
     activeSuiteBadge: "Active"
     mixedSuiteBadge: "Mix perso"
-    unestablishedBadge: "Non défini"
     unestablishedTitle: "Style d'écriture du livre non encore défini"
     unestablishedDesc: "Avant de rédiger le chapitre 1, cliquez sur « Apprendre un style dans Analyse » pour importer un roman de référence et extraire des passages originaux, choisissez une panoplie de genre ci-dessous ou demandez à l'IA une voix adaptée à votre plan."
     unestablishedWakeAiBtn: "Demander à l'IA de définir le style"

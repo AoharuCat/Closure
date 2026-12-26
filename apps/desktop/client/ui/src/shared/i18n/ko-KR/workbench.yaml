@@ -612,7 +612,7 @@ overview:
   snapshotSuccess: "버전 스냅샷을 저장했습니다"
   snapshotFailed: "스냅샷 저장 실패: {reason}"
   healthOk: "프로젝트 상태 양호"
-  healthNoRepo: "버전 기록 없음 — 타임라인을 초기화해 주세요"
+  healthNoRepo: "버전 백업 없음 — 버전 기록 켜기"
   healthUnsaved: "커밋되지 않은 변경 사항 {count}개"
   healthError: "상태 점검 실패"
   setCover: "표지 설정"

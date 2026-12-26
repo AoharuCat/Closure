@@ -612,7 +612,7 @@ overview:
   snapshotSuccess: "Snapshot da versão salvo"
   snapshotFailed: "Falha no snapshot: {reason}"
   healthOk: "Projeto saudável"
-  healthNoRepo: "Sem histórico de versões — inicialize a linha do tempo"
+  healthNoRepo: "Sem backup de versões ainda — ativar histórico"
   healthUnsaved: "{count} alterações não comitadas"
   healthError: "Falha na verificação de saúde"
   setCover: "Definir capa"

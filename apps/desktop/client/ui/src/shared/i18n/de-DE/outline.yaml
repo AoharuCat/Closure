@@ -775,7 +775,7 @@ overviewSetup:
   switchSuccessToast: "Gewechselt zu „{label}“"
 
   deckTitle: "Projektpositionierung & Bandplan"
-  deckSubtitle: "Konfiguriere Buchumfangsmodus, Erzählperspektive und geschätzte Band-Kapitelzahlen zentral — live synchronisiert mit Gliederung und Kapitelkette."
+  deckSubtitle: "Konfiguriere Buchumfangsmodus, Erzählperspektive und geschätzte Band-Kapitelzahlen zentral — live synchronisiert mit Gliederung und Kapitelschreiben."
   deckExpand: "Setup-Deck ausklappen"
   deckCollapse: "Setup-Deck einklappen"
   deckSummaryChapters: "{phases} Bände · ~{chapters} Kapitel"

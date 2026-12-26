@@ -18,7 +18,7 @@ import {
 } from '@closure/shared-contracts';
 import type { AgyMcpRuntime } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime';
 import type { prepareAgyAcpLaunch } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch';
-import type { BridgeSessionRecord } from '../../main/ipc/agyBridge';
+import type { L3BridgeSessionRecord as BridgeSessionRecord } from '@closure/shell-core/core/l3RuntimePorts';
 const isolated = vi.hoisted(() => ({
   home: `${process.env.TEMP ?? process.cwd()}/closure-acp-prepared-home-${process.pid}-${Date.now()}`,
   vector: vi.fn(() => {

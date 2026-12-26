@@ -771,7 +771,7 @@ overviewSetup:
   switchConfirmToAllAges: "全年齢プロジェクトへ戻すことを確定"
   switchSuccessToast: "「{label}」に切り替えました"
   deckTitle: "企画位置付けと巻別構成計画"
-  deckSubtitle: "作品全体の公開レーティング・主視点・各巻の想定章数を一括設定し、プロットと執筆チェーンへ即時同期します。"
+  deckSubtitle: "作品全体の公開レーティング・主視点・各巻の想定章数を一括設定し、プロットと章執筆へ即時同期します。"
   deckExpand: "立ち上げパネルを展開"
   deckCollapse: "立ち上げパネルを折りたたむ"
   deckSummaryChapters: "全 {phases} 巻 · 想定 {chapters} 章"

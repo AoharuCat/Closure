@@ -344,19 +344,43 @@ describe('tavern smart-adapt contracts, heuristics, context adapter & scheduler'
 
     const prepared = prepareCliTavernTurn(
       {
+        budget: {
+          mode: 'cli-observed',
+          deadlineMs: Date.now() + 60_000,
+          maxVisibleRounds: 2,
+          reservationTokens: 0,
+        },
+        nativeReference: {
+          conversationId: 'c1',
+          originalRequestId: 'r1',
+          taskId: 't1',
+          attemptId: 'a1',
+        },
         protocol: 'antigravity-cli',
+        executable: '/bin/agy',
         modelId: 'gemini-test',
         keyId: 'k1',
         mode: 'text-only',
         projectPath: projectDir,
-        prompt: '续写',
+        sessionId: 's1',
+        requestId: 'r1',
+        system: '',
         messages: [{ role: 'user', content: '续写下一段' }],
+        tools: [],
+        maxRounds: 2,
+        signal: new AbortController().signal,
       },
       {
         assetStore: store,
         readProjectBindingIfExists: () => binding,
         readGlobalBinding: () => binding,
-        resolveRatingTrack: () => ({ track: 'all_ages', allowAdult: false, reason: 'test' }),
+        resolveRatingTrack: () => ({
+          track: 'all_ages',
+          allowAdult: false,
+          ratingScope: 'general',
+          source: 'fail_closed',
+          reason: 'test',
+        }),
       },
     );
     expect(prepared).not.toBeNull();
@@ -376,7 +400,7 @@ describe('tavern smart-adapt contracts, heuristics, context adapter & scheduler'
     const mockRunner: TavernDecisionRunner = {
       backend: 'llama-systemone',
       model: { keyId: 'local', modelId: 'H2O-Lightning-4B-Q4_K_M' },
-      run: vi.fn(async (req) => ({
+      run: vi.fn<TavernDecisionRunner['run']>(async (req) => ({
         requestId: req.requestId,
         backend: req.backend,
         model: req.model,
@@ -392,7 +416,9 @@ describe('tavern smart-adapt contracts, heuristics, context adapter & scheduler'
                 ? 'effective'
                 : q.id === 'Q_smart_rec'
                   ? 'enable'
-                  : q.choices[0]!,
+                  : q.type === 'choice'
+                    ? q.choices[0]!
+                    : 'unknown',
         })),
       })),
     };

@@ -741,12 +741,11 @@ writingRulesStudio:
     pickerConfirm: "Use Passage"
   fiveStage:
     sectionTitle: 5-Stage Mix-and-Match Style Library
-    sectionDesc: "Apply any of the {count} genre style suites in one click or freely swap individual stage templates. To closely emulate a specific author's voice, try \"Learn Style in Book Study\" above to import a reference novel and extract original passages."
+    sectionDesc: "Apply any of the {count} genre style suites in one click or freely swap individual stage templates. To closely emulate a specific author's voice, start with \"Ask AI to Set Style\" or use \"Learn Style in Book Study\" to import a reference novel and extract original passages."
     suiteBarTitle: "Genre Style Suites ({count} available · One-Click Apply)"
     applyFullSuite: Apply Suite
     activeSuiteBadge: Active Suite
     mixedSuiteBadge: Custom Mix
-    unestablishedBadge: Not Set Yet
     unestablishedTitle: Book Writing Style Not Set Yet
     unestablishedDesc: "Before drafting Chapter 1, click \"Learn Style in Book Study\" to import a reference novel and extract original passages, pick a genre style suite below, or ask AI to recommend a voice from your outline."
     unestablishedWakeAiBtn: Ask AI to Set Style

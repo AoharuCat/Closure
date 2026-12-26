@@ -320,10 +320,10 @@
       "file": "apps/desktop/agent/src/runtime/entityRenameEngine.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1383 lines (limit 800)",
-      "line": 1383,
+      "sample": "1363 lines (limit 800)",
+      "line": 1363,
       "count": 1,
-      "maxLines": 1383
+      "maxLines": 1363
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/runtime/storyContextCompiler.ts|<file-lines>|max-lines:800",
@@ -1365,10 +1365,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/writingRulesAndBatchHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2465 lines (limit 800)",
-      "line": 2465,
+      "sample": "2438 lines (limit 800)",
+      "line": 2438,
       "count": 1,
-      "maxLines": 2465
+      "maxLines": 2438
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/visualDirectorAuthHelpers.ts|<file-lines>|max-lines:800",
@@ -2421,10 +2421,10 @@
       "file": "apps/desktop/client/ui/src/features/overview/OverviewPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2176 lines (limit 800)",
-      "line": 2176,
+      "sample": "2168 lines (limit 800)",
+      "line": 2168,
       "count": 1,
-      "maxLines": 2176
+      "maxLines": 2168
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/overview/WorldGuardrailsSection.tsx|<file-lines>|max-lines:800",
@@ -2729,10 +2729,10 @@
       "file": "apps/desktop/client/ui/src/features/writing-rules/WritingRulesPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1051 lines (limit 800)",
-      "line": 1051,
+      "sample": "1049 lines (limit 800)",
+      "line": 1049,
       "count": 1,
-      "maxLines": 1051
+      "maxLines": 1049
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/writing/AuditRescueDrawer.tsx|<file-lines>|max-lines:800",
@@ -6534,10 +6534,10 @@
       "file": "apps/desktop/client/ui/src/features/writing-rules/FiveStageStyleSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "557 lines (limit 500)",
-      "line": 557,
+      "sample": "552 lines (limit 500)",
+      "line": 552,
       "count": 1,
-      "maxLines": 557
+      "maxLines": 552
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing-rules/ProseScaleCalibrationSection.tsx|<file-lines>|max-lines:500",
@@ -14991,7 +14991,7 @@
       "symbol": "countExistingChapters->existsSync",
       "anchor": "83feb031b796d7ab",
       "sample": "if (existsSync(chaptersDir)) {",
-      "line": 327,
+      "line": 333,
       "count": 1
     },
     {
@@ -15001,7 +15001,7 @@
       "symbol": "countExistingChapters->readdirSync",
       "anchor": "2c5eaeff1c6d340d",
       "sample": "diskCount = readdirSync(chaptersDir).filter((name) => name.endsWith('.md')).length;",
-      "line": 329,
+      "line": 335,
       "count": 1
     },
     {
@@ -15011,7 +15011,7 @@
       "symbol": "initializeProjectContentModeUnlocked->existsSync",
       "anchor": "1af7f13dd70199ff",
       "sample": "if (existsSync(filePath)) {",
-      "line": 347,
+      "line": 353,
       "count": 1
     },
     {
@@ -15021,7 +15021,7 @@
       "symbol": "initializeProjectContentModeUnlocked->mkdirSync",
       "anchor": "421955841346cd1b",
       "sample": "mkdirSync(path.dirname(filePath), { recursive: true });",
-      "line": 357,
+      "line": 363,
       "count": 1
     },
     {
@@ -15031,7 +15031,7 @@
       "symbol": "initializeProjectContentModeUnlocked->readFileSync",
       "anchor": "56468a14a7e6733f",
       "sample": "const raw = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown;",
-      "line": 349,
+      "line": 355,
       "count": 1
     },
     {
@@ -15041,7 +15041,7 @@
       "symbol": "isAuthoritativeDualTrackHybridProject->existsSync",
       "anchor": "999f394cc3fed2b8",
       "sample": "if (!existsSync(file)) continue;",
-      "line": 615,
+      "line": 604,
       "count": 1
     },
     {
@@ -15051,7 +15051,7 @@
       "symbol": "isAuthoritativeDualTrackHybridProject->readFileSync",
       "anchor": "aa3645af2afbc1e0",
       "sample": "const profile = (JSON.parse(readFileSync(file, 'utf-8')) as Record<string, unknown>)",
-      "line": 617,
+      "line": 606,
       "count": 1
     },
     {
@@ -15061,7 +15061,7 @@
       "symbol": "loadGlobalLeaderPersona->existsSync",
       "anchor": "70b44ead19312896",
       "sample": "if (!existsSync(filePath)) {",
-      "line": 722,
+      "line": 711,
       "count": 1
     },
     {
@@ -15071,7 +15071,7 @@
       "symbol": "loadGlobalLeaderPersona->readFileSync",
       "anchor": "2b8ed52efff012aa",
       "sample": "const raw: unknown = JSON.parse(readFileSync(filePath, 'utf-8'));",
-      "line": 726,
+      "line": 715,
       "count": 1
     },
     {
@@ -15081,7 +15081,7 @@
       "symbol": "loadProjectLeaderPersonaOverride->existsSync",
       "anchor": "70b44ead19312896",
       "sample": "if (!existsSync(filePath)) {",
-      "line": 826,
+      "line": 815,
       "count": 1
     },
     {
@@ -15091,7 +15091,7 @@
       "symbol": "loadProjectLeaderPersonaOverride->readFileSync",
       "anchor": "2b8ed52efff012aa",
       "sample": "const raw: unknown = JSON.parse(readFileSync(filePath, 'utf-8'));",
-      "line": 830,
+      "line": 819,
       "count": 1
     },
     {
@@ -15101,7 +15101,7 @@
       "symbol": "loadProjectWritingRules->existsSync",
       "anchor": "70b44ead19312896",
       "sample": "if (!existsSync(filePath)) {",
-      "line": 415,
+      "line": 421,
       "count": 1
     },
     {
@@ -15111,7 +15111,7 @@
       "symbol": "loadProjectWritingRules->readFileSync",
       "anchor": "56151171c573b452",
       "sample": "const parsedJson: unknown = JSON.parse(readFileSync(filePath, 'utf-8'));",
-      "line": 420,
+      "line": 426,
       "count": 1
     },
     {
@@ -15121,7 +15121,7 @@
       "symbol": "saveGlobalLeaderPersona->mkdirSync",
       "anchor": "421955841346cd1b",
       "sample": "mkdirSync(path.dirname(filePath), { recursive: true });",
-      "line": 819,
+      "line": 808,
       "count": 1
     },
     {
@@ -15131,7 +15131,7 @@
       "symbol": "savePreAuditUncutSnapshot->mkdirSync",
       "anchor": "b279b9330f351a98",
       "sample": "mkdirSync(snapshotDir, { recursive: true });",
-      "line": 1964,
+      "line": 1937,
       "count": 1
     },
     {

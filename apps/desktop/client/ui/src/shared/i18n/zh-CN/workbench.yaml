@@ -615,7 +615,7 @@ overview:
   snapshotSuccess: "版本快照已保存"
   snapshotFailed: "快照失败：{reason}"
   healthOk: "项目状态良好"
-  healthNoRepo: "无版本历史 — 请初始化时间线"
+  healthNoRepo: "尚未建立版本备份 — 开启版本记录"
   healthUnsaved: "{count} 个未提交的更改"
   healthError: "健康检查失败"
   setCover: "设置封面"

@@ -728,12 +728,11 @@ writingRulesStudio:
     pickerConfirm: "Usar pasaje"
   fiveStage:
     sectionTitle: "Biblioteca de estilo combinable en 5 etapas"
-    sectionDesc: "Aplica cualquiera de los {count} conjuntos de género en un clic o combina plantillas de etapa libremente. Para imitar a fondo la voz de un autor concreto, usa «Aprender estilo en Análisis» arriba para importar una novela de referencia y extraer pasajes originales."
+    sectionDesc: "Aplica cualquiera de los {count} conjuntos de género en un clic o combina plantillas de etapa libremente. Para imitar a fondo la voz de un autor concreto, empieza con «Pedir estilo a la IA» o usa «Aprender estilo en Análisis» para importar una novela de referencia y extraer pasajes originales."
     suiteBarTitle: "Conjuntos de estilo por género ({count} disponibles · 1 clic)"
     applyFullSuite: "Aplicar conjunto"
     activeSuiteBadge: "Conjunto activo"
     mixedSuiteBadge: "Mezcla propia"
-    unestablishedBadge: "Sin definir"
     unestablishedTitle: "El estilo del libro aún no está definido"
     unestablishedDesc: "Antes de redactar el capítulo 1, pulsa «Aprender estilo en Análisis» para importar una novela de referencia y extraer pasajes originales, elige un conjunto de género abajo o pide a la IA que recomiende una voz según tu esquema."
     unestablishedWakeAiBtn: "Pedir estilo a la IA"

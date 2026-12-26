@@ -159,7 +159,7 @@ export const LEADER_HIGH_FREQ_LEVEL2_GROUPS: readonly LeaderDeferredToolGroup[] 
       },
       {
         id: 'deep_inquiry_control',
-        purpose: '热调深度推演规模上限/模式、暂停恢复、调预算、取消强终或拉取活体缺口树摘要',
+        purpose: '热调深度推演规模上限/模式、暂停恢复、调预算、取消强终或拉取未解问题清单摘要',
       },
       { id: 'deep_inquiry_apply', purpose: '审定后一键原子落盘深度推演修改' },
       {

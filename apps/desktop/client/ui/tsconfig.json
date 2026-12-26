@@ -1,13 +1,9 @@
 {
   "extends": "../../../../tsconfig.base.json",
   "compilerOptions": {
-    "composite": true,
     "incremental": true,
     "tsBuildInfoFile": "./dist/.tsbuildinfo.typecheck",
-    "rootDir": "../../../..",
-    "outDir": "./dist/.types",
-    "emitDeclarationOnly": true,
-    "declaration": true,
+    "noEmit": true,
     "jsx": "react-jsx",
     "types": ["node"],
     "allowJs": true,

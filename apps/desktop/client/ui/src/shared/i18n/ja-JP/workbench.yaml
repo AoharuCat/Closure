@@ -612,7 +612,7 @@ overview:
   snapshotSuccess: "バージョンスナップショットを保存しました"
   snapshotFailed: "スナップショット保存に失敗：{reason}"
   healthOk: "プロジェクト状態は良好です"
-  healthNoRepo: "バージョン履歴なし — タイムラインを初期化してください"
+  healthNoRepo: "バージョンバックアップ未作成 — 履歴記録を有効化"
   healthUnsaved: "未コミットの変更が {count} 件あります"
   healthError: "ヘルスチェックに失敗しました"
   setCover: "表紙を設定"

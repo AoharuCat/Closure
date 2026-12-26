@@ -612,7 +612,7 @@ overview:
   snapshotSuccess: "Versions-Snapshot gespeichert"
   snapshotFailed: "Snapshot fehlgeschlagen: {reason}"
   healthOk: "Projektstatus einwandfrei"
-  healthNoRepo: "Kein Versionsverlauf – Zeitachse initialisieren"
+  healthNoRepo: "Noch kein Versionsbackup — Verlauf aktivieren"
   healthUnsaved: "{count} nicht übernommene Änderungen"
   healthError: "Statusprüfung fehlgeschlagen"
   setCover: "Cover setzen"

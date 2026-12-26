@@ -20,6 +20,7 @@ import './styleExemplars.css';
 export interface StyleExemplarSectionProps {
   projectPath: string;
   readOnly?: boolean;
+  hideUnboundGuide?: boolean;
   onAbstractMutedChange?: (muted: boolean) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
@@ -27,6 +28,7 @@ export interface StyleExemplarSectionProps {
 export function StyleExemplarSection({
   projectPath,
   readOnly = false,
+  hideUnboundGuide = false,
   onAbstractMutedChange,
   t,
 }: StyleExemplarSectionProps) {
@@ -91,6 +93,7 @@ export function StyleExemplarSection({
   };
 
   if (!library && !hiddenByTrack) {
+    if (hideUnboundGuide) return null;
     return (
       <section className="wr-section" data-testid="style-exemplar-guide-card">
         <div className="se-compact-guide">
@@ -107,7 +110,7 @@ export function StyleExemplarSection({
           </div>
           <Button
             size="small"
-            appearance="primary"
+            appearance="secondary"
             icon={<FluentIcon name="sparkle" />}
             disabled={readOnly}
             data-testid="exemplar-go-decon-btn"

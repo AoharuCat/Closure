@@ -728,12 +728,11 @@ writingRulesStudio:
     pickerConfirm: "이 구절 사용"
   fiveStage:
     sectionTitle: "5단계 믹스매치 문체 라이브러리"
-    sectionDesc: "{count}종의 장르 문체 세트를 원클릭으로 적용하거나 단계별로 자유롭게 조합할 수 있습니다. 특정 작가의 문체를 깊이 모방하고 싶다면 위 「작품 분석에서 문체 배우기」로 참고 소설을 불러와 원문 예시를 추출해 보세요."
+    sectionDesc: "{count}종의 장르 문체 세트를 원클릭으로 적용하거나 단계별로 자유롭게 조합할 수 있습니다. 특정 작가의 문체를 깊이 모방하고 싶다면 「AI에게 문체 설정 맡기기」로 방향을 잡거나 「작품 분석에서 문체 배우기」로 참고 소설을 불러와 원문 예시를 추출해 보세요."
     suiteBarTitle: "장르 문체 세트 ({count}종 · 원클릭 적용)"
     applyFullSuite: "세트 일괄 적용"
     activeSuiteBadge: "현재 세트"
     mixedSuiteBadge: "자유 믹스 중"
-    unestablishedBadge: "아직 미정"
     unestablishedTitle: "작품 문체가 아직 정해지지 않았습니다"
     unestablishedDesc: "1장을 집필하기 전에 「작품 분석에서 문체 배우기」를 눌러 참고 소설에서 원문 예시를 추출하거나, 아래에서 장르 문체 세트를 고르고 AI에게 개요 기반 문체 추천을 요청하세요."
     unestablishedWakeAiBtn: "AI에게 문체 설정 맡기기"

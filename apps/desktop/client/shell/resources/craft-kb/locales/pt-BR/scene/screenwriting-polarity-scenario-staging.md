@@ -63,7 +63,7 @@ Chega de jogar toda cena decisiva numa «casa de chá / sala de estar / sala de 
 
 ### 2. Pivô dos Três Cenários (scenario pivot · Proibido Aceitar o Primeiro Cenário Medíocre)
 
-Em cenas heavy dramatize, elabore três encarnações espaciais por três paradigmas profissionais (comparáveis ou combináveis às cegas via draw variants):
+Em cenas de alto peso dramático, elabore três encarnações espaciais por três paradigmas profissionais (comparáveis ou combináveis às cegas entre várias variantes):
 - **Paradigma A · Ritmo de Espetáculo (Arquétipo: Barco das Flores)**:
   - Batidas: `Acúmulo de presságio → clímax disruptivo diferenciado (convicção cênica acima de picuinha de detalhe) → eco duplo (alvoroço da multidão + eco silencioso íntimo do protagonista)`.
   - Golpe assinatura: Insira entre clímax e eco um **quadro congelado duplo perto–longe (quietude dentro do movimento)** — primeiro plano fervendo em massa ou águas, centro contido num microgesto ou olhar.

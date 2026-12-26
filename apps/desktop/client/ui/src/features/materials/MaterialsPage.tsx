@@ -695,7 +695,7 @@ export function MaterialsPage() {
               <Tooltip label={t('materials.action.importHint')} placement="bottom">
                 <Button
                   type="button"
-                  appearance={materialsList.length === 0 ? 'secondary' : 'primary'}
+                  appearance={isSandbox || materialsList.length === 0 ? 'secondary' : 'primary'}
                   size="small"
                   icon={<FluentIcon name="upload" />}
                   aria-label={t('materials.action.import')}

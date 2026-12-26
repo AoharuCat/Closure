@@ -769,7 +769,7 @@ overviewSetup:
   switchConfirmToAllAges: "전체 이용가로 복귀"
   switchSuccessToast: "\"{label}\"(으)로 전환했습니다"
   deckTitle: "작품 포지셔닝 및 권별 분량 계획"
-  deckSubtitle: "작품 수위 모드, 주 서사 시점, 권별 예상 화수를 한곳에서 설정하며 아웃라인·집필 체인과 실시간 동기화됩니다."
+  deckSubtitle: "작품 수위 모드, 주 서사 시점, 권별 예상 화수를 한곳에서 설정하며 아웃라인·챕터 집필과 실시간 동기화됩니다."
   deckExpand: "기획 데크 펼치기"
   deckCollapse: "기획 데크 접기"
   deckSummaryChapters: "총 {phases}권 · 예상 {chapters}화"

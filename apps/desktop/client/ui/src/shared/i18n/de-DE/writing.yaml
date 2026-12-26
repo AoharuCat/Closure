@@ -730,12 +730,11 @@ writingRulesStudio:
     pickerConfirm: "Passage verwenden"
   fiveStage:
     sectionTitle: "Kombinierbare 5-Phasen-Stilbibliothek"
-    sectionDesc: "Wähle per Klick eines der {count} Genre-Stilsets oder kombiniere einzelne Phasenvorlagen frei. Für eine tiefe Anlehnung an die Handschrift eines bestimmten Autors empfiehlt sich oben „Stil in der Buchanalyse lernen“, um einen Referenzroman zu importieren und Originalpassagen zu extrahieren."
+    sectionDesc: "Wähle per Klick eines der {count} Genre-Stilsets oder kombiniere einzelne Phasenvorlagen frei. Für eine tiefe Anlehnung an die Handschrift eines bestimmten Autors starte mit „KI Stil einrichten lassen“ oder nutze „Stil in der Buchanalyse lernen“, um einen Referenzroman zu importieren und Originalpassagen zu extrahieren."
     suiteBarTitle: "Genre-Stilsets ({count} verfügbar · 1-Klick-Übernahme)"
     applyFullSuite: "Set anwenden"
     activeSuiteBadge: "Aktives Set"
     mixedSuiteBadge: "Eigener Mix"
-    unestablishedBadge: "Noch offen"
     unestablishedTitle: "Buch-Schreibstil noch nicht festgelegt"
     unestablishedDesc: "Klicke vor Kapitel 1 auf „Stil in der Buchanalyse lernen“, um einen Referenzroman zu importieren und Originalpassagen zu extrahieren, wähle unten ein Genre-Stilset oder lass dir von der KI anhand deines Entwurfs eine passende Stimme vorschlagen."
     unestablishedWakeAiBtn: "KI Stil einrichten lassen"

@@ -243,10 +243,8 @@ describe('MacroReviewCenter', () => {
 
   it('renders 3-column report, backfill badge, stale notice, and lazy telemetry', async () => {
     render(<MacroReviewCenter projectPath={PROJECT_PATH} projectId="proj-1" />);
-    await waitFor(() => {
-      expect(screen.getByTestId('macro-columns')).toBeTruthy();
-    });
-    expect(screen.getByTestId('macro-backfill-badge').textContent).toContain('3/8');
+    await waitFor(() => expect(screen.getByTestId('macro-columns')).toBeTruthy());
+    expect(screen.queryByTestId('macro-backfill-badge')).toBeNull();
     expect(screen.getByTestId('macro-stale-notice')).toBeTruthy();
     expect(screen.getByTestId('macro-col-findings')).toBeTruthy();
     expect(screen.getByTestId('macro-col-handoff')).toBeTruthy();
@@ -254,9 +252,8 @@ describe('MacroReviewCenter', () => {
     expect(worldMock.readMacroReviewTelemetry).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('macro-telemetry-toggle'));
-    await waitFor(() => {
-      expect(worldMock.readMacroReviewTelemetry).toHaveBeenCalledTimes(1);
-    });
+    await waitFor(() => expect(worldMock.readMacroReviewTelemetry).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('macro-backfill-badge').textContent).toContain('3/8');
     expect(await screen.findByText('run-diag-1')).toBeTruthy();
   });
 

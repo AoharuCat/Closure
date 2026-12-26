@@ -4420,6 +4420,25 @@ html[data-theme="dark"] .agent-msg-user > .agent-msg-content {
   gap: var(--space-2xs);
 }
 
+.agent-screenwriting-starters__chips .fui-Button {
+  background: var(--surface-container-low);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--on-surface-variant);
+  padding-inline: var(--space-sm);
+  min-height: 28px;
+  transition:
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    border-color var(--duration-faster) var(--curve-easy-ease),
+    color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.agent-screenwriting-starters__chips .fui-Button:hover {
+  background: var(--surface-container-high);
+  border-color: var(--accent);
+  color: var(--on-surface);
+}
+
 .runtime-incident-stack {
   display: flex;
   flex-direction: column;

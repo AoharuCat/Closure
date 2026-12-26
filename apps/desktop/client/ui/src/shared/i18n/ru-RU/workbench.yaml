@@ -612,7 +612,7 @@ overview:
   snapshotSuccess: "Снимок версии сохранён"
   snapshotFailed: "Сбой снимка: {reason}"
   healthOk: "Проект в порядке"
-  healthNoRepo: "Нет истории версий — инициализируйте ленту"
+  healthNoRepo: "Резервных копий версий нет — включите историю"
   healthUnsaved: "Несохранённых изменений: {count}"
   healthError: "Ошибка проверки состояния"
   setCover: "Задать обложку"

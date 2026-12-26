@@ -773,7 +773,7 @@ overviewSetup:
   switchSuccessToast: "Basculé sur « {label} »"
 
   deckTitle: "Positionnement et planification par volumes"
-  deckSubtitle: "Réglez d'un seul tenant le registre de diffusion, la perspective narrative et le volume de chapitres — synchronisés en direct avec le Plan et l'écriture."
+  deckSubtitle: "Réglez d'un seul tenant le registre de diffusion, la perspective narrative et le volume de chapitres — synchronisés en direct avec le Plan et la rédaction."
   deckExpand: "Déplier le panneau de cadrage"
   deckCollapse: "Replier le panneau de cadrage"
   deckSummaryChapters: "{phases} volumes · ~{chapters} chapitres"

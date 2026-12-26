@@ -52,7 +52,6 @@ import { CreativePhilosophySection } from './CreativePhilosophySection';
 import { ContentModeSwitchConfirmDialog } from './ContentModeSwitchConfirmDialog';
 import { GenreCascadeBar } from './GenreCascadeBar';
 import { GenreContractSection } from './GenreContractSection';
-import { AutoGrowTextarea } from '../outline/AutoGrowTextarea';
 import {
   MapTransitionPrecursorsBar,
   type OverviewLocationCardLite,
@@ -62,7 +61,7 @@ import {
   OverviewCoverStudioTrigger,
 } from './OverviewCoverVisualAnchor';
 import { OverviewPhaseAndStats, deriveOverviewProjectPhase } from './OverviewPhaseAndStats';
-import { OverviewSynopsisField } from './OverviewSynopsisField';
+import { OverviewLoglineField, OverviewSynopsisField } from './OverviewSynopsisField';
 import { RhythmRulerSection } from './RhythmRulerSection';
 import { WorkingStyleSection } from './WorkingStyleSection';
 import { WorldGuardrailsSection } from './WorldGuardrailsSection';
@@ -90,7 +89,12 @@ import {
   type creativeBriefSchema,
 } from '@closure/shared-contracts';
 import type { z } from 'zod';
-import { callDesktop, callDesktopOptional, getDesktopNamespace, hasDesktopMethod } from '../../shared/api/callDesktop';
+import {
+  callDesktop,
+  callDesktopOptional,
+  getDesktopNamespace,
+  hasDesktopMethod,
+} from '../../shared/api/callDesktop';
 
 type OutlineV2 = z.infer<typeof outlineV2Schema>;
 type WorldSetting = z.infer<typeof worldSettingSchema>;
@@ -1270,23 +1274,11 @@ export function OverviewPage() {
               </>
             ) : (
               <>
-                <AutoGrowTextarea
-                  className="overview-logline-input"
-                  textareaClassName="overview-logline-text"
-                  aria-label={t('overview.logline')}
-                  placeholder={t('overview.loglinePlaceholder')}
+                <OverviewLoglineField
                   value={logline}
-                  rows={1}
-                  textarea={{
-                    onKeyDown: (e) => {
-                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                        e.preventDefault();
-                        e.currentTarget.blur();
-                      }
-                    },
-                  }}
-                  onChange={(e) => {
-                    const value = e.target.value.replace(/[\r\n]+/g, ' ');
+                  ariaLabel={t('overview.logline')}
+                  placeholder={t('overview.loglinePlaceholder')}
+                  onChange={(value) => {
                     setLogline(value);
                     updateProjectMeta({ logline: value || undefined });
                     lastWrittenMetaRef.current = { ...lastWrittenMetaRef.current, logline: value };

@@ -14,7 +14,10 @@ import {
   realKeyIdOf,
 } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { filterNativeEnhancedConversationHistory } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
-import { compactTurnControlsPayload, stagePendingPiBlobs } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import {
+  compactTurnControlsPayload,
+  stagePendingPiBlobs,
+} from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
 import { reportedModelIdentityOf } from '@closure/pi-runtime-host/runtime/piDurable/providerIdentity';
 import { createLiveCompactionProjection } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/compactionProjection';
 import {
@@ -206,15 +209,30 @@ export function createTurnProjection(
       clearStreamState,
       resetStreamForReplacement: () => startFreshStream(false),
     });
+    const hasNonAppendReset = (message: AssistantMessage): boolean => {
+      if (observedBlocks.size === 0) return false;
+      for (const idx of observedBlocks.keys()) {
+        if (idx >= message.content.length) return true;
+      }
+      for (let i = 0; i < message.content.length; i += 1) {
+        const block = message.content[i]!;
+        if (block.type === 'toolCall') {
+          if (observedBlocks.has(i)) return true;
+          continue;
+        }
+        const previous = observedBlocks.get(i);
+        if (!previous) continue;
+        const field = block.type === 'text' ? 'text' : 'reasoning';
+        const text = block.type === 'text' ? block.text : block.thinking;
+        if (previous.field !== field || !text.startsWith(previous.text)) return true;
+      }
+      return false;
+    };
     const emitBlock = (contentIndex: number, block: AssistantMessage['content'][number]): void => {
       if (streamMessageId === undefined || block.type === 'toolCall') return;
       const field = block.type === 'text' ? 'text' : 'reasoning';
       const text = block.type === 'text' ? block.text : block.thinking;
       const previous = observedBlocks.get(contentIndex);
-      if (previous && (previous.field !== field || !text.startsWith(previous.text))) {
-        log(`pi dialogue host: non-append partial block ${contentIndex} for ${conversationId}`);
-        return;
-      }
       const delta = text.slice(previous?.text.length ?? 0);
       observedBlocks.set(contentIndex, { field, text });
       if (delta) {
@@ -223,6 +241,12 @@ export function createTurnProjection(
       }
     };
     const emitSnapshot = (message: AssistantMessage): void => {
+      if (streamMessageId !== undefined && hasNonAppendReset(message)) {
+        log(
+          `pi dialogue host: resetting stream on non-append partial snapshot for ${conversationId}`,
+        );
+        onEvent({ kind: 'assistant_start', messageId: startFreshStream(false) });
+      }
       message.content.forEach((block, index) => emitBlock(index, block));
     };
 

@@ -201,6 +201,7 @@ export function SideNav({
           icon="sidebar"
           labelled={isExpanded}
           selected={visibleWorkbench}
+          className="icon-rail-btn--panel-toggle"
           onClick={(event) => {
             if (event.detail > 1) return;
             (onToggleWorkbench ?? toggleAgentPanel)();

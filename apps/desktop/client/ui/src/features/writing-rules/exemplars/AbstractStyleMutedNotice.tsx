@@ -63,13 +63,19 @@ export function UnestablishedStyleBanner({
   onWakeAi,
   onOpenDecon,
   onStartCustom,
+  chapterCount = 0,
   t,
 }: {
   onWakeAi?: () => void;
   onOpenDecon?: () => void;
   onStartCustom: () => void;
+  chapterCount?: number;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }) {
+  const descKey =
+    chapterCount > 0
+      ? 'writingRulesStudio.exemplars.unboundDesc'
+      : 'writingRulesStudio.fiveStage.unestablishedDesc';
   return (
     <div
       className="wr-unestablished-card"
@@ -84,9 +90,7 @@ export function UnestablishedStyleBanner({
         <h3 className="wr-unestablished-card__title">
           {t('writingRulesStudio.fiveStage.unestablishedTitle')}
         </h3>
-        <p className="wr-unestablished-card__desc">
-          {t('writingRulesStudio.fiveStage.unestablishedDesc')}
-        </p>
+        <p className="wr-unestablished-card__desc">{t(descKey)}</p>
       </div>
       <div className="wr-unestablished-card__actions">
         {onWakeAi && (

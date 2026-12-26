@@ -20,7 +20,11 @@ import {
   type ChainRunState,
 } from '../src/shared/store/chainStreamBuffer';
 import { __clearAgentEventTracks } from '../src/shared/store/agentEvents';
-import { canUpdateSourceRow, getCatalogStageState } from '../src/shared/store/sourceUpdatesStore';
+import {
+  canUpdateSourceRow,
+  getCatalogStageState,
+  useSourceUpdatesStore,
+} from '../src/shared/store/sourceUpdatesStore';
 import { WritingPausedRun } from '../src/features/writing/WritingPausedRun';
 import { StaleChapterLeaveDialog } from '../src/features/writing/StaleChapterLeaveDialog';
 import { ChainRunCard } from '../src/features/agent-panel/ChainRunCard';
@@ -405,14 +409,14 @@ describe('P2-3-b: InterruptedWorkBanner discussion-mode authority-revoked handli
 
     await waitFor(() => {
       const alerts = screen.getAllByRole('alert');
-      expect(alerts.some((el) => el.textContent?.includes('当前会话处于讨论态'))).toBe(true);
+      expect(alerts.some((el) => el.textContent?.includes('当前会话处于讨论模式'))).toBe(true);
     });
     expect(useAppStore.getState().interruptedBannerDismissed).toBe(false);
     expect(useAppStore.getState().interruptedWorkItems).toHaveLength(1);
     expect(
       useToastStore
         .getState()
-        .toasts.some((t) => t.level === 'warning' && t.message.includes('讨论态')),
+        .toasts.some((t) => t.level === 'warning' && t.message.includes('讨论模式')),
     ).toBe(true);
   });
 });
@@ -635,7 +639,7 @@ describe('WS-4 UI alignment: 9-stage SourceUpdatesWorkspace, query_story channel
       cancelNativeSourceUpdate: vi.fn(),
       reconcileNativeSourceUpdate: vi.fn(),
     };
-    useAppStore.setState({
+    useSourceUpdatesStore.setState({
       sourceUpdatesMode: 'batch',
       sourceUpdatesDetailOpen: true,
       sourceUpdatesChapterId: 'ch-1',
@@ -644,17 +648,9 @@ describe('WS-4 UI alignment: 9-stage SourceUpdatesWorkspace, query_story channel
     } as never);
 
     render(<SourceUpdatesWorkspace />);
-    for (const label of [
-      '世界事件',
-      '章节摘要',
-      '检索索引',
-      '伏笔承诺',
-      '成长弧线',
-      '出场提及',
-      '故事同步',
-      '地图图集',
-      '世界推演',
-    ]) {
+    const labels =
+      '世界事件,章节摘要,检索索引,伏笔承诺,成长弧线,出场提及,故事同步,地图图集,世界推演';
+    for (const label of labels.split(',')) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
   });
@@ -682,7 +678,7 @@ describe('WS-4 UI alignment: 9-stage SourceUpdatesWorkspace, query_story channel
 
     fireEvent.click(screen.getByRole('button'));
     expect(screen.getByTestId('agent-tool-card-retrieval-diag')).toHaveTextContent(
-      '检索通道：FTS + sqlite-vec + NWM',
+      '检索通道：FTS + 本地向量检索 + NWM',
     );
     expect(screen.getByTestId('agent-tool-card-retrieval-degraded')).toHaveTextContent(
       '降级：rerank:disabled',
@@ -784,7 +780,7 @@ describe('WS-4 UI alignment: 9-stage SourceUpdatesWorkspace, query_story channel
     expect(state.interruptedBannerDismissed).toBe(false);
     expect(state.interruptedWorkItems.some((item) => item.id === 'item-chain-readonly')).toBe(true);
     expect(state.interruptedRecoveryError).toContain('非执行态');
-    expect(state.interruptedRecoveryError).not.toContain('讨论态');
+    expect(state.interruptedRecoveryError).not.toContain('讨论模式');
     expect(sendAgentMessage).not.toHaveBeenCalled();
     expect(
       useToastStore.getState().toasts.some((toast) => toast.message.includes('非执行态')),
@@ -864,7 +860,7 @@ describe('WS-4 UI alignment: 9-stage SourceUpdatesWorkspace, query_story channel
     // Settled when all applicable stages are current and world-sim is not-applicable
     expect(canUpdateSourceRow(allSettledRow, WORKBENCH_SOURCE_UPDATE_STAGES)).toBe(false);
 
-    useAppStore.setState({
+    useSourceUpdatesStore.setState({
       sourceUpdatesMode: 'detail',
       sourceUpdatesDetailOpen: true,
       sourceUpdatesChapterId: 'ch-1',

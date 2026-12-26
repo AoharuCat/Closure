@@ -871,23 +871,23 @@ export function WritingRulesPage() {
               icon={<FluentIcon name="save" />}
               disabled={savingCrossBookPack}
               data-testid="save-cross-book-rules-pack-btn"
-              onClick={() => {
-                void handleSaveCrossBookPack();
-              }}
+              onClick={() => void handleSaveCrossBookPack()}
             >
               {t('writingRulesStudio.page.saveCrossBookPackBtn')}
             </Button>
 
-            <Button
-              size="small"
-              appearance="primary"
-              aria-label={t('writingRulesStudio.page.wakeAiBtn')}
-              icon={<FluentIcon name="bot" />}
-              data-testid="wake-ai-style-btn"
-              onClick={handleWakeAi}
-            >
-              {t('writingRulesStudio.page.wakeAiBtn')}
-            </Button>
+            {styleEstablished && (
+              <Button
+                size="small"
+                appearance="primary"
+                aria-label={t('writingRulesStudio.page.wakeAiBtn')}
+                icon={<FluentIcon name="bot" />}
+                data-testid="wake-ai-style-btn"
+                onClick={handleWakeAi}
+              >
+                {t('writingRulesStudio.page.wakeAiBtn')}
+              </Button>
+            )}
 
             <Button
               size="small"
@@ -920,8 +920,8 @@ export function WritingRulesPage() {
 
       {isSandboxShowcase && (
         <AlertBanner intent="info" data-testid="writing-rules-sandbox-readonly-banner">
-{t('writingRulesStudio.page.sandboxReadonlyBanner')}
-</AlertBanner>
+          {t('writingRulesStudio.page.sandboxReadonlyBanner')}
+        </AlertBanner>
       )}
 
       <div className="wr-scroll-body">
@@ -932,6 +932,7 @@ export function WritingRulesPage() {
                 <LazyStyleExemplarSection
                   projectPath={project.path}
                   readOnly={isSandboxShowcase}
+                  hideUnboundGuide={!styleEstablished}
                   onAbstractMutedChange={setExemplarAbstractMuted}
                   t={t}
                 />
@@ -940,6 +941,7 @@ export function WritingRulesPage() {
                 config={config}
                 styleEstablished={styleEstablished}
                 abstractStyleMuted={exemplarAbstractMuted}
+                chapterCount={novelChapters.length}
                 onWakeAi={handleWakeAi}
                 onOpenDecon={handleOpenDecon}
                 onChange={handleConfigChange}
@@ -1035,12 +1037,8 @@ export function WritingRulesPage() {
           toProfile={modeSwitchRetained.value.toProfile}
           existingChapterCount={modeSwitchRetained.value.existingChapterCount}
           submitting={modeSwitchSubmitting}
-          onCancel={() => {
-            if (!modeSwitchSubmitting) setPendingModeSwitch(null);
-          }}
-          onConfirm={() => {
-            void handleConfirmModeSwitch();
-          }}
+          onCancel={() => !modeSwitchSubmitting && setPendingModeSwitch(null)}
+          onConfirm={() => void handleConfirmModeSwitch()}
         />
       ) : null}
     </div>

@@ -980,7 +980,7 @@ agent:
     dismissTemporary: "暂时收起（可在右上角后台任务胶囊中恢复）"
     resumeItem: "继续"
     resumingItem: "续跑中…"
-    discussionModeHint: "当前会话处于讨论态，暂无法直接后台续跑写章链。请切换至执行态，或在对应会话中直接回复继续写章。"
+    discussionModeHint: "当前会话处于讨论模式，暂无法直接后台续跑章节写作。请切换至执行模式，或在对应会话中直接回复继续写章。"
     executionAuthorityRequiredHint: "当前会话处于非执行态（如只读或建议模式），暂无法直接后台续跑写章链。请切换至执行态后重试。"
     viewItem: "查看"
     dismissItem: "忽略"

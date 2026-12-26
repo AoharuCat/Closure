@@ -32,6 +32,7 @@ export interface FiveStageStyleSectionProps {
   config: WritingRulesConfig;
   styleEstablished?: boolean;
   abstractStyleMuted?: boolean;
+  chapterCount?: number;
   onWakeAi?: () => void;
   onOpenDecon?: () => void;
   onChange: (next: WritingRulesConfig) => void;
@@ -50,6 +51,7 @@ export function FiveStageStyleSection({
   config,
   styleEstablished = true,
   abstractStyleMuted = false,
+  chapterCount = 0,
   onWakeAi,
   onOpenDecon,
   onChange,
@@ -86,13 +88,9 @@ export function FiveStageStyleSection({
 
   const orderedSuites = useMemo(() => {
     if (!recommendedSuiteId) return visibleSuites;
-    const copy = [...visibleSuites];
-    copy.sort((a, b) => {
-      if (a.suiteId === recommendedSuiteId) return -1;
-      if (b.suiteId === recommendedSuiteId) return 1;
-      return 0;
-    });
-    return copy;
+    return [...visibleSuites].sort(
+      (a, b) => Number(b.suiteId === recommendedSuiteId) - Number(a.suiteId === recommendedSuiteId),
+    );
   }, [recommendedSuiteId, visibleSuites]);
 
   const updateCard = (
@@ -168,17 +166,17 @@ export function FiveStageStyleSection({
             {t('writingRulesStudio.fiveStage.sectionDesc', { count: visibleSuites.length })}
           </p>
         </div>
-        <Badge
-          appearance="tint"
-          color={!styleEstablished ? 'warning' : activeSuiteId ? 'brand' : 'informative'}
-          data-testid="writing-style-status-badge"
-        >
-          {!styleEstablished
-            ? t('writingRulesStudio.fiveStage.unestablishedBadge')
-            : activeSuiteId
+        {styleEstablished && (
+          <Badge
+            appearance="tint"
+            color={activeSuiteId ? 'brand' : 'informative'}
+            data-testid="writing-style-status-badge"
+          >
+            {activeSuiteId
               ? t('writingRulesStudio.fiveStage.activeSuiteBadge')
               : t('writingRulesStudio.fiveStage.mixedSuiteBadge')}
-        </Badge>
+          </Badge>
+        )}
       </div>
 
       {!styleEstablished && (
@@ -186,6 +184,7 @@ export function FiveStageStyleSection({
           onWakeAi={onWakeAi}
           onOpenDecon={onOpenDecon}
           onStartCustom={handleStartCustomStyle}
+          chapterCount={chapterCount}
           t={t}
         />
       )}
@@ -497,9 +496,7 @@ export function FiveStageStyleSection({
             icon={<FluentIcon name="save" />}
             disabled={!presetName.trim() || savingPreset}
             data-testid="save-personal-preset-btn"
-            onClick={() => {
-              void handleSavePreset();
-            }}
+            onClick={() => void handleSavePreset()}
           >
             {t('writingRulesStudio.fiveStage.savePresetBtn')}
           </Button>
@@ -507,8 +504,8 @@ export function FiveStageStyleSection({
 
         {displayedPresetError && (
           <AlertBanner intent="error" data-testid="personal-preset-error">
-{displayedPresetError}
-</AlertBanner>
+            {displayedPresetError}
+          </AlertBanner>
         )}
 
         {visiblePresets.length === 0 ? (
@@ -542,9 +539,7 @@ export function FiveStageStyleSection({
                   appearance="subtle"
                   icon={<FluentIcon name="delete" />}
                   aria-label={`${t('writingRulesStudio.fiveStage.deletePresetBtn')} ${preset.name}`}
-                  onClick={() => {
-                    void handleDeletePreset(preset.presetId);
-                  }}
+                  onClick={() => void handleDeletePreset(preset.presetId)}
                 />
               </div>
             ))}

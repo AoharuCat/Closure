@@ -771,9 +771,9 @@ overviewSetup:
   switchConfirmToAllAges: "確認切換回全年齡專案"
   switchSuccessToast: "已切換至「{label}」"
   deckTitle: "立項定位與分卷規劃"
-  deckSubtitle: "一站式設定全書發行尺度、主敘事視角與分卷預計章數，大綱與寫章鏈即時同步。"
-  deckExpand: "展開立項盤"
-  deckCollapse: "收起立項盤"
+  deckSubtitle: "一站式設定全書發行尺度、主敘事視角與分卷預計章數，大綱與章節寫作即時同步。"
+  deckExpand: "展開定位規劃"
+  deckCollapse: "收起定位規劃"
   deckSummaryChapters: "共 {phases} 卷 · 預計 {chapters} 章"
   deckSummaryNoPhases: "尚未劃分分卷"
   scaleSectionTitle: "全書發行與尺度模式"
@@ -1293,7 +1293,7 @@ overviewSetup:
   cascadeSyncedBadge: "已對齊"
   cascadePendingBadge: "推薦同步"
   cascadeNoneRecommended: "目前題材無強制系統表"
-  cascadeItemStyleSuite: "五環節文風與章名預設"
+  cascadeItemStyleSuite: "分階段文風與章名預設"
   cascadeItemGuardrails: "防寫崩世界護欄"
   cascadeItemPlotRuler: "25 套題材節奏標尺"
   cascadeItemCardSchema: "設定卡 Schema 包"
@@ -1320,9 +1320,9 @@ overviewSetup:
     triggerAdjustBtn: 封面工坊調整
     triggerOpenBtn: 前往封面工坊
     milestoneB: 首發定版封面
-    milestoneA: 立項概念封面
+    milestoneA: 故事概念封面
     messageMilestoneB: 已具備 3 章以上正文，建議前往封面工坊製作 832×1216 首發定版封面並核驗縮圖排版安全區
-    messageMilestoneA: 立項資訊已就緒，建議前往封面工坊製作立項概念封面並鎖定全書畫風包
+    messageMilestoneA: 作品資訊已就緒，建議前往封面工坊製作故事概念封面並鎖定全書畫風包
     specOpusFree: 832×1216 標準直版 · 常規尺寸免費額度
     specPortrait: 832×1216 直版封面
     bannerAriaLabel: 書封視覺導演建議

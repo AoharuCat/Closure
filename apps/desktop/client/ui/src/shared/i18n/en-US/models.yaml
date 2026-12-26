@@ -78,9 +78,9 @@ modelRoles:
   enhancedGenerationInvalidRoles: "Cannot save: this provider or model is currently used by Enhanced Generation ({roles}). Unbind or turn off the affected rules under Settings › Model roles first."
   enhancedRoleDirectModel: Direct generation model
   enhancedRoleClassifier: Content rating classifier
-  enhancedRoleEvaluator: Goal completion evaluator
+  enhancedRoleEvaluator: Goal verifier
   enhancedRoleTaggedRetry: Ordered tagged retry list
-  enhancedRoleTvdModel: TVD execution model
+  enhancedRoleTvdModel: Strict Verification model
   enhancedRoleSeparator: ", "
   enhancedTitle: Enhanced generation & content rating
   enhancedDescription: Manual force-on and automatic S/V triggers default to off, while R18 direct trigger, post-generation tagging, and safety-refusal fallback default to on (activating once usable direct or evaluator models are configured). Saved changes apply only to subsequent new generation tasks and never alter in-flight runs.
@@ -88,20 +88,20 @@ modelRoles:
   enhancedScopeNote: Intensity axes follow Closure's {rubric} rubric (independent S0–S4 adult and V0–V3 violence scales, not equivalent to G / PG-13 / R18 or official age ratings). Classification failures never bypass checks, and goal evaluation strictly yields a binary completed verdict against the original task requirements.
   enhancedReadinessMissingHeading: "Missing setup & quick jumps:"
   enhancedReadinessMissingDirect: No enabled direct or tagged uncensored text model configured
-  enhancedReadinessMissingEvaluator: TVD mode requires a dedicated Goal Completion Evaluator model
+  enhancedReadinessMissingEvaluator: Strict Verification mode requires a dedicated Goal Verifier model
   enhancedReadinessMissingClassifier: Auto S/V trigger is on but no Content Rating Classifier is assigned
   enhancedReadinessJumpApi: Open Settings › Models (Cloud APIs & Accounts)
   enhancedReadinessJumpLocal: Open Settings › Models (Local Engine)
   enhancedLeaveDiscardTitle: Discard unsaved Enhanced Generation changes?
   enhancedLeaveDiscardBody: Your Enhanced Generation rules have unsaved draft changes that will be lost if you leave.
   enhancedLeaveDiscardAction: Discard & leave
-  tvdExpanderDirectTitle: TVD model & extra direct candidates (optional in Direct mode)
-  tvdExpanderDirectDesc: You are in Direct uncensored mode — the Direct model above is usually enough. Expand to append extra fallback candidates or preconfigure TVD mode.
-  openrouterBindJudgesLabel: Also bind as Content Rating Classifier & TVD Evaluator (3-way bind)
-  openrouterBindJudgesDesc: When checked, syncing also binds the selected model as the Default Decision model, Content Rating Classifier, and TVD Goal Evaluator.
-  openrouterSyncWithJudgesSuccess: Synced {count} OpenRouter Decision model(s) and bound the default model as Default Decision, Classifier, and Evaluator.
+  tvdExpanderDirectTitle: Strict Verification model & extra direct candidates (optional in Direct mode)
+  tvdExpanderDirectDesc: You are in Direct uncensored mode — the Direct model above is usually enough. Expand to append extra fallback candidates or preconfigure Strict Verification mode.
+  openrouterBindJudgesLabel: Also bind as Content Rating Classifier & Goal Verifier (3-way bind)
+  openrouterBindJudgesDesc: When checked, syncing also binds the selected model as the Default Decision model, Content Rating Classifier, and Goal Verifier.
+  openrouterSyncWithJudgesSuccess: Synced {count} OpenRouter Decision model(s) and bound the default model as Default Decision, Classifier, and Goal Verifier.
   openrouterChannelDistinctionTitle: "Channel scope: Dedicated Decision channel vs. Standard text provider"
-  openrouterChannelDistinctionDesc: One-click OAuth creates a Dedicated Decision channel strictly for the Content Classifier, TVD Evaluator, and optional triage stages — it does not appear in prose or direct-model selectors. For uncensored prose generation, add a standard text provider above and tag it Unmoderated or Low moderation.
+  openrouterChannelDistinctionDesc: One-click OAuth creates a Dedicated Decision channel strictly for the Content Classifier, Goal Verifier, and optional triage stages — it does not appear in prose or direct-model selectors. For uncensored prose generation, add a standard text provider above and tag it Unmoderated or Low moderation.
   r18ReadinessBannerTitle: Enhanced direct / evaluator model not ready
   r18ReadinessMissingDesc: Adult-native R18 mode is active, but no usable uncensored direct model or Decision judge is ready yet; standard models may refuse explicit scenes.
   r18ReadinessJumpAction: Configure Enhanced Generation
@@ -120,24 +120,24 @@ modelRoles:
   enhancedTrackAllAgesTitle: All-ages / Public mainline
   enhancedTrackR18Title: R18 / Unlocked extras
   enhancedTrackAllAgesDesc: Applies to all-ages works and public mainline chapters of dual-track works. Defaults to Direct uncensored, falls back only on safety refusals, never triggers R18 direct routes, and keeps the workbench pill in neutral Standby.
-  enhancedTrackR18Desc: Applies to R18 works and unlocked extra chapters of dual-track works. Defaults to Tavern preset & plugin compatibility with R18 tag direct trigger and post-generation auto-tagging on; switch independently among Direct uncensored, Tavern presets, and TVD without affecting all-ages or public mainline chapters.
+  enhancedTrackR18Desc: Applies to R18 works and unlocked extra chapters of dual-track works. Defaults to Tavern preset & plugin compatibility with R18 tag direct trigger and post-generation auto-tagging on; switch independently among Direct uncensored, Tavern presets, and Strict Verification without affecting all-ages or public mainline chapters.
   enhancedTrackCurrentProjectBadge: Current work
   enhancedTrackCurrentMainlineBadge: Current · Mainline
   enhancedTrackCurrentExtraBadge: Current · Extras
-  enhancedTrackBadgeTvd: TVD
+  enhancedTrackBadgeTvd: Strict
   enhancedTrackBadgeDirect: Direct
   enhancedTrackBadgeTavern: Tavern
   enhancedSharedModelsHeading: Shared model slots
-  enhancedSharedModelsDesc: All-ages and R18 policies share the model assignments below (Classifier, Evaluator, Direct model, and TVD candidates) with no duplicate setup.
+  enhancedSharedModelsDesc: All-ages and R18 policies share the model assignments below (Classifier, Goal Verifier, Direct model, and Strict Verification candidates) with no duplicate setup.
   enhancedExecutionHeading: Internal execution mode
   executionModeTitle: Execution mode when triggered
-  executionModeDesc: "Choose how triggered runs execute: switch directly to an uncensored/low-moderation model, run evaluator-verified retries against task goals (TVD), or apply your own imported Tavern presets and scripts inside an isolated sandbox."
+  executionModeDesc: "Choose how triggered runs execute: switch directly to an uncensored/low-moderation model, run verifier-checked retries against task goals (Strict Verification mode), or apply your own imported Tavern presets and scripts inside an isolated sandbox."
   executionModeTaggedDirectTitle: Direct uncensored / low-moderation generation (no evaluator)
   executionModeTaggedDirectBadge: No evaluator needed
   executionModeTaggedDirectDesc: Switches directly to your uncensored model upon hitting an R18 tag or content threshold, without running a goal-completion assertion judge.
-  executionModeTvdTitle: TVD test-driven mode (evaluator required)
-  executionModeTvdBadge: Evaluator required
-  executionModeTvdDesc: Skips blind normal trials and enters the TVD assertion workspace directly, requiring a dedicated Decision evaluator to verify goal completion.
+  executionModeTvdTitle: Strict Verification Mode (goal verifier required)
+  executionModeTvdBadge: Verifier required
+  executionModeTvdDesc: Skips blind normal trials and enters the Strict Verification workflow directly, requiring a dedicated Decision verifier to confirm goal completion.
   executionModeTavernTitle: Tavern preset & plugin compatibility
   executionModeTavernBadge: User-imported
   executionModeTavernDesc: Import third-party SillyTavern presets and scripts inside an isolated sandbox, with zero bundled assets.
@@ -172,7 +172,7 @@ modelRoles:
   postGenerationTaggingTitle: Auto-rate and cache content tags after generation
   postGenerationTaggingDesc: Automatically classifies and caches the persisted manuscript rating so subsequent turns skip repeated judgment.
   enhancedManualTitle: Always enable enhanced generation
-  enhancedManualDesc: Routes subsequent supported generation tasks through your selected enhanced execution mode (TVD requires an evaluator; Direct mode needs none).
+  enhancedManualDesc: Routes subsequent supported generation tasks through your selected enhanced execution mode (Strict Verification requires a goal verifier; Direct mode needs none).
   sexAutoTitle: Auto-trigger by adult content intensity
   sexAutoDesc: Arms enhanced generation when observed adult intensity reaches this threshold (independent of violence; requires a content classifier).
   sexAutoThresholdLabel: Adult intensity threshold
@@ -194,39 +194,39 @@ modelRoles:
   judgeOptionalDirectBadge: Optional in direct mode
   judgeUnassigned: Unassigned
   evaluatorTitle: Goal completion evaluator
-  evaluatorDesc: Independently verifies whether output fulfills the original task requirements (binary completed / incomplete verdict); required when TVD mode is armed.
-  evaluatorDescDirect: Optional while Direct uncensored mode is active (no assertion judge runs); required if you switch back to TVD test-driven mode.
+  evaluatorDesc: Independently verifies whether output fulfills the original task requirements (binary completed / incomplete verdict); required when Strict Verification mode is armed.
+  evaluatorDescDirect: Optional while Direct uncensored mode is active (no verifier runs); required if you switch back to Strict Verification mode.
   classifierTitle: Content rating classifier
   classifierDesc: Evaluates S/V intensity under closure-content-v1; required whenever an automatic S/V rule is enabled.
-  enhancedRoutingHeading: Tagged retry & TVD model routing
+  enhancedRoutingHeading: Tagged retry & Strict Verification routing
   taggedRetryTitle: Ordered tagged-provider retry
   taggedRetryDesc: Ordered list of enabled text models from providers declared Low moderation or Unmoderated.
   noTaggedModelsHint: No tagged text models available — mark a text provider as Low moderation or Unmoderated under Settings › Models first.
   enhancedAddCandidate: Add candidate model
-  tvdModelTitle: TVD execution model
-  tvdModelDesc: Select which text model executes the TVD stage to fulfill the original task requirements.
+  tvdModelTitle: Strict Verification execution model
+  tvdModelDesc: Select which text model executes the Strict Verification stage to fulfill the original task requirements.
   tvdModeOriginal: Keep original step model
   tvdModeSpecific: Specific text model
   tvdModeTagged: Select from independent tagged model list (reuses last complete candidate, else 1st entry)
-  tvdSpecificModelLabel: TVD model
-  tvdTaggedIndependentHint: "Saved independently from Ordered tagged-provider retry above: TVD reuses the last complete tagged candidate if one exists, otherwise picks the 1st entry here; in Direct mode, Direct model, tagged retry, and this list are merged in order without duplicates."
+  tvdSpecificModelLabel: Strict Verification model
+  tvdTaggedIndependentHint: "Saved independently from Ordered tagged-provider retry above: Strict Verification reuses the last complete tagged candidate if one exists, otherwise picks the 1st entry here; in Direct mode, Direct model, tagged retry, and this list are merged in order without duplicates."
   tvdCopyFromTaggedRetry: Copy from tagged retry list
-  issueEvaluatorRequired: An Evaluator Decision model is required while TVD enhanced generation is armed.
+  issueEvaluatorRequired: A Goal Verifier Decision model is required while Strict Verification mode is armed.
   issueClassifierRequired: A Classifier Decision model is required while automatic S/V rules are enabled.
   issueClassifierModelInvalid: Classifier must reference an enabled Decision model.
   issueClassifierBackendInvalid: Classifier must belong to a dedicated Decision connection.
-  issueEvaluatorModelInvalid: Evaluator must reference an enabled Decision model.
-  issueEvaluatorBackendInvalid: Evaluator must belong to a dedicated Decision connection.
+  issueEvaluatorModelInvalid: Goal Verifier must reference an enabled Decision model.
+  issueEvaluatorBackendInvalid: Goal Verifier must belong to a dedicated Decision connection.
   issueDirectModelRequired: Select a Direct generation model or enable an ordered tagged channel while Direct uncensored mode is armed.
   issueDirectModelInvalid: Direct generation model must reference an enabled text model.
   issueTaggedRetryModelInvalid: Ordered tagged retry entries must be enabled text models.
   issueTaggedRetryTagRequired: Ordered tagged retry providers must be declared Low moderation or Unmoderated.
-  issueTvdModelInvalid: TVD model selection must reference enabled text models.
-  issueTvdTagRequired: TVD tagged list providers must be declared Low moderation or Unmoderated.
+  issueTvdModelInvalid: Strict Verification model selection must reference enabled text models.
+  issueTvdTagRequired: Strict Verification tagged list providers must be declared Low moderation or Unmoderated.
   issueDuplicateCandidate: Each provider/model pair may appear only once in an ordered candidate list.
   issueTaggedRetryEmpty: Add at least one enabled model from a Low moderation or Unmoderated provider for tagged retry.
-  issueTvdTaggedEmpty: Add at least one enabled model from a Low moderation or Unmoderated provider for the TVD tagged list.
-  issueTvdSpecificRequired: Select an enabled text model for TVD specific-model mode.
+  issueTvdTaggedEmpty: Add at least one enabled model from a Low moderation or Unmoderated provider for the Strict Verification tagged list.
+  issueTvdSpecificRequired: Select an enabled text model for Strict Verification specific-model mode.
   decisionRoutingInvalid: Decision routing references a disabled or non-Decision model — choose an enabled Decision model or switch back to auto fallback.
   issueDecisionRoutingModelInvalid: '"{stage}" must reference an enabled Decision model or use auto fallback.'
   issueDecisionRoutingBackendInvalid: '"{stage}" must belong to a dedicated Decision connection.'
@@ -237,16 +237,16 @@ modelRoles:
   decisionHardBoundBadge: Bound & ready
   decisionHardUnboundBadge: Unconfigured
   decisionHardCurrentModel: "Bound to: {model}"
-  decisionHardDirectModeBypass: Direct uncensored mode is active — goal evaluator is bypassed unless you switch to TVD mode.
+  decisionHardDirectModeBypass: Direct uncensored mode is active — goal verifier is bypassed unless you switch to Strict Verification mode.
   decisionHardClassifierUnset: Unconfigured — assign a dedicated Classifier above before enabling automatic S/V rating
-  decisionHardEvaluatorUnset: Unconfigured — assign a dedicated Evaluator above before enabling TVD test-driven mode
+  decisionHardEvaluatorUnset: Unconfigured — assign a dedicated Goal Verifier above before enabling Strict Verification mode
   decisionHardStage:
     classifier:
       title: Content Rating Classifier (Classifier)
       desc: Independently evaluates S0–S4 / V0–V3 intensity; missing or failed classification never silently bypasses checks.
     evaluator:
-      title: TVD Goal Assertion Evaluator (Evaluator)
-      desc: Independently verifies whether output satisfies TVD task assertions; TVD mode cannot arm without it.
+      title: Goal Verifier
+      desc: Independently verifies whether output meets task goals in Strict Verification mode; Strict Verification cannot arm without it.
   decisionOptionalTierTitle: Optional acceleration stages (100% silent fallback when unconfigured or offline)
   decisionOptionalTierDesc: Accelerate mechanical pre-filtering with a small Decision model; if unconfigured, unloaded, or offline, Closure silently falls back to the standard pipeline without interrupting writing.
   decisionRoutingStaleHint: "One or more optional Decision routes reference a removed or disabled model:"
@@ -480,7 +480,7 @@ embeddingSettings:
     error: Error
 openrouter:
   title: Cloud Decision Channel (OpenRouter)
-  description: Used only for content rating and TVD judging; never enters prose writing lists.
+  description: Used only for content rating and goal verification; never enters prose writing lists.
   authCardTitle: OpenRouter OAuth (PKCE)
   status:
     disconnected: Not connected
@@ -550,7 +550,7 @@ localDecision:
   offlineUncensoredBadge: Local offline · Zero cloud moderation
   boundDefaultDecision: Default Decision route
   boundClassifier: Content rating classifier
-  boundEvaluator: TVD goal evaluator
+  boundEvaluator: Goal verifier
   downloadProgressLabel: Model weights download progress
   runtimeDownloadProgressLabel: llama-server runtime engine download progress
   cancelDownload: Cancel download
@@ -716,7 +716,7 @@ tavernCompat:
       on_refusal_escalation: Keep native Closure routing by default; isolate declined drafts and escalate into Tavern compatibility only on safety refusals or unmet goals.
       always_on: Apply the 7-role routing matrix on every generation turn to enhance prose and ideation.
     r18BlockedForAllAgesProject: The current project is an all-ages work and cannot enable R18-track Tavern compatibility; only R18 works or unlocked extra chapters of dual-track works may enable it.
-    fallbackSlotsExpanderTitle: View Direct / TVD fallback model slots
+    fallbackSlotsExpanderTitle: View Direct / Strict Verification fallback model slots
     workbenchSummaryTitle: Tavern compatibility workbench
     activePresetSummary: "Active preset: {preset}"
     noPresetSelected: No preset selected

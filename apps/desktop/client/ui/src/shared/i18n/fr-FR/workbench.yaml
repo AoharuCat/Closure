@@ -615,7 +615,7 @@ overview:
   snapshotSuccess: "Instantané enregistré"
   snapshotFailed: "Échec de l'instantané : {reason}"
   healthOk: "Projet sain"
-  healthNoRepo: "Aucun historique — initialisez la chronologie"
+  healthNoRepo: "Aucune sauvegarde de version — activer l’historique"
   healthUnsaved: "{count} modification(s) non validée(s)"
   healthError: "Échec du contrôle"
   setCover: "Définir la couverture"

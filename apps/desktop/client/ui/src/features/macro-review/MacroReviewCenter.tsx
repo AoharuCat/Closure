@@ -343,7 +343,6 @@ export function MacroReviewCenter({
               <MacroReviewActionBar
                 items={s.items}
                 selectedReviewId={activeItem?.reviewId ?? null}
-                backfillProgress={s.backfillProgress}
                 activeStale={Boolean(activeReport?.stale)}
                 runningPulse={s.runningPulse}
                 runningLayer2={s.runningLayer2}
@@ -419,6 +418,7 @@ export function MacroReviewCenter({
                 open={telemetryOpen}
                 loading={s.loadingTelemetry}
                 telemetry={s.telemetry}
+                backfillProgress={s.backfillProgress}
                 onToggle={handleToggleTelemetry}
                 t={t}
               />

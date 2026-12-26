@@ -436,46 +436,51 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
+  width: 16px;
   height: 48px;
   align-self: center;
-  border: 0;
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  border-right: 0;
+  border-radius: var(--radius-xs) 0 0 var(--radius-xs);
   background: var(--surface-container);
   color: var(--on-surface-variant);
   cursor: pointer;
   flex-shrink: 0;
   position: relative;
   z-index: calc(var(--z-base) + 1);
-  margin-left: -20px;
+  margin-left: 0;
   margin-right: 0;
-  box-shadow: var(--elevation-4);
+  box-shadow: none;
   transition:
     background-color var(--duration-faster) var(--curve-easy-ease),
+    border-color var(--duration-faster) var(--curve-easy-ease),
     color var(--duration-faster) var(--curve-easy-ease);
 }
 
 .agent-side-tab.agent-side-tab {
-  width: 20px;
-  min-width: 20px;
-  max-width: 20px;
+  width: 16px;
+  min-width: 16px;
+  max-width: 16px;
   height: 48px;
   padding: 0;
-  margin-left: -20px;
+  margin-left: 0;
   margin-right: 0;
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  border-radius: var(--radius-xs) 0 0 var(--radius-xs);
 }
 
 .agent-side-tab:hover {
+  background: var(--surface-container-high);
+  border-color: var(--border-default);
   color: var(--on-surface);
 }
 
 .agent-side-tab.is-open {
   background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-subtle));
   color: var(--accent-strong);
-  margin-left: -20px;
+  margin-left: 0;
   margin-right: 0;
-  box-shadow: var(--elevation-4);
+  box-shadow: none;
 }
 
 @media (max-width: 720px) {

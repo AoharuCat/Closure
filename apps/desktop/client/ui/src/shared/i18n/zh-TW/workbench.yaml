@@ -612,7 +612,7 @@ overview:
   snapshotSuccess: "版本快照已儲存"
   snapshotFailed: "快照失敗：{reason}"
   healthOk: "專案狀態良好"
-  healthNoRepo: "無版本歷史 — 請初始化時間線"
+  healthNoRepo: "尚未建立版本備份 — 開啟版本記錄"
   healthUnsaved: "{count} 個未提交的變更"
   healthError: "健康檢查失敗"
   setCover: "設定封面"

@@ -11,6 +11,14 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./imageStudio/novelAiUpstream/*.js": {
+      "import": "./src/imageStudio/novelAiUpstream/*.js",
+      "default": "./src/imageStudio/novelAiUpstream/*.js"
+    },
+    "./imageStudio/novelAiUpstream/*": {
+      "import": "./src/imageStudio/novelAiUpstream/*.js",
+      "default": "./src/imageStudio/novelAiUpstream/*.js"
+    },
     "./*": {
       "types": "./src/*.ts",
       "import": "./src/*.ts",

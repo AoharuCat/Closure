@@ -298,7 +298,7 @@ describe('macOS offscreen cover/poster /private/var realpathSync, font stack, op
           writtenItems.push(...items);
         },
       },
-      createClipboardItem: (bytes) => ({ bytes }) as unknown as Electron.ClipboardItem,
+      createClipboardItem: (bytes) => ({ bytes }) as unknown as ClipboardItem,
     });
     expect(okModern).toBe(true);
     expect(writtenItems).toHaveLength(1);

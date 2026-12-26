@@ -80,7 +80,7 @@ modelRoles:
   enhancedRoleClassifier: 內容分級分類器
   enhancedRoleEvaluator: 目標完成度裁判
   enhancedRoleTaggedRetry: 前置標籤重試清單
-  enhancedRoleTvdModel: TVD 執行模型
+  enhancedRoleTvdModel: 嚴格達標執行模型
   enhancedRoleSeparator: 、
   enhancedTitle: 增強生成與內容分級策略
   enhancedDescription: 手動強制與 S/V 強度自動觸發預設關閉，前置 R18 直觸、寫入打標與安全拒答備援預設開啟（需配妥可用直出或裁判模型才實際啟用）。設定儲存後僅對後續新發起的生成任務生效，不會中途更改已在執行的任務。
@@ -88,20 +88,20 @@ modelRoles:
   enhancedScopeNote: 強度軸採用 Closure 自有 {rubric} 標準（成人強度 S0–S4 與暴力強度 V0–V3 相互獨立，不等同於 G / PG-13 / R18 等任何官方年齡分級）。分類失敗不會旁路直出或靜默降級；目標完成裁判僅對照原始任務要求判定「已完成／未完成」二值結果。
   enhancedReadinessMissingHeading: 待補齊設定與快捷跳轉：
   enhancedReadinessMissingDirect: 未設定可用的無審查／低審查直出或候選文字模型
-  enhancedReadinessMissingEvaluator: TVD 模式尚未指定「目標完成度裁判（Evaluator）」專用判定模型
+  enhancedReadinessMissingEvaluator: 嚴格達標模式尚未指定「目標完成度裁判」專用判定模型
   enhancedReadinessMissingClassifier: 已開啟 S/V 自動觸發但尚未指定「內容分級分類器（Classifier）」
   enhancedReadinessJumpApi: 前往「設定 › 模型 · 雲端 API 與帳號」
   enhancedReadinessJumpLocal: 前往「設定 › 模型 · 本機離線引擎」
   enhancedLeaveDiscardTitle: 捨棄增強生成未儲存的變更？
   enhancedLeaveDiscardBody: 增強生成策略仍有未儲存的草稿，離開後會遺失這些未寫入磁碟的變更。
   enhancedLeaveDiscardAction: 捨棄並離開
-  tvdExpanderDirectTitle: TVD 專屬選模與直出候選擴充（直出模式下選用）
-  tvdExpanderDirectDesc: 目前處於「無審查／低審查模型直出」模式，日常只需設定上方直出模型即可；如需補充額外候選或預先設定 TVD 切回模型，可展開調整。
-  openrouterBindJudgesLabel: 同時設為分級分類器與 TVD 裁判（一鍵三綁）
-  openrouterBindJudgesDesc: 勾選後，同步連線時會一併寫入預設決策模型、內容分級分類器（Classifier）與目標完成度裁判（Evaluator）。
-  openrouterSyncWithJudgesSuccess: 已同步 {count} 個 OpenRouter 決策模型，並已一鍵三綁為預設決策模型、分級分類器與 TVD 裁判。
+  tvdExpanderDirectTitle: 嚴格達標選模與直出候選擴充（直出模式下選用）
+  tvdExpanderDirectDesc: 目前處於「無審查／低審查模型直出」模式，日常只需設定上方直出模型即可；如需補充額外候選或預先設定嚴格達標切回模型，可展開調整。
+  openrouterBindJudgesLabel: 同時設為分級分類器與達標核驗裁判（一鍵三綁）
+  openrouterBindJudgesDesc: 勾選後，同步連線時會一併寫入預設決策模型、內容分級分類器與目標完成度裁判。
+  openrouterSyncWithJudgesSuccess: 已同步 {count} 個 OpenRouter 決策模型，並已一鍵三綁為預設決策模型、分級分類器與達標核驗裁判。
   openrouterChannelDistinctionTitle: 通道用途說明：專用判定通道 vs 一般文字供應商
-  openrouterChannelDistinctionDesc: 此處一鍵授權建立的是「專用判定通道（Decision）」，僅用於內容分級分類器、TVD 裁判及可選提速環節，不會出現於正文直出或寫作模型下拉選單中。若需無審查正文直出模型，請於上方「供應商」清單新增一般文字供應商並標記為「無審查／低審查」。
+  openrouterChannelDistinctionDesc: 此處一鍵授權建立的是「專用判定通道（Decision）」，僅用於內容分級分類器、達標核驗裁判及可選提速環節，不會出現於正文直出或寫作模型下拉選單中。若需無審查正文直出模型，請於上方「供應商」清單新增一般文字供應商並標記為「無審查／低審查」。
   r18ReadinessBannerTitle: 目前尚未就緒增強直出／裁判模型
   r18ReadinessMissingDesc: 已啟用 R18 成人原生模式，但尚未設定可用的無審查／低審查直出模型或專用判定模型；實際寫到高尺度內容時一般模型可能觸發安全拒答。
   r18ReadinessJumpAction: 前往設定增強生成
@@ -124,20 +124,20 @@ modelRoles:
   enhancedTrackCurrentProjectBadge: 目前作品
   enhancedTrackCurrentMainlineBadge: 目前·正文
   enhancedTrackCurrentExtraBadge: 目前·番外
-  enhancedTrackBadgeTvd: TVD
+  enhancedTrackBadgeTvd: 嚴格達標
   enhancedTrackBadgeDirect: 直出
   enhancedTrackBadgeTavern: 酒館
   enhancedSharedModelsHeading: 共用模型槽位
-  enhancedSharedModelsDesc: 全年齡與 R18 共用以下模型指派（分級分類器、成敗裁判、無審查直出與 TVD 候選），無須重複設定。
+  enhancedSharedModelsDesc: 全年齡與 R18 共用以下模型指派（分級分類器、達標核驗裁判、無審查直出與嚴格達標候選），無須重複設定。
   enhancedExecutionHeading: 增強內部執行模式
   executionModeTitle: 觸發後內部執行模式
-  executionModeDesc: 決定觸發增強生成後的處理方式：直接切換至無審查／低審查模型生成、交給獨立判定模型依目標核驗重試（TVD），或使用您自行匯入的酒館預設與外掛於隔離沙盒中運行。
+  executionModeDesc: 決定觸發增強生成後的處理方式：直接切換至無審查／低審查模型生成、交給獨立判定模型依目標核驗重試（嚴格達標模式），或使用您自行匯入的酒館預設與外掛於隔離沙盒中運行。
   executionModeTaggedDirectTitle: 無審查／低審查模型直出（免成敗裁判）
   executionModeTaggedDirectBadge: 免成敗裁判
   executionModeTaggedDirectDesc: 入口命中 R18 標籤或尺度閾值後直接切換無審查模型生成，無需執行成敗斷言模型。
-  executionModeTvdTitle: TVD 測試驅動模式（硬需求成敗裁判）
+  executionModeTvdTitle: 嚴格達標模式（達標核驗裁判）
   executionModeTvdBadge: 硬需求成敗裁判
-  executionModeTvdDesc: 跳過一般盲試直接進入 TVD 斷言工作區，由獨立專用判定模型對照任務目標進行二值成敗核驗。
+  executionModeTvdDesc: 跳過一般盲試直接進入嚴格達標核驗流程，由獨立專用判定模型對照任務目標進行二值達標核驗。
   executionModeTavernTitle: 酒館預設與外掛相容
   executionModeTavernBadge: 使用者自匯入
   executionModeTavernDesc: 匯入第三方 SillyTavern 預設與腳本，於隔離沙盒運行，軟體零內建資產。
@@ -172,7 +172,7 @@ modelRoles:
   postGenerationTaggingTitle: 生成寫入磁碟後自動分級打標並快取
   postGenerationTaggingDesc: 成稿寫入磁碟後自動依分級標準寫入尺度標籤快取，後續呼叫直接複用免重複判斷。
   enhancedManualTitle: 手動強制開啟增強生成
-  enhancedManualDesc: 開啟後，後續受支援的生成任務預設進入目前所選增強執行模式（TVD 模式需指定成敗裁判，無審查直出模式免成敗裁判）。
+  enhancedManualDesc: 開啟後，後續受支援的生成任務預設進入目前所選增強執行模式（嚴格達標模式需指定達標核驗裁判，無審查直出模式免裁判）。
   sexAutoTitle: 依成人內容強度自動觸發
   sexAutoDesc: 當輸入或上下文觀測達到所選成人強度閾值時自動啟用增強生成（與暴力軸獨立，需指定內容分級分類器）。
   sexAutoThresholdLabel: 成人內容觸發閾值
@@ -193,25 +193,25 @@ modelRoles:
   judgeRequiredBadge: 目前必選
   judgeOptionalDirectBadge: 直出模式免配
   judgeUnassigned: 未指定
-  evaluatorTitle: 目標完成度裁判（Evaluator）
-  evaluatorDesc: 獨立核驗生成結果是否真正完成原始任務要求（僅輸出已完成／未完成）；TVD 測試驅動模式開啟時必選，僅限專用判定模型。
-  evaluatorDescDirect: 目前處於「無審查／低審查模型直出」模式，無需執行成敗斷言模型；若切回 TVD 測試驅動模式則為必選。
+  evaluatorTitle: 目標完成度裁判
+  evaluatorDesc: 獨立核驗生成結果是否真正完成原始任務要求（僅輸出已完成／未完成）；嚴格達標模式開啟時必選，僅限專用判定模型。
+  evaluatorDescDirect: 目前處於「無審查／低審查模型直出」模式，無需執行達標核驗裁判；若切回嚴格達標模式則為必選。
   classifierTitle: 內容分級分類器（Classifier）
   classifierDesc: 依 closure-content-v1 觀測輸入與上下文的 S/V 強度等級；開啟任一自動觸發規則時必選，僅限專用判定模型。
-  enhancedRoutingHeading: 候選重試與 TVD 執行模型
+  enhancedRoutingHeading: 候選重試與嚴格達標執行模型
   taggedRetryTitle: 前置標籤供應商順序重試
   taggedRetryDesc: 依下方順序設定已宣告「低審查」或「無審查」的啟用文字模型通道。
   noTaggedModelsHint: 暫無可選的已標記文字模型——請先於「設定 › 模型」中開啟對應文字供應商，將其「供應商內容審查宣告」設為「低審查」或「無審查」並啟用文字模型。
   enhancedAddCandidate: 新增候選模型
-  tvdModelTitle: TVD 執行模型
-  tvdModelDesc: 選擇進入 TVD 增強階段（對照原始任務要求完成目標任務）時使用的文字模型來源。
+  tvdModelTitle: 嚴格達標執行模型
+  tvdModelDesc: 選擇進入嚴格達標增強階段（對照原始任務要求完成目標任務）時使用的文字模型來源。
   tvdModeOriginal: 沿用原環節模型
   tvdModeSpecific: 指定單一文字模型
   tvdModeTagged: 依獨立標籤模型清單選模（優先沿用上次完成候選，否則取第 1 項）
-  tvdSpecificModelLabel: TVD 指定模型
-  tvdTaggedIndependentHint: 此清單與上方「前置標籤供應商順序重試」獨立儲存：進入 TVD 時會優先沿用前置階段已完成候選，否則取本清單第 1 項；在無審查直出模式下，直出模型、前置重試與本清單會依順序合併去重。
+  tvdSpecificModelLabel: 嚴格達標指定模型
+  tvdTaggedIndependentHint: 此清單與上方「前置標籤供應商順序重試」獨立儲存：進入嚴格達標模式時會優先沿用前置階段已完成候選，否則取本清單第 1 項；在無審查直出模式下，直出模型、前置重試與本清單會依順序合併去重。
   tvdCopyFromTaggedRetry: 同步複製上方前置重試清單
-  issueEvaluatorRequired: TVD 測試驅動模式下開啟增強生成時，必須指定「目標完成度裁判（Evaluator）」模型。
+  issueEvaluatorRequired: 嚴格達標模式下開啟增強生成時，必須指定「目標完成度裁判」模型。
   issueClassifierRequired: 開啟成人或暴力自動觸發規則時，必須指定「內容分級分類器（Classifier）」模型。
   issueClassifierModelInvalid: 「內容分級分類器」必須選擇已啟用的專用判定模型。
   issueClassifierBackendInvalid: 「內容分級分類器」所在供應商必須是專用判定連線（Decision）。
@@ -221,12 +221,12 @@ modelRoles:
   issueDirectModelInvalid: 「直出生成模型」必須選擇已啟用的文字模型。
   issueTaggedRetryModelInvalid: 「前置標籤供應商順序重試」清單中包含未啟用或非文字模型，請更換或移除。
   issueTaggedRetryTagRequired: 「前置標籤供應商順序重試」中的模型所屬供應商必須宣告為「低審查」或「無審查」。
-  issueTvdModelInvalid: 「TVD 執行模型」必須選擇已啟用的文字模型。
-  issueTvdTagRequired: TVD 標籤清單中的模型所屬供應商必須宣告為「低審查」或「無審查」。
+  issueTvdModelInvalid: 「嚴格達標執行模型」必須選擇已啟用的文字模型。
+  issueTvdTagRequired: 嚴格達標標籤清單中的模型所屬供應商必須宣告為「低審查」或「無審查」。
   issueDuplicateCandidate: 同一候選模型清單中，相同的供應商與模型組合只能出現一次。
   issueTaggedRetryEmpty: 已開啟「前置標籤供應商順序重試」，請至少新增一個已標記低審查或無審查的啟用文字模型。
-  issueTvdTaggedEmpty: TVD 已設為「依獨立標籤模型清單順序嘗試」，請至少新增一個已標記低審查或無審查的啟用文字模型。
-  issueTvdSpecificRequired: TVD 已設為「指定單一文字模型」，請選擇一個已啟用的文字模型。
+  issueTvdTaggedEmpty: 嚴格達標模式已設為「依獨立標籤模型清單順序嘗試」，請至少新增一個已標記低審查或無審查的啟用文字模型。
+  issueTvdSpecificRequired: 嚴格達標模式已設為「指定單一文字模型」，請選擇一個已啟用的文字模型。
   decisionRoutingInvalid: 決策路由設定中包含已停用或非專用判定的模型參照，請重新選擇或切回自動備援。
   issueDecisionRoutingModelInvalid: 「{stage}」必須選擇已啟用的專用判定（Decision）模型，或切回自動備援。
   issueDecisionRoutingBackendInvalid: 「{stage}」所選模型必須歸屬於專用判定連線（Decision）。
@@ -237,16 +237,16 @@ modelRoles:
   decisionHardBoundBadge: 已就緒綁定
   decisionHardUnboundBadge: 未設定裁判
   decisionHardCurrentModel: 目前綁定：{model}
-  decisionHardDirectModeBypass: 目前為無審查直出模式，免執行成敗斷言模型；切回 TVD 模式時必選。
+  decisionHardDirectModeBypass: 目前為無審查直出模式，免執行達標核驗裁判；切回嚴格達標模式時必選。
   decisionHardClassifierUnset: 未設定——開啟成人／暴力自動分級前須於上方指定專用分類器模型
-  decisionHardEvaluatorUnset: 未設定——開啟 TVD 測試驅動模式前須於上方指定專用成敗裁判模型
+  decisionHardEvaluatorUnset: 未設定——開啟嚴格達標模式前須於上方指定專用達標核驗裁判模型
   decisionHardStage:
     classifier:
       title: 內容尺度分級（Classifier）
       desc: 獨立執行 S0–S4 / V0–V3 內容強度分級；分類缺失或失敗時嚴格阻斷旁路，絕不靜默放行。
     evaluator:
-      title: TVD 呼叫成敗斷言（Evaluator）
-      desc: 於 TVD 測試驅動工作區獨立核驗輸出是否達成任務目標；未設定時 TVD 模式不可開啟。
+      title: 達標核驗裁判
+      desc: 於嚴格達標模式下獨立核驗輸出是否達成任務目標；未設定時嚴格達標模式不可開啟。
   decisionOptionalTierTitle: 可選提速環節（未設定或離線時 100% 自動靜默備援）
   decisionOptionalTierDesc: 以輕量決策模型為高頻機械篩選提速省費；未設定、離線或未載入時自動靜默退回既有常規路徑，絕不打斷寫作。
   decisionRoutingStaleHint: 以下可選決策路由指向了已移除或停用的模型：
@@ -480,7 +480,7 @@ embeddingSettings:
     error: 異常
 openrouter:
   title: 雲端專用判定通道（OpenRouter）
-  description: 僅用於內容分級與 TVD 裁判，不進入正文寫作清單。
+  description: 僅用於內容分級與達標核驗裁判，不進入正文寫作清單。
   authCardTitle: OpenRouter OAuth (PKCE)
   status:
     disconnected: 未授權
@@ -550,7 +550,7 @@ localDecision:
   offlineUncensoredBadge: 本機離線 · 無雲端審查
   boundDefaultDecision: 預設決策路由
   boundClassifier: 內容尺度分級裁判
-  boundEvaluator: TVD 成敗斷言裁判
+  boundEvaluator: 達標核驗裁判
   downloadProgressLabel: 模型權重下載進度
   runtimeDownloadProgressLabel: llama-server 執行引擎下載進度
   cancelDownload: 取消下載
@@ -716,7 +716,7 @@ tavernCompat:
       on_refusal_escalation: 首發維持 Closure 原生直連，僅遇安全攔截拒答或目標未達標時隔離失敗稿並切入酒館相容重新生成。
       always_on: 每輪生成皆依 7 角色分工矩陣生效，同時提升文筆與構思協作。
     r18BlockedForAllAgesProject: 目前作品為純全年齡專案，此專案無法開啟 R18 軌酒館相容；僅 R18 作品或雙軌作品的解限番外可啟用。
-    fallbackSlotsExpanderTitle: 檢視直出／TVD 備援模型槽位
+    fallbackSlotsExpanderTitle: 檢視直出／嚴格達標備援模型槽位
     workbenchSummaryTitle: 酒館相容工作台
     activePresetSummary: 目前預設：{preset}
     noPresetSelected: 未選擇預設

@@ -63,7 +63,7 @@ Schluss damit, Schlüsselszenen reflexhaft in „Teehaus / Wohnzimmer / Konferen
 
 ### 2. Drei-Szenarien-Schwenk (scenario pivot · Den ersten mittelmäßigen Einfall verwerfen)
 
-Entwirf für jede heavy dramatize-Szene drei gegensätzliche Raumkonzepte nach drei Profimustern (blind vergleichbar oder kombinierbar über draw variants):
+Entwirf für jede stark dramatisierte Szene drei gegensätzliche Raumkonzepte nach drei Profimustern (blind vergleichbar oder kombinierbar über mehrere Varianten):
 - **Paradigma A · Inszenierungsrhythmus (Archetyp: Blumenboot)**:
   - Takt: `Omen-Stau → differenzierter Ausbruchshöhepunkt (szenische Überzeugungskraft vor kleinkarierter Detailklauberei) → doppeltes Echo (Aufruhr der Menge + stilles Eigenecho des Helden)`.
   - Signaturzug: Zwischen Höhepunkt und Echo ein **Doppel-Standbild aus Nah und Fern (Ruhe im Sturm)** einschalten — im Vordergrund toben Menge oder Wasser, im Zentrum setzt die Hauptfigur eine winzige, gebändigte Geste oder einen Blick.

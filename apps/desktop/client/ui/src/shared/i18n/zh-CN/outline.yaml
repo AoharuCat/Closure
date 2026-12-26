@@ -793,9 +793,9 @@ overviewSetup:
 
   # ── 总览页：立项定位与分卷规划盘 ──
   deckTitle: "立项定位与分卷规划"
-  deckSubtitle: "一站式设定全书发行尺度、主叙事视角与分卷预计章数，大纲与写章链实时同步。"
-  deckExpand: "展开立项盘"
-  deckCollapse: "收起立项盘"
+  deckSubtitle: "一站式设定全书发行尺度、主叙事视角与分卷预计章数，大纲与章节写作实时同步。"
+  deckExpand: "展开定位规划"
+  deckCollapse: "收起定位规划"
   deckSummaryChapters: "共 {phases} 卷 · 预计 {chapters} 章"
   deckSummaryNoPhases: "尚未划分分卷"
 
@@ -1367,7 +1367,7 @@ overviewSetup:
   cascadeSyncedBadge: "已对齐"
   cascadePendingBadge: "推荐同步"
   cascadeNoneRecommended: "当前题材无强制系统表"
-  cascadeItemStyleSuite: "五环节文风与章名预设"
+  cascadeItemStyleSuite: "分阶段文风与章名预设"
   cascadeItemGuardrails: "防写崩世界护栏"
   cascadeItemPlotRuler: "25 套题材节奏标尺"
   cascadeItemCardSchema: "设定卡 Schema 包"
@@ -1394,9 +1394,9 @@ overviewSetup:
     triggerAdjustBtn: 封面工坊调整
     triggerOpenBtn: 去封面工坊
     milestoneB: 首发定版封面
-    milestoneA: 立项概念封面
+    milestoneA: 故事概念封面
     messageMilestoneB: 已具备 3 章以上正文，建议前往封面工坊制作 832×1216 首发定版封面并核验缩略图排版安全区
-    messageMilestoneA: 立项信息已就绪，建议前往封面工坊制作立项概念封面并锁定全书画风包
+    messageMilestoneA: 作品信息已就绪，建议前往封面工坊制作故事概念封面并锁定全书画风包
     specOpusFree: 832×1216 标准竖版 · 常规尺寸免费额度
     specPortrait: 832×1216 竖版封面
     bannerAriaLabel: 书封视觉导演建议

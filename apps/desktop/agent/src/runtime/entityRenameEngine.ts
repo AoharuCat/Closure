@@ -24,7 +24,12 @@ import {
   type CardSchemaSpec,
   type RenamableEntityKindDto,
 } from '@closure/shared-contracts';
-import { CANON_SHARD_FILES, isShardedProjectYamlText } from '../tool/readShardedProjectYaml';
+import {
+  EntityRenameError,
+  hasAdultAssetCardInProjectStorage,
+  hasAdultAssetCardInYaml,
+  loadEntityRenameYamlContext,
+} from './entityRenameShardContext';
 import { stripStructuredRestrictedBlocks } from '../writing-rules/dualTrackCanonIsolation';
 import { isShowcaseSandboxPath } from './drawVariants';
 import {
@@ -40,7 +45,12 @@ import {
 } from './entityRenameHelpers';
 import { isAuthorizedExecutionMode, type SessionPermissionMode } from './toolPolicy';
 
-export { createFsEntityRenameStorage, replaceProtectedEntityOccurrences, type EntityRenameStorage };
+export {
+  EntityRenameError,
+  createFsEntityRenameStorage,
+  replaceProtectedEntityOccurrences,
+  type EntityRenameStorage,
+};
 
 export const RENAMABLE_ENTITY_KINDS = [...assetCardTypeSchema.options, 'codex'] as const;
 export type RenamableEntityKind = (typeof RENAMABLE_ENTITY_KINDS)[number];
@@ -162,28 +172,6 @@ export interface UndoEntityRenameResult {
     readonly actualHash: string | null;
   }>;
   readonly failedFiles: ReadonlyArray<{ readonly filePath: string; readonly error: string }>;
-}
-export class EntityRenameError extends Error {
-  readonly code:
-    | 'showcase-sandbox-readonly'
-    | 'permission-denied'
-    | 'entity-not-found'
-    | 'rating-track-blocked'
-    | 'preview-blockers'
-    | 'baseline-drift'
-    | 'cas-hash-mismatch'
-    | 'transaction-rolled-back';
-  readonly rollbackFailed?: readonly string[];
-  constructor(
-    code: EntityRenameError['code'],
-    message: string,
-    rollbackFailed?: readonly string[],
-  ) {
-    super(message);
-    this.name = 'EntityRenameError';
-    this.code = code;
-    if (rollbackFailed && rollbackFailed.length > 0) this.rollbackFailed = [...rollbackFailed];
-  }
 }
 
 const TARGET_CARD_SKIP_KEYS = new Set([
@@ -487,24 +475,6 @@ function referencesAdultScope(
   return false;
 }
 
-function hasAdultAssetCardInYaml(
-  rawYaml: string | undefined,
-  entityId: string,
-  cardSchema?: CardSchemaSpec | null,
-): boolean {
-  if (!rawYaml) return false;
-  try {
-    const parsed = asRecord(yaml.parse(rawYaml.replace(/^\uFEFF/, '')));
-    const cards = Array.isArray(parsed?.asset_cards) ? parsed.asset_cards : [];
-    return cards.some((raw) => {
-      const rec = asRecord(raw);
-      return Boolean(rec && rec.id === entityId && isAdultOnlyAssetCard(rec, cardSchema));
-    });
-  } catch {
-    return false;
-  }
-}
-
 function pushManualReview(
   output: EntityRenameManualReview[],
   source: string,
@@ -576,13 +546,24 @@ export async function previewEntityRename(
   const hasBom = rawYaml.startsWith('\uFEFF');
   const yamlBody = hasBom ? rawYaml.slice(1) : rawYaml;
   const yamlDoc = yaml.parseDocument(yamlBody);
-  const parsedDoc = asRecord(yamlDoc.toJS());
-  if (!parsedDoc) {
+  if (yamlDoc.errors.length > 0) {
     throw new EntityRenameError(
-      'entity-not-found',
+      'invalid-project-yaml',
+      `entity-rename: malformed project.yaml: ${yamlDoc.errors[0]?.message ?? 'parse error'}`,
+    );
+  }
+  const parsedRoot = asRecord(yamlDoc.toJS());
+  if (!parsedRoot) {
+    throw new EntityRenameError(
+      'invalid-project-yaml',
       'entity-rename: project.yaml parsed as non-object',
     );
   }
+  const { parsedDoc, setInSection, collectShardFileChanges } = await loadEntityRenameYamlContext(
+    storage,
+    yamlDoc,
+    parsedRoot,
+  );
 
   const assetCards = Array.isArray(parsedDoc.asset_cards)
     ? parsedDoc.asset_cards.map(asRecord).filter((c): c is Record<string, unknown> => Boolean(c))
@@ -781,7 +762,7 @@ export async function previewEntityRename(
     if (!allowAdult && ADULT_LINE_MARKER_RE.test(val)) return;
     const res = replaceProseRespectingTrack(val, oldName, newName, protectedTerms, allowAdult);
     if (res.count > 0) {
-      yamlDoc.setIn([...yamlPath, field], res.text);
+      setInSection([...yamlPath, field], res.text);
       countsMap[bucket] = (countsMap[bucket] ?? 0) + res.count;
     }
   };
@@ -795,7 +776,7 @@ export async function previewEntityRename(
       if (!allowAdult && ADULT_LINE_MARKER_RE.test(val)) return;
       const res = replaceProseRespectingTrack(val, oldName, newName, protectedTerms, allowAdult);
       if (res.count > 0) {
-        yamlDoc.setIn(yamlPath, res.text);
+        setInSection(yamlPath, res.text);
         countsMap['asset_card_self_narrative'] =
           (countsMap['asset_card_self_narrative'] ?? 0) + res.count;
       }
@@ -823,7 +804,7 @@ export async function previewEntityRename(
       if (!allowAdult && isAdultOnlyAssetCard(card, input.cardSchema)) continue;
       if (card.id === targetCard.id) {
         if (card.name !== newName && newName) {
-          yamlDoc.setIn(['asset_cards', idx, 'name'], newName);
+          setInSection(['asset_cards', idx, 'name'], newName);
           countsMap['asset_card_master'] += 1;
         }
         replaceTargetCardNarrative(['asset_cards', idx], card);
@@ -867,7 +848,7 @@ export async function previewEntityRename(
       if (!allowAdult && ADULT_LINE_MARKER_RE.test(val)) return;
       const res = replaceProseRespectingTrack(val, oldName, newName, protectedTerms, allowAdult);
       if (res.count > 0) {
-        yamlDoc.setIn(yamlPath, res.text);
+        setInSection(yamlPath, res.text);
         countsMap['outline_and_episodes'] += res.count;
         touchedOutline = true;
       }
@@ -983,7 +964,7 @@ export async function previewEntityRename(
               nodeId: String(node.id ?? targetCard.id),
             });
           } else if (newName && node.label !== newName) {
-            yamlDoc.setIn(['relationship_graph', 'nodes', i, 'label'], newName);
+            setInSection(['relationship_graph', 'nodes', i, 'label'], newName);
             countsMap['relationship_graph'] += 1;
           }
         }
@@ -1066,6 +1047,7 @@ export async function previewEntityRename(
         yamlDoc.setIn(['field_metadata', fieldKey, 'stale'], false);
       }
     }
+    fileChanges.push(...collectShardFileChanges());
     const nextYaml = (hasBom ? '\uFEFF' : '') + yamlDoc.toString();
     fileChanges.push({
       filePath: 'project.yaml',
@@ -1175,7 +1157,7 @@ export async function executeEntityRename(
     : `snap_${randomUUID().slice(0, 12)}`;
   const commitTimeIso = new Date().toISOString();
   const committedChanges: EntityRenameFileChange[] = preview.fileChanges.map((change) => {
-    if (change.targetKind !== 'project_yaml') return change;
+    if (change.targetKind !== 'project_yaml' || change.filePath !== 'project.yaml') return change;
     const hasBom = change.afterContent.startsWith('\uFEFF');
     const doc = yaml.parseDocument(hasBom ? change.afterContent.slice(1) : change.afterContent);
     const beforeParsed = asRecord(yaml.parse(change.beforeContent.replace(/^\uFEFF/, '')));
@@ -1292,21 +1274,19 @@ export async function undoEntityRename(
       'entity-rename: rating-track-blocked (undo blocked on non-adult rating track)';
     if (input.patch.requiresAdultTrack === true)
       throw new EntityRenameError('rating-track-blocked', blockedMsg);
-    const rootYaml = await storage.readText('project.yaml');
-    const cardsShardYaml = isShardedProjectYamlText(rootYaml)
-      ? await storage.readText(CANON_SHARD_FILES.cards)
-      : undefined;
-    if (
-      hasAdultAssetCardInYaml(rootYaml, input.patch.entityId, input.cardSchema) ||
-      hasAdultAssetCardInYaml(cardsShardYaml, input.patch.entityId, input.cardSchema)
-    ) {
+    if (await hasAdultAssetCardInProjectStorage(storage, input.patch.entityId, input.cardSchema)) {
       throw new EntityRenameError('rating-track-blocked', blockedMsg);
     }
     for (const change of input.patch.fileChanges) {
       if (change.targetKind === 'project_yaml') {
+        const allowEmpty = change.filePath !== 'project.yaml';
         if (
-          hasAdultAssetCardInYaml(change.beforeContent, input.patch.entityId, input.cardSchema) ||
-          hasAdultAssetCardInYaml(change.afterContent, input.patch.entityId, input.cardSchema)
+          hasAdultAssetCardInYaml(change.beforeContent, input.patch.entityId, input.cardSchema, {
+            allowEmpty,
+          }) ||
+          hasAdultAssetCardInYaml(change.afterContent, input.patch.entityId, input.cardSchema, {
+            allowEmpty,
+          })
         ) {
           throw new EntityRenameError('rating-track-blocked', blockedMsg);
         }

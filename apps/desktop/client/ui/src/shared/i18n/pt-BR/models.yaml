@@ -80,7 +80,7 @@ modelRoles:
   enhancedRoleClassifier: Classificador de classificação
   enhancedRoleEvaluator: Avaliador de conclusão
   enhancedRoleTaggedRetry: Lista ordenada com tag
-  enhancedRoleTvdModel: Modelo de execução TVD
+  enhancedRoleTvdModel: Modelo de verificação estrita
   enhancedRoleSeparator: ", "
   enhancedTitle: Geração avançada e classificação de conteúdo
   enhancedDescription: Ativação manual forçada e gatilhos automáticos S/V vêm desligados; gatilho direto R18, marcação pós-geração e fallback por recusa vêm ligados (ativando-se quando houver modelos direto ou avaliador válidos). Alterações salvas valem apenas para novas tarefas.
@@ -88,20 +88,20 @@ modelRoles:
   enhancedScopeNote: Os eixos de intensidade seguem a escala própria {rubric} do Closure (adulto S0–S4 e violência V0–V3 independentes, não equivalentes a G / PG-13 / R18 nem faixas etárias oficiais). Falhas na classificação nunca contornam checagens, e a avaliação de meta retorna apenas veredito binário.
   enhancedReadinessMissingHeading: "Configuração pendente e atalhos:"
   enhancedReadinessMissingDirect: Nenhum modelo de texto direto ou marcado sem censura configurado
-  enhancedReadinessMissingEvaluator: O modo TVD requer um Avaliador de Conclusão de Meta dedicado
+  enhancedReadinessMissingEvaluator: O modo Verificação Estrita requer um Verificador de Meta dedicado
   enhancedReadinessMissingClassifier: O gatilho automático S/V está ligado, mas nenhum Classificador foi atribuído
   enhancedReadinessJumpApi: Abrir Configurações › Modelos (APIs em nuvem e contas)
   enhancedReadinessJumpLocal: Abrir Configurações › Modelos (Motor Local)
   enhancedLeaveDiscardTitle: Descartar alterações não salvas de Geração Avançada?
   enhancedLeaveDiscardBody: Suas regras de Geração Avançada têm alterações não salvas que serão perdidas ao sair.
   enhancedLeaveDiscardAction: Descartar e sair
-  tvdExpanderDirectTitle: Modelo TVD e candidatos diretos extras (opcional no modo Direto)
-  tvdExpanderDirectDesc: Você está no modo Direto sem censura — o modelo direto acima geralmente basta. Expanda para adicionar fallbacks extras ou pré-configurar TVD.
-  openrouterBindJudgesLabel: Vincular também como Classificador de Conteúdo e Avaliador TVD (vínculo triplo)
-  openrouterBindJudgesDesc: Quando marcado, a sincronização também vincula o modelo como Decisão Padrão, Classificador e Avaliador TVD.
+  tvdExpanderDirectTitle: Modelo de verificação estrita e candidatos diretos extras (opcional no modo Direto)
+  tvdExpanderDirectDesc: Você está no modo Direto sem censura — o modelo direto acima geralmente basta. Expanda para adicionar fallbacks extras ou pré-configurar a Verificação Estrita.
+  openrouterBindJudgesLabel: Vincular também como Classificador de Conteúdo e Verificador de Meta (vínculo triplo)
+  openrouterBindJudgesDesc: Quando marcado, a sincronização também vincula o modelo como Decisão Padrão, Classificador e Verificador de Meta.
   openrouterSyncWithJudgesSuccess: "{count} modelo(s) Decision OpenRouter sincronizado(s) e vinculado(s) como Decisão Padrão, Classificador e Avaliador."
   openrouterChannelDistinctionTitle: "Escopo do canal: Canal Decision dedicado vs. Provedor de texto padrão"
-  openrouterChannelDistinctionDesc: O OAuth em um clique cria um canal Decision dedicado exclusivamente ao Classificador, Avaliador TVD e triagem opcional — ele não aparece nos seletores de prosa. Para geração direta sem censura, adicione um provedor de texto acima como Sem censura ou Baixa moderação.
+  openrouterChannelDistinctionDesc: O OAuth em um clique cria um canal Decision dedicado exclusivamente ao Classificador, Verificador de Meta e triagem opcional — ele não aparece nos seletores de prosa. Para geração direta sem censura, adicione um provedor de texto acima como Sem censura ou Baixa moderação.
   r18ReadinessBannerTitle: Modelo direto / avaliador avançado não está pronto
   r18ReadinessMissingDesc: O modo nativo R18 está ativo, mas não há modelo direto sem censura ou juiz Decision pronto; modelos comuns podem recusar cenas explícitas.
   r18ReadinessJumpAction: Configurar Geração Avançada
@@ -120,24 +120,24 @@ modelRoles:
   enhancedTrackAllAgesTitle: Livre / Texto principal
   enhancedTrackR18Title: R18 / Extras desbloqueados
   enhancedTrackAllAgesDesc: Aplica-se a obras livres e capítulos principais de obras de faixa dupla. Padrão em «Saída direta sem censura», atua apenas em recusas de segurança e nunca aciona a rota direta R18.
-  enhancedTrackR18Desc: Aplica-se a obras R18 e extras desbloqueados de obras de faixa dupla. Padrão em «Compatibilidade com presets Tavern» com acionamento direto R18 e classificação automática; alterne entre Saída direta, Presets Tavern e TVD sem afetar o texto principal.
+  enhancedTrackR18Desc: Aplica-se a obras R18 e extras desbloqueados de obras de faixa dupla. Padrão em «Compatibilidade com presets Tavern» com acionamento direto R18 e classificação automática; alterne entre Saída direta, Presets Tavern e Verificação Estrita sem afetar o texto principal.
   enhancedTrackCurrentProjectBadge: Obra atual
   enhancedTrackCurrentMainlineBadge: Atual · Principal
   enhancedTrackCurrentExtraBadge: Atual · Extras
-  enhancedTrackBadgeTvd: TVD
+  enhancedTrackBadgeTvd: Estrito
   enhancedTrackBadgeDirect: Direto
   enhancedTrackBadgeTavern: Tavern
   enhancedSharedModelsHeading: Slots de modelo compartilhados
-  enhancedSharedModelsDesc: As trilhas livre e R18 compartilham as atribuições de modelos abaixo (classificador, avaliador, modelo direto e candidatos TVD), sem precisar configurar duas vezes.
+  enhancedSharedModelsDesc: As trilhas livre e R18 compartilham as atribuições de modelos abaixo (classificador, verificador, modelo direto e candidatos de verificação estrita), sem precisar configurar duas vezes.
   enhancedExecutionHeading: Modo de execução interno
   executionModeTitle: Modo de execução ao acionar
-  executionModeDesc: "Escolha como execuções acionadas funcionam: alternar direto para um modelo sem censura ou de baixa moderação, validar tentativas contra metas via avaliador independente (TVD) ou rodar suas próprias predefinições e plugins Tavern em sandbox isolado."
+  executionModeDesc: "Escolha como execuções acionadas funcionam: alternar direto para um modelo sem censura ou de baixa moderação, validar tentativas contra metas via verificador independente (Verificação Estrita) ou rodar suas próprias predefinições e plugins Tavern em sandbox isolado."
   executionModeTaggedDirectTitle: Geração direta sem censura / baixa moderação (sem avaliador)
   executionModeTaggedDirectBadge: Sem avaliador
   executionModeTaggedDirectDesc: Alterna direto para seu modelo sem censura ao encontrar tag R18 ou limiar, sem executar juiz de conclusão.
-  executionModeTvdTitle: Modo TVD orientado a testes (avaliador obrigatório)
+  executionModeTvdTitle: Modo de verificação estrita (verificador obrigatório)
   executionModeTvdBadge: Avaliador obrigatório
-  executionModeTvdDesc: Pula tentativas cegas e entra na área de asserções TVD, exigindo um avaliador Decision dedicado para verificar a meta.
+  executionModeTvdDesc: Pula tentativas cegas e entra na Verificação Estrita, exigindo um verificador Decision dedicado para confirmar a meta.
   executionModeTavernTitle: Compatibilidade com predefinições e plugins Tavern
   executionModeTavernBadge: Importado pelo usuário
   executionModeTavernDesc: Importe predefinições e scripts do SillyTavern em sandbox isolado, sem nenhum ativo embutido.
@@ -172,7 +172,7 @@ modelRoles:
   postGenerationTaggingTitle: Classificar e armazenar tags automaticamente após gerar
   postGenerationTaggingDesc: Classifica e guarda a classificação do manuscrito salvo para evitar reavaliações repetidas.
   enhancedManualTitle: Sempre ativar geração avançada
-  enhancedManualDesc: Envia tarefas compatíveis pelo modo avançado selecionado (TVD exige avaliador; modo Direto dispensa).
+  enhancedManualDesc: Envia tarefas compatíveis pelo modo avançado selecionado (Verificação Estrita exige verificador; modo Direto dispensa).
   sexAutoTitle: Disparo automático por intensidade adulta
   sexAutoDesc: Arma a geração avançada quando a intensidade adulta observada atinge este limiar (independente da violência; requer classificador).
   sexAutoThresholdLabel: Limiar de intensidade adulta
@@ -193,25 +193,25 @@ modelRoles:
   judgeRequiredBadge: Obrigatório
   judgeOptionalDirectBadge: Opcional no modo direto
   judgeUnassigned: Não atribuído
-  evaluatorTitle: Avaliador de conclusão de meta (Evaluator)
-  evaluatorDesc: Verifica de forma independente se a saída cumpre os requisitos originais (veredito binário); obrigatório quando o modo TVD estiver armado.
-  evaluatorDescDirect: Opcional enquanto o modo Direto sem censura estiver ativo; obrigatório se alternar para o modo TVD.
+  evaluatorTitle: Verificador de conclusão de meta
+  evaluatorDesc: Verifica de forma independente se a saída cumpre os requisitos originais (veredito binário); obrigatório quando Verificação Estrita estiver armada.
+  evaluatorDescDirect: Opcional enquanto o modo Direto sem censura estiver ativo; obrigatório se alternar para Verificação Estrita.
   classifierTitle: Classificador de conteúdo (Classifier)
   classifierDesc: Avalia intensidade S/V sob closure-content-v1; obrigatório quando qualquer regra automática S/V estiver ativa.
-  enhancedRoutingHeading: Retentativa marcada e roteamento TVD
+  enhancedRoutingHeading: Retentativa marcada e verificação estrita
   taggedRetryTitle: Retentativa ordenada em provedores marcados
   taggedRetryDesc: Lista ordenada de modelos de texto ativados de provedores marcados como Baixa moderação ou Sem censura.
   noTaggedModelsHint: Nenhum modelo de texto marcado disponível — marque um provedor como Baixa moderação ou Sem censura em Configurações › Modelos primeiro.
   enhancedAddCandidate: Adicionar candidato
-  tvdModelTitle: Modelo de execução TVD
-  tvdModelDesc: Selecione qual modelo de texto executa a etapa TVD para cumprir os requisitos originais da tarefa.
+  tvdModelTitle: Modelo de verificação estrita
+  tvdModelDesc: Selecione qual modelo de texto executa a etapa de Verificação Estrita para cumprir os requisitos originais da tarefa.
   tvdModeOriginal: Manter modelo original da etapa
   tvdModeSpecific: Modelo de texto específico
   tvdModeTagged: Selecionar de lista independente marcada (reaproveita último completo, senão o 1º)
-  tvdSpecificModelLabel: Modelo TVD
-  tvdTaggedIndependentHint: "Salvo separadamente da retentativa marcada acima: o TVD reutiliza o último candidato completo ou pega o 1º aqui; no modo Direto, o modelo Direto, retentativa e esta lista são mesclados em ordem sem duplicatas."
+  tvdSpecificModelLabel: Modelo estrito
+  tvdTaggedIndependentHint: "Salvo separadamente da retentativa marcada acima: Verificação Estrita reutiliza o último candidato completo ou pega o 1º aqui; no modo Direto, o modelo Direto, retentativa e esta lista são mesclados em ordem sem duplicatas."
   tvdCopyFromTaggedRetry: Copiar da lista de retentativa
-  issueEvaluatorRequired: Um modelo Decision Avaliador é obrigatório enquanto a geração avançada TVD estiver armada.
+  issueEvaluatorRequired: Um modelo Decision Verificador é obrigatório enquanto Verificação Estrita estiver armada.
   issueClassifierRequired: Um modelo Decision Classificador é obrigatório enquanto regras automáticas S/V estiverem ativas.
   issueClassifierModelInvalid: O Classificador deve referenciar um modelo Decision ativado.
   issueClassifierBackendInvalid: O Classificador deve pertencer a uma conexão Decision dedicada.
@@ -221,12 +221,12 @@ modelRoles:
   issueDirectModelInvalid: O modelo de geração direta deve referenciar um modelo de texto ativado.
   issueTaggedRetryModelInvalid: As entradas da retentativa marcada devem ser modelos de texto ativados.
   issueTaggedRetryTagRequired: Os provedores da retentativa marcada devem ser declarados como Baixa moderação ou Sem censura.
-  issueTvdModelInvalid: A seleção do modelo TVD deve referenciar modelos de texto ativados.
-  issueTvdTagRequired: Os provedores da lista marcada TVD devem ser declarados como Baixa moderação ou Sem censura.
+  issueTvdModelInvalid: A seleção do modelo de Verificação Estrita deve referenciar modelos de texto ativados.
+  issueTvdTagRequired: Os provedores da lista marcada de Verificação Estrita devem ser declarados como Baixa moderação ou Sem censura.
   issueDuplicateCandidate: Cada par provedor/modelo só pode aparecer uma vez em uma lista ordenada de candidatos.
   issueTaggedRetryEmpty: Adicione ao menos um modelo ativado de um provedor Baixa moderação ou Sem censura para retentativa.
-  issueTvdTaggedEmpty: Adicione ao menos um modelo ativado de um provedor Baixa moderação ou Sem censura para a lista TVD.
-  issueTvdSpecificRequired: Selecione um modelo de texto ativado para o modo de modelo específico TVD.
+  issueTvdTaggedEmpty: Adicione ao menos um modelo ativado de um provedor Baixa moderação ou Sem censura para a lista de Verificação Estrita.
+  issueTvdSpecificRequired: Selecione um modelo de texto ativado para o modo de modelo específico de Verificação Estrita.
   decisionRoutingInvalid: O roteamento Decision referencia um modelo desativado ou não-Decision — escolha um modelo Decision ativado ou volte ao fallback automático.
   issueDecisionRoutingModelInvalid: '"{stage}" deve referenciar um modelo Decision ativado ou usar fallback automático.'
   issueDecisionRoutingBackendInvalid: '"{stage}" deve pertencer a uma conexão Decision dedicada.'
@@ -237,16 +237,16 @@ modelRoles:
   decisionHardBoundBadge: Vinculado e pronto
   decisionHardUnboundBadge: Não configurado
   decisionHardCurrentModel: "Vinculado a: {model}"
-  decisionHardDirectModeBypass: Modo Direto sem censura ativo — avaliador dispensado salvo mudança para modo TVD.
+  decisionHardDirectModeBypass: Modo Direto sem censura ativo — verificador dispensado salvo mudança para Verificação Estrita.
   decisionHardClassifierUnset: Não configurado — atribua um Classificador dedicado acima antes de ativar nota automática S/V
-  decisionHardEvaluatorUnset: Não configurado — atribua um Avaliador dedicado acima antes de ativar o modo TVD
+  decisionHardEvaluatorUnset: Não configurado — atribua um Verificador dedicado acima antes de ativar Verificação Estrita
   decisionHardStage:
     classifier:
       title: Classificador de Nota de Conteúdo (Classifier)
       desc: Avalia de forma independente intensidade S0–S4 / V0–V3; ausência ou falha nunca contorna verificações.
     evaluator:
-      title: Avaliador de Asserções TVD (Evaluator)
-      desc: Verifica se a saída atende às asserções da tarefa TVD; o modo TVD não arma sem ele.
+      title: Verificador de metas
+      desc: Verifica se a saída atende às metas da tarefa; Verificação Estrita não arma sem ele.
   decisionOptionalTierTitle: Etapas opcionais de aceleração (100% fallback silencioso se ausente/offline)
   decisionOptionalTierDesc: Acelera pré-filtragens mecânicas com um modelo Decision leve; se não configurado, não carregado ou offline, o Closure volta ao fluxo padrão sem interromper a escrita.
   decisionRoutingStaleHint: "Uma ou mais rotas Decision opcionais apontam para um modelo removido ou desativado:"
@@ -480,7 +480,7 @@ embeddingSettings:
     error: Erro
 openrouter:
   title: Canal de decisão em nuvem (OpenRouter)
-  description: Usado apenas para classificação de conteúdo e juiz TVD; nunca entra nas listas de escrita.
+  description: Usado apenas para classificação de conteúdo e verificação de metas; nunca entra nas listas de escrita.
   authCardTitle: OpenRouter OAuth (PKCE)
   status:
     disconnected: Desconectado
@@ -550,7 +550,7 @@ localDecision:
   offlineUncensoredBadge: Local offline · Zero moderação em nuvem
   boundDefaultDecision: Rota padrão de Decisão
   boundClassifier: Classificador de faixa de conteúdo
-  boundEvaluator: Avaliador de metas TVD
+  boundEvaluator: Verificador de metas
   downloadProgressLabel: Progresso do download dos pesos
   runtimeDownloadProgressLabel: Progresso do download do motor llama-server
   cancelDownload: Cancelar download
@@ -716,7 +716,7 @@ tavernCompat:
       on_refusal_escalation: Mantém a rota nativa do Closure por padrão; isola rascunhos recusados e escala para Tavern somente em recusas de segurança ou metas não cumpridas.
       always_on: Aplica a matriz de 7 papéis a cada turno para aprimorar prosa e concepção.
     r18BlockedForAllAgesProject: O projeto atual é exclusivamente livre e não pode ativar a compatibilidade Tavern na faixa R18; somente obras R18 ou extras desbloqueados de obras de faixa dupla podem habilitá-la.
-    fallbackSlotsExpanderTitle: Ver slots de fallback Direto / TVD
+    fallbackSlotsExpanderTitle: Ver slots de fallback Direto / Verificação Estrita
     workbenchSummaryTitle: Bancada de compatibilidade Tavern
     activePresetSummary: "Predefinição ativa: {preset}"
     noPresetSelected: Nenhuma predefinição selecionada

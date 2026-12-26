@@ -612,7 +612,7 @@ overview:
   snapshotSuccess: "Instantánea guardada"
   snapshotFailed: "Error al guardar: {reason}"
   healthOk: "Proyecto en buen estado"
-  healthNoRepo: "Sin historial; inicializa la línea temporal"
+  healthNoRepo: "Aún sin copia de versiones — activa el historial"
   healthUnsaved: "{count} cambios sin confirmar"
   healthError: "Error en comprobación"
   setCover: "Elegir portada"

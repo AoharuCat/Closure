@@ -730,12 +730,11 @@ writingRulesStudio:
     pickerConfirm: "この箇所を使用"
   fiveStage:
     sectionTitle: "5 段階ミックス＆マッチ文体集"
-    sectionDesc: "{count} 種類のジャンル別スタイルセットを一括適用したり、段階ごとに自由に組み合わせたりできます。特定作家の筆致を深く再現したい場合は、上の「作品分析で文体を学ぶ」から参考小説を取り込んで原文サンプルを抽出するのがおすすめです。"
+    sectionDesc: "{count} 種類のジャンル別スタイルセットを一括適用したり、段階ごとに自由に組み合わせたりできます。特定作家の筆致を深く再現したい場合は、「AI に文体設定を相談」または「作品分析で文体を学ぶ」から参考小説を取り込んで原文サンプルを抽出できます。"
     suiteBarTitle: "ジャンル別スタイルセット（{count} 種 · ワンクリック適用）"
     applyFullSuite: "セット適用"
     activeSuiteBadge: "現在適用中"
     mixedSuiteBadge: "自由ミックス中"
-    unestablishedBadge: "未設定"
     unestablishedTitle: "作品の文体がまだ決まっていません"
     unestablishedDesc: "第 1 章を書く前に、「作品分析で文体を学ぶ」から参考小説を取り込んで原文サンプルを抽出するか、下のジャンル別スタイルセットを選ぶか、AI にアウトラインから文体を提案してもらいましょう。"
     unestablishedWakeAiBtn: "AI に文体設定を相談"

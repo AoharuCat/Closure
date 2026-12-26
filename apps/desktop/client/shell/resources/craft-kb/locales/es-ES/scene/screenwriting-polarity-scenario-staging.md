@@ -63,7 +63,7 @@ Deja de encerrar tus escenas capitales en «una tetería / el salón / una sala 
 
 ### 2. Pivote de Tres Escenarios (scenario pivot · Prohibido Conformarse con el Primer Decorado Mediocre)
 
-En escenas heavy dramatize, diseña tres encarnaciones espaciales según tres paradigmas profesionales (combinables con selección ciega en draw variants):
+En escenas de alto peso dramático, diseña tres encarnaciones espaciales según tres paradigmas profesionales (combinables mediante selección ciega entre varias variantes):
 - **Paradigma A · Ritmo de Actuación (Arquetipo: Barco de Flores)**:
   - Compases: `Acumulación de presagio → clímax disruptivo diferenciado (convicción escénica por encima del detallismo pedante) → eco doble (estallido coral del público + eco íntimo y quieto del protagonista)`.
   - Movimiento firma: Inserta entre clímax y eco un **fotograma congelado dual próximo-lejano (quietud dentro del movimiento)**: primer plano bullente de gentío u oleaje, centro inmóvil en un microgesto o mirada contenida.

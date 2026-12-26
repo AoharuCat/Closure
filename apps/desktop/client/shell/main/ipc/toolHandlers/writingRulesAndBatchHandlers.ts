@@ -114,6 +114,12 @@ import {
   stripRestrictedTextBlocks,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
+import {
+  applyTitleRuleMutualExclusion,
+  mergeChapterTitlePolicyPatch,
+  normalizeChapterTitlePolicyAliases,
+  normalizeVolumeTitleRuleAliases,
+} from './writingRulesTitlePolicyMerge';
 
 export type ProjectContentMode = 'all_ages' | 'r18';
 export { confirmProjectWritingStyleSync };
@@ -463,29 +469,12 @@ export async function saveProjectWritingRules(
     if (
       isPlainObject(input) &&
       isPlainObject(input.chapterTitlePolicy) &&
-      Object.prototype.hasOwnProperty.call(input.chapterTitlePolicy, 'volumeOverrides') &&
-      isPlainObject(rawMerged) &&
-      isPlainObject(rawMerged.chapterTitlePolicy)
+      isPlainObject(rawMerged)
     ) {
-      const incomingVolOverrides = input.chapterTitlePolicy.volumeOverrides;
-      if (incomingVolOverrides === null) {
-        rawMerged.chapterTitlePolicy = { ...rawMerged.chapterTitlePolicy, volumeOverrides: {} };
-      } else if (isPlainObject(incomingVolOverrides)) {
-        const currentVolOverrides = isPlainObject(currentRules.chapterTitlePolicy?.volumeOverrides)
-          ? (currentRules.chapterTitlePolicy.volumeOverrides as Record<string, unknown>)
-          : {};
-        const nextVolOverrides: Record<string, unknown> = {};
-        for (const [phaseKey, val] of Object.entries(incomingVolOverrides)) {
-          if (val === null || val === undefined) continue;
-          const prevEntry = currentVolOverrides[phaseKey];
-          nextVolOverrides[phaseKey] =
-            isPlainObject(prevEntry) && isPlainObject(val) ? deepMergePlain(prevEntry, val) : val;
-        }
-        rawMerged.chapterTitlePolicy = {
-          ...rawMerged.chapterTitlePolicy,
-          volumeOverrides: nextVolOverrides,
-        };
-      }
+      rawMerged.chapterTitlePolicy = mergeChapterTitlePolicyPatch(
+        currentRules.chapterTitlePolicy as unknown as Record<string, unknown>,
+        input.chapterTitlePolicy,
+      );
     }
     if (
       isPlainObject(input) &&
@@ -959,33 +948,31 @@ function applyNaturalLanguageInstructionToRules(
     const antiCloneMode = /统一|固定排式|格式一致/.test(text)
       ? 'fixed_pattern_vary_core'
       : 'diverse_hooks';
-    const rule: VolumeChapterTitleRule = {
+    const rule: Record<string, unknown> = {
       enabled: true,
+      presetCardId: undefined,
       customRulePrompt: text.slice(0, 500),
       exampleTitles: samples,
       antiCloneMode,
     };
     if (phaseIdMatch?.[1]) {
       const pid = phaseIdMatch[1];
-      next.chapterTitlePolicy.volumeOverrides[pid] = {
-        ...next.chapterTitlePolicy.volumeOverrides[pid],
-        ...rule,
-        phaseId: pid,
-      };
+      next.chapterTitlePolicy.volumeOverrides[pid] = applyTitleRuleMutualExclusion(
+        { ...rule, phaseId: pid },
+        next.chapterTitlePolicy.volumeOverrides[pid] as unknown as Record<string, unknown>,
+      ) as unknown as VolumeChapterTitleRule;
     } else if (volMatch?.[1]) {
       const ord = parseVolumeOrdinalToken(volMatch[1]);
       const key = ord ? `vol-${ord}` : `vol-${volMatch[1]}`;
-      next.chapterTitlePolicy.volumeOverrides[key] = {
-        ...next.chapterTitlePolicy.volumeOverrides[key],
-        ...rule,
-        phaseId: key,
-        volumeLabelSnapshot: `第${volMatch[1]}卷`,
-      };
+      next.chapterTitlePolicy.volumeOverrides[key] = applyTitleRuleMutualExclusion(
+        { ...rule, phaseId: key, volumeLabelSnapshot: `第${volMatch[1]}卷` },
+        next.chapterTitlePolicy.volumeOverrides[key] as unknown as Record<string, unknown>,
+      ) as unknown as VolumeChapterTitleRule;
     } else {
-      next.chapterTitlePolicy.defaultRule = {
-        ...next.chapterTitlePolicy.defaultRule,
-        ...rule,
-      };
+      next.chapterTitlePolicy.defaultRule = applyTitleRuleMutualExclusion(
+        rule,
+        next.chapterTitlePolicy.defaultRule as unknown as Record<string, unknown>,
+      ) as unknown as VolumeChapterTitleRule;
     }
   }
 
@@ -1053,32 +1040,6 @@ function applyNaturalLanguageInstructionToRules(
   return next;
 }
 
-function normalizeVolumeTitleRuleAliases(
-  rawRule: Record<string, unknown>,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...rawRule };
-  if (
-    (out.customRulePrompt === undefined || out.customRulePrompt === '') &&
-    typeof out.patternInstruction === 'string' &&
-    out.patternInstruction.trim()
-  )
-    out.customRulePrompt = out.patternInstruction.trim().slice(0, 500);
-  delete out.patternInstruction;
-  return out;
-}
-function normalizeChapterTitlePolicyAliases(rawPolicy: unknown): unknown {
-  if (!isPlainObject(rawPolicy)) return rawPolicy;
-  const out: Record<string, unknown> = { ...rawPolicy };
-  if (isPlainObject(out.defaultRule))
-    out.defaultRule = normalizeVolumeTitleRuleAliases(out.defaultRule);
-  if (isPlainObject(out.volumeOverrides)) {
-    const nextOverrides: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(out.volumeOverrides))
-      nextOverrides[key] = isPlainObject(entry) ? normalizeVolumeTitleRuleAliases(entry) : entry;
-    out.volumeOverrides = nextOverrides;
-  }
-  return out;
-}
 function normalizeAdultIntimacyAliases(rawAdult: unknown): unknown {
   if (!isPlainObject(rawAdult)) return rawAdult;
   const out: Record<string, unknown> = { ...rawAdult };
@@ -1231,26 +1192,38 @@ export const configureWritingStyleAndRulesHandler: ToolHandler = async ({
       );
       if (phaseId) {
         const prevVol = working.chapterTitlePolicy.volumeOverrides[phaseId];
-        working.chapterTitlePolicy.volumeOverrides[phaseId] = {
-          ...prevVol,
-          ...(ruleObj as Partial<VolumeChapterTitleRule>),
-          phaseId,
-          enabled: (ruleObj.enabled as boolean | undefined) ?? true,
-          exampleTitles: Array.isArray(ruleObj.exampleTitles)
-            ? (ruleObj.exampleTitles as string[])
-            : (prevVol?.exampleTitles ?? []),
-          antiCloneMode:
-            (ruleObj.antiCloneMode as VolumeChapterTitleRule['antiCloneMode'] | undefined) ??
-            prevVol?.antiCloneMode ??
-            'diverse_hooks',
-        };
+        working.chapterTitlePolicy.volumeOverrides[phaseId] = applyTitleRuleMutualExclusion(
+          {
+            ...ruleObj,
+            phaseId,
+            enabled: (ruleObj.enabled as boolean | undefined) ?? true,
+            exampleTitles: Array.isArray(ruleObj.exampleTitles)
+              ? (ruleObj.exampleTitles as string[])
+              : (prevVol?.exampleTitles ?? []),
+            antiCloneMode:
+              (ruleObj.antiCloneMode as VolumeChapterTitleRule['antiCloneMode'] | undefined) ??
+              prevVol?.antiCloneMode ??
+              'diverse_hooks',
+          },
+          prevVol as unknown as Record<string, unknown>,
+        ) as unknown as VolumeChapterTitleRule;
         explicitStyleConfigured = true;
       }
     }
+    const incomingTitlePolicy = isPlainObject(structuredPatch.chapterTitlePolicy)
+      ? structuredPatch.chapterTitlePolicy
+      : undefined;
+    if (incomingTitlePolicy) delete structuredPatch.chapterTitlePolicy;
     const candidateMerged = deepMergePlain(
       working as unknown as Record<string, unknown>,
       structuredPatch,
     );
+    if (incomingTitlePolicy) {
+      candidateMerged.chapterTitlePolicy = mergeChapterTitlePolicyPatch(
+        working.chapterTitlePolicy as unknown as Record<string, unknown>,
+        incomingTitlePolicy,
+      );
+    }
     if (typeof p.styleConfirmed === 'boolean') candidateMerged.styleConfirmed = p.styleConfirmed;
     else if (explicitStyleConfigured) candidateMerged.styleConfirmed = true;
 

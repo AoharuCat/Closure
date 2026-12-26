@@ -170,7 +170,7 @@ function renderCustomQuirkInstruction(quirkLevel: LeaderPersonaQuirkLevel): stri
     case 'subtle':
       return `语气浓度（克制点缀）：仅在聊天开场与简短反馈轻带上述称呼与语气，不得影响作品策划或内容语体。`;
     case 'lively':
-      return `语气浓度（元气拉满）：上述身份称呼、口头禅与互动语气仅限主对话回复气泡，不得带入任何作品策划或内容描写。`;
+      return `语气浓度（鲜活热络）：上述身份称呼、口头禅与互动语气仅限主对话回复气泡，不得带入任何作品策划或内容描写。`;
     case 'moderate':
     default:
       return `语气浓度（自然适中）：上述身份称呼与语气仅限主对话回复气泡，讨论正事与规划方案时保持客观清晰。`;
@@ -245,7 +245,7 @@ function renderIdentityBlock(config: LeaderPersonaConfig, effectiveTitle: string
 /**
  * 渲染注入工作台 Leader 主对话的专属人设与净水隔离提示词段。
  * - 当 `config.enabled === false` 时返回空串 `''`（装配侧自动过滤省略）；
- * - 缺省参数时默认采用 `DEFAULT_LEADER_PERSONA_CONFIG`（`closure_engineer`，称呼「老师」，`moderate`）。
+ * - 缺省参数时默认采用 `DEFAULT_LEADER_PERSONA_CONFIG`（`closure_engineer`，称呼「老师」，`subtle`）。
  */
 export function renderLeaderPersonaSegment(configInput?: LeaderPersonaConfigInput | null): string {
   const parsed = leaderPersonaConfigSchema.safeParse(configInput ?? DEFAULT_LEADER_PERSONA_CONFIG);

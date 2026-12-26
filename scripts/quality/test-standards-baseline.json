@@ -2389,7 +2389,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/visualHostTouchpoints.test.tsx",
-      "maxLines": 1487
+      "maxLines": 1481
     },
     {
       "rule": "max-test-file-lines",
@@ -2454,7 +2454,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/ws3Ws4UiClosure.behavior.test.tsx",
-      "maxLines": 880
+      "maxLines": 876
     },
     {
       "rule": "max-test-file-lines",

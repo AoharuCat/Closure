@@ -41,9 +41,12 @@ function normalizeTastePatternToken(raw: string): string {
 }
 
 /** Stable cross-chapter pattern key decoupled from per-edit `pair.id` / chapterId / contentHash. */
-export function deriveStableEditDiffPatternKey(
-  pair: Pick<StyleRevisionPair, 'signals' | 'authorNote'>,
-): string {
+export function deriveStableEditDiffPatternKey(pair: {
+  readonly authorNote?: string;
+  readonly signals: Omit<StyleRevisionPair['signals'], 'inferredTraits'> & {
+    readonly inferredTraits: readonly string[];
+  };
+}): string {
   const primaryTrait = pair.signals.inferredTraits[0]?.trim();
   if (primaryTrait) {
     const norm = normalizeTastePatternToken(primaryTrait);

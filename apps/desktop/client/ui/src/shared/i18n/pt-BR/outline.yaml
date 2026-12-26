@@ -769,7 +769,7 @@ overviewSetup:
   switchConfirmToAllAges: "Confirmar volta para Livre"
   switchSuccessToast: "Alterado para \"{label}\""
   deckTitle: "Posicionamento e Plano de Volumes"
-  deckSubtitle: "Configure modo de escala, perspectiva narrativa e estimativa de capítulos por volume em um só lugar — sincronizado ao vivo com Esboço e Cadeia de Capítulos."
+  deckSubtitle: "Configure modo de escala, perspectiva narrativa e estimativa de capítulos por volume em um só lugar — sincronizado ao vivo com Esboço e Redação."
   deckExpand: "Expandir painel inicial"
   deckCollapse: "Recolher painel inicial"
   deckSummaryChapters: "{phases} volumes · ~{chapters} capítulos"

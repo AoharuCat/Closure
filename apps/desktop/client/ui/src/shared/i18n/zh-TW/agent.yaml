@@ -899,7 +899,7 @@ agent:
     dismissTemporary: "暫時收合（可在右上角背景任務膠囊中復原）"
     resumeItem: "繼續"
     resumingItem: "續跑中…"
-    discussionModeHint: "目前對話處於討論模式，暫無法直接背景續跑寫章鏈。請切換至執行模式，或在對應對話中回覆以繼續寫章。"
+    discussionModeHint: "目前對話處於討論模式，暫無法直接背景續跑章節寫作。請切換至執行模式，或在對應對話中回覆以繼續寫章。"
     executionAuthorityRequiredHint: "目前工作階段處於非執行態（如唯讀或建議模式），暫時無法直接於背景續跑寫章鏈。請切換至執行態後重試。"
     viewItem: "檢視"
     dismissItem: "忽略"

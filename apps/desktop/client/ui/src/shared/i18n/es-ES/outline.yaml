@@ -769,7 +769,7 @@ overviewSetup:
   switchConfirmToAllAges: "Confirmar vuelta a Todo público"
   switchSuccessToast: "Cambiado a «{label}»"
   deckTitle: "Posicionamiento y plan por volumen"
-  deckSubtitle: "Configura escala del libro, perspectiva narrativa y estimación de capítulos por volumen sincronizada con Esquema y Cadena."
+  deckSubtitle: "Configura escala del libro, perspectiva narrativa y estimación de capítulos por volumen sincronizada con Esquema y Redacción."
   deckExpand: "Expandir panel inicial"
   deckCollapse: "Contraer panel inicial"
   deckSummaryChapters: "{phases} volúmenes · ~{chapters} capítulos"

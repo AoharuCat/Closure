@@ -63,7 +63,7 @@ Cessez d'enfermer vos scènes décisives dans « un salon de thé / le séjour /
 
 ### 2. Pivot des Trois Scénarios (scenario pivot · Refusez le Premier Décor Banale)
 
-Pour chaque scène heavy dramatize, concevez trois incarnations spatiales selon trois paradigmes métiers (comparables ou hybridables à l'aveugle via draw variants) :
+Pour chaque scène à forte charge dramatique, concevez trois incarnations spatiales selon trois paradigmes métiers (comparables ou combinables à l'aveugle entre plusieurs variantes) :
 - **Paradigme A · Rythme de Représentation (Archétype : Bateau-Fleur)** :
   - Temps : `Montée de présages → climax de rupture différencié (force d'interprétation scénique prioritaire sur la chicane de détail) → double résonance (clameur collective + écho silencieux propre au protagoniste)`.
   - Geste signature : Insérez entre climax et écho un **arrêt sur image dual proche–lointain (immobilité dans le tumulte)** — foule ou flots déchaînés au premier plan, micro-geste ou regard contenu au centre.

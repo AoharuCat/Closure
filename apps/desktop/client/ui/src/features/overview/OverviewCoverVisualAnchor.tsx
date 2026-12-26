@@ -271,7 +271,7 @@ export function OverviewCoverDirectorBanner({
       <div className="overview-cover-director__actions">
         <Button
           size="small"
-          appearance="primary"
+          appearance="secondary"
           icon={<FluentIcon name="image" />}
           data-testid="overview-cover-director-open-btn"
           onClick={handleOpenCoverStudio}

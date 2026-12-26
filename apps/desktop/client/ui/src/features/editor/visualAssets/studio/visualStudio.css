@@ -1842,13 +1842,13 @@ html[data-wallpaper="on"]:not([data-transparency="off"]) .vs-sketch-stage-wrap {
 }
 
 .vs-beta-curve {
-  fill: var(--visual-director-bg);
-  stroke: var(--visual-director);
+  fill: var(--accent-soft);
+  stroke: var(--accent);
   stroke-width: 2;
 }
 
 .vs-beta-mode-line {
-  stroke: var(--visual-safe-area);
+  stroke: var(--accent-strong);
   stroke-width: 1.5;
   stroke-dasharray: 4 3;
 }

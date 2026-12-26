@@ -8,12 +8,12 @@ import { InlineNotice } from '../../shared/components/feedback';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { LoadingState } from '../../shared/components/shells';
 import type {
+  MacroReviewBackfillProgressDto,
   MacroReviewChunkDto,
   MacroReviewCostEstimateDto,
   ReadMacroReviewTelemetryIpcResult,
 } from '../../shared/api/cocreationKernel';
 import type { TranslateVars } from '../../shared/i18n/useI18n';
-
 export type MacroPulseTranslate = (key: string, vars?: TranslateVars) => string;
 
 export const MACRO_ISSUE_I18N_KEY_MAP: Readonly<Record<MacroIssueCode, string>> = {
@@ -38,14 +38,10 @@ export const MACRO_ISSUE_I18N_KEY_MAP: Readonly<Record<MacroIssueCode, string>> 
   ink_allocation_inverted: 'cocreation.macroReview.issue.inkAllocationInverted',
 };
 
-export function formatMacroIssueText(
+export const formatMacroIssueText = (
   finding: Pick<MacroIssueFinding, 'issueCode' | 'params'>,
   t: MacroPulseTranslate,
-): string {
-  const key = MACRO_ISSUE_I18N_KEY_MAP[finding.issueCode];
-  return t(key, finding.params as TranslateVars);
-}
-
+): string => t(MACRO_ISSUE_I18N_KEY_MAP[finding.issueCode], finding.params as TranslateVars);
 export interface MacroReviewPulseCardProps {
   report: MacroReviewReport;
   costEstimate: MacroReviewCostEstimateDto | null;
@@ -57,15 +53,8 @@ export interface MacroReviewPulseCardProps {
   onStartLayer2: () => void;
   t: MacroPulseTranslate;
 }
-
-function severityColor(
-  severity: MacroIssueFinding['severity'],
-): 'danger' | 'warning' | 'informative' {
-  if (severity === 'blocker') return 'danger';
-  if (severity === 'warning') return 'warning';
-  return 'informative';
-}
-
+const severityColor = (s: MacroIssueFinding['severity']) =>
+  s === 'blocker' ? 'danger' : s === 'warning' ? 'warning' : 'informative';
 export function MacroReviewPulseCard({
   report,
   costEstimate,
@@ -86,6 +75,13 @@ export function MacroReviewPulseCard({
     ? `$${costEstimate.estimatedUsdLow.toFixed(3)}–$${costEstimate.estimatedUsdHigh.toFixed(3)}`
     : null;
 
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const kpis: Array<[string, string | number]> = [
+    ['kpiChapters', layer1.chapterCount],
+    ['kpiFindings', layer1.findings.length],
+    ['kpiMainRatio', pct(layer1.craftRatio)],
+    ['kpiBreathingRatio', pct(layer1.indulgentRatio)],
+  ];
   return (
     <section className="mr-card mr-card--surface mr-card--highlight" data-testid="macro-pulse-card">
       <div className="mr-row mr-row--wrap mr-row--between">
@@ -104,55 +100,37 @@ export function MacroReviewPulseCard({
           )}
         </div>
       </div>
-
       <p className="mr-muted">{t('cocreation.macroReview.pulse.subtitle')}</p>
-
       <div className="mr-kpi-row">
-        <div className="mr-kpi">
-          <span className="mr-kpi__label">{t('cocreation.macroReview.pulse.kpiChapters')}</span>
-          <span className="mr-kpi__value">{layer1.chapterCount}</span>
-        </div>
-        <div className="mr-kpi">
-          <span className="mr-kpi__label">{t('cocreation.macroReview.pulse.kpiFindings')}</span>
-          <span className="mr-kpi__value">{layer1.findings.length}</span>
-        </div>
-        <div className="mr-kpi">
-          <span className="mr-kpi__label">{t('cocreation.macroReview.pulse.kpiMainRatio')}</span>
-          <span className="mr-kpi__value">{Math.round(layer1.craftRatio * 100)}%</span>
-        </div>
-        <div className="mr-kpi">
-          <span className="mr-kpi__label">
-            {t('cocreation.macroReview.pulse.kpiBreathingRatio')}
-          </span>
-          <span className="mr-kpi__value">{Math.round(layer1.indulgentRatio * 100)}%</span>
-        </div>
+        {kpis.map(([k, v]) => (
+          <div key={k} className="mr-kpi">
+            <span className="mr-kpi__label">{t(`cocreation.macroReview.pulse.${k}`)}</span>
+            <span className="mr-kpi__value">{v}</span>
+          </div>
+        ))}
       </div>
-
       {layer1.coldCraftStreak >= 6 && (
         <InlineNotice intent="info" compact>
           {t('cocreation.macroReview.pulse.coldStreakNotice', { count: layer1.coldCraftStreak })}
         </InlineNotice>
       )}
-
       {layer1.findings.length > 0 && (
         <div className="mr-stack mr-stack--tight">
-          {layer1.findings.slice(0, 6).map((finding) => (
-            <div key={finding.id} className="mr-row mr-row--wrap mr-row--between">
-              <span className="mr-text">{formatMacroIssueText(finding, t)}</span>
-              <Badge size="small" appearance="tint" color={severityColor(finding.severity)}>
-                {t(`cocreation.macroReview.severity.${finding.severity}`)}
+          {layer1.findings.slice(0, 6).map((f) => (
+            <div key={f.id} className="mr-row mr-row--wrap mr-row--between">
+              <span className="mr-text">{formatMacroIssueText(f, t)}</span>
+              <Badge size="small" appearance="tint" color={severityColor(f.severity)}>
+                {t(`cocreation.macroReview.severity.${f.severity}`)}
               </Badge>
             </div>
           ))}
         </div>
       )}
-
       {sandboxReadonly && (
         <InlineNotice intent="info" compact data-testid="macro-sandbox-notice">
           {t('cocreation.macroReview.pulse.sandboxReadonlyNotice')}
         </InlineNotice>
       )}
-
       <div className="mr-row mr-row--wrap mr-row--between">
         <div className="mr-chips">
           {costEstimate && (
@@ -175,7 +153,6 @@ export function MacroReviewPulseCard({
             </Badge>
           )}
         </div>
-
         <Button
           size="small"
           appearance="primary"
@@ -184,9 +161,11 @@ export function MacroReviewPulseCard({
           data-testid="macro-start-l2-btn"
           onClick={onStartLayer2}
         >
-          {hasResumableChunks
-            ? t('cocreation.macroReview.pulse.resumeLayer2Btn')
-            : t('cocreation.macroReview.pulse.startLayer2Btn')}
+          {t(
+            hasResumableChunks
+              ? 'cocreation.macroReview.pulse.resumeLayer2Btn'
+              : 'cocreation.macroReview.pulse.startLayer2Btn',
+          )}
         </Button>
       </div>
     </section>
@@ -197,17 +176,23 @@ export interface MacroReviewTelemetrySectionProps {
   open: boolean;
   loading: boolean;
   telemetry: ReadMacroReviewTelemetryIpcResult | null;
+  backfillProgress?: MacroReviewBackfillProgressDto;
   onToggle: (nextOpen: boolean) => void;
   t: MacroPulseTranslate;
 }
-
 export function MacroReviewTelemetrySection({
   open,
   loading,
   telemetry,
+  backfillProgress,
   onToggle,
   t,
 }: MacroReviewTelemetrySectionProps) {
+  const showBackfill = Boolean(
+    backfillProgress &&
+      backfillProgress.total > 0 &&
+      backfillProgress.done < backfillProgress.total,
+  );
   return (
     <Collapsible
       open={open}
@@ -221,6 +206,19 @@ export function MacroReviewTelemetrySection({
         </span>
       }
     >
+      {showBackfill && backfillProgress && (
+        <Badge
+          size="small"
+          appearance="tint"
+          color="informative"
+          data-testid="macro-backfill-badge"
+        >
+          {t('cocreation.macroReview.status.backfillProgress', {
+            done: backfillProgress.done,
+            total: backfillProgress.total,
+          })}
+        </Badge>
+      )}
       {loading ? (
         <LoadingState variant="skeleton" rows={2} label={t('cocreation.common.loading')} />
       ) : !telemetry || telemetry.entries.length === 0 ? (

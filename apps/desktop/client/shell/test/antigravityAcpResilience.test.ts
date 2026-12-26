@@ -311,7 +311,7 @@ describe('AGY ACP adapter draft retry, tool red line & thought downgrade', () =>
       text: string;
       client: PClient;
       sessionId: string;
-      bridge?: ReturnType<ReturnType<typeof createAgyBridgeRegistry>['getSession']>;
+      bridge?: import('@closure/shell-core/core/l3RuntimePorts').L3BridgeSessionRecord;
     }) => Promise<void>;
     input?: Partial<sc.CliTurnInput> & ad.AntigravityAcpResilienceTurnInputExt;
     callbacks?: Partial<ResCbs>;
@@ -322,7 +322,7 @@ describe('AGY ACP adapter draft retry, tool red line & thought downgrade', () =>
     const registry = createAgyBridgeRegistry();
     registries.push(registry);
     let seq = 0;
-    let bridge: ReturnType<typeof registry.getSession>;
+    let bridge: import('@closure/shell-core/core/l3RuntimePorts').L3BridgeSessionRecord | undefined;
     const log: Array<{ model: string; text: string }> = [];
     const adapter = ad.createAntigravityAcpAdapter({
       registry: () => registry,

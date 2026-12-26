@@ -1,9 +1,6 @@
-import { Badge, Button, Field, FluentIcon, Select } from '../../shared/components/fluent';
+import { Button, Field, FluentIcon, Select } from '../../shared/components/fluent';
 import { InlineNotice, StatusIndicator } from '../../shared/components/feedback';
-import type {
-  MacroReviewBackfillProgressDto,
-  MacroReviewListItemDto,
-} from '../../shared/api/cocreationKernel';
+import type { MacroReviewListItemDto } from '../../shared/api/cocreationKernel';
 import type { TranslateVars } from '../../shared/i18n/useI18n';
 
 export type MacroReviewTranslate = (key: string, vars?: TranslateVars) => string;
@@ -11,7 +8,6 @@ export type MacroReviewTranslate = (key: string, vars?: TranslateVars) => string
 export interface MacroReviewActionBarProps {
   items: readonly MacroReviewListItemDto[];
   selectedReviewId: string | null;
-  backfillProgress: MacroReviewBackfillProgressDto;
   activeStale: boolean;
   runningPulse: boolean;
   runningLayer2: boolean;
@@ -37,7 +33,6 @@ function formatRecordOption(item: MacroReviewListItemDto, t: MacroReviewTranslat
 export function MacroReviewActionBar({
   items,
   selectedReviewId,
-  backfillProgress,
   activeStale,
   runningPulse,
   runningLayer2,
@@ -50,7 +45,6 @@ export function MacroReviewActionBar({
   onCancelLayer2,
   t,
 }: MacroReviewActionBarProps) {
-  const showBackfill = backfillProgress.total > 0 && backfillProgress.done < backfillProgress.total;
   const busy = runningPulse || runningLayer2;
 
   return (
@@ -90,19 +84,6 @@ export function MacroReviewActionBar({
         </div>
 
         <div className="mr-row mr-row--wrap">
-          {showBackfill && (
-            <Badge
-              size="small"
-              appearance="tint"
-              color="informative"
-              data-testid="macro-backfill-badge"
-            >
-              {t('cocreation.macroReview.status.backfillProgress', {
-                done: backfillProgress.done,
-                total: backfillProgress.total,
-              })}
-            </Badge>
-          )}
           {runningPulse && (
             <StatusIndicator
               status="running"

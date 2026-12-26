@@ -615,7 +615,7 @@ overview:
   snapshotSuccess: "Version snapshot saved"
   snapshotFailed: "Snapshot failed: {reason}"
   healthOk: "Project healthy"
-  healthNoRepo: "No version history — initialize timeline"
+  healthNoRepo: "No version backup yet — enable version history"
   healthUnsaved: "{count} uncommitted changes"
   healthError: "Health check failed"
   setCover: "Set cover"

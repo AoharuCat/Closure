@@ -236,10 +236,10 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding: var(--space-sm);
-  border: 1px solid var(--colorBrandStroke2);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--colorBrandBackground2);
+  background: var(--surface-container-low);
 }
 
 .se-compact-guide-body {

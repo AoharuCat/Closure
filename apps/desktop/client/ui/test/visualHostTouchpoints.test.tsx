@@ -48,6 +48,8 @@ import { OverviewPage } from '../src/features/overview/OverviewPage';
 import { ExportDialog, buildEpub3FallbackPackage } from '../src/shared/components/ExportDialog';
 import { resetVisualHostHydrationCache } from '../src/shared/hooks/useVisualHostHydration';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
+import { useVisualStudioStore } from '../src/shared/store/visualStudioStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { translate } from '../src/shared/i18n/useI18n';
 
@@ -433,6 +435,8 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
         name: '雾港密档',
         type: 'novel',
       },
+    });
+    useVisualStudioStore.setState({
       visualStudioProjectId: PROJECT_ID,
       visualActiveStudioTab: 'director',
       visualDirectorPolicy: 'auto_propose',
@@ -471,6 +475,7 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
       visualProposals: [],
       visualStylePacks: [],
     });
+    useStructureStore.setState({ selectedNodeId: null });
     useToastStore.setState({ toasts: [] });
   });
 
@@ -526,13 +531,13 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
 
     fireEvent.click(sheetBtn);
     expect(useAppStore.getState().activePage).toBe('image_gen');
-    expect(useAppStore.getState().visualActiveStudioTab).toBe('composer');
+    expect(useVisualStudioStore.getState().visualActiveStudioTab).toBe('composer');
     expect(approveAndRunSpy).not.toHaveBeenCalled();
   });
 
   it('Host 2 (CharacterGraph): enforces history/belief polymorphic anti-spoiler avatars and exports spoiler-safe character poster pack via visualStudioApi', async () => {
     const { heroS, spyA } = makeCharacterCards();
-    const assets = useAppStore.getState().visualAssets;
+    const assets = useVisualStudioStore.getState().visualAssets;
     const orderedEpisodeIds = ['ep-1', 'ep-2', 'ep-3', 'ep-4', 'ep-9'];
 
     const heroNode: GraphNode = {
@@ -781,7 +786,7 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
     expect(unitHint.textContent).toContain('高潮事件 CG');
     fireEvent.click(screen.getByTestId('unit-visual-director-u-1-open'));
     expect(useAppStore.getState().activePage).toBe('image_gen');
-    expect(useAppStore.getState().visualActiveStudioTab).toBe('director');
+    expect(useVisualStudioStore.getState().visualActiveStudioTab).toBe('director');
     unmount();
 
     const sceneGraph: SceneGraph = { version: 2, nodes: [], edges: [], lines: [] };
@@ -890,12 +895,9 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
       edges: [],
     };
     useAppStore.setState({
-      creativeFields: {
-        ...useAppStore.getState().creativeFields,
-        scene_graph: sceneGraph,
-      },
-      selectedNodeId: 'scene-climax',
+      creativeFields: { ...useAppStore.getState().creativeFields, scene_graph: sceneGraph },
     });
+    useStructureStore.setState({ selectedNodeId: 'scene-climax' });
 
     const { container: cardContainer, unmount: unmountCard } = render(
       <FluentProvider theme={webLightTheme}>
@@ -1042,7 +1044,7 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
     expect(coverHint.textContent).toContain('首发定版封面');
     fireEvent.click(screen.getByTestId('overview-open-cover-studio-btn'));
     expect(useAppStore.getState().activePage).toBe('image_gen');
-    expect(useAppStore.getState().visualActiveStudioTab).toBe('cover');
+    expect(useVisualStudioStore.getState().visualActiveStudioTab).toBe('cover');
     unmountOverview();
 
     // 7B. ExportDialog visual toggle + non-blocking exportVisualPreflight + unobstructed plain-text export
@@ -1101,6 +1103,8 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
       openFiles: [],
       chaptersMetaPending: false,
       projectDocumentHydrated: true,
+    });
+    useVisualStudioStore.setState({
       visualProposals: [
         {
           proposalId: 'prop-draft-1',
@@ -1378,7 +1382,7 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
           : c,
       ),
     };
-    useAppStore.setState({ visualDirectorPlan: withRawIdPlan });
+    useVisualStudioStore.setState({ visualDirectorPlan: withRawIdPlan });
 
     const { container: atlasContainer, unmount: unmountAtlas } = render(
       <FluentProvider theme={webLightTheme}>
@@ -1429,16 +1433,16 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
         directorGetPlan: directorGetPlanMock,
       },
     };
-    useAppStore.setState({
-      currentProject: {
-        path: PROJECT_PATH,
-        projectId: '00101',
-        name: '冷启动项目A',
-        type: 'novel',
-      },
-      visualStudioProjectId: null,
-      visualAssets: [],
-      visualDirectorPlan: null,
+    const setColdProject = (path: string, projectId: string, name: string, extra = {}) => {
+      useAppStore.setState({ currentProject: { path, projectId, name, type: 'novel' } });
+      useVisualStudioStore.setState({
+        visualStudioProjectId: null,
+        visualAssets: [],
+        visualDirectorPlan: null,
+        ...extra,
+      });
+    };
+    setColdProject(PROJECT_PATH, '00101', '冷启动项目A', {
       visualAssetsLoading: false,
       visualDirectorLoading: false,
     });
@@ -1460,17 +1464,7 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
     unmountHydrateA();
 
     // Switch project -> resets cache and fetches once for project B
-    useAppStore.setState({
-      currentProject: {
-        path: 'C:/fixture/w9b-project-b',
-        projectId: '00102',
-        name: '冷启动项目B',
-        type: 'novel',
-      },
-      visualStudioProjectId: null,
-      visualAssets: [],
-      visualDirectorPlan: null,
-    });
+    setColdProject('C:/fixture/w9b-project-b', '00102', '冷启动项目B');
     render(
       <FluentProvider theme={webLightTheme}>
         <SceneVisualDirectorSection

@@ -1,12 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "composite": true,
     "incremental": true,
     "tsBuildInfoFile": "./dist/.tsbuildinfo.typecheck",
-    "outDir": "./dist/.types",
-    "emitDeclarationOnly": true,
-    "declaration": true,
+    "noEmit": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },

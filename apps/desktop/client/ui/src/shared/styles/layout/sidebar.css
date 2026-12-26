@@ -114,6 +114,9 @@
   display: flex;
   width: 100%;
   justify-content: center;
+  padding-bottom: var(--space-3xs);
+  margin-bottom: var(--space-3xs);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .icon-rail:not(.icon-rail--labelled) .icon-rail-toggle-wrap {
   width: 36px;
@@ -363,6 +366,18 @@ html[data-motion="reduced"]
 .icon-rail .icon-rail-btn.icon-rail-btnActive:hover {
   background: var(--sidebar-item-active);
   color: var(--colorBrandForeground1);
+}
+
+.icon-rail .icon-rail-btn.icon-rail-btn--panel-toggle.icon-rail-btnActive,
+.icon-rail .icon-rail-btn.icon-rail-btn--panel-toggle.icon-rail-btnActive:hover {
+  background: var(--hover-overlay);
+  color: var(--on-surface);
+}
+
+.icon-rail:not(.icon-rail--labelled)
+  .icon-rail-btn.icon-rail-btn--panel-toggle.icon-rail-btnActive:is(:hover, :focus-visible) {
+  background:
+    linear-gradient(var(--sidebar-item-hover), var(--sidebar-item-hover)), var(--acrylic-fallback);
 }
 
 .icon-rail .icon-rail-btn .fui-Button__icon {

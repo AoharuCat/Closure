@@ -17,8 +17,7 @@ import type {
 import type { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import type { AgyMcpRuntime } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime';
 import type { prepareAgyAcpLaunch } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch';
-import type { BridgeSessionRecord } from '../main/ipc/agyBridge';
-
+import type { L3BridgeSessionRecord as BridgeSessionRecord } from '@closure/shell-core/core/l3RuntimePorts';
 const isolated = vi.hoisted(() => ({
   home: `${process.env.TEMP ?? process.cwd()}/closure-acp-adapter-bootstrap`,
   vector: vi.fn(() => {
@@ -59,7 +58,6 @@ vi.mock('@closure/shell-core/logger', () => ({
     debug: vi.fn(),
   }),
 }));
-
 import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
 import { AntigravityAcpBoundaryRetireError } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapterHelpers';
 import {
@@ -425,7 +423,9 @@ describe('explicit prepared official ACP candidate', () => {
   it('captures the real executable source and refuses replacement or reuse after close', async () => {
     const executable = path.join(root, 'captured-source.exe');
     await fs.writeFile(executable, 'SYNTHETIC_NEVER_EXECUTED', { mode: 0o755 });
-    const { prepareAgyAcpLaunch } = await import('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch');
+    const { prepareAgyAcpLaunch } = await import(
+      '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch'
+    );
     const launch = await prepareAgyAcpLaunch(executable);
     try {
       await launch.assertCurrent();

@@ -315,8 +315,8 @@ writing:
     autoRewriteAria: "切换规则“{title}”的自动改写资格"
     narrativeNoAutoRewriteHint: "叙事类规则仅作提示参考，不会自动改写正文。"
   dryRun:
-    openBtn: "试跑检查"
-    title: "规则试跑检查"
+    openBtn: "预览检查"
+    title: "规则效果预览"
     subtitle: "粘贴样段即可模拟规则命中与禁用词检查"
     readOnlyNotice: "仅模拟判定，不会修改章节或消耗临时批注。"
     sampleLabel: "待检测样段"
@@ -324,12 +324,12 @@ writing:
     scopeLabel: "应用环节"
     chapterLabel: "目标章节（可选）"
     chapterAllOption: "不限定章节"
-    runBtn: "开始试跑（不消耗模型）"
+    runBtn: "开始预览（不消耗模型）"
     runningLabel: "正在模拟检查……"
-    emptyTitle: "尚未执行试跑"
-    emptyDesc: "填入样段后点击“开始试跑”查看命中规则与禁用词统计。"
-    unavailableError: "当前环境暂不支持规则试跑检查"
-    failedError: "规则试跑失败，请稍后重试"
+    emptyTitle: "尚未执行预览"
+    emptyDesc: "填入样段后点击“开始预览”查看命中规则与禁用词统计。"
+    unavailableError: "当前环境暂不支持规则效果预览"
+    failedError: "规则预览失败，请稍后重试"
     matchedCountBadge: "命中 {count} 条"
     excludedCountBadge: "未命中 {count} 条"
     estimatedTokensBadge: "预计用量 {count} Token"
@@ -419,14 +419,14 @@ writingReferenceDrawer:
     promisePlanted: 待回收
     promisePayoff: 本章回收
   cardGuardrailsAndStyle:
-    title: 核心防写崩铁律与五环节文风
+    title: 核心防写崩规则与分阶段文风
     expand: 展开
     collapse: 折叠
     guardrailsSubheading: "已启用世界观铁律 ({count})"
     guardrailsEmpty: 暂未启用硬性铁律条目
     severityHard: 硬阻断
     severityWarn: 强提醒
-    styleSubheading: 本章生效写作纪律与五环节文风
+    styleSubheading: 本章生效写作纪律与分阶段文风
     profilePublic: 公开连载档
     profileDualTrack: 双轨连载档
     profileNativeR18: 原生 R18 档
@@ -626,7 +626,7 @@ writingRulesStudio:
     noProjectTitle: 请先打开或新建一部作品
     noProjectDesc: 文风与写作规则会随当前作品自动保存，个人常用配置也可存为跨书预设随时复用。
     wakeAiBtn: 请 AI 帮我定风
-    wakeAiPrompt: "我想为当前作品确立一套契合题材的文风与写作规则：请结合本书定位给出两条可选路径——① 引导我上传喜欢的小说去「拆书」轻量文风模式提取 12–20 段原文范段深度模仿（只学文风、不带入剧情）；② 推荐 2–3 套合适内置流派，敲定后帮我一并配置好五环节文风、叙事镜头与章节起名规则。"
+    wakeAiPrompt: "我想为当前作品确立一套契合题材的文风与写作规则：请结合本书定位给出两条可选路径——① 引导我上传喜欢的小说去「拆书」轻量文风模式提取 12–20 段原文范段深度模仿（只学文风、不带入剧情）；② 推荐 2–3 套合适内置流派，敲定后帮我一并配置好分阶段文风、叙事镜头与章节起名规则。"
     wakeAiToast: 已打开右侧 AI 工作台，可直接对话定制文风规则
     saveNowBtn: 立即保存
     saveRetryBtn: 重试保存
@@ -637,7 +637,7 @@ writingRulesStudio:
     resetDefaultBtn: 恢复默认
     saveCrossBookPackBtn: 另存跨书文风包
     crossBookPackSuffix: 文风与规则包
-    crossBookPackDesc: 从文风与规则工作台导出的五环节文风、叙事镜头与章名规则包
+    crossBookPackDesc: 从文风与规则工作台导出的分阶段文风、叙事镜头与章名规则包
     crossBookPackSavedToast: "已保存至跨书预设中心：{name}"
     crossBookPackFailedToast: "保存跨书预设包失败：{reason}"
     distributionLabel: 整书发布轨道
@@ -652,7 +652,7 @@ writingRulesStudio:
     tavernBoundTooltip: "当前项目已启用酒馆兼容预设「{preset}」，点击前往设置页酒馆工作台查看或调整。"
     tabs:
       all: 全部
-      fiveStage: 五环节文风
+      fiveStage: 分阶段文风
       camera: 叙事与镜头
       titles: 章节起名
       intimacy: 情感张力与深度场景
@@ -739,18 +739,17 @@ writingRulesStudio:
     pickerCancel: "取消"
     pickerConfirm: "确认选用"
   fiveStage:
-    sectionTitle: 五环节文风模板库
-    sectionDesc: "支持一键套用 {count} 套流派基准套装或单环节自由混搭；若想深度模仿特定作者的笔触，推荐使用上方「去拆书学文风」导入参考小说提取原文范段。"
+    sectionTitle: 分阶段文风模板库
+    sectionDesc: "支持一键套用 {count} 套流派基准套装或单环节自由混搭；若想深度模仿特定作者的笔触，可先点「唤醒 AI 帮我定风」自动定调，或使用「去拆书学文风」导入参考小说提取原文范段。"
     suiteBarTitle: "流派基准套装（共 {count} 套 · 一键套用）"
     applyFullSuite: 整套套用
     activeSuiteBadge: 当前整套
     mixedSuiteBadge: 自由混搭中
-    unestablishedBadge: 尚未确立
     unestablishedTitle: 尚未确立本书文风
     unestablishedDesc: "开写第 1 章前，可直接点击「去拆书学文风」导入参考小说提取原文范段，或从下方选择流派基准、让 AI 结合大纲帮你定风。"
     unestablishedWakeAiBtn: 唤醒 AI 帮我定风
-    unestablishedCustomBtn: 直接自定义五环节细节
-    unestablishedCardsHint: 选中上方任意一套流派基准后，即可在此展开五环节细节逐条微调。
+    unestablishedCustomBtn: 直接自定义各阶段细节
+    unestablishedCardsHint: 选中上方任意一套流派基准后，即可在此展开各阶段细节逐条微调。
     r18SuiteTag: R18 专属
     recommendedSuiteBadge: 契合本书流派
     slots:
@@ -781,7 +780,7 @@ writingRulesStudio:
     presetSaveFailedToast: "保存个人跨书预设失败：{reason}"
     presetDeleteFailedToast: "删除个人跨书预设失败：{reason}"
     r18PresetBlockedToast: "当前作品为全龄公开轨道，无法套用成人向个人预设"
-    noPresetsYet: 暂无个人跨书预设，可将当前混搭或微调后的五环节规则一键另存，方便跨书复用。
+    noPresetsYet: 暂无个人跨书预设，可将当前混搭或微调后的文风规则一键另存，方便跨书复用。
   camera:
     sectionTitle: 叙事与镜头纪律
     budgetLabel: 每章随附规则篇幅

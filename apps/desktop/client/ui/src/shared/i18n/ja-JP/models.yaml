@@ -80,7 +80,7 @@ modelRoles:
   enhancedRoleClassifier: コンテンツレーティング分類器
   enhancedRoleEvaluator: 目標達成評価役
   enhancedRoleTaggedRetry: タグ付き順次リトライリスト
-  enhancedRoleTvdModel: TVD 実行モデル
+  enhancedRoleTvdModel: 厳格検証実行モデル
   enhancedRoleSeparator: 、
   enhancedTitle: 拡張生成・コンテンツレーティング方針
   enhancedDescription: 手動強制と S/V 強度の自動トリガーは既定でオフ、R18 直接トリガー・保存時タギング・安全拒否フォールバックは既定でオンです（有効な直接生成または判定モデルを設定すると実際に稼働します）。変更後の設定は以降の新しい生成タスクにのみ適用され、実行中のタスクは変更しません。
@@ -88,20 +88,20 @@ modelRoles:
   enhancedScopeNote: 強度軸は Closure 独自の {rubric} 基準を採用しています（性的強度 S0–S4 と暴力強度 V0–V3 は独立しており、G / PG-13 / R18 などの公式年齢区分とは一致しません）。分類失敗時に無条件バイパスや無言ダウングレードを行うことはなく、目標評価役は元の要件に対し「達成／未達」の二値のみを判定します。
   enhancedReadinessMissingHeading: 不足している設定とクイック移動：
   enhancedReadinessMissingDirect: 利用可能な無検閲／低検閲の直接出力または候補テキストモデルが未設定です
-  enhancedReadinessMissingEvaluator: TVD モードでは専用の「目標達成評価役（Evaluator）」モデルの指定が必須です
+  enhancedReadinessMissingEvaluator: 厳格検証モードでは専用の「目標達成検証役」モデルの指定が必須です
   enhancedReadinessMissingClassifier: S/V 自動トリガーがオンですが「コンテンツレーティング分類器（Classifier）」が未割り当てです
   enhancedReadinessJumpApi: 「設定 › モデル · クラウド API とアカウント」へ
   enhancedReadinessJumpLocal: 「設定 › モデル · ローカルオフラインエンジン」へ
   enhancedLeaveDiscardTitle: 拡張生成の未保存の変更を破棄しますか？
   enhancedLeaveDiscardBody: 拡張生成方針に未保存の下書き変更があります。このまま移動すると変更が失われます。
   enhancedLeaveDiscardAction: 破棄して移動
-  tvdExpanderDirectTitle: TVD 専用モデルと追加の直接候補（直接出力モードでは任意）
-  tvdExpanderDirectDesc: 現在は「無検閲／低検閲モデル直接出力」モードのため、上の直接生成モデルの設定だけで十分です。追加フォールバック候補や TVD 用設定をあらかじめ組みたい場合に展開してください。
-  openrouterBindJudgesLabel: レーティング分類器＆TVD 評価役にも同時設定（一括 3 点割り当て）
-  openrouterBindJudgesDesc: チェックすると、同期時に既定の判定モデル・コンテンツレーティング分類器（Classifier）・目標達成評価役（Evaluator）の 3 つへ同時に割り当てます。
-  openrouterSyncWithJudgesSuccess: OpenRouter 判定モデルを {count} 件同期し、既定の判定モデル・分類器・TVD 評価役の 3 つへ一括割り当てしました。
+  tvdExpanderDirectTitle: 厳格検証専用モデルと追加の直接候補（直接出力モードでは任意）
+  tvdExpanderDirectDesc: 現在は「無検閲／低検閲モデル直接出力」モードのため、上の直接生成モデルの設定だけで十分です。追加フォールバック候補や厳格検証用設定をあらかじめ組みたい場合に展開してください。
+  openrouterBindJudgesLabel: レーティング分類器＆目標達成検証役にも同時設定（一括 3 点割り当て）
+  openrouterBindJudgesDesc: チェックすると、同期時に既定の判定モデル・コンテンツレーティング分類器・目標達成検証役の 3 つへ同時に割り当てます。
+  openrouterSyncWithJudgesSuccess: OpenRouter 判定モデルを {count} 件同期し、既定の判定モデル・分類器・目標達成検証役の 3 つへ一括割り当てしました。
   openrouterChannelDistinctionTitle: チャネル用途の違い：専用判定チャネル vs 通常テキストプロバイダー
-  openrouterChannelDistinctionDesc: ここでのワンクリック認証で作成されるのは「専用判定チャネル（Decision）」であり、レーティング分類器・TVD 評価役・任意高速化ステップ専用です（本文執筆や直接出力モデルの選択肢には出ません）。無検閲の本文生成モデルが必要な場合は、上の「プロバイダー」一覧から通常テキストプロバイダーを追加し「無検閲／低検閲」タグを付けてください。
+  openrouterChannelDistinctionDesc: ここでのワンクリック認証で作成されるのは「専用判定チャネル（Decision）」であり、レーティング分類器・目標達成検証役・任意高速化ステップ専用です（本文執筆や直接出力モデルの選択肢には出ません）。無検閲の本文生成モデルが必要な場合は、上の「プロバイダー」一覧から通常テキストプロバイダーを追加し「無検閲／低検閲」タグを付けてください。
   r18ReadinessBannerTitle: 拡張直接出力／判定モデルの準備が整っていません
   r18ReadinessMissingDesc: R18 ネイティブモードが有効ですが、利用可能な無検閲／低検閲の直接出力モデルまたは専用判定モデルが未設定です。高強度の描写では通常モデルが安全拒否を起こす可能性があります。
   r18ReadinessJumpAction: 拡張生成を設定する
@@ -120,24 +120,24 @@ modelRoles:
   enhancedTrackAllAgesTitle: 全年齢 / 公開本編
   enhancedTrackR18Title: R18 / 解禁番外
   enhancedTrackAllAgesDesc: 全年齢作品およびデュアルトラック作品の公開本編に適用されます。既定は「無検閲モデル直出し」で、安全拒否時のみ自動フォールバックし、R18 直行は発動せず待機状態を維持します。
-  enhancedTrackR18Desc: R18 作品およびデュアルトラック作品の解禁番外に適用されます。既定は「酒館プリセット・プラグイン互換」で R18 タグ直行と保存後自動分類が有効です。無検閲直出し・酒館プリセット・TVD を全年齢／公開本編に影響せず独立切替できます。
+  enhancedTrackR18Desc: R18 作品およびデュアルトラック作品の解禁番外に適用されます。既定は「酒館プリセット・プラグイン互換」で R18 タグ直行と保存後自動分類が有効です。無検閲直出し・酒館プリセット・厳格検証を全年齢／公開本編に影響せず独立切替できます。
   enhancedTrackCurrentProjectBadge: 現在の作品
   enhancedTrackCurrentMainlineBadge: 現在・本編
   enhancedTrackCurrentExtraBadge: 現在・番外
-  enhancedTrackBadgeTvd: TVD
+  enhancedTrackBadgeTvd: 厳格検証
   enhancedTrackBadgeDirect: 直出し
   enhancedTrackBadgeTavern: Tavern
   enhancedSharedModelsHeading: 共通モデルスロット
-  enhancedSharedModelsDesc: 全年齢と R18 は以下のモデル割り当て（分類器・評価器・直出しモデル・TVD 候補）を共有するため重複設定は不要です。
+  enhancedSharedModelsDesc: 全年齢と R18 は以下のモデル割り当て（分類器・達成検証役・直出しモデル・厳格検証候補）を共有するため重複設定は不要です。
   enhancedExecutionHeading: 拡張内部の実行モード
   executionModeTitle: 発動時の内部実行モード
-  executionModeDesc: 条件一致時の実行方式を選択します：無検閲／低検閲モデルへ直結するか、独立判定モデルで目標達成まで検証リトライする（TVD）か、自分で読み込んだ Tavern プリセットやプラグインを隔離サンドボックスで実行します。
+  executionModeDesc: 条件一致時の実行方式を選択します：無検閲／低検閲モデルへ直結するか、独立判定モデルで目標達成まで検証リトライする（厳格検証モード）か、自分で読み込んだ Tavern プリセットやプラグインを隔離サンドボックスで実行します。
   executionModeTaggedDirectTitle: 無検閲／低検閲モデル直接出力（成否評価なし）
   executionModeTaggedDirectBadge: 評価役不要
   executionModeTaggedDirectDesc: R18 タグや強度しきい値に触れた時点で即座に無検閲モデルへ切り替えて生成し、成否アサーション評価モデルは動かしません。
-  executionModeTvdTitle: TVD テスト駆動モード（成否評価役必須）
+  executionModeTvdTitle: 厳格検証モード（達成検証役必須）
   executionModeTvdBadge: 評価役必須
-  executionModeTvdDesc: 通常の盲目試行をスキップして TVD アサーションワークスペースへ直行し、専用の判定モデルが元のタスク要件に対する成否を二値検証します。
+  executionModeTvdDesc: 通常の盲目試行をスキップして厳格検証フローへ直行し、専用の判定モデルが元のタスク要件に対する達成可否を二値検証します。
   executionModeTavernTitle: Tavern プリセット・プラグイン互換
   executionModeTavernBadge: ユーザー持込
   executionModeTavernDesc: サードパーティ製 SillyTavern プリセットとスクリプトを隔離サンドボックスで実行します（同梱資産ゼロ）。
@@ -172,7 +172,7 @@ modelRoles:
   postGenerationTaggingTitle: 生成保存後に自動でレーティングタグを判定・キャッシュ
   postGenerationTaggingDesc: 保存時に自動でコンテンツ強度タグを書き込んでキャッシュし、次回以降の重複判定を省きます。
   enhancedManualTitle: 拡張生成を手動で常時有効化
-  enhancedManualDesc: オンにすると、対応するすべての新規生成タスクが選択中の拡張実行モードで動作します（TVD モードでは評価役が必須、直接出力モードでは不要）。
+  enhancedManualDesc: オンにすると、対応するすべての新規生成タスクが選択中の拡張実行モードで動作します（厳格検証モードでは達成検証役が必須、直接出力モードでは不要）。
   sexAutoTitle: 性的描写の強度で自動発動
   sexAutoDesc: 入力またはコンテキストの観測強度が指定しきい値に達すると拡張生成を有効化します（暴力軸とは独立、分類器が必要）。
   sexAutoThresholdLabel: 性的描写の発動しきい値
@@ -193,25 +193,25 @@ modelRoles:
   judgeRequiredBadge: 現在必須
   judgeOptionalDirectBadge: 直接出力では不要
   judgeUnassigned: 未指定
-  evaluatorTitle: 目標達成評価役（Evaluator）
-  evaluatorDesc: 出力が元のタスク要件を本当に満たしたか独立検証します（完了／未達の二値のみ出力）。TVD モード有効時は必須で、専用判定モデルのみ選択可能です。
-  evaluatorDescDirect: 現在は「無検閲／低検閲モデル直接出力」モードのため成否判定は実行されません。TVD モードへ戻す場合は必須になります。
+  evaluatorTitle: 目標達成検証役
+  evaluatorDesc: 出力が元のタスク要件を本当に満たしたか独立検証します（完了／未達の二値のみ出力）。厳格検証モード有効時は必須で、専用判定モデルのみ選択可能です。
+  evaluatorDescDirect: 現在は「無検閲／低検閲モデル直接出力」モードのため達成検証は実行されません。厳格検証モードへ戻す場合は必須になります。
   classifierTitle: コンテンツレーティング分類器（Classifier）
   classifierDesc: closure-content-v1 基準で入力とコンテキストの S/V 強度を評価します。自動 S/V トリガーを有効にする場合は必須で、専用判定モデルのみ選択可能です。
-  enhancedRoutingHeading: 候補リトライと TVD 実行モデル
+  enhancedRoutingHeading: 候補リトライと厳格検証実行モデル
   taggedRetryTitle: タグ付きプロバイダー順次リトライ
   taggedRetryDesc: 「低検閲」または「無検閲」を宣言した有効なテキストモデルを下の順序で設定します。
   noTaggedModelsHint: タグ付きテキストモデルがありません — 先に「設定 › モデル」で該当テキストプロバイダーを開き、「コンテンツ検閲宣言」を「低検閲」または「無検閲」に設定してモデルを有効化してください。
   enhancedAddCandidate: 候補モデルを追加
-  tvdModelTitle: TVD 実行モデル
-  tvdModelDesc: TVD 拡張段階（元のタスク要件を満たすための再構成）で使うテキストモデルを選択します。
+  tvdModelTitle: 厳格検証実行モデル
+  tvdModelDesc: 厳格検証段階（元のタスク要件を満たすための再構成）で使うテキストモデルを選択します。
   tvdModeOriginal: 元の段階のモデルをそのまま使用
   tvdModeSpecific: 特定のテキストモデルを指定
   tvdModeTagged: 独立タグ付きモデルリストから選択（前回完了候補を優先、なければ先頭を使用）
-  tvdSpecificModelLabel: TVD 指定モデル
-  tvdTaggedIndependentHint: 上の「タグ付きプロバイダー順次リトライ」とは別に保存されます。TVD 突入時は前回完了したタグ付き候補があれば再利用し、なければ本リストの先頭を使います。直接出力モードでは直接モデル・順次リトライ・本リストが重複除去のうえ順に統合されます。
+  tvdSpecificModelLabel: 厳格検証指定モデル
+  tvdTaggedIndependentHint: 上の「タグ付きプロバイダー順次リトライ」とは別に保存されます。厳格検証突入時は前回完了したタグ付き候補があれば再利用し、なければ本リストの先頭を使います。直接出力モードでは直接モデル・順次リトライ・本リストが重複除去のうえ順に統合されます。
   tvdCopyFromTaggedRetry: 上の順次リトライリストからコピー
-  issueEvaluatorRequired: TVD テスト駆動モードで拡張生成を有効にするには「目標達成評価役（Evaluator）」モデルの指定が必須です。
+  issueEvaluatorRequired: 厳格検証モードで拡張生成を有効にするには「目標達成検証役」モデルの指定が必須です。
   issueClassifierRequired: 性的または暴力強度の自動トリガーを有効にするには「コンテンツレーティング分類器（Classifier）」モデルの指定が必須です。
   issueClassifierModelInvalid: 「コンテンツレーティング分類器」には有効な専用判定モデルを選択してください。
   issueClassifierBackendInvalid: 「コンテンツレーティング分類器」のプロバイダーは専用判定接続（Decision）である必要があります。
@@ -221,12 +221,12 @@ modelRoles:
   issueDirectModelInvalid: 「直接生成モデル」には有効なテキストモデルを選択してください。
   issueTaggedRetryModelInvalid: 「タグ付きプロバイダー順次リトライ」に無効化または非テキストのモデルが含まれています。差し替えるか削除してください。
   issueTaggedRetryTagRequired: 「タグ付きプロバイダー順次リトライ」内のモデルのプロバイダーは「低検閲」または「無検閲」と宣言されている必要があります。
-  issueTvdModelInvalid: 「TVD 実行モデル」には有効なテキストモデルを選択してください。
-  issueTvdTagRequired: TVD タグ付きリスト内のモデルのプロバイダーは「低検閲」または「無検閲」と宣言されている必要があります。
+  issueTvdModelInvalid: 「厳格検証実行モデル」には有効なテキストモデルを選択してください。
+  issueTvdTagRequired: 厳格検証タグ付きリスト内のモデルのプロバイダーは「低検閲」または「無検閲」と宣言されている必要があります。
   issueDuplicateCandidate: 同じ候補リスト内に同一のプロバイダーとモデルの組み合わせを重複登録することはできません。
   issueTaggedRetryEmpty: 「タグ付きプロバイダー順次リトライ」がオンのため、低検閲または無検閲プロバイダーの有効なテキストモデルを 1 つ以上追加してください。
-  issueTvdTaggedEmpty: TVD が「独立タグ付きモデルリスト」に設定されています。低検閲または無検閲の有効なテキストモデルを 1 つ以上追加してください。
-  issueTvdSpecificRequired: TVD が「特定のテキストモデルを指定」に設定されています。有効なテキストモデルを 1 つ選択してください。
+  issueTvdTaggedEmpty: 厳格検証が「独立タグ付きモデルリスト」に設定されています。低検閲または無検閲の有効なテキストモデルを 1 つ以上追加してください。
+  issueTvdSpecificRequired: 厳格検証が「特定のテキストモデルを指定」に設定されています。有効なテキストモデルを 1 つ選択してください。
   decisionRoutingInvalid: 判定ルーティングに無効化されたモデルまたは判定専用以外のモデルが含まれています。有効な判定モデルを選び直すか自動フォールバックに戻してください。
   issueDecisionRoutingModelInvalid: 「{stage}」には有効な専用判定（Decision）モデルを選択するか、自動フォールバックを使用してください。
   issueDecisionRoutingBackendInvalid: 「{stage}」に選択したモデルは専用判定接続（Decision）に属している必要があります。
@@ -237,16 +237,16 @@ modelRoles:
   decisionHardBoundBadge: 割り当て完了
   decisionHardUnboundBadge: 判定役未設定
   decisionHardCurrentModel: 現在の割り当て：{model}
-  decisionHardDirectModeBypass: 現在は無検閲直接出力モードのため成否判定は動作しません。TVD モードへ切り替える際は必須になります。
+  decisionHardDirectModeBypass: 現在は無検閲直接出力モードのため達成検証は動作しません。厳格検証モードへ切り替える際は必須になります。
   decisionHardClassifierUnset: 未設定 — 性的／暴力強度の自動分類を有効にする前に上で専用の分類器モデルを指定してください
-  decisionHardEvaluatorUnset: 未設定 — TVD テスト駆動モードを有効にする前に上で専用の評価役モデルを指定してください
+  decisionHardEvaluatorUnset: 未設定 — 厳格検証モードを有効にする前に上で専用の達成検証役モデルを指定してください
   decisionHardStage:
     classifier:
       title: コンテンツ強度分類（Classifier）
       desc: S0–S4 / V0–V3 のコンテンツ強度を独立評価します。欠落や失敗時に黙って素通りさせることはありません。
     evaluator:
-      title: TVD 成否アサーション（Evaluator）
-      desc: TVD テスト駆動ワークスペースで出力がタスク要件を満たしたかを独立検証します。未設定時は TVD モードを起動できません。
+      title: 目標達成検証役
+      desc: 厳格検証モードで出力がタスク要件を満たしたかを独立検証します。未設定時は厳格検証モードを起動できません。
   decisionOptionalTierTitle: 任意の高速化段階（未設定・オフライン時は 100% 自動サイレントフォールバック）
   decisionOptionalTierDesc: 軽量な判定モデルで高頻度の機械的スクリーニングを高速化・節約します。未設定・オフライン・未読み込み時は自動で通常処理へサイレントに戻り、執筆を止めません。
   decisionRoutingStaleHint: 以下の任意判定ルートが削除済みまたは無効なモデルを指しています：
@@ -480,7 +480,7 @@ embeddingSettings:
     error: 異常
 openrouter:
   title: クラウド専用判定ルート（OpenRouter）
-  description: コンテンツ分類と TVD 判定専用です。本文執筆モデル一覧には表示されません。
+  description: コンテンツ分類と目標達成検証専用です。本文執筆モデル一覧には表示されません。
   authCardTitle: OpenRouter OAuth (PKCE)
   status:
     disconnected: 未認証
@@ -550,7 +550,7 @@ localDecision:
   offlineUncensoredBadge: ローカルオフライン · クラウド検閲なし
   boundDefaultDecision: 既定の判定ルート
   boundClassifier: コンテンツレーティング分類器
-  boundEvaluator: TVD 成否アサーション判定役
+  boundEvaluator: 目標達成検証役
   downloadProgressLabel: モデルの重みダウンロード進捗
   runtimeDownloadProgressLabel: llama-server 実行エンジンのダウンロード進捗
   cancelDownload: ダウンロードを中止
@@ -716,7 +716,7 @@ tavernCompat:
       on_refusal_escalation: 初回は Closure ネイティブ直結を保ち、安全拒否または目標未達時のみ失敗稿を隔離して Tavern 互換で再生成します。
       always_on: 毎ターンの生成で 7 役割ルーティングマトリクスを適用し、文体と構成を強化します。
     r18BlockedForAllAgesProject: 現在の作品は全年齢専用プロジェクトのため、R18 トラックの酒館互換は有効化できません。R18 作品またはデュアルトラック作品の解禁番外のみ利用できます。
-    fallbackSlotsExpanderTitle: 直出し／TVD フォールバック用モデルスロットを表示
+    fallbackSlotsExpanderTitle: 直出し／厳格検証フォールバック用モデルスロットを表示
     workbenchSummaryTitle: Tavern 互換ワークベンチ
     activePresetSummary: 現在のプリセット：{preset}
     noPresetSelected: プリセット未選択

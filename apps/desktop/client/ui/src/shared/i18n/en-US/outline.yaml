@@ -793,9 +793,9 @@ overviewSetup:
 
   # ── Overview Page: Setup & Volume Planning Deck ──
   deckTitle: "Project Positioning & Volume Plan"
-  deckSubtitle: "Configure book scale mode, narrative perspective, and volume chapter estimates in one place—synced live with Outline and Chapter Chain."
-  deckExpand: "Expand Setup Deck"
-  deckCollapse: "Collapse Setup Deck"
+  deckSubtitle: "Configure book scale mode, narrative perspective, and volume chapter estimates in one place—synced live with Outline and Chapter Writing."
+  deckExpand: "Expand Planning Panel"
+  deckCollapse: "Collapse Planning Panel"
   deckSummaryChapters: "{phases} Volumes · ~{chapters} Chapters"
   deckSummaryNoPhases: "No volumes planned yet"
 

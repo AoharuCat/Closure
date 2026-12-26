@@ -80,7 +80,7 @@ modelRoles:
   enhancedRoleClassifier: Inhaltsklassifikator
   enhancedRoleEvaluator: Zielabschluss-Prüfer
   enhancedRoleTaggedRetry: Sortierte Tag-Wiederholungsliste
-  enhancedRoleTvdModel: TVD-Ausführungsmodell
+  enhancedRoleTvdModel: Modell für strenge Zielprüfung
   enhancedRoleSeparator: ", "
   enhancedTitle: Erweiterte Generierung & Inhaltsbewertung
   enhancedDescription: Manuelle Erzwingung und automatische S/V-Auslöser sind standardmäßig aus, während direkter R18-Auslöser, Nachträgliches Taggen und Sicherheits-Fallback standardmäßig an sind (aktiv sobald passende Direkt- oder Prüfermodelle eingerichtet sind). Gespeicherte Änderungen gelten nur für neue Läufe.
@@ -88,20 +88,20 @@ modelRoles:
   enhancedScopeNote: Intensitätsachsen folgen Closures Standard {rubric} (unabhängige Skalen S0–S4 für Erwachseneninhalte und V0–V3 für Gewalt, nicht gleichbedeutend mit G / PG-13 / R18 oder offiziellen Altersfreigaben). Klassifikationsfehler umgehen nie Prüfungen; der Prüfer liefert nur ein binäres Erfüllt/Nicht-erfüllt-Urteil.
   enhancedReadinessMissingHeading: "Fehlende Einrichtung & Direktsprünge:"
   enhancedReadinessMissingDirect: Kein unzensiertes oder wenig moderiertes Direktmodell aktiviert
-  enhancedReadinessMissingEvaluator: TVD-Modus benötigt ein dediziertes Prüfermodell (Evaluator)
+  enhancedReadinessMissingEvaluator: Der Modus Strenge Zielprüfung benötigt ein dediziertes Prüfermodell
   enhancedReadinessMissingClassifier: Auto-S/V-Auslöser aktiv, aber kein Inhaltsklassifikator (Classifier) zugewiesen
   enhancedReadinessJumpApi: Zu Einstellungen › Modelle (Cloud-APIs & Konten)
   enhancedReadinessJumpLocal: Zu Einstellungen › Modelle (Lokale Engine)
   enhancedLeaveDiscardTitle: Ungespeicherte Änderungen verwerfen?
   enhancedLeaveDiscardBody: Deine Regeln der erweiterten Generierung enthalten ungespeicherte Entwürfe, die beim Verlassen verloren gehen.
   enhancedLeaveDiscardAction: Verwerfen & verlassen
-  tvdExpanderDirectTitle: TVD-Modell & zusätzliche Direktkandidaten (im Direktmodus optional)
-  tvdExpanderDirectDesc: Du befindest dich im unzensierten Direktmodus – das obige Direktmodell reicht meist aus. Aufklappen für zusätzliche Fallbacks oder TVD-Voreinstellungen.
-  openrouterBindJudgesLabel: Gleichzeitig als Klassifikator & TVD-Prüfer binden (3-fach-Bindung)
-  openrouterBindJudgesDesc: Wenn aktiv, wird das gewählte Modell beim Synchronisieren auch als Standard-Decision-Modell, Inhaltsklassifikator und TVD-Prüfer eingetragen.
-  openrouterSyncWithJudgesSuccess: "{count} OpenRouter-Decision-Modell(e) synchronisiert und dreifach als Standard-Decision, Klassifikator und Evaluator gebunden."
+  tvdExpanderDirectTitle: Zielprüfungs-Modell & zusätzliche Direktkandidaten (im Direktmodus optional)
+  tvdExpanderDirectDesc: Du befindest dich im unzensierten Direktmodus – das obige Direktmodell reicht meist aus. Aufklappen für zusätzliche Fallbacks oder Voreinstellungen für Strenge Zielprüfung.
+  openrouterBindJudgesLabel: Gleichzeitig als Klassifikator & Zielprüfer binden (3-fach-Bindung)
+  openrouterBindJudgesDesc: Wenn aktiv, wird das gewählte Modell beim Synchronisieren auch als Standard-Decision-Modell, Inhaltsklassifikator und Zielprüfer eingetragen.
+  openrouterSyncWithJudgesSuccess: "{count} OpenRouter-Decision-Modell(e) synchronisiert und dreifach als Standard-Decision, Klassifikator und Zielprüfer gebunden."
   openrouterChannelDistinctionTitle: "Kanalzweck: Dedizierter Decision-Kanal vs. regulärer Textanbieter"
-  openrouterChannelDistinctionDesc: Die 1-Klick-OAuth-Anbindung erstellt einen reinen Decision-Kanal nur für Klassifikator, TVD-Prüfer und optionale Vorsortierung – er erscheint nicht in den Schreibmodell-Listen. Für unzensierte Prosa oben einen normalen Textanbieter hinzufügen und als „Unmoderiert / wenig moderiert“ markieren.
+  openrouterChannelDistinctionDesc: Die 1-Klick-OAuth-Anbindung erstellt einen reinen Decision-Kanal nur für Klassifikator, Zielprüfer und optionale Vorsortierung – er erscheint nicht in den Schreibmodell-Listen. Für unzensierte Prosa oben einen normalen Textanbieter hinzufügen und als „Unmoderiert / wenig moderiert“ markieren.
   r18ReadinessBannerTitle: Erweitertes Direkt- / Prüfermodell noch nicht bereit
   r18ReadinessMissingDesc: Natives R18 ist aktiv, aber noch kein unzensiertes Direktmodell oder Decision-Prüfer eingerichtet; normale Modelle könnten explizite Szenen ablehnen.
   r18ReadinessJumpAction: Erweiterte Generierung einrichten
@@ -120,24 +120,24 @@ modelRoles:
   enhancedTrackAllAgesTitle: Alle Altersstufen / Haupttext
   enhancedTrackR18Title: R18 / Freigeschaltete Extras
   enhancedTrackAllAgesDesc: Gilt für alle Altersstufen und öffentliche Hauptkapitel von Dual-Track-Werken. Standardmäßig „Direkt ohne Zensur“; greift nur bei Sicherheitsablehnungen ein, ohne R18-Direktpfad.
-  enhancedTrackR18Desc: Gilt für R18-Werke und freigeschaltete Extras von Dual-Track-Werken. Standardmäßig „Tavern-Preset & Plugin-Kompatibilität“ mit aktivem R18-Direkttrigger und automatischer Nachklassifizierung; Direkt, Tavern-Preset und TVD lassen sich unabhängig vom Haupttext umschalten.
+  enhancedTrackR18Desc: Gilt für R18-Werke und freigeschaltete Extras von Dual-Track-Werken. Standardmäßig „Tavern-Preset & Plugin-Kompatibilität“ mit aktivem R18-Direkttrigger und automatischer Nachklassifizierung; Direkt, Tavern-Preset und Strenge Zielprüfung lassen sich unabhängig vom Haupttext umschalten.
   enhancedTrackCurrentProjectBadge: Aktuelles Werk
   enhancedTrackCurrentMainlineBadge: Aktuell · Haupttext
   enhancedTrackCurrentExtraBadge: Aktuell · Extras
-  enhancedTrackBadgeTvd: TVD
+  enhancedTrackBadgeTvd: Streng
   enhancedTrackBadgeDirect: Direkt
   enhancedTrackBadgeTavern: Tavern
   enhancedSharedModelsHeading: Gemeinsame Modell-Slots
-  enhancedSharedModelsDesc: Beide Spuren (Alle Altersgruppen und R18) teilen sich die untenstehenden Modellzuweisungen (Klassifikator, Evaluator, Direktmodell und TVD-Kandidaten) ohne doppelte Einrichtung.
+  enhancedSharedModelsDesc: Beide Spuren (Alle Altersgruppen und R18) teilen sich die untenstehenden Modellzuweisungen (Klassifikator, Zielprüfer, Direktmodell und Kandidaten für Strenge Zielprüfung) ohne doppelte Einrichtung.
   enhancedExecutionHeading: Interner Ausführungsmodus
   executionModeTitle: Ausführungsmodus nach Auslösung
-  executionModeDesc: "Legt fest, wie ausgelöste Läufe arbeiten: direkt auf ein unzensiertes Modell wechseln, per unabhängigem Prüfer zielgeprüft wiederholen (TVD) oder eigene importierte Tavern-Presets und Plugins in der isolierten Sandbox ausführen."
+  executionModeDesc: "Legt fest, wie ausgelöste Läufe arbeiten: direkt auf ein unzensiertes Modell wechseln, per unabhängigem Prüfer zielgeprüft wiederholen (Strenge Zielprüfung) oder eigene importierte Tavern-Presets und Plugins in der isolierten Sandbox ausführen."
   executionModeTaggedDirectTitle: Direktausgabe ohne Zensur / wenig Moderation (ohne Prüfer)
   executionModeTaggedDirectBadge: Ohne Prüfer
   executionModeTaggedDirectDesc: Wechselt bei R18-Tags oder Inhaltsschwellen direkt zum unzensierten Modell, ohne Zielabschluss-Prüfer.
-  executionModeTvdTitle: TVD-Testmodus (mit hartem Prüfer)
+  executionModeTvdTitle: Strenge Zielprüfung (Prüfer erforderlich)
   executionModeTvdBadge: Prüfer erforderlich
-  executionModeTvdDesc: Überspringt blinde Standardversuche und nutzt TVD mit dediziertem Decision-Prüfer zur binären Zielkontrolle.
+  executionModeTvdDesc: Überspringt blinde Standardversuche und nutzt Strenge Zielprüfung mit dediziertem Decision-Prüfer zur binären Zielkontrolle.
   executionModeTavernTitle: Tavern-Presets & Plugin-Kompatibilität
   executionModeTavernBadge: Eigenimport
   executionModeTavernDesc: Importiert SillyTavern-Presets und -Skripte in eine isolierte Sandbox, ganz ohne gebündelte Inhalte.
@@ -172,7 +172,7 @@ modelRoles:
   postGenerationTaggingTitle: Nach Erstellung automatisch einstufen und cachen
   postGenerationTaggingDesc: Speichert die Einstufung nach dem Schreiben dauerhaft zwischen, sodass Folgeschritte nicht neu urteilen müssen.
   enhancedManualTitle: Erweiterte Generierung immer erzwingen
-  enhancedManualDesc: Leitet unterstützte künftige Aufgaben stets durch deinen gewählten erweiterten Modus (TVD braucht Prüfer, Direktmodus nicht).
+  enhancedManualDesc: Leitet unterstützte künftige Aufgaben stets durch deinen gewählten erweiterten Modus (Strenge Zielprüfung braucht Prüfer, Direktmodus nicht).
   sexAutoTitle: Nach Erwachseneninhalts-Intensität auslösen
   sexAutoDesc: Aktiviert erweiterte Generierung ab dem gewählten Schwellenwert (unabhängig von Gewalt; erfordert Klassifikator).
   sexAutoThresholdLabel: Schwelle für Erwachseneninhalte
@@ -193,40 +193,40 @@ modelRoles:
   judgeRequiredBadge: Erforderlich
   judgeOptionalDirectBadge: Im Direktmodus optional
   judgeUnassigned: Nicht zugewiesen
-  evaluatorTitle: Zielabschluss-Prüfer (Evaluator)
-  evaluatorDesc: Prüft unabhängig, ob die Ausgabe die ursprüngliche Aufgabe erfüllt (binär erfüllt/nicht erfüllt); im TVD-Modus Pflicht.
-  evaluatorDescDirect: Im Direktmodus optional (kein Prüfmodell aktiv); beim Wechsel zurück zu TVD wieder Pflicht.
+  evaluatorTitle: Zielabschluss-Prüfer
+  evaluatorDesc: Prüft unabhängig, ob die Ausgabe die ursprüngliche Aufgabe erfüllt (binär erfüllt/nicht erfüllt); bei Strenger Zielprüfung Pflicht.
+  evaluatorDescDirect: Im Direktmodus optional (kein Prüfmodell aktiv); beim Wechsel zurück zur Strengen Zielprüfung wieder Pflicht.
   classifierTitle: Inhaltsklassifikator (Classifier)
   classifierDesc: Bewertet S/V-Intensität gemäß closure-content-v1; bei aktivierten Auto-S/V-Regeln Pflicht.
-  enhancedRoutingHeading: Kandidaten-Wiederholung & TVD-Ausführungsmodell
+  enhancedRoutingHeading: Kandidaten-Wiederholung & Strenge Zielprüfung
   taggedRetryTitle: Sortierte Anbieter-Wiederholung nach Tag
   taggedRetryDesc: Geordnete Liste aktivierter Textmodelle von Anbietern mit Deklaration „Wenig moderiert“ oder „Unmoderiert“.
   noTaggedModelsHint: Keine markierten Textmodelle verfügbar – stelle unter Einstellungen › Modelle beim Anbieter die Moderationsstufe auf „Wenig moderiert“ oder „Unmoderiert“.
   enhancedAddCandidate: Kandidat hinzufügen
-  tvdModelTitle: TVD-Ausführungsmodell
-  tvdModelDesc: Wählt das Textmodell für die TVD-Stufe zur Erfüllung der Ursprungsaufgabe.
+  tvdModelTitle: Modell für Strenge Zielprüfung
+  tvdModelDesc: Wählt das Textmodell für die Stufe Strenge Zielprüfung zur Erfüllung der Ursprungsaufgabe.
   tvdModeOriginal: Ursprungsmodell des Schritts behalten
   tvdModeSpecific: Einzelnes Textmodell wählen
   tvdModeTagged: Aus eigener Tag-Liste wählen (bevorzugt zuletzt erfolgreichen Kandidaten, sonst Eintrag 1)
-  tvdSpecificModelLabel: TVD-Modell
-  tvdTaggedIndependentHint: "Unabhängig von obiger Wiederholungsliste gespeichert: TVD nutzt den zuletzt abgeschlossenen markierten Kandidaten oder sonst Eintrag 1; im Direktmodus werden Direktmodell, Wiederholungs- und diese Liste ohne Duplikate zusammengeführt."
+  tvdSpecificModelLabel: Zielprüfungs-Modell
+  tvdTaggedIndependentHint: "Unabhängig von obiger Wiederholungsliste gespeichert: Strenge Zielprüfung nutzt den zuletzt abgeschlossenen markierten Kandidaten oder sonst Eintrag 1; im Direktmodus werden Direktmodell, Wiederholungs- und diese Liste ohne Duplikate zusammengeführt."
   tvdCopyFromTaggedRetry: Aus obiger Wiederholungsliste kopieren
-  issueEvaluatorRequired: Im TVD-Modus ist ein Evaluator-Decision-Modell erforderlich.
+  issueEvaluatorRequired: Bei aktiver Strenger Zielprüfung ist ein Zielprüfer-Decision-Modell erforderlich.
   issueClassifierRequired: Bei aktiven Auto-S/V-Regeln ist ein Classifier-Decision-Modell erforderlich.
   issueClassifierModelInvalid: Der Classifier muss auf ein aktiviertes Decision-Modell verweisen.
   issueClassifierBackendInvalid: Der Classifier muss zu einer dedizierten Decision-Verbindung gehören.
-  issueEvaluatorModelInvalid: Der Evaluator muss auf ein aktiviertes Decision-Modell verweisen.
-  issueEvaluatorBackendInvalid: Der Evaluator muss zu einer dedizierten Decision-Verbindung gehören.
+  issueEvaluatorModelInvalid: Der Zielprüfer muss auf ein aktiviertes Decision-Modell verweisen.
+  issueEvaluatorBackendInvalid: Der Zielprüfer muss zu einer dedizierten Decision-Verbindung gehören.
   issueDirectModelRequired: Wähle ein Direktausgabe-Modell oder aktiviere einen markierten Direktkanal im Direktmodus.
   issueDirectModelInvalid: Das Direktausgabe-Modell muss ein aktiviertes Textmodell sein.
   issueTaggedRetryModelInvalid: Alle Einträge der markierten Wiederholungsliste müssen aktivierte Textmodelle sein.
   issueTaggedRetryTagRequired: Anbieter der markierten Wiederholungsliste müssen als wenig moderiert oder unmoderiert deklariert sein.
-  issueTvdModelInvalid: Das TVD-Modell muss ein aktiviertes Textmodell sein.
-  issueTvdTagRequired: Anbieter der TVD-Tagliste müssen als wenig moderiert oder unmoderiert deklariert sein.
+  issueTvdModelInvalid: Das Modell für Strenge Zielprüfung muss ein aktiviertes Textmodell sein.
+  issueTvdTagRequired: Anbieter der Zielprüfungs-Tagliste müssen als wenig moderiert oder unmoderiert deklariert sein.
   issueDuplicateCandidate: Jede Anbieter-/Modell-Kombination darf in einer Kandidatenliste nur einmal vorkommen.
   issueTaggedRetryEmpty: Füge mindestens ein aktiviertes Modell eines wenig/unmoderierten Anbieters zur Wiederholungsliste hinzu.
-  issueTvdTaggedEmpty: Füge mindestens ein aktiviertes Modell eines wenig/unmoderierten Anbieters zur TVD-Tagliste hinzu.
-  issueTvdSpecificRequired: Wähle ein aktiviertes Textmodell für den TVD-Einzelmodellmodus.
+  issueTvdTaggedEmpty: Füge mindestens ein aktiviertes Modell eines wenig/unmoderierten Anbieters zur Zielprüfungs-Tagliste hinzu.
+  issueTvdSpecificRequired: Wähle ein aktiviertes Textmodell für den Einzelmodellmodus der Strengen Zielprüfung.
   decisionRoutingInvalid: Das Decision-Routing verweist auf ein deaktiviertes oder nicht-Decision-Modell – aktives Decision-Modell wählen oder Auto-Fallback nutzen.
   issueDecisionRoutingModelInvalid: „{stage}“ muss auf ein aktiviertes Decision-Modell verweisen oder Auto-Fallback nutzen.
   issueDecisionRoutingBackendInvalid: „{stage}“ muss zu einer dedizierten Decision-Verbindung gehören.
@@ -237,16 +237,16 @@ modelRoles:
   decisionHardBoundBadge: Gebunden & bereit
   decisionHardUnboundBadge: Nicht konfiguriert
   decisionHardCurrentModel: "Gebunden an: {model}"
-  decisionHardDirectModeBypass: Direktmodus aktiv – Zielprüfer wird übersprungen, solange du nicht zu TVD wechselst.
+  decisionHardDirectModeBypass: Direktmodus aktiv – Zielprüfer wird übersprungen, solange du nicht zur Strengen Zielprüfung wechselst.
   decisionHardClassifierUnset: Nicht konfiguriert – oben vor Aktivierung der Auto-S/V-Prüfung einen Classifier zuweisen
-  decisionHardEvaluatorUnset: Nicht konfiguriert – oben vor Aktivierung des TVD-Modus einen Evaluator zuweisen
+  decisionHardEvaluatorUnset: Nicht konfiguriert – oben vor Aktivierung der Strengen Zielprüfung einen Zielprüfer zuweisen
   decisionHardStage:
     classifier:
       title: Inhaltseinstufung (Classifier)
       desc: Bewertet S0–S4 / V0–V3 unabhängig; fehlende oder gescheiterte Einstufung wird nie still übergangen.
     evaluator:
-      title: TVD-Zielprüfung (Evaluator)
-      desc: Prüft unabhängig im TVD-Arbeitsbereich, ob die Aufgabenziele erfüllt sind; ohne ihn kein TVD-Modus.
+      title: Zielabschluss-Prüfer
+      desc: Prüft unabhängig, ob die Aufgabenziele erfüllt sind; ohne ihn keine Strenge Zielprüfung.
   decisionOptionalTierTitle: Optionale Beschleunigung (100 % stiller Fallback bei Ausfall)
   decisionOptionalTierDesc: Beschleunigt mechanische Vorsortierung mit einem kleinen Decision-Modell; falls nicht eingerichtet oder offline, fällt Closure lautlos auf den Standardweg zurück.
   decisionRoutingStaleHint: "Mindestens eine optionale Decision-Route verweist auf ein entferntes oder deaktiviertes Modell:"
@@ -480,7 +480,7 @@ embeddingSettings:
     error: Fehler
 openrouter:
   title: Cloud-Entscheidungskanal (OpenRouter)
-  description: Nur für Inhaltsbewertung und TVD-Urteile; erscheint nie in Schreibmodell-Listen.
+  description: Nur für Inhaltsbewertung und Zielprüfung; erscheint nie in Schreibmodell-Listen.
   authCardTitle: OpenRouter OAuth (PKCE)
   status:
     disconnected: Nicht verbunden
@@ -550,7 +550,7 @@ localDecision:
   offlineUncensoredBadge: Lokal offline · Keine Cloud-Moderation
   boundDefaultDecision: Standard-Decision-Route
   boundClassifier: Skalen-Einstufungsrichter
-  boundEvaluator: TVD-Zielbewerter
+  boundEvaluator: Zielabschluss-Prüfer
   downloadProgressLabel: Fortschritt des Modell-Downloads
   runtimeDownloadProgressLabel: Fortschritt des llama-server-Downloads
   cancelDownload: Download abbrechen
@@ -716,7 +716,7 @@ tavernCompat:
       on_refusal_escalation: Behält standardmäßig Closure-Direktläufe bei; eskaliert erst bei Sicherheitsablehnung oder verfehltem Ziel isoliert in Tavern.
       always_on: Wendet die 7-Rollen-Matrix in jedem Durchlauf an, um Stil und Planung zu unterstützen.
     r18BlockedForAllAgesProject: Das aktuelle Projekt ist ein reines Werk für alle Altersstufen und kann die R18-Spur-Tavern-Kompatibilität nicht aktivieren; dies ist nur für R18-Werke oder freigeschaltete Extras von Dual-Track-Werken zulässig.
-    fallbackSlotsExpanderTitle: Direkt- / TVD-Fallback-Modellslots anzeigen
+    fallbackSlotsExpanderTitle: Direkt- / Zielprüfungs-Fallback-Modellslots anzeigen
     workbenchSummaryTitle: Tavern-Werkbank
     activePresetSummary: "Aktives Preset: {preset}"
     noPresetSelected: Kein Preset gewählt

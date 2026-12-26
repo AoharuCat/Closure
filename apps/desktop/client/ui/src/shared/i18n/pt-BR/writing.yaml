@@ -728,12 +728,11 @@ writingRulesStudio:
     pickerConfirm: "Usar trecho"
   fiveStage:
     sectionTitle: "Biblioteca de Estilo Combinável em 5 Etapas"
-    sectionDesc: "Aplique qualquer um dos {count} conjuntos de gênero em um clique ou troque modelos de etapa livremente. Para emular com fidelidade a escrita de um autor específico, use «Aprender estilo no Estudo de Livro» acima para importar um romance de referência e extrair passagens originais."
+    sectionDesc: "Aplique qualquer um dos {count} conjuntos de gênero em um clique ou troque modelos de etapa livremente. Para emular com fidelidade a escrita de um autor específico, comece por «Pedir à IA para Definir Estilo» ou use «Aprender estilo no Estudo de Livro» para importar um romance de referência e extrair passagens originais."
     suiteBarTitle: "Conjuntos de Estilo por Gênero ({count} disponíveis · 1 Clique)"
     applyFullSuite: "Aplicar Conjunto"
     activeSuiteBadge: "Conjunto Ativo"
     mixedSuiteBadge: "Combinação Personalizada"
-    unestablishedBadge: "Ainda não definido"
     unestablishedTitle: "Estilo de Escrita do Livro Ainda Não Definido"
     unestablishedDesc: "Antes de redigir o Capítulo 1, clique em «Aprender estilo no Estudo de Livro» para importar um romance de referência e extrair passagens originais, escolha um conjunto de gênero abaixo ou peça à IA para recomendar uma voz a partir do seu esboço."
     unestablishedWakeAiBtn: "Pedir à IA para Definir Estilo"

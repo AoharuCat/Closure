@@ -12,7 +12,7 @@ import type {
   PiNativeTurnEvent,
 } from '@closure/shared-contracts';
 import type { LiveState } from '@earendil-works/pi-durable';
-
+import type { L3BridgeSessionRecord } from '@closure/shell-core/core/l3RuntimePorts';
 const state = vi.hoisted(() => ({
   home: `${process.env.TEMP ?? process.cwd()}/closure-acp-hang-fix-bootstrap`,
 }));
@@ -758,7 +758,7 @@ describe('ACP Disconnect Infinite Hang & Auto-Compaction Recovery', () => {
         let promptCalls = 0;
         let askAuthorExecutions = 0;
         const wires: ReturnType<typeof acpMemoryWire>[] = [];
-        const records: import('../main/ipc/agyBridge').BridgeSessionRecord[] = [];
+        const records: L3BridgeSessionRecord[] = [];
         const delays: number[] = [];
         const retries: ModelRetryStatusEvent[] = [];
 
