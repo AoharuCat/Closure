@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AtlasWorkspaceSession } from '@closure/shared-contracts/contracts/atlas-workspace';
 import { atlasWorkspaceApi } from '../../shared/api/atlasWorkspace';
 import { atlasToolEventSource } from '../../shared/api/atlasEvents';
-import { Button, FluentIcon } from '../../shared/components/fluent';
+import {
+  hasAtlasSyncConflictBridge,
+  listAtlasSyncConflicts,
+} from '../../shared/api/atlasEcosystem';
+import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelEmpty,
@@ -23,6 +27,7 @@ import type {
 import { AtlasEditor } from './AtlasEditor';
 import { createAtlasWorkspaceHost } from './atlasWorkspaceHost';
 import { AtlasReadingPanel } from './AtlasReadingPanel';
+import { AtlasSyncConflictsDrawer } from './AtlasSyncConflictsDrawer';
 import { useAtlasMessages } from './messages';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { AlertBanner } from '../../shared/components/feedback';
@@ -97,6 +102,8 @@ function AtlasAuthorWorkspace({
   const { t } = useI18n(locale);
   const messages = useAtlasMessages();
   const [qualifiedAuditOpen, setQualifiedAuditOpen] = useState(false);
+  const [conflictsOpen, setConflictsOpen] = useState(false);
+  const [openConflictCount, setOpenConflictCount] = useState(0);
   const [undercurrentOverlayOpen, setUndercurrentOverlayOpen] = useState(false);
   const loadWorldSimDashboard = useWorldStateStore((state) => state.loadWorldSimDashboard);
 
@@ -140,6 +147,23 @@ function AtlasAuthorWorkspace({
         : undefined,
     [host, sessionProjectId],
   );
+  useEffect(() => {
+    if (!projectPath || !hasAtlasSyncConflictBridge()) {
+      setOpenConflictCount(0);
+      return;
+    }
+    let cancelled = false;
+    void listAtlasSyncConflicts(projectPath, 'open')
+      .then((res) => {
+        if (!cancelled) setOpenConflictCount(res.openCount);
+      })
+      .catch(() => {
+        if (!cancelled) setOpenConflictCount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectPath, invalidationToken, refreshToken]);
   const open = useCallback(async () => {
     opening.current?.abort();
     const abort = new AbortController();
@@ -195,9 +219,7 @@ function AtlasAuthorWorkspace({
               <PanelLoading label={t('atlas.workspace.opening')} />
             ) : (
               <>
-                <AlertBanner intent="warning">
-{t('atlas.workspace.unavailable')}
-</AlertBanner>
+                <AlertBanner intent="warning">{t('atlas.workspace.unavailable')}</AlertBanner>
                 <Button onClick={() => void open()}>{t('atlas.workspace.retry')}</Button>
               </>
             )}
@@ -220,6 +242,29 @@ function AtlasAuthorWorkspace({
                 </Button>
               )}
               <h1>{t('atlas.title')}</h1>
+              {hasAtlasSyncConflictBridge() && (
+                <Button
+                  size="small"
+                  appearance={openConflictCount > 0 ? 'outline' : 'subtle'}
+                  className="atlas-sync-conflicts-trigger"
+                  icon={<FluentIcon name={openConflictCount > 0 ? 'warning' : 'history'} />}
+                  title={t('atlas.syncConflict.triggerTooltip')}
+                  data-testid="atlas-sync-conflicts-trigger"
+                  onClick={() => setConflictsOpen(true)}
+                >
+                  <span>{t('atlas.syncConflict.triggerLabel')}</span>
+                  {openConflictCount > 0 && (
+                    <Badge
+                      appearance="filled"
+                      color="warning"
+                      size="small"
+                      className="atlas-sync-conflicts-badge"
+                    >
+                      {openConflictCount}
+                    </Badge>
+                  )}
+                </Button>
+              )}
               {qualifiedAuditOpen && (
                 <Button
                   size="small"
@@ -279,6 +324,17 @@ function AtlasAuthorWorkspace({
               />
             </ContentTransition>
           )}
+          <AtlasSyncConflictsDrawer
+            open={conflictsOpen}
+            onClose={() => setConflictsOpen(false)}
+            projectPath={projectPath}
+            locale={locale}
+            isDemoSandbox={isDemoSandbox}
+            onOpenCountChange={setOpenConflictCount}
+            onInboxChanged={() => {
+              setRefreshToken((value) => value + 1);
+            }}
+          />
         </div>
       )}
     </>

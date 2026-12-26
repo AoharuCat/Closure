@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { useToastStore } from '../src/shared/store/toastStore';
+import { useAppStore } from '../src/shared/store/appStore';
 import { loadLocale, translate } from '../src/shared/i18n/useI18n';
 import {
   GenreContractSection,
@@ -287,5 +288,119 @@ describe('GenreContractSection', () => {
 
     fireEvent.click(screen.getByTestId('overview-rule-body-0'));
     expect(screen.queryByTestId('overview-rule-editor-0')).toBeNull();
+  });
+
+  it('shows commitment revision history in reverse chronological order and isolates dual-track writes', () => {
+    const prevState = useAppStore.getState();
+    useAppStore.setState({
+      currentProject: {
+        path: 'C:/proj/alpha',
+        contentRating: { mode: 'public_serialized', r18: false },
+      },
+      projectWritingRulesByPath: {
+        'c:/proj/alpha': { bookDistributionProfile: 'public_serialized' },
+      },
+    } as never);
+    useAppStore.setState({
+      novelChapters: [
+        {
+          id: 'ch-1',
+          title: '开篇',
+          sortOrder: 0,
+          status: 'draft',
+          sections: [],
+          displayNumber: '1',
+        },
+        {
+          id: 'ch-5',
+          title: '变局',
+          sortOrder: 4,
+          status: 'draft',
+          sections: [],
+          displayNumber: '5',
+        },
+      ],
+      creativeFields: {
+        ...prevState.creativeFields,
+        creative_brief: {
+          rawRequirement: 'req',
+          commitment_revisions: [
+            {
+              id: 'rev-old',
+              content: '旧版修订内容',
+              reason: '早期调整',
+              createdAtIso: '2026-01-01T00:00:00.000Z',
+            },
+            {
+              id: 'rev-new',
+              content: '新版修订内容',
+              reason: '节奏收紧',
+              effectiveFromChapterId: 'ch-5',
+              createdAtIso: '2026-02-01T00:00:00.000Z',
+            },
+            {
+              id: 'rev-adult',
+              content: '成人轨修订',
+              reason: '仅双轨可见',
+              ratingScope: 'adult_only',
+              createdAtIso: '2026-03-01T00:00:00.000Z',
+            },
+          ],
+        },
+      },
+    } as never);
+
+    try {
+      renderSection();
+      fireEvent.click(screen.getByTestId('overview-contract-toggle-btn'));
+      expect(screen.getByTestId('overview-commitment-revisions-badge').textContent).toContain('2');
+      expect(screen.queryByTestId('overview-commitment-revisions-list')).toBeNull();
+
+      fireEvent.click(screen.getByTestId('overview-commitment-revisions-toggle'));
+      const items = screen.getAllByTestId(/^overview-commitment-revision-item-/);
+      expect(items.map((el) => el.getAttribute('data-testid'))).toEqual([
+        'overview-commitment-revision-item-rev-new',
+        'overview-commitment-revision-item-rev-old',
+      ]);
+
+      fireEvent.click(screen.getByTestId('overview-commitment-revision-add-open-btn'));
+      expect(screen.queryByTestId('overview-commitment-revision-scope-adult_only')).toBeNull();
+      fireEvent.change(screen.getByTestId('overview-commitment-revision-supersedes'), {
+        target: { value: 'commitment:1' },
+      });
+      fireEvent.change(screen.getByTestId('overview-commitment-revision-chapter'), {
+        target: { value: 'ch-5' },
+      });
+      fireEvent.change(screen.getByTestId('overview-commitment-revision-content'), {
+        target: { value: '改为双线并行推进' },
+      });
+      fireEvent.change(screen.getByTestId('overview-commitment-revision-reason'), {
+        target: { value: '人物弧线需要铺垫' },
+      });
+      fireEvent.click(screen.getByTestId('overview-commitment-revision-save-btn'));
+
+      const saved = (
+        useAppStore.getState().creativeFields.creative_brief as {
+          commitment_revisions: Array<{
+            id: string;
+            content: string;
+            reason: string;
+            supersedesCommitmentId?: string;
+            effectiveFromChapterId?: string;
+            ratingScope?: string;
+          }>;
+        }
+      ).commitment_revisions;
+      expect(saved).toHaveLength(4);
+      expect(saved.some((r) => r.id === 'rev-adult')).toBe(true);
+      const added = saved[3]!;
+      expect(added.content).toBe('改为双线并行推进');
+      expect(added.reason).toBe('人物弧线需要铺垫');
+      expect(added.supersedesCommitmentId).toBe('commitment:1');
+      expect(added.effectiveFromChapterId).toBe('ch-5');
+      expect(added.ratingScope).toBeUndefined();
+    } finally {
+      useAppStore.setState(prevState, true);
+    }
   });
 });

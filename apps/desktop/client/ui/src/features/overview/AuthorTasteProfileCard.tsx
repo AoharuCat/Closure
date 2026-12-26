@@ -3,7 +3,6 @@ import {
   BRIDGE_PREFERENCES,
   DEFAULT_AUTHOR_TASTE_ORIGIN_DRIVE_MAX_CHARS,
   DUAL_CLIMAX_DEFAULT_STRATEGIES,
-  OBSESSION_CADENCES,
   WRITING_ORIENTATIONS,
   type AuthorObsessionItem,
   type AuthorTabooEntry,
@@ -13,20 +12,15 @@ import {
   type ObsessionCadence,
   type WritingOrientation,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  Select,
-  Textarea,
-} from '../../shared/components/fluent';
+import { Badge, Button, Field, FluentIcon, Select, Textarea } from '../../shared/components/fluent';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
 import { randomUUID } from '../../shared/util/id';
+import { resolveUiAllowAdult } from '../craft/craftHubNavigation';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
+import { type TasteEntityOption } from './AuthorTasteFineTunePanels';
+import { AuthorTasteObsessionsBlock, AuthorTasteTaboosBlock } from './AuthorTasteListItems';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -70,6 +64,25 @@ function readAuthorTasteProfile(rawBrief: unknown): AuthorTasteProfile {
   };
 }
 
+function readEntityOptions(rawCards: unknown): TasteEntityOption[] {
+  if (!Array.isArray(rawCards)) return [];
+  const options: TasteEntityOption[] = [];
+  const seen = new Set<string>();
+  for (const card of rawCards) {
+    if (!card || typeof card !== 'object') continue;
+    const rec = card as { id?: unknown; name?: unknown; type?: unknown };
+    const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+    const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+    const type = typeof rec.type === 'string' ? rec.type.trim() : '';
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    options.push({ id, name, type });
+  }
+  return options.sort(
+    (a, b) => (a.type === 'character' ? 0 : 1) - (b.type === 'character' ? 0 : 1),
+  );
+}
+
 export interface AuthorTasteProfileCardProps {
   projectPath?: string;
   isSandboxShowcase: boolean;
@@ -86,10 +99,41 @@ export function AuthorTasteProfileCard({
 }: AuthorTasteProfileCardProps) {
   const localId = useId();
   const rawBrief = useAppStore((s) => s.creativeFields.creative_brief);
+  const rawAssetCards = useAppStore((s) => s.creativeFields.asset_cards);
+  const currentProject = useAppStore((s) => s.currentProject);
+  const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const updateField = useAppStore((s) => s.updateField);
+
   const profile = useMemo(() => readAuthorTasteProfile(rawBrief), [rawBrief]);
+  const allowAdult = useMemo(
+    () => resolveUiAllowAdult(currentProject, projectWritingRulesByPath),
+    [currentProject, projectWritingRulesByPath],
+  );
+  const entityOptions = useMemo(() => readEntityOptions(rawAssetCards), [rawAssetCards]);
+  const entityNameById = useMemo(
+    () => new Map(entityOptions.map((opt) => [opt.id, opt.name])),
+    [entityOptions],
+  );
+
+  // Fail-closed: hide adult_only items completely with zero existence hint on public-only books.
+  const visibleObsessions = useMemo(
+    () =>
+      allowAdult
+        ? profile.obsessions
+        : profile.obsessions.filter((item) => item.ratingScope !== 'adult_only'),
+    [allowAdult, profile.obsessions],
+  );
+  const visibleTaboos = useMemo(
+    () =>
+      allowAdult
+        ? profile.structuredTaboos
+        : profile.structuredTaboos.filter((entry) => entry.ratingScope !== 'adult_only'),
+    [allowAdult, profile.structuredTaboos],
+  );
 
   const [expanded, setExpanded] = useState(false);
+  const [expandedObsId, setExpandedObsId] = useState<string | null>(null);
+  const [expandedTabooId, setExpandedTabooId] = useState<string | null>(null);
   const [originDraft, setOriginDraft] = useState(profile.originDrive);
   const originFocusedRef = useRef(false);
   const [newObsTitle, setNewObsTitle] = useState('');
@@ -102,15 +146,17 @@ export function AuthorTasteProfileCard({
   if (prevProjectPath !== projectPath) {
     setPrevProjectPath(projectPath);
     setExpanded(false);
+    setExpandedObsId(null);
+    setExpandedTabooId(null);
   }
   useEffect(() => {
     if (!originFocusedRef.current) setOriginDraft(profile.originDrive);
   }, [profile.originDrive]);
 
-  const inferredCount = profile.obsessions.filter(
+  const inferredCount = visibleObsessions.filter(
     (item) => item.confidence === 'inferred_low',
   ).length;
-  const totalBadgeCount = profile.obsessions.length + profile.structuredTaboos.length;
+  const totalBadgeCount = visibleObsessions.length + visibleTaboos.length;
 
   const commitProfile = (patch: Partial<AuthorTasteProfile>) => {
     if (isSandboxShowcase) {
@@ -131,14 +177,14 @@ export function AuthorTasteProfileCard({
     });
   };
 
-  const handleConfirmObsession = (id: string) =>
+  const handlePatchObsession = (id: string, patch: Partial<AuthorObsessionItem>) =>
     commitProfile({
-      obsessions: profile.obsessions.map((item) =>
-        item.id === id ? { ...item, confidence: 'author_confirmed' } : item,
-      ),
+      obsessions: profile.obsessions.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     });
-  const handleRemoveObsession = (id: string) =>
+  const handleRemoveObsession = (id: string) => {
+    if (expandedObsId === id) setExpandedObsId(null);
     commitProfile({ obsessions: profile.obsessions.filter((item) => item.id !== id) });
+  };
   const handleAddObsession = () => {
     const title = newObsTitle.trim();
     if (!title) return;
@@ -156,6 +202,12 @@ export function AuthorTasteProfileCard({
     setNewObsMotive('');
   };
 
+  const handlePatchTaboo = (id: string, patch: Partial<AuthorTabooEntry>) =>
+    commitProfile({
+      structuredTaboos: profile.structuredTaboos.map((entry) =>
+        entry.id === id ? { ...entry, ...patch } : entry,
+      ),
+    });
   const handleAddTaboo = () => {
     const title = newTabooTitle.trim();
     if (!title) return;
@@ -170,8 +222,10 @@ export function AuthorTasteProfileCard({
     setNewTabooTitle('');
     setNewTabooDesc('');
   };
-  const handleRemoveTaboo = (id: string) =>
+  const handleRemoveTaboo = (id: string) => {
+    if (expandedTabooId === id) setExpandedTabooId(null);
     commitProfile({ structuredTaboos: profile.structuredTaboos.filter((item) => item.id !== id) });
+  };
 
   const bodyId = `${localId}-taste-body`;
 
@@ -292,172 +346,44 @@ export function AuthorTasteProfileCard({
             {t('overview.philosophy.taste.dualClimaxHint')}
           </p>
 
-          <div className="overview-philosophy__block" data-testid="author-taste-obsessions">
-            <span className="overview-contract-label">
-              {t('overview.philosophy.taste.obsessionsLabel')}
-            </span>
-            {profile.obsessions.map((item) => {
-              const isInferred = item.confidence === 'inferred_low';
-              return (
-                <div
-                  key={item.id}
-                  className="overview-contract-rule"
-                  data-testid={`author-obsession-${item.id}`}
-                >
-                  <div className="overview-contract-rule__copy">
-                    <div className="overview-contract-group__head">
-                      <span className="overview-contract-rule__title">{item.title}</span>
-                      <div className="overview-setup-deck__title-row">
-                        <Badge size="small" appearance="outline" color="subtle">
-                          {t(`overview.philosophy.taste.cadence_${item.cadence}`)}
-                        </Badge>
-                        {isInferred && (
-                          <Badge
-                            size="small"
-                            appearance="tint"
-                            color="warning"
-                            data-testid={`author-obsession-inferred-${item.id}`}
-                          >
-                            {t('overview.philosophy.taste.inferredBadge')}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                    {item.motive && <p className="overview-contract-rule-text">{item.motive}</p>}
-                  </div>
-                  {!isSandboxShowcase && (
-                    <div className="overview-contract-card-actions">
-                      {isInferred && (
-                        <Button
-                          size="small"
-                          appearance="secondary"
-                          icon={<FluentIcon name="check" />}
-                          data-testid={`author-obsession-confirm-${item.id}`}
-                          onClick={() => handleConfirmObsession(item.id)}
-                        >
-                          {t('overview.philosophy.taste.confirmBtn')}
-                        </Button>
-                      )}
-                      <Button
-                        size="small"
-                        appearance="subtle"
-                        icon={<FluentIcon name="close" />}
-                        aria-label={t('overview.philosophy.taste.dismissAria', {
-                          title: item.title,
-                        })}
-                        data-testid={`author-obsession-dismiss-${item.id}`}
-                        onClick={() => handleRemoveObsession(item.id)}
-                      />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {!isSandboxShowcase && (
-              <div className="overview-philosophy__triage-grid">
-                <Input
-                  size="small"
-                  maxLength={120}
-                  data-testid="author-obsession-title-input"
-                  placeholder={t('overview.philosophy.taste.obsessionTitlePlaceholder')}
-                  value={newObsTitle}
-                  onChange={(_, d) => setNewObsTitle(d.value)}
-                />
-                <Input
-                  size="small"
-                  maxLength={300}
-                  data-testid="author-obsession-motive-input"
-                  placeholder={t('overview.philosophy.taste.obsessionMotivePlaceholder')}
-                  value={newObsMotive}
-                  onChange={(_, d) => setNewObsMotive(d.value)}
-                />
-                <Select
-                  size="small"
-                  data-testid="author-obsession-cadence-select"
-                  value={newObsCadence}
-                  onChange={(_, d) => setNewObsCadence(d.value as ObsessionCadence)}
-                >
-                  {OBSESSION_CADENCES.map((c) => (
-                    <option key={c} value={c}>
-                      {t(`overview.philosophy.taste.cadence_${c}`)}
-                    </option>
-                  ))}
-                </Select>
-                <Button
-                  size="small"
-                  appearance="secondary"
-                  icon={<FluentIcon name="add" />}
-                  disabled={!newObsTitle.trim()}
-                  data-testid="author-obsession-add-btn"
-                  onClick={handleAddObsession}
-                >
-                  {t('overview.philosophy.taste.addObsessionBtn')}
-                </Button>
-              </div>
-            )}
-          </div>
+          <AuthorTasteObsessionsBlock
+            localId={localId}
+            items={visibleObsessions}
+            expandedId={expandedObsId}
+            onToggleExpand={(id) => setExpandedObsId((cur) => (cur === id ? null : id))}
+            entityOptions={entityOptions}
+            entityNameById={entityNameById}
+            allowAdult={allowAdult}
+            isSandboxShowcase={isSandboxShowcase}
+            newTitle={newObsTitle}
+            newMotive={newObsMotive}
+            newCadence={newObsCadence}
+            onNewTitleChange={setNewObsTitle}
+            onNewMotiveChange={setNewObsMotive}
+            onNewCadenceChange={setNewObsCadence}
+            onAdd={handleAddObsession}
+            onConfirm={(id) => handlePatchObsession(id, { confidence: 'author_confirmed' })}
+            onRemove={handleRemoveObsession}
+            onPatch={handlePatchObsession}
+            t={t}
+          />
 
-          <div className="overview-philosophy__block" data-testid="author-taste-taboos">
-            <span className="overview-contract-label">
-              {t('overview.philosophy.taste.taboosLabel')}
-            </span>
-            {profile.structuredTaboos.map((entry) => (
-              <div
-                key={entry.id}
-                className="overview-contract-rule"
-                data-testid={`author-taboo-${entry.id}`}
-              >
-                <div className="overview-contract-rule__copy">
-                  <span className="overview-contract-rule__title">{entry.title}</span>
-                  {entry.description && (
-                    <p className="overview-contract-rule-text">{entry.description}</p>
-                  )}
-                </div>
-                {!isSandboxShowcase && (
-                  <Button
-                    size="small"
-                    appearance="subtle"
-                    icon={<FluentIcon name="close" />}
-                    aria-label={t('overview.philosophy.taste.removeTabooAria', {
-                      title: entry.title,
-                    })}
-                    data-testid={`author-taboo-remove-${entry.id}`}
-                    onClick={() => handleRemoveTaboo(entry.id)}
-                  />
-                )}
-              </div>
-            ))}
-            {!isSandboxShowcase && (
-              <div className="overview-philosophy__triage-grid">
-                <Input
-                  size="small"
-                  maxLength={120}
-                  data-testid="author-taboo-title-input"
-                  placeholder={t('overview.philosophy.taste.tabooTitlePlaceholder')}
-                  value={newTabooTitle}
-                  onChange={(_, d) => setNewTabooTitle(d.value)}
-                />
-                <Input
-                  size="small"
-                  maxLength={400}
-                  data-testid="author-taboo-desc-input"
-                  placeholder={t('overview.philosophy.taste.tabooDescPlaceholder')}
-                  value={newTabooDesc}
-                  onChange={(_, d) => setNewTabooDesc(d.value)}
-                />
-                <Button
-                  size="small"
-                  appearance="secondary"
-                  icon={<FluentIcon name="add" />}
-                  disabled={!newTabooTitle.trim()}
-                  data-testid="author-taboo-add-btn"
-                  onClick={handleAddTaboo}
-                >
-                  {t('overview.philosophy.taste.addTabooBtn')}
-                </Button>
-              </div>
-            )}
-          </div>
+          <AuthorTasteTaboosBlock
+            localId={localId}
+            entries={visibleTaboos}
+            expandedId={expandedTabooId}
+            onToggleExpand={(id) => setExpandedTabooId((cur) => (cur === id ? null : id))}
+            allowAdult={allowAdult}
+            isSandboxShowcase={isSandboxShowcase}
+            newTitle={newTabooTitle}
+            newDesc={newTabooDesc}
+            onNewTitleChange={setNewTabooTitle}
+            onNewDescChange={setNewTabooDesc}
+            onAdd={handleAddTaboo}
+            onRemove={handleRemoveTaboo}
+            onPatch={handlePatchTaboo}
+            t={t}
+          />
         </div>
       </SpringCollapse>
     </div>

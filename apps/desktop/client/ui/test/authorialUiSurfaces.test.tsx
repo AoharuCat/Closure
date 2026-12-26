@@ -231,4 +231,166 @@ describe('RFC v6 Wave 3B-1 silent UI surfaces', () => {
     );
     expect(updated.points[0]?.dualClimaxInChapterMode).toBeUndefined();
   });
+
+  it('AuthorTasteProfileCard enforces Fail-Closed dual-track isolation and persists fine-tune fields', () => {
+    useAppStore.setState({
+      currentProject: {
+        path: '/p-public',
+        contentRating: { mode: 'public_serialized', r18: false },
+      },
+      projectWritingRulesByPath: {
+        '/p-public': { bookDistributionProfile: 'public_serialized' },
+      },
+    } as never);
+    useAppStore.setState({
+      creativeFields: {
+        asset_cards: [
+          { id: 'char-1', name: '林照', type: 'character' },
+          { id: 'loc-1', name: '旧码头', type: 'location' },
+        ],
+        creative_brief: {
+          rawRequirement: 'test',
+          author_taste_profile: {
+            writingOrientation: 'living_human_default',
+            originDrive: '',
+            bridgePreference: 'balanced',
+            dualClimaxDefaultStrategy: 'undecided',
+            obsessions: [
+              {
+                id: 'obs-gen',
+                kind: 'sensory_object_gaze',
+                title: '旧怀表特写',
+                motive: '时间余韵',
+                cadence: 'signature_constant',
+                confidence: 'author_confirmed',
+                ratingScope: 'general',
+              },
+              {
+                id: 'obs-adult',
+                kind: 'relationship_afterglow',
+                title: '秘密成人偏爱',
+                motive: '内部轨',
+                cadence: 'pinned_climax',
+                confidence: 'author_confirmed',
+                ratingScope: 'adult_only',
+              },
+            ],
+            structuredTaboos: [
+              {
+                id: 'taboo-gen',
+                title: '禁强行误会',
+                description: '保持角色智商在线',
+                ratingScope: 'general',
+                enforcement: 'hard_on_endorsement',
+              },
+              {
+                id: 'taboo-adult',
+                title: '成人轨雷区',
+                description: '仅双轨可见',
+                ratingScope: 'adult_only',
+                enforcement: 'hard_on_endorsement',
+              },
+            ],
+          },
+        },
+      },
+    } as never);
+
+    const { rerender } = render(
+      <MotionProvider>
+        <AuthorTasteProfileCard
+          projectPath="/p-public"
+          isSandboxShowcase={false}
+          resolvedLocale="zh-CN"
+          t={t}
+        />
+      </MotionProvider>,
+    );
+
+    // Public-only summary badge excludes hidden adult_only entries.
+    expect(screen.getByTestId('author-taste-summary-badge').textContent).toContain('2');
+    fireEvent.click(screen.getByTestId('author-taste-toggle'));
+    expect(screen.queryByTestId('author-obsession-obs-adult')).toBeNull();
+    expect(screen.queryByTestId('author-taboo-taboo-adult')).toBeNull();
+
+    // Expand obsession fine-tune: ratingScope must be absent on public-only book.
+    fireEvent.click(screen.getByTestId('author-obsession-details-toggle-obs-gen'));
+    expect(screen.queryByTestId('author-obsession-scope-obs-gen-adult_only')).toBeNull();
+
+    fireEvent.change(screen.getByTestId('author-obsession-kind-select-obs-gen'), {
+      target: { value: 'philosophical_digression' },
+    });
+    fireEvent.change(screen.getByTestId('author-obsession-entity-select-obs-gen'), {
+      target: { value: 'char-1' },
+    });
+    fireEvent.change(screen.getByTestId('author-obsession-keyword-input-obs-gen'), {
+      target: { value: '怀表，嘀嗒' },
+    });
+    fireEvent.keyDown(screen.getByTestId('author-obsession-keyword-input-obs-gen'), {
+      key: 'Enter',
+    });
+    fireEvent.change(screen.getByTestId('author-obsession-relax-input-obs-gen'), {
+      target: { value: '允许重复写怀表' },
+    });
+    fireEvent.click(screen.getByTestId('author-obsession-relax-add-obs-gen'));
+
+    // Expand taboo fine-tune: enforcement visible, ratingScope hidden.
+    fireEvent.click(screen.getByTestId('author-taboo-details-toggle-taboo-gen'));
+    expect(screen.getByTestId('author-taboo-enforcement-select-taboo-gen')).toBeTruthy();
+    expect(screen.queryByTestId('author-taboo-scope-taboo-gen-adult_only')).toBeNull();
+
+    const savedPublic = (
+      useAppStore.getState().creativeFields.creative_brief as {
+        author_taste_profile: {
+          obsessions: Array<{
+            id: string;
+            kind: string;
+            targetEntityIds?: string[];
+            anchorKeywords?: string[];
+            staticProbeRelaxHints?: string[];
+            ratingScope: string;
+          }>;
+          structuredTaboos: Array<{ id: string }>;
+        };
+      }
+    ).author_taste_profile;
+    const genObs = savedPublic.obsessions.find((o) => o.id === 'obs-gen')!;
+    expect(genObs.kind).toBe('philosophical_digression');
+    expect(genObs.targetEntityIds).toEqual(['char-1']);
+    expect(genObs.anchorKeywords).toEqual(['怀表', '嘀嗒']);
+    expect(genObs.staticProbeRelaxHints).toEqual(['允许重复写怀表']);
+    // Hidden adult entries must be preserved untouched on public writes.
+    expect(savedPublic.obsessions.some((o) => o.id === 'obs-adult')).toBe(true);
+    expect(savedPublic.structuredTaboos.some((tItem) => tItem.id === 'taboo-adult')).toBe(true);
+
+    // Switch the same project to dual-track: adult items and ratingScope controls appear.
+    useAppStore.setState({
+      currentProject: {
+        path: '/p-public',
+        contentRating: { mode: 'dual_track_hybrid', r18: true },
+      },
+      projectWritingRulesByPath: {
+        '/p-public': { bookDistributionProfile: 'dual_track_hybrid' },
+      },
+    } as never);
+    rerender(
+      <MotionProvider>
+        <AuthorTasteProfileCard
+          projectPath="/p-public"
+          isSandboxShowcase={false}
+          resolvedLocale="zh-CN"
+          t={t}
+        />
+      </MotionProvider>,
+    );
+    expect(screen.getByTestId('author-obsession-obs-adult')).toBeTruthy();
+    expect(screen.getByTestId('author-taboo-taboo-adult')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('author-obsession-scope-obs-gen-adult_only'));
+    const afterScope = (
+      useAppStore.getState().creativeFields.creative_brief as {
+        author_taste_profile: { obsessions: Array<{ id: string; ratingScope: string }> };
+      }
+    ).author_taste_profile;
+    expect(afterScope.obsessions.find((o) => o.id === 'obs-gen')?.ratingScope).toBe('adult_only');
+  });
 });

@@ -30,8 +30,8 @@
 |---|---|---|---|
 | 总览封面、进度、25 流派节奏标尺与工作方式 5 轴 | `P/contracts/creativeFields/plotRulerPresets*.ts` · `U/features/overview/` | `直达` | 左栏 → 总览 |
 | 立项定位盘、构思哲学、原始口语分诊与六大防写崩护栏 | `P/contracts/screenwritingBlueprint.ts` · `U/features/overview/` | `深埋` | 总览 2–3 层嵌套折叠（五轴词库/单卡护栏二次折叠） |
-| `AuthorTasteProfile` 作者底味（执念/结构化雷区） | `P/contracts/author-taste.ts` · `U/features/overview/AuthorTasteProfileCard.tsx` | `半接` | 总览 2 层折叠；缺 `obsessions`/`structuredTaboos` 子字段 |
-| `creative_brief.commitments` & `commitment_revisions` | `P/contracts/creativeFields/creativeBriefAndWorld.ts` | `半接` | 承诺可编；修订账本 `commitment_revisions` `无UI` |
+| `AuthorTasteProfile` 作者底味（执念/结构化雷区） | `P/contracts/author-taste.ts` · `U/features/overview/AuthorTasteProfileCard.tsx` | `直达` | 总览折叠卡内补齐全部细调字段与双轨隐显 |
+| `creative_brief.commitments` & `commitment_revisions` | `P/contracts/creativeFields/creativeBriefAndWorld.ts` · `U/features/overview/CommitmentRevisionsSection.tsx` | `直达` | 承诺可编；修订账本默认折叠直达（含双轨隔离） |
 | `world_setting.society_and_ecology`（政体/阶层/职业/货币） | `P/contracts/creativeFields/creativeBriefAndWorld.ts` | `无UI` | 总览与设定页均未渲染 |
 | 卷/单元/分集沙盘与鸟瞰网格 + 写前就绪阀门 | `P/contracts/{creativeFields/outline*,pre-write-valve*}.ts` · `U/features/outline/` | `直达` | 左栏 → 大纲（沙盘/网格 + 三层右检视抽屉） |
 | 结构画布（按章/故事时间/伏笔三透镜）+ 编剧蓝图抽屉 | `P/contracts/creativeFields/sceneGraph.ts` · `U/features/structure/` | `直达` | 左栏 → 结构（高阶编剧组在详情第 2 Tab 内折叠） |
@@ -54,7 +54,7 @@
 | 伏笔承诺账本 `promise_registry` 与悬念甘特图 | `P/contracts/creativeFields/promise*.ts` · `SE/foreshadow/foreshadowLedgerService.ts` | `重复` | 跨结构页/写作底条/✦ 甘特图/参考抽屉 5 处分散 |
 | 自定义世界系统表 & `columnsShorthand` 速写建表 | `P/contracts/world-custom-tables{,-shorthand}.ts` · `SE/db/worldCustomTablesRepository.ts` | `半接` | 宽屏+窄栏重复入口；6 原语速写建表/导入 `无UI` |
 | 空间地图引擎 `SpatialAtlas`（多层/行程/时态/导出） | `P/atlas/*` · `CD/atlas/*` · `S/atlas/*` | `直达` | 左栏 → 世界图册（限定审阅与暗流叠层只读） |
-| 空间地图冲突收件箱、`sceneReadback` 与 `executeStoryRedo` | `P/ipc/manifests/atlasAndCharacterGraph.manifest.ts` | `无UI` | IPC 已注册并封于 `atlasWorkspaceApi`，无组件挂载 |
+| 空间地图冲突收件箱、`sceneReadback` 与 `executeStoryRedo` | `P/ipc/manifests/atlasAndCharacterGraph.manifest.ts` · `U/features/atlas/AtlasSyncConflictsDrawer.tsx` | `半接` | 冲突收件箱直达（图册顶栏抽屉）；`sceneReadback`/`executeStoryRedo` `无UI` |
 
 ### 1.4 AI 工作台、技能体系、`DeepInquiry` 与 `Workbench`
 
@@ -82,7 +82,7 @@
 | 批量连写控制台（`start_batch`/`set_participation_gear`） | `A/src/tool/batch-*.ts` · `A/src/nodes/episode-batch-reviewer-node.ts` | `无UI` | 仅对话内 AI 触发，无手动控制台/参与档位 |
 | 五轴来源同步与聚焦增量修补 `FocusedStateRepairEngine` | `P/contracts/focused-state-repair.ts` · `S/runtime/sourceUpdates/focusedStateRepair*.ts` | `深埋` | 写作左栏「单章源头 / 批量同步」内部 |
 | 认知优先级门控 / 谣言冲突 / 过期认知差 / 失真认知向量 | `P/contracts/{epistemic-gating,epistemic-partition}.ts` · `SE/db/epistemicDistortedVectorIndex.ts` | `无UI` | `WorldStatePanel` 未展示可信度分级与谣言冲突 |
-| 单章 POV 审计 & 旧 `VolumeRetrospective` 孤儿通道 | `S/ipc/cocreationKernelIpc.ts` · `S/foreshadow/volumeRetrospectiveEngine.ts` | `无UI` | 已封装于 `cocreationKernel.ts`，零 UI 挂载（旧卷复盘已被宏审吸收） |
+| 单章 POV 审计 & 旧 `VolumeRetrospective` 孤儿通道 | `S/ipc/cocreationKernelIpc.ts` · `U/features/writing/ChapterPovAuditSection.tsx` | `半接` | 单章 POV 审计直达（写作审阅抽屉）；旧卷复盘孤儿通道 `无UI`（已被宏审吸收） |
 
 ### 1.6 协创、文风规则、`Hindsight` 与技艺/拆书
 
@@ -119,34 +119,32 @@
 
 ## 2. 缺口雷达汇总（规划前必扫）
 
-### A. 完全无 UI 入口（14 类）
+### A. 完全无 UI 入口（13 类）
 
 | # | 能力 | 真源锚点 | 备注 / 状态 |
 |---|---|---|---|
 | 1 | `relationAdvanceCap`（4 档关系推进上限） | `P/contracts/screenwritingRelationCap.ts` | 写章双审硬红线，`ui/src/` 零引用 |
 | 2 | `novel.story_decisions` 创作决策 ADR 工作台 | `P/contracts/story-decision.ts` | 阻断写前阀门，缺列表/拍板/取代/放弃 UI |
-| 3 | `creative_brief.commitment_revisions` 承诺修订账本 | `P/contracts/author-taste.ts` | 无法查看或新增全书承诺变更史 |
-| 4 | `world_setting.society_and_ecology` 社会生态字段 | `P/contracts/creativeFields/creativeBriefAndWorld.ts` | 总览与设定页均未渲染 |
-| 5 | `activationGates` / `activationCondition`（纯 AST 门控） | `P/contracts/setting-gate-rules.ts` | 设定卡表单无配置入口 |
-| 6 | `postWriteMode` 写后双轨开关 | `A/src/nodes/postWriteCompactPipeline.ts` | 仅环境变量/参数切换 |
-| 7 | `RevisionIntent.revisionScope: 'whole_chapter_reshape'` | `P/contracts/revision-intent.ts` | 改稿 UI 缺微创/整章重塑切换 |
-| 8 | 角色认知优先级门控 / 谣言冲突 / 过期认知差 / 失真向量 | `P/contracts/{epistemic-gating,epistemic-partition}.ts` | `WorldStatePanel` 未展示 |
-| 9 | 5 章漂移账本 / RFC v6 描绘曝光 / 短程因果护栏 | `A/src/lint/` · `SE/db/depictionExposureRepository.ts` | 无独立趋势/重置查看面 |
-| 10 | 批量连写控制台 & 多模型议会手动面板 | `A/src/tool/{batch-*,dispatch-council,card-board-tools}.ts` | 仅对话内由 AI 触发 |
-| 11 | `settings/*.md` 段级盲引用锁编辑辅助 | `P/contracts/setting-md-section-lock.ts` | 编辑器缺一键插锁与高亮 |
-| 12 | `CodeMode` 沙盒宿主 & Whisper/ASR 音视频取证 | `PR/runtime/codeMode/` · `MR/research/media/` | 材料页无直接触发入口 |
-| 13 | 12 零调用 IPC + `shared/api/` 未挂载通道（见 §3 扫描脚本） | `P/ipc/manifests/*.manifest.ts` | 含 `atlas:sync-conflicts-*`/`scene-readback`/`execute-story-redo`、`cocreation:chapter-pov-audit`、旧卷复盘孤儿通道、`agent:{list,restore}-continuations`/`execute-skill`、`workbench:request-execution`、`log:open-dir` 等 |
-| 14 | `script` / `storyboard` / `video` 媒体剧本 Schema | `P/contracts/project.ts` | 历史预留未启用 |
+| 3 | `world_setting.society_and_ecology` 社会生态字段 | `P/contracts/creativeFields/creativeBriefAndWorld.ts` | 总览与设定页均未渲染 |
+| 4 | `activationGates` / `activationCondition`（纯 AST 门控） | `P/contracts/setting-gate-rules.ts` | 设定卡表单无配置入口 |
+| 5 | `postWriteMode` 写后双轨开关 | `A/src/nodes/postWriteCompactPipeline.ts` | 仅环境变量/参数切换 |
+| 6 | `RevisionIntent.revisionScope: 'whole_chapter_reshape'` | `P/contracts/revision-intent.ts` | 改稿 UI 缺微创/整章重塑切换 |
+| 7 | 角色认知优先级门控 / 谣言冲突 / 过期认知差 / 失真向量 | `P/contracts/{epistemic-gating,epistemic-partition}.ts` | `WorldStatePanel` 未展示 |
+| 8 | 5 章漂移账本 / RFC v6 描绘曝光 / 短程因果护栏 | `A/src/lint/` · `SE/db/depictionExposureRepository.ts` | 无独立趋势/重置查看面 |
+| 9 | 批量连写控制台 & 多模型议会手动面板 | `A/src/tool/{batch-*,dispatch-council,card-board-tools}.ts` | 仅对话内由 AI 触发 |
+| 10 | `settings/*.md` 段级盲引用锁编辑辅助 | `P/contracts/setting-md-section-lock.ts` | 编辑器缺一键插锁与高亮 |
+| 11 | `CodeMode` 沙盒宿主 & Whisper/ASR 音视频取证 | `PR/runtime/codeMode/` · `MR/research/media/` | 材料页无直接触发入口 |
+| 12 | 零调用 IPC + `shared/api/` 未挂载通道（见 §3 扫描脚本） | `P/ipc/manifests/*.manifest.ts` | 含 `atlas:{scene-readback,execute-story-redo}`、旧卷复盘孤儿通道、`agent:{list,restore}-continuations`/`execute-skill`、`workbench:request-execution`、`log:open-dir` 等 |
+| 13 | `script` / `storyboard` / `video` 媒体剧本 Schema | `P/contracts/project.ts` | 历史预留未启用 |
 
-### B. 半接线 / 仅只读 / 关键字段缺失（5 类）
+### B. 半接线 / 仅只读 / 关键字段缺失（4 类）
 
 | # | 能力 | 现状 | 缺失部分 |
 |---|---|---|---|
 | 1 | `info_release_map` 信息释放计划 | 大纲分集仅改 `directive.mode`（6 模式）与 `notes` | 缺 `reveal[]`/`withhold[]`/`dramaticIrony[]`/`directive.actions[]`/`forbiddenMoves[]`/`target` 与多条目 CRUD |
 | 2 | `pacing_curve` & `emotion_curve` | 结构页叠层纯只读，仅 `AuthorPulseControl` 可写脉搏 | 缺节奏目标/风险、情绪承诺/宣泄点/角色 VAD 表单编辑 |
 | 3 | `arc_registry` 弧节拍账本 | 人物管道雷达只读聚合 | 缺节拍列表与增删改 UI |
-| 4 | `AuthorTasteProfile` 作者底味 | 总览折叠卡编辑基础项 | 缺 `obsessions` 的 `kind`/`ratingScope`/`targetEntityIds`/`anchorKeywords`/`staticProbeRelaxHints` 与 `structuredTaboos` 子字段 |
-| 5 | 自定义世界表 `columnsShorthand` | 已有宽屏表格编辑 | 6 原语速写建表/导入未接 UI |
+| 4 | 自定义世界表 `columnsShorthand` | 已有宽屏表格编辑 | 6 原语速写建表/导入未接 UI |
 
 ### C. UI 已建但埋太深 / 重复 / 易误判只读（9 项）
 

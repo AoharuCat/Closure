@@ -9,6 +9,7 @@ import { flushPendingEditorContent } from '../../shared/store/editorContentFlush
 import { STORAGE_KEYS } from '../../shared/store/storage';
 import { splitFrontmatter } from '../../shared/utils/frontmatter';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
+import { ChapterPovAuditSection } from './ChapterPovAuditSection';
 import {
   getEffectiveRuleEnumChips,
   useAuxDrawerEscapeClose,
@@ -267,6 +268,12 @@ export function ChapterReviewDrawerPane({
                 ) : null}
               </div>
             </section>
+
+            <ChapterPovAuditSection
+              chapter={chapter}
+              manuscriptText={manuscriptText}
+              reference={reference}
+            />
           </PanelBody>
         </PanelShell>
       </aside>
