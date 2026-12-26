@@ -5,7 +5,7 @@ import { storage } from './storage';
 import { normalizeProjectPathForCompare } from './projectRunBusy';
 import { useAppStore } from './appStore';
 
-export type SettingPageTab = 'cards' | 'docs' | 'tables';
+export type SettingPageTab = 'cards' | 'docs';
 
 const CARD_TYPE_VALUES: readonly string[] = assetCardTypeSchema.options;
 export type SettingTypeFilter = 'all' | 'other' | (typeof assetCardTypeSchema.options)[number];
@@ -44,7 +44,7 @@ function coerceSavedViewState(raw: unknown): SettingViewState | null {
   return {
     selectedCardId:
       typeof r.selectedCardId === 'string' && r.selectedCardId.length > 0 ? r.selectedCardId : null,
-    tab: r.tab === 'docs' || r.tab === 'tables' ? r.tab : 'cards',
+    tab: r.tab === 'docs' ? 'docs' : 'cards',
     typeFilter: coerceSettingTypeFilter(r.typeFilter),
   };
 }

@@ -242,13 +242,19 @@ describe('P0-3: GraphCanvas opaque Cytoscape edge-label pill normalization', () 
       expect(theme.cardSurface, scenario.name).toBe(scenario.expectedPill);
 
       const sheet = buildCytoscapeStylesheet(theme);
-      const pillColors = sheet
-        .map((block) => (block.style as Record<string, unknown>)['text-background-color'])
-        .filter((v): v is string => typeof v === 'string');
+      const pillBlocks = sheet.filter(
+        (block) =>
+          typeof (block.style as Record<string, unknown>)['text-background-color'] === 'string',
+      );
 
-      expect(pillColors.length, scenario.name).toBeGreaterThanOrEqual(5);
-      for (const color of pillColors) {
-        expect(color, scenario.name).toBe(scenario.expectedPill);
+      expect(pillBlocks.length, scenario.name).toBeGreaterThanOrEqual(5);
+      for (const block of pillBlocks) {
+        const color = String((block.style as Record<string, unknown>)['text-background-color']);
+        if (block.selector === 'edge[trackStyle = "undercurrent_dotted"]') {
+          expect(color, scenario.name).toMatch(/^(?:#[0-9a-f]{3,6}|rgb\(\d+,\s*\d+,\s*\d+\))$/i);
+        } else {
+          expect(color, scenario.name).toBe(scenario.expectedPill);
+        }
         expect(color, scenario.name).not.toContain('rgba(');
         expect(color, scenario.name).not.toContain('color-mix(');
         expect(color.toLowerCase(), scenario.name).not.toBe('#000000');

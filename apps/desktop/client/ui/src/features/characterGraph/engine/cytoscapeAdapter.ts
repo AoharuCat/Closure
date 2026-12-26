@@ -1,11 +1,36 @@
-/** Cytoscape 3.34.4 port. The host supplies the admitted package; this is not a graph engine. */
-import type {
-  CytoscapeOptions,
-  ElementDefinition,
-  LayoutOptions,
-  StylesheetJsonBlock,
-} from 'cytoscape';
+/** Cytoscape 3.35 port backed by deterministic multi-component layout and 2x SVG rich cards. */
+import type { LayoutOptions } from 'cytoscape';
+import { resolveCircularAvatar } from './avatarDataUri';
 import { computeParallelEdgeLabelLayout } from './edgeLabelLayout';
+import {
+  computeDeterministicGraphLayout,
+  computeFitViewport,
+  computeOneHopNeighborhood,
+  getNodeCardSize,
+  GRAPH_FIT_PADDING,
+  GRAPH_MAX_ZOOM,
+  GRAPH_MIN_ZOOM,
+  type LayoutBounds,
+} from './graphLayoutEngine';
+import {
+  buildNodeCardSvgDataUri,
+  computeAvatarLayerGeometry,
+  getNodeCardCanvasSize,
+} from './nodeCardSvg';
+import {
+  buildCytoscapeStylesheet,
+  type CanvasCallbacks,
+  type CanvasEdge,
+  type CanvasGraph,
+  type CanvasNode,
+  type CanvasTheme,
+  type CanvasViewport,
+  type CyEvent,
+  type CytoscapeFactory,
+  type GraphCanvasHandle,
+  type Point,
+} from './cytoscapeStyles';
+
 export {
   computeParallelEdgeLabelLayout,
   computeQuadraticBezierMidpoint,
@@ -15,349 +40,60 @@ export {
   type EdgeCurveAndLabelLayout,
   type EdgeLabelBox,
 } from './edgeLabelLayout';
-export type CanvasEdgeTrackStyle =
-  | 'standard'
-  | 'actual_tension'
-  | 'belief_dashed'
-  | 'undercurrent_dotted'
-  | 'belief_lag';
-export interface CanvasNode {
-  id: string;
-  label: string;
-  orphan: boolean;
-  folded?: boolean;
-  avatarUrl?: string;
-  tier?: 'S' | 'A' | 'B' | 'C';
-  hasActiveClock?: boolean;
-  nearFlip?: boolean;
-  hasDiscrepancy?: boolean;
-}
-export interface CanvasEdge {
-  id: string;
-  from: string;
-  to: string;
-  label: string;
-  uncertain: boolean;
-  /** 点击边时回传的域边 ID（平行双弧共享原边 ID，缺省等于 id）。 */
-  selectDomainId?: string;
-  trackStyle?: CanvasEdgeTrackStyle;
-  discrepancyBadge?: string;
-}
-export interface Point {
-  x: number;
-  y: number;
-}
-export interface CanvasViewport extends Point {
-  zoom: number;
-}
-export interface CanvasGraph {
-  nodes: readonly CanvasNode[];
-  edges: readonly CanvasEdge[];
-}
-export interface CanvasTheme {
-  text: string;
-  surface: string;
-  /** 不透明主题卡片底色（用于 Cytoscape 边标签胶囊，避免 rgba alpha 被剥离导致字底同色）。 */
-  cardSurface?: string;
-  line: string;
-  accent: string;
-  font: string;
-  tension?: string;
-  tensionBg?: string;
-  belief?: string;
-  beliefBg?: string;
-  undercurrent?: string;
-  undercurrentBg?: string;
-  flipThreshold?: string;
-  flipThresholdBg?: string;
-}
-export interface CyElement {
-  id(): string;
-  empty(): boolean;
-  data(): {
-    id: string;
-    source?: string;
-    target?: string;
-    domainId: string;
-    selectDomainId?: string;
-  };
-  json(value: { data: Record<string, unknown> }): void;
-  position(): Point;
-  position(value: Point): void;
-  remove(): void;
-}
-export interface CyCollection {
-  forEach(fn: (element: CyElement) => void): void;
-}
-export interface CyLayout {
-  run(): void;
-  stop(): void;
-}
-export interface CyEvent {
-  target: CyElement;
-}
-export interface CyCore {
-  add(elements: ElementDefinition[]): unknown;
-  getElementById(id: string): CyElement;
-  elements(): CyCollection;
-  batch(fn: () => void): void;
-  layout(options: LayoutOptions): CyLayout;
-  /** Hot-update stylesheet without destroying the Cytoscape instance on theme change. */
-  style?(value?: StylesheetJsonBlock[]): { update?(): void } | unknown;
-  // Overloads mirror the real Core.on/off shapes so the admitted package satisfies this port structurally.
-  on(event: string, selector: string, handler: (event: CyEvent) => void): void;
-  on(event: string, handler: (event: CyEvent) => void): void;
-  off(event: string, selector: string, handler: (event: CyEvent) => void): void;
-  off(event: string, handler: (event: CyEvent) => void): void;
-  pan(): Point;
-  pan(value: Point): void;
-  zoom(): number;
-  zoom(value: number): void;
-  width?(): number;
-  height?(): number;
-  fit(elements: undefined, padding: number): void;
-  resize(): void;
-  destroy(): void;
-}
-export type CytoscapeFactory = (options: CytoscapeOptions) => CyCore;
-export interface GraphCanvasHandle {
-  update(
-    graph: CanvasGraph,
-    positions: Readonly<Record<string, Point>>,
-    viewport?: CanvasViewport,
-    autoFit?: boolean,
-  ): void;
-  /** 热更新 Cytoscape 样式表而不销毁重建实例，返回是否完成热更新。 */
-  updateTheme(theme: CanvasTheme): boolean;
-  fit(silent?: boolean): void;
-  resize(): void;
-  destroy(): void;
-}
-export interface CanvasCallbacks {
-  selectNode(id: string): void;
-  selectEdge(id: string): void;
-  moveNode(id: string, point: Point): void;
-  moveViewport?(viewport: CanvasViewport): void;
-}
-// Prefixing is renderer-only; domain identity and project scope are never encoded or rewritten.
+export {
+  computeDeterministicGraphLayout,
+  computeFitViewport,
+  computeOneHopNeighborhood,
+  GRAPH_FIT_PADDING,
+  GRAPH_MAX_ZOOM,
+  GRAPH_MIN_ZOOM,
+  partitionGraphComponents,
+} from './graphLayoutEngine';
+export * from './cytoscapeStyles';
+
 const nodeId = (id: string) => `node:${id}`;
 const edgeId = (id: string) => `edge:${id}`;
-const finitePoint = (point: Point | undefined): point is Point =>
-  Boolean(point && Number.isFinite(point.x) && Number.isFinite(point.y));
+const finitePoint = (p: Point | undefined): p is Point =>
+  Boolean(p && Number.isFinite(p.x) && Number.isFinite(p.y));
+const clampZoom = (z: number) => Math.max(GRAPH_MIN_ZOOM, Math.min(GRAPH_MAX_ZOOM, z));
+const validViewport = (v: CanvasViewport) =>
+  finitePoint(v) &&
+  Math.abs(v.x) <= 1_000_000 &&
+  Math.abs(v.y) <= 1_000_000 &&
+  Number.isFinite(v.zoom) &&
+  v.zoom > 0 &&
+  v.zoom <= 100;
 
-export function buildCytoscapeStylesheet(theme: CanvasTheme): StylesheetJsonBlock[] {
-  const pillSurface = theme.cardSurface || theme.surface;
-  const tension = theme.tension || theme.accent;
-  const belief = theme.belief || theme.line;
-  const undercurrent = theme.undercurrent || theme.accent;
-  const flipThreshold = theme.flipThreshold || theme.accent;
-
-  return [
-    {
-      selector: 'node',
-      style: {
-        label: 'data(label)',
-        shape: 'round-rectangle',
-        width: 152,
-        height: 54,
-        'background-color': theme.surface,
-        'border-color': theme.accent,
-        'border-width': 1,
-        color: theme.text,
-        'font-family': theme.font,
-        'font-size': 14,
-        'text-wrap': 'ellipsis',
-        'text-max-width': '136px',
-        'text-valign': 'center',
-        'text-halign': 'center',
-      },
-    },
-    { selector: 'node[tier = "S"]', style: { 'border-width': 2, 'border-color': theme.accent } },
-    { selector: 'node[hasDiscrepancy = 1]', style: { 'border-color': tension, 'border-width': 2 } },
-    {
-      selector: 'node[nearFlip = 1]',
-      style: { 'border-color': flipThreshold, 'border-width': 2.5 },
-    },
-    { selector: 'node[folded = 1]', style: { 'border-width': 3 } },
-    { selector: 'node[orphan = 1]', style: { 'border-style': 'dashed' } },
-    // Cytoscape 3.34 runtime checks `crossOrigin === 'null'` to omit the CORS attribute
-    // (preventing `file://` -> `closure-file://` CORS blocks), while @types/cytoscape omits `'null'`.
-    {
-      selector: 'node[avatar = 1]',
-      style: {
-        'background-image': 'data(avatarImage)',
-        'background-image-crossorigin': 'null' as 'anonymous',
-        'background-fit': 'none',
-        'background-width': '36px',
-        'background-height': '36px',
-        'background-position-x': '8px',
-        'background-position-y': '50%',
-        'text-margin-x': 20,
-        'text-max-width': '96px',
-      },
-    },
-    {
-      selector: 'edge',
-      style: {
-        label: 'data(label)',
-        'curve-style': 'bezier',
-        'control-point-step-size': 108,
-        'target-arrow-shape': 'triangle',
-        width: 1.8,
-        'line-color': theme.line,
-        'target-arrow-color': theme.line,
-        color: theme.text,
-        'font-family': theme.font,
-        'font-size': 12,
-        'text-background-color': pillSurface,
-        'text-background-opacity': 0.96,
-        'text-background-shape': 'roundrectangle',
-        'text-background-padding': '3px',
-        'text-wrap': 'ellipsis',
-        'text-max-width': '112px',
-      },
-    },
-    { selector: 'edge[uncertain = 1]', style: { 'line-style': 'dashed' } },
-    // 明暗双局·外实弧（客观真实背离线 + 清晰边框胶囊；text-margin-y 归零贴合各自弧线中心，任意方向零重叠）
-    {
-      selector: 'edge[trackStyle = "actual_tension"]',
-      style: {
-        'line-style': 'solid',
-        width: 2.5,
-        'line-color': tension,
-        'target-arrow-color': tension,
-        color: tension,
-        'text-background-color': pillSurface,
-        'text-background-opacity': 0.96,
-        'text-border-width': 1,
-        'text-border-color': tension,
-        'text-border-opacity': 0.85,
-        'text-background-shape': 'roundrectangle',
-        'text-background-padding': '4px',
-        'text-margin-y': 0,
-        'font-weight': 'bold',
-      },
-    },
-    // 明暗双局·内虚弧（视野角色主观认知线，text-margin-y 归零随 88px 平行弧自然分离）
-    {
-      selector: 'edge[trackStyle = "belief_dashed"]',
-      style: {
-        'line-style': 'dashed',
-        width: 1.8,
-        'line-color': belief,
-        'target-arrow-color': belief,
-        color: belief,
-        'text-background-color': pillSurface,
-        'text-background-opacity': 0.96,
-        'text-border-width': 1,
-        'text-border-color': belief,
-        'text-border-opacity': 0.85,
-        'text-background-shape': 'roundrectangle',
-        'text-background-padding': '3px',
-        'text-margin-y': 0,
-      },
-    },
-    // 幕后暗流新局（尚未被视野角色察觉）
-    {
-      selector: 'edge[trackStyle = "undercurrent_dotted"]',
-      style: {
-        'line-style': 'dotted',
-        width: 2,
-        'line-color': undercurrent,
-        'target-arrow-color': undercurrent,
-        color: undercurrent,
-        'text-background-color': pillSurface,
-        'text-background-opacity': 0.96,
-        'text-border-width': 1,
-        'text-border-color': undercurrent,
-        'text-border-opacity': 0.85,
-        'text-background-shape': 'roundrectangle',
-        'text-background-padding': '4px',
-        'text-margin-y': 0,
-      },
-    },
-    // 认知滞后 / 盲区（旧认知残留）
-    {
-      selector: 'edge[trackStyle = "belief_lag"]',
-      style: {
-        'line-style': 'dashed',
-        width: 1.5,
-        opacity: 0.78,
-        'line-color': belief,
-        'target-arrow-color': belief,
-        color: belief,
-        'text-background-color': pillSurface,
-        'text-background-opacity': 0.96,
-        'text-border-width': 1,
-        'text-border-color': belief,
-        'text-border-opacity': 0.85,
-        'text-background-shape': 'roundrectangle',
-        'text-background-padding': '3px',
-        'text-margin-y': 0,
-      },
-    },
-    // 反向/并行多边或需避让中间节点卡的跨节点连线：按规范法向与权重展开 unbundled-bezier，使边标签锚点精准落在弯曲弧峰 t=0.5
-    {
-      selector: 'edge[parallelCount > 1], edge[curved = 1]',
-      style: {
-        'curve-style': 'unbundled-bezier',
-        'control-point-distances': 'data(cpDist)' as unknown as number[],
-        'control-point-weights': 'data(cpWeight)' as unknown as number[],
-      },
-    },
-    // 碰撞避让后的确定性标签偏移（排在 trackStyle 规则之后，仅在需要防重叠时覆盖默认 0 偏移）
-    {
-      selector: 'edge[hasLabelOffset = 1]',
-      style: {
-        'text-margin-x': 'data(labelOffsetX)' as unknown as number,
-        'text-margin-y': 'data(labelOffsetY)' as unknown as number,
-      },
-    },
-  ];
-}
-
-export function buildGraphLayoutOptions(graph: CanvasGraph): LayoutOptions {
-  const base = {
-    animate: false,
-    fit: false,
-    avoidOverlap: true,
-    nodeDimensionsIncludeLabels: true,
-  };
-  if (graph.edges.length === 0) {
-    return graph.nodes.length <= 6
-      ? { ...base, name: 'circle', spacingFactor: 1.45 }
-      : { ...base, name: 'grid', spacingFactor: 1.35 };
-  }
-  return { ...base, name: 'breadthfirst', directed: false, spacingFactor: 2.25 };
+export function buildGraphLayoutOptions(_graph: CanvasGraph): LayoutOptions {
+  return { name: 'preset', animate: false, fit: false };
 }
 
 export function mountCytoscape(
   factory: CytoscapeFactory,
   container: HTMLElement,
-  theme: CanvasTheme,
+  initialTheme: CanvasTheme,
   callbacks: CanvasCallbacks,
 ): GraphCanvasHandle {
+  let theme = initialTheme;
   const cy = factory({
     container,
     elements: [],
     layout: { name: 'preset' },
-    minZoom: Number.MIN_VALUE,
-    maxZoom: 100,
+    minZoom: GRAPH_MIN_ZOOM,
+    maxZoom: GRAPH_MAX_ZOOM,
     boxSelectionEnabled: false,
     autounselectify: true,
     style: buildCytoscapeStylesheet(theme),
   });
   let disposed = false;
-  let activeLayout: CyLayout | undefined;
   let programmatic = false;
   let lastViewport: CanvasViewport | undefined;
-  const validViewport = (v: CanvasViewport) =>
-    finitePoint(v) &&
-    Math.abs(v.x) <= 1_000_000 &&
-    Math.abs(v.y) <= 1_000_000 &&
-    Number.isFinite(v.zoom) &&
-    v.zoom > 0 &&
-    v.zoom <= 100;
+  let latestGraph: CanvasGraph = { nodes: [], edges: [] };
+  let activeHighlightId: string | null = null;
+  let currentShowIsolated = false;
+  const visibleNodes = new Set<string>();
+  const visibleEdges = new Set<string>();
+
   const viewportChanged = () => {
     if (disposed || programmatic) return;
     const value = { ...cy.pan(), zoom: cy.zoom() };
@@ -372,11 +108,9 @@ export function mountCytoscape(
     lastViewport = value;
     callbacks.moveViewport?.({ ...value });
   };
-  const visibleNodes = new Set<string>();
-  const visibleEdges = new Set<string>();
-  let latestEdges: readonly CanvasEdge[] = [];
+
   const applyEdgeLabelLayout = () => {
-    if (disposed || latestEdges.length === 0) return;
+    if (disposed || latestGraph.edges.length === 0) return;
     const nodePositions = new Map<string, Point>();
     for (const id of visibleNodes) {
       const el = cy.getElementById(nodeId(id));
@@ -385,9 +119,9 @@ export function mountCytoscape(
         if (finitePoint(pos)) nodePositions.set(id, { ...pos });
       }
     }
-    const edgeLayouts = computeParallelEdgeLabelLayout(latestEdges, nodePositions);
+    const edgeLayouts = computeParallelEdgeLabelLayout(latestGraph.edges, nodePositions);
     cy.batch(() => {
-      for (const edge of latestEdges) {
+      for (const edge of latestGraph.edges) {
         const el = cy.getElementById(edgeId(edge.id));
         const layout = edgeLayouts.get(edge.id);
         if (el.empty() || !layout) continue;
@@ -406,14 +140,152 @@ export function mountCytoscape(
       }
     });
   };
+
+  const buildCardPayload = (node: CanvasNode) => {
+    const size = getNodeCardCanvasSize(node.tier);
+    const resolved = resolveCircularAvatar(node.avatarUrl, () => refreshSingleNodeCard(node.id));
+    const useLayered = Boolean(node.avatarUrl && resolved?.status === 'tainted');
+    const cardImage = buildNodeCardSvgDataUri(node, theme, {
+      selected: activeHighlightId === node.id,
+      avatarDataUri: resolved?.status === 'data-uri' ? resolved.dataUri : undefined,
+      transparentAvatarCutout: useLayered,
+    });
+    const base = { cardReady: 1, cardImage, cardW: size.width, cardH: size.height };
+    if (!useLayered || resolved?.status !== 'tainted' || !node.avatarUrl) {
+      return { ...base, avatarLayer: 0 };
+    }
+    const g = computeAvatarLayerGeometry(node.tier, resolved.naturalWidth, resolved.naturalHeight);
+    return {
+      ...base,
+      avatarLayer: 1,
+      cardBgImages: [node.avatarUrl, cardImage],
+      cardBgCrossOrigins: ['null', 'null'],
+      cardBgFits: ['none', 'contain'],
+      cardBgWidths: [g.widthPx, '100%'],
+      cardBgHeights: [g.heightPx, '100%'],
+      cardBgPosX: [g.posXPx, '50%'],
+      cardBgPosY: [g.posYPx, '50%'],
+    };
+  };
+
+  const refreshSingleNodeCard = (targetNodeId: string) => {
+    if (disposed || !visibleNodes.has(targetNodeId)) return;
+    const node = latestGraph.nodes.find((item) => item.id === targetNodeId);
+    if (!node) return;
+    const el = cy.getElementById(nodeId(node.id));
+    if (el.empty()) return;
+    el.json({ data: { ...el.data(), ...buildCardPayload(node) } });
+  };
+
+  const refreshCardImages = () => {
+    if (disposed) return;
+    cy.batch(() => {
+      for (const node of latestGraph.nodes) {
+        if (!visibleNodes.has(node.id)) continue;
+        const el = cy.getElementById(nodeId(node.id));
+        if (el.empty()) continue;
+        el.json({ data: { ...el.data(), ...buildCardPayload(node) } });
+      }
+    });
+  };
+
+  const applyHighlight = (focusId: string | null) => {
+    activeHighlightId = focusId;
+    if (disposed) return;
+    const hood =
+      focusId && visibleNodes.has(focusId)
+        ? computeOneHopNeighborhood(focusId, latestGraph.edges)
+        : null;
+    cy.batch(() => {
+      cy.elements().forEach((el) => {
+        if (!el.addClass || !el.removeClass) return;
+        const rawId = el.data().domainId;
+        if (!hood) {
+          el.removeClass('is-dimmed');
+          el.removeClass('is-highlighted');
+          return;
+        }
+        const inHood = el.id().startsWith('node:')
+          ? hood.nodeIds.has(rawId)
+          : hood.edgeIds.has(rawId);
+        el.removeClass(inHood ? 'is-dimmed' : 'is-highlighted');
+        el.addClass(inHood ? 'is-highlighted' : 'is-dimmed');
+      });
+    });
+    refreshCardImages();
+  };
+
+  const measureVisibleBounds = (): LayoutBounds | null => {
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const node of latestGraph.nodes) {
+      if (!visibleNodes.has(node.id)) continue;
+      const el = cy.getElementById(nodeId(node.id));
+      if (el.empty()) continue;
+      const p = el.position();
+      if (!finitePoint(p)) continue;
+      const { width, height } = getNodeCardSize(node.tier);
+      minX = Math.min(minX, p.x - width / 2);
+      minY = Math.min(minY, p.y - height / 2);
+      maxX = Math.max(maxX, p.x + width / 2);
+      maxY = Math.max(maxY, p.y + height / 2);
+    }
+    return Number.isFinite(minX)
+      ? { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY }
+      : null;
+  };
+
+  const smartFit = (silent = false) => {
+    if (disposed || visibleNodes.size === 0) return;
+    const run = () => {
+      cy.resize();
+      const bounds = measureVisibleBounds();
+      const w = cy.width?.() ?? container.clientWidth ?? 0;
+      const h = cy.height?.() ?? container.clientHeight ?? 0;
+      if (w > 0 && h > 0 && bounds) {
+        const vp = computeFitViewport(
+          bounds,
+          w,
+          h,
+          GRAPH_FIT_PADDING,
+          GRAPH_MIN_ZOOM,
+          GRAPH_MAX_ZOOM,
+          84,
+        );
+        cy.zoom(vp.zoom);
+        cy.pan({ x: vp.x, y: vp.y });
+      } else {
+        cy.fit(undefined, GRAPH_FIT_PADDING);
+        const z = clampZoom(cy.zoom());
+        if (z !== cy.zoom()) cy.zoom(z);
+      }
+      lastViewport = { ...cy.pan(), zoom: cy.zoom() };
+    };
+    if (!silent) {
+      run();
+      return;
+    }
+    programmatic = true;
+    try {
+      run();
+    } finally {
+      programmatic = false;
+    }
+  };
+
   const nodeTap = ({ target }: CyEvent) => {
     const id = target.data().domainId;
     if (!disposed && visibleNodes.has(id)) callbacks.selectNode(id);
   };
   const edgeTap = ({ target }: CyEvent) => {
     const d = target.data();
-    if (disposed || !visibleEdges.has(d.domainId)) return;
-    callbacks.selectEdge(d.selectDomainId ?? d.domainId);
+    if (!disposed && visibleEdges.has(d.domainId))
+      callbacks.selectEdge(d.selectDomainId ?? d.domainId);
+  };
+  const bgTap = (event: CyEvent) => {
+    if (!disposed && (event.target as unknown) === cy) callbacks.clearSelection?.();
   };
   const drag = ({ target }: CyEvent) => {
     const id = target.data().domainId;
@@ -423,12 +295,15 @@ export function mountCytoscape(
       callbacks.moveNode(id, { ...point });
     }
   };
+
   cy.on('tap', 'node', nodeTap);
   cy.on('tap', 'edge', edgeTap);
+  cy.on('tap', bgTap);
   cy.on('dragfree', 'node', drag);
   cy.on('pan zoom', viewportChanged);
+
   return {
-    update(graph, positions, viewport, autoFit = false) {
+    update(graph, positions, viewport, autoFit = false, options) {
       if (disposed) return;
       if (graph.nodes.length > 200 || graph.edges.length > 500) throw new Error('canvas-budget');
       const ids = new Set(graph.nodes.map((n) => n.id));
@@ -439,32 +314,37 @@ export function mountCytoscape(
       )
         throw new Error('canvas-shape');
       if (viewport && !validViewport(viewport)) throw new Error('canvas-viewport');
-      activeLayout?.stop();
+      currentShowIsolated = options?.showIsolated ?? currentShowIsolated;
+      if (options && 'highlightNodeId' in options)
+        activeHighlightId = options.highlightNodeId ?? null;
+
+      const layoutResult = computeDeterministicGraphLayout(graph.nodes, graph.edges, {
+        showIsolated: currentShowIsolated,
+        savedPositions: positions,
+      });
+      const shownSet = new Set(layoutResult.visibleNodeIds);
+      const renderedNodes = graph.nodes.filter((n) => shownSet.has(n.id));
+      const renderedEdges: readonly CanvasEdge[] = graph.edges.filter(
+        (e) => shownSet.has(e.from) && shownSet.has(e.to),
+      );
+      latestGraph = { nodes: renderedNodes, edges: renderedEdges };
+
       programmatic = true;
       try {
-        const retained = new Map<string, Point>();
-        for (const node of graph.nodes) {
-          const old = cy.getElementById(nodeId(node.id));
-          const saved = Object.hasOwn(positions, node.id) ? positions[node.id] : undefined;
-          const position = saved ?? (!old.empty() ? old.position() : undefined);
-          if (finitePoint(position)) retained.set(node.id, { ...position });
-        }
         const wanted = new Set([
-          ...graph.nodes.map((n) => nodeId(n.id)),
-          ...graph.edges.map((e) => edgeId(e.id)),
+          ...renderedNodes.map((n) => nodeId(n.id)),
+          ...renderedEdges.map((e) => edgeId(e.id)),
         ]);
         visibleNodes.clear();
         visibleEdges.clear();
-        for (const n of graph.nodes) visibleNodes.add(n.id);
-        for (const e of graph.edges) visibleEdges.add(e.id);
-        latestEdges = graph.edges;
+        for (const n of renderedNodes) visibleNodes.add(n.id);
+        for (const e of renderedEdges) visibleEdges.add(e.id);
         let added = false;
         cy.batch(() => {
-          // This removes render instances only. No graph-library JSON ever crosses the write port.
-          cy.elements().forEach((element) => {
-            if (!wanted.has(element.id())) element.remove();
+          cy.elements().forEach((el) => {
+            if (!wanted.has(el.id())) el.remove();
           });
-          for (const node of [...graph.nodes].sort((a, b) => a.id.localeCompare(b.id))) {
+          for (const node of [...renderedNodes].sort((a, b) => a.id.localeCompare(b.id))) {
             const data = {
               id: nodeId(node.id),
               domainId: node.id,
@@ -473,6 +353,7 @@ export function mountCytoscape(
               folded: node.folded ? 1 : 0,
               avatar: node.avatarUrl ? 1 : 0,
               avatarImage: node.avatarUrl ?? '',
+              ...buildCardPayload(node),
               tier: node.tier ?? '',
               hasActiveClock: node.hasActiveClock ? 1 : 0,
               nearFlip: node.nearFlip ? 1 : 0,
@@ -484,7 +365,7 @@ export function mountCytoscape(
               added = true;
             } else existing.json({ data });
           }
-          for (const edge of graph.edges) {
+          for (const edge of renderedEdges) {
             const data = {
               id: edgeId(edge.id),
               domainId: edge.id,
@@ -504,7 +385,6 @@ export function mountCytoscape(
               labelOffsetY: 0,
             };
             let existing = cy.getElementById(data.id);
-            // source/target are immutable element data in Cytoscape; replace only this visual edge.
             if (
               !existing.empty() &&
               (existing.data().source !== data.source || existing.data().target !== data.target)
@@ -516,86 +396,76 @@ export function mountCytoscape(
             else existing.json({ data });
           }
         });
-        if (added && graph.nodes.length > 0) {
-          const layoutOpts = buildGraphLayoutOptions(graph);
-          const fallbackBox =
-            (cy.width?.() ?? 800) > 0 && (cy.height?.() ?? 600) > 0
-              ? {}
-              : { boundingBox: { x1: 0, y1: 0, w: 800, h: 600 } };
-          activeLayout = cy.layout({ ...layoutOpts, ...fallbackBox } as LayoutOptions);
-          activeLayout.run();
+        for (const node of renderedNodes) {
+          const p = layoutResult.positions[node.id];
+          if (finitePoint(p)) cy.getElementById(nodeId(node.id)).position({ ...p });
         }
-        for (const [id, position] of retained) cy.getElementById(nodeId(id)).position(position);
         applyEdgeLabelLayout();
-        if (autoFit && graph.nodes.length > 0) {
-          cy.resize();
-          cy.fit(undefined, 56);
-          lastViewport = { ...cy.pan(), zoom: cy.zoom() };
-        } else if (viewport) {
-          if (
-            !lastViewport ||
-            viewport.x !== lastViewport.x ||
-            viewport.y !== lastViewport.y ||
-            viewport.zoom !== lastViewport.zoom
-          ) {
-            cy.zoom(viewport.zoom);
-            cy.pan({ x: viewport.x, y: viewport.y });
+        applyHighlight(activeHighlightId);
+        if (autoFit && renderedNodes.length > 0) smartFit(true);
+        else if (viewport) {
+          if (viewport.zoom < GRAPH_MIN_ZOOM && renderedNodes.length > 0) {
+            smartFit(true);
+          } else {
+            const targetZoom = clampZoom(viewport.zoom);
+            if (
+              !lastViewport ||
+              viewport.x !== lastViewport.x ||
+              viewport.y !== lastViewport.y ||
+              targetZoom !== lastViewport.zoom
+            ) {
+              cy.zoom(targetZoom);
+              cy.pan({ x: viewport.x, y: viewport.y });
+            }
+            const actual = { ...cy.pan(), zoom: cy.zoom() };
+            if (actual.x !== viewport.x || actual.y !== viewport.y || actual.zoom !== targetZoom)
+              throw new Error('canvas-viewport-rejected');
+            lastViewport = { ...actual };
           }
-          const actual = { ...cy.pan(), zoom: cy.zoom() };
-          if (actual.x !== viewport.x || actual.y !== viewport.y || actual.zoom !== viewport.zoom)
-            throw new Error('canvas-viewport-rejected');
-          lastViewport = { ...actual };
-        } else if (added && retained.size === 0 && graph.nodes.length > 0) {
-          cy.resize();
-          cy.fit(undefined, 56);
-          lastViewport = { ...cy.pan(), zoom: cy.zoom() };
-        }
+        } else if (added && Object.keys(positions).length === 0 && renderedNodes.length > 0)
+          smartFit(true);
       } finally {
         programmatic = false;
       }
     },
     updateTheme(nextTheme) {
       if (disposed || typeof cy.style !== 'function') return false;
+      theme = nextTheme;
       try {
-        const result = cy.style(buildCytoscapeStylesheet(nextTheme));
-        if (result && typeof (result as { update?: unknown }).update === 'function') {
-          (result as { update(): void }).update();
-        }
+        const res = cy.style(buildCytoscapeStylesheet(nextTheme));
+        if (res && typeof (res as { update?: unknown }).update === 'function')
+          (res as { update(): void }).update();
+        refreshCardImages();
         return true;
       } catch {
         return false;
       }
     },
-    fit(silent = false) {
-      if (disposed) return;
-      if (silent) {
-        programmatic = true;
-        try {
-          cy.resize();
-          cy.fit(undefined, 56);
-          lastViewport = { ...cy.pan(), zoom: cy.zoom() };
-        } finally {
-          programmatic = false;
-        }
-        return;
-      }
-      cy.resize();
-      cy.fit(undefined, 56);
+    setHighlight: applyHighlight,
+    fit: smartFit,
+    zoomBy(factor) {
+      if (disposed) return 1;
+      const next = clampZoom(Math.round(cy.zoom() * factor * 1000) / 1000);
+      cy.zoom(next);
+      lastViewport = { ...cy.pan(), zoom: next };
+      callbacks.moveViewport?.({ ...lastViewport });
+      return next;
     },
+    getZoom: () => (disposed ? 1 : cy.zoom()),
     resize() {
       if (!disposed) cy.resize();
     },
     destroy() {
       if (disposed) return;
       disposed = true;
-      activeLayout?.stop();
       cy.off('tap', 'node', nodeTap);
       cy.off('tap', 'edge', edgeTap);
+      cy.off('tap', bgTap);
       cy.off('dragfree', 'node', drag);
       cy.off('pan zoom', viewportChanged);
       visibleNodes.clear();
       visibleEdges.clear();
-      latestEdges = [];
+      latestGraph = { nodes: [], edges: [] };
       cy.destroy();
     },
   };

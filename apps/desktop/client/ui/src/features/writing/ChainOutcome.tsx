@@ -46,7 +46,7 @@ export function ChainOutcome({
     novelChapters,
     projectPath,
     resolvedLocale,
-    setActiveSidebarPanel,
+    setActivePage,
     setAgentPanelOpen,
     agentSessionId,
     agentMessages,
@@ -60,7 +60,7 @@ export function ChainOutcome({
       novelChapters: s.novelChapters,
       projectPath: s.currentProject?.path,
       resolvedLocale: s.resolvedLocale,
-      setActiveSidebarPanel: s.setActiveSidebarPanel,
+      setActivePage: s.setActivePage,
       setAgentPanelOpen: s.setAgentPanelOpen,
       agentSessionId: s.agentSessionId,
       agentMessages: s.agentMessages,
@@ -269,7 +269,7 @@ export function ChainOutcome({
                       type="button"
                       className="writing-disk-link"
                       onClick={() => {
-                        setActiveSidebarPanel('world');
+                        setActivePage('world_sandbox');
                       }}
                     >
                       {t('writing.outcome.openWorld')}

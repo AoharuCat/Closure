@@ -11,10 +11,10 @@
     "messagebar-multiline": 0,
     "no-bare-messagebar": 0,
     "no-raw-alert-container": 0,
-    "no-raw-status-container": 39,
+    "no-raw-status-container": 35,
     "no-duplicate-status-keyframes": 0,
-    "no-raw-action-button": 80,
-    "pill-radius-ratchet": 46,
+    "no-raw-action-button": 79,
+    "pill-radius-ratchet": 44,
     "no-raw-ui-emoji": 0
   },
   "violations": [
@@ -552,13 +552,6 @@
     },
     {
       "rule": "no-raw-action-button",
-      "file": "features/world-state/WorldSubjectView.tsx",
-      "selector": "<button>",
-      "snippet": "<button type=\"button\" className=\"world-anchor-dot\" onClick={() => onSetAsOf(b.t)} aria-hidden=\"true\" tabIndex={-1} />",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
       "file": "features/writing/ChainSessionBar.tsx",
       "selector": "<button>",
       "snippet": "<button key={chip.sessionId} type=\"button\" className=\"writing-chain-chip\" data-chain-status={chip.status} data-chain-active={active ? 'true'",
@@ -667,20 +660,6 @@
       "file": "features/atlas/editor/AtlasSessionDiagnostics.tsx",
       "selector": "<div role=\"status\">",
       "snippet": "<div className=\"atlas-diagnostic\" role=\"status\">",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-status-container",
-      "file": "features/characterGraph/CharacterGraphPanel.tsx",
-      "selector": "<span role=\"status\">",
-      "snippet": "<span className=\"closure-character-graph__status\" role=\"status\">",
-      "count": 3
-    },
-    {
-      "rule": "no-raw-status-container",
-      "file": "features/characterGraph/RelationshipPath.tsx",
-      "selector": "<div role=\"status\">",
-      "snippet": "<div role=\"status\">",
       "count": 1
     },
     {
@@ -820,20 +799,6 @@
       "rule": "pill-radius-ratchet",
       "file": "features/atlas/atlas.css",
       "selector": ".atlas-undercurrent-legend__swatch",
-      "snippet": "border-radius: var(--radius-pill)",
-      "count": 1
-    },
-    {
-      "rule": "pill-radius-ratchet",
-      "file": "features/characterGraph/characterGraph.css",
-      "selector": ".closure-character-graph__flip-fill",
-      "snippet": "border-radius: var(--radius-pill)",
-      "count": 1
-    },
-    {
-      "rule": "pill-radius-ratchet",
-      "file": "features/characterGraph/characterGraph.css",
-      "selector": ".closure-character-graph__flip-track",
       "snippet": "border-radius: var(--radius-pill)",
       "count": 1
     },

@@ -817,10 +817,8 @@ function GraphWorkScope({
   const dualBoardControls = dualTrackSupported ? (
     <div className="closure-character-graph__dual-controls" data-dual-board-controls="true">
       <SegmentedControl<DualTrackGraphViewMode>
-        variant="unstyled"
+        variant="compact"
         className="closure-character-graph__board-modes"
-        optionClassName="closure-character-graph__board-mode-btn"
-        activeOptionClassName="is-active"
         aria-label={t('boardModes.label')}
         value={boardMode}
         onChange={handleSelectDualBoardMode}
@@ -845,101 +843,93 @@ function GraphWorkScope({
       )}
 
       {boardMode === 'observer_belief_diff' && (
-        <Field
-          className="closure-character-graph__field"
+        <Select
           size="small"
-          label={t('boardModes.povField')}
+          className="char-graph-observer-select"
+          value={effectiveObserverId ?? ''}
+          aria-label={t('boardModes.povField')}
+          data-dual-observer-select="true"
+          onChange={(_, data) => setObserverId(data.value)}
         >
-          <Select
-            size="small"
-            value={effectiveObserverId ?? ''}
-            aria-label={t('boardModes.povField')}
-            data-dual-observer-select="true"
-            onChange={(_, data) => setObserverId(data.value)}
-          >
-            {observerChoices.map((ch) => (
-              <option key={ch.id} value={ch.id}>
-                {t('boardModes.povChoice', { name: ch.name })}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      )}
-
-      {boardMode !== 'authored' && (
-        <div className="closure-character-graph__timeline-bar" data-dual-timeline-bar="true">
-          <span className="closure-character-graph__timeline-label">
-            {t('timelineSlider.label')}
-          </span>
-          <Tooltip label={t('timelineSlider.prev')}>
-            <Button
-              type="button"
-              size="small"
-              appearance="subtle"
-              icon={<FluentIcon name="chevronLeft" />}
-              aria-label={t('timelineSlider.prev')}
-              disabled={timelineEpisodes.length === 0 || activeSliderIndex <= 0}
-              onClick={() => setSliderIndex(Math.max(0, activeSliderIndex - 1))}
-            />
-          </Tooltip>
-          <Tooltip
-            label={
-              timelineEpisodes.length === 0
-                ? t('timelineSlider.emptyDisabled')
-                : currentTimelineLabel
-            }
-          >
-            <span className="closure-character-graph__slider-wrap">
-              <Slider
-                size="small"
-                className="world-sim-slider"
-                min={0}
-                max={Math.max(1, timelineEpisodes.length - 1)}
-                step={1}
-                value={activeSliderIndex}
-                disabled={timelineEpisodes.length === 0}
-                aria-label={t('timelineSlider.label')}
-                data-world-sim-timeline-slider="true"
-                onChange={(_, data) => setSliderIndex(data.value)}
-              />
-            </span>
-          </Tooltip>
-          <Tooltip label={t('timelineSlider.next')}>
-            <Button
-              type="button"
-              size="small"
-              appearance="subtle"
-              icon={<FluentIcon name="chevronRight" />}
-              aria-label={t('timelineSlider.next')}
-              disabled={
-                timelineEpisodes.length === 0 || activeSliderIndex >= timelineEpisodes.length - 1
-              }
-              onClick={() => {
-                const nextIdx = Math.min(timelineEpisodes.length - 1, activeSliderIndex + 1);
-                setSliderIndex(nextIdx >= timelineEpisodes.length - 1 ? null : nextIdx);
-              }}
-            />
-          </Tooltip>
-          <span
-            className="closure-character-graph__timeline-readout"
-            data-dual-timeline-readout="true"
-          >
-            {currentTimelineLabel}
-          </span>
-          {sliderIndex !== null && (
-            <Button
-              type="button"
-              size="small"
-              appearance="subtle"
-              onClick={() => setSliderIndex(null)}
-            >
-              {t('timelineSlider.backToLatest')}
-            </Button>
-          )}
-        </div>
+          {observerChoices.map((ch) => (
+            <option key={ch.id} value={ch.id}>
+              {t('boardModes.povChoice', { name: ch.name })}
+            </option>
+          ))}
+        </Select>
       )}
     </div>
   ) : undefined;
+
+  const dualTimelineBar =
+    dualTrackSupported && boardMode !== 'authored' ? (
+      <div className="closure-character-graph__timeline-bar" data-dual-timeline-bar="true">
+        <span className="closure-character-graph__timeline-label">{t('timelineSlider.label')}</span>
+        <Tooltip label={t('timelineSlider.prev')}>
+          <Button
+            type="button"
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="chevronLeft" />}
+            aria-label={t('timelineSlider.prev')}
+            disabled={timelineEpisodes.length === 0 || activeSliderIndex <= 0}
+            onClick={() => setSliderIndex(Math.max(0, activeSliderIndex - 1))}
+          />
+        </Tooltip>
+        <Tooltip
+          label={
+            timelineEpisodes.length === 0 ? t('timelineSlider.emptyDisabled') : currentTimelineLabel
+          }
+        >
+          <span className="closure-character-graph__slider-wrap">
+            <Slider
+              size="small"
+              className="world-sim-slider"
+              min={0}
+              max={Math.max(1, timelineEpisodes.length - 1)}
+              step={1}
+              value={activeSliderIndex}
+              disabled={timelineEpisodes.length === 0}
+              aria-label={t('timelineSlider.label')}
+              data-world-sim-timeline-slider="true"
+              onChange={(_, data) => setSliderIndex(data.value)}
+            />
+          </span>
+        </Tooltip>
+        <Tooltip label={t('timelineSlider.next')}>
+          <Button
+            type="button"
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="chevronRight" />}
+            aria-label={t('timelineSlider.next')}
+            disabled={
+              timelineEpisodes.length === 0 || activeSliderIndex >= timelineEpisodes.length - 1
+            }
+            onClick={() => {
+              const nextIdx = Math.min(timelineEpisodes.length - 1, activeSliderIndex + 1);
+              setSliderIndex(nextIdx >= timelineEpisodes.length - 1 ? null : nextIdx);
+            }}
+          />
+        </Tooltip>
+        <span
+          className="closure-character-graph__timeline-readout"
+          data-dual-timeline-readout="true"
+        >
+          {currentTimelineLabel}
+        </span>
+        {sliderIndex !== null && (
+          <Button
+            type="button"
+            size="small"
+            appearance="subtle"
+            onClick={() => setSliderIndex(null)}
+          >
+            {t('timelineSlider.backToLatest')}
+          </Button>
+        )}
+      </div>
+    ) : undefined;
 
   // Wave 9A：头部「待入局 (N)」Popover（收敛原常驻 8 卡勾选区）+ 只读底层诊断 Popover
   const unmappedCoreIds = useMemo(() => {
@@ -1069,33 +1059,6 @@ function GraphWorkScope({
               </PopoverSurface>
             </Popover>
           )}
-
-        <Popover positioning="below-end">
-          <PopoverTrigger disableButtonEnhancement>
-            <Tooltip label={t('boardModes.diagnosticsBtn')}>
-              <Button
-                type="button"
-                size="small"
-                appearance="subtle"
-                icon={<FluentIcon name="info" />}
-                aria-label={t('boardModes.diagnosticsBtn')}
-              />
-            </Tooltip>
-          </PopoverTrigger>
-          <PopoverSurface className="closure-character-graph__diag-popover">
-            <div className="closure-character-graph__diag-title">
-              {t('boardModes.diagnosticsTitle')}
-            </div>
-            <dl className="closure-character-graph__facts">
-              <dt>{t('mode')}</dt>
-              <dd>{dualBoardModeLabel(boardMode)}</dd>
-              <dt>{t('timelineSlider.label')}</dt>
-              <dd>{currentTimelineLabel}</dd>
-              <dt>{t('viewState')}</dt>
-              <dd>{dualSnapshot?.latestSimTickId ?? view.bootstrap.context.sourceRevision}</dd>
-            </dl>
-          </PopoverSurface>
-        </Popover>
       </>
     ) : undefined;
   const modeControl = (
@@ -1440,6 +1403,8 @@ function GraphWorkScope({
           context={view.bootstrap.context}
           options={options}
           contextControls={dualBoardControls ?? nativeControls}
+          timelineBar={dualTimelineBar}
+          hasTimelineControl={Boolean(dualTimelineBar)}
           headerExtraEnd={dualHeaderExtraEnd}
           workspaceNotices={workspaceNotices}
           dualTrackActive={dualActive}

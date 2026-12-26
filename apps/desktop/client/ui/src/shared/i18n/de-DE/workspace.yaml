@@ -260,6 +260,8 @@ nav:
   setting: "Kodex"
   character_graph: "Figurennetz"
   world_map: "Weltatlas"
+  worldSandbox: Welt-Sandbox
+  world_sandbox: Welt-Sandbox
   materials: "Material"
   craft: "Handwerk"
   decon: "Analyse"

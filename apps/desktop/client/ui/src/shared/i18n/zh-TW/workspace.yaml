@@ -260,6 +260,8 @@ nav:
   setting: "設定集"
   character_graph: "人物關係"
   world_map: "世界圖冊"
+  worldSandbox: 世界沙盤
+  world_sandbox: 世界沙盤
   materials: "素材"
   craft: "技法"
   decon: "拆書"

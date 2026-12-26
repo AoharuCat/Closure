@@ -213,8 +213,7 @@ const SceneDetailPaneView = forwardRef<HTMLElement, ViewProps>(function SceneDet
     atlasContinuityIssues,
     focusWorldMap,
     worldSimDashboard,
-    setProjectTreeOpen,
-    setActiveSidebarPanel,
+    setActivePage,
     setWorldActiveTab,
     loadWorldSimDashboard,
   } = useShallowSelect();
@@ -628,8 +627,7 @@ const SceneDetailPaneView = forwardRef<HTMLElement, ViewProps>(function SceneDet
                   onBindDisguiser={handleBindDisguiser}
                   onWriteScenePatch={writeScenePatch}
                   onOpenUndercurrentClock={() => {
-                    setProjectTreeOpen(true);
-                    setActiveSidebarPanel('world');
+                    setActivePage('world_sandbox');
                     setWorldActiveTab('undercurrent');
                     void loadWorldSimDashboard();
                   }}
@@ -730,8 +728,7 @@ function useShallowSelect() {
       novelChapters: s.novelChapters,
       currentProject: s.currentProject,
       focusWorldMap: s.focusWorldMap,
-      setProjectTreeOpen: s.setProjectTreeOpen,
-      setActiveSidebarPanel: s.setActiveSidebarPanel,
+      setActivePage: s.setActivePage,
     })),
   );
   const structure = useStructureStore(

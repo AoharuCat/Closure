@@ -282,6 +282,8 @@ nav:
   setting: "设定"
   character_graph: "人物关系"
   world_map: "世界图册"
+  worldSandbox: "世界沙盘"
+  world_sandbox: "世界沙盘"
   # 材料页（Story 10.1 摄取基座）：材料库管理（本项目 ↔ 全局库）。
   materials: "材料"
   # 手艺页（E10.2b 蒸馏管线）：手艺卡人审面（队列/卡编辑/并排对比/废弃区/词表）。

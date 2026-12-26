@@ -25,7 +25,6 @@ settingPage:
   tab:
     cards: "设定卡"
     docs: "设定文档"
-    tables: "系统表"
   # ── 工具栏 ──
   toolbar:
     newCard: "新建"

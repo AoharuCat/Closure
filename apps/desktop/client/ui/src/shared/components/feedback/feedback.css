@@ -75,6 +75,7 @@
 }
 
 .closure-inline-notice {
+  flex-shrink: 0;
   gap: var(--space-xs);
   padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--border-subtle);

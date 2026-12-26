@@ -305,7 +305,6 @@ export function SideNav({
         {sidebarItem('explorer', 'folder')}
         {sidebarItem('search', 'search')}
         {sidebarItem('timeline', 'history')}
-        {sidebarItem('world', 'eye')}
       </div>
     </NavRailShell>
   );

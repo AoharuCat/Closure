@@ -219,9 +219,9 @@ describe('completed 落盘清单（按实际获得字段投影，缺不造数）
       'story-sync：3 条设定补丁',
     );
 
-    // 跳转：世界面板（sidebar panel 切换）+ 设定卡审阅（对话栏打开）。
+    // 跳转：世界沙盘整页切换 + 设定卡审阅（对话栏打开）。
     fireEvent.click(world!.querySelector('.writing-disk-link')!);
-    expect(useAppStore.getState().activeSidebarPanel).toBe('world');
+    expect(useAppStore.getState().activePage).toBe('world_sandbox');
     fireEvent.click(
       zone!.querySelector('[data-disk-metric="storySync"]')!.querySelector('.writing-disk-link')!,
     );

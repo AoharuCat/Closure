@@ -11,7 +11,6 @@ settingPage:
   tab:
     cards: "Karten"
     docs: "Dokumente"
-    tables: "Systemtabellen"
   toolbar:
     newCard: "Neue Karte"
     searchPlaceholder: "Karten durchsuchen…"

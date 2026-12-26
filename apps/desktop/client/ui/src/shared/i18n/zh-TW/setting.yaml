@@ -11,7 +11,6 @@ settingPage:
   tab:
     cards: "設定卡"
     docs: "設定文件"
-    tables: "系統表"
   toolbar:
     newCard: "新建"
     searchPlaceholder: "搜尋卡名、摘要、標籤…"

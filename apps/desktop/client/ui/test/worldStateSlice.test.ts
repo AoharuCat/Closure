@@ -44,24 +44,23 @@ import {
   type WorldViewState,
 } from '../src/shared/store/worldStateStore';
 import { createDomainStoreProxy } from './helpers/domainStoreProxy';
-import type { SidebarPanel } from '../src/shared/store/types';
+import type { ActivePage, SidebarPanel } from '../src/shared/store/types';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { storage } from '../src/shared/store/storage';
 import { normalizeProjectPathForCompare } from '../src/shared/store/projectRunBusy';
 
 type TestState = WorldStateSlice & {
   currentProject: { projectId?: string; path: string } | null;
+  activePage: ActivePage;
   activeSidebarPanel: SidebarPanel;
 };
-
 const useTestStore = createDomainStoreProxy<TestState>(
   useWorldStateStore,
-  ['currentProject', 'activeSidebarPanel'],
-  { currentProject: null, activeSidebarPanel: 'world' },
+  ['currentProject', 'activePage', 'activeSidebarPanel'],
+  { currentProject: null, activePage: 'world_sandbox', activeSidebarPanel: 'explorer' },
 );
 
 // ── 文件级单 mock（spec/ui/testing.md 纪律：hand-made vi.fn 挂桥，beforeEach 清计数）──
-
 /** L3 detail 契约（CR #4 后）= 仅全史 patches（reduced/issues/at 已删——切线折叠 UI
  *  本地重算）。fixture 单源，as-of 切换不再触发请求（见「切线零 IPC」测试）。 */
 function subjectDetailFixture(): WorldSubjectDetail {
@@ -96,9 +95,7 @@ function installBridge() {
 async function sleepPastDebounce() {
   await new Promise((resolve) => setTimeout(resolve, WORLD_EVENT_DEBOUNCE_MS + 80));
 }
-
 // ── fixtures ──
-
 function subjectRow(id: string, overrides: Partial<WorldSubjectRow> = {}): WorldSubjectRow {
   return {
     id,
@@ -149,9 +146,9 @@ const DEFAULT_VIEW: WorldViewState = {
 
 /** 落种项目 + 面板可见性（事件门控读 activeSidebarPanel——默认 'world' 让事件测试直跑，
  *  门控测试显式传 'explorer'）。 */
-function seedProject(project: TestProject | null, panel: SidebarPanel = 'world') {
+function seedProject(project: TestProject | null, page: ActivePage = 'world_sandbox') {
   useTestStore.setState({ currentProject: project });
-  useTestStore.setState({ activeSidebarPanel: panel });
+  useTestStore.setState({ activePage: page });
 }
 
 beforeEach(async () => {
@@ -372,8 +369,8 @@ describe('world:changed 事件驱动重拉（交互态不动；debounce 窗后�
 });
 
 describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）', () => {
-  it('面板不可见（activeSidebarPanel ≠ world）：事件被门控——增量与终态全截断，零重拉', async () => {
-    seedProject(PROJECT_A, 'explorer');
+  it('面板不可见（activePage ≠ world_sandbox）：事件被门控——增量与终态全截断，零重拉', async () => {
+    seedProject(PROJECT_A, 'overview');
     const s = useTestStore.getState();
     s.handleWorldChanged({
       projectId: 'p-a',
@@ -394,7 +391,7 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
     useTestStore
       .getState()
       .handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9 });
-    useTestStore.setState({ activeSidebarPanel: 'explorer' }); // 窗内关面板
+    useTestStore.setState({ activePage: 'overview' }); // 窗内切离页面
     await sleepPastDebounce(); // 负断言无正观测锚（尾弹被二次门控丢弃，零副作用）——留窗过期余量给回归显形
     expect(worldOverviewSpy).not.toHaveBeenCalled();
   });

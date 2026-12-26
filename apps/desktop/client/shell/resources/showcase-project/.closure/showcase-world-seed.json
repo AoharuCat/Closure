@@ -403,5 +403,291 @@
         "createdAt": "2026-11-21T00:00:00.000Z"
       }
     ]
+  },
+  "worldLedger": {
+    "schemaVersion": 1,
+    "subjects": [
+      {
+        "id": "char-rice-shower",
+        "type": "character",
+        "name": "米浴",
+        "sourceCardId": "char-rice-shower",
+        "firstSeenStoryTime": 1
+      },
+      {
+        "id": "char-mihono-bourbon",
+        "type": "character",
+        "name": "美浦波旁",
+        "sourceCardId": "char-mihono-bourbon",
+        "firstSeenStoryTime": 2
+      },
+      {
+        "id": "char-hoshino-aoi",
+        "type": "character",
+        "name": "星野葵",
+        "sourceCardId": "char-hoshino-aoi",
+        "firstSeenStoryTime": 1
+      },
+      {
+        "id": "char-stardust-remnant",
+        "type": "character",
+        "name": "星屑魔女残响",
+        "sourceCardId": "char-stardust-remnant",
+        "firstSeenStoryTime": 1
+      },
+      {
+        "id": "loc-belltower",
+        "type": "location",
+        "name": "旧钟楼",
+        "sourceCardId": "loc-belltower",
+        "firstSeenStoryTime": 1
+      },
+      {
+        "id": "gf-blue-rose-dagger",
+        "type": "golden_finger",
+        "name": "夜雾短剑·祈愿蓝蔷薇",
+        "sourceCardId": "gf-blue-rose-dagger",
+        "firstSeenStoryTime": 1
+      }
+    ],
+    "slices": [
+      {
+        "id": "ep-01:1",
+        "projectId": "00000",
+        "storyTime": 1,
+        "episodeId": "ep-01",
+        "kind": "event",
+        "title": "雨夜温室截断外溢",
+        "summary": "十月雨夜 23:47 第三温室银怀表逆行示警，米浴化身“蓝蔷薇”截断外溢时隙，归途偶遇后廊暖灯。"
+      },
+      {
+        "id": "ep-02:2",
+        "projectId": "00000",
+        "storyTime": 2,
+        "episodeId": "ep-02",
+        "kind": "event",
+        "title": "风纪室调档与创可贴伏笔",
+        "summary": "星野葵晨间递茶察觉细微异样，美浦波旁调阅十九年前封存回音水道图纸。"
+      },
+      {
+        "id": "ep-03:3",
+        "projectId": "00000",
+        "storyTime": 3,
+        "episodeId": "ep-03",
+        "kind": "event",
+        "title": "旧钟楼凝霜 0.34μR 与 23:50 协防之约",
+        "summary": "旧钟楼停在 11:57 且分针凝霜，美浦波旁凭书签丝带暗语发出 23:50 三层音叉协防邀约。"
+      }
+    ],
+    "patches": [
+      {
+        "id": "patch-sc-01-rice-loc",
+        "sliceId": "ep-01:1",
+        "subjectId": "char-rice-shower",
+        "path": "/location",
+        "op": "replace",
+        "value": "第三中央玻璃温室",
+        "axis": "physical",
+        "source": "derived",
+        "summary": "雨夜 23:47 在温室照料蓝蔷薇并步入静止雨幕",
+        "storyTime": 1,
+        "evidenceSceneId": "ch01"
+      },
+      {
+        "id": "patch-sc-01-rice-mood",
+        "sliceId": "ep-01:1",
+        "subjectId": "char-rice-shower",
+        "path": "/mood",
+        "op": "replace",
+        "value": "紧绷警觉，强撑独自应对",
+        "axis": "emotional",
+        "source": "derived",
+        "summary": "怀表逆行示警后压低声音，决意独自截断渗漏",
+        "storyTime": 1,
+        "evidenceSceneId": "ch01"
+      },
+      {
+        "id": "patch-sc-01-dagger-status",
+        "sliceId": "ep-01:1",
+        "subjectId": "gf-blue-rose-dagger",
+        "path": "/status",
+        "op": "replace",
+        "value": "激活共鸣，截断东渠外溢回路",
+        "axis": "physical",
+        "source": "derived",
+        "summary": "无秒针银怀表逆时针亮起，细刃缝合静止雨幕",
+        "storyTime": 1,
+        "evidenceSceneId": "ch01"
+      },
+      {
+        "id": "patch-sc-01-remnant-activity",
+        "sliceId": "ep-01:1",
+        "subjectId": "char-stardust-remnant",
+        "path": "/activity",
+        "op": "replace",
+        "value": "外溢残响沿暗渠退回旧钟楼",
+        "axis": "factional",
+        "source": "derived",
+        "summary": "被细刃切开支流后顺着地下水道回缩蓄压",
+        "storyTime": 1,
+        "evidenceSceneId": "ch01"
+      },
+      {
+        "id": "patch-sc-01-bell-mist",
+        "sliceId": "ep-01:1",
+        "subjectId": "loc-belltower",
+        "path": "/mistState",
+        "op": "replace",
+        "value": "第三例停摆时隙自远端悄然张开",
+        "axis": "physical",
+        "source": "derived",
+        "summary": "雨夜湿度升高，旧钟楼方向浮现停摆前兆",
+        "storyTime": 1,
+        "evidenceSceneId": "ch01"
+      },
+      {
+        "id": "patch-sc-02-rice-injury",
+        "sliceId": "ep-02:2",
+        "subjectId": "char-rice-shower",
+        "path": "/injury",
+        "op": "replace",
+        "value": "右手食指贴着透明创可贴",
+        "axis": "physical",
+        "source": "derived",
+        "summary": "昨夜截断残影时擦伤指尖，晨间藏在茶杯柄后",
+        "storyTime": 2,
+        "evidenceSceneId": "ch02"
+      },
+      {
+        "id": "patch-sc-02-aoi-belief",
+        "sliceId": "ep-02:2",
+        "subjectId": "char-hoshino-aoi",
+        "path": "/belief",
+        "op": "replace",
+        "value": "以为昨夜银蓝微光是温室防霜灯故障",
+        "axis": "cognitive",
+        "source": "derived",
+        "summary": "清晨提及北门微光，尚未联想到守夜人蓝蔷薇",
+        "storyTime": 2,
+        "evidenceSceneId": "ch02"
+      },
+      {
+        "id": "patch-sc-02-aoi-bond",
+        "sliceId": "ep-02:2",
+        "subjectId": "char-hoshino-aoi",
+        "path": "/bondToRice",
+        "op": "replace",
+        "value": "调亮后廊常亮灯并塞入蜂蜜柠檬糖",
+        "axis": "relational",
+        "source": "derived",
+        "summary": "担心米浴独自硬扛晚归摸黑，默默留出暖光",
+        "storyTime": 2,
+        "evidenceSceneId": "ch02"
+      },
+      {
+        "id": "patch-sc-02-bourbon-inv",
+        "sliceId": "ep-02:2",
+        "subjectId": "char-mihono-bourbon",
+        "path": "/investigation",
+        "op": "replace",
+        "value": "点名调阅十九年前封存管网图纸",
+        "axis": "factional",
+        "source": "derived",
+        "summary": "以风纪观测课首席权限核查旧钟楼地下回音水道",
+        "storyTime": 2,
+        "evidenceSceneId": "ch02"
+      },
+      {
+        "id": "patch-sc-02-bell-canal",
+        "sliceId": "ep-02:2",
+        "subjectId": "loc-belltower",
+        "path": "/canalSeal",
+        "op": "replace",
+        "value": "图纸标注正下方封存十九年的回音水道",
+        "axis": "physical",
+        "source": "derived",
+        "summary": "红线标记揭示温室东渠残响的真实回流路径",
+        "storyTime": 2,
+        "evidenceSceneId": "ch02"
+      },
+      {
+        "id": "patch-sc-03-bell-mist",
+        "sliceId": "ep-03:3",
+        "subjectId": "loc-belltower",
+        "path": "/mistState",
+        "op": "replace",
+        "value": "停在 11:57，分针凝出 0.34μR 零磨损白霜",
+        "axis": "physical",
+        "source": "derived",
+        "summary": "机械主轴无磨损，擒纵轮周围积聚高纯度夜雾结晶",
+        "storyTime": 3,
+        "evidenceSceneId": "ch03"
+      },
+      {
+        "id": "patch-sc-03-bourbon-deduct",
+        "sliceId": "ep-03:3",
+        "subjectId": "char-mihono-bourbon",
+        "path": "/deduction",
+        "op": "replace",
+        "value": "凭创可贴与蓝蔷薇丝带锁定米浴身份",
+        "axis": "cognitive",
+        "source": "derived",
+        "summary": "结合读数与诗集书签拼出未登记守夜人真相，选择不破",
+        "storyTime": 3,
+        "evidenceSceneId": "ch03"
+      },
+      {
+        "id": "patch-sc-03-bourbon-pact",
+        "sliceId": "ep-03:3",
+        "subjectId": "char-mihono-bourbon",
+        "path": "/pact",
+        "op": "replace",
+        "value": "发出当晚 23:50 三层备用音叉协防邀约",
+        "axis": "relational",
+        "source": "derived",
+        "summary": "侧身低语护短，劝她不必独自背负整座钟塔重量",
+        "storyTime": 3,
+        "evidenceSceneId": "ch03"
+      },
+      {
+        "id": "patch-sc-03-rice-mood",
+        "sliceId": "ep-03:3",
+        "subjectId": "char-rice-shower",
+        "path": "/mood",
+        "op": "replace",
+        "value": "孤立心防松动，微不可察地点头应约",
+        "axis": "emotional",
+        "source": "derived",
+        "summary": "第一次没有躲开波旁目光，隔着裙袋按住胸针",
+        "storyTime": 3,
+        "evidenceSceneId": "ch03"
+      },
+      {
+        "id": "patch-sc-03-dagger-alert",
+        "sliceId": "ep-03:3",
+        "subjectId": "gf-blue-rose-dagger",
+        "path": "/alertNote",
+        "op": "replace",
+        "value": "面临双层时隙过载风险，待今夜协防稳频",
+        "axis": "factional",
+        "source": "derived",
+        "summary": "波旁警示单独硬闯双层时隙极易触发反噬隐患",
+        "storyTime": 3,
+        "evidenceSceneId": "ch03"
+      },
+      {
+        "id": "patch-sc-03-remnant-pressure",
+        "sliceId": "ep-03:3",
+        "subjectId": "char-stardust-remnant",
+        "path": "/pressure",
+        "op": "replace",
+        "value": "在停摆钟盘与封存水道间完成回流蓄压",
+        "axis": "physical",
+        "source": "derived",
+        "summary": "夜雾结晶于 11:57 分针尖端聚集，等待午夜临界",
+        "storyTime": 3,
+        "evidenceSceneId": "ch03"
+      }
+    ]
   }
 }

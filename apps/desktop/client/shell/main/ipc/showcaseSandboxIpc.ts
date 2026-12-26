@@ -58,6 +58,7 @@ import {
   purgeShowcaseDeconChildTables,
   seedShowcaseMaterialAndDecon,
 } from './showcaseSandboxSeed';
+import { clearShowcaseWorldLedgerSeedCache } from './showcaseWorldLedgerSeed';
 import {
   clearShowcaseAuthorialSeedCache,
   SHOWCASE_V1_COPY_FILES,
@@ -97,10 +98,7 @@ try {
   // Partial mock in unit tests — safe to ignore
 }
 
-const SHOWCASE_GIT_AUTHOR = {
-  name: 'Closure Showcase',
-  email: 'showcase@closure.local',
-} as const;
+const SHOWCASE_GIT_AUTHOR = { name: 'Closure Showcase', email: 'showcase@closure.local' } as const;
 
 const SHOWCASE_GITIGNORE = [
   '.closure/*',
@@ -177,9 +175,7 @@ function serializeSandboxOperation<T>(task: () => Promise<T>): Promise<T> {
   return next;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function rmDirectoryBestEffortWithRetry(targetDir: string): Promise<void> {
   for (let attempt = 0; attempt <= RM_RETRY_DELAYS_MS.length; attempt += 1) {
@@ -643,6 +639,7 @@ async function seedShowcaseSandboxWithGitTimeline(
   sandboxDir: string,
 ): Promise<void> {
   clearShowcaseAuthorialSeedCache();
+  clearShowcaseWorldLedgerSeedCache();
   await projectLifecycleMod.runLifecycleTeardownHooks?.(sandboxDir, 'delete').catch((err) => {
     getLogger().warn({ sandboxDir, err }, 'showcase sandbox reset teardown hook warning');
   });
@@ -833,6 +830,7 @@ export async function closeShowcaseSandbox(options?: {
       });
     purgeShowcaseGlobalSqliteData();
     clearShowcaseAuthorialSeedCache();
+    clearShowcaseWorldLedgerSeedCache();
     clearEphemeralShowcaseProject();
     revokePath(sandboxDir);
     if (options?.removeFiles && fs.existsSync(sandboxDir)) {

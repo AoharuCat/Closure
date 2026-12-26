@@ -260,6 +260,8 @@ nav:
   setting: "Codex"
   character_graph: "Personnages"
   world_map: "Atlas"
+  worldSandbox: Bac à sable du monde
+  world_sandbox: Bac à sable du monde
   materials: "Matériaux"
   craft: "Savoir-faire"
   decon: "Analyse"

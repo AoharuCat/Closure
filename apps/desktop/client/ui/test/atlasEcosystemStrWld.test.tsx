@@ -57,8 +57,7 @@ import {
 import { CardForm } from '../src/features/setting/CardForm';
 import { SettingCardList } from '../src/features/setting/SettingCardList';
 import { coerceAssetCards, countByGroupKey, groupCards } from '../src/features/setting/cardList';
-import { WorldStatePanel } from '../src/features/world-state/WorldStatePanel';
-import { WorldSubjectView } from '../src/features/world-state/WorldSubjectView';
+import { WorldSandboxPage } from '../src/features/world-state/WorldSandboxPage';
 import { WorldTableDesignerDialog } from '../src/features/world-state/WorldTableDesignerDialog';
 import { useI18n } from '../src/shared/i18n/useI18n';
 import zhStructureRaw from '../src/shared/i18n/zh-CN/outline.yaml?raw';
@@ -801,7 +800,7 @@ describe('Wave 8B — WorldStatePanel, WorldSubjectView & Custom System Tables A
       loadWorldSubjectDetail: vi.fn(),
     } as any);
 
-    const { container } = mount(<WorldStatePanel />);
+    const { container } = mount(<WorldSandboxPage />);
 
     const locateBtn = container.querySelector(
       '[data-world-locate-atlas="location-card"]',
@@ -814,68 +813,16 @@ describe('Wave 8B — WorldStatePanel, WorldSubjectView & Custom System Tables A
     expect(useAppStore.getState().worldMapFocusTarget).toMatchObject({
       projectPath: PROJECT.path,
       focus: { kind: 'location-card', assetCardId: 'loc-clocktower', mapId: 'map-1' },
-      asOfStoryTime: 10,
     });
 
-    // Reverse navigation from Atlas -> WorldState system table
+    // Reverse navigation from Atlas -> WorldSandbox page
     act(() => {
       useAppStore.getState().navigateFromAtlas(PROJECT.path, {
         host: 'worldState',
         tableId: 'garrison_table',
       });
     });
-    expect(useWorldStateStore.getState().worldActiveTab).toBe('tables');
-    expect(useWorldStateStore.getState().selectedCustomTableId).toBe('garrison_table');
-  });
-
-  it('renders AtlasSpatialWorldIssue (spatial-sync) card in WorldSubjectView with one-click jump to Atlas', () => {
-    const onOpenAtlasSync = vi.fn();
-    function Harness() {
-      const { t } = useI18n('zh-CN');
-      return (
-        <WorldSubjectView
-          subjectId="subj-clocktower"
-          detail={{ patches: [] }}
-          ready={true}
-          error={null}
-          asOfT={null}
-          pathFilter={null}
-          axisOn={ALL_AXES_ON}
-          anchors={[]}
-          onToggleAxis={vi.fn()}
-          settingCardLink={null}
-          onResetFilters={vi.fn()}
-          onEnterSlice={vi.fn()}
-          onRetry={vi.fn()}
-          onSetAsOf={vi.fn()}
-          onSetPathFilter={vi.fn()}
-          spatialSyncIssues={[SPATIAL_SYNC_ISSUE]}
-          onOpenAtlasSync={onOpenAtlasSync}
-          ctx={{
-            t,
-            layerLabel: (k) => k,
-            resolveSubjectName: () => undefined,
-            onSubjectClick: vi.fn(),
-            resolveSceneChapter: () => null,
-            onJumpScene: vi.fn(),
-          }}
-        />
-      );
-    }
-
-    const { container } = mount(<Harness />);
-    const syncCard = container.querySelector('[data-world-spatial-sync-card="true"]');
-    expect(syncCard).not.toBeNull();
-    expect(syncCard?.textContent).toContain('地图空间同步提醒');
-    expect(syncCard?.textContent).toContain('待核对变更');
-    expect(syncCard?.textContent).toContain('钟楼塔顶损毁');
-
-    const syncBtn = container.querySelector(
-      `[data-world-spatial-sync-jump="${SPATIAL_SYNC_ISSUE.spatial.commandSha256}"]`,
-    ) as HTMLButtonElement | null;
-    expect(syncBtn).not.toBeNull();
-    fireEvent.click(syncBtn!);
-    expect(onOpenAtlasSync).toHaveBeenCalledWith(SPATIAL_SYNC_ISSUE);
+    expect(useAppStore.getState().activePage).toBe('world_sandbox');
   });
 
   it('configures optional spatialBinding in WorldTableDesignerDialog and saves validated schema', async () => {
@@ -966,7 +913,7 @@ describe('Wave 8B — WorldStatePanel, WorldSubjectView & Custom System Tables A
       loadWorldCustomTableDetail: vi.fn(),
     } as any);
 
-    const { container } = mount(<WorldStatePanel />);
+    const { container } = mount(<WorldSandboxPage />);
     expect(screen.getByTestId('world-sys-data-editor')).toBeInTheDocument();
 
     // Switch to By-Location view

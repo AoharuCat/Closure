@@ -260,6 +260,8 @@ nav:
   setting: "Кодекс"
   character_graph: "Связи героев"
   world_map: "Атлас мира"
+  worldSandbox: Песочница мира
+  world_sandbox: Песочница мира
   materials: "Материалы"
   craft: "Мастерство"
   decon: "Разбор книг"

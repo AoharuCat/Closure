@@ -127,8 +127,8 @@ export function resolveValveCheckJumpTarget(
   }
   if (domain === 'world_and_system_engine') {
     return {
-      kind: 'sidebar',
-      panel: 'world',
+      kind: 'page',
+      page: 'world_sandbox',
       labelKey: 'outlinePage.readinessValve.jumpWorldState',
     };
   }

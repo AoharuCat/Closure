@@ -98,7 +98,7 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
     const events = burstEvents;
     burstEvents = null;
     if (!events || events.length === 0) return;
-    if (useAppStore.getState().activeSidebarPanel !== 'world') return;
+    if (useAppStore.getState().activePage !== 'world_sandbox') return;
     const s = get();
     void get().loadWorldOverview(true);
     const { view, viewT, selectedSubjectId } = s.worldView;
@@ -152,7 +152,7 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
     worldSubjectDetailProjectId: null,
     worldSubjectDetailLoading: false,
     worldSubjectDetailError: null,
-    worldActiveTab: 'state',
+    worldActiveTab: 'undercurrent',
     worldCustomTables: [],
     worldCustomTablesRadar: null,
     worldCustomTablesProjectId: null,
@@ -362,7 +362,7 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
 
     handleWorldChanged: (event) => {
       const app = useAppStore.getState();
-      if (app.activeSidebarPanel !== 'world') return;
+      if (app.activePage !== 'world_sandbox') return;
       const projectId = app.currentProject?.projectId;
       if (!projectId || event.projectId !== projectId) return;
       if (event.kind === 'backfill' || event.kind === 'reset') {
@@ -412,7 +412,7 @@ registerDomainStoreReset('world-state', () => {
     worldSubjectDetailProjectId: null,
     worldSubjectDetailLoading: false,
     worldSubjectDetailError: null,
-    worldActiveTab: 'state',
+    worldActiveTab: 'undercurrent',
     worldCustomTables: [],
     worldCustomTablesRadar: null,
     worldCustomTablesProjectId: null,

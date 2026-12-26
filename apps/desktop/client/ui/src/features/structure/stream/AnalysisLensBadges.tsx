@@ -162,8 +162,7 @@ export function SceneUndercurrentBadgePopover({
   readOnly?: boolean;
 }) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
-  const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
+  const setActivePage = useAppStore((s) => s.setActivePage);
   const setWorldActiveTab = useWorldStateStore((s) => s.setWorldActiveTab);
   const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
   const { t } = useI18n(resolvedLocale);
@@ -173,8 +172,7 @@ export function SceneUndercurrentBadgePopover({
   if (matches.length === 0) return null;
 
   const handleOpenClock = () => {
-    setProjectTreeOpen(true);
-    setActiveSidebarPanel('world');
+    setActivePage('world_sandbox');
     setWorldActiveTab('undercurrent');
     void loadWorldSimDashboard();
     setOpen(false);

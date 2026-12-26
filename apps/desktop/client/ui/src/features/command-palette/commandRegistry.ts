@@ -50,13 +50,14 @@ export function buildCommandRegistry(actions: {
       | 'setting'
       | 'character_graph'
       | 'world_map'
+      | 'world_sandbox'
       | 'materials'
       | 'craft'
       | 'decon'
       | 'assets'
       | 'image_gen',
   ) => void;
-  showSidebar?: (panel: 'explorer' | 'search' | 'timeline' | 'world') => void;
+  showSidebar?: (panel: 'explorer' | 'search' | 'timeline') => void;
   showWorkbench?: () => void;
 }): CommandEntry[] {
   const { t, hasProject = true } = actions;
@@ -137,6 +138,7 @@ export function buildCommandRegistry(actions: {
           ['setting', 'nav.setting', ['world']],
           ['character_graph', 'characterGraph.title', ['relationships', 'characters']],
           ['world_map', 'atlas.title', ['map', 'atlas']],
+          ['world_sandbox', 'nav.worldSandbox', ['world', 'sandbox', 'undercurrent', 'tables']],
           ['assets', 'nav.assets', ['media']],
           ['materials', 'nav.materials', ['reference']],
           ['craft', 'nav.craft', ['method']],
@@ -192,7 +194,6 @@ export function buildCommandRegistry(actions: {
         ['explorer', 'nav.explorer'],
         ['search', 'nav.search'],
         ['timeline', 'nav.timeline'],
-        ['world', 'nav.world'],
       ] as const) {
         cmds.push({
           id: `sidebar:${id}`,

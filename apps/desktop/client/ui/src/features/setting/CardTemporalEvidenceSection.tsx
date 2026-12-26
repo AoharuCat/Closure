@@ -435,7 +435,7 @@ export function CardTemporalEvidenceSection({
   const episodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
   const novelChapters = useAppStore((s) => s.novelChapters as NovelChapterMeta[]);
   const goWorldSubject = useWorldStateStore((s) => s.goWorldSubject);
-  const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
+  const setActivePage = useAppStore((s) => s.setActivePage);
 
   const characterNameByRef = useMemo(() => {
     const map = new Map<string, string>();
@@ -912,7 +912,8 @@ export function CardTemporalEvidenceSection({
         : establishedSubjectId;
     if (!targetSubjectId) return;
     goWorldSubject(targetSubjectId);
-    setActiveSidebarPanel('world');
+    useWorldStateStore.getState().setWorldActiveTab('state');
+    setActivePage('world_sandbox');
   };
 
   const handleOpenEvidence = async (context: GraphContext, ev: GraphEvidence) => {

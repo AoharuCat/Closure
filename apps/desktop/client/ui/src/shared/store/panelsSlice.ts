@@ -568,13 +568,12 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
         return;
       }
       if (clonedTarget.host === 'worldState') {
-        storage.set('projectTreeOpen', true);
-        set((state) => ({
+        storage.set('activePage', 'world_sandbox');
+        set({
           ...baseClear,
-          activeSidebarPanel: 'world',
-          projectTreeOpen: true,
-          sidebarRevealSeq: state.sidebarRevealSeq + 1,
-        }));
+          activePage: 'world_sandbox',
+          mainView: 'page',
+        });
         return;
       }
       const hostPageMap: Record<

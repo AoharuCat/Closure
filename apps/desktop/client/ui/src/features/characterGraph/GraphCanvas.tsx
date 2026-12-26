@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '../../shared/components/fluent';
 import {
+  Button,
+  FluentIcon,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+  ToggleButton,
+  Tooltip,
+} from '../../shared/components/fluent';
+import { AlertBanner } from '../../shared/components/feedback';
+import {
+  GRAPH_MAX_ZOOM,
+  GRAPH_MIN_ZOOM,
   mountCytoscape,
   type CanvasCallbacks,
   type CanvasGraph,
@@ -11,8 +22,7 @@ import {
   type Point,
 } from './engine/cytoscapeAdapter';
 import { cytoscapeFactory } from './engine/cytoscapeFactory';
-import type { GraphTranslator } from './uiTypes';
-import { AlertBanner } from '../../shared/components/feedback';
+import { tOr, type GraphTranslator } from './uiTypes';
 
 export interface GraphCanvasProps {
   factory?: CytoscapeFactory;
@@ -20,8 +30,12 @@ export interface GraphCanvasProps {
   avatars?: ReadonlyMap<string, string>;
   positions: Readonly<Record<string, Point>>;
   viewport?: CanvasViewport;
-  /** 当该键变化且画布非空时自动执行 cy.fit(undefined, 56)，避免首屏/双局切换节点被边缘裁切。 */
   autoFitKey?: string;
+  highlightNodeId?: string | null;
+  showIsolated?: boolean;
+  isolatedCount?: number;
+  onToggleIsolated?: () => void;
+  dualLegend?: boolean;
   themeKey: string;
   callbacks: CanvasCallbacks;
   t: GraphTranslator;
@@ -30,10 +44,8 @@ export interface GraphCanvasProps {
 const AUTO_FIT_RESIZE_THRESHOLD_PX = 60;
 
 /**
- * Cytoscape 3.34 color properties (such as `text-background-color`) reject alpha-bearing
+ * Cytoscape 3.35 color properties (such as `text-background-color`) reject alpha-bearing
  * `rgba(...)` / 8-digit hex and `color-mix(...)` and silently fall back to `#000000`.
- * Normalize any alpha-bearing value to an opaque `rgb(...)` / `#rrggbb` color; opacity is
- * controlled separately by `text-background-opacity` in `cytoscapeAdapter.ts`.
  */
 export function normalizeOpaqueCytoscapeColor(raw: string): string {
   const value = raw.trim();
@@ -78,6 +90,9 @@ export function readCanvasTheme(element: HTMLElement): CanvasTheme {
   };
   return {
     text: readOpaque('--colorNeutralForeground1') || read('--colorNeutralForeground1'),
+    mutedText:
+      readOpaque('--on-surface-variant', '--colorNeutralForeground2') ||
+      read('--colorNeutralForeground2'),
     surface: readOpaque(
       '--colorNeutralBackground1',
       '--card-bg',
@@ -91,7 +106,12 @@ export function readCanvasTheme(element: HTMLElement): CanvasTheme {
       '--acrylic-fallback',
     ),
     line: readOpaque('--colorNeutralForeground2') || read('--colorNeutralForeground2'),
-    accent: readOpaque('--colorBrandForeground1') || read('--colorBrandForeground1'),
+    borderSubtle:
+      readOpaque('--colorNeutralStroke2', '--border-subtle') || read('--colorNeutralStroke2'),
+    borderStrong:
+      readOpaque('--colorNeutralStroke1', '--border-default') || read('--colorNeutralStroke1'),
+    accent: readOpaque('--colorBrandForeground1', '--accent') || read('--colorBrandForeground1'),
+    accent2: readOpaque('--accent-2') || undefined,
     font: read('--font-ui'),
     tension: readOpaque('--world-sim-tension') || read('--world-sim-tension'),
     tensionBg: read('--world-sim-tension-bg'),
@@ -111,6 +131,11 @@ export function GraphCanvas({
   positions,
   viewport,
   autoFitKey,
+  highlightNodeId = null,
+  showIsolated = false,
+  isolatedCount = 0,
+  onToggleIsolated,
+  dualLegend = false,
   themeKey,
   callbacks,
   t,
@@ -131,6 +156,8 @@ export function GraphCanvas({
   const hasNodesRef = useRef(graph.nodes.length > 0);
   hasNodesRef.current = graph.nodes.length > 0;
   const [failed, setFailed] = useState(false);
+  const [zoomPct, setZoomPct] = useState(100);
+
   const visualGraph = useMemo(
     () => ({
       ...graph,
@@ -138,9 +165,11 @@ export function GraphCanvas({
     }),
     [graph, avatars],
   );
+
   useEffect(() => {
     latest.current = callbacks;
   }, [callbacks]);
+
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -153,7 +182,11 @@ export function GraphCanvas({
         selectNode: (id) => latest.current.selectNode(id),
         selectEdge: (id) => latest.current.selectEdge(id),
         moveNode: (id, point) => latest.current.moveNode(id, point),
-        moveViewport: (value) => latest.current.moveViewport?.(value),
+        moveViewport: (value) => {
+          setZoomPct(Math.round(value.zoom * 100));
+          latest.current.moveViewport?.(value);
+        },
+        clearSelection: () => latest.current.clearSelection?.(),
       });
       mountedThemeKeyRef.current = themeKeyRef.current;
     } catch {
@@ -166,13 +199,15 @@ export function GraphCanvas({
         cancelAnimationFrame(fitRafRef.current);
         fitRafRef.current = null;
       }
-      if (typeof requestAnimationFrame === 'function') {
-        fitRafRef.current = requestAnimationFrame(() => {
-          fitRafRef.current = null;
-          handle.current?.fit(true);
-        });
-      } else {
+      const doFit = () => {
+        fitRafRef.current = null;
         handle.current?.fit(true);
+        if (handle.current) setZoomPct(Math.round(handle.current.getZoom() * 100));
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        fitRafRef.current = requestAnimationFrame(doFit);
+      } else {
+        doFit();
       }
     };
     const observer =
@@ -181,8 +216,7 @@ export function GraphCanvas({
             handle.current?.resize();
             const width = element.clientWidth;
             const height = element.clientHeight;
-            const hasBox = width > 0 && height > 0;
-            if (!hasBox) return;
+            if (width <= 0 || height <= 0) return;
             const firstReveal = !hadNonZeroBox.current;
             const prevWidth = lastObservedWidthRef.current;
             const significantResize =
@@ -210,7 +244,7 @@ export function GraphCanvas({
       handle.current = null;
     };
   }, [factory]);
-  // 主题切换热更新 cy.style(...) + rAF resize/fit，不再销毁重建 Cytoscape 实例（根治切主题闪烁与画布消失）
+
   useEffect(() => {
     const element = container.current;
     const current = handle.current;
@@ -227,6 +261,7 @@ export function GraphCanvas({
       live.resize();
       if (hasNodesRef.current) {
         live.fit(true);
+        setZoomPct(Math.round(live.getZoom() * 100));
       }
     };
     if (typeof requestAnimationFrame === 'function') {
@@ -238,28 +273,46 @@ export function GraphCanvas({
       applyResizeAndFit();
     }
   }, [themeKey, factory]);
+
   useEffect(() => {
     const shouldAutoFit = Boolean(
       autoFitKey && visualGraph.nodes.length > 0 && lastFittedKey.current !== autoFitKey,
     );
     try {
-      handle.current?.update(visualGraph, positions, viewport, shouldAutoFit);
+      handle.current?.update(visualGraph, positions, viewport, shouldAutoFit, {
+        showIsolated,
+        highlightNodeId,
+      });
       if (shouldAutoFit && autoFitKey) {
         lastFittedKey.current = autoFitKey;
+      }
+      if (handle.current) {
+        setZoomPct(Math.round(handle.current.getZoom() * 100));
       }
     } catch {
       handle.current?.destroy();
       handle.current = null;
       setFailed(true);
     }
-  }, [visualGraph, positions, viewport, autoFitKey, factory]);
+  }, [visualGraph, positions, viewport, autoFitKey, showIsolated, highlightNodeId, factory]);
+
+  const handleZoom = (factor: number) => {
+    const live = handle.current;
+    if (!live) return;
+    const next = live.zoomBy(factor);
+    setZoomPct(Math.round(next * 100));
+  };
+
+  const handleFit = () => {
+    const live = handle.current;
+    if (!live) return;
+    live.fit();
+    setZoomPct(Math.round(live.getZoom() * 100));
+  };
+
   return (
     <div className="closure-character-graph__visual">
-      {failed && (
-        <AlertBanner intent="info">
-{t('canvasUnavailable')}
-</AlertBanner>
-      )}
+      {failed && <AlertBanner intent="info">{t('canvasUnavailable')}</AlertBanner>}
       <div
         className="closure-character-graph__canvas"
         ref={container}
@@ -267,13 +320,101 @@ export function GraphCanvas({
         hidden={failed}
       />
       {!failed && (
-        <Button
-          size="small"
-          className="closure-character-graph__fit-btn"
-          onClick={() => handle.current?.fit()}
+        <div
+          className="char-graph-floating-controls closure-glass"
+          data-cg-floating-controls="true"
         >
-          {t('fit')}
-        </Button>
+          <Tooltip label={tOr(t, 'v2.zoomOut', '缩小')}>
+            <Button
+              size="small"
+              appearance="subtle"
+              aria-label={tOr(t, 'v2.zoomOut', '缩小')}
+              disabled={zoomPct <= Math.round(GRAPH_MIN_ZOOM * 100)}
+              onClick={() => handleZoom(1 / 1.2)}
+            >
+              −
+            </Button>
+          </Tooltip>
+          <span className="char-graph-zoom-readout" data-cg-zoom-readout="true">
+            {zoomPct}%
+          </span>
+          <Tooltip label={tOr(t, 'v2.zoomIn', '放大')}>
+            <Button
+              size="small"
+              appearance="subtle"
+              aria-label={tOr(t, 'v2.zoomIn', '放大')}
+              disabled={zoomPct >= Math.round(GRAPH_MAX_ZOOM * 100)}
+              onClick={() => handleZoom(1.2)}
+            >
+              +
+            </Button>
+          </Tooltip>
+          <Button
+            size="small"
+            appearance="subtle"
+            className="closure-character-graph__fit-btn"
+            onClick={handleFit}
+          >
+            {t('fit')}
+          </Button>
+          {isolatedCount > 0 && onToggleIsolated && (
+            <ToggleButton
+              size="small"
+              appearance="subtle"
+              checked={showIsolated}
+              data-cg-isolated-toggle="true"
+              onClick={onToggleIsolated}
+            >
+              {tOr(
+                t,
+                showIsolated ? 'v2.isolatedShown' : 'v2.isolatedHidden',
+                showIsolated
+                  ? `孤立角色: 开 (${isolatedCount})`
+                  : `孤立角色: 关 (${isolatedCount})`,
+                { count: isolatedCount },
+              )}
+            </ToggleButton>
+          )}
+          <Popover positioning="above-end">
+            <Tooltip label={tOr(t, 'v2.legendBtn', '图例')}>
+              <PopoverTrigger disableButtonEnhancement>
+                <Button
+                  size="small"
+                  appearance="subtle"
+                  icon={<FluentIcon name="info" />}
+                  aria-label={tOr(t, 'v2.legendBtn', '图例')}
+                />
+              </PopoverTrigger>
+            </Tooltip>
+            <PopoverSurface className="closure-character-graph__diag-popover">
+              <div className="char-graph-legend-popover">
+                <div className="closure-character-graph__diag-title">
+                  {t('boardModes.legendTitle')}
+                </div>
+                <div className="char-graph-legend-row">
+                  <span className="char-graph-legend-swatch is-baseline" />
+                  <span>{tOr(t, 'v2.legendBaseline', '作者基线实线')}</span>
+                </div>
+                <div className="char-graph-legend-row">
+                  <span className="char-graph-legend-swatch is-actual" />
+                  <span>
+                    {dualLegend
+                      ? t('boardModes.legendActual')
+                      : tOr(t, 'v2.legendEvolved', '演进极性实线')}
+                  </span>
+                </div>
+                <div className="char-graph-legend-row">
+                  <span className="char-graph-legend-swatch is-belief" />
+                  <span>{t('boardModes.legendBelief')}</span>
+                </div>
+                <div className="char-graph-legend-row">
+                  <span className="char-graph-legend-swatch is-undercurrent" />
+                  <span>{t('boardModes.legendUndercurrent')}</span>
+                </div>
+              </div>
+            </PopoverSurface>
+          </Popover>
+        </div>
       )}
     </div>
   );

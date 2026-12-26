@@ -24,7 +24,6 @@ settingPage:
   tab:
     cards: "Cards"
     docs: "Docs"
-    tables: "System Tables"
   # Toolbar
   toolbar:
     newCard: "New card"

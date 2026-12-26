@@ -11,7 +11,6 @@ settingPage:
   tab:
     cards: "設定カード"
     docs: "設定ドキュメント"
-    tables: "システム表"
   toolbar:
     newCard: "新規作成"
     searchPlaceholder: "カード名・要約・タグを検索…"

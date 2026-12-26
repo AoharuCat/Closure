@@ -1052,7 +1052,6 @@ const EXPLICIT_PANEL_ENTRIES = [
   'features/project-tree/ProjectTree.tsx',
   'features/search-panel/SearchPanel.tsx',
   'features/timeline/TimelinePanel.tsx',
-  'features/world-state/WorldStatePanel.tsx',
   'features/bottom-panel/BottomPanel.tsx',
 ];
 
@@ -1731,10 +1730,7 @@ function checkAppDrawerShellRules(shellsCss: ParsedCss): string[] {
 
 const ARIA_HIDDEN_TRUE_RE = /\baria-hidden\s*=\s*(?:["']true["']|\{\s*(?:true|["']true["'])\s*\})/;
 const BACKDROP_SCRIM_CLASS_RE = /\bclassName\s*=\s*["'][^"']*backdrop[^"']*["']/i;
-const ARIA_HIDDEN_CLICKABLE_EXEMPTIONS: Record<string, string> = {
-  'features/world-state/WorldSubjectView.tsx':
-    'Redundant mouse-only anchor dot with explicit tabIndex={-1} paired with an adjacent accessible cut button',
-};
+const ARIA_HIDDEN_CLICKABLE_EXEMPTIONS: Record<string, string> = {};
 
 /** Replace `{...}` JSX expression bodies in an opening tag so nested props never bleed into top-level attribute checks. */
 function extractTopLevelTagAttrs(openTag: string): string {

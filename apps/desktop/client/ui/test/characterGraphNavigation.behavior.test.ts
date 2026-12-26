@@ -4,6 +4,7 @@ import type { GraphEvidence } from '@closure/shared-contracts/contracts/characte
 import type { GraphNavigationResult } from '@closure/shared-contracts/contracts/character-graph-bridge';
 import { characterGraphNavigationRoute } from '../src/features/characterGraph/characterGraphNavigation';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useSettingStore } from '../src/shared/store/settingStore';
 
 const project = {
   projectId: 'registered-a',
@@ -53,6 +54,8 @@ beforeEach(() => {
     mainView: 'page',
     openFiles: [],
     activeFilePath: null,
+  });
+  useSettingStore.setState({
     settingView: { selectedCardId: null, tab: 'docs', typeFilter: 'other' },
     settingViewHydratedPath: project.path,
     settingDetailOpenPending: false,
@@ -66,6 +69,8 @@ it('opens the existing character card detail route and clears filters that would
   expect(useAppStore.getState()).toMatchObject({
     activePage: 'setting',
     mainView: 'page',
+  });
+  expect(useSettingStore.getState()).toMatchObject({
     settingDetailOpenPending: true,
     settingView: { selectedCardId: 'card-a', tab: 'cards', typeFilter: 'character' },
   });

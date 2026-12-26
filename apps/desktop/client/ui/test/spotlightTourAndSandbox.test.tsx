@@ -14,7 +14,7 @@ import {
 import { ShowcaseSandboxBanner } from '../src/features/tour/ShowcaseSandboxBanner';
 import { SpotlightTourOverlay } from '../src/features/tour/SpotlightTourOverlay';
 import { ShowcaseReplayPanel } from '../src/features/tour/ShowcaseReplayPanel';
-import { WorldStatePanel } from '../src/features/world-state/WorldStatePanel';
+import { WorldSandboxPage } from '../src/features/world-state/WorldSandboxPage';
 import { AssetsPanel } from '../src/features/assets/AssetsPanel';
 import { ImageStudioEditor } from '../src/features/editor/visualAssets/studio/ImageStudioEditor';
 import { OverviewPage } from '../src/features/overview/OverviewPage';
@@ -1217,28 +1217,26 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
         refreshSourceUpdate: refreshSourceUpdateSpy as never,
       });
 
-      // 1. WorldStatePanel undercurrent & tables sandbox readonly guardrails
+      // 1. WorldSandboxPage undercurrent & tables sandbox readonly guardrails
       const { container: worldContainer, unmount: unmountWorld } = render(
         <ClosureFluentProvider>
-          <WorldStatePanel />
+          <WorldSandboxPage />
         </ClosureFluentProvider>,
       );
 
-      expect(screen.getByTestId('world-state-sandbox-readonly-banner')).toBeInTheDocument();
+      expect(screen.getByTestId('world-sandbox-readonly-badge')).toBeInTheDocument();
       fireEvent.click(
-        screen.getByRole('tab', { name: translate('zh-CN', 'worldState.modeUndercurrent') }),
+        screen.getByRole('tab', { name: translate('zh-CN', 'worldSandbox.tabUndercurrent') }),
       );
       const runTickBtn = worldContainer.querySelector<HTMLButtonElement>(
-        '[data-world-sim-run-tick="true"]',
+        '[data-world-sim-run-btn="true"]',
       );
       expect(runTickBtn).not.toBeNull();
       fireEvent.click(runTickBtn!);
       expect(runManualTickSpy).not.toHaveBeenCalled();
 
       // Switch to System Tables tab (read-only browsing allowed; delete intercepted)
-      fireEvent.click(
-        screen.getByRole('tab', { name: translate('zh-CN', 'worldState.modeSystemTables') }),
-      );
+      fireEvent.click(screen.getByRole('tab', { name: /数值与规则表/ }));
       act(() => {
         useWorldStateStore.setState({
           worldCustomTables: [
@@ -1271,77 +1269,12 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
           } as never,
         });
       });
-      expect(screen.getByTestId('world-sys-table-select')).toBeInTheDocument();
+      expect(screen.getByTestId('world-sandbox-tables')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('world-sys-delete-btn'));
       expect(deleteTableSpy).not.toHaveBeenCalled();
 
-      // 2. Wave 12 P2-2: compact enhanced strip in WorldStatePanel shows budget/rating summary & opens operation task detail
-      const goalRef = { operation: op, goalKey: 'world-extraction:ch03' };
-      const scopeKey = enhancedRuntimeScopeKey({ kind: 'operation', operation: op });
-      const refKey = enhancedRuntimeRefKey(goalRef);
-      act(() => {
-        useEnhancedGenerationRuntimeStore.setState({
-          snapshots: {
-            [scopeKey]: {
-              status: 'available',
-              refs: [refKey],
-            },
-          },
-          entries: {
-            [refKey]: {
-              goal: {
-                ref: goalRef,
-                family: 'world-extraction',
-                stage: 'resource-paused',
-                completed: false,
-                canContinue: true,
-                reasonCode: 'budget-paused',
-                publication: 'pending',
-                revision: 1,
-                budget: {
-                  caps: { tokens: 10000 },
-                  known: { tokens: 10000 },
-                  held: {},
-                  hasUnknown: false,
-                  hasViolation: true,
-                },
-              } as never,
-              ratings: {
-                status: 'available',
-                sources: [
-                  {
-                    observationId: 'obs-ch03',
-                    sourceDomain: 'chapter-file',
-                    sourceRef: 'ch03',
-                    status: 'current',
-                    complete: true,
-                    sex: 'S0',
-                    violence: 'V1',
-                    rubric: 'closure-v1',
-                    modalities: ['text'],
-                    gaps: [],
-                    observedAt: '2026-11-21T00:00:00Z',
-                  },
-                ],
-                candidateSummaries: [],
-              } as never,
-              busy: null,
-            },
-          },
-        });
-      });
-      fireEvent.click(
-        screen.getByRole('tab', { name: translate('zh-CN', 'worldState.modeStateStream') }),
-      );
-
-      expect(screen.getByTestId('world-enhanced-compact-summary')).toBeInTheDocument();
-      expect(screen.getByTestId('world-enhanced-budget-details-btn')).toBeInTheDocument();
-      fireEvent.click(screen.getByTestId('world-enhanced-budget-details-btn'));
-      expect(useAppStore.getState().activePage).toBe('writing');
-      expect(useSourceUpdatesStore.getState().sourceUpdatesMode).toBe('batch');
-      expect(useSourceUpdatesStore.getState().sourceUpdatesDetailOpen).toBe(true);
-      expect(useSourceUpdatesStore.getState().sourceUpdatesChapterId).toBeNull();
-      expect(refreshSourceUpdateSpy).toHaveBeenCalledTimes(1);
+      // 2. Retired narrow-drawer compact enhanced summary removed in WorldSandboxPage Wave A1
+      expect(screen.getByTestId('world-sandbox-readonly-badge')).toBeInTheDocument();
       unmountWorld();
 
       // 3. AssetsPanel sandbox readonly banner & import interception

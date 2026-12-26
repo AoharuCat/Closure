@@ -27,9 +27,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorldOverview, WorldSubjectRow } from '@closure/shared-contracts';
 import { SettingPage } from '../src/features/setting/SettingPage';
-import { WorldStatePanel } from '../src/features/world-state/WorldStatePanel';
+import { WorldSandboxPage } from '../src/features/world-state/WorldSandboxPage';
 import { useAppStore } from '../src/shared/store/appStore';
-import type { WorldViewState } from '../src/shared/store/worldStateStore';
+import { useSettingStore } from '../src/shared/store/settingStore';
+import { useWorldStateStore, type WorldViewState } from '../src/shared/store/worldStateStore';
 import type { AssetCard } from '@closure/shared-contracts';
 
 // ── 设定页 fixtures（settingPage.test 谱的精简形）──
@@ -237,12 +238,12 @@ describe('F7 窄窗单面上下文（AC3 [D-11]）', () => {
     fireEvent.click(container.querySelector('[data-setting-card-id="protagonist"]')!);
     expect(isDetailOpen()).toBe(true);
     expect(layout().getAttribute('data-detail-open')).toBe('true');
-    expect(useAppStore.getState().settingView.selectedCardId).toBe('protagonist');
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe('protagonist');
 
     // 返回列表：单面态关，选中保留（store 不清写——列表行高亮上下文在）。
     fireEvent.click(container.querySelector('[data-setting-back]')!);
     expect(isDetailOpen()).toBe(false);
-    expect(useAppStore.getState().settingView.selectedCardId).toBe('protagonist');
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe('protagonist');
     expect(
       container
         .querySelector('[data-setting-card-id="protagonist"]')
@@ -254,8 +255,8 @@ describe('F7 窄窗单面上下文（AC3 [D-11]）', () => {
     fireEvent.click(container.querySelector('[data-setting-card-id="school"]')!);
     expect(isDetailOpen()).toBe(true);
     fireEvent.click(container.querySelector('[data-setting-back]')!);
-    expect(useAppStore.getState().settingView.typeFilter).toBe('location');
-    expect(useAppStore.getState().settingView.selectedCardId).toBe('school');
+    expect(useSettingStore.getState().settingView.typeFilter).toBe('location');
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe('school');
   });
 
   it('选中卡消失（删除流同路径：store 显式清写 null）→ 自动回列表面', () => {
@@ -357,97 +358,27 @@ describe('F7 无匹配恢复（§9 [D-16]）', () => {
   });
 });
 
-// ── [D-16] 世界面板：搜索无命中恢复 ──
-
-describe('F7 世界面板恢复动作（§9 [D-14]/[D-16]）', () => {
-  it('主体搜索无命中 → 清除搜索恢复列表（零 IPC）', () => {
-    seedWorld();
-    const { container } = render(<WorldStatePanel />);
-
-    // W11d：主体搜索在「主体」分段（工具条分段切换；搜索作用于当前分段）。
-    fireEvent.click(screen.getByRole('tab', { name: '主体' }));
-    fireEvent.change(screen.getByPlaceholderText('搜索主体…'), {
-      target: { value: '不存在的名字' },
-    });
-    // CR-8：无匹配文案插值当前搜索词（§9 表达当前范围），非泛化提示。
-    expect(screen.getByText('没有匹配「不存在的名字」的主体')).toBeInTheDocument();
-    expect(container.querySelector('[data-world-clear-search]')).not.toBeNull();
-
-    fireEvent.click(container.querySelector('[data-world-clear-search]')!);
-    expect(container.querySelector('[data-world-no-match]')).toBeNull();
-    expect(container.querySelectorAll('.world-subject-row').length).toBeGreaterThan(0);
-    // 恢复动作是纯本地：overview 桥零新增调用。
-    expect(worldOverviewSpy).not.toHaveBeenCalled();
-  });
-
-  it('L3 轴全关过滤空 → 重置过滤：重开全轴 + 清路径钻取（零 IPC）', async () => {
-    seedSubjectView({
-      worldView: {
-        ...DEFAULT_WORLD_VIEW,
-        view: 'subject' as const,
-        selectedSubjectId: 'character:shen-yan',
-        axisOn: {
-          physical: false,
-          cognitive: false,
-          emotional: false,
-          relational: false,
-          factional: false,
-        },
-        pathFilter: '/mood',
-      },
-    });
-    render(<WorldStatePanel />);
-
-    // 路径钻取 + 轴全关双过滤空 → 恢复动作在场。
-    expect(await screen.findByText('当前轴过滤下没有可显示的变更。')).toBeInTheDocument();
-    expect(screen.getByText('只看：')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '重置过滤' }));
-
-    const view = useAppStore.getState().worldView;
-    expect(view.pathFilter).toBeNull();
-    expect(Object.values(view.axisOn).every(Boolean)).toBe(true);
-    // 全轴恢复 → patch 行回场（/mood 行可见；W11d 路径人话化，原文在 data-world-patch-path）。
-    await waitFor(() => {
-      expect(document.querySelector('[data-world-patch-path="/mood"]')).not.toBeNull();
-    });
-    expect(worldOverviewSpy).not.toHaveBeenCalled();
-  });
-
-  it('L2 轴过滤空 → 重置过滤重开全轴（零 IPC）', () => {
-    seedWorld({
-      worldView: {
-        ...DEFAULT_WORLD_VIEW,
-        view: 'slice' as const,
-        viewT: 1,
-        axisOn: {
-          physical: false,
-          cognitive: false,
-          emotional: false,
-          relational: false,
-          factional: false,
-        },
-      },
-      worldSliceDetail: {
-        anchor: OVERVIEW.anchors[0],
-        groups: [{ subject: OVERVIEW.subjects[0], patches: SUBJECT_DETAIL.patches }],
-      },
-      worldSliceDetailT: 1,
-    });
-    render(<WorldStatePanel />);
-
-    expect(screen.getByText('当前轴过滤下没有可显示的变更。')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '重置过滤' }));
-    expect(Object.values(useAppStore.getState().worldView.axisOn).every(Boolean)).toBe(true);
-    expect(worldOverviewSpy).not.toHaveBeenCalled();
-  });
-});
-
-// ── [D-15] world→设定卡链接 ──
+// ── [D-15] world→设定卡链接（已迁至 WorldSandboxPage 变化记录 Tab）──
 
 describe('F7 world→设定卡链接（[D-15]）', () => {
   it('sourceCardId 精确命中在库卡：可点 → setActivePage("setting") + selectSettingCard', async () => {
     seedSubjectView();
-    render(<WorldStatePanel />);
+    useWorldStateStore.setState({
+      worldActiveTab: 'state',
+      worldViewHydratedPath: '/proj-1',
+      worldView: {
+        ...useWorldStateStore.getState().worldView,
+        segment: 'subject',
+        selectedSubjectId: 'character:shen-yan',
+      },
+      worldOverview: OVERVIEW,
+      worldOverviewProjectId: 'p1',
+      worldOverviewLoading: false,
+      worldSubjectDetail: SUBJECT_DETAIL,
+      worldSubjectDetailSubjectId: 'character:shen-yan',
+      worldSubjectDetailProjectId: 'p1',
+    });
+    render(<WorldSandboxPage />);
 
     const link = await screen.findByRole('button', { name: '打开设定卡' });
     expect(link.getAttribute('data-world-open-setting-card')).toBe('protagonist');
@@ -455,43 +386,22 @@ describe('F7 world→设定卡链接（[D-15]）', () => {
 
     fireEvent.click(link);
     expect(useAppStore.getState().activePage).toBe('setting');
-    expect(useAppStore.getState().settingView.selectedCardId).toBe('protagonist');
-  });
-
-  it('sourceCardId 不在当前卡集（卡已删）：置灰 + 缺卡 tooltip，点击无效', async () => {
-    seedSubjectView({
-      worldView: {
-        ...DEFAULT_WORLD_VIEW,
-        view: 'subject' as const,
-        selectedSubjectId: 'character:ghost-ref',
-      },
-      worldSubjectDetail: { patches: [] },
-      worldSubjectDetailSubjectId: 'character:ghost-ref',
-    });
-    render(<WorldStatePanel />);
-
-    const link = await screen.findByRole('button', { name: '打开设定卡' });
-    expect(link.getAttribute('data-world-open-setting-card')).toBe('deleted-card');
-    expect((link as HTMLButtonElement).disabled).toBe(true);
-    // CR-6：缺卡原因升级为可见文本（title 单载键盘/读屏不可达；可用态冗余 title 已去除）。
-    expect(screen.getByText('关联的设定卡已不存在')).toBeInTheDocument();
-    expect(link.getAttribute('title')).toBeNull();
-
-    fireEvent.click(link);
-    expect(useAppStore.getState().activePage).not.toBe('setting');
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe('protagonist');
   });
 
   it('无 sourceCardId 主体：不渲染入口（leave unlinked subjects in world history only）', async () => {
     seedSubjectView({
+      worldActiveTab: 'state',
       worldView: {
         ...DEFAULT_WORLD_VIEW,
         view: 'subject' as const,
+        segment: 'subject' as const,
         selectedSubjectId: 'group:crew',
       },
       worldSubjectDetail: { patches: [] },
       worldSubjectDetailSubjectId: 'group:crew',
     });
-    render(<WorldStatePanel />);
+    render(<WorldSandboxPage />);
 
     await waitFor(() => {
       expect(useAppStore.getState().worldSubjectDetailSubjectId).toBe('group:crew');
@@ -519,19 +429,34 @@ describe('F7 CR 修复波（CR-1 / CR-2）', () => {
 
   it('CR-1：world→设定卡链接点击后，设定页挂载即呈现详情面；请求消费即清（重挂载不复开）', async () => {
     seedSubjectView();
-    render(<WorldStatePanel />);
+    useWorldStateStore.setState({
+      worldActiveTab: 'state',
+      worldViewHydratedPath: '/proj-1',
+      worldView: {
+        ...useWorldStateStore.getState().worldView,
+        segment: 'subject',
+        selectedSubjectId: 'character:shen-yan',
+      },
+      worldOverview: OVERVIEW,
+      worldOverviewProjectId: 'p1',
+      worldOverviewLoading: false,
+      worldSubjectDetail: SUBJECT_DETAIL,
+      worldSubjectDetailSubjectId: 'character:shen-yan',
+      worldSubjectDetailProjectId: 'p1',
+    });
+    render(<WorldSandboxPage />);
 
     const link = await screen.findByRole('button', { name: '打开设定卡' });
     fireEvent.click(link);
     expect(useAppStore.getState().activePage).toBe('setting');
-    expect(useAppStore.getState().settingDetailOpenPending).toBe(true);
+    expect(useSettingStore.getState().settingDetailOpenPending).toBe(true);
 
     // 设定页挂载（窄窗单面下 detailOpenNarrow 是其组件局部态）——消费请求翻详情面。
     const setting = render(<SettingPage />);
     expect(
       setting.container.querySelector('.setting-layout')!.classList.contains('is-detail-open'),
     ).toBe(true);
-    expect(useAppStore.getState().settingDetailOpenPending).toBe(false);
+    expect(useSettingStore.getState().settingDetailOpenPending).toBe(false);
 
     // 消费即清：后续普通 remount（SideNav 切回设定页）不再误开详情面；选中卡保留在表单。
     setting.unmount();

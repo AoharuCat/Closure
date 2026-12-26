@@ -154,8 +154,7 @@ export function CharacterTierStudioSection({
   const growthCurveReadOnly = readOnly || effectiveGrowthCurveLocked || storeIsSandboxShowcase;
   const promoteActorToActive = useWorldStateStore((s) => s.promoteActorToActive);
   const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
-  const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
-  const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
+  const setActivePage = useAppStore((s) => s.setActivePage);
   const setWorldActiveTab = useWorldStateStore((s) => s.setWorldActiveTab);
   const openCharacterGraph = useAppStore((s) => s.openCharacterGraph);
 
@@ -278,8 +277,7 @@ export function CharacterTierStudioSection({
   };
 
   const handleOpenUndercurrentClock = () => {
-    setProjectTreeOpen(true);
-    setActiveSidebarPanel('world');
+    setActivePage('world_sandbox');
     setWorldActiveTab('undercurrent');
     void loadWorldSimDashboard();
   };

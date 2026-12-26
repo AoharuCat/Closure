@@ -12,7 +12,7 @@ import {
   WorldEpistemicTierStrip,
   findEpistemicEntryForPatch,
 } from '../src/features/world-state/WorldEpistemicOverlay';
-import { WorldStatePanel } from '../src/features/world-state/WorldStatePanel';
+import { WorldSandboxPage } from '../src/features/world-state/WorldSandboxPage';
 import { SocietyEcologySection } from '../src/features/overview/SocietyEcologySection';
 import { SettingGateBadge } from '../src/features/setting/SettingGateBadge';
 import { useAppStore } from '../src/shared/store/appStore';
@@ -229,7 +229,7 @@ describe('WorldEpistemicOverlay (3C)', () => {
     expect(findEpistemicEntryForPatch(null, fallbackPatch)?.acquisitionTier).toBe('INFERRED');
   });
 
-  it('keeps strictly 3 top-level mode tabs in WorldStatePanel', async () => {
+  it('keeps strictly 4 top-level mode tabs in WorldSandboxPage', async () => {
     useAppStore.setState({
       currentProject: {
         projectId: 'proj-1',
@@ -241,10 +241,10 @@ describe('WorldEpistemicOverlay (3C)', () => {
     useWorldStateStore.setState({
       worldActiveTab: 'state',
     });
-    const { container } = wrapFluent(<WorldStatePanel />);
+    const { container } = wrapFluent(<WorldSandboxPage />);
     await waitFor(() => {
-      const modeTabs = container.querySelectorAll('[data-world-mode]');
-      expect(modeTabs.length).toBe(3);
+      const modeTabs = container.querySelectorAll('[data-world-sandbox-tab]');
+      expect(modeTabs.length).toBe(4);
     });
   });
 });

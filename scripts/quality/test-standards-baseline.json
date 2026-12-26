@@ -619,7 +619,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/cocreationKernelIpc.test.ts",
-      "maxLines": 1801
+      "maxLines": 1777
     },
     {
       "rule": "max-test-file-lines",
@@ -1074,7 +1074,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/packagedResourceInclusion.test.ts",
-      "maxLines": 645
+      "maxLines": 643
     },
     {
       "rule": "max-test-file-lines",
@@ -1519,7 +1519,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/promiseLedgerHandlers.test.ts",
-      "maxLines": 631
+      "maxLines": 606
     },
     {
       "rule": "max-test-file-lines",
@@ -1644,7 +1644,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/showcaseSandbox.behavior.test.ts",
-      "maxLines": 1388
+      "maxLines": 1387
     },
     {
       "rule": "max-test-file-lines",
@@ -1938,11 +1938,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/AssocLayer.test.tsx",
-      "maxLines": 1562
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/atlasArchiveAdoption.behavior.test.tsx",
       "maxLines": 1560
     },
@@ -1964,7 +1959,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/atlasEcosystemStrWld.test.tsx",
-      "maxLines": 1076
+      "maxLines": 968
     },
     {
       "rule": "max-test-file-lines",
@@ -2058,18 +2053,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/chapterWorkbench.test.tsx",
-      "maxLines": 2118
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/characterGraphHistoricalSelection.behavior.test.tsx",
-      "maxLines": 994
+      "maxLines": 993
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/characterGraphWorkspace.behavior.test.tsx",
-      "maxLines": 953
+      "maxLines": 931
     },
     {
       "rule": "max-test-file-lines",
@@ -2114,7 +2104,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/designSystemGuards.test.ts",
-      "maxLines": 2415
+      "maxLines": 2409
     },
     {
       "rule": "max-test-file-lines",
@@ -2218,11 +2208,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/NarrativeTimelinePanel.test.tsx",
-      "maxLines": 785
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/oauthBrowserFallback.behavior.test.tsx",
       "maxLines": 677
     },
@@ -2264,7 +2249,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/p1c1NonChineseUiI18n.test.tsx",
-      "maxLines": 982
+      "maxLines": 896
     },
     {
       "rule": "max-test-file-lines",
@@ -2304,7 +2289,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/sceneDetailPane.test.tsx",
-      "maxLines": 1080
+      "maxLines": 1042
     },
     {
       "rule": "max-test-file-lines",
@@ -2329,22 +2314,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/spotlightTourAndSandbox.test.tsx",
-      "maxLines": 1867
+      "maxLines": 1800
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/storyTimeAuthoring.behavior.test.tsx",
       "maxLines": 1011
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/structuralCas.behavior.test.tsx",
-      "maxLines": 1664
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/structurePlotV3.test.tsx",
-      "maxLines": 983
     },
     {
       "rule": "max-test-file-lines",
@@ -2355,11 +2330,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/tavernCompatWorkbench.behavior.test.tsx",
       "maxLines": 847
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/timelineLifecycle.test.tsx",
-      "maxLines": 894
     },
     {
       "rule": "max-test-file-lines",
@@ -2378,18 +2348,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/useTimelineEdit.test.tsx",
-      "maxLines": 962
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/visualAssetsSettings.test.tsx",
       "maxLines": 1307
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/visualHostTouchpoints.test.tsx",
-      "maxLines": 1481
+      "maxLines": 1471
     },
     {
       "rule": "max-test-file-lines",
@@ -2413,33 +2378,18 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/workbenchResize.test.tsx",
-      "maxLines": 963
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/worldCrudAndLayoutRepairs.test.tsx",
-      "maxLines": 1008
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/worldSimV2Cockpit.test.tsx",
-      "maxLines": 1532
+      "maxLines": 1490
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/worldSimV2Touchpoints.test.tsx",
-      "maxLines": 1110
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/worldStatePanelL2L3.test.tsx",
-      "maxLines": 894
+      "maxLines": 1096
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/worldStateSlice.test.ts",
-      "maxLines": 913
+      "maxLines": 910
     },
     {
       "rule": "max-test-file-lines",

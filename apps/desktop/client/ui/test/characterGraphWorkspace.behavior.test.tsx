@@ -133,49 +133,29 @@ function result(request: GraphRequest): QualifiedGraphResult {
   };
 }
 function fixture() {
+  const unused = async () => {
+    throw new Error('selection seam unused by legacy fixture');
+  };
+  const unavailable = async () => ({ status: 'unavailable' as const });
+  const notFound = async (req: { projectId: string; operationId: string }) => ({
+    ...req,
+    status: 'not-found' as const,
+  });
   return {
     characterGraph: {
-      readCardTemporalState: vi.fn<CharacterGraphElectronAPI['readCardTemporalState']>(async () => {
-        throw new Error('card temporal seam unused by graph workspace fixture');
-      }),
-      readCharacterGraphSelectionOptions: vi.fn<
-        CharacterGraphElectronAPI['readCharacterGraphSelectionOptions']
-      >(async () => {
-        throw new Error('selection seam unused by legacy fixture');
-      }),
-      selectCharacterGraphContext: vi.fn<CharacterGraphElectronAPI['selectCharacterGraphContext']>(
-        async () => {
-          throw new Error('selection seam unused by legacy fixture');
-        },
-      ),
-      bootstrapCharacterGraph: vi.fn<CharacterGraphElectronAPI['bootstrapCharacterGraph']>(
-        async () => bootstrap(),
-      ),
-      resolveCharacterGraphContext: vi.fn<
-        CharacterGraphElectronAPI['resolveCharacterGraphContext']
-      >(async () => context),
+      readCardTemporalState: vi.fn(unused),
+      readCharacterGraphSelectionOptions: vi.fn(unused),
+      selectCharacterGraphContext: vi.fn(unused),
+      bootstrapCharacterGraph: vi.fn(async () => bootstrap()),
+      resolveCharacterGraphContext: vi.fn(async () => context),
       queryCharacterGraph: vi.fn(async (request: GraphRequest) => result(request)),
-      cancelCharacterGraphRead: vi.fn<CharacterGraphElectronAPI['cancelCharacterGraphRead']>(
-        async () => {},
-      ),
-      openCharacterGraphEvidence: vi.fn<CharacterGraphElectronAPI['openCharacterGraphEvidence']>(
-        async () => ({ status: 'unavailable' as const }),
-      ),
-      openCharacterGraphCharacter: vi.fn<CharacterGraphElectronAPI['openCharacterGraphCharacter']>(
-        async () => ({ status: 'unavailable' as const }),
-      ),
-      readCharacterGraphLayout: vi.fn<CharacterGraphElectronAPI['readCharacterGraphLayout']>(
-        async () => layout,
-      ),
-      readCharacterGraphCharacters: vi.fn<
-        CharacterGraphElectronAPI['readCharacterGraphCharacters']
-      >(async () => characters),
-      readCharacterGraphRecovery: vi.fn<CharacterGraphElectronAPI['readCharacterGraphRecovery']>(
-        async () => recovery,
-      ),
-      inspectCharacterGraphMutation: vi.fn<
-        CharacterGraphElectronAPI['inspectCharacterGraphMutation']
-      >(async () => ({
+      cancelCharacterGraphRead: vi.fn(async () => {}),
+      openCharacterGraphEvidence: vi.fn(unavailable),
+      openCharacterGraphCharacter: vi.fn(unavailable),
+      readCharacterGraphLayout: vi.fn(async () => layout),
+      readCharacterGraphCharacters: vi.fn(async () => characters),
+      readCharacterGraphRecovery: vi.fn(async () => recovery),
+      inspectCharacterGraphMutation: vi.fn(async () => ({
         projectId: context.projectId,
         semanticRevision: context.semanticRevision,
         fieldLocked: false,
@@ -183,48 +163,34 @@ function fixture() {
         authorized: true,
         targetDomain: 'authored' as const,
       })),
-      applyCharacterGraphMutation: vi.fn<CharacterGraphElectronAPI['applyCharacterGraphMutation']>(
-        async (request) => ({
-          status: 'applied',
-          projectId: context.projectId,
-          operationId: request.operationId,
-          semanticRevision: 5,
-          undoToken: 'native-undo-token',
-        }),
-      ),
-      undoCharacterGraphMutation: vi.fn<CharacterGraphElectronAPI['undoCharacterGraphMutation']>(
-        async (request) => ({
-          status: 'applied',
-          projectId: context.projectId,
-          operationId: request.operationId,
-          semanticRevision: 6,
-        }),
-      ),
-      reconcileCharacterGraphMutation: vi.fn<
-        CharacterGraphElectronAPI['reconcileCharacterGraphMutation']
-      >(async (request) => ({ ...request, status: 'not-found' })),
-      saveCharacterGraphLayout: vi.fn<CharacterGraphElectronAPI['saveCharacterGraphLayout']>(
-        async (request) => ({
-          status: 'saved',
-          projectId: request.projectId,
-          operationId: request.operationId,
-          layoutRevision: 3,
-        }),
-      ),
-      reconcileCharacterGraphLayout: vi.fn<
-        CharacterGraphElectronAPI['reconcileCharacterGraphLayout']
-      >(async (request) => ({ ...request, status: 'not-found' })),
-      admitCharacterGraphCharacters: vi.fn<
-        CharacterGraphElectronAPI['admitCharacterGraphCharacters']
-      >(async (request) => ({
-        status: 'applied',
+      applyCharacterGraphMutation: vi.fn(async (request) => ({
+        status: 'applied' as const,
+        projectId: context.projectId,
+        operationId: request.operationId,
+        semanticRevision: 5,
+        undoToken: 'native-undo-token',
+      })),
+      undoCharacterGraphMutation: vi.fn(async (request) => ({
+        status: 'applied' as const,
+        projectId: context.projectId,
+        operationId: request.operationId,
+        semanticRevision: 6,
+      })),
+      reconcileCharacterGraphMutation: vi.fn(notFound),
+      saveCharacterGraphLayout: vi.fn(async (request) => ({
+        status: 'saved' as const,
+        projectId: request.projectId,
+        operationId: request.operationId,
+        layoutRevision: 3,
+      })),
+      reconcileCharacterGraphLayout: vi.fn(notFound),
+      admitCharacterGraphCharacters: vi.fn(async (request) => ({
+        status: 'applied' as const,
         projectId: context.projectId,
         operationId: request.operationId,
         semanticRevision: 5,
       })),
-      reconcileCharacterGraphCharacterAdmission: vi.fn<
-        CharacterGraphElectronAPI['reconcileCharacterGraphCharacterAdmission']
-      >(async (request) => ({ ...request, status: 'not-found' })),
+      reconcileCharacterGraphCharacterAdmission: vi.fn(notFound),
     },
   } satisfies CharacterGraphElectronAPI;
 }
@@ -387,6 +353,7 @@ describe('normal character workspace composition', () => {
         expect.objectContaining({ context, assetCardId: 'card-a' }),
       ),
     );
+    fireEvent.click(screen.getByRole('tab', { name: /^(Table|表格)$/ }));
     fireEvent.click(screen.getByRole('button', { name: /Native relation/ }));
     fireEvent.click(screen.getByRole('button', { name: /Open evidence/ }));
     await waitFor(() =>
@@ -509,7 +476,8 @@ describe('normal character workspace composition', () => {
     ui.unmount();
     mount();
     await ready();
-    fireEvent.click(screen.getByRole('button', { name: 'Undo latest change' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Undo latest change' }));
     await waitFor(() =>
       expect(api.characterGraph.undoCharacterGraphMutation).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -560,7 +528,11 @@ describe('normal character workspace composition', () => {
     mount();
     expect(await ready()).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Move test node' }));
-    expect(screen.getByRole('button', { name: 'Save view' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Save view' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     expect(api.characterGraph.saveCharacterGraphLayout).not.toHaveBeenCalled();
   });
 
@@ -771,7 +743,12 @@ describe('normal character workspace composition', () => {
     mount();
     await ready();
     fireEvent.click(screen.getByRole('button', { name: 'Export current scope' }));
-    await screen.findByText('The current local scope was exported.');
+    fireEvent.click(
+      await screen.findByRole('menuitem', {
+        name: /^(Export relationships \(JSON\)|导出关系数据 \(JSON\))$/,
+      }),
+    );
+    await waitFor(() => expect(saveCharacterGraphExport).toHaveBeenCalledTimes(1));
     const exported: unknown = JSON.parse(saveCharacterGraphExport.mock.calls[0][0]);
     expect(exported).toMatchObject({
       format: 'closure-character-graph-projection',
@@ -813,9 +790,8 @@ describe('normal character workspace composition', () => {
     await ready();
     expect(ui.container.querySelector('[data-tour-target="tour-character-graph"]')).not.toBeNull();
     expect(screen.getAllByRole('heading', { name: 'Character relationships' })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: 'Refresh' })).toHaveLength(1);
     const graphTab = screen.getByRole('tab', { name: 'Graph' });
-    const listTab = screen.getByRole('tab', { name: 'List' });
+    const listTab = screen.getByRole('tab', { name: /^(Table|表格)$/ });
     expect(graphTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: 'Move test node' })).toBeInTheDocument();
     fireEvent.click(listTab);
@@ -835,13 +811,12 @@ describe('normal character workspace composition', () => {
     await ready();
     const people = await screen.findByRole('navigation', { name: 'Characters in scope' });
     expect(screen.getByRole('combobox', { name: 'Focus' })).toHaveValue('card-a');
-    expect(within(people).getByRole('button', { name: /^Ada.*Available$/ })).toHaveAttribute(
+    expect(within(people).getByRole('button', { name: /^Ada/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-
-    // Click character row Bo -> toolbar Focus selector must immediately sync to card-b
-    fireEvent.click(within(people).getByRole('button', { name: /^Bo.*Available$/ }));
+    expect(people.textContent).not.toContain('Available');
+    fireEvent.click(within(people).getByRole('button', { name: /^Bo/ }));
     await waitFor(() =>
       expect(api.characterGraph.queryCharacterGraph).toHaveBeenLastCalledWith(
         expect.objectContaining({ focusNodeIds: ['node-b'] }),
@@ -849,14 +824,14 @@ describe('normal character workspace composition', () => {
     );
     const refreshedPeople = await screen.findByRole('navigation', { name: 'Characters in scope' });
     expect(screen.getByRole('combobox', { name: 'Focus' })).toHaveValue('card-b');
-    expect(
-      within(refreshedPeople).getByRole('button', { name: /^Bo.*Available$/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    expect(
-      within(refreshedPeople).getByRole('button', { name: /^Ada.*Available$/ }),
-    ).toHaveAttribute('aria-pressed', 'false');
-
-    // Click node-a on GraphCanvas -> toolbar Focus selector must immediately sync back to card-a
+    expect(within(refreshedPeople).getByRole('button', { name: /^Bo/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(refreshedPeople).getByRole('button', { name: /^Ada/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Select canvas node Ada' }));
     await waitFor(() =>
       expect(api.characterGraph.queryCharacterGraph).toHaveBeenLastCalledWith(
@@ -865,7 +840,7 @@ describe('normal character workspace composition', () => {
     );
     const finalPeople = await screen.findByRole('navigation', { name: 'Characters in scope' });
     expect(screen.getByRole('combobox', { name: 'Focus' })).toHaveValue('card-a');
-    expect(within(finalPeople).getByRole('button', { name: /^Ada.*Available$/ })).toHaveAttribute(
+    expect(within(finalPeople).getByRole('button', { name: /^Ada/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -908,6 +883,8 @@ describe('normal character workspace composition', () => {
       }),
     );
     const demoUi = mount();
+    await screen.findByRole('navigation', { name: 'Characters in scope' });
+    fireEvent.click(screen.getByRole('tab', { name: /^(Table|表格)$/ }));
     await screen.findByRole('button', { name: /Native relation/ });
     expect(
       demoUi.container.querySelector('[data-tour-target="tour-character-graph"]'),
@@ -928,6 +905,7 @@ describe('normal character workspace composition', () => {
     vi.useFakeTimers();
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Move test node' }));
+      fireEvent.click(screen.getByRole('tab', { name: /^(Table|表格)$/ }));
       fireEvent.click(screen.getByRole('button', { name: /Native relation/ }));
       expect(screen.getByRole('button', { name: /Open evidence/ })).toBeInTheDocument();
 

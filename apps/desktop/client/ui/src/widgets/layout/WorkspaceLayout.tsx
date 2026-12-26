@@ -77,14 +77,13 @@ const TimelinePanel = lazy(async () => {
   ]);
   return { default: m.TimelinePanel };
 });
-const WorldStatePanel = lazy(async () => {
-  const [, , m] = await Promise.all([
+const WorldSandboxPage = lazy(() =>
+  Promise.all([
     ensureI18nDomains(['world']),
     import('../../features/world-state/world-state.css'),
-    import('../../features/world-state/WorldStatePanel'),
-  ]);
-  return { default: m.WorldStatePanel };
-});
+    import('../../features/world-state/WorldSandboxPage'),
+  ]).then(([, , m]) => ({ default: m.WorldSandboxPage })),
+);
 const OverviewPage = lazy(async () => {
   const [, , , m] = await Promise.all([
     ensureI18nDomains(['outline']),
@@ -200,7 +199,6 @@ const SplitFileEditor = lazy(async () => {
   ]);
   return { default: m.SplitFileEditor };
 });
-
 export function WorkspaceLayout() {
   const projectPath = useAppStore((s) => s.currentProject?.path);
   return (
@@ -296,7 +294,6 @@ function WorkspaceContent() {
   useEffect(() => {
     if (agentPanelOpen) setWorkbenchMounted(true);
   }, [agentPanelOpen]);
-
   useEffect(() => {
     const element = bodyRef.current;
     if (!element) return;
@@ -316,7 +313,6 @@ function WorkspaceContent() {
       observer.disconnect();
     };
   }, []);
-
   const writingExtraFloor = activePage === 'writing' && mainView === 'page' ? 196 : 0;
   const previousLayoutRef = useRef<WorkspaceLayoutModel | null>(null);
   const layout = deriveWorkspaceLayout(
@@ -333,7 +329,6 @@ function WorkspaceContent() {
   useEffect(() => {
     previousLayoutRef.current = layout;
   });
-
   useEffect(() => {
     if (!singleSurface) setTemporaryWorkbench(false);
   }, [singleSurface]);
@@ -589,6 +584,12 @@ function WorkspaceContent() {
       // The Atlas surface is retained separately for this project's draft lifetime.
       case 'world_map':
         return <></>;
+      case 'world_sandbox':
+        return (
+          <div className="workspace-panel-content">
+            <WorldSandboxPage />
+          </div>
+        );
       case 'materials':
         return (
           <div className="workspace-panel-content">
@@ -685,8 +686,6 @@ function WorkspaceContent() {
                   <div className="workspace-sidebar-view">
                     {activeSidebarPanel === 'timeline' ? (
                       <TimelinePanel />
-                    ) : activeSidebarPanel === 'world' ? (
-                      <WorldStatePanel docked={sidebarDocked} />
                     ) : activeSidebarPanel === 'search' ? (
                       <SearchPanel />
                     ) : (

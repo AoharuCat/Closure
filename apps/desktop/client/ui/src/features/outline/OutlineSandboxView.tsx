@@ -195,8 +195,7 @@ export function OutlineSandboxView({
   const worldSimDashboardProjectPath = useWorldStateStore((s) => s.worldSimDashboardProjectPath);
   const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
   const overrideUndercurrentItem = useWorldStateStore((s) => s.overrideUndercurrentItem);
-  const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
-  const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
+  const setActivePage = useAppStore((s) => s.setActivePage);
   const setWorldActiveTab = useWorldStateStore((s) => s.setWorldActiveTab);
   const assetCards = useAppStore(
     (s) => s.creativeFields.asset_cards as readonly AssetCardLite[] | undefined,
@@ -263,8 +262,7 @@ export function OutlineSandboxView({
   };
 
   const handleOpenUndercurrentClock = () => {
-    setProjectTreeOpen(true);
-    setActiveSidebarPanel('world');
+    setActivePage('world_sandbox');
     setWorldActiveTab('undercurrent');
     void loadWorldSimDashboard();
   };

@@ -13,7 +13,14 @@ import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useToastStore } from '../../../shared/store/toastStore';
 import { sameProjectPath } from '../../../shared/store/projectRunBusy';
 import { useI18n } from '../../../shared/i18n/useI18n';
-import { Badge, Button, FluentIcon, Popover, PopoverSurface, PopoverTrigger } from '../../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  FluentIcon,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+} from '../../../shared/components/fluent';
 import { CollapseMotion } from '../../../shared/components/motion';
 import { renderAgentMessageMarkdown } from '../../../shared/utils/markdown';
 import {
@@ -76,12 +83,10 @@ export function extractSandboxBranchPlans(
   }
   return out;
 }
-
 export interface DualStyleReportReaderProps {
   detail: DeepInquiryDetailResult;
   onJumpToReadingDoc?: (docId: string, physicalPage?: number) => void;
 }
-
 const VERIFY_BADGE_META: Record<
   DocVerifyStatus,
   { labelKey: string; color: 'success' | 'warning' | 'danger' | 'subtle'; icon?: 'check' | 'error' }
@@ -91,7 +96,6 @@ const VERIFY_BADGE_META: Record<
   not_found: { labelKey: 'deepCreative.v2.report.verifyNotFound', color: 'danger', icon: 'error' },
   no_document: { labelKey: 'deepCreative.v2.report.verifyNoDoc', color: 'subtle' },
 };
-
 function CitationVerifyRow({
   cit,
   t,
@@ -173,19 +177,16 @@ function CitationVerifyRow({
     </div>
   );
 }
-
 interface StageOutcomeAppliedItem {
   kind: string;
   target: string;
   ok: boolean;
   error?: string;
 }
-
 interface StageOutcomeStagedItem {
   label: string;
   status?: string;
 }
-
 export interface StageApplyFeedbackView {
   ok: boolean;
   stagedCount: number;
@@ -195,11 +196,9 @@ export interface StageApplyFeedbackView {
   staged: StageOutcomeStagedItem[];
   errors: string[];
 }
-
 function asRecord(v: unknown): Record<string, unknown> | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 }
-
 export function normalizeStageApplyFeedback(
   raw: unknown,
   fallbackError: string,
@@ -231,7 +230,6 @@ export function normalizeStageApplyFeedback(
           ...(typeof item.error === 'string' ? { error: item.error } : {}),
         }))
     : [];
-
   const staged: StageOutcomeStagedItem[] = Array.isArray(rec.staged)
     ? rec.staged
         .map((item) => asRecord(item))
@@ -383,25 +381,17 @@ export function extractAtlasRouteFromReport(
 }
 
 export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleReportReaderProps) {
-  const {
-    resolvedLocale,
-    projectPath,
-    activePage,
-    focusWorldMap,
-    atlasHostTarget,
-    setProjectTreeOpen,
-    setActiveSidebarPanel,
-  } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      projectPath: s.currentProject?.path ?? null,
-      activePage: s.activePage,
-      focusWorldMap: s.focusWorldMap,
-      atlasHostTarget: s.atlasHostTarget,
-      setProjectTreeOpen: s.setProjectTreeOpen,
-      setActiveSidebarPanel: s.setActiveSidebarPanel,
-    })),
-  );
+  const { resolvedLocale, projectPath, activePage, focusWorldMap, atlasHostTarget, setActivePage } =
+    useAppStore(
+      useShallow((s) => ({
+        resolvedLocale: s.resolvedLocale,
+        projectPath: s.currentProject?.path ?? null,
+        activePage: s.activePage,
+        focusWorldMap: s.focusWorldMap,
+        atlasHostTarget: s.atlasHostTarget,
+        setActivePage: s.setActivePage,
+      })),
+    );
   const { diMarkRunSeen, diStageApplyPlan, diCloseRun } = useDeepInquiryStore(
     useShallow((s) => ({
       diMarkRunSeen: s.diMarkRunSeen,
@@ -450,8 +440,7 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
   const sandboxBranches = useMemo(() => extractSandboxBranchPlans(detail), [detail]);
 
   const handleOpenUndercurrentClock = () => {
-    setProjectTreeOpen(true);
-    setActiveSidebarPanel('world');
+    setActivePage('world_sandbox');
     setWorldActiveTab('undercurrent');
     void loadWorldSimDashboard();
   };
@@ -925,16 +914,22 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
 
       <div className="di-report-paper">
         {hasIncomingAtlasHandoff && (
-          <AlertBanner intent="info" data-testid="di-report-atlas-handoff-bar" extraActions={<Button
+          <AlertBanner
+            intent="info"
+            data-testid="di-report-atlas-handoff-bar"
+            extraActions={
+              <Button
                 size="small"
                 appearance="primary"
                 data-testid="di-report-return-launcher-btn"
                 onClick={() => diCloseRun?.()}
               >
                 {t('deepCreative.v2.spatial.reportReturnToLauncher')}
-              </Button>}>
-{t('deepCreative.v2.spatial.reportIncomingHandoff')}
-</AlertBanner>
+              </Button>
+            }
+          >
+            {t('deepCreative.v2.spatial.reportIncomingHandoff')}
+          </AlertBanner>
         )}
         {detectedRoute && projectPath && (
           <div className="di-report-atlas-bar" data-testid="di-atlas-route-preview-bar">
@@ -989,7 +984,8 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
         </div>
         {stageFeedback && (
           <div className="di-stage-outcome" data-testid="di-stage-apply-feedback">
-            <AlertBanner intent={
+            <AlertBanner
+              intent={
                 !stageFeedback.ok || stageFeedback.errors.length > 0
                   ? stageFeedback.error !== 'author-application-lane-unavailable' &&
                     (stageFeedback.applied.some((a) => a.ok) || stageFeedback.stagedCount > 0)
@@ -998,25 +994,26 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
                   : stageFeedback.applied.length === 0 && stageFeedback.stagedCount === 0
                     ? 'warning'
                     : 'success'
-              }>
-{stageFeedback.ok && stageFeedback.errors.length === 0
-                  ? stageFeedback.applied.length === 0 &&
-                    stageFeedback.stagedCount === 0 &&
-                    stageFeedback.staged.length === 0
-                    ? t('deepCreative.v2.report.stageEmptyOutcome')
-                    : t('deepCreative.v2.report.stageOutcomeSuccess', {
-                        applied: stageFeedback.applied.filter((a) => a.ok).length,
-                        staged: stageFeedback.stagedCount || stageFeedback.staged.length,
-                      })
-                  : stageFeedback.error !== 'author-application-lane-unavailable' &&
-                      (stageFeedback.applied.some((a) => a.ok) || stageFeedback.stagedCount > 0)
-                    ? t('deepCreative.v2.report.stageOutcomePartial', {
-                        errorCount: stageFeedback.errors.length,
-                        applied: stageFeedback.applied.filter((a) => a.ok).length,
-                        staged: stageFeedback.stagedCount || stageFeedback.staged.length,
-                      })
-                    : t('deepCreative.v2.report.stageOutcomeFailed')}
-</AlertBanner>
+              }
+            >
+              {stageFeedback.ok && stageFeedback.errors.length === 0
+                ? stageFeedback.applied.length === 0 &&
+                  stageFeedback.stagedCount === 0 &&
+                  stageFeedback.staged.length === 0
+                  ? t('deepCreative.v2.report.stageEmptyOutcome')
+                  : t('deepCreative.v2.report.stageOutcomeSuccess', {
+                      applied: stageFeedback.applied.filter((a) => a.ok).length,
+                      staged: stageFeedback.stagedCount || stageFeedback.staged.length,
+                    })
+                : stageFeedback.error !== 'author-application-lane-unavailable' &&
+                    (stageFeedback.applied.some((a) => a.ok) || stageFeedback.stagedCount > 0)
+                  ? t('deepCreative.v2.report.stageOutcomePartial', {
+                      errorCount: stageFeedback.errors.length,
+                      applied: stageFeedback.applied.filter((a) => a.ok).length,
+                      staged: stageFeedback.stagedCount || stageFeedback.staged.length,
+                    })
+                  : t('deepCreative.v2.report.stageOutcomeFailed')}
+            </AlertBanner>
 
             {stageFeedback.applied.length > 0 && (
               <div className="di-stage-outcome__group">

@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RAW_UI_EMOJI_RE } from '../quality/ui-visual-probe.mjs';
 import { captureStructureV3, writeStructureV3Scaffold } from './cdp-structure-v3-fixture.mjs';
+import { runShowcaseWorldCg, SHOWCASE_PAGES } from './cdp-world-cg-fixture.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const SHELL_DIR = path.resolve(path.dirname(__filename), '../..', 'apps/desktop/client/shell');
@@ -35,6 +36,8 @@ export const OPTIONAL_WORKSPACE_PAGES = Object.freeze([
   'authorial-surfaces',
   'tavern-workbench',
   'structure-v3',
+  'world-sandbox',
+  'character-graph',
 ]);
 const DEFAULT_PAGES = [...WORKSPACE_PAGES, 'home-hub'];
 const ALL_PAGES = [...WORKSPACE_PAGES, ...OPTIONAL_WORKSPACE_PAGES, 'home-hub'];
@@ -1151,17 +1154,29 @@ export function runSelfTest() {
     'tavern-workbench',
   ]);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'structure-v3']).pages, ['structure-v3']);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'world-sandbox']).pages, [
+    'world-sandbox',
+  ]);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'character-graph']).pages, [
+    'character-graph',
+  ]);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'home-hub']).pages, ['home-hub']);
   assert.equal(WORKSPACE_PAGES.includes('home-hub'), false);
   assert.equal(WORKSPACE_PAGES.includes('authorial-surfaces'), false);
   assert.equal(WORKSPACE_PAGES.includes('structure-v3'), false);
+  assert.equal(WORKSPACE_PAGES.includes('world-sandbox'), false);
+  assert.equal(WORKSPACE_PAGES.includes('character-graph'), false);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('authorial-surfaces'), true);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('tavern-workbench'), true);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('structure-v3'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('world-sandbox'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('character-graph'), true);
   assert.equal(ALL_PAGES.includes('home-hub'), true);
   assert.equal(ALL_PAGES.includes('authorial-surfaces'), true);
   assert.equal(ALL_PAGES.includes('tavern-workbench'), true);
   assert.equal(ALL_PAGES.includes('structure-v3'), true);
+  assert.equal(ALL_PAGES.includes('world-sandbox'), true);
+  assert.equal(ALL_PAGES.includes('character-graph'), true);
   assert.throws(() => parseArgs(['--out', './t', '--workers=2']));
   assert.throws(() => parseArgs(['--out', './t', '--workers', '0']));
   assert.throws(() => parseArgs(['--out', './t', '--min-png-bytes=0']));
@@ -1495,18 +1510,62 @@ async function runWorkspace(opts, workspacePages) {
 
 async function runLive(opts) {
   const wantsHomeHub = opts.pages.includes('home-hub');
+  const showcasePages = opts.pages.filter((p) => SHOWCASE_PAGES.includes(p));
   const workspacePages = opts.pages.filter(
-    (p) => WORKSPACE_PAGES.includes(p) || OPTIONAL_WORKSPACE_PAGES.includes(p),
+    (p) =>
+      !SHOWCASE_PAGES.includes(p) &&
+      (WORKSPACE_PAGES.includes(p) || OPTIONAL_WORKSPACE_PAGES.includes(p)),
   );
-  if (wantsHomeHub && !workspacePages.length) return runHomeHub(opts);
-  if (!wantsHomeHub) return runWorkspace(opts, workspacePages);
+  const showcaseEnv = {
+    fs,
+    os,
+    path,
+    withTimeout,
+    launchElectron,
+    stopElectron,
+    killTree,
+    findFreePort,
+    assertProfileIsolation,
+    dismissModals,
+    openNavByLabel,
+    domAuditExpr: DOM_AUDIT_EXPR,
+    inWorkspaceExpr: IN_WORKSPACE_EXPR,
+    summarizeAuditResults,
+    sleep,
+    safe,
+  };
+  if (showcasePages.length && !workspacePages.length && !wantsHomeHub) {
+    return runShowcaseWorldCg(opts, showcasePages, showcaseEnv);
+  }
+  if (wantsHomeHub && !workspacePages.length && !showcasePages.length) return runHomeHub(opts);
+  if (!wantsHomeHub && !showcasePages.length) return runWorkspace(opts, workspacePages);
   const startedAt = Date.now();
-  const wsRes = await runWorkspace({ ...opts, pages: workspacePages }, workspacePages);
-  const hhRes = await runHomeHub({ ...opts, pages: ['home-hub'] });
-  const shots = [...wsRes.shots, ...hhRes.shots];
-  const consoleErrors = [...wsRes.consoleErrors, ...hhRes.consoleErrors];
-  const pageErrors = [...wsRes.pageErrors, ...hhRes.pageErrors];
-  const httpErrors = [...wsRes.httpErrors, ...hhRes.httpErrors];
+  const parts = [];
+  if (workspacePages.length) {
+    parts.push({
+      key: 'workspace',
+      res: await runWorkspace({ ...opts, pages: workspacePages }, workspacePages),
+    });
+  }
+  if (showcasePages.length) {
+    parts.push({
+      key: 'showcase',
+      res: await runShowcaseWorldCg({ ...opts, pages: showcasePages }, showcasePages, showcaseEnv),
+    });
+  }
+  if (wantsHomeHub) {
+    parts.push({
+      key: 'homeHub',
+      res: await runHomeHub({ ...opts, pages: ['home-hub'] }),
+    });
+  }
+  const shots = parts.flatMap((p) => p.res.shots);
+  const consoleErrors = parts.flatMap((p) => p.res.consoleErrors);
+  const pageErrors = parts.flatMap((p) => p.res.pageErrors);
+  const httpErrors = parts.flatMap((p) => p.res.httpErrors);
+  const isolation = Object.fromEntries(parts.map((p) => [p.key, p.res.isolation]));
+  const globalLibraryStatus =
+    parts.find((p) => p.key === 'homeHub')?.res.globalLibraryStatus ?? null;
   const { ok, leakedKeys, rawEmojis, overflowX } = summarizeAuditResults({
     shots,
     consoleErrors,
@@ -1520,8 +1579,8 @@ async function runLive(opts) {
     viewport: `${opts.viewport.width}x${opts.viewport.height}`,
     pages: opts.pages,
     themes: opts.themes,
-    isolation: { workspace: wsRes.isolation, homeHub: hhRes.isolation },
-    globalLibraryStatus: hhRes.globalLibraryStatus ?? null,
+    isolation,
+    globalLibraryStatus,
     shots,
     consoleErrors,
     pageErrors,

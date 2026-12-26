@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 describe('characterGraph hot theme update & 0-edge isolated layout', () => {
-  it('uses circle/grid layout for 0-edge isolated graphs and breadthfirst when edges exist', () => {
+  it('delegates layout to deterministic preset coordinates for isolated and connected graphs', () => {
     const smallIsolated: CanvasGraph = {
       nodes: [
         { id: 'n1', label: 'A', orphan: true },
@@ -107,17 +107,7 @@ describe('characterGraph hot theme update & 0-edge isolated layout', () => {
       ],
       edges: [],
     };
-    expect(buildGraphLayoutOptions(smallIsolated).name).toBe('circle');
-
-    const largeIsolated: CanvasGraph = {
-      nodes: Array.from({ length: 8 }, (_, idx) => ({
-        id: `n${idx}`,
-        label: `N${idx}`,
-        orphan: true,
-      })),
-      edges: [],
-    };
-    expect(buildGraphLayoutOptions(largeIsolated).name).toBe('grid');
+    expect(buildGraphLayoutOptions(smallIsolated).name).toBe('preset');
 
     const connected: CanvasGraph = {
       nodes: [
@@ -126,7 +116,7 @@ describe('characterGraph hot theme update & 0-edge isolated layout', () => {
       ],
       edges: [{ id: 'e1', from: 'n1', to: 'n2', label: 'ally', uncertain: false }],
     };
-    expect(buildGraphLayoutOptions(connected).name).toBe('breadthfirst');
+    expect(buildGraphLayoutOptions(connected).name).toBe('preset');
 
     const stub = createStubCyCore();
     const handle = mountCytoscape(
@@ -136,7 +126,7 @@ describe('characterGraph hot theme update & 0-edge isolated layout', () => {
       { selectNode: vi.fn(), selectEdge: vi.fn(), moveNode: vi.fn() },
     );
     handle.update(smallIsolated, {}, undefined, true);
-    expect(stub.layoutCalls.at(-1)?.name).toBe('circle');
+    expect(stub.fitSpy).toHaveBeenCalledWith(undefined, 48);
     handle.destroy();
   });
 
@@ -227,7 +217,7 @@ describe('characterGraph hot theme update & 0-edge isolated layout', () => {
       cb(16);
     }
     expect(stub.resizeSpy).toHaveBeenCalled();
-    expect(stub.fitSpy).toHaveBeenCalledWith(undefined, 56);
+    expect(stub.fitSpy).toHaveBeenCalledWith(undefined, 48);
     expect(moveViewportSpy).not.toHaveBeenCalled();
 
     // Trigger another theme switch and unmount before rAF fires -> pending rAF must be cancelled cleanly

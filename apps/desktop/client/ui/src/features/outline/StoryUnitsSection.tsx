@@ -290,8 +290,7 @@ export function StoryUnitsSection({
   const visualDirectorPlan = useVisualStudioStore((s) => s.visualDirectorPlan);
   const overrideUndercurrentItem = useWorldStateStore((s) => s.overrideUndercurrentItem);
   const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
-  const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
-  const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
+  const setActivePage = useAppStore((s) => s.setActivePage);
   const setWorldActiveTab = useWorldStateStore((s) => s.setWorldActiveTab);
   const rawEpisodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
   const assetCards = useAppStore(
@@ -361,8 +360,7 @@ export function StoryUnitsSection({
   };
 
   const handleOpenUndercurrentClock = () => {
-    setProjectTreeOpen(true);
-    setActiveSidebarPanel('world');
+    setActivePage('world_sandbox');
     setWorldActiveTab('undercurrent');
     void loadWorldSimDashboard();
   };

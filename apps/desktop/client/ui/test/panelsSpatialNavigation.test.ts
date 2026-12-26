@@ -183,8 +183,8 @@ describe('panelsSlice cross-page spatial navigation routing', () => {
           asOfChapterOrdinal: 12,
         },
         assertState: () => {
-          expect(useAppStore.getState().activeSidebarPanel).toBe('world');
-          expect(useAppStore.getState().projectTreeOpen).toBe(true);
+          expect(useAppStore.getState().activePage).toBe('world_sandbox');
+          expect(useAppStore.getState().mainView).toBe('page');
         },
       },
     ];

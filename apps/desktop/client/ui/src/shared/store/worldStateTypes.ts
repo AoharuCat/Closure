@@ -30,7 +30,7 @@ import { storage } from './storage';
 
 export type WorldView = 'overview' | 'slice' | 'subject';
 export type WorldSegment = 'time' | 'subject';
-export type WorldPanelTab = 'state' | 'tables' | 'undercurrent';
+export type WorldPanelTab = 'undercurrent' | 'epistemic' | 'tables' | 'state';
 
 export const WORLD_AXES: readonly WorldPatchAxis[] = [
   'physical',

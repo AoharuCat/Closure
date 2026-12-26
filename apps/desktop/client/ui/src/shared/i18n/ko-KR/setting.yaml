@@ -11,7 +11,6 @@ settingPage:
   tab:
     cards: "설정 카드"
     docs: "설정 문서"
-    tables: "시스템 표"
   toolbar:
     newCard: "새 카드"
     searchPlaceholder: "카드 이름, 요약, 태그 검색…"

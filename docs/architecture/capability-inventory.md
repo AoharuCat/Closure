@@ -50,9 +50,9 @@
 | `settings/*.md` 散文设定 & 段级盲引用锁辅助 | `P/contracts/{setting-md-section-lock,setting-md-surgical-guard}.ts` · `U/features/editor/file-editor/MdSectionLockToolbar.tsx` | `直达` | `.md` 编辑器工具栏选区加锁/解锁与左侧高亮条 |
 | 成长曲线 `growth_curve` & 人物管道雷达 | `P/contracts/{creativeFields/curvesAndInfoRelease,character-pipeline-radar}.ts` · `U/features/structure/tabs/` | `直达` | 设定卡精修 + 结构页 Tab 4 跨角色总览与退步记录 |
 | `arc_registry` 弧节拍账本 | `P/contracts/arc-registry.ts` · `U/features/structure/tabs/` | `直达` | 结构页 Tab 4 跨角色节拍聚合与 10 章停滞告警 |
-| 人物关系双轨认知图谱（作者/实态+暗流/观察者） | `CD/characterGraph/*` · `S/characterGraph/*` · `U/features/characterGraph/` | `直达` | 左栏 → 人物关系 |
+| 人物关系双轨认知图谱（作者/实态+暗流/观察者） | `CD/characterGraph/*` · `S/characterGraph/*` · `U/features/characterGraph/` | `直达` | 左栏 → 人物关系（确定性分层星团布局、2× SVG 肖像/首字母分级卡、孤立角色收纳开关、一跳邻域聚焦、图谱/关系表双视图与共享 360px DetailPane） |
 | 伏笔承诺账本 `promise_registry` 与悬念甘特图 | `P/contracts/creativeFields/promise*.ts` · `SE/foreshadow/foreshadowLedgerService.ts` | `重复` | 跨结构页/写作底条/✦ 甘特图/参考抽屉 5 处分散 |
-| 自定义世界系统表 & `columnsShorthand` 速写建表 | `P/contracts/world-custom-tables{,-shorthand}.ts` · `SE/db/worldCustomTablesRepository.ts` | `半接` | 宽屏+窄栏重复入口；6 原语速写建表/导入 `无UI` |
+| 自定义世界系统表 & `columnsShorthand` 速写建表 | `P/contracts/world-custom-tables{,-shorthand}.ts` · `SE/db/worldCustomTablesRepository.ts` | `直达` | 已收口至世界沙盘 Tab 3「数值与规则表」；新增 6 原语速写建表弹窗 `QuickShorthandTableDialog`，退役设定页重复 `tables` Tab |
 | 空间地图引擎 `SpatialAtlas`（多层/行程/时态/导出） | `P/atlas/*` · `CD/atlas/*` · `S/atlas/*` | `直达` | 左栏 → 世界图册（限定审阅与暗流叠层只读） |
 | 空间地图冲突收件箱、`sceneReadback` 与 `executeStoryRedo` | `P/ipc/manifests/atlasAndCharacterGraph.manifest.ts` · `U/features/atlas/AtlasSyncConflictsDrawer.tsx` | `半接` | 冲突收件箱直达（图册顶栏抽屉）；`sceneReadback`/`executeStoryRedo` `无UI` |
 
@@ -78,10 +78,10 @@
 | `RevisionIntent.revisionScope: 'whole_chapter_reshape'` | `P/contracts/revision-intent.ts` · `U/features/writing/RevisionScopeToggle.tsx` | `直达` | 写作改稿与 Audit-Rescue 双档力度切换 |
 | RFC v6 描绘曝光台账 & 5 章文笔漂移账本 | `SE/db/depictionExposureRepository.ts` · `A/src/lint/proseStyleDriftLedger.ts` · `U/features/bottom-panel/DepictionAndDriftView.tsx` | `直达` | 底部 `LintPanel` 交互表与释放/重置 + `MacroReviewCenter` 1 行跳转 |
 | L5 无头三层级宏审 `MacroReviewEngine` | `CD/macroReview/*` · `SE/db/macroReviewRepository.ts` · `S/ipc/macroReviewIpc.ts` | `直达` | 结构页顶栏「全书体检」直开 `MacroReviewDrawer` + 写作页 `✦` |
-| `WorldSim v2` 活态世界暗流时钟（7 表） | `A/src/worldSim/*` · `S/ipc/worldSimV2Ipc.ts` | `直达` | 左栏 → 世界状态「暗流」Tab + 角色卡 |
+| 世界沙盘整页（`ActivePage: 'world_sandbox'` / `WorldSim v2`） | `A/src/worldSim/*` · `S/ipc/worldSimV2Ipc.ts` · `U/features/world-state/WorldSandboxPage.tsx` | `直达` | 主工作区一级页（4 页签：幕后动向 / 人物信息差 / 数值与规则表 / 变化记录；`00000` 示范书 3 章纯内存演进种子开箱可见） |
 | 批量连写参与档位（`set_participation_gear`） | `A/src/tool/batch-*.ts` | `AI 内部编排` | 供 AI 批量连写内部调用（常驻 4 档控制条已精简淘汰） |
 | 五轴来源同步与聚焦增量修补 `FocusedStateRepairEngine` | `P/contracts/focused-state-repair.ts` · `S/runtime/sourceUpdates/focusedStateRepair*.ts` | `深埋` | 写作左栏「单章源头 / 批量同步」内部 |
-| 角色认知 5 阶分级 / 谣言冲突 / 过期认知差 | `P/contracts/{epistemic-gating,epistemic-partition}.ts` · `U/features/world-state/WorldEpistemicOverlay.tsx` | `直达` | `WorldStatePanel` 保持 3 Tab 的认知轴 5 阶徽标与冲突横幅 |
+| 角色认知 5 阶分级 / 谣言冲突 / 过期认知差 | `P/contracts/{epistemic-gating,epistemic-partition}.ts` · `U/features/world-state/epistemic/` | `直达` | 世界沙盘 Tab 2「人物信息差」：5 阶来源筛选、冲突/过时警报栏与角色×事实矩阵 |
 | 单章 POV 审计 & 旧 `VolumeRetrospective` 孤儿通道 | `S/ipc/cocreationKernelIpc.ts` · `U/features/writing/ChapterPovAuditSection.tsx` | `直达` | 单章 POV 审计直达写作审阅抽屉；旧卷复盘 3 条孤儿通道已物理退役并由宏审吸收 |
 
 ### 1.6 协创、文风规则、`Hindsight` 与技艺/拆书
@@ -128,11 +128,11 @@
 | 3 | 零调用 IPC + `shared/api/` 未挂载通道（见 §3 扫描脚本） | `P/ipc/manifests/*.manifest.ts` | 含 `atlas:{scene-readback,execute-story-redo}`、`agent:{list,restore}-continuations`/`execute-skill`、`workbench:request-execution`、`log:open-dir` 等 |
 | 4 | `script` / `storyboard` / `video` 媒体剧本 Schema | `P/contracts/project.ts` | 历史预留未启用 |
 
-### B. 半接线 / 仅只读 / 关键字段缺失（1 类）
+### B. 半接线 / 仅只读 / 关键字段缺失（0 类）
 
 | # | 能力 | 现状 | 缺失部分 |
 |---|---|---|---|
-| 1 | 自定义世界表 `columnsShorthand` | 已有宽屏表格编辑 | 6 原语速写建表/导入未接 UI |
+| — | 当前暂无未补齐项 | 自定义世界表 `columnsShorthand` 速写建表已于世界沙盘 Tab 3 补齐并升格 `直达` | — |
 
 ### C. UI 已建但埋太深 / 重复 / 易误判只读（9 项）
 
@@ -141,7 +141,7 @@
 3. **回收站还原与章节回滚**：孤立挂在 `总览 → 底部「最近动态」右上角`，写作/设定/文件树/顶栏无入口。
 4. **写作 `✦ 共创工具` 6 合 1 + 重名分散**：`长篇宏审` 仅此 1 处；抽卡跨 3 处；改稿文风学习 2 处；上下文透视/记忆召回与工作台 `···` 重名。
 5. **全书三模式尺度（公开/双轨/原生 R18）**：跨总览/文风规则/模型分工/视觉工坊 4 处分散。
-6. **伏笔 & 系统表多头分散**：伏笔散落 5 处；系统表分居左栏世界态与设定页。
+6. **伏笔多头分散**：伏笔散落 5 处（自定义世界表已收口至世界沙盘 Tab 3，退役设定页重复 `tables` Tab）。
 7. **材料 / 拆书 / 手艺**：首页一级直达，进项目后全被折叠进 `左栏 → 更多工具 (5)`。
 8. **跨章复读词雷达、外部 MCP 与视觉词典 5 子 Tab**：复读雷达藏在默认关闭的 `Ctrl+J → 审校 → 视图切换`；外部 MCP 在设置最底端。
 9. **易误判的部分只读面**：总览文笔标尺摘要、设定卡关系区、写作参考抽屉、图册限定审阅与暗流叠层均为只读。

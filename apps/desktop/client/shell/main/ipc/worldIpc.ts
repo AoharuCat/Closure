@@ -1,36 +1,10 @@
 /**
- * dogfood R2 #92：世界状态面板读面 IPC（design v2「三级缩放 + 实时交互」· implement.md S2；
- * BMad CR 2026-08-30 #1+#200 / #3+#104 / #4 / #13 修订）。
- *
- * 三只读通道（`world:overview` / `world:slice-detail` / `world:subject-detail`——desktopIpcSchema
- * enum S1 已登记），数据契约单源 contracts/world-panel.ts。**纯读面零写副作用**：取数全部经
- * worldStateRepository 读接口；活动计数走 db 层 GROUP BY 聚合查询（CR #1+#200——**不实例化
- * patch 行**，替代旧「全量 listWorldSlices({withPatches:true}) 内存现算」的轻查询违例）：
- *
- * - overview = listWorldSubjects + listWorldSubjectActivityStats（每主体 patchCount/lastStoryTime/
- *   axes）+ listWorldAnchorStats（每 storyTime subjectCount/patchCount/axisCounts）+ listWorldSlices
- *   仅 slice 行（锚点 label=title / epRange 归并源）。**零 patch 的 storyTime 无锚点行、不抬
- *   latestT**（CR #13——锚点计数源 = patch 行 GROUP BY，空切片天然无行）；patchTotal = 锚点
- *   patchCount 合计。
- * - slice-detail = listWorldSlices({withPatches, storyTime: t})——**storyTime 精确切窄**，只拉该
- *   时点 patches（CR #1+#200，修掉与 overview 的全量照会共享；同 storyTime 跨多 slice：一场景
- *   跨多章时每章各产 `${episodeId}:${storyTime}` 切片，归并成同一锚点，research §1.2/§2.4）；
- *   主体组头行同 overview 聚合源（全史口径，契约注释）。
- * - subject-detail = listWorldPatches（全史，按主体收窄）。**零 reduce 计算**（CR #4：as-of 切线
- *   的快照折叠/issues 是 UI 本地纯函数重算——reduceSubject 单源复用，全史 patches 已在手；
- *   通道不收 at，切线零 IPC 不变式由「全史一次拉回」承载）。
- *
- * TODO(dogfood #92 S3+)：AnchorRow.label 的语义源是 project.yaml 场 storyTimeLabel（「入学首日」）
- * ——repository 无现成查询面，本版 label 以 slice.title 代（title 同源）。接 storyTimeLabel 时**勿
- * 为它加 db 面**：走 local-bff loadProject（mirror worldStateMaterialize 三源读取）在 handler 组装。
- *
- * TODO(dogfood #92 S3+)：overview.extracting（「世界提取中…」态）本版不产（shell 侧无写章链世界
- * 提取相位的现成真相源；schema optional 缺省）。S3 若需真源，从 per-project run 租约（agentIpc）
- * 或链相位事件推导，不在本层造轮询。
- *
- * 入口无路径解析：projectId = registry 5 位 id（mirror closureIndexIpc 的 projectId 直查形态——
- * 读查询参数全绑定，无路径安全面）；Zod 在 handler 入口校验（ipc-handlers.md「Zod 在边界」），
- * 坏参 throw（模式 B 不变量，mirror task:upsert 的 parse 形态）。
+ * 世界状态面板三只读通道（`world:overview` / `world:slice-detail` / `world:subject-detail`）
+ * 与 M6 自定义系统表 IPC；契约单源 `contracts/world-panel.ts`。
+ * - `00000` 示范书：三只读通道走 `showcaseWorldLedgerSeed` 纯内存投影，零打开 `workspace.sqlite`。
+ * - 普通项目：overview 走 DB GROUP BY 聚合（空切片不抬 latestT）；slice-detail 按 storyTime
+ *   精确切窄；subject-detail 仅拉全史 patches（as-of 快照折叠归 UI `reduceSubject`）。
+ * - 入口仅收 registry `projectId`，Zod 在边界校验。
  */
 import path from 'node:path';
 import type { IpcMainInvokeEvent } from 'electron';
@@ -88,6 +62,11 @@ import {
   type MutateCustomWorldTableResult,
 } from '@closure/storage-engine/db/worldCustomTablesRepository';
 import { sendWorldChanged } from '@closure/shell-core/core/worldNotify';
+import {
+  resolveShowcaseWorldOverview,
+  resolveShowcaseWorldSliceDetail,
+  resolveShowcaseWorldSubjectDetail,
+} from './showcaseWorldLedgerSeed';
 import { getLatestCommittedSimTick, listWorldSimPatches } from '../db/worldSimV2Repository';
 import {
   collectAdultProjectEpisodeIds,
@@ -375,16 +354,17 @@ interface WorldTrackPolicy {
   hasProjectPath: boolean;
 }
 
-function resolveWorldTrackPolicy(projectId: string): WorldTrackPolicy {
-  let projectPath: string | undefined;
+function lookupProjectPath(projectId: string): string | undefined {
   try {
-    projectPath =
-      typeof projectRepository.getProjectById === 'function'
-        ? projectRepository.getProjectById(projectId)?.path
-        : undefined;
+    return typeof projectRepository.getProjectById === 'function'
+      ? projectRepository.getProjectById(projectId)?.path
+      : undefined;
   } catch {
-    projectPath = undefined;
+    return undefined;
   }
+}
+function resolveWorldTrackPolicy(projectId: string): WorldTrackPolicy {
+  const projectPath = lookupProjectPath(projectId);
   const hasProjectPath = Boolean(projectPath);
   const allowAdult =
     hasProjectPath &&
@@ -656,6 +636,8 @@ export function registerWorldIpc(): void {
     channel: 'world:overview',
     schema: worldOverviewRequestSchema,
     handler: async (_ctx, { projectId }): Promise<WorldOverview> => {
+      const showcase = resolveShowcaseWorldOverview(projectId, lookupProjectPath(projectId));
+      if (showcase) return showcase;
       const track = resolveWorldTrackPolicy(projectId);
       const { allowAdult, adultEpisodeIds, adultAssetCardIds } = track;
       const subjects = listWorldSubjects(projectId);
@@ -758,6 +740,8 @@ export function registerWorldIpc(): void {
     channel: 'world:slice-detail',
     schema: worldSliceDetailRequestSchema,
     handler: async (_ctx, { projectId, t }): Promise<WorldSliceDetail> => {
+      const showcase = resolveShowcaseWorldSliceDetail(projectId, t, lookupProjectPath(projectId));
+      if (showcase) return showcase;
       const track = resolveWorldTrackPolicy(projectId);
       const { allowAdult, adultEpisodeIds, adultAssetCardIds } = track;
       const rawSlices = listWorldSlices(projectId, { withPatches: true, storyTime: t });
@@ -861,6 +845,12 @@ export function registerWorldIpc(): void {
     channel: 'world:subject-detail',
     schema: worldSubjectDetailRequestSchema,
     handler: async (_ctx, { projectId, subjectId }): Promise<WorldSubjectDetail> => {
+      const showcase = resolveShowcaseWorldSubjectDetail(
+        projectId,
+        subjectId,
+        lookupProjectPath(projectId),
+      );
+      if (showcase) return showcase;
       const { allowAdult, adultEpisodeIds, adultAssetCardIds } = resolveWorldTrackPolicy(projectId);
       const rawSlices = allowAdult
         ? []

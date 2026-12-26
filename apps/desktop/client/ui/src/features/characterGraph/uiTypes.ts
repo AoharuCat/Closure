@@ -17,6 +17,27 @@ export interface GraphCharacterChoices {
 }
 
 export type GraphTranslator = (key: string, values?: Record<string, string | number>) => string;
+
+/**
+ * Translate a key via `t`, falling back to a natural-language literal when the
+ * key is not yet registered in the active locale YAML (used by v2 UI keys until
+ * batch i18n parity sync lands).
+ */
+export function tOr(
+  t: GraphTranslator,
+  key: string,
+  fallback: string,
+  values?: Record<string, string | number>,
+): string {
+  const resolved = t(key, values);
+  if (resolved && resolved !== key && resolved !== `characterGraph.${key}`) {
+    return resolved;
+  }
+  if (!values) return fallback;
+  return fallback.replace(/\{(\w+)\}/g, (_, token: string) =>
+    Object.hasOwn(values, token) ? String(values[token]) : `{${token}}`,
+  );
+}
 export interface GraphOption {
   value: string;
   label: string;
