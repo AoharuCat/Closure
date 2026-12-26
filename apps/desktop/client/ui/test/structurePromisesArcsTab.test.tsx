@@ -1,9 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PromisesAndArcsTab } from '../src/features/structure/tabs/PromisesAndArcsTab';
+import {
+  readCoreCharacters,
+  readDecisionsFromDoc,
+} from '../src/features/structure/tabs/arcsDecisionsModel';
+import {
+  mapBeatToLifelineStage,
+  resolvePromiseScope,
+} from '../src/features/structure/tabs/promiseLedgerModel';
 import { useAppStore } from '../src/shared/store/appStore';
 
 const PROJECT_PATH = 'C:/tmp/test-book-pa';
+
+function makeDecision(id: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    summary: `Summary ${id}`,
+    reason: 'Reason',
+    risk: 'R',
+    status: 'open',
+    source: 'user',
+    createdAt: '2026-12-26T00:00:00Z',
+    ...extra,
+  };
+}
 
 function setupStore(opts: {
   adult: boolean;
@@ -122,6 +143,28 @@ describe('PromisesAndArcsTab dual-track fail-closed security', () => {
           notes: '<!-- closure-foreshadow-meta: {unclosed',
           status: 'open',
         },
+        {
+          id: 'p-split-scope',
+          title: 'Conflicting Scope Fields',
+          summary: 'Must hide despite general ratingScope',
+          ratingScope: 'general',
+          rating_scope: 'adult_only',
+          status: 'open',
+        },
+        {
+          id: 'p-adult-rail',
+          title: 'Adult Rail Entry',
+          summary: 'Must hide',
+          rail: 'adult_only',
+          status: 'open',
+        },
+        {
+          id: 'p-unlocked-dist',
+          title: 'Unlocked Distribution Entry',
+          summary: 'Must hide',
+          distributionMode: 'internal_unlocked',
+          status: 'open',
+        },
       ],
     });
 
@@ -131,6 +174,26 @@ describe('PromisesAndArcsTab dual-track fail-closed security', () => {
     expect(screen.queryByText('Adult Secret')).toBeNull();
     expect(screen.queryByText('Legacy Comment Adult')).toBeNull();
     expect(screen.queryByText('Broken Comment FailClosed')).toBeNull();
+    expect(screen.queryByText('Conflicting Scope Fields')).toBeNull();
+    expect(screen.queryByText('Adult Rail Entry')).toBeNull();
+    expect(screen.queryByText('Unlocked Distribution Entry')).toBeNull();
+    expect(
+      resolvePromiseScope({
+        id: 'p-track',
+        title: 't',
+        summary: 's',
+        ratingScope: 'general',
+        ratingTrack: 'dual_track_adult',
+      } as never),
+    ).toBe('adult_only');
+    expect(
+      resolvePromiseScope({
+        id: 'p-marker',
+        title: 't',
+        summary: 's',
+        notes: '<!-- ADULT_ONLY --> hidden',
+      } as never),
+    ).toBe('adult_only');
     expect(container.innerHTML).toContain('vol-public');
     expect(container.innerHTML).not.toMatch(/secret-adult-vol|legacy-adult-vol|broken-meta-vol/);
 
@@ -203,12 +266,15 @@ describe('PromiseLedgerPanel unified milestones and Gantt switch', () => {
     expect(screen.getByText('Iron Key Mystery')).toBeTruthy();
     expect(screen.getByText('artifact-tag')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ch1 plant' }));
+    fireEvent.click(screen.getByRole('button', { name: '第 1 章 · 埋设' }));
     expect(onSelectScene).toHaveBeenCalledWith('sc-open');
 
     fireEvent.click(screen.getByTestId('pa-ledger-mode-gantt'));
-    expect(screen.getByTestId('promise-gantt-board')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Iron Key Mystery Ch3 advance' }));
+    const gantt = screen.getByTestId('promise-gantt-board');
+    expect(gantt).toBeTruthy();
+    expect(gantt.textContent).toContain('第 1 章');
+    expect(gantt.textContent).not.toMatch(/\bCh\d+\b/);
+    fireEvent.click(screen.getByRole('button', { name: 'Iron Key Mystery 第 3 章 推进' }));
     expect(onSelectScene).toHaveBeenCalledWith('sc-rise');
 
     fireEvent.click(screen.getByTestId('pa-ledger-mode-table'));
@@ -239,45 +305,14 @@ describe('ArcsAndDecisionsPanel arcs radar and ADR persistence', () => {
     const loadProjectDocument = vi.fn().mockResolvedValue({
       novel: {
         story_decisions: [
-          {
-            id: 'dec-1',
+          makeDecision('dec-1', {
             summary: 'Keep mentor alive until Vol 2',
             reason: 'Needed for mid-book betrayal',
             risk: 'Pacing may soften',
-            status: 'open',
-            source: 'user',
-            createdAt: '2026-12-26T00:00:00Z',
-          },
-          {
-            id: 'dec-adult-flag',
-            summary: 'Hidden adult_only flag decision',
-            reason: 'Must stay hidden',
-            risk: 'R',
-            status: 'open',
-            source: 'user',
-            adult_only: true,
-            createdAt: '2026-12-26T00:00:00Z',
-          },
-          {
-            id: 'dec-adult-rail',
-            summary: 'Hidden adult rail decision',
-            reason: 'Must stay hidden',
-            risk: 'R',
-            status: 'open',
-            source: 'user',
-            rail: 'adult_only',
-            createdAt: '2026-12-26T00:00:00Z',
-          },
-          {
-            id: 'dec-unknown-scope',
-            summary: 'Hidden unknown rating_scope decision',
-            reason: 'Must stay hidden',
-            risk: 'R',
-            status: 'open',
-            source: 'user',
-            rating_scope: 'unknown',
-            createdAt: '2026-12-26T00:00:00Z',
-          },
+          }),
+          makeDecision('dec-adult-flag', { adult_only: true }),
+          makeDecision('dec-adult-rail', { rail: 'adult_only' }),
+          makeDecision('dec-unknown-scope', { rating_scope: 'unknown' }),
         ],
       },
     });
@@ -342,6 +377,7 @@ describe('ArcsAndDecisionsPanel arcs radar and ADR persistence', () => {
     render(
       <PromisesAndArcsTab onSelectScene={vi.fn()} onJumpToSettingCard={onJumpToSettingCard} />,
     );
+    await waitFor(() => expect(screen.getByTestId('pa-subtab-arcs-count').textContent).toBe('2'));
     fireEvent.click(screen.getByTestId('pa-subtab-arcs'));
 
     expect(screen.getByText('Lin')).toBeTruthy();
@@ -395,5 +431,133 @@ describe('ArcsAndDecisionsPanel arcs radar and ADR persistence', () => {
         ]),
       }),
     );
+  });
+});
+
+describe('PromiseLedger and Arcs characterTier, alias localization, unlocked-chapter filtering, and lifeline stage mapping', () => {
+  it('filters decisions referencing internal_unlocked chapters in public_only mode and updates arcs count after ADR creation', async () => {
+    const docWithUnlocked = {
+      novel: {
+        chapters: [
+          { id: 'ch-01', distribution_mode: 'public_platform', episodeRefs: ['ep-0'] },
+          { id: 'ch-12-5', distribution_mode: 'internal_unlocked', episodeRefs: ['ep-12-5'] },
+        ],
+        story_decisions: [
+          makeDecision('dec-pub', { summary: 'Public pacing decision', relatedEpisodeId: 'ep-0' }),
+          makeDecision('dec-unlocked-ep', { relatedEpisodeId: 'ep-12-5' }),
+          makeDecision('dec-unlocked-src', { sourceRefs: ['chapters/ch-12-5.md'] }),
+          makeDecision('dec-comment-adult', { reason: '<!-- ADULT_ONLY --> hidden note' }),
+        ],
+      },
+    };
+    expect(readDecisionsFromDoc(docWithUnlocked, false).map((d) => d.id)).toEqual(['dec-pub']);
+    expect(readDecisionsFromDoc(docWithUnlocked, true).map((d) => d.id)).toHaveLength(4);
+
+    let persistedDecisions = [...docWithUnlocked.novel.story_decisions];
+    const loadProjectDocument = vi.fn().mockImplementation(async () => ({
+      novel: { chapters: docWithUnlocked.novel.chapters, story_decisions: persistedDecisions },
+    }));
+    const applyAgentFieldPatch = vi.fn().mockImplementation(async (_path, req) => {
+      const action = req.patches[0].data.actions[0];
+      if (action.op === 'register') {
+        persistedDecisions = [
+          { ...action.decision, createdAt: '2026-12-26T01:00:00Z' },
+          ...persistedDecisions,
+        ];
+      }
+      return { ok: true };
+    });
+    vi.stubGlobal('closureDesktop', {
+      project: { loadProjectDocument },
+      setting: { applyAgentFieldPatch },
+    });
+
+    setupStore({ adult: false, assetCards: [] });
+    render(<PromisesAndArcsTab onSelectScene={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('pa-subtab-arcs-count').textContent).toBe('1'));
+
+    fireEvent.click(screen.getByTestId('pa-subtab-arcs'));
+    await waitFor(() => expect(screen.getByTestId('adr-row-dec-pub')).toBeTruthy());
+    expect(screen.queryByTestId('adr-row-dec-unlocked-ep')).toBeNull();
+    expect(screen.queryByTestId('adr-row-dec-unlocked-src')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /新建决策/ }));
+    const summaryInput = screen
+      .getByTestId('adr-create-form')
+      .querySelector('input') as HTMLInputElement;
+    fireEvent.change(summaryInput, { target: { value: 'New public arc decision' } });
+    fireEvent.click(screen.getByRole('button', { name: '登记决策' }));
+    await waitFor(() => expect(screen.getByTestId('pa-subtab-arcs-count').textContent).toBe('2'));
+  });
+
+  it('reads characterTier S/A and legacy core tier while enforcing fail-closed R18 filter', () => {
+    const cards = [
+      { id: 'c-s', type: 'character', name: 'Shen', tier: 'core', characterTier: 'S' },
+      { id: 'c-a', type: 'character', name: 'Lu', tier: 'core', characterTier: 'A' },
+      { id: 'c-b', type: 'character', name: 'Extra', tier: 'core', characterTier: 'B' },
+      { id: 'c-legacy', type: 'character', name: 'OldCore', tier: 'core' },
+      {
+        id: 'c-adult',
+        type: 'character',
+        name: 'Hidden',
+        tier: 'core',
+        characterTier: 'S',
+        ratingScope: 'adult_only',
+      },
+    ];
+    const result = readCoreCharacters(cards, false);
+    expect(result.map((c) => [c.id, c.tier])).toEqual([
+      ['c-s', 'S'],
+      ['c-a', 'A'],
+      ['c-legacy', 'A'],
+    ]);
+  });
+
+  it('does not leak category aliases (setup_payoff/motif) or English beat enums and maps hint to advance stage', () => {
+    expect(mapBeatToLifelineStage('plant')).toBe('plant');
+    expect(mapBeatToLifelineStage('hint')).toBe('advance');
+    expect(mapBeatToLifelineStage('advance')).toBe('advance');
+    expect(mapBeatToLifelineStage('twist')).toBe('hint');
+    expect(mapBeatToLifelineStage('payoff')).toBe('payoff');
+
+    setupStore({
+      adult: false,
+      chaptersCount: 3,
+      promises: [
+        {
+          id: 'p-alias-1',
+          title: 'Half Pass',
+          summary: 'Torn pass',
+          category: 'plot_hook',
+          customTag: 'setup_payoff',
+          status: 'open',
+          milestones: [
+            { id: 'm1', track: 'manuscript_verified', beat: 'plant', chapterIndex: 0 },
+            { id: 'm2', track: 'manuscript_claimed', beat: 'hint', chapterIndex: 1 },
+            { id: 'm3', track: 'planned', beat: 'payoff', chapterIndex: 3 },
+          ],
+        },
+        {
+          id: 'p-alias-2',
+          title: 'Oath 07',
+          summary: 'Old oath',
+          category: 'plot_hook',
+          customTag: 'motif',
+          status: 'open',
+        },
+      ],
+    });
+    const { container } = render(<PromisesAndArcsTab onSelectScene={vi.fn()} />);
+    expect(screen.queryByText('setup_payoff')).toBeNull();
+    expect(screen.queryByText('motif')).toBeNull();
+    expect(screen.getByText('铺垫回收')).toBeTruthy();
+    expect(screen.getByText('核心意象')).toBeTruthy();
+    expect(screen.getByText('第 2 章 · 暗示')).toBeTruthy();
+    expect(screen.getByText('第 4 章 · 兑现')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/第 \d+ 版/);
+    const row1 = screen.getByTestId('promise-row-p-alias-1');
+    const segs = row1.querySelectorAll('.pa-ll-seg');
+    expect(segs[1].className).toContain('pa-ll-seg--claimed');
+    expect(segs[2].className).toBe('pa-ll-seg');
   });
 });

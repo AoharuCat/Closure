@@ -104,6 +104,7 @@ export const StreamToolbar = memo(function StreamToolbar({
       {model.allVolumes.length > 0 && (
         <Select
           size="small"
+          className="stream-subbar__volume-select"
           aria-label={tOr('structure.v3.volumeFilter', '分卷范围')}
           value={activeVolumeId ?? ''}
           onChange={(e) => onSelectVolume(e.target.value || null)}
@@ -122,6 +123,7 @@ export const StreamToolbar = memo(function StreamToolbar({
         <Button
           size="small"
           appearance="subtle"
+          className="stream-subbar__btn"
           icon={<FluentIcon name="pin" width={12} height={12} />}
           data-action="stream-jump-written"
           onClick={onJumpToWrittenAnchor}
@@ -151,6 +153,7 @@ export const StreamToolbar = memo(function StreamToolbar({
           <Button
             size="small"
             appearance={activeFilterCount > 0 ? 'secondary' : 'subtle'}
+            className="stream-subbar__btn"
             icon={<FluentIcon name="settings" width={12} height={12} />}
             data-action="stream-entity-filter"
           >
@@ -239,6 +242,7 @@ export const StreamToolbar = memo(function StreamToolbar({
           <Button
             size="small"
             appearance={activeLensCount > 0 ? 'secondary' : 'subtle'}
+            className="stream-subbar__btn"
             icon={<FluentIcon name="eye" width={12} height={12} />}
             data-action="stream-lens-menu"
           >
@@ -300,6 +304,7 @@ export const StreamToolbar = memo(function StreamToolbar({
       <Button
         size="small"
         appearance={pendingCount > 0 ? 'secondary' : 'subtle'}
+        className="stream-subbar__btn"
         icon={<FluentIcon name="archive" width={12} height={12} />}
         data-action="stream-pending-tray"
         onClick={onOpenPendingTray}

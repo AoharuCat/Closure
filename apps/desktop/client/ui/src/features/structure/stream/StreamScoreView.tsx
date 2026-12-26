@@ -100,10 +100,11 @@ export const StreamScoreView = memo(function StreamScoreView({
   const showRhythmRail = showEmotion && !model.isSingleLineMode;
   const gridTemplateColumns = useMemo(() => {
     if (model.isSingleLineMode) {
-      return '168px minmax(360px, 520px) minmax(300px, 520px)';
+      return '144px minmax(280px, 520px) minmax(240px, 480px)';
     }
-    const lineCols = model.visibleLines.map(() => 'minmax(204px, 1fr)').join(' ');
-    return showRhythmRail ? `168px 92px ${lineCols}` : `168px ${lineCols}`;
+    const minLineWidth = model.visibleLines.length <= 3 ? 160 : 184;
+    const lineCols = model.visibleLines.map(() => `minmax(${minLineWidth}px, 1fr)`).join(' ');
+    return showRhythmRail ? `144px 78px ${lineCols}` : `144px ${lineCols}`;
   }, [model.isSingleLineMode, model.visibleLines, showRhythmRail]);
 
   const firstLaneCol = model.isSingleLineMode ? 2 : showRhythmRail ? 3 : 2;

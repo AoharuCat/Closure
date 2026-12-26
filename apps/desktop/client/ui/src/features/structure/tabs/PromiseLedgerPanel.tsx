@@ -26,6 +26,7 @@ import {
   CAT_KEYS,
   CAT_META,
   computePromiseStatus,
+  formatPromiseCustomTag,
   mergePromiseMilestones,
   normalizePromiseCat,
   readPromiseRegistry,
@@ -124,10 +125,11 @@ export function PromiseLedgerPanel({
       if (catFilter !== 'all' && r.category !== catFilter) return false;
       if (volFilter !== 'all' && r.volumeId !== volFilter) return false;
       if (!q) return true;
-      const hay = `${r.entry.title} ${r.entry.summary} ${r.customTag ?? ''} ${CAT_META[r.category].label}`;
+      const displayTag = formatPromiseCustomTag(r.customTag, r.category, tOr) ?? '';
+      const hay = `${r.entry.title} ${r.entry.summary} ${displayTag} ${CAT_META[r.category].label}`;
       return hay.toLowerCase().includes(q);
     });
-  }, [rows, search, statusFilter, catFilter, volFilter]);
+  }, [rows, search, statusFilter, catFilter, volFilter, tOr]);
 
   const stats = useMemo(
     () =>
@@ -312,7 +314,7 @@ export function PromiseLedgerPanel({
           )}
         </div>
         <Button
-          appearance="primary"
+          appearance="outline"
           size="small"
           icon={<FluentIcon name="add" />}
           onClick={() => setCreating((v) => !v)}
@@ -351,8 +353,9 @@ export function PromiseLedgerPanel({
                 <Button
                   key={st}
                   size="small"
-                  appearance={statusFilter === st ? 'primary' : 'outline'}
-                  className={`pa-stat-chip${st === 'overdue' && statusFilter !== 'overdue' ? ' pa-stat-chip--alert' : ''}`}
+                  appearance="outline"
+                  aria-pressed={statusFilter === st}
+                  className={`pa-stat-chip${statusFilter === st ? ' pa-stat-chip--active' : st === 'overdue' ? ' pa-stat-chip--alert' : ''}`}
                   onClick={() => setStatusFilter(statusFilter === st && st !== 'all' ? 'all' : st)}
                 >
                   {lbl}
@@ -422,11 +425,7 @@ export function PromiseLedgerPanel({
       )}
 
       <div className="pa-footer-note">
-        <span className="pa-tabular">
-          {tOr('structure.v3.promise.footerVersion', '统一伏笔账本 · 第 {v} 版', {
-            v: reg.version,
-          })}
-        </span>
+        <span>{tOr('structure.v3.promise.footerVersion', '统一伏笔账本')}</span>
         <span>
           {tOr(
             'structure.v3.promise.footerHint',

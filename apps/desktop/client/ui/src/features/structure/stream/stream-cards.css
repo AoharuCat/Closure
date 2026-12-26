@@ -1,6 +1,7 @@
 /* Editorial Scene Card */
 .stream-card {
   position: relative;
+  z-index: 1;
   background: var(--card-bg);
   border: 1px solid var(--border-subtle);
   border-left: 3px solid var(--structure-line-color, var(--accent));
@@ -58,7 +59,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -87,7 +88,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 5px;
   margin-top: 2px;
 }
 
@@ -121,6 +122,8 @@
 
 /* 38px Cross-Chapter Continuation Card */
 .stream-cont-card {
+  position: relative;
+  z-index: 1;
   height: 38px;
   padding: 0 10px;
   background: var(--surface-container-low);
@@ -145,6 +148,8 @@
 
 /* 34px Non-Adjacent Convergence Dashed Echo Strip */
 .stream-echo-strip {
+  position: relative;
+  z-index: 1;
   height: 34px;
   padding: 0 9px;
   background: var(--surface);
@@ -167,6 +172,8 @@
 
 /* Single-Line Golden Dual-Stream Companion Insight Rail */
 .stream-companion-cell {
+  position: relative;
+  z-index: 1;
   padding: 10px 12px;
   background: var(--surface-container-low);
   border-left: 1px solid var(--border-subtle);
@@ -186,13 +193,13 @@
   color: var(--on-surface-variant);
 }
 
-/* Causal SVG Overlay */
+/* Causal SVG Overlay — strictly behind scene cards & gutter rails */
 .stream-causal-svg {
   position: absolute;
   top: 0;
   left: 0;
   pointer-events: none;
-  z-index: 2;
+  z-index: 0;
   overflow: visible;
 }
 

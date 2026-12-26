@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RAW_UI_EMOJI_RE } from '../quality/ui-visual-probe.mjs';
+import { captureStructureV3, writeStructureV3Scaffold } from './cdp-structure-v3-fixture.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const SHELL_DIR = path.resolve(path.dirname(__filename), '../..', 'apps/desktop/client/shell');
@@ -30,7 +31,11 @@ export const WORKSPACE_PAGES = Object.freeze([
   'settings',
   'model-roles',
 ]);
-export const OPTIONAL_WORKSPACE_PAGES = Object.freeze(['authorial-surfaces', 'tavern-workbench']);
+export const OPTIONAL_WORKSPACE_PAGES = Object.freeze([
+  'authorial-surfaces',
+  'tavern-workbench',
+  'structure-v3',
+]);
 const DEFAULT_PAGES = [...WORKSPACE_PAGES, 'home-hub'];
 const ALL_PAGES = [...WORKSPACE_PAGES, ...OPTIONAL_WORKSPACE_PAGES, 'home-hub'];
 const DEFAULT_MIN_PNG_BYTES = 4096;
@@ -1145,14 +1150,18 @@ export function runSelfTest() {
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'tavern-workbench']).pages, [
     'tavern-workbench',
   ]);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'structure-v3']).pages, ['structure-v3']);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'home-hub']).pages, ['home-hub']);
   assert.equal(WORKSPACE_PAGES.includes('home-hub'), false);
   assert.equal(WORKSPACE_PAGES.includes('authorial-surfaces'), false);
+  assert.equal(WORKSPACE_PAGES.includes('structure-v3'), false);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('authorial-surfaces'), true);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('tavern-workbench'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('structure-v3'), true);
   assert.equal(ALL_PAGES.includes('home-hub'), true);
   assert.equal(ALL_PAGES.includes('authorial-surfaces'), true);
   assert.equal(ALL_PAGES.includes('tavern-workbench'), true);
+  assert.equal(ALL_PAGES.includes('structure-v3'), true);
   assert.throws(() => parseArgs(['--out', './t', '--workers=2']));
   assert.throws(() => parseArgs(['--out', './t', '--workers', '0']));
   assert.throws(() => parseArgs(['--out', './t', '--min-png-bytes=0']));
@@ -1364,14 +1373,19 @@ async function runWorkspace(opts, workspacePages) {
   };
   process.once('SIGINT', onSigInt);
   process.once('SIGTERM', onSigTerm);
+  const wsTimeoutMs = workspacePages.includes('structure-v3') ? 240_000 : TOTAL_MS;
   const watchdog = setTimeout(() => {
     forceCleanup();
-    console.error('[cdp-visual-harness] HARD TIMEOUT (120s)');
+    console.error(`[cdp-visual-harness] HARD TIMEOUT (${Math.round(wsTimeoutMs / 1000)}s)`);
     process.exit(124);
-  }, TOTAL_MS);
+  }, wsTimeoutMs);
   watchdog.unref?.();
   try {
-    writeScaffold(projectDir, now, workspacePages.includes('authorial-surfaces'));
+    if (workspacePages.includes('structure-v3')) {
+      writeStructureV3Scaffold(projectDir, PROJECT_ID, now);
+    } else {
+      writeScaffold(projectDir, now, workspacePages.includes('authorial-surfaces'));
+    }
     session = await withTimeout(
       launchElectron(profileDir, await findFreePort(), opts.viewport, 'p1.log', pids),
       35_000,
@@ -1411,6 +1425,14 @@ async function runWorkspace(opts, workspacePages) {
         }
         if (page === 'tavern-workbench') {
           await captureTavernWorkbench(cdp, opts, theme, shots);
+          continue;
+        }
+        if (page === 'structure-v3') {
+          await captureStructureV3(cdp, opts, theme, shots, {
+            openNavByLabel,
+            domAuditExpr: DOM_AUDIT_EXPR,
+            sleep,
+          });
           continue;
         }
         const domFacts = await navigatePage(cdp, page);

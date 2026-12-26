@@ -2,7 +2,7 @@
 
 .structure-v3-shell {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -10,6 +10,16 @@
   overflow: hidden;
   background: var(--background);
   color: var(--on-surface);
+}
+
+.structure-v3-workspace {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: row;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
 }
 
 .structure-v3-main {
@@ -37,9 +47,11 @@
 }
 
 .structure-v3-header__tabs {
+  flex: 1 1 auto;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  white-space: nowrap;
 }
 
 .structure-v3-header__actions {
@@ -49,17 +61,28 @@
   flex-shrink: 0;
 }
 
+.structure-v3-header__actions .fui-Button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .structure-v3-macro-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .structure-v3-macro-count {
   font-size: 11px;
   font-weight: 600;
-  min-height: 18px;
-  padding: 0 5px;
+  line-height: 1.35;
+  min-height: 20px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Cross-page focus breadcrumb banner */
@@ -81,28 +104,48 @@
   gap: 4px;
 }
 
-/* 38px Contextual Sub-Bar */
+/* Adaptive Contextual Sub-Bar (wraps gracefully on narrow split widths) */
 .stream-subbar {
-  height: 38px;
-  flex: 0 0 38px;
+  min-height: 38px;
+  height: auto;
+  flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 0 12px;
+  column-gap: 6px;
+  row-gap: 6px;
+  padding: 5px 12px;
   background: var(--surface-container-low);
   border-bottom: 1px solid var(--border-subtle);
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: visible;
   min-width: 0;
 }
 
 .stream-subbar__spacer {
-  flex: 1 1 auto;
-  min-width: 6px;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .stream-subbar__search {
-  width: 156px;
+  flex: 1 1 120px;
+  min-width: 100px;
+  max-width: 220px;
+}
+
+.stream-subbar__volume-select {
+  flex: 0 0 auto;
+  min-width: 88px;
+  max-width: 168px;
+}
+
+.stream-subbar__volume-select select {
+  min-width: 88px;
+}
+
+.stream-subbar__btn,
+.stream-subbar .fui-Button,
+.stream-subbar .fui-ToggleButton {
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -114,6 +157,7 @@
   background: var(--surface-container);
   border-radius: 6px;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .stream-link-bar {
@@ -242,6 +286,8 @@
 
 /* Volume & Collapsible StoryUnit Bands */
 .stream-volume-band {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -263,6 +309,8 @@
 }
 
 .stream-unit-band {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -283,13 +331,13 @@
 /* Chapter Row Grid — Flex-Column Stacking eliminates dead-white gaps */
 .stream-stage {
   position: relative;
+  isolation: isolate;
 }
 
 .stream-chapter-row {
   display: grid;
   border-bottom: 1px solid var(--border-subtle);
   position: relative;
-  z-index: 1;
 }
 
 .stream-chapter-row--alt {
@@ -301,6 +349,8 @@
 }
 
 .stream-chapter-gutter {
+  position: relative;
+  z-index: 1;
   grid-column: 1;
   grid-row: 1 / span 2;
   padding: 10px 10px 8px;
@@ -309,6 +359,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   min-height: 92px;
 }
 
@@ -354,17 +405,20 @@
   opacity: 1;
 }
 
-/* 92px Bipolar Emotion Rhythm Rail */
+/* 78px Bipolar Emotion Rhythm Rail */
 .stream-rhythm-cell {
+  position: relative;
+  z-index: 1;
   grid-column: 2;
   grid-row: 1 / span 2;
-  padding: 10px 7px;
+  padding: 10px 6px;
   border-right: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 5px;
+  min-width: 0;
 }
 
 .stream-bipolar-track {

@@ -4,6 +4,7 @@ import type {
   PromiseMilestone,
   PromiseRegistry,
 } from '@closure/shared-contracts/renderer';
+import { isRecordAllowedForScope } from '../stream/streamModelHelpers';
 
 export type LedgerFormat = 'table' | 'gantt';
 export type StatusFilter = 'all' | 'active' | 'overdue' | 'resolved' | 'unscheduled';
@@ -36,13 +37,17 @@ export const CAT_META: Record<PromiseCategoryKey, { label: string; tone: string 
 
 const CAT_ALIASES: Record<string, PromiseCategoryKey> = {
   setup_payoff: 'plot_hook',
+  chekhov_gun: 'plot_hook',
   foreshadow: 'plot_hook',
   foreshadowing: 'plot_hook',
   hook: 'plot_hook',
+  event: 'plot_hook',
+  payoff: 'plot_hook',
   countdown_crisis: 'plot_hook',
   revenge_debt: 'plot_hook',
   mirror: 'plot_hook',
   motif: 'plot_hook',
+  twist: 'plot_hook',
   secret: 'mystery',
   identity: 'mystery',
   clue: 'mystery',
@@ -50,22 +55,128 @@ const CAT_ALIASES: Record<string, PromiseCategoryKey> = {
   character: 'character_arc',
   arc: 'character_arc',
   growth: 'character_arc',
+  motivation: 'character_arc',
   romance: 'relationship',
   bond: 'relationship',
   rival: 'relationship',
+  betrayal: 'relationship',
   rule: 'world_rule',
   lore: 'world_rule',
+  world: 'world_rule',
+  setting: 'world_rule',
+  taboo: 'world_rule',
   ability: 'power_system',
   power_showcase: 'power_system',
   ranking_milestone: 'power_system',
+  cultivation: 'power_system',
+  golden_finger: 'power_system',
   item: 'item_clue',
   prop: 'item_clue',
   artifact: 'item_clue',
+  relic: 'item_clue',
   omen: 'prophecy',
+  vision: 'prophecy',
   fate: 'prophecy',
+  destiny: 'prophecy',
   faction: 'faction_conflict',
+  organization: 'faction_conflict',
+  war: 'faction_conflict',
+  politics: 'faction_conflict',
   conspiracy: 'faction_conflict',
+  custom: 'other',
 };
+
+const PROMISE_TAG_I18N: Readonly<Record<string, { key: string; fallback: string }>> = {
+  setup_payoff: { key: 'structure.promise.cat_setup_payoff', fallback: '铺垫回收' },
+  prophecy: { key: 'structure.promise.cat_prophecy', fallback: '预言悬念' },
+  motif: { key: 'structure.promise.cat_motif', fallback: '核心意象' },
+  mirror: { key: 'structure.promise.cat_mirror', fallback: '镜像平行' },
+  countdown_crisis: { key: 'structure.promise.cat_countdown_crisis', fallback: '危机倒计时' },
+  power_showcase: { key: 'structure.promise.cat_power_showcase', fallback: '实力首秀' },
+  ranking_milestone: { key: 'structure.promise.cat_ranking_milestone', fallback: '榜单阶梯' },
+  revenge_debt: { key: 'structure.promise.cat_revenge_debt', fallback: '立誓清算' },
+  mystery: { key: 'structure.promise.cat_mystery', fallback: '悬念谜题' },
+  character_arc: { key: 'structure.promise.cat_character_arc', fallback: '人物弧线' },
+  foreshadow: { key: 'structure.promise.cat_foreshadow', fallback: '伏笔埋设' },
+  foreshadowing: { key: 'structure.promise.cat_foreshadow', fallback: '伏笔埋设' },
+  twist: { key: 'structure.promise.cat_twist', fallback: '反转伏笔' },
+  relationship: { key: 'structure.promise.cat_relationship', fallback: '关系承诺' },
+  world_rule: { key: 'structure.promise.cat_world_rule', fallback: '世界规则' },
+  secret: { key: 'structure.promise.cat_secret', fallback: '隐秘真相' },
+};
+
+/**
+ * Localizes legacy English category aliases preserved in `customTag` (e.g. `setup_payoff`, `motif`)
+ * and suppresses redundant enum aliases while keeping genuine author custom tags intact.
+ */
+export function formatPromiseCustomTag(
+  customTag: string | undefined,
+  category: PromiseCategoryKey,
+  tOr: (k: string, f: string, v?: Record<string, string | number>) => string,
+): string | undefined {
+  const trimmed = customTag?.trim();
+  if (!trimmed) return undefined;
+  const key = trimmed.toLowerCase().replace(/[\s-]+/g, '_');
+  if (key === category || key === 'custom' || key === 'other') return undefined;
+  const catText = tOr(`structure.v3.promise.cat.${category}`, CAT_META[category].label);
+  const directI18n = PROMISE_TAG_I18N[key];
+  if (directI18n) {
+    const label = tOr(directI18n.key, directI18n.fallback);
+    return label === catText ? undefined : label;
+  }
+  const aliasCat = CAT_ALIASES[key];
+  if (aliasCat) {
+    if (aliasCat === category) return undefined;
+    const label = tOr(`structure.v3.promise.cat.${aliasCat}`, CAT_META[aliasCat].label);
+    return label === catText ? undefined : label;
+  }
+  if ((CAT_KEYS as readonly string[]).includes(key)) {
+    const k = key as PromiseCategoryKey;
+    const label = tOr(`structure.v3.promise.cat.${k}`, CAT_META[k].label);
+    return label === catText ? undefined : label;
+  }
+  return trimmed;
+}
+
+export type LifelineStage = 'plant' | 'advance' | 'hint' | 'payoff';
+
+/** Canonical 4-stage lifeline mapping: plant→埋, hint/advance→推, twist/setback→收, payoff→兑. */
+export function mapBeatToLifelineStage(beat: string): LifelineStage {
+  const key = beat.trim().toLowerCase();
+  if (key === 'plant') return 'plant';
+  if (key === 'payoff') return 'payoff';
+  if (key === 'twist' || key === 'setback') return 'hint';
+  return 'advance';
+}
+
+export function formatPromiseBeatLabel(
+  beat: string,
+  tOr: (k: string, f: string, v?: Record<string, string | number>) => string,
+): string {
+  switch (beat.trim().toLowerCase()) {
+    case 'plant':
+      return tOr('structure.v3.promise.beatPlant', '埋设');
+    case 'hint':
+      return tOr('structure.v3.promise.beatHint', '暗示');
+    case 'advance':
+      return tOr('structure.v3.promise.beatAdvance', '推进');
+    case 'twist':
+      return tOr('structure.v3.promise.beatTwistShort', '反转');
+    case 'setback':
+      return tOr('structure.v3.promise.beatSetback', '波折');
+    case 'payoff':
+      return tOr('structure.v3.promise.beatPayoff', '兑现');
+    default:
+      return beat;
+  }
+}
+
+export function formatChapterLabel(
+  chapterIndex: number,
+  tOr: (k: string, f: string, v?: Record<string, string | number>) => string,
+): string {
+  return tOr('structure.v3.chapterNum', '第 {n} 章', { n: chapterIndex + 1 });
+}
 
 const META_OPEN_RE = /<!--\s*closure-foreshadow-meta/gi;
 const META_COMMENT_RE = /<!--\s*closure-foreshadow-meta(?:\s*:\s*|\s+)([\s\S]*?)-->/gi;
@@ -101,12 +212,13 @@ function parseMeta(notes?: string) {
       }
       closed += 1;
       const r = obj as Record<string, unknown>;
-      if (r.adultOnly === true || r.adult_only === true) ratingScope = 'adult_only';
-      for (const c of [r.ratingScope, r.rating_scope]) {
-        if (c == null) continue;
-        if (typeof c !== 'string' || c.trim().toLowerCase() !== 'general')
-          ratingScope = 'adult_only';
-        else if (ratingScope !== 'adult_only') ratingScope = 'general';
+      if (!isRecordAllowedForScope(r, false)) {
+        ratingScope = 'adult_only';
+      } else if (
+        (r.ratingScope !== undefined || r.rating_scope !== undefined || r.rail !== undefined) &&
+        ratingScope !== 'adult_only'
+      ) {
+        ratingScope = 'general';
       }
       if (Array.isArray(r.lockedFields)) {
         for (const f of r.lockedFields)
@@ -125,10 +237,9 @@ function parseMeta(notes?: string) {
   };
 }
 
-/** Fail-closed resolver checking first-class ratingScope and legacy HTML meta comments. */
+/** Fail-closed resolver checking all top-level scope/track fields and legacy HTML meta comments. */
 export function resolvePromiseScope(entry: PromiseEntry): 'general' | 'adult_only' {
-  const raw = entry.ratingScope ?? (entry as { rating_scope?: unknown }).rating_scope;
-  if (raw != null && (typeof raw !== 'string' || raw.trim().toLowerCase() !== 'general')) {
+  if (!isRecordAllowedForScope(entry, false)) {
     return 'adult_only';
   }
   const legacy = parseMeta(entry.notes);
@@ -158,7 +269,9 @@ export function normalizePromiseCat(
   if ((CAT_KEYS as readonly string[]).includes(key)) {
     return { cat: key as PromiseCategoryKey, tag };
   }
-  return { cat: CAT_ALIASES[key] ?? 'other', tag: tag ?? trimmed };
+  const alias = CAT_ALIASES[key];
+  if (alias) return { cat: alias, tag };
+  return { cat: 'other', tag: tag ?? trimmed };
 }
 
 export function readPromiseRegistry(raw: unknown): PromiseRegistry {

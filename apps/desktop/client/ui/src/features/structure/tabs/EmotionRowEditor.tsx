@@ -7,7 +7,6 @@ import type {
   EmotionCharacter,
   EmotionCurve,
   EmotionPoint,
-  PacingCurve,
   PacingPoint,
   VadTriple,
 } from '@closure/shared-contracts/renderer';
@@ -20,80 +19,100 @@ import {
   Switch,
   ToggleButton,
 } from '../../../shared/components/fluent';
+import { formatEmotionChipLabel, type EpisodeRowLite } from './emotionPacingModel';
 
-export interface EpisodeRowLite {
-  id: string;
-  index: number;
-  title: string;
-  phase_ref?: string;
-  dramaticBudget?: string;
-}
+export {
+  asEmotionCurve,
+  asEpisodes,
+  asPacingCurve,
+  COLD_STREAK_MIN,
+  computeEmotionWorkbenchStats,
+  effectiveVad,
+  filterEmotionPointCharacters,
+  formatEmotionChipLabel,
+  upsertByRef,
+  type EpisodeRowLite,
+} from './emotionPacingModel';
 
 export const AUTHOR_PULSE_KEYS: readonly AuthorPulse[] = ['skip', 'craft', 'fond', 'obsessed'];
 const DUAL_MODES: readonly DualClimaxInChapterMode[] = ['split_beats', 'intertwined'];
 
-const asCurveUnit = (u: unknown): EmotionCurve['unit'] =>
-  u === 'act' || u === 'episode' || u === 'chapter' || u === 'scene' ? u : 'episode';
+export interface EmotionBookMetaStripProps {
+  emotionCurve: EmotionCurve;
+  episodes: readonly EpisodeRowLite[];
+  tOr: (k: string, f: string, v?: Record<string, string | number>) => string;
+  onUpdateList: (
+    key: 'emotional_promises' | 'catharsis_points',
+    add?: string,
+    del?: string,
+  ) => void;
+}
 
-export const asEmotionCurve = (raw: unknown): EmotionCurve => {
-  if (raw && typeof raw === 'object' && Array.isArray((raw as EmotionCurve).points)) {
-    const r = raw as Partial<EmotionCurve>;
-    return {
-      unit: asCurveUnit(r.unit),
-      points: [...(r.points ?? [])],
-      emotional_promises: Array.isArray(r.emotional_promises) ? [...r.emotional_promises] : [],
-      catharsis_points: Array.isArray(r.catharsis_points) ? [...r.catharsis_points] : [],
-    };
-  }
-  return { unit: 'episode', points: [], emotional_promises: [], catharsis_points: [] };
-};
+export function EmotionBookMetaStrip({
+  emotionCurve,
+  episodes,
+  tOr,
+  onUpdateList,
+}: EmotionBookMetaStripProps): ReactElement {
+  const [newPromise, setNewPromise] = useState('');
+  const [newCatharsis, setNewCatharsis] = useState('');
 
-export const asPacingCurve = (raw: unknown): PacingCurve => {
-  if (raw && typeof raw === 'object' && Array.isArray((raw as PacingCurve).points)) {
-    const r = raw as Partial<PacingCurve>;
-    return {
-      unit: asCurveUnit(r.unit),
-      points: [...(r.points ?? [])],
-      ...(r.target_shape ? { target_shape: r.target_shape } : {}),
-      risks: Array.isArray(r.risks) ? [...r.risks] : [],
-    };
-  }
-  return { unit: 'episode', points: [], risks: [] };
-};
+  const sections = [
+    [
+      'emotional_promises',
+      'structure.v3.emotionalPromisesLabel',
+      '全书情绪承诺',
+      newPromise,
+      setNewPromise,
+      'structure.v3.addEmotionalPromise',
+      '输入情绪承诺后回车',
+    ],
+    [
+      'catharsis_points',
+      'structure.v3.catharsisPointsLabel',
+      '宣泄与爆点锚点',
+      newCatharsis,
+      setNewCatharsis,
+      'structure.v3.addCatharsisPoint',
+      '输入爆点锚点后回车',
+    ],
+  ] as const;
 
-export const asEpisodes = (raw: unknown): EpisodeRowLite[] => {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
-    .map((ep, i) => ({
-      id: typeof ep.id === 'string' && ep.id.trim() ? ep.id : `ep-${i + 1}`,
-      index: typeof ep.index === 'number' && Number.isInteger(ep.index) ? ep.index : i,
-      title: typeof ep.title === 'string' ? ep.title : '',
-      phase_ref: typeof ep.phase_ref === 'string' ? ep.phase_ref : undefined,
-      dramaticBudget: typeof ep.dramaticBudget === 'string' ? ep.dramaticBudget : undefined,
-    }))
-    .sort((a, b) => a.index - b.index);
-};
-
-export const effectiveVad = (pt?: EmotionPoint): VadTriple | null => {
-  if (!pt) return null;
-  if (pt.sceneVad) return pt.sceneVad;
-  const vads = (pt.characters ?? []).map((c) => c.vad).filter((v): v is VadTriple => Boolean(v));
-  if (!vads.length) return null;
-  return {
-    v: vads.reduce((s, x) => s + x.v, 0) / vads.length,
-    a: vads.reduce((s, x) => s + x.a, 0) / vads.length,
-    d: vads.reduce((s, x) => s + x.d, 0) / vads.length,
-  };
-};
-
-export const upsertByRef = <T extends { refId: string }>(points: T[], next: T): T[] => {
-  const idx = points.findIndex((p) => p.refId === next.refId);
-  if (idx < 0) return [...points, next];
-  const copy = [...points];
-  copy[idx] = next;
-  return copy;
-};
+  return (
+    <div className="ep-book-meta">
+      {sections.map(([key, lblK, lblF, draft, setDraft, phK, phF]) => (
+        <Field key={key} label={tOr(lblK, lblF)}>
+          <div className="ep-chip-list">
+            {(emotionCurve[key] ?? []).map((item) => (
+              <Badge key={item} appearance="outline" size="small">
+                {formatEmotionChipLabel(item, episodes, tOr)}
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  aria-label={tOr('structure.v3.removeItem', '移除')}
+                  icon={<FluentIcon name="close" width={12} height={12} />}
+                  onClick={() => onUpdateList(key, undefined, item)}
+                />
+              </Badge>
+            ))}
+            <Input
+              size="small"
+              value={draft}
+              placeholder={tOr(phK, phF)}
+              onChange={(_, d) => setDraft(d.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && draft.trim()) {
+                  onUpdateList(key, draft);
+                  setDraft('');
+                }
+              }}
+            />
+          </div>
+        </Field>
+      ))}
+    </div>
+  );
+}
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const parseNum = (raw: string, fallback: number, min: number, max: number): number => {

@@ -14,6 +14,7 @@ import {
 } from '../src/features/structure/stream/sceneGraphGuards';
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { SceneDetailCraftTab } from '../src/features/structure/SceneDetailCraftTab';
+import { routeEdge } from '../src/features/structure/stream/StreamCausalOverlay';
 
 const makeLine = (id: string, name: string, isMain = false) => ({
   id,
@@ -424,13 +425,23 @@ describe('StructurePage v3 stream architecture', () => {
     expect(container.querySelector('[data-structure-tab="time"]')).not.toBeNull();
     expect(container.querySelector('[data-structure-tab="promises"]')).not.toBeNull();
 
+    // Header stays full-width above the split detail host so SceneDetailPane never clips it.
+    const header = container.querySelector('[data-testid="structure-v3-header"]');
+    const workspace = container.querySelector('.structure-v3-workspace.closure-detail-host');
+    expect(header).not.toBeNull();
+    expect(workspace).not.toBeNull();
+    expect(workspace?.contains(header!)).toBe(false);
+
     const drawerHost = container.querySelector('.structure-v3-macro-drawer-host');
     expect(drawerHost?.getAttribute('data-open')).toBe('false');
     expect(drawerHost?.hasAttribute('inert')).toBe(true);
 
     const ribbonBtn = container.querySelector('[data-stream-mode="ribbon"]') as HTMLElement;
     fireEvent.click(ribbonBtn);
-    expect(screen.getByTestId('stream-ribbon-view')).toBeTruthy();
+    const ribbonView = screen.getByTestId('stream-ribbon-view');
+    expect(ribbonView).toBeTruthy();
+    expect(ribbonView.querySelectorAll('.ribbon-tick').length).toBeGreaterThanOrEqual(2);
+    expect(ribbonView.querySelectorAll('.ribbon-bar-slot').length).toBeGreaterThan(0);
   });
 
   it('exposes relationAdvanceCap 4-tier selector inside SceneDetailCraftTab', () => {
@@ -457,5 +468,21 @@ describe('StructurePage v3 stream architecture', () => {
       craftBlueprint: { relationAdvanceCap?: string };
     };
     expect(payload.craftBlueprint.relationAdvanceCap).toBe('probe_only');
+  });
+
+  it('keeps reverse convergence-to-lane SVG edges to the right of the sticky gutter boundary on narrow stages', () => {
+    const minLaneX = 225;
+    const convergenceCard = { left: 231, right: 533, top: 240, bottom: 340, cx: 382, cy: 290 };
+    const lane2CardAbove = { left: 391, right: 533, top: 110, bottom: 210, cx: 462, cy: 160 };
+
+    for (const stageWidth of [536, 540, 702]) {
+      const d = routeEdge(convergenceCard, lane2CardAbove, stageWidth, 420, 1, minLaneX);
+      expect(d.length).toBeGreaterThan(0);
+      const coords = [...d.matchAll(/[MLQ]\s*([0-9.]+)\s+([0-9.]+)/g)].map((m) => Number(m[1]));
+      expect(coords.length).toBeGreaterThan(0);
+      for (const x of coords) {
+        expect(x).toBeGreaterThanOrEqual(minLaneX);
+      }
+    }
   });
 });

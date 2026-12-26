@@ -17,7 +17,13 @@ import {
   Textarea,
 } from '../../../shared/components/fluent';
 import { useI18n } from '../../../shared/i18n/useI18n';
-import { CAT_KEYS, CAT_META, type ParsedPromiseRow } from './promiseLedgerModel';
+import {
+  CAT_KEYS,
+  CAT_META,
+  formatChapterLabel,
+  formatPromiseBeatLabel,
+  type ParsedPromiseRow,
+} from './promiseLedgerModel';
 
 export interface PromiseCreateDraft {
   title: string;
@@ -278,7 +284,9 @@ export function PromiseDetailCard({
               >
                 {trackLabel(m.track)}
               </Badge>
-              <span className="pa-tabular">{`Ch${(m.chapterIndex ?? 0) + 1} · ${m.beat}`}</span>
+              <span className="pa-tabular">
+                {`${formatChapterLabel(m.chapterIndex ?? 0, tOr)} · ${formatPromiseBeatLabel(m.beat, tOr)}`}
+              </span>
               {m.summary && <span className="pa-section-meta">{m.summary}</span>}
             </div>
             <div className="pa-toolbar-group">
@@ -336,7 +344,9 @@ export function PromiseDetailCard({
           >
             <option value="">{tOr('structure.v3.promise.selectChapter', '选择章节…')}</option>
             {episodes.map((ep) => (
-              <option key={ep.id} value={ep.id}>{`Ch${ep.index + 1} ${ep.title ?? ''}`}</option>
+              <option key={ep.id} value={ep.id}>
+                {`${formatChapterLabel(ep.index, tOr)} ${ep.title ?? ''}`.trim()}
+              </option>
             ))}
           </Select>
           <Input

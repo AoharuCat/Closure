@@ -266,183 +266,184 @@ export function StructurePage() {
   );
 
   return (
-    <div className="structure-v3-shell closure-detail-host" data-structure-layout="v3">
-      <div className="structure-v3-main">
-        <StructureToolbar
-          activeTab={activeTab}
-          macroAlertCount={macroAlertCount}
-          isSandboxShowcase={handlers.isSandboxShowcase}
-          onSelectTab={setActiveTab}
-          onOpenMacroReview={() => setMacroReviewOpen(true)}
-          onCreateScene={() => {
-            if (handlers.guardEditable()) setCreateSceneOpen(true);
-          }}
-          onCreateLine={() => void handlers.handleCreateLine()}
-          onCreatePromise={() => setActiveTab('promises')}
-          tOr={tOr}
-        />
+    <div className="structure-v3-shell" data-structure-layout="v3">
+      <StructureToolbar
+        activeTab={activeTab}
+        macroAlertCount={macroAlertCount}
+        isSandboxShowcase={handlers.isSandboxShowcase}
+        onSelectTab={setActiveTab}
+        onOpenMacroReview={() => setMacroReviewOpen(true)}
+        onCreateScene={() => {
+          if (handlers.guardEditable()) setCreateSceneOpen(true);
+        }}
+        onCreateLine={() => void handlers.handleCreateLine()}
+        onCreatePromise={() => setActiveTab('promises')}
+        tOr={tOr}
+      />
 
-        {structureChapterFocus !== null && (
-          <div className="structure-v3-focus-banner" data-structure-focus-banner="true">
-            <span>
-              {structureChapterFocus.chapterFrom === structureChapterFocus.chapterTo
-                ? tOr('structure.v3.focusSingle', '聚焦第 {n} 章 {label}', {
-                    n: structureChapterFocus.chapterFrom + 1,
-                    label: structureChapterFocus.label ?? '',
-                  })
-                : tOr('structure.v3.focusRange', '聚焦第 {from}–{to} 章 {label}', {
-                    from: structureChapterFocus.chapterFrom + 1,
-                    to: structureChapterFocus.chapterTo + 1,
-                    label: structureChapterFocus.label ?? '',
-                  })}
-            </span>
-            <div className="structure-v3-focus-banner__actions">
-              <Button
-                size={controlSize.compact}
-                appearance="subtle"
-                onClick={() =>
-                  jumpToOutlineFromStructure(
-                    resolveOutlineJumpFromFocus(structureChapterFocus, episodes, pageStoryUnits),
-                  )
-                }
-              >
-                {tOr('structure.v3.returnOutline', '返回大纲')}
-              </Button>
-              <Button
-                size={controlSize.compact}
-                appearance="subtle"
-                icon={<FluentIcon name="close" width={12} height={12} />}
-                onClick={clearStructureChapterFocus}
-              >
-                {tOr('structure.v3.clearFocus', '清除')}
-              </Button>
-            </div>
+      {structureChapterFocus !== null && (
+        <div className="structure-v3-focus-banner" data-structure-focus-banner="true">
+          <span>
+            {structureChapterFocus.chapterFrom === structureChapterFocus.chapterTo
+              ? tOr('structure.v3.focusSingle', '聚焦第 {n} 章 {label}', {
+                  n: structureChapterFocus.chapterFrom + 1,
+                  label: structureChapterFocus.label ?? '',
+                })
+              : tOr('structure.v3.focusRange', '聚焦第 {from}–{to} 章 {label}', {
+                  from: structureChapterFocus.chapterFrom + 1,
+                  to: structureChapterFocus.chapterTo + 1,
+                  label: structureChapterFocus.label ?? '',
+                })}
+          </span>
+          <div className="structure-v3-focus-banner__actions">
+            <Button
+              size={controlSize.compact}
+              appearance="subtle"
+              onClick={() =>
+                jumpToOutlineFromStructure(
+                  resolveOutlineJumpFromFocus(structureChapterFocus, episodes, pageStoryUnits),
+                )
+              }
+            >
+              {tOr('structure.v3.returnOutline', '返回大纲')}
+            </Button>
+            <Button
+              size={controlSize.compact}
+              appearance="subtle"
+              icon={<FluentIcon name="close" width={12} height={12} />}
+              onClick={clearStructureChapterFocus}
+            >
+              {tOr('structure.v3.clearFocus', '清除')}
+            </Button>
           </div>
-        )}
+        </div>
+      )}
 
-        {activeTab === 'stream' && (
-          <div className="structure-v3-body">
-            {hasGraph && sceneGraph && streamModel ? (
-              <>
-                <StreamToolbar
-                  model={streamModel}
-                  streamViewMode={streamViewMode}
-                  activeVolumeId={activeVolumeId}
-                  filters={streamFilters}
-                  pendingCount={streamModel.pendingCount}
-                  showValidation={overlayToggles.validation}
-                  showEmotion={overlayToggles.emotion}
-                  showPacing={overlayToggles.pacing}
-                  showSpatial={showSpatial}
-                  showUndercurrent={showUndercurrent}
-                  onChangeViewMode={setStreamViewMode}
-                  onSelectVolume={setActiveVolumeId}
-                  onJumpToWrittenAnchor={() => {
-                    if (streamModel.writtenChapterIndex !== null) {
-                      handlers.scrollToChapter(streamModel.writtenChapterIndex);
-                    }
-                  }}
-                  onUpdateFilters={setStreamFilters}
-                  onResetFilters={resetStreamFilters}
-                  onToggleLineHidden={toggleStreamLineHidden}
-                  onToggleOverlay={handlers.handleToggleOverlay}
-                  onOpenPendingTray={() => setPendingTrayOpen(true)}
-                  tOr={tOr}
-                />
-
-                {linkSourceNodeId && (
-                  <div className="stream-link-bar" data-testid="stream-link-mode-bar">
-                    <span>
-                      {tOr(
-                        'structure.v3.linkModeHint',
-                        '正在连接因果边：请点击目标场次（按 Esc 取消）',
-                      )}
-                    </span>
-                    <Button
-                      size="small"
-                      appearance="subtle"
-                      onClick={() => setLinkSourceNodeId(null)}
-                    >
-                      {tOr('structure.v3.cancel', '取消')}
-                    </Button>
-                  </div>
-                )}
-
-                {streamViewMode === 'ribbon' ? (
-                  <BirdsEyeRibbonView
+      <div className="structure-v3-workspace closure-detail-host">
+        <div className="structure-v3-main">
+          {activeTab === 'stream' && (
+            <div className="structure-v3-body">
+              {hasGraph && sceneGraph && streamModel ? (
+                <>
+                  <StreamToolbar
                     model={streamModel}
-                    onJumpToChapter={handlers.handleJumpToStreamChapter}
-                    onSwitchToTracks={() => setStreamViewMode('tracks')}
-                    tOr={tOr}
-                  />
-                ) : (
-                  <StreamScoreView
-                    model={streamModel}
-                    sceneGraph={sceneGraph}
-                    selectedNodeId={selectedNodeId}
-                    collapsedUnitIds={collapsedUnitIds}
-                    showEmotion={overlayToggles.emotion}
+                    streamViewMode={streamViewMode}
+                    activeVolumeId={activeVolumeId}
+                    filters={streamFilters}
+                    pendingCount={streamModel.pendingCount}
                     showValidation={overlayToggles.validation}
+                    showEmotion={overlayToggles.emotion}
+                    showPacing={overlayToggles.pacing}
+                    showSpatial={showSpatial}
                     showUndercurrent={showUndercurrent}
-                    graphIssues={graphIssues}
-                    spatialIssues={
-                      showSpatial || overlayToggles.validation ? atlasContinuityIssues : []
-                    }
-                    worldSimDashboard={worldSimDashboard}
-                    isSandboxShowcase={handlers.isSandboxShowcase}
-                    linkSourceNodeId={linkSourceNodeId}
-                    onSelectNode={setSelectedNodeId}
-                    onStartLink={setLinkSourceNodeId}
-                    onCompleteLink={handlers.handleCompleteLink}
-                    onToggleUnit={toggleUnitCollapsed}
-                    onOpenPlotlineDrawer={setEditingLineId}
+                    onChangeViewMode={setStreamViewMode}
+                    onSelectVolume={setActiveVolumeId}
+                    onJumpToWrittenAnchor={() => {
+                      if (streamModel.writtenChapterIndex !== null) {
+                        handlers.scrollToChapter(streamModel.writtenChapterIndex);
+                      }
+                    }}
+                    onUpdateFilters={setStreamFilters}
+                    onResetFilters={resetStreamFilters}
                     onToggleLineHidden={toggleStreamLineHidden}
-                    onQuickCreateScene={handlers.handleQuickCreateScene}
-                    onInsertChapterAfter={handlers.handleInsertChapterAfter}
-                    onDropSceneToLane={handlers.handleDropSceneToLane}
-                    scrollRef={scrollRef}
+                    onToggleOverlay={handlers.handleToggleOverlay}
+                    onOpenPendingTray={() => setPendingTrayOpen(true)}
                     tOr={tOr}
                   />
-                )}
-              </>
-            ) : (
-              <TimelineEmptyState
-                onCreateScene={
-                  handlers.isSandboxShowcase ? undefined : () => setCreateSceneOpen(true)
+
+                  {linkSourceNodeId && (
+                    <div className="stream-link-bar" data-testid="stream-link-mode-bar">
+                      <span>
+                        {tOr(
+                          'structure.v3.linkModeHint',
+                          '正在连接因果边：请点击目标场次（按 Esc 取消）',
+                        )}
+                      </span>
+                      <Button
+                        size="small"
+                        appearance="subtle"
+                        onClick={() => setLinkSourceNodeId(null)}
+                      >
+                        {tOr('structure.v3.cancel', '取消')}
+                      </Button>
+                    </div>
+                  )}
+
+                  {streamViewMode === 'ribbon' ? (
+                    <BirdsEyeRibbonView
+                      model={streamModel}
+                      onJumpToChapter={handlers.handleJumpToStreamChapter}
+                      onSwitchToTracks={() => setStreamViewMode('tracks')}
+                      tOr={tOr}
+                    />
+                  ) : (
+                    <StreamScoreView
+                      model={streamModel}
+                      sceneGraph={sceneGraph}
+                      selectedNodeId={selectedNodeId}
+                      collapsedUnitIds={collapsedUnitIds}
+                      showEmotion={overlayToggles.emotion}
+                      showValidation={overlayToggles.validation}
+                      showUndercurrent={showUndercurrent}
+                      graphIssues={graphIssues}
+                      spatialIssues={
+                        showSpatial || overlayToggles.validation ? atlasContinuityIssues : []
+                      }
+                      worldSimDashboard={worldSimDashboard}
+                      isSandboxShowcase={handlers.isSandboxShowcase}
+                      linkSourceNodeId={linkSourceNodeId}
+                      onSelectNode={setSelectedNodeId}
+                      onStartLink={setLinkSourceNodeId}
+                      onCompleteLink={handlers.handleCompleteLink}
+                      onToggleUnit={toggleUnitCollapsed}
+                      onOpenPlotlineDrawer={setEditingLineId}
+                      onToggleLineHidden={toggleStreamLineHidden}
+                      onQuickCreateScene={handlers.handleQuickCreateScene}
+                      onInsertChapterAfter={handlers.handleInsertChapterAfter}
+                      onDropSceneToLane={handlers.handleDropSceneToLane}
+                      scrollRef={scrollRef}
+                      tOr={tOr}
+                    />
+                  )}
+                </>
+              ) : (
+                <TimelineEmptyState
+                  onCreateScene={
+                    handlers.isSandboxShowcase ? undefined : () => setCreateSceneOpen(true)
+                  }
+                />
+              )}
+            </div>
+          )}
+
+          {activeTab === 'flow' && (
+            <div className="structure-v3-body">
+              <FlowWorkbenchTab
+                onSelectScene={(sceneId) => setSelectedNodeId(sceneId)}
+                onJumpToStreamChapter={(chapterIndex) =>
+                  handlers.handleJumpToStreamChapter(chapterIndex)
                 }
               />
-            )}
-          </div>
-        )}
+            </div>
+          )}
 
-        {activeTab === 'flow' && (
-          <div className="structure-v3-body">
-            <FlowWorkbenchTab
-              onSelectScene={(sceneId) => setSelectedNodeId(sceneId)}
-              onJumpToStreamChapter={(chapterIndex) =>
-                handlers.handleJumpToStreamChapter(chapterIndex)
-              }
-            />
-          </div>
-        )}
+          {activeTab === 'time' && (
+            <div className="structure-v3-body">
+              <LiteraryTimeTab onSelectScene={(sceneId) => setSelectedNodeId(sceneId)} />
+            </div>
+          )}
 
-        {activeTab === 'time' && (
-          <div className="structure-v3-body">
-            <LiteraryTimeTab onSelectScene={(sceneId) => setSelectedNodeId(sceneId)} />
-          </div>
-        )}
-
-        {activeTab === 'promises' && (
-          <div className="structure-v3-body">
-            <PromisesAndArcsTab
-              onSelectScene={(sceneId) => setSelectedNodeId(sceneId)}
-              onJumpToSettingCard={handlers.handleJumpToSettingCard}
-            />
-          </div>
-        )}
+          {activeTab === 'promises' && (
+            <div className="structure-v3-body">
+              <PromisesAndArcsTab
+                onSelectScene={(sceneId) => setSelectedNodeId(sceneId)}
+                onJumpToSettingCard={handlers.handleJumpToSettingCard}
+              />
+            </div>
+          )}
+        </div>
+        {hasGraph && <SceneDetailPane />}
       </div>
-
-      {hasGraph && <SceneDetailPane />}
 
       <CreateSceneDialog
         open={createSceneOpen}

@@ -25,6 +25,15 @@ export interface InfoReleaseMatrixPanelProps {
   onSelectScene: (sceneId: string) => void;
 }
 
+const INFO_MODE_FALLBACKS: Readonly<Record<ManipulationMode, string>> = {
+  protagonist_advantage: '爽感预期',
+  reveal_first: '信息前置',
+  sustain_unknown: '悬疑未知',
+  method_foreseen: '方法预期',
+  omniscient_coincidence: '全知巧合',
+  subjective_mislead: '主观误导',
+};
+
 const asInfoMap = (raw: unknown): InfoReleaseMap => {
   if (raw && typeof raw === 'object' && Array.isArray((raw as InfoReleaseMap).entries)) {
     const r = raw as Partial<InfoReleaseMap>;
@@ -63,7 +72,7 @@ export function InfoReleaseMatrixPanel({
         saveSceneGraph: s.saveSceneGraph,
       })),
     );
-  const { t, tOr } = useI18n(locale);
+  const { tOr } = useI18n(locale);
   const isSandbox = isSandboxShowcaseMeta(project);
 
   const [modeFilter, setModeFilter] = useState<'all' | ManipulationMode>('all');
@@ -229,11 +238,8 @@ export function InfoReleaseMatrixPanel({
     setEditingId(nextId);
   };
 
-  const modeLabel = (m: ManipulationMode) => {
-    const key = `outlinePage.tactical.infoGap.${m}`;
-    const res = t(key);
-    return res !== key ? res : m;
-  };
+  const modeLabel = (m: ManipulationMode) =>
+    tOr(`outlinePage.v3.infoGap.${m}`, INFO_MODE_FALLBACKS[m]);
 
   const visibleEntries = useMemo(
     () =>
@@ -280,7 +286,7 @@ export function InfoReleaseMatrixPanel({
             />
             <Button
               size="small"
-              appearance="primary"
+              appearance="outline"
               data-testid="infogap-add-btn"
               icon={<FluentIcon name="add" width={14} height={14} />}
               onClick={handleAddEntry}

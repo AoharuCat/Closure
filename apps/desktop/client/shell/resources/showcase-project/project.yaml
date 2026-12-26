@@ -1418,6 +1418,9 @@ emotion_curve:
   points:
     - refId: node-ch01-greenhouse
       sceneMood: 静谧微凉中透出孤单的温柔
+      plotSignificance: turning_point
+      authorPulse: obsessed
+      authorImpulseNote: 开篇雨夜玻璃温室冷暖对照与叠折耳发带变装，全书最偏爱的定调镜头。
       sceneVad:
         v: 0.15
         a: 0.25
@@ -1436,6 +1439,9 @@ emotion_curve:
             d: 0.45
     - refId: node-ch03-frozen-dial
       sceneMood: 阴天霜气下的克制试探与无声善意
+      plotSignificance: backbone
+      authorPulse: fond
+      authorImpulseNote: 波旁克制暗语护短与半截蓝蔷薇丝带特写，写着顺手偏爱。
       sceneVad:
         v: 0.25
         a: 0.45
@@ -1465,6 +1471,9 @@ emotion_curve:
             d: 0.65
     - refId: node-ch04-belltower
       sceneMood: 午夜停摆风暴中心的紧迫共鸣
+      plotSignificance: turning_point
+      authorPulse: obsessed
+      authorImpulseNote: 四线交汇与摇篮曲瞬间，紧接短剑失声反噬的强情绪落差（饺子醋锚点）。
       sceneVad:
         v: -0.1
         a: 0.85
@@ -1483,6 +1492,9 @@ emotion_curve:
             d: -0.4
     - refId: node-ch08-unmask-gesture
       sceneMood: 薄雾散开时的泪光与温暖拥抱
+      plotSignificance: turning_point
+      authorPulse: obsessed
+      authorImpulseNote: 扶正花枝习惯手势掉马与真诚道谢重燃，全书情感饺子醋总兑现。
       sceneVad:
         v: 0.82
         a: 0.75
@@ -1501,6 +1513,9 @@ emotion_curve:
             d: 0.68
     - refId: node-ch10-dawn
       sceneMood: 雨后晨光穿透玻璃穹顶的清澈回甘
+      plotSignificance: transition
+      authorPulse: fond
+      authorImpulseNote: 雨霁晨钟与写上同伴署名的感谢信收束，余韵清澈回甘。
       sceneVad:
         v: 0.9
         a: 0.3
@@ -2677,6 +2692,38 @@ promise_registry:
       sourceRefs:
         - chapters/ch02.md
         - chapters/ch03.md
+      milestones:
+        - id: ms-echo-plant
+          track: manuscript_verified
+          beat: plant
+          episodeId: ep-01
+          sceneId: node-ch01-rift-cut
+          chapterIndex: 0
+          summary: 被斩断的星屑残响顺着温室东侧排水暗渠退往旧钟楼方向。
+          sourceRef: chapters/ch01.md
+        - id: ms-echo-hint
+          track: manuscript_verified
+          beat: hint
+          episodeId: ep-02
+          sceneId: node-ch02-blueprint-order
+          chapterIndex: 1
+          summary: 美浦波旁点名调阅地下管网图，暴露十九年前红线封存水道。
+          sourceRef: chapters/ch02.md
+        - id: ms-echo-advance
+          track: manuscript_claimed
+          beat: advance
+          episodeId: ep-03
+          sceneId: node-ch03-echo-canal
+          chapterIndex: 2
+          summary: 核对擒纵轮结晶确认封存水道直通停摆核心。
+          sourceRef: chapters/ch03.md
+        - id: ms-echo-payoff
+          track: planned
+          beat: payoff
+          episodeId: ep-07
+          sceneId: node-ch07-archive-19yr
+          chapterIndex: 6
+          summary: 图书馆拼合缺页观测志，完整揭晓十九年前换班水道真相。
     - id: prom-blue-rose-bookmark
       title: 诗集里的蓝蔷薇书签与白昼道谢之约
       summary: 米浴在 SP 2.5 雨夜把干燥蓝蔷薇书签夹进星野葵的诗集，约定等旧钟楼风波平息后在阳光下亲口道谢。
@@ -2701,6 +2748,30 @@ promise_registry:
       sourceRefs:
         - chapters/sp01.md
         - chapters/ch03.md
+      milestones:
+        - id: ms-bookmark-plant
+          track: manuscript_verified
+          beat: plant
+          episodeId: ep-02
+          sceneId: node-ch02-greenhouse-letter
+          chapterIndex: 1
+          summary: SP 2.5 温室雨夜将干燥蓝蔷薇压花书签夹入诗集第 72 页（已脱敏同步）。
+          sourceRef: chapters/sp01.md
+        - id: ms-bookmark-hint
+          track: manuscript_claimed
+          beat: hint
+          episodeId: ep-03
+          sceneId: node-ch03-ribbon-bookmark
+          chapterIndex: 2
+          summary: 诗集书脊露出的蓝蔷薇丝带被波旁捕捉，完成身份拼图。
+          sourceRef: chapters/ch03.md
+        - id: ms-bookmark-payoff
+          track: planned
+          beat: payoff
+          episodeId: ep-10
+          sceneId: node-ch10-epilogue-bookmark
+          chapterIndex: 9
+          summary: 晨光温室里递出写上同伴署名的第九封感谢信与新芽书签。
     - id: prom-belltower-2350-alliance
       title: 旧钟楼三层 23:50 备用音叉协防之约
       summary: 美浦波旁向“未登记守夜人·蓝蔷薇”发出当晚二十三点五十分钟楼三层重启备用音叉的联合行动邀请。
@@ -2724,6 +2795,22 @@ promise_registry:
       autoFulfill: true
       sourceRefs:
         - chapters/ch03.md
+      milestones:
+        - id: ms-alliance-plant
+          track: manuscript_claimed
+          beat: plant
+          episodeId: ep-03
+          sceneId: node-ch03-frozen-dial
+          chapterIndex: 2
+          summary: 波旁低声定下当晚 23:50 钟楼三层备用音叉协防之约。
+          sourceRef: chapters/ch03.md
+        - id: ms-alliance-payoff
+          track: planned
+          beat: payoff
+          episodeId: ep-04
+          sceneId: node-ch04-belltower
+          chapterIndex: 3
+          summary: 午夜前夕钟楼三层音叉重启，四条故事线正面交汇并引发反噬。
   beats:
     - id: prom-echo-canal-19yr::node-ch01-rift-cut
       promiseId: prom-echo-canal-19yr
@@ -2894,6 +2981,20 @@ scene_graph:
         - loc-greenhouse
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-01
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch01-greenhouse
+        rawLabel: 第1夜 23:47
+        orderKey: 100
       craftBlueprint:
         weight: heavy_dramatize
         activePhilosophyLens:
@@ -2950,6 +3051,22 @@ scene_graph:
         - loc-dorm3
       location_refs:
         - loc-dorm3
+      locationIds:
+        - loc-dorm3
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-01
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 0
+        timeOfDay: 深夜
+        timeOfDayRank: 92
+        rawLabel: 第1夜 23:52
+        orderKey: 92
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -2973,6 +3090,22 @@ scene_graph:
         - gf-blue-rose-dagger
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-01
+        orderInChapter: 2
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 0
+        timeOfDay: 深夜
+        timeOfDayRank: 96
+        rawLabel: 第1夜 23:56
+        orderKey: 96
     - id: node-ch02-morning-tea
       timePlanRef:
         planId: plan-ch02-morning-tea
@@ -2996,6 +3129,20 @@ scene_graph:
         - loc-dorm3
       location_refs:
         - loc-dorm3
+      locationIds:
+        - loc-dorm3
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-02
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch02-morning-tea
+        rawLabel: 第2日 06:30
+        orderKey: 400
       spatialTransition:
         mode: montage_skip
       craftBlueprint:
@@ -3043,6 +3190,22 @@ scene_graph:
         - loc-library
       location_refs:
         - loc-library
+      locationIds:
+        - loc-library
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-02
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 1
+        timeOfDay: 早晨
+        timeOfDayRank: 24
+        rawLabel: 第2日 07:50
+        orderKey: 124
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3066,6 +3229,20 @@ scene_graph:
         - loc-greenhouse
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-02
+        orderInChapter: 2
+        span: single
+      literaryTime:
+        tier: 2
+        eraLabel: 深秋守夜祭前夕
+        fuzzyLabel: 番外雨夜回叙 · 零点之后
+        rawLabel: 第1夜 00:20（番外回叙）
+        orderKey: 60
       spatialTransition:
         mode: flashback
     - id: node-ch03-frozen-dial
@@ -3091,6 +3268,20 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-03
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch03-frozen-dial
+        rawLabel: 第2日 12:15
+        orderKey: 700
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3141,6 +3332,22 @@ scene_graph:
         - prop-folded-ribbon
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-03
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 1
+        timeOfDay: 正午
+        timeOfDayRank: 46
+        rawLabel: 第2日 12:18
+        orderKey: 146
       craftBlueprint:
         weight: standard
         activePhilosophyLens:
@@ -3180,6 +3387,22 @@ scene_graph:
         - lore-belltower-13th-chime
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-03
+        orderInChapter: 2
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 1
+        timeOfDay: 正午
+        timeOfDayRank: 48
+        rawLabel: 第2日 12:22
+        orderKey: 148
     - id: node-ch04-aoi-lantern
       lineTags:
         - line-mask-dorm
@@ -3199,6 +3422,22 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-04
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 1
+        timeOfDay: 深夜
+        timeOfDayRank: 90
+        rawLabel: 第2夜 23:46
+        orderKey: 190
       spatialTransition:
         mode: montage_skip
     - id: node-ch04-tuning-fork
@@ -3221,6 +3460,22 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-04
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 1
+        timeOfDay: 深夜
+        timeOfDayRank: 93
+        rawLabel: 第2夜 23:50
+        orderKey: 193
     - id: node-ch04-belltower
       timePlanRef:
         planId: plan-ch04-belltower
@@ -3235,6 +3490,11 @@ scene_graph:
       presentationOrder:
         chapter: 3
         pos: 2
+      presentationSpans:
+        - episodeId: ep-04
+          pos: 2
+        - episodeId: ep-05
+          pos: 0
       role: core-anchor
       outcomeType: 惨胜
       pacingRole: 高潮
@@ -3248,6 +3508,21 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-04
+          - ep-05
+        orderInChapter: 2
+        span: multi
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch04-belltower
+        rawLabel: 第2夜 23:57
+        orderKey: 1200
       craftBlueprint:
         weight: heavy_dramatize
         activePhilosophyLens:
@@ -3292,6 +3567,22 @@ scene_graph:
         - gf-blue-rose-dagger
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-05
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 钟楼三层汇合反噬后
+        dayOffset: 2
+        timeOfDay: 凌晨
+        timeOfDayRank: 8
+        rawLabel: 第3日 00:30
+        orderKey: 208
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3335,6 +3626,22 @@ scene_graph:
         - rule-night-mist-law
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-05
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 钟楼三层汇合反噬后
+        dayOffset: 2
+        timeOfDay: 下午
+        timeOfDayRank: 58
+        rawLabel: 第3日 16:40
+        orderKey: 258
     - id: node-ch05-flare-relay
       lineTags:
         - line-bourbon-audit
@@ -3356,6 +3663,23 @@ scene_graph:
       location_refs:
         - loc-greenhouse
         - loc-belltower
+      locationIds:
+        - loc-greenhouse
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-05
+        orderInChapter: 2
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 钟楼三层汇合反噬后
+        dayOffset: 2
+        timeOfDay: 深夜
+        timeOfDayRank: 91
+        rawLabel: 第3夜 23:45
+        orderKey: 291
     - id: node-ch06-breakwater-survey
       lineTags:
         - line-main-vigil
@@ -3377,6 +3701,22 @@ scene_graph:
         - loc-breakwater-tower
       location_refs:
         - loc-breakwater-tower
+      locationIds:
+        - loc-breakwater-tower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-06
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 钟楼三层汇合反噬后
+        dayOffset: 3
+        timeOfDay: 下午
+        timeOfDayRank: 56
+        rawLabel: 第4日 15:20
+        orderKey: 356
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3401,6 +3741,20 @@ scene_graph:
         - loc-dorm3
       location_refs:
         - loc-dorm3
+      locationIds:
+        - loc-dorm3
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-06
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 2
+        eraLabel: 短剑失声期日常
+        fuzzyLabel: 海风归夜 · 304 室灯下
+        rawLabel: 第4夜 21:30
+        orderKey: 385
       spatialTransition:
         mode: montage_skip
     - id: node-ch07-archive-19yr
@@ -3425,6 +3779,22 @@ scene_graph:
         - loc-library
       location_refs:
         - loc-library
+      locationIds:
+        - loc-library
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-07
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 钟楼三层汇合反噬后
+        dayOffset: 4
+        timeOfDay: 午后
+        timeOfDayRank: 52
+        rawLabel: 第5日 14:10
+        orderKey: 452
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3449,6 +3819,20 @@ scene_graph:
         - loc-library
       location_refs:
         - loc-library
+      locationIds:
+        - loc-library
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-07
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 2
+        eraLabel: 秋分暴雨前夕
+        fuzzyLabel: 露台余晖 · 暴风雨前最后的黄昏
+        rawLabel: 第5日 17:40
+        orderKey: 472
     - id: node-ch08-unmask-gesture
       timePlanRef:
         planId: plan-ch08-unmask-gesture
@@ -3475,6 +3859,21 @@ scene_graph:
       location_refs:
         - loc-dorm3
         - loc-greenhouse
+      locationIds:
+        - loc-dorm3
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-08
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch08-unmask-gesture
+        rawLabel: 第5夜 23:35
+        orderKey: 2000
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3521,6 +3920,22 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-08
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 秋分夜雾换班夜
+        dayOffset: 4
+        timeOfDay: 深夜
+        timeOfDayRank: 90
+        rawLabel: 第5夜 23:42
+        orderKey: 2010
     - id: node-ch08-remnant-core
       lineTags:
         - line-witch-bell
@@ -3540,6 +3955,22 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-08
+        orderInChapter: 2
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 秋分夜雾换班夜
+        dayOffset: 4
+        timeOfDay: 深夜
+        timeOfDayRank: 92
+        rawLabel: 第5夜 23:48
+        orderKey: 2020
     - id: node-ch09-greenhouse-bloom
       lineTags:
         - line-greenhouse-echo
@@ -3563,6 +3994,23 @@ scene_graph:
       location_refs:
         - loc-dorm3
         - loc-greenhouse
+      locationIds:
+        - loc-dorm3
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-09
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 秋分夜雾换班夜
+        dayOffset: 4
+        timeOfDay: 深夜
+        timeOfDayRank: 95
+        rawLabel: 第5夜 23:54
+        orderKey: 2030
     - id: node-ch09-thirteenth-chime
       timePlanRef:
         planId: plan-ch09-thirteenth-chime
@@ -3588,6 +4036,20 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-09
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch09-thirteenth-chime
+        rawLabel: 第5夜 23:59
+        orderKey: 2400
       craftBlueprint:
         weight: heavy_dramatize
         activePhilosophyLens:
@@ -3634,6 +4096,20 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-10
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 2
+        eraLabel: 破晓雨霁后
+        fuzzyLabel: 清晨八点 · 钟声恢复之日
+        rawLabel: 第6日 08:00
+        orderKey: 2500
       spatialTransition:
         mode: montage_skip
     - id: node-ch10-epilogue-bookmark
@@ -3658,6 +4134,20 @@ scene_graph:
         - prop-folded-ribbon
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-10
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 2
+        eraLabel: 破晓雨霁后
+        fuzzyLabel: 晨光温室 · 新芽抽出之刻
+        rawLabel: 第6日 08:30
+        orderKey: 2530
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot

@@ -6,6 +6,7 @@ import { useAppStore } from '../src/shared/store/appStore';
 import { useMacroReviewStore } from '../src/shared/store/macroReviewStore';
 import { useStructureStore } from '../src/shared/store/structureStore';
 import { FlowWorkbenchTab } from '../src/features/structure/tabs/FlowWorkbenchTab';
+import { formatEmotionChipLabel } from '../src/features/structure/tabs/EmotionRowEditor';
 import { LiteraryTimeTab } from '../src/features/structure/tabs/LiteraryTimeTab';
 
 const makeGraph = (): SceneGraph => ({
@@ -125,7 +126,7 @@ const seedStore = (overrides?: {
           })),
         ],
         emotional_promises: ['先抑后扬'],
-        catharsis_points: [],
+        catharsis_points: ['ep-2', 'ep-4'],
       },
       pacing_curve: {
         unit: 'episode',
@@ -228,6 +229,14 @@ describe('FlowWorkbenchTab (Tab 2)', () => {
     expect(screen.getByText(/强 8/)).toBeTruthy();
     expect(screen.getByText(/追读 4\.5/)).toBeTruthy();
     expect(screen.getByTestId('cold-craft-alert')).toBeTruthy();
+    // Catharsis points map internal episode IDs to localized chapter labels & bar value sits outside bar track
+    expect(screen.queryByText('ep-2')).toBeNull();
+    expect(screen.queryByText('ep-4')).toBeNull();
+    expect(screen.getByText('第 2 章 · 章节 2')).toBeTruthy();
+    expect(formatEmotionChipLabel('ep-0', [], (_, f) => f)).toBe('ep-0');
+    const barVal = document.querySelector('.ep-bar-val');
+    expect(barVal?.parentElement?.classList.contains('ep-bar-row')).toBe(true);
+    expect(barVal?.closest('.ep-bar-outer')).toBeNull();
 
     fireEvent.click(screen.getByTestId('emotion-edit-ep-1'));
     fireEvent.click(screen.getByTestId('emotion-pulse-ep-1-obsessed'));
@@ -252,6 +261,8 @@ describe('FlowWorkbenchTab (Tab 2)', () => {
     expect(screen.getByTestId('info-release-matrix-panel')).toBeTruthy();
     expect(screen.getByText('chapter-plan:ep-1')).toBeTruthy();
     expect(screen.queryByText('episode:ep-1')).toBeNull();
+    expect(screen.queryByText('sustain_unknown')).toBeNull();
+    expect(screen.getAllByText('悬疑未知').length).toBeGreaterThan(0);
     expect(screen.getByTestId('cognitive-evidence-rail')).toBeTruthy();
 
     fireEvent.click(screen.getByTestId('infogap-add-btn'));
@@ -263,7 +274,7 @@ describe('FlowWorkbenchTab (Tab 2)', () => {
     );
     await waitFor(() => expect(saveSceneGraph).toHaveBeenCalled());
 
-    // [P1-5] typing comma-separated entries preserves full draft until blur
+    // Typing comma-separated entries preserves full draft until blur
     fireEvent.click(screen.getByTestId('infogap-edit-info-legacy'));
     const revealInput = screen.getByTestId('infogap-reveal-info-legacy') as HTMLInputElement;
     fireEvent.change(revealInput, { target: { value: '线索A， 线索B, 线索C' } });
@@ -281,6 +292,39 @@ describe('FlowWorkbenchTab (Tab 2)', () => {
       }),
     );
   });
+  it('filters adult-restricted characters out of emotion point character lists under public_only', () => {
+    seedStore();
+    useAppStore.setState((s) => ({
+      creativeFields: {
+        ...s.creativeFields,
+        asset_cards: [
+          { id: 'char-lin', name: '林青', type: 'character', ratingScope: 'general' },
+          { id: 'char-secret', name: '隐秘角色', type: 'character', ratingScope: 'adult_only' },
+        ],
+        emotion_curve: {
+          unit: 'episode',
+          points: [
+            {
+              refId: 'ep-1',
+              sceneMood: '试探',
+              characters: [
+                { characterId: 'char-lin', emotion: '警觉' },
+                { characterId: 'char-secret', emotion: '越界' },
+              ],
+            },
+          ],
+          emotional_promises: [],
+          catharsis_points: [],
+        },
+      },
+    }));
+
+    render(<FlowWorkbenchTab onSelectScene={vi.fn()} />);
+    expect(screen.getByText('1 角色情绪')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('emotion-edit-ep-1'));
+    expect(screen.getByText(/char-lin: 警觉/)).toBeTruthy();
+    expect(screen.queryByText(/char-secret/)).toBeNull();
+  });
 });
 
 describe('LiteraryTimeTab (Tab 3)', () => {
@@ -296,6 +340,10 @@ describe('LiteraryTimeTab (Tab 3)', () => {
     expect(document.querySelector('[data-time-group="t1-2"]')).toBeTruthy();
     expect(document.querySelector('[data-time-group="tier-2"]')).toBeTruthy();
     expect(document.querySelector('[data-time-group="tier-3"]')).toBeTruthy();
+    // External spine column sits outside the bordered card
+    const firstCard = document.querySelector('[data-lit-scene="sc-1"]');
+    expect(firstCard?.parentElement?.querySelector('.lit-time-spine')).toBeTruthy();
+    expect(firstCard?.querySelector('.lit-time-spine')).toBeNull();
 
     fireEvent.click(screen.getByText('夜雨初遇'));
     expect(onSelectScene).toHaveBeenCalledWith('sc-1');

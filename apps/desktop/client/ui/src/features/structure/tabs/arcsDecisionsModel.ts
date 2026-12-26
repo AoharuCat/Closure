@@ -1,4 +1,5 @@
 import type { GrowthCurve, StoryDecision } from '@closure/shared-contracts/renderer';
+import { isRecordAllowedForScope } from '../stream/streamModelHelpers';
 
 export interface ArcBeatItem {
   id?: string;
@@ -27,15 +28,76 @@ export interface CoreCharCard {
   tier: 'S' | 'A';
 }
 
-/** Fail-closed check: any non-'general' scope, adult flag, or adult rail hides the record. */
+/** Fail-closed check aligned with streamModelHelpers.isRecordAllowedForScope. */
 function isAdultRestrictedRecord(rec: Record<string, unknown>): boolean {
-  if (rec.adultOnly === true || rec.adult_only === true || rec.rail === 'adult_only') {
-    return true;
+  return !isRecordAllowedForScope(rec, false);
+}
+
+function normalizeRefTokens(raw: string): string[] {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return [];
+  const tokens = new Set<string>([trimmed]);
+  const strippedPrefix = trimmed.replace(/^(?:episode|chapter-plan|chapter):/, '');
+  if (strippedPrefix) tokens.add(strippedPrefix);
+  const slashBase = strippedPrefix.split('/').pop()?.replace(/\.md$/i, '');
+  if (slashBase) tokens.add(slashBase);
+  return [...tokens];
+}
+
+function collectUnlockedChapterRefs(doc: unknown): Set<string> {
+  const unlocked = new Set<string>();
+  if (!doc || typeof doc !== 'object') return unlocked;
+  const novel = (doc as { novel?: { chapters?: unknown } }).novel;
+  const chapters = novel?.chapters;
+  if (!Array.isArray(chapters)) return unlocked;
+  for (const item of chapters) {
+    if (!item || typeof item !== 'object') continue;
+    const ch = item as Record<string, unknown>;
+    if (!isAdultRestrictedRecord(ch)) continue;
+    const singleRefs = [
+      ch.id,
+      ch.chapterId,
+      ch.chapter_id,
+      ch.episodeId,
+      ch.episode_id,
+      ch.file,
+      ch.path,
+    ];
+    for (const ref of singleRefs) {
+      if (typeof ref === 'string') {
+        for (const tok of normalizeRefTokens(ref)) unlocked.add(tok);
+      }
+    }
+    for (const arr of [ch.episodeRefs, ch.episode_refs]) {
+      if (!Array.isArray(arr)) continue;
+      for (const ref of arr) {
+        if (typeof ref === 'string') {
+          for (const tok of normalizeRefTokens(ref)) unlocked.add(tok);
+        }
+      }
+    }
   }
-  for (const rawScope of [rec.ratingScope, rec.rating_scope]) {
-    if (rawScope === undefined || rawScope === null) continue;
-    if (typeof rawScope !== 'string' || rawScope.trim().toLowerCase() !== 'general') {
-      return true;
+  return unlocked;
+}
+
+function referencesUnlockedChapter(
+  rec: Record<string, unknown>,
+  unlocked: ReadonlySet<string>,
+): boolean {
+  if (unlocked.size === 0) return false;
+  const epRef = rec.relatedEpisodeId ?? rec.related_episode_id;
+  if (typeof epRef === 'string') {
+    for (const tok of normalizeRefTokens(epRef)) {
+      if (unlocked.has(tok)) return true;
+    }
+  }
+  const sourceRefs = rec.sourceRefs ?? rec.source_refs;
+  if (Array.isArray(sourceRefs)) {
+    for (const ref of sourceRefs) {
+      if (typeof ref !== 'string') continue;
+      for (const tok of normalizeRefTokens(ref)) {
+        if (unlocked.has(tok)) return true;
+      }
     }
   }
   return false;
@@ -51,9 +113,19 @@ export function readCoreCharacters(raw: unknown, allowAdult: boolean): CoreCharC
     if (!allowAdult && isAdultRestrictedRecord(rec)) continue;
     const id = typeof rec.id === 'string' ? rec.id.trim() : '';
     const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+    const rawCharTier =
+      typeof rec.characterTier === 'string' ? rec.characterTier.trim().toUpperCase() : '';
     const rawTier = typeof rec.tier === 'string' ? rec.tier.trim().toUpperCase() : '';
-    if (!id || !name || (rawTier !== 'S' && rawTier !== 'A')) continue;
-    out.push({ id, name, tier: rawTier });
+    const effectiveTier: 'S' | 'A' | null =
+      rawCharTier === 'S' || rawCharTier === 'A'
+        ? rawCharTier
+        : !rawCharTier && (rawTier === 'S' || rawTier === 'A')
+          ? rawTier
+          : !rawCharTier && rawTier === 'CORE'
+            ? 'A'
+            : null;
+    if (!id || !name || !effectiveTier) continue;
+    out.push({ id, name, tier: effectiveTier });
   }
   return out;
 }
@@ -123,11 +195,17 @@ export function readDecisionsFromDoc(doc: unknown, allowAdult: boolean): StoryDe
   const novel = (doc as { novel?: { story_decisions?: unknown } }).novel;
   const raw = novel?.story_decisions;
   if (!Array.isArray(raw)) return [];
+  const unlockedRefs = allowAdult ? new Set<string>() : collectUnlockedChapterRefs(doc);
   return raw.filter((item): item is StoryDecision => {
     if (!item || typeof item !== 'object') return false;
     const rec = item as Record<string, unknown>;
     if (typeof rec.id !== 'string' || typeof rec.summary !== 'string') return false;
-    if (!allowAdult && isAdultRestrictedRecord(rec)) return false;
+    if (
+      !allowAdult &&
+      (isAdultRestrictedRecord(rec) || referencesUnlockedChapter(rec, unlockedRefs))
+    ) {
+      return false;
+    }
     return true;
   });
 }

@@ -22,6 +22,7 @@ import { useAppStore } from '../../../shared/store/appStore';
 import { randomUUID } from '../../../shared/util/id';
 import { notifySandboxReadonly } from '../../tour/sandboxGuard';
 import { readDecisionsFromDoc } from './arcsDecisionsModel';
+import { formatChapterLabel } from './promiseLedgerModel';
 
 type DecisionFilter = 'all' | StoryDecisionStatus;
 
@@ -31,6 +32,7 @@ export interface StoryDecisionsSectionProps {
   episodes: readonly EpisodeOutline[];
   creatingAdr: boolean;
   onCloseCreate: () => void;
+  onDecisionsCountChange?: (count: number) => void;
 }
 
 export function StoryDecisionsSection({
@@ -39,6 +41,7 @@ export function StoryDecisionsSection({
   episodes,
   creatingAdr,
   onCloseCreate,
+  onDecisionsCountChange,
 }: StoryDecisionsSectionProps) {
   const { tOr } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
@@ -61,16 +64,22 @@ export function StoryDecisionsSection({
 
   const loadDecisions = useCallback(async () => {
     if (!projectPath) {
-      setDecisions(readDecisionsFromDoc(currentProject, allowAdult));
+      const next = readDecisionsFromDoc(currentProject, allowAdult);
+      setDecisions(next);
+      onDecisionsCountChange?.(next.length);
       return;
     }
     try {
       const doc = await callDesktopOptional('project', 'loadProjectDocument', projectPath);
-      setDecisions(readDecisionsFromDoc(doc ?? currentProject, allowAdult));
+      const next = readDecisionsFromDoc(doc ?? currentProject, allowAdult);
+      setDecisions(next);
+      onDecisionsCountChange?.(next.length);
     } catch {
-      setDecisions(readDecisionsFromDoc(currentProject, allowAdult));
+      const next = readDecisionsFromDoc(currentProject, allowAdult);
+      setDecisions(next);
+      onDecisionsCountChange?.(next.length);
     }
-  }, [projectPath, currentProject, allowAdult]);
+  }, [projectPath, currentProject, allowAdult, onDecisionsCountChange]);
 
   useEffect(() => {
     void loadDecisions();
@@ -90,6 +99,7 @@ export function StoryDecisionsSection({
     const api = creativeFieldsApi();
     if (!projectPath || !api?.applyAgentFieldPatch) {
       setDecisions(nextList);
+      onDecisionsCountChange?.(nextList.length);
       setDecisionError(
         tOr(
           'structure.v3.adr.bridgeUnavailable',
@@ -115,6 +125,7 @@ export function StoryDecisionsSection({
         ],
       });
       setDecisions(nextList);
+      onDecisionsCountChange?.(nextList.length);
       await loadDecisions();
       return true;
     } catch (err) {
@@ -184,6 +195,14 @@ export function StoryDecisionsSection({
       ),
     );
 
+  const episodeLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const ep of episodes) {
+      if (ep?.id) map.set(ep.id, formatChapterLabel(ep.index, tOr));
+    }
+    return map;
+  }, [episodes, tOr]);
+
   const stLabel = (st: DecisionFilter) =>
     st === 'all'
       ? tOr('structure.v3.adr.filterAll', '全部')
@@ -219,8 +238,9 @@ export function StoryDecisionsSection({
             <Button
               key={st}
               size="small"
-              appearance={decisionFilter === st ? 'primary' : 'outline'}
-              className="pa-stat-chip"
+              appearance="outline"
+              aria-pressed={decisionFilter === st}
+              className={`pa-stat-chip${decisionFilter === st ? ' pa-stat-chip--active' : ''}`}
               onClick={() => setDecisionFilter(st)}
             >
               {stLabel(st)}
@@ -271,7 +291,9 @@ export function StoryDecisionsSection({
               >
                 <option value="">{tOr('structure.v3.adr.globalScope', '全书全局')}</option>
                 {episodes.map((ep) => (
-                  <option key={ep.id} value={ep.id}>{`Ch${ep.index + 1} ${ep.title ?? ''}`}</option>
+                  <option key={ep.id} value={ep.id}>
+                    {`${formatChapterLabel(ep.index, tOr)} ${ep.title ?? ''}`.trim()}
+                  </option>
                 ))}
               </Select>
             </Field>
@@ -331,7 +353,11 @@ export function StoryDecisionsSection({
                   {stLabel(d.status)}
                 </Badge>
                 <span className="pa-adr-summary">{d.summary}</span>
-                {d.relatedEpisodeId && <span className="pa-cat-badge">{d.relatedEpisodeId}</span>}
+                {d.relatedEpisodeId && (
+                  <span className="pa-cat-badge">
+                    {episodeLabelById.get(d.relatedEpisodeId) ?? d.relatedEpisodeId}
+                  </span>
+                )}
               </div>
               <div className="pa-adr-meta">{d.reason}</div>
               {d.risk && (

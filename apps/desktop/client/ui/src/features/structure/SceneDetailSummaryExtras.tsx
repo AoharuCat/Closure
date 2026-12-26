@@ -107,7 +107,14 @@ export function SceneDetailLiteraryTimeField({
           data-field="literaryTime-locked"
           onChange={(_, data) => commitLiteraryTime(currentLitLabel, Boolean(data.checked), true)}
         />
-        <Button size="small" appearance="subtle" onClick={() => setSceneDetailPaneTab('time')}>
+        <Button
+          size="small"
+          appearance="secondary"
+          className="scene-detail-pane__time-plan-btn"
+          icon={<FluentIcon name="history" width={12} height={12} />}
+          data-action="open-time-plan"
+          onClick={() => setSceneDetailPaneTab('time')}
+        >
           {t('sceneDetail.tabs.time')}
         </Button>
       </div>

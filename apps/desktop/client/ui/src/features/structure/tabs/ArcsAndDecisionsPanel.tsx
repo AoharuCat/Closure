@@ -23,12 +23,14 @@ export interface ArcsAndDecisionsPanelProps {
   allowAdult: boolean;
   resolvedLocale: string;
   onJumpToSettingCard?: (cardId: string) => void;
+  onDecisionsCountChange?: (count: number) => void;
 }
 
 export function ArcsAndDecisionsPanel({
   allowAdult,
   resolvedLocale,
   onJumpToSettingCard,
+  onDecisionsCountChange,
 }: ArcsAndDecisionsPanelProps) {
   const { tOr } = useI18n(resolvedLocale);
   const rawAssetCards = useAppStore((s) => s.creativeFields.asset_cards);
@@ -133,7 +135,7 @@ export function ArcsAndDecisionsPanel({
         </div>
         {showDecisions && (
           <Button
-            appearance="primary"
+            appearance="outline"
             size="small"
             icon={<FluentIcon name="add" />}
             onClick={() => setCreatingAdr((v) => !v)}
@@ -206,7 +208,7 @@ export function ArcsAndDecisionsPanel({
                   </div>
                   <div className="pa-adr-meta">
                     {curve
-                      ? `${curve.start_state || '—'} -> ${curve.end_state || tOr('structure.v3.arcs.inProgress', '演化中')}`
+                      ? `${curve.start_state || '—'} → ${curve.end_state || tOr('structure.v3.arcs.inProgress', '演化中')}`
                       : tOr('structure.v3.arcs.noCurveYet', '尚未配置成长曲线起点与终点')}
                   </div>
                   <div
@@ -255,6 +257,7 @@ export function ArcsAndDecisionsPanel({
           episodes={episodes}
           creatingAdr={creatingAdr}
           onCloseCreate={() => setCreatingAdr(false)}
+          onDecisionsCountChange={onDecisionsCountChange}
         />
       )}
     </PanelShell>

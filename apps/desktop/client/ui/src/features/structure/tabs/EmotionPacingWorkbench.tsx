@@ -10,18 +10,23 @@ import {
   type PacingPoint,
   type SceneGraph,
 } from '@closure/shared-contracts/renderer';
-import { Badge, Button, Field, FluentIcon, Input, Switch } from '../../../shared/components/fluent';
+import { Button, FluentIcon, Switch } from '../../../shared/components/fluent';
 import { EmptyState } from '../../../shared/components/shells';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import { useAppStore } from '../../../shared/store/appStore';
 import { useMacroReviewStore } from '../../../shared/store/macroReviewStore';
+import { resolveUiAllowAdult } from '../../craft/craftHubNavigation';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../../tour/sandboxGuard';
+import { isRecordAllowedForScope } from '../stream/streamModelHelpers';
 import {
   asEmotionCurve,
   asEpisodes,
   asPacingCurve,
+  computeEmotionWorkbenchStats,
   effectiveVad,
+  EmotionBookMetaStrip,
   EmotionRowEditor,
+  filterEmotionPointCharacters,
   upsertByRef,
   type EpisodeRowLite,
 } from './EmotionRowEditor';
@@ -30,8 +35,6 @@ export interface EmotionPacingWorkbenchProps {
   onSelectScene: (sceneId: string) => void;
   onJumpToStreamChapter?: (chapterIndex: number) => void;
 }
-
-const COLD_STREAK_MIN = 6;
 
 export function EmotionPacingWorkbench({
   onSelectScene,
@@ -44,6 +47,8 @@ export function EmotionPacingWorkbench({
     rawOutline,
     rawSceneGraph,
     rawBrief,
+    rawAssetCards,
+    projectWritingRulesByPath,
     locale,
     project,
     updateField,
@@ -55,6 +60,8 @@ export function EmotionPacingWorkbench({
       rawOutline: s.creativeFields.outline,
       rawSceneGraph: s.creativeFields.scene_graph,
       rawBrief: s.creativeFields.creative_brief,
+      rawAssetCards: s.creativeFields.asset_cards,
+      projectWritingRulesByPath: s.projectWritingRulesByPath,
       locale: s.resolvedLocale,
       project: s.currentProject,
       updateField: s.updateField,
@@ -64,12 +71,28 @@ export function EmotionPacingWorkbench({
   const pulsePreview = useMacroReviewStore((s) => s.pulsePreview);
   const { t, tOr } = useI18n(locale);
   const isSandbox = isSandboxShowcaseMeta(project);
+  const allowAdult = useMemo(
+    () => resolveUiAllowAdult(project, projectWritingRulesByPath),
+    [project, projectWritingRulesByPath],
+  );
+
+  const restrictedCharRefs = useMemo(() => {
+    const blocked = new Set<string>();
+    if (allowAdult || !Array.isArray(rawAssetCards)) return blocked;
+    for (const item of rawAssetCards) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      if (rec.type !== 'character') continue;
+      if (isRecordAllowedForScope(rec, false)) continue;
+      if (typeof rec.id === 'string' && rec.id.trim()) blocked.add(rec.id.trim());
+      if (typeof rec.name === 'string' && rec.name.trim()) blocked.add(rec.name.trim());
+    }
+    return blocked;
+  }, [rawAssetCards, allowAdult]);
 
   const [showRuler, setShowRuler] = useState(true);
   const [showL2, setShowL2] = useState(true);
   const [expandedEpId, setExpandedEpId] = useState<string | null>(null);
-  const [newPromise, setNewPromise] = useState('');
-  const [newCatharsis, setNewCatharsis] = useState('');
 
   const emotionCurve = useMemo(() => asEmotionCurve(rawEmotion), [rawEmotion]);
   const pacingCurve = useMemo(() => asPacingCurve(rawPacing), [rawPacing]);
@@ -122,39 +145,17 @@ export function EmotionPacingWorkbench({
     return map;
   }, [macroItems, pulsePreview]);
 
-  const stats = useMemo(() => {
-    let negSum = 0;
-    let posSum = 0;
-    let obsessedCount = 0;
-    let maxCraftRun = 0;
-    let run = 0;
-    const taste = (rawBrief as { author_taste_profile?: { writingOrientation?: unknown } } | null)
-      ?.author_taste_profile;
-    const orientation =
-      taste?.writingOrientation === 'commercial' || taste?.writingOrientation === 'expressive'
-        ? taste.writingOrientation
-        : 'living_human_default';
-    for (const ep of episodes) {
-      const pt = mixedEmotion.byChapter.get(ep.index);
-      const v = effectiveVad(pt)?.v ?? 0;
-      if (v < -0.15) negSum += Math.abs(v);
-      else if (v > 0.15) posSum += v;
-      const pulse = extractAuthorPulseFromPoint(pt);
-      if (pulse.authorPulse === 'obsessed') obsessedCount += 1;
-      if (pt && pulse.authorPulse === 'craft') {
-        run += 1;
-        if (run > maxCraftRun) maxCraftRun = run;
-      } else run = 0;
-    }
-    return {
-      ratio: negSum > 0 ? (posSum / negSum).toFixed(1) : '—',
-      obsessedCount,
-      coldStreak:
-        orientation === 'living_human_default' && maxCraftRun >= COLD_STREAK_MIN
-          ? maxCraftRun
-          : null,
-    };
-  }, [episodes, mixedEmotion, rawBrief]);
+  const stats = useMemo(
+    () =>
+      computeEmotionWorkbenchStats(
+        episodes,
+        mixedEmotion.byChapter,
+        rawBrief,
+        allowAdult,
+        restrictedCharRefs,
+      ),
+    [episodes, mixedEmotion, rawBrief, allowAdult, restrictedCharRefs],
+  );
 
   const labelForPulse = (p: AuthorPulse): string => {
     const key = `outlinePage.screenwriting.episodeBudget.pulse_${p}`;
@@ -276,59 +277,12 @@ export function EmotionPacingWorkbench({
         </div>
       </div>
 
-      <div className="ep-book-meta">
-        {(
-          [
-            [
-              'emotional_promises',
-              'structure.v3.emotionalPromisesLabel',
-              '全书情绪承诺',
-              newPromise,
-              setNewPromise,
-              'structure.v3.addEmotionalPromise',
-              '输入情绪承诺后回车',
-            ],
-            [
-              'catharsis_points',
-              'structure.v3.catharsisPointsLabel',
-              '宣泄与爆点锚点',
-              newCatharsis,
-              setNewCatharsis,
-              'structure.v3.addCatharsisPoint',
-              '输入爆点锚点后回车',
-            ],
-          ] as const
-        ).map(([key, lblK, lblF, draft, setDraft, phK, phF]) => (
-          <Field key={key} label={tOr(lblK, lblF)}>
-            <div className="ep-chip-list">
-              {(emotionCurve[key] ?? []).map((item) => (
-                <Badge key={item} appearance="outline" size="small">
-                  {item}
-                  <Button
-                    appearance="subtle"
-                    size="small"
-                    aria-label={tOr('structure.v3.removeItem', '移除')}
-                    icon={<FluentIcon name="close" width={12} height={12} />}
-                    onClick={() => updateList(key, undefined, item)}
-                  />
-                </Badge>
-              ))}
-              <Input
-                size="small"
-                value={draft}
-                placeholder={tOr(phK, phF)}
-                onChange={(_, d) => setDraft(d.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && draft.trim()) {
-                    updateList(key, draft);
-                    setDraft('');
-                  }
-                }}
-              />
-            </div>
-          </Field>
-        ))}
-      </div>
+      <EmotionBookMetaStrip
+        emotionCurve={emotionCurve}
+        episodes={episodes}
+        tOr={tOr}
+        onUpdateList={updateList}
+      />
 
       <div
         className="ep-table"
@@ -341,7 +295,11 @@ export function EmotionPacingWorkbench({
           <div>{tOr('structure.v3.colAuthorTrack', '作者情绪流与追读脉冲')}</div>
         </div>
         {episodes.map((ep) => {
-          const ePt = mixedEmotion.byChapter.get(ep.index);
+          const ePt = filterEmotionPointCharacters(
+            mixedEmotion.byChapter.get(ep.index),
+            allowAdult,
+            restrictedCharRefs,
+          );
           const pPt = mixedPacing.byChapter.get(ep.index);
           const vad = effectiveVad(ePt);
           const valence = vad?.v ?? null;
@@ -388,52 +346,55 @@ export function EmotionPacingWorkbench({
                   </span>
                 </div>
                 <div className="ep-reservoir-col">
-                  <div className="ep-bar-outer">
-                    {showRuler && <span className="ep-ruler-band" aria-hidden="true" />}
-                    <span className="ep-zero-axis" aria-hidden="true" />
-                    {valence !== null && valence < 0 && (
-                      <span className="ep-bar-neg" style={{ width: `${pct}%` }} />
-                    )}
-                    {valence !== null && valence > 0 && (
-                      <span className="ep-bar-pos" style={{ width: `${pct}%` }} />
-                    )}
-                    {valence === null && ePt?.sceneMood && (
-                      <span className="ep-bar-semantic" aria-hidden="true" />
-                    )}
-                    {valence !== null && (
-                      <span
-                        className="ep-bar-val flow-wb-tabular"
-                        style={
-                          valence < 0 ? { right: 'calc(50% + 6px)' } : { left: 'calc(50% + 6px)' }
-                        }
-                      >
-                        {valence > 0 ? `+${valence.toFixed(2)}` : valence.toFixed(2)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="ep-meta-row flow-wb-tabular">
-                    {ePt?.sceneMood && <span className="ep-tag ep-tag--mood">{ePt.sceneMood}</span>}
-                    {ePt?.characters?.length ? (
-                      <span className="ep-tag">
-                        {tOr('structure.v3.charMoodCount', '{count} 角色情绪', {
-                          count: ePt.characters.length,
-                        })}
-                      </span>
-                    ) : null}
-                    <span>
-                      {pPt
-                        ? tOr(
-                            'structure.v3.pacing4Dim',
-                            '强 {intensity} · 密 {info} · 动 {action} · 缓 {recovery}',
-                            {
-                              intensity: pPt.intensity,
-                              info: pPt.informationDensity ?? '—',
-                              action: pPt.actionLevel ?? '—',
-                              recovery: pPt.recoveryLevel ?? '—',
-                            },
-                          )
-                        : tOr('structure.v3.noPacingPoint', '尚未设置节奏点')}
+                  <div className="ep-bar-row">
+                    <div className="ep-bar-outer">
+                      {showRuler && <span className="ep-ruler-band" aria-hidden="true" />}
+                      <span className="ep-zero-axis" aria-hidden="true" />
+                      {valence !== null && valence < 0 && (
+                        <span className="ep-bar-neg" style={{ width: `${pct}%` }} />
+                      )}
+                      {valence !== null && valence > 0 && (
+                        <span className="ep-bar-pos" style={{ width: `${pct}%` }} />
+                      )}
+                      {valence === null && ePt?.sceneMood && (
+                        <span className="ep-bar-semantic" aria-hidden="true" />
+                      )}
+                    </div>
+                    <span className="ep-bar-val flow-wb-tabular">
+                      {valence !== null
+                        ? valence > 0
+                          ? `+${valence.toFixed(2)}`
+                          : valence.toFixed(2)
+                        : '—'}
                     </span>
+                  </div>
+                  {ePt?.sceneMood || ePt?.characters?.length ? (
+                    <div className="ep-meta-row flow-wb-tabular">
+                      {ePt?.sceneMood && (
+                        <span className="ep-tag ep-tag--mood">{ePt.sceneMood}</span>
+                      )}
+                      {ePt?.characters?.length ? (
+                        <span className="ep-tag">
+                          {tOr('structure.v3.charMoodCount', '{count} 角色情绪', {
+                            count: ePt.characters.length,
+                          })}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <div className="ep-pacing-line flow-wb-tabular">
+                    {pPt
+                      ? tOr(
+                          'structure.v3.pacing4Dim',
+                          '强 {intensity} · 密 {info} · 动 {action} · 缓 {recovery}',
+                          {
+                            intensity: pPt.intensity,
+                            info: pPt.informationDensity ?? '—',
+                            action: pPt.actionLevel ?? '—',
+                            recovery: pPt.recoveryLevel ?? '—',
+                          },
+                        )
+                      : tOr('structure.v3.noPacingPoint', '尚未设置节奏点')}
                   </div>
                 </div>
                 <div className="ep-author-col">
@@ -458,8 +419,9 @@ export function EmotionPacingWorkbench({
                     )}
                     {linkedSceneId && (
                       <Button
-                        appearance="subtle"
+                        appearance="outline"
                         size="small"
+                        className="ep-locate-btn"
                         onClick={() => onSelectScene(linkedSceneId)}
                       >
                         {tOr('structure.v3.locateScene', '看场景')}

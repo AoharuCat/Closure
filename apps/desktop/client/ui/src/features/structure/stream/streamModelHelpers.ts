@@ -83,6 +83,7 @@ export type StreamRibbonCell = {
 
 const LEGACY_META_OPEN_RE = /<!--\s*closure-foreshadow-meta/gi;
 const LEGACY_META_COMMENT_RE = /<!--\s*closure-foreshadow-meta(?:\s*:\s*|\s+)([\s\S]*?)-->/gi;
+const LEGACY_ADULT_MARKER_RE = /<!--\s*adult_only\b/i;
 const META_COMMENT_SCAN_FIELDS = [
   'notes',
   'summary',
@@ -90,7 +91,11 @@ const META_COMMENT_SCAN_FIELDS = [
   'note',
   'title',
   'label',
+  'reason',
 ] as const;
+
+const PUBLIC_DISTRIBUTION_MODES = new Set(['public_platform', 'public_serialized', 'public']);
+const PUBLIC_RATING_TRACKS = new Set(['all_ages', 'dual_track_public']);
 
 function isNonGeneralExplicitScope(raw: unknown): boolean {
   if (raw === undefined || raw === null) return false;
@@ -98,8 +103,59 @@ function isNonGeneralExplicitScope(raw: unknown): boolean {
   return raw.trim().toLowerCase() !== 'general';
 }
 
+function isRestrictedDistributionMode(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return false;
+  if (typeof raw !== 'string') return true;
+  return !PUBLIC_DISTRIBUTION_MODES.has(raw.trim().toLowerCase());
+}
+
+function isRestrictedRatingTrack(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return false;
+  if (typeof raw !== 'string') return true;
+  return !PUBLIC_RATING_TRACKS.has(raw.trim().toLowerCase());
+}
+
+function isRestrictedCanonPolicy(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return false;
+  if (typeof raw !== 'string') return true;
+  return raw.trim().toLowerCase() !== 'full_canon_merge';
+}
+
+function hasRestrictedFields(rec: Record<string, unknown>): boolean {
+  if (
+    rec.adultOnly === true ||
+    rec.adult_only === true ||
+    rec.explicitAdult === true ||
+    rec.explicit_adult === true ||
+    rec.r18 === true
+  ) {
+    return true;
+  }
+  for (const candidate of [rec.ratingScope, rec.rating_scope, rec.rail]) {
+    if (isNonGeneralExplicitScope(candidate)) return true;
+  }
+  for (const candidate of [rec.distributionMode, rec.distribution_mode]) {
+    if (isRestrictedDistributionMode(candidate)) return true;
+  }
+  for (const candidate of [rec.ratingTrack, rec.rating_track]) {
+    if (isRestrictedRatingTrack(candidate)) return true;
+  }
+  for (const candidate of [rec.canonMemoryPolicy, rec.canon_memory_policy]) {
+    if (isRestrictedCanonPolicy(candidate)) return true;
+  }
+  const distPolicy = rec.distributionPolicy ?? rec.distribution_policy;
+  if (distPolicy && typeof distPolicy === 'object' && !Array.isArray(distPolicy)) {
+    const dp = distPolicy as Record<string, unknown>;
+    if (isRestrictedDistributionMode(dp.distributionMode ?? dp.distribution_mode)) return true;
+    if (isRestrictedCanonPolicy(dp.canonMemoryPolicy ?? dp.canon_memory_policy)) return true;
+  }
+  return false;
+}
+
 function hasRestrictedMetaComment(rawText: unknown): boolean {
-  if (typeof rawText !== 'string' || !rawText.toLowerCase().includes('closure-foreshadow-meta')) {
+  if (typeof rawText !== 'string') return false;
+  if (LEGACY_ADULT_MARKER_RE.test(rawText)) return true;
+  if (!rawText.toLowerCase().includes('closure-foreshadow-meta')) {
     return false;
   }
   const openMatches = rawText.match(LEGACY_META_OPEN_RE);
@@ -114,11 +170,7 @@ function hasRestrictedMetaComment(rawText: unknown): boolean {
         return true;
       }
       validClosedCount += 1;
-      const rec = parsed as Record<string, unknown>;
-      if (rec.adultOnly === true || rec.adult_only === true) return true;
-      for (const candidate of [rec.ratingScope, rec.rating_scope, rec.rail]) {
-        if (isNonGeneralExplicitScope(candidate)) return true;
-      }
+      if (hasRestrictedFields(parsed as Record<string, unknown>)) return true;
     } catch {
       return true;
     }
@@ -134,10 +186,7 @@ export function isRecordAllowedForScope(raw: unknown, allowAdult: boolean): bool
   if (allowAdult) return true;
   if (!raw || typeof raw !== 'object') return false;
   const rec = raw as Record<string, unknown>;
-  for (const candidate of [rec.ratingScope, rec.rating_scope, rec.rail]) {
-    if (isNonGeneralExplicitScope(candidate)) return false;
-  }
-  if (rec.adultOnly === true || rec.adult_only === true) return false;
+  if (hasRestrictedFields(rec)) return false;
   for (const field of META_COMMENT_SCAN_FIELDS) {
     if (hasRestrictedMetaComment(rec[field])) return false;
   }

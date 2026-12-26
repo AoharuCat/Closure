@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { callDesktopOptional } from '../../../shared/api/callDesktop';
 import { Badge, FluentIcon } from '../../../shared/components/fluent';
 import { SegmentedControl } from '../../../shared/components/SegmentedControl';
 import { ContentTransition } from '../../../shared/components/motion';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import { useAppStore } from '../../../shared/store/appStore';
 import { resolveUiAllowAdult } from '../../craft/craftHubNavigation';
-import { readCoreCharacters } from './arcsDecisionsModel';
+import { readCoreCharacters, readDecisionsFromDoc } from './arcsDecisionsModel';
 import { ArcsAndDecisionsPanel } from './ArcsAndDecisionsPanel';
 import { readPromiseRegistry, resolvePromiseScope } from './promiseLedgerModel';
 import { PromiseLedgerPanel } from './PromiseLedgerPanel';
@@ -26,6 +27,7 @@ export function PromisesAndArcsTab({
   const { tOr } = useI18n(resolvedLocale);
   const [subView, setSubView] = useState<PromisesArcsSubView>('ledger');
   const currentProject = useAppStore((s) => s.currentProject);
+  const projectPath = currentProject?.path ?? '';
   const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const rawPromiseRegistry = useAppStore((s) => s.creativeFields.promise_registry);
   const rawAssetCards = useAppStore((s) => s.creativeFields.asset_cards);
@@ -44,6 +46,32 @@ export function PromisesAndArcsTab({
     () => readCoreCharacters(rawAssetCards, allowAdult).length,
     [rawAssetCards, allowAdult],
   );
+
+  const [decisionCount, setDecisionCount] = useState(
+    () => readDecisionsFromDoc(currentProject, allowAdult).length,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const fallback = readDecisionsFromDoc(currentProject, allowAdult).length;
+    setDecisionCount(fallback);
+    if (!projectPath) return undefined;
+    void (async () => {
+      try {
+        const doc = await callDesktopOptional('project', 'loadProjectDocument', projectPath);
+        if (!cancelled) {
+          setDecisionCount(readDecisionsFromDoc(doc ?? currentProject, allowAdult).length);
+        }
+      } catch {
+        if (!cancelled) setDecisionCount(fallback);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectPath, currentProject, allowAdult]);
+
+  const arcsAndDecisionsCount = coreCharacterCount + decisionCount;
 
   return (
     <div className="pa-tab-root" data-testid="promises-arcs-tab">
@@ -72,8 +100,13 @@ export function PromisesAndArcsTab({
                 label: tOr('structure.v3.tab4.subViewArcs', '弧光与创作决策'),
                 icon: <FluentIcon name="people" />,
                 badge: (
-                  <Badge appearance="tint" size="small" className="pa-badge-sm pa-tabular">
-                    {coreCharacterCount}
+                  <Badge
+                    appearance="tint"
+                    size="small"
+                    className="pa-badge-sm pa-tabular"
+                    data-testid="pa-subtab-arcs-count"
+                  >
+                    {arcsAndDecisionsCount}
                   </Badge>
                 ),
                 testId: 'pa-subtab-arcs',
@@ -106,6 +139,7 @@ export function PromisesAndArcsTab({
               allowAdult={allowAdult}
               resolvedLocale={resolvedLocale}
               onJumpToSettingCard={onJumpToSettingCard}
+              onDecisionsCountChange={setDecisionCount}
             />
           )}
         </ContentTransition>

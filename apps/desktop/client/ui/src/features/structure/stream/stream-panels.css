@@ -27,7 +27,7 @@
 .ribbon-grid-row {
   display: grid;
   border-bottom: 1px solid var(--border-subtle);
-  min-height: 38px;
+  min-height: 46px;
 }
 
 .ribbon-grid-row:last-child {
@@ -35,7 +35,7 @@
 }
 
 .ribbon-label-cell {
-  padding: 6px 10px;
+  padding: 8px 10px;
   border-right: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
   display: flex;
@@ -47,19 +47,59 @@
 }
 
 .ribbon-vol-hdr {
-  padding: 6px 8px;
+  padding: 7px 10px;
   border-right: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   cursor: pointer;
   min-width: 0;
 }
 
+.ribbon-vol-hdr__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ribbon-ticks-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ribbon-ticks {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(var(--ribbon-cols, 1), minmax(0, 1fr));
+  gap: 4px;
+  min-width: 0;
+}
+
+.ribbon-tick {
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+.ribbon-ticks-spacer {
+  width: 28px;
+  flex: 0 0 28px;
+}
+
 .ribbon-cell {
-  padding: 5px 7px;
+  padding: 8px 10px;
   border-right: 1px solid var(--border-faint);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
   min-width: 0;
 }
@@ -70,17 +110,46 @@
 
 .ribbon-bars {
   flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(var(--ribbon-cols, 1), minmax(0, 1fr));
+  gap: 4px;
+  align-items: end;
+  height: 24px;
+  min-width: 0;
+}
+
+.ribbon-bar-slot {
+  height: 100%;
+  width: 100%;
+  min-width: 0;
   display: flex;
   align-items: flex-end;
-  gap: 2px;
-  height: 18px;
+  background: var(--surface-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.ribbon-bar-slot--empty {
+  border-color: var(--border-default);
 }
 
 .ribbon-bar-seg {
-  flex: 1 1 2px;
-  max-width: 8px;
+  width: 100%;
   border-radius: 2px 2px 0 0;
   background: var(--structure-line-color, var(--accent));
+}
+
+.ribbon-bar-seg--empty {
+  height: 3px;
+  opacity: 0.34;
+}
+
+.ribbon-count-badge {
+  min-width: 28px;
+  flex: 0 0 28px;
+  text-align: center;
+  justify-content: center;
 }
 
 /* Pending Staging Tray & Plotline Drawer */
@@ -140,6 +209,20 @@
 
 .stream-badge-xs {
   font-size: 11px;
+  line-height: 1.4;
+  height: auto;
+  min-height: 21px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.stream-ch-meta .stream-badge-xs {
+  height: auto;
+  min-height: 22px;
+  padding: 3px 8px;
+  line-height: 1.4;
 }
 
 .stream-pagination-bar {
@@ -158,6 +241,11 @@
   width: 0;
   height: 0;
   overflow: hidden;
+}
+
+/* Tighten MacroReviewDrawer width in empty/compact presentation */
+.closure-app-drawer[data-testid="macro-review-center-drawer"] {
+  --closure-app-drawer-width: min(600px, 85vw);
 }
 
 .stream-line-swatch {
