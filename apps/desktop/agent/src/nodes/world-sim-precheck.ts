@@ -6,6 +6,8 @@ import { buildUndercurrentGeoSoftHints } from '../worldSim/geopoliticsSoftHints'
 import {
   ACTOR_FLIP_WARNING_PRESSURE_THRESHOLD,
   PRELOAD_BLOCK_CHAR_QUOTAS,
+  resolveSceneChapterIndices,
+  resolveSceneLocationIds,
   WORLD_SIM_SCENE_AGENDA_SUBTEXTS_MAX_CHARS,
   WORLD_SIM_UNDERCURRENT_COLLISIONS_MAX_CHARS,
   buildCustomTableEvalSnapshot,
@@ -724,6 +726,7 @@ export function buildEpisodeAnchorsSection(input: {
         ? sortedAllEpisodes
         : [];
 
+  // Pass 1: tighten verbose text strings
   // 1. 多维位置与节奏坐标
   const bookTotal =
     input.totalEpisodes ?? (sortedAllEpisodes.length > 0 ? sortedAllEpisodes.length : undefined);
@@ -872,7 +875,6 @@ export function buildEpisodeAnchorsSection(input: {
     }
   }
 
-  // 3. 本章挂载的全部 1..M 条细纲
   if (mountedEpisodes.length === 1) {
     for (const bullet of formatEpisodeOutlineBullets(mountedEpisodes[0]!, '- ')) {
       lines.push(bullet);
@@ -888,7 +890,6 @@ export function buildEpisodeAnchorsSection(input: {
     }
   }
 
-  // 4. 跨章长场前序衔接锚（presentationSpans 跨多章的 synopsis 衔接）
   if (Array.isArray(input.priorSpanSynopses) && input.priorSpanSynopses.length > 0) {
     lines.push('- 跨章长场前序衔接锚（延续前序已写段脉络）：');
     for (const span of input.priorSpanSynopses.slice(0, 6)) {
@@ -1159,10 +1160,7 @@ function describePatchPropertyUpdate(
   return `${title}[${bits.join('，')}]`;
 }
 
-/**
- * 纯代码 `as-of-T` 折叠 `workspace.history` 中已生效（未被撤销）的 `storyPatches`，
- * 将历史战损、通道封印与势力版图演变投影到当前读取视图，同时严格不破坏原始工作区并过滤未来事件。
- */
+/** 纯代码 `as-of-T` 折叠激活态 `story_change` 历史补丁（不修改原工作区）。 */
 export function projectAtlasHistoryAsOfT(
   workspace: AtlasWorkspace,
   cut: AtlasTimeCut = {},
@@ -1470,9 +1468,7 @@ function extractLocationPointerFromState(state: Record<string, unknown>): string
   return undefined;
 }
 
-/**
- * 确保 `MicroSpatialTacticalPacket` 严格不超过 `maxChars`（默认 1400 chars）且保持 schema 合法。
- */
+/** 压缩 `MicroSpatialTacticalPacket` 至 `maxChars`（默认 1400 chars）且保持 schema 合法。 */
 export function compactSpatialTacticalPacket(
   packet: MicroSpatialTacticalPacket,
   maxChars = MICRO_SPATIAL_TACTICAL_PACKET_DEFAULT_MAX_CHARS,
@@ -1815,7 +1811,10 @@ export function summarizeAtlasWorkspace(
   const matchedObjectIds = new Set<string>();
   const refSet = new Set<string>([
     ...cardIds,
-    ...chapterScenes.flatMap((s) => [...(s.assetRefs ?? []), ...(s.location_refs ?? [])]),
+    ...chapterScenes.flatMap((s) => [
+      ...(s.assetRefs ?? []),
+      ...resolveSceneLocationIds(s, { locationCardIds: new Set() }),
+    ]),
   ]);
 
   const activeCards = assetCards.filter((c) => refSet.has(c.id));
@@ -1988,7 +1987,7 @@ export function summarizeAtlasWorkspace(
   // Also infer present characters from chapterScenes referencing both a character card and a visible location
   const resolveScenePrimaryObjectId = (scene: SceneNode): string | undefined => {
     if (objectIdBySceneId.has(scene.id)) return objectIdBySceneId.get(scene.id);
-    for (const locRef of scene.location_refs ?? []) {
+    for (const locRef of resolveSceneLocationIds(scene, { locationCardIds: new Set() })) {
       const bare = extractAtlasBindingTargetId(locRef, 'location') ?? locRef;
       const mapped = objectLookupByPointer.get(bare);
       if (mapped) return mapped;
@@ -2328,8 +2327,9 @@ export function summarizeAtlasWorkspace(
   const sortedScenes = [...chapterScenes].sort(
     (a, b) =>
       a.storyTime - b.storyTime ||
-      a.presentationOrder.chapter - b.presentationOrder.chapter ||
-      a.presentationOrder.pos - b.presentationOrder.pos,
+      (resolveSceneChapterIndices(a)[0] ?? Number.MAX_SAFE_INTEGER) -
+        (resolveSceneChapterIndices(b)[0] ?? Number.MAX_SAFE_INTEGER) ||
+      (a.presentationOrder?.pos ?? 0) - (b.presentationOrder?.pos ?? 0),
   );
   const arrivalTransitions: MicroSpatialArrivalTransition[] = [];
   for (let i = 1; i < sortedScenes.length && arrivalTransitions.length < 4; i += 1) {
@@ -3929,11 +3929,11 @@ export function compileWorldSimulationGate(
       const val = rec[locKey];
       if (typeof val === 'string' && val.trim()) sceneLocationIds.add(val.trim());
     }
+    for (const locId of resolveSceneLocationIds(sc, { locationCardIds: locCardIds }))
+      sceneLocationIds.add(locId);
     for (const ref of sc.assetRefs ?? []) {
       const trimmed = ref.trim();
-      if (!trimmed) continue;
-      if (charCardIds.has(trimmed)) onStageCharacterIds.add(trimmed);
-      if (locCardIds.has(trimmed)) sceneLocationIds.add(trimmed);
+      if (trimmed && charCardIds.has(trimmed)) onStageCharacterIds.add(trimmed);
     }
   }
 

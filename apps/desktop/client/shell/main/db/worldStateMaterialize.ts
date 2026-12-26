@@ -4,12 +4,13 @@ import {
   CHECKPOINT_MIN_PATCH_DELTA,
   assembleChapterStateSummary,
   episodeOutlineSchema,
-  isSceneInEpisode,
   promiseBeatSchema,
   promiseEntrySchema,
+  resolveSceneEpisodeIds,
   sceneNodeSchema,
   sourceLifecycleRefSchema,
   type ChapterSubjectActivityInput,
+  type EpisodeAccessorInput,
   type PromiseBeat,
   type PromiseEntry,
   type ReducedState,
@@ -294,44 +295,40 @@ export async function readOrderedEpisodeIds(projectDir: string): Promise<string[
   return [...sources.outlines].sort((a, b) => a.index - b.index).map((o) => o.id);
 }
 
-/** beat 的候选 episode ids（episodeId 直挂 + scene 单挂 + presentationSpans 全展开——M:N 场跨多章）。 */
-function beatEpisodeCandidates(beat: PromiseBeat, sceneById: Map<string, SceneNode>): string[] {
+/** beat 的候选 episode ids（episodeId 直挂 + scene 单源解析，覆盖 placement/spans/episodeId/chapter）。 */
+function beatEpisodeCandidates(
+  beat: PromiseBeat,
+  sceneById: Map<string, SceneNode>,
+  episodes?: readonly EpisodeAccessorInput[],
+): string[] {
   const out: string[] = [];
   if (beat.episodeId !== undefined) out.push(beat.episodeId);
   const scene = sceneById.get(beat.sceneRef);
-  if (scene !== undefined) {
-    if (scene.episodeId !== undefined) out.push(scene.episodeId);
-    for (const span of scene.presentationSpans ?? []) out.push(span.episodeId);
-  }
+  if (scene !== undefined) out.push(...resolveSceneEpisodeIds(scene, episodes));
   return out;
 }
 
-/**
- * beat 是否归属某 episode：episodeId 直挂 OR scene 命中（isSceneInEpisode 单源——episodeId / spans M:N）。
- * chapterBeats / beatsNextEpisode 的 membership 判定（离散目标 episode 直判）。
- */
+/** beat 是否归属某 episode：episodeId 直挂 OR scene 命中（resolveSceneEpisodeIds 单源）。 */
 function beatInEpisode(
   beat: PromiseBeat,
   episodeId: string,
   sceneById: Map<string, SceneNode>,
+  episodes?: readonly EpisodeAccessorInput[],
 ): boolean {
   if (beat.episodeId === episodeId) return true;
   const scene = sceneById.get(beat.sceneRef);
-  return scene !== undefined && isSceneInEpisode(scene, episodeId);
+  return scene !== undefined && resolveSceneEpisodeIds(scene, episodes).includes(episodeId);
 }
 
-/**
- * beat 的归属 episode index（beatsBefore/beatsThrough 的序判定）：候选 episodes 的**最小** index
- * （多候选 = M:N 跨章场——取最早呈现章：beat 在读者首次见到的场发生；确定性归一）。候选全不可解析
- * （dangling sceneRef 且无 episodeId）→ null（序判定排除该 beat，机械跳过 mirror assemble ③ dangling）。
- */
+/** beat 的归属 episode index：候选 episodes 的最小 index（dangling → null）。 */
 function beatMinEpisodeIndex(
   beat: PromiseBeat,
   sceneById: Map<string, SceneNode>,
   indexById: Map<string, number>,
+  episodes?: readonly EpisodeAccessorInput[],
 ): number | null {
   let min: number | null = null;
-  for (const epId of beatEpisodeCandidates(beat, sceneById)) {
+  for (const epId of beatEpisodeCandidates(beat, sceneById, episodes)) {
     const idx = indexById.get(epId);
     if (idx !== undefined && (min === null || idx < min)) min = idx;
   }
@@ -598,14 +595,14 @@ export async function materializeChapterSummaryCore(
   const beatsThrough: PromiseBeat[] = [];
   const chapterBeats: PromiseBeat[] = [];
   const beatsNextEpisode: PromiseBeat[] = [];
+  const { sceneById, outlines } = sources;
   for (const beat of sources.beats) {
-    if (beatInEpisode(beat, episodeId, sources.sceneById)) chapterBeats.push(beat);
-    if (nextEpisodeId !== null && beatInEpisode(beat, nextEpisodeId, sources.sceneById)) {
+    if (beatInEpisode(beat, episodeId, sceneById, outlines)) chapterBeats.push(beat);
+    if (nextEpisodeId !== null && beatInEpisode(beat, nextEpisodeId, sceneById, outlines)) {
       beatsNextEpisode.push(beat);
     }
     if (n !== null) {
-      // n null 时 before/through 边界不可判 → 两窗皆空（③ stage 窗降级，assemble 另记 degradedNote）。
-      const minIdx = beatMinEpisodeIndex(beat, sources.sceneById, indexById);
+      const minIdx = beatMinEpisodeIndex(beat, sceneById, indexById, outlines);
       if (minIdx !== null) {
         if (minIdx < n) beatsBefore.push(beat);
         if (minIdx <= n) beatsThrough.push(beat);

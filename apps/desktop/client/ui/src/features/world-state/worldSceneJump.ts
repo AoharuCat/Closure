@@ -23,6 +23,10 @@
  * 元素级守卫纪律（spec/ui/state-management「数组形状守卫必到元素级」）：creativeFields 的
  * unknown seam 逐节点验 id/index/episodeId 形态，畸形数据静默降级 null。
  */
+import {
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
+} from '@closure/shared-contracts/renderer';
 import { isSceneGraphLike } from '../structure/layout';
 
 /** 章元数据最小面（NovelChapterMeta 的结构子集——测试可自造轻量章）。 */
@@ -39,52 +43,29 @@ export interface WorldSceneChapterTarget<T extends WorldChapterLike = WorldChapt
   chapter: T;
 }
 
-interface SceneEpisodeLink {
-  episodeIds: string[];
-  fallbackChapterOrdinal: number | null;
-}
-
-/** scene_graph.nodes 里按 id 找场并提取章归属线索（元素级守卫——残缺节点跳过）。 */
-function readSceneEpisodeLink(sceneGraph: unknown, sceneId: string): SceneEpisodeLink | null {
+/** scene_graph.nodes 里按 id 找场并走单源访问器提取章索引（元素级守卫——残缺节点跳过）。 */
+function readSceneNodeById(sceneGraph: unknown, sceneId: string): Record<string, unknown> | null {
   if (!isSceneGraphLike(sceneGraph)) return null;
   for (const raw of sceneGraph.nodes) {
     if (!raw || typeof raw !== 'object') continue;
     const node = raw as Record<string, unknown>;
-    if (node.id !== sceneId || typeof node.id !== 'string') continue;
-    const episodeIds: string[] = [];
-    if (typeof node.episodeId === 'string' && node.episodeId.length > 0) {
-      episodeIds.push(node.episodeId);
-    }
-    const spans = node.presentationSpans;
-    if (Array.isArray(spans)) {
-      for (const span of spans) {
-        if (!span || typeof span !== 'object') continue;
-        const epId = (span as Record<string, unknown>).episodeId;
-        if (typeof epId === 'string' && epId.length > 0) episodeIds.push(epId);
-      }
-    }
-    const po = node.presentationOrder;
-    const chapter =
-      po && typeof po === 'object' ? (po as Record<string, unknown>).chapter : undefined;
-    const fallbackChapterOrdinal =
-      typeof chapter === 'number' && Number.isFinite(chapter) ? chapter : null;
-    return { episodeIds, fallbackChapterOrdinal };
+    if (node.id === sceneId && typeof node.id === 'string') return node;
   }
   return null;
 }
 
 /** episode_outlines 里按 id 收集 index（元素级守卫）。 */
-function collectEpisodeIndices(episodeOutlines: unknown): Map<string, number> {
-  const indices = new Map<string, number>();
-  if (!Array.isArray(episodeOutlines)) return indices;
+function collectEpisodeInputs(episodeOutlines: unknown): Array<{ id: string; index: number }> {
+  const out: Array<{ id: string; index: number }> = [];
+  if (!Array.isArray(episodeOutlines)) return out;
   for (const raw of episodeOutlines) {
     if (!raw || typeof raw !== 'object') continue;
     const entry = raw as Record<string, unknown>;
     if (typeof entry.id !== 'string' || entry.id.length === 0) continue;
     if (typeof entry.index !== 'number' || !Number.isFinite(entry.index)) continue;
-    indices.set(entry.id, entry.index);
+    out.push({ id: entry.id, index: entry.index });
   }
-  return indices;
+  return out;
 }
 
 /**
@@ -112,19 +93,18 @@ export function resolveSceneChapterTarget<T extends WorldChapterLike>(input: {
   sceneId: string;
 }): WorldSceneChapterTarget<T> | null {
   const { sceneGraph, episodeOutlines, chapters, sceneId } = input;
-  const link = readSceneEpisodeLink(sceneGraph, sceneId);
-  if (!link) return null;
-
-  let chapterOrdinal: number | null = null;
-  if (link.episodeIds.length > 0) {
-    const indices = collectEpisodeIndices(episodeOutlines);
-    for (const episodeId of link.episodeIds) {
-      const index = indices.get(episodeId);
-      if (index === undefined) continue;
-      if (chapterOrdinal === null || index < chapterOrdinal) chapterOrdinal = index;
-    }
+  const node = readSceneNodeById(sceneGraph, sceneId);
+  if (!node) return null;
+  const episodes = collectEpisodeInputs(episodeOutlines);
+  // 保持单源解析顺序；当存在 placement/episodeId/presentationSpans 时若均无法映射到有效集纲则回退至 presentationOrder.chapter 仅限非显式 unscheduled 节点。
+  const resolvedIndices = resolveSceneChapterIndices(node, episodes);
+  let chapterOrdinal: number | null = resolvedIndices.length > 0 ? resolvedIndices[0]! : null;
+  if (chapterOrdinal === null && resolveSceneEpisodeIds(node, episodes).length > 0) {
+    const fallback = resolveSceneChapterIndices({
+      presentationOrder: node.presentationOrder as { chapter?: number | null } | null | undefined,
+    });
+    chapterOrdinal = fallback.length > 0 ? fallback[0]! : null;
   }
-  if (chapterOrdinal === null) chapterOrdinal = link.fallbackChapterOrdinal;
   if (chapterOrdinal === null) return null;
 
   if (!Array.isArray(chapters)) return null;

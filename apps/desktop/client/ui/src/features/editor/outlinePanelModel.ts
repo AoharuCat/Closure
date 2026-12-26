@@ -1,3 +1,4 @@
+import { resolveSceneChapterIndices } from '@closure/shared-contracts/renderer';
 import {
   applyEpisodeActions,
   applyInfoReleaseActions,
@@ -23,15 +24,7 @@ import {
 import type { StructureChapterFocusTarget } from '../../shared/store/structureStore';
 import { randomUUID } from '../../shared/util/id';
 
-/**
- * dogfood R2 批次 C（大纲面板升级）纯函数模型层。
- *
- * 范式判据（ADR-3）：这里只做「不理解意义」的机械投影——按 phase_ref 过滤集纲、
- * 按 line.phase_ref 数场景、经 applyEpisodeActions（shared-contracts 单一写通道投影器）
- * 投影 update_episode patch。语义产出（打磨文案/细化集纲）走 sendAgentMessage 对话路径，
- * 不在本层。防御式 narrow：creativeFields 是 Partial<Record<CreativeFieldKey, unknown>>，
- * 本层收 unknown 出类型化结果。
- */
+/** Pure outline projection model (filtering, counting, and applyEpisodeActions wrappers). */
 
 /**
  * W11c（design §16.6）：大纲页撤销 / 重做只作用于这两个字段——不撤别的页（设定卡、结构图）
@@ -728,16 +721,14 @@ export function projectEpisodeReorder(
 export function findFirstSceneIdForChapter(
   sceneGraph: unknown,
   chapterIndex: number | undefined,
+  episodes?: readonly EpisodeOutline[],
 ): string | null {
   if (typeof chapterIndex !== 'number' || !Number.isFinite(chapterIndex)) return null;
   const nodes = (sceneGraph as { nodes?: unknown } | null | undefined)?.nodes;
   if (!Array.isArray(nodes)) return null;
   const inChapter = nodes
     .filter((n): n is Record<string, unknown> => isRecord(n))
-    .filter((n) => {
-      const po = n.presentationOrder as { chapter?: unknown } | undefined;
-      return isRecord(po) && po.chapter === chapterIndex;
-    })
+    .filter((n) => resolveSceneChapterIndices(n, episodes).includes(chapterIndex))
     .sort((a, b) => {
       const pa = (a.presentationOrder as { pos?: number } | undefined)?.pos ?? 0;
       const pb = (b.presentationOrder as { pos?: number } | undefined)?.pos ?? 0;
@@ -803,7 +794,7 @@ export function buildUnitStructureFocus(
   };
 }
 
-/** 读取单章关联的 info_release_map 条目（兼容按 episodeId 或 sceneRef 匹配）。 */
+/** 读取单章关联的 info_release_map 条目（兼容 episodeId、chapter-plan:/旧 episode: 或 sceneRef）。 */
 export function resolveEpisodeInfoGapEntry(
   rawInfoReleaseMap: unknown,
   episodeId: string,
@@ -812,10 +803,11 @@ export function resolveEpisodeInfoGapEntry(
   const parsed = infoReleaseMapSchema.safeParse(rawInfoReleaseMap);
   if (!parsed.success) return undefined;
   return parsed.data.entries.find(
-    (entry) =>
-      entry.episodeId === episodeId ||
-      entry.sceneRef === `episode:${episodeId}` ||
-      (sceneId ? entry.sceneRef === sceneId : false),
+    (e) =>
+      e.episodeId === episodeId ||
+      e.sceneRef === `chapter-plan:${episodeId}` ||
+      e.sceneRef === `episode:${episodeId}` ||
+      (sceneId ? e.sceneRef === sceneId : false),
   );
 }
 
@@ -839,7 +831,10 @@ export function projectEpisodeInfoGapUpdate(
 
   const nextEntry: InfoReleaseEntry = {
     id: existing?.id ?? `info-ep-${episodeId}`,
-    sceneRef: existing?.sceneRef ?? opts?.sceneId ?? `episode:${episodeId}`,
+    sceneRef:
+      existing?.sceneRef && !existing.sceneRef.startsWith('episode:')
+        ? existing.sceneRef
+        : (opts?.sceneId ?? `chapter-plan:${episodeId}`),
     episodeId,
     ...(existing?.reveal ? { reveal: existing.reveal } : {}),
     ...(existing?.withhold ? { withhold: existing.withhold } : {}),

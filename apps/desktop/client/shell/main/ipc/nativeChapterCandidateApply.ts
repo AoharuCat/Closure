@@ -1,5 +1,15 @@
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
-import type { PiNativeConsumedFileState } from '@closure/shared-contracts';
+import type {
+  EpisodeAccessorInput,
+  PiNativeConsumedFileState,
+  PiNativeEnhancedGoalRunInput,
+  ScenePlacement,
+} from '@closure/shared-contracts';
+import {
+  planAutoCreateChapter,
+  resolveSceneEpisodeIds,
+  type ChapterAcceptArtifact,
+} from '@closure/shared-contracts';
 import {
   resolveProjectWorkIdentity,
   sourceLifecycleReadPort,
@@ -7,7 +17,6 @@ import {
 } from '../fs/sourceObserver';
 import { isChapterFinalLandingReady } from '@closure/shared-contracts/server';
 import path from 'node:path';
-import { planAutoCreateChapter, type ChapterAcceptArtifact } from '@closure/shared-contracts';
 import { acceptChapterCandidate, loadProject, prepareProjectSave } from '../sync';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
@@ -23,13 +32,13 @@ import {
 } from '../runtime/nativeChapterSourceReceipt';
 import { chapterWriteHandler } from './toolHandlers/chapterHandlers';
 import type { ToolHandler } from './toolHandlers/types';
-import type { PiNativeEnhancedGoalRunInput } from '@closure/shared-contracts';
 
-/**
- * Single-source derivation of `novel.chapters[i].episodeRefs` and `sceneSpanBindings`
- * for an episode from `project.yaml`'s `episode_outlines` & `scene_graph`.
- * Shared by `acceptNativeChapterCandidateHandler` and Opening Arena auto-chapter adopt.
- */
+/** Derives `novel.chapters[i].episodeRefs` and `sceneSpanBindings` from `episode_outlines` & `scene_graph`. */
+type SpanBinding = {
+  readonly sceneId: string;
+  readonly spanPos?: number;
+  readonly spanRole?: 'start' | 'continue' | 'close';
+};
 export function deriveChapterEpisodeAndSceneBindings(
   project:
     | {
@@ -41,6 +50,7 @@ export function deriveChapterEpisodeAndSceneBindings(
         readonly scene_graph?: {
           readonly nodes?: ReadonlyArray<{
             readonly id?: string;
+            readonly placement?: ScenePlacement;
             readonly episodeId?: string;
             readonly presentationOrder?: { readonly chapter?: number; readonly pos?: number };
             readonly presentationSpans?: ReadonlyArray<{
@@ -53,39 +63,30 @@ export function deriveChapterEpisodeAndSceneBindings(
     | null
     | undefined,
   episodeId: string | undefined,
-): {
-  readonly episodeRefs?: string[];
-  readonly sceneSpanBindings?: Array<{
-    readonly sceneId: string;
-    readonly spanPos?: number;
-    readonly spanRole?: 'start' | 'continue' | 'close';
-  }>;
-} {
+): { readonly episodeRefs?: string[]; readonly sceneSpanBindings?: SpanBinding[] } {
   const cleanEpId = typeof episodeId === 'string' ? episodeId.trim() : '';
   if (!cleanEpId) return {};
-
   const sceneNodes = Array.isArray(project?.scene_graph?.nodes) ? project!.scene_graph!.nodes! : [];
-  const episodeOutline = Array.isArray(project?.episode_outlines)
-    ? project!.episode_outlines!.find((ep) => ep?.id === cleanEpId)
-    : undefined;
-
+  const epList = project?.episode_outlines ?? [];
+  const episodeOutline = epList.find((ep) => ep?.id === cleanEpId);
   const seenSceneIds = new Set<string>();
-  const sceneSpanBindings: Array<{
-    readonly sceneId: string;
-    readonly spanPos?: number;
-    readonly spanRole?: 'start' | 'continue' | 'close';
-  }> = [];
-
+  const sceneSpanBindings: SpanBinding[] = [];
+  const epAccessors: EpisodeAccessorInput[] = epList.flatMap((ep) =>
+    ep && typeof ep.id === 'string' && typeof ep.index === 'number'
+      ? [{ id: ep.id, index: ep.index }]
+      : [],
+  );
   for (const node of sceneNodes) {
     if (!node || typeof node.id !== 'string' || !node.id.trim()) continue;
+    if (!resolveSceneEpisodeIds(node, epAccessors).includes(cleanEpId)) continue;
+    seenSceneIds.add(node.id);
     const spans = Array.isArray(node.presentationSpans) ? node.presentationSpans : [];
     const spanIdx = spans.findIndex(
-      (s: { readonly episodeId?: string } | null | undefined) => s?.episodeId === cleanEpId,
+      (s: { readonly episodeId?: string }) => s?.episodeId === cleanEpId,
     );
     if (spanIdx >= 0) {
-      seenSceneIds.add(node.id);
       const span = spans[spanIdx]!;
-      const spanRole: 'start' | 'continue' | 'close' | undefined =
+      const role =
         spans.length <= 1
           ? undefined
           : spanIdx === 0
@@ -93,19 +94,17 @@ export function deriveChapterEpisodeAndSceneBindings(
             : spanIdx === spans.length - 1
               ? 'close'
               : 'continue';
+      const p = span.pos;
       sceneSpanBindings.push({
         sceneId: node.id,
-        ...(typeof span.pos === 'number' && span.pos >= 0 ? { spanPos: span.pos } : {}),
-        ...(spanRole ? { spanRole } : {}),
+        ...(typeof p === 'number' && p >= 0 ? { spanPos: p } : {}),
+        ...(role ? { spanRole: role } : {}),
       });
-      continue;
-    }
-    if (node.episodeId === cleanEpId) {
-      seenSceneIds.add(node.id);
-      const pos = node.presentationOrder?.pos;
+    } else {
+      const p = node.presentationOrder?.pos;
       sceneSpanBindings.push({
         sceneId: node.id,
-        ...(typeof pos === 'number' && pos >= 0 ? { spanPos: pos } : {}),
+        ...(typeof p === 'number' && p >= 0 ? { spanPos: p } : {}),
       });
     }
   }

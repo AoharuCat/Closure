@@ -190,4 +190,101 @@ describe('screenwritingBlueprintHandlers lenient growth_curve handling', () => {
     expect(curves[0]?.character_id).toBe('char-hero');
     expect(curves[0]?.start_state).toBe('被保留的合法成长起点');
   });
+
+  it('removes bp-info mirror entries when infoGapHook is cleared or its scene no longer exists', async () => {
+    const dir = createBlueprintTempProject();
+    const doc = loadProject(dir)!;
+    doc.info_release_map = {
+      version: 1,
+      updatedBy: 'agent',
+      entries: [
+        { id: 'bp-info-sc-deleted', sceneRef: 'sc-deleted', reveal: ['残留旧镜像'] },
+        { id: 'manual-keep', sceneRef: 'sc-keep', reveal: ['手工条目保留'] },
+      ],
+    };
+    saveProject(dir, doc);
+
+    const created = await handleScreenwritingBlueprintCommit(
+      dir,
+      {
+        scenes: [
+          {
+            id: 'sc-keep',
+            title: '对峙场',
+            craftBlueprint: { infoGapHook: { readerKnows: '主角已识破陷阱' } },
+          },
+        ],
+      },
+      { allowAdultOverride: true },
+    );
+    expect(created.ok).toBe(true);
+    expect(created.mirroredInfoReleaseIds).toEqual(['bp-info-sc-keep']);
+    const afterCreate = loadProject(dir)!;
+    expect(afterCreate.info_release_map?.entries.map((e) => e.id).sort()).toEqual([
+      'bp-info-sc-keep',
+      'manual-keep',
+    ]);
+
+    const cleared = await handleScreenwritingBlueprintCommit(
+      dir,
+      {
+        scenes: [
+          {
+            id: 'sc-keep',
+            craftBlueprint: { infoGapHook: {} },
+          },
+        ],
+      },
+      { allowAdultOverride: true },
+    );
+    expect(cleared.ok).toBe(true);
+    const afterClear = loadProject(dir)!;
+    expect(afterClear.info_release_map?.entries.map((e) => e.id)).toEqual(['manual-keep']);
+    expect(
+      afterClear.scene_graph?.nodes.find((n) => n.id === 'sc-keep')?.craftBlueprint?.infoGapHook,
+    ).toBeUndefined();
+  });
+
+  it('syncs locationIds and placement when updating a scene with location_refs and episodeId', async () => {
+    const dir = createBlueprintTempProject();
+    const doc = loadProject(dir)!;
+    doc.episode_outlines = [
+      { id: 'ep-1', index: 0, title: '第一章' } as never,
+      { id: 'ep-2', index: 1, title: '第二章' } as never,
+    ];
+    doc.scene_graph = {
+      version: 1,
+      updatedBy: 'agent',
+      edges: [],
+      lines: [],
+      art_overrides: [],
+      nodes: [
+        {
+          id: 'sc-sync',
+          title: '旧场',
+          storyTime: 0,
+          episodeId: 'ep-1',
+          placement: { status: 'scheduled', episodeIds: ['ep-1'] },
+          locationIds: ['loc-a'],
+          location_refs: ['loc-a'],
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+          lineTags: [],
+        } as never,
+      ],
+    };
+    saveProject(dir, doc);
+
+    const res = await handleScreenwritingBlueprintCommit(
+      dir,
+      { scenes: [{ id: 'sc-sync', episodeId: 'ep-2', location_refs: ['loc-b'] }] },
+      { allowAdultOverride: true },
+    );
+    expect(res.ok).toBe(true);
+    const updated = loadProject(dir)?.scene_graph?.nodes.find((n) => n.id === 'sc-sync');
+    expect(updated?.locationIds).toEqual(['loc-a', 'loc-b']);
+    expect(updated?.location_refs).toEqual(['loc-a', 'loc-b']);
+    expect(updated?.placement).toEqual({ status: 'scheduled', episodeIds: ['ep-2'] });
+    expect(updated?.episodeId).toBe('ep-2');
+  });
 });

@@ -1,18 +1,4 @@
-// ── Story 7.3 原子编辑词汇（child3 R2 / PLOTTER Table 8）──
-//
-// 结构修订用 5 个标准原子操作（加桥段/加悬念/加伏笔/插反转/改事件）表达，使修订结构化、可追踪。
-// 范式判据（ADR-3 / .trellis/spec/core/creative-vs-mechanical.md）：
-//   - 原子操作**执行**（图操作展开 + 约束校验）= 纯代码（expandAtomicEditOp / validateAtomicEditOps）；
-//   - 编辑**提议**（哪个 issue 用哪个操作 + 目标参数 + 创作判断）= LLM Director（director-agent.yaml 重规划段）。
-// 纯代码只做机械展开 + 图约束校验（DAG/reachability/dangling），**绝不判**「这个反转/桥段合理吗」——归 Director。
-//
-// 🔑 设计决断（code reality 驱动，design §1）：
-//   5 操作是 schema 层**复合宏**，expander 展开成既有 SceneGraphAction/PromiseAction bounded primitives，
-//   喂既有 applySceneGraphActions/applyPromiseActions（projector 零改）→ 既有 handler 落地（零新 IPC/写工具）。
-//   完全 mirror Story 1.7 expandForkBranch（图操作 intent → 纯代码 expander → bounded actions 批次）。
-//
-// 5 操作改**结构化数据**（scene_graph / promise_registry 创作字段），**不改正文 prose**。
-// prose 重生成 + isomorphic-git 落地 + 护栏联动 = Story 7.4 范围（design §5）。
+// 原子编辑词汇：5 个复合操作展开为 bounded SceneGraphAction/PromiseAction 并做确定性图约束校验（不改正文）。
 
 import { z } from 'zod';
 import type { PromiseAction } from './creativeFields/promiseActions';
@@ -25,6 +11,7 @@ import {
   sceneGraphSchema,
   sceneNodeSchema,
 } from './creativeFields/sceneGraph';
+import { resolveSceneChapterIndices } from './narrativeAccessors';
 import {
   applySceneGraphActions,
   validateSceneGraph,
@@ -578,8 +565,8 @@ function isSceneStrictlyPriorTo(
   if (isAncestor && !isDescendant) return true;
   if (isDescendant && !isAncestor) return false;
 
-  const cChap = cand.presentationOrder?.chapter ?? 0;
-  const aChap = after.presentationOrder?.chapter ?? 0;
+  const cChap = resolveSceneChapterIndices(cand)[0] ?? Number.MAX_SAFE_INTEGER;
+  const aChap = resolveSceneChapterIndices(after)[0] ?? Number.MAX_SAFE_INTEGER;
   if (cChap !== aChap) return cChap < aChap;
 
   const cPos = cand.presentationOrder?.pos ?? 0;
@@ -752,8 +739,8 @@ function validateInsertTwistFairness(
       const priorNodes = projected.nodes
         .filter((n) => n.id !== twistSceneId && isPrior(n.id))
         .sort((a, b) => {
-          const ca = a.presentationOrder?.chapter ?? 0;
-          const cb = b.presentationOrder?.chapter ?? 0;
+          const ca = resolveSceneChapterIndices(a)[0] ?? Number.MAX_SAFE_INTEGER;
+          const cb = resolveSceneChapterIndices(b)[0] ?? Number.MAX_SAFE_INTEGER;
           if (ca !== cb) return ca - cb;
           const pa = a.presentationOrder?.pos ?? 0;
           const pb = b.presentationOrder?.pos ?? 0;

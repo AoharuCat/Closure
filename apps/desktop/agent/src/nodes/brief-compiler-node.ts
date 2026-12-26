@@ -11,6 +11,8 @@ import { resolveBriefDualTrackContext } from './briefDualTrackHelper';
 import { preserveCompileReportReadContext } from './read-context-report';
 import {
   PRELOAD_BLOCK_CHAR_QUOTAS,
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
   type CustomTableEvalSnapshotMap,
   type ReusableAgentNodeContract,
   actorAgendaClockSchema,
@@ -269,18 +271,11 @@ function deriveContinuity(
   targetIdx: number | undefined,
   episodeIndexById: Map<string, number>,
 ): string | undefined {
-  const spans = scene.presentationSpans ?? [];
-  // 无 M:N spans = 单章场（1.1 行为，episodeId 直挂）→ 本章内
-  if (spans.length === 0) {
-    return '本章内';
-  }
-  // 所有 spans 都指向本章（M:N 形态但实际单章发布）→ 本章内（无需 index 解析）
-  const crossEpisodeIds = spans
-    .filter((s) => s.episodeId !== targetEpisodeId)
-    .map((s) => s.episodeId);
-  if (crossEpisodeIds.length === 0) {
-    return '本章内';
-  }
+  if (scene.placement?.status === 'unscheduled') return undefined;
+  const boundEpisodeIds = resolveSceneEpisodeIds(scene);
+  if (boundEpisodeIds.length === 0) return '本章内';
+  const crossEpisodeIds = boundEpisodeIds.filter((id) => id !== targetEpisodeId);
+  if (crossEpisodeIds.length === 0) return '本章内';
   // 有跨章 span → 需 episode 序判前后；无 index 解析 → 派不出，不造假
   if (targetIdx === undefined) return undefined;
 
@@ -362,8 +357,8 @@ export function compilePlotPoints(
         ...(n.pacingRole !== undefined ? { pacingRole: n.pacingRole } : {}),
         ...(n.role !== undefined ? { role: n.role } : {}),
         ...(n.assetRefs && n.assetRefs.length > 0 ? { assetRefs: [...n.assetRefs] } : {}),
-        ...(n.location_refs && n.location_refs.length > 0
-          ? { location_refs: [...n.location_refs] }
+        ...(resolveSceneLocationIds(n, { locationCardIds: new Set() }).length > 0
+          ? { location_refs: resolveSceneLocationIds(n, { locationCardIds: new Set() }) }
           : {}),
         ...(n.spatialTransition !== undefined ? { spatialTransition: n.spatialTransition } : {}),
         ...(n.craftBlueprint !== undefined ? { craftBlueprint: n.craftBlueprint } : {}),
@@ -2550,14 +2545,14 @@ async function collectPriorSpanSynopses(params: {
   const priorEpisodeToScene = new Map<string, { sceneId: string; sceneTitle?: string }>();
 
   for (const sc of chapterScenes) {
-    const spans = sc.presentationSpans;
-    if (!Array.isArray(spans) || spans.length <= 1) continue;
-    for (const sp of spans) {
-      if (activeEpisodeIds.has(sp.episodeId)) continue;
-      const ord = epIndexById.get(sp.episodeId);
+    const boundEpIds = resolveSceneEpisodeIds(sc, sortedEpisodes);
+    if (boundEpIds.length <= 1) continue;
+    for (const epId of boundEpIds) {
+      if (activeEpisodeIds.has(epId)) continue;
+      const ord = epIndexById.get(epId);
       if (ord === undefined || ord >= targetOrdinal) continue;
-      if (!priorEpisodeToScene.has(sp.episodeId)) {
-        priorEpisodeToScene.set(sp.episodeId, { sceneId: sc.id, sceneTitle: sc.title });
+      if (!priorEpisodeToScene.has(epId)) {
+        priorEpisodeToScene.set(epId, { sceneId: sc.id, sceneTitle: sc.title });
       }
     }
   }
@@ -2773,7 +2768,10 @@ async function collectL1PreloadedSections(params: {
   );
   const cardIds = Array.from(
     new Set([
-      ...chapterScenes.flatMap((s) => [...(s.assetRefs ?? []), ...(s.location_refs ?? [])]),
+      ...chapterScenes.flatMap((s) => [
+        ...(s.assetRefs ?? []),
+        ...resolveSceneLocationIds(s, { locationCardIds: new Set() }),
+      ]),
       ...pinnedCardIds,
       ...(readContext?.pov.kind === 'character' ? [readContext.pov.subjectId] : []),
     ]),
@@ -2997,7 +2995,7 @@ async function collectL1PreloadedSections(params: {
   const chapterQueryHints: string[] = [
     ...(currentEpisodeForHints?.title ? [currentEpisodeForHints.title] : []),
     ...chapterScenes.flatMap((sc) =>
-      [sc.title, ...(Array.isArray(sc.location_refs) ? sc.location_refs : [])].filter(
+      [sc.title, ...resolveSceneLocationIds(sc, { locationCardIds: new Set() })].filter(
         (v): v is string => typeof v === 'string' && v.trim().length >= 2,
       ),
     ),

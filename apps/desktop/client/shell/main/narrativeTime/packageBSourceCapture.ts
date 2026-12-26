@@ -4,6 +4,7 @@ import {
   chapterReadEligibility,
   isAdultOnlyAssetCard,
   resolveChapterIdForEpisode,
+  resolveSceneEpisodeIds,
   stripChapterFrontmatter,
   canonicalSourceRefJson,
   sameSourceIdentity,
@@ -11,6 +12,7 @@ import {
   sceneGraphSchema,
   episodeOutlinesSchema,
   promiseRegistrySchema,
+  type EpisodeAccessorInput,
   type SourceBoundAnnotation,
   type PublishedSourceSpan,
   type DerivedQualification,
@@ -71,24 +73,21 @@ function collectAnchorIdsDeep(value: unknown, out: Set<string>): void {
 function filterSceneGraphForCaptureTrack(
   graph: SceneGraph,
   adultEpisodeIds: ReadonlySet<string>,
+  episodes?: readonly EpisodeAccessorInput[],
 ): { graph: SceneGraph; adultSceneIds: Set<string> } {
   const adultSceneIds = new Set<string>();
   const keptNodes = graph.nodes.filter((node) => {
-    const anchors = [
+    const epHits = [
+      ...resolveSceneEpisodeIds(node, episodes),
       node.episodeId,
-      ...(
-        (node as { presentationSpans?: ReadonlyArray<{ episodeId?: string }> }).presentationSpans ??
-        []
-      ).map((s) => s.episodeId),
-    ].filter((v): v is string => typeof v === 'string' && v.length > 0);
-    if (
-      anchors.some((ep) => adultEpisodeIds.has(ep)) ||
-      isRestrictedJsonRecord(node as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS)
-    ) {
-      adultSceneIds.add(node.id);
-      return false;
-    }
-    return true;
+      ...(node.presentationSpans ?? []).map((s) => s.episodeId),
+      ...(node.placement?.status === 'scheduled' ? node.placement.episodeIds : []),
+    ];
+    const restricted =
+      epHits.some((e) => Boolean(e) && adultEpisodeIds.has(e!)) ||
+      isRestrictedJsonRecord(node as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS);
+    if (restricted) adultSceneIds.add(node.id);
+    return !restricted;
   });
   const keptIds = new Set(keptNodes.map((n) => n.id));
   const keptEdges = graph.edges.filter(
@@ -102,11 +101,9 @@ function filterSceneGraphForCaptureTrack(
     const keptPlanIds = new Set(
       keptNodes.map((n) => n.timePlanRef?.planId).filter((id): id is string => Boolean(id)),
     );
-    const keptPlans = nextNt.plans.filter(
-      (p) =>
-        keptPlanIds.has(p.planId) &&
-        !isRestrictedJsonRecord(p as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
-    );
+    const isRest = (v: unknown) =>
+      isRestrictedJsonRecord(v as Record<string, unknown>, ADULT_PRUNE_OPTS);
+    const keptPlans = nextNt.plans.filter((p) => keptPlanIds.has(p.planId) && !isRest(p));
     const refAnchorIds = new Set<string>();
     for (const p of keptPlans) collectAnchorIdsDeep(p, refAnchorIds);
     const byId = new Map(nextNt.anchors.map((a) => [a.anchorId, a] as const));
@@ -122,11 +119,7 @@ function filterSceneGraphForCaptureTrack(
           q.push(id);
         }
     }
-    const keptAnchors = nextNt.anchors.filter(
-      (a) =>
-        refAnchorIds.has(a.anchorId) &&
-        !isRestrictedJsonRecord(a as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
-    );
+    const keptAnchors = nextNt.anchors.filter((a) => refAnchorIds.has(a.anchorId) && !isRest(a));
     nextNt = { ...nextNt, plans: keptPlans, anchors: keptAnchors };
   }
   return {
@@ -699,7 +692,11 @@ export async function capturePackageBSourceEvidence(request: PackageBSourceCaptu
       let safeEpisodes = episodes.data;
       let safeRegistryData = registry.success ? registry.data : undefined;
       if (!allowAdult) {
-        const filteredGraph = filterSceneGraphForCaptureTrack(graph.data, adultEpisodeIds);
+        const filteredGraph = filterSceneGraphForCaptureTrack(
+          graph.data,
+          adultEpisodeIds,
+          episodes.data,
+        );
         safeGraph = filteredGraph.graph;
         safeEpisodes = pruneRestrictedJsonValue(
           episodes.data.filter(

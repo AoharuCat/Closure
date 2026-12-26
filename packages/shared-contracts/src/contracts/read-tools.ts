@@ -5,6 +5,11 @@ import type { EpisodeOutline } from './creativeFields/outlineV2SchemaAndHelpers'
 import type { GrowthCurve, PacingCurve } from './creativeFields/curvesAndInfoRelease';
 import type { SceneGraph } from './creativeFields/sceneGraph';
 import type { NativeReadContext } from './read-context';
+import {
+  isSceneUnscheduled,
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
+} from './narrativeAccessors';
 
 /** Task 4：长篇世界状态默认最大读取 patch 窗口（替代旧硬编码 512）。 */
 export const DEFAULT_WORLD_READ_MAX_PATCHES = 8192;
@@ -335,15 +340,14 @@ export function projectPacingCurveForReadContext(
 
     if (options?.sceneGraph) {
       for (const node of options.sceneGraph.nodes) {
-        const anchors = [
-          node.episodeId,
-          ...(node.presentationSpans ?? []).map((s) => s.episodeId),
-        ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+        const anchors = resolveSceneEpisodeIds(node, options.episodes);
+        const chapterIdx = resolveSceneChapterIndices(node, options.episodes)[0];
         const sceneUnlocked =
           anchors.length > 0
             ? anchors.every((epId) => eligibleEpisodeIds.has(epId))
-            : node.presentationOrder !== undefined &&
-              eligibleChapterIndices.has(node.presentationOrder.chapter);
+            : !isSceneUnscheduled(node) &&
+              chapterIdx !== undefined &&
+              eligibleChapterIndices.has(chapterIdx);
 
         if (sceneUnlocked) eligibleSceneIds.add(node.id);
         if (node.actRef) {

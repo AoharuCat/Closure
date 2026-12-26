@@ -29,6 +29,7 @@ export function ForeshadowFooterBar({
   const storeLocale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const storeProjectPath = useAppStore((s) => s.currentProject?.path ?? '');
   const storeProjectId = useAppStore((s) => s.currentProject?.projectId ?? undefined);
+  const promiseRegistry = useAppStore((s) => s.creativeFields.promise_registry);
   const { t } = useI18n(storeLocale);
 
   const projectPath = explicitProjectPath ?? storeProjectPath;
@@ -58,7 +59,7 @@ export function ForeshadowFooterBar({
 
   useEffect(() => {
     void loadReminder();
-  }, [loadReminder, refreshTick]);
+  }, [loadReminder, refreshTick, promiseRegistry]);
 
   if (!bridgeReady || !projectPath) return null;
 

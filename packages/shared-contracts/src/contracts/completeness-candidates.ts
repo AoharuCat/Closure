@@ -12,6 +12,12 @@ import type { StructureStrictness } from './creativeFields/fieldMetadata';
 import { readGrowthCurves } from './arc-coverage';
 import type { ReusableAgentNodeContract } from './agent-contract';
 import type { EmotionVerifyResult } from './emotion-verify';
+import {
+  isSceneUnscheduled,
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
+  type SceneNodeAccessorInput,
+} from './narrativeAccessors';
 
 // ── Story 4.4：创作完整性候选汇编（L1 纯代码，design §1-§5 / ADR-3 / .trellis/spec/core/creative-vs-mechanical.md）──
 //
@@ -962,22 +968,7 @@ function isScopeFreeformExempt(
 
 function getSceneEpisodeIds(scene: unknown): string[] {
   if (!scene || typeof scene !== 'object') return [];
-  const s = scene as {
-    episodeId?: unknown;
-    presentationSpans?: ReadonlyArray<{ episodeId?: unknown }>;
-  };
-  const out = new Set<string>();
-  if (typeof s.episodeId === 'string' && s.episodeId.trim().length > 0) {
-    out.add(s.episodeId.trim());
-  }
-  if (Array.isArray(s.presentationSpans)) {
-    for (const span of s.presentationSpans) {
-      if (span && typeof span.episodeId === 'string' && span.episodeId.trim().length > 0) {
-        out.add(span.episodeId.trim());
-      }
-    }
-  }
-  return Array.from(out);
+  return resolveSceneEpisodeIds(scene as SceneNodeAccessorInput);
 }
 
 /**
@@ -2093,16 +2084,9 @@ export function auditGoldenOpeningNamedCast(
       const nodeEpIds = getSceneEpisodeIds(node).filter((id) => openingEpIdSet.has(id));
       const matchedEpId: string | undefined = nodeEpIds[0];
       let inOpening = nodeEpIds.length > 0;
-      if (!inOpening && openingEpisodes.length === 0) {
-        const chap = node.presentationOrder?.chapter;
-        if (
-          typeof chap === 'number' &&
-          Number.isFinite(chap) &&
-          chap >= 0 &&
-          chap < openingChapterCount
-        ) {
-          inOpening = true;
-        }
+      if (!inOpening && openingEpisodes.length === 0 && !isSceneUnscheduled(node)) {
+        const chap = resolveSceneChapterIndices(node, input.episodes)[0];
+        if (chap !== undefined && chap < openingChapterCount) inOpening = true;
       }
       if (!inOpening) continue;
       if (Array.isArray(node.assetRefs)) {

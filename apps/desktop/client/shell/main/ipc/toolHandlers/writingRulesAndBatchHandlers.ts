@@ -43,6 +43,7 @@ import {
   resolveCanonicalStyleSuiteId,
   resolveEffectiveLeaderPersonaConfig,
   resolveEffectiveVolumeTitleRule,
+  resolveSceneEpisodeIds,
   shouldExcludeChapterFromTrack,
   summarizeEpisodeBatchBadges,
   validateAuditRescueRevision,
@@ -1498,9 +1499,9 @@ function sanitizeBatchReviewProjectDoc(
         }
       })()
     : null;
-  const rawEpisodes = Array.isArray(doc?.episode_outlines)
-    ? (doc.episode_outlines.filter(isPlainObject) as Array<Record<string, unknown>>)
-    : [];
+  const arrOf = (v: unknown) => (Array.isArray(v) ? v.filter(isPlainObject) : []);
+  const rawEpisodes = arrOf(doc?.episode_outlines);
+  const pruneB = <T>(v: T) => (allowAdult ? v : pruneRestrictedJsonValue(v, BATCH_ADULT_PRUNE));
   const episodes: Array<Record<string, unknown>> = [];
   for (const ep of rawEpisodes) {
     const epId = typeof ep.id === 'string' ? ep.id.trim() : '';
@@ -1510,48 +1511,55 @@ function sanitizeBatchReviewProjectDoc(
       ((epId && adultEpisodeIds.has(epId)) || isRestrictedJsonRecord(ep, BATCH_ADULT_PRUNE))
     )
       continue;
-    episodes.push(!allowAdult ? pruneRestrictedJsonValue(ep, BATCH_ADULT_PRUNE) : ep);
+    episodes.push(pruneB(ep));
   }
   if (!doc) return { episodes, projectDoc: null };
   const adultSceneIds = new Set<string>();
   const sceneAnchors = new Map<string, string[]>();
   const rawSg = isPlainObject(doc.scene_graph) ? doc.scene_graph : undefined;
-  for (const rawNode of Array.isArray(rawSg?.nodes) ? rawSg.nodes : []) {
-    if (!isPlainObject(rawNode) || typeof rawNode.id !== 'string' || !rawNode.id.trim()) continue;
+  const epAcc = rawEpisodes.flatMap((ep) =>
+    typeof ep.id === 'string' && typeof ep.index === 'number'
+      ? [{ id: ep.id, index: ep.index }]
+      : [],
+  );
+  for (const rawNode of arrOf(rawSg?.nodes)) {
+    const nid = typeof rawNode.id === 'string' ? rawNode.id.trim() : '';
+    if (!nid) continue;
+    const rawSp = arrOf(rawNode.presentationSpans).map((s) => s.episodeId);
+    const rawPl =
+      isPlainObject(rawNode.placement) && Array.isArray(rawNode.placement.episodeIds)
+        ? rawNode.placement.episodeIds
+        : [];
+    const rawIds = [
+      ...resolveSceneEpisodeIds(rawNode, epAcc),
+      rawNode.episodeId,
+      ...rawSp,
+      ...rawPl,
+    ];
     const anchors = [
-      typeof rawNode.episodeId === 'string' ? rawNode.episodeId.trim() : '',
-      ...(Array.isArray(rawNode.presentationSpans)
-        ? rawNode.presentationSpans.map((s) =>
-            isPlainObject(s) && typeof s.episodeId === 'string' ? s.episodeId.trim() : '',
-          )
-        : []),
-    ].filter(Boolean);
-    sceneAnchors.set(rawNode.id.trim(), anchors);
+      ...new Set(rawIds.map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean)),
+    ];
+    sceneAnchors.set(nid, anchors);
     if (
       !allowAdult &&
       (anchors.some((ep) => adultEpisodeIds.has(ep)) ||
         isRestrictedJsonRecord(rawNode, BATCH_ADULT_PRUNE))
     )
-      adultSceneIds.add(rawNode.id.trim());
+      adultSceneIds.add(nid);
   }
   const adultCardIds = new Set<string>();
+  const keepCard = (raw: unknown): raw is Record<string, unknown> => {
+    if (!isPlainObject(raw)) return false;
+    const cid = typeof raw.id === 'string' ? raw.id.trim() : '';
+    if (cid && excludedCardIds.has(cid)) return false;
+    const blocked =
+      !allowAdult &&
+      (isAdultOnlyAssetCard(raw, cardSchema) || isRestrictedJsonRecord(raw, BATCH_ADULT_PRUNE));
+    if (blocked && cid) adultCardIds.add(cid);
+    return !blocked;
+  };
   const assetCards = Array.isArray(doc.asset_cards)
-    ? doc.asset_cards
-        .filter((raw): raw is Record<string, unknown> => {
-          if (!isPlainObject(raw)) return false;
-          const cid = typeof raw.id === 'string' ? raw.id.trim() : '';
-          if (cid && excludedCardIds.has(cid)) return false;
-          if (
-            !allowAdult &&
-            (isAdultOnlyAssetCard(raw, cardSchema) ||
-              isRestrictedJsonRecord(raw, BATCH_ADULT_PRUNE))
-          ) {
-            if (cid) adultCardIds.add(cid);
-            return false;
-          }
-          return true;
-        })
-        .map((c) => (!allowAdult ? pruneRestrictedJsonValue(c, BATCH_ADULT_PRUNE) : c))
+    ? doc.asset_cards.filter(keepCard).map(pruneB)
     : undefined;
   const sceneAllowed = (sceneRef: unknown): boolean => {
     const sid = typeof sceneRef === 'string' ? sceneRef.trim() : '';
@@ -1566,15 +1574,11 @@ function sanitizeBatchReviewProjectDoc(
   };
   let promiseRegistry = doc.promise_registry;
   if (isPlainObject(promiseRegistry)) {
-    const rawBeats = Array.isArray(promiseRegistry.beats)
-      ? promiseRegistry.beats.filter(isPlainObject)
-      : [];
-    const rawArr = Array.isArray(promiseRegistry.arrangements)
-      ? promiseRegistry.arrangements.filter(isPlainObject)
-      : [];
-    const rawProms = Array.isArray(promiseRegistry.promises)
-      ? promiseRegistry.promises.filter(isPlainObject)
-      : [];
+    const [rawBeats, rawArr, rawProms] = [
+      arrOf(promiseRegistry.beats),
+      arrOf(promiseRegistry.arrangements),
+      arrOf(promiseRegistry.promises),
+    ];
     const withTimeline = new Set(
       [...rawBeats, ...rawArr].map((b) => String(b.promiseId ?? '')).filter(Boolean),
     );
@@ -1588,12 +1592,8 @@ function sanitizeBatchReviewProjectDoc(
       if (allowedEpisodeIds !== null && epId && !allowedEpisodeIds.has(epId)) return false;
       return sceneAllowed(b.sceneRef);
     };
-    const beats = rawBeats
-      .filter(keepEntry)
-      .map((b) => (!allowAdult ? pruneRestrictedJsonValue(b, BATCH_ADULT_PRUNE) : b));
-    const arrangements = rawArr
-      .filter(keepEntry)
-      .map((a) => (!allowAdult ? pruneRestrictedJsonValue(a, BATCH_ADULT_PRUNE) : a));
+    const beats = rawBeats.filter(keepEntry).map(pruneB);
+    const arrangements = rawArr.filter(keepEntry).map(pruneB);
     const liveIds = new Set(
       [...beats, ...arrangements].map((b) => String(b.promiseId ?? '')).filter(Boolean),
     );

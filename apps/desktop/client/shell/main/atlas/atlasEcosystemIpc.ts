@@ -31,8 +31,11 @@ import {
   promiseRegistrySchema,
   reduceSubject,
   relationshipGraphSchema,
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
   sceneGraphSchema,
   type AssetCard,
+  type SceneNode,
 } from '@closure/shared-contracts';
 import {
   applyAtlasCommand,
@@ -101,7 +104,10 @@ import {
   parseEpisodeIdFromSliceId,
 } from '../db/worldStateRepository';
 import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
-import { hasPrivatePromptMetadata, wipeImagePrivateMetadata } from '@closure/media-research/fs/manuscriptExportVisuals';
+import {
+  hasPrivatePromptMetadata,
+  wipeImagePrivateMetadata,
+} from '@closure/media-research/fs/manuscriptExportVisuals';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import {
   assertProjectRestoreAdmissionOpen,
@@ -434,6 +440,47 @@ function isAdultAtlasCardRecord(rec: Record<string, unknown>): boolean {
   });
 }
 
+const isAdultRec = (v: unknown) =>
+  isRestrictedJsonRecord(v as Record<string, unknown>, ATLAS_ADULT_PRUNE);
+const pruneA = <T>(v: T) => pruneRestrictedJsonValue(v, ATLAS_ADULT_PRUNE);
+const keepTrackEps = (
+  eps: readonly { id: string; title: string }[],
+  aEps: ReadonlySet<string>,
+  allow: boolean,
+) =>
+  allow
+    ? eps
+    : pruneA(eps.filter((e) => !aEps.has(e.id) && !isAdultRec(e) && !hasAdultAtlasText(e.title)));
+const keepTrackNodes = (
+  nodes: readonly SceneNode[],
+  eps: readonly { id: string; index: number }[],
+  cards: readonly AssetCard[],
+  aEps: ReadonlySet<string>,
+  aCards: ReadonlySet<string>,
+) =>
+  pruneA(
+    nodes.filter((n) => {
+      const epHits = [
+        ...resolveSceneEpisodeIds(n, eps),
+        ...(n.episodeId ? [n.episodeId] : []),
+        ...(n.presentationSpans ?? []).map((s) => s.episodeId),
+        ...(n.placement?.status === 'scheduled' ? n.placement.episodeIds : []),
+      ];
+      const locHits = [
+        ...resolveSceneLocationIds(n, { assetCards: cards }),
+        ...(n.locationIds ?? []),
+        ...(n.location_refs ?? []),
+        ...(n.assetRefs ?? []),
+      ];
+      return (
+        !epHits.some((e) => aEps.has(e)) &&
+        !isAdultRec(n) &&
+        !hasAdultAtlasText(n.title) &&
+        !locHits.some((r) => matchesAdultAtlasId(r, aCards))
+      );
+    }),
+  );
+
 function partitionCardsForAtlasTrack(
   rawCards: readonly unknown[],
   parsedCards: readonly AssetCard[],
@@ -491,16 +538,15 @@ function sanitizeWorkspaceForAllAges(
   for (const obj of Object.values(ws.objects)) {
     if (
       (obj.locationId && matchesAdultAtlasId(obj.locationId, adultCardIds)) ||
-      isRestrictedJsonRecord(obj as unknown as Record<string, unknown>, ATLAS_ADULT_PRUNE) ||
+      isAdultRec(obj) ||
       hasAdultAtlasText(obj.title)
-    ) {
+    )
       adultObjectIds.add(obj.objectId);
-    }
   }
   const objects: Record<string, SpatialObject> = {};
   for (const [id, obj] of Object.entries(ws.objects)) {
     if (adultObjectIds.has(id)) continue;
-    const cleaned = pruneRestrictedJsonValue(cloneJson(obj), ATLAS_ADULT_PRUNE);
+    const cleaned = pruneA(cloneJson(obj));
     if (cleaned.parentObjectId && adultObjectIds.has(cleaned.parentObjectId))
       delete cleaned.parentObjectId;
     objects[id] = cleaned;
@@ -509,23 +555,20 @@ function sanitizeWorkspaceForAllAges(
   for (const [id, conn] of Object.entries(ws.connections)) {
     if (
       adultObjectIds.has(conn.from.objectId) ||
-      (conn.destination.kind === 'object' && adultObjectIds.has(conn.destination.objectId))
+      (conn.destination.kind === 'object' && adultObjectIds.has(conn.destination.objectId)) ||
+      isAdultRec(conn)
     )
       continue;
-    if (isRestrictedJsonRecord(conn as unknown as Record<string, unknown>, ATLAS_ADULT_PRUNE))
-      continue;
-    connections[id] = pruneRestrictedJsonValue(cloneJson(conn), ATLAS_ADULT_PRUNE);
+    connections[id] = pruneA(cloneJson(conn));
   }
   const features: AtlasWorkspace['features'] = {};
   for (const [id, feat] of Object.entries(ws.features)) {
     if (feat.objectId && adultObjectIds.has(feat.objectId)) continue;
-    features[id] = pruneRestrictedJsonValue(cloneJson(feat), ATLAS_ADULT_PRUNE);
+    features[id] = pruneA(cloneJson(feat));
   }
   const bindings: AtlasWorkspace['bindings'] = {};
-  for (const [id, binding] of Object.entries(ws.bindings)) {
-    if (adultObjectIds.has(binding.objectId)) continue;
-    bindings[id] = pruneRestrictedJsonValue(cloneJson(binding), ATLAS_ADULT_PRUNE);
-  }
+  for (const [id, b] of Object.entries(ws.bindings))
+    if (!adultObjectIds.has(b.objectId)) bindings[id] = pruneA(cloneJson(b));
   return { workspace: { ...ws, objects, connections, features, bindings }, adultObjectIds };
 }
 
@@ -554,19 +597,15 @@ export async function readAtlasProjectSnapshot(
     parsedCards.success ? parsedCards.data : [],
     allowAdult,
   );
-
-  const locationCards = cards.filter(
-    (c): c is Extract<AssetCard, { type: 'location' }> =>
-      c.type === 'location' && c.status !== 'deprecated',
-  );
-  const characterCards = cards.filter(
-    (c): c is Extract<AssetCard, { type: 'character' }> =>
-      c.type === 'character' && c.status !== 'deprecated',
-  );
-  const orgCards = cards.filter(
-    (c): c is Extract<AssetCard, { type: 'organization' }> =>
-      c.type === 'organization' && c.status !== 'deprecated',
-  );
+  const byType = <T extends AssetCard['type']>(t: T) =>
+    cards.filter(
+      (c): c is Extract<AssetCard, { type: T }> => c.type === t && c.status !== 'deprecated',
+    );
+  const [locationCards, characterCards, orgCards] = [
+    byType('location'),
+    byType('character'),
+    byType('organization'),
+  ];
   const locationCardLookups = locationCards.map((c) => ({
     id: c.id,
     name: c.name,
@@ -579,53 +618,24 @@ export async function readAtlasProjectSnapshot(
   const phases = allowAdult ? rawPhases : pruneRestrictedJsonValue(rawPhases, ATLAS_ADULT_PRUNE);
   const episodesParsed = episodeOutlinesSchema.safeParse(doc.episode_outlines ?? []);
   const rawEpisodes = episodesParsed.success ? episodesParsed.data : [];
-  const episodes = allowAdult
-    ? rawEpisodes
-    : pruneRestrictedJsonValue(
-        rawEpisodes.filter(
-          (ep) =>
-            !adultEpisodeIds.has(ep.id) &&
-            !isRestrictedJsonRecord(ep as unknown as Record<string, unknown>, ATLAS_ADULT_PRUNE) &&
-            !hasAdultAtlasText(ep.title),
-        ),
-        ATLAS_ADULT_PRUNE,
-      );
-  const promiseParsed = promiseRegistrySchema.safeParse(doc.promise_registry);
-  const promiseRegistry = promiseParsed.success
-    ? allowAdult
-      ? promiseParsed.data
-      : pruneRestrictedJsonValue(promiseParsed.data, ATLAS_ADULT_PRUNE)
-    : undefined;
-  const infoReleaseParsed = infoReleaseMapSchema.safeParse(doc.info_release_map);
-  const infoReleaseMap = infoReleaseParsed.success
-    ? allowAdult
-      ? infoReleaseParsed.data
-      : pruneRestrictedJsonValue(infoReleaseParsed.data, ATLAS_ADULT_PRUNE)
-    : undefined;
-  const relGraphParsed = relationshipGraphSchema.safeParse(doc.relationship_graph);
-  const relGraph = relGraphParsed.success
-    ? allowAdult
-      ? relGraphParsed.data
-      : pruneRestrictedJsonValue(relGraphParsed.data, ATLAS_ADULT_PRUNE)
-    : undefined;
+  const episodes = keepTrackEps(rawEpisodes, adultEpisodeIds, allowAdult);
+  const optTrack = <T>(p: { success: true; data: T } | { success: false }) =>
+    p.success ? (allowAdult ? p.data : pruneA(p.data)) : undefined;
+  const promiseRegistry = optTrack(promiseRegistrySchema.safeParse(doc.promise_registry));
+  const infoReleaseMap = optTrack(infoReleaseMapSchema.safeParse(doc.info_release_map));
+  const relGraph = optTrack(relationshipGraphSchema.safeParse(doc.relationship_graph));
   const sceneGraphParsed = sceneGraphSchema.safeParse(doc.scene_graph);
   const sceneGraph = sceneGraphParsed.success
     ? allowAdult
       ? sceneGraphParsed.data
       : {
           ...sceneGraphParsed.data,
-          nodes: pruneRestrictedJsonValue(
-            sceneGraphParsed.data.nodes.filter(
-              (n) =>
-                !(n.episodeId && adultEpisodeIds.has(n.episodeId)) &&
-                !isRestrictedJsonRecord(
-                  n as unknown as Record<string, unknown>,
-                  ATLAS_ADULT_PRUNE,
-                ) &&
-                !hasAdultAtlasText(n.title) &&
-                !(n.location_refs ?? []).some((ref) => matchesAdultAtlasId(ref, adultCardIds)),
-            ),
-            ATLAS_ADULT_PRUNE,
+          nodes: keepTrackNodes(
+            sceneGraphParsed.data.nodes,
+            rawEpisodes,
+            parsedCards.success ? parsedCards.data : [],
+            adultEpisodeIds,
+            adultCardIds,
           ),
         }
     : undefined;
@@ -927,7 +937,10 @@ export async function readAtlasProjectSnapshot(
     sceneIdsByObjectId.set(objId, new Set(sceneList));
   }
   for (const node of sceneGraph?.nodes ?? []) {
-    const refs = [...(node.location_refs ?? []), ...(node.assetRefs ?? [])];
+    const refs = [
+      ...resolveSceneLocationIds(node, { assetCards: cards }),
+      ...(node.assetRefs ?? []),
+    ];
     for (const ref of refs) {
       const objId =
         index.locationIdToObjectId.get(ref) ?? (index.byObjectId.has(ref) ? ref : undefined);
@@ -1914,25 +1927,21 @@ export async function computeProjectSpatialContinuityIssues(
     : sanitizeWorkspaceForAllAges(folded, adultCardIds);
   const sceneGraphParsed = sceneGraphSchema.safeParse(doc.scene_graph);
   if (!sceneGraphParsed.success || sceneGraphParsed.data.nodes.length === 0) return [];
+  const episodesParsed = episodeOutlinesSchema.safeParse(doc.episode_outlines ?? []);
   const filteredSceneGraph = allowAdult
     ? sceneGraphParsed.data
     : {
         ...sceneGraphParsed.data,
-        nodes: pruneRestrictedJsonValue(
-          sceneGraphParsed.data.nodes.filter(
-            (n) =>
-              !(n.episodeId && adultEpisodeIds.has(n.episodeId)) &&
-              !isRestrictedJsonRecord(n as unknown as Record<string, unknown>, ATLAS_ADULT_PRUNE) &&
-              !hasAdultAtlasText(n.title) &&
-              !(n.location_refs ?? []).some((ref) => matchesAdultAtlasId(ref, adultCardIds)) &&
-              !(n.assetRefs ?? []).some((ref) => matchesAdultAtlasId(ref, adultCardIds)),
-          ),
-          ATLAS_ADULT_PRUNE,
+        nodes: keepTrackNodes(
+          sceneGraphParsed.data.nodes,
+          episodesParsed.success ? episodesParsed.data : [],
+          cardsParsed.success ? cardsParsed.data : [],
+          adultEpisodeIds,
+          adultCardIds,
         ),
       };
   if (filteredSceneGraph.nodes.length === 0) return [];
   const outlineParsed = outlineV2Schema.safeParse(doc.outline_v2 ?? doc.outline);
-  const episodesParsed = episodeOutlinesSchema.safeParse(doc.episode_outlines ?? []);
   const promiseParsed = promiseRegistrySchema.safeParse(doc.promise_registry);
   const infoReleaseParsed = infoReleaseMapSchema.safeParse(doc.info_release_map);
   const assetCards = cards.map((c) => ({
@@ -1943,20 +1952,7 @@ export async function computeProjectSpatialContinuityIssues(
     aliases: readLocationAliases(rawCards, c.id),
   }));
   const episodes = episodesParsed.success
-    ? allowAdult
-      ? episodesParsed.data
-      : pruneRestrictedJsonValue(
-          episodesParsed.data.filter(
-            (ep) =>
-              !adultEpisodeIds.has(ep.id) &&
-              !isRestrictedJsonRecord(
-                ep as unknown as Record<string, unknown>,
-                ATLAS_ADULT_PRUNE,
-              ) &&
-              !hasAdultAtlasText(ep.title),
-          ),
-          ATLAS_ADULT_PRUNE,
-        )
+    ? keepTrackEps(episodesParsed.data, adultEpisodeIds, allowAdult)
     : [];
   const issues = computeSpatialContinuityIssuesPure({
     workspace,

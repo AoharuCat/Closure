@@ -1,4 +1,11 @@
 import type { CustomTableRow, CustomWorldTableDef } from '../contracts/world-custom-tables';
+import type { ScenePlacement } from '../contracts/creativeFields/sceneGraph';
+import {
+  resolveSceneEpisodeIds,
+  resolveSceneLineIds,
+  resolveSceneLocationIds,
+} from '../contracts/narrativeAccessors';
+import { resolvePromiseMilestones } from '../contracts/promiseUnified';
 import { extractAtlasBindingTargetId } from './bindingTargetId';
 import { evaluateCondition } from './route';
 import {
@@ -122,11 +129,7 @@ export interface AtlasCharacterPlacement {
 }
 
 export type CharacterRelationTension =
-  | 'hostile'
-  | 'wanted'
-  | 'surveillance'
-  | 'emotional_tension'
-  | 'ally';
+  'hostile' | 'wanted' | 'surveillance' | 'emotional_tension' | 'ally';
 
 export interface AtlasCharacterCollisionAlert {
   id: string;
@@ -322,10 +325,7 @@ export interface WorkspaceLocationIndex {
   uniqueAliasToObjectId: Map<string, string>;
 }
 
-/**
- * Builds deterministic lookup maps across `workspace.objects`, `workspace.bindings`,
- * and `workspace.features`, always using single-source `extractAtlasBindingTargetId`.
- */
+/** Builds deterministic lookup maps across workspace objects/bindings/features. */
 export function buildWorkspaceLocationIndex(
   workspace: AtlasWorkspace,
   locationCards?: readonly { id: string; name: string; aliases?: readonly string[] }[],
@@ -723,10 +723,7 @@ const PRECURSOR_LABELS: Readonly<
   gateway_or_crisis: '跨界通道或外敌危机',
 };
 
-/**
- * Pure-code non-blocking checker for Phase power ceiling alignment, 3-precursor map transitions,
- * and StoryUnit multi-hop expedition trajectories. Never blocks writing (`severity: 'info' | 'warning'`).
- */
+/** Non-blocking checker for Phase power ceiling, 3-precursor transitions, and StoryUnit trajectories. */
 export function checkPhaseSpatialAlignment(
   input: CheckPhaseSpatialAlignmentInput,
 ): PhaseSpatialAlignmentReport {
@@ -1356,6 +1353,15 @@ export function groupCustomTableMetricsByLocation(
 
 // ── 4. Spatial Fog <-> PromiseRegistry <-> InfoReleaseMap Synchronization ──
 
+export interface PromiseMilestoneLike {
+  id: string;
+  track?: string;
+  beat?: string;
+  episodeId?: string;
+  sceneId?: string;
+  chapterIndex?: number;
+}
+
 export interface PromiseEntryLike {
   id: string;
   description?: string;
@@ -1364,6 +1370,7 @@ export interface PromiseEntryLike {
   category?: string;
   tags?: readonly string[];
   related_asset_ids?: readonly string[];
+  milestones?: readonly PromiseMilestoneLike[];
 }
 
 export interface PromiseBeatLike {
@@ -1452,19 +1459,22 @@ function resolvePayoffEpisodeId(
     ...(registry?.occurrences ?? []),
     ...(registry?.beats ?? []),
   ].filter((r) => r.promiseId === promise.id && r.kind === 'payoff');
-
   const valid = records.filter(
     (r) => !r.semanticClaim || r.semanticClaim.conclusion === 'fulfills',
   );
-  const candidates = valid.length > 0 ? valid : records;
-  const withEp = candidates.filter((r) => Boolean(r.episodeId));
-  if (withEp.length === 0) return undefined;
-  if (!episodeOrderMap) return withEp[0]!.episodeId;
-  return [...withEp].sort(
+  const epIds = new Set<string>();
+  for (const r of valid.length > 0 ? valid : records) if (r.episodeId) epIds.add(r.episodeId);
+  for (const m of promise.milestones ?? []) {
+    if (m.beat === 'payoff' && m.track !== 'planned' && m.episodeId) epIds.add(m.episodeId);
+  }
+  const candidates = Array.from(epIds);
+  if (candidates.length === 0) return undefined;
+  if (!episodeOrderMap) return candidates[0];
+  return candidates.sort(
     (a, b) =>
-      (episodeOrderMap[a.episodeId!] ?? Number.POSITIVE_INFINITY) -
-      (episodeOrderMap[b.episodeId!] ?? Number.POSITIVE_INFINITY),
-  )[0]!.episodeId;
+      (episodeOrderMap[a] ?? Number.POSITIVE_INFINITY) -
+      (episodeOrderMap[b] ?? Number.POSITIVE_INFINITY),
+  )[0];
 }
 
 function findMatchingInfoReleaseReveal(
@@ -1714,22 +1724,13 @@ export function isEntityVisibleInViewpoint(
     opts?.asOfChapterOrdinal,
     opts?.episodeOrderMap,
   );
-  if (vp === 'reader') {
-    if (readerUnlocked) return { visible: true, masked: false, visibility: fog.defaultVisibility };
-    if (fog.defaultVisibility === 'rumored') {
-      return {
-        visible: true,
-        masked: true,
-        ...(fog.surfaceFacadeTitle ? { displayTitle: fog.surfaceFacadeTitle } : {}),
-        visibility: 'rumored',
-      };
-    }
-    return { visible: false, masked: true, visibility: 'secret_author_only' };
-  }
-
-  const charId = vp.startsWith('character:') ? vp.slice('character:'.length).trim() : vp;
-  const charDiscovered = Boolean(charId) && (fog.discoveredByCharacterIds ?? []).includes(charId);
-  if (charDiscovered || readerUnlocked) {
+  const charId =
+    vp !== 'reader'
+      ? vp.startsWith('character:')
+        ? vp.slice('character:'.length).trim()
+        : vp
+      : '';
+  if (readerUnlocked || (charId && (fog.discoveredByCharacterIds ?? []).includes(charId))) {
     return { visible: true, masked: false, visibility: fog.defaultVisibility };
   }
   if (fog.defaultVisibility === 'rumored') {
@@ -1751,9 +1752,13 @@ export interface ContinuitySceneNodeLike {
   lineId?: string;
   lineTags?: readonly string[];
   episodeId?: string;
+  placement?: ScenePlacement;
+  presentationSpans?: ReadonlyArray<{ episodeId: string; pos: number }>;
+  presentationOrder?: { chapter: number; pos: number };
   storyTime: number;
   storyTimeLabel?: string;
   assetRefs?: readonly string[];
+  locationIds?: readonly string[];
   location_refs?: readonly string[];
   spatialTransition?: SpatialTransitionLike;
 }
@@ -1820,18 +1825,7 @@ function findMatchingOverride(
   });
 }
 
-/**
- * Pure deterministic spatial continuity checker for Structure `ValidationOverlay` and
- * Writing `ChapterRuleCapsuleBar`.
- *
- * Detects:
- * 1. `'spatial-travel-conflict'`: multi-hop / blocked / impossible travel across adjacent scenes
- * 2. `'spatial-secret-leak'`: public narrative scene referencing a `secret_author_only` location
- *    that has not yet been revealed via `readerUnlockedAtEpisodeId`, `promise_registry`, or `info_release_map`.
- *
- * Strictly honors literary freedom: `freeform_override`, `montage_skip`, `hard_cut`, `flashback`,
- * and `scene_graph.art_overrides` ALWAYS downgrade issues to `severity: 'info'` (`exempted: true`).
- */
+// Pure-code continuity checker ('spatial-travel-conflict' & 'spatial-secret-leak'); honors freeform/art_overrides.
 export function computeSpatialContinuityIssuesPure(
   input: ComputeSpatialContinuityInput,
 ): SpatialContinuityIssue[] {
@@ -1864,24 +1858,28 @@ export function computeSpatialContinuityIssuesPure(
     }
   });
 
+  const knownSceneLocationIds = new Set<string>([
+    ...locationCardIdSet,
+    ...index.locationIdToObjectId.keys(),
+  ]);
+
   // Resolve primary Atlas objectId per scene
   const resolveSceneObjectId = (scene: ContinuitySceneNodeLike): string | undefined => {
     const direct = index.sceneIdToObjectId.get(scene.id);
     if (direct) return direct;
-    for (const ref of scene.location_refs ?? []) {
+    for (const ref of resolveSceneLocationIds(scene, { locationCardIds: knownSceneLocationIds })) {
       const objId = resolveAtlasObjectIdFromRef(index, ref);
       if (objId) return objId;
     }
     for (const assetId of scene.assetRefs ?? []) {
-      if (locationCardIdSet.has(assetId) || index.locationIdToObjectId.has(assetId)) {
-        const objId = resolveAtlasObjectIdFromRef(index, assetId);
+      if (index.byObjectId.has(assetId)) return assetId;
+    }
+    for (const epId of resolveSceneEpisodeIds(scene)) {
+      const ep = episodeById.get(epId);
+      for (const ref of ep?.location_refs ?? []) {
+        const objId = resolveAtlasObjectIdFromRef(index, ref);
         if (objId) return objId;
       }
-    }
-    const ep = scene.episodeId ? episodeById.get(scene.episodeId) : undefined;
-    for (const ref of ep?.location_refs ?? []) {
-      const objId = resolveAtlasObjectIdFromRef(index, ref);
-      if (objId) return objId;
     }
     return undefined;
   };
@@ -1895,14 +1893,14 @@ export function computeSpatialContinuityIssuesPure(
   const issues: SpatialContinuityIssue[] = [];
   const checkedTravelPairs = new Set<string>();
 
-  const getNodeLineIds = (node: ContinuitySceneNodeLike): string[] => {
-    const ids: string[] = [];
-    if (node.lineId) ids.push(node.lineId);
-    for (const tag of node.lineTags ?? []) {
-      if (tag && !ids.includes(tag)) ids.push(tag);
-    }
-    return ids;
-  };
+  const getNodeLineIds = (node: ContinuitySceneNodeLike): string[] => resolveSceneLineIds(node);
+  const toTravelScene = (s: ContinuitySceneNodeLike, includeTransition = false) => ({
+    id: s.id,
+    title: s.title,
+    storyTime: s.storyTime,
+    storyTimeLabel: s.storyTimeLabel,
+    ...(includeTransition ? { spatialTransition: s.spatialTransition } : {}),
+  });
 
   // Helper to evaluate a consecutive pair of scenes
   const checkPair = (
@@ -1947,20 +1945,8 @@ export function computeSpatialContinuityIssuesPure(
 
     const check = compareAdjacentSceneTravel({
       workspace,
-      fromScene: {
-        id: prev.id,
-        title: prev.title,
-        storyTime: prev.storyTime,
-        storyTimeLabel: prev.storyTimeLabel,
-        spatialTransition: prev.spatialTransition,
-      },
-      toScene: {
-        id: next.id,
-        title: next.title,
-        storyTime: next.storyTime,
-        storyTimeLabel: next.storyTimeLabel,
-        spatialTransition: effectiveTransition,
-      },
+      fromScene: toTravelScene(prev, true),
+      toScene: { ...toTravelScene(next), spatialTransition: effectiveTransition },
       fromObjectId,
       toObjectId,
       speedProfile: input.speedProfile,
@@ -1981,21 +1967,11 @@ export function computeSpatialContinuityIssuesPure(
       );
       const baseline = compareAdjacentSceneTravel({
         workspace,
-        fromScene: {
-          id: prev.id,
-          title: prev.title,
-          storyTime: prev.storyTime,
-          storyTimeLabel: prev.storyTimeLabel,
-        },
-        toScene: {
-          id: next.id,
-          title: next.title,
-          storyTime: next.storyTime,
-          storyTimeLabel: next.storyTimeLabel,
-        },
+        fromScene: toTravelScene(prev),
+        toScene: toTravelScene(next),
+        speedProfile: input.speedProfile,
         fromObjectId,
         toObjectId,
-        speedProfile: input.speedProfile,
         ensureLegacyFiniteRoute: true,
       });
       shouldEmit =
@@ -2111,6 +2087,18 @@ export function computeSpatialContinuityIssuesPure(
     }
   }
   const payoffScenesByPromise = new Map<string, Set<string>>();
+  for (const pr of input.promiseRegistry?.promises ?? []) {
+    for (const m of resolvePromiseMilestones(
+      input.promiseRegistry as Parameters<typeof resolvePromiseMilestones>[0],
+      pr.id,
+    )) {
+      if (m.beat === 'payoff' && m.sceneId) {
+        const set = payoffScenesByPromise.get(pr.id) ?? new Set<string>();
+        set.add(m.sceneId);
+        payoffScenesByPromise.set(pr.id, set);
+      }
+    }
+  }
   for (const b of [
     ...(input.promiseRegistry?.beats ?? []),
     ...(input.promiseRegistry?.occurrences ?? []),
@@ -2144,7 +2132,9 @@ export function computeSpatialContinuityIssuesPure(
       continue;
     }
 
-    const sceneOrdinal = node.episodeId ? episodeOrderMap[node.episodeId] : undefined;
+    const sceneEpIds = resolveSceneEpisodeIds(node);
+    const primaryEpId = sceneEpIds[0];
+    const sceneOrdinal = primaryEpId ? episodeOrderMap[primaryEpId] : undefined;
     const unlockedByOrder =
       fog.readerUnlockedAtEpisodeId !== undefined &&
       (sceneOrdinal === undefined ||
@@ -2159,7 +2149,7 @@ export function computeSpatialContinuityIssuesPure(
       continue;
     }
 
-    const ep = node.episodeId ? episodeById.get(node.episodeId) : undefined;
+    const ep = primaryEpId ? episodeById.get(primaryEpId) : undefined;
     const freeformLine = nodeLines.find((l) => l.freeform_override);
     const firstLinePhaseRef = nodeLines.find((l) => Boolean(l.phase_ref))?.phase_ref;
     const phase =

@@ -1,13 +1,4 @@
-// Scene-graph analytics — pure-code utilities over SceneGraph.
-// Story 1.2 landed lineTags reference-integrity check + topology_role → validation
-// profile routing declaration. Story 1.3 lands the validation layer itself:
-// CAUSAL DAG cycle detection + Type 1 converging reachability + Type 2 mesh mapping
-// existence + profile dispatch + structured Issue type + art-mode override downgrade.
-//
-// 范式判据 (ADR-3 / .trellis/spec/core/creative-vs-mechanical.md): all logic here is
-// deterministic reference/topology routing — "does not understand meaning". Anchor
-// placement, Thread-role semantics, issue detection that needs semantic judgement
-// remain LLM-side. No LLM calls, no subjective thresholds.
+// Story 1.2/1.3: Pure-code deterministic validation & projection over SceneGraph.
 
 import {
   collectAllStoryUnits,
@@ -37,6 +28,13 @@ import {
 } from './screenwritingBlueprint';
 import { PLOT_LINE_FUNCTION_VOCAB } from './narrative-enums';
 import { resolveSceneTimePlan, type ResolvedSceneTimePlan } from './narrative-time/scene-plan';
+import {
+  isSceneUnscheduled,
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
+  UNSCHEDULED_CHAPTER_SENTINEL,
+} from './narrativeAccessors';
 
 // ── lineTags reference integrity (Story 1.2 D5) ──
 // 1.2 唯一落地的纯代码校验（字段 1.1 已落、确定性 ref 检查、即时消费者）。
@@ -638,12 +636,30 @@ export interface DanglingSceneRefsInput {
    * 基线——fresh 项目还没建场，entries/beats 确实全悬空）。
    */
   sceneGraph?: unknown;
+  /** 可选集纲列表，用于校验 `chapter-plan:<episodeId>` 章级锚点是否存在。 */
+  episodes?: unknown;
+}
+
+const CHAPTER_PLAN_PREFIX = 'chapter-plan:';
+
+function isValidSceneAnchor(
+  ref: string,
+  nodeIds: ReadonlySet<string>,
+  episodeIds: ReadonlySet<string> | undefined,
+): boolean {
+  if (nodeIds.has(ref)) return true;
+  if (ref.startsWith(CHAPTER_PLAN_PREFIX)) {
+    const epId = ref.slice(CHAPTER_PLAN_PREFIX.length).trim();
+    if (!epId) return false;
+    return episodeIds === undefined || episodeIds.has(epId);
+  }
+  return false;
 }
 
 /** 宽容取 object 属性里的对象数组（unknown → Array 过滤非 object 元素；形态不对 → 空）。 */
 function objectArrayOf(
   source: unknown,
-  key: 'nodes' | 'entries' | 'beats',
+  key: 'nodes' | 'entries' | 'beats' | 'promises',
 ): Record<string, unknown>[] {
   if (source === null || typeof source !== 'object' || Array.isArray(source)) return [];
   const arr = (source as Record<string, unknown>)[key];
@@ -683,11 +699,19 @@ export function findDanglingSceneRefs(input: DanglingSceneRefsInput): DanglingSc
       .map((n) => n.id)
       .filter((id): id is string => typeof id === 'string'),
   );
+  const episodeIds = Array.isArray(input.episodes)
+    ? new Set(
+        input.episodes
+          .filter((ep): ep is Record<string, unknown> => ep !== null && typeof ep === 'object')
+          .map((ep) => ep.id)
+          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0),
+      )
+    : undefined;
 
   const result: DanglingSceneRef[] = [];
   for (const entry of objectArrayOf(input.infoRelease, 'entries')) {
     const sceneRef = optionalRefNote(entry.sceneRef); // 空/空白 sceneRef → undefined = 非引用，跳过
-    if (sceneRef === undefined || nodeIds.has(sceneRef)) continue;
+    if (sceneRef === undefined || isValidSceneAnchor(sceneRef, nodeIds, episodeIds)) continue;
     const note = optionalRefNote(entry.notes);
     result.push({
       field: 'info_release_map',
@@ -698,7 +722,7 @@ export function findDanglingSceneRefs(input: DanglingSceneRefsInput): DanglingSc
   }
   for (const beat of objectArrayOf(input.promiseLedger, 'beats')) {
     const sceneRef = optionalRefNote(beat.sceneRef); // 空/空白 sceneRef → undefined = 非引用，跳过
-    if (sceneRef === undefined || nodeIds.has(sceneRef)) continue;
+    if (sceneRef === undefined || isValidSceneAnchor(sceneRef, nodeIds, episodeIds)) continue;
     const note = optionalRefNote(beat.note);
     result.push({
       field: 'promise_ledger',
@@ -706,6 +730,22 @@ export function findDanglingSceneRefs(input: DanglingSceneRefsInput): DanglingSc
       ownerHint: ownerHintOf(beat.id),
       ...(note !== undefined ? { note } : {}),
     });
+  }
+  for (const promise of objectArrayOf(input.promiseLedger, 'promises')) {
+    const milestones = Array.isArray(promise.milestones) ? promise.milestones : [];
+    for (const rawMs of milestones) {
+      if (!rawMs || typeof rawMs !== 'object' || Array.isArray(rawMs)) continue;
+      const ms = rawMs as Record<string, unknown>;
+      const sceneRef = optionalRefNote(ms.sceneId);
+      if (sceneRef === undefined || isValidSceneAnchor(sceneRef, nodeIds, episodeIds)) continue;
+      const note = optionalRefNote(ms.summary);
+      result.push({
+        field: 'promise_ledger',
+        refId: sceneRef,
+        ownerHint: ownerHintOf(ms.id),
+        ...(note !== undefined ? { note } : {}),
+      });
+    }
   }
   return result;
 }
@@ -1087,6 +1127,16 @@ export function expandForkBranch(
         // canon + canonDiff 漏报（对齐 pattern-seeds CR-007 spread-copy 先例）。handler 路径经 Zod 重 parse
         // 已断别名；此 deep-copy 保护 action list 的直消费者（同人-1 IF / Epic 4.5 retrieval）。
         presentationSpans: n.presentationSpans?.map((s) => ({ ...s })),
+        ...(n.placement
+          ? {
+              placement:
+                n.placement.status === 'scheduled'
+                  ? { ...n.placement, episodeIds: [...n.placement.episodeIds] }
+                  : { ...n.placement },
+            }
+          : {}),
+        ...(n.locationIds ? { locationIds: [...n.locationIds] } : {}),
+        ...(n.literaryTime ? { literaryTime: { ...n.literaryTime } } : {}),
       },
     });
   }
@@ -1264,25 +1314,7 @@ export function canonDiff(graph: SceneGraph, branchLineId: string): CanonDiff {
   return result;
 }
 
-/**
- * SceneNode 结构字段 shallow 相等（canonDiff "changed" 判定）。
- * 比较字段：role/storyTime/storyTimeLabel/presentationOrder/actRef/episodeId/outcomeType/pacingRole/title/summary/presentationSpans。
- * **不含 lineTags**（branch 拷贝机械标到不同 line 是 fork 目的、非分叉后变更信号）。
- * **不含 id/origin_ref**（id 恒不同；origin_ref 是指针）。SceneNode 无 prose（D3 壳）。
- *
- * presentationSpans 数组比较（Story 1.8）：用 JSON.stringify 稳定序列化后字符串比较。spans 是
- * `[{episodeId, pos}]` 简单值数组，JSON 序列化对元素顺序敏感（顺序变 = 不同发布编排 = 分叉后变了），
- * 满足 canonDiff「分叉后变了什么」的语义。undefined 归一为 [] 与缺失 spans（单章场）一致。
- * 简单值数组无需 deep-equal 库；稳定且可读（implement 选型理由）。
- *
- * outcomeType/pacingRole（Story 1.9）：primitive string，`?? ''` 归一后按值比较（对齐上方
- * presentationSpans `?? []` 的第三态归一哲学——undefined 与 '' 同为「未设」，免 LLM/手改产 ''
- * 落第三态致假 changed；BMad CR EDGE-1）。实值差异（如 '惨胜' vs '反转'、'达成' vs ''/undefined）
- * 仍是「分叉后变了什么」的合法 changed 信号。mice_type 在 Line 上不进 node diff（见 §4.3）。
- *
- * title/summary（dogfood R2 批次0）：同 `?? ''` 归一比较（mirror 1.9 两字段）——branch 改了场景
- * 标题/摘要是「分叉后变了什么」的合法 changed 信号；schema .min(1) + `?? ''` 归一致 '' 不入数据。
- */
+/** SceneNode 结构字段 shallow 相等（canonDiff "changed" 判定，不含 id/origin_ref/lineTags）。 */
 function shallowNodeEqual(a: SceneNode, b: SceneNode): boolean {
   return (
     a.role === b.role &&
@@ -1297,40 +1329,14 @@ function shallowNodeEqual(a: SceneNode, b: SceneNode): boolean {
     (a.pacingRole ?? '') === (b.pacingRole ?? '') &&
     (a.title ?? '') === (b.title ?? '') &&
     (a.summary ?? '') === (b.summary ?? '') &&
-    JSON.stringify(a.presentationSpans ?? []) === JSON.stringify(b.presentationSpans ?? [])
+    JSON.stringify(a.presentationSpans ?? []) === JSON.stringify(b.presentationSpans ?? []) &&
+    JSON.stringify(a.placement ?? null) === JSON.stringify(b.placement ?? null) &&
+    JSON.stringify(a.locationIds ?? []) === JSON.stringify(b.locationIds ?? []) &&
+    JSON.stringify(a.literaryTime ?? null) === JSON.stringify(b.literaryTime ?? null)
   );
 }
 
-// ── Story 4.1 scene 精选：按 episode 取本章相关 scene 结构摘要（design §3.1）──
-//
-// 4.0 draft-writer 的 `{{storyPlan}}` 是 `JSON.stringify(scene_graph 全量)`（粗 dump，含 edges/lines/
-// art_overrides/version/updatedBy 等写作无关字段）。4.1 升级为「精选本章涉及场的结构面」——既瘦身上下文
-// （只注本章相关 + 只注结构字段），又承接 Story 1.6 deferred（scene 召回消费点 = Writer compiled context，
-// scene_graph 走纯代码结构查询，不进 closure_* 语义索引）。
-//
-// 范式判据（ADR-3 / .trellis/spec/core/creative-vs-mechanical.md）：本节全是确定性结构查询（id 相等比较
-// + 字段投影）——「不理解意义」。episode 归属判定（episodeId 直挂 / presentationSpans M:N）= 机械 ref
-// 匹配；结构面投影 = 字段子集提取。不判「这场重要不重要」「这场讲什么」（归 LLM）。scene_graph 走纯代码
-// 结构查询，**不进 closure_***（Story 1.6 决议：scene 召回消费点 = Writer compiled context，非语义索引）。
-//
-// scene 匹配单源（DRY）：原 brief-compiler `sceneMatchesEpisode`（nodes/brief-compiler-node.ts）+ chapter-brief
-// `episodeHasScenes`（chapter-brief.ts readiness 用）+ 本节 `selectScenesForEpisode` 三处同形逻辑，统一抽到
-// `isSceneInEpisode` 单一 source（保守：brief-compiler-node 19 case + chapter-brief 35 case 不破——逻辑等价）。
-//
-// expected_downstream_consumers:
-// - Story 4.1：draft-writer `{{storyPlan}}` 注入选精选（替代全量 dump）。
-// - Story 4.5：retrieval 复用 `selectScenesForEpisode` 作 scene 召回消费点（承接 1.6 deferred）。
-
-/**
- * 判断 scene 是否属于某 episode（Story 1.8 M:N 交汇）——单源真值，brief-compiler / chapter-brief readiness
- * / selectScenesForEpisode 三处共用（DRY）。
- *
- * 匹配规则（与原 brief-compiler `sceneMatchesEpisode` / chapter-brief `episodeHasScenes` 同形）：
- * - `SceneNode.episodeId === episodeId`（单章场直挂，1.1 行为）
- * - 或 `presentationSpans` 任一 `span.episodeId === episodeId`（跨章场 M:N，1.8）
- *
- * 范式判据（ADR-3）：纯结构 ref 比较，非语义。不进 closure_*（1.6 决议）。
- */
+/** 判断 scene 是否属于某 episode（单源真值；兼容 placement / presentationSpans / episodeId / presentationOrder）。 */
 export interface EpisodeMatchContext {
   /** 可选集纲列表，用于兼容仅有 presentationOrder.chapter 的历史/拖拽场景。 */
   episodes?: ReadonlyArray<{ id: string; index: number }>;
@@ -1367,35 +1373,24 @@ export function isSceneInEpisode(
   episodeId: string,
   context?: EpisodeMatchContext,
 ): boolean {
-  if (node.episodeId === episodeId) return true;
-  if (node.presentationSpans?.some((s) => s.episodeId === episodeId)) return true;
-  if (!context || node.episodeId !== undefined || (node.presentationSpans?.length ?? 0) > 0) {
-    return false;
-  }
+  if (node.placement?.status === 'unscheduled') return false;
+  const resolved = resolveSceneEpisodeIds(node, context?.episodes);
+  if (node.placement?.status === 'scheduled') return resolved.includes(episodeId);
+  if (node.episodeId === episodeId || resolved.includes(episodeId)) return true;
+  if (node.episodeId !== undefined || resolved.length > 0 || !context) return false;
   const targetIndex = resolveEpisodeIndexFromContext(episodeId, context);
-  if (targetIndex === undefined) return false;
   const chapter = node.presentationOrder?.chapter;
-  return typeof chapter === 'number' && Number.isFinite(chapter) && chapter === targetIndex;
+  return (
+    targetIndex !== undefined &&
+    typeof chapter === 'number' &&
+    Number.isInteger(chapter) &&
+    chapter >= 0 &&
+    chapter < UNSCHEDULED_CHAPTER_SENTINEL &&
+    chapter === targetIndex
+  );
 }
 
-/**
- * Scene 的结构面摘要（design §3.1）——供 draft-writer compiled context（4.1）/ retrieval（4.5）复用。
- *
- * 字段 = `SceneNode` 结构面子集（`Pick`）：id / role / lineTags（所在 curves）/ storyTime(+Label) /
- * presentationOrder（topology 锚点）/ presentationSpans（M:N 发布交汇）/ episodeId / outcomeType（场结果）
- * / pacingRole（张弛角色）/ actRef。**不含 `origin_ref`**（IF branch 拷贝指针 = 分叉机制，非写作结构面）；
- * **不含正文**（SceneNode 无 prose 字段——D3 轻量壳）；**不含全量 dump**（edges/lines/art_overrides/version
- * 等写作无关字段）。结构坐标面，非 embed 语义条目（范式判据：纯代码结构查询，不进 closure_*，1.6 决议）。
- *
- * 计划门（root 2026-10-23 无资格数据泄漏修复）：`timePlanRef` / `authorTimePlan` 是作者计划载体字段，
- * **默认不在摘要输出中**——当前每个模型可见消费者都把本摘要 JSON 直注 prompt（chapter-nodes storyPlan /
- * brief-compiler story_plan / research-verifier / world-extractor / promise-emergence），无条件携带即
- * 无 host 作者计划闸门地改变模型上下文。两字段仅在 trusted-library 显式 opt-in
- * （`SceneDigestOptions.includeAuthorTimePlan`，默认 false）时出现；该参数不是模型工具开关、不授予任何
- * 资格——调用方必须已持 host 作者计划资格（如 `scene_graph_read {authorPlans}` 闸门）才可传 true。
- * 落盘载体（graph.narrativeTime / node.timePlanRef）与纯读工具 `resolveSceneTimePlan` 不受影响；
- * 真正的源资格计划→写作注入集成仍属 Task5/7 后续工作（本修复不假装其完成）。
- */
+/** Scene 的结构面摘要（`timePlanRef` / `authorTimePlan` 仅在 host 显式 opt-in `includeAuthorTimePlan` 时携带）。 */
 export type SceneStructureDigest = Pick<
   SceneNode,
   | 'id'
@@ -1412,11 +1407,7 @@ export type SceneStructureDigest = Pick<
   | 'actRef'
 > & { authorTimePlan?: ResolvedSceneTimePlan };
 
-/**
- * 摘要选择器选项（root 2026-10-23 计划门）。`includeAuthorTimePlan` 是 **trusted-library** 显式
- * opt-in，默认 false：不是模型可见工具参数、不构成资格授予——仅 host 侧已通过作者计划闸门
- * （如 `scene_graph_read {authorPlans}`）的代码可传 true。现状无任何模型可见消费者 opt-in。
- */
+/** 摘要选择器选项。`includeAuthorTimePlan` 仅限已持 host 作者计划资格的调用方显式 opt-in。 */
 export interface SceneDigestOptions {
   includeAuthorTimePlan?: boolean;
   /**
@@ -1426,14 +1417,7 @@ export interface SceneDigestOptions {
   episodeContext?: EpisodeMatchContext;
 }
 
-/**
- * 摘要投影单源（三个 selector 共用，防三处漂移）。默认 structure-only：不投 `timePlanRef` /
- * `authorTimePlan`（计划门，见 SceneStructureDigest 文档）。opt-in 时投两者：`authorTimePlan` 由
- * `resolveSceneTimePlan` 解析（内部 structuredClone，深隔离）；`timePlanRef` 为一层展开拷贝——
- * 隔离完整性依赖 ref 类型保持 schema-flat `{planId}`（scene-plan.ts sceneTimePlanRefSchema），
- * 若该类型未来新增嵌套可变字段须改为深拷贝（CR-51 测试同时变更两个投影字段锁住隔离性）。
- * 纯投影：不改动 graph。
- */
+/** 纯投影：提取 SceneNode 结构摘要，opt-in 时附带隔离克隆的 authorTimePlan。 */
 export function projectSceneDigest(
   graph: SceneGraph,
   n: SceneNode,
@@ -1468,6 +1452,7 @@ export interface WriterScenePlanDigest extends SceneStructureDigest {
   summary?: string;
   spanRole?: WriterSceneSpanRole;
   assetRefs?: string[];
+  locationIds?: string[];
   location_refs?: string[];
   spatialTransition?: SpatialTransition;
   craftBlueprint?: SceneCraftBlueprint;
@@ -1540,13 +1525,19 @@ export function projectWriterScenePlanDigest(
   const base = projectSceneDigest(graph, n, options?.includeAuthorTimePlan === true);
   const spanRole = resolveWriterSceneSpanRole(n, options);
   const authoredBy = n.craftBlueprint?.authoredBy;
+  const resolvedLocs = resolveSceneLocationIds(n, { locationCardIds: new Set() });
   return {
     ...base,
     ...(n.title !== undefined ? { title: n.title } : {}),
     ...(n.summary !== undefined ? { summary: n.summary } : {}),
     ...(spanRole !== undefined ? { spanRole } : {}),
     ...(n.assetRefs !== undefined ? { assetRefs: [...n.assetRefs] } : {}),
-    ...(n.location_refs !== undefined ? { location_refs: [...n.location_refs] } : {}),
+    ...(n.locationIds !== undefined ? { locationIds: [...n.locationIds] } : {}),
+    ...(resolvedLocs.length > 0
+      ? { location_refs: resolvedLocs }
+      : n.location_refs !== undefined
+        ? { location_refs: [...n.location_refs] }
+        : {}),
     ...(n.spatialTransition !== undefined ? { spatialTransition: n.spatialTransition } : {}),
     ...(n.craftBlueprint !== undefined ? { craftBlueprint: n.craftBlueprint } : {}),
     ...(authoredBy !== undefined ? { authoredBy } : {}),
@@ -1878,23 +1869,10 @@ function resolveNodeTiming(
   node: SceneNode,
   episodeIndexById: ReadonlyMap<string, number>,
 ): NodeTiming {
-  const chapters: number[] = [];
-  if (node.episodeId) {
-    const mapped = episodeIndexById.get(node.episodeId);
-    if (mapped !== undefined) chapters.push(mapped);
-  }
-  if (node.presentationSpans && node.presentationSpans.length > 0) {
-    for (const span of node.presentationSpans) {
-      const mapped = episodeIndexById.get(span.episodeId);
-      if (mapped !== undefined) chapters.push(mapped);
-    }
-  }
-  if (chapters.length === 0 && node.presentationOrder && node.presentationOrder.chapter > 0) {
-    chapters.push(node.presentationOrder.chapter);
-  }
-  if (chapters.length === 0) {
-    return { storyTime: node.storyTime };
-  }
+  if (isSceneUnscheduled(node)) return { storyTime: node.storyTime };
+  const episodes = Array.from(episodeIndexById, ([id, index]) => ({ id, index }));
+  const chapters = resolveSceneChapterIndices(node, episodes);
+  if (chapters.length === 0) return { storyTime: node.storyTime };
   return {
     minChapter: Math.min(...chapters),
     maxChapter: Math.max(...chapters),
@@ -2263,7 +2241,9 @@ export function analyzeFiveFamilyPlotLines(
                 ? delivery.maxChapter > targetTiming.maxChapter
                 : false;
             const isLateByStoryTime =
-              delivery.maxChapter === undefined || targetTiming.maxChapter === undefined
+              delivery.maxChapter === undefined ||
+              targetTiming.maxChapter === undefined ||
+              delivery.maxChapter === targetTiming.maxChapter
                 ? delivery.maxStoryTime > targetTiming.storyTime
                 : false;
             if (isLateByChapter || isLateByStoryTime) {
@@ -2663,18 +2643,14 @@ function readNarrativeTimePlans(project: DeleteImpactProjectSnapshot): Record<st
 }
 
 function nodeMatchesEpisode(node: Record<string, unknown>, episodeId: string): boolean {
-  if (node.episodeId === episodeId) return true;
-  const spans = asObjArray(node.presentationSpans);
-  return spans.some((s) => s.episodeId === episodeId);
+  return resolveSceneEpisodeIds(node as Parameters<typeof resolveSceneEpisodeIds>[0]).includes(
+    episodeId,
+  );
 }
 
 function nodeWouldBeRemovedByEpisode(node: Record<string, unknown>, episodeId: string): boolean {
-  const spans = asObjArray(node.presentationSpans);
-  if (spans.length > 0) {
-    const remaining = spans.filter((s) => s.episodeId !== episodeId);
-    return remaining.length === 0;
-  }
-  return node.episodeId === episodeId;
+  const epIds = resolveSceneEpisodeIds(node as Parameters<typeof resolveSceneEpisodeIds>[0]);
+  return epIds.length > 0 && epIds.every((id) => id === episodeId);
 }
 
 function collectOrphanedPlanIds(
@@ -3362,6 +3338,23 @@ function cleanSceneGraphByRemovedNodes(
     }
     const nextNode = { ...node };
     if (episodeIdToDetach && nodeMatchesEpisode(nextNode, episodeIdToDetach)) {
+      const placement = asPlainObj(nextNode.placement);
+      if (placement?.status === 'scheduled' && Array.isArray(placement.episodeIds)) {
+        const remainingIds = placement.episodeIds.filter(
+          (id): id is string => typeof id === 'string' && id !== episodeIdToDetach,
+        );
+        if (remainingIds.length !== placement.episodeIds.length) {
+          nextNode.placement =
+            remainingIds.length > 0
+              ? {
+                  ...placement,
+                  episodeIds: remainingIds,
+                  ...(placement.span ? { span: remainingIds.length > 1 ? 'multi' : 'single' } : {}),
+                }
+              : { status: 'unscheduled' };
+          changed = true;
+        }
+      }
       const spans = asObjArray(nextNode.presentationSpans);
       if (spans.length > 0) {
         const filteredSpans = spans.filter((s) => s.episodeId !== episodeIdToDetach);

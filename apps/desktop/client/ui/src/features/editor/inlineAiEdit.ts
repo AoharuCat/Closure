@@ -1,3 +1,4 @@
+import { resolveSceneChapterIndices } from '@closure/shared-contracts/renderer';
 import {
   compileBookScreenwritingConstitution,
   formatConditionalFeedbackPromptBlock,
@@ -429,7 +430,8 @@ export function resolveInlineChapterCraftContext(
     }
     if (chapterOrder !== undefined)
       for (const node of nodes)
-        if (node.presentationOrder?.chapter === chapterOrder) visitNode(node);
+        if (resolveSceneChapterIndices(node, epCtx?.episodes).includes(chapterOrder))
+          visitNode(node);
   }
 
   const matchedConditional = matchConditionalFeedbackRules(conditionalRules, {
@@ -478,19 +480,17 @@ export function formatInlineCraftContextBlock(input: InlineCraftContextInput): s
   );
   if (validScenes.length > 0) {
     const used = parts.reduce((acc, p) => acc + p.length + 2, 0);
+    const scenes = validScenes.slice(0, 4).map((e, i) => ({
+      sceneId: e.sceneId || `scene-${i + 1}`,
+      title: e.title,
+      role: 'normal' as const,
+      assetRefs: [],
+      location_refs: [],
+      craftBlueprint: e.craftBlueprint,
+      infoReleaseEntries: [],
+    }));
     const sceneMarkdown = formatSceneExecutionContractMarkdown(
-      {
-        scenes: validScenes.slice(0, 4).map((e, i) => ({
-          sceneId: e.sceneId || `scene-${i + 1}`,
-          title: e.title,
-          role: 'normal',
-          assetRefs: [],
-          location_refs: [],
-          craftBlueprint: e.craftBlueprint,
-          infoReleaseEntries: [],
-        })),
-        onStageCharacters: [],
-      },
+      { scenes, onStageCharacters: [] },
       { maxChars: Math.max(400, Math.min(1200, maxChars - used)) },
     );
     if (sceneMarkdown.trim()) parts.push(sceneMarkdown.trim());

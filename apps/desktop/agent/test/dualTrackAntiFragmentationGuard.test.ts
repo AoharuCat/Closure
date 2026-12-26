@@ -488,4 +488,42 @@ describe('3A + 3B + 3C + 3D: Post-write reverse-pollution gates & Fail-Closed Wo
     });
     expect(JSON.stringify(sim)).not.toContain('t-r18');
   });
+
+  it('blocks scenes whose safe placement coexists with stale adult presentationSpans (fail-closed union)', () => {
+    const doc = {
+      writing_rules: { bookDistributionProfile: 'dual_track_hybrid' },
+      episode_outlines: [
+        { id: 'ep-1', index: 0, title: '主线一', summary: '公开' },
+        { id: 'ep-12.5', index: 1, title: '间章', distributionMode: 'internal_unlocked' },
+      ],
+      scene_graph: {
+        nodes: [
+          {
+            id: 's-safe',
+            title: '城门',
+            episodeId: 'ep-1',
+            storyTime: 1,
+            lineTags: ['main'],
+            presentationOrder: { chapter: 0, pos: 0 },
+          },
+          {
+            id: 's-mixed',
+            title: '混存残影',
+            placement: { status: 'scheduled', episodeIds: ['ep-1'], span: 'single' },
+            presentationSpans: [{ episodeId: 'ep-12.5', pos: 0 }],
+            storyTime: 2,
+            lineTags: ['main'],
+            presentationOrder: { chapter: 0, pos: 1 },
+          },
+        ],
+        edges: [],
+        lines: [{ id: 'main', name: '主线' }],
+      },
+    };
+    const epVars = buildEpisodePlannerVars('规划下一章', doc, '', undefined, {
+      sessionTrackScope: 'public',
+    });
+    expect(epVars.scene_graph).toContain('s-safe');
+    expect(epVars.scene_graph).not.toContain('s-mixed');
+  });
 });

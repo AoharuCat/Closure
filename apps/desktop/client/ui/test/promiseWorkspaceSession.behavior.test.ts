@@ -208,3 +208,63 @@ it('uses the actual preload namespace and refuses a missing bridge or renderer a
     vi.unstubAllGlobals();
   }
 });
+
+it('resolves placement-based scene episodes and preserves verified/planning status with milestonesByPromise', async () => {
+  const base = snapshot();
+  const withPlacement: PromiseWorkspaceSnapshot = {
+    ...base,
+    graph: {
+      version: 2,
+      lines: [],
+      edges: [],
+      nodes: [
+        {
+          id: 's-placed',
+          title: 'Placed scene',
+          placement: { status: 'scheduled', episodeIds: ['ep1'] },
+          lineTags: [],
+          presentationOrder: { chapter: 0, pos: 0 },
+          assetRefs: [],
+        },
+        {
+          id: 's-unsched',
+          title: 'Unscheduled scene',
+          placement: { status: 'unscheduled' },
+          episodeId: 'ep1',
+          lineTags: [],
+          presentationOrder: { chapter: 0, pos: 1 },
+          assetRefs: [],
+        },
+      ],
+    },
+    progress: {
+      ...base.progress,
+      status: 'verified',
+      milestonesByPromise: {
+        p: [
+          {
+            id: 'ms-1',
+            promiseId: 'p',
+            beat: 'payoff',
+            track: 'manuscript_verified',
+            chapterIndex: 0,
+            episodeId: 'ep1',
+            summary: 'Paid off',
+          },
+        ],
+      },
+    },
+  };
+  const session = createPromiseWorkspaceSession(
+    { read: async () => ({ ok: true, ...withPlacement }), commit: vi.fn() },
+    labels,
+  );
+  await session.enterProject('A');
+  const read = session.getSnapshot().read;
+  expect(read.status).toBe('available');
+  if (read.status !== 'available') return;
+  expect(read.scenes.find((s) => s.id === 's-placed')?.episodeIds).toEqual(['ep1']);
+  expect(read.scenes.find((s) => s.id === 's-unsched')?.episodeIds).toEqual([]);
+  expect(read.authorProgress?.status).toBe('verified');
+  expect(read.authorProgress?.milestonesByPromise?.p).toHaveLength(1);
+});

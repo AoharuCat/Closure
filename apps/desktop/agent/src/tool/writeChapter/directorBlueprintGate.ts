@@ -8,6 +8,8 @@ import {
   normalizeStoryUnitSixSteps,
   resolveEffectivePhilosophyLens,
   resolveEpisodeUnitRef,
+  resolveSceneLocationIds,
+  type SceneNodeAccessorInput,
   retainScenePlanState,
   sceneCraftBlueprintSchema,
   structureOnlyProjection,
@@ -219,30 +221,29 @@ export function parseDirectorScenePlanDirectives(
   antiClicheBlacklist: string[];
   sceneVoiceAndSensoryLens: Record<string, unknown> | null;
 } {
+  const empty = { scenePlanActions: [], antiClicheBlacklist: [], sceneVoiceAndSensoryLens: null };
   let rawObj: Record<string, unknown> | null = null;
   try {
     const parsed = JSON.parse(extractJson(directorContent));
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
       rawObj = parsed as Record<string, unknown>;
-    }
   } catch {
-    return { scenePlanActions: [], antiClicheBlacklist: [], sceneVoiceAndSensoryLens: null };
+    return empty;
   }
-  if (!rawObj) {
-    return { scenePlanActions: [], antiClicheBlacklist: [], sceneVoiceAndSensoryLens: null };
-  }
+  if (!rawObj) return empty;
   const antiClicheBlacklist = Array.isArray(rawObj.antiClicheBlacklist)
     ? rawObj.antiClicheBlacklist
         .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
         .map((s) => s.trim())
         .slice(0, 12)
     : [];
+  const rawLens = rawObj.sceneVoiceAndSensoryLens;
   const sceneVoiceAndSensoryLens =
-    rawObj.sceneVoiceAndSensoryLens &&
-    typeof rawObj.sceneVoiceAndSensoryLens === 'object' &&
-    !Array.isArray(rawObj.sceneVoiceAndSensoryLens) &&
-    Object.keys(rawObj.sceneVoiceAndSensoryLens as Record<string, unknown>).length > 0
-      ? (rawObj.sceneVoiceAndSensoryLens as Record<string, unknown>)
+    rawLens &&
+    typeof rawLens === 'object' &&
+    !Array.isArray(rawLens) &&
+    Object.keys(rawLens).length > 0
+      ? (rawLens as Record<string, unknown>)
       : null;
 
   const { classification, episodeId } = options;
@@ -325,7 +326,9 @@ export function parseDirectorScenePlanDirectives(
           : [];
       const lineTags = strList(cleanScene.lineTags);
       const assetRefs = strList(cleanScene.assetRefs);
-      const locationRefs = strList(cleanScene.location_refs);
+      const locationRefs = resolveSceneLocationIds(cleanScene as SceneNodeAccessorInput, {
+        locationCardIds: new Set(),
+      });
       const role =
         cleanScene.role === 'core-anchor' ||
         cleanScene.role === 'secondary-anchor' ||
@@ -334,38 +337,43 @@ export function parseDirectorScenePlanDirectives(
           : out.length === 0
             ? 'core-anchor'
             : 'normal';
+      const optStr = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+      const [title, summary, storyTimeLabel, outcomeType, pacingRole] = [
+        optStr(cleanScene.title) ?? `场 ${out.length + 1}`,
+        optStr(cleanScene.summary),
+        optStr(cleanScene.storyTimeLabel),
+        optStr(cleanScene.outcomeType),
+        optStr(cleanScene.pacingRole),
+      ];
       out.push({
         op: 'add_scene',
         scene: {
           id: candidateId,
           episodeId,
-          title:
-            typeof cleanScene.title === 'string' && cleanScene.title.trim()
-              ? cleanScene.title.trim()
-              : `场 ${out.length + 1}`,
-          ...(typeof cleanScene.summary === 'string' && cleanScene.summary.trim()
-            ? { summary: cleanScene.summary.trim() }
-            : {}),
+          title,
+          ...(summary ? { summary } : {}),
           storyTime:
             typeof cleanScene.storyTime === 'number' &&
             Number.isInteger(cleanScene.storyTime) &&
             cleanScene.storyTime >= 0
               ? cleanScene.storyTime
               : epIndex * 10 + out.length,
-          ...(typeof cleanScene.storyTimeLabel === 'string' && cleanScene.storyTimeLabel.trim()
-            ? { storyTimeLabel: cleanScene.storyTimeLabel.trim() }
-            : {}),
+          ...(storyTimeLabel ? { storyTimeLabel } : {}),
           presentationOrder: { chapter: epIndex, pos: out.length },
+          placement: {
+            status: 'scheduled',
+            episodeIds: [episodeId],
+            orderInChapter: out.length,
+            span: 'single',
+          },
           role,
           lineTags: lineTags.length > 0 ? lineTags : [fallbackLineId],
-          ...(typeof cleanScene.outcomeType === 'string' && cleanScene.outcomeType.trim()
-            ? { outcomeType: cleanScene.outcomeType.trim() }
-            : {}),
-          ...(typeof cleanScene.pacingRole === 'string' && cleanScene.pacingRole.trim()
-            ? { pacingRole: cleanScene.pacingRole.trim() }
-            : {}),
+          ...(outcomeType ? { outcomeType } : {}),
+          ...(pacingRole ? { pacingRole } : {}),
           ...(assetRefs.length > 0 ? { assetRefs } : {}),
-          ...(locationRefs.length > 0 ? { location_refs: locationRefs } : {}),
+          ...(locationRefs.length > 0
+            ? { location_refs: locationRefs, locationIds: locationRefs }
+            : {}),
           craftBlueprint: normalizedBp ?? { authoredBy: 'director_auto', weight: 'standard' },
         },
       });
@@ -387,35 +395,21 @@ export async function applyDirectorSceneBlueprintGate(input: {
   proposal: DirectorSceneBlueprintProposal | null;
 }> {
   const { baseSceneGraph, actions, tier, episodeId, autoApply, ctx } = input;
+  const transient = (notice: string) => ({
+    persisted: false,
+    sceneGraphRefreshed: null,
+    proposal: { tier, episodeId, actions: [...actions], notice },
+  });
   if (tier === 'tier0_author_locked' || actions.length === 0) {
     return { persisted: false, sceneGraphRefreshed: null, proposal: null };
   }
   if (!autoApply) {
-    return {
-      persisted: false,
-      sceneGraphRefreshed: null,
-      proposal: {
-        tier,
-        episodeId,
-        actions: [...actions],
-        notice:
-          '当前处于只读/讨论/建议模式，导演场次蓝图仅作为瞬态提案保留，不修改磁盘 project.yaml。',
-      },
-    };
+    return transient(
+      '当前处于只读/讨论/建议模式，导演场次蓝图仅作为瞬态提案保留，不修改磁盘 project.yaml。',
+    );
   }
   const tool = registry.get('scene_graph_update');
-  if (!tool) {
-    return {
-      persisted: false,
-      sceneGraphRefreshed: null,
-      proposal: {
-        tier,
-        episodeId,
-        actions: [...actions],
-        notice: 'scene_graph_update 未注册，降级保留瞬态场次蓝图提案。',
-      },
-    };
-  }
+  if (!tool) return transient('scene_graph_update 未注册，降级保留瞬态场次蓝图提案。');
   const boundSceneIds = new Set(
     (baseSceneGraph?.nodes ?? []).filter((n) => n.timePlanRef !== undefined).map((n) => n.id),
   );
@@ -470,15 +464,11 @@ export async function applyDirectorSceneBlueprintGate(input: {
     });
     const meta = res.metadata as { applied?: boolean; data?: SceneGraph } | undefined;
     if (meta?.applied === true && meta.data) {
-      let refreshed: SceneGraph = meta.data;
-      if (baseSceneGraph) {
-        if (hasScenePlanState(meta.data)) {
-          assertScenePlanStateUnchanged(baseSceneGraph, meta.data);
-          refreshed = meta.data;
-        } else {
-          refreshed = retainScenePlanState(baseSceneGraph, structureOnlyProjection(meta.data));
-        }
-      }
+      const refreshed: SceneGraph = !baseSceneGraph
+        ? meta.data
+        : hasScenePlanState(meta.data)
+          ? (assertScenePlanStateUnchanged(baseSceneGraph, meta.data), meta.data)
+          : retainScenePlanState(baseSceneGraph, structureOnlyProjection(meta.data));
       return { persisted: true, sceneGraphRefreshed: refreshed, proposal: null };
     }
   } catch (err) {

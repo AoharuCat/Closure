@@ -1,6 +1,7 @@
 import {
   nativeReadContextSchema,
   resolveChapterIdForEpisode,
+  resolveSceneEpisodeIds,
   type EmotionCurve,
   type NativeReadContext,
   type PromiseRegistry,
@@ -258,14 +259,9 @@ export function filterPromiseRegistryForCompleteness(params: {
   const sceneEpMap = new Map<string, string>();
   for (const node of sceneGraph?.nodes ?? []) {
     if (!node?.id) continue;
-    if (typeof node.episodeId === 'string') {
-      sceneEpMap.set(node.id, node.episodeId);
-      if (allowedEps.has(node.episodeId)) allowedScenes.add(node.id);
-    }
-    for (const span of node.presentationSpans ?? []) {
-      if (typeof span?.episodeId === 'string' && allowedEps.has(span.episodeId))
-        allowedScenes.add(node.id);
-    }
+    const epIds = resolveSceneEpisodeIds(node);
+    if (epIds[0]) sceneEpMap.set(node.id, epIds[0]);
+    if (epIds.some((epId) => allowedEps.has(epId))) allowedScenes.add(node.id);
   }
   const beats = promiseRegistry.beats.filter((b) => {
     if (b.episodeId !== undefined) return allowedEps.has(b.episodeId);

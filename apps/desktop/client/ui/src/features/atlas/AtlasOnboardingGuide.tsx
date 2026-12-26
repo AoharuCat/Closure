@@ -1,3 +1,7 @@
+import {
+  resolveSceneChapterIndices,
+  resolveSceneLocationIds,
+} from '@closure/shared-contracts/renderer';
 import { useId, useState } from 'react';
 import type {
   AtlasDelta,
@@ -72,10 +76,6 @@ function inferSpatialKind(title: string, summary = ''): SpatialObject['kind'] {
   return 'landmark';
 }
 
-/**
- * Extracts locations and transition clues from the book's creativeFields
- * (asset_cards, outline, episode_outlines, scene_graph) without mutating anything.
- */
 export function detectBookPlacesAndClues(
   creativeFields: Partial<Record<string, unknown>> | undefined,
 ): BookDetectionResult {
@@ -134,7 +134,6 @@ export function detectBookPlacesAndClues(
 
   if (!creativeFields) return { places: [], clues: [] };
 
-  // 1. Location Asset Cards
   const rawCards = creativeFields.asset_cards;
   const cardList: unknown[] = Array.isArray(rawCards)
     ? rawCards
@@ -164,7 +163,6 @@ export function detectBookPlacesAndClues(
     registerPlace({ title, locationId: id, summary });
   }
 
-  // Helper to resolve a location ref string (could be card id or raw name)
   const registerRef = (ref: unknown, chapterOrdinal?: number): string | undefined => {
     if (typeof ref !== 'string' || !ref.trim()) return undefined;
     const trimmed = ref.trim();
@@ -173,7 +171,6 @@ export function detectBookPlacesAndClues(
     return registerPlace({ title: trimmed, sourceChapterOrdinal: chapterOrdinal });
   };
 
-  // 2. Outline phases & StoryUnits
   const outline = creativeFields.outline;
   if (isRecord(outline) && Array.isArray(outline.phases)) {
     for (const phase of outline.phases) {
@@ -222,7 +219,6 @@ export function detectBookPlacesAndClues(
     }
   }
 
-  // 3. Episode Outlines
   const episodesRaw = creativeFields.episode_outlines;
   const episodes: unknown[] = Array.isArray(episodesRaw)
     ? episodesRaw
@@ -259,50 +255,54 @@ export function detectBookPlacesAndClues(
     if (lastInEp) prevEpisodePlace = lastInEp;
   });
 
-  // 4. Scene Graph nodes
   const sceneGraph = creativeFields.scene_graph;
   if (isRecord(sceneGraph) && Array.isArray(sceneGraph.nodes)) {
-    let prevNodePlace: string | undefined;
+    const epInputs = episodes.flatMap((e) =>
+      isRecord(e) && typeof e.id === 'string' && typeof e.index === 'number'
+        ? [{ id: e.id, index: e.index }]
+        : [],
+    );
+    let prev: string | undefined;
     for (const node of sceneGraph.nodes) {
       if (!isRecord(node)) continue;
-      const ord = typeof node.chapterOrdinal === 'number' ? node.chapterOrdinal : undefined;
-      const k = registerRef(node.locationId ?? node.locationRef ?? node.location, ord);
-      if (k && prevNodePlace && k !== prevNodePlace) {
-        registerClue(prevNodePlace, k);
+      const idx = resolveSceneChapterIndices(node, epInputs)[0];
+      const ord =
+        typeof node.chapterOrdinal === 'number'
+          ? node.chapterOrdinal
+          : idx !== undefined
+            ? idx + 1
+            : undefined;
+      const refs = [
+        ...resolveSceneLocationIds(node),
+        node.locationId,
+        node.locationRef,
+        node.location,
+      ];
+      for (const ref of refs) {
+        const k = registerRef(ref, ord);
+        if (!k) continue;
+        if (prev && k !== prev) registerClue(prev, k);
+        prev = k;
       }
-      if (k) prevNodePlace = k;
     }
   }
 
-  return {
-    places: [...placesByKey.values()],
-    clues,
-  };
+  return { places: [...placesByKey.values()], clues };
 }
 
-/** Filters detected places down to those not yet placed on the workspace. */
 export function filterUnmappedBookPlaces(
   detected: readonly BookDetectedPlace[],
   workspace: AtlasWorkspace | undefined,
 ): BookDetectedPlace[] {
   if (!workspace) return [...detected];
-  const mappedLocationIds = new Set<string>();
-  const mappedTitles = new Set<string>();
-  for (const obj of Object.values(workspace.objects)) {
-    if (obj.locationId) mappedLocationIds.add(obj.locationId);
-    mappedTitles.add(normalizePlaceName(obj.title));
-  }
-  return detected.filter((place) => {
-    if (place.locationId && mappedLocationIds.has(place.locationId)) return false;
-    if (mappedTitles.has(normalizePlaceName(place.title))) return false;
-    return true;
-  });
+  const objs = Object.values(workspace.objects);
+  const ids = new Set(objs.map((o) => o.locationId).filter((id): id is string => Boolean(id)));
+  const titles = new Set(objs.map((o) => normalizePlaceName(o.title)));
+  return detected.filter(
+    (p) => !(p.locationId && ids.has(p.locationId)) && !titles.has(normalizePlaceName(p.title)),
+  );
 }
 
-/**
- * Builds deterministic `candidate` AtlasDelta[] for the live preview draft
- * ("grow initial map from book's settings & outline").
- */
 export function buildBookGrowthDraft(input: {
   workspace: AtlasWorkspace;
   starterMode: 'topology' | 'region';
@@ -314,14 +314,11 @@ export function buildBookGrowthDraft(input: {
 }): BookGrowthDraft {
   const { workspace, starterMode, detected, mapTitle, layerTitle, fallbackPlaceTitles } = input;
   const makeId = input.newId ?? (() => crypto.randomUUID());
-
   const existingDomain = Object.values(workspace.domains).find((d) => d.geometryKind === 'plane');
   const domainId = existingDomain?.domainId ?? makeId();
   const existingFrame = Object.values(workspace.frames).find((f) => f.domainId === domainId);
   const frameId = existingFrame?.frameId ?? makeId();
-  const mapId = makeId();
-  const layerId = makeId();
-
+  const [mapId, layerId] = [makeId(), makeId()];
   const deltas: AtlasDelta[] = [];
   if (!existingDomain) {
     deltas.push({

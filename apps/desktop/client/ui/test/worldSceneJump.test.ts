@@ -220,6 +220,47 @@ describe('resolveSceneChapterTarget（scene→章 三段链）', () => {
       },
     });
   });
+
+  it('supports placement.scheduled, ignores placement.unscheduled and legacy 999_999 sentinel', () => {
+    const graph = {
+      nodes: [
+        { id: 's-sched', placement: { status: 'scheduled', episodeIds: ['ep1-13'] } },
+        {
+          id: 's-unsched',
+          placement: { status: 'unscheduled' },
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
+        { id: 's-sentinel', presentationOrder: { chapter: 999_999, pos: 0 } },
+      ],
+      lines: [],
+      edges: [],
+    };
+    const episodes = [{ id: 'ep1-13', index: 12 }];
+    expect(
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 's-sched',
+      }),
+    ).toEqual({ chapter: CHAPTERS[1] });
+    expect(
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 's-unsched',
+      }),
+    ).toBeNull();
+    expect(
+      resolveSceneChapterTarget({
+        sceneGraph: graph,
+        episodeOutlines: episodes,
+        chapters: CHAPTERS,
+        sceneId: 's-sentinel',
+      }),
+    ).toBeNull();
+  });
 });
 
 describe('makeSceneJumpResolver（按 sceneId 记忆化）', () => {

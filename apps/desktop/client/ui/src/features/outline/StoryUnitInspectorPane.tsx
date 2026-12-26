@@ -1,3 +1,7 @@
+import {
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
+} from '@closure/shared-contracts/renderer';
 import { useId, useMemo, useState } from 'react';
 import {
   CAPABILITY_SOLUTION_SOURCE_VOCAB,
@@ -153,22 +157,15 @@ export function StoryUnitInspectorPane({
     const fallback: Array<{ id: string; title: string }> = [];
     for (const n of rawNodes) {
       if (!n || typeof n !== 'object') continue;
-      const rec = n as {
-        id?: unknown;
-        title?: unknown;
-        episodeId?: unknown;
-        presentationOrder?: { chapter?: unknown };
-      };
+      const rec = n as { id?: unknown; title?: unknown };
       if (typeof rec.id !== 'string' || !rec.id.trim()) continue;
       const opt = {
         id: rec.id,
         title: typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : rec.id,
       };
-      if (
-        (typeof rec.episodeId === 'string' && epIds.has(rec.episodeId)) ||
-        (typeof rec.presentationOrder?.chapter === 'number' &&
-          epChapters.has(rec.presentationOrder.chapter))
-      ) {
+      const nodeEpIds = resolveSceneEpisodeIds(n as never, unitEpisodes);
+      const nodeChapters = resolveSceneChapterIndices(n as never, unitEpisodes);
+      if (nodeEpIds.some((id) => epIds.has(id)) || nodeChapters.some((ch) => epChapters.has(ch))) {
         matched.push(opt);
       } else {
         fallback.push(opt);

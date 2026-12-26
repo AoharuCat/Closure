@@ -31,6 +31,7 @@ import type {
 import type { RelationshipGraph } from './creativeFields/relationshipGraph';
 import type { SceneGraph, SceneNode } from './creativeFields/sceneGraph';
 import { isSceneInEpisode } from './scene-graph-analytics';
+import { resolveSceneLocationIds } from './narrativeAccessors';
 import {
   COMPLEMENTARY_PHILOSOPHY_PAIR,
   normalizeCreativePhilosophyArchetypes,
@@ -127,9 +128,6 @@ const UNIT_PHASE_LABELS: Readonly<Record<string, string>> = {
   climax: '转（高潮破局）',
   harvest: '合（结算留钩）',
 };
-
-// ── Multi-Scale Effective Philosophy Lens & 0-LLM Philosophy Signal Detector (Wave 21A) ──
-
 export interface EffectivePhilosophyLensResolution {
   effectiveArchetypes: CanonicalCreativePhilosophyArchetype[];
   source: 'scene' | 'episode' | 'phase' | 'book' | 'default';
@@ -737,7 +735,7 @@ export function compileChapterScreenwritingContext(
     ...(node.pacingRole ? { pacingRole: node.pacingRole } : {}),
     ...(node.storyTimeLabel ? { storyTimeLabel: node.storyTimeLabel } : {}),
     assetRefs: [...(node.assetRefs ?? [])],
-    location_refs: [...(node.location_refs ?? [])],
+    location_refs: resolveSceneLocationIds(node, { locationCardIds: new Set() }),
     ...(node.spatialTransition ? { spatialTransition: node.spatialTransition } : {}),
     ...(node.craftBlueprint ? { craftBlueprint: node.craftBlueprint } : {}),
     ...(emotionByRef.has(node.id) ? { emotionPoint: emotionByRef.get(node.id) } : {}),

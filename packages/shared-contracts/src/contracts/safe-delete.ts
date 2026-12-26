@@ -12,8 +12,8 @@ import {
   type SpatialObject,
 } from '../atlas';
 import type { GrowthCurve } from './creativeFields/curvesAndInfoRelease';
-
-// ── Target & Policy Schemas ───────────────────────────────────────────────
+import type { ScenePlacement } from './creativeFields/sceneGraph';
+import { resolveSceneEpisodeIds } from './narrativeAccessors';
 
 export const deleteTargetKindSchema = z.enum([
   'chapter',
@@ -104,6 +104,26 @@ export interface DeleteImpactReport {
   summaryZh: string;
 }
 
+interface SafeDeleteStoryUnit {
+  id: string;
+  phase_ref?: string;
+  title?: string;
+  supplies_prerequisite_for?: string[];
+  spatial_trajectory?: {
+    originObjectId?: string;
+    waypointObjectIds?: string[];
+    destinationObjectId?: string;
+    locationRefs?: string[];
+    prerequisiteExpedition?: {
+      targetLineId?: string;
+      objectiveKind?: string;
+      returnRequired?: boolean;
+    };
+    [k: string]: unknown;
+  };
+  [k: string]: unknown;
+}
+
 export interface DeleteAnalysisSignals {
   basisRevision?: string;
   proseMentions?: Array<{
@@ -175,10 +195,7 @@ export interface DeleteCascadeResult<TProject extends SafeDeleteProjectInput> {
   externalCleanupHints: ExternalCleanupHint[];
 }
 
-/**
- * Structural project surface required for safe-delete impact analysis and YAML cascade.
- * Accepts both full `ProjectDocument` objects and sparse fixture objects cleanly.
- */
+/** Structural project surface for safe-delete impact analysis and YAML cascade. */
 export interface SafeDeleteProjectInput {
   meta?: {
     id?: string;
@@ -256,53 +273,13 @@ export interface SafeDeleteProjectInput {
         primaryMapId?: string;
         primaryRegionObjectId?: string;
         mapTierRank?: number;
-        transitionPrecursors?: Array<{
-          kind: string;
-          summary: string;
-          targetEpisodeId?: string;
-        }>;
+        transitionPrecursors?: Array<{ kind: string; summary: string; targetEpisodeId?: string }>;
         freeformOverride?: { enabled: boolean; reason: string };
       };
-      story_units?: Array<{
-        id: string;
-        phase_ref?: string;
-        title?: string;
-        supplies_prerequisite_for?: string[];
-        spatial_trajectory?: {
-          originObjectId?: string;
-          waypointObjectIds?: string[];
-          destinationObjectId?: string;
-          locationRefs?: string[];
-          prerequisiteExpedition?: {
-            targetLineId?: string;
-            objectiveKind?: string;
-            returnRequired?: boolean;
-          };
-          [k: string]: unknown;
-        };
-        [k: string]: unknown;
-      }>;
+      story_units?: SafeDeleteStoryUnit[];
       [k: string]: unknown;
     }>;
-    story_units?: Array<{
-      id: string;
-      phase_ref?: string;
-      title?: string;
-      supplies_prerequisite_for?: string[];
-      spatial_trajectory?: {
-        originObjectId?: string;
-        waypointObjectIds?: string[];
-        destinationObjectId?: string;
-        locationRefs?: string[];
-        prerequisiteExpedition?: {
-          targetLineId?: string;
-          objectiveKind?: string;
-          returnRequired?: boolean;
-        };
-        [k: string]: unknown;
-      };
-      [k: string]: unknown;
-    }>;
+    story_units?: SafeDeleteStoryUnit[];
     [k: string]: unknown;
   };
   episode_outlines?: Array<{
@@ -354,6 +331,14 @@ export interface SafeDeleteProjectInput {
       deadlineEpisodeId?: string;
       related_asset_ids?: string[];
       related_promise_ids?: string[];
+      milestones?: Array<{
+        id: string;
+        track?: string;
+        beat?: string;
+        episodeId?: string;
+        sceneId?: string;
+        chapterIndex?: number;
+      }>;
     }>;
     beats?: Array<{
       id: string;
@@ -399,7 +384,10 @@ export interface SafeDeleteProjectInput {
       episodeId?: string;
       lineTags?: string[];
       presentationSpans?: Array<{ episodeId: string; pos: number }>;
+      placement?: ScenePlacement;
       assetRefs?: string[];
+      locationIds?: string[];
+      location_refs?: string[];
       origin_ref?: string;
     }>;
     edges?: Array<{ id: string; from: string; to: string }>;
@@ -423,8 +411,6 @@ export interface SafeDeleteProjectInput {
     }>;
   };
 }
-
-// ── Internal Structural Helpers ───────────────────────────────────────────
 
 function normalizeGrowthCurves(raw: SafeDeleteProjectInput['growth_curve']): GrowthCurve[] {
   if (!raw) return [];
@@ -674,10 +660,7 @@ function matchesPropertiesForPhaseOrUnit(
   return false;
 }
 
-/**
- * Extracts episode/chapter IDs referenced by an Atlas `HistoryEntry` (primarily `story_change`
- * entries carrying `eventRef.payload.episodeId` / `chapterId` or `closure:episode` / `closure:chapter`).
- */
+/** Extracts episode/chapter IDs referenced by an Atlas `HistoryEntry`. */
 export function extractAtlasHistoryEpisodeIds(entry: HistoryEntry): string[] {
   const ids = new Set<string>();
   const add = (raw: unknown) => {
@@ -726,10 +709,7 @@ export function extractAtlasHistoryEpisodeIds(entry: HistoryEntry): string[] {
   return [...ids];
 }
 
-/**
- * Returns active (non-undo, not-yet-undone) `intent === 'story_change'` entries in `workspace.history`
- * matching any ID in `targetIds`, ordered newest-first for safe selective `undoAtlasCommand` replay.
- */
+/** Active `story_change` entries matching `targetIds`, ordered newest-first. */
 export function findActiveAtlasStoryChangeEntriesForTargets(
   workspace: AtlasWorkspace | null | undefined,
   targetIds: ReadonlySet<string>,
@@ -893,12 +873,7 @@ function postOrderIds(
   return ordered;
 }
 
-// ── Atlas Bottom-Up Topological Cascade Planner ───────────────────────────
-
-/**
- * Plans bottom-up FK-safe Atlas deltas so removing an Atlas entity (or clearing
- * bindings for deleted story cards/scenes/assets) satisfies `validateAtlasWorkspace`.
- */
+/** Plans bottom-up FK-safe Atlas deltas satisfying `validateAtlasWorkspace`. */
 export function planAtlasCascadeDeleteDeltas(
   workspace: AtlasWorkspace | null | undefined,
   target: DeleteTarget,
@@ -1167,12 +1142,7 @@ export function planAtlasCascadeDeleteDeltas(
   return { seedIds, removedIds, updatedIds, deltas, blockedByLocks };
 }
 
-// ── Cross-Reference Impact Analyzer ───────────────────────────────────────
-
-/**
- * Pure read-only impact scanner across `project.yaml`, `maps/atlas.json`, and
- * optional external SQLite/prose/disk signals.
- */
+/** Pure read-only impact scanner across `project.yaml`, `maps/atlas.json`, and optional signals. */
 export function analyzeProjectDeleteImpact(
   project: SafeDeleteProjectInput,
   atlas: AtlasWorkspace | null | undefined,
@@ -1192,6 +1162,36 @@ export function analyzeProjectDeleteImpact(
   let blockedReason: string | undefined;
   let recommendedChapterPolicy: ChapterRollbackPolicy | undefined;
   let atlasCascadePlan: AtlasCascadeDeletePlan | undefined;
+  const applyAtlasCascadeRefs = (
+    plan: AtlasCascadeDeletePlan,
+    removedPrefix: string,
+    skipSeeds = false,
+  ) => {
+    atlasCascadePlan = plan;
+    for (const lockRef of plan.blockedByLocks) hardNarrativeConflicts.push(lockRef);
+    if (plan.blockedByLocks.length > 0 && !extraSignals?.confirmUnlockLocked)
+      blockedReason = plan.blockedByLocks[0].summary;
+    for (const r of plan.removedIds) {
+      if (skipSeeds && plan.seedIds.some((s) => s.collection === r.collection && s.id === r.id))
+        continue;
+      pushRef(
+        autoCleanableRefs,
+        'atlas',
+        `atlas.${r.collection}.${r.id}`,
+        `${removedPrefix} ${r.collection}:${r.id}`,
+        r.id,
+      );
+    }
+    for (const u of plan.updatedIds) {
+      pushRef(
+        reassignableRefs,
+        'atlas',
+        `atlas.${u.collection}.${u.id}`,
+        `图谱实体 ${u.collection}:${u.id} 将清理失效引用`,
+        u.id,
+      );
+    }
+  };
 
   const cards = project.asset_cards ?? [];
   const chapters = project.novel?.chapters ?? [];
@@ -1290,11 +1290,20 @@ export function analyzeProjectDeleteImpact(
       }
 
       for (const sc of scenes) {
-        if (sc.assetRefs?.includes(target.id)) {
+        if (
+          sc.assetRefs?.includes(target.id) ||
+          sc.locationIds?.includes(target.id) ||
+          sc.location_refs?.includes(target.id)
+        ) {
+          const field = sc.assetRefs?.includes(target.id)
+            ? 'assetRefs'
+            : sc.locationIds?.includes(target.id)
+              ? 'locationIds'
+              : 'location_refs';
           pushRef(
             autoCleanableRefs,
             'scene_graph',
-            `scene_graph.nodes.${sc.id}.assetRefs`,
+            `scene_graph.nodes.${sc.id}.${field}`,
             `场景 "${sc.title ?? sc.id}" 出场/关联设定包含目标`,
             sc.id,
           );
@@ -1650,35 +1659,11 @@ export function analyzeProjectDeleteImpact(
       ];
       const volAtlasPlan = planAtlasCascadeDeleteDeltas(atlas, target, { ownedStoryUnitIds });
       if (
-        volAtlasPlan.removedIds.length > 0 ||
-        volAtlasPlan.updatedIds.length > 0 ||
-        volAtlasPlan.blockedByLocks.length > 0
+        volAtlasPlan.removedIds.length ||
+        volAtlasPlan.updatedIds.length ||
+        volAtlasPlan.blockedByLocks.length
       ) {
-        atlasCascadePlan = volAtlasPlan;
-        for (const lockRef of volAtlasPlan.blockedByLocks) {
-          hardNarrativeConflicts.push(lockRef);
-        }
-        if (volAtlasPlan.blockedByLocks.length > 0 && !extraSignals?.confirmUnlockLocked) {
-          blockedReason = volAtlasPlan.blockedByLocks[0].summary;
-        }
-        for (const r of volAtlasPlan.removedIds) {
-          pushRef(
-            autoCleanableRefs,
-            'atlas',
-            `atlas.${r.collection}.${r.id}`,
-            `分卷挂载的图谱规划/候选元素 ${r.collection}:${r.id} 将同步清理`,
-            r.id,
-          );
-        }
-        for (const u of volAtlasPlan.updatedIds) {
-          pushRef(
-            reassignableRefs,
-            'atlas',
-            `atlas.${u.collection}.${u.id}`,
-            `图谱实体 ${u.collection}:${u.id} 将清理失效引用`,
-            u.id,
-          );
-        }
+        applyAtlasCascadeRefs(volAtlasPlan, '分卷挂载的图谱规划/候选元素将同步清理');
       }
       if (hardNarrativeConflicts.length > 0) {
         recommendedSoftAction = {
@@ -1717,32 +1702,11 @@ export function analyzeProjectDeleteImpact(
       }
       const unitAtlasPlan = planAtlasCascadeDeleteDeltas(atlas, target);
       if (
-        unitAtlasPlan.removedIds.length > 0 ||
-        unitAtlasPlan.updatedIds.length > 0 ||
-        unitAtlasPlan.blockedByLocks.length > 0
+        unitAtlasPlan.removedIds.length ||
+        unitAtlasPlan.updatedIds.length ||
+        unitAtlasPlan.blockedByLocks.length
       ) {
-        atlasCascadePlan = unitAtlasPlan;
-        for (const lockRef of unitAtlasPlan.blockedByLocks) hardNarrativeConflicts.push(lockRef);
-        if (unitAtlasPlan.blockedByLocks.length > 0 && !extraSignals?.confirmUnlockLocked)
-          blockedReason = unitAtlasPlan.blockedByLocks[0].summary;
-        for (const r of unitAtlasPlan.removedIds) {
-          pushRef(
-            autoCleanableRefs,
-            'atlas',
-            `atlas.${r.collection}.${r.id}`,
-            `故事单元挂载的图谱规划/候选元素 ${r.collection}:${r.id} 将同步清理`,
-            r.id,
-          );
-        }
-        for (const u of unitAtlasPlan.updatedIds) {
-          pushRef(
-            reassignableRefs,
-            'atlas',
-            `atlas.${u.collection}.${u.id}`,
-            `图谱实体 ${u.collection}:${u.id} 将清理失效引用`,
-            u.id,
-          );
-        }
+        applyAtlasCascadeRefs(unitAtlasPlan, '故事单元挂载的图谱规划/候选元素将同步清理');
       }
       break;
     }
@@ -1775,10 +1739,7 @@ export function analyzeProjectDeleteImpact(
         }
       }
       for (const sc of scenes) {
-        if (
-          sc.episodeId === target.id ||
-          sc.presentationSpans?.some((sp) => sp.episodeId === target.id)
-        ) {
+        if (resolveSceneEpisodeIds(sc).includes(target.id)) {
           pushRef(
             autoCleanableRefs,
             'scene_graph',
@@ -1802,7 +1763,8 @@ export function analyzeProjectDeleteImpact(
       if (
         promiseBeats.some((b) => b.episodeId === target.id) ||
         arrangements.some((a) => a.episodeId === target.id) ||
-        occurrences.some((o) => o.episodeId === target.id)
+        occurrences.some((o) => o.episodeId === target.id) ||
+        promises.some((pr) => pr.milestones?.some((m) => m.episodeId === target.id))
       ) {
         pushRef(
           autoCleanableRefs,
@@ -1917,6 +1879,20 @@ export function analyzeProjectDeleteImpact(
           );
         }
       }
+      for (const pr of promises) {
+        for (const m of pr.milestones ?? []) {
+          if (m.sceneId !== target.id) continue;
+          pushRef(
+            m.track === 'manuscript_verified' ? hardNarrativeConflicts : autoCleanableRefs,
+            'promise_registry',
+            `promise_registry.promises.${pr.id}.milestones.${m.id}`,
+            m.track === 'manuscript_verified'
+              ? '已核验正文伏笔里程碑锚定本场景'
+              : '伏笔里程碑锚定本场景',
+            m.id,
+          );
+        }
+      }
       for (const e of infoEntries) {
         if (e.sceneRef === target.id) {
           pushRef(
@@ -1995,38 +1971,10 @@ export function analyzeProjectDeleteImpact(
     }
 
     case 'atlas_entity': {
-      atlasCascadePlan = planAtlasCascadeDeleteDeltas(atlas, target);
-      exists = atlasCascadePlan.seedIds.length > 0;
-      for (const lockRef of atlasCascadePlan.blockedByLocks) {
-        hardNarrativeConflicts.push(lockRef);
-      }
-      if (atlasCascadePlan.blockedByLocks.length > 0 && !extraSignals?.confirmUnlockLocked) {
-        blockedReason = atlasCascadePlan.blockedByLocks[0].summary;
-      }
-      for (const r of atlasCascadePlan.removedIds) {
-        const isSeed = atlasCascadePlan.seedIds.some(
-          (s) => s.collection === r.collection && s.id === r.id,
-        );
-        if (!isSeed) {
-          pushRef(
-            autoCleanableRefs,
-            'atlas',
-            `atlas.${r.collection}.${r.id}`,
-            `关联图谱实体 ${r.collection}:${r.id} 将按拓扑依赖级联移除`,
-            r.id,
-          );
-        }
-      }
-      for (const u of atlasCascadePlan.updatedIds) {
-        pushRef(
-          reassignableRefs,
-          'atlas',
-          `atlas.${u.collection}.${u.id}`,
-          `保留地图 ${u.id} 将清除失效子图或底图链接`,
-          u.id,
-        );
-      }
-      const removedAtlasIds = new Set(atlasCascadePlan.removedIds.map((r) => r.id));
+      const plan = planAtlasCascadeDeleteDeltas(atlas, target);
+      exists = plan.seedIds.length > 0;
+      applyAtlasCascadeRefs(plan, '关联图谱实体将按拓扑依赖级联移除', true);
+      const removedAtlasIds = new Set(plan.removedIds.map((r) => r.id));
       if (removedAtlasIds.size > 0) {
         for (const phase of project.outline_v2?.phases ?? []) {
           if (phase.map_location_refs?.some((id) => removedAtlasIds.has(id))) {
@@ -2383,6 +2331,18 @@ function unbindEpisodeReferences(
         else delete sc.presentationSpans;
         updatedRefs.push(`scene_graph.nodes.${sc.id}.presentationSpans`);
       }
+      if (sc.placement?.status === 'scheduled' && sc.placement.episodeIds.includes(episodeId)) {
+        const remaining = sc.placement.episodeIds.filter((id) => id !== episodeId);
+        sc.placement =
+          remaining.length > 0
+            ? {
+                ...sc.placement,
+                episodeIds: remaining,
+                ...(sc.placement.span ? { span: remaining.length > 1 ? 'multi' : 'single' } : {}),
+              }
+            : { status: 'unscheduled' };
+        updatedRefs.push(`scene_graph.nodes.${sc.id}.placement`);
+      }
     }
   }
   if (next.promise_registry) {
@@ -2390,6 +2350,10 @@ function unbindEpisodeReferences(
       if (pr.deadlineEpisodeId === episodeId) {
         delete pr.deadlineEpisodeId;
         updatedRefs.push(`promise_registry.promises.${pr.id}.deadlineEpisodeId`);
+      }
+      if (pr.milestones?.some((m) => m.episodeId === episodeId)) {
+        pr.milestones = pr.milestones.filter((m) => m.episodeId !== episodeId);
+        updatedRefs.push(`promise_registry.promises.${pr.id}.milestones`);
       }
     }
     const prevBeats = next.promise_registry.beats?.length ?? 0;
@@ -2524,6 +2488,12 @@ function unbindSceneReferences(
       if (filtered.length !== arr.length) {
         (next.promise_registry as Record<string, unknown>)[key] = filtered;
         removedRefs.push(`promise_registry.${key}`);
+      }
+    }
+    for (const pr of next.promise_registry.promises ?? []) {
+      if (pr.milestones?.some((m) => m.sceneId === sceneId)) {
+        pr.milestones = pr.milestones.filter((m) => m.sceneId !== sceneId);
+        updatedRefs.push(`promise_registry.promises.${pr.id}.milestones`);
       }
     }
   }
@@ -2678,6 +2648,14 @@ export function applyProjectDeleteCascade<TProject extends SafeDeleteProjectInpu
         if (sc.assetRefs?.includes(target.id)) {
           sc.assetRefs = sc.assetRefs.filter((id) => id !== target.id);
           updatedRefs.push(`scene_graph.nodes.${sc.id}.assetRefs`);
+        }
+        if (sc.locationIds?.includes(target.id)) {
+          sc.locationIds = sc.locationIds.filter((id) => id !== target.id);
+          updatedRefs.push(`scene_graph.nodes.${sc.id}.locationIds`);
+        }
+        if (sc.location_refs?.includes(target.id)) {
+          sc.location_refs = sc.location_refs.filter((id) => id !== target.id);
+          updatedRefs.push(`scene_graph.nodes.${sc.id}.location_refs`);
         }
       }
       for (const line of next.scene_graph?.lines ?? []) {
@@ -2911,6 +2889,24 @@ export function applyProjectDeleteCascade<TProject extends SafeDeleteProjectInpu
           });
           if (next.promise_registry.occurrences.length !== beforeOcc)
             removedRefs.push('promise_registry.occurrences');
+        }
+        for (const pr of next.promise_registry?.promises ?? []) {
+          if (
+            pr.milestones?.some(
+              (m) =>
+                m.episodeId === ch.id ||
+                m.sceneId === ch.id ||
+                (m.episodeId !== undefined && chPromiseEpTargets.has(m.episodeId)),
+            )
+          ) {
+            pr.milestones = pr.milestones.filter(
+              (m) =>
+                m.episodeId !== ch.id &&
+                m.sceneId !== ch.id &&
+                !(m.episodeId && chPromiseEpTargets.has(m.episodeId)),
+            );
+            updatedRefs.push(`promise_registry.promises.${pr.id}.milestones`);
+          }
         }
         for (const shot of next.storyboard?.shots ?? []) {
           if (shot.source_ref?.module === 'novel' && shot.source_ref.entity_id === ch.id) {

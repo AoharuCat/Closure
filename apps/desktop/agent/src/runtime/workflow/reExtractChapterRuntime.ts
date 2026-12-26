@@ -217,6 +217,12 @@ export const reExtractChapterImpl = (
             summary: epOutline?.summary || epOutline?.core_event || epOutline?.purpose || '',
             storyTime: epIndex,
             presentationOrder: { chapter: epIndex, pos: 0 },
+            placement: {
+              status: 'scheduled',
+              episodeIds: [episodeId],
+              orderInChapter: 0,
+              span: 'single',
+            },
             role: 'core-anchor' as const,
             lineTags: [fallbackLineId],
           },

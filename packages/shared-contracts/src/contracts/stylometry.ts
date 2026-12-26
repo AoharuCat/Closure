@@ -1,28 +1,10 @@
-// Stylometry — Reader-Audit L1 pure-code signal layer contract (Story 4.2).
-//
-// This file is the home of the L1 stylometry module per design §4 (same precedent
-// as scene-graph-analytics.ts: pure-code utility in shared-contracts, consumed by
-// the agent node). Story 4.2 Step 1 lands ONLY the POS tagger contract types here;
-// Step 2 will add computeL1SignalReport() + L1SignalReport + the 9 signal
-// implementations + storyTime fold in this same file.
-//
-// 范式判据 (ADR-3 / .trellis/spec/core/creative-vs-mechanical.md): everything that
-// will live in this file is deterministic stylometry / structure lookup / threshold
-// hit — "does not understand meaning". POS tagging itself is deterministic
-// tokenization (DAG + HMM) + lexicon-based tag lookup — a pure-code utility, NOT
-// semantic judgement. Semantic slop / contradiction / imagery-staleness judgement
-// stays L2 LLM-side (createReaderAuditNode, Step 5).
-//
-// Why the contract type lives in shared-contracts (not next to the native wrapper):
-// shared-contracts carries no native runtime deps (only zod). The concrete tagger
-// wrapper (using the @node-rs/jieba native binding) lives in the consuming package
-// (@orison/desktop-agent/src/audit/pos-tagger.ts). This file defines ONLY the
-// contract type so Step 2's computeL1SignalReport can accept a TagChineseFn via
-// dependency injection — agent injects the concrete tagger at call time, keeping
-// shared-contracts native-free (consistent with ADR-2 injection seams).
+// Stylometry — Reader-Audit L1 pure-code signal layer contract.
+// Pure-code deterministic stylometry/structure lookup; semantic judgement stays L2 LLM-side.
+// Contract lives in shared-contracts (native-free); concrete POS tagger is injected by agent.
 
 import type { SceneGraph } from './creativeFields/sceneGraph';
 import { selectScenesForEpisode, type SceneStructureDigest } from './scene-graph-analytics';
+import { resolveSceneChapterIndices } from './narrativeAccessors';
 import { CLICHE_PHRASES_ZH, CRUTCH_WORDS_ZH, FILTER_WORDS_ZH, escapeRegExp } from './wordbanks';
 
 /**
@@ -624,10 +606,10 @@ function computeStoryTimeContext(
   // 按 storyTime 升序，再按 presentationOrder（chapter, pos）稳定排序——机械结构排序，非语义。
   const expectedOrder = [...scenes].sort((a, b) => {
     if (a.storyTime !== b.storyTime) return a.storyTime - b.storyTime;
-    if (a.presentationOrder.chapter !== b.presentationOrder.chapter) {
-      return a.presentationOrder.chapter - b.presentationOrder.chapter;
-    }
-    return a.presentationOrder.pos - b.presentationOrder.pos;
+    const chA = resolveSceneChapterIndices(a)[0] ?? Number.MAX_SAFE_INTEGER;
+    const chB = resolveSceneChapterIndices(b)[0] ?? Number.MAX_SAFE_INTEGER;
+    if (chA !== chB) return chA - chB;
+    return (a.presentationOrder?.pos ?? 0) - (b.presentationOrder?.pos ?? 0);
   });
   return {
     episodeId,

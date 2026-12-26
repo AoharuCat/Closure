@@ -8,6 +8,8 @@ import {
   normalizeFeedbackChapterKind,
   resolveEffectivePhilosophyLens,
   resolveEffectiveRatingTrack,
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
   type ChapterRuleOverrides,
   type ChapterSceneExecutionContract,
   type ConditionalFeedbackMatchContext,
@@ -132,11 +134,18 @@ export function compileConditionalFeedbackFromRun(
   pushTokens(lenses, bi?.philosophyLenses);
   for (const sc of contract?.scenes ?? []) {
     pushTokens(chars, sc.assetRefs);
-    pushTokens(tags, sc.location_refs);
+    pushTokens(tags, resolveSceneLocationIds(sc, { locationCardIds: new Set() }));
     pushTokens(lenses, sc.craftBlueprint?.activePhilosophyLens);
   }
   const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
-  const epNodes = epId ? nodes.filter((n) => asRec(n)?.episodeRef === epId || n.id === epId) : [];
+  const epNodes = epId
+    ? nodes.filter(
+        (n) =>
+          resolveSceneEpisodeIds(n).includes(epId) ||
+          asRec(n)?.episodeRef === epId ||
+          n.id === epId,
+      )
+    : [];
   for (const n of epNodes.length ? epNodes : nodes) {
     const rec = asRec(n);
     pushTokens(chars, n.assetRefs);

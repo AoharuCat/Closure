@@ -1,3 +1,8 @@
+import {
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
+} from '@closure/shared-contracts/renderer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AtlasDelta,
@@ -19,7 +24,20 @@ import type {
   SceneGraph,
   StoryUnit,
 } from '@closure/shared-contracts';
-import { Badge, Button, Field, FluentIcon, Input, ProgressBar, Select, Switch, Tooltip, makeStyles, shorthands, tokens } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Field,
+  FluentIcon,
+  Input,
+  ProgressBar,
+  Select,
+  Switch,
+  Tooltip,
+  makeStyles,
+  shorthands,
+  tokens,
+} from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
@@ -89,15 +107,8 @@ const useStyles = makeStyles({
     color: 'var(--on-surface-variant)',
     overflowWrap: 'anywhere',
   },
-  jumpGrid: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: 'var(--space-2xs)',
-  },
-  artCta: {
-    width: '100%',
-    justifyContent: 'center',
-  },
+  jumpGrid: { display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2xs)' },
+  artCta: { width: '100%', justifyContent: 'center' },
   metaGrid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
@@ -112,22 +123,14 @@ const useStyles = makeStyles({
     backgroundColor: 'var(--surface-container-low)',
     minWidth: 0,
   },
-  metaLabel: {
-    fontSize: tokens.fontSizeBase200,
-    color: 'var(--on-surface-variant)',
-  },
+  metaLabel: { fontSize: tokens.fontSizeBase200, color: 'var(--on-surface-variant)' },
   metaValue: {
     fontSize: tokens.fontSizeBase200,
     fontWeight: tokens.fontWeightMedium,
     color: 'var(--on-surface)',
     overflowWrap: 'anywhere',
   },
-  chipRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: 'var(--space-2xs)',
-    alignItems: 'center',
-  },
+  chipRow: { display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2xs)', alignItems: 'center' },
   listItem: {
     display: 'flex',
     alignItems: 'center',
@@ -379,7 +382,6 @@ export function AtlasOverviewTab({
       }));
   }, [ownerMapId, workspace.maps, object.objectId]);
 
-  // Card 2: Outline Phases, StoryUnits, Episodes, Scenes, Chapters linked to this place
   const narrativeLinks = useMemo(() => {
     const matchKeys = new Set<string>(
       [
@@ -405,18 +407,15 @@ export function AtlasOverviewTab({
       if (sid) boundSceneIds.add(sid);
     }
 
+    const locationCardIds = new Set(locationCards.map((card) => card.id));
     const matchedScenes = (sceneGraph?.nodes ?? []).filter(
       (node) =>
         boundSceneIds.has(node.id) ||
-        (node.assetRefs ?? []).some((ref) => matchesRef(ref)) ||
-        (Array.isArray((node as { location_refs?: unknown }).location_refs) &&
-          (node as { location_refs: string[] }).location_refs.some((ref) => matchesRef(ref))),
+        resolveSceneLocationIds(node, { locationCardIds }).some((ref) => matchesRef(ref)) ||
+        (node.assetRefs ?? []).some((ref) => matchesRef(ref)),
     );
     const sceneEpisodeIds = new Set(
-      matchedScenes.flatMap((node) => [
-        ...(node.episodeId ? [node.episodeId] : []),
-        ...(node.presentationSpans ?? []).map((span) => span.episodeId),
-      ]),
+      matchedScenes.flatMap((node) => resolveSceneEpisodeIds(node, episodes)),
     );
 
     const matchedPhases: Array<{ id: string; title: string }> = [];
@@ -473,18 +472,20 @@ export function AtlasOverviewTab({
       );
     });
 
-    // Resolve chapters from novelChapters by episode id/index/sourceRef
     const sourceChapterIds = new Set<string>(
       object.sourceRefs
         .map((ref) => ref.id)
         .filter((id) => novelChapters.some((ch) => ch.id === id)),
     );
-    const matchedChapters = novelChapters.filter(
-      (ch, idx) =>
+    const matchedChapters = novelChapters.filter((ch, idx) => {
+      const chIndex =
+        typeof ch.sortOrder === 'number' && Number.isFinite(ch.sortOrder) ? ch.sortOrder : idx;
+      return (
         sourceChapterIds.has(ch.id) ||
-        matchedEpisodes.some((ep) => ep.id === ch.id || ep.index === idx + 1) ||
-        matchedScenes.some((sc) => sc.presentationOrder.chapter === idx + 1),
-    );
+        matchedEpisodes.some((ep) => ep.id === ch.id || ep.index === chIndex) ||
+        matchedScenes.some((sc) => resolveSceneChapterIndices(sc, episodes).includes(chIndex))
+      );
+    });
 
     return {
       phases: matchedPhases,
@@ -504,9 +505,9 @@ export function AtlasOverviewTab({
     object.sourceRefs,
     resolvedLocationCardId,
     linkedLocationCard,
+    locationCards,
   ]);
 
-  // Card 3: Promise Registry matches
   const promiseRegistry = useMemo(
     () => asPromiseRegistry(creativeFields.promise_registry),
     [creativeFields.promise_registry],
@@ -522,7 +523,6 @@ export function AtlasOverviewTab({
     );
   }, [allPromises, linkedPromiseId, resolvedLocationCardId, object.objectId]);
 
-  // Card 4: Custom System Table metrics
   const linkedMetrics = useMemo(() => {
     const items: Array<{
       tableId?: string;
@@ -542,7 +542,6 @@ export function AtlasOverviewTab({
         .map((v) => v.toLowerCase()),
     );
 
-    // Check inline object.properties.systemMetrics if pre-projected
     const inlineMetrics = projectedObject.properties?.systemMetrics;
     if (Array.isArray(inlineMetrics)) {
       for (const entry of inlineMetrics) {
@@ -571,7 +570,6 @@ export function AtlasOverviewTab({
       }
     }
 
-    // Check active worldCustomTableDetail
     if (
       worldCustomTableDetail &&
       'def' in worldCustomTableDetail &&
@@ -616,7 +614,6 @@ export function AtlasOverviewTab({
       }
     }
 
-    // Check worldCustomTables summary matches by ownerSubjectId
     if (items.length === 0) {
       for (const tbl of worldCustomTables) {
         const ownerSubjectId = tbl.def?.ownerSubjectId;
@@ -642,7 +639,6 @@ export function AtlasOverviewTab({
     linkedLocationCard,
   ]);
 
-  // Card 5: Present characters & Controlling faction
   const castAndFaction = useMemo(() => {
     const props = projectedObject.properties ?? {};
     const presentIds = new Set<string>();
@@ -651,19 +647,25 @@ export function AtlasOverviewTab({
         if (typeof id === 'string' && id.trim()) presentIds.add(id.trim());
       }
     }
-    // Also infer from scenes occurring at this place (filtered by asOfChapterOrdinal when set)
-    const scenePool =
-      asOfChapterOrdinal !== undefined
-        ? narrativeLinks.scenes.filter((sc) => sc.presentationOrder.chapter <= asOfChapterOrdinal)
-        : narrativeLinks.scenes;
+    const episodes = asEpisodes(creativeFields.episode_outlines);
+    const sceneEntries = narrativeLinks.scenes.map((sc) => ({
+      sc,
+      indices: resolveSceneChapterIndices(sc, episodes),
+    }));
+    const targetMaxIndex =
+      asOfChapterOrdinal !== undefined ? Math.max(-1, asOfChapterOrdinal - 1) : undefined;
+    const filteredEntries =
+      targetMaxIndex !== undefined
+        ? sceneEntries.filter((e) => e.indices.some((i) => i <= targetMaxIndex))
+        : sceneEntries;
+    const maxSceneIndex =
+      targetMaxIndex !== undefined && filteredEntries.length > 0
+        ? Math.max(...filteredEntries.flatMap((e) => e.indices.filter((i) => i <= targetMaxIndex)))
+        : undefined;
     const latestScenes =
-      asOfChapterOrdinal !== undefined && scenePool.length > 0
-        ? scenePool.filter(
-            (sc) =>
-              sc.presentationOrder.chapter ===
-              Math.max(...scenePool.map((item) => item.presentationOrder.chapter)),
-          )
-        : scenePool.slice(0, 3);
+      maxSceneIndex !== undefined
+        ? filteredEntries.filter((e) => e.indices.includes(maxSceneIndex)).map((e) => e.sc)
+        : filteredEntries.slice(0, 3).map((e) => e.sc);
     for (const sc of latestScenes) {
       for (const ref of sc.assetRefs ?? []) {
         if (characterCards.some((c) => c.id === ref)) presentIds.add(ref);
@@ -708,6 +710,7 @@ export function AtlasOverviewTab({
   }, [
     projectedObject.properties,
     asOfChapterOrdinal,
+    creativeFields.episode_outlines,
     narrativeLinks.scenes,
     characterCards,
     organizationCards,
@@ -959,11 +962,7 @@ export function AtlasOverviewTab({
 
   return (
     <div className={styles.root} data-atlas-tab="overview">
-      {feedback && (
-        <AlertBanner intent={feedback.intent}>
-{feedback.text}
-</AlertBanner>
-      )}
+      {feedback && <AlertBanner intent={feedback.intent}>{feedback.text}</AlertBanner>}
 
       {/* Cross-page quick jump bar */}
       <section className={styles.card} aria-label={t('atlasDetail.overview.quickJumpTitle')}>

@@ -1,5 +1,6 @@
-import type {
-  InfoReleaseMap,
+import {
+  resolveSceneEpisodeIds,
+  type InfoReleaseMap,
   PublishWorldGenerationRequest,
   SceneGraph,
   SceneNode,
@@ -140,12 +141,7 @@ function selectEpisodeSceneNodes(
 ): readonly SceneNode[] {
   if (!sceneGraph || !Array.isArray(sceneGraph.nodes)) return [];
   if (!episodeId) return sceneGraph.nodes;
-  return sceneGraph.nodes.filter(
-    (n) =>
-      n.episodeId === episodeId ||
-      (Array.isArray(n.presentationSpans) &&
-        n.presentationSpans.some((s) => s.episodeId === episodeId)),
-  );
+  return sceneGraph.nodes.filter((n) => resolveSceneEpisodeIds(n).includes(episodeId));
 }
 
 function collectAbilityTokensFromCard(card: Record<string, unknown>): Set<string> {

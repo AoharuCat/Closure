@@ -8,6 +8,8 @@ import {
   inferPlotLineFamily,
   RESERVOIR_DECAY_FACTOR,
   resolveEpisodeIdForChapter,
+  resolveSceneEpisodeIds,
+  type SceneNodeAccessorInput,
   resolveEpisodeUnitRef,
   resolvePromiseFulfillment,
   runEmotionVerify,
@@ -843,17 +845,7 @@ function resolveEmotionVerifyV3Context(
 
 function getSceneEpisodeIds(scene: unknown): string[] {
   const s = asPlainRecord(scene);
-  if (!s) return [];
-  const out = new Set<string>();
-  const direct = trimNonEmptyText(s.episodeId);
-  if (direct) out.add(direct);
-  if (Array.isArray(s.presentationSpans)) {
-    for (const span of s.presentationSpans) {
-      const epId = trimNonEmptyText(asPlainRecord(span)?.episodeId);
-      if (epId) out.add(epId);
-    }
-  }
-  return Array.from(out);
+  return s ? resolveSceneEpisodeIds(s as SceneNodeAccessorInput) : [];
 }
 
 function hasOpenCrossUnitContinuationLine(params: {

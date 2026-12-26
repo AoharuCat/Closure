@@ -1,6 +1,7 @@
 import {
   isSceneInEpisode,
   normalizeCreativePhilosophyArchetypes,
+  resolveSceneLocationIds,
   type AtomicEditProposal,
   type AtomicEditValidation,
   type ChapterBrief,
@@ -206,8 +207,8 @@ export function summarizeSceneForDirector(n: SceneNode): string {
   if (n.pacingRole) parts.push(`pacing=${n.pacingRole}`);
   if (Array.isArray(n.assetRefs) && n.assetRefs.length > 0)
     parts.push(`assetRefs=[${n.assetRefs.join(',')}]`);
-  if (Array.isArray(n.location_refs) && n.location_refs.length > 0)
-    parts.push(`location_refs=[${n.location_refs.join(',')}]`);
+  const locRefs = resolveSceneLocationIds(n, { locationCardIds: new Set() });
+  if (locRefs.length > 0) parts.push(`location_refs=[${locRefs.join(',')}]`);
   if (Array.isArray(n.lineTags) && n.lineTags.length > 0)
     parts.push(`lineTags=[${n.lineTags.join(',')}]`);
   const spatialTransition = (n as { spatialTransition?: unknown }).spatialTransition;

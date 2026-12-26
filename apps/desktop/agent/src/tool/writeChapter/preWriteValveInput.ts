@@ -104,23 +104,18 @@ export function shouldEnforceExtendedPreWriteValve(
       (typeof outlineV2.central_conflict === 'string' && outlineV2.central_conflict.trim() === ''))
   )
     return true;
+  const isRec = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === 'object');
   if (
     Array.isArray(rawProjectDoc.asset_cards) &&
     rawProjectDoc.asset_cards.some(
-      (c) =>
-        Boolean(c && typeof c === 'object') &&
-        (Boolean((c as Record<string, unknown>).characterTier) ||
-          (c as Record<string, unknown>).type === 'golden_finger'),
+      (c) => isRec(c) && (Boolean(c.characterTier) || c.type === 'golden_finger'),
     )
   )
     return true;
   const novel = rawProjectDoc.novel as Record<string, unknown> | undefined;
   if (
     (Array.isArray(novel?.story_decisions) &&
-      novel.story_decisions.some(
-        (d) =>
-          Boolean(d && typeof d === 'object') && (d as Record<string, unknown>).status === 'open',
-      )) ||
+      novel.story_decisions.some((d) => isRec(d) && d.status === 'open')) ||
     (Array.isArray(rawProjectDoc.workbench_drafts) && rawProjectDoc.workbench_drafts.length > 0)
   )
     return true;
@@ -172,9 +167,8 @@ export function buildSkeletonDegradedSceneGraph(
     if (trimmed && !assetRefs.includes(trimmed)) assetRefs.push(trimmed);
   };
   for (const prog of episode.character_progressions ?? []) pushRef(prog.characterId);
-  for (const card of assetCards ?? []) {
+  for (const card of assetCards ?? [])
     if (card.type === 'character' && assetRefs.length < 4) pushRef(card.id);
-  }
   const degradedNode = {
     id: `skeleton-degraded-scene-${episode.id}`,
     episodeId: episode.id,
@@ -182,6 +176,12 @@ export function buildSkeletonDegradedSceneGraph(
     summary: derivedGoal,
     storyTime: epIndex,
     presentationOrder: { chapter: epIndex, pos: 0 },
+    placement: {
+      status: 'scheduled' as const,
+      episodeIds: [episode.id],
+      orderInChapter: 0,
+      span: 'single' as const,
+    },
     role: 'core-anchor' as const,
     lineTags: [fallbackLineId],
     ...(assetRefs.length > 0 ? { assetRefs } : {}),

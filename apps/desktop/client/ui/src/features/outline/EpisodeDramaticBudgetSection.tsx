@@ -1,3 +1,7 @@
+import {
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
+} from '@closure/shared-contracts/renderer';
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   DRAMATIC_BUDGETS,
@@ -39,19 +43,16 @@ function extractSceneOptions(sceneGraph: unknown, episode: EpisodeOutline): Scen
   const out: SceneOptionLite[] = [];
   for (const item of rawNodes) {
     if (!item || typeof item !== 'object') continue;
-    const rec = item as {
+    const rec = item as Record<string, unknown> & {
       id?: unknown;
       title?: unknown;
-      episodeId?: unknown;
-      presentationOrder?: { chapter?: unknown };
       craftBlueprint?: SceneCraftBlueprint;
     };
     if (typeof rec.id !== 'string' || !rec.id.trim()) continue;
     const title = typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : rec.id;
     const matchedEpisode =
-      rec.episodeId === episode.id ||
-      (typeof rec.presentationOrder?.chapter === 'number' &&
-        rec.presentationOrder.chapter === episode.index);
+      resolveSceneEpisodeIds(rec as never, [episode]).includes(episode.id) ||
+      resolveSceneChapterIndices(rec as never, [episode]).includes(episode.index);
     out.push({
       id: rec.id,
       title,

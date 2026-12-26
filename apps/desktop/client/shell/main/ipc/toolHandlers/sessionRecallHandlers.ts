@@ -591,9 +591,8 @@ function queryLcmFtsSearchReadonly(
           .all(...chunk) as RawRow[];
         rawRows.push(...rows);
       }
-      rawRows.sort(
-        (a, b) => (rankOrder.get(a.item_id) ?? 999999) - (rankOrder.get(b.item_id) ?? 999999),
-      );
+      const rankOf = (id: string) => rankOrder.get(id) ?? Number.MAX_SAFE_INTEGER;
+      rawRows.sort((a, b) => rankOf(a.item_id) - rankOf(b.item_id));
     } else if (hasShortTerm && rawTerms.length > 0) {
       const targetConversationIds = [
         ...new Set<string>([...convToSession.keys(), ...allowedSessionIds]),

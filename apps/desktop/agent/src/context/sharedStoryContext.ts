@@ -14,6 +14,9 @@ import {
   buildCustomTableEvalSnapshot,
   cardSchemaSpecSchema,
   compileSettingPrefix,
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
+  type SceneNodeAccessorInput,
   doesCustomFieldApplyToCard,
   episodeOutlinesSchema,
   evaluateCardActivationGates,
@@ -190,21 +193,13 @@ export const SHARED_STORY_DOMAINS_17 = [
 export type SharedStoryDomainId = (typeof SHARED_STORY_DOMAINS_17)[number];
 
 export interface SharedStoryReadScope {
-  /** Author/omniscient vs reader vs character:<id> POV restriction. */
   pov?: 'author' | 'reader' | string;
-  /** Maximum readable chapter ordinal (H horizon). */
   maxChapterOrdinal?: number;
-  /** Narrative story cut / episode anchor (as-of-T). */
   asOfEpisodeId?: string;
-  /** Adult content dual-track gate. Fail-closed: true only when target chapter/book allows adult track. */
   allowAdult?: boolean;
-  /** Optional canonical NativeReadContext from host. */
   readContext?: NativeReadContext;
-  /** Optional target chapter id for dual-track chapter-level rating resolution. */
   targetChapterId?: string;
-  /** Optional target episode id for dual-track chapter-level rating resolution. */
   targetEpisodeId?: string;
-  /** Optional project root path so settings/writing-rules.json & chapter overrides can be consulted. */
   projectPath?: string;
 }
 
@@ -2350,10 +2345,14 @@ function buildL1LiveSpatialRadar(params: {
     }
   }
   const eligibleScenes = rawSceneNodes.filter((n) => {
-    const epId = asString(n.episodeId ?? n.episodeRef ?? n.episode_ref);
-    if (epId && scope.maxChapterOrdinal !== undefined) {
-      const ord = orderMeta.chapterOrdinalById[epId];
-      if (ord !== undefined && ord > scope.maxChapterOrdinal) return false;
+    const epIds = resolveSceneEpisodeIds({
+      ...(n as SceneNodeAccessorInput),
+      episodeId: asString(n.episodeId ?? n.episodeRef ?? n.episode_ref),
+    });
+    if (epIds.length > 0 && scope.maxChapterOrdinal !== undefined) {
+      return epIds.every(
+        (epId) => (orderMeta.chapterOrdinalById[epId] ?? -1) <= scope.maxChapterOrdinal!,
+      );
     }
     return true;
   });
@@ -2362,7 +2361,7 @@ function buildL1LiveSpatialRadar(params: {
     const scId = asString(sc.id);
     const locCandidates = [
       ...(scId && sceneBindingObjBySceneId.has(scId) ? [sceneBindingObjBySceneId.get(scId)!] : []),
-      ...asStringArray(sc.location_refs),
+      ...resolveSceneLocationIds(sc as SceneNodeAccessorInput, { locationCardIds: new Set() }),
       ...(asString(sc.locationRef) ? [asString(sc.locationRef)] : []),
       ...asStringArray(sc.assetRefs),
     ];

@@ -4,6 +4,8 @@ import * as yaml from 'yaml';
 import {
   createDefaultChapterDistributionPolicy,
   resolveChapterIdForEpisode,
+  resolveSceneEpisodeIds,
+  type SceneNodeAccessorInput,
   type AntiClicheWordbankOverrideInput,
   type LintChapterReport,
   type LintDensityIssue,
@@ -1432,15 +1434,9 @@ function resolveAtlasTopologyContextSync(params: {
   if (sceneGraph && Array.isArray(sceneGraph.nodes)) {
     for (const node of sceneGraph.nodes) {
       if (!node || typeof node.id !== 'string') continue;
-      if (
-        params.episodeId &&
-        typeof node.episodeId === 'string' &&
-        node.episodeId !== params.episodeId
-      ) {
-        const spans = Array.isArray(node.presentationSpans)
-          ? (node.presentationSpans as Array<{ episodeId?: unknown }>)
-          : [];
-        if (!spans.some((sp) => sp?.episodeId === params.episodeId)) continue;
+      if (params.episodeId) {
+        const epIds = resolveSceneEpisodeIds(node as SceneNodeAccessorInput);
+        if (epIds.length > 0 && !epIds.includes(params.episodeId)) continue;
       }
       const assetRefs = Array.isArray(node.assetRefs) ? node.assetRefs : [];
       for (const ref of assetRefs) {

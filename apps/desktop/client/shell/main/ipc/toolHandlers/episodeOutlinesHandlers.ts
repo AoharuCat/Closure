@@ -11,12 +11,15 @@ import {
   episodeOutlinesSchema,
   projectDocumentSchema,
   readGrowthCurves,
+  resolveSceneEpisodeIds,
   scanDeleteImpactForEpisode,
   type CreativeFieldKey,
   type DeleteImpactProjectSnapshot,
   type DeleteImpactScanSummary,
+  type EpisodeAccessorInput,
   type EpisodeAction,
   type EpisodeOutline,
+  type SceneNodeAccessorInput,
 } from '@closure/shared-contracts';
 import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
@@ -120,26 +123,23 @@ function collectEpisodeRemovalReferences(
 ): string[] {
   if (!doc) return [];
   const sources: string[] = [];
-
-  // scene_graph：场→集挂载（episodeId）+ 场↔章交汇（presentationSpans[].episodeId）。同场双引用只记一次。
   const sceneGraph = doc.scene_graph;
   if (sceneGraph && typeof sceneGraph === 'object') {
     const nodes = (sceneGraph as { nodes?: unknown }).nodes;
+    const rawEps = Array.isArray(doc.episode_outlines) ? doc.episode_outlines : [];
+    const eps: EpisodeAccessorInput[] = rawEps.flatMap((e) => {
+      const r = e as { id?: unknown; index?: unknown } | null;
+      return r && typeof r.id === 'string' && typeof r.index === 'number'
+        ? [{ id: r.id, index: r.index }]
+        : [];
+    });
     if (Array.isArray(nodes)) {
-      const sceneIds: string[] = [];
-      for (const node of nodes) {
-        if (!node || typeof node !== 'object') continue;
-        const n = node as { id?: unknown; episodeId?: unknown; presentationSpans?: unknown };
-        const nodeId = typeof n.id === 'string' ? n.id : undefined;
-        if (nodeId === undefined) continue;
-        const byEpisode = n.episodeId === episodeId;
-        const bySpan = Array.isArray(n.presentationSpans)
-          ? n.presentationSpans.some(
-              (s) => (s as { episodeId?: unknown } | null)?.episodeId === episodeId,
-            )
-          : false;
-        if (byEpisode || bySpan) sceneIds.push(nodeId);
-      }
+      const sceneIds = nodes.flatMap((node) => {
+        const n = node && typeof node === 'object' ? (node as SceneNodeAccessorInput) : null;
+        return n && typeof n.id === 'string' && resolveSceneEpisodeIds(n, eps).includes(episodeId)
+          ? [n.id]
+          : [];
+      });
       if (sceneIds.length > 0)
         sources.push(`scene_graph ${sceneIds.length} 场（${foldIdsTop5(sceneIds)}）`);
     }

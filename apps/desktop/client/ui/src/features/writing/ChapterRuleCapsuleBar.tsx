@@ -1,3 +1,7 @@
+import {
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
+} from '@closure/shared-contracts/renderer';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   applyEpisodeActions,
@@ -93,12 +97,7 @@ function extractFrontmatterCandidateTitles(rawContent: string | undefined): stri
     .filter((item) => item.length > 0);
 }
 
-/**
- * 切换章节主标题时安全替换正文首行 `# 标题`：
- * - 若文件头部存在 `---\n...\n---` YAML frontmatter，100% 保留 frontmatter 在文件最顶部；
- * - 若 frontmatter 内已有 `title:` 字段则同步更新，不触碰 `order:` 等其余元数据；
- * - 仅替换 frontmatter 之后的正文首个 `# 标题` 行。
- */
+/** Safely replace the first `# heading` while preserving YAML frontmatter. */
 export function swapFirstLineHeading(
   rawContent: string,
   newTitle: string,
@@ -483,9 +482,7 @@ export function ChapterRuleCapsuleBar({
           writeStoredConsultationModes(targetProject, next);
           return next;
         });
-      } catch {
-        // Optional settings file; fallback cleanly to localStorage / default 'auto'
-      }
+      } catch {}
     })();
     return () => {
       cancelled = true;
@@ -542,9 +539,7 @@ export function ChapterRuleCapsuleBar({
               if (raw) {
                 mergedMap = { ...normalizeConsultationModesMap(JSON.parse(raw)), ...mergedMap };
               }
-            } catch {
-              // Keep localStorage map if disk file is absent
-            }
+            } catch {}
           }
           if (nextMode === 'auto') {
             delete mergedMap[targetChapterId];
@@ -570,9 +565,7 @@ export function ChapterRuleCapsuleBar({
                 `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`,
                 JSON.stringify(mergedMap, null, 2),
               );
-            } catch {
-              // Keep in-memory + localStorage state even if read-only in tests
-            }
+            } catch {}
           }
         });
       modeWriteQueueRef.current.set(queueKey, nextTask);
@@ -655,8 +648,7 @@ export function ChapterRuleCapsuleBar({
 
   const handleSwapTitle = useCallback(
     async (selectedHook: string) => {
-      // Flush any debounced keystrokes from the mounted TiptapEditor first so
-      // swapping the heading never drops recent typing or races a 200ms flush.
+      // Flush debounced keystrokes before swapping the heading.
       flushPendingEditorContent();
 
       const oldTitle = chapter.title;
@@ -1022,34 +1014,36 @@ export function ChapterRuleCapsuleBar({
     const nodes = (sceneGraph as { nodes?: unknown }).nodes;
     if (!Array.isArray(nodes)) return ids;
 
-    let episodeIndex: number | undefined;
-    if (chapter.episodeId && Array.isArray(episodeOutlines)) {
-      const matchedEp = episodeOutlines.find((ep): ep is { id?: string; index?: number } =>
-        Boolean(ep && typeof ep === 'object' && (ep as { id?: unknown }).id === chapter.episodeId),
-      );
-      if (typeof matchedEp?.index === 'number' && Number.isFinite(matchedEp.index)) {
-        episodeIndex = matchedEp.index;
-      }
-    }
+    const epList = Array.isArray(episodeOutlines)
+      ? episodeOutlines.filter((ep): ep is { id: string; index: number } =>
+          Boolean(
+            ep &&
+              typeof ep === 'object' &&
+              typeof (ep as { id?: unknown }).id === 'string' &&
+              typeof (ep as { index?: unknown }).index === 'number' &&
+              Number.isFinite((ep as { index: number }).index),
+          ),
+        )
+      : [];
+    const matchedEp = chapter.episodeId
+      ? epList.find((ep) => ep.id === chapter.episodeId)
+      : undefined;
     const targetZeroIndex =
-      episodeIndex ??
+      matchedEp?.index ??
       (typeof currentChapterOrdinal === 'number' ? currentChapterOrdinal - 1 : undefined);
-
     for (const rawNode of nodes) {
       if (!rawNode || typeof rawNode !== 'object') continue;
-      const node = rawNode as {
-        id?: unknown;
-        episodeId?: unknown;
-        presentationOrder?: { chapter?: unknown };
-        presentationSpans?: unknown;
-      };
+      const node = rawNode as { id?: unknown; presentationSpans?: unknown };
       if (typeof node.id !== 'string' || !node.id) continue;
-      if (chapter.episodeId && node.episodeId === chapter.episodeId) {
+      if (
+        chapter.episodeId &&
+        resolveSceneEpisodeIds(rawNode as never, epList).includes(chapter.episodeId)
+      ) {
         ids.add(node.id);
         continue;
       }
       if (typeof targetZeroIndex === 'number') {
-        if (node.presentationOrder?.chapter === targetZeroIndex) {
+        if (resolveSceneChapterIndices(rawNode as never, epList).includes(targetZeroIndex)) {
           ids.add(node.id);
           continue;
         }
@@ -1109,7 +1103,7 @@ export function ChapterRuleCapsuleBar({
 
       // Persist literary intentional-cut override into scene_graph.art_overrides if scene_graph is present & unlocked
       const store = useAppStore.getState();
-      const rawGraph = store.creativeFields.scene_graph;
+      const rawGraph = store.sceneGraphCommitted?.graph ?? store.creativeFields.scene_graph;
       if (
         rawGraph &&
         typeof rawGraph === 'object' &&
@@ -1124,7 +1118,7 @@ export function ChapterRuleCapsuleBar({
           (ov) => ov.check === issue.overrideCheckKey && ov.scope === issue.overrideScope,
         );
         if (!alreadyExists) {
-          store.updateField('scene_graph', {
+          void store.saveSceneGraph({
             ...graphObj,
             art_overrides: [
               ...existingOverrides,
@@ -1134,7 +1128,7 @@ export function ChapterRuleCapsuleBar({
                 reason: t('chapterRuleCapsule.spatialConflictDismissBtn'),
               },
             ],
-          });
+          } as Parameters<typeof store.saveSceneGraph>[0]);
         }
       }
 

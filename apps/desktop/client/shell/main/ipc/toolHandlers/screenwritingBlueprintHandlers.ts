@@ -152,22 +152,15 @@ function readAtlasKnownLocationIds(projectPath: string): Set<string> | null {
   if (!existsSync(atlasPath)) return null;
   try {
     const raw = JSON.parse(readFileSync(atlasPath, 'utf8')) as Record<string, unknown>;
-    const ids = new Set<string>();
-    const collect = (arr: unknown) => {
-      for (const item of Array.isArray(arr) ? arr : []) {
-        const rec = asRecord(item);
-        for (const k of ['id', 'objectId', 'locationId', 'mapId']) {
-          if (typeof rec[k] === 'string' && rec[k].trim()) ids.add(rec[k].trim());
-        }
-      }
-    };
-    for (const a of [raw.objects, raw.locations, raw.maps]) collect(a);
-    for (const d of Array.isArray(raw.domains) ? raw.domains : []) {
-      const dr = asRecord(d);
-      collect(dr.objects);
-      collect(dr.maps);
-    }
-    return ids;
+    const doms = (Array.isArray(raw.domains) ? raw.domains : []).map(asRecord);
+    const items = [
+      raw.objects,
+      raw.locations,
+      raw.maps,
+      ...doms.flatMap((d) => [d.objects, d.maps]),
+    ].flatMap((a) => (Array.isArray(a) ? a : []).map(asRecord));
+    const vals = items.flatMap((r) => [r.id, r.objectId, r.locationId, r.mapId]);
+    return new Set(vals.map(cleanStr).filter((s): s is string => Boolean(s)));
   } catch {
     return null;
   }
@@ -277,38 +270,36 @@ export async function handleScreenwritingBlueprintCommit(
       fieldLabel: 'screenwriting_blueprint_commit',
     });
 
-    // Pre-validate ALL craftPreferences BEFORE any disk mutation (conservative adult text detection + adult_only/global ban)
     const resolvedPreferences = (input.craftPreferences ?? []).map((pref) => {
-      const combinedText = [pref.content, pref.positiveReplacement ?? '']
-        .filter(Boolean)
-        .join('\n');
-      const inferredScope = detectConservativeRatingScope({ text: combinedText });
-      const hasAdultSignal =
-        inferredScope === 'adult_only' ||
-        valueContainsAdultSignal(combinedText, trackGuard.scope.adultCustomCategoryIds);
-      const effectiveRatingScope: 'general' | 'adult_only' =
-        pref.ratingScope === 'adult_only' || hasAdultSignal ? 'adult_only' : 'general';
-      return { pref, effectiveRatingScope };
+      const text = [pref.content, pref.positiveReplacement ?? ''].filter(Boolean).join('\n');
+      const adult =
+        pref.ratingScope === 'adult_only' ||
+        detectConservativeRatingScope({ text }) === 'adult_only' ||
+        valueContainsAdultSignal(text, trackGuard.scope.adultCustomCategoryIds);
+      return {
+        pref,
+        effectiveRatingScope: (adult ? 'adult_only' : 'general') as 'general' | 'adult_only',
+      };
     });
-
-    const hasAdultPref = resolvedPreferences.some((r) => r.effectiveRatingScope === 'adult_only');
-    if (!trackGuard.allowed || (!trackGuard.allowAdult && hasAdultPref)) {
+    if (
+      !trackGuard.allowed ||
+      (!trackGuard.allowAdult &&
+        resolvedPreferences.some((r) => r.effectiveRatingScope === 'adult_only'))
+    )
       return failCommit(
         trackGuard.reason ?? 'dual-track-isolated',
         trackGuard.message ??
           'screenwriting_blueprint_commit 被双轨安全策略拒绝：全龄/公开轨禁止写入成人向/R18内容或偏好。',
       );
-    }
     if (
       resolvedPreferences.some(
         (r) => r.effectiveRatingScope === 'adult_only' && r.pref.scope === 'global',
       )
-    ) {
+    )
       return failCommit(
         'adult-only-global-forbidden',
         'screenwriting_blueprint_commit 被双轨安全策略拒绝：含成人向/R18标记或正文的偏好禁止写入跨书全局库（scope=global）。',
       );
-    }
 
     const nextDoc: ProjectDocument = structuredClone(currentDoc);
     const touchedFields = new Set<CreativeFieldKey>();
@@ -361,22 +352,18 @@ export async function handleScreenwritingBlueprintCommit(
           unknown
         >;
         const existingPhil = asRecord(existingBrief.creative_philosophy);
-        const existingTriage = asRecord(existingPhil.triageNotes);
+        const triage =
+          c.creativePhilosophy?.triageNotes !== undefined || existingPhil.triageNotes !== undefined
+            ? {
+                triageNotes: {
+                  ...asRecord(existingPhil.triageNotes),
+                  ...(c.creativePhilosophy?.triageNotes ?? {}),
+                },
+              }
+            : {};
         const mergedPhil =
           c.creativePhilosophy !== undefined
-            ? {
-                ...existingPhil,
-                ...c.creativePhilosophy,
-                ...(c.creativePhilosophy.triageNotes !== undefined ||
-                existingPhil.triageNotes !== undefined
-                  ? {
-                      triageNotes: {
-                        ...existingTriage,
-                        ...(c.creativePhilosophy.triageNotes ?? {}),
-                      },
-                    }
-                  : {}),
-              }
+            ? { ...existingPhil, ...c.creativePhilosophy, ...triage }
             : undefined;
         nextDoc.creative_brief = creativeBriefSchema.parse({
           ...existingBrief,
@@ -423,10 +410,9 @@ export async function handleScreenwritingBlueprintCommit(
     if (input.characterBones?.length) {
       let cards = [...(nextDoc.asset_cards ?? [])];
       let cardsChanged = false;
-      const lenientCurves = readGrowthCurvesLenient(nextDoc.growth_curve);
-      const curves = lenientCurves.curves;
-      if (lenientCurves.droppedCount > 0) {
-        rescuedGrowthDropped += lenientCurves.droppedCount;
+      const { curves, droppedCount } = readGrowthCurvesLenient(nextDoc.growth_curve);
+      if (droppedCount > 0) {
+        rescuedGrowthDropped += droppedCount;
         if (curves.length > 0) nextDoc.growth_curve = curves;
       }
       let curvesChanged = false;
@@ -442,25 +428,18 @@ export async function handleScreenwritingBlueprintCommit(
               reason: `角色卡 ${bone.characterId} 不存在，无法写入 dramaticBone。`,
             });
           } else {
-            // Non-UI callers can NEVER self-escalate to author_ui via payload allowLockedOverwrite
-            const effectiveActor: AssetCardMutationActor =
+            const effectiveActor =
               actor === 'author_ui' && bone.allowLockedOverwrite ? 'author_ui' : actor;
+            const patch = {
+              dramaticBone: { ...(existingCard.dramaticBone ?? {}), ...bone.dramaticBone },
+            };
             const guardRes = applyAssetCardActionsWithGuard(
               cards,
-              [
-                {
-                  op: 'update_card',
-                  cardId: bone.characterId,
-                  patch: {
-                    dramaticBone: { ...(existingCard.dramaticBone ?? {}), ...bone.dramaticBone },
-                  },
-                },
-              ],
+              [{ op: 'update_card', cardId: bone.characterId, patch }],
               { actor: effectiveActor, now: nowIso },
             );
             if (guardRes.blocked.length > 0 || guardRes.stripped.length > 0) {
-              const blk = guardRes.blocked[0];
-              const strp = guardRes.stripped[0];
+              const [blk, strp] = [guardRes.blocked[0], guardRes.stripped[0]];
               blockedCharacterBones.push({
                 characterId: bone.characterId,
                 reason:
@@ -476,21 +455,19 @@ export async function handleScreenwritingBlueprintCommit(
         }
         if (bone.fourBeatJourney) {
           const idx = curves.findIndex((c) => c.character_id === bone.characterId);
-          if (idx >= 0) {
-            curves[idx] = {
-              ...curves[idx]!,
-              fourBeatJourney: { ...(curves[idx]!.fourBeatJourney ?? {}), ...bone.fourBeatJourney },
-            };
-          } else {
-            curves.push({
+          const cur = idx >= 0 ? curves[idx]! : undefined;
+          const next = {
+            ...(cur ?? {
               character_id: bone.characterId,
               start_state: cleanStr(bone.fourBeatJourney.origin) ?? '初始状态',
               turning_points: [],
               regressions: [],
               linked_episode_ids: [],
-              fourBeatJourney: bone.fourBeatJourney,
-            });
-          }
+            }),
+            fourBeatJourney: { ...(cur?.fourBeatJourney ?? {}), ...bone.fourBeatJourney },
+          };
+          if (idx >= 0) curves[idx] = next;
+          else curves.push(next);
           curvesChanged = true;
         }
       }
@@ -507,36 +484,28 @@ export async function handleScreenwritingBlueprintCommit(
 
     // 3. Box-Script Budget (Phase / StoryUnit / Episodes)
     if (input.boxScript) {
-      const bs = input.boxScript;
-      if (bs.budget && (bs.phaseId || bs.unitId)) {
+      const { budget, phaseId, unitId, episodeUpdates } = input.boxScript;
+      if (budget && (phaseId || unitId)) {
         const outline = outlineV2Schema.parse(nextDoc.outline_v2 ?? {});
-        let outlineChanged = false;
-        if (bs.phaseId) {
-          const phase = outline.phases.find((p) => p.id === bs.phaseId);
-          if (phase) {
-            phase.boxScriptBudget = { ...(phase.boxScriptBudget ?? {}), ...bs.budget };
-            outlineChanged = true;
-          }
-        }
-        if (bs.unitId) {
-          for (const unit of [
-            ...outline.phases.flatMap((p) => p.story_units ?? []),
-            ...(outline.story_units ?? []),
-          ]) {
-            if (unit.id !== bs.unitId) continue;
-            unit.boxScriptBudget = { ...(unit.boxScriptBudget ?? {}), ...bs.budget };
-            outlineChanged = true;
-          }
-        }
-        if (outlineChanged) {
+        const targets = [
+          ...(phaseId ? outline.phases.filter((p) => p.id === phaseId) : []),
+          ...(unitId
+            ? [
+                ...outline.phases.flatMap((p) => p.story_units ?? []),
+                ...(outline.story_units ?? []),
+              ].filter((u) => u.id === unitId)
+            : []),
+        ];
+        for (const t of targets) t.boxScriptBudget = { ...(t.boxScriptBudget ?? {}), ...budget };
+        if (targets.length > 0) {
           nextDoc.outline_v2 = outline;
           markTouched('outline', 'outline_v2');
         }
       }
-      if (bs.episodeUpdates?.length) {
+      if (episodeUpdates?.length) {
         const episodes = [...(nextDoc.episode_outlines ?? [])];
         let epChanged = false;
-        for (const upd of bs.episodeUpdates) {
+        for (const upd of episodeUpdates) {
           const idx = episodes.findIndex((ep) => ep.id === upd.episodeId);
           if (idx < 0) continue;
           episodes[idx] = {
@@ -589,30 +558,60 @@ export async function handleScreenwritingBlueprintCommit(
             existing?.craftBlueprint,
             sc.craftBlueprint,
           );
-          const mergedLocationRefs =
+          if (
+            sc.craftBlueprint?.infoGapHook &&
+            !Object.keys(sc.craftBlueprint.infoGapHook).length &&
+            mergedBlueprint
+          )
+            delete mergedBlueprint.infoGapHook;
+          const h = mergedBlueprint?.infoGapHook;
+          const [rKnows, cBlinds, dIrony] = [
+            cleanStr(h?.readerKnows),
+            cleanStr(h?.characterBlinds),
+            cleanStr(h?.dramaticIrony),
+          ];
+          const hasHook = Boolean(rKnows || cBlinds || dIrony);
+          if (!hasHook && mergedBlueprint?.infoGapHook) delete mergedBlueprint.infoGapHook;
+          const nextBp =
+            mergedBlueprint && Object.keys(mergedBlueprint).length ? mergedBlueprint : undefined;
+          const mergedLocs =
             sc.location_refs !== undefined
-              ? Array.from(new Set([...(existing?.location_refs ?? []), ...sc.location_refs]))
-              : existing?.location_refs;
+              ? [
+                  ...new Set([
+                    ...(existing?.locationIds ?? []),
+                    ...(existing?.location_refs ?? []),
+                    ...sc.location_refs,
+                  ]),
+                ]
+              : undefined;
+          const updPl =
+            sc.episodeId !== undefined &&
+            existing?.placement &&
+            (existing.placement.status === 'unscheduled' || existing.episodeId !== sc.episodeId);
+          const nextPlacement = updPl
+            ? { status: 'scheduled' as const, episodeIds: [sc.episodeId!] }
+            : existing?.placement;
           if (atlasLocationIds && sc.location_refs?.length) {
             const unknownLocs = sc.location_refs.filter((loc) => !atlasLocationIds.has(loc));
-            if (unknownLocs.length > 0) {
+            if (unknownLocs.length > 0)
               warnings.push(
                 `场次 ${sc.id} 引用了 maps/atlas.json 中未登记的地点 ID：${unknownLocs.join(', ')}`,
               );
-            }
           }
-
+          const nextBase = existing ?? {
+            id: sc.id,
+            storyTime: sc.storyTime ?? nodes.length,
+            presentationOrder: sc.presentationOrder ?? {
+              chapter: matchedEp?.index ?? 0,
+              pos: nodes.length,
+            },
+            role: sc.role ?? 'normal',
+            lineTags: sc.lineTags ?? [],
+          };
+          const copyBase = { ...nextBase };
+          if (!nextBp) delete copyBase.craftBlueprint;
           const nextNode: SceneNode = sceneNodeSchema.parse({
-            ...(existing ?? {
-              id: sc.id,
-              storyTime: sc.storyTime ?? nodes.length,
-              presentationOrder: sc.presentationOrder ?? {
-                chapter: matchedEp?.index ?? 0,
-                pos: nodes.length,
-              },
-              role: sc.role ?? 'normal',
-              lineTags: sc.lineTags ?? [],
-            }),
+            ...copyBase,
             ...pickDefined(sc, [
               'title',
               'summary',
@@ -627,13 +626,15 @@ export async function handleScreenwritingBlueprintCommit(
             ]),
             id: sc.id,
             ...(resolvedEpId !== undefined ? { episodeId: resolvedEpId } : {}),
-            ...(mergedLocationRefs !== undefined ? { location_refs: mergedLocationRefs } : {}),
-            ...(mergedBlueprint !== undefined ? { craftBlueprint: mergedBlueprint } : {}),
+            ...(nextPlacement !== undefined ? { placement: nextPlacement } : {}),
+            ...(mergedLocs !== undefined
+              ? { location_refs: mergedLocs, locationIds: mergedLocs }
+              : {}),
+            ...(nextBp !== undefined ? { craftBlueprint: nextBp } : {}),
           });
           if (existingIdx >= 0) nodes[existingIdx] = nextNode;
           else nodes.push(nextNode);
           upsertedSceneIds.push(sc.id);
-
           if (matchedEp) {
             const prevRefs = matchedEp.sceneRefs ?? [];
             if (!prevRefs.includes(sc.id)) {
@@ -642,14 +643,8 @@ export async function handleScreenwritingBlueprintCommit(
             }
             updatedEpisodeSceneRefs[matchedEp.id] = [...(matchedEp.sceneRefs ?? [])];
           }
-          const hook = mergedBlueprint?.infoGapHook;
-          const [rKnows, cBlinds, dIrony] = [
-            cleanStr(hook?.readerKnows),
-            cleanStr(hook?.characterBlinds),
-            cleanStr(hook?.dramaticIrony),
-          ];
-          if (rKnows || cBlinds || dIrony) {
-            const entryId = `bp-info-${sc.id}`;
+          const entryId = `bp-info-${sc.id}`;
+          if (hasHook) {
             const entry: InfoReleaseEntry = {
               id: entryId,
               sceneRef: sc.id,
@@ -662,7 +657,25 @@ export async function handleScreenwritingBlueprintCommit(
             infoMap = applyInfoReleaseActions(infoMap, [{ op: 'add_entry', entry }]);
             mirroredInfoReleaseIds.push(entryId);
             infoMapChanged = true;
+          } else if (infoMap.entries.some((e) => e.id === entryId)) {
+            infoMap = applyInfoReleaseActions(infoMap, [{ op: 'remove_entry', entryId }]);
+            infoMapChanged = true;
           }
+        }
+        const liveIds = new Set(nodes.map((n) => n.id));
+        const orphanIds = infoMap.entries
+          .filter(
+            (e) =>
+              e.id.startsWith('bp-info-') &&
+              (!liveIds.has(e.sceneRef) || !liveIds.has(e.id.slice(8))),
+          )
+          .map((e) => e.id);
+        if (orphanIds.length) {
+          infoMap = applyInfoReleaseActions(
+            infoMap,
+            orphanIds.map((entryId) => ({ op: 'remove_entry', entryId })),
+          );
+          infoMapChanged = true;
         }
 
         nextDoc.scene_graph = { ...graph, nodes, version: graph.version + 1, updatedBy: 'agent' };
@@ -687,28 +700,22 @@ export async function handleScreenwritingBlueprintCommit(
     if (input.decision) {
       const d = input.decision;
       const id = d.id ?? `dec_bp_${randomUUID().replace(/-/g, '').slice(0, 10)}`;
-      const inquiryRunId = cleanStr(d.sourceInquiryRunId) ?? cleanStr(input.sourceInquiryRunId);
-      const landingState = inquiryRunId
-        ? [cleanStr(d.landingState), `inquiryRun:${inquiryRunId}`].filter(Boolean).join(' | ')
-        : cleanStr(d.landingState);
+      const inq = cleanStr(d.sourceInquiryRunId) ?? cleanStr(input.sourceInquiryRunId);
+      const ls = cleanStr(d.landingState);
+      const landingState = inq ? [ls, `inquiryRun:${inq}`].filter(Boolean).join(' | ') : ls;
       const entry = storyDecisionSchema.parse({
+        ...d,
         id,
-        summary: d.summary,
-        reason: d.reason,
-        risk: d.risk,
-        alternatives: d.alternatives,
-        status: d.status,
-        source: d.source,
-        ...(d.relatedEpisodeId ? { relatedEpisodeId: d.relatedEpisodeId } : {}),
         ...(landingState ? { landingState } : {}),
         createdAt: nowIso,
       });
-      if (!nextDoc.novel) nextDoc.novel = { chapters: [] };
-      const decisions = [...(nextDoc.novel.story_decisions ?? [])];
-      const idx = decisions.findIndex((item) => item.id === id);
-      if (idx >= 0) decisions[idx] = entry;
-      else decisions.push(entry);
-      nextDoc.novel = { ...nextDoc.novel, story_decisions: decisions };
+      const prevD = nextDoc.novel?.story_decisions ?? [];
+      nextDoc.novel = {
+        ...(nextDoc.novel ?? { chapters: [] }),
+        story_decisions: prevD.some((i) => i.id === id)
+          ? prevD.map((i) => (i.id === id ? entry : i))
+          : [...prevD, entry],
+      };
       decisionId = id;
       updatedFields.push('novel.story_decisions');
       docDirty = true;
@@ -817,21 +824,16 @@ export async function handleScreenwritingBlueprintCommit(
 
 export const screenwritingBlueprintCommitHandler: ToolHandler = async (ctx) => {
   try {
-    const rec =
-      ctx.params && typeof ctx.params === 'object' && !Array.isArray(ctx.params)
-        ? (ctx.params as Record<string, unknown>)
-        : undefined;
-    const sanitizedParams: unknown =
-      rec && Array.isArray(rec.characterBones)
-        ? {
-            ...rec,
-            characterBones: rec.characterBones.map((item) => {
-              if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-              const { allowLockedOverwrite: _, ...rest } = item as Record<string, unknown>;
-              return rest;
-            }),
-          }
-        : ctx.params;
+    const rec = asRecord(ctx.params);
+    const sanitizedParams: unknown = Array.isArray(rec.characterBones)
+      ? {
+          ...rec,
+          characterBones: rec.characterBones.map((it) => {
+            const { allowLockedOverwrite: _, ...rest } = asRecord(it);
+            return it && typeof it === 'object' && !Array.isArray(it) ? rest : it;
+          }),
+        }
+      : ctx.params;
     const result = await handleScreenwritingBlueprintCommit(ctx.projectDir, sanitizedParams, {
       readContext: ctx.readContext,
       actor: 'agent_tool',

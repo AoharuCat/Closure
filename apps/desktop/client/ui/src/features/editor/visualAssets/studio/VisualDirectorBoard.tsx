@@ -1,3 +1,7 @@
+import {
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
+} from '@closure/shared-contracts/renderer';
 import { useEffect, useMemo, useState } from 'react';
 import {
   VISUAL_ASSET_CLASSES,
@@ -39,15 +43,9 @@ const CADENCE_LABEL_KEY: Record<VisualCadencePreset, string> = {
 };
 
 function mapAssetClassToOperationKind(assetClass: VisualAssetClass) {
-  switch (assetClass) {
-    case 'book_cover':
-    case 'volume_cover':
-      return 'cover_render' as const;
-    case 'lighting_variant':
-      return 'img2img' as const;
-    default:
-      return 'generate' as const;
-  }
+  if (assetClass === 'book_cover' || assetClass === 'volume_cover') return 'cover_render' as const;
+  if (assetClass === 'lighting_variant') return 'img2img' as const;
+  return 'generate' as const;
 }
 
 const EMPTY_ASSET_CARDS: Record<string, unknown>[] = [];
@@ -179,20 +177,26 @@ export function VisualDirectorBoard({
     const locationSceneCount = new Map<string, number>();
     const scenesByEpisode = new Map<string, Record<string, unknown>[]>();
 
+    const knownLocationCardIds = new Set(
+      assetCards
+        .filter((c) => c.type === 'location' && typeof c.id === 'string')
+        .map((c) => c.id as string),
+    );
     for (const node of sceneNodes) {
-      const epKey = String(node.episodeId ?? node.chapterId ?? node.id ?? '');
+      const epKey = resolveSceneEpisodeIds(node)[0] ?? String(node.chapterId ?? node.id ?? '');
       if (epKey) {
         const list = scenesByEpisode.get(epKey) ?? [];
         list.push(node);
         scenesByEpisode.set(epKey, list);
       }
+      for (const locRef of resolveSceneLocationIds(node, { locationCardIds: knownLocationCardIds }))
+        locationSceneCount.set(locRef, (locationSceneCount.get(locRef) ?? 0) + 1);
       const refs = Array.isArray(node.assetRefs) ? node.assetRefs : [];
       for (const ref of refs) {
         if (typeof ref !== 'string' || !ref.trim()) continue;
         const episodes = charEpisodesByCard.get(ref) ?? new Set<string>();
         episodes.add(epKey || String(node.id ?? 'scene'));
         charEpisodesByCard.set(ref, episodes);
-        locationSceneCount.set(ref, (locationSceneCount.get(ref) ?? 0) + 1);
       }
     }
 
@@ -714,17 +718,9 @@ export function VisualDirectorBoard({
         </div>
       </div>
 
-      {error && (
-        <AlertBanner intent="error">
-{error}
-</AlertBanner>
-      )}
+      {error && <AlertBanner intent="error">{error}</AlertBanner>}
 
-      {statusMessage && (
-        <AlertBanner intent="success">
-{statusMessage}
-</AlertBanner>
-      )}
+      {statusMessage && <AlertBanner intent="success">{statusMessage}</AlertBanner>}
 
       {/* Topological DAG Execution Order */}
       {plan && plan.executionOrder.length > 0 && (
