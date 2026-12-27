@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,25 @@ import {
 import { isCaseInsensitiveVolumeSync } from '../platform/macosPath';
 
 const MAX_SYMLINK_DEPTH = 16;
+const PATH_GUARD_FLIGHT_MEMO_MAX = 512;
+const pathGuardFlightMemoStorage = new AsyncLocalStorage<Map<string, string>>();
+
+/**
+ * Scope a short-lived canonicalization memo to one async IPC/read flight.
+ * Write guards and transient file grants always bypass this memo.
+ */
+export function runWithPathGuardFlightMemo<T>(fn: () => T): T {
+  if (pathGuardFlightMemoStorage.getStore()) return fn();
+  return pathGuardFlightMemoStorage.run(new Map<string, string>(), fn);
+}
+
+export function invalidatePathGuardFlightMemo(): void {
+  pathGuardFlightMemoStorage.getStore()?.clear();
+}
+
+export interface RealResolveOptions {
+  readonly bypassFlightMemo?: boolean;
+}
 
 export const isWinHostNonPosix = (p: string): boolean => path.sep === '\\' && !p.startsWith('/');
 export const pathOpsFor = (p: string) =>
@@ -23,19 +43,29 @@ export function prefixWithSep(normalizedBase: string): string {
 }
 
 /** Resolve symlinks (including dangling ones) before scope checks. */
-export function realResolve(target: string, depth = 0): string {
+export function realResolve(target: string, depth = 0, options?: RealResolveOptions): string {
   const ops = pathOpsFor(target);
   if (depth > MAX_SYMLINK_DEPTH) {
     throw new Error(`Too many levels of symbolic links: ${ops.resolve(target)}`);
   }
-  let current = ops.resolve(target);
+  const resolvedInput = ops.resolve(target);
+  const memo =
+    depth === 0 && !options?.bypassFlightMemo ? pathGuardFlightMemoStorage.getStore() : undefined;
+  const memoKey = memo ? `${process.platform}\0${resolvedInput}` : '';
+  if (memo) {
+    const hit = memo.get(memoKey);
+    if (hit !== undefined) return hit;
+  }
+  let current = resolvedInput;
   const tail: string[] = [];
   for (;;) {
-    if (path.sep === '\\' && current === '/') return ops.resolve(target);
+    if (path.sep === '\\' && current === '/') return resolvedInput;
     try {
       // sync-fs-allow: moved-security-guard
       const real = realpathSync.native(current);
-      return tail.length > 0 ? ops.join(real, ...tail.reverse()) : real;
+      const out = tail.length > 0 ? ops.join(real, ...tail.reverse()) : real;
+      if (memo && memo.size < PATH_GUARD_FLIGHT_MEMO_MAX) memo.set(memoKey, out);
+      return out;
     } catch {
       try {
         // sync-fs-allow: moved-security-guard
@@ -47,13 +77,18 @@ export function realResolve(target: string, depth = 0): string {
             ? linkTarget
             : ops.resolve(ops.dirname(current), linkTarget);
           const next = tail.length > 0 ? ops.join(resolvedLink, ...tail.reverse()) : resolvedLink;
-          return realResolve(next, depth + 1);
+          const out = realResolve(next, depth + 1, options);
+          if (memo && memo.size < PATH_GUARD_FLIGHT_MEMO_MAX) memo.set(memoKey, out);
+          return out;
         }
       } catch {
         // current genuinely does not exist on disk yet — keep walking up
       }
       const parent = ops.dirname(current);
-      if (parent === current) return ops.resolve(target); // reached root, nothing existed
+      if (parent === current) {
+        if (memo && memo.size < PATH_GUARD_FLIGHT_MEMO_MAX) memo.set(memoKey, resolvedInput);
+        return resolvedInput; // reached root, nothing existed
+      }
       tail.push(ops.basename(current));
       current = parent;
     }
@@ -318,7 +353,7 @@ export function issueTransientFileGrant(
     const oldestKey = transientGrants.keys().next().value;
     if (oldestKey !== undefined) transientGrants.delete(oldestKey);
   }
-  const resolved = realResolve(filePath);
+  const resolved = realResolve(filePath, 0, { bypassFlightMemo: true });
   const ttlMs =
     typeof opts.ttlMs === 'number' && opts.ttlMs > 0 ? opts.ttlMs : DEFAULT_TRANSIENT_GRANT_TTL_MS;
   const maxUses =
@@ -363,7 +398,9 @@ export function consumeTransientFileGrant(
     throw new Error(`Transient file grant purpose mismatch: ${grantId}`);
   }
   if (opts.expectedPath !== undefined) {
-    const expectedNorm = normalizeForCompare(realResolve(opts.expectedPath));
+    const expectedNorm = normalizeForCompare(
+      realResolve(opts.expectedPath, 0, { bypassFlightMemo: true }),
+    );
     if (normalizeForCompare(entry.filePath) !== expectedNorm) {
       throw new Error(`Transient file grant path mismatch: ${grantId}`);
     }
@@ -388,7 +425,7 @@ function findMatchingTransientGrantForPath(
   pruneExpiredGrants(Date.now());
   let realTarget: string;
   try {
-    realTarget = realResolve(filePath);
+    realTarget = realResolve(filePath, 0, { bypassFlightMemo: true });
   } catch {
     return undefined;
   }

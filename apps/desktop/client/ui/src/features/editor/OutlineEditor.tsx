@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import type { z } from 'zod';
 import {
   collectAllStoryUnits,
@@ -12,7 +12,9 @@ import {
   type ResolvedStoryUnit,
   type StoryUnit,
 } from '@closure/shared-contracts';
-import { TiptapEditor } from './TiptapEditor';
+const LazyTiptapEditor = lazy(() =>
+  import('./TiptapEditor').then((m) => ({ default: m.TiptapEditor })),
+);
 import { OutlineToggle } from './OutlineToggle';
 import {
   countPhaseScenes,
@@ -87,80 +89,42 @@ type ResolvedInspectorItem =
 
 const toKeyed = (list: string[]): KeyedItem[] => list.map((text) => ({ id: randomUUID(), text }));
 const toStrings = (list: KeyedItem[]): string[] => list.map((it) => it.text);
-
 const toKeyedTurningPoints = (list: MajorTurningPoint[] | undefined): KeyedTurningPoint[] =>
-  (list ?? []).map((tp) => ({
+  (list ?? []).map(({ type, label, description = '' }) => ({
     id: randomUUID(),
-    type: tp.type,
-    label: tp.label,
-    description: tp.description ?? '',
+    type,
+    label,
+    description,
   }));
 const toTurningPoints = (list: KeyedTurningPoint[]): MajorTurningPoint[] =>
   list
     .filter((tp) => tp.label.trim() !== '')
-    .map((tp) => ({
-      type: tp.type,
-      label: tp.label,
-      ...(tp.description.trim() ? { description: tp.description } : {}),
+    .map(({ type, label, description }) => ({
+      type,
+      label,
+      ...(description.trim() ? { description } : {}),
     }));
 
-function normalizeOpeningAnchor(anchor: OpeningAnchor): OpeningAnchor | undefined {
-  const next: OpeningAnchor = {
-    ...(anchor.premise_snapshot ? { premise_snapshot: anchor.premise_snapshot } : {}),
-    ...(anchor.inciting_conflict ? { inciting_conflict: anchor.inciting_conflict } : {}),
-    ...(anchor.protagonist_start_state
-      ? { protagonist_start_state: anchor.protagonist_start_state }
-      : {}),
-    ...(anchor.opening_hook ? { opening_hook: anchor.opening_hook } : {}),
-  };
-  return Object.keys(next).length > 0 ? next : undefined;
+function normalizeAnchor<T extends object>(anchor: T): T | undefined {
+  const entries = Object.entries(anchor).filter(([, v]) => Boolean(v));
+  return entries.length > 0 ? (Object.fromEntries(entries) as T) : undefined;
 }
-
-function normalizeEndingAnchor(anchor: EndingAnchor): EndingAnchor | undefined {
-  const next: EndingAnchor = {
-    ...(anchor.finale_snapshot ? { finale_snapshot: anchor.finale_snapshot } : {}),
-    ...(anchor.resolution_method ? { resolution_method: anchor.resolution_method } : {}),
-    ...(anchor.protagonist_end_state
-      ? { protagonist_end_state: anchor.protagonist_end_state }
-      : {}),
-    ...(anchor.emotional_aftertaste ? { emotional_aftertaste: anchor.emotional_aftertaste } : {}),
-  };
-  return Object.keys(next).length > 0 ? next : undefined;
-}
-
-function stripResolvedMeta(unit: ResolvedStoryUnit | StoryUnit): StoryUnit {
-  const { source: _source, phaseIndex: _phaseIndex, ...rest } = unit as ResolvedStoryUnit;
+const normalizeOpeningAnchor = (a: OpeningAnchor) => normalizeAnchor(a);
+const normalizeEndingAnchor = (a: EndingAnchor) => normalizeAnchor(a);
+const stripResolvedMeta = (unit: ResolvedStoryUnit | StoryUnit): StoryUnit => {
+  const { source: _s, phaseIndex: _p, ...rest } = unit as ResolvedStoryUnit;
   return rest;
-}
-
+};
 const DEBOUNCE_MS = 500;
 const PULSE_MS = 2000;
-
-const DRAFT_BLOCKS: ReadonlyArray<{
-  key: OutlineDraftKey;
-  titleKey: string;
-  placeholderKey: string;
-}> = [
-  {
-    key: 'characters',
-    titleKey: 'outline.characters',
-    placeholderKey: 'outline.charactersPlaceholder',
-  },
-  {
-    key: 'arc',
-    titleKey: 'outline.arcDesignNotes',
-    placeholderKey: 'outline.arcDesignNotesPlaceholder',
-  },
-  {
-    key: 'pacing',
-    titleKey: 'outline.pacingDesignNotes',
-    placeholderKey: 'outline.pacingDesignNotesPlaceholder',
-  },
-];
-
-function genId() {
-  return Math.random().toString(36).slice(2, 10);
-}
+const DRAFT_BLOCKS = (
+  [
+    ['characters', 'outline.characters', 'outline.charactersPlaceholder'],
+    ['arc', 'outline.arcDesignNotes', 'outline.arcDesignNotesPlaceholder'],
+    ['pacing', 'outline.pacingDesignNotes', 'outline.pacingDesignNotesPlaceholder'],
+  ] as const
+).map(([key, titleKey, placeholderKey]) => ({ key, titleKey, placeholderKey }));
+const genId = () => Math.random().toString(36).slice(2, 10);
 
 export { isOutlineEditableTarget };
 
@@ -1589,15 +1553,29 @@ export function OutlineEditor() {
             className={`outline-content${activeViewMode === 'sandbox' ? ' outline-content--sandbox' : ''}`}
           >
             {isSandboxShowcase ? (
-              <AlertBanner intent="info" className="outline-lockbar" role="status" data-testid="outline-sandbox-readonly-banner" data-outline-locked>
-{t('outlinePage.sandboxReadonlyBanner')}
-</AlertBanner>
+              <AlertBanner
+                intent="info"
+                className="outline-lockbar"
+                role="status"
+                data-testid="outline-sandbox-readonly-banner"
+                data-outline-locked
+              >
+                {t('outlinePage.sandboxReadonlyBanner')}
+              </AlertBanner>
             ) : outlineLocked ? (
-              <AlertBanner intent="warning" className="outline-lockbar" role="status" data-outline-locked extraActions={<Button size="small" onClick={() => toggleFieldLock('outline')}>
+              <AlertBanner
+                intent="warning"
+                className="outline-lockbar"
+                role="status"
+                data-outline-locked
+                extraActions={
+                  <Button size="small" onClick={() => toggleFieldLock('outline')}>
                     {t('outlinePage.unlock')}
-                  </Button>}>
-{t('outlinePage.lockedBanner')}
-</AlertBanner>
+                  </Button>
+                }
+              >
+                {t('outlinePage.lockedBanner')}
+              </AlertBanner>
             ) : null}
 
             <Ch13DualModeStrip
@@ -1904,17 +1882,19 @@ export function OutlineEditor() {
                         open={outlineView.draftsOpen[key]}
                         onOpenChange={(open) => setOutlineDraftOpen(key, open)}
                       >
-                        <TiptapEditor
-                          content={value}
-                          placeholder={t(placeholderKey)}
-                          editable={!outlineLocked}
-                          onChange={(v) => {
-                            if (outlineLocked) return;
-                            markEdited();
-                            setValue(v);
-                          }}
-                          format="markdown"
-                        />
+                        <Suspense fallback={<PanelLoading rows={3} />}>
+                          <LazyTiptapEditor
+                            content={value}
+                            placeholder={t(placeholderKey)}
+                            editable={!outlineLocked}
+                            onChange={(v) => {
+                              if (outlineLocked) return;
+                              markEdited();
+                              setValue(v);
+                            }}
+                            format="markdown"
+                          />
+                        </Suspense>
                       </OutlineToggle>
                     );
                   })}

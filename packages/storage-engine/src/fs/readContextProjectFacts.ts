@@ -47,6 +47,13 @@ export interface ReadContextProjectFacts {
   readonly characterSubjects?: readonly { readonly cardId: string; readonly subjectId: string }[];
 }
 
+const resolvedEpisodeRefsFacts = new WeakSet<object>();
+
+/** Returns true when `facts` was already projected with chapter `episodeRefs` preserved. */
+export function hasResolvedEpisodeRefs(facts: object | undefined): boolean {
+  return Boolean(facts && resolvedEpisodeRefsFacts.has(facts));
+}
+
 export function projectReadContextFacts(value: unknown): ReadContextProjectFacts {
   const parsed = readContextProjectSchema.parse(value);
   const novelChapters = parsed.novel?.chapters?.map((chapter) => {
@@ -57,7 +64,7 @@ export function projectReadContextFacts(value: unknown): ReadContextProjectFacts
       ...(refs !== undefined ? { episodeRefs: refs } : {}),
     };
   });
-  return {
+  const facts: ReadContextProjectFacts = {
     workId: parsed.meta?.id,
     episodeOutlines: parsed.episode_outlines,
     novelChapters,
@@ -65,6 +72,8 @@ export function projectReadContextFacts(value: unknown): ReadContextProjectFacts
       .filter((card) => card.type === 'character')
       .map((card) => card.id),
   };
+  resolvedEpisodeRefsFacts.add(facts);
+  return facts;
 }
 
 let readContextFactsByDoc = new WeakMap<Record<string, unknown>, ReadContextProjectFacts>();

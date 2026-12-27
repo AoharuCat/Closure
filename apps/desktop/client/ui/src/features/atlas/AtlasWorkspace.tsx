@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import type { AtlasWorkspace as AtlasWorkspaceDocument } from '@closure/shared-contracts/atlas';
 import type { AtlasWorkspaceSession } from '@closure/shared-contracts/contracts/atlas-workspace';
 import { atlasWorkspaceApi } from '../../shared/api/atlasWorkspace';
 import { atlasToolEventSource } from '../../shared/api/atlasEvents';
@@ -123,8 +124,14 @@ function AtlasAuthorWorkspace({
 
   const [phase, setPhase] = useState<'opening' | 'ready' | 'unavailable'>('opening');
   const [session, setSession] = useState<AtlasWorkspaceSession>();
+  const [initialRead, setInitialRead] = useState<{
+    workspace: AtlasWorkspaceDocument;
+    sourceRevision?: string;
+    token: number;
+  }>();
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const refreshTokenRef = useRef(0);
   const [invalidationToken, setInvalidationToken] = useState(0);
   const active = useRef(false);
   const opening = useRef<AbortController | undefined>(undefined);
@@ -173,8 +180,14 @@ function AtlasAuthorWorkspace({
     try {
       const read = await host.open(abort.signal);
       if (!active.current || abort.signal.aborted || generation.current !== token) return;
+      const nextToken = ++refreshTokenRef.current;
       setSession(read.session);
-      setRefreshToken((value) => value + 1);
+      setInitialRead({
+        workspace: read.workspace,
+        sourceRevision: read.sourceRevision,
+        token: nextToken,
+      });
+      setRefreshToken(nextToken);
       setPhase('ready');
     } catch {
       if (active.current && !abort.signal.aborted && generation.current === token)
@@ -296,6 +309,7 @@ function AtlasAuthorWorkspace({
               demoReadOnly={isDemoSandbox}
               contextAvailable={phase === 'ready' && !qualifiedAuditOpen}
               refreshToken={refreshToken}
+              initialRead={initialRead}
               entry={entry}
               focusRequest={focusRequest}
               onClearFocusRequest={onClearFocusRequest}
@@ -332,7 +346,8 @@ function AtlasAuthorWorkspace({
             isDemoSandbox={isDemoSandbox}
             onOpenCountChange={setOpenConflictCount}
             onInboxChanged={() => {
-              setRefreshToken((value) => value + 1);
+              const nextToken = ++refreshTokenRef.current;
+              setRefreshToken(nextToken);
             }}
           />
         </div>

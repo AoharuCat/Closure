@@ -7,6 +7,18 @@ import { createHash } from 'node:crypto';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { openClosurePiStorage } from './storage';
+import {
+  checkRestoreLatchCleanCache,
+  clearRestoreLatchEntryForFile,
+  invalidateNativeDurableCachesForProject,
+  storeRestoreLatchCleanCache,
+} from './nativeReadonlyCacheState';
+import { tryProbeInActiveNativeReadonlyScope } from './nativeReadonlySnapshot';
+export {
+  getNativeRestoreLatchCacheStats,
+  invalidateNativeRestoreLatchCache,
+  resetNativeRestoreLatchCacheStats,
+} from './nativeReadonlyCacheState';
 import type {
   GitRestoreInput,
   GitRestoreNativeLocator,
@@ -226,50 +238,62 @@ function readNativeRestoreCheckpointInDb(
     phases: [],
   };
 }
-export function assertNoPendingNativeRestore(projectPath: string): void {
-  const file = fileOf(projectPath);
-  if (!existsSync(file)) return;
-  const db = openManagedSqliteDatabase(file, { readonly: true });
-  try {
-    const tables = db
-      .prepare(`SELECT MAX(name='closure_pi_workbench_checkpoints') AS checkpoints,
+function probeNoPendingNativeRestoreInDb(db: Database.Database, projectPath: string): void {
+  const tables = db
+    .prepare(`SELECT MAX(name='closure_pi_workbench_checkpoints') AS checkpoints,
       MAX(name='closure_pi_admission_latch') AS latch,
       MAX(name='entries') AS entries,
       MAX(name='submissions') AS submissions FROM sqlite_master
       WHERE type='table' AND name IN ('closure_pi_workbench_checkpoints','closure_pi_admission_latch','entries','submissions')`)
-      .get() as {
-      checkpoints: number | null;
-      latch: number | null;
-      entries: number | null;
-      submissions: number | null;
-    };
-    if (!tables.checkpoints) throw new Error('native-restore-store-incomplete');
-    const hasNativeConversationTables = Boolean(tables.entries && tables.submissions);
-    // One synchronous probe, on this call's connection only.
-    const row = hasNativeConversationTables
-      ? (db
-          .prepare(`SELECT CASE WHEN EXISTS(
+    .get() as {
+    checkpoints: number | null;
+    latch: number | null;
+    entries: number | null;
+    submissions: number | null;
+  };
+  if (!tables.checkpoints) throw new Error('native-restore-store-incomplete');
+  const hasNativeConversationTables = Boolean(tables.entries && tables.submissions);
+  const row = hasNativeConversationTables
+    ? (db
+        .prepare(`SELECT CASE WHEN EXISTS(
           SELECT 1 FROM closure_pi_workbench_checkpoints WHERE json_extract(record_json,'$.kind')='git-restore'
             AND json_extract(record_json,'$.terminal')=0) THEN 1 ELSE EXISTS(${uncheckpointedOriginalsSql()}) END AS pending,
           ${tables.latch ? 'l.latched,l.reason FROM (SELECT 1) LEFT JOIN closure_pi_admission_latch l ON l.singleton=1' : 'NULL AS latched,NULL AS reason'}`)
-          .get(projectPath) as { pending: number; latched: number | null; reason: string | null })
-      : (db
-          .prepare(`SELECT EXISTS(
+        .get(projectPath) as { pending: number; latched: number | null; reason: string | null })
+    : (db
+        .prepare(`SELECT EXISTS(
           SELECT 1 FROM closure_pi_workbench_checkpoints WHERE json_extract(record_json,'$.kind')='git-restore'
             AND json_extract(record_json,'$.terminal')=0) AS pending,
           ${tables.latch ? 'l.latched,l.reason FROM (SELECT 1) LEFT JOIN closure_pi_admission_latch l ON l.singleton=1' : 'NULL AS latched,NULL AS reason'}`)
-          .get() as { pending: number; latched: number | null; reason: string | null });
-    if (row.pending) {
-      // Keep the existing qualification/corruption diagnostics on positive evidence;
-      // absence needs neither a synthesized checkpoint nor repeated qualification.
-      readNativeRestoreCheckpointInDb(db, projectPath);
-      throw new Error('native-restore-pending');
-    }
-    if (row.latched === 1 && row.reason?.startsWith('git-restore:'))
-      throw new Error('native-restore-pending');
-  } finally {
-    db.close();
+        .get() as { pending: number; latched: number | null; reason: string | null });
+  if (row.pending) {
+    readNativeRestoreCheckpointInDb(db, projectPath);
+    throw new Error('native-restore-pending');
   }
+  if (row.latched === 1 && row.reason?.startsWith('git-restore:'))
+    throw new Error('native-restore-pending');
+}
+export function assertNoPendingNativeRestore(projectPath: string): void {
+  const file = fileOf(projectPath);
+  if (!existsSync(file)) {
+    clearRestoreLatchEntryForFile(file);
+    return;
+  }
+  const cacheCheck = checkRestoreLatchCleanCache(projectPath, file);
+  if (cacheCheck.hit) return;
+  if (
+    !tryProbeInActiveNativeReadonlyScope(projectPath, (db) => {
+      probeNoPendingNativeRestoreInDb(db, projectPath);
+    })
+  ) {
+    const db = openManagedSqliteDatabase(file, { readonly: true });
+    try {
+      probeNoPendingNativeRestoreInDb(db, projectPath);
+    } finally {
+      db.close();
+    }
+  }
+  storeRestoreLatchCleanCache(projectPath, file, cacheCheck.preStat);
 }
 export function writeNativeRestoreCheckpointInTx(
   tx: BetterSqliteTransactionContext,
@@ -350,6 +374,7 @@ export function writeNativeRestoreCheckpointInTx(
     locator.requestId,
     JSON.stringify(record),
   );
+  invalidateNativeDurableCachesForProject(owner.projectPath);
 }
 export async function writeNativeRestoreCheckpoint(
   adapter: BetterSqliteAdapter,
@@ -358,9 +383,11 @@ export async function writeNativeRestoreCheckpoint(
   result: GitRestoreResult,
   terminal = false,
 ): Promise<void> {
+  invalidateNativeDurableCachesForProject(owner.projectPath);
   await adapter.transactionSyncQueued((tx) =>
     writeNativeRestoreCheckpointInTx(tx, owner, locator, result, terminal),
   );
+  invalidateNativeDurableCachesForProject(owner.projectPath);
 }
 
 /** Phase facts use the existing checkpoint row with the same verified native original. */
@@ -370,6 +397,7 @@ export async function persistNativeRestorePhase(
   result: GitRestoreResult,
   terminal = false,
 ): Promise<void> {
+  invalidateNativeDurableCachesForProject(owner.projectPath);
   const storage = await openClosurePiStorage({
     dbPath: fileOf(owner.projectPath),
     openMode: 'existing-only',
@@ -379,6 +407,7 @@ export async function persistNativeRestorePhase(
     await writeNativeRestoreCheckpoint(storage.adapter, owner, locator, result, terminal);
   } finally {
     await storage.storage.close(BACKGROUND_CONTEXT);
+    invalidateNativeDurableCachesForProject(owner.projectPath);
   }
 }
 

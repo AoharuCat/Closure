@@ -19,8 +19,13 @@ import {
   listAllVisualAssetUses,
 } from '@closure/storage-engine/db/visualRegistryRepository';
 import { readImageAssetFile } from '../fs/imageAssetSource';
+import { verifyManagedImageAssetWithCache } from '@closure/shell-core/core/verifiedImageAssetCache';
 import { readManagedStudioImage } from '@closure/media-research/imageStudio/imageStudioFiles';
-import { loadStudioState, StudioError, type StudioStorePorts } from '@closure/media-research/imageStudio/store';
+import {
+  loadStudioState,
+  StudioError,
+  type StudioStorePorts,
+} from '@closure/media-research/imageStudio/store';
 
 export type CharacterGraphAvatarCard = Pick<AssetCard, 'id' | 'type'> & {
   name?: string;
@@ -619,6 +624,11 @@ export function readCharacterGraphAvatars(
     result.assertCurrent();
     return result;
   }
+  const coldStudio = {
+    ...studio,
+    readState: () => loaded.raw,
+    decodeImage: (bytes: Uint8Array) => studio.decodeImage(bytes),
+  };
   let cachedRegistryBindings: PolymorphicVisualAvatarBinding[] | null = null;
   const getRegistryBindings = (): PolymorphicVisualAvatarBinding[] => {
     if (cachedRegistryBindings === null) {
@@ -700,26 +710,12 @@ export function readCharacterGraphAvatars(
     }
     try {
       studio.assertCurrent();
+      const locator = { assetId: asset.assetId, version: asset.version, contentHash: asset.sha256 };
       work.read(() =>
-        readManagedStudioImage(
-          current.projectPath,
-          {
-            ...studio,
-            readState: () => work.read(() => studio.readState()),
-            decodeImage: (bytes) => studio.decodeImage(bytes),
-          },
-          { assetId: asset.assetId, version: asset.version, contentHash: asset.sha256 },
-        ),
+        verifyManagedImageAssetWithCache(current.projectPath, asset.relativePath, asset, () => {
+          readManagedStudioImage(current.projectPath, coldStudio, locator);
+        }),
       );
-      const read = work.read(() => readImageAssetFile(current.projectPath, asset.relativePath));
-      if (read.identity.sha256 !== asset.sha256) {
-        diagnostics.push({
-          code: 'avatar-media-changed',
-          message: 'avatar-media-changed',
-          nodeId: node.id,
-        });
-        continue;
-      }
     } catch (error) {
       studio.assertCurrent();
       work.signal.throwIfAborted();

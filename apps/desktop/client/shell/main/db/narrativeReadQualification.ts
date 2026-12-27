@@ -40,7 +40,10 @@ import {
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import type { RerankEvidence } from '@closure/shell-core/model/localReranker/types';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
-import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
+import {
+  hasResolvedEpisodeRefs,
+  readReadContextProjectFacts,
+} from '@closure/storage-engine/fs/readContextProjectFacts';
 import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import {
   getCustomWorldTable,
@@ -76,7 +79,7 @@ import {
   type AssetCardSource,
   type AssetCardRepresentation,
 } from './assetCardSource';
-import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
 
 export type ChapterFactWithEpisodeRefs = {
   id: string;
@@ -94,32 +97,28 @@ export function enrichFactsWithEpisodeRefs(
   facts: FactsWithEpisodes | undefined,
 ): FactsWithEpisodes | undefined {
   const chapters = facts?.novelChapters;
-  if (!facts || !chapters?.length || chapters.some((ch) => Array.isArray(ch.episodeRefs)))
-    return facts;
+  if (!facts || !chapters?.length || hasResolvedEpisodeRefs(facts)) return facts;
+  if (chapters.some((ch) => Array.isArray(ch.episodeRefs))) return facts;
   try {
-    const rawChapters = (
-      readNativeChapterProjectDocumentWithSha(projectDir).doc.novel as
-        | { chapters?: unknown }
-        | undefined
-    )?.chapters;
-    if (!Array.isArray(rawChapters)) return facts;
+    const novel = readNativeChapterProjectDocumentWithShaReadonly(projectDir).doc.novel as
+      | { chapters?: unknown }
+      | undefined;
+    if (!Array.isArray(novel?.chapters)) return facts;
     const refsById = new Map<string, string[]>();
-    for (const raw of rawChapters) {
+    for (const raw of novel.chapters) {
       if (!raw || typeof raw !== 'object') continue;
       const { id, episodeRefs } = raw as { id?: unknown; episodeRefs?: unknown };
-      if (typeof id === 'string' && Array.isArray(episodeRefs)) {
-        const refs = episodeRefs.filter((v): v is string => typeof v === 'string' && v.length > 0);
-        if (refs.length > 0) refsById.set(id, refs);
-      }
+      if (typeof id !== 'string' || !Array.isArray(episodeRefs)) continue;
+      const refs = episodeRefs.filter((v): v is string => typeof v === 'string' && v.length > 0);
+      if (refs.length > 0) refsById.set(id, refs);
     }
-    return refsById.size === 0
-      ? facts
-      : {
-          ...facts,
-          novelChapters: chapters.map((ch) =>
-            refsById.has(ch.id) ? { ...ch, episodeRefs: refsById.get(ch.id) } : ch,
-          ),
-        };
+    if (refsById.size === 0) return facts;
+    return {
+      ...facts,
+      novelChapters: chapters.map((ch) =>
+        refsById.has(ch.id) ? { ...ch, episodeRefs: refsById.get(ch.id) } : ch,
+      ),
+    };
   } catch {
     return facts;
   }

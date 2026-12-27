@@ -46,6 +46,7 @@ import {
 import { closeDeepInquiryStoreForProject } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import { closeDialogueHostsForProject } from '../runtime/piDurable/dialogueHostRegistry';
 import { pendingClosurePiStorageOpen } from '@closure/pi-runtime-host/runtime/piDurable/storage';
+import { invalidateNativeDurableCachesForProject } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlyCacheState';
 import { COPY_EXCLUDED_PATHS } from './projectCopyExclusions';
 
 export { COPY_EXCLUDED_PATHS };
@@ -138,11 +139,7 @@ export async function runLifecycleTeardownHooks(
   }
 }
 
-/**
- * Releases all per-project OS handles (5 `fs.watch` directory watchers + in-flight
- * indexers + per-project SQLite databases: unified `.closure/workspace.sqlite`,
- * PiDurable `pi-durable.sqlite`, and agent `sessions/index.db`).
- */
+/** Releases per-project OS handles (5 fs watchers, indexers, workspace/pi-durable/session SQLite DBs). */
 export async function releaseProjectHandles(
   projectPathInput: string,
   mode: ProjectLifecycleTeardownMode,
@@ -150,8 +147,7 @@ export async function releaseProjectHandles(
 ): Promise<void> {
   const projectPath = path.resolve(projectPathInput);
 
-  // 1. Stop all 5 recursive directory watchers immediately so Windows releases
-  //    CreateFile(FILE_LIST_DIRECTORY) handles and no new debounced work starts.
+  // 1. Stop all 5 recursive directory watchers so Windows releases directory handles immediately.
   unwatchProjectForPath(projectPath);
   const watcherDrains = Promise.allSettled([
     stopAssetCardsWatcherForPath(projectPath),
@@ -224,11 +220,14 @@ export async function releaseProjectHandles(
     );
   }
   await withBoundedWait(closeDialogueHostsForProject(projectPath), BG_TASK_SETTLE_BUDGET_MS);
+  invalidateNativeDurableCachesForProject(projectPath);
   try {
     const browserDrainBudget = options?.insideLock
       ? BG_TASK_INSIDE_LOCK_BUDGET_MS
       : BG_TASK_SETTLE_BUDGET_MS;
-    const { stopProjectBrowserResearchSessions } = await import('@closure/media-research/research/browser/runtime');
+    const { stopProjectBrowserResearchSessions } = await import(
+      '@closure/media-research/research/browser/runtime'
+    );
     await withBoundedWait(stopProjectBrowserResearchSessions(projectPath), browserDrainBudget);
   } catch (error) {
     getLogger().warn(

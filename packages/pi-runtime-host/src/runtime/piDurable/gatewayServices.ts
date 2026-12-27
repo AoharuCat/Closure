@@ -123,6 +123,7 @@ import {
   type NativeModelBudgetReceipt,
   type NativeModelPriceCalculatedSettlement,
 } from './nativeModelBudget';
+import { invalidateNativeDurableCachesForProject } from './nativeReadonlyCacheState';
 import {
   LeafAuthorityRefusedError,
   LeafDispatchRefusedError,
@@ -138,21 +139,10 @@ export {
 const decisionIdentity = (value: unknown): string =>
   canonicalJsonHash(JSON.parse(JSON.stringify(value)) as Json);
 
-// ── MR-3 D1：宿主 gateway 服务（D-PORT-01 attempt 账 + A-01/A-02 leaf occurrence +
-//    E-D09 fail-closed latch + G1-I01 同事务宿主资格裁决）──
-//
-// 全部走 direct 短 fence 事务（`adapter.transactionSync`）：intent-before-IO——
-// admitted/prepared 行以 synchronous FULL fsync 提交后，外部 I/O 才允许派发。
-// 模型请求与 leaf 执行都发生在 mutation line 外（generation/compaction 的 provider
-// await 不持 Session 行），与 facade 事务不交错；若撞上在途事务则 would-block 显式
-// 失败，不静默排队掩盖。
-//
-// G1-I01：guard 与宿主 authority 裁决都在 reservation/intent 提交的**同一事务**内
-// 执行（guard 前置后独立 tx 的变更窗不再存在；跨进程 authority 变更被同事务
-// SELECT 复核堵死）。重复同 payload 的 leaf begin 也先重验完整资格再谈复用。
-// 拒绝语义：latch = 纯 throw 零行（进程无 admission 事实）；guard/authority 拒绝
-// = denied/hold 行随事务落盘（审计出处）+ 事务外 typed throw（marker-return 模式，
-// 在 tx 内 throw 会连审计行一起回滚）。
+// MR-3 D1 gateway services (D-PORT-01 attempts, A-01/A-02 leaf occurrences, E-D09 fail-closed
+// latch, G1-I01 same-tx authority adjudication): all writes run in direct short fence transactions
+// (`adapter.transactionSync`) before external I/O; latch refusals throw without writing rows, and
+// guard/authority refusals commit audit rows before throwing outside the tx.
 
 export class EvidenceRejectedError extends Error {
   constructor(readonly detail: string) {
@@ -4156,32 +4146,42 @@ export class PiGatewayServices {
   }
 
   // ── E-D09：fail-closed admission latch ──
-
   isLatched(): boolean {
     return this.latchMirror.latched;
   }
   latchReason(): string | undefined {
     return this.latchMirror.reason;
   }
+  private withLatchInvalidation(fn: () => void): void {
+    const projectPath = this.currentProjectPath();
+    invalidateNativeDurableCachesForProject(projectPath);
+    try {
+      fn();
+    } finally {
+      invalidateNativeDurableCachesForProject(projectPath);
+    }
+  }
   latchAdmission(reason: string, tx?: BetterSqliteTransactionContext): void {
     this.latchMirror.latched = true;
     this.latchMirror.reason = reason;
-    const write = (handle: BetterSqliteTransactionContext): void => {
-      handle.runSync(
+    const write = (h: BetterSqliteTransactionContext) =>
+      h.runSync(
         'UPDATE closure_pi_admission_latch SET latched = 1, reason = ?, latched_at_ms = ? WHERE singleton = 1',
         reason,
         this.options.now?.() ?? Date.now(),
       );
-    };
-    if (tx !== undefined) write(tx);
-    else this.adapter.transactionSync(write);
+    this.withLatchInvalidation(() =>
+      tx !== undefined ? write(tx) : this.adapter.transactionSync(write),
+    );
   }
   unlatchAdmission(): void {
-    this.adapter.transactionSync((tx) => {
-      tx.runSync(
-        'UPDATE closure_pi_admission_latch SET latched = 0, reason = NULL, latched_at_ms = NULL WHERE singleton = 1',
-      );
-    });
+    this.withLatchInvalidation(() =>
+      this.adapter.transactionSync((tx) =>
+        tx.runSync(
+          'UPDATE closure_pi_admission_latch SET latched = 0, reason = NULL, latched_at_ms = NULL WHERE singleton = 1',
+        ),
+      ),
+    );
     this.latchMirror.latched = false;
     this.latchMirror.reason = undefined;
   }

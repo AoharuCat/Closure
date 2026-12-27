@@ -32,6 +32,7 @@ import {
   isMacosSystemJunkName,
   normalizeUnicodePath,
   shouldExcludeChapterFromTrack,
+  type ProjectSearchResult,
   type ReadFileChunkInput,
   type ReadFileChunkResult,
   type SaveBase64ImageInput,
@@ -102,9 +103,9 @@ import {
   createImageFileName,
   isBinaryReadable,
   mimeTypeFromExt,
-  readDirectoryRecursive,
 } from '@closure/shell-core/ipc/projectIpcHelpers';
-import { searchProjectFiles } from './toolHandlers/fileHandlers';
+import { readDirectoryRecursiveAsync } from './projectDirAsync';
+import { searchProjectFilesWithStatsAsync } from './toolHandlers/fileHandlers';
 import {
   assertNotManagedProjectDocument,
   isManagedProjectDocumentPath,
@@ -1619,12 +1620,12 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
     },
   });
 
-  registrar.action<[string, string, number?], ReturnType<typeof searchProjectFiles>>({
+  registrar.action<[string, string, number?], ProjectSearchResult[]>({
     channel: 'project:search',
     pathScope: 'read',
     resolveProjectTarget: pathArgTarget,
-    handler: (_ctx, projectDir, query, maxResults) =>
-      searchProjectFiles(projectDir, query, maxResults),
+    handler: async (_ctx, projectDir, query, maxResults) =>
+      (await searchProjectFilesWithStatsAsync(projectDir, query, maxResults)).results,
   });
 
   registrar.action<[string, string, (string | null)?], boolean>({
@@ -1826,16 +1827,12 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
     resolveProjectTarget: pathArgTarget,
     handler: async (_ctx, projectDir) => {
       try {
-        const entries = readDirectoryRecursive(projectDir, projectDir, 10);
+        const entries = await readDirectoryRecursiveAsync(projectDir, projectDir, 10);
         const files: string[] = [];
         const collect = (list: typeof entries) => {
           for (const e of list) {
             if (e.isDir && e.children) {
-              // 附件任务 A1（design D-H / 复查 M5）：字数概览语义 = 项目产出（章节/设定
-              // 文档），inbox/ 是对话框上传的外部参考材料——10 万字大纲进 inbox 不应把
-              // 项目总字数顶 +10 万（file:changed 驱动的自动刷新还会放大）。根级 inbox
-              // 目录整棵剪枝；前导斜杠锚定，其他位置同名目录（如 资料/inbox）与根级
-              // 同名文件（inbox.md）不受影响。
+              // 字数概览仅计项目产出（章节/设定），剪枝根级 inbox/ 外部参考材料；前导斜杠锚定。
               if (e.path === '/inbox' || e.path.startsWith('/inbox/')) continue;
               collect(e.children);
               continue;

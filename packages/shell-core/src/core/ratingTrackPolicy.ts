@@ -11,13 +11,17 @@ import {
   type SessionTrackScope,
 } from '@closure/shared-contracts';
 import { isRestrictedAdultRelativePath } from './restrictedBlockSanitizer';
-import { isShowcaseSandboxTarget } from './showcaseSandboxPolicy';
+import { canonicalizeExistingRealpath, isShowcaseSandboxTarget } from './showcaseSandboxPolicy';
 import {
   captureDirStatSnapshot,
   getCachedProjectChapterTrackMap,
   invalidateChapterTrackCache,
   type TrackedTargetSnapshot,
 } from './chapterTrackCache';
+import {
+  createChapterFrontmatterPassMemo,
+  type ChapterFrontmatterPassMemo,
+} from './chapterFrontmatterCache';
 import {
   ADULT_TRACK_MARKERS,
   asPlainRecord,
@@ -41,6 +45,7 @@ function computeChapterTrackMetadata(
   overrides: Record<string, unknown>,
   explicitRelFile?: string,
   onSnapshot?: (snapshot: TrackedTargetSnapshot | null) => void,
+  passMemo?: ChapterFrontmatterPassMemo,
 ): ChapterTrackMetadata {
   const override = extractDistributionFromOverride(asPlainRecord(overrides[chId]));
   const firstSec = asPlainRecord((Array.isArray(ch.sections) ? ch.sections : [])[0]);
@@ -48,7 +53,7 @@ function computeChapterTrackMetadata(
     explicitRelFile ??
     pickTrimmedStr(firstSec?.content_file, firstSec?.contentFile) ??
     `chapters/${chId}.md`;
-  const { fm, rawAdult } = readFrontmatterInfo(projectDir, relFile, onSnapshot);
+  const { fm, rawAdult } = readFrontmatterInfo(projectDir, relFile, onSnapshot, passMemo);
   const distributionMode =
     override.distributionMode ??
     pickTrimmedStr(
@@ -195,12 +200,15 @@ export function buildProjectChapterTrackMap(projectDir: string): Map<string, Cha
   return getCachedProjectChapterTrackMap(resolvedDir, () => {
     const result = new Map<string, ChapterTrackMetadata>();
     const snapshots: TrackedTargetSnapshot[] = [];
+    const passMemo = createChapterFrontmatterPassMemo(canonicalizeExistingRealpath(resolvedDir));
     let cacheable = true;
     const recordSnap = (snap: TrackedTargetSnapshot | null): void => {
       if (snap === null) cacheable = false;
       else snapshots.push(snap);
     };
     const overrides = readChapterOverridesRecord(resolvedDir);
+    const compute = (id: string, ch: Record<string, unknown>, relFile: string) =>
+      computeChapterTrackMetadata(resolvedDir, id, ch, overrides, relFile, recordSnap, passMemo);
     const doc = readProjectYamlRecord(resolvedDir);
     const rawChapters = Array.isArray(asPlainRecord(doc?.novel)?.chapters)
       ? (asPlainRecord(doc?.novel)!.chapters as unknown[])
@@ -209,15 +217,7 @@ export function buildProjectChapterTrackMap(projectDir: string): Map<string, Cha
       const ch = asPlainRecord(rawCh);
       if (!ch || typeof ch.id !== 'string' || !ch.id.trim()) continue;
       const chId = ch.id.trim();
-      const relFile = chapterRelFileForRecord(chId, ch);
-      const meta = computeChapterTrackMetadata(
-        resolvedDir,
-        chId,
-        ch,
-        overrides,
-        relFile,
-        recordSnap,
-      );
+      const meta = compute(chId, ch, chapterRelFileForRecord(chId, ch));
       result.set(chId, meta);
       const stem = chapterContentFileStem(ch);
       if (stem && stem !== chId && !result.has(stem)) result.set(stem, meta);
@@ -226,11 +226,7 @@ export function buildProjectChapterTrackMap(projectDir: string): Map<string, Cha
       if (result.has(key)) continue;
       const override = extractDistributionFromOverride(rec);
       if (override.distributionMode || override.canonMemoryPolicy) {
-        const relFile = `chapters/${key}.md`;
-        result.set(
-          key,
-          computeChapterTrackMetadata(resolvedDir, key, {}, overrides, relFile, recordSnap),
-        );
+        result.set(key, compute(key, {}, `chapters/${key}.md`));
       }
     }
     const chaptersDir = path.resolve(resolvedDir, 'chapters');
@@ -253,14 +249,7 @@ export function buildProjectChapterTrackMap(projectDir: string): Map<string, Cha
           const needsRel = Boolean(relStem && !result.has(relStem));
           const needsBase = Boolean(baseStem && baseStem !== relStem && !result.has(baseStem));
           if (!needsRel && !needsBase) continue;
-          const meta = computeChapterTrackMetadata(
-            resolvedDir,
-            relStem,
-            {},
-            overrides,
-            `chapters/${relSub}`,
-            recordSnap,
-          );
+          const meta = compute(relStem, {}, `chapters/${relSub}`);
           if (needsRel) result.set(relStem, meta);
           if (needsBase) result.set(baseStem, meta);
         }

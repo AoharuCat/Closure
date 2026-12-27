@@ -137,45 +137,40 @@ function isStoryRequest(value: unknown, projectId: string): value is EditorStory
     isAuthorityRef(t.locationRef)
   );
 }
+const isNonNegInt = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const hasOnlyKeys = (item: Record<string, unknown>, allowed: readonly string[]) =>
+  Object.keys(item).every((key) => allowed.includes(key));
+const isPoint2 = (item: unknown) =>
+  isRecord(item) &&
+  isRecord(item.pixel) &&
+  isRecord(item.plane) &&
+  [item.pixel.x, item.pixel.y, item.plane.x, item.plane.y].every(
+    (n) => typeof n === 'number' && Number.isFinite(n),
+  );
 // A persisted renderer locator is never a receipt or asset authority. Cold
 // recovery always asks Main about this original before any possible replay.
 function isManagedRequest(value: unknown): value is AtlasManagedImageAdoptionRequest {
-  const record = (item: unknown): item is Record<string, unknown> =>
-    typeof item === 'object' && item !== null && !Array.isArray(item);
-  const id = (item: unknown) => typeof item === 'string' && item.length > 0 && item.length <= 256;
-  const version = (item: unknown) =>
-    typeof item === 'number' && Number.isSafeInteger(item) && item >= 0;
-  const point = (item: unknown) =>
-    record(item) &&
-    record(item.pixel) &&
-    record(item.plane) &&
-    [item.pixel.x, item.pixel.y, item.plane.x, item.plane.y].every(
-      (n) => typeof n === 'number' && Number.isFinite(n),
-    );
   return (
-    record(value) &&
-    id(value.operationId) &&
-    id(value.previewId) &&
-    id(value.mapId) &&
-    version(value.baseRevision) &&
-    version(value.mapVersion) &&
-    record(value.mapping) &&
+    isRecord(value) &&
+    isId(value.operationId) &&
+    isId(value.previewId) &&
+    isId(value.mapId) &&
+    isNonNegInt(value.baseRevision) &&
+    isNonNegInt(value.mapVersion) &&
+    isRecord(value.mapping) &&
     (value.mapping.kind === 'retain-normalized' ||
       (value.mapping.kind === 'control-points' &&
         Array.isArray(value.mapping.points) &&
         value.mapping.points.length === 3 &&
-        value.mapping.points.every((item: unknown) => point(item))))
+        value.mapping.points.every(isPoint2)))
   );
 }
 /** Validate the same closed client DTO before storage and after cold JSON load. */
 function isArchiveRequest(value: unknown, projectId: string): value is EditorArchiveRequest {
-  const keys = (item: Record<string, unknown>, allowed: string[]) =>
-    Object.keys(item).every((key) => allowed.includes(key));
-  const revision = (item: unknown) =>
-    typeof item === 'number' && Number.isSafeInteger(item) && item >= 0;
   if (
     !isRecord(value) ||
-    !keys(value, ['version', 'projectId', 'adoption']) ||
+    !hasOnlyKeys(value, ['version', 'projectId', 'adoption']) ||
     value.version !== 1 ||
     value.projectId !== projectId ||
     jsonDiagnostics(value).length
@@ -184,10 +179,10 @@ function isArchiveRequest(value: unknown, projectId: string): value is EditorArc
   const a = value.adoption;
   if (
     !isRecord(a) ||
-    !keys(a, ['operationId', 'previewId', 'baseRevision', 'namespaces', 'mapping']) ||
+    !hasOnlyKeys(a, ['operationId', 'previewId', 'baseRevision', 'namespaces', 'mapping']) ||
     !isId(a.operationId) ||
     !isId(a.previewId) ||
-    !revision(a.baseRevision)
+    !isNonNegInt(a.baseRevision)
   )
     return false;
   if (
@@ -197,27 +192,27 @@ function isArchiveRequest(value: unknown, projectId: string): value is EditorArc
       !a.namespaces.every(
         (item: unknown) =>
           isRecord(item) &&
-          keys(item, ['namespace', 'schemaVersion', 'choice']) &&
+          hasOnlyKeys(item, ['namespace', 'schemaVersion', 'choice']) &&
           typeof item.namespace === 'string' &&
           item.namespace.length <= 128 &&
-          revision(item.schemaVersion) &&
-          Number(item.schemaVersion) > 0 &&
+          isNonNegInt(item.schemaVersion) &&
+          item.schemaVersion > 0 &&
           (item.choice === 'source' || item.choice === 'target'),
       ))
   )
     return false;
   const m = a.mapping;
-  if (!isRecord(m) || !revision(m.sourceRevision)) return false;
-  if (m.kind === 'same-project') return keys(m, ['kind', 'sourceRevision']);
+  if (!isRecord(m) || !isNonNegInt(m.sourceRevision)) return false;
+  if (m.kind === 'same-project') return hasOnlyKeys(m, ['kind', 'sourceRevision']);
   return (
     m.kind === 'copy-spatial' &&
-    keys(m, ['kind', 'sourceRevision', 'locations', 'bindings', 'authorities']) &&
+    hasOnlyKeys(m, ['kind', 'sourceRevision', 'locations', 'bindings', 'authorities']) &&
     Array.isArray(m.locations) &&
     m.locations.length <= 16_384 &&
     m.locations.every(
       (item: unknown) =>
         isRecord(item) &&
-        keys(item, ['sourceId', 'targetId']) &&
+        hasOnlyKeys(item, ['sourceId', 'targetId']) &&
         isId(item.sourceId) &&
         (item.targetId === null || isId(item.targetId)),
     ) &&
@@ -227,10 +222,10 @@ function isArchiveRequest(value: unknown, projectId: string): value is EditorArc
       (item: unknown) =>
         isRecord(item) &&
         isId(item.sourceId) &&
-        ((item.unbound === true && keys(item, ['sourceId', 'unbound'])) ||
+        ((item.unbound === true && hasOnlyKeys(item, ['sourceId', 'unbound'])) ||
           ((item.targetKind === 'location' || item.targetKind === 'scene') &&
             isId(item.targetId) &&
-            keys(item, ['sourceId', 'targetKind', 'targetId']))),
+            hasOnlyKeys(item, ['sourceId', 'targetKind', 'targetId']))),
     ) &&
     (m.authorities === undefined ||
       (Array.isArray(m.authorities) &&
@@ -238,61 +233,62 @@ function isArchiveRequest(value: unknown, projectId: string): value is EditorArc
         m.authorities.every(
           (item: unknown) =>
             isRecord(item) &&
-            keys(item, ['slotId', 'choiceId']) &&
+            hasOnlyKeys(item, ['slotId', 'choiceId']) &&
             isId(item.slotId) &&
             item.choiceId === 'unbound',
         )))
   );
 }
+export type AtlasInitialRead = {
+  workspace: AtlasWorkspace;
+  sourceRevision?: string;
+  token?: number;
+};
+
+function readColdRecovery<T>(
+  key: string,
+  validate: (value: unknown) => value is T,
+  invalidError: string,
+  allowEmpty = false,
+): { request?: T; raw?: string; error?: string } {
+  try {
+    const raw = readTypedStorage(key, { throwOnError: true });
+    if (raw === null || (allowEmpty && !raw)) return {};
+    const request: unknown = JSON.parse(raw);
+    if (!validate(request)) throw new Error(invalidError);
+    return { request, raw };
+  } catch (failure) {
+    return { error: failure instanceof Error ? failure.message : String(failure) };
+  }
+}
+
 /** Mounted per project epoch. The retained action owns its request identity and input cleanup. */
 export function useAtlasSession(
   projectId: string,
   port: AtlasEditorPort,
   actorId: string,
   refreshToken?: number,
+  initialRead?: AtlasInitialRead,
 ) {
   const managedKey = STORAGE_KEYS.atlasManagedImage(projectId);
   const storyKey = STORAGE_KEYS.atlasStoryAuthoring(projectId);
   const archiveKey = STORAGE_KEYS.atlasArchiveAdoption(projectId);
-  const [coldArchive] = useState<{ request?: EditorArchiveRequest; raw?: string; error?: string }>(
-    () => {
-      try {
-        const raw = readTypedStorage(archiveKey, { throwOnError: true });
-        if (raw === null) return {};
-        const request: unknown = JSON.parse(raw);
-        if (!isArchiveRequest(request, projectId))
-          throw new Error('atlas:invalid-archive-recovery');
-        return { request, raw };
-      } catch (failure) {
-        return { error: failure instanceof Error ? failure.message : String(failure) };
-      }
-    },
+  const [coldArchive] = useState(() =>
+    readColdRecovery(
+      archiveKey,
+      (v): v is EditorArchiveRequest => isArchiveRequest(v, projectId),
+      'atlas:invalid-archive-recovery',
+    ),
   );
-  const [coldStory] = useState<{ request?: EditorStoryRequest; raw?: string; error?: string }>(
-    () => {
-      try {
-        const raw = readTypedStorage(storyKey, { throwOnError: true });
-        if (raw === null) return {};
-        const request: unknown = JSON.parse(raw);
-        if (!isStoryRequest(request, projectId)) throw new Error('atlas:invalid-story-recovery');
-        return { request, raw };
-      } catch (failure) {
-        return { error: failure instanceof Error ? failure.message : String(failure) };
-      }
-    },
+  const [coldStory] = useState(() =>
+    readColdRecovery(
+      storyKey,
+      (v): v is EditorStoryRequest => isStoryRequest(v, projectId),
+      'atlas:invalid-story-recovery',
+    ),
   );
-  const [coldManaged] = useState<{ request?: AtlasManagedImageAdoptionRequest; error?: string }>(
-    () => {
-      try {
-        const raw = readTypedStorage(managedKey, { throwOnError: true });
-        if (!raw) return {};
-        const request: unknown = JSON.parse(raw);
-        if (!isManagedRequest(request)) throw new Error('atlas:invalid-managed-image-recovery');
-        return { request };
-      } catch (failure) {
-        return { error: failure instanceof Error ? failure.message : String(failure) };
-      }
-    },
+  const [coldManaged] = useState(() =>
+    readColdRecovery(managedKey, isManagedRequest, 'atlas:invalid-managed-image-recovery', true),
   );
   const [managedImagePending, setManagedImagePending] = useState(Boolean(coldManaged.request));
   const [managedImageStorageError, setManagedImageStorageError] = useState(coldManaged.error);
@@ -354,8 +350,16 @@ export function useAtlasSession(
     },
     complete,
   });
-  const [workspace, setWorkspace] = useState<AtlasWorkspace>();
-  const [loading, setLoading] = useState(true);
+  const initialMatches =
+    initialRead !== undefined &&
+    initialRead.workspace.projectId === projectId &&
+    (refreshToken === undefined || initialRead.token === refreshToken);
+  const [workspace, setWorkspace] = useState<AtlasWorkspace | undefined>(() =>
+    initialMatches ? initialRead.workspace : undefined,
+  );
+  const [loading, setLoading] = useState(!initialMatches);
+  const initialReadRef = useRef(initialRead);
+  initialReadRef.current = initialRead;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<
     'read' | 'save' | 'readback' | 'invalid' | 'generation' | 'navigation'
@@ -398,45 +402,62 @@ export function useAtlasSession(
             ? storyAction(coldStory.request, coldStory.raw)
             : undefined,
   );
+  const clearRecoverySlot = (
+    key: string,
+    expectedRaw: string | undefined,
+    changedError: string | undefined,
+    setPending: (v: boolean) => void,
+    setErr: (v: string | undefined) => void,
+  ) => {
+    try {
+      if (
+        expectedRaw !== undefined &&
+        readTypedStorage(key, { throwOnError: true }) !== expectedRaw
+      )
+        throw new Error(changedError);
+      removeTypedStorage(key, { throwOnError: true });
+      setPending(false);
+      return true;
+    } catch (failure) {
+      setErr(failure instanceof Error ? failure.message : String(failure));
+      return false;
+    }
+  };
   const clearArchive = useCallback(
-    (action: RetainedAction | undefined) => {
-      if (!action?.archive) return true;
-      try {
-        if (readTypedStorage(archiveKey, { throwOnError: true }) !== action.archive.raw)
-          throw new Error('atlas:archive-recovery-changed');
-        removeTypedStorage(archiveKey, { throwOnError: true });
-        setArchivePending(false);
-        return true;
-      } catch (failure) {
-        setArchiveStorageError(failure instanceof Error ? failure.message : String(failure));
-        return false;
-      }
-    },
+    (action: RetainedAction | undefined) =>
+      !action?.archive ||
+      clearRecoverySlot(
+        archiveKey,
+        action.archive.raw,
+        'atlas:archive-recovery-changed',
+        setArchivePending,
+        setArchiveStorageError,
+      ),
     [archiveKey],
   );
   const clearStory = useCallback(
     (action: RetainedAction | undefined) => {
-      if (!action?.story) return;
-      try {
-        if (readTypedStorage(storyKey, { throwOnError: true }) !== action.story.raw)
-          throw new Error('atlas:story-recovery-changed');
-        removeTypedStorage(storyKey, { throwOnError: true });
-        setStoryPending(false);
-      } catch (failure) {
-        setStoryStorageError(failure instanceof Error ? failure.message : String(failure));
-      }
+      if (action?.story)
+        clearRecoverySlot(
+          storyKey,
+          action.story.raw,
+          'atlas:story-recovery-changed',
+          setStoryPending,
+          setStoryStorageError,
+        );
     },
     [storyKey],
   );
   const clearManaged = useCallback(
     (action: RetainedAction | undefined) => {
-      if (!action?.managedImage) return;
-      try {
-        removeTypedStorage(managedKey, { throwOnError: true });
-        setManagedImagePending(false);
-      } catch (failure) {
-        setManagedImageStorageError(failure instanceof Error ? failure.message : String(failure));
-      }
+      if (action?.managedImage)
+        clearRecoverySlot(
+          managedKey,
+          undefined,
+          undefined,
+          setManagedImagePending,
+          setManagedImageStorageError,
+        );
     },
     [managedKey],
   );
@@ -500,7 +521,23 @@ export function useAtlasSession(
   useEffect(() => {
     active.current = true;
     const ownedControllers = controllers.current;
-    void reload();
+    const hydrated = initialReadRef.current;
+    if (
+      hydrated &&
+      hydrated.workspace.projectId === projectId &&
+      (refreshToken === undefined || hydrated.token === refreshToken)
+    ) {
+      const next = hydrated.workspace;
+      if (next.revision >= (current.current?.revision ?? -1)) {
+        current.current = next;
+        setWorkspace(next);
+        reconcile(next);
+        setError(undefined);
+      }
+      setLoading(false);
+    } else {
+      void reload();
+    }
     const unsubscribe = port.subscribe?.(projectId, (change) => {
       if (!active.current || change.projectId !== projectId) return;
       sourceGeneration.current++;
@@ -624,6 +661,14 @@ export function useAtlasSession(
       }
     }
   };
+  const hasOtherRecoveryBlock = Boolean(
+    managedImageStorageError ||
+      storyPending ||
+      storyStorageError ||
+      archivePending ||
+      archiveStorageError,
+  );
+  const hasRecoveryBlock = Boolean(managedImagePending || hasOtherRecoveryBlock);
   const edit = async (
     deltas: AtlasDelta[],
     intent: AtlasCommand['intent'] = 'design_revision',
@@ -636,12 +681,7 @@ export function useAtlasSession(
       pending.current ||
       recovery ||
       generationRecovery ||
-      managedImagePending ||
-      managedImageStorageError ||
-      storyPending ||
-      storyStorageError ||
-      archivePending ||
-      archiveStorageError
+      hasRecoveryBlock
     )
       return false;
     const fingerprint = JSON.stringify({ deltas, intent, baseRevision: base.revision });
@@ -685,17 +725,19 @@ export function useAtlasSession(
     );
   const abandonStory = () => {
     const action = retained.current;
-    if (!action?.story || !canAbandonStory()) return false;
-    try {
-      if (readTypedStorage(storyKey, { throwOnError: true }) !== action.story.raw)
-        throw new Error('atlas:story-recovery-changed');
-      removeTypedStorage(storyKey, { throwOnError: true });
-    } catch (failure) {
-      setStoryStorageError(failure instanceof Error ? failure.message : String(failure));
+    if (
+      !action?.story ||
+      !canAbandonStory() ||
+      !clearRecoverySlot(
+        storyKey,
+        action.story.raw,
+        'atlas:story-recovery-changed',
+        setStoryPending,
+        setStoryStorageError,
+      )
+    )
       return false;
-    }
     retained.current = undefined;
-    setStoryPending(false);
     setRecovery(undefined);
     setError(undefined);
     return true;
@@ -716,12 +758,7 @@ export function useAtlasSession(
       generationAction.current ||
       generationRecovery ||
       candidate ||
-      managedImagePending ||
-      managedImageStorageError ||
-      storyPending ||
-      storyStorageError ||
-      archivePending ||
-      archiveStorageError ||
+      hasRecoveryBlock ||
       (patch.collection === 'objects'
         ? ownValue(base.objects, patch.id)?.version
         : ownValue(base.connections, patch.id)?.version) !== patch.version
@@ -774,19 +811,19 @@ export function useAtlasSession(
     );
   const abandonManagedImage = () => {
     const action = retained.current;
-    if (!action?.managedImage || !canAbandonManagedImage(action)) return false;
-    try {
-      if (
-        readTypedStorage(managedKey, { throwOnError: true }) !== JSON.stringify(action.managedImage)
+    if (
+      !action?.managedImage ||
+      !canAbandonManagedImage(action) ||
+      !clearRecoverySlot(
+        managedKey,
+        JSON.stringify(action.managedImage),
+        'atlas:managed-image-recovery-changed',
+        setManagedImagePending,
+        setManagedImageStorageError,
       )
-        throw new Error('atlas:managed-image-recovery-changed');
-      removeTypedStorage(managedKey, { throwOnError: true });
-    } catch (failure) {
-      setManagedImageStorageError(failure instanceof Error ? failure.message : String(failure));
+    )
       return false;
-    }
     retained.current = undefined;
-    setManagedImagePending(false);
     setRecovery(undefined);
     setError(undefined);
     return true;
@@ -827,12 +864,7 @@ export function useAtlasSession(
       generationAction.current ||
       generationRecovery ||
       candidate ||
-      managedImagePending ||
-      managedImageStorageError ||
-      storyPending ||
-      storyStorageError ||
-      archivePending ||
-      archiveStorageError
+      hasRecoveryBlock
     )
       return false;
     const request: EditorArchiveRequest = {
@@ -863,18 +895,7 @@ export function useAtlasSession(
   };
   const restore = async (mode: 'undo' | 'redo', targetOperationId: string) => {
     const base = current.current;
-    if (
-      !base ||
-      pending.current ||
-      recovery ||
-      generationRecovery ||
-      managedImagePending ||
-      managedImageStorageError ||
-      storyPending ||
-      storyStorageError ||
-      archivePending ||
-      archiveStorageError
-    )
+    if (!base || pending.current || recovery || generationRecovery || hasRecoveryBlock)
       return false;
     const fingerprint = JSON.stringify({ mode, targetOperationId, baseRevision: base.revision });
     let action = retained.current;
@@ -899,18 +920,7 @@ export function useAtlasSession(
     return commit(action);
   };
   const runGeneration = async (action: RetainedGeneration) => {
-    if (
-      !port.generate ||
-      pending.current ||
-      !active.current ||
-      recovery ||
-      managedImagePending ||
-      managedImageStorageError ||
-      storyPending ||
-      storyStorageError ||
-      archivePending ||
-      archiveStorageError
-    )
+    if (!port.generate || pending.current || !active.current || recovery || hasRecoveryBlock)
       return;
     pending.current = true;
     const controller = scopeController();
@@ -962,12 +972,7 @@ export function useAtlasSession(
       pending.current ||
       recovery ||
       generationAction.current ||
-      managedImagePending ||
-      managedImageStorageError ||
-      storyPending ||
-      storyStorageError ||
-      archivePending ||
-      archiveStorageError
+      hasRecoveryBlock
     )
       return;
     const action = {
@@ -995,11 +1000,7 @@ export function useAtlasSession(
       retained.current ||
       recovery ||
       generationRecovery ||
-      managedImageStorageError ||
-      storyPending ||
-      storyStorageError ||
-      archivePending ||
-      archiveStorageError
+      hasOtherRecoveryBlock
     )
       return;
     const input = {
@@ -1036,11 +1037,7 @@ export function useAtlasSession(
       recovery ||
       generationRecovery ||
       candidate ||
-      managedImageStorageError ||
-      storyPending ||
-      storyStorageError ||
-      archivePending ||
-      archiveStorageError
+      hasOtherRecoveryBlock
     )
       return;
     const request: AtlasManagedImageAdoptionRequest = {

@@ -25,6 +25,7 @@ import { applyClosurePiHostSchema } from './hostSchema';
 import { DEFAULT_SINGLE_INSTANCE_LEASE_MS, OwnerFence } from './ownerFence';
 import { HostFactBuffer } from './hostFacts';
 import { compactHistoricalAttemptSnapshots } from './piBlobStore';
+import { invalidateNativeDurableCachesForDbPath } from './nativeReadonlyCacheState';
 
 // ── MR-3 D1：正式 Storage 引导（S-01/S-02）──
 //
@@ -278,7 +279,7 @@ async function prepareDurableSchemaV2ToV3Upgrade(
   }
 }
 
-/** Idempotent partial expression indexes on `entries` for character-graph action lookups. */
+/** Idempotent partial expression indexes on `entries` for character-graph & git-restore lookups. */
 function ensureClosurePiEntriesIndexes(adapter: BetterSqliteAdapter): void {
   const hasEntries =
     adapter.querySync<{ name: string }>(
@@ -298,6 +299,11 @@ function ensureClosurePiEntriesIndexes(adapter: BetterSqliteAdapter): void {
       json_extract(record,'$.data.event.kind'),
       id
     ) WHERE json_extract(record,'$.kind')='closure.character-graph-action'`);
+    tx.runSync(`CREATE INDEX IF NOT EXISTS closure_pi_entries_git_restore ON entries (
+      json_extract(record,'$.data.packet.projectPath'),
+      json_extract(record,'$.data.packet.actionId'),
+      id
+    ) WHERE json_extract(record,'$.kind')='closure.git-restore-action'`);
   });
 }
 
@@ -305,6 +311,7 @@ function openClosurePiStorageConnection(
   options: ClosurePiStorageOptions,
 ): Promise<ClosurePiStorageHandle> {
   const now = options.now ?? Date.now;
+  invalidateNativeDurableCachesForDbPath(options.dbPath);
   if (options.openMode === 'existing-only' && !existsSync(options.dbPath)) {
     return Promise.reject(new ClosurePiStorageOpenError('missing-store', options.dbPath));
   }

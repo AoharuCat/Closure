@@ -77,7 +77,7 @@ import {
 import { cloneJson, stableStringify } from '@closure/shared-contracts/atlas';
 import { NarrativeReadScope } from '../db/narrativeReadQualification';
 import { getWorldSubject } from '../db/worldStateRepository';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
 import { readQualifiedReadContextFacts } from '@closure/pi-runtime-host/runtime/piDurable/readQualifiedReadContextFacts';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
@@ -136,7 +136,7 @@ export function createAtlasContextHost(input: {
     if (!order) throw new Error('atlas-context-order-unavailable');
     const cards = work.read(() =>
       assetCardsSchema.parse(
-        readNativeChapterProjectDocumentWithSha(original.projectPath).doc.asset_cards ?? [],
+        readNativeChapterProjectDocumentWithShaReadonly(original.projectPath).doc.asset_cards ?? [],
       ),
     );
     const characters = [] as { cardId: string; subjectId: string; title?: string }[];

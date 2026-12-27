@@ -14,6 +14,11 @@
 import { lstatSync, realpathSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import { foldPathForDenyOrKey, type ChapterTrackMetadata } from '@closure/shared-contracts';
+import {
+  getChapterFrontmatterCacheStats,
+  invalidateChapterFrontmatterCache,
+  resetChapterFrontmatterCacheStats,
+} from './chapterFrontmatterCache';
 
 export const CHAPTER_TRACK_CACHE_MAX = 32;
 export const CHAPTER_TRACK_RACY_WRITE_GUARD_MS = 100;
@@ -46,6 +51,7 @@ export interface ChapterTrackCacheStats {
   readonly chapterMap: { hits: number; misses: number };
   readonly writingRules: { hits: number; misses: number };
   readonly chapterOverrides: { hits: number; misses: number };
+  readonly frontmatter: { hits: number; misses: number };
 }
 
 const chapterMapCache = new Map<string, CacheEntry<ReadonlyMap<string, ChapterTrackMetadata>>>();
@@ -55,7 +61,7 @@ const chapterOverridesCache = new Map<
   CacheEntry<Readonly<Record<string, Readonly<Record<string, unknown>>>>>
 >();
 
-const stats: ChapterTrackCacheStats = {
+const stats: Omit<ChapterTrackCacheStats, 'frontmatter'> = {
   chapterMap: { hits: 0, misses: 0 },
   writingRules: { hits: 0, misses: 0 },
   chapterOverrides: { hits: 0, misses: 0 },
@@ -66,6 +72,7 @@ export function getChapterTrackCacheStats(): ChapterTrackCacheStats {
     chapterMap: { ...stats.chapterMap },
     writingRules: { ...stats.writingRules },
     chapterOverrides: { ...stats.chapterOverrides },
+    frontmatter: getChapterFrontmatterCacheStats(),
   };
 }
 
@@ -76,6 +83,7 @@ export function resetChapterTrackCacheStats(): void {
   stats.writingRules.misses = 0;
   stats.chapterOverrides.hits = 0;
   stats.chapterOverrides.misses = 0;
+  resetChapterFrontmatterCacheStats();
 }
 
 function isWithinRacyWriteGuard(mtimeNs: bigint, nowMs = Date.now()): boolean {
@@ -304,6 +312,7 @@ export function invalidateChapterTrackCache(projectDir?: string): void {
   evictProjectKey(chapterMapCache, projectDir);
   evictProjectKey(writingRulesCache, projectDir);
   evictProjectKey(chapterOverridesCache, projectDir);
+  invalidateChapterFrontmatterCache(projectDir);
 }
 
 function settingsCandidateDirs(resolvedDir: string): string[] {

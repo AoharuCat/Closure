@@ -1,9 +1,5 @@
-/**
- * 「设定」页：asset_cards 设定卡与 settings/*.md 设定文档的 master-detail 读写面。
- * 数据读自 useAppStore(creativeFields.asset_cards)（元素级守卫 + adultOnly 分轨过滤），
- * 写经 updateField('asset_cards') / locationCardActions CAS 通道；交互态持久化于 settingSlice。
- */
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+/** 「设定」页：asset_cards 设定卡与 settings/*.md 设定文档的 master-detail 读写面。 */
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BUILTIN_CARD_PRESET_PACKS,
   applyCardSchemaActions,
@@ -40,7 +36,7 @@ import {
   controlSize,
 } from '../../shared/components/fluent';
 import { SettingCocreationRenameSlot } from '../cocreation/SettingCocreationRenameSlot';
-import { PanelEmpty, PanelShell } from '../../shared/components/panel';
+import { PanelEmpty, PanelLoading, PanelShell } from '../../shared/components/panel';
 import { AnimatedMetric, ContentTransition } from '../../shared/components/motion';
 import {
   coerceAssetCards,
@@ -60,7 +56,9 @@ import { SettingDocsList, useSettingDocs, type SettingDocEntry } from './Setting
 import { removeCardById, replaceCardById } from './formCardOps';
 import { projectCardRelationshipView } from './relationshipProjection';
 import { useCardRelationsController } from './cardRelationsController';
-import { EmbeddedFileEditor } from '../editor/EmbeddedFileEditor';
+const LazyEmbeddedFileEditor = lazy(() =>
+  import('../editor/EmbeddedFileEditor').then((m) => ({ default: m.EmbeddedFileEditor })),
+);
 import { ensureSafeDeletePortalMounted, useSafeDeleteStore } from '../safe-delete';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { SettingFieldStatus } from './SettingFieldStatus';
@@ -356,15 +354,7 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       selectSettingCard(preferred.id);
     }
   }, [isSandboxShowcase, projectPath, rows, settingView.selectedCardId, selectSettingCard]);
-  // 设定文档（B7）：settings/*.md 列表 + 空目录 tab 显隐/死态派生（CR-004 裁决 4，见头注）。
   const docs = useSettingDocs(projectPath);
-  // ── 写路（B 波集成）──
-  /**
-   * CardForm onSave 落盘（契约：formCardOps CRUD 投影）：raw 直改保垃圾元素；目标 id
-   * 已不在数组（表单滞留编辑时卡被删）→ replaceCardById 原样返回不 append（CR P19 防
-   * 复活已删卡）。拒绝回传实况：updateField void 返回（fire-and-forget），其内部 syncField
-   * 已带 .catch → creative.field.syncFailed 错误 toast（所有字段编辑器同一通道）——零新机制。
-   */
   const handleSave = (next: AssetCard) => {
     const state = useAppStore.getState();
     if (!sameProjectPath(state.currentProject?.path, projectPath)) return;
@@ -897,14 +887,15 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
             {t('settingPage.detail.back')}
           </Button>
           {showDocDetail ? (
-            // W11a：设定文档页内编辑（与卡片表单同位；稿件读盘落定前 / 标签被关闭后给提示）。
             openDoc !== null && openDocLoaded ? (
-              <EmbeddedFileEditor
-                key={openDoc.path}
-                path={openDoc.path}
-                className="setting-doc-editor"
-                title={openDoc.label}
-              />
+              <Suspense fallback={<PanelLoading rows={4} />}>
+                <LazyEmbeddedFileEditor
+                  key={openDoc.path}
+                  path={openDoc.path}
+                  className="setting-doc-editor"
+                  title={openDoc.label}
+                />
+              </Suspense>
             ) : (
               <div className="setting-right">
                 <PanelEmpty

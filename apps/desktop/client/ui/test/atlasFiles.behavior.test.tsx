@@ -283,7 +283,7 @@ describe('atlas files and invalidation', () => {
       sessionId: session.sessionId,
       requestId: expect.any(String),
     });
-    expect(input.requestId).not.toBe(vi.mocked(test.api.read).mock.calls[0]![0].requestId);
+    expect(input.requestId).not.toBe(vi.mocked(test.api.open).mock.calls[0]![0].requestId);
     expect(test.api.execute).not.toHaveBeenCalled();
   });
   it('shows Main dialog cancellation without reporting a saved archive', async () => {
@@ -486,7 +486,7 @@ describe('atlas files and invalidation', () => {
         paths: ['maps/atlas.json'],
       }),
     );
-    await waitFor(() => expect(test.api.read).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(test.api.read).toHaveBeenCalledTimes(1));
     await act(async () => finish?.(pngBlob()));
     expect(test.api.savePng).not.toHaveBeenCalled();
   });
@@ -590,7 +590,7 @@ describe('atlas files and invalidation', () => {
         paths: ['maps/atlas.json'],
       }),
     );
-    await waitFor(() => expect(test.api.read).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(test.api.read).toHaveBeenCalledTimes(1));
     expect(input).toHaveValue('Event-retained draft');
     expect(input.isConnected).toBe(true);
     const callbacks = [...test.listeners];

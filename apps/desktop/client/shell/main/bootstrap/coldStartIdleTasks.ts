@@ -5,6 +5,15 @@ import { clampUsageRetentionDays } from '@closure/shared-contracts';
 import type { MainFeatureRegistry } from './lazyFeatureRegistry';
 
 const COLD_START_IDLE_DELAY_MS = 3_000;
+const IDLE_WARMUP_STEP_MS = 150;
+const IDLE_WARMUP_FEATURE_IDS = [
+  'character-graph',
+  'world-and-sim',
+  'visual-studio',
+  'workspace-aux',
+  'chapter-chain-and-lint',
+  'materials-and-inbox',
+] as const;
 
 export interface ColdStartIdleLogger {
   info(objOrMsg: unknown, msg?: string): void;
@@ -44,6 +53,46 @@ export function createColdStartIdleController(
   let deepInquiryReconcilePromise: Promise<void> | undefined;
   let idleAfterWindowTimer: ReturnType<typeof setTimeout> | null = null;
   let microIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  let warmupTimer: ReturnType<typeof setTimeout> | null = null;
+  let detachLoadListener: (() => void) | null = null;
+  let cancelled = false;
+
+  const isStopped = (): boolean => cancelled || deps.isQuitting() || deps.isAborted();
+
+  const clearWarmupTimer = (): void => {
+    if (warmupTimer !== null) {
+      clearTimeout(warmupTimer);
+      warmupTimer = null;
+    }
+  };
+
+  const scheduleInteractiveModuleWarmup = (index = 0): void => {
+    if (isStopped()) return;
+    if (index >= IDLE_WARMUP_FEATURE_IDS.length) return;
+    const moduleId = IDLE_WARMUP_FEATURE_IDS[index]!;
+    const timer = setTimeout(() => {
+      warmupTimer = null;
+      if (isStopped()) return;
+      void deps.featureRegistry
+        .activate(moduleId)
+        .catch((err) => {
+          if (isStopped()) return;
+          deps
+            .getLogger()
+            .warn(
+              { moduleId, err: err instanceof Error ? err.message : String(err) },
+              'cold start idle feature warmup failed (non-fatal)',
+            );
+        })
+        .finally(() => {
+          if (!isStopped()) {
+            scheduleInteractiveModuleWarmup(index + 1);
+          }
+        });
+    }, IDLE_WARMUP_STEP_MS);
+    (timer as { unref?: () => void }).unref?.();
+    warmupTimer = timer;
+  };
 
   const scrubLegacyStudioPrefsOnce = (): Promise<void> => {
     if (!studioPrefsScrubPromise) {
@@ -158,13 +207,14 @@ export function createColdStartIdleController(
   };
 
   const scheduleIdleAfterWindowTasks = (): void => {
-    if (deps.isQuitting() || deps.isAborted()) return;
+    if (isStopped()) return;
 
     const micro = setTimeout(() => {
       microIdleTimer = null;
-      if (deps.isQuitting() || deps.isAborted()) return;
+      if (isStopped()) return;
       void import('@closure/storage-engine/db/llmUsageLedgerRepository')
         .then(({ pruneExpiredLedger }) => {
+          if (isStopped()) return;
           const pruned = pruneExpiredLedger(clampUsageRetentionDays(deps.readUsageRetentionDays()));
           if (pruned > 0) {
             deps
@@ -173,6 +223,7 @@ export function createColdStartIdleController(
           }
         })
         .catch((err) => {
+          if (isStopped()) return;
           deps
             .getLogger()
             .warn(
@@ -185,6 +236,7 @@ export function createColdStartIdleController(
       // sync-fs-allow: idle-cloud-sync-config-probe
       if (existsSync(cloudSyncConfigPath)) {
         void deps.featureRegistry.activate('cloud-sync').catch((err) => {
+          if (isStopped()) return;
           deps
             .getLogger()
             .warn(
@@ -198,17 +250,21 @@ export function createColdStartIdleController(
     microIdleTimer = micro;
 
     const armIdleTasks = () => {
-      if (deps.isQuitting() || deps.isAborted()) return;
+      if (isStopped()) return;
       if (idleAfterWindowTimer !== null) {
         clearTimeout(idleAfterWindowTimer);
         idleAfterWindowTimer = null;
       }
+      clearWarmupTimer();
       const timer = setTimeout(() => {
         idleAfterWindowTimer = null;
-        if (deps.isQuitting() || deps.isAborted()) return;
+        if (isStopped()) return;
         void import('../db/craftKbWatcher')
-          .then(({ startCraftKbWatcher }) => startCraftKbWatcher())
+          .then(({ startCraftKbWatcher }) => {
+            if (!isStopped()) return startCraftKbWatcher();
+          })
           .catch((err) => {
+            if (isStopped()) return;
             deps
               .getLogger()
               .warn(
@@ -221,6 +277,7 @@ export function createColdStartIdleController(
         void reconcileDeconJobsOnce();
         void reconcileCraftDistillsOnce();
         void reconcileDeepInquiryOnce();
+        scheduleInteractiveModuleWarmup(0);
       }, COLD_START_IDLE_DELAY_MS);
       (timer as { unref?: () => void }).unref?.();
       idleAfterWindowTimer = timer;
@@ -235,13 +292,25 @@ export function createColdStartIdleController(
       typeof win.webContents.isLoading === 'function' &&
       win.webContents.isLoading()
     ) {
-      win.webContents.once('did-finish-load', armIdleTasks);
+      const wc = win.webContents;
+      detachLoadListener?.();
+      const onDidFinishLoad = () => {
+        detachLoadListener = null;
+        armIdleTasks();
+      };
+      wc.once('did-finish-load', onDidFinishLoad);
+      detachLoadListener = () => {
+        wc.removeListener?.('did-finish-load', onDidFinishLoad);
+      };
     } else {
       armIdleTasks();
     }
   };
 
   const cancel = (): void => {
+    cancelled = true;
+    detachLoadListener?.();
+    detachLoadListener = null;
     if (microIdleTimer !== null) {
       clearTimeout(microIdleTimer);
       microIdleTimer = null;
@@ -250,6 +319,7 @@ export function createColdStartIdleController(
       clearTimeout(idleAfterWindowTimer);
       idleAfterWindowTimer = null;
     }
+    clearWarmupTimer();
   };
 
   return {

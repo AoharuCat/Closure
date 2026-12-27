@@ -4,11 +4,13 @@ import { lstatSync } from 'node:fs';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import {
   exactGrantPathKey,
+  invalidatePathGuardFlightMemo,
   isSystemSensitiveDirectoryPath,
   normalizeForCompare,
   prefixWithSep,
   realResolve,
 } from './pathGuardGrantsAndSafety';
+import { CanonicalRootStore } from './pathGuardRootStore';
 
 export {
   assertNotDangerousExecutableFile,
@@ -19,6 +21,7 @@ export {
   DANGEROUS_EXECUTABLE_EXTENSIONS,
   hasValidTransientFileGrantForPath,
   INTERNAL_PROJECT_METADATA_SEGMENTS,
+  invalidatePathGuardFlightMemo,
   isDangerousExecutableExtension,
   isInternalProjectMetadataPath,
   isSystemSensitiveDirectoryPath,
@@ -26,6 +29,8 @@ export {
   normalizeProjectKey,
   realResolve,
   revokeTransientFileGrant,
+  runWithPathGuardFlightMemo,
+  type RealResolveOptions,
   type TransientFileGrant,
   type TransientFileGrantOptions,
 } from './pathGuardGrantsAndSafety';
@@ -34,9 +39,9 @@ let PROJECTS_ROOT = path.join(os.homedir(), 'Documents', 'Closure');
 
 /** Layered roots: writable project roots, readable static roots, and revealable roots stay separate. */
 const initialRoot = path.resolve(PROJECTS_ROOT);
-const writableProjectRoots = new Set<string>([initialRoot]);
-const readableStaticRoots = new Set<string>([initialRoot]);
-const revealableRoots = new Set<string>([initialRoot]);
+const writableProjectRoots = new CanonicalRootStore([initialRoot]);
+const readableStaticRoots = new CanonicalRootStore([initialRoot]);
+const revealableRoots = new CanonicalRootStore([initialRoot]);
 
 /** 可插拔的示范书/只读沙盒写保护钩子（由 showcaseExecutionPolicy 零冲突注册）。 */
 export type ShowcaseWriteGuardFn = (resolvedPath: string) => void;
@@ -54,15 +59,15 @@ export function clearShowcaseWriteGuards(): void {
 }
 
 export function getWritableProjectRoots(): readonly string[] {
-  return [...writableProjectRoots];
+  return writableProjectRoots.keys();
 }
 
 export function getReadableStaticRoots(): readonly string[] {
-  return [...readableStaticRoots];
+  return readableStaticRoots.keys();
 }
 
 export function getRevealableRoots(): readonly string[] {
-  return [...revealableRoots];
+  return revealableRoots.keys();
 }
 
 /** Startup hook：用 Electron 解析的 documents 路径重设项目根（换掉兜底根，不留双根）。 */
@@ -77,6 +82,7 @@ export function initProjectsRoot(documents: string): void {
   writableProjectRoots.add(next);
   readableStaticRoots.add(next);
   revealableRoots.add(next);
+  invalidatePathGuardFlightMemo();
 }
 
 export function getProjectsRoot(): string {
@@ -91,12 +97,8 @@ function isNormalizedSafePath(normResolvedTarget: string, base: string): boolean
   );
 }
 
-function matchesAnyRoot(normResolvedTarget: string, roots: ReadonlySet<string>): boolean {
-  const list = [...roots];
-  for (let i = list.length - 1; i >= 0; i--) {
-    if (isNormalizedSafePath(normResolvedTarget, list[i]!)) return true;
-  }
-  return false;
+function matchesAnyRoot(normResolvedTarget: string, roots: CanonicalRootStore): boolean {
+  return roots.matches(normResolvedTarget);
 }
 
 export function isSafePath(base: string, target: string): boolean {
@@ -177,7 +179,7 @@ export function allowRevealableFile(
   if (!path.isAbsolute(trimmed) && !isWinAbs && !trimmed.startsWith('/')) {
     throw new Error(`Revealable file path must be absolute: ${trimmed}`);
   }
-  const resolved = realResolve(trimmed);
+  const resolved = realResolve(trimmed, 0, { bypassFlightMemo: true });
   try {
     // sync-fs-allow: moved-security-guard
     const st = lstatSync(resolved);
@@ -230,14 +232,8 @@ function matchesExactRevealableFile(normResolvedTarget: string, now = Date.now()
   return expiresAt !== undefined && expiresAt > now;
 }
 
-function deleteMatchingRoot(roots: Set<string>, resolved: string): void {
-  roots.delete(resolved);
-  const foldedTarget = foldPathForDenyOrKey(resolved);
-  for (const entry of roots) {
-    if (foldPathForDenyOrKey(entry) === foldedTarget) {
-      roots.delete(entry);
-    }
-  }
+function deleteMatchingRoot(roots: CanonicalRootStore, resolved: string): void {
+  roots.deleteMatching(resolved);
 }
 
 /** 撤销已删除或回滚目录的显式授权；内置项目根目录不受影响。 */
@@ -247,40 +243,55 @@ export function revokePath(target: string): void {
   deleteMatchingRoot(writableProjectRoots, resolved);
   deleteMatchingRoot(readableStaticRoots, resolved);
   deleteMatchingRoot(revealableRoots, resolved);
+  invalidatePathGuardFlightMemo();
 }
 
 export function revokeWritableProjectRoot(target: string): void {
   const resolved = path.resolve(target);
   if (foldPathForDenyOrKey(resolved) === foldPathForDenyOrKey(path.resolve(PROJECTS_ROOT))) return;
   deleteMatchingRoot(writableProjectRoots, resolved);
+  invalidatePathGuardFlightMemo();
 }
 
 export function revokeReadableStaticRoot(target: string): void {
   const resolved = path.resolve(target);
   if (foldPathForDenyOrKey(resolved) === foldPathForDenyOrKey(path.resolve(PROJECTS_ROOT))) return;
   deleteMatchingRoot(readableStaticRoots, resolved);
+  invalidatePathGuardFlightMemo();
 }
 
 export function revokeRevealableRoot(target: string): void {
   const resolved = path.resolve(target);
   if (foldPathForDenyOrKey(resolved) === foldPathForDenyOrKey(path.resolve(PROJECTS_ROOT))) return;
   deleteMatchingRoot(revealableRoots, resolved);
+  invalidatePathGuardFlightMemo();
 }
 
 /** Returns true if `target` is a filesystem root, PROJECTS_ROOT (or ancestor), or any registered root itself. */
 export function isProtectedRootPath(target: string): boolean {
   const resolved = path.resolve(target);
-  const normTarget = foldPathForDenyOrKey(realResolve(resolved));
+  const realTarget = realResolve(resolved, 0, { bypassFlightMemo: true });
+  const normTarget = foldPathForDenyOrKey(realTarget);
   const fsRoot = foldPathForDenyOrKey(path.parse(resolved).root);
   if (normTarget === fsRoot) return true;
-  const normProjectsRoot = foldPathForDenyOrKey(realResolve(PROJECTS_ROOT));
-  if (normTarget === normProjectsRoot || isSafePath(resolved, PROJECTS_ROOT)) return true;
+  const realProjectsRoot = realResolve(PROJECTS_ROOT, 0, { bypassFlightMemo: true });
+  const normProjectsRoot = foldPathForDenyOrKey(realProjectsRoot);
+  const cmpTarget = normalizeForCompare(realTarget);
+  const cmpProjectsRoot = normalizeForCompare(realProjectsRoot);
+  if (
+    normTarget === normProjectsRoot ||
+    cmpProjectsRoot === cmpTarget ||
+    cmpProjectsRoot.startsWith(prefixWithSep(cmpTarget))
+  ) {
+    return true;
+  }
   for (const root of new Set([
-    ...writableProjectRoots,
-    ...readableStaticRoots,
-    ...revealableRoots,
+    ...writableProjectRoots.keys(),
+    ...readableStaticRoots.keys(),
+    ...revealableRoots.keys(),
   ])) {
-    if (foldPathForDenyOrKey(realResolve(root)) === normTarget) return true;
+    if (foldPathForDenyOrKey(realResolve(root, 0, { bypassFlightMemo: true })) === normTarget)
+      return true;
   }
   return false;
 }
@@ -302,7 +313,7 @@ export function assertWritableSafePath(target: string): void {
   if (typeof target !== 'string' || target.trim().length === 0) {
     throw new Error('Path outside writable scope: empty path');
   }
-  const resolved = realResolve(target);
+  const resolved = realResolve(target, 0, { bypassFlightMemo: true });
   const normTarget = normalizeForCompare(resolved);
   const writable = matchesAnyRoot(normTarget, writableProjectRoots);
   if (!writable) {
@@ -359,7 +370,7 @@ export function assertExternalSaveDialogPath(
   }
 
   const lexical = path.resolve(trimmed);
-  const resolved = realResolve(trimmed);
+  const resolved = realResolve(trimmed, 0, { bypassFlightMemo: true });
 
   if (
     PROTECTED_GIT_SEGMENT_RE.test(trimmed) ||

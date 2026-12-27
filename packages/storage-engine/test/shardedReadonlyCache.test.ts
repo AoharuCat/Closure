@@ -18,6 +18,7 @@ import {
   resetNativeProjectDocumentCacheStats,
 } from '../src/fs/nativeProjectDocumentCache';
 import {
+  hasResolvedEpisodeRefs,
   invalidateReadContextProjectFactsCache,
   readReadContextProjectFacts,
 } from '../src/fs/readContextProjectFacts';
@@ -94,6 +95,8 @@ describe('readReadContextProjectFacts on v2 sharded projects', () => {
     expect(facts1?.workId).toBe('work-v2-alpha');
     expect(facts1?.characterCardIds).toEqual(['char-1']);
     expect(Object.isFrozen(facts1)).toBe(true);
+    expect(hasResolvedEpisodeRefs(facts1)).toBe(true);
+    expect(hasResolvedEpisodeRefs({ episodeOutlines: [], novelChapters: [] })).toBe(false);
     expect(getNativeProjectDocumentCacheStats()).toEqual({ hits: 0, misses: 1 });
 
     // Repeated reads hit cache with 0 extra misses and identical frozen reference.

@@ -6,6 +6,7 @@ import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/a
 import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { WorkbenchDraftStore } from './workbenchDrafts';
 import { openClosurePiStorage } from '@closure/pi-runtime-host/runtime/piDurable/storage';
+import { invalidateNativeDurableCachesForProject } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlyCacheState';
 import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 /** Existing native cancellation issuer only. No Harness, schema migration, task recovery or source clock. */
 export async function invalidateWorkbenchRestoreOwners(
@@ -117,6 +118,7 @@ export async function releaseNativeRestoreLatch(owner: NativeRestoreWriteOwner):
     openMode: 'existing-only',
     ownerId: `desktop-main:${owner.projectPath}`,
   });
+  invalidateNativeDurableCachesForProject(owner.projectPath);
   try {
     await storage.adapter.transactionSyncQueued((tx) => {
       const row = tx.getSync<{ latched: number; reason: string | null }>(
@@ -139,5 +141,6 @@ export async function releaseNativeRestoreLatch(owner: NativeRestoreWriteOwner):
     });
   } finally {
     await storage.storage.close(BACKGROUND_CONTEXT);
+    invalidateNativeDurableCachesForProject(owner.projectPath);
   }
 }

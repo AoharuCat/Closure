@@ -626,7 +626,7 @@ export function TiptapEditor({
   const currentProject = useAppStore((s) => s.currentProject);
   const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const activeProjectPath = currentProject?.path ?? null;
-  const activePage = useAppStore((s) => s.activePage);
+  const isWritingActive = useAppStore((s) => s.activePage === 'writing');
   const isSandboxShowcase = Boolean(
     (currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
   );
@@ -1024,7 +1024,7 @@ export function TiptapEditor({
 
   useEffect(() => {
     dismissCharacterLore();
-  }, [activeProjectPath, activePage, allowAdultLore, dismissCharacterLore]);
+  }, [activeProjectPath, isWritingActive, allowAdultLore, dismissCharacterLore]);
 
   useEffect(() => {
     if (!activeCharacterLore) return;
@@ -1194,7 +1194,7 @@ export function TiptapEditor({
       if (!activeProjectPath) return;
       setActiveLocationCard(null);
       const returnOrigin = {
-        page: activePage,
+        page: useAppStore.getState().activePage,
         label: entry.name,
       };
       if (entry.objectId) {
@@ -1215,7 +1215,7 @@ export function TiptapEditor({
         );
       }
     },
-    [activeProjectPath, activePage, focusWorldMap],
+    [activeProjectPath, focusWorldMap],
   );
 
   // Save / project-switch / dirty checks call flushPendingEditorContent first.

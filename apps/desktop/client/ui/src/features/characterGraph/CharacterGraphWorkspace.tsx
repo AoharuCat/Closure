@@ -109,16 +109,15 @@ const EMPTY_COMMANDS: GraphCommandSnapshot = { operations: [], layouts: [] };
 const emptyCommands = () => EMPTY_COMMANDS;
 const emptySubscribe = () => () => {};
 function subscribeTheme(listener: () => void) {
-  const observer = new MutationObserver(listener);
-  observer.observe(document.documentElement, {
+  const obs = new MutationObserver(listener);
+  obs.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme', 'data-palette'],
   });
-  return () => observer.disconnect();
+  return () => obs.disconnect();
 }
 const readTheme = () =>
   `${document.documentElement.dataset.theme}:${document.documentElement.dataset.palette}`;
-
 const MAX_WARM_GRAPH_ENTRIES = 5;
 interface WarmGraphEntry {
   api: CharacterGraphHost['api'];
@@ -128,8 +127,8 @@ interface WarmGraphEntry {
 }
 const warmGraphCache = new Map<string, WarmGraphEntry>();
 registerProjectReset(() => warmGraphCache.clear());
-const warmGraphKey = (host: CharacterGraphHost, worktreeRevision: number) =>
-  `${host.projectId}::${normalizeProjectPathForCompare(host.projectPath)}::${worktreeRevision}`;
+const warmGraphKey = (h: CharacterGraphHost, rev: number) =>
+  `${h.projectId}::${normalizeProjectPathForCompare(h.projectPath)}::${rev}`;
 function setWarmGraphEntry(key: string, entry: WarmGraphEntry) {
   warmGraphCache.delete(key);
   warmGraphCache.set(key, entry);
@@ -556,6 +555,12 @@ function GraphWorkScope({
     prevContextIdentity.current = activeContextIdentity;
   }, [activeContextIdentity]);
   const appliedAdmission = useRef<string | undefined>(undefined);
+  const pendingActiveReloadRef = useRef(false);
+  useEffect(() => {
+    if (!isActive || !pendingActiveReloadRef.current) return;
+    pendingActiveReloadRef.current = false;
+    void load();
+  }, [isActive, load]);
   useEffect(() => {
     if (
       admission?.status !== 'applied' ||
@@ -567,39 +572,44 @@ function GraphWorkScope({
     warmGraphCache.delete(cacheKey);
     setSelectedAdmissions([]);
     setAdmitPopoverOpen(false);
-    void load();
-  }, [admission, host, cacheKey, load]);
+    if (isActive) void load();
+    else pendingActiveReloadRef.current = true;
+  }, [admission, host, cacheKey, isActive, load]);
 
-  // 按需加载暗流仪表盘（延后至切出作者蓝图或首屏图谱就绪后，避免争抢主进程读 IPC）
   const worldSimDashboardLoadedForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!dualTrackSupported || !hasWorldSimV2Bridge()) return;
+    if (!isActive || !dualTrackSupported || !hasWorldSimV2Bridge()) return;
     if (boardMode === 'authored' && phase.status !== 'ready') return;
     if (worldSimDashboardLoadedForRef.current === host.projectPath) return;
     worldSimDashboardLoadedForRef.current = host.projectPath;
     void loadWorldSimDashboard();
-  }, [dualTrackSupported, boardMode, phase.status, host.projectPath, loadWorldSimDashboard]);
+  }, [
+    isActive,
+    dualTrackSupported,
+    boardMode,
+    phase.status,
+    host.projectPath,
+    loadWorldSimDashboard,
+  ]);
 
-  const coercedAssetCards = useMemo(() => coerceAssetCards(assetCards), [assetCards]);
-  // Wave 9A：提取角色档位、锁定态与 npcAutonomy 蓝图元数据
+  const activeDataRef = useRef({ assetCards, episodeOutlines, novelChapters });
+  if (isActive) activeDataRef.current = { assetCards, episodeOutlines, novelChapters };
+  const coercedAssetCards = useMemo(
+    () => coerceAssetCards(activeDataRef.current.assetCards),
+    [activeDataRef.current.assetCards],
+  );
   const actorMetaById = useMemo(() => {
     const map = new Map<string, GraphActorCardMeta>();
+    const isTier = (v: unknown): v is 'S' | 'A' | 'B' | 'C' =>
+      v === 'S' || v === 'A' || v === 'B' || v === 'C';
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
     for (const row of coercedAssetCards) {
       if (row.type !== 'character') continue;
       const rawCard = row.raw;
       const tier = resolveEffectiveCharacterTier({
         type: 'character',
-        characterTier:
-          rawCard.characterTier === 'S' ||
-          rawCard.characterTier === 'A' ||
-          rawCard.characterTier === 'B' ||
-          rawCard.characterTier === 'C'
-            ? rawCard.characterTier
-            : undefined,
-        basics:
-          rawCard.basics && typeof rawCard.basics === 'object'
-            ? (rawCard.basics as Record<string, unknown>)
-            : undefined,
+        characterTier: isTier(rawCard.characterTier) ? rawCard.characterTier : undefined,
+        basics: rawCard.basics && typeof rawCard.basics === 'object' ? rawCard.basics : undefined,
         tier: rawCard.tier === 'core' || rawCard.tier === 'micro' ? rawCard.tier : undefined,
       } as Parameters<typeof resolveEffectiveCharacterTier>[0]);
       const locked = isAssetCardLocked({
@@ -608,10 +618,9 @@ function GraphWorkScope({
           rawCard.lockScope === 'full_card' || rawCard.lockScope === 'core_identity'
             ? rawCard.lockScope
             : undefined,
-        status: typeof rawCard.status === 'string' ? rawCard.status : 'draft',
+        status: str(rawCard.status) ?? 'draft',
       } as Parameters<typeof isAssetCardLocked>[0]);
       const subtitle = buildCharacterGraphSubtitle(rawCard);
-      const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
       const npc =
         rawCard.npcAutonomy && typeof rawCard.npcAutonomy === 'object'
           ? (rawCard.npcAutonomy as Record<string, unknown>)
@@ -635,14 +644,20 @@ function GraphWorkScope({
     return map;
   }, [coercedAssetCards]);
 
-  // Wave 9A：按章时刻序列与创作者母语展示名映射（禁止原始 episodeId 裸露）
   const { episodeLabelById, projectEpisodes, orderedEpisodeIds } = useMemo(() => {
+    const activeEpisodeOutlines = activeDataRef.current.episodeOutlines;
+    const activeNovelChapters = activeDataRef.current.novelChapters;
     const map = new Map<string, string>();
     const list: Array<{ id: string; label: string }> = [];
     const outlineIds: string[] = [];
     const seen = new Set<string>();
-    if (Array.isArray(episodeOutlines)) {
-      episodeOutlines.forEach((ep, idx) => {
+    const fmt = (ord: string | number, rawTitle: unknown) => {
+      const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
+      const base = t('timelineSlider.chapterAt', { ordinal: ord });
+      return title ? `${base} · ${title}` : base;
+    };
+    if (Array.isArray(activeEpisodeOutlines)) {
+      activeEpisodeOutlines.forEach((ep, idx) => {
         if (!ep || typeof ep !== 'object') return;
         const rec = ep as Record<string, unknown>;
         if (typeof rec.id === 'string' && rec.id.length > 0) outlineIds.push(rec.id);
@@ -660,73 +675,57 @@ function GraphWorkScope({
             : typeof rec.sort_order === 'number' && Number.isFinite(rec.sort_order)
               ? rec.sort_order
               : idx;
-        const ord = rawIdx + 1;
-        const title = typeof rec.title === 'string' ? rec.title.trim() : '';
-        const label = title
-          ? `${t('timelineSlider.chapterAt', { ordinal: ord })} · ${title}`
-          : t('timelineSlider.chapterAt', { ordinal: ord });
+        const label = fmt(rawIdx + 1, rec.title);
         map.set(id, label);
         list.push({ id, label });
       });
     }
-    for (const ch of novelChapters) {
+    for (const ch of activeNovelChapters) {
       if (!ch?.id || seen.has(ch.id)) continue;
       seen.add(ch.id);
       const ord =
         (ch.displayNumber != null ? String(ch.displayNumber).trim() : '') ||
         String(ch.sortOrder + 1);
-      const label = ch.title?.trim()
-        ? `${t('timelineSlider.chapterAt', { ordinal: ord })} · ${ch.title.trim()}`
-        : t('timelineSlider.chapterAt', { ordinal: ord });
+      const label = fmt(ord, ch.title);
       map.set(ch.id, label);
       list.push({ id: ch.id, label });
     }
     return {
       episodeLabelById: map,
       projectEpisodes: list,
-      orderedEpisodeIds: Array.isArray(episodeOutlines) ? outlineIds : undefined,
+      orderedEpisodeIds: Array.isArray(activeEpisodeOutlines) ? outlineIds : undefined,
     };
-  }, [episodeOutlines, novelChapters, t]);
+  }, [activeDataRef.current.episodeOutlines, activeDataRef.current.novelChapters, t]);
 
   const timelineEpisodes = useMemo(() => {
     const snapIds = dualSnapshot?.availableEpisodeIds ?? [];
-    if (snapIds.length > 0) {
-      return snapIds.map((id, idx) => ({
-        id,
-        label: episodeLabelById.get(id) ?? t('timelineSlider.chapterAt', { ordinal: idx + 1 }),
-      }));
-    }
-    return projectEpisodes;
+    if (snapIds.length === 0) return projectEpisodes;
+    return snapIds.map((id, idx) => ({
+      id,
+      label: episodeLabelById.get(id) ?? t('timelineSlider.chapterAt', { ordinal: idx + 1 }),
+    }));
   }, [dualSnapshot?.availableEpisodeIds, episodeLabelById, projectEpisodes, t]);
-
   const resolveEpisodeLabel = useCallback(
-    (episodeId?: string): string | null => {
-      if (!episodeId) return null;
-      return episodeLabelById.get(episodeId) ?? null;
-    },
+    (id?: string) => (id ? (episodeLabelById.get(id) ?? null) : null),
     [episodeLabelById],
   );
 
-  // S/A 棋手置顶的视野角色选项
   const observerChoices = useMemo(() => {
     const rank = (tier?: string) => (tier === 'S' ? 0 : tier === 'A' ? 1 : tier === 'B' ? 2 : 3);
     const items = new Map<string, { id: string; name: string; tier?: 'S' | 'A' | 'B' | 'C' }>();
-    for (const ch of view?.characters.characters ?? []) {
+    for (const ch of view?.characters.characters ?? [])
       items.set(ch.card.id, {
         id: ch.card.id,
         name: ch.card.name,
         tier: actorMetaById.get(ch.card.id)?.tier,
       });
-    }
-    for (const node of dualSnapshot?.nodes ?? []) {
-      if (!items.has(node.actorId)) {
+    for (const node of dualSnapshot?.nodes ?? [])
+      if (!items.has(node.actorId))
         items.set(node.actorId, {
           id: node.actorId,
           name: node.name,
           tier: node.tier ?? actorMetaById.get(node.actorId)?.tier,
         });
-      }
-    }
     return [...items.values()].sort(
       (a, b) => rank(a.tier) - rank(b.tier) || a.name.localeCompare(b.name),
     );
@@ -756,7 +755,7 @@ function GraphWorkScope({
 
   // Wave 9A：双局快照防抖拉取（150ms）+ 过期响应丢弃（零 phase: 'choosing' 白屏！）
   useEffect(() => {
-    if (!dualTrackSupported || boardMode === 'authored') return;
+    if (!isActive || !dualTrackSupported || boardMode === 'authored') return;
     const seq = ++dualReqSeq.current;
     let cancelled = false;
     setDualLoading(true);
@@ -789,6 +788,7 @@ function GraphWorkScope({
       clearTimeout(timer);
     };
   }, [
+    isActive,
     dualTrackSupported,
     boardMode,
     host.projectPath,
@@ -990,36 +990,38 @@ function GraphWorkScope({
       </div>
     ) : undefined;
 
-  // Wave 9A：头部「待入局 (N)」Popover（收敛原常驻 8 卡勾选区）+ 只读底层诊断 Popover
-  const unmappedCoreIds = useMemo(() => {
-    if (!view) return [];
-    return view.characters.unmappedCharacters
-      .filter((c) => {
-        const tier = actorMetaById.get(c.id)?.tier;
-        return tier === 'S' || tier === 'A';
-      })
-      .map((c) => c.id)
-      .slice(0, 8);
-  }, [view, actorMetaById]);
-
-  const characterChoiceLabels = useMemo(() => {
-    if (!view) return new Map<string, string>();
-    return buildCharacterChoiceLabelMap(
-      [
-        ...view.characters.characters.map((item) => ({
-          id: item.card.id,
-          name: item.card.name,
-          subtitle: actorMetaById.get(item.card.id)?.subtitle,
-        })),
-        ...view.characters.unmappedCharacters.map((card) => ({
-          id: card.id,
-          name: card.name,
-          subtitle: actorMetaById.get(card.id)?.subtitle,
-        })),
-      ],
-      t,
-    );
-  }, [view, actorMetaById, t]);
+  const unmappedCoreIds = useMemo(
+    () =>
+      (view?.characters.unmappedCharacters ?? [])
+        .filter((c) => {
+          const tier = actorMetaById.get(c.id)?.tier;
+          return tier === 'S' || tier === 'A';
+        })
+        .map((c) => c.id)
+        .slice(0, 8),
+    [view, actorMetaById],
+  );
+  const characterChoiceLabels = useMemo(
+    () =>
+      !view
+        ? new Map<string, string>()
+        : buildCharacterChoiceLabelMap(
+            [
+              ...view.characters.characters.map(({ card }) => ({
+                id: card.id,
+                name: card.name,
+                subtitle: actorMetaById.get(card.id)?.subtitle,
+              })),
+              ...view.characters.unmappedCharacters.map(({ id, name }) => ({
+                id,
+                name,
+                subtitle: actorMetaById.get(id)?.subtitle,
+              })),
+            ],
+            t,
+          ),
+    [view, actorMetaById, t],
+  );
 
   const submitAdmissionIds = useCallback(
     (ids: readonly string[]) => {
@@ -1281,19 +1283,17 @@ function GraphWorkScope({
     </>
   ) : null;
   const unavailableReason = phase.status === 'unavailable' ? errorText(phase.reason, t) : '';
+  const admissionStatusKey =
+    admission?.status === 'pending'
+      ? 'saving'
+      : admission?.status === 'unknown'
+        ? 'unknownResult'
+        : admission?.status === 'not-found'
+          ? 'notApplied'
+          : (admission?.status ?? '');
   const admissionNotice = admission ? (
     <div className="closure-character-graph__admission-status">
-      {statusNotice(
-        t(
-          admission.status === 'pending'
-            ? 'saving'
-            : admission.status === 'unknown'
-              ? 'unknownResult'
-              : admission.status === 'not-found'
-                ? 'notApplied'
-                : admission.status,
-        ),
-      )}
+      {statusNotice(t(admissionStatusKey))}
       {admission.status === 'unknown' && (
         <Button size="small" disabled={!available} onClick={() => void host.reconcileAdmission()}>
           {t('reconcile')}

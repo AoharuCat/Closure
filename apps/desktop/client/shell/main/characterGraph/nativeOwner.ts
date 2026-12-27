@@ -33,7 +33,7 @@ import {
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { getDb } from '@closure/storage-engine/db';
 import { getLogger } from '@closure/shell-core/logger';
-import { assertSafePath } from '@closure/shell-core/core/pathGuard';
+import { assertSafePath, runWithPathGuardFlightMemo } from '@closure/shell-core/core/pathGuard';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
 import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
@@ -50,6 +50,7 @@ import {
 } from '../runtime/nativeChapterSourceReceipt';
 import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import {
+  runWithNativeReadonlyScope,
   withNativeReadonlyConnection,
   withNativeReadonlySnapshot,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
@@ -267,8 +268,13 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
     await capture.assertCurrent();
     registered(work, fresh);
   };
-  const assertActionSource = (action: GraphAction, work?: GraphWorkBudget, fresh = false) => {
-    const state = registered(work, fresh);
+  const assertActionSource = (
+    action: GraphAction,
+    work?: GraphWorkBudget,
+    fresh = false,
+    pre?: ReturnType<typeof registered>,
+  ) => {
+    const state = pre ?? registered(work, fresh);
     check(
       action.packet.projectPath === projectPath &&
         action.packet.registryId === projectId &&
@@ -280,6 +286,8 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
       'original-source-changed',
     );
   };
+  const inFlight = <T>(fn: () => T): T =>
+    runWithNativeReadonlyScope(projectPath, () => runWithPathGuardFlightMemo(fn));
   const writer = createNativeAuthorActionWriter({
     adapter: runtime.adapter,
     authority: runtime.authority,
@@ -588,7 +596,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
               nativeSourceHash(current.action) === nativeSourceHash(action),
             'read-original-changed',
           );
-          assertActionSource(action, work);
+          assertActionSource(action, work, false, state);
           check(
             action.event.kind === 'author-read' &&
               nativeSourceHash(sourceRead(work, () => readReadContextProjectFacts(projectPath))) ===
@@ -598,7 +606,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
         });
       });
     };
-    await validateReadContext();
+    if (!fastRetained) await validateReadContext();
     return {
       projectDir: projectPath,
       sessionId: built.context.sessionId,
@@ -992,15 +1000,14 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
     belief: makeProducer('belief'),
   };
   const producer: NativeCharacterGraphProducer = {
-    readCardTemporalState: (request, input) =>
-      producers[request.context.mode].readCardTemporalState(request, input),
-    resolveContext: (id, mode, input) => producers[mode].resolveContext(id, mode, input),
-    query: (request, input) => producers[request.context.mode].query(request, input),
+    readCardTemporalState: (r, i) =>
+      inFlight(() => producers[r.context.mode].readCardTemporalState(r, i)),
+    resolveContext: (id, m, i) => inFlight(() => producers[m].resolveContext(id, m, i)),
+    query: (r, i) => inFlight(() => producers[r.context.mode].query(r, i)),
     navigation: {
-      openEvidence: (scope, evidence, input) =>
-        producers[scope.mode].navigation.openEvidence(scope, evidence, input),
-      openCharacter: (scope, cardId, input) =>
-        producers[scope.mode].navigation.openCharacter(scope, cardId, input),
+      openEvidence: (s, e, i) => inFlight(() => producers[s.mode].navigation.openEvidence(s, e, i)),
+      openCharacter: (s, c, i) =>
+        inFlight(() => producers[s.mode].navigation.openCharacter(s, c, i)),
     },
   };
   const userAuthority = (request: { authority: GraphAuthority }): GraphAuthority => {
@@ -1137,6 +1144,143 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
       });
     },
   };
+  async function runBootstrap(
+    mode: GraphContext['mode'],
+    abort: AbortSignal,
+  ): Promise<CharacterGraphBootstrap> {
+    const work = new GraphWorkBudget(CHARACTER_GRAPH_LIMITS.maxWork, abort);
+    await assertCurrent(work);
+    abort.throwIfAborted();
+    if (mode !== 'authored' && !options.resolveHistoricalHost)
+      return { status: 'unavailable', projectId, mode, reason: 'historical-selection-required' };
+    try {
+      const host = await work.read(() => resolveHost(mode, abort, work));
+      const current = await openCharacterGraphContext(projectId, mode, host, work);
+      if (mode === 'authored' && projectId !== SHOWCASE_SANDBOX_PROJECT_ID) {
+        const assertBasis = (pPath: string, pId: string, rawBasis: string) =>
+          assertRelationIndexBasisCurrent(
+            pPath,
+            pId,
+            relationIndexBasisSchema.parse(JSON.parse(rawBasis)),
+          );
+        const hasEdges = (current.graph?.edges.length ?? 0) > 0;
+        try {
+          if (checkRelationGraphNeedsReindex(projectPath, projectId, hasEdges, assertBasis)) {
+            await underProjectLock(async () => {
+              abort.throwIfAborted();
+              if (checkRelationGraphNeedsReindex(projectPath, projectId, hasEdges, assertBasis))
+                reindexRelationGraph(current.graph, projectId, abort);
+            });
+          }
+        } catch (reindexError) {
+          if (abort.aborted) throw reindexError;
+          const err = reindexError instanceof Error ? reindexError.message : String(reindexError);
+          getLogger().warn(
+            { err, projectId },
+            'character-graph: authored bootstrap relation index catch-up failed',
+          );
+        }
+      }
+      const { context: selected, scope } = current;
+      const result: CharacterGraphBootstrap = {
+        status: 'available',
+        projectId,
+        context: selected,
+        options: {
+          horizons: [{ ref: selected.horizonRef, value: scope.context.h }],
+          times: [{ ref: selected.storyTimeRef, value: scope.context.t }],
+          viewpoints: [{ ref: selected.povRef, value: scope.context.pov }],
+        },
+      };
+      await current.assertCurrent();
+      return result;
+    } catch (error) {
+      if (!(error instanceof CharacterGraphUnavailable)) throw error;
+      await assertCurrent(work);
+      abort.throwIfAborted();
+      return { status: 'unavailable', projectId, mode, reason: error.reason };
+    }
+  }
+  function runReadRecovery(): GraphControllerRecovery {
+    signal.throwIfAborted();
+    return withNativeReadonlyConnection(projectPath, () => {
+      capture.assertCurrent();
+      const state = registered();
+      const items = withNativeReadonlySnapshot(projectPath, (tx) => {
+        const rows = tx.allSync<{ record: string }>(
+          `SELECT record FROM entries WHERE json_extract(record,'$.kind')='${CHARACTER_GRAPH_ACTION_KIND}'
+          AND json_extract(record,'$.data.packet.registryId')=? AND json_extract(record,'$.data.event.kind')='command'
+          AND json_type(record,'$.data.event.command.surface') IS NULL ORDER BY id LIMIT 257`,
+          projectId,
+        );
+        check(rows.length <= 256, 'recovery-window-exhausted');
+        const collected: Array<{
+          request: Exclude<NativeGraphRequest, { surface: string }>;
+          admitted: boolean;
+        }> = [];
+        for (const row of rows) {
+          const parsed = entrySchema.parse(JSON.parse(row.record));
+          const actual = readAction(
+            tx,
+            String(parsed.conversationId),
+            parsed.data.packet.operationId,
+            undefined,
+            state,
+          );
+          check(actual.action.event.kind === 'command', 'recovery-original-mismatch');
+          const request = actual.action.event.command;
+          if ('surface' in request) continue;
+          const admitted = Boolean(
+            tx.getSync(
+              `SELECT 1 FROM closure_pi_occurrences WHERE origin='native-operation-tool'
+              AND tool_id=? AND json_extract(json_extract(authority_json,'$.revisions."closure.native-tool-producer"'),'$.params.operationId')=? LIMIT 1`,
+              toolOf(request),
+              request.operationId,
+            ),
+          );
+          collected.push({ request, admitted });
+        }
+        return collected;
+      });
+      const operations: Array<GraphControllerRecovery['operations'][number]> = [];
+      const layouts: Array<GraphControllerRecovery['layouts'][number]> = [];
+      const unknownOutcome = (operationId: string, label: string) => ({
+        status: 'unknown' as const,
+        projectId,
+        operationId,
+        message: `Admitted native ${label} has no settled receipt`,
+      });
+      for (const { request, admitted } of items) {
+        const receipt = admitted
+          ? readNativeCharacterGraphReceipt(owner, projectId, request.operationId, kindOf(request))
+          : { status: 'unknown' };
+        if ('assetCardIds' in request) {
+          check(
+            'result' in receipt &&
+              ['applied', 'rejected', 'conflict'].includes(receipt.result.status),
+            'character-admission-reconcile-required',
+          );
+        } else if ('expectedLayoutRevision' in request) {
+          layouts.push({
+            request,
+            outcome:
+              'result' in receipt
+                ? layoutResultSchema.parse(receipt.result)
+                : unknownOutcome(request.operationId, 'layout'),
+          });
+        } else {
+          operations.push({
+            request,
+            outcome:
+              'result' in receipt
+                ? writeResultSchema.parse(receipt.result)
+                : unknownOutcome(request.operationId, 'command'),
+          });
+        }
+      }
+      return { format: 'closure-character-graph-recovery', version: 1, operations, layouts };
+    });
+  }
   const writes = createCharacterGraphWritePort(owner);
   return {
     projectId,
@@ -1235,185 +1379,40 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
       selected.assertCurrent();
       return result;
     },
-    async bootstrap(mode, { signal: abort }) {
-      const work = new GraphWorkBudget(CHARACTER_GRAPH_LIMITS.maxWork, abort);
-      await assertCurrent(work);
-      abort.throwIfAborted();
-      if (mode !== 'authored' && !options.resolveHistoricalHost) {
-        return { status: 'unavailable', projectId, mode, reason: 'historical-selection-required' };
-      }
-      try {
-        const host = await work.read(() => resolveHost(mode, abort, work));
-        const current = await openCharacterGraphContext(projectId, mode, host, work);
-        if (mode === 'authored' && projectId !== SHOWCASE_SANDBOX_PROJECT_ID) {
-          const assertBasis = (pPath: string, pId: string, rawBasis: string) =>
-            assertRelationIndexBasisCurrent(
-              pPath,
-              pId,
-              relationIndexBasisSchema.parse(JSON.parse(rawBasis)),
-            );
-          const hasEdges = (current.graph?.edges.length ?? 0) > 0;
-          try {
-            if (checkRelationGraphNeedsReindex(projectPath, projectId, hasEdges, assertBasis)) {
-              await underProjectLock(async () => {
-                abort.throwIfAborted();
-                if (checkRelationGraphNeedsReindex(projectPath, projectId, hasEdges, assertBasis)) {
-                  reindexRelationGraph(current.graph, projectId, abort);
-                }
-              });
-            }
-          } catch (reindexError) {
-            if (abort.aborted) throw reindexError;
-            getLogger().warn(
-              {
-                err: reindexError instanceof Error ? reindexError.message : String(reindexError),
-                projectId,
-              },
-              'character-graph: authored bootstrap relation index catch-up failed',
-            );
-          }
-        }
-        const { context: selected, scope } = current;
-        const result: CharacterGraphBootstrap = {
-          status: 'available',
-          projectId,
-          context: selected,
-          options: {
-            horizons: [{ ref: selected.horizonRef, value: scope.context.h }],
-            times: [{ ref: selected.storyTimeRef, value: scope.context.t }],
-            viewpoints: [{ ref: selected.povRef, value: scope.context.pov }],
-          },
-        };
-        await current.assertCurrent();
-        return result;
-      } catch (error) {
-        if (!(error instanceof CharacterGraphUnavailable)) throw error;
-        await assertCurrent(work);
+    bootstrap: (mode, { signal: abort }) => inFlight(() => runBootstrap(mode, abort)),
+    readLayout: ({ signal: abort }) =>
+      inFlight(async () => {
+        const host = await resolveHost('authored', abort);
+        check(host.validateReadContext, 'layout-read-owner-unavailable');
+        const layout = readCharacterGraphLayout(
+          readCharacterGraphLayoutState(projectId, resolveProjectWorkIdentity),
+        );
+        await host.validateReadContext();
         abort.throwIfAborted();
-        return { status: 'unavailable', projectId, mode, reason: error.reason };
-      }
-    },
-    async readLayout({ signal: abort }) {
-      const host = await resolveHost('authored', abort);
-      check(host.validateReadContext, 'layout-read-owner-unavailable');
-      await host.validateReadContext();
-      const layout = readCharacterGraphLayout(
-        readCharacterGraphLayoutState(projectId, resolveProjectWorkIdentity),
-      );
-      await host.validateReadContext();
-      abort.throwIfAborted();
-      return layout;
-    },
+        return layout;
+      }),
     readCharacters: (scope, input) =>
-      readCharacterGraphCharacters(
-        {
-          resolveHost: (id, read) => {
-            check(id === projectId, 'choices-project-mismatch');
-            return resolveHost(scope.mode, read.signal, read.work, read.context);
+      inFlight(() =>
+        readCharacterGraphCharacters(
+          {
+            resolveHost: (id, read) => {
+              check(id === projectId, 'choices-project-mismatch');
+              return resolveHost(scope.mode, read.signal, read.work, read.context);
+            },
+            readActualTimes,
           },
-          readActualTimes,
-        },
-        scope,
-        input,
+          scope,
+          input,
+        ),
       ),
     async refreshOwner() {
       signal.throwIfAborted();
-      capture.renewOwner?.();
-      await assertCurrent();
+      if (capture.renewOwner) {
+        capture.renewOwner();
+        registered();
+      } else await assertCurrent();
     },
-    async readRecovery() {
-      signal.throwIfAborted();
-      return withNativeReadonlyConnection(projectPath, () => {
-        capture.assertCurrent();
-        const state = registered();
-        const items = withNativeReadonlySnapshot(projectPath, (tx) => {
-          const rows = tx.allSync<{ record: string }>(
-            `SELECT record FROM entries WHERE json_extract(record,'$.kind')='${CHARACTER_GRAPH_ACTION_KIND}'
-            AND json_extract(record,'$.data.packet.registryId')=? AND json_extract(record,'$.data.event.kind')='command'
-            AND json_type(record,'$.data.event.command.surface') IS NULL ORDER BY id LIMIT 257`,
-            projectId,
-          );
-          check(rows.length <= 256, 'recovery-window-exhausted');
-          const collected: Array<{
-            request: Exclude<NativeGraphRequest, { surface: string }>;
-            admitted: boolean;
-          }> = [];
-          for (const row of rows) {
-            const parsed = entrySchema.parse(JSON.parse(row.record));
-            const actual = readAction(
-              tx,
-              String(parsed.conversationId),
-              parsed.data.packet.operationId,
-              undefined,
-              state,
-            );
-            check(actual.action.event.kind === 'command', 'recovery-original-mismatch');
-            const request = actual.action.event.command;
-            if ('surface' in request) continue;
-            const admitted = Boolean(
-              tx.getSync(
-                `SELECT 1 FROM closure_pi_occurrences WHERE origin='native-operation-tool'
-                AND tool_id=? AND json_extract(json_extract(authority_json,'$.revisions."closure.native-tool-producer"'),'$.params.operationId')=? LIMIT 1`,
-                toolOf(request),
-                request.operationId,
-              ),
-            );
-            collected.push({ request, admitted });
-          }
-          return collected;
-        });
-        const recovery: {
-          format: 'closure-character-graph-recovery';
-          version: 1;
-          operations: Array<GraphControllerRecovery['operations'][number]>;
-          layouts: Array<GraphControllerRecovery['layouts'][number]>;
-        } = { format: 'closure-character-graph-recovery', version: 1, operations: [], layouts: [] };
-        for (const { request, admitted } of items) {
-          const receipt = admitted
-            ? readNativeCharacterGraphReceipt(
-                owner,
-                projectId,
-                request.operationId,
-                kindOf(request),
-              )
-            : { status: 'unknown' };
-          if ('assetCardIds' in request) {
-            check(
-              'result' in receipt &&
-                ['applied', 'rejected', 'conflict'].includes(receipt.result.status),
-              'character-admission-reconcile-required',
-            );
-          } else if ('expectedLayoutRevision' in request) {
-            recovery.layouts.push({
-              request,
-              outcome:
-                'result' in receipt
-                  ? layoutResultSchema.parse(receipt.result)
-                  : {
-                      status: 'unknown',
-                      projectId,
-                      operationId: request.operationId,
-                      message: 'Admitted native layout has no settled receipt',
-                    },
-            });
-          } else {
-            recovery.operations.push({
-              request,
-              outcome:
-                'result' in receipt
-                  ? writeResultSchema.parse(receipt.result)
-                  : {
-                      status: 'unknown',
-                      projectId,
-                      operationId: request.operationId,
-                      message: 'Admitted native command has no settled receipt',
-                    },
-            });
-          }
-        }
-        return recovery;
-      });
-    },
+    readRecovery: () => inFlight(async () => runReadRecovery()),
   };
 }
 registerPiDurableHostPorts({

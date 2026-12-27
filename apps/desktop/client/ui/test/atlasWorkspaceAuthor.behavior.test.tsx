@@ -499,6 +499,16 @@ describe('atlas author workspace', () => {
     });
   });
 
+  it('hydrates directly from atlas:open without firing a duplicate atlas:read on initial mount', async () => {
+    const test = bridge(seeded());
+    mount();
+    await selectHall();
+    expect(test.api.open).toHaveBeenCalledTimes(1);
+    expect(test.api.read).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Read latest' }));
+    await waitFor(() => expect(test.api.read).toHaveBeenCalledTimes(1));
+  });
+
   it('refuses a stale native focus revision and keeps the current author draft', async () => {
     const test = bridge(seeded());
     mount();

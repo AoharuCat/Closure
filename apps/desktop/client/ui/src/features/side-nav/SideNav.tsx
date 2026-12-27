@@ -5,6 +5,7 @@ import { Button, FluentIcon, type FluentIconName } from '../../shared/components
 import { useAppStore, type ActivePage } from '../../shared/store/appStore';
 import type { SidebarPanel } from '../../shared/store/types';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { preloadWorkspacePage } from '../../widgets/layout/pagePreloader';
 import { NavControl, NavRailShell } from './NavRailShell';
 import {
   overviewItem,
@@ -142,18 +143,29 @@ export const SideNav = memo(function SideNav({
     />
   );
 
-  const pageItem = (item: PageNavItem, suppressCurrent = false) => (
-    <NavControl
-      key={item.id}
-      label={t(item.i18nKey)}
-      icon={item.icon}
-      labelled={isExpanded}
-      selected={mainVisible && mainView === 'page' && activePage === item.id}
-      page
-      suppressCurrent={suppressCurrent}
-      onClick={() => goPage(item.id)}
-    />
-  );
+  const pageItem = (item: PageNavItem, suppressCurrent = false) => {
+    const warmPage = () => {
+      void preloadWorkspacePage(item.id);
+    };
+    return (
+      <div
+        key={item.id}
+        style={{ display: 'contents' }}
+        onPointerEnter={warmPage}
+        onFocus={warmPage}
+      >
+        <NavControl
+          label={t(item.i18nKey)}
+          icon={item.icon}
+          labelled={isExpanded}
+          selected={mainVisible && mainView === 'page' && activePage === item.id}
+          page
+          suppressCurrent={suppressCurrent}
+          onClick={() => goPage(item.id)}
+        />
+      </div>
+    );
+  };
 
   const isExtendedPageActive =
     mainVisible && mainView === 'page' && EXTENDED_NAV_PAGE_IDS.has(activePage);

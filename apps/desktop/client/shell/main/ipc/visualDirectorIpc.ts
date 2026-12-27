@@ -173,8 +173,12 @@ import {
   resolveAuthoritativeManuscriptExportContext,
   resolveRealPathWithAncestors,
   sanitizePosterExportInputs,
-  scanAuthoritativeUnregisteredDiskVisuals,
 } from '@closure/media-research/imageStudio/visualDiskScanAuthority';
+import {
+  attachVisualSessionCacheHooks,
+  createOncePerSessionVisualMigrationGate,
+  mergeUnregisteredDiskVisualsAsync,
+} from './visualDiskScanAsync';
 import { SHOWCASE_SANDBOX_PROJECT_ID } from '@closure/storage-engine/db/projectRepository';
 import {
   assertNotInternalProjectMetadataPath,
@@ -726,6 +730,9 @@ export function registerVisualDirectorIpc(
   const directorEngines = new Map<string, VisualDirectorEngine>();
   const cachedPlans = new Map<string, VisualProductionPlan>();
   const exploreRounds = new Map<string, ExploreRoundRecord>();
+  const legacyMigrationGate =
+    createOncePerSessionVisualMigrationGate<ReturnType<typeof migrateLegacyProjectVisualAssets>>();
+  disposers.push(attachVisualSessionCacheHooks(legacyMigrationGate, lookupProjectIdByDir));
 
   disposers.push(
     registerProjectLifecycleTeardownHook(async (projectPath, mode) => {
@@ -811,7 +818,7 @@ export function registerVisualDirectorIpc(
 
   // ── 1. Asset Registry & Legacy Migration & PNG Metadata Extraction ──
 
-  handle(VISUAL_STUDIO_IPC_CHANNELS.assetsList, (event, raw) => {
+  handle(VISUAL_STUDIO_IPC_CHANNELS.assetsList, async (event, raw) => {
     const req = asRecord(raw);
     const projectId = String(req.projectId ?? '').trim();
     if (!projectId) throw new Error('visual-studio:assets-list requires projectId');
@@ -831,12 +838,11 @@ export function registerVisualDirectorIpc(
     if (projectId !== SHOWCASE_SANDBOX_PROJECT_ID && req.migrateLegacy === true && rawDir) {
       const safeDir = path.resolve(rawDir);
       assertWritableSafePath(safeDir);
-      migration = migrateLegacyProjectVisualAssets({ projectId, projectPath: safeDir });
+      migration = legacyMigrationGate.runOnce(projectId, safeDir, () =>
+        migrateLegacyProjectVisualAssets({ projectId, projectPath: safeDir }),
+      );
     }
-
-    // 路径 D：主进程单源判定项目成人轨权限，严禁信任渲染端传入的 projectAdultRailEnabled
     const authoritativeAllowAdult = resolveAuthoritativeProjectAllowAdult(event, req, projectId);
-
     const extraMetaMap = readVisualAssetExtraMetaMap(projectId);
     const dbAssets = listVisualAssets(projectId, {
       allowedRail: (req.allowedRail ?? req.requestedRail) as VisualContentRail | undefined,
@@ -848,20 +854,14 @@ export function registerVisualDirectorIpc(
       includeDeleted: req.includeDeleted === true,
       limit: typeof req.limit === 'number' ? req.limit : undefined,
     }).map((asset) => hydrateVisualAssetWithExtra(asset, extraMetaMap.get(asset.assetId)));
-
-    // P0-5: Authoritative main-process disk scan (strictly filters out soft-deleted & adult_only SQLite records)
-    let assets = dbAssets;
-    if (req.includeUnregisteredDisk === true) {
-      const scanDir = resolveVisualProjectDir(event, req);
-      if (scanDir) {
-        const diskOnly = scanAuthoritativeUnregisteredDiskVisuals({
-          projectId,
-          projectPath: scanDir,
-          allowAdult: authoritativeAllowAdult,
-        });
-        if (diskOnly.length > 0) assets = [...dbAssets, ...diskOnly];
-      }
-    }
+    const assets = await mergeUnregisteredDiskVisualsAsync({
+      includeUnregisteredDisk: req.includeUnregisteredDisk === true,
+      scanDir:
+        req.includeUnregisteredDisk === true ? resolveVisualProjectDir(event, req) : undefined,
+      projectId,
+      allowAdult: authoritativeAllowAdult,
+      dbAssets,
+    });
     return { assets, authoritativeAllowAdult, ...(migration ? { migration } : {}) };
   });
 

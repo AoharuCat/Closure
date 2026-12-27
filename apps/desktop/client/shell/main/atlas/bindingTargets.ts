@@ -18,7 +18,7 @@ import type {
   AtlasEntryTarget,
 } from '@closure/shared-contracts/contracts/atlas-workspace';
 import { observeSourceLive } from '../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 const locatorSchema = z
@@ -64,7 +64,7 @@ export async function readAtlasBindingCatalog(
   signal.throwIfAborted();
   await read.assertCurrent();
   chargeNative?.();
-  const raw = readNativeChapterProjectDocumentWithSha(read.projectPath);
+  const raw = readNativeChapterProjectDocumentWithShaReadonly(read.projectPath);
   const cards = assetCardsSchema.parse(raw.doc.asset_cards ?? []);
   const graph = sceneGraphSchema.parse(raw.doc.scene_graph ?? {});
   const items: AtlasBindingChoice[] = [];

@@ -76,6 +76,7 @@ import {
 } from './OutlineUnitTacticalDisclosure';
 import './outlineMirrorPrecheck.css';
 import { getDesktopNamespace } from '../../shared/api/callDesktop';
+import { schedulePostPaintTask } from '../../widgets/layout/pagePreloader';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -136,14 +137,7 @@ export interface OutlineSandboxViewProps {
   t: Translate;
 }
 
-/**
- * Wave 8A V3：大纲页默认直入的「当前卷 · 小故事单元与章纲中观沙盘」。
- *
- * 三层渐进披露：
- * - Tier 0（列表常显）：单行直写章纲（拖拽/序号/点击循环四拍/无边框标题与看点/Enter 新建/就绪点/写正文/结构/战术卡）
- * - Tier 1（泳道头静默信号）：4 拍微格、供能箭头、阻碍↔解法配对、续命钩、刻意破格、六步推演与结构泳道入口
- * - Tier 2（右侧单层 DetailPane）：仅点 `[卷设置]` / `[六步推演 ▸]` / `[战术卡 ▸]` 时按需滑出
- */
+/** 大纲页默认直入的「当前卷 · 小故事单元与章纲中观沙盘」。 */
 export function OutlineSandboxView({
   phases,
   activePhase,
@@ -213,22 +207,30 @@ export function OutlineSandboxView({
   useEffect(() => subscribeEpisodeLocationDrafts(() => setEpLocationDraftTick((n) => n + 1)), []);
 
   useEffect(() => {
-    if (!projectPath) return;
-    if (typeof window === 'undefined' || !getDesktopNamespace('atlas')) return;
-    if (atlasSnapshotProjectPath === projectPath && atlasSnapshot !== null) return;
-    void refreshAtlasSnapshot(projectPath);
-  }, [projectPath, atlasSnapshotProjectPath, atlasSnapshot, refreshAtlasSnapshot]);
-
-  useEffect(() => {
-    if (!projectPath || !hasWorldSimV2Bridge()) return;
-    if (
-      worldSimDashboard !== null &&
-      (!worldSimDashboardProjectPath || worldSimDashboardProjectPath === projectPath)
-    ) {
-      return;
-    }
-    void loadWorldSimDashboard();
-  }, [projectPath, worldSimDashboardProjectPath, worldSimDashboard, loadWorldSimDashboard]);
+    if (!projectPath || typeof window === 'undefined') return;
+    const needAtlas =
+      Boolean(getDesktopNamespace('atlas')) &&
+      !(atlasSnapshotProjectPath === projectPath && atlasSnapshot !== null);
+    const needWorldSim =
+      hasWorldSimV2Bridge() &&
+      !(
+        worldSimDashboard !== null &&
+        (!worldSimDashboardProjectPath || worldSimDashboardProjectPath === projectPath)
+      );
+    if (!needAtlas && !needWorldSim) return;
+    return schedulePostPaintTask(120, () => {
+      if (needAtlas) void refreshAtlasSnapshot(projectPath);
+      if (needWorldSim) void loadWorldSimDashboard();
+    });
+  }, [
+    projectPath,
+    atlasSnapshotProjectPath,
+    atlasSnapshot,
+    refreshAtlasSnapshot,
+    worldSimDashboardProjectPath,
+    worldSimDashboard,
+    loadWorldSimDashboard,
+  ]);
 
   const handleOverrideUnitUndercurrent = async (
     item: OutlineUnitUndercurrentMatch,
@@ -242,20 +244,14 @@ export function OutlineSandboxView({
         itemId: item.itemId,
         action,
       });
-      if (res.ok) {
-        useToastStore
-          .getState()
-          .showToast(
-            action === 'defer'
-              ? t('outlinePage.undercurrent.overrideDeferredToast', { title: item.title })
-              : t('outlinePage.undercurrent.overrideIgnoredToast', { title: item.title }),
-            'info',
-          );
-      } else {
-        useToastStore
-          .getState()
-          .showToast(t('outlinePage.undercurrent.overrideFailedToast'), 'warning');
-      }
+      const msgKey = res.ok
+        ? action === 'defer'
+          ? 'outlinePage.undercurrent.overrideDeferredToast'
+          : 'outlinePage.undercurrent.overrideIgnoredToast'
+        : 'outlinePage.undercurrent.overrideFailedToast';
+      useToastStore
+        .getState()
+        .showToast(t(msgKey, { title: item.title }), res.ok ? 'info' : 'warning');
     } finally {
       setOverridingItemId(null);
     }

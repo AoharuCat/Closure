@@ -26,6 +26,11 @@ import {
   getCachedWritingRulesBookProfile,
   type TrackedTargetSnapshot,
 } from './chapterTrackCache';
+import {
+  storeCachedChapterFrontmatter,
+  tryGetCachedChapterFrontmatter,
+  type ChapterFrontmatterPassMemo,
+} from './chapterFrontmatterCache';
 
 export function asPlainRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -92,6 +97,7 @@ export function readFrontmatterInfo(
   projectDir: string,
   relFile: string,
   onSnapshot?: (snapshot: TrackedTargetSnapshot | null) => void,
+  passMemo?: ChapterFrontmatterPassMemo,
 ): { fm: Record<string, unknown>; rawAdult: boolean } {
   const resolvedBase = path.resolve(projectDir);
   const filePath = path.resolve(resolvedBase, relFile);
@@ -110,9 +116,20 @@ export function readFrontmatterInfo(
     );
     return { fm: {}, rawAdult: false };
   }
+  const realBase = passMemo ? passMemo.realBase : canonicalizeExistingRealpath(resolvedBase);
+  const cached = tryGetCachedChapterFrontmatter(
+    resolvedBase,
+    filePath,
+    realBase,
+    preLinkStat,
+    passMemo,
+  );
+  if (cached) {
+    onSnapshot?.(cached.snapshot);
+    return cached.value as { fm: Record<string, unknown>; rawAdult: boolean };
+  }
   let fd: number | undefined;
   try {
-    const realBase = canonicalizeExistingRealpath(resolvedBase);
     const realTarget = canonicalizeExistingRealpath(filePath);
     if (!isInsideProjectDir(realBase, realTarget)) {
       onSnapshot?.(null);
@@ -121,22 +138,25 @@ export function readFrontmatterInfo(
     // sync-fs-allow: moved-security-guard
     fd = openSync(realTarget, 'r');
     // sync-fs-allow: moved-security-guard
-    const fdBefore = onSnapshot ? fstatSync(fd, { bigint: true }) : undefined;
+    const fdBefore = fstatSync(fd, { bigint: true });
     const buf = Buffer.allocUnsafe(FRONTMATTER_HEAD_BYTES);
     // sync-fs-allow: moved-security-guard
     const n = readSync(fd, buf, 0, FRONTMATTER_HEAD_BYTES, 0);
     // sync-fs-allow: moved-security-guard
-    const fdAfter = onSnapshot ? fstatSync(fd, { bigint: true }) : undefined;
-    if (onSnapshot) {
-      onSnapshot(
-        fdBefore && fdAfter
-          ? captureFileStatFromFd(filePath, preLinkStat, fdBefore, fdAfter)
-          : null,
-      );
+    const fdAfter = fstatSync(fd, { bigint: true });
+    const snapshot = captureFileStatFromFd(filePath, preLinkStat, fdBefore, fdAfter);
+    onSnapshot?.(snapshot);
+    if (n <= 0) {
+      const empty = { fm: {}, rawAdult: false };
+      storeCachedChapterFrontmatter(resolvedBase, filePath, realBase, snapshot, empty, passMemo);
+      return empty;
     }
-    if (n <= 0) return { fm: {}, rawAdult: false };
     const raw = buf.subarray(0, n).toString('utf-8');
-    if (!raw.startsWith('---') && !raw.startsWith('\uFEFF---')) return { fm: {}, rawAdult: false };
+    if (!raw.startsWith('---') && !raw.startsWith('\uFEFF---')) {
+      const plain = { fm: {}, rawAdult: false };
+      storeCachedChapterFrontmatter(resolvedBase, filePath, realBase, snapshot, plain, passMemo);
+      return plain;
+    }
     const rawAdult = hasRestrictedFrontmatterDocument(raw, {
       stripAuthorOnly: false,
       stripAdultOnly: true,
@@ -150,7 +170,9 @@ export function readFrontmatterInfo(
         /* fallback to rawAdult */
       }
     }
-    return { fm, rawAdult };
+    const parsed = { fm, rawAdult };
+    storeCachedChapterFrontmatter(resolvedBase, filePath, realBase, snapshot, parsed, passMemo);
+    return parsed;
   } catch {
     onSnapshot?.(null);
     return { fm: {}, rawAdult: false };

@@ -131,17 +131,15 @@ export function WorldSystemTablesView(props: {
       deleteWorldCustomTable: s.deleteWorldCustomTable,
     })),
   );
-  const { currentProject, resolvedLocale, activePage, assetCards, creativeBrief, focusWorldMap } =
-    useAppStore(
-      useShallow((s) => ({
-        currentProject: s.currentProject,
-        resolvedLocale: s.resolvedLocale,
-        activePage: s.activePage,
-        assetCards: s.creativeFields.asset_cards,
-        creativeBrief: s.creativeFields.creative_brief as { genre_tags?: unknown } | undefined,
-        focusWorldMap: s.focusWorldMap,
-      })),
-    );
+  const { currentProject, resolvedLocale, assetCards, creativeBrief, focusWorldMap } = useAppStore(
+    useShallow((s) => ({
+      currentProject: s.currentProject,
+      resolvedLocale: s.resolvedLocale,
+      assetCards: s.creativeFields.asset_cards,
+      creativeBrief: s.creativeFields.creative_brief as { genre_tags?: unknown } | undefined,
+      focusWorldMap: s.focusWorldMap,
+    })),
+  );
   const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const activeLocale = locale ?? resolvedLocale;
   const sandboxReadonly = isSandboxShowcase ?? isSandboxShowcaseMeta(currentProject);
@@ -469,7 +467,7 @@ export function WorldSystemTablesView(props: {
     focusWorldMap(currentProject.path, metricFocus, {
       ...(asOfT !== null ? { asOfStoryTime: asOfT } : {}),
       returnOrigin: {
-        page: activePage,
+        page: useAppStore.getState().activePage,
         label: t('worldState.title'),
         contextId: activeDef.tableId,
       },
@@ -478,6 +476,7 @@ export function WorldSystemTablesView(props: {
 
   const handleLocateGroupOnMap = (group: LocationGroupBucket) => {
     if (!currentProject?.path) return;
+    const returnPage = useAppStore.getState().activePage;
     if (group.binding?.locationId) {
       focusWorldMap(
         currentProject.path,
@@ -488,7 +487,7 @@ export function WorldSystemTablesView(props: {
         },
         {
           ...(asOfT !== null ? { asOfStoryTime: asOfT } : {}),
-          returnOrigin: { page: activePage, label: t('worldState.title') },
+          returnOrigin: { page: returnPage, label: t('worldState.title') },
         },
       );
       return;
@@ -503,7 +502,7 @@ export function WorldSystemTablesView(props: {
         },
         {
           ...(asOfT !== null ? { asOfStoryTime: asOfT } : {}),
-          returnOrigin: { page: activePage, label: t('worldState.title') },
+          returnOrigin: { page: returnPage, label: t('worldState.title') },
         },
       );
       return;
@@ -514,7 +513,7 @@ export function WorldSystemTablesView(props: {
         { kind: 'location-card', assetCardId: group.cardId },
         {
           ...(asOfT !== null ? { asOfStoryTime: asOfT } : {}),
-          returnOrigin: { page: activePage, label: t('worldState.title') },
+          returnOrigin: { page: returnPage, label: t('worldState.title') },
         },
       );
     }

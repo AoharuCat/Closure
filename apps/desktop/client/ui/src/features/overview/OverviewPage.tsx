@@ -97,6 +97,7 @@ import {
   getDesktopNamespace,
   hasDesktopMethod,
 } from '../../shared/api/callDesktop';
+import { schedulePostPaintTask } from '../../widgets/layout/pagePreloader';
 
 type OutlineV2 = z.infer<typeof outlineV2Schema>;
 type WorldSetting = z.infer<typeof worldSettingSchema>;
@@ -347,8 +348,6 @@ export function OverviewPage() {
     };
   }, [saveProject]);
 
-  // Load recent version nodes for the activity feed. Best-effort: a project
-  // with no repo simply shows an empty activity stream.
   const projectPath = project?.path;
   useEffect(() => {
     if (!projectPath) {
@@ -356,20 +355,19 @@ export function OverviewPage() {
       return;
     }
     let cancelled = false;
-    void (async () => {
-      try {
-        if (await gitIsRepo(projectPath)) {
-          const log = await gitLog(projectPath, 4);
+    const cancel = schedulePostPaintTask(120, () => {
+      void (async () => {
+        try {
+          const log = (await gitIsRepo(projectPath)) ? await gitLog(projectPath, 4) : [];
           if (!cancelled) setVersions(log);
-        } else if (!cancelled) {
-          setVersions([]);
+        } catch {
+          if (!cancelled) setVersions([]);
         }
-      } catch {
-        if (!cancelled) setVersions([]);
-      }
-    })();
+      })();
+    });
     return () => {
       cancelled = true;
+      cancel();
     };
   }, [projectPath]);
 
@@ -728,15 +726,11 @@ export function OverviewPage() {
   })();
 
   useEffect(() => {
-    if (!projectPath || isSandboxShowcase) return;
-    if (typeof window === 'undefined' || !getDesktopNamespace('atlas')) return;
-    const st = useAppStore.getState();
-    if (
-      useAtlasEcosystemStore.getState().atlasSnapshotProjectPath === projectPath &&
-      useAtlasEcosystemStore.getState().atlasSnapshot !== null
-    )
-      return;
-    void refreshAtlasSnapshot(projectPath);
+    if (!projectPath || isSandboxShowcase || typeof window === 'undefined') return;
+    if (!getDesktopNamespace('atlas')) return;
+    const { atlasSnapshotProjectPath, atlasSnapshot: snap } = useAtlasEcosystemStore.getState();
+    if (atlasSnapshotProjectPath === projectPath && snap !== null) return;
+    return schedulePostPaintTask(120, () => void refreshAtlasSnapshot(projectPath));
   }, [projectPath, isSandboxShowcase, refreshAtlasSnapshot]);
   const totalEstimatedChapters = phases.reduce(
     (sum, p) => sum + Math.max(0, p.estimated_chapters ?? 0),

@@ -22,7 +22,7 @@ import './world-sandbox-tabs.css';
 
 const TAB_ORDER: readonly WorldPanelTab[] = ['undercurrent', 'epistemic', 'tables', 'state'];
 
-export function WorldSandboxPage() {
+export function WorldSandboxPage({ isActive = true }: { isActive?: boolean } = {}) {
   const idBase = useId();
   const {
     currentProject,
@@ -31,11 +31,6 @@ export function WorldSandboxPage() {
     novelChapters,
     atlasHostTarget,
     clearAtlasHostTarget,
-    activePage,
-    agentExpanded,
-    agentPanelOpen,
-    mainView,
-    hasOpenFiles,
     setActivePage,
     openCharacterGraph,
     focusWorldMap,
@@ -47,20 +42,12 @@ export function WorldSandboxPage() {
       novelChapters: s.novelChapters,
       atlasHostTarget: s.atlasHostTarget,
       clearAtlasHostTarget: s.clearAtlasHostTarget,
-      activePage: s.activePage,
-      agentExpanded: s.agentExpanded,
-      agentPanelOpen: s.agentPanelOpen,
-      mainView: s.mainView,
-      hasOpenFiles: s.openFiles.length > 0,
       setActivePage: s.setActivePage,
       openCharacterGraph: s.openCharacterGraph,
       focusWorldMap: s.focusWorldMap,
     })),
   );
-  const isVisible =
-    activePage === 'world_sandbox' &&
-    !(agentExpanded && agentPanelOpen) &&
-    !(mainView === 'files' && hasOpenFiles);
+  const isVisible = isActive;
   const { t } = useI18n(resolvedLocale);
   const tTranslate: Translate = useCallback((key, vars) => t(key, vars), [t]);
   const tOr = useCallback(

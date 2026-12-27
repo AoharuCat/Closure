@@ -358,7 +358,16 @@ it('actual Host installation and explicit Main refresh keep final guards readonl
     ...before,
     lease_expires_at_ms: tick + DEFAULT_SINGLE_INSTANCE_LEASE_MS,
   });
+  const beforeReadRows = withNativeReadonlySnapshot(f.root, (tx) => ({
+    conversations: tx.allSync('SELECT id FROM conversations').length,
+    entries: tx.allSync('SELECT id FROM entries').length,
+  }));
   const captured = await atlas.openAuthoredRead();
+  const afterReadRows = withNativeReadonlySnapshot(f.root, (tx) => ({
+    conversations: tx.allSync('SELECT id FROM conversations').length,
+    entries: tx.allSync('SELECT id FROM entries').length,
+  }));
+  expect(afterReadRows).toEqual(beforeReadRows);
   const built = buildNativeReadContext({
     selection: { version: 1, hBoundary: 'whole-book-author-plan', pov: 'author' },
     projectPath: captured.projectPath,

@@ -253,4 +253,70 @@ describe('chapterTrackCache & resolveProjectEffectiveRatingTrack', () => {
       // Symlink creation may require elevated privilege on some Windows hosts.
     }
   });
+
+  it('decouples per-chapter frontmatter cache from canon/outline.yaml edits (0 chapter re-reads on outline edit)', () => {
+    const { root, chaptersDir, settingsDir, projectYaml } = makeTempProject();
+    const canonDir = path.join(root, 'canon');
+    mkdirSync(canonDir, { recursive: true });
+    const chapterFiles: string[] = [];
+    const outlineChapters: string[] = ['novel:', '  chapters:'];
+    for (let i = 1; i <= 12; i += 1) {
+      const id = `ch-${String(i).padStart(2, '0')}`;
+      const f = path.join(chaptersDir, `${id}.md`);
+      writeFileSync(f, `---\ntitle: Chapter ${i}\n---\nBody ${i}\n`, 'utf8');
+      chapterFiles.push(f);
+      outlineChapters.push(
+        `    - id: ${id}`,
+        `      sort_order: ${i - 1}`,
+        '      sections:',
+        `        - content_file: chapters/${id}.md`,
+      );
+    }
+    const outlineShard = path.join(canonDir, 'outline.yaml');
+    writeFileSync(outlineShard, outlineChapters.join('\n'), 'utf8');
+    ageTree(
+      root,
+      [
+        projectYaml,
+        outlineShard,
+        path.join(settingsDir, 'writing-rules.json'),
+        path.join(chaptersDir, 'ch-1.md'),
+        path.join(chaptersDir, 'ch-2.md'),
+        ...chapterFiles,
+      ],
+      [chaptersDir, settingsDir, canonDir],
+    );
+    resetChapterTrackCacheStats();
+
+    // 1. Cold build populates both chapterMap and per-chapter frontmatter cache.
+    const cold = buildProjectChapterTrackMap(root);
+    expect(cold.size).toBeGreaterThanOrEqual(12);
+    const afterCold = getChapterTrackCacheStats();
+    expect(afterCold.chapterMap.misses).toBe(1);
+    expect(afterCold.frontmatter.misses).toBeGreaterThanOrEqual(12);
+    expect(afterCold.frontmatter.hits).toBe(0);
+
+    // 2. Editing canon/outline.yaml invalidates chapterMap, yet ALL unchanged chapters hit frontmatter cache (0 misses!).
+    writeFileSync(outlineShard, `${outlineChapters.join('\n')}\n# outline edit\n`, 'utf8');
+    ageTree(root, [outlineShard], [], 3);
+    const afterOutline = buildProjectChapterTrackMap(root);
+    expect(afterOutline.get('ch-01')?.ratingScope).toBe('general');
+    const statsAfterOutline = getChapterTrackCacheStats();
+    expect(statsAfterOutline.chapterMap.misses).toBe(2);
+    expect(statsAfterOutline.frontmatter.misses).toBe(afterCold.frontmatter.misses);
+    expect(statsAfterOutline.frontmatter.hits).toBeGreaterThanOrEqual(12);
+
+    // 3. Editing one chapter file invalidates ONLY that single chapter frontmatter entry.
+    const edited = path.join(chaptersDir, 'ch-05.md');
+    writeFileSync(edited, '---\nrating_scope: adult_only\n---\nEdited\n', 'utf8');
+    ageTree(root, [edited], [], 2);
+    const afterSingleEdit = buildProjectChapterTrackMap(root);
+    expect(afterSingleEdit.get('ch-05')?.ratingScope).toBe('adult_only');
+    expect(afterSingleEdit.get('ch-06')?.ratingScope).toBe('general');
+    const statsAfterSingleEdit = getChapterTrackCacheStats();
+    expect(statsAfterSingleEdit.frontmatter.misses).toBe(afterCold.frontmatter.misses + 1);
+    expect(statsAfterSingleEdit.frontmatter.hits).toBeGreaterThanOrEqual(
+      statsAfterOutline.frontmatter.hits + 11,
+    );
+  });
 });

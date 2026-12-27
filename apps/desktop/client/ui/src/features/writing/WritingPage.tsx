@@ -60,16 +60,9 @@ import {
   type ChapterChainDot,
   type ChapterDerivationView,
 } from './WritingChapterSidebar';
-// 09-13 子3 W4（design §5.2 / D-g 切分）：chapter_candidate（链产物终稿 envelope）落盘审阅
-// 挂写作页——对话栏不渲染全尺寸卡（轻量提示跳转此处）。组件 home 不迁（全 app 通用
-// field_patch 审阅面），props sessionId 按链会话键控。W6 迁位：挂载点进 ChainOutcome 槽
-//（终态产物区顶部；链在跑窗口由 ChainOutcome --pending 槽承接，行为不变）。
-// 09-13 子3 W3（design §1.2/§3）：运行摘要条 + 运行时间线（观察链数据面只读消费）。
 import { ChainRunMetaBar, ChainTimelineFeed } from './ChainTimeline';
 import { modelChipView, resolveObservedChainSession } from './chainTimelineView';
 import { mapChainStatusToIndicator } from './reviewPhase';
-// 09-13 子3 W5（design §1.3/§4）：审阅相位（相位状态机 effect + ReviewPhaseView 容器）。
-// 09-13 子3 W6（design §1.2/§6）：多会话条（chip 切观察）+ 终态产物区（三态卡钉时间线底部）。
 import { ChainSessionBar, PostWriteModeOverrideStrip } from './ChainSessionBar';
 import { ChainOutcome } from './ChainOutcome';
 import { SourceUpdatesWorkspace } from '../source-updates/SourceUpdatesWorkspace';
@@ -748,6 +741,7 @@ export function WritingPage() {
     activeChapter: (openChapter as ExtendedNovelChapterMeta | undefined) ?? null,
     manuscriptPath,
     enabled: Boolean(currentProject) && !inspection && !savedReturn,
+    heavyIpcEnabled: activeRightDrawer === 'reference',
   });
 
   const chapterPositionMap = useMemo(
