@@ -45,7 +45,11 @@ import {
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
 import { narrativeReadUsage } from '../graphRag/narrativeReadUsage';
-import { isColdStartZeroChapterProject } from './toolHandlers/authorReferenceRead';
+import {
+  handleColdStartStaticAtlasRead,
+  isColdStartStaticPrepReadTool,
+  isColdStartZeroChapterProject,
+} from './toolHandlers/coldStartStaticRead';
 import { resolveSessionTrackScope } from './dualTrackShellHelpers';
 import { applyWorkbenchDescription, usesWorkbenchDescription } from './workbenchApply';
 import {
@@ -1212,7 +1216,6 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       },
     };
   };
-  const isColdStartStaticAssetCatalogTool = toolId === 'catalog_entries' || toolId === 'get_entry';
   let coldStartStaticBypass = false;
   if (narrativeRead) {
     try {
@@ -1221,29 +1224,15 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       abort.throwIfAborted();
       const refusal = readGuidanceRefusal(error);
       if (
-        isColdStartStaticAssetCatalogTool &&
+        isColdStartStaticPrepReadTool(toolId) &&
         !isReadContextSourceChangedError(error) &&
         refusal.metadata?.coldStartNoChapters === true
-      ) {
+      )
         coldStartStaticBypass = true;
-      } else {
-        return refusal;
-      }
+      else return refusal;
     }
   }
-  // ── Raw narrative operand tools (raw-read scope macro 2026-10-23, required behaviors 1–3) ──
-  // read_file / search touch raw bytes by path; chapter_read reads whole chapters by id;
-  // list_files lists names (r4 P7: silent eligible-only listing — the leak is the name itself).
-  // They are NOT blanket narrativeRead: eligibility is per-operand in the handlers
-  // (fileHandlers classify + sceneGraphHandlers default projection), with chapter_read gated
-  // here because its operand IS the chapter itself — so acquisition here is best-effort and
-  // a scope-less call still reaches the handler's own per-operand refusal. r6: no operand
-  // domain is scope-free (settings/** reclassified as narrative material by root ruling —
-  // settingMdPaths indexes project long-form setting prose); best-effort acquisition only
-  // means "don't fail the call at the wrapper", never "eligibility without a live check".
-  // list_files joins the same best-effort acquisition (a derivable scope makes the listing
-  // eligible-set bigger, not smaller) and never refuses at the wrapper — it is a silent
-  // filter tool.
+  // Raw narrative operand tools: per-operand eligibility in handlers, best-effort scope acquisition here.
   const rawRead =
     toolId === 'read_file' ||
     toolId === 'search' ||
@@ -1591,9 +1580,11 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     };
     const rawResult = verifiedShadowContext
       ? await handler(context)
-      : usesWorkbenchDescription(toolId)
-        ? await applyWorkbenchDescription(toolId, context, handler)
-        : await handler(context);
+      : coldStartStaticBypass && toolId === 'atlas_read'
+        ? await handleColdStartStaticAtlasRead(context)
+        : usesWorkbenchDescription(toolId)
+          ? await applyWorkbenchDescription(toolId, context, handler)
+          : await handler(context);
     const result =
       verifiedShadowContext && mutating
         ? await applyShadowPatchResponse(verifiedShadowContext, toolId, rawResult)

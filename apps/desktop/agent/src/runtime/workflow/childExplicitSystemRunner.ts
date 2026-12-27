@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { addMessage } from '../../agent/session';
+import { addMessage, getSession, getSessionCapabilityMode } from '../../agent/session';
 import {
   M2_CORE_READONLY_TOOL_IDS,
   M2_SPECIALIST_LOOP_ROLES,
@@ -16,7 +16,6 @@ import type {
   PiNativeChildInput,
   PiNativeToolSpec,
 } from '@closure/shared-contracts';
-import { stripProtocolPlaceholderTags } from '@closure/shared-contracts';
 import { researchToolPolicy } from '@closure/shared-contracts/server';
 import { filterToolsForPolicy } from '../toolPolicy';
 import {
@@ -49,6 +48,7 @@ import {
 } from './eventsAndGuards';
 import { buildRuntimeSystemPrompt } from './systemPrompt';
 import { buildSpecialistRoleToolGuide } from './roleToolGuides';
+import { isShowcaseSandboxProjectPath } from './sessionAutoTitleHelper';
 import {
   DEFAULT_READONLY_SUBAGENT_MAX_ROUNDS,
   buildReadonlyEvidenceFallback,
@@ -141,12 +141,37 @@ export function createRunChildAgentWithExplicitSystem(
             effectiveAllowedToolIds.includes(t.id),
           )
         : [...(solverScope?.tools ?? registry.all())];
-    const effectiveChildMode =
-      argsHasAtlasSync(options) || isChainConsultationChild
+    const isSandbox = isShowcaseSandboxProjectPath(childSession.projectPath);
+    const isLockedRo =
+      childSession.permissionMode === 'readonly' ||
+      childSession.capabilityMode === 'readonly' ||
+      getSessionCapabilityMode(childSession.id) === 'readonly';
+    const fixedMode =
+      options.atlasSyncReview || isChainConsultationChild || isLockedRo
         ? 'readonly'
         : options.discussionClaim || options.operation?.source === 'chapter-chain'
           ? 'discussion'
-          : (childSession.permissionMode ?? 'discussion');
+          : undefined;
+    let effectiveChildMode = fixedMode ?? childSession.permissionMode ?? 'discussion';
+    const policySid =
+      origin?.sessionId ?? options.operation?.ref.sessionId ?? childSession.parentId;
+    if (!fixedMode && !isSandbox && policySid && nativeDialogue?.readNativeWorkbenchPolicy) {
+      try {
+        const p = await nativeDialogue.readNativeWorkbenchPolicy({
+          projectPath: childSession.projectPath,
+          sessionId: policySid,
+        });
+        if (p === 'execution' || p === 'discussion') {
+          effectiveChildMode = childSession.permissionMode = p;
+          const cached = getSession(childSession.id);
+          if (cached) cached.permissionMode = p;
+        }
+      } catch {
+        // Keep in-memory fallback; nativeToolExecutionBridge remains fail-closed.
+      }
+    }
+    if (!fixedMode && isSandbox && effectiveChildMode === 'execution')
+      effectiveChildMode = 'discussion';
     const policyVisibleTools = filterToolsForPolicy({
       tools: candidateTools,
       sessionMode: effectiveChildMode,
@@ -468,8 +493,4 @@ export function createRunChildAgentWithExplicitSystem(
       ...(overrideRef ? { resolvedModelRef: overrideRef } : {}),
     };
   };
-}
-
-function argsHasAtlasSync(options: { atlasSyncReview?: unknown }) {
-  return Boolean(options.atlasSyncReview);
 }

@@ -8,29 +8,30 @@
  */
 
 import os from 'node:os';
-import type {
-  ClientIdentitySetting,
-  CliTurnCompletion,
-  CliTurnInput,
-  EffectiveRatingTrack,
-  EnhancedPolicyTrack,
-  GenerateTextPayload,
-  GoalVerdict,
-  ModelFallbackSwitchEvent,
-  ModelRef,
-  NativeDialoguePorts,
-  PiNativeOperationCapture,
-  PiNativeOperationRoleConfig,
-  PiNativePreparationWitness,
-  ReadOrdinalDomainOptions,
-  ReadOrdinalDomainRef,
-  ResolvedModel,
-  TavernActivationPolicy,
-  TavernEscalationFallback,
-  TavernRoleArchetype,
-  TavernSceneKey,
-  TextGenerationRequest,
-  TextGenerationResponse,
+import {
+  PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS,
+  type ClientIdentitySetting,
+  type CliTurnCompletion,
+  type CliTurnInput,
+  type EffectiveRatingTrack,
+  type EnhancedPolicyTrack,
+  type GenerateTextPayload,
+  type GoalVerdict,
+  type ModelFallbackSwitchEvent,
+  type ModelRef,
+  type NativeDialoguePorts,
+  type PiNativeOperationCapture,
+  type PiNativeOperationRoleConfig,
+  type PiNativePreparationWitness,
+  type ReadOrdinalDomainOptions,
+  type ReadOrdinalDomainRef,
+  type ResolvedModel,
+  type TavernActivationPolicy,
+  type TavernEscalationFallback,
+  type TavernRoleArchetype,
+  type TavernSceneKey,
+  type TextGenerationRequest,
+  type TextGenerationResponse,
 } from '@closure/shared-contracts';
 import type { BridgeSessionOpenInput, GenerationDelta } from '@closure/model-protocols';
 import { getHostPlatformAdapter } from '../platform/adapter';
@@ -40,33 +41,9 @@ import { resolveHostPathsPort } from './hostPathsPort';
 /** Key separator shared with L4 `research/documentParseNativeStore.ts` (`'\n'`). */
 export const DOCUMENT_PARSE_KEY_SEPARATOR = '\n';
 
-/** Tool IDs whose native mutations emit chapter source receipts (mirrors `nativeChapterSourceReceipt.ts`). */
-export const NATIVE_CHAPTER_SOURCE_TOOL_IDS: readonly string[] = [
-  'chapter_write',
-  'chapter_update',
-  'chapter_create',
-  'chapter_delete',
-  'chapter_reorder',
-  'emotion_curve_update',
-  'accept_chapter_candidate',
-  'rewrite_passage',
-  'outline_update',
-  'scene_graph_update',
-  'genre_contract_update',
-  'asset_cards_update',
-  'creative_brief_update',
-  'creative_preferences_update',
-  'growth_curve_update',
-  'pacing_curve_update',
-  'episode_outlines_update',
-  'overview_update',
-  'story_decisions_update',
-  'setting_md_update',
-  'relationship_graph_update',
-  'relationship_graph_apply',
-  'relationship_graph_undo',
-  'relationship_graph_layout',
-];
+/** Single-source tool IDs whose native mutations emit chapter source receipts. */
+export const NATIVE_CHAPTER_SOURCE_TOOL_IDS: readonly string[] =
+  PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS;
 
 /** Read-only chapter source tools (mirrors `nativeChapterSourceReceipt.ts`). */
 export const NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS: readonly string[] = [

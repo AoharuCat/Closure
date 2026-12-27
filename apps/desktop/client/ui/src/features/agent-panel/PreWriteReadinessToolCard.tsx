@@ -140,7 +140,7 @@ export function PreWriteReadinessToolCard({ metadata }: { metadata: unknown }) {
   const handleConfirmSkip = async () => {
     if (skipBlocked) return;
     const confirmed = await requestConfirm({
-      title: t('agent.prewriteGate.skipConfirmTitle'),
+      title: t('agent.prewriteGate.skipConfirmTitle', { chapter: gate.chapterNumber }),
       message: t('agent.prewriteGate.skipConfirmBody', {
         chapter: gate.chapterNumber,
         count: gate.missingChecks.length,

@@ -158,6 +158,10 @@ import {
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { slugifySettingDoc } from '@closure/shell-core/core/settingSlug';
 import { effectApplied } from './effectEvidence';
+import {
+  buildDeepInquiryApplyToolResponse,
+  captureNativeProjectDocumentWrite,
+} from './nativeProjectDocumentReceipt';
 import type { ToolHandler } from './types';
 
 let beforeProjectSaveFaultHookForTest: (() => void) | null = null;
@@ -858,6 +862,8 @@ export async function executeDeepInquiryDirectApply(input: {
   params: Record<string, unknown>;
   actor?: 'agent_tool' | 'author_ui';
   readContext?: unknown;
+  onNativeWriteStarted?: () => void;
+  onNativeMutation?: (mutation: unknown) => void;
 }): Promise<DeepInquiryApplyResult> {
   assertNotInChapterChain();
   assertNotShowcaseSandboxWrite({ projectDir: input.projectDir });
@@ -2124,7 +2130,13 @@ export async function executeDeepInquiryDirectApply(input: {
       let landingReportPriorBytes: Buffer | null = null;
       let sqliteUpdated = false;
 
+      const nativeWrite = await captureNativeProjectDocumentWrite(
+        projectRoot,
+        [...pendingSettingWrites.values()].map((i) => i.relPath),
+      );
       try {
+        nativeWrite?.markEffectStarted();
+        if (nativeWrite?.started) input.onNativeWriteStarted?.();
         for (const item of pendingSettingWrites.values()) {
           await ensureDirAsync(path.dirname(item.absPath));
           registerSelfWrite(item.absPath);
@@ -2152,6 +2164,7 @@ export async function executeDeepInquiryDirectApply(input: {
         store.updateRun(runId, { landingExecutionReport: executionReport });
         sqliteUpdated = true;
         projectLandingExecutionReportArtifacts(summary, executionReport);
+        if (nativeWrite) input.onNativeMutation?.(await nativeWrite.recordMutation());
       } catch (commitErr) {
         // Restore project.yaml exact original bytes
         try {
@@ -2273,44 +2286,23 @@ export const deepInquiryApplyHandler: ToolHandler = async ({
   sessionId,
   readContext,
 }) => {
+  let writerStarted = false;
+  let nativeChapterSourceMutation: unknown;
   const result = await executeDeepInquiryDirectApply({
     projectDir,
     params,
     actor: 'agent_tool',
     ...(readContext !== undefined ? { readContext } : {}),
-  });
-  if (!result.ok || !result.report) {
-    return {
-      title: `deep_inquiry_apply: ${result.runId} (failed)`,
-      output: `原子批落盘失败（已保证未留半写入脏状态）：${result.error ?? 'unknown error'}`,
-      metadata: { ok: false, runId: result.runId, error: result.error },
-    };
-  }
-  rebindRunOwnerIfCrossSession(projectDir, result.report.runId, sessionId);
-  const r = result.report;
-  return {
-    title: `deep_inquiry_apply: ${r.runId} (${r.appliedDomains.length} domains)`,
-    output: [
-      `已完成 DeepInquiry v2 高权限单一原子批落盘（runId=${r.runId}）：`,
-      `- 快照 ID：${r.snapshotId}`,
-      `- 设定档案留档：${r.reportFilePath}`,
-      `- 创作决议 ID：${r.storyDecisionId ?? '(none)'}`,
-      `- 已落盘域（${r.appliedDomains.length}）：${r.appliedDomains.map((d) => d.domain).join('、')}`,
-      ...(r.skippedLockedItems.length > 0
-        ? [
-            `- 已跳过锁定项（${r.skippedLockedItems.length}）：${r.skippedLockedItems.map((s) => `${s.domain}:${s.itemId}`).join('、')}`,
-          ]
-        : []),
-      '',
-      r.diffSummaryMarkdown,
-    ].join('\n'),
-    metadata: {
-      ok: true,
-      runId: r.runId,
-      report: r,
+    onNativeWriteStarted: () => {
+      writerStarted = true;
     },
-    ...effectApplied('deep_inquiry_apply'),
-  };
+    onNativeMutation: (m) => {
+      nativeChapterSourceMutation = m;
+    },
+  });
+  if (result.ok && result.report)
+    rebindRunOwnerIfCrossSession(projectDir, result.report.runId, sessionId);
+  return buildDeepInquiryApplyToolResponse(result, writerStarted, nativeChapterSourceMutation);
 };
 
 // ── Wave 18B: Leader 4 Real-Time Bidirectional Command Tool Handlers ──

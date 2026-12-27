@@ -326,9 +326,14 @@ export async function collectAgentPreWriteValveInput(params: {
   let atlasWorkspace: PreWriteValveInput['atlasWorkspace'];
   if (atlasFilePresent) {
     try {
-      const metaId = (doc.meta as { id?: string } | undefined)?.id ?? 'project';
-      const parsedAtlas = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), metaId);
-      if (parsedAtlas.status === 'ok') atlasWorkspace = parsedAtlas.workspace;
+      const m = doc.meta as { project_id?: unknown; id?: unknown } | undefined;
+      const regId = typeof m?.project_id === 'string' ? m.project_id.trim() : '';
+      const metaId = typeof m?.id === 'string' ? m.id.trim() : '';
+      const rawAtlas = readFileSync(atlasPath, 'utf-8');
+      let parsed = readAtlasDocument(rawAtlas, regId || metaId || 'project');
+      if (parsed.status === 'project-mismatch' && regId && metaId && metaId !== regId)
+        parsed = readAtlasDocument(rawAtlas, metaId);
+      if (parsed.status === 'ok') atlasWorkspace = parsed.workspace;
     } catch {
       // leave undefined so valve detects corrupt/unreadable atlas
     }
@@ -337,6 +342,13 @@ export async function collectAgentPreWriteValveInput(params: {
     atlasFilePresent ||
     (worldSetting as Record<string, unknown> | undefined)?.atlas_enabled === true;
 
+  const toolCtx: ToolContext = {
+    sessionId: ctx.sessionId,
+    projectPath,
+    abort: ctx.abort,
+    ...(ctx.readContext ? { readContext: ctx.readContext } : {}),
+    ...(ctx.nativeTurnReference ? { nativeTurnReference: ctx.nativeTurnReference } : {}),
+  };
   let customSystemTables: PreWriteCustomTableStatus[] | undefined;
   const worldTablesTool = registry.get('query_world_tables');
   if (worldTablesTool) {
@@ -345,13 +357,7 @@ export async function collectAgentPreWriteValveInput(params: {
         tool: worldTablesTool,
         toolId: 'query_world_tables',
         params: { renderMode: 'compact', includeRadar: false },
-        ctx: {
-          sessionId: ctx.sessionId,
-          projectPath,
-          abort: ctx.abort,
-          ...(ctx.readContext ? { readContext: ctx.readContext } : {}),
-          ...(ctx.nativeTurnReference ? { nativeTurnReference: ctx.nativeTurnReference } : {}),
-        },
+        ctx: toolCtx,
       });
       if (tblRes.metadata?.ok === true && Array.isArray(tblRes.metadata.tables)) {
         customSystemTables = (tblRes.metadata.tables as Array<Record<string, unknown>>)
@@ -389,13 +395,7 @@ export async function collectAgentPreWriteValveInput(params: {
         tool: summaryTool,
         toolId: 'query_chapter_summary',
         params: { episodeIds: queryEpisodeIds },
-        ctx: {
-          sessionId: ctx.sessionId,
-          projectPath,
-          abort: ctx.abort,
-          ...(ctx.readContext ? { readContext: ctx.readContext } : {}),
-          ...(ctx.nativeTurnReference ? { nativeTurnReference: ctx.nativeTurnReference } : {}),
-        },
+        ctx: toolCtx,
       });
       if (sumRes.metadata?.ok === true && Array.isArray(sumRes.metadata.summaries)) {
         summaryCheckState = 'succeeded';

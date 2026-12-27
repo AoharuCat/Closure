@@ -8,6 +8,7 @@ const RAW_TECHNICAL_ERROR_RE =
 const KNOWN_REASON_TOKEN_RE = /^[a-z0-9][a-z0-9:_-]{1,120}$/i;
 
 export const SHOWCASE_SANDBOX_READONLY_CODE = 'showcase-sandbox-readonly';
+export const AUTHOR_PLAN_EPISODE_UNAVAILABLE_CODE = 'author-plan-episode-unavailable';
 
 function extractErrorMessage(error: unknown): string {
   if (typeof error === 'string') return error;
@@ -17,6 +18,15 @@ function extractErrorMessage(error: unknown): string {
     if (typeof msg === 'string') return msg;
   }
   return error == null ? '' : String(error);
+}
+
+/** True when authored graph bootstrap is blocked only by missing outline episodes. */
+export function isAuthorPlanEpisodeUnavailableError(error: unknown): boolean {
+  const raw = extractErrorMessage(error).trim();
+  if (!raw) return false;
+  const stripped = raw.replace(ELECTRON_IPC_PREFIX_RE, '').trim();
+  const firstLine = (stripped.split(/\r?\n/, 1)[0] ?? '').trim();
+  return firstLine === AUTHOR_PLAN_EPISODE_UNAVAILABLE_CODE;
 }
 
 /**
@@ -34,7 +44,7 @@ export function sanitizeCharacterGraphError(error: unknown, t: GraphTranslator):
   if (stripped.toLowerCase().includes(SHOWCASE_SANDBOX_READONLY_CODE)) {
     return t('sandboxReadonlyReason');
   }
-  if (firstLine === 'author-plan-episode-unavailable') {
+  if (firstLine === AUTHOR_PLAN_EPISODE_UNAVAILABLE_CODE) {
     return t('needOutlineEpisode');
   }
   if (firstLine === 'historical-native-owner-unavailable') {

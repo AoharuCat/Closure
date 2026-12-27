@@ -15,6 +15,10 @@ import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import type { ToolHandler } from './types';
 import { effectApplied, effectNoOp } from './effectEvidence';
 import {
+  buildNativeProjectWriteResponse,
+  runWithNativeProjectDocumentReceipt,
+} from './nativeProjectDocumentReceipt';
+import {
   creativeFieldKeys,
   clearStaleFields,
   creativeFieldKeySchema,
@@ -982,33 +986,29 @@ export const listStaleFieldsHandler: ToolHandler = async ({ projectDir }) => {
   return { title: 'list_stale_fields', output, metadata: { ok: true, staleFields } };
 };
 
-const dismissFail = (output: string, reason: string) => ({
-  title: 'dismiss_stale_fields',
-  output,
-  metadata: {
+const dismissFail = (output: string, reason: string) =>
+  buildNativeProjectWriteResponse({
+    toolId: 'dismiss_stale_fields',
+    output,
     ok: false,
-    reason,
-    dismissed: [] as CreativeFieldKey[],
-    skipped: [] as CreativeFieldKey[],
-  },
-  ...effectNoOp('dismiss_stale_fields', reason),
-});
+    applied: false,
+    noOpReason: reason,
+    metadata: { reason, dismissed: [] as CreativeFieldKey[], skipped: [] as CreativeFieldKey[] },
+  });
 
 export const dismissStaleFieldsHandler: ToolHandler = async ({ params, projectDir }) => {
   const rawFields = (params as { fields?: unknown }).fields;
-  if (!Array.isArray(rawFields) || rawFields.length === 0) {
+  if (!Array.isArray(rawFields) || rawFields.length === 0)
     return dismissFail('入参 fields 须为非空 CreativeFieldKey[] 数组。', 'invalid_fields_param');
-  }
   const parsedFields: CreativeFieldKey[] = [];
   for (const f of rawFields) {
     const parse = creativeFieldKeySchema.safeParse(f);
     if (parse.success) parsedFields.push(parse.data);
   }
-  if (parsedFields.length === 0) {
+  if (parsedFields.length === 0)
     return dismissFail('入参 fields 无合法 CreativeFieldKey（全部畸形）。', 'invalid_fields_param');
-  }
 
-  const executeLocked = () => {
+  const executeLocked = async () => {
     let doc: ReturnType<typeof loadProject>;
     try {
       doc = loadProject(projectDir);
@@ -1018,12 +1018,11 @@ export const dismissStaleFieldsHandler: ToolHandler = async ({ params, projectDi
         saved: false,
       };
     }
-    if (!doc) {
+    if (!doc)
       return {
         result: dismissFail('项目尚未初始化或项目设定文件损坏，dismiss 失败。', 'project_missing'),
         saved: false,
       };
-    }
     const meta = doc.field_metadata ?? {};
     const lockedSkipped: CreativeFieldKey[] = [];
     const dismissible = parsedFields.filter((f) => {
@@ -1039,7 +1038,7 @@ export const dismissStaleFieldsHandler: ToolHandler = async ({ params, projectDi
     const remainingStale = clearStaleFields(currentStale, dismissible);
 
     if (dismissedActual.length === 0) {
-      const outputLines: string[] = [
+      const outputLines = [
         lockedSkipped.length > 0
           ? `入参字段全被作者锁定，未 dismiss（需作者先解锁）：${lockedSkipped.join(', ')}。`
           : '入参字段均非 stale（无需 dismiss，幂等无效果）。',
@@ -1048,20 +1047,14 @@ export const dismissStaleFieldsHandler: ToolHandler = async ({ params, projectDi
           : '现在所有字段均为最新（无 stale）。',
       ];
       return {
-        result: {
-          title: 'dismiss_stale_fields',
+        result: buildNativeProjectWriteResponse({
+          toolId: 'dismiss_stale_fields',
           output: outputLines.join('\n'),
-          metadata: {
-            ok: true,
-            dismissed: [] as CreativeFieldKey[],
-            skipped: lockedSkipped,
-            remainingStale,
-          },
-          ...effectNoOp(
-            'dismiss_stale_fields',
-            lockedSkipped.length > 0 ? 'all_fields_locked' : 'no_stale_fields',
-          ),
-        },
+          ok: true,
+          applied: false,
+          noOpReason: lockedSkipped.length > 0 ? 'all_fields_locked' : 'no_stale_fields',
+          metadata: { dismissed: [] as CreativeFieldKey[], skipped: lockedSkipped, remainingStale },
+        }),
         saved: false,
       };
     }
@@ -1092,66 +1085,73 @@ export const dismissStaleFieldsHandler: ToolHandler = async ({ params, projectDi
       updated_at: new Date().toISOString(),
     } as typeof doc.meta;
 
+    let nativeChapterSourceMutation: unknown;
     try {
-      saveProjectWithLockGuard(projectDir, doc);
+      nativeChapterSourceMutation = (
+        await runWithNativeProjectDocumentReceipt(projectDir, [], () =>
+          saveProjectWithLockGuard(projectDir, doc),
+        )
+      ).mutation;
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       return {
-        result: {
-          title: 'dismiss_stale_fields',
+        result: buildNativeProjectWriteResponse({
+          toolId: 'dismiss_stale_fields',
           output: `落盘失败（saveProject 抛错：${reason}），dismiss 未生效。`,
+          ok: false,
+          applied: false,
+          writerStarted: Boolean(
+            (err as { nativeWriteStarted?: boolean } | null)?.nativeWriteStarted,
+          ),
+          noOpReason: 'save_failed',
           metadata: {
-            ok: false,
             reason: 'save_failed',
             dismissed: [] as CreativeFieldKey[],
             skipped: lockedSkipped,
             remainingStale,
           },
-        },
+        }),
         saved: false,
       };
     }
 
-    const outputLines: string[] = [
+    const outputLines = [
       `已清除 ${dismissedActual.length} 个字段的 stale 标记：${dismissedActual.join(', ')}。`,
-    ];
-    if (lockedSkipped.length > 0)
-      outputLines.push(
-        `⚠️ ${lockedSkipped.length} 个字段被作者锁定，未清除 stale（需作者先解锁）：${lockedSkipped.join(', ')}。`,
-      );
-    outputLines.push(
+      ...(lockedSkipped.length > 0
+        ? [
+            `⚠️ ${lockedSkipped.length} 个字段被作者锁定，未清除 stale（需作者先解锁）：${lockedSkipped.join(', ')}。`,
+          ]
+        : []),
       remainingStale.length > 0
         ? `剩余 stale 字段（${remainingStale.length}）：${remainingStale.join(', ')}。`
         : '现在所有字段均为最新（无 stale）。',
-    );
+    ];
     return {
       result: {
         title: 'dismiss_stale_fields',
         output: outputLines.join('\n'),
-        metadata: { ok: true, dismissed: dismissedActual, skipped: lockedSkipped, remainingStale },
+        metadata: {
+          ok: true,
+          applied: true,
+          dismissed: dismissedActual,
+          skipped: lockedSkipped,
+          remainingStale,
+          ...(nativeChapterSourceMutation !== undefined ? { nativeChapterSourceMutation } : {}),
+        },
         ...effectApplied('dismiss_stale_fields'),
       },
       saved: true,
     };
   };
 
-  let lockedOutcome: ReturnType<typeof executeLocked>;
+  let lockedOutcome: Awaited<ReturnType<typeof executeLocked>>;
   try {
     lockedOutcome = isProjectLockHeld(projectDir)
-      ? executeLocked()
+      ? await executeLocked()
       : await withProjectLock(projectDir, executeLocked);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'dismiss_stale_fields',
-      output: `落盘失败（项目写锁不可用：${reason}），dismiss 未生效。`,
-      metadata: {
-        ok: false,
-        reason: 'save_failed',
-        dismissed: [] as CreativeFieldKey[],
-        skipped: [] as CreativeFieldKey[],
-      },
-    };
+    return dismissFail(`落盘失败（项目写锁不可用：${reason}），dismiss 未生效。`, 'save_failed');
   }
   if (lockedOutcome.saved)
     notifyUI({ type: 'file:changed', projectPath: projectDir, path: 'project.yaml' });

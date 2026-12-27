@@ -42,7 +42,10 @@ import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/package
 import { extractEmbeddedPdfImages } from '../platform/electronPdfRenderer';
 import { tryAutoParseWebPdf } from '../research/mineruAutoRoute';
 import { evaluateResearchUrlSync, getResearchSession } from '../research/researchSession';
-import { captureNativeOperationForAuthor } from '../runtime/piDurable/dialogueHostRegistry';
+import {
+  captureNativeOperationForAuthor,
+  nativeDialoguePorts,
+} from '../runtime/piDurable/dialogueHostRegistry';
 import { recordAtlasSyncHttpInputInTx } from '../runtime/piDurable/nativeAtlasSyncReview';
 import {
   adaptElectronRenderWindow,
@@ -90,6 +93,7 @@ export function registerElectronDomainPorts(): void {
     },
     publishedVectorIntegrationDescriptor: () =>
       publishedVectorIntegrationOwner()?.provider.descriptor,
+    nativeDialoguePorts,
     captureNativeOperationForAuthor: (input) => captureNativeOperationForAuthor(input as never),
     handleGenerateText: (payload, signal, onFallback, _unused, tavern, options) =>
       handleGenerateText(payload, signal, onFallback as never, undefined, tavern as never, options),

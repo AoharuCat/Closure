@@ -1,24 +1,20 @@
+/** Scene-graph tool handlers — scene_graph_read, scene_graph_update (Story 1.3 / 7.4). */
 import {
+  applySceneGraphActions,
   assertScenePlanStateUnchanged,
+  buildCascadeCleanupForScene,
+  chapterReadEligibility,
+  expandForkBranch,
   parseScenePlanTimeQuery,
   queryScenePlanTime,
   resolveSceneTimePlan,
   sameSourceIdentity,
   sameSourceRevision,
-  serializeScenePlanTimeQueryOutput,
-  structureOnlyProjection,
-} from '@closure/shared-contracts';
-import { authorCalendarReceiptOutput } from '@closure/shared-contracts/server';
-/** Scene-graph tool handlers — scene_graph_read, scene_graph_update (Story 1.3 / 7.4). */
-import type { ToolExecuteResponse, ToolHandler, ToolHandlerContext } from './types';
-import {
-  applySceneGraphActions,
-  buildCascadeCleanupForScene,
-  chapterReadEligibility,
-  expandForkBranch,
   scanDeleteImpactForScene,
   sceneGraphActionSchema,
   sceneGraphSchema,
+  serializeScenePlanTimeQueryOutput,
+  structureOnlyProjection,
   type CreativeFieldKey,
   type DeleteImpactProjectSnapshot,
   type DeleteImpactScanSummary,
@@ -26,6 +22,12 @@ import {
   type SceneGraph,
   type SceneGraphAction,
 } from '@closure/shared-contracts';
+import { authorCalendarReceiptOutput } from '@closure/shared-contracts/server';
+import type { ToolExecuteResponse, ToolHandler, ToolHandlerContext } from './types';
+import {
+  buildColdStartSceneGraphResponse,
+  isColdStartZeroChapterProject,
+} from './coldStartStaticRead';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
@@ -1102,37 +1104,33 @@ export const sceneGraphReadHandler: ToolHandler = async ({
     );
   }
   if (authorPlansFlag !== undefined) {
-    // The handler is the trust boundary — the agent-side zod boolean does not excuse a
-    // truthy non-boolean silently falling through to the ungated structural read.
-    if (authorPlansFlag !== true) {
+    if (authorPlansFlag !== true)
       return authorPlanRefusal(
         'scene_graph_read',
         'invalid-input',
         'authorPlans 只接受布尔 true（普通结构读取请不要传该参数）；已拒绝。',
       );
-    }
     return timeQuery !== undefined
       ? runAuthorTimeQuery({ projectDir, abort, readContext, validateReadContext }, timeQuery)
       : runAuthorPlanRead({ projectDir, abort, readContext, validateReadContext });
   }
-  if (planPreview !== undefined) {
-    // Preview rides the read tool: same qualified author-plan scope and source CAS as the
-    // commit, but the read tool never enters the wrapper's write-authority/effect path.
+  if (planPreview !== undefined)
     return runAuthorPlanPreview(
       { projectDir, abort, readContext, validateReadContext },
       planPreview,
     );
-  }
   const result = await readSceneGraph(projectDir);
-  if (result.status === 'absent') {
+  if (result.status === 'absent')
     return { title: 'scene_graph_read', output: '项目尚未建立场景结构（scene_graph 为空）。' };
-  }
-  if (result.status === 'corrupt') {
+  if (result.status === 'corrupt')
     return { title: 'scene_graph_read', output: `场景结构无法读取：${result.reason}` };
-  }
-  // Raw-read behavior 4: absent/corrupt carry no scene data and stay honest above; a PRESENT
-  // graph is projected by the qualified scope the wrapper acquired (see boundedSceneProjection).
   if (!readContext) {
+    if (isColdStartZeroChapterProject(projectDir))
+      return buildColdStartSceneGraphResponse(
+        structureOnlyProjection(
+          filterSceneGraphForRatingTrack(result.graph, projectDir, undefined),
+        ),
+      );
     return sceneGraphRefusal(
       'read-context-missing',
       '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。',

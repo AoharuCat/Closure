@@ -65,10 +65,8 @@ import {
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 beforeAll(() => mkdirSync(TEST_HOME, { recursive: true }));
 afterAll(closeDb);
-
 describe('nativeChapterSourceSeam', () => {
   const baseDoc = (): Record<string, unknown> => ({ meta: { version: 1, theme: 'theme' } });
-
   describe('task3 direct-write seam: extended source tool ids and frozen builders', () => {
     it('extends NATIVE_CHAPTER_SOURCE_TOOL_IDS with the existing direct-write ids and current formal adapters', () => {
       expect(NATIVE_CHAPTER_SOURCE_TOOL_IDS).toEqual([
@@ -98,10 +96,12 @@ describe('nativeChapterSourceSeam', () => {
         'relationship_graph_apply',
         'relationship_graph_undo',
         'relationship_graph_layout',
+        'screenwriting_blueprint_commit',
+        'dismiss_stale_fields',
+        'deep_inquiry_apply',
       ]);
       expect(NATIVE_CHAPTER_SOURCE_TOOL_IDS).not.toContain('author_profile_update');
     });
-
     it('observes outline and scene_graph through their document keys for direct-write adapters', () => {
       const doc = {
         ...baseDoc(),
@@ -130,7 +130,6 @@ describe('nativeChapterSourceSeam', () => {
         present: false,
       });
     });
-
     it('proves an existing-chapter passage rewrite as chapter-source with non-null before fileSha256', () => {
       const project = baseDoc();
       const beforeBytes = Buffer.from('old passage body');

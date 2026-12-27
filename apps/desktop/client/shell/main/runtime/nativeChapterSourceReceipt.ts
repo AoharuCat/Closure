@@ -1,9 +1,10 @@
-import type {
-  PiNativeChapterSourceReceipt,
-  PiNativeOperationRef,
-  PiNativeConsumedFileState,
-  PiNativeSettingSource,
-  AuthorProfileTargetWitness,
+import {
+  PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS,
+  type PiNativeChapterSourceReceipt,
+  type PiNativeOperationRef,
+  type PiNativeConsumedFileState,
+  type PiNativeSettingSource,
+  type AuthorProfileTargetWitness,
 } from '@closure/shared-contracts';
 import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
@@ -336,36 +337,11 @@ export interface NativeChapterSourceOccurrenceRow {
  *   setting_md_update → 实际 setting-file before/after，同步推进 style.md 已有 style guard。
  *   author_profile_update 仍属专用 append/排他/unknown 车道，不进 generic writer 列表；
  *     经真实专用 receipt reader 资格化后，只投影其 own author-profile source transition。
+ *   'relationship_graph_update' / screenwriting_blueprint_commit / dismiss_stale_fields / deep_inquiry_apply
+ *     均纳入 PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS 单源白名单并记录真实 before/after 变更收据。
  * 新 ordinary basis.document 启用严格 raw 文档 guard；历史缺原始 witness 不补造，
  * 新四类写入必须具备完整原始 basis。SourceObservation 从不替代这些 mutation proof。 */
-const sourceToolIds = [
-  'write_world_events',
-  'amend_world_state',
-  'chapter_write',
-  'story_sync_apply',
-  'promise_ledger_update',
-  'arc_ledger_update',
-  'info_release_map_update',
-  'emotion_curve_update',
-  'accept_chapter_candidate',
-  'rewrite_passage',
-  'outline_update',
-  'scene_graph_update',
-  'genre_contract_update',
-  'asset_cards_update',
-  'creative_brief_update',
-  'creative_preferences_update',
-  'growth_curve_update',
-  'pacing_curve_update',
-  'episode_outlines_update',
-  'overview_update',
-  'story_decisions_update',
-  'setting_md_update',
-  'relationship_graph_update',
-  'relationship_graph_apply',
-  'relationship_graph_undo',
-  'relationship_graph_layout',
-] as const;
+const sourceToolIds = PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS;
 export const NATIVE_CHAPTER_SOURCE_TOOL_IDS: readonly string[] = sourceToolIds;
 const readSourceToolIds = ['chapter_read', 'read_chapters'] as const;
 export const NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS: readonly string[] = readSourceToolIds;
@@ -901,6 +877,24 @@ export function assertNativeChapterSourceReceiptsCurrent(
   validateSourceProjectionCurrent(projectPath, parsed.data, receipts);
 }
 
+function isValidNestedSettingPath(relativePath: string, projectPath: string): boolean {
+  if (
+    !relativePath.startsWith('settings/') ||
+    !relativePath.toLowerCase().endsWith('.md') ||
+    relativePath.includes('\\')
+  )
+    return false;
+  const segments = relativePath.split('/');
+  if (segments.length < 2 || segments.length > 18) return false;
+  if (segments.some((s) => !s || s === '.' || s === '..')) return false;
+  try {
+    assertWithinProject(projectPath, path.resolve(projectPath, relativePath));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function validateSourceProjectionCurrent(
   projectPath: string,
   original: z.infer<typeof sourceProjectionSchema>,
@@ -1054,7 +1048,7 @@ function validateSourceProjectionCurrent(
         expectedDecisions = target.after.decisionsSha256;
       else if (target.kind === 'setting-file') {
         if (
-          target.relativePath !== `settings/${target.settingId}.md` ||
+          !isValidNestedSettingPath(target.relativePath, projectPath) ||
           target.after.sha256 === null ||
           [...expectedSettings!.values()].some(
             (setting) =>

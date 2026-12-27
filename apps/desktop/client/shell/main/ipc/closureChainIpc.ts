@@ -97,7 +97,7 @@ import {
   evaluatePreWriteReadinessValve,
   parseRevisionIntent,
 } from '@closure/shared-contracts/agent-tools';
-import { readAtlasDocument } from '@closure/shared-contracts/atlas';
+import { readAtlasWorkspaceForProjectFile } from './toolHandlers/coldStartStaticRead';
 import { readWritingRulesSync } from './toolHandlers/cardSchemaAndGraphHandlers';
 import {
   checkConfiguredTextModelForProject,
@@ -1244,29 +1244,28 @@ export async function evaluateProjectPreWriteReadiness(
         ) ?? options.episodeId)
       : options.episodeId;
 
-  const worldSetting = rawDoc.world_setting as Record<string, unknown> | undefined;
-  const atlasPath = path.join(projectPath, 'maps', 'atlas.json');
-  let atlasWorkspace: PreWriteValveInput['atlasWorkspace'];
-  const atlasFilePresent = existsSync(atlasPath);
-  if (atlasFilePresent) {
-    try {
-      const metaId = (rawDoc.meta as { id?: string } | undefined)?.id ?? 'project';
-      const parsedAtlas = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), metaId);
-      if (parsedAtlas.status === 'ok') {
-        atlasWorkspace = parsedAtlas.workspace;
-      }
-    } catch {
-      // Unreadable atlas leaves atlasWorkspace undefined so validator catches uninitialized state.
-    }
-  }
-  const atlasEnabled = atlasFilePresent || worldSetting?.atlas_enabled === true;
-
   let projectId: string | undefined;
   try {
     projectId = getProject(path.resolve(projectPath))?.projectId;
   } catch {
     projectId = undefined;
   }
+  let atlasFilePresent = false;
+  let atlasWorkspace: PreWriteValveInput['atlasWorkspace'];
+  try {
+    const meta = rawDoc.meta as { id?: string; project_id?: string } | undefined;
+    const atlasRead = readAtlasWorkspaceForProjectFile(
+      projectPath,
+      projectId ?? meta?.project_id ?? meta?.id ?? 'project',
+      meta?.id,
+    );
+    atlasFilePresent = atlasRead.atlasFilePresent;
+    atlasWorkspace = atlasRead.atlasWorkspace;
+  } catch {
+    /* ignore unreadable atlas */
+  }
+  const worldSetting = rawDoc.world_setting as Record<string, unknown> | undefined;
+  const atlasEnabled = atlasFilePresent || worldSetting?.atlas_enabled === true;
   const summaries = projectId ? listChapterSummaries(projectId) : [];
   const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
   const staleSummaryEpisodeIds: string[] = [];

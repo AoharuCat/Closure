@@ -5,6 +5,10 @@
  */
 import type { ToolHandler } from './types';
 import { autoApplyCatchDisposition, guardRefusal, preWriteRefusal } from './preWriteNoEffect';
+import {
+  projectGrowthCurvesOrColdStart,
+  projectPacingCurveOrColdStart,
+} from './coldStartStaticRead';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
 import { currentNativeToolOccurrence } from '../../runtime/piDurable/nativeOperationTool';
@@ -18,8 +22,6 @@ import {
   pacingCurveReadInputSchema,
   pacingCurveSchema,
   parseCurveChapterRefId,
-  projectGrowthCurvesForReadContext,
-  projectPacingCurveForReadContext,
   readGrowthCurves,
   readGrowthCurveSkipCount,
   resolveEmotionCurveMixed,
@@ -496,50 +498,46 @@ export const growthCurveReadHandler: ToolHandler = async ({
   validateReadContext,
 }) => {
   const parsedParams = growthCurveReadInputSchema.safeParse(params ?? {});
-  if (!parsedParams.success) {
+  if (!parsedParams.success)
     return {
       title: 'growth_curve_read',
       output: `参数无效：${parsedParams.error.issues.map((i) => i.message).join('; ')}`,
       metadata: { ok: false, reason: 'invalid-params' },
     };
-  }
   const loaded = await loadProjectDocForRead(projectDir, validateReadContext);
-  if (!loaded.ok) {
+  if (!loaded.ok)
     return {
       title: 'growth_curve_read',
       output: `成长弧无法读取：${loaded.message}`,
       metadata: { ok: false, reason: loaded.reason },
     };
-  }
-  if (loaded.doc.growth_curve == null) {
+  if (loaded.doc.growth_curve == null)
     return {
       title: 'growth_curve_read (0)',
       output: '项目尚未填写角色成长弧（growth_curve 为空）。',
       metadata: { ok: true, count: 0, curves: [], clipped: false },
     };
-  }
   const curves = readGrowthCurves(loaded.doc.growth_curve) ?? [];
   const skippedCount = readGrowthCurveSkipCount(loaded.doc.growth_curve);
-  if (curves.length === 0 && skippedCount > 0) {
+  if (curves.length === 0 && skippedCount > 0)
     return {
       title: 'growth_curve_read',
       output: `成长弧无法读取：共有 ${skippedCount} 条记录格式损坏。`,
       metadata: { ok: false, reason: 'corrupt', skippedCount },
     };
-  }
   const episodesParsed = episodeOutlinesSchema.safeParse(loaded.doc.episode_outlines);
-  const projected = projectGrowthCurvesForReadContext(curves, {
+  const projected = projectGrowthCurvesOrColdStart(curves, {
+    projectDir,
     readContext,
     episodes: episodesParsed.success ? episodesParsed.data : undefined,
     characterId: parsedParams.data.characterId,
   });
-  if (!projected.ok || !projected.data) {
+  if (!projected.ok || !projected.data)
     return {
       title: 'growth_curve_read',
       output: '当前读取上下文不可用，拒绝返回可能包含未来规划的成长弧。',
       metadata: { ok: false, reason: projected.reason ?? 'read-context-unavailable' },
     };
-  }
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
     resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
@@ -610,29 +608,30 @@ export const pacingCurveReadHandler: ToolHandler = async ({
   validateReadContext,
 }) => {
   const parsedParams = pacingCurveReadInputSchema.safeParse(params ?? {});
-  if (!parsedParams.success) {
+  if (!parsedParams.success)
     return {
       title: 'pacing_curve_read',
       output: `参数无效：${parsedParams.error.issues.map((i) => i.message).join('; ')}`,
       metadata: { ok: false, reason: 'invalid-params' },
     };
-  }
   const loaded = await loadProjectDocForRead(projectDir, validateReadContext);
-  if (!loaded.ok) {
+  if (!loaded.ok)
     return {
       title: 'pacing_curve_read',
       output: `节奏曲线无法读取：${loaded.message}`,
       metadata: { ok: false, reason: loaded.reason },
     };
-  }
-  if (loaded.doc.pacing_curve == null) {
-    const emptyCurve = { unit: 'episode' as const, points: [], risks: [] };
+  if (loaded.doc.pacing_curve == null)
     return {
       title: 'pacing_curve_read (0)',
       output: '项目尚未填写节奏曲线（pacing_curve 为空）。',
-      metadata: { ok: true, count: 0, curve: emptyCurve, clipped: false },
+      metadata: {
+        ok: true,
+        count: 0,
+        curve: { unit: 'episode' as const, points: [], risks: [] },
+        clipped: false,
+      },
     };
-  }
   const parsedCurve = pacingCurveSchema.safeParse(loaded.doc.pacing_curve);
   if (!parsedCurve.success) {
     return {
@@ -643,7 +642,8 @@ export const pacingCurveReadHandler: ToolHandler = async ({
   }
   const episodesParsed = episodeOutlinesSchema.safeParse(loaded.doc.episode_outlines);
   const sceneGraphParsed = sceneGraphSchema.safeParse(loaded.doc.scene_graph);
-  const projected = projectPacingCurveForReadContext(parsedCurve.data, {
+  const projected = projectPacingCurveOrColdStart(parsedCurve.data, {
+    projectDir,
     readContext,
     episodes: episodesParsed.success ? episodesParsed.data : undefined,
     sceneGraph: sceneGraphParsed.success ? sceneGraphParsed.data : undefined,

@@ -25,7 +25,6 @@ import type { TaskModelSlot } from './model';
 import type { PiNativeOwnerScope } from './piDurablePorts';
 import { z } from 'zod';
 import { generationPartSchema, modelRefSchema } from './model-ref';
-
 export const PI_NATIVE_IMAGE_REFERENCE_MIME = 'application/x.closure-native-image-reference+json';
 export const piNativeImageReferenceSchema = z
   .object({
@@ -915,8 +914,10 @@ export const PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS = Object.freeze([
   'relationship_graph_apply',
   'relationship_graph_undo',
   'relationship_graph_layout',
+  'screenwriting_blueprint_commit',
+  'dismiss_stale_fields',
+  'deep_inquiry_apply',
 ] as const);
-
 export interface GatewayBlockedClaimDto {
   resourceId: string;
   toolId: string;
@@ -925,7 +926,6 @@ export interface GatewayBlockedClaimDto {
   detail: string;
   effects: string[];
 }
-
 export interface GatewayClaimsDesktopApi {
   listGatewayClaims(): Promise<GatewayBlockedClaimDto[]>;
   releaseGatewayClaim(input: {

@@ -1219,7 +1219,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeChapterSourceValidation.test.ts",
-      "maxLines": 916
+      "maxLines": 915
     },
     {
       "rule": "max-test-file-lines",

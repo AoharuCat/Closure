@@ -47,6 +47,11 @@ import {
   checkCreativeFieldWriteAllowedForTrack,
   valueContainsAdultSignal,
 } from './creativeFieldDualTrackGuard';
+import {
+  buildScreenwritingBlueprintErrorResponse,
+  buildScreenwritingBlueprintToolResponse,
+  runWithNativeProjectDocumentReceipt,
+} from './nativeProjectDocumentReceipt';
 import type { ToolHandler } from './types';
 
 type ProjectDocument = ReturnType<typeof projectDocumentSchema.parse>;
@@ -85,6 +90,7 @@ export interface ScreenwritingBlueprintCommitResult {
   readonly writingRulesUpdated: boolean;
   readonly retainedPreferences: readonly HindsightRetainResult[];
   readonly detectedPhilosophyCandidates?: readonly CreativePhilosophyDetectionCandidate[];
+  readonly nativeChapterSourceMutation?: unknown;
 }
 
 function failCommit(reason: string, message: string): ScreenwritingBlueprintCommitResult {
@@ -725,57 +731,62 @@ export async function handleScreenwritingBlueprintCommit(
     if (docDirty || pendingProseScaleCalibration !== undefined) {
       assertScenePlanFn(currentDoc.scene_graph, nextDoc.scene_graph);
     }
+    const willRetainPrefs =
+      resolvedPreferences.length > 0 && !isShowcaseSandboxTarget({ projectDir: projectPath });
+    const hasAnyEffect = docDirty || pendingProseScaleCalibration !== undefined || willRetainPrefs;
     let saveCallCount = 0;
-    if (docDirty) {
-      if (rescuedGrowthDropped > 0) {
-        warnings.push(
-          `growth_curve 存在 ${rescuedGrowthDropped} 条畸形历史记录，已按宽容策略跳过并保留有效曲线。`,
-        );
-      }
-      nextDoc.meta = {
-        ...nextDoc.meta,
-        version: (nextDoc.meta.version ?? 0) + 1,
-        updated_at: nowIso,
-      };
-      bumpFieldMetadata(nextDoc, touchedFields, nowIso);
-      registerSelfWrite(path.join(projectPath, 'project.yaml'));
-      saveFn(projectPath, nextDoc);
-      saveCallCount = 1;
-    }
-    if (pendingProseScaleCalibration !== undefined) {
-      persistProseScaleCalibrationUnlocked(projectPath, pendingProseScaleCalibration, nowIso);
-      writingRulesUpdated = true;
-      updatedFields.push('writing_rules.proseScaleCalibration');
-    }
-
-    // 7. Forward pre-validated craftPreferences to Hindsight (`author_explicit`, effective conservative ratingScope)
     const retainedPreferences: HindsightRetainResult[] = [];
-    if (resolvedPreferences.length > 0 && !isShowcaseSandboxTarget({ projectDir: projectPath })) {
-      for (const { pref, effectiveRatingScope } of resolvedPreferences) {
-        retainedPreferences.push(
-          retainFn(
-            projectPath,
-            {
-              content: pref.content,
-              source: 'author_explicit',
-              domain: pref.domain,
-              scope: pref.scope,
-              ratingScope: effectiveRatingScope,
-              ...pickDefined(pref, [
-                'positiveReplacement',
-                'chapterId',
-                'entityRefs',
-                'canonicalKey',
-                'locked',
-              ]),
-              asDirective: true,
-            },
-            { globalDbPath: options.globalHindsightDbPath },
-          ),
-        );
+    const performCommit = () => {
+      if (docDirty) {
+        if (rescuedGrowthDropped > 0)
+          warnings.push(
+            `growth_curve 存在 ${rescuedGrowthDropped} 条畸形历史记录，已按宽容策略跳过并保留有效曲线。`,
+          );
+        nextDoc.meta = {
+          ...nextDoc.meta,
+          version: (nextDoc.meta.version ?? 0) + 1,
+          updated_at: nowIso,
+        };
+        bumpFieldMetadata(nextDoc, touchedFields, nowIso);
+        registerSelfWrite(path.join(projectPath, 'project.yaml'));
+        saveFn(projectPath, nextDoc);
+        saveCallCount = 1;
       }
-      if (retainedPreferences.length > 0) updatedFields.push('hindsight.craftPreferences');
-    }
+      if (pendingProseScaleCalibration !== undefined) {
+        persistProseScaleCalibrationUnlocked(projectPath, pendingProseScaleCalibration, nowIso);
+        writingRulesUpdated = true;
+        updatedFields.push('writing_rules.proseScaleCalibration');
+      }
+      if (willRetainPrefs) {
+        for (const { pref, effectiveRatingScope } of resolvedPreferences) {
+          retainedPreferences.push(
+            retainFn(
+              projectPath,
+              {
+                content: pref.content,
+                source: 'author_explicit',
+                domain: pref.domain,
+                scope: pref.scope,
+                ratingScope: effectiveRatingScope,
+                ...pickDefined(pref, [
+                  'positiveReplacement',
+                  'chapterId',
+                  'entityRefs',
+                  'canonicalKey',
+                  'locked',
+                ]),
+                asDirective: true,
+              },
+              { globalDbPath: options.globalHindsightDbPath },
+            ),
+          );
+        }
+        if (retainedPreferences.length > 0) updatedFields.push('hindsight.craftPreferences');
+      }
+    };
+    const nativeChapterSourceMutation = hasAnyEffect
+      ? (await runWithNativeProjectDocumentReceipt(projectPath, [], performCommit)).mutation
+      : undefined;
 
     // 8. Push UI live-refresh notifications & best-effort asset/SDK-NWM refresh (Hazard #11)
     if (saveCallCount > 0) notifyUI({ type: 'outline:changed', projectPath });
@@ -818,6 +829,7 @@ export async function handleScreenwritingBlueprintCommit(
       writingRulesUpdated,
       retainedPreferences,
       ...(detectedPhilosophyCandidates ? { detectedPhilosophyCandidates } : {}),
+      ...(nativeChapterSourceMutation !== undefined ? { nativeChapterSourceMutation } : {}),
     };
   });
 }
@@ -838,27 +850,8 @@ export const screenwritingBlueprintCommitHandler: ToolHandler = async (ctx) => {
       readContext: ctx.readContext,
       actor: 'agent_tool',
     });
-    return {
-      title: 'screenwriting_blueprint_commit',
-      output: result.message,
-      ...(result.ok ? {} : { isError: true }),
-      metadata: { ...result },
-    };
+    return buildScreenwritingBlueprintToolResponse(result);
   } catch (err) {
-    if (isShowcaseSandboxReadonlyError(err)) {
-      return {
-        title: 'screenwriting_blueprint_commit',
-        output: '00000 示范书处于只读沙盒模式，禁止写入编剧蓝图或沉淀偏好。',
-        isError: true,
-        metadata: { ok: false, reason: 'showcase-sandbox-readonly' },
-      };
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'screenwriting_blueprint_commit',
-      output: `编剧蓝图原子提交失败：${msg}`,
-      isError: true,
-      metadata: { ok: false, reason: 'commit-error', error: msg },
-    };
+    return buildScreenwritingBlueprintErrorResponse(err, isShowcaseSandboxReadonlyError(err));
   }
 };

@@ -1,4 +1,5 @@
 import { Badge } from '../../shared/components/fluent';
+import { isPreWriteReadinessToolResult } from './PreWriteReadinessToolCard';
 import { isToolErrorOutput } from './toolMeta';
 
 type ToolResult = { toolId?: string; toolName?: string; output?: string; metadata?: unknown };
@@ -23,6 +24,7 @@ export function chapterResultState(result: ToolResult): ChapterResultState | nul
     return 'history';
   if ((result.toolName ?? result.toolId) !== 'write_chapter' || isToolErrorOutput(result.output))
     return null;
+  if (isPreWriteReadinessToolResult(result.metadata)) return null;
   if (metadata?.type === 'workbench-chapter-draft') return 'draft';
   if (metadata?.type === 'workbench-chapter-refused') return 'refused';
   const disposition = metadata?.nativeLeafDisposition;

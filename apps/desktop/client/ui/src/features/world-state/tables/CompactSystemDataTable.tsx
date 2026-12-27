@@ -225,7 +225,7 @@ export function CompactSystemDataTable({
               </th>
             ))}
             {!readOnly && (
-              <th className="ws-compact-table__ops" aria-label={t('worldState.edit')} />
+              <th className="ws-compact-table__ops" aria-label={t('characterGraph.edit')} />
             )}
           </tr>
         </thead>
@@ -326,7 +326,7 @@ export function CompactSystemDataTable({
                         size="small"
                         appearance="subtle"
                         icon={<FluentIcon name={isEditing ? 'check' : 'edit'} />}
-                        aria-label={t('worldState.systemTables.editTableSchema')}
+                        aria-label={t('characterGraph.edit')}
                         onClick={() => setEditingRowKey(isEditing ? null : row.rowKey)}
                       />
                       {onRemoveRow && (

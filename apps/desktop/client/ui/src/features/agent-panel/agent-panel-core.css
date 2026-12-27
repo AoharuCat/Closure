@@ -3659,6 +3659,14 @@ button.agent-trace-toggle:focus-visible {
   color: var(--on-surface-muted, var(--on-surface-variant));
 }
 
+.workbench-chapter-result {
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: auto;
+  min-height: 18px;
+  line-height: 1.25;
+}
+
 .agent-trace-action {
   display: inline-flex;
   align-items: center;
