@@ -81,6 +81,14 @@ import {
 } from './assetCardSource';
 import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
 
+const ENTRY_HOUSEKEEPING_KEYS = new Set(['updated_at', 'model', 'dim', 'source_proof_json']);
+const snapshotClosureEntry = (row: unknown): string =>
+  !row || typeof row !== 'object'
+    ? JSON.stringify(row)
+    : JSON.stringify(
+        Object.fromEntries(Object.entries(row).filter(([k]) => !ENTRY_HOUSEKEEPING_KEYS.has(k))),
+      );
+
 export type ChapterFactWithEpisodeRefs = {
   id: string;
   sort_order?: number;
@@ -155,20 +163,14 @@ export function isFutureExclusiveAssetCard(
   for (const marker of markers) {
     if (typeof marker !== 'string' || !marker.trim()) continue;
     const trimmed = marker.trim();
-    const epOrd = orderedIds.indexOf(trimmed);
-    if (epOrd > targetOrdinal) return true;
+    if (orderedIds.indexOf(trimmed) > targetOrdinal) return true;
     const chOrd = chapterOrdinalById?.get(trimmed);
     if (chOrd !== undefined && chOrd > targetOrdinal) return true;
   }
   return false;
 }
 
-/**
- * Redact future-stage reveal fields on an already-appeared asset card under bounded `'author'` scope
- * (`> targetOrdinal`, `!arc.toEpisodeId || toOrd >= targetOrdinal` `suppressionArcs.postEvolutionNote`,
- * unlocked/future `truth.levels`, future `secrets`/`innerTruth`/`hiddenFace`/`masqueradeIdentities`).
- * Returns `null` if the entire card is future-exclusive.
- */
+/** Redact future-stage reveal fields on an appeared asset card under bounded author scope; null if future-exclusive. */
 export function redactBoundedAuthorAssetCard(
   original: unknown,
   context: NativeReadContext,
@@ -1129,7 +1131,7 @@ export class NarrativeReadScope {
         qualified === undefined ? [] : Array.isArray(qualified) ? qualified : [qualified];
       if (proofs.length) {
         for (const proof of proofs) this.proofs.set(proof.entryId, proof);
-        this.entrySnapshots.set(candidate.entry_id, JSON.stringify(row));
+        this.entrySnapshots.set(candidate.entry_id, snapshotClosureEntry(row));
       }
     }
     this.diagnostics.eligible = this.proofs.size;
@@ -1867,6 +1869,18 @@ export class NarrativeReadScope {
     this.assertArchiveSourcesCurrent();
   }
 
+  private assertEntrySnapshotsCurrent(checkAbort = false): void {
+    const entry = getDb().prepare(
+      'SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?',
+    );
+    for (const [id, snapshot] of this.entrySnapshots) {
+      if (checkAbort) this.host.abort.throwIfAborted();
+      this.work?.charge('sourceReads');
+      if (snapshotClosureEntry(entry.get(this.projectId, id)) !== snapshot)
+        throw new Error(`read-index-changed:${id}`);
+    }
+  }
+
   /** Retained source witnesses only. Native archive qualification separately
    * proves the completed child and its exact delivered query/result set. */
   assertArchiveSourcesCurrent(): void {
@@ -1890,14 +1904,7 @@ export class NarrativeReadScope {
       if (JSON.stringify(latestPublishedWorldGeneration(this.projectId, episodeId)) !== snapshot)
         throw new Error(`read-dependency-changed:${episodeId}`);
     }
-    const entry = getDb().prepare(
-      'SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?',
-    );
-    for (const [id, snapshot] of this.entrySnapshots) {
-      this.work?.charge('sourceReads');
-      if (JSON.stringify(entry.get(this.projectId, id)) !== snapshot)
-        throw new Error(`read-index-changed:${id}`);
-    }
+    this.assertEntrySnapshotsCurrent();
     this.host.abort.throwIfAborted();
   }
 
@@ -1927,15 +1934,7 @@ export class NarrativeReadScope {
         throw new Error(`read-dependency-changed:${ref.sourceId}`);
     }
     for (const capture of this.captureAssertions.values()) await capture.assertCurrent();
-    const entry = getDb().prepare(
-      'SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?',
-    );
-    for (const [id, snapshot] of this.entrySnapshots) {
-      this.host.abort.throwIfAborted();
-      this.work?.charge('sourceReads');
-      if (JSON.stringify(entry.get(this.projectId, id)) !== snapshot)
-        throw new Error(`read-index-changed:${id}`);
-    }
+    this.assertEntrySnapshotsCurrent(true);
     this.work?.charge('sourceReads');
     await this.host.validateReadContext!();
     this.host.abort.throwIfAborted();

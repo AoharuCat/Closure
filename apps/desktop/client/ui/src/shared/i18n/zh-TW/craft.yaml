@@ -1008,6 +1008,11 @@ sourceUpdates:
     timeout: "本次環節處理逾時，請稍候片刻後點擊「核實結果」或「續接未完成的環節」重試。"
     aborted: "本次環節已中止，如需補齊請點擊「核實結果」或「續接未完成的環節」。"
     genericCode: "此環節執行遇到問題，請點擊「核實結果」或「續接未完成的環節」重試。"
+    sourceDrift: "啟動前章節正文或設定已發生變化，本次任務未啟動。請重新整理核對後再發起。"
+    axisOutcomesIncomplete: "部分維度未能完成核對或提取，結果尚不完整。請點擊「續接未完成的環節」重試。"
+    noPublishedGeneration: "本輪補齊未成功，目前尚未產生可用的已發布版本。請檢查模型設定後重試。"
+  workbenchDraftFallbackNotice: "右側工作台暫無法直接傳送，指令已放入輸入框草稿，請確認後點擊傳送。"
+  capsuleAriaWithRecentFailures: "{base}，另有 {count} 項歷史異常記錄"
   axisUsage:
     title: "五軸來源資格與歷史用量"
     readOnly: "目前來源資格與原執行結算分開顯示；來源已變更時，歷史已結算用量仍保留。重新整理僅讀取既有紀錄。"

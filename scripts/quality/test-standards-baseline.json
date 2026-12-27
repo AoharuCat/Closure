@@ -1389,7 +1389,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeSourceUpdateColdRecovery.test.ts",
-      "maxLines": 1394
+      "maxLines": 1386
     },
     {
       "rule": "max-test-file-lines",

@@ -24,6 +24,13 @@ export interface SourceUpdateScope {
   latest: () => boolean;
 }
 
+const SOURCE_DRIFT_ERROR_RE =
+  /(?:^|[\s:(])(?:native-(?:source-update-|chapter-source-|source-)?|source-annotation-(?:registration-)?)?(?:(?:source|chapter|project|project-document|style|world|setting-source|profile-source|prior-chapter|prior-file-identity)-drift|source-qualification-changed|source-changed)(?=$|[\s:),;.])/i;
+const isSourceDriftError = (err: unknown): boolean =>
+  SOURCE_DRIFT_ERROR_RE.test(
+    err instanceof Error ? err.message : typeof err === 'string' ? err : '',
+  );
+
 export function createSourceUpdatesWorkflowActions(deps: {
   set: (
     partial:
@@ -45,6 +52,23 @@ export function createSourceUpdatesWorkflowActions(deps: {
   | 'resendSourceUpdate'
 > {
   const { set, get, capture, chaptersKey, pathsFor, dirty, acceptView } = deps;
+
+  const handleSourceDrift = async (
+    scope: SourceUpdateScope,
+    ids: readonly string[] | undefined,
+    clearResume = false,
+  ) => {
+    set(
+      clearResume
+        ? { sourceUpdatesResume: null, sourceUpdatesError: 'sourceChanged' }
+        : { sourceUpdatesPending: null, sourceUpdatesError: 'sourceChanged' },
+    );
+    await get().loadSourceUpdatesTasks();
+    if (ids?.length) await get().loadSourceUpdatesRows(ids);
+    if (scope.current() && get().sourceUpdatesError === null) {
+      set({ sourceUpdatesError: 'sourceChanged' });
+    }
+  };
 
   return {
     beginSourceUpdate: async (supplied) => {
@@ -155,9 +179,11 @@ export function createSourceUpdatesWorkflowActions(deps: {
         acceptView(result);
         set({ sourceUpdatesPending: null });
         void get().loadSourceUpdatesTasks();
-      } catch {
-        if (scope.current())
-          set({ sourceUpdatesError: get().sourceUpdatesPending ? 'unknown' : 'readFailed' });
+      } catch (err) {
+        if (scope.current()) {
+          if (isSourceDriftError(err)) await handleSourceDrift(scope, ids);
+          else set({ sourceUpdatesError: get().sourceUpdatesPending ? 'unknown' : 'readFailed' });
+        }
       } finally {
         if (scope.current()) set({ sourceUpdatesBusy: false });
       }
@@ -268,8 +294,11 @@ export function createSourceUpdatesWorkflowActions(deps: {
           acceptView(result);
           set({ sourceUpdatesPending: null });
         }
-      } catch {
-        if (scope.current()) set({ sourceUpdatesError: 'unknown' });
+      } catch (err) {
+        if (scope.current()) {
+          if (isSourceDriftError(err)) await handleSourceDrift(scope, pending.input.chapterIds);
+          else set({ sourceUpdatesError: 'unknown' });
+        }
       } finally {
         if (scope.current()) set({ sourceUpdatesBusy: false });
       }
@@ -354,8 +383,13 @@ export function createSourceUpdatesWorkflowActions(deps: {
             });
           }
         }
-      } catch {
-        if (scope.current()) set({ sourceUpdatesError: 'unknown' });
+      } catch (err) {
+        if (scope.current()) {
+          if (isSourceDriftError(err)) await handleSourceDrift(scope, ids, Boolean(resume));
+          else {
+            set({ sourceUpdatesError: 'unknown' });
+          }
+        }
       } finally {
         if (scope.current()) set({ sourceUpdatesBusy: false });
       }

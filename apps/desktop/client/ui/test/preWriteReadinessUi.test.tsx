@@ -5,7 +5,9 @@ import { PreWriteReadinessToolCard } from '../src/features/agent-panel/PreWriteR
 import { AgentToolCard } from '../src/features/agent-panel/AgentToolCard';
 import { PreWriteSkipConfirmSection } from '../src/features/outline/PreWriteSkipConfirmSection';
 import { formatPreWriteCheckSummary } from '../src/features/outline/preWriteReadinessI18n';
+import { dispatchWorkbenchPromptWithDraftFallback } from '../src/features/outline/episodeWritingBridge';
 import { resolveValveCheckJumpTarget } from '../src/features/outline/preWriteReadinessStore';
+import { useToastStore } from '../src/shared/store/toastStore';
 import {
   DeliveryReceiptExemplarSummary,
   extractExemplarReceiptSummary,
@@ -161,6 +163,34 @@ describe('preWriteReadiness UI', () => {
       />,
     );
     expect(screen.queryByTestId('prewrite-gate-skip-btn')).toBeNull();
+  });
+
+  it('opens workbench and saves prompt into composer draft when sendAgentMessage returns false', async () => {
+    const setOpenSpy = vi.fn();
+    const returnSpy = vi.fn(() => {
+      useAppStore.setState({ agentViewReadonly: false });
+    });
+    const sendSpy = vi.fn(async () => false);
+    const presetSpy = vi.fn();
+    useToastStore.setState({ toasts: [] });
+    useAppStore.setState({
+      currentProject: { projectId: '00001', path: '/proj', name: 'Test', type: 'novel' },
+    });
+    useAppStore.setState({
+      agentViewReadonly: true,
+      setAgentPanelOpen: setOpenSpy,
+      returnToParentSession: returnSpy,
+      sendAgentMessage: sendSpy,
+      presetDraft: presetSpy,
+    });
+
+    const sent = await dispatchWorkbenchPromptWithDraftFallback('fix checks', t);
+    expect(sent).toBe(false);
+    expect(setOpenSpy).toHaveBeenCalledWith(true);
+    expect(returnSpy).toHaveBeenCalledTimes(1);
+    expect(sendSpy).toHaveBeenCalledWith('fix checks');
+    expect(presetSpy).toHaveBeenCalledWith('fix checks');
+    expect(useToastStore.getState().toasts.some((toast) => toast.level === 'warning')).toBe(true);
   });
 });
 

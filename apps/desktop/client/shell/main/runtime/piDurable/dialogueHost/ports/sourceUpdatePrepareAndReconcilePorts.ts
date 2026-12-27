@@ -2,7 +2,10 @@ import { readChapterSource } from '../../../../db/chapterChunkIndexer';
 import { qualifySource } from '../../../../fs/sourceObserver';
 import { createNativeChapterSourceValidator } from '../../../nativeChapterSourceReceipt';
 import { bindNativeEnhancedBudget } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
-import { type NativeOperationSnapshot, OPERATION_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import {
+  type NativeOperationSnapshot,
+  OPERATION_REVISION,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash, nativeSourceJson } from '../../nativeOperationTool';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
@@ -37,6 +40,13 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { DomainPortsDeps } from './domainPortsDeps';
 import type { DialogueHostAllPorts } from '../types/publicContracts';
+import {
+  isSettledRecoverySourceDriftedReadonly,
+  isSettledRecoveryView,
+  isStaleSourceUpdateDriftError,
+  isTerminalOrPreparedSourceUpdateView,
+  retireStaleSourceUpdate,
+} from './staleSourceUpdateReconcile';
 
 export function createSourceUpdatePrepareAndReconcilePorts(
   deps: DomainPortsDeps,
@@ -359,25 +369,43 @@ export function createSourceUpdatePrepareAndReconcilePorts(
           return sessionRefusal('native-source-update-packet-conflict');
         return pending.promise;
       }
-      // Completed native history is an acknowledgement, including after source
-      // drift. Only an explicit reconcile of an unclosed claim opens a writer.
+      if (isTerminalOrPreparedSourceUpdateView(view)) return view;
+      const settledRecovery = isSettledRecoveryView(view);
       if (
-        view.state === 'prepared' ||
-        (view.lastResult &&
-          view.latestResume?.state !== 'unfinished' &&
-          view.lastResult.actionId === (view.latestResume?.actionId ?? view.packet.actionId))
+        settledRecovery &&
+        !(await isSettledRecoverySourceDriftedReadonly({
+          operation: input.operation,
+          actor,
+        }))
       )
         return view;
       const recover = async () => {
         const host = await ensureHost();
-        const initial = await host.runtime.adapter.transactionSyncQueued((tx) =>
-          assertSourceUpdateRecoveryInTx(host, tx, input.operation, input.expectedPacketHash),
-        );
-        if (initial.history.terminal || !initial.history.latest)
-          return host.runtime.adapter.transactionSyncQueued((tx) =>
-            projectNativeSourceUpdateInTx(tx, { operation: input.operation }, actor),
+        const retireIfDrifted = () =>
+          retireStaleSourceUpdate({
+            host,
+            operation: input.operation,
+            expectedPacketHash: input.expectedPacketHash,
+            actor,
+            sourceUpdateExecutions,
+            sourceUpdateAdmissions,
+            cancelNativeOperation: late.ports.cancelNativeOperation,
+          });
+        if (settledRecovery) return retireIfDrifted();
+        let initial: ReturnType<typeof assertSourceUpdateRecoveryInTx>;
+        try {
+          initial = await host.runtime.adapter.transactionSyncQueued((tx) =>
+            assertSourceUpdateRecoveryInTx(host, tx, input.operation, input.expectedPacketHash),
           );
-        await sourceUpdateValidate(initial.history.original.artifact, input.operation)();
+          if (initial.history.terminal || !initial.history.latest)
+            return host.runtime.adapter.transactionSyncQueued((tx) =>
+              projectNativeSourceUpdateInTx(tx, { operation: input.operation }, actor),
+            );
+          await sourceUpdateValidate(initial.history.original.artifact, input.operation)();
+        } catch (err) {
+          if (isStaleSourceUpdateDriftError(err)) return retireIfDrifted();
+          throw err;
+        }
         const qualifications = await Promise.all(
           initial.history.original.artifact.packet.selections
             .flatMap((item) => item.sourceRefs)
@@ -388,7 +416,11 @@ export function createSourceUpdatePrepareAndReconcilePorts(
         const requestId =
           resumeActionId === undefined
             ? `source-update-result:${input.operation.originalRequestId}`
-            : sourceUpdateResumeRequestId(String(resumeActionId)) + ':result';
+            : `${sourceUpdateResumeRequestId(String(resumeActionId))}:result`;
+        const resultKind =
+          resumeActionId === undefined
+            ? SOURCE_UPDATE_RESULT_KIND
+            : SOURCE_UPDATE_RESUME_RESULT_KIND;
         const intent: SourceUpdateRecoveryIntent = {
           operation: input.operation,
           conversationId: initial.history.original.conversationId,
@@ -423,13 +455,7 @@ export function createSourceUpdatePrepareAndReconcilePorts(
             {
               type: 'write',
               requestId,
-              entry: {
-                kind:
-                  resumeActionId === undefined
-                    ? SOURCE_UPDATE_RESULT_KIND
-                    : SOURCE_UPDATE_RESUME_RESULT_KIND,
-                data: nativeSourceJson(intent.data),
-              },
+              entry: { kind: resultKind, data: nativeSourceJson(intent.data) },
             },
             host.context,
           );
@@ -445,10 +471,7 @@ export function createSourceUpdatePrepareAndReconcilePorts(
               !retained ||
               !isPlainObject(terminal) ||
               String(terminal.conversationId) !== intent.conversationId ||
-              terminal.kind !==
-                (resumeActionId === undefined
-                  ? SOURCE_UPDATE_RESULT_KIND
-                  : SOURCE_UPDATE_RESUME_RESULT_KIND) ||
+              terminal.kind !== resultKind ||
               nativeSourceHash(terminal.data) !== nativeSourceHash(intent.data) ||
               sourceUpdateRecoveryHistoryHash({
                 ...history,

@@ -13,13 +13,17 @@ const state = vi.hoisted(() => ({
   currentOccurrence: undefined as
     | {
         operation: { projectPath: string; sessionId: string; originalRequestId: string };
+        occurrenceKey: string;
         toolId: string;
+        paramsHash: string;
+        manifestRevision: string;
         assertCurrent: () => Promise<void>;
         markEffectStarted: () => void;
         recordSourceMutation: (mutation: unknown) => Promise<void>;
       }
     | undefined,
   insideChildOccurrence: 'unset' as unknown,
+  insideChildSyncParent: undefined as unknown,
 }));
 
 vi.mock('node:os', async (importOriginal) => {
@@ -65,11 +69,22 @@ import { upsertWorldSubject } from '../../main/db/worldStateRepository';
 import {
   NATIVE_CHAPTER_SOURCE_TOOL_IDS,
   nativeChapterSourceMutationSchema,
+  readNativeChapterSourceReceiptsInTx,
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import {
   currentNativeToolOccurrence,
+  executeNativeOperationTool,
+  nativeSourceHash,
+  nativeToolSessionId,
   runOutsideNativeOccurrence,
+  type NativeToolProducer,
 } from '../../main/runtime/piDurable/nativeOperationTool';
+import { currentActiveSyncChapterStateParent } from '../../main/runtime/piDurable/syncChapterStateParentScope';
+import { createOperationSourceReceiptsSelector } from '../../main/runtime/piDurable/dialogueHost/readSelectors/operationSourceReceiptsSelector';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import { createSyncChapterStateHandler } from '../../main/ipc/syncChapterStateToolHandler';
 
 const syncChapterStateHandler = createSyncChapterStateHandler({
@@ -122,7 +137,10 @@ describe('BUG-P0-05: sync_chapter_state native source receipt & nested occurrenc
         sessionId: 'sess-sync',
         originalRequestId: 'req-sync',
       },
+      occurrenceKey: 'occ-sync-1:leaf',
       toolId: 'sync_chapter_state',
+      paramsHash: 'a'.repeat(64),
+      manifestRevision: 'manifest-sync-v1',
       assertCurrent: async () => undefined,
       markEffectStarted,
       recordSourceMutation,
@@ -130,6 +148,7 @@ describe('BUG-P0-05: sync_chapter_state native source receipt & nested occurrenc
 
     state.syncImpl.mockImplementationOnce(async () => {
       state.insideChildOccurrence = currentNativeToolOccurrence();
+      state.insideChildSyncParent = currentActiveSyncChapterStateParent();
       // Mutate world SQLite tables, project.yaml creative field, and a setting file
       upsertWorldSubject(projectId, {
         id: 'char-hero',
@@ -160,6 +179,10 @@ describe('BUG-P0-05: sync_chapter_state native source receipt & nested occurrenc
     });
 
     expect(state.insideChildOccurrence).toBeUndefined();
+    expect(state.insideChildSyncParent).toEqual({
+      operation: state.currentOccurrence.operation,
+      occurrenceKey: 'occ-sync-1:leaf',
+    });
     expect(markEffectStarted).toHaveBeenCalledTimes(1);
     expect(recordSourceMutation).toHaveBeenCalledTimes(1);
     const mutation = nativeChapterSourceMutationSchema.parse(
@@ -172,6 +195,19 @@ describe('BUG-P0-05: sync_chapter_state native source receipt & nested occurrenc
     expect(kinds).toContain('setting-file');
     expect(result.metadata?.ok).toBe(true);
     expect(result.metadata?.nativeChapterSourceMutation).toEqual(mutation);
+    expect(result.metadata?.nativeLeafDisposition).toEqual({
+      status: 'confirmed',
+      evidence: {
+        kind: 'native-chapter-source-mutation',
+        version: 1,
+        operation: state.currentOccurrence.operation,
+        occurrenceKey: 'occ-sync-1:leaf',
+        toolId: 'sync_chapter_state',
+        paramsHash: 'a'.repeat(64),
+        manifestRevision: 'manifest-sync-v1',
+        mutation,
+      },
+    });
     expect(result.effectEvidence?.applied).toBe(true);
   });
 
@@ -184,7 +220,10 @@ describe('BUG-P0-05: sync_chapter_state native source receipt & nested occurrenc
         sessionId: 'sess-sync',
         originalRequestId: 'req-sync-2',
       },
+      occurrenceKey: 'occ-sync-2:leaf',
       toolId: 'sync_chapter_state',
+      paramsHash: 'b'.repeat(64),
+      manifestRevision: 'manifest-sync-v1',
       assertCurrent: async () => undefined,
       markEffectStarted,
       recordSourceMutation,
@@ -261,5 +300,201 @@ describe('BUG-P0-05: sync_chapter_state native source receipt & nested occurrenc
 
     // 5. Direct helper check for runOutsideNativeOccurrence
     expect(await runOutsideNativeOccurrence(() => currentNativeToolOccurrence())).toBeUndefined();
+  });
+
+  it('BUG-P0-06b: real executeNativeOperationTool settles sync_chapter_state as confirmed and avoids self-tripping on dispatching parent row', async () => {
+    const adapter = BetterSqliteAdapter.open(':memory:');
+    try {
+      adapter.transactionSync((tx) => applyClosurePiHostSchema(tx, 0));
+      const authority = new ClosurePiAuthority(adapter, {
+        defaultActor: 'author',
+        defaultProjectPath: projectDir,
+      });
+      const services = new PiGatewayServices(adapter, {
+        authority,
+        actor: 'author',
+        projectPath: projectDir,
+      });
+      const operation = {
+        projectPath: projectDir,
+        sessionId: 'sess-real-sync',
+        originalRequestId: 'req-real-sync',
+      };
+      const params = { chapterId: 'ch-0001' };
+      const toolSpec = { id: 'sync_chapter_state', description: 'sync', parametersJson: {} };
+      const manifestRevision = nativeSourceHash(toolSpec);
+      const producer: NativeToolProducer = {
+        version: 1,
+        operation,
+        role: 'chain-mutation',
+        conversationId: '101',
+        requestId: operation.originalRequestId,
+        invocationKey: 'sync-call-1',
+        toolId: 'sync_chapter_state',
+        paramsHash: nativeSourceHash(params),
+        manifestRevision,
+        lineage: [operation],
+        params,
+      };
+      const block = {
+        version: 1 as const,
+        unit: 'total-tokens' as const,
+        budgetRef: 'run-budget:101:req-real-sync',
+        ceilingTokens: 100_000,
+        source: 'ordinary-run-plan' as const,
+        sourceRef: 'plan-1',
+        boundPolicy: { source: 'validated-hard-model-limits' as const, version: 1 as const },
+      };
+      adapter.transactionSync((tx) => {
+        tx.runSync(
+          'INSERT INTO closure_pi_bindings(conversation_id,request_id,payload_hash,binding_json,created_at_ms) VALUES(?,?,?,?,?)',
+          '101',
+          operation.originalRequestId,
+          'f'.repeat(64),
+          JSON.stringify({
+            authority: { actor: 'author', projectPath: projectDir, revisions: {} },
+            runBudget: block,
+          }),
+          1,
+        );
+      });
+
+      const readReceipts = createOperationSourceReceiptsSelector({
+        projectPath: projectDir,
+        actor: 'author',
+        exactOperationBindingInTx: () =>
+          ({
+            conversationId: '101',
+            lineage: [operation],
+            revisions: {},
+            block,
+            snapshot: {
+              roles: {
+                'chain-mutation': {
+                  slot: 'extraction',
+                  modelRef: { keyId: 'k1', modelId: 'm1' },
+                  thinkingLevel: 'off',
+                  fallbacks: [],
+                  generation: {},
+                  permissionMode: 'auto',
+                  toolCandidates: [toolSpec],
+                },
+              },
+            },
+          }) as never,
+        qualifySourceUpdateProducerInTx: () => {
+          throw new Error('unexpected-source-update');
+        },
+      });
+      const fakeHost = { receiptScope: (op: typeof operation) => op } as never;
+
+      let nestedReceiptsDuringSync: unknown[] | undefined;
+      state.syncImpl.mockImplementationOnce(async () => {
+        // Reading source receipts inside runOutsideNativeOccurrence must skip ONLY our own dispatching sync_chapter_state row
+        nestedReceiptsDuringSync = adapter.transactionSync((tx) =>
+          readReceipts(fakeHost, tx, operation),
+        );
+        upsertWorldSubject(projectId, {
+          id: 'char-confirmed',
+          type: 'character',
+          sourceCardId: 'card-confirmed',
+          firstSeenStoryTime: 1,
+        });
+        return { ok: true, chapterId: 'ch-0001', episodeId: 'ep-1' };
+      });
+
+      await executeNativeOperationTool({
+        adapter,
+        authority,
+        services,
+        actor: 'author',
+        projectPath: projectDir,
+        producer,
+        params,
+        qualify: () => undefined,
+        execute: () =>
+          syncChapterStateHandler({
+            params,
+            projectDir,
+            sessionId: operation.sessionId,
+            abort: new AbortController().signal,
+          }),
+      });
+
+      expect(nestedReceiptsDuringSync).toEqual([]);
+      const occurrenceKey = `${nativeToolSessionId(producer)}:leaf`;
+      const row = adapter.transactionSync((tx) =>
+        tx.getSync<{ status: string; evidence_json: string | null }>(
+          'SELECT status,evidence_json FROM closure_pi_occurrences WHERE occurrence_key=?',
+          occurrenceKey,
+        ),
+      );
+      expect(row?.status).toBe('confirmed');
+      expect(row?.evidence_json).toBeTruthy();
+
+      // Subsequent turns reading receipts for the same operation succeed cleanly (no unsettled error)
+      const settledReceipts = adapter.transactionSync((tx) =>
+        readNativeChapterSourceReceiptsInTx(tx, {
+          operation,
+          actor: 'author',
+          projectPath: projectDir,
+          sessionIds: [nativeToolSessionId(producer)],
+          qualifyOccurrence: () => true,
+        }),
+      );
+      expect(settledReceipts).toHaveLength(1);
+      expect(settledReceipts[0]?.kind).toBe('native-chapter-source-mutation');
+
+      // An unsettled 'unknown' row in the same lineage STILL fails closed (never relaxed!)
+      const otherProducer: NativeToolProducer = {
+        ...producer,
+        invocationKey: 'sync-call-2',
+      };
+      const otherSessionId = nativeToolSessionId(otherProducer);
+      const otherKey = `${otherSessionId}:leaf`;
+      await authority.registerToolManifestQueued(
+        {
+          toolId: 'sync_chapter_state',
+          revision: otherProducer.manifestRevision,
+        },
+        () => undefined,
+      );
+      await authority.issueTurnAuthorityQueued(
+        {
+          scope: 'session',
+          scopeId: otherSessionId,
+          actor: 'author',
+          projectPath: projectDir,
+          permissions: ['tool:sync_chapter_state'],
+          revisions: { 'closure.native-tool-producer': JSON.stringify(otherProducer) },
+        },
+        () => true,
+      );
+      await services.beginLeafOccurrenceQueued(
+        {
+          occurrenceKey: otherKey,
+          toolId: 'sync_chapter_state',
+          origin: 'native-operation-tool',
+          sessionId: otherSessionId,
+          params,
+          manifestRevision: otherProducer.manifestRevision,
+        },
+        () => undefined,
+      );
+      await services.settleLeafOccurrenceQueued(otherKey, { status: 'unknown' });
+      expect(() =>
+        adapter.transactionSync((tx) =>
+          readNativeChapterSourceReceiptsInTx(tx, {
+            operation,
+            actor: 'author',
+            projectPath: projectDir,
+            sessionIds: [otherSessionId],
+            qualifyOccurrence: () => true,
+          }),
+        ),
+      ).toThrow('native-chapter-source-occurrence-unsettled');
+    } finally {
+      await adapter.close();
+    }
   });
 });

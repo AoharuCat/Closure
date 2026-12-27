@@ -31,6 +31,7 @@ const state = vi.hoisted(() => ({
   invalidAt: 0,
   fault: 'none' as 'none' | 'rollback' | 'uncertain' | 'cancel',
   model: false,
+  expectedActions: 1,
   sourceFault: 'none' as 'none' | 'drift' | 'aba' | 'usage' | 'receipt',
   conversation: undefined as Conversation | undefined,
   context: undefined as Context | undefined,
@@ -137,6 +138,7 @@ vi.mock('../../main/runtime/piDurable/nativeOperationTool', async (original) => 
 });
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { closeDb } from '@closure/storage-engine/db';
+import '../../main/ipc/toolHandlers/worldStateHandlers';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   openClosureDialogueHost,
@@ -178,6 +180,7 @@ afterEach(async () => {
   state.invalidAt = 0;
   state.fault = 'none';
   state.model = false;
+  state.expectedActions = 1;
   state.sourceFault = 'none';
   state.writer = undefined;
   state.conversation = undefined;
@@ -247,7 +250,7 @@ async function host(root: string) {
               "SELECT COUNT(*) AS count FROM entries WHERE json_extract(record,'$.kind')='closure.source-update-action'",
             )
             .get(),
-        ).toEqual({ count: 1 });
+        ).toEqual({ count: state.expectedActions });
         expect(
           (
             db.prepare('SELECT COUNT(*) AS count FROM closure_pi_bindings').get() as {
@@ -343,11 +346,19 @@ async function prepareWorld(
   );
   return current.ports.prepareNativeSourceUpdate!(input);
 }
+function defer() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
 function native(root: string) {
   return new Database(path.join(root, '.closure/runtime/pi-durable.sqlite'), { readonly: true });
 }
 vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (original) => {
-  const module = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
+  const module =
+    await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...module,
     openClosurePiDurableRuntime: async (
@@ -447,6 +458,20 @@ async function interrupted(
   state.sourceFault = 'none';
   return { root, current, prepared, action };
 }
+const IMMUTABLE_FACT_TABLES = [
+  'tasks',
+  'closure_pi_attempts',
+  'closure_pi_occurrences',
+  'closure_pi_authority',
+  'closure_pi_bindings',
+] as const;
+function expectFactTablesEqual(
+  after: Record<string, unknown>,
+  before: Record<string, unknown>,
+  tables: readonly string[] = IMMUTABLE_FACT_TABLES,
+) {
+  for (const table of tables) expect(after[table]).toEqual(before[table]);
+}
 function facts(root: string) {
   const db = native(root);
   try {
@@ -512,34 +537,21 @@ it('reconcile closes the exact cold claim and explicit resume runs only missing 
   expect(result.lastResult).toMatchObject({ kind: 'initial', state: 'recovery', stages: [] });
   expect(state.providers).toBe(5);
   const after = facts(root);
-  for (const table of [
-    'tasks',
-    'closure_pi_attempts',
-    'closure_pi_occurrences',
-    'closure_pi_authority',
-    'closure_pi_bindings',
-  ])
-    expect(after[table]).toEqual(before[table]);
+  expectFactTablesEqual(after, before);
   const db = native(root);
   try {
-    const claim = JSON.parse(
-      (
-        db
-          .prepare(
-            "SELECT record FROM entries WHERE json_extract(record,'$.kind')='closure.source-update-claim'",
-          )
-          .get() as { record: string }
-      ).record,
-    );
-    const terminal = JSON.parse(
-      (
-        db
-          .prepare(
-            "SELECT record FROM entries WHERE json_extract(record,'$.kind')='closure.source-update-result'",
-          )
-          .get() as { record: string }
-      ).record,
-    );
+    const readKind = (kind: string) =>
+      JSON.parse(
+        (
+          db
+            .prepare("SELECT record FROM entries WHERE json_extract(record,'$.kind')=?")
+            .get(kind) as {
+            record: string;
+          }
+        ).record,
+      );
+    const claim = readKind('closure.source-update-claim');
+    const terminal = readKind('closure.source-update-result');
     expect(terminal.data).toMatchObject({
       version: 1,
       operation: prepared.operation,
@@ -593,13 +605,8 @@ it('reconcile refuses the live local executor without stealing its claim', async
     prepared = await prepareWorld(current, root, 'live-owner');
   const action = { operation: prepared.operation, expectedPacketHash: prepared.packetHash };
   const oneShot = current.ports.runNativeOperationOneShot!;
-  let entered!: () => void, release!: () => void;
-  const inside = new Promise<void>((resolve) => {
-      entered = resolve;
-    }),
-    hold = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+  const { promise: inside, resolve: entered } = defer();
+  const { promise: hold, resolve: release } = defer();
   const spy = vi
     .spyOn(current.ports, 'runNativeOperationOneShot')
     .mockImplementation(async (input) => {
@@ -674,21 +681,55 @@ it('wrong packet and original claim locator refuse before native result writes',
   expect(facts(root)).toEqual(before);
 });
 
-it('source drift leaves the original claim and its qualified historical data intact', async () => {
+it('BUG-P0-07: source drift retires stale recovery action to stopped while preserving all historical data and unblocking fresh update', async () => {
   const { root, current, action } = await interrupted('source-drift'),
     before = facts(root),
     landed = getDb().prepare('SELECT * FROM closure_world_generation').all();
-  writeFileSync(path.join(root, 'chapters/chapter-1.md'), 'A different source revision.');
-  await expect(current.ports.reconcileNativeSourceUpdate!(action)).rejects.toThrow();
-  expect(facts(root)).toEqual(before);
+  writeFileSync(path.join(root, 'chapters/chapter-1.md'), 'Saved prose chapter-1 revised.');
+  const retired = await current.ports.reconcileNativeSourceUpdate!(action);
+  expect(retired.state).toBe('stopped');
+  expect(retired.lastResult).toMatchObject({ kind: 'initial', state: 'stopped', stages: [] });
+  expect(await current.ports.reconcileNativeSourceUpdate!(action)).toEqual(retired);
+  const after = facts(root);
+  expectFactTablesEqual(after, before, [
+    'tasks',
+    'closure_pi_attempts',
+    'closure_pi_occurrences',
+    'closure_pi_bindings',
+  ]);
   expect(getDb().prepare('SELECT * FROM closure_world_generation').all()).toEqual(landed);
   expect(state.providers).toBe(5);
+  state.expectedActions = 2;
+  const fresh = await prepareWorld(current, root, 'fresh-after-drift');
+  const freshResult = await current.ports.startNativeSourceUpdate!({
+    operation: fresh.operation,
+    expectedPacketHash: fresh.packetHash,
+  });
+  expect(freshResult.state, freshResult.reason).toBe('completed');
+  // Foreign work ID still fails closed
   const file = path.join(root, 'project.yaml');
   writeFileSync(file, readFileSync(file, 'utf8').replace(/id: [^\r\n]+/, 'id: foreign-work'));
   await expect(current.ports.reconcileNativeSourceUpdate!(action)).rejects.toThrow(
     'native-source-update-history-work-mismatch',
   );
-  expect(facts(root)).toEqual(before);
+});
+
+it('BUG-P0-07 settled-recovery: model drift preserves authority, while source drift retires to stopped and unblocks fresh update', async () => {
+  const { root, current, action } = await interrupted('settled-recovery-cycle');
+  const settled = await current.ports.reconcileNativeSourceUpdate!(action);
+  expect(settled.state).toBe('recovery');
+  state.configDrift = true;
+  expect(await current.ports.reconcileNativeSourceUpdate!(action)).toEqual(settled);
+  state.configDrift = false;
+  writeFileSync(path.join(root, 'chapters/chapter-1.md'), 'Saved prose chapter-1 after settle.');
+  expect((await current.ports.reconcileNativeSourceUpdate!(action)).state).toBe('stopped');
+  state.expectedActions = 2;
+  const fresh = await prepareWorld(current, root, 'fresh-after-settled-drift');
+  const done = await current.ports.startNativeSourceUpdate!({
+    operation: fresh.operation,
+    expectedPacketHash: fresh.packetHash,
+  });
+  expect(done.state, done.reason).toBe('completed');
 });
 
 it('current model selection drift refuses without recapturing execution authority', async () => {
@@ -832,14 +873,7 @@ it('an interrupted resume keeps its original nonce and prior terminal while miss
   }
   expect(state.providers).toBe(6);
   const after = facts(root);
-  for (const table of [
-    'tasks',
-    'closure_pi_attempts',
-    'closure_pi_occurrences',
-    'closure_pi_authority',
-    'closure_pi_bindings',
-  ])
-    expect(after[table]).toEqual(before[table]);
+  expectFactTablesEqual(after, before);
   expect(
     (
       await cold.ports.startNativeSourceUpdate!({
@@ -917,14 +951,7 @@ it('D4 deterministic lost return recovers without a model snapshot and resumes e
   expect(recovered.lastResult).toMatchObject({ kind: 'initial', state: 'recovery', stages: [] });
   expect(state.providers).toBe(0);
   const after = facts(root);
-  for (const table of [
-    'tasks',
-    'closure_pi_attempts',
-    'closure_pi_occurrences',
-    'closure_pi_authority',
-    'closure_pi_bindings',
-  ])
-    expect(after[table]).toEqual(before[table]);
+  expectFactTablesEqual(after, before);
   const resumed = await cold.ports.startNativeSourceUpdate!({
     ...action,
     resumeActionId: 'explicit-index-gap',
@@ -934,38 +961,23 @@ it('D4 deterministic lost return recovers without a model snapshot and resumes e
   expect(state.providers).toBe(0);
 });
 
-it('D4 same ID endpoint drift before reconciliation is refused against original intake', async () => {
-  const { root, current, action } = await interrupted('d4-endpoint'),
+async function expectSameConfigDriftRefused(kind: 'endpoint' | 'protocol' | 'defaults') {
+  const { root, current, action } = await interrupted(`d4-${kind}`),
     before = facts(root);
-  state.sameConfig = 'endpoint';
+  state.sameConfig = kind;
   await expect(current.ports.reconcileNativeSourceUpdate!(action)).rejects.toThrow(
     'native-source-update-reconcile-config-changed',
   );
   expect(facts(root)).toEqual(before);
   expect(state.providers).toBe(5);
-});
+}
 
-it('D4 same ID protocol drift before reconciliation preserves exact original facts', async () => {
-  const { root, current, action } = await interrupted('d4-protocol'),
-    before = facts(root);
-  state.sameConfig = 'protocol';
-  await expect(current.ports.reconcileNativeSourceUpdate!(action)).rejects.toThrow(
-    'native-source-update-reconcile-config-changed',
-  );
-  expect(facts(root)).toEqual(before);
-  expect(state.providers).toBe(5);
-});
-
-it('D4 same ID default drift before reconciliation preserves exact original facts', async () => {
-  const { root, current, action } = await interrupted('d4-defaults'),
-    before = facts(root);
-  state.sameConfig = 'defaults';
-  await expect(current.ports.reconcileNativeSourceUpdate!(action)).rejects.toThrow(
-    'native-source-update-reconcile-config-changed',
-  );
-  expect(facts(root)).toEqual(before);
-  expect(state.providers).toBe(5);
-});
+it('D4 same ID endpoint drift before reconciliation is refused against original intake', () =>
+  expectSameConfigDriftRefused('endpoint'));
+it('D4 same ID protocol drift before reconciliation preserves exact original facts', () =>
+  expectSameConfigDriftRefused('protocol'));
+it('D4 same ID default drift before reconciliation preserves exact original facts', () =>
+  expectSameConfigDriftRefused('defaults'));
 
 it('D4 configuration fingerprint is bounded intake evidence without raw endpoint or credentials', async () => {
   const root = project();
@@ -1093,20 +1105,14 @@ it('D4 identical resume action IDs in two native conversations have isolated rec
     await current.ports.reconcileNativeSourceUpdate!(action);
     await loseIndexResult(current, action, 'same-resume-action');
   }
-  let entered!: () => void, release!: () => void;
-  const inside = new Promise<void>((resolve) => {
-      entered = resolve;
-    }),
-    hold = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+  const { promise: inside, resolve: entered } = defer();
+  const { promise: hold, resolve: release } = defer();
   let held = false;
   state.beforeRecoverySubmit = async () => {
-    if (!held) {
-      held = true;
-      entered();
-      await hold;
-    }
+    if (held) return;
+    held = true;
+    entered();
+    await hold;
   };
   const first = current.ports.reconcileNativeSourceUpdate!(a);
   await inside;
@@ -1164,14 +1170,7 @@ async function recoveryWriteFault(mode: 'rollback' | 'uncertain') {
   await expect(current.ports.reconcileNativeSourceUpdate!(action)).rejects.toThrow(cause);
   expect(armed).toBe(true);
   const after = facts(root);
-  for (const table of [
-    'tasks',
-    'closure_pi_attempts',
-    'closure_pi_occurrences',
-    'closure_pi_authority',
-    'closure_pi_bindings',
-  ])
-    expect(after[table]).toEqual(before[table]);
+  expectFactTablesEqual(after, before);
   if (mode === 'rollback') {
     expect(after.entries).toEqual(before.entries);
     expect(after.submissions).toEqual(before.submissions);
@@ -1345,14 +1344,7 @@ it('CR51 equivalent custom resolver supports intake validation cold recovery and
   expect(recovered.lastResult).toMatchObject({ state: 'recovery', stages: [] });
   expect(state.providers).toBe(5);
   const after = facts(root);
-  for (const table of [
-    'tasks',
-    'closure_pi_attempts',
-    'closure_pi_occurrences',
-    'closure_pi_authority',
-    'closure_pi_bindings',
-  ])
-    expect(after[table]).toEqual(before[table]);
+  expectFactTablesEqual(after, before);
   expect(
     (
       await cold.ports.startNativeSourceUpdate!({

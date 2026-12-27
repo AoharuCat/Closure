@@ -1,6 +1,6 @@
 import type { Translate } from '../world-state/worldLabels';
 
-const SOURCE_UPDATE_SHA_ID_RE = /^source-update:([0-9a-f]{64}):(.+)$/i;
+const SOURCE_UPDATE_SHA_ID_RE = /^source-update:([0-9a-f]{64})(?::(.+))?$/i;
 const UUID_LIKE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{8,12}$/i;
 const TRUNCATED_UUID_LIKE_RE = /^[0-9a-f]{8}-[0-9a-f-]{12,}$/i;
 const LONG_HEX_RE = /^[0-9a-f]{24,}$/i;
@@ -43,6 +43,19 @@ export interface StageDetailRule {
 // Ordered from most-specific codes to broader families so plain localized guidance
 // replaces raw backend identifiers without swallowing normal human prose.
 const STAGE_DETAIL_RULES: ReadonlyArray<StageDetailRule> = [
+  {
+    match:
+      /(?:^|[\s:(])(?:(?:native-(?:source-update-|chapter-source-|source-)?)?(?:(?:source|chapter|project|project-document|style|world|setting-source|profile-source|prior-chapter|prior-file-identity)-drift|source-qualification-changed)|source-annotation-(?:registration-)?source-changed)(?=$|[\s:),;.])/i,
+    key: 'sourceUpdates.detailCodes.sourceDrift',
+  },
+  {
+    match: /(?:^|[\s:(])axis-outcomes-incomplete(?=$|[\s:),;.])/i,
+    key: 'sourceUpdates.detailCodes.axisOutcomesIncomplete',
+  },
+  {
+    match: /latest\s+attempt\s+\d+\s+is\s+failed\s+and\s+no\s+published\s+generation\s+exists/i,
+    key: 'sourceUpdates.detailCodes.noPublishedGeneration',
+  },
   {
     match:
       /(?:^|[\s:(])(?:native-enhanced-chapter:)?(?:native-enhanced-)?material-bytes-changed(?=$|[\s:),;.])/i,

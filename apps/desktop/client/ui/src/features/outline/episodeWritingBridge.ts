@@ -148,6 +148,41 @@ function buildEpisodeAiDraftPrompt(
   return parts.join('\n');
 }
 
+export async function dispatchWorkbenchPromptWithDraftFallback(
+  prompt: string,
+  t: TranslatorFn,
+): Promise<boolean> {
+  const store = useAppStore.getState();
+  const initialProjectPath = store.currentProject?.path;
+  store.setAgentPanelOpen(true);
+  if (store.agentViewReadonly && typeof store.returnToParentSession === 'function') {
+    store.returnToParentSession();
+  }
+  await Promise.resolve();
+  const latest = useAppStore.getState();
+  if (latest.currentProject?.path !== initialProjectPath) return false;
+  if (latest.agentViewReadonly) {
+    latest.presetDraft?.(prompt);
+    useToastStore
+      .getState()
+      .showToast(t('sourceUpdates.workbenchDraftFallbackNotice'), 'warning', 4200);
+    return false;
+  }
+  let sent = false;
+  try {
+    sent = Boolean(await latest.sendAgentMessage(prompt));
+  } catch {
+    sent = false;
+  }
+  if (!sent && useAppStore.getState().currentProject?.path === initialProjectPath) {
+    useAppStore.getState().presetDraft?.(prompt);
+    useToastStore
+      .getState()
+      .showToast(t('sourceUpdates.workbenchDraftFallbackNotice'), 'warning', 4200);
+  }
+  return sent;
+}
+
 export async function openOrCreateChapterForEpisode(params: {
   episode: EpisodeWritingTarget;
   action: EpisodeWritingActionKind;
@@ -236,8 +271,10 @@ export async function openOrCreateChapterForEpisode(params: {
   if (existing) {
     await openWriting(existing);
     if (action === 'ai_draft') {
-      store.setAgentPanelOpen(true);
-      void store.sendAgentMessage(buildEpisodeAiDraftPrompt(episode, existing, t));
+      await dispatchWorkbenchPromptWithDraftFallback(
+        buildEpisodeAiDraftPrompt(episode, existing, t),
+        t,
+      );
     }
     return { ok: true, chapter: existing, created: false };
   }
@@ -332,8 +369,10 @@ export async function openOrCreateChapterForEpisode(params: {
     await openWriting(newChapter);
 
     if (action === 'ai_draft') {
-      store.setAgentPanelOpen(true);
-      void store.sendAgentMessage(buildEpisodeAiDraftPrompt(episode, newChapter, t));
+      await dispatchWorkbenchPromptWithDraftFallback(
+        buildEpisodeAiDraftPrompt(episode, newChapter, t),
+        t,
+      );
     }
     return { ok: true, chapter: newChapter, created: true };
   } catch {

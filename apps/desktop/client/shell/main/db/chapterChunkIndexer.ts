@@ -1307,13 +1307,7 @@ async function reindexAdmittedChapter(
     return { outcome: refused ?? 'empty', chunkCount: 0 };
   }
 
-  // 4. 章级组料 hash（正文 + synopsis + 章序）。B3E3（CR 2026-08-20）：**chapterIndex 进 hash**——
-  //    大纲重排/插章后 chapter_index 列与 name（`第N章·段M`）会 stale，rebuild 的 hash-skip 修不了
-  //    （组料未变即跳过）——章序维度入 hash 让重排触发重嵌（mirror 摘要行 hashPayload 的 index
-  //    维度，chapterSummaryIndexer）。hash 只在整章向量落齐时写，pending_embed NULL 语义 = 章级
-  //    重试粒度。
-  // task2 S5 review（AA#8）：公式单源化——资格层（chapterIndexQualification）复用本 helper，
-  //    两处各写公式会漂移，漂移 = 假 current。
+  // 4. 章级组料 hash（正文 + synopsis + 章序），与 chapterIndexQualification 单源对齐。
   const existing = db
     .prepare(
       "SELECT content_hash, rating_scope FROM closure_entry WHERE project_id=? AND source_kind='chapter' AND chapter_id=? LIMIT 1",
@@ -1374,14 +1368,7 @@ async function reindexAdmittedChapter(
   try {
     const vectors = prepared.vectors;
     const modelId = prepared.modelId;
-    // ── 5b. 发布边界复验（task2 2026-10-22 channel fix，auditor6）──
-    // embed 是真实异步窗口（网络付费调用）：期间章文件可能被编辑/删除、synopsis/章序变更、或
-    // 另一轮 reindex 已把更新组料发布落库。迟到结果无条件发布会把旧组料冒充当前事实、或覆写
-    // 更新一代（A→B→A 交错）。发布事务前绑定真实消费源复核：
-    //  - 文件已删 → 按 missing 清行（诚实缺源）；
-    //  - 边界组料 hash ≠ 步骤 4 消费 hash → superseded（本次作废，触发方后续 reindex 走全路径）；
-    //  - 章行基线变了（另一轮已发布：行内容 hash 或行存在性翻转）→ superseded（不覆写更新一代）。
-    //  无自动重跑（不产生未预算的付费重嵌）；source receipts/pending_embed 语义不变。
+    // 5b. 发布边界复验：异步 embed 窗口内源若变更/删除或另一轮已发布，弃本次迟到结果（superseded）防覆写更新一代。
     {
       const boundaryAdmission = admission();
       if (boundaryAdmission !== undefined) return { outcome: boundaryAdmission, chunkCount: 0 };
@@ -1445,16 +1432,32 @@ async function reindexAdmittedChapter(
         return { outcome: 'superseded', chunkCount: 0 };
       }
     }
+    if (!vectors && isVectorSourceChangedError(prepared.reason)) {
+      getLogger().debug(
+        { projectId, chapterId, reason: prepared.reason },
+        'chapter chunk reindex: vector source changed concurrently - superseded',
+      );
+      return { outcome: 'superseded', chunkCount: 0 };
+    }
 
-    // 6. 单 WAL 事务：DELETE 旧章行（entry + vec）+ INSERT 新行。⚠️ S10 教训：INSERT 多列逐列点数
-    //    ——closure_entry 现 20 列（本 INSERT 显式列 19 + updated_at），entry_vec 9 列，用显式列名
-    //    清单常量核对。
+    // 6. 单 WAL 事务：DELETE 旧章行 + INSERT 新行。
     const namePrefix = episodeIndex !== null ? `第${episodeIndex + 1}章` : chapterId;
     const summaryZoom = truncateSynopsisForSummary(synopsis);
     const publicationRefusal = db.transaction(() => {
       const refused = admission() ?? assemblyCurrent();
       if (refused !== undefined) return refused;
-      prepared.assertCurrent();
+      try {
+        prepared.assertCurrent();
+      } catch (err) {
+        if (isVectorSourceChangedError(err)) {
+          getLogger().debug(
+            { projectId, chapterId, err: err instanceof Error ? err.message : String(err) },
+            'chapter chunk reindex: vector source changed before publish - superseded',
+          );
+          return 'superseded' as const;
+        }
+        throw err;
+      }
       invalidateSdkNwmProject(db, projectId, Date.now());
       if (!deps.force && !vectors && existing?.content_hash === hash) {
         const refresh =
@@ -1481,16 +1484,10 @@ async function reindexAdmittedChapter(
         prepared.publish(hash);
         return;
       }
-      // E5：vec 清理走 vector_id 前缀删（同 deleteChapterChunkRows——孤儿 vec 行也清，防 PK 冲突
-      // 死循环）。
-
+      // 清理旧章行（含孤儿行防 PK 冲突）。
       db.prepare(
         "DELETE FROM closure_entry WHERE project_id=? AND source_kind='chapter' AND chapter_id=?",
       ).run(projectId, chapterId);
-
-      // 列序：entry_id, project_id, entry_type, source_kind, name, body_text, visibility, status,
-      // summary_text, content_hash, model, dim, chapter_id, chapter_index, char_start, char_end,
-      // para_start, para_end, index_text, rating_scope, updated_at（= 20 绑定 + datetime('now')）。
       const insertEntry = db.prepare(
         `INSERT INTO closure_entry
            (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, status,
@@ -1498,14 +1495,7 @@ async function reindexAdmittedChapter(
             chapter_id, chapter_index, char_start, char_end, para_start, para_end, index_text, rating_scope, updated_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))`,
       );
-      // 列序：vector_id, project_id, entry_id, entry_type, source_kind, vector_kind, status,
-      // visibility, embedding（= 9 绑定）。CR-005：status/visibility 物化 metadata——chunk 行
-      // closure_entry 侧 status 为 NULL（正文无卡状态），vec0 TEXT 列拒 NULL → '' sentinel（S1
-      // 探针定论：'' 在 `= '具体值'` 下与 SQL NULL 同为不匹配，belt 语义对齐）。
       for (const [i, chunk] of chunks.entries()) {
-        // B5：数组位 i 是唯一寻址键（chunks[i] → indexTexts[i] → vectors[i] 按位 zip；entry_id 也
-        // 用位序）——上游 fail-loud schema 门保证 chunks 数组与组料/向量逐位对齐，不再消费
-        // chunk.index 字段（错位面清零）。
         const entryId = chapterEntryId(projectId, chapterId, i);
         insertEntry.run(
           entryId,
@@ -1540,11 +1530,17 @@ async function reindexAdmittedChapter(
   }
 }
 
+function isVectorSourceChangedError(value: unknown): boolean {
+  const msg = value instanceof Error ? value.message : typeof value === 'string' ? value : '';
+  return (
+    msg.includes('vector-integration/source-changed') ||
+    msg.includes('vector-generation/source-changed')
+  );
+}
+
 /**
  * 全量重建一章索引底座（项目打开 backfill / 手动 rebuild / 测试）：扫 chapters/*.md 逐章
- * reindexChapter + orphan 清理（db 有章行但文件不在）。hash skip 让未变章零成本——全量重扫的
- * 取舍：免 db 行 ↔ 文件 mtime/hash 预对照的复杂度（分块 + 哈希本身是纯内存快操作，贵的是 embed
- * 而 skip 已挡住）。
+ * reindexChapter + orphan 清理（db 有章行但文件不在）。hash skip 让未变章零成本。
  */
 function readChapterStems(projectDir: string): string[] {
   const dir = path.join(projectDir, 'chapters');
@@ -1632,28 +1628,25 @@ async function runRebuildChapterChunks(
       deps.onProgress?.(i + 1, total);
     } catch (err) {
       if (deps.signal?.aborted) throw err;
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err), projectId, chapterId },
-        'chapter chunk rebuild: per-chapter reindex failed - continuing',
-      );
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (isVectorSourceChangedError(err)) {
+        getLogger().debug(
+          { err: errMsg, projectId, chapterId },
+          'chapter chunk rebuild: per-chapter reindex superseded by concurrent write',
+        );
+      } else {
+        getLogger().warn(
+          { err: errMsg, projectId, chapterId },
+          'chapter chunk rebuild: per-chapter reindex failed - continuing',
+        );
+      }
       deps.onProgress?.(i + 1, total);
     }
   }
   return { reindexed, orphaned };
 }
 
-/**
- * Per-project 串行化包装（mirror reindexAllSettingMd F5/EDGE-2）：并发 **rebuild** 经 in-flight
- * Map 链到前一个 promise 后（settle 后重扫最新盘面），防 stale 复活（同 project 双 rebuild 并发
- * 时后者看到前者的落行）。
- *
- * 串行化范围如实声明（B2E2，2026-08-20 用户裁决重定性）：**仅 rebuild↔rebuild** 经本链串行。
- * watcher flush / 摘要物化 synopsis 联动的 reindexChapter 与 rebuild 可并行——产品不预设用户
- * API 并发限制（「串行化守 API 并发」的原声明撤回：那是开发过程的 subagent 纪律，非产品约束）。
- * 并发写同章的 stale 复活窗口（A 读旧 → B 读新 → B 写 → A 写旧）由 watcher 下轮文件事件收敛
- * （hash skip 幂等，同内容重写零成本）；Linux fs.watch 降级场景存活到下次项目打开 backfill
- * ——deferred 观察点（dogfood 数据驱动，真出问题再修）。
- */
+/** Per-project 串行化包装：并发 rebuild 经 in-flight Map 链到前一个 promise 后防 stale 复活。 */
 const inflightRebuilds = new Map<string, Promise<{ reindexed: number; orphaned: number }>>();
 
 export async function rebuildChapterChunks(

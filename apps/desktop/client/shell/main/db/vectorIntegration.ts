@@ -3097,13 +3097,14 @@ export async function prepareWriterVectors(
       ).run(String(error), key);
     dispose();
     globalAction?.assertCurrent();
-    getLogger().warn(
-      {
-        ...diagnostic(),
-        stage,
-        err: String(error),
-        outcomeErrors: effects?.outcomes.filter((outcome) => outcome.reason !== undefined),
-      },
+    const errMsg = error instanceof Error ? error.message : String(error);
+    const outcomeErrors = effects?.outcomes.flatMap((o) => {
+      const r: unknown = o.reason;
+      return r === undefined ? [] : [`${o.status}:${r instanceof Error ? r.message : String(r)}`];
+    });
+    const log = stage === 'source-check' && errMsg.includes('source-changed') ? 'debug' : 'warn';
+    getLogger()[log](
+      { ...diagnostic(), stage, err: errMsg, outcomeErrors },
       'vector stage pending; previous payloads retained for reconcile',
     );
     return pending(String(error));
@@ -3112,8 +3113,7 @@ export async function prepareWriterVectors(
   }
 }
 
-/** Require every global material block/chunk to have been published by this actual target writer.
- * readTarget subsequently verifies every acknowledged payload against the native store. */
+/** Require every global material block/chunk to have been published by this actual target writer. */
 export function assertGlobalMaterialTargetEntries(entryIds: readonly string[]): void {
   const value = targetWriter.getStore();
   if (!value) throw new Error('vector-generation/target-writer-required');

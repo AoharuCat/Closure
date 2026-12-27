@@ -232,9 +232,12 @@ describe('WorkbenchTaskCapsule enhanced runtime integration', () => {
       expect(entries[0]?.goal.stage).toBe('resource-paused');
     });
 
-    // Excluded from waiting group ("0 项需要你", no "去回答" / "已暂停 · 等待继续"); surfaced only in recent failures drawer.
+    // Excluded from waiting group ("0 项需要你", no "去回答" / "已暂停 · 等待继续"); surfaced calmly without alert blinking.
     const capsuleBtn = container.querySelector('.wb-task-capsule');
     expect(capsuleBtn?.getAttribute('aria-label')).toContain('0 项需要你');
+    expect(capsuleBtn?.getAttribute('aria-label')).toContain('1 项历史异常记录');
+    expect(capsuleBtn?.classList.contains('has-interrupted')).toBe(false);
+    expect(container.querySelector('.wb-task-capsule-wait')).toBeNull();
     expect(screen.queryByText(/需要你|已暂停 · 等待继续|去回答/)).toBeNull();
 
     // Dynamic false -> true on canContinue immediately restores waiting controls without latching.

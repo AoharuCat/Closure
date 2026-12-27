@@ -37,6 +37,9 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
       readNativeChapterWorldSource,
     } = await import('../runtime/nativeChapterSourceReceipt');
     const { runOutsideNativeOccurrence } = await import('../runtime/piDurable/nativeOperationTool');
+    const { runWithActiveSyncChapterStateParent } = await import(
+      '../runtime/piDurable/syncChapterStateParentScope'
+    );
     const { captureNativeSettingSources } = await import(
       '@closure/storage-engine/db/settingMdConsumedSources'
     );
@@ -115,8 +118,8 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
     let recordedMutation: NativeChapterSourceMutation | undefined;
     let mutationRecordFailed = false;
     let res: Awaited<ReturnType<ExecuteSyncFn>>;
-    try {
-      res = await runOutsideNativeOccurrence(() =>
+    const runSync = () =>
+      runOutsideNativeOccurrence(() =>
         executeSync({
           projectPath: ctx.projectDir,
           sessionId: ctx.sessionId,
@@ -128,6 +131,13 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
           signal: ctx.abort,
         }),
       );
+    try {
+      res = native
+        ? await runWithActiveSyncChapterStateParent(
+            { operation: native.operation, occurrenceKey: native.occurrenceKey },
+            runSync,
+          )
+        : await runSync();
     } finally {
       if (native && beforeDoc && beforeSettings) {
         const settleMutation = async () => {
@@ -330,7 +340,26 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
         ...(res.episodeId ? { episodeId: res.episodeId } : {}),
         staleCleared: true,
         ...(recordedMutation !== undefined
-          ? { nativeChapterSourceMutation: recordedMutation }
+          ? {
+              nativeChapterSourceMutation: recordedMutation,
+              ...(native !== undefined
+                ? {
+                    nativeLeafDisposition: {
+                      status: 'confirmed' as const,
+                      evidence: {
+                        kind: 'native-chapter-source-mutation' as const,
+                        version: 1 as const,
+                        operation: native.operation,
+                        occurrenceKey: native.occurrenceKey,
+                        toolId: native.toolId,
+                        paramsHash: native.paramsHash,
+                        manifestRevision: native.manifestRevision,
+                        mutation: recordedMutation,
+                      },
+                    },
+                  }
+                : {}),
+            }
           : {}),
         ...(res.result ? { result: res.result } : {}),
       },

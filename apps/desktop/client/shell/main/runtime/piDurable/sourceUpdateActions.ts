@@ -13,20 +13,18 @@ import {
   worldSubjectSchema,
   sceneGraphSchema,
   isCliProtocol,
+  workbenchSourceUpdatePacketSchema,
+  workbenchSourceUpdatePrepareInputSchema,
   type ModelRef,
   type ResolvedModel,
   type PiNativeChapterSourceBasis,
   type PiNativeOperationCapture,
   type PiNativeOperationRef,
   type PiNativeToolSpec,
-} from '@closure/shared-contracts';
-import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
-import {
-  workbenchSourceUpdatePacketSchema,
-  workbenchSourceUpdatePrepareInputSchema,
   type WorkbenchSourceUpdatePacket,
   type WorkbenchSourceUpdatePrepareInput,
 } from '@closure/shared-contracts';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import {
   resolveProjectWorkIdentity,
   observeSourceLive,
@@ -525,11 +523,8 @@ export function assertNativeSourceUpdateNoOverlapInTx(
   );
   if (rows.length > 32768) return fail('overlap-window-exhausted');
   for (const row of rows) {
-    const operation = {
-      projectPath: packet.projectPath,
-      sessionId: row.business_id,
-      originalRequestId: row.request_id,
-    };
+    const { business_id: sessionId, request_id: originalRequestId } = row;
+    const operation = { projectPath: packet.projectPath, sessionId, originalRequestId };
     const previous = readNativeSourceUpdateInTx(tx, { operation, actor });
     const authority = tx.getSync<{ cancelled: number }>(
       "SELECT cancelled FROM closure_pi_authority WHERE scope='conversation' AND scope_id=?",
@@ -538,13 +533,14 @@ export function assertNativeSourceUpdateNoOverlapInTx(
     const history = readSourceUpdateActionHistoryInTx(tx, operation, actor);
     const resultData = history.terminal?.data;
     let unknown =
-      resultData?.state === 'recovery' ||
+      (!authority?.cancelled && resultData?.state === 'recovery') ||
       (history.latest !== undefined && history.terminal === undefined);
     const members = tx.allSync<{ conversation_id: string; binding_json: string }>(
       'SELECT conversation_id,binding_json FROM closure_pi_bindings LIMIT 32769',
     );
     if (members.length > 32768) return fail('overlap-membership-window-exhausted');
     const ids = new Set([previous.conversationId]);
+    const opHash = nativeSourceHash(operation);
     for (const member of members) {
       const binding: unknown = JSON.parse(member.binding_json);
       const refs =
@@ -560,25 +556,32 @@ export function assertNativeSourceUpdateNoOverlapInTx(
       if (
         isPlainObject(snapshot) &&
         isPlainObject(snapshot.parentOperation) &&
-        nativeSourceHash(snapshot.parentOperation.operation) === nativeSourceHash(operation)
+        nativeSourceHash(snapshot.parentOperation.operation) === opHash
       )
         ids.add(member.conversation_id);
     }
     for (const id of ids) {
+      const tasks = tx.allSync<{ record: string }>(
+        'SELECT record FROM tasks WHERE conversation_id=? LIMIT 32769',
+        Number(id),
+      );
       const attempts = tx.allSync<{ status: string; outcome_json: string | null }>(
         "SELECT status,outcome_json FROM closure_pi_attempts WHERE conversation_id=? AND status!='denied' LIMIT 32769",
         id,
       );
-      if (attempts.length > 32768) return fail('overlap-attempt-window-exhausted');
+      if (tasks.length > 32768 || attempts.length > 32768)
+        return fail('overlap-attempt-window-exhausted');
+      if (tasks.some((item) => JSON.parse(item.record).state?.status !== 'terminal'))
+        unknown = true;
       if (
         attempts.some((item) => {
-          const outcome: unknown = JSON.parse(item.outcome_json ?? 'null');
+          const out: unknown = JSON.parse(item.outcome_json ?? 'null');
           return (
             item.status !== 'settled' ||
-            !isPlainObject(outcome) ||
-            !isPlainObject(outcome.runBudget) ||
-            typeof outcome.runBudget.settledTokens !== 'number' ||
-            outcome.runBudget.violation !== undefined
+            !isPlainObject(out) ||
+            !isPlainObject(out.runBudget) ||
+            typeof out.runBudget.settledTokens !== 'number' ||
+            out.runBudget.violation !== undefined
           );
         })
       )
@@ -590,13 +593,9 @@ export function assertNativeSourceUpdateNoOverlapInTx(
     if (effects.length > 32768) return fail('overlap-effect-window-exhausted');
     if (
       effects.some((item) => {
-        const authority = JSON.parse(item.authority_json);
-        const text = authority?.revisions?.['closure.native-tool-producer'];
+        const text = JSON.parse(item.authority_json)?.revisions?.['closure.native-tool-producer'];
         const producer = typeof text === 'string' ? JSON.parse(text) : undefined;
-        return (
-          isPlainObject(producer) &&
-          nativeSourceHash(producer.operation) === nativeSourceHash(operation)
-        );
+        return isPlainObject(producer) && nativeSourceHash(producer.operation) === opHash;
       })
     )
       unknown = true;

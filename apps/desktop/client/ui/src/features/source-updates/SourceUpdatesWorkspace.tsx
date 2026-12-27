@@ -68,15 +68,10 @@ const stageKeys = WORKBENCH_SOURCE_UPDATE_STAGES;
 type RowStatus = 'current' | 'needs' | 'blocked';
 function rowStatus(row: SourceUpdateCatalogRow | undefined): RowStatus {
   if (!row || row.sourceState.status !== 'current') return 'blocked';
-  const presentStates = stageKeys
-    .map((stage) => getCatalogStageState(row, stage))
-    .filter((st): st is NonNullable<typeof st> => st !== undefined);
-  if (
-    presentStates.length === 0 ||
-    presentStates.some((st) => st.status === 'unavailable' && !isNotApplicableStageState(st))
-  )
+  const s = stageKeys.map((k) => getCatalogStageState(row, k)).filter((v) => v !== undefined);
+  if (!s.length || s.some((v) => v.status === 'unavailable' && !isNotApplicableStageState(v)))
     return 'blocked';
-  return presentStates.every((st) => isStageSettled(st)) ? 'current' : 'needs';
+  return s.every(isStageSettled) ? 'current' : 'needs';
 }
 
 /** Both entry points reuse this projection of the same native action and source readers. */
@@ -202,7 +197,6 @@ export function SourceUpdatesWorkspace() {
     !state.pending &&
     !state.resume &&
     state.selected.every((id) => canUpdateSourceRow(state.rows[id], state.stages));
-
   useEffect(() => {
     const element = document.activeElement;
     if (element instanceof HTMLElement) returnFocus.current = element;
@@ -280,27 +274,26 @@ export function SourceUpdatesWorkspace() {
     change();
     setPage(0);
   };
-  const refresh = () => {
-    const ids = batch ? visible.map((chapter) => chapter.id) : state.focused ? [state.focused] : [];
+  const su = useSourceUpdatesStore.getState();
+  const refresh = (alsoView: unknown = true) => {
+    const ids = batch ? visible.map((c) => c.id) : state.focused ? [state.focused] : [];
     if (batch && status !== 'all') setScanRefresh((value) => value + 1);
-    else if (ids.length) void useSourceUpdatesStore.getState().loadSourceUpdatesRows(ids);
-    void useSourceUpdatesStore.getState().loadSourceUpdatesTasks();
-    if (state.view) void useSourceUpdatesStore.getState().refreshSourceUpdate();
+    else if (ids.length) void su.loadSourceUpdatesRows(ids);
+    void su.loadSourceUpdatesTasks();
+    if (alsoView !== false && state.view) void su.refreshSourceUpdate();
   };
+  const reconcile = () =>
+    void su
+      .reconcileSourceUpdate()
+      .then(() => useSourceUpdatesStore.getState().sourceUpdatesError === null && refresh(false));
   const begin = (ids?: string[]) => {
     setTab('task');
-    void useSourceUpdatesStore.getState().beginSourceUpdate(ids);
+    void su.beginSourceUpdate(ids);
   };
   const error = state.error && (
     <PanelError
       message={t(`sourceUpdates.errors.${state.error}`)}
-      onRetry={
-        state.pending || state.resume
-          ? () => {
-              void useSourceUpdatesStore.getState().checkPendingSourceUpdate();
-            }
-          : refresh
-      }
+      onRetry={state.pending || state.resume ? () => void su.checkPendingSourceUpdate() : refresh}
       retryLabel={t(
         state.pending || state.resume ? 'sourceUpdates.check' : 'sourceUpdates.refresh',
       )}
@@ -494,12 +487,7 @@ export function SourceUpdatesWorkspace() {
                     </Button>
                   )}
                   {['recovery', 'blocked', 'stopped'].includes(state.view.state) && (
-                    <Button
-                      disabled={state.controlBusy}
-                      onClick={() => {
-                        void useSourceUpdatesStore.getState().reconcileSourceUpdate();
-                      }}
-                    >
+                    <Button disabled={state.controlBusy} onClick={reconcile}>
                       {t('sourceUpdates.check')}
                     </Button>
                   )}

@@ -224,4 +224,24 @@ describe('chapterChunkWatcher（Story 8.3 S3）', () => {
     await waitForCalls(reindexChapter, 2); // 后续章照常（未死链）
     expect(reindexChapter.mock.calls[1]![2]).toBe('ch_002');
   });
+
+  it('BUG-P1-08: superseded / vector-integration/source-changed retries once cleanly without throwing batch error', async () => {
+    let calls = 0;
+    reindexChapter.mockImplementation(async () => {
+      calls += 1;
+      if (calls === 1) return { outcome: 'superseded', chunkCount: 0 };
+      if (calls === 2) throw new Error('vector-integration/source-changed');
+      return { outcome: 'written', chunkCount: 1 };
+    });
+    startChapterChunkWatcher(TMP);
+    emitWatchEvent(TMP, 'chapters/ch_001.md');
+    // First attempt returns superseded -> schedules single retry after ~250ms -> second attempt throws source-changed -> stops after 1 retry (no infinite loop)
+    await waitForCalls(reindexChapter, 2);
+    await tick(400);
+    expect(reindexChapter).toHaveBeenCalledTimes(2);
+    // Subsequent real save resets retry budget and succeeds cleanly
+    emitWatchEvent(TMP, 'chapters/ch_001.md');
+    await waitForCalls(reindexChapter, 3);
+    expect(reindexChapter).toHaveBeenCalledTimes(3);
+  });
 });

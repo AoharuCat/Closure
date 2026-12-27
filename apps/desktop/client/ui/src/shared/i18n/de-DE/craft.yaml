@@ -1015,6 +1015,11 @@ sourceUpdates:
     timeout: "Zeitüberschreitung in dieser Phase. Warten Sie kurz und klicken Sie auf „Ergebnis prüfen“ oder „Offene Phasen fortsetzen“."
     aborted: "Diese Phase wurde unterbrochen. Klicken Sie auf „Ergebnis prüfen“ oder „Offene Phasen fortsetzen“, um fortzufahren."
     genericCode: "Bei dieser Phase ist ein Problem aufgetreten. Klicken Sie auf „Ergebnis prüfen“ oder „Offene Phasen fortsetzen“."
+    sourceDrift: "Kapiteltext oder Einstellungen wurden vor dem Start geändert, daher wurde diese Aufgabe nicht gestartet. Aktualisieren Sie und versuchen Sie es erneut."
+    axisOutcomesIncomplete: "Einige Bereiche wurden nicht vollständig geprüft oder extrahiert. Klicken Sie auf „Offene Phasen fortsetzen“, um es erneut zu versuchen."
+    noPublishedGeneration: "Dieser Aktualisierungsversuch ist fehlgeschlagen und es liegt noch keine veröffentlichte Version vor. Prüfen Sie Ihre Modelleinstellungen und versuchen Sie es erneut."
+  workbenchDraftFallbackNotice: "Die Werkbank konnte nicht sofort senden. Ihre Anweisung wurde im Entwurfsfeld gespeichert, damit Sie sie prüfen und absenden können."
+  capsuleAriaWithRecentFailures: "{base}, {count} frühere Fehlermeldung(en)"
   axisUsage:
     title: "Achsen-Quellstatus & historische Nutzung"
     readOnly: "Aktuelle Quellqualifizierung und ursprüngliche Abrechnung werden getrennt angezeigt; nach Quelländerungen bleibt historische Nutzung erhalten. Aktualisieren liest nur bestehende Einträge."

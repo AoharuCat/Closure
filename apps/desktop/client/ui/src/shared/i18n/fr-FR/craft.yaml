@@ -1008,6 +1008,11 @@ sourceUpdates:
     timeout: "Cette étape a expiré. Patientez un instant puis cliquez sur « Vérifier le résultat » ou « Poursuivre les étapes inachevées »."
     aborted: "Cette étape a été interrompue. Cliquez sur « Vérifier le résultat » ou « Poursuivre les étapes inachevées » pour terminer."
     genericCode: "Un problème est survenu lors de cette étape. Cliquez sur « Vérifier le résultat » ou « Poursuivre les étapes inachevées »."
+    sourceDrift: "Le texte du chapitre ou les paramètres ont changé avant le lancement ; cette tâche n’a donc pas démarré. Actualisez puis réessayez."
+    axisOutcomesIncomplete: "Certaines dimensions n’ont pas terminé la vérification ou l’extraction. Cliquez sur « Poursuivre les étapes inachevées » pour réessayer."
+    noPublishedGeneration: "Cette tentative de mise à jour a échoué et aucune version publiée n’est encore disponible. Vérifiez les réglages du modèle et réessayez."
+  workbenchDraftFallbackNotice: "L’espace de travail n’a pas pu envoyer immédiatement la consigne. Elle a été placée dans le brouillon afin que vous puissiez la vérifier et l’envoyer."
+  capsuleAriaWithRecentFailures: "{base}, {count} anomalie(s) récente(s)"
   axisUsage:
     title: "Qualification des axes et usage historique"
     readOnly: "La qualification actuelle et la comptabilité d'origine sont affichées séparément. Les usages réglés sont conservés après modification des sources. L'actualisation ne fait que lire les registres."

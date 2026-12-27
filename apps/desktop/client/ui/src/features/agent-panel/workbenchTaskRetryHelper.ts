@@ -302,19 +302,30 @@ export function deriveCapsuleTriggerSummary(opts: {
                   ? t('enhancedRuntime.errors.read-failed')
                   : t('workbench.tasks.browserErrorCapsule');
   const hasRetryOrAlert = retrySummary.hasPartialError || retrySummary.hasRetrying;
+  const baseAria = t('workbench.tasks.capsuleAria', {
+    running: counts.running,
+    waiting: counts.waiting + counts.interrupted,
+    done: counts.done + counts.unread,
+  });
   const ariaLabel = minimized
     ? t('workbench.tasks.restore', { count: total })
-    : t('workbench.tasks.capsuleAria', {
-        running: counts.running,
-        waiting: counts.waiting + counts.interrupted,
-        done: counts.done + counts.unread,
-      });
+    : recentFailedCount > 0
+      ? t('sourceUpdates.capsuleAriaWithRecentFailures', {
+          base: baseAria,
+          count: recentFailedCount,
+        })
+      : baseAria;
+  const hasActiveAlert =
+    counts.interrupted > 0 ||
+    retrySummary.hasPartialError ||
+    retrySummary.hasUnreadError ||
+    Boolean(browserError);
   const capsuleStatus: 'running' | 'warning' | 'error' | 'success' =
     counts.running > 0
       ? 'running'
       : counts.waiting > 0 || counts.interrupted > 0 || hasRetryOrAlert || Boolean(browserError)
         ? 'warning'
-        : retrySummary.hasUnreadError || recentFailedCount > 0
+        : retrySummary.hasUnreadError
           ? 'error'
           : 'success';
   const showWarningDot =
@@ -322,18 +333,11 @@ export function deriveCapsuleTriggerSummary(opts: {
     counts.interrupted > 0 ||
     hasRetryOrAlert ||
     Boolean(browserError) ||
-    retrySummary.hasUnreadError ||
-    recentFailedCount > 0;
-  const hasAlertTone =
-    counts.interrupted > 0 ||
-    retrySummary.hasPartialError ||
-    retrySummary.hasUnreadError ||
-    recentFailedCount > 0 ||
-    Boolean(browserError);
+    retrySummary.hasUnreadError;
+  const hasAlertTone = hasActiveAlert;
   const warningDotCount =
     counts.waiting +
     counts.interrupted +
-    recentFailedCount +
     (browserError || hasRetryOrAlert || retrySummary.hasUnreadError ? 1 : 0);
   return { total, label, ariaLabel, capsuleStatus, showWarningDot, hasAlertTone, warningDotCount };
 }

@@ -1077,6 +1077,11 @@ sourceUpdates:
     timeout: 本次环节处理超时，请稍候片刻后点击「核实结果」或「续接未完成的环节」重试。
     aborted: 本次环节已中止，如需补齐请点击「核实结果」或「续接未完成的环节」。
     genericCode: 该环节执行遇到问题，请点击「核实结果」或「续接未完成的环节」重试。
+    sourceDrift: 启动前章节正文或设定已发生变化，本次任务未启动。请刷新核对后重新发起。
+    axisOutcomesIncomplete: 部分维度未能完成核对或提取，结果尚不完整。请点击「续接未完成的环节」重试。
+    noPublishedGeneration: 本轮补齐未成功，当前尚未生成可用的已发布版本。请检查模型设置后重试。
+  workbenchDraftFallbackNotice: 右侧工作台暂无法直接发送，指令已放入输入框草稿，请确认后点击发送。
+  capsuleAriaWithRecentFailures: "{base}，另有 {count} 项历史异常记录"
   axisUsage:
     title: 五轴来源资格与历史用量
     readOnly: 当前来源资格与原执行结算分别显示；来源已变化时，历史已结算用量仍保留。刷新只读取已有记录。

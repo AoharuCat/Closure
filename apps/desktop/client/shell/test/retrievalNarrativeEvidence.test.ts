@@ -1752,14 +1752,22 @@ ${body}`,
     ).toContain('needle');
   });
 
-  it('rejects index mutation and host revocation after preparation', async () => {
+  it('rejects index mutation and host revocation after preparation while ignoring housekeeping-only refresh', async () => {
     await index('ch-a', 'needle evidence');
     const ctx = host();
     const scope = await NarrativeReadScope.open(projectId, ctx);
     await scope.prepareEntries();
-    getDb()
-      .prepare('UPDATE closure_entry SET body_text=? WHERE project_id=?')
-      .run('changed', projectId);
+    const updateEntry = (sql: string, ...args: unknown[]) =>
+      getDb()
+        .prepare(sql)
+        .run(...args);
+    updateEntry(
+      "UPDATE closure_entry SET updated_at='2099-01-01 00:00:00',model='m2',dim=384 WHERE project_id=?",
+      projectId,
+    );
+    await expect(scope.revalidate()).resolves.toBeUndefined();
+    expect(() => scope.assertArchiveSourcesCurrent()).not.toThrow();
+    updateEntry('UPDATE closure_entry SET body_text=? WHERE project_id=?', 'changed', projectId);
     await expect(scope.revalidate()).rejects.toThrow('read-index-changed');
     ctx.validateReadContext = async () => {
       throw new Error('native-answer-revoked');
@@ -1776,27 +1784,24 @@ ${body}`,
       reads++;
       controller.abort(new Error('fixture-read-abort'));
     };
-    expect(() => readChapterSourceChecked(projectDir, 'ch-a', observed, controller.signal)).toThrow(
-      'fixture-read-abort',
-    );
-    expect(reads).toBe(1);
-    expect(observed).not.toHaveBeenCalled();
+    const run = () => readChapterSourceChecked(projectDir, 'ch-a', observed, controller.signal);
+    expect(run).toThrow('fixture-read-abort');
+    expect([reads, observed.mock.calls.length]).toEqual([1, 0]);
   });
 
   it('forwards the real rerank signal and rejects a late endpoint result', async () => {
     const controller = new AbortController();
-    await expect(
-      rerankCandidates('needle', [{ bodyText: 'a' }, { bodyText: 'b' }], 1, {
-        resolveModel: () => model,
-        signal: controller.signal,
-        rerank: async (_model, _query, _docs, signal) => {
-          expect(signal?.aborted).toBe(false);
-          controller.abort(new Error('late-rerank'));
-          expect(signal?.aborted).toBe(true);
-          return [0, 1];
-        },
-      }),
-    ).rejects.toThrow('late-rerank');
+    const pending = rerankCandidates('needle', [{ bodyText: 'a' }, { bodyText: 'b' }], 1, {
+      resolveModel: () => model,
+      signal: controller.signal,
+      rerank: async (_m, _q, _d, signal) => {
+        expect(signal?.aborted).toBe(false);
+        controller.abort(new Error('late-rerank'));
+        expect(signal?.aborted).toBe(true);
+        return [0, 1];
+      },
+    });
+    await expect(pending).rejects.toThrow('late-rerank');
   });
 
   it('reuses request vectors by full identity while every SQL branch requalifies its own eligible set', async () => {
@@ -1819,26 +1824,23 @@ ${body}`,
         return ids.map((entryId) => ({ entryId, vectorKind: 'chunk', distance: 0.1 }));
       });
     for (const chapter of ['ch-a', 'ch-b']) {
-      const hits = await searchClosure(
-        projectId,
-        'needle',
-        {
-          eligibleEntryIds: [chapterEntryId(projectId, chapter, 0)],
-          querySession: session,
-          vectorIdentity: identity,
-          revalidate,
-        },
-        { resolveModel: () => model, embed },
-      );
+      const opts = {
+        eligibleEntryIds: [chapterEntryId(projectId, chapter, 0)],
+        querySession: session,
+        vectorIdentity: identity,
+        revalidate,
+      };
+      const hits = await searchClosure(projectId, 'needle', opts, {
+        resolveModel: () => model,
+        embed,
+      });
       expect(hits.every((hit) => hit.chapterId === chapter)).toBe(true);
       expect(hits).toHaveLength(1);
     }
     dense.mockRestore();
-    expect(embed).toHaveBeenCalledTimes(1);
-    expect(revalidate).toHaveBeenCalledTimes(10);
+    expect([embed.mock.calls.length, revalidate.mock.calls.length]).toEqual([1, 10]);
     await session.embed(model, 'needle', { ...identity, modelRevision: 'fixture-v2' }, embed);
-    expect(embed).toHaveBeenCalledTimes(2);
-    expect(currentRetrievalQuerySession()).toBeUndefined();
+    expect([embed.mock.calls.length, currentRetrievalQuerySession()]).toEqual([2, undefined]);
     await withRetrievalQuerySession(async () => {
       const parent = currentRetrievalQuerySession();
       expect(parent).toBeDefined();
@@ -1850,9 +1852,7 @@ ${body}`,
   });
 
   it('does not propagate through excluded graph endpoints and enforces real edge work', async () => {
-    await index('ch-a', 'a');
-    await index('ch-b', 'b');
-    await index('ch-c', 'c');
+    for (const ch of ['ch-a', 'ch-b', 'ch-c']) await index(ch, ch.slice(-1));
     const ids = chapterIds.map((id) => chapterEntryId(projectId, id, 0));
     const insert =
       getDb().prepare(`INSERT INTO closure_relation(relation_id,project_id,src_entry_id,tgt_entry_id,relation_type,visibility)

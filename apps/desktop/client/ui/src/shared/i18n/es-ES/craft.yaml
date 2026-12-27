@@ -1008,6 +1008,11 @@ sourceUpdates:
     timeout: "Esta etapa superó el tiempo de espera. Espera un momento y haz clic en «Verificar resultado» o «Reanudar etapas pendientes»."
     aborted: "Esta etapa se interrumpió. Haz clic en «Verificar resultado» o «Reanudar etapas pendientes» para continuar."
     genericCode: "Ocurrió un problema en esta etapa. Haz clic en «Verificar resultado» o «Reanudar etapas pendientes»."
+    sourceDrift: "El texto del capítulo o la configuración cambiaron antes de iniciar, por lo que esta tarea no comenzó. Actualiza e inténtalo de nuevo."
+    axisOutcomesIncomplete: "Algunas dimensiones no terminaron de comprobarse o extraerse. Haz clic en «Reanudar etapas pendientes» para reintentar."
+    noPublishedGeneration: "Este intento de actualización falló y aún no hay una versión publicada disponible. Revisa la configuración del modelo e inténtalo de nuevo."
+  workbenchDraftFallbackNotice: "El panel de trabajo no pudo enviar la instrucción ahora mismo. Se guardó en el borrador para que puedas revisarla y enviarla."
+  capsuleAriaWithRecentFailures: "{base}, {count} registro(s) de error reciente(s)"
   axisUsage:
     title: "Aptitud de ejes y uso histórico"
     readOnly: "La aptitud vigente de la fuente y la contabilidad original se muestran aparte. El uso histórico liquidado se conserva tras cambios. Actualizar solo lee registros existentes."

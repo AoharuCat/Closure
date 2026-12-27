@@ -9,6 +9,7 @@ import {
 } from './chapterCasSaveHelper';
 import { flushPendingEditorContent } from './editorContentFlush';
 import { documentBufferRegistry } from './documentBufferRegistry';
+import { canonicalProjectPath, stripPathPrefix } from './canonicalProjectPath';
 import { sameProjectPath } from './projectRunBusy';
 import { registerProjectReset } from './resetRegistry';
 import {
@@ -60,6 +61,9 @@ export type RecentlyClosedTab = {
 };
 
 const RECENTLY_CLOSED_LIMIT = 10;
+const tabPathKey = (p: string) => canonicalProjectPath(p.replace(/^(?:\.[\\/])+/, ''));
+const sameTabPath = (a: string | null | undefined, b: string | null | undefined) =>
+  Boolean(a && b && tabPathKey(a) === tabPathKey(b));
 
 export type PendingBulkClose = {
   dirtyPaths: string[];
@@ -136,20 +140,17 @@ export type FileTabsSlice = {
 
 function rememberClosedTab(prev: RecentlyClosedTab[], tab: FileTab): RecentlyClosedTab[] {
   if (tab.kind === 'image') return prev;
-  const filtered = prev.filter((t) => t.path !== tab.path);
+  const filtered = prev.filter((t) => !sameTabPath(t.path, tab.path));
   const next: RecentlyClosedTab[] = [
     { path: tab.path, name: tab.name, kind: tab.kind ?? 'text' },
     ...filtered,
   ];
   return next.slice(0, RECENTLY_CLOSED_LIMIT);
 }
-
 const rememberClosedTabs = (prev: RecentlyClosedTab[], tabs: FileTab[]) =>
   tabs.reduce(rememberClosedTab, prev);
-
-function dropFromRecentlyClosed(prev: RecentlyClosedTab[], path: string): RecentlyClosedTab[] {
-  return prev.filter((t) => t.path !== path);
-}
+const dropFromRecentlyClosed = (prev: RecentlyClosedTab[], path: string) =>
+  prev.filter((t) => !sameTabPath(t.path, path));
 
 function buildSessionSnapshot(state: FileTabsSlice): ProjectSessionSnapshot {
   const openPathSet = new Set(state.openFiles.map((file) => file.path));
@@ -179,14 +180,12 @@ const hasViewportChange = (
   (v.selectionStart !== undefined && f.selectionStart !== v.selectionStart) ||
   (v.selectionEnd !== undefined && f.selectionEnd !== v.selectionEnd) ||
   (v.scrollTop !== undefined && f.scrollTop !== v.scrollTop);
-
 const VIEWPORT_PERSIST_THROTTLE_MS = 250;
 const CLEARED_EXT = {
   externalState: undefined,
   externalChangeId: undefined,
   externalOverwriteId: undefined,
 } as const;
-
 export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSlice> = (
   set,
   get,
@@ -212,7 +211,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     persistProjectTabs(get() as any);
   };
   const patchTab = (path: string, up: (f: FileTab) => FileTab) =>
-    set((s) => ({ openFiles: s.openFiles.map((f) => (f.path === path ? up(f) : f)) }));
+    set((s) => ({ openFiles: s.openFiles.map((f) => (sameTabPath(f.path, path) ? up(f) : f)) }));
   const persistViewport = () => {
     const now = Date.now();
     const elapsed = now - lastViewportPersistAt;
@@ -244,10 +243,12 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       return 'failed';
     }
     flushPendingEditorContent();
-    const file = get().openFiles.find((f) => f.path === path);
-    if (!file || documentBufferRegistry.getMeta(path)?.chunkMeta?.eof === false) return 'failed';
+    const file = get().openFiles.find((f) => sameTabPath(f.path, path));
+    if (!file || documentBufferRegistry.getMeta(file.path)?.chunkMeta?.eof === false)
+      return 'failed';
     if (file.kind === 'image' || file.unloaded) return 'saved';
     const tabId = file.id;
+    const targetPath = file.path;
     const contentToSave = file.content;
     const casRes = await runTabCasSave({
       file,
@@ -257,7 +258,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       getOpenFiles: () => get().openFiles,
       updateTab: (up) =>
         set((s) => ({
-          openFiles: s.openFiles.map((f) => (f.id === tabId && f.path === path ? up(f) : f)),
+          openFiles: s.openFiles.map((f) => (f.id === tabId && f.path === targetPath ? up(f) : f)),
         })),
       refreshStaleChapters: (get() as unknown as { refreshStaleChapters?: () => Promise<unknown> })
         .refreshStaleChapters,
@@ -270,13 +271,16 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
           : file.diskAbsent === true
             ? null
             : file.savedContent;
-      if (expected === undefined || !get().openFiles.some((f) => f.id === tabId && f.path === path))
+      if (
+        expected === undefined ||
+        !get().openFiles.some((f) => f.id === tabId && f.path === targetPath)
+      )
         return 'failed';
       const ok = await callDesktopOptional('fs', 'writeFile', file.path, contentToSave, expected);
       if (ok !== true) return 'failed';
       set((s) => ({
         openFiles: s.openFiles.map((f) =>
-          f.id === tabId && f.path === path
+          f.id === tabId && f.path === targetPath
             ? {
                 ...f,
                 savedContent: contentToSave,
@@ -296,9 +300,9 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
             : f,
         ),
       }));
-      const current = get().openFiles.find((f) => f.id === tabId && f.path === path);
+      const current = get().openFiles.find((f) => f.id === tabId && f.path === targetPath);
       if (!current) return 'failed';
-      if (isChapterMarkdownPath(path))
+      if (isChapterMarkdownPath(targetPath))
         void (
           get() as unknown as { refreshStaleChapters?: () => Promise<unknown> }
         ).refreshStaleChapters?.();
@@ -307,7 +311,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       return 'failed';
     }
   };
-
   // Drop every open tab on project switch so prior-project paths cannot bleed across.
   registerProjectReset(() => {
     projectEpoch += 1;
@@ -327,7 +330,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       pendingBulkClose: null,
     });
   });
-
   let prevActivePath: string | null = null;
   store.subscribe((state) => {
     const s = state as FileTabsSlice & {
@@ -342,7 +344,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     const prev = prevActivePath;
     prevActivePath = s.activeFilePath;
     if (restoringTabs) return;
-
     if (
       s.activeFilePath &&
       (s.mainView === 'files' || (prev !== null && s.activeFilePath !== prev))
@@ -381,7 +382,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       }
     }
   });
-
   return {
     openFiles: [],
     activeFilePath: null,
@@ -389,23 +389,23 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     pinnedPaths: new Set(),
     pendingCloseConfirm: null,
     pendingBulkClose: null,
-
     openFile: (path, name, content, options) => {
       const activate = options?.activate !== false;
-      if (activate && get().activeFilePath !== path) flushPendingEditorContent();
       const state = get();
-      const activation = activate ? { activeFilePath: path, mainView: 'files' } : {};
-      const existing = state.openFiles.find((f) => f.path === path);
+      const existing = state.openFiles.find((f) => sameTabPath(f.path, path));
+      const targetPath = existing ? existing.path : path;
+      if (activate && !sameTabPath(get().activeFilePath, targetPath)) flushPendingEditorContent();
+      const activation = activate ? { activeFilePath: targetPath, mainView: 'files' } : {};
       if (existing) {
         const hydrateLazyWithProvided = existing.unloaded && content.length > 0;
         const shouldUpdateTabs = Boolean(options?.reveal || hydrateLazyWithProvided);
         (set as any)({
           ...activation,
-          recentlyClosed: dropFromRecentlyClosed(state.recentlyClosed, path),
+          recentlyClosed: dropFromRecentlyClosed(state.recentlyClosed, targetPath),
           ...(shouldUpdateTabs
             ? {
                 openFiles: state.openFiles.map((f) =>
-                  f.path === path
+                  sameTabPath(f.path, targetPath)
                     ? {
                         ...f,
                         ...(options?.reveal ? { reveal: options.reveal } : {}),
@@ -419,9 +419,8 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
             : {}),
         });
         persist();
-        if (existing.unloaded && !hydrateLazyWithProvided) {
-          void get().ensureFileTabLoaded(path);
-        }
+        if (existing.unloaded && !hydrateLazyWithProvided)
+          void get().ensureFileTabLoaded(targetPath);
         return;
       }
       // Keep the on-disk text verbatim.
@@ -444,74 +443,72 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       });
       persist();
     },
-
     closeFile: (path) => {
       const state = get();
-      const idx = state.openFiles.findIndex((f) => f.path === path);
+      const idx = state.openFiles.findIndex((f) => sameTabPath(f.path, path));
       if (idx === -1) return;
       const closing = state.openFiles[idx];
-      const next = state.openFiles.filter((f) => f.path !== path);
+      const next = state.openFiles.filter((f) => !sameTabPath(f.path, path));
       let nextActive = state.activeFilePath;
-      if (state.activeFilePath === path) {
-        if (next.length === 0) {
-          nextActive = null;
-        } else if (idx >= next.length) {
-          nextActive = next[next.length - 1].path;
-        } else {
-          nextActive = next[idx].path;
-        }
+      if (sameTabPath(state.activeFilePath, path)) {
+        nextActive =
+          next.length === 0
+            ? null
+            : idx >= next.length
+              ? next[next.length - 1].path
+              : next[idx].path;
       }
       set({
         openFiles: next,
         activeFilePath: nextActive,
         recentlyClosed: rememberClosedTab(state.recentlyClosed, closing),
-        pendingCloseConfirm: state.pendingCloseConfirm === path ? null : state.pendingCloseConfirm,
+        pendingCloseConfirm: sameTabPath(state.pendingCloseConfirm, path)
+          ? null
+          : state.pendingCloseConfirm,
       });
       persist();
     },
-
     requestCloseFile: (path) => {
       flushPendingEditorContent();
-      const state = get();
-      const tab = state.openFiles.find((f) => f.path === path);
+      const tab = get().openFiles.find((f) => sameTabPath(f.path, path));
       if (!tab) return;
-      if (tab.kind === 'text' && tab.content !== tab.savedContent) {
-        set({ pendingCloseConfirm: path });
-      } else {
-        get().closeFile(path);
-      }
+      if (tab.kind === 'text' && tab.content !== tab.savedContent)
+        set({ pendingCloseConfirm: tab.path });
+      else get().closeFile(tab.path);
     },
-
     cancelCloseConfirm: () => {
       set({ pendingCloseConfirm: null });
     },
-
     closeOtherFiles: (keepPath) => {
       flushPendingEditorContent();
       const state = get();
-      const closing = state.openFiles.filter((f) => f.path !== keepPath);
+      const keep = state.openFiles.find((f) => sameTabPath(f.path, keepPath));
+      if (!keep) return;
+      const closing = state.openFiles.filter((f) => !sameTabPath(f.path, keep.path));
       const dirty = closing.filter((f) => f.kind === 'text' && f.content !== f.savedContent);
       if (dirty.length > 0) {
         set({
-          pendingBulkClose: { dirtyPaths: dirty.map((f) => f.path), action: 'other', keepPath },
+          pendingBulkClose: {
+            dirtyPaths: dirty.map((f) => f.path),
+            action: 'other',
+            keepPath: keep.path,
+          },
         });
         return;
       }
-      const keep = state.openFiles.find((f) => f.path === keepPath);
-      if (!keep) return;
       set({
         openFiles: [keep],
-        activeFilePath: keepPath,
+        activeFilePath: keep.path,
         recentlyClosed: rememberClosedTabs(state.recentlyClosed, closing),
       });
       persist();
     },
-
     closeFilesToRight: (anchorPath) => {
       flushPendingEditorContent();
       const state = get();
-      const idx = state.openFiles.findIndex((f) => f.path === anchorPath);
+      const idx = state.openFiles.findIndex((f) => sameTabPath(f.path, anchorPath));
       if (idx === -1) return;
+      const targetAnchor = state.openFiles[idx].path;
       const remaining = state.openFiles.slice(0, idx + 1);
       const closing = state.openFiles.slice(idx + 1);
       const dirty = closing.filter((f) => f.kind === 'text' && f.content !== f.savedContent);
@@ -520,14 +517,14 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
           pendingBulkClose: {
             dirtyPaths: dirty.map((f) => f.path),
             action: 'right',
-            keepPath: anchorPath,
+            keepPath: targetAnchor,
           },
         });
         return;
       }
       const nextActive =
-        state.activeFilePath && !remaining.some((f) => f.path === state.activeFilePath)
-          ? anchorPath
+        state.activeFilePath && !remaining.some((f) => sameTabPath(f.path, state.activeFilePath))
+          ? targetAnchor
           : state.activeFilePath;
       set({
         openFiles: remaining,
@@ -536,7 +533,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       });
       persist();
     },
-
     closeAllFiles: () => {
       flushPendingEditorContent();
       const state = get();
@@ -554,7 +550,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       });
       persist();
     },
-
     async confirmBulkClose(save) {
       const bulk = get().pendingBulkClose;
       if (!bulk) return;
@@ -580,23 +575,26 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         });
         persist();
       } else if (bulk.action === 'other' && bulk.keepPath) {
-        const keep = state.openFiles.find((f) => f.path === bulk.keepPath);
+        const keep = state.openFiles.find((f) => sameTabPath(f.path, bulk.keepPath));
         if (keep) {
-          const closing = state.openFiles.filter((f) => f.path !== bulk.keepPath);
           set({
             openFiles: [keep],
-            activeFilePath: bulk.keepPath,
-            recentlyClosed: rememberClosedTabs(state.recentlyClosed, closing),
+            activeFilePath: keep.path,
+            recentlyClosed: rememberClosedTabs(
+              state.recentlyClosed,
+              state.openFiles.filter((f) => !sameTabPath(f.path, keep.path)),
+            ),
           });
           persist();
         }
       } else if (bulk.action === 'right' && bulk.keepPath) {
-        const idx = state.openFiles.findIndex((f) => f.path === bulk.keepPath);
+        const idx = state.openFiles.findIndex((f) => sameTabPath(f.path, bulk.keepPath));
         if (idx !== -1) {
           const remaining = state.openFiles.slice(0, idx + 1);
           const nextActive =
-            state.activeFilePath && !remaining.some((f) => f.path === state.activeFilePath)
-              ? bulk.keepPath
+            state.activeFilePath &&
+            !remaining.some((f) => sameTabPath(f.path, state.activeFilePath))
+              ? state.openFiles[idx].path
               : state.activeFilePath;
           set({
             openFiles: remaining,
@@ -610,9 +608,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         }
       }
     },
-
     cancelBulkClose: () => set({ pendingBulkClose: null }),
-
     reopenLastClosedFile: async () => {
       const state = get();
       const last = state.recentlyClosed[0];
@@ -637,7 +633,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       get().openFile(last.path, last.name, content, { kind: 'text' });
       set((s) => ({ recentlyClosed: dropFromRecentlyClosed(s.recentlyClosed, last.path) }));
     },
-
     cycleActiveFile: (direction) => {
       flushPendingEditorContent();
       const state = get();
@@ -649,7 +644,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       set({ activeFilePath: state.openFiles[nextIdx].path });
       persist();
     },
-
     updateFileContent: (path, content) => {
       if (isSandboxShowcaseMeta((get() as { currentProject?: unknown }).currentProject)) {
         notifySandboxReadonly((get() as { resolvedLocale?: string }).resolvedLocale);
@@ -657,35 +651,34 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       }
       set((s) => ({
         openFiles: s.openFiles.map((f) =>
-          f.path === path ? { ...f, content, unloaded: undefined } : f,
+          sameTabPath(f.path, path) ? { ...f, content, unloaded: undefined } : f,
         ),
       }));
     },
-
     updateFileViewport: (path, viewport) => {
       const state = get();
-      const current = state.openFiles.find((f) => f.path === path);
+      const current = state.openFiles.find((f) => sameTabPath(f.path, path));
       if (!current || !hasViewportChange(current, viewport)) return;
       const patch: Partial<Pick<FileTab, 'selectionStart' | 'selectionEnd' | 'scrollTop'>> = {};
       if (viewport.selectionStart !== undefined) patch.selectionStart = viewport.selectionStart;
       if (viewport.selectionEnd !== undefined) patch.selectionEnd = viewport.selectionEnd;
       if (viewport.scrollTop !== undefined) patch.scrollTop = viewport.scrollTop;
-      set({ openFiles: state.openFiles.map((f) => (f.path === path ? { ...f, ...patch } : f)) });
+      set({
+        openFiles: state.openFiles.map((f) => (sameTabPath(f.path, path) ? { ...f, ...patch } : f)),
+      });
       persistViewport();
     },
-
     renameOpenFile: (oldPath, newPath, newName) => {
       const state = get();
       const splitFilePath: string | null = (state as any).splitFilePath ?? null;
-      const oldPrefix = oldPath.endsWith('/') ? oldPath : `${oldPath}/`;
+      const stripLead = (p: string) => p.replace(/^(?:\.[\\/])+/, '');
       const rebase = (p: string): string | null => {
-        if (p === oldPath) return newPath;
-        if (p.startsWith(oldPrefix)) return newPath + p.slice(oldPath.length);
-        return null;
+        const rest = stripPathPrefix(stripLead(p), stripLead(oldPath));
+        if (rest === null) return null;
+        return rest === '' ? newPath : `${newPath.replace(/\\/g, '/').replace(/\/+$/, '')}/${rest}`;
       };
       const affected = state.openFiles.some((f) => rebase(f.path) !== null);
       if (!affected && (splitFilePath === null || rebase(splitFilePath) === null)) return;
-
       const nextPinned = new Set(state.pinnedPaths);
       for (const p of state.pinnedPaths) {
         const np = rebase(p);
@@ -694,17 +687,17 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
           nextPinned.add(np);
         }
       }
-
       const nextActive = state.activeFilePath
         ? (rebase(state.activeFilePath) ?? state.activeFilePath)
         : state.activeFilePath;
       const nextSplit = splitFilePath ? (rebase(splitFilePath) ?? splitFilePath) : splitFilePath;
-
       (set as any)({
         openFiles: state.openFiles.map((f) => {
           const np = rebase(f.path);
           if (np === null) return f;
-          return f.path === oldPath ? { ...f, path: np, name: newName } : { ...f, path: np };
+          return sameTabPath(f.path, oldPath)
+            ? { ...f, path: np, name: newName }
+            : { ...f, path: np };
         }),
         activeFilePath: nextActive,
         splitFilePath: nextSplit,
@@ -712,7 +705,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       });
       persist();
     },
-
     restoreProjectTabs: async (projectPath) => {
       const capturedEpoch = projectEpoch;
       const reqSeq = ++restoreTabsReqSeq;
@@ -726,15 +718,12 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         loadProjectSession(projectPath) ??
         (curPath && curPath !== projectPath ? loadProjectSession(curPath) : null);
       if (!snapshot || snapshot.openFiles.length === 0) return;
-
       const candidates = snapshot.openFiles.filter((saved) => saved.kind !== 'image');
       if (candidates.length === 0) return;
-
       // Only immediately read the single active visible tab; inactive tabs mount unloaded and read on demand.
       const eagerPathSet = new Set<string>();
       const loadedContentByPath = new Map<string, string>();
       const missingPathSet = new Set<string>();
-
       const loadSingleCandidate = async (saved: (typeof candidates)[number]): Promise<boolean> => {
         eagerPathSet.add(saved.path);
         if (saved.kind === 'text') {
@@ -755,7 +744,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         }
         return true;
       };
-
       if (snapshot.activeFilePath !== null) {
         const activeSaved = candidates.find((c) => c.path === snapshot.activeFilePath);
         if (activeSaved && !(await loadSingleCandidate(activeSaved))) return;
@@ -764,18 +752,17 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
           if (fallback && !(await loadSingleCandidate(fallback))) return;
         }
       }
-
       if (!isCurrentRestoreScope()) return;
       const liveState = get() as FileTabsSlice & { mainView?: 'files' | 'page' };
-      const liveByPath = new Map(liveState.openFiles.map((f) => [f.path, f]));
+      const liveByPath = new Map(liveState.openFiles.map((f) => [tabPathKey(f.path), f]));
       const merged: FileTab[] = [];
       const placedPaths = new Set<string>();
       for (const saved of candidates) {
         if (missingPathSet.has(saved.path)) continue;
-        const existing = liveByPath.get(saved.path);
+        const existing = liveByPath.get(tabPathKey(saved.path));
         if (existing) {
           merged.push(existing);
-          placedPaths.add(existing.path);
+          placedPaths.add(tabPathKey(existing.path));
           continue;
         }
         const isLoaded = eagerPathSet.has(saved.path);
@@ -792,30 +779,30 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
           selectionEnd: saved.selectionEnd,
           scrollTop: saved.scrollTop,
         });
-        placedPaths.add(saved.path);
+        placedPaths.add(tabPathKey(saved.path));
       }
       for (const existing of liveState.openFiles) {
-        if (!placedPaths.has(existing.path)) {
+        if (!placedPaths.has(tabPathKey(existing.path))) {
           merged.push(existing);
-          placedPaths.add(existing.path);
+          placedPaths.add(tabPathKey(existing.path));
         }
       }
-
       const pinnedPaths = new Set(
-        [...liveState.pinnedPaths, ...snapshot.pinnedPaths].filter((p) => placedPaths.has(p)),
+        [...liveState.pinnedPaths, ...snapshot.pinnedPaths].filter((p) =>
+          placedPaths.has(tabPathKey(p)),
+        ),
       );
       const userHasActiveTab = Boolean(
         liveState.activeFilePath &&
-          liveState.openFiles.some((f) => f.path === liveState.activeFilePath),
+          liveState.openFiles.some((f) => sameTabPath(f.path, liveState.activeFilePath)),
       );
       const savedActiveRestored =
-        snapshot.activeFilePath !== null && placedPaths.has(snapshot.activeFilePath);
+        snapshot.activeFilePath !== null && placedPaths.has(tabPathKey(snapshot.activeFilePath));
       const activeFilePath = userHasActiveTab
         ? liveState.activeFilePath
         : savedActiveRestored
           ? snapshot.activeFilePath
           : (merged[0]?.path ?? null);
-
       restoringTabs = true;
       try {
         (set as any)({
@@ -836,11 +823,11 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     },
 
     ensureFileTabLoaded: async (path) => {
-      const existingFlight = inFlightTabLoads.get(path);
-      if (existingFlight) return existingFlight;
-
-      const tab = get().openFiles.find((f) => f.path === path);
+      const tab = get().openFiles.find((f) => sameTabPath(f.path, path));
       if (!tab || !tab.unloaded) return;
+      const targetPath = tab.path;
+      const existingFlight = inFlightTabLoads.get(targetPath);
+      if (existingFlight) return existingFlight;
 
       const capturedTabId = tab.id;
       const capturedProjectPath = (get() as any).currentProject?.path;
@@ -848,31 +835,33 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       const flight = (async () => {
         try {
           if (tab.kind === 'docx') {
-            const html = await callDesktopOptional('fs', 'docxToHtml', path);
+            const html = await callDesktopOptional('fs', 'docxToHtml', targetPath);
             if ((get() as any).currentProject?.path !== capturedProjectPath) return;
             const content = typeof html === 'string' ? html : '';
             set((s) => ({
               openFiles: s.openFiles.map((f) =>
-                f.id === capturedTabId && f.path === path && f.unloaded
+                f.id === capturedTabId && f.path === targetPath && f.unloaded
                   ? { ...f, content, savedContent: content, unloaded: undefined }
                   : f,
               ),
             }));
             return;
           }
-          const raw = await callDesktopOptional('fs', 'readFile', path);
+          const raw = await callDesktopOptional('fs', 'readFile', targetPath);
           if ((get() as any).currentProject?.path !== capturedProjectPath) return;
           if (typeof raw !== 'string') {
             if (
-              get().openFiles.some((f) => f.id === capturedTabId && f.path === path && f.unloaded)
+              get().openFiles.some(
+                (f) => f.id === capturedTabId && f.path === targetPath && f.unloaded,
+              )
             ) {
-              get().closeFile(path);
+              get().closeFile(targetPath);
             }
             return;
           }
           set((s) => ({
             openFiles: s.openFiles.map((f) =>
-              f.id === capturedTabId && f.path === path && f.unloaded
+              f.id === capturedTabId && f.path === targetPath && f.unloaded
                 ? {
                     ...f,
                     content: raw,
@@ -887,13 +876,13 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         } catch {
           // Leave tab unloaded so a subsequent retry can re-attempt disk read
         } finally {
-          if (inFlightTabLoads.get(path) === flightRef.current) {
-            inFlightTabLoads.delete(path);
+          if (inFlightTabLoads.get(targetPath) === flightRef.current) {
+            inFlightTabLoads.delete(targetPath);
           }
         }
       })();
       flightRef.current = flight;
-      inFlightTabLoads.set(path, flight);
+      inFlightTabLoads.set(targetPath, flight);
       return flight;
     },
 
@@ -995,23 +984,21 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     },
 
     closeFilesUnder: (pathOrDir) => {
-      const state = get();
-      const prefix = pathOrDir.endsWith('/') ? pathOrDir : `${pathOrDir}/`;
-      const toClose = state.openFiles.filter(
-        (f) => f.path === pathOrDir || f.path.startsWith(prefix),
-      );
-      if (toClose.length === 0) return;
-      for (const tab of toClose) {
-        get().closeFile(tab.path);
-      }
+      const key = tabPathKey(pathOrDir);
+      const prefix = key.endsWith('/') ? key : `${key}/`;
+      const toClose = get().openFiles.filter((f) => {
+        const fk = tabPathKey(f.path);
+        return fk === key || fk.startsWith(prefix);
+      });
+      for (const tab of toClose) get().closeFile(tab.path);
     },
 
     saveFile: async (path, options) => (await saveFileWithOutcome(path, options)) === 'saved',
     applyCasMerge: async (path, mergedText, expectedDiskHash, diskContent) => {
       flushPendingEditorContent();
-      const tab = get().openFiles.find((f) => f.path === path);
+      const tab = get().openFiles.find((f) => sameTabPath(f.path, path));
       if (!tab) return false;
-      patchTab(path, (f) =>
+      patchTab(tab.path, (f) =>
         f.id === tab.id
           ? {
               ...f,
@@ -1021,7 +1008,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
             }
           : f,
       );
-      return (await saveFileWithOutcome(path, { acceptExternalChange: true })) === 'saved';
+      return (await saveFileWithOutcome(tab.path, { acceptExternalChange: true })) === 'saved';
     },
     setTabCasConflict: (path, conflict) =>
       patchTab(path, (f) =>
@@ -1046,26 +1033,27 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     },
 
     async reloadFile(path) {
-      const tab = get().openFiles.find((f) => f.path === path);
+      const tab = get().openFiles.find((f) => sameTabPath(f.path, path));
       if (!tab || tab.kind !== 'text') return;
+      const targetPath = tab.path;
       const capturedEpoch = projectEpoch;
       const capturedProjectPath = getCurrentProjectPath();
       const capturedTabId = tab.id;
       const reqSeq = ++reloadReqSeq;
       latestReloadSeqByTabId.set(capturedTabId, reqSeq);
       try {
-        const raw = await callDesktopOptional('fs', 'readFile', path);
+        const raw = await callDesktopOptional('fs', 'readFile', targetPath);
         if (typeof raw !== 'string') return;
         if (
           capturedEpoch !== projectEpoch ||
           latestReloadSeqByTabId.get(capturedTabId) !== reqSeq ||
           !sameProjectPath(getCurrentProjectPath(), capturedProjectPath) ||
-          !get().openFiles.some((f) => f.id === capturedTabId && f.path === path)
+          !get().openFiles.some((f) => f.id === capturedTabId && f.path === targetPath)
         )
           return;
         set((s) => ({
           openFiles: s.openFiles.map((f) =>
-            f.id === capturedTabId && f.path === path
+            f.id === capturedTabId && f.path === targetPath
               ? {
                   ...f,
                   content: raw,
@@ -1102,7 +1090,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       });
       set((state) => ({
         openFiles: state.openFiles.map((file) => {
-          if (file.path !== path || file.kind !== 'text') return file;
+          if (!sameTabPath(file.path, path) || file.kind !== 'text') return file;
           if (diskContent === null) {
             if (file.unloaded) return file.diskAbsent ? file : { ...file, diskAbsent: true };
             if (file.savedContent !== expectedSavedContent || file.content !== file.savedContent) {
@@ -1150,11 +1138,12 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
 
     clearFileReveal: (path) => {
       const state = get();
-      const tab = state.openFiles.find((f) => f.path === path);
+      const tab = state.openFiles.find((f) => sameTabPath(f.path, path));
       if (!tab || !tab.reveal) return;
-      // 不 persist——reveal 是一次性请求，本就不入会话快照。
       set({
-        openFiles: state.openFiles.map((f) => (f.path === path ? { ...f, reveal: undefined } : f)),
+        openFiles: state.openFiles.map((f) =>
+          sameTabPath(f.path, path) ? { ...f, reveal: undefined } : f,
+        ),
       });
     },
 
@@ -1168,12 +1157,10 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
 
     togglePinTab: (path) => {
       const state = get();
+      const key = state.openFiles.find((f) => sameTabPath(f.path, path))?.path ?? path;
       const next = new Set(state.pinnedPaths);
-      if (next.has(path)) {
-        next.delete(path);
-      } else {
-        next.add(path);
-      }
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       // Sort: pinned tabs first, preserve relative order within each group
       const pinned = state.openFiles.filter((f) => next.has(f.path));
       const unpinned = state.openFiles.filter((f) => !next.has(f.path));

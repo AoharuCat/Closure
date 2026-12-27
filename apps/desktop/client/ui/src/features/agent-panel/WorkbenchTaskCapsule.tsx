@@ -750,7 +750,7 @@ export function WorkbenchTaskCapsule({
           aria-expanded={open}
           aria-controls={open ? popoverId : undefined}
           aria-label={ariaLabel}
-          title={t('workbench.tasks.title')}
+          title={recentFailedEnhancedGoals.length > 0 ? ariaLabel : t('workbench.tasks.title')}
         >
           <StatusIndicator
             status={capsuleStatus}

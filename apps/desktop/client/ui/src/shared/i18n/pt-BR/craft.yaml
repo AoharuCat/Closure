@@ -1008,6 +1008,11 @@ sourceUpdates:
     timeout: "Esta etapa excedeu o tempo limite. Aguarde um instante e clique em «Verificar resultado» ou «Continuar etapas pendentes»."
     aborted: "Esta etapa foi interrompida. Clique em «Verificar resultado» ou «Continuar etapas pendentes» para concluir."
     genericCode: "Ocorreu um problema nesta etapa. Clique em «Verificar resultado» ou «Continuar etapas pendentes»."
+    sourceDrift: "O texto do capítulo ou as configurações mudaram antes do início, então esta tarefa não começou. Atualize e tente novamente."
+    axisOutcomesIncomplete: "Algumas dimensões não concluíram a verificação ou extração. Clique em «Continuar etapas pendentes» para tentar novamente."
+    noPublishedGeneration: "Esta tentativa de atualização falhou e ainda não há uma versão publicada disponível. Verifique as configurações do modelo e tente novamente."
+  workbenchDraftFallbackNotice: "O painel não conseguiu enviar agora. Sua instrução foi colocada no rascunho para você revisar e enviar."
+  capsuleAriaWithRecentFailures: "{base}, {count} registro(s) de falha recente(s)"
   axisUsage:
     title: "Qualificação das fontes dos eixos e uso histórico"
     readOnly: "A qualificação atual da fonte e a contabilização original são mostradas separadamente. O uso histórico liquidado permanece após mudanças na fonte. Atualizar apenas lê registros existentes."

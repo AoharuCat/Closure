@@ -639,10 +639,10 @@
       "file": "apps/desktop/client/shell/main/db/chapterChunkIndexer.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1691 lines (limit 800)",
-      "line": 1691,
+      "sample": "1684 lines (limit 800)",
+      "line": 1684,
       "count": 1,
-      "maxLines": 1691
+      "maxLines": 1684
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/closureCraftCardRepository.ts|<file-lines>|max-lines:800",
@@ -716,10 +716,10 @@
       "file": "apps/desktop/client/shell/main/db/narrativeReadQualification.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1954 lines (limit 800)",
-      "line": 1954,
+      "sample": "1953 lines (limit 800)",
+      "line": 1953,
       "count": 1,
-      "maxLines": 1954
+      "maxLines": 1953
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/qualifiedWorldRead.ts|<file-lines>|max-lines:800",
@@ -1651,10 +1651,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHostRegistry.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2130 lines (limit 800)",
-      "line": 2130,
+      "sample": "2122 lines (limit 800)",
+      "line": 2122,
       "count": 1,
-      "maxLines": 2130
+      "maxLines": 2122
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/globalMaterialOwner.ts|<file-lines>|max-lines:800",
@@ -2553,10 +2553,10 @@
       "file": "apps/desktop/client/ui/src/features/source-updates/SourceUpdatesWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "981 lines (limit 800)",
-      "line": 981,
+      "sample": "969 lines (limit 800)",
+      "line": 969,
       "count": 1,
-      "maxLines": 981
+      "maxLines": 969
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/structure/SceneTimePlanEditor.tsx|<file-lines>|max-lines:800",
@@ -2883,10 +2883,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/fileTabsSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1205 lines (limit 800)",
-      "line": 1205,
+      "sample": "1192 lines (limit 800)",
+      "line": 1192,
       "count": 1,
-      "maxLines": 1205
+      "maxLines": 1192
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/projectSlice.ts|<file-lines>|max-lines:800",
@@ -5324,10 +5324,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/sourceUpdateActions.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "610 lines (limit 500)",
-      "line": 610,
+      "sample": "609 lines (limit 500)",
+      "line": 609,
       "count": 1,
-      "maxLines": 610
+      "maxLines": 609
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/runtime/piDurable/sourceUpdateRead.ts|<file-lines>|max-lines:500",
@@ -9401,7 +9401,7 @@
       "symbol": "readChapterStems->existsSync",
       "anchor": "7953e0bdc3174bcd",
       "sample": "return existsSync(dir)",
-      "line": 1551,
+      "line": 1547,
       "count": 1
     },
     {
@@ -9411,7 +9411,7 @@
       "symbol": "readChapterStems->readdirSync",
       "anchor": "25582eba5a4f7fb3",
       "sample": "? readdirSync(dir)",
-      "line": 1552,
+      "line": 1548,
       "count": 1
     },
     {
@@ -10501,7 +10501,7 @@
       "symbol": "verifyProjectYamlStatForCache->lstatSync",
       "anchor": "2f14f868179805d7",
       "sample": "const dirStat = lstatSync(projectPath, { bigint: true });",
-      "line": 219,
+      "line": 226,
       "count": 1
     },
     {
@@ -10511,7 +10511,7 @@
       "symbol": "verifyProjectYamlStatForCache->lstatSync",
       "anchor": "869b7ee8641b498d",
       "sample": "const fileStat = lstatSync(filePath, { bigint: true });",
-      "line": 220,
+      "line": 227,
       "count": 1
     },
     {
@@ -16651,7 +16651,7 @@
       "symbol": "ensureHost->existsSync",
       "anchor": "1a8b8f7d65e24679",
       "sample": "!existsSync(join(projectPath, WORKSPACE_DIRECTORY_NAME, 'model-hard-limits.json'))",
-      "line": 698,
+      "line": 724,
       "count": 1
     },
     {
@@ -16661,7 +16661,7 @@
       "symbol": "resolveNativeEnhancedGoals->existsSync",
       "anchor": "60a69770fa37335d",
       "sample": "if (!existsSync(dbPath)) return empty;",
-      "line": 1336,
+      "line": 1362,
       "count": 1
     },
     {

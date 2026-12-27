@@ -612,8 +612,8 @@ export function LintPanel({ t }: Props) {
         useToastStore.getState().showToast(t('lint.openFailed'), 'error');
         return;
       }
-      const name = chapter.filePath.split(/[/\\]/).pop() || chapter.filePath;
-      openFile(chapter.filePath, name, content, {
+      const normalizedPath = chapter.filePath.replace(/\\/g, '/');
+      openFile(normalizedPath, normalizedPath.split('/').pop() || normalizedPath, content, {
         reveal: { line: issue.line, column: issue.column, text: issue.match },
       });
     } catch {

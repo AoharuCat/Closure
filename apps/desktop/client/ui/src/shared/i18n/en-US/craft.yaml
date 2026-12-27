@@ -1039,6 +1039,11 @@ sourceUpdates:
     timeout: This stage timed out. Wait a moment, then click "Verify result" or "Continue unfinished stages" to retry.
     aborted: This stage was interrupted. Click "Verify result" or "Continue unfinished stages" to finish updating.
     genericCode: Something went wrong in this stage. Click "Verify result" or "Continue unfinished stages" to retry.
+    sourceDrift: Chapter text or settings changed before launch, so this task did not start. Refresh and try again.
+    axisOutcomesIncomplete: Some dimensions did not finish checking or extracting. Click "Continue unfinished stages" to retry.
+    noPublishedGeneration: This update attempt failed and no published version is available yet. Check your model settings and try again.
+  workbenchDraftFallbackNotice: The workbench could not send right away. Your prompt has been placed in the draft box so you can review and send it.
+  capsuleAriaWithRecentFailures: "{base}, {count} recent failure record(s)"
   axisUsage:
     title: Axis source qualification and historical usage
     readOnly: Current source qualification and original accounting are shown separately. Historical settled usage is retained after source changes. Refresh only reads existing records.

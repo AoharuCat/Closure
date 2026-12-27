@@ -29,6 +29,7 @@ import {
   parseNativeToolProducer,
   qualifyNativeMentionReceipt,
 } from '../../nativeOperationTool';
+import { currentActiveSyncChapterStateParent } from '../../syncChapterStateParentScope';
 import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { readNativeProfileSourceReceiptInTx } from '../../nativeProfileSourceReceipt';
 import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
@@ -88,6 +89,7 @@ export function createOperationSourceReceiptsSelector(deps: {
     const liveProgress: PiNativeChapterSourceReceipt[] = [];
     const profileReceipts: PiNativeChapterSourceReceipt[] = [];
     const self = currentNativeToolSourceGuard();
+    const activeSyncParent = currentActiveSyncChapterStateParent();
     for (const row of rows) {
       if (
         confirmedAccept &&
@@ -316,6 +318,17 @@ export function createOperationSourceReceiptsSelector(deps: {
             JSON.parse(row.result_json ?? 'null'),
           );
         }
+        continue;
+      }
+      if (
+        activeSyncParent !== undefined &&
+        row.tool_id === 'sync_chapter_state' &&
+        row.occurrence_key === activeSyncParent.occurrenceKey &&
+        nativeSourceHash(activeSyncParent.operation) === nativeSourceHash(producer.operation) &&
+        ['prepared', 'dispatching'].includes(row.status)
+      ) {
+        if (row.evidence_json !== null)
+          return sessionRefusal('native-operation-source-live-effect-unproved');
         continue;
       }
       if (

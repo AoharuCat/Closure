@@ -44,6 +44,9 @@ import {
   readNativeManualChapterDetached,
   readNativeManualChapterLandingDetached,
 } from './nativeManualChapterRead';
+import type { LocalLlamaDecisionRuntime } from '@closure/pi-runtime-host/model/localLlama/owner';
+import type { GatewayModelsHandle } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { isTerminalOrPreparedSourceUpdateView } from './dialogueHost/ports/staleSourceUpdateReconcile';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { captureNativeSourceUpdateAction } from './sourceUpdateActions';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
@@ -55,7 +58,10 @@ import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigR
 import { isEnhancedGenerationCapturedOrArmed } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
 import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { isGoogleNativeModel } from '@closure/desktop-agent';
-import { getCliProviderAdapter, qualifyCliExecution } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import {
+  getCliProviderAdapter,
+  qualifyCliExecution,
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
@@ -134,7 +140,10 @@ import {
 import type { SdkNwmNativeIndexInput, SdkNwmNativeIndexAction } from './sdkNwmIndexAction';
 import type { SdkNwmNativeQueryInput } from './sdkNwmNative';
 import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
-import { closeAllDeepInquiryStores, closeDeepInquiryStore } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
+import {
+  closeAllDeepInquiryStores,
+  closeDeepInquiryStore,
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 /** Sanitize LCM `projectKbSearch` hits: strip `setting_card` author secrets and (on non-adult tracks) `adultOnly` fields/cards. */
 export function sanitizeLcmKbSearchHits(
   hits: ReadonlyArray<{ entryId: string; sourceKind?: string; bodyText: string; score: number }>,
@@ -201,12 +210,29 @@ export const routeNativeDocSummaryForProject: import('@closure/storage-engine/db
     assertHostAdmissionOpen(opening);
     return host.routeNativeDocSummary(input);
   };
-let localDecisionRuntimeResolver:
-  | (() => import('@closure/pi-runtime-host/model/localLlama/owner').LocalLlamaDecisionRuntime | undefined)
-  | undefined;
+let localDecisionRuntimeResolver: (() => LocalLlamaDecisionRuntime | undefined) | undefined;
+type HostPorts = ClosureDialogueHost['ports'];
+async function callHostPort<K extends keyof HostPorts>(
+  p: string,
+  key: K,
+  input: Parameters<NonNullable<HostPorts[K]>>[0],
+  errMsg: string,
+): Promise<Awaited<ReturnType<NonNullable<HostPorts[K]>>>> {
+  const fn = (await ensureHost(p)).ports[key] as ((a: unknown) => Promise<unknown>) | undefined;
+  if (!fn) throw new Error(errMsg);
+  return fn(input) as never;
+}
+type PortArg<K extends keyof HostPorts> = Parameters<NonNullable<HostPorts[K]>>[0];
+const callSu = <K extends keyof HostPorts>(p: string, k: K, i: PortArg<K>) =>
+  callHostPort(p, k, i, 'native-source-update-ports-unavailable');
+const callDisc = <K extends keyof HostPorts>(p: string, k: K, i: PortArg<K>) =>
+  callHostPort(p, k, i, 'workbench-discussion-port-unavailable');
+const callWbRound = <K extends keyof HostPorts>(p: string, k: K, i: PortArg<K>) =>
+  callHostPort(p, k, i, 'workbench-child-round-port-unavailable');
+
 /** Main owns startup/quit; existing hosts resolve the current physical owner per call. */
 export function setNativeLocalDecisionRuntimeResolver(
-  resolve: () => import('@closure/pi-runtime-host/model/localLlama/owner').LocalLlamaDecisionRuntime | undefined,
+  resolve: () => LocalLlamaDecisionRuntime | undefined,
 ): void {
   assertNativeHostAdmissionOpen();
   localDecisionRuntimeResolver = resolve;
@@ -217,10 +243,10 @@ const enhancedGoalRestorers = new Map<
 >();
 const hostGateways = new WeakMap<
   Promise<ClosureDialogueHost>,
-  Pick<import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayModelsHandle, 'setModelHardLimits'>
+  Pick<GatewayModelsHandle, 'setModelHardLimits'>
 >();
 function syncConfiguredModelHardLimits(
-  gateway: Pick<import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayModelsHandle, 'setModelHardLimits'>,
+  gateway: Pick<GatewayModelsHandle, 'setModelHardLimits'>,
 ): void {
   let config: ReturnType<typeof readModelConfigFromDisk> | undefined;
   try {
@@ -1528,10 +1554,7 @@ export const nativeDialoguePorts: NativeDialoguePorts &
         },
       }),
     );
-    const host = await ensureHost(input.projectPath);
-    if (!host.ports.prepareNativeSourceUpdate)
-      throw new Error('native-source-update-ports-unavailable');
-    return host.ports.prepareNativeSourceUpdate(input);
+    return callSu(input.projectPath, 'prepareNativeSourceUpdate', input);
   },
   async readNativeSourceUpdate(input) {
     guardProjectPath(input.operation.projectPath);
@@ -1541,18 +1564,8 @@ export const nativeDialoguePorts: NativeDialoguePorts &
     guardProjectPath(input.projectPath);
     return findNativeSourceUpdatesDetached(input, DEFAULT_NATIVE_DIALOGUE_ACTOR);
   },
-  async startNativeSourceUpdate(input) {
-    const host = await ensureHost(input.operation.projectPath);
-    if (!host.ports.startNativeSourceUpdate)
-      throw new Error('native-source-update-ports-unavailable');
-    return host.ports.startNativeSourceUpdate(input);
-  },
-  async cancelNativeSourceUpdate(input) {
-    const host = await ensureHost(input.operation.projectPath);
-    if (!host.ports.cancelNativeSourceUpdate)
-      throw new Error('native-source-update-ports-unavailable');
-    return host.ports.cancelNativeSourceUpdate(input);
-  },
+  startNativeSourceUpdate: (i) => callSu(i.operation.projectPath, 'startNativeSourceUpdate', i),
+  cancelNativeSourceUpdate: (i) => callSu(i.operation.projectPath, 'cancelNativeSourceUpdate', i),
   async reconcileNativeSourceUpdate(input) {
     guardProjectPath(input.operation.projectPath);
     const view = readNativeSourceUpdateDetached(
@@ -1561,7 +1574,8 @@ export const nativeDialoguePorts: NativeDialoguePorts &
     );
     if (view.packetHash !== input.expectedPacketHash)
       throw new Error('native-source-update-packet-conflict');
-    return view;
+    if (isTerminalOrPreparedSourceUpdateView(view)) return view;
+    return callSu(input.operation.projectPath, 'reconcileNativeSourceUpdate', input);
   },
   async readNativeWorkbenchChildRoundAction(input) {
     guardProjectPath(input.projectPath);
@@ -1572,47 +1586,25 @@ export const nativeDialoguePorts: NativeDialoguePorts &
         state: 'unknown',
         children: [],
       };
-    const host = await ensureHost(input.projectPath);
-    if (!host.ports.readNativeWorkbenchChildRoundAction)
-      throw new Error('workbench-child-round-port-unavailable');
-    return host.ports.readNativeWorkbenchChildRoundAction(input);
+    return callWbRound(input.projectPath, 'readNativeWorkbenchChildRoundAction', input);
   },
   async readNativeWorkbenchChildRoundTarget(input) {
     guardProjectPath(input.projectPath);
     if (isShowcaseSandboxTarget({ projectDir: input.projectPath }))
       throw new Error('workbench-child-round-child-unavailable');
-    const host = await ensureHost(input.projectPath);
-    if (!host.ports.readNativeWorkbenchChildRoundTarget)
-      throw new Error('workbench-child-round-port-unavailable');
-    return host.ports.readNativeWorkbenchChildRoundTarget(input);
+    return callWbRound(input.projectPath, 'readNativeWorkbenchChildRoundTarget', input);
   },
-  async createNativeDiscussionPlan(input) {
-    const host = await ensureHost(input.operation.projectPath);
-    if (!host.ports.createNativeDiscussionPlan)
-      throw new Error('workbench-discussion-port-unavailable');
-    return host.ports.createNativeDiscussionPlan(input);
-  },
+  createNativeDiscussionPlan: (i) =>
+    callDisc(i.operation.projectPath, 'createNativeDiscussionPlan', i),
   async readNativeDiscussionPlan(input) {
     guardProjectPath(input.projectPath);
     if (isShowcaseSandboxTarget({ projectDir: input.projectPath }))
       throw new Error('workbench-discussion-owner-unavailable');
-    const host = await ensureHost(input.projectPath);
-    if (!host.ports.readNativeDiscussionPlan)
-      throw new Error('workbench-discussion-port-unavailable');
-    return host.ports.readNativeDiscussionPlan(input);
+    return callDisc(input.projectPath, 'readNativeDiscussionPlan', input);
   },
-  async answerNativeDiscussionPlan(input) {
-    const host = await ensureHost(input.projectPath);
-    if (!host.ports.answerNativeDiscussionPlan)
-      throw new Error('workbench-discussion-port-unavailable');
-    return host.ports.answerNativeDiscussionPlan(input);
-  },
-  async claimNativeDiscussionMember(input) {
-    const host = await ensureHost(input.operation.projectPath);
-    if (!host.ports.claimNativeDiscussionMember)
-      throw new Error('workbench-discussion-port-unavailable');
-    return host.ports.claimNativeDiscussionMember(input);
-  },
+  answerNativeDiscussionPlan: (i) => callDisc(i.projectPath, 'answerNativeDiscussionPlan', i),
+  claimNativeDiscussionMember: (i) =>
+    callDisc(i.operation.projectPath, 'claimNativeDiscussionMember', i),
   prepareNativeWorkbenchEffect: (i) =>
     callWorkbenchPort(i.projectPath, 'prepareNativeWorkbenchEffect', i),
   migrateNativeWorkbenchHistory: (i) =>

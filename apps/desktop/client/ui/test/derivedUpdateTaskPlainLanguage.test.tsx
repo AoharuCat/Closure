@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   SourceUpdateCatalogRow,
@@ -30,6 +30,9 @@ const LOCALES = [
 ] as const;
 
 const DETAIL_CODE_KEYS = [
+  'sourceDrift',
+  'axisOutcomesIncomplete',
+  'noPublishedGeneration',
   'materialBytesChanged',
   'materialStale',
   'materialUnavailable',
@@ -105,12 +108,8 @@ beforeEach(() => {
     items: [catalogRow],
   });
   api.findNativeSourceUpdates.mockResolvedValue({ items: [] });
-  useAppStore.setState({
-    currentProject: project,
-    resolvedLocale: 'zh-CN',
-    novelChapters: [chapter],
-    openFiles: [],
-  });
+  useAppStore.setState({ currentProject: project, resolvedLocale: 'zh-CN' });
+  useAppStore.setState({ novelChapters: [chapter], openFiles: [] });
   useSourceUpdatesStore.setState({
     sourceUpdatesStages: ['index'],
     sourceUpdatesRows: { 'chapter-1': catalogRow },
@@ -135,6 +134,7 @@ afterEach(() => {
 describe('derived update task plain-language formatting', () => {
   it('compacts long SHA source-update IDs and UUIDs while preserving short readable tokens', () => {
     expect(formatCompactRequestId(RAW_OPERATION_ID)).toBe('#5bfff84d');
+    expect(formatCompactRequestId(`source-update:${SHA_64}`)).toBe('#5bfff84d');
     expect(isRequestIdCompacted(RAW_OPERATION_ID)).toBe(true);
     expect(formatCompactRequestId(RAW_RECEIPT_UUID)).toBe('#34c4760c');
     expect(isRequestIdCompacted(RAW_RECEIPT_UUID)).toBe(true);
@@ -149,6 +149,24 @@ describe('derived update task plain-language formatting', () => {
       translate('zh-CN', key, params);
 
     const cases: Array<[string, string]> = [
+      ['native-source-update-source-drift', 'sourceDrift'],
+      ['native-source-update-chapter-drift', 'sourceDrift'],
+      ['native-source-update-source-qualification-changed', 'sourceDrift'],
+      ['native-source-project-document-drift', 'sourceDrift'],
+      ['native-chapter-source-project-drift', 'sourceDrift'],
+      ['native-chapter-source-style-drift', 'sourceDrift'],
+      ['native-setting-source-drift', 'sourceDrift'],
+      ['native-profile-source-drift', 'sourceDrift'],
+      ['native-chapter-source-world-drift', 'sourceDrift'],
+      ['native-chapter-source-prior-chapter-drift', 'sourceDrift'],
+      ['native-chapter-source-prior-file-identity-drift', 'sourceDrift'],
+      ['source-annotation-source-changed', 'sourceDrift'],
+      ['source-annotation-registration-source-changed', 'sourceDrift'],
+      ['axis-outcomes-incomplete', 'axisOutcomesIncomplete'],
+      [
+        'latest attempt 2 is failed and no published generation exists for episode ep-1',
+        'noPublishedGeneration',
+      ],
       ['native-enhanced-chapter:material-bytes-changed', 'materialBytesChanged'],
       ['material-bytes-changed', 'materialBytesChanged'],
       ['native-enhanced-material-bytes-changed', 'materialBytesChanged'],
@@ -173,6 +191,19 @@ describe('derived update task plain-language formatting', () => {
       expect(formatted.technicalCode).toBe(raw);
     }
 
+    for (const nonDrift of [
+      'work-drift',
+      'native-source-update-work-drift',
+      'config-changed',
+      'native-source-update-reconcile-config-changed',
+      'native-source-update-model-config-changed',
+      'native-source-update-history-work-mismatch',
+    ]) {
+      expect(formatSourceUpdateStageDetail(nonDrift, t).summary).not.toBe(
+        translate('zh-CN', 'sourceUpdates.detailCodes.sourceDrift'),
+      );
+    }
+
     const prose = formatSourceUpdateStageDetail('FTS rebuilt; embedding was not admitted', t);
     expect(prose.summary).toBe('FTS rebuilt; embedding was not admitted');
     expect(prose.technicalCode).toBeUndefined();
@@ -192,10 +223,12 @@ describe('derived update task plain-language formatting', () => {
         'receiptIdentity',
         'technicalDetails',
         'rawReference',
+        'workbenchDraftFallbackNotice',
+        'capsuleAriaWithRecentFailures',
         ...DETAIL_CODE_KEYS.map((k) => `detailCodes.${k}`),
       ]) {
         const key = `sourceUpdates.${suffix}`;
-        expect(translate(locale, key, { id: '#abc' })).not.toBe(key);
+        expect(translate(locale, key, { id: '#abc', base: 'tasks', count: 1 })).not.toBe(key);
       }
     }
   });
@@ -286,5 +319,110 @@ describe('derived update task plain-language formatting', () => {
     expect(
       stageItem.getByText('native-enhanced-chapter:material-bytes-changed'),
     ).toBeInTheDocument();
+  });
+
+  it('clears sourceUpdatesPending and maps backend source drift codes to sourceChanged so actions unlock', async () => {
+    const saveProject = vi.fn(async () => ({ ok: true }));
+    const originalSaveProject = useAppStore.getState().saveProject;
+    useAppStore.setState({ saveProject, chaptersMetaPending: false });
+    const mockPrepared = () => {
+      api.prepareNativeSourceUpdate.mockImplementationOnce(async (input) => ({
+        operation: {
+          projectPath: project.path,
+          sessionId: input.actionId,
+          originalRequestId: `${input.actionId}#1`,
+        },
+        conversationId: '1',
+        submissionId: '1',
+        inputEntryId: '1',
+        packetHash: hash,
+        state: 'prepared',
+        facts: [],
+        packet: {
+          version: 1,
+          purpose: 'source-update',
+          actionId: input.actionId,
+          projectPath: project.path,
+          work,
+          selections: [
+            {
+              chapterId: 'chapter-1',
+              episodeId: 'episode-1',
+              episodeIndex: 0,
+              rawChapterSha256: hash,
+              draftSha256: hash,
+              sourceRefs: [catalogRow.source!],
+            },
+          ],
+          stages: ['index'],
+          recipe: { id: 'world-extractor-v1', parser: 'axis-extraction-v1', sha256: hash },
+          steps: [],
+          models: [],
+          budget: null,
+          sourceBasisSha256: hash,
+          capturedAtMs: 1,
+          unavailableStages: [],
+        },
+      }));
+    };
+    const driftCodes = [
+      'native-source-update-source-drift',
+      'native-source-update-chapter-drift',
+      'native-source-update-source-qualification-changed',
+      'native-source-project-document-drift',
+      'native-chapter-source-project-drift',
+      'native-chapter-source-style-drift',
+      'native-setting-source-drift',
+      'native-profile-source-drift',
+      'native-chapter-source-world-drift',
+      'native-chapter-source-prior-chapter-drift',
+      'native-chapter-source-prior-file-identity-drift',
+      'source-annotation-source-changed',
+      'source-annotation-registration-source-changed',
+    ];
+    try {
+      for (const driftCode of driftCodes) {
+        useSourceUpdatesStore.setState({ sourceUpdatesPending: null, sourceUpdatesError: null });
+        mockPrepared();
+        api.startNativeSourceUpdate.mockRejectedValueOnce(new Error(driftCode));
+        await useSourceUpdatesStore.getState().beginSourceUpdate(['chapter-1']);
+        expect(useSourceUpdatesStore.getState().sourceUpdatesPending).toBeNull();
+        expect(useSourceUpdatesStore.getState().sourceUpdatesError).toBe('sourceChanged');
+        expect(useSourceUpdatesStore.getState().sourceUpdatesBusy).toBe(false);
+      }
+      expect(api.prepareNativeSourceUpdate).toHaveBeenCalledTimes(driftCodes.length);
+      expect(api.startNativeSourceUpdate).toHaveBeenCalledTimes(driftCodes.length);
+      await waitFor(() =>
+        expect(api.inspectSourceUpdates).toHaveBeenCalledWith({
+          projectPath: project.path,
+          chapterIds: ['chapter-1'],
+        }),
+      );
+      // Confirm non-source-drift errors are NOT treated as source drift (pending kept).
+      for (const errMsg of [
+        'work-drift',
+        'native-source-update-work-drift',
+        'config-changed',
+        'native-source-update-reconcile-config-changed',
+        'native-source-update-model-config-changed',
+        'native-source-update-history-work-mismatch',
+      ]) {
+        useSourceUpdatesStore.setState({ sourceUpdatesPending: null, sourceUpdatesError: null });
+        mockPrepared();
+        api.startNativeSourceUpdate.mockRejectedValueOnce(new Error(errMsg));
+        await useSourceUpdatesStore.getState().beginSourceUpdate(['chapter-1']);
+        expect(useSourceUpdatesStore.getState().sourceUpdatesPending).not.toBeNull();
+        expect(useSourceUpdatesStore.getState().sourceUpdatesError).toBe('unknown');
+      }
+      // Confirm reconcile failure does NOT clobber error banner by triggering refresh(false).
+      useSourceUpdatesStore.setState({ sourceUpdatesPending: null, sourceUpdatesError: null });
+      const callsBeforeReconcile = api.inspectSourceUpdates.mock.calls.length;
+      api.reconcileNativeSourceUpdate.mockRejectedValueOnce(new Error('reconcile-failed'));
+      await useSourceUpdatesStore.getState().reconcileSourceUpdate();
+      expect(useSourceUpdatesStore.getState().sourceUpdatesError).toBe('unknown');
+      expect(api.inspectSourceUpdates.mock.calls.length).toBe(callsBeforeReconcile);
+    } finally {
+      useAppStore.setState({ saveProject: originalSaveProject });
+    }
   });
 });
