@@ -22,7 +22,6 @@ import {
   outlineV2ActionSchema,
   outlineV2Schema,
   pacingCurveActionSchema,
-  plotRulerProfileSchema,
   promiseLifecycleActionSchema,
   ratingCeilingPairSchema,
   recordEpisodeMentionsRequestSchema,
@@ -34,8 +33,6 @@ import {
   storyDecisionActionSchema,
   storyDecisionSourceSchema,
   storyUnitSchema,
-  structurePatternSchema,
-  structureStrictnessSchema,
   settingMdActionSchema,
   worldGuardrailsSchema,
   worldPatchInputSchema,
@@ -57,6 +54,7 @@ import { atlasOperationTool } from './atlas-operation';
 import { registry } from './registry';
 import { workbenchRequestExecutionTool } from './workbench';
 import { executeRemoteTool, remoteToolProxy } from './remote';
+import { createCreativeBriefUpdateTool } from './creativeBriefUpdateTool';
 import { createCreativePreferencesUpdateTool } from './creativePreferencesTool';
 import { browserResearchTools, mediaResearchTools } from './browser-research';
 import { attachOutlineQualityGates, outlineUpdateWithQualityGates } from './outline-quality-gates';
@@ -1095,89 +1093,7 @@ export function registerBuiltinTools() {
     }),
   );
 
-  // creative_brief_update：灵感入档 + 创作基调 + 商业核心卖点 + 对读者的核心承诺（冷启动第一问与商业定盘的写入端）。
-  // commitments 双通道（e9-followup D-B1）：本工具灵感对话期字段级写入；深化重构走 genre_contract_update。
-  // Wave 8 P0-02 + V3：放行 core_selling_point / reader_desire_substitute / primary_plot_modes /
-  // structure_strictness / plot_ruler_profile（单源分布区间 schema）/ selling_point_keywords。
-  registry.register(
-    remoteToolProxy({
-      id: 'creative_brief_update',
-      description:
-        'Record or update the project creative brief and positioning: rawRequirement (verbatim author inspiration), genre, genre_tags, theme, tone, audience, length, structure_pattern, core_selling_point, reader_desire_substitute, primary_plot_modes (1-3 core progression modes), selling_point_keywords, structure_strictness (commercial_tight, balanced_organic, or literary_freeform), plot_ruler_profile, taboos, userConstraints, and reader commitments. Updates only provided fields while preserving others; use genre_contract_update for world_constitution or full contract refactors. Changes are presented for author approval by default and apply directly under authorized execution.',
-      parameters: z.object({
-        updates: z
-          .object({
-            genre: z.string().optional().describe('Primary genre'),
-            genre_tags: z
-              .array(z.string().min(1))
-              .optional()
-              .describe('Complete list of genre tags (replaces existing tags; pass [] to clear)'),
-            theme: z.string().optional().describe('Central theme of the story'),
-            tone: z.string().optional().describe('Overall narrative tone'),
-            audience: z.string().optional().describe('Target readership'),
-            length: z.string().optional().describe('Planned story length'),
-            structure_pattern: structurePatternSchema
-              .optional()
-              .describe(
-                'Story structure skeleton: anchor-single, lotus-converging, main-sub-dual, progressive-jigsaw, parallel-weak, triple-interactive, webnovel-prerequisite-ladder, webnovel-dual-interleave, webnovel-mystery-foreshadow-web, webnovel-ensemble-faction-weave, or blank. Omit if undecided.',
-              ),
-            rawRequirement: z
-              .string()
-              .optional()
-              .describe('Verbatim initial author inspiration preserved without rewriting'),
-            core_selling_point: z
-              .string()
-              .optional()
-              .describe('One-sentence core selling point and hook'),
-            reader_desire_substitute: z
-              .string()
-              .optional()
-              .describe(
-                'Core emotional wish or fantasy readers experience through the protagonist',
-              ),
-            primary_plot_modes: z
-              .array(z.string().min(1))
-              .optional()
-              .describe('1-3 primary plot progression modes'),
-            selling_point_keywords: z
-              .array(z.string().min(1))
-              .optional()
-              .describe('Optional reminder keywords for core selling points'),
-            structure_strictness: structureStrictnessSchema
-              .optional()
-              .describe(
-                'Structural pacing strictness: commercial_tight, balanced_organic (default), or literary_freeform',
-              ),
-            plot_ruler_profile: plotRulerProfileSchema
-              .optional()
-              .describe(
-                'Optional flexible pacing distribution profile (min/p25/p75/max and variance_note)',
-              ),
-            taboos: z
-              .array(z.string())
-              .optional()
-              .describe('Content explicitly forbidden in this story'),
-            userConstraints: z.array(z.string()).optional().describe('Special author constraints'),
-            commitments: z
-              .array(
-                z.object({
-                  type: z.string().min(1).describe(COMMITMENT_TYPE_DESC),
-                  content: z.string().min(1).describe('One-sentence promise to readers'),
-                }),
-              )
-              .optional()
-              .describe('Full replacement list of core reader commitments'),
-          })
-          .describe('Fields to update; omitted fields remain unchanged'),
-        autoApply: z
-          .boolean()
-          .optional()
-          .describe(
-            'Controlled by active execution authorization; cannot grant permission on its own.',
-          ),
-      }),
-    }),
-  );
+  registry.register(createCreativeBriefUpdateTool());
 
   // creative_preferences_update：作者工作方式偏好五轴 + 备注（含写后同步深度）。
   registry.register(createCreativePreferencesUpdateTool());

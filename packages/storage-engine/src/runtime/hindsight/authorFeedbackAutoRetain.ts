@@ -285,7 +285,7 @@ export function detectAuthorCraftOpinionSignals(
         recentAssistantContext: context.recentAssistantContext,
       })) {
         const content = item.content?.trim();
-        if (!content) continue;
+        if (!content || shouldSkipCandidateClause(content)) continue;
         const craftCategory: AuthorCraftCategory = item.craftCategory ?? 'prose_style';
         const domain: HindsightDomain = item.domain ?? CATEGORY_TO_DOMAIN[craftCategory];
         const scope: HindsightScope = item.scope ?? inferScope(content, trimmed);

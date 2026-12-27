@@ -57,7 +57,6 @@ import {
   clampIncidentMarkdownBytes,
   detectProjectHasResearchOrDeepInquiry,
   extractPinnedCraftGuideIdsFromDoc,
-  getHindsightOpinionsProvider,
   getLiveInquiryTreeProvider,
   getPendingInquiryBranchesProvider,
   getRuntimeIncidentsProvider,
@@ -209,7 +208,6 @@ export async function appendSessionStateNote(
       targetChapterId: resolvedTargetChapterId,
       signal: precheckControl.signal,
       nativeTurnReference: precheckControl.nativeTurnReference,
-      provider: getHindsightOpinionsProvider(),
       timeoutMs: precheckControl.hindsightTimeoutMs,
       onRunPhase: precheckControl.onRunPhase,
     });

@@ -56,10 +56,10 @@
       "file": "apps/desktop/agent/src/context/sharedStoryContext.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3531 lines (limit 800)",
-      "line": 3531,
+      "sample": "3527 lines (limit 800)",
+      "line": 3527,
       "count": 1,
-      "maxLines": 3531
+      "maxLines": 3527
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/gateway/dispatch.ts|<file-lines>|max-lines:800",
@@ -89,10 +89,10 @@
       "file": "apps/desktop/agent/src/lint/lintEngine.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1552 lines (limit 800)",
-      "line": 1552,
+      "sample": "1539 lines (limit 800)",
+      "line": 1539,
       "count": 1,
-      "maxLines": 1552
+      "maxLines": 1539
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/brief-compiler-node.ts|<file-lines>|max-lines:800",
@@ -100,10 +100,10 @@
       "file": "apps/desktop/agent/src/nodes/brief-compiler-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4548 lines (limit 800)",
-      "line": 4548,
+      "sample": "4543 lines (limit 800)",
+      "line": 4543,
       "count": 1,
-      "maxLines": 4548
+      "maxLines": 4543
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/chapter-chain.ts|<file-lines>|max-lines:800",
@@ -353,10 +353,10 @@
       "file": "apps/desktop/agent/src/tool/builtin.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2312 lines (limit 800)",
-      "line": 2312,
+      "sample": "2228 lines (limit 800)",
+      "line": 2228,
       "count": 1,
-      "maxLines": 2312
+      "maxLines": 2228
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/tool/chain-consultation-tools.ts|<file-lines>|max-lines:800",
@@ -1332,10 +1332,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/worldStateHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3202 lines (limit 800)",
-      "line": 3202,
+      "sample": "3199 lines (limit 800)",
+      "line": 3199,
       "count": 1,
-      "maxLines": 3202
+      "maxLines": 3199
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/writingRulesAndBatchHandlers.ts|<file-lines>|max-lines:800",
@@ -4312,10 +4312,10 @@
       "file": "apps/desktop/agent/src/lint/proseStyleDriftLedger.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "643 lines (limit 500)",
-      "line": 643,
+      "sample": "631 lines (limit 500)",
+      "line": 631,
       "count": 1,
-      "maxLines": 643
+      "maxLines": 631
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/anchorQualityReview.ts|<file-lines>|max-lines:500",
@@ -4411,10 +4411,10 @@
       "file": "apps/desktop/agent/src/nodes/screenwritingProseAuditor.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "642 lines (limit 500)",
-      "line": 642,
+      "sample": "641 lines (limit 500)",
+      "line": 641,
       "count": 1,
-      "maxLines": 642
+      "maxLines": 641
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/story-sync-agent/index.ts|<file-lines>|max-lines:500",
@@ -6325,10 +6325,10 @@
       "file": "apps/desktop/client/ui/src/features/writing-rules/FiveStageStyleSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "552 lines (limit 500)",
-      "line": 552,
+      "sample": "551 lines (limit 500)",
+      "line": 551,
       "count": 1,
-      "maxLines": 552
+      "maxLines": 551
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing-rules/writingRulesApi.ts|<file-lines>|max-lines:500",
@@ -14721,7 +14721,7 @@
       "symbol": "countExistingChapters->existsSync",
       "anchor": "83feb031b796d7ab",
       "sample": "if (existsSync(chaptersDir)) {",
-      "line": 335,
+      "line": 332,
       "count": 1
     },
     {
@@ -14731,7 +14731,7 @@
       "symbol": "countExistingChapters->readdirSync",
       "anchor": "2c5eaeff1c6d340d",
       "sample": "diskCount = readdirSync(chaptersDir).filter((name) => name.endsWith('.md')).length;",
-      "line": 337,
+      "line": 334,
       "count": 1
     },
     {
@@ -14741,7 +14741,7 @@
       "symbol": "initializeProjectContentModeUnlocked->existsSync",
       "anchor": "1af7f13dd70199ff",
       "sample": "if (existsSync(filePath)) {",
-      "line": 355,
+      "line": 352,
       "count": 1
     },
     {
@@ -14761,7 +14761,7 @@
       "symbol": "initializeProjectContentModeUnlocked->readFileSync",
       "anchor": "56468a14a7e6733f",
       "sample": "const raw = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown;",
-      "line": 357,
+      "line": 354,
       "count": 1
     },
     {

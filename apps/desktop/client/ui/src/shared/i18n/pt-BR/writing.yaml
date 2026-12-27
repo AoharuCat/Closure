@@ -786,6 +786,8 @@ writingRulesStudio:
     unestablishedWakeAiBtn: "Pedir à IA para Definir Estilo"
     unestablishedCustomBtn: "Personalizar Etapas Diretamente"
     unestablishedCardsHint: "Escolha um conjunto de gênero acima para expandir e ajustar cada uma das cinco etapas abaixo."
+    emptyBeforeLockWarning: "Os cartões de estilo de cinco etapas estão vazios. Antes de confirmar, note que o estilo base ativo é “{basePack}”. Escolha um conjunto ou troque a base se isso não combinar com o seu livro."
+    emptyLockedWarning: "O estilo foi confirmado, mas os cartões de cinco etapas continuam vazios; os rascunhos vão seguir principalmente a base “{basePack}”. Aplique um conjunto ou preencha os cartões quando quiser refinar a escrita."
     r18SuiteTag: "Exclusivo R18"
     recommendedSuiteBadge: "Combina com o Livro"
     slots:

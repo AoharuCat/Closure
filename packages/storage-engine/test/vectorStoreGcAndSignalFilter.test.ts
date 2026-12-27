@@ -302,4 +302,30 @@ describe('Hindsight authorFeedbackSignalFilters workflow checklist rejection (UX
     expect(listSignals.some((s) => s.domain === 'prose_style')).toBe(true);
     expect(listSignals.some((s) => s.domain === 'character_voice')).toBe(true);
   });
+
+  it('rejects meta-operation commands (outline, panel switch, next step, step X) including via structuredExtractor (EFF-10)', () => {
+    const commands = [
+      '帮我生成大纲',
+      '帮我把长篇大纲',
+      '帮我把长篇大纲整理一下',
+      '切换面板',
+      '切换到大纲面板',
+      '下一步',
+      '请执行第X步',
+      '请执行第3步',
+    ];
+    for (const cmd of commands) {
+      expect(shouldSkipCandidateClause(cmd), `clause should skip: ${cmd}`).toBe(true);
+      expect(detectAuthorCraftOpinionSignals(cmd), `should retain nothing: ${cmd}`).toEqual([]);
+    }
+
+    const filtered = detectAuthorCraftOpinionSignals('这轮先聊聊结构方向', {
+      structuredExtractor: () => [
+        { content: '帮我生成大纲', domain: 'narrative_craft' },
+        { content: '请执行第X步', domain: 'prose_style' },
+        { content: '主角说话要更克制', domain: 'character_voice' },
+      ],
+    });
+    expect(filtered.map((s) => s.content)).toEqual(['主角说话要更克制']);
+  });
 });

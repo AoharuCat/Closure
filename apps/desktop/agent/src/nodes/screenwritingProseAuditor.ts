@@ -33,6 +33,7 @@ import {
   alignExcerptToCompleteRhythmUnit,
   type AlignedRhythmUnitExcerpt,
 } from '../lint/screenwritingProseScales';
+import { readStyleDriftCorrectionNoticeSync } from '../lint/proseStyleDriftLedger';
 import {
   DEFAULT_MICRO_PROBE_IDS,
   evaluateProseLightSourceIntentFitness,
@@ -367,40 +368,41 @@ export async function runScreenwritingProseAuditor(
     candidates: defaultModelRef ? [defaultModelRef] : undefined,
   });
   const effectiveModelRef = routing.modelRef ?? defaultModelRef;
-  const makeDegraded = (error: string): ScreenwritingProseAuditResult => ({
-    ok: false,
-    degraded: true,
-    error,
+  const baseResult = {
     routingMode: routing.mode,
     writerFamily: routing.writerFamily,
     reviewerFamily: routing.reviewerFamily,
     modelRef: effectiveModelRef,
-    verdict: null,
     l1Stylometrics,
     intentFitness,
-    lessonCandidates: [],
     effectivePhilosophyLens: ctx.effectivePhilosophyLens,
     epCraftProbes,
     ...(alignedExcerptWindow ? { alignedExcerptWindow } : {}),
+  };
+  const makeDegraded = (error: string): ScreenwritingProseAuditResult => ({
+    ...baseResult,
+    ok: false,
+    degraded: true,
+    error,
+    verdict: null,
+    lessonCandidates: [],
   });
 
   const numberedDraft = splitNumberedParagraphs(effectiveDraftText)
     .map((p) => `[${p.paragraphId}] ${p.text}`)
     .join('\n');
   const sc = l1Stylometrics.screenwritingScales;
-  const epProbeDigest: string[] = [];
-  if (epCraftProbes.flatPoliteExchange.detected)
-    epProbeDigest.push(
-      `- EP19 礼貌问答过场：${epCraftProbes.flatPoliteExchange.paragraphIds.join('/')}`,
-    );
-  if (epCraftProbes.unprimedEmotionFlood.detected)
-    epProbeDigest.push(
-      `- EP20 无垫底情感饱和：${epCraftProbes.unprimedEmotionFlood.paragraphIds.join('/')}`,
-    );
-  if (epCraftProbes.pseudoTransitionFormula.detected)
-    epProbeDigest.push(
-      `- EP22 伪进展旁白：${epCraftProbes.pseudoTransitionFormula.samples.join('、')}`,
-    );
+  const epProbeDigest: string[] = [
+    ...(epCraftProbes.flatPoliteExchange.detected
+      ? [`- EP19 礼貌问答过场：${epCraftProbes.flatPoliteExchange.paragraphIds.join('/')}`]
+      : []),
+    ...(epCraftProbes.unprimedEmotionFlood.detected
+      ? [`- EP20 无垫底情感饱和：${epCraftProbes.unprimedEmotionFlood.paragraphIds.join('/')}`]
+      : []),
+    ...(epCraftProbes.pseudoTransitionFormula.detected
+      ? [`- EP22 伪进展旁白：${epCraftProbes.pseudoTransitionFormula.samples.join('、')}`]
+      : []),
+  ];
   const l1Digest = [
     `【L1 文体计量与编剧标尺（L2 探针：${DEFAULT_MICRO_PROBE_IDS.join(',')}）】`,
     `- CV=${l1Stylometrics.burstiness.cv} MTLD=${l1Stylometrics.lexicalDiversity.mtld} 修饰/动词=${l1Stylometrics.modifierLoad.modifierToVerbRatio} 紫散文=${l1Stylometrics.modifierLoad.purpleProseRiskScore}/100 套话=${l1Stylometrics.clicheDensityPerKilo}/千字`,
@@ -426,31 +428,35 @@ export async function runScreenwritingProseAuditor(
   const styleYieldNotice = buildStyleYieldAuditNotice(
     input.relaxedAuditDimensions ?? resolveRelaxedAuditDimensionsFromArtifacts(run.artifacts),
   );
+  const auditRulesConfig = loadProjectWritingRulesSync(run.projectPath, run.artifacts);
+  const auditAllowAdult = resolveRunAllowAdult(run, ctx.episodeId);
   const conditionalFeedbackBlock = compileConditionalFeedbackFromRun({
     artifacts: run.artifacts,
     applyTo: 'review',
     projectPath: run.projectPath,
-    rulesConfig: loadProjectWritingRulesSync(run.projectPath, run.artifacts),
+    rulesConfig: auditRulesConfig,
     chapterOverrides: extractChapterRuleOverrides(run.artifacts, {
       projectPath: run.projectPath,
       chapterId: ctx.chapterId,
       episodeId: ctx.episodeId,
     }),
-    allowAdult: resolveRunAllowAdult(run, ctx.episodeId),
+    allowAdult: auditAllowAdult,
     chapterId: ctx.chapterId,
     episodeId: ctx.episodeId,
     includeEphemeralNote: run.artifacts['include_ephemeral_revision_note'] === true,
   }).promptBlock;
-
+  const styleDriftNotice = readStyleDriftCorrectionNoticeSync({
+    projectPath: run.projectPath,
+    audience: 'auditor',
+    allowAdult: auditAllowAdult,
+    artifacts: run.artifacts,
+    rulesConfig: auditRulesConfig,
+  });
   const governance = resolveChapterGovernanceForReview(run);
-  const memoryWindowBlock =
-    typeof run.artifacts[REVIEWER_MEMORY_WINDOW_ARTIFACT_KEY] === 'string'
-      ? run.artifacts[REVIEWER_MEMORY_WINDOW_ARTIFACT_KEY].trim()
-      : '';
-  const authorialReviewBlock =
-    typeof run.artifacts[AUTHORIAL_REVIEW_CONTEXT_ARTIFACT_KEY] === 'string'
-      ? run.artifacts[AUTHORIAL_REVIEW_CONTEXT_ARTIFACT_KEY].trim()
-      : '';
+  const readTrimmedArtifact = (key: string): string =>
+    typeof run.artifacts[key] === 'string' ? (run.artifacts[key] as string).trim() : '';
+  const memoryWindowBlock = readTrimmedArtifact(REVIEWER_MEMORY_WINDOW_ARTIFACT_KEY);
+  const authorialReviewBlock = readTrimmedArtifact(AUTHORIAL_REVIEW_CONTEXT_ARTIFACT_KEY);
   const userContent = [
     ctx.constitutionMarkdown || '【全书编剧宪章】未配置（按常规小说叙事质量审计）',
     ctx.contractMarkdown || '【导演场次执行单】未配置（仅做 L1-L3 盲评与剧本腔检查）',
@@ -458,6 +464,7 @@ export async function runScreenwritingProseAuditor(
     ...(characterSchoolGuardBlock ? [characterSchoolGuardBlock] : []),
     ...(styleYieldNotice ? [styleYieldNotice] : []),
     ...(conditionalFeedbackBlock ? [conditionalFeedbackBlock] : []),
+    ...(styleDriftNotice ? [styleDriftNotice] : []),
     ...(memoryWindowBlock ? [memoryWindowBlock] : []),
     ...(authorialReviewBlock ? [authorialReviewBlock] : []),
     ...(ctx.writerDeviations.length > 0
@@ -516,19 +523,11 @@ export async function runScreenwritingProseAuditor(
       afterStylometrics: l1Stylometrics,
     });
     return {
+      ...baseResult,
       ok: true,
       degraded: false,
-      routingMode: routing.mode,
-      writerFamily: routing.writerFamily,
-      reviewerFamily: routing.reviewerFamily,
-      modelRef: effectiveModelRef,
       verdict: normalizedVerdict,
-      l1Stylometrics,
-      intentFitness,
       lessonCandidates,
-      effectivePhilosophyLens: ctx.effectivePhilosophyLens,
-      epCraftProbes,
-      ...(alignedExcerptWindow ? { alignedExcerptWindow } : {}),
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

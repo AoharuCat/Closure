@@ -78,16 +78,18 @@ export function computeGroundedDrawContextCacheKey(
   const rulesFallbackSha = sha256FileBestEffort(
     path.join(input.projectPath, '.closure', 'writing-rules.json'),
   );
+  const workspaceDbPath = path.join(input.projectPath, '.closure', 'workspace.sqlite');
   const sqliteActiveGeneration =
     input.sqliteActiveGeneration !== undefined
       ? String(input.sqliteActiveGeneration)
-      : sqliteGenerationSignature(path.join(input.projectPath, '.closure', 'project.sqlite'));
-  const hindsightDbPath =
-    input.globalDbPath?.trim() || path.join(input.projectPath, '.closure', 'hindsight.sqlite');
+      : sqliteGenerationSignature(workspaceDbPath);
+  const globalHindsightDbPath = input.globalDbPath?.trim();
   const hindsightEpoch =
     input.hindsightEpoch !== undefined
       ? String(input.hindsightEpoch)
-      : `${sqliteGenerationSignature(path.join(input.projectPath, '.closure', 'hindsight.sqlite'))}|${sqliteGenerationSignature(hindsightDbPath)}`;
+      : globalHindsightDbPath
+        ? `${sqliteGenerationSignature(workspaceDbPath)}|${sqliteGenerationSignature(globalHindsightDbPath)}`
+        : sqliteGenerationSignature(workspaceDbPath);
   const promptHash = input.basePrompt
     ? createHash('sha256').update(input.basePrompt.slice(0, 400)).digest('hex').slice(0, 16)
     : 'none';

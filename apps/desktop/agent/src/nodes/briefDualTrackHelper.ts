@@ -61,5 +61,6 @@ export function resolveBriefDualTrackContext<
     safeSceneGraph: filtered.sceneGraph,
     promiseRegistry: filtered.promiseRegistry,
     filteredStoryDecisions: filtered.storyDecisions,
+    blocked: filtered.blocked,
   };
 }

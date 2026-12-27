@@ -2559,16 +2559,11 @@ export const worldTableMutateHandler: ToolHandler = async (ctx) => {
 
 export const worldTableQueryHandler: ToolHandler = async (ctx) => {
   const { params, projectDir } = ctx;
-  let parsed: z.infer<typeof worldTableQueryParamsSchema>;
-  try {
-    parsed = worldTableQueryParamsSchema.parse(params);
-  } catch (err) {
-    return invalidParams(
-      'query_world_tables',
-      err instanceof Error ? err.message : String(err),
-      'world',
-    );
+  const parsedRes = worldTableQueryParamsSchema.safeParse(params);
+  if (!parsedRes.success) {
+    return invalidParams('query_world_tables', parsedRes.error.message, 'world');
   }
+  const parsed = parsedRes.data;
 
   const projectId = resolveProjectId(projectDir);
   if (!projectId) return notRegistered('query_world_tables', 'world');
@@ -2588,7 +2583,9 @@ export const worldTableQueryHandler: ToolHandler = async (ctx) => {
       metadata: { ok: true, count: 0, tables: [], timeScope: 'actual-ordinal-bound' },
     };
   }
-  if (timeScope.mode === 'unknown') {
+  const isAuthorPlan =
+    ctx.readContext?.pov.kind === 'author' && ctx.readContext.h.kind === 'whole-book-author-plan';
+  if (timeScope.mode === 'unknown' && !isAuthorPlan) {
     return {
       title: 'query_world_tables',
       output: '当前读取上下文时间边界未知（read-context-t-unknown），已阻断自定义系统表读取。',

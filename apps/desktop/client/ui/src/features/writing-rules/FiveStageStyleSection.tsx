@@ -13,8 +13,8 @@ import { AutoGrowTextarea } from '../outline/AutoGrowTextarea';
 import { isAdultRestrictedWritingPreset } from '../../shared/api/presetHubApi';
 import {
   AbstractStyleMutedNotice,
+  FiveStageTopNotices,
   StageSlotTakeoverBadges,
-  UnestablishedStyleBanner,
 } from './exemplars/AbstractStyleMutedNotice';
 import {
   BUILT_IN_STYLE_SUITES,
@@ -125,9 +125,7 @@ export function FiveStageStyleSection({
   };
 
   const formatPresetError = (err: unknown) =>
-    err instanceof Error && err.message.trim()
-      ? err.message.trim()
-      : t('writingRulesStudio.page.saveFailedToast');
+    (err instanceof Error && err.message.trim()) || t('writingRulesStudio.page.saveFailedToast');
 
   const handleSavePreset = async () => {
     const trimmed = presetName.trim();
@@ -179,15 +177,16 @@ export function FiveStageStyleSection({
         )}
       </div>
 
-      {!styleEstablished && (
-        <UnestablishedStyleBanner
-          onWakeAi={onWakeAi}
-          onOpenDecon={onOpenDecon}
-          onStartCustom={handleStartCustomStyle}
-          chapterCount={chapterCount}
-          t={t}
-        />
-      )}
+      <FiveStageTopNotices
+        styleEstablished={styleEstablished}
+        abstractStyleMuted={abstractStyleMuted}
+        config={config}
+        onWakeAi={onWakeAi}
+        onOpenDecon={onOpenDecon}
+        onStartCustom={handleStartCustomStyle}
+        chapterCount={chapterCount}
+        t={t}
+      />
 
       <div className="wr-Subpanel">
         <div className="wr-subpanel-header">

@@ -8,6 +8,10 @@ import {
   scopeArcRegistryForBrief,
 } from './characterRadarPrewriteHelper';
 import { resolveBriefDualTrackContext } from './briefDualTrackHelper';
+import {
+  compileBriefPhaseBridgeAndDriftNotices,
+  mergeProtectedEpisodeAnchorSupplements,
+} from './phaseBridgePromptHelper';
 import { preserveCompileReportReadContext } from './read-context-report';
 import {
   PRELOAD_BLOCK_CHAR_QUOTAS,
@@ -3439,6 +3443,7 @@ export function createBriefCompilerNode(): AgentNode {
         safeSceneGraph,
         promiseRegistry,
         filteredStoryDecisions,
+        blocked: dualTrackBlocked,
       } = resolveBriefDualTrackContext({
         projectPath: run.projectPath,
         artifacts: run.artifacts,
@@ -4343,31 +4348,22 @@ export function createBriefCompilerNode(): AgentNode {
           : {}),
       });
 
-      // Keep sceneExecutionContractMarkdown exclusively at top-level chapterTask; skip duplicate character anchors when micro-bible is present.
-      const hasOnStageMicroBible =
-        Boolean(sceneExecutionContractMarkdown) &&
-        chapterScreenwritingContract.onStageCharacters.length > 0;
-      const characterCraftBlock = hasOnStageMicroBible
-        ? undefined
-        : compileCharacterCraftAnchorsBlock({
-            assetCards: normalizedAssetCards,
-            presentCardIds: presentCharIds,
-            onStageNames: simGate.worldSimulationSheet?.onStageCharacters,
-            maxChars: 340,
-          });
+      const characterCraftBlock =
+        sceneExecutionContractMarkdown && chapterScreenwritingContract.onStageCharacters.length > 0
+          ? undefined
+          : compileCharacterCraftAnchorsBlock({
+              assetCards: normalizedAssetCards,
+              presentCardIds: presentCharIds,
+              onStageNames: simGate.worldSimulationSheet?.onStageCharacters,
+              maxChars: 340,
+            });
       const authorialCtx = await resolveChapterAuthorialContextForRun({
         run,
         creativeBrief: creativeBriefSource,
         worldSetting: run.artifacts['world_setting'],
-        episode: currentEpisodeEntry as
-          | {
-              id?: string;
-              index?: number;
-              phase_ref?: string;
-              dramaticBudget?: import('@closure/shared-contracts').DramaticBudget;
-              freeform_override?: boolean;
-            }
-          | undefined,
+        episode: currentEpisodeEntry as Parameters<
+          typeof resolveChapterAuthorialContextForRun
+        >[0]['episode'],
         chapterId: targetChapterIdForBrief,
         chapterOrdinal: targetOrdinal,
         sceneIds: [...chapterSceneIds],
@@ -4383,35 +4379,34 @@ export function createBriefCompilerNode(): AgentNode {
             ? readContext.pov.kind
             : 'author',
       });
-      const anchorTailSupplements = [
-        v3Context.episodeAnchorsSupplement,
-        wave7Guidance?.text,
-        characterCraftBlock,
-        authorialCtx.tierDBlock,
-      ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
-      if (anchorTailSupplements.length > 0) {
+      const mergedAnchors = mergeProtectedEpisodeAnchorSupplements(
+        finalPreloadedSections?.episodeAnchors,
+        [
+          v3Context.episodeAnchorsSupplement,
+          wave7Guidance?.text,
+          characterCraftBlock,
+          authorialCtx.tierDBlock,
+          ...compileBriefPhaseBridgeAndDriftNotices({
+            outlinePhases: outlinePhasesSource,
+            currentEpisode: currentEpRec,
+            episodeOutlines: safeEpisodeOutlines,
+            storyUnits: storyUnitsSource,
+            assetCards: normalizedAssetCards,
+            rawAssetCards: normalizedRawCards,
+            cardSchema,
+            allowAdult,
+            blockedEntityIds: dualTrackBlocked.blockedEntityIds,
+            projectPath: run.projectPath,
+            artifacts: run.artifacts,
+            rulesConfig,
+          }),
+        ],
+        STRUCTURAL_NO_SPOILER_AND_COGNITION_DIRECTIVE,
+        PRELOAD_BLOCK_CHAR_QUOTAS.episodeAnchors,
+      );
+      if (mergedAnchors) {
         finalPreloadedSections = finalPreloadedSections ?? {};
-        const existingAnchors = finalPreloadedSections.episodeAnchors?.trim() ?? '';
-        const hasNoSpoilerDirective = existingAnchors.includes(
-          STRUCTURAL_NO_SPOILER_AND_COGNITION_DIRECTIVE,
-        );
-        const elasticBody = hasNoSpoilerDirective
-          ? existingAnchors
-              .replace(STRUCTURAL_NO_SPOILER_AND_COGNITION_DIRECTIVE, '')
-              .replace(/\n{3,}/g, '\n\n')
-              .trim()
-          : existingAnchors;
-        const protectedTails = hasNoSpoilerDirective
-          ? [...anchorTailSupplements, STRUCTURAL_NO_SPOILER_AND_COGNITION_DIRECTIVE]
-          : anchorTailSupplements;
-        const mergedAnchors = composeWithProtectedTail(
-          elasticBody,
-          protectedTails,
-          PRELOAD_BLOCK_CHAR_QUOTAS.episodeAnchors,
-        );
-        if (mergedAnchors) {
-          finalPreloadedSections.episodeAnchors = mergedAnchors;
-        }
+        finalPreloadedSections.episodeAnchors = mergedAnchors;
       }
 
       const chapterBrief: ChapterBrief = {
@@ -4423,10 +4418,10 @@ export function createBriefCompilerNode(): AgentNode {
         ...(preloadResult.spatialTacticalPacket
           ? { spatialTacticalPacket: preloadResult.spatialTacticalPacket }
           : {}),
-        ...(simGate.undercurrentCollisions && simGate.undercurrentCollisions.length > 0
+        ...(simGate.undercurrentCollisions?.length
           ? { undercurrentCollisions: simGate.undercurrentCollisions }
           : {}),
-        ...(simGate.sceneAgendaSubtexts && simGate.sceneAgendaSubtexts.length > 0
+        ...(simGate.sceneAgendaSubtexts?.length
           ? { sceneAgendaSubtexts: simGate.sceneAgendaSubtexts }
           : {}),
         requiredToolCheckSpecs: simGate.requiredToolCheckSpecs,

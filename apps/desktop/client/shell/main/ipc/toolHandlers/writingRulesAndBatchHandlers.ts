@@ -11,6 +11,10 @@ import {
 import path from 'node:path';
 import { createDomainActionRegistrar } from '../../security/domainAction';
 import {
+  loadProjectDocForWritingRules,
+  resolveDefaultBaseStylePackForBrief,
+} from './writingRulesDefaults';
+import {
   deleteWritingPresetFromHub,
   getEffectiveClosureUserRoot,
   hasAdultStyleCard,
@@ -216,10 +220,13 @@ export function parseProjectContentMode(raw: unknown): ProjectContentMode | unde
 }
 export function createDefaultWritingRulesConfigForMode(
   mode: ProjectContentMode,
+  briefDoc?: Record<string, unknown> | null,
 ): WritingRulesConfig {
+  const baseStylePack = resolveDefaultBaseStylePackForBrief(briefDoc);
   return createDefaultWritingRulesConfig({
     bookDistributionProfile: mode === 'r18' ? 'adult_native_r18' : 'public_serialized',
     publicPlatformCeiling: { sex: 'S2', violence: 'V2' },
+    cameraDiscipline: { contextualSubPacks: { baseStylePack } },
     updatedAt: new Date().toISOString(),
   });
 }
@@ -310,23 +317,13 @@ function getProjectWritingRulesPath(projectDir: string): string {
   return target;
 }
 
-async function inferFallbackContentModeFromProjectDoc(
-  projectDir: string,
-): Promise<ProjectContentMode> {
-  try {
-    const { loadProject } = await import('../../sync');
-    const doc = loadProject(projectDir) as Record<string, unknown> | null;
-    if (!doc || !isPlainObject(doc.meta)) return 'all_ages';
-    if (isPlainObject(doc.meta.content_rating) && doc.meta.content_rating.r18 === true)
-      return 'r18';
-    const tags = Array.isArray(doc.meta.tags)
-      ? doc.meta.tags.filter((t): t is string => typeof t === 'string')
-      : [];
-    if (hasExplicitR18Tag(tags)) return 'r18';
-  } catch {
-    /* fallback to all_ages */
-  }
-  return 'all_ages';
+function inferFallbackContentModeFromDoc(doc: Record<string, unknown> | null): ProjectContentMode {
+  if (!doc || !isPlainObject(doc.meta)) return 'all_ages';
+  if (isPlainObject(doc.meta.content_rating) && doc.meta.content_rating.r18 === true) return 'r18';
+  const tags = Array.isArray(doc.meta.tags)
+    ? doc.meta.tags.filter((t): t is string => typeof t === 'string')
+    : [];
+  return hasExplicitR18Tag(tags) ? 'r18' : 'all_ages';
 }
 
 function countExistingChapters(projectDir: string, doc?: Record<string, unknown> | null): number {
@@ -361,7 +358,10 @@ export function initializeProjectContentModeUnlocked(
       // Fall through to initialize fresh rules only if unreadable.
     }
   }
-  const initial = createDefaultWritingRulesConfigForMode(mode);
+  const initial = createDefaultWritingRulesConfigForMode(
+    mode,
+    loadProjectDocForWritingRules(projectDir),
+  );
   mkdirSync(path.dirname(filePath), { recursive: true });
   atomicWriteFileSync(filePath, `${JSON.stringify(initial, null, 2)}\n`, 'utf-8');
   invalidateChapterTrackCache(projectDir);
@@ -422,8 +422,8 @@ export async function initializeProjectContentMode(
 export async function loadProjectWritingRules(projectDir: string): Promise<WritingRulesConfig> {
   const filePath = getProjectWritingRulesPath(projectDir);
   if (!existsSync(filePath)) {
-    const fallbackMode = await inferFallbackContentModeFromProjectDoc(projectDir);
-    return createDefaultWritingRulesConfigForMode(fallbackMode);
+    const doc = loadProjectDocForWritingRules(projectDir);
+    return createDefaultWritingRulesConfigForMode(inferFallbackContentModeFromDoc(doc), doc);
   }
   try {
     const parsedJson: unknown = JSON.parse(readFileSync(filePath, 'utf-8'));
@@ -433,8 +433,8 @@ export async function loadProjectWritingRules(projectDir: string): Promise<Writi
       { err: err instanceof Error ? err.message : String(err), projectDir },
       '[writing-rules] failed to parse settings/writing-rules.json, returning mode default',
     );
-    const fallbackMode = await inferFallbackContentModeFromProjectDoc(projectDir);
-    return createDefaultWritingRulesConfigForMode(fallbackMode);
+    const doc = loadProjectDocForWritingRules(projectDir);
+    return createDefaultWritingRulesConfigForMode(inferFallbackContentModeFromDoc(doc), doc);
   }
 }
 

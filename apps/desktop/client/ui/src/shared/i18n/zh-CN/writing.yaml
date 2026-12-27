@@ -798,6 +798,8 @@ writingRulesStudio:
     unestablishedWakeAiBtn: 唤醒 AI 帮我定风
     unestablishedCustomBtn: 直接自定义各阶段细节
     unestablishedCardsHint: 选中上方任意一套流派基准后，即可在此展开各阶段细节逐条微调。
+    emptyBeforeLockWarning: "五阶段文风卡目前为空，确认前请留意当前基底文风为「{basePack}」。若想避免沿用默认质感，建议先选一套流派基准或切换基底文风。"
+    emptyLockedWarning: "当前已确认文风，但五阶段文风卡仍为空；正文将主要沿用基底文风「{basePack}」。如需细化笔触，可随时套用流派基准或补充卡片。"
     r18SuiteTag: R18 专属
     recommendedSuiteBadge: 契合本书流派
     slots:

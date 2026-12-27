@@ -788,6 +788,8 @@ writingRulesStudio:
     unestablishedWakeAiBtn: "AI に文体設定を相談"
     unestablishedCustomBtn: "5 段階を直接カスタマイズ"
     unestablishedCardsHint: "上でジャンル別スタイルセットを選ぶと、下に 5 つの執筆段階の細かい調整項目が開きます。"
+    emptyBeforeLockWarning: "5 段階の文体カードがまだ空です。確定する前に、現在のベース文体が「{basePack}」になっている点をご確認ください。合わない場合は先にスタイルセットを選ぶか切り替えてください。"
+    emptyLockedWarning: "文体は確定済みですが、5 段階の文体カードが空のままです。本文は主に「{basePack}」ベース文体に従います。細かく調整したいときはスタイルセットを適用するか追記してください。"
     r18SuiteTag: "R18 専用"
     recommendedSuiteBadge: "本作ジャンルに適合"
     slots:

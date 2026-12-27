@@ -49,6 +49,7 @@ import {
   resolveCrossChapterCanonContext,
 } from '../writing-rules/dualTrackCanonIsolation';
 import { extractAssetCardIgnoreTerms } from './assetCardTerms';
+import { filterFictionPrecisionIssues } from './fictionLintPrecisionFilter';
 import {
   buildCustomLexiconRule,
   CLOSURE_FICTION_PACK_IDS,
@@ -486,11 +487,14 @@ function createEngine(
       );
 
       const cooccurrenceFindings = scanCooccurrenceRules(ctx, extraCooccurrenceRules);
-      const issues = [
-        ...scanWithContext(ctx, [...baseRegexRules, ...gatedExtraRegexRules]),
-        ...scanHandlerRules(ctx, wrappedHandlerRules),
-        ...cooccurrenceFindings.map((f) => f.issue),
-      ];
+      const issues = filterFictionPrecisionIssues(
+        [
+          ...scanWithContext(ctx, [...baseRegexRules, ...gatedExtraRegexRules]),
+          ...scanHandlerRules(ctx, wrappedHandlerRules),
+          ...cooccurrenceFindings.map((f) => f.issue),
+        ],
+        text,
+      );
       const densityIssues = scanDensity(ctx, extraDensityRules);
       const compact = projectCheckIssues(issues, densityIssues);
 
@@ -1148,30 +1152,13 @@ function durationToMinutes(duration: { value?: number; unit?: string } | undefin
     typeof duration.value !== 'number' ||
     !Number.isFinite(duration.value) ||
     duration.value <= 0
-  ) {
+  )
     return 0;
-  }
-  const unit = (duration.unit ?? '').trim().toLowerCase();
-  if (unit === 'day' || unit === 'days' || unit === 'd' || unit === '天' || unit === '日') {
-    return duration.value * 1440;
-  }
-  if (unit === 'hour' || unit === 'hours' || unit === 'hr' || unit === 'h' || unit === '小时') {
-    return duration.value * 60;
-  }
-  if (unit === '时辰') {
-    return duration.value * 120;
-  }
-  if (
-    unit === 'minute' ||
-    unit === 'minutes' ||
-    unit === 'min' ||
-    unit === 'm' ||
-    unit === '分钟' ||
-    unit === '分'
-  ) {
-    return duration.value;
-  }
-  return 0;
+  const u = (duration.unit ?? '').trim().toLowerCase();
+  if (['day', 'days', 'd', '天', '日'].includes(u)) return duration.value * 1440;
+  if (['hour', 'hours', 'hr', 'h', '小时'].includes(u)) return duration.value * 60;
+  if (u === '时辰') return duration.value * 120;
+  return ['minute', 'minutes', 'min', 'm', '分钟', '分'].includes(u) ? duration.value : 0;
 }
 
 function lineColumnAtOffset(text: string, offset: number): { line: number; column: number } {

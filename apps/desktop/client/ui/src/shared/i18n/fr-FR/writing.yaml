@@ -788,6 +788,8 @@ writingRulesStudio:
     unestablishedWakeAiBtn: "Demander à l'IA de définir le style"
     unestablishedCustomBtn: "Personnaliser les étapes directement"
     unestablishedCardsHint: "Choisissez une panoplie de genre ci-dessus pour déplier et ajuster chacune des cinq étapes ci-dessous."
+    emptyBeforeLockWarning: "Les cartes de style en cinq étapes sont actuellement vides. Avant de confirmer, notez que le style de base actif est « {basePack} ». Choisissez une panoplie ou changez de base si cela ne correspond pas à votre livre."
+    emptyLockedWarning: "Le style est confirmé, mais les cartes en cinq étapes restent vides : les brouillons s'appuieront donc surtout sur la base « {basePack} ». Appliquez une panoplie ou complétez les cartes quand vous voulez affiner le ton."
     r18SuiteTag: "Panoplie R18"
     recommendedSuiteBadge: "Adapté au genre"
     slots:

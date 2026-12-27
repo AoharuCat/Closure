@@ -1,5 +1,6 @@
+import { STYLE_STAGE_SLOTS, type WritingRulesConfig } from '@closure/shared-contracts';
 import { Badge, Button, FluentIcon } from '../../../shared/components/fluent';
-import { InlineNotice } from '../../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../../shared/components/feedback';
 import './styleExemplars.css';
 
 export interface AbstractStyleMutedNoticeProps {
@@ -55,6 +56,69 @@ export function StageSlotTakeoverBadges({
           {t('writingRulesStudio.fiveStage.customizedBadge')}
         </Badge>
       )}
+    </>
+  );
+}
+
+export function EmptyFiveStageWarningBanner({
+  config,
+  t,
+}: {
+  config: WritingRulesConfig;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+}) {
+  const hasFilledCards = STYLE_STAGE_SLOTS.some((slot) => Boolean(config.fiveStageStyle?.[slot]));
+  if (hasFilledCards) return null;
+  const activeBaseStylePack = config.cameraDiscipline.contextualSubPacks.baseStylePack;
+  const activeBasePackLabel = t(`writingRulesStudio.camera.d7BasePacks.${activeBaseStylePack}`);
+  return (
+    <AlertBanner
+      intent="warning"
+      data-testid="empty-five-stage-warning"
+      data-base-style-pack={activeBaseStylePack}
+      data-style-confirmed={config.styleConfirmed === true ? 'true' : 'false'}
+    >
+      {t(
+        config.styleConfirmed === true
+          ? 'writingRulesStudio.fiveStage.emptyLockedWarning'
+          : 'writingRulesStudio.fiveStage.emptyBeforeLockWarning',
+        { basePack: activeBasePackLabel },
+      )}
+    </AlertBanner>
+  );
+}
+
+export function FiveStageTopNotices({
+  styleEstablished,
+  abstractStyleMuted,
+  config,
+  onWakeAi,
+  onOpenDecon,
+  onStartCustom,
+  chapterCount,
+  t,
+}: {
+  styleEstablished: boolean;
+  abstractStyleMuted: boolean;
+  config: WritingRulesConfig;
+  onWakeAi?: () => void;
+  onOpenDecon?: () => void;
+  onStartCustom: () => void;
+  chapterCount: number;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+}) {
+  return (
+    <>
+      {!styleEstablished && (
+        <UnestablishedStyleBanner
+          onWakeAi={onWakeAi}
+          onOpenDecon={onOpenDecon}
+          onStartCustom={onStartCustom}
+          chapterCount={chapterCount}
+          t={t}
+        />
+      )}
+      {!abstractStyleMuted && <EmptyFiveStageWarningBanner config={config} t={t} />}
     </>
   );
 }

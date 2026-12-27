@@ -403,7 +403,7 @@ export function executeGetDriftLedger(
       baseline,
     );
   }
-  const report = computeDriftReportFromWindow(recentRaw, baseline, windowSize);
+  const report = computeDriftReportFromWindow(recentRaw, baseline, windowSize, visibleEntries);
   return {
     allowAdult,
     updatedAt: allowAdult ? ledger.updatedAt : (recentRaw[recentRaw.length - 1]?.recordedAt ?? ''),

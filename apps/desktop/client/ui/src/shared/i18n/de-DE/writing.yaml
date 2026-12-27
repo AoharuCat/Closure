@@ -788,6 +788,8 @@ writingRulesStudio:
     unestablishedWakeAiBtn: "KI Stil einrichten lassen"
     unestablishedCustomBtn: "Phasen direkt anpassen"
     unestablishedCardsHint: "Wähle oben ein Genre-Stilset, um die fünf Schreibphasen unten aufzuklappen und feinzutunen."
+    emptyBeforeLockWarning: "Die fünf Stilphasen-Karten sind noch leer. Beachte vor dem Bestätigen, dass der aktive Basisstil „{basePack}“ ist. Wähle ein Stilset oder wechsle den Basisstil, falls das nicht zu deinem Buch passt."
+    emptyLockedWarning: "Der Schreibstil ist bestätigt, aber die fünf Stilphasen-Karten sind noch leer. Entwürfe orientieren sich daher vor allem am Basisstil „{basePack}“. Für feinere Vorgaben kannst du jederzeit ein Stilset anwenden oder die Karten ausfüllen."
     r18SuiteTag: "R18-Set"
     recommendedSuiteBadge: "Passend zum Genre"
     slots:

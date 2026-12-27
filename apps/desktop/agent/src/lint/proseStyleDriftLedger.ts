@@ -1,14 +1,6 @@
 /**
- * Wave 19A: 5-Chapter Sliding-Window Style Drift Computation & Atomic Ledger
- * (`proseStyleDriftLedger.ts`)
- *
- * Computes 5-chapter sliding-window style drift against `settings/style.md` §② `StyleStats`,
- * persisted atomically to `.closure/lint/drift-ledger.json`.
- *
- * Security & Permission Boundaries:
- * - Short-circuits `00000` showcase sandbox BEFORE any disk reads or writes.
- * - Gates all disk writes strictly via `isAuthorizedExecutionMode(permissionMode)`
- *   (`execution` ≡ `auto` only; `readonly` / `discussion` / `suggest` never write disk).
+ * 5-Chapter Sliding-Window Style Drift Computation & Atomic Ledger (`proseStyleDriftLedger.ts`).
+ * Enforces `00000` showcase sandbox short-circuiting and `isAuthorizedExecutionMode` write gating.
  */
 
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -17,6 +9,7 @@ import {
   normalizeSettingMdContent,
   WORKSPACE_DIRECTORY_NAME,
   type StyleStats,
+  type WritingRulesConfig,
 } from '@closure/shared-contracts';
 import { computeStyleStats } from '@closure/shared-contracts/agent-tools';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
@@ -24,83 +17,27 @@ import { isShowcaseSandboxPath } from '../runtime/drawVariants';
 import { isAuthorizedExecutionMode, type SessionPermissionMode } from '../runtime/toolPolicy';
 import { parseStyleSections } from '../tool/style-card';
 import { computeLiteraryStylometrics } from './literaryStylometrics';
+import {
+  deriveBaselineFromInitialChapters,
+  filterVisibleDriftEntriesSync,
+  formatStyleDriftCorrectionNotice,
+  loadWritingRulesBaselineSync,
+  type ChapterStyleDriftSample,
+  type FiveChapterDriftReport,
+  type StyleDriftBaseline,
+  type StyleDriftDeltas,
+} from './proseStyleDriftFeedback';
+
+export * from './proseStyleDriftFeedback';
 
 export const DRIFT_LEDGER_VERSION = 1 as const;
 export const DEFAULT_DRIFT_WINDOW_SIZE = 5;
 const MAX_LEDGER_ENTRIES = 60;
 
-export interface StyleDriftBaseline {
-  source: 'style_card_section_2' | 'style_stats_object';
-  clauseMeanLength: number;
-  clauseMedianLength: number;
-  paragraphMeanLength: number;
-  singleSentenceRatio: number;
-  dialogueLineRatio: number;
-  punctuationPerKilo: {
-    exclamation: number;
-    question: number;
-    ellipsis: number;
-    dash: number;
-  };
-}
-
-export interface ChapterStyleDriftSample {
-  chapterId: string;
-  recordedAt: string;
-  visibleChars: number;
-  clauseMeanLength: number;
-  clauseMedianLength: number;
-  paragraphMeanLength: number;
-  singleSentenceRatio: number;
-  dialogueLineRatio: number;
-  punctuationPerKilo: {
-    exclamation: number;
-    question: number;
-    ellipsis: number;
-    dash: number;
-  };
-  burstinessCv: number;
-  mtld: number;
-  purpleProseRiskScore: number;
-  summaryTailRatio: number;
-}
-
 export interface StyleDriftLedger {
   version: typeof DRIFT_LEDGER_VERSION;
   updatedAt: string;
   entries: ChapterStyleDriftSample[];
-}
-
-export interface StyleDriftDeltas {
-  clauseMeanLengthDeltaRatio: number;
-  paragraphMeanLengthDeltaRatio: number;
-  dialogueLineRatioDelta: number;
-  singleSentenceRatioDelta: number;
-  exclamationPerKiloDelta: number;
-  questionPerKiloDelta: number;
-  ellipsisPerKiloDelta: number;
-  dashPerKiloDelta: number;
-}
-
-export interface FiveChapterDriftReport {
-  windowSize: number;
-  chaptersEvaluated: string[];
-  hasStyleCardBaseline: boolean;
-  /** 0..100 composite style drift distance relative to settings/style.md §② baseline. */
-  driftScore: number;
-  status: 'aligned' | 'mild_drift' | 'significant_drift' | 'no_baseline';
-  baseline: StyleDriftBaseline | null;
-  windowAverages: {
-    clauseMeanLength: number;
-    paragraphMeanLength: number;
-    dialogueLineRatio: number;
-    singleSentenceRatio: number;
-    burstinessCv: number;
-    mtld: number;
-    purpleProseRiskScore: number;
-  };
-  deltas: StyleDriftDeltas | null;
-  warnings: string[];
 }
 
 export interface EvaluateFiveChapterDriftInput {
@@ -148,6 +85,7 @@ export function driftLedgerPath(projectPath: string): string {
 export function baselineFromStyleStats(stats: StyleStats): StyleDriftBaseline {
   return {
     source: 'style_stats_object',
+    baselineSource: 'style_stats_object',
     clauseMeanLength: stats.clause.meanLength,
     clauseMedianLength: stats.clause.medianLength,
     paragraphMeanLength: stats.paragraph.meanLength,
@@ -196,6 +134,7 @@ export function parseStyleStatsBaselineFromStyleCard(
 
   return {
     source: 'style_card_section_2',
+    baselineSource: 'style_card_section_2',
     clauseMeanLength: clauseMeanLength ?? clauseMedianLength ?? 14,
     clauseMedianLength: clauseMedianLength ?? clauseMeanLength ?? 12,
     paragraphMeanLength: paragraphMeanLength ?? 80,
@@ -214,17 +153,25 @@ export function loadStyleCardBaselineSync(
   projectPath?: string | null,
   styleCardBody?: string,
   styleStatsBaseline?: StyleStats,
+  rulesConfig?: Partial<WritingRulesConfig> | null,
 ): StyleDriftBaseline | null {
   if (styleStatsBaseline) return baselineFromStyleStats(styleStatsBaseline);
-  if (styleCardBody) return parseStyleStatsBaselineFromStyleCard(styleCardBody);
-  if (!projectPath || !projectPath.trim()) return null;
-  const stylePath = path.join(projectPath, 'settings', 'style.md');
-  if (!existsSync(stylePath)) return null;
-  try {
-    return parseStyleStatsBaselineFromStyleCard(readFileSync(stylePath, 'utf-8'));
-  } catch {
-    return null;
+  if (styleCardBody) {
+    const parsed = parseStyleStatsBaselineFromStyleCard(styleCardBody);
+    if (parsed) return parsed;
   }
+  if (projectPath && projectPath.trim()) {
+    const stylePath = path.join(projectPath, 'settings', 'style.md');
+    if (existsSync(stylePath)) {
+      try {
+        const parsed = parseStyleStatsBaselineFromStyleCard(readFileSync(stylePath, 'utf-8'));
+        if (parsed) return parsed;
+      } catch {
+        // fall through to writing-rules.json fallback
+      }
+    }
+  }
+  return loadWritingRulesBaselineSync(projectPath, rulesConfig);
 }
 
 export function buildChapterStyleDriftSample(
@@ -318,6 +265,7 @@ export function computeDriftReportFromWindow(
   windowSamples: readonly ChapterStyleDriftSample[],
   baseline: StyleDriftBaseline | null,
   windowSize: number,
+  allSamplesForFallback?: readonly ChapterStyleDriftSample[],
 ): FiveChapterDriftReport {
   const n = Math.max(1, windowSamples.length);
   const avg = (pick: (s: ChapterStyleDriftSample) => number): number =>
@@ -333,7 +281,10 @@ export function computeDriftReportFromWindow(
     purpleProseRiskScore: avg((s) => s.purpleProseRiskScore),
   };
 
-  if (!baseline) {
+  const resolvedBaseline =
+    baseline ?? deriveBaselineFromInitialChapters(allSamplesForFallback ?? windowSamples, 3);
+
+  if (!resolvedBaseline) {
     return {
       windowSize,
       chaptersEvaluated: windowSamples.map((s) => s.chapterId),
@@ -351,30 +302,30 @@ export function computeDriftReportFromWindow(
   const avgQuest = avg((s) => s.punctuationPerKilo.question);
   const avgEllip = avg((s) => s.punctuationPerKilo.ellipsis);
   const avgDash = avg((s) => s.punctuationPerKilo.dash);
-  const clauseDenom = Math.max(4, baseline.clauseMeanLength);
-  const paraDenom = Math.max(20, baseline.paragraphMeanLength);
+  const clauseDenom = Math.max(4, resolvedBaseline.clauseMeanLength);
+  const paraDenom = Math.max(20, resolvedBaseline.paragraphMeanLength);
 
   const deltas: StyleDriftDeltas = {
     clauseMeanLengthDeltaRatio: roundNum(
-      (windowAverages.clauseMeanLength - baseline.clauseMeanLength) / clauseDenom,
+      (windowAverages.clauseMeanLength - resolvedBaseline.clauseMeanLength) / clauseDenom,
       3,
     ),
     paragraphMeanLengthDeltaRatio: roundNum(
-      (windowAverages.paragraphMeanLength - baseline.paragraphMeanLength) / paraDenom,
+      (windowAverages.paragraphMeanLength - resolvedBaseline.paragraphMeanLength) / paraDenom,
       3,
     ),
     dialogueLineRatioDelta: roundNum(
-      windowAverages.dialogueLineRatio - baseline.dialogueLineRatio,
+      windowAverages.dialogueLineRatio - resolvedBaseline.dialogueLineRatio,
       3,
     ),
     singleSentenceRatioDelta: roundNum(
-      windowAverages.singleSentenceRatio - baseline.singleSentenceRatio,
+      windowAverages.singleSentenceRatio - resolvedBaseline.singleSentenceRatio,
       3,
     ),
-    exclamationPerKiloDelta: roundNum(avgExcl - baseline.punctuationPerKilo.exclamation, 2),
-    questionPerKiloDelta: roundNum(avgQuest - baseline.punctuationPerKilo.question, 2),
-    ellipsisPerKiloDelta: roundNum(avgEllip - baseline.punctuationPerKilo.ellipsis, 2),
-    dashPerKiloDelta: roundNum(avgDash - baseline.punctuationPerKilo.dash, 2),
+    exclamationPerKiloDelta: roundNum(avgExcl - resolvedBaseline.punctuationPerKilo.exclamation, 2),
+    questionPerKiloDelta: roundNum(avgQuest - resolvedBaseline.punctuationPerKilo.question, 2),
+    ellipsisPerKiloDelta: roundNum(avgEllip - resolvedBaseline.punctuationPerKilo.ellipsis, 2),
+    dashPerKiloDelta: roundNum(avgDash - resolvedBaseline.punctuationPerKilo.dash, 2),
   };
 
   const clauseDrift = Math.min(30, Math.abs(deltas.clauseMeanLengthDeltaRatio) * 55);
@@ -396,24 +347,24 @@ export function computeDriftReportFromWindow(
   if (Math.abs(deltas.clauseMeanLengthDeltaRatio) >= 0.28) {
     const dir = deltas.clauseMeanLengthDeltaRatio > 0 ? '拉长' : '缩短';
     warnings.push(
-      `近 ${windowSamples.length} 章平均分句长较风格卡基准${dir} ${Math.round(Math.abs(deltas.clauseMeanLengthDeltaRatio) * 100)}%（${windowAverages.clauseMeanLength} vs ${baseline.clauseMeanLength} 字）`,
+      `近 ${windowSamples.length} 章平均分句长较基准${dir} ${Math.round(Math.abs(deltas.clauseMeanLengthDeltaRatio) * 100)}%（${windowAverages.clauseMeanLength} vs ${resolvedBaseline.clauseMeanLength} 字）`,
     );
   }
   if (Math.abs(deltas.paragraphMeanLengthDeltaRatio) >= 0.35) {
     const dir = deltas.paragraphMeanLengthDeltaRatio > 0 ? '变厚重' : '碎片化';
     warnings.push(
-      `近 ${windowSamples.length} 章平均段长较风格卡基准${dir} ${Math.round(Math.abs(deltas.paragraphMeanLengthDeltaRatio) * 100)}%（${windowAverages.paragraphMeanLength} vs ${baseline.paragraphMeanLength} 字）`,
+      `近 ${windowSamples.length} 章平均段长较基准${dir} ${Math.round(Math.abs(deltas.paragraphMeanLengthDeltaRatio) * 100)}%（${windowAverages.paragraphMeanLength} vs ${resolvedBaseline.paragraphMeanLength} 字）`,
     );
   }
   if (Math.abs(deltas.dialogueLineRatioDelta) >= 0.18) {
     const dir = deltas.dialogueLineRatioDelta > 0 ? '偏高' : '偏低';
     warnings.push(
-      `近 ${windowSamples.length} 章对话行占比${dir}（${Math.round(windowAverages.dialogueLineRatio * 100)}% vs 基准 ${Math.round(baseline.dialogueLineRatio * 100)}%）`,
+      `近 ${windowSamples.length} 章对话行占比${dir}（${Math.round(windowAverages.dialogueLineRatio * 100)}% vs 基准 ${Math.round(resolvedBaseline.dialogueLineRatio * 100)}%）`,
     );
   }
   if (Math.abs(deltas.exclamationPerKiloDelta) >= 6 || Math.abs(deltas.ellipsisPerKiloDelta) >= 6) {
     warnings.push(
-      `近 ${windowSamples.length} 章标点节奏相对风格卡明显漂移（叹号差 ${deltas.exclamationPerKiloDelta}/千字，省略号差 ${deltas.ellipsisPerKiloDelta}/千字）`,
+      `近 ${windowSamples.length} 章标点节奏相对基准明显漂移（叹号差 ${deltas.exclamationPerKiloDelta}/千字，省略号差 ${deltas.ellipsisPerKiloDelta}/千字）`,
     );
   }
 
@@ -424,9 +375,10 @@ export function computeDriftReportFromWindow(
     windowSize,
     chaptersEvaluated: windowSamples.map((s) => s.chapterId),
     hasStyleCardBaseline: true,
+    baselineSource: resolvedBaseline.baselineSource ?? resolvedBaseline.source,
     driftScore,
     status,
-    baseline,
+    baseline: resolvedBaseline,
     windowAverages,
     deltas,
     warnings,
@@ -456,9 +408,54 @@ export function evaluateFiveChapterStyleDrift(input: EvaluateFiveChapterDriftInp
     input.styleCardBody,
     input.styleStatsBaseline,
   );
+  const mergedAll = [...history.filter((e) => e.chapterId !== sample.chapterId), sample];
   const windowSamples = mergeChapterIntoWindow(history, sample, windowSize);
-  const report = computeDriftReportFromWindow(windowSamples, baseline, windowSize);
+  const report = computeDriftReportFromWindow(windowSamples, baseline, windowSize, mergedAll);
   return { sample, report };
+}
+
+/** Read drift ledger and build corrective prompt notice when `mild_drift` or `significant_drift`. */
+export function readStyleDriftCorrectionNoticeSync(input: {
+  projectPath?: string | null;
+  audience: 'writer' | 'auditor';
+  allowAdult?: boolean;
+  excludedChapterIds?: ReadonlySet<string>;
+  artifacts?: Readonly<Record<string, unknown>>;
+  windowSize?: number;
+  styleCardBody?: string;
+  styleStatsBaseline?: StyleStats;
+  rulesConfig?: Partial<WritingRulesConfig> | null;
+  isShowcaseSandbox?: boolean;
+}): string {
+  const { projectPath } = input;
+  if (!projectPath?.trim() || isShowcaseSandboxPath(projectPath, input.isShowcaseSandbox))
+    return '';
+  const visibleEntries = filterVisibleDriftEntriesSync(readDriftLedgerSync(projectPath).entries, {
+    projectPath,
+    allowAdult: input.allowAdult,
+    artifacts: input.artifacts,
+    excludedChapterIds: input.excludedChapterIds,
+  });
+  if (visibleEntries.length === 0) return '';
+  const windowSize = Math.max(
+    1,
+    Math.min(20, Math.trunc(input.windowSize ?? DEFAULT_DRIFT_WINDOW_SIZE)),
+  );
+  const baseline = loadStyleCardBaselineSync(
+    projectPath,
+    input.styleCardBody,
+    input.styleStatsBaseline,
+    input.rulesConfig,
+  );
+  return formatStyleDriftCorrectionNotice(
+    computeDriftReportFromWindow(
+      visibleEntries.slice(-windowSize),
+      baseline,
+      windowSize,
+      visibleEntries,
+    ),
+    input.audience,
+  );
 }
 
 /**
@@ -538,7 +535,12 @@ export function recordChapterDriftLedger(
     updatedAt: recordedAt,
     entries: nextEntries,
   };
-  const report = computeDriftReportFromWindow(nextEntries.slice(-windowSize), baseline, windowSize);
+  const report = computeDriftReportFromWindow(
+    nextEntries.slice(-windowSize),
+    baseline,
+    windowSize,
+    nextEntries,
+  );
 
   // Strict 5-state permission gate: only `execution` / `auto` may write disk
   if (input.permissionMode && !isAuthorizedExecutionMode(input.permissionMode)) {
@@ -572,46 +574,32 @@ export interface RemoveChapterFromDriftLedgerResult {
   ledger?: StyleDriftLedger;
 }
 
-/**
- * Hazard #8: Atomically remove a deleted/rolled-back chapter's entry from `.closure/lint/drift-ledger.json`.
- * - Short-circuits `00000` showcase sandbox BEFORE any disk reads or writes.
- * - Never lazily creates `drift-ledger.json` if it does not already exist on disk.
- */
+/** Atomically remove a deleted/rolled-back chapter from `.closure/lint/drift-ledger.json`. */
 export function removeChapterFromDriftLedger(
   projectPath: string,
   chapterId: string,
   options?: { readonly isShowcaseSandbox?: boolean; readonly updatedAt?: string },
 ): RemoveChapterFromDriftLedgerResult {
-  if (!projectPath || !projectPath.trim()) {
-    return { removed: false, removedCount: 0, skippedReason: 'invalid_path', ledgerPath: '' };
-  }
+  const skip = (
+    skippedReason: NonNullable<RemoveChapterFromDriftLedgerResult['skippedReason']>,
+    ledgerPath: string,
+    ledger?: StyleDriftLedger,
+  ): RemoveChapterFromDriftLedgerResult => ({
+    removed: false,
+    removedCount: 0,
+    skippedReason,
+    ledgerPath,
+    ...(ledger ? { ledger } : {}),
+  });
+  if (!projectPath?.trim()) return skip('invalid_path', '');
   const rawChapterId = typeof chapterId === 'string' ? chapterId.trim() : '';
   const normalizedChapterId = rawChapterId.replace(/\.md$/i, '');
-  if (!normalizedChapterId) {
-    return {
-      removed: false,
-      removedCount: 0,
-      skippedReason: 'invalid_chapter_id',
-      ledgerPath: driftLedgerPath(projectPath),
-    };
-  }
   const filePath = driftLedgerPath(projectPath);
+  if (!normalizedChapterId) return skip('invalid_chapter_id', filePath);
   if (isShowcaseSandboxPath(projectPath, options?.isShowcaseSandbox)) {
-    return {
-      removed: false,
-      removedCount: 0,
-      skippedReason: 'showcase_sandbox',
-      ledgerPath: filePath,
-    };
+    return skip('showcase_sandbox', filePath);
   }
-  if (!existsSync(filePath)) {
-    return {
-      removed: false,
-      removedCount: 0,
-      skippedReason: 'missing_ledger',
-      ledgerPath: filePath,
-    };
-  }
+  if (!existsSync(filePath)) return skip('missing_ledger', filePath);
   const existing = readDriftLedgerSync(projectPath);
   const nextEntries = existing.entries.filter((entry) => {
     const entryNorm = entry.chapterId.trim().replace(/\.md$/i, '');

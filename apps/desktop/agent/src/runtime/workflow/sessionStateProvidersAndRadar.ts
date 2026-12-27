@@ -45,22 +45,6 @@ export function getPendingInquiryBranchesProvider(): PendingInquiryBranchesProvi
   return registeredPendingInquiryBranchesProvider;
 }
 
-export interface HindsightOpinionsBlockQuery {
-  readonly projectPath: string;
-  readonly chapterId?: string | null;
-  readonly maxChars?: number;
-}
-export type HindsightOpinionsBlockProvider = (
-  query: HindsightOpinionsBlockQuery,
-) => Promise<string | null | undefined> | string | null | undefined;
-let registeredHindsightOpinionsProvider: HindsightOpinionsBlockProvider | null = null;
-export function registerHindsightOpinionsProvider(p: HindsightOpinionsBlockProvider | null): void {
-  registeredHindsightOpinionsProvider = p;
-}
-export function getHindsightOpinionsProvider(): HindsightOpinionsBlockProvider | null {
-  return registeredHindsightOpinionsProvider;
-}
-
 export interface RuntimeIncidentSessionSummary {
   readonly incidentIds: readonly string[];
   readonly markdown: string;

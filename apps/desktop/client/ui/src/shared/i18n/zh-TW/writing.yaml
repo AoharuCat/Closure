@@ -788,6 +788,8 @@ writingRulesStudio:
     unestablishedWakeAiBtn: "喚醒 AI 幫我定風"
     unestablishedCustomBtn: "直接自訂各階段細節"
     unestablishedCardsHint: "選中上方任一套流派基準後，即可在此展開各階段細節逐條微調。"
+    emptyBeforeLockWarning: "五階段文風卡目前為空，確認前請留意目前基底文風為「{basePack}」。若想避免沿用預設質感，建議先選一套流派基準或切換基底文風。"
+    emptyLockedWarning: "目前已確認文風，但五階段文風卡仍為空；正文將主要沿用基底文風「{basePack}」。如需細化筆觸，可隨時套用流派基準或補充卡片。"
     r18SuiteTag: "R18 專屬"
     recommendedSuiteBadge: "契合本書流派"
     slots:

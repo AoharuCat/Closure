@@ -103,32 +103,21 @@ function hydrateModelRefProtocol(modelRef: {
   return matched ? { ...modelRef, protocol: matched.protocol } : modelRef;
 }
 
-/**
- * Determine whether the chapter-writing chain should activate ACP UTF-8 byte budgeting.
- * When `modelRef` is explicitly provided, hydrates missing `protocol` by matching `keyId` against
- * configured task slots (handling stripped wire refs like `{ keyId: 'key_001', modelId }`)
- * without bleeding across unrelated keys.
- */
+/** Determine whether chapter-writing chain activates ACP UTF-8 byte budgeting. */
 export function isChapterChainAcpByteBudgetEnabled(
   run?: RunSnapshot,
   modelRef?: { keyId?: string; modelId?: string; protocol?: string },
 ): boolean {
   const explicit = readExplicitAcpByteBudgetFromArtifacts(run?.artifacts);
   if (explicit !== undefined) return explicit.enabled;
-  if (modelRef !== undefined) {
-    return isAntigravityAcpModelRef(hydrateModelRefProtocol(modelRef));
-  }
-  if (isAntigravityAcpModelRef(resolveTaskModel('writer-draft'))) return true;
-  if (isAntigravityAcpModelRef(resolveTaskModel('writer-selfcheck'))) return true;
-  return false;
+  if (modelRef !== undefined) return isAntigravityAcpModelRef(hydrateModelRefProtocol(modelRef));
+  return (
+    isAntigravityAcpModelRef(resolveTaskModel('writer-draft')) ||
+    isAntigravityAcpModelRef(resolveTaskModel('writer-selfcheck'))
+  );
 }
 
-/**
- * Determine whether `adjudicator-agent` should apply ACP UTF-8 variable budgeting.
- * Prioritizes explicit adjudicator-only override, then the configured judge slot
- * (`route-judge` / `review-judge`) so a 1M HTTP judge is never truncated by writer-side
- * `acp_byte_budget: true`; falls back to run/initial `acp_byte_budget` only when unconfigured.
- */
+/** Determine whether `adjudicator-agent` applies ACP UTF-8 budgeting (prioritizing judge slot). */
 export function isAdjudicatorAcpByteBudgetEnabled(
   run?: RunSnapshot,
   initialArtifacts?: Record<string, unknown>,
@@ -140,9 +129,7 @@ export function isAdjudicatorAcpByteBudgetEnabled(
     initialArtifacts?.['adjudicator_acp_byte_budget'];
   if (typeof adjudicatorOverride === 'boolean') return adjudicatorOverride;
   const judgeSlot = resolveTaskModel('route-judge') ?? resolveTaskModel('review-judge');
-  if (judgeSlot !== undefined) {
-    return isAntigravityAcpModelRef(judgeSlot);
-  }
+  if (judgeSlot !== undefined) return isAntigravityAcpModelRef(judgeSlot);
   const fallback =
     readExplicitAcpByteBudgetFromArtifacts(run?.artifacts) ??
     readExplicitAcpByteBudgetFromArtifacts(initialArtifacts);
@@ -164,10 +151,7 @@ function serializedArtifactUtf8Bytes(value: unknown): number {
   }
 }
 
-/**
- * Layer the Antigravity ACP UTF-8 byte budget ladder on top of `buildCompileReport` results
- * inside `brief-compiler-node`. Recomputes `report.segments` and `report.total` after demotion.
- */
+/** Layer ACP UTF-8 byte budget ladder onto `buildCompileReport` results in `brief-compiler-node`. */
 export function applyAcpByteBudgetToCompiledReport(input: {
   run: RunSnapshot;
   compiled: BuildCompileReportResult;
@@ -281,11 +265,7 @@ function hardCapPreservingPreviousTail(
   return trimmedBody.includes(prevTail) ? trimmedBody : `${trimmedBody}${tailBlock}`;
 }
 
-/**
- * Render `draft-writer-agent` stablePrefix, applying deterministic ACP UTF-8 budgeting only when
- * the active run/slot uses Antigravity ACP (or explicit `acpByteBudget: true`).
- * Preserves core brief continuity and full `previous_chapter_tail` through every fallback step.
- */
+/** Render `draft-writer-agent` stablePrefix with deterministic ACP UTF-8 budgeting. */
 export function renderWriterStablePrefixWithAcpBudget(
   input: WriterStablePrefixBudgetInput,
 ): string {
@@ -315,32 +295,19 @@ export function renderWriterStablePrefixWithAcpBudget(
       ? input.run.artifacts['previous_chapter_tail'].trim()
       : '';
 
-  // Step 1: Progressively demote optional non-critical style appendices to retrieval notes.
-  const optionalDrops: Array<keyof WriterStablePrefixBudgetInput['styleParts']> = [
-    'volumeRetroHandoff',
-    'learnedStyleBlock',
-    'antiAiBlock',
-  ];
   const activeStyle = { ...input.styleParts };
-  let demotedAnyStyle = false;
-  for (const key of optionalDrops) {
-    if (!activeStyle[key]) continue;
-    activeStyle[key] = '';
-    demotedAnyStyle = true;
-    vars.styleContext = joinNonEmpty([
+  const composeStyleContext = (note = ''): string =>
+    joinNonEmpty([
       activeStyle.baseStyle,
       activeStyle.stablePrefixRulesBlock,
       activeStyle.conditionalFeedbackBlock,
       activeStyle.antiAiBlock,
       activeStyle.learnedStyleBlock,
       activeStyle.volumeRetroHandoff,
-      demotedAnyStyle ? '[ACP 字节预算降级：次要风格参考已精简，优先保持核心章简报与前文衔接]' : '',
+      note,
     ]);
-    const nextRendered = renderTemplate(input.userTemplate, vars);
-    if (utf8ByteLength(nextRendered) <= targetBytes) return nextRendered;
-  }
 
-  // Step 1.5: Gracefully downgrade style exemplars (`deep -> standard -> compact`) preserving pinned anchors.
+  // Step 1: Gracefully downgrade style exemplars (`deep -> standard -> compact`) preserving pinned anchors.
   const rawExemplarLib = loadProjectStyleExemplarLibrarySync(
     input.run.projectPath,
     input.run.artifacts,
@@ -366,15 +333,9 @@ export function renderWriterStablePrefixWithAcpBudget(
         rawStyleMdBody: rawStyleMd,
       });
       input.run.artifacts[STYLE_EXEMPLAR_ACP_TIER_ARTIFACT_KEY] = nextTier;
-      vars.styleContext = joinNonEmpty([
-        activeStyle.baseStyle,
-        activeStyle.stablePrefixRulesBlock,
-        activeStyle.conditionalFeedbackBlock,
-        activeStyle.antiAiBlock,
-        activeStyle.learnedStyleBlock,
-        activeStyle.volumeRetroHandoff,
-        `[ACP 字节预算降级：文风范段已降至 ${nextTier} 档，保常驻锚点与前文衔接]`,
-      ]);
+      vars.styleContext = composeStyleContext(
+        `[ACP 字节预算降级：文风范段已降至 ${nextTier} 档，保常驻锚点与核心文笔护栏]`,
+      );
       const nextRendered = renderTemplate(input.userTemplate, vars);
       if (utf8ByteLength(nextRendered) <= targetBytes) return nextRendered;
     }
@@ -399,7 +360,7 @@ export function renderWriterStablePrefixWithAcpBudget(
     }
   }
 
-  // Step 3: Trim bloated storyPlan if still above target.
+  // Step 3: Trim bloated storyPlan metadata if still above target.
   if (excess > 0 && vars.storyPlan && utf8ByteLength(vars.storyPlan) > 12_000) {
     const planBytes = utf8ByteLength(vars.storyPlan);
     const desiredPlanBytes = Math.max(8_000, planBytes - excess - 512);
@@ -414,7 +375,15 @@ export function renderWriterStablePrefixWithAcpBudget(
     excess = utf8ByteLength(currentRendered) - targetBytes;
   }
 
-  // Step 4: Trim chapterTask while explicitly preserving full previous_chapter_tail continuity.
+  // Step 4: Drop secondary learnedStyleBlock, then trim chapterTask while preserving previous_chapter_tail.
+  if (excess > 0 && activeStyle.learnedStyleBlock) {
+    activeStyle.learnedStyleBlock = '';
+    vars.styleContext = composeStyleContext(
+      '[ACP 字节预算降级：历史学习样例已精简，优先保留反AI味护栏、跨卷交接与前文衔接]',
+    );
+    currentRendered = renderTemplate(input.userTemplate, vars);
+    excess = utf8ByteLength(currentRendered) - targetBytes;
+  }
   if (excess > 0 && vars.chapterTask) {
     const tailAnchor = prevTail ? `\n\n【前文尾段（保连贯完整保留）】\n${prevTail}` : '';
     const tailBytes = utf8ByteLength(tailAnchor);
@@ -432,10 +401,38 @@ export function renderWriterStablePrefixWithAcpBudget(
       vars.chapterTask =
         prevTail && !trimmedBody.includes(prevTail) ? `${trimmedBody}${tailAnchor}` : trimmedBody;
       currentRendered = renderTemplate(input.userTemplate, vars);
+      excess = utf8ByteLength(currentRendered) - targetBytes;
     }
   }
 
-  // Step 5: Final hard guard — never chop previous_chapter_tail when trimming remaining background.
+  // Step 5: Last-resort core-craft degradation ONLY if still over budget after trimming background/plan/task.
+  if (
+    excess > 0 &&
+    activeStyle.volumeRetroHandoff &&
+    utf8ByteLength(activeStyle.volumeRetroHandoff) > 4_000
+  ) {
+    activeStyle.volumeRetroHandoff = truncateUtf8HeadTail(
+      activeStyle.volumeRetroHandoff,
+      Math.max(2_000, utf8ByteLength(activeStyle.volumeRetroHandoff) - excess - 512),
+      '\n...[跨卷交接已浓缩，保留核心未结伏笔与情感债]...\n',
+      0.65,
+      0.3,
+    ).text;
+    vars.styleContext = composeStyleContext();
+    currentRendered = renderTemplate(input.userTemplate, vars);
+    excess = utf8ByteLength(currentRendered) - targetBytes;
+  }
+  for (const lastResortKey of ['antiAiBlock', 'volumeRetroHandoff'] as const) {
+    if (excess <= 0 || !activeStyle[lastResortKey]) continue;
+    activeStyle[lastResortKey] = '';
+    vars.styleContext = composeStyleContext(
+      '[ACP 极限字节预算降级：已优先压缩背景与任务，核心文笔/跨卷附注按极限预算精简]',
+    );
+    currentRendered = renderTemplate(input.userTemplate, vars);
+    excess = utf8ByteLength(currentRendered) - targetBytes;
+  }
+
+  // Step 6: Final hard guard — never chop previous_chapter_tail when trimming remaining background.
   return hardCapPreservingPreviousTail(currentRendered, targetBytes, prevTail);
 }
 

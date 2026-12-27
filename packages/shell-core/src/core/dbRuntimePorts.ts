@@ -3,7 +3,7 @@
  * calls (blueprint §1.4 & §2.2 G1).
  *
  * Security/authority-critical ports (`assertNativeChapterSourceCurrent`,
- * `assertCraftMediaEvidenceCurrent`, `qualifyNativeArcEnvelope`) are strictly
+ * `assertCraftMediaEvidenceCurrent`) are strictly
  * Fail-Closed: invoking them without a registered provider throws
  * `Error('core-port-unregistered:<name>')`.
  */
@@ -55,7 +55,6 @@ export interface PackageBOrdinalDomainsPort {
 
 export interface DbRuntimePorts {
   assertNativeChapterSourceCurrent?: (projectPath: string) => Promise<unknown>;
-  qualifyNativeArcEnvelope?: (...args: unknown[]) => unknown;
   globalMaterialPublication?: GlobalMaterialPublicationPort;
   globalMaterialLocalOutcome?: GlobalMaterialLocalOutcomePort;
   materialIngest?: MaterialIngestPort;
@@ -82,8 +81,6 @@ export function registerDbRuntimePorts(partial: Partial<DbRuntimePorts>): void {
   const store = getStore();
   if (partial.assertNativeChapterSourceCurrent !== undefined)
     store.assertNativeChapterSourceCurrent = partial.assertNativeChapterSourceCurrent;
-  if (partial.qualifyNativeArcEnvelope !== undefined)
-    store.qualifyNativeArcEnvelope = partial.qualifyNativeArcEnvelope;
   if (partial.globalMaterialPublication !== undefined)
     store.globalMaterialPublication = {
       ...store.globalMaterialPublication,
@@ -127,15 +124,6 @@ export async function assertNativeChapterSourceCurrentViaPort(
     throw new Error('core-port-unregistered:dbRuntimePorts.assertNativeChapterSourceCurrent');
   }
   return fn(projectPath);
-}
-
-/** Fail-Closed envelope qualification for `qualifyNativeArcEnvelope`. */
-export function qualifyNativeArcEnvelopeViaPort(...args: unknown[]): unknown {
-  const fn = getStore().qualifyNativeArcEnvelope;
-  if (typeof fn !== 'function') {
-    throw new Error('core-port-unregistered:dbRuntimePorts.qualifyNativeArcEnvelope');
-  }
-  return fn(...args);
 }
 
 /** Fail-Closed craft media evidence guard. */

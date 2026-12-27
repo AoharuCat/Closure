@@ -799,6 +799,8 @@ writingRulesStudio:
     unestablishedWakeAiBtn: Ask AI to Set Style
     unestablishedCustomBtn: Customize Stages Directly
     unestablishedCardsHint: Pick a genre style suite above to expand and fine-tune each of the five writing stages below.
+    emptyBeforeLockWarning: "The five-stage style cards are currently empty. Before confirming, note that the active base style is \"{basePack}\". Pick a style suite or switch the base style if this does not match your book."
+    emptyLockedWarning: "Writing style is confirmed, but the five-stage style cards are still empty, so drafts will lean on the \"{basePack}\" base style. Apply a suite or add stage notes whenever you want finer control."
     r18SuiteTag: R18 Suite
     recommendedSuiteBadge: Genre Match
     slots:
