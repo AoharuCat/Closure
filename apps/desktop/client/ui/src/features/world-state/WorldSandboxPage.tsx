@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, FluentIcon, Tab, TabList } from '../../shared/components/fluent';
 import { ContentTransition } from '../../shared/components/motion';
@@ -31,6 +31,11 @@ export function WorldSandboxPage() {
     novelChapters,
     atlasHostTarget,
     clearAtlasHostTarget,
+    activePage,
+    agentExpanded,
+    agentPanelOpen,
+    mainView,
+    hasOpenFiles,
     setActivePage,
     openCharacterGraph,
     focusWorldMap,
@@ -42,11 +47,20 @@ export function WorldSandboxPage() {
       novelChapters: s.novelChapters,
       atlasHostTarget: s.atlasHostTarget,
       clearAtlasHostTarget: s.clearAtlasHostTarget,
+      activePage: s.activePage,
+      agentExpanded: s.agentExpanded,
+      agentPanelOpen: s.agentPanelOpen,
+      mainView: s.mainView,
+      hasOpenFiles: s.openFiles.length > 0,
       setActivePage: s.setActivePage,
       openCharacterGraph: s.openCharacterGraph,
       focusWorldMap: s.focusWorldMap,
     })),
   );
+  const isVisible =
+    activePage === 'world_sandbox' &&
+    !(agentExpanded && agentPanelOpen) &&
+    !(mainView === 'files' && hasOpenFiles);
   const { t } = useI18n(resolvedLocale);
   const tTranslate: Translate = useCallback((key, vars) => t(key, vars), [t]);
   const tOr = useCallback(
@@ -69,6 +83,7 @@ export function WorldSandboxPage() {
     worldOverview,
     worldCustomTables,
     worldSimDashboard,
+    worldDataRevision,
     loadWorldDataForView,
     loadWorldCustomTables,
     loadWorldSimDashboard,
@@ -85,6 +100,7 @@ export function WorldSandboxPage() {
       worldOverview: s.worldOverview,
       worldCustomTables: s.worldCustomTables,
       worldSimDashboard: s.worldSimDashboard,
+      worldDataRevision: s.worldDataRevision,
       loadWorldDataForView: s.loadWorldDataForView,
       loadWorldCustomTables: s.loadWorldCustomTables,
       loadWorldSimDashboard: s.loadWorldSimDashboard,
@@ -102,32 +118,69 @@ export function WorldSandboxPage() {
 
   useEffect(() => {
     subscribeWorldEvents();
-    onWorldPanelVisibility(true);
-    return () => {
-      onWorldPanelVisibility(false);
-    };
-  }, [subscribeWorldEvents, onWorldPanelVisibility]);
+  }, [subscribeWorldEvents]);
 
   useEffect(() => {
-    if (!projectId) return;
-    loadWorldDataForView();
-    void loadWorldCustomTables();
-    if (projectPath) {
-      void loadWorldSimDashboard();
-      void refreshAtlasSnapshot?.(projectPath);
+    onWorldPanelVisibility(isVisible);
+    return () => {
+      if (isVisible) onWorldPanelVisibility(false);
+    };
+  }, [isVisible, onWorldPanelVisibility]);
+
+  useEffect(() => {
+    if (!projectId || !isVisible) return;
+    if (worldActiveTab === 'undercurrent') {
+      if (projectPath) void loadWorldSimDashboard();
+      return;
+    }
+    if (worldActiveTab === 'tables') {
+      void loadWorldCustomTables();
+      return;
+    }
+    if (worldActiveTab === 'state') {
+      loadWorldDataForView();
+      if (projectPath) void refreshAtlasSnapshot?.(projectPath);
     }
   }, [
     projectId,
     projectPath,
+    isVisible,
+    worldActiveTab,
     loadWorldDataForView,
     loadWorldCustomTables,
     loadWorldSimDashboard,
     refreshAtlasSnapshot,
   ]);
 
+  const [epistemicIdleReady, setEpistemicIdleReady] = useState(false);
   useEffect(() => {
-    if (worldActiveTab === 'undercurrent') clearWorldSimUnreadUpdates();
-  }, [worldActiveTab, clearWorldSimUnreadUpdates]);
+    setEpistemicIdleReady(false);
+    if (!projectPath || !isVisible || worldActiveTab === 'epistemic') return;
+    let cancelled = false;
+    const trigger = () => {
+      if (!cancelled) setEpistemicIdleReady(true);
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(trigger, { timeout: 600 });
+      return () => {
+        cancelled = true;
+        w.cancelIdleCallback?.(id);
+      };
+    }
+    const timer = setTimeout(trigger, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [projectPath, isVisible, worldActiveTab]);
+
+  useEffect(() => {
+    if (isVisible && worldActiveTab === 'undercurrent') clearWorldSimUnreadUpdates();
+  }, [isVisible, worldActiveTab, clearWorldSimUnreadUpdates]);
 
   // Consume reverse navigation from Atlas (host: 'worldState')
   useEffect(() => {
@@ -162,8 +215,9 @@ export function WorldSandboxPage() {
     retry: retryEpistemic,
   } = useWorldEpistemicSummary({
     projectPath,
-    enabled: Boolean(projectPath),
-    refreshKey: worldOverview?.latestT ?? 0,
+    enabled:
+      Boolean(projectPath) && isVisible && (worldActiveTab === 'epistemic' || epistemicIdleReady),
+    refreshKey: worldDataRevision,
   });
 
   const epistemicAlertCount =

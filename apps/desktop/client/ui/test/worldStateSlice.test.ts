@@ -1,34 +1,13 @@
 /**
- * worldStateSlice 状态机测试（dogfood R2 #92，task 08-29-world-state-panel S3 + CR 批）。
+ * worldStateSlice 状态机测试。
  *
- * 覆盖（design「实时数据交互」+「交互质量不变式」+ CR patch 批）：
- * - 三级导航语义（照 v3 mockup：goSlice/goSubject 清切线与钻取、axisOn 保留）；
- * - world:changed 事件驱动重拉——L1 恒拉 / L2 按时点收窄 / L3 按主体收窄，
- *   **交互状态（view/viewT/selected/asOfT/axisOn/pathFilter）一律不动**（#86）；
- * - CR #2+#107+#201+#17：事件可见性门控（面板不可见零重拉）+ 增量事件 debounce
- *   （同窗连发合并一次、并集判定不漏中间命中、固定窗持续流不饿死）+ backfill/reset
- *   立即 + 打开补偿（关→开边沿 force 重拉，事件可丢的读侧兜底）；
- * - CR #5+#102+#210：桥缺失显式报错落 error 态（不再 `?? null` 伪装空态）+ 重试；
- * - CR #100+#101：数据归属闸（缓存/在途携 projectId，他项目不去重——接管重拉）+
- *   projectId 未注册返回不动（不拉 IPC 不落假态）；
- * - CR #16+#109：持久化快照非整数 viewT/asOfT 拒收（Number.isInteger）；
- * - CR #12：subscribeWorldEvents 注册成功才置旗标（半残桥抛错可重试）；
- * - 事件按 projectId 过滤（他项目写入不进当前视图）；
- * - 视图态按项目键控持久化 + 水合（刷新存活）+ 项目隔离（切项目回默认、
- *   stale resolve 丢弃——projectSubscription 竞态纪律）；
- * - 加载请求接管（supersede）：在途切换主体/时点/force 刷新不丢请求（旧「loading 即
- *   丢弃」会吞掉 B 的拉取 → 骨架卡死）、旧请求后到作废不覆盖；同 identity 重复调用
- *   仍去重。
+ * 覆盖：三级导航语义、world:changed 事件驱动重拉（不改动交互态）、可见性门控与
+ * debounce 合并/打开补偿、桥缺失显式报错与重试、数据归属闸与项目隔离、持久化快照
+ * 整数校验、subscribeWorldEvents 可重试及加载请求接管（supersede）。
  *
- * mock 形态照 spec/ui/testing.md：注入 seam（mock window.orisonDesktop 桥），
- * 最小组合 store（只装被测 slice + currentProject + activeSidebarPanel——事件门控
- * 读 panelsSlice 状态，最小 store 须随附）。
- *
- * 计时口径：**真实定时器**（debounce 聚合窗 = WORLD_EVENT_DEBOUNCE_MS=150ms）——窗后
- * 正断言用 vi.waitFor 等 flush 的可观测终态（overview 恒拉可作窗触发正观测锚）；负断言
- * /跨测排干用 sleepPastDebounce（150ms+余量）；beforeEach 先排干上一测遗留聚合窗（真实
- * 定时器防跨测串扰：遗留尾弹在本测 spy 清零前触发并清账）。waitFor 一律显式 timeout
- * （10s）：vi.waitFor 默认 1s 顶与包 testTimeout 无关——负载画像下事件循环可停滞多秒。
+ * mock 形态：注入 window.closureDesktop 桥 + 最小组合 store（含 currentProject/activePage/
+ * activeSidebarPanel）。使用真实定时器（WORLD_EVENT_DEBOUNCE_MS=150ms）：正断言用
+ * vi.waitFor，负断言/跨测排干用 sleepPastDebounce，waitFor 显式 timeout（10s）。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -455,11 +434,28 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
     expect(worldOverviewSpy).toHaveBeenCalledTimes(1); // 被弃的窗不再触发第二次
   });
 
-  it('打开补偿：关→开边沿 force 重拉当前视图（已装缓存也重拉——非 force 会被去重吞掉）', async () => {
-    seedProject(PROJECT_A, 'explorer');
+  it('打开补偿：未脏暖缓存回访零重拉；隐藏期间收到 world:changed 标脏后再打开才 force 重拉', async () => {
+    seedProject(PROJECT_A, 'overview');
     await useTestStore.getState().loadWorldOverview(); // 已装缓存（归属 p-a）
     worldOverviewSpy.mockClear();
 
+    // Clean revisit: warm cache displays immediately with 0 IPCs
+    useTestStore.getState().onWorldPanelVisibility(true);
+    await sleepPastDebounce();
+    expect(worldOverviewSpy).not.toHaveBeenCalled();
+
+    // Leave, receive world:changed while hidden (0 IPCs while hidden, marks stale)
+    useTestStore.getState().onWorldPanelVisibility(false);
+    useTestStore.getState().handleWorldChanged({
+      projectId: 'p-a',
+      kind: 'slice-written',
+      sliceT: 9,
+      subjectIds: ['character:hero'],
+    });
+    await sleepPastDebounce();
+    expect(worldOverviewSpy).not.toHaveBeenCalled();
+
+    // Revisit after dirtying: triggers compensating force refresh
     useTestStore.getState().onWorldPanelVisibility(true);
     await vi.waitFor(() => expect(worldOverviewSpy).toHaveBeenCalledTimes(1));
   });

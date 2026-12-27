@@ -29,6 +29,180 @@ const waitSel = (cdp, sel, label, theme, ms) =>
 const logStep = (msg) =>
   console.error(`[world-cg-fixture] ${new Date().toISOString().slice(11, 19)} ${msg}`);
 
+async function setRightAgentPane(cdp, shouldOpen, sleep) {
+  const curW = () =>
+    cdp
+      .eval(
+        `Math.round(document.querySelector('.workspace-agent-pane')?.getBoundingClientRect().width || 0)`,
+      )
+      .catch(() => 0);
+  if (shouldOpen) {
+    if ((await curW()) > 200) return true;
+    const clicked = await cdp.eval(`(() => {
+      const btn = document.querySelector('button.workspace-workbench-rail-button, .workspace-workbench-rail button, button.agent-side-tab:not(.is-open)');
+      if (!btn) return null;
+      btn.click();
+      return btn.className || 'btn';
+    })()`);
+    if (!clicked) {
+      logStep('setRightAgentPane(true): missing workbench rail / agent-side-tab button');
+      return false;
+    }
+    await cdp.waitFor(
+      '(document.querySelector(".workspace-agent-pane")?.getBoundingClientRect().width || 0) > 200',
+      5000,
+    );
+    await sleep(280);
+    return (await curW()) > 200;
+  }
+  if ((await curW()) <= 50) return true;
+  await cdp.eval(`(() => {
+    const tab = document.querySelector('button.agent-side-tab.is-open');
+    if (tab) { tab.click(); return true; }
+    const close = document.querySelector('.workspace-agent-pane [aria-label*="收起"], .workspace-agent-pane [aria-label*="关闭"], .workspace-agent-pane [aria-label*="Collapse"], .workspace-agent-pane [aria-label*="Close"]');
+    close?.click();
+    return Boolean(close);
+  })()`);
+  await cdp
+    .waitFor(
+      '(document.querySelector(".workspace-agent-pane")?.getBoundingClientRect().width || 0) < 50',
+      5000,
+    )
+    .catch(() => {});
+  await sleep(240);
+  return true;
+}
+
+function measureNarrowFacts(cdp, radioSel, topbarSel) {
+  return cdp.eval(`(() => {
+    const main = document.querySelector('#main-content')?.getBoundingClientRect();
+    const agent = document.querySelector('.workspace-agent-pane')?.getBoundingClientRect();
+    const top = document.querySelector(${j(topbarSel)});
+    const topRect = top?.getBoundingClientRect();
+    const radios = [...document.querySelectorAll(${j(radioSel)})];
+    const firstTop = radios.length > 0 ? Math.round(radios[0].getBoundingClientRect().top) : 0;
+    const wrappedRadioCount = radios.filter((el) => {
+      const r = el.getBoundingClientRect();
+      return Math.abs(Math.round(r.top) - firstTop) > 2 || r.height > 32;
+    }).length;
+    const topbarOverflowX = top ? top.scrollWidth > top.clientWidth + 2 : false;
+    return {
+      mainPaneW: main ? Math.round(main.width) : 0,
+      agentPaneW: agent ? Math.round(agent.width) : 0,
+      topbarH: topRect ? Math.round(topRect.height) : 0,
+      radioCount: radios.length,
+      wrappedRadioCount,
+      topbarOverflowX,
+    };
+  })()`);
+}
+
+const PROBE_SEQUENCE = [
+  {
+    page: 'overview',
+    labelRe: '总览|Overview',
+    sel: '[data-testid="overview-page"], .overview-page, #main-content',
+  },
+  { page: 'setting', labelRe: '设定|Settings|Cards', sel: '.setting-page' },
+  {
+    page: 'structure',
+    labelRe: '结构|Structure',
+    sel: '.structure-v3-shell, .structure-v3-header, [data-structure-layout="v3"]',
+  },
+  {
+    page: 'world_sandbox',
+    labelRe: '世界沙盘|World Sandbox',
+    sel: '[data-testid="world-sandbox-page"]',
+  },
+  {
+    page: 'characterGraph',
+    labelRe: '人物关系|Character relationships',
+    sel: '.closure-character-graph__canvas, .char-graph-topbar',
+  },
+  {
+    page: 'rules',
+    labelRe: '写作规则|Writing Rules|规则',
+    sel: '[data-testid="writing-rules-page"]',
+  },
+  {
+    page: 'world_sandbox',
+    labelRe: '世界沙盘|World Sandbox',
+    sel: '[data-testid="world-sandbox-page"]',
+  },
+  {
+    page: 'characterGraph',
+    labelRe: '人物关系|Character relationships',
+    sel: '.closure-character-graph__canvas, .char-graph-topbar',
+  },
+];
+
+async function runPageSwitchLatencyProbe(cdp, helpers) {
+  const { sleep } = helpers;
+  await cdp
+    .eval(`(() => {
+    window.__closurePerfLongTasks = [];
+    try {
+      window.__closurePerfObserver?.disconnect?.();
+      const obs = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          window.__closurePerfLongTasks.push({ start: e.startTime, dur: e.duration });
+        }
+      });
+      obs.observe({ type: 'longtask', buffered: false });
+      window.__closurePerfObserver = obs;
+    } catch {}
+  })()`)
+    .catch(() => {});
+
+  const results = [];
+  for (const step of PROBE_SEQUENCE) {
+    const res = await cdp
+      .eval(`(async () => {
+      const re = new RegExp(${j(step.labelRe)}, 'i');
+      const btns = [...document.querySelectorAll('.icon-rail button.icon-rail-btn')];
+      const target = btns.find((b) => re.test((b.getAttribute('aria-label') || b.textContent || '').trim()));
+      if (!target) return { ok: false, reason: 'nav-not-found' };
+      const ltStart = (window.__closurePerfLongTasks || []).length;
+      const t0 = performance.now();
+      target.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const rafPaintMs = Math.round((performance.now() - t0) * 10) / 10;
+      const sel = ${j(step.sel)};
+      const isVis = (el) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== 'none';
+      };
+      const hasVisibleMatch = () => [...document.querySelectorAll(sel)].some(isVis);
+      const deadline = performance.now() + 4000;
+      while (!hasVisibleMatch() && performance.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 16));
+      }
+      const settledMs = Math.round((performance.now() - t0) * 10) / 10;
+      const matched = hasVisibleMatch();
+      await new Promise((r) => setTimeout(r, 40));
+      const newTasks = (window.__closurePerfLongTasks || []).slice(ltStart);
+      const longTaskMaxMs = newTasks.reduce((m, t) => Math.max(m, t.dur), 0);
+      const longTaskSumMs = newTasks.reduce((s, t) => s + t.dur, 0);
+      return {
+        ok: true,
+        matched,
+        rafPaintMs,
+        settledMs,
+        longTaskCount: newTasks.length,
+        longTaskMaxMs: Math.round(longTaskMaxMs * 10) / 10,
+        longTaskSumMs: Math.round(longTaskSumMs * 10) / 10,
+      };
+    })()`)
+      .catch((err) => ({ ok: false, reason: String(err?.message || err) }));
+    results.push({ page: step.page, ...res });
+    logStep(`latency ${step.page}: ${j(res)}`);
+    await sleep(220);
+  }
+  await cdp.eval(`(() => { window.__closurePerfObserver?.disconnect?.(); })()`).catch(() => {});
+  return results;
+}
+
 async function dismissTourModal(cdp, sleep) {
   const skipBtn = await cdp
     .eval(`(() => {
@@ -121,6 +295,21 @@ async function captureWorldSandbox(cdp, theme, helpers, take) {
     ),
   );
 
+  // Narrow-pane capture with right Agent panel open (~820px main pane at 1280x800).
+  const wsNarrowOpened = await setRightAgentPane(cdp, true, sleep);
+  if (wsNarrowOpened) {
+    const wsNarrowFacts = await measureNarrowFacts(
+      cdp,
+      '.ws-context-bar [role="radio"], .ws-context-bar .closure-segmented__option',
+      '.world-sandbox-header',
+    );
+    await take('world-sandbox-narrow-undercurrent', wsNarrowFacts);
+    if (wsNarrowFacts.wrappedRadioCount !== 0 || wsNarrowFacts.topbarOverflowX) {
+      logStep(`WARNING world-sandbox-narrow-undercurrent failed layout check: ${j(wsNarrowFacts)}`);
+    }
+    await setRightAgentPane(cdp, false, sleep);
+  }
+
   await clickSel(cdp, '[data-world-sandbox-tab="epistemic"]');
   await waitSel(cdp, '[data-testid="world-sandbox-epistemic"]', 'ws-epistemic', theme);
   await sleep(360);
@@ -208,6 +397,42 @@ async function captureCharacterGraph(cdp, theme, helpers, take) {
     })()`),
   );
 
+  // Narrow-pane verification with right Agent panel open (~820px main pane at 1280x800).
+  await dismissTourModal(cdp, sleep);
+  const cgNarrowOpened = await setRightAgentPane(cdp, true, sleep);
+  if (cgNarrowOpened) {
+    await cdp.eval(`(() => {
+      const btn = [...document.querySelectorAll('.closure-character-graph__board-modes [role="radio"], .char-graph-topbar button')].find((el) => /作者蓝图|Authored/i.test((el.textContent || '').trim()));
+      btn?.click();
+    })()`);
+    await sleep(320);
+    const narrowAuthoredFacts = await measureNarrowFacts(
+      cdp,
+      '.closure-character-graph__board-modes [role="radio"]',
+      '.char-graph-topbar',
+    );
+    await take('character-graph-narrow-authored', narrowAuthoredFacts);
+    if (narrowAuthoredFacts.wrappedRadioCount !== 0 || narrowAuthoredFacts.topbarOverflowX) {
+      logStep(`ASSERT FAILED character-graph-narrow-authored: ${j(narrowAuthoredFacts)}`);
+    }
+
+    await cdp.eval(`(() => {
+      const btn = [...document.querySelectorAll('.closure-character-graph__board-modes [role="radio"], .char-graph-topbar button')].find((el) => /客观真实局势|Objective/i.test((el.textContent || '').trim()));
+      btn?.click();
+    })()`);
+    await sleep(320);
+    const narrowObjectiveFacts = await measureNarrowFacts(
+      cdp,
+      '.closure-character-graph__board-modes [role="radio"]',
+      '.char-graph-topbar',
+    );
+    await take('character-graph-narrow-objective', narrowObjectiveFacts);
+    if (narrowObjectiveFacts.wrappedRadioCount !== 0 || narrowObjectiveFacts.topbarOverflowX) {
+      logStep(`ASSERT FAILED character-graph-narrow-objective: ${j(narrowObjectiveFacts)}`);
+    }
+    await setRightAgentPane(cdp, false, sleep);
+  }
+
   // Switch to 客观真实局势 so clicking a core S-tier character opens the 360px ActorChessDetail drawer.
   await dismissTourModal(cdp, sleep);
   await cdp.eval(`(() => {
@@ -283,9 +508,9 @@ export async function runShowcaseWorldCg(opts, targetPages, env) {
   process.once('SIGTERM', onTerm);
   const watchdog = setTimeout(() => {
     cleanup();
-    console.error('[cdp-visual-harness] HARD TIMEOUT (180s world-cg)');
+    console.error('[cdp-visual-harness] HARD TIMEOUT (240s world-cg)');
     process.exit(124);
-  }, 180_000);
+  }, 240_000);
   watchdog.unref?.();
   try {
     session = await withTimeout(
@@ -337,6 +562,9 @@ export async function runShowcaseWorldCg(opts, targetPages, env) {
       if (targetPages.includes('character-graph'))
         await captureCharacterGraph(cdp, theme, helpers, take);
     }
+    const latencyProbe = await runPageSwitchLatencyProbe(cdp, helpers).catch((err) => [
+      { page: 'probe-error', ok: false, reason: String(err?.message || err) },
+    ]);
     const { consoleErrors, pageErrors, httpErrors } = cdp.errors;
     const { ok, leakedKeys, rawEmojis, overflowX } = summarizeAuditResults({
       shots,
@@ -353,6 +581,7 @@ export async function runShowcaseWorldCg(opts, targetPages, env) {
       themes: opts.themes,
       isolation,
       shots,
+      latencyProbe,
       consoleErrors,
       pageErrors,
       httpErrors,

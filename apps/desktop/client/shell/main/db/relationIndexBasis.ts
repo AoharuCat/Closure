@@ -7,7 +7,10 @@ import {
   type RelationshipGraph,
 } from '@closure/shared-contracts';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import {
+  readNativeChapterProjectDocumentWithSha,
+  readNativeChapterProjectDocumentWithShaReadonly,
+} from '@closure/storage-engine/fs/nativeProjectDocument';
 import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 
@@ -89,7 +92,7 @@ export function assertRelationIndexBasisCurrent(
   )
     throw new Error('relation-source-proof-invalid');
   if (basis.recipe !== RELATION_GRAPH_RECIPE) throw new Error('relation-recipe-changed');
-  const read = readNativeChapterProjectDocumentWithSha(projectDir);
+  const read = readNativeChapterProjectDocumentWithShaReadonly(projectDir);
   if (JSON.stringify(read.source) !== JSON.stringify(basis.file))
     throw new Error('relation-source-file-changed');
   const graph =

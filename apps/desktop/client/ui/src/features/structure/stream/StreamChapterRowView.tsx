@@ -1,4 +1,4 @@
-import { memo, type DragEvent } from 'react';
+import { memo, useState, type DragEvent } from 'react';
 import type { SceneGraphIssue, WorldSimDashboardState } from '@closure/shared-contracts/renderer';
 import { resolveSceneLocationIds } from '@closure/shared-contracts/renderer';
 import { Badge, Button, FluentIcon } from '../../../shared/components/fluent';
@@ -64,6 +64,7 @@ export const StreamChapterRowView = memo(function StreamChapterRowView({
   onDropLane,
   tOr,
 }: StreamChapterRowViewProps) {
+  const [activeEmptyLineId, setActiveEmptyLineId] = useState<string | null>(null);
   const insight = row.insight;
   const pulseLabel = (pulse?: string) => {
     if (pulse === 'obsessed') return tOr('structure.v3.pulseObsessed', '倾注执念');
@@ -230,12 +231,42 @@ export const StreamChapterRowView = memo(function StreamChapterRowView({
             className={`stream-lane-cell${isDrop ? ' stream-lane-cell--drop' : ''}`}
             style={{ gridColumn: firstLaneCol + laneIdx, gridRow: 1 }}
             data-stream-lane={`${row.chapterIndex}:${line.id}`}
+            tabIndex={!isSandboxShowcase && items.length === 0 ? 0 : undefined}
+            aria-label={
+              !isSandboxShowcase && items.length === 0
+                ? `${tOr('structure.v3.chapterNum', '第 {n} 章', { n: row.chapterIndex + 1 })} · ${line.name} · ${tOr('structure.v3.addSceneSlot', '加场')}`
+                : undefined
+            }
             onDragOver={(e) => onDragOverLane(e, cellKey)}
             onDragLeave={() => onDragLeaveLane(cellKey)}
             onDrop={(e) => onDropLane(e, row, line.id, items.length)}
+            onMouseEnter={
+              !isSandboxShowcase && items.length === 0
+                ? () => setActiveEmptyLineId(line.id)
+                : undefined
+            }
+            onMouseLeave={
+              !isSandboxShowcase && items.length === 0
+                ? () => setActiveEmptyLineId((cur) => (cur === line.id ? null : cur))
+                : undefined
+            }
+            onFocus={
+              !isSandboxShowcase && items.length === 0
+                ? () => setActiveEmptyLineId(line.id)
+                : undefined
+            }
+            onBlur={
+              !isSandboxShowcase && items.length === 0
+                ? (e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                      setActiveEmptyLineId((cur) => (cur === line.id ? null : cur));
+                    }
+                  }
+                : undefined
+            }
           >
             {items.map(renderCard)}
-            {!isSandboxShowcase && items.length === 0 && (
+            {!isSandboxShowcase && items.length === 0 && activeEmptyLineId === line.id && (
               <Button
                 size="small"
                 appearance="subtle"

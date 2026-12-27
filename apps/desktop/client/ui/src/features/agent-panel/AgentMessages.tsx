@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect, useMemo, type RefObject } from 'react';
+import { memo, useCallback, useRef, useEffect, useMemo, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
@@ -127,7 +127,7 @@ function isTurnSettledProseBlock(block: AssistantTurnBlock): boolean {
   );
 }
 
-export function AgentMessages({
+export const AgentMessages = memo(function AgentMessages({
   messages,
   loading,
   error,
@@ -1185,7 +1185,7 @@ export function AgentMessages({
       <div ref={bottomRef} />
     </div>
   );
-}
+});
 
 /**
  * 09-12 子2：单条回退通知（「A 失败（配额或限流）→ 已切换 B」+ 链节点/子代理范围标注）。

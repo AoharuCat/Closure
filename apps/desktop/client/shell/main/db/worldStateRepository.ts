@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
+import { readProjectDocumentRecordReadonlyCached } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   applyPatches,
   assembleWorldSnapshot,
@@ -2246,9 +2246,9 @@ const chapterEpRefs = (ch: Record<string, unknown>): string[] => [
         .map((v) => v.trim())
     : []),
 ];
-const readProjectYamlForRadar = (projectPath?: string): Record<string, unknown> | undefined =>
+const readProjectYamlForRadar = (projectPath?: string) =>
   projectPath?.trim()
-    ? (readProjectDocumentRecordSync(path.resolve(projectPath)) ?? undefined)
+    ? (readProjectDocumentRecordReadonlyCached(path.resolve(projectPath)) ?? undefined)
     : undefined;
 const isAdultWorldText = (text?: string): boolean =>
   Boolean(text && stripRestrictedTextBlocks(text, WORLD_RADAR_ADULT_PRUNE) !== text);

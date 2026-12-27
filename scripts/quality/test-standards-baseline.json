@@ -2389,7 +2389,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/worldStateSlice.test.ts",
-      "maxLines": 910
+      "maxLines": 906
     },
     {
       "rule": "max-test-file-lines",

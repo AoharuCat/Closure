@@ -4,7 +4,7 @@ import {
   type RelationshipGraph,
 } from '@closure/shared-contracts';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
 import { getDb } from '@closure/storage-engine/db';
 import type { NarrativeReadScope, NarrativeReadWork } from './narrativeReadQualification';
 import { assertRelationIndexBasisCurrent, relationIndexBasisSchema } from './relationIndexBasis';
@@ -179,7 +179,7 @@ export async function qualifyRelationGraphIndex(scope: NarrativeReadScope) {
   }
   let materialization: RelationDerivationQualification;
   try {
-    const snapshot = readNativeChapterProjectDocumentWithSha(host.projectDir);
+    const snapshot = readNativeChapterProjectDocumentWithShaReadonly(host.projectDir);
     const graph =
       snapshot.doc.relationship_graph === undefined
         ? undefined
@@ -269,7 +269,7 @@ export async function qualifySelectedRelationGraphIndex(
   if (!scope.planning || scope.work !== work) throw new Error('relation-graph-scope-mismatch');
   const { projectId, host } = scope;
   work.charge('sourceReads');
-  const snapshot = readNativeChapterProjectDocumentWithSha(host.projectDir);
+  const snapshot = readNativeChapterProjectDocumentWithShaReadonly(host.projectDir);
   const graph = relationshipGraphSchema.parse(snapshot.doc.relationship_graph);
   const cards = assetCardsSchema.parse(snapshot.doc.asset_cards ?? []);
   const selection = authoredCharacterSelection(graph, cards);
@@ -357,7 +357,7 @@ export async function qualifySelectedRelationGraphIndex(
     }
     work.charge('sourceReads');
     if (
-      JSON.stringify(readNativeChapterProjectDocumentWithSha(host.projectDir).source) !==
+      JSON.stringify(readNativeChapterProjectDocumentWithShaReadonly(host.projectDir).source) !==
       JSON.stringify(snapshot.source)
     )
       throw new Error('relation-source-file-changed');

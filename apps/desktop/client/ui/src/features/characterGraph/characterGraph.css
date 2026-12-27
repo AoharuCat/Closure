@@ -13,11 +13,11 @@
   min-width: 0;
   min-height: 0;
   height: 100%;
-  container-type: inline-size;
+  container: char-graph / inline-size;
   background: var(--background);
 }
 
-/* ── 44px single-row header + collapsible 38px timeline strip ── */
+/* ── 44px single-row header + responsive 2-row narrow layout + collapsible 38px timeline strip ── */
 .char-graph-chrome {
   flex: 0 0 auto;
   display: flex;
@@ -27,7 +27,7 @@
 }
 
 .char-graph-topbar {
-  flex: 0 0 44px;
+  flex: 0 0 auto;
   height: 44px;
   display: flex;
   align-items: center;
@@ -43,17 +43,28 @@
   display: none;
 }
 
-.char-graph-topbar__left,
+.char-graph-topbar__primary,
+.char-graph-topbar__filters,
 .char-graph-topbar__right {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
   min-width: 0;
+}
+
+.char-graph-topbar__primary {
+  order: 1;
   flex-shrink: 0;
 }
 
-.char-graph-topbar__left {
+.char-graph-topbar__filters {
+  order: 2;
   flex: 1 1 auto;
+}
+
+.char-graph-topbar__right {
+  order: 3;
+  flex-shrink: 0;
 }
 
 .char-graph-topbar__title {
@@ -84,6 +95,81 @@
 .char-graph-timeline-toggle.char-graph-timeline-toggle {
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.char-graph-export-btn__label {
+  white-space: nowrap;
+}
+
+@container char-graph (max-width: 1179.98px) {
+  .char-graph-topbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 44px;
+    padding: 0;
+    gap: 0;
+    overflow-x: visible;
+  }
+
+  .char-graph-topbar__primary {
+    min-height: 44px;
+    padding-inline-start: var(--space-md);
+    padding-inline-end: var(--space-xs);
+  }
+
+  .char-graph-topbar__right {
+    min-height: 44px;
+    padding-inline-end: var(--space-md);
+    margin-inline-start: auto;
+  }
+
+  .char-graph-topbar__filters {
+    order: 4;
+    flex: 1 0 100%;
+    min-height: 38px;
+    padding: var(--space-3xs) var(--space-md);
+    background: var(--surface-container-low);
+    border-top: 1px solid var(--border-subtle);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .char-graph-topbar__filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .char-graph-topbar__search.char-graph-topbar__search {
+    flex: 0 1 320px;
+    max-width: 360px;
+  }
+
+  .char-graph-export-btn__label {
+    display: none;
+  }
+
+  .char-graph-export-btn.char-graph-export-btn {
+    min-width: 28px;
+    padding-inline: var(--space-2xs);
+  }
+}
+
+@container char-graph (max-width: 719.98px) {
+  .char-graph-topbar__title {
+    display: none;
+  }
+
+  .char-graph-topbar__primary {
+    padding-inline-start: var(--space-sm);
+  }
+
+  .char-graph-topbar__right {
+    padding-inline-end: var(--space-sm);
+  }
+
+  .char-graph-topbar__filters {
+    padding-inline: var(--space-sm);
+  }
 }
 
 .char-graph-save-dot {

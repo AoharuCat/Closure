@@ -2,7 +2,16 @@
  * Bounded disk & frontmatter readers supporting `ratingTrackPolicy.ts`.
  * Split out so every `core/` module stays well under 450 lines.
  */
-import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  type BigIntStats,
+} from 'node:fs';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import { hasExplicitR18Tag } from '@closure/shared-contracts';
@@ -10,6 +19,13 @@ import { getExecutionPolicyPorts } from './executionPolicyPorts';
 import { hasRestrictedFrontmatterDocument } from './restrictedBlockSanitizer';
 import { canonicalizeExistingRealpath } from './showcaseSandboxPolicy';
 import { readProjectDocumentRecordSyncViaPort } from './projectDocumentReaderPort';
+import {
+  captureAbsentFileSnapshot,
+  captureFileStatFromFd,
+  getCachedChapterOverridesRecord,
+  getCachedWritingRulesBookProfile,
+  type TrackedTargetSnapshot,
+} from './chapterTrackCache';
 
 export function asPlainRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -75,22 +91,49 @@ export function hasExplicitAdultRecordSignal(rec: Record<string, unknown>): bool
 export function readFrontmatterInfo(
   projectDir: string,
   relFile: string,
+  onSnapshot?: (snapshot: TrackedTargetSnapshot | null) => void,
 ): { fm: Record<string, unknown>; rawAdult: boolean } {
   const resolvedBase = path.resolve(projectDir);
   const filePath = path.resolve(resolvedBase, relFile);
-  // sync-fs-allow: moved-security-guard
-  if (!isInsideProjectDir(resolvedBase, filePath) || !existsSync(filePath))
+  if (!isInsideProjectDir(resolvedBase, filePath)) {
+    onSnapshot?.(null);
     return { fm: {}, rawAdult: false };
+  }
+  let preLinkStat: BigIntStats;
+  try {
+    // sync-fs-allow: moved-security-guard
+    preLinkStat = lstatSync(filePath, { bigint: true });
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    onSnapshot?.(
+      code === 'ENOENT' || code === 'ENOTDIR' ? captureAbsentFileSnapshot(filePath) : null,
+    );
+    return { fm: {}, rawAdult: false };
+  }
   let fd: number | undefined;
   try {
     const realBase = canonicalizeExistingRealpath(resolvedBase);
     const realTarget = canonicalizeExistingRealpath(filePath);
-    if (!isInsideProjectDir(realBase, realTarget)) return { fm: {}, rawAdult: false };
+    if (!isInsideProjectDir(realBase, realTarget)) {
+      onSnapshot?.(null);
+      return { fm: {}, rawAdult: false };
+    }
     // sync-fs-allow: moved-security-guard
     fd = openSync(realTarget, 'r');
+    // sync-fs-allow: moved-security-guard
+    const fdBefore = onSnapshot ? fstatSync(fd, { bigint: true }) : undefined;
     const buf = Buffer.allocUnsafe(FRONTMATTER_HEAD_BYTES);
     // sync-fs-allow: moved-security-guard
     const n = readSync(fd, buf, 0, FRONTMATTER_HEAD_BYTES, 0);
+    // sync-fs-allow: moved-security-guard
+    const fdAfter = onSnapshot ? fstatSync(fd, { bigint: true }) : undefined;
+    if (onSnapshot) {
+      onSnapshot(
+        fdBefore && fdAfter
+          ? captureFileStatFromFd(filePath, preLinkStat, fdBefore, fdAfter)
+          : null,
+      );
+    }
     if (n <= 0) return { fm: {}, rawAdult: false };
     const raw = buf.subarray(0, n).toString('utf-8');
     if (!raw.startsWith('---') && !raw.startsWith('\uFEFF---')) return { fm: {}, rawAdult: false };
@@ -109,6 +152,7 @@ export function readFrontmatterInfo(
     }
     return { fm, rawAdult };
   } catch {
+    onSnapshot?.(null);
     return { fm: {}, rawAdult: false };
   } finally {
     if (fd !== undefined) {
@@ -132,55 +176,61 @@ export function readProjectYamlRecord(projectDir: string): Record<string, unknow
 }
 
 export function readWritingRulesBookProfile(projectDir: string): string | undefined {
-  const candidates = [
-    path.resolve(projectDir, 'settings', 'writing-rules.json'),
-    path.resolve(projectDir, '.closure', 'writing-rules.json'),
-    path.resolve(projectDir, '.orison', 'writing-rules.json'),
-  ];
-  for (const rulesPath of candidates) {
-    // sync-fs-allow: moved-security-guard
-    if (!existsSync(rulesPath)) continue;
-    try {
+  if (!projectDir || !projectDir.trim()) return undefined;
+  return getCachedWritingRulesBookProfile(projectDir, () => {
+    const candidates = [
+      path.resolve(projectDir, 'settings', 'writing-rules.json'),
+      path.resolve(projectDir, '.closure', 'writing-rules.json'),
+      path.resolve(projectDir, '.orison', 'writing-rules.json'),
+    ];
+    for (const rulesPath of candidates) {
       // sync-fs-allow: moved-security-guard
-      const parsed = asPlainRecord(JSON.parse(readFileSync(rulesPath, 'utf-8')));
-      const profile = parsed?.bookDistributionProfile;
-      if (typeof profile === 'string' && profile.trim().length > 0) {
-        return profile.trim();
+      if (!existsSync(rulesPath)) continue;
+      try {
+        // sync-fs-allow: moved-security-guard
+        const parsed = asPlainRecord(JSON.parse(readFileSync(rulesPath, 'utf-8')));
+        const profile = parsed?.bookDistributionProfile;
+        if (typeof profile === 'string' && profile.trim().length > 0) {
+          return profile.trim();
+        }
+      } catch {
+        /* try next candidate */
       }
-    } catch {
-      /* try next candidate */
     }
-  }
-  return undefined;
+    return undefined;
+  });
 }
 
 export function readChapterOverridesRecord(
   projectDir: string,
 ): Record<string, Record<string, unknown>> {
-  const candidates = [
-    path.resolve(projectDir, 'settings', 'chapter-rule-overrides.json'),
-    path.resolve(projectDir, '.closure', 'chapter-rule-overrides.json'),
-    path.resolve(projectDir, '.orison', 'chapter-rule-overrides.json'),
-  ];
-  for (const overridesPath of candidates) {
-    // sync-fs-allow: moved-security-guard
-    if (!existsSync(overridesPath)) continue;
-    try {
+  if (!projectDir || !projectDir.trim()) return {};
+  return getCachedChapterOverridesRecord(projectDir, () => {
+    const candidates = [
+      path.resolve(projectDir, 'settings', 'chapter-rule-overrides.json'),
+      path.resolve(projectDir, '.closure', 'chapter-rule-overrides.json'),
+      path.resolve(projectDir, '.orison', 'chapter-rule-overrides.json'),
+    ];
+    for (const overridesPath of candidates) {
       // sync-fs-allow: moved-security-guard
-      const parsed = asPlainRecord(JSON.parse(readFileSync(overridesPath, 'utf-8')));
-      if (!parsed) continue;
-      const container = asPlainRecord(parsed.overrides) ?? parsed;
-      const out: Record<string, Record<string, unknown>> = {};
-      for (const [key, val] of Object.entries(container)) {
-        const rec = asPlainRecord(val);
-        if (rec) out[key] = rec;
+      if (!existsSync(overridesPath)) continue;
+      try {
+        // sync-fs-allow: moved-security-guard
+        const parsed = asPlainRecord(JSON.parse(readFileSync(overridesPath, 'utf-8')));
+        if (!parsed) continue;
+        const container = asPlainRecord(parsed.overrides) ?? parsed;
+        const out: Record<string, Record<string, unknown>> = {};
+        for (const [key, val] of Object.entries(container)) {
+          const rec = asPlainRecord(val);
+          if (rec) out[key] = rec;
+        }
+        return out;
+      } catch {
+        // try next candidate
       }
-      return out;
-    } catch {
-      // try next candidate
     }
-  }
-  return {};
+    return {};
+  }) as Record<string, Record<string, unknown>>;
 }
 
 export function extractDistributionFromOverride(overrideRec: Record<string, unknown> | undefined): {
@@ -195,6 +245,16 @@ export function extractDistributionFromOverride(overrideRec: Record<string, unkn
     ...(distributionMode ? { distributionMode } : {}),
     ...(canonMemoryPolicy ? { canonMemoryPolicy } : {}),
   };
+}
+
+export function chapterRelFileForRecord(
+  chId: string,
+  ch: Record<string, unknown>,
+  explicitRelFile?: string,
+): string {
+  if (explicitRelFile) return explicitRelFile;
+  const firstSec = asPlainRecord((Array.isArray(ch.sections) ? ch.sections : [])[0]);
+  return pickTrimmedStr(firstSec?.content_file, firstSec?.contentFile) ?? `chapters/${chId}.md`;
 }
 
 export function chapterContentFileStem(ch: Record<string, unknown>): string | undefined {

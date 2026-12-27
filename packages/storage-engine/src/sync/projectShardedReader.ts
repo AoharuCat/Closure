@@ -14,6 +14,18 @@ import {
   sha256Buffer,
   type CanonShardName,
 } from './projectCanonShards';
+import {
+  getProjectShardedReadonlyCacheStats,
+  invalidateProjectShardedReadonlyCache,
+  readShardedRecordWithReadonlyCache,
+  resetProjectShardedReadonlyCacheStats,
+} from './projectShardedReadonlyCache';
+
+export {
+  getProjectShardedReadonlyCacheStats,
+  invalidateProjectShardedReadonlyCache,
+  resetProjectShardedReadonlyCacheStats,
+};
 
 export type ProjectDocumentReadErrorCode =
   'missing' | 'invalid-utf8' | 'invalid-root' | 'corrupt-shard';
@@ -159,6 +171,20 @@ export function readProjectDocumentRecordSync(
 }
 
 /**
+ * Stat-verified, racy-write-guarded (100ms) readonly cached variant of
+ * `readProjectDocumentRecordSync`. Returns a deep-frozen assembled record on cache hits
+ * with 0 YAML parses across monolithic and v2 sharded projects.
+ */
+export function readProjectDocumentRecordReadonlyCached(
+  projectPath: string,
+  options?: Omit<ReadProjectDocumentSnapshotOptions, 'includeRawTexts'>,
+): Readonly<Record<string, unknown>> | null {
+  return readShardedRecordWithReadonlyCache(projectPath, options, () =>
+    readProjectDocumentSnapshotSync(projectPath, options),
+  );
+}
+
+/**
  * Deterministic byte-level content digest covering `project.yaml` and (for v2 sharded projects)
  * all present `canon/*.yaml` shards.
  */
@@ -197,6 +223,7 @@ export function hashProjectDocumentOnDiskSync(
 }
 
 registerProjectDocumentSyncReaders({
-  readRecordSync: (projectDir) => readProjectDocumentRecordSync(projectDir),
+  readRecordSync: (projectDir) =>
+    readProjectDocumentRecordReadonlyCached(projectDir) as Record<string, unknown> | null,
   readSnapshotSync: (projectDir, options) => readProjectDocumentSnapshotSync(projectDir, options),
 });

@@ -199,6 +199,7 @@ export type WorldStateStoreState = {
   worldSimHasUnreadUpdates: boolean;
   worldEventsSubscribed: boolean;
   worldPanelVisible: boolean;
+  worldDataRevision: number;
 
   goWorldOverview: () => void;
   goWorldSlice: (t: number) => void;

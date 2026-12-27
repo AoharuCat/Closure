@@ -46,6 +46,7 @@ import {
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { registerProjectReset } from '../../shared/store/resetRegistry';
 import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { useSettingStore } from '../../shared/store/settingStore';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
@@ -118,8 +119,29 @@ function subscribeTheme(listener: () => void) {
 const readTheme = () =>
   `${document.documentElement.dataset.theme}:${document.documentElement.dataset.palette}`;
 
-export function CharacterGraphWorkspace() {
+const MAX_WARM_GRAPH_ENTRIES = 5;
+interface WarmGraphEntry {
+  api: CharacterGraphHost['api'];
+  bootstrap: Available;
+  characters: CharacterGraphCharacterChoices;
+  layout?: GraphLayout;
+}
+const warmGraphCache = new Map<string, WarmGraphEntry>();
+registerProjectReset(() => warmGraphCache.clear());
+const warmGraphKey = (host: CharacterGraphHost, worktreeRevision: number) =>
+  `${host.projectId}::${normalizeProjectPathForCompare(host.projectPath)}::${worktreeRevision}`;
+function setWarmGraphEntry(key: string, entry: WarmGraphEntry) {
+  warmGraphCache.delete(key);
+  warmGraphCache.set(key, entry);
+  if (warmGraphCache.size > MAX_WARM_GRAPH_ENTRIES) {
+    const oldest = warmGraphCache.keys().next().value;
+    if (oldest !== undefined) warmGraphCache.delete(oldest);
+  }
+}
+
+export function CharacterGraphWorkspace({ isActive = true }: { isActive?: boolean } = {}) {
   const project = useAppStore((state) => state.currentProject);
+  const worktreeRevision = useAppStore((state) => state.projectWorktreeRevision);
   const target = useAppStore((state) => state.characterGraphTarget);
   const locale = useAppStore((state) => state.resolvedLocale);
   const { t: translate } = useI18n(locale);
@@ -157,8 +179,10 @@ export function CharacterGraphWorkspace() {
     );
   return (
     <GraphWorkScope
-      key={`${project.projectId}:${normalizeProjectPathForCompare(project.path)}`}
+      key={`${project.projectId}:${normalizeProjectPathForCompare(project.path)}:${worktreeRevision}`}
       host={characterGraphHost(project.projectId, project.path, api)}
+      worktreeRevision={worktreeRevision}
+      isActive={isActive}
       target={target}
       t={t}
       demoReadOnly={isSandboxShowcaseMeta(project)}
@@ -213,11 +237,15 @@ function qualifiedLabels(
 
 function GraphWorkScope({
   host,
+  worktreeRevision,
+  isActive,
   target,
   t,
   demoReadOnly = false,
 }: {
   host: CharacterGraphHost;
+  worktreeRevision: number;
+  isActive: boolean;
   target: CharacterGraphTarget | null;
   t: GraphTranslator;
   demoReadOnly?: boolean;
@@ -246,15 +274,38 @@ function GraphWorkScope({
   const [admitPopoverOpen, setAdmitPopoverOpen] = useState(false);
   const dualReqSeq = useRef(0);
 
-  const [phase, setPhase] = useState<Phase>({ status: 'loading' });
-  const [view, setView] = useState<View>();
+  const cacheKey = warmGraphKey(host, worktreeRevision);
+  const initialWarm = (() => {
+    if (target && sameProjectPath(target.projectPath, host.projectPath)) return undefined;
+    const entry = warmGraphCache.get(cacheKey);
+    return entry &&
+      entry.api === host.api &&
+      entry.bootstrap.context.projectId === host.projectId &&
+      entry.bootstrap.context.mode === 'authored'
+      ? entry
+      : undefined;
+  })();
+  const [phase, setPhase] = useState<Phase>(() =>
+    initialWarm ? { status: 'ready' } : { status: 'loading' },
+  );
+  const [view, setView] = useState<View | undefined>(() => {
+    if (!initialWarm) return undefined;
+    const queryAbort = new AbortController();
+    return {
+      bootstrap: initialWarm.bootstrap,
+      characters: initialWarm.characters,
+      layout: initialWarm.layout,
+      queryAbort,
+      producer: host.producer(queryAbort.signal),
+    };
+  });
   const [selection, setSelection] = useState<ReadSelection>();
   const selectionRef = useRef<ReadSelection | undefined>(undefined);
   const updateSelection = useCallback((next: ReadSelection | undefined) => {
     selectionRef.current = next;
     setSelection(next);
   }, []);
-  const viewRef = useRef<View | undefined>(undefined);
+  const viewRef = useRef<View | undefined>(view);
   const loadAbort = useRef<AbortController | undefined>(undefined);
   const generation = useRef(0);
   const [focusState, setFocusState] = useState<{ cardId: string; nodeId?: string }>(() => ({
@@ -273,15 +324,15 @@ function GraphWorkScope({
   const themeKey = useSyncExternalStore(subscribeTheme, readTheme, () => '');
   const exportPort = useMemo(characterGraphExportPort, []);
 
-  const beginRead = useCallback((nextMode: Mode) => {
+  const beginRead = useCallback((nextMode: Mode, silent = false) => {
     loadAbort.current?.abort();
-    viewRef.current?.queryAbort.abort();
+    if (!silent) viewRef.current?.queryAbort.abort();
     const abort = new AbortController();
     loadAbort.current = abort;
     const token = ++generation.current;
     modeRef.current = nextMode;
     setMode(nextMode);
-    setPhase({ status: 'loading' });
+    if (!silent) setPhase({ status: 'loading' });
     return { abort, token };
   }, []);
   const hydrate = useCallback(
@@ -333,8 +384,10 @@ function GraphWorkScope({
       viewRef.current = next;
       setView(next);
       setPhase({ status: 'ready' });
+      if (bootstrap.context.mode === 'authored' && !selected)
+        setWarmGraphEntry(cacheKey, { api: host.api, bootstrap, characters, layout: layout.value });
     },
-    [host],
+    [host, cacheKey],
   );
   const readOptions = useCallback(
     async (nextMode: ReadMode, horizonId?: string) => {
@@ -370,7 +423,7 @@ function GraphWorkScope({
     [host, beginRead, updateSelection],
   );
   const load = useCallback(
-    async (nextMode = modeRef.current) => {
+    async (nextMode = modeRef.current, opts?: { silent?: boolean }) => {
       const retained = viewRef.current;
       // A retained selection is only a locator. readCharacters requalifies that
       // exact native original; mode alone never substitutes another historical scope.
@@ -381,7 +434,8 @@ function GraphWorkScope({
         await readOptions(nextMode);
         return;
       }
-      const { abort, token } = beginRead(nextMode);
+      const silent = Boolean(opts?.silent && nextMode === 'authored' && retained);
+      const { abort, token } = beginRead(nextMode, silent);
       const selected = nextMode === 'authored' ? undefined : retained?.selection;
       updateSelection(selected);
       try {
@@ -398,17 +452,20 @@ function GraphWorkScope({
         if (bootstrap.projectId !== host.projectId)
           throw new Error('character-graph:project-mismatch');
         if (bootstrap.status === 'unavailable') {
+          warmGraphCache.delete(cacheKey);
           if (generation.current === token)
             setPhase({ status: 'unavailable', reason: bootstrap.reason });
           return;
         }
         await hydrate(bootstrap, selected, abort, token);
       } catch (error) {
-        if (!abort.signal.aborted && generation.current === token)
+        if (!abort.signal.aborted && generation.current === token) {
+          warmGraphCache.delete(cacheKey);
           setPhase({ status: 'unavailable', reason: error });
+        }
       }
     },
-    [host, beginRead, hydrate, readOptions, updateSelection],
+    [host, cacheKey, beginRead, hydrate, readOptions, updateSelection],
   );
   const chooseMember = (axis: 'timeId' | 'viewpointId', value: string) => {
     const selected = selectionRef.current;
@@ -454,8 +511,11 @@ function GraphWorkScope({
         setPhase({ status: 'unavailable', reason: error });
     }
   };
+  const hasInitialWarmRef = useRef(Boolean(initialWarm));
   useEffect(() => {
-    void load();
+    const silent = hasInitialWarmRef.current;
+    hasInitialWarmRef.current = false;
+    void load(modeRef.current, silent ? { silent: true } : undefined);
     return () => {
       loadAbort.current?.abort();
       viewRef.current?.queryAbort.abort();
@@ -504,10 +564,11 @@ function GraphWorkScope({
       return;
     appliedAdmission.current = admission.request.operationId;
     host.forgetAppliedAdmission();
+    warmGraphCache.delete(cacheKey);
     setSelectedAdmissions([]);
     setAdmitPopoverOpen(false);
     void load();
-  }, [admission, host, load]);
+  }, [admission, host, cacheKey, load]);
 
   // 按需加载暗流仪表盘（延后至切出作者蓝图或首屏图谱就绪后，避免争抢主进程读 IPC）
   const worldSimDashboardLoadedForRef = useRef<string | null>(null);
@@ -745,23 +806,17 @@ function GraphWorkScope({
     },
     [selectSettingCard, requestSettingDetailOpen, setActivePage],
   );
-
   const handleOverrideActorClock = useCallback(
-    (clockId: string, action: WorldSimV2OverrideAction) => {
-      void overrideUndercurrentItem({ itemKind: 'actor_agenda', itemId: clockId, action });
-    },
+    (clockId: string, action: WorldSimV2OverrideAction) =>
+      void overrideUndercurrentItem({ itemKind: 'actor_agenda', itemId: clockId, action }),
     [overrideUndercurrentItem],
   );
-
   const handleSelectDualBoardMode = useCallback(
     (nextMode: DualTrackGraphViewMode) => {
       setBoardMode(nextMode);
-      if (nextMode === 'observer_belief_diff' && !observerId && defaultProtagonistId) {
+      if (nextMode === 'observer_belief_diff' && !observerId && defaultProtagonistId)
         setObserverId(defaultProtagonistId);
-      }
-      if (nextMode === 'authored' && modeRef.current !== 'authored') {
-        void load('authored');
-      }
+      if (nextMode === 'authored' && modeRef.current !== 'authored') void load('authored');
     },
     [observerId, defaultProtagonistId, load],
   );
@@ -814,50 +869,54 @@ function GraphWorkScope({
       ? t('timelineSlider.latest')
       : (timelineEpisodes[activeSliderIndex]?.label ?? t('timelineSlider.latest'));
 
+  const dualBoardModeControl = dualTrackSupported ? (
+    <SegmentedControl<DualTrackGraphViewMode>
+      variant="compact"
+      className="closure-character-graph__board-modes"
+      aria-label={t('boardModes.label')}
+      value={boardMode}
+      onChange={handleSelectDualBoardMode}
+      options={DUAL_BOARD_MODES.map((m) => ({
+        value: m,
+        label: dualBoardModeLabel(m),
+        buttonProps: { 'data-dual-board-mode': m },
+      }))}
+    />
+  ) : undefined;
+
+  const dualBoardExtras =
+    dualTrackSupported && boardMode === 'actual_with_undercurrent' ? (
+      <ToggleButton
+        size="small"
+        appearance="subtle"
+        checked={compareProtagonist}
+        className="closure-character-graph__compare-toggle"
+        data-dual-compare-toggle="true"
+        onClick={() => setCompareProtagonist((v) => !v)}
+      >
+        {t('boardModes.compareProtagonist')}
+      </ToggleButton>
+    ) : dualTrackSupported && boardMode === 'observer_belief_diff' ? (
+      <Select
+        size="small"
+        className="char-graph-observer-select"
+        value={effectiveObserverId ?? ''}
+        aria-label={t('boardModes.povField')}
+        data-dual-observer-select="true"
+        onChange={(_, data) => setObserverId(data.value)}
+      >
+        {observerChoices.map((ch) => (
+          <option key={ch.id} value={ch.id}>
+            {t('boardModes.povChoice', { name: ch.name })}
+          </option>
+        ))}
+      </Select>
+    ) : undefined;
+
   const dualBoardControls = dualTrackSupported ? (
     <div className="closure-character-graph__dual-controls" data-dual-board-controls="true">
-      <SegmentedControl<DualTrackGraphViewMode>
-        variant="compact"
-        className="closure-character-graph__board-modes"
-        aria-label={t('boardModes.label')}
-        value={boardMode}
-        onChange={handleSelectDualBoardMode}
-        options={DUAL_BOARD_MODES.map((m) => ({
-          value: m,
-          label: dualBoardModeLabel(m),
-          buttonProps: { 'data-dual-board-mode': m },
-        }))}
-      />
-
-      {boardMode === 'actual_with_undercurrent' && (
-        <ToggleButton
-          size="small"
-          appearance="subtle"
-          checked={compareProtagonist}
-          className="closure-character-graph__compare-toggle"
-          data-dual-compare-toggle="true"
-          onClick={() => setCompareProtagonist((v) => !v)}
-        >
-          {t('boardModes.compareProtagonist')}
-        </ToggleButton>
-      )}
-
-      {boardMode === 'observer_belief_diff' && (
-        <Select
-          size="small"
-          className="char-graph-observer-select"
-          value={effectiveObserverId ?? ''}
-          aria-label={t('boardModes.povField')}
-          data-dual-observer-select="true"
-          onChange={(_, data) => setObserverId(data.value)}
-        >
-          {observerChoices.map((ch) => (
-            <option key={ch.id} value={ch.id}>
-              {t('boardModes.povChoice', { name: ch.name })}
-            </option>
-          ))}
-        </Select>
-      )}
+      {dualBoardModeControl}
+      {dualBoardExtras}
     </div>
   ) : undefined;
 
@@ -978,88 +1037,89 @@ function GraphWorkScope({
     [view, writesReady, semanticUnresolved, host],
   );
 
-  const dualHeaderExtraEnd =
-    dualTrackSupported && view ? (
+  const renderAdmissionChecklist = (appearance?: 'primary') =>
+    view && (
       <>
-        {!demoReadOnly &&
-          boardMode === 'authored' &&
-          view.characters.unmappedCharacters.length > 0 && (
-            <Popover
-              open={admitPopoverOpen}
-              onOpenChange={(_, data) => setAdmitPopoverOpen(data.open)}
-              positioning="below-end"
-            >
-              <PopoverTrigger disableButtonEnhancement>
-                <Button
-                  type="button"
-                  size="small"
-                  appearance="subtle"
-                  className="closure-character-graph__pending-admit-btn"
-                  data-pending-admit-trigger="true"
-                >
-                  {t('boardModes.pendingAdmit', {
-                    count: view.characters.unmappedCharacters.length,
-                  })}
-                </Button>
-              </PopoverTrigger>
-              <PopoverSurface className="closure-character-graph__pending-admit-popover">
-                <div className="closure-character-graph__pending-admit-body">
-                  <div className="closure-character-graph__pending-admit-title">
-                    {t('admitCharacters')}
-                  </div>
-                  <p className="closure-character-graph__hint">{t('admitExplanation')}</p>
-                  {unmappedCoreIds.length > 0 && (
-                    <Button
-                      type="button"
-                      size="small"
-                      appearance="secondary"
-                      disabled={!writesReady || semanticUnresolved}
-                      data-admit-all-core="true"
-                      onClick={() => submitAdmissionIds(unmappedCoreIds)}
-                    >
-                      {t('boardModes.admitAllCore')}
-                    </Button>
-                  )}
-                  <div className="closure-character-graph__admissions">
-                    {view.characters.unmappedCharacters.map((card) => (
-                      <Checkbox
-                        key={card.id}
-                        label={characterChoiceLabels.get(card.id) ?? card.name}
-                        checked={selectedAdmissions.includes(card.id)}
-                        disabled={
-                          !writesReady ||
-                          semanticUnresolved ||
-                          (!selectedAdmissions.includes(card.id) && selectedAdmissions.length >= 8)
-                        }
-                        onChange={(_, data) =>
-                          setSelectedAdmissions((current) =>
-                            data.checked
-                              ? [...current, card.id]
-                              : current.filter((id) => id !== card.id),
-                          )
-                        }
-                      />
-                    ))}
-                  </div>
-                  <Button
-                    type="button"
-                    size="small"
-                    appearance="primary"
-                    disabled={
-                      !writesReady ||
-                      semanticUnresolved ||
-                      !selectedAdmissions.length ||
-                      selectedAdmissions.length > 8
-                    }
-                    onClick={() => submitAdmissionIds(selectedAdmissions)}
-                  >
-                    {t('admitSelectedCharacters')}
-                  </Button>
-                </div>
-              </PopoverSurface>
-            </Popover>
-          )}
+        <div className="closure-character-graph__admissions">
+          {view.characters.unmappedCharacters.map((card) => (
+            <Checkbox
+              key={card.id}
+              label={characterChoiceLabels.get(card.id) ?? card.name}
+              checked={selectedAdmissions.includes(card.id)}
+              disabled={
+                !writesReady ||
+                semanticUnresolved ||
+                (!selectedAdmissions.includes(card.id) && selectedAdmissions.length >= 8)
+              }
+              onChange={(_, data) =>
+                setSelectedAdmissions((current) =>
+                  data.checked ? [...current, card.id] : current.filter((id) => id !== card.id),
+                )
+              }
+            />
+          ))}
+        </div>
+        <Button
+          type="button"
+          size="small"
+          appearance={appearance}
+          disabled={
+            !writesReady ||
+            semanticUnresolved ||
+            !selectedAdmissions.length ||
+            selectedAdmissions.length > 8
+          }
+          onClick={() => submitAdmissionIds(selectedAdmissions)}
+        >
+          {t('admitSelectedCharacters')}
+        </Button>
       </>
+    );
+
+  const dualHeaderExtraEnd =
+    dualTrackSupported &&
+    view &&
+    !demoReadOnly &&
+    boardMode === 'authored' &&
+    view.characters.unmappedCharacters.length > 0 ? (
+      <Popover
+        open={admitPopoverOpen}
+        onOpenChange={(_, data) => setAdmitPopoverOpen(data.open)}
+        positioning="below-end"
+      >
+        <PopoverTrigger disableButtonEnhancement>
+          <Button
+            type="button"
+            size="small"
+            appearance="subtle"
+            className="closure-character-graph__pending-admit-btn"
+            data-pending-admit-trigger="true"
+          >
+            {t('boardModes.pendingAdmit', { count: view.characters.unmappedCharacters.length })}
+          </Button>
+        </PopoverTrigger>
+        <PopoverSurface className="closure-character-graph__pending-admit-popover">
+          <div className="closure-character-graph__pending-admit-body">
+            <div className="closure-character-graph__pending-admit-title">
+              {t('admitCharacters')}
+            </div>
+            <p className="closure-character-graph__hint">{t('admitExplanation')}</p>
+            {unmappedCoreIds.length > 0 && (
+              <Button
+                type="button"
+                size="small"
+                appearance="secondary"
+                disabled={!writesReady || semanticUnresolved}
+                data-admit-all-core="true"
+                onClick={() => submitAdmissionIds(unmappedCoreIds)}
+              >
+                {t('boardModes.admitAllCore')}
+              </Button>
+            )}
+            {renderAdmissionChecklist('primary')}
+          </div>
+        </PopoverSurface>
+      </Popover>
     ) : undefined;
   const modeControl = (
     <Field className="closure-character-graph__field" size="small" label={t('mode')}>
@@ -1168,29 +1228,19 @@ function GraphWorkScope({
           size="small"
           appearance="primary"
           disabled={!selectionReady}
-          onClick={() => {
-            void applySelection();
-          }}
+          onClick={() => void applySelection()}
         >
           {t('applyNativeSelection')}
         </Button>
         <Button
           size="small"
           disabled={phase.status === 'loading'}
-          onClick={() => {
-            void readOptions(mode);
-          }}
+          onClick={() => void readOptions(mode)}
         >
           {t('refreshSelectionOptions')}
         </Button>
         {view?.selection && view.bootstrap.context.mode === mode && !available && (
-          <Button
-            size="small"
-            disabled={phase.status === 'loading'}
-            onClick={() => {
-              void load();
-            }}
-          >
+          <Button size="small" disabled={phase.status === 'loading'} onClick={() => void load()}>
             {t('restoreSelectedView')}
           </Button>
         )}
@@ -1203,47 +1253,38 @@ function GraphWorkScope({
     mode !== 'authored' &&
       (selection?.options.actualStoryTime.status === 'unavailable' || unavailableAxes.length > 0),
   );
+  const statusNotice = (text: string, key?: string) => (
+    <InlineNotice
+      key={key}
+      intent="neutral"
+      compact
+      animated={false}
+      className="closure-character-graph__status"
+      role="status"
+    >
+      {text}
+    </InlineNotice>
+  );
   const nativeStatusNotes = hasNativeNotes ? (
     <>
-      {selection?.options.actualStoryTime.status === 'unavailable' && (
-        <InlineNotice
-          intent="neutral"
-          compact
-          animated={false}
-          className="closure-character-graph__status"
-          role="status"
-        >
-          {t('actualStoryTimeUnavailable')}
-        </InlineNotice>
-      )}
-      {unavailableAxes.map((item) => (
-        <InlineNotice
-          intent="neutral"
-          compact
-          animated={false}
-          className="closure-character-graph__status"
-          role="status"
-          key={item.axis}
-        >
-          {t('selectionAxisUnavailable', {
+      {selection?.options.actualStoryTime.status === 'unavailable' &&
+        statusNotice(t('actualStoryTimeUnavailable'))}
+      {unavailableAxes.map((item) =>
+        statusNotice(
+          t('selectionAxisUnavailable', {
             axis: t(item.axis === 'time' ? timeAxis : item.axis),
             reason: item.reason,
-          })}
-        </InlineNotice>
-      ))}
+          }),
+          item.axis,
+        ),
+      )}
     </>
   ) : null;
   const unavailableReason = phase.status === 'unavailable' ? errorText(phase.reason, t) : '';
   const admissionNotice = admission ? (
     <div className="closure-character-graph__admission-status">
-      <InlineNotice
-        intent="neutral"
-        compact
-        animated={false}
-        className="closure-character-graph__status"
-        role="status"
-      >
-        {t(
+      {statusNotice(
+        t(
           admission.status === 'pending'
             ? 'saving'
             : admission.status === 'unknown'
@@ -1251,27 +1292,15 @@ function GraphWorkScope({
               : admission.status === 'not-found'
                 ? 'notApplied'
                 : admission.status,
-        )}
-      </InlineNotice>
+        ),
+      )}
       {admission.status === 'unknown' && (
-        <Button
-          size="small"
-          disabled={!available}
-          onClick={() => {
-            void host.reconcileAdmission();
-          }}
-        >
+        <Button size="small" disabled={!available} onClick={() => void host.reconcileAdmission()}>
           {t('reconcile')}
         </Button>
       )}
       {admission.status === 'not-found' && (
-        <Button
-          size="small"
-          disabled={!available}
-          onClick={() => {
-            void host.retryAdmission();
-          }}
-        >
+        <Button size="small" disabled={!available} onClick={() => void host.retryAdmission()}>
           {t('retrySameOperation')}
         </Button>
       )}
@@ -1306,39 +1335,7 @@ function GraphWorkScope({
           view.characters.unmappedCharacters.length > 0 && (
             <PanelSection title={t('admitCharacters')} defaultOpen>
               <p className="closure-character-graph__hint">{t('admitExplanation')}</p>
-              <div className="closure-character-graph__admissions">
-                {view.characters.unmappedCharacters.map((card) => (
-                  <Checkbox
-                    key={card.id}
-                    label={characterChoiceLabels.get(card.id) ?? card.name}
-                    checked={selectedAdmissions.includes(card.id)}
-                    disabled={
-                      !writesReady ||
-                      semanticUnresolved ||
-                      (!selectedAdmissions.includes(card.id) && selectedAdmissions.length >= 8)
-                    }
-                    onChange={(_, data) =>
-                      setSelectedAdmissions((current) =>
-                        data.checked
-                          ? [...current, card.id]
-                          : current.filter((id) => id !== card.id),
-                      )
-                    }
-                  />
-                ))}
-              </div>
-              <Button
-                size="small"
-                disabled={
-                  !writesReady ||
-                  semanticUnresolved ||
-                  !selectedAdmissions.length ||
-                  selectedAdmissions.length > 8
-                }
-                onClick={() => submitAdmissionIds(selectedAdmissions)}
-              >
-                {t('admitSelectedCharacters')}
-              </Button>
+              {renderAdmissionChecklist()}
             </PanelSection>
           )}
       </div>
@@ -1398,11 +1395,13 @@ function GraphWorkScope({
       {view && options && (
         <CharacterGraphPanel
           suspended={!available}
+          isActive={isActive}
           demoReadOnly={demoReadOnly}
           mediaProjectPath={host.projectPath}
           context={view.bootstrap.context}
           options={options}
-          contextControls={dualBoardControls ?? nativeControls}
+          lensControl={dualBoardModeControl}
+          contextControls={dualBoardExtras ?? nativeControls}
           timelineBar={dualTimelineBar}
           hasTimelineControl={Boolean(dualTimelineBar)}
           headerExtraEnd={dualHeaderExtraEnd}
@@ -1436,11 +1435,8 @@ function GraphWorkScope({
           newOperationId={newId}
           onContextChange={changeContext}
           onRefreshContext={async () => {
-            if (dualActive) {
-              setDualReload((n) => n + 1);
-            } else {
-              await load();
-            }
+            if (dualActive) setDualReload((n) => n + 1);
+            else await load();
           }}
           onRefreshLayout={() =>
             host.read(loadAbort.current!.signal, (requestId) =>

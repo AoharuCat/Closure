@@ -4,13 +4,7 @@
  * without upward dependencies on `runtime/`.
  */
 import { z } from 'zod';
-import {
-  deepFreezeValue,
-  NATIVE_DOC_CACHE_MAX,
-  readNativeProjectDocumentCached,
-  sameBigIntFileStat,
-  verifyProjectYamlStatForCache,
-} from './nativeProjectDocumentCache';
+import { deepFreezeValue, readNativeProjectDocumentCached } from './nativeProjectDocumentCache';
 
 export const readContextProjectSchema = z.object({
   meta: z.object({ id: z.string().min(1) }).optional(),
@@ -73,75 +67,21 @@ export function projectReadContextFacts(value: unknown): ReadContextProjectFacts
   };
 }
 
-interface ReadContextFactsCacheEntry {
-  readonly dirDev: bigint;
-  readonly dirIno: bigint;
-  readonly dev: bigint;
-  readonly ino: bigint;
-  readonly size: bigint;
-  readonly mtimeNs: bigint;
-  readonly ctimeNs: bigint;
-  readonly facts: ReadContextProjectFacts;
-}
-
-const readContextFactsCache = new Map<string, ReadContextFactsCacheEntry>();
+let readContextFactsByDoc = new WeakMap<Record<string, unknown>, ReadContextProjectFacts>();
 
 export function invalidateReadContextProjectFactsCache(): void {
-  readContextFactsCache.clear();
+  readContextFactsByDoc = new WeakMap<Record<string, unknown>, ReadContextProjectFacts>();
 }
 
 export function readReadContextProjectFacts(
   projectPath: string,
 ): ReadContextProjectFacts | undefined {
   try {
-    const verified = verifyProjectYamlStatForCache(projectPath, true);
-    if (verified) {
-      const cached = readContextFactsCache.get(verified.cacheKey);
-      if (cached) {
-        if (
-          cached.dirDev === verified.dirStat.dev &&
-          cached.dirIno === verified.dirStat.ino &&
-          sameBigIntFileStat(verified.fileStat, cached)
-        ) {
-          readContextFactsCache.delete(verified.cacheKey);
-          readContextFactsCache.set(verified.cacheKey, cached);
-          return cached.facts;
-        }
-        readContextFactsCache.delete(verified.cacheKey);
-      }
-    }
     const read = readNativeProjectDocumentCached(projectPath, { requireSafePath: true });
+    const cached = readContextFactsByDoc.get(read.doc);
+    if (cached) return cached;
     const facts = deepFreezeValue(projectReadContextFacts(read.doc));
-    const fp = read.source.fingerprint;
-    if (fp) {
-      const postVerified = verifyProjectYamlStatForCache(projectPath, true);
-      if (
-        postVerified &&
-        sameBigIntFileStat(postVerified.fileStat, {
-          dev: BigInt(fp.dev),
-          ino: BigInt(fp.ino),
-          size: BigInt(fp.size),
-          mtimeNs: BigInt(fp.mtimeNs),
-          ctimeNs: BigInt(fp.ctimeNs),
-        })
-      ) {
-        readContextFactsCache.delete(postVerified.cacheKey);
-        if (readContextFactsCache.size >= NATIVE_DOC_CACHE_MAX) {
-          const oldest = readContextFactsCache.keys().next().value;
-          if (oldest !== undefined) readContextFactsCache.delete(oldest);
-        }
-        readContextFactsCache.set(postVerified.cacheKey, {
-          dirDev: postVerified.dirStat.dev,
-          dirIno: postVerified.dirStat.ino,
-          dev: postVerified.fileStat.dev,
-          ino: postVerified.fileStat.ino,
-          size: postVerified.fileStat.size,
-          mtimeNs: postVerified.fileStat.mtimeNs,
-          ctimeNs: postVerified.fileStat.ctimeNs,
-          facts,
-        });
-      }
-    }
+    readContextFactsByDoc.set(read.doc, facts);
     return facts;
   } catch {
     return undefined;

@@ -9,11 +9,11 @@
     "no-bare-renderer-localstorage": 0,
     "no-cross-package-relative-escape": 0,
     "no-renderer-forbidden-import": 0,
-    "no-god-file-over-800-lines": 382,
+    "no-god-file-over-800-lines": 381,
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 357,
+    "no-new-file-over-500-lines": 358,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
@@ -595,10 +595,10 @@
       "file": "apps/desktop/client/shell/main/characterGraph/commands.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1358 lines (limit 800)",
-      "line": 1358,
+      "sample": "1355 lines (limit 800)",
+      "line": 1355,
       "count": 1,
-      "maxLines": 1358
+      "maxLines": 1355
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/characterGraph/context.ts|<file-lines>|max-lines:800",
@@ -1772,10 +1772,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1185 lines (limit 800)",
-      "line": 1185,
+      "sample": "1182 lines (limit 800)",
+      "line": 1182,
       "count": 1,
-      "maxLines": 1185
+      "maxLines": 1182
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/MethodologyPicker.tsx|<file-lines>|max-lines:800",
@@ -1992,10 +1992,10 @@
       "file": "apps/desktop/client/ui/src/features/characterGraph/CharacterGraphWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1455 lines (limit 800)",
-      "line": 1455,
+      "sample": "1451 lines (limit 800)",
+      "line": 1451,
       "count": 1,
-      "maxLines": 1455
+      "maxLines": 1451
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/characterGraph/domain/commands.ts|<file-lines>|max-lines:800",
@@ -2476,10 +2476,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/CardForm.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2613 lines (limit 800)",
-      "line": 2613,
+      "sample": "2591 lines (limit 800)",
+      "line": 2591,
       "count": 1,
-      "maxLines": 2613
+      "maxLines": 2591
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/setting/CardSchemaDrawer.tsx|<file-lines>|max-lines:800",
@@ -2498,10 +2498,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/CardTemporalEvidenceSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1936 lines (limit 800)",
-      "line": 1936,
+      "sample": "1902 lines (limit 800)",
+      "line": 1902,
       "count": 1,
-      "maxLines": 1936
+      "maxLines": 1902
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/setting/CharacterNamingProfileSection.tsx|<file-lines>|max-lines:800",
@@ -2553,10 +2553,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/SettingPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1123 lines (limit 800)",
-      "line": 1123,
+      "sample": "1119 lines (limit 800)",
+      "line": 1119,
       "count": 1,
-      "maxLines": 1123
+      "maxLines": 1119
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/source-updates/SourceUpdatesWorkspace.tsx|<file-lines>|max-lines:800",
@@ -2674,10 +2674,10 @@
       "file": "apps/desktop/client/ui/src/features/writing-rules/WritingRulesPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1049 lines (limit 800)",
-      "line": 1049,
+      "sample": "1040 lines (limit 800)",
+      "line": 1040,
       "count": 1,
-      "maxLines": 1049
+      "maxLines": 1040
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/writing/AuditRescueDrawer.tsx|<file-lines>|max-lines:800",
@@ -2931,17 +2931,6 @@
       "line": 919,
       "count": 1,
       "maxLines": 919
-    },
-    {
-      "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/widgets/layout/WorkspaceLayout.tsx|<file-lines>|max-lines:800",
-      "rule": "no-god-file-over-800-lines",
-      "file": "apps/desktop/client/ui/src/widgets/layout/WorkspaceLayout.tsx",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:800",
-      "sample": "888 lines (limit 800)",
-      "line": 888,
-      "count": 1,
-      "maxLines": 888
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/creative-domains/src/decon/p4Questionnaires.ts|<file-lines>|max-lines:800",
@@ -6160,10 +6149,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/cardRelationsController.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "726 lines (limit 500)",
-      "line": 726,
+      "sample": "717 lines (limit 500)",
+      "line": 717,
       "count": 1,
-      "maxLines": 726
+      "maxLines": 717
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/setting/CustomSchemaFieldsSection.tsx|<file-lines>|max-lines:500",
@@ -6270,10 +6259,10 @@
       "file": "apps/desktop/client/ui/src/features/structure/SceneDetailPane.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "758 lines (limit 500)",
-      "line": 758,
+      "sample": "757 lines (limit 500)",
+      "line": 757,
       "count": 1,
-      "maxLines": 758
+      "maxLines": 757
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/structure/SceneDetailTabs.tsx|<file-lines>|max-lines:500",
@@ -6670,6 +6659,17 @@
       "line": 581,
       "count": 1,
       "maxLines": 581
+    },
+    {
+      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/widgets/layout/WorkspaceLayout.tsx|<file-lines>|max-lines:500",
+      "rule": "no-new-file-over-500-lines",
+      "file": "apps/desktop/client/ui/src/widgets/layout/WorkspaceLayout.tsx",
+      "symbol": "<file-lines>",
+      "anchor": "max-lines:500",
+      "sample": "605 lines (limit 500)",
+      "line": 605,
+      "count": 1,
+      "maxLines": 605
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/vite-plugins/i18nPrecompilePlugin.ts|<file-lines>|max-lines:500",
@@ -8162,10 +8162,10 @@
       "file": "packages/storage-engine/src/sync/projectDocumentCache.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "511 lines (limit 500)",
-      "line": 511,
+      "sample": "510 lines (limit 500)",
+      "line": 510,
       "count": 1,
-      "maxLines": 511
+      "maxLines": 510
     },
     {
       "fingerprint": "no-new-sync-fs-in-main|apps/desktop/client/shell/main/appVersion.ts|readPackageVersionAt->existsSync|484e15d4dfe2e41d",
@@ -14774,7 +14774,7 @@
       "symbol": "countExistingChapters->existsSync",
       "anchor": "83feb031b796d7ab",
       "sample": "if (existsSync(chaptersDir)) {",
-      "line": 334,
+      "line": 335,
       "count": 1
     },
     {
@@ -14784,7 +14784,7 @@
       "symbol": "countExistingChapters->readdirSync",
       "anchor": "2c5eaeff1c6d340d",
       "sample": "diskCount = readdirSync(chaptersDir).filter((name) => name.endsWith('.md')).length;",
-      "line": 336,
+      "line": 337,
       "count": 1
     },
     {
@@ -14794,7 +14794,7 @@
       "symbol": "initializeProjectContentModeUnlocked->existsSync",
       "anchor": "1af7f13dd70199ff",
       "sample": "if (existsSync(filePath)) {",
-      "line": 354,
+      "line": 355,
       "count": 1
     },
     {
@@ -14804,7 +14804,7 @@
       "symbol": "initializeProjectContentModeUnlocked->mkdirSync",
       "anchor": "421955841346cd1b",
       "sample": "mkdirSync(path.dirname(filePath), { recursive: true });",
-      "line": 364,
+      "line": 365,
       "count": 1
     },
     {
@@ -14814,7 +14814,7 @@
       "symbol": "initializeProjectContentModeUnlocked->readFileSync",
       "anchor": "56468a14a7e6733f",
       "sample": "const raw = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown;",
-      "line": 356,
+      "line": 357,
       "count": 1
     },
     {
@@ -14824,7 +14824,7 @@
       "symbol": "isAuthoritativeDualTrackHybridProject->existsSync",
       "anchor": "999f394cc3fed2b8",
       "sample": "if (!existsSync(file)) continue;",
-      "line": 605,
+      "line": 604,
       "count": 1
     },
     {
@@ -14834,7 +14834,7 @@
       "symbol": "isAuthoritativeDualTrackHybridProject->readFileSync",
       "anchor": "aa3645af2afbc1e0",
       "sample": "const profile = (JSON.parse(readFileSync(file, 'utf-8')) as Record<string, unknown>)",
-      "line": 607,
+      "line": 606,
       "count": 1
     },
     {
@@ -14844,7 +14844,7 @@
       "symbol": "loadGlobalLeaderPersona->existsSync",
       "anchor": "70b44ead19312896",
       "sample": "if (!existsSync(filePath)) {",
-      "line": 712,
+      "line": 711,
       "count": 1
     },
     {
@@ -14854,7 +14854,7 @@
       "symbol": "loadGlobalLeaderPersona->readFileSync",
       "anchor": "2b8ed52efff012aa",
       "sample": "const raw: unknown = JSON.parse(readFileSync(filePath, 'utf-8'));",
-      "line": 716,
+      "line": 715,
       "count": 1
     },
     {
@@ -14864,7 +14864,7 @@
       "symbol": "loadProjectLeaderPersonaOverride->existsSync",
       "anchor": "70b44ead19312896",
       "sample": "if (!existsSync(filePath)) {",
-      "line": 816,
+      "line": 815,
       "count": 1
     },
     {
@@ -14874,7 +14874,7 @@
       "symbol": "loadProjectLeaderPersonaOverride->readFileSync",
       "anchor": "2b8ed52efff012aa",
       "sample": "const raw: unknown = JSON.parse(readFileSync(filePath, 'utf-8'));",
-      "line": 820,
+      "line": 819,
       "count": 1
     },
     {
@@ -14884,7 +14884,7 @@
       "symbol": "loadProjectWritingRules->existsSync",
       "anchor": "70b44ead19312896",
       "sample": "if (!existsSync(filePath)) {",
-      "line": 422,
+      "line": 424,
       "count": 1
     },
     {
@@ -14894,7 +14894,7 @@
       "symbol": "loadProjectWritingRules->readFileSync",
       "anchor": "56151171c573b452",
       "sample": "const parsedJson: unknown = JSON.parse(readFileSync(filePath, 'utf-8'));",
-      "line": 427,
+      "line": 429,
       "count": 1
     },
     {
@@ -14904,7 +14904,7 @@
       "symbol": "saveGlobalLeaderPersona->mkdirSync",
       "anchor": "421955841346cd1b",
       "sample": "mkdirSync(path.dirname(filePath), { recursive: true });",
-      "line": 809,
+      "line": 808,
       "count": 1
     },
     {
@@ -15104,7 +15104,7 @@
       "symbol": "loadAtlasWorkspaceOptional->existsSync",
       "anchor": "b4c03f195fd490d1",
       "sample": "if (!existsSync(atlasFile)) return null;",
-      "line": 875,
+      "line": 876,
       "count": 1
     },
     {
@@ -15114,7 +15114,7 @@
       "symbol": "loadAtlasWorkspaceOptional->readFileSync",
       "anchor": "530c05fd64baf260",
       "sample": "const raw = readFileSync(atlasFile, 'utf-8');",
-      "line": 876,
+      "line": 877,
       "count": 1
     },
     {

@@ -1,20 +1,7 @@
 /**
- * 八类设定卡关系作者编辑控制器（S5 continuation：`card-relations` 表面）。
- *
- * 严格遵循 `packages/shared-contracts/src/contracts/character-graph.ts` 与
- * `character-graph-bridge.ts` 正式契约：
- * - 唯一作者关系写入口：`desktop.applyCardRelation` / `desktop.undoCardRelation` /
- *   `desktop.reconcileCardRelation`，读入口 `desktop.readCardRelations`。
- * - 绝不写回或保存 `card.relationships`。
- * - 使用当前快照的 `context` 与 `expectedSemanticRevision = context.semanticRevision`，
- *   `authority: { kind: 'user', actionId }` 仅作显式用户动作定位符，由 native 侧完成准入校验。
- * - 完整保留 `custom` + `originalRelationType`、`direction`（`unknown` / `directed` / `symmetric`）、
- *   `actuality`（`established` / `planned` / `unknown`）、`assertionKind`（`objective` /
- *   `subjective` / `unknown`）及 `perspectiveCardId`。
- * - 严格尊重 `fieldLocked`、`cardsLocked`、卡片级 `locked` / `status === 'locked'` /
- *   `status === 'deprecated'` 与边级 `edge.locked`。
- * - 仅在确认 `applied` 后刷新快照；当结果为 `unknown`（或传输异常无法确认）时保留同一
- *   `operationId` 并要求显式调用 `reconcileCardRelation` 对账，禁止盲目换新 ID 重复提交。
+ * 八类设定卡关系作者编辑控制器（`card-relations` 表面）。
+ * 写入口：`applyCardRelation` / `undoCardRelation` / `reconcileCardRelation`；读入口：`readCardRelations`。
+ * 不写回 `card.relationships`；`unknown` 结果保留原 `operationId` 等待显式 reconcile。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -32,6 +19,7 @@ type RelationshipEdge = RelationshipGraph['edges'][number];
 
 export type ReadyCardRelationsSnapshot = Extract<CardRelationsReadResult, { status: 'ready' }>;
 import { randomUUID } from '../../shared/util/id';
+import { registerProjectReset } from '../../shared/store/resetRegistry';
 import type {
   ProjectedRelationshipEdge,
   RelationshipActuality,
@@ -51,19 +39,16 @@ export const RELATION_TYPE_OPTIONS: ReadonlyArray<RelationshipEdge['relationType
   'organization',
   'custom',
 ];
-
 export const ACTUALITY_OPTIONS: ReadonlyArray<RelationshipActuality> = [
   'established',
   'planned',
   'unknown',
 ];
-
 export const DIRECTION_OPTIONS: ReadonlyArray<RelationshipDirection> = [
   'directed',
   'symmetric',
   'unknown',
 ];
-
 export const ASSERTION_KIND_OPTIONS: ReadonlyArray<RelationshipAssertionKind> = [
   'objective',
   'subjective',
@@ -182,9 +167,7 @@ export function isCardLockedOrUnavailable(
   return card.locked === true || card.status === 'locked' || card.status === 'deprecated';
 }
 
-/**
- * 判断当前卡片在 `card-relations` 快照下是否允许发起关系作者写操作。
- */
+/** 判断当前卡片在 `card-relations` 快照下是否允许发起关系作者写操作。 */
 export function canEditCardRelations(params: {
   readOnly?: boolean;
   card: Pick<AssetCard, 'id' | 'status' | 'locked'>;
@@ -194,43 +177,27 @@ export function canEditCardRelations(params: {
   unresolved: UnresolvedCardRelationOperation | null;
 }): { allowed: boolean; reason?: string } {
   const { readOnly, card, snapshot, nodeMappingStatus, busy, unresolved } = params;
-  if (readOnly) return { allowed: false, reason: 'cards-locked' };
-  if (!snapshot) return { allowed: false, reason: 'bridge-unavailable' };
-  if (snapshot.status !== 'ready') return { allowed: false, reason: snapshot.reason };
-  if (snapshot.fieldLocked) return { allowed: false, reason: 'field-locked' };
-  if (snapshot.cardsLocked) return { allowed: false, reason: 'cards-locked' };
-  if (isCardLockedOrUnavailable(card)) {
-    return {
-      allowed: false,
-      reason: card.status === 'deprecated' ? 'card-deprecated' : 'card-locked',
-    };
-  }
+  const deny = (reason: string) => ({ allowed: false as const, reason });
+  if (readOnly) return deny('cards-locked');
+  if (!snapshot) return deny('bridge-unavailable');
+  if (snapshot.status !== 'ready') return deny(snapshot.reason);
+  if (snapshot.fieldLocked) return deny('field-locked');
+  if (snapshot.cardsLocked) return deny('cards-locked');
+  if (isCardLockedOrUnavailable(card))
+    return deny(card.status === 'deprecated' ? 'card-deprecated' : 'card-locked');
   const snapshotCard = snapshot.cards.find((c) => c.id === card.id);
-  if (snapshotCard && isCardLockedOrUnavailable(snapshotCard)) {
-    return {
-      allowed: false,
-      reason: snapshotCard.status === 'deprecated' ? 'card-deprecated' : 'card-locked',
-    };
-  }
+  if (snapshotCard && isCardLockedOrUnavailable(snapshotCard))
+    return deny(snapshotCard.status === 'deprecated' ? 'card-deprecated' : 'card-locked');
   const cardNodes = snapshot.graph.nodes.filter((n) => n.assetCardId === card.id);
-  if (nodeMappingStatus === 'ambiguous' || cardNodes.length > 1) {
-    return { allowed: false, reason: 'endpoint-node-mapping-ambiguous' };
-  }
-  if (cardNodes[0]?.locked) {
-    return { allowed: false, reason: 'node-locked' };
-  }
-  if (unresolved) {
-    return { allowed: false, reason: `unresolved-${unresolved.status}` };
-  }
-  if (busy) {
-    return { allowed: false, reason: 'busy' };
-  }
+  if (nodeMappingStatus === 'ambiguous' || cardNodes.length > 1)
+    return deny('endpoint-node-mapping-ambiguous');
+  if (cardNodes[0]?.locked) return deny('node-locked');
+  if (unresolved) return deny(`unresolved-${unresolved.status}`);
+  if (busy) return deny('busy');
   return { allowed: true };
 }
 
-/**
- * 判断单条关系边是否允许更新或删除（除卡片级与全局锁外，还校验边锁、对端卡锁与主观视角卡锁）。
- */
+/** 判断单条关系边是否允许更新或删除（含边锁、对端卡锁与主观视角卡锁）。 */
 export function canEditCardRelationEdge(params: {
   baseCheck: { allowed: boolean; reason?: string };
   edge: ProjectedRelationshipEdge;
@@ -260,14 +227,7 @@ export function canEditCardRelationEdge(params: {
   return { allowed: true };
 }
 
-/**
- * 构造 `add-relation` 命令载荷。
- *
- * 注意：`commands.ts` 的 `patchSchema` 将 `strength` / `polarity` / `visibility` /
- * `direction` / `assertionKind` 声明为 `.nullable()`，而 `patchedEdge` 在值为 `null` 时
- * 删除可选键、非 `null` 时写入字段。因此未设置的 `strength` / `polarity` / `visibility`
- * 显式传 `null`，而 `actuality` / `direction` / `assertionKind` 传明确枚举值。
- */
+/** 构造 `add-relation` 命令载荷（未设字段显式传 `null` 以删除可选键）。 */
 export function buildAddRelationCommand(params: {
   context: GraphContext;
   currentCardId: string;
@@ -424,11 +384,30 @@ export interface CardRelationsControllerState {
   clearNotice: () => void;
 }
 
+type CachedRelationsEntry = {
+  snapshot: ReadyCardRelationsSnapshot;
+  version: string;
+  bridgeFn: CardRelationsDesktopBridge['readCardRelations'];
+};
+const relationsSnapshotCache = new Map<string, CachedRelationsEntry>();
+registerProjectReset(() => relationsSnapshotCache.clear());
+const readCachedRelations = (
+  projectId: string | undefined,
+  bridge: CardRelationsDesktopBridge | null,
+): CachedRelationsEntry | null => {
+  if (!projectId || !bridge) return null;
+  const hit = relationsSnapshotCache.get(projectId);
+  return hit && hit.bridgeFn === bridge.readCardRelations ? hit : null;
+};
+
 export function useCardRelationsController(
   projectId: string | undefined,
   onApplied?: () => void,
+  relationsVersion = '',
 ): CardRelationsControllerState {
-  const [snapshot, setSnapshot] = useState<CardRelationsReadResult | null>(null);
+  const [snapshot, setSnapshot] = useState<CardRelationsReadResult | null>(
+    () => readCachedRelations(projectId, bindCardRelationsBridge())?.snapshot ?? null,
+  );
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unresolved, setUnresolved] = useState<UnresolvedCardRelationOperation | null>(null);
@@ -437,6 +416,8 @@ export function useCardRelationsController(
 
   const projectIdRef = useRef<string | undefined>(projectId);
   projectIdRef.current = projectId;
+  const versionRef = useRef(relationsVersion);
+  versionRef.current = relationsVersion;
   const readSeqRef = useRef(0);
 
   const refresh = useCallback(async (): Promise<CardRelationsReadResult | null> => {
@@ -453,11 +434,18 @@ export function useCardRelationsController(
         projectId: activeProjectId,
         requestId: randomUUID(),
       });
-      if (seq !== readSeqRef.current || projectIdRef.current !== activeProjectId) {
+      if (
+        seq !== readSeqRef.current ||
+        projectIdRef.current !== activeProjectId ||
+        result.projectId !== activeProjectId
+      )
         return null;
-      }
-      if (result.projectId !== activeProjectId) {
-        return null;
+      if (result.status === 'ready') {
+        relationsSnapshotCache.set(activeProjectId, {
+          snapshot: result,
+          version: versionRef.current,
+          bridgeFn: bridge.readCardRelations,
+        });
       }
       setSnapshot(result);
       return result;
@@ -471,22 +459,46 @@ export function useCardRelationsController(
       }
       return null;
     } finally {
-      if (seq === readSeqRef.current) {
-        setLoading(false);
-      }
+      if (seq === readSeqRef.current) setLoading(false);
     }
   }, []);
 
+  const prevVersionRef = useRef<{ projectId?: string; version: string }>({
+    projectId,
+    version: relationsVersion,
+  });
   useEffect(() => {
-    setSnapshot(null);
+    const bridge = bindCardRelationsBridge();
+    const cached = readCachedRelations(projectId, bridge);
+    prevVersionRef.current = { projectId, version: versionRef.current };
+    setSnapshot(cached?.snapshot ?? null);
     setUnresolved(null);
     setLastUndo(null);
     setNotice(null);
     setBusy(false);
-    if (projectId && bindCardRelationsBridge()) {
-      void refresh();
+    if (!projectId || !bridge) return;
+    if (cached && cached.version === versionRef.current) {
+      const timer = setTimeout(() => {
+        void refresh();
+      }, 120);
+      return () => clearTimeout(timer);
     }
+    void refresh();
   }, [projectId, refresh]);
+
+  useEffect(() => {
+    if (
+      prevVersionRef.current.projectId !== projectId ||
+      prevVersionRef.current.version === relationsVersion
+    )
+      return;
+    prevVersionRef.current = { projectId, version: relationsVersion };
+    const bridge = bindCardRelationsBridge();
+    if (!projectId || !bridge) return;
+    const cached = readCachedRelations(projectId, bridge);
+    if (cached && cached.version === relationsVersion) return;
+    void refresh();
+  }, [projectId, relationsVersion, refresh]);
 
   const executeCommand = useCallback(
     async (command: CardRelationCommand | CardRelationUndoCommand): Promise<boolean> => {
@@ -572,53 +584,47 @@ export function useCardRelationsController(
   );
 
   const addRelation = useCallback(
-    async (currentCardId: string, draft: CardRelationDraft): Promise<boolean> => {
-      if (!snapshot || snapshot.status !== 'ready') return false;
-      const command = buildAddRelationCommand({
-        context: snapshot.context,
-        currentCardId,
-        draft,
-      });
-      return executeCommand(command);
-    },
+    async (currentCardId: string, draft: CardRelationDraft): Promise<boolean> =>
+      snapshot?.status === 'ready'
+        ? executeCommand(
+            buildAddRelationCommand({ context: snapshot.context, currentCardId, draft }),
+          )
+        : false,
     [snapshot, executeCommand],
   );
-
   const updateRelation = useCallback(
-    async (draft: CardRelationEditDraft): Promise<boolean> => {
-      if (!snapshot || snapshot.status !== 'ready') return false;
-      const existingEdge = snapshot.graph.edges.find((e) => e.id === draft.edgeId);
-      const command = buildUpdateRelationCommand({
-        context: snapshot.context,
-        draft,
-        existingGraphEdge: existingEdge,
-      });
-      return executeCommand(command);
-    },
+    async (draft: CardRelationEditDraft): Promise<boolean> =>
+      snapshot?.status === 'ready'
+        ? executeCommand(
+            buildUpdateRelationCommand({
+              context: snapshot.context,
+              draft,
+              existingGraphEdge: snapshot.graph.edges.find((e) => e.id === draft.edgeId),
+            }),
+          )
+        : false,
     [snapshot, executeCommand],
   );
-
   const removeRelation = useCallback(
-    async (edgeId: string): Promise<boolean> => {
-      if (!snapshot || snapshot.status !== 'ready') return false;
-      const command = buildRemoveRelationCommand({
-        context: snapshot.context,
-        edgeId,
-      });
-      return executeCommand(command);
-    },
+    async (edgeId: string): Promise<boolean> =>
+      snapshot?.status === 'ready'
+        ? executeCommand(buildRemoveRelationCommand({ context: snapshot.context, edgeId }))
+        : false,
     [snapshot, executeCommand],
   );
-
-  const undoLastRelation = useCallback(async (): Promise<boolean> => {
-    if (!snapshot || snapshot.status !== 'ready' || !lastUndo) return false;
-    const command = buildUndoRelationCommand({
-      projectId: snapshot.projectId,
-      expectedSemanticRevision: snapshot.context.semanticRevision,
-      undoRecord: lastUndo,
-    });
-    return executeCommand(command);
-  }, [snapshot, lastUndo, executeCommand]);
+  const undoLastRelation = useCallback(
+    async (): Promise<boolean> =>
+      snapshot?.status === 'ready' && lastUndo
+        ? executeCommand(
+            buildUndoRelationCommand({
+              projectId: snapshot.projectId,
+              expectedSemanticRevision: snapshot.context.semanticRevision,
+              undoRecord: lastUndo,
+            }),
+          )
+        : false,
+    [snapshot, lastUndo, executeCommand],
+  );
 
   const reconcilePending = useCallback(async (): Promise<void> => {
     const activeProjectId = projectIdRef.current;
@@ -651,40 +657,25 @@ export function useCardRelationsController(
       }
 
       if (outcome.status === 'not-found') {
-        setUnresolved({
-          ...unresolved,
-          status: 'not-found',
-        });
+        setUnresolved({ ...unresolved, status: 'not-found' });
         setNotice({ kind: 'not-found' });
         return;
       }
-
       if (outcome.status === 'conflict' || outcome.status === 'rejected') {
         setUnresolved(null);
         setNotice({ kind: outcome.status, message: outcome.message });
         return;
       }
-
-      setUnresolved({
-        ...unresolved,
-        status: 'unknown',
-        message: outcome.message,
-      });
+      setUnresolved({ ...unresolved, status: 'unknown', message: outcome.message });
       setNotice({ kind: 'unknown', message: outcome.message });
     } catch (error) {
       if (projectIdRef.current === activeProjectId) {
         const message = error instanceof Error ? error.message : String(error);
-        setUnresolved({
-          ...unresolved,
-          status: 'unknown',
-          message,
-        });
+        setUnresolved({ ...unresolved, status: 'unknown', message });
         setNotice({ kind: 'unknown', message });
       }
     } finally {
-      if (projectIdRef.current === activeProjectId) {
-        setBusy(false);
-      }
+      if (projectIdRef.current === activeProjectId) setBusy(false);
     }
   }, [unresolved, busy, refresh, onApplied]);
 

@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState, type DragEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { SceneGraph, SceneGraphIssue } from '@closure/shared-contracts';
 import type { WorldSimDashboardState } from '@closure/shared-contracts/renderer';
 import { Badge, Button, FluentIcon } from '../../../shared/components/fluent';
@@ -12,8 +12,8 @@ import type { StreamChapterRow, StreamModel } from './streamModel';
 import { StreamChapterRowView } from './StreamChapterRowView';
 import { StreamCausalOverlay } from './StreamCausalOverlay';
 
-const INITIAL_ROW_WINDOW = 60;
-const ROW_WINDOW_STEP = 60;
+const INITIAL_ROW_WINDOW = 18;
+const ROW_WINDOW_STEP = 24;
 
 export type StreamScoreViewProps = {
   model: StreamModel;
@@ -43,6 +43,8 @@ export type StreamScoreViewProps = {
     nextPos: number,
   ) => void;
   scrollRef: React.RefObject<HTMLDivElement | null>;
+  targetChapterIndex?: number | null;
+  targetScrollSeq?: number;
   tOr: (key: string, fallback: string, vars?: Record<string, string | number>) => string;
 };
 
@@ -69,9 +71,12 @@ export const StreamScoreView = memo(function StreamScoreView({
   onInsertChapterAfter,
   onDropSceneToLane,
   scrollRef,
+  targetChapterIndex = null,
+  targetScrollSeq = 0,
   tOr,
 }: StreamScoreViewProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const loadSentinelRef = useRef<HTMLDivElement | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
   const [visibleRowLimit, setVisibleRowLimit] = useState(INITIAL_ROW_WINDOW);
   const collapsedSet = useMemo(() => new Set(collapsedUnitIds), [collapsedUnitIds]);
@@ -113,6 +118,54 @@ export const StreamScoreView = memo(function StreamScoreView({
       model.volumes.reduce((sum, v) => sum + v.units.reduce((us, u) => us + u.rows.length, 0), 0),
     [model.volumes],
   );
+  const targetFlatIndex = useMemo(() => {
+    if (targetChapterIndex === null || targetChapterIndex === undefined) return -1;
+    let idx = 0;
+    for (const vol of model.volumes) {
+      for (const unit of vol.units) {
+        if (collapsedSet.has(unit.id)) continue;
+        for (const row of unit.rows) {
+          if (row.chapterIndex === targetChapterIndex) return idx;
+          idx += 1;
+        }
+      }
+    }
+    return -1;
+  }, [model.volumes, collapsedSet, targetChapterIndex]);
+  const lastScrolledSeqRef = useRef(0);
+  useEffect(() => {
+    if (targetFlatIndex >= visibleRowLimit) {
+      setVisibleRowLimit((v) => Math.max(v, targetFlatIndex + ROW_WINDOW_STEP));
+    }
+  }, [targetFlatIndex, visibleRowLimit]);
+  useEffect(() => {
+    if (!targetScrollSeq || targetScrollSeq === lastScrolledSeqRef.current) return;
+    if (targetChapterIndex === null || targetChapterIndex === undefined) return;
+    if (targetFlatIndex < 0 || targetFlatIndex >= visibleRowLimit) return;
+    lastScrolledSeqRef.current = targetScrollSeq;
+    const raf = requestAnimationFrame(() => {
+      const el = scrollRef.current?.querySelector(`[data-stream-chapter="${targetChapterIndex}"]`);
+      el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [targetScrollSeq, targetChapterIndex, targetFlatIndex, visibleRowLimit, scrollRef]);
+  const hasMoreRows = totalFlatRows > visibleRowLimit;
+
+  useEffect(() => {
+    if (!hasMoreRows || typeof IntersectionObserver !== 'function') return;
+    const sentinel = loadSentinelRef.current;
+    if (!sentinel) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleRowLimit((v) => Math.min(totalFlatRows, v + ROW_WINDOW_STEP));
+        }
+      },
+      { root: scrollRef.current, rootMargin: '240px 0px' },
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [hasMoreRows, totalFlatRows, scrollRef, visibleRowLimit]);
 
   const handleDragOver = (e: DragEvent, key: string) => {
     if (isSandboxShowcase) return;
@@ -339,8 +392,8 @@ export const StreamScoreView = memo(function StreamScoreView({
           />
         </div>
 
-        {totalFlatRows > visibleRowLimit && (
-          <div className="stream-pagination-bar">
+        {hasMoreRows && (
+          <div className="stream-pagination-bar" ref={loadSentinelRef}>
             <Button
               size="small"
               appearance="secondary"

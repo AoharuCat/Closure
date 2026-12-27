@@ -15,6 +15,7 @@ import { preserveNarrativeLegacyFields, projectDocumentSchema } from '@closure/s
 import YAML from 'yaml';
 import { canonicalizeFsPath } from './corruptRecovery';
 import { registerExecutionPolicyPorts } from '@closure/shell-core/core/executionPolicyPorts';
+import { invalidateChapterTrackCache } from '@closure/shell-core/core/ratingTrackPolicy';
 import { deepFreezeValue } from '../fs/nativeProjectDocumentCache';
 import {
   CANON_SHARD_NAMES,
@@ -56,21 +57,23 @@ export type ParsedProjectDocumentCacheEntry = CacheableProjectFileStat & {
 };
 
 const parsedProjectDocumentCache = new Map<string, ParsedProjectDocumentCacheEntry>();
+const cacheInvalidators: Array<(projectPath?: string) => void> = [];
 let parsedProjectDocumentCacheHits = 0;
 let parsedProjectDocumentCacheMisses = 0;
-
+export const registerProjectDocumentCacheInvalidator = (
+  fn: (projectPath?: string) => void,
+): void => {
+  cacheInvalidators.push(fn);
+};
 export function recordParsedProjectDocumentCacheHit(): void {
   parsedProjectDocumentCacheHits += 1;
 }
-
 export function recordParsedProjectDocumentCacheMiss(): void {
   parsedProjectDocumentCacheMisses += 1;
 }
-
 export function deepFreezeObject<T>(root: T): Readonly<T> {
   return deepFreezeValue(root);
 }
-
 function projectFileCacheKey(filePath: string): string {
   return canonicalizeFsPath(filePath);
 }
@@ -175,26 +178,28 @@ export function readProjectFileAtomic(filePath: string): {
 export function invalidateParsedProjectDocumentCache(projectPath?: string): void {
   if (!projectPath) {
     parsedProjectDocumentCache.clear();
-    return;
+  } else {
+    const target = projectPath.endsWith(PROJECT_FILE)
+      ? projectPath
+      : path.join(projectPath, PROJECT_FILE);
+    parsedProjectDocumentCache.delete(projectFileCacheKey(target));
   }
-  const target = projectPath.endsWith(PROJECT_FILE)
-    ? projectPath
-    : path.join(projectPath, PROJECT_FILE);
-  parsedProjectDocumentCache.delete(projectFileCacheKey(target));
+  for (const fn of cacheInvalidators) fn(projectPath);
+  const trackDir = projectPath
+    ? projectPath.endsWith(PROJECT_FILE)
+      ? path.dirname(projectPath)
+      : projectPath
+    : undefined;
+  invalidateChapterTrackCache(trackDir);
 }
 
-export function getParsedProjectDocumentCacheStats(): {
-  hits: number;
-  misses: number;
-  size: number;
-} {
+export function getParsedProjectDocumentCacheStats() {
   return {
     hits: parsedProjectDocumentCacheHits,
     misses: parsedProjectDocumentCacheMisses,
     size: parsedProjectDocumentCache.size,
   };
 }
-
 export function resetParsedProjectDocumentCacheStats(): void {
   parsedProjectDocumentCacheHits = 0;
   parsedProjectDocumentCacheMisses = 0;
@@ -486,21 +491,15 @@ function readStrictCachedProjectDocumentInternal(
   };
 }
 
-/**
- * Zero-clone readonly strict cache lookup. Returns a deep-frozen cached
- * `ProjectDocument` snapshot directly on cache hits (0 `structuredClone` calls).
- */
-export function readStrictCachedProjectDocumentReadonly(
+/** Zero-clone readonly strict cache lookup returning a deep-frozen `ProjectDocument`. */
+export const readStrictCachedProjectDocumentReadonly = (
   projectPath: string,
-): ReadonlyCachedProjectDocumentSnapshot | null {
-  return readStrictCachedProjectDocumentInternal(projectPath, true);
-}
-
-export function readStrictCachedProjectDocument(
+): ReadonlyCachedProjectDocumentSnapshot | null =>
+  readStrictCachedProjectDocumentInternal(projectPath, true);
+export const readStrictCachedProjectDocument = (
   projectPath: string,
-): CachedProjectDocumentSnapshot | null {
-  return readStrictCachedProjectDocumentInternal(projectPath, false);
-}
+): CachedProjectDocumentSnapshot | null =>
+  readStrictCachedProjectDocumentInternal(projectPath, false);
 
 registerExecutionPolicyPorts({
   readCachedRawProjectYamlWithSha: (projectDir, options) => {

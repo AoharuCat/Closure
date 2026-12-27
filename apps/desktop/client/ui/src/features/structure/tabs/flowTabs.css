@@ -182,7 +182,7 @@
   background: var(--surface-container-lowest);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
-  overflow: hidden;
+  overflow-x: auto;
 }
 
 .ep-thead,

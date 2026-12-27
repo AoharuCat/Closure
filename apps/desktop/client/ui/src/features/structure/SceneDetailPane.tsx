@@ -79,7 +79,7 @@ export {
  * 挂载点应常驻（W10b 在 `.structure-layout` 里无条件渲染）：点击来源记录与
  * Esc / 空白关闭的监听随组件存活，栏本身按选中条件渲染。
  */
-export function SceneDetailPane() {
+export function SceneDetailPane({ isActive = true }: { isActive?: boolean } = {}) {
   const sceneGraph = useAppStore((s) =>
     isSceneGraphLike(s.creativeFields.scene_graph)
       ? (s.creativeFields.scene_graph as SceneGraph)
@@ -94,9 +94,7 @@ export function SceneDetailPane() {
   const tourActive = useTourStore((s) => s.active);
 
   useEffect(() => {
-    if (tourActive && selectedNodeId !== null) {
-      setSelectedNodeId(null);
-    }
+    if (tourActive && selectedNodeId !== null) setSelectedNodeId(null);
   }, [tourActive, selectedNodeId, setSelectedNodeId]);
 
   // 选中节点从图里消失（agent patch 删除 / 切项目部分水合）→ 自动关闭。
@@ -132,6 +130,7 @@ export function SceneDetailPane() {
   }, [selectedNodeId]);
 
   useEffect(() => {
+    if (!isActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (useModalStackStore.getState().hasAnyModal() || hasActiveBlockingModal()) return;
@@ -159,7 +158,7 @@ export function SceneDetailPane() {
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('click', onClick, true);
     };
-  }, [setSelectedNodeId]);
+  }, [setSelectedNodeId, isActive]);
 
   const display = node ?? lastNode;
   if (tourActive || !sceneGraph || !display) return null;

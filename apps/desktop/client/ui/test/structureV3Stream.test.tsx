@@ -485,4 +485,64 @@ describe('StructurePage v3 stream architecture', () => {
       }
     }
   });
+
+  it('expands the 18-row window automatically when jumping to or selecting a chapter >= 20', async () => {
+    const episodes = Array.from({ length: 30 }, (_, i) => ({
+      id: `ep-${i}`,
+      index: i,
+      title: `第${i + 1}章`,
+    }));
+    const sceneGraph: SceneGraph = {
+      version: 2,
+      lines: [makeLine('l1', '主线', true)],
+      nodes: [
+        {
+          id: 's-ch0',
+          title: '首章开局',
+          summary: '',
+          storyTime: 1,
+          role: 'normal',
+          lineTags: ['l1'],
+          placement: { status: 'scheduled', episodeIds: ['ep-0'], orderInChapter: 0 },
+          presentationOrder: { chapter: 0, pos: 0 },
+          assetRefs: [],
+        },
+        {
+          id: 's-ch25',
+          title: '第26章远期场景',
+          summary: '',
+          storyTime: 26,
+          role: 'normal',
+          lineTags: ['l1'],
+          placement: { status: 'scheduled', episodeIds: ['ep-25'], orderInChapter: 0 },
+          presentationOrder: { chapter: 25, pos: 0 },
+          assetRefs: [],
+        },
+      ] as SceneGraph['nodes'],
+      edges: [],
+    };
+    useAppStore.setState({
+      creativeFields: {
+        ...useAppStore.getState().creativeFields,
+        scene_graph: sceneGraph,
+        episode_outlines: episodes,
+      },
+    } as never);
+    useStructureStore.getState().setSelectedNodeId(null);
+    useStructureStore.getState().setStructureChapterFocus(null);
+
+    const { container } = render(
+      <MotionProvider>
+        <StructurePage />
+      </MotionProvider>,
+    );
+
+    // Initially capped at 18 rows; chapter 25 is not yet mounted.
+    expect(container.querySelector('[data-stream-chapter="25"]')).toBeNull();
+
+    // Focusing/selecting chapter 25 expands the window so the target row renders.
+    useStructureStore.getState().setSelectedNodeId('s-ch25');
+    expect(await screen.findByText('第26章远期场景')).toBeTruthy();
+    expect(container.querySelector('[data-stream-chapter="25"]')).not.toBeNull();
+  });
 });

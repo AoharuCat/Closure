@@ -48,7 +48,7 @@
   display: flex;
   align-items: center;
   flex: 1 1 auto;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-sm);
   margin-left: auto;
@@ -81,6 +81,8 @@
 }
 
 .setting-fieldstatus .setting-lock-toggle.setting-lock-toggle,
+.setting-commands .fui-Button,
+.setting-commands .fui-ToggleButton,
 .setting-commands .setting-schema-btn.setting-schema-btn,
 .setting-commands .setting-new-btn.setting-new-btn {
   flex-shrink: 0;

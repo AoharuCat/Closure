@@ -42,7 +42,7 @@ import './stream/stream.css';
 import './stream/stream-cards.css';
 import './stream/stream-panels.css';
 
-export function StructurePage() {
+export function StructurePage({ isActive = true }: { isActive?: boolean } = {}) {
   const {
     activeTab,
     setActiveTab,
@@ -174,6 +174,8 @@ export function StructurePage() {
     toggleOverlay,
     applyActions,
     scrollRef,
+    selectedNodeId,
+    focusChapterFrom: structureChapterFocus?.chapterFrom ?? null,
     t,
     tOr,
   });
@@ -252,13 +254,11 @@ export function StructurePage() {
   );
 
   useEffect(() => {
-    if (!linkSourceNodeId) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLinkSourceNodeId(null);
-    };
+    if (!isActive || !linkSourceNodeId) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setLinkSourceNodeId(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [linkSourceNodeId]);
+  }, [isActive, linkSourceNodeId]);
 
   const lineNameById = useMemo(
     () => new Map((sceneGraph?.lines ?? []).map((l) => [l.id, l.name] as const)),
@@ -273,9 +273,7 @@ export function StructurePage() {
         isSandboxShowcase={handlers.isSandboxShowcase}
         onSelectTab={setActiveTab}
         onOpenMacroReview={() => setMacroReviewOpen(true)}
-        onCreateScene={() => {
-          if (handlers.guardEditable()) setCreateSceneOpen(true);
-        }}
+        onCreateScene={() => handlers.guardEditable() && setCreateSceneOpen(true)}
         onCreateLine={() => void handlers.handleCreateLine()}
         onCreatePromise={() => setActiveTab('promises')}
         tOr={tOr}
@@ -338,11 +336,10 @@ export function StructurePage() {
                     showUndercurrent={showUndercurrent}
                     onChangeViewMode={setStreamViewMode}
                     onSelectVolume={setActiveVolumeId}
-                    onJumpToWrittenAnchor={() => {
-                      if (streamModel.writtenChapterIndex !== null) {
-                        handlers.scrollToChapter(streamModel.writtenChapterIndex);
-                      }
-                    }}
+                    onJumpToWrittenAnchor={() =>
+                      streamModel.writtenChapterIndex !== null &&
+                      handlers.scrollToChapter(streamModel.writtenChapterIndex)
+                    }
                     onUpdateFilters={setStreamFilters}
                     onResetFilters={resetStreamFilters}
                     onToggleLineHidden={toggleStreamLineHidden}
@@ -402,6 +399,8 @@ export function StructurePage() {
                       onInsertChapterAfter={handlers.handleInsertChapterAfter}
                       onDropSceneToLane={handlers.handleDropSceneToLane}
                       scrollRef={scrollRef}
+                      targetChapterIndex={handlers.targetChapterIndex}
+                      targetScrollSeq={handlers.targetScrollSeq}
                       tOr={tOr}
                     />
                   )}
@@ -442,7 +441,7 @@ export function StructurePage() {
             </div>
           )}
         </div>
-        {hasGraph && <SceneDetailPane />}
+        {hasGraph && <SceneDetailPane isActive={isActive} />}
       </div>
 
       <CreateSceneDialog

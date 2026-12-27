@@ -189,7 +189,7 @@ export function mountCytoscape(
     });
   };
 
-  const applyHighlight = (focusId: string | null) => {
+  const applyHighlight = (focusId: string | null, skipCardRefresh = false) => {
     activeHighlightId = focusId;
     if (disposed) return;
     const hood =
@@ -212,7 +212,7 @@ export function mountCytoscape(
         el.addClass(inHood ? 'is-highlighted' : 'is-dimmed');
       });
     });
-    refreshCardImages();
+    if (!skipCardRefresh) refreshCardImages();
   };
 
   const measureVisibleBounds = (): LayoutBounds | null => {
@@ -401,7 +401,8 @@ export function mountCytoscape(
           if (finitePoint(p)) cy.getElementById(nodeId(node.id)).position({ ...p });
         }
         applyEdgeLabelLayout();
-        applyHighlight(activeHighlightId);
+        // Cards were already built with the activeHighlightId inside the batch above.
+        applyHighlight(activeHighlightId, true);
         if (autoFit && renderedNodes.length > 0) smartFit(true);
         else if (viewport) {
           if (viewport.zoom < GRAPH_MIN_ZOOM && renderedNodes.length > 0) {

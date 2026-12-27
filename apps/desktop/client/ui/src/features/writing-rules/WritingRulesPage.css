@@ -48,6 +48,11 @@
   gap: 6px;
 }
 
+.wr-header-controls .fui-Button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .wr-distribution-select.wr-distribution-select {
   min-width: 200px;
 }

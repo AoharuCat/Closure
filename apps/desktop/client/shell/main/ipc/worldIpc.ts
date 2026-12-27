@@ -9,7 +9,7 @@
 import path from 'node:path';
 import type { IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
-import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
+import { readProjectDocumentRecordReadonlyCached as readDocCached } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   customTableOpSchema,
   customTableRowSchema,
@@ -294,7 +294,7 @@ export function collectAdultAssetCardIds(projectPath?: string): Set<string> {
   if (!projectPath?.trim()) return ids;
   try {
     const resolved = path.resolve(projectPath);
-    const doc = readProjectDocumentRecordSync(resolved) as { asset_cards?: unknown } | null;
+    const doc = readDocCached(resolved) as { asset_cards?: unknown } | null;
     if (!doc) return ids;
     let cardSchema: ReturnType<typeof readCardSchemaOptionalSync> | undefined;
     try {

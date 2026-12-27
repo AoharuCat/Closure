@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -69,7 +69,7 @@ function formatHydrationLabel(
   }
 }
 
-export function StatusBar() {
+export const StatusBar = memo(function StatusBar() {
   const {
     activeSessionRunning,
     agentError,
@@ -435,4 +435,4 @@ export function StatusBar() {
       </div>
     </div>
   );
-}
+});

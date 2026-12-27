@@ -36,6 +36,7 @@ export interface CharacterGraphIpcDependencies {
   captureNativeOwner(
     captured: CapturedAuthor,
     event: IpcMainInvokeEvent,
+    forWrite?: boolean,
   ): Promise<NativeCharacterGraphOwner>;
 }
 
@@ -98,7 +99,11 @@ export function registerCharacterGraphCommandIpc(
         const captured = capture(event, project.path);
         let dispatched = false;
         try {
-          const owner = await dependencies.captureNativeOwner(captured, event);
+          const isReadOnlyChannel =
+            channel === 'card-relations:read' ||
+            channel === 'character-graph:inspect' ||
+            channel.includes(':reconcile');
+          const owner = await dependencies.captureNativeOwner(captured, event, !isReadOnlyChannel);
           await captured.assertCurrent();
           const capturedOwner: NativeCharacterGraphOwner = {
             signal: captured.signal,

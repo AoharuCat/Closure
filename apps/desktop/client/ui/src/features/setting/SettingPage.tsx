@@ -181,7 +181,13 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   );
   const locked = useAppStore((s) => s.fieldMetadata.asset_cards?.locked === true);
   const growthCurveLocked = useAppStore((s) => s.fieldMetadata.growth_curve?.locked === true);
-  const cardRelations = useCardRelationsController(projectId);
+  const relGraphVer = useAppStore((s) => s.fieldMetadata.relationship_graph?.version);
+  const relationsVersion = useMemo(() => {
+    if (relGraphVer !== undefined) return `v:${relGraphVer}`;
+    const g = rawRelationshipGraph as { edges?: unknown[]; nodes?: unknown[] } | null | undefined;
+    return `${g?.nodes?.length ?? 0}:${g?.edges?.length ?? 0}`;
+  }, [relGraphVer, rawRelationshipGraph]);
+  const cardRelations = useCardRelationsController(projectId, undefined, relationsVersion);
   const settingView = useSettingStore((s) => s.settingView);
   const selectSettingCard = useSettingStore((s) => s.selectSettingCard);
   const setSettingTab = useSettingStore((s) => s.setSettingTab);
@@ -296,25 +302,15 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       setSchemaError(err instanceof Error ? err.message : String(err));
     }
   };
-  // 视图态水合（幂等/每项目一次）：持久化的选中卡/tab/过滤刷新存活（#86）。deps 含
-  // projectPath（CR P12）：项目切换时页面不重挂（activePage 跨项目存活）——reset 清了
-  // 水合标记但挂载 effect 不再跑，新项目持久化视图态会落默认；水合幂等，加路径依赖
-  // 不改变「每项目一次」语义。
+  // 视图态水合（幂等/每项目一次，含 projectPath 以兼容跨项目存活）。
   useEffect(() => {
     hydrateSettingViewState();
   }, [hydrateSettingViewState, projectPath]);
   useEffect(() => {
     if (initialTab) setSettingTab(initialTab);
   }, [initialTab, setSettingTab]);
-  // 搜索词筛选：纯渲染 affordance，组件局部（刷新不保）。
   const [search, setSearch] = useState('');
-  // 窄窗单面态（[D-11]）：CSS 容器查询只负责几何（≤720px 单列），左右面显隐由本态
-  // 驱动（类挂 .setting-layout）。选中卡→翻详情面；返回钮→回列表面；选中清空（删除
-  // 流）→ 回列表面。宽屏该态无害（两面板恒显）。
   const [detailOpenNarrow, setDetailOpenNarrow] = useState(false);
-  // W11a（design §16.2，PRD R13.7）：设定文档页内打开——当前在右侧详情区编辑的文档
-  // （文档已以 activate:false 进 openFiles）。组件局部态：只在 docs tab 下显示，切回
-  // cards tab / 选卡即回到卡片表单，回 docs tab 仍是这篇。切项目清空（页面跨项目不重挂）。
   const [openDoc, setOpenDoc] = useState<{ path: string; label: string } | null>(null);
   useEffect(() => {
     setOpenDoc(null);
@@ -585,6 +581,13 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       ? null
       : (rows.find((c) => c.id === settingView.selectedCardId) ?? null);
   const selectedId = selected?.id ?? null;
+  const deferredSelectedId = useDeferredValue(selectedId);
+  const deferredSelected =
+    deferredSelectedId === selectedId
+      ? selected
+      : deferredSelectedId === null
+        ? null
+        : (rows.find((c) => c.id === deferredSelectedId) ?? null);
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = detailScrollRef.current;
@@ -599,10 +602,9 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
     consumeSettingDetailOpenRequest();
     setDetailOpenNarrow(true);
   }, [detailOpenPending, consumeSettingDetailOpenRequest]);
-
   const formCard: AssetCard | null =
-    selected !== null && isKnownCardType(selected.type)
-      ? ({ ...selected.raw, status: cardStatus(selected) } as AssetCard)
+    deferredSelected !== null && isKnownCardType(deferredSelected.type)
+      ? ({ ...deferredSelected.raw, status: cardStatus(deferredSelected) } as AssetCard)
       : null;
 
   const filter = effectiveTypeFilter(settingView.typeFilter, rows);
@@ -638,13 +640,7 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
     visibleCustomCategories.length +
     cardSchema.customFields.filter((f) => adultUnlocked || !f.adultOnly).length;
 
-  // docs tab 生效位（CR-004 裁决 4，见文件头注）：
-  // - loading 期（含初装）：按持久化 tab 直渲——tab=docs 时 docs 钮可见 + 内容区骨架，
-  //   不先闪 cards 再翻回；
-  // - 初装落定即空（本挂载从未有文档，hadEntries=false）→ 死态：隐藏 docs 钮 + tab=docs
-  //   回落 cards（持久化死 tab 不落死胡同，照旧）；
-  // - 装载后被清空（hadEntries=true）而用户正停 docs tab → 非死：tab 内显空态不强切；
-  //   用户在 cards tab 时目录再空 → 照 AC6 隐藏 docs 钮（再有文档时重新出现）。
+  // docs tab 显隐与死态回落：loading 期直渲；初装即空则回落 cards。
   const docsDead = docs.loaded && !docs.loading && docs.entries.length === 0 && !docs.hadEntries;
   const onDocsTab = settingView.tab === 'docs';
   const showDocsTab = onDocsTab ? !docsDead : docs.entries.length > 0;

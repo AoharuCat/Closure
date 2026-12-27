@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
+import { readProjectDocumentRecordReadonlyCached } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   resolveChapterIdForEpisode,
   type ResolvableChapter,
@@ -299,7 +299,7 @@ function readOrdinalLookup(projectPath: string, orderedChapterIds?: readonly str
   const chapterByEp = new Map<string, string>();
   if (orderedChapterIds?.length)
     for (const [id, ord] of resolveNarrativeOrderMap(orderedChapterIds)) ordinalById.set(id, ord);
-  const doc = readProjectDocumentRecordSync(projectPath) as TemporalLagDocLike | null;
+  const doc = readProjectDocumentRecordReadonlyCached(projectPath) as TemporalLagDocLike | null;
   if (!doc) return { ordinalById, chapterByEp };
   try {
     const scope = resolveTemporalLagChapterScope(doc);

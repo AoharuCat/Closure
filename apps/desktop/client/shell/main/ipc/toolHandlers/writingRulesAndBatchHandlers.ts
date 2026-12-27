@@ -100,6 +100,7 @@ import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
+  invalidateChapterTrackCache,
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveExecutionPolicy,
@@ -363,6 +364,7 @@ export function initializeProjectContentModeUnlocked(
   const initial = createDefaultWritingRulesConfigForMode(mode);
   mkdirSync(path.dirname(filePath), { recursive: true });
   atomicWriteFileSync(filePath, `${JSON.stringify(initial, null, 2)}\n`, 'utf-8');
+  invalidateChapterTrackCache(projectDir);
   return initial;
 }
 
@@ -523,18 +525,17 @@ export async function saveProjectWritingRules(
       };
     }
 
-    if (crossesContentModeBoundary && hasProjectYaml && !loadedDoc) {
+    if (crossesContentModeBoundary && hasProjectYaml && !loadedDoc)
       throw new Error(
         'PROJECT_YAML_SYNC_FAILED: 无法读取 project.yaml 以同步内容分级，本次未修改写作规则。',
       );
-    }
 
     const filePath = getProjectWritingRulesPath(projectDir);
     await ensureDirAsync(path.dirname(filePath));
     const prevRulesRaw = await readTextOrNullAsync(filePath);
     await registerSelfWriteBestEffort(filePath);
     await atomicWriteFileAsync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
-
+    invalidateChapterTrackCache(projectDir);
     if (crossesContentModeBoundary && loadedDoc) {
       try {
         const { saveProject } = await import('../../sync');
@@ -556,13 +557,11 @@ export async function saveProjectWritingRules(
         const errMessage = err instanceof Error ? err.message : String(err);
         try {
           await registerSelfWriteBestEffort(filePath);
-          if (prevRulesRaw !== null) {
-            await atomicWriteFileAsync(filePath, prevRulesRaw, 'utf-8');
-          } else {
-            await removeIfExistsAsync(filePath);
-          }
+          if (prevRulesRaw !== null) await atomicWriteFileAsync(filePath, prevRulesRaw, 'utf-8');
+          else await removeIfExistsAsync(filePath);
+          invalidateChapterTrackCache(projectDir);
         } catch {
-          // Best-effort rollback of writing-rules.json if project.yaml sync fails
+          /* best-effort rollback */
         }
         getLogger().warn(
           { err: errMessage, projectDir },
@@ -868,6 +867,7 @@ export async function saveProjectLeaderPersonaOverride(
     await ensureDirAsync(path.dirname(filePath));
     await registerSelfWriteBestEffort(filePath);
     await atomicWriteFileAsync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+    invalidateChapterTrackCache(projectDir);
     try {
       (await import('@closure/shell-core/core/toolNotify')).notifyUI({
         type: 'file:changed',

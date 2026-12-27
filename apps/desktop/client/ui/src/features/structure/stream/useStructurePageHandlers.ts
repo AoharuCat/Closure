@@ -1,4 +1,4 @@
-import { useCallback, type RefObject } from 'react';
+import { useCallback, useMemo, useState, type RefObject } from 'react';
 import { applyEpisodeActions } from '@closure/shared-contracts';
 import type {
   EpisodeOutline,
@@ -19,6 +19,7 @@ import {
 import {
   buildScheduledPlacementPatch,
   buildUnscheduledPlacementPatch,
+  PENDING_CHAPTER_SENTINEL,
   UNASSIGNED_LINE_ID,
 } from './sceneGraphGuards';
 import { setSpatialValidationEnabled, setUndercurrentOverlayEnabled } from './analysisLensModel';
@@ -44,6 +45,8 @@ export type UseStructurePageHandlersInput = {
   toggleOverlay: (key: 'validation' | 'emotion' | 'pacing') => void;
   applyActions: (actions: SceneGraphAction[]) => Promise<boolean>;
   scrollRef: RefObject<HTMLDivElement | null>;
+  selectedNodeId?: string | null;
+  focusChapterFrom?: number | null;
   t: (key: string, vars?: Record<string, string | number>) => string;
   tOr: (key: string, fallback: string, vars?: Record<string, string | number>) => string;
 };
@@ -68,12 +71,36 @@ export function useStructurePageHandlers(input: UseStructurePageHandlersInput) {
     loadWorldSimDashboard,
     toggleOverlay,
     applyActions,
-    scrollRef,
+    selectedNodeId = null,
+    focusChapterFrom = null,
     t,
     tOr,
   } = input;
 
   const isSandboxShowcase = isSandboxShowcaseMeta(currentProject as never);
+  const [scrollTarget, setScrollTarget] = useState<{
+    chapterIndex: number;
+    seq: number;
+    focus: number | null;
+    nodeId: string | null;
+  } | null>(null);
+  const selectedNodeChapterIndex = useMemo(() => {
+    if (!selectedNodeId || !sceneGraph) return null;
+    const ch = sceneGraph.nodes.find((n) => n.id === selectedNodeId)?.presentationOrder?.chapter;
+    return typeof ch === 'number' && Number.isFinite(ch) && ch >= 0 && ch < PENDING_CHAPTER_SENTINEL
+      ? ch
+      : null;
+  }, [selectedNodeId, sceneGraph]);
+  // Invalidate an earlier scrollTarget synchronously whenever focus/selection changes so a prior
+  // jump (<18) can never shadow a subsequent focusChapterFrom or selectedNodeId (>=18).
+  const activeScroll =
+    scrollTarget &&
+    scrollTarget.focus === focusChapterFrom &&
+    scrollTarget.nodeId === selectedNodeId
+      ? scrollTarget
+      : null;
+  const targetChapterIndex =
+    activeScroll?.chapterIndex ?? focusChapterFrom ?? selectedNodeChapterIndex;
 
   const guardEditable = useCallback(() => {
     if (!isSandboxShowcase) return true;
@@ -83,12 +110,14 @@ export function useStructurePageHandlers(input: UseStructurePageHandlersInput) {
 
   const scrollToChapter = useCallback(
     (chapterIndex: number) => {
-      requestAnimationFrame(() => {
-        const target = scrollRef.current?.querySelector(`[data-stream-chapter="${chapterIndex}"]`);
-        target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-      });
+      setScrollTarget((prev) => ({
+        chapterIndex,
+        seq: (prev?.seq ?? 0) + 1,
+        focus: focusChapterFrom,
+        nodeId: selectedNodeId,
+      }));
     },
-    [scrollRef],
+    [focusChapterFrom, selectedNodeId],
   );
 
   const handleJumpToStreamChapter = useCallback(
@@ -272,6 +301,8 @@ export function useStructurePageHandlers(input: UseStructurePageHandlersInput) {
     isSandboxShowcase,
     guardEditable,
     scrollToChapter,
+    targetChapterIndex,
+    targetScrollSeq: activeScroll?.seq ?? 0,
     handleJumpToStreamChapter,
     handleJumpToSettingCard,
     handleCreateLine,

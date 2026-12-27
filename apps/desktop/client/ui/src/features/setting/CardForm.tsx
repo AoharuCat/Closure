@@ -1,35 +1,12 @@
 /**
- * 设定卡全字段表单（task 08-30-asset-cards-visualization A2 波，design §3/§5；CR patch 波
- * 修订：tier 未标判定含 null、卡名空值回显、relationships 只读占位）。
+ * 设定卡全字段表单：受控组件（props 进 `card`，props 出 `onSave` 整张新卡，零 store 直连）。
+ * 例外订阅 `resolvedLocale`（i18n 标签出口）。建议宿主以 `key={card.id}` 挂载以重置草稿/折叠态。
  *
- * 受控组件（InsightCard 纯受控壳哲学）：props 进（card）、props 出（onSave 整张新卡）——
- * 卡数据零 store 直连，B 波（页面集成）负责「构造新数组替换目标卡 → updateField('asset_cards')」。
- * 例外订阅：resolvedLocale（i18n，WorkingStyleSection 自含订阅先例）——标签经 fieldSpec
- * 标签出口传 t 渲染（AC7 中文人话）。
- * 选中卡切换时建议宿主以 `key={card.id}` 挂载（清空草稿/折叠态血缘）。
+ * 结构：卡头（名称 blur 保存[空值回显] / 类型 · 只读 id · 状态 · 层级三态 + 菜单复制 id/删除）→
+ * 创作摘要上提首显 → `FIELD_SPEC` 组序分区（组内目录跳到展开+滚动）→ `secrets` →
+ * 只读关系摘要（显示卡名、可点跳 `onOpenCard`）→ object 数组占位 → `details` kv 自由表。
  *
- * 结构：卡头（name blur 存[空值回显存量，CR P17] / id 只读 / type / status select /
- * tier 三态——未标判定 `tier !== core/micro` 含 yaml null，CR P13）→ 创作摘要先显示
- * [F7 §7.10：base 组 summary 上提为表单第一个编辑器，分区渲染时过滤同字段——恰好一次，
- * review/slice-A.md D-10] → FIELD_SPEC 组序分区（主显展开、次显折叠 useState 局部）→
- * secrets 全宽长文本 → relationships 只读摘要（CR P7，KR-010 后置）→ object 数组占位
- * （SKIP_OBJECT_ARRAYS）→ details kv 自由表。
- *
- * F7（2026-09-28 Fluent 2 迁移）：status 换共享 Fluent Select（原生 select root，
- * combobox 语义不变）；字段控件族的 Fluent 化在 formControls（slot className 契约见其头注 [D-1]）。
- *
- * W11b（design §16.4–§16.5 设定细修，PRD R13.9）：
- * - 卡头两行：大字号名称输入 + 行尾「⋯」（复制 id / 删除这张卡——删除仍经 onDeleteRequest
- *   交宿主确认框，只读时不出现）；元信息一行「类型 · id（弱化、可整段选中）· 状态 · 层级
- *   分段」。层级「默认」只在这里表达（列表行不再逐行挂角标）。
- * - 组内目录「跳到：摘要 / 性格 / …」：点击 = 展开该组（若收起）+ 滚到组首（卡头钉在滚动
- *   面顶部，滚动留出卡头高度）。可访问名「跳到「X」」——与组标题按钮「X」不重名。
- * - 组标题 = chevron 图标 + 组名（所有组同一折叠语义，不再用 CSS ▸/▾ 字符）；字段网格按
- *   容器宽固定 1 / 2 列（不随 auto-fill 漂移）。
- * - 关系目标显示卡名（宿主 resolveCardName；查不到回落 id 且不可点），点击 = 宿主 onOpenCard
- *   选中那张卡；id 进 title 提示。
- *
- * 入口契约：card.type 须为 8 类（未知 type 走 JSON 只读视图）。卡上未知字段天然保留。
+ * 入口契约：`card.type` 须为 8 类（未知 type 走 JSON 只读视图）；未知字段天然保留。
  */
 
 import { Suspense, lazy, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -2529,6 +2506,7 @@ export const CardForm = memo(function CardForm({
                         >
                           <CardTemporalEvidenceSection
                             card={card}
+                            enabled={ledgerOpen}
                             establishedSubjectId={establishedSubjectId}
                             focusNodeIds={
                               effectiveRelationshipView.nodeMappingStatus === 'mapped'

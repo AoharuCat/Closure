@@ -18,9 +18,11 @@ import {
 
 export function GraphProjectScope({
   renderWorkspace,
+  isPageActive = true,
   ...props
 }: CharacterGraphPanelProps &
   DraftProps & {
+    isPageActive?: boolean;
     renderWorkspace: (layoutProps: LayoutProps) => React.ReactNode;
   }) {
   const { context, layout, commands, onRefreshLayout } = props;
@@ -80,6 +82,7 @@ export function GraphProjectScope({
     layoutUnresolved: scopeLayoutUnresolved,
     demoReadOnly: Boolean(props.demoReadOnly),
     suspended: Boolean(props.suspended),
+    isPageActive,
     newOperationId: props.newOperationId,
   };
   const latestScopeRef = useRef(latestScope);
@@ -118,6 +121,7 @@ export function GraphProjectScope({
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!latestScopeRef.current.isPageActive) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
         void flushScopeLayout();
       }

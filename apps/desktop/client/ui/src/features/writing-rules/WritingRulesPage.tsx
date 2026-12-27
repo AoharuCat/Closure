@@ -79,6 +79,7 @@ export function WritingRulesPage() {
   );
   const [activeTab, setActiveTab] = useWritingRulesTabState();
   const [styleDrawerOpen, setStyleDrawerOpen] = useState(false);
+  const [secondaryReady, setSecondaryReady] = useState(false);
   const [dryRunOpen, setDryRunOpen] = useState(false);
   const [dryRunMounted, setDryRunMounted] = useState(false);
   const [styleDrawerMounted, setStyleDrawerMounted] = useState(false);
@@ -152,6 +153,16 @@ export function WritingRulesPage() {
     return next;
   };
 
+  const clearDebounce = () => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = null;
+  };
+  const ensureWritable = () => {
+    if (!isSandboxShowcase) return true;
+    notifySandboxReadonly(resolvedLocale);
+    return false;
+  };
+
   const refreshPersonalPresets = async (
     targetPath?: string,
     expectedEpoch = visitEpochRef.current,
@@ -184,10 +195,7 @@ export function WritingRulesPage() {
     const visitEpoch = options?.visitEpoch ?? visitEpochRef.current;
     let pendingSnapshot = options?.snapshotConfig;
     const isExplicitSnapshot = pendingSnapshot !== undefined;
-    if (!isExplicitSnapshot && debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
+    if (!isExplicitSnapshot) clearDebounce();
     if (options?.isSandbox ?? isSandboxRef.current) {
       if (isActiveVisit(targetPath, visitEpoch)) {
         savedSeqRef.current = dirtySeqRef.current;
@@ -308,10 +316,7 @@ export function WritingRulesPage() {
       labelKey: 'writingRulesStudio.navTitle',
       prepare: async () => {
         if (isSandboxRef.current) {
-          if (debounceTimerRef.current) {
-            clearTimeout(debounceTimerRef.current);
-            debounceTimerRef.current = null;
-          }
+          clearDebounce();
           savedSeqRef.current = dirtySeqRef.current;
           startedSeqRef.current = dirtySeqRef.current;
           saveErrorRef.current = false;
@@ -330,10 +335,7 @@ export function WritingRulesPage() {
         }
       },
       discard: () => {
-        if (debounceTimerRef.current) {
-          clearTimeout(debounceTimerRef.current);
-          debounceTimerRef.current = null;
-        }
+        clearDebounce();
         savedSeqRef.current = dirtySeqRef.current;
         startedSeqRef.current = dirtySeqRef.current;
         saveErrorRef.current = false;
@@ -372,13 +374,33 @@ export function WritingRulesPage() {
     setStyleDrawerOpen(false);
     setDryRunOpen(false);
     setSavingCrossBookPack(false);
+    setSecondaryReady(false);
     setSaving(getInFlightCount(mountedProjectPath) > 0);
-    void refreshPersonalPresets(mountedProjectPath, visitEpoch);
-    if (!mountedProjectPath)
+    let secondaryTimer: ReturnType<typeof setTimeout> | null = null;
+    const cancelSecondary = () => {
+      if (secondaryTimer !== null) clearTimeout(secondaryTimer);
+      secondaryTimer = null;
+    };
+    const scheduleSecondary = () => {
+      if (cancelled || secondaryTimer !== null) return;
+      secondaryTimer = setTimeout(() => {
+        secondaryTimer = null;
+        if (cancelled || !isActiveVisit(mountedProjectPath, visitEpoch)) return;
+        setSecondaryReady(true);
+        void refreshPersonalPresets(mountedProjectPath, visitEpoch);
+        if (mountedProjectPath)
+          void checkStyleMdStatus(mountedProjectPath).then((st) => {
+            if (!cancelled && isActiveVisit(mountedProjectPath, visitEpoch)) setStyleMdStatus(st);
+          });
+      }, 60);
+    };
+    if (!mountedProjectPath) {
+      scheduleSecondary();
       return () => {
         cancelled = true;
+        cancelSecondary();
       };
-
+    }
     const initialConfig =
       getCachedWritingRules(mountedProjectPath) ??
       useAppStore.getState().projectWritingRulesByPath?.[
@@ -388,23 +410,21 @@ export function WritingRulesPage() {
     persistedProfileRef.current = initialConfig.bookDistributionProfile;
     setConfig(initialConfig);
     latestConfigRef.current = initialConfig;
-
-    void loadProjectWritingRules(mountedProjectPath).then((loaded) => {
-      if (
-        !cancelled &&
-        isActiveVisit(mountedProjectPath, visitEpoch) &&
-        !userMutatedRef.current &&
-        getInFlightCount(mountedProjectPath) === 0 &&
-        !debounceTimerRef.current
-      ) {
-        persistedProfileRef.current = loaded.bookDistributionProfile;
-        setConfig(loaded);
-        latestConfigRef.current = loaded;
-      }
-    });
-    void checkStyleMdStatus(mountedProjectPath).then((st) => {
-      if (!cancelled && isActiveVisit(mountedProjectPath, visitEpoch)) setStyleMdStatus(st);
-    });
+    void loadProjectWritingRules(mountedProjectPath)
+      .then((loaded) => {
+        if (
+          !cancelled &&
+          isActiveVisit(mountedProjectPath, visitEpoch) &&
+          !userMutatedRef.current &&
+          getInFlightCount(mountedProjectPath) === 0 &&
+          !debounceTimerRef.current
+        ) {
+          persistedProfileRef.current = loaded.bookDistributionProfile;
+          setConfig(loaded);
+          latestConfigRef.current = loaded;
+        }
+      })
+      .finally(scheduleSecondary);
 
     const unsubscribeCache = subscribeWritingRulesCache(() => {
       if (
@@ -423,12 +443,10 @@ export function WritingRulesPage() {
 
     return () => {
       cancelled = true;
+      cancelSecondary();
       unsubscribeCache();
       const hadDebounce = debounceTimerRef.current !== null;
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      clearDebounce();
       if (
         !mountedIsSandbox &&
         (hadDebounce || dirtySeqRef.current > Math.max(savedSeqRef.current, startedSeqRef.current))
@@ -459,10 +477,7 @@ export function WritingRulesPage() {
   }, [normProjectKey, project?.path, storeProjectRules]);
 
   const handleConfigChange = (next: WritingRulesConfig) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     userMutatedRef.current = true;
     setConfig(next);
     latestConfigRef.current = next;
@@ -483,20 +498,14 @@ export function WritingRulesPage() {
   };
 
   const handleDistributionProfileSelect = (targetProfile: BookDistributionProfile) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     const currentCfg = latestConfigRef.current;
     if (targetProfile === currentCfg.bookDistributionProfile) return;
     const crossesBoundary =
       contentModeFromProfile(currentCfg.bookDistributionProfile) !==
       contentModeFromProfile(targetProfile);
     if (crossesBoundary) {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      clearDebounce();
       setPendingModeSwitch({
         fromProfile: currentCfg.bookDistributionProfile,
         toProfile: targetProfile,
@@ -558,11 +567,6 @@ export function WritingRulesPage() {
     }
   };
 
-  const ensureWritable = () => {
-    if (!isSandboxShowcase) return true;
-    notifySandboxReadonly(resolvedLocale);
-    return false;
-  };
   const handleSaveNow = async () => {
     if (!ensureWritable() || !project?.path || saving) return;
     userMutatedRef.current = true;
@@ -615,10 +619,7 @@ export function WritingRulesPage() {
   };
 
   const handleSavePreset = async (name: string): Promise<boolean> => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return false;
-    }
+    if (!ensureWritable()) return false;
     const targetPath = project?.path;
     const visitEpoch = visitEpochRef.current;
     setPresetActionError(null);
@@ -649,10 +650,7 @@ export function WritingRulesPage() {
   };
 
   const handleApplyPreset = (preset: WritingPreset) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     const base = latestConfigRef.current;
     const result = applyPersonalWritingPresetToConfig(
       base,
@@ -668,10 +666,7 @@ export function WritingRulesPage() {
   };
 
   const handleDeletePreset = async (presetId: string) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     const targetPath = project?.path;
     const visitEpoch = visitEpochRef.current;
     setPresetActionError(null);
@@ -688,10 +683,7 @@ export function WritingRulesPage() {
   };
 
   const handleSaveCrossBookPack = async () => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     if (!project || savingCrossBookPack) return;
     const targetPath = project.path;
     const visitEpoch = visitEpochRef.current;
@@ -732,10 +724,7 @@ export function WritingRulesPage() {
   };
 
   const handleSaveWordbankPack = async () => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     if (!project) return;
     const targetPath = project.path;
     const visitEpoch = visitEpochRef.current;
@@ -827,12 +816,14 @@ export function WritingRulesPage() {
               </Button>
             )}
 
-            <WritingRulesTavernBadge
-              projectPath={project.path}
-              isSandboxShowcase={isSandboxShowcase}
-              r18Unlocked={r18Unlocked}
-              t={t}
-            />
+            {secondaryReady && (
+              <WritingRulesTavernBadge
+                projectPath={project.path}
+                isSandboxShowcase={isSandboxShowcase}
+                r18Unlocked={r18Unlocked}
+                t={t}
+              />
+            )}
 
             {styleMdStatus.exists && styleMdStatus.fullPath && (
               <Tooltip label={t('writingRulesStudio.page.styleMd.detected')}>

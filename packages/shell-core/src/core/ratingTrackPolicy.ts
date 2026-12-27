@@ -13,9 +13,16 @@ import {
 import { isRestrictedAdultRelativePath } from './restrictedBlockSanitizer';
 import { isShowcaseSandboxTarget } from './showcaseSandboxPolicy';
 import {
+  captureDirStatSnapshot,
+  getCachedProjectChapterTrackMap,
+  invalidateChapterTrackCache,
+  type TrackedTargetSnapshot,
+} from './chapterTrackCache';
+import {
   ADULT_TRACK_MARKERS,
   asPlainRecord,
   chapterContentFileStem,
+  chapterRelFileForRecord,
   extractDistributionFromOverride,
   hasExplicitAdultRecordSignal,
   pickTrimmedStr,
@@ -25,7 +32,7 @@ import {
   readWritingRulesBookProfile,
 } from './ratingTrackReaders';
 
-export { readWritingRulesBookProfile };
+export { invalidateChapterTrackCache, readWritingRulesBookProfile };
 
 function computeChapterTrackMetadata(
   projectDir: string,
@@ -33,6 +40,7 @@ function computeChapterTrackMetadata(
   ch: Record<string, unknown>,
   overrides: Record<string, unknown>,
   explicitRelFile?: string,
+  onSnapshot?: (snapshot: TrackedTargetSnapshot | null) => void,
 ): ChapterTrackMetadata {
   const override = extractDistributionFromOverride(asPlainRecord(overrides[chId]));
   const firstSec = asPlainRecord((Array.isArray(ch.sections) ? ch.sections : [])[0]);
@@ -40,7 +48,7 @@ function computeChapterTrackMetadata(
     explicitRelFile ??
     pickTrimmedStr(firstSec?.content_file, firstSec?.contentFile) ??
     `chapters/${chId}.md`;
-  const { fm, rawAdult } = readFrontmatterInfo(projectDir, relFile);
+  const { fm, rawAdult } = readFrontmatterInfo(projectDir, relFile, onSnapshot);
   const distributionMode =
     override.distributionMode ??
     pickTrimmedStr(
@@ -110,61 +118,159 @@ export function readProjectChapterTrackMetadata(
     : undefined;
 }
 
-export function buildProjectChapterTrackMap(projectDir: string): Map<string, ChapterTrackMetadata> {
-  const result = new Map<string, ChapterTrackMetadata>();
-  if (!projectDir || !projectDir.trim()) return result;
-  const overrides = readChapterOverridesRecord(projectDir);
-  const doc = readProjectYamlRecord(projectDir);
+function resolveSingleChapterTrackMetadata(
+  resolvedDir: string,
+  doc: Record<string, unknown> | undefined,
+  candidateIds: readonly string[],
+): ChapterTrackMetadata | undefined {
+  const uniqueIds: string[] = [];
+  for (const rawId of candidateIds) {
+    const trimmed = rawId.trim();
+    if (trimmed && !uniqueIds.includes(trimmed)) uniqueIds.push(trimmed);
+  }
+  if (uniqueIds.length === 0) return undefined;
+
+  const overrides = readChapterOverridesRecord(resolvedDir);
   const rawChapters = Array.isArray(asPlainRecord(doc?.novel)?.chapters)
     ? (asPlainRecord(doc?.novel)!.chapters as unknown[])
     : [];
-  for (const rawCh of rawChapters) {
-    const ch = asPlainRecord(rawCh);
-    if (!ch || typeof ch.id !== 'string' || !ch.id.trim()) continue;
-    const chId = ch.id.trim();
-    const meta = computeChapterTrackMetadata(projectDir, chId, ch, overrides);
-    result.set(chId, meta);
-    const stem = chapterContentFileStem(ch);
-    if (stem && stem !== chId && !result.has(stem)) result.set(stem, meta);
-  }
-  for (const [key, rec] of Object.entries(overrides)) {
-    if (result.has(key)) continue;
-    const override = extractDistributionFromOverride(rec);
-    if (override.distributionMode || override.canonMemoryPolicy)
-      result.set(key, computeChapterTrackMetadata(projectDir, key, {}, overrides));
-  }
-  const chaptersDir = path.resolve(projectDir, 'chapters');
-  const walkChapters = (dir: string, prefix: string, depth: number): void => {
-    // sync-fs-allow: moved-security-guard
-    if (depth > 4 || !existsSync(dir)) return;
-    try {
-      // sync-fs-allow: moved-security-guard
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
-        const relSub = prefix ? `${prefix}/${entry.name}` : entry.name;
-        if (entry.isDirectory()) {
-          walkChapters(path.join(dir, entry.name), relSub, depth + 1);
-          continue;
-        }
-        if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
-        const relStem = relSub.slice(0, -3);
-        const baseStem = entry.name.slice(0, -3);
-        const meta = computeChapterTrackMetadata(
-          projectDir,
-          relStem,
-          {},
-          overrides,
-          `chapters/${relSub}`,
-        );
-        if (relStem && !result.has(relStem)) result.set(relStem, meta);
-        if (baseStem && baseStem !== relStem && !result.has(baseStem)) result.set(baseStem, meta);
+
+  // Match `buildProjectChapterTrackMap` precedence: exact `ch.id` > first content file stem > overrides > direct disk file.
+  let stemMatch: { chId: string; ch: Record<string, unknown> } | undefined;
+  for (const id of uniqueIds) {
+    const normalized = id.replace(/\.md$/i, '');
+    for (const rawCh of rawChapters) {
+      const ch = asPlainRecord(rawCh);
+      if (!ch || typeof ch.id !== 'string' || !ch.id.trim()) continue;
+      const chId = ch.id.trim();
+      if (chId === id || chId === normalized) {
+        return computeChapterTrackMetadata(resolvedDir, chId, ch, overrides);
       }
-    } catch {
-      /* ignore unreadable chapters dir */
+      if (!stemMatch) {
+        const stem = chapterContentFileStem(ch);
+        if (stem && (stem === id || stem === normalized)) {
+          stemMatch = { chId, ch };
+        }
+      }
     }
-  };
-  walkChapters(chaptersDir, '', 0);
-  return result;
+    if (stemMatch) {
+      return computeChapterTrackMetadata(resolvedDir, stemMatch.chId, stemMatch.ch, overrides);
+    }
+
+    const overrideKey = overrides[id] ? id : overrides[normalized] ? normalized : undefined;
+    const override = extractDistributionFromOverride(
+      overrideKey ? overrides[overrideKey] : undefined,
+    );
+    if (override.distributionMode || override.canonMemoryPolicy) {
+      return computeChapterTrackMetadata(
+        resolvedDir,
+        overrideKey!,
+        {},
+        overrides,
+        `chapters/${normalized}.md`,
+      );
+    }
+
+    const diskId = normalized;
+    const safeDiskId =
+      diskId.length > 0 &&
+      !/[\\]|\.\.|\0/.test(diskId) &&
+      !diskId.startsWith('/') &&
+      !diskId.startsWith('.');
+    if (safeDiskId) {
+      const relFile = `chapters/${diskId}.md`;
+      const absFile = path.resolve(resolvedDir, relFile);
+      // sync-fs-allow: moved-security-guard
+      if (existsSync(absFile)) {
+        return computeChapterTrackMetadata(resolvedDir, diskId, {}, overrides, relFile);
+      }
+    }
+  }
+  return undefined;
+}
+
+export function buildProjectChapterTrackMap(projectDir: string): Map<string, ChapterTrackMetadata> {
+  if (!projectDir || !projectDir.trim()) return new Map<string, ChapterTrackMetadata>();
+  const resolvedDir = path.resolve(projectDir);
+  return getCachedProjectChapterTrackMap(resolvedDir, () => {
+    const result = new Map<string, ChapterTrackMetadata>();
+    const snapshots: TrackedTargetSnapshot[] = [];
+    let cacheable = true;
+    const recordSnap = (snap: TrackedTargetSnapshot | null): void => {
+      if (snap === null) cacheable = false;
+      else snapshots.push(snap);
+    };
+    const overrides = readChapterOverridesRecord(resolvedDir);
+    const doc = readProjectYamlRecord(resolvedDir);
+    const rawChapters = Array.isArray(asPlainRecord(doc?.novel)?.chapters)
+      ? (asPlainRecord(doc?.novel)!.chapters as unknown[])
+      : [];
+    for (const rawCh of rawChapters) {
+      const ch = asPlainRecord(rawCh);
+      if (!ch || typeof ch.id !== 'string' || !ch.id.trim()) continue;
+      const chId = ch.id.trim();
+      const relFile = chapterRelFileForRecord(chId, ch);
+      const meta = computeChapterTrackMetadata(
+        resolvedDir,
+        chId,
+        ch,
+        overrides,
+        relFile,
+        recordSnap,
+      );
+      result.set(chId, meta);
+      const stem = chapterContentFileStem(ch);
+      if (stem && stem !== chId && !result.has(stem)) result.set(stem, meta);
+    }
+    for (const [key, rec] of Object.entries(overrides)) {
+      if (result.has(key)) continue;
+      const override = extractDistributionFromOverride(rec);
+      if (override.distributionMode || override.canonMemoryPolicy) {
+        const relFile = `chapters/${key}.md`;
+        result.set(
+          key,
+          computeChapterTrackMetadata(resolvedDir, key, {}, overrides, relFile, recordSnap),
+        );
+      }
+    }
+    const chaptersDir = path.resolve(resolvedDir, 'chapters');
+    const walkChapters = (dir: string, prefix: string, depth: number): void => {
+      // sync-fs-allow: moved-security-guard
+      if (depth > 4 || !existsSync(dir)) return;
+      recordSnap(captureDirStatSnapshot(dir));
+      try {
+        // sync-fs-allow: moved-security-guard
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+          const relSub = prefix ? `${prefix}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) {
+            walkChapters(path.join(dir, entry.name), relSub, depth + 1);
+            continue;
+          }
+          if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+          const relStem = relSub.slice(0, -3);
+          const baseStem = entry.name.slice(0, -3);
+          const needsRel = Boolean(relStem && !result.has(relStem));
+          const needsBase = Boolean(baseStem && baseStem !== relStem && !result.has(baseStem));
+          if (!needsRel && !needsBase) continue;
+          const meta = computeChapterTrackMetadata(
+            resolvedDir,
+            relStem,
+            {},
+            overrides,
+            `chapters/${relSub}`,
+            recordSnap,
+          );
+          if (needsRel) result.set(relStem, meta);
+          if (needsBase) result.set(baseStem, meta);
+        }
+      } catch {
+        cacheable = false;
+      }
+    };
+    walkChapters(chaptersDir, '', 0);
+    return { map: result, preReadSnapshots: cacheable ? snapshots : null };
+  });
 }
 
 export interface ResolveMainProjectRatingTrackOptions {
@@ -302,7 +408,6 @@ export function resolveProjectEffectiveRatingTrack(
     if (ep) targetEpisodeId = ep;
   }
 
-  const chapterMap = buildProjectChapterTrackMap(resolvedDir);
   if (!targetChapterId && targetEpisodeId && doc) {
     const novel = asPlainRecord(doc.novel);
     const rawChapters = Array.isArray(novel?.chapters) ? novel.chapters : [];
@@ -333,11 +438,22 @@ export function resolveProjectEffectiveRatingTrack(
     }
   }
 
-  const normalizedTargetChapterId = targetChapterId?.trim().replace(/\.md$/i, '');
-  const chapterMeta =
-    (targetChapterId ? chapterMap.get(targetChapterId) : undefined) ??
-    (normalizedTargetChapterId ? chapterMap.get(normalizedTargetChapterId) : undefined) ??
-    (targetEpisodeId ? chapterMap.get(targetEpisodeId) : undefined);
+  let chapterMeta: ChapterTrackMetadata | undefined;
+  if (targetChapterId || targetEpisodeId) {
+    const normalizedTargetChapterId = targetChapterId?.trim().replace(/\.md$/i, '');
+    const candidateIds = [targetChapterId, normalizedTargetChapterId, targetEpisodeId].filter(
+      (id): id is string => Boolean(id),
+    );
+    chapterMeta = resolveSingleChapterTrackMetadata(resolvedDir, doc, candidateIds);
+    if (!chapterMeta) {
+      // Fallback to cached directory scan only for nested subdirectory baseStem lookups.
+      const chapterMap = buildProjectChapterTrackMap(resolvedDir);
+      chapterMeta =
+        (targetChapterId ? chapterMap.get(targetChapterId) : undefined) ??
+        (normalizedTargetChapterId ? chapterMap.get(normalizedTargetChapterId) : undefined) ??
+        (targetEpisodeId ? chapterMap.get(targetEpisodeId) : undefined);
+    }
+  }
 
   let legacyBookAllowAdult = false;
   if (!bookDistributionProfile) {

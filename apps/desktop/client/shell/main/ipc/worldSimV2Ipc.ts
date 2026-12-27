@@ -84,6 +84,7 @@ import {
 } from '@closure/shared-contracts';
 import { readAtlasDocument, type AtlasWorkspace } from '@closure/shared-contracts/atlas';
 import { getDb } from '@closure/storage-engine/db';
+import { loadDashboardRecentPatches } from './worldSimV2DashboardOverlay';
 import { loadReadonlyTemporalFactsForWorldSim } from '../db/projectLedgerTemporalLag';
 import {
   getProject,
@@ -1457,25 +1458,24 @@ function computePromotionRecommendations(
 }
 
 // ── 驾驶舱状态装配 ──
-
 export function buildWorldSimDashboardState(
   projectId: string,
   projectPath: string,
-  options?: { targetChapterId?: string; targetEpisodeId?: string },
+  options?: { targetChapterId?: string; targetEpisodeId?: string; syncAmendments?: boolean },
 ): WorldSimDashboardState {
-  syncUndercurrentSupersessionWithAmendments(projectId);
+  if (options?.syncAmendments) syncUndercurrentSupersessionWithAmendments(projectId);
   const doc = loadProjectDocStrict(projectPath, true);
   const allowAdult = resolveWorldSimAllowAdult(projectPath, options);
   const adultScope = allowAdult
     ? undefined
     : collectWorldSimAdultTrackScope(projectId, projectPath, doc);
-  const { doc: effectiveDoc } = sanitizeDocAndClocksForTrack(
+  const effectiveDoc = sanitizeDocAndClocksForTrack(
     doc,
     [],
     allowAdult,
     projectPath,
     adultScope,
-  );
+  ).doc;
   const autonomy = resolveProjectAutonomySnapshot(projectId, doc);
   const latestTick = getLatestCommittedSimTick(projectId) ?? undefined;
   return normalizeWorldSimDashboardStateForTrack(
@@ -1497,10 +1497,7 @@ export function buildWorldSimDashboardState(
           'manifested_in_prose',
         ],
       }),
-      recentPatches: listWorldSimPatches(projectId, {
-        status: ['active', 'manifested_in_prose', 'superseded_by_amendment'],
-        limit: 100,
-      }),
+      recentPatches: loadDashboardRecentPatches(projectId, Boolean(options?.syncAmendments)),
       atlasOverlays: listWorldSimAtlasOverlays(projectId, { status: 'active' }),
       recentAuditLogs: listWorldSimAuditLogs(projectId, { limit: 100 }),
       promotionRecommendations: computePromotionRecommendations(projectId, effectiveDoc),
@@ -3396,6 +3393,7 @@ export function registerWorldSimV2Ipc(options?: RegisterWorldSimV2IpcOptions): (
         };
       const dashboard = buildWorldSimDashboardState(projectId, parsed.projectPath, {
         ...(parsed.asOfEpisodeId ? { targetEpisodeId: parsed.asOfEpisodeId } : {}),
+        syncAmendments: true,
       });
       if (result.tick) {
         sendWorldSimV2Changed({
@@ -3557,7 +3555,9 @@ export function registerWorldSimV2Ipc(options?: RegisterWorldSimV2IpcOptions): (
       }
       const res = rollbackSimTick(projectId, parsed.simTickId);
       if (!res.rolledBack) return { ok: false, error: res.error ?? '无可回滚的暗流推演记录' };
-      const dashboard = buildWorldSimDashboardState(projectId, parsed.projectPath);
+      const dashboard = buildWorldSimDashboardState(projectId, parsed.projectPath, {
+        syncAmendments: true,
+      });
       sendWorldSimV2Changed({
         projectId,
         projectPath: parsed.projectPath,

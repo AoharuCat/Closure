@@ -15,7 +15,9 @@ import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { projectDocumentSchema, WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import {
+  CARD_RELATIONS_IPC,
   CHARACTER_GRAPH_IPC,
+  type CardRelationsElectronAPI,
   type CharacterGraphElectronAPI,
 } from '@closure/shared-contracts/contracts/character-graph-bridge';
 
@@ -70,7 +72,10 @@ import {
 } from '@closure/storage-engine/fs/nativeProjectDocumentCache';
 import * as native from '../main/runtime/piDurable/dialogueHostRegistry';
 import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
-import { DEFAULT_SINGLE_INSTANCE_LEASE_MS, OwnerFence } from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
+import {
+  DEFAULT_SINGLE_INSTANCE_LEASE_MS,
+  OwnerFence,
+} from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
 import {
   invalidateReadContextProjectFactsCache,
   readReadContextProjectFacts,
@@ -256,7 +261,14 @@ describe('character-graph hot read IPCs: zero project lock, throttled lease rene
       (await transport.handlers.get(CHARACTER_GRAPH_IPC[name])!(event, input)) as Awaited<
         ReturnType<CharacterGraphElectronAPI[K]>
       >;
-    return { root, projectId, off, call, invoke };
+    const invokeCard = async <K extends keyof CardRelationsElectronAPI>(
+      name: K,
+      input: Parameters<CardRelationsElectronAPI[K]>[0],
+    ) =>
+      (await transport.handlers.get(CARD_RELATIONS_IPC[name])!(event, input)) as Awaited<
+        ReturnType<CardRelationsElectronAPI[K]>
+      >;
+    return { root, projectId, off, call, invoke, invokeCard };
   }
 
   it('completes all 4 hot read IPCs while withProjectLock is externally held, with 0 lease renewals, 0 YAML cache misses, and indexed entries queries', async () => {
@@ -301,17 +313,19 @@ describe('character-graph hot read IPCs: zero project lock, throttled lease rene
         await upgradeAuthorDomainBeforeEdit(f.root, () => undefined);
         const boot = await f.invoke('bootstrapCharacterGraph', { ...f.call(), mode: 'authored' });
         if (boot.status !== 'available') throw new Error(boot.reason);
-        const [chars, layout, recovery] = await Promise.all([
+        const [chars, layout, recovery, cardRelations] = await Promise.all([
           f.invoke('readCharacterGraphCharacters', {
             context: boot.context,
             requestId: f.call().requestId,
           }),
           f.invoke('readCharacterGraphLayout', f.call()),
           f.invoke('readCharacterGraphRecovery', f.call()),
+          f.invokeCard('readCardRelations', f.call()),
         ]);
         expect(chars.unmappedCharacters).toHaveLength(2);
         expect(layout.revision).toBe(0);
         expect(recovery.operations).toEqual([]);
+        expect(cardRelations.status).toBe('ready');
       } finally {
         releaseLock();
         await lockHolder;

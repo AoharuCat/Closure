@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { AtlasWorkspaceSession } from '@closure/shared-contracts/contracts/atlas-workspace';
 import { atlasWorkspaceApi } from '../../shared/api/atlasWorkspace';
 import { atlasToolEventSource } from '../../shared/api/atlasEvents';
@@ -43,7 +43,7 @@ const KNOWN_ORIGIN_PAGES = new Set([
   'world_map',
 ]);
 
-export function AtlasWorkspace() {
+export const AtlasWorkspace = memo(function AtlasWorkspace() {
   const project = useAppStore((state) => state.currentProject);
   const locale = useAppStore((state) => state.resolvedLocale);
   const { t } = useI18n(locale);
@@ -79,7 +79,7 @@ export function AtlasWorkspace() {
       onReturnToOrigin={returnFromAtlas}
     />
   );
-}
+});
 
 function AtlasAuthorWorkspace({
   projectPath,

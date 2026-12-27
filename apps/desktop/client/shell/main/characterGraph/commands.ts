@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
-  requireProjectDocumentLenient,
   relationshipGraphSchema,
   relationshipEdgeSchema,
   relationshipNodeSchema,
@@ -42,12 +41,12 @@ import {
   resolveProjectEffectiveRatingTrack,
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { BYTE_LIMIT } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { readCharacterGraphProjectDoc } from './readonlyLenientDocCache';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
   nativeChapterSourceMutationSchema,
   observeNativeChapterCreativeSource,
-  readNativeChapterProjectDocumentWithSha,
 } from '../runtime/nativeChapterSourceReceipt';
 import {
   currentNativeToolOccurrence,
@@ -59,7 +58,10 @@ import {
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { filterCardsAndGraphForRatingTrack, graphProjectSourceRevision } from './context';
-import { createDefaultGraphLayout, readCharacterGraphIdentityState } from '@closure/creative-domains/characterGraph/readonlyGraphState';
+import {
+  createDefaultGraphLayout,
+  readCharacterGraphIdentityState,
+} from '@closure/creative-domains/characterGraph/readonlyGraphState';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 const id = z.string().min(1).max(256);
@@ -319,7 +321,7 @@ const toolOf = (request: NativeGraphRequest) =>
       : CHARACTER_GRAPH_TOOLS.apply;
 
 /** Registered original document only; no quarantine/bootstrap or renderer path authority. */
-export function readCharacterGraphWriteState(projectId: string) {
+export function readCharacterGraphWriteState(projectId: string, readonly = false) {
   const registered = getProjectById(projectId);
   requireGraph(
     registered?.path && !registered.deletedAt && !registered.identityBackfillPending,
@@ -332,18 +334,13 @@ export function readCharacterGraphWriteState(projectId: string) {
     identity.ok && identity.identity.registryId === projectId,
     'registered-work-unavailable',
   );
-  const raw = readNativeChapterProjectDocumentWithSha(projectPath);
-  const document = requireProjectDocumentLenient(raw.doc, 'readCharacterGraphWriteState');
+  const { raw, document } = readCharacterGraphProjectDoc(projectPath, readonly);
   requireGraph(document.meta.id === identity.identity.workId, 'registered-work-changed');
   const graph = document.relationship_graph ?? relationshipGraphSchema.parse({});
-  requireGraph(
-    new Set(graph.edges.map((edge) => edge.id)).size === graph.edges.length,
-    'ambiguous-edge-id',
-  );
-  requireGraph(
-    new Set(graph.nodes.map((node) => node.id)).size === graph.nodes.length,
-    'ambiguous-node-id',
-  );
+  const uniq = (items: ReadonlyArray<{ id: string }>) =>
+    new Set(items.map((x) => x.id)).size === items.length;
+  requireGraph(uniq(graph.edges), 'ambiguous-edge-id');
+  requireGraph(uniq(graph.nodes), 'ambiguous-node-id');
   return {
     projectId,
     projectPath,
@@ -1129,7 +1126,7 @@ export function createCardRelationsPort(owner: NativeCharacterGraphOwner) {
           'authored-context-unavailable',
         );
         await owner.assertCurrent();
-        const state = readCharacterGraphWriteState(projectId);
+        const state = readCharacterGraphWriteState(projectId, true);
         requireGraph(state.document.narrative_domain?.version === 1, 'domain-upgrade-required');
         requireGraph(
           context.semanticRevision === state.semanticRevision &&
@@ -1250,7 +1247,7 @@ export function createCharacterGraphWritePort(owner: NativeCharacterGraphOwner):
     async inspect(request: GraphMutationRequest): Promise<GraphWriteInspection> {
       await owner.assertCurrent();
       const projectId = projectOf(request),
-        state = readCharacterGraphWriteState(projectId);
+        state = readCharacterGraphWriteState(projectId, true);
       const context = await owner.resolveContext(projectId);
       let reason: string | undefined;
       let authorized = false;

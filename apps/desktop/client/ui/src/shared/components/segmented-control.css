@@ -14,9 +14,19 @@
 :where(.closure-segmented--compact) {
   padding: var(--space-3xs);
   width: fit-content;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   border-radius: var(--borderRadiusLarge);
   background: var(--colorNeutralBackground3);
   border: 1px solid var(--colorNeutralStroke2);
+}
+
+:where(.closure-segmented--pill::-webkit-scrollbar),
+:where(.closure-segmented--compact::-webkit-scrollbar) {
+  display: none;
 }
 
 :where(.closure-segmented--compact) {
@@ -61,6 +71,8 @@
 :where(.closure-segmented--pill .closure-segmented__option),
 :where(.closure-segmented--compact .closure-segmented__option) {
   position: relative;
+  white-space: nowrap;
+  flex-shrink: 0;
   border-radius: var(--borderRadiusMedium);
   min-height: 26px;
   padding: var(--space-3xs) var(--space-md);

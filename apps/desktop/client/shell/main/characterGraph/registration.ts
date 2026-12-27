@@ -164,8 +164,8 @@ export function registerCharacterGraphIpc(options: CharacterGraphRegistrationOpt
   registerCharacterGraphReadIpc({ ...options, captureNativeGraph });
   registerCharacterGraphCommandIpc({
     ...options,
-    captureNativeOwner: async (captured, event) =>
-      (await captureNativeGraph(captured, event, true)).owner,
+    captureNativeOwner: async (captured, event, forWrite = true) =>
+      (await captureNativeGraph(captured, event, forWrite)).owner,
   });
 
   const unregisterDualTrack = defineDomainAction<

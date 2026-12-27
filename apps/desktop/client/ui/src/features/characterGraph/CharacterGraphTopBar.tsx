@@ -26,6 +26,7 @@ export interface CharacterGraphTopBarProps {
   title: string;
   viewMode: GraphStageViewMode;
   onViewModeChange: (mode: GraphStageViewMode) => void;
+  lensControl?: ReactNode;
   contextControls?: ReactNode;
   focusControl?: ReactNode;
   timelineOpen: boolean;
@@ -64,8 +65,12 @@ export function CharacterGraphTopBar(props: CharacterGraphTopBarProps) {
   return (
     <div className="char-graph-chrome">
       <header className="char-graph-topbar" aria-label={props.title}>
-        <div className="char-graph-topbar__left">
+        <div className="char-graph-topbar__primary">
           <h1 className="char-graph-topbar__title">{props.title}</h1>
+          {props.lensControl}
+        </div>
+
+        <div className="char-graph-topbar__filters">
           {props.contextControls}
           {props.focusControl}
           {props.hasTimelineControl && (
@@ -138,17 +143,20 @@ export function CharacterGraphTopBar(props: CharacterGraphTopBarProps) {
           {props.headerExtraEnd}
 
           <Menu positioning="below-end">
-            <MenuTrigger disableButtonEnhancement>
-              <Button
-                size="small"
-                appearance="subtle"
-                icon={<FluentIcon name="download" />}
-                aria-label={t('export')}
-                data-cg-export-menu="true"
-              >
-                {t('export')}
-              </Button>
-            </MenuTrigger>
+            <Tooltip label={t('export')}>
+              <MenuTrigger disableButtonEnhancement>
+                <Button
+                  size="small"
+                  appearance="subtle"
+                  className="char-graph-export-btn"
+                  icon={<FluentIcon name="download" />}
+                  aria-label={t('export')}
+                  data-cg-export-menu="true"
+                >
+                  <span className="char-graph-export-btn__label">{t('export')}</span>
+                </Button>
+              </MenuTrigger>
+            </Tooltip>
             <MenuPopover>
               <MenuList>
                 <MenuItem

@@ -139,7 +139,7 @@ import {
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { getLogger } from '@closure/shell-core/logger';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
 import { inspectLocationCardChangesForAtlas } from './locationLifecycle';
 import {
   assertOrdinaryAtlasPath,
@@ -200,7 +200,7 @@ const VALID_TERRITORY_STATUSES = new Set<TerritoryControlStatus>([
 
 function readProjectDocSafe(projectPath: string): Record<string, unknown> {
   try {
-    return readNativeChapterProjectDocumentWithSha(projectPath).doc;
+    return readNativeChapterProjectDocumentWithShaReadonly(projectPath).doc;
   } catch {
     return {};
   }

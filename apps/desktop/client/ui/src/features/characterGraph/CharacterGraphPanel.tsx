@@ -11,7 +11,7 @@ import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import { PanelEmpty, PanelError, PanelLoading, PanelShell } from '../../shared/components/panel';
 import { createGraphQuerySession, graphContextKey } from './domain/projection';
 import { exportGraphProjection, searchGraph } from './domain/selectors';
-import type { AuthoredEdgePatch, GraphContext } from './domain/types';
+import type { GraphContext } from './domain/types';
 import {
   resolvePolymorphicGraphAvatar,
   type PolymorphicAvatarCardLike,
@@ -70,11 +70,14 @@ export {
   type GraphFocusSelection,
   type GraphSelection,
 };
-
 const GRAPH_LAYOUT_AUTOSAVE_DEBOUNCE_MS = 1200;
 
+type CharacterGraphPanelInputProps = CharacterGraphPanelProps & {
+  lensControl?: import('react').ReactNode;
+  isActive?: boolean;
+};
 /** Retain bounded drafts above project and qualification keys; expose only the active scope. */
-export function CharacterGraphPanel(props: CharacterGraphPanelProps) {
+export function CharacterGraphPanel(props: CharacterGraphPanelInputProps) {
   const key = draftScopeKey(props.context);
   const [scopes, setScopes] = useState<ReadonlyMap<string, ScopeDrafts>>(
     () =>
@@ -166,6 +169,7 @@ export function CharacterGraphPanel(props: CharacterGraphPanelProps) {
   return (
     <GraphProjectScope
       key={props.context.projectId}
+      isPageActive={props.isActive ?? true}
       {...props}
       {...draftProps}
       renderWorkspace={(layoutProps) => (
@@ -180,7 +184,7 @@ export function CharacterGraphPanel(props: CharacterGraphPanelProps) {
   );
 }
 
-function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutProps) {
+function GraphWorkspace(props: CharacterGraphPanelInputProps & DraftProps & LayoutProps) {
   const {
     context,
     producer,
@@ -214,10 +218,7 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
   const prevHasTimelineRef = useRef(Boolean(props.hasTimelineControl));
   useEffect(() => {
     const next = Boolean(props.hasTimelineControl);
-    if (next !== prevHasTimelineRef.current) {
-      prevHasTimelineRef.current = next;
-      setTimelineOpen(next);
-    }
+    if (next !== prevHasTimelineRef.current) setTimelineOpen((prevHasTimelineRef.current = next));
   }, [props.hasTimelineControl]);
   const [transitioning, setTransitioning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -423,11 +424,12 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
   }, [currentCharacters, props.characterChoices, context.projectId, subtitleFor, t]);
   const nodeActionLabels = useMemo(() => {
     const nodes = effectiveResult?.nodes ?? [];
-    if (nodes.length === 0) return new Map<string, string>();
-    return buildCharacterChoiceLabelMap(
-      nodes.map((n) => ({ id: n.id, name: n.label, subtitle: subtitleFor(n.assetCardId) })),
-      t,
-    );
+    return nodes.length
+      ? buildCharacterChoiceLabelMap(
+          nodes.map((n) => ({ id: n.id, name: n.label, subtitle: subtitleFor(n.assetCardId) })),
+          t,
+        )
+      : new Map<string, string>();
   }, [effectiveResult?.nodes, subtitleFor, t]);
 
   const effectiveAvatarMode: GraphContext['mode'] = dualActive
@@ -704,10 +706,7 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
   ]);
 
   const openCard = async (id: string) => {
-    if (dualActive && props.onOpenActorCardDirect) {
-      props.onOpenActorCardDirect(id);
-      return;
-    }
+    if (dualActive && props.onOpenActorCardDirect) return props.onOpenActorCardDirect(id);
     const stamp = generation.current;
     try {
       const status = await navigation.openCharacter(context, id, {
@@ -839,7 +838,7 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
     onChange: selectFocusCard,
   };
   const legacyContextStrip =
-    !dualActive && !props.contextControls ? (
+    !dualActive && !props.contextControls && !props.lensControl ? (
       <CharacterGraphLegacyControls
         mode={context.mode}
         horizonRef={context.horizonRef}
@@ -861,9 +860,10 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
         title={t('title')}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
+        lensControl={props.lensControl}
         contextControls={props.contextControls}
         focusControl={
-          !dualActive && props.contextControls ? (
+          !dualActive && (props.contextControls || props.lensControl) ? (
             <CharacterGraphFocusSelect
               className="char-graph-focus-select"
               ariaLabel={t('focus')}

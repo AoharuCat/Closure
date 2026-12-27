@@ -6,6 +6,7 @@ import type {
 } from '@closure/shared-contracts';
 import { getDesktopNamespace } from '../../shared/api/callDesktop';
 import { getEpistemicSummary } from '../../shared/api/worldState';
+import { registerProjectReset } from '../../shared/store/resetRegistry';
 import type { BadgeProps } from '../../shared/components/fluent';
 
 export type EpistemicTranslateOr = (
@@ -155,6 +156,14 @@ export function findEpistemicEntryForPatch(
     : null;
 }
 
+type CachedEpistemicEntry = {
+  summary: WorldEpistemicSummaryResult;
+  refreshKey: number | string | null;
+  bridgeFn: unknown;
+};
+const epistemicSummaryCache = new Map<string, CachedEpistemicEntry>();
+registerProjectReset(() => epistemicSummaryCache.clear());
+
 export function useWorldEpistemicSummary(params: {
   projectPath: string | null;
   enabled: boolean;
@@ -167,25 +176,64 @@ export function useWorldEpistemicSummary(params: {
   error: string | null;
   retry: () => void;
 } {
-  const { projectPath, enabled, asOfStoryTime = null, characterId = null, refreshKey = 0 } = params;
-  const [summary, setSummary] = useState<WorldEpistemicSummaryResult | null>(null);
+  const {
+    projectPath,
+    enabled,
+    asOfStoryTime = null,
+    characterId = null,
+    refreshKey = null,
+  } = params;
+  const baseKey = `${projectPath ?? ''}|${asOfStoryTime ?? ''}|${characterId ?? ''}`;
+  const getCurrentBridge = () =>
+    typeof window !== 'undefined' ? getDesktopNamespace('world')?.getEpistemicSummary : undefined;
+  const [summary, setSummary] = useState<WorldEpistemicSummaryResult | null>(() => {
+    const bridgeFn = getCurrentBridge();
+    const hit = projectPath && bridgeFn ? epistemicSummaryCache.get(baseKey) : undefined;
+    return hit && hit.bridgeFn === bridgeFn ? hit.summary : null;
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
   const reqSeqRef = useRef(0);
-  const cachedPathRef = useRef<string | null>(null);
+  const cachedKeyRef = useRef<string | null>(null);
+  const lastFetchRef = useRef<{
+    baseKey: string;
+    refreshKey: number | string | null;
+    retryNonce: number;
+    bridgeFn: unknown;
+  } | null>(null);
 
   useEffect(() => {
-    if (cachedPathRef.current !== projectPath) {
-      cachedPathRef.current = projectPath;
-      setSummary(null);
+    const bridgeFn = getCurrentBridge();
+    if (cachedKeyRef.current !== baseKey) {
+      cachedKeyRef.current = baseKey;
+      const hit = projectPath && bridgeFn ? epistemicSummaryCache.get(baseKey) : undefined;
+      setSummary(hit && hit.bridgeFn === bridgeFn ? hit.summary : null);
       setLoading(false);
       setError(null);
+      lastFetchRef.current =
+        hit && hit.bridgeFn === bridgeFn
+          ? { baseKey, refreshKey: hit.refreshKey, retryNonce, bridgeFn }
+          : null;
     }
-    if (!projectPath || !enabled) return;
-    if (typeof window === 'undefined' || !getDesktopNamespace('world')?.getEpistemicSummary) {
-      return;
+    if (!projectPath || !enabled || !bridgeFn) return;
+    const prev = lastFetchRef.current;
+    if (
+      prev &&
+      prev.baseKey === baseKey &&
+      prev.bridgeFn === bridgeFn &&
+      prev.retryNonce === retryNonce
+    ) {
+      // Initial overview resolution transitions refreshKey null -> N: do NOT double-fire.
+      if (prev.refreshKey === null && refreshKey !== null) {
+        lastFetchRef.current = { baseKey, refreshKey, retryNonce, bridgeFn };
+        const cached = epistemicSummaryCache.get(baseKey);
+        if (cached && cached.bridgeFn === bridgeFn) cached.refreshKey = refreshKey;
+        return;
+      }
+      if (prev.refreshKey === refreshKey) return;
     }
+    lastFetchRef.current = { baseKey, refreshKey, retryNonce, bridgeFn };
     const seq = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
@@ -195,7 +243,13 @@ export function useWorldEpistemicSummary(params: {
       ...(characterId ? { characterId } : {}),
     })
       .then((res) => {
-        if (seq === reqSeqRef.current) setSummary(res);
+        if (seq !== reqSeqRef.current) return;
+        epistemicSummaryCache.set(baseKey, {
+          summary: res,
+          refreshKey: lastFetchRef.current?.refreshKey ?? refreshKey,
+          bridgeFn,
+        });
+        setSummary(res);
       })
       .catch((err) => {
         if (seq === reqSeqRef.current) {
@@ -205,7 +259,7 @@ export function useWorldEpistemicSummary(params: {
       .finally(() => {
         if (seq === reqSeqRef.current) setLoading(false);
       });
-  }, [projectPath, enabled, asOfStoryTime, characterId, refreshKey, retryNonce]);
+  }, [baseKey, projectPath, enabled, asOfStoryTime, characterId, refreshKey, retryNonce]);
 
   return { summary, loading, error, retry: () => setRetryNonce((n) => n + 1) };
 }

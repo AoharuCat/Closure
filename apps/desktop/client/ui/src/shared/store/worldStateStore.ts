@@ -41,6 +41,9 @@ export {
 } from './worldStateTypes';
 
 let projectEpoch = 0;
+let loadedProjectPath: string | null = null;
+let loadedProjectId: string | null = null;
+let worldDataStale = true;
 let overviewReqSeq = 0;
 let overviewInFlight: { seq: number; projectId: string } | null = null;
 let sliceReqSeq = 0;
@@ -70,6 +73,50 @@ const cancelBurst = () => {
   burstEvents = null;
 };
 
+const initialWorldDomainState = () => ({
+  worldView: defaultWorldViewState(),
+  worldViewHydratedPath: null,
+  worldOverview: null,
+  worldOverviewProjectId: null,
+  worldOverviewLoading: false,
+  worldOverviewError: null,
+  worldSliceDetail: null,
+  worldSliceDetailT: null,
+  worldSliceDetailProjectId: null,
+  worldSliceDetailLoading: false,
+  worldSliceDetailError: null,
+  worldSubjectDetail: null,
+  worldSubjectDetailSubjectId: null,
+  worldSubjectDetailProjectId: null,
+  worldSubjectDetailLoading: false,
+  worldSubjectDetailError: null,
+  worldActiveTab: 'undercurrent' as const,
+  worldCustomTables: [],
+  worldCustomTablesRadar: null,
+  worldCustomTablesProjectId: null,
+  worldCustomTablesLoading: false,
+  worldCustomTablesError: null,
+  selectedCustomTableId: null,
+  worldCustomTableDetail: null,
+  worldCustomTableDetailTableId: null,
+  worldCustomTableAsOfT: null,
+  worldCustomTableDetailAsOfT: null,
+  worldCustomTableDetailProjectId: null,
+  worldCustomTableDetailLoading: false,
+  worldCustomTableDetailError: null,
+  worldCustomTableMutating: false,
+  worldCustomTableDryRunResult: null,
+  worldSimDashboard: null,
+  worldSimDashboardProjectPath: null,
+  worldSimDashboardLoading: false,
+  worldSimDashboardError: null,
+  worldSimTickRunning: false,
+  worldSimMutating: false,
+  worldSimLastBlockedLogs: [],
+  worldSimHasUnreadUpdates: false,
+  worldDataRevision: 0,
+});
+
 export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
   const refreshCustomTablesIfActive = (force: boolean) => {
     const s = get();
@@ -88,7 +135,7 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
   const refreshUndercurrentIfAvailable = (force: boolean) => {
     if (!hasWorldSimV2Bridge()) return;
     const s = get();
-    if (s.worldActiveTab === 'undercurrent' || force || s.worldSimDashboard === null) {
+    if (s.worldActiveTab === 'undercurrent' || (force && s.worldSimDashboard !== null)) {
       void get().loadWorldSimDashboard(force);
     }
   };
@@ -98,8 +145,22 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
     const events = burstEvents;
     burstEvents = null;
     if (!events || events.length === 0) return;
-    if (useAppStore.getState().activePage !== 'world_sandbox') return;
+    if (useAppStore.getState().activePage !== 'world_sandbox') {
+      worldDataStale = true;
+      set((st) => ({
+        worldCustomTablesProjectId: null,
+        worldCustomTableDetailTableId: null,
+        worldDataRevision: st.worldDataRevision + 1,
+      }));
+      return;
+    }
     const s = get();
+    set((st) => ({
+      ...(st.worldActiveTab !== 'tables'
+        ? { worldCustomTablesProjectId: null, worldCustomTableDetailTableId: null }
+        : {}),
+      worldDataRevision: st.worldDataRevision + 1,
+    }));
     void get().loadWorldOverview(true);
     const { view, viewT, selectedSubjectId } = s.worldView;
     if (view === 'slice' && viewT !== null && events.some((e) => worldEventAffectsSlice(e, viewT)))
@@ -136,46 +197,7 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
   };
 
   return {
-    worldView: defaultWorldViewState(),
-    worldViewHydratedPath: null,
-    worldOverview: null,
-    worldOverviewProjectId: null,
-    worldOverviewLoading: false,
-    worldOverviewError: null,
-    worldSliceDetail: null,
-    worldSliceDetailT: null,
-    worldSliceDetailProjectId: null,
-    worldSliceDetailLoading: false,
-    worldSliceDetailError: null,
-    worldSubjectDetail: null,
-    worldSubjectDetailSubjectId: null,
-    worldSubjectDetailProjectId: null,
-    worldSubjectDetailLoading: false,
-    worldSubjectDetailError: null,
-    worldActiveTab: 'undercurrent',
-    worldCustomTables: [],
-    worldCustomTablesRadar: null,
-    worldCustomTablesProjectId: null,
-    worldCustomTablesLoading: false,
-    worldCustomTablesError: null,
-    selectedCustomTableId: null,
-    worldCustomTableDetail: null,
-    worldCustomTableDetailTableId: null,
-    worldCustomTableAsOfT: null,
-    worldCustomTableDetailAsOfT: null,
-    worldCustomTableDetailProjectId: null,
-    worldCustomTableDetailLoading: false,
-    worldCustomTableDetailError: null,
-    worldCustomTableMutating: false,
-    worldCustomTableDryRunResult: null,
-    worldSimDashboard: null,
-    worldSimDashboardProjectPath: null,
-    worldSimDashboardLoading: false,
-    worldSimDashboardError: null,
-    worldSimTickRunning: false,
-    worldSimMutating: false,
-    worldSimLastBlockedLogs: [],
-    worldSimHasUnreadUpdates: false,
+    ...initialWorldDomainState(),
     worldEventsSubscribed: false,
     worldPanelVisible: false,
 
@@ -216,8 +238,45 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
       }),
     clearCustomWorldTableDryRun: () => set({ worldCustomTableDryRunResult: null }),
 
-    ...customTableGroup.createActions(set, get),
-    ...simGroup.createActions(set, get),
+    ...(() => {
+      const ta = customTableGroup.createActions(set, get);
+      const sa = simGroup.createActions(set, get);
+      const bump = () => set((st) => ({ worldDataRevision: st.worldDataRevision + 1 }));
+      return {
+        ...ta,
+        ...sa,
+        async upsertWorldCustomTable(schema, rows) {
+          const d = await ta.upsertWorldCustomTable(schema, rows);
+          bump();
+          return d;
+        },
+        async mutateWorldCustomTable(input) {
+          const r = await ta.mutateWorldCustomTable(input);
+          if (!input.dryRun && r.committed) bump();
+          return r;
+        },
+        async deleteWorldCustomTable(id) {
+          const d = await ta.deleteWorldCustomTable(id);
+          if (d) bump();
+          return d;
+        },
+        async runManualTick(opts) {
+          const r = await sa.runManualTick(opts);
+          if (r.ok) bump();
+          return r;
+        },
+        async rollbackLastTick(id) {
+          const r = await sa.rollbackLastTick(id);
+          if (r.ok) bump();
+          return r;
+        },
+        async overrideUndercurrentItem(input) {
+          const r = await sa.overrideUndercurrentItem(input);
+          if (r.ok) bump();
+          return r;
+        },
+      };
+    })(),
 
     hydrateWorldViewState: () => {
       const projectPath = useAppStore.getState().currentProject?.path;
@@ -253,6 +312,9 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
       try {
         const overview = await fetchWorldOverview(projectId);
         if (seq !== overviewReqSeq || !isTableScope(capturedEpoch, openEpoch, projectId)) return;
+        loadedProjectPath = app.currentProject?.path ?? null;
+        loadedProjectId = projectId;
+        worldDataStale = false;
         set({
           worldOverview: overview,
           worldOverviewProjectId: projectId,
@@ -362,11 +424,26 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
 
     handleWorldChanged: (event) => {
       const app = useAppStore.getState();
-      if (app.activePage !== 'world_sandbox') return;
       const projectId = app.currentProject?.projectId;
       if (!projectId || event.projectId !== projectId) return;
+      if (app.activePage !== 'world_sandbox') {
+        worldDataStale = true;
+        set((st) => ({
+          worldCustomTablesProjectId: null,
+          worldCustomTableDetailTableId: null,
+          worldDataRevision: st.worldDataRevision + 1,
+        }));
+        return;
+      }
       if (event.kind === 'backfill' || event.kind === 'reset') {
         cancelBurst();
+        worldDataStale = false;
+        set((st) => ({
+          ...(st.worldActiveTab !== 'tables'
+            ? { worldCustomTablesProjectId: null, worldCustomTableDetailTableId: null }
+            : {}),
+          worldDataRevision: st.worldDataRevision + 1,
+        }));
         refreshForCurrentView(true);
         return;
       }
@@ -379,7 +456,17 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
       set({ worldPanelVisible: visible });
       if (!visible) return;
       get().hydrateWorldViewState();
-      refreshForCurrentView(true);
+      const cur = useAppStore.getState().currentProject;
+      const curPath = cur?.path ?? null;
+      const curProjectId = cur?.projectId ?? null;
+      const switched = curPath !== loadedProjectPath || curProjectId !== loadedProjectId;
+      const shouldForce = worldDataStale || switched;
+      if (shouldForce) {
+        worldDataStale = false;
+        loadedProjectPath = curPath;
+        loadedProjectId = curProjectId;
+      }
+      refreshForCurrentView(shouldForce);
     },
   };
 });
@@ -387,6 +474,9 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
 registerDomainStoreReset('world-state', () => {
   cancelBurst();
   projectEpoch += 1;
+  loadedProjectPath = null;
+  loadedProjectId = null;
+  worldDataStale = true;
   overviewReqSeq += 1;
   overviewInFlight = null;
   sliceReqSeq += 1;
@@ -395,46 +485,5 @@ registerDomainStoreReset('world-state', () => {
   subjectInFlight = null;
   customTableGroup.reset();
   simGroup.reset();
-  useWorldStateStore.setState({
-    worldView: defaultWorldViewState(),
-    worldViewHydratedPath: null,
-    worldOverview: null,
-    worldOverviewProjectId: null,
-    worldOverviewLoading: false,
-    worldOverviewError: null,
-    worldSliceDetail: null,
-    worldSliceDetailT: null,
-    worldSliceDetailProjectId: null,
-    worldSliceDetailLoading: false,
-    worldSliceDetailError: null,
-    worldSubjectDetail: null,
-    worldSubjectDetailSubjectId: null,
-    worldSubjectDetailProjectId: null,
-    worldSubjectDetailLoading: false,
-    worldSubjectDetailError: null,
-    worldActiveTab: 'undercurrent',
-    worldCustomTables: [],
-    worldCustomTablesRadar: null,
-    worldCustomTablesProjectId: null,
-    worldCustomTablesLoading: false,
-    worldCustomTablesError: null,
-    selectedCustomTableId: null,
-    worldCustomTableDetail: null,
-    worldCustomTableDetailTableId: null,
-    worldCustomTableAsOfT: null,
-    worldCustomTableDetailAsOfT: null,
-    worldCustomTableDetailProjectId: null,
-    worldCustomTableDetailLoading: false,
-    worldCustomTableDetailError: null,
-    worldCustomTableMutating: false,
-    worldCustomTableDryRunResult: null,
-    worldSimDashboard: null,
-    worldSimDashboardProjectPath: null,
-    worldSimDashboardLoading: false,
-    worldSimDashboardError: null,
-    worldSimTickRunning: false,
-    worldSimMutating: false,
-    worldSimLastBlockedLogs: [],
-    worldSimHasUnreadUpdates: false,
-  });
+  useWorldStateStore.setState(initialWorldDomainState());
 });

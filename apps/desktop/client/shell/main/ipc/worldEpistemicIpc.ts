@@ -20,7 +20,7 @@ import {
   type CognitionSnapshot,
 } from '@closure/shared-contracts/agent-tools';
 import { resolveAuthoritativeProjectId } from '@closure/storage-engine/db/projectDatabase';
-import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
+import { readProjectDocumentRecordReadonlyCached } from '@closure/storage-engine/sync/projectShardedReader';
 import { buildProjectChapterTrackMap } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   loadReadonlyTemporalFactsForWorldSim,
@@ -137,7 +137,7 @@ export function executeGetEpistemicSummary(
     );
   }
 
-  const doc = readProjectDocumentRecordSync(projectPath) as
+  const doc = readProjectDocumentRecordReadonlyCached(projectPath) as
     | (TemporalLagDocLike & {
         asset_cards?: Array<{ id?: string; name?: string; type?: string }>;
       })

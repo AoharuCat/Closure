@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { FullScreenMaximizeRegular, FullScreenMinimizeRegular } from '@fluentui/react-icons';
 import { Button, FluentIcon, type FluentIconName } from '../../shared/components/fluent';
@@ -33,7 +33,7 @@ type Props = {
   onToggleNavigation?: () => void;
 };
 
-export function SideNav({
+export const SideNav = memo(function SideNav({
   labelled = false,
   drawer = false,
   motionPhase = 'idle',
@@ -308,4 +308,4 @@ export function SideNav({
       </div>
     </NavRailShell>
   );
-}
+});

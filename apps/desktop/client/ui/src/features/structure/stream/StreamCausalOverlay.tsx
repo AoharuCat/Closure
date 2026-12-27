@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { SceneEdge } from '@closure/shared-contracts/renderer';
 import { useNodeHoverKey } from '../nodeSharedState';
 
@@ -202,6 +202,7 @@ export function StreamCausalOverlay({
   const suspenseArrowId = `stream-arrow-suspense-${rawMarkerId}`;
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [paths, setPaths] = useState<ComputedEdge[]>([]);
+  const paintedRef = useRef(false);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -281,6 +282,14 @@ export function StreamCausalOverlay({
 
     const schedule = () => {
       cancelAnimationFrame(rafId);
+      if (!paintedRef.current) {
+        // Post-paint double-rAF keeps Frame 1 layout measurement off the critical commit path.
+        rafId = requestAnimationFrame(() => {
+          paintedRef.current = true;
+          rafId = requestAnimationFrame(measure);
+        });
+        return;
+      }
       rafId = requestAnimationFrame(measure);
     };
 

@@ -86,7 +86,7 @@ import { COMPOSER_BEAM_PALETTES, useComposerBeamStyle } from './composer/compose
 import { useToastStore } from '../../shared/store/toastStore';
 import { ShowcaseReplayPanel } from '../tour/ShowcaseReplayPanel';
 import { getTourCopy } from '../tour/tourSteps';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type PanelView = 'chat' | 'history' | 'methodologies' | 'research' | 'deep-creative';
 
@@ -94,12 +94,15 @@ const INBOX_DOC_RE = new RegExp(
   `(${INBOX_UPLOAD_EXTENSIONS.map((ext) => ext.replace('.', '\\.')).join('|')})$`,
   'i',
 );
-const DROP_IMAGE_RE = CHAT_IMAGE_EXT_RE;
 
 /** 识图转述末帧短驻留后自动消隐延迟（ms）。 */
 const IMAGE_RELAY_CLEAR_DELAY_MS = 2000;
 
-export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } = {}) {
+export const AgentPanel = memo(function AgentPanel({
+  panelVisible = true,
+}: {
+  panelVisible?: boolean;
+} = {}) {
   const {
     agentMessages,
     activeSessionRunning,
@@ -212,20 +215,15 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
   } | null>(null);
   const relayClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    const off = subscribeImageRelayProgress((p) => {
-      if (
-        !p ||
-        typeof p.current !== 'number' ||
-        typeof p.total !== 'number' ||
-        !Number.isFinite(p.current) ||
-        !Number.isFinite(p.total) ||
-        p.total <= 0
-      )
-        return;
+    const clearRelayTimer = () => {
       if (relayClearTimerRef.current !== null) {
         clearTimeout(relayClearTimerRef.current);
         relayClearTimerRef.current = null;
       }
+    };
+    const off = subscribeImageRelayProgress((p) => {
+      if (!p || !Number.isFinite(p.current) || !Number.isFinite(p.total) || p.total <= 0) return;
+      clearRelayTimer();
       setImageRelayProgress({ current: p.current, total: p.total });
       if (p.current >= p.total) {
         relayClearTimerRef.current = setTimeout(() => {
@@ -235,10 +233,7 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
       }
     });
     return () => {
-      if (relayClearTimerRef.current !== null) {
-        clearTimeout(relayClearTimerRef.current);
-        relayClearTimerRef.current = null;
-      }
+      clearRelayTimer();
       off?.();
     };
   }, []);
@@ -262,9 +257,9 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
 
   const [beamStyle, setBeamStyle] = useComposerBeamStyle();
 
-  const expandLabel = agentExpanded
-    ? t('workspace.collapseWorkbench')
-    : t('workspace.expandWorkbench');
+  const expandLabel = t(
+    agentExpanded ? 'workspace.collapseWorkbench' : 'workspace.expandWorkbench',
+  );
 
   const agentMode = useAppStore((s) => s.agentMode);
   const bgHydrateProjectPath = currentProject?.path;
@@ -536,7 +531,7 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
     if (agentExpanded && view === 'history') setView('chat');
   }, [agentExpanded, view]);
 
-  const hasDropFiles = (e: React.DragEvent<HTMLDivElement>): boolean =>
+  const hasDropFiles = (e: React.DragEvent<HTMLDivElement>) =>
     (e.dataTransfer?.files?.length ?? 0) > 0;
 
   const handleDropzoneDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -559,8 +554,10 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
     }
     const files = Array.from(e.dataTransfer.files);
     const docs = files.filter((f) => INBOX_DOC_RE.test(f.name));
-    const images = files.filter((f) => DROP_IMAGE_RE.test(f.name));
-    const rejected = files.filter((f) => !INBOX_DOC_RE.test(f.name) && !DROP_IMAGE_RE.test(f.name));
+    const images = files.filter((f) => CHAT_IMAGE_EXT_RE.test(f.name));
+    const rejected = files.filter(
+      (f) => !INBOX_DOC_RE.test(f.name) && !CHAT_IMAGE_EXT_RE.test(f.name),
+    );
     if (rejected.length > 0) {
       showToast(
         t('agent.dropzoneRejected', {
@@ -1181,4 +1178,4 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
       </div>
     </div>
   );
-}
+});
