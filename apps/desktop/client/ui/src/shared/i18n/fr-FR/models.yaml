@@ -85,7 +85,7 @@ modelRoles:
   enhancedTitle: Génération avancée et classification de contenu
   enhancedDescription: Le forçage manuel et les déclencheurs auto S/V sont coupés par défaut ; le déclencheur R18 direct, l'étiquetage post-génération et le repli sur refus sont activés par défaut (actifs dès qu'un modèle utilisable est configuré). Les changements ne s'appliquent qu'aux nouvelles tâches.
   enhancedResetDefault: Tout désactiver par défaut
-  enhancedScopeNote: Les axes d'intensité suivent le barème interne {rubric} de Closure (échelles S0–S4 et V0–V3 distinctes, sans équivalence avec G / PG-13 / R18). Un échec de classement ne contourne jamais les contrôles ; l'évaluateur rend un verdict binaire accompli / incomplet.
+  enhancedScopeNote: L'intensité d'intimité et celle de violence sont indépendantes et suivent le barème propre de Closure ({rubric}), sans équivalence avec les classifications officielles G / PG-13 / R18. Un échec de classement n'ignore jamais les contrôles ni ne réduit le niveau en silence ; la vérification indique uniquement si la consigne initiale est remplie.
   enhancedReadinessMissingHeading: "Éléments à compléter et raccourcis :"
   enhancedReadinessMissingDirect: Aucun modèle texte direct ou étiqueté non censuré configuré
   enhancedReadinessMissingEvaluator: Le mode Vérification stricte exige un modèle Vérificateur dédié
@@ -105,8 +105,8 @@ modelRoles:
   r18ReadinessBannerTitle: Modèle direct / évaluateur avancé non prêt
   r18ReadinessMissingDesc: Le mode natif R18 est actif, mais aucun modèle direct non censuré ni juge Décision n'est prêt ; les modèles standards peuvent refuser les scènes explicites.
   r18ReadinessJumpAction: Configurer la génération avancée
-  r18ScaleComparisonTitle: "Référence d'échelle : plafond public (S0–S2) vs auto-déclenchement avancé (S0–S4)"
-  r18ScaleComparisonDesc: Le plafond public des Règles de style borne les plateformes dans S0–S2, tandis que la Génération avancée utilise l'échelle complète S0–S4 (S3 mature / S4 explicite ; étiquette R18 déclenche directement).
+  r18ScaleComparisonTitle: Différence de registre entre Tous publics et R18
+  r18ScaleComparisonDesc: Le mode Tous publics limite l'intimité aux règles habituelles des plateformes. Le mode R18 autorise l'intimité adulte et les scènes explicites, en basculant automatiquement vers le modèle d'écriture libre configuré dans Paramètres › Rôles des modèles lorsque des scènes adultes surviennent.
   enhancedSearchKeywords: SillyTavern taverne préréglage double voie génération avancée TVD classification contenu non censuré faible censure modèle décision juge classifieur R18 refus secours budget
   modelDecisionSearchKeywords: génération avancée modèle décision non censuré OpenRouter H2O évaluateur classifieur classification TVD
   cmdOpenEnhancedSettings: Ouvrir Génération avancée & Classification
@@ -179,15 +179,15 @@ modelRoles:
   violenceAutoTitle: Déclenchement auto par intensité de violence
   violenceAutoDesc: Active le mode avancé quand la violence observée atteint ce seuil (indépendant de l'axe adulte ; exige un classifieur).
   violenceAutoThresholdLabel: Seuil de violence
-  sexLevelS0: S0 · Aucun
-  sexLevelS1: S1 · Romance légère / baiser
-  sexLevelS2: S2 · Suggestif / implicite
-  sexLevelS3: S3 · Mature / non graphique
-  sexLevelS4: S4 · Adulte explicite
-  violenceLevelV0: V0 · Aucune
-  violenceLevelV1: V1 · Action légère / fantastique
-  violenceLevelV2: V2 · Combat et blessures modérés
-  violenceLevelV3: V3 · Violence graphique ou grave
+  sexLevelS0: Aucun
+  sexLevelS1: Romance légère / baiser
+  sexLevelS2: Suggestif / implicite
+  sexLevelS3: Mature / non graphique
+  sexLevelS4: Adulte explicite
+  violenceLevelV0: Aucune
+  violenceLevelV1: Action légère / fantastique
+  violenceLevelV2: Combat et blessures modérés
+  violenceLevelV3: Violence grave ou sanglante
   enhancedJudgesHeading: Juges Décision indépendants
   enhancedNoDecisionModelsHint: Aucun modèle Décision actif — activez H2O-Lightning-4B local, autorisez OpenRouter ou ajoutez une connexion Décision dédiée dans Paramètres › Modèles.
   judgeRequiredBadge: Requis
@@ -243,7 +243,7 @@ modelRoles:
   decisionHardStage:
     classifier:
       title: Classifieur de contenu (Classifier)
-      desc: Évalue indépendamment S0–S4 / V0–V3 ; un classement manquant ou échoué ne contourne jamais le contrôle.
+      desc: Évalue indépendamment l'intensité d'intimité et de violence ; tout classement manquant ou échoué est bloqué sans jamais passer en silence.
     evaluator:
       title: Vérificateur d'objectif
       desc: Vérifie indépendamment si la sortie remplit les objectifs ; le mode Vérification stricte ne s'arme pas sans lui.

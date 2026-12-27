@@ -85,7 +85,7 @@ modelRoles:
   enhancedTitle: Erweiterte Generierung & Inhaltsbewertung
   enhancedDescription: Manuelle Erzwingung und automatische S/V-Auslöser sind standardmäßig aus, während direkter R18-Auslöser, Nachträgliches Taggen und Sicherheits-Fallback standardmäßig an sind (aktiv sobald passende Direkt- oder Prüfermodelle eingerichtet sind). Gespeicherte Änderungen gelten nur für neue Läufe.
   enhancedResetDefault: Standard (Aus) wiederherstellen
-  enhancedScopeNote: Intensitätsachsen folgen Closures Standard {rubric} (unabhängige Skalen S0–S4 für Erwachseneninhalte und V0–V3 für Gewalt, nicht gleichbedeutend mit G / PG-13 / R18 oder offiziellen Altersfreigaben). Klassifikationsfehler umgehen nie Prüfungen; der Prüfer liefert nur ein binäres Erfüllt/Nicht-erfüllt-Urteil.
+  enhancedScopeNote: Intimitäts- und Gewaltintensität sind voneinander unabhängig und folgen Closures eigenem Bewertungsstandard ({rubric}), nicht offiziellen Altersfreigaben wie G / PG-13 / R18. Klassifikationsfehler überspringen nie Prüfungen und stufen nie still herab; die Abschlussprüfung bewertet nur, ob die ursprüngliche Anforderung erfüllt wurde.
   enhancedReadinessMissingHeading: "Fehlende Einrichtung & Direktsprünge:"
   enhancedReadinessMissingDirect: Kein unzensiertes oder wenig moderiertes Direktmodell aktiviert
   enhancedReadinessMissingEvaluator: Der Modus Strenge Zielprüfung benötigt ein dediziertes Prüfermodell
@@ -105,8 +105,8 @@ modelRoles:
   r18ReadinessBannerTitle: Erweitertes Direkt- / Prüfermodell noch nicht bereit
   r18ReadinessMissingDesc: Natives R18 ist aktiv, aber noch kein unzensiertes Direktmodell oder Decision-Prüfer eingerichtet; normale Modelle könnten explizite Szenen ablehnen.
   r18ReadinessJumpAction: Erweiterte Generierung einrichten
-  r18ScaleComparisonTitle: "Skalenvergleich: Öffentliches Limit (S0–S2) vs. Erweiterter Auslöser (S0–S4)"
-  r18ScaleComparisonDesc: Die „Öffentliche Serie“-Begrenzung der Stilregeln beschränkt sich auf S0–S2; Erweiterte Generierung unter Einstellungen › Modellrollen nutzt die volle S0–S4-Skala (S3 erwachsen / S4 explizit; R18-Tags lösen direkt aus).
+  r18ScaleComparisonTitle: Inhaltsunterschied zwischen Alle Altersgruppen und R18
+  r18ScaleComparisonDesc: Der Modus Alle Altersgruppen hält Intimität im Rahmen üblicher Plattformprüfungen. Der R18-Modus erlaubt erwachsene Intimität und explizite Beschreibungen und wechselt bei entsprechenden Szenen automatisch auf das unter Einstellungen › Modellrollen eingerichtete freie Schreibmodell.
   enhancedSearchKeywords: SillyTavern Taverne Preset zweigleisig erweiterte Generierung TVD Einstufung unzensiert wenig Zensur Entscheidungsmodell Bewerter Klassifikator R18 Ablehnung Fallback Budget
   modelDecisionSearchKeywords: Erweiterte Generierung Decision Modell unzensiert wenig moderiert OpenRouter H2O Prüfer Klassifikator Inhaltsbewertung TVD
   cmdOpenEnhancedSettings: Einstellungen für Erweiterte Generierung & Bewertung öffnen
@@ -179,15 +179,15 @@ modelRoles:
   violenceAutoTitle: Nach Gewaltintensität auslösen
   violenceAutoDesc: Aktiviert erweiterte Generierung ab dem gewählten Gewalt-Schwellenwert (unabhängig von Sexualität; erfordert Klassifikator).
   violenceAutoThresholdLabel: Gewalt-Schwellenwert
-  sexLevelS0: S0 · Keine
-  sexLevelS1: S1 · Zarte Romantik / Kuss
-  sexLevelS2: S2 · Sinnlich / angedeutet
-  sexLevelS3: S3 · Erwachsen / nicht explizit
-  sexLevelS4: S4 · Explizite Erotik
-  violenceLevelV0: V0 · Keine
-  violenceLevelV1: V1 · Leichte / stilisierte Action
-  violenceLevelV2: V2 · Kämpfe mit Verletzungen
-  violenceLevelV3: V3 · Drastische / schwere Gewalt
+  sexLevelS0: Keine
+  sexLevelS1: Zarte Romantik / Kuss
+  sexLevelS2: Sinnlich / angedeutet
+  sexLevelS3: Erwachsen / nicht explizit
+  sexLevelS4: Explizite Erotik
+  violenceLevelV0: Keine
+  violenceLevelV1: Leichte / stilisierte Action
+  violenceLevelV2: Kämpfe mit Verletzungen
+  violenceLevelV3: Drastische / schwere Gewalt
   enhancedJudgesHeading: Unabhängige Decision-Prüfer
   enhancedNoDecisionModelsHint: Keine aktivierten Decision-Modelle gefunden – aktiviere lokales H2O-Lightning-4B, autorisiere OpenRouter oder erstelle eine Decision-Verbindung unter Einstellungen › Modelle.
   judgeRequiredBadge: Erforderlich
@@ -243,7 +243,7 @@ modelRoles:
   decisionHardStage:
     classifier:
       title: Inhaltseinstufung (Classifier)
-      desc: Bewertet S0–S4 / V0–V3 unabhängig; fehlende oder gescheiterte Einstufung wird nie still übergangen.
+      desc: Bewertet Intimitäts- und Gewaltintensität unabhängig; fehlende oder gescheiterte Einstufung wird strikt blockiert und nie still durchgelassen.
     evaluator:
       title: Zielabschluss-Prüfer
       desc: Prüft unabhängig, ob die Aufgabenziele erfüllt sind; ohne ihn keine Strenge Zielprüfung.

@@ -85,7 +85,7 @@ modelRoles:
   enhancedTitle: Generación mejorada y clasificación
   enhancedDescription: El forzado manual y los disparadores S/V se desactivan por defecto; el disparador R18, etiquetado posterior y respaldo ante rechazo vienen activos (si hay modelos configurados). Solo aplica a nuevas tareas.
   enhancedResetDefault: Restablecer apagado
-  enhancedScopeNote: Los ejes siguen la rúbrica {rubric} de Closure (escalas S0–S4 adulto y V0–V3 violencia, no equivalentes a G / PG-13 / R18 oficiales). Los fallos de clasificación nunca saltan controles, y la evaluación solo da veredicto binario.
+  enhancedScopeNote: La intensidad de intimidad y de violencia es independiente y sigue el criterio propio de Closure ({rubric}), que no equivale a clasificaciones oficiales como G / PG-13 / R18. Un fallo de clasificación nunca omite controles ni baja el nivel en silencio; la comprobación final solo determina si se cumplió el encargo original.
   enhancedReadinessMissingHeading: "Configuración faltante y accesos:"
   enhancedReadinessMissingDirect: Sin modelo de texto directo o etiquetado sin censura configurado
   enhancedReadinessMissingEvaluator: El modo de verificación estricta requiere un modelo Verificador de meta dedicado
@@ -105,8 +105,8 @@ modelRoles:
   r18ReadinessBannerTitle: Modelo directo mejorado / evaluador no listo
   r18ReadinessMissingDesc: El modo R18 nativo está activo, pero no hay modelo directo sin censura ni juez Decision listo; modelos estándar pueden rechazar escenas explícitas.
   r18ReadinessJumpAction: Configurar Generación mejorada
-  r18ScaleComparisonTitle: "Escala: techo público (S0–S2) vs. disparador mejorado (S0–S4)"
-  r18ScaleComparisonDesc: Las reglas públicas acotan la prosa en S0–S2, mientras que Generación mejorada usa S0–S4 completo (S3 maduro / S4 explícito; etiqueta R18 dispara directo).
+  r18ScaleComparisonTitle: Diferencia de contenido entre Todo público y R18
+  r18ScaleComparisonDesc: El modo Todo público mantiene la intimidad dentro de los límites habituales de revisión en plataformas. El modo R18 permite intimidad adulta y descripciones explícitas, cambiando automáticamente al modelo de escritura sin restricciones configurado en Ajustes › Roles de modelo cuando aparecen escenas adultas.
   enhancedSearchKeywords: SillyTavern taberna preajuste doble vía generación mejorada TVD clasificación contenido sin censura baja censura modelo decisión juez clasificador R18 rechazo respaldo presupuesto
   modelDecisionSearchKeywords: generacion mejorada modelo decision sin censura OpenRouter H2O evaluador clasificador TVD
   cmdOpenEnhancedSettings: Abrir Ajustes de Generación mejorada y Clasificación
@@ -179,15 +179,15 @@ modelRoles:
   violenceAutoTitle: Auto-disparo por intensidad violenta
   violenceAutoDesc: Arma la generación mejorada al alcanzar este umbral violento (independiente de sexo; requiere clasificador).
   violenceAutoThresholdLabel: Umbral de violencia
-  sexLevelS0: S0 · Ninguno
-  sexLevelS1: S1 · Romance leve / beso
-  sexLevelS2: S2 · Sugerente / implícito
-  sexLevelS3: S3 · Maduro / no gráfico
-  sexLevelS4: S4 · Adulto explícito
-  violenceLevelV0: V0 · Ninguna
-  violenceLevelV1: V1 · Acción leve / estilizada
-  violenceLevelV2: V2 · Combate y heridas moderadas
-  violenceLevelV3: V3 · Violencia gráfica o grave
+  sexLevelS0: Ninguno
+  sexLevelS1: Romance leve / beso
+  sexLevelS2: Sugerente / implícito
+  sexLevelS3: Maduro / no gráfico
+  sexLevelS4: Adulto explícito
+  violenceLevelV0: Ninguna
+  violenceLevelV1: Acción leve / estilizada
+  violenceLevelV2: Combate y heridas moderadas
+  violenceLevelV3: Violencia gráfica o grave
   enhancedJudgesHeading: Jueces Decision independientes
   enhancedNoDecisionModelsHint: No hay modelos Decision activos — activa H2O-Lightning-4B local, autoriza OpenRouter o añade una conexión Decision en Ajustes › Modelos.
   judgeRequiredBadge: Requerido
@@ -243,7 +243,7 @@ modelRoles:
   decisionHardStage:
     classifier:
       title: Clasificador de escala de contenido
-      desc: Evalúa independientemente intensidad S0–S4 / V0–V3; ante fallo nunca omite controles en silencio.
+      desc: Evalúa de forma independiente la intensidad de intimidad y violencia; si falta o falla, se bloquea estrictamente sin omitir controles.
     evaluator:
       title: Verificador de metas
       desc: Verifica independientemente si la salida cumple los objetivos; Verificación estricta no se arma sin él.

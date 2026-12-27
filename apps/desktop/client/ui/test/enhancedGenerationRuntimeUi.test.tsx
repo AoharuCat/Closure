@@ -268,8 +268,8 @@ describe('source rating and private candidate presentation', () => {
     expect(badge).toHaveTextContent('Sex S4 · Viol V1');
     await user.click(badge);
     const details = await screen.findByTestId('content-rating-popover');
-    expect(details).toHaveTextContent('S4 · Graphic');
-    expect(details).toHaveTextContent('V1 · Mild conflict');
+    expect(details).toHaveTextContent('Graphic');
+    expect(details).toHaveTextContent('Mild conflict');
     expect(details).toHaveTextContent('Full coverage · 20 / 20 chars');
     expect(within(details).queryByRole('button')).toBeNull();
   });

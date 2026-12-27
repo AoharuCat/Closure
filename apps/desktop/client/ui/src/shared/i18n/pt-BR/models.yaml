@@ -85,7 +85,7 @@ modelRoles:
   enhancedTitle: Geração avançada e classificação de conteúdo
   enhancedDescription: Ativação manual forçada e gatilhos automáticos S/V vêm desligados; gatilho direto R18, marcação pós-geração e fallback por recusa vêm ligados (ativando-se quando houver modelos direto ou avaliador válidos). Alterações salvas valem apenas para novas tarefas.
   enhancedResetDefault: Restaurar tudo desligado
-  enhancedScopeNote: Os eixos de intensidade seguem a escala própria {rubric} do Closure (adulto S0–S4 e violência V0–V3 independentes, não equivalentes a G / PG-13 / R18 nem faixas etárias oficiais). Falhas na classificação nunca contornam checagens, e a avaliação de meta retorna apenas veredito binário.
+  enhancedScopeNote: A intensidade de intimidade e de violência é independente e segue o critério próprio do Closure ({rubric}), sem equivaler a classificações oficiais como G / PG-13 / R18. Falhas de classificação nunca pulam verificações nem rebaixam o nível em silêncio; a checagem final apenas indica se o pedido original foi cumprido.
   enhancedReadinessMissingHeading: "Configuração pendente e atalhos:"
   enhancedReadinessMissingDirect: Nenhum modelo de texto direto ou marcado sem censura configurado
   enhancedReadinessMissingEvaluator: O modo Verificação Estrita requer um Verificador de Meta dedicado
@@ -105,8 +105,8 @@ modelRoles:
   r18ReadinessBannerTitle: Modelo direto / avaliador avançado não está pronto
   r18ReadinessMissingDesc: O modo nativo R18 está ativo, mas não há modelo direto sem censura ou juiz Decision pronto; modelos comuns podem recusar cenas explícitas.
   r18ReadinessJumpAction: Configurar Geração Avançada
-  r18ScaleComparisonTitle: "Referência de escala: Teto público (S0–S2) vs. Gatilho avançado (S0–S4)"
-  r18ScaleComparisonDesc: O teto público das Regras de Estilo limita a prosa segura em S0–S2, enquanto a Geração Avançada em Configurações › Funções de Modelo usa toda a escala S0–S4 (S3 maduro / S4 explícito; tags R18 disparam direto).
+  r18ScaleComparisonTitle: Diferença de conteúdo entre Livre e R18
+  r18ScaleComparisonDesc: O modo Livre mantém a intimidade dentro dos limites comuns de aprovação em plataformas. O modo R18 libera intimidade adulta e descrições explícitas, alternando automaticamente para o modelo de escrita livre configurado em Configurações › Funções de Modelo quando surgem cenas adultas.
   enhancedSearchKeywords: SillyTavern taverna preset via dupla geração avançada TVD classificação sem censura baixa moderação modelo decisão avaliador classificador R18 recusa fallback orçamento
   modelDecisionSearchKeywords: geração avançada modelo decisão sem censura baixa moderação OpenRouter H2O avaliador classificador classificação TVD
   cmdOpenEnhancedSettings: Abrir Configurações de Geração Avançada e Classificação
@@ -179,15 +179,15 @@ modelRoles:
   violenceAutoTitle: Disparo automático por intensidade de violência
   violenceAutoDesc: Arma a geração avançada quando a violência observada atinge este limiar (independente do eixo adulto; requer classificador).
   violenceAutoThresholdLabel: Limiar de intensidade de violência
-  sexLevelS0: S0 · Nenhum
-  sexLevelS1: S1 · Romance leve / beijo
-  sexLevelS2: S2 · Sugestivo / implícito
-  sexLevelS3: S3 · Maduro / não explícito
-  sexLevelS4: S4 · Adulto explícito
-  violenceLevelV0: V0 · Nenhuma
-  violenceLevelV1: V1 · Ação leve / cartunesca
-  violenceLevelV2: V2 · Combate moderado e ferimentos
-  violenceLevelV3: V3 · Violência gráfica / severa
+  sexLevelS0: Nenhum
+  sexLevelS1: Romance leve / beijo
+  sexLevelS2: Sugestivo / implícito
+  sexLevelS3: Maduro / não explícito
+  sexLevelS4: Adulto explícito
+  violenceLevelV0: Nenhuma
+  violenceLevelV1: Ação leve / cartunesca
+  violenceLevelV2: Combate moderado e ferimentos
+  violenceLevelV3: Violência gráfica / severa
   enhancedJudgesHeading: Juízes Decision independentes
   enhancedNoDecisionModelsHint: Nenhum modelo Decision ativado — ative H2O-Lightning-4B local, autorize OpenRouter ou adicione uma conexão Decision em Configurações › Modelos.
   judgeRequiredBadge: Obrigatório
@@ -243,7 +243,7 @@ modelRoles:
   decisionHardStage:
     classifier:
       title: Classificador de Nota de Conteúdo (Classifier)
-      desc: Avalia de forma independente intensidade S0–S4 / V0–V3; ausência ou falha nunca contorna verificações.
+      desc: Avalia de forma independente a intensidade de intimidade e violência; ausência ou falha é bloqueada estritamente e nunca liberada em silêncio.
     evaluator:
       title: Verificador de metas
       desc: Verifica se a saída atende às metas da tarefa; Verificação Estrita não arma sem ele.

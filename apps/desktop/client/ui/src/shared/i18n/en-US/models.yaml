@@ -85,7 +85,7 @@ modelRoles:
   enhancedTitle: Enhanced generation & content rating
   enhancedDescription: Manual force-on and automatic S/V triggers default to off, while R18 direct trigger, post-generation tagging, and safety-refusal fallback default to on (activating once usable direct or evaluator models are configured). Saved changes apply only to subsequent new generation tasks and never alter in-flight runs.
   enhancedResetDefault: Reset to all off
-  enhancedScopeNote: Intensity axes follow Closure's {rubric} rubric (independent S0–S4 adult and V0–V3 violence scales, not equivalent to G / PG-13 / R18 or official age ratings). Classification failures never bypass checks, and goal evaluation strictly yields a binary completed verdict against the original task requirements.
+  enhancedScopeNote: Intimacy and violence intensity are independent and follow Closure's own rating standard ({rubric}), which is not equivalent to official age ratings like G / PG-13 / R18. Classification failures never skip checks or silently downgrade; completion checks only judge whether the original requirements were met.
   enhancedReadinessMissingHeading: "Missing setup & quick jumps:"
   enhancedReadinessMissingDirect: No enabled direct or tagged uncensored text model configured
   enhancedReadinessMissingEvaluator: Strict Verification mode requires a dedicated Goal Verifier model
@@ -105,8 +105,8 @@ modelRoles:
   r18ReadinessBannerTitle: Enhanced direct / evaluator model not ready
   r18ReadinessMissingDesc: Adult-native R18 mode is active, but no usable uncensored direct model or Decision judge is ready yet; standard models may refuse explicit scenes.
   r18ReadinessJumpAction: Configure Enhanced Generation
-  r18ScaleComparisonTitle: "Scale reference: Public platform ceiling (S0–S2) vs. Enhanced auto-trigger (S0–S4)"
-  r18ScaleComparisonDesc: Writing Rules' public ceiling constrains safe-for-platform prose within S0–S2, whereas Enhanced Generation in Settings › Model roles uses the full S0–S4 scale (S3 mature / S4 explicit; explicit R18 tags trigger directly).
+  r18ScaleComparisonTitle: Content difference between All-Ages and R18
+  r18ScaleComparisonDesc: All-Ages mode keeps intimacy within standard platform-review limits. R18 mode allows mature intimacy and explicit prose, automatically switching to the unrestricted writing model configured under Settings › Model roles when adult scenes arise.
   enhancedSearchKeywords: SillyTavern tavern preset dual-track enhanced generation TVD content rating uncensored low-censorship decision model judge classifier R18 refusal fallback budget
   modelDecisionSearchKeywords: enhanced generation decision model uncensored low-moderation OpenRouter H2O evaluator classifier content rating TVD
   cmdOpenEnhancedSettings: Open Enhanced Generation & Content Rating Settings
@@ -179,15 +179,15 @@ modelRoles:
   violenceAutoTitle: Auto-trigger by violence intensity
   violenceAutoDesc: Arms enhanced generation when observed violence intensity reaches this threshold (independent of adult axis; requires a content classifier).
   violenceAutoThresholdLabel: Violence intensity threshold
-  sexLevelS0: S0 · None
-  sexLevelS1: S1 · Mild romance / kiss
-  sexLevelS2: S2 · Suggestive / implied
-  sexLevelS3: S3 · Mature / non-graphic
-  sexLevelS4: S4 · Explicit adult
-  violenceLevelV0: V0 · None
-  violenceLevelV1: V1 · Mild / cartoon action
-  violenceLevelV2: V2 · Moderate combat & injury
-  violenceLevelV3: V3 · Graphic / severe violence
+  sexLevelS0: None
+  sexLevelS1: Mild romance / kiss
+  sexLevelS2: Suggestive / implied
+  sexLevelS3: Mature / non-graphic
+  sexLevelS4: Explicit adult
+  violenceLevelV0: None
+  violenceLevelV1: Mild / cartoon action
+  violenceLevelV2: Moderate combat & injury
+  violenceLevelV3: Graphic / severe violence
   enhancedJudgesHeading: Independent Decision judges
   enhancedNoDecisionModelsHint: No enabled Decision models found — enable local H2O-Lightning-4B, authorize OpenRouter, or add a Dedicated Decision connection under Settings › Models.
   judgeRequiredBadge: Required
@@ -243,7 +243,7 @@ modelRoles:
   decisionHardStage:
     classifier:
       title: Content Rating Classifier (Classifier)
-      desc: Independently evaluates S0–S4 / V0–V3 intensity; missing or failed classification never silently bypasses checks.
+      desc: Independently assesses intimacy and violence intensity; missing or failed classification is strictly blocked and never silently allowed through.
     evaluator:
       title: Goal Verifier
       desc: Independently verifies whether output meets task goals in Strict Verification mode; Strict Verification cannot arm without it.

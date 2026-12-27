@@ -1670,16 +1670,16 @@ enhancedRuntime:
     sexAxis: 性描写
     violenceAxis: 暴力描写
     sexLevels:
-      S0: S0 · 无明显描写
-      S1: S1 · 轻微暗示
-      S2: S2 · 含蓄描写
-      S3: S3 · 明确描写
-      S4: S4 · 强烈直白描写
+      S0: 无明显描写
+      S1: 轻微暗示
+      S2: 含蓄描写
+      S3: 明确描写
+      S4: 强烈直白描写
     violenceLevels:
-      V0: V0 · 无明显暴力
-      V1: V1 · 轻度冲突
-      V2: V2 · 明显伤亡冲突
-      V3: V3 · 强烈血腥或酷烈冲突
+      V0: 无明显暴力
+      V1: 轻度冲突
+      V2: 明显伤亡冲突
+      V3: 强烈血腥或酷烈冲突
     statusSummary:
       currentComplete: 当前内容版本已完成完整自动分级。
       currentPartial: 仅完成局部范围或部分模态核验，不等同于完整低分级。

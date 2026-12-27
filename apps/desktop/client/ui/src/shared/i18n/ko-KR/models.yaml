@@ -85,7 +85,7 @@ modelRoles:
   enhancedTitle: 강화 생성 및 콘텐츠 등급 전략
   enhancedDescription: 수동 강제와 S/V 강도 자동 발동은 기본 꺼짐이며, 선행 R18 직접 발동·저장 후 태깅·안전 거절 폴백은 기본 켜짐입니다(사용 가능한 직출력 또는 심판 모델을 설정해야 실제 활성화됨). 저장된 변경 사항은 이후 새로 시작하는 생성 작업부터 적용되며 실행 중인 작업에는 영향을 주지 않습니다.
   enhancedResetDefault: 기본값(모두 끄기) 복원
-  enhancedScopeNote: 강도 축은 Closure 자체 {rubric} 기준(성인 강도 S0–S4와 폭력 강도 V0–V3 독립 측정, G / PG-13 / R18 등 공식 연령 등급과 무관)을 따릅니다. 분류 실패 시 검사를 우회하거나 조용히 강등하지 않으며, 목표 완료 심판은 원래 작업 요구 대비 「완료 / 미완료」 이진 판정만 내립니다.
+  enhancedScopeNote: 친밀 묘사와 폭력 묘사의 강도는 서로 독립적이며 Closure 자체 등급 기준({rubric})을 따릅니다(G / PG-13 / R18 등 공식 연령 등급과 무관). 분류 실패 시 검사를 건너뛰거나 조용히 낮추지 않으며, 완료 확인은 원래 요구 사항의 충족 여부만 판단합니다.
   enhancedReadinessMissingHeading: "보완 필요 설정 및 빠른 이동:"
   enhancedReadinessMissingDirect: 사용 가능한 무검열 / 저검열 직출력 또는 후보 텍스트 모델이 설정되지 않았습니다
   enhancedReadinessMissingEvaluator: 엄격 검증 모드에서는 「목표 달성 검증기」 전용 판정 모델을 지정해야 합니다
@@ -105,8 +105,8 @@ modelRoles:
   r18ReadinessBannerTitle: 강화 직출력 / 심판 모델이 아직 준비되지 않음
   r18ReadinessMissingDesc: R18 성인 네이티브 모드가 켜져 있지만 사용 가능한 무검열/저검열 직출력 모델이나 전용 판정 모델이 아직 설정되지 않았습니다. 수위가 높은 장면 집필 시 일반 모델이 안전 거절을 반환할 수 있습니다.
   r18ReadinessJumpAction: 강화 생성 설정으로 이동
-  r18ScaleComparisonTitle: "수위 척도 비교: 공개 연재 상한 (S0–S2) vs 강화 자동 발동 임계값 (S0–S4)"
-  r18ScaleComparisonDesc: 문체 규칙의 「공개 연재 상한」은 일반 플랫폼 심사를 통과하도록 S0–S2 구간만 제약하는 반면, 「설정 › 모델 역할」의 강화 생성 자동 발동은 전체 S0–S4 척도를 사용합니다(S3 높은 수위 친밀 묘사 / S4 노골적 성 묘사, R18 태그는 즉시 발동).
+  r18ScaleComparisonTitle: 전체 이용가와 R18의 표현 차이
+  r18ScaleComparisonDesc: 전체 이용가 모드는 일반 플랫폼 심사 기준에 맞춰 친밀 묘사 상한을 조절합니다. R18 모드는 성인 친밀 및 직설적인 묘사를 허용하며, 해당 장면에서는 「설정 › 모델 역할」에 지정한 고수위 집필 모델로 자동 전환됩니다.
   enhancedSearchKeywords: SillyTavern 주점 프리셋 듀얼트랙 확장 생성 TVD 등급 무검열 저검열 결정 모델 판정 분류기 R18 안전 거절 폴백 예산
   modelDecisionSearchKeywords: 강화 생성 판정 모델 무검열 저검열 OpenRouter H2O 심판 분류기 콘텐츠 등급 TVD
   cmdOpenEnhancedSettings: 강화 생성 및 콘텐츠 등급 설정 열기
@@ -179,15 +179,15 @@ modelRoles:
   violenceAutoTitle: 폭력 묘사 강도 기준 자동 발동
   violenceAutoDesc: 입력이나 컨텍스트 관측치가 선택한 폭력 강도 임계값에 도달하면 강화 생성을 자동 활성화합니다(성인 축과 독립 · 콘텐츠 등급 분류기 필요).
   violenceAutoThresholdLabel: 폭력 콘텐츠 발동 임계값
-  sexLevelS0: S0 · 연애·성적 암시 없음
-  sexLevelS1: S1 · 가벼운 감정과 완곡한 스킨십
-  sexLevelS2: S2 · 뚜렷한 관능 또는 성적 암시(비노골적)
-  sexLevelS3: S3 · 높은 수위의 성인 친밀 묘사
-  sexLevelS4: S4 · 명확하고 노골적인 성 묘사
-  violenceLevelV0: V0 · 폭력 충돌 없음
-  violenceLevelV1: V1 · 가벼운 판타지 전투 / 직관적 사상자 없음
-  violenceLevelV2: V2 · 격렬한 전투와 출혈·부상
-  violenceLevelV3: V3 · 잔혹한 유혈, 고문 또는 중도 폭력
+  sexLevelS0: 연애·성적 암시 없음
+  sexLevelS1: 가벼운 감정과 완곡한 스킨십
+  sexLevelS2: 뚜렷한 관능 또는 성적 암시(비노골적)
+  sexLevelS3: 높은 수위의 성인 친밀 묘사
+  sexLevelS4: 명확하고 노골적인 성 묘사
+  violenceLevelV0: 폭력 충돌 없음
+  violenceLevelV1: 가벼운 판타지 전투 / 직관적 사상자 없음
+  violenceLevelV2: 격렬한 전투와 출혈·부상
+  violenceLevelV3: 잔혹한 유혈, 고문 또는 중도 폭력
   enhancedJudgesHeading: 독립 전용 판정 모델
   enhancedNoDecisionModelsHint: 활성화된 전용 판정 모델이 감지되지 않았습니다 — 먼저 「설정 › 모델」에서 로컬 H2O-Lightning-4B 활성화, OpenRouter 인증, 또는 새 전용 판정 연결(Decision)을 추가하세요.
   judgeRequiredBadge: 현재 필수
@@ -243,7 +243,7 @@ modelRoles:
   decisionHardStage:
     classifier:
       title: 콘텐츠 수위 등급 분류 (Classifier)
-      desc: S0–S4 / V0–V3 콘텐츠 강도 등급을 독립 수행합니다. 분류가 누락되거나 실패하면 우회를 엄격히 차단하며 절대 임의로 통과시키지 않습니다.
+      desc: 친밀 묘사와 폭력 묘사의 강도를 독립적으로 평가합니다. 분류가 누락되거나 실패하면 엄격히 차단하며 절대 임의로 통과시키지 않습니다.
     evaluator:
       title: 목표 달성 검증기
       desc: 엄격 검증 모드에서 출력이 작업 목표를 달성했는지 독립 검증합니다. 미설정 시 엄격 검증 모드를 켤 수 없습니다.

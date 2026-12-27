@@ -1689,16 +1689,16 @@ enhancedRuntime:
     sexAxis: Sexual content
     violenceAxis: Violence
     sexLevels:
-      S0: S0 · None
-      S1: S1 · Mild hint
-      S2: S2 · Implied
-      S3: S3 · Explicit
-      S4: S4 · Graphic
+      S0: None
+      S1: Mild hint
+      S2: Implied
+      S3: Explicit
+      S4: Graphic
     violenceLevels:
-      V0: V0 · None
-      V1: V1 · Mild conflict
-      V2: V2 · Moderate injury/conflict
-      V3: V3 · Graphic or severe violence
+      V0: None
+      V1: Mild conflict
+      V2: Moderate injury/conflict
+      V3: Graphic or severe violence
     statusSummary:
       currentComplete: Complete automatic rating for the current source revision.
       currentPartial: Only partial units or modalities were covered; not equivalent to a full low rating.

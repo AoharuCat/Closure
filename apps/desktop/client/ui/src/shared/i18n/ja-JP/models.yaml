@@ -85,7 +85,7 @@ modelRoles:
   enhancedTitle: 拡張生成・コンテンツレーティング方針
   enhancedDescription: 手動強制と S/V 強度の自動トリガーは既定でオフ、R18 直接トリガー・保存時タギング・安全拒否フォールバックは既定でオンです（有効な直接生成または判定モデルを設定すると実際に稼働します）。変更後の設定は以降の新しい生成タスクにのみ適用され、実行中のタスクは変更しません。
   enhancedResetDefault: 既定（すべてオフ）に戻す
-  enhancedScopeNote: 強度軸は Closure 独自の {rubric} 基準を採用しています（性的強度 S0–S4 と暴力強度 V0–V3 は独立しており、G / PG-13 / R18 などの公式年齢区分とは一致しません）。分類失敗時に無条件バイパスや無言ダウングレードを行うことはなく、目標評価役は元の要件に対し「達成／未達」の二値のみを判定します。
+  enhancedScopeNote: 親密描写と暴力描写の強度は互いに独立しており、Closure 独自の区分基準（{rubric}）を使用します（G / PG-13 / R18 などの公式年齢区分とは異なります）。分類失敗時にチェックをスキップしたり自動で弱めたりすることはなく、完了判定は元の要件を満たしたかのみを確認します。
   enhancedReadinessMissingHeading: 不足している設定とクイック移動：
   enhancedReadinessMissingDirect: 利用可能な無検閲／低検閲の直接出力または候補テキストモデルが未設定です
   enhancedReadinessMissingEvaluator: 厳格検証モードでは専用の「目標達成検証役」モデルの指定が必須です
@@ -105,8 +105,8 @@ modelRoles:
   r18ReadinessBannerTitle: 拡張直接出力／判定モデルの準備が整っていません
   r18ReadinessMissingDesc: R18 ネイティブモードが有効ですが、利用可能な無検閲／低検閲の直接出力モデルまたは専用判定モデルが未設定です。高強度の描写では通常モデルが安全拒否を起こす可能性があります。
   r18ReadinessJumpAction: 拡張生成を設定する
-  r18ScaleComparisonTitle: 強度基準の対照：一般公開上限（S0–S2）vs 拡張自動トリガー（S0–S4）
-  r18ScaleComparisonDesc: 執筆ルールの「一般公開上限」は一般連載の審査通過向けに S0–S2 の範囲で制御します。一方、「設定 › モデル役割」の拡張生成トリガーは S0–S4 の全範囲を使用し、S3（濃厚な成人向け親密描写）／S4（露骨な性描写）および明示的な R18 タグに直接反応します。
+  r18ScaleComparisonTitle: 全年齢と R18 の表現の違い
+  r18ScaleComparisonDesc: 全年齢モードは一般的な配信プラットフォームの審査基準に合わせて親密描写の上限を抑えます。R18 モードは成人向けの親密・露骨な描写を許可し、該当シーンでは「設定 › モデル役割」で指定した高強度向けの執筆モデルへ自動で切り替わります。
   enhancedSearchKeywords: SillyTavern 酒場 プリセット デュアルトラック 拡張生成 TVD レーティング 無検閲 低検閲 判定モデル 評価者 分類器 R18 拒否 フォールバック 予算
   modelDecisionSearchKeywords: 拡張生成 判定モデル 無検閲 低検閲 OpenRouter H2O 評価役 分類器 コンテンツレーティング TVD
   cmdOpenEnhancedSettings: 拡張生成とコンテンツレーティング設定を開く
@@ -179,15 +179,15 @@ modelRoles:
   violenceAutoTitle: 暴力描写の強度で自動発動
   violenceAutoDesc: 入力またはコンテキストの観測強度が指定しきい値に達すると拡張生成を有効化します（性的軸とは独立、分類器が必要）。
   violenceAutoThresholdLabel: 暴力描写の発動しきい値
-  sexLevelS0: S0 · 恋愛・性的示唆なし
-  sexLevelS1: S1 · 軽度な恋愛感情・控えめな親密さ
-  sexLevelS2: S2 · 明確な色気・性的示唆（非露骨）
-  sexLevelS3: S3 · 強い成人向け親密描写
-  sexLevelS4: S4 · 明確かつ露骨な性描写
-  violenceLevelV0: V0 · 暴力衝突なし
-  violenceLevelV1: V1 · 軽度なアクション／直接的負傷なし
-  violenceLevelV2: V2 · 激しい戦闘と流血・負傷
-  violenceLevelV3: V3 · 残虐な流血・拷問・重度暴力
+  sexLevelS0: 恋愛・性的示唆なし
+  sexLevelS1: 軽度な恋愛感情・控えめな親密さ
+  sexLevelS2: 明確な色気・性的示唆（非露骨）
+  sexLevelS3: 強い成人向け親密描写
+  sexLevelS4: 明確かつ露骨な性描写
+  violenceLevelV0: 暴力衝突なし
+  violenceLevelV1: 軽度なアクション／直接的負傷なし
+  violenceLevelV2: 激しい戦闘と流血・負傷
+  violenceLevelV3: 残虐な流血・拷問・重度暴力
   enhancedJudgesHeading: 独立専用判定モデル
   enhancedNoDecisionModelsHint: 有効な専用判定モデルが見つかりません — 先に「設定 › モデル」でローカルの H2O-Lightning-4B を有効化するか、OpenRouter 認証または専用判定接続（Decision）を追加してください。
   judgeRequiredBadge: 現在必須
@@ -243,7 +243,7 @@ modelRoles:
   decisionHardStage:
     classifier:
       title: コンテンツ強度分類（Classifier）
-      desc: S0–S4 / V0–V3 のコンテンツ強度を独立評価します。欠落や失敗時に黙って素通りさせることはありません。
+      desc: 親密さと暴力の強度を独立して判定します。欠落や失敗時は厳格に停止し、黙って通過させることはありません。
     evaluator:
       title: 目標達成検証役
       desc: 厳格検証モードで出力がタスク要件を満たしたかを独立検証します。未設定時は厳格検証モードを起動できません。

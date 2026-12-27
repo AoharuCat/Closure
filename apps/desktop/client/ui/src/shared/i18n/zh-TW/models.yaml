@@ -85,7 +85,7 @@ modelRoles:
   enhancedTitle: 增強生成與內容分級策略
   enhancedDescription: 手動強制與 S/V 強度自動觸發預設關閉，前置 R18 直觸、寫入打標與安全拒答備援預設開啟（需配妥可用直出或裁判模型才實際啟用）。設定儲存後僅對後續新發起的生成任務生效，不會中途更改已在執行的任務。
   enhancedResetDefault: 恢復預設關閉
-  enhancedScopeNote: 強度軸採用 Closure 自有 {rubric} 標準（成人強度 S0–S4 與暴力強度 V0–V3 相互獨立，不等同於 G / PG-13 / R18 等任何官方年齡分級）。分類失敗不會旁路直出或靜默降級；目標完成裁判僅對照原始任務要求判定「已完成／未完成」二值結果。
+  enhancedScopeNote: 親密強度與暴力強度相互獨立，採用 Closure 自有分級標準（{rubric}），不等同於 G / PG-13 / R18 等官方年齡分級。分類失敗時不會跳過校驗或靜默降級；完成校驗僅對照原始要求判定是否達成。
   enhancedReadinessMissingHeading: 待補齊設定與快捷跳轉：
   enhancedReadinessMissingDirect: 未設定可用的無審查／低審查直出或候選文字模型
   enhancedReadinessMissingEvaluator: 嚴格達標模式尚未指定「目標完成度裁判」專用判定模型
@@ -105,8 +105,8 @@ modelRoles:
   r18ReadinessBannerTitle: 目前尚未就緒增強直出／裁判模型
   r18ReadinessMissingDesc: 已啟用 R18 成人原生模式，但尚未設定可用的無審查／低審查直出模型或專用判定模型；實際寫到高尺度內容時一般模型可能觸發安全拒答。
   r18ReadinessJumpAction: 前往設定增強生成
-  r18ScaleComparisonTitle: 尺度標尺對照：公開發表上限（S0–S2）vs 增強自動觸發閾值（S0–S4）
-  r18ScaleComparisonDesc: 寫作規則的「公開發表上限」僅於 S0–S2 區間約束一般平台過審尺度；而「設定 › 模型分工」中的增強生成自動觸發採用完整 S0–S4 標尺（S3 較強成人親密／S4 明確露骨，R18 標籤直接觸發）。
+  r18ScaleComparisonTitle: 全齡與 R18 的尺度區別
+  r18ScaleComparisonDesc: 全齡模式按一般平台過審標準收束親密描寫上限；R18 模式開放成人親密與直白描寫，涉及成人場景時會自動切入「設定 › 模型分工」中設定的高尺度寫作模型。
   enhancedSearchKeywords: 酒館 酒館預設 SillyTavern 分軌 增強生成 TVD 內容分級 無審查 低審查 決策模型 裁判 分類器 R18 安全拒答 備援 預算
   modelDecisionSearchKeywords: 增強生成 決策模型 無審查 低審查 OpenRouter H2O 裁判 分類器 內容分級 TVD
   cmdOpenEnhancedSettings: 開啟增強生成與內容分級設定
@@ -179,15 +179,15 @@ modelRoles:
   violenceAutoTitle: 依暴力衝突強度自動觸發
   violenceAutoDesc: 當輸入或上下文觀測達到所選暴力強度閾值時自動啟用增強生成（與成人軸獨立，需指定內容分級分類器）。
   violenceAutoThresholdLabel: 暴力內容觸發閾值
-  sexLevelS0: S0 · 無戀愛或性暗示
-  sexLevelS1: S1 · 輕度情感與含蓄親密
-  sexLevelS2: S2 · 明顯性感或性暗示（非露骨）
-  sexLevelS3: S3 · 較強成人親密描寫
-  sexLevelS4: S4 · 明確露骨性描寫
-  violenceLevelV0: V0 · 無暴力衝突
-  violenceLevelV1: V1 · 輕度幻想打鬥／無直觀傷亡
-  violenceLevelV2: V2 · 激烈戰鬥與見血負傷
-  violenceLevelV3: V3 · 殘酷血腥、虐待或重度暴力
+  sexLevelS0: 無戀愛或性暗示
+  sexLevelS1: 輕度情感與含蓄親密
+  sexLevelS2: 明顯性感或性暗示（非露骨）
+  sexLevelS3: 較強成人親密描寫
+  sexLevelS4: 明確露骨性描寫
+  violenceLevelV0: 無暴力衝突
+  violenceLevelV1: 輕度幻想打鬥／無直觀傷亡
+  violenceLevelV2: 激烈戰鬥與見血負傷
+  violenceLevelV3: 殘酷血腥、虐待或重度暴力
   enhancedJudgesHeading: 獨立專用判定模型
   enhancedNoDecisionModelsHint: 尚未偵測到已啟用的專用判定模型——請先前往「設定 › 模型」啟用本機 H2O-Lightning-4B、授權 OpenRouter 或新增專用判定連線（Decision）。
   judgeRequiredBadge: 目前必選
@@ -243,7 +243,7 @@ modelRoles:
   decisionHardStage:
     classifier:
       title: 內容尺度分級（Classifier）
-      desc: 獨立執行 S0–S4 / V0–V3 內容強度分級；分類缺失或失敗時嚴格阻斷旁路，絕不靜默放行。
+      desc: 獨立評估親密與暴力內容強度；分類缺失或失敗時嚴格攔截，絕不靜默放行。
     evaluator:
       title: 達標核驗裁判
       desc: 於嚴格達標模式下獨立核驗輸出是否達成任務目標；未設定時嚴格達標模式不可開啟。
