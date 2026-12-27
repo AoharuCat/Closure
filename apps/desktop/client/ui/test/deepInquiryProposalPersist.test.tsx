@@ -122,6 +122,8 @@ function createMockBridge(
     promoteConsultation: vi.fn(),
     stageApplyPlan: vi.fn(),
     startReading: vi.fn(),
+    listReadingDocs: vi.fn().mockResolvedValue({ ok: true, docs: [] }),
+    syncReadingTurnToChat: vi.fn().mockResolvedValue({ ok: true, notified: true }),
     runReadingAction: vi.fn(),
     listReadingSessions: vi.fn().mockResolvedValue({ ok: true, sessions: [] }),
     getReadingDetail: vi.fn(),
@@ -398,5 +400,112 @@ describe('DeepInquiryProposalCard persistence & scoped key isolation', () => {
       />,
     );
     expect(screen.getByTestId('di-proposal-dismissed')).toBeTruthy();
+  });
+
+  it('routes deep-read proposals with docIds to startReading and opens reading workbench', async () => {
+    const startReading = vi.fn().mockResolvedValue({
+      ok: true,
+      session: {
+        sessionId: 'read-prop-99',
+        projectPath: PROJECT_A,
+        slug: 'read-99',
+        title: '精读《世界设定集》',
+        docIds: ['inbox/worldbook.pdf'],
+        sourceSessionId: 'sid-1',
+        status: 'active',
+        turnCount: 1,
+        artifactDirRelPath: 'reading/read-99',
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
+      },
+      outline: [],
+      turns: [],
+    });
+    (mockBridge.startReading as ReturnType<typeof vi.fn>).mockImplementation(startReading);
+
+    const readProposal = makeProposal({
+      proposalId: 'prop-read-1',
+      scenarioId: 'deep-read',
+      title: '精读《世界设定集》',
+      rootQuestion: '梳理世界设定集里的核心势力矛盾',
+      docIds: ['inbox/worldbook.pdf'],
+    });
+    render(<DeepInquiryProposalCard proposal={readProposal} messageId="m-read-1" />);
+
+    expect(screen.getByText('开启深度共读')).toBeTruthy();
+    fireEvent.click(
+      document.querySelector('[data-proposal-confirm="prop-read-1"]') as HTMLButtonElement,
+    );
+
+    await waitFor(() => {
+      expect(startReading).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectPath: PROJECT_A,
+          docIds: ['inbox/worldbook.pdf'],
+          title: '精读《世界设定集》',
+          focusPrompt: '梳理世界设定集里的核心势力矛盾',
+          initialAction: 'overview',
+          sourceSessionId: 'sid-1',
+        }),
+      );
+    });
+    expect(mockBridge.createRun).not.toHaveBeenCalled();
+
+    const openBtn = await waitFor(() => {
+      const el = document.querySelector(
+        '[data-proposal-open-reading="read-prop-99"]',
+      ) as HTMLButtonElement | null;
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(useDeepInquiryStore.getState().diWorkbenchMode).toBe('read');
+    expect(useDeepInquiryStore.getState().diCurrentReadingId).toBe('read-prop-99');
+
+    useDeepInquiryStore.setState({ diWorkbenchMode: 'inquiry', diCurrentReadingId: null });
+    fireEvent.click(openBtn);
+    expect(useDeepInquiryStore.getState().diWorkbenchMode).toBe('read');
+    expect(useDeepInquiryStore.getState().diCurrentReadingId).toBe('read-prop-99');
+
+    // Cold boot + runProjectResets() must preserve readingSessionId in localStorage
+    const expectedKey = buildDeepInquiryProposalKey({
+      projectPath: PROJECT_A,
+      sessionId: 'sid-1',
+      messageId: 'm-read-1',
+      proposalId: 'prop-read-1',
+    });
+    const coldStore = createFreshSliceStore(PROJECT_A);
+    expect(coldStore.getState().diProposalsById[expectedKey]).toEqual({
+      status: 'started',
+      readingSessionId: 'read-prop-99',
+    });
+    useDeepInquiryStore.setState({ diProposalsById: {} });
+    runProjectResets();
+    expect(useDeepInquiryStore.getState().diProposalsById[expectedKey]).toEqual({
+      status: 'started',
+      readingSessionId: 'read-prop-99',
+    });
+  });
+
+  it('opens read workbench with handoff when deep-read proposal has no matching docId', async () => {
+    useDeepInquiryStore.setState({ diCurrentReadingId: 'stale-read-1' });
+    const readProposal = makeProposal({
+      proposalId: 'prop-read-missing',
+      scenarioId: 'deep-read',
+      title: '精读未导入资料',
+      rootQuestion: '分析未知文件',
+    });
+    render(<DeepInquiryProposalCard proposal={readProposal} messageId="m-read-missing" />);
+
+    fireEvent.click(
+      document.querySelector('[data-proposal-confirm="prop-read-missing"]') as HTMLButtonElement,
+    );
+
+    await waitFor(() => {
+      expect(useDeepInquiryStore.getState().diWorkbenchMode).toBe('read');
+      expect(useDeepInquiryStore.getState().diCurrentReadingId).toBeNull();
+    });
+    expect(mockBridge.startReading).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.querySelector('[data-proposal-confirm="prop-read-missing"]')).toBeTruthy();
   });
 });

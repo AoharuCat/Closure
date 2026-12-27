@@ -213,6 +213,17 @@ export function workbenchEffectTargets(
           : 'new';
     return [{ domain: 'derived', id: `deep-inquiry:start:${rawRef || 'new'}` }];
   }
+  if (toolId === 'deep_reading_start') {
+    const firstDoc =
+      Array.isArray(params.docIds) &&
+      typeof params.docIds[0] === 'string' &&
+      params.docIds[0].trim()
+        ? slugifySettingDoc(params.docIds[0].trim()).slice(0, 64)
+        : typeof params.title === 'string' && params.title.trim()
+          ? slugifySettingDoc(params.title.trim()).slice(0, 64)
+          : 'new';
+    return [{ domain: 'derived', id: `deep-reading:start:${firstDoc || 'new'}` }];
+  }
   if (toolId === 'record_author_opinion') {
     return [{ domain: 'derived', id: 'hindsight:author-opinions' }];
   }

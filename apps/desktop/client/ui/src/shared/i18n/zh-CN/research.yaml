@@ -533,7 +533,11 @@ deepInquiryPanorama:
     pullSymptomPrompt: "隐含前提审计发现一项风险前提：「{premise}」（风险：{risk}）。建议追问：{probe}。请带领我一起拆解。"
   readingDag:
     title: "共读演进图谱"
-    statsSummary: "{turns} 节点 · {fork} 分叉 · {compare} 对比 · {reread} 重读 · {presuppose} 前提深挖"
+    statTurns: "共 {count} 轮"
+    statFork: "{count} 分叉"
+    statCompare: "{count} 对比"
+    statReread: "{count} 重读"
+    statPresuppose: "{count} 前提深挖"
     emptyGraph: "完成首轮共读后，这里将展示多视角分叉、交叉对比与换透镜重读的演进图谱。"
     handoffBanner: "已从「{source}」带入共读目标：{target}"
     parentsLabel: "承接自 {count} 个前置回合"

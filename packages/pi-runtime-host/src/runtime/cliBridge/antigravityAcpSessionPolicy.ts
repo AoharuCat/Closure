@@ -184,6 +184,7 @@ const ACP_NON_SECURITY_SHRINK_ALLOWED_REMOVALS: ReadonlySet<string> = new Set([
   'workbench_read_draft',
   'workbench_discover_drafts',
   'deep_inquiry_read',
+  'deep_reading_read',
   'assess_visual_opportunities',
   'propose_visual_generation',
   'propose_safe_delete',
@@ -203,6 +204,7 @@ const ACP_NON_SECURITY_SHRINK_ALLOWED_REMOVALS: ReadonlySet<string> = new Set([
  */
 const ACP_READONLY_FORBIDDEN_MARKER_TOOLS: ReadonlySet<string> = new Set([
   'deep_inquiry_start',
+  'deep_reading_start',
   ...DEEP_INQUIRY_COMMAND_TOOL_IDS,
   'propose_visual_generation',
   'set_participation_gear',

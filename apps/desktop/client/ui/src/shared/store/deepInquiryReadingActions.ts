@@ -158,7 +158,8 @@ export function createDeepInquiryReadingActions(
         }));
       }
       try {
-        const res = await deepInquiryApi.startReading({ ...input, projectPath });
+        const sourceSessionId = input.sourceSessionId?.trim() || undefined;
+        const res = await deepInquiryApi.startReading({ ...input, projectPath, sourceSessionId });
         if (!isCurrentProjectScope(originEpoch, projectPath)) return res;
         if (res.ok && res.session) {
           const newSession = res.session;

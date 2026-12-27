@@ -39,8 +39,12 @@ import type {
   DeepInquiryUpdateLimitsResult,
   DeepReadingActionInput,
   DeepReadingDetailResult,
+  DeepReadingListDocsInput,
+  DeepReadingListDocsResult,
   DeepReadingListResult,
   DeepReadingStartInput,
+  DeepReadingSyncToChatInput,
+  DeepReadingSyncToChatResult,
   DeleteDeepInquiryRunResult,
   PromoteReadingNoteInput,
 } from '@closure/shared-contracts';
@@ -302,6 +306,49 @@ export const crystallizeLearnedSkill = (
     input,
   );
 
+export async function listReadingDocs(
+  input: DeepReadingListDocsInput,
+): Promise<DeepReadingListDocsResult> {
+  const fn = readBridge()?.listReadingDocs;
+  if (typeof fn !== 'function') {
+    return { ok: false, docs: [], error: 'desktop listReadingDocs bridge unavailable' };
+  }
+  try {
+    const res = await fn(input);
+    return {
+      ok: Boolean(res?.ok),
+      docs: Array.isArray(res?.docs) ? res.docs : [],
+      ...(res?.error ? { error: res.error } : {}),
+    };
+  } catch (err) {
+    return { ok: false, docs: [], error: toDesktopErrorMessage(err) };
+  }
+}
+
+export async function syncReadingTurnToChat(
+  input: DeepReadingSyncToChatInput,
+): Promise<DeepReadingSyncToChatResult> {
+  const fn = readBridge()?.syncReadingTurnToChat;
+  if (typeof fn !== 'function') {
+    return {
+      ok: false,
+      notified: false,
+      error: 'desktop syncReadingTurnToChat bridge unavailable',
+    };
+  }
+  try {
+    const res = await fn(input);
+    return {
+      ok: Boolean(res?.ok),
+      notified: Boolean(res?.notified),
+      ...(res?.targetSessionId ? { targetSessionId: res.targetSessionId } : {}),
+      ...(res?.error ? { error: res.error } : {}),
+    };
+  } catch (err) {
+    return { ok: false, notified: false, error: toDesktopErrorMessage(err) };
+  }
+}
+
 export const deepInquiryApi: ExtendedDeepInquiryApi = {
   createRun: bindDesktop('deepInquiry', 'createRun') as (
     input: DeepInquiryCreateInput,
@@ -345,6 +392,8 @@ export const deepInquiryApi: ExtendedDeepInquiryApi = {
   startReading: bindDesktop('deepInquiry', 'startReading') as (
     input: DeepReadingStartInput,
   ) => Promise<DeepReadingDetailResult>,
+  listReadingDocs,
+  syncReadingTurnToChat,
   runReadingAction: bindDesktop('deepInquiry', 'runReadingAction') as (
     input: DeepReadingActionInput,
   ) => Promise<DeepReadingDetailResult>,

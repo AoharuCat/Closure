@@ -1,6 +1,6 @@
 import type { IpcRegistryEntry } from './manifestTypes';
 
-/** Domain IPC manifest: deep-inquiry, research, source-lifecycle (58 entries; zero runtime imports). */
+/** Domain IPC manifest: deep-inquiry, research, source-lifecycle (60 entries; zero runtime imports). */
 export const DEEP_INQUIRY_AND_RESEARCH_MANIFEST: readonly IpcRegistryEntry[] = Object.freeze([
   Object.freeze({ preloadPath: 'research.getDocumentParseState', topLevelKey: 'research', channels: Object.freeze(['research:document-parse-state']), transport: 'invoke', domain: 'research', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'baseline-247' }),
   Object.freeze({ preloadPath: 'research.runDocumentParseAction', topLevelKey: 'research', channels: Object.freeze(['research:document-parse-action']), transport: 'invoke', domain: 'research', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'baseline-247' }),
@@ -60,4 +60,6 @@ export const DEEP_INQUIRY_AND_RESEARCH_MANIFEST: readonly IpcRegistryEntry[] = O
   Object.freeze({ preloadPath: 'deepInquiry.branchDryRun', topLevelKey: 'deepInquiry', channels: Object.freeze(['deepInquiry:branch-dry-run']), transport: 'invoke', domain: 'deep-inquiry', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-w3b' }),
   Object.freeze({ preloadPath: 'deepInquiry.branchMerge', topLevelKey: 'deepInquiry', channels: Object.freeze(['deepInquiry:branch-merge']), transport: 'invoke', domain: 'deep-inquiry', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-w3b' }),
   Object.freeze({ preloadPath: 'deepInquiry.branchDiscard', topLevelKey: 'deepInquiry', channels: Object.freeze(['deepInquiry:branch-discard']), transport: 'invoke', domain: 'deep-inquiry', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'deepInquiry.listReadingDocs', topLevelKey: 'deepInquiry', channels: Object.freeze(['deep-inquiry:list-reading-docs']), transport: 'invoke', domain: 'deep-inquiry', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'deepInquiry.syncReadingTurnToChat', topLevelKey: 'deepInquiry', channels: Object.freeze(['deep-inquiry:sync-reading-turn-to-chat']), transport: 'invoke', domain: 'deep-inquiry', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-w3b' }),
 ]);

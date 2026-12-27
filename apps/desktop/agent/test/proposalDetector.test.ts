@@ -10,6 +10,15 @@ import {
   formatDeepInquiryProposalBlock,
   parseDeepInquirySlashIntent,
 } from '../src/inquiry/proposalDetector';
+import {
+  RESIDENT_LEVEL1_TOOL_IDS,
+  classifyDisclosureDomain,
+  inferAutoExpandedDisclosureTools,
+} from '../src/tool/progressiveDisclosure';
+import { registerBuiltinTools } from '../src/tool/builtin';
+import { registry } from '../src/tool/registry';
+import { sanitizeConsultationChildTools } from '../src/tool/chain-consultation-tools';
+import { classifyTool, filterToolsForPolicy } from '../src/runtime/toolPolicy';
 import { createWorkflowRuntime } from './nativeWorkflowFixture';
 import { closeDb } from '../src/agent/persistence';
 
@@ -207,5 +216,93 @@ describe('proposalDetector — /research 与 /read 斜杠意图及 <DEEP_INQUIRY
     const parsed = extractDeepInquiryProposals(assistantMsg!.content);
     expect(parsed.proposals).toHaveLength(1);
     expect(parsed.proposals[0].proposalId).toBe('prop-workflow-1');
+  });
+
+  it('Chat-First 深度共读：/read 携带 docIds、L1 工具数恒定 30、L2 自动展开及工具权限门禁全覆盖', () => {
+    const readAug = buildSlashIntentAugmentation(
+      parseDeepInquirySlashIntent('/read inbox/宋代盐政考.pdf 核对盐引条款')!,
+    );
+    const extracted = extractDeepInquiryProposals(readAug);
+    expect(extracted.proposals).toHaveLength(1);
+    expect(extracted.proposals[0].scenarioId).toBe('deep-read');
+    expect(extracted.proposals[0].docIds).toEqual(['inbox/宋代盐政考.pdf']);
+
+    const protoSeg = buildDeepInquiryProtocolSegment({ creationMode: false });
+    expect(protoSeg).toContain('deep_reading_start');
+    expect(protoSeg).toContain('deep_reading_read');
+    expect(protoSeg).toContain('docIds');
+
+    // Level-1 resident invariant === 30 and deep_reading_* stays L2 deferred
+    expect(RESIDENT_LEVEL1_TOOL_IDS).toHaveLength(30);
+    expect((RESIDENT_LEVEL1_TOOL_IDS as readonly string[]).includes('deep_reading_start')).toBe(
+      false,
+    );
+    expect((RESIDENT_LEVEL1_TOOL_IDS as readonly string[]).includes('deep_reading_read')).toBe(
+      false,
+    );
+    expect(classifyDisclosureDomain('deep_reading_start')).toBe('research');
+    expect(classifyDisclosureDomain('deep_reading_read')).toBe('research');
+
+    // Auto-disclosure triggers on deep-reading / attachment prompts
+    const autoZh = inferAutoExpandedDisclosureTools({
+      userText: '帮我精读 inbox/史料.pdf 里的税制条文',
+    });
+    expect(autoZh).toContain('deep_reading_start');
+    expect(autoZh).toContain('deep_reading_read');
+    const autoSlash = inferAutoExpandedDisclosureTools({
+      userText: '/read materials/doc.docx',
+    });
+    expect(autoSlash).toContain('deep_reading_start');
+    expect(autoSlash).toContain('deep_reading_read');
+    const unrelated = inferAutoExpandedDisclosureTools({
+      userText: '把第三章主角对白改得更克制一点',
+    });
+    expect(unrelated).not.toContain('deep_reading_start');
+    expect(unrelated).not.toContain('deep_reading_read');
+
+    // Tool policy & consultation child guard
+    registerBuiltinTools();
+    expect(classifyTool('deep_reading_start')).toBe('read');
+    expect(classifyTool('deep_reading_read')).toBe('read');
+    const allTools = registry.all();
+    expect(allTools.length).toBeGreaterThan(30);
+
+    const readonlyIds = filterToolsForPolicy({
+      tools: allTools,
+      sessionMode: 'readonly',
+      sessionRole: 'primary',
+    }).map((t) => t.id);
+    expect(readonlyIds).not.toContain('deep_reading_start');
+    expect(readonlyIds).toContain('deep_reading_read');
+
+    const skillReadonlyIds = filterToolsForPolicy({
+      tools: allTools,
+      sessionMode: 'execution',
+      activeSkillPermission: 'readonly',
+      sessionRole: 'primary',
+    }).map((t) => t.id);
+    expect(skillReadonlyIds).not.toContain('deep_reading_start');
+    expect(skillReadonlyIds).toContain('deep_reading_read');
+
+    const childIds = filterToolsForPolicy({
+      tools: allTools,
+      sessionMode: 'execution',
+      sessionRole: 'child',
+    }).map((t) => t.id);
+    expect(childIds).not.toContain('deep_reading_start');
+    expect(childIds).not.toContain('deep_reading_read');
+
+    const chapterChainIds = filterToolsForPolicy({
+      tools: allTools,
+      sessionMode: 'execution',
+      sessionRole: 'primary',
+      workflowId: 'chapter-chain',
+    }).map((t) => t.id);
+    expect(chapterChainIds).not.toContain('deep_reading_start');
+    expect(chapterChainIds).not.toContain('deep_reading_read');
+
+    expect(
+      sanitizeConsultationChildTools(['deep_reading_start', 'deep_reading_read', 'recall_story']),
+    ).toEqual(['recall_story']);
   });
 });

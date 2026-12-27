@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1728,
+  "totalViolations": 1724,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,14 +13,14 @@
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 358,
+    "no-new-file-over-500-lines": 357,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
     "no-unwrapped-project-parse": 0,
     "no-raw-guarded-ipc-in-new-domain": 0,
     "no-bare-app-get-version": 0,
-    "no-new-sync-fs-in-main": 939,
+    "no-new-sync-fs-in-main": 936,
     "no-new-non-core-appstore-slice": 0,
     "no-new-eager-import-in-main-index": 50,
     "no-unwired-orphan-module": 0,
@@ -34,10 +34,10 @@
       "file": "apps/desktop/agent/src/agent/bridgeExecutor.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1239 lines (limit 800)",
-      "line": 1239,
+      "sample": "1236 lines (limit 800)",
+      "line": 1236,
       "count": 1,
-      "maxLines": 1239
+      "maxLines": 1236
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/agent/sessionTranscriptSink.ts|<file-lines>|max-lines:800",
@@ -364,10 +364,10 @@
       "file": "apps/desktop/agent/src/tool/chain-consultation-tools.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1009 lines (limit 800)",
-      "line": 1009,
+      "sample": "1008 lines (limit 800)",
+      "line": 1008,
       "count": 1,
-      "maxLines": 1009
+      "maxLines": 1008
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/tool/diagnose-impacts.ts|<file-lines>|max-lines:800",
@@ -397,10 +397,10 @@
       "file": "apps/desktop/agent/src/tool/progressiveDisclosure.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1044 lines (limit 800)",
-      "line": 1044,
+      "sample": "1039 lines (limit 800)",
+      "line": 1039,
       "count": 1,
-      "maxLines": 1044
+      "maxLines": 1039
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/tool/searchBoostParallel.ts|<file-lines>|max-lines:800",
@@ -936,10 +936,10 @@
       "file": "apps/desktop/client/shell/main/ipc/deepInquiryIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2372 lines (limit 800)",
-      "line": 2372,
+      "sample": "2348 lines (limit 800)",
+      "line": 2348,
       "count": 1,
-      "maxLines": 2372
+      "maxLines": 2348
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/gitIpc.ts|<file-lines>|max-lines:800",
@@ -1079,10 +1079,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolExecution.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2222 lines (limit 800)",
-      "line": 2222,
+      "sample": "2205 lines (limit 800)",
+      "line": 2205,
       "count": 1,
-      "maxLines": 2222
+      "maxLines": 2205
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/assetCardsHandlers.ts|<file-lines>|max-lines:800",
@@ -1574,10 +1574,10 @@
       "file": "apps/desktop/client/shell/main/runtime/deepInquiry/pageIndexTools.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1408 lines (limit 800)",
-      "line": 1408,
+      "sample": "1389 lines (limit 800)",
+      "line": 1389,
       "count": 1,
-      "maxLines": 1408
+      "maxLines": 1389
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/deepInquiry/producerV2.ts|<file-lines>|max-lines:800",
@@ -1596,10 +1596,10 @@
       "file": "apps/desktop/client/shell/main/runtime/deepInquiry/readingEngine.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1413 lines (limit 800)",
-      "line": 1413,
+      "sample": "1410 lines (limit 800)",
+      "line": 1410,
       "count": 1,
-      "maxLines": 1413
+      "maxLines": 1410
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/deepInquiry/recursiveDagEngine.ts|<file-lines>|max-lines:800",
@@ -1805,10 +1805,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/toolMeta.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1091 lines (limit 800)",
-      "line": 1091,
+      "sample": "1090 lines (limit 800)",
+      "line": 1090,
       "count": 1,
-      "maxLines": 1091
+      "maxLines": 1090
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/WorkbenchDraftPanel.tsx|<file-lines>|max-lines:800",
@@ -2993,10 +2993,10 @@
       "file": "packages/creative-domains/src/runtime/deepInquiry/sqliteStore.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3080 lines (limit 800)",
-      "line": 3080,
+      "sample": "3061 lines (limit 800)",
+      "line": 3061,
       "count": 1,
-      "maxLines": 3080
+      "maxLines": 3061
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/media-research/src/fs/manuscriptExportVisuals.ts|<file-lines>|max-lines:800",
@@ -3851,10 +3851,10 @@
       "file": "packages/shared-contracts/src/contracts/deepInquiry.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1964 lines (limit 800)",
-      "line": 1964,
+      "sample": "1933 lines (limit 800)",
+      "line": 1933,
       "count": 1,
-      "maxLines": 1964
+      "maxLines": 1933
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/emotion-verify.ts|<file-lines>|max-lines:800",
@@ -4060,10 +4060,10 @@
       "file": "packages/shared-contracts/src/ipc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3314 lines (limit 800)",
-      "line": 3314,
+      "sample": "3313 lines (limit 800)",
+      "line": 3313,
       "count": 1,
-      "maxLines": 3314
+      "maxLines": 3313
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/ipc/desktopApi.ts|<file-lines>|max-lines:800",
@@ -4543,10 +4543,10 @@
       "file": "apps/desktop/agent/src/runtime/toolPolicy.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "579 lines (limit 500)",
-      "line": 579,
+      "sample": "578 lines (limit 500)",
+      "line": 578,
       "count": 1,
-      "maxLines": 579
+      "maxLines": 578
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/tool/atlas-sync.ts|<file-lines>|max-lines:500",
@@ -5735,17 +5735,6 @@
       "line": 798,
       "count": 1,
       "maxLines": 798
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/deep-creative/v2/DeepReadWorkspace.tsx|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/ui/src/features/deep-creative/v2/DeepReadWorkspace.tsx",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "557 lines (limit 500)",
-      "line": 557,
-      "count": 1,
-      "maxLines": 557
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/deep-creative/v2/HotLimitsAndPlanDrawer.tsx|<file-lines>|max-lines:500",
@@ -11544,7 +11533,7 @@
       "symbol": "cleanupUnappliedInquiryAuthorProposals->existsSync",
       "anchor": "86489cb3680ec9f7",
       "sample": "if (!existsSync(piDurablePath)) return 0;",
-      "line": 890,
+      "line": 888,
       "count": 1
     },
     {
@@ -11554,7 +11543,7 @@
       "symbol": "lstatSafe->lstatSync",
       "anchor": "15beabae28b882e7",
       "sample": "return lstatSync(targetPath);",
-      "line": 678,
+      "line": 676,
       "count": 1
     },
     {
@@ -11564,7 +11553,7 @@
       "symbol": "resolveSafeWorkspaceArtifactDir->existsSync",
       "anchor": "e404b72b92585450",
       "sample": "const hasMarker = markers.some((name) => existsSync(path.join(absDir, name)));",
-      "line": 827,
+      "line": 825,
       "count": 1
     },
     {
@@ -11574,7 +11563,7 @@
       "symbol": "scanExpertProfilesDirForCatalog->existsSync",
       "anchor": "a280d00f82e66b96",
       "sample": "if (!existsSync(dirPath)) return [];",
-      "line": 429,
+      "line": 427,
       "count": 1
     },
     {
@@ -11584,7 +11573,7 @@
       "symbol": "scanExpertProfilesDirForCatalog->lstatSync",
       "anchor": "a9510104997db2af",
       "sample": "const stat = lstatSync(fullPath);",
-      "line": 442,
+      "line": 440,
       "count": 1
     },
     {
@@ -11594,7 +11583,7 @@
       "symbol": "scanExpertProfilesDirForCatalog->readdirSync",
       "anchor": "ea3c2e592bb7b3e7",
       "sample": "entries = readdirSync(dirPath)",
-      "line": 432,
+      "line": 430,
       "count": 1
     },
     {
@@ -11604,7 +11593,7 @@
       "symbol": "scanExpertProfilesDirForCatalog->readFileSync",
       "anchor": "1c33e009ca581e59",
       "sample": "const raw = readFileSync(fullPath, 'utf8');",
-      "line": 446,
+      "line": 444,
       "count": 1
     },
     {
@@ -13624,7 +13613,7 @@
       "symbol": "executeHandler->existsSync",
       "anchor": "57411e263574db60",
       "sample": "return existsSync(full) ? realpathSync.native(full) : full;",
-      "line": 1706,
+      "line": 1694,
       "count": 1
     },
     {
@@ -13634,7 +13623,7 @@
       "symbol": "executeHandler->existsSync",
       "anchor": "f86573709ccbb768",
       "sample": "const realProjectRoot = existsSync(projectDir)",
-      "line": 1700,
+      "line": 1688,
       "count": 1
     },
     {
@@ -13644,7 +13633,7 @@
       "symbol": "normalizeProjectDirForSessionMatch->existsSync",
       "anchor": "72e39d773bb01ea5",
       "sample": "const canonical = existsSync(resolved) ? realpathSync.native(resolved) : resolved;",
-      "line": 733,
+      "line": 739,
       "count": 1
     },
     {
@@ -16404,7 +16393,7 @@
       "symbol": "isInquiryArtifactSubdir->existsSync",
       "anchor": "016d23bd3eed495c",
       "sample": "existsSync(path.join(subdirAbs, '01-plan.md'))",
-      "line": 640,
+      "line": 577,
       "count": 1
     },
     {
@@ -16414,7 +16403,7 @@
       "symbol": "isInquiryArtifactSubdir->existsSync",
       "anchor": "9e5af209975ed88c",
       "sample": "existsSync(path.join(subdirAbs, '00-brief.md')) ||",
-      "line": 639,
+      "line": 576,
       "count": 1
     },
     {
@@ -16424,7 +16413,7 @@
       "symbol": "loadProjectDocuments->existsSync",
       "anchor": "11cd8df7741b78f1",
       "sample": "if (!existsSync(full)) continue;",
-      "line": 706,
+      "line": 642,
       "count": 1
     },
     {
@@ -16434,7 +16423,7 @@
       "symbol": "loadProjectDocuments->existsSync",
       "anchor": "28eb8c1b2470a618",
       "sample": "if (existsSync(globalRoot)) {",
-      "line": 694,
+      "line": 630,
       "count": 1
     },
     {
@@ -16444,7 +16433,7 @@
       "symbol": "loadProjectDocuments->existsSync",
       "anchor": "36e2429ee3078956",
       "sample": "if (existsSync(materialsDir)) {",
-      "line": 566,
+      "line": 476,
       "count": 1
     },
     {
@@ -16454,7 +16443,7 @@
       "symbol": "loadProjectDocuments->existsSync",
       "anchor": "d8cfc52bce24cf27",
       "sample": "if (!existsSync(extraDir)) continue;",
-      "line": 648,
+      "line": 585,
       "count": 1
     },
     {
@@ -16464,7 +16453,7 @@
       "symbol": "loadProjectDocuments->readFileSync",
       "anchor": "461238f6ffa8fb53",
       "sample": "const rawBytes = readFileSync(full);",
-      "line": 584,
+      "line": 494,
       "count": 4
     },
     {
@@ -16474,7 +16463,7 @@
       "symbol": "loadRegisteredMaterialDocument->existsSync",
       "anchor": "11cd8df7741b78f1",
       "sample": "if (!existsSync(full)) continue;",
-      "line": 756,
+      "line": 695,
       "count": 2
     },
     {
@@ -16484,7 +16473,7 @@
       "symbol": "loadRegisteredMaterialDocument->readFileSync",
       "anchor": "461238f6ffa8fb53",
       "sample": "const rawBytes = readFileSync(full);",
-      "line": 757,
+      "line": 696,
       "count": 2
     },
     {
@@ -16494,7 +16483,7 @@
       "symbol": "scanMineruArtifactsInProject->existsSync",
       "anchor": "06453077fd32c835",
       "sample": "if (!existsSync(artifactRoot)) continue;",
-      "line": 334,
+      "line": 269,
       "count": 1
     },
     {
@@ -16504,7 +16493,7 @@
       "symbol": "scanMineruArtifactsInProject->existsSync",
       "anchor": "fd2b45b399f423b2",
       "sample": "if (!existsSync(manifestPath)) continue;",
-      "line": 344,
+      "line": 279,
       "count": 1
     },
     {
@@ -16514,7 +16503,7 @@
       "symbol": "scanMineruArtifactsInProject->readdirSync",
       "anchor": "3aca4ff6ebcc405b",
       "sample": "entries = readdirSync(artifactRoot);",
-      "line": 337,
+      "line": 272,
       "count": 1
     },
     {
@@ -16524,37 +16513,7 @@
       "symbol": "scanMineruArtifactsInProject->readFileSync",
       "anchor": "9d0db51e17b79ebf",
       "sample": "const manifestBytes = readFileSync(manifestPath);",
-      "line": 346,
-      "count": 1
-    },
-    {
-      "fingerprint": "no-new-sync-fs-in-main|apps/desktop/client/shell/main/runtime/deepInquiry/pageIndexTools.ts|walkFilesRecursive->existsSync|208faaca39949c5a",
-      "rule": "no-new-sync-fs-in-main",
-      "file": "apps/desktop/client/shell/main/runtime/deepInquiry/pageIndexTools.ts",
-      "symbol": "walkFilesRecursive->existsSync",
-      "anchor": "208faaca39949c5a",
-      "sample": "if (!existsSync(rootDir)) return out;",
-      "line": 428,
-      "count": 1
-    },
-    {
-      "fingerprint": "no-new-sync-fs-in-main|apps/desktop/client/shell/main/runtime/deepInquiry/pageIndexTools.ts|walkFilesRecursive->readdirSync|96158bf3c838f0a2",
-      "rule": "no-new-sync-fs-in-main",
-      "file": "apps/desktop/client/shell/main/runtime/deepInquiry/pageIndexTools.ts",
-      "symbol": "walkFilesRecursive->readdirSync",
-      "anchor": "96158bf3c838f0a2",
-      "sample": "names = readdirSync(current);",
-      "line": 434,
-      "count": 1
-    },
-    {
-      "fingerprint": "no-new-sync-fs-in-main|apps/desktop/client/shell/main/runtime/deepInquiry/pageIndexTools.ts|walkFilesRecursive->statSync|f0ffb3520a2d54f5",
-      "rule": "no-new-sync-fs-in-main",
-      "file": "apps/desktop/client/shell/main/runtime/deepInquiry/pageIndexTools.ts",
-      "symbol": "walkFilesRecursive->statSync",
-      "anchor": "f0ffb3520a2d54f5",
-      "sample": "const st = statSync(full);",
-      "line": 442,
+      "line": 281,
       "count": 1
     },
     {

@@ -13,6 +13,8 @@ import {
   type DeepReadingListResult,
   type DeepReadingSessionSummary,
   type DeepReadingStartInput,
+  type DeepReadingSyncToChatInput,
+  type DeepReadingSyncToChatResult,
   type DeepReadingTurnView,
   type InquirySourceCitationView,
   type NativeReadContext,
@@ -20,7 +22,6 @@ import {
   type ReadingActionKind,
   type ReadingDagCompareInput,
   type ReadingDagDerivesKind,
-  type ReadingDagEdge,
   type ReadingDagForkInput,
   type ReadingDagGraphSnapshot,
   type ReadingDagPresupposeInput,
@@ -48,6 +49,16 @@ import {
   unregisterActiveDeepWork,
   withDeepReadingSessionLock,
 } from '@closure/creative-domains/runtime/deepInquiry/multiOpenConcurrency';
+import {
+  buildReadingDagGraphSnapshotFromStore,
+  buildReadingTurnEdges,
+  buildReadingTurnSummaryPayload,
+  formatActiveReadingGraphSummaryLines,
+  formatParentTurnContext,
+  notifyLeaderReadingTurnEvent,
+  validateReadingSourceSessionOwnership,
+} from './readingLeaderBridge';
+import { isDirectDiskDocRefAdultRestricted } from './readingInboxScanner';
 import {
   ACTION_DIRECTIVES,
   projectHighlightsMarkdown,
@@ -205,6 +216,7 @@ export interface DeepReadingContextOptions {
   readonly validateReadContext?: () => Promise<void>;
   readonly allowedRetrievalTools?: readonly string[];
   readonly allowAdult?: boolean;
+  readonly skipAutoWakeup?: boolean;
 }
 
 interface ReadingDagDerivationOptions {
@@ -239,13 +251,7 @@ type ReadingWriteGateResult =
     }
   | { readonly ok: false; readonly error: string };
 
-/**
- * P0-2 Authoritative fail-closed write gate for all reading & reading-DAG write entrypoints:
- * 1. `00000` showcase sandbox hard deny (zero DB creation/writes).
- * 2. `assertWritableSafePath(projectRoot)`.
- * 3. Main-process authoritative `resolveProjectEffectiveRatingTrack` (never escalated by caller `allowAdult: true`).
- * 4. When `!allowAdult`, blocks adult-restricted sessions (zero existence oracle) and adult-marked inputs.
- */
+/** Fail-closed write gate: 00000 sandbox deny, writable path check, and authoritative dual-track isolation. */
 function authorizeReadingSessionWrite(
   projectRoot: string,
   opts: {
@@ -335,18 +341,30 @@ export async function startDeepReadingSession(
       asOfEpisodeId: input.asOfEpisodeId,
       targetChapterId: resolvedTrack.targetChapterId,
       hasAdultPayload: payloadHasAdultOnlyContent,
-      matchesAdultMaterial: (docId) => matchesAdultMaterialRef(docId, adultScope.adultMaterialKeys),
+      matchesAdultMaterial: (docId) =>
+        matchesAdultMaterialRef(docId, adultScope.adultMaterialKeys) ||
+        isDirectDiskDocRefAdultRestricted(projectRoot, docId),
     });
     if (!precheck.ok) return { ok: false, error: precheck.error, turns: [] };
   }
-  const store = getDeepInquiryStore(projectRoot);
+  const rawSourceSessionId = input.sourceSessionId?.trim() || undefined;
+  if (rawSourceSessionId) {
+    const own = validateReadingSourceSessionOwnership(projectRoot, rawSourceSessionId);
+    if (!own.ok) return { ok: false, error: own.error, turns: [] };
+  }
   const primaryDoc = resolveProjectDocument(projectRoot, input.docIds[0]!, {
     allowAdult: effectiveAllowAdult,
     targetChapterId: resolvedTrack.targetChapterId,
   });
-  const title =
-    input.title?.trim() ||
-    (primaryDoc ? `共读《${primaryDoc.title}》` : `深度共读 (${input.docIds[0]})`);
+  if (!primaryDoc) {
+    return {
+      ok: false,
+      error: `未找到可读文档：${input.docIds[0]}（若为 PDF/DOCX 附件，请等待解析完成后重试）`,
+      turns: [],
+    };
+  }
+  const store = getDeepInquiryStore(projectRoot);
+  const title = input.title?.trim() || `共读《${primaryDoc.title}》`;
   const nowMs = Date.now();
   const sessionId = `read-${randomUUID().slice(0, 12)}`;
   const { slug, artifactDirRelPath } = buildWorkspaceArtifactRelDir(
@@ -356,6 +374,7 @@ export async function startDeepReadingSession(
     nowMs,
   );
   const initialAction: ReadingActionKind = input.initialAction ?? 'overview';
+  const sourceSessionId = rawSourceSessionId;
   store.insertReadingSession(
     {
       sessionId,
@@ -367,6 +386,7 @@ export async function startDeepReadingSession(
       currentAction: initialAction,
       turnCount: 0,
       artifactDirRelPath,
+      ...(sourceSessionId ? { sourceSessionId } : {}),
       ratingTrack: resolvedTrack.track,
       ...(resolvedTrack.targetChapterId ? { targetChapterId: resolvedTrack.targetChapterId } : {}),
       createdAtMs: nowMs,
@@ -375,7 +395,7 @@ export async function startDeepReadingSession(
     input.focusPrompt,
   );
 
-  return runDeepReadingAction({
+  const res = await runDeepReadingAction({
     projectPath: projectRoot,
     sessionId,
     actionKind: initialAction,
@@ -387,6 +407,80 @@ export async function startDeepReadingSession(
     ...(input.allowedRetrievalTools ? { allowedRetrievalTools: input.allowedRetrievalTools } : {}),
     allowAdult: effectiveAllowAdult,
   });
+  if (
+    res.ok &&
+    res.session &&
+    res.turns.length > 0 &&
+    !input.skipAutoWakeup &&
+    res.session.sourceSessionId
+  ) {
+    await notifyLeaderReadingTurnEvent({
+      projectRoot,
+      store,
+      session: res.session,
+      turn: res.turns[0]!,
+      sourceSessionId: res.session.sourceSessionId,
+      isInitialTurn: true,
+      allowAdultOverride: effectiveAllowAdult,
+      isSessionAdultRestricted: () =>
+        isReadingSessionAdultRestricted(
+          store,
+          res.session!,
+          collectDeepInquiryAdultScope(projectRoot),
+        ),
+    }).catch(() => false);
+  }
+  return res;
+}
+
+export async function syncReadingTurnToChat(
+  input: DeepReadingSyncToChatInput & DeepReadingContextOptions,
+): Promise<DeepReadingSyncToChatResult> {
+  const projectRoot = path.resolve(input.projectPath);
+  const auth = authorizeReadingSessionWrite(projectRoot, {
+    sessionId: input.sessionId,
+    readContext: input.readContext,
+    callerAllowAdult: input.allowAdult,
+  });
+  if (!auth.ok) return { ok: false, notified: false, error: auth.error };
+  let { session } = auth;
+  const { store, allowAdult } = auth;
+  const requestedSource = input.sourceSessionId?.trim() || undefined;
+  const targetSessionId = requestedSource ?? session.sourceSessionId;
+  if (!targetSessionId)
+    return { ok: false, notified: false, error: '当前共读会话未绑定来源对话（sourceSessionId）' };
+  const ownership = validateReadingSourceSessionOwnership(projectRoot, targetSessionId);
+  if (!ownership.ok) return { ok: false, notified: false, error: ownership.error };
+  if (requestedSource && requestedSource !== session.sourceSessionId) {
+    session =
+      store.updateReadingSession(session.sessionId, { sourceSessionId: requestedSource }) ??
+      session;
+  }
+  const turns = store.listReadingTurns(session.sessionId);
+  const turn = input.turnId
+    ? turns.find((t) => t.turnId === input.turnId)
+    : turns[turns.length - 1];
+  if (!turn) {
+    return {
+      ok: false,
+      notified: false,
+      targetSessionId,
+      error: input.turnId ? `未找到共读轮次：${input.turnId}` : '当前共读会话尚无已完成的共读笔记',
+    };
+  }
+  const notified = await notifyLeaderReadingTurnEvent({
+    projectRoot,
+    store,
+    session,
+    turn,
+    sourceSessionId: targetSessionId,
+    isInitialTurn: false,
+    manualSync: true,
+    allowAdultOverride: allowAdult,
+    isSessionAdultRestricted: () =>
+      isReadingSessionAdultRestricted(store, session, collectDeepInquiryAdultScope(projectRoot)),
+  });
+  return { ok: true, notified, targetSessionId };
 }
 
 export async function runDeepReadingAction(
@@ -463,24 +557,26 @@ export async function runDeepReadingAction(
         turns: [],
       });
       const primaryDocId = session.docIds[0]!;
-      outline = docOutline(projectRoot, primaryDocId);
+      const docOpts = { allowAdult: effectiveAllowAdult, targetChapterId: session.targetChapterId };
+      outline = docOutline(projectRoot, primaryDocId, docOpts);
       const readPage = docRead(
         projectRoot,
         primaryDocId,
         input.pageSpec ?? (input.actionKind === 'overview' ? '1-3' : '1'),
+        docOpts,
       );
       const secondDocId =
         input.actionKind === 'compare'
           ? (input.compareDocId ?? session.docIds[1] ?? primaryDocId)
           : '';
       const secondRead = secondDocId
-        ? docRead(projectRoot, secondDocId, input.pageSpec ?? '1-3')
+        ? docRead(projectRoot, secondDocId, input.pageSpec ?? '1-3', docOpts)
         : null;
       const compareDocTitle =
         secondRead?.ok && secondRead.formattedText ? (secondRead.docTitle ?? secondDocId) : '';
       const comparePageText = secondRead?.ok ? (secondRead.formattedText ?? '') : '';
       const searchHits = input.focusPrompt?.trim()
-        ? docFind(projectRoot, primaryDocId, input.focusPrompt, 12)
+        ? docFind(projectRoot, primaryDocId, input.focusPrompt, 12, docOpts)
         : [];
       const searchSection = searchHits.length
         ? clampUtf8(
@@ -622,12 +718,16 @@ export async function runDeepReadingAction(
       const citations: InquirySourceCitationView[] = [];
       const addCitation = (quoteExcerpt: string, claimedPage?: number) =>
         citations.push(
-          buildVerifiedCitation(projectRoot, {
-            citationId: `rcit-${randomUUID().slice(0, 8)}`,
-            docId: readPage.docId || primaryDocId,
-            quoteExcerpt,
-            claimedPage,
-          }),
+          buildVerifiedCitation(
+            projectRoot,
+            {
+              citationId: `rcit-${randomUUID().slice(0, 8)}`,
+              docId: readPage.docId || primaryDocId,
+              quoteExcerpt,
+              claimedPage,
+            },
+            docOpts,
+          ),
         );
       if (Array.isArray(parsedTail?.citations) && parsedTail.citations.length > 0) {
         for (const c of parsedTail.citations.slice(0, 4))
@@ -642,25 +742,19 @@ export async function runDeepReadingAction(
 
       const existingTurns = store.listReadingTurns(input.sessionId);
       const newTurnId = `rturn-${randomUUID().slice(0, 10)}`;
-      const derivesKind: ReadingDagDerivesKind = input.derivesKind ?? 'linear';
-      const resolvedParentTurnIds =
-        input.parentTurnIds !== undefined
-          ? [
-              ...new Set(
-                input.parentTurnIds.filter((id) => typeof id === 'string' && id.trim().length > 0),
-              ),
-            ]
-          : existingTurns.length > 0
-            ? [existingTurns[existingTurns.length - 1]!.turnId]
-            : [];
-      const resolvedLens = input.lens?.trim() || undefined;
-      const relationEdges: ReadingDagEdge[] = resolvedParentTurnIds.map((fromTurnId) => ({
-        fromTurnId,
-        toTurnId: newTurnId,
-        kind: derivesKind,
-        ...(resolvedLens ? { lens: resolvedLens } : {}),
-        ...(input.edgeLabel?.trim() ? { label: input.edgeLabel.trim() } : {}),
-      }));
+      const {
+        derivesKind,
+        parentTurnIds: resolvedParentTurnIds,
+        lens: resolvedLens,
+        relationEdges,
+      } = buildReadingTurnEdges({
+        newTurnId,
+        existingTurns,
+        parentTurnIds: input.parentTurnIds,
+        derivesKind: input.derivesKind,
+        lens: input.lens,
+        edgeLabel: input.edgeLabel,
+      });
       const turn = store.insertReadingTurn({
         turnId: newTurnId,
         sessionId: input.sessionId,
@@ -687,7 +781,6 @@ export async function runDeepReadingAction(
         currentAction: input.actionKind,
         turnCount: assignedOrdinal,
       })!;
-
       const paddedSeq = String(assignedOrdinal).padStart(2, '0');
       if (input.actionKind === 'overview' && assignedOrdinal === 1) {
         writeReadingArtifact(
@@ -704,27 +797,20 @@ export async function runDeepReadingAction(
         `# ${directive.label}${turn.pageRangeLabel ? `（${turn.pageRangeLabel}）` : ''}\n\n${cleanNotes}\n`,
       );
       projectHighlightsMarkdown(projectRoot, updatedSession, allTurns);
-
       emitDeepInquiryEvent({
         projectPath: projectRoot,
         readingSessionId: input.sessionId,
         kind: 'reading-turn-updated',
         deltaText: directive.label,
       });
-
-      return {
-        ok: true,
+      return buildReadingTurnSummaryPayload({
         session: updatedSession,
         outline,
-        ...(readPage.formattedText ? { currentPageText: readPage.formattedText } : {}),
-        ...(readPage.firstPhysicalPage !== undefined
-          ? { currentPhysicalPage: readPage.firstPhysicalPage }
-          : {}),
-        ...(readPage.firstPrintedPage !== undefined
-          ? { currentPrintedPage: readPage.firstPrintedPage }
-          : {}),
+        formattedText: readPage.formattedText,
+        firstPhysicalPage: readPage.firstPhysicalPage,
+        firstPrintedPage: readPage.firstPrintedPage,
         turns: allTurns,
-      };
+      });
     });
   } finally {
     const currentSet = activeReadingSessions.get(key);
@@ -742,8 +828,15 @@ function isReadingSessionAdultRestricted(
   session: DeepReadingSessionSummary,
   scope: DeepInquiryAdultScope,
 ): boolean {
-  if (payloadHasAdultOnlyContent(session)) return true;
-  if (session.docIds.some((docId) => matchesAdultMaterialRef(docId, scope.adultMaterialKeys)))
+  if (session.ratingTrack === 'dual_track_adult' || payloadHasAdultOnlyContent(session))
+    return true;
+  if (
+    session.docIds.some(
+      (docId) =>
+        matchesAdultMaterialRef(docId, scope.adultMaterialKeys) ||
+        isDirectDiskDocRefAdultRestricted(session.projectPath, docId),
+    )
+  )
     return true;
   const focusPrompt = store.getReadingFocusPrompt(session.sessionId);
   if (focusPrompt && payloadHasAdultOnlyContent(focusPrompt)) return true;
@@ -815,13 +908,14 @@ export function getDeepReadingDetail(input: {
         return notFound;
       const turns = store.listReadingTurns(input.sessionId);
       const primaryDocId = session.docIds[0];
-      const rawOutline = primaryDocId ? docOutline(projectRoot, primaryDocId) : [];
+      const docOpts = { allowAdult, targetChapterId: session.targetChapterId };
+      const rawOutline = primaryDocId ? docOutline(projectRoot, primaryDocId, docOpts) : [];
       const outline = allowAdult
         ? rawOutline
         : rawOutline.filter((entry) => !payloadHasAdultOnlyContent(entry));
       const targetPage = input.physicalPage ?? turns[turns.length - 1]?.physicalPage ?? 1;
       const pageRead = primaryDocId
-        ? docRead(projectRoot, primaryDocId, String(targetPage))
+        ? docRead(projectRoot, primaryDocId, String(targetPage), docOpts)
         : undefined;
       const safePageText = pageRead?.formattedText
         ? allowAdult
@@ -829,28 +923,20 @@ export function getDeepReadingDetail(input: {
           : stripRestrictedTextBlocks(pageRead.formattedText, READING_ADULT_PRUNE)
         : undefined;
 
-      return {
-        ok: true,
+      return buildReadingTurnSummaryPayload({
         session,
         outline,
-        ...(safePageText ? { currentPageText: safePageText } : {}),
-        ...(pageRead?.firstPhysicalPage !== undefined
-          ? { currentPhysicalPage: pageRead.firstPhysicalPage }
-          : {}),
-        ...(pageRead?.firstPrintedPage !== undefined
-          ? { currentPrintedPage: pageRead.firstPrintedPage }
-          : {}),
+        formattedText: safePageText,
+        firstPhysicalPage: pageRead?.firstPhysicalPage,
+        firstPrintedPage: pageRead?.firstPrintedPage,
         turns,
-      };
+      });
     },
     notFound,
   );
 }
 
-/**
- * Promotes a `/read` deep-reading note (with its document IDs and dual page anchor)
- * directly into a full `InquiryGraph v20` deep inquiry run!
- */
+/** Promotes a `/read` deep-reading note into an `InquiryGraph v20` deep inquiry run. */
 export async function promoteReadingNoteToInquiry(
   input: PromoteReadingNoteInput &
     Pick<DeepReadingContextOptions, 'asOfEpisodeId' | 'povCharacterId'>,
@@ -896,81 +982,6 @@ export async function promoteReadingNoteToInquiry(
 }
 
 // ── Wave 18C: Reading Engine DAG Operations & Read-Only Graph Projection ──
-
-function buildReadingDagGraphSnapshotFromStore(
-  session: DeepReadingSessionSummary,
-  turns: readonly ReadingDagTurn[],
-): ReadingDagGraphSnapshot {
-  const turnIds = new Set(turns.map((t) => t.turnId));
-  const edgeMap = new Map<string, ReadingDagEdge>();
-  const hasChild = new Set<string>();
-  const lensesSet = new Set<string>();
-  let forkCount = 0;
-  let compareCount = 0;
-  let rereadCount = 0;
-  let presupposeCount = 0;
-
-  for (const turn of turns) {
-    if (turn.lens?.trim()) lensesSet.add(turn.lens.trim());
-    if (turn.derivesKind === 'fork') forkCount += 1;
-    else if (turn.derivesKind === 'compare') compareCount += 1;
-    else if (turn.derivesKind === 'reread') rereadCount += 1;
-    else if (turn.derivesKind === 'presuppose') presupposeCount += 1;
-
-    const explicitEdges =
-      turn.relationEdges.length > 0
-        ? turn.relationEdges
-        : turn.parentTurnIds.map(
-            (pid): ReadingDagEdge => ({
-              fromTurnId: pid,
-              toTurnId: turn.turnId,
-              kind: turn.derivesKind,
-              ...(turn.lens ? { lens: turn.lens } : {}),
-            }),
-          );
-    for (const edge of explicitEdges) {
-      if (!turnIds.has(edge.fromTurnId) || !turnIds.has(edge.toTurnId)) continue;
-      const key = `${edge.fromTurnId}->${edge.toTurnId}:${edge.kind}:${edge.lens ?? ''}`;
-      if (!edgeMap.has(key)) edgeMap.set(key, edge);
-      hasChild.add(edge.fromTurnId);
-    }
-    for (const pid of turn.parentTurnIds) {
-      if (turnIds.has(pid)) hasChild.add(pid);
-    }
-  }
-
-  const rootTurnIds = turns
-    .filter((t) => t.parentTurnIds.filter((pid) => turnIds.has(pid)).length === 0)
-    .map((t) => t.turnId);
-  const leafTurnIds = turns.filter((t) => !hasChild.has(t.turnId)).map((t) => t.turnId);
-
-  return {
-    sessionId: session.sessionId,
-    title: session.title,
-    docIds: [...session.docIds],
-    status: session.status,
-    turnCount: turns.length,
-    rootTurnIds,
-    leafTurnIds,
-    lenses: [...lensesSet],
-    forkCount,
-    compareCount,
-    rereadCount,
-    presupposeCount,
-    turns: [...turns],
-    edges: [...edgeMap.values()],
-    updatedAtMs: session.updatedAtMs,
-  };
-}
-
-function formatParentTurnContext(label: string, turn: ReadingDagTurn): string {
-  const lensTag = turn.lens ? ` · 透镜：${turn.lens}` : '';
-  const pageTag = turn.pageRangeLabel ? ` · 页段：${turn.pageRangeLabel}` : '';
-  return [
-    `### ${label}（\`${turn.turnId}\` · ${turn.actionKind}${lensTag}${pageTag}）`,
-    turn.notesMarkdown.slice(0, 4_000),
-  ].join('\n');
-}
 
 /**
  * 同源分叉多视角共读（Fork）：从同一个 `sourceTurnId` 分叉出 1..6 个独立透镜分支。
@@ -1309,9 +1320,7 @@ export async function presupposePremises(
   };
 }
 
-/**
- * 纯只读获取单个共读会话的完整 DAG 图谱快照（零建库、双轨拦截）。
- */
+/** Pure read-only snapshot of a single reading session DAG (zero-DB, dual-track isolated). */
 export function getReadingDagGraph(input: {
   projectPath: string;
   sessionId: string;
@@ -1345,10 +1354,7 @@ export function getReadingDagGraph(input: {
   );
 }
 
-/**
- * 纯只读投影当前项目活跃共读 DAG 图谱摘要（供 Wave 18BC 胶水层接入 `sessionStateNote.ts`）。
- * 严格遵守 `00000` 沙盒零建库零写入与全龄/R18 双轨 Fail-Closed 拦截。
- */
+/** Pure read-only projection of active reading DAG summary (00000 zero-DB, Fail-Closed dual-track). */
 export function projectActiveReadingGraphSnapshot(
   projectDir: string,
   readContext?: unknown,
@@ -1388,16 +1394,7 @@ export function projectActiveReadingGraphSnapshot(
         ),
       );
       const totalTurns = visibleSessions.reduce((acc, s) => acc + s.turnCount, 0);
-      const summaryLines = snapshots.map((g) => {
-        const dagParts: string[] = [];
-        if (g.forkCount > 0) dagParts.push(`fork:${g.forkCount}`);
-        if (g.compareCount > 0) dagParts.push(`compare:${g.compareCount}`);
-        if (g.rereadCount > 0) dagParts.push(`reread:${g.rereadCount}`);
-        if (g.presupposeCount > 0) dagParts.push(`presuppose:${g.presupposeCount}`);
-        const lensPart = g.lenses.length > 0 ? ` · 透镜[${g.lenses.slice(0, 4).join('/')}]` : '';
-        const dagBadge = dagParts.length > 0 ? ` (${dagParts.join(', ')})` : '';
-        return `- 《${g.title}》(\`${g.sessionId}\`, ${g.status})：${g.turnCount} 节点 / ${g.edges.length} 边 / ${g.leafTurnIds.length} 活跃分支${dagBadge}${lensPart}`;
-      });
+      const summaryLines = formatActiveReadingGraphSummaryLines(snapshots);
 
       return {
         projectPath: projectRoot,

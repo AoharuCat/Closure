@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import type { DeepInquiryDetailResult } from '@closure/shared-contracts';
 import { hasWave18DeepInquiryBridge } from '../api/deepInquiryApi';
+import { createAgentSession } from '../api/agent';
+import { hasDesktopMethod } from '../api/callDesktop';
+import { rememberSessionMode, rememberSessionProject } from './agentEvents';
+import { isSandboxShowcaseMeta } from '../../features/tour/sandboxGuard';
 import {
   createDeepInquiryRunActions,
   resetDeepInquiryBranchSeqTracking,
@@ -40,6 +44,66 @@ import {
   ensureDeepInquiryEventSubscription,
   syncDeepInquiryActiveCount,
 } from './deepInquiryStreamHandler';
+
+let boundSessionFlight: { key: string; promise: Promise<string | undefined> } | null = null;
+
+export async function ensureBoundChatSessionId(
+  suggestedTitle?: string,
+): Promise<string | undefined> {
+  const initial = useAppStore.getState();
+  const originProjectPath = initial.currentProject?.path;
+  const originEpoch = projectEpoch;
+  if (!originProjectPath || isSandboxShowcaseMeta(initial.currentProject)) return undefined;
+  if (initial.agentSessionId) return initial.agentSessionId;
+  if (!hasDesktopMethod('agent', 'createAgentSession')) return undefined;
+  const flightKey = `${originEpoch}:${originProjectPath}`;
+  if (boundSessionFlight?.key === flightKey) return boundSessionFlight.promise;
+  const isSame = () =>
+    originEpoch === projectEpoch &&
+    sameProjectPath(useAppStore.getState().currentProject?.path, originProjectPath);
+  const promise = (async () => {
+    try {
+      const s = useAppStore.getState();
+      const created = await createAgentSession(
+        originProjectPath,
+        s.agentMode,
+        s.agentBehaviorMode,
+        s.agentParticipationGear,
+        s.agentCreationMode,
+        {
+          trackScope: s.agentSessionTrackScope,
+          ...(s.agentSessionBoundChapterId ? { boundChapterId: s.agentSessionBoundChapterId } : {}),
+        },
+      );
+      if (!isSame()) return undefined;
+      const existingId = useAppStore.getState().agentSessionId;
+      if (existingId) return existingId;
+      const sessionId = created.id;
+      rememberSessionProject(sessionId, originProjectPath);
+      rememberSessionMode(sessionId, s.agentMode);
+      useAppStore.setState({
+        agentSessionId: sessionId,
+        agentSessionTrackScope: created.trackScope ?? s.agentSessionTrackScope,
+        draftSession: false,
+      });
+      void useAppStore.getState().loadAgentSessions();
+      const title = suggestedTitle?.trim();
+      if (title && isSame()) {
+        void useAppStore
+          .getState()
+          .renameAgentSession(sessionId, title)
+          .catch(() => {});
+      }
+      return sessionId;
+    } catch {
+      return undefined;
+    } finally {
+      if (boundSessionFlight?.key === flightKey) boundSessionFlight = null;
+    }
+  })();
+  boundSessionFlight = { key: flightKey, promise };
+  return promise;
+}
 
 export {
   buildDeepInquiryProposalKey,
@@ -359,11 +423,13 @@ export const useDeepInquiryStore = create<DeepInquiryStoreState>()((set, get) =>
     diRequestOpenWorkbench: (opts) => {
       const targetTab = mapInquiryLinkTabToDetailTab(opts?.tab, opts?.cardId);
       const targetCardId = opts?.cardId?.trim() || null;
+      const clearingReading = opts?.readingSessionId === null;
       set((state) => ({
         diWorkbenchMode: opts?.mode ?? state.diWorkbenchMode,
         diCurrentRunId: opts?.runId !== undefined ? opts.runId : state.diCurrentRunId,
         diCurrentReadingId:
           opts?.readingSessionId !== undefined ? opts.readingSessionId : state.diCurrentReadingId,
+        ...(clearingReading ? { diCurrentReadingDetail: null, diReadingDagGraph: null } : {}),
         diPendingDetailTab: targetTab,
         diPendingFocusCardId: targetCardId,
         diOpenWorkbenchTick: state.diOpenWorkbenchTick + 1,
@@ -388,6 +454,7 @@ registerDomainStoreReset('deep-inquiry', () => {
   cardBoardReqSeq += 1;
   latestCardBoardSeqByRunId.clear();
   retryingCardIdsByRunId.clear();
+  boundSessionFlight = null;
   eventDebouncer.cancelAll();
   streamPersister.cancel();
   resetDeepInquiryBranchSeqTracking();

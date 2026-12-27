@@ -31,6 +31,7 @@ import {
   DEEP_INQUIRY_CHANNELS,
   DEEP_INQUIRY_EVENT_CHANNEL,
   DEEP_INQUIRY_WAVE18_CHANNELS,
+  DEEP_READING_CHANNELS,
   deepInquiryAdoptSandboxInputSchema,
   deepInquiryConsultInputSchema,
   deepInquiryControlInputSchema,
@@ -78,7 +79,6 @@ import {
   type DeepInquirySteerResult,
   type DeepInquiryUpdateLimitsResult,
   type DeepReadingDetailResult,
-  type DeepReadingListResult,
   type ExpertProfileCatalogItem,
   type ExpertProfileRoleKind,
   type FactionWorldClock,
@@ -130,7 +130,10 @@ import {
   canAuthorManageAdultInquiryRuns,
   isDualTrackHybridInquiryProject,
 } from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
-import { emitDeepInquiryEvent, subscribeDeepInquiryEvents } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
+import {
+  emitDeepInquiryEvent,
+  subscribeDeepInquiryEvents,
+} from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import { listExpertProfilesLayer1 } from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
 import {
   applyInquiryPlanChange,
@@ -151,12 +154,11 @@ import {
   stageInquiryApplyPlan,
   type WorldSandboxBranchPlan,
 } from '../runtime/deepInquiry/producerV2';
+import { registerDeepReadingIpcActions } from './deepReadingIpcActions';
 import {
   compareReadingTurns,
   forkReadingTurn,
-  getDeepReadingDetail,
   getReadingDagGraph,
-  listDeepReadingSessions,
   presupposePremises,
   promoteReadingNoteToInquiry,
   rereadWithLens,
@@ -251,10 +253,6 @@ const getRunDetailInputSchema = projectAndRunInputSchema.extend({
   includeApplyPlanCandidates: z.boolean().optional(),
 });
 const controlRunIpcInputSchema = deepInquiryControlInputSchema.extend(trackScopeFields);
-const readingDetailInputSchema = projectOnlyInputSchema.extend({
-  sessionId: safeInquiryIdSchema,
-  physicalPage: z.number().int().positive().optional(),
-});
 const getLivingGapTreeInputSchema = projectAndRunInputSchema.extend({
   includeCoverageAudit: z.boolean().optional(),
 });
@@ -1746,6 +1744,7 @@ export function unregisterDeepInquiryIpc(): void {
   const channels: string[] = [
     ...Object.values(DEEP_INQUIRY_CHANNELS),
     ...Object.values(DEEP_INQUIRY_WAVE18_CHANNELS),
+    ...Object.values(DEEP_READING_CHANNELS),
     ...Object.values(DEEP_INQUIRY_BRANCH_CHANNELS),
     ...Object.values(DEEP_INQUIRY_DELETE_CHANNELS),
     WORLD_SIM_V2_IPC_CHANNELS.adoptSandboxToUndercurrent,
@@ -1977,35 +1976,12 @@ export function registerDeepInquiryIpc(): void {
         projectPath,
       }),
   });
-  projectAction({
-    channel: DEEP_INQUIRY_CHANNELS.listReadingSessions,
-    schema: projectOnlyInputSchema,
-    mode: 'read',
-    dualTrack: true,
-    handler: ({ projectPath, isShowcaseSandbox, allowAdult }): DeepReadingListResult => {
-      if (shouldShortCircuitEmptyInquiryRead(projectPath, isShowcaseSandbox))
-        return { ok: true, sessions: [] };
-      const res = listDeepReadingSessions({ projectPath });
-      return allowAdult
-        ? res
-        : { ...res, sessions: res.sessions.filter((s) => !payloadHasAdultOnlyContent(s)) };
-    },
-  });
-  projectAction({
-    channel: DEEP_INQUIRY_CHANNELS.getReadingDetail,
-    schema: readingDetailInputSchema,
-    mode: 'read',
-    dualTrack: true,
-    handler: ({ projectPath, isShowcaseSandbox, allowAdult }, parsed): DeepReadingDetailResult => {
-      const notFound: DeepReadingDetailResult = {
-        ok: false,
-        error: `未找到共读会话：${parsed.sessionId}`,
-        turns: [],
-      };
-      if (shouldShortCircuitEmptyInquiryRead(projectPath, isShowcaseSandbox)) return notFound;
-      const res = getDeepReadingDetail({ ...parsed, projectPath });
-      return !allowAdult && res.ok && payloadHasAdultOnlyContent(res) ? notFound : res;
-    },
+  registerDeepReadingIpcActions({
+    projectAction,
+    safeInquiryIdSchema,
+    assertSafeInquiryId,
+    shouldShortCircuitEmptyInquiryRead,
+    canAccessAdult,
   });
   projectAction({
     channel: DEEP_INQUIRY_CHANNELS.promoteNoteToInquiry,

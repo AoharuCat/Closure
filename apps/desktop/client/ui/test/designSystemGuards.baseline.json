@@ -69,13 +69,6 @@
     },
     {
       "rule": "no-raw-action-button",
-      "file": "features/deep-creative/v2/DeepReadWorkspace.tsx",
-      "selector": "<button>",
-      "snippet": "<button key={mat.materialId} type=\"button\" className={`di-pill-btn${picked ? ' is-active' : ''}`} aria-pressed={picked} data-doc-id={mat.mat",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
       "file": "features/deep-creative/v2/DualStyleReportReader.tsx",
       "selector": "<button>",
       "snippet": "<button type=\"button\" className={`di-pill-btn${styleMode === 'audit' ? ' is-active' : ''}`} aria-pressed={styleMode === 'audit'} data-testid",

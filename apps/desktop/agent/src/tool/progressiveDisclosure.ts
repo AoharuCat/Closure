@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { UNIFIED_RETRIEVAL_TOOL_IDS, isLegacyScatteredReadTool } from '@closure/shared-contracts';
+import {
+  DEEP_READING_TOOL_IDS,
+  UNIFIED_RETRIEVAL_TOOL_IDS,
+  isLegacyScatteredReadTool,
+} from '@closure/shared-contracts';
 import type { SessionMessage, SessionState, ToolDefinition } from '../types';
 import {
   getSession,
@@ -233,7 +237,7 @@ const TOOL_DOMAIN_RULES: ReadonlyArray<{ domain: ToolDisclosureDomain; match: Re
   {
     domain: 'research',
     match:
-      /^(web_|wiki_|browser_|render_page|parse_document|dispatch_researcher|request_deep_research|research_|promote_research_cache)/,
+      /^(web_|wiki_|browser_|render_page|parse_document|deep_reading_|dispatch_researcher|request_deep_research|research_|promote_research_cache)/,
   },
   {
     domain: 'writing',
@@ -708,15 +712,12 @@ export function buildProgressiveMcpToolSurface(
   };
 }
 
-/** Level-2 visual/media tool family auto-expanded on visual user intent. */
 export const VISUAL_MEDIA_AUTO_EXPAND_TOOL_IDS = [
   'studio_prompt_edit',
   'assess_visual_opportunities',
   'propose_visual_generation',
   'analyze_image',
 ] as const;
-
-/** Unified Closure web/wiki/research tool family auto-expanded on research user intent. */
 export const WEB_RESEARCH_AUTO_EXPAND_TOOL_IDS = [
   'web_search',
   'wiki_search',
@@ -728,8 +729,6 @@ export const WEB_RESEARCH_AUTO_EXPAND_TOOL_IDS = [
   'dispatch_researcher',
   'request_deep_research',
 ] as const;
-
-/** Level-2 deep-inquiry & card-board follow-up & live command tools auto-expanded when inspecting, steering, deciding, or applying runs. */
 export const DEEP_INQUIRY_FOLLOWUP_AUTO_EXPAND_TOOL_IDS = [
   'deep_inquiry_read',
   'deep_inquiry_apply',
@@ -741,19 +740,14 @@ export const DEEP_INQUIRY_FOLLOWUP_AUTO_EXPAND_TOOL_IDS = [
   'deep_inquiry_control',
   'card_board_consult',
 ] as const;
-
-/** World-table & card-schema readonly tools auto-expanded on table/schema user intent. */
 export const WORLD_TABLES_SCHEMA_AUTO_EXPAND_TOOL_IDS = [
   'query_world_tables',
   'card_schema_read',
 ] as const;
-
-/** Screenwriting blueprint atomic commit tool auto-expanded on drama/cast/outline/scene planning intent (stays L2). */
 export const SCREENWRITING_BLUEPRINT_AUTO_EXPAND_TOOL_IDS = [
   'screenwriting_blueprint_commit',
 ] as const;
-
-/** Dedicated headless planner specialist dispatch tools auto-expanded on outline/episode/character/world planning intent (stay L2). */
+export const DEEP_READING_AUTO_EXPAND_TOOL_IDS = DEEP_READING_TOOL_IDS;
 export const PLANNER_DISPATCH_AUTO_EXPAND_TOOL_IDS = [
   'dispatch_story_planner',
   'dispatch_episode_planner',
@@ -775,6 +769,8 @@ const WORLD_TABLES_SCHEMA_INTENT_RE =
 const SCREENWRITING_BLUEPRINT_INTENT_RE =
   /(?:戏剧|角色班底|人物骨相|反派动机|大纲|卷纲|分场|场结构|箱书|同题三景|单场极性|编剧蓝图|创作观|冲突引擎|\b(?:screenwriting[-_\s]?blueprint|dramaturgy|box[-_\s]?script|scene[-_\s]?polarity)\b)/iu;
 
+const DEEP_READING_INTENT_RE =
+  /(?:精读|共读|深度共读|拆解文档|拆解资料|拆书|细读|读一下这份|附件|\/read\b|inbox\/|\b(?:deep[-_\s]?read(?:ing)?|pdf|docx|pptx|xlsx)\b)/iu;
 const PLANNER_DISPATCH_INTENT_RE =
   /(?:大纲|总纲|卷纲|分卷|分场|场结构|编剧蓝图|集纲|分集|细纲|黄金三章|前三章|人物卡|角色卡|角色班底|人物骨相|人设卡|设定卡|世界观|世界设定|势力|关系网|成长弧|箱书|创作观|反派动机|冲突引擎|\b(?:story[-_\s]?planner|episode[-_\s]?planner|asset[-_\s]?architect|outline|world[-_\s]?building|character[-_\s]?card|screenwriting[-_\s]?blueprint|box[-_\s]?script)\b)/iu;
 
@@ -812,6 +808,10 @@ export const TOOL_DISCOVERY_ALIASES: Readonly<Record<string, string>> = Object.f
   request_deep_research: '链内深度研究 静默考据 写前查证 chain deep research verify',
   deep_inquiry_read:
     '深度推演报告 推演结果 矛盾分析 方案报告 摸排报告 deep inquiry read report conclusions',
+  deep_reading_start:
+    '深度共读 精读 共读 拆解文档 读PDF 读DOCX inbox 附件 /read deep reading start overview',
+  deep_reading_read:
+    '共读记录 共读笔记 共读会话 回读笔记 精读结论 deep reading read notes sessions',
   deep_inquiry_apply: '应用推演 落地推演 批量落盘 推演方案 deep inquiry apply',
   deep_inquiry_merge:
     '合并推演分支 分支合并 合入主线 解决冲突 影子分支 覆盖锁定字段 deep inquiry merge branch shadow workspace conflict resolution',
@@ -841,6 +841,16 @@ export const TOOL_DISCOVERY_ALIASES: Readonly<Record<string, string>> = Object.f
     '作者意见 写作偏好 文风规则 红线 记忆沉淀 撤回偏好 升格偏好 手艺 craft writing_rules hindsight author opinion preference directive prose style',
 });
 
+const AUTO_EXPAND_INTENT_RULES: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
+  [VISUAL_MEDIA_INTENT_RE, VISUAL_MEDIA_AUTO_EXPAND_TOOL_IDS],
+  [WEB_RESEARCH_INTENT_RE, WEB_RESEARCH_AUTO_EXPAND_TOOL_IDS],
+  [DEEP_INQUIRY_FOLLOWUP_INTENT_RE, DEEP_INQUIRY_FOLLOWUP_AUTO_EXPAND_TOOL_IDS],
+  [WORLD_TABLES_SCHEMA_INTENT_RE, WORLD_TABLES_SCHEMA_AUTO_EXPAND_TOOL_IDS],
+  [SCREENWRITING_BLUEPRINT_INTENT_RE, SCREENWRITING_BLUEPRINT_AUTO_EXPAND_TOOL_IDS],
+  [DEEP_READING_INTENT_RE, DEEP_READING_AUTO_EXPAND_TOOL_IDS],
+  [PLANNER_DISPATCH_INTENT_RE, PLANNER_DISPATCH_AUTO_EXPAND_TOOL_IDS],
+];
+
 /** Deterministic turn-entry auto-expansion for Level-2 tools (filtered by toolPolicy). */
 export function inferAutoExpandedDisclosureTools(input: {
   readonly userText?: string;
@@ -849,28 +859,13 @@ export function inferAutoExpandedDisclosureTools(input: {
   const expanded = new Set<string>();
   const text = input.userText?.trim() ?? '';
   if (text.length > 0) {
-    if (VISUAL_MEDIA_INTENT_RE.test(text)) {
-      for (const id of VISUAL_MEDIA_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
-    }
-    if (WEB_RESEARCH_INTENT_RE.test(text)) {
-      for (const id of WEB_RESEARCH_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
-    }
-    if (DEEP_INQUIRY_FOLLOWUP_INTENT_RE.test(text)) {
-      for (const id of DEEP_INQUIRY_FOLLOWUP_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
-    }
-    if (WORLD_TABLES_SCHEMA_INTENT_RE.test(text)) {
-      for (const id of WORLD_TABLES_SCHEMA_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
-    }
-    if (SCREENWRITING_BLUEPRINT_INTENT_RE.test(text)) {
-      for (const id of SCREENWRITING_BLUEPRINT_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
-    }
-    if (PLANNER_DISPATCH_INTENT_RE.test(text)) {
-      for (const id of PLANNER_DISPATCH_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
+    for (const [pattern, toolIds] of AUTO_EXPAND_INTENT_RULES) {
+      if (pattern.test(text)) {
+        for (const id of toolIds) expanded.add(id);
+      }
     }
   }
-  if (input.hasLiveStudioDraft) {
-    expanded.add('studio_prompt_edit');
-  }
+  if (input.hasLiveStudioDraft) expanded.add('studio_prompt_edit');
   return Array.from(expanded);
 }
 

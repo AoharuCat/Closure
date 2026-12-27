@@ -526,7 +526,11 @@ deepInquiryPanorama:
     pullSymptomPrompt: "숨은 전제 감사에서 위험 전제 '{premise}'(리스크: {risk})가 감지되었습니다. 추천 질문: {probe}. 함께 분해해 봐요."
   readingDag:
     title: "공동 독해 진화 그래프"
-    statsSummary: "{turns} 턴 · 분기 {fork} · 비교 {compare} · 재독 {reread} · 전제 탐색 {presuppose}"
+    statTurns: "총 {count} 턴"
+    statFork: "분기 {count}"
+    statCompare: "비교 {count}"
+    statReread: "재독 {count}"
+    statPresuppose: "전제 탐색 {count}"
     emptyGraph: "첫 독해 턴이 완료되면 다중 렌즈 분기, 교차 비교, 렌즈 재독 그래프가 여기에 표시됩니다."
     handoffBanner: "'{source}'에서 공동 독해 대상을 가져왔습니다: {target}"
     parentsLabel: "부모 턴 {count}개에서 파생"

@@ -26,6 +26,7 @@ const STRICT_READONLY_TOOL_NAMES: ReadonlySet<string> = new Set<string>([
   'discover_tools',
   'query_app_help',
   'deep_inquiry_read',
+  'deep_reading_read',
   'card_board_consult',
   'delete_impact_preview',
   'assess_visual_opportunities',

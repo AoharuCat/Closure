@@ -11,6 +11,10 @@ import {
 } from '@closure/storage-engine/db/projectDatabase';
 import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
+  rowToReadingSession as mapReadingSessionRow,
+  type ReadingSessionRow,
+} from './readingSessionStoreHelpers';
+import {
   foldPathForDenyOrKey,
   resolveDeepInquiryRuntimeLimits,
   type AuthorRulingInput,
@@ -301,23 +305,6 @@ interface DivergenceRow {
   recommended: number;
   selected: number;
   ordinal: number;
-}
-
-interface ReadingSessionRow {
-  session_id: string;
-  project_path: string;
-  slug: string;
-  title: string;
-  doc_ids_json: string;
-  status: DeepReadingSessionSummary['status'];
-  current_action: ReadingActionKind | null;
-  turn_count: number;
-  artifact_dir_rel_path: string;
-  focus_prompt: string | null;
-  rating_track?: EffectiveRatingTrack | null;
-  target_chapter_id?: string | null;
-  created_at_ms: number;
-  updated_at_ms: number;
 }
 
 interface ReadingTurnRow {
@@ -639,21 +626,7 @@ function rowToDivergenceView(row: DivergenceRow): InquiryDivergenceOptionView {
 }
 
 function rowToReadingSession(row: ReadingSessionRow): DeepReadingSessionSummary {
-  return {
-    sessionId: row.session_id,
-    projectPath: row.project_path,
-    slug: row.slug,
-    title: row.title,
-    docIds: safeJsonParse<string[]>(row.doc_ids_json, []),
-    status: row.status,
-    ...(row.current_action !== null ? { currentAction: row.current_action } : {}),
-    turnCount: row.turn_count,
-    artifactDirRelPath: row.artifact_dir_rel_path,
-    ...(row.rating_track ? { ratingTrack: row.rating_track } : {}),
-    ...(row.target_chapter_id ? { targetChapterId: row.target_chapter_id } : {}),
-    createdAtMs: row.created_at_ms,
-    updatedAtMs: row.updated_at_ms,
-  };
+  return mapReadingSessionRow(row, (raw) => safeJsonParse<string[]>(raw, []));
 }
 
 function rowToReadingTurn(row: ReadingTurnRow): DeepReadingTurnView {
@@ -993,6 +966,7 @@ export class DeepInquirySqliteStore {
     ]);
     addCols('inquiry_cards', [['retry_state_json', 'TEXT']]);
     addCols('reading_sessions', [
+      ['source_session_id', 'TEXT'],
       ['rating_track', 'TEXT'],
       ['target_chapter_id', 'TEXT'],
     ]);
@@ -1938,7 +1912,7 @@ export class DeepInquirySqliteStore {
   ): DeepReadingSessionSummary {
     this.db
       .prepare(
-        `INSERT INTO reading_sessions (session_id, project_path, slug, title, doc_ids_json, status, current_action, turn_count, artifact_dir_rel_path, focus_prompt, rating_track, target_chapter_id, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO reading_sessions (session_id, project_path, slug, title, doc_ids_json, status, current_action, turn_count, artifact_dir_rel_path, focus_prompt, source_session_id, rating_track, target_chapter_id, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         session.sessionId,
@@ -1951,6 +1925,7 @@ export class DeepInquirySqliteStore {
         session.turnCount,
         session.artifactDirRelPath,
         focusPrompt ?? null,
+        session.sourceSessionId?.trim() || null,
         session.ratingTrack ?? null,
         session.targetChapterId ?? null,
         session.createdAtMs,
@@ -1988,6 +1963,7 @@ export class DeepInquirySqliteStore {
       status: DeepReadingSessionSummary['status'];
       currentAction: ReadingActionKind | null;
       turnCount: number;
+      sourceSessionId: string | null;
       updatedAtMs: number;
     }>,
   ): DeepReadingSessionSummary | undefined {
@@ -1996,14 +1972,19 @@ export class DeepInquirySqliteStore {
       .get(sessionId) as ReadingSessionRow | undefined;
     if (!existing) return undefined;
     const nowMs = patch.updatedAtMs ?? Date.now();
+    const nextSourceSessionId =
+      patch.sourceSessionId !== undefined
+        ? patch.sourceSessionId?.trim() || null
+        : (existing.source_session_id ?? null);
     this.db
       .prepare(
-        'UPDATE reading_sessions SET status = ?, current_action = ?, turn_count = ?, updated_at_ms = ? WHERE session_id = ?',
+        'UPDATE reading_sessions SET status = ?, current_action = ?, turn_count = ?, source_session_id = ?, updated_at_ms = ? WHERE session_id = ?',
       )
       .run(
         patch.status ?? existing.status,
         patch.currentAction !== undefined ? patch.currentAction : existing.current_action,
         patch.turnCount ?? existing.turn_count,
+        nextSourceSessionId,
         nowMs,
         sessionId,
       );

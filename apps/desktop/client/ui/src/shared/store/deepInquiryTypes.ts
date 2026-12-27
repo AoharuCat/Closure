@@ -175,7 +175,7 @@ export interface DeepInquiryStoreState {
   diRequestOpenWorkbench: (opts?: {
     mode?: DeepInquiryWorkbenchMode;
     runId?: string;
-    readingSessionId?: string;
+    readingSessionId?: string | null;
     tab?: DeepInquiryLinkTab;
     cardId?: string;
   }) => void;

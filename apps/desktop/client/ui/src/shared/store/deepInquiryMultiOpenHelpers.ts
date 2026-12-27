@@ -21,6 +21,7 @@ const MAX_PERSISTED_STREAM_CHARS = 120_000;
 export type ProposalUiState = {
   status: 'idle' | 'starting' | 'started' | 'dismissed';
   runId?: string;
+  readingSessionId?: string;
   error?: string;
 };
 
@@ -43,7 +44,21 @@ export function buildDeepInquiryProposalKey(input: DeepInquiryProposalKeyInput):
 type PersistedProposalEntry = {
   status: 'dismissed' | 'started';
   runId?: string;
+  readingSessionId?: string;
   updatedAt: number;
+};
+
+const nonEmpty = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.length > 0 ? v : undefined;
+
+const pickProposalRefs = (
+  status: 'dismissed' | 'started',
+  rec: { runId?: unknown; readingSessionId?: unknown },
+) => {
+  if (status !== 'started') return {};
+  const runId = nonEmpty(rec.runId);
+  const readingSessionId = nonEmpty(rec.readingSessionId);
+  return { ...(runId ? { runId } : {}), ...(readingSessionId ? { readingSessionId } : {}) };
 };
 
 function readPersistedProposalRecord(): Record<string, PersistedProposalEntry> {
@@ -59,13 +74,7 @@ function readPersistedProposalRecord(): Record<string, PersistedProposalEntry> {
       if (rec.status !== 'dismissed' && rec.status !== 'started') continue;
       const updatedAt =
         typeof rec.updatedAt === 'number' && Number.isFinite(rec.updatedAt) ? rec.updatedAt : 0;
-      const runId =
-        rec.status === 'started' && typeof rec.runId === 'string' && rec.runId
-          ? rec.runId
-          : undefined;
-      out[key] = runId
-        ? { status: rec.status, runId, updatedAt }
-        : { status: rec.status, updatedAt };
+      out[key] = { status: rec.status, ...pickProposalRefs(rec.status, rec), updatedAt };
     }
     return out;
   } catch {
@@ -76,10 +85,7 @@ function readPersistedProposalRecord(): Record<string, PersistedProposalEntry> {
 export function readPersistedProposalStates(): Record<string, ProposalUiState> {
   const out: Record<string, ProposalUiState> = {};
   for (const [k, e] of Object.entries(readPersistedProposalRecord())) {
-    out[k] =
-      e.status === 'started' && e.runId
-        ? { status: 'started', runId: e.runId }
-        : { status: e.status };
+    out[k] = { status: e.status, ...pickProposalRefs(e.status, e) };
   }
   return out;
 }
@@ -88,11 +94,12 @@ export function writePersistedProposalState(key: string, next: ProposalUiState):
   if (!key || (next.status !== 'dismissed' && next.status !== 'started')) return;
   try {
     const all = readPersistedProposalRecord();
-    const runId = next.status === 'started' && next.runId ? next.runId : undefined;
     delete all[key];
-    all[key] = runId
-      ? { status: next.status, runId, updatedAt: Date.now() }
-      : { status: next.status, updatedAt: Date.now() };
+    all[key] = {
+      status: next.status,
+      ...pickProposalRefs(next.status, next),
+      updatedAt: Date.now(),
+    };
     const entries = Object.entries(all);
     const toSave =
       entries.length > MAX_PERSISTED_PROPOSAL_STATES
@@ -142,21 +149,16 @@ export function readPersistedOpenTabs(projectPath: string | null | undefined): P
   }
 }
 
-export function writePersistedOpenTabs(
-  projectPath: string | null | undefined,
-  tabs: PersistedOpenTabs,
-): void {
-  if (!projectPath || !projectPath.trim()) return;
+export function writePersistedOpenTabs(p: string | null | undefined, tabs: PersistedOpenTabs) {
+  if (!p?.trim()) return;
+  const payload = {
+    runIds: tabs.runIds.slice(0, MAX_OPEN_TABS_PER_KIND),
+    readingIds: tabs.readingIds.slice(0, MAX_OPEN_TABS_PER_KIND),
+  };
   try {
-    writeTypedStorage(
-      openTabsStorageKey(projectPath),
-      JSON.stringify({
-        runIds: tabs.runIds.slice(0, MAX_OPEN_TABS_PER_KIND),
-        readingIds: tabs.readingIds.slice(0, MAX_OPEN_TABS_PER_KIND),
-      }),
-    );
+    writeTypedStorage(openTabsStorageKey(p), JSON.stringify(payload));
   } catch {
-    // Ignore storage quota errors cleanly.
+    /* ignore quota */
   }
 }
 
@@ -166,16 +168,13 @@ export function upsertOpenTabId(
   maxTabs = MAX_OPEN_TABS_PER_KIND,
 ): string[] {
   const trimmed = id.trim();
-  if (!trimmed) return [...ids];
-  if (ids.includes(trimmed)) return [...ids];
+  if (!trimmed || ids.includes(trimmed)) return [...ids];
   const next = [...ids, trimmed];
   return next.length > maxTabs ? next.slice(next.length - maxTabs) : next;
 }
 
-export function removeOpenTabId(ids: readonly string[], id: string): string[] {
-  if (!ids.includes(id)) return [...ids];
-  return ids.filter((item) => item !== id);
-}
+export const removeOpenTabId = (ids: readonly string[], id: string): string[] =>
+  ids.includes(id) ? ids.filter((item) => item !== id) : [...ids];
 
 function streamingSnapshotKey(projectPath: string): string {
   return `${DI_STREAMING_SNAPSHOT_PREFIX}${encodeURIComponent(normalizeProjectPathForCompare(projectPath))}`;

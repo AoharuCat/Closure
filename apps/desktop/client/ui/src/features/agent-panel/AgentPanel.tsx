@@ -404,10 +404,10 @@ export const AgentPanel = memo(function AgentPanel({
     setDraftsOpen(false);
     setRecallOpen(false);
     setRecallSelection({ mode: 'query', requestId: 0 });
-    if (agentSessionId && agentSessionId !== prevPanelSessionIdRef.current) {
-      setView('chat');
-    }
+    const prevSid = prevPanelSessionIdRef.current;
     prevPanelSessionIdRef.current = agentSessionId;
+    if (agentSessionId && agentSessionId !== prevSid)
+      setView((v) => (v === 'deep-creative' && prevSid === null ? v : 'chat'));
   }, [bgHydrateProjectPath, agentSessionId]);
   useEffect(() => {
     if (!draftCreateRequest || draftCreateRequest.sessionId !== agentSessionId) return;

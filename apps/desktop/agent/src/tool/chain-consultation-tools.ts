@@ -65,7 +65,7 @@ const FORBIDDEN_CONSULTATION_CHILD_TOOLS = new Set<string>([
 
 function isForbiddenConsultationChildTool(toolId: string): boolean {
   if (FORBIDDEN_CONSULTATION_CHILD_TOOLS.has(toolId)) return true;
-  if (toolId.startsWith('dispatch_') || toolId.startsWith('deep_inquiry_')) return true;
+  if (/^(?:dispatch_|deep_inquiry_|deep_reading_)/.test(toolId)) return true;
   return classifyTool(toolId) !== 'read';
 }
 
@@ -108,8 +108,7 @@ export interface ChainConsultationBudget {
 }
 
 export type ChainConsultationChildRole =
-  | typeof CHAIN_RESEARCHER_ROLE
-  | typeof CHAIN_COUNCIL_MEMBER_ROLE;
+  typeof CHAIN_RESEARCHER_ROLE | typeof CHAIN_COUNCIL_MEMBER_ROLE;
 
 export interface ChainConsultationChildRunArgs {
   role: typeof RESEARCHER_ROLE | typeof COUNCIL_MEMBER_ROLE;

@@ -2,10 +2,17 @@ import { useShallow } from 'zustand/react/shallow';
 import {
   deepInquiryProposalPayloadSchema,
   type DeepInquiryProposalPayload,
+  type DeepReadingDocCandidate,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
-import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
-import { buildDeepInquiryProposalKey } from '../../shared/store/deepInquiryStore';
+import {
+  buildDeepInquiryProposalKey,
+  ensureBoundChatSessionId,
+  useDeepInquiryStore,
+} from '../../shared/store/deepInquiryStore';
+import { listReadingDocs } from '../../shared/api/deepInquiryApi';
+import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { dispatchDeepCreativeHandoff } from '../deep-creative/v2/deepCreativeHandoff';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
 import { FieldError } from '../../shared/components/feedback';
@@ -124,7 +131,35 @@ export interface DeepInquiryProposalCardProps {
 
 const DEFAULT_PROPOSAL_UI_STATE = { status: 'idle' as const };
 
+function matchReadingDocIds(
+  docs: readonly DeepReadingDocCandidate[],
+  proposal: DeepInquiryProposalPayload,
+): string[] {
+  const haystack = `${proposal.title}\n${proposal.rootQuestion}`.toLowerCase();
+  const matched: string[] = [];
+  for (const doc of docs) {
+    const title = doc.title.trim().toLowerCase();
+    const titleNoExt = title.replace(/\.[^./\\]+$/, '').trim();
+    const baseName = doc.relPath
+      .split(/[\\/]/)
+      .pop()
+      ?.replace(/\.[^.]+$/, '')
+      .trim()
+      .toLowerCase();
+    const hitTitle =
+      (title.length >= 2 && haystack.includes(title)) ||
+      (titleNoExt.length >= 2 && haystack.includes(titleNoExt));
+    const hitBase = Boolean(baseName && baseName.length >= 2 && haystack.includes(baseName));
+    if (hitTitle || hitBase) {
+      matched.push(doc.docId);
+      if (matched.length >= 3) break;
+    }
+  }
+  return matched;
+}
+
 export function DeepInquiryProposalCard({ proposal, messageId }: DeepInquiryProposalCardProps) {
+  const isDeepRead = proposal.scenarioId === 'deep-read';
   const { resolvedLocale, agentSessionId, projectPath } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
@@ -136,7 +171,9 @@ export function DeepInquiryProposalCard({ proposal, messageId }: DeepInquiryProp
     proposalKey,
     uiState,
     matchedExistingRunId,
+    matchedExistingReadingId,
     diCreateRun,
+    diStartReading,
     diSetProposalState,
     diRequestOpenWorkbench,
   } = useDeepInquiryStore(
@@ -152,14 +189,31 @@ export function DeepInquiryProposalCard({ proposal, messageId }: DeepInquiryProp
         (key !== proposal.proposalId ? s.diProposalsById[proposal.proposalId] : undefined) ??
         DEFAULT_PROPOSAL_UI_STATE;
       let existingRunId: string | undefined;
-      if (
+      let existingReadingId: string | undefined;
+      const targetTitle = proposal.title.trim();
+      const targetQuestion = proposal.rootQuestion.trim();
+      if (isDeepRead) {
+        if (
+          (resolvedState.status === 'idle' ||
+            (resolvedState.status === 'started' && !resolvedState.readingSessionId)) &&
+          agentSessionId &&
+          Array.isArray(s.diReadingSessions) &&
+          s.diReadingSessions.length > 0
+        ) {
+          const matchedRead = s.diReadingSessions.find(
+            (sess) =>
+              sess.sourceSessionId === agentSessionId &&
+              targetTitle.length > 0 &&
+              sess.title.trim() === targetTitle,
+          );
+          existingReadingId = matchedRead?.sessionId;
+        }
+      } else if (
         resolvedState.status === 'idle' &&
         agentSessionId &&
         Array.isArray(s.diRuns) &&
         s.diRuns.length > 0
       ) {
-        const targetTitle = proposal.title.trim();
-        const targetQuestion = proposal.rootQuestion.trim();
         const matched = s.diRuns.find(
           (run) =>
             run.sourceSessionId === agentSessionId &&
@@ -172,16 +226,23 @@ export function DeepInquiryProposalCard({ proposal, messageId }: DeepInquiryProp
         proposalKey: key,
         uiState: resolvedState,
         matchedExistingRunId: existingRunId,
+        matchedExistingReadingId: existingReadingId,
         diCreateRun: s.diCreateRun,
+        diStartReading: s.diStartReading,
         diSetProposalState: s.diSetProposalState,
         diRequestOpenWorkbench: s.diRequestOpenWorkbench,
       };
     }),
   );
   const { t } = useI18n(resolvedLocale);
+  const effectiveRunId = isDeepRead ? undefined : (uiState.runId ?? matchedExistingRunId);
+  const effectiveReadingId = isDeepRead
+    ? (uiState.readingSessionId ?? matchedExistingReadingId)
+    : undefined;
   const effectiveStatus =
-    uiState.status === 'idle' && matchedExistingRunId ? 'started' : uiState.status;
-  const effectiveRunId = uiState.runId ?? matchedExistingRunId;
+    uiState.status === 'idle' && (effectiveRunId || effectiveReadingId)
+      ? 'started'
+      : uiState.status;
 
   if (effectiveStatus === 'dismissed') {
     return (
@@ -199,6 +260,63 @@ export function DeepInquiryProposalCard({ proposal, messageId }: DeepInquiryProp
     if (effectiveStatus === 'starting') return;
     const activeKey = proposalKey;
     diSetProposalState(activeKey, { status: 'starting', error: undefined });
+    if (isDeepRead) {
+      const originProjectPath = projectPath ?? useAppStore.getState().currentProject?.path;
+      const isSameProject = () =>
+        !originProjectPath ||
+        sameProjectPath(useAppStore.getState().currentProject?.path, originProjectPath);
+      let resolvedDocIds = (proposal.docIds ?? []).map((id) => id.trim()).filter(Boolean);
+      if (resolvedDocIds.length === 0 && originProjectPath) {
+        const listed = await listReadingDocs({ projectPath: originProjectPath });
+        if (!isSameProject()) {
+          diSetProposalState(activeKey, { status: 'idle', error: undefined });
+          return;
+        }
+        if (listed.ok && listed.docs.length > 0) {
+          resolvedDocIds = matchReadingDocIds(listed.docs, proposal);
+        }
+      }
+      if (resolvedDocIds.length === 0) {
+        dispatchDeepCreativeHandoff({
+          target: 'deep_read_dag',
+          prompt: proposal.rootQuestion,
+          sourceLabel: proposal.title,
+        });
+        diSetProposalState(activeKey, { status: 'idle', error: undefined });
+        diRequestOpenWorkbench({ mode: 'read', readingSessionId: null });
+        return;
+      }
+      const sourceSessionId = await ensureBoundChatSessionId(proposal.title);
+      if (!isSameProject()) {
+        diSetProposalState(activeKey, { status: 'idle', error: undefined });
+        return;
+      }
+      const res = await diStartReading({
+        ...(originProjectPath ? { projectPath: originProjectPath } : {}),
+        docIds: resolvedDocIds,
+        title: proposal.title,
+        focusPrompt: proposal.rootQuestion,
+        initialAction: 'overview',
+        ...(sourceSessionId ? { sourceSessionId } : {}),
+      });
+      if (!isSameProject()) {
+        diSetProposalState(activeKey, { status: 'idle', error: undefined });
+        return;
+      }
+      if (res?.ok && res.session) {
+        diSetProposalState(activeKey, {
+          status: 'started',
+          readingSessionId: res.session.sessionId,
+        });
+        diRequestOpenWorkbench({ mode: 'read', readingSessionId: res.session.sessionId });
+      } else {
+        diSetProposalState(activeKey, {
+          status: 'idle',
+          error: res?.error ?? t('deepCreative.view.loadFailed'),
+        });
+      }
+      return;
+    }
     const res = await diCreateRun({
       title: proposal.title,
       rootQuestion: proposal.rootQuestion,
@@ -230,7 +348,9 @@ export function DeepInquiryProposalCard({ proposal, messageId }: DeepInquiryProp
       data-proposal-id={proposal.proposalId}
     >
       <div className="di-upgrade-proposal-card__head">
-        <span className="di-upgrade-proposal-card__kicker">{t('agent.inquiryProposalTitle')}</span>
+        <span className="di-upgrade-proposal-card__kicker">
+          {t(isDeepRead ? 'agent.inquiryProposalTitleRead' : 'agent.inquiryProposalTitle')}
+        </span>
         <Badge appearance="tint" shape="rounded">
           {t(`agent.inquiryProposalPreset_${proposal.genrePreset}`)}
         </Badge>
@@ -271,19 +391,40 @@ export function DeepInquiryProposalCard({ proposal, messageId }: DeepInquiryProp
               {t('agent.inquiryProposalOpenWorkbench')}
             </Button>
           </>
+        ) : effectiveStatus === 'started' && effectiveReadingId ? (
+          <>
+            <span className="di-upgrade-proposal-card__started">
+              {t('agent.inquiryProposalStartedRead')}
+            </span>
+            <Button
+              size="small"
+              appearance="secondary"
+              icon={<FluentIcon name="openInNew" />}
+              data-proposal-open-reading={effectiveReadingId}
+              onClick={() =>
+                diRequestOpenWorkbench({ mode: 'read', readingSessionId: effectiveReadingId })
+              }
+            >
+              {t('agent.inquiryProposalOpenWorkbench')}
+            </Button>
+          </>
         ) : (
           <>
             <Button
               size="small"
               appearance="primary"
-              icon={<FluentIcon name="sparkle" />}
+              icon={<FluentIcon name={isDeepRead ? 'book' : 'sparkle'} />}
               disabled={effectiveStatus === 'starting'}
               data-proposal-confirm={proposal.proposalId}
               onClick={() => void handleConfirm()}
             >
               {effectiveStatus === 'starting'
                 ? t('agent.inquiryProposalStarting')
-                : t('agent.inquiryProposalConfirm')}
+                : t(
+                    isDeepRead
+                      ? 'agent.inquiryProposalConfirmRead'
+                      : 'agent.inquiryProposalConfirm',
+                  )}
             </Button>
             <Button
               size="small"

@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RAW_UI_EMOJI_RE } from '../quality/ui-visual-probe.mjs';
+import { DEEP_READING_PAGES, runDeepReading } from './cdp-deep-reading-fixture.mjs';
 import { captureStructureV3, writeStructureV3Scaffold } from './cdp-structure-v3-fixture.mjs';
 import { runShowcaseWorldCg, SHOWCASE_PAGES } from './cdp-world-cg-fixture.mjs';
 
@@ -38,6 +39,7 @@ export const OPTIONAL_WORKSPACE_PAGES = Object.freeze([
   'structure-v3',
   'world-sandbox',
   'character-graph',
+  'deep-reading',
 ]);
 const DEFAULT_PAGES = [...WORKSPACE_PAGES, 'home-hub'];
 const ALL_PAGES = [...WORKSPACE_PAGES, ...OPTIONAL_WORKSPACE_PAGES, 'home-hub'];
@@ -1160,23 +1162,27 @@ export function runSelfTest() {
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'character-graph']).pages, [
     'character-graph',
   ]);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'deep-reading']).pages, ['deep-reading']);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'home-hub']).pages, ['home-hub']);
   assert.equal(WORKSPACE_PAGES.includes('home-hub'), false);
   assert.equal(WORKSPACE_PAGES.includes('authorial-surfaces'), false);
   assert.equal(WORKSPACE_PAGES.includes('structure-v3'), false);
   assert.equal(WORKSPACE_PAGES.includes('world-sandbox'), false);
   assert.equal(WORKSPACE_PAGES.includes('character-graph'), false);
+  assert.equal(WORKSPACE_PAGES.includes('deep-reading'), false);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('authorial-surfaces'), true);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('tavern-workbench'), true);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('structure-v3'), true);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('world-sandbox'), true);
   assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('character-graph'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('deep-reading'), true);
   assert.equal(ALL_PAGES.includes('home-hub'), true);
   assert.equal(ALL_PAGES.includes('authorial-surfaces'), true);
   assert.equal(ALL_PAGES.includes('tavern-workbench'), true);
   assert.equal(ALL_PAGES.includes('structure-v3'), true);
   assert.equal(ALL_PAGES.includes('world-sandbox'), true);
   assert.equal(ALL_PAGES.includes('character-graph'), true);
+  assert.equal(ALL_PAGES.includes('deep-reading'), true);
   assert.throws(() => parseArgs(['--out', './t', '--workers=2']));
   assert.throws(() => parseArgs(['--out', './t', '--workers', '0']));
   assert.throws(() => parseArgs(['--out', './t', '--min-png-bytes=0']));
@@ -1510,13 +1516,15 @@ async function runWorkspace(opts, workspacePages) {
 
 async function runLive(opts) {
   const wantsHomeHub = opts.pages.includes('home-hub');
+  const wantsDeepReading = opts.pages.some((p) => DEEP_READING_PAGES.includes(p));
   const showcasePages = opts.pages.filter((p) => SHOWCASE_PAGES.includes(p));
   const workspacePages = opts.pages.filter(
     (p) =>
       !SHOWCASE_PAGES.includes(p) &&
+      !DEEP_READING_PAGES.includes(p) &&
       (WORKSPACE_PAGES.includes(p) || OPTIONAL_WORKSPACE_PAGES.includes(p)),
   );
-  const showcaseEnv = {
+  const sharedEnv = {
     fs,
     os,
     path,
@@ -1533,12 +1541,21 @@ async function runLive(opts) {
     summarizeAuditResults,
     sleep,
     safe,
+    projectId: PROJECT_ID,
+    writeScaffold,
+    openWorkspace,
+    requireFromShell,
   };
-  if (showcasePages.length && !workspacePages.length && !wantsHomeHub) {
-    return runShowcaseWorldCg(opts, showcasePages, showcaseEnv);
+  if (wantsDeepReading && !workspacePages.length && !showcasePages.length && !wantsHomeHub) {
+    return runDeepReading(opts, sharedEnv);
   }
-  if (wantsHomeHub && !workspacePages.length && !showcasePages.length) return runHomeHub(opts);
-  if (!wantsHomeHub && !showcasePages.length) return runWorkspace(opts, workspacePages);
+  if (showcasePages.length && !workspacePages.length && !wantsHomeHub && !wantsDeepReading) {
+    return runShowcaseWorldCg(opts, showcasePages, sharedEnv);
+  }
+  if (wantsHomeHub && !workspacePages.length && !showcasePages.length && !wantsDeepReading)
+    return runHomeHub(opts);
+  if (!wantsHomeHub && !showcasePages.length && !wantsDeepReading)
+    return runWorkspace(opts, workspacePages);
   const startedAt = Date.now();
   const parts = [];
   if (workspacePages.length) {
@@ -1547,10 +1564,16 @@ async function runLive(opts) {
       res: await runWorkspace({ ...opts, pages: workspacePages }, workspacePages),
     });
   }
+  if (wantsDeepReading) {
+    parts.push({
+      key: 'deepReading',
+      res: await runDeepReading({ ...opts, pages: [...DEEP_READING_PAGES] }, sharedEnv),
+    });
+  }
   if (showcasePages.length) {
     parts.push({
       key: 'showcase',
-      res: await runShowcaseWorldCg({ ...opts, pages: showcasePages }, showcasePages, showcaseEnv),
+      res: await runShowcaseWorldCg({ ...opts, pages: showcasePages }, showcasePages, sharedEnv),
     });
   }
   if (wantsHomeHub) {

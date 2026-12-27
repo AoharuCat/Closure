@@ -126,7 +126,7 @@ export function buildSlashIntentAugmentation(intent: DeepInquirySlashIntent): st
     '[系统斜杠意图辅助 · /read]',
     `作者通过显式斜杠指令请求对文档「${intent.targetDoc}」启动深度共读（/read）${intent.focusPrompt ? `，关注重点：${intent.focusPrompt}` : ''}。`,
     '请先简短回应共读切入建议，并在回复最末尾另起一行输出规范的轻量提议块，供界面渲染一键进入共读工作台卡片：',
-    `${DEEP_INQUIRY_PROPOSAL_OPEN_TAG}{"proposalId":"prop-read-1","title":${JSON.stringify(`精读：${intent.targetDoc}`)},"reasonSummary":"启动带页码锚定的 8 动作深度共读","rootQuestion":${JSON.stringify(rootQuestion)},"scenarioId":"deep-read","genrePreset":"auto","estimatedMinutes":4,"suggestedSisters":2,"relatedDocsCount":1}${DEEP_INQUIRY_PROPOSAL_CLOSE_TAG}`,
+    `${DEEP_INQUIRY_PROPOSAL_OPEN_TAG}{"proposalId":"prop-read-1","title":${JSON.stringify(`精读：${intent.targetDoc}`)},"reasonSummary":"启动带页码锚定的 8 动作深度共读","rootQuestion":${JSON.stringify(rootQuestion)},"scenarioId":"deep-read","genrePreset":"auto","estimatedMinutes":4,"suggestedSisters":2,"relatedDocsCount":1,"docIds":[${JSON.stringify(intent.targetDoc)}]}${DEEP_INQUIRY_PROPOSAL_CLOSE_TAG}`,
   ].join('\n');
 }
 
@@ -198,6 +198,9 @@ export function buildDeepInquiryProtocolSegment(options?: { creationMode?: boole
     '  1) 日常并列小事走看板（`card_board_dispatch` / `card_board_consult`）：当作者一次提出 ≥2-3 个彼此独立的只读核查、考据或跨章比对子任务（例如同时核对三位配角的出场时间线、武器设定与口头禅），直接调用 `card_board_dispatch` 并行拆卡并在当前对话汇总，无需切重型研究；对已完成子卡需补充追问细节时调用 `card_board_consult`（R40 只读侧挂追问，不篡改原卡定稿）。',
     '  2) 复杂设定考据 / 跨卷推演 / 长文档精读走轻量提议卡（`<DEEP_INQUIRY_PROPOSAL>`）：先给出有价值的简短回应，再在回复最末尾另起一行输出单个符合契约的 JSON 提议块（无须强行跳转，界面会渲染「开启深度推演 / 继续当前对话」卡片供作者自主决定）；**每轮回复至多输出 1 个 `<DEEP_INQUIRY_PROPOSAL>` 提议块，禁止为相近或拆分的考据/推演主题连发多张卡片**（多个相关子问题应合并写进同一个 `rootQuestion`）：',
     '     `<DEEP_INQUIRY_PROPOSAL>{"proposalId":"prop-1","title":"课题短标题","reasonSummary":"建议启动多视角推演与红队核验的一句话理由","rootQuestion":"要解决的核心推演或考据问题","scenarioId":"worldbuilding","genrePreset":"auto","estimatedMinutes":5,"suggestedSisters":3}</DEEP_INQUIRY_PROPOSAL>`',
-    '     （`scenarioId` 可选 `"worldbuilding" | "psychology" | "niche-lore" | "plot-fork" | "deep-read" | "continuity"`；`genrePreset` 必填 `"auto" | "worldbuilding-progressive" | "romance-psychological" | "niche-lore-archivist" | "mystery-asymmetry"`；`estimatedMinutes` 为正数，`suggestedSisters` 为 1..6 整数，可选 `"relatedDocsCount"`）。',
+    '     （`scenarioId` 可选 `"worldbuilding" | "psychology" | "niche-lore" | "plot-fork" | "deep-read" | "continuity"`；`genrePreset` 必填 `"auto" | "worldbuilding-progressive" | "romance-psychological" | "niche-lore-archivist" | "mystery-asymmetry"`；`estimatedMinutes` 为正数，`suggestedSisters` 为 1..6 整数，可选 `"relatedDocsCount"` 与 `"docIds"`）。',
+    '  3) 长文档与附件深度共读（Chat-First：`deep_reading_start` / `deep_reading_read`）：',
+    '     - 当作者**明确要求**对某份文档、参考资料或 `inbox/` 附件进行「精读 / 共读 / 拆解文档」时，无需先发提议卡，直接按需加载并调用 `deep_reading_start`（传入精确 `docIds`，如 `["inbox/xxx.md"]`、`["inbox/xxx.pdf"]` 或 `["mat:..."]`），向作者汇报首轮精析结果并附上共读阅读入口（需要查阅更多轮次或全文笔记时调 `deep_reading_read`）。',
+    '     - 当作者**随手拖入/附上长篇文档（PDF / DOCX / PPTX / XLSX / 长篇参考资料）**却未明确要求深度共读时：先简明回应作者当前问题，再在回复末尾附 1 张 `scenarioId: "deep-read"` 的轻量提议卡，并在 JSON 中带上精确 `"docIds": ["inbox/..."]`（或对应材料 `docId`）方便一键开启共读；若只是短便签、零碎片段或几百字简短笔记，直接回答即可，**不要**发共读提议卡。',
   ].join('\n');
 }

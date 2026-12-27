@@ -52,6 +52,7 @@ export const PERSONA_SANITIZED_TOOL_IDS: ReadonlySet<string> = new Set<string>([
   'feedback_ledger_write',
   // 深度推演与子系统指令
   'deep_inquiry_start',
+  'deep_reading_start',
   'deep_inquiry_steer',
   'deep_inquiry_decide',
   'deep_inquiry_apply',

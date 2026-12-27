@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  AgentBehaviorMode,
-  CanonicalVisualEvidence,
-  GenerationLane,
-  GenerationMessage,
-  ModelProtocol,
-  ThinkingControl,
+import {
+  ALL_DEEP_INQUIRY_TOOL_IDS,
+  DEEP_READING_TOOL_IDS,
+  type AgentBehaviorMode,
+  type CanonicalVisualEvidence,
+  type GenerationLane,
+  type GenerationMessage,
+  type ModelProtocol,
+  type ThinkingControl,
 } from '@closure/shared-contracts';
 import { toolInputJsonSchema } from '../tool/jsonSchema';
 import {
@@ -182,15 +184,10 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   'workbench_read_draft',
   'workbench_discover_drafts',
   'workbench_plan_discussion',
-  'deep_inquiry_start',
-  'deep_inquiry_read',
-  'deep_inquiry_apply',
-  'deep_inquiry_steer',
-  'deep_inquiry_plan_change',
-  'deep_inquiry_decide',
-  'deep_inquiry_control',
+  ...ALL_DEEP_INQUIRY_TOOL_IDS,
   'deep_inquiry_merge',
   'deep_inquiry_discard_branch',
+  ...DEEP_READING_TOOL_IDS,
   'request_deep_research',
   'consult_plot_council',
   // Wave 7：设定卡 Schema/关系图（3 件）、自定义世界系统表（3 件）、安全删除/回退只读提议（3 件）、时间线里程碑与恢复只读提议（2 件）。

@@ -533,7 +533,11 @@ deepInquiryPanorama:
     pullSymptomPrompt: "Eine implizite Annahme wurde erkannt: „{premise}“ (Risiko: {risk}). Vorschlag: {probe}. Prüfen wir das gemeinsam."
   readingDag:
     title: "Verlaufsgraph des gemeinsamen Lesens"
-    statsSummary: "{turns} Schritte · {fork} Zweige · {compare} Vergleiche · {reread} Neulesungen · {presuppose} Prämissen"
+    statTurns: "{count} Runden"
+    statFork: "{count} Zweige"
+    statCompare: "{count} Vergleiche"
+    statReread: "{count} Neulesungen"
+    statPresuppose: "{count} Prämissen"
     emptyGraph: "Nach der ersten Leserunde erscheinen hier Mehrperspektiven-Zweige, Quervergleiche und Linsen-Neulesungen."
     handoffBanner: "Aus „{source}“ zum gemeinsamen Lesen übernommen: {target}"
     parentsLabel: "Abgeleitet aus {count} Vorgänger(n)"

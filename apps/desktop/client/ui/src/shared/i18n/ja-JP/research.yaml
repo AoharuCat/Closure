@@ -526,7 +526,11 @@ deepInquiryPanorama:
     pullSymptomPrompt: "暗黙前提監査でリスク前提「{premise}」（リスク：{risk}）が見つかりました。推奨問い：{probe}。一緒に検証しましょう。"
   readingDag:
     title: "共読進化グラフ"
-    statsSummary: "{turns} ターン・分岐 {fork}・対比 {compare}・再読 {reread}・前提検証 {presuppose}"
+    statTurns: "全 {count} ターン"
+    statFork: "分岐 {count}"
+    statCompare: "対比 {count}"
+    statReread: "再読 {count}"
+    statPresuppose: "前提検証 {count}"
     emptyGraph: "最初の共読ターン後に、多視点分岐・クロス比較・レンズ切替再読のグラフが表示されます。"
     handoffBanner: "「{source}」から共読対象を引き継ぎました：{target}"
     parentsLabel: "親ターン {count} 件から派生"

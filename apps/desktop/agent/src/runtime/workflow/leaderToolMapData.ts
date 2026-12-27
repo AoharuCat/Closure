@@ -130,6 +130,14 @@ export const LEADER_HIGH_FREQ_LEVEL2_GROUPS: readonly LeaderDeferredToolGroup[] 
     title: '深度考据、网页与本地文档',
     tools: [
       {
+        id: 'deep_reading_start',
+        purpose: '对参考材料或 inbox 附件启动带双页码核验的深度共读并直出首轮精析',
+      },
+      {
+        id: 'deep_reading_read',
+        purpose: '列出项目深度共读会话或分页读取指定共读笔记与引文',
+      },
+      {
         id: 'dispatch_researcher',
         purpose: '派隔离研究员做多源/多跳深度考据（支持 fast/complex 并行）',
       },

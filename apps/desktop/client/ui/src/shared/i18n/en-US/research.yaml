@@ -533,7 +533,11 @@ deepInquiryPanorama:
     pullSymptomPrompt: "Premise audit flagged an implicit assumption: '{premise}' (Risk: {risk}). Suggested probe: {probe}. Let's unpack it together."
   readingDag:
     title: "Co-Reading Evolution Graph"
-    statsSummary: "{turns} turns · {fork} forks · {compare} compares · {reread} rereads · {presuppose} premise probes"
+    statTurns: "{count} turns"
+    statFork: "{count} forks"
+    statCompare: "{count} compares"
+    statReread: "{count} rereads"
+    statPresuppose: "{count} premise probes"
     emptyGraph: "After the first reading turn, multi-lens forks, cross-comparisons, and rereads will map out here."
     handoffBanner: "Brought from '{source}' for co-reading: {target}"
     parentsLabel: "Derived from {count} parent turn(s)"

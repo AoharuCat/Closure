@@ -208,6 +208,10 @@ import {
   handleDeepInquiryMerge,
 } from './toolHandlers/deepInquiryHandlers';
 import {
+  deepReadingReadHandler,
+  deepReadingStartHandler,
+} from './toolHandlers/deepReadingHandlers';
+import {
   safeEntityRenameHandler,
   drawVariantsHandler,
 } from './toolHandlers/cocreationToolHandlers';
@@ -578,6 +582,8 @@ register('run_audit_rescue', runAuditRescueHandler);
 // Wave 6 Macro-Block 6B Part 1 (Plan B) + Wave 18B: DeepInquiry v2 Leader dialogue & live command tools.
 register('deep_inquiry_start', deepInquiryStartHandler);
 register('deep_inquiry_read', deepInquiryReadHandler);
+register('deep_reading_start', deepReadingStartHandler);
+register('deep_reading_read', deepReadingReadHandler);
 register('deep_inquiry_apply', deepInquiryApplyHandler);
 register('deep_inquiry_steer', deepInquirySteerHandler);
 register('deep_inquiry_plan_change', deepInquiryPlanChangeHandler);
@@ -939,7 +945,20 @@ const NON_MUTATING_PROPOSAL_OR_READ_TOOLS = new Set([
   'hindsight_read_summary',
   'review_existing_chapter',
   'deep_inquiry_start',
+  'deep_reading_start',
   ...DEEP_INQUIRY_COMMAND_TOOL_IDS,
+]);
+const BEST_EFFORT_WRITE_SCOPE_TOOLS = new Set(
+  'chapter_write rewrite_passage setting_md_update write_file run_audit_rescue propose_visual_generation deep_inquiry_apply deep_inquiry_merge deep_inquiry_discard_branch deep_inquiry_start deep_reading_start deep_inquiry_steer deep_inquiry_plan_change deep_inquiry_decide promote_research_cache outline_update episode_outlines_update scene_graph_update promise_ledger_update story_decisions_update genre_contract_update creative_brief_update creative_preferences_update overview_update emotion_curve_update growth_curve_update pacing_curve_update info_release_map_update arc_ledger_update story_sync_apply memory_update world_table_define world_table_mutate screenwriting_blueprint_commit record_author_opinion'.split(
+    ' ',
+  ),
+);
+const CHAIN_FORBIDDEN_DEEP_TOOLS = new Set<string>([
+  ...ALL_DEEP_INQUIRY_TOOL_IDS,
+  'deep_inquiry_merge',
+  'deep_inquiry_discard_branch',
+  'deep_reading_start',
+  'deep_reading_read',
 ]);
 const NARRATIVE_READ_TOOLS = new Set(
   'query_story query_relations query_world_state query_world_slice query_cognition query_cognition_graph build_world_snapshot query_chapter_summary query_mentions query_promise query_arc find_world_refs catalog_entries get_entry chapter_archive_read review_existing_chapter review_episode_batch outline_read emotion_curve_read info_release_map_read feedback_ledger_read memory_query growth_curve_read pacing_curve_read'.split(
@@ -1456,6 +1475,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     toolId === 'world_sim_read' ||
     toolId === 'material_library_read' ||
     toolId === 'deep_inquiry_read' ||
+    toolId === 'deep_reading_read' ||
     (toolId === 'deep_inquiry_control' && params?.action === 'living_tree_snapshot') ||
     toolId === 'web_fetch' ||
     toolId === 'wiki_read' ||
@@ -1463,41 +1483,8 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     toolId === 'studio_prompt_edit' ||
     toolId === 'hindsight_read_summary';
   const bestEffortWriteScope =
-    toolId === 'chapter_write' ||
-    toolId === 'rewrite_passage' ||
-    toolId === 'setting_md_update' ||
-    toolId === 'write_file' ||
-    toolId === 'run_audit_rescue' ||
-    toolId === 'propose_visual_generation' ||
-    toolId === 'deep_inquiry_apply' ||
-    toolId === 'deep_inquiry_merge' ||
-    toolId === 'deep_inquiry_discard_branch' ||
-    toolId === 'deep_inquiry_start' ||
-    toolId === 'deep_inquiry_steer' ||
-    toolId === 'deep_inquiry_plan_change' ||
-    toolId === 'deep_inquiry_decide' ||
-    (toolId === 'deep_inquiry_control' && params?.action !== 'living_tree_snapshot') ||
-    toolId === 'promote_research_cache' ||
-    toolId === 'outline_update' ||
-    toolId === 'episode_outlines_update' ||
-    toolId === 'scene_graph_update' ||
-    toolId === 'promise_ledger_update' ||
-    toolId === 'story_decisions_update' ||
-    toolId === 'genre_contract_update' ||
-    toolId === 'creative_brief_update' ||
-    toolId === 'creative_preferences_update' ||
-    toolId === 'overview_update' ||
-    toolId === 'emotion_curve_update' ||
-    toolId === 'growth_curve_update' ||
-    toolId === 'pacing_curve_update' ||
-    toolId === 'info_release_map_update' ||
-    toolId === 'arc_ledger_update' ||
-    toolId === 'story_sync_apply' ||
-    toolId === 'memory_update' ||
-    toolId === 'world_table_define' ||
-    toolId === 'world_table_mutate' ||
-    toolId === 'screenwriting_blueprint_commit' ||
-    toolId === 'record_author_opinion';
+    BEST_EFFORT_WRITE_SCOPE_TOOLS.has(toolId) ||
+    (toolId === 'deep_inquiry_control' && params?.action !== 'living_tree_snapshot');
   let bestEffortAcquireError: unknown;
   if (
     (bestEffortScopeRead || bestEffortWriteScope || toolId === 'draw_variants') &&
@@ -1517,6 +1504,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       toolId === 'session_history_read' ||
       toolId === 'world_sim_read' ||
       toolId === 'deep_inquiry_read' ||
+      toolId === 'deep_reading_read' ||
       (toolId === 'deep_inquiry_control' && params?.action === 'living_tree_snapshot')) &&
     readContext === undefined &&
     isReadContextSourceChangedError(bestEffortAcquireError)
@@ -1767,12 +1755,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       executeHandler,
     );
   };
-  if (
-    (ALL_DEEP_INQUIRY_TOOL_IDS.includes(toolId as (typeof ALL_DEEP_INQUIRY_TOOL_IDS)[number]) ||
-      toolId === 'deep_inquiry_merge' ||
-      toolId === 'deep_inquiry_discard_branch') &&
-    currentChainNodeScope() != null
-  ) {
+  if (CHAIN_FORBIDDEN_DEEP_TOOLS.has(toolId) && currentChainNodeScope() != null) {
     throw new Error('deep-inquiry-tools-forbidden-in-chapter-chain');
   }
   const mutating =

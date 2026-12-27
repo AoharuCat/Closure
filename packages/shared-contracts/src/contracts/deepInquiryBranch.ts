@@ -72,6 +72,8 @@ export const SHADOW_BRANCH_FORBIDDEN_TOOLS: readonly string[] = Object.freeze([
   'deep_inquiry_control',
   'deep_inquiry_merge',
   'deep_inquiry_discard_branch',
+  'deep_reading_start',
+  'deep_reading_read',
   'card_board_dispatch',
   'card_board_consult',
   'spawn_agent',

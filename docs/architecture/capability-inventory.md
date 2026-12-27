@@ -63,7 +63,7 @@
 | Leader 总控、30 L1（含 6 统一门面）+ ~98 L2 渐进披露 | `A/src/tool/{progressiveDisclosure,unified-retrieval,builtin}.ts` | `直达` | 右侧常驻 AI 工作台（`Ctrl+Shift+A`） |
 | 19 套内置技能 + `/learn` 结晶 + Hermes 5 类守卫 | `apps/desktop/client/shell/resources/skills/*` · `A/src/skill/*` | `直达` | 对话 `/` 补全 + 手艺工坊 |
 | LCM v2 压缩、阶梯滑窗与 `···` 更多工具菜单 | `PR/runtime/lcm/*` · `A/src/context/steppedSlidingWindow.ts` | `深埋` | 压缩/检视器/本地记忆/抽卡埋在工作台 `···` |
-| `DeepInquiry` 递归 DAG、共读与影子 Git 三路合并 | `CD/runtime/deepInquiry/*` · `S/runtime/deepInquiry/*` · `P/utils/charThreeWayMerge.ts` | `直达` | AI 工作台 → 深度创作 Tab |
+| `DeepInquiry` 递归 DAG、对话优先深度共读与影子 Git 三路合并 | `CD/runtime/deepInquiry/*` · `S/runtime/deepInquiry/*` · `P/contracts/deepReading.ts` · `P/utils/charThreeWayMerge.ts` | `直达` | AI 工作台 → 深度创作 Tab（支持拖入/选择任意文档、`inbox/` 原生共读、`deep_reading_{start,read}` 发起与首轮自动/手动同步回对话） |
 | `Workbench` 五态权限、草稿对比与运行中插话 | `PR/runtime/piDurable/workbench*.ts` · `S/ipc/workbenchIpc.ts` | `直达` | AI 工作台常驻 |
 | `PlotCouncil` 多模型议会（`CardBoard` 仍 `无UI`） | `A/src/tool/{card-board-tools,dispatch-council}.ts` · `U/features/agent-panel/composer/ComposerFooterBar.tsx` | `直达` | 输入框底栏 `👥` 按钮与 `···` 菜单切换（`CardBoard` 仅对话内 AI 触发） |
 | `CodeMode` 沙盒脚本执行宿主（13 文件） | `PR/runtime/codeMode/*` | `无UI` | 仅拆书槽位极少数引用，无直接操作面 |

@@ -133,6 +133,11 @@ export const DEEP_INQUIRY_WAVE18_CHANNELS = Object.freeze({
   listExpertProfiles: 'deepInquiry:listExpertProfiles',
 } as const);
 
+export const DEEP_READING_CHANNELS = Object.freeze({
+  listReadingDocs: 'deep-inquiry:list-reading-docs',
+  syncReadingTurnToChat: 'deep-inquiry:sync-reading-turn-to-chat',
+} as const);
+
 /**
  * Wave 18D `/learn` skill crystallization invoke channel (Hermes security guard + 00000 sandbox).
  */
