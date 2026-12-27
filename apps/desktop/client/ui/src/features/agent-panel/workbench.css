@@ -1084,8 +1084,7 @@
   background: color-mix(in srgb, var(--surface-container-lowest) 86%, transparent);
 }
 
-.wb-council-banner__section,
-.wb-draft-group {
+.wb-council-banner__section {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1416,6 +1415,16 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
+  width: 100%;
+}
+
+.wb-draft-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
 }
 
 .wb-draft-group__header {
@@ -1451,20 +1460,33 @@
   position: relative;
   display: flex;
   align-items: stretch;
+  width: 100%;
+  min-width: 0;
 }
 
-.wb-draft-card {
+.wb-draft-card,
+.wb-draft-card.fui-Button {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  box-sizing: border-box;
   padding: 9px 11px;
   border-radius: 10px;
   border: 1px solid var(--border-subtle);
   background: color-mix(in srgb, var(--surface-container-low) 50%, var(--surface));
   color: var(--on-surface);
   font-family: var(--font-ui);
+  font-weight: 400;
+  line-height: 1.4;
   text-align: left;
+  overflow: hidden;
   cursor: pointer;
   transition:
     border-color var(--duration-faster),
@@ -1472,25 +1494,49 @@
     box-shadow var(--duration-faster);
 }
 
-.wb-draft-card:hover {
+.wb-draft-card:hover,
+.wb-draft-card.fui-Button:hover {
   border-color: color-mix(in srgb, var(--accent) 32%, var(--border-subtle));
   background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  color: var(--on-surface);
 }
 
-.wb-draft-card.is-active {
+.wb-draft-card:hover:active,
+.wb-draft-card.fui-Button:hover:active {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  color: var(--on-surface);
+}
+
+.wb-draft-card.is-active,
+.wb-draft-card.fui-Button.is-active,
+.wb-draft-card.fui-Button.is-active:hover,
+.wb-draft-card.fui-Button.is-active:hover:active {
   border-color: color-mix(in srgb, var(--accent) 52%, var(--border-subtle));
   background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  color: var(--on-surface);
   box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.wb-draft-card.fui-Button:focus-visible,
+.wb-draft-card.fui-Button[data-fui-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .wb-draft-card__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
 .wb-draft-card__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
   font-size: 13px;
   font-weight: 600;
   color: var(--on-surface);
@@ -1501,6 +1547,7 @@
 
 .wb-draft-card__status {
   flex-shrink: 0;
+  white-space: nowrap;
   padding: 1px 6px;
   border-radius: var(--radius-xs, 4px);
   font-size: var(--text-xs);
@@ -1523,7 +1570,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 3px 6px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--on-surface) 4%, transparent);
@@ -1532,12 +1582,18 @@
 }
 
 .wb-draft-card__session-name {
+  flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
+  text-align: left;
   font-weight: 500;
   color: var(--on-surface);
+}
+
+.wb-draft-card__session-name > span {
+  min-width: 0;
 }
 
 .wb-draft-card__session-icon {
@@ -1555,11 +1611,20 @@
 
 .wb-draft-card__meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding-right: 22px;
+  justify-content: flex-start;
+  gap: 6px 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding-right: 24px;
   font-size: var(--text-xs);
   color: var(--on-surface-muted, var(--on-surface-variant));
+}
+
+.wb-draft-card--other .wb-draft-card__meta {
+  padding-right: 0;
 }
 
 .wb-draft-card__version {
@@ -1577,12 +1642,16 @@
   font-family: var(--font-mono);
 }
 
-.wb-draft-card__delete {
+.wb-draft-card__delete,
+.wb-draft-card__delete.fui-Button {
   position: absolute;
   right: 7px;
   bottom: 6px;
   width: 22px;
+  min-width: 22px;
   height: 22px;
+  min-height: 22px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1605,13 +1674,16 @@
   opacity: 0.78;
 }
 
-.wb-draft-card__delete:hover:not(:disabled) {
+.wb-draft-card__delete:hover:not(:disabled),
+.wb-draft-card__delete.fui-Button:hover:not(:disabled),
+.wb-draft-card__delete.fui-Button:hover:active:not(:disabled) {
   opacity: 1 !important;
   color: var(--error);
   background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
-.wb-draft-card__delete:disabled {
+.wb-draft-card__delete:disabled,
+.wb-draft-card__delete.fui-Button:disabled {
   opacity: 0.3;
   cursor: not-allowed;
 }
