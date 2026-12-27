@@ -596,51 +596,51 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
   const onStageCharIds = new Set<string>(input.povCharacterIds ?? []);
   for (const prog of currentEpisode?.character_progressions ?? [])
     onStageCharIds.add(prog.characterId);
-  for (const sc of episodeScenes) {
-    for (const ref of sc.assetRefs ?? []) {
-      const card = cardById.get(ref);
-      if (card?.type === 'character') onStageCharIds.add(card.id);
-    }
-  }
-  for (const card of characterCards) {
+  for (const sc of episodeScenes)
+    for (const ref of sc.assetRefs ?? [])
+      if (cardById.get(ref)?.type === 'character') onStageCharIds.add(ref);
+  for (const card of characterCards)
     if (isProtagonistCard(card, input.protagonistCardId)) onStageCharIds.add(card.id);
-  }
 
   const providedCheckMap = new Map(
     (input.missingAnchorChecks ?? []).map((item) => [item.characterId, item]),
   );
-  const incompleteCharacters: Array<{ characterId: string; missingAnchors: string[] }> = [];
+  const incompleteCharacters: Array<{
+    readonly characterId: string;
+    readonly characterName?: string;
+    readonly missingAnchors: string[];
+  }> = [];
+  const pushIncomplete = (characterId: string, missingAnchors: string[], explicitName?: string) => {
+    const card = cardById.get(characterId);
+    const characterName =
+      explicitName?.trim() || (card?.type === 'character' ? card.name?.trim() : undefined);
+    incompleteCharacters.push({
+      characterId,
+      ...(characterName ? { characterName } : {}),
+      missingAnchors,
+    });
+  };
   for (const cid of onStageCharIds) {
     const provided = providedCheckMap.get(cid);
     if (provided) {
-      if (provided.missingAnchors.length > 0) {
-        incompleteCharacters.push({
-          characterId: cid,
-          missingAnchors: [...provided.missingAnchors],
-        });
-      }
+      if (provided.missingAnchors.length > 0)
+        pushIncomplete(cid, [...provided.missingAnchors], provided.characterName);
       continue;
     }
     const card = cardById.get(cid);
-    if (card && card.type === 'character') {
-      const missing = inspectStructuralMissingAnchors(
-        card as StructuralCharacterCard,
-        isProtagonistCard(card, input.protagonistCardId),
-        input.enforceSoulCraftCore !== false,
-      );
-      if (missing.length > 0) {
-        incompleteCharacters.push({ characterId: cid, missingAnchors: missing });
-      }
-    }
+    const missing =
+      card?.type === 'character'
+        ? inspectStructuralMissingAnchors(
+            card as StructuralCharacterCard,
+            isProtagonistCard(card, input.protagonistCardId),
+            input.enforceSoulCraftCore !== false,
+          )
+        : [];
+    if (missing.length > 0) pushIncomplete(cid, missing);
   }
-  // 同时纳入调用方显式传入但不在 onStageCharIds 里的残缺项
   for (const extra of input.missingAnchorChecks ?? []) {
-    if (!onStageCharIds.has(extra.characterId) && extra.missingAnchors.length > 0) {
-      incompleteCharacters.push({
-        characterId: extra.characterId,
-        missingAnchors: [...extra.missingAnchors],
-      });
-    }
+    if (!onStageCharIds.has(extra.characterId) && extra.missingAnchors.length > 0)
+      pushIncomplete(extra.characterId, [...extra.missingAnchors], extra.characterName);
   }
 
   const saCharactersReady = missingKeyChars.length === 0 && incompleteCharacters.length === 0;
@@ -661,9 +661,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       : [
           missingKeyChars.length > 0 ? `未建卡关键人物：${missingKeyChars.join('、')}` : '',
           incompleteCharacters.length > 0
-            ? `S/A 级立体锚点残缺：${incompleteCharacters
-                .map((c) => `${c.characterId}(缺 ${c.missingAnchors.join('/')})`)
-                .join('；')}`
+            ? `S/A 级立体锚点残缺：${incompleteCharacters.map((c) => `${c.characterName || c.characterId}(缺 ${c.missingAnchors.join('/')})`).join('；')}`
             : '',
         ]
           .filter(Boolean)

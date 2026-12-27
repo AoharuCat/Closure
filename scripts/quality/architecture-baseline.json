@@ -727,10 +727,10 @@
       "file": "apps/desktop/client/shell/main/db/qualifiedWorldRead.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1116 lines (limit 800)",
-      "line": 1116,
+      "sample": "1106 lines (limit 800)",
+      "line": 1106,
       "count": 1,
-      "maxLines": 1116
+      "maxLines": 1106
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/settingMdIndexer.ts|<file-lines>|max-lines:800",
@@ -837,10 +837,10 @@
       "file": "apps/desktop/client/shell/main/fs/sourceObserver.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3369 lines (limit 800)",
-      "line": 3369,
+      "sample": "3366 lines (limit 800)",
+      "line": 3366,
       "count": 1,
-      "maxLines": 3369
+      "maxLines": 3366
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/imageStudio/imageOperation.ts|<file-lines>|max-lines:800",
@@ -1079,10 +1079,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolExecution.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2196 lines (limit 800)",
-      "line": 2196,
+      "sample": "2135 lines (limit 800)",
+      "line": 2135,
       "count": 1,
-      "maxLines": 2196
+      "maxLines": 2135
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/assetCardsHandlers.ts|<file-lines>|max-lines:800",
@@ -1332,10 +1332,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/worldStateHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3199 lines (limit 800)",
-      "line": 3199,
+      "sample": "3192 lines (limit 800)",
+      "line": 3192,
       "count": 1,
-      "maxLines": 3199
+      "maxLines": 3192
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/writingRulesAndBatchHandlers.ts|<file-lines>|max-lines:800",
@@ -2113,10 +2113,10 @@
       "file": "apps/desktop/client/ui/src/features/editor/TiptapEditor.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2319 lines (limit 800)",
-      "line": 2319,
+      "sample": "2318 lines (limit 800)",
+      "line": 2318,
       "count": 1,
-      "maxLines": 2319
+      "maxLines": 2318
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/editor/visualAssets/studio/BatchQueueWorkspace.tsx|<file-lines>|max-lines:800",
@@ -2553,10 +2553,10 @@
       "file": "apps/desktop/client/ui/src/features/source-updates/SourceUpdatesWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "990 lines (limit 800)",
-      "line": 990,
+      "sample": "981 lines (limit 800)",
+      "line": 981,
       "count": 1,
-      "maxLines": 990
+      "maxLines": 981
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/structure/SceneTimePlanEditor.tsx|<file-lines>|max-lines:800",
@@ -2652,10 +2652,10 @@
       "file": "apps/desktop/client/ui/src/features/writing-rules/HindsightMemorySection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "811 lines (limit 800)",
-      "line": 811,
+      "sample": "808 lines (limit 800)",
+      "line": 808,
       "count": 1,
-      "maxLines": 811
+      "maxLines": 808
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/writing-rules/WritingRulesPage.tsx|<file-lines>|max-lines:800",
@@ -3917,10 +3917,10 @@
       "file": "packages/shared-contracts/src/contracts/pre-write-valve.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "950 lines (limit 800)",
-      "line": 950,
+      "sample": "948 lines (limit 800)",
+      "line": 948,
       "count": 1,
-      "maxLines": 950
+      "maxLines": 948
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/promise-projection.ts|<file-lines>|max-lines:800",
@@ -10271,7 +10271,7 @@
       "symbol": "assertAncestors->lstatSync",
       "anchor": "411d16400d156a38",
       "sample": "stat = lstatSync(current);",
-      "line": 2843,
+      "line": 2840,
       "count": 1
     },
     {
@@ -10281,7 +10281,7 @@
       "symbol": "assertAncestors->realpathSync",
       "anchor": "968fe951c558fa88",
       "sample": "if (path.relative(current, realpathSync(current)) !== '') reject('aliased-ancestor');",
-      "line": 2850,
+      "line": 2847,
       "count": 1
     },
     {
@@ -10291,7 +10291,7 @@
       "symbol": "build->readdirSync",
       "anchor": "5dce0e965b61d719",
       "sample": "chapterFiles = readdirSync(path.join(projectPath, CHAPTERS_DIR)).filter(",
-      "line": 3072,
+      "line": 3069,
       "count": 1
     },
     {
@@ -10301,7 +10301,7 @@
       "symbol": "buildSourceRecoveryInventory->existsSync",
       "anchor": "1076dd5d487b3bb2",
       "sample": "const piDurableSqlite = existsSync(",
-      "line": 2683,
+      "line": 2680,
       "count": 1
     },
     {
@@ -10311,7 +10311,7 @@
       "symbol": "buildSourceRecoveryInventory->existsSync",
       "anchor": "39ee3b1c14bd0b7b",
       "sample": "const orisonDir = existsSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME)) ? 1 : 0;",
-      "line": 2688,
+      "line": 2685,
       "count": 1
     },
     {
@@ -10321,7 +10321,7 @@
       "symbol": "buildSourceRecoveryInventory->existsSync",
       "anchor": "8b5ff46072be69f0",
       "sample": "existsSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'runtime', 'runs.sqlite')),",
-      "line": 2741,
+      "line": 2738,
       "count": 1
     },
     {
@@ -10331,7 +10331,7 @@
       "symbol": "buildSourceRecoveryInventory->readdirSync",
       "anchor": "5dce0e965b61d719",
       "sample": "chapterFiles = readdirSync(path.join(projectPath, CHAPTERS_DIR)).filter(",
-      "line": 2664,
+      "line": 2661,
       "count": 1
     },
     {
@@ -10341,7 +10341,7 @@
       "symbol": "getCachedDirStat->lstatSync",
       "anchor": "9c800c9a137b35c6",
       "sample": "const st = lstatSync(dirPath, { bigint: true });",
-      "line": 375,
+      "line": 372,
       "count": 1
     },
     {
@@ -10351,7 +10351,7 @@
       "symbol": "originalMarkdownInputs->lstatSync",
       "anchor": "3a87fd3a8addab2e",
       "sample": "if (!lstatSync(absolute).isDirectory()) reject('root-not-directory');",
-      "line": 2920,
+      "line": 2917,
       "count": 1
     },
     {
@@ -10361,7 +10361,7 @@
       "symbol": "originalMarkdownInputs->lstatSync",
       "anchor": "b0a5369e25abfb93",
       "sample": "lstatSync(absolute);",
-      "line": 2855,
+      "line": 2852,
       "count": 1
     },
     {
@@ -10371,7 +10371,7 @@
       "symbol": "originalMarkdownInputs->realpathSync",
       "anchor": "1a8e3524e124359d",
       "sample": "const canonical = realpathSync(absolute);",
-      "line": 2864,
+      "line": 2861,
       "count": 1
     },
     {
@@ -10381,7 +10381,7 @@
       "symbol": "readChapterBytes->closeSync",
       "anchor": "cd50ec417c1ca37d",
       "sample": "closeSync(fd);",
-      "line": 726,
+      "line": 723,
       "count": 1
     },
     {
@@ -10391,7 +10391,7 @@
       "symbol": "readChapterBytes->fstatSync",
       "anchor": "2b9a8dcc5b2d1263",
       "sample": "const fdAfter = fstatSync(fd, { bigint: true });",
-      "line": 667,
+      "line": 664,
       "count": 1
     },
     {
@@ -10401,7 +10401,7 @@
       "symbol": "readChapterBytes->fstatSync",
       "anchor": "d85cd238c0571fa3",
       "sample": "const fdBefore = fstatSync(fd, { bigint: true });",
-      "line": 652,
+      "line": 649,
       "count": 1
     },
     {
@@ -10411,7 +10411,7 @@
       "symbol": "readChapterBytes->lstatSync",
       "anchor": "03ff12cde4a0192d",
       "sample": "const st = lstatSync(target, { bigint: true });",
-      "line": 574,
+      "line": 571,
       "count": 2
     },
     {
@@ -10421,7 +10421,7 @@
       "symbol": "readChapterBytes->lstatSync",
       "anchor": "0a78ea09e41510a5",
       "sample": "const dsAfter = lstatSync(chaptersDir, { bigint: true });",
-      "line": 683,
+      "line": 680,
       "count": 1
     },
     {
@@ -10431,7 +10431,7 @@
       "symbol": "readChapterBytes->lstatSync",
       "anchor": "5463802c29f730e2",
       "sample": "const ds = lstatSync(chaptersDir, { bigint: true });",
-      "line": 614,
+      "line": 611,
       "count": 1
     },
     {
@@ -10441,7 +10441,7 @@
       "symbol": "readChapterBytes->lstatSync",
       "anchor": "b3d9d41550725901",
       "sample": "const psAfter = lstatSync(projectPath, { bigint: true });",
-      "line": 682,
+      "line": 679,
       "count": 1
     },
     {
@@ -10451,7 +10451,7 @@
       "symbol": "readChapterBytes->lstatSync",
       "anchor": "b6ffb30a928652a9",
       "sample": "const stAfter = lstatSync(target, { bigint: true });",
-      "line": 684,
+      "line": 681,
       "count": 1
     },
     {
@@ -10461,7 +10461,7 @@
       "symbol": "readChapterBytes->lstatSync",
       "anchor": "f66d468dab48572b",
       "sample": "const ps = lstatSync(projectPath, { bigint: true });",
-      "line": 613,
+      "line": 610,
       "count": 1
     },
     {
@@ -10471,7 +10471,7 @@
       "symbol": "readChapterBytes->openSync",
       "anchor": "8d92d3078226ab84",
       "sample": "fd = openSync(target, 'r');",
-      "line": 642,
+      "line": 639,
       "count": 1
     },
     {
@@ -10481,7 +10481,7 @@
       "symbol": "readChapterBytes->readSync",
       "anchor": "edb1248bb478bef7",
       "sample": "const count = readSync(fd, buffer, 0, buffer.length, null);",
-      "line": 658,
+      "line": 655,
       "count": 1
     },
     {
@@ -10491,7 +10491,7 @@
       "symbol": "reconcileProjectSources->readdirSync",
       "anchor": "146269966e4c8ce4",
       "sample": "chapterFiles = readdirSync(chaptersDir).filter(",
-      "line": 2154,
+      "line": 2151,
       "count": 1
     },
     {
@@ -10501,7 +10501,7 @@
       "symbol": "verifyProjectYamlStatForCache->lstatSync",
       "anchor": "2f14f868179805d7",
       "sample": "const dirStat = lstatSync(projectPath, { bigint: true });",
-      "line": 222,
+      "line": 219,
       "count": 1
     },
     {
@@ -10511,7 +10511,7 @@
       "symbol": "verifyProjectYamlStatForCache->lstatSync",
       "anchor": "869b7ee8641b498d",
       "sample": "const fileStat = lstatSync(filePath, { bigint: true });",
-      "line": 223,
+      "line": 220,
       "count": 1
     },
     {
@@ -10521,7 +10521,7 @@
       "symbol": "visit->closeSync",
       "anchor": "cd50ec417c1ca37d",
       "sample": "closeSync(fd);",
-      "line": 2914,
+      "line": 2911,
       "count": 1
     },
     {
@@ -10531,7 +10531,7 @@
       "symbol": "visit->fstatSync",
       "anchor": "251e5fd84d0ba100",
       "sample": "const opened = fstatSync(fd, { bigint: true });",
-      "line": 2900,
+      "line": 2897,
       "count": 1
     },
     {
@@ -10541,7 +10541,7 @@
       "symbol": "visit->fstatSync",
       "anchor": "7244843a3a1fdf48",
       "sample": "const afterFd = fstatSync(fd, { bigint: true });",
-      "line": 2906,
+      "line": 2903,
       "count": 1
     },
     {
@@ -10551,7 +10551,7 @@
       "symbol": "visit->lstatSync",
       "anchor": "1659a0dec84dd2e6",
       "sample": "const after = lstatSync(target, { bigint: true });",
-      "line": 2907,
+      "line": 2904,
       "count": 1
     },
     {
@@ -10561,7 +10561,7 @@
       "symbol": "visit->lstatSync",
       "anchor": "24419202c06f4525",
       "sample": "const inspected = lstatSync(target, { bigint: true });",
-      "line": 2881,
+      "line": 2878,
       "count": 1
     },
     {
@@ -10571,7 +10571,7 @@
       "symbol": "visit->openSync",
       "anchor": "068ebededfe4baf2",
       "sample": "const fd = openSync(target, 'r');",
-      "line": 2897,
+      "line": 2894,
       "count": 1
     },
     {
@@ -10581,7 +10581,7 @@
       "symbol": "visit->readdirSync",
       "anchor": "e25962f8466cd0fd",
       "sample": "for (const name of readdirSync(target).sort()) {",
-      "line": 2885,
+      "line": 2882,
       "count": 1
     },
     {
@@ -10591,7 +10591,7 @@
       "symbol": "visit->readFileSync",
       "anchor": "d3a15bab12c842c5",
       "sample": "bytes = readFileSync(fd);",
-      "line": 2905,
+      "line": 2902,
       "count": 1
     },
     {
@@ -10601,7 +10601,7 @@
       "symbol": "within->realpathSync",
       "anchor": "c0d00e3a053c95b0",
       "sample": "const rel = path.relative(canonical, realpathSync(target));",
-      "line": 2867,
+      "line": 2864,
       "count": 1
     },
     {
@@ -13571,7 +13571,7 @@
       "symbol": "executeHandler->existsSync",
       "anchor": "57411e263574db60",
       "sample": "return existsSync(full) ? realpathSync.native(full) : full;",
-      "line": 1685,
+      "line": 1624,
       "count": 1
     },
     {
@@ -13581,7 +13581,7 @@
       "symbol": "executeHandler->existsSync",
       "anchor": "f86573709ccbb768",
       "sample": "const realProjectRoot = existsSync(projectDir)",
-      "line": 1679,
+      "line": 1618,
       "count": 1
     },
     {
@@ -13591,7 +13591,7 @@
       "symbol": "normalizeProjectDirForSessionMatch->existsSync",
       "anchor": "72e39d773bb01ea5",
       "sample": "const canonical = existsSync(resolved) ? realpathSync.native(resolved) : resolved;",
-      "line": 743,
+      "line": 682,
       "count": 1
     },
     {

@@ -309,4 +309,53 @@ describe.skipIf(!sqliteUsable)('sourceObserver sharded canon/*.yaml cache invali
     if (!afterDelete.ok) return;
     expect(afterDelete.observation.ref.contentHash).toBe(beforeCreate.observation.ref.contentHash);
   });
+
+  it('evicts non-racy observerRawYamlCache entries when invalidateParsedProjectDocumentCache receives <projectDir>/project.yaml', () => {
+    const yamlPath = path.join(PROJECT_DIR, 'project.yaml');
+    backdateProjectAndShards(PROJECT_DIR, 5_000);
+    invalidateParsedProjectDocumentCache(PROJECT_DIR);
+
+    // Prime observerRawYamlCache (>100ms old, non-racy)
+    const before = observeSourceLive(PROJECT_DIR, {
+      work,
+      domain: 'project-document',
+      sourceId: 'project.yaml',
+    });
+    expect(before.ok).toBe(true);
+    if (!before.ok) return;
+
+    // Modify project.yaml and backdate outside 100ms guard, then invalidate via trailing project.yaml file path
+    const parsed = YAML.parse(readFileSync(yamlPath, 'utf8')) as { meta: { version: number } };
+    parsed.meta.version = (parsed.meta.version ?? 0) + 1;
+    writeFileSync(yamlPath, YAML.stringify(parsed), 'utf8');
+    backdateProjectAndShards(PROJECT_DIR, 4_000);
+
+    invalidateParsedProjectDocumentCache(yamlPath);
+
+    const after = observeSourceLive(PROJECT_DIR, {
+      work,
+      domain: 'project-document',
+      sourceId: 'project.yaml',
+    });
+    expect(after.ok).toBe(true);
+    if (!after.ok) return;
+    expect(after.observation.ref.revision).toBe(String(parsed.meta.version));
+    expect(after.observation.ref.contentHash).not.toBe(before.observation.ref.contentHash);
+
+    // Case-insensitive trailing PROJECT.YAML path also normalizes cleanly
+    parsed.meta.version += 1;
+    writeFileSync(yamlPath, YAML.stringify(parsed), 'utf8');
+    backdateProjectAndShards(PROJECT_DIR, 3_000);
+    invalidateParsedProjectDocumentCache(path.join(PROJECT_DIR, 'PROJECT.YAML'));
+
+    const afterUpper = observeSourceLive(PROJECT_DIR, {
+      work,
+      domain: 'project-document',
+      sourceId: 'project.yaml',
+    });
+    expect(afterUpper.ok).toBe(true);
+    if (!afterUpper.ok) return;
+    expect(afterUpper.observation.ref.revision).toBe(String(parsed.meta.version));
+    expect(afterUpper.observation.ref.contentHash).not.toBe(after.observation.ref.contentHash);
+  });
 });

@@ -251,8 +251,15 @@ function formatStateOutput(
   return `## ${subjectId} 当前状态\n\`\`\`json\n${stateJson}\n\`\`\`\n\n_⚠️ ${issues.length} 条 reduce issue（详见 metadata.issues）_`;
 }
 
+const formatAtLabel = (at: number | undefined): string =>
+  at !== undefined ? `storyTime ${at}` : '最新';
+const logWorldQueryError = (tool: string, projectId: string, msg: string): void => {
+  if (msg === 'read-context-t-unknown')
+    getLogger().debug({ err: msg, projectId }, `${tool} refused: read-context-t-unknown`);
+  else getLogger().warn({ err: msg, projectId }, `${tool} failed`);
+};
 function qualificationNote(value: Awaited<ReturnType<typeof readQualifiedWorld>>): string {
-  return `\n\n_范围: T≤${value.at}；${value.domain}；来源闭包${value.completeness === 'qualified-sources' ? '已核对' : '不完整，有来源被排除'}；未做语义核实。_`;
+  return `\n\n_范围: ${value.at !== undefined ? `T≤${value.at}` : 'T=最新'}；${value.domain}；来源闭包${value.completeness === 'qualified-sources' ? '已核对' : '不完整，有来源被排除'}；未做语义核实。_`;
 }
 
 async function readActualWorld(
@@ -867,7 +874,7 @@ export const queryWorldSliceHandler: ToolHandler = async (ctx) => {
         : '';
     const output =
       (lines.length > 0
-        ? `## 切面 (≤ storyTime ${qualified.at})\n${lines.join('\n')}`
+        ? `## 切面 (${qualified.at !== undefined ? `≤ storyTime ${qualified.at}` : '最新'})\n${lines.join('\n')}`
         : '未找到匹配的切面。') + amendmentSection;
     const result = {
       title: `query_world_slice (${slices.length})`,
@@ -1607,7 +1614,7 @@ export const queryCognitionHandler: ToolHandler = async (ctx) => {
     qualified.scope.assertSourcesCurrent();
     const cognition = getCognitionAtTime(patches, characterSubjectId, qualified.at);
     const isEmpty = Object.keys(cognition).length === 0;
-    const atLabel = `storyTime ${qualified.at}`;
+    const atLabel = formatAtLabel(qualified.at);
     return {
       title: `query_cognition: ${characterSubjectId}`,
       output:
@@ -1668,9 +1675,11 @@ export const queryCognitionGraphHandler: ToolHandler = async (ctx) => {
     await qualified.scope.revalidate();
     qualified.scope.assertSourcesCurrent();
     const storyTime = qualified.at;
+    const atLabel = formatAtLabel(storyTime);
     const scene: SceneNode = {
       id: '__cognition_graph_query__',
-      storyTime,
+      storyTime:
+        storyTime ?? (patches.length > 0 ? Math.max(...patches.map((p) => p.storyTime)) : 0),
       presentationOrder: { chapter: 0, pos: 0 },
       role: 'normal',
       lineTags: [],
@@ -1678,11 +1687,11 @@ export const queryCognitionGraphHandler: ToolHandler = async (ctx) => {
     const cognition = compileCognitionForScene(scene, patches);
     const characterCount = cognition ? Object.keys(cognition).length : 0;
     const result = {
-      title: `query_cognition_graph (storyTime ${storyTime}, ${characterCount} character(s))`,
+      title: `query_cognition_graph (${atLabel}, ${characterCount} character(s))`,
       output:
         characterCount > 0
-          ? `## storyTime ${storyTime} 的角色认知图\n\`\`\`json\n${JSON.stringify(cognition, null, 2)}\n\`\`\``
-          : `storyTime ${storyTime} 前无角色认知数据。`,
+          ? `## ${atLabel} 的角色认知图\n\`\`\`json\n${JSON.stringify(cognition, null, 2)}\n\`\`\``
+          : `${atLabel} 前无角色认知数据。`,
       metadata: {
         ok: true,
         at: storyTime,
@@ -1694,9 +1703,9 @@ export const queryCognitionGraphHandler: ToolHandler = async (ctx) => {
         narrativeReadUsage: qualifiedWorldUsage(qualified, 'cognition'),
       },
     };
-    const previousDelivery = ctx.assertSourceOccurrenceDelivery;
+    const prevDelivery = ctx.assertSourceOccurrenceDelivery;
     ctx.assertSourceOccurrenceDelivery = () => {
-      previousDelivery?.();
+      prevDelivery?.();
       scope.assertSourcesCurrent();
     };
     if (qualified.completeness !== 'qualified-sources') return result;
@@ -1714,7 +1723,7 @@ export const queryCognitionGraphHandler: ToolHandler = async (ctx) => {
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    getLogger().warn({ err: msg, projectId }, 'query_cognition_graph failed');
+    logWorldQueryError('query_cognition_graph', projectId, msg);
     return {
       title: 'query_cognition_graph',
       output: `认知图查询失败: ${msg}`,
@@ -1795,7 +1804,7 @@ export const buildWorldSnapshotHandler: ToolHandler = async (ctx) => {
             ? patch.axis === 'cognitive'
             : patch.axis === 'cognitive' || patch.axis === 'physical',
         );
-        const atLabel = `storyTime ${qualified.at}`;
+        const atLabel = formatAtLabel(qualified.at);
         if (parsed.projection === 'cognition') {
           const snapshot = buildCognitionSnapshot(patches, parsed.subjectCap);
           const cognitiveAmendments = amendmentOverlay.filter(
@@ -1805,30 +1814,20 @@ export const buildWorldSnapshotHandler: ToolHandler = async (ctx) => {
             [...patches, ...cognitiveAmendments],
             parsed.subjectCap,
           );
-          if (snapshot === undefined) {
-            return {
-              title: 'build_world_snapshot (cognition)',
-              output: `暂无认知状态数据（${atLabel} 前无 cognitive patches）。`,
-              metadata: {
-                ok: true,
-                projection: 'cognition',
-                at: qualified.at,
-                characterCount: 0,
-                snapshot: null,
-                amendmentOverlay,
-                effectiveStateWithAmendments: effectiveStateWithAmendments ?? null,
-              },
-            };
-          }
+          const characterCount = snapshot?.characters.length ?? 0;
           return {
-            title: `build_world_snapshot (cognition, ${snapshot.characters.length} character(s))`,
-            output: `## ${atLabel} 角色认知快照\n\`\`\`json\n${JSON.stringify(snapshot, null, 2)}\n\`\`\``,
+            title: snapshot
+              ? `build_world_snapshot (cognition, ${characterCount} character(s))`
+              : 'build_world_snapshot (cognition)',
+            output: snapshot
+              ? `## ${atLabel} 角色认知快照\n\`\`\`json\n${JSON.stringify(snapshot, null, 2)}\n\`\`\``
+              : `暂无认知状态数据（${atLabel} 前无 cognitive patches）。`,
             metadata: {
               ok: true,
               projection: 'cognition',
               at: qualified.at,
-              characterCount: snapshot.characters.length,
-              snapshot,
+              characterCount,
+              snapshot: snapshot ?? null,
               amendmentOverlay,
               effectiveStateWithAmendments: effectiveStateWithAmendments ?? null,
             },
@@ -1857,41 +1856,34 @@ export const buildWorldSnapshotHandler: ToolHandler = async (ctx) => {
         };
       }
 
-      const ats =
-        parsed.ats !== undefined ? parsed.ats : parsed.at !== undefined ? [parsed.at] : [undefined];
-      const snapshots = ats.map((at) =>
-        buildWorldStateSnapshot(qualified.patches, Math.min(at ?? qualified.at, qualified.at), {
-          subjectCap: parsed.subjectCap,
-          attrs: parsed.attrs,
-        }),
+      const boundAt = (t: number | undefined): number | undefined =>
+        t === undefined ? qualified.at : qualified.at === undefined ? t : Math.min(t, qualified.at);
+      const snapOpts = { subjectCap: parsed.subjectCap, attrs: parsed.attrs };
+      const ats = parsed.ats ?? (parsed.at !== undefined ? [parsed.at] : [undefined]);
+      const snapshots = ats.map((t) =>
+        buildWorldStateSnapshot(qualified.patches, boundAt(t), snapOpts),
       );
-      const snapshotsWithAmendments = ats.map((at) =>
-        buildWorldStateSnapshot(
-          [...qualified.patches, ...amendmentOverlay],
-          Math.min(at ?? qualified.at, qualified.at),
-          { subjectCap: parsed.subjectCap, attrs: parsed.attrs },
-        ),
+      const allPatches = [...qualified.patches, ...amendmentOverlay];
+      const snapshotsWithAmendments = ats.map((t) =>
+        buildWorldStateSnapshot(allPatches, boundAt(t), snapOpts),
       );
-      const effectiveStateWithAmendments =
-        snapshotsWithAmendments[snapshotsWithAmendments.length - 1];
+      const effectiveStateWithAmendments = snapshotsWithAmendments.at(-1);
       const blocks = snapshots.map((snap) => {
         const head = `## storyTime ${snap.at ?? '最新'} 世界状态快照（${snap.subjects.length} subjects）`;
         if (snap.subjects.length === 0) return `${head}\n_该截断点前无已建立状态。_`;
-        return `${head}\n${snap.subjects
-          .map(
-            (s) =>
-              `- ${s.subjectId}: ${JSON.stringify(s.state)}${s.issueCount > 0 ? ` _⚠️ ${s.issueCount} issue(s)_` : ''}`,
-          )
-          .join('\n')}`;
+        const rows = snap.subjects.map(
+          (s) =>
+            `- ${s.subjectId}: ${JSON.stringify(s.state)}${s.issueCount > 0 ? ` _⚠️ ${s.issueCount} issue(s)_` : ''}`,
+        );
+        return `${head}\n${rows.join('\n')}`;
       });
       if (amendmentOverlay.length > 0) {
+        const overlayLines = amendmentOverlay.map(
+          (a) =>
+            `- [${a.storyTime}] ${a.subjectId}${a.path} (${a.op}) = ${JSON.stringify(a.value)}`,
+        );
         blocks.push(
-          `### 修订覆盖层 (amendmentOverlay: ${amendmentOverlay.length})\n${amendmentOverlay
-            .map(
-              (a) =>
-                `- [${a.storyTime}] ${a.subjectId}${a.path} (${a.op}) = ${JSON.stringify(a.value)}`,
-            )
-            .join('\n')}`,
+          `### 修订覆盖层 (amendmentOverlay: ${amendmentOverlay.length})\n${overlayLines.join('\n')}`,
         );
       }
       return {
@@ -1938,7 +1930,8 @@ export const buildWorldSnapshotHandler: ToolHandler = async (ctx) => {
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    getLogger().warn({ err: msg, projectId }, 'build_world_snapshot failed');
+    logWorldQueryError('build_world_snapshot', projectId, msg);
+    const isCog = params.projection === 'cognition';
     return {
       title: 'build_world_snapshot',
       output: `快照查询失败: ${msg}`,
@@ -1947,7 +1940,7 @@ export const buildWorldSnapshotHandler: ToolHandler = async (ctx) => {
         reason: 'snapshot_failed',
         error: msg,
         narrativeReadUsage: unavailableNarrativeReadUsage(
-          params.projection === 'cognition' ? 'cognition' : 'world',
+          isCog ? 'cognition' : 'world',
           'snapshot_failed',
         ),
       },

@@ -44,6 +44,10 @@ import { readQualifiedWorld } from '../main/db/qualifiedWorldRead';
 import { GraphWorkBudget } from '../main/characterGraph/context';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
 import { queryRelationsHandler } from '../main/ipc/toolHandlers/closureHandlers';
+import {
+  buildWorldSnapshotHandler,
+  queryCognitionGraphHandler,
+} from '../main/ipc/toolHandlers/worldStateHandlers';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 import type { WorldFieldGenerationWitness } from '@closure/shared-contracts/contracts/world-field-evidence';
 
@@ -486,5 +490,77 @@ describe('source-qualified historical relation composition', () => {
     await expect(
       searchQualifiedWorldRelations(projectId, 'a', host('reader', 10), opts),
     ).rejects.toThrow('read-world-selection-changed');
+  });
+
+  it('BUG-P1-05: allows whole-book-author-plan with unknown T in readQualifiedWorld, query_cognition_graph, and build_world_snapshot while keeping non-plan unknown T fail-closed', async () => {
+    publish([
+      { time: 10, patch: patch('char-a', '铁剑', 'physical', '/weapon') },
+      { time: 15, patch: patch('char-a', '怀疑反派身份', 'cognitive', '/suspects') },
+    ]);
+    const wholeBookAuthorHost = (params: Record<string, unknown> = {}): ToolHandlerContext => {
+      const built = buildNativeReadContext({
+        selection: {
+          version: 1,
+          hBoundary: 'whole-book-author-plan',
+          pov: 'author',
+        },
+        projectPath: projectDir,
+        sessionId: 'author-plan-session',
+        workId: doc.meta.id,
+        originalRequestId: 'author-plan-req',
+        targetEpisodeId: 'target',
+        episodeOutlines: episodes,
+        novelChapters: doc.novel!.chapters,
+        characterCardIds: ['card-a'],
+        characterSubjects: [{ cardId: 'card-a', subjectId: 'a' }],
+        storyTimeEndByEpisode: [],
+        provenance: { source: 'manual-chapter', manualActionId: 'author-plan-fixture' },
+        hash,
+      });
+      if (!built.ok) throw new Error(built.reason);
+      return {
+        params,
+        projectDir,
+        sessionId: 'author-plan-session',
+        abort: new AbortController().signal,
+        readContext: built.context,
+        validateReadContext: vi.fn(async () => undefined),
+      };
+    };
+
+    // 1. readQualifiedWorld succeeds for whole-book-author-plan + t.kind === 'unknown'
+    const qualified = await readQualifiedWorld(projectId, wholeBookAuthorHost(), {
+      captureProjection: true,
+    });
+    expect(qualified.at).toBeUndefined();
+    expect(qualified.patches.length).toBeGreaterThanOrEqual(2);
+    expect(qualified.slices.length).toBeGreaterThanOrEqual(2);
+
+    // 2. query_cognition_graph succeeds and compiles latest cognitive patches without NaN/undefined
+    const cogRes = await queryCognitionGraphHandler(wholeBookAuthorHost());
+    expect(cogRes.metadata?.ok).toBe(true);
+    expect(cogRes.metadata?.characterCount).toBe(1);
+    expect(cogRes.output).not.toContain('storyTime undefined');
+    expect(JSON.stringify(cogRes.metadata?.cognition)).toContain('怀疑反派身份');
+
+    // 3. build_world_snapshot succeeds without NaN cutoff or read-context-t-unknown failure
+    const snapRes = await buildWorldSnapshotHandler(wholeBookAuthorHost({ readOnly: true }));
+    expect(snapRes.metadata?.ok).toBe(true);
+    expect(snapRes.output).not.toContain('storyTime undefined');
+    expect(snapRes.output).toContain('铁剑');
+
+    // 4. Non-plan unknown T (reader / target-chapter) MUST remain Fail-Closed
+    await expect(readQualifiedWorld(projectId, host('reader'))).rejects.toThrow(
+      'read-context-t-unknown',
+    );
+    const refusedCog = await queryCognitionGraphHandler(host('reader'));
+    expect(refusedCog.metadata?.ok).toBe(false);
+    expect(refusedCog.metadata?.error).toBe('read-context-t-unknown');
+    const refusedSnap = await buildWorldSnapshotHandler({
+      ...host('reader'),
+      params: { readOnly: true },
+    });
+    expect(refusedSnap.metadata?.ok).toBe(false);
+    expect(refusedSnap.metadata?.error).toBe('read-context-t-unknown');
   });
 });

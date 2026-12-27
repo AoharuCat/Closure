@@ -47,6 +47,34 @@ describe('preWriteReadiness UI', () => {
     ).toBe('tr:outlinePage.readinessValve.check_foundation_text_model_configured');
   });
 
+  it('prefers characterName over characterId in incomplete character summary and falls back cleanly', () => {
+    const check: PreWriteFailedCheck = {
+      checkId: 'entity.sa_character_completeness',
+      domain: 'entity_character_atlas',
+      remediationTrack: 'auto_remediable_by_leader',
+      summaryZh: 'fallback',
+      suggestedTools: [],
+      details: {
+        incompleteCharacters: [
+          {
+            characterId: 'char-beata',
+            characterName: '贝娅塔·诺瓦克',
+            missingAnchors: ['readerHook', 'humanNoise'],
+          },
+          { characterId: 'char-fallback', characterName: '   ', missingAnchors: ['arcType'] },
+        ],
+      },
+    };
+    const out = formatPreWriteCheckSummary(
+      check,
+      { chapterNumber: 1, humanizeFallback: (s) => s },
+      t,
+    );
+    expect(out).toContain('贝娅塔·诺瓦克,2');
+    expect(out).not.toContain('char-beata');
+    expect(out).toContain('char-fallback,1');
+  });
+
   it('disables skip button when foundation.text_model_configured is missing', () => {
     render(
       <PreWriteSkipConfirmSection

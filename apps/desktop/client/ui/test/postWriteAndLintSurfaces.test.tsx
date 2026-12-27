@@ -11,6 +11,7 @@ import { useAppStore } from '../src/shared/store/appStore';
 import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import { WritingSettingsPage } from '../src/shared/components/settings/WritingSettingsPage';
 import { PostWriteModeOverrideStrip } from '../src/features/writing/ChainSessionBar';
+import { ChapterReviewDrawerPane } from '../src/features/writing/ChapterReviewDrawerPane';
 import { DepictionAndDriftView } from '../src/features/bottom-panel/DepictionAndDriftView';
 import { MacroDepictionDriftStrip } from '../src/features/macro-review/MacroDepictionDriftStrip';
 import { resolveEffectivePostWriteModeForRun } from '../src/features/outline/episodeWritingBridge';
@@ -545,5 +546,51 @@ describe('Wave 5B post-write mode, revision scope, depiction exposure & drift su
       true,
     );
     expect((screen.getByTestId('drift-reset-btn') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('uses unified countManuscriptWords and opens lint tab from ChapterReviewDrawerPane', () => {
+    useAppStore.setState({
+      bottomPanelOpen: false,
+      activeBottomTab: 'output',
+      openFiles: [
+        {
+          path: 'C:/Projects/TestBook/chapters/ch-01.md',
+          name: 'ch-01.md',
+          kind: 'text',
+          content: '---\ntitle: 第一章\n---\n\n# 标题\n\n雨夜灯火明亮，**石阶**微凉。',
+          savedContent: '---\ntitle: 第一章\n---\n\n# 标题\n\n雨夜灯火明亮，**石阶**微凉。',
+        },
+      ],
+    });
+    wrap(
+      <ChapterReviewDrawerPane
+        open
+        onClose={vi.fn()}
+        onSelectTab={vi.fn()}
+        chapter={{ id: 'ch-01', title: '第一章', sortOrder: 0, status: 'draft', sections: [] }}
+        chapterTitle="第一章"
+        manuscriptPath="C:/Projects/TestBook/chapters/ch-01.md"
+        reference={
+          {
+            alignedCharacters: [],
+            alignedLocations: [],
+            alignedProps: [],
+            effectiveRulesSummary: {
+              povMode: 'third_limited',
+              cameraDistance: 'close',
+              eventSpeed: 'medium',
+              endingDiscipline: 'hook',
+            },
+            unresolvedPromises: [],
+            chapterSceneBriefs: [],
+            activeVolumeGoal: null,
+          } as never
+        }
+      />,
+    );
+    expect(screen.getByText('12 字')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('chapter-review-open-lint-btn'));
+    expect(useAppStore.getState().bottomPanelOpen).toBe(true);
+    expect(useAppStore.getState().activeBottomTab).toBe('lint');
   });
 });

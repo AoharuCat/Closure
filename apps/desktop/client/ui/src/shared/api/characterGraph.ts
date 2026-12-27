@@ -43,8 +43,14 @@ export async function characterGraphRead<T>(
     };
     signal.addEventListener('abort', abort, { once: true });
   });
+  const readPromise = read();
+  void readPromise.catch(() => undefined);
   try {
-    return await Promise.race([read(), cancelled]);
+    const result = await Promise.race([readPromise, cancelled]);
+    if (signal.aborted) {
+      throw new DOMException('Character graph read cancelled', 'AbortError');
+    }
+    return result;
   } finally {
     signal.removeEventListener('abort', abort);
   }

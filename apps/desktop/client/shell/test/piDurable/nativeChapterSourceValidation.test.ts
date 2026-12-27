@@ -9,7 +9,6 @@ import type {
   PiNativeChapterSourceReceipt,
   WorldPatchInput,
 } from '@closure/shared-contracts';
-
 const TEST_HOME = vi.hoisted(() => {
   const fixtureFs = process.getBuiltinModule('node:fs');
   const fixturePath = process.getBuiltinModule('node:path');
@@ -99,6 +98,7 @@ describe('nativeChapterSourceSeam', () => {
         'screenwriting_blueprint_commit',
         'dismiss_stale_fields',
         'deep_inquiry_apply',
+        'sync_chapter_state',
       ]);
       expect(NATIVE_CHAPTER_SOURCE_TOOL_IDS).not.toContain('author_profile_update');
     });

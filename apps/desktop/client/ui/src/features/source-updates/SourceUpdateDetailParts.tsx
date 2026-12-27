@@ -1,4 +1,13 @@
+import {
+  WORKBENCH_SOURCE_UPDATE_STAGES,
+  type SourceUpdateCatalogRow,
+} from '@closure/shared-contracts';
 import { Collapsible } from '../../shared/components/Collapsible';
+import { Badge } from '../../shared/components/fluent';
+import {
+  getCatalogStageState,
+  isNotApplicableStageState,
+} from '../../shared/store/sourceUpdatesStore';
 import type { Translate } from '../world-state/worldLabels';
 import {
   buildMergedStageDetails,
@@ -72,5 +81,36 @@ export function SourceUpdateStageDetails({ details, t }: SourceUpdateStageDetail
         </Collapsible>
       )}
     </Collapsible>
+  );
+}
+
+export function SourceUpdateStageList({
+  item,
+  t,
+}: {
+  readonly item: SourceUpdateCatalogRow | undefined;
+  readonly t: Translate;
+}) {
+  return (
+    <dl className="source-updates-stages">
+      {WORKBENCH_SOURCE_UPDATE_STAGES.map((stage) => {
+        const stageState = getCatalogStageState(item, stage);
+        const statusValue = !item
+          ? 'unavailable'
+          : isNotApplicableStageState(stageState)
+            ? 'not-applicable'
+            : (stageState?.status ?? 'unverified');
+        return (
+          <div key={stage} data-source-stage={stage}>
+            <dt>{t(`sourceUpdates.stages.${stage}`)}</dt>
+            <dd>
+              <Badge appearance="tint" color={statusValue === 'current' ? 'success' : 'subtle'}>
+                {t(`sourceUpdates.states.${statusValue}`)}
+              </Badge>
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }

@@ -196,6 +196,11 @@ export function ChapterPovAuditSection({
           appearance="secondary"
           size="small"
           disabled={!canRun}
+          aria-label={t(
+            checking
+              ? 'writing.chapterReview.povAudit.runningBtn'
+              : 'writing.chapterReview.povAudit.runBtn',
+          )}
           icon={
             checking ? <Spinner size="tiny" /> : <FluentIcon name="eye" width={14} height={14} />
           }

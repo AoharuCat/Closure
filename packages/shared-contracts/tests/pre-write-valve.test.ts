@@ -545,4 +545,54 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
         ?.passed,
     ).toBe(true);
   });
+
+  it('BUG-P2-08: incompleteCharacters 带可选 characterName 且 summaryZh 优先角色名', () => {
+    const res = evaluatePreWriteReadinessValve(
+      makeReadyInput({
+        protagonistCardId: 'char-hero-01',
+        povCharacterIds: ['char-hero-01', 'char-nameless-02'],
+        assetCards: [
+          {
+            id: 'char-hero-01',
+            type: 'character',
+            name: '  林晚  ',
+            role: 'protagonist',
+            characterTier: 'S',
+            summary: '主角缺立体锚点',
+          } as unknown as AssetCard,
+          {
+            id: 'char-nameless-02',
+            type: 'character',
+            name: '   ',
+            characterTier: 'A',
+            summary: '无显示名角色',
+          } as unknown as AssetCard,
+        ],
+        missingAnchorChecks: [
+          {
+            characterId: 'char-extra-03',
+            characterName: ' 沈霜 ',
+            characterTier: 'A',
+            missingAnchors: ['desireAndBottomline.coreFear'],
+          },
+        ],
+      }),
+    );
+    const check = res.checks.find((c) => c.checkId === 'entity.sa_character_completeness');
+    expect(check?.passed).toBe(false);
+    const entries =
+      (
+        check?.details as {
+          incompleteCharacters?: Array<{ characterId: string; characterName?: string }>;
+        }
+      )?.incompleteCharacters ?? [];
+    const byId = new Map(entries.map((entry) => [entry.characterId, entry]));
+    expect(byId.get('char-hero-01')?.characterName).toBe('林晚');
+    expect(byId.get('char-nameless-02')?.characterName).toBeUndefined();
+    expect(byId.get('char-extra-03')?.characterName).toBe('沈霜');
+    expect(check?.summaryZh).toContain('林晚(缺 ');
+    expect(check?.summaryZh).toContain('沈霜(缺 ');
+    expect(check?.summaryZh).toContain('char-nameless-02(缺 ');
+    expect(check?.summaryZh).not.toContain('char-hero-01(缺 ');
+  });
 });

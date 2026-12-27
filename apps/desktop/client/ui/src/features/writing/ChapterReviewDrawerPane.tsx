@@ -1,3 +1,4 @@
+import { countManuscriptWords } from '@closure/shared-contracts';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, FluentIcon, Textarea } from '../../shared/components/fluent';
 import { SlideIn } from '../../shared/components/motion';
@@ -7,7 +8,6 @@ import { useAppStore } from '../../shared/store/appStore';
 import { canonicalProjectPath } from '../../shared/store/canonicalProjectPath';
 import { flushPendingEditorContent } from '../../shared/store/editorContentFlush';
 import { STORAGE_KEYS } from '../../shared/store/storage';
-import { splitFrontmatter } from '../../shared/utils/frontmatter';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 import { ChapterPovAuditSection } from './ChapterPovAuditSection';
 import {
@@ -54,6 +54,7 @@ export function ChapterReviewDrawerPane({
   const presetDraft = useAppStore((s) => s.presetDraft);
   const sendAgentMessage = useAppStore((s) => s.sendAgentMessage);
   const setAgentPanelOpen = useAppStore((s) => s.setAgentPanelOpen);
+  const openBottomPanelTab = useAppStore((s) => s.openBottomPanelTab);
   const manuscriptText = useAppStore((s) => {
     if (!manuscriptPath) return '';
     const norm = canonicalProjectPath(manuscriptPath);
@@ -75,10 +76,10 @@ export function ChapterReviewDrawerPane({
   useAuxDrawerEscapeClose(open, onClose);
   useEffect(() => setFocusNote(''), [chapter?.id]);
 
-  const bodyCharCount = useMemo(() => {
-    if (!manuscriptText) return 0;
-    return splitFrontmatter(manuscriptText).body.replace(/\s+/g, '').length;
-  }, [manuscriptText]);
+  const bodyCharCount = useMemo(
+    () => (manuscriptText ? countManuscriptWords(manuscriptText) : 0),
+    [manuscriptText],
+  );
 
   const buildReviewPrompt = useCallback(
     (target: ExtendedNovelChapterMeta) => {
@@ -254,6 +255,15 @@ export function ChapterReviewDrawerPane({
                   onClick={handlePrefillReview}
                 >
                   {t('writing.chapterReview.prefillBtn')}
+                </Button>
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  icon={<FluentIcon name="sparkle" width={14} height={14} />}
+                  data-testid="chapter-review-open-lint-btn"
+                  onClick={() => openBottomPanelTab('lint')}
+                >
+                  {t('bottomPanel.lint')}
                 </Button>
                 {hasActiveChainRun && onSwitchToRunView ? (
                   <Button

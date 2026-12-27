@@ -227,6 +227,7 @@ import {
 } from './toolHandlers/hindsightToolHandlers';
 import { isShowcaseSandboxReadonlyError } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied } from './toolHandlers/effectEvidence';
+import { syncChapterStateHandler } from './syncChapterStateToolHandler';
 import { wrapToolExecutionWithCocreationHooks } from '../runtime/cocreationRuntimeHooks';
 import {
   resolveShadowWorkspaceContext,
@@ -606,69 +607,7 @@ register('card_schema_read', cardSchemaReadHandler);
 register('card_schema_update', cardSchemaUpdateHandler);
 register('relationship_graph_update', relationshipGraphUpdateHandler);
 register('relationship_graph_apply', relationshipGraphApplyHandler);
-register('sync_chapter_state', async (ctx) => {
-  const { executeSyncChapterStateForTool } = await import('./closureChainIpc');
-  const { getAgentRuntime } = await import('./agentIpc/runLeaseRegistry');
-  const chapterId =
-    typeof ctx.params.chapterId === 'string' && ctx.params.chapterId.trim()
-      ? ctx.params.chapterId.trim()
-      : undefined;
-  const episodeId =
-    typeof ctx.params.episodeId === 'string' && ctx.params.episodeId.trim()
-      ? ctx.params.episodeId.trim()
-      : undefined;
-  const autoApply = ctx.params.autoApply === true;
-  let permissionMode: import('@closure/desktop-agent').SessionPermissionMode | undefined;
-  try {
-    permissionMode = getAgentRuntime().getSession(ctx.sessionId, ctx.projectDir)?.permissionMode;
-  } catch {
-    permissionMode = undefined;
-  }
-  const res = await executeSyncChapterStateForTool({
-    projectPath: ctx.projectDir,
-    sessionId: ctx.sessionId,
-    ...(chapterId ? { chapterId } : {}),
-    ...(episodeId ? { episodeId } : {}),
-    autoApply,
-    ...(permissionMode ? { permissionMode } : {}),
-    signal: ctx.abort,
-  });
-  if (!res.ok) {
-    return {
-      title: `sync_chapter_state${res.chapterId ? `: ${res.chapterId}` : ''}`,
-      output: res.reason ?? '章节状态同步未完成，请核对章节 ID 或稍后重试。',
-      metadata: {
-        ok: false,
-        isError: true,
-        ...(res.chapterId ? { chapterId: res.chapterId } : {}),
-        ...(res.episodeId ? { episodeId: res.episodeId } : {}),
-        ...(res.staleChapters ? { staleChapters: res.staleChapters } : {}),
-        ...(res.result ? { result: res.result } : {}),
-      },
-    };
-  }
-  const stats = res.result?.stats;
-  const summaryParts: string[] = [
-    `已完成章节 ${res.chapterId} 的衍生状态同步，并清除该章的过期待同步标记。`,
-  ];
-  if (stats)
-    summaryParts.push(
-      `统计：世界写入 ${stats.worldWrites} 条（补丁 ${stats.worldPatches}）、伏笔动作 ${stats.promiseActions}、弧节拍 ${stats.arcBeats}、时间漂移告警 ${stats.driftWarnings}。`,
-    );
-  if (res.result?.storySyncDraft) summaryParts.push('同步同时产出了设定反哺草稿，已呈交作者审阅。');
-  return {
-    title: `sync_chapter_state: ${res.chapterId}`,
-    output: summaryParts.join('\n'),
-    metadata: {
-      ok: true,
-      chapterId: res.chapterId,
-      ...(res.episodeId ? { episodeId: res.episodeId } : {}),
-      staleCleared: true,
-      ...(res.result ? { result: res.result } : {}),
-    },
-    ...effectApplied('sync_chapter_state'),
-  };
-});
+register('sync_chapter_state', syncChapterStateHandler);
 register('review_existing_chapter', async (ctx) => {
   const { reviewExistingChapterForProject } = await import('./closureChainIpc');
   const rawChId = typeof ctx.params.chapterId === 'string' ? ctx.params.chapterId : '';

@@ -119,14 +119,7 @@ import {
   parseNativeToolProducer,
   type NativeToolProducer,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeProducerConstants';
-export {
-  NATIVE_PROFILE_AUTO_ORIGIN,
-  NATIVE_TOOL_PRODUCER_REVISION,
-  nativeProfileAutoOperand,
-  nativeToolSessionId,
-  parseNativeToolProducer,
-  type NativeToolProducer,
-};
+export * from '@closure/pi-runtime-host/runtime/piDurable/nativeProducerConstants';
 type SourceMutation = ReturnType<typeof nativeChapterSourceMutationSchema.parse>;
 const mentionSha = z.string().regex(/^[a-f0-9]{64}$/);
 const nonEmptyStr = z.string().min(1);
@@ -210,6 +203,8 @@ const activeDerivedSummary = new WeakMap<
 >();
 const activeSourceReads = new WeakMap<NativeToolOccurrenceContext, <T>(read: () => T) => T>();
 export const currentNativeToolOccurrence = () => occurrenceScope.getStore();
+export const runOutsideNativeOccurrence = <T>(fn: () => T): T =>
+  occurrenceScope.run(undefined as never, fn);
 export const resolveActiveDerivedSummaryOccurrenceKey = (input: {
   projectPath: string;
   operation: PiNativeOperationRef;
@@ -610,6 +605,12 @@ async function executeNativeOperationToolInner<T>(
       read,
     );
   });
+  const fallbackEvidence = (): Json | undefined =>
+    mention
+      ? nativeSourceJson(mention)
+      : progress !== undefined
+        ? nativeSourceJson(mutationReceipt(progress))
+        : undefined;
   let result: T;
   try {
     try {
@@ -629,14 +630,11 @@ async function executeNativeOperationToolInner<T>(
         : 'unknown';
     const failure = partialResult();
     failure.metadata.nativeLeafDisposition.status = status;
+    const ev = fallbackEvidence();
     try {
       await input.services.settleLeafOccurrenceQueued(occurrenceKey, {
         status,
-        ...(mention
-          ? { evidence: nativeSourceJson(mention) }
-          : progress === undefined
-            ? {}
-            : { evidence: nativeSourceJson(mutationReceipt(progress)) }),
+        ...(ev !== undefined ? { evidence: ev } : {}),
         result: nativeSourceJson({
           ...failure,
           ...(mention ? { originalMentionReceipt: mention } : {}),
@@ -673,7 +671,19 @@ async function executeNativeOperationToolInner<T>(
   let status: 'confirmed' | 'failed-no-effect' | 'unknown' = 'unknown';
   let evidence: Json | undefined;
   try {
-    if (
+    const noSourceSyncNoOp =
+      producer.toolId === 'sync_chapter_state' &&
+      !profile &&
+      !uncertain &&
+      !progress &&
+      !mention &&
+      metadata?.ok === true &&
+      metadata?.applied === false &&
+      metadata?.reason === 'no_change' &&
+      isPlainObject(result) &&
+      (result.effectEvidence as { noEffect?: unknown } | undefined)?.noEffect === true;
+    const failedNoEffect =
+      noSourceSyncNoOp ||
       isFailedNoEffectOperationSettlement({
         toolId: producer.toolId,
         disposition,
@@ -684,9 +694,8 @@ async function executeNativeOperationToolInner<T>(
         result,
         metadata,
         hashFn: nativeSourceHash,
-      })
-    )
-      status = 'failed-no-effect';
+      });
+    if (failedNoEffect) status = 'failed-no-effect';
     if (disposition?.status === 'confirmed' && (profile !== undefined || !uncertain)) {
       let receipt: unknown;
       if (profile !== undefined) {
@@ -760,16 +769,11 @@ async function executeNativeOperationToolInner<T>(
       status = 'confirmed';
     }
     if (status === 'confirmed') input.beforeSettle?.(occurrenceKey);
+    const settlementEvidence = evidence ?? fallbackEvidence();
     const settlement = {
       status,
       result: nativeSourceJson(result),
-      ...(evidence === undefined && mention === undefined && progress === undefined
-        ? {}
-        : {
-            evidence:
-              evidence ??
-              (mention ? nativeSourceJson(mention) : nativeSourceJson(mutationReceipt(progress!))),
-          }),
+      ...(settlementEvidence !== undefined ? { evidence: settlementEvidence } : {}),
       claim: nativeSourceJson({
         nativeParams: input.params,
         nativePartialTransitions: transitions,
@@ -784,16 +788,12 @@ async function executeNativeOperationToolInner<T>(
       });
     else await input.services.settleLeafOccurrenceQueued(occurrenceKey, settlement);
   } catch (error) {
+    const catchEvidence =
+      profile !== undefined && evidence !== undefined ? evidence : fallbackEvidence();
     try {
       await input.services.settleLeafOccurrenceQueued(occurrenceKey, {
         status: 'unknown',
-        ...(mention
-          ? { evidence: nativeSourceJson(mention) }
-          : profile !== undefined && evidence !== undefined
-            ? { evidence }
-            : progress === undefined
-              ? {}
-              : { evidence: nativeSourceJson(mutationReceipt(progress)) }),
+        ...(catchEvidence !== undefined ? { evidence: catchEvidence } : {}),
         result: nativeSourceJson(result),
         claim: nativeSourceJson({
           nativeParams: input.params,

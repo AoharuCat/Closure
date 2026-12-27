@@ -2864,8 +2864,8 @@ html[data-custom-theme="on"]
   }
 
   .composer-model-trigger.composer-model-trigger {
-    flex: 1 1 auto;
-    min-width: 88px;
+    flex: 1 1 130px;
+    min-width: 118px;
     max-width: 100%;
     padding: 0 6px;
     gap: 4px;
@@ -2882,6 +2882,41 @@ html[data-custom-theme="on"]
 @container input-footer (max-width: 380px) {
   .composer-quick-btn.composer-draw-btn {
     display: none;
+  }
+}
+
+@container input-footer (max-width: 360px) {
+  .agent-input-footer.composer-footer-container {
+    gap: 2px;
+  }
+
+  .agent-input-toolbar-left,
+  .agent-input-actions {
+    gap: 1px;
+  }
+
+  .agent-context-usage.composer-context-ring {
+    padding: 0 3px;
+    gap: 2px;
+  }
+
+  .composer-model-trigger.composer-model-trigger {
+    flex: 1 1 130px;
+    min-width: 118px;
+    padding: 0 4px;
+    gap: 3px;
+  }
+}
+
+@container input-footer (max-width: 340px) {
+  .composer-context-ring-pct {
+    display: none;
+  }
+
+  .agent-context-usage.composer-context-ring {
+    min-width: 24px;
+    padding: 0 3px;
+    gap: 0;
   }
 }
 

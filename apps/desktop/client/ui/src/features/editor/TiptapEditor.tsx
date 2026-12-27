@@ -765,11 +765,12 @@ export function TiptapEditor({
         setLargeDocSafeMode(nextLarge);
       }
       if (!onChangeRef.current) return;
-      // Track dirty lazily; defer expensive getHTML+Turndown to idle / blur / Cmd+S / save.
+      // Defer getHTML+Turndown to idle / blur / save and skip no-op emits.
       schedulerRef.current.schedule(() => {
         if (!e || e.isDestroyed) return;
         const html = e.getHTML();
         const serialized = formatRef.current === 'markdown' ? htmlToMarkdown(html) : html;
+        if (serialized === (lastEmittedToParentRef.current ?? lastSyncedContentRef.current)) return;
         lastEmittedToParentRef.current = serialized;
         onChangeRef.current?.(serialized);
       }, largeDocSafeModeRef.current);
@@ -803,9 +804,7 @@ export function TiptapEditor({
       const related = (event as FocusEvent | undefined)?.relatedTarget;
       const movedIntoPopover =
         related instanceof Node && Boolean(characterLorePopoverRef.current?.contains(related));
-      if (!movedIntoPopover && !isHoveringLoreCardRef.current) {
-        dismissCharacterLoreRef.current();
-      }
+      if (!movedIntoPopover && !isHoveringLoreCardRef.current) dismissCharacterLoreRef.current();
     },
   });
 

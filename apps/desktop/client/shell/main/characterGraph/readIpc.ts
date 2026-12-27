@@ -86,6 +86,12 @@ type ActiveRead = {
   controller: AbortController;
 };
 
+function isAbortError(err: unknown): boolean {
+  if (err === null || typeof err !== 'object') return false;
+  const candidate = err as { name?: unknown; code?: unknown };
+  return candidate.name === 'AbortError' || candidate.code === 'ABORT_ERR';
+}
+
 /** Fixed read/cancel channels. Root owns central registration/preload.
  * This array contains only in-flight IPC cancellation, never native originals or receipts.
  */
@@ -147,6 +153,11 @@ export function registerCharacterGraphReadIpc(
         // not add another async step after that decisive delivery qualification.
         signal.throwIfAborted();
         return result;
+      } catch (err) {
+        if ((controller.signal.aborted || captured.signal.aborted) && isAbortError(err)) {
+          return undefined as unknown as R;
+        }
+        throw err;
       } finally {
         const index = active.indexOf(read);
         if (index >= 0) active.splice(index, 1);

@@ -16,15 +16,20 @@ function asNumberArray(value: unknown): number[] {
 
 function asIncompleteCharacterList(
   value: unknown,
-): Array<{ characterId: string; missingAnchors: string[] }> {
+): Array<{ characterId: string; characterName?: string; missingAnchors: string[] }> {
   if (!Array.isArray(value)) return [];
-  const out: Array<{ characterId: string; missingAnchors: string[] }> = [];
+  const out: Array<{ characterId: string; characterName?: string; missingAnchors: string[] }> = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
     if (typeof rec.characterId !== 'string' || !rec.characterId.trim()) continue;
+    const characterName =
+      typeof rec.characterName === 'string' && rec.characterName.trim().length > 0
+        ? rec.characterName.trim()
+        : undefined;
     out.push({
       characterId: rec.characterId.trim(),
+      ...(characterName ? { characterName } : {}),
       missingAnchors: asStringArray(rec.missingAnchors),
     });
   }
@@ -170,14 +175,16 @@ export function formatPreWriteCheckSummary(
       }
       if (incompleteChars.length > 0) {
         const items = incompleteChars
-          .map(
-            (entry) =>
+          .map((entry) => {
+            const displayName = entry.characterName?.trim() || entry.characterId;
+            return (
               resolveIfPresent(
                 t,
                 'outlinePage.readinessValve.checkSummary.entity_sa_incomplete_entry',
-                { name: entry.characterId, count: Math.max(1, entry.missingAnchors.length) },
-              ) ?? `${entry.characterId} (${entry.missingAnchors.length})`,
-          )
+                { name: displayName, count: Math.max(1, entry.missingAnchors.length) },
+              ) ?? `${displayName} (${entry.missingAnchors.length})`
+            );
+          })
           .join(listSep);
         const seg = resolveIfPresent(
           t,

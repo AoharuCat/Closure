@@ -12,7 +12,6 @@ import type { CliModelAttribution, CliProtocol } from './cliBridge';
 import type { ModelRetryStatusEvent } from './modelRetry';
 import type { AgentRunPhaseEvent } from './runPhase';
 // Native dialogue/child/card injected port DTOs (shell -> agent in-process seam).
-// Shell owns pi-durable Harness/Storage/DB/credentials; agent consumes NativeDialoguePorts.
 import type {
   GenerateFallbackEntry,
   GenerationFinishReason,
@@ -917,6 +916,7 @@ export const PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS = Object.freeze([
   'screenwriting_blueprint_commit',
   'dismiss_stale_fields',
   'deep_inquiry_apply',
+  'sync_chapter_state',
 ] as const);
 export interface GatewayBlockedClaimDto {
   resourceId: string;

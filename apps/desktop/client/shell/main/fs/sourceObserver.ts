@@ -91,6 +91,7 @@ import {
   type CanonShardName,
 } from '@closure/storage-engine/sync/projectCanonShards';
 import { readCachedRawProjectYamlWithSha } from '../sync';
+import { registerProjectDocumentCacheInvalidator } from '@closure/storage-engine/sync/projectDocumentCache';
 
 const CHAPTERS_DIR = 'chapters';
 /** 章文件观察字节窗（mirror nativeChapterSourceReceipt SOURCE_FILE_BYTE_LIMIT）。 */
@@ -161,46 +162,50 @@ interface ObserverRawYamlCacheEntry {
 const OBSERVER_RAW_YAML_CACHE_MAX = 16;
 const OBSERVER_RACY_WRITE_GUARD_MS = 100;
 const observerRawYamlCache = new Map<string, ObserverRawYamlCacheEntry>();
-const observerRawYamlCacheKey = (projectPath: string): string =>
-  foldPathForDenyOrKey(path.resolve(projectPath));
-
-function sameObserverFileStat(a: ObserverFileIdentity, b: ObserverFileIdentity): boolean {
-  return (
-    a.dev === b.dev &&
-    a.ino === b.ino &&
-    a.size === b.size &&
-    a.mtimeNs === b.mtimeNs &&
-    a.ctimeNs === b.ctimeNs
-  );
-}
-
-function sameVerifiedObserverStat(
+const observerRawYamlCacheKey = (p: string): string => foldPathForDenyOrKey(path.resolve(p));
+export const invalidateObserverProjectCache = (projectPath?: string): void => {
+  if (!projectPath) {
+    observerRawYamlCache.clear();
+    return;
+  }
+  const dir =
+    path.basename(projectPath).toLowerCase() === 'project.yaml'
+      ? path.dirname(projectPath)
+      : projectPath;
+  observerRawYamlCache.delete(observerRawYamlCacheKey(dir));
+};
+registerProjectDocumentCacheInvalidator(invalidateObserverProjectCache);
+const sameObserverFileStat = (a: ObserverFileIdentity, b: ObserverFileIdentity): boolean =>
+  a.dev === b.dev &&
+  a.ino === b.ino &&
+  a.size === b.size &&
+  a.mtimeNs === b.mtimeNs &&
+  a.ctimeNs === b.ctimeNs;
+const sameVerifiedObserverStat = (
   a: VerifiedObserverProjectStat,
   b: VerifiedObserverProjectStat,
-): boolean {
-  return (
-    a.dirStat.dev === b.dirStat.dev &&
-    a.dirStat.ino === b.dirStat.ino &&
-    sameObserverFileStat(a.fileStat, b.fileStat) &&
-    a.canonDirStat?.dev === b.canonDirStat?.dev &&
-    a.canonDirStat?.ino === b.canonDirStat?.ino &&
-    CANON_SHARD_NAMES.every((n) =>
-      a.shardStats[n] && b.shardStats[n]
-        ? sameObserverFileStat(a.shardStats[n]!, b.shardStats[n]!)
-        : a.shardStats[n] === b.shardStats[n],
-    )
+): boolean =>
+  a.dirStat.dev === b.dirStat.dev &&
+  a.dirStat.ino === b.dirStat.ino &&
+  sameObserverFileStat(a.fileStat, b.fileStat) &&
+  a.canonDirStat?.dev === b.canonDirStat?.dev &&
+  a.canonDirStat?.ino === b.canonDirStat?.ino &&
+  CANON_SHARD_NAMES.every((n) =>
+    a.shardStats[n] && b.shardStats[n]
+      ? sameObserverFileStat(a.shardStats[n]!, b.shardStats[n]!)
+      : a.shardStats[n] === b.shardStats[n],
   );
-}
-
-function isVerifiedObserverStatRacy(v: VerifiedObserverProjectStat, nowMs = Date.now()): boolean {
+const isVerifiedObserverStatRacy = (
+  v: VerifiedObserverProjectStat,
+  nowMs = Date.now(),
+): boolean => {
   const isHot = (s: ObserverFileIdentity) =>
     nowMs - Number(s.mtimeNs / 1_000_000n) <= OBSERVER_RACY_WRITE_GUARD_MS;
   return (
     isHot(v.fileStat) ||
     CANON_SHARD_NAMES.some((n) => Boolean(v.shardStats[n] && isHot(v.shardStats[n]!)))
   );
-}
-
+};
 function deepFreezeRecord<T>(root: T): T {
   if (root === null || typeof root !== 'object') return root;
   const stack: unknown[] = [root];
@@ -208,9 +213,8 @@ function deepFreezeRecord<T>(root: T): T {
     const cur = stack.pop();
     if (cur === null || typeof cur !== 'object' || Object.isFrozen(cur)) continue;
     Object.freeze(cur);
-    for (const child of Array.isArray(cur) ? cur : Object.values(cur as Record<string, unknown>)) {
+    for (const child of Array.isArray(cur) ? cur : Object.values(cur as Record<string, unknown>))
       if (child !== null && typeof child === 'object' && !Object.isFrozen(child)) stack.push(child);
-    }
   }
   return root;
 }
@@ -308,24 +312,22 @@ function writeObserverCachedProjectYaml(
     let compositeSize = fileStat.size;
     let hasShards = false;
     for (const n of CANON_SHARD_NAMES) {
-      if (shardStats[n]) {
-        hasShards = true;
-        compositeSize += shardStats[n]!.size;
-      }
+      const shard = shardStats[n];
+      if (!shard) continue;
+      hasShards = true;
+      compositeSize += shard.size;
     }
-    if (
-      !hasShards
-        ? !sameObserverFileStat(fileStat, fpId)
-        : fileStat.dev !== fpId.dev || fileStat.ino !== fpId.ino || compositeSize !== fpId.size
-    ) {
-      return;
-    }
+    const statMatches = !hasShards
+      ? sameObserverFileStat(fileStat, fpId)
+      : fileStat.dev === fpId.dev && fileStat.ino === fpId.ino && compositeSize === fpId.size;
+    if (!statMatches) return;
     const key = observerRawYamlCacheKey(projectPath);
     observerRawYamlCache.delete(key);
-    if (observerRawYamlCache.size >= OBSERVER_RAW_YAML_CACHE_MAX) {
-      const oldest = observerRawYamlCache.keys().next().value;
-      if (oldest !== undefined) observerRawYamlCache.delete(oldest);
-    }
+    const oldest =
+      observerRawYamlCache.size >= OBSERVER_RAW_YAML_CACHE_MAX
+        ? observerRawYamlCache.keys().next().value
+        : undefined;
+    if (oldest !== undefined) observerRawYamlCache.delete(oldest);
     observerRawYamlCache.set(key, {
       verified: post,
       sha256,
@@ -342,13 +344,11 @@ export interface ObserveSourceLivePassCache {
   readonly chaptersDirContained: Map<string, boolean>;
 }
 
-export function createObserveSourceLivePassCache(): ObserveSourceLivePassCache {
-  return {
-    resolvedProject: new Map(),
-    dirStats: new Map(),
-    chaptersDirContained: new Map(),
-  };
-}
+export const createObserveSourceLivePassCache = (): ObserveSourceLivePassCache => ({
+  resolvedProject: new Map(),
+  dirStats: new Map(),
+  chaptersDirContained: new Map(),
+});
 
 export function readObserverProjectAssetCards(
   projectPath: string,
@@ -359,17 +359,14 @@ export function readObserverProjectAssetCards(
     resolved = resolveProjectSource(projectPath);
     passCache?.resolvedProject.set(projectPath, resolved);
   }
-  if (!resolved.ok) return undefined;
-  return resolved.doc.asset_cards;
+  return resolved.ok ? resolved.doc.asset_cards : undefined;
 }
 
 function getCachedDirStat(
   dirPath: string,
   passCache?: ObserveSourceLivePassCache,
 ): BigIntStats | null {
-  if (passCache && passCache.dirStats.has(dirPath)) {
-    return passCache.dirStats.get(dirPath)!;
-  }
+  if (passCache?.dirStats.has(dirPath)) return passCache.dirStats.get(dirPath)!;
   let stat: BigIntStats | null = null;
   try {
     const st = lstatSync(dirPath, { bigint: true });

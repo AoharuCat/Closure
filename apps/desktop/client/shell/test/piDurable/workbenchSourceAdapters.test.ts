@@ -8,6 +8,7 @@ import { PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS } from '@closure/shared-contrac
 const mocked = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
+  isDbOpen: () => false,
   getDb: () => {
     throw new Error('unowned global DB');
   },

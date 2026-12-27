@@ -249,7 +249,9 @@ function buildRequestedWorldPatchFilter(
       fieldHistory(
         actualPatchIds
           ? 'AND relation.id IN (SELECT value FROM json_each(?))'
-          : 'AND rs.story_time <= ?',
+          : timeBindings.length > 0
+            ? 'AND rs.story_time <= ?'
+            : '',
       ),
     );
     requestedBindings.push(
@@ -281,7 +283,9 @@ function buildRequestedWorldPatchFilter(
           ? characterRelationActualPatchIds
             ? 'AND linked.id IN (SELECT value FROM json_each(?))'
             : ''
-          : 'AND ls.story_time <= ?',
+          : timeBindings.length > 0
+            ? 'AND ls.story_time <= ?'
+            : '',
       ),
     );
     requestedBindings.push(
@@ -346,10 +350,47 @@ function resolveReadDomain(scope: NarrativeReadScope): QualifiedWorldReadResult[
       : 'published-source-projection';
 }
 
+function isWholeBookAuthorPlanUnknownTime(scope: NarrativeReadScope): boolean {
+  return (
+    scope.context.t.kind === 'unknown' &&
+    scope.context.pov.kind === 'author' &&
+    scope.context.h.kind === 'whole-book-author-plan'
+  );
+}
+
+async function resolveQualifiedOverlayScope(
+  projectId: string,
+  host: ToolHandlerContext,
+  options: QualifiedWorldReadOptions,
+) {
+  const scope = options.scope ?? (await NarrativeReadScope.open(projectId, host));
+  if (scope.projectId !== projectId || scope.host !== host)
+    throw new Error('world-read-scope-mismatch');
+  const actualTime = options.actualTime;
+  if (
+    actualTime &&
+    (actualTime.scope !== scope ||
+      scope.context.t.kind !== 'actual-ordinal-bound' ||
+      options.at !== undefined)
+  )
+    throw new Error('read-context-actual-time-mismatch');
+  if (actualTime || scope.context.t.kind === 'actual-ordinal-bound') {
+    await scope.revalidate();
+    return { scope, skipActualTime: true, at: undefined as number | undefined };
+  }
+  if (scope.context.t.kind !== 'ordinal-bound' && !isWholeBookAuthorPlanUnknownTime(scope))
+    throw new Error('read-context-t-unknown');
+  const at =
+    scope.context.t.kind === 'ordinal-bound'
+      ? Math.min(options.at ?? scope.context.t.ceiling, scope.context.t.ceiling)
+      : options.at;
+  return { scope, skipActualTime: false, at };
+}
+
 async function collectScopedAmendmentOverlay(params: {
   scope: NarrativeReadScope;
   host: ToolHandlerContext;
-  at: number;
+  at: number | undefined;
   requested: readonly string[];
   requestedBindings: ReadonlyArray<string | number>;
   knownEpisodes: ReadonlySet<string>;
@@ -372,10 +413,7 @@ async function collectScopedAmendmentOverlay(params: {
 
   const db = getDb();
   const work = scope.work;
-  const read = <T>(query: () => T): T => {
-    work?.charge('sourceReads');
-    return query();
-  };
+  const read = <T>(query: () => T): T => (work?.charge('sourceReads'), query());
   const knownOutsideHSet = new Set(knownOutsideH);
   const episodeEligibility = params.episodeEligibility ?? new Map<string, boolean>();
   const chapterEpisodes = new Set(
@@ -397,11 +435,11 @@ async function collectScopedAmendmentOverlay(params: {
       p.axis, p.source, p.summary, p.evidence_scene_id AS evidenceSceneId, p.epistemic_meta_json AS epistemicMetaJson,
       s.story_time AS storyTime, s.episode_id AS episodeId
     FROM closure_world_patch p JOIN closure_world_slice s ON s.project_id=p.project_id AND s.id=p.slice_id
-    WHERE ${requested.join(' AND ')} AND s.story_time <= ? AND p.source = 'amendment'
+    WHERE ${requested.join(' AND ')}${at !== undefined ? ' AND s.story_time <= ?' : ''} AND p.source = 'amendment'
     ORDER BY s.story_time ASC, p.rowid ASC${patchLimit ? ' LIMIT ?' : ''}`;
   const bindings: Array<string | number> = [
     ...requestedBindings,
-    at,
+    ...(at !== undefined ? [at] : []),
     ...(patchLimit ? [patchLimit] : []),
   ];
   const rows = read(() => db.prepare(sql).all(...bindings)) as Array<Record<string, unknown>>;
@@ -434,33 +472,21 @@ export async function readQualifiedWorldAmendmentOverlay(
   host: ToolHandlerContext,
   options: QualifiedWorldReadOptions = {},
 ): Promise<QualifiedWorldAmendmentOverlayResult> {
-  const scope = options.scope ?? (await NarrativeReadScope.open(projectId, host));
-  if (scope.projectId !== projectId || scope.host !== host)
-    throw new Error('world-read-scope-mismatch');
-  const actualTime = options.actualTime;
-  if (
-    actualTime &&
-    (actualTime.scope !== scope ||
-      scope.context.t.kind !== 'actual-ordinal-bound' ||
-      options.at !== undefined)
-  ) {
-    throw new Error('read-context-actual-time-mismatch');
-  }
-  if (actualTime || scope.context.t.kind === 'actual-ordinal-bound') {
-    await scope.revalidate();
+  const { scope, skipActualTime, at } = await resolveQualifiedOverlayScope(
+    projectId,
+    host,
+    options,
+  );
+  if (skipActualTime)
     return { scope, at: undefined, amendmentOverlay: [], domain: resolveReadDomain(scope) };
-  }
-  if (scope.context.t.kind !== 'ordinal-bound') {
-    throw new Error('read-context-t-unknown');
-  }
-
-  const work = scope.work;
-  const read = <T>(query: () => T): T => {
-    work?.charge('sourceReads');
-    return query();
-  };
-  const at = Math.min(options.at ?? scope.context.t.ceiling, scope.context.t.ceiling);
-  const filter = buildRequestedWorldPatchFilter(projectId, scope, read, options, undefined, [at]);
+  const filter = buildRequestedWorldPatchFilter(
+    projectId,
+    scope,
+    (q) => (scope.work?.charge('sourceReads'), q()),
+    options,
+    undefined,
+    at !== undefined ? [at] : [],
+  );
   const amendmentOverlay = await collectScopedAmendmentOverlay({
     scope,
     host,
@@ -472,24 +498,9 @@ export async function readQualifiedWorldAmendmentOverlay(
     maxPatches: options.maxPatches,
   });
   await scope.revalidate();
-  return {
-    scope,
-    at,
-    amendmentOverlay,
-    domain: resolveReadDomain(scope),
-  };
+  return { scope, at, amendmentOverlay, domain: resolveReadDomain(scope) };
 }
 
-export function readQualifiedWorld(
-  projectId: string,
-  host: ToolHandlerContext,
-  options?: QualifiedWorldReadOptions & { actualTime?: never },
-): Promise<QualifiedWorldReadResult & { at: number }>;
-export function readQualifiedWorld(
-  projectId: string,
-  host: ToolHandlerContext,
-  options: QualifiedWorldReadOptions,
-): Promise<QualifiedWorldReadResult>;
 /** Qualify source generations before hydration/reduction; no checkpoint may carry a wider history. */
 export async function readQualifiedWorld(
   projectId: string,
@@ -498,16 +509,15 @@ export async function readQualifiedWorld(
 ): Promise<QualifiedWorldReadResult> {
   const scope = options.scope ?? (await NarrativeReadScope.open(projectId, host));
   const work = scope.work;
-  const read = <T>(query: () => T): T => {
-    work?.charge('sourceReads');
-    return query();
-  };
+  const read = <T>(query: () => T): T => (work?.charge('sourceReads'), query());
   if (scope.projectId !== projectId || scope.host !== host)
     throw new Error('world-read-scope-mismatch');
   const actualTime = options.actualTime;
+  const allowUnboundedAuthorPlan = !actualTime && isWholeBookAuthorPlanUnknownTime(scope);
   if (
     scope.context.t.kind !== 'ordinal-bound' &&
-    !(actualTime && scope.context.t.kind === 'actual-ordinal-bound')
+    !(actualTime && scope.context.t.kind === 'actual-ordinal-bound') &&
+    !allowUnboundedAuthorPlan
   )
     throw new Error('read-context-t-unknown');
   if (
@@ -520,8 +530,11 @@ export async function readQualifiedWorld(
   const at =
     scope.context.t.kind === 'ordinal-bound'
       ? Math.min(options.at ?? scope.context.t.ceiling, scope.context.t.ceiling)
-      : undefined;
-  const timeBindings = at === undefined ? [] : [at];
+      : allowUnboundedAuthorPlan
+        ? options.at
+        : undefined;
+  const hasUpperStoryTimeBound = at !== undefined;
+  const timeBindings = hasUpperStoryTimeBound ? [at] : [];
   // Capture after genuine scope opening and before any candidate membership SQL.
   const sourceProjection = options.captureProjection
     ? readWorldSourceProjection(projectId)
@@ -558,7 +571,7 @@ export async function readQualifiedWorld(
       ? ` AND EXISTS (SELECT 1 FROM closure_world_patch p WHERE p.slice_id=s.id AND ${requested.join(' AND ')})`
       : '';
   const selectionSql = `SELECT s.id, s.episode_id FROM closure_world_slice s
-    WHERE s.project_id = ?${actualTime ? '' : ' AND s.story_time <= ?'}${sourceWorkCap ? ' AND (s.episode_id IS NULL OR s.episode_id NOT IN (SELECT value FROM json_each(?)))' : ''}${derivedCandidateClause}
+    WHERE s.project_id = ?${hasUpperStoryTimeBound ? ' AND s.story_time <= ?' : ''}${sourceWorkCap ? ' AND (s.episode_id IS NULL OR s.episode_id NOT IN (SELECT value FROM json_each(?)))' : ''}${derivedCandidateClause}
     ORDER BY s.story_time, s.id${sourceWorkCap ? ' LIMIT ?' : ''}`;
   const selectionBindings = [
     projectId,
@@ -654,7 +667,7 @@ export async function readQualifiedWorld(
   await scope.revalidate();
   const conditions = [
     ...requested,
-    ...(actualTime ? [] : ['s.story_time <= ?']),
+    ...(hasUpperStoryTimeBound ? ['s.story_time <= ?'] : []),
     'p.slice_id IN (SELECT value FROM json_each(?))',
     "p.source = 'derived'",
   ];
@@ -668,7 +681,7 @@ export async function readQualifiedWorld(
     const unsupported = read(() =>
       db
         .prepare(`SELECT ${work ? '1' : 'count(*)'} AS n FROM closure_world_patch p
-      WHERE ${requested.join(' AND ')} AND p.source='amendment' AND p.slice_id IN (SELECT id FROM closure_world_slice WHERE project_id=?${actualTime ? '' : ' AND story_time <= ?'} AND id IN (SELECT value FROM json_each(?)))${work ? ' LIMIT 1' : ''}`)
+      WHERE ${requested.join(' AND ')} AND p.source='amendment' AND p.slice_id IN (SELECT id FROM closure_world_slice WHERE project_id=?${hasUpperStoryTimeBound ? ' AND story_time <= ?' : ''} AND id IN (SELECT value FROM json_each(?)))${work ? ' LIMIT 1' : ''}`)
         .get(...requestedBindings, projectId, ...timeBindings, JSON.stringify([...eligibleSlices])),
     ) as { n: number } | undefined;
     if (unsupported?.n)
@@ -772,7 +785,7 @@ export async function readQualifiedWorld(
           db
             .prepare(`SELECT s.id, s.project_id AS projectId,
     s.story_time AS storyTime, s.kind, s.title, s.summary, s.episode_id AS episodeId FROM closure_world_slice s
-    WHERE s.project_id=? AND s.story_time <= ? AND s.id IN (SELECT value FROM json_each(?)) ORDER BY s.story_time,s.id`)
+    WHERE s.project_id=?${hasUpperStoryTimeBound ? ' AND s.story_time <= ?' : ''} AND s.id IN (SELECT value FROM json_each(?)) ORDER BY s.story_time,s.id`)
             .all(projectId, ...timeBindings, JSON.stringify(sliceIds)),
         ).map((row) => {
           work?.charge('sourceReads');
@@ -781,7 +794,7 @@ export async function readQualifiedWorld(
   let amendmentOverlay: WorldPatch[] | undefined;
   if (options.includeAmendmentOverlay) {
     amendmentOverlay =
-      actualTime || at === undefined
+      actualTime || (!hasUpperStoryTimeBound && !allowUnboundedAuthorPlan)
         ? []
         : await collectScopedAmendmentOverlay({
             scope,
@@ -854,7 +867,7 @@ async function collectScopedUndercurrentOverlay(params: {
   projectId: string;
   scope: NarrativeReadScope;
   host: ToolHandlerContext;
-  at: number;
+  at: number | undefined;
   options: QualifiedWorldReadOptions;
 }): Promise<WorldSimPatch[]> {
   const { projectId, scope, host, at, options } = params;
@@ -862,17 +875,14 @@ async function collectScopedUndercurrentOverlay(params: {
 
   const db = getDb();
   const work = scope.work;
-  const read = <T>(query: () => T): T => {
-    work?.charge('sourceReads');
-    return query();
-  };
+  const read = <T>(query: () => T): T => (work?.charge('sourceReads'), query());
 
   const whereClauses = [
     'p.project_id = ?',
     "p.status = 'active'",
-    '(p.story_time IS NULL OR p.story_time <= ?)',
+    ...(at !== undefined ? ['(p.story_time IS NULL OR p.story_time <= ?)'] : []),
   ];
-  const bindings: Array<string | number> = [projectId, at];
+  const bindings: Array<string | number> = [projectId, ...(at !== undefined ? [at] : [])];
 
   if (options.attrs?.length) {
     whereClauses.push(
@@ -1007,28 +1017,13 @@ export async function readQualifiedWorldUndercurrentOverlay(
   host: ToolHandlerContext,
   options: QualifiedWorldReadOptions = {},
 ): Promise<QualifiedWorldUndercurrentOverlayResult> {
-  const scope = options.scope ?? (await NarrativeReadScope.open(projectId, host));
-  if (scope.projectId !== projectId || scope.host !== host) {
-    throw new Error('world-read-scope-mismatch');
-  }
-  const actualTime = options.actualTime;
-  if (
-    actualTime &&
-    (actualTime.scope !== scope ||
-      scope.context.t.kind !== 'actual-ordinal-bound' ||
-      options.at !== undefined)
-  ) {
-    throw new Error('read-context-actual-time-mismatch');
-  }
-  if (actualTime || scope.context.t.kind === 'actual-ordinal-bound') {
-    await scope.revalidate();
+  const { scope, skipActualTime, at } = await resolveQualifiedOverlayScope(
+    projectId,
+    host,
+    options,
+  );
+  if (skipActualTime)
     return { scope, at: undefined, undercurrentOverlay: [], domain: resolveReadDomain(scope) };
-  }
-  if (scope.context.t.kind !== 'ordinal-bound') {
-    throw new Error('read-context-t-unknown');
-  }
-
-  const at = Math.min(options.at ?? scope.context.t.ceiling, scope.context.t.ceiling);
   const undercurrentOverlay = await collectScopedUndercurrentOverlay({
     projectId,
     scope,
@@ -1037,12 +1032,7 @@ export async function readQualifiedWorldUndercurrentOverlay(
     options,
   });
   await scope.revalidate();
-  return {
-    scope,
-    at,
-    undercurrentOverlay,
-    domain: resolveReadDomain(scope),
-  };
+  return { scope, at, undercurrentOverlay, domain: resolveReadDomain(scope) };
 }
 
 /**
