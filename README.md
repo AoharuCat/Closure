@@ -232,7 +232,7 @@
 **公开架构契约文档**：参与开发或理解模块边界，可直接阅读仓内公开架构中心：
 - **[docs/architecture/README.md](docs/architecture/README.md)** — 架构与工程契约总入口（含 L2 模块档案与安全/存储/创作循环/UI/10 语硬契约）
 - **[docs/architecture/architecture-map.md](docs/architecture/architecture-map.md)** — L1 架构总图：18 个功能域导航与改动防漏矩阵（T1–T7）
-- **[docs/architecture/code-standards.md](docs/architecture/code-standards.md)** — 7 支柱工程标准与 15 条 AST 质量门禁规则
+- **[docs/architecture/code-standards.md](docs/architecture/code-standards.md)** — 7 支柱工程标准与 22 条 AST 质量门禁规则
 
 #### 总体架构（源定义：[closure-architecture.json](docs/diagrams/closure-architecture.json)）
 
@@ -378,7 +378,7 @@ pnpm test                        # 运行全仓单元与集成测试套件
 pnpm typecheck                   # 全工作区 TypeScript 类型检查
 pnpm format:check                # Biome 代码格式化检查（仅管格式，与 ESLint 零重叠）
 pnpm lint                        # ESLint 代码规范 + dependency-cruiser 架构与安全边界
-pnpm check:standards             # 15 条 AST 规则、10 语一致与文档卫生门禁
+pnpm check:standards             # 22 条 AST 规则、10 语一致与文档卫生门禁
 node scripts/check-sanitized.mjs # 公开仓零隐私与零本地路径扫描
 pnpm credits:check               # 校验第三方开源许可证与致谢清单一致性
 ```

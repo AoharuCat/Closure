@@ -629,7 +629,7 @@
    - `apps/desktop/client/shell/main/platform/adapter/headless.ts`（`hostMode: 'headless-server'`，零 Electron 导入）在未注入外部 `SecretStorageBackendPort`（KMS / Vault / systemd credentials）时严格 **Fail-Closed** 返回 `remediationCode: 'linux-headless-session-only'`，**绝不降级明文落盘**；桌面可选端口（`desktopOpen` / `appIntegration` / `windowChrome`）显式为 `undefined`，防止无头环境崩溃。
 4. **全仓 `defineDomainAction` 100% 覆盖（`rawGuardedIpcCount === 0`）与 `guardedIpc` 懒桩安全交接**：
    - `scripts/check-architecture.mjs` Rule 15（`no-raw-guarded-ipc-in-new-domain`）已收紧覆盖整个 `apps/desktop/client/shell/main/`，`securitySurface.test.ts` 硬锁 **`rawGuardedIpcCount === 0`**（全仓除 `security/{domainAction,guardedIpc}.ts` 外零裸 `registerGuardedIpc(` 调用）。
-   - `main/security/guardedIpc.ts` 配合 15 个懒加载 `MainFeatureModule`（`main/bootstrap/{mainFeatureModules,lazyFeatureRegistry}.ts`）：激活前由 `registerLazyGuardedIpc` 注册通过 `channelRegistry.ts` 策略与主帧校验的懒代理桩；模块真实激活调用 `createDomainActionRegistrar` 时，经 `hasPendingLazyStub(channel, ipc)` 原子判定并安全替换懒桩（即使 `idempotent: false` 仍允许合法一次性懒桩交接），卸载期通过 `deletePendingLazyStubIfCurrent` / `deleteLiveGuardedHandlerIfCurrent` 精准清理防止误删新注册处理器。
+   - `main/security/guardedIpc.ts` 配合 16 个懒加载 `MainFeatureModule`（`main/bootstrap/{mainFeatureModules,lazyFeatureRegistry}.ts`）：激活前由 `registerLazyGuardedIpc` 注册通过 `channelRegistry.ts` 策略与主帧校验的懒代理桩；模块真实激活调用 `createDomainActionRegistrar` 时，经 `hasPendingLazyStub(channel, ipc)` 原子判定并安全替换懒桩（即使 `idempotent: false` 仍允许合法一次性懒桩交接），卸载期通过 `deletePendingLazyStubIfCurrent` / `deleteLiveGuardedHandlerIfCurrent` 精准清理防止误删新注册处理器。
 
 ---
 

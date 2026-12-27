@@ -53,7 +53,7 @@
 
 ### 喂给谁用（下游消费者）
 - 喂给 [Module 04](./04-chapter-chain-worldsim-review.md)（写章链 & 审稿 & 同步）：`compileSettingPrefix` 与 `compileChapterScreenwritingContext`（Tier D `OnStageCharacterMicroBible`）直接装配 Director/Writer 稳定前缀与在场角色微档案；`card.dramaticBone` 作为 `WorldSim v2` `actorAgendaDriver.ts` 的二级动机回退；`maps/atlas.json` 喂给 `brief-compiler`（空间位置与通行校准）和 `multi-review`（空间合理性审查）；`promise_registry` 喂给写前重要度评估与 E4 回收检测；写后 E1 经 `relationship_graph_apply` 回流新关系，`atlas_sync_apply` 经原生复核回流地图变更。
-- 喂给 [Module 01](./01-conception-outline-structure.md)（结构画布）：`asset_cards` 与 `promise_registry` 驱动 `ForeshadowRadarBand`、`SceneDetailPane` 选择器与 `SpatialOverridePopover`。
+- 喂给 [Module 01](./01-conception-outline-structure.md)（结构画布）：`asset_cards` 与 `promise_registry` 驱动 `PromisesAndArcsTab` / `PromiseLedgerPanel`、`SceneDetailPane` 选择器与 `SpatialOverridePopover`。
 - 喂给 [Module 03](./03-leader-skills-deepinquiry.md) & [Module 05](./05-cocreation-prose-hindsight-craft.md)：经 `recall_story` / `inspect_world` / `inspect_atlas` 供给 Leader、DeepInquiry 与行内协创（角色悬停百科 & `assetCardTerms` 防误判人名）；`SettingVisualMorphStrip` / `avatarStudio` 衔接生图工作台。
 
 ### 改它时极易漏掉的隐藏牵连点

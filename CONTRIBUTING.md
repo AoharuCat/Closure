@@ -44,7 +44,7 @@ pnpm rebuild -r better-sqlite3
 | `pnpm test` | 在六键隔离合成 Profile 中运行全仓单元与集成测试（`scripts/run-tests.mjs`） |
 | `pnpm test:e2e` | 运行桌面端 Playwright 端到端测试（`@closure/desktop-e2e`） |
 | `pnpm typecheck` | 全仓 TypeScript 严格类型检查 |
-| `pnpm check:standards` | 统一工程规范总门禁（15 条 AST 架构规则 `--strict-ratchet` + 10 语 parity + 0 死键 + 文档 0 断链与篇幅预算 + 架构自测） |
+| `pnpm check:standards` | 统一工程规范总门禁（22 条 AST 架构规则 `--strict-ratchet` + 10 语 parity + 0 死键 + 文档 0 断链与篇幅预算 + 架构自测） |
 | `pnpm format` / `pnpm format:check` | 运行 Biome 格式化（`biome.json`，仅格式化，不与 ESLint 冲突）或检查格式一致性 |
 | `pnpm hooks:install` | 运行 `node scripts/setup-git-hooks.mjs` 启用轻量增量 `.githooks/pre-commit`（`< 3s`） |
 | `pnpm lint` | 运行 ESLint 代码规范检查 + `dependency-cruiser` 模块依赖与安全边界门禁 |

@@ -232,7 +232,7 @@ Grab installers from **[GitHub Releases](https://github.com/AoharuCat/Closure/re
 **Public Architecture & Engineering Contracts**: Browse module boundaries and runtime invariants directly inside the repo:
 - **[docs/architecture/README.md](docs/architecture/README.md)** — Central architecture & contract index (L2 module profiles + security/storage/loop/UI/i18n contracts)
 - **[docs/architecture/architecture-map.md](docs/architecture/architecture-map.md)** — L1 architecture map: 18 functional domains and change-impact matrix (T1–T7)
-- **[docs/architecture/code-standards.md](docs/architecture/code-standards.md)** — 7-pillar code standards and 15 AST guardrail rules
+- **[docs/architecture/code-standards.md](docs/architecture/code-standards.md)** — 7-pillar code standards and 22 AST guardrail rules
 
 #### Overall Architecture (Source: [closure-architecture.json](docs/diagrams/closure-architecture.json))
 
@@ -378,7 +378,7 @@ pnpm test                        # run unit & integration test suites
 pnpm typecheck                   # run TypeScript checks across the monorepo
 pnpm format:check                # Biome formatting check only (zero overlap with ESLint)
 pnpm lint                        # ESLint rules + dependency-cruiser architecture & security boundaries
-pnpm check:standards             # 15 AST rules, 10-language parity & docs hygiene gates
+pnpm check:standards             # 22 AST rules, 10-language parity & docs hygiene gates
 node scripts/check-sanitized.mjs # public-repo zero-privacy & zero-local-path scan
 pnpm credits:check               # verify third-party licenses & credits inventory
 ```
