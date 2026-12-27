@@ -263,7 +263,7 @@ export function buildCytoscapeStylesheet(theme: CanvasTheme): StylesheetJsonBloc
       style: {
         label: 'data(label)',
         'curve-style': 'bezier',
-        'control-point-step-size': 108,
+        'control-point-step-size': 124,
         'target-arrow-shape': 'triangle',
         'arrow-scale': 0.85,
         width: 1.7,
@@ -273,7 +273,7 @@ export function buildCytoscapeStylesheet(theme: CanvasTheme): StylesheetJsonBloc
         'font-family': theme.font,
         'font-size': 12,
         'text-wrap': 'ellipsis',
-        'text-max-width': '120px',
+        'text-max-width': '112px',
         'text-border-width': 1,
         'text-border-color': borderSubtle,
         'text-border-opacity': 0.88,

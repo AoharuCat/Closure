@@ -811,6 +811,9 @@ writingRulesStudio:
       polishRevision: Polish & Revision
     slotSwapLabel: Swap Stage Template
     customizedBadge: Customized
+    unsetSlotBadge: "Unset"
+    unsetSlotOption: "Unset · Pick a suite"
+    unsetSlotHint: "No rules set for this stage yet; drafts follow the base style above. Apply a suite on the right or add an entry directly."
     directivesLabel: Positive Guidelines (3–5 Concrete Instructions)
     antiPatternsLabel: Pitfalls to Avoid
     addDirective: + Add Guideline

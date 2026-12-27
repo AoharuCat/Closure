@@ -328,10 +328,11 @@ function scheduleDrain(): void {
   if (isEmbeddingSweepInflight()) {
     if (!waitingForSweep) {
       waitingForSweep = true;
-      void getActiveEmbeddingSweepPromise()?.finally(() => {
+      const onSweepSettled = () => {
         waitingForSweep = false;
         scheduleDrain();
-      });
+      };
+      void getActiveEmbeddingSweepPromise()?.then(onSweepSettled, onSweepSettled);
     }
     return;
   }

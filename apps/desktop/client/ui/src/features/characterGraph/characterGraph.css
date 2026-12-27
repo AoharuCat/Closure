@@ -82,10 +82,14 @@
   flex: 0 1 190px;
 }
 
-.char-graph-observer-select.char-graph-observer-select,
-.char-graph-focus-select.char-graph-focus-select {
+.char-graph-observer-select.char-graph-observer-select {
   min-width: 112px;
   max-width: 164px;
+}
+
+.char-graph-focus-select.char-graph-focus-select {
+  min-width: 216px;
+  max-width: 280px;
 }
 
 .char-graph-view-tabs.char-graph-view-tabs {
@@ -263,7 +267,7 @@
   white-space: nowrap;
 }
 
-/* ── Main workspace: 252px roster | 100% stage | 360px DetailPane ── */
+/* ── Main workspace: 268px roster | 100% stage | 360px DetailPane ── */
 .closure-character-graph__workspace {
   flex: 1 1 0;
   min-height: 0;
@@ -275,8 +279,8 @@
 
 .closure-character-graph__people,
 .char-graph-roster {
-  flex: 0 0 252px;
-  width: 252px;
+  flex: 0 0 268px;
+  width: 268px;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -327,31 +331,54 @@
 .closure-character-graph__person-row.closure-character-graph__person-row {
   flex: 1 1 auto;
   min-width: 0;
+  gap: var(--space-sm);
+  padding-inline: var(--space-sm) var(--space-xs);
   background: transparent;
 }
 
+.closure-character-graph__person-row .closure-panel-row__text {
+  align-items: flex-start;
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .closure-character-graph__person-tools {
+  position: absolute;
+  inset-inline-end: var(--space-2xs);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-shrink: 0;
-  max-width: 0;
-  overflow: hidden;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-container-high);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--duration-faster) var(--curve-easy-ease);
 }
 
-.closure-character-graph__person:is(:hover, :focus-within) .closure-character-graph__person-tools,
+.closure-character-graph__person:hover .closure-character-graph__person-tools,
+.closure-character-graph__person:has(.closure-character-graph__person-tools :focus-visible)
+  .closure-character-graph__person-tools,
 .closure-character-graph__person:has([aria-expanded="true"])
   .closure-character-graph__person-tools {
-  max-width: 108px;
   opacity: 1;
   pointer-events: auto;
 }
 
+.closure-character-graph__person-row .closure-panel-row__label {
+  width: 100%;
+  text-align: left;
+}
+
 .closure-character-graph__person-row .closure-panel-row__description {
+  width: 100%;
   min-width: 0;
+  text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

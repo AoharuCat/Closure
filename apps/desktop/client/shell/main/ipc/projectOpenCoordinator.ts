@@ -11,7 +11,7 @@ import {
   withProjectLock,
 } from '@closure/storage-engine/fs/projectWriteLock';
 import { reconcileProjectSourcesAsync } from '../fs/sourceObserver';
-import { reindexAssetCards } from '../db/assetCardsIndexer';
+import { cancelPendingAssetCardsRetries, reindexAssetCards } from '../db/assetCardsIndexer';
 import { reindexAllSettingMd } from '../db/settingMdIndexer';
 import { rebuildChapterChunks } from '../db/chapterChunkIndexer';
 import { backfillProjectMaterials } from '../db/materialIndexer';
@@ -361,26 +361,27 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
   }
 }
 
+function runBestEffort(fn: () => void): void {
+  try {
+    fn();
+  } catch {
+    /* best-effort cleanup */
+  }
+}
+
 function abortAndRemoveSession(session: ProjectOpenSession, reason: string): void {
   clearSessionTimers(session);
   if (sessions.get(session.key) === session) sessions.delete(session.key);
-  try {
+  runBestEffort(() => {
     if (!session.controller.signal.aborted) session.controller.abort(new Error(reason));
-  } catch {
-    /* ignore */
-  }
-  if (session.projectId) {
-    try {
-      cancelProjectVectorWork(session.projectId, reason);
-    } catch {
-      /* best-effort */
+  });
+  if (session.projectId) runBestEffort(() => cancelProjectVectorWork(session.projectId, reason));
+  runBestEffort(() => sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(session.resolvedPath));
+  runBestEffort(() => {
+    if (typeof cancelPendingAssetCardsRetries === 'function') {
+      cancelPendingAssetCardsRetries(session.resolvedPath);
     }
-  }
-  try {
-    sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(session.resolvedPath);
-  } catch {
-    /* best-effort */
-  }
+  });
 }
 
 /**
@@ -477,31 +478,21 @@ export function getActiveProjectOpenSessionPaths(): string[] {
 
 export function cancelProjectOpenSession(projectPath: string, reason = 'project-closed'): void {
   const resolved = path.resolve(projectPath);
-  try {
-    sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(resolved);
-  } catch {
-    // Best-effort cleanup of pending SDK-NWM post-write timers.
-  }
+  runBestEffort(() => sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(resolved));
   const key = projectWriteKey(resolved);
   const session = sessions.get(key);
   if (!session) {
-    try {
+    runBestEffort(() => {
       const resolvedId = getProject(resolved)?.projectId;
       if (resolvedId) cancelProjectVectorWork(resolvedId, reason);
-    } catch {
-      // Best-effort when DB has already closed or project lookup fails.
-    }
+    });
     return;
   }
   abortAndRemoveSession(session, reason);
 }
 
 export function cancelAllProjectOpenSessions(reason = 'all-projects-closed'): void {
-  try {
-    sdkNwmProduction.cancelAllSdkNwmPendingPostWriteRefreshes?.();
-  } catch {
-    // Best-effort cleanup of all pending SDK-NWM post-write timers.
-  }
+  runBestEffort(() => sdkNwmProduction.cancelAllSdkNwmPendingPostWriteRefreshes?.());
   for (const session of [...sessions.values()]) abortAndRemoveSession(session, reason);
 }
 

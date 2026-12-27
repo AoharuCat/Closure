@@ -1193,7 +1193,7 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
           selector: 'edge',
           style: expect.objectContaining({
             'curve-style': 'bezier',
-            'control-point-step-size': 108,
+            'control-point-step-size': 124,
           }),
         }),
         expect.objectContaining({

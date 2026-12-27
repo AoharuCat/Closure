@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   STYLE_STAGE_SLOTS,
   resolveGenrePresetBundle,
+  type BaseStylePackId,
   type FiveStageStyleConfig,
   type StyleStageSlot,
   type WhiteBoxStyleCard,
@@ -15,6 +16,7 @@ import {
   AbstractStyleMutedNotice,
   FiveStageTopNotices,
   StageSlotTakeoverBadges,
+  UnsetFiveStageCard,
 } from './exemplars/AbstractStyleMutedNotice';
 import {
   BUILT_IN_STYLE_SUITES,
@@ -23,7 +25,6 @@ import {
   isR18UnlockedProfile,
   resolveLocalizedSuiteName,
   resolveLocalizedSuiteTagline,
-  resolveStageCard,
   swapSingleSlotCard,
 } from './builtInSuites';
 import { AlertBanner } from '../../shared/components/feedback';
@@ -73,6 +74,7 @@ export function FiveStageStyleSection({
     () => presets.filter((preset) => r18Unlocked || !isAdultRestrictedWritingPreset(preset)),
     [presets, r18Unlocked],
   );
+  const hasAnyStageCard = STYLE_STAGE_SLOTS.some((slot) => Boolean(config.fiveStageStyle?.[slot]));
   const activeSuiteId = styleEstablished ? getActiveSuiteId(config.fiveStageStyle) : null;
   const recommendedSuiteId = useMemo(() => {
     if (!genreTags || genreTags.length === 0) return undefined;
@@ -93,34 +95,125 @@ export function FiveStageStyleSection({
     );
   }, [recommendedSuiteId, visibleSuites]);
 
+  const handleChangeBaseStylePack = (nextPack: BaseStylePackId) => {
+    onChange({
+      ...config,
+      cameraDiscipline: {
+        ...config.cameraDiscipline,
+        contextualSubPacks: {
+          ...config.cameraDiscipline.contextualSubPacks,
+          baseStylePack: nextPack,
+        },
+      },
+    });
+  };
+
+  const createBlankCard = (slot: StyleStageSlot): WhiteBoxStyleCard => ({
+    cardId: `custom-${slot}`,
+    slot,
+    sourceSuiteId: 'custom',
+    isAdultR18Only: false,
+    label: t(`writingRulesStudio.fiveStage.slots.${slot}`),
+    actionDirectives: [t('writingRulesStudio.fiveStage.defaultNewDirective')],
+    antiPatterns: [],
+    userCustomized: true,
+  });
+
   const updateCard = (
     slot: StyleStageSlot,
     updater: (prev: WhiteBoxStyleCard) => WhiteBoxStyleCard,
   ) => {
-    const nextFiveStage: FiveStageStyleConfig = {};
-    for (const s of STYLE_STAGE_SLOTS) {
-      nextFiveStage[s] = resolveStageCard(config.fiveStageStyle, s);
-    }
-    nextFiveStage[slot] = updater(resolveStageCard(config.fiveStageStyle, slot));
-    onChange({
-      ...config,
-      styleConfirmed: true,
-      fiveStageStyle: nextFiveStage,
-    });
+    // Only touch the edited slot; never silently backfill empty slots with urban-finance presets.
+    const existing = config.fiveStageStyle?.[slot] ?? createBlankCard(slot);
+    const nextFiveStage: FiveStageStyleConfig = {
+      ...(config.fiveStageStyle ?? {}),
+      [slot]: updater(existing),
+    };
+    onChange({ ...config, styleConfirmed: true, fiveStageStyle: nextFiveStage });
+  };
+
+  const renderRuleColumn = (
+    slot: StyleStageSlot,
+    slotLabel: string,
+    card: WhiteBoxStyleCard,
+    field: 'actionDirectives' | 'antiPatterns',
+  ) => {
+    const isDir = field === 'actionDirectives';
+    const items = card[field];
+    const testPrefix = isDir ? 'directive' : 'antipattern';
+    return (
+      <div className="wr-directive-col">
+        <div className="wr-col-label">
+          {t(`writingRulesStudio.fiveStage.${isDir ? 'directivesLabel' : 'antiPatternsLabel'}`)}
+        </div>
+        {items.map((text, idx) => (
+          <div key={`${slot}-${testPrefix}-${idx}`} className="wr-editable-line">
+            <AutoGrowTextarea
+              size="small"
+              rows={1}
+              className="wr-line-input"
+              textareaClassName="wr-line-textarea"
+              textareaTestId={`${testPrefix}-${slot}-${idx}`}
+              aria-label={t(
+                `writingRulesStudio.fiveStage.${isDir ? 'directiveItemAria' : 'antiPatternItemAria'}`,
+                { slot: slotLabel, index: idx + 1 },
+              )}
+              value={text}
+              onChange={(_, data) =>
+                updateCard(slot, (prev) => {
+                  const next = [...prev[field]];
+                  next[idx] = data.value || '—';
+                  return { ...prev, [field]: next, userCustomized: true };
+                })
+              }
+            />
+            {(!isDir || items.length > 1) && (
+              <Button
+                size="small"
+                appearance="subtle"
+                className="wr-line-remove-btn"
+                icon={<FluentIcon name="close" />}
+                aria-label={t('writingRulesStudio.fiveStage.removeLine')}
+                onClick={() =>
+                  updateCard(slot, (prev) => ({
+                    ...prev,
+                    [field]: prev[field].filter((_, i) => i !== idx),
+                    userCustomized: true,
+                  }))
+                }
+              />
+            )}
+          </div>
+        ))}
+        {items.length < 8 && (
+          <Button
+            size="small"
+            appearance="subtle"
+            className="wr-add-line-btn"
+            onClick={() =>
+              updateCard(slot, (prev) => ({
+                ...prev,
+                [field]: [
+                  ...prev[field],
+                  t(
+                    `writingRulesStudio.fiveStage.${isDir ? 'defaultNewDirective' : 'defaultNewAntiPattern'}`,
+                  ),
+                ],
+                userCustomized: true,
+              }))
+            }
+          >
+            {t(`writingRulesStudio.fiveStage.${isDir ? 'addDirective' : 'addAntiPattern'}`)}
+          </Button>
+        )}
+      </div>
+    );
   };
 
   const handleStartCustomStyle = () => {
-    const nextFiveStage: FiveStageStyleConfig = {};
-    for (const s of STYLE_STAGE_SLOTS) {
-      nextFiveStage[s] = {
-        ...resolveStageCard(config.fiveStageStyle, s),
-        userCustomized: true,
-      };
-    }
     onChange({
       ...config,
       styleConfirmed: true,
-      fiveStageStyle: nextFiveStage,
     });
   };
 
@@ -167,12 +260,14 @@ export function FiveStageStyleSection({
         {styleEstablished && (
           <Badge
             appearance="tint"
-            color={activeSuiteId ? 'brand' : 'informative'}
+            color={activeSuiteId ? 'brand' : hasAnyStageCard ? 'informative' : 'subtle'}
             data-testid="writing-style-status-badge"
           >
             {activeSuiteId
               ? t('writingRulesStudio.fiveStage.activeSuiteBadge')
-              : t('writingRulesStudio.fiveStage.mixedSuiteBadge')}
+              : hasAnyStageCard
+                ? t('writingRulesStudio.fiveStage.mixedSuiteBadge')
+                : t('writingRulesStudio.fiveStage.unsetSlotBadge')}
           </Badge>
         )}
       </div>
@@ -181,6 +276,7 @@ export function FiveStageStyleSection({
         styleEstablished={styleEstablished}
         abstractStyleMuted={abstractStyleMuted}
         config={config}
+        onChangeBaseStylePack={handleChangeBaseStylePack}
         onWakeAi={onWakeAi}
         onOpenDecon={onOpenDecon}
         onStartCustom={handleStartCustomStyle}
@@ -256,8 +352,40 @@ export function FiveStageStyleSection({
       ) : (
         <div className="wr-stage-cards-list">
           {STYLE_STAGE_SLOTS.map((slot) => {
-            const card = resolveStageCard(config.fiveStageStyle, slot);
+            const card = config.fiveStageStyle?.[slot];
             const mutedSlot = abstractStyleMuted && slot !== 'chapterTitle';
+            const slotLabel = t(`writingRulesStudio.fiveStage.slots.${slot}`);
+            const swapOptions = visibleSuites.map((s) => (
+              <option key={s.suiteId} value={s.suiteId}>
+                {resolveLocalizedSuiteName(s, t)} · {s.cards[slot].label}
+              </option>
+            ));
+            if (!card) {
+              return (
+                <UnsetFiveStageCard
+                  key={slot}
+                  slot={slot}
+                  slotLabel={slotLabel}
+                  mutedSlot={mutedSlot}
+                  abstractStyleMuted={abstractStyleMuted}
+                  swapOptions={swapOptions}
+                  onSwapSlot={(suiteId) => onChange(swapSingleSlotCard(config, slot, suiteId))}
+                  onAddDirective={() =>
+                    updateCard(slot, (prev) => ({
+                      ...prev,
+                      actionDirectives: [t('writingRulesStudio.fiveStage.defaultNewDirective')],
+                    }))
+                  }
+                  onAddAntiPattern={() =>
+                    updateCard(slot, (prev) => ({
+                      ...prev,
+                      antiPatterns: [t('writingRulesStudio.fiveStage.defaultNewAntiPattern')],
+                    }))
+                  }
+                  t={t}
+                />
+              );
+            }
             const selectVal =
               !card.userCustomized &&
               card.sourceSuiteId &&
@@ -273,14 +401,12 @@ export function FiveStageStyleSection({
               >
                 <div className="wr-stage-card-header">
                   <div className="wr-stage-card-title-group">
-                    <span className="wr-stage-slot-pill">
-                      {t(`writingRulesStudio.fiveStage.slots.${slot}`)}
-                    </span>
+                    <span className="wr-stage-slot-pill">{slotLabel}</span>
                     <Input
                       size="small"
                       className="wr-stage-title-input"
                       aria-label={t('writingRulesStudio.fiveStage.cardTitleAria', {
-                        slot: t(`writingRulesStudio.fiveStage.slots.${slot}`),
+                        slot: slotLabel,
                       })}
                       value={card.label}
                       onChange={(_, data) =>
@@ -306,7 +432,7 @@ export function FiveStageStyleSection({
                     </span>
                     <Select
                       size="small"
-                      aria-label={`${t('writingRulesStudio.fiveStage.slotSwapLabel')} ${t(`writingRulesStudio.fiveStage.slots.${slot}`)}`}
+                      aria-label={`${t('writingRulesStudio.fiveStage.slotSwapLabel')} ${slotLabel}`}
                       data-testid={`swap-slot-${slot}`}
                       value={selectVal}
                       onChange={(_, data) => {
@@ -320,149 +446,14 @@ export function FiveStageStyleSection({
                           {t('writingRulesStudio.fiveStage.customizedBadge')}
                         </option>
                       )}
-                      {visibleSuites.map((s) => (
-                        <option key={s.suiteId} value={s.suiteId}>
-                          {resolveLocalizedSuiteName(s, t)} · {s.cards[slot].label}
-                        </option>
-                      ))}
+                      {swapOptions}
                     </Select>
                   </div>
                 </div>
 
                 <div className="wr-stage-card-columns">
-                  <div className="wr-directive-col">
-                    <div className="wr-col-label">
-                      {t('writingRulesStudio.fiveStage.directivesLabel')}
-                    </div>
-                    {card.actionDirectives.map((dir, idx) => (
-                      <div key={`${slot}-dir-${idx}`} className="wr-editable-line">
-                        <AutoGrowTextarea
-                          size="small"
-                          rows={1}
-                          className="wr-line-input"
-                          textareaClassName="wr-line-textarea"
-                          textareaTestId={`directive-${slot}-${idx}`}
-                          aria-label={t('writingRulesStudio.fiveStage.directiveItemAria', {
-                            slot: t(`writingRulesStudio.fiveStage.slots.${slot}`),
-                            index: idx + 1,
-                          })}
-                          value={dir}
-                          onChange={(_, data) =>
-                            updateCard(slot, (prev) => {
-                              const nextDirs = [...prev.actionDirectives];
-                              nextDirs[idx] = data.value || '—';
-                              return {
-                                ...prev,
-                                actionDirectives: nextDirs,
-                                userCustomized: true,
-                              };
-                            })
-                          }
-                        />
-                        {card.actionDirectives.length > 1 && (
-                          <Button
-                            size="small"
-                            appearance="subtle"
-                            className="wr-line-remove-btn"
-                            icon={<FluentIcon name="close" />}
-                            aria-label={t('writingRulesStudio.fiveStage.removeLine')}
-                            onClick={() =>
-                              updateCard(slot, (prev) => ({
-                                ...prev,
-                                actionDirectives: prev.actionDirectives.filter((_, i) => i !== idx),
-                                userCustomized: true,
-                              }))
-                            }
-                          />
-                        )}
-                      </div>
-                    ))}
-                    {card.actionDirectives.length < 8 && (
-                      <Button
-                        size="small"
-                        appearance="subtle"
-                        className="wr-add-line-btn"
-                        onClick={() =>
-                          updateCard(slot, (prev) => ({
-                            ...prev,
-                            actionDirectives: [
-                              ...prev.actionDirectives,
-                              t('writingRulesStudio.fiveStage.defaultNewDirective'),
-                            ],
-                            userCustomized: true,
-                          }))
-                        }
-                      >
-                        {t('writingRulesStudio.fiveStage.addDirective')}
-                      </Button>
-                    )}
-                  </div>
-
-                  <div className="wr-directive-col">
-                    <div className="wr-col-label">
-                      {t('writingRulesStudio.fiveStage.antiPatternsLabel')}
-                    </div>
-                    {card.antiPatterns.map((anti, idx) => (
-                      <div key={`${slot}-anti-${idx}`} className="wr-editable-line">
-                        <AutoGrowTextarea
-                          size="small"
-                          rows={1}
-                          className="wr-line-input"
-                          textareaClassName="wr-line-textarea"
-                          textareaTestId={`antipattern-${slot}-${idx}`}
-                          aria-label={t('writingRulesStudio.fiveStage.antiPatternItemAria', {
-                            slot: t(`writingRulesStudio.fiveStage.slots.${slot}`),
-                            index: idx + 1,
-                          })}
-                          value={anti}
-                          onChange={(_, data) =>
-                            updateCard(slot, (prev) => {
-                              const nextAnti = [...prev.antiPatterns];
-                              nextAnti[idx] = data.value || '—';
-                              return {
-                                ...prev,
-                                antiPatterns: nextAnti,
-                                userCustomized: true,
-                              };
-                            })
-                          }
-                        />
-                        <Button
-                          size="small"
-                          appearance="subtle"
-                          className="wr-line-remove-btn"
-                          icon={<FluentIcon name="close" />}
-                          aria-label={t('writingRulesStudio.fiveStage.removeLine')}
-                          onClick={() =>
-                            updateCard(slot, (prev) => ({
-                              ...prev,
-                              antiPatterns: prev.antiPatterns.filter((_, i) => i !== idx),
-                              userCustomized: true,
-                            }))
-                          }
-                        />
-                      </div>
-                    ))}
-                    {card.antiPatterns.length < 8 && (
-                      <Button
-                        size="small"
-                        appearance="subtle"
-                        className="wr-add-line-btn"
-                        onClick={() =>
-                          updateCard(slot, (prev) => ({
-                            ...prev,
-                            antiPatterns: [
-                              ...prev.antiPatterns,
-                              t('writingRulesStudio.fiveStage.defaultNewAntiPattern'),
-                            ],
-                            userCustomized: true,
-                          }))
-                        }
-                      >
-                        {t('writingRulesStudio.fiveStage.addAntiPattern')}
-                      </Button>
-                    )}
-                  </div>
+                  {renderRuleColumn(slot, slotLabel, card, 'actionDirectives')}
+                  {renderRuleColumn(slot, slotLabel, card, 'antiPatterns')}
                 </div>
               </div>
             );

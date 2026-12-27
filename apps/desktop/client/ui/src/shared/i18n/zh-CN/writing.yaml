@@ -810,6 +810,9 @@ writingRulesStudio:
       polishRevision: 精修润色
     slotSwapLabel: 单环节替换流派
     customizedBadge: 已手改定制
+    unsetSlotBadge: "未设定"
+    unsetSlotOption: "未设定 · 选择流派填入"
+    unsetSlotHint: "当前未填写此阶段规则，正文会沿用上方基底文风。可从右上角套用流派，或直接新增条目。"
     directivesLabel: 正向写作要求（3~5 条具体指引）
     antiPatternsLabel: 避免写法（需要避开的雷区）
     addDirective: + 新增写作要求

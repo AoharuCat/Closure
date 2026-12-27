@@ -274,18 +274,17 @@ describe('normal character workspace composition', () => {
     expect(api.characterGraph.resolveCharacterGraphContext).not.toHaveBeenCalled();
   });
 
-  it('waits for an explicit focus and forwards the chosen nonlocal endpoint without inventing a first character', async () => {
+  it('auto-selects first character on load and preserves manual nonlocal switch', async () => {
     const api = fixture();
     install(api);
     mount();
-    const selector = await screen.findByRole('combobox', { name: 'Focus' });
-    expect(api.characterGraph.queryCharacterGraph).not.toHaveBeenCalled();
-    fireEvent.change(selector, { target: { value: 'card-c' } });
-    await waitFor(() =>
-      expect(api.characterGraph.queryCharacterGraph).toHaveBeenCalledWith(
-        expect.objectContaining({ focusNodeIds: ['outside-local-query'] }),
-      ),
-    );
+    const sel = await screen.findByRole('combobox', { name: 'Focus' });
+    const q = api.characterGraph.queryCharacterGraph;
+    await waitFor(() => expect(sel).toHaveValue('card-a'));
+    expect(q).toHaveBeenCalledWith(expect.objectContaining({ focusNodeIds: ['node-a'] }));
+    fireEvent.change(sel, { target: { value: 'card-c' } });
+    const outer = expect.objectContaining({ focusNodeIds: ['outside-local-query'] });
+    await waitFor(() => expect(q).toHaveBeenLastCalledWith(outer));
   });
 
   it('withdraws unavailable native context and restores retained relationship draft and dirty layout only after a fresh bootstrap', async () => {

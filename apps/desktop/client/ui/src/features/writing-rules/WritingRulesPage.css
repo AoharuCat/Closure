@@ -323,6 +323,40 @@ html[data-theme="dark"] .wr-suite-card.is-recommended {
   background: var(--colorNeutralBackground2);
 }
 
+.wr-stage-card.is-unset {
+  border-style: dashed;
+  background: var(--surface-container-low);
+}
+
+.wr-stage-unset-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.wr-stage-unset-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.wr-base-pack-quick-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.wr-base-pack-quick-switch__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--colorNeutralForeground2);
+  white-space: nowrap;
+}
+
 .wr-stage-card-header,
 .wr-hindsight-filters {
   display: flex;

@@ -1981,10 +1981,10 @@
       "file": "apps/desktop/client/ui/src/features/characterGraph/CharacterGraphWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1448 lines (limit 800)",
-      "line": 1448,
+      "sample": "1447 lines (limit 800)",
+      "line": 1447,
       "count": 1,
-      "maxLines": 1448
+      "maxLines": 1447
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/characterGraph/domain/commands.ts|<file-lines>|max-lines:800",
@@ -3994,10 +3994,10 @@
       "file": "packages/shared-contracts/src/contracts/world-custom-tables.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2849 lines (limit 800)",
-      "line": 2849,
+      "sample": "2845 lines (limit 800)",
+      "line": 2845,
       "count": 1,
-      "maxLines": 2849
+      "maxLines": 2845
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/world-sim-v2.ts|<file-lines>|max-lines:800",
@@ -4181,10 +4181,10 @@
       "file": "packages/storage-engine/src/db/worldCustomTablesRepository.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1467 lines (limit 800)",
-      "line": 1467,
+      "sample": "1449 lines (limit 800)",
+      "line": 1449,
       "count": 1,
-      "maxLines": 1467
+      "maxLines": 1449
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/storage-engine/src/graphRag/embeddedSqliteRuntime.ts|<file-lines>|max-lines:800",
@@ -4917,10 +4917,10 @@
       "file": "apps/desktop/client/shell/main/graphRag/applicationProduction.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "790 lines (limit 500)",
-      "line": 790,
+      "sample": "789 lines (limit 500)",
+      "line": 789,
       "count": 1,
-      "maxLines": 790
+      "maxLines": 789
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/graphRag/generation.ts|<file-lines>|max-lines:500",
@@ -5049,10 +5049,10 @@
       "file": "apps/desktop/client/shell/main/ipc/projectOpenCoordinator.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "530 lines (limit 500)",
-      "line": 530,
+      "sample": "521 lines (limit 500)",
+      "line": 521,
       "count": 1,
-      "maxLines": 530
+      "maxLines": 521
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/ipc/safeDeleteRestoreHelpers.ts|<file-lines>|max-lines:500",
@@ -6325,10 +6325,10 @@
       "file": "apps/desktop/client/ui/src/features/writing-rules/FiveStageStyleSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "551 lines (limit 500)",
-      "line": 551,
+      "sample": "542 lines (limit 500)",
+      "line": 542,
       "count": 1,
-      "maxLines": 551
+      "maxLines": 542
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing-rules/writingRulesApi.ts|<file-lines>|max-lines:500",
@@ -6633,10 +6633,10 @@
       "file": "apps/desktop/client/ui/src/widgets/layout/WorkspaceLayout.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "605 lines (limit 500)",
-      "line": 605,
+      "sample": "603 lines (limit 500)",
+      "line": 603,
       "count": 1,
-      "maxLines": 605
+      "maxLines": 603
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/vite-plugins/i18nPrecompilePlugin.ts|<file-lines>|max-lines:500",

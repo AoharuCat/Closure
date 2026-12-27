@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import type {
-  CustomColumnDef,
-  CustomTableRow,
-  CustomWorldTableDef,
+import {
+  isAscendingRiskColumn,
+  type CustomColumnDef,
+  type CustomTableRow,
+  type CustomWorldTableDef,
 } from '@closure/shared-contracts';
 import { Badge, Button, FluentIcon, ProgressBar } from '../../../shared/components/fluent';
 import type { Translate } from '../worldLabels';
@@ -252,12 +253,24 @@ export function CompactSystemDataTable({
                     const max = col.max ?? 100;
                     const ratio =
                       max > min ? Math.max(0, Math.min(1, (val - min) / (max - min))) : 0;
+                    const ascendingRisk = isAscendingRiskColumn(col);
+                    const meterColor = ascendingRisk
+                      ? ratio >= 0.85
+                        ? 'error'
+                        : ratio >= 0.6
+                          ? 'warning'
+                          : 'brand'
+                      : ratio < 0.45
+                        ? 'error'
+                        : ratio < 0.7
+                          ? 'warning'
+                          : 'brand';
                     return (
                       <td key={col.key} className="ws-tabular">
                         <div className="ws-compact-meter">
                           <ProgressBar
                             value={ratio}
-                            color={ratio < 0.45 ? 'error' : ratio < 0.7 ? 'warning' : 'brand'}
+                            color={meterColor}
                             className="ws-compact-meter__bar"
                           />
                           <span>{formatCompactCellUnit(val, col)}</span>

@@ -1,5 +1,11 @@
-import { STYLE_STAGE_SLOTS, type WritingRulesConfig } from '@closure/shared-contracts';
-import { Badge, Button, FluentIcon } from '../../../shared/components/fluent';
+import {
+  STYLE_STAGE_SLOTS,
+  baseStylePackIdSchema,
+  type BaseStylePackId,
+  type StyleStageSlot,
+  type WritingRulesConfig,
+} from '@closure/shared-contracts';
+import { Badge, Button, FluentIcon, Select } from '../../../shared/components/fluent';
 import { AlertBanner, InlineNotice } from '../../../shared/components/feedback';
 import './styleExemplars.css';
 
@@ -62,9 +68,11 @@ export function StageSlotTakeoverBadges({
 
 export function EmptyFiveStageWarningBanner({
   config,
+  onChangeBaseStylePack,
   t,
 }: {
   config: WritingRulesConfig;
+  onChangeBaseStylePack?: (next: BaseStylePackId) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }) {
   const hasFilledCards = STYLE_STAGE_SLOTS.some((slot) => Boolean(config.fiveStageStyle?.[slot]));
@@ -77,6 +85,35 @@ export function EmptyFiveStageWarningBanner({
       data-testid="empty-five-stage-warning"
       data-base-style-pack={activeBaseStylePack}
       data-style-confirmed={config.styleConfirmed === true ? 'true' : 'false'}
+      extraActions={
+        onChangeBaseStylePack ? (
+          <div className="wr-base-pack-quick-switch">
+            <label
+              htmlFor="wr-empty-warning-base-pack"
+              className="wr-base-pack-quick-switch__label"
+            >
+              {t('writingRulesStudio.camera.d7BasePackLabel')}
+            </label>
+            <Select
+              id="wr-empty-warning-base-pack"
+              size="small"
+              aria-label={t('writingRulesStudio.camera.d7BasePackLabel')}
+              data-testid="empty-warning-base-pack-select"
+              value={activeBaseStylePack}
+              onChange={(_, data) => {
+                const parsed = baseStylePackIdSchema.safeParse(data.value);
+                if (parsed.success) onChangeBaseStylePack(parsed.data);
+              }}
+            >
+              {baseStylePackIdSchema.options.map((packId) => (
+                <option key={packId} value={packId}>
+                  {t(`writingRulesStudio.camera.d7BasePacks.${packId}`)}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : undefined
+      }
     >
       {t(
         config.styleConfirmed === true
@@ -92,6 +129,7 @@ export function FiveStageTopNotices({
   styleEstablished,
   abstractStyleMuted,
   config,
+  onChangeBaseStylePack,
   onWakeAi,
   onOpenDecon,
   onStartCustom,
@@ -101,6 +139,7 @@ export function FiveStageTopNotices({
   styleEstablished: boolean;
   abstractStyleMuted: boolean;
   config: WritingRulesConfig;
+  onChangeBaseStylePack?: (next: BaseStylePackId) => void;
   onWakeAi?: () => void;
   onOpenDecon?: () => void;
   onStartCustom: () => void;
@@ -118,7 +157,13 @@ export function FiveStageTopNotices({
           t={t}
         />
       )}
-      {!abstractStyleMuted && <EmptyFiveStageWarningBanner config={config} t={t} />}
+      {!abstractStyleMuted && (
+        <EmptyFiveStageWarningBanner
+          config={config}
+          onChangeBaseStylePack={onChangeBaseStylePack}
+          t={t}
+        />
+      )}
     </>
   );
 }
@@ -187,6 +232,97 @@ export function UnestablishedStyleBanner({
         >
           {t('writingRulesStudio.fiveStage.unestablishedCustomBtn')}
         </Button>
+      </div>
+    </div>
+  );
+}
+
+export function UnsetFiveStageCard({
+  slot,
+  slotLabel,
+  mutedSlot,
+  abstractStyleMuted,
+  swapOptions,
+  onSwapSlot,
+  onAddDirective,
+  onAddAntiPattern,
+  t,
+}: {
+  slot: StyleStageSlot;
+  slotLabel: string;
+  mutedSlot: boolean;
+  abstractStyleMuted: boolean;
+  swapOptions: React.ReactNode;
+  onSwapSlot: (suiteId: string) => void;
+  onAddDirective: () => void;
+  onAddAntiPattern: () => void;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+}) {
+  return (
+    <div
+      className={`wr-stage-card is-unset${mutedSlot ? ' se-muted-stage-overlay' : ''}`}
+      data-stage-slot={slot}
+      data-stage-unset="true"
+      data-abstract-muted={mutedSlot ? 'true' : undefined}
+    >
+      <div className="wr-stage-card-header">
+        <div className="wr-stage-card-title-group">
+          <span className="wr-stage-slot-pill">{slotLabel}</span>
+          <Badge
+            size="small"
+            appearance="tint"
+            color="subtle"
+            data-testid={`stage-unset-badge-${slot}`}
+          >
+            {t('writingRulesStudio.fiveStage.unsetSlotBadge')}
+          </Badge>
+          <StageSlotTakeoverBadges
+            abstractStyleMuted={abstractStyleMuted}
+            mutedSlot={mutedSlot}
+            isChapterTitle={slot === 'chapterTitle'}
+            t={t}
+          />
+        </div>
+        <div className="wr-stage-swap-control">
+          <span className="wr-control-caption">
+            {t('writingRulesStudio.fiveStage.slotSwapLabel')}
+          </span>
+          <Select
+            size="small"
+            aria-label={`${t('writingRulesStudio.fiveStage.slotSwapLabel')} ${slotLabel}`}
+            data-testid={`swap-slot-${slot}`}
+            value="__unset__"
+            onChange={(_, data) => {
+              if (data.value && data.value !== '__unset__') onSwapSlot(data.value);
+            }}
+          >
+            <option value="__unset__">{t('writingRulesStudio.fiveStage.unsetSlotOption')}</option>
+            {swapOptions}
+          </Select>
+        </div>
+      </div>
+      <div className="wr-stage-unset-body" data-testid={`stage-unset-body-${slot}`}>
+        <span className="wr-muted-hint">{t('writingRulesStudio.fiveStage.unsetSlotHint')}</span>
+        <div className="wr-stage-unset-actions">
+          <Button
+            size="small"
+            appearance="subtle"
+            className="wr-add-line-btn"
+            data-testid={`add-directive-empty-${slot}`}
+            onClick={onAddDirective}
+          >
+            {t('writingRulesStudio.fiveStage.addDirective')}
+          </Button>
+          <Button
+            size="small"
+            appearance="subtle"
+            className="wr-add-line-btn"
+            data-testid={`add-antipattern-empty-${slot}`}
+            onClick={onAddAntiPattern}
+          >
+            {t('writingRulesStudio.fiveStage.addAntiPattern')}
+          </Button>
+        </div>
       </div>
     </div>
   );

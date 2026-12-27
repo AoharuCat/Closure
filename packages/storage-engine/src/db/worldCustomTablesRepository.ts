@@ -5,8 +5,10 @@ import {
   customTableOpSchema,
   customTableRowSchema,
   customWorldTableDefSchema,
+  isAscendingRiskColumn,
   recommendCustomTableRenderMode,
   renderCustomTableInline,
+  resolveCustomTableRowDisplayLabel,
   type ClampedCellRecord,
   type CustomTableCategory,
   type CustomTableCellChange,
@@ -973,17 +975,6 @@ const ACTIVE_QUEST_STATUSES = new Set([
   '已接取',
 ]);
 
-function resolveRowDisplayLabel(def: CustomWorldTableDef, row: CustomTableRow): string {
-  const candidates = ['title', 'name', 'label', def.primaryKeyColumn];
-  for (const key of candidates) {
-    const val = row.values[key];
-    if (typeof val === 'string' && val.trim()) {
-      return val.trim();
-    }
-  }
-  return row.rowKey;
-}
-
 function inspectRowSignals(
   def: CustomWorldTableDef,
   row: CustomTableRow,
@@ -995,10 +986,24 @@ function inspectRowSignals(
   const quests: CustomWorldTableQuestAlert[] = [];
   const alerts: string[] = [];
   const bottlenecks: CustomWorldTableBottleneck[] = [];
-  const rowLabel = resolveRowDisplayLabel(def, row);
+  const rowLabel = resolveCustomTableRowDisplayLabel(def, row);
+
+  const addBottleneck = (
+    col: { key: string },
+    label: string,
+    value: number,
+    threshold: number,
+    reason: string,
+  ): void => {
+    bottlenecks.push({ rowKey: row.rowKey, column: col.key, label, value, threshold, reason });
+  };
 
   for (const col of def.columns) {
     const val = row.values[col.key];
+    const attributedLabel =
+      def.mode === 'singleton_kv' || rowLabel === col.label
+        ? col.label
+        : `${rowLabel} · ${col.label}`;
 
     if (
       (col.key === 'status' || col.key === 'quest_status' || def.category === 'quest_board') &&
@@ -1018,41 +1023,25 @@ function inspectRowSignals(
       Number.isFinite(val)
     ) {
       const floor = col.min ?? 0;
-      const allowsNegativeFloor = col.min !== undefined && col.min < 0;
       const capFromCol = col.maxColRef ? row.values[col.maxColRef] : undefined;
       const cap =
         typeof capFromCol === 'number' && Number.isFinite(capFromCol) ? capFromCol : col.max;
-
-      if (val < floor) {
-        bottlenecks.push({
-          rowKey: row.rowKey,
-          column: col.key,
-          label: col.label,
-          value: val,
-          threshold: floor,
-          reason: `低于下限 (${val} < ${floor})`,
-        });
-      } else if (!allowsNegativeFloor && val <= 0) {
-        bottlenecks.push({
-          rowKey: row.rowKey,
-          column: col.key,
-          label: col.label,
-          value: val,
-          threshold: floor,
-          reason: '已耗尽 (<= 0)',
-        });
-      } else if (typeof cap === 'number' && cap > floor) {
-        const span = cap - floor;
-        if ((val - floor) / span <= 0.2) {
-          bottlenecks.push({
-            rowKey: row.rowKey,
-            column: col.key,
-            label: col.label,
-            value: val,
-            threshold: cap,
-            reason: floor === 0 ? `低余量 (${val}/${cap})` : `低余量 (${val}, ${floor}..${cap})`,
-          });
+      if (isAscendingRiskColumn(col)) {
+        if (typeof cap === 'number' && cap > floor) {
+          if (val >= cap) addBottleneck(col, attributedLabel, val, cap, `已触及上限 (>= ${cap})`);
+          else if ((val - floor) / (cap - floor) >= 0.8) {
+            const msg =
+              floor === 0 ? `接近上限 (${val}/${cap})` : `接近上限 (${val}, ${floor}..${cap})`;
+            addBottleneck(col, attributedLabel, val, cap, msg);
+          }
         }
+      } else if (val < floor) {
+        addBottleneck(col, attributedLabel, val, floor, `低于下限 (${val} < ${floor})`);
+      } else if (!(col.min !== undefined && col.min < 0) && val <= 0) {
+        addBottleneck(col, attributedLabel, val, floor, '已耗尽 (<= 0)');
+      } else if (typeof cap === 'number' && cap > floor && (val - floor) / (cap - floor) <= 0.2) {
+        const msg = floor === 0 ? `低余量 (${val}/${cap})` : `低余量 (${val}, ${floor}..${cap})`;
+        addBottleneck(col, attributedLabel, val, cap, msg);
       }
     } else if (
       (col.type === 'number' || col.type === 'computed_formula') &&
@@ -1061,14 +1050,7 @@ function inspectRowSignals(
       col.min !== undefined &&
       val < col.min
     ) {
-      bottlenecks.push({
-        rowKey: row.rowKey,
-        column: col.key,
-        label: col.label,
-        value: val,
-        threshold: col.min,
-        reason: `低于下限 (${val} < ${col.min})`,
-      });
+      addBottleneck(col, attributedLabel, val, col.min, `低于下限 (${val} < ${col.min})`);
     }
   }
 

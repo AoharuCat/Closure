@@ -584,11 +584,10 @@ function launchPostWriteRefreshLoop(key: string, initialSpec: PendingPostWriteSp
   })();
 
   postWriteRefreshInFlight.set(key, runLoop);
-  void runLoop.finally(() => {
-    if (postWriteRefreshInFlight.get(key) === runLoop) {
-      postWriteRefreshInFlight.delete(key);
-    }
-  });
+  const clearInFlight = () => {
+    if (postWriteRefreshInFlight.get(key) === runLoop) postWriteRefreshInFlight.delete(key);
+  };
+  void runLoop.then(clearInFlight, clearInFlight);
 }
 
 export function scheduleBestEffortSdkNwmPostWriteRefresh(input: {

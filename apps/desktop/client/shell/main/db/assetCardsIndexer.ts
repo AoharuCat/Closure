@@ -465,9 +465,10 @@ function reindexAssetCardsInternal(
       )
     : runReindexAssetCards(resolved, deps);
   inflightReindexes.set(resolved, current);
-  current.finally(() => {
+  const clear = () => {
     if (inflightReindexes.get(resolved) === current) inflightReindexes.delete(resolved);
-  });
+  };
+  void current.then(clear, clear);
   return current;
 }
 

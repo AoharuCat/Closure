@@ -2059,7 +2059,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/characterGraphWorkspace.behavior.test.tsx",
-      "maxLines": 931
+      "maxLines": 930
     },
     {
       "rule": "max-test-file-lines",

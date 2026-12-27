@@ -523,19 +523,6 @@ function GraphWorkScope({
     });
     if (target) void load();
   }, [target, host, load]);
-  const demoFocusSeeded = useRef(false);
-  useEffect(() => {
-    if (!demoReadOnly || demoFocusSeeded.current || !view || focusState.cardId || focusState.nodeId)
-      return;
-    if (view.characters.characters.length === 0) return;
-    const preferred =
-      view.characters.characters.find((item) => item.card.id === 'char-rice-shower') ??
-      view.characters.characters[0];
-    if (preferred) {
-      demoFocusSeeded.current = true;
-      setFocusState({ cardId: preferred.card.id, nodeId: preferred.nodeId });
-    }
-  }, [demoReadOnly, view, focusState.cardId, focusState.nodeId]);
   const activeContextIdentity = view
     ? `${view.bootstrap.context.mode}:${view.bootstrap.context.horizonRef}:${view.bootstrap.context.storyTimeRef}:${view.bootstrap.context.povRef}`
     : '';
@@ -609,13 +596,8 @@ function GraphWorkScope({
     for (const row of coercedAssetCards) {
       if (row.type !== 'character') continue;
       const r = row.raw;
-      const cTier =
-        r.characterTier === 'S' ||
-        r.characterTier === 'A' ||
-        r.characterTier === 'B' ||
-        r.characterTier === 'C'
-          ? r.characterTier
-          : undefined;
+      const ct = r.characterTier;
+      const cTier = ct === 'S' || ct === 'A' || ct === 'B' || ct === 'C' ? ct : undefined;
       const tier = resolveEffectiveCharacterTier({
         type: 'character',
         characterTier: cTier,
@@ -647,6 +629,23 @@ function GraphWorkScope({
     }
     return map;
   }, [coercedAssetCards]);
+  const autoFocusSeeded = useRef(false);
+  useEffect(() => {
+    if (autoFocusSeeded.current) return;
+    if (focusState.cardId || focusState.nodeId) {
+      autoFocusSeeded.current = true;
+      return;
+    }
+    const list = view?.characters.characters;
+    if (!list?.length) return;
+    const hit =
+      (demoReadOnly ? list.find((i) => i.card.id === 'char-rice-shower') : undefined) ??
+      list.find((i) => actorMetaById.get(i.card.id)?.tier === 'S') ??
+      list.find((i) => actorMetaById.get(i.card.id)?.tier === 'A') ??
+      list[0];
+    autoFocusSeeded.current = true;
+    setFocusState({ cardId: hit.card.id, nodeId: hit.nodeId });
+  }, [demoReadOnly, view, actorMetaById, focusState.cardId, focusState.nodeId]);
   const { episodeLabelById, projectEpisodes, orderedEpisodeIds } = useMemo(() => {
     const eps = activeDataRef.current.episodeOutlines;
     const map = new Map<string, string>();
