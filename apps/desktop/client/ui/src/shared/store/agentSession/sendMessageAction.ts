@@ -17,6 +17,7 @@ import { randomUUID } from '../../util/id';
 import { useToastStore } from '../toastStore';
 import { translate } from '../../i18n/useI18n';
 import { rememberSessionMode, rememberSessionProject } from '../agentEvents';
+import { omitSessionChatIncidentCards } from '../sessionChatIncidentCards';
 import { omitSessionRetryKey } from '../agentModelRetry';
 import { checkLocalOnlyStoreSend } from '../../model/localOnlyReadiness';
 import { beginSessionRunPhase, endSessionRunPhase } from '../agentRunPhaseTracker';
@@ -149,21 +150,31 @@ export function createSendMessageActions(
         return false;
       }
       const sendState = get();
-      set((s) => ({
-        activeSessionRunning: true,
-        agentError: null,
-        agentSessionStatus: 'running',
-        sessionSwitching: false,
-        interruptedWorkItems: s.agentSessionId
-          ? s.interruptedWorkItems.filter(
-              (item) =>
-                !(
-                  (item.kind === 'dialogue-turn' || (item.kind as string) === 'session_turn') &&
-                  item.sessionId === s.agentSessionId
-                ),
-            )
-          : s.interruptedWorkItems,
-      }));
+      set((s) => {
+        const nextIncidents = omitSessionChatIncidentCards(
+          s.runtimeIncidentCards,
+          s.agentSessionId,
+          projectPath,
+        );
+        return {
+          activeSessionRunning: true,
+          agentError: null,
+          agentSessionStatus: 'running',
+          sessionSwitching: false,
+          ...(nextIncidents !== s.runtimeIncidentCards
+            ? { runtimeIncidentCards: nextIncidents }
+            : {}),
+          interruptedWorkItems: s.agentSessionId
+            ? s.interruptedWorkItems.filter(
+                (item) =>
+                  !(
+                    (item.kind === 'dialogue-turn' || (item.kind as string) === 'session_turn') &&
+                    item.sessionId === s.agentSessionId
+                  ),
+              )
+            : s.interruptedWorkItems,
+        };
+      });
       const resetSid = get().agentSessionId;
       if (resetSid !== null) set((s) => omitPerRunSessionMaps(s, resetSid) ?? {});
 

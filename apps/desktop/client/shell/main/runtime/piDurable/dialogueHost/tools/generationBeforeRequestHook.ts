@@ -378,15 +378,28 @@ export function createGenerationBeforeRequestHook(
               throw new Error('tool-refresh-selection-changed-before-request');
           }
           const offered = getCurrentTools(_request.messages);
+          const offeredByName = new Map<string, (typeof offered)[number]>();
+          for (const tool of offered) {
+            if (offeredByName.has(tool.name))
+              throw new Error('tool-refresh-offered-definition-mismatch');
+            offeredByName.set(tool.name, tool);
+          }
+          const seenSelection = new Set<string>();
           if (
             offered.length !== visibility.selection.length ||
-            offered.some((tool, index) => {
-              const spec = visibility.selection[index];
-              return !declarationsEqual(tool, {
-                name: spec.id,
-                description: spec.description,
-                parameters: spec.parametersJson as ToolRegistration['parameters'],
-              });
+            offeredByName.size !== visibility.selection.length ||
+            visibility.selection.some((spec) => {
+              if (seenSelection.has(spec.id)) return true;
+              seenSelection.add(spec.id);
+              const tool = offeredByName.get(spec.id);
+              return (
+                tool === undefined ||
+                !declarationsEqual(tool, {
+                  name: spec.id,
+                  description: spec.description,
+                  parameters: spec.parametersJson as ToolRegistration['parameters'],
+                })
+              );
             })
           )
             throw new Error('tool-refresh-offered-definition-mismatch');

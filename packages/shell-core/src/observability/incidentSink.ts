@@ -16,9 +16,21 @@ const INTERNAL_HANDOFF_RE =
   /(?:cli-acp-input-transfer-unqualified|cli-acp-native-compaction-required|cli-acp-context-reset|native\s+compaction\s+required)/i;
 const LOCAL_WRITE_GUARD_RE =
   /(?:run-budget-)?(?:native-operation-tool-effect-unknown|native-chapter-source-occurrence-unsettled)\b/i;
+const LOCAL_NON_CANCEL_RUNTIME_FAILURE_RE =
+  /(?:\bmodel-admission-denied\b|model\s+request\s+admission\s+denied|\btool-refresh-offered-definition-mismatch\b|\badmission-latch(?:ed)?\b|\bcritical-save-failed\b|better\s*sqlite\s*adapter\s+is\s+closed|stale\s+compaction\s+placement|\bworkbench-checkpoint-|\b(?:native-project-host-closed|pi-dialogue-host-(?:shutdown|closing)|native-project-restore-sealed)\b)/i;
+const LOCAL_CANCEL_GUARD_RE =
+  /\b(?:turn-(?:parent|original)-cancel-generation-mismatch|native-session-parent-cancel-generation-mismatch|turn-(?:parent|conversation)-cancelled|(?:run-budget|turn-parent|authority|external-continuation|research-summary|native-compaction-preparation-authority|native-preparation)-conversation-cancelled)\b/i;
 
 export function isLocalWriteGuardError(errorMessage?: string): boolean {
   return Boolean(errorMessage && LOCAL_WRITE_GUARD_RE.test(errorMessage));
+}
+
+export function isLocalRuntimeFailureError(errorMessage?: string): boolean {
+  if (!errorMessage || LOCAL_CANCEL_GUARD_RE.test(errorMessage)) return false;
+  return (
+    LOCAL_WRITE_GUARD_RE.test(errorMessage) ||
+    LOCAL_NON_CANCEL_RUNTIME_FAILURE_RE.test(errorMessage)
+  );
 }
 const NON_SUPPRESSIBLE = new Set(
   'auth,quota,credits-exhausted,account-disabled,verification-required,network,storage,sandbox'.split(
@@ -137,7 +149,11 @@ export function classifyProviderFailureCategory(
   if ((!kind || kind === 'other' || kind === 'overflow') && INTERNAL_HANDOFF_RE.test(msg)) {
     return null;
   }
-  if (LOCAL_WRITE_GUARD_RE.test(msg)) {
+  if (
+    LOCAL_WRITE_GUARD_RE.test(msg) ||
+    LOCAL_NON_CANCEL_RUNTIME_FAILURE_RE.test(msg) ||
+    LOCAL_CANCEL_GUARD_RE.test(msg)
+  ) {
     return null;
   }
   const combined = `${kind} ${msg}`;
@@ -288,7 +304,7 @@ export function emitClassifiedTaskFailureIncident(
   params: ClassifiedTaskFailureIncidentParams,
 ): boolean {
   const errText = params.errorMessage ?? params.summary;
-  const classified = isLocalWriteGuardError(errText)
+  const classified = isLocalRuntimeFailureError(errText)
     ? 'task_failed'
     : classifyProviderFailureCategory(undefined, errText);
   if (classified === null) return false;

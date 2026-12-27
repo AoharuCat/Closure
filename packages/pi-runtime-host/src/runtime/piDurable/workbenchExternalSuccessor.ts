@@ -277,11 +277,14 @@ export function assertNativeToolLoadoutDelta(input: {
   }
   if (expectedTools) {
     const actual = getCurrentTools(input.messages);
+    const replayed = [...tools.values()];
+    const expectedNames = new Set(expectedTools.map((tool) => tool.name));
     if (
-      actual.length !== expectedTools!.length ||
-      actual.some((tool, index) => !declarationsEqual(tool, expectedTools![index])) ||
-      tools.size !== expectedTools!.length ||
-      expectedTools!.some(
+      actual.length !== replayed.length ||
+      actual.some((tool, index) => !declarationsEqual(tool, replayed[index])) ||
+      expectedNames.size !== expectedTools.length ||
+      tools.size !== expectedTools.length ||
+      expectedTools.some(
         (tool) => !tools.has(tool.name) || !declarationsEqual(tools.get(tool.name)!, tool),
       )
     )

@@ -328,22 +328,25 @@ describe('Wave 2: Shell <-> Agent RuntimeIncidentBridge & subsystem emitters', (
       },
     });
 
-    // 2. onDialogueStreamError with 429 rate limit -> opens circuit + Tier D quota card
+    // 2. onDialogueStreamError with local admission denial -> neither opens circuit nor pushes card;
+    //    real 429 rate limit -> opens circuit WITHOUT pushing duplicate dialogue Tier D card.
     inbox.resetProviderCircuit();
     streamEvents = [];
     agentHooks?.onDialogueStreamError?.({
       projectPath: NORMAL_PROJECT,
       sessionId: 'sess-leader-1',
+      errorMessage: 'model-admission-denied:tool-refresh-offered-definition-mismatch',
+    });
+    expect(inbox.isProviderCircuitOpen()).toBe(false);
+    expect(streamEvents).toHaveLength(0);
+
+    agentHooks?.onDialogueStreamError?.({
+      projectPath: NORMAL_PROJECT,
+      sessionId: 'sess-leader-1',
       errorMessage: 'HTTP 429 rate limit exceeded',
     });
-    await vi.waitFor(() => {
-      expect(streamEvents.length).toBeGreaterThanOrEqual(1);
-    });
     expect(inbox.isProviderCircuitOpen()).toBe(true);
-    expect(streamEvents[0]).toMatchObject({
-      type: 'runtime_incident_card',
-      card: { subsystem: 'dialogue', tier: 'D', category: 'quota' },
-    });
+    expect(streamEvents).toHaveLength(0);
 
     // 3. wakeLeader throwing 401 -> opens circuit + degrades to Tier D card
     inbox.resetProviderCircuit();

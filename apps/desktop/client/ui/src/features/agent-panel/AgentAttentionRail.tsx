@@ -1,6 +1,9 @@
 import './agent-narrative-incidents.css';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { RuntimeIncidentCardPayload } from '@closure/shared-contracts';
+import {
+  classifyModelTerminalErrorCode,
+  type RuntimeIncidentCardPayload,
+} from '@closure/shared-contracts';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, FluentIcon } from '../../shared/components/fluent';
 import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
@@ -15,13 +18,56 @@ import {
   useDismissedEnhancedGoalIds,
   type EnhancedGoalStripEntry,
 } from '../../shared/components/enhanced';
+import { isSessionChatIncidentCard } from '../../shared/store/sessionChatIncidentCards';
 import { useAppStore } from '../../shared/store/appStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
-import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
+import { BACKEND_ERROR_I18N, renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { RuntimeIncidentCard } from './RuntimeIncidentCard';
 
 const EMPTY_INCIDENTS: RuntimeIncidentCardPayload[] = [];
+const MODEL_SETTINGS_ERROR_KEYS = new Set([
+  'agent.errorModelRefUnknown',
+  'agent.errorModelAdmissionDenied',
+  'agent.errorClaudeCliAuth',
+  'agent.errorClaudeCliBilling',
+  'agent.errorAcpModelUnavailable',
+  'agent.errorAcpAuthOrIsolation',
+  'agent.errorChatgptReauthRequired',
+  'agent.errorChatgptPlanNotAuthorized',
+]);
+const NETWORK_SETTINGS_ERROR_KEYS = new Set(['agent.errorAcpLocationUnsupported']);
+const MODEL_TERMINAL_SETTINGS_CODES = new Set([
+  'auth-error',
+  'quota-exhausted',
+  'credits-exhausted',
+  'account-disabled',
+  'verification-required',
+  'http-429',
+  'http-5xx',
+  'acp-overloaded',
+  'acp-terminated',
+]);
+const NETWORK_TERMINAL_SETTINGS_CODES = new Set([
+  'location-unsupported',
+  'network-error',
+  'network-timeout',
+  'acp-network',
+]);
+
+function resolveErrorSettingsAction(error: string | null): 'model' | 'network' | null {
+  if (!error) return null;
+  const matched = BACKEND_ERROR_I18N.find((m) => m.match.test(error));
+  if (matched) {
+    if (NETWORK_SETTINGS_ERROR_KEYS.has(matched.key)) return 'network';
+    if (MODEL_SETTINGS_ERROR_KEYS.has(matched.key)) return 'model';
+    return null;
+  }
+  const code = classifyModelTerminalErrorCode(error);
+  if (NETWORK_TERMINAL_SETTINGS_CODES.has(code)) return 'network';
+  if (MODEL_TERMINAL_SETTINGS_CODES.has(code)) return 'model';
+  return null;
+}
 
 export interface AgentAttentionRailProps {
   resolvedLocale: string;
@@ -117,7 +163,6 @@ export function AgentAttentionRail({
   );
 
   const { visibleIncidents, excludedIncidentIds } = useMemo(() => {
-    const tailErrorText = hasSessionTailError && error ? renderAgentErrorMessage(error, t) : null;
     const kept: RuntimeIncidentCardPayload[] = [];
     const excluded = new Set<string>();
     for (const c of runtimeIncidentCards) {
@@ -126,10 +171,8 @@ export function AgentAttentionRail({
         (!c.projectPath || !projectPath || sameProjectPath(c.projectPath, projectPath));
       if (!sameSession) continue;
       if (
-        tailErrorText !== null &&
-        (c.subsystem === 'dialogue' || c.subsystem === 'provider') &&
-        c.summary &&
-        renderAgentErrorMessage(c.summary, t) === tailErrorText
+        (generating || hasSessionTailError) &&
+        isSessionChatIncidentCard(c, sessionId, projectPath)
       ) {
         excluded.add(c.incidentId);
         continue;
@@ -137,8 +180,9 @@ export function AgentAttentionRail({
       kept.push(c);
     }
     return { visibleIncidents: kept, excludedIncidentIds: excluded };
-  }, [runtimeIncidentCards, sessionId, projectPath, hasSessionTailError, error, t]);
+  }, [runtimeIncidentCards, sessionId, projectPath, generating, hasSessionTailError]);
   const visibleIncidentCount = visibleIncidents.length;
+  const errorSettingsAction = useMemo(() => resolveErrorSettingsAction(error), [error]);
 
   const items: AttentionSlotItem[] = [];
 
@@ -188,6 +232,30 @@ export function AgentAttentionRail({
                     </Button>
                   ) : null}
                 </>
+              ) : null}
+              {errorSettingsAction ? (
+                <Button
+                  appearance="secondary"
+                  size="small"
+                  className="agent-message-error-settings"
+                  data-testid="agent-message-error-open-settings"
+                  icon={
+                    <FluentIcon name={errorSettingsAction === 'network' ? 'globe' : 'settings'} />
+                  }
+                  onClick={() =>
+                    useAppStore
+                      .getState()
+                      .openSettingsSection?.(
+                        errorSettingsAction === 'network' ? 'research' : 'model',
+                      )
+                  }
+                >
+                  {t(
+                    errorSettingsAction === 'network'
+                      ? 'agent.runtimeIncident.actions.openNetworkSettings'
+                      : 'agent.runtimeIncident.actions.openModelSettings',
+                  )}
+                </Button>
               ) : null}
               <Button
                 appearance="subtle"
@@ -245,6 +313,7 @@ export function AgentAttentionRail({
         <RuntimeIncidentCard
           maxVisible={expanded ? undefined : 1}
           excludeIncidentIds={excludedIncidentIds.size > 0 ? excludedIncidentIds : undefined}
+          retryDisabled={generating || retryScope.disabled}
           onResumeChapterChain={onResumeChapterChain}
           onRetryManual={onRetryIncidentManual}
         />

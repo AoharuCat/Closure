@@ -28,7 +28,10 @@ import {
   classifyObservationFailureKind,
   classifyProviderFailureCategory,
   clearRuntimeIncidentListenersForTests,
+  emitClassifiedTaskFailureIncident,
+  isLocalRuntimeFailureError,
   isLocalWriteGuardError,
+  registerRuntimeIncidentListener,
 } from '@closure/shell-core/observability/incidentSink';
 import { createRuntimeIncidentInbox } from '../main/observability/runtimeIncidentInbox';
 import { extractSafeCliErrorInfo } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
@@ -358,6 +361,26 @@ describe('setting-summary detached-ALS exemption & local write-guard incident cl
     expect(classifyProviderFailureCategory('budget', unknownEffectMsg)).toBeNull();
     expect(classifyObservationFailureKind({ errorMessage: unknownEffectMsg })).toBe('bug');
 
+    const localRuntimeErrors = [
+      'model-admission-denied',
+      'model-admission-denied:tool-refresh-offered-definition-mismatch',
+      'model request admission denied: run-budget-unprovable',
+      'admission-latch: critical-save-failed(hook): UNIQUE constraint failed',
+      'BetterSqliteAdapter is closed',
+      'stale compaction placement (no-staging): conversation 10',
+      'turn-parent-cancel-generation-mismatch',
+      'turn-original-cancel-generation-mismatch',
+      'workbench-checkpoint-post-failed',
+      'workbench-checkpoint-pre-failed',
+      'native-project-host-closed',
+      'pi-dialogue-host-shutdown',
+      'pi-dialogue-host-closing',
+      'native-project-restore-sealed',
+    ];
+    for (const err of localRuntimeErrors) {
+      expect(classifyProviderFailureCategory(undefined, err)).toBeNull();
+    }
+
     const streamEvents: Array<Record<string, unknown>> = [];
     const inbox = createRuntimeIncidentInbox();
     const projectPath = path.resolve('/tmp/closure-write-guard-incident');
@@ -374,7 +397,7 @@ describe('setting-summary detached-ALS exemption & local write-guard incident cl
       useIsolatedCoordinator: true,
     });
     try {
-      // Local write-guard errors on main dialogue stream must NOT emit duplicate Tier-D provider cards!
+      // Local write-guard and admission errors on main dialogue stream must NOT emit cards or trip provider circuit!
       bridge.agentHooks.onDialogueStreamError?.({
         projectPath,
         sessionId: 'sess-1',
@@ -385,31 +408,153 @@ describe('setting-summary detached-ALS exemption & local write-guard incident cl
         sessionId: 'sess-1',
         errorMessage: unsettledSourceMsg,
       });
+      bridge.agentHooks.onDialogueStreamError?.({
+        projectPath,
+        sessionId: 'sess-1',
+        errorMessage: 'model-admission-denied:tool-refresh-offered-definition-mismatch',
+      });
       expect(streamEvents).toHaveLength(0);
+      expect(inbox.isProviderCircuitOpen()).toBe(false);
+      expect(inbox.getProviderCircuitHealth().consecutiveFailures).toBe(0);
       expect(inbox.getPendingSummaryForSession(projectPath, 'sess-1').incidentIds).toEqual([]);
 
-      // Real provider auth error on dialogue stream MUST still emit a dialogue Tier-D card.
+      // Real provider auth error on dialogue stream records provider outcome (trips circuit)
+      // without emitting a duplicate dialogue Tier-D card (AlertBanner is the single source).
       bridge.agentHooks.onDialogueStreamError?.({
         projectPath,
         sessionId: 'sess-1',
         errorMessage: 'HTTP 401 unauthorized invalid api key',
       });
-      expect(streamEvents).toHaveLength(1);
-      expect(streamEvents[0]).toMatchObject({
-        type: 'runtime_incident_card',
-        card: { subsystem: 'dialogue', category: 'auth', tier: 'D' },
-      });
+      expect(inbox.isProviderCircuitOpen()).toBe(true);
+      expect(streamEvents).toHaveLength(0);
 
-      // Background task local write-guard failure still emits as task_failed (never provider).
-      const bgEmitted = bridge.agentHooks.onBgTaskFailed?.({
+      // Transient provider/timeout errors on dialogue stream do NOT double-count against usageIpc circuit threshold.
+      inbox.resetProviderCircuit();
+      bridge.agentHooks.onDialogueStreamError?.({
         projectPath,
-        parentSessionId: 'sess-1',
-        taskId: 'bg-task-1',
-        role: 'researcher',
-        error: unknownEffectMsg,
-        autoResumeCount: 1,
+        sessionId: 'sess-1',
+        errorMessage: 'request timed out after 30s',
       });
-      expect(bgEmitted).toBe(true);
+      expect(inbox.getProviderCircuitHealth().consecutiveFailures).toBe(0);
+      expect(inbox.isProviderCircuitOpen()).toBe(false);
+
+      // isLocalRuntimeFailureError separates non-cancel runtime failures from turn cancellations,
+      // including wire-prefixed admission cancellation strings.
+      expect(
+        isLocalRuntimeFailureError(
+          'model-admission-denied:tool-refresh-offered-definition-mismatch',
+        ),
+      ).toBe(true);
+      expect(isLocalRuntimeFailureError('admission-latch: critical-save-failed(hook): x')).toBe(
+        true,
+      );
+      expect(isLocalRuntimeFailureError('turn-parent-cancel-generation-mismatch')).toBe(false);
+      expect(isLocalRuntimeFailureError('HTTP 401 unauthorized')).toBe(false);
+
+      const prefixedCancelErrors = [
+        'model request admission denied: turn-parent-cancelled',
+        'model-admission-denied:turn-original-cancel-generation-mismatch',
+        'model request admission denied: run-budget-conversation-cancelled',
+        'model-admission-denied:native-session-parent-cancel-generation-mismatch',
+      ];
+      for (const cancelErr of prefixedCancelErrors) {
+        expect(isLocalRuntimeFailureError(cancelErr)).toBe(false);
+        expect(classifyProviderFailureCategory(undefined, cancelErr)).toBeNull();
+      }
+
+      // Background task & classified task failures: emit task_failed for non-cancel local runtime
+      // failures, and suppress prefixed cancellation strings.
+      const capturedIncidents: Array<{ subsystem: string; category: string }> = [];
+      const unsubBg = registerRuntimeIncidentListener((inc) => {
+        capturedIncidents.push({ subsystem: inc.subsystem, category: inc.category });
+      });
+      try {
+        for (const cancelErr of prefixedCancelErrors) {
+          expect(
+            bridge.agentHooks.onBgTaskFailed?.({
+              projectPath,
+              parentSessionId: 'sess-1',
+              taskId: 'bg-task-cancel',
+              role: 'researcher',
+              error: cancelErr,
+              autoResumeCount: 1,
+            }),
+          ).toBe(false);
+          expect(
+            emitClassifiedTaskFailureIncident({
+              projectPath,
+              sessionId: 'sess-1',
+              subsystem: 'chapter-chain',
+              primaryAction: 'resume_chapter_chain',
+              title: '写章链执行失败',
+              summary: cancelErr,
+              errorMessage: cancelErr,
+            }),
+          ).toBe(false);
+        }
+        expect(
+          bridge.agentHooks.onBgTaskFailed?.({
+            projectPath,
+            parentSessionId: 'sess-1',
+            taskId: 'bg-task-1',
+            role: 'researcher',
+            error: unknownEffectMsg,
+            autoResumeCount: 1,
+          }),
+        ).toBe(true);
+        expect(
+          bridge.agentHooks.onBgTaskFailed?.({
+            projectPath,
+            parentSessionId: 'sess-1',
+            taskId: 'bg-task-2',
+            role: 'researcher',
+            error: 'model-admission-denied:tool-refresh-offered-definition-mismatch',
+            autoResumeCount: 1,
+          }),
+        ).toBe(true);
+        expect(
+          bridge.agentHooks.onBgTaskFailed?.({
+            projectPath,
+            parentSessionId: 'sess-1',
+            taskId: 'bg-task-3',
+            role: 'researcher',
+            error: 'admission-latch: critical-save-failed(hook): constraint',
+            autoResumeCount: 1,
+          }),
+        ).toBe(true);
+        expect(
+          emitClassifiedTaskFailureIncident({
+            projectPath,
+            sessionId: 'sess-1',
+            subsystem: 'chapter-chain',
+            primaryAction: 'resume_chapter_chain',
+            title: '写章链执行失败',
+            summary: 'model-admission-denied',
+            errorMessage: 'model-admission-denied',
+          }),
+        ).toBe(true);
+        expect(
+          emitClassifiedTaskFailureIncident({
+            projectPath,
+            sessionId: 'sess-1',
+            subsystem: 'decon',
+            primaryAction: 'resume_decon',
+            title: '拆书执行失败',
+            summary: 'admission-latch: critical-save-failed(hook): constraint',
+            errorMessage: 'admission-latch: critical-save-failed(hook): constraint',
+          }),
+        ).toBe(true);
+        expect(capturedIncidents).toEqual([
+          { subsystem: 'bg-agent', category: 'task_failed' },
+          { subsystem: 'bg-agent', category: 'task_failed' },
+          { subsystem: 'bg-agent', category: 'task_failed' },
+          { subsystem: 'chapter-chain', category: 'task_failed' },
+          { subsystem: 'decon', category: 'task_failed' },
+        ]);
+        expect(inbox.getProviderCircuitHealth().consecutiveFailures).toBe(0);
+      } finally {
+        unsubBg();
+      }
     } finally {
       bridge.dispose();
     }

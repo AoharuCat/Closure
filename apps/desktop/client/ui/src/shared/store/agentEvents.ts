@@ -71,6 +71,7 @@ import {
   type EscalateFindingsEntry,
 } from './chainTimeline';
 import { parseBridgeConsentError, useAgyBridgeStore } from './agyBridgeStore';
+import { isChatD, mergeChatDCard, omitSessionChatIncidentCards } from './sessionChatIncidentCards';
 import { randomUUID } from '../util/id';
 import { hasDesktopMethod } from '../api/callDesktop';
 
@@ -358,30 +359,6 @@ export function dismissRuntimeIncidentCard<S extends AgentDispatchState>(
   if (next.length !== state.runtimeIncidentCards.length) {
     writeState(store, { runtimeIncidentCards: next });
   }
-}
-
-const isChatD = (c: RuntimeIncidentCardPayload) =>
-  c.tier === 'D' && (c.subsystem === 'provider' || c.subsystem === 'dialogue');
-
-function mergeChatDCard(
-  prev: RuntimeIncidentCardPayload,
-  next: RuntimeIncidentCardPayload,
-): RuntimeIncidentCardPayload {
-  if (prev.incidentId === next.incidentId || !isChatD(prev) || !isChatD(next)) return next;
-  const keepNext = next.summary.trim().length >= prev.summary.trim().length;
-  const acts: RuntimeIncidentCardPayload['actions'] = Array.from(
-    new Set([...next.actions, ...prev.actions].filter((a) => a !== 'dismiss')),
-  );
-  if (next.actions.includes('dismiss') || prev.actions.includes('dismiss')) acts.push('dismiss');
-  return {
-    ...prev,
-    ...next,
-    sessionId: next.sessionId ?? prev.sessionId,
-    projectPath: next.projectPath ?? prev.projectPath,
-    summary: keepNext ? next.summary : prev.summary,
-    occurrences: Math.max(next.occurrences, prev.occurrences),
-    actions: acts,
-  };
 }
 
 function notifyBackgroundMainSession<S extends AgentDispatchState>(
@@ -1033,6 +1010,11 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       const hasOutcome = Boolean(cur.runOutcomeBySession && sid in cur.runOutcomeBySession);
       const hasUnread = Boolean(cur.unreadReplyBySession && sid in cur.unreadReplyBySession);
       const shouldClearError = isActiveView && cur.agentError !== null;
+      const runProj = event.projectPath ?? (isActiveView ? cur.currentProject?.path : undefined);
+      const runStartOpts = { includeUnscoped: isActiveView };
+      const shouldClearIncidents =
+        omitSessionChatIncidentCards(cur.runtimeIncidentCards, sid, runProj, runStartOpts) !==
+        cur.runtimeIncidentCards;
       if (hasUnread) {
         if (typeof cur.clearSessionUnread === 'function') cur.clearSessionUnread(sid);
         else {
@@ -1041,7 +1023,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
           }));
         }
       }
-      if (hasOutcome || shouldClearError) {
+      if (hasOutcome || shouldClearError || shouldClearIncidents) {
         writeState(store, (s) => {
           const patch: Partial<AgentDispatchState> = {};
           if (s.runOutcomeBySession && sid in s.runOutcomeBySession) {
@@ -1049,9 +1031,15 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
             delete nextOutcome[sid];
             patch.runOutcomeBySession = nextOutcome;
           }
-          if (isActiveView && s.agentError !== null) {
-            patch.agentError = null;
-          }
+          if (isActiveView && s.agentError !== null) patch.agentError = null;
+          const p = event.projectPath ?? (isActiveView ? s.currentProject?.path : undefined);
+          const nextInc = omitSessionChatIncidentCards(
+            s.runtimeIncidentCards,
+            sid,
+            p,
+            runStartOpts,
+          );
+          if (nextInc !== s.runtimeIncidentCards) patch.runtimeIncidentCards = nextInc;
           return patch;
         });
       }
@@ -1559,15 +1547,27 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
         }
         return;
       }
-      writeState(store, (s) => ({
-        activeSessionRunning: false,
-        ...(s.agentSessionStatus !== undefined
-          ? {
-              agentSessionStatus:
-                s.runOutcomeBySession?.[sid] === 'aborted' ? 'aborted' : 'completed',
-            }
-          : {}),
-      }));
+      const isOkDone =
+        !isAbortedDone && !isErrorDone && prevOutcome !== 'aborted' && prevOutcome !== 'error';
+      writeState(store, (s) => {
+        const nextInc = isOkDone
+          ? omitSessionChatIncidentCards(
+              s.runtimeIncidentCards,
+              sid,
+              event.projectPath ?? s.currentProject?.path,
+            )
+          : s.runtimeIncidentCards;
+        return {
+          activeSessionRunning: false,
+          ...(s.agentSessionStatus !== undefined
+            ? {
+                agentSessionStatus:
+                  s.runOutcomeBySession?.[sid] === 'aborted' ? 'aborted' : 'completed',
+              }
+            : {}),
+          ...(nextInc !== s.runtimeIncidentCards ? { runtimeIncidentCards: nextInc } : {}),
+        };
+      });
       // Reconcile persisted messages for active view on done.
       const projectPath = store.getState().currentProject?.path;
       void fetchAgentSession(sid, projectPath).then((session) => {

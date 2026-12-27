@@ -1075,7 +1075,7 @@ export const AgentMessages = memo(function AgentMessages({
       {activeModelRetry && !error && <ModelRetryNoticeStrip retry={activeModelRetry} t={t} />}
       <AgentAttentionRail
         resolvedLocale={resolvedLocale}
-        projectPath={enhancedSessionScope?.projectPath}
+        projectPath={enhancedSessionScope?.projectPath ?? retryScope.projectPath ?? undefined}
         sessionId={enhancedSessionScope?.sessionId ?? retryScope.sessionId}
         enhancedStatus={enhancedRuntime.status}
         enhancedGoals={enhancedRuntime.goals}

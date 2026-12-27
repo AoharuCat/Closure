@@ -22,7 +22,8 @@ import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDur
 
 const captured = vi.hoisted(() => ({ runtime: undefined as ClosurePiDurableRuntime | undefined }));
 vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
+  const actual =
+    await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: async (

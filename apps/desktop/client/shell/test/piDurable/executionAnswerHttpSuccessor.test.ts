@@ -511,7 +511,9 @@ it.each([
                 rows[0].entry.model[0].toolsAdded[0].description += ' forged';
               },
               (rows) => {
-                rows[0].entry.model[0].toolsRemoved.pop();
+                const removed = rows[0].entry.model[0].toolsRemoved;
+                if (Array.isArray(removed) && removed.length > 0) removed.pop();
+                else rows[0].entry.model[0].toolsRemoved = [{ name: 'foreign-tool' }];
               },
               (rows) => {
                 rows[0].entry.model[0].toolsAdded.push({
@@ -740,50 +742,7 @@ it.each([
   30000,
 );
 
-// CR-10-17-dependency-vector-modernization-1: no persisted delta is not proof
-// that the previously prepared declarations still equal the trusted host face.
-it('native no-delta loadout must equal the current ordered full host selection', () => {
-  const specs = [
-    {
-      id: 'TEST-first',
-      description: 'TEST first declaration',
-      parametersJson: {
-        type: 'object',
-        properties: { text: { type: 'string' } },
-        required: ['text'],
-      },
-    },
-    {
-      id: 'TEST-second',
-      description: 'TEST second declaration',
-      parametersJson: { type: 'object', properties: {} },
-    },
-  ];
-  const messages = [
-    {
-      role: 'system',
-      content: '',
-      timestamp: 1,
-      toolsAdded: specs.map((spec) => ({
-        name: spec.id,
-        description: spec.description,
-        parameters: spec.parametersJson,
-      })),
-    },
-    { role: 'assistant', content: [], timestamp: 2 },
-  ] as Message[];
-  const base = { rows: [], carrier: { conversationId: '1', task: '2' }, messages };
-  expect(() => assertNativeToolLoadoutDelta({ ...base, expectedTools: specs })).not.toThrow();
-  const changed = structuredClone(specs);
-  changed[0].description += ' changed';
-  const parameters = structuredClone(specs);
-  parameters[0].parametersJson.properties.text = { type: 'number' };
-  for (const expectedTools of [changed, parameters, [...specs].reverse(), specs.slice(0, 1)]) {
-    expect(() => assertNativeToolLoadoutDelta({ ...base, expectedTools })).toThrow(
-      'workbench-external-successor-tool-loadout',
-    );
-  }
-});
+// Pi 1.11.0 append-to-tail loadout bijection tests live in nativeToolOrderBijection.test.ts.
 
 // Wave U3 P0-1: write_chapter + file:project.yaml request normalized by workbench_request_execution
 // must pass assertWorkbenchExecutionSuccessor on the next native HTTP model step without mismatch.

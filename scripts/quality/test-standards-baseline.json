@@ -1159,7 +1159,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/executionAnswerHttpSuccessor.test.ts",
-      "maxLines": 1003
+      "maxLines": 962
     },
     {
       "rule": "max-test-file-lines",

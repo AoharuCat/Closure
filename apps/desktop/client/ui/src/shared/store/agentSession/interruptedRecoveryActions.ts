@@ -7,9 +7,9 @@ import {
   resumeAgentBgTask as apiResumeAgentBgTask,
 } from '../../api/agent';
 import type { AgentBgTaskView } from '../agentEvents';
+import { omitSessionChatIncidentCards } from '../sessionChatIncidentCards';
 import { useToastStore } from '../toastStore';
 import { translate } from '../../i18n/useI18n';
-import { renderAgentErrorMessage } from '../../utils/agentErrorDisplay';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../projectRunBusy';
 import {
   handleDiscussionBlockedChainsFallback,
@@ -136,29 +136,15 @@ export function createInterruptedRecoveryActions(
 
     clearAgentError() {
       set((s) => {
-        const t = (k: string) => translate(s.resolvedLocale ?? 'zh-CN', k);
-        const err = s.agentError ? renderAgentErrorMessage(s.agentError, t) : null;
         const sid = s.agentSessionId;
         const p = s.currentProject?.path;
         const cards = s.runtimeIncidentCards;
         const st = s.agentSessionStatus;
-        const next =
-          err && Array.isArray(cards)
-            ? cards.filter(
-                (c) =>
-                  (c.sessionId && sid && c.sessionId !== sid) ||
-                  (c.projectPath && p && !sameProjectPath(c.projectPath, p)) ||
-                  (c.subsystem !== 'dialogue' && c.subsystem !== 'provider') ||
-                  !c.summary ||
-                  renderAgentErrorMessage(c.summary, t) !== err,
-              )
-            : cards;
+        const next = omitSessionChatIncidentCards(cards, sid, p);
         return {
           agentError: null,
           ...(st === 'interrupted' || st === 'error' ? { agentSessionStatus: 'idle' } : {}),
-          ...(Array.isArray(cards) && Array.isArray(next) && next.length !== cards.length
-            ? { runtimeIncidentCards: next }
-            : {}),
+          ...(next !== cards ? { runtimeIncidentCards: next } : {}),
         };
       });
     },
@@ -264,12 +250,19 @@ export function createInterruptedRecoveryActions(
           if (!hasRemainingForProject || authorityBlockedChains.length > 0) {
             delete nextByProject[projectKey];
           }
+          const nextIncidents =
+            activeTurnRecovered && (action === 'resume' || action === 'dismiss')
+              ? omitSessionChatIncidentCards(s.runtimeIncidentCards, activeSid, projectPath)
+              : s.runtimeIncidentCards;
           return {
             interruptedWorkItems: nextItems,
             interruptedBannerDismissedByProject: nextByProject,
             interruptedBannerDismissed:
               authorityBlockedChains.length > 0 ? false : Boolean(nextByProject[projectKey]),
             interruptedRecoveryError: failedNotice,
+            ...(nextIncidents !== s.runtimeIncidentCards
+              ? { runtimeIncidentCards: nextIncidents }
+              : {}),
             ...(activeTurnRecovered && action === 'resume'
               ? { agentError: null, agentSessionStatus: 'running', activeSessionRunning: true }
               : {}),

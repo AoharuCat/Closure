@@ -9,6 +9,7 @@ import {
 import { hasDesktopMethod } from '../../api/callDesktop';
 import { useToastStore } from '../toastStore';
 import { translate } from '../../i18n/useI18n';
+import { omitSessionChatIncidentCards } from '../sessionChatIncidentCards';
 import { sameProjectPath } from '../projectRunBusy';
 import {
   nativeForkTarget,
@@ -50,11 +51,23 @@ export function createSessionEditActions(
         get().agentSessionId === targetSessionId &&
         coord.sessionSwitchToken === switchToken
       ) {
-        const latestMessages = get().agentMessages;
-        const latestIndex = latestMessages.findIndex((m) => m.id === messageId);
-        if (latestIndex !== -1) {
-          set({ agentMessages: latestMessages.slice(0, latestIndex), agentError: null });
-        }
+        set((s) => {
+          const latestMessages = s.agentMessages;
+          const latestIndex = latestMessages.findIndex((m) => m.id === messageId);
+          if (latestIndex === -1) return s;
+          const nextIncidents = omitSessionChatIncidentCards(
+            s.runtimeIncidentCards,
+            targetSessionId,
+            projectPath,
+          );
+          return {
+            agentMessages: latestMessages.slice(0, latestIndex),
+            agentError: null,
+            ...(nextIncidents !== s.runtimeIncidentCards
+              ? { runtimeIncidentCards: nextIncidents }
+              : {}),
+          };
+        });
       }
       return result;
     },

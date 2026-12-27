@@ -28,6 +28,7 @@ export interface RuntimeIncidentCardProps {
   onResumeChapterChain?: (card: CardPayload) => void;
   maxVisible?: number;
   excludeIncidentIds?: ReadonlySet<string>;
+  retryDisabled?: boolean;
 }
 type AsyncAction =
   'resume_deep_inquiry' | 'resume_chapter_chain' | 'resume_decon' | 'resume_bg_task';
@@ -85,13 +86,14 @@ async function runResume(c: CardPayload, act: AsyncAction, p?: string, sid?: str
 }
 
 export function RuntimeIncidentCard(props: RuntimeIncidentCardProps) {
-  const { cards, sid, projectPath, epoch, locale } = useAppStore(
+  const { cards, sid, projectPath, epoch, locale, activeSessionRunning } = useAppStore(
     useShallow((s) => ({
       cards: s.runtimeIncidentCards ?? EMPTY_CARDS,
       sid: s.agentSessionId,
       projectPath: s.currentProject?.path,
       epoch: s.projectOpenEpoch,
       locale: s.resolvedLocale,
+      activeSessionRunning: Boolean(s.activeSessionRunning),
     })),
   );
   const { t } = useI18n(locale);
@@ -159,9 +161,10 @@ export function RuntimeIncidentCard(props: RuntimeIncidentCardProps) {
         : store.setActivePage('decon');
     if (actionId === 'resume_bg_task')
       return c.taskId ? void runAsync(c, 'resume_bg_task', p, targetSid) : undefined;
+    const isChatCard = c.subsystem === 'dialogue' || c.subsystem === 'provider';
+    if (props.retryDisabled === true || (isChatCard && store.activeSessionRunning)) return;
     store.dismissRuntimeIncidentCard(c.incidentId);
-    if ((c.subsystem === 'dialogue' || c.subsystem === 'provider') && props.onRetryManual)
-      return props.onRetryManual(c);
+    if (isChatCard && props.onRetryManual) return props.onRetryManual(c);
     (document.querySelector('.agent-input-textarea') as HTMLTextAreaElement | null)?.focus();
     showInfo(t('agent.runtimeIncident.feedback.retryManualHint'), 3500);
   };
@@ -264,7 +267,11 @@ export function RuntimeIncidentCard(props: RuntimeIncidentCardProps) {
                     disabled={
                       busy ||
                       (actionId === 'resume_deep_inquiry' && (!c.runId || !p)) ||
-                      (actionId === 'resume_bg_task' && !c.taskId)
+                      (actionId === 'resume_bg_task' && !c.taskId) ||
+                      (actionId === 'retry_manual' &&
+                        (props.retryDisabled === true ||
+                          ((c.subsystem === 'dialogue' || c.subsystem === 'provider') &&
+                            activeSessionRunning)))
                     }
                     data-testid={`runtime-incident-action-${actionId}`}
                     icon={icon}
