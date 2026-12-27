@@ -313,7 +313,7 @@ export async function applyNativeFormalSource(
         reason,
         ...(started
           ? { possiblePartialEffect: true, nativeChapterSourceMutationUncertain: true }
-          : { applied: false }),
+          : { applied: false, nativeLeafDisposition: { status: 'failed-no-effect' } }),
         type: started ? 'workbench-effect-partial' : 'workbench-effect-refused',
       },
     };

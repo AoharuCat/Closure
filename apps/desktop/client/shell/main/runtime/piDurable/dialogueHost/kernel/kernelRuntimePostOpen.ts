@@ -5,11 +5,47 @@ import {
   registerCodeModeManifests,
 } from '@closure/pi-runtime-host/runtime/codeMode';
 import { ClosureAuthorApplicationLane } from '../../../researchAuthor';
-import { assertChatgptPlanMutationCurrent, currentChatgptPlanTurn } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
+import {
+  assertChatgptPlanMutationCurrent,
+  currentChatgptPlanTurn,
+} from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
 import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { currentCommitSeq } from '@closure/pi-runtime-host/runtime/piDurable/hostFacts';
+import { runWithBackgroundCompactionValidationScope } from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
 import { CARD_RUNS_EXTENSION_NAME, type TurnOutcome } from '../types/internalHostState';
 import type { EnsureHostBudgetHookDeps } from './attemptRunBudgetHook';
+
+export function createPreparationSourceValidator(input: {
+  readonly authority: ClosurePiDurableRuntime['authority'];
+  readonly actor: string;
+  readonly projectPath: string;
+  readonly sourceValidators: ReadonlyMap<string, () => void | Promise<void>>;
+}) {
+  const { authority, actor, projectPath, sourceValidators } = input;
+  return async (conversationId: string, context?: { readonly phase?: string }): Promise<void> => {
+    const current = authority.adjudicateMirror('conversation', conversationId, {
+      actor,
+      expectedProjectPath: projectPath,
+    });
+    const isBackgroundAutoCompaction =
+      context?.phase === 'compaction-summary' &&
+      current.ok &&
+      current.binding.revisions['closure.maintenance-kind'] !== 'manual-compaction';
+    const validate = sourceValidators.get(conversationId);
+    if (validate !== undefined) {
+      if (isBackgroundAutoCompaction) {
+        await runWithBackgroundCompactionValidationScope(conversationId, () => validate());
+      } else {
+        await validate();
+      }
+    } else if (
+      current.ok &&
+      current.binding.revisions['closure.operation-source-validation'] === 'required'
+    ) {
+      throw new Error('native-operation-source-validator-unavailable');
+    }
+  };
+}
 
 export async function wireOpenedKernelRuntime(
   runtime: ClosurePiDurableRuntime,
@@ -102,21 +138,14 @@ export async function wireOpenedKernelRuntime(
     }
   });
 
-  runtime.services.setPreparationSourceValidator(async (conversationId) => {
-    const validate = sourceValidators.get(conversationId);
-    if (validate !== undefined) await validate();
-    else {
-      const current = runtime.authority.adjudicateMirror('conversation', conversationId, {
-        actor,
-        expectedProjectPath: projectPath,
-      });
-      if (
-        current.ok &&
-        current.binding.revisions['closure.operation-source-validation'] === 'required'
-      )
-        throw new Error('native-operation-source-validator-unavailable');
-    }
-  });
+  runtime.services.setPreparationSourceValidator(
+    createPreparationSourceValidator({
+      authority: runtime.authority,
+      actor,
+      projectPath,
+      sourceValidators,
+    }),
+  );
 
   runtime.registry.install(
     defineExtension({ name: CARD_RUNS_EXTENSION_NAME, tasks: [cardRunTask] }),

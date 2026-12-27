@@ -108,7 +108,16 @@ export function wrapBrowserWindowAsHostHandle(win: electron.BrowserWindow): T.Ho
     restore: () => live(() => win.restore()),
     close: () => live(() => win.close()),
     sendToRenderer: (ch, ...args) => {
-      if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(ch, ...args);
+      const wc = win.webContents;
+      if (
+        !win.isDestroyed() &&
+        wc &&
+        !wc.isDestroyed() &&
+        wc.mainFrame &&
+        !wc.mainFrame.isDestroyed?.()
+      ) {
+        wc.send(ch, ...args);
+      }
     },
     setBackgroundColor: (c) => live(() => win.setBackgroundColor?.(c)),
     setBackgroundMaterial: (m) => live(() => win.setBackgroundMaterial?.(m)),

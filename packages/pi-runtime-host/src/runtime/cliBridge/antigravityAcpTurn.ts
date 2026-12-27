@@ -52,6 +52,7 @@ import { claudeStructuredOutput } from './claudeCode/structuredOutput';
 import type { AcpMcpValidationFailureEvent } from './antigravityAcpMcpHttp';
 import { getLogger } from '@closure/shell-core/logger';
 import { emitCliRunPhase } from './acpPriorityContext';
+import { normalizeAcpToolCallTitle } from './antigravityAcpToolTitle';
 import type { NativeReleasePhase } from './nativeReleaseGuard';
 import {
   addAcpUsage,
@@ -102,6 +103,7 @@ export {
   QUALIFIED_INPUT_TRANSFER_BYTES,
 } from './antigravityAcpPromptBuilder';
 export { DEFAULT_ACP_PRE_PROMPT_RPC_TIMEOUT_MS } from './antigravityAcpHangGuards';
+export { normalizeAcpToolCallTitle };
 
 export type AntigravityAcpNativeDispatch = NonNullable<BridgeSessionRecord['nativeDispatch']>;
 const CANCEL_WRITE_TIMEOUT_MS = 1000;
@@ -397,9 +399,7 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
       } else {
         madeProgress = true;
         if (update.sessionUpdate === 'tool_call') {
-          const rawTitle = (update as { title?: unknown }).title;
-          const toolName =
-            typeof rawTitle === 'string' && rawTitle.trim() ? rawTitle.trim() : undefined;
+          const toolName = normalizeAcpToolCallTitle((update as { title?: unknown }).title);
           emitPhase('tool_running', 'tool_call', toolName);
         }
       }

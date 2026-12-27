@@ -17,7 +17,10 @@ import {
   resolveActiveDerivedSummaryOccurrenceKey,
 } from '../../nativeOperationTool';
 import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
-import { readRunBudgetFromBindingJson, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import {
+  readRunBudgetFromBindingJson,
+  sameRunBudgetBindingBlock,
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   type NativeTurnControls,
@@ -70,7 +73,7 @@ export function createAttemptRunBudgetHook(deps: EnsureHostBudgetHookDeps) {
     tx: Parameters<
       NonNullable<Parameters<typeof openClosurePiDurableRuntime>[0]['attemptRunBudget']>
     >[0],
-    carrier: { conversationId: string | number; task: string },
+    carrier: { conversationId: string | number; task: string; phase?: string },
     budgetOptions?: { readonly allowLiveDispatchingNativeOperationTools?: boolean },
   ): PiAttemptRunBudgetResolution => {
     const hostState = mutable.state;
@@ -106,11 +109,16 @@ export function createAttemptRunBudgetHook(deps: EnsureHostBudgetHookDeps) {
               toolOccurrence: summaryOrigin.toolOccurrence,
             })
           : undefined;
+      const isBackgroundAutoCompaction =
+        carrier.phase === 'compaction-summary' &&
+        revisions['closure.maintenance-kind'] !== 'manual-compaction';
       assertNativeOperationToolsSettledInTx(
         tx,
         operationRefs,
         ownSummary,
-        budgetOptions?.allowLiveDispatchingNativeOperationTools ? conversationId : undefined,
+        budgetOptions?.allowLiveDispatchingNativeOperationTools || isBackgroundAutoCompaction
+          ? conversationId
+          : undefined,
       );
       if (revisions[OPERATION_ORIGIN_REVISION] !== undefined) {
         const origin = JSON.parse(revisions[OPERATION_ORIGIN_REVISION]) as ConfiguredOrigin;

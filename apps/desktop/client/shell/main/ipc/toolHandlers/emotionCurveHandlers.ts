@@ -4,6 +4,7 @@
  * preserving `EffectiveRatingTrack` Fail-Closed R18 filtering and `readContext` (H/POV) clipping.
  */
 import type { ToolHandler } from './types';
+import { autoApplyCatchDisposition, guardRefusal, preWriteRefusal } from './preWriteNoEffect';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
 import { currentNativeToolOccurrence } from '../../runtime/piDurable/nativeOperationTool';
@@ -336,17 +337,18 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
     actions = actionList.map((a) => emotionCurveActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'emotion_curve_update',
-      output:
-        `情绪目标弧更新被拒：操作格式无效（${reason}）。` +
-        '可用操作为 add_point/update_point（携带完整目标点：refId 必填）/ remove_point（携带 refId）。',
-    };
+    return preWriteRefusal(
+      'emotion_curve_update',
+      `情绪目标弧更新被拒：操作格式无效（${reason}）。可用操作为 add_point/update_point（携带完整目标点：refId 必填）/ remove_point（携带 refId）。`,
+      autoApply,
+      'invalid-action-schema',
+    );
   }
   let emotionDocForTrack: Record<string, unknown> | null = null;
   try {
-    const { loadProject } = await import('../../sync');
-    emotionDocForTrack = (loadProject(projectDir) as Record<string, unknown> | null) ?? null;
+    emotionDocForTrack =
+      ((await import('../../sync')).loadProject(projectDir) as Record<string, unknown> | null) ??
+      null;
   } catch {
     emotionDocForTrack = null;
   }
@@ -376,14 +378,13 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
     targetIds: emotionTargetIds,
     fieldLabel: 'emotion_curve_update',
   });
-  if (!emotionTrackGuard.allowed) {
-    return {
-      title: 'emotion_curve_update',
-      output: emotionTrackGuard.message!,
-      isError: true,
-      metadata: { ok: false, applied: false, reason: emotionTrackGuard.reason },
-    };
-  }
+  if (!emotionTrackGuard.allowed)
+    return guardRefusal(
+      'emotion_curve_update',
+      emotionTrackGuard.message!,
+      autoApply,
+      emotionTrackGuard.reason,
+    );
   if (autoApply) {
     let writerStarted = false;
     let hasNative = false;
@@ -394,7 +395,7 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
           actions,
           emotionTrackGuard.allowAdult,
         );
-        if (!result.ok) return { title: 'emotion_curve_update', output: result.message };
+        if (!result.ok) return preWriteRefusal('emotion_curve_update', result.message, true);
         const sync = await import('../../sync');
         const native = await assertNativeChapterSourceCurrent(projectDir);
         hasNative = Boolean(native);
@@ -433,11 +434,10 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       console.warn(`[emotion_curve] autoApply landing failed for ${projectDir}: ${reason}`);
-      const disposition = writerStarted
-        ? { nativeChapterSourceMutationUncertain: true }
-        : hasNative || Boolean(currentNativeToolOccurrence())
-          ? { nativeLeafDisposition: { status: 'failed-no-effect' } }
-          : {};
+      const disposition = autoApplyCatchDisposition(
+        writerStarted,
+        hasNative || Boolean(currentNativeToolOccurrence()),
+      );
       return {
         title: 'emotion_curve_update',
         output: `情绪目标弧自动生效失败：${reason}。${writerStarted ? '落盘结果无法确认，需先核对本次操作。' : 'Director 的操作已产出但未落盘（链继续）。'}`,

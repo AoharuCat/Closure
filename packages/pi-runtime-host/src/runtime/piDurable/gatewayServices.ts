@@ -22,6 +22,7 @@ import type {
   PiNativeOperationRef,
   PiBudgetCostEnvelope,
   PiBudgetUnits,
+  PiNativePreparationWitness,
   SdkNwmViewBinding,
 } from '@closure/shared-contracts';
 import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from './sqliteAdapter';
@@ -31,10 +32,10 @@ import {
   PREPARATION_ORIGIN_MEMO,
   readNativeGenericPreparationFacts,
   readNativePreparationFacts,
+  type NativeHttpPreparedInput,
 } from './nativePreparationWitness';
-import type { NativeHttpPreparedInput } from './nativePreparationWitness';
-import type { PiNativePreparationWitness } from '@closure/shared-contracts';
 import { realKeyIdOf } from './providerIdentity';
+import type { PreparationSourceValidator } from './derivedSummaryRegistry';
 import {
   assertPlanTurnCurrent,
   currentChatgptPlanTurn,
@@ -333,10 +334,8 @@ interface LatchRow {
  * 为 attemptId/occurrenceKey）；迟到 usage 只更新原 attempt 行，不推进业务状态。
  */
 export class PiGatewayServices {
-  private preparationSourceValidator:
-    | ((conversationId: string) => void | Promise<void>)
-    | undefined;
-  setPreparationSourceValidator(validate: (conversationId: string) => void | Promise<void>): void {
+  private preparationSourceValidator: PreparationSourceValidator | undefined;
+  setPreparationSourceValidator(validate: PreparationSourceValidator): void {
     this.preparationSourceValidator = validate;
   }
   private readonly latchMirror = { latched: false, reason: undefined as string | undefined };
@@ -526,7 +525,7 @@ export class PiGatewayServices {
     witness: PiNativePreparationWitness,
     httpHardLimits?: PiInvocationCarrier['modelHardLimits'],
   ): Promise<void> {
-    await this.preparationSourceValidator?.(witness.conversationId);
+    await this.preparationSourceValidator?.(witness.conversationId, { phase: witness.phase });
     await this.adapter.transactionSyncQueued((tx) => {
       if (this.isLatched()) throw new ModelAdmissionDeniedError('admission-latch');
       const carrier: PiInvocationCarrier = {
@@ -3489,7 +3488,7 @@ export class PiGatewayServices {
 
   async assertNativeSourceCurrent(carrier: PiInvocationCarrier): Promise<void> {
     if (['generation', 'generation-poll', 'compaction-summary'].includes(carrier.phase)) {
-      await this.preparationSourceValidator?.(carrier.conversationId);
+      await this.preparationSourceValidator?.(carrier.conversationId, { phase: carrier.phase });
     }
   }
   // Existing compaction callers retain the same port; all native model phases share the real source check.

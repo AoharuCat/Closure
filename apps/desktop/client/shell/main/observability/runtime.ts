@@ -125,13 +125,17 @@ export function startObservability(
   }
   const broadcast = (snapshot: ObservabilitySnapshot) => {
     const window = getMainWindow();
+    const wc = window?.webContents;
     if (
       window &&
       !window.isDestroyed() &&
-      !window.webContents.isDestroyed() &&
-      documentUrl(window.webContents.getURL()) === trusted
+      wc &&
+      !wc.isDestroyed() &&
+      wc.mainFrame &&
+      !wc.mainFrame.isDestroyed?.() &&
+      documentUrl(wc.getURL()) === trusted
     ) {
-      window.webContents.send('observability:changed', snapshot);
+      wc.send('observability:changed', snapshot);
     }
   };
   const offChanged = service.subscribe(broadcast);
@@ -269,7 +273,12 @@ export function startObservability(
     });
   process.on('uncaughtException', onUncaught);
   process.on('unhandledRejection', onRejected);
-  const rendererGone = (_event: Electron.Event, contents: Electron.WebContents) => {
+  const rendererGone = (
+    _event: Electron.Event,
+    contents: Electron.WebContents,
+    details?: Electron.RenderProcessGoneDetails,
+  ) => {
+    if (details?.reason === 'clean-exit') return;
     if (getMainWindow()?.webContents === contents)
       service.capture({
         code: 'renderer_crash',

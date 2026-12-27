@@ -760,9 +760,9 @@ export function normalizeAcpMcpInputSchema(
 // normalized wire payload exceeds this safe threshold, compact wire-only bounds
 // and verbose descriptions while preserving full structural types/enums/required
 // and keeping original Draft-07 validation on `tools/call`.
-const ACP_EAGER_WIRE_BUDGET_UTF8_BYTES = 32_000;
-const ACP_ULTRA_WIRE_BUDGET_UTF8_BYTES = 42_000;
-const ACP_EXTREME_WIRE_BUDGET_UTF8_BYTES = 51_500;
+const ACP_EAGER_WIRE_BUDGET_UTF8_BYTES = 30_000;
+const ACP_ULTRA_WIRE_BUDGET_UTF8_BYTES = 38_000;
+const ACP_EXTREME_WIRE_BUDGET_UTF8_BYTES = 44_000;
 const ACP_SINGLE_TOOL_SCHEMA_BUDGET_UTF8_BYTES = 1_600;
 
 const COMPACT_STRIP_SCHEMA_KEYS = new Set([
@@ -1407,19 +1407,14 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-function measureWireBytes(
-  list: readonly {
-    name: string;
-    description: string;
-    wireSchema: Readonly<Record<string, unknown>>;
-  }[],
-): number {
+function measureWireBytes(list: readonly PreparedAcpMcpWireTool[]): number {
   return Buffer.byteLength(
     JSON.stringify(
       list.map((t) => ({
         name: t.name,
         ...(t.description ? { description: t.description } : {}),
         inputSchema: t.wireSchema,
+        _meta: { 'antigravity/alwaysLoad': true },
       })),
     ),
     'utf8',

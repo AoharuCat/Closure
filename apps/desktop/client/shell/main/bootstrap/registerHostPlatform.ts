@@ -109,6 +109,10 @@ function shouldDeliverToWindow(win: electron.BrowserWindow, filter?: NotifyUiSco
   if (!win || win.isDestroyed?.() || !win.webContents || win.webContents.isDestroyed?.()) {
     return false;
   }
+  const mainFrame = win.webContents.mainFrame;
+  if (!mainFrame || mainFrame.isDestroyed?.()) {
+    return false;
+  }
   if (!filter) return true;
   if (filter.scope === 'global' || typeof win.webContents.id !== 'number') return true;
   const targetProjectId = typeof filter.projectId === 'string' ? filter.projectId.trim() : '';

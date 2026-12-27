@@ -3,6 +3,7 @@
  * Formal landing uses the native occurrence, immutable source basis, actual author grant and lock.
  */
 import type { ToolHandler } from './types';
+import { preWriteRefusal } from './preWriteNoEffect';
 import {
   applyGrowthCurveActions,
   applyPacingCurveActions,
@@ -168,23 +169,25 @@ export const growthCurveUpdateHandler: ToolHandler = async (ctx) => {
   const actionList = Array.isArray(p.actions) ? p.actions : [];
   const autoApply = p.autoApply === true;
   if (actionList.length === 0) {
-    return {
-      title: 'growth_curve_update',
-      output:
-        '角色成长弧更新已跳过：操作列表为空。请至少提供一条操作——add_curve（curve：character_id + start_state 必填，wound_or_lack/desire/need/turning_points/end_state 可选）/ update_curve（character_id + patch）/ remove_curve（character_id）。',
-    };
+    return preWriteRefusal(
+      'growth_curve_update',
+      '角色成长弧更新已跳过：操作列表为空。请至少提供一条操作——add_curve（curve：character_id + start_state 必填，wound_or_lack/desire/need/turning_points/end_state 可选）/ update_curve（character_id + patch）/ remove_curve（character_id）。',
+      autoApply,
+      'empty-actions',
+    );
   }
   let actions: GrowthCurveAction[];
   try {
     actions = actionList.map((a) => growthCurveActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'growth_curve_update',
-      output:
-        `角色成长弧更新被拒：操作格式无效（${reason}）。` +
+    return preWriteRefusal(
+      'growth_curve_update',
+      `角色成长弧更新被拒：操作格式无效（${reason}）。` +
         '可用操作为 add_curve（curve：character_id + start_state 必填）/ update_curve（character_id + patch）/ remove_curve（character_id）。',
-    };
+      autoApply,
+      'invalid-action-schema',
+    );
   }
   let growthDocForTrack: Record<string, unknown> | null = null;
   try {
@@ -315,23 +318,25 @@ export const pacingCurveUpdateHandler: ToolHandler = async (ctx) => {
   const actionList = Array.isArray(p.actions) ? p.actions : [];
   const autoApply = p.autoApply === true;
   if (actionList.length === 0) {
-    return {
-      title: 'pacing_curve_update',
-      output:
-        '节奏曲线更新已跳过：操作列表为空。请至少提供一条操作——add_point / update_point（point：refId + intensity 必填）/ remove_point（refId）。',
-    };
+    return preWriteRefusal(
+      'pacing_curve_update',
+      '节奏曲线更新已跳过：操作列表为空。请至少提供一条操作——add_point / update_point（point：refId + intensity 必填）/ remove_point（refId）。',
+      autoApply,
+      'empty-actions',
+    );
   }
   let actions: PacingCurveAction[];
   try {
     actions = actionList.map((a) => pacingCurveActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'pacing_curve_update',
-      output:
-        `节奏曲线更新被拒：操作格式无效（${reason}）。` +
+    return preWriteRefusal(
+      'pacing_curve_update',
+      `节奏曲线更新被拒：操作格式无效（${reason}）。` +
         '可用操作为 add_point/update_point（携带完整节奏点：refId + intensity 必填）/ remove_point（携带 refId）。',
-    };
+      autoApply,
+      'invalid-action-schema',
+    );
   }
   let pacingDocForTrack: Record<string, unknown> | null = null;
   try {

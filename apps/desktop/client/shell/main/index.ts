@@ -1178,19 +1178,20 @@ function registerAllIpc() {
     await reclaimStaleLeaseOnce();
     if (physicalQuitStarted || startupSignal.aborted) return;
     await Promise.allSettled([
-      import('@closure/pi-runtime-host/model/localLlama/runtimeLease').then(({ sweepLocalLlamaDebris }) =>
-        sweepLocalLlamaDebris({
-          baseDir: localLlamaBaseDir,
-          createdBeforeMs: startupEpochMs,
-          isDownloadActive: () => h2oResourceService?.isDownloadActive?.() ?? false,
-        }).then((summary) => {
-          if (summary.removed.length > 0) {
-            getLogger().info(
-              { removedCount: summary.removed.length },
-              'local llama startup debris sweep removed stale staging/partial artifacts',
-            );
-          }
-        }),
+      import('@closure/pi-runtime-host/model/localLlama/runtimeLease').then(
+        ({ sweepLocalLlamaDebris }) =>
+          sweepLocalLlamaDebris({
+            baseDir: localLlamaBaseDir,
+            createdBeforeMs: startupEpochMs,
+            isDownloadActive: () => h2oResourceService?.isDownloadActive?.() ?? false,
+          }).then((summary) => {
+            if (summary.removed.length > 0) {
+              getLogger().info(
+                { removedCount: summary.removed.length },
+                'local llama startup debris sweep removed stale staging/partial artifacts',
+              );
+            }
+          }),
       ),
       embeddingSettings?.sweepStaleArtifactDebris?.({ createdBeforeMs: startupEpochMs }),
       rerankerResources?.sweepStaleArtifactDebris?.({ createdBeforeMs: startupEpochMs }),
@@ -1430,24 +1431,19 @@ function createWindow() {
 
   // Guard window close — tray close policy runs first, then renderer unsaved-file guard
   attachWindowCloseGuard(trayManager.wrapWindowForCloseGuard(win), ipcMain, {
-    onTimeout: () =>
-      getLogger().warn('window close confirmation timed out after 4s; forcing close'),
-    getBeforeClosePayload: () => ({
-      hasActiveDecon: hasActiveDeconWork(),
-      activeWorkQuitConfirmed: trayManager.isActiveWorkQuitConfirmed(),
-    }),
-    onCloseCancelled: () => {
-      macosLifecycle.cancelQuitIntent();
-      trayManager.cancelExplicitQuit();
-    },
-    onClosed: () => {
-      detachContextMenu();
-      detachFullScreenSync();
-      if (mainWindow === win) mainWindow = null;
-      macosLifecycle.handleWindowClosed({
-        isShutdownStarted: () => shutdownCoordinator.isQuitStarted(),
-        requestQuit: () => app.quit(),
-      });
+    logger: getLogger(),
+    mainShell: {
+      trayManager,
+      macosLifecycle,
+      hasActiveDecon: hasActiveDeconWork,
+      isShuttingDown: () => shutdownCoordinator.isQuitStarted(),
+      reloadRenderer: () => hardened.loadRenderer(),
+      requestAppQuit: () => app.quit(),
+      onClosed: () => {
+        detachContextMenu();
+        detachFullScreenSync();
+        if (mainWindow === win) mainWindow = null;
+      },
     },
   });
   // R8 全局界面缩放：启动即读偏好并按 INTERFACE_SCALE_DEFAULT 兜底。

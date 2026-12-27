@@ -10,27 +10,24 @@ import { createHash } from 'node:crypto';
 import { closeSync, openSync, readSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import {
-  NativeChapterSourceReceiptError,
-  readNativeChapterProjectDocument,
-  readNativeChapterProjectDocumentWithSha,
-  readNativeChapterProjectDocumentWithShaReadonly,
-  type NativeChapterProjectDocumentRead,
-} from '@closure/storage-engine/fs/nativeProjectDocument';
 export {
   NativeChapterSourceReceiptError,
   readNativeChapterProjectDocument,
   readNativeChapterProjectDocumentWithSha,
   readNativeChapterProjectDocumentWithShaReadonly,
   type NativeChapterProjectDocumentRead,
-};
+} from '@closure/storage-engine/fs/nativeProjectDocument';
+import {
+  NativeChapterSourceReceiptError,
+  readNativeChapterProjectDocumentWithSha,
+  type NativeChapterProjectDocumentRead,
+} from '@closure/storage-engine/fs/nativeProjectDocument';
 import {
   creativeSourceSchema,
   observeNativeChapterCreativeSource,
   observeCreativeFieldBaseline,
   OVERVIEW_META_KEYS,
 } from '@closure/shell-core/core/creativeFieldBaseline';
-export { observeNativeChapterCreativeSource };
 import {
   sha256,
   nativeChapterSourceMutationSchema,
@@ -40,12 +37,14 @@ import {
   type NativeChapterSourceTarget,
 } from './nativeChapterSourceSchemas';
 export {
+  observeNativeChapterCreativeSource,
+  nativeConsumedFileStateSchema,
   nativeChapterSourceMutationSchema,
   nativeChapterSourceTargetIdentity,
   type NativeChapterCreativeSource,
   type NativeChapterSourceMutation,
   type NativeChapterSourceTarget,
-} from './nativeChapterSourceSchemas';
+};
 import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { readWorldSourceProjection, type WorldSourceProjection } from '../db/worldStateRepository';
 import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
@@ -58,6 +57,7 @@ import { captureNativeSettingSources } from '@closure/storage-engine/db/settingM
 import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { isActiveBackgroundCompactionOccurrenceRow } from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 /** Main-only transport from the actual native callback; renderer metadata cannot supply it. */
 export async function assertNativeChapterSourceCurrent(projectPath: string) {
@@ -71,7 +71,6 @@ export async function assertNativeChapterSourceCurrent(projectPath: string) {
   return current;
 }
 const hashSourceFact = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));
-export { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 export interface NativeProjectDocumentTransition {
   readonly before: NativeChapterProjectDocumentRead;
   readonly after: NativeChapterProjectDocumentRead;
@@ -434,17 +433,32 @@ export function readNativeChapterSourceReceiptsInTx(
   if (rows.length > 4096)
     throw new NativeChapterSourceReceiptError('native-chapter-source-receipt-window-exhausted');
   const receipts: NativeChapterSourceReceipt[] = [];
+  const authSchema = z
+    .object({ actor: z.literal(scope.actor), projectPath: z.literal(scope.projectPath) })
+    .passthrough();
+  const bindingMatches = (
+    receipt: NativeChapterSourceReceipt,
+    row: NativeChapterSourceOccurrenceRow,
+  ) =>
+    receipt.occurrenceKey === row.occurrence_key &&
+    receipt.toolId === row.tool_id &&
+    receipt.paramsHash === row.params_hash &&
+    receipt.manifestRevision === row.manifest_revision &&
+    receipt.operation.projectPath === scope.operation.projectPath &&
+    receipt.operation.sessionId === scope.operation.sessionId &&
+    receipt.operation.originalRequestId === scope.operation.originalRequestId;
   for (const row of rows) {
     if (!scope.qualifyOccurrence(row)) continue;
-    const authority = z
-      .object({ actor: z.literal(scope.actor), projectPath: z.literal(scope.projectPath) })
-      .passthrough()
-      .safeParse(parseJson(row.authority_json));
+    const authority = authSchema.safeParse(parseJson(row.authority_json));
     if (!authority.success)
       throw new NativeChapterSourceReceiptError(
         'native-chapter-source-occurrence-authority-damaged',
       );
-    if (row.status === 'failed-no-effect') continue;
+    if (
+      row.status === 'failed-no-effect' ||
+      isActiveBackgroundCompactionOccurrenceRow(row, authority.data, hashSourceFact)
+    )
+      continue;
     if (row.status !== 'confirmed')
       throw new NativeChapterSourceReceiptError('native-chapter-source-occurrence-unsettled');
     if (row.tool_id === 'chapter_read' || row.tool_id === 'read_chapters') {
@@ -454,15 +468,7 @@ export function readNativeChapterSourceReceiptsInTx(
           'native-chapter-source-read-receipt-missing-or-damaged',
         );
       const receipt = parsedRead.data;
-      if (
-        receipt.occurrenceKey !== row.occurrence_key ||
-        receipt.toolId !== row.tool_id ||
-        receipt.paramsHash !== row.params_hash ||
-        receipt.manifestRevision !== row.manifest_revision ||
-        receipt.operation.projectPath !== scope.operation.projectPath ||
-        receipt.operation.sessionId !== scope.operation.sessionId ||
-        receipt.operation.originalRequestId !== scope.operation.originalRequestId
-      )
+      if (!bindingMatches(receipt, row))
         throw new NativeChapterSourceReceiptError('native-chapter-source-read-binding-mismatch');
       const result = parseJson(row.result_json) as {
         output?: unknown;
@@ -489,15 +495,7 @@ export function readNativeChapterSourceReceiptsInTx(
     if (!parsed.success)
       throw new NativeChapterSourceReceiptError('native-chapter-source-receipt-missing-or-damaged');
     const receipt = parsed.data;
-    if (
-      receipt.occurrenceKey !== row.occurrence_key ||
-      receipt.toolId !== row.tool_id ||
-      receipt.paramsHash !== row.params_hash ||
-      receipt.manifestRevision !== row.manifest_revision ||
-      receipt.operation.projectPath !== scope.operation.projectPath ||
-      receipt.operation.sessionId !== scope.operation.sessionId ||
-      receipt.operation.originalRequestId !== scope.operation.originalRequestId
-    ) {
+    if (!bindingMatches(receipt, row)) {
       throw new NativeChapterSourceReceiptError('native-chapter-source-receipt-binding-mismatch');
     }
     const result = parseJson(row.result_json) as {

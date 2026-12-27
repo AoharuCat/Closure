@@ -14,7 +14,11 @@ import {
   readAtlasLink,
 } from '../../atlasHostProxy';
 import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
-import { isChapterReadToolId, parseNativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import {
+  isChapterReadToolId,
+  parseNativeConfiguredRole,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { isActiveBackgroundCompactionOccurrenceRow } from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
 import {
   captureNativeToolManifest as captureToolManifest,
   currentNativeToolSourceGuard,
@@ -287,6 +291,9 @@ export function createOperationSourceReceiptsSelector(deps: {
         (!sourceUpdate && producer.role !== 'chain-mutation')
       )
         return sessionRefusal('native-operation-source-programmatic-witness-unavailable');
+      if (isActiveBackgroundCompactionOccurrenceRow(row, authority, nativeSourceHash)) {
+        continue;
+      }
       if (producer.toolId === 'record_episode_mentions') {
         if (
           self?.occurrenceKey === row.occurrence_key &&

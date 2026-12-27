@@ -16,7 +16,16 @@ export const overviewUpdateHandler: ToolHandler = async (ctx) => {
     ),
   );
   if (!Object.keys(data).length)
-    return { title: 'overview_update', output: '未提供任何总览字段，没有可更新的内容。' };
+    return {
+      title: 'overview_update',
+      output: '未提供任何总览字段，没有可更新的内容。',
+      metadata: {
+        ok: false,
+        applied: false,
+        reason: 'no_change',
+        nativeLeafDisposition: { status: 'failed-no-effect' },
+      },
+    };
   const trackGuard = checkCreativeFieldWriteAllowedForTrack({
     projectDir: ctx.projectDir,
     doc: null,
@@ -30,7 +39,12 @@ export const overviewUpdateHandler: ToolHandler = async (ctx) => {
       title: 'overview_update',
       output: trackGuard.message!,
       isError: true,
-      metadata: { ok: false, applied: false, reason: trackGuard.reason },
+      metadata: {
+        ok: false,
+        applied: false,
+        reason: trackGuard.reason,
+        nativeLeafDisposition: { status: 'failed-no-effect' },
+      },
     };
   }
   return applyNativeFormalSource(

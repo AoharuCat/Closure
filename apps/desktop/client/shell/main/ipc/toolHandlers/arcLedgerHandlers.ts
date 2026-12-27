@@ -2,6 +2,7 @@ import { bindGroundedBeatActions, sourceBeatOccurrences } from './groundedBeatOc
 import { authorReferenceRead, resolveBoundedAuthorConstraint } from './authorReferenceRead';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
+import { preWriteRefusal } from './preWriteNoEffect';
 import { currentNativeToolOccurrence } from '../../runtime/piDurable/nativeOperationTool';
 /**
  * Arc ledger tool handlers (`query_arc` and `arc_ledger_update`).
@@ -294,13 +295,14 @@ export const arcLedgerUpdateHandler: ToolHandler = async ({
     ).map((a) => arcLedgerActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'arc_ledger_update',
-      output:
-        `弧节拍更新被拒：操作格式无效（${reason}）。` +
+    return preWriteRefusal(
+      'arc_ledger_update',
+      `弧节拍更新被拒：操作格式无效（${reason}）。` +
         '可用操作为 add_beat（beat 必填：episodeId + episodeIndex + arcRef + arcKind[volume|line|growth|unit] + ' +
         'action[advance|close]；close 节拍须带正文引证；note 可选）。',
-    };
+      autoApply,
+      'invalid-action-schema',
+    );
   }
 
   let arcDocForTrack: Record<string, unknown> | null = null;
@@ -329,12 +331,13 @@ export const arcLedgerUpdateHandler: ToolHandler = async ({
     fieldLabel: 'arc_ledger_update',
   });
   if (!arcTrackGuard.allowed) {
-    return {
-      title: 'arc_ledger_update',
-      output: arcTrackGuard.message!,
-      isError: true,
-      metadata: { ok: false, applied: false, reason: arcTrackGuard.reason },
-    };
+    return preWriteRefusal(
+      'arc_ledger_update',
+      arcTrackGuard.message!,
+      autoApply,
+      arcTrackGuard.reason,
+      { isError: true, extraMetadata: {} },
+    );
   }
 
   // ── autoApply 路径：emergence 自动落盘（mirror promise A1，经 withProjectLock 串行化 read-modify-write）──
@@ -352,7 +355,7 @@ export const arcLedgerUpdateHandler: ToolHandler = async ({
           )
         ).map((a) => arcLedgerActionSchema.parse(a));
         const result = await computeProjectedRegistry(projectDir, actions);
-        if (!result.ok) return { title: 'arc_ledger_update', output: result.message };
+        if (!result.ok) return preWriteRefusal('arc_ledger_update', result.message, true);
         const registry = result.registry;
         const sync = await import('../../sync');
         const native = await assertNativeChapterSourceCurrent(projectDir);

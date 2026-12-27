@@ -5,6 +5,7 @@
  */
 import path from 'node:path';
 import type { ToolHandler, ToolExecuteResponse } from './types';
+import { preWriteRefusal } from './preWriteNoEffect';
 import { collectRawYamlHiddenAdultCardIds } from './storySyncDualTrackHelpers';
 import {
   formatPromotedDetailNotes,
@@ -760,12 +761,12 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
   const cascadeCleanup = p.cascadeCleanup === true;
 
   if (actionList.length === 0) {
-    return {
-      title: 'asset_cards_update',
-      output:
-        '资产卡更新已跳过：操作列表为空。请至少提供一条操作——add_card / update_card / remove_card / set_card_lock / accept_ai_supplement / revert_ai_supplement。',
-      ...(autoApply ? { isError: true } : {}),
-    };
+    return preWriteRefusal(
+      'asset_cards_update',
+      '资产卡更新已跳过：操作列表为空。请至少提供一条操作——add_card / update_card / remove_card / set_card_lock / accept_ai_supplement / revert_ai_supplement。',
+      autoApply,
+      'empty-actions',
+    );
   }
 
   let actions: AssetCardAction[];
@@ -773,16 +774,21 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
     actions = actionList.map((a) => assetCardActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'asset_cards_update',
-      output: `资产卡更新被拒：操作格式无效（${reason}）。可用操作为 add_card（card：完整分型卡，id+type+name 必填）/ update_card（cardId + patch）/ remove_card（cardId）/ set_card_lock（cardId + locked + lockScope?）/ accept_ai_supplement（cardId）/ revert_ai_supplement（cardId）。`,
-      ...(autoApply ? { isError: true } : {}),
-    };
+    return preWriteRefusal(
+      'asset_cards_update',
+      `资产卡更新被拒：操作格式无效（${reason}）。可用操作为 add_card（card：完整分型卡，id+type+name 必填）/ update_card（cardId + patch）/ remove_card（cardId）/ set_card_lock（cardId + locked + lockScope?）/ accept_ai_supplement（cardId）/ revert_ai_supplement（cardId）。`,
+      autoApply,
+      'invalid-action-schema',
+    );
   }
 
   if (previewDeleteImpact) {
     const preview = await computeProjectedCards(projectDir, actions, ctx.readContext, actionList);
-    if (!preview.ok) return buildCardErrorResult(preview, { forceIsError: true });
+    if (!preview.ok)
+      return buildCardErrorResult(preview, {
+        forceIsError: true,
+        ...(autoApply ? { failedNoEffect: true } : {}),
+      });
     const impactText = formatCardDeleteImpacts(preview.deleteImpacts);
     return {
       title: 'asset_cards_update',
@@ -802,7 +808,8 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
   // Native formal landing; the central shell path selects this branch after authorization.
   if (autoApply) {
     const precheck = await computeProjectedCards(projectDir, actions, ctx.readContext, actionList);
-    if (!precheck.ok && precheck.code) return buildCardErrorResult(precheck);
+    if (!precheck.ok && precheck.code)
+      return buildCardErrorResult(precheck, { forceIsError: true, failedNoEffect: true });
     if (precheck.ok && cascadeCleanup && precheck.removedCardIds.length > 0) {
       const preCascade = buildCardCascadeCleanupResult(
         precheck.doc,
@@ -811,17 +818,8 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
       );
       if (preCascade.siblingPatches.length > 0) {
         let writerStarted = false;
-        const cascadeRefused = (output: string, reason: string) => ({
-          title: 'asset_cards_update',
-          output,
-          isError: true,
-          metadata: {
-            ok: false,
-            applied: false,
-            reason,
-            nativeLeafDisposition: { status: 'failed-no-effect' },
-          },
-        });
+        const cascadeRefused = (output: string, reason: string) =>
+          preWriteRefusal('asset_cards_update', output, true, reason);
         const runAtomicCascade = async () => {
           const native = await assertNativeChapterSourceCurrent(projectDir);
           const beforeDocument = readNativeChapterProjectDocumentWithSha(projectDir);

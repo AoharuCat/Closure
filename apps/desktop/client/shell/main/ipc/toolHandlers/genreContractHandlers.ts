@@ -18,6 +18,7 @@
  * Missing fields on a new project seed cleanly from defaults.
  */
 import type { ToolHandler } from './types';
+import { preWriteRefusal } from './preWriteNoEffect';
 import {
   projectDocumentSchema,
   worldGuardrailsSchema,
@@ -163,12 +164,13 @@ export const genreContractUpdateHandler: ToolHandler = async ({
   if (src.world_guardrails !== undefined) {
     const parsedGuardrails = worldGuardrailsSchema.safeParse(src.world_guardrails);
     if (!parsedGuardrails.success) {
-      return {
-        title: 'genre_contract_update',
-        output: `防写崩护栏（world_guardrails）参数校验失败：${parsedGuardrails.error.issues.map((i) => `${i.path.join('.') || 'world_guardrails'}: ${i.message}`).join('; ')}`,
-        isError: true,
-        metadata: { ok: false, applied: false, reason: 'invalid-world-guardrails' },
-      };
+      return preWriteRefusal(
+        'genre_contract_update',
+        `防写崩护栏（world_guardrails）参数校验失败：${parsedGuardrails.error.issues.map((i) => `${i.path.join('.') || 'world_guardrails'}: ${i.message}`).join('; ')}`,
+        autoApply,
+        'invalid-world-guardrails',
+        { isError: true, extraMetadata: {} },
+      );
     }
     worldGuardrailsPatch = parsedGuardrails.data;
   }
@@ -178,12 +180,12 @@ export const genreContractUpdateHandler: ToolHandler = async ({
     worldConstitution !== undefined || worldGuardrailsPatch !== undefined;
 
   if (!hasCreativeBriefFields && !hasWorldSettingFields) {
-    return {
-      title: 'genre_contract_update',
-      output:
-        '未提供任何题材承诺或护栏字段（genre_tags / commitments / world_constitution / world_guardrails），没有可更新的内容。',
-      ...(autoApply ? { isError: true } : {}),
-    };
+    return preWriteRefusal(
+      'genre_contract_update',
+      '未提供任何题材承诺或护栏字段（genre_tags / commitments / world_constitution / world_guardrails），没有可更新的内容。',
+      autoApply,
+      'no_change',
+    );
   }
 
   const trackGuard = checkCreativeFieldWriteAllowedForTrack({
@@ -200,27 +202,19 @@ export const genreContractUpdateHandler: ToolHandler = async ({
     fieldLabel: 'genre_contract_update',
   });
   if (!trackGuard.allowed) {
-    return {
-      title: 'genre_contract_update',
-      output: trackGuard.message!,
-      isError: true,
-      metadata: { ok: false, applied: false, reason: trackGuard.reason },
-    };
+    return preWriteRefusal(
+      'genre_contract_update',
+      trackGuard.message!,
+      autoApply,
+      trackGuard.reason,
+      { isError: true, extraMetadata: {} },
+    );
   }
 
   // P1-07: execution / auto mode direct locked persistence for genre_tags, commitments, and world_constitution.
   if (autoApply) {
-    const refuse = (output: string, reason: string) => ({
-      title: 'genre_contract_update',
-      output,
-      isError: true,
-      metadata: {
-        ok: false,
-        applied: false,
-        reason,
-        nativeLeafDisposition: { status: 'failed-no-effect' as const },
-      },
-    });
+    const refuse = (output: string, reason: string) =>
+      preWriteRefusal('genre_contract_update', output, true, reason);
     const persist = async () => {
       let writerStarted = false;
       try {

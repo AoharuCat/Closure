@@ -20,6 +20,13 @@ export const storyDecisionsUpdateHandler: ToolHandler = async (ctx) => {
     return {
       title: 'story_decisions_update',
       output: `创作决策更新被拒：${parsed.error.issues[0]?.message ?? '请求无效'}。`,
+      isError: true,
+      metadata: {
+        ok: false,
+        applied: false,
+        reason: 'invalid-action-schema',
+        nativeLeafDisposition: { status: 'failed-no-effect' },
+      },
     };
   const { actions } = parsed.data;
   if (
@@ -30,7 +37,12 @@ export const storyDecisionsUpdateHandler: ToolHandler = async (ctx) => {
       title: 'story_decisions_update',
       output:
         '创作决策未改动：source:user 或 force 必须由真实作者编辑入口提交，模型工具不能自授作者身份。',
-      metadata: { ok: false, applied: false, reason: 'genuine-author-entry-required' },
+      metadata: {
+        ok: false,
+        applied: false,
+        reason: 'genuine-author-entry-required',
+        nativeLeafDisposition: { status: 'failed-no-effect' },
+      },
     };
   let docForTrack: Record<string, unknown> | null = null;
   try {
@@ -55,7 +67,12 @@ export const storyDecisionsUpdateHandler: ToolHandler = async (ctx) => {
       title: 'story_decisions_update',
       output: trackGuard.message!,
       isError: true,
-      metadata: { ok: false, applied: false, reason: trackGuard.reason },
+      metadata: {
+        ok: false,
+        applied: false,
+        reason: trackGuard.reason,
+        nativeLeafDisposition: { status: 'failed-no-effect' },
+      },
     };
   }
   return applyNativeFormalSource(

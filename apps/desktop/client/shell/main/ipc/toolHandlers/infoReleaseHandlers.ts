@@ -1,4 +1,5 @@
 import type { ToolHandler } from './types';
+import { autoApplyCatchDisposition, guardRefusal, preWriteRefusal } from './preWriteNoEffect';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   collectProjectAdultIsolationScope,
@@ -325,10 +326,12 @@ export const infoReleaseMapUpdateHandler: ToolHandler = async ({
     actions = actionList.map((a) => infoReleaseActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'info_release_map_update',
-      output: `信息释放计划更新被拒：操作格式无效（${reason}）。可用操作为 add_entry/update_entry（携带完整条目：id + sceneRef 必填）/ remove_entry（携带 entryId）。`,
-    };
+    return preWriteRefusal(
+      'info_release_map_update',
+      `信息释放计划更新被拒：操作格式无效（${reason}）。可用操作为 add_entry/update_entry（携带完整条目：id + sceneRef 必填）/ remove_entry（携带 entryId）。`,
+      autoApply,
+      'invalid-action-schema',
+    );
   }
   let docForTrack: Record<string, unknown> | null = null;
   try {
@@ -377,15 +380,13 @@ export const infoReleaseMapUpdateHandler: ToolHandler = async ({
         isRestrictedJsonRecord(t, ADULT_PRUNE) ||
         valueContainsAdultSignal(t, trackGuard.scope.adultCustomCategoryIds),
     );
-  if (!trackGuard.allowed || existingBlocked) {
-    return {
-      title: 'info_release_map_update',
-      output:
-        trackGuard.message ?? '目标信息释放计划条目含当前全龄/公开轨不可见的受限内容，已拒绝修改。',
-      isError: true,
-      metadata: { ok: false, applied: false, reason: trackGuard.reason ?? 'dual-track-isolated' },
-    };
-  }
+  if (!trackGuard.allowed || existingBlocked)
+    return guardRefusal(
+      'info_release_map_update',
+      trackGuard.message ?? '目标信息释放计划条目含当前全龄/公开轨不可见的受限内容，已拒绝修改。',
+      autoApply,
+      trackGuard.reason ?? 'dual-track-isolated',
+    );
   const skipSceneIds = trackGuard.allowAdult ? undefined : trackGuard.scope.adultSceneIds;
   if (autoApply) {
     let writerStarted = false;
@@ -393,7 +394,7 @@ export const infoReleaseMapUpdateHandler: ToolHandler = async ({
     try {
       return await withProjectLock(projectDir, async () => {
         const result = await computeProjectedMap(projectDir, actions, skipSceneIds);
-        if (!result.ok) return { title: 'info_release_map_update', output: result.message };
+        if (!result.ok) return preWriteRefusal('info_release_map_update', result.message, true);
         const [sync, native, beforeDoc] = [
           await import('../../sync'),
           await assertNativeChapterSourceCurrent(projectDir),
@@ -462,11 +463,10 @@ export const infoReleaseMapUpdateHandler: ToolHandler = async ({
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       console.warn(`[info_release_map] autoApply landing failed for ${projectDir}: ${reason}`);
-      const disp = writerStarted
-        ? { nativeChapterSourceMutationUncertain: true }
-        : hasNative || Boolean(currentNativeToolOccurrence())
-          ? { nativeLeafDisposition: { status: 'failed-no-effect' } }
-          : {};
+      const disp = autoApplyCatchDisposition(
+        writerStarted,
+        hasNative || Boolean(currentNativeToolOccurrence()),
+      );
       return {
         title: 'info_release_map_update',
         output: `信息释放计划自动生效失败：${reason}。${writerStarted ? '落盘结果无法确认，需先核对本次操作。' : 'Director 的操作已产出但未落盘（链继续）。'}`,

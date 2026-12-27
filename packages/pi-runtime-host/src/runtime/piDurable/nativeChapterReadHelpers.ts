@@ -30,10 +30,13 @@ export function isFailedNoEffectOperationSettlement(params: {
     !uncertain &&
     progress === undefined &&
     mention === undefined &&
+    metadata?.nativeChapterSourceMutationUncertain !== true &&
+    metadata?.possiblePartialEffect !== true &&
     isPlainObject(result) &&
     (result.isError === true ||
       (typeof result.output === 'string' && result.output.startsWith('Error:')) ||
       (metadata?.applied === false && metadata?.reason === 'no_change') ||
+      (metadata?.ok === false && metadata?.applied === false) ||
       (toolId === 'read_chapters' &&
         (metadata?.ok === false || metadata?.nativeChapterSourceRead === undefined)));
   return (

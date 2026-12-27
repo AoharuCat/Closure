@@ -4,6 +4,7 @@
  * select no authority; post-write failures remain possible partial effects.
  */
 import type { ToolHandler } from './types';
+import { preWriteRefusal } from './preWriteNoEffect';
 import {
   applyEpisodeActions,
   buildCascadeCleanupForEpisode,
@@ -482,12 +483,12 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
 
   // P16 mirror：空 action list 友好 no-op 不产零变更 patch。
   if (actionList.length === 0) {
-    return {
-      title: 'episode_outlines_update',
-      output:
-        '集纲更新已跳过：操作列表为空。请至少提供一条操作——add_episode（episode：id + index + title 必填）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
-      ...(autoApply ? { isError: true } : {}),
-    };
+    return preWriteRefusal(
+      'episode_outlines_update',
+      '集纲更新已跳过：操作列表为空。请至少提供一条操作——add_episode（episode：id + index + title 必填）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
+      autoApply,
+      'empty-actions',
+    );
   }
 
   // Trust-boundary：逐 action parse（非法 op / 缺 id 在此拒，surfaced 给 LLM）。
@@ -496,27 +497,29 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
     actions = actionList.map((a) => episodeActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'episode_outlines_update',
-      output:
-        `集纲更新被拒：操作格式无效（${reason}）。` +
+    return preWriteRefusal(
+      'episode_outlines_update',
+      `集纲更新被拒：操作格式无效（${reason}）。` +
         '可用操作为 add_episode（episode：完整集，id + index + title 必填）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
-      ...(autoApply ? { isError: true } : {}),
-    };
+      autoApply,
+      'invalid-action-schema',
+    );
   }
 
   // P0-08: delete impact preview mode — zero writes, returns full downstream reference inventory.
   if (previewDeleteImpact) {
     const preview = await computeProjectedEpisodes(projectDir, actions, readContext);
     if (!preview.ok) {
-      return {
-        title: 'episode_outlines_update',
-        output: preview.message,
-        isError: true,
-        ...(preview.reason
-          ? { metadata: { ok: false, applied: false, reason: preview.reason } }
-          : {}),
-      };
+      return preWriteRefusal(
+        'episode_outlines_update',
+        preview.message,
+        autoApply,
+        preview.reason,
+        {
+          isError: true,
+          ...(preview.reason ? { extraMetadata: {} } : {}),
+        },
+      );
     }
     const impactText = formatEpisodeDeleteImpacts(preview.deleteImpacts);
     return {
@@ -556,30 +559,16 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
               { locked?: boolean; version?: number } | undefined
             >;
             if (fieldMeta.episode_outlines?.locked) {
-              return {
-                title: 'episode_outlines_update',
-                output: '集纲自动生效被拒：episode_outlines 字段已被锁定，未写入任何字段。',
-                isError: true,
-                metadata: {
-                  ok: false,
-                  applied: false,
-                  reason: 'field-locked:episode_outlines',
-                  nativeLeafDisposition: { status: 'failed-no-effect' },
-                },
-              };
+              return preWriteRefusal(
+                'episode_outlines_update',
+                '集纲自动生效被拒：episode_outlines 字段已被锁定，未写入任何字段。',
+                true,
+                'field-locked:episode_outlines',
+              );
             }
             const result = await computeProjectedEpisodes(projectDir, actions, readContext);
             if (!result.ok) {
-              return {
-                title: 'episode_outlines_update',
-                output: result.message,
-                isError: true,
-                metadata: {
-                  ok: false,
-                  applied: false,
-                  nativeLeafDisposition: { status: 'failed-no-effect' },
-                },
-              };
+              return preWriteRefusal('episode_outlines_update', result.message, true);
             }
             const cascade = buildEpisodeCascadeCleanupResult(
               before,

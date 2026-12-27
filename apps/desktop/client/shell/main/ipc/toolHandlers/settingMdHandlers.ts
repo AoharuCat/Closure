@@ -23,6 +23,7 @@ import { isSafePath } from '@closure/shell-core/core/pathGuard';
 import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { getDb } from '@closure/storage-engine/db';
 import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
+import { preWriteRefusal } from './preWriteNoEffect';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
@@ -307,26 +308,27 @@ function isSettingTargetAdultRestricted(
  */
 export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
   const { params, projectDir } = ctx;
+  const rawAutoApply = (params as Record<string, unknown> | undefined)?.autoApply === true;
+  const refuse = (output: string, reason: string) =>
+    preWriteRefusal('setting_md_update', output, rawAutoApply, reason);
   const rawActions = Array.isArray((params as Record<string, unknown>)?.actions)
     ? ((params as Record<string, unknown>).actions as unknown[])
     : [];
   const forbiddenMeta = findForbiddenUpdateMetaKey(rawActions);
-  if (forbiddenMeta) {
-    return {
-      title: 'setting_md_update',
-      output: `设定文档更新被拒：[frontmatter_span_forbidden] update_meta 禁止修改受保护元数据键 "${forbiddenMeta.key}"（第 ${forbiddenMeta.index + 1} 项操作）。`,
-    };
-  }
+  if (forbiddenMeta)
+    return refuse(
+      `设定文档更新被拒：[frontmatter_span_forbidden] update_meta 禁止修改受保护元数据键 "${forbiddenMeta.key}"（第 ${forbiddenMeta.index + 1} 项操作）。`,
+      'frontmatter_span_forbidden',
+    );
   const parsed = settingMdUpdateRequestSchema.safeParse(params);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return {
-      title: 'setting_md_update',
-      output:
-        `设定文档更新被拒：请求格式无效（${issue?.path.join('.') ?? '?'}：${issue?.message ?? '未知'}）。` +
+    return refuse(
+      `设定文档更新被拒：请求格式无效（${issue?.path.join('.') ?? '?'}：${issue?.message ?? '未知'}）。` +
         '请提供 settingId（区间编辑 / update_meta 必填；create_file 会从标题派生）+ 非空 actions 数组' +
         '（操作：create_file / replace_span / insert_after / remove_span / update_meta）。',
-    };
+      'invalid-action-schema',
+    );
   }
   const rawSettingId = parsed.data.settingId;
   const actions = parsed.data.actions;
@@ -336,15 +338,13 @@ export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
   const hasCreate = actions.some((a) => a.op === 'create_file');
   let settingId: string;
   if (rawSettingId !== undefined) {
-    if (!isSafeSettingSlug(rawSettingId)) {
-      return {
-        title: 'setting_md_update',
-        output:
-          `设定文档更新被拒：settingId "${rawSettingId.slice(0, 40)}" 不是安全的标识符` +
+    if (!isSafeSettingSlug(rawSettingId))
+      return refuse(
+        `设定文档更新被拒：settingId "${rawSettingId.slice(0, 40)}" 不是安全的标识符` +
           '（路径分隔符 / ".." / 控制字符 / 前导点 / Windows 保留名会被拒绝）。' +
           '请使用简单标识符，如 "magic-system"（字母 / 数字 / 中文 / "-" / "_"）。',
-      };
-    }
+        'unsafe-setting-id',
+      );
     // Explicit id honored verbatim (create_file with an explicit id does NOT
     // get a -2 suffix — silently renaming an explicitly requested id would
     // contradict the request; a collision fails the apply loudly instead).
@@ -353,32 +353,25 @@ export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
     const create = actions.find(
       (a): a is Extract<SettingMdAction, { op: 'create_file' }> => a.op === 'create_file',
     );
-    if (!create) {
-      // Unreachable (hasCreate just matched) — defensive, mirror the projector
-      // backstop convention: fail friendly instead of crashing on undefined.
-      return {
-        title: 'setting_md_update',
-        output: '设定文档更新被拒：解析标识符时缺少 create_file 操作。',
-      };
-    }
+    if (!create)
+      return refuse(
+        '设定文档更新被拒：解析标识符时缺少 create_file 操作。',
+        'missing-create-action',
+      );
     settingId = pickConflictFreeSettingSlug(projectDir, slugifySettingDoc(create.title));
   } else {
-    return {
-      title: 'setting_md_update',
-      output:
-        '设定文档更新被拒：区间编辑和 update_meta 必须提供 settingId' +
+    return refuse(
+      '设定文档更新被拒：区间编辑和 update_meta 必须提供 settingId' +
         '（只有 create_file 可以从标题派生）。请传入目标文档 id，如 "magic-system"。',
-    };
+      'missing-setting-id',
+    );
   }
 
   const settingsDir = path.join(projectDir, 'settings');
   const filePath = path.join(settingsDir, `${settingId}.md`);
   if (!isSafePath(settingsDir, filePath)) {
     getLogger().warn({ filePath }, '[setting_md] resolved path escaped settings root — refusing');
-    return {
-      title: 'setting_md_update',
-      output: `设定文档更新被拒：目标路径越出了设定文档目录（${filePath}）。`,
-    };
+    return refuse(`设定文档更新被拒：目标路径越出了设定文档目录（${filePath}）。`, 'path-escaped');
   }
 
   const ratingTrack = resolveProjectEffectiveRatingTrack(projectDir, {
@@ -388,11 +381,13 @@ export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
     !ratingTrack.allowAdult &&
     isSettingTargetAdultRestricted(projectDir, filePath, settingId, actions)
   ) {
-    return {
-      title: 'setting_md_update',
-      output: `设定文档更新被拒：目标设定文档 "${settingId}" 属于限制级轨道内容，当前全龄/公开轨道禁止写入或提议修改。`,
-      metadata: { ok: false, applied: false, reason: 'dual-track-adult-write-denied', settingId },
-    };
+    return preWriteRefusal(
+      'setting_md_update',
+      `设定文档更新被拒：目标设定文档 "${settingId}" 属于限制级轨道内容，当前全龄/公开轨道禁止写入或提议修改。`,
+      autoApply,
+      'dual-track-adult-write-denied',
+      { extraMetadata: { settingId } },
+    );
   }
 
   // ── autoApply path: direct persist under the project lock ──

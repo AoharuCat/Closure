@@ -1,6 +1,16 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import path from 'node:path';
-import type { PiNativeLiveToolOccurrence, PiNativeOperationRef } from '@closure/shared-contracts';
+import type {
+  PiInvocationCarrier,
+  PiNativeLiveToolOccurrence,
+  PiNativeOperationRef,
+} from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+
+export type PreparationSourceValidator = (
+  conversationId: string,
+  context?: { readonly phase?: PiInvocationCarrier['phase'] },
+) => void | Promise<void>;
 
 export const DERIVED_SUMMARY_PARENT_TOOL_IDS = ['setting_md_update', 'save_craft_doc'] as const;
 export type DerivedSummaryParentToolId = (typeof DERIVED_SUMMARY_PARENT_TOOL_IDS)[number];
@@ -250,6 +260,85 @@ export function isActiveDispatchingOccurrence(
     if (candidate === sig) return true;
   }
   return false;
+}
+
+const backgroundCompactionValidationScope = new AsyncLocalStorage<string>();
+
+export function runWithBackgroundCompactionValidationScope<T>(
+  conversationId: string,
+  fn: () => T,
+): T {
+  return backgroundCompactionValidationScope.run(conversationId, fn);
+}
+
+export function currentBackgroundCompactionValidationConversationId(): string | undefined {
+  return backgroundCompactionValidationScope.getStore();
+}
+
+export function isActiveBackgroundCompactionOccurrenceRow(
+  row: {
+    readonly origin: string;
+    readonly status: string;
+    readonly occurrence_key: string;
+    readonly tool_id: string;
+    readonly params_hash: string;
+    readonly manifest_revision: string;
+  },
+  authority: { readonly projectPath?: unknown; readonly revisions?: Record<string, unknown> },
+  hash: (value: unknown) => string,
+): boolean {
+  const conversationId = backgroundCompactionValidationScope.getStore();
+  if (
+    conversationId === undefined ||
+    row.origin !== 'native-operation-tool' ||
+    (row.status !== 'prepared' && row.status !== 'dispatching') ||
+    typeof authority.projectPath !== 'string' ||
+    authority.projectPath.length === 0
+  )
+    return false;
+  const rawProducer = authority.revisions?.['closure.native-tool-producer'];
+  if (typeof rawProducer !== 'string') return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawProducer);
+  } catch {
+    return false;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  const p = parsed as Record<string, unknown>;
+  if (
+    p.conversationId !== conversationId ||
+    p.toolId !== row.tool_id ||
+    p.paramsHash !== row.params_hash ||
+    p.manifestRevision !== row.manifest_revision ||
+    !p.operation ||
+    typeof p.operation !== 'object' ||
+    Array.isArray(p.operation)
+  )
+    return false;
+  const op = p.operation as Record<string, unknown>;
+  if (
+    typeof op.projectPath !== 'string' ||
+    typeof op.sessionId !== 'string' ||
+    typeof op.originalRequestId !== 'string'
+  )
+    return false;
+  return isActiveDispatchingOccurrence(
+    {
+      conversationId: p.conversationId,
+      operation: {
+        projectPath: op.projectPath,
+        sessionId: op.sessionId,
+        originalRequestId: op.originalRequestId,
+      },
+      toolId: p.toolId,
+      paramsHash: p.paramsHash,
+      manifestRevision: p.manifestRevision,
+    },
+    authority.projectPath,
+    row.occurrence_key,
+    hash,
+  );
 }
 
 const projectSourceToolQueues = new Map<string, Promise<void>>();

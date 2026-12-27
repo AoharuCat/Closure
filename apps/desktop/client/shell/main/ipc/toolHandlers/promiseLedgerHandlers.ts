@@ -8,6 +8,7 @@ import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
 import { currentNativeToolOccurrence } from '../../runtime/piDurable/nativeOperationTool';
 import { readPackageBPromiseProgress } from '../../narrativeTime/packageBPromiseProgress';
 import type { ToolHandler } from './types';
+import { preWriteRefusal } from './preWriteNoEffect';
 import {
   applyPromiseLifecycleActions,
   episodeOutlineSchema,
@@ -398,11 +399,12 @@ export const promiseLedgerUpdateHandler: ToolHandler = async (ctx) => {
     ).map((a) => promiseLifecycleActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'promise_ledger_update',
-      output: `Promise 台账更新被拒：操作格式无效（${reason}）。可用操作为 add_promise / add_beat / update_beat / remove_promise / remove_beat。`,
-      ...(autoApply ? { isError: true } : {}),
-    };
+    return preWriteRefusal(
+      'promise_ledger_update',
+      `Promise 台账更新被拒：操作格式无效（${reason}）。可用操作为 add_promise / add_beat / update_beat / remove_promise / remove_beat。`,
+      autoApply,
+      'invalid-action-schema',
+    );
   }
 
   const authorIntent = actions.some(
@@ -425,12 +427,10 @@ export const promiseLedgerUpdateHandler: ToolHandler = async (ctx) => {
     fieldLabel: 'promise_ledger_update',
   });
   if (!guard.allowed) {
-    return {
-      title: 'promise_ledger_update',
-      output: guard.message!,
+    return preWriteRefusal('promise_ledger_update', guard.message!, autoApply, guard.reason, {
       isError: true,
-      metadata: { ok: false, applied: false, reason: guard.reason },
-    };
+      extraMetadata: {},
+    });
   }
   if (!autoApply && authorIntent) {
     return {
@@ -487,8 +487,7 @@ export const promiseLedgerUpdateHandler: ToolHandler = async (ctx) => {
           )
         ).map((a) => promiseLifecycleActionSchema.parse(a));
         const result = await computeProjectedRegistry(projectDir, actions);
-        if (!result.ok)
-          return { title: 'promise_ledger_update', output: result.message, isError: true };
+        if (!result.ok) return preWriteRefusal('promise_ledger_update', result.message, true);
         let registry = syncPromiseRegistryMilestones(
           result.registry,
           actions,
@@ -503,11 +502,12 @@ export const promiseLedgerUpdateHandler: ToolHandler = async (ctx) => {
         registry = enforcePromiseLockedFields(result.previousRegistry, registry);
         const finalCheck = promiseRegistrySchema.safeParse(registry);
         if (!finalCheck.success) {
-          return {
-            title: 'promise_ledger_update',
-            output: `Promise 台账更新被拒：校验失败（${finalCheck.error.message}）。`,
-            isError: true,
-          };
+          return preWriteRefusal(
+            'promise_ledger_update',
+            `Promise 台账更新被拒：校验失败（${finalCheck.error.message}）。`,
+            true,
+            'promise-registry-schema-invalid',
+          );
         }
         registry = finalCheck.data;
 

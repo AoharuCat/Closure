@@ -268,7 +268,7 @@ export function assertNativeOperationToolsSettledInTx(
       continue;
     if (
       allowLiveDispatchingConversationId !== undefined &&
-      (row.status === 'dispatching' || row.status === 'pending') &&
+      (row.status === 'prepared' || row.status === 'dispatching' || row.status === 'pending') &&
       producer.conversationId === allowLiveDispatchingConversationId &&
       row.tool_id === producer.toolId &&
       row.params_hash === producer.paramsHash &&

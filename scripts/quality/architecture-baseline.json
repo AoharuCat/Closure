@@ -2,14 +2,14 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1724,
+  "totalViolations": 1723,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
     "no-bare-renderer-localstorage": 0,
     "no-cross-package-relative-escape": 0,
     "no-renderer-forbidden-import": 0,
-    "no-god-file-over-800-lines": 381,
+    "no-god-file-over-800-lines": 380,
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
@@ -870,10 +870,10 @@
       "file": "apps/desktop/client/shell/main/index.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2144 lines (limit 800)",
-      "line": 2144,
+      "sample": "2140 lines (limit 800)",
+      "line": 2140,
       "count": 1,
-      "maxLines": 2144
+      "maxLines": 2140
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/agyBridge.ts|<file-lines>|max-lines:800",
@@ -1090,10 +1090,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/assetCardsHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1077 lines (limit 800)",
-      "line": 1077,
+      "sample": "1075 lines (limit 800)",
+      "line": 1075,
       "count": 1,
-      "maxLines": 1077
+      "maxLines": 1075
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/cardSchemaAndGraphHandlers.ts|<file-lines>|max-lines:800",
@@ -1160,17 +1160,6 @@
       "line": 3140,
       "count": 1,
       "maxLines": 3140
-    },
-    {
-      "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/episodeOutlinesHandlers.ts|<file-lines>|max-lines:800",
-      "rule": "no-god-file-over-800-lines",
-      "file": "apps/desktop/client/shell/main/ipc/toolHandlers/episodeOutlinesHandlers.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:800",
-      "sample": "808 lines (limit 800)",
-      "line": 808,
-      "count": 1,
-      "maxLines": 808
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/fetchHandlers.ts|<file-lines>|max-lines:800",
@@ -1651,10 +1640,10 @@
       "file": "apps/desktop/client/shell/main/runtime/nativeChapterSourceReceipt.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1211 lines (limit 800)",
-      "line": 1211,
+      "sample": "1209 lines (limit 800)",
+      "line": 1209,
       "count": 1,
-      "maxLines": 1211
+      "maxLines": 1209
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/dialogueHostRegistry.ts|<file-lines>|max-lines:800",
@@ -3466,10 +3455,10 @@
       "file": "packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpMcpHttp.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1725 lines (limit 800)",
-      "line": 1725,
+      "sample": "1720 lines (limit 800)",
+      "line": 1720,
       "count": 1,
-      "maxLines": 1725
+      "maxLines": 1720
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpOutputFilter.ts|<file-lines>|max-lines:800",
@@ -3576,10 +3565,10 @@
       "file": "packages/pi-runtime-host/src/runtime/piDurable/gatewayServices.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4387 lines (limit 800)",
-      "line": 4387,
+      "sample": "4386 lines (limit 800)",
+      "line": 4386,
       "count": 1,
-      "maxLines": 4387
+      "maxLines": 4386
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/pi-runtime-host/src/runtime/piDurable/models.ts|<file-lines>|max-lines:800",
@@ -5143,15 +5132,15 @@
       "maxLines": 725
     },
     {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/ipc/toolHandlers/genreContractHandlers.ts|<file-lines>|max-lines:500",
+      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/ipc/toolHandlers/episodeOutlinesHandlers.ts|<file-lines>|max-lines:500",
       "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/shell/main/ipc/toolHandlers/genreContractHandlers.ts",
+      "file": "apps/desktop/client/shell/main/ipc/toolHandlers/episodeOutlinesHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "503 lines (limit 500)",
-      "line": 503,
+      "sample": "797 lines (limit 500)",
+      "line": 797,
       "count": 1,
-      "maxLines": 503
+      "maxLines": 797
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/ipc/toolHandlers/hindsightToolHandlers.ts|<file-lines>|max-lines:500",
@@ -5192,10 +5181,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/settingMdHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "525 lines (limit 500)",
-      "line": 525,
+      "sample": "520 lines (limit 500)",
+      "line": 520,
       "count": 1,
-      "maxLines": 525
+      "maxLines": 520
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/ipc/workbenchApply.ts|<file-lines>|max-lines:500",
@@ -14563,7 +14552,7 @@
       "symbol": "persist->mkdirSync",
       "anchor": "4185aacc131c1860",
       "sample": "mkdirSync(settingsDir, { recursive: true });",
-      "line": 191,
+      "line": 192,
       "count": 1
     },
     {
@@ -14573,7 +14562,7 @@
       "symbol": "readSettingMdFile->existsSync",
       "anchor": "d2ecf35ae73fc2e0",
       "sample": "if (!existsSync(filePath)) return { ok: true };",
-      "line": 74,
+      "line": 75,
       "count": 1
     },
     {
@@ -14583,7 +14572,7 @@
       "symbol": "readSettingMdFile->readFileSync",
       "anchor": "8ecb6634783b53db",
       "sample": "const bytes = readFileSync(filePath);",
-      "line": 75,
+      "line": 76,
       "count": 1
     },
     {
@@ -14593,7 +14582,7 @@
       "symbol": "resolveReal->existsSync",
       "anchor": "b1fe841ca8397ef9",
       "sample": "if (!existsSync(abs)) return abs;",
-      "line": 249,
+      "line": 250,
       "count": 1
     },
     {
@@ -14603,7 +14592,7 @@
       "symbol": "resolveReal->realpathSync",
       "anchor": "f7c039ee6d6277a4",
       "sample": ": realpathSync(abs);",
-      "line": 253,
+      "line": 254,
       "count": 1
     },
     {
@@ -16663,7 +16652,7 @@
       "symbol": "readSourceFile->closeSync",
       "anchor": "cd50ec417c1ca37d",
       "sample": "closeSync(fd);",
-      "line": 724,
+      "line": 722,
       "count": 1
     },
     {
@@ -16673,7 +16662,7 @@
       "symbol": "readSourceFile->openSync",
       "anchor": "068ebededfe4baf2",
       "sample": "const fd = openSync(target, 'r');",
-      "line": 709,
+      "line": 707,
       "count": 1
     },
     {
@@ -16683,7 +16672,7 @@
       "symbol": "readSourceFile->readSync",
       "anchor": "edb1248bb478bef7",
       "sample": "const count = readSync(fd, buffer, 0, buffer.length, null);",
-      "line": 715,
+      "line": 713,
       "count": 1
     },
     {
