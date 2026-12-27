@@ -223,6 +223,7 @@ writing:
     done: "重提取完成：衍生状态已刷新"
     failed: "重提取失败：{reason}"
     landed: "重提取完成：{fields} 已自动保存"
+    partial: "重提取部分完成：{count} 个维度未完成提取"
   consultationMode:
     label: "高难会诊"
     ariaLabel: "章节高难推演与剧情议会模式"

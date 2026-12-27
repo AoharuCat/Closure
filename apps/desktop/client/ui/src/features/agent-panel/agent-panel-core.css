@@ -435,7 +435,7 @@ html[data-theme="dark"] .agent-panel {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-xs);
+  gap: 6px;
   width: 100%;
   min-width: 0;
   padding: var(--space-xs) var(--space-md);
@@ -718,7 +718,7 @@ html[data-theme="dark"] .agent-panel {
 .agent-child-group-header {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: 6px;
   width: 100%;
   padding: var(--space-xs) var(--space-md);
   border: 0;
@@ -2859,16 +2859,16 @@ html[data-custom-theme="on"]
   }
 
   .agent-context-usage.composer-context-ring {
-    padding: 0 5px;
-    gap: 4px;
+    padding: 0 4px;
+    gap: 3px;
   }
 
   .composer-model-trigger.composer-model-trigger {
-    flex: 0 1 auto;
-    min-width: 68px;
+    flex: 1 1 auto;
+    min-width: 88px;
     max-width: 100%;
-    padding: 0 5px;
-    gap: 3px;
+    padding: 0 6px;
+    gap: 4px;
   }
 
   .agent-input-footer.composer-footer-container {
@@ -2879,7 +2879,7 @@ html[data-custom-theme="on"]
   }
 }
 
-@container input-footer (max-width: 340px) {
+@container input-footer (max-width: 380px) {
   .composer-quick-btn.composer-draw-btn {
     display: none;
   }
@@ -3567,6 +3567,10 @@ button.agent-trace-toggle:focus-visible {
   border-radius: var(--radius-pill);
   flex-shrink: 0;
   background: color-mix(in srgb, var(--on-surface-variant) 48%, transparent);
+}
+
+.agent-trace-status.closure-status-indicator {
+  flex-shrink: 0;
 }
 
 .agent-trace-dot.closure-status-indicator {

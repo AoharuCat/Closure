@@ -3,7 +3,10 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { openManagedSqliteDatabase } from './index';
 import * as sqliteVecLoader from './sqliteVecLoader';
+import { flushPendingVectorShardDeletes, registerOpenVectorShardHandle } from './vectorShardGc';
 import {
+  retireVectorBinding,
+  sweepRetiredVectorShards,
   validateVector,
   vectorBindingSchema,
   vectorDigest,
@@ -36,13 +39,7 @@ const EXPECTED_COLUMNS: ReadonlyArray<{
   { name: 'vector', type: 'BLOB', pk: 0 },
 ];
 
-type TableInfoRow = {
-  name: string;
-  type: string;
-  notnull: number;
-  pk: number;
-};
-
+type TableInfoRow = { name: string; type: string; notnull: number; pk: number };
 type StoredVectorRow = {
   payload_key: string;
   payload_json: string;
@@ -51,7 +48,6 @@ type StoredVectorRow = {
   vector_kind: string;
   vector: Buffer;
 };
-
 type SearchVectorRow = {
   payload_key: string;
   payload_json: string;
@@ -61,7 +57,6 @@ type SearchVectorRow = {
   vector_bytes: number;
   distance: number | null;
 };
-
 export interface SqliteVecSearchOptions {
   limit: number;
   rowBudget: number;
@@ -217,13 +212,7 @@ function verifySchemaAndBinding(db: Database.Database, binding: VectorBinding): 
   }
 }
 
-/**
- * One host-owned writer per directory, backed by better-sqlite3 + sqlite-vec.
- * Supplies storage operations only, never a queue, lease or permission.
- *
- * Each binding maps to `<directory>/<vectorTableName(binding)>.sqlite`.
- * Legacy `.lance` directories/files in the same directory are safely ignored.
- */
+/** One host-owned writer per directory, backed by better-sqlite3 + sqlite-vec. */
 export class SqliteVecVectorStore implements VectorStore {
   readonly binding: VectorBinding;
   readonly bindingDigest: string;
@@ -231,9 +220,6 @@ export class SqliteVecVectorStore implements VectorStore {
   private closed = false;
   private searchCosineStmt: Database.Statement | null = null;
   private searchL2Stmt: Database.Statement | null = null;
-  // Pure content-addressed memoization for immutable (binding, payload_json) verification:
-  // every read still checks exact byte-for-byte equality against live SQLite row columns so
-  // any on-disk tampering immediately misses and fails full Zod + SHA-256 verification.
   private readonly verifiedSearchRows = new Map<
     string,
     {
@@ -244,22 +230,27 @@ export class SqliteVecVectorStore implements VectorStore {
     }
   >();
 
+  private readonly unregisterHandle: () => void;
+
   private constructor(
     binding: VectorBinding,
     private readonly db: Database.Database,
+    private readonly dbPath: string,
   ) {
     this.binding = Object.freeze({ ...binding, work: Object.freeze({ ...binding.work }) });
     this.bindingDigest = vectorDigest(this.binding);
     this.scopeKey = vectorScopeKey(this.binding);
+    this.unregisterHandle = registerOpenVectorShardHandle(this.dbPath, () => this.close());
   }
 
-  /**
-   * Resolve the physical SQLite file path for a binding inside an admitted directory.
-   * Legacy `.lance` artifacts remain untouched and never collide with `.sqlite` files.
-   */
+  /** Resolve physical SQLite path for a binding (`.lance` legacy artifacts never collide). */
   static filePathFor(directory: string, binding: VectorBinding): string {
     return path.join(directory, `${vectorTableName(binding)}.sqlite`);
   }
+
+  static retireBinding = retireVectorBinding;
+  static sweepRetiredShards = sweepRetiredVectorShards;
+  static flushPendingShardDeletes = flushPendingVectorShardDeletes;
 
   /** directory must already be admitted by the shell path/owner boundary. create never overwrites a generation. */
   static async open(
@@ -320,7 +311,7 @@ export class SqliteVecVectorStore implements VectorStore {
         initialize.immediate();
       }
 
-      return new SqliteVecVectorStore(binding, db);
+      return new SqliteVecVectorStore(binding, db, dbPath);
     } catch (error) {
       try {
         db.close();
@@ -671,6 +662,10 @@ export class SqliteVecVectorStore implements VectorStore {
     } catch {
       // Best-effort checkpoint on close; do not block handle release.
     }
-    this.db.close();
+    try {
+      this.db.close();
+    } finally {
+      this.unregisterHandle();
+    }
   }
 }

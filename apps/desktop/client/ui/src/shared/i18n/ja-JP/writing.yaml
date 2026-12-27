@@ -213,6 +213,7 @@ writing:
     done: "再抽出完了：派生状態を更新しました"
     failed: "再抽出に失敗：{reason}"
     landed: "再抽出完了：{fields} を自動保存しました"
+    partial: "再抽出は一部のみ完了：{count} 項目が完了しませんでした"
   consultationMode:
     label: "難章検討"
     ariaLabel: "章の高難度推論・プロット会議モード"

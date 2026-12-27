@@ -224,6 +224,7 @@ writing:
     done: "Re-extraction complete: derived state refreshed"
     failed: "Re-extraction failed: {reason}"
     landed: "Re-extraction complete: {fields} landed automatically"
+    partial: "Re-extraction partially completed: {count} dimension(s) did not finish"
   consultationMode:
     label: "Council Mode"
     ariaLabel: "Chapter deep research and plot council mode"

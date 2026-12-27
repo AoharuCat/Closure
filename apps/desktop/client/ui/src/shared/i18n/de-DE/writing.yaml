@@ -213,6 +213,7 @@ writing:
     done: "Neuextraktion fertig: abgeleiteter Stand aktualisiert"
     failed: "Neuextraktion fehlgeschlagen: {reason}"
     landed: "Neuextraktion fertig: {fields} automatisch übernommen"
+    partial: "Neuextraktion teilweise abgeschlossen: {count} Dimension(en) nicht fertig"
   consultationMode:
     label: "Expertenrat"
     ariaLabel: "Kapitel-Tiefenanalyse und Plot-Rat-Modus"

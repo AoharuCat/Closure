@@ -105,16 +105,22 @@ function CountTile({
   t,
   labelKey,
   value,
+  total,
   pending,
 }: {
   t: Props['t'];
   labelKey: string;
   value: number | undefined;
+  total?: number;
   pending?: number;
 }) {
+  const displayValue =
+    value !== undefined && total !== undefined && total > 0 && value < total
+      ? `${value} / ${total}`
+      : (value ?? t('embeddingSettings.unknown'));
   return (
     <div className="kb-index-tile">
-      <span className="kb-index-tile-value">{value ?? t('embeddingSettings.unknown')}</span>
+      <span className="kb-index-tile-value">{displayValue}</span>
       <span className="kb-index-tile-label">{t(labelKey)}</span>
       {pending !== undefined && pending > 0 ? (
         <span className="kb-index-tile-pending">{t('kbIndex.pendingHint', { n: pending })}</span>
@@ -269,6 +275,13 @@ function CraftSection({
             t={t}
             labelKey="kbIndex.count"
             value={status?.count}
+            total={
+              overview.bundledGuides === null
+                ? undefined
+                : overview.bundledGuides +
+                  (overview.researchDocs ?? 0) +
+                  (overview.personalOverlays ?? 0)
+            }
             pending={status?.pending}
           />
         </div>
@@ -417,28 +430,32 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
   const allowAdult = resolveUiAllowAdult(currentProject, projectWritingRulesByPath);
   const [overview, setOverview] = useState<KnowledgeOverviewStats>(EMPTY_KNOWLEDGE_OVERVIEW);
 
-  const loadOverview = useCallback(async () => {
-    const hasCraftKb = presetHubApi.isCraftKbAvailable();
-    const hasPresetHub = presetHubApi.isPresetHubAvailable();
-    if (!hasCraftKb && !hasPresetHub) {
-      setOverview(EMPTY_KNOWLEDGE_OVERVIEW);
-      return;
-    }
-    const [docsRes, packsRes] = await Promise.all([
-      hasCraftKb
-        ? presetHubApi.listDocs({ allowAdult, locale: resolvedLocale })
-        : Promise.resolve(null),
-      hasPresetHub ? presetHubApi.listPacks({ allowAdult }) : Promise.resolve(null),
-    ]);
-    setOverview({
-      bundledGuides: docsRes ? docsRes.docs.filter((d) => d.source === 'bundled').length : null,
-      researchDocs: docsRes
-        ? docsRes.docs.filter((d) => d.source === 'user_research').length
-        : null,
-      personalOverlays: docsRes ? docsRes.overlayCount : null,
-      presetPacks: packsRes ? packsRes.packs.length : null,
-    });
-  }, [allowAdult, resolvedLocale]);
+  const loadOverview = useCallback(
+    async (isActive: () => boolean = () => true) => {
+      const hasCraftKb = presetHubApi.isCraftKbAvailable();
+      const hasPresetHub = presetHubApi.isPresetHubAvailable();
+      if (!hasCraftKb && !hasPresetHub) {
+        if (isActive()) setOverview(EMPTY_KNOWLEDGE_OVERVIEW);
+        return;
+      }
+      const [docsRes, packsRes] = await Promise.all([
+        hasCraftKb
+          ? presetHubApi.listDocs({ allowAdult, locale: resolvedLocale })
+          : Promise.resolve(null),
+        hasPresetHub ? presetHubApi.listPacks({ allowAdult }) : Promise.resolve(null),
+      ]);
+      if (!isActive()) return;
+      setOverview({
+        bundledGuides: docsRes ? docsRes.docs.filter((d) => d.source === 'bundled').length : null,
+        researchDocs: docsRes
+          ? docsRes.docs.filter((d) => d.source === 'user_research').length
+          : null,
+        personalOverlays: docsRes ? docsRes.overlayCount : null,
+        presetPacks: packsRes ? packsRes.packs.length : null,
+      });
+    },
+    [allowAdult, resolvedLocale],
+  );
 
   const handleOpenPresetHub = useCallback(() => {
     requestCraftHubTab('guides');
@@ -460,33 +477,11 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
 
   useEffect(() => {
     let active = true;
-    void (async () => {
-      const hasCraftKb = presetHubApi.isCraftKbAvailable();
-      const hasPresetHub = presetHubApi.isPresetHubAvailable();
-      if (!hasCraftKb && !hasPresetHub) {
-        if (active) setOverview(EMPTY_KNOWLEDGE_OVERVIEW);
-        return;
-      }
-      const [docsRes, packsRes] = await Promise.all([
-        hasCraftKb
-          ? presetHubApi.listDocs({ allowAdult, locale: resolvedLocale })
-          : Promise.resolve(null),
-        hasPresetHub ? presetHubApi.listPacks({ allowAdult }) : Promise.resolve(null),
-      ]);
-      if (!active) return;
-      setOverview({
-        bundledGuides: docsRes ? docsRes.docs.filter((d) => d.source === 'bundled').length : null,
-        researchDocs: docsRes
-          ? docsRes.docs.filter((d) => d.source === 'user_research').length
-          : null,
-        personalOverlays: docsRes ? docsRes.overlayCount : null,
-        presetPacks: packsRes ? packsRes.packs.length : null,
-      });
-    })();
+    void loadOverview(() => active);
     return () => {
       active = false;
     };
-  }, [allowAdult, resolvedLocale]);
+  }, [loadOverview]);
 
   const sweepInflight = indexStatus?.sweepInflight === true;
   const rebuilding = indexRebuilding !== null || sweepInflight;

@@ -194,27 +194,27 @@ export function extractToolImagePathsForAcp(
 
 export type AcpPromptResponseWithUsage = PromptResponse & { usage?: Usage | null };
 
-const ACP_USAGE_FIELDS: ReadonlyArray<readonly [keyof Usage, keyof GenerationUsage]> = [
-  ['inputTokens', 'promptTokens'],
-  ['outputTokens', 'completionTokens'],
-  ['totalTokens', 'totalTokens'],
-  ['thoughtTokens', 'thinkingTokens'],
-  ['cachedReadTokens', 'cacheReadTokens'],
-  ['cachedWriteTokens', 'cacheWriteTokens'],
+const ACP_USAGE_FIELDS: ReadonlyArray<readonly [keyof Usage, string, keyof GenerationUsage]> = [
+  ['inputTokens', 'input_tokens', 'promptTokens'],
+  ['outputTokens', 'output_tokens', 'completionTokens'],
+  ['totalTokens', 'total_tokens', 'totalTokens'],
+  ['thoughtTokens', 'thought_tokens', 'thinkingTokens'],
+  ['cachedReadTokens', 'cached_read_tokens', 'cacheReadTokens'],
+  ['cachedWriteTokens', 'cached_write_tokens', 'cacheWriteTokens'],
 ];
 
 export function parseAcpPromptUsage(raw: Usage | null | undefined): GenerationUsage | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('cli-acp-usage-invalid');
+  const rec = raw as Record<string, unknown>;
   const usage: Partial<Record<keyof GenerationUsage, number>> = {};
   let hasAny = false;
-  for (const [srcKey, dstKey] of ACP_USAGE_FIELDS) {
-    const value = raw[srcKey];
-    if (value === undefined || value === null) continue;
-    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+  for (const [src, snake, dst] of ACP_USAGE_FIELDS) {
+    const val = rec[src] ?? rec[snake];
+    if (val === undefined || val === null) continue;
+    if (typeof val !== 'number' || !Number.isSafeInteger(val) || val < 0)
       throw new Error('cli-acp-usage-invalid');
-    usage[dstKey] = value;
-    hasAny = true;
+    (usage[dst] = val), (hasAny = true);
   }
   return hasAny ? (usage as GenerationUsage) : undefined;
 }

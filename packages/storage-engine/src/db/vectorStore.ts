@@ -1,6 +1,16 @@
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { z } from 'zod';
 import { sourceLifecycleRefSchema, sourceWorkIdentitySchema } from '@closure/shared-contracts';
+import {
+  closeVectorShardHandlesForPath,
+  flushPendingVectorShardDeletes,
+  removeVectorShardFiles,
+  sweepOrphanVectorShards,
+  type RemoveVectorShardResult,
+  type SweepOrphanShardsResult,
+  type VectorShardGcFsOptions,
+} from './vectorShardGc';
 
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const bindingTokenSchema = z
@@ -118,3 +128,110 @@ export interface VectorStore {
   count(): Promise<number>;
   close(): void;
 }
+
+/** Closes any tracked open handles for `binding` and removes its `.sqlite`/`-wal`/`-shm` files. */
+export function retireVectorBinding(
+  directory: string,
+  binding: VectorBinding,
+  options: VectorShardGcFsOptions = {},
+): RemoveVectorShardResult {
+  const parsed = vectorBindingSchema.parse(binding);
+  const dbPath = path.join(directory, `${vectorTableName(parsed)}.sqlite`);
+  closeVectorShardHandlesForPath(dbPath);
+  return removeVectorShardFiles(directory, dbPath, options);
+}
+
+/** Sweeps orphan shards in `directory` not referenced by `retainedBindings` or active handles. */
+export function sweepRetiredVectorShards(
+  directory: string,
+  retainedBindings: Iterable<VectorBinding>,
+  options: VectorShardGcFsOptions = {},
+): SweepOrphanShardsResult {
+  const retainedTableNames = new Set<string>();
+  for (const binding of retainedBindings) {
+    retainedTableNames.add(vectorTableName(binding));
+  }
+  return sweepOrphanVectorShards(directory, retainedTableNames, options);
+}
+
+/** Parses `closure_vector_payload.binding_json` rows into retained digest + table-name sets. */
+export function collectRetainedVectorBindings(
+  rows: ReadonlyArray<{ readonly binding_json: string }>,
+): { readonly digests: Set<string>; readonly tableNames: Set<string> } {
+  const digests = new Set<string>();
+  const tableNames = new Set<string>();
+  for (const row of rows) {
+    try {
+      const parsed = vectorBindingSchema.parse(JSON.parse(row.binding_json));
+      digests.add(vectorDigest(parsed));
+      tableNames.add(vectorTableName(parsed));
+    } catch {
+      // Ignore malformed legacy binding rows during best-effort retention scan.
+    }
+  }
+  return { digests, tableNames };
+}
+
+/**
+ * Closes idle store handles not in `retainedBindingRows` or `preparedKeys`, deletes their
+ * retired physical shards, and optionally sweeps unreferenced orphan shards in `directory`.
+ */
+export function pruneIdleVectorStoreHandles(input: {
+  readonly directory: string;
+  readonly stores: Map<string, Promise<VectorStore>>;
+  readonly invalidStores: Set<string>;
+  readonly openings: ReadonlyArray<readonly [string, Promise<VectorStore>]>;
+  readonly opened: ReadonlyArray<PromiseSettledResult<VectorStore>>;
+  readonly retainedBindingRows: ReadonlyArray<{ readonly binding_json: string }>;
+  readonly preparedKeys: ReadonlySet<string>;
+  readonly sweepOrphans: boolean;
+  readonly onCloseError?: (key: string, error: unknown) => void;
+}): void {
+  const { digests: retained, tableNames: retainedTableNames } = collectRetainedVectorBindings(
+    input.retainedBindingRows,
+  );
+  for (const [index, result] of input.opened.entries()) {
+    const [key, opening] = input.openings[index]!;
+    if (result.status !== 'fulfilled' || input.stores.get(key) !== opening) continue;
+    if (input.preparedKeys.has(key) || (!input.invalidStores.has(key) && retained.has(key))) {
+      retainedTableNames.add(vectorTableName(result.value.binding));
+      continue;
+    }
+    try {
+      result.value.close();
+      input.stores.delete(key);
+      input.invalidStores.delete(key);
+      if (!retained.has(key) && !input.preparedKeys.has(key)) {
+        removeVectorShardFiles(
+          input.directory,
+          path.join(input.directory, `${vectorTableName(result.value.binding)}.sqlite`),
+        );
+      }
+    } catch (error) {
+      retainedTableNames.add(vectorTableName(result.value.binding));
+      input.onCloseError?.(key, error);
+    }
+  }
+  if (input.sweepOrphans) {
+    sweepOrphanVectorShards(input.directory, retainedTableNames);
+  } else {
+    flushPendingVectorShardDeletes(input.directory);
+  }
+}
+
+export {
+  VECTOR_SHARD_FILENAME_RE,
+  closeAllOpenVectorShards,
+  closeVectorShardHandlesForPath,
+  flushPendingVectorShardDeletes,
+  getOpenVectorShardCount,
+  getPendingVectorShardDeleteCount,
+  hasActiveVectorShardHandle,
+  removeVectorShardFiles,
+  resolveSafeVectorShardPath,
+  scheduleCoalescedShardGc,
+  sweepOrphanVectorShards,
+  type RemoveVectorShardResult,
+  type SweepOrphanShardsResult,
+  type VectorShardGcFsOptions,
+} from './vectorShardGc';

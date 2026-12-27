@@ -213,6 +213,7 @@ writing:
     done: "Reextracción completa: estado derivado actualizado"
     failed: "Fallo en reextracción: {reason}"
     landed: "Reextracción lista: {fields} guardado(s) automáticamente"
+    partial: "Reextracción parcial: {count} dimensión(es) no terminaron"
   consultationMode:
     label: "Modo consejo"
     ariaLabel: "Modo de investigación profunda y consejo de trama"

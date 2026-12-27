@@ -1,3 +1,4 @@
+import { resolveGenerationUsageProjectId } from '@closure/model-protocols';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { createNativeDecisionExecutor } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionExecutor';
 import { assertNativeEnhancedDecisionModelsCurrent } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
@@ -215,11 +216,13 @@ export function createEnhancedDecisionPort(
         cancelGeneration: original.authority.cancelGeneration,
         signal: input.abort,
       };
+      const projectId = resolveGenerationUsageProjectId(projectPath);
       const executor = createNativeDecisionExecutor({
         services: host.runtime.services,
         selection: original.selection,
         qualification,
         ...(localRuntime ? { localRuntime } : {}),
+        ...(projectId !== undefined ? { projectId } : {}),
         readModelConfig: readModelConfigFromDisk,
         privateRoot: join(projectPath, WORKSPACE_DIRECTORY_NAME, 'runtime', 'enhanced-private'),
         assertCurrent: (_request, scope) => {

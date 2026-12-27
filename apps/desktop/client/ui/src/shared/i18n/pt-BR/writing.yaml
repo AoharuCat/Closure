@@ -213,6 +213,7 @@ writing:
     done: "Reextração concluída: estado derivado atualizado"
     failed: "Falha na reextração: {reason}"
     landed: "Reextração concluída: {fields} gravados automaticamente"
+    partial: "Reextração parcial: {count} dimensão(ões) não concluída(s)"
   consultationMode:
     label: "Modo Conselho"
     ariaLabel: "Pesquisa profunda do capítulo e modo conselho de enredo"

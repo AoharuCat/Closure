@@ -9,9 +9,9 @@ import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
-import { requireModelResolutionPort } from '@closure/shell-core/core/modelResolutionPort';
+import { getModelResolutionPorts } from '@closure/shell-core/core/modelResolutionPort';
 import type { ResolvedModel } from '@closure/shared-contracts';
-import { vectorWriterDb as getDb } from './vectorIntegration';
+import { vectorWriterDb as getDb, isTargetVectorWriter } from './vectorIntegration';
 import {
   buildIdentityText,
   createDocSummaryIndexPublication,
@@ -61,76 +61,154 @@ import {
 import { getLogger } from '@closure/shell-core/logger';
 
 /**
- * Per-project long-form setting-prose derived reindex indexer (ADR-3 / Story
- * 2.3, design §3.1). Mirrors `closureCraftIndexer` (markdown file source +
- * frontmatter + content-hash) + `assetCardsIndexer` (project-scoped, registry
- * projectId, per-project serialization, F9 clobber guard, force-path dim probe),
- * but writes to the SHARED `closure_entry` / `entry_fts` / `entry_vec` tables
- * (NOT `closure_craft_*`) so `query_story` retrieves setting prose alongside
- * asset_cards in one JOIN.
- *
- * Source of truth = `<project>/settings/*.md` (markdown + frontmatter); the
- * closure_* rows are a DERIVED query/retrieval face that can be dropped + rebuilt
- * from the docs at any time.
- *
- * 🔑 entry_id namespace: `${projectId}:${settingId}` (NOT the raw settingId).
- * Story 2.7's asset_cards indexer uses raw `card.id` as entry_id, which risks a
- * cross-project PK collision when two projects have a card with the same id.
- * setting_md namespaces by the registry projectId so two projects' `magic-system`
- * docs never collide (design §6 tradeoff). projectId is the REGISTRY project_id
- * (5-digit, `getProject(path).projectId`) - the SAME namespace `query_story` /
- * `reindexAsset` / `reindexAssetCards` use (mirror 2.7 as-built, NOT meta.id).
- *
- * source_kind='setting_md' distinguishes these rows from project_assets'
- * 'asset_card' + asset_cards' 'setting_card' in the shared closure_entry table.
- * The retrieval funnel does NOT filter by source_kind (design §3.1: query_story
- * auto-queries setting_md); source_kind is for orphan-cleanup scoping + the
- * management-page count (Step 4). The crash-consistency contract (gate G3) is
- * identical to the sibling indexers: the embed call AND the Story 8.7 summary
- * generate run OUTSIDE any txn; only the closure_* writes (entry + vec + the
- * doc's setting_link relation edges) are wrapped in a single WAL transaction.
- *
- * Story 8.7 (S4): long doc → summary layer (curated / generated one-liner +
- * body-hash fingerprint cache, `docSummary.ts`) + dual vector (#body full text
- * + #identity name+type+summary, design §1.3) + linked_entities materialized
- * into closure_relation as source='setting_link' edges (design §1.4).
- */
-
-/**
- * `source_kind` for setting_md rows. Distinguishes them from project_assets
- * (`'asset_card'`) + asset_cards (`'setting_card'`) in the shared closure_entry
- * table. Naming follows the existing convention (asset_card / setting_card /
- * setting_md). The retrieval funnel does NOT filter by source_kind; it exists so
- * orphan cleanup scopes to setting_md rows only + a future management-page count
- * can split the populations (mirror ASSET_CARD_SOURCE_KIND).
+ * Per-project `<project>/settings/*.md` derived indexer -> shared `closure_entry` / `entry_fts` / `closure_relation`.
+ * Uses namespaced entry_id `${projectId}:${settingId}` with `source_kind='setting_md'`.
  */
 export const SETTING_MD_SOURCE_KIND = 'setting_md';
-
-/** Default entry_type when frontmatter `type` is absent (mirror craft's
- *  'uncategorized' default; open string, not a closed enum - ADR-3). */
 const DEFAULT_SETTING_TYPE = 'uncategorized';
 
-/**
- * Dependency-injection seam (mirrors closureIndexer.ReindexDeps / craft
- * CraftReindexDeps). Tests pass stubs so the DB-integration suite runs (under
- * the Electron ABI) with ZERO network - no real embed / summary endpoint is hit.
- */
 export type SettingReindexDeps = {
-  /** Resolve the embedding model; null -> FTS-only (pending_embed). Defaults to resolveEmbeddingModel. */
   resolveModel?: () => ResolvedModel | null;
-  /** Embed a single body string -> vector. Defaults to a generateEmbeddings wrapper. */
   embed?: (model: ResolvedModel, body: string) => Promise<number[]>;
-  /** Resolve the summary model (Story 8.7 §3.1); null -> no LLM summary (graceful).
-   *  Defaults to resolveSummaryModel. */
   resolveSummaryModel?: () => ResolvedModel | null;
-  /** Original native run context supplied by the invoking operation. Watcher
-   *  indexing without it preserves curated/cached summaries and degrades. */
   nativeSummaryContext?: DocSummaryNativeContext;
-  /** Bypass the content-hash skip (reindexAllSettingMd on a model/dim swap). Default false. */
   force?: boolean;
-  /** Optional cancellation signal for Stage 2B background indexing. */
   signal?: AbortSignal;
+  sourceRetryDebounceMs?: number;
 };
+
+const MAX_SOURCE_CHANGE_RETRIES = 2;
+const DEFAULT_SOURCE_RETRY_DEBOUNCE_MS = 150;
+const DEFAULT_REVERSE_LINK_DEBOUNCE_MS = 120;
+const unresolvedSettingDocsByProject = new Map<string, Set<string>>();
+const lastReverseLinkCardSignature = new Map<string, string>();
+const reverseLinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const sourceRetryStates = new Map<
+  string,
+  { timer?: ReturnType<typeof setTimeout>; attempts: number }
+>();
+
+function isRetryableSettingSourceChange(value: unknown): boolean {
+  const msg = value instanceof Error ? value.message : typeof value === 'string' ? value : '';
+  return /(?:source-changed|setting-link-(?:source-ref-invalid|materialization-input-changed|inventory-changed|work-changed))/.test(
+    msg,
+  );
+}
+
+function trackSettingDocLinkResolution(
+  projectDir: string,
+  filePath: string,
+  hasUnresolvedLinks: boolean,
+): void {
+  const projectKey = path.resolve(projectDir);
+  const docKey = path.resolve(filePath);
+  if (hasUnresolvedLinks) {
+    const set = unresolvedSettingDocsByProject.get(projectKey) ?? new Set<string>();
+    const isNewlyUnresolved = !set.has(docKey);
+    set.add(docKey);
+    unresolvedSettingDocsByProject.set(projectKey, set);
+    if (isNewlyUnresolved) lastReverseLinkCardSignature.delete(projectKey);
+    return;
+  }
+  const set = unresolvedSettingDocsByProject.get(projectKey);
+  if (!set) return;
+  set.delete(docKey);
+  if (set.size === 0) unresolvedSettingDocsByProject.delete(projectKey);
+}
+
+function hasPersistedUnresolvedSettingLinks(projectDir: string): boolean {
+  try {
+    const db = getDb();
+    const projectId = getProject(path.resolve(projectDir))?.projectId;
+    if (
+      !projectId ||
+      !db
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='closure_setting_link_document'",
+        )
+        .get()
+    )
+      return false;
+    return Boolean(
+      db
+        .prepare(
+          'SELECT 1 FROM closure_entry e WHERE e.project_id=? AND e.source_kind=? AND NOT EXISTS (SELECT 1 FROM closure_setting_link_document d WHERE d.project_id=e.project_id AND d.entry_id=e.entry_id) LIMIT 1',
+        )
+        .get(projectId, SETTING_MD_SOURCE_KIND),
+    );
+  } catch {
+    return false;
+  }
+}
+
+function scheduleSettingMdSourceRetry(projectDir: string, deps: SettingReindexDeps): boolean {
+  if (isTargetVectorWriter() || deps.signal?.aborted || deps.nativeSummaryContext?.enhancedArmed)
+    return false;
+  const resolved = path.resolve(projectDir);
+  const state = sourceRetryStates.get(resolved) ?? { attempts: 0 };
+  if (state.attempts >= MAX_SOURCE_CHANGE_RETRIES) return false;
+  if (state.timer) clearTimeout(state.timer);
+  state.attempts += 1;
+  const timer = setTimeout(() => {
+    const live = sourceRetryStates.get(resolved);
+    if (live && live.timer === timer) live.timer = undefined;
+    void reindexAllSettingMdInternal(resolved, deps, true).catch(() => undefined);
+  }, deps.sourceRetryDebounceMs ?? DEFAULT_SOURCE_RETRY_DEBOUNCE_MS);
+  timer.unref?.();
+  state.timer = timer;
+  sourceRetryStates.set(resolved, state);
+  return true;
+}
+
+/** Schedules a coalesced debounced reverse re-link pass for `setting_md` docs with unresolved links. */
+export function scheduleSettingMdReverseLinkReindex(
+  projectDir: string,
+  options: { cardSignature?: string; debounceMs?: number; deps?: SettingReindexDeps } = {},
+): boolean {
+  if (isTargetVectorWriter()) return false;
+  const resolved = path.resolve(projectDir);
+  if (
+    (unresolvedSettingDocsByProject.get(resolved)?.size ?? 0) === 0 &&
+    !hasPersistedUnresolvedSettingLinks(resolved)
+  )
+    return false;
+  if (options.cardSignature && lastReverseLinkCardSignature.get(resolved) === options.cardSignature)
+    return false;
+  const existing = reverseLinkTimers.get(resolved);
+  if (existing) clearTimeout(existing);
+  const timer = setTimeout(() => {
+    if (reverseLinkTimers.get(resolved) === timer) reverseLinkTimers.delete(resolved);
+    if (options.cardSignature) lastReverseLinkCardSignature.set(resolved, options.cardSignature);
+    void reindexAllSettingMd(resolved, options.deps ?? {}).catch(() => undefined);
+  }, options.debounceMs ?? DEFAULT_REVERSE_LINK_DEBOUNCE_MS);
+  timer.unref?.();
+  reverseLinkTimers.set(resolved, timer);
+  return true;
+}
+
+/** Cancels pending background retries / reverse-link timers (used in cleanup/tests). */
+export function cancelPendingSettingMdBackgroundWork(projectDir?: string): void {
+  const keys = projectDir
+    ? [path.resolve(projectDir)]
+    : [
+        ...new Set([
+          ...sourceRetryStates.keys(),
+          ...reverseLinkTimers.keys(),
+          ...unresolvedSettingDocsByProject.keys(),
+          ...lastReverseLinkCardSignature.keys(),
+        ]),
+      ];
+  for (const key of keys) {
+    const retry = sourceRetryStates.get(key);
+    if (retry?.timer) clearTimeout(retry.timer);
+    sourceRetryStates.delete(key);
+    const rev = reverseLinkTimers.get(key);
+    if (rev) clearTimeout(rev);
+    reverseLinkTimers.delete(key);
+    unresolvedSettingDocsByProject.delete(key);
+    lastReverseLinkCardSignature.delete(key);
+  }
+}
 
 /**
  * Default embed: one generateEmbeddings call, return the first vector. 30s
@@ -144,23 +222,7 @@ export function settingEntryId(projectId: string, settingId: string): string {
   return `${projectId}:${settingId}`;
 }
 
-/**
- * Build the asset-card lookup index for linked_entities resolution (Story 8.7
- * §1.4): card id / card name / card alias -> card id (= the card's entry_id —
- * the raw `card.id` namespace assetCardsIndexer writes, so relation edges JOIN
- * closure_entry directly). Tolerant resolution: a linked_entities entry may be
- * any of the three spellings. Best-effort: missing/corrupt project.yaml -> an
- * empty index (every link then warns + skips; never throws). Structural shape
- * only (mirror assetCardsIndexer's AssetCard cast — loadProject already
- * validated the doc).
- */
-
-/**
- * Resolve frontmatter linked_entities refs to card entry_ids. Unresolvable
- * refs warn + skip (a typo'd name must not炸 the doc's whole reindex); the
- * returned ids are deduped (a name + an id spelling of the same card yield one
- * edge). Pure + exported for unit testing.
- */
+/** Resolve frontmatter `linked_entities` refs to card entry_ids (unresolved refs warn + skip). */
 export function resolveSettingLinks(
   linked: string[] | undefined,
   lookup: Map<string, string>,
@@ -174,12 +236,6 @@ export function resolveSettingLinks(
   });
 }
 
-/**
- * Delete a setting doc's setting_link edges (per-doc scope: source='setting_link'
- * AND src=this entry — the graph indexer's rows are NEVER touched, mirror
- * relationIndexer's source-scoped replacement). Used by reindexSettingMd (full
- * replacement before insert) + reindexSettingMdDelete (doc removed from disk).
- */
 function deleteSettingLinks(
   db: ReturnType<typeof getDb>,
   projectId: string,
@@ -194,33 +250,20 @@ function deleteSettingLinks(
   );
 }
 
-/**
- * Reindex a single setting md doc into the derived `closure_*` index. Idempotent
- * + content-hash aware (unchanged body/frontmatter -> no-op). Best-effort
- * embedding: no model / failure / dim-mismatch / model-mismatch -> FTS-only
- * (pending_embed). Never throws on embed failure (logs + degrades); db write
- * errors propagate to the per-doc caller which logs + continues.
- *
- * Mirror closureCraftIndexer.reindexCraftDoc (file source + frontmatter-in-hash)
- * + assetCardsIndexer.reindexAssetCard (registry projectId + F9 clobber guard +
- * reindexed boolean). The content-hash payload covers every frontmatter/body
- * field that affects the STORED derived state (id / type / body / summary /
- * linked_entities — see step 3 below; tags / source are parsed but unstored and
- * deliberately excluded): a frontmatter-only edit (e.g. reclassifying `type`,
- * curating `summary`, editing `linked_entities`) triggers a reindex instead of
- * leaving a stale derived row (mirror craft CR-craft-kb-005 convention).
- *
- * @returns true when the doc was actually (re)written / re-embedded (the caller
- *   counts it as `reindexed`); false for a hash-skip no-op or an F9 collision
- *   skip (entry_id collides with a non-setting_md row). `force` bypasses the
- *   hash-skip, so a forced reindex returns true for every doc.
- */
+/** Reindex a single setting md doc into `closure_*` (idempotent, hash-aware, single WAL txn). */
 export async function reindexSettingMd(
   projectDir: string,
   filePath: string,
   deps: SettingReindexDeps = {},
 ): Promise<boolean> {
-  return reindexSettingMdDocument(projectDir, filePath, deps);
+  try {
+    return await reindexSettingMdDocument(projectDir, filePath, deps);
+  } catch (err) {
+    if (isRetryableSettingSourceChange(err)) {
+      scheduleSettingMdSourceRetry(projectDir, deps);
+    }
+    throw err;
+  }
 }
 
 /** A sweep inventory selects work; every document still captures and guards its own current source. */
@@ -262,15 +305,12 @@ async function prepareSettingMdDocument(
 
   const resolveSummary =
     deps.resolveSummaryModel ??
-    (requireModelResolutionPort('resolveSummaryModel') as () => ResolvedModel | null);
+    (getModelResolutionPorts().resolveSummaryModel as (() => ResolvedModel | null) | undefined) ??
+    (() => null);
   const db = getDb();
   ensureClosureEntryRatingScopeColumn(db);
 
-  // 1. Resolve the REGISTRY project_id (mirror 2.7 as-built: getProject(path)
-  //    ?.projectId, the namespace query_story / reindexAsset / reindexAssetCards
-  //    use - NOT project.yaml meta.id which is a UUID in a different namespace).
-  //    Without it, the row would be unqueryable (query_story's project_id filter
-  //    would never match); the watcher + post-registration open backfill reconcile.
+  // 1. Resolve the registry 5-digit project_id.
   const projectId = getProject(path.resolve(projectDir))?.projectId;
   if (!projectId) {
     getLogger().warn(
@@ -285,10 +325,6 @@ async function prepareSettingMdDocument(
   const content = capturedLinks.content;
   const { frontmatter, body } = capturedLinks.parsed;
   const settingId = capturedLinks.input.settingId;
-  // CR-craft-kb-007 (mirrored): an empty settingId (`.md` filename + no
-  // frontmatter id) namespaces to `${projectId}:` with an empty suffix, colliding
-  // with every other empty-id doc in the project. The scan path filters these,
-  // but a direct reindexSettingMd call must also skip + warn, never index.
   if (!settingId) {
     getLogger().warn(
       { filePath },
@@ -312,11 +348,7 @@ async function prepareSettingMdDocument(
       : undefined;
   const name = extractSettingName(bodyText) ?? settingId;
 
-  // 3. Content hash for diff/skip (BMad CR B2). Includes ONLY fields that affect
-  //    the STORED derived state: id (entry_id PK suffix), type (entry_type,
-  //    query_story entry_type filter), body (body_text + FTS + vec), rating_scope — plus, as
-  //    of Story 8.7 §3.1, summary (stored summary_text / identity vector) and
-  //    linked_entities (materialized closure_relation setting_link edges).
+  // 3. Content hash covers stored derived fields (id, type, body, summary, linked_entities, rating_scope).
   const hashPayload = JSON.stringify({
     id: settingId,
     type: entryType,
@@ -327,12 +359,7 @@ async function prepareSettingMdDocument(
   });
   const hash = createHash('sha256').update(hashPayload).digest('hex');
 
-  // 4. Content-hash skip + F9 clobber guard. The entry_id namespace
-  //    (`${projectId}:${settingId}`) makes a collision with a raw card.id /
-  //    asset_id unlikely, but normalize the asymmetry (mirror assetCardsIndexer
-  //    F9): if an existing row at this entry_id is NOT a setting_md row, skip +
-  //    warn so a project_assets / asset_card row is never clobbered by a setting
-  //    doc upsert.
+  // 4. Content-hash skip + non-setting_md clobber guard.
   const existing = db
     .prepare(
       'SELECT project_id, body_text, content_hash, source_kind, summary_text, summary_source, summary_hash, rating_scope FROM closure_entry WHERE entry_id=?',
@@ -361,6 +388,12 @@ async function prepareSettingMdDocument(
   }
   // Capture the resolver inputs before every summary/vector/readback await.
   resolveSettingLinks(frontmatter.linked_entities, capturedLinks.lookup, { projectId, entryId });
+  const linkIssue = settingLinkCompletionIssue(capturedLinks);
+  trackSettingDocLinkResolution(
+    projectDir,
+    filePath,
+    linkIssue === 'setting-link-target-unresolved',
+  );
   const observed = observeSourceLive(projectDir, {
     work: { namespace: 'project', registryId: projectId, workId: capturedLinks.input.workId },
     domain: 'project-document',
@@ -385,7 +418,7 @@ async function prepareSettingMdDocument(
     !inventoryDocument.issue &&
     inventoryDocument.settingId === settingId &&
     JSON.stringify(inventoryDocument.source) === JSON.stringify(capturedLinks.input.settingFile) &&
-    !settingLinkCompletionIssue(capturedLinks);
+    !linkIssue;
   const assertLinksCurrent = () => {
     deps.nativeSummaryContext?.abortSignal.throwIfAborted();
     assertSettingLinkSourceCurrent(db, projectDir, linkBasis);
@@ -536,17 +569,7 @@ async function prepareSettingMdDocument(
       const bodyVec = prepared.vectors?.[0] ?? null;
       const identityVec = prepared.vectors?.[1] ?? null;
       const modelId = prepared.modelId;
-      // 8. Single WAL transaction: closure_entry upsert (trigger syncs entry_fts) +
-      //    entry_vec delete-then-insert (both vector kinds) + closure_relation
-      //    setting_link replacement. CR-craft-kb-009 pattern: ALWAYS delete the
-      //    existing entry_vec rows for this entry_id (even when the vectors failed /
-      //    mismatched), THEN insert only when fresh vectors landed - without the
-      //    unconditional delete, a transient embed failure on an EDITED doc would
-      //    leave a stale vector that KNN-matches OLD content JOINed to the NEW
-      //    body_text just written above. The setting_link delete-then-insert is the
-      //    doc's self-managed orphan cleanup (targets no longer listed are dropped);
-      //    it is scoped to source='setting_link' so the graph indexer's rows are
-      //    never touched.
+      // 8. Single WAL transaction: closure_entry upsert + vector publication + setting_link replacement.
       db.transaction(() => {
         prepared.assertCurrent();
         assertLinksCurrent();
@@ -586,6 +609,9 @@ async function prepareSettingMdDocument(
         published = true;
       })();
       assertLinksCurrent();
+      if (!prepared.vectors && isRetryableSettingSourceChange(prepared.reason)) {
+        scheduleSettingMdSourceRetry(projectDir, deps);
+      }
       return published;
     } finally {
       prepared.dispose();
@@ -659,17 +685,7 @@ async function prepareSettingMdDocument(
   };
 }
 
-/**
- * Remove a setting doc's derived index rows (closure_entry delete fires the AFTER
- * DELETE trigger clearing entry_fts; entry_vec delete gated on the vec
- * extension; setting_link relation delete clears the doc's materialized
- * linked_entities edges — Story 8.7 §1.4, scoped to source='setting_link' so
- * graph-indexer rows are untouched). Single transaction keeps the derived faces
- * consistent. Used by orphan cleanup.
- *
- * @param projectId  the registry project_id (entry_id namespace prefix).
- * @param settingId  the doc's stable id (entry_id namespace suffix).
- */
+/** Remove a setting doc's derived index rows and setting_link edges in a single txn. */
 export function reindexSettingMdDelete(projectId: string, settingId: string): void {
   const entryId = settingEntryId(projectId, settingId);
   const db = getDb();
@@ -688,33 +704,7 @@ export function reindexSettingMdDelete(projectId: string, settingId: string): vo
   })();
 }
 
-/**
- * Reindex EVERY setting md doc for a project into the derived `closure_*` index.
- * Mirror closureCraftIndexer.scanAndReindexCraftKb + assetCardsIndexer.reindexAssetCards
- * (scan + orphan cleanup + per-doc reindex + per-project serialization +
- * force-path dim probe), adapted for a project-scoped `settings/` source.
- *
- * Flow:
- * 1. Resolve the REGISTRY project_id via `getProject(path.resolve(projectDir))`
- *    (same namespace `query_story` / `reindexAssetCards` use - NOT `meta.id`),
- *    then `listSettingMdFiles(projectDir)` -> docs.
- * 2. Orphan cleanup: closure_entry rows with (project_id, source_kind='setting_md')
- *    whose entry_id is no longer on disk -> delete. Only `'setting_md'` rows are
- *    touched - project_assets' `'asset_card'` + asset_cards' `'setting_card'`
- *    rows are owned by their own indexers.
- * 3. Per-doc reindex (hash skip + best-effort embed + single WAL txn).
- *
- * Best-effort: a project not yet registered (no registry projectId) returns zero
- * counts without touching the index (the watcher + post-registration open backfill
- * reconcile). Per-doc failures are logged + skipped so one bad doc never aborts
- * the scan. No embedding model -> FTS-only for every doc (does NOT throw - mirror
- * reindexAssetCards; the manual rebuild IPC's `reindexAll` throws first on a
- * no-model state, so this path is only reached when a model IS configured).
- *
- * @returns `reindexed` (docs actually (re)written / re-embedded; hash-skip no-ops
- *   are NOT counted - mirror assetCardsIndexer F1) + `orphaned` (stale derived
- *   rows deleted).
- */
+/** Reindex every `settings/*.md` doc for a project (orphan cleanup + per-doc incremental pass). */
 async function runReindexAllSettingMd(
   projectDir: string,
   deps: SettingReindexDeps = {},
@@ -813,19 +803,9 @@ async function runReindexAllSettingMd(
     })();
   }
 
-  // 3. Force-path dim probe (mirror assetCardsIndexer F2 / BLIND-3=ACCEPT-3): on
-  //    a dim-change model swap, ensure entry_vec is rebuilt at the new dim BEFORE
-  //    per-doc embedding. setting_md shares entry_vec with project_assets +
-  //    asset_cards; a pure-setting_md project (no project_assets / cards) makes
-  //    `reindexAll` early-return before its dim probe, so without this the stale
-  //    entry_vec degrades every doc re-embed to FTS-only (dim-mismatch guard).
-  //    Only on `force` (the authorized model-swap migration path): a normal save
-  //    keeps the same model, so a probe would be a wasted embed on every save.
-  //    Idempotent `ensureEntryVecDim` no-ops when the dim already matches, so the
-  //    rebuild sweep (reindexAll -> reindexAssetCards -> reindexAllSettingMd)
-  //    does not double-DROP.
-  // 4. Per-doc reindex (hash skip makes unchanged docs a cheap no-op).
+  // 3. Per-doc reindex (hash-skip makes unchanged docs a cheap no-op).
   let reindexed = 0;
+  let sawSourceChange = false;
   for (const { relativePath } of files) {
     await yieldToEventLoop(undefined, sweepSignal ? { signal: sweepSignal } : undefined);
     sweepSignal?.throwIfAborted();
@@ -835,6 +815,7 @@ async function runReindexAllSettingMd(
     } catch (err) {
       sweepSignal?.throwIfAborted();
       if (deps.nativeSummaryContext?.enhancedArmed || isNativeSummaryControlError(err)) throw err;
+      if (isRetryableSettingSourceChange(err)) sawSourceChange = true;
       getLogger().warn(
         { err: err instanceof Error ? err.message : String(err), filePath },
         'setting_md reindex: per-doc reindex failed - continuing',
@@ -843,8 +824,10 @@ async function runReindexAllSettingMd(
   }
 
   sweepSignal?.throwIfAborted();
-  if (JSON.stringify(readSettingLinkProject(db, projectDir, projectId)) !== projectBaseline)
+  if (JSON.stringify(readSettingLinkProject(db, projectDir, projectId)) !== projectBaseline) {
+    scheduleSettingMdSourceRetry(projectDir, deps);
     throw new Error('setting-link-work-changed-during-sweep');
+  }
   const finalInventory = scanSettingMdInventory(
     project.physicalProjectPath,
     deps.nativeSummaryContext?.abortSignal,
@@ -859,38 +842,37 @@ async function runReindexAllSettingMd(
       },
       'setting_md reindex: settings inventory changed during incremental sweep',
     );
+    scheduleSettingMdSourceRetry(projectDir, deps);
     throw new Error('setting-link-inventory-changed-during-sweep');
+  }
+
+  if (sawSourceChange) {
+    scheduleSettingMdSourceRetry(projectDir, deps);
+  } else {
+    const resolved = path.resolve(projectDir);
+    const retry = sourceRetryStates.get(resolved);
+    if (retry) {
+      if (retry.timer) clearTimeout(retry.timer);
+      sourceRetryStates.delete(resolved);
+    }
   }
 
   return { reindexed, orphaned };
 }
 
-/** Read a setting md doc's body for the force-path dim probe (best-effort:
- *  unreadable -> empty string). */
-/**
- * Per-project serialization wrapper (mirror assetCardsIndexer F5 / EDGE-2). A
- * concurrent backfill + watcher reindex on the same project can race: the
- * backfill reads the doc list once, then slowly iterates embeds; a mid-scan
- * delete + save makes the watcher reindex see the deleted doc as an orphan
- * (correct) while the still-running backfill re-upserts it from its STALE list
- * (resurrects it) until the next save. Serialize same-project reindexes via a
- * module-level in-flight Map: a second call CHAINS onto the prior promise (runs
- * after it settles, re-reading the latest docs) so it never races. This also
- * honors the API-concurrency guard (no parallel embeds per project - memory
- * feedback-api-concurrency-no-parallel).
- *
- * The chain runs the second call AFTER the first settles (fulfilled OR rejected),
- * mirroring withProjectLock's `prev.then(() => op(), () => op())` pattern so a
- * failed prior reindex never dead-locks the queue. The in-flight slot is cleared
- * on settle so a later call starts fresh.
- */
+/** Per-project serialization wrapper for `runReindexAllSettingMd`. */
 const inflightReindexes = new Map<string, Promise<{ reindexed: number; orphaned: number }>>();
 
-export async function reindexAllSettingMd(
-  projectDir: string,
-  deps: SettingReindexDeps = {},
+function reindexAllSettingMdInternal(
+  resolved: string,
+  deps: SettingReindexDeps,
+  fromRetry: boolean,
 ): Promise<{ reindexed: number; orphaned: number }> {
-  const resolved = path.resolve(projectDir);
+  if (!fromRetry) {
+    const retry = sourceRetryStates.get(resolved);
+    if (retry?.timer) clearTimeout(retry.timer);
+    sourceRetryStates.delete(resolved);
+  }
   const prior = inflightReindexes.get(resolved);
   const current = prior
     ? prior.then(
@@ -904,4 +886,11 @@ export async function reindexAllSettingMd(
   };
   void current.then(clear, clear);
   return current;
+}
+
+export async function reindexAllSettingMd(
+  projectDir: string,
+  deps: SettingReindexDeps = {},
+): Promise<{ reindexed: number; orphaned: number }> {
+  return reindexAllSettingMdInternal(path.resolve(projectDir), deps, false);
 }

@@ -229,7 +229,6 @@ export function CreativePhilosophySection({
   );
   const handleCharacterSchoolsChange = (next: CharacterDesignSchoolId[] | undefined) =>
     commitPatch({ characterDesignSchools: next });
-
   return (
     <section
       className="overview-philosophy closure-card"
@@ -255,9 +254,10 @@ export function CreativePhilosophySection({
                 )}
                 {schoolSummaryText && (
                   <Badge
-                    appearance="outline"
-                    color="subtle"
+                    appearance="tint"
+                    color="informative"
                     shape="rounded"
+                    className="overview-philosophy-summary-school"
                     data-testid="philosophy-summary-schools"
                   >
                     {schoolSummaryText}

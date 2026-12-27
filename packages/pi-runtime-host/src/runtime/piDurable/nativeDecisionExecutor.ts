@@ -82,6 +82,7 @@ export interface NativeDecisionExecutorOptions {
     context: NativeEnhancedDecisionContext,
   ) => Promise<void>;
   readonly privateRoot?: string;
+  readonly projectId?: string;
   readonly limits?: Partial<NativeDecisionTransportLimits>;
   /** Original Main-owned runtime and existing LocalResources, never an arbitrary loopback server. */
   readonly localRuntime?: LocalLlamaDecisionRuntime;
@@ -425,6 +426,7 @@ export function createNativeDecisionExecutor(
           taskType: `enhanced-decision:${request.purpose}`,
           callId: request.requestId,
           budgetAttemptId: attemptId,
+          ...(options.projectId?.trim() ? { projectId: options.projectId.trim() } : {}),
           stream: false,
           success,
           latencyMs: dispatchEndedAt! - dispatchStartedAt,

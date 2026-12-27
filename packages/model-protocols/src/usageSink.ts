@@ -116,6 +116,30 @@ export type AttemptMeteringRecord = {
 
 /** 模块级缺省 no-op——未装配时协议层零行为变化（无第二写点、无 IO）。 */
 let usageSink: GenerationUsageSink = () => {};
+let usageProjectIdResolver: ((projectPath: string) => string | undefined) | undefined;
+
+/**
+ * 生产主进程启动时注入一次（与 `setGenerationUsageSink` 同点装配）：
+ * 把 `projectPath` 解析为已登记的项目 `projectId`（never-throws，未装配/未登记返回 `undefined`）。
+ */
+export function setGenerationUsageProjectIdResolver(
+  resolver: ((projectPath: string) => string | undefined) | undefined,
+): void {
+  usageProjectIdResolver = resolver;
+}
+
+export function resolveGenerationUsageProjectId(
+  projectPath: string | undefined,
+): string | undefined {
+  const trimmed = projectPath?.trim();
+  if (!trimmed || !usageProjectIdResolver) return undefined;
+  try {
+    const resolved = usageProjectIdResolver(trimmed)?.trim();
+    return resolved || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * 装配/卸载计量 sink（shell main whenReady 一次装配；测试 afterEach 传 undefined 还原）。

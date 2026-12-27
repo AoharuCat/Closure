@@ -46,6 +46,33 @@ const ONE_OFF_LOCAL_SPAN_EDIT_RE =
 const ONE_OFF_VERB_FIRST_LOCAL_EDIT_RE =
   /(?:^|(?:请|帮我|帮忙|麻烦|先|顺便)?\s*)(?:删掉|删除|去掉|删去|移除|挪走|改掉|重写|润色|扩写|缩写)(?:一下)?(?:这|那|上面|刚才|第[一二三四五六七八九十\d]+[章节段句行])/;
 
+const WORKFLOW_STEP_ORCHESTRATION_RE =
+  /(?:(?:^|[，,：:\s])(?:接下来|下面|现在|然后|随后|下一步|紧接着|顺便|先|再)?\s*(?:请|请你|帮我|帮忙|麻烦|麻烦你|直接|开始|继续|依次|按顺序|逐步)?\s*(?:执行|推进|进入|开展|进行|开始|完成|落实|启动|实施)\s*(?:第\s*[一二三四五六七八九十百\d]+\s*[步阶段轮环项节]|(?:下一步|下阶段|以下|上面|上述|这(?:一)?(?:步|阶段|轮|批)|筹备|建档|立项|初始化)(?:的)?(?:步骤|任务|工作|流程|安排|计划|清单)?)|(?:^|[\s,:])(?:now|next|then)?\s*(?:please\s+)?(?:execute|run|perform|proceed\s+to|move\s+to|complete|start)\s+(?:step\s+\d+|phase\s+\d+|the\s+(?:next|first|second|third|fourth|fifth)\s+step|the\s+following\s+(?:steps|tasks|checklist)))/i;
+
+const WORKSPACE_ARTIFACT_NOUN_RE =
+  /(?:作品(?:页面|档案|库|设定|文档)?|大纲(?:页|页面)?|长篇大纲|总纲|分卷(?:规划|大纲)?|分场(?:细纲|大纲)?|细纲|章节(?:大纲|结构|规划)?|结构画布|故事结构|设定集|设定页|设定文档|人物卡|角色卡|世界观卡|设定卡|资产卡|关系图(?:谱)?|伏笔账本|地图|写作规则(?:页|文档)?|项目(?:文件|档案|设定)?|页面|档案|表单|卡片|文档|磁盘|本地)/;
+
+const WORKFLOW_WRITE_VERB_RE =
+  /(?:真正|正式|直接|统一|批量|完整|依次|顺便|一并)?(?:写入|录入|落盘|填入|填进|导入|写进|放进|同步到|保存到|提交到|归档到|更新到|落到|建进|补进)/;
+
+const WORKFLOW_BA_WRITE_COMMAND_RE =
+  /(?:^|[，,：:\s])(?:请|请你|帮我|帮忙|麻烦|麻烦你|顺便|先|再|直接)?\s*(?:把|将)[^。！？\n]{1,64}(?:真正|正式|直接|统一|批量|完整)?(?:写入|录入|落盘|填入|填进|写进|放进|同步到|保存到|提交到|归档到|更新到|落到|建进|补进)/;
+
+const WORKFLOW_SCAFFOLD_VERB_TARGET_RE =
+  /(?:^|[，,：:\s])(?:请|请你|帮我|帮忙|麻烦|麻烦你|先|再|顺便|依次|正式)?\s*(?:创建|新建|建立|搭建|补全|补齐|初始化|导入|生成|规划|梳理并写入|拆解并写入|整理并写入|确立并写入|正式确立|确立本作)\s*[^。！？\n]{0,36}(?:长篇大纲|总纲|大纲|分卷|分场|细纲|人物卡|角色卡|设定卡|资产卡|设定集|世界观|关系图|伏笔账本|写作规则|本作|基调|筹备|建档|立项|页面|档案|文档|自检清单)/;
+
+const NUMBERED_LIST_MARKER_RE =
+  /(?:^|[\n；;，,\s])(?:\(\s*\d{1,2}\s*\)|（\s*\d{1,2}\s*）|\d{1,2}\s*[)）.\]、]|[一二三四五六七八九十]{1,2}\s*[、.)）])\s*/g;
+
+const LEADING_NUMBERED_LIST_MARKER_RE =
+  /^\s*(?:\(\s*\d{1,2}\s*\)|（\s*\d{1,2}\s*）|\d{1,2}\s*[)）.\]、]|[一二三四五六七八九十]{1,2}\s*[、.)）])\s*/;
+
+const NUMBERED_OPERATIONAL_TASK_HEAD_RE =
+  /^\s*(?:\(\s*\d{1,2}\s*\)|（\s*\d{1,2}\s*）|\d{1,2}\s*[)）.\]、]|[一二三四五六七八九十]{1,2}\s*[、.)）])\s*(?:请|帮我|先|再|顺便|统一|完整|正式|真正)?\s*(?:把|将|确立|建立|搭建|创建|新建|生成|编写|撰写|规划|补全|补齐|完善|写入|落盘|录入|初始化|落实|推进|执行|完成|输出|产出|整理|梳理|导入|更新|同步|提交|核对|自检)/;
+
+const EXPLICIT_DURABLE_CRAFT_MEMORY_RE =
+  /(?:记住以后|以后(?:所有书|写书|都)?(?:不要|别|少用|少写|多用|多写|保持|尽量)|跨书(?:记住|不要|别)|所有书都|每本书都|from\s+now\s+on|always\s+avoid)/i;
+
 const DIALOGUE_ATTRIBUTION_RE =
   /(?:说道|问道|笑道|冷笑道|叹道|喊道|低声道|轻声道|开口道|冷声道|沉声道|怒道|叫道|答道|回道|呢喃道|嘀咕道|自语道|道|才说|轻声说|低声说|冷声说|开口说|笑着说|叹气说|喃喃说)[：:]?\s*[“"「『]/;
 
@@ -180,6 +207,80 @@ export function isOneOffLocalEditClause(clause: string): boolean {
   );
 }
 
+/**
+ * Detects one-off workflow orchestration / step execution / workspace page-write commands
+ * (e.g. "接下来请执行第二步：帮我把长篇大纲…真正写入…", "5）正式确立本作冷峻克制的…")
+ * so operational instructions are never misclassified as permanent novel craft rules.
+ */
+export function isWorkflowOrchestrationOrWriteCommandClause(clause: string): boolean {
+  const trimmed = clause.trim();
+  if (!trimmed) return false;
+  if (WORKFLOW_STEP_ORCHESTRATION_RE.test(trimmed)) return true;
+  if (WORKFLOW_BA_WRITE_COMMAND_RE.test(trimmed)) return true;
+  if (WORKFLOW_WRITE_VERB_RE.test(trimmed) && WORKSPACE_ARTIFACT_NOUN_RE.test(trimmed)) {
+    return true;
+  }
+  if (NUMBERED_OPERATIONAL_TASK_HEAD_RE.test(trimmed)) return true;
+  if (WORKFLOW_SCAFFOLD_VERB_TARGET_RE.test(trimmed)) {
+    // Allow explicit cross-turn durable craft memory unless paired with a page-write verb.
+    if (EXPLICIT_DURABLE_CRAFT_MEMORY_RE.test(trimmed) && !WORKFLOW_WRITE_VERB_RE.test(trimmed)) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function extractNumberedChecklistItems(message: string): string[] {
+  const matches = [...message.matchAll(NUMBERED_LIST_MARKER_RE)];
+  if (matches.length < 2) return [];
+  const items: string[] = [];
+  for (let i = 0; i < matches.length; i += 1) {
+    const start = matches[i]!.index ?? 0;
+    const end = i + 1 < matches.length ? (matches[i + 1]!.index ?? message.length) : message.length;
+    const slice = message.slice(start, end).trim();
+    if (slice.length >= 4) items.push(slice);
+  }
+  return items;
+}
+
+/**
+ * Detects multi-step operational task checklists / workflow orchestration prompts as a whole
+ * message, while preserving genuine numbered author craft-rule lists (e.g. "1. 别用太多心理独白").
+ */
+export function isMultiStepWorkflowChecklistMessage(message: string): boolean {
+  const normalized = message.replace(/\r\n/g, '\n').trim();
+  if (!normalized) return false;
+  const numberedItems = extractNumberedChecklistItems(normalized);
+  const hasStepHeader = WORKFLOW_STEP_ORCHESTRATION_RE.test(normalized);
+  const hasPageWriteHeader =
+    WORKFLOW_BA_WRITE_COMMAND_RE.test(normalized) ||
+    (WORKFLOW_WRITE_VERB_RE.test(normalized) && WORKSPACE_ARTIFACT_NOUN_RE.test(normalized));
+
+  if (hasStepHeader) {
+    if (numberedItems.length >= 2) return true;
+    if (hasPageWriteHeader) return true;
+    if (!EXPLICIT_DURABLE_CRAFT_MEMORY_RE.test(normalized)) return true;
+  }
+
+  if (numberedItems.length >= 2) {
+    let operationalCount = 0;
+    for (const item of numberedItems) {
+      const stripped = item.replace(LEADING_NUMBERED_LIST_MARKER_RE, '').trim();
+      if (
+        isWorkflowOrchestrationOrWriteCommandClause(item) ||
+        isWorkflowOrchestrationOrWriteCommandClause(stripped)
+      ) {
+        operationalCount += 1;
+      }
+    }
+    if (operationalCount >= 2) return true;
+    if (hasPageWriteHeader && operationalCount >= 1) return true;
+  }
+
+  return false;
+}
+
 export function isNarrativeProseClause(clause: string): boolean {
   const trimmed = clause.trim();
   if (!trimmed) return false;
@@ -236,6 +337,7 @@ export function shouldSkipWholeUserMessage(trimmedMessage: string): boolean {
   if (isSlashOrSkillCommand(trimmedMessage)) return true;
   if (isPureConfirmationOrChoice(trimmedMessage)) return true;
   if (isSessionControlCommand(trimmedMessage)) return true;
+  if (isMultiStepWorkflowChecklistMessage(trimmedMessage)) return true;
   if (isLikelyPastedProseMessage(trimmedMessage)) return true;
   return false;
 }
@@ -248,6 +350,7 @@ export function shouldSkipCandidateClause(clause: string): boolean {
   if (isSessionControlCommand(trimmed)) return true;
   if (isQuestionClause(trimmed)) return true;
   if (isNarrativeProseClause(trimmed)) return true;
+  if (isWorkflowOrchestrationOrWriteCommandClause(trimmed)) return true;
   if (isOneOffAnalysisOrQueryClause(trimmed)) return true;
   if (isOneOffLocalEditClause(trimmed)) return true;
   return false;

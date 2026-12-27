@@ -294,7 +294,7 @@ async function computeProjectedEpisodes(
   if (!validated.success) {
     return {
       ok: false,
-      message: `集纲更新被拒：投影后的集纲数据校验失败（${validated.error.message}）。add 须携带完整集（id + index + title 必填），update 的 patch 须合法。`,
+      message: `集纲更新被拒：投影后的集纲数据校验失败（${validated.error.message}）。add 须携带完整集（id + index + title 必填，index 从 0 开始、第 1 集为 0），update 的 patch 须合法。`,
     };
   }
 
@@ -374,7 +374,7 @@ function summarizeEpisodeActions(actions: readonly EpisodeAction[]): string {
   return actions
     .map((a) => {
       if (a.op === 'add_episode')
-        return `+ 集 ${a.episode.id}（#${a.episode.index} ${a.episode.title}）`;
+        return `+ 集 ${a.episode.id}（第 ${a.episode.index + 1} 集，index=${a.episode.index}：${a.episode.title}）`;
       if (a.op === 'update_episode') {
         const fields = Object.keys(a.patch).join(', ') || '无字段';
         return `~ 集 ${a.episodeId}（${fields}）`;
@@ -485,7 +485,7 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
   if (actionList.length === 0) {
     return preWriteRefusal(
       'episode_outlines_update',
-      '集纲更新已跳过：操作列表为空。请至少提供一条操作——add_episode（episode：id + index + title 必填）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
+      '集纲更新已跳过：操作列表为空。请至少提供一条操作——add_episode（episode：id + index + title 必填，index 从 0 开始、第 1 集为 0）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
       autoApply,
       'empty-actions',
     );
@@ -500,7 +500,7 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
     return preWriteRefusal(
       'episode_outlines_update',
       `集纲更新被拒：操作格式无效（${reason}）。` +
-        '可用操作为 add_episode（episode：完整集，id + index + title 必填）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
+        '可用操作为 add_episode（episode：完整集，id + index + title 必填，index 从 0 开始、第 1 集为 0）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
       autoApply,
       'invalid-action-schema',
     );

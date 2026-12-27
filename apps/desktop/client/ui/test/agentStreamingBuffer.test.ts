@@ -427,14 +427,18 @@ describe('CR-T1-037 缓冲非空但占位缺失 → flush 重建占位（切走�
   });
 });
 
-describe('CR-T1-038a 流停滞看门狗（60s 无新 delta → 占位标 stalled）', () => {
-  it('60s 无 delta → flush 置 stalled:true；新 delta 到达 → 下一窗摘标', () => {
+describe('CR-T1-038a 流停滞看门狗（正文 90s 无新 delta → 占位标 stalled）', () => {
+  it('60.5s 未误报停滞；越过 90s 无 delta → 置 stalled:true；新 delta 到达 → 下一窗摘标', () => {
     handleAgentStreamEvent(useTestStore, ev(delta('m1', '正文开头')));
     vi.advanceTimersByTime(250);
     expect(useTestStore.getState().agentMessages[0].stalled).toBeUndefined();
 
-    // 静默断流 60s+（fake-timer 同步推进 Date）——flush 窗标记停滞。
+    // 正文阶段放宽至 90s：60.5s 静默仍不得误标停滞。
     vi.advanceTimersByTime(60_500);
+    expect(useTestStore.getState().agentMessages[0].stalled).toBeUndefined();
+
+    // 继续静默越过 90s（至 90_750ms）——flush 窗标记停滞。
+    vi.advanceTimersByTime(30_000);
     expect(useTestStore.getState().agentMessages[0].stalled).toBe(true);
     // 内容不因停滞丢（假活破除≠终态）。
     expect(useTestStore.getState().agentMessages[0].content).toBe('正文开头');
@@ -446,7 +450,7 @@ describe('CR-T1-038a 流停滞看门狗（60s 无新 delta → 占位标 stalled
     expect(useTestStore.getState().agentMessages[0].content).toBe('正文开头恢复续写');
   });
 
-  it('持续有 delta（<60s 间隔）不误标停滞', () => {
+  it('持续有 delta（<90s 间隔）不误标停滞', () => {
     handleAgentStreamEvent(useTestStore, ev(delta('m1', 'a')));
     for (let i = 0; i < 5; i++) {
       vi.advanceTimersByTime(30_000);

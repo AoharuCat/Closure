@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { z } from 'zod';
 import type Database from 'better-sqlite3';
 import { sourceLifecycleRefSchema, type SourceRef } from '@closure/shared-contracts';
 import { readNativeConsumedFile, nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
+import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
 import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { deriveSettingId, parseSettingMd } from './settingMd';
 import {
@@ -92,14 +92,13 @@ export function readSettingLinkProject(
   )
     throw new Error('setting-link-work-unavailable');
   const physicalProjectPath = realpathSync.native(path.resolve(projectDir));
-  const projectRead = readNativeConsumedFile(
-    path.join(physicalProjectPath, 'project.yaml'),
-    physicalProjectPath,
-  );
-  if (!projectRead.bytes) throw new Error('setting-link-source-missing');
-  const project = projectInputsSchema.parse(
-    yaml.parse(projectRead.bytes.toString('utf8').replace(/^\uFEFF/, '')),
-  );
+  let projectRead: ReturnType<typeof readNativeChapterProjectDocumentWithSha>;
+  try {
+    projectRead = readNativeChapterProjectDocumentWithSha(physicalProjectPath);
+  } catch {
+    throw new Error('setting-link-source-missing');
+  }
+  const project = projectInputsSchema.parse(projectRead.doc);
   const cards = project.asset_cards ?? [];
   return {
     projectId,

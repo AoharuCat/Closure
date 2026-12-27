@@ -1759,10 +1759,8 @@ function scheduleDeferredColdStartGlobalSweeps(embeddingStartupReady: Promise<un
   const armSweepAfterDelay = (delayMs: number) => {
     if (physicalQuitStarted || coldStartSweepsDispatched || coldStartSweepAbort.signal.aborted)
       return;
-    if (coldStartSweepTimer !== null) {
-      clearTimeout(coldStartSweepTimer);
-      coldStartSweepTimer = null;
-    }
+    if (coldStartSweepTimer !== null) clearTimeout(coldStartSweepTimer);
+    coldStartSweepTimer = null;
     const timer = setTimeout(() => {
       coldStartSweepTimer = null;
       if (physicalQuitStarted || coldStartSweepsDispatched || coldStartSweepAbort.signal.aborted)
@@ -1934,21 +1932,22 @@ const shutdownCoordinator = createMainShutdownCoordinator({
     detachPowerMonitorBridge = undefined;
     detachExternalOpenAppListeners();
     void shutdownAppProxy();
-    if (coldStartSweepTimer !== null) {
-      clearTimeout(coldStartSweepTimer);
-      coldStartSweepTimer = null;
-    }
+    if (coldStartSweepTimer !== null) clearTimeout(coldStartSweepTimer);
+    coldStartSweepTimer = null;
     coldStartIdle.cancel();
-    // M-P3-03: cooperatively abort any in-flight 8s deferred vector rebuild immediately on quit.
     coldStartSweepAbort.abort(new Error('app-quit'));
     cancelAllProjectOpenSessions('app-quit');
+    void import('./db/assetCardsIndexer')
+      .then((m) => m.cancelPendingAssetCardsRetries())
+      .catch(() => {});
+    void import('./db/settingMdIndexer')
+      .then((m) => m.cancelPendingSettingMdBackgroundWork())
+      .catch(() => {});
     localLlamaStartupAbort.abort(new Error('local-llama-main-quit'));
     const clearVectorColdStart = readOptionalModuleExport(
       () => vectorIntegrationMod.setVectorIntegrationColdStartHook,
     );
-    if (typeof clearVectorColdStart === 'function') {
-      clearVectorColdStart(undefined);
-    }
+    if (typeof clearVectorColdStart === 'function') clearVectorColdStart(undefined);
     sdkNwmIpcOff?.();
     sdkNwmIpcOff = undefined;
     sdkNwmEmbeddingOff?.();
@@ -1958,9 +1957,7 @@ const shutdownCoordinator = createMainShutdownCoordinator({
     stopVectorIntegrationAdmission();
     embeddingSettings?.stopAdmission();
   },
-  sealMineruInstallation: () => {
-    mineruInstallation?.seal();
-  },
+  sealMineruInstallation: () => mineruInstallation?.seal(),
   startNativeParseDrain: async () => {
     const failures: unknown[] = [];
     try {

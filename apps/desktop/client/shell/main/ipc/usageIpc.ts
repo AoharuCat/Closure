@@ -37,7 +37,13 @@ import {
 } from '@closure/shared-contracts';
 import { setBridgeUsageSink } from '@closure/desktop-agent';
 import type { GenerationCallRecord } from '@closure/model-protocols';
-import { dispatchGenerationCallRecord, setGenerationUsageSink } from '@closure/model-protocols';
+import {
+  dispatchGenerationCallRecord,
+  setGenerationUsageProjectIdResolver,
+  setGenerationUsageSink,
+} from '@closure/model-protocols';
+import { isDbOpen } from '@closure/storage-engine/db';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   clearLedger,
   insertUsageLog,
@@ -437,6 +443,10 @@ export function notifyProviderUsageOutcome(record: GenerationCallRecord): boolea
 }
 
 export function installUsageMeteringProduction(): void {
+  setGenerationUsageProjectIdResolver((projectPath) => {
+    if (!isDbOpen()) return undefined;
+    return getProject(projectPath)?.projectId;
+  });
   setGenerationUsageSink((record) => {
     insertUsageLog(record);
     const internalHandoff = isInternalOverflowCompactionHandoffRecord(record);

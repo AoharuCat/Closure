@@ -213,6 +213,7 @@ writing:
     done: "재추출 완료: 파생 상태가 새로고침되었습니다"
     failed: "재추출 실패: {reason}"
     landed: "재추출 완료: {fields}이(가) 자동 반영되었습니다"
+    partial: "재추출 일부 완료: {count}개 항목이 완료되지 않았습니다"
   consultationMode:
     label: "심층 합동 진단"
     ariaLabel: "챕터 고난도 추론 및 줄거리 의회 모드"

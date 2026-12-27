@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { AssistantMessage, Usage } from '@earendil-works/pi-ai';
 import type { TextGenerationRequest, TextGenerationResponse } from '@closure/shared-contracts';
 import * as modelProtocols from '@closure/model-protocols';
-import { dispatchGenerationCallRecord, usageToLedgerTokenFields } from '@closure/model-protocols';
+import {
+  dispatchGenerationCallRecord,
+  resolveGenerationUsageProjectId,
+  usageToLedgerTokenFields,
+} from '@closure/model-protocols';
 import type { GenerationDelta } from '@closure/model-protocols';
 import { generateChatgptPlanAttempt, type PlanUsage } from '../chatgptPlan';
 import { classifyChatGPTPlanFailure, type ChatGPTPlanFailureCategory } from '../chatgptPlan/errors';
@@ -107,6 +111,11 @@ export async function generateNativeChatgptPlanAttempt(
   await preparation.assertCurrent();
   assertCurrent();
   const started = Date.now();
+  const projectId = resolveGenerationUsageProjectId(preparation.projectPath);
+  const chapterId =
+    preparation.kind !== 'compaction-summary'
+      ? preparation.targetChapterId?.trim() || undefined
+      : undefined;
   const identity = {
     ts: started,
     protocol: 'openai-chatgpt' as const,
@@ -117,6 +126,8 @@ export async function generateNativeChatgptPlanAttempt(
     lane: request.lane,
     taskType: request.taskType,
     sessionId: request.sessionId,
+    ...(projectId !== undefined ? { projectId } : {}),
+    ...(chapterId !== undefined ? { chapterId } : {}),
   };
   let receipt: PlanUsage | undefined;
   let deliveredImageHashes: readonly string[] | undefined;

@@ -68,6 +68,9 @@ import {
   type VectorBatchResult,
 } from '@closure/storage-engine/db/vectorMigration';
 import {
+  flushPendingVectorShardDeletes,
+  pruneIdleVectorStoreHandles,
+  scheduleCoalescedShardGc,
   validateVector,
   vectorDigest,
   vectorPayloadKey,
@@ -175,6 +178,7 @@ type Host = {
   invalidStores: Set<string>;
   deletionFence: object;
   deleting: number;
+  gcTimer?: ReturnType<typeof setTimeout>;
 };
 let host: Host | undefined;
 // The App still owns this shared pool when retirement leaves no provider (e.g. FTS-only).
@@ -288,10 +292,9 @@ export function cancelProjectVectorWork(projectId: string, reason?: unknown): vo
   try {
     host?.owner.cancelProject?.(projectId, reason);
   } catch {
-    // Best-effort cancellation on project teardown/switch.
+    // Best-effort cancellation.
   }
 }
-
 export interface VectorGenerationReceipt {
   readonly targetGenerationId: string;
   readonly selectedTargetRevision: string;
@@ -349,9 +352,7 @@ function targetReceipt(value: Target): VectorGenerationReceipt {
 export function pendingVectorGeneration(): VectorGenerationReceipt | undefined {
   return target && targetReceipt(target);
 }
-/** Exact published object identity, including a committed owner awaiting OLD
- * exit or fail-closed cleanup. This is not a readiness/availability claim. Main
- * uses it to distinguish desired-config ABA from the actually published owner. */
+/** Published object identity (not a readiness claim); used by main to distinguish desired-config ABA. */
 export function publishedVectorIntegrationOwner(): VectorIntegrationOwner | undefined {
   return host?.owner;
 }
@@ -753,8 +754,7 @@ async function disposeTarget(value: Target): Promise<void> {
       actionError = error;
     }
     try {
-      // Stop/unload now, so a native owner can settle a running embed; waiting
-      // for build first would deadlock shutdown on the very work it must cancel.
+      // Stop/unload now so a native owner can settle any running embed.
       const retirement = retireHost(value.host);
       const [, retired] = await Promise.allSettled([value.build, retirement]);
       if (retired.status === 'rejected') throw retired.reason;
@@ -774,8 +774,7 @@ async function disposeTarget(value: Target): Promise<void> {
       actionError ??= error;
     }
     if (actionError !== undefined) {
-      // Revocation refuses execution, not cleanup. Keep the failed/cancelled
-      // work receipt while reporting a successfully joined disposal as such.
+      // Revocation refuses execution, not cleanup.
       value.error = String(actionError);
       if (value.state !== 'cancelled') value.state = 'failed';
     }
@@ -789,8 +788,7 @@ async function disposeTarget(value: Target): Promise<void> {
   return disposal;
 }
 
-/** Explicit bounded source admission, private SQL projection, immutable Lance
- * generation. Preparing this handle never retires or publishes over OLD. */
+/** Explicit bounded source admission, private SQL projection, immutable generation. */
 export function prepareTargetVectorGeneration(
   owner: VectorIntegrationOwner,
   admission: VectorGenerationAdmission,
@@ -1084,13 +1082,14 @@ export function captureVectorIntegrationWitness(): (() => void) | undefined {
 }
 function stopHost(captured: Host): void {
   captured.accepting = false;
+  if (captured.gcTimer) clearTimeout(captured.gcTimer);
+  captured.gcTimer = undefined;
   captured.cancellation.abort(new Error('vector-integration/admission-closed'));
 }
 export function stopVectorIntegrationAdmission(): void {
   if (host) stopHost(host);
   if (target) stopHost(target.host);
 }
-/** One captured unload/physical-settlement/handle-close operation; failures remain held. */
 function retireHost(captured: Host): Promise<void> {
   if (captured.retirement) return captured.retirement;
   captured.retirement = Promise.resolve().then(async () => {
@@ -1104,8 +1103,7 @@ function retireHost(captured: Host): Promise<void> {
       errors.push(error);
     }
     await Promise.allSettled([...captured.operations]);
-    // An explicit retry rejoins the same retained preparations, including a
-    // failed SQL retirement or delivered lease release. No new resource opens.
+    // Rejoin retained preparations on explicit retry; no new resource opens.
     if (captured.retirementFailed)
       for (const preparation of [...captured.preparations]) {
         try {
@@ -1131,6 +1129,7 @@ function retireHost(captured: Host): Promise<void> {
     }
     if (errors.length) throw new AggregateError(errors, 'vector-integration/retirement-incomplete');
     if (captured.preparations.size) throw new Error('vector-integration/preparations-not-disposed');
+    flushPendingVectorShardDeletes(captured.owner.directory);
     captured.retirementFailed = false;
   });
   const retirement = captured.retirement;
@@ -1143,9 +1142,7 @@ function retireHost(captured: Host): Promise<void> {
   stopHost(captured);
   return retirement;
 }
-/** Destructive retirement only, AFTER the selection owner has qualified its target
- * generation. Preparing a target must not call this or mutate the healthy current host.
- * This neither stages/activates a target nor seals/drains a shared resource pool. */
+/** Destructive retirement only after target qualification; does not mutate shared pool. */
 export function retireVectorIntegration(expectedOwner: VectorIntegrationOwner): Promise<void> {
   if (closing) return Promise.reject(new Error('vector-integration/terminal-close-started'));
   if (target) return Promise.reject(new Error('vector-generation/selection-busy'));
@@ -2240,8 +2237,6 @@ function storeFor(
     throw new Error('vector-integration/store-awaiting-idle-close');
   let opening = captured.stores.get(key);
   if (!opening) {
-    // A crash may occur after store creation but before the first address projection. The
-    // non-overwriting open-or-create path reopens it; all exact schema/binding checks still run.
     opening = SqliteVecVectorStore.open(captured.owner.directory, binding, 'open-or-create');
     captured.stores.set(key, opening);
     void opening.catch(() => {
@@ -2251,38 +2246,39 @@ function storeFor(
   return opening;
 }
 
-/** Close idle handles only; historical tables remain on disk. No SDK operation or
- * caller-held preparation may lose its handle while it can still read or publish. */
+function scheduleRetiredShardGc(captured: Host): void {
+  if (captured !== host || !captured.accepting || closing || target) return;
+  captured.gcTimer = scheduleCoalescedShardGc(captured.gcTimer, 250, () => {
+    captured.gcTimer = undefined;
+    if (captured !== host || !captured.accepting || closing || target) return;
+    if (captured.operations.size || captured.deleting || captured.preparations.size)
+      return scheduleRetiredShardGc(captured);
+    void reconcileVectorPayloads().catch(() => undefined);
+  });
+}
+
 async function pruneIdleStores(captured: Host): Promise<void> {
   if (captured.operations.size || captured.deleting || !captured.accepting) return;
   const openings = [...captured.stores.entries()];
   const opened = await Promise.allSettled(openings.map(([, opening]) => opening));
   if (captured.operations.size || captured.deleting || !captured.accepting) return;
-  const retained = new Set(
-    (
-      vectorWriterDb()
-        .prepare('SELECT DISTINCT binding_json FROM closure_vector_payload')
-        .all() as Array<{ binding_json: string }>
-    ).map((row) => vectorDigest(JSON.parse(row.binding_json))),
-  );
-  const prepared = new Set([...captured.preparations].map((value) => value.bindingKey));
-  // No await between the complete ownership/operation snapshot and these synchronous closes.
-  for (const [index, result] of opened.entries()) {
-    const [key, opening] = openings[index]!;
-    if (result.status !== 'fulfilled' || captured.stores.get(key) !== opening || prepared.has(key))
-      continue;
-    if (!captured.invalidStores.has(key) && retained.has(key)) continue;
-    try {
-      result.value.close();
-      captured.stores.delete(key);
-      captured.invalidStores.delete(key);
-    } catch (error) {
+  pruneIdleVectorStoreHandles({
+    directory: captured.owner.directory,
+    stores: captured.stores,
+    invalidStores: captured.invalidStores,
+    openings,
+    opened,
+    retainedBindingRows: vectorWriterDb()
+      .prepare('SELECT DISTINCT binding_json FROM closure_vector_payload')
+      .all() as Array<{ binding_json: string }>,
+    preparedKeys: new Set([...captured.preparations].map((value) => value.bindingKey)),
+    sweepOrphans: !target && captured === host && captured.preparations.size === 0,
+    onCloseError: (bindingKey, error) =>
       getLogger().warn(
-        { err: String(error), bindingKey: key },
+        { err: String(error), bindingKey },
         'vector idle close unconfirmed; handle retained',
-      );
-    }
-  }
+      ),
+  });
 }
 
 export interface PreparedVectors {
@@ -2290,9 +2286,9 @@ export interface PreparedVectors {
   readonly modelId: string | null;
   readonly reason?: string;
   assertCurrent(): void;
-  /** Called synchronously INSIDE the original publication transaction, after its source/owner CAS and entry write. */
+  /** Called synchronously inside the original publication transaction. */
   publish(ownerHash: string): void;
-  /** Call after the original transaction settles, including refusal/rollback/unused fallback. */
+  /** Call after the original transaction settles. */
   dispose(): void;
 }
 export function pendingWriterVectors(assertCurrent: () => void, reason: string): PreparedVectors {
@@ -2622,26 +2618,28 @@ export async function prepareWriterVectors(
   };
   captured.preparations.add(preparation);
   const decodedImages: DecodedImageLease[] = [];
-  let disposed = false;
+  let disposed = false,
+    retiredOnPublish = false;
   const dispose = () => {
     if (disposed) return;
+    let retiredUnpublished = 0;
     db.transaction(() => {
       for (const key of preparation.keys) {
         if (
           [...captured.preparations].some((other) => other !== preparation && other.keys.has(key))
         )
           continue;
-        db.prepare(
-          'UPDATE closure_vector_payload SET retired=1 WHERE payload_key=? AND owner_hash IS NULL',
-        ).run(key);
+        retiredUnpublished += db
+          .prepare(
+            'UPDATE closure_vector_payload SET retired=1 WHERE payload_key=? AND owner_hash IS NULL',
+          )
+          .run(key).changes;
       }
     })();
-    while (decodedImages.length) {
-      decodedImages[0]!.release();
-      decodedImages.shift();
-    }
+    while (decodedImages.length) decodedImages.shift()!.release();
     disposed = true;
     captured.preparations.delete(preparation);
+    if (!staging && (retiredOnPublish || retiredUnpublished > 0)) scheduleRetiredShardGc(captured);
   };
   preparation.dispose = dispose;
   let reused = 0,
@@ -3066,9 +3064,12 @@ export async function prepareWriterVectors(
         }
         for (const [index, key] of keys.entries()) {
           const entryId = items[index]!.entryId;
-          db.prepare(
-            'UPDATE closure_vector_payload SET retired=1 WHERE owner_kind=? AND entry_id=? AND payload_key NOT IN (SELECT value FROM json_each(?))',
-          ).run(ownerKind, entryId, JSON.stringify(keys));
+          const retiredRes = db
+            .prepare(
+              'UPDATE closure_vector_payload SET retired=1 WHERE owner_kind=? AND entry_id=? AND payload_key NOT IN (SELECT value FROM json_each(?))',
+            )
+            .run(ownerKind, entryId, JSON.stringify(keys));
+          if (retiredRes.changes > 0) retiredOnPublish = true;
           db.prepare(
             'UPDATE closure_vector_payload SET binding_json=?,payload_json=?,source_json=?,owner_hash=?,retired=0,effect_error=NULL WHERE payload_key=?',
           ).run(
@@ -3915,9 +3916,7 @@ async function searchWriterVectorsImpl(
     }
   }
   rawCandidates.sort((a, b) => a.distance - b.distance);
-  // Brand-new Pass 2 memo constructed strictly AFTER every `await storeFor` / `await store.search`
-  // completes (zero reuse from Pass 1, zero cross-await persistence). Hydrating in global distance
-  // order stops once `limit` live-qualified distinct entries are confirmed.
+  // Brand-new Pass 2 memo constructed strictly after store queries complete.
   const payloadByKeyStmt = getDb().prepare(
     'SELECT * FROM closure_vector_payload WHERE payload_key=?',
   );
@@ -4003,8 +4002,7 @@ async function reconcileVectorPayloadsImpl(
       await yieldToEventLoop();
     }
     processed += 1;
-    // Fence preparations that began before this destructive effect, and refuse new preparation
-    // while it is physically unsettled. No queue or persistent generation authority is introduced.
+    // Fence preparations overlapping this destructive effect.
     if (
       !getDb()
         .prepare(

@@ -168,6 +168,7 @@ export const StreamChapterRowView = memo(function StreamChapterRowView({
               appearance="tint"
               color="brand"
               className="stream-badge-xs"
+              title={lbl}
             >
               {lbl}
             </Badge>

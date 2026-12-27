@@ -21,26 +21,21 @@ import {
   googlePromptPriceBand,
 } from './googleNative';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import type { PiNativePhysicalModelOperands, Json } from '@closure/shared-contracts';
 import {
-  getCurrentTools,
-  toToolDeclaration,
-  normalizeContext,
-} from '@earendil-works/pi-ai/utils/transcript';
-import type {
-  GenerationMessage,
-  GenerationUsage,
-  ResolvedModel,
-  TextGenerationRequest,
-  TextGenerationResponse,
-} from '@closure/shared-contracts';
-import {
+  PI_NATIVE_IMAGE_REFERENCE_MIME,
   THINKING_PROFILES,
   applyAnthropicStablePrefixesToWireBody,
   isGoogleProtocol,
   isSafetyReasonToken,
   resolveGoogleThinkingConfig,
   resolveRequestTimeoutBudget,
+  type GenerationMessage,
+  type GenerationUsage,
+  type Json,
+  type PiNativePhysicalModelOperands,
+  type ResolvedModel,
+  type TextGenerationRequest,
+  type TextGenerationResponse,
 } from '@closure/shared-contracts';
 import {
   classifyGenerationFailure,
@@ -53,29 +48,31 @@ import {
   ProtocolHttpError,
   ProtocolSchemaError,
   ProtocolTimeoutError,
+  resolveGenerationUsageProjectId,
   StreamInterruptedError,
   truncateForLedger,
   usageToLedgerTokenFields,
+  type GenerationDelta,
+  type ProtocolCallContext,
 } from '@closure/model-protocols';
-import type { GenerationDelta, ProtocolCallContext } from '@closure/model-protocols';
 import type { NativeCarrierPreparationContext } from './nativePreparationWitness';
 import {
   getL3RuntimePorts,
   type L3TavernCarrierCallOptions as TavernCarrierCallOptions,
   type L3TavernCarrierDirectRunOverrides as TavernCarrierDirectRunOverrides,
 } from '@closure/shell-core/core/l3RuntimePorts';
+import {
+  getCurrentTools,
+  toToolDeclaration,
+  normalizeContext,
+} from '@earendil-works/pi-ai/utils/transcript';
 import { imageContentToGenerationPart } from './nativeGenerationTransport';
-import { PI_NATIVE_IMAGE_REFERENCE_MIME } from '@closure/shared-contracts';
 import { nativeToolImageDeliveries, nativeWireImageHashes } from './nativeToolImageDelivery';
 import { UNBOUNDED_SYSTEM_FETCH } from '@closure/shell-core/net/llmSystemFetch';
 import { isLocalLoopbackProviderUrl } from '../../model/localRuntimeProbe';
 import {
-  DEFAULT_AUTO_CONTINUATION_MAX_ROUNDS,
-  DEFAULT_AUTO_CONTINUATION_MIN_CLEAN_CHARS,
-  DEFAULT_DRAFT_ROLLBACK_MAX_RETRIES,
   DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS,
   DEFAULT_STREAM_TERMINAL_GRACE_MS,
-  mergeContinuationProse,
   runPiDraftRollbackLoop,
   sanitizeAnthropicThinkingConflicts,
   wrapStreamReplacedNoticeForBuffer,
@@ -103,24 +100,17 @@ export {
   DEFAULT_AUTO_CONTINUATION_MAX_ROUNDS,
   DEFAULT_AUTO_CONTINUATION_MIN_CLEAN_CHARS,
   DEFAULT_DRAFT_ROLLBACK_MAX_RETRIES,
-  DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS,
-  DEFAULT_STREAM_TERMINAL_GRACE_MS,
   mergeContinuationProse,
-};
+} from './piTextCarrierResilience';
+export { DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS, DEFAULT_STREAM_TERMINAL_GRACE_MS };
 export type { PiAutoContinuationOptions, PiDraftRollbackOptions, PiStreamWatchdogOptions };
-
 const LOOPBACK_KEYLESS_SENTINEL = '__closure_local_loopback_keyless__';
-
-/** Shell-local physical carrier input. Native admission remains the caller's responsibility. */
 export interface PiTextCarrierContext {
-  /** Original Pi effort for native Responses; never reconstructed from a collapsed generic tier. */
   readonly reasoningEffort?: import('../chatgptPlan').PlanAttempt['reasoningEffort'];
   readonly context: Context;
   readonly onMessage?: (message: AssistantMessage) => void;
-  /** Reported request facts survive a later transport/parser failure; this does not certify completeness. */
   readonly onUsage?: (usage: GenerationUsage) => void;
   readonly preparation?: NativeCarrierPreparationContext;
-  /** Request-local byte checks retained through fallback attempts. */
   readonly imageSourceChecks?: Set<() => void>;
 }
 
@@ -840,6 +830,11 @@ async function runPiTextAttemptCore(
   const run = async (responseMode: 'json' | 'stream'): Promise<TextGenerationResponse> => {
     const streaming = responseMode === 'stream';
     const startedAt = Date.now();
+    const projectId = resolveGenerationUsageProjectId(preparation?.projectPath);
+    const chapterId =
+      preparation && preparation.kind !== 'compaction-summary'
+        ? preparation.targetChapterId?.trim() || undefined
+        : undefined;
     const identity = {
       ts: startedAt,
       protocol: resolved.protocol,
@@ -850,6 +845,8 @@ async function runPiTextAttemptCore(
       lane: ctx.lane,
       taskType: request.taskType ?? ctx.taskType,
       sessionId: request.sessionId ?? ctx.sessionId,
+      ...(projectId ? { projectId } : {}),
+      ...(chapterId ? { chapterId } : {}),
     };
     const accounting = ov?.independentAttempt ? undefined : preparation?.physicalAccounting;
     let physicalStarted = false;
@@ -1078,8 +1075,7 @@ async function runPiTextAttemptCore(
             if (!(error instanceof SyntaxError)) throw error;
           }
           if (errorPayload !== undefined) {
-            // A fully received JSON document can report final cost even when
-            // content validation or the HTTP status later rejects its answer.
+            // A received JSON body may carry final cost even when status/validation rejects it.
             observed.observe(errorPayload, true);
             ov?.onProviderEvent?.(errorPayload);
             if (!response.ok) publishUsage();

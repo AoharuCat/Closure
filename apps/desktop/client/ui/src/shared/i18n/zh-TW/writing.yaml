@@ -213,6 +213,7 @@ writing:
     done: "重擷取完成：衍生狀態已重新整理"
     failed: "重擷取失敗：{reason}"
     landed: "重提取完成：{fields} 已自動儲存"
+    partial: "重擷取部分完成：{count} 個維度未完成擷取"
   consultationMode:
     label: "高難會診"
     ariaLabel: "章節高難度推演與劇情議會模式"

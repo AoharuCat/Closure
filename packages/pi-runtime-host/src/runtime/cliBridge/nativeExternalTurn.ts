@@ -16,6 +16,7 @@ import {
   dispatchGenerationCallRecord,
   FallbackChainExhaustedError,
   ProtocolCapabilityError,
+  resolveGenerationUsageProjectId,
   truncateForLedger,
   usageToLedgerTokenFields,
 } from '@closure/model-protocols';
@@ -1563,9 +1564,7 @@ class NativeExternalInvocation {
     const flags = containsImages ? await this.services!.nativePreparationFlags(carrier) : undefined;
     if (this.mediaModel && containsImages) {
       if (flags === undefined) throw new Error('cli-native-image-preparation-unavailable');
-      // Native tool-result images live in parts, not the tool's text content.
-      // Validate both roles in one preparation/budget, then retain the exact
-      // tool metadata, role, ordering and original (never reencoded) bytes.
+      // Validate tool-result part images alongside messages while keeping original bytes and order.
       const validationHistory = history.map((message) =>
         message.role === 'tool' && message.parts
           ? {
@@ -1768,9 +1767,7 @@ class NativeExternalInvocation {
     this.consumer.emitter.finish(message);
     this.consumer.stream.end();
     this.consumer = undefined;
-    // pi-ai 1.3.0 durationMs & pi-durable 1.6.0 thinkingLevel：同 finishBatch——
-    // 冻结须在 finish/end 之后并补齐 classify() 落库前写入的 thinkingLevel，冻结
-    // 副本才与落库 assistant entry 逐字段一致（否则 canonical hash 恒差）。
+    // Freeze after finish/end with thinkingLevel so canonical hash matches the stored entry.
     if (
       boundaryEligible ||
       (this.supportsHttpSupplementResume() && !calls.length && message.stopReason === 'stop')
@@ -2255,8 +2252,10 @@ class NativeExternalInvocation {
           this.cliPhysicalStarted &&
           (cliSuccess || status !== 'aborted' || this.observedUsage !== undefined)
         ) {
-          const finishedAtMs = Date.now();
-          const billableUsage = nativeModelBillableUsage({}, this.observedUsage);
+          const finishedAtMs = Date.now(),
+            billableUsage = nativeModelBillableUsage({}, this.observedUsage);
+          const projectId = resolveGenerationUsageProjectId(this.input.projectPath);
+          const chapterId = currentNativePreparationContext()?.targetChapterId?.trim() || undefined;
           dispatchGenerationCallRecord({
             ts: this.attemptStartedAtMs,
             protocol: this.input.protocol,
@@ -2265,6 +2264,8 @@ class NativeExternalInvocation {
             callId: this.attemptId,
             budgetAttemptId: this.attemptId,
             sessionId: this.input.sessionId,
+            ...(projectId ? { projectId } : {}),
+            ...(chapterId ? { chapterId } : {}),
             stream: true,
             success: cliSuccess,
             ...usageToLedgerTokenFields(this.observedUsage),
@@ -2288,9 +2289,7 @@ class NativeExternalInvocation {
         }
       }
     } catch (error) {
-      // A failed fenced final transaction must still permit nonfinal failure
-      // accounting, but never downgrade a transaction that actually committed
-      // and whose notification callback then failed. Read the exact row only.
+      // Allow nonfinal failure accounting on fenced tx failure without downgrading committed rows.
       if (providerCompletion && this.settlement === pending) {
         try {
           const row = this.services.readAttempt(this.attemptId);

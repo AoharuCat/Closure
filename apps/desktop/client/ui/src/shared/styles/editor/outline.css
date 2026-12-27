@@ -1409,15 +1409,16 @@
 }
 
 .outline-sandbox-ep-input--title {
-  flex: 0 0 clamp(150px, 24%, 210px);
-  width: clamp(150px, 24%, 210px);
+  flex: 0 1 clamp(120px, 19%, 180px);
+  width: clamp(120px, 19%, 180px);
   font-weight: var(--fontWeightMedium);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .outline-sandbox-ep-input--hook {
-  flex: 1.65 1 220px;
+  flex: 2 1 260px;
+  min-width: min(100%, 240px);
   font-size: var(--fontSizeBase200);
   line-height: 1.45;
   color: var(--on-surface-variant);
@@ -1582,7 +1583,7 @@
   overflow-y: auto;
 }
 
-@container outline-main (max-width: 780px) {
+@container outline-main (max-width: 900px) {
   .outline-sandbox-ep-row {
     flex-wrap: wrap;
     padding-block: var(--space-xs);

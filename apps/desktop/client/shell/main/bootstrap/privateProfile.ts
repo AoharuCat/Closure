@@ -1,38 +1,6 @@
 import { readNamespaceEnvironment } from '@closure/shared-contracts/contracts/namespace-env';
-// ── MR-3 D5（mr3-d5 唯一集成 owner；root Decision 2）：normal bootstrap 私有档隔离缝 ──
-//
-// 合同：research/d5-normal-consumer-migration/interface-contract.md §5b（2026-10-06
-// root original-scope correction 后冻结）+ §5f.4（2026-10-07 效应前校验/capability
-// scope 增量）。ENV-only 重定向 / D0 wrapper / 观察泄漏后
-// 重试都**不是**安全验收——本缝是生产 main 自有的最小 process-local bootstrap：
-// Electron app.setPath + 进程 env 重定向 + 私有目录内 prewrite admission 日志，
-// 在任何 writer/import 副作用（logger 落盘 / db 打开 / indexer / watcher / 子进程 /
-// 凭据 provider）之前执行。
-//
-// **执行位（no-final recovery 增量，2026-10-06）**：本模块在自身模块体内执行
-// bootstrap（见文件尾 `privateProfileBootstrapResult`）。bootstrapEntry.ts
-// 先执行本模块，再动态加载业务 index；CJS bundle 的外部 require 提升
-// 不再跨越这个入口边界。本模块自身只 import electron + node 内建
-// （无任何项目内依赖），electron 模块加载不写用户路径（Chromium 目录在 ready 后
-// 首用才建），node 内建无副作用。
-//
-// 语义：
-// - ORISON_PRIVATE_PROFILE 未设（= 一切正常安装/开发运行）→ 立即返回 {active:false}，
-//   零路径/env/文件效应——正常缺省字节级保持。
-// - 已设（= 显式私有档资格运行，测试/验收固定装置）→
-//   1) mkdir 私有档根；
-//   2) app.setPath：userData/sessionData/appData/home/documents/logs/crashDumps/temp
-//      指向私有档内对应子目录（Electron 全部路径 API 经 app.getPath 解析到私有档）；
-//   3) 进程 env 同步重定向：USERPROFILE/HOME/APPDATA/LOCALAPPDATA/TEMP/TMP——
-//      os.homedir()/os.tmpdir() 与一切经 env 展开 `~` 的第三方路径（isomorphic-git、
-//      ~/.orison 注册库、agy bridge 假宿、CLI 子进程继承）全部落私有档；
-//   4) 写 `<profile>/bootstrap-admission.json`（同步、先于返回）：pid/时间/env 键/
-//      各 path 解析终值——后续任何写效应发生前的**prewrite admission 证据**（root：
-//   App 真跑前须先示 supported private path/resource/child/credential 范围）。
-//
-// 刻意不做的事：不克隆/复制任何真用户数据（无 live-lock copy）；不继承用户凭据
-//（模型 key 由私有档 userData 内配置显式提供，缺 = 零 key 零网络）；不触碰全局
-// config/install；子进程不经改造即继承重定向后的 env（spawn 默认 inherit）。
+// Normal-bootstrap private profile isolation seam (app.setPath + env redirect + prewrite admission).
+// Runs before any writer/import side effect; unset PRIVATE_PROFILE returns {active:false} with zero effects.
 
 import { app, shell } from 'electron';
 import { spawn, type SpawnOptions } from 'node:child_process';
@@ -70,18 +38,7 @@ const ENV_KEYS = [
   'XDG_STATE_HOME',
 ] as const;
 
-// ── §5f.4（root 已批最小 process-local normal-bootstrap 缝）：pre-consumer 校验 ──
-//
-// 在**任何**效应（首个 mkdir/setPath/env 重写/admission 写）之前执行；不支持/
-// 不完整的准备以带 `closure-private-profile:` 前缀的 typed throw 拒（fail-closed
-// 零效应——半途 mkdir 后抛出不是安全失败）。消费 Codex startup findings
-// （codex-private-startup-effects-20261006）：(a) 根 realpath 包含性——bootstrap
-// 自身不拒绝 junction/symlink 祖先，此缝补上（最近既有祖先 realpath 必须等于
-// 其词法路径；不存在尾段无 junction 可言）；(b) ORISON_LOG_DIR 优先级高于重
-// 定向 homedir（logger.ts）——设置时必须解析进私有根，否则 typed 拒。
-// 其余缺口（网络拒止/子进程 env/cwd/executable 收敛/OS keyring 身份/preparation
-// 进程作用域）当前生产面不存在支持的控制——capabilityScope 如实记录 notProvided，
-// 不发明假装支持的旗标（见 admission JSON）。
+// Pre-consumer validation: fails closed with `closure-private-profile:` before any fs/env/app side effect.
 
 const pathEquals = (
   a: string,
@@ -548,5 +505,42 @@ export function applyPrivateProfileBootstrap(
 //
 // 测试/无 env 上下文 import 本模块：模块体执行一次 env 缺失早退（{active:false}
 // 零效应），无任何污染。
+export interface RunPrivateProfileBootstrapEntryOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly run?: () => PrivateProfileBootstrapResult;
+  readonly stderr?: (text: string) => void;
+  readonly exit?: (code: number) => void;
+}
+
+/**
+ * 模块入口包装：保持 `validatePrivateProfileRoot` 与 `applyPrivateProfileBootstrap`
+ * 100% Fail-Closed 抛错契约不变；仅在后台/冒烟模式（非 VITEST 单测）的主进程启动期
+ * 将拒绝原因写入 stderr 并以退出码 1 退出，避免 Electron 原生 JS 错误弹窗阻断自动化。
+ */
+export function runPrivateProfileBootstrapEntry(
+  options?: RunPrivateProfileBootstrapEntryOptions,
+): PrivateProfileBootstrapResult {
+  const env = options?.env ?? process.env;
+  const run = options?.run ?? applyPrivateProfileBootstrap;
+  try {
+    return run();
+  } catch (err) {
+    const isBackgroundOrSmoke =
+      env.CLOSURE_BACKGROUND_WINDOW === '1' ||
+      env.ORISON_BACKGROUND_WINDOW === '1' ||
+      env.CLOSURE_SMOKE === '1' ||
+      env.ORISON_SMOKE === '1';
+    if (isBackgroundOrSmoke && !env.VITEST) {
+      const message = err instanceof Error ? err.message : String(err);
+      const writeStderr = options?.stderr ?? ((text: string) => process.stderr.write(text));
+      const exitProcess = options?.exit ?? ((code: number) => process.exit(code));
+      writeStderr(`[closure-private-profile] startup refused: ${message}\n`);
+      exitProcess(1);
+      return { active: false };
+    }
+    throw err;
+  }
+}
+
 export const privateProfileBootstrapResult: PrivateProfileBootstrapResult =
-  applyPrivateProfileBootstrap();
+  runPrivateProfileBootstrapEntry();

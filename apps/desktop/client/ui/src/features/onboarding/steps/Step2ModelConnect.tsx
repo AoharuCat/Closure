@@ -204,7 +204,7 @@ export function Step2ModelConnect({ t, byId, onOpenSettings, onRefresh }: Step2M
           <div className="closure-onb-channel-row__actions">
             <Button
               size="small"
-              appearance={summary.isAgyReady ? 'subtle' : 'secondary'}
+              appearance="secondary"
               data-provider-card="antigravity"
               onClick={() => jumpToProvider('antigravity')}
             >
@@ -212,7 +212,7 @@ export function Step2ModelConnect({ t, byId, onOpenSettings, onRefresh }: Step2M
             </Button>
             <Button
               size="small"
-              appearance={summary.isClaudeReady ? 'subtle' : 'secondary'}
+              appearance="secondary"
               data-provider-card="claude"
               onClick={() => jumpToProvider('claude')}
             >
@@ -311,7 +311,7 @@ export function Step2ModelConnect({ t, byId, onOpenSettings, onRefresh }: Step2M
       </div>
 
       {/* Distinguish bundled local auxiliary decision model from writing models */}
-      {summary.isLocalDecisionReady && (
+      {summary.isLocalDecisionReady && !summary.ready && (
         <aside className="closure-onb-footnote-row" data-testid="onboarding-local-decision-notice">
           <FluentIcon name="info" />
           <span>{t('guide.v3.step2.localDecisionNotice')}</span>

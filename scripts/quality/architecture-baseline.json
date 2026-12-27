@@ -738,10 +738,10 @@
       "file": "apps/desktop/client/shell/main/db/settingMdIndexer.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "908 lines (limit 800)",
-      "line": 908,
+      "sample": "897 lines (limit 800)",
+      "line": 897,
       "count": 1,
-      "maxLines": 908
+      "maxLines": 897
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/vectorIntegration.ts|<file-lines>|max-lines:800",
@@ -749,10 +749,10 @@
       "file": "apps/desktop/client/shell/main/db/vectorIntegration.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4131 lines (limit 800)",
-      "line": 4131,
+      "sample": "4129 lines (limit 800)",
+      "line": 4129,
       "count": 1,
-      "maxLines": 4131
+      "maxLines": 4129
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/worldSimV2Repository.ts|<file-lines>|max-lines:800",
@@ -870,10 +870,10 @@
       "file": "apps/desktop/client/shell/main/index.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2140 lines (limit 800)",
-      "line": 2140,
+      "sample": "2137 lines (limit 800)",
+      "line": 2137,
       "count": 1,
-      "maxLines": 2140
+      "maxLines": 2137
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/agyBridge.ts|<file-lines>|max-lines:800",
@@ -2839,10 +2839,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/agentStreamBuffer.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "955 lines (limit 800)",
-      "line": 955,
+      "sample": "948 lines (limit 800)",
+      "line": 948,
       "count": 1,
-      "maxLines": 955
+      "maxLines": 948
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/chainStreamBuffer.ts|<file-lines>|max-lines:800",
@@ -3532,10 +3532,10 @@
       "file": "packages/pi-runtime-host/src/runtime/cliBridge/nativeExternalTurn.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3006 lines (limit 800)",
-      "line": 3006,
+      "sample": "3005 lines (limit 800)",
+      "line": 3005,
       "count": 1,
-      "maxLines": 3006
+      "maxLines": 3005
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/pi-runtime-host/src/runtime/lcm/lcmLayer.ts|<file-lines>|max-lines:800",
@@ -3675,10 +3675,10 @@
       "file": "packages/pi-runtime-host/src/runtime/piDurable/piTextCarrier.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1551 lines (limit 800)",
-      "line": 1551,
+      "sample": "1547 lines (limit 800)",
+      "line": 1547,
       "count": 1,
-      "maxLines": 1551
+      "maxLines": 1547
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/pi-runtime-host/src/runtime/piDurable/readContextQuestions.ts|<file-lines>|max-lines:800",
@@ -4719,10 +4719,10 @@
       "file": "apps/desktop/client/shell/main/bootstrap/privateProfile.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "553 lines (limit 500)",
-      "line": 553,
+      "sample": "547 lines (limit 500)",
+      "line": 547,
       "count": 1,
-      "maxLines": 553
+      "maxLines": 547
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/db/closureCraftIndexer.ts|<file-lines>|max-lines:500",
@@ -5874,10 +5874,10 @@
       "file": "apps/desktop/client/ui/src/features/kb-index/KbIndexSettingsPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "633 lines (limit 500)",
-      "line": 633,
+      "sample": "628 lines (limit 500)",
+      "line": 628,
       "count": 1,
-      "maxLines": 633
+      "maxLines": 628
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/kb-index/SdkNwmSettingsSection.tsx|<file-lines>|max-lines:500",
@@ -6556,10 +6556,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/chapterDerivationSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "670 lines (limit 500)",
-      "line": 670,
+      "sample": "668 lines (limit 500)",
+      "line": 668,
       "count": 1,
-      "maxLines": 670
+      "maxLines": 668
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/store/chapterDiskDerivation.ts|<file-lines>|max-lines:500",
@@ -7964,10 +7964,10 @@
       "file": "packages/storage-engine/src/db/sqliteVecVectorStore.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "677 lines (limit 500)",
-      "line": 677,
+      "sample": "672 lines (limit 500)",
+      "line": 672,
       "count": 1,
-      "maxLines": 677
+      "maxLines": 672
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/storage-engine/src/db/workspaceSqliteConsolidation.ts|<file-lines>|max-lines:500",
@@ -8741,7 +8741,7 @@
       "symbol": "applyPrivateProfileBootstrap->mkdirSync",
       "anchor": "25350f8a7ecbc3a8",
       "sample": "mkdirSync(dir, { recursive: true });",
-      "line": 471,
+      "line": 428,
       "count": 2
     },
     {
@@ -8751,7 +8751,7 @@
       "symbol": "applyPrivateProfileBootstrap->mkdirSync",
       "anchor": "d47e4d26f341a786",
       "sample": "mkdirSync(profileDir, { recursive: true });",
-      "line": 466,
+      "line": 423,
       "count": 1
     },
     {
@@ -8761,7 +8761,7 @@
       "symbol": "applyPrivateProfileBootstrap->writeFileSync",
       "anchor": "5425e05b7e46934f",
       "sample": "writeFileSync(admissionLogPath, `${JSON.stringify(admission, null, 2)}\\n`, 'utf8');",
-      "line": 534,
+      "line": 491,
       "count": 1
     },
     {
@@ -8771,7 +8771,7 @@
       "symbol": "validatePrivateProfileRoot->realpathSync",
       "anchor": "82e9c90dc2ac1f7d",
       "sample": "const realpathFn = options?.realpathSync ?? ((p: string) => realpathSync(p));",
-      "line": 126,
+      "line": 83,
       "count": 1
     },
     {
@@ -9811,7 +9811,7 @@
       "symbol": "lock->unlinkSync",
       "anchor": "30498fa8fa9196dd",
       "sample": "unlinkSync(rollbackSnapshot.file);",
-      "line": 1010,
+      "line": 1008,
       "count": 1
     },
     {
@@ -9821,7 +9821,7 @@
       "symbol": "originalCurrent->closeSync",
       "anchor": "cd50ec417c1ca37d",
       "sample": "closeSync(fd);",
-      "line": 1544,
+      "line": 1541,
       "count": 1
     },
     {
@@ -9831,7 +9831,7 @@
       "symbol": "originalCurrent->fstatSync",
       "anchor": "407fa5cf73d5f586",
       "sample": "fdAfter = fstatSync(fd, { bigint: true });",
-      "line": 1542,
+      "line": 1539,
       "count": 1
     },
     {
@@ -9841,7 +9841,7 @@
       "symbol": "originalCurrent->fstatSync",
       "anchor": "8c1c927e3620f404",
       "sample": "fdBefore = fstatSync(fd, { bigint: true });",
-      "line": 1538,
+      "line": 1535,
       "count": 1
     },
     {
@@ -9851,7 +9851,7 @@
       "symbol": "originalCurrent->openSync",
       "anchor": "b15ad2e03d974f5c",
       "sample": "const fd = openSync(file, 'r');",
-      "line": 1533,
+      "line": 1530,
       "count": 1
     },
     {
@@ -9861,7 +9861,7 @@
       "symbol": "originalCurrent->readFileSync",
       "anchor": "219b4ea3d7de2b76",
       "sample": "rawBytes = readFileSync(fd);",
-      "line": 1540,
+      "line": 1537,
       "count": 1
     },
     {
@@ -9871,7 +9871,7 @@
       "symbol": "originalCurrent->realpathSync",
       "anchor": "57c2b1e37cc04eca",
       "sample": "const file = realpathSync(bundled?.filePath ?? path.resolve(root, original.relative));",
-      "line": 1524,
+      "line": 1521,
       "count": 1
     },
     {
@@ -9881,7 +9881,7 @@
       "symbol": "originalCurrent->realpathSync",
       "anchor": "f4424b29eefd0094",
       "sample": "const root = realpathSync(rawRoot);",
-      "line": 1522,
+      "line": 1519,
       "count": 1
     },
     {
@@ -9891,7 +9891,7 @@
       "symbol": "verifyContainedNoSymlinkChain->lstatSync",
       "anchor": "7ac55e966c445486",
       "sample": "const rootStat = lstatSync(resolvedRoot, { bigint: true });",
-      "line": 1438,
+      "line": 1435,
       "count": 1
     },
     {
@@ -9901,7 +9901,7 @@
       "symbol": "verifyContainedNoSymlinkChain->lstatSync",
       "anchor": "ba7b1d263bfce95c",
       "sample": "const fileStat = lstatSync(resolvedFile, { bigint: true });",
-      "line": 1453,
+      "line": 1450,
       "count": 1
     },
     {
@@ -9911,7 +9911,7 @@
       "symbol": "verifyContainedNoSymlinkChain->lstatSync",
       "anchor": "c01c348c1f2fcdf4",
       "sample": "const segStat = lstatSync(cur, { bigint: true });",
-      "line": 1447,
+      "line": 1444,
       "count": 1
     },
     {

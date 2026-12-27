@@ -219,10 +219,16 @@
 }
 
 .stream-ch-meta .stream-badge-xs {
+  display: inline-block;
   height: auto;
   min-height: 22px;
+  max-width: 100%;
+  min-width: 0;
+  flex-shrink: 1;
   padding: 3px 8px;
   line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stream-pagination-bar {

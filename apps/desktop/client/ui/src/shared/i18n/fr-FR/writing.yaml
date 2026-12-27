@@ -213,6 +213,7 @@ writing:
     done: "Réextraction terminée : état dérivé actualisé"
     failed: "Échec de réextraction : {reason}"
     landed: "Réextraction terminée : {fields} enregistrés automatiquement"
+    partial: "Réextraction partielle : {count} dimension(s) non terminée(s)"
   consultationMode:
     label: "Mode Conseil"
     ariaLabel: "Mode recherche profonde et conseil d'intrigue du chapitre"
