@@ -23,3 +23,18 @@ export function runWithActiveSyncChapterStateParent<T>(
 export function currentActiveSyncChapterStateParent(): ActiveSyncChapterStateParent | undefined {
   return activeSyncChapterStateParent.getStore();
 }
+
+const liveDispatchingConversationScope = new AsyncLocalStorage<string>();
+
+/**
+ * Scope an in-flight external ingress callback to its exact conversation so
+ * source validation skips ONLY that conversation's live dispatching rows that
+ * have not recorded any evidence yet (never 'unknown' or foreign rows).
+ */
+export function runWithLiveDispatchingConversationScope<T>(conversationId: string, fn: () => T): T {
+  return liveDispatchingConversationScope.run(conversationId, fn);
+}
+
+export function currentLiveDispatchingConversationId(): string | undefined {
+  return liveDispatchingConversationScope.getStore();
+}

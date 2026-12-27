@@ -110,3 +110,43 @@ it('refuses author/pre-edit and whole-work widening while preserving the default
   });
   expect(narrowReadContext(child.context, parent.context).ok).toBe(true);
 });
+
+it('BUG-P2-16: accepts includeTargetPublished=false and normalizes it identically to omitted', () => {
+  for (const selection of [
+    { version: 1, hBoundary: 'target-chapter', pov: 'author', includeTargetPublished: false },
+    {
+      version: 1,
+      hBoundary: 'whole-book-author-plan',
+      pov: 'author',
+      includeTargetPublished: false,
+    },
+    { version: 1, hBoundary: 'target-chapter', pov: 'reader', includeTargetPublished: false },
+    {
+      version: 1,
+      hBoundary: 'target-chapter',
+      pov: 'character',
+      characterSubjectId: 'card',
+      includeTargetPublished: false,
+    },
+  ] as const) {
+    expect(readContextSelectionSchema.safeParse(selection).success).toBe(true);
+  }
+  const omitted = build({ version: 1, hBoundary: 'target-chapter', pov: 'reader' });
+  const explicitFalse = build({
+    version: 1,
+    hBoundary: 'target-chapter',
+    pov: 'reader',
+    includeTargetPublished: false,
+  });
+  if (!omitted.ok || !explicitFalse.ok) throw new Error('fixture-build-failed');
+  expect(explicitFalse.context.h).toEqual(omitted.context.h);
+  expect('includeTargetPublished' in explicitFalse.context.h).toBe(false);
+  expect(explicitFalse.context.contextSha256).toBe(omitted.context.contextSha256);
+  expect(chapterReadEligibility(explicitFalse.context.h, 1).eligible).toBe(false);
+  // True still enforces strict author / whole-book rejection.
+  expect(readContextSelectionSchema.safeParse({ ...reader, pov: 'author' }).success).toBe(false);
+  expect(
+    readContextSelectionSchema.safeParse({ ...reader, hBoundary: 'whole-book-author-plan' })
+      .success,
+  ).toBe(false);
+});

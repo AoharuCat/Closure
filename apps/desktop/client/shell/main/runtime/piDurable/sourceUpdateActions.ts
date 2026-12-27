@@ -1,4 +1,7 @@
-import { readSourceUpdateActionHistoryInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import {
+  isRetiredSourceUpdateAttempt,
+  readSourceUpdateActionHistoryInTx,
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 import { createHash } from 'node:crypto';
 import {
   loadAgentPrompt,
@@ -573,18 +576,7 @@ export function assertNativeSourceUpdateNoOverlapInTx(
         return fail('overlap-attempt-window-exhausted');
       if (tasks.some((item) => JSON.parse(item.record).state?.status !== 'terminal'))
         unknown = true;
-      if (
-        attempts.some((item) => {
-          const out: unknown = JSON.parse(item.outcome_json ?? 'null');
-          return (
-            item.status !== 'settled' ||
-            !isPlainObject(out) ||
-            !isPlainObject(out.runBudget) ||
-            typeof out.runBudget.settledTokens !== 'number' ||
-            out.runBudget.violation !== undefined
-          );
-        })
-      )
+      if (attempts.some((item) => !isRetiredSourceUpdateAttempt(item.status, item.outcome_json)))
         unknown = true;
     }
     const effects = tx.allSync<{ status: string; authority_json: string }>(

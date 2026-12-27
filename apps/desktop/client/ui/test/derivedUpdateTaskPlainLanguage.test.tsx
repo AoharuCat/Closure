@@ -14,6 +14,11 @@ import {
 } from '../src/features/source-updates/sourceUpdateDisplay';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useSourceUpdatesStore } from '../src/shared/store/sourceUpdatesStore';
+import {
+  enhancedRuntimeRefKey,
+  enhancedRuntimeScopeKey,
+  useEnhancedGenerationRuntimeStore,
+} from '../src/shared/store/enhancedGenerationRuntimeStore';
 import { translate } from '../src/shared/i18n/useI18n';
 
 const LOCALES = [
@@ -33,6 +38,7 @@ const DETAIL_CODE_KEYS = [
   'sourceDrift',
   'axisOutcomesIncomplete',
   'noPublishedGeneration',
+  'stalePublishedGeneration',
   'materialBytesChanged',
   'materialStale',
   'materialUnavailable',
@@ -127,6 +133,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useAppStore.setState({ currentProject: null });
+  useEnhancedGenerationRuntimeStore.setState({ snapshots: {}, entries: {} });
   Reflect.deleteProperty(window, 'closureDesktop');
   vi.unstubAllGlobals();
 });
@@ -166,6 +173,10 @@ describe('derived update task plain-language formatting', () => {
       [
         'latest attempt 2 is failed and no published generation exists for episode ep-1',
         'noPublishedGeneration',
+      ],
+      [
+        'latest attempt 6 is failed; current derived fact remains published generation 3 (auditable but stale, membership unchanged)',
+        'stalePublishedGeneration',
       ],
       ['native-enhanced-chapter:material-bytes-changed', 'materialBytesChanged'],
       ['material-bytes-changed', 'materialBytesChanged'],
@@ -424,5 +435,103 @@ describe('derived update task plain-language formatting', () => {
     } finally {
       useAppStore.setState({ saveProject: originalSaveProject });
     }
+  });
+
+  it('BUG-P2-17: shows running badge while an enhanced goal is active and hides verify controls on settled stopped tasks', () => {
+    const operation = {
+      projectPath: project.path,
+      sessionId: RAW_OPERATION_ID,
+      originalRequestId: RAW_OPERATION_ID,
+    };
+    const baseView: SourceUpdateReadView = {
+      operation,
+      conversationId: '1',
+      submissionId: '1',
+      inputEntryId: '1',
+      packetHash: hash,
+      state: 'recovery',
+      facts: [],
+      packet: {
+        version: 1,
+        purpose: 'source-update',
+        actionId: RAW_OPERATION_ID,
+        projectPath: project.path,
+        work,
+        selections: [
+          {
+            chapterId: 'chapter-1',
+            episodeId: 'episode-1',
+            episodeIndex: 0,
+            rawChapterSha256: hash,
+            draftSha256: hash,
+            sourceRefs: [catalogRow.source!],
+          },
+        ],
+        stages: ['world'],
+        recipe: { id: 'world-extractor-v1', parser: 'axis-extraction-v1', sha256: hash },
+        steps: [],
+        models: [],
+        budget: null,
+        sourceBasisSha256: hash,
+        capturedAtMs: 1,
+        unavailableStages: [],
+      },
+    };
+    const goalRef = { operation, goalKey: 'world:chapter-1' };
+    const refKey = enhancedRuntimeRefKey(goalRef);
+    const scopeKey = enhancedRuntimeScopeKey({ kind: 'operation', operation });
+    useEnhancedGenerationRuntimeStore.setState({
+      snapshots: { [scopeKey]: { status: 'available', refs: [refKey] } },
+      entries: {
+        [refKey]: {
+          busy: null,
+          goal: {
+            ref: goalRef,
+            family: 'world-extraction',
+            stage: 'running',
+            running: true,
+            canContinue: false,
+            updatedAtMs: 1,
+          } as unknown as ReturnType<
+            typeof useEnhancedGenerationRuntimeStore.getState
+          >['entries'][string]['goal'],
+        },
+      },
+    });
+    useSourceUpdatesStore.setState({
+      sourceUpdatesView: baseView,
+      sourceUpdatesPending: null,
+      sourceUpdatesResume: null,
+    });
+    useSourceUpdatesStore.getState().showSourceUpdates('batch', 'chapter-1');
+    const { rerender } = render(<SourceUpdatesWorkspace />);
+    fireEvent.click(screen.getByRole('tab', { name: '更新任务' }));
+
+    // Active enhanced goal upgrades top badge from "结果待核实" to "更新中".
+    expect(screen.getByText('更新中')).toBeInTheDocument();
+    expect(screen.queryByText('结果待核实')).not.toBeInTheDocument();
+
+    // Terminal stopped task with no pending/resume/running goal hides "核实结果" and actualStatus hint.
+    useEnhancedGenerationRuntimeStore.setState({ snapshots: {}, entries: {} });
+    useSourceUpdatesStore.setState({ sourceUpdatesView: { ...baseView, state: 'stopped' } });
+    rerender(<SourceUpdatesWorkspace />);
+    expect(screen.getByText('已停止后续更新')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '核实结果' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('仅展示宿主已记录的状态。停止后，正在进行的结果仍需核对。'),
+    ).not.toBeInTheDocument();
+
+    // Stopped task WITH unresolved pending keeps "核实结果" accessible.
+    useSourceUpdatesStore.setState({
+      sourceUpdatesPending: {
+        actionId: RAW_OPERATION_ID,
+        packetHash: hash,
+        projectPath: project.path,
+        chapterIds: ['chapter-1'],
+        stages: ['world'],
+      },
+    });
+    rerender(<SourceUpdatesWorkspace />);
+    expect(screen.getAllByRole('button', { name: '核实结果' }).length).toBeGreaterThan(0);
   });
 });

@@ -28,7 +28,11 @@ import {
   type WorldSubject,
   stripChapterFrontmatter,
 } from '@closure/shared-contracts';
-import { sourceAnnotationCandidateSchema } from '@closure/shared-contracts/server';
+import {
+  attachWorldPatchEvidence,
+  parseAndRealignSourceAnnotations,
+} from './worldExtractorSourceAnnotations';
+export { attachWorldPatchEvidence };
 import { shouldTriggerAutoWorldSimTick } from '../worldSim/worldClockEngine';
 import { createLlmNode, isAbortError, type LlmNodeDeps } from './llm-node';
 import { currentNativeChapterOperation } from './native-chapter-operation';
@@ -88,7 +92,7 @@ const extractionRootSchema = z.object({
   title: z.string().min(1),
   subjects: z.array(z.unknown()).default([]),
   patches: z.array(z.unknown()).default([]),
-  sourceAnnotations: z.array(sourceAnnotationCandidateSchema).max(512).optional(),
+  sourceAnnotations: z.array(z.unknown()).max(512).optional(),
 });
 
 /** 单轴最多提取 patches 数（程序兜底，防 misbehaving 提取器灌超量 patch 拖累 merge + 写表）。 */
@@ -105,7 +109,11 @@ const MAX_SUBJECTS_PER_AXIS = 50;
  * @throws root JSON.parse / shape 校验失败（触发 createLlmNode 重试→兜底 error artifact）。
  * @returns    AxisExtraction（subjects/patches 已 safeParse + cap；全坏条目 → 空数组，非抛）。
  */
-export function parseAxisExtraction(content: string, axis: WorldPatchAxis): AxisExtraction {
+export function parseAxisExtraction(
+  content: string,
+  axis: WorldPatchAxis,
+  prose?: string,
+): AxisExtraction {
   const root = extractionRootSchema.parse(JSON.parse(extractJson(content)));
 
   const subjects: ExtractedSubject[] = [];
@@ -130,10 +138,11 @@ export function parseAxisExtraction(content: string, axis: WorldPatchAxis): Axis
     patches.push(patch);
   }
 
+  const sourceAnnotations = parseAndRealignSourceAnnotations(root.sourceAnnotations, prose);
   // A timed target names the original answer array; dropping/capping members
   // cannot silently rebase that index onto another accepted patch.
   if (
-    root.sourceAnnotations?.some((row) => row.worldPatchTime || row.worldPatch) &&
+    sourceAnnotations?.some((row) => row.worldPatchTime || row.worldPatch) &&
     patches.length !== root.patches.length
   )
     throw new Error('source-annotation-patch-array-unqualified');
@@ -166,32 +175,8 @@ export function parseAxisExtraction(content: string, axis: WorldPatchAxis): Axis
     title: root.title,
     patches,
     subjects,
-    ...(root.sourceAnnotations === undefined ? {} : { sourceAnnotations: root.sourceAnnotations }),
+    ...(sourceAnnotations === undefined ? {} : { sourceAnnotations }),
   };
-}
-
-/** Grounding already expresses the model's claim. Locate only unique verbatim
- * quotes mechanically; repeated text requires the model's explicit UTF-16 span. */
-export function attachWorldPatchEvidence(
-  extraction: AxisExtraction,
-  prose: string,
-  axis: WorldPatchAxis,
-): AxisExtraction {
-  prose = stripChapterFrontmatter(prose.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'));
-  const rows = [...(extraction.sourceAnnotations ?? [])];
-  extraction.patches.forEach((patch, patchIndex) => {
-    if (rows.some((row) => row.worldPatch?.patchIndex === patchIndex)) return;
-    const quote = patch.grounding;
-    if (!quote) return;
-    const start = prose.indexOf(quote);
-    if (start < 0 || prose.indexOf(quote, start + 1) !== -1) return;
-    rows.push({
-      id: `${axis}:patch:${patchIndex}`,
-      source: { quote, bodyStart: start, bodyEnd: start + quote.length },
-      worldPatch: { patchIndex, domain: 'unknown' },
-    });
-  });
-  return rows.length ? { ...extraction, sourceAnnotations: rows } : extraction;
 }
 
 export function worldGenerationAnnotationCandidates(
@@ -461,8 +446,10 @@ export function createWorldExtractorNode(axis: WorldPatchAxis, deps: LlmNodeDeps
           sceneGraph,
         );
       },
-      parseOutput: (content: string) => {
-        const extraction = parseAxisExtraction(content, axis);
+      parseOutput: (content: string, run: RunSnapshot) => {
+        const draft = artifactAsRecord(run, 'draft.initial');
+        const prose = chapterFinalSourceText(run.artifacts, scalarOf(draft?.text)) ?? '';
+        const extraction = parseAxisExtraction(content, axis, prose);
         return { stateKey: `world_events.${axis}`, artifact: extraction };
       },
     },

@@ -1018,6 +1018,7 @@ sourceUpdates:
     sourceDrift: "Kapiteltext oder Einstellungen wurden vor dem Start geändert, daher wurde diese Aufgabe nicht gestartet. Aktualisieren Sie und versuchen Sie es erneut."
     axisOutcomesIncomplete: "Einige Bereiche wurden nicht vollständig geprüft oder extrahiert. Klicken Sie auf „Offene Phasen fortsetzen“, um es erneut zu versuchen."
     noPublishedGeneration: "Dieser Aktualisierungsversuch ist fehlgeschlagen und es liegt noch keine veröffentlichte Version vor. Prüfen Sie Ihre Modelleinstellungen und versuchen Sie es erneut."
+    stalePublishedGeneration: "Dieser Aktualisierungsversuch ist fehlgeschlagen; die vorherige veröffentlichte Version bleibt vorerst erhalten (möglicherweise veraltet). Sie können die Aktualisierung erneut starten."
   workbenchDraftFallbackNotice: "Die Werkbank konnte nicht sofort senden. Ihre Anweisung wurde im Entwurfsfeld gespeichert, damit Sie sie prüfen und absenden können."
   capsuleAriaWithRecentFailures: "{base}, {count} frühere Fehlermeldung(en)"
   axisUsage:

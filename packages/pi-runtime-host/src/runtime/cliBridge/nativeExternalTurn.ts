@@ -195,10 +195,12 @@ interface NativeExternalStreamPreparation {
     attemptId: string,
   ) => Promise<() => Promise<void>>;
 }
+type SourceOptions = { readonly allowLiveDispatchingNativeOperationTools?: boolean };
+const INGRESS_LIVE_OPTS: SourceOptions = { allowLiveDispatchingNativeOperationTools: true };
 interface PhysicalScope {
   readonly isCurrentOwner: () => boolean;
   readonly beforeDispatch?: (carrier: PiInvocationCarrier, attemptId: string) => Promise<void>;
-  readonly assertCurrent: () => Promise<void>;
+  readonly assertCurrent: (options?: SourceOptions) => Promise<void>;
   readonly assertAvailable: (phase?: NativeReleasePhase) => void;
   readonly round: (id: string) => void;
   readonly usage: (usage: GenerationUsage | undefined) => void;
@@ -261,7 +263,7 @@ export interface NativeExternalOwnerValidation {
     messages: readonly Message[],
   ) => Promise<void>;
   readonly isCurrentOwner: (owner: NativeExternalTurn) => boolean;
-  readonly assertSource?: (owner: NativeExternalTurn) => Promise<void>;
+  readonly assertSource?: (owner: NativeExternalTurn, options?: SourceOptions) => Promise<void>;
   readonly assertHttpSuccessor: (
     owner: NativeExternalTurn,
     receipt: NativeHttpBoundaryReceipt,
@@ -707,9 +709,9 @@ class NativeExternalInvocation {
     if (this.pending && this.pending === accepted)
       this.pending.sources.set(call.callId, Object.freeze({ ...source }));
   }
-  private async assertPreparedCurrent(): Promise<void> {
+  private async assertPreparedCurrent(options?: SourceOptions): Promise<void> {
     try {
-      await this.physical?.assertCurrent();
+      await this.physical?.assertCurrent(options);
       if (this.httpCandidate) return;
       if (this.adapter?.resolveExecutable && !this.prepared)
         throw new Error('cli-native-configuration-witness-unavailable');
@@ -761,19 +763,14 @@ class NativeExternalInvocation {
     this.assertMediaReleaseAvailable(attemptId, phase, false);
     if (this.prepared !== prepared || !isNativeReleaseConsent(this.qualifyConsent))
       throw new Error('cli-native-release-owner-mismatch');
-    await this.services!.assertExternalContinuation(
-      this.latestCarrier!,
-      this.originalCarrier!,
-      attemptId,
-      phase === 'ingress-in-flight'
-        ? { allowLiveDispatchingNativeOperationTools: true }
-        : undefined,
-    );
+    const opts = phase === 'ingress-in-flight' ? INGRESS_LIVE_OPTS : undefined;
+    const { latestCarrier, originalCarrier, services } = this;
+    await services!.assertExternalContinuation(latestCarrier!, originalCarrier!, attemptId, opts);
     this.qualifyConsent();
     for (const check of this.imageSourceChecks) check();
     if (this.capabilities?.dynamicTools === 'rebuild' && this.input.executionSource)
       await assertCliExecutionFiles(this.input.executionSource, this.controller.signal);
-    await this.assertPreparedCurrent();
+    await this.assertPreparedCurrent(opts);
     if (this.prepared !== prepared || !isNativeReleaseConsent(this.qualifyConsent))
       throw new Error('cli-native-release-owner-mismatch');
     this.qualifyConsent();
@@ -2859,9 +2856,9 @@ export class NativeExternalTurn {
       {
         isCurrentOwner: () =>
           !this.controller.signal.aborted && this.ownerValidation?.isCurrentOwner(this) === true,
-        assertCurrent: async () => {
+        assertCurrent: async (options) => {
           this.assertLive();
-          await this.ownerValidation?.assertSource?.(this);
+          await this.ownerValidation?.assertSource?.(this, options);
           await selected?.assertSource(invocation.signal);
           await assertSummary?.();
           this.assertLive();

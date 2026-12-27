@@ -72,15 +72,19 @@ it('retains explicit extraction annotations and distinguishes old absent output 
     parseAxisExtraction(JSON.stringify({ ...root, sourceAnnotations: [candidate] }), 'physical')
       .sourceAnnotations,
   ).toEqual([candidate]);
-  expect(() =>
+  const badCandidate = { ...candidate, source: { ...candidate.source, bodyEnd: 3 } };
+  expect(sourceAnnotationCandidateSchema.safeParse(badCandidate).success).toBe(false);
+  expect(
+    parseAxisExtraction(JSON.stringify({ ...root, sourceAnnotations: [badCandidate] }), 'physical')
+      .sourceAnnotations,
+  ).toEqual([]);
+  expect(
     parseAxisExtraction(
-      JSON.stringify({
-        ...root,
-        sourceAnnotations: [{ ...candidate, source: { ...candidate.source, bodyEnd: 3 } }],
-      }),
+      JSON.stringify({ ...root, sourceAnnotations: [badCandidate] }),
       'physical',
-    ),
-  ).toThrow();
+      'A 🦋!',
+    ).sourceAnnotations,
+  ).toEqual([candidate]);
 });
 
 it('preserves exact large time values and independent event acquisition and disclosure dimensions', () => {

@@ -44,6 +44,7 @@ import { CollapseMotion } from '../../shared/components/motion';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import {
   ContentRatingBadge,
+  deriveEnhancedGoalState,
   EnhancedGoalStatusStrip,
   EnhancedRuntimeErrorBanner,
   findChapterSourceRating,
@@ -300,6 +301,16 @@ export function SourceUpdatesWorkspace() {
       retryDisabled={state.controlBusy}
     />
   );
+  const hasRunningGoal = enhancedRuntime.goals.some(
+    (entry) => deriveEnhancedGoalState(entry.goal, entry.busy).isRunning,
+  );
+  const terminalStopped =
+    state.view?.state === 'stopped' && !state.pending && !state.resume && !hasRunningGoal;
+  const viewTaskState =
+    state.view &&
+    (state.view.state === 'running' || (hasRunningGoal && state.view.state !== 'completed'))
+      ? 'running'
+      : state.view?.state;
   const detail = state.detailOpen && (
     <>
       <div
@@ -415,7 +426,7 @@ export function SourceUpdatesWorkspace() {
                     {t('sourceUpdates.awaitingReceipt')}
                   </InlineNotice>
                 )}
-                <Badge appearance="tint">{t(`sourceUpdates.taskStates.${state.view.state}`)}</Badge>
+                <Badge appearance="tint">{t(`sourceUpdates.taskStates.${viewTaskState}`)}</Badge>
                 <SourceUpdateRefLine
                   labelKey="sourceUpdates.actionIdentity"
                   rawId={state.view.operation.originalRequestId}
@@ -436,7 +447,9 @@ export function SourceUpdatesWorkspace() {
                   })}
                 </ul>
                 <p className="source-updates-note">{t('sourceUpdates.scopeLabelsNote')}</p>
-                <p className="source-updates-note">{t('sourceUpdates.actualStatus')}</p>
+                {!terminalStopped && (
+                  <p className="source-updates-note">{t('sourceUpdates.actualStatus')}</p>
+                )}
                 {enhancedRuntime.status === 'error' && (
                   <EnhancedRuntimeErrorBanner
                     locale={state.locale}
@@ -458,35 +471,25 @@ export function SourceUpdatesWorkspace() {
                   </div>
                 )}
                 <div className="source-updates-actions">
-                  <Button
-                    onClick={() => {
-                      void useSourceUpdatesStore.getState().refreshSourceUpdate();
-                    }}
-                  >
+                  <Button onClick={() => void su.refreshSourceUpdate()}>
                     {t('sourceUpdates.refresh')}
                   </Button>
                   {state.view.state === 'prepared' && state.pending?.operation && (
                     <Button
                       appearance="primary"
                       disabled={state.busy}
-                      onClick={() => {
-                        void useSourceUpdatesStore.getState().continueSourceUpdate();
-                      }}
+                      onClick={() => void su.continueSourceUpdate()}
                     >
                       {t('sourceUpdates.continue')}
                     </Button>
                   )}
                   {['prepared', 'running'].includes(state.view.state) && (
-                    <Button
-                      disabled={state.controlBusy}
-                      onClick={() => {
-                        void useSourceUpdatesStore.getState().stopSourceUpdate();
-                      }}
-                    >
+                    <Button disabled={state.controlBusy} onClick={() => void su.stopSourceUpdate()}>
                       {t('sourceUpdates.stop')}
                     </Button>
                   )}
-                  {['recovery', 'blocked', 'stopped'].includes(state.view.state) && (
+                  {(['recovery', 'blocked'].includes(state.view.state) ||
+                    (state.view.state === 'stopped' && !terminalStopped)) && (
                     <Button disabled={state.controlBusy} onClick={reconcile}>
                       {t('sourceUpdates.check')}
                     </Button>
@@ -497,9 +500,7 @@ export function SourceUpdatesWorkspace() {
                     state.view.latestResume?.state !== 'unfinished' && (
                       <Button
                         disabled={state.busy || state.controlBusy}
-                        onClick={() => {
-                          void useSourceUpdatesStore.getState().resumeSourceUpdate();
-                        }}
+                        onClick={() => void su.resumeSourceUpdate()}
                       >
                         {t('sourceUpdates.resume')}
                       </Button>
@@ -613,18 +614,14 @@ export function SourceUpdatesWorkspace() {
                 {t('sourceUpdates.pendingNotice')}
                 <Button
                   disabled={state.busy || state.controlBusy}
-                  onClick={() => {
-                    void useSourceUpdatesStore.getState().checkPendingSourceUpdate();
-                  }}
+                  onClick={() => void su.checkPendingSourceUpdate()}
                 >
                   {t('sourceUpdates.check')}
                 </Button>
                 {(!state.pending?.operation || state.resume) && (
                   <Button
                     disabled={state.busy || state.controlBusy}
-                    onClick={() => {
-                      void useSourceUpdatesStore.getState().resendSourceUpdate();
-                    }}
+                    onClick={() => void su.resendSourceUpdate()}
                   >
                     {t('sourceUpdates.resend')}
                   </Button>

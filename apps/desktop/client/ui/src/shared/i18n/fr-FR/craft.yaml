@@ -1011,6 +1011,7 @@ sourceUpdates:
     sourceDrift: "Le texte du chapitre ou les paramètres ont changé avant le lancement ; cette tâche n’a donc pas démarré. Actualisez puis réessayez."
     axisOutcomesIncomplete: "Certaines dimensions n’ont pas terminé la vérification ou l’extraction. Cliquez sur « Poursuivre les étapes inachevées » pour réessayer."
     noPublishedGeneration: "Cette tentative de mise à jour a échoué et aucune version publiée n’est encore disponible. Vérifiez les réglages du modèle et réessayez."
+    stalePublishedGeneration: "Cette tentative de mise à jour a échoué ; la version publiée précédente reste conservée (elle peut être obsolète). Vous pouvez relancer la mise à jour."
   workbenchDraftFallbackNotice: "L’espace de travail n’a pas pu envoyer immédiatement la consigne. Elle a été placée dans le brouillon afin que vous puissiez la vérifier et l’envoyer."
   capsuleAriaWithRecentFailures: "{base}, {count} anomalie(s) récente(s)"
   axisUsage:

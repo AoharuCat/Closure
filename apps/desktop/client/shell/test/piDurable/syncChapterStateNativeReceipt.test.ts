@@ -79,8 +79,12 @@ import {
   runOutsideNativeOccurrence,
   type NativeToolProducer,
 } from '../../main/runtime/piDurable/nativeOperationTool';
-import { currentActiveSyncChapterStateParent } from '../../main/runtime/piDurable/syncChapterStateParentScope';
+import {
+  currentActiveSyncChapterStateParent,
+  runWithLiveDispatchingConversationScope,
+} from '../../main/runtime/piDurable/syncChapterStateParentScope';
 import { createOperationSourceReceiptsSelector } from '../../main/runtime/piDurable/dialogueHost/readSelectors/operationSourceReceiptsSelector';
+import { trackActiveDispatchingOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
 import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
@@ -493,6 +497,89 @@ describe('BUG-P0-05: sync_chapter_state native source receipt & nested occurrenc
           }),
         ),
       ).toThrow('native-chapter-source-occurrence-unsettled');
+
+      // External ACP ingress-in-flight callback (outside activeSyncParent/self)
+      // skips ONLY that conversation's dispatching row with evidence_json === null,
+      // and fails closed on 'unknown', non-null evidence, or foreign conversations.
+      expect(() =>
+        runWithLiveDispatchingConversationScope('101', () =>
+          adapter.transactionSync((tx) => readReceipts(fakeHost, tx, operation)),
+        ),
+      ).toThrow('native-chapter-source-occurrence-unsettled');
+      adapter.transactionSync((tx) =>
+        tx.runSync('DELETE FROM closure_pi_occurrences WHERE occurrence_key=?', otherKey),
+      );
+      const registerLiveRow = async (
+        invKey: string,
+        convId: string,
+        evidenceJson: string | null,
+      ) => {
+        const p: NativeToolProducer = {
+          ...producer,
+          conversationId: convId,
+          invocationKey: invKey,
+        };
+        const sid = nativeToolSessionId(p);
+        const key = `${sid}:leaf`;
+        await authority.issueTurnAuthorityQueued(
+          {
+            scope: 'session',
+            scopeId: sid,
+            actor: 'author',
+            projectPath: projectDir,
+            permissions: ['tool:sync_chapter_state'],
+            revisions: { 'closure.native-tool-producer': JSON.stringify(p) },
+          },
+          () => true,
+        );
+        await services.beginLeafOccurrenceQueued(
+          {
+            occurrenceKey: key,
+            toolId: 'sync_chapter_state',
+            origin: 'native-operation-tool',
+            sessionId: sid,
+            params,
+            manifestRevision: p.manifestRevision,
+          },
+          () => undefined,
+        );
+        adapter.transactionSync((tx) =>
+          tx.runSync(
+            "UPDATE closure_pi_occurrences SET status='dispatching', evidence_json=? WHERE occurrence_key=?",
+            evidenceJson,
+            key,
+          ),
+        );
+        return { key, producer: p };
+      };
+      const live = await registerLiveRow('sync-live-same-conv', '101', null);
+      const readInConv = (convId: string) =>
+        runWithLiveDispatchingConversationScope(convId, () =>
+          adapter.transactionSync((tx) => readReceipts(fakeHost, tx, operation)),
+        );
+      // Untracked/orphaned dispatching row on conv 101 MUST fail closed even inside scope
+      expect(() => readInConv('101')).toThrow('native-chapter-source-occurrence-unsettled');
+      await trackActiveDispatchingOccurrence(
+        live.producer,
+        projectDir,
+        live.key,
+        nativeSourceHash,
+        async () => {
+          expect(readInConv('101')).toHaveLength(1);
+          expect(() =>
+            adapter.transactionSync((tx) => readReceipts(fakeHost, tx, operation)),
+          ).toThrow('native-chapter-source-occurrence-unsettled');
+          expect(() => readInConv('999')).toThrow('native-chapter-source-occurrence-unsettled');
+          adapter.transactionSync((tx) =>
+            tx.runSync(
+              'UPDATE closure_pi_occurrences SET evidence_json=? WHERE occurrence_key=?',
+              JSON.stringify({ kind: 'unproved-partial' }),
+              live.key,
+            ),
+          );
+          expect(() => readInConv('101')).toThrow('native-chapter-source-occurrence-unsettled');
+        },
+      );
     } finally {
       await adapter.close();
     }

@@ -239,8 +239,14 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
           }
         };
         try {
-          if (isProjectLockHeld(ctx.projectDir)) await settleMutation();
-          else await withProjectLock(ctx.projectDir, settleMutation);
+          const runSettle = () =>
+            isProjectLockHeld(ctx.projectDir)
+              ? settleMutation()
+              : withProjectLock(ctx.projectDir, settleMutation);
+          await runWithActiveSyncChapterStateParent(
+            { operation: native.operation, occurrenceKey: native.occurrenceKey },
+            runSettle,
+          );
         } catch (err) {
           mutationRecordFailed = true;
           if (recordedMutation === undefined) {

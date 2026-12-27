@@ -29,7 +29,8 @@ export const askAuthorParametersSchema = z
       .max(5)
       .optional()
       .describe(
-        'Reading scope choices for verification or chapter writing. Each item has { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?: string, storyTime?: integer } }. ' +
+        'Reading scope choices for verification or chapter writing. Each item has { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", includeTargetPublished?: boolean, characterSubjectId?: string, storyTime?: integer } }. ' +
+          'Omit includeTargetPublished (or pass false) unless explicitly requesting published target-chapter coverage under a bounded reader/character perspective; only true enables it. ' +
           'For a brand-new book with zero written chapters, pass ONLY 1 choice: [{ episodeId, selection: { version: 1, hBoundary: "whole-book-author-plan", pov: "author" } }] (do NOT add a second "target-chapter" option that confuses the author). Once chapters exist, offer "whole-book-author-plan" or "target-chapter" as needed. episodeId must be an existing ID from episode_outlines.',
       ),
     candidates: z
@@ -93,7 +94,7 @@ export const askAuthorParametersSchema = z
 export const askAuthorTool = defineTool({
   id: 'ask_author',
   description:
-    'Ask the author a question and wait for their answer. For reading scope confirmation before verification or chapter writing, pass readContextChoices with items { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?, storyTime? } } (for a brand-new book with zero written chapters, pass ONLY 1 option using hBoundary="whole-book-author-plan" and pov="author"; do not add a redundant "target-chapter" option. Once chapters exist, offer "whole-book-author-plan" or "target-chapter" as needed); only the author\'s explicit selection establishes the reading basis. For directional choices, provide 2-5 genuinely distinct candidates (headline, optional detail, optional axisTag); omit candidates for open-ended clarification questions. Calling this tool pauses until the author picks an option, writes an answer, or cancels; never answer on the author\'s behalf. For council discussion plans in regular chat, use workbench_plan_discussion instead.',
+    'Ask the author a question and wait for their answer. For reading scope confirmation before verification or chapter writing, pass readContextChoices with items { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", includeTargetPublished?, characterSubjectId?, storyTime? } } (omit includeTargetPublished or set false unless explicitly requesting published target-chapter coverage for reader/character; for a brand-new book with zero written chapters, pass ONLY 1 option using hBoundary="whole-book-author-plan" and pov="author"; do not add a redundant "target-chapter" option. Once chapters exist, offer "whole-book-author-plan" or "target-chapter" as needed); only the author\'s explicit selection establishes the reading basis. For directional choices, provide 2-5 genuinely distinct candidates (headline, optional detail, optional axisTag); omit candidates for open-ended clarification questions. Calling this tool pauses until the author picks an option, writes an answer, or cancels; never answer on the author\'s behalf. For council discussion plans in regular chat, use workbench_plan_discussion instead.',
   parameters: askAuthorParametersSchema,
   async execute(params, ctx) {
     // R5-B R1（F-506）：执行入口校验——两车道 execute seam 均无通用参数校验（schema 此前
@@ -114,7 +115,7 @@ export const askAuthorTool = defineTool({
           `本次没有向作者提问（参数不合规，未创建提问卡）：${issuesSummary || '参数不符合 ask_author 的要求'}。` +
           '请修正后重新调用 ask_author：question 必须是一句话说清正在决定什么的问题（非空）；' +
           '方向选择问带 2-5 个互不相同的候选（每个候选 headline 一行）；开放澄清问省略 candidates；' +
-          '若传 readContextChoices，每项须为 { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?, storyTime? } }。',
+          '若传 readContextChoices，每项须为 { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", includeTargetPublished?, characterSubjectId?, storyTime? } }（非显式请求目标章已发布内容时请省略 includeTargetPublished 或传 false）。',
       };
     }
     if (!ctx.questionChannel) {

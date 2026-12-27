@@ -539,16 +539,20 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       : {}),
   });
 
-  const briefGoalReady = hasText(input.chapterBrief?.goal);
+  const hasBrief = input.chapterBrief !== undefined;
+  const briefGoalReady = hasBrief ? hasText(input.chapterBrief?.goal) : episodeSubstantive;
+  const briefSummary = !briefGoalReady
+    ? '缺少 ChapterBrief.goal（本章核心目标与落点），Leader 可在动笔前自动补齐并重检。'
+    : hasBrief
+      ? '写章战术简报（ChapterBrief.goal）已就绪。'
+      : '当前集已具备实质目标/节拍（独立预检免填瞬态 ChapterBrief.goal）。';
   pushCheck({
     domain: 'plot_hierarchy',
     checkId: 'plot.chapter_brief_goal',
     passed: briefGoalReady,
     ...(briefGoalReady ? {} : { remediationTrack: 'auto_remediable_by_leader' }),
-    summaryZh: briefGoalReady
-      ? '写章战术简报（ChapterBrief.goal）已就绪。'
-      : '缺少 ChapterBrief.goal（本章核心目标与落点），Leader 可在动笔前自动补齐并重检。',
-    suggestedTools: briefGoalReady ? [] : ['write_chapter_brief'],
+    summaryZh: briefSummary,
+    suggestedTools: briefGoalReady ? [] : ['write_chapter'],
   });
 
   const outlineMirrorFresh = input.outlineMirrorStale !== true;
@@ -585,9 +589,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
   // 关键出场角色与 S/A 立体度核查
   const missingKeyChars: string[] = [];
   const checkCharExists = (cid: string) => {
-    if (!cardById.has(cid) && !missingKeyChars.includes(cid)) {
-      missingKeyChars.push(cid);
-    }
+    if (!cardById.has(cid) && !missingKeyChars.includes(cid)) missingKeyChars.push(cid);
   };
   for (const cid of input.povCharacterIds ?? []) checkCharExists(cid);
   for (const prog of currentEpisode?.character_progressions ?? [])
@@ -673,12 +675,9 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
 
   if (isAtlasActiveForBook(input)) {
     const activeLocIds = new Set<string>(input.episodeLocationIds ?? []);
-    for (const sc of episodeScenes) {
-      for (const ref of sc.assetRefs ?? []) {
-        const card = cardById.get(ref);
-        if (card?.type === 'location') activeLocIds.add(card.id);
-      }
-    }
+    for (const sc of episodeScenes)
+      for (const ref of sc.assetRefs ?? [])
+        if (cardById.get(ref)?.type === 'location') activeLocIds.add(cardById.get(ref)!.id);
     const ws = input.atlasWorkspace;
     const boundIds = new Set<string>();
     for (const rawId of input.activeAtlasLocationIds ?? []) {
@@ -686,9 +685,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       if (extracted) boundIds.add(extracted);
     }
     if (ws) {
-      for (const obj of Object.values(ws.objects)) {
-        if (obj.locationId) boundIds.add(obj.locationId);
-      }
+      for (const obj of Object.values(ws.objects)) if (obj.locationId) boundIds.add(obj.locationId);
       for (const binding of Object.values(ws.bindings)) {
         if (binding.targetKind !== 'location') continue;
         const extracted = extractAtlasBindingTargetId(binding, 'location');

@@ -346,7 +346,7 @@ export async function executeSourceUpdateRun(params: {
                       );
                       if (!retained || retained.entryId !== planned.answerEntryId)
                         return sessionRefusal('native-source-update-retained-answer-changed');
-                      parseAxisExtraction(retained.raw, step.axis);
+                      parseAxisExtraction(retained.raw, step.axis, prose);
                       continue;
                     }
                     await late.ports.runNativeOperationOneShot!({
@@ -364,7 +364,7 @@ export async function executeSourceUpdateRun(params: {
                     );
                     if (!answered)
                       return sessionRefusal('native-source-update-step-answer-missing');
-                    parseAxisExtraction(answered.raw, step.axis);
+                    parseAxisExtraction(answered.raw, step.axis, prose);
                   }
                   await sourceUpdatePublish(
                     host,

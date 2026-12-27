@@ -1011,6 +1011,7 @@ sourceUpdates:
     sourceDrift: "O texto do capítulo ou as configurações mudaram antes do início, então esta tarefa não começou. Atualize e tente novamente."
     axisOutcomesIncomplete: "Algumas dimensões não concluíram a verificação ou extração. Clique em «Continuar etapas pendentes» para tentar novamente."
     noPublishedGeneration: "Esta tentativa de atualização falhou e ainda não há uma versão publicada disponível. Verifique as configurações do modelo e tente novamente."
+    stalePublishedGeneration: "Esta tentativa de atualização falhou; a versão publicada anterior continua mantida (pode estar desatualizada). Você pode tentar novamente para atualizá-la."
   workbenchDraftFallbackNotice: "O painel não conseguiu enviar agora. Sua instrução foi colocada no rascunho para você revisar e enviar."
   capsuleAriaWithRecentFailures: "{base}, {count} registro(s) de falha recente(s)"
   axisUsage:

@@ -25,7 +25,10 @@ import {
   readNativeSourceUpdateInTx,
   sourceUpdateModelConfigSha256,
 } from '../../sourceUpdateActions';
-import { readSourceUpdateActionHistoryInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import {
+  isRetiredSourceUpdateAttempt,
+  readSourceUpdateActionHistoryInTx,
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 import {
   type NativeSourceUpdateAnswer,
   reconstructNativeEnhancedSourceUpdateWorld,
@@ -217,12 +220,7 @@ export function createSourceUpdateSelectors(
       attempts.some((attempt) => {
         const facts = JSON.parse(attempt.outcome_json ?? 'null');
         const hold = parseAttemptRunBudgetHold(facts?.runBudget);
-        return (
-          attempt.status !== 'settled' ||
-          !hold ||
-          hold.settledTokens === undefined ||
-          hold.violation !== undefined
-        );
+        return !hold || !isRetiredSourceUpdateAttempt(attempt.status, attempt.outcome_json);
       })
     )
       return sessionRefusal('native-source-update-step-usage-unsettled');

@@ -137,6 +137,35 @@ export function readSourceUpdateActionHistoryInTx(
   return { original, initial, latest, terminal, lastResult, resumes };
 }
 
+/**
+ * Shared fail-closed retirement predicate for source-update model attempts.
+ * Accepts either a settled HTTP attempt with non-negative `settledTokens` and
+ * no violation, or a retired `cli-observed` attempt with full provider and
+ * native completion proofs, non-negative `observedTokens`, and no violation.
+ */
+export function isRetiredSourceUpdateAttempt(status: string, outcomeJson: string | null): boolean {
+  const facts: unknown = JSON.parse(outcomeJson ?? 'null');
+  if (!isPlainObject(facts) || !isPlainObject(facts.runBudget)) return false;
+  if (facts.runBudget.violation !== undefined) return false;
+  if (
+    status === 'settled' &&
+    Number.isSafeInteger(facts.runBudget.settledTokens) &&
+    Number(facts.runBudget.settledTokens) >= 0
+  )
+    return true;
+  return (
+    status === 'unknown' &&
+    isPlainObject(facts.runBudget.bound) &&
+    facts.runBudget.bound.mode === 'cli-observed' &&
+    (facts.runBudget.bound.source === undefined ||
+      facts.runBudget.bound.source === 'cli-observed') &&
+    Number.isSafeInteger(facts.runBudget.observedTokens) &&
+    Number(facts.runBudget.observedTokens) >= 0 &&
+    isPlainObject(facts.cliProviderCompletion) &&
+    isPlainObject(facts.cliNativeCompletion)
+  );
+}
+
 /** All admitted physical calls and effects must be known and retired. This is
  * deliberately stricter than other purposes' explicit retry engine: an unknown
  * hold, unsettled task or possible publication can never buy another attempt. */
@@ -197,19 +226,7 @@ export function assertSourceUpdateFamilyRetiredInTx(
       })
     )
       return fail('resume-task-not-retired');
-    if (
-      attempts.some((row) => {
-        const facts = JSON.parse(row.outcome_json ?? 'null');
-        return (
-          row.status !== 'settled' ||
-          !isPlainObject(facts) ||
-          !isPlainObject(facts.runBudget) ||
-          !Number.isSafeInteger(facts.runBudget.settledTokens) ||
-          Number(facts.runBudget.settledTokens) < 0 ||
-          facts.runBudget.violation !== undefined
-        );
-      })
-    )
+    if (attempts.some((row) => !isRetiredSourceUpdateAttempt(row.status, row.outcome_json)))
       return fail('resume-usage-unknown');
   }
   const effects = tx.allSync<{ status: string; authority_json: string }>(

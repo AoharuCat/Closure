@@ -568,11 +568,8 @@ export function reconstructNativeSourceUpdateWorld(
       selected.episodeId,
       selected.sourceRefs,
     );
-    const extraction = attachWorldPatchEvidence(
-      parseAxisExtraction(answer.raw, axis),
-      frame.body,
-      axis,
-    );
+    const parsed = parseAxisExtraction(answer.raw, axis, frame.body);
+    const extraction = attachWorldPatchEvidence(parsed, frame.body, axis);
     perAxis[axis] = extraction;
     axisOutcomes[axis] = worldAxisOutcomeEntryFor(axis, { ...extraction, outcome: 'succeeded' });
   }
@@ -625,7 +622,8 @@ export function reconstructNativeEnhancedSourceUpdateWorld(
     const raw = JSON.stringify(data[axis]);
     if (!raw || Buffer.byteLength(raw, 'utf8') > 4 * 1024 * 1024)
       throw new Error('native-source-update-world-candidate-incomplete');
-    const extraction = attachWorldPatchEvidence(parseAxisExtraction(raw, axis), frame.body, axis);
+    const parsed = parseAxisExtraction(raw, axis, frame.body);
+    const extraction = attachWorldPatchEvidence(parsed, frame.body, axis);
     perAxis[axis] = extraction;
     axisOutcomes[axis] = worldAxisOutcomeEntryFor(axis, { ...extraction, outcome: 'succeeded' });
   }

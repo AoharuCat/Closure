@@ -1042,6 +1042,7 @@ sourceUpdates:
     sourceDrift: Chapter text or settings changed before launch, so this task did not start. Refresh and try again.
     axisOutcomesIncomplete: Some dimensions did not finish checking or extracting. Click "Continue unfinished stages" to retry.
     noPublishedGeneration: This update attempt failed and no published version is available yet. Check your model settings and try again.
+    stalePublishedGeneration: This update attempt failed, so the previous published version is still kept (it may be out of date). You can retry to refresh it.
   workbenchDraftFallbackNotice: The workbench could not send right away. Your prompt has been placed in the draft box so you can review and send it.
   capsuleAriaWithRecentFailures: "{base}, {count} recent failure record(s)"
   axisUsage:

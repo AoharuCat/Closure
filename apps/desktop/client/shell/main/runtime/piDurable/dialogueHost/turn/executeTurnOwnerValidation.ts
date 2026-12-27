@@ -10,6 +10,7 @@ import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '@closure/pi-runtime-host/runtime/pi
 import { assertWorkbenchExternalSuccessor } from '@closure/pi-runtime-host/runtime/piDurable/workbenchExternalSuccessor';
 import { assertNativeHttpSuccessorInTx } from '../guards/httpSuccessorGuard';
 import { assertNativeToolSourceInTx } from '../guards/toolSourceGuard';
+import { runWithLiveDispatchingConversationScope } from '../../syncChapterStateParentScope';
 import type { ProjectHostState } from '../types/internalHostState';
 import { nativeId } from '../types/ownerGuards';
 import type { ToolCall } from '@earendil-works/pi-ai';
@@ -51,13 +52,18 @@ export function createExecuteTurnOwnerValidation(kernel: HostKernel) {
           return false;
         } // Unproved ownership takes the existing failure/cancel path.
       },
-      assertSource: async (owner) => {
+      assertSource: async (owner, options) => {
         if (!ownerValidation.isCurrentOwner(owner)) throw new Error('cli-native-owner-unavailable');
         input.abort.throwIfAborted();
         owner.completionSignal.throwIfAborted();
         const validate = sourceValidators.get(conversationId);
-        if (validate !== undefined) await validate();
-        else if (input.sourceRevisions?.['closure.operation-source-validation'] === 'required') {
+        if (validate !== undefined) {
+          if (options?.allowLiveDispatchingNativeOperationTools) {
+            await runWithLiveDispatchingConversationScope(conversationId, () => validate());
+          } else {
+            await validate();
+          }
+        } else if (input.sourceRevisions?.['closure.operation-source-validation'] === 'required') {
           throw new Error('native-operation-source-validator-unavailable');
         }
         if (!ownerValidation.isCurrentOwner(owner)) throw new Error('cli-native-owner-unavailable');

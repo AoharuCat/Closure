@@ -20,20 +20,13 @@ import {
 import { assertSafePath, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
-import {
-  isPlainObject,
-  readRunBudgetFromBindingJson,
-  sameRunBudgetBindingBlock,
-} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   OPERATION_REVISION,
   OPERATION_ORIGIN_REVISION,
-  parseNativeOperationSnapshot,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
-import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
-import { nativeEnhancedRole, type NativeEnhancedAttemptBinding } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
-import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { readNativeSourceUpdateInTx, SOURCE_UPDATE_ACTION_KIND } from './sourceUpdateActions';
+import { qualifySourceUpdateEnhancedMemberInTx } from './sourceUpdateEnhancedMemberRead';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 const fail = (reason: string): never => {
@@ -105,120 +98,19 @@ export function projectNativeSourceUpdateInTx(
         ? JSON.parse(revisions[OPERATION_ORIGIN_REVISION])
         : undefined;
     if (
-      isPlainObject(origin) &&
-      origin.kind === 'operation' &&
-      origin.enhanced !== undefined &&
-      nativeSourceHash(origin.operation) === nativeSourceHash(input.operation)
+      qualifySourceUpdateEnhancedMemberInTx({
+        tx,
+        operation: input.operation,
+        actor,
+        conversationId,
+        original,
+        row,
+        binding,
+        revisions,
+        snapshot,
+        origin,
+      })
     ) {
-      // Admission already issued this private selection under the original
-      // operation. A history read proves its persisted goal, map, assignment and
-      // account; it neither reissues authority nor makes its records public.
-      const reject = (): never => {
-        throw new Error('native-source-update-history-enhanced-member-mismatch', {
-          cause: {
-            conversationId: row.conversation_id,
-            requestId: row.request_id,
-            invocationKey: isPlainObject(snapshot) ? snapshot.rootInvocationKey : undefined,
-          },
-        });
-      };
-      const capture = artifact.modelCapture?.enhancedGeneration;
-      const enhancement = origin.enhanced;
-      if (!capture || !isPlainObject(enhancement) || !isPlainObject(enhancement.ref))
-        return reject();
-      const ref = enhancement.ref;
-      if (
-        nativeSourceHash(ref.operation) !== nativeSourceHash(input.operation) ||
-        !artifact.packet.selections.some((item) => ref.goalKey === `world:${item.chapterId}`) ||
-        origin.role !== 'source-update-world' ||
-        enhancement.role !== origin.role ||
-        origin.toolOccurrence !== undefined ||
-        !isPlainObject(binding) ||
-        binding.conversationId !== row.conversation_id ||
-        binding.requestId !== row.request_id ||
-        !isPlainObject(binding.authority) ||
-        binding.authority.actor !== actor ||
-        binding.authority.projectPath !== input.operation.projectPath
-      )
-        return reject();
-      const attempt = enhancement as unknown as NativeEnhancedAttemptBinding;
-      const goal = readNativeEnhancedGoalState(tx, attempt.ref)?.state;
-      const block = readRunBudgetFromBindingJson(row.binding_json);
-      const rootBlock = readRunBudgetFromBindingJson(JSON.stringify(original.binding));
-      if (
-        !goal ||
-        goal.family !== 'world-extraction' ||
-        goal.input?.role !== origin.role ||
-        block.kind !== 'block' ||
-        rootBlock.kind !== 'block' ||
-        !sameRunBudgetBindingBlock(block.block, rootBlock.block) ||
-        !revisions ||
-        revisions['origin-parent-conversation'] !== conversationId
-      )
-        return reject();
-      const selected = nativeEnhancedRole(
-        artifact.modelCapture!.roles['source-update-world'],
-        capture,
-        attempt,
-      );
-      const expected =
-        attempt.phase === 'tvd'
-          ? {
-              ...selected,
-              toolCandidates: [...(selected.toolCandidates ?? []), ...(goal.solverTools ?? [])],
-            }
-          : selected;
-      const controls: unknown =
-        typeof revisions['closure.turn-controls'] === 'string'
-          ? readTurnControls(revisions['closure.turn-controls'], {
-              projectPath: input.operation.projectPath,
-            })
-          : undefined;
-      if (
-        !isPlainObject(controls) ||
-        nativeSourceHash(controls.modelRef ?? null) !== nativeSourceHash(selected.modelRef) ||
-        nativeSourceHash(controls.generation ?? null) !== nativeSourceHash(selected.generation) ||
-        nativeSourceHash(controls.fallbacks ?? null) !== nativeSourceHash(selected.fallbacks) ||
-        controls.thinkingLevel !== selected.thinkingLevel ||
-        controls.permissionMode !== selected.permissionMode ||
-        (attempt.phase === 'tvd' && !goal.solverTools) ||
-        !Array.isArray(controls.toolManifest) ||
-        controls.toolManifest.some(
-          (tool) =>
-            !expected.toolCandidates?.some(
-              (candidate) => nativeSourceHash(candidate) === nativeSourceHash(tool),
-            ),
-        )
-      )
-        return reject();
-      const mapping = tx.allSync<{
-        business_id: string;
-        parent_business_id: string | null;
-        map_kind: string;
-      }>(
-        "SELECT business_id,parent_business_id,map_kind FROM closure_pi_session_map WHERE project_path=? AND conversation_id=? AND map_kind IN ('oneshot','child')",
-        input.operation.projectPath,
-        row.conversation_id,
-      );
-      if (mapping.length !== 1) return reject();
-      if (snapshot !== undefined) {
-        const member = parseNativeOperationSnapshot(revisions[OPERATION_REVISION]);
-        if (
-          member.sessionId !== mapping[0].business_id ||
-          member.originalRequestId !== row.request_id ||
-          member.rootRole !== origin.role ||
-          nativeSourceHash(member.parentOperation ?? null) !==
-            nativeSourceHash({ operation: input.operation, role: origin.role }) ||
-          nativeSourceHash(member.enhancedGeneration ?? null) !== nativeSourceHash(capture) ||
-          nativeSourceHash(member.roles[origin.role] ?? null) !== nativeSourceHash(expected)
-        )
-          return reject();
-      } else if (
-        attempt.phase !== 'tvd' ||
-        mapping[0].map_kind !== 'child' ||
-        mapping[0].parent_business_id !== input.operation.sessionId
-      )
-        return reject();
       continue; // Qualified private member, deliberately outside public facts.
     }
     if (

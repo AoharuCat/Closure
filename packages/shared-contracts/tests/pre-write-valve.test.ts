@@ -39,7 +39,6 @@ function makeProtagonistCard(): AssetCard {
     },
   };
 }
-
 function makeHealthySceneGraph(): SceneGraph {
   return {
     nodes: [
@@ -187,7 +186,17 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
   });
 
   it('双轨路由区分 AUTO_REMEDIATE_THEN_RETRY / ASK_AUTHOR_ONLY / MIXED_REMEDIATE_AND_ASK', () => {
-    // Only leader-remediable gaps (missing ChapterBrief.goal + stale outlineMirror + dangling scene ref)
+    const decision = (summary: string, blocking?: boolean) => ({
+      id: 'dec-block',
+      summary,
+      reason: '重大剧情分歧待确认',
+      alternatives: ['保持隐藏至大比结束', '本章半露破绽'],
+      risk: '影响后续主线暗线展开节奏',
+      status: 'open' as const,
+      source: 'director' as const,
+      createdAt: '2026-11-19T00:00:00Z',
+      ...(blocking ? { blocking } : {}),
+    });
     const leaderOnly = evaluatePreWriteReadinessValve(
       makeReadyInput({
         chapterBrief: { ...makeHealthyBrief(), goal: '' },
@@ -195,10 +204,7 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
         sceneGraph: {
           ...makeHealthySceneGraph(),
           nodes: [
-            {
-              ...makeHealthySceneGraph().nodes[0],
-              assetRefs: ['char-protag', 'missing-prop'],
-            },
+            { ...makeHealthySceneGraph().nodes[0], assetRefs: ['char-protag', 'missing-prop'] },
           ],
         },
       }),
@@ -207,23 +213,9 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
     expect(leaderOnly.nextAction).toBe('AUTO_REMEDIATE_THEN_RETRY');
     expect(leaderOnly.authorInputChecks).toEqual([]);
     expect(leaderOnly.autoRemediableChecks.length).toBeGreaterThanOrEqual(3);
-
-    // Only author-input gaps (blocking open storyDecision + unapplied candidate workbench draft)
     const authorOnly = evaluatePreWriteReadinessValve(
       makeReadyInput({
-        storyDecisions: [
-          {
-            id: 'dec-block',
-            summary: '是否在本章提前曝光师兄卧底身份？',
-            reason: '影响后续主线暗线展开节奏',
-            alternatives: ['保持隐藏至大比结束', '本章半露破绽'],
-            risk: '过早曝光会削弱第三卷反转张力',
-            status: 'open',
-            source: 'director',
-            createdAt: '2026-11-19T00:00:00Z',
-            blocking: true,
-          },
-        ],
+        storyDecisions: [decision('是否在本章提前曝光师兄卧底身份？', true)],
         workbenchDrafts: [
           {
             id: 'draft-1',
@@ -239,23 +231,10 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
     expect(authorOnly.autoRemediableChecks).toEqual([]);
     expect(authorOnly.authorInputChecks).toHaveLength(2);
     expect(authorOnly.authorInputChecks[0].authorQuestionHint).toBeTruthy();
-
-    // Mixed failures simultaneously
     const mixed = evaluatePreWriteReadinessValve(
       makeReadyInput({
         writingRulesInitialized: false,
-        storyDecisions: [
-          {
-            id: 'dec-block',
-            summary: '是否让女主退场',
-            reason: '重大剧情分歧待确认',
-            alternatives: ['保留同行', '暂时失联'],
-            risk: '直接退场可能引发读者强烈反弹',
-            status: 'open',
-            source: 'director',
-            createdAt: '2026-11-19T00:00:00Z',
-          },
-        ],
+        storyDecisions: [decision('是否让女主退场')],
       }),
     );
     expect(mixed.passed).toBe(false);
@@ -417,21 +396,17 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
         episodeLocationIds: ['loc-secret-library'],
       }),
     );
-    const boundCheck = boundRes.checks.find((c) => c.checkId === 'entity.atlas_spatial_anchors');
-    expect(boundCheck?.passed).toBe(true);
+    expect(boundRes.checks.find((c) => c.checkId === 'entity.atlas_spatial_anchors')?.passed).toBe(
+      true,
+    );
     expect(boundRes.passed).toBe(true);
-
-    // archive-unbound 不得被误判为已绑定，且建议工具依然是 ['atlas_operation', 'atlas_edit']
-    const unboundForeignRes = evaluatePreWriteReadinessValve(
+    const unboundCheck = evaluatePreWriteReadinessValve(
       makeReadyInput({
         atlasEnabled: true,
         atlasWorkspace: bound.workspace,
         episodeLocationIds: ['loc-foreign-only'],
       }),
-    );
-    const unboundCheck = unboundForeignRes.checks.find(
-      (c) => c.checkId === 'entity.atlas_spatial_anchors',
-    );
+    ).checks.find((c) => c.checkId === 'entity.atlas_spatial_anchors');
     expect(unboundCheck?.passed).toBe(false);
     expect(unboundCheck?.suggestedTools).toEqual(['atlas_operation', 'atlas_edit']);
   });
@@ -485,8 +460,6 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
         (c) => c.checkId === 'foundation.writing_style_established',
       ),
     ).toBe(false);
-
-    // 4. 老项目（无 styleConfirmed 字段）带 style.md 正文在第 1 章向后兼容放行
     const legacyWithStyleMd = evaluatePreWriteReadinessValve(
       makeReadyInput({
         targetChapterNumber: 1,
@@ -496,8 +469,6 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
       }),
     );
     expect(legacyWithStyleMd.passed).toBe(true);
-
-    // 5. writingRulesInitialized=false 不再推荐幽灵工具名 writing_rules_update
     const uninit = evaluatePreWriteReadinessValve(
       makeReadyInput({ writingRulesInitialized: false, writingStyleEstablished: true }),
     );
@@ -525,11 +496,9 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
       unskippable: true,
       reason: 'api_key_missing',
     });
-
     const undefinedModel = evaluatePreWriteReadinessValve(makeReadyInput());
     expect(undefinedModel.checks[0]?.checkId).toBe('foundation.text_model_configured');
     expect(undefinedModel.checks[0]?.passed).toBe(true);
-
     const activeExemplars = evaluatePreWriteReadinessValve(
       makeReadyInput({
         targetChapterNumber: 1,
@@ -580,13 +549,15 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
     );
     const check = res.checks.find((c) => c.checkId === 'entity.sa_character_completeness');
     expect(check?.passed).toBe(false);
-    const entries =
+    const byId = new Map(
       (
-        check?.details as {
-          incompleteCharacters?: Array<{ characterId: string; characterName?: string }>;
-        }
-      )?.incompleteCharacters ?? [];
-    const byId = new Map(entries.map((entry) => [entry.characterId, entry]));
+        (
+          check?.details as {
+            incompleteCharacters?: Array<{ characterId: string; characterName?: string }>;
+          }
+        )?.incompleteCharacters ?? []
+      ).map((e) => [e.characterId, e]),
+    );
     expect(byId.get('char-hero-01')?.characterName).toBe('林晚');
     expect(byId.get('char-nameless-02')?.characterName).toBeUndefined();
     expect(byId.get('char-extra-03')?.characterName).toBe('沈霜');
@@ -594,5 +565,34 @@ describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分�
     expect(check?.summaryZh).toContain('沈霜(缺 ');
     expect(check?.summaryZh).toContain('char-nameless-02(缺 ');
     expect(check?.summaryZh).not.toContain('char-hero-01(缺 ');
+  });
+
+  it('BUG-P2-18: plot.chapter_brief_goal passes standalone pre-check with substantive episode, fails without goal recommending write_chapter, and rejects explicit empty brief', () => {
+    const checkOf = (res: ReturnType<typeof evaluatePreWriteReadinessValve>) =>
+      res.checks.find((c) => c.checkId === 'plot.chapter_brief_goal');
+    const ready = checkOf(
+      evaluatePreWriteReadinessValve(makeReadyInput({ chapterBrief: undefined })),
+    );
+    expect(ready?.passed).toBe(true);
+    expect(ready?.suggestedTools).toEqual([]);
+    const emptyEp = checkOf(
+      evaluatePreWriteReadinessValve(
+        makeReadyInput({
+          chapterBrief: undefined,
+          episodeOutlines: [
+            { ...makeHealthyEpisodes()[0]!, core_event: '', summary: '', purpose: '' },
+          ],
+        }),
+      ),
+    );
+    expect(emptyEp?.passed).toBe(false);
+    expect(emptyEp?.suggestedTools).toEqual(['write_chapter']);
+    const explicitEmpty = checkOf(
+      evaluatePreWriteReadinessValve(
+        makeReadyInput({ chapterBrief: { goal: '   ' } as ChapterBrief }),
+      ),
+    );
+    expect(explicitEmpty?.passed).toBe(false);
+    expect(explicitEmpty?.suggestedTools).toEqual(['write_chapter']);
   });
 });

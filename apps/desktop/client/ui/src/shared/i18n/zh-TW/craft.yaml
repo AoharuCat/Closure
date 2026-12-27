@@ -1011,6 +1011,7 @@ sourceUpdates:
     sourceDrift: "啟動前章節正文或設定已發生變化，本次任務未啟動。請重新整理核對後再發起。"
     axisOutcomesIncomplete: "部分維度未能完成核對或提取，結果尚不完整。請點擊「續接未完成的環節」重試。"
     noPublishedGeneration: "本輪補齊未成功，目前尚未產生可用的已發布版本。請檢查模型設定後重試。"
+    stalePublishedGeneration: "本輪重新整理未成功，目前仍保留上一版已生效資料（內容可能已過期），可重新補齊。"
   workbenchDraftFallbackNotice: "右側工作台暫無法直接傳送，指令已放入輸入框草稿，請確認後點擊傳送。"
   capsuleAriaWithRecentFailures: "{base}，另有 {count} 項歷史異常記錄"
   axisUsage:

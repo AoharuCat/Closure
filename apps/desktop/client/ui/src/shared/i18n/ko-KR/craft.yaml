@@ -1011,6 +1011,7 @@ sourceUpdates:
     sourceDrift: "시작 전에 챕터 본문이나 설정이 변경되어 작업이 시작되지 않았습니다. 새로 고침해 확인한 뒤 다시 시도하세요."
     axisOutcomesIncomplete: "일부 항목의 확인 또는 추출이 완료되지 않았습니다. 「미완료 단계 이어하기」로 다시 시도하세요."
     noPublishedGeneration: "이번 보완이 완료되지 않았으며 아직 사용 가능한 게시 버전이 없습니다. 모델 설정을 확인한 뒤 다시 시도하세요."
+    stalePublishedGeneration: "이번 정리가 완료되지 않아 이전 게시 버전을 계속 유지하고 있습니다(내용이 오래되었을 수 있습니다). 다시 시도하여 최신 상태로 맞출 수 있습니다."
   workbenchDraftFallbackNotice: "오른쪽 작업 공간에서 바로 전송할 수 없어 지시문을 입력창 초안에 넣어 두었습니다. 확인 후 전송해 주세요."
   capsuleAriaWithRecentFailures: "{base}, 최근 오류 기록 {count}건"
   axisUsage:

@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1720,
+  "totalViolations": 1719,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 356,
+    "no-new-file-over-500-lines": 355,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
@@ -221,10 +221,10 @@
       "file": "apps/desktop/agent/src/nodes/world-extractor-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1665 lines (limit 800)",
-      "line": 1665,
+      "sample": "1652 lines (limit 800)",
+      "line": 1652,
       "count": 1,
-      "maxLines": 1665
+      "maxLines": 1652
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/world-sim-precheck.ts|<file-lines>|max-lines:800",
@@ -2553,10 +2553,10 @@
       "file": "apps/desktop/client/ui/src/features/source-updates/SourceUpdatesWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "969 lines (limit 800)",
-      "line": 969,
+      "sample": "966 lines (limit 800)",
+      "line": 966,
       "count": 1,
-      "maxLines": 969
+      "maxLines": 966
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/structure/SceneTimePlanEditor.tsx|<file-lines>|max-lines:800",
@@ -3532,10 +3532,10 @@
       "file": "packages/pi-runtime-host/src/runtime/cliBridge/nativeExternalTurn.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3005 lines (limit 800)",
-      "line": 3005,
+      "sample": "3002 lines (limit 800)",
+      "line": 3002,
       "count": 1,
-      "maxLines": 3005
+      "maxLines": 3002
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/pi-runtime-host/src/runtime/lcm/lcmLayer.ts|<file-lines>|max-lines:800",
@@ -3917,10 +3917,10 @@
       "file": "packages/shared-contracts/src/contracts/pre-write-valve.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "948 lines (limit 800)",
-      "line": 948,
+      "sample": "945 lines (limit 800)",
+      "line": 945,
       "count": 1,
-      "maxLines": 948
+      "maxLines": 945
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/promise-projection.ts|<file-lines>|max-lines:800",
@@ -5324,21 +5324,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/sourceUpdateActions.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "609 lines (limit 500)",
-      "line": 609,
+      "sample": "601 lines (limit 500)",
+      "line": 601,
       "count": 1,
-      "maxLines": 609
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/runtime/piDurable/sourceUpdateRead.ts|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/shell/main/runtime/piDurable/sourceUpdateRead.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "563 lines (limit 500)",
-      "line": 563,
-      "count": 1,
-      "maxLines": 563
+      "maxLines": 601
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/runtime/piDurable/sourceUpdateWorld.ts|<file-lines>|max-lines:500",
@@ -5346,10 +5335,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/sourceUpdateWorld.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "654 lines (limit 500)",
-      "line": 654,
+      "sample": "652 lines (limit 500)",
+      "line": 652,
       "count": 1,
-      "maxLines": 654
+      "maxLines": 652
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/runtime/piDurable/workbenchDrafts.ts|<file-lines>|max-lines:500",
@@ -7634,10 +7623,10 @@
       "file": "packages/shared-contracts/src/contracts/read-context.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "746 lines (limit 500)",
-      "line": 746,
+      "sample": "742 lines (limit 500)",
+      "line": 742,
       "count": 1,
-      "maxLines": 746
+      "maxLines": 742
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/shared-contracts/src/contracts/research.ts|<file-lines>|max-lines:500",
@@ -16981,7 +16970,7 @@
       "symbol": "readPreparedNativeSourceUpdateDetached->existsSync",
       "anchor": "f5e56264aeb70a8c",
       "sample": "if (!existsSync(path.join(physical, WORKSPACE_DIRECTORY_NAME, 'runtime', 'pi-durable.sqlite')))",
-      "line": 522,
+      "line": 414,
       "count": 1
     },
     {

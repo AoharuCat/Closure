@@ -58,6 +58,11 @@ const STAGE_DETAIL_RULES: ReadonlyArray<StageDetailRule> = [
   },
   {
     match:
+      /latest\s+attempt\s+\d+\s+is\s+failed;\s*current\s+derived\s+fact\s+remains\s+published\s+generation\s+\d+/i,
+    key: 'sourceUpdates.detailCodes.stalePublishedGeneration',
+  },
+  {
+    match:
       /(?:^|[\s:(])(?:native-enhanced-chapter:)?(?:native-enhanced-)?material-bytes-changed(?=$|[\s:),;.])/i,
     key: 'sourceUpdates.detailCodes.materialBytesChanged',
   },

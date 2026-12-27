@@ -18,7 +18,10 @@ import {
   isChapterReadToolId,
   parseNativeConfiguredRole,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
-import { isActiveBackgroundCompactionOccurrenceRow } from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
+import {
+  isActiveBackgroundCompactionOccurrenceRow,
+  isActiveDispatchingOccurrence,
+} from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
 import {
   captureNativeToolManifest as captureToolManifest,
   currentNativeToolSourceGuard,
@@ -29,7 +32,10 @@ import {
   parseNativeToolProducer,
   qualifyNativeMentionReceipt,
 } from '../../nativeOperationTool';
-import { currentActiveSyncChapterStateParent } from '../../syncChapterStateParentScope';
+import {
+  currentActiveSyncChapterStateParent,
+  currentLiveDispatchingConversationId,
+} from '../../syncChapterStateParentScope';
 import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { readNativeProfileSourceReceiptInTx } from '../../nativeProfileSourceReceipt';
 import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
@@ -90,6 +96,7 @@ export function createOperationSourceReceiptsSelector(deps: {
     const profileReceipts: PiNativeChapterSourceReceipt[] = [];
     const self = currentNativeToolSourceGuard();
     const activeSyncParent = currentActiveSyncChapterStateParent();
+    const liveDispatchingConversationId = currentLiveDispatchingConversationId();
     for (const row of rows) {
       if (
         confirmedAccept &&
@@ -321,17 +328,6 @@ export function createOperationSourceReceiptsSelector(deps: {
         continue;
       }
       if (
-        activeSyncParent !== undefined &&
-        row.tool_id === 'sync_chapter_state' &&
-        row.occurrence_key === activeSyncParent.occurrenceKey &&
-        nativeSourceHash(activeSyncParent.operation) === nativeSourceHash(producer.operation) &&
-        ['prepared', 'dispatching'].includes(row.status)
-      ) {
-        if (row.evidence_json !== null)
-          return sessionRefusal('native-operation-source-live-effect-unproved');
-        continue;
-      }
-      if (
         self?.occurrenceKey === row.occurrence_key &&
         nativeSourceHash(self.operation) === nativeSourceHash(producer.operation) &&
         ['prepared', 'dispatching'].includes(row.status)
@@ -356,6 +352,33 @@ export function createOperationSourceReceiptsSelector(deps: {
             return sessionRefusal('native-operation-source-live-progress-mismatch');
           liveProgress.push(evidence);
         }
+        continue;
+      }
+      if (
+        activeSyncParent !== undefined &&
+        row.tool_id === 'sync_chapter_state' &&
+        row.occurrence_key === activeSyncParent.occurrenceKey &&
+        nativeSourceHash(activeSyncParent.operation) === nativeSourceHash(producer.operation) &&
+        ['prepared', 'dispatching'].includes(row.status)
+      ) {
+        if (row.evidence_json !== null)
+          return sessionRefusal('native-operation-source-live-effect-unproved');
+        continue;
+      }
+      if (
+        liveDispatchingConversationId !== undefined &&
+        producer.conversationId === liveDispatchingConversationId &&
+        ['prepared', 'dispatching'].includes(row.status) &&
+        row.evidence_json === null &&
+        typeof authority.projectPath === 'string' &&
+        authority.projectPath.length > 0 &&
+        isActiveDispatchingOccurrence(
+          producer,
+          authority.projectPath,
+          row.occurrence_key,
+          nativeSourceHash,
+        )
+      ) {
         continue;
       }
       const key = nativeSourceHash(producer.operation);

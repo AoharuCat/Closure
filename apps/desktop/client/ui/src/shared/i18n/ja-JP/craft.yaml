@@ -1011,6 +1011,7 @@ sourceUpdates:
     sourceDrift: "開始前に章の本文や設定が変更されたため、このタスクは開始されませんでした。更新して確認後、もう一度お試しください。"
     axisOutcomesIncomplete: "一部の項目で確認または抽出が完了しませんでした。「未完了の段階を続行」で再試行してください。"
     noPublishedGeneration: "今回の補完は完了せず、まだ利用可能な公開版がありません。モデル設定を確認して再試行してください。"
+    stalePublishedGeneration: "今回の整理は完了しなかったため、前回の公開版を引き続き保持しています（内容が古い可能性があります）。再試行して更新できます。"
   workbenchDraftFallbackNotice: "右側のワークベンチから直接送信できなかったため、指示を入力欄の下書きに保存しました。確認して送信してください。"
   capsuleAriaWithRecentFailures: "{base}、ほか履歴の異常 {count} 件"
   axisUsage:

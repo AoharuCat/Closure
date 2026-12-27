@@ -1,10 +1,14 @@
+import { getLogger } from '@closure/shell-core/logger';
 import { readChapterSource } from '../../../../db/chapterChunkIndexer';
 import { latestWorldGeneration } from '../../../../db/worldStateRepository';
 import type { NativeChapterSourceOccurrenceRow } from '../../../nativeChapterSourceReceipt';
 import { createSourceUpdateEnhancedConsumer } from '@closure/pi-runtime-host/runtime/sourceUpdates/sourceUpdateEnhancedConsumer';
 import { consumeNativeEnhancedAttempt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
 import { readNativeEnhancedChapterMaterial } from '../../nativeEnhancedChapter';
-import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import {
+  nativeEnhancedGoalId,
+  readNativeEnhancedGoalState,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   NATIVE_TOOL_PRODUCER_REVISION,
   nativeSourceHash,
@@ -30,6 +34,8 @@ import type {
 import type { HostKernel } from '../kernel/kernelSessionMappings';
 import type { HostEnhancedAndChapterSupport } from '../support/createEnhancedAndChapterSupport';
 import type { createSourceUpdateResumeAndPublish } from './sourceUpdateResumeAndPublish';
+
+const logger = getLogger();
 
 export function createEnhancedWorldConsumer(
   kernel: HostKernel,
@@ -71,7 +77,11 @@ export function createEnhancedWorldConsumer(
     );
     const artifact = original.artifact,
       ref = { operation, goalKey: `world:${chapterId}` };
-    const parseCompleteAxis = (text: string, axis: Parameters<typeof parseAxisExtraction>[1]) => {
+    const parseCompleteAxis = (
+      text: string,
+      axis: Parameters<typeof parseAxisExtraction>[1],
+      prose: string,
+    ) => {
       const raw = JSON.parse(extractJson(text));
       if (
         !isPlainObject(raw) ||
@@ -82,7 +92,7 @@ export function createEnhancedWorldConsumer(
         !Array.isArray(raw.patches)
       )
         throw new Error('native-source-update-enhanced-axis-incomplete');
-      return nativeSourceJson(parseAxisExtraction(text, axis));
+      return nativeSourceJson(parseAxisExtraction(text, axis, prose));
     };
     const selected = artifact.packet.selections.find((item) => item.chapterId === chapterId);
     if (!selected || !artifact.modelCapture?.enhancedGeneration)
@@ -202,8 +212,16 @@ export function createEnhancedWorldConsumer(
             if (!answer || answer.entryId !== planned.answerEntryId)
               throw new Error('native-source-update-retained-answer-changed');
             try {
-              data[step.axis] = parseCompleteAxis(answer.raw, step.axis);
-            } catch {
+              data[step.axis] = parseCompleteAxis(answer.raw, step.axis, prose);
+            } catch (err) {
+              logger.warn(
+                {
+                  chapterId,
+                  axis: step.axis,
+                  reason: err instanceof Error ? err.message : String(err),
+                },
+                'enhanced-world: retained axis extraction parse failed',
+              );
               return { kind: 'failed' };
             }
             const mapping = await host.runtime.adapter.transactionSyncQueued((tx) =>
@@ -268,8 +286,16 @@ export function createEnhancedWorldConsumer(
               );
           signal.throwIfAborted();
           try {
-            data[step.axis] = parseCompleteAxis(answer.content, step.axis);
-          } catch {
+            data[step.axis] = parseCompleteAxis(answer.content, step.axis, prose);
+          } catch (err) {
+            logger.warn(
+              {
+                chapterId,
+                axis: step.axis,
+                reason: err instanceof Error ? err.message : String(err),
+              },
+              'enhanced-world: axis extraction parse failed',
+            );
             return { kind: 'failed' };
           }
           member = answer.operation;
