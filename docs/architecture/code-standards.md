@@ -28,7 +28,7 @@
 - **Rules 17–22（异步化、切片隔离、懒启动、孤儿清零、跨平台单源与无头包纯度）**：
   - **Rule 17 (`no-new-sync-fs-in-main`)**：棘轮锁 `shell/main/**` 同步 `fs.*Sync`（含别名/解构/下标调用），启动/初始化正当点须标 `// sync-fs-allow: <reason>`。
   - **Rule 18 (`no-new-non-core-appstore-slice`)**：零债务硬错，禁止向 `appStore.ts` 新增非核心领域 Slice（须建独立域 Store）。
-  - **Rule 19 (`no-new-eager-import-in-main-index`)**：棘轮锁 `shell/main/index.ts` 顶层急切导入（含副作用导入），业务域走 15 个 `MainFeatureModule` 懒注册。
+  - **Rule 19 (`no-new-eager-import-in-main-index`)**：棘轮锁 `shell/main/index.ts` 顶层急切导入（含副作用导入），业务域走 16 个 `MainFeatureModule` 懒注册。
   - **Rule 20 (`no-unwired-orphan-module`)**：零债务硬错，静态可达性检测标记 0 生产业务引用方的 `shell/main/**` 孤儿模块（barrel `export *` 与仅 `dispose*` 钩子不计入引用）。
   - **Rule 21 (`no-raw-os-shell-command`)**：零债务硬错，禁止在 `platform/adapter/**`、`shared-contracts/src/platform/posixProcess.ts` 与 `scripts/**` 外直调 OS Shell/CLI 命令（`powershell`/`taskkill`/`reg.exe`/`osascript`/`scutil`/`xattr`/`xdg-open`/`gsettings` 等）。
   - **Rule 22 (`no-electron-in-headless-packages`)**：零债务硬错，禁止 L1–L5 无头包（`packages/{shell-core,storage-engine,pi-runtime-host,media-research,creative-domains}/src/**`）导入 `electron`、引用 `BrowserWindow` 或向上层反向依赖。

@@ -9,15 +9,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const preCommitPath = path.join(repoRoot, '.githooks', 'pre-commit');
+const hookFiles = ['pre-commit', 'commit-msg'];
 
 execFileSync('git', ['config', 'core.hooksPath', '.githooks'], {
   cwd: repoRoot,
   stdio: 'inherit',
 });
 
-if (process.platform !== 'win32' && existsSync(preCommitPath)) {
-  chmodSync(preCommitPath, 0o755);
+if (process.platform !== 'win32') {
+  for (const name of hookFiles) {
+    const hookPath = path.join(repoRoot, '.githooks', name);
+    if (existsSync(hookPath)) chmodSync(hookPath, 0o755);
+  }
 }
 
 const activePath = execFileSync('git', ['config', '--get', 'core.hooksPath'], {
