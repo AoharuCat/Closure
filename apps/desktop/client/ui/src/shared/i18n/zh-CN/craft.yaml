@@ -1040,7 +1040,7 @@ sourceUpdates:
   selectSource: 选择来源查看详情
   sourceUnavailable: 当前正文无法核对，暂不发起资料更新。
   diagnosticsReadOnly: 诊断记录独立查看，不参与本次资料补建。
-  actionIdentity: 原始操作：{id}
+  actionIdentity: 任务编号：{id}
   scopeCount: '{n} 份来源'
   scopeLabelsNote: 当前章号和标题仅用于定位，任务原有来源保持不变。
   unmappedChapter: 原章节（当前无法定位）
@@ -1060,6 +1060,23 @@ sourceUpdates:
   absentReceipt: 仅列出已记录的环节；没有列出不代表没有执行。
   noStageReceipt: 尚无可展示的环节回执，执行结果待核实。
   resultDetail: 查看环节说明
+  technicalDetails: 技术详情
+  rawReference: '完整编号：{id}'
+  detailCodes:
+    materialBytesChanged: 更新期间项目源文件发生了变化，请点击「续接未完成的环节」重新同步。
+    materialStale: 项目源文件或设定在执行期间有变动，本次结果已过期。请刷新核对后点击「续接未完成的环节」重新同步。
+    materialUnavailable: 当前无法读取或核对所需的章节正文或资料文件，请确认文件存在且未被占用后重试。
+    temperatureUnsupported: 当前所选模型不支持自定义温度参数，请在模型设置中调整配置或切换模型后重试。
+    runtimeBusy: 当前模型通道正忙，请稍候片刻再点击「续接未完成的环节」重试。
+    providerUnavailable: 本地或外部模型服务当前不可用，请检查模型设置与连接状态后重试。
+    capabilityUnsupported: 当前模型通道不支持本次更新所需的参数或能力，请检查模型设置或切换兼容模型后重试。
+    runtimeError: 模型运行通道返回了异常，请检查模型设置后点击「核实结果」或「续接未完成的环节」重试。
+    hostPortUnavailable: 应用后台服务尚未就绪，本次环节未能启动。请稍后重试或重启应用。
+    checkpointMismatch: 章节任务记录与当前项目状态不一致，请先点击「核实结果」后再重新发起更新。
+    stageCheckFailed: 该环节未能通过来源核对，请点击「核实结果」或「续接未完成的环节」重新同步。
+    timeout: 本次环节处理超时，请稍候片刻后点击「核实结果」或「续接未完成的环节」重试。
+    aborted: 本次环节已中止，如需补齐请点击「核实结果」或「续接未完成的环节」。
+    genericCode: 该环节执行遇到问题，请点击「核实结果」或「续接未完成的环节」重试。
   axisUsage:
     title: 五轴来源资格与历史用量
     readOnly: 当前来源资格与原执行结算分别显示；来源已变化时，历史已结算用量仍保留。刷新只读取已有记录。

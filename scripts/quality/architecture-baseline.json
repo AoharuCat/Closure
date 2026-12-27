@@ -2553,10 +2553,10 @@
       "file": "apps/desktop/client/ui/src/features/source-updates/SourceUpdatesWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "997 lines (limit 800)",
-      "line": 997,
+      "sample": "990 lines (limit 800)",
+      "line": 990,
       "count": 1,
-      "maxLines": 997
+      "maxLines": 990
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/structure/SceneTimePlanEditor.tsx|<file-lines>|max-lines:800",
@@ -7392,10 +7392,10 @@
       "file": "packages/pi-runtime-host/src/runtime/piDurable/nativeOneShotRouting.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "525 lines (limit 500)",
-      "line": 525,
+      "sample": "524 lines (limit 500)",
+      "line": 524,
       "count": 1,
-      "maxLines": 525
+      "maxLines": 524
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/pi-runtime-host/src/runtime/piDurable/piBlobStore.ts|<file-lines>|max-lines:500",
@@ -16891,7 +16891,7 @@
       "symbol": "nativeEnhancedFileVisible->existsSync",
       "anchor": "2bc8d5aca05b7192",
       "sample": "const actual = existsSync(fullPath) ? realpathSync.native(fullPath) : path.resolve(fullPath);",
-      "line": 87,
+      "line": 98,
       "count": 1
     },
     {

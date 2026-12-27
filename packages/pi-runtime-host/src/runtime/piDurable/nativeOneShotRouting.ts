@@ -295,9 +295,8 @@ export async function runRoutedHostContextOneShot(
   const inv = req.invocation?.invocationKey.length
     ? req.invocation
     : { invocationKey: `adhoc:renderer:${randomUUID()}`, attempt: 1 };
-  const generation = stripUndef({
+  const apiGen = stripUndef({
     responseMode: 'json' as const,
-    thinking: req.thinking,
     temperature: req.temperature,
     cacheControl: req.cacheControl,
   });
@@ -311,8 +310,8 @@ export async function runRoutedHostContextOneShot(
       ...extracted,
       thinkingLevel: mapThinkingControlToNative(req.thinking),
       fallbacks: payload.fallbacks,
-      maxOutputTokens: req.maxTokens,
-      generation,
+      apiDefaults: stripUndef({ maxOutputTokens: req.maxTokens, generation: apiGen }),
+      generation: req.thinking !== undefined ? { thinking: req.thinking } : undefined,
       origin: stripUndef({ sessionId: req.sessionId, lane: req.lane ?? 'dialogue' }),
       priorityHint: (req.lane ?? 'dialogue') === 'dialogue' ? 'P1' : 'P2',
       targetChapterId,

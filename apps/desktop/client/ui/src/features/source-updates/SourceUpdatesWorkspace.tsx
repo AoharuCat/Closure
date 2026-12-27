@@ -41,7 +41,6 @@ import {
   TableSelectionCell,
 } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
-import { Collapsible } from '../../shared/components/Collapsible';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import {
   ContentRatingBadge,
@@ -54,6 +53,7 @@ import {
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { SourceUpdateAxisUsageSection } from './SourceUpdateAxisUsageSection';
+import { SourceUpdateRefLine, SourceUpdateStageDetails } from './SourceUpdateDetailParts';
 import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 const LazyFocusedRepairSection = lazy(() =>
@@ -435,9 +435,11 @@ export function SourceUpdatesWorkspace() {
                 </InlineNotice>
               )}
               <Badge appearance="tint">{t(`sourceUpdates.taskStates.${state.view.state}`)}</Badge>
-              <p className="source-updates-identity">
-                {t('sourceUpdates.actionIdentity', { id: state.view.operation.originalRequestId })}
-              </p>
+              <SourceUpdateRefLine
+                labelKey="sourceUpdates.actionIdentity"
+                rawId={state.view.operation.originalRequestId}
+                t={t}
+              />
               <p>{t('sourceUpdates.scopeCount', { n: state.view.packet.selections.length })}</p>
               <ul className="source-updates-scope">
                 {state.view.packet.selections.map((selection) => {
@@ -565,9 +567,11 @@ export function SourceUpdatesWorkspace() {
                         {t('sourceUpdates.previousReceipt')}
                       </InlineNotice>
                     )}
-                    <p className="source-updates-identity">
-                      {t('sourceUpdates.receiptIdentity', { id: state.view.lastResult.actionId })}
-                    </p>
+                    <SourceUpdateRefLine
+                      labelKey="sourceUpdates.receiptIdentity"
+                      rawId={state.view.lastResult.actionId}
+                      t={t}
+                    />
                     <p className="source-updates-note">
                       {t('sourceUpdates.historicalQualification')}
                     </p>
@@ -599,21 +603,10 @@ export function SourceUpdatesWorkspace() {
                                 </Badge>
                               )}
                             </div>
-                            {(result.detail || result.qualification?.detail) && (
-                              <Collapsible
-                                className="closure-disclosure"
-                                headerClassName="closure-disclosure__trigger"
-                                bodyClassName="closure-disclosure__body"
-                                chevron="start"
-                                chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
-                                header={t('sourceUpdates.resultDetail')}
-                              >
-                                {result.detail && <p>{result.detail}</p>}
-                                {result.qualification?.detail && (
-                                  <p>{result.qualification.detail}</p>
-                                )}
-                              </Collapsible>
-                            )}
+                            <SourceUpdateStageDetails
+                              details={[result.detail, result.qualification?.detail]}
+                              t={t}
+                            />
                           </li>
                         );
                       })}

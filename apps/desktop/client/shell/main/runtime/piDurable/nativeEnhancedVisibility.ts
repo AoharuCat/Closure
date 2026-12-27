@@ -12,6 +12,7 @@ import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
 import { nativeDecisionIdentity } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionIdentity';
 import type { createNativeEnhancedDynamicMaterial } from './nativeEnhancedDynamicMaterial';
 
@@ -57,13 +58,23 @@ export function createNativeEnhancedFileQualifier(input: {
     if (source?.sha256 && source.fingerprint)
       witnesses.set(key(path.resolve(input.projectPath, relative)), source);
   };
+  const projectYamlKey = key(path.resolve(input.projectPath, 'project.yaml'));
   add('project.yaml', basis?.document);
   for (const setting of basis?.settings ?? []) add(setting.relativePath, setting.source);
   for (const chapter of basis?.priorChapters ?? []) add(chapter.relativePath, chapter.fileSource);
   return (projectPath, fullPath) => {
     if (key(path.resolve(projectPath)) !== key(path.resolve(input.projectPath))) return false;
-    const expected = witnesses.get(key(path.resolve(fullPath)));
+    const targetKey = key(path.resolve(fullPath));
+    const expected = witnesses.get(targetKey);
     if (expected) {
+      if (targetKey === projectYamlKey) {
+        try {
+          const actual = readNativeChapterProjectDocumentWithSha(projectPath);
+          return nativeDecisionIdentity(actual.source) === nativeDecisionIdentity(expected);
+        } catch {
+          return false;
+        }
+      }
       const actual = readNativeConsumedFile(fullPath, projectPath);
       return (
         actual.bytes !== null &&

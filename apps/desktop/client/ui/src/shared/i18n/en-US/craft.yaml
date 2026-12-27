@@ -1002,7 +1002,7 @@ sourceUpdates:
   selectSource: Select a source to inspect
   sourceUnavailable: The current manuscript cannot be verified. No update will start.
   diagnosticsReadOnly: Diagnostics are viewed separately and are not rebuilt by this action.
-  actionIdentity: 'Original operation: {id}'
+  actionIdentity: 'Task ID: {id}'
   scopeCount: '{n} sources'
   scopeLabelsNote: Current chapter numbers and titles are navigation labels. The original task sources are unchanged.
   unmappedChapter: Original chapter (no current mapping)
@@ -1022,6 +1022,23 @@ sourceUpdates:
   absentReceipt: Only recorded stages are listed. An omitted stage does not mean it was not executed.
   noStageReceipt: No stage receipt is available yet; the execution result remains unconfirmed.
   resultDetail: Stage details
+  technicalDetails: Technical details
+  rawReference: 'Full ID: {id}'
+  detailCodes:
+    materialBytesChanged: Project source files changed during the update. Click "Continue unfinished stages" to sync again.
+    materialStale: Project source files or settings changed while this stage ran, so the result is out of date. Refresh and click "Continue unfinished stages" to sync again.
+    materialUnavailable: Required chapter text or source files could not be read or verified. Confirm the files exist and are not in use, then try again.
+    temperatureUnsupported: The selected model does not support a custom temperature parameter. Adjust the setting or switch models, then try again.
+    runtimeBusy: The model channel is busy right now. Wait a moment and click "Continue unfinished stages" to retry.
+    providerUnavailable: The local or external model service is currently unavailable. Check your model settings and connection, then try again.
+    capabilityUnsupported: The selected model channel does not support a parameter or capability required by this update. Adjust model settings or switch to a compatible model.
+    runtimeError: The model channel reported an error. Check your model settings, then click "Verify result" or "Continue unfinished stages".
+    hostPortUnavailable: A background app service is not ready yet, so this stage could not start. Try again shortly or restart the app.
+    checkpointMismatch: The chapter task record does not match the current project state. Click "Verify result" before starting a new update.
+    stageCheckFailed: This stage did not pass source verification. Click "Verify result" or "Continue unfinished stages" to sync again.
+    timeout: This stage timed out. Wait a moment, then click "Verify result" or "Continue unfinished stages" to retry.
+    aborted: This stage was interrupted. Click "Verify result" or "Continue unfinished stages" to finish updating.
+    genericCode: Something went wrong in this stage. Click "Verify result" or "Continue unfinished stages" to retry.
   axisUsage:
     title: Axis source qualification and historical usage
     readOnly: Current source qualification and original accounting are shown separately. Historical settled usage is retained after source changes. Refresh only reads existing records.

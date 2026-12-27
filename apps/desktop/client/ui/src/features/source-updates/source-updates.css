@@ -110,6 +110,21 @@
 
 .source-updates-identity {
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.source-updates-tech-disclosure {
+  font-size: var(--fontSizeBase200);
+  margin-block-start: var(--space-2xs);
+}
+
+.source-updates-tech-code {
+  margin: 0;
+  color: var(--colorNeutralForeground3);
+  font-family: var(--fontFamilyMonospace);
+  font-size: var(--fontSizeBase100);
+  line-height: var(--lineHeightBase200);
+  overflow-wrap: anywhere;
 }
 
 .source-updates-scope {

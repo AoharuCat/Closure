@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
+import * as yaml from 'yaml';
 import type {
   Json,
   PiNativeEnhancedGoalRunInput,
@@ -10,6 +11,11 @@ import type {
 import { stripChapterFrontmatter } from '@closure/shared-contracts';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../fs/sourceObserver';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import {
+  isShardedProjectRecord,
+  serializeYamlObjectDeterministic,
+} from '@closure/storage-engine/sync/projectCanonShards';
 import { readWorldSourceProjection } from '../../db/worldStateRepository';
 import { canonicalJsonHash, canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
 import { requireNativeDialoguePort } from '@closure/shell-core/core/nativeDialoguePorts';
@@ -23,6 +29,33 @@ function textFile(projectPath: string, relativePath: string) {
   const read = readNativeConsumedFile(path.resolve(projectPath, relativePath), projectPath);
   if (read.bytes === null || !isUtf8(read.bytes)) return refuse('full-text-unavailable');
   return read.bytes.toString('utf8');
+}
+function readProjectDocumentMaterial(projectPath: string): { text: string; digest: string } {
+  let read: ReturnType<typeof readNativeChapterProjectDocumentWithSha>;
+  try {
+    read = readNativeChapterProjectDocumentWithSha(projectPath);
+  } catch {
+    return refuse('full-text-unavailable');
+  }
+  const raw = readNativeConsumedFile(path.resolve(projectPath, 'project.yaml'), projectPath);
+  if (raw.bytes === null || !isUtf8(raw.bytes)) return refuse('full-text-unavailable');
+  const rawText = raw.bytes.toString('utf8');
+  if (raw.source.sha256 === read.sha256) {
+    return { text: rawText, digest: read.sha256 };
+  }
+  let parsedRoot: unknown;
+  try {
+    parsedRoot = yaml.parse(rawText.replace(/^\uFEFF/, ''));
+  } catch {
+    return refuse('material-bytes-changed');
+  }
+  if (!isShardedProjectRecord(parsedRoot)) {
+    return refuse('material-bytes-changed');
+  }
+  return {
+    text: serializeYamlObjectDeterministic(read.doc).yaml,
+    digest: read.sha256,
+  };
 }
 
 /** Called only after the host has qualified this original operation and chapter checkpoint. */
@@ -124,22 +157,27 @@ export async function readNativeEnhancedChapterMaterial(input: {
   };
   await qualify();
   let text: string;
+  let digest: string;
   switch (input.source.domain) {
-    case 'project-document':
-      text = textFile(projectPath, 'project.yaml');
+    case 'project-document': {
+      const material = readProjectDocumentMaterial(projectPath);
+      text = material.text;
+      digest = material.digest;
       break;
+    }
     case 'chapter-file':
       text = textFile(projectPath, `chapters/${input.source.sourceId}.md`);
+      digest = createHash('sha256').update(text, 'utf8').digest('hex');
       break;
     case 'world-projection':
       text = canonicalJsonString(
         JSON.parse(JSON.stringify(readWorldSourceProjection(input.source.sourceId))),
       );
+      digest = createHash('sha256').update(text, 'utf8').digest('hex');
       break;
     default:
       return refuse('material-domain-unsupported');
   }
-  const digest = createHash('sha256').update(text, 'utf8').digest('hex');
   if (
     (input.source.domain === 'project-document' && input.source.contentHash !== digest) ||
     (input.source.domain === 'chapter-file' && input.source.revision !== digest) ||
@@ -181,8 +219,6 @@ export async function readNativeEnhancedChapterPublication(
     typeof binding.data.content !== 'string'
   )
     return { status: 'unknown' };
-  const document = textFile(input.ref.operation.projectPath, 'project.yaml');
-  const { readNativeChapterProjectDocumentWithSha } = await import('../nativeChapterSourceReceipt');
   const actual = readNativeChapterProjectDocumentWithSha(input.ref.operation.projectPath);
   const chapter = (
     actual.doc.novel as
@@ -205,9 +241,10 @@ export async function readNativeEnhancedChapterPublication(
     stripChapterFrontmatter(content) !== stripChapterFrontmatter(binding.data.content)
   )
     return { status: 'unknown' };
-  // Detect changes across the independent metadata/body reads as well.
+  // Detect changes across the independent metadata/body reads (including v2 canon shards) as well.
   if (
-    textFile(input.ref.operation.projectPath, 'project.yaml') !== document ||
+    readNativeChapterProjectDocumentWithSha(input.ref.operation.projectPath).sha256 !==
+      actual.sha256 ||
     textFile(input.ref.operation.projectPath, relativePath) !== content
   )
     return { status: 'unknown' };

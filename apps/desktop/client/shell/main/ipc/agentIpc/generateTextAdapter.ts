@@ -130,6 +130,21 @@ export function createGenerateTextImpl(): GenerateTextFn {
         ? { invocationKey: rawInvocationKey, attempt: request.invocation.attempt ?? 1 }
         : { invocationKey: `adhoc:${sessionId}:${randomUUID()}`, attempt: 1 };
     const oneShotLane = request.lane ?? 'dialogue';
+    const apiDefaultsGeneration = {
+      ...(callbacks?.onDelta === undefined ? { responseMode: 'json' as const } : {}),
+      ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+      ...(request.cacheControl !== undefined ? { cacheControl: request.cacheControl } : {}),
+    };
+    const apiDefaults = {
+      ...(request.maxTokens !== undefined ? { maxOutputTokens: request.maxTokens } : {}),
+      ...(Object.keys(apiDefaultsGeneration).length > 0
+        ? { generation: apiDefaultsGeneration }
+        : {}),
+    };
+    const generation = {
+      ...(callbacks?.onDelta !== undefined ? { responseMode: 'stream' as const } : {}),
+      ...(request.thinking !== undefined ? { thinking: request.thinking } : {}),
+    };
     const invokeOneShot = () =>
       runRoutedNativeOneShot({
         projectPath,
@@ -142,16 +157,8 @@ export function createGenerateTextImpl(): GenerateTextFn {
         user: payload.user,
         thinkingLevel,
         fallbacks,
-        maxOutputTokens: request.maxTokens,
-        ...(callbacks?.onDelta === undefined
-          ? { apiDefaults: { generation: { responseMode: 'json' } } }
-          : {}),
-        generation: {
-          ...(callbacks?.onDelta !== undefined ? { responseMode: 'stream' as const } : {}),
-          ...(request.thinking !== undefined ? { thinking: request.thinking } : {}),
-          ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
-          ...(request.cacheControl !== undefined ? { cacheControl: request.cacheControl } : {}),
-        },
+        ...(Object.keys(apiDefaults).length > 0 ? { apiDefaults } : {}),
+        ...(Object.keys(generation).length > 0 ? { generation } : {}),
         onDelta: undefined,
         ...(callbacks?.onDelta !== undefined ? { onGenerationDelta: callbacks.onDelta } : {}),
         ...(callbacks?.onFallback !== undefined ? { onFallback: callbacks.onFallback } : {}),
