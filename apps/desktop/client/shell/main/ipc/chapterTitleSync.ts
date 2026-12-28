@@ -1,6 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { access } from 'node:fs/promises';
 import path from 'node:path';
-import { stripChapterFrontmatter } from '@closure/shared-contracts';
+import {
+  orderedChapterEpisodes,
+  resolveSceneEpisodeIds,
+  stripChapterFrontmatter,
+  type EpisodeAccessorInput,
+  type ScenePlacement,
+} from '@closure/shared-contracts';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 
 const PLACEHOLDER_TITLES = new Set([
@@ -175,4 +182,213 @@ export async function syncChapterMetaInProjectDocumentUnlocked(
   next.meta.updated_at = new Date().toISOString();
   saveProject(projectDir, next as never);
   return true;
+}
+
+const FRONTMATTER_ORDER_RE = /^---\r?\n[\s\S]*?^order:\s*(\d+)\s*$/m;
+const CHAPTER_ID_ORDINAL_RE = /(?:第|ch(?:apter)?[-_]?|ep[-_]?)0*([1-9]\d{0,4})(?:章|$|[-_\s])/i;
+
+function inferSortOrderForNewChapter(
+  chapterId: string,
+  markdown: string,
+  existingChapters: readonly Record<string, unknown>[],
+): number {
+  const occupied = new Set(
+    existingChapters
+      .map((ch) => ch.sort_order)
+      .filter((v): v is number => typeof v === 'number' && Number.isInteger(v)),
+  );
+  const maxOrder = existingChapters.reduce(
+    (max, ch) => (typeof ch.sort_order === 'number' && ch.sort_order > max ? ch.sort_order : max),
+    -1,
+  );
+  const fmMatch = FRONTMATTER_ORDER_RE.exec(markdown.replace(/^\uFEFF/, ''));
+  if (fmMatch) {
+    const explicit = Number.parseInt(fmMatch[1]!, 10);
+    if (Number.isSafeInteger(explicit) && explicit >= 0 && !occupied.has(explicit)) {
+      return explicit;
+    }
+  }
+  const idMatch = CHAPTER_ID_ORDINAL_RE.exec(chapterId) ?? /^0*([1-9]\d{0,4})$/.exec(chapterId);
+  if (idMatch) {
+    const ordinal = Number.parseInt(idMatch[1]!, 10);
+    if (Number.isSafeInteger(ordinal) && ordinal >= 1 && !occupied.has(ordinal - 1)) {
+      return ordinal - 1;
+    }
+  }
+  return maxOrder + 1;
+}
+
+/**
+ * Auto-registers a newly created chapter file (`chapters/<chapterId>.md`) into
+ * `project.yaml:novel.chapters` when `chapter_write` lands a chapter not yet present
+ * in the index. Must be called under the caller's project lock (before reading the
+ * post-write native source document so source receipts capture the registration).
+ */
+export async function ensureChapterRegisteredInProjectDocumentUnlocked(
+  projectDir: string,
+  chapterId: string,
+  markdown: string,
+): Promise<boolean> {
+  const projectFile = path.join(projectDir, 'project.yaml');
+  try {
+    await access(projectFile);
+  } catch {
+    return false;
+  }
+
+  const { loadProject, saveProject } = await import('../sync');
+  const doc = loadProject(projectDir) as Record<string, any> | null;
+  if (!doc) return false;
+
+  const existingChapters: Record<string, unknown>[] = Array.isArray(doc.novel?.chapters)
+    ? (doc.novel.chapters as Record<string, unknown>[])
+    : [];
+  if (existingChapters.some((ch) => ch && typeof ch === 'object' && ch.id === chapterId)) {
+    return false;
+  }
+
+  const next = structuredClone(doc) as Record<string, any>;
+  next.novel ??= { chapters: [] };
+  if (!Array.isArray(next.novel.chapters)) next.novel.chapters = [];
+
+  const sortOrder = inferSortOrderForNewChapter(chapterId, markdown, existingChapters);
+  const title = extractChapterH1Title(markdown) ?? chapterId;
+  const wordCount = computeChapterBodyWordCount(markdown);
+  const relativePath = `chapters/${chapterId}.md`;
+
+  const boundEpisodes = new Set<string>();
+  for (const ch of existingChapters) {
+    if (Array.isArray(ch.episodeRefs)) {
+      for (const epId of ch.episodeRefs) {
+        if (typeof epId === 'string' && epId.trim()) boundEpisodes.add(epId.trim());
+      }
+    }
+  }
+  const orderedEpisodes = orderedChapterEpisodes(next.episode_outlines) ?? [];
+  const candidateEpisode = orderedEpisodes[sortOrder];
+  const matchedEpisodeId =
+    candidateEpisode?.id && !boundEpisodes.has(candidateEpisode.id)
+      ? candidateEpisode.id
+      : undefined;
+  const bindings = deriveBindingsForChapterRegistration(next, matchedEpisodeId);
+
+  next.novel.chapters.push({
+    id: chapterId,
+    title,
+    sort_order: sortOrder,
+    status: 'draft',
+    word_count: wordCount,
+    ...(bindings.episodeRefs ? { episodeRefs: bindings.episodeRefs } : {}),
+    ...(bindings.sceneSpanBindings ? { sceneSpanBindings: bindings.sceneSpanBindings } : {}),
+    sections: [
+      {
+        id: `${chapterId}-section`,
+        sort_order: 0,
+        content_file: relativePath,
+        word_count: wordCount,
+      },
+    ],
+  });
+  next.novel.chapters.sort(
+    (a: { sort_order?: unknown }, b: { sort_order?: unknown }) =>
+      (typeof a?.sort_order === 'number' ? a.sort_order : Number.MAX_SAFE_INTEGER) -
+      (typeof b?.sort_order === 'number' ? b.sort_order : Number.MAX_SAFE_INTEGER),
+  );
+  if (!next.meta || typeof next.meta !== 'object') next.meta = {};
+  next.meta.version = (typeof next.meta.version === 'number' ? next.meta.version : 0) + 1;
+  next.meta.updated_at = new Date().toISOString();
+  saveProject(projectDir, next as never);
+  return true;
+}
+
+function deriveBindingsForChapterRegistration(
+  project: Record<string, any>,
+  episodeId: string | undefined,
+): {
+  readonly episodeRefs?: string[];
+  readonly sceneSpanBindings?: Array<{
+    readonly sceneId: string;
+    readonly spanPos?: number;
+    readonly spanRole?: 'start' | 'continue' | 'close';
+  }>;
+} {
+  const cleanEpId = typeof episodeId === 'string' ? episodeId.trim() : '';
+  if (!cleanEpId) return {};
+  const epList = Array.isArray(project?.episode_outlines) ? project.episode_outlines : [];
+  const sceneNodes = Array.isArray(project?.scene_graph?.nodes) ? project.scene_graph.nodes : [];
+  const epAccessors: EpisodeAccessorInput[] = epList.flatMap(
+    (ep: { id?: unknown; index?: unknown }) =>
+      ep && typeof ep.id === 'string' && typeof ep.index === 'number'
+        ? [{ id: ep.id, index: ep.index }]
+        : [],
+  );
+  const seen = new Set<string>();
+  const sceneSpanBindings: Array<{
+    readonly sceneId: string;
+    readonly spanPos?: number;
+    readonly spanRole?: 'start' | 'continue' | 'close';
+  }> = [];
+  for (const node of sceneNodes as Array<{
+    id?: string;
+    placement?: ScenePlacement;
+    episodeId?: string;
+    presentationOrder?: { chapter?: number; pos?: number };
+    presentationSpans?: Array<{ episodeId?: string; pos?: number }>;
+  }>) {
+    if (!node || typeof node.id !== 'string' || !node.id.trim()) continue;
+    if (!resolveSceneEpisodeIds(node, epAccessors).includes(cleanEpId)) continue;
+    seen.add(node.id);
+    const spans = Array.isArray(node.presentationSpans) ? node.presentationSpans : [];
+    const spanIdx = spans.findIndex((s) => s?.episodeId === cleanEpId);
+    if (spanIdx >= 0) {
+      const span = spans[spanIdx]!;
+      const spanRole =
+        spans.length <= 1
+          ? undefined
+          : spanIdx === 0
+            ? 'start'
+            : spanIdx === spans.length - 1
+              ? 'close'
+              : 'continue';
+      sceneSpanBindings.push({
+        sceneId: node.id,
+        ...(typeof span.pos === 'number' && span.pos >= 0 ? { spanPos: span.pos } : {}),
+        ...(spanRole ? { spanRole } : {}),
+      });
+    } else {
+      const pos = node.presentationOrder?.pos;
+      sceneSpanBindings.push({
+        sceneId: node.id,
+        ...(typeof pos === 'number' && pos >= 0 ? { spanPos: pos } : {}),
+      });
+    }
+  }
+  const epOutline = epList.find((ep: { id?: unknown }) => ep?.id === cleanEpId) as
+    | { sceneRefs?: unknown }
+    | undefined;
+  if (Array.isArray(epOutline?.sceneRefs)) {
+    for (const refId of epOutline.sceneRefs) {
+      const cleanRef = typeof refId === 'string' ? refId.trim() : '';
+      if (!cleanRef || seen.has(cleanRef)) continue;
+      seen.add(cleanRef);
+      sceneSpanBindings.push({ sceneId: cleanRef, spanPos: sceneSpanBindings.length });
+    }
+  }
+  return {
+    episodeRefs: [cleanEpId],
+    ...(sceneSpanBindings.length > 0 ? { sceneSpanBindings } : {}),
+  };
+}
+
+/** storyTime window formatting: closed interval `${start}-${end}` or single value; null when absent. */
+export function formatStoryTimeWindow(
+  start: number | null | undefined,
+  end: number | null | undefined,
+): string | null {
+  const s = typeof start === 'number' && Number.isFinite(start) ? start : null;
+  const e = typeof end === 'number' && Number.isFinite(end) ? end : null;
+  if (s !== null && e !== null) return s === e ? `${s}` : `${s}-${e}`;
+  if (e !== null) return `${e}`;
+  if (s !== null) return `${s}`;
+  return null;
 }

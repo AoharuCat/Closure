@@ -30,6 +30,11 @@ import {
   hasAdultAssetCardInYaml,
   loadEntityRenameYamlContext,
 } from './entityRenameShardContext';
+import {
+  applyAssetCardsRename,
+  replaceProjectOverviewAndNarrativeFields,
+  type EntityRenameNarrativeHooks,
+} from './entityRenameNarrativeCoverage';
 import { stripStructuredRestrictedBlocks } from '../writing-rules/dualTrackCanonIsolation';
 import { isShowcaseSandboxPath } from './drawVariants';
 import {
@@ -199,6 +204,7 @@ const TARGET_CARD_SKIP_KEYS = new Set([
   'adultOnly',
   'adult_only',
   'aliases',
+  'deprecatedNames',
   'tags',
   'version',
   'schemaVersion',
@@ -740,6 +746,11 @@ export async function previewEntityRename(
   // 3. Stage structured updates directly on `yamlDoc` (preserving YAML comments!)
   const countsMap: Record<string, number> = {
     asset_card_master: 0,
+    asset_card_research_notes: 0,
+    project_overview: 0,
+    creative_brief: 0,
+    creative_preferences: 0,
+    world_setting: 0,
     outline_and_episodes: 0,
     promise_registry: 0,
     scene_graph: 0,
@@ -766,66 +777,28 @@ export async function previewEntityRename(
       countsMap[bucket] = (countsMap[bucket] ?? 0) + res.count;
     }
   };
-
-  const replaceTargetCardNarrative = (
-    yamlPath: readonly (string | number)[],
-    val: unknown,
-  ): void => {
-    if (typeof val === 'string') {
-      if (!val.includes(oldName) || !newName) return;
-      if (!allowAdult && ADULT_LINE_MARKER_RE.test(val)) return;
-      const res = replaceProseRespectingTrack(val, oldName, newName, protectedTerms, allowAdult);
-      if (res.count > 0) {
-        setInSection(yamlPath, res.text);
-        countsMap['asset_card_self_narrative'] =
-          (countsMap['asset_card_self_narrative'] ?? 0) + res.count;
-      }
-      return;
-    }
-    if (Array.isArray(val)) {
-      for (let i = 0; i < val.length; i += 1) replaceTargetCardNarrative([...yamlPath, i], val[i]);
-      return;
-    }
-    const rec = asRecord(val);
-    if (!rec) return;
-    if (!allowAdult && isAdultMarkedRecord(rec, input.cardSchema)) return;
-    for (const [k, v] of Object.entries(rec)) {
-      if (!allowAdult && adultCustomFieldKeys.has(k)) continue;
-      if (!TARGET_CARD_SKIP_KEYS.has(k) && !/(?:^|_)(?:id|ids)$|(?:Id|Ids)$/.test(k))
-        replaceTargetCardNarrative([...yamlPath, k], v);
-    }
+  const narrativeHooks: EntityRenameNarrativeHooks = {
+    oldName,
+    newName,
+    allowAdult,
+    cardSchema: input.cardSchema,
+    adultCustomFieldKeys,
+    targetCardSkipKeys: TARGET_CARD_SKIP_KEYS,
+    countsMap,
+    setInSection,
+    replaceYamlStringField,
+    replaceProse: (text) =>
+      replaceProseRespectingTrack(text, oldName, newName, protectedTerms, allowAdult),
+    hasAdultLineMarker: (text) => ADULT_LINE_MARKER_RE.test(text),
+    isAdultRecord: (rec) => isAdultMarkedRecord(rec, input.cardSchema),
+    hasVisibleCardText: (val) =>
+      hasVisibleCardTextRecursive(val, oldName, allowAdult, input.cardSchema, adultCustomFieldKeys),
+    pushManualReview: (source, label, detail) =>
+      pushManualReview(manualReview, source, label, detail),
   };
 
-  // 3a. Target asset card name + self narrative fields, plus non-adult sibling cards for manual review
-  if (Array.isArray(parsedDoc.asset_cards)) {
-    for (let idx = 0; idx < parsedDoc.asset_cards.length; idx += 1) {
-      const card = asRecord(parsedDoc.asset_cards[idx]);
-      if (!card) continue;
-      if (!allowAdult && isAdultOnlyAssetCard(card, input.cardSchema)) continue;
-      if (card.id === targetCard.id) {
-        if (card.name !== newName && newName) {
-          setInSection(['asset_cards', idx, 'name'], newName);
-          countsMap['asset_card_master'] += 1;
-        }
-        replaceTargetCardNarrative(['asset_cards', idx], card);
-      } else if (
-        hasVisibleCardTextRecursive(
-          card,
-          oldName,
-          allowAdult,
-          input.cardSchema,
-          adultCustomFieldKeys,
-        )
-      ) {
-        pushManualReview(
-          manualReview,
-          'asset_card_description',
-          String(card.name ?? card.id ?? 'unnamed_card'),
-          'entity_rename.manual_review.sibling_card_mention',
-        );
-      }
-    }
-  }
+  // 3a. Target asset card name + self narrative fields, sibling card research notes, and manual review
+  applyAssetCardsRename(narrativeHooks, parsedDoc.asset_cards, String(targetCard.id));
 
   // 3b. Outline (prefer canonical `outline_v2`; fall back to legacy `outline` only when `outline_v2` is absent)
   const outlineV2Obj = asRecord(parsedDoc.outline_v2);
@@ -999,6 +972,9 @@ export async function previewEntityRename(
     }
   }
 
+  // 3f-3i. Project overview (`meta.synopsis`/`logline`), `creative_brief`, `creative_preferences.note`, `world_setting`
+  replaceProjectOverviewAndNarrativeFields(narrativeHooks, parsedDoc);
+
   const structuredTotal = Object.values(countsMap).reduce((sum, n) => sum + n, 0);
   if (structuredTotal > 0 && newName) {
     // Bump `meta.version` & touched `field_metadata.*.version` deterministically in preview
@@ -1013,9 +989,13 @@ export async function previewEntityRename(
     const touchedFieldKeys: string[] = [];
     if (
       (countsMap['asset_card_master'] ?? 0) > 0 ||
-      (countsMap['asset_card_self_narrative'] ?? 0) > 0
+      (countsMap['asset_card_self_narrative'] ?? 0) > 0 ||
+      (countsMap['asset_card_research_notes'] ?? 0) > 0
     )
       touchedFieldKeys.push('asset_cards');
+    if ((countsMap['creative_brief'] ?? 0) > 0) touchedFieldKeys.push('creative_brief');
+    if ((countsMap['creative_preferences'] ?? 0) > 0) touchedFieldKeys.push('creative_preferences');
+    if ((countsMap['world_setting'] ?? 0) > 0) touchedFieldKeys.push('world_setting');
     if (touchedOutline) touchedFieldKeys.push('outline');
     if (touchedEpisodeOutlines) touchedFieldKeys.push('episode_outlines');
     if ((countsMap['promise_registry'] ?? 0) > 0) touchedFieldKeys.push('promise_registry');

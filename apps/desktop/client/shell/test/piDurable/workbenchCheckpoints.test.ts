@@ -50,6 +50,7 @@ it('takes one preimage including saved author work and a postimage on the existi
   expect(initRepo).not.toHaveBeenCalled();
   await f.checkpoints.finish('1', 'task', 'completed');
   expect(createNode).toHaveBeenCalledTimes(2);
+  expect(createNode).toHaveBeenNthCalledWith(2, 'project', 'AI任务结束 · 已完成');
   const row = await f.db.get<{ binding_json: string }>(
     'SELECT binding_json FROM closure_pi_bindings',
   );
@@ -79,6 +80,7 @@ it('reports no effect on pre failure and possible partial effect on post failure
     effect: 'possible',
     preOid: 'pre',
   });
+  expect(createNode).toHaveBeenCalledWith('project', 'AI任务结束 · 未完成');
   expect(
     JSON.parse(
       (await b.db.get<{ record_json: string }>(
@@ -86,4 +88,13 @@ it('reports no effect on pre failure and possible partial effect on post failure
       ))!.record_json,
     ),
   ).toMatchObject({ preOid: 'pre', status: 'post-failed' });
+});
+it('localizes aborted checkpoint commit messages without English status suffixes', async () => {
+  const f = fixture();
+  vi.mocked(createNode)
+    .mockResolvedValueOnce({ oid: 'pre' })
+    .mockResolvedValueOnce({ oid: 'post-abort' });
+  await f.checkpoints.begin('1', 'task');
+  await f.checkpoints.finish('1', 'task', 'aborted');
+  expect(createNode).toHaveBeenNthCalledWith(2, 'project', 'AI任务结束 · 已中止');
 });

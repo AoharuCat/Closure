@@ -915,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "노드 {oid}를 기준으로 평행 분기 「{to}」을(를) 생성하고 즉시 전환합니다. 현재 분기 「{from}」의 미저장 변경 사항은 자동으로 안전 저장됩니다."
   branchSwitched: "브랜치 「{branch}」(으)로 전환했습니다"
   branchSwitchedAutoSaved: "이전 분기를 자동 저장하고 「{branch}」(으)로 전환했습니다"
+  commitStatus:
+    aiTaskEnded: "AI 작업 종료"
+    completed: "완료됨"
+    error: "오류"
+    aborted: "중단됨"
+    interrupted: "끊김"
+    paused: "일시정지"
   milestoneCategories:
     chapter-settle: "챕터 확정"
     safety-anchor: "안전 앵커"

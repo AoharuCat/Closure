@@ -1,5 +1,4 @@
-// Consolidated M3b (nativeChapterSourceSeam, nativeChapterSourceValidator,
-// nativeChapterSourceWorld): shared node:os + electron mocks.
+// Consolidated M3b (nativeChapterSourceSeam, nativeChapterSourceValidator, nativeChapterSourceWorld).
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -99,6 +98,7 @@ describe('nativeChapterSourceSeam', () => {
         'dismiss_stale_fields',
         'deep_inquiry_apply',
         'sync_chapter_state',
+        'safe_entity_rename',
       ]);
       expect(NATIVE_CHAPTER_SOURCE_TOOL_IDS).not.toContain('author_profile_update');
     });

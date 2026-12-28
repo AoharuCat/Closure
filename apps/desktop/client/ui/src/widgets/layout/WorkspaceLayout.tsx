@@ -25,7 +25,7 @@ import { useProjectTreeResize, useAgentPanelResize } from '../../shared/hooks/us
 import { useBottomPanelLayout } from '../../features/bottom-panel/useBottomPanelLayout';
 import { useAutoSave } from '../../shared/hooks/useAutoSave';
 import { StatusBar } from '../../features/status-bar/StatusBar';
-import { deriveWorkspaceLayout, type WorkspaceLayoutModel } from './workspaceLayoutModel';
+import { resolveWritingSidebarLayout, type WorkspaceLayoutModel } from './workspaceLayoutModel';
 import { useSidebarMotion } from './useSidebarMotion';
 import { useWorkbenchFocus } from './useWorkbenchFocus';
 import type { SidebarPanel } from '../../shared/store/types';
@@ -183,17 +183,16 @@ function WorkspaceContent() {
       observer.disconnect();
     };
   }, []);
-  const writingExtraFloor = isWritingPage ? 196 : 0;
   const previousLayoutRef = useRef<WorkspaceLayoutModel | null>(null);
-  const layout = deriveWorkspaceLayout(
+  const { layout, yieldWritingChapters } = resolveWritingSidebarLayout(
     availableWidth,
+    isWritingPage,
     projectTreeOpen,
     projectTreeWidth,
     agentPanelOpen,
     agentPanelWidth,
     previousLayoutRef.current,
     navigationExpanded,
-    writingExtraFloor,
   );
   const { singleSurface } = layout;
   useEffect(() => {
@@ -396,6 +395,7 @@ function WorkspaceContent() {
       <div
         ref={bodyRef}
         className={`workspace-body${sidebarMotion !== 'idle' || navMotion !== 'idle' ? ' workspace-body--sidebar-motion' : ''}`}
+        data-writing-chapters-yield={yieldWritingChapters ? 'true' : undefined}
         style={bodyStyle}
       >
         <SideNav

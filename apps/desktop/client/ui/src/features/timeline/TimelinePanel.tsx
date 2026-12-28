@@ -54,6 +54,7 @@ import { flushAllBeforeSaveOrCommit } from '../../shared/hooks/useCloseGuard';
 import { hasPendingEdits } from '../../shared/store/pendingEditCoordinator';
 import { recoveryScopeSummary } from './recoveryScope';
 import { classifyCommitMilestone } from './timelineMilestone';
+import { formatCommitDisplayTitle } from './timelineCommitLabel';
 import { TimelineFileDiffDrawer } from './TimelineFileDiffDrawer';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 import { computeGraph, type GraphLine, type GraphNode } from './timelineGraphLayout';
@@ -1529,11 +1530,7 @@ export function TimelinePanel() {
                         </span>
                       )}
                       <span className="timeline-commit-text">
-                        {node.commit.tag && /^v\d+$/i.test(node.commit.tag)
-                          ? node.commit.message
-                              .split('\n')[0]
-                              .replace(new RegExp(`^${node.commit.tag}[:：]\\s*`, 'i'), '')
-                          : node.commit.message.split('\n')[0]}
+                        {formatCommitDisplayTitle(node.commit, t)}
                       </span>
                     </span>
                     <span className="timeline-commit-meta">{metaParts.join(' · ')}</span>

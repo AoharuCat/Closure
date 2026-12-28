@@ -56,3 +56,33 @@ export function deriveWorkspaceLayout(
     width - navWidth - treeWidth - 4 - requiredAgent >= primaryFloor;
   return { navWidth, treeDocked, singleSurface, drawerNavigation, agentWidth };
 }
+
+/**
+ * On medium desktop widths (e.g. 1440px), opening a workspace sidebar on the Writing page
+ * compacts the nav rail and yields the inner chapter column so the sidebar docks cleanly
+ * instead of floating over the editor text.
+ */
+export function resolveWritingSidebarLayout(
+  availableWidth: number,
+  isWritingPage: boolean,
+  projectTreeOpen: boolean,
+  projectTreeWidth: number,
+  agentPanelOpen: boolean,
+  agentPanelWidth: number,
+  previous: WorkspaceLayoutModel | null,
+  navigationExpanded: boolean | null,
+): { layout: WorkspaceLayoutModel; yieldWritingChapters: boolean } {
+  const autoCompact =
+    isWritingPage && projectTreeOpen && availableWidth >= 1180 && availableWidth < 1680;
+  const layout = deriveWorkspaceLayout(
+    availableWidth,
+    projectTreeOpen,
+    projectTreeWidth,
+    agentPanelOpen,
+    agentPanelWidth,
+    previous,
+    navigationExpanded ?? (autoCompact ? false : null),
+    isWritingPage && !autoCompact ? 196 : 0,
+  );
+  return { layout, yieldWritingChapters: autoCompact && layout.treeDocked };
+}

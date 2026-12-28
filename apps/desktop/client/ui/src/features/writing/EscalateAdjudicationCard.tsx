@@ -4,6 +4,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { GlidingTextareaOverlay } from '../../shared/components/motion';
+import { Collapsible } from '../../shared/components/Collapsible';
 import type { EscalateFindingsEntry } from '../../shared/store/chainTimeline';
 import { findingToneOf, severityLabel } from './chainTimelineView';
 import { synthesizeEscalateFeedback, synthesizePlanEscalateFeedback } from './reviewPhase';
@@ -30,9 +31,10 @@ import { Button } from '../../shared/components/fluent';
 type EscalatePick = 'accept' | 'revise' | 'ignore';
 
 export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
-  const { entry, resolvedLocale } = useAppStore(
+  const { entry, chainRun, resolvedLocale } = useAppStore(
     useShallow((s) => ({
       entry: s.escalateFindingsBySession[sessionId] as EscalateFindingsEntry | undefined,
+      chainRun: s.chainRunBySession?.[sessionId],
       resolvedLocale: s.resolvedLocale,
     })),
   );
@@ -46,12 +48,17 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
         reviewAbort: s.reviewAbort,
       })),
     );
-  const { t } = useI18n(resolvedLocale);
+  const { t, tOr } = useI18n(resolvedLocale);
   const [picks, setPicks] = useState<Record<number, EscalatePick | undefined>>({});
   const [supplement, setSupplement] = useState('');
   const supplementRef = useRef<HTMLTextAreaElement>(null);
 
   if (!entry || entry.items.length === 0) return null;
+  const isStaleCompleted =
+    chainRun?.status === 'completed' ||
+    chainRun?.status === 'aborted' ||
+    (Boolean(chainRun?.runId) && Boolean(entry.runId) && chainRun?.runId !== entry.runId);
+  if (isStaleCompleted) return null;
 
   const items = entry.items;
   const isPlan = entry.source === 'plan-review';
@@ -60,6 +67,11 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
   const reviseCount = items.filter((_, i) => picks[i] === 'revise').length;
   const decided = acceptCount + reviseCount;
   const inFlight = reviewResuming;
+  const localizedRoute = entry.route
+    ? tOr(`writing.review.escalate.routeValues.${entry.route}`, entry.route)
+    : '';
+  const localizedDimension = (dim: string) =>
+    tOr(`writing.review.planEscalate.dimensions.${dim}`, dim);
 
   const pick = (idx: number, choice: EscalatePick) => {
     setPicks((prev) => {
@@ -107,16 +119,16 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
       data-escalate-review
     >
       <header className="writing-escalate-head">
-        <span className="writing-escalate-tag">ESCALATE</span>
+        <span className="writing-escalate-tag">{t(`${keyBase}.badge`)}</span>
         <strong className="writing-escalate-title">{t(`${keyBase}.title`)}</strong>
         {inFlight ? (
           <span className="writing-escalate-resuming">{t('agent.reviewResuming')}</span>
         ) : null}
       </header>
       <p className="writing-escalate-hint">{t(`${keyBase}.hint`)}</p>
-      {entry.route ? (
+      {localizedRoute ? (
         <p className="writing-escalate-route">
-          {t('writing.review.escalate.route', { route: entry.route })}
+          {t('writing.review.escalate.route', { route: localizedRoute })}
         </p>
       ) : null}
 
@@ -142,14 +154,22 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
                   <span className="writing-escalate-note">
                     {plan ? (
                       <>
-                        <b>{plan.dimension}</b>
+                        <b>{localizedDimension(plan.dimension)}</b>
                         {' —— '}
                         {plan.note}
-                        <span className="writing-escalate-loc">
-                          {t('writing.review.planEscalate.grounding', {
-                            grounding: plan.grounding,
-                          })}
-                        </span>
+                        {plan.grounding ? (
+                          <Collapsible
+                            className="writing-escalate-grounding"
+                            headerClassName="writing-escalate-grounding-summary"
+                            header={t('writing.review.planEscalate.groundingToggle')}
+                          >
+                            <span className="writing-escalate-loc">
+                              {t('writing.review.planEscalate.grounding', {
+                                grounding: plan.grounding,
+                              })}
+                            </span>
+                          </Collapsible>
+                        ) : null}
                       </>
                     ) : reader ? (
                       <>

@@ -21,6 +21,8 @@ import {
   type CouncilMemberState,
 } from './councilMemberState';
 // F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
+import { modelDisplayName } from '../../shared/model/modelDisplay';
+import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { AgentFluentIcon } from './fluentAgentIcons';
 
 function councilSeatStatusClass(status: CouncilMemberState['status']): string {
@@ -88,10 +90,11 @@ export function ChildExecutionGroup({
   isForemost = true,
   onInspectChild,
 }: Props) {
-  const { resolvedLocale, activeSessionRunning } = useAppStore(
+  const { resolvedLocale, activeSessionRunning, modelConfig } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       activeSessionRunning: s.activeSessionRunning,
+      modelConfig: s.modelConfig,
     })),
   );
   const { t } = useI18n(resolvedLocale);
@@ -141,13 +144,30 @@ export function ChildExecutionGroup({
   }, [isCouncilMember, councilMemberState?.perspective, councilMeta?.perspective, messages, t]);
   const resolvedCouncilModel = useMemo(() => {
     if (!isCouncilMember) return undefined;
-    if (councilMemberState?.modelId) return councilMemberState.modelId;
-    if (councilMeta?.modelId) return councilMeta.modelId;
-    for (const m of messages) {
-      if (m.generatedBy?.modelId) return m.generatedBy.modelId;
-    }
-    return t('workbench.council.defaultModel');
-  }, [isCouncilMember, councilMemberState?.modelId, councilMeta?.modelId, messages, t]);
+    const rawModelId =
+      councilMemberState?.modelId ||
+      councilMeta?.modelId ||
+      messages.find((m) => m.generatedBy?.modelId)?.generatedBy?.modelId;
+    if (!rawModelId) return t('workbench.council.defaultModel');
+    const exactGeneratedBy = messages.find(
+      (m) => m.generatedBy?.keyId && m.generatedBy?.modelId === rawModelId,
+    )?.generatedBy;
+    const matchedKey = exactGeneratedBy
+      ? undefined
+      : modelConfig?.keys.find((k) => k.models.some((m) => m.id === rawModelId));
+    const display = modelDisplayName(
+      modelConfig,
+      exactGeneratedBy ?? (matchedKey ? { keyId: matchedKey.id, modelId: rawModelId } : undefined),
+    );
+    return display || rawModelId;
+  }, [
+    isCouncilMember,
+    councilMemberState?.modelId,
+    councilMeta?.modelId,
+    messages,
+    modelConfig,
+    t,
+  ]);
 
   // 受控开合 + 自动展开所有权跟踪（见组件 docstring）。
   const [open, setOpen] = useState(() => isCouncilMember);
@@ -225,7 +245,7 @@ export function ChildExecutionGroup({
   const councilReason = councilMemberState?.reason?.trim();
   const councilStatusText = councilStatus ? t(`agent.councilStatus.${councilStatus}`) : '';
   const councilReasonText = councilReason
-    ? t('agent.councilStatusReason', { reason: councilReason })
+    ? t('agent.councilStatusReason', { reason: renderAgentErrorMessage(councilReason, t) })
     : '';
 
   return (
@@ -306,7 +326,6 @@ export function ChildExecutionGroup({
               )}
             </span>
           )}
-          {depth > 1 && <span className="agent-child-group-depth">d{depth}</span>}
           {/* Open readonly records beside the parent; legacy groups without identity keep inline reading. */}
           {childSessionId && onInspectChild && (
             <Button

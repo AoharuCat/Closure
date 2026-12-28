@@ -915,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "IF-Zweig „{to}“ ab {oid} erstellen und direkt dorthin wechseln? Ungespeicherte Änderungen in „{from}“ werden vorab automatisch gesichert."
   branchSwitched: "Zu Zweig „{branch}“ gewechselt"
   branchSwitchedAutoSaved: "Vorherigen Zweig automatisch gesichert und zu „{branch}“ gewechselt"
+  commitStatus:
+    aiTaskEnded: "KI-Aufgabe beendet"
+    completed: "Abgeschlossen"
+    error: "Fehler"
+    aborted: "Abgebrochen"
+    interrupted: "Unterbrochen"
+    paused: "Pausiert"
   milestoneCategories:
     chapter-settle: "Kapitelabschluss"
     safety-anchor: "Sicherheitsanker"

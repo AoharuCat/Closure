@@ -2,6 +2,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MacroDepictionDriftStrip } from '../src/features/macro-review/MacroDepictionDriftStrip';
+import { MacroReviewActionBar } from '../src/features/macro-review/MacroReviewActionBar';
 import { parseMacroAutoFactForDisplay } from '../src/features/macro-review/macroAutoFactParser';
 import enCocreationRaw from '../src/shared/i18n/en-US/cocreation.yaml?raw';
 import { _seedI18nMessagesForTest, translate } from '../src/shared/i18n/useI18n';
@@ -114,6 +115,60 @@ describe('parseMacroAutoFactForDisplay', () => {
     const enItems = enGrowth.sections.flatMap((s) => s.items).join('\n');
     expect(enItems).toContain('Growth turning point');
     expect(enItems).toContain('Growth arc');
+  });
+
+  it('带卷序前缀的自定义卷标题不重复包裹第 1 卷，且下拉历史项本地化显示章范围与卷名', () => {
+    const parsed = parseMacroAutoFactForDisplay(
+      {
+        code: 'volume_retrospective_handoff',
+        summary: '[volume_retrospective_handoff volume="vol-1" index=1 chapters=1-4]',
+      },
+      tZh,
+      { 'vol-1': '第一卷：湿砖冬雨与十四天红线' },
+    );
+    expect(parsed.header).toBe('第一卷：湿砖冬雨与十四天红线（第 1-4 章）交接摘要');
+
+    render(
+      <MacroReviewActionBar
+        items={[
+          {
+            reviewId: 'r1',
+            scopeLevel: 'volume',
+            targetId: 'vol-1',
+            milestoneIncluded: false,
+            startChapterOrder: 1,
+            endChapterOrder: 4,
+          } as never,
+          {
+            reviewId: 'r2',
+            scopeLevel: 'volume',
+            targetId: 'vol-2',
+            milestoneIncluded: false,
+            startChapterOrder: 5,
+            endChapterOrder: 8,
+          } as never,
+        ]}
+        selectedReviewId="r1"
+        phaseTitlesById={{ 'vol-1': '第一卷：湿砖冬雨与十四天红线' }}
+        activeStale={false}
+        runningPulse={false}
+        runningLayer2={false}
+        cancelling={false}
+        readOnly={false}
+        onSelectReview={vi.fn()}
+        onRunUnit={vi.fn()}
+        onRunVolume={vi.fn()}
+        onRunMilestone={vi.fn()}
+        onCancelLayer2={vi.fn()}
+        t={tZh}
+      />,
+    );
+    const select = screen.getByTestId('macro-history-select');
+    expect(select.textContent).toContain('第一卷：湿砖冬雨与十四天红线');
+    expect(select.textContent).toContain('第 1–4 章');
+    expect(select.textContent).toContain('第 2 卷');
+    expect(select.textContent).not.toContain('Ch.');
+    expect(select.textContent).not.toContain('vol-2');
   });
 });
 

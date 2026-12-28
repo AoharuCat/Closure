@@ -216,14 +216,16 @@ export function reconcileOrphanEnhancedGoalsInTx(
     input.sessionIds && input.sessionIds.length > 0
       ? tx.allSync<GoalDbRow>(
           `SELECT goal_id,goal_key,revision,state_json FROM closure_pi_enhanced_goals
-           WHERE json_extract(operation_json,'$.projectPath')=?
+           WHERE json_valid(operation_json)=1
+             AND json_extract(operation_json,'$.projectPath')=?
              AND json_extract(operation_json,'$.sessionId') IN (SELECT value FROM json_each(?))`,
           input.projectPath,
           JSON.stringify(input.sessionIds),
         )
       : tx.allSync<GoalDbRow>(
           `SELECT goal_id,goal_key,revision,state_json FROM closure_pi_enhanced_goals
-           WHERE json_extract(operation_json,'$.projectPath')=?`,
+           WHERE json_valid(operation_json)=1
+             AND json_extract(operation_json,'$.projectPath')=?`,
           input.projectPath,
         );
   let reconciled = 0;

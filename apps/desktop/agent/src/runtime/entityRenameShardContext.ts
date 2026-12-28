@@ -34,6 +34,7 @@ export class EntityRenameError extends Error {
 
 const SECTION_TO_SHARD: Readonly<Record<string, CanonShardName>> = {
   asset_cards: 'cards',
+  world_setting: 'cards',
   relationship_graph: 'cards',
   outline_v2: 'outline',
   outline: 'outline',

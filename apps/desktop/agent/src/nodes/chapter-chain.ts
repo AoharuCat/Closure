@@ -59,8 +59,8 @@ export {
 };
 import { currentChainNodeScope } from '../runtime/chainNodeScope';
 import type { NativeTurnReference } from '../types';
+import { buildBoundedWorldExtractorChainNodes } from './worldExtractorBoundedChain';
 import {
-  createWorldExtractorNode,
   createWorldMergeNode,
   evaluateWorldSimTickTrigger,
   getPostWorldMergeUndercurrentReconciler,
@@ -310,44 +310,9 @@ export function buildExtractionSegment(deps: ExtractionSegmentDeps): ChainNodeDe
       : d;
   return [
     // ── E 提取段（对最终稿一次，零 checkpoint；route accept 后自然前进；redo 重跑幂等覆盖）──
-    // E1 五轴 world-state 提取（LLM，物理串行顺序跑）：axis 强制注入每条 patch（不信 LLM 标注）。
-    // 09-13 子2 W2a：开流（五轴提取 reasoning 思考流；role=event-extractor-<axis>——工厂 config 的
-    // yaml prompt 名，与节点 id world-extractor-<axis> 有意区分）。
-    {
-      id: 'world-extractor-physical',
-      node: createWorldExtractorNode(
-        'physical',
-        streamWrap('world-extractor-physical', 'event-extractor-physical', deps.llmDeps),
-      ),
-    },
-    {
-      id: 'world-extractor-cognitive',
-      node: createWorldExtractorNode(
-        'cognitive',
-        streamWrap('world-extractor-cognitive', 'event-extractor-cognitive', deps.llmDeps),
-      ),
-    },
-    {
-      id: 'world-extractor-emotional',
-      node: createWorldExtractorNode(
-        'emotional',
-        streamWrap('world-extractor-emotional', 'event-extractor-emotional', deps.llmDeps),
-      ),
-    },
-    {
-      id: 'world-extractor-relational',
-      node: createWorldExtractorNode(
-        'relational',
-        streamWrap('world-extractor-relational', 'event-extractor-relational', deps.llmDeps),
-      ),
-    },
-    {
-      id: 'world-extractor-factional',
-      node: createWorldExtractorNode(
-        'factional',
-        streamWrap('world-extractor-factional', 'event-extractor-factional', deps.llmDeps),
-      ),
-    },
+    // E1 五轴只读 world-state 提取：非原生模式按 maxConcurrency=3 有界并发并按原确定性顺序落 artifact；
+    // 原生 chapter-operation 模式自动门控回串行 1（runWorldExtractorsBounded）。
+    ...buildBoundedWorldExtractorChainNodes({ llmDeps: deps.llmDeps, streamWrap }),
     // E2 merge 写表（纯代码）：五轴 world_events 机械组装 + write_world_events 落表（幂等替换）。
     // task2 S4/F3：publisher 注入时 merge 节点走 envelope 整章发布（单口完整替换 + 轴结局门），
     // writeWorldEvents 保留给未注入调用方（legacy per-slice）。

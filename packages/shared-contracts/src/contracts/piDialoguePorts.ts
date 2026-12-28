@@ -885,7 +885,6 @@ export interface PiNativeChapterSourceValidator {
   readonly validateSource: () => Promise<void>;
   readonly bindOperation: (operation: PiNativeOperationRef) => void;
 }
-/** Qualified producer writer face; consumers must use source-mutation evidence for every member. */
 export const PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS = Object.freeze([
   'write_world_events',
   'amend_world_state',
@@ -917,6 +916,7 @@ export const PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS = Object.freeze([
   'dismiss_stale_fields',
   'deep_inquiry_apply',
   'sync_chapter_state',
+  'safe_entity_rename',
 ] as const);
 export interface GatewayBlockedClaimDto {
   resourceId: string;

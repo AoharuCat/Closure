@@ -457,6 +457,13 @@ registerChapterReviewRuntimeHooks({
     s.clearReviewLocalStateFor(sid);
   },
   clearResumeError: (sid) => useChapterReviewStore.getState().clearReviewResumeError(sid),
+  clearEscalateFindings: (sid) =>
+    useAppStore.setState((s) => {
+      if (!s.escalateFindingsBySession || !(sid in s.escalateFindingsBySession)) return s;
+      const next = { ...s.escalateFindingsBySession };
+      delete next[sid];
+      return { escalateFindingsBySession: next };
+    }),
   getPostWriteModeOverride: () => useChapterReviewStore.getState().postWriteModeOverride,
 });
 

@@ -92,7 +92,7 @@ const targetSchema = z.discriminatedUnion('kind', [
 export const nativeChapterSourceMutationSchema = z
   .object({
     version: z.literal(1),
-    targets: z.array(targetSchema).min(1).max(32),
+    targets: z.array(targetSchema).min(1).max(512),
   })
   .strict()
   .superRefine((mutation, ctx) => {

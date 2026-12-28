@@ -354,6 +354,7 @@ export function MacroReviewCenter({
               <MacroReviewActionBar
                 items={s.items}
                 selectedReviewId={activeItem?.reviewId ?? null}
+                phaseTitlesById={phaseTitlesById}
                 activeStale={Boolean(activeReport?.stale)}
                 runningPulse={s.runningPulse}
                 runningLayer2={s.runningLayer2}

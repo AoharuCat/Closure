@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadLocale, translate } from '../src/shared/i18n/useI18n';
+import { renderAgentErrorMessage } from '../src/shared/utils/agentErrorDisplay';
 import { useAppStore } from '../src/shared/store/appStore';
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 import type { CouncilMemberState } from '../src/features/agent-panel/councilMemberState';
@@ -206,8 +207,11 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
         expect(badge?.textContent).toContain(tZh(expectedKey));
         expect(badge?.textContent).not.toContain(tZh('agent.councilStatus.completed'));
         if (reason) {
-          expect(badge?.textContent).toContain(tZh('agent.councilStatusReason', { reason }));
-          expect(badge?.getAttribute('title')).toContain(reason);
+          const localizedReason = renderAgentErrorMessage(reason, tZh);
+          expect(badge?.textContent).toContain(
+            tZh('agent.councilStatusReason', { reason: localizedReason }),
+          );
+          expect(badge?.getAttribute('title')).toContain(localizedReason);
         }
 
         // Must NOT flash green completion dot on non-completed transition
@@ -458,9 +462,11 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
         tEn('agent.modelSelectionNotice', { model: 'GLM 5.3' }),
       );
       expect(strips[1]?.textContent).toContain(
-        tEn('agent.councilStatusReason', { reason: 'Upstream 503' }),
+        tEn('agent.councilStatusReason', { reason: renderAgentErrorMessage('Upstream 503', tEn) }),
       );
-      expect(strips[1]?.getAttribute('title')).toContain('Upstream 503');
+      expect(strips[1]?.getAttribute('title')).toContain(
+        renderAgentErrorMessage('Upstream 503', tEn),
+      );
 
       // 3. Partial -> partial wording + visible reason
       expect(strips[2]?.getAttribute('data-council-status')).toBe('partial');
@@ -554,7 +560,7 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
         tJa('agent.councilSeatRole', { role: '世界観考証' }),
       );
       expect(seatModelBadge?.textContent).toContain(
-        tJa('agent.councilSeatModel', { model: 'glm-5.3' }),
+        tJa('agent.councilSeatModel', { model: 'GLM 5.3' }),
       );
       expect(seatRoleBadge?.querySelector('svg')).not.toBeNull();
       expect(seatModelBadge?.querySelector('svg')).not.toBeNull();

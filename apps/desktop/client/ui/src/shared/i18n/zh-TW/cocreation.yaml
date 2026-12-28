@@ -465,6 +465,8 @@ cocreation:
       runMilestone: 全書里程碑體檢
       cancelKeepChunks: 中止（保留已完成分塊）
       historyLabel: 切換歷史體檢紀錄
+      chapterRange: "第 {start}–{end} 章"
+      volumeNumber: "第 {index} 卷"
     status:
       backfillProgress: 歷史資料補建 {done}/{total}
       runningPulse: 正在做免費本地快檢…
@@ -523,6 +525,7 @@ cocreation:
       autoFactsEmpty: 暫無需要自動掛接的事實提醒。
       handoffHeader: 第 {index} 卷「{volume}」（第 {chapters} 章）交接摘要
       handoffHeaderNoTitle: "第 {index} 卷（第 {chapters} 章）交接摘要"
+      handoffHeaderWithPrefixedTitle: "{volume}（第 {chapters} 章）交接摘要"
       handoffMetrics: 承諾兌現 {fulfillment}，逾期 {overdue} 項，均章約 {avgWords} 字，未收尾線索 {unresolvedThreads} 條
       handoffForeshadows: 延續伏筆
       handoffInfoGaps: 未解資訊差

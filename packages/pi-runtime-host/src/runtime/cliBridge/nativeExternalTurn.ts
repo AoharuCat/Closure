@@ -1402,23 +1402,19 @@ class NativeExternalInvocation {
           },
           isAborted: () => this.controller.signal.aborted || this.rootInput.signal.aborted,
         };
-        const executeManagedCliTurn =
-          getL3RuntimePorts().tavernCompat?.executeManagedCliTurnWithTavern;
-        if (typeof executeManagedCliTurn === 'function') {
-          return await executeManagedCliTurn(managedCliTurnInput as never);
-        }
-        const callbacks = managedCliTurnInput.buildCallbacks();
-        const disposeValidation = this.prepared
-          ? managedCliTurnInput.registerReleaseValidation(
-              this.prepared,
-              managedCliTurnInput.baseInput,
-              callbacks,
-            )
+        const runTavern = getL3RuntimePorts().tavernCompat?.executeManagedCliTurnWithTavern;
+        if (typeof runTavern === 'function') return await runTavern(managedCliTurnInput as never);
+        const { baseInput, buildCallbacks, registerReleaseValidation } = managedCliTurnInput;
+        const cb = buildCallbacks();
+        const dispose = this.prepared
+          ? registerReleaseValidation(this.prepared, baseInput, cb)
           : undefined;
         try {
-          return await this.adapter.runTurn(managedCliTurnInput.baseInput, callbacks);
+          return await (this.prepared
+            ? this.prepared.run(baseInput, cb)
+            : this.adapter.runTurn(baseInput, cb));
         } finally {
-          disposeValidation?.();
+          dispose?.();
         }
       } catch (error) {
         if (

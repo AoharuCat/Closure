@@ -263,6 +263,16 @@ export function WritingCocreationToolbarSlot({
             >
               {t('cocreation.entry.macroReview')}
             </MenuItem>
+            <MenuItem
+              icon={<FluentIcon name="sparkle" />}
+              data-testid="writing-cocreation-open-lint"
+              onClick={() => {
+                handleClose();
+                useAppStore.getState().openBottomPanelTab('lint');
+              }}
+            >
+              {t('bottomPanel.lint')}
+            </MenuItem>
             <MenuDivider />
             <MenuItem
               icon={<FluentIcon name="grid" />}

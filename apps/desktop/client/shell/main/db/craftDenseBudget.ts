@@ -33,10 +33,100 @@ export function vectorIntegrationEmbeddingWarm(): boolean {
  */
 export const CRAFT_COLD_START_DENSE_BUDGET_MS = 2_500;
 
+/**
+ * Hard cap for warm dense vector search so a slow provider/runtime never drags `query_craft`
+ * past caller timeouts (8-10s); exceeding it degrades cleanly to lexical FTS5/CJK hits.
+ */
+export const CRAFT_WARM_DENSE_BUDGET_MS = 4_000;
+
+/**
+ * Hard cap for craft reranking so a slow local/remote reranker falls back to RRF ordering
+ * instead of stalling `query_craft`.
+ */
+export const CRAFT_RERANK_TIMEOUT_MS = 3_000;
+
 export interface CraftDenseSearchResult {
   readonly dense: Awaited<ReturnType<typeof searchWriterVectors>>;
   readonly vectorSelection?: { basis: unknown; assertCurrent: () => void };
   readonly coldStartDegraded: boolean;
+  readonly warmTimedOut?: boolean;
+}
+
+async function runWithLinkedTimeout<T>(input: {
+  readonly budgetMs: number;
+  readonly abortName: string;
+  readonly signal?: AbortSignal;
+  readonly run: (signal: AbortSignal) => Promise<T>;
+}): Promise<{ readonly timedOut: false; readonly value: T } | { readonly timedOut: true }> {
+  const { signal, abortName, run } = input;
+  const budgetMs = Math.max(10, input.budgetMs);
+  signal?.throwIfAborted();
+  const controller = new AbortController();
+  const onCallerAbort = () => controller.abort(signal?.reason);
+  if (signal) {
+    if (signal.aborted) controller.abort(signal.reason);
+    else signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  const budgetToken = Symbol(abortName);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  const budgetPromise = new Promise<typeof budgetToken>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort(new DOMException(abortName, 'AbortError'));
+      resolve(budgetToken);
+    }, budgetMs);
+  });
+  const workPromise = run(controller.signal);
+  // Prevent unhandled rejection if the budget timer wins and workPromise rejects later.
+  void workPromise.catch(() => undefined);
+  try {
+    const raced = await Promise.race([workPromise, budgetPromise]);
+    signal?.throwIfAborted();
+    if (raced === budgetToken || timedOut) return { timedOut: true };
+    return { timedOut: false, value: raced };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener('abort', onCallerAbort);
+  }
+}
+
+export async function runCraftRerankWithTimeout<T>(input: {
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+  readonly fallback: () => T;
+  readonly onTimeout?: () => void;
+  readonly run: (signal: AbortSignal) => Promise<T>;
+}): Promise<T> {
+  const budgetMs = Math.max(10, input.timeoutMs ?? CRAFT_RERANK_TIMEOUT_MS);
+  try {
+    const outcome = await runWithLinkedTimeout({
+      budgetMs,
+      abortName: 'craft-rerank-timeout',
+      signal: input.signal,
+      run: input.run,
+    });
+    if (outcome.timedOut) {
+      getLogger().warn(
+        { timeoutMs: budgetMs },
+        'craft rerank exceeded hard timeout; falling back to RRF ordering',
+      );
+      input.onTimeout?.();
+      return input.fallback();
+    }
+    return outcome.value;
+  } catch (error) {
+    input.signal?.throwIfAborted();
+    if (error instanceof Error && error.name === 'AbortError') {
+      getLogger().warn(
+        { timeoutMs: budgetMs },
+        'craft rerank aborted on timeout; falling back to RRF ordering',
+      );
+      input.onTimeout?.();
+      return input.fallback();
+    }
+    throw error;
+  }
 }
 
 export async function searchCraftDenseWithColdStartBudget(input: {
@@ -48,6 +138,7 @@ export async function searchCraftDenseWithColdStartBudget(input: {
   readonly signal?: AbortSignal;
   readonly captureArchiveSelection: boolean;
   readonly coldStartBudgetMs?: number;
+  readonly warmBudgetMs?: number;
 }): Promise<CraftDenseSearchResult> {
   const { query, ids, limit, localOnly, session, signal, captureArchiveSelection } = input;
   let vectorSelection: { basis: unknown; assertCurrent: () => void } | undefined;
@@ -56,15 +147,28 @@ export async function searchCraftDenseWithColdStartBudget(input: {
         vectorSelection = { basis, assertCurrent };
       }
     : undefined;
-  let timedOut = false;
+  let isWarm = false;
   let budgetMs = Math.max(10, input.coldStartBudgetMs ?? CRAFT_COLD_START_DENSE_BUDGET_MS);
+  const degradedResult = (): CraftDenseSearchResult => {
+    getLogger().warn(
+      { budgetMs, warm: isWarm },
+      isWarm
+        ? 'craft dense search exceeded warm budget; returning lexical FTS5/CJK hits'
+        : 'craft dense search exceeded cold-start budget; returning lexical FTS5/CJK hits while local embedding warms up',
+    );
+    return {
+      dense: [],
+      vectorSelection: undefined,
+      coldStartDegraded: !isWarm,
+      ...(isWarm ? { warmTimedOut: true } : {}),
+    };
+  };
   try {
     const vectorIds = await localOnlyVectorIds(localOnly, ids, session.diagnostics.fallbacks);
     // Use real embedding warmness rather than admission acceptance so idle-unloaded or
     // never-responded local ONNX runtimes stay inside the soft budget and preserve FTS5 hits.
-    const needsColdStartGuard =
-      query.trim().length > 0 && vectorIds.length > 0 && !vectorIntegrationEmbeddingWarm();
-    if (!needsColdStartGuard) {
+    isWarm = vectorIntegrationEmbeddingWarm();
+    if (query.trim().length === 0 || vectorIds.length === 0) {
       const dense = await searchWriterVectors(query, 'craft', vectorIds, limit, {
         signal,
         session,
@@ -72,53 +176,28 @@ export async function searchCraftDenseWithColdStartBudget(input: {
       });
       return { dense, vectorSelection, coldStartDegraded: false };
     }
-    budgetMs = Math.max(10, input.coldStartBudgetMs ?? CRAFT_COLD_START_DENSE_BUDGET_MS);
-    const budgetController = new AbortController();
-    const onCallerAbort = () => budgetController.abort(signal?.reason);
-    if (signal) {
-      if (signal.aborted) budgetController.abort(signal.reason);
-      else signal.addEventListener('abort', onCallerAbort, { once: true });
-    }
-    const budgetToken = Symbol('craft-cold-start-budget');
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const budgetPromise = new Promise<typeof budgetToken>((resolve) => {
-      timer = setTimeout(() => {
-        timedOut = true;
-        budgetController.abort(new DOMException('craft-dense-cold-start-budget', 'AbortError'));
-        resolve(budgetToken);
-      }, budgetMs);
+    budgetMs = Math.max(
+      10,
+      isWarm
+        ? (input.warmBudgetMs ?? CRAFT_WARM_DENSE_BUDGET_MS)
+        : (input.coldStartBudgetMs ?? CRAFT_COLD_START_DENSE_BUDGET_MS),
+    );
+    const outcome = await runWithLinkedTimeout({
+      budgetMs,
+      abortName: isWarm ? 'craft-dense-warm-budget' : 'craft-dense-cold-start-budget',
+      signal,
+      run: (budgetSignal) =>
+        searchWriterVectors(query, 'craft', vectorIds, limit, {
+          signal: budgetSignal,
+          session,
+          onArchiveSelection,
+        }),
     });
-    const searchPromise = searchWriterVectors(query, 'craft', vectorIds, limit, {
-      signal: budgetController.signal,
-      session,
-      onArchiveSelection,
-    });
-    // Prevent unhandled rejection if the budget timer wins and searchPromise rejects later.
-    void searchPromise.catch(() => undefined);
-    try {
-      const raced = await Promise.race([searchPromise, budgetPromise]);
-      signal?.throwIfAborted();
-      if (raced === budgetToken || timedOut) {
-        getLogger().warn(
-          { budgetMs },
-          'craft dense search exceeded cold-start budget; returning lexical FTS5/CJK hits while local embedding warms up',
-        );
-        return { dense: [], vectorSelection: undefined, coldStartDegraded: true };
-      }
-      return { dense: raced, vectorSelection, coldStartDegraded: false };
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-      signal?.removeEventListener('abort', onCallerAbort);
-    }
+    if (outcome.timedOut) return degradedResult();
+    return { dense: outcome.value, vectorSelection, coldStartDegraded: false };
   } catch (error) {
     signal?.throwIfAborted();
-    if (timedOut) {
-      getLogger().warn(
-        { budgetMs },
-        'craft dense search exceeded cold-start budget; returning lexical FTS5/CJK hits while local embedding warms up',
-      );
-      return { dense: [], vectorSelection: undefined, coldStartDegraded: true };
-    }
+    if (error instanceof Error && error.name === 'AbortError') return degradedResult();
     getLogger().warn({ err: String(error) }, 'craft vector search degraded to FTS');
     return { dense: [], vectorSelection: undefined, coldStartDegraded: false };
   }

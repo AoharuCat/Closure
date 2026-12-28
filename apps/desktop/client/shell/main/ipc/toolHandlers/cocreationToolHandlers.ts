@@ -13,7 +13,6 @@ import {
   normalizeChapterIdParam,
   shouldExcludeChapterFromTrack,
   type EntityRenamePreviewDto,
-  type ExecuteEntityRenameIpcResult,
 } from '@closure/shared-contracts';
 import type { CocreationKernelService } from '../../runtime/cocreationKernelService';
 import {
@@ -27,6 +26,12 @@ import {
 } from '@closure/shell-core/security/securityAndScopeMiddleware';
 import type { ToolExecuteResponse, ToolHandler } from './types';
 import { effectApplied, effectNoOp } from './effectEvidence';
+import { FAILED_NO_EFFECT_DISPOSITION } from './preWriteNoEffect';
+import {
+  executeEntityRenamePreviewWithReceipt,
+  executeEntityRenameWriteWithReceipt,
+  summarizeEntityRenameExecuteForAgent,
+} from '../../runtime/entityRenameSourceReceipt';
 
 function normalizePathKey(p: string): string {
   return foldPathForDenyOrKey(path.resolve(p.trim()));
@@ -143,41 +148,6 @@ function summarizeEntityRenamePreviewForAgent(
   };
 }
 
-/** Compact, leak-proof Agent summary for `safe_entity_rename(execute)` (zero raw `project.yaml` / chapter dumps). */
-function summarizeEntityRenameExecuteForAgent(executed: ExecuteEntityRenameIpcResult) {
-  const patch = executed.undoPatch;
-  const patchChanges: EntityRenamePreviewDto['fileChanges'] =
-    patch && Array.isArray(patch.fileChanges) ? patch.fileChanges : [];
-  return {
-    ok: executed.ok,
-    snapshotId: executed.snapshotId,
-    changedFiles: executed.changedFiles,
-    chapterReplacements: executed.chapterReplacements,
-    structuredReplacements: executed.structuredReplacements,
-    ...(patch
-      ? {
-          undoPatch: {
-            patchId: patch.patchId,
-            label: patch.label,
-            snapshotId: patch.snapshotId,
-            projectPath: patch.projectPath,
-            entityId: patch.entityId,
-            oldName: patch.oldName,
-            newName: patch.newName,
-            createdAt: patch.createdAt,
-            fileChanges: patchChanges.map((fc) => ({
-              filePath: fc.filePath,
-              targetKind: fc.targetKind,
-              matchCount: fc.replacementCount,
-              beforeHash: fc.beforeHash,
-              afterHash: fc.afterHash,
-            })),
-          },
-        }
-      : {}),
-  };
-}
-
 async function getKernelService(): Promise<CocreationKernelService> {
   const { getSharedCocreationKernelService } = await import(
     '../../runtime/cocreationKernelService'
@@ -192,7 +162,12 @@ export const safeEntityRenameHandler: ToolHandler = async (ctx): Promise<ToolExe
     return {
       title: 'safe_entity_rename',
       output: `Invalid safe_entity_rename arguments: ${parsed.error.message}`,
-      metadata: { ok: false, isError: true, reason: 'invalid-params' },
+      metadata: {
+        ok: false,
+        isError: true,
+        reason: 'invalid-params',
+        ...FAILED_NO_EFFECT_DISPOSITION,
+      },
       ...effectNoOp('safe_entity_rename', 'invalid-params'),
     };
   }
@@ -223,66 +198,75 @@ export const safeEntityRenameHandler: ToolHandler = async (ctx): Promise<ToolExe
       const service = await getKernelService();
 
       if (input.action === 'preview') {
-        const preview = await service.previewEntityRename(
-          {
-            projectPath: ctx.projectDir,
-            entityId: input.entityId ?? '',
-            kind: input.kind,
-            requestedName: input.newName ?? '',
-            actor: 'agent_tool',
-          },
-          scope,
-        );
         const allowAdult = doesEffectiveRatingTrackAllowAdult(scope.ratingTrack.track);
-        const safePreview = summarizeEntityRenamePreviewForAgent(preview, allowAdult);
-        return {
-          title: `safe_entity_rename: preview (${preview.entity.oldName} -> ${preview.newName})`,
-          output: JSON.stringify(safePreview, null, 2),
-          metadata: { ok: true, action: 'preview', preview: safePreview },
-        };
+        return executeEntityRenamePreviewWithReceipt({
+          projectDir: ctx.projectDir,
+          run: () =>
+            service.previewEntityRename(
+              {
+                projectPath: ctx.projectDir,
+                entityId: input.entityId ?? '',
+                kind: input.kind,
+                requestedName: input.newName ?? '',
+                actor: 'agent_tool',
+              },
+              scope,
+            ),
+          formatPreview: (p) => summarizeEntityRenamePreviewForAgent(p, allowAdult),
+        });
       }
 
       if (input.action === 'undo') {
-        if (!input.patchId?.trim()) {
+        const patchId = input.patchId?.trim();
+        if (!patchId) {
           return {
             title: 'safe_entity_rename',
             output: 'safe_entity_rename undo requires a main-process issued patchId.',
-            metadata: { ok: false, isError: true, reason: 'missing-patch-id' },
+            metadata: {
+              ok: false,
+              isError: true,
+              reason: 'missing-patch-id',
+              ...FAILED_NO_EFFECT_DISPOSITION,
+            },
             ...effectNoOp('safe_entity_rename:undo', 'missing-patch-id'),
           };
         }
-        const undone = await service.undoEntityRename(
-          { projectPath: ctx.projectDir, patchId: input.patchId.trim() },
-          scope,
-        );
-        return {
-          title: `safe_entity_rename: undo (${input.patchId})`,
-          output: JSON.stringify(undone, null, 2),
-          metadata: { ok: undone.ok, action: 'undo', undone },
-          ...(undone.ok
-            ? effectApplied('safe_entity_rename:undo')
-            : effectNoOp('safe_entity_rename:undo', 'undo-not-applied')),
-        };
+        return executeEntityRenameWriteWithReceipt({
+          projectDir: ctx.projectDir,
+          action: 'undo',
+          payloadKey: 'undone',
+          run: () => service.undoEntityRename({ projectPath: ctx.projectDir, patchId }, scope),
+          formatTitle: () => `safe_entity_rename: undo (${patchId})`,
+          formatPayload: (u) => u,
+          isOk: (u) => u.ok,
+          formatEffectEvidence: (u) =>
+            u.ok
+              ? effectApplied('safe_entity_rename:undo')
+              : effectNoOp('safe_entity_rename:undo', 'undo-not-applied'),
+        });
       }
 
-      const executed = await service.executeEntityRename(
-        {
-          projectPath: ctx.projectDir,
-          entityId: input.entityId ?? '',
-          kind: input.kind,
-          newName: input.newName ?? '',
-          expectedBaselineHash: input.expectedBaselineHash ?? '',
-          actor: 'agent_tool',
-        },
-        scope,
-      );
-      const safeExecuted = summarizeEntityRenameExecuteForAgent(executed);
-      return {
-        title: `safe_entity_rename: execute (${executed.changedFiles} files)`,
-        output: JSON.stringify(safeExecuted, null, 2),
-        metadata: { ok: true, action: 'execute', executed: safeExecuted },
-        ...effectApplied('safe_entity_rename:execute'),
-      };
+      return executeEntityRenameWriteWithReceipt({
+        projectDir: ctx.projectDir,
+        action: 'execute',
+        payloadKey: 'executed',
+        run: () =>
+          service.executeEntityRename(
+            {
+              projectPath: ctx.projectDir,
+              entityId: input.entityId ?? '',
+              kind: input.kind,
+              newName: input.newName ?? '',
+              expectedBaselineHash: input.expectedBaselineHash ?? '',
+              actor: 'agent_tool',
+            },
+            scope,
+          ),
+        formatTitle: (e) => `safe_entity_rename: execute (${e.changedFiles} files)`,
+        formatPayload: summarizeEntityRenameExecuteForAgent,
+        isOk: () => true,
+        formatEffectEvidence: () => effectApplied('safe_entity_rename:execute'),
+      });
     },
   );
 };

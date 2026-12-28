@@ -12,6 +12,7 @@ import { parseChildTag, type ChildGroupModel, type TurnStep } from './messageGro
 import { ManuscriptOriginContext, ReasoningFold } from './AgentMessageItem';
 import { AgentToolCardBody, hasAgentToolCardDetail } from './AgentToolCard';
 import { ChildExecutionGroup } from './ChildExecutionGroup';
+import { isCouncilMemberRole, mergeCouncilChildGroups } from './councilGroupMerge';
 import { BatchGroup } from './BatchGroup';
 import { BatchReportCard } from './BatchReportCard';
 import { DispatchDraftCard, dispatchDraftBadgeKey } from './DispatchDraftCard';
@@ -35,14 +36,7 @@ import {
   ToolResultStatusBadges,
 } from './toolNarrativePresentation';
 
-/**
- * 工作台 v2（01 卷轴）：一轮对话的过程调用行。
- *
- * 一步一行、按发生顺序纵向排列的浅色行（三级灰、12.5px）：状态点 + 动词 + 对象 + 行尾
- * 时长/状态。默认全部收起，点行原地展开该步的详情（详情渲染既有组件）。最多显示 5 行：
- * 超出时显示前 4 行 + 第 5 行「展开其余 N 项」；本轮仍在运行且最后一步在跑时，保留
- * 最后一行（运行中的圆点）——即前 3 行 + 展开行 + 运行中的最后一步。
- */
+/** 工作台 v2 过程调用行：状态点 + 动词 + 对象 + 行尾时长/状态，默认收起，最多显示 5 行。 */
 export type TraceStatus = 'done' | 'running' | 'warning' | 'error';
 
 export type TraceStep = {
@@ -634,15 +628,18 @@ export function AssistantTurnTrace({
         continue;
       }
       if (step.type === 'children') {
-        for (let gi = 0; gi < step.groups.length; gi++) {
-          const g = step.groups[gi]!;
+        const merged = mergeCouncilChildGroups(step.groups);
+        for (let gi = 0; gi < merged.length; gi++) {
+          const g = merged[gi]!;
+          const isCouncil = isCouncilMemberRole(g.role);
           const isLive = isInFlightStepActive && g.messages.some((m) => m.streaming === true);
-          const isCouncilMember =
-            g.role === 'council-member-agent' || g.role.startsWith('council-member-agent·');
+          const stableKey = isCouncil
+            ? (g.messages[0]?.childSource?.childSessionId ?? `${gi}-${g.role}`)
+            : `${gi}-${g.role}`;
           out.push({
-            key: `${step.key}-${gi}-${g.source}-${g.role}`,
+            key: `${step.key}-${g.source}-${stableKey}`,
             status: isLive ? 'running' : 'done',
-            standalone: isCouncilMember,
+            standalone: isCouncil,
             custom: () => (
               <ChildExecutionGroup
                 source={g.source}

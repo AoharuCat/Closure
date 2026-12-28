@@ -915,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "Créer la branche IF « {to} » depuis {oid} et y basculer ? Les modifications en cours sur « {from} » seront mises en sûreté."
   branchSwitched: "Basculé sur « {branch} »"
   branchSwitchedAutoSaved: "Branche précédente sauvegardée ; basculé sur « {branch} »"
+  commitStatus:
+    aiTaskEnded: "Tâche IA terminée"
+    completed: "Terminé"
+    error: "Erreur"
+    aborted: "Interrompu"
+    interrupted: "Coupé"
+    paused: "En pause"
   milestoneCategories:
     chapter-settle: "Validation chapitre"
     safety-anchor: "Ancre de sûreté"

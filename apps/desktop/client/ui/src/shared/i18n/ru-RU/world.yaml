@@ -915,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "Создать ветку IF «{to}» от {oid} и перейти в неё? Несохранённые правки в «{from}» будут сохранены первыми."
   branchSwitched: "Переключено на ветку «{branch}»"
   branchSwitchedAutoSaved: "Прежняя ветка автосохранена; переключено на «{branch}»"
+  commitStatus:
+    aiTaskEnded: "Задача ИИ завершена"
+    completed: "Завершено"
+    error: "Ошибка"
+    aborted: "Отменено"
+    interrupted: "Прервано"
+    paused: "Пауза"
   milestoneCategories:
     chapter-settle: "Финализация главы"
     safety-anchor: "Страховочная точка"

@@ -465,6 +465,8 @@ cocreation:
       runMilestone: Milestone Check
       cancelKeepChunks: Stop (keep finished chunks)
       historyLabel: Saved check reports
+      chapterRange: "Ch. {start}–{end}"
+      volumeNumber: "Volume {index}"
     status:
       backfillProgress: Backfilling history {done}/{total}
       runningPulse: Running free local quick check...
@@ -523,6 +525,7 @@ cocreation:
       autoFactsEmpty: No automatic fact reminders yet.
       handoffHeader: Volume {index} "{volume}" (Ch. {chapters}) handoff summary
       handoffHeaderNoTitle: "Volume {index} (Ch. {chapters}) handoff summary"
+      handoffHeaderWithPrefixedTitle: "{volume} (Ch. {chapters}) handoff summary"
       handoffMetrics: Fulfillment {fulfillment}, {overdue} overdue, ~{avgWords} words/ch, {unresolvedThreads} open threads
       handoffForeshadows: Carry-over foreshadowing
       handoffInfoGaps: Open information gaps

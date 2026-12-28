@@ -25,6 +25,7 @@ import {
   buildEffectiveFacadeContext,
 } from '../gateway/liveFacadeBrand';
 import { buildPlotSceneGraphReadParams } from './plotSceneGraphReadParams';
+import { applyPlotWindowToOutcome } from './plotWindowFormatter';
 import { currentNativeChapterOperation } from '../nodes/native-chapter-operation';
 import type { ToolContext, ToolDefinition, ToolResult } from '../types';
 import { stripStructuredRestrictedBlocks } from '../writing-rules/dualTrackCanonIsolation';
@@ -1890,12 +1891,9 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
   id: 'inspect_plot',
   description:
     'Unified read-only inspection of plot structure, outlines, and narrative ledgers. ' +
-    'Modes: overview (project overview, creative brief, genre tags, and world laws), outline (master outline and volume phases), ' +
-    'episodes (episode outline plan), decisions (recorded story decisions), ' +
-    'scene_graph (multi-line scene structure; reads the full graph in whole-book author mode and applies chapterTimeHorizon protection when chapter-bounded), ' +
-    'promise (foreshadowing and promise ledger), arc (arc beat ledger), ' +
-    'emotion_curve / growth_curve / pacing_curve (narrative curves), feedback_ledger (cross-chapter review feedback), and ' +
-    'bundle (combined read of outline, scene graph, promises, and all three curves).',
+    'Modes: overview, outline (supports params: volumeIndex/phaseId/compact), ' +
+    'episodes (auto-windows >10 episodes or >40KB into volume summary + [target-2..target+2] detail + 1-line index; supports params: volumeIndex/phaseId/fromEpisodeIndex/toEpisodeIndex/compact), ' +
+    'decisions, scene_graph, promise, arc, emotion_curve, growth_curve, pacing_curve, feedback_ledger, bundle.',
   parameters: inspectPlotInputSchema,
   async execute(params, ctx) {
     const extra = params?.params ?? {};
@@ -1907,9 +1905,7 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           'inspect_plot',
           'overview',
           effectiveCtx,
-          {
-            allowColdStartStatic: true,
-          },
+          { allowColdStartStatic: true },
         );
         if (gateRefusal) return gateRefusal;
         const out = await delegateInternalShellRead(
@@ -1925,9 +1921,7 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           'inspect_plot',
           'episodes',
           effectiveCtx,
-          {
-            allowColdStartStatic: true,
-          },
+          { allowColdStartStatic: true },
         );
         if (gateRefusal) return gateRefusal;
         const mapped: Record<string, unknown> = {
@@ -1940,9 +1934,12 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           mapped,
           stripNonDriftUnavailableReadContext(ctx),
         );
-        return forwardSingleDelegatedResult('inspect_plot', 'episodes', out, {
-          ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-        });
+        return forwardSingleDelegatedResult(
+          'inspect_plot',
+          'episodes',
+          applyPlotWindowToOutcome('episodes', out, params as Record<string, unknown>, extra),
+          { ...(params.episodeId ? { episodeId: params.episodeId } : {}) },
+        );
       }
       case 'decisions': {
         const effectiveCtx = resolveEffectiveContext(ctx);
@@ -1950,9 +1947,7 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           'inspect_plot',
           'decisions',
           effectiveCtx,
-          {
-            allowColdStartStatic: true,
-          },
+          { allowColdStartStatic: true },
         );
         if (gateRefusal) return gateRefusal;
         const out = await delegateInternalShellRead(
@@ -1962,12 +1957,14 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
         );
         return forwardSingleDelegatedResult('inspect_plot', 'decisions', out);
       }
-      case 'outline':
+      case 'outline': {
+        const out = await delegateUnderlyingTool('outline_read', { ...extra }, ctx);
         return forwardSingleDelegatedResult(
           'inspect_plot',
           'outline',
-          await delegateUnderlyingTool('outline_read', { ...extra }, ctx),
+          applyPlotWindowToOutcome('outline', out, params as Record<string, unknown>, extra),
         );
+      }
       case 'scene_graph': {
         const effectiveCtx = resolveEffectiveContext(ctx);
         const { mapped, meta } = buildPlotSceneGraphReadParams({

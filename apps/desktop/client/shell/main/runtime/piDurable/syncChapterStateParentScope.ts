@@ -51,6 +51,26 @@ export function currentActiveSourceUpdateExtendedScope():
   return activeSourceUpdateExtendedScope.getStore();
 }
 
+export interface ActiveReExtractChapterScope {
+  readonly projectPath: string;
+  readonly sessionId: string;
+  readonly source: 're-extract-chapter';
+}
+
+const activeReExtractChapterScope = new AsyncLocalStorage<ActiveReExtractChapterScope>();
+
+/**
+ * Scope an authorized `reExtractChapter` execution (IPC or standalone sync_chapter_state)
+ * to its canonical project path so internal derived-write tools (including
+ * `materialize_chapter_summary`) succeed while outside callers stay fail-closed.
+ */
+export function runWithActiveReExtractChapterScope<T>(
+  scope: ActiveReExtractChapterScope,
+  fn: () => T,
+): T {
+  return activeReExtractChapterScope.run(scope, fn);
+}
+
 const REEXTRACT_INTERNAL_WRITE_TOOLS = new Set([
   'relationship_graph_apply',
   'promise_ledger_update',
@@ -60,8 +80,8 @@ const REEXTRACT_INTERNAL_WRITE_TOOLS = new Set([
 
 /**
  * Allow ONLY the 4 internal `reExtractChapter` derived-write tools when invoked
- * inside an active verified `sync_chapter_state` parent scope or `source-update`
- * extended scope whose canonical project path matches the tool target.
+ * inside an active verified `sync_chapter_state` parent scope, `source-update`
+ * extended scope, or `reExtractChapter` scope whose canonical project path matches.
  */
 export function isAuthorizedInternalReExtractWrite(toolId: string, projectPath: string): boolean {
   if (!REEXTRACT_INTERNAL_WRITE_TOOLS.has(toolId)) return false;
@@ -76,6 +96,15 @@ export function isAuthorizedInternalReExtractWrite(toolId: string, projectPath: 
     sourceUpdate.source === 'source-update-extended' &&
     sourceUpdate.operationId.length > 0 &&
     projectWriteKey(sourceUpdate.projectPath) === targetKey
+  ) {
+    return true;
+  }
+  const reExtract = activeReExtractChapterScope.getStore();
+  if (
+    reExtract &&
+    reExtract.source === 're-extract-chapter' &&
+    reExtract.sessionId.length > 0 &&
+    projectWriteKey(reExtract.projectPath) === targetKey
   ) {
     return true;
   }

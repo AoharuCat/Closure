@@ -121,8 +121,8 @@ import {
 import { installTemporalFactsChainArtifactInjector } from './toolHandlers/storySyncSurgicalBridge';
 import { settleStorySyncSettingMdPatches } from './toolHandlers/settingMdSurgicalGuardBridge';
 import {
-  ensureReExtractChapterHostBridgeRegistered,
   finalizeReExtractedChapterPostWriteHelper,
+  runScopedReExtractChapter,
 } from './reExtractHostBridge';
 import {
   emitTerminalChainSentinel,
@@ -2827,12 +2827,9 @@ export function registerClosureChainIpc(
             registerStreamAbortController(parent.id, abortController);
             let archivePending = false;
             try {
-              ensureReExtractChapterHostBridgeRegistered();
-              captureStorySyncBaselinesFromDisk(projectPath);
-              const result = await runtime.reExtractChapter(parent.id, {
-                chapterId,
-                abort: abortController.signal,
-              });
+              const result = await runScopedReExtractChapter(projectPath, parent.id, () =>
+                runtime.reExtractChapter(parent.id, { chapterId, abort: abortController.signal }),
+              );
 
               // Retain the actual legacy producer output before deleting its transient runtime stub.
               if (result.ok && result.storySync && result.storySync.patches.length > 0) {
@@ -3442,8 +3439,6 @@ export async function executeSyncChapterStateForTool(input: {
     registerStreamAbortController(parent.id, abortController);
     let archivePending = false;
     try {
-      ensureReExtractChapterHostBridgeRegistered();
-      captureStorySyncBaselinesFromDisk(projectPath);
       const skipWorldExtraction =
         input.forceWorldExtraction !== true &&
         (await isEpisodeWorldExtractionFresh({
@@ -3452,11 +3447,13 @@ export async function executeSyncChapterStateForTool(input: {
           episodeId: resolvedEpId,
           sectionContentFiles: sectionFiles.length > 0 ? sectionFiles : [relFile],
         }));
-      const result = await runtime.reExtractChapter(parent.id, {
-        chapterId,
-        abort: abortController.signal,
-        ...(skipWorldExtraction ? { skipWorldExtraction: true } : {}),
-      });
+      const result = await runScopedReExtractChapter(projectPath, parent.id, () =>
+        runtime.reExtractChapter(parent.id, {
+          chapterId,
+          abort: abortController.signal,
+          ...(skipWorldExtraction ? { skipWorldExtraction: true } : {}),
+        }),
+      );
       if (result.ok && result.storySync && result.storySync.patches.length > 0) {
         archivePending = true;
         try {

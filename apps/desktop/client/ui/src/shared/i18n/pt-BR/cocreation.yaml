@@ -465,6 +465,8 @@ cocreation:
       runMilestone: Revisar marco geral
       cancelKeepChunks: Parar (manter blocos)
       historyLabel: Relatórios salvos
+      chapterRange: "Cap. {start}–{end}"
+      volumeNumber: "Volume {index}"
     status:
       backfillProgress: Atualizando histórico {done}/{total}
       runningPulse: Executando checagem local gratuita…
@@ -523,6 +525,7 @@ cocreation:
       autoFactsEmpty: Nenhum lembrete automático.
       handoffHeader: Passagem do vol. {index} “{volume}” (cap. {chapters})
       handoffHeaderNoTitle: "Passagem do vol. {index} (cap. {chapters})"
+      handoffHeaderWithPrefixedTitle: "{volume} (cap. {chapters}) resumo de transição"
       handoffMetrics: Cumprimento {fulfillment}, {overdue} atrasados, ~{avgWords} palavras/cap., {unresolvedThreads} fios abertos
       handoffForeshadows: Pistas em aberto
       handoffInfoGaps: Lacunas de informação abertas

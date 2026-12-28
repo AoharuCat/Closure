@@ -98,6 +98,14 @@ export async function finishWorkbenchCheckpointSafely(
     throw err;
   }
 }
+const WORKBENCH_CHECKPOINT_STATUS_LABELS: Readonly<
+  Record<'completed' | 'aborted' | 'error', string>
+> = {
+  completed: '已完成',
+  aborted: '已中止',
+  error: '未完成',
+};
+
 /** Task versions use existing Git plus metadata keyed to its original native binding, without mutating its frozen input hash. */
 export class WorkbenchCheckpoints {
   private readonly pending = new Map<string, Promise<WorkbenchCheckpoint>>();
@@ -203,7 +211,12 @@ export class WorkbenchCheckpoints {
       const postOid = await withProjectLock(this.projectPath, async () =>
         (await statusCount(this.projectPath)) === 0
           ? checkpoint.preOid
-          : (await createNode(this.projectPath, `AI任务结束 · ${status}`)).oid,
+          : (
+              await createNode(
+                this.projectPath,
+                `AI任务结束 · ${WORKBENCH_CHECKPOINT_STATUS_LABELS[status]}`,
+              )
+            ).oid,
       );
       await this.record(conversationId, requestId, { ...checkpoint, postOid, status });
     } catch (cause) {

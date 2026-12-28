@@ -915,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "¿Crear la rama IF «{to}» desde {oid} y cambiar a ella? Se guardarán antes los cambios pendientes en «{from}»."
   branchSwitched: "Cambiado a la rama «{branch}»"
   branchSwitchedAutoSaved: "Rama anterior auto-guardada; cambiado a «{branch}»"
+  commitStatus:
+    aiTaskEnded: "Tarea de IA finalizada"
+    completed: "Completado"
+    error: "Error"
+    aborted: "Abortado"
+    interrupted: "Interrumpido"
+    paused: "En pausa"
   milestoneCategories:
     chapter-settle: "Cierre de capítulo"
     safety-anchor: "Ancla segura"

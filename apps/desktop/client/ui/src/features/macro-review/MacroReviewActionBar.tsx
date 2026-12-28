@@ -8,6 +8,7 @@ export type MacroReviewTranslate = (key: string, vars?: TranslateVars) => string
 export interface MacroReviewActionBarProps {
   items: readonly MacroReviewListItemDto[];
   selectedReviewId: string | null;
+  phaseTitlesById?: Readonly<Record<string, string>>;
   activeStale: boolean;
   runningPulse: boolean;
   runningLayer2: boolean;
@@ -21,18 +22,42 @@ export interface MacroReviewActionBarProps {
   t: MacroReviewTranslate;
 }
 
-function formatRecordOption(item: MacroReviewListItemDto, t: MacroReviewTranslate): string {
+const BARE_VOL_ID_RE = /^vol(?:ume)?[-_](\d+)$/i;
+const BARE_UNIT_ID_RE = /^unit-\d+-\d+$/i;
+
+function formatRecordOption(
+  item: MacroReviewListItemDto,
+  t: MacroReviewTranslate,
+  phaseTitlesById?: Readonly<Record<string, string>>,
+): string {
   const scopeLabel = item.milestoneIncluded
     ? t('cocreation.macroReview.scope.milestone')
     : item.scopeLevel === 'volume'
       ? t('cocreation.macroReview.scope.volume')
       : t('cocreation.macroReview.scope.unit');
-  return `${scopeLabel} · Ch.${item.startChapterOrder}–${item.endChapterOrder} · ${item.targetId}`;
+  const chapterRange = t('cocreation.macroReview.action.chapterRange', {
+    start: item.startChapterOrder,
+    end: item.endChapterOrder,
+  });
+  const mappedTitle = phaseTitlesById?.[item.targetId]?.trim();
+  const volMatch = BARE_VOL_ID_RE.exec(item.targetId.trim());
+  const targetLabel =
+    mappedTitle && !BARE_VOL_ID_RE.test(mappedTitle)
+      ? mappedTitle
+      : volMatch?.[1]
+        ? t('cocreation.macroReview.action.volumeNumber', { index: volMatch[1] })
+        : item.milestoneIncluded ||
+            item.targetId === 'milestone-full-book' ||
+            BARE_UNIT_ID_RE.test(item.targetId.trim())
+          ? ''
+          : item.targetId;
+  return [scopeLabel, targetLabel, chapterRange].filter(Boolean).join(' · ');
 }
 
 export function MacroReviewActionBar({
   items,
   selectedReviewId,
+  phaseTitlesById,
   activeStale,
   runningPulse,
   runningLayer2,
@@ -125,7 +150,7 @@ export function MacroReviewActionBar({
               >
                 {items.map((item) => (
                   <option key={item.reviewId} value={item.reviewId}>
-                    {formatRecordOption(item, t)}
+                    {formatRecordOption(item, t, phaseTitlesById)}
                   </option>
                 ))}
               </Select>

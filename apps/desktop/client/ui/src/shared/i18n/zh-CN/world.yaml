@@ -930,6 +930,13 @@ timeline:
   createAndSwitchConfirmMsg: "将基于节点 {oid} 创建平行支线「{to}」并立即切换过去。当前分支「{from}」的未存改动将自动安全暂存。"
   branchSwitched: "已切换到分支「{branch}」"
   branchSwitchedAutoSaved: "已自动暂存原分支并切换到「{branch}」"
+  commitStatus:
+    aiTaskEnded: "AI 任务结束"
+    completed: "已完成"
+    error: "出错"
+    aborted: "已中止"
+    interrupted: "已中断"
+    paused: "已暂停"
   milestoneCategories:
     chapter-settle: "章节定稿"
     safety-anchor: "安全锚点"

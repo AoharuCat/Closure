@@ -915,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "ノード {oid} を基点に IF ブランチ「{to}」を作成して即座に切り替えます。「{from}」上の未保存変更は自動で安全に退避されます。"
   branchSwitched: "ブランチ「{branch}」へ切り替えました"
   branchSwitchedAutoSaved: "元のブランチを自動保存して「{branch}」へ切り替えました"
+  commitStatus:
+    aiTaskEnded: "AI タスク終了"
+    completed: "完了"
+    error: "エラー"
+    aborted: "中止"
+    interrupted: "中断"
+    paused: "一時停止"
   milestoneCategories:
     chapter-settle: "章の確定"
     safety-anchor: "安全アンカー"

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { qualifyWriterEntries, type VectorSource } from './vectorIntegration';
-import { searchCraftDenseWithColdStartBudget } from './craftDenseBudget';
+import { runCraftRerankWithTimeout, searchCraftDenseWithColdStartBudget } from './craftDenseBudget';
 import type {
   RerankEvidence,
   RerankRequestIdentity,
@@ -337,6 +337,8 @@ export async function searchCraft(
     localOnly?: boolean;
     includeMaterialChunks?: boolean;
     coldStartDenseBudgetMs?: number;
+    warmDenseBudgetMs?: number;
+    rerankTimeoutMs?: number;
   },
   deps?: RetrievalDeps,
 ): Promise<CraftHit[]> {
@@ -507,6 +509,7 @@ export async function searchCraft(
     signal: opts?.signal,
     captureArchiveSelection: Boolean(opts?.onArchiveSelection),
     coldStartBudgetMs: opts?.coldStartDenseBudgetMs,
+    warmBudgetMs: opts?.warmDenseBudgetMs,
   });
   let rerankStage: { basis: unknown; assertCurrent: () => void } | undefined;
   const currentIds = new Set(await qualifyWriterEntries('craft', ids, opts?.signal));
@@ -630,86 +633,79 @@ export async function searchCraft(
       assertCurrent: () => opts?.signal?.throwIfAborted(),
     };
     selected = candidates.slice(0, k);
-  } else if (!identity || allQualified) {
-    const qualifiedEvidence = allQualified ? (evidence as RerankEvidence[]) : undefined;
-    selected = await rerankCandidates(query, candidates, k, {
-      resolveModel: deps?.resolveRerankModel,
-      rerank: deps?.rerank,
-      projectPath: rerankProjectPath,
-      localOnly: rerankLocalOnly,
-      taskType: 'craft-rerank',
-      signal: opts?.signal,
-      identity,
-      evidence: qualifiedEvidence,
-      onArchiveStage: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => {
-            rerankStage = { basis, assertCurrent };
-          }
-        : undefined,
-      onTrace: (trace) => {
-        session.recordRerankTrace(trace);
-        opts?.onRerankTrace?.(trace);
-      },
-      revalidate: async (signal = opts?.signal) => {
-        signal?.throwIfAborted();
-        await opts?.revalidate?.();
-        signal?.throwIfAborted();
-        const qualified = new Set(
-          await qualifyWriterEntries(
-            'craft',
-            candidates.map((hit) => hit.craftId),
-            signal,
-          ),
-        );
-        signal?.throwIfAborted();
-        const current = new Map(readRows().map((row) => [row.craft_id, JSON.stringify(row)]));
-        return candidates.every(
-          (hit) =>
-            qualified.has(hit.craftId) && current.get(hit.craftId) === snapshots.get(hit.craftId),
-        );
-      },
-    });
   } else {
-    const validCandidates = validIndices.map((idx) => candidates[idx]);
-    const validEvidence = validIndices.map((idx) => evidence[idx]!);
-    const rerankedSubset = await rerankCandidates(query, validCandidates, validCandidates.length, {
-      resolveModel: deps?.resolveRerankModel,
-      rerank: deps?.rerank,
-      projectPath: rerankProjectPath,
-      localOnly: rerankLocalOnly,
-      taskType: 'craft-rerank',
-      signal: opts?.signal,
-      identity,
-      evidence: validEvidence,
-      onArchiveStage: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => {
-            rerankStage = { basis, assertCurrent };
-          }
-        : undefined,
-      onTrace: (trace) => {
-        session.recordRerankTrace(trace);
-        opts?.onRerankTrace?.(trace);
-      },
-      revalidate: async (signal = opts?.signal) => {
-        signal?.throwIfAborted();
-        await opts?.revalidate?.();
-        signal?.throwIfAborted();
-        const qualified = new Set(
-          await qualifyWriterEntries(
-            'craft',
-            validCandidates.map((hit) => hit.craftId),
-            signal,
-          ),
-        );
-        signal?.throwIfAborted();
-        const current = new Map(readRows().map((row) => [row.craft_id, JSON.stringify(row)]));
-        return validCandidates.every(
-          (hit) =>
-            qualified.has(hit.craftId) && current.get(hit.craftId) === snapshots.get(hit.craftId),
-        );
-      },
-    });
-    selected = mergePartialRerankedHits(candidates, rerankedSubset, (hit) => hit.craftId, k);
+    const runBoundedRerank = (
+      targetCandidates: CraftHit[],
+      targetLimit: number,
+      targetEvidence: RerankEvidence[] | undefined,
+      fallback: () => CraftHit[],
+    ) =>
+      runCraftRerankWithTimeout({
+        timeoutMs: opts?.rerankTimeoutMs,
+        signal: opts?.signal,
+        fallback,
+        onTimeout: () => {
+          rerankStage = {
+            basis: { recipe: 'rrf-rerank-timeout-fallback:v1' },
+            assertCurrent: () => opts?.signal?.throwIfAborted(),
+          };
+        },
+        run: (rerankSignal) =>
+          rerankCandidates(query, targetCandidates, targetLimit, {
+            resolveModel: deps?.resolveRerankModel,
+            rerank: deps?.rerank,
+            projectPath: rerankProjectPath,
+            localOnly: rerankLocalOnly,
+            taskType: 'craft-rerank',
+            signal: rerankSignal,
+            identity,
+            evidence: targetEvidence,
+            onArchiveStage: opts?.onArchiveSelection
+              ? (basis, assertCurrent) => {
+                  rerankStage = { basis, assertCurrent };
+                }
+              : undefined,
+            onTrace: (trace) => {
+              session.recordRerankTrace(trace);
+              opts?.onRerankTrace?.(trace);
+            },
+            revalidate: async (signal = rerankSignal) => {
+              signal?.throwIfAborted();
+              await opts?.revalidate?.();
+              signal?.throwIfAborted();
+              const qualified = new Set(
+                await qualifyWriterEntries(
+                  'craft',
+                  targetCandidates.map((hit) => hit.craftId),
+                  signal,
+                ),
+              );
+              signal?.throwIfAborted();
+              const current = new Map(readRows().map((row) => [row.craft_id, JSON.stringify(row)]));
+              return targetCandidates.every(
+                (hit) =>
+                  qualified.has(hit.craftId) &&
+                  current.get(hit.craftId) === snapshots.get(hit.craftId),
+              );
+            },
+          }),
+      });
+    if (!identity || allQualified) {
+      const qualifiedEvidence = allQualified ? (evidence as RerankEvidence[]) : undefined;
+      selected = await runBoundedRerank(candidates, k, qualifiedEvidence, () =>
+        candidates.slice(0, k),
+      );
+    } else {
+      const validCandidates = validIndices.map((idx) => candidates[idx]);
+      const validEvidence = validIndices.map((idx) => evidence[idx]!);
+      const rerankedSubset = await runBoundedRerank(
+        validCandidates,
+        validCandidates.length,
+        validEvidence,
+        () => validCandidates,
+      );
+      selected = mergePartialRerankedHits(candidates, rerankedSubset, (hit) => hit.craftId, k);
+    }
   }
   await opts?.revalidate?.();
   opts?.signal?.throwIfAborted();

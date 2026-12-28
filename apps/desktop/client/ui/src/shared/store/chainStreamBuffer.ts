@@ -1,5 +1,3 @@
-// ─────────────────────────────────────────────────────────────────────────────
-
 import {
   chainModelFallbackSchema,
   chainModelHistorySchema,
@@ -14,7 +12,10 @@ import type {
 import type { AgentMessage } from '../api/agent';
 import type { AgentRunStatePatch } from './types';
 import { modelDisplayName } from '../model/modelDisplay';
-import { clearChapterReviewResumeError } from './domainActiveRunRegistry';
+import {
+  clearChapterReviewResumeError,
+  clearEscalateFindingsForSession,
+} from './domainActiveRunRegistry';
 import { sameProjectPath } from './projectRunBusy';
 
 /** Mirror of the chain producer's requested route fact; it grants no execution authority. */
@@ -221,22 +222,11 @@ type ChainBufferEntry = {
 const chainBuffers = new Map<string, ChainBufferEntry>();
 
 /** Separate reasoning tail buffer (does not affect text streaming or card creation). */
-type ChainReasoningEntry = {
-  /** 流标识 `${nodeId}#${seq}`——新流（新节点 / redo 新 seq）重开段，mirror 正文 entry。 */
-  key: string;
-  nodeId: string;
-  /** 当前轮 messageId——同流内换 generate 轮即重置文本。 */
-  messageId: string;
-  text: string;
-};
-
-/** sessionId → 当前 reasoning 尾窗（不进 store 正文车道；flush 写 reasoningPreview）。 */
+type ChainReasoningEntry = { key: string; nodeId: string; messageId: string; text: string };
+/** sessionId → 当前 reasoning 尾窗（flush 写 reasoningPreview）。 */
 const chainReasoningBuffers = new Map<string, ChainReasoningEntry>();
-
 /** Reasoning tail buffer cap in UTF-16 code units (also imported by `chainTimeline`). */
 export const REASONING_TAIL_CAP = 20000;
-
-/** 计时器停摆判据：正文与 reasoning 缓冲两 Map 均空（09-13 子2 W1 起双 Map）。 */
 function noChainBuffersLeft(): boolean {
   return chainBuffers.size === 0 && chainReasoningBuffers.size === 0;
 }
@@ -326,6 +316,7 @@ export function applyChainRunBoundary<S extends ChainBufferState>(
   if (prev.runId !== undefined || TERMINAL_STATUSES.has(prev.status)) {
     forgetChainRunBuffer(sessionId);
     clearChapterReviewResumeError(sessionId);
+    clearEscalateFindingsForSession(sessionId);
     writeForSession(base, sessionId, () => freshRun(sessionId, runId));
   } else {
     writeForSession(base, sessionId, () => ({ ...prev, runId }));
@@ -863,6 +854,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
       const prevRun = base.getState().chainRunBySession[sessionId];
       if (prevRun === undefined || TERMINAL_STATUSES.has(prevRun.status)) {
         clearChapterReviewResumeError(sessionId);
+        clearEscalateFindingsForSession(sessionId);
       }
       const phaseLabel =
         typeof data.phaseLabel === 'string' && data.phaseLabel.trim()
@@ -897,6 +889,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
     else if (data.status === 'aborted') status = 'aborted';
     else if (data.status === 'interrupted') status = 'interrupted';
     else status = 'error';
+    if (status === 'completed' || status === 'aborted') clearEscalateFindingsForSession(sessionId);
     const errorMessage =
       typeof data.error === 'string' && data.error.trim() ? data.error.trim() : undefined;
     writeForSession(base, sessionId, (p) => ({

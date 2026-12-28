@@ -25,9 +25,15 @@ import {
   type PostWriteSelfEvolutionRecordInput,
 } from '@closure/desktop-agent';
 import { recordEpisodeMentionsCore } from '../db/mentionLedgerMaterialize';
-import { worldSliceEpisodeId } from '../db/worldStateMaterialize';
-import { collectAdultProjectEpisodeIds, listWorldSlices } from '../db/worldStateRepository';
+import { materializeChapterSummaryCore, worldSliceEpisodeId } from '../db/worldStateMaterialize';
+import {
+  collectAdultProjectEpisodeIds,
+  listChapterSummaries,
+  listWorldSlices,
+} from '../db/worldStateRepository';
+import { runWithActiveReExtractChapterScope } from '../runtime/piDurable/syncChapterStateParentScope';
 import { settleStorySyncSettingMdPatches } from './toolHandlers/settingMdSurgicalGuardBridge';
+import { captureStorySyncBaselinesFromDisk } from './toolHandlers/storySyncAuthorPreserve';
 
 const RE_EXTRACT_HOST_BRIDGE_SYMBOL = Symbol.for('closure.reExtractChapterHostBridge');
 
@@ -190,6 +196,24 @@ export function ensureReExtractChapterHostBridgeRegistered(): void {
   registered = true;
 }
 
+/**
+ * Runs `runtime.reExtractChapter` under an authorized per-project re-extract scope
+ * so internal derived-write tools (including `materialize_chapter_summary`) are
+ * admitted for this exact project while external callers stay fail-closed.
+ */
+export function runScopedReExtractChapter(
+  projectPath: string,
+  sessionId: string,
+  run: () => Promise<ReExtractChapterResult>,
+): Promise<ReExtractChapterResult> {
+  ensureReExtractChapterHostBridgeRegistered();
+  captureStorySyncBaselinesFromDisk(projectPath);
+  return runWithActiveReExtractChapterScope(
+    { projectPath, sessionId, source: 're-extract-chapter' },
+    run,
+  );
+}
+
 export async function finalizeReExtractedChapterPostWriteHelper(input: {
   projectPath: string;
   chapterId: string;
@@ -250,6 +274,33 @@ export async function finalizeReExtractedChapterPostWriteHelper(input: {
     }
   }
   const settled = await settleStorySyncSettingMdPatches(projectPath, resolvedChapterId, result);
+  if (resolvedEpisodeId && !isShowcaseSandboxTarget(path.resolve(projectPath))) {
+    try {
+      const resolvedProject = path.resolve(projectPath);
+      const projectId = getProject(resolvedProject)?.projectId;
+      if (
+        projectId &&
+        !isEpisodeBlockedByTrack(resolvedProject, resolvedChapterId, resolvedEpisodeId)
+      ) {
+        const hasSummaryRow = listChapterSummaries(projectId).some(
+          (row) => row.episodeId === resolvedEpisodeId,
+        );
+        if (!hasSummaryRow) {
+          await materializeChapterSummaryCore(projectId, resolvedProject, resolvedEpisodeId);
+        }
+      }
+    } catch (summaryErr) {
+      getLogger().warn(
+        {
+          err: summaryErr instanceof Error ? summaryErr.message : String(summaryErr),
+          projectPath,
+          chapterId: resolvedChapterId,
+          episodeId: resolvedEpisodeId,
+        },
+        `${logLabel ?? refreshPrefix}: fallback materializeChapterSummaryCore failed (best-effort)`,
+      );
+    }
+  }
   if (!settled.blocked) {
     await clearChapterStale(projectPath, resolvedChapterId);
   }

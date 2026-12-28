@@ -7,6 +7,8 @@ const HANDOFF_TAG_RE =
 
 const BARE_VOLUME_ID_RE = /^vol(?:ume)?[-_]\d+$/i;
 const GENERIC_VOLUME_TITLE_RE = /^(?:第\s*\d+\s*卷|volume\s+\d+|vol\.?\s*\d+)$/i;
+const PREFIXED_VOLUME_TITLE_RE =
+  /^(?:第\s*(?:\d+|[一二三四五六七八九十百]+)\s*卷|volume\s+\d+|vol\.?\s*\d+)\s*[:：\-—·\s]+\S/i;
 
 function isBareOrGenericVolumeTitle(value: string): boolean {
   const trimmed = value.trim();
@@ -83,11 +85,16 @@ export function parseMacroAutoFactForDisplay(
       const rawVol = a.match(/\bvolume="([^"]*)"/i)?.[1]?.trim() ?? '';
       const resolvedVol = resolveHandoffVolumeTitle(rawVol, index, phaseTitlesById);
       header = resolvedVol
-        ? t('cocreation.macroReview.col2.handoffHeader', {
-            index,
-            volume: resolvedVol,
-            chapters,
-          })
+        ? PREFIXED_VOLUME_TITLE_RE.test(resolvedVol)
+          ? t('cocreation.macroReview.col2.handoffHeaderWithPrefixedTitle', {
+              volume: resolvedVol,
+              chapters,
+            })
+          : t('cocreation.macroReview.col2.handoffHeader', {
+              index,
+              volume: resolvedVol,
+              chapters,
+            })
         : t('cocreation.macroReview.col2.handoffHeaderNoTitle', {
             index,
             chapters,

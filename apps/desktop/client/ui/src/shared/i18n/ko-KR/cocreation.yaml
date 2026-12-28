@@ -465,6 +465,8 @@ cocreation:
       runMilestone: 전체 마일스톤 점검
       cancelKeepChunks: 중지 (완료 조각 유지)
       historyLabel: 저장된 점검 기록
+      chapterRange: "{start}–{end}장"
+      volumeNumber: "{index}권"
     status:
       backfillProgress: 기록 보완 {done}/{total}
       runningPulse: 무료 로컬 점검 중…
@@ -523,6 +525,7 @@ cocreation:
       autoFactsEmpty: 자동 메모가 없습니다.
       handoffHeader: 제{index}권 "{volume}" ({chapters}화) 인수인계 요약
       handoffHeaderNoTitle: "제{index}권 ({chapters}화) 인수인계 요약"
+      handoffHeaderWithPrefixedTitle: "{volume} ({chapters}장) 인계 요약"
       handoffMetrics: 이행률 {fulfillment}, 지연 {overdue}건, 화당 평균 {avgWords}자, 미회수 단서 {unresolvedThreads}건
       handoffForeshadows: 이월 복선
       handoffInfoGaps: 미해결 정보 차

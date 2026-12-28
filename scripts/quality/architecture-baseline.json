@@ -111,10 +111,10 @@
       "file": "apps/desktop/agent/src/nodes/chapter-chain.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "895 lines (limit 800)",
-      "line": 895,
+      "sample": "860 lines (limit 800)",
+      "line": 860,
       "count": 1,
-      "maxLines": 895
+      "maxLines": 860
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/chapter-nodes.ts|<file-lines>|max-lines:800",
@@ -122,10 +122,10 @@
       "file": "apps/desktop/agent/src/nodes/chapter-nodes.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2756 lines (limit 800)",
-      "line": 2756,
+      "sample": "2567 lines (limit 800)",
+      "line": 2567,
       "count": 1,
-      "maxLines": 2756
+      "maxLines": 2567
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/emotion-verify-node.ts|<file-lines>|max-lines:800",
@@ -320,10 +320,10 @@
       "file": "apps/desktop/agent/src/runtime/entityRenameEngine.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1363 lines (limit 800)",
-      "line": 1363,
+      "sample": "1343 lines (limit 800)",
+      "line": 1343,
       "count": 1,
-      "maxLines": 1363
+      "maxLines": 1343
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/runtime/storyContextCompiler.ts|<file-lines>|max-lines:800",
@@ -419,10 +419,10 @@
       "file": "apps/desktop/agent/src/tool/unified-retrieval.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2500 lines (limit 800)",
-      "line": 2500,
+      "sample": "2497 lines (limit 800)",
+      "line": 2497,
       "count": 1,
-      "maxLines": 2500
+      "maxLines": 2497
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/types.ts|<file-lines>|max-lines:800",
@@ -661,10 +661,10 @@
       "file": "apps/desktop/client/shell/main/db/closureCraftRetrieval.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "824 lines (limit 800)",
-      "line": 824,
+      "sample": "820 lines (limit 800)",
+      "line": 820,
       "count": 1,
-      "maxLines": 824
+      "maxLines": 820
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/closureRetrieval.ts|<file-lines>|max-lines:800",
@@ -892,10 +892,10 @@
       "file": "apps/desktop/client/shell/main/ipc/closureChainIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3571 lines (limit 800)",
-      "line": 3571,
+      "sample": "3568 lines (limit 800)",
+      "line": 3568,
       "count": 1,
-      "maxLines": 3571
+      "maxLines": 3568
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/craftIpc.ts|<file-lines>|max-lines:800",
@@ -1750,10 +1750,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentMessages.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1386 lines (limit 800)",
-      "line": 1386,
+      "sample": "1378 lines (limit 800)",
+      "line": 1378,
       "count": 1,
-      "maxLines": 1386
+      "maxLines": 1378
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/AgentPanel.tsx|<file-lines>|max-lines:800",
@@ -2575,10 +2575,10 @@
       "file": "apps/desktop/client/ui/src/features/timeline/TimelinePanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1721 lines (limit 800)",
-      "line": 1721,
+      "sample": "1718 lines (limit 800)",
+      "line": 1718,
       "count": 1,
-      "maxLines": 1721
+      "maxLines": 1718
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/top-bar/TopBar.tsx|<file-lines>|max-lines:800",
@@ -2850,10 +2850,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/chainStreamBuffer.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1053 lines (limit 800)",
-      "line": 1053,
+      "sample": "1046 lines (limit 800)",
+      "line": 1046,
       "count": 1,
-      "maxLines": 1053
+      "maxLines": 1046
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/chainTimeline.ts|<file-lines>|max-lines:800",
@@ -3532,10 +3532,10 @@
       "file": "packages/pi-runtime-host/src/runtime/cliBridge/nativeExternalTurn.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3002 lines (limit 800)",
-      "line": 3002,
+      "sample": "2998 lines (limit 800)",
+      "line": 2998,
       "count": 1,
-      "maxLines": 3002
+      "maxLines": 2998
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/pi-runtime-host/src/runtime/lcm/lcmLayer.ts|<file-lines>|max-lines:800",
@@ -5082,10 +5082,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/chapterHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "586 lines (limit 500)",
-      "line": 586,
+      "sample": "578 lines (limit 500)",
+      "line": 578,
       "count": 1,
-      "maxLines": 586
+      "maxLines": 578
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/ipc/toolHandlers/cocreationToolHandlers.ts|<file-lines>|max-lines:500",
@@ -5093,10 +5093,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/cocreationToolHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "525 lines (limit 500)",
-      "line": 525,
+      "sample": "509 lines (limit 500)",
+      "line": 509,
       "count": 1,
-      "maxLines": 525
+      "maxLines": 509
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/ipc/toolHandlers/emotionCurveHandlers.ts|<file-lines>|max-lines:500",
@@ -5467,10 +5467,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/TurnTrace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "715 lines (limit 500)",
-      "line": 715,
+      "sample": "712 lines (limit 500)",
+      "line": 712,
       "count": 1,
-      "maxLines": 715
+      "maxLines": 712
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/agent-panel/useWorkbenchMessages.ts|<file-lines>|max-lines:500",
@@ -11229,7 +11229,7 @@
       "symbol": "readChapterH1TitleFromDisk->existsSync",
       "anchor": "f25fb30c63ae4df2",
       "sample": "if (!existsSync(fullPath)) return undefined;",
-      "line": 100,
+      "line": 107,
       "count": 1
     },
     {
@@ -11239,7 +11239,7 @@
       "symbol": "readChapterH1TitleFromDisk->readFileSync",
       "anchor": "fef3030f74cca70e",
       "sample": "const raw = readFileSync(fullPath, 'utf-8');",
-      "line": 101,
+      "line": 108,
       "count": 1
     },
     {
@@ -11249,7 +11249,7 @@
       "symbol": "syncChapterMetaInProjectDocumentUnlocked->existsSync",
       "anchor": "966f83b45c6d5e6d",
       "sample": "if (!existsSync(projectFile)) return false;",
-      "line": 122,
+      "line": 129,
       "count": 1
     },
     {
@@ -11289,7 +11289,7 @@
       "symbol": "isChapterExcludedForStaleTrack->existsSync",
       "anchor": "d4b2b64ac58afe4d",
       "sample": "if (existsSync(absFile) && hasRestrictedFrontmatterFileSync(absFile, STALE_ADULT_ONLY_OPTS)) {",
-      "line": 3108,
+      "line": 3105,
       "count": 1
     },
     {
@@ -11299,7 +11299,7 @@
       "symbol": "listStaleChaptersForProject->existsSync",
       "anchor": "57ec985ca9e86a9e",
       "sample": "if (existsSync(absFile)) {",
-      "line": 3263,
+      "line": 3260,
       "count": 1
     },
     {
@@ -11309,7 +11309,7 @@
       "symbol": "listStaleChaptersForProject->statSync",
       "anchor": "a509b33b446efedd",
       "sample": "const mtime = Math.floor(statSync(absFile).mtimeMs);",
-      "line": 3264,
+      "line": 3261,
       "count": 1
     },
     {
@@ -13629,7 +13629,7 @@
       "symbol": "chapterListHandler->existsSync",
       "anchor": "f6543f570bde397d",
       "sample": "if (!existsSync(dir))",
-      "line": 212,
+      "line": 203,
       "count": 1
     },
     {
@@ -13639,7 +13639,7 @@
       "symbol": "chapterListHandler->readdirSync",
       "anchor": "a96e32bb10d65d04",
       "sample": "const allFiles = readdirSync(dir)",
-      "line": 219,
+      "line": 210,
       "count": 1
     },
     {
@@ -13649,7 +13649,7 @@
       "symbol": "chapterListHandler->readFileSync",
       "anchor": "5a450a9fd93e390e",
       "sample": "const content = readFileSync(path.join(dir, f), 'utf-8');",
-      "line": 288,
+      "line": 279,
       "count": 1
     },
     {
@@ -13659,7 +13659,7 @@
       "symbol": "chapterReadHandler->existsSync",
       "anchor": "b25319de78f64547",
       "sample": "if (!existsSync(filePath)) throw new Error(`未找到章节：${chapterId}`);",
-      "line": 344,
+      "line": 335,
       "count": 1
     },
     {
@@ -13669,7 +13669,7 @@
       "symbol": "write->existsSync",
       "anchor": "0c6ef6fd8acf0755",
       "sample": "const existedBefore = existsSync(filePath);",
-      "line": 440,
+      "line": 431,
       "count": 1
     },
     {
@@ -13679,7 +13679,7 @@
       "symbol": "write->readFileSync",
       "anchor": "4d8a41af3c7436fe",
       "sample": "fileBytes: afterFile?.bytes ?? readFileSync(filePath),",
-      "line": 543,
+      "line": 541,
       "count": 1
     },
     {
@@ -13689,7 +13689,7 @@
       "symbol": "write->readFileSync",
       "anchor": "feffad65793900ca",
       "sample": "beforeFile === undefined ? (existedBefore ? readFileSync(filePath) : null) : beforeFile.bytes;",
-      "line": 444,
+      "line": 435,
       "count": 1
     },
     {

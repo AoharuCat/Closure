@@ -96,6 +96,10 @@
   margin: var(--space-2xs) 0 var(--space-2xs) var(--space-2xs);
 }
 
+.workspace-body[data-writing-chapters-yield="true"] .writing-chapters {
+  display: none;
+}
+
 .writing-chapters.closure-panel--fill {
   height: auto;
   align-self: stretch;
@@ -1429,22 +1433,36 @@
 
 .writing-escalate-pick {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--space-2xs);
-  padding: var(--space-3xs);
+  padding: var(--space-2xs) var(--space-3xs);
   border-radius: var(--radius-sm);
 }
 
 .writing-escalate-fx {
   min-width: 0;
-  flex: 1;
+  width: 100%;
   font-size: var(--text-2xs);
   color: var(--on-surface-variant);
-  line-height: 1.8;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
 }
 
 .writing-escalate-fx b {
   color: var(--on-surface);
+}
+
+.writing-escalate-grounding {
+  margin-top: var(--space-3xs);
+  font-size: var(--text-3xs);
+  color: var(--on-surface-variant);
+}
+
+.writing-escalate-grounding-summary {
+  padding: 0;
+  font-size: var(--text-3xs);
+  opacity: 0.8;
 }
 
 .writing-escalate-loc {
@@ -1452,12 +1470,14 @@
   font-size: var(--text-3xs);
   font-family: var(--font-mono);
   opacity: 0.75;
+  overflow-wrap: anywhere;
 }
 
 .writing-escalate-pc {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3xs);
-  margin-left: auto;
+  margin-left: 0;
   flex-shrink: 0;
 }
 
@@ -1506,12 +1526,23 @@
 .writing-escalate-actions,
 .writing-outcome-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2xs);
   margin-top: var(--space-2xs);
 }
 
+.writing-escalate-actions .writing-final-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  height: auto;
+  min-height: 28px;
+  padding-block: 4px;
+}
+
 .writing-escalate-hint-note {
+  flex: 1 1 100%;
   font-size: var(--text-3xs);
   color: var(--error);
 }

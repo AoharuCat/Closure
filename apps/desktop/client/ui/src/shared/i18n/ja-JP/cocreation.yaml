@@ -465,6 +465,8 @@ cocreation:
       runMilestone: 全編マイルストーン点検
       cancelKeepChunks: 中止（完了チャンクを保持）
       historyLabel: 保存済みレポート
+      chapterRange: "第{start}–{end}章"
+      volumeNumber: "第{index}巻"
     status:
       backfillProgress: 履歴データ補完 {done}/{total}
       runningPulse: 無料のローカル簡易チェックを実行中…
@@ -523,6 +525,7 @@ cocreation:
       autoFactsEmpty: 自動メモはありません。
       handoffHeader: 第{index}巻「{volume}」（第{chapters}章）引き継ぎ要約
       handoffHeaderNoTitle: "第{index}巻（第{chapters}章）引き継ぎ要約"
+      handoffHeaderWithPrefixedTitle: "{volume}（第{chapters}章）引き継ぎ要約"
       handoffMetrics: 達成率 {fulfillment}・期限超過 {overdue}件・平均約{avgWords}字/章・未回収 {unresolvedThreads}件
       handoffForeshadows: 持ち越し伏線
       handoffInfoGaps: 未解決の情報差

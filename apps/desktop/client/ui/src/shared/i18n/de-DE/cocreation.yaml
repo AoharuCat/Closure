@@ -465,6 +465,8 @@ cocreation:
       runMilestone: Meilenstein prüfen
       cancelKeepChunks: Stopp (fertige Teile behalten)
       historyLabel: Gespeicherte Berichte
+      chapterRange: "Kap. {start}–{end}"
+      volumeNumber: "Band {index}"
     status:
       backfillProgress: Verlauf wird ergänzt {done}/{total}
       runningPulse: Kostenloser Lokalcheck läuft…
@@ -523,6 +525,7 @@ cocreation:
       autoFactsEmpty: Keine automatischen Hinweise.
       handoffHeader: Band {index} „{volume}“ (Kap. {chapters}) Übergabe
       handoffHeaderNoTitle: "Band {index} (Kap. {chapters}) Übergabe"
+      handoffHeaderWithPrefixedTitle: "{volume} (Kap. {chapters}) Übergabe-Zusammenfassung"
       handoffMetrics: Erfüllung {fulfillment}, {overdue} überfällig, ~{avgWords} Wörter/Kap., {unresolvedThreads} offene Fäden
       handoffForeshadows: Offene Andeutungen
       handoffInfoGaps: Offene Wissenslücken

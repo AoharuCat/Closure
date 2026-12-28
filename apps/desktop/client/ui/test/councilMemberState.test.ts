@@ -8,6 +8,10 @@ import {
   deriveCouncilMemberStates,
   findCouncilMemberState,
 } from '../src/features/agent-panel/councilMemberState';
+import {
+  mergeCouncilChildGroups,
+  mergeCouncilTurnSteps,
+} from '../src/features/agent-panel/councilGroupMerge';
 
 const role = 'council-member-agent·model-a·reader';
 const ref = (entryId: string) => ({ entryId, id: `plan-${entryId}` });
@@ -241,5 +245,36 @@ describe('council member outcomes from actual parent/child facts', () => {
     expect(states).toHaveLength(2);
     expect(findCouncilMemberState(states, { childSessionId: 'c1' })?.status).toBe('completed');
     expect(findCouncilMemberState(states, { childSessionId: 'c2' })?.status).toBe('failed');
+  });
+
+  it('merges interleaved council child groups by childSessionId without splitting seats', () => {
+    const g = (id: string, childSessionId: string, role = 'council-member-agent·glm-5.3·反派') => ({
+      type: 'child-group' as const,
+      source: 'subagent' as const,
+      role,
+      depth: 2,
+      messages: [
+        message({ id, childSource: { childSessionId, source: 'subagent', role, depth: 2 } }),
+      ],
+    });
+    const merged = mergeCouncilChildGroups([
+      g('a1', 'seat-a'),
+      g('b1', 'seat-b'),
+      g('a2', 'seat-a'),
+      g('b2', 'seat-b'),
+    ]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0]!.messages.map((m) => m.id)).toEqual(['a1', 'a2']);
+    expect(merged[1]!.messages.map((m) => m.id)).toEqual(['b1', 'b2']);
+
+    const mergedSteps = mergeCouncilTurnSteps([
+      { type: 'children', key: 's1', groups: [g('a1', 'seat-a'), g('b1', 'seat-b')] },
+      { type: 'children', key: 's2', groups: [g('a2', 'seat-a')] },
+    ]);
+    expect(mergedSteps).toHaveLength(1);
+    expect(
+      mergedSteps[0]!.type === 'children' &&
+        mergedSteps[0]!.groups.map((x) => x.messages.map((m) => m.id)),
+    ).toEqual([['a1', 'a2'], ['b1']]);
   });
 });

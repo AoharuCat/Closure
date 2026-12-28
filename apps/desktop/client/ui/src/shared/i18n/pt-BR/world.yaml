@@ -915,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "Criar ramo IF \"{to}\" a partir de {oid} e trocar para ele? Edições pendentes em \"{from}\" serão salvas com segurança primeiro."
   branchSwitched: "Trocado para o ramo \"{branch}\""
   branchSwitchedAutoSaved: "Ramo anterior salvo automaticamente e trocado para \"{branch}\""
+  commitStatus:
+    aiTaskEnded: "Tarefa de IA encerrada"
+    completed: "Concluído"
+    error: "Erro"
+    aborted: "Cancelado"
+    interrupted: "Interrompido"
+    paused: "Pausado"
   milestoneCategories:
     chapter-settle: "Capítulo Fechado"
     safety-anchor: "Âncora Segura"

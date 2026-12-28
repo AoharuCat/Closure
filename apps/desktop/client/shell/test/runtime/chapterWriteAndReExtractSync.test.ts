@@ -1,0 +1,196 @@
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const TEST_HOME = vi.hoisted(() => {
+  const fsMod = process.getBuiltinModule('node:fs');
+  const pathMod = process.getBuiltinModule('node:path');
+  const osMod = process.getBuiltinModule('node:os');
+  return fsMod.mkdtempSync(pathMod.join(osMod.tmpdir(), 'closure-cw-reextract-home-'));
+});
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  const redirected = { ...actual, homedir: () => TEST_HOME };
+  return { ...redirected, default: redirected };
+});
+
+import { createEmptyProjectDocument, loadProject, saveProject } from '../../main/sync';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { listChapterSummaries } from '../../main/db/worldStateRepository';
+import { chapterWriteHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
+import {
+  isAuthorizedInternalReExtractWrite,
+  runWithActiveReExtractChapterScope,
+} from '../../main/runtime/piDurable/syncChapterStateParentScope';
+import { finalizeReExtractedChapterPostWriteHelper } from '../../main/ipc/reExtractHostBridge';
+import { rmBestEffort } from '../piDurable/piDurableFixture';
+
+const cleanup: Array<() => Promise<void> | void> = [];
+
+afterEach(async () => {
+  while (cleanup.length) await cleanup.pop()!();
+});
+afterAll(() => {
+  try {
+    closeDb();
+  } catch {
+    /* ignore */
+  }
+  rmBestEffort(TEST_HOME);
+});
+
+function createTempProject(name: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'closure-cw-reextract-'));
+  allowPath(dir);
+  mkdirSync(path.join(dir, 'chapters'), { recursive: true });
+  cleanup.push(() => {
+    try {
+      closeDb();
+    } catch {
+      /* ignore */
+    }
+    revokePath(dir);
+    rmBestEffort(dir);
+  });
+  const doc = createEmptyProjectDocument(name);
+  doc.episode_outlines = [
+    { id: 'ep-1', index: 0, title: '第一集', summary: '开篇', sceneRefs: ['sc-1'] },
+    { id: 'ep-2', index: 1, title: '第二集', summary: '推进', sceneRefs: [] },
+    { id: 'ep-3', index: 2, title: '第三集', summary: '转折', sceneRefs: [] },
+    { id: 'ep-4', index: 3, title: '第四集', summary: '冲突', sceneRefs: [] },
+    { id: 'ep-5', index: 4, title: '第五集', summary: '雨夜破局', sceneRefs: ['sc-5'] },
+  ] as never;
+  doc.scene_graph = {
+    nodes: [
+      {
+        id: 'sc-5',
+        episodeId: 'ep-5',
+        title: '雨夜交锋',
+        summary: '主角在旧码头摊牌',
+        storyTime: 4,
+        presentationOrder: { chapter: 4, pos: 0 },
+        placement: { status: 'scheduled', episodeIds: ['ep-5'], orderInChapter: 0, span: 'single' },
+        role: 'core-anchor',
+        lineTags: ['line-main'],
+      },
+    ],
+    edges: [],
+    lines: [
+      {
+        id: 'line-main',
+        name: '主线',
+        topology_role: 'converging',
+        displacement: 'none',
+        visibility: { status: 'open' },
+      },
+    ],
+    art_overrides: [],
+    version: 1,
+    updatedBy: 'agent',
+  } as never;
+  saveProject(dir, doc);
+  return dir;
+}
+
+describe('chapter_write auto-registration and reExtractChapter summary sync', () => {
+  it('auto-registers a brand-new chapter written via chapter_write into novel.chapters with inferred order and episode binding', async () => {
+    const projectDir = createTempProject('Auto Register Ch05');
+    const markdown = '# 雨夜破局\n\n雨水砸在铁皮棚顶上，林清越推开了木门。\n';
+
+    const res = await chapterWriteHandler({
+      params: { chapterId: '第05章', content: markdown },
+      projectDir,
+      sessionId: 'sess-ch-write',
+      abort: new AbortController().signal,
+    });
+    expect(res.output).toContain('已写入并保存');
+
+    const reloaded = loadProject(projectDir);
+    const entry = reloaded?.novel?.chapters.find((c) => c.id === '第05章');
+    expect(entry).toBeDefined();
+    expect(entry?.title).toBe('雨夜破局');
+    expect(entry?.sort_order).toBe(4);
+    expect(entry?.episodeRefs).toEqual(['ep-5']);
+    expect(entry?.sceneSpanBindings?.map((b) => b.sceneId)).toEqual(['sc-5']);
+    expect(entry?.sections[0]?.content_file).toBe('chapters/第05章.md');
+
+    // Re-writing the same chapter stays idempotent (no duplicate entry in novel.chapters).
+    await chapterWriteHandler({
+      params: { chapterId: '第05章', content: `${markdown}\n风声渐紧。` },
+      projectDir,
+      sessionId: 'sess-ch-write',
+      abort: new AbortController().signal,
+    });
+    const afterSecond = loadProject(projectDir);
+    expect(afterSecond?.novel?.chapters.filter((c) => c.id === '第05章')).toHaveLength(1);
+  });
+
+  it('authorizes only the 4 internal derived-write tools inside runWithActiveReExtractChapterScope for the exact canonical project', () => {
+    const projectDir = createTempProject('ReExtract Scope Guard');
+    const foreignDir = path.join(tmpdir(), 'closure-foreign-project-scope');
+
+    expect(isAuthorizedInternalReExtractWrite('materialize_chapter_summary', projectDir)).toBe(
+      false,
+    );
+
+    runWithActiveReExtractChapterScope(
+      { projectPath: projectDir, sessionId: 'reextract-stub-1', source: 're-extract-chapter' },
+      () => {
+        expect(isAuthorizedInternalReExtractWrite('materialize_chapter_summary', projectDir)).toBe(
+          true,
+        );
+        expect(isAuthorizedInternalReExtractWrite('relationship_graph_apply', projectDir)).toBe(
+          true,
+        );
+        expect(isAuthorizedInternalReExtractWrite('promise_ledger_update', projectDir)).toBe(true);
+        expect(isAuthorizedInternalReExtractWrite('arc_ledger_update', projectDir)).toBe(true);
+        // Non-allowlisted tools and foreign project paths stay strictly fail-closed.
+        expect(isAuthorizedInternalReExtractWrite('chapter_write', projectDir)).toBe(false);
+        expect(isAuthorizedInternalReExtractWrite('write_file', projectDir)).toBe(false);
+        expect(isAuthorizedInternalReExtractWrite('materialize_chapter_summary', foreignDir)).toBe(
+          false,
+        );
+      },
+    );
+
+    expect(isAuthorizedInternalReExtractWrite('materialize_chapter_summary', projectDir)).toBe(
+      false,
+    );
+  });
+
+  it('materializes missing closure_chapter_summary row in finalizeReExtractedChapterPostWriteHelper', async () => {
+    const projectDir = createTempProject('ReExtract Summary Fallback');
+    writeFileSync(
+      path.join(projectDir, 'chapters', 'ch04.md'),
+      '# 第四章\n\n他在雾中收回长剑。\n',
+      'utf8',
+    );
+    getDb();
+    const projectId = ensureProject({
+      name: 'ReExtract Summary Fallback',
+      type: 'novel',
+      localFingerprint: path.resolve(projectDir),
+      path: path.resolve(projectDir),
+    }).projectId;
+    expect(listChapterSummaries(projectId)).toHaveLength(0);
+
+    const clearChapterStale = vi.fn(async () => undefined);
+    await finalizeReExtractedChapterPostWriteHelper({
+      projectPath: projectDir,
+      chapterId: 'ch04',
+      episodeId: 'ep-4',
+      autonomy: 'auto',
+      result: { ok: true, chapterId: 'ch04', episodeId: 'ep-4' },
+      refreshPrefix: 're_extract',
+      onRecordSelfEvolution: () => ({ forwardedCount: 0, skippedCount: 0, outcomes: [] }),
+      clearChapterStale,
+    });
+
+    const summaries = listChapterSummaries(projectId);
+    expect(summaries.some((s) => s.episodeId === 'ep-4')).toBe(true);
+    expect(clearChapterStale).toHaveBeenCalledWith(projectDir, 'ch04');
+  });
+});

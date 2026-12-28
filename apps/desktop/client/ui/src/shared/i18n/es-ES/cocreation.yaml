@@ -465,6 +465,8 @@ cocreation:
       runMilestone: Revisar hito global
       cancelKeepChunks: Detener (conservar bloques)
       historyLabel: Informes guardados
+      chapterRange: "Cap. {start}–{end}"
+      volumeNumber: "Volumen {index}"
     status:
       backfillProgress: Actualizando historial {done}/{total}
       runningPulse: Ejecutando chequeo local gratuito…
@@ -523,6 +525,7 @@ cocreation:
       autoFactsEmpty: Sin recordatorios automáticos.
       handoffHeader: Resumen de traspaso del vol. {index} «{volume}» (cap. {chapters})
       handoffHeaderNoTitle: "Resumen de traspaso del vol. {index} (cap. {chapters})"
+      handoffHeaderWithPrefixedTitle: "{volume} (cap. {chapters}) resumen de relevo"
       handoffMetrics: Cumplimiento {fulfillment}, {overdue} vencidos, ~{avgWords} palabras/cap., {unresolvedThreads} hilos abiertos
       handoffForeshadows: Pistas en curso
       handoffInfoGaps: Brechas de información abiertas

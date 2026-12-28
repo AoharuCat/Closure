@@ -374,6 +374,8 @@ export const StatusBar = memo(function StatusBar() {
             }`}
             data-testid="status-bar-enhanced-indicator"
             data-enhanced-status={enhancedStatus.kind}
+            title={enhancedStatus.label}
+            aria-label={enhancedStatus.label}
             onClick={() => {
               if (enhancedStatus.targetGoal) {
                 const store = useAppStore.getState();

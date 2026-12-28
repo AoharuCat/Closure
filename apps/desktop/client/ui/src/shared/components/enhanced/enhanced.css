@@ -587,11 +587,12 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
 .status-bar-enhanced-pill.status-bar-enhanced-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 5px;
   padding: 0 7px;
   height: 20px;
   min-width: 0;
-  max-width: 170px;
+  max-width: 220px;
   flex-shrink: 1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -604,6 +605,17 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
   line-height: 1.2;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.status-bar-enhanced-pill.status-bar-enhanced-pill > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-bar-enhanced-pill.status-bar-enhanced-pill > svg {
+  flex-shrink: 0;
 }
 
 .status-bar-enhanced-pill.status-bar-enhanced-pill:hover {

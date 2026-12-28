@@ -28,6 +28,13 @@ import { join } from 'node:path';
 import type { DomainPortsDeps } from './domainPortsDeps';
 import type { DialogueHostAllPorts } from '../types/publicContracts';
 import { isTerminalUnrecoverableChapterErrorSnapshot } from './chapterCheckpointErrorPolicy';
+import {
+  emitSupersededPlanPauseCleanup,
+  isPreDraftPlanningLoopEscalateSnapshot,
+  trySupersedePreDraftPlanPauseInTx,
+  verifyFreshWriteChapterAuthorCallInTx,
+  type SupersededPreDraftPlanPause,
+} from './preDraftPlanPauseSupersede';
 
 export function createChapterCheckpointAndOpReadPorts(
   deps: DomainPortsDeps,
@@ -214,6 +221,7 @@ export function createChapterCheckpointAndOpReadPorts(
             author: ReturnType<typeof chapterAuthorActive.get>;
           }
         | undefined;
+      let supersededPlanPause: SupersededPreDraftPlanPause | undefined;
       const result = await host.runtime.adapter.transactionSyncQueued((tx) => {
         const cancelledClosed = chapterCheckpoints.reconcileCancelled(tx, input);
         if (cancelledClosed) {
@@ -277,50 +285,44 @@ export function createChapterCheckpointAndOpReadPorts(
           const origin = parseNativeOperationSnapshot(
             old.revisions[OPERATION_REVISION],
           ).parentOperation;
-          const occurrence = parseNativeLiveToolOccurrence(input.author.toolOccurrence);
-          if (
-            !origin?.toolOccurrence ||
-            occurrence.toolName !== 'write_chapter' ||
-            input.author.originalRequestId === origin.operation.originalRequestId ||
-            input.author.originalRequestId === abandoned.operation.originalRequestId ||
-            Number(occurrence.sourceMessageId.slice(3)) <=
-              Number(origin.toolOccurrence.sourceMessageId.slice(3))
-          )
-            return sessionRefusal('native-chapter-author-fresh-source-invalid');
-          // This is a new admitted source, not the old-author continuation
-          // exception: current authority/capture/finite budget remain mandatory.
-          exactOperationBindingInTx(
+          if (!origin) return sessionRefusal('native-chapter-author-fresh-source-invalid');
+          verifyFreshWriteChapterAuthorCallInTx({
+            deps,
             host,
             tx,
-            {
-              projectPath,
-              sessionId: input.parentSessionId,
-              originalRequestId: input.author.originalRequestId,
-            },
-            false,
-            occurrence,
-          );
-          const assistant = chapterRecord(
-            tx,
-            'entries',
-            Number(occurrence.sourceMessageId.slice(3)),
-          );
-          const message =
-            isPlainObject(assistant) && Array.isArray(assistant.model)
-              ? assistant.model[0]
-              : undefined;
-          const calls =
-            isPlainObject(message) && Array.isArray(message.content)
-              ? message.content.filter((part) => isPlainObject(part) && part.type === 'toolCall')
-              : [];
-          const call = calls[occurrence.callIndex];
-          if (
-            !isPlainObject(call) ||
-            !isPlainObject(call.arguments) ||
-            nativeSourceHash(call.arguments) !== nativeSourceHash(input.author.params)
-          )
-            return sessionRefusal('native-chapter-author-params-mismatch');
+            projectPath,
+            parentSessionId: input.parentSessionId,
+            author: input.author,
+            priorParentOrigin: origin,
+            priorOperationRequestId: abandoned.operation.originalRequestId,
+            allowSameRequestId: isPreDraftPlanningLoopEscalateSnapshot(abandoned.snapshot, {
+              allowAborted: true,
+            }),
+          });
           return undefined;
+        }
+        if (row?.status === 'paused') {
+          const superseded = trySupersedePreDraftPlanPauseInTx({
+            deps,
+            host,
+            tx,
+            projectPath,
+            parentSessionId: input.parentSessionId,
+            ...(input.expectedRunId !== undefined ? { expectedRunId: input.expectedRunId } : {}),
+            author: input.author,
+          });
+          if (superseded) {
+            supersededPlanPause = superseded;
+            const capture = chapterCancellationCaptures.get(superseded.key);
+            if (!capture || capture.runId === superseded.runId) {
+              retirement = {
+                key: superseded.key,
+                capture,
+                author: chapterAuthorActive.get(superseded.key),
+              };
+            }
+            return undefined;
+          }
         }
         const intake = {
           parentSessionId: input.parentSessionId,
@@ -339,6 +341,17 @@ export function createChapterCheckpointAndOpReadPorts(
         chapterCancellationCaptures.delete(retirement.key);
         if (chapterAuthorActive.get(retirement.key) === retirement.author)
           chapterAuthorActive.delete(retirement.key);
+      }
+      if (supersededPlanPause) {
+        await host.runtime.authority.cancelAuthorityQueued(
+          'conversation',
+          supersededPlanPause.childConversationId,
+        );
+        await emitSupersededPlanPauseCleanup({
+          projectPath,
+          parentSessionId: input.parentSessionId,
+          runId: supersededPlanPause.runId,
+        });
       }
       return result;
     },

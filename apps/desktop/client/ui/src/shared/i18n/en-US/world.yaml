@@ -926,6 +926,13 @@ timeline:
   createAndSwitchConfirmMsg: "Create IF branch \"{to}\" from {oid} and switch to it? Uncommitted edits on \"{from}\" will be auto-saved first."
   branchSwitched: "Switched to branch \"{branch}\""
   branchSwitchedAutoSaved: "Auto-saved previous branch and switched to \"{branch}\""
+  commitStatus:
+    aiTaskEnded: "AI task ended"
+    completed: "Completed"
+    error: "Error"
+    aborted: "Aborted"
+    interrupted: "Interrupted"
+    paused: "Paused"
   milestoneCategories:
     chapter-settle: "Chapter Settle"
     safety-anchor: "Safety Anchor"

@@ -54,10 +54,11 @@
 
 .status-bar-enhanced-pill {
   min-width: 0;
-  max-width: 170px;
+  max-width: 220px;
   flex-shrink: 1;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 状态栏里的 Fluent Button（保存重试 / 未提交改动）：压成 20px 高的文字钮，贴合 24px 栏高。

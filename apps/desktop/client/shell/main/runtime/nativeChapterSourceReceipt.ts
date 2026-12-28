@@ -336,8 +336,8 @@ export interface NativeChapterSourceOccurrenceRow {
  *   setting_md_update → 实际 setting-file before/after，同步推进 style.md 已有 style guard。
  *   author_profile_update 仍属专用 append/排他/unknown 车道，不进 generic writer 列表；
  *     经真实专用 receipt reader 资格化后，只投影其 own author-profile source transition。
- *   'relationship_graph_update' / screenwriting_blueprint_commit / dismiss_stale_fields / deep_inquiry_apply
- *     均纳入 PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS 单源白名单并记录真实 before/after 变更收据。
+ *   'relationship_graph_update' / screenwriting_blueprint_commit / dismiss_stale_fields / deep_inquiry_apply /
+ *     sync_chapter_state / safe_entity_rename 均纳入 PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS 单源白名单并记录真实 before/after 变更收据。
  * 新 ordinary basis.document 启用严格 raw 文档 guard；历史缺原始 witness 不补造，
  * 新四类写入必须具备完整原始 basis。SourceObservation 从不替代这些 mutation proof。 */
 const sourceToolIds = PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS;

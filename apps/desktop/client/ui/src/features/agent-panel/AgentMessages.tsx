@@ -23,6 +23,7 @@ import { AgentMessageItem, ManuscriptOriginContext } from './AgentMessageItem';
 import { NarrativeTurnReadSummaryView } from './NarrativeReadUsageView';
 import { recallNativeEntryId } from './useWorkbenchRecall';
 import { AssistantTurnTrace } from './TurnTrace';
+import { mergeCouncilTurnBlocks } from './councilGroupMerge';
 import { ChainRunCard } from './ChainRunCard';
 import { WritingPausedRun } from '../writing/WritingPausedRun';
 import {
@@ -97,8 +98,9 @@ const EMPTY_BRIDGE_NOTICES: BridgeNotice[] = [];
 function outlineFieldsOf(fields: unknown): Record<string, unknown> | undefined {
   if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return undefined;
   const outline = (fields as Record<string, unknown>).outline;
-  if (typeof outline !== 'object' || outline === null || Array.isArray(outline)) return undefined;
-  return outline as Record<string, unknown>;
+  return typeof outline === 'object' && outline !== null && !Array.isArray(outline)
+    ? (outline as Record<string, unknown>)
+    : undefined;
 }
 
 function hasOutlineContent(outline: Record<string, unknown>): boolean {
@@ -266,7 +268,7 @@ export const AgentMessages = memo(function AgentMessages({
   }, [messages, toolResultsByCallId]);
   const prevTurnsRef = useRef<ReturnType<typeof groupTurns>>([]);
   const turns = useMemo(() => {
-    const next = groupTurns(renderableMessages);
+    const next = mergeCouncilTurnBlocks(groupTurns(renderableMessages));
     const prev = prevTurnsRef.current;
     const stabilized = next.map((block, i) => {
       const oldBlock = prev[i];
@@ -1188,10 +1190,7 @@ export const AgentMessages = memo(function AgentMessages({
   );
 });
 
-/**
- * 09-12 子2：单条回退通知（「A 失败（配额或限流）→ 已切换 B」+ 链节点/子代理范围标注）。
- * 失败原因取 classifyGenerationFailure 的 kind 前缀映射短标签（未知 kind 回显原文前缀）。
- */
+/** Single fallback notice strip mapping failure kind prefix to a short localized label. */
 function ModelFallbackNoticeStrip({
   notice,
   t,
@@ -1223,14 +1222,7 @@ function ModelFallbackNoticeStrip({
   );
 }
 
-/**
- * 9.8 创作模式 W3（design D9/§3）：单条模型选中通知（「成员将以模型 M 发言」+ 角色标注）
- * —— mirror ModelFallbackNoticeStrip 形态（细条 role=status，非弹窗打扰；复用同一 CSS
- * 形态类）。scopeLabel 经 roleLabel 人类可读化（`·` 后模型后缀原样保留——并组判别信息）。
- * CR-09-23-e9-8-11：模型单显——override 实收成员的 role 后缀（`·<modelId>`）与正文
- * display name 是同一模型的后缘重复；后缀与本次选中 modelId 一致时从 scope 剥掉，
- * 模型只由正文 friendly 名呈现一次（role base 保留为 scope 标注，归属信息不丢）。
- */
+/** Single model selection notice strip; hides duplicated role suffix when it matches modelId. */
 function modelSelectionNoticeKey(status: CouncilMemberState['status'] | undefined): string {
   switch (status) {
     case 'queued':
