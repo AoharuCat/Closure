@@ -8,22 +8,21 @@ import type {
 } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { isPlainObject } from './runBudget';
+import {
+  deleteCaseVariantCurrentRowsInTx,
+  findCurrentChapterRowInTx,
+  isVerifiedAuthorAbortRecoveryRowInTx,
+  parseChapterCheckpointSnapshot as snapshotOf,
+  sameChapterOperation as sameOperation,
+  sameCheckpointProjectPath,
+  sealAuthorAbortRecoveryInTx,
+  tryAutoHealTerminalCurrentRowInTx,
+  type ChapterCurrentRow as CurrentRow,
+} from './nativeChapterCheckpointRecovery';
 
 const refuse = (code: string): never => {
   throw new Error(`native-chapter-checkpoint-${code}`);
 };
-const sameOperation = (a: PiNativeOperationRef, b: PiNativeOperationRef) =>
-  a.projectPath === b.projectPath &&
-  a.sessionId === b.sessionId &&
-  a.originalRequestId === b.originalRequestId;
-interface CurrentRow {
-  run_id: string;
-  revision: number;
-  snapshot_hash: string;
-  status: string;
-  claim_id: string | null;
-}
 interface VersionRow {
   snapshot_hash: string;
   snapshot_json: string;
@@ -49,95 +48,6 @@ type Qualify = (
   parentSessionId: string,
   snapshot?: unknown,
 ) => ChapterCheckpointQualification;
-
-/** Complete control state only. None of these JSON fields can grant authority. */
-function snapshotOf(
-  value: unknown,
-  projectPath: string,
-  parentSessionId: string,
-  operation: PiNativeOperationRef,
-) {
-  const json = JSON.stringify(value);
-  if (typeof json !== 'string' || Buffer.byteLength(json) > 32 * 1024 * 1024)
-    return refuse('snapshot-size-unsupported');
-  const snapshot: unknown = JSON.parse(json);
-  if (
-    !isPlainObject(snapshot) ||
-    typeof snapshot.runId !== 'string' ||
-    !snapshot.runId ||
-    snapshot.runId.length > 256 ||
-    snapshot.projectPath !== projectPath ||
-    !['running', 'paused', 'completed', 'aborted', 'error', 'blocked'].includes(
-      String(snapshot.status),
-    ) ||
-    (snapshot.currentNodeId !== null && typeof snapshot.currentNodeId !== 'string') ||
-    !isPlainObject(snapshot.artifacts) ||
-    !Array.isArray(snapshot.completedNodes) ||
-    !Array.isArray(snapshot.pendingNodes) ||
-    !['review', 'archive', 'delivery', 'feedback'].every(
-      (key) =>
-        Object.hasOwn(snapshot, key) && (snapshot[key] === null || isPlainObject(snapshot[key])),
-    ) ||
-    ![...snapshot.completedNodes, ...snapshot.pendingNodes].every(
-      (id) => typeof id === 'string' && id.length > 0,
-    ) ||
-    new Set(snapshot.completedNodes).size !== snapshot.completedNodes.length ||
-    new Set(snapshot.pendingNodes).size !== snapshot.pendingNodes.length ||
-    snapshot.completedNodes.length + snapshot.pendingNodes.length > 2048 ||
-    (snapshot.revisionCount !== undefined &&
-      (!Number.isSafeInteger(snapshot.revisionCount) || Number(snapshot.revisionCount) < 0)) ||
-    (snapshot.resumable !== undefined && typeof snapshot.resumable !== 'boolean') ||
-    (snapshot.failedNodeId !== undefined &&
-      snapshot.failedNodeId !== null &&
-      typeof snapshot.failedNodeId !== 'string') ||
-    (snapshot.completedNodeCount !== undefined &&
-      (!Number.isSafeInteger(snapshot.completedNodeCount) ||
-        Number(snapshot.completedNodeCount) < 0)) ||
-    (snapshot.partialDraftSaved !== undefined && typeof snapshot.partialDraftSaved !== 'boolean')
-  )
-    return refuse('snapshot-invalid');
-  const saved = snapshot.artifacts.native_chapter_operation;
-  const execution = snapshot.artifacts.native_chain_execution;
-  if (
-    !isPlainObject(saved) ||
-    saved.source !== 'chapter-chain' ||
-    saved.attempt !== 1 ||
-    saved.local !== true ||
-    !isPlainObject(saved.operation) ||
-    !sameOperation(saved.operation as unknown as PiNativeOperationRef, operation) ||
-    typeof saved.invocationKey !== 'string' ||
-    (saved.invocationKey !== `chapter:${parentSessionId}` &&
-      !saved.invocationKey.startsWith(`chapter:${parentSessionId}:leaf:`)) ||
-    !isPlainObject(execution) ||
-    execution.version !== 1 ||
-    execution.projectPath !== projectPath ||
-    execution.parentSessionId !== parentSessionId ||
-    execution.executionKey !== saved.invocationKey ||
-    !isPlainObject(execution.nodes) ||
-    !isPlainObject(execution.loops) ||
-    Object.values(execution.loops).some(
-      (loop) =>
-        !isPlainObject(loop) ||
-        typeof loop.from !== 'string' ||
-        typeof loop.through !== 'string' ||
-        !Number.isSafeInteger(loop.cap) ||
-        Number(loop.cap) < 0 ||
-        !Number.isSafeInteger(loop.count) ||
-        Number(loop.count) < 0 ||
-        Number(loop.count) > Number(loop.cap),
-    ) ||
-    execution.revisionCount !== snapshot.revisionCount ||
-    Object.values(execution.nodes).some(
-      (node) =>
-        !isPlainObject(node) ||
-        !Number.isSafeInteger(node.attempt) ||
-        Number(node.attempt) < 1 ||
-        typeof node.completed !== 'boolean',
-    )
-  )
-    return refuse('snapshot-operation-mismatch');
-  return { snapshot, json, hash: canonicalJsonHash(snapshot as Json) };
-}
 
 /** The pointer, immutable versions and original qualification share the fenced host transaction. */
 export function createNativeChapterCheckpointStore(input: {
@@ -167,11 +77,7 @@ export function createNativeChapterCheckpointStore(input: {
     { ref: PiNativeChapterCheckpointRef; id: string }
   >();
   const current = (tx: BetterSqliteTransactionContext, parent: string) =>
-    tx.getSync<CurrentRow>(
-      'SELECT run_id,revision,snapshot_hash,status,claim_id FROM closure_pi_chapter_current WHERE project_path=? AND parent_session_id=?',
-      projectPath,
-      parent,
-    );
+    findCurrentChapterRowInTx(tx, projectPath, parent);
   const refOf = (parentSessionId: string, row: CurrentRow): PiNativeChapterCheckpointRef => ({
     projectPath,
     parentSessionId,
@@ -180,7 +86,7 @@ export function createNativeChapterCheckpointStore(input: {
     snapshotHash: row.snapshot_hash,
   });
   const match = (ref: PiNativeChapterCheckpointRef, parent: string, row: CurrentRow) =>
-    ref.projectPath === projectPath &&
+    sameCheckpointProjectPath(ref.projectPath, projectPath) &&
     ref.parentSessionId === parent &&
     ref.runId === row.run_id &&
     ref.revision === row.revision &&
@@ -193,7 +99,7 @@ export function createNativeChapterCheckpointStore(input: {
   ) => {
     const version = tx.getSync<VersionRow>(
       'SELECT snapshot_hash,snapshot_json,operation_json,binding_hash,actor,deadline_ms FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? AND run_id=? AND revision=?',
-      projectPath,
+      row.project_path,
       parent,
       row.run_id,
       row.revision,
@@ -276,6 +182,29 @@ export function createNativeChapterCheckpointStore(input: {
     return refuse('not-paused');
   };
   return {
+    findCurrent: (tx: BetterSqliteTransactionContext, parentSessionId: string) =>
+      current(tx, parentSessionId),
+    tryAutoHealTerminalCurrent: (tx: BetterSqliteTransactionContext, parentSessionId: string) =>
+      tryAutoHealTerminalCurrentRowInTx(tx, projectPath, parentSessionId),
+    isAuthorAbortRecovery: (
+      tx: BetterSqliteTransactionContext,
+      parentSessionId: string,
+      row?: CurrentRow,
+    ) =>
+      isVerifiedAuthorAbortRecoveryRowInTx(
+        tx,
+        projectPath,
+        parentSessionId,
+        row ?? current(tx, parentSessionId),
+      ),
+    sealAuthorAbortRecovery: (
+      tx: BetterSqliteTransactionContext,
+      request: {
+        readonly parentSessionId: string;
+        readonly actor: string;
+        readonly reason: string;
+      },
+    ) => sealAuthorAbortRecoveryInTx(tx, { ...request, projectPath, now }),
     /** No claim or work: close only the exact captured, explicitly aborted owner. */
     reconcileCancelled(
       tx: BetterSqliteTransactionContext,
@@ -283,6 +212,11 @@ export function createNativeChapterCheckpointStore(input: {
     ): { operation: PiNativeOperationRef; runId: string } | undefined {
       const row = current(tx, request.parentSessionId);
       if (!row || !['running', 'paused', 'terminal'].includes(row.status)) return undefined;
+      if (
+        row.status === 'terminal' &&
+        isVerifiedAuthorAbortRecoveryRowInTx(tx, projectPath, request.parentSessionId, row)
+      )
+        return undefined;
       if (request.expectedRunId !== undefined && request.expectedRunId !== row.run_id)
         return refuse('run-mismatch');
       const saved = readVersion(tx, request.parentSessionId, row, true);
@@ -322,10 +256,12 @@ export function createNativeChapterCheckpointStore(input: {
       tx: BetterSqliteTransactionContext,
       request: { projectPath: string; parentSessionId: string; expectedRunId?: string },
     ): PiNativeChapterCheckpoint | undefined {
-      if (request.projectPath !== projectPath || !request.parentSessionId)
+      if (!sameCheckpointProjectPath(request.projectPath, projectPath) || !request.parentSessionId)
         return refuse('scope-mismatch');
       const row = current(tx, request.parentSessionId);
       if (!row || row.status !== 'terminal' || row.claim_id !== null) return undefined;
+      if (isVerifiedAuthorAbortRecoveryRowInTx(tx, projectPath, request.parentSessionId, row))
+        return undefined;
       if (request.expectedRunId !== undefined && request.expectedRunId !== row.run_id)
         return refuse('run-mismatch');
       if (
@@ -343,7 +279,7 @@ export function createNativeChapterCheckpointStore(input: {
         return undefined;
       const predecessor = tx.getSync<{ snapshot_hash: string }>(
         'SELECT snapshot_hash FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? AND run_id=? AND revision=?',
-        projectPath,
+        row.project_path,
         request.parentSessionId,
         row.run_id,
         row.revision - 1,
@@ -392,8 +328,8 @@ export function createNativeChapterCheckpointStore(input: {
     ): PiNativeChapterCheckpointRef {
       const { parentSessionId, operation } = request;
       if (
-        request.projectPath !== projectPath ||
-        operation.projectPath !== projectPath ||
+        !sameCheckpointProjectPath(request.projectPath, projectPath) ||
+        !sameCheckpointProjectPath(operation.projectPath, projectPath) ||
         !parentSessionId
       )
         return refuse('scope-mismatch');
@@ -488,6 +424,7 @@ export function createNativeChapterCheckpointStore(input: {
             return refuse('operation-swapped');
         } else if (row.status !== 'terminal') return refuse('active-run-conflict');
         else if (
+          !isVerifiedAuthorAbortRecoveryRowInTx(tx, projectPath, request.parentSessionId, row) &&
           sameOperation(
             readVersion(tx, request.parentSessionId, row, true).operation,
             request.operation,
@@ -496,6 +433,7 @@ export function createNativeChapterCheckpointStore(input: {
           return refuse('terminal');
       } else if (request.previous || claim) return refuse('predecessor-missing');
       const revision = (row?.revision ?? 0) + 1;
+      deleteCaseVariantCurrentRowsInTx(tx, projectPath, request.parentSessionId);
       tx.runSync(
         'INSERT INTO closure_pi_chapter_checkpoints(project_path,parent_session_id,run_id,revision,snapshot_hash,snapshot_json,operation_json,binding_hash,actor,deadline_ms,created_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         projectPath,
@@ -536,10 +474,16 @@ export function createNativeChapterCheckpointStore(input: {
         forCancellation?: true;
       },
     ): PiNativeChapterCheckpoint | undefined {
-      if (request.projectPath !== projectPath || !request.parentSessionId)
+      if (!sameCheckpointProjectPath(request.projectPath, projectPath) || !request.parentSessionId)
         return refuse('scope-mismatch');
       const row = current(tx, request.parentSessionId);
       if (!row) return undefined;
+      if (
+        row.status === 'terminal' &&
+        request.forCancellation &&
+        isVerifiedAuthorAbortRecoveryRowInTx(tx, projectPath, request.parentSessionId, row)
+      )
+        return undefined;
       if (request.expectedRunId !== undefined && request.expectedRunId !== row.run_id)
         return refuse('run-mismatch');
       const version = request.forCancellation
@@ -555,7 +499,7 @@ export function createNativeChapterCheckpointStore(input: {
       tx: BetterSqliteTransactionContext,
       ref: PiNativeChapterCheckpointRef,
     ): PiNativeChapterCheckpointClaim {
-      if (ref.projectPath !== projectPath) return refuse('scope-mismatch');
+      if (!sameCheckpointProjectPath(ref.projectPath, projectPath)) return refuse('scope-mismatch');
       const row = current(tx, ref.parentSessionId);
       if (!row || !match(ref, ref.parentSessionId, row)) return refuse('revision-conflict');
       readResumableVersion(tx, ref.parentSessionId, row);
@@ -563,7 +507,7 @@ export function createNativeChapterCheckpointStore(input: {
       tx.runSync(
         "UPDATE closure_pi_chapter_current SET status='consumed',claim_id=? WHERE project_path=? AND parent_session_id=?",
         id,
-        projectPath,
+        row.project_path,
         ref.parentSessionId,
       );
       // Do not count author waiting/cold time again from this consumption point.

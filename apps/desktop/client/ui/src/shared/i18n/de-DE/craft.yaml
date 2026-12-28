@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: Startbereitschafts-Check
       cognitionGraph: Figuren-Wissensperspektive
       independentAgenda: eigenständige Agenda
+      voiceAnchorFields: "Rollentag, Sprachmerkmal und Einzeilen-Anker"
+      roleTag: "Rollentag"
+      speechTic: "Sprachmerkmal"
+      oneLineAnchor: "Einzeilen-Anker"
+      npcAutonomy: "Eigenständigkeit von Nebenfiguren"
+      dramaticMisalignment: "dramatische Fehlstellung"
+      antiDeusExMachinaAndSanderson: "Regeln gegen Deus ex Machina und für Fähigkeitskosten"
+      cadenceChapters: "Rhythmusintervall (Kapitel)"
       syncIntoStoryFiles: und synchronisiert direkt in die Werkdateien
       storyUnits: Handlungseinheiten
       settingArchive: zugehöriges Kodex-Archiv
@@ -906,7 +914,7 @@ kbIndex:
   count: "Einträge"
   projectAssets: "Medien (Bilder)"
   assetCards: "Setting-Karten"
-  settingMd: "Setting-Prosa (settings/*.md)"
+  settingMd: "Setting-Prosadokumente"
   chapterChunks: "Kapitelabschnitte"
   chapterSummaries: "Kapitelzusammenfassungen"
   pending: "Offene Vektoren"

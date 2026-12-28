@@ -442,4 +442,30 @@ describe('MacroReviewEngine (L5 headless boundary-absorbing 3-level dual-eye eng
     ).toBe(true);
     db.close();
   });
+
+  it('4. strips trailing punctuation from speaker names, attributes character_voice_drift, and excludes frontmatter/whitespace from avgWordCountPerChapter', () => {
+    const ch1Raw = `---\ntitle: 第一章\norder: 1\n---\n\n${Array.from({ length: 5 }, (_, i) => `米拉·科瓦尔下士。“短句${i + 1}。”`).join('\n')}\n`;
+    const ch2Raw = `---\ntitle: 第二章\norder: 2\n---\n\n${Array.from({ length: 5 }, (_, i) => `米拉·科瓦尔下士。“这里突然变成了一句非常非常长而且明显偏离前期短促风格的完整陈述句子${i + 1}。”`).join('\n')}\n`;
+    const pack = packMacroReviewEvidence({
+      projectId: 'proj_voice_wc',
+      scopeLevel: 'volume',
+      targetId: 'vol_1',
+      allowAdult: false,
+      chapters: [
+        { chapterId: 'ch_1', order: 1, text: ch1Raw, wordCount: ch1Raw.length },
+        { chapterId: 'ch_2', order: 2, text: ch2Raw, wordCount: ch2Raw.length },
+      ],
+      signals: {
+        characters: [{ entityId: 'char_mira', name: '米拉·科瓦尔下士。' }],
+      },
+    });
+    expect(pack.characterVoices[0]!.name).toBe('米拉·科瓦尔下士');
+    const drift = pack.layer1.findings.find((f) => f.issueCode === 'character_voice_drift');
+    expect(drift).toBeDefined();
+    expect(drift!.params.characterName).toBe('米拉·科瓦尔下士');
+    expect(String(drift!.params.summary)).toContain('米拉·科瓦尔下士');
+    expect(drift!.evidenceExcerpts?.[0]).toBe('【米拉·科瓦尔下士】');
+    const rawAvg = Math.round((ch1Raw.length + ch2Raw.length) / 2);
+    expect(pack.volumeLedger.pacingParams.avgWordCountPerChapter).toBeLessThan(rawAvg);
+  });
 });

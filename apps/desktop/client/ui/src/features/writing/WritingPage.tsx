@@ -64,7 +64,11 @@ import { useChapterDerivationSync } from './useChapterDerivationSync';
 import { ChainRunMetaBar, ChainTimelineFeed } from './ChainTimeline';
 import { modelChipView, resolveObservedChainSession } from './chainTimelineView';
 import { mapChainStatusToIndicator } from './reviewPhase';
-import { ChainSessionBar, PostWriteModeOverrideStrip } from './ChainSessionBar';
+import {
+  ChainSessionBar,
+  PostWriteModeOverrideStrip,
+  useAutoSelectNewChainRun,
+} from './ChainSessionBar';
 import { ChainOutcome } from './ChainOutcome';
 import { SourceUpdatesWorkspace } from '../source-updates/SourceUpdatesWorkspace';
 import { WritingManuscriptInspection } from './WritingManuscriptInspection';
@@ -101,6 +105,7 @@ import {
 } from './chapterDisplayTitle';
 import { useTourStore } from '../tour/tourStore';
 import { TOUR_STEPS } from '../tour/tourSteps';
+import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import {
   WritingCocreationFooterSlot,
   WritingCocreationToolbarSlot,
@@ -368,6 +373,7 @@ export function WritingPage() {
   const creatingFirstChapter = useAppStore((s) => s.creatingFirstChapter);
   const createFirstNovelChapter = useAppStore((s) => s.createFirstNovelChapter);
   const currentProjectPathForChain = currentProject?.path ?? null;
+  useAutoSelectNewChainRun(currentProjectPathForChain);
   const observedChainId = useAppStore((s) =>
     currentProjectPathForChain
       ? resolveObservedChainSession({
@@ -490,12 +496,10 @@ export function WritingPage() {
 
   const manuscriptLoadAttemptRef = useRef<string | null>(null);
   const sandboxChapterSeededPathRef = useRef<string | null>(null);
+  const isSandboxProject = isSandboxShowcaseMeta(currentProject);
   useEffect(() => {
-    const isSandbox = Boolean(
-      (currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
-    );
     const projPath = currentProject?.path ?? null;
-    if (!isSandbox || !projPath || novelChapters.length === 0 || inspection) return;
+    if (!isSandboxProject || !projPath || novelChapters.length === 0 || inspection) return;
     if (sandboxChapterSeededPathRef.current === projPath) return;
     if (writingChapterId !== null) {
       sandboxChapterSeededPathRef.current = projPath;
@@ -509,7 +513,7 @@ export function WritingPage() {
       sandboxChapterSeededPathRef.current = projPath;
       void openWriting(ch03);
     }
-  }, [currentProject, novelChapters, writingChapterId, inspection]);
+  }, [currentProject?.path, isSandboxProject, novelChapters, writingChapterId, inspection]);
   useEffect(() => {
     if (inspection) return;
     if (manuscriptLoaded) {
@@ -525,9 +529,6 @@ export function WritingPage() {
   }, [effectiveView, manuscriptPath, manuscriptLoaded, openChapter, inspection]);
 
   const observedPaused = observedRunStatus === 'paused';
-  const isSandboxProject = Boolean(
-    (currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
-  );
   useEffect(() => {
     if (!currentProject?.path || isSandboxProject || inspection) return;
     const entries = Object.entries(savedH1TitlesByChapterId);
@@ -678,17 +679,14 @@ export function WritingPage() {
   );
 
   useEffect(() => {
-    const isSandbox = Boolean(
-      (currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
-    );
-    if (!isSandbox || !tourActive) return;
+    if (!isSandboxProject || !tourActive) return;
     const stepId = TOUR_STEPS[tourStepIndex]?.id;
     if (stepId === 'writing-k1-drawer') {
       setActiveRightDrawer('reference');
     } else if (stepId === 'workbench-director') {
       setActiveRightDrawer('closed');
     }
-  }, [currentProject, tourActive, tourStepIndex]);
+  }, [isSandboxProject, tourActive, tourStepIndex]);
 
   const toggleRefDrawer = useCallback(() => {
     setActiveRightDrawer((prev) => {
@@ -865,6 +863,7 @@ export function WritingPage() {
             staleChapterIdSet={staleChapterIdSet}
             chapterStorySyncDrafts={chapterStorySyncDrafts}
             observedPaused={observedPaused}
+            chainRunning={observedRunStatus === 'running'}
             pausedChapterId={pausedChapterId}
             chaptersTitle={t('writing.chapters.title')}
             chaptersHint={t('writing.chapters.hint')}

@@ -1,4 +1,7 @@
-import { OPERATION_CALL_KEY_REVISION, OPERATION_ORIGIN_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import {
+  OPERATION_CALL_KEY_REVISION,
+  OPERATION_ORIGIN_REVISION,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
@@ -246,17 +249,20 @@ export function createChapterExecutionQualify(
         isPlainObject(result.model[0]) &&
         result.model[0].isError === false;
       if (cancellationOnly || isCompletedSuccess) {
-        qualifyNativeAcceptedToolProducer({
-          ...proof,
-          originalRequestId: proof.parent.originalRequestId,
-          occurrence: proof.occurrence,
-          submission,
-          inputEntry: chapterRecord(tx, 'entries', proof.inputEntryId),
-          assistant,
-          generation,
-          tool,
-          result,
-        });
+        qualifyNativeAcceptedToolProducer(
+          {
+            ...proof,
+            originalRequestId: proof.parent.originalRequestId,
+            occurrence: proof.occurrence,
+            submission,
+            inputEntry: chapterRecord(tx, 'entries', proof.inputEntryId),
+            assistant,
+            generation,
+            tool,
+            result,
+          },
+          cancellationOnly ? { cancelling: true } : undefined,
+        );
         if (
           isPlainObject(generation) &&
           isPlainObject(generation.state) &&

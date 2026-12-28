@@ -334,8 +334,23 @@ export async function executeChapterChainAndDecide(args: {
   let authorContentDecision: AuthorAnswer | undefined;
   if (contentDecisionRequired && executionLanding && ctx.questionChannel) {
     const isPlanEscalationWithoutDraft = Boolean(planEscalateAtDispatch);
+    const hardConflictSummaries = planEscalateAtDispatch
+      ? (planEscalateAtDispatch.findings.some((f) => f.severity === 'hard')
+          ? planEscalateAtDispatch.findings.filter((f) => f.severity === 'hard')
+          : planEscalateAtDispatch.findings
+        )
+          .slice(0, 2)
+          .map((f) => {
+            const raw = `${f.dimension}：${f.note}`.replace(/\s+/g, ' ').trim();
+            return raw.length <= 120 ? raw : `${raw.slice(0, 119)}…`;
+          })
+      : [];
+    const conflictInlineBlock =
+      hardConflictSummaries.length > 0
+        ? `\n主要冲突：\n${hardConflictSummaries.map((line, i) => `${i + 1}. ${line}`).join('\n')}`
+        : '';
     const questionText = isPlanEscalationWithoutDraft
-      ? '写前规划审核发现结构性冲突或硬缺口，本章尚未开写正文。请确认按审阅意见修正规划后继续写，或先讨论规划冲突。'
+      ? `写前规划审核发现结构性冲突或硬缺口，本章尚未开写正文。${conflictInlineBlock}\n请确认按审阅意见修正规划后继续写，或先讨论规划冲突。`
       : '章节核查或审读发现仍需讨论的内容问题。原生检查点与已有候选已经保留；请说明先解决什么，或保留草稿结束本轮。';
     const candidates = isPlanEscalationWithoutDraft
       ? [{ headline: '按审阅意见修正规划并继续写' }, { headline: '先讨论规划冲突，暂不开写' }]

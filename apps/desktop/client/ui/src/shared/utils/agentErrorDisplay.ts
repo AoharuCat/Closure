@@ -155,6 +155,16 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
     detail: false,
   },
   {
+    match: /\bnative-chapter-checkpoint-(?:current-unavailable|terminal)\b/i,
+    key: 'agent.errorNativeCheckpointCurrentUnavailable',
+    detail: false,
+  },
+  {
+    match: /\b(?:unanswered:\s*domain-wait:\s*)?writer-tool-errors:three-consecutive-rounds\b/i,
+    key: 'agent.errorWriterToolThreeConsecutiveRounds',
+    detail: false,
+  },
+  {
     match: /\bchapter_chain_terminal_error\b|\bnative-chapter-checkpoint-[a-z0-9-]+\b/i,
     key: 'agent.errorChainResumeRefused',
     detail: false,

@@ -46,7 +46,8 @@ import { DispatchDraftCard, dispatchDraftBadgeKey } from './DispatchDraftCard';
 import { ChainDirectiveCard, parseChainDirectiveJson } from './ChainDirectiveCard';
 import { ReviewFindingsCard, extractReaderAuditFindings } from './ReviewFindingsCard';
 import { Collapsible } from '../../shared/components/Collapsible';
-import { toolPresentation, toolLabel, roleLabel, parseChildTag } from './toolMeta';
+import { formatChildHeaderRoleForMessage } from '../../shared/store/agentRoleLabel';
+import { toolPresentation, toolLabel, parseChildTag } from './toolMeta';
 import { useAgyBridgeLaneActive } from './useAgyBridgeLane';
 import { useTypewriter } from './useTypewriter';
 import {
@@ -1065,6 +1066,15 @@ function AgentMessageItemImpl({
         ? { sessionId: originSessionId, entryId: message.nativeEntryId, callId }
         : undefined;
 
+    const stepCards = stepResults.map((r, i) => (
+      <AgentToolCard
+        key={`step-${i}`}
+        result={r}
+        bridge={bridgeOnTool}
+        manuscriptContext={manuscriptContext(r.toolCallId)}
+      />
+    ));
+
     return (
       <div className="agent-msg agent-msg-tool">
         {cardBoardViews.map((board, i) => (
@@ -1102,26 +1112,10 @@ function AgentMessageItemImpl({
                 </>
               }
             >
-              {stepResults.map((r, i) => (
-                <AgentToolCard
-                  key={`step-${i}`}
-                  result={r}
-                  bridge={bridgeOnTool}
-                  manuscriptContext={manuscriptContext(r.toolCallId)}
-                />
-              ))}
+              {stepCards}
             </Collapsible>
           ) : (
-            <div className="agent-work-steps">
-              {stepResults.map((r, i) => (
-                <AgentToolCard
-                  key={`step-${i}`}
-                  result={r}
-                  bridge={bridgeOnTool}
-                  manuscriptContext={manuscriptContext(r.toolCallId)}
-                />
-              ))}
-            </div>
+            <div className="agent-work-steps">{stepCards}</div>
           ))}
         {turnNarrativeRead && <NarrativeTurnReadSummaryView summary={turnNarrativeRead} />}
         {forkButton && <div className="agent-msg-footer-actions">{forkButton}</div>}
@@ -1229,6 +1223,9 @@ function AgentMessageItemImpl({
     Boolean(assistantContent || hasCouncilToolCall);
   const effectiveOpinionReceipt = opinionReceipt ?? extractMessageOpinionReceipt(message);
 
+  const childHeaderRole = childTag
+    ? formatChildHeaderRoleForMessage(childTag.role, modelConfigForBadge, message.generatedBy, t)
+    : '';
   return (
     <div
       className={`agent-msg agent-msg-assistant${childTag ? ' agent-msg-assistant--child' : ''}${enter ? ' closure-agent-msg-enter' : ''}`}
@@ -1241,8 +1238,7 @@ function AgentMessageItemImpl({
           <>
             {childTag.source === 'skill' ? t('agent.childSkill') : t('agent.subAgent')}
             {' · '}
-            {roleLabel(childTag.role, t)}
-            {childTag.depth > 1 ? ` · d${childTag.depth}` : ''}
+            {childHeaderRole}
           </>
         ) : isCouncilHost ? (
           <>

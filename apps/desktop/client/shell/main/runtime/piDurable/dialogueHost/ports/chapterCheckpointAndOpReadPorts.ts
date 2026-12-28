@@ -27,7 +27,11 @@ import type {
 import { join } from 'node:path';
 import type { DomainPortsDeps } from './domainPortsDeps';
 import type { DialogueHostAllPorts } from '../types/publicContracts';
-import { isTerminalUnrecoverableChapterErrorSnapshot } from './chapterCheckpointErrorPolicy';
+import {
+  assertNoPresentationOnlyPauseInTx,
+  isTerminalUnrecoverableChapterErrorSnapshot,
+  recoverChapterCheckpointOnAuthorAbortInTx,
+} from './chapterCheckpointErrorPolicy';
 import {
   emitSupersededPlanPauseCleanup,
   isPreDraftPlanningLoopEscalateSnapshot,
@@ -43,6 +47,7 @@ export function createChapterCheckpointAndOpReadPorts(
   | 'persistNativeChapterCheckpoint'
   | 'readNativeChapterCheckpoint'
   | 'consumeNativeChapterCheckpoint'
+  | 'recoverChapterCheckpointOnAuthorAbort'
   | 'qualifyNativeAuthorProfileTool'
   | 'runNativeOperationTool'
   | 'readNativeOperationSourceRevisions'
@@ -50,9 +55,11 @@ export function createChapterCheckpointAndOpReadPorts(
   | 'readNativeOperationRoleModel'
 > {
   const {
+    actor,
     assertProject,
     ensureHost,
     exactOperationBindingInTx,
+    now,
     projectPath,
     readOperationSourceReceiptsInTx,
   } = deps.kernel;
@@ -148,16 +155,7 @@ export function createChapterCheckpointAndOpReadPorts(
           input.previous !== undefined &&
           isTerminalUnrecoverableChapterErrorSnapshot(input.snapshot)
         ) {
-          const currentRow = tx.getSync<{
-            run_id: string;
-            revision: number;
-            snapshot_hash: string;
-            status: string;
-          }>(
-            'SELECT run_id,revision,snapshot_hash,status FROM closure_pi_chapter_current WHERE project_path=? AND parent_session_id=?',
-            projectPath,
-            input.parentSessionId,
-          );
+          const currentRow = chapterCheckpoints.findCurrent(tx, input.parentSessionId);
           if (
             currentRow?.status === 'paused' &&
             currentRow.run_id === input.previous.runId &&
@@ -231,46 +229,34 @@ export function createChapterCheckpointAndOpReadPorts(
             retirement = { key, capture, author: chapterAuthorActive.get(key) };
         }
         if (!input.author) return chapterCheckpoints.read(tx, input);
-        const row = tx.getSync<{ status: string }>(
-          'SELECT status FROM closure_pi_chapter_current WHERE project_path=? AND parent_session_id=?',
-          projectPath,
-          input.parentSessionId,
-        );
+        let row = chapterCheckpoints.findCurrent(tx, input.parentSessionId);
         if (!row) {
           const own = chapterAuthorBinding(tx, {
             projectPath,
             sessionId: input.parentSessionId,
             originalRequestId: input.author.originalRequestId,
           });
-          if (
-            tx.getSync(
-              'SELECT 1 FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? LIMIT 1',
-              projectPath,
-              input.parentSessionId,
-            )
-          )
+          const healed = chapterCheckpoints.tryAutoHealTerminalCurrent(tx, input.parentSessionId);
+          if (healed.kind === 'non-terminal-or-corrupt') {
             return sessionRefusal('native-chapter-checkpoint-current-unavailable');
-          // Presentation is never a resume grant. Its presence can only prevent
-          // silently replacing a pause whose authoritative snapshot was not saved.
-          const count = tx.getSync<{ n: number }>(
-            'SELECT count(*) AS n FROM (SELECT id FROM entries WHERE conversation_id=? LIMIT 32769)',
-            Number(own.conversationId),
-          );
-          if (!count || count.n > 32768)
-            return sessionRefusal('native-chapter-checkpoint-history-window-unsupported');
-          let pause: unknown;
-          try {
-            pause = tx.getSync(
-              "SELECT 1 FROM entries WHERE conversation_id=? AND json_extract(record,'$.kind')='pi.tool-result' AND json_extract(record,'$.model[0].toolName')='write_chapter' AND json_extract(record,'$.model[0].details.summary.status')='paused' LIMIT 1",
-              Number(own.conversationId),
-            );
-          } catch {
-            return sessionRefusal('native-chapter-checkpoint-history-corrupt');
           }
-          if (pause) return sessionRefusal('native-chapter-checkpoint-presentation-only');
-          return undefined;
+          if (healed.kind === 'healed') {
+            row = healed.row;
+          } else {
+            // Presentation is never a resume grant; block silently replacing an unsaved pause.
+            assertNoPresentationOnlyPauseInTx(tx, own.conversationId, sessionRefusal);
+            return undefined;
+          }
         }
         if (row?.status === 'terminal') {
+          if (chapterCheckpoints.isAuthorAbortRecovery(tx, input.parentSessionId, row)) {
+            chapterAuthorBinding(tx, {
+              projectPath,
+              sessionId: input.parentSessionId,
+              originalRequestId: input.author.originalRequestId,
+            });
+            return undefined;
+          }
           const completed = chapterCheckpoints.read(tx, { ...input, forCancellation: true });
           // A completed run is history. A separately admitted author call can start
           // a fresh operation; failed/cancelled/expired pauses are never cleared here.
@@ -388,6 +374,38 @@ export function createChapterCheckpointAndOpReadPorts(
           if (intake) chapterAuthorIntakes.pop();
         }
       });
+    },
+    async recoverChapterCheckpointOnAuthorAbort(input) {
+      assertProject(input.projectPath);
+      const host = await ensureHost();
+      const recovered = await host.runtime.adapter.transactionSyncQueued((tx) =>
+        recoverChapterCheckpointOnAuthorAbortInTx({
+          tx,
+          projectPath,
+          parentSessionId: input.parentSessionId,
+          actor,
+          now,
+          ...(input.expectedRunId !== undefined ? { expectedRunId: input.expectedRunId } : {}),
+          ...(input.reason !== undefined ? { reason: input.reason } : {}),
+          ...(input.cancelFailed ? { cancelFailed: true } : {}),
+          chapterCheckpoints,
+        }),
+      );
+      if (recovered.sealed && recovered.priorOperation) {
+        const priorKey = chapterOperationKey(recovered.priorOperation);
+        chapterCancellationCaptures.delete(priorKey);
+        chapterAuthorActive.delete(priorKey);
+      }
+      if (recovered.childConversationId) {
+        await host.runtime.authority
+          .cancelAuthorityQueued('conversation', recovered.childConversationId)
+          .catch(() => undefined);
+      }
+      return {
+        sealed: recovered.sealed,
+        ...(recovered.runId ? { runId: recovered.runId } : {}),
+        ...(recovered.alreadySealed ? { alreadySealed: true } : {}),
+      };
     },
     async qualifyNativeAuthorProfileTool(input) {
       assertProject(input.projectPath);

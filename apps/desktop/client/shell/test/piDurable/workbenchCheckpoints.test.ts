@@ -47,6 +47,7 @@ it('takes one preimage including saved author work and a postimage on the existi
     .mockResolvedValueOnce({ oid: 'post' });
   await Promise.all([f.checkpoints.begin('1', 'task'), f.checkpoints.begin('1', 'task')]);
   expect(createNode).toHaveBeenCalledTimes(1);
+  expect(createNode).toHaveBeenNthCalledWith(1, 'project', 'AI 任务开始前 · 已保存的作者内容');
   expect(initRepo).not.toHaveBeenCalled();
   await f.checkpoints.finish('1', 'task', 'completed');
   expect(createNode).toHaveBeenCalledTimes(2);

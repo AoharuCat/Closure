@@ -396,4 +396,22 @@ describe('CandidateQuestionCard：Fluent 2 输入区、快捷键与防退化 CSS
       undefined,
     );
   });
+
+  it('chapter-content:* escalation questions render writing plan confirmation title', () => {
+    seedStore({
+      pendingQuestionsBySession: {
+        'sess-a': [
+          question({
+            questionId: 'chapter-content:ep-6:plan-escalate',
+            question: '确认本章主线走向？',
+            candidates: [{ headline: '方案 A' }],
+          }),
+        ],
+      },
+    });
+    const { container } = render(<CandidateQuestionCard />);
+    expect(container.querySelector('.agent-question-card-label')?.textContent).toBe(
+      '写作规划待确认',
+    );
+  });
 });

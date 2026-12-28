@@ -1,5 +1,14 @@
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
-import type { NativeDialoguePorts, RunChapterChainSummary } from '@closure/shared-contracts';
+import {
+  findLatestChapterHistoryInTx,
+  type ChapterCurrentRow,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpointRecovery';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type {
+  NativeDialoguePorts,
+  PiNativeOperationRef,
+  RunChapterChainSummary,
+} from '@closure/shared-contracts';
 
 const TERMINAL_UNRECOVERABLE_CHAPTER_ERROR_RE =
   /native-enhanced-chapter-original-mismatch|native-one-shot-original-live-record-corrupt|native-chapter-checkpoint-|read-context-checkpoint-scope-changed|admission-authority\(/i;
@@ -177,4 +186,253 @@ export async function tryHandleTerminalCheckpointResumeError(input: {
   } catch {
     return undefined;
   }
+}
+
+export function assertNoPresentationOnlyPauseInTx(
+  tx: BetterSqliteTransactionContext,
+  conversationId: string,
+  refuse: (code: string) => never,
+): void {
+  const count = tx.getSync<{ n: number }>(
+    'SELECT count(*) AS n FROM (SELECT id FROM entries WHERE conversation_id=? LIMIT 32769)',
+    Number(conversationId),
+  );
+  if (!count || count.n > 32768) refuse('native-chapter-checkpoint-history-window-unsupported');
+  let pause: unknown;
+  try {
+    pause = tx.getSync(
+      "SELECT 1 FROM entries WHERE conversation_id=? AND json_extract(record,'$.kind')='pi.tool-result' AND json_extract(record,'$.model[0].toolName')='write_chapter' AND json_extract(record,'$.model[0].details.summary.status')='paused' LIMIT 1",
+      Number(conversationId),
+    );
+  } catch {
+    refuse('native-chapter-checkpoint-history-corrupt');
+  }
+  if (pause) refuse('native-chapter-checkpoint-presentation-only');
+}
+
+export interface AuthorAbortCheckpointRecoveryTxResult {
+  readonly sealed: boolean;
+  readonly runId?: string;
+  readonly alreadySealed?: boolean;
+  readonly priorOperation?: PiNativeOperationRef;
+  readonly childConversationId?: string;
+}
+
+/**
+ * Explicit author-abort recovery inside the host SQLite transaction:
+ * seals `closure_pi_chapter_current` to `status='terminal'` with an auditable tombstone when
+ * the pointer is missing behind historical rows, corrupt/unreadable, or stuck in a terminal/error
+ * state, while leaving genuinely healthy `completed` / cleanly-aborted checkpoints untouched.
+ */
+export function recoverChapterCheckpointOnAuthorAbortInTx(input: {
+  readonly tx: BetterSqliteTransactionContext;
+  readonly projectPath: string;
+  readonly parentSessionId: string;
+  readonly actor: string;
+  readonly now: () => number;
+  readonly expectedRunId?: string;
+  readonly reason?: string;
+  readonly cancelFailed?: boolean;
+  readonly chapterCheckpoints: {
+    findCurrent(
+      tx: BetterSqliteTransactionContext,
+      parentSessionId: string,
+    ): ChapterCurrentRow | undefined;
+    isAuthorAbortRecovery(
+      tx: BetterSqliteTransactionContext,
+      parentSessionId: string,
+      row?: ChapterCurrentRow,
+    ): boolean;
+    read(
+      tx: BetterSqliteTransactionContext,
+      request: {
+        projectPath: string;
+        parentSessionId: string;
+        expectedRunId?: string;
+        forCancellation?: true;
+      },
+    ): { operation: PiNativeOperationRef; snapshot: unknown } | undefined;
+    sealAuthorAbortRecovery(
+      tx: BetterSqliteTransactionContext,
+      request: {
+        readonly parentSessionId: string;
+        readonly actor: string;
+        readonly reason: string;
+      },
+    ): {
+      readonly runId: string;
+      readonly revision: number;
+      readonly snapshotHash: string;
+      readonly priorOperation?: PiNativeOperationRef;
+    };
+  };
+}): AuthorAbortCheckpointRecoveryTxResult {
+  const { tx, projectPath, parentSessionId, actor, now, expectedRunId, chapterCheckpoints } = input;
+  let row: ChapterCurrentRow | undefined;
+  let duplicateCurrentConflict = false;
+  try {
+    row = chapterCheckpoints.findCurrent(tx, parentSessionId);
+  } catch (err) {
+    if (err instanceof Error && err.message === 'native-chapter-checkpoint-current-unavailable') {
+      duplicateCurrentConflict = true;
+    } else {
+      throw err;
+    }
+  }
+  let shouldSeal = false;
+  let sealReason = input.reason ?? 'author-abort-recovery';
+
+  if (duplicateCurrentConflict) {
+    shouldSeal = true;
+    sealReason = input.reason ?? 'author-abort-duplicate-current-rows';
+  } else if (!row) {
+    const history = findLatestChapterHistoryInTx(tx, projectPath, parentSessionId);
+    if (!history) return { sealed: false };
+    shouldSeal = true;
+    sealReason = input.reason ?? 'author-abort-missing-current';
+  } else {
+    if (chapterCheckpoints.isAuthorAbortRecovery(tx, parentSessionId, row)) {
+      return { sealed: true, alreadySealed: true, runId: row.run_id };
+    }
+    const runIdMismatch = expectedRunId !== undefined && expectedRunId !== row.run_id;
+    let readableSnapshotStatus: string | undefined;
+    let readFailed = false;
+    try {
+      const saved = chapterCheckpoints.read(tx, {
+        projectPath,
+        parentSessionId,
+        forCancellation: true,
+      });
+      readableSnapshotStatus =
+        isPlainObject(saved?.snapshot) && typeof saved.snapshot.status === 'string'
+          ? saved.snapshot.status
+          : undefined;
+    } catch {
+      readFailed = true;
+    }
+    if (readFailed) {
+      shouldSeal = true;
+      sealReason = input.reason ?? 'author-abort-corrupt-checkpoint';
+    } else if (row.status === 'terminal') {
+      if (readableSnapshotStatus === 'completed') return { sealed: false };
+      if (readableSnapshotStatus === 'aborted' && !input.cancelFailed) return { sealed: false };
+      shouldSeal = true;
+      sealReason = input.reason ?? `author-abort-terminal-${readableSnapshotStatus ?? 'unknown'}`;
+    } else if (runIdMismatch) {
+      // Refuse to clobber a healthy, readable active checkpoint belonging to a different run.
+      return { sealed: false };
+    } else {
+      shouldSeal = true;
+      sealReason = input.reason ?? `author-abort-unsealed-${row.status}`;
+    }
+  }
+
+  if (!shouldSeal) return { sealed: false };
+  const sealed = chapterCheckpoints.sealAuthorAbortRecovery(tx, {
+    parentSessionId,
+    actor,
+    reason: sealReason,
+  });
+  let childConversationId: string | undefined;
+  if (sealed.priorOperation && sealed.priorOperation.sessionId !== parentSessionId) {
+    try {
+      const childMap = tx.getSync<{ conversation_id: string }>(
+        "SELECT conversation_id FROM closure_pi_session_map WHERE project_path=? AND business_id=? AND map_kind IN ('child','oneshot')",
+        sealed.priorOperation.projectPath,
+        sealed.priorOperation.sessionId,
+      );
+      if (childMap?.conversation_id) {
+        childConversationId = childMap.conversation_id;
+        tx.runSync(
+          `UPDATE closure_pi_authority
+           SET cancelled = 1, cancel_generation = cancel_generation + 1,
+               input_revision = input_revision + 1, basis_epoch = basis_epoch + 1, updated_at_ms = ?
+           WHERE scope = 'conversation' AND scope_id = ? AND cancelled = 0`,
+          now(),
+          childConversationId,
+        );
+      }
+    } catch {
+      // Best-effort child authority cancellation during explicit author-abort recovery.
+    }
+  }
+  return {
+    sealed: true,
+    runId: sealed.runId,
+    ...(sealed.priorOperation ? { priorOperation: sealed.priorOperation } : {}),
+    ...(childConversationId ? { childConversationId } : {}),
+  };
+}
+
+export async function executeAuthorAbortChapterChainWithRecovery(input: {
+  readonly projectPath: string;
+  readonly sessionId: string;
+  readonly expectedRunId?: string;
+  readonly cancelChapterOperation: (
+    sessionId: string,
+    projectPath: string,
+    expectedRunId?: string,
+  ) => Promise<void>;
+  readonly clearChainSnapshot: (sessionId: string) => boolean;
+  readonly recoverCheckpoint?: (req: {
+    projectPath: string;
+    parentSessionId: string;
+    expectedRunId?: string;
+    reason?: string;
+    cancelFailed?: boolean;
+  }) => Promise<{ readonly sealed: boolean; readonly runId?: string }>;
+  readonly emitAbortedSentinel: () => void;
+  readonly logger: {
+    info: (meta: Record<string, unknown>, msg: string) => void;
+    warn: (meta: Record<string, unknown>, msg: string) => void;
+  };
+}): Promise<RunChapterChainSummary> {
+  const { projectPath, sessionId, expectedRunId, logger } = input;
+  let cancelError: unknown;
+  try {
+    await input.cancelChapterOperation(sessionId, projectPath, expectedRunId);
+  } catch (err) {
+    cancelError = err;
+    logger.warn(
+      { err: err instanceof Error ? err.message : String(err), projectPath, sessionId },
+      'closure:resume-chapter-chain: cancelChapterOperation threw during abort → trying author-abort checkpoint recovery',
+    );
+  }
+  const cleared = input.clearChainSnapshot(sessionId);
+  let recovered: { readonly sealed: boolean; readonly runId?: string } = { sealed: false };
+  if (input.recoverCheckpoint) {
+    try {
+      recovered = await input.recoverCheckpoint({
+        projectPath,
+        parentSessionId: sessionId,
+        ...(expectedRunId !== undefined ? { expectedRunId } : {}),
+        ...(cancelError !== undefined
+          ? {
+              cancelFailed: true,
+              reason: cancelError instanceof Error ? cancelError.message : String(cancelError),
+            }
+          : {}),
+      });
+    } catch (recErr) {
+      logger.warn(
+        { err: recErr instanceof Error ? recErr.message : String(recErr), projectPath, sessionId },
+        'closure:resume-chapter-chain: author-abort checkpoint recovery skipped',
+      );
+    }
+  }
+  if (!cleared && !recovered.sealed && cancelError !== undefined) {
+    throw cancelError;
+  }
+  logger.info(
+    { projectPath, sessionId, hadSnapshot: cleared, recoveredSealed: recovered.sealed },
+    'closure:resume-chapter-chain: abort → chainSnapshot cleared',
+  );
+  if (cleared || recovered.sealed) {
+    input.emitAbortedSentinel();
+  }
+  return {
+    status: 'aborted',
+    ...(recovered.runId ? { runId: recovered.runId } : {}),
+    errors: cleared || recovered.sealed ? [] : ['no paused chain to abort (chainSnapshot absent)'],
+  };
 }

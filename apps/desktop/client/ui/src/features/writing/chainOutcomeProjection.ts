@@ -145,6 +145,20 @@ export function isTerminalUnresumableErrorLine(line: string): boolean {
   return AUTHORITY_REVOKED_ERROR_RE.test(line) || TERMINAL_UNRESUMABLE_ERROR_RE.test(line);
 }
 
+export function isBrokenCurrentCheckpointErrorLine(line: string): boolean {
+  return /\bnative-chapter-checkpoint-(?:current-unavailable|terminal)\b/i.test(line);
+}
+
+export function isFrozenChainStatus(status: string | undefined): boolean {
+  return (
+    status === 'completed' ||
+    status === 'error' ||
+    status === 'aborted' ||
+    status === 'paused' ||
+    status === 'interrupted'
+  );
+}
+
 export function humanizeOutcomeErrorLine(line: string, t: (key: string) => string): string {
   const prefixMatch = line.match(/^(节点(?:失败|受阻)[：:]\s*|Node (?:failed|blocked):\s*)/i);
   const prefix = prefixMatch ? prefixMatch[1] : '';

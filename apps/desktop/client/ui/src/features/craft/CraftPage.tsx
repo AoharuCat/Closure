@@ -177,8 +177,7 @@ export function CraftPage() {
     void pinRevision;
     if (!projectPath) return [];
     const persisted = extractPinnedCraftGuideIds(creativeFields);
-    if (persisted !== undefined) return persisted;
-    return readLegacyPinnedCraftGuides(projectPath);
+    return persisted ?? readLegacyPinnedCraftGuides(projectPath);
   }, [creativeFields, pinRevision, projectPath]);
   useEffect(() => {
     if (projectPath && typeof loadProjectWritingRulesConfig === 'function') {
@@ -195,9 +194,7 @@ export function CraftPage() {
       creativeFields,
       updateField,
     });
-    if (migrated !== null) {
-      setPinRevision((n) => n + 1);
-    }
+    if (migrated !== null) setPinRevision((n) => n + 1);
   }, [creativeFields, isSandboxShowcase, projectDocumentHydrated, projectPath, updateField]);
   const allowAdult = useMemo(
     () => resolveUiAllowAdult(currentProject, projectWritingRulesByPath),
@@ -214,7 +211,9 @@ export function CraftPage() {
     if (projectGenreTags.length === 0) return new Set<string>();
     try {
       const bundle = resolveGenrePresetBundle(projectGenreTags, allowAdult);
-      return new Set<string>(bundle.playbookIds);
+      return bundle.isFallback || bundle.matchedTaxonomyValues.length === 0
+        ? new Set<string>()
+        : new Set<string>(bundle.playbookIds);
     } catch {
       return new Set<string>();
     }

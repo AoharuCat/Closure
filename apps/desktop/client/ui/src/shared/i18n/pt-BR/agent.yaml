@@ -42,6 +42,8 @@ agent:
   nativeResponseFailed: "Falha na resposta"
   prewriteGate:
     blockedBannerTitle: "As verificações antes do capítulo {chapter} falharam"
+    blockedBannerTitleCurrent: "As verificações prévias do capítulo atual não passaram"
+    skipBannerTitleCurrent: "Confirmar pular verificações do capítulo atual"
     skipBannerTitle: "Confirme se deseja pular as verificações do capítulo {chapter}"
     blockedBannerDesc: "Pré-requisitos essenciais ainda não estão prontos. Use as ações rápidas abaixo para completá-los."
     noModelBlockedDesc: "Nenhum modelo de texto disponível está configurado. Esta etapa obrigatória não pode ser ignorada."
@@ -55,6 +57,10 @@ agent:
     skipConfirmBody: "{count} verificação(ões) pré-escrita ainda não passaram. Pular pode causar voz indefinida, desvios de cenário ou falta de âncoras. Escrever mesmo assim?"
     skipAuthorMessage: "Entendo os riscos e confirmo pular as verificações antes do capítulo {chapter}. Pode começar a escrever."
     skipAuthorMessageWithToken: "Entendo os riscos e confirmo pular as verificações antes do capítulo {chapter} (token: {token}). Pode começar a escrever."
+    skipConfirmTitleCurrent: "Pular verificações prévias do capítulo atual?"
+    skipConfirmBodyCurrent: "{count} verificação(ões) prévia(s) não passaram. Pular pode causar deriva de voz ou falta de âncoras. Escrever mesmo assim?"
+    skipAuthorMessageCurrent: "Entendo os riscos e confirmo pular as verificações prévias do capítulo atual. Pode iniciar o rascunho."
+    skipAuthorMessageWithTokenCurrent: "Entendo os riscos e confirmo pular as verificações prévias do capítulo atual (token: {token}). Pode iniciar o rascunho."
   nativeResponseAborted: "Resposta interrompida"
   nativeResponseUnavailable: "Status da resposta indisponível no momento"
   errorChatgptPlanInterrupted: "O canal de login do ChatGPT sofreu um tempo limite ou desconexão breve. Clique em Continuar do checkpoint ou Tentar novamente para retomar."
@@ -103,7 +109,7 @@ agent:
     sceneConceptionLabel: Planejar a próxima cena juntos
     sceneConceptionPrompt: "@screenwriting-craft Ajude-me a planejar a próxima cena principal por alguns ângulos e viradas diferentes:"
     openingAuditLabel: Revisar capítulos iniciais
-    openingAuditPrompt: "@opening-three-chapters-optimizer Revise meus três primeiros capítulos: ganchos, conflito e ritmo:"
+    openingAuditPrompt: "[Diagnóstico dos três primeiros capítulos] Revise meus três primeiros capítulos: ganchos, conflito e ritmo:"
     writersRoomLabel: Diagnosticar e revisar rascunho
     writersRoomPrompt: "@writers-room-revision-coach Analise meu rascunho atual por vários ângulos e sugira revisões pontuais:"
   opinionReceipt:
@@ -407,6 +413,8 @@ agent:
   errorNativeLiveRecordCorrupt: "O registro local desta tarefa está corrompido, então a execução foi interrompida para proteger seus dados. Faça uma nova solicitação ou reinicie o aplicativo."
   errorNativeChapterOriginalMismatch: "O contexto original deste capítulo não corresponde mais, então não é seguro retomar. Atualize o estado do capítulo e reinicie."
   errorChainResumeRefused: "Esta execução de capítulo não pode ser retomada do ponto de controle agora. Verifique o estado e inicie uma nova."
+  errorNativeCheckpointCurrentUnavailable: "Um ponto de verificação anterior desta conversa está ausente. A escrita foi pausada para evitar duplicatas. Clique em \"Redefinir ponto de verificação\" abaixo ou inicie uma nova conversa no \"+\" no canto superior direito."
+  errorWriterToolThreeConsecutiveRounds: "As chamadas de ferramenta falharam por três rodadas seguidas; esta subtarefa foi interrompida."
   errorNativeChildRunAborted: "A subtarefa de apoio foi interrompida"
   errorPreWriteConsultationTimedOut: "A consulta prévia atingiu o tempo limite. A preparação atual foi mantida; tente novamente mais tarde ou ajuste o modelo."
   errorChapterUnresolved: "Não foi possível localizar o arquivo do capítulo de destino — sincronize ou crie o capítulo primeiro e tente novamente."
@@ -751,6 +759,7 @@ agent:
   elapsedMinutes: "{value} min"
   elapsedHours: "{value}h {rest}m"
   questionCardLabel: "Pergunta de metodologia"
+  planEscalateCardLabel: "Confirmar plano de escrita"
   toolPhaseProgress: "{count} chamadas concluídas, ainda processando (~{seconds}s)…"
   newContentHint: "Novo conteúdo"
   questionOpenHint: "Pergunta aberta — escreva sua resposta"

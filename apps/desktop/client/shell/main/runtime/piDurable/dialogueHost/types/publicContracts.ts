@@ -66,11 +66,18 @@ import type {
   CodeModeLocalTool,
   CodeModeMcpLeaf,
 } from '@closure/pi-runtime-host/runtime/codeMode';
-import type { LcmHostBudgets, LcmProjectKbPort, LcmRerankPort } from '@closure/pi-runtime-host/runtime/lcm';
+import type {
+  LcmHostBudgets,
+  LcmProjectKbPort,
+  LcmRerankPort,
+} from '@closure/pi-runtime-host/runtime/lcm';
 import type { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import type { ClosureAuthorApplicationLane } from '../../../researchAuthor';
 import type { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
-import type { GatewayServicesOptions, PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import type {
+  GatewayServicesOptions,
+  PiGatewayServices,
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import type { GatewayModelsHandle } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import type { NativeDecisionQualification } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionExecutor';
 import type { NativeEnhancedClassificationPolicy } from '../../nativeEnhancedClassification';
@@ -311,6 +318,17 @@ export interface NativeWorkbenchModePort {
     sessionId: string;
     state: 'discussion' | 'execution';
   }): Promise<WorkbenchAuthority>;
+  recoverChapterCheckpointOnAuthorAbort?(input: {
+    projectPath: string;
+    parentSessionId: string;
+    expectedRunId?: string;
+    reason?: string;
+    cancelFailed?: boolean;
+  }): Promise<{
+    readonly sealed: boolean;
+    readonly runId?: string;
+    readonly alreadySealed?: boolean;
+  }>;
 }
 
 export type NativeAxisCompletionPorts = Required<

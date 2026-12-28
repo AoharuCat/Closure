@@ -310,7 +310,7 @@ async function ownedTextProvider(runId: string) {
           }
           if (nativeAccepted === 2)
             assert(
-              messageText(results[1].content).includes('作者选择了候选 0'),
+              messageText(results[1].content).includes('作者选择了候选 1'),
               'The actual native author question must have been answered through public UI',
             );
         }

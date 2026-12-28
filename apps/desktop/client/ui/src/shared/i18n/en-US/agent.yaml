@@ -45,6 +45,8 @@ agent:
   nativeResponseFailed: "Response failed"
   prewriteGate:
     blockedBannerTitle: "Chapter {chapter} pre-write checks did not pass"
+    blockedBannerTitleCurrent: "Current chapter pre-write checks did not pass"
+    skipBannerTitleCurrent: "Confirm skipping pre-write checks for the current chapter"
     skipBannerTitle: "Confirm skipping pre-write checks for Chapter {chapter}"
     blockedBannerDesc: "Key prerequisites are not ready yet. Use the quick actions below to complete them."
     noModelBlockedDesc: "No usable text generation model is configured. This required setup step cannot be skipped."
@@ -58,6 +60,10 @@ agent:
     skipConfirmBody: "{count} pre-write check(s) have not passed. Skipping may lead to unestablished voice, setting drift, or missing anchors. Draft anyway?"
     skipAuthorMessage: "I understand the risks and confirm skipping pre-write checks for Chapter {chapter}. Please start drafting."
     skipAuthorMessageWithToken: "I understand the risks and confirm skipping pre-write checks for Chapter {chapter} (token: {token}). Please start drafting."
+    skipConfirmTitleCurrent: "Skip pre-write checks for the current chapter?"
+    skipConfirmBodyCurrent: "{count} pre-write check(s) have not passed. Skipping may lead to unestablished voice, setting drift, or missing anchors. Draft anyway?"
+    skipAuthorMessageCurrent: "I understand the risks and confirm skipping pre-write checks for the current chapter. Please start drafting."
+    skipAuthorMessageWithTokenCurrent: "I understand the risks and confirm skipping pre-write checks for the current chapter (token: {token}). Please start drafting."
   nativeResponseAborted: "Response interrupted"
   nativeResponseUnavailable: "Response status unavailable"
   errorChatgptPlanInterrupted: "ChatGPT sign-in channel timed out or disconnected briefly. Click Continue from checkpoint or Retry to resume."
@@ -111,7 +117,7 @@ agent:
     sceneConceptionLabel: "Plan the next scene together"
     sceneConceptionPrompt: "@screenwriting-craft Help me plan the next key scene from a few different angles and turns:"
     openingAuditLabel: "Check opening chapters"
-    openingAuditPrompt: "@opening-three-chapters-optimizer Review my first three chapters for hooks, conflict, and pacing:"
+    openingAuditPrompt: "[Opening Three-Chapter Audit] Review my first three chapters for hooks, conflict, and pacing:"
     writersRoomLabel: "Diagnose & revise draft"
     writersRoomPrompt: "@writers-room-revision-coach Review my current draft from multiple angles and suggest targeted revisions:"
   opinionReceipt:
@@ -458,6 +464,8 @@ agent:
   errorNativeLiveRecordCorrupt: "The local live record for this task appears damaged or invalid, so execution stopped to protect your data. Start a new request or restart the app to verify your files."
   errorNativeChapterOriginalMismatch: "The original chapter context for this task no longer matches, so it cannot resume safely. Refresh the chapter state and start again."
   errorChainResumeRefused: "This chapter run cannot be resumed from its checkpoint right now. Check the chapter and chat status, then start a new run."
+  errorNativeCheckpointCurrentUnavailable: "An earlier chapter checkpoint state is missing for this conversation. Writing was paused to prevent duplicates. Click \"Reset broken checkpoint\" below or start a new conversation with \"+\" in the top-right corner."
+  errorWriterToolThreeConsecutiveRounds: "Tool calls failed for three consecutive rounds; this subtask was stopped."
   errorNativeChildRunAborted: "The supporting subtask was interrupted"
   errorPreWriteConsultationTimedOut: "The pre-write consultation timed out. Existing preparation is kept; try again later or adjust your model settings."
   errorChapterUnresolved: "Could not resolve the target chapter file — sync or create the chapter first, then retry."
@@ -844,6 +852,7 @@ agent:
   # same mandatory card; prefill-then-edit counts as write-in (D5); details collapsed by
   # default (D11); aborting the run means giving up the turn, not skipping the question.
   questionCardLabel: "Methodology question"
+  planEscalateCardLabel: "Writing plan confirmation"
   toolPhaseProgress: "{count} tool calls done, still working (~{seconds}s)…"
   # CR-09-27-fluent2-workbench-4 (§7.6): pill shown when new content arrives while the
   # reader is scrolled up (click jumps to bottom; clears once back at bottom).

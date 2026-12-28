@@ -42,6 +42,8 @@ agent:
   nativeResponseFailed: "回覆失敗"
   prewriteGate:
     blockedBannerTitle: "第 {chapter} 章開寫前檢查未通過"
+    blockedBannerTitleCurrent: "目前章節開寫前檢查未通過"
+    skipBannerTitleCurrent: "目前章節需你確認是否略過檢查"
     skipBannerTitle: "第 {chapter} 章需你確認是否跳過檢查"
     blockedBannerDesc: "開寫前存在尚未就緒的關鍵條件，請先一鍵前往補齊。"
     noModelBlockedDesc: "未設定可用的文字生成模型，屬於不可跳過的基礎阻斷項，請先完成模型設定。"
@@ -55,6 +57,10 @@ agent:
     skipConfirmBody: "目前仍有 {count} 項寫前檢查未通過。跳過後可能出現文風未定型、設定脫節或資訊錨點缺失，確定繼續開寫嗎？"
     skipAuthorMessage: "我已知曉風險，確認跳過第 {chapter} 章開寫前檢查，請直接開寫。"
     skipAuthorMessageWithToken: "我已知曉風險，確認跳過第 {chapter} 章開寫前檢查（確認權杖：{token}），請直接開寫。"
+    skipConfirmTitleCurrent: "確認略過目前章節開寫前檢查？"
+    skipConfirmBodyCurrent: "目前仍有 {count} 項寫前檢查未通過。略過後可能出現文風未定型、設定脫節或資訊錨點缺失，確定繼續開寫嗎？"
+    skipAuthorMessageCurrent: "我已知曉風險，確認略過目前章節開寫前檢查，請直接開寫。"
+    skipAuthorMessageWithTokenCurrent: "我已知曉風險，確認略過目前章節開寫前檢查（確認權杖：{token}），請直接開寫。"
   nativeResponseAborted: "回覆已中斷"
   nativeResponseUnavailable: "暫時無法核實這則回覆的狀態"
   errorChatgptPlanInterrupted: "ChatGPT 登入通道連線短暫逾時或中斷，請點選「從斷點繼續」或「重試」復原。"
@@ -103,7 +109,7 @@ agent:
     sceneConceptionLabel: 一起構思下一場戲
     sceneConceptionPrompt: "@screenwriting-craft 請幫我從不同角度與轉折方向構思下一場核心戲："
     openingAuditLabel: 檢查前幾章開篇
-    openingAuditPrompt: "@opening-three-chapters-optimizer 請按簽約標準幫我檢查開篇前三章的鉤子、衝突與節奏："
+    openingAuditPrompt: "「開篇前三章診斷」請按簽約標準幫我檢查開篇前三章的鉤子、衝突與節奏："
     writersRoomLabel: 幫我診斷並改稿
     writersRoomPrompt: "@writers-room-revision-coach 請從多個視角幫我診斷目前草稿的問題，並給出局部改稿方案："
   opinionReceipt:
@@ -407,6 +413,8 @@ agent:
   errorNativeLiveRecordCorrupt: "目前任務的本機執行記錄出現異常或已損壞，系統已中止繼續執行以保護資料。請重新發起請求，或重新啟動應用後核對內容。"
   errorNativeChapterOriginalMismatch: "目前章節任務的原始來源記錄已發生變化，暫時無法安全繼續。請重新整理章節狀態後重新發起寫章或同步。"
   errorChainResumeRefused: "目前寫章任務暫不符合斷點續跑條件，請確認章節與對話狀態後重新發起寫章。"
+  errorNativeCheckpointCurrentUnavailable: "偵測到目前對話的舊寫章檢查點狀態缺失，已暫停寫入以防重複。可點擊下方「重設異常斷點」或右上角「+」新建對話後繼續寫作。"
+  errorWriterToolThreeConsecutiveRounds: "連續多輪工具呼叫失敗，本次子任務已中止"
   errorNativeChildRunAborted: "協助推演的子任務已中斷"
   errorPreWriteConsultationTimedOut: "開寫前會診已逾時，已暫停等待並保留現有準備結果。可稍後重試或調整模型後再試。"
   errorChapterUnresolved: "尚未比對到對應的章節檔案——請先同步或建立目標章節後再試。"
@@ -751,6 +759,7 @@ agent:
   elapsedMinutes: "{value} 分鐘"
   elapsedHours: "{value} 小時 {rest} 分"
   questionCardLabel: "方法論提問"
+  planEscalateCardLabel: "寫作規劃待確認"
   toolPhaseProgress: "已執行 {count} 項工具呼叫，仍在處理（約 {seconds} 秒）…"
   newContentHint: "有新內容"
   questionOpenHint: "開放問題——請寫下你的答案"

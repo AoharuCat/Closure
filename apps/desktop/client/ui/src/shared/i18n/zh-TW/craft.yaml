@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: 寫前完備度檢查
       cognitionGraph: 角色認知視角
       independentAgenda: 獨立行動議程
+      voiceAnchorFields: "角色定位、口頭禪與一句話錨點"
+      roleTag: "角色定位"
+      speechTic: "口頭禪"
+      oneLineAnchor: "一句話錨點"
+      npcAutonomy: "配角自主性"
+      dramaticMisalignment: "戲劇錯位"
+      antiDeusExMachinaAndSanderson: "防機械降神與能力代價法則"
+      cadenceChapters: "推進節奏章數"
       syncIntoStoryFiles: 並自動沉澱至作品設定與大綱檔案
       storyUnits: 劇情單元
       settingArchive: 對應設定檔案
@@ -902,7 +910,7 @@ kbIndex:
   count: "項目數"
   projectAssets: "資產（圖片等）"
   assetCards: "設定卡片"
-  settingMd: "設定散文（settings/*.md）"
+  settingMd: "設定散文文件"
   chapterChunks: "章節正文區塊"
   chapterSummaries: "章摘要"
   pending: "待補向量"

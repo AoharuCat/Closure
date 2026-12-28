@@ -644,11 +644,11 @@ describe('空时间线与运行摘要条', () => {
     ]);
     const { container } = render(
       <ChainRunMetaBar
-        run={runOf({ status: 'paused' })}
+        run={runOf({ status: 'paused', updatedAt: timeline.entries[0].at + 754_000 })}
         timeline={timeline}
         chapterTitle={null}
         modelChip={{ name: 'glm-5.3', fallbackFrom: 'glm-5.3-pro', reason: 'timeout: 网关超时' }}
-        now={timeline.entries[0].at + 754_000}
+        now={timeline.entries[0].at + 999_000}
       />,
     );
 

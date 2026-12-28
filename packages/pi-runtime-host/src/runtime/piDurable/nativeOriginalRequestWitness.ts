@@ -636,6 +636,17 @@ export function readNativeCancelledChapterOwner(
   return Object.freeze({ kind: 'cancelled-chapter-owner' });
 }
 
+const workbenchInputsBlock = (wb: WorkbenchInputOrigin | undefined) =>
+  wb
+    ? {
+        workbenchInputs: wb.inputs.map((i) => ({
+          submissionId: i.submissionId,
+          entryId: i.entryId,
+          entryHash: i.entryHash,
+        })),
+      }
+    : {};
+
 /** Read proof for an uncancelled chapter-chain parent tool whose turn crashed or errored before normal completion. */
 export function qualifyNativeUncancelledChapterToolProducer(
   input: CapturedToolInput,
@@ -663,9 +674,8 @@ export function qualifyNativeUncancelledChapterToolProducer(
     tool.input.callId !== occurrence.callId ||
     !isPlainObject(tool.state) ||
     tool.state.status !== 'terminal'
-  ) {
+  )
     return refuse('uncancelled-chapter-tool-unavailable');
-  }
   return {
     taskId: input.taskId,
     toolTaskId: input.toolTaskId,
@@ -673,28 +683,22 @@ export function qualifyNativeUncancelledChapterToolProducer(
     callCount: calls.length,
     paramsHash: input.paramsHash,
     callArgumentsHash: input.callArgumentsHash,
-    ...(workbench
-      ? {
-          workbenchInputs: workbench.inputs.map(({ submissionId, entryId, entryHash }) => ({
-            submissionId,
-            entryId,
-            entryHash,
-          })),
-        }
-      : {}),
+    ...workbenchInputsBlock(workbench),
   };
 }
 
 /** A separate read proof for an accepted tool. Live execution predicates stay live-only. */
 export function qualifyNativeAcceptedToolProducer(
   input: CapturedToolInput,
-  context?: { tx: BetterSqliteTransactionContext; projectPath: string },
+  context?: { tx?: BetterSqliteTransactionContext; projectPath?: string; cancelling?: boolean },
 ): NativeLiveToolProducer {
+  const wb = isPlainObject(input.preparedOrigin) && input.preparedOrigin.kind === 'generic';
   const workbench =
-    isPlainObject(input.preparedOrigin) && input.preparedOrigin.kind === 'generic' && context
+    wb && context?.tx && context.projectPath !== undefined
       ? readNativeWorkbenchToolInputOrigin(context.tx, input, context.projectPath)
       : undefined;
-  const { assistant, generation, state, calls } = readCapturedTool(input, false, workbench);
+  const cancel = context?.cancelling === true;
+  const { assistant, generation, state, calls } = readCapturedTool(input, cancel, workbench);
   const { tool, result, occurrence } = input;
   if (generation.abortRequested !== false) return refuse('accepted-tool-generation-unavailable');
   if (state.status === 'terminal') {
@@ -759,15 +763,7 @@ export function qualifyNativeAcceptedToolProducer(
     callCount: calls.length,
     paramsHash: input.paramsHash,
     callArgumentsHash: input.callArgumentsHash,
-    ...(workbench
-      ? {
-          workbenchInputs: workbench.inputs.map(({ submissionId, entryId, entryHash }) => ({
-            submissionId,
-            entryId,
-            entryHash,
-          })),
-        }
-      : {}),
+    ...workbenchInputsBlock(workbench),
   };
 }
 

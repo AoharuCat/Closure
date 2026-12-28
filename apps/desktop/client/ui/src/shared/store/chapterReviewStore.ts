@@ -22,6 +22,7 @@ export {
   metadataFromPausedSummary,
   projectResearchReviewHistory,
   type ChapterReviewState,
+  type ReviewAbortOptions,
   type ReviewContinueOptions,
   type ReviewRedoResult,
   type ReviewResumeError,
@@ -231,7 +232,7 @@ export const useChapterReviewStore = create<ChapterReviewState>()((set, get) => 
         undefined,
         revisionScope,
       ),
-    reviewAbort: (sessionId, findingsSource) => {
+    reviewAbort: (sessionId, findingsSource, options) => {
       const sid = sessionId ?? useAppStore.getState().agentSessionId;
       if (sid) clearB1State(sid);
       return runResume(
@@ -242,6 +243,9 @@ export const useChapterReviewStore = create<ChapterReviewState>()((set, get) => 
         sessionId,
         undefined,
         findingsSource,
+        undefined,
+        undefined,
+        options,
       ).then(() => undefined);
     },
 

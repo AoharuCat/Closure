@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MacroReviewReport } from '@closure/shared-contracts';
 import { MacroReviewCenter } from '../src/features/macro-review/MacroReviewCenter';
+import { formatMacroIssueText } from '../src/features/macro-review/MacroReviewPulseCard';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useMacroReviewStore } from '../src/shared/store/macroReviewStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
@@ -516,5 +517,28 @@ describe('MacroReviewCenter', () => {
     expect(col.textContent).not.toContain('[carry_over_foreshadows]');
     expect(col.textContent).not.toContain('(foreshadow/open');
     expect(col.textContent).not.toContain('fulfillment=');
+  });
+
+  it('Fix Wave #16C: formatMacroIssueText attributes character_voice_drift alerts with character name', () => {
+    const tFn = (k: string) => k;
+    expect(
+      formatMacroIssueText(
+        {
+          issueCode: 'character_voice_drift',
+          params: { characterName: '林晚晴' },
+        },
+        tFn,
+      ),
+    ).toBe('林晚晴 · cocreation.macroReview.issue.characterVoiceDrift');
+    expect(
+      formatMacroIssueText(
+        {
+          issueCode: 'character_voice_drift',
+          params: {},
+          evidenceExcerpts: ['【陈暮】'],
+        },
+        tFn,
+      ),
+    ).toBe('陈暮 · cocreation.macroReview.issue.characterVoiceDrift');
   });
 });

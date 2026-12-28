@@ -25,6 +25,7 @@ import {
   nativeSourceJson,
 } from '@closure/shell-core/core/storeRuntimeCore';
 export { nativeSourceHash, nativeSourceJson };
+import { SHELL_EFFECT_EVIDENCE_ADAPTER } from '@closure/desktop-agent';
 import {
   isChapterReadEvidenceDisposition,
   isFailedNoEffectOperationSettlement,
@@ -671,30 +672,18 @@ async function executeNativeOperationToolInner<T>(
   let status: 'confirmed' | 'failed-no-effect' | 'unknown' = 'unknown';
   let evidence: Json | undefined;
   try {
-    const noSourceSyncNoOp =
-      producer.toolId === 'sync_chapter_state' &&
-      !profile &&
-      !uncertain &&
-      !progress &&
-      !mention &&
-      metadata?.ok === true &&
-      metadata?.applied === false &&
-      metadata?.reason === 'no_change' &&
-      isPlainObject(result) &&
-      (result.effectEvidence as { noEffect?: unknown } | undefined)?.noEffect === true;
-    const failedNoEffect =
-      noSourceSyncNoOp ||
-      isFailedNoEffectOperationSettlement({
-        toolId: producer.toolId,
-        disposition,
-        profile,
-        uncertain,
-        progress,
-        mention,
-        result,
-        metadata,
-        hashFn: nativeSourceHash,
-      });
+    const failedNoEffect = isFailedNoEffectOperationSettlement({
+      toolId: producer.toolId,
+      disposition,
+      profile,
+      uncertain,
+      progress,
+      mention,
+      result,
+      metadata,
+      hashFn: nativeSourceHash,
+      expectedNoEffectAdapter: SHELL_EFFECT_EVIDENCE_ADAPTER,
+    });
     if (failedNoEffect) status = 'failed-no-effect';
     if (disposition?.status === 'confirmed' && (profile !== undefined || !uncertain)) {
       let receipt: unknown;

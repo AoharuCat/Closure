@@ -103,10 +103,12 @@
 .closure-settings-group__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
   max-width: 100%;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   align-items: center;
-  gap: var(--space-md);
+  gap: var(--space-sm);
 }
 
 .closure-settings-group__items {

@@ -113,6 +113,17 @@
   font-size: 14px;
 }
 
+.closure-status-indicator__idle-ring {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--colorNeutralStroke1);
+  background: transparent;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
 .closure-inline-notice__icon {
   margin-top: 2px;
   color: var(--info);

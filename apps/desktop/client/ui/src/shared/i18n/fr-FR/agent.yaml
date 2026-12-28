@@ -42,6 +42,8 @@ agent:
   nativeResponseFailed: "Échec de la réponse"
   prewriteGate:
     blockedBannerTitle: "Vérifications avant le chapitre {chapter} échouées"
+    blockedBannerTitleCurrent: "Les vérifications préalables du chapitre actuel ont échoué"
+    skipBannerTitleCurrent: "Confirmer le contournement des vérifications du chapitre actuel"
     skipBannerTitle: "Confirmer le passage des vérifications pour le chapitre {chapter}"
     blockedBannerDesc: "Des prérequis essentiels ne sont pas encore prêts. Utilisez les raccourcis ci-dessous pour les compléter."
     noModelBlockedDesc: "Aucun modèle de texte utilisable n'est configuré. Cette étape obligatoire ne peut pas être ignorée."
@@ -55,6 +57,10 @@ agent:
     skipConfirmBody: "{count} contrôle(s) préalable(s) n’ont pas réussi. Les ignorer peut entraîner une voix mal définie, des dérives d’univers ou des repères manquants. Rédiger quand même ?"
     skipAuthorMessage: "Je comprends les risques et je confirme ignorer les vérifications avant le chapitre {chapter}. Merci de commencer la rédaction."
     skipAuthorMessageWithToken: "Je comprends les risques et je confirme ignorer les vérifications avant le chapitre {chapter} (jeton : {token}). Merci de commencer la rédaction."
+    skipConfirmTitleCurrent: "Ignorer les vérifications préalables du chapitre actuel ?"
+    skipConfirmBodyCurrent: "{count} vérification(s) préalable(s) restent en échec. Ignorer peut entraîner un manque de cohérence ou de repères. Rédiger quand même ?"
+    skipAuthorMessageCurrent: "Je comprends les risques et confirme ignorer les vérifications préalables du chapitre actuel. Commencez le brouillon."
+    skipAuthorMessageWithTokenCurrent: "Je comprends les risques et confirme ignorer les vérifications préalables du chapitre actuel (jeton : {token}). Commencez le brouillon."
   nativeResponseAborted: "Réponse interrompue"
   nativeResponseUnavailable: "Statut de la réponse indisponible"
   errorChatgptPlanInterrupted: "Le canal de connexion ChatGPT a expiré ou s'est brièvement interrompu. Cliquez sur « Reprendre au point de contrôle » ou « Réessayer »."
@@ -103,7 +109,7 @@ agent:
     sceneConceptionLabel: Concevoir la prochaine scène ensemble
     sceneConceptionPrompt: "@screenwriting-craft Aide-moi à imaginer la prochaine scène clé sous plusieurs angles et retournements :"
     openingAuditLabel: Vérifier les premiers chapitres
-    openingAuditPrompt: "@opening-three-chapters-optimizer Vérifie mes trois premiers chapitres : accroche, conflit et rythme :"
+    openingAuditPrompt: "[Audit des trois premiers chapitres] Vérifie mes trois premiers chapitres : accroche, conflit et rythme :"
     writersRoomLabel: Diagnostiquer et réviser le brouillon
     writersRoomPrompt: "@writers-room-revision-coach Analyse mon brouillon sous plusieurs angles et propose des retouches ciblées :"
   opinionReceipt:
@@ -407,6 +413,8 @@ agent:
   errorNativeLiveRecordCorrupt: "L'enregistrement local de cette tâche est corrompu ; l'exécution a été arrêtée pour protéger vos données. Relancez une demande ou redémarrez l'application."
   errorNativeChapterOriginalMismatch: "Le contexte d'origine du chapitre ne correspond plus ; la reprise sûre est impossible. Actualisez l'état du chapitre et relancez."
   errorChainResumeRefused: "Cette rédaction de chapitre ne peut pas reprendre depuis son point de contrôle pour le moment. Vérifiez l'état et relancez."
+  errorNativeCheckpointCurrentUnavailable: "Un ancien point de contrôle de chapitre est manquant pour cette conversation. L’écriture a été mise en pause pour éviter les doublons. Cliquez sur « Réinitialiser le point de contrôle » ci-dessous ou ouvrez une nouvelle conversation avec « + » en haut à droite."
+  errorWriterToolThreeConsecutiveRounds: "Les appels d’outil ont échoué pendant trois tours consécutifs ; cette sous-tâche a été interrompue."
   errorNativeChildRunAborted: "La sous-tâche d'appui a été interrompue"
   errorPreWriteConsultationTimedOut: "La consultation préalable a expiré. La préparation actuelle est conservée ; réessayez plus tard ou ajustez le modèle."
   errorChapterUnresolved: "Impossible de trouver le fichier du chapitre cible — synchronisez ou créez d'abord le chapitre, puis réessayez."
@@ -754,6 +762,7 @@ agent:
   elapsedHours: "{value} h {rest} min"
 
   questionCardLabel: "Question de méthodologie"
+  planEscalateCardLabel: "Plan d’écriture à confirmer"
   toolPhaseProgress: "{count} appels d'outils terminés, en cours (~{seconds} s)…"
   newContentHint: "Nouveau contenu"
   questionOpenHint: "Question ouverte — rédigez votre réponse"

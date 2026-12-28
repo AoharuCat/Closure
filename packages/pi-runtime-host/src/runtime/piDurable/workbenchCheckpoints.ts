@@ -174,7 +174,7 @@ export class WorkbenchCheckpoints {
       try {
         const checkpoint = await withProjectLock(this.projectPath, async () => {
           if (!(await isGitRepo(this.projectPath))) await initRepo(this.projectPath);
-          const pre = await createNode(this.projectPath, 'AI任务开始前 · 已保存的作者内容');
+          const pre = await createNode(this.projectPath, 'AI 任务开始前 · 已保存的作者内容');
           return { version: 1 as const, preOid: pre.oid, status: 'prepared' as const };
         });
         await this.record(conversationId, requestId, checkpoint);

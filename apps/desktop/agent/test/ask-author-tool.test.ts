@@ -187,7 +187,7 @@ describe('ask_author — 工具执行（pending-resolve 往返）', () => {
       text: '内心自身阻碍',
     });
     const result = await executePromise;
-    expect(result.output).toContain('候选 3');
+    expect(result.output).toContain('候选 4');
     expect(result.output).toContain('内心自身阻碍');
     expect(result.metadata?.authorAnswer).toEqual({
       kind: 'candidate',

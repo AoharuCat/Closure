@@ -401,6 +401,23 @@ describe('model admission error classification', () => {
       ],
       ['native child run aborted', 'agent.errorNativeChildRunAborted'],
       ['pre-write consultation timed out', 'agent.errorPreWriteConsultationTimedOut'],
+      [
+        'native-chapter-checkpoint-current-unavailable',
+        'agent.errorNativeCheckpointCurrentUnavailable',
+      ],
+      ['native-chapter-checkpoint-terminal', 'agent.errorNativeCheckpointCurrentUnavailable'],
+      [
+        '链段续跑失败: native-chapter-checkpoint-terminal',
+        'agent.errorNativeCheckpointCurrentUnavailable',
+      ],
+      [
+        'unanswered: domain-wait: writer-tool-errors:three-consecutive-rounds',
+        'agent.errorWriterToolThreeConsecutiveRounds',
+      ],
+      [
+        'writer-tool-errors:three-consecutive-rounds',
+        'agent.errorWriterToolThreeConsecutiveRounds',
+      ],
     ];
     for (const [raw, key] of cases) {
       const zh = renderAgentErrorMessage(raw, tZh);
@@ -409,7 +426,7 @@ describe('model admission error classification', () => {
       expect(en).toBe(tEn(key));
       expect(zh).not.toContain(raw);
       expect(zh).not.toMatch(
-        /\b(policy-denied|conversation-cancelled|owner-unavailable|corrupt|mismatch|aborted|timed out|refused|chapter_chain_terminal_error|native-chapter-checkpoint)\b/i,
+        /\b(policy-denied|conversation-cancelled|owner-unavailable|corrupt|mismatch|aborted|timed out|refused|chapter_chain_terminal_error|native-chapter-checkpoint|writer-tool-errors)\b/i,
       );
     }
   });

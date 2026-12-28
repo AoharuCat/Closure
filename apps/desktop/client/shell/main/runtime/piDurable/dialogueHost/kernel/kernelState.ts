@@ -37,7 +37,10 @@ import type {
 import type { NativeEnhancedConversation } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
 import type { NativeEnhancedSummaryIntake } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSummary';
 import type { NativeInboxDocumentDelivery } from '@closure/pi-runtime-host/runtime/piDurable/nativeInboxDocumentContext';
-import type { NativeConfiguredRole, NativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import type {
+  NativeConfiguredRole,
+  NativeOperationSnapshot,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import type { NativeOriginalRequestBookend } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
 import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
@@ -47,6 +50,7 @@ import type {
   createWorkbenchDiscussionPlans,
   DiscussionExecutionBudget,
 } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
+import { sameCheckpointProjectPath } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpointRecovery';
 import { WorkbenchInputLine } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputLine';
 import {
   CARD_RUN_TASK_NAME,
@@ -386,7 +390,7 @@ export function createKernelCoreState(options: ClosureDialogueHostOptions) {
   });
 
   const assertProject = (inputProjectPath: string): void => {
-    if (inputProjectPath !== projectPath) {
+    if (!sameCheckpointProjectPath(inputProjectPath, projectPath)) {
       throw new Error(
         `pi dialogue host is bound to ${projectPath}; refusing cross-project call for ${inputProjectPath}`,
       );

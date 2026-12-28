@@ -1,3 +1,6 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EmotionCurve, WorldPatch } from '@closure/shared-contracts';
 import type { RunSnapshot } from '../src/contracts/run';
@@ -9,7 +12,12 @@ import {
   createMentionLedgerNode,
   MENTION_SIGNALS_NODE_KEY,
 } from '../src/nodes/mention-ledger-node';
-import { runWithReExtractChapterScope } from '../src/nodes/reExtractChapterScope';
+import {
+  registerReExtractChapterHostBridge,
+  runWithReExtractChapterScope,
+} from '../src/nodes/reExtractChapterScope';
+import { createSession, deleteSession } from '../src/agent/session';
+import { reExtractChapterImpl } from '../src/runtime/workflow/reExtractChapterRuntime';
 import { executeChapterWorkflow } from '../src/tool/write-chapter';
 import { registry } from '../src/tool/registry';
 import type { ToolContext, ToolDefinition } from '../src/types';
@@ -379,5 +387,78 @@ describe('write_chapter aborted guidance', () => {
     );
     expect(resCaught.output).toContain('写章已中止——无挂起断点');
     expect(resCaught.output).toContain('write_chapter');
+  });
+
+  it('hydrates initialArtifacts[world_state.events] from hostCallbacks.loadEpisodeWorldEvents when skipWorldExtraction=true', async () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'reextract-events-'));
+    const session = createSession({ projectPath: tmpDir, permissionMode: 'execution' });
+    const publishedArtifact = {
+      writes: [
+        {
+          sliceId: 'ep1:1',
+          episodeId: 'ep1',
+          storyTime: 1,
+          title: 's1',
+          patchCount: 1,
+          subjectCount: 1,
+          patches: [],
+        },
+      ],
+      totalPatches: 1,
+      totalSubjects: 1,
+      writeErrors: [],
+      backfilledFromPublished: true as const,
+    };
+    const loadEpisodeWorldEvents = vi.fn(async () => publishedArtifact);
+    try {
+      mkdirSync(path.join(tmpDir, 'chapters'), { recursive: true });
+      writeFileSync(
+        path.join(tmpDir, 'project.yaml'),
+        [
+          'episode_outlines:',
+          '  - id: ep1',
+          '    index: 0',
+          '    title: 第一章',
+          'novel:',
+          '  chapters:',
+          '    - id: ch-001',
+          '      title: 第一章',
+          '      sort_order: 0',
+          '      sections:',
+          '        - id: sec-1',
+          '          title: 第一节',
+          '          sort_order: 0',
+          '          content_file: chapters/ch-001.md',
+        ].join('\n'),
+        'utf8',
+      );
+      writeFileSync(
+        path.join(tmpDir, 'chapters', 'ch-001.md'),
+        '---\ntitle: 第一章\n---\n林澈推开铁门，看见窗边的旧信。',
+        'utf8',
+      );
+      registerReExtractChapterHostBridge({
+        forProject: () => ({ loadEpisodeWorldEvents }),
+      });
+      const reExtract = reExtractChapterImpl({
+        generateImpl: vi.fn(async () => ({
+          content: '{}',
+          toolCalls: [],
+          finishReason: 'stop' as const,
+          usage: { inputTokens: 1, outputTokens: 1 },
+        })),
+      } as never);
+      const res = await reExtract(session.id, {
+        chapterId: 'ch-001',
+        skipWorldExtraction: true,
+      });
+      expect(loadEpisodeWorldEvents).toHaveBeenCalledWith('ep1');
+      expect(res.stats?.worldWrites).toBe(1);
+      expect(res.stats?.worldPatches).toBe(1);
+    } finally {
+      registerReExtractChapterHostBridge(undefined);
+      deleteSession(session.id);
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

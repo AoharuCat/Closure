@@ -460,6 +460,14 @@ craft:
       preWriteReadiness: pre-write readiness check
       cognitionGraph: character cognition
       independentAgenda: independent agenda
+      voiceAnchorFields: "role tag, speech tic, and one-line anchor"
+      roleTag: "role tag"
+      speechTic: "speech tic"
+      oneLineAnchor: "one-line anchor"
+      npcAutonomy: "supporting-cast autonomy"
+      dramaticMisalignment: "dramatic misalignment"
+      antiDeusExMachinaAndSanderson: "earned-resolution and magic-cost rules"
+      cadenceChapters: "cadence interval (chapters)"
       syncIntoStoryFiles: and syncs into story files
       storyUnits: story units
       settingArchive: story setting archive
@@ -926,7 +934,7 @@ kbIndex:
   count: "Entries"
   projectAssets: "Assets (images)"
   assetCards: "Setting cards"
-  settingMd: "Setting prose (settings/*.md)"
+  settingMd: "Setting prose documents"
   chapterChunks: "Chapter chunks"
   chapterSummaries: "Chapter summaries"
   pending: "Pending vectors"

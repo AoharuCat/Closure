@@ -357,10 +357,10 @@ export function worldExtractionPromptVariables(
   return { ...frozenVars };
 }
 
-export const DEFAULT_WORLD_EXTRACTOR_MAX_CONCURRENCY = 2;
+export const DEFAULT_WORLD_EXTRACTOR_MAX_CONCURRENCY = 3;
 
 export interface BoundedWorldExtractionOptions {
-  /** 受控并发上限（默认 2；防 API 429）。 */
+  /** 受控并发上限（默认 3；5 轴从 3 轮收敛至 2 轮，仍防 API 429）。 */
   maxConcurrency?: number;
   /** 原生运行模式（currentNativeChapterOperation 在场）强制降为串行 1，保持逐轴 invocationKey 契约（默认 true）。 */
   respectNativeSerialGate?: boolean;
@@ -369,7 +369,7 @@ export interface BoundedWorldExtractionOptions {
 
 /**
  * 5 轴世界状态提取器的受控并发执行池（P2-1）：
- * - 非原生/批量独立提取：按 `maxConcurrency`（默认 2）有界并发运行，避免无界 5 并发打爆 API 429；
+ * - 非原生/批量独立提取：按 `maxConcurrency`（默认 3）有界并发运行，避免无界 5 并发打爆 API 429；
  * - 原生 `chapter-operation` 模式（`respectNativeSerialGate !== false` 且 `currentNativeChapterOperation()` 活跃）：
  *   自动门控为严格串行（concurrency = 1），保留 `native-chapter-operation` 的每轴独立 `nodeKey` / `invocationKey` 与时序契约。
  */

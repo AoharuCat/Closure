@@ -19,6 +19,8 @@ vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (
 );
 
 import { setTaskSlotResolver } from '@closure/desktop-agent';
+import { qualifyNativeAcceptedToolProducer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import { isPreDraftPlanningLoopEscalateSnapshot } from '../../main/runtime/piDurable/dialogueHost/ports/preDraftPlanPauseSupersede';
@@ -167,5 +169,141 @@ describe('pre-draft planning-loop ESCALATE checkpoint superseding', () => {
     expect(caught).toBeInstanceOf(Error);
     expect(f.readCurrent()?.status).toBe('paused');
     expect(f.readCurrent()?.run_id).toBe(pausedCur.run_id);
+  });
+
+  it('supersedes pre-draft ESCALATE pause even when prior parent turn submission became unanswered, while keeping normal resume strict', async () => {
+    const fEscalate = await createPlanPauseSupersedeFixture(cleanup, { verdict: 'escalate' });
+    await fEscalate.runTurn('turn-1-unanswered-escalate', async (author) => {
+      await fEscalate.runChain(author, 'Escalate outline before submission failure');
+      return 'Paused at brief-reviewer ESCALATE.';
+    });
+    const pausedCur = fEscalate.readCurrent()!;
+    const oldOp = fEscalate.readLatestOp();
+    fEscalate.setSubmissionStatus('turn-1-unanswered-escalate', 'unanswered');
+
+    let cont: unknown = 'unset';
+    let second: Awaited<ReturnType<typeof fEscalate.runChain>> | undefined;
+    await fEscalate.runTurn('turn-2-supersede-after-unanswered', async (author) => {
+      cont = await fEscalate.runtime.prepareChapterContinuation(
+        fEscalate.parent.id,
+        author.params,
+        {
+          sessionId: fEscalate.parent.id,
+          ...author,
+        },
+      );
+      second = await fEscalate.runChain(author, 'Revised outline after unanswered parent turn');
+      return 'Fresh chain started.';
+    });
+    expect(cont).toBeUndefined();
+    expect(second?.status).toBe('paused');
+    expect(second?.errors ?? []).toEqual([]);
+    expect(second?.runId).not.toBe(pausedCur.run_id);
+    expect(fEscalate.readCancelled(oldOp.sessionId)).toBe(1);
+    expect(fEscalate.readCancelled(fEscalate.parent.id)).toBe(0);
+
+    // Normal active continuation (non-cancelling) must still reject unanswered parent submissions.
+    const fNormal = await createPlanPauseSupersedeFixture(cleanup, { verdict: 'pass' });
+    await fNormal.runTurn('turn-1-unanswered-normal', async (author) => {
+      await fNormal.runChain(author, 'Non-escalate pause', ['brief']);
+      return 'Paused at brief.';
+    });
+    fNormal.setSubmissionStatus('turn-1-unanswered-normal', 'unanswered');
+
+    let normalErr: unknown;
+    await fNormal.runTurn('turn-2-normal-resume-rejected', async (author) => {
+      try {
+        await fNormal.runtime.prepareChapterContinuation(fNormal.parent.id, author.params, {
+          sessionId: fNormal.parent.id,
+          ...author,
+        });
+      } catch (err) {
+        normalErr = err;
+      }
+      return 'Refused.';
+    });
+    expect(normalErr).toBeInstanceOf(Error);
+    expect((normalErr as Error).message).toMatch(
+      /native-one-shot-original-(?:accepted-tool-)?submission-unavailable/,
+    );
+
+    // Direct boundary check: qualifyNativeAcceptedToolProducer rejects 'unanswered' unless cancelling === true.
+    const args = { episodeId: 'ep1' };
+    const argsHash = canonicalJsonHash(args);
+    const input = {
+      conversationId: '1',
+      originalRequestId: 'req-unanswered',
+      occurrence: {
+        kind: 'live-tool' as const,
+        sourceMessageId: 'pi:10',
+        callId: 'call-1',
+        callIndex: 0,
+        toolName: 'write_chapter',
+      },
+      submissionId: 1,
+      inputEntryId: 2,
+      taskId: 3,
+      toolTaskId: 4,
+      paramsHash: argsHash,
+      callArgumentsHash: argsHash,
+      preparedOrigin: {
+        version: 1,
+        conversationId: 1,
+        submissionId: 1,
+        requestId: 'req-unanswered',
+        inputEntryId: 2,
+        taskId: 3,
+      },
+      submission: {
+        id: 1,
+        type: 'input',
+        status: 'unanswered',
+        entry: 2,
+        conversationId: 1,
+        requestId: 'req-unanswered',
+      },
+      inputEntry: { id: 2, kind: 'pi.user', conversationId: 1 },
+      assistant: {
+        id: 10,
+        kind: 'pi.assistant',
+        byTaskId: 3,
+        conversationId: 1,
+        model: [
+          {
+            role: 'assistant',
+            content: [{ type: 'toolCall', id: 'call-1', name: 'write_chapter', arguments: args }],
+          },
+        ],
+      },
+      generation: {
+        id: 3,
+        kind: 'pi.generation',
+        conversationId: 1,
+        abortRequested: false,
+        state: { status: 'terminal', outcome: { status: 'completed', result: { entryId: 10 } } },
+      },
+      tool: {
+        id: 4,
+        kind: 'pi.tool',
+        owner: 3,
+        conversationId: 1,
+        abortRequested: false,
+        input: { assistant: 10, callId: 'call-1' },
+        state: { status: 'terminal', outcome: { status: 'completed', result: { entryId: 11 } } },
+      },
+      result: {
+        id: 11,
+        kind: 'pi.tool-result',
+        byTaskId: 4,
+        conversationId: 1,
+        model: [
+          { role: 'toolResult', toolCallId: 'call-1', toolName: 'write_chapter', isError: false },
+        ],
+      },
+    };
+    expect(() => qualifyNativeAcceptedToolProducer(input)).toThrow(
+      'native-one-shot-original-accepted-tool-submission-unavailable',
+    );
+    expect(qualifyNativeAcceptedToolProducer(input, { cancelling: true }).submissionId).toBe(1);
   });
 });

@@ -1423,6 +1423,22 @@ html[data-theme="dark"] :is(.closure-settings-dialog, .settings-page) {
 /* 粘性页首 / 底栏：铺满滚动容器左右内边距、不透明语义底色、底部分隔线与 --z-sticky 层级，
  * 彻底杜绝滚动时「保存设置」吸顶操作栏压盖下方卡片按钮（如「+ 添加站点」）。 */
 
+.closure-settings-dialog .settings-dialog-page:has(.kb-index-page) {
+  overflow-x: hidden;
+  scroll-padding-top: var(--space-xl);
+}
+
+.kb-index-page .closure-settings-group__header {
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.kb-index-page .closure-settings-group__actions > .fui-Button {
+  max-width: 100%;
+  white-space: normal;
+}
+
 .closure-settings-dialog .settings-dialog-page:has(.research-settings-page) {
   padding-top: 0;
   scroll-padding-top: 112px;

@@ -6,6 +6,11 @@ import type {
 } from '@closure/shared-contracts';
 import { resolveWorkbenchDraftAllowAdult } from '../../ipc/dualTrackShellHelpers';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import {
+  AUTHOR_ABORT_RECOVERY_BINDING_HASH,
+  isVerifiedAuthorAbortRecoveryRowInTx,
+  sameCheckpointProjectPath,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpointRecovery';
 import { WorkbenchDraftStore } from './workbenchDrafts';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 export type { WorkbenchHistoryMigration } from '@closure/shared-contracts';
@@ -107,21 +112,61 @@ export function migrateWorkbenchHistory(
     cursor = row.id;
   }
   // One snapshot per page bounds native checkpoint materialization (producer cap 32 MiB).
-  const versions = tx.allSync<{
-    archive_row_id: number;
-    run_id: string;
-    revision: number;
-    snapshot_hash: string;
-    snapshot_json: string;
-  }>(
-    'SELECT rowid AS archive_row_id,run_id,revision,snapshot_hash,snapshot_json FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? AND rowid>? ORDER BY rowid LIMIT 2',
-    owner.projectPath,
-    owner.sessionId,
-    checkpointCursor?.rowId ?? 0,
-  );
+  const versions = tx
+    .allSync<{
+      archive_row_id: number;
+      project_path: string;
+      run_id: string;
+      revision: number;
+      snapshot_hash: string;
+      snapshot_json: string;
+    }>(
+      'SELECT rowid AS archive_row_id,project_path,run_id,revision,snapshot_hash,snapshot_json FROM closure_pi_chapter_checkpoints WHERE parent_session_id=? AND rowid>? ORDER BY rowid',
+      owner.sessionId,
+      checkpointCursor?.rowId ?? 0,
+    )
+    .filter((v) => sameCheckpointProjectPath(v.project_path, owner.projectPath))
+    .slice(0, 2);
+  const isSupersededByLaterVerifiedAbort = (archiveRowId: number): boolean =>
+    tx
+      .allSync<{
+        project_path: string;
+        run_id: string;
+        revision: number;
+        snapshot_hash: string;
+      }>(
+        'SELECT project_path,run_id,revision,snapshot_hash FROM closure_pi_chapter_checkpoints WHERE parent_session_id=? AND binding_hash=? AND rowid>?',
+        owner.sessionId,
+        AUTHOR_ABORT_RECOVERY_BINDING_HASH,
+        archiveRowId,
+      )
+      .some(
+        (r) =>
+          sameCheckpointProjectPath(r.project_path, owner.projectPath) &&
+          isVerifiedAuthorAbortRecoveryRowInTx(tx, owner.projectPath, owner.sessionId, {
+            ...r,
+            status: 'terminal',
+            claim_id: null,
+          }),
+      );
   let nextCheckpoint = checkpointCursor;
   for (const version of versions.slice(0, 1)) {
-    const snapshot = JSON.parse(version.snapshot_json);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(version.snapshot_json);
+    } catch (parseErr) {
+      if (!isSupersededByLaterVerifiedAbort(version.archive_row_id)) throw parseErr;
+      nextCheckpoint = {
+        rowId: version.archive_row_id,
+        runId: version.run_id,
+        revision: version.revision,
+      };
+      continue;
+    }
+    const snapshot =
+      parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : undefined;
     const ref: PiNativeChapterCheckpointRef = {
       projectPath: owner.projectPath,
       parentSessionId: owner.sessionId,
@@ -129,13 +174,23 @@ export function migrateWorkbenchHistory(
       revision: version.revision,
       snapshotHash: version.snapshot_hash,
     };
-    if (snapshot.status === 'paused') {
+    if (snapshot?.status === 'paused') {
       if (
-        snapshot.projectPath !== owner.projectPath ||
+        typeof snapshot.projectPath !== 'string' ||
+        !sameCheckpointProjectPath(snapshot.projectPath, owner.projectPath) ||
         snapshot.runId !== version.run_id ||
         canonicalJsonHash(snapshot as Json) !== version.snapshot_hash
-      )
-        throw new Error('workbench-history-checkpoint-corrupt');
+      ) {
+        if (!isSupersededByLaterVerifiedAbort(version.archive_row_id)) {
+          throw new Error('workbench-history-checkpoint-corrupt');
+        }
+        nextCheckpoint = {
+          rowId: version.archive_row_id,
+          runId: version.run_id,
+          revision: version.revision,
+        };
+        continue;
+      }
       const id = `legacy-checkpoint:${canonicalJsonHash(ref as unknown as Json)}`;
       if (!latestArchivedVersion(tx, owner, id)) {
         store.write(tx, owner.sessionId, {

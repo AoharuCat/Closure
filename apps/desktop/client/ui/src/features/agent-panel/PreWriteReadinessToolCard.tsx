@@ -18,11 +18,33 @@ export interface ParsedPreWriteGateMetadata {
   readonly kind: 'prewrite-readiness-blocked' | 'prewrite-skip-confirmation-required';
   readonly failureCode?: string;
   readonly episodeId: string;
-  readonly chapterNumber: number;
+  readonly chapterNumber: number | null;
   readonly confirmToken?: string;
   readonly ttlSeconds?: number;
   readonly unskippableCheckIds: readonly string[];
   readonly missingChecks: readonly PreWriteFailedCheck[];
+}
+
+function asPositiveInt(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function resolvePreWriteChapterNumber(
+  rec: Record<string, unknown>,
+  valveObj: Record<string, unknown> | undefined,
+  episodeId: string,
+): number | null {
+  const fromRec = asPositiveInt(rec.chapterNumber);
+  if (fromRec !== null) return fromRec;
+  const fromValve = asPositiveInt(valveObj?.chapterNumber);
+  if (fromValve !== null) return fromValve;
+  const trimmedEp = episodeId.trim();
+  const tailMatch = /(?:^|[-_])(\d+)$/.exec(trimmedEp);
+  if (tailMatch) {
+    const parsed = Number(tailMatch[1]);
+    if (Number.isInteger(parsed) && parsed > 0) return parsed;
+  }
+  return null;
 }
 
 function asCheckList(raw: unknown): PreWriteFailedCheck[] {
@@ -77,14 +99,12 @@ export function extractPreWriteGateMetadata(metadata: unknown): ParsedPreWriteGa
   const unskippableCheckIds = Array.isArray(rec.unskippableCheckIds)
     ? rec.unskippableCheckIds.filter((x): x is string => typeof x === 'string' && x.length > 0)
     : [];
+  const episodeId = typeof rec.episodeId === 'string' ? rec.episodeId : '';
   return {
     kind: rawKind,
     failureCode: typeof rec.failureCode === 'string' ? rec.failureCode : undefined,
-    episodeId: typeof rec.episodeId === 'string' ? rec.episodeId : '',
-    chapterNumber:
-      typeof rec.chapterNumber === 'number' && Number.isFinite(rec.chapterNumber)
-        ? rec.chapterNumber
-        : 1,
+    episodeId,
+    chapterNumber: resolvePreWriteChapterNumber(rec, valveObj, episodeId),
     confirmToken: typeof rec.confirmToken === 'string' ? rec.confirmToken : undefined,
     ttlSeconds:
       typeof rec.ttlSeconds === 'number' && Number.isFinite(rec.ttlSeconds)
@@ -140,32 +160,54 @@ export function PreWriteReadinessToolCard({ metadata }: { metadata: unknown }) {
   const handleConfirmSkip = async () => {
     if (skipBlocked) return;
     const confirmed = await requestConfirm({
-      title: t('agent.prewriteGate.skipConfirmTitle', { chapter: gate.chapterNumber }),
-      message: t('agent.prewriteGate.skipConfirmBody', {
-        chapter: gate.chapterNumber,
-        count: gate.missingChecks.length,
-      }),
+      title:
+        gate.chapterNumber !== null
+          ? t('agent.prewriteGate.skipConfirmTitle', { chapter: gate.chapterNumber })
+          : t('agent.prewriteGate.skipConfirmTitleCurrent'),
+      message:
+        gate.chapterNumber !== null
+          ? t('agent.prewriteGate.skipConfirmBody', {
+              chapter: gate.chapterNumber,
+              count: gate.missingChecks.length,
+            })
+          : t('agent.prewriteGate.skipConfirmBodyCurrent', {
+              count: gate.missingChecks.length,
+            }),
       confirmLabel: t('agent.prewriteGate.skipBtn'),
       variant: 'warning',
     });
     if (!confirmed) return;
-    const message = gate.confirmToken
-      ? t('agent.prewriteGate.skipAuthorMessageWithToken', {
-          chapter: gate.chapterNumber,
-          token: gate.confirmToken,
-        })
-      : t('agent.prewriteGate.skipAuthorMessage', {
-          chapter: gate.chapterNumber,
-        });
+    const message =
+      gate.chapterNumber !== null
+        ? gate.confirmToken
+          ? t('agent.prewriteGate.skipAuthorMessageWithToken', {
+              chapter: gate.chapterNumber,
+              token: gate.confirmToken,
+            })
+          : t('agent.prewriteGate.skipAuthorMessage', {
+              chapter: gate.chapterNumber,
+            })
+        : gate.confirmToken
+          ? t('agent.prewriteGate.skipAuthorMessageWithTokenCurrent', {
+              token: gate.confirmToken,
+            })
+          : t('agent.prewriteGate.skipAuthorMessageCurrent');
     await sendAgentMessage(message);
   };
 
-  const bannerTitle = t(
-    gate.kind === 'prewrite-skip-confirmation-required'
-      ? 'agent.prewriteGate.skipBannerTitle'
-      : 'agent.prewriteGate.blockedBannerTitle',
-    { chapter: gate.chapterNumber },
-  );
+  const bannerTitle =
+    gate.chapterNumber !== null
+      ? t(
+          gate.kind === 'prewrite-skip-confirmation-required'
+            ? 'agent.prewriteGate.skipBannerTitle'
+            : 'agent.prewriteGate.blockedBannerTitle',
+          { chapter: gate.chapterNumber },
+        )
+      : t(
+          gate.kind === 'prewrite-skip-confirmation-required'
+            ? 'agent.prewriteGate.skipBannerTitleCurrent'
+            : 'agent.prewriteGate.blockedBannerTitleCurrent',
+        );
   const bannerBody = t(
     isSandbox
       ? 'agent.prewriteGate.sandboxBlockedDesc'
@@ -189,7 +231,7 @@ export function PreWriteReadinessToolCard({ metadata }: { metadata: unknown }) {
             const summaryText = formatPreWriteCheckSummary(
               check,
               {
-                chapterNumber: gate.chapterNumber,
+                chapterNumber: gate.chapterNumber ?? undefined,
                 humanizeFallback: () => t('agent.prewriteGate.unknownCheckFallback'),
               },
               t,
@@ -197,8 +239,10 @@ export function PreWriteReadinessToolCard({ metadata }: { metadata: unknown }) {
             const hintText = formatPreWriteCheckAuthorHint(
               check,
               {
-                chapterNumber: gate.chapterNumber,
-                episodeTitle: gate.episodeId || String(gate.chapterNumber),
+                chapterNumber: gate.chapterNumber ?? undefined,
+                episodeTitle:
+                  gate.episodeId ||
+                  (gate.chapterNumber !== null ? String(gate.chapterNumber) : undefined),
                 humanizeFallback: () => '',
               },
               t,

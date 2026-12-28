@@ -2157,21 +2157,35 @@ html[data-transparency="off"] .agent-typewriter-skip.fui-Button {
   flex-shrink: 0;
 }
 
-.agent-new-content-pill {
+.agent-messages:has(.agent-new-content-pill-anchor) {
+  padding-bottom: calc(var(--space-lg) + 2.5rem);
+}
+
+.agent-new-content-pill-anchor {
   position: sticky;
-  bottom: var(--space-sm);
-  align-self: center;
+  bottom: var(--space-xs);
+  z-index: var(--z-sticky);
+  display: flex;
+  justify-content: center;
+  margin-top: auto;
+  padding-top: var(--space-xs);
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.agent-new-content-pill {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: var(--space-3xs);
   padding: 0.25rem 0.75rem;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
-  background: var(--surface-container-high);
-  color: var(--on-surface-variant);
+  background: var(--surface-container-highest);
+  color: var(--on-surface);
   font-size: var(--text-xs);
   cursor: pointer;
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--shadow-medium, var(--shadow-soft));
 }
 
 .agent-new-content-pill:hover {

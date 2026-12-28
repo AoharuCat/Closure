@@ -327,10 +327,7 @@ export function formatNodeDuration(ms: number): string {
   return s > 0 ? `${m}m${String(s).padStart(2, '0')}s` : `${m}m`;
 }
 
-/**
- * entry 耗时区间终点：下一 entry.at（到达序近似——下一节点首事件即本节点收口后）；末条
- * entry 用调用方给的活动/终态参照（运行中 = now 活计时；终态 = run.updatedAt 停表）。
- */
+/** 已收口节点优先用 `completedAt` 停表，否则取下一 entry.at；未收口用 endFallback。 */
 export function entryDurationMs(
   entries: TimelineNodeEntry[],
   index: number,
@@ -338,7 +335,11 @@ export function entryDurationMs(
 ): number {
   const entry = entries[index];
   if (!entry) return 0;
-  return Math.max(0, (entries[index + 1]?.at ?? endFallback) - entry.at);
+  const endAt =
+    entry.status !== 'running' && typeof entry.completedAt === 'number'
+      ? entry.completedAt
+      : (entries[index + 1]?.at ?? endFallback);
+  return Math.max(0, endAt - entry.at);
 }
 
 // ── 多会话条 chip 投影（W6，design §6.1） ──
@@ -375,8 +376,7 @@ export function projectChainChips(input: {
   if (projectPath === undefined) return [];
   const chips: ChainChipView[] = [];
   for (const [sessionId, run] of Object.entries(input.chainRunBySession)) {
-    if (!run) continue;
-    if (!sameProjectPath(sessionProjects(sessionId), projectPath)) continue;
+    if (!run || !sameProjectPath(sessionProjects(sessionId), projectPath)) continue;
     const pausedChapterId = input.pausedReviewBySession[sessionId]?.chapterId;
     const chapter =
       pausedChapterId !== undefined
@@ -507,8 +507,7 @@ function resolveConfiguredWritingModelRef(
 }
 
 function formatModelRefDisplay(modelConfig: ModelConfig | undefined, ref: ModelRef): string {
-  const friendly = modelDisplayName(modelConfig, ref);
-  return friendly || `${ref.keyId} / ${ref.modelId}`;
+  return modelDisplayName(modelConfig, ref) || `${ref.keyId} / ${ref.modelId}`;
 }
 
 /**

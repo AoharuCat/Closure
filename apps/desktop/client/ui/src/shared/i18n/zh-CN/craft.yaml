@@ -477,6 +477,14 @@ craft:
       preWriteReadiness: 写前完备度检查
       cognitionGraph: 角色认知视角
       independentAgenda: 独立行动议程
+      voiceAnchorFields: "角色定位、口头禅与一句话锚点"
+      roleTag: "角色定位"
+      speechTic: "口头禅"
+      oneLineAnchor: "一句话锚点"
+      npcAutonomy: "配角自主性"
+      dramaticMisalignment: "戏剧错位"
+      antiDeusExMachinaAndSanderson: "防机械降神与能力代价法则"
+      cadenceChapters: "推进节奏章数"
       syncIntoStoryFiles: 并自动沉淀到作品设定与大纲档案
       storyUnits: 剧情单元
       settingArchive: 对应设定档案
@@ -961,7 +969,7 @@ kbIndex:
   count: "条目数"
   projectAssets: "资产（图片等）"
   assetCards: "设定卡片"
-  settingMd: "设定散文（settings/*.md）"
+  settingMd: "设定散文文档"
   # dogfood #42：章源两脸此前在状态里但从未展示。
   chapterChunks: "章节正文块"
   chapterSummaries: "章摘要"

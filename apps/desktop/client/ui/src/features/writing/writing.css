@@ -175,11 +175,19 @@
   transform: translateY(-50%);
 }
 
+.writing-chapter-main {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
 .writing-chapter-open {
   display: flex;
   align-items: center;
   gap: var(--space-2xs);
-  flex: 1 1 100%;
+  flex: 1 1 0;
   min-width: 0;
   min-height: 28px;
   border: none;
@@ -190,6 +198,24 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.writing-chapter-menu-btn {
+  flex-shrink: 0;
+  min-width: 22px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  opacity: 0;
+  color: var(--on-surface-variant);
+  transition: opacity var(--duration-faster) var(--curve-easy-ease);
+}
+
+.writing-chapter:hover .writing-chapter-menu-btn,
+.writing-chapter:focus-within .writing-chapter-menu-btn,
+.writing-chapter[data-selected="true"] .writing-chapter-menu-btn,
+.writing-chapter[data-menu-open="true"] .writing-chapter-menu-btn {
+  opacity: 1;
 }
 
 .writing-chapter-num {

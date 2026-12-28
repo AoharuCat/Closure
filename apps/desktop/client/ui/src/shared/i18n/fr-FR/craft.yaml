@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: contrôle de préparation avant écriture
       cognitionGraph: point de vue cognitif du personnage
       independentAgenda: agenda indépendant
+      voiceAnchorFields: "rôle, tic de langage et ancrage en une ligne"
+      roleTag: "rôle"
+      speechTic: "tic de langage"
+      oneLineAnchor: "ancrage en une ligne"
+      npcAutonomy: "autonomie des personnages secondaires"
+      dramaticMisalignment: "décalage dramatique"
+      antiDeusExMachinaAndSanderson: "règles anti-deus ex machina et coût des pouvoirs"
+      cadenceChapters: "cadence (chapitres)"
       syncIntoStoryFiles: et se synchronise dans les fichiers du récit
       storyUnits: unités narratives
       settingArchive: archive de codex associée
@@ -902,7 +910,7 @@ kbIndex:
   count: "Entrées"
   projectAssets: "Actifs (images)"
   assetCards: "Fiches codex"
-  settingMd: "Textes d'univers (settings/*.md)"
+  settingMd: "Documents de prose d’univers"
   chapterChunks: "Segments de chapitre"
   chapterSummaries: "Résumés de chapitre"
   pending: "Vecteurs en attente"

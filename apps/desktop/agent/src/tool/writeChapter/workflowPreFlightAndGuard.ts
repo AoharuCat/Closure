@@ -50,8 +50,11 @@ import {
   shouldEnforceExtendedPreWriteValve,
 } from './preWriteValveInput';
 import {
+  MISSING_SCENE_GUIDANCE,
+  buildPreWriteBlockedToolResult,
   buildPreWriteValveRemediationPlan,
   formatPreWriteValveFailureOutput,
+  resolvePreWriteChapterNumber as resolveChNum,
 } from './preWriteValveRemediation';
 import type { PreparedChapterChainBase } from './prepareSessionContext';
 import { runPreFreezeWorldPreflight } from './worldPreflight';
@@ -123,6 +126,7 @@ export async function runPreFlightBeforeDirector(args: {
     params.episodeId,
     settingsPresent,
   );
+  const chNum = resolveChNum(gateEpisode, project.episode_outlines, params.episodeId);
   const rawProjectSnapshot = (project as unknown as Record<string, unknown>)[
     'native_chapter_project_snapshot'
   ] as Record<string, unknown> | undefined;
@@ -184,7 +188,7 @@ export async function runPreFlightBeforeDirector(args: {
         sessionId: ctx.sessionId,
         projectPath: ctx.projectPath,
         episodeId: params.episodeId,
-        chapterNumber: typeof gateEpisode?.index === 'number' ? gateEpisode.index + 1 : 1,
+        chapterNumber: chNum,
         isManualAuthorOrigin: Boolean(ctx.manualChapter),
         currentUserTurnCount: countRealAuthorUserTurns(ctx.sessionId),
         skipReadinessValve: params.skipReadinessValve,
@@ -215,10 +219,7 @@ export async function runPreFlightBeforeDirector(args: {
               gateEpisode,
             )
           : '';
-      const missingSceneGuidance =
-        err.readiness === 'needs_plot'
-          ? '\n建议先调用 scene_graph_update 为本集保存真实分场后再写章；若作者明确要求跳过分场按骨架直接开写，请显式传入 outlineDepth="skeleton" 或 skipReadinessValve=true。'
-          : '';
+      const missingSceneGuidance = err.readiness === 'needs_plot' ? MISSING_SCENE_GUIDANCE : '';
       const valveResult = await evalValve(params.skipReadinessValve);
       const remediationPlan = buildPreWriteValveRemediationPlan(valveResult);
       const enforceExtended = shouldEnforceExtendedPreWriteValve(
@@ -227,18 +228,16 @@ export async function runPreFlightBeforeDirector(args: {
         ctx.projectPath,
       );
       const legacyOutput = `Brief 未就绪，无法开始写章（${err.readiness}）：${err.missing}${coverageNote}${missingSceneGuidance}`;
-      gateState.earlyBlockedResult = {
-        title: `write_chapter: ${params.episodeId}`,
+      gateState.earlyBlockedResult = buildPreWriteBlockedToolResult({
+        episodeId: params.episodeId,
+        chapterNumber: chNum,
+        readiness: err.readiness,
+        valveResult,
+        remediationPlan,
         output: enforceExtended
           ? `${legacyOutput}\n\n${formatPreWriteValveFailureOutput(`开写前还有 ${valveResult.failedChecks.length} 项未就绪`, valveResult, remediationPlan)}`
           : legacyOutput,
-        metadata: {
-          type: 'prewrite-readiness-blocked',
-          readiness: err.readiness,
-          nextAction: valveResult.nextAction,
-          readinessValve: { ...valveResult, ...remediationPlan },
-        },
-      };
+      });
       return { stop: true };
     }
     throw err;
@@ -252,19 +251,17 @@ export async function runPreFlightBeforeDirector(args: {
     const valveResult = await evalValve(params.skipReadinessValve);
     if (!valveResult.passed) {
       const remediationPlan = buildPreWriteValveRemediationPlan(valveResult);
-      gateState.earlyBlockedResult = {
-        title: `write_chapter: ${params.episodeId}`,
+      gateState.earlyBlockedResult = buildPreWriteBlockedToolResult({
+        episodeId: params.episodeId,
+        chapterNumber: chNum,
+        valveResult,
+        remediationPlan,
         output: formatPreWriteValveFailureOutput(
           `write_chapter(${params.episodeId}) 开写前还有 ${valveResult.failedChecks.length} 项未就绪`,
           valveResult,
           remediationPlan,
         ),
-        metadata: {
-          type: 'prewrite-readiness-blocked',
-          nextAction: valveResult.nextAction,
-          readinessValve: { ...valveResult, ...remediationPlan },
-        },
-      };
+      });
       return { stop: true };
     }
     initialArtifacts['prewrite_readiness_valve'] = valveResult;

@@ -266,14 +266,29 @@ export async function createPlanPauseSupersedeFixture(
     ).cancelled;
   };
 
+  const setSubmissionStatus = (requestId: string, status: string) => {
+    const row = database()
+      .prepare('SELECT id, record FROM submissions WHERE request_id=?')
+      .get(requestId) as { id: number; record: string } | undefined;
+    if (!row) throw new Error(`missing submission for ${requestId}`);
+    const parsed = JSON.parse(row.record) as Record<string, unknown>;
+    parsed.status = status;
+    database()
+      .prepare('UPDATE submissions SET record=? WHERE id=?')
+      .run(JSON.stringify(parsed), row.id);
+  };
+
   return {
     projectPath,
+    host,
     runtime,
     parent,
+    database,
     runTurn,
     runChain,
     readCurrent,
     readLatestOp,
     readCancelled,
+    setSubmissionStatus,
   };
 }

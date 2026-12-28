@@ -42,6 +42,8 @@ agent:
   nativeResponseFailed: "Antwort fehlgeschlagen"
   prewriteGate:
     blockedBannerTitle: "Prüfungen vor Kapitel {chapter} nicht bestanden"
+    blockedBannerTitleCurrent: "Vorabprüfungen für das aktuelle Kapitel nicht bestanden"
+    skipBannerTitleCurrent: "Überspringen der Vorabprüfungen für das aktuelle Kapitel bestätigen"
     skipBannerTitle: "Überspringen der Prüfungen vor Kapitel {chapter} bestätigen"
     blockedBannerDesc: "Wichtige Voraussetzungen fehlen noch. Nutze die Schnellaktionen unten, um sie zu ergänzen."
     noModelBlockedDesc: "Kein nutzbares Textmodell konfiguriert. Dieser Pflichtschritt kann nicht übersprungen werden."
@@ -55,6 +57,10 @@ agent:
     skipConfirmBody: "{count} Vorab-Prüfung(en) sind noch nicht bestanden. Beim Überspringen drohen unklare Erzählstimme, Weltenbrüche oder fehlende Anker. Trotzdem schreiben?"
     skipAuthorMessage: "Ich kenne die Risiken und bestätige, die Prüfungen vor Kapitel {chapter} zu überspringen. Bitte mit dem Schreiben beginnen."
     skipAuthorMessageWithToken: "Ich kenne die Risiken und bestätige, die Prüfungen vor Kapitel {chapter} zu überspringen (Token: {token}). Bitte mit dem Schreiben beginnen."
+    skipConfirmTitleCurrent: "Vorabprüfungen für das aktuelle Kapitel überspringen?"
+    skipConfirmBodyCurrent: "{count} Vorabprüfung(en) sind noch offen. Beim Überspringen können Stilbrüche oder Widersprüche entstehen. Trotzdem schreiben?"
+    skipAuthorMessageCurrent: "Ich kenne die Risiken und überspringe die Vorabprüfungen für das aktuelle Kapitel. Bitte beginne mit dem Entwurf."
+    skipAuthorMessageWithTokenCurrent: "Ich kenne die Risiken und überspringe die Vorabprüfungen für das aktuelle Kapitel (Token: {token}). Bitte beginne mit dem Entwurf."
   nativeResponseAborted: "Antwort unterbrochen"
   nativeResponseUnavailable: "Antwortstatus derzeit nicht prüfbar"
   errorChatgptPlanInterrupted: "Der ChatGPT-Anmeldekanal hatte ein kurzes Timeout oder Verbindungsproblem. Klicke auf „Ab Prüfpunkt fortsetzen“ oder „Erneut versuchen“."
@@ -103,7 +109,7 @@ agent:
     sceneConceptionLabel: Nächste Szene gemeinsam planen
     sceneConceptionPrompt: "@screenwriting-craft Hilf mir, die nächste Schlüsselszene aus verschiedenen Blickwinkeln und Wendungen zu planen:"
     openingAuditLabel: Erste Kapitel prüfen
-    openingAuditPrompt: "@opening-three-chapters-optimizer Prüfe meine ersten drei Kapitel auf Aufhänger, Konflikt und Tempo:"
+    openingAuditPrompt: "[Analyse der ersten drei Kapitel] Prüfe meine ersten drei Kapitel auf Aufhänger, Konflikt und Tempo:"
     writersRoomLabel: "Entwurf prüfen & überarbeiten"
     writersRoomPrompt: "@writers-room-revision-coach Prüfe meinen aktuellen Entwurf aus mehreren Perspektiven und schlage gezielte Änderungen vor:"
   opinionReceipt:
@@ -407,6 +413,8 @@ agent:
   errorNativeLiveRecordCorrupt: "Der lokale Laufzeitdatensatz dieser Aufgabe ist beschädigt; zum Schutz deiner Daten wurde abgebrochen. Starte eine neue Anfrage oder die App neu."
   errorNativeChapterOriginalMismatch: "Der ursprüngliche Kapitelkontext dieser Aufgabe stimmt nicht mehr überein. Aktualisiere den Kapitelstatus und starte erneut."
   errorChainResumeRefused: "Dieser Kapitellauf kann derzeit nicht vom Checkpoint fortgesetzt werden. Prüfe Kapitel- und Chat-Status und starte neu."
+  errorNativeCheckpointCurrentUnavailable: "Der frühere Kapitel-Prüfpunkt dieser Unterhaltung fehlt. Der Schreibvorgang wurde pausiert, um Duplikate zu vermeiden. Klicke unten auf „Fehlerhaften Prüfpunkt zurücksetzen“ oder starte oben rechts über „+“ eine neue Unterhaltung."
+  errorWriterToolThreeConsecutiveRounds: "Werkzeugaufrufe sind drei Runden hintereinander fehlgeschlagen; diese Teilaufgabe wurde abgebrochen."
   errorNativeChildRunAborted: "Die unterstützende Teilaufgabe wurde unterbrochen"
   errorPreWriteConsultationTimedOut: "Die Vorab-Beratung hat das Zeitlimit überschritten. Bisherige Vorbereitungen bleiben erhalten; versuche es später erneut oder passe das Modell an."
   errorChapterUnresolved: "Zugehörige Kapiteldatei nicht gefunden — synchronisiere oder erstelle das Kapitel zuerst."
@@ -751,6 +759,7 @@ agent:
   elapsedMinutes: "{value} Min."
   elapsedHours: "{value} Std. {rest} Min."
   questionCardLabel: "Methodik-Rückfrage"
+  planEscalateCardLabel: "Schreibplan bestätigen"
   toolPhaseProgress: "{count} Tool-Aufrufe abgeschlossen, arbeitet weiter (~{seconds} s)…"
   newContentHint: "Neuer Inhalt"
   questionOpenHint: "Offene Frage — schreibe deine Antwort"

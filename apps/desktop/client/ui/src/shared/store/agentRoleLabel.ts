@@ -1,3 +1,6 @@
+import type { ModelConfig, ModelRef } from '@closure/shared-contracts';
+import { modelDisplayName } from '../model/modelDisplay';
+
 /** Subagent role id → i18n key map; unknown ids fall back to raw id. */
 const ROLE_LABELS: Record<string, string> = {
   'story-planner-agent': 'agent.role.story-planner-agent',
@@ -48,4 +51,53 @@ export function roleLabel(role: string, t: (key: string) => string): string {
   if (!key) return role;
   const label = t(key);
   return label === key ? role : label;
+}
+
+const EMBEDDED_MODEL_HINT_RE = /gemini|claude|gpt|deepseek|qwen|o\d|sonnet|opus|haiku|neon|helium/i;
+
+/** Formats expanded subagent/council header role text without leaking raw model IDs or depth tags. */
+export function formatChildHeaderRole(
+  rawRole: string,
+  resolveModelName: (modelId: string) => string,
+  t: (key: string) => string,
+): string {
+  if (rawRole === 'council-member-agent' || rawRole.startsWith('council-member-agent·')) {
+    const parts = rawRole.split('·');
+    const rawModel = parts[1]?.trim();
+    const modelId = rawModel && rawModel !== 'default' ? rawModel : undefined;
+    const perspective = parts.slice(2).join('·').trim() || t('agent.councilMemberDefaultRole');
+    const friendly = modelId ? resolveModelName(modelId) : '';
+    return friendly ? `${perspective} · ${friendly}` : perspective;
+  }
+  const localized = roleLabel(rawRole, t);
+  const m =
+    /^(.+?)-([a-z][a-z0-9]*(?:-[a-z0-9.]+)+)-(.+)$/i.exec(localized) ??
+    /^(.+?)-([a-z][a-z0-9]*(?:-[a-z0-9.]+)+)$/i.exec(localized);
+  if (m && EMBEDDED_MODEL_HINT_RE.test(m[2])) {
+    const perspective = m[3]?.trim();
+    const base = perspective ? `${m[1].trim()} · ${perspective}` : m[1].trim();
+    const friendly = resolveModelName(m[2]);
+    return friendly ? `${base} · ${friendly}` : base;
+  }
+  return localized;
+}
+
+/** Resolves a subagent/council header role using the message's model config and attribution. */
+export function formatChildHeaderRoleForMessage(
+  rawRole: string,
+  modelConfig: ModelConfig | undefined,
+  generatedBy: ModelRef | undefined,
+  t: (key: string) => string,
+): string {
+  return formatChildHeaderRole(
+    rawRole,
+    (mid) => {
+      const k = modelConfig?.keys.find((e) => e.models.some((m) => m.id === mid));
+      return modelDisplayName(
+        modelConfig,
+        generatedBy?.modelId === mid ? generatedBy : k ? { keyId: k.id, modelId: mid } : undefined,
+      );
+    },
+    t,
+  );
 }

@@ -400,7 +400,7 @@ describe('工作台 v2 — groupTurns（轮次级过程调用行聚合）', () =
         role: 'tool',
         content: '',
         toolResults: [
-          { toolCallId: 'ask1', toolName: 'ask_author', output: '作者选择了候选 0：方案 A' },
+          { toolCallId: 'ask1', toolName: 'ask_author', output: '作者选择了候选 1：方案 A' },
         ],
       }),
       msg({

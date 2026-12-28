@@ -1,8 +1,4 @@
-/**
- * setting_md_update tool handler and accept-IPC persist core for `<project>/settings/*.md`.
- * Enforces safe slug/path boundaries, dual-track adult isolation, section-lock blind references,
- * and surgical span guards across suggest, autoApply, and `closure:accept-setting-md` replay.
- */
+/** setting_md_update tool handler and accept-IPC persist core for `<project>/settings/*.md`. */
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -149,46 +145,39 @@ export async function applyAndPersistSettingMd(
     guardMode?: SurgicalGuardMode;
   },
 ): Promise<AcceptSettingMdResult> {
-  const persist = async (): Promise<AcceptSettingMdResult> => {
+  const persist = async () => {
     const settingsDir = path.join(projectDir, 'settings');
     const filePath = path.join(settingsDir, `${settingId}.md`);
-    if (!isSafePath(settingsDir, filePath)) {
-      return { ok: false, reason: `目标路径越出了设定文档目录（${filePath}）` };
-    }
-
+    if (!isSafePath(settingsDir, filePath))
+      return { ok: false as const, reason: `目标路径越出了设定文档目录（${filePath}）` };
     const read = readSettingMdFile(filePath);
-    if (!read.ok) {
+    if (!read.ok)
       return {
-        ok: false,
+        ok: false as const,
         reason: `无法读取当前文档（${read.reason}）——请检查文件权限，或确认它是常规文件`,
       };
-    }
-    const current = read.content;
-    const result = applySettingMdActionsGuarded(current, actions, {
+    const result = applySettingMdActionsGuarded(read.content, actions, {
       settingId,
       mode: hooks?.guardMode,
     });
-    if (!result.ok) {
+    if (!result.ok)
       return {
-        ok: false,
+        ok: false as const,
         reason: `${describeGuardedSettingMdFailure(result)}——文档可能与提议时已发生变化；请重新读取后再重新提议`,
       };
-    }
-
-    const effectiveAllowAdult =
+    const allowAdult =
       hooks?.allowAdult ?? resolveProjectEffectiveRatingTrack(projectDir).allowAdult;
     if (
-      !effectiveAllowAdult &&
+      !allowAdult &&
       (hasRestrictedFrontmatterDocument(result.content, SETTING_ADULT_STRIP_OPTS) ||
         hasInlineAdultRestrictedBlock(result.content))
     ) {
       return {
-        ok: false,
+        ok: false as const,
         reason:
           'dual-track-adult-write-denied: 目标设定文档包含限制级内容，当前全龄/公开轨道禁止写入',
       };
     }
-
     mkdirSync(settingsDir, { recursive: true });
     await hooks?.beforeWrite?.();
     snapshotToLocalHistory(projectDir, filePath, result.content);
@@ -196,47 +185,49 @@ export async function applyAndPersistSettingMd(
     atomicWriteFileSync(filePath, result.content, 'utf-8');
     if (settingId === 'style') await confirmProjectWritingStyleSync(projectDir);
     await hooks?.afterWrite?.();
-    let indexed: boolean;
-    try {
-      indexed = await reindexSettingMd(projectDir, filePath, {
-        nativeSummaryContext: hooks?.nativeSummaryContext,
-      });
-    } catch (err) {
-      if (
-        hooks?.nativeSummaryContext?.enhancedArmed ||
-        hooks?.nativeSummaryContext?.abortSignal.aborted
-      )
-        throw err;
-      indexed = false;
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err), filePath },
-        '[setting_md] direct reindex failed — file saved, watcher will recover the index',
-      );
-    }
-    try {
-      const { publishDerivedSourceFileBestEffort } = await import('../projectFileIpc');
-      await publishDerivedSourceFileBestEffort(projectDir, filePath, result.content);
-    } catch {
-      /* Best-effort derived bus publication */
-    }
-    const relSettingPath = path.relative(projectDir, filePath).replace(/\\/g, '/');
-    try {
-      notifyUI({ type: 'file:changed', projectPath: projectDir, path: relSettingPath });
-    } catch {
-      // non-fatal when running headless without Electron BrowserWindow
-    }
-    try {
-      scheduleBestEffortSdkNwmPostWriteRefresh({
-        projectPath: projectDir,
-        reason: 'setting_md_update',
-      });
-    } catch {
-      // best-effort
-    }
-    return { ok: true, settingId, filePath, appliedCount: result.appliedCount, indexed };
+    return { ok: true as const, filePath, n: result.appliedCount, content: result.content };
   };
-
-  return isProjectLockHeld(projectDir) ? persist() : withProjectLock(projectDir, persist);
+  const p = isProjectLockHeld(projectDir)
+    ? await persist()
+    : await withProjectLock(projectDir, persist);
+  if (!p.ok) return p;
+  const ns = hooks?.nativeSummaryContext;
+  let indexed: boolean;
+  try {
+    indexed = await reindexSettingMd(projectDir, p.filePath, { nativeSummaryContext: ns });
+  } catch (err) {
+    if (ns?.enhancedArmed || ns?.abortSignal.aborted) throw err;
+    indexed = false;
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err), filePath: p.filePath },
+      '[setting_md] direct reindex failed — file saved, watcher will recover the index',
+    );
+  }
+  const safe = (fn: () => unknown) =>
+    Promise.resolve()
+      .then(fn)
+      .catch(() => undefined);
+  await safe(async () =>
+    (await import('../projectFileIpc')).publishDerivedSourceFileBestEffort(
+      projectDir,
+      p.filePath,
+      p.content,
+    ),
+  );
+  await safe(() =>
+    notifyUI({
+      type: 'file:changed',
+      projectPath: projectDir,
+      path: path.relative(projectDir, p.filePath).replace(/\\/g, '/'),
+    }),
+  );
+  await safe(() =>
+    scheduleBestEffortSdkNwmPostWriteRefresh({
+      projectPath: projectDir,
+      reason: 'setting_md_update',
+    }),
+  );
+  return { ok: true, settingId, filePath: p.filePath, appliedCount: p.n, indexed };
 }
 
 function isSettingTargetAdultRestricted(

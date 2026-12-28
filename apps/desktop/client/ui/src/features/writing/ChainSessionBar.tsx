@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
 import {
   POST_WRITE_MODES,
   extractProjectPostWriteDepth,
@@ -11,6 +13,30 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { StatusIndicator } from '../../shared/components/feedback';
 import { Badge, Button, ToggleButton, Tooltip } from '../../shared/components/fluent';
 import { projectChainChips } from './chainTimelineView';
+
+export function useAutoSelectNewChainRun(projectPath: string | null): void {
+  const anchorChainId = useAppStore((s) =>
+    projectPath
+      ? (s.chainRunAnchorByProject?.[normalizeProjectPathForCompare(projectPath)] ?? null)
+      : null,
+  );
+  const anchorChainRun = useAppStore((s) =>
+    anchorChainId !== null ? s.chainRunBySession[anchorChainId] : undefined,
+  );
+  const setSelectedChainSessionId = useAppStore((s) => s.setSelectedChainSessionId);
+  const prevRef = useRef<{ projectPath: string; key: string } | null>(null);
+  useEffect(() => {
+    if (!projectPath || !anchorChainId || !anchorChainRun) return;
+    const normProject = normalizeProjectPathForCompare(projectPath);
+    const runKey = `${anchorChainId}::${anchorChainRun.runId ?? ''}`;
+    const prev = prevRef.current;
+    prevRef.current = { projectPath: normProject, key: runKey };
+    if (!prev || prev.projectPath !== normProject) return;
+    if (prev.key !== runKey && anchorChainRun.status === 'running') {
+      setSelectedChainSessionId(anchorChainId);
+    }
+  }, [projectPath, anchorChainId, anchorChainRun, setSelectedChainSessionId]);
+}
 
 export function PostWriteModeOverrideStrip() {
   const defaultPostWriteMode = useAppStore((s) => s.defaultPostWriteMode ?? 'full_5axis');
@@ -144,6 +170,31 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
   });
   if (visibleChips.length === 0) return null;
 
+  const baseLabels = visibleChips.map((chip) =>
+    chip.chapterNumber !== null
+      ? t('writing.chip.chapter', { n: chip.chapterNumber })
+      : t('writing.run.fallbackTitle'),
+  );
+  const baseLabelCounts = new Map<string, number>();
+  for (const l of baseLabels) {
+    baseLabelCounts.set(l, (baseLabelCounts.get(l) ?? 0) + 1);
+  }
+  const formatShortTime = (ts: number): string => {
+    if (!Number.isFinite(ts) || ts <= 0) return '';
+    const d = new Date(ts);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  const disambiguatedCounts = new Map<string, number>();
+  const resolvedLabels = visibleChips.map((chip, idx) => {
+    const base = baseLabels[idx];
+    if ((baseLabelCounts.get(base) ?? 0) <= 1) return base;
+    const stamp = formatShortTime(chip.updatedAt);
+    const candidate = stamp ? `${base} · ${stamp}` : `${base} · #${idx + 1}`;
+    const seen = (disambiguatedCounts.get(candidate) ?? 0) + 1;
+    disambiguatedCounts.set(candidate, seen);
+    return seen > 1 ? `${candidate} (#${seen})` : candidate;
+  });
+
   return (
     <div className="writing-chainbar" data-writing-chainbar data-chain-count={visibleChips.length}>
       <span className="writing-chainbar-lbl">{t('writing.chains.label')}</span>
@@ -151,12 +202,9 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
           导航/无 tabpanel 关联的 tablist 语义比没有更糟（误导读屏为标签页控件）；toggle 组
           的真实语义 = aria-pressed 按钮。 */}
       <div className="writing-chainbar-chips" role="group" aria-label={t('writing.chains.label')}>
-        {visibleChips.map((chip) => {
+        {visibleChips.map((chip, idx) => {
           const active = chip.sessionId === observedChainId;
-          const label =
-            chip.chapterNumber !== null
-              ? t('writing.chip.chapter', { n: chip.chapterNumber })
-              : t('writing.run.fallbackTitle');
+          const label = resolvedLabels[idx];
           return (
             <button
               key={chip.sessionId}

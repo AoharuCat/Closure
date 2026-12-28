@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import type { EffectiveRatingTrack, MacroAutoFact, RatingScope } from '@closure/shared-contracts';
+import {
+  stripLeadingFrontmatter,
+  type EffectiveRatingTrack,
+  type MacroAutoFact,
+  type RatingScope,
+} from '@closure/shared-contracts';
 import { buildSovereignHandoffPacket } from '@closure/creative-domains';
 import {
   appendLedgerEvent,
@@ -123,6 +128,8 @@ export interface BuildVolumeRetrospectiveInput {
   readonly authorHighlights?: readonly string[];
   readonly nextVolumeMandates?: readonly string[];
   readonly projectPath?: string;
+  readonly chapterBodyWordCounts?: Readonly<Record<string, number>>;
+  readonly chapterMarkdownById?: Readonly<Record<string, string>>;
   readonly boxScriptBudgetSummary?: VolumeBoxScriptBudgetSummary;
   readonly proseDriftDigest?: VolumeProseDriftDigest;
   readonly organicElevations?: readonly VolumeOrganicElevationItem[];
@@ -146,6 +153,23 @@ const RAW_VOLUME_ID_RE = /^vol(?:ume)?[-_]\d+$/i;
 function resolveCustomVolumeTitle(rawTitle: string | undefined): string {
   const trimmed = rawTitle?.trim();
   return trimmed && !RAW_VOLUME_ID_RE.test(trimmed) ? trimmed : '';
+}
+
+export function computeVolumeBodyWordCount(rawMarkdown: string): number {
+  return stripLeadingFrontmatter(rawMarkdown).replace(/\s+/g, '').length;
+}
+
+function resolveVolumeArchiveBodyWordCount(
+  archive: { readonly chapterId: string; readonly wordCount: number },
+  input: Pick<BuildVolumeRetrospectiveInput, 'chapterBodyWordCounts' | 'chapterMarkdownById'>,
+): number {
+  const overrideCount = input.chapterBodyWordCounts?.[archive.chapterId];
+  if (typeof overrideCount === 'number' && Number.isFinite(overrideCount) && overrideCount >= 0) {
+    return Math.round(overrideCount);
+  }
+  const markdown = input.chapterMarkdownById?.[archive.chapterId];
+  if (typeof markdown === 'string') return computeVolumeBodyWordCount(markdown);
+  return Math.max(0, archive.wordCount);
 }
 
 /** Builds a volume retrospective delegated to L5 `buildSovereignHandoffPacket` and persisted in `project_macro_reviews`. */
@@ -202,7 +226,7 @@ export function buildVolumeRetrospective(
       a.volumeId === input.volumeId ||
       (a.chapterOrder >= input.startChapterOrder && a.chapterOrder <= input.endChapterOrder),
   );
-  const wordCounts = archives.map((a) => Math.max(0, a.wordCount));
+  const wordCounts = archives.map((a) => resolveVolumeArchiveBodyWordCount(a, input));
   const totalWordCount = wordCounts.reduce((a, b) => a + b, 0);
   const chapterCount = archives.length;
   const avgWordCountPerChapter = chapterCount > 0 ? Math.round(totalWordCount / chapterCount) : 0;

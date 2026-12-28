@@ -302,7 +302,7 @@ export const askAuthorTool = defineTool({
       case 'candidate':
         return {
           title: 'ask_author',
-          output: `作者选择了候选 ${answer.index}：「${answer.text}」`,
+          output: `作者选择了候选 ${answer.index + 1}：「${answer.text}」`,
           metadata: { authorAnswer: answer },
         };
       case 'write':

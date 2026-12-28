@@ -125,7 +125,7 @@ export function formatPreWriteResultSummary(
 export function formatPreWriteCheckSummary(
   check: PreWriteFailedCheck,
   ctx: {
-    chapterNumber: number;
+    chapterNumber?: number | null;
     humanizeFallback: (raw: string) => string;
   },
   t: PreWriteT,
@@ -240,7 +240,7 @@ export function formatPreWriteCheckSummary(
     }
 
     case 'world.previous_chapter_landed': {
-      if (ctx.chapterNumber > 1) {
+      if (typeof ctx.chapterNumber === 'number' && ctx.chapterNumber > 1) {
         return (
           resolveIfPresent(
             t,
@@ -332,8 +332,8 @@ export function formatPreWriteCheckSummary(
 export function formatPreWriteCheckAuthorHint(
   check: PreWriteFailedCheck,
   ctx: {
-    chapterNumber: number;
-    episodeTitle: string;
+    chapterNumber?: number | null;
+    episodeTitle?: string;
     humanizeFallback: (raw: string) => string;
   },
   t: PreWriteT,
@@ -348,11 +348,14 @@ export function formatPreWriteCheckAuthorHint(
 
   switch (check.checkId) {
     case 'plot.current_episode_substantive':
+      if (typeof ctx.chapterNumber !== 'number' || ctx.chapterNumber <= 0) {
+        return ctx.humanizeFallback(check.authorQuestionHint);
+      }
       return (
         resolveIfPresent(
           t,
           'outlinePage.readinessValve.authorHint.plot_current_episode_substantive',
-          { chapter: ctx.chapterNumber, title: ctx.episodeTitle },
+          { chapter: ctx.chapterNumber, title: ctx.episodeTitle ?? '' },
         ) ?? ctx.humanizeFallback(check.authorQuestionHint)
       );
 
@@ -365,7 +368,7 @@ export function formatPreWriteCheckAuthorHint(
     }
 
     case 'world.previous_chapter_landed':
-      if (ctx.chapterNumber > 1) {
+      if (typeof ctx.chapterNumber === 'number' && ctx.chapterNumber > 1) {
         return (
           resolveIfPresent(
             t,

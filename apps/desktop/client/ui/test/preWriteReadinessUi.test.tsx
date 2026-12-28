@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PreWriteFailedCheck } from '@closure/shared-contracts';
-import { PreWriteReadinessToolCard } from '../src/features/agent-panel/PreWriteReadinessToolCard';
+import {
+  extractPreWriteGateMetadata,
+  PreWriteReadinessToolCard,
+} from '../src/features/agent-panel/PreWriteReadinessToolCard';
 import { AgentToolCard } from '../src/features/agent-panel/AgentToolCard';
 import { PreWriteSkipConfirmSection } from '../src/features/outline/PreWriteSkipConfirmSection';
 import { PreWriteReadinessModal } from '../src/features/outline/PreWriteReadinessModal';
@@ -358,5 +361,31 @@ describe('DeliveryReceiptExemplarSummary', () => {
     } finally {
       usePreWriteReadinessStore.getState().reset();
     }
+  });
+
+  it('Fix Wave #16C: resolves chapterNumber from episodeId suffix (ep-6 -> 6) or null instead of hardcoded 1', () => {
+    expect(
+      extractPreWriteGateMetadata({
+        type: 'prewrite-readiness-blocked',
+        episodeId: 'ep-6',
+        missingChecks: [],
+      })?.chapterNumber,
+    ).toBe(6);
+
+    expect(
+      extractPreWriteGateMetadata({
+        type: 'prewrite-readiness-blocked',
+        episodeId: 'intro',
+        readinessValve: { chapterNumber: 4, failedChecks: [] },
+      })?.chapterNumber,
+    ).toBe(4);
+
+    expect(
+      extractPreWriteGateMetadata({
+        type: 'prewrite-readiness-blocked',
+        episodeId: 'intro-scene',
+        missingChecks: [],
+      })?.chapterNumber,
+    ).toBeNull();
   });
 });

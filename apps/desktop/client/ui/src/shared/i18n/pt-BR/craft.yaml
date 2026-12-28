@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: verificação de prontidão pré-escrita
       cognitionGraph: perspectiva cognitiva do personagem
       independentAgenda: agenda independente
+      voiceAnchorFields: "papel, tique verbal e âncora de uma linha"
+      roleTag: "papel"
+      speechTic: "tique verbal"
+      oneLineAnchor: "âncora de uma linha"
+      npcAutonomy: "autonomia de coadjuvantes"
+      dramaticMisalignment: "desalinhamento dramático"
+      antiDeusExMachinaAndSanderson: "regras contra deus ex machina e custo de habilidades"
+      cadenceChapters: "intervalo de ritmo (capítulos)"
       syncIntoStoryFiles: e sincroniza automaticamente nos arquivos da obra
       storyUnits: unidades narrativas
       settingArchive: arquivo de códice correspondente
@@ -902,7 +910,7 @@ kbIndex:
   count: "Registros"
   projectAssets: "Ativos (imagens)"
   assetCards: "Fichas de códice"
-  settingMd: "Prosa de códice (settings/*.md)"
+  settingMd: "Documentos de prosa de códice"
   chapterChunks: "Blocos de capítulo"
   chapterSummaries: "Resumos de capítulo"
   pending: "Vetores pendentes"

@@ -363,7 +363,11 @@ export function ChainRunCard({
                   {nodeDisplayName(nodeId, t)}
                 </span>
                 {stepModels.length > 0 && (
-                  <span className="chain-run-card-step-model" data-chain-step-model={nodeId}>
+                  <span
+                    className="chain-run-card-step-model"
+                    data-chain-step-model={nodeId}
+                    title={stepModels.join(' · ')}
+                  >
                     {t('agent.chainStepModel', { model: stepModels.join(' · ') })}
                   </span>
                 )}

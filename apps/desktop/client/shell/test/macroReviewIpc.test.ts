@@ -576,5 +576,20 @@ describe('macroReviewIpc & macroReviewHostService', () => {
     });
     expect(customTitleRetro.payload.volumeTitle).toBe('初冬战线');
     expect(customTitleRetro.handoffPrompt).toContain('volume="初冬战线"');
+    const chRaw = `---\ntitle: 测试章\norder: 1\nsummary: 很长的前置元数据摘要\n---\n\n雨夜   钟楼\n\n灯火未灭。\n`;
+    db.prepare(
+      `INSERT INTO project_chapter_archives (chapter_id, project_id, chapter_order, volume_id, title, summary_text, author_notes, word_count, locked_fields_json, ai_suggestions_json, rating_scope, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', 'general', ?)`,
+    ).run('ch01', projectId, 1, 'vol_wc', '测试章', '', '', chRaw.length, Date.now());
+    const wcRetro = buildVolumeRetrospective(db, {
+      projectId,
+      volumeId: 'vol_wc',
+      volumeIndex: 1,
+      startChapterOrder: 1,
+      endChapterOrder: 1,
+      chapterOrder: ['ch01'],
+      chapterMarkdownById: { ch01: chRaw },
+    });
+    expect(wcRetro.payload.pacing.avgWordCountPerChapter).toBe('雨夜钟楼灯火未灭。'.length);
+    expect(wcRetro.payload.pacing.avgWordCountPerChapter).toBeLessThan(chRaw.length);
   });
 });

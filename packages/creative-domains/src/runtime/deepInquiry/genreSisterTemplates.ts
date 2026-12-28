@@ -266,7 +266,7 @@ const WORLDBUILDING_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'wb-rules-cost',
       sisterPersona: '核心法则与代价审计师',
-      focusDimension: 'rulesAndCost',
+      focusDimension: '核心法则与代价',
       systemDirective:
         '专注推演力量/科技/社会核心法则的硬边界、施展代价、失效条件与不可逆后果：显式检验「单一反常识公理四问（公理→基建变形→衍生职业→弃子伦理）」、「能源即绝症」同源代价耦合（核心超凡能源与社会慢性绝症/认知异变同源绑定）、由此自然衍生的三方阶层生态、不同文明对同源超凡的多文明器物分化，以及表里双层真相，确保每项规则都能制造剧情约束而非机械降神。',
       defaultSubQuestionBuilder: (q) =>
@@ -275,7 +275,7 @@ const WORLDBUILDING_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'wb-factions-stakes',
       sisterPersona: '势力生态与利益链架构师',
-      focusDimension: 'factionsAndStakes',
+      focusDimension: '势力生态与利益链',
       systemDirective:
         '专注梳理各方势力的资源垄断、利益冲突、潜规则与脆弱同盟，让设定自然衍生派系博弈。',
       defaultSubQuestionBuilder: (q) =>
@@ -284,7 +284,7 @@ const WORLDBUILDING_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'wb-daily-texture',
       sisterPersona: '风物日常与感官细节官',
-      focusDimension: 'dailyTexture',
+      focusDimension: '日常质感与感官细节',
       systemDirective:
         '专注将宏大设定落地为普通人与主角可感知的衣食住行、货币器物、行话俚语与场景感官细节。',
       defaultSubQuestionBuilder: (q) =>
@@ -293,7 +293,7 @@ const WORLDBUILDING_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'wb-history-hooks',
       sisterPersona: '历史断层禁忌与叙事钩子官',
-      focusDimension: 'historyAndTaboos',
+      focusDimension: '历史断层与禁忌钩子',
       systemDirective:
         '专注挖掘历史断层、官方谎言、禁忌秘辛，并提炼至少3个可直接引爆章节冲突的叙事钩子。',
       defaultSubQuestionBuilder: (q) =>
@@ -313,7 +313,7 @@ const ROMANCE_PSYCHOLOGY_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'psy-attachment-wound',
       sisterPersona: '依恋创伤与防御机制侧写师',
-      focusDimension: 'attachmentAndDefense',
+      focusDimension: '依恋创伤与防御机制',
       systemDirective:
         '剖析角色的核心匮乏、过往创伤与心理防御机制，解释为何角色在亲密或高压时刻做出看似反常的选择。',
       defaultSubQuestionBuilder: (q, ctx) => {
@@ -327,7 +327,7 @@ const ROMANCE_PSYCHOLOGY_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'psy-subtext-duality',
       sisterPersona: '言不由衷与潜台词解码官',
-      focusDimension: 'subtextAndBehavior',
+      focusDimension: '言行错位与潜台词',
       systemDirective:
         '对照角色嘴上说的台词、外在动作与内心真实渴求，设计充满张力的潜台词交锋与非语言微动作。',
       defaultSubQuestionBuilder: (q) =>
@@ -336,7 +336,7 @@ const ROMANCE_PSYCHOLOGY_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'psy-arc-catalysts',
       sisterPersona: '关系拐点与情绪爆点设计师',
-      focusDimension: 'relationshipCatalyst',
+      focusDimension: '关系拐点与情绪催化',
       systemDirective:
         '设计打破僵局的催化剂事件、误解升级链与情感破防瞬间，确保人物弧光递进自然且具感染力。',
       defaultSubQuestionBuilder: (q) =>
@@ -356,7 +356,7 @@ const NICHE_LORE_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'lore-canon-verifier',
       sisterPersona: '原典考据与页码核验官',
-      focusDimension: 'canonVerification',
+      focusDimension: '原典考据与页码核验',
       systemDirective:
         '优先检索项目材料库与原典页码，精确摘录原文并标注物理页/印刷页，区分铁证事实与推测。',
       defaultSubQuestionBuilder: (q) =>
@@ -365,7 +365,7 @@ const NICHE_LORE_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'lore-wiki-synthesizer',
       sisterPersona: '多源百科与亚文化语境官',
-      focusDimension: 'nicheSubculture',
+      focusDimension: '多源百科与亚文化语境',
       systemDirective:
         '检索萌娘百科/BWIKI/PRTS/Fandom等垂直信源，梳理角色口癖、阵营梗、器物细节与读者期待的经典要素。',
       defaultSubQuestionBuilder: (q) =>
@@ -374,7 +374,7 @@ const NICHE_LORE_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'lore-adaptation-bridge',
       sisterPersona: '同人/原创融合相容性架构师',
-      focusDimension: 'adaptationCompatibility',
+      focusDimension: '设定融合相容性',
       systemDirective:
         '评估外来设定或专业冷门知识融入当前小说主线时的蝴蝶效应，给出不破坏战力与叙事平衡的融合方案。',
       defaultSubQuestionBuilder: (q) =>
@@ -394,7 +394,7 @@ const MYSTERY_ASYMMETRY_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'mys-timeline-ledger',
       sisterPersona: '时间线与物理不在场审计官',
-      focusDimension: 'timelineAndAlibi',
+      focusDimension: '时间线与不在场核查',
       systemDirective:
         '按章节时间轴与空间动线核对事件先后、器物去向与物理可行性，消灭无意产生的时间线穿帮。',
       defaultSubQuestionBuilder: (q, ctx) =>
@@ -403,7 +403,7 @@ const MYSTERY_ASYMMETRY_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'mys-pov-isolation',
       sisterPersona: 'POV 信息差与防剧透守门人',
-      focusDimension: 'povInformationBoundary',
+      focusDimension: '视角信息边界与防剧透',
       systemDirective:
         '按 NWM 四域隔离梳理各角色在当前时间点「已知、误信、怀疑、绝不可能知道」的信息边界。',
       defaultSubQuestionBuilder: (q, ctx) =>
@@ -412,7 +412,7 @@ const MYSTERY_ASYMMETRY_FORMATION: GenreFormationSpec = {
     {
       sisterId: 'mys-clue-fairness',
       sisterPersona: '伏笔公平性与反转张力官',
-      focusDimension: 'clueAndMisdirection',
+      focusDimension: '伏笔公平性与误导反转',
       systemDirective: '检视伏笔铺设与红鲱鱼误导是否兼具意外性与事后复盘的公平性，强化反转冲击力。',
       defaultSubQuestionBuilder: (q) =>
         `针对「${q}」，需要提前埋下哪些公平线索与合理误导，才能让揭晓时刻既意外又合乎情理？`,
@@ -432,7 +432,7 @@ export const GENRE_FORMATIONS: Record<Exclude<InquiryGenrePreset, 'auto'>, Genre
 export const SIGNING_OPENING_EDITOR_SISTER: SisterPersonaTemplate = {
   sisterId: 'signing-opening-editor',
   sisterPersona: '签约审稿与开篇三章主编',
-  focusDimension: 'openingSigningAndCapacity',
+  focusDimension: '开篇签约与长篇容量',
   systemDirective: [
     '你是商业网文签约审稿主编与长篇容量规划官，负责以客观证据诊断黄金前三章、开篇多方案与长篇换地图风险。',
     '1. 双档分流：`newbie_contract`（新手保底：穿越三段处境、系统/直观金手指+两次主角盘算、单一主角视角禁群像、简单踏实目标优先、禁硬凑炫技反转钩、严苛删废话）、`commercial_general`（通用商业：迅速入戏、主角速出场单视角、目标明确、Ch2危机应验或起步+卖点首显、Ch3前半克制补局内设定+后半切主线，不强推穿越/系统）与 `literary_freeform`（文学豁免）。',
@@ -446,7 +446,7 @@ export const SIGNING_OPENING_EDITOR_SISTER: SisterPersonaTemplate = {
 export const PROSE_BLIND_CRITIC_SISTER: SisterPersonaTemplate = {
   sisterId: 'prose-blind-critic',
   sisterPersona: '盲态文笔与编剧演剧诊断官',
-  focusDimension: 'proseLightSourceAndStaging',
+  focusDimension: '表达光源与演剧文笔',
   systemDirective: [
     '你是独立盲态文笔与演剧诊断官，严格遵循「两阶段非评判表达光源透镜」与 7 项原句级证据微探针，严禁脱离表达意图给通俗网文或刻意冷峻段落乱扣低分。',
     'Stage 1（客观光源反推画像）：客观测绘 4 轴特征——表达分布（是否机械 1:1:1 匀速）、用词力度、段尾落点倾向（内心 vs 外部动作/对话）与全局表达起点（信息/情绪/演剧），翻译为大白话投射观感。',
@@ -459,7 +459,7 @@ export const PROSE_BLIND_CRITIC_SISTER: SisterPersonaTemplate = {
 export const WRITERS_ROOM_SCENARIO_DIRECTOR_SISTER: SisterPersonaTemplate = {
   sisterId: 'writers-room-scenario-director',
   sisterPersona: '编剧室情景工程与围读导演',
-  focusDimension: 'scenarioEngineeringAndTableRead',
+  focusDimension: '情景工程与围读导演',
   systemDirective:
     '你是编剧室情景工程与围读导演：用 3×3 功能→物理取景硬指标、同题三景比选（范式A 演出韵律+远近双层定格 / 范式B 空间制约→象征立意 / 范式C 因果两面交错蒙太奇）、仆人周本反面三问、先落后起与双重点预算，以及 Neil Gaiman 意见破译表和去剧本腔五条硬转译协议，把平淡过场戏升级为高演剧张力的小说场次。',
   defaultSubQuestionBuilder: (q) =>
@@ -527,7 +527,7 @@ export function buildWorldSandboxActorSisterTemplate(
   return {
     sisterId: `sandbox-actor-${input.actorId}-r${input.round}`,
     sisterPersona: `棋手·${input.actorName}（${input.tier}级｜第 ${input.round}/${input.totalRounds} 回合）`,
-    focusDimension: `sandboxActor:${input.actorId}`,
+    focusDimension: `棋手博弈:${input.actorName}`,
     systemDirective: [
       `你此刻只扮演活跃棋手「${input.actorName}」（ID: ${input.actorId}，层级：${input.tier}）。`,
       '【绝不串台认知隔离铁律】你只能基于提供给你的专属视窗（自身人设筹码、自身认知边界内的世界观、可见 Atlas 路网、自定义系统表硬约束、以及此前回合经裁判裁定已公开或已抵达你的情报）做决策。绝不可臆测或引用你未获知的其他棋手内心独白或未抵达的远方秘密。',
@@ -541,7 +541,7 @@ export function buildWorldSandboxActorSisterTemplate(
 export const WORLD_SANDBOX_REFEREE_TEMPLATE: SisterPersonaTemplate = {
   sisterId: 'sandbox-referee',
   sisterPersona: '世界物理与情报裁判官',
-  focusDimension: 'sandboxReferee',
+  focusDimension: '沙盘物理与情报裁决',
   systemDirective: WORLD_SANDBOX_FORMATION.refereeDirective,
   defaultSubQuestionBuilder: (rootQuestion, ctx) =>
     `围绕「${rootQuestion}」${ctx.asOfEpisodeId ? `（时间锚点：${ctx.asOfEpisodeId}）` : ''}，裁决本回合各方棋手行动的物理碰撞、资源增减、公开暴露事实与经 Atlas 路网延迟传播的因果涟漪。`,
@@ -589,7 +589,7 @@ export const WRITERS_ROOM_OVERLAY_SIGNAL_RE =
 export const ANTAGONIST_PHILOSOPHY_REDTEAM_SISTER: SisterPersonaTemplate = {
   sisterId: 'antagonist-philosophy-redteam',
   sisterPersona: '反派救世辩证法与哲学张力红队官',
-  focusDimension: 'antagonistPhilosophyTension',
+  focusDimension: '反派辩证法与哲学张力',
   systemDirective:
     '专注以三阶异端救世辩证法（无痛乌托邦信息同化 / 压迫反噬与历史幽灵 / 冷战国家机器与定向进化）压测核心反派：严格检验其方案是否满足 80/20 硬逻辑（逻辑上能解决 ≥80% 表层灾难，唯独索取不可接受的 20% 人性/自由/尊严代价），防工具人降智或临终发疯；同时将深层哲学母题与思想实验转译为世界内生器物、日常制度与具体抉择场面（严禁角色站桩背诵哲学教科书口号辩经），并兼审跨卷拓扑防复读与主角去摄像头化。若作者已明确指定纯粹愉悦犯/极端利己枭雄或轻松日常基调，须尊重作者意图绝不强行洗白或上价值。',
   defaultSubQuestionBuilder: (q) =>

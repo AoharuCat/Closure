@@ -292,6 +292,28 @@ export const reExtractChapterImpl = (
       chapterId,
       episodeId,
     );
+    if (
+      skipWorldExtraction &&
+      !initialArtifacts['world_state.events'] &&
+      hostCallbacks?.loadEpisodeWorldEvents
+    ) {
+      try {
+        const published = await hostCallbacks.loadEpisodeWorldEvents(episodeId);
+        if (published && typeof published === 'object') {
+          initialArtifacts['world_state.events'] = published;
+        }
+      } catch (err) {
+        logger.warn(
+          {
+            err: err instanceof Error ? err.message : String(err),
+            projectPath,
+            chapterId,
+            episodeId,
+          },
+          'reExtractChapter: loadEpisodeWorldEvents failed (best-effort continue)',
+        );
+      }
+    }
     try {
       snapshot = await runWithReExtractChapterScope(
         {

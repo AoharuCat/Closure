@@ -219,6 +219,7 @@ export function buildNativeProjectWriteResponse(input: {
     };
   }
   const uncertain = Boolean(input.writerStarted);
+  const noOpReason = input.noOpReason ?? (input.ok ? 'no_change' : 'refused');
   return {
     title,
     output: input.output,
@@ -228,11 +229,13 @@ export function buildNativeProjectWriteResponse(input: {
       ok: input.ok,
       ...(uncertain
         ? { nativeChapterSourceMutationUncertain: true, possiblePartialEffect: true }
-        : { applied: false, ...FAILED_NO_EFFECT_DISPOSITION }),
+        : {
+            applied: false,
+            ...(input.metadata?.reason === undefined ? { reason: noOpReason } : {}),
+            ...FAILED_NO_EFFECT_DISPOSITION,
+          }),
     },
-    ...(uncertain
-      ? {}
-      : effectNoOp(input.toolId, input.noOpReason ?? (input.ok ? 'no_change' : 'refused'))),
+    ...(uncertain ? {} : effectNoOp(input.toolId, noOpReason)),
   };
 }
 

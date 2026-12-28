@@ -276,6 +276,7 @@ export async function applyStorySyncSettingMdPatches(
       ])
     : null;
 
+  const reindexPaths: string[] = [];
   const run = async (): Promise<void> => {
     const settingsDir = path.join(input.projectPath, 'settings');
     const rawIn = Array.isArray(input.rawSettingMdPatches) ? input.rawSettingMdPatches : null;
@@ -392,7 +393,7 @@ export async function applyStorySyncSettingMdPatches(
           input.nativeReceiptTargets.push(...mut.targets);
         }
         appliedSettingIds.push(settingId);
-        await reindexSettingMd(input.projectPath, filePath).catch(() => undefined);
+        reindexPaths.push(filePath);
       } catch (err) {
         if (wrote && nativeMods) uncertain = true;
         pushFail(
@@ -406,6 +407,9 @@ export async function applyStorySyncSettingMdPatches(
 
   if (isProjectLockHeld(input.projectPath)) await run();
   else await withProjectLock(input.projectPath, run);
+  for (const fp of reindexPaths) {
+    await reindexSettingMd(input.projectPath, fp).catch(() => undefined);
+  }
   return { appliedSettingIds, failedSettingMdPatches, ...(uncertain ? { uncertain: true } : {}) };
 }
 

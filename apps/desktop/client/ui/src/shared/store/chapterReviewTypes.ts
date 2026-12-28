@@ -33,6 +33,11 @@ export type ReviewContinueOptions = {
   suppressAuthorityRevokedToast?: boolean;
 };
 
+export type ReviewAbortOptions = {
+  /** Explicitly omit frontend expectedRunId when resetting a broken/terminal checkpoint row. */
+  omitExpectedRunId?: boolean;
+};
+
 export const RESUME_AUTHORITY_REVOKED_RE =
   /authority-revoked:|workbench-legacy-resume-execution-authority-required|native-original-request-live-owner-unavailable|workbench-ancestor-conversation-cancelled|durable native cancel-basis revoked/i;
 
@@ -88,7 +93,11 @@ export type ChapterReviewState = {
     findingsSource?: EscalateFindingsEntry,
     revisionScope?: RevisionScopeChoice,
   ) => Promise<ReviewRedoResult>;
-  reviewAbort: (sessionId?: string, findingsSource?: EscalateFindingsEntry) => Promise<void>;
+  reviewAbort: (
+    sessionId?: string,
+    findingsSource?: EscalateFindingsEntry,
+    options?: ReviewAbortOptions,
+  ) => Promise<void>;
   compileIntent: (
     userInstruction: string,
     sessionId?: string,

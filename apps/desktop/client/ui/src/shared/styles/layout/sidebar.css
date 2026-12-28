@@ -370,8 +370,14 @@ html[data-motion="reduced"]
 
 .icon-rail .icon-rail-btn.icon-rail-btn--panel-toggle.icon-rail-btnActive,
 .icon-rail .icon-rail-btn.icon-rail-btn--panel-toggle.icon-rail-btnActive:hover {
-  background: var(--hover-overlay);
+  background: color-mix(in srgb, var(--surface-container-highest) 72%, transparent);
   color: var(--on-surface);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.icon-rail .icon-rail-btn.icon-rail-btn--panel-toggle.icon-rail-btnActive::before,
+.icon-rail .icon-rail-btn.icon-rail-btn--panel-toggle.icon-rail-btnActive::after {
+  opacity: 0;
 }
 
 .icon-rail:not(.icon-rail--labelled)

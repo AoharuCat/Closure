@@ -39,9 +39,26 @@ export const MACRO_ISSUE_I18N_KEY_MAP: Readonly<Record<MacroIssueCode, string>> 
 };
 
 export const formatMacroIssueText = (
-  finding: Pick<MacroIssueFinding, 'issueCode' | 'params'>,
+  finding: Pick<MacroIssueFinding, 'issueCode' | 'params' | 'evidenceExcerpts'>,
   t: MacroPulseTranslate,
-): string => t(MACRO_ISSUE_I18N_KEY_MAP[finding.issueCode], finding.params as TranslateVars);
+): string => {
+  const base = t(MACRO_ISSUE_I18N_KEY_MAP[finding.issueCode], finding.params as TranslateVars);
+  if (finding.issueCode !== 'character_voice_drift') return base;
+  const p = finding.params as Record<string, unknown> | undefined;
+  let name = '';
+  for (const candidate of [p?.characterName, p?.character, p?.entityName, p?.cardTitle, p?.name]) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      name = candidate.trim();
+      break;
+    }
+  }
+  if (!name && Array.isArray(finding.evidenceExcerpts) && finding.evidenceExcerpts.length > 0) {
+    const match = /^【([^】]+)】/.exec(finding.evidenceExcerpts[0]?.trim() ?? '');
+    if (match?.[1]?.trim()) name = match[1].trim();
+  }
+  if (!name || base.includes(name)) return base;
+  return `${name} · ${base}`;
+};
 export interface MacroReviewPulseCardProps {
   report: MacroReviewReport;
   costEstimate: MacroReviewCostEstimateDto | null;

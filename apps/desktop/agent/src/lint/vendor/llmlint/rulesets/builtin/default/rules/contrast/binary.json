@@ -86,7 +86,7 @@
   {
     "id": "story-deslop.not-is-comparison",
     "namespace": "contrast.binary",
-    "title": "不是A，是B 对比状态机",
+    "title": "“不是A，而是B”句式过多",
     "level": "high",
     "review": "agent",
     "fixability": "manual",

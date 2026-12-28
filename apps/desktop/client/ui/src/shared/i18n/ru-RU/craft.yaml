@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: проверка готовности перед письмом
       cognitionGraph: когнитивная перспектива персонажа
       independentAgenda: самостоятельная повестка
+      voiceAnchorFields: "роль, речевая привычка и однострочный якорь"
+      roleTag: "роль"
+      speechTic: "речевая привычка"
+      oneLineAnchor: "однострочный якорь"
+      npcAutonomy: "самостоятельность второстепенных персонажей"
+      dramaticMisalignment: "драматический сдвиг"
+      antiDeusExMachinaAndSanderson: "правила против роялей в кустах и цены способностей"
+      cadenceChapters: "интервал темпа (глав)"
       syncIntoStoryFiles: и автоматически сохраняется в файлы произведения
       storyUnits: сюжетные единицы
       settingArchive: соответствующий архив сеттинга
@@ -902,7 +910,7 @@ kbIndex:
   count: "Записей"
   projectAssets: "Ресурсы (картинки)"
   assetCards: "Карточки кодекса"
-  settingMd: "Тексты сеттинга (settings/*.md)"
+  settingMd: "Текстовые документы сеттинга"
   chapterChunks: "Фрагменты глав"
   chapterSummaries: "Сводки глав"
   pending: "Векторов в очереди"

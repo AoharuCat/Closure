@@ -31,6 +31,9 @@ export interface ReExtractChapterHostCallbacks {
   readonly loadEpisodeWorldPatches?: (
     episodeId: string,
   ) => Promise<readonly WorldPatch[] | undefined> | readonly WorldPatch[] | undefined;
+  readonly loadEpisodeWorldEvents?: (
+    episodeId: string,
+  ) => Promise<unknown | undefined> | unknown | undefined;
   readonly recordReExtractedMentions?: (
     input: ReExtractMentionRecordInput,
   ) => Promise<ReExtractMentionRecordResult>;

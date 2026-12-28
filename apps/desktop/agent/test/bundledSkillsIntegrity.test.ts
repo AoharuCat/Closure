@@ -1018,12 +1018,12 @@ describe('Non-methodology single-turn auto-clear & mid-turn exit/pinning (P0-3 /
       {
         id: 'tool-a-ask',
         role: 'tool',
-        content: '作者选择了候选 0',
+        content: '作者选择了候选 1',
         toolResults: [
           {
             toolCallId: 'ask-a-1',
             toolName: 'ask_author',
-            output: '作者选择了候选 0',
+            output: '作者选择了候选 1',
             metadata: { authorAnswer: { kind: 'candidate', index: 0, text: '子夜' } },
           },
         ],

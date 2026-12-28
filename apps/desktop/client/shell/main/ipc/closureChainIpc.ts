@@ -121,7 +121,10 @@ import {
 import { installTemporalFactsChainArtifactInjector } from './toolHandlers/storySyncSurgicalBridge';
 import { settleStorySyncSettingMdPatches } from './toolHandlers/settingMdSurgicalGuardBridge';
 import {
+  backfillSkipWorldExtractionStats,
+  ensureEpisodeSummaryMaterializedBestEffort,
   finalizeReExtractedChapterPostWriteHelper,
+  parseSqliteOrIsoTimestampMs,
   runScopedReExtractChapter,
 } from './reExtractHostBridge';
 import {
@@ -130,6 +133,7 @@ import {
   makeChainEventSender,
 } from './closureChainSentinelHelper';
 import {
+  executeAuthorAbortChapterChainWithRecovery,
   refuseTerminalErrorSnapshotResume,
   tryHandleTerminalCheckpointResumeError,
 } from '../runtime/piDurable/dialogueHost/ports/chapterCheckpointErrorPolicy';
@@ -377,27 +381,14 @@ export async function clearChapterStaleAfterReExtractBestEffort(
     // Isolated tests without SQLite instance ignore DB cleanup.
   }
 
-  // 3A-3: Clear `derivationStale` in `project.sqlite:chapter_derivation_state` (`stale = 0`)
-  // without dirtying Git-tracked `project.yaml` (supersedes legacy YAML flags cleanly).
+  // Clear `derivationStale` in `project.sqlite:chapter_derivation_state` (`stale = 0, reason = 'cleared'`)
+  // without dirtying Git-tracked `project.yaml`, recording the sync timestamp watermark unconditionally.
   try {
     if (!isShowcaseSandboxTarget(projectPath)) {
-      let hasLegacyYamlStale = false;
-      try {
-        const { loadProject } = await import('../sync');
-        const doc = loadProject(projectPath) as Record<string, any> | null;
-        const chapters = Array.isArray(doc?.novel?.chapters)
-          ? (doc!.novel.chapters as Array<Record<string, unknown>>)
-          : [];
-        hasLegacyYamlStale = chapters.some(
-          (ch) => ch && ch.id === chapterId && ch.derivationStale === true,
-        );
-      } catch {
-        // Ignore read error when checking legacy YAML flag.
-      }
       const { clearChapterDerivationStale } = await import(
         '@closure/storage-engine/db/chapterDerivationState'
       );
-      clearChapterDerivationStale(projectPath, chapterId, { forceRecordClear: hasLegacyYamlStale });
+      clearChapterDerivationStale(projectPath, chapterId, { forceRecordClear: true });
     }
   } catch (err) {
     getLogger().warn(
@@ -2061,26 +2052,25 @@ export function registerClosureChainIpc(
         chapterId,
         artifacts: runtime.getChainSnapshot(sessionId)?.artifacts,
       });
-      await runtime.cancelChapterOperation(sessionId, projectPath, expectedRunId);
-      const cleared = runtime.clearChainSnapshot(sessionId);
-      getLogger().info(
-        { projectPath, sessionId, hadSnapshot: cleared },
-        'closure:resume-chapter-chain: abort → chainSnapshot cleared',
-      );
-      if (cleared) {
-        makeChainEventSender(
-          getWin,
-          sessionId,
-          projectPath,
-        )?.({
-          type: 'chain-node-done',
-          data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
-        });
-      }
-      return {
-        status: 'aborted',
-        errors: cleared ? [] : ['no paused chain to abort (chainSnapshot absent)'],
-      };
+      return executeAuthorAbortChapterChainWithRecovery({
+        projectPath,
+        sessionId,
+        ...(expectedRunId !== undefined ? { expectedRunId } : {}),
+        cancelChapterOperation: (sid, dir, runId) =>
+          runtime.cancelChapterOperation(sid, dir, runId),
+        clearChainSnapshot: (sid) => runtime.clearChainSnapshot(sid),
+        recoverCheckpoint: nativeDialoguePorts.recoverChapterCheckpointOnAuthorAbort,
+        emitAbortedSentinel: () =>
+          makeChainEventSender(
+            getWin,
+            sessionId,
+            projectPath,
+          )?.({
+            type: 'chain-node-done',
+            data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
+          }),
+        logger: getLogger(),
+      });
     }
 
     // Dormant compatibility resume is not an author grant. Historical checkpoints
@@ -3041,14 +3031,7 @@ export async function prepareChapterChainSessionForIpc(
   );
 }
 
-function parseTimestampMs(raw: unknown): number {
-  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) return raw;
-  if (typeof raw === 'string' && raw.trim().length > 0) {
-    const parsed = Date.parse(raw);
-    if (Number.isFinite(parsed) && parsed >= 0) return Math.floor(parsed);
-  }
-  return 0;
-}
+const parseTimestampMs = parseSqliteOrIsoTimestampMs;
 
 const STALE_ADULT_ONLY_OPTS = { stripAdultOnly: true, stripAuthorOnly: false } as const;
 
@@ -3235,16 +3218,22 @@ export async function listStaleChaptersForProject(
         updatedAt = Math.max(updatedAt, parseTimestampMs(summaryRow?.updatedAt));
       }
 
-      if (episodeId !== undefined && conservativeMentionByEpisode.has(episodeId)) {
-        staleReasons.push('mention-degraded');
-        updatedAt = Math.max(updatedAt, conservativeMentionByEpisode.get(episodeId) ?? 0);
-      }
-
       const sqliteDerivationState = derivationStateMap.get(ch.id);
       const isDerivationStale =
         sqliteDerivationState !== undefined
           ? sqliteDerivationState.stale
           : ch.derivationStale === true;
+      const conservativeMentionTs =
+        episodeId !== undefined ? conservativeMentionByEpisode.get(episodeId) : undefined;
+      const mentionReconciledByCleanSync =
+        sqliteDerivationState !== undefined &&
+        sqliteDerivationState.stale === false &&
+        sqliteDerivationState.reason === 'cleared' &&
+        sqliteDerivationState.updatedAtMs >= (conservativeMentionTs ?? 0);
+      if (conservativeMentionTs !== undefined && !mentionReconciledByCleanSync) {
+        staleReasons.push('mention-degraded');
+        updatedAt = Math.max(updatedAt, conservativeMentionTs);
+      }
       if (isDerivationStale) {
         staleReasons.push('derivation-stale');
         if (sqliteDerivationState && sqliteDerivationState.updatedAtMs > updatedAt) {
@@ -3454,6 +3443,17 @@ export async function executeSyncChapterStateForTool(input: {
           ...(skipWorldExtraction ? { skipWorldExtraction: true } : {}),
         }),
       );
+      if (skipWorldExtraction) {
+        backfillSkipWorldExtractionStats(projectPath, chapterId, resolvedEpId, result);
+      }
+      if (result.ok) {
+        await ensureEpisodeSummaryMaterializedBestEffort({
+          projectPath,
+          chapterId: result.chapterId ?? chapterId,
+          episodeId: result.episodeId ?? resolvedEpId,
+          logLabel: 'sync_chapter_state',
+        });
+      }
       if (result.ok && result.storySync && result.storySync.patches.length > 0) {
         archivePending = true;
         try {
@@ -3473,7 +3473,7 @@ export async function executeSyncChapterStateForTool(input: {
           return {
             ok: false,
             chapterId: result.chapterId ?? chapterId,
-            episodeId: result.episodeId ?? episodeId,
+            episodeId: result.episodeId ?? resolvedEpId,
             reason: `workbench-legacy-archive-failed: ${reason}`,
             result,
           };
@@ -3483,7 +3483,7 @@ export async function executeSyncChapterStateForTool(input: {
         await finalizeReExtractedChapterPostWrite({
           projectPath,
           chapterId,
-          episodeId,
+          episodeId: resolvedEpId,
           autonomy,
           result,
           refreshPrefix: 'sync_chapter_state',

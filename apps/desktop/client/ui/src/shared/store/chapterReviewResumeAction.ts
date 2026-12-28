@@ -22,6 +22,7 @@ import {
   metadataFromPausedSummary,
   showReviewInterruptedToast,
   type ChapterReviewState,
+  type ReviewAbortOptions,
   type ReviewContinueOptions,
   type ReviewRedoResult,
   type ReviewResumeError,
@@ -56,6 +57,7 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
     findingsSource?: EscalateFindingsEntry,
     continueOptions?: ReviewContinueOptions,
     revisionScopeParam?: RevisionScopeChoice,
+    abortOptions?: ReviewAbortOptions,
   ): Promise<ReviewRedoResult> {
     const app = useAppStore.getState();
     const sessionId = sessionIdParam ?? app.agentSessionId;
@@ -118,8 +120,11 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
     if (findingsSource && (meta || app.escalateFindingsBySession?.[sessionId] !== findingsSource)) {
       return { status: 'retained', reason: 'scope-changed' };
     }
+    const isExplicitBrokenCheckpointReset =
+      action === 'abort' && abortOptions?.omitExpectedRunId === true;
     if (
       !meta &&
+      !isExplicitBrokenCheckpointReset &&
       (findingsSource
         ? !findingsSource.runId?.trim()
         : app.escalateFindingsBySession?.[sessionId] !== undefined ||
@@ -142,11 +147,12 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
         currentChainRun.status === 'interrupted')
         ? currentChainRun.runId
         : undefined;
-    const expectedRunId =
-      meta?.chainRunId ??
-      findingsSource?.runId ??
-      (action === 'abort' && unavailableCurrent ? unavailable?.runId : undefined) ??
-      terminalCheckpointRunId;
+    const expectedRunId = isExplicitBrokenCheckpointReset
+      ? undefined
+      : (meta?.chainRunId ??
+        findingsSource?.runId ??
+        (action === 'abort' && unavailableCurrent ? unavailable?.runId : undefined) ??
+        terminalCheckpointRunId);
 
     const projectPath = project.path;
     const scopeEpoch = ctx.getScopeEpoch();
@@ -422,7 +428,12 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
             };
           });
         }
-        if (action === 'accept' || action === 'redo' || continuingPlan) {
+        if (
+          action === 'accept' ||
+          action === 'redo' ||
+          continuingPlan ||
+          isExplicitBrokenCheckpointReset
+        ) {
           ctx.clearEscalateFindings(sessionId);
         }
         if (action === 'redo') ctx.clearB1State(sessionId);

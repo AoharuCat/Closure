@@ -85,13 +85,16 @@ function QuestionCardItem({
   const isReadContext =
     question.readContextQuestion !== undefined ||
     question.questionId.startsWith(READ_CONTEXT_QUESTION_PREFIX);
+  const isPlanEscalate = question.questionId.startsWith('chapter-content:');
   const writable = !isDiscussion && !isReadContext;
   const cardLabel = t(
     isDiscussion
       ? 'workbench.discussionPlanTitle'
       : isReadContext
         ? 'agent.readContext.choiceLabel'
-        : 'agent.questionCardLabel',
+        : isPlanEscalate
+          ? 'agent.planEscalateCardLabel'
+          : 'agent.questionCardLabel',
   );
   const ordinalOptions =
     question.ordinalDomains?.status === 'available' ? question.ordinalDomains.options : [];

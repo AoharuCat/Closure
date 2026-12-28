@@ -118,11 +118,15 @@ export async function executeSourceUpdateExtendedReExtract(input: {
       const [
         { acquireProjectRun, getAgentRuntime },
         { clearChapterStaleAfterReExtractBestEffort },
+        { ensureEpisodeSummaryMaterializedBestEffort, ensureReExtractChapterHostBridgeRegistered },
         { settleStorySyncSettingMdPatches },
+        { captureStorySyncBaselinesFromDisk },
       ] = await Promise.all([
         import('../../../../ipc/agentIpc/runLeaseRegistry'),
         import('../../../../ipc/closureChainIpc'),
+        import('../../../../ipc/reExtractHostBridge'),
         import('../../../../ipc/toolHandlers/settingMdSurgicalGuardBridge'),
+        import('../../../../ipc/toolHandlers/storySyncAuthorPreserve'),
       ]);
       const runGate = acquireProjectRun(
         projectPath,
@@ -149,6 +153,8 @@ export async function executeSourceUpdateExtendedReExtract(input: {
         | undefined;
       let mutationRecordFailed = false;
       try {
+        ensureReExtractChapterHostBridgeRegistered();
+        captureStorySyncBaselinesFromDisk(projectPath);
         const res = await runOutsideNativeOccurrence(() =>
           runWithActiveSourceUpdateExtendedScope(
             {
@@ -167,6 +173,12 @@ export async function executeSourceUpdateExtendedReExtract(input: {
         if (!res.ok) {
           detail = res.reason ?? 're-extract failed';
         } else {
+          await ensureEpisodeSummaryMaterializedBestEffort({
+            projectPath,
+            chapterId,
+            episodeId: res.episodeId ?? episodeId,
+            logLabel: 'source-update-extended',
+          });
           const settled = await settleStorySyncSettingMdPatches(projectPath, chapterId, res);
           if (settled.blocked) {
             detail = settled.detail;

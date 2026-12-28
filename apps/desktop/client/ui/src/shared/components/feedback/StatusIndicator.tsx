@@ -13,12 +13,7 @@ import { useReducedMotion } from '../motion/reducedMotion';
 import './feedback.css';
 
 export type StatusIndicatorStatus =
-  | 'running'
-  | 'pending'
-  | 'success'
-  | 'warning'
-  | 'error'
-  | 'idle';
+  'running' | 'pending' | 'success' | 'warning' | 'error' | 'idle';
 
 export interface StatusIndicatorProps extends HTMLAttributes<HTMLSpanElement> {
   /** Semantic status state. */
@@ -118,6 +113,8 @@ export function StatusIndicator({
         <FluentIcon name={ICON_MAP[status]} />
       </span>
     );
+  } else if (status === 'idle') {
+    glyph = <span className="closure-status-indicator__idle-ring" aria-hidden="true" />;
   } else {
     const mapped = PRESENCE_MAP[status];
     glyph = (

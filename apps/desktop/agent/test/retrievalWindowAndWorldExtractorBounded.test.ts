@@ -6,9 +6,12 @@ import {
   applyPlotWindowToOutcome,
   formatEpisodesWindow,
   formatOutlineWindow,
+  formatPlotBundleWindow,
+  formatSceneGraphWindow,
 } from '../src/tool/plotWindowFormatter';
 import { registry } from '../src/tool/registry';
 import { executeChapterChainAndDecide } from '../src/tool/writeChapter/workflowChainExecution';
+import { resolvePreWriteChapterNumber } from '../src/tool/writeChapter/preWriteValveRemediation';
 import type { RunSnapshot } from '../src/contracts/run';
 import type { ToolContext, ToolDefinition } from '../src/types';
 
@@ -105,8 +108,8 @@ describe('Fix Wave #15 — BUG-P1-13 fetchRealiaRefsForAudit', () => {
 });
 
 describe('Fix Wave #15 — BUG-P1-14 plotWindowFormatter', () => {
-  it('keeps <=10 small episodes unwindowed and auto-windows 100 verbose episodes under 35KB', () => {
-    const small = makeVerboseEpisodes(5);
+  it('keeps <=4 small episodes unwindowed and auto-windows 100 verbose episodes under 32KB', () => {
+    const small = makeVerboseEpisodes(4);
     const smallRes = formatEpisodesWindow(small, 'small raw output');
     expect(smallRes.windowed).toBe(false);
     expect(smallRes.output).toBe('small raw output');
@@ -321,6 +324,7 @@ describe('Fix Wave #15 — P1-5 plan escalation copy without draft', () => {
       { question: string; candidates: Array<{ headline: string }> },
     ];
     expect(planCall[1].question).not.toContain('保留草稿');
+    expect(planCall[1].question).toContain('motivation：缺失动机');
     expect(planCall[1].candidates.map((c) => c.headline)).toEqual([
       '按审阅意见修正规划并继续写',
       '先讨论规划冲突，暂不开写',
@@ -342,5 +346,77 @@ describe('Fix Wave #15 — P1-5 plan escalation copy without draft', () => {
       '保留草稿，先讨论问题',
       '保留草稿，结束本轮',
     ]);
+  });
+});
+
+describe('Fix Wave #16B — scene_graph/bundle <32KB, 5-axis concurrency=3, prewrite chapterNumber', () => {
+  const makeScenes = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `sc-${i + 1}`,
+      episodeId: `ep-${Math.floor(i / 3) + 1}`,
+      title: `分场${i + 1}`,
+      beat: `场景冲突拍点${i + 1}`,
+      detail: '详细动作描写与空间约束说明。'.repeat(55),
+    }));
+
+  it('windows 34 and 300 scene_graph nodes strictly under 32KB while expanding target neighbors', () => {
+    for (const count of [34, 300]) {
+      const raw = JSON.stringify({ nodes: makeScenes(count), edges: [] }, null, 2);
+      expect(Buffer.byteLength(raw, 'utf8')).toBeGreaterThan(64_000);
+      const res = formatSceneGraphWindow(raw, { targetEpisodeId: 'ep-6' });
+      expect(res.windowed).toBe(true);
+      expect(Buffer.byteLength(res.output, 'utf8')).toBeLessThan(32_000);
+      expect(res.output).toContain('sc-16');
+      expect(res.output).toContain('## 其余分场单行索引');
+    }
+    const bundle = formatPlotBundleWindow(
+      [
+        { label: '总大纲', toolId: 'outline_read', rawOutput: JSON.stringify({ phases: [] }) },
+        {
+          label: '多线场景结构',
+          toolId: 'scene_graph_read',
+          rawOutput: JSON.stringify({ nodes: makeScenes(300) }),
+        },
+        { label: '伏笔与承诺', toolId: 'query_promise', rawOutput: '伏笔条目。'.repeat(5_000) },
+      ],
+      { targetEpisodeId: 'ep-6' },
+    );
+    expect(bundle.windowed).toBe(true);
+    expect(Buffer.byteLength(bundle.output, 'utf8')).toBeLessThan(32_000);
+  });
+
+  it('keeps target episode scenes in tier-3 centerOnly fallback when only targetEpisodeIndex is provided', () => {
+    // 100 episodes × 3 verbose scenes: compact index (~16KB) + 3-episode neighborhood (~18KB)
+    // exceeds 24KB so tiers 1 & 2 overflow; tier 3 (centerOnly) must expand only the target
+    // episode (~6KB) instead of wrongly selecting the whole-book midpoint (ep-51) and collapsing
+    // to 0 expanded scenes.
+    const raw = JSON.stringify({ nodes: makeScenes(300), edges: [] }, null, 2);
+    const resEp2 = formatSceneGraphWindow(raw, { targetEpisodeIndex: 2 }, 24_000);
+    expect(resEp2.windowed).toBe(true);
+    expect(resEp2.expandedEpisodes).toBe(3);
+    const detailEp2 = resEp2.output.split('## 其余分场单行索引')[0] ?? '';
+    expect(detailEp2).toContain('"episodeId": "ep-2"');
+    expect(detailEp2).not.toContain('"episodeId": "ep-1"');
+    expect(detailEp2).not.toContain('"episodeId": "ep-51"');
+
+    const resEp1 = formatSceneGraphWindow(raw, { targetEpisodeIndex: 1 }, 24_000);
+    expect(resEp1.windowed).toBe(true);
+    expect(resEp1.expandedEpisodes).toBe(3);
+    const detailEp1 = resEp1.output.split('## 其余分场单行索引')[0] ?? '';
+    expect(detailEp1).toContain('"episodeId": "ep-1"');
+    expect(detailEp1).not.toContain('"episodeId": "ep-2"');
+  });
+
+  it('sets DEFAULT_WORLD_EXTRACTOR_MAX_CONCURRENCY=3 and resolves ep-6 chapterNumber without gateEpisode.index', () => {
+    expect(worldExtractorMod.DEFAULT_WORLD_EXTRACTOR_MAX_CONCURRENCY).toBe(3);
+    expect(resolvePreWriteChapterNumber(undefined, undefined, 'ep-6')).toBe(6);
+    expect(resolvePreWriteChapterNumber({ index: 5 }, undefined, 'ep-6')).toBe(6);
+    expect(
+      resolvePreWriteChapterNumber(
+        undefined,
+        [{ id: 'a' }, { id: 'b' }, { id: 'custom-ch' }],
+        'custom-ch',
+      ),
+    ).toBe(3);
   });
 });

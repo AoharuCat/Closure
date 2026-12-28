@@ -15,6 +15,7 @@ import type { ChainTimelineState, TimelineNodeEntry } from '../../shared/store/c
 import { extractChainDraftView } from '../agent-panel/chainEnvelope';
 import { nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
 import { ChainNodeIcon } from './chainNodeIcons';
+import { isFrozenChainStatus } from './chainOutcomeProjection';
 
 export {
   hasChainNodeIconMapping,
@@ -558,11 +559,9 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
     [entries, run?.totalNodeCount],
   );
 
-  // 终态停表参照（末条 entry 耗时不随墙钟无限生长）。
-  const terminal =
-    run !== undefined &&
-    (run.status === 'completed' || run.status === 'error' || run.status === 'aborted');
-  const endFallback = terminal ? run.updatedAt : now;
+  // 终态/暂停态停表参照（末条 entry 耗时不随墙钟无限生长）。
+  const frozen = run !== undefined && isFrozenChainStatus(run.status);
+  const endFallback = frozen ? run.updatedAt : now;
 
   // entry → 全 feed 下标（耗时区间投影用；引用同一数组元素，Map 键 = 对象恒等）。
   const entryIndex = useMemo(() => {
@@ -626,7 +625,7 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
         <p className="writing-timeline-idle" data-timeline-idle={status}>
           {status === 'paused'
             ? t('writing.timeline.idlePaused')
-            : terminal
+            : frozen
               ? t('writing.timeline.idleEmpty')
               : t('writing.timeline.idleRunning')}
         </p>
@@ -666,8 +665,7 @@ export function ChainRunMetaBar({
   const running = status === 'running';
   useManagedTick(1000, running, () => setTickNow(Date.now()));
   const now = nowProp ?? tickNow;
-  const terminal = status === 'completed' || status === 'error' || status === 'aborted';
-  const elapsedEnd = terminal && run !== undefined ? run.updatedAt : now;
+  const elapsedEnd = isFrozenChainStatus(status) && run !== undefined ? run.updatedAt : now;
   const meta = useMemo(() => projectTimelineFeedMeta(timeline?.entries ?? []), [timeline]);
   const syncMode = useMemo(() => {
     const ids: Array<string | null | undefined> = [];

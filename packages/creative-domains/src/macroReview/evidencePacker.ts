@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import {
   COLD_CRAFT_STREAK_WARNING_THRESHOLD,
   MACRO_RETCON_MIN_FOLLOWING_CHAPTERS,
+  stripLeadingFrontmatter,
   type AuthorPulse,
   type ChapterWorkMode,
   type MacroIssueCode,
@@ -242,6 +243,7 @@ export function computeChapterSetSha256(chapters: readonly MacroChapterInput[]):
 /** Layer 1 pure 0-LLM macro evidence packer covering all 8+1 pathologies + absorbed volume ledger. */
 export function packMacroReviewEvidence(input: PackMacroEvidenceInput): MacroEvidencePack {
   const povKind = input.povKind ?? 'author';
+  const rawLenByChapterId = new Map(input.chapters.map((c) => [c.chapterId, c.text.length]));
   const visibleChapters = filterVisibleMacroChapters(input.chapters, {
     allowAdult: input.allowAdult,
     adultChapterIds: input.adultChapterIds,
@@ -351,7 +353,15 @@ export function packMacroReviewEvidence(input: PackMacroEvidenceInput): MacroEvi
   );
 
   // 9. Absorbed volume ledger + volume settlement & post-volume sag + author flow cold streak
-  const wordCounts = visibleChapters.map((c) => c.wordCount ?? c.text.length);
+  const countMacroBodyChars = (raw: string): number =>
+    stripLeadingFrontmatter(raw).replace(/\s+/g, '').length;
+  const wordCounts = visibleChapters.map((c) => {
+    const rawLen = rawLenByChapterId.get(c.chapterId) ?? c.text.length;
+    return c.wordCount === undefined ||
+      (c.text.length > 0 && (c.wordCount === c.text.length || c.wordCount === rawLen))
+      ? countMacroBodyChars(c.text)
+      : Math.max(0, c.wordCount);
+  });
   const totalWordCount = wordCounts.reduce((a, b) => a + b, 0);
   const chapterCount = visibleChapters.length;
   const effectiveTotal = Math.max(0, visiblePromises.length - abandoned);

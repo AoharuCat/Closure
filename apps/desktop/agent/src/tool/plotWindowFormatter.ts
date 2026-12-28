@@ -27,8 +27,8 @@ type Outcome = {
 };
 
 const MAX_BYTES = 32_000;
-const AUTO_EPS = 10;
-const AUTO_BYTES = 40_000;
+const AUTO_EPS = 4;
+const AUTO_BYTES = 24_000;
 const CC_KEYS = [
   ['起因', 'inciting_cause'],
   ['导火索', 'trigger_fuse'],
@@ -307,8 +307,17 @@ export function formatOutlineWindow(
   return { output: out, windowed: true, totalBytes: utf8ByteLength(out) };
 }
 
+import { formatSceneGraphWindow } from './plotSceneGraphWindow';
+export {
+  buildPlotBundleTasks,
+  formatPlotBundleFromOutcomes,
+  formatPlotBundleWindow,
+  formatSceneGraphWindow,
+  type BundleWindowSection,
+} from './plotSceneGraphWindow';
+
 export function applyPlotWindowToOutcome<T extends Outcome>(
-  kind: 'episodes' | 'outline',
+  kind: 'episodes' | 'outline' | 'scene_graph',
   out: T,
   params?: Rec,
   extra?: Rec,
@@ -338,14 +347,25 @@ export function applyPlotWindowToOutcome<T extends Outcome>(
       },
     };
   }
-  const res = formatOutlineWindow(out.result.output, opts);
+  const res =
+    kind === 'scene_graph'
+      ? formatSceneGraphWindow(out.result.output, opts)
+      : formatOutlineWindow(out.result.output, opts);
   return res.windowed
     ? {
         ...out,
         result: {
           ...out.result,
           output: res.output,
-          metadata: { ...out.result.metadata, windowed: true, totalBytes: res.totalBytes },
+          metadata: {
+            ...out.result.metadata,
+            windowed: true,
+            totalBytes: res.totalBytes,
+            ...(res.totalEpisodes !== undefined ? { totalEpisodes: res.totalEpisodes } : {}),
+            ...(res.expandedEpisodes !== undefined
+              ? { expandedEpisodes: res.expandedEpisodes }
+              : {}),
+          },
         },
       }
     : out;

@@ -19,13 +19,24 @@ import { createEmptyProjectDocument, loadProject, saveProject } from '../../main
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { closeDb, getDb } from '@closure/storage-engine/db';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
-import { listChapterSummaries } from '../../main/db/worldStateRepository';
+import {
+  clearChapterDerivationStale,
+  markChapterDerivationStale,
+} from '@closure/storage-engine/db/chapterDerivationState';
+import { upsertEpisodeMentions } from '@closure/storage-engine/db/mentionLedgerRepository';
+import { insertWorldSlice, listChapterSummaries } from '../../main/db/worldStateRepository';
 import { chapterWriteHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
 import {
   isAuthorizedInternalReExtractWrite,
   runWithActiveReExtractChapterScope,
 } from '../../main/runtime/piDurable/syncChapterStateParentScope';
-import { finalizeReExtractedChapterPostWriteHelper } from '../../main/ipc/reExtractHostBridge';
+import {
+  backfillSkipWorldExtractionStats,
+  ensureEpisodeSummaryMaterializedBestEffort,
+  finalizeReExtractedChapterPostWriteHelper,
+  loadPublishedEpisodeWorldEventsArtifact,
+} from '../../main/ipc/reExtractHostBridge';
+import { listStaleChaptersForProject } from '../../main/ipc/closureChainIpc';
 import { rmBestEffort } from '../piDurable/piDurableFixture';
 
 const cleanup: Array<() => Promise<void> | void> = [];
@@ -192,5 +203,135 @@ describe('chapter_write auto-registration and reExtractChapter summary sync', ()
     const summaries = listChapterSummaries(projectId);
     expect(summaries.some((s) => s.episodeId === 'ep-4')).toBe(true);
     expect(clearChapterStale).toHaveBeenCalledWith(projectDir, 'ch04');
+  });
+
+  it('clears conservative mention-degraded stale dot after clean sync watermark and re-flags if re-degraded or re-edited', async () => {
+    const projectDir = createTempProject('Conservative Mention Reconcile');
+    await chapterWriteHandler({
+      params: { chapterId: 'ch04', content: '# 第四章\n\n正文。\n' },
+      projectDir,
+      sessionId: 'sess-stale-dot',
+      abort: new AbortController().signal,
+    });
+    getDb();
+    const projectId = ensureProject({
+      name: 'Conservative Mention Reconcile',
+      type: 'novel',
+      localFingerprint: path.resolve(projectDir),
+      path: path.resolve(projectDir),
+    }).projectId;
+
+    upsertEpisodeMentions(projectId, 'ep-4', [
+      {
+        entryId: 'char-a',
+        presence: 'present',
+        declared: 0,
+        presenceShot: 1,
+        coarseHit: 1,
+        planLinked: 0,
+        coarseCount: 2,
+        stateChanged: 0,
+        source: 'conservative',
+      },
+    ]);
+
+    // Before a clean sync clear watermark, conservative mention stays flagged.
+    const beforeClear = await listStaleChaptersForProject(projectDir);
+    expect(beforeClear).toHaveLength(1);
+    expect(beforeClear[0]?.staleReasons).toContain('mention-degraded');
+
+    // Recording clean sync clear watermark >= SQLite UTC mention timestamp clears the stale dot.
+    expect(
+      clearChapterDerivationStale(projectDir, 'ch04', {
+        forceRecordClear: true,
+        nowMs: Date.now() + 5_000,
+      }),
+    ).toBe(true);
+    expect(await listStaleChaptersForProject(projectDir)).toEqual([]);
+
+    // Re-editing the chapter marks derivation stale again -> both reasons resurface.
+    markChapterDerivationStale(projectDir, 'ch04', {
+      reason: 'manual-edit',
+      nowMs: Date.now() + 10_000,
+    });
+    const afterEdit = await listStaleChaptersForProject(projectDir);
+    expect(afterEdit).toHaveLength(1);
+    expect(afterEdit[0]?.staleReasons).toEqual(
+      expect.arrayContaining(['mention-degraded', 'derivation-stale']),
+    );
+  });
+
+  it('backfills published world_state.events on skipWorldExtraction and materializes missing ep-5 summary without explicit episodeId', async () => {
+    const projectDir = createTempProject('Published Events Backfill');
+    await chapterWriteHandler({
+      params: { chapterId: 'ch02', content: '# 第二章\n\n推进。\n' },
+      projectDir,
+      sessionId: 'sess-backfill',
+      abort: new AbortController().signal,
+    });
+    await chapterWriteHandler({
+      params: { chapterId: 'ch05', content: '# 第五章\n\n雨夜摊牌。\n' },
+      projectDir,
+      sessionId: 'sess-backfill',
+      abort: new AbortController().signal,
+    });
+    getDb();
+    const projectId = ensureProject({
+      name: 'Published Events Backfill',
+      type: 'novel',
+      localFingerprint: path.resolve(projectDir),
+      path: path.resolve(projectDir),
+    }).projectId;
+
+    insertWorldSlice(
+      projectId,
+      {
+        id: 'slice-ep-2-1',
+        storyTime: 2,
+        kind: 'episode',
+        title: '第二集事件',
+        summary: '推进',
+        episodeId: 'ep-2',
+      },
+      [
+        {
+          subjectId: 'char-hero',
+          axis: 'physical',
+          path: 'location',
+          op: 'replace',
+          value: '旧码头',
+        },
+      ],
+      [{ id: 'char-hero', type: 'character', sourceCardId: 'card-hero', firstSeenStoryTime: 1 }],
+      'derived',
+    );
+
+    const artifact = loadPublishedEpisodeWorldEventsArtifact(projectDir, 'ch02', 'ep-2');
+    expect(artifact).toMatchObject({
+      totalPatches: 1,
+      totalSubjects: 1,
+      writeErrors: [],
+      backfilledFromPublished: true,
+    });
+    expect(artifact?.writes).toHaveLength(1);
+    expect(artifact?.writes[0]?.sliceId).toBe('slice-ep-2-1');
+
+    const reExtractResult = {
+      ok: true,
+      chapterId: 'ch02',
+      episodeId: 'ep-2',
+      stats: { worldWrites: 0, worldPatches: 0, mentionRows: 1, summaryMaterialized: true },
+    };
+    backfillSkipWorldExtractionStats(projectDir, 'ch02', 'ep-2', reExtractResult as never);
+    expect(reExtractResult.stats.worldWrites).toBe(1);
+    expect(reExtractResult.stats.worldPatches).toBe(1);
+
+    expect(listChapterSummaries(projectId).some((s) => s.episodeId === 'ep-5')).toBe(false);
+    await ensureEpisodeSummaryMaterializedBestEffort({
+      projectPath: projectDir,
+      chapterId: 'ch05',
+      logLabel: 'test-backfill',
+    });
+    expect(listChapterSummaries(projectId).some((s) => s.episodeId === 'ep-5')).toBe(true);
   });
 });

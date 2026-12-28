@@ -229,6 +229,8 @@ const callDisc = <K extends keyof HostPorts>(p: string, k: K, i: PortArg<K>) =>
   callHostPort(p, k, i, 'workbench-discussion-port-unavailable');
 const callWbRound = <K extends keyof HostPorts>(p: string, k: K, i: PortArg<K>) =>
   callHostPort(p, k, i, 'workbench-child-round-port-unavailable');
+const callCp = <K extends keyof HostPorts>(p: string, k: K, i: PortArg<K>) =>
+  callHostPort(p, k, i, 'native-chapter-checkpoint-ports-unavailable');
 
 /** Main owns startup/quit; existing hosts resolve the current physical owner per call. */
 export function setNativeLocalDecisionRuntimeResolver(
@@ -1809,24 +1811,12 @@ export const nativeDialoguePorts: NativeDialoguePorts &
       throw new Error('native-operation-unavailable');
     return host.ports.readNativeOperation(input);
   },
-  async persistNativeChapterCheckpoint(input) {
-    const host = await ensureHost(input.projectPath);
-    if (!host.ports.persistNativeChapterCheckpoint)
-      throw new Error('native-chapter-checkpoint-ports-unavailable');
-    return host.ports.persistNativeChapterCheckpoint(input);
-  },
-  async readNativeChapterCheckpoint(input) {
-    const host = await ensureHost(input.projectPath);
-    if (!host.ports.readNativeChapterCheckpoint)
-      throw new Error('native-chapter-checkpoint-ports-unavailable');
-    return host.ports.readNativeChapterCheckpoint(input);
-  },
-  async consumeNativeChapterCheckpoint(input) {
-    const host = await ensureHost(input.checkpoint.projectPath);
-    if (!host.ports.consumeNativeChapterCheckpoint)
-      throw new Error('native-chapter-checkpoint-ports-unavailable');
-    return host.ports.consumeNativeChapterCheckpoint(input);
-  },
+  persistNativeChapterCheckpoint: (i) => callCp(i.projectPath, 'persistNativeChapterCheckpoint', i),
+  readNativeChapterCheckpoint: (i) => callCp(i.projectPath, 'readNativeChapterCheckpoint', i),
+  consumeNativeChapterCheckpoint: (i) =>
+    callCp(i.checkpoint.projectPath, 'consumeNativeChapterCheckpoint', i),
+  recoverChapterCheckpointOnAuthorAbort: (i) =>
+    callCp(i.projectPath, 'recoverChapterCheckpointOnAuthorAbort', i),
   async cancelNativeOperation(input) {
     const host = await ensureHost(input.operation.projectPath);
     if (host.ports.cancelNativeOperation === undefined)

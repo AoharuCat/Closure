@@ -1174,16 +1174,18 @@ export const AgentMessages = memo(function AgentMessages({
         t={t}
       />
       {showNewContentHint && (
-        <Button
-          appearance="transparent"
-          size="small"
-          type="button"
-          className="agent-new-content-pill"
-          onClick={handleNewContentHintClick}
-        >
-          <AgentFluentIcon name="expand_more" />
-          <span>{t('agent.newContentHint')}</span>
-        </Button>
+        <div className="agent-new-content-pill-anchor">
+          <Button
+            appearance="transparent"
+            size="small"
+            type="button"
+            className="agent-new-content-pill"
+            onClick={handleNewContentHintClick}
+          >
+            <AgentFluentIcon name="expand_more" />
+            <span>{t('agent.newContentHint')}</span>
+          </Button>
+        </div>
       )}
       <div ref={bottomRef} />
     </div>
@@ -1223,24 +1225,18 @@ function ModelFallbackNoticeStrip({
 }
 
 /** Single model selection notice strip; hides duplicated role suffix when it matches modelId. */
+const MODEL_SELECTION_NOTICE_KEYS: Record<CouncilMemberState['status'], string> = {
+  queued: 'agent.modelSelectionNotice',
+  running: 'agent.modelSelectionNoticeRunning',
+  completed: 'agent.modelSelectionNoticeCompleted',
+  partial: 'agent.modelSelectionNoticePartial',
+  failed: 'agent.modelSelectionNoticeFailed',
+  aborted: 'agent.modelSelectionNoticeAborted',
+  unknown: 'agent.modelSelectionNoticeHistorical',
+};
+
 function modelSelectionNoticeKey(status: CouncilMemberState['status'] | undefined): string {
-  switch (status) {
-    case 'queued':
-      return 'agent.modelSelectionNotice';
-    case 'running':
-      return 'agent.modelSelectionNoticeRunning';
-    case 'completed':
-      return 'agent.modelSelectionNoticeCompleted';
-    case 'partial':
-      return 'agent.modelSelectionNoticePartial';
-    case 'failed':
-      return 'agent.modelSelectionNoticeFailed';
-    case 'aborted':
-      return 'agent.modelSelectionNoticeAborted';
-    case 'unknown':
-    default:
-      return 'agent.modelSelectionNoticeHistorical';
-  }
+  return (status && MODEL_SELECTION_NOTICE_KEYS[status]) || 'agent.modelSelectionNoticeHistorical';
 }
 
 function ModelSelectionNoticeStrip({

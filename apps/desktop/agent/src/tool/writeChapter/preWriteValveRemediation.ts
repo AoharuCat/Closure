@@ -263,3 +263,54 @@ export function formatPreWriteValveFailureOutput(
   }
   return lines.join('\n');
 }
+
+export function resolvePreWriteChapterNumber(
+  gateEpisode: { readonly index?: number } | undefined,
+  episodeOutlines: ReadonlyArray<{ readonly id?: string }> | undefined,
+  episodeId: string,
+): number {
+  if (
+    typeof gateEpisode?.index === 'number' &&
+    Number.isInteger(gateEpisode.index) &&
+    gateEpisode.index >= 0
+  ) {
+    return gateEpisode.index + 1;
+  }
+  const outlineIdx = episodeOutlines?.findIndex((ep) => ep.id === episodeId) ?? -1;
+  if (outlineIdx >= 0) return outlineIdx + 1;
+  const match = /(\d+)$/.exec(episodeId.trim());
+  if (match) {
+    const parsed = Number.parseInt(match[1]!, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) return parsed;
+  }
+  return 1;
+}
+
+export const MISSING_SCENE_GUIDANCE =
+  '\n建议先调用 scene_graph_update 为本集保存真实分场后再写章；若作者明确要求跳过分场按骨架直接开写，请显式传入 outlineDepth="skeleton" 或 skipReadinessValve=true。';
+
+export function buildPreWriteBlockedToolResult(input: {
+  episodeId: string;
+  chapterNumber: number;
+  output: string;
+  readiness?: string;
+  valveResult: PreWriteValveResult;
+  remediationPlan: PreWriteValveRemediationPlan;
+}) {
+  return {
+    title: `write_chapter: ${input.episodeId}`,
+    output: input.output,
+    metadata: {
+      type: 'prewrite-readiness-blocked',
+      episodeId: input.episodeId,
+      chapterNumber: input.chapterNumber,
+      ...(input.readiness ? { readiness: input.readiness } : {}),
+      nextAction: input.valveResult.nextAction,
+      readinessValve: {
+        ...input.valveResult,
+        ...input.remediationPlan,
+        chapterNumber: input.chapterNumber,
+      },
+    },
+  };
+}

@@ -63,12 +63,19 @@ function estimateStyleMetrics(ch: MacroChapterInput): { cv: number; mtld: number
   };
 }
 
+const TRAILING_NAME_PUNCT_RE = /[。！？，、.,;:；：!?\s]+$/gu;
+
+function cleanCharacterName(raw: string): string {
+  return raw.trim().replace(TRAILING_NAME_PUNCT_RE, '').trim();
+}
+
 function extractCharacterVoicePack(
   chList: readonly MacroChapterInput[],
   char: MacroCharacterSignalInput,
 ): CharacterVoiceDialoguePack {
-  const names = [char.name, ...(char.aliases ?? [])]
-    .map((n) => n.trim().toLowerCase())
+  const cleanName = cleanCharacterName(char.name);
+  const names = [cleanName, ...(char.aliases ?? []).map(cleanCharacterName)]
+    .map((n) => n.toLowerCase())
     .filter(Boolean);
   const quotes: string[] = [];
   for (const ch of chList) {
@@ -94,7 +101,7 @@ function extractCharacterVoicePack(
   for (let i = 0; i < joined.length - 1; i += 1) uniq.add(joined.slice(i, i + 2));
   return {
     entityId: char.entityId,
-    name: char.name,
+    name: cleanName,
     earlyDialogues,
     lateDialogues,
     earlyAvgLen: avg(earlyDialogues),
@@ -250,11 +257,12 @@ export function detectCharacterFindings(
   const characterVoices: CharacterVoiceDialoguePack[] = [];
   const characterArcs: MacroVolumeLedgerDigest['characterArcs'] = [];
   for (const chChar of input.signals?.characters ?? []) {
+    const cleanName = cleanCharacterName(chChar.name) || chChar.entityId;
     const voice = extractCharacterVoicePack(visibleChapters, chChar);
     characterVoices.push(voice);
     for (const st of chChar.stateTransitions ?? [])
       if (!st.chapterId || orderById.has(st.chapterId))
-        characterArcs.push({ entityId: chChar.entityId, name: chChar.name, ...st });
+        characterArcs.push({ entityId: chChar.entityId, name: cleanName, ...st });
     if ((chChar.revealStagnantChapters ?? 0) >= 12)
       pushFinding(
         'character_growth_stagnation',
@@ -289,6 +297,9 @@ export function detectCharacterFindings(
         'info',
         tail3Ids,
         {
+          characterName: cleanName,
+          label: `${cleanName} 口吻漂移`,
+          summary: `${cleanName} 近期口吻与前期存在漂移（前期均长 ${voice.earlyAvgLen} 字 → 后期均长 ${voice.lateAvgLen} 字）`,
           earlyAvgLen: voice.earlyAvgLen,
           lateAvgLen: voice.lateAvgLen,
           lengthVariance: voice.lengthVariance,
@@ -297,6 +308,7 @@ export function detectCharacterFindings(
         {
           entityIds: [chChar.entityId],
           evidenceExcerpts: [
+            `【${cleanName}】`,
             ...voice.earlyDialogues.slice(0, 2),
             ...voice.lateDialogues.slice(0, 2),
           ],

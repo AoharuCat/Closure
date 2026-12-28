@@ -28,6 +28,8 @@ export type TimelineNodeEntry = {
   tools: ChainToolEventData[];
   reasoning: Array<{ messageId: string; phase?: string; text: string }>;
   at: number;
+  /** Completion timestamp stamped when transitioning out of `running` so durations stay frozen. */
+  completedAt?: number;
 };
 
 /**
@@ -209,8 +211,7 @@ function resetIfNewRun<S extends ChainTimelineStateFace>(
   const timelines = base.getState().chainTimelineBySession;
   if (timelines === undefined) return;
   if (!timelines[sessionId]?.runEnded) return;
-  timelinePendingReasoning.delete(sessionId);
-  if (timelinePendingReasoning.size === 0) stopTimelineFlushTimer();
+  forgetChainTimeline(sessionId);
   const escalate = base.getState().escalateFindingsBySession;
   const hadStaleEscalate = escalate !== undefined && sessionId in escalate;
   const resumeErrors = base.getState().reviewResumeErrorBySession;
@@ -449,6 +450,21 @@ export function applyTimelineChainDelta<S extends ChainTimelineStateFace>(
   ensureTimelineFlushTimer(store);
 }
 
+function flushPendingTimelineReasoning<S extends ChainTimelineStateFace>(
+  store: ChainTimelineStore<S>,
+  sessionId: string,
+  nodeId?: string,
+): void {
+  const pending = timelinePendingReasoning.get(sessionId);
+  if (!pending || (nodeId !== undefined && pending.nodeId !== nodeId)) return;
+  commitTimelineReasoning(store, sessionId, pending);
+  forgetChainTimeline(sessionId);
+}
+
+function appendTimelineEntry(tl: ChainTimelineState, entry: TimelineNodeEntry): ChainTimelineState {
+  return { ...tl, preparingLabel: undefined, entries: [...tl.entries, entry], updatedAt: entry.at };
+}
+
 /**
  * chain-tool 到达（调查层累积，低频直写）：追加进该 nodeId 当前 attempt entry；无开 entry
  * （环重跑首事件 / 事件丢失兜底）则新 entry。
@@ -467,22 +483,14 @@ export function applyTimelineTool<S extends ChainTimelineStateFace>(
       entries[idx] = { ...entries[idx], tools: [...entries[idx].tools, data] };
       return { ...tl, preparingLabel: undefined, entries, updatedAt: Date.now() };
     }
-    return {
-      ...tl,
-      preparingLabel: undefined,
-      entries: [
-        ...tl.entries,
-        {
-          nodeId: data.nodeId,
-          seq: -1, // tool 载荷无流计数——artifact/delta 到达时覆写
-          status: 'running',
-          tools: [data],
-          reasoning: [],
-          at: Date.now(),
-        },
-      ],
-      updatedAt: Date.now(),
-    };
+    return appendTimelineEntry(tl, {
+      nodeId: data.nodeId,
+      seq: -1, // tool 载荷无流计数——artifact/delta 到达时覆写
+      status: 'running',
+      tools: [data],
+      reasoning: [],
+      at: Date.now(),
+    });
   });
 }
 
@@ -506,23 +514,15 @@ export function applyTimelineArtifact<S extends ChainTimelineStateFace>(
       entries[idx] = { ...entries[idx], seq: data.seq, summary: data.summary };
       return { ...tl, preparingLabel: undefined, entries, updatedAt: Date.now() };
     }
-    return {
-      ...tl,
-      preparingLabel: undefined,
-      entries: [
-        ...tl.entries,
-        {
-          nodeId: data.nodeId,
-          seq: data.seq,
-          status: 'running',
-          summary: data.summary,
-          tools: [],
-          reasoning: [],
-          at: Date.now(),
-        },
-      ],
-      updatedAt: Date.now(),
-    };
+    return appendTimelineEntry(tl, {
+      nodeId: data.nodeId,
+      seq: data.seq,
+      status: 'running',
+      summary: data.summary,
+      tools: [],
+      reasoning: [],
+      at: Date.now(),
+    });
   });
 }
 
@@ -554,12 +554,7 @@ export function applyTimelineNodeDone<S extends ChainTimelineStateFace>(
       }));
       return;
     }
-    const pending = timelinePendingReasoning.get(sessionId);
-    if (pending) {
-      commitTimelineReasoning(store, sessionId, pending);
-      timelinePendingReasoning.delete(sessionId);
-      if (timelinePendingReasoning.size === 0) stopTimelineFlushTimer();
-    }
+    flushPendingTimelineReasoning(store, sessionId);
     const ended = data.status !== 'paused';
     const errorMessage =
       typeof data.error === 'string' && data.error.trim() ? data.error.trim() : undefined;
@@ -582,35 +577,30 @@ export function applyTimelineNodeDone<S extends ChainTimelineStateFace>(
   resetIfNewRun(store, sessionId);
 
   // 该节点流收口——pending 尾巴先落（mirror CR-T1-051：node-done 命中流节点）。
-  const pending = timelinePendingReasoning.get(sessionId);
-  if (pending && pending.nodeId === data.nodeId) {
-    commitTimelineReasoning(store, sessionId, pending);
-    timelinePendingReasoning.delete(sessionId);
-    if (timelinePendingReasoning.size === 0) stopTimelineFlushTimer();
-  }
+  flushPendingTimelineReasoning(store, sessionId, data.nodeId);
 
   const status: TimelineNodeEntry['status'] =
     data.status === 'error' ? 'error' : data.status === 'blocked' ? 'blocked' : 'done';
   writeTimelineState(store, sessionId, (tl) => {
     const idx = lastEntryIndexForNode(tl.entries, data.nodeId);
+    const now = Date.now();
     if (idx >= 0) {
       if (tl.entries[idx].status !== 'running') {
         return tl.preparingLabel !== undefined ? { ...tl, preparingLabel: undefined } : tl;
       }
       const entries = [...tl.entries];
-      entries[idx] = { ...entries[idx], status };
-      return { ...tl, preparingLabel: undefined, entries, updatedAt: Date.now() };
+      entries[idx] = { ...entries[idx], status, completedAt: entries[idx].completedAt ?? now };
+      return { ...tl, preparingLabel: undefined, entries, updatedAt: now };
     }
-    // 无 entry（纯代码节点事件丢失 / done-only 路径）——建终态 entry。
-    return {
-      ...tl,
-      preparingLabel: undefined,
-      entries: [
-        ...tl.entries,
-        { nodeId: data.nodeId, seq: -1, status, tools: [], reasoning: [], at: Date.now() },
-      ],
-      updatedAt: Date.now(),
-    };
+    return appendTimelineEntry(tl, {
+      nodeId: data.nodeId,
+      seq: -1,
+      status,
+      tools: [],
+      reasoning: [],
+      at: now,
+      completedAt: now,
+    });
   });
 }
 
@@ -619,12 +609,7 @@ export function finalizeChainTimeline<S extends ChainTimelineStateFace>(
   store: ChainTimelineStore<S>,
   sessionId: string,
 ): void {
-  const pending = timelinePendingReasoning.get(sessionId);
-  if (pending) {
-    commitTimelineReasoning(store, sessionId, pending);
-    timelinePendingReasoning.delete(sessionId);
-    if (timelinePendingReasoning.size === 0) stopTimelineFlushTimer();
-  }
+  flushPendingTimelineReasoning(store, sessionId);
   if (store.getState().chainRunBySession?.[sessionId]?.status === 'paused') return;
   markTimelineEnded(store, sessionId, true);
   enforceGlobalTimelineCap(asTimelineBaseStore(store)); // CR-19：finalize 终态标记后触发

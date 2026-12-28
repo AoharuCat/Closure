@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: 집필 전 준비 점검
       cognitionGraph: 캐릭터 인지 시점
       independentAgenda: 독립 행동 아젠다
+      voiceAnchorFields: "역할 태그, 말버릇, 한 줄 앵커"
+      roleTag: "역할 태그"
+      speechTic: "말버릇"
+      oneLineAnchor: "한 줄 앵커"
+      npcAutonomy: "조연 자율성"
+      dramaticMisalignment: "극적 어긋남"
+      antiDeusExMachinaAndSanderson: "억지 전개 방지 및 능력 대가 원칙"
+      cadenceChapters: "전개 호흡 장수"
       syncIntoStoryFiles: 작품 설정 및 개요 파일에 자동 반영
       storyUnits: 스토리 유닛
       settingArchive: 관련 설정 아카이브
@@ -902,7 +910,7 @@ kbIndex:
   count: "항목 수"
   projectAssets: "에셋(이미지 등)"
   assetCards: "설정 카드"
-  settingMd: "설정 산문(settings/*.md)"
+  settingMd: "설정 산문 문서"
   chapterChunks: "챕터 본문 청크"
   chapterSummaries: "챕터 요약"
   pending: "벡터 대기"

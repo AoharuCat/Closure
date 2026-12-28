@@ -208,10 +208,8 @@ export async function executeSourceUpdateRun(params: {
                 },
               ];
           }
-          const stageResult = await runSourceUpdateStages(
-            projectPath,
-            original.artifact.packet.work.registryId,
-            {
+          const runStageWrites = () =>
+            runSourceUpdateStages(projectPath, original.artifact.packet.work.registryId, {
               episodeIds: [selectedStage.episodeId],
               stages: [stage],
               deps: {
@@ -283,7 +281,6 @@ export async function executeSourceUpdateRun(params: {
                   if (!selected)
                     return sessionRefusal('native-source-update-stage-target-mismatch');
                   if (original.artifact.modelCapture?.enhancedGeneration) {
-                    // P2 cleanup: execute runNativeEnhancedGoal once (reusing frozen materials on resume).
                     const prepared = await buildEnhancedWorldConsumer(
                       host,
                       input.operation,
@@ -374,8 +371,11 @@ export async function executeSourceUpdateRun(params: {
                   await validate();
                 },
               },
-            },
-          );
+            });
+          const needsStageWriteLock = stage === 'summary' || stage === 'index';
+          const stageResult = await (needsStageWriteLock
+            ? withProjectLock(projectPath, runStageWrites)
+            : runStageWrites());
           await validate();
           const qualification = await readSourceUpdateStageState(
             projectPath,
@@ -406,10 +406,7 @@ export async function executeSourceUpdateRun(params: {
             qualification: qualification[0]?.[stage],
           }));
         };
-        const needsOuterProjectLock = stage === 'summary' || stage === 'index';
-        const landed = await (needsOuterProjectLock
-          ? withProjectLock(projectPath, executeStage)
-          : executeStage());
+        const landed = await executeStage();
         stageResults.push(...landed);
         if (landed.some((item) => !['rebuilt', 'current-reused'].includes(item.outcome)))
           throw new Error(

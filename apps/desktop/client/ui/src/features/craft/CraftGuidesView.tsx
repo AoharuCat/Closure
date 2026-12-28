@@ -58,6 +58,29 @@ export function craftDocSourceLabel(
   return t(`craft.hub.source.${source}`);
 }
 
+export function sanitizeCraftGuideSummary(
+  summary: string,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  return summary
+    .replace(/\bCognitionGraph\b/g, t('craft.hub.terms.cognitionGraph'))
+    .replace(/\bindependentAgenda\b/g, t('craft.hub.terms.independentAgenda'))
+    .replace(
+      /roleTag\s*\/\s*speechTic\s*\/\s*oneLineAnchor/g,
+      t('craft.hub.terms.voiceAnchorFields'),
+    )
+    .replace(/\broleTag\b/g, t('craft.hub.terms.roleTag'))
+    .replace(/\bspeechTic\b/g, t('craft.hub.terms.speechTic'))
+    .replace(/\boneLineAnchor\b/g, t('craft.hub.terms.oneLineAnchor'))
+    .replace(/\bnpcAutonomy\b/g, t('craft.hub.terms.npcAutonomy'))
+    .replace(/\bdramaticMisalignment\b/g, t('craft.hub.terms.dramaticMisalignment'))
+    .replace(
+      /\bantiDeusExMachinaAndSanderson\b/g,
+      t('craft.hub.terms.antiDeusExMachinaAndSanderson'),
+    )
+    .replace(/\bcadenceChapters\b/g, t('craft.hub.terms.cadenceChapters'));
+}
+
 export function CraftGuidesView({
   docs,
   loading,
@@ -285,12 +308,7 @@ export function CraftGuidesView({
                       </div>
                       {doc.summary && (
                         <p className="craft-hub-row-summary">
-                          {doc.summary
-                            .replace(/\bCognitionGraph\b/g, t('craft.hub.terms.cognitionGraph'))
-                            .replace(
-                              /\bindependentAgenda\b/g,
-                              t('craft.hub.terms.independentAgenda'),
-                            )}
+                          {sanitizeCraftGuideSummary(doc.summary, t)}
                         </p>
                       )}
                       {(doc.genreTags.length > 0 || doc.tags.length > 0) &&

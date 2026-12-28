@@ -1,10 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  resolveEpisodeIdForChapter,
   stripChapterFrontmatter,
   type CastDeclaration,
   type MentionSignal,
   type ReExtractChapterResult,
+  type ResolvableChapter,
+  type ResolvableEpisode,
   type WorldPatch,
 } from '@closure/shared-contracts';
 import {
@@ -54,6 +57,22 @@ interface ReExtractMentionResult {
   readonly reason?: string;
 }
 
+export interface PublishedEpisodeWorldEventsArtifact {
+  readonly writes: ReadonlyArray<{
+    readonly sliceId: string;
+    readonly episodeId: string;
+    readonly storyTime: number;
+    readonly title: string;
+    readonly patchCount: number;
+    readonly subjectCount: number;
+    readonly patches: readonly WorldPatch[];
+  }>;
+  readonly totalPatches: number;
+  readonly totalSubjects: number;
+  readonly writeErrors: readonly string[];
+  readonly backfilledFromPublished?: true;
+}
+
 interface ReExtractHostBridge {
   forProject(
     projectPath: string,
@@ -61,6 +80,9 @@ interface ReExtractHostBridge {
     episodeId: string,
   ): {
     loadEpisodeWorldPatches(episodeId: string): Promise<readonly WorldPatch[] | undefined>;
+    loadEpisodeWorldEvents(
+      episodeId: string,
+    ): Promise<PublishedEpisodeWorldEventsArtifact | undefined>;
     recordReExtractedMentions(input: ReExtractMentionInput): Promise<ReExtractMentionResult>;
   };
 }
@@ -98,6 +120,90 @@ function readScopedMentionLedgerRows(
   );
 }
 
+/**
+ * Read-only projection of an episode's already-published world slices into the
+ * `world_state.events` artifact shape so `skipWorldExtraction` re-extract runs
+ * supply downstream `promise-emergence-node` / `storytime-drift-node` and stats
+ * without mutating DB or leaking restricted adult slices.
+ */
+export function loadPublishedEpisodeWorldEventsArtifact(
+  projectPath: string,
+  chapterId: string,
+  episodeId: string | undefined,
+): PublishedEpisodeWorldEventsArtifact | undefined {
+  const resolvedProject = path.resolve(projectPath);
+  if (isShowcaseSandboxTarget(resolvedProject) || !episodeId) return undefined;
+  if (isEpisodeBlockedByTrack(resolvedProject, chapterId, episodeId)) {
+    return { writes: [], totalPatches: 0, totalSubjects: 0, writeErrors: [] };
+  }
+  const projectId = getProject(resolvedProject)?.projectId;
+  if (!projectId) return undefined;
+  const slices = listWorldSlices(projectId, { withPatches: true }).filter(
+    (slice) => worldSliceEpisodeId(slice) === episodeId,
+  );
+  if (slices.length === 0) return undefined;
+  const allSubjects = new Set<string>();
+  let totalPatches = 0;
+  const writes = slices.map((slice) => {
+    const patches = slice.patches ?? [];
+    const sliceSubjects = new Set<string>();
+    for (const p of patches) {
+      if (typeof p.subjectId === 'string' && p.subjectId.length > 0) {
+        sliceSubjects.add(p.subjectId);
+        allSubjects.add(p.subjectId);
+      }
+    }
+    totalPatches += patches.length;
+    return {
+      sliceId: slice.id,
+      episodeId,
+      storyTime: slice.storyTime,
+      title: slice.title,
+      patchCount: patches.length,
+      subjectCount: sliceSubjects.size,
+      patches,
+    };
+  });
+  return {
+    writes,
+    totalPatches,
+    totalSubjects: allSubjects.size,
+    writeErrors: [],
+    backfilledFromPublished: true,
+  };
+}
+
+export function backfillSkipWorldExtractionStats(
+  projectPath: string,
+  chapterId: string,
+  episodeId: string | undefined,
+  result: ReExtractChapterResult,
+): void {
+  if (!result.ok || !result.stats || result.stats.worldWrites > 0 || result.stats.worldPatches > 0)
+    return;
+  const published = loadPublishedEpisodeWorldEventsArtifact(
+    projectPath,
+    result.chapterId ?? chapterId,
+    result.episodeId ?? episodeId,
+  );
+  if (!published) return;
+  result.stats.worldWrites = published.writes.length;
+  result.stats.worldPatches = published.totalPatches;
+}
+
+export function parseSqliteOrIsoTimestampMs(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) return raw;
+  if (typeof raw === 'string' && raw.trim().length > 0) {
+    const trimmed = raw.trim();
+    const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(trimmed)
+      ? `${trimmed.replace(' ', 'T')}Z`
+      : trimmed;
+    const parsed = Date.parse(normalized);
+    if (Number.isFinite(parsed) && parsed >= 0) return Math.floor(parsed);
+  }
+  return 0;
+}
+
 export function createShellReExtractChapterHostBridge(): ReExtractHostBridge {
   return {
     forProject(projectPath, chapterId, expectedEpisodeId) {
@@ -114,6 +220,13 @@ export function createShellReExtractChapterHostBridge(): ReExtractHostBridge {
             (slice) => worldSliceEpisodeId(slice) === targetEpisode,
           );
           return slices.flatMap((slice) => slice.patches ?? []);
+        },
+        async loadEpisodeWorldEvents(episodeId) {
+          return loadPublishedEpisodeWorldEventsArtifact(
+            resolvedProject,
+            chapterId,
+            episodeId || expectedEpisodeId,
+          );
         },
         async recordReExtractedMentions(input) {
           if (isShowcaseSandboxTarget(resolvedProject)) {
@@ -214,6 +327,65 @@ export function runScopedReExtractChapter(
   );
 }
 
+export async function ensureEpisodeSummaryMaterializedBestEffort(input: {
+  readonly projectPath: string;
+  readonly chapterId: string;
+  readonly episodeId?: string;
+  readonly logLabel?: string;
+}): Promise<boolean> {
+  const resolvedProject = path.resolve(input.projectPath);
+  if (isShowcaseSandboxTarget(resolvedProject)) return false;
+  let targetEpisodeId = input.episodeId?.trim() || undefined;
+  if (!targetEpisodeId) {
+    try {
+      const { loadProject } = await import('../sync');
+      const doc = loadProject(resolvedProject) as Record<string, unknown> | null;
+      const rawEpisodes = Array.isArray(doc?.episode_outlines)
+        ? (doc.episode_outlines as Array<{ id?: unknown; index?: unknown }>).filter(
+            (ep): ep is ResolvableEpisode =>
+              typeof ep?.id === 'string' && typeof ep?.index === 'number',
+          )
+        : [];
+      const rawChapters = Array.isArray(
+        (doc?.novel as { chapters?: unknown } | undefined)?.chapters,
+      )
+        ? (
+            doc!.novel as { chapters: Array<{ id?: unknown; sort_order?: unknown }> }
+          ).chapters.filter((ch): ch is ResolvableChapter => typeof ch?.id === 'string')
+        : [];
+      targetEpisodeId = resolveEpisodeIdForChapter(rawEpisodes, rawChapters, input.chapterId);
+    } catch {
+      targetEpisodeId = undefined;
+    }
+  }
+  if (!targetEpisodeId) return false;
+  try {
+    const projectId = getProject(resolvedProject)?.projectId;
+    if (!projectId || isEpisodeBlockedByTrack(resolvedProject, input.chapterId, targetEpisodeId)) {
+      return false;
+    }
+    const hasSummaryRow = listChapterSummaries(projectId).some(
+      (row) => row.episodeId === targetEpisodeId,
+    );
+    if (!hasSummaryRow) {
+      await materializeChapterSummaryCore(projectId, resolvedProject, targetEpisodeId);
+      return true;
+    }
+    return false;
+  } catch (summaryErr) {
+    getLogger().warn(
+      {
+        err: summaryErr instanceof Error ? summaryErr.message : String(summaryErr),
+        projectPath: input.projectPath,
+        chapterId: input.chapterId,
+        episodeId: targetEpisodeId,
+      },
+      `${input.logLabel ?? 're_extract'}: fallback materializeChapterSummaryCore failed (best-effort)`,
+    );
+    return false;
+  }
+}
+
 export async function finalizeReExtractedChapterPostWriteHelper(input: {
   projectPath: string;
   chapterId: string;
@@ -274,33 +446,12 @@ export async function finalizeReExtractedChapterPostWriteHelper(input: {
     }
   }
   const settled = await settleStorySyncSettingMdPatches(projectPath, resolvedChapterId, result);
-  if (resolvedEpisodeId && !isShowcaseSandboxTarget(path.resolve(projectPath))) {
-    try {
-      const resolvedProject = path.resolve(projectPath);
-      const projectId = getProject(resolvedProject)?.projectId;
-      if (
-        projectId &&
-        !isEpisodeBlockedByTrack(resolvedProject, resolvedChapterId, resolvedEpisodeId)
-      ) {
-        const hasSummaryRow = listChapterSummaries(projectId).some(
-          (row) => row.episodeId === resolvedEpisodeId,
-        );
-        if (!hasSummaryRow) {
-          await materializeChapterSummaryCore(projectId, resolvedProject, resolvedEpisodeId);
-        }
-      }
-    } catch (summaryErr) {
-      getLogger().warn(
-        {
-          err: summaryErr instanceof Error ? summaryErr.message : String(summaryErr),
-          projectPath,
-          chapterId: resolvedChapterId,
-          episodeId: resolvedEpisodeId,
-        },
-        `${logLabel ?? refreshPrefix}: fallback materializeChapterSummaryCore failed (best-effort)`,
-      );
-    }
-  }
+  await ensureEpisodeSummaryMaterializedBestEffort({
+    projectPath,
+    chapterId: resolvedChapterId,
+    ...(resolvedEpisodeId ? { episodeId: resolvedEpisodeId } : {}),
+    logLabel: logLabel ?? refreshPrefix,
+  });
   if (!settled.blocked) {
     await clearChapterStale(projectPath, resolvedChapterId);
   }

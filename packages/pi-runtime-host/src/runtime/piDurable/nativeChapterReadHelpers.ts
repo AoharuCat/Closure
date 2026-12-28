@@ -11,7 +11,7 @@ export function hasWholeChapterReadMetadata(resultJson: string | null | undefine
 
 export function isFailedNoEffectOperationSettlement(params: {
   readonly toolId: string;
-  readonly disposition: { readonly status?: unknown } | undefined;
+  readonly disposition: { readonly status?: unknown; readonly evidence?: unknown } | undefined;
   readonly profile: unknown;
   readonly uncertain: boolean;
   readonly progress:
@@ -21,9 +21,20 @@ export function isFailedNoEffectOperationSettlement(params: {
   readonly result: unknown;
   readonly metadata: Record<string, unknown> | undefined;
   readonly hashFn: (value: unknown) => string;
+  readonly expectedNoEffectAdapter?: string;
 }): boolean {
-  const { toolId, disposition, profile, uncertain, progress, mention, result, metadata, hashFn } =
-    params;
+  const {
+    toolId,
+    disposition,
+    profile,
+    uncertain,
+    progress,
+    mention,
+    result,
+    metadata,
+    hashFn,
+    expectedNoEffectAdapter,
+  } = params;
   const noEffectErrorReturn =
     disposition === undefined &&
     profile === undefined &&
@@ -39,8 +50,35 @@ export function isFailedNoEffectOperationSettlement(params: {
       (metadata?.ok === false && metadata?.applied === false) ||
       (toolId === 'read_chapters' &&
         (metadata?.ok === false || metadata?.nativeChapterSourceRead === undefined)));
+  const effectEvidence =
+    isPlainObject(result) && isPlainObject(result.effectEvidence)
+      ? result.effectEvidence
+      : undefined;
+  // First-party idempotent no-op (`ok: true`, `applied: false` or `changed: false`, zero disk
+  // writes, signed `effectNoOp`): gateway dispatch marks `applied=true` on `firstPartyNoOp` and
+  // falls back to `{ status: 'unknown' }` when no source mutation exists; settle cleanly here
+  // only when the live occurrence proves zero started/recorded effects.
+  const cleanFirstPartyIdempotentNoOp =
+    profile === undefined &&
+    !uncertain &&
+    progress === undefined &&
+    mention === undefined &&
+    metadata?.ok === true &&
+    (metadata?.applied === false || metadata?.changed === false) &&
+    metadata?.nativeChapterSourceMutation === undefined &&
+    metadata?.nativeChapterSourceMutationUncertain !== true &&
+    metadata?.possiblePartialEffect !== true &&
+    effectEvidence?.applied === false &&
+    effectEvidence?.noEffect === true &&
+    (expectedNoEffectAdapter === undefined ||
+      effectEvidence?.adapter === expectedNoEffectAdapter) &&
+    (disposition === undefined ||
+      disposition.status === 'failed-no-effect' ||
+      (disposition.status === 'unknown' && disposition.evidence === undefined));
   return (
-    (disposition?.status === 'failed-no-effect' || noEffectErrorReturn) &&
+    (disposition?.status === 'failed-no-effect' ||
+      noEffectErrorReturn ||
+      cleanFirstPartyIdempotentNoOp) &&
     !uncertain &&
     (progress === undefined ||
       progress.targets.every((target) => hashFn(target.before) === hashFn(target.after)))

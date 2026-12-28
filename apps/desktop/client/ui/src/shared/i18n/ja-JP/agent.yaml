@@ -42,6 +42,8 @@ agent:
   nativeResponseFailed: "応答に失敗しました"
   prewriteGate:
     blockedBannerTitle: "第 {chapter} 章の執筆前チェックが未通過です"
+    blockedBannerTitleCurrent: "現在の章の執筆前チェックを通過していません"
+    skipBannerTitleCurrent: "現在の章の執筆前チェックをスキップしますか？"
     skipBannerTitle: "第 {chapter} 章のチェックをスキップするか確認してください"
     blockedBannerDesc: "執筆前に未完了の必須条件があります。下のクイック操作から先に補完してください。"
     noModelBlockedDesc: "利用可能なテキスト生成モデルが設定されていません。この必須項目はスキップできないため、先にモデルを設定してください。"
@@ -55,6 +57,10 @@ agent:
     skipConfirmBody: "まだ {count} 件の執筆前チェックが未通過です。スキップすると文体のブレ、設定の不整合、アンカー欠落が起きる可能性があります。このまま執筆しますか？"
     skipAuthorMessage: "リスクを理解したうえで、第 {chapter} 章の執筆前チェックをスキップし、そのまま執筆を開始してください。"
     skipAuthorMessageWithToken: "リスクを理解したうえで、第 {chapter} 章の執筆前チェックをスキップし（確認トークン：{token}）、そのまま執筆を開始してください。"
+    skipConfirmTitleCurrent: "現在の章の執筆前チェックをスキップしますか？"
+    skipConfirmBodyCurrent: "未通過の執筆前チェックが {count} 件あります。スキップすると文体のぶれや設定の乖離が生じる可能性があります。このまま書き始めますか？"
+    skipAuthorMessageCurrent: "リスクを理解した上で、現在の章の執筆前チェックをスキップして執筆を開始します。"
+    skipAuthorMessageWithTokenCurrent: "リスクを理解した上で、現在の章の執筆前チェックをスキップします（確認トークン：{token}）。執筆を開始してください。"
   nativeResponseAborted: "応答が中断されました"
   nativeResponseUnavailable: "この応答のステータスを一時的に確認できません"
   errorChatgptPlanInterrupted: "ChatGPT ログインチャネルの接続が一時的にタイムアウトまたは中断しました。「中断箇所から再開」または「再試行」をクリックして復帰してください。"
@@ -103,7 +109,7 @@ agent:
     sceneConceptionLabel: 次のシーンを一緒に考える
     sceneConceptionPrompt: "@screenwriting-craft 次の重要なシーンをいくつかの視点と展開方向から考えてください："
     openingAuditLabel: 冒頭数章をチェック
-    openingAuditPrompt: "@opening-three-chapters-optimizer 冒頭3章の引き・衝突・テンポをチェックしてください："
+    openingAuditPrompt: "「冒頭3章診断」冒頭3章の引き・衝突・テンポをチェックしてください："
     writersRoomLabel: 下書きを診断して改稿
     writersRoomPrompt: "@writers-room-revision-coach 複数の視点から現在の下書きの課題を診断し、部分改稿案を提案してください："
   opinionReceipt:
@@ -407,6 +413,8 @@ agent:
   errorNativeLiveRecordCorrupt: "このタスクのローカル実行記録に異常が見つかったため、データ保護のため処理を中止しました。新しくやり直すか、アプリを再起動して内容を確認してください。"
   errorNativeChapterOriginalMismatch: "この章タスクの元の参照記録が一致しなくなったため、安全に再開できません。章の状態を更新してからやり直してください。"
   errorChainResumeRefused: "現在の執筆タスクは中断地点からの再開条件を満たしていません。章とチャットの状態を確認して、新しく開始してください。"
+  errorNativeCheckpointCurrentUnavailable: "この会話の古い章執筆チェックポイント状態が見つからないため、重複書き込みを防ぐ目的で一時停止しました。下の「異常チェックポイントをリセット」を押すか、右上の「+」で新しい会話を始めて続けてください。"
+  errorWriterToolThreeConsecutiveRounds: "ツール呼び出しが3ラウンド連続で失敗したため、このサブタスクを中止しました。"
   errorNativeChildRunAborted: "補助サブタスクが中断されました"
   errorPreWriteConsultationTimedOut: "執筆前の相談がタイムアウトしました。これまでの準備内容は保持されています。後でもう一度試すか、モデル設定を調整してください。"
   errorChapterUnresolved: "対応する章ファイルが見つかりません——先に対象の章を同期または作成してから再試行してください。"
@@ -751,6 +759,7 @@ agent:
   elapsedMinutes: "{value} 分"
   elapsedHours: "{value} 時間 {rest} 分"
   questionCardLabel: "メソドロジー質問"
+  planEscalateCardLabel: "執筆プランの確認"
   toolPhaseProgress: "{count} 件のツールを実行済み・処理継続中（約 {seconds} 秒）…"
   newContentHint: "新しい内容あり"
   questionOpenHint: "自由記述の質問——回答を入力してください"

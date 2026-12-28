@@ -25,7 +25,12 @@ import {
   buildEffectiveFacadeContext,
 } from '../gateway/liveFacadeBrand';
 import { buildPlotSceneGraphReadParams } from './plotSceneGraphReadParams';
-import { applyPlotWindowToOutcome } from './plotWindowFormatter';
+import {
+  applyPlotWindowToOutcome,
+  buildPlotBundleTasks,
+  extractPlotWindowOptions,
+  formatPlotBundleFromOutcomes,
+} from './plotWindowFormatter';
 import { currentNativeChapterOperation } from '../nodes/native-chapter-operation';
 import type { ToolContext, ToolDefinition, ToolResult } from '../types';
 import { stripStructuredRestrictedBlocks } from '../writing-rules/dualTrackCanonIsolation';
@@ -1975,7 +1980,12 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
         return forwardSingleDelegatedResult(
           'inspect_plot',
           'scene_graph',
-          await delegateUnderlyingTool('scene_graph_read', mapped, ctx),
+          applyPlotWindowToOutcome(
+            'scene_graph',
+            await delegateUnderlyingTool('scene_graph_read', mapped, ctx),
+            params as Record<string, unknown>,
+            extra,
+          ),
           meta,
         );
       }
@@ -2083,83 +2093,48 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
         const isChapterBounded = effectiveCtx.readContext?.h?.kind === 'chapter-bounded';
         const resolvedBundleHorizon =
           params.chapterTimeHorizon !== undefined ? params.chapterTimeHorizon : isChapterBounded;
-        const tasks: Array<{ label: string; promise: Promise<DelegatedOutcome> }> = [
-          { label: '总大纲', promise: delegateUnderlyingTool('outline_read', {}, ctx) },
-          {
-            label: '多线场景结构',
-            promise: delegateUnderlyingTool(
-              'scene_graph_read',
-              {
-                ...(resolvedBundleHorizon
-                  ? { chapterTimeHorizon: true }
-                  : params.chapterTimeHorizon === false
-                    ? { chapterTimeHorizon: false }
-                    : {}),
-                ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-              },
-              ctx,
-            ),
-          },
-          {
-            label: '伏笔与承诺',
-            promise: delegateUnderlyingTool(
-              'query_promise',
-              {
-                ...(params.sceneId ? { sceneId: params.sceneId } : {}),
-                ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-                ...(params.promiseProjection ? { projection: params.promiseProjection } : {}),
-              },
-              ctx,
-            ),
-          },
-          {
-            label: '情绪曲线',
-            promise: delegateUnderlyingTool(
-              'emotion_curve_read',
-              params.sceneId ? { sceneId: params.sceneId } : {},
-              ctx,
-            ),
-          },
-          {
-            label: '成长曲线',
-            promise: delegateUnderlyingTool(
-              'growth_curve_read',
-              params.characterId ? { characterId: params.characterId } : {},
-              ctx,
-            ),
-          },
-          {
-            label: '节奏曲线',
-            promise: delegateUnderlyingTool(
-              'pacing_curve_read',
-              params.refId ? { refId: params.refId } : {},
-              ctx,
-            ),
-          },
-        ];
-        if (params.episodeId) {
-          tasks.push({
-            label: '跨章反馈账本',
-            promise: delegateUnderlyingTool(
-              'feedback_ledger_read',
-              {
-                episodeId: params.episodeId,
-                ...(params.artifactKey ? { artifactKey: params.artifactKey } : {}),
-              },
-              ctx,
-            ),
-          });
-        }
-        const outcomes = await Promise.all(tasks.map((t) => t.promise));
+        const tasks = buildPlotBundleTasks({
+          resolvedBundleHorizon,
+          explicitHorizon: params.chapterTimeHorizon,
+          episodeId: params.episodeId,
+          sceneId: params.sceneId,
+          promiseProjection: params.promiseProjection,
+          characterId: params.characterId,
+          refId: params.refId,
+          artifactKey: params.artifactKey,
+        });
+        const outcomes = await Promise.all(
+          tasks.map((t) => delegateUnderlyingTool(t.toolId, t.params, ctx)),
+        );
+        const windowedBundle = formatPlotBundleFromOutcomes(
+          tasks.map((t, i) => {
+            const outcome = outcomes[i]!;
+            const sourceChanged = outcomeHasSourceChanged(outcome);
+            return {
+              label: t.label,
+              outcome,
+              sourceChanged,
+              guidance: sourceChanged
+                ? ensureSourceChangedGuidance(outcome.result?.output ?? outcome.error ?? '调用失败')
+                : '',
+            };
+          }),
+          extractPlotWindowOptions(params as Record<string, unknown>, extra, {
+            episodeId: params.episodeId,
+          }),
+        );
         return {
           title: 'inspect_plot(bundle)',
-          output: tasks.map((t, i) => formatBundleSection(t.label, outcomes[i]!)).join('\n\n'),
+          output: windowedBundle.output,
           metadata: collectBundleMetadata('inspect_plot', 'bundle', outcomes, {
             ...(params.sceneId ? { sceneId: params.sceneId } : {}),
             ...(params.episodeId ? { episodeId: params.episodeId } : {}),
             ...(params.characterId ? { characterId: params.characterId } : {}),
             ...(params.refId ? { refId: params.refId } : {}),
             count: outcomes.filter((o) => o.ok).length,
+            ...(windowedBundle.windowed
+              ? { windowed: true, totalBytes: windowedBundle.totalBytes }
+              : {}),
           }),
         };
       }

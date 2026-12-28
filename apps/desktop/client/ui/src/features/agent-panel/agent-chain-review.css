@@ -466,6 +466,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-3xs);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .chain-run-card-step-label,
@@ -473,9 +475,11 @@
   font-size: var(--text-xs);
   color: var(--on-surface-variant);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .chain-run-card-step-model {
+  flex: 0 1 auto;
   min-width: 0;
   max-width: 24rem;
   overflow: hidden;

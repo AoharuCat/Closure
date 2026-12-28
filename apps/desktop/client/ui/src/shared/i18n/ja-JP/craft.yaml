@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: 執筆前レディネスチェック
       cognitionGraph: キャラクター認知視点
       independentAgenda: 独立行動アジェンダ
+      voiceAnchorFields: "役割タグ・口癖・一行アンカー"
+      roleTag: "役割タグ"
+      speechTic: "口癖"
+      oneLineAnchor: "一行アンカー"
+      npcAutonomy: "脇役の自律性"
+      dramaticMisalignment: "ドラマ上のすれ違い"
+      antiDeusExMachinaAndSanderson: "ご都合主義の回避と能力の代償原則"
+      cadenceChapters: "展開リズム章数"
       syncIntoStoryFiles: 作品の設定・プロットファイルへ自動反映
       storyUnits: ストーリーユニット
       settingArchive: 対応設定アーカイブ
@@ -902,7 +910,7 @@ kbIndex:
   count: "エントリ数"
   projectAssets: "アセット（画像など）"
   assetCards: "設定カード"
-  settingMd: "設定散文（settings/*.md）"
+  settingMd: "設定散文ドキュメント"
   chapterChunks: "章の本文チャンク"
   chapterSummaries: "章の要約"
   pending: "計算待ちベクトル"
