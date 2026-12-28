@@ -8,9 +8,9 @@ import { Badge, FluentIcon, Button } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import {
   resolveObservedChainPostWriteMode,
-  type ChainNodeArtifactSummary,
   type ChainRunState,
 } from '../../shared/store/chainStreamBuffer';
+import { ArtifactCard } from './ChainArtifactCard';
 import type { ChainTimelineState, TimelineNodeEntry } from '../../shared/store/chainTimeline';
 import { extractChainDraftView } from '../agent-panel/chainEnvelope';
 import { nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
@@ -26,7 +26,6 @@ import {
   artifactChipView,
   countChars,
   entryDurationMs,
-  findingToneOf,
   formatCharCount,
   formatElapsed,
   formatNodeDuration,
@@ -34,7 +33,6 @@ import {
   nodeDisplayName,
   projectTimelineFeed,
   projectTimelineFeedMeta,
-  severityLabel,
   type ModelChipView,
   type ReasoningPhaseGroup,
   type TimelineFeedBlock,
@@ -115,125 +113,7 @@ function Fold({
   );
 }
 
-// ── 产出卡（五 kind） ──
-
-function formatArtifactValue(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  try {
-    const s = JSON.stringify(value);
-    return s.length > 200 ? `${s.slice(0, 200)}…` : s;
-  } catch {
-    return String(value);
-  }
-}
-
-function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary }) {
-  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const { t } = useI18n(resolvedLocale);
-
-  if (summary.kind === 'brief-card') {
-    const rows = Object.entries(summary.brief).slice(0, 30); // agent 侧超限已降级 line——防御截断
-    return (
-      <div className="writing-artifact closure-card" data-artifact-kind="brief-card">
-        <div className="writing-artifact-title">{t('chain.artifact.briefTitle')}</div>
-        {rows.length > 0 ? (
-          <dl className="writing-kv">
-            {rows.map(([k, v]) => (
-              <div className="writing-kv-row" key={k}>
-                <dt className="writing-kv-k">{k}</dt>
-                <dd className="writing-kv-v">{formatArtifactValue(v)}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <p className="writing-artifact-note">{t('chain.artifact.empty')}</p>
-        )}
-      </div>
-    );
-  }
-
-  if (summary.kind === 'items') {
-    const truncated = summary.total > summary.items.length;
-    return (
-      <div className="writing-artifact closure-card" data-artifact-kind="items">
-        <div className="writing-artifact-title">
-          {summary.label || t('chain.artifact.lineTitle')}
-          <span className="writing-artifact-count">
-            {truncated
-              ? t('chain.artifact.count', { n: `${summary.items.length}/${summary.total}` })
-              : t('chain.artifact.count', { n: summary.total })}
-          </span>
-        </div>
-        {summary.items.length > 0 ? (
-          <ul className="writing-artifact-items">
-            {summary.items.map((item, i) => (
-              <li className="writing-itemline" key={`${i}-${item.slice(0, 24)}`}>
-                {item}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {truncated ? (
-          <div className="writing-artifact-truncated">
-            {t('chain.artifact.truncated', { total: summary.total })}
-          </div>
-        ) : null}
-      </div>
-    );
-  }
-
-  if (summary.kind === 'findings') {
-    return (
-      <div className="writing-artifact closure-card" data-artifact-kind="findings">
-        <div className="writing-artifact-title">
-          {t('chain.artifact.findingsTitle')}
-          {summary.findings.length > 0 ? (
-            <span className="writing-artifact-count">
-              {t('chain.artifact.count', { n: summary.total })}
-            </span>
-          ) : null}
-        </div>
-        {summary.verdict ? <div className="writing-artifact-verdict">{summary.verdict}</div> : null}
-        {summary.summary ? <p className="writing-artifact-note">{summary.summary}</p> : null}
-        {summary.findings.map((f, i) => {
-          const tone = findingToneOf(f.severity);
-          return (
-            <div className="writing-finding" key={`${i}-${f.label}`}>
-              <span className={`writing-finding-sev writing-finding-sev--${tone}`}>
-                {severityLabel(f.severity, t)}
-              </span>
-              <span className="writing-finding-fx">
-                {f.label ? <b>{f.label}</b> : null}
-                {f.label && f.note ? ' —— ' : ''}
-                {f.note || ''}
-                {f.quote ? <span className="writing-finding-quote">「{f.quote}」</span> : null}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
-
-  if (summary.kind === 'route-decision') {
-    return (
-      <div className="writing-artifact closure-card" data-artifact-kind="route-decision">
-        <div className="writing-route">
-          <span className="writing-route-d">{summary.decision}</span>
-        </div>
-        {summary.reason ? <div className="writing-route-why">{summary.reason}</div> : null}
-      </div>
-    );
-  }
-
-  return (
-    <div className="writing-artifact closure-card" data-artifact-kind="line">
-      <p className="writing-artifact-line">{summary.line}</p>
-    </div>
-  );
-}
+// ── 产出卡（五 kind）已拆入 ChainArtifactCard.tsx ──
 
 // ── 思考流（phase 分层） ──
 

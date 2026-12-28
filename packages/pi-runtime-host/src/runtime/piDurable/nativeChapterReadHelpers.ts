@@ -9,6 +9,59 @@ export function hasWholeChapterReadMetadata(resultJson: string | null | undefine
   return rawResult?.metadata?.sliced !== true && rawResult?.metadata?.deduplicatedRead !== true;
 }
 
+export interface ExpectedNativeNoEffectEvidence {
+  readonly kind: 'native-tool-no-effect';
+  readonly operation: {
+    readonly projectPath: string;
+    readonly sessionId: string;
+    readonly originalRequestId: string;
+  };
+  readonly occurrenceKey: string;
+  readonly toolId: string;
+  readonly paramsHash: string;
+  readonly manifestRevision: string;
+}
+
+function isValidSignedNoEffectEvidence(
+  evidence: unknown,
+  toolId: string,
+  expectedNoEffect: ExpectedNativeNoEffectEvidence | undefined,
+  hashFn: (value: unknown) => string,
+): boolean {
+  if (!isPlainObject(evidence) || Object.keys(evidence).length !== 6) return false;
+  if (evidence.kind !== 'native-tool-no-effect' || evidence.toolId !== toolId) return false;
+  if (typeof evidence.occurrenceKey !== 'string' || evidence.occurrenceKey.length === 0)
+    return false;
+  if (typeof evidence.paramsHash !== 'string' || !/^[a-f0-9]{64}$/.test(evidence.paramsHash))
+    return false;
+  if (typeof evidence.manifestRevision !== 'string' || evidence.manifestRevision.length === 0)
+    return false;
+  if (!isPlainObject(evidence.operation) || Object.keys(evidence.operation).length !== 3)
+    return false;
+  const op = evidence.operation;
+  if (
+    typeof op.projectPath !== 'string' ||
+    op.projectPath.length === 0 ||
+    typeof op.sessionId !== 'string' ||
+    op.sessionId.length === 0 ||
+    typeof op.originalRequestId !== 'string' ||
+    op.originalRequestId.length === 0
+  )
+    return false;
+  if (expectedNoEffect === undefined) return true;
+  return (
+    evidence.kind === expectedNoEffect.kind &&
+    evidence.toolId === expectedNoEffect.toolId &&
+    evidence.occurrenceKey === expectedNoEffect.occurrenceKey &&
+    evidence.paramsHash === expectedNoEffect.paramsHash &&
+    evidence.manifestRevision === expectedNoEffect.manifestRevision &&
+    op.projectPath === expectedNoEffect.operation.projectPath &&
+    op.sessionId === expectedNoEffect.operation.sessionId &&
+    op.originalRequestId === expectedNoEffect.operation.originalRequestId &&
+    hashFn(evidence) === hashFn(expectedNoEffect)
+  );
+}
+
 export function isFailedNoEffectOperationSettlement(params: {
   readonly toolId: string;
   readonly disposition: { readonly status?: unknown; readonly evidence?: unknown } | undefined;
@@ -22,6 +75,7 @@ export function isFailedNoEffectOperationSettlement(params: {
   readonly metadata: Record<string, unknown> | undefined;
   readonly hashFn: (value: unknown) => string;
   readonly expectedNoEffectAdapter?: string;
+  readonly expectedNoEffect?: ExpectedNativeNoEffectEvidence;
 }): boolean {
   const {
     toolId,
@@ -34,15 +88,46 @@ export function isFailedNoEffectOperationSettlement(params: {
     metadata,
     hashFn,
     expectedNoEffectAdapter,
+    expectedNoEffect,
   } = params;
+  const cleanNoEffectInvariants =
+    !uncertain &&
+    mention === undefined &&
+    metadata?.nativeChapterSourceMutation === undefined &&
+    metadata?.nativeChapterSourceMutationUncertain !== true &&
+    metadata?.possiblePartialEffect !== true &&
+    metadata?.applied !== true &&
+    metadata?.changed !== true &&
+    (progress === undefined ||
+      progress.targets.every((target) => hashFn(target.before) === hashFn(target.after)));
+  if (!cleanNoEffectInvariants) return false;
+
+  const isExplicitFailureResult =
+    metadata?.ok === false ||
+    (isPlainObject(result) &&
+      (result.isError === true ||
+        result.ok === false ||
+        (typeof result.output === 'string' && result.output.startsWith('Error:'))));
+  const isInternalNonToolResult = !isPlainObject(result) || typeof result.output !== 'string';
+  const isUnchangedAutoCreateChapter =
+    toolId === 'accept_chapter_candidate' &&
+    metadata?.ok === undefined &&
+    metadata?.existedBefore === true &&
+    typeof metadata?.previousContent === 'string';
+
+  // Require gateway-signed `native-tool-no-effect` evidence bound to the live occurrence for
+  // `ok !== false` tool results so forged/replayed/unsigned metadata cannot bypass fail-closed
+  // settlement when the tool bridge strips `effectEvidence`.
+  const certifiedNoEffectDisposition =
+    disposition?.status === 'failed-no-effect' &&
+    (disposition.evidence !== undefined
+      ? isValidSignedNoEffectEvidence(disposition.evidence, toolId, expectedNoEffect, hashFn)
+      : isExplicitFailureResult || isInternalNonToolResult || isUnchangedAutoCreateChapter);
+
   const noEffectErrorReturn =
     disposition === undefined &&
     profile === undefined &&
-    !uncertain &&
     progress === undefined &&
-    mention === undefined &&
-    metadata?.nativeChapterSourceMutationUncertain !== true &&
-    metadata?.possiblePartialEffect !== true &&
     isPlainObject(result) &&
     (result.isError === true ||
       (typeof result.output === 'string' && result.output.startsWith('Error:')) ||
@@ -54,35 +139,21 @@ export function isFailedNoEffectOperationSettlement(params: {
     isPlainObject(result) && isPlainObject(result.effectEvidence)
       ? result.effectEvidence
       : undefined;
-  // First-party idempotent no-op (`ok: true`, `applied: false` or `changed: false`, zero disk
-  // writes, signed `effectNoOp`): gateway dispatch marks `applied=true` on `firstPartyNoOp` and
-  // falls back to `{ status: 'unknown' }` when no source mutation exists; settle cleanly here
-  // only when the live occurrence proves zero started/recorded effects.
   const cleanFirstPartyIdempotentNoOp =
     profile === undefined &&
-    !uncertain &&
     progress === undefined &&
-    mention === undefined &&
     metadata?.ok === true &&
     (metadata?.applied === false || metadata?.changed === false) &&
-    metadata?.nativeChapterSourceMutation === undefined &&
-    metadata?.nativeChapterSourceMutationUncertain !== true &&
-    metadata?.possiblePartialEffect !== true &&
     effectEvidence?.applied === false &&
     effectEvidence?.noEffect === true &&
     (expectedNoEffectAdapter === undefined ||
       effectEvidence?.adapter === expectedNoEffectAdapter) &&
     (disposition === undefined ||
-      disposition.status === 'failed-no-effect' ||
+      (disposition.status === 'failed-no-effect' &&
+        (disposition.evidence === undefined ||
+          isValidSignedNoEffectEvidence(disposition.evidence, toolId, expectedNoEffect, hashFn))) ||
       (disposition.status === 'unknown' && disposition.evidence === undefined));
-  return (
-    (disposition?.status === 'failed-no-effect' ||
-      noEffectErrorReturn ||
-      cleanFirstPartyIdempotentNoOp) &&
-    !uncertain &&
-    (progress === undefined ||
-      progress.targets.every((target) => hashFn(target.before) === hashFn(target.after)))
-  );
+  return certifiedNoEffectDisposition || noEffectErrorReturn || cleanFirstPartyIdempotentNoOp;
 }
 
 export function isChapterReadEvidenceDisposition(

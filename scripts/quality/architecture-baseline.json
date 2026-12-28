@@ -419,10 +419,10 @@
       "file": "apps/desktop/agent/src/tool/unified-retrieval.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2472 lines (limit 800)",
-      "line": 2472,
+      "sample": "2466 lines (limit 800)",
+      "line": 2466,
       "count": 1,
-      "maxLines": 2472
+      "maxLines": 2466
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/types.ts|<file-lines>|max-lines:800",
@@ -6325,10 +6325,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/ChainTimeline.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "752 lines (limit 500)",
-      "line": 752,
+      "sample": "632 lines (limit 500)",
+      "line": 632,
       "count": 1,
-      "maxLines": 752
+      "maxLines": 632
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/chainTimelineView.ts|<file-lines>|max-lines:500",

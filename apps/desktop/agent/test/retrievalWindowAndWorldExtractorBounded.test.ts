@@ -4,11 +4,17 @@ import { buildBoundedWorldExtractorChainNodes } from '../src/nodes/worldExtracto
 import * as worldExtractorMod from '../src/nodes/world-extractor-node';
 import {
   applyPlotWindowToOutcome,
+  applyPromiseOrArcWindowToOutcome,
+  formatArcWindow,
   formatEpisodesWindow,
   formatOutlineWindow,
   formatPlotBundleWindow,
+  formatPromiseWindow,
   formatSceneGraphWindow,
 } from '../src/tool/plotWindowFormatter';
+import { registerInternalLegacyReadDelegates } from '../src/tool/internalLegacyDelegates';
+import { setExecuteToolFn } from '../src/tool/remote';
+import { inspectPlotTool } from '../src/tool/unified-retrieval';
 import { registry } from '../src/tool/registry';
 import { executeChapterChainAndDecide } from '../src/tool/writeChapter/workflowChainExecution';
 import { resolvePreWriteChapterNumber } from '../src/tool/writeChapter/preWriteValveRemediation';
@@ -418,5 +424,175 @@ describe('Fix Wave #16B — scene_graph/bundle <32KB, 5-axis concurrency=3, prew
         'custom-ch',
       ),
     ).toBe(3);
+  });
+});
+
+describe('Fix Wave #17B — inspect_plot promise/arc <32KB windowing & source-changed passthrough', () => {
+  afterEach(() => {
+    setExecuteToolFn(undefined);
+    vi.restoreAllMocks();
+  });
+
+  it('keeps small payloads raw, windows >100KB promise/arc under 32KB, and keeps source-changed intact', async () => {
+    const smallProm = { promises: [{ id: 'p-1', title: '小伏笔', summary: '短' }], beats: [] };
+    expect(formatPromiseWindow(JSON.stringify(smallProm)).windowed).toBe(false);
+    expect(formatArcWindow(JSON.stringify({ beats: [{ id: 'a-1' }] })).windowed).toBe(false);
+
+    const pFill = '主角在旧码头账册里发现暗印，与第三卷密信交叉验证并埋下反杀线索。'.repeat(14);
+    const promises = Array.from({ length: 90 }, (_, i) => {
+      const idx = i + 1;
+      const fulfilled = idx <= 15;
+      return {
+        id: `prom-${String(idx).padStart(3, '0')}`,
+        title: `伏笔${idx}${idx === 42 ? '·关键' : ''}`,
+        summary: `${pFill}（${idx}）`,
+        payoffExpectation: `在第${(idx % 12) + 3}集兑现。`,
+        status: fulfilled ? 'fulfilled' : 'open',
+        paused: idx === 20,
+        importance: idx === 42 ? 0.99 : fulfilled ? 0.9 : idx % 10 === 0 ? 0.95 : 0.4,
+        category: 'setup_payoff',
+        deadlineEpisodeId: idx === 42 ? 'ep-7' : `ep-${(idx % 15) + 1}`,
+      };
+    });
+    const beats = promises.map((p, i) => ({
+      id: `pbeat-${i + 1}`,
+      promiseId: p.id,
+      sceneRef: `sc-${i + 1}`,
+      episodeId: i + 1 === 42 ? 'ep-7' : `ep-${(i % 7) + 1}`,
+      kind: i % 3 === 0 ? 'plant' : i % 3 === 1 ? 'advance' : 'payoff',
+      note: `推进-${i + 1}：${'角色暗中确认线索并隐藏证据。'.repeat(4)}`,
+    }));
+    const rawProm = JSON.stringify({ interpretation: 'author-intent', promises, beats }, null, 2);
+
+    const aFill = '本集推进主线暗流，人物对既定立场动摇并留下新的因果欠账。'.repeat(16);
+    const aBeats = Array.from({ length: 90 }, (_, i) => ({
+      id: `abeat-${String(i + 1).padStart(3, '0')}`,
+      episodeId: i + 1 === 12 ? 'ep-7' : `ep-${((i + 1) % 10) + 1}`,
+      episodeIndex: i + 1,
+      arcRef: i + 1 === 12 ? 'arc-main-ep7' : `arc-${((i + 1) % 6) + 1}`,
+      arcKind: i % 2 === 0 ? 'volume' : 'line',
+      action: (i + 1) % 5 === 0 ? 'close' : 'advance',
+      note: `${aFill}（${i + 1}）`,
+      grounding: '他把封蜡信件推回烛火阴影里。',
+    }));
+    const rawArc = JSON.stringify({ beats: aBeats }, null, 2);
+    expect(Buffer.byteLength(rawProm, 'utf8')).toBeGreaterThan(100_000);
+    expect(Buffer.byteLength(rawArc, 'utf8')).toBeGreaterThan(100_000);
+
+    registerInternalLegacyReadDelegates();
+    setExecuteToolFn(async (id) =>
+      id === 'query_promise'
+        ? { title: id, output: rawProm, metadata: { ok: true, promises, beats } }
+        : id === 'query_arc'
+          ? { title: id, output: rawArc, metadata: { ok: true, beats: aBeats } }
+          : { title: id, output: '{}' },
+    );
+
+    const ctx: ToolContext = {
+      sessionId: 's-17b',
+      projectPath: '/proj',
+      abort: new AbortController().signal,
+    };
+    const pRes = await inspectPlotTool.execute({ mode: 'promise', episodeId: 'ep-7' }, ctx);
+    expect(pRes.metadata).toMatchObject({ ok: true, windowed: true });
+    expect(pRes.metadata?.promises).toBeUndefined();
+    expect(pRes.metadata?.beats).toBeUndefined();
+    expect(Buffer.byteLength(pRes.output, 'utf8')).toBeLessThan(32_000);
+    const pJson = JSON.parse(pRes.output);
+    expect(pJson).toMatchObject({ windowed: true, totalCount: 90 });
+    expect(pJson.returnedDetailCount).toBeGreaterThan(0);
+    expect(pJson.hint).toContain('episodeId');
+    expect(pJson.promises[0]?.id).toBe('prom-042');
+    expect(pJson.directory.length).toBeGreaterThan(0);
+
+    const pAll = await inspectPlotTool.execute({ mode: 'promise' }, ctx);
+    expect(Buffer.byteLength(pAll.output, 'utf8')).toBeLessThan(32_000);
+    expect(
+      JSON.parse(pAll.output).promises.every((p: { status: string }) => p.status === 'open'),
+    ).toBe(true);
+
+    const aRes = await inspectPlotTool.execute({ mode: 'arc', episodeId: 'ep-7' }, ctx);
+    expect(aRes.metadata).toMatchObject({ ok: true, windowed: true });
+    expect(aRes.metadata?.beats).toBeUndefined();
+    expect(Buffer.byteLength(aRes.output, 'utf8')).toBeLessThan(32_000);
+    const aJson = JSON.parse(aRes.output);
+    expect(aJson).toMatchObject({ windowed: true, totalCount: 90 });
+    expect(aJson.hint).toContain('episodeId');
+    expect(aJson.beats[0]?.episodeId).toBe('ep-7');
+    expect(aJson.beats.some((b: { id: string }) => b.id === 'abeat-012')).toBe(true);
+
+    const sc = `${'x'.repeat(30_000)} read-context-unavailable:source-changed`;
+    const meta = { reason: 'read-context-unavailable:source-changed', sourceChanged: true };
+    const out = applyPromiseOrArcWindowToOutcome('promise', {
+      ok: true,
+      toolId: 'query_promise',
+      result: { title: 'query_promise', output: sc, metadata: meta },
+    });
+    expect(out.result?.output).toBe(sc);
+    expect(out.result?.metadata?.windowed).toBeUndefined();
+    expect(out.result?.metadata?.sourceChanged).toBe(true);
+  });
+
+  it('keeps non-zero details on 450-row Chinese ledgers and emits valid JSON for quote-heavy/array/tiny-budget inputs', () => {
+    const bigPromises = Array.from({ length: 450 }, (_, i) => ({
+      id: `p-${String(i + 1).padStart(3, '0')}`,
+      title: `长篇伏笔条目标题-${i + 1}`,
+      summary: `主角在雨夜港口清点旧账册并核对密信暗号（条目${i + 1}）。`.repeat(4),
+      status: 'open',
+      importance: i === 12 ? 0.99 : 0.5,
+      deadlineEpisodeId: i === 12 ? 'ep-9' : `ep-${(i % 20) + 1}`,
+    }));
+    const pRes = formatPromiseWindow(
+      JSON.stringify({ interpretation: 'author-intent', promises: bigPromises, beats: [] }),
+      { episodeId: 'ep-9' },
+    );
+    expect(pRes.windowed).toBe(true);
+    expect(pRes.totalBytes).toBeLessThanOrEqual(28_000);
+    expect(pRes.returnedDetailCount).toBeGreaterThan(0);
+    const pParsed = JSON.parse(pRes.output);
+    expect(pParsed.totalCount).toBe(450);
+    expect(pParsed.returnedDetailCount).toBe(pRes.returnedDetailCount);
+    expect(pParsed.promises).toHaveLength(pRes.returnedDetailCount!);
+    expect(pParsed.directory.length).toBeGreaterThan(0);
+
+    const bigArcs = Array.from({ length: 450 }, (_, i) => ({
+      id: `a-${String(i + 1).padStart(3, '0')}`,
+      episodeId: i === 5 ? 'ep-9' : `ep-${(i % 25) + 1}`,
+      episodeIndex: i + 1,
+      arcRef: `arc-${(i % 8) + 1}`,
+      action: 'advance',
+      note: `主线暗流推进与关键人物立场变化记录（${i + 1}）。`.repeat(4),
+    }));
+    const aRes = formatArcWindow(JSON.stringify({ beats: bigArcs }), { episodeId: 'ep-9' });
+    expect(aRes.totalBytes).toBeLessThanOrEqual(28_000);
+    expect(aRes.returnedDetailCount).toBeGreaterThan(0);
+    const aParsed = JSON.parse(aRes.output);
+    expect(aParsed.returnedDetailCount).toBe(aRes.returnedDetailCount);
+    expect(aParsed.beats).toHaveLength(aRes.returnedDetailCount!);
+
+    const tinyRes = formatPromiseWindow(JSON.stringify({ promises: bigPromises }), {}, 120);
+    expect(tinyRes.totalBytes).toBeLessThanOrEqual(120);
+    expect(tinyRes.returnedDetailCount).toBe(0);
+    expect(JSON.parse(tinyRes.output)).toMatchObject({ windowed: true, truncated: true });
+
+    const quoteHeavy = JSON.stringify({
+      custom: Array.from({ length: 1_500 }, (_, i) => `"带引号\\"与\\\\反斜杠-${i}"`),
+    });
+    const qRes = formatPromiseWindow(quoteHeavy);
+    expect(qRes.totalBytes).toBeLessThanOrEqual(28_000);
+    expect(JSON.parse(qRes.output)).toMatchObject({ windowed: true, returnedDetailCount: 0 });
+
+    const topArrObjs = JSON.stringify(bigArcs);
+    const arrObjRes = formatArcWindow(topArrObjs, { episodeId: 'ep-9' });
+    expect(arrObjRes.totalBytes).toBeLessThanOrEqual(28_000);
+    expect(arrObjRes.returnedDetailCount).toBeGreaterThan(0);
+    expect(JSON.parse(arrObjRes.output).items).toHaveLength(arrObjRes.returnedDetailCount!);
+
+    const topArrStrings = JSON.stringify(
+      Array.from({ length: 1_500 }, (_, i) => `"顶层数组项-${i}：含\\"转义\\""`),
+    );
+    const arrStrRes = formatPromiseWindow(topArrStrings);
+    expect(arrStrRes.totalBytes).toBeLessThanOrEqual(28_000);
+    expect(JSON.parse(arrStrRes.output)).toMatchObject({ windowed: true, truncated: true });
   });
 });

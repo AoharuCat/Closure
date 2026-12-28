@@ -15,6 +15,7 @@ import { act, cleanup, screen, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EscalateAdjudicationCard } from '../src/features/writing/EscalateAdjudicationCard';
+import { ArtifactCard, isInternalJsonPathQuote } from '../src/features/writing/ChainArtifactCard';
 import { useAppStore } from '../src/shared/store/appStore';
 import {
   applyChainNodeDone,
@@ -305,5 +306,47 @@ describe('EscalateAdjudicationCard — 渲染 + 路由（D-d）', () => {
 
     expect(useAppStore.getState().escalateFindingsBySession['sess-esc']).toBeUndefined();
     expect(useAppStore.getState().chainRunBySession['sess-esc']?.status).toBe('aborted');
+  });
+
+  it('ArtifactCard localizes verdict/dimension tokens and folds internal JSON path quotes', () => {
+    expect(isInternalJsonPathQuote('chapterBrief.characterProgressions[1]')).toBe(true);
+    expect(isInternalJsonPathQuote('episodes[2].beats[0]')).toBe(true);
+    expect(isInternalJsonPathQuote('林晚秋的手指搭在铜钥匙上，停了半秒。')).toBe(false);
+    expect(isInternalJsonPathQuote('She paused. Then she turned the key.')).toBe(false);
+
+    useAppStore.setState({ resolvedLocale: 'zh-CN' } as any);
+    const { container } = render(
+      <ArtifactCard
+        summary={{
+          kind: 'findings',
+          verdict: 'escalate',
+          summary: '规划审核发现冲突',
+          findings: [
+            {
+              label: 'red-line',
+              severity: 'hard',
+              quote: 'chapterBrief.characterProgressions[1]',
+              note: '越界提前揭晓身份',
+            },
+            {
+              label: 'info-gap-control',
+              severity: 'soft',
+              quote: '林晚秋的手指搭在铜钥匙上，停了半秒。',
+              note: '线索揭示过早',
+            },
+          ],
+          total: 2,
+        }}
+      />,
+    );
+    const text = container.textContent ?? '';
+    expect(container.querySelector('.writing-artifact-verdict')?.textContent).toBe('审阅升级');
+    expect(text).toContain('红线约束');
+    expect(text).toContain('信息差控制');
+    expect(text).not.toMatch(/\bescalate\b|\bred-line\b|\binfo-gap-control\b/);
+    expect(text).not.toContain('「chapterBrief.characterProgressions[1]」');
+    expect(text).not.toContain('chapterBrief.characterProgressions[1]');
+    expect(text).toContain('查看参考定位');
+    expect(text).toContain('「林晚秋的手指搭在铜钥匙上，停了半秒。」');
   });
 });

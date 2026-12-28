@@ -111,7 +111,6 @@ async function settleAtlasOperationErrorFromActualState(
     );
   });
 }
-
 import {
   NATIVE_PROFILE_AUTO_ORIGIN,
   NATIVE_TOOL_PRODUCER_REVISION,
@@ -445,14 +444,14 @@ async function executeNativeOperationToolInner<T>(
   const transitions: SourceMutation['targets'] = [];
   let mention: NativeMentionByteAssemblyReceipt | undefined;
   let validateMention: (() => void) | undefined;
-  const receiptBase = {
-    version: 1 as const,
+  const occurrenceBase = {
     operation: producer.operation,
     occurrenceKey,
     toolId: producer.toolId,
     paramsHash: producer.paramsHash,
     manifestRevision: producer.manifestRevision,
   };
+  const receiptBase = { version: 1 as const, ...occurrenceBase };
   const mutationReceipt = (mutation: SourceMutation) => ({
     kind: 'native-chapter-source-mutation',
     ...receiptBase,
@@ -683,6 +682,7 @@ async function executeNativeOperationToolInner<T>(
       metadata,
       hashFn: nativeSourceHash,
       expectedNoEffectAdapter: SHELL_EFFECT_EVIDENCE_ADAPTER,
+      expectedNoEffect: { kind: 'native-tool-no-effect', ...occurrenceBase },
     });
     if (failedNoEffect) status = 'failed-no-effect';
     if (disposition?.status === 'confirmed' && (profile !== undefined || !uncertain)) {

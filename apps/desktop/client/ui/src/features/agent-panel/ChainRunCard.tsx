@@ -26,6 +26,7 @@ import DOMPurify from 'dompurify';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { humanizeChainNodeId } from './interruptedWorkFormat';
 import { isTerminalUnresumableErrorLine } from '../writing/chainOutcomeProjection';
+import { resolveChainTerminalNode } from './chainRunTerminalNode';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // dogfood T1 Stage 6（design §4 / §7.5，r1）：写章链运行卡。
@@ -202,37 +203,28 @@ export function ChainRunCard({
   const currentLabel = effectiveCurrentNodeId ? nodeDisplayName(effectiveCurrentNodeId, t) : null;
   const streamLabel = run.streamNodeId ? nodeDisplayName(run.streamNodeId, t) : null;
 
-  // 中断/失败归因优先取真实报错/在流未完成节点，其次取已完成节点之后的下一待跑节点，
-  // 避免把最后一个已完成的节点（如 revision-optimizer）误标为「已中断于」。
-  const nextUncompletedNodeId = useMemo(() => {
-    if (completedNodesList.length === 0) return null;
-    const completedSet = new Set(completedNodesList);
-    const anchorId =
-      effectiveCurrentNodeId && completedSet.has(effectiveCurrentNodeId)
-        ? effectiveCurrentNodeId
-        : completedNodesList[completedNodesList.length - 1];
-    const anchorIdx = anchorId ? orderedNodes.indexOf(anchorId) : -1;
-    if (anchorIdx >= 0) {
-      for (let i = anchorIdx + 1; i < orderedNodes.length; i += 1) {
-        const candidate = orderedNodes[i];
-        if (candidate && !completedSet.has(candidate)) return candidate;
-      }
-      return null;
-    }
-    return orderedNodes.find((id) => !completedSet.has(id)) ?? null;
-  }, [completedNodesList, effectiveCurrentNodeId, orderedNodes]);
-  const currentNodeIsCompleted =
-    effectiveCurrentNodeId !== null && completedNodesList.includes(effectiveCurrentNodeId);
-  const streamNodeIsUncompleted =
-    Boolean(run.streamNodeId) && !completedNodesList.includes(run.streamNodeId as string);
-  const terminalNode =
-    interrupted || failed
-      ? (effectiveErrorNodeId ??
-        (streamNodeIsUncompleted ? (run.streamNodeId ?? null) : null) ??
-        (effectiveCurrentNodeId && !currentNodeIsCompleted ? effectiveCurrentNodeId : null) ??
-        nextUncompletedNodeId ??
-        effectiveCurrentNodeId)
-      : effectiveCurrentNodeId;
+  // 中断/失败归因优先取真实报错/在流未完成节点；规划审核刚完成即中断时锚定 brief-reviewer-node，
+  // 且顺延待跑节点时跳过从未进入的条件分支（revision-optimizer-node / revision-guard-agent）。
+  const terminalNode = useMemo(
+    () =>
+      resolveChainTerminalNode({
+        orderedNodes,
+        completedNodes: completedNodesList,
+        currentNodeId: effectiveCurrentNodeId,
+        errorNodeId: effectiveErrorNodeId,
+        streamNodeId: run.streamNodeId ?? null,
+        terminal: interrupted || failed,
+      }),
+    [
+      completedNodesList,
+      effectiveCurrentNodeId,
+      effectiveErrorNodeId,
+      failed,
+      interrupted,
+      orderedNodes,
+      run.streamNodeId,
+    ],
+  );
   const terminalLabel = terminalNode ? nodeDisplayName(terminalNode, t) : null;
   const summaryNodeLabel = interrupted || failed ? (terminalLabel ?? currentLabel) : currentLabel;
   // 占位符文案按 run.status 分流（loading 三点 :151 已分 status，文案漏了同款门——中断/失败

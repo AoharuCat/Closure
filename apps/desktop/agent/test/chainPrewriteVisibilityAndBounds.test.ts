@@ -211,8 +211,8 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
     expect(DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds).toBe(60);
     expect(PREWRITE_CONSULTATION_LIMITS.researchMaxRounds).toBe(8);
     expect(PREWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(4);
-    expect(PREWRITE_CONSULTATION_LIMITS.researchTimeoutMs).toBe(120_000);
-    expect(PREWRITE_CONSULTATION_LIMITS.councilTimeoutMs).toBe(180_000);
+    expect(PREWRITE_CONSULTATION_LIMITS.researchTimeoutMs).toBe(150_000);
+    expect(PREWRITE_CONSULTATION_LIMITS.councilTimeoutMs).toBe(240_000);
 
     const seen: Array<{ role: string; maxRounds: number }> = [];
     const res = await runPreWriteImportanceConsultation({

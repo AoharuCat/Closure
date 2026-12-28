@@ -315,6 +315,15 @@ export {
   formatSceneGraphWindow,
   type BundleWindowSection,
 } from './plotSceneGraphWindow';
+export {
+  PROMISE_ARC_AUTO_BYTES,
+  PROMISE_ARC_MAX_BYTES,
+  applyPromiseOrArcWindowToOutcome,
+  formatArcWindow,
+  formatPromiseWindow,
+  type PromiseArcWindowOptions,
+  type PromiseArcWindowResult,
+} from './plotPromiseAndArcWindow';
 
 export function applyPlotWindowToOutcome<T extends Outcome>(
   kind: 'episodes' | 'outline' | 'scene_graph',

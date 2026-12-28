@@ -269,4 +269,140 @@ describe('ChainRunCard 实际供应商/模型与回退原因', () => {
     expect(screen.getByText('已中断于：写手')).toBeTruthy();
     expect(document.querySelector('.chain-run-card-summary')?.textContent).toContain('写手');
   });
+
+  it('规划审核阶段中断（completed=[brief-compiler-node, brief-reviewer-node]）归因于规划审核而非改稿意图编译', () => {
+    useAppStore.setState({ resolvedLocale: 'zh-CN' } as any);
+    const { container, rerender } = render(
+      <ChainRunCard
+        run={baseRun({
+          status: 'aborted',
+          completedNodes: ['brief-compiler-node', 'brief-reviewer-node'],
+          currentNodeId: 'brief-reviewer-node',
+          errorNodeId: null,
+          streamNodeId: null,
+        })}
+      />,
+    );
+    const summaryText = container.querySelector('.chain-run-card-summary')?.textContent ?? '';
+    const placeholderText =
+      container.querySelector('.chain-run-card-placeholder-label')?.textContent ?? '';
+    expect(summaryText).toContain('规划审核');
+    expect(summaryText).not.toContain('改稿意图编译');
+    expect(placeholderText).toBe('已中断于：规划审核');
+    expect(placeholderText).not.toContain('改稿意图编译');
+
+    rerender(
+      <ChainRunCard
+        run={baseRun({
+          status: 'aborted',
+          completedNodes: ['brief-compiler-node', 'brief-reviewer-node'],
+          currentNodeId: null,
+          errorNodeId: null,
+          streamNodeId: null,
+        })}
+      />,
+    );
+    expect(container.querySelector('.chain-run-card-summary')?.textContent ?? '').toContain(
+      '规划审核',
+    );
+    expect(container.querySelector('.chain-run-card-summary')?.textContent ?? '').not.toContain(
+      '改稿意图编译',
+    );
+    expect(container.querySelector('.chain-run-card-placeholder-label')?.textContent ?? '').toBe(
+      '已中断于：规划审核',
+    );
+  });
+
+  it('改稿模式在 revision-optimizer / revision-guard 报错或运行中中断准确归因，新写完成写手即中断跳过未进入的保义护栏', () => {
+    useAppStore.setState({ resolvedLocale: 'zh-CN' } as any);
+    const { container, rerender } = render(
+      <ChainRunCard
+        run={baseRun({
+          status: 'error',
+          completedNodes: ['brief-compiler-node', 'brief-reviewer-node'],
+          currentNodeId: 'revision-optimizer-node',
+          errorNodeId: 'revision-optimizer-node',
+        })}
+      />,
+    );
+    expect(container.querySelector('.chain-run-card-placeholder-label')?.textContent).toBe(
+      '失败于：改稿意图编译',
+    );
+    expect(container.querySelector('.chain-run-card-summary')?.textContent).toContain(
+      '改稿意图编译',
+    );
+
+    rerender(
+      <ChainRunCard
+        run={baseRun({
+          status: 'aborted',
+          completedNodes: ['brief-compiler-node', 'brief-reviewer-node'],
+          currentNodeId: 'revision-optimizer-node',
+          errorNodeId: null,
+          streamNodeId: null,
+        })}
+      />,
+    );
+    expect(container.querySelector('.chain-run-card-placeholder-label')?.textContent).toBe(
+      '已中断于：改稿意图编译',
+    );
+
+    rerender(
+      <ChainRunCard
+        run={baseRun({
+          status: 'aborted',
+          completedNodes: [
+            'brief-compiler-node',
+            'brief-reviewer-node',
+            'revision-optimizer-node',
+            'draft-writer-agent',
+          ],
+          currentNodeId: 'draft-writer-agent',
+          errorNodeId: null,
+          streamNodeId: 'revision-guard-agent',
+        })}
+      />,
+    );
+    expect(container.querySelector('.chain-run-card-placeholder-label')?.textContent).toBe(
+      '已中断于：保义护栏',
+    );
+    expect(container.querySelector('.chain-run-card-summary')?.textContent).toContain('保义护栏');
+
+    rerender(
+      <ChainRunCard
+        run={baseRun({
+          status: 'error',
+          completedNodes: [
+            'brief-compiler-node',
+            'brief-reviewer-node',
+            'revision-optimizer-node',
+            'draft-writer-agent',
+          ],
+          currentNodeId: 'revision-guard-agent',
+          errorNodeId: 'revision-guard-agent',
+        })}
+      />,
+    );
+    expect(container.querySelector('.chain-run-card-placeholder-label')?.textContent).toBe(
+      '失败于：保义护栏',
+    );
+
+    rerender(
+      <ChainRunCard
+        run={baseRun({
+          status: 'aborted',
+          completedNodes: ['brief-compiler-node', 'brief-reviewer-node', 'draft-writer-agent'],
+          currentNodeId: 'draft-writer-agent',
+          errorNodeId: null,
+          streamNodeId: null,
+        })}
+      />,
+    );
+    const summaryText = container.querySelector('.chain-run-card-summary')?.textContent ?? '';
+    expect(container.querySelector('.chain-run-card-placeholder-label')?.textContent).toBe(
+      '已中断于：去AI味扫描',
+    );
+    expect(summaryText).toContain('去AI味扫描');
+    expect(summaryText).not.toContain('保义护栏');
+  });
 });

@@ -27,6 +27,7 @@ import {
 import { buildPlotSceneGraphReadParams } from './plotSceneGraphReadParams';
 import {
   applyPlotWindowToOutcome,
+  applyPromiseOrArcWindowToOutcome,
   buildPlotBundleTasks,
   extractPlotWindowOptions,
   formatPlotBundleFromOutcomes,
@@ -1989,41 +1990,34 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           meta,
         );
       }
-      case 'promise': {
-        const mapped: Record<string, unknown> = {
-          ...extra,
-          ...(params.sceneId ? { sceneId: params.sceneId } : {}),
-          ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-          ...(params.promiseProjection ? { projection: params.promiseProjection } : {}),
-          ...(params.limit !== undefined ? { limit: params.limit } : {}),
-        };
-        return forwardSingleDelegatedResult(
-          'inspect_plot',
-          'promise',
-          await delegateUnderlyingTool('query_promise', mapped, ctx),
-          {
-            ...(params.sceneId ? { sceneId: params.sceneId } : {}),
-            ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-          },
-        );
-      }
+      case 'promise':
       case 'arc': {
+        const isPromise = mode === 'promise';
+        const proj = isPromise ? params.promiseProjection : params.arcProjection;
         const mapped: Record<string, unknown> = {
           ...extra,
+          ...(isPromise && params.sceneId ? { sceneId: params.sceneId } : {}),
+          ...(!isPromise && params.arcRef ? { arcRef: params.arcRef } : {}),
           ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-          ...(params.arcRef ? { arcRef: params.arcRef } : {}),
-          ...(params.arcProjection ? { projection: params.arcProjection } : {}),
+          ...(proj ? { projection: proj } : {}),
           ...(params.limit !== undefined ? { limit: params.limit } : {}),
         };
-        return forwardSingleDelegatedResult(
-          'inspect_plot',
-          'arc',
-          await delegateUnderlyingTool('query_arc', mapped, ctx),
-          {
-            ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-            ...(params.arcRef ? { arcRef: params.arcRef } : {}),
-          },
+        const raw = await delegateUnderlyingTool(
+          isPromise ? 'query_promise' : 'query_arc',
+          mapped,
+          ctx,
         );
+        const out = applyPromiseOrArcWindowToOutcome(
+          mode,
+          raw,
+          params as Record<string, unknown>,
+          extra,
+        );
+        return forwardSingleDelegatedResult('inspect_plot', mode, out, {
+          ...(isPromise && params.sceneId ? { sceneId: params.sceneId } : {}),
+          ...(!isPromise && params.arcRef ? { arcRef: params.arcRef } : {}),
+          ...(params.episodeId ? { episodeId: params.episodeId } : {}),
+        });
       }
       case 'emotion_curve':
         return forwardSingleDelegatedResult(
