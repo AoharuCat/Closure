@@ -23,8 +23,8 @@ import { resolveAuthoritativeReadContext } from '../gateway/lanes';
 import {
   attachNativeReadFailureDisposition,
   buildEffectiveFacadeContext,
-  sanitizePlotSceneGraphExtra,
 } from '../gateway/liveFacadeBrand';
+import { buildPlotSceneGraphReadParams } from './plotSceneGraphReadParams';
 import { currentNativeChapterOperation } from '../nodes/native-chapter-operation';
 import type { ToolContext, ToolDefinition, ToolResult } from '../types';
 import { stripStructuredRestrictedBlocks } from '../writing-rules/dualTrackCanonIsolation';
@@ -1970,35 +1970,16 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
         );
       case 'scene_graph': {
         const effectiveCtx = resolveEffectiveContext(ctx);
-        const isChapterBounded = effectiveCtx.readContext?.h?.kind === 'chapter-bounded';
-        const useAuthorPlans = params.authorPlans === true;
-        const explicitHorizon =
-          params.chapterTimeHorizon !== undefined
-            ? params.chapterTimeHorizon
-            : typeof extra.chapterTimeHorizon === 'boolean'
-              ? extra.chapterTimeHorizon
-              : undefined;
-        const resolvedHorizon = explicitHorizon !== undefined ? explicitHorizon : isChapterBounded;
-        const sanitizedExtra = sanitizePlotSceneGraphExtra(extra, {
-          useAuthorPlans,
-          planPreview: params.planPreview,
+        const { mapped, meta } = buildPlotSceneGraphReadParams({
+          params,
+          extra,
+          isChapterBounded: effectiveCtx.readContext?.h?.kind === 'chapter-bounded',
         });
-        const mapped: Record<string, unknown> = {
-          ...sanitizedExtra,
-          ...(params.timeQuery !== undefined ? { timeQuery: params.timeQuery } : {}),
-          ...(useAuthorPlans
-            ? { authorPlans: true }
-            : resolvedHorizon
-              ? { chapterTimeHorizon: true }
-              : explicitHorizon === false
-                ? { chapterTimeHorizon: false }
-                : {}),
-        };
         return forwardSingleDelegatedResult(
           'inspect_plot',
           'scene_graph',
           await delegateUnderlyingTool('scene_graph_read', mapped, ctx),
-          { ...(useAuthorPlans ? { authorPlans: true } : {}) },
+          meta,
         );
       }
       case 'promise': {
@@ -2111,11 +2092,14 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
             label: '多线场景结构',
             promise: delegateUnderlyingTool(
               'scene_graph_read',
-              resolvedBundleHorizon
-                ? { chapterTimeHorizon: true }
-                : params.chapterTimeHorizon === false
-                  ? { chapterTimeHorizon: false }
-                  : {},
+              {
+                ...(resolvedBundleHorizon
+                  ? { chapterTimeHorizon: true }
+                  : params.chapterTimeHorizon === false
+                    ? { chapterTimeHorizon: false }
+                    : {}),
+                ...(params.episodeId ? { episodeId: params.episodeId } : {}),
+              },
               ctx,
             ),
           },

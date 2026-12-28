@@ -91,6 +91,12 @@ import {
   type CanonShardName,
 } from '@closure/storage-engine/sync/projectCanonShards';
 import { readCachedRawProjectYamlWithSha } from '../sync';
+import {
+  evaluateWorldGenerationProjectBinding,
+  extractWorldGenBasisChapterIds,
+  upgradeWorldGenProjectDocQualification,
+  type WorldGenerationProjectBindingCheck,
+} from './worldGenerationBindingWitness';
 import { registerProjectDocumentCacheInvalidator } from '@closure/storage-engine/sync/projectDocumentCache';
 
 const CHAPTERS_DIR = 'chapters';
@@ -1716,31 +1722,26 @@ export async function qualifyDerived(input: {
   });
 }
 
-/**
- * basis 依赖闭包回放器（task2 S5 抽出，world-generation 与 chapter-summary 共用；语义冻结自
- * 原 world-generation 内联块——peer 归属注释随体迁移）。
- *
- * 判定（root 2026-10-21 producer-proof 裁定，逐条保留）：
- *  - basis 缺席/不可读/无 sourceRefs 数组 → unverified 'dependency-unverified'：无证明闭包不冒充
- *    current（显式缺口恢复是唯一出路，不自动重放）。
- *  - 闭包 > 256 refs（legacy/损坏行）→ 拒绝回放不截断（fail-visible，不猜测）。
- *  - 依赖按 canonicalSourceRefJson 去重；存储行是历史 JSON，逐条经 sourceRefSchema 复验——畸形
- *    ref 不静默踢出闭包（踢出会让产物在不完整闭包上判 current），按依赖不可验证处理。
- *  - 任一依赖非 current → stale（unverified → 'dependency-unverified'，其余 → 'dependency-
- *    not-current'）；全 current → current。
- */
+export function verifyWorldGenerationProjectDocumentBinding(input: {
+  projectPath: string;
+  projectDocRef: SourceRef;
+  episodeId: string;
+  basisChapterIds: readonly string[];
+}): WorldGenerationProjectBindingCheck {
+  const resolved = resolveProjectSource(input.projectPath, input.projectDocRef.work);
+  return evaluateWorldGenerationProjectBinding({ ...input, resolved });
+}
+
+/** Shared basis dependency closure replayer for world-generation and chapter-summary. */
 async function replayBasisClosure(input: {
   projectPath: string;
   signal?: AbortSignal;
   productRef: SourceRef;
   basisJson: string | null;
   productDescription: string;
-  /** 派生回放深度（task2 2026-10-22 channel fix，auditor1——见 qualifyDerived.depth 注释）。 */
   depth?: number;
-  /** gate-v3 B4 请求内 memo/共享预算（qualifyDerived 顶层自建，嵌套透传）。 */
   memo?: Map<string, SourceQualification>;
   refBudget?: { remaining: number };
-  /** gate-v5 请求内序列化工作预算（qualifyDerived 顶层自建，嵌套透传——见 qualifyDerived 注释）。 */
   charsBudget?: { remaining: number };
 }): Promise<DerivedQualification> {
   input.signal?.throwIfAborted();
@@ -1750,8 +1751,6 @@ async function replayBasisClosure(input: {
   let basisRefs: SourceRef[] = [];
   let basisNote = '';
   if (typeof input.basisJson === 'string' && input.basisJson.length > 0) {
-    // gate-v4 §2：序列化界在 JSON.parse **之前**——巨型畸形 basis_json 不进解析（无界 CPU/内存
-    // 消耗点；拒绝不消耗任何回放预算）。信封与生产侧共享（worldStateRepository 单源定义）。
     if (input.basisJson.length > REPLAY_BASIS_JSON_MAX_CHARS) {
       return {
         product: productRef,
@@ -1764,10 +1763,6 @@ async function replayBasisClosure(input: {
         dependencies: [],
       };
     }
-    // gate-v5（root integration finding）：per-basis 信封之上还有**请求级累计**序列化工作预算——
-    // 每个嵌套 basis 的字符数在 JSON.parse 之前计入同一请求（charsBudget 嵌套透传，不各自
-    // 重置）。没有它，N 个嵌套 basis 各自顶满 per-basis 信封仍是无界解析工作。fail-visible
-    // 拒证（本 basis 不进解析器），不截断任何已证依赖。
     if (input.charsBudget !== undefined) {
       if (input.charsBudget.remaining < input.basisJson.length) {
         return {
@@ -1786,10 +1781,6 @@ async function replayBasisClosure(input: {
     try {
       const parsed = JSON.parse(input.basisJson) as { sourceRefs?: unknown };
       if (Array.isArray(parsed.sourceRefs)) {
-        // gate-v4 §2：per-basis 候选总数界在逐项校验循环**之前**——海量候选不逐项进 schema
-        // 解析（信封与生产侧共享：生产侧超界即不发布）。gate-v5：per-basis 之内，raw 候选
-        //（含畸形/重复）在循环顶逐个计入**共享** refBudget（见下方计费点）——多个嵌套 basis
-        // 各自顶满 per-basis 界不再是无界工作。
         if (parsed.sourceRefs.length > SOURCE_BASIS_MAX_REFS) {
           return {
             product: productRef,
@@ -1824,11 +1815,6 @@ async function replayBasisClosure(input: {
       dependencies: [],
     };
   }
-  // gate-v3（review A2，root 方向）：chapter-summary 的 legacy 弱闭包（只携带 project-document/
-  // world-projection、无任何 chapter-file/world-generation 证据 ref）对「章文件编辑」不可见——
-  // 该形状永远 vacuous current。如实 unverified（不伪造 current、不自动付费重提取；恢复 = 该
-  // episode 产生 world generation 后重物化锚定完整闭包，producer 新增的 generation refs 只上
-  // 新行、不升级已存弱行——旧行由本判定收口）。world-generation 域不受影响（其 basis 语义自证）。
   if (productRef.domain === 'chapter-summary') {
     const carriesChapterEvidence = basisRefs.some((candidate) => {
       const domain = (candidate as { domain?: unknown }).domain;
@@ -1851,6 +1837,10 @@ async function replayBasisClosure(input: {
   let failing:
     | { reason: 'dependency-not-current' | 'dependency-unverified'; detail: string }
     | undefined;
+  const worldGenBasisChapterIds =
+    productRef.domain === 'world-generation'
+      ? extractWorldGenBasisChapterIds(basisRefs, productRef.work)
+      : [];
   const REPLAY_REF_PAGE = 128;
   const replayDepth = input.depth ?? 0;
   const seen = new Set<string>();
@@ -1858,13 +1848,8 @@ async function replayBasisClosure(input: {
   for (let pageStart = 0; pageStart < basisRefs.length; pageStart += REPLAY_REF_PAGE) {
     input.signal?.throwIfAborted();
     if (input.signal) await yieldToCaller(undefined, { signal: input.signal });
-    // 页内串行（单页 = 有界工作量；跨页顺序推进不丢弃任何依赖）。
     for (const candidate of basisRefs.slice(pageStart, pageStart + REPLAY_REF_PAGE)) {
       input.signal?.throwIfAborted();
-      // gate-v5（root integration finding）：计费点在 schema 校验**与**去重之前——raw 候选逐个
-      // 计入共享 refBudget。旧序（校验→去重→计费）下畸形/重复候选做满 schema 解析工作却不花
-      // 预算：N 个嵌套 basis 各带 4096 个畸形/重复候选 = 无界解析工作 + 零预算消耗。计费只管
-      // 记账；去重仍省**活读**（memo/seen），不省计费——IO/复用策略不变，账面先于一切解析。
       if (input.refBudget !== undefined) {
         if (input.refBudget.remaining <= 0) {
           return {
@@ -1889,7 +1874,14 @@ async function replayBasisClosure(input: {
       const dedupeKey = canonicalSourceRefJson(ref);
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
-      const memoQualification = input.memo?.get(dedupeKey);
+      const isWorldGenProjectDoc =
+        productRef.domain === 'world-generation' &&
+        ref.domain === 'project-document' &&
+        worldGenBasisChapterIds.length > 0;
+      const memoKey = isWorldGenProjectDoc
+        ? `world-gen:${productRef.sourceId}:${dedupeKey}`
+        : dedupeKey;
+      const memoQualification = input.memo?.get(memoKey);
       if (memoQualification !== undefined) {
         dependencies.push({ ref, qualification: memoQualification });
         if (failing === undefined && memoQualification.status !== 'current') {
@@ -1925,10 +1917,6 @@ async function replayBasisClosure(input: {
           projectPath: input.projectPath,
           product: { work: ref.work, domain: ref.domain, sourceId: ref.sourceId },
           depth: replayDepth + 1,
-          // gate-v4 §2：同一请求的 memo/预算透传进**每一层**递归——旧调用漏传会在每层递归各自新开
-          // 4096 预算/新 memo（一次请求的总量无上界 + 共享 ref 跨层重复活读，B4 共享预算的目的
-          // 落空）。gate-v5：charsBudget 同透传（序列化工作同账面）。嵌套层的 basis 数组界
-          // （SOURCE_BASIS_MAX_REFS）仍逐层独立生效。
           memo: input.memo,
           refBudget: input.refBudget,
           charsBudget: input.charsBudget,
@@ -1967,13 +1955,22 @@ async function replayBasisClosure(input: {
         }
         continue;
       }
-      const qualification = await qualifySource({
+      const rawQual = await qualifySource({
         projectPath: input.projectPath,
         ref,
         signal: input.signal,
       });
       input.signal?.throwIfAborted();
-      input.memo?.set(dedupeKey, qualification);
+      const qualification = isWorldGenProjectDoc
+        ? upgradeWorldGenProjectDocQualification({
+            qualification: rawQual,
+            ref,
+            resolved: resolveProjectSource(input.projectPath, ref.work),
+            episodeId: productRef.sourceId,
+            basisChapterIds: worldGenBasisChapterIds,
+          })
+        : rawQual;
+      input.memo?.set(memoKey, qualification);
       dependencies.push({ ref, qualification });
       if (failing === undefined && qualification.status !== 'current') {
         failing = {

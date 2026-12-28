@@ -507,4 +507,51 @@ describe('aborted 中断卡 + 非终态 children 槽', () => {
     // children 在标题前（顶部）。
     expect(zone!.firstElementChild!.getAttribute('data-testid')).toBe('candidate-slot');
   });
+
+  it('0/23 pre-DAG error renders run.errorMessage and timeline.errorMessage with errorBeforeStart subtitle', () => {
+    const failedRun = runOf('error', {
+      completedNodes: [],
+      currentNodeId: null,
+      errorNodeId: null,
+      errorMessage: 'Harness is closed',
+    });
+    seedState({
+      chainRunBySession: { 'chain-1': failedRun },
+      chainTimelineBySession: {
+        'chain-1': { sessionId: 'chain-1', entries: [], runEnded: true, updatedAt: 1 },
+      },
+    });
+    const { container, rerender } = render(
+      <ChainOutcome
+        sessionId="chain-1"
+        run={failedRun}
+        timeline={useAppStore.getState().chainTimelineBySession['chain-1']}
+      />,
+    );
+    expect(container.textContent).toContain('writing.outcome.errorBeforeStart');
+    expect(container.textContent).not.toContain('writing.outcome.errorAtUnknown');
+    expect(container.textContent).not.toContain('writing.outcome.noErrorDetail');
+    expect(container.textContent).toContain('writing.outcome.errHarnessClosed');
+
+    const fallbackRun = runOf('error', {
+      completedNodes: [],
+      currentNodeId: null,
+      errorNodeId: null,
+    });
+    rerender(
+      <ChainOutcome
+        sessionId="chain-1"
+        run={fallbackRun}
+        timeline={{
+          sessionId: 'chain-1',
+          entries: [],
+          errorMessage: 'read-context-chapter-unresolved',
+          runEnded: true,
+          updatedAt: 2,
+        }}
+      />,
+    );
+    expect(container.textContent).toContain('writing.outcome.errorBeforeStart');
+    expect(container.textContent).toContain('writing.outcome.errChapterUnresolved');
+  });
 });

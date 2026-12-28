@@ -7,7 +7,6 @@ import {
   expandForkBranch,
   parseScenePlanTimeQuery,
   queryScenePlanTime,
-  resolveSceneTimePlan,
   sameSourceIdentity,
   sameSourceRevision,
   scanDeleteImpactForScene,
@@ -48,6 +47,17 @@ import {
   pruneRestrictedJsonValue,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { pruneNarrativeTimeForDroppedNodes } from './sceneGraphNarrativePrune';
+import {
+  applyOptionalEpisodeFilterPayload,
+  buildAuthorPlanSceneRows,
+  buildBoundedTimeHorizonSceneRows,
+  collectAnchorIdsDeep,
+  extractEpisodeIdParam,
+  filterBoundedGraphByEpisode,
+  projectBoundedTimeHorizonGraph,
+} from './sceneGraphEpisodeFilter';
+
+export { projectBoundedTimeHorizonGraph };
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
@@ -260,130 +270,6 @@ async function openBoundedTimeHorizonScope(
   }
 }
 
-function collectAnchorIdsDeep(value: unknown, out: Set<string>): void {
-  if (!value || typeof value !== 'object') return;
-  if (Array.isArray(value)) {
-    for (const item of value) collectAnchorIdsDeep(item, out);
-    return;
-  }
-  const rec = value as Record<string, unknown>;
-  if (typeof rec.anchorId === 'string' && rec.anchorId.length > 0) {
-    out.add(rec.anchorId);
-  }
-  for (const child of Object.values(rec)) collectAnchorIdsDeep(child, out);
-}
-
-/**
- * 写手章内安全时间投影（P1-2）：
- * 当处于 `chapter-bounded` 时，保留 `narrativeTime.calendars` 与仅限 `ordinal <= targetOrdinal`
- * 场景的时间计划及可传递依赖锚点；严格剥离所有未来章节节点、未来场计划、未来锚点与剧情剧透字段。
- */
-export function projectBoundedTimeHorizonGraph(
-  graph: SceneGraph,
-  readContext: NativeReadContext,
-): SceneGraph {
-  if (readContext.h.kind === 'whole-book-author-plan' && readContext.pov.kind === 'author') {
-    return structuredClone(graph);
-  }
-  if (readContext.h.kind !== 'chapter-bounded') {
-    return sceneGraphSchema.parse({ version: graph.version, updatedBy: graph.updatedBy });
-  }
-
-  const targetOrdinal = readContext.h.targetOrdinal;
-  const eligible = new Set<string>();
-  readContext.presentationOrder.orderedEpisodeIds.forEach((episodeId, ordinal) => {
-    if (ordinal <= targetOrdinal) eligible.add(episodeId);
-  });
-
-  const anchorsOf = (node: SceneGraph['nodes'][number]): string[] => {
-    return [
-      node.episodeId,
-      ...(
-        (node as { presentationSpans?: ReadonlyArray<{ episodeId?: string }> }).presentationSpans ??
-        []
-      ).map((span) => span.episodeId),
-    ].filter((value): value is string => typeof value === 'string' && value.length > 0);
-  };
-
-  const keptNodes = graph.nodes
-    .filter((node) => {
-      const anchors = anchorsOf(node);
-      return anchors.length > 0 && anchors.every((episodeId) => eligible.has(episodeId));
-    })
-    .map((node) => {
-      const {
-        lineTags: _dropLines,
-        origin_ref: _dropOrigin,
-        art_overrides: _dropArt,
-        ...safe
-      } = node as typeof node & {
-        origin_ref?: unknown;
-        art_overrides?: unknown;
-      };
-      return { ...structuredClone(safe), lineTags: [] } as SceneGraph['nodes'][number];
-    });
-
-  const keptIds = new Set(keptNodes.map((n) => n.id));
-  const keptEdges = structuredClone(
-    graph.edges.filter((edge) => keptIds.has(edge.from) && keptIds.has(edge.to)),
-  );
-
-  const nt = graph.narrativeTime;
-  if (!nt) {
-    return {
-      version: graph.version,
-      updatedBy: graph.updatedBy,
-      art_overrides: [],
-      nodes: keptNodes,
-      edges: keptEdges,
-      lines: [],
-    };
-  }
-
-  const keptPlanIds = new Set(
-    keptNodes
-      .map((n) => n.timePlanRef?.planId)
-      .filter((id): id is string => typeof id === 'string' && id.length > 0),
-  );
-  const keptPlans = structuredClone(nt.plans.filter((p) => keptPlanIds.has(p.planId)));
-
-  const referencedAnchorIds = new Set<string>();
-  for (const plan of keptPlans) collectAnchorIdsDeep(plan, referencedAnchorIds);
-  const anchorById = new Map(nt.anchors.map((a) => [a.anchorId, a] as const));
-  const queue = [...referencedAnchorIds];
-  while (queue.length > 0) {
-    const id = queue.pop()!;
-    const anchor = anchorById.get(id);
-    if (!anchor) continue;
-    const nested = new Set<string>();
-    collectAnchorIdsDeep(anchor, nested);
-    for (const nextId of nested) {
-      if (!referencedAnchorIds.has(nextId)) {
-        referencedAnchorIds.add(nextId);
-        queue.push(nextId);
-      }
-    }
-  }
-  const keptAnchors = structuredClone(
-    nt.anchors.filter((a) => referencedAnchorIds.has(a.anchorId)),
-  );
-
-  return {
-    version: graph.version,
-    updatedBy: graph.updatedBy,
-    art_overrides: [],
-    nodes: keptNodes,
-    edges: keptEdges,
-    lines: [],
-    narrativeTime: {
-      ...structuredClone(nt),
-      calendars: structuredClone(nt.calendars),
-      plans: keptPlans,
-      anchors: keptAnchors,
-    },
-  };
-}
-
 /** Filter out adult-track scenes, dangling edges, and adult-only narrativeTime plans/anchors when `!allowAdult`. */
 function filterSceneGraphForRatingTrack(
   graph: SceneGraph,
@@ -420,7 +306,10 @@ function filterSceneGraphForRatingTrack(
   );
 }
 
-async function runBoundedTimeHorizonRead(gate: AuthorPlanGate): Promise<ToolExecuteResponse> {
+async function runBoundedTimeHorizonRead(
+  gate: AuthorPlanGate,
+  episodeId?: string,
+): Promise<ToolExecuteResponse> {
   const scope = await openBoundedTimeHorizonScope(gate);
   if (!scope.ok) return authorPlanRefusal('scene_graph_read', scope.code, scope.message);
   const docResult = await readScenePlanDocument(gate.projectDir, {
@@ -446,33 +335,12 @@ async function runBoundedTimeHorizonRead(gate: AuthorPlanGate): Promise<ToolExec
     gate.projectDir,
     scope.context,
   );
-  const boundedGraph = projectBoundedTimeHorizonGraph(trackGraph, scope.context);
-  const scenes = boundedGraph.nodes.map((node) => ({
-    sceneId: node.id,
-    ...(node.title !== undefined ? { title: node.title } : {}),
-    ...(node.summary !== undefined ? { summary: node.summary } : {}),
-    ...(node.episodeId !== undefined ? { episodeId: node.episodeId } : {}),
-    role: node.role,
-    ...(node.outcomeType !== undefined ? { outcomeType: node.outcomeType } : {}),
-    ...(node.pacingRole !== undefined ? { pacingRole: node.pacingRole } : {}),
-    ...(node.assetRefs !== undefined ? { assetRefs: [...node.assetRefs] } : {}),
-    ...(node.location_refs !== undefined ? { location_refs: [...node.location_refs] } : {}),
-    ...(node.spatialTransition !== undefined ? { spatialTransition: node.spatialTransition } : {}),
-    ...(node.craftBlueprint !== undefined ? { craftBlueprint: node.craftBlueprint } : {}),
-    ...(node.craftBlueprint?.authoredBy !== undefined
-      ? { authoredBy: node.craftBlueprint.authoredBy }
-      : {}),
-    storyTime: node.storyTime,
-    ...(node.storyTimeLabel !== undefined ? { storyTimeLabel: node.storyTimeLabel } : {}),
-    ...(node.literaryTime !== undefined ? { literaryTime: node.literaryTime } : {}),
-    presentationOrder: { ...node.presentationOrder },
-    ...(node.timePlanRef
-      ? {
-          timePlanRef: { ...node.timePlanRef },
-          authorTimePlan: resolveSceneTimePlan(boundedGraph, node.timePlanRef),
-        }
-      : { timeStatus: 'unknown' as const }),
-  }));
+  const rawBoundedGraph = projectBoundedTimeHorizonGraph(trackGraph, scope.context);
+  const epFiltered = episodeId
+    ? filterBoundedGraphByEpisode(rawBoundedGraph, episodeId, collectAnchorIdsDeep)
+    : undefined;
+  const boundedGraph = epFiltered ? epFiltered.graph : rawBoundedGraph;
+  const scenes = buildBoundedTimeHorizonSceneRows(boundedGraph);
   const targetOrdinal =
     scope.context.h.kind === 'chapter-bounded' ? scope.context.h.targetOrdinal : undefined;
   return {
@@ -481,6 +349,7 @@ async function runBoundedTimeHorizonRead(gate: AuthorPlanGate): Promise<ToolExec
       {
         sourceBasis: docResult.source,
         ...(targetOrdinal !== undefined ? { boundedProjection: { targetOrdinal } } : {}),
+        ...(epFiltered ? { episodeFilter: epFiltered.episodeFilter } : {}),
         ...(boundedGraph.narrativeTime ? { narrativeTime: boundedGraph.narrativeTime } : {}),
         scenes,
       },
@@ -491,6 +360,12 @@ async function runBoundedTimeHorizonRead(gate: AuthorPlanGate): Promise<ToolExec
       type: 'chapter_time_horizon_read',
       ok: true,
       sceneCount: scenes.length,
+      ...(epFiltered
+        ? {
+            episodeId: epFiltered.episodeFilter.episodeId,
+            totalSceneCount: epFiltered.episodeFilter.totalScenes,
+          }
+        : {}),
       hasNarrativeTime: boundedGraph.narrativeTime !== undefined,
       ...(targetOrdinal !== undefined ? { targetOrdinal } : {}),
     },
@@ -576,14 +451,17 @@ async function runBoundedTimeHorizonQuery(
   };
 }
 
-async function runAuthorPlanRead(gate: AuthorPlanGate): Promise<ToolExecuteResponse> {
+async function runAuthorPlanRead(
+  gate: AuthorPlanGate,
+  episodeId?: string,
+): Promise<ToolExecuteResponse> {
   const scope = await openAuthorPlanScope(gate);
   if (!scope.ok) return authorPlanRefusal('scene_graph_read', scope.code, scope.message);
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir: gate.projectDir }) &&
     resolveProjectEffectiveRatingTrack(gate.projectDir, { readContext: gate.readContext })
       .allowAdult;
-  if (!allowAdult) {
+  if (!allowAdult || episodeId) {
     const docRes = await readScenePlanDocument(gate.projectDir, {
       source: 'agent',
       signal: gate.abort,
@@ -601,30 +479,25 @@ async function runAuthorPlanRead(gate: AuthorPlanGate): Promise<ToolExecuteRespo
       const failure = scopeFailure(gate, error);
       return authorPlanRefusal('scene_graph_read', failure.code, failure.message);
     }
-    const fg = filterSceneGraphForRatingTrack(
-      docRes.graph ?? sceneGraphSchema.parse({}),
-      gate.projectDir,
-      gate.readContext,
-    );
-    const safeScenes = fg.nodes.map((node) => ({
-      sceneId: node.id,
-      storyTime: node.storyTime,
-      ...(node.storyTimeLabel !== undefined ? { storyTimeLabel: node.storyTimeLabel } : {}),
-      ...(node.literaryTime !== undefined ? { literaryTime: node.literaryTime } : {}),
-      presentationOrder: { ...node.presentationOrder },
-      ...(node.timePlanRef
-        ? {
-            timePlanRef: { ...node.timePlanRef },
-            authorTimePlan: resolveSceneTimePlan(fg, node.timePlanRef),
-          }
-        : { timeStatus: 'unknown' as const }),
-    }));
-    const safeNt = fg.narrativeTime;
+    const baseGraph = allowAdult
+      ? (docRes.graph ?? sceneGraphSchema.parse({}))
+      : filterSceneGraphForRatingTrack(
+          docRes.graph ?? sceneGraphSchema.parse({}),
+          gate.projectDir,
+          gate.readContext,
+        );
+    const epFiltered = episodeId
+      ? filterBoundedGraphByEpisode(baseGraph, episodeId, collectAnchorIdsDeep)
+      : undefined;
+    const targetGraph = epFiltered ? epFiltered.graph : baseGraph;
+    const safeScenes = buildAuthorPlanSceneRows(targetGraph);
+    const safeNt = targetGraph.narrativeTime;
     return {
       title: 'scene_graph_read',
       output: JSON.stringify(
         {
           sourceBasis: docRes.source,
+          ...(epFiltered ? { episodeFilter: epFiltered.episodeFilter } : {}),
           ...(safeNt ? { narrativeTime: safeNt } : {}),
           scenes: safeScenes,
         },
@@ -635,6 +508,12 @@ async function runAuthorPlanRead(gate: AuthorPlanGate): Promise<ToolExecuteRespo
         type: 'author_time_plan_read',
         ok: true,
         sceneCount: safeScenes.length,
+        ...(epFiltered
+          ? {
+              episodeId: epFiltered.episodeFilter.episodeId,
+              totalSceneCount: epFiltered.episodeFilter.totalScenes,
+            }
+          : {}),
         hasNarrativeTime: safeNt !== undefined,
       },
     };
@@ -1065,6 +944,7 @@ export const sceneGraphReadHandler: ToolHandler = async ({
   const chapterTimeHorizonFlag = (params as { chapterTimeHorizon?: unknown }).chapterTimeHorizon;
   const planPreview = (params as { planPreview?: unknown }).planPreview;
   const timeQuery = (params as { timeQuery?: unknown }).timeQuery;
+  const episodeId = extractEpisodeIdParam(params);
   if (chapterTimeHorizonFlag !== undefined && typeof chapterTimeHorizonFlag !== 'boolean') {
     return authorPlanRefusal(
       'scene_graph_read',
@@ -1085,7 +965,10 @@ export const sceneGraphReadHandler: ToolHandler = async ({
           { projectDir, abort, readContext, validateReadContext },
           timeQuery,
         )
-      : runBoundedTimeHorizonRead({ projectDir, abort, readContext, validateReadContext });
+      : runBoundedTimeHorizonRead(
+          { projectDir, abort, readContext, validateReadContext },
+          episodeId,
+        );
   }
   // authorPlans===true activates the existing wrapper's native author-plan scope gate.
   // A bare query must never fall through to the default structural read.
@@ -1112,7 +995,7 @@ export const sceneGraphReadHandler: ToolHandler = async ({
       );
     return timeQuery !== undefined
       ? runAuthorTimeQuery({ projectDir, abort, readContext, validateReadContext }, timeQuery)
-      : runAuthorPlanRead({ projectDir, abort, readContext, validateReadContext });
+      : runAuthorPlanRead({ projectDir, abort, readContext, validateReadContext }, episodeId);
   }
   if (planPreview !== undefined)
     return runAuthorPlanPreview(
@@ -1125,12 +1008,13 @@ export const sceneGraphReadHandler: ToolHandler = async ({
   if (result.status === 'corrupt')
     return { title: 'scene_graph_read', output: `场景结构无法读取：${result.reason}` };
   if (!readContext) {
-    if (isColdStartZeroChapterProject(projectDir))
-      return buildColdStartSceneGraphResponse(
-        structureOnlyProjection(
-          filterSceneGraphForRatingTrack(result.graph, projectDir, undefined),
-        ),
+    if (isColdStartZeroChapterProject(projectDir)) {
+      const projected = structureOnlyProjection(
+        filterSceneGraphForRatingTrack(result.graph, projectDir, undefined),
       );
+      const { payload } = applyOptionalEpisodeFilterPayload(projected, episodeId);
+      return buildColdStartSceneGraphResponse(payload);
+    }
     return sceneGraphRefusal(
       'read-context-missing',
       '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。',
@@ -1149,21 +1033,42 @@ export const sceneGraphReadHandler: ToolHandler = async ({
       readContext.h,
       readContext.presentationOrder,
     );
+    const { payload, episodeFilter } = applyOptionalEpisodeFilterPayload(projected, episodeId, {
+      boundedProjection: { targetOrdinal: readContext.h.targetOrdinal },
+    });
     return {
       title: 'scene_graph_read',
-      output: JSON.stringify(
-        { ...projected, boundedProjection: { targetOrdinal: readContext.h.targetOrdinal } },
-        null,
-        2,
-      ),
-      metadata: textualReferenceMetadata(readContext),
+      output: JSON.stringify(payload, null, 2),
+      metadata: {
+        ...textualReferenceMetadata(readContext),
+        ...(episodeFilter
+          ? {
+              episodeId: episodeFilter.episodeId,
+              matchedSceneCount: episodeFilter.matchedScenes,
+              totalSceneCount: episodeFilter.totalScenes,
+            }
+          : {}),
+      },
     };
   }
   if (readContext.h.kind === 'whole-book-author-plan' && readContext.pov.kind === 'author') {
+    const { payload, episodeFilter } = applyOptionalEpisodeFilterPayload(
+      structureOnlyProjection(safeGraph),
+      episodeId,
+    );
     return {
       title: 'scene_graph_read',
-      output: JSON.stringify(structureOnlyProjection(safeGraph), null, 2),
-      metadata: textualReferenceMetadata(readContext),
+      output: JSON.stringify(payload, null, 2),
+      metadata: {
+        ...textualReferenceMetadata(readContext),
+        ...(episodeFilter
+          ? {
+              episodeId: episodeFilter.episodeId,
+              matchedSceneCount: episodeFilter.matchedScenes,
+              totalSceneCount: episodeFilter.totalScenes,
+            }
+          : {}),
+      },
     };
   }
   return sceneGraphRefusal(

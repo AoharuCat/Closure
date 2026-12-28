@@ -1,0 +1,505 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  CHAIN_RUN_SENTINEL_NODE_ID,
+  type ChainStreamEvent,
+  type ChildStreamEvent,
+  type ToolContext,
+} from '../src/types';
+import {
+  createChapterChainEventEmitters,
+  formatConciseSentinelError,
+} from '../src/runtime/workflow/chapterChainEventEmitters';
+import { createChapterChainSegmentRunner } from '../src/runtime/workflow/chapterChainSegmentRunner';
+import { createChapterChainRuntime } from '../src/runtime/workflow/chapterChainRuntime';
+import { createSession, evictSession } from '../src/agent/session';
+import {
+  DEFAULT_CHAIN_CONSULTATION_LIMITS,
+  PREWRITE_CONSULTATION_LIMITS,
+  createChainConsultationBudget,
+  currentChainConsultationContext,
+  runPreWriteImportanceConsultation,
+  type ChainConsultationContext,
+} from '../src/tool/chain-consultation-tools';
+import { inspectPlotTool } from '../src/tool/unified-retrieval';
+import { registry } from '../src/tool/registry';
+import { setExecuteToolFn } from '../src/tool/remote';
+import { registerInternalLegacyReadDelegates } from '../src/tool/internalLegacyDelegates';
+import { executeChapterWorkflow } from '../src/tool/write-chapter';
+
+afterEach(() => {
+  setExecuteToolFn(undefined);
+});
+
+describe('ChainNodeDoneData additive error & phaseLabel + concise error formatting', () => {
+  it('forwards error and phaseLabel when present and omits undefined keys', () => {
+    const events: ChainStreamEvent[] = [];
+    const emitters = createChapterChainEventEmitters('parent-1', (e) => events.push(e), {
+      chainRunId: 'run-42',
+      chainHistoryArtifacts: undefined,
+      chainHistoryProjectPath: undefined,
+    });
+
+    emitters.onNodeDone?.(CHAIN_RUN_SENTINEL_NODE_ID, 'running', undefined, {
+      phaseLabel: 'prewrite-consultation',
+    });
+    emitters.onNodeDone?.(CHAIN_RUN_SENTINEL_NODE_ID, 'error', undefined, {
+      error: 'provider timeout',
+    });
+    emitters.onNodeDone?.(CHAIN_RUN_SENTINEL_NODE_ID, 'aborted');
+
+    expect(events).toEqual([
+      {
+        type: 'chain-node-done',
+        data: {
+          nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+          status: 'running',
+          runId: 'run-42',
+          phaseLabel: 'prewrite-consultation',
+        },
+      },
+      {
+        type: 'chain-node-done',
+        data: {
+          nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+          status: 'error',
+          runId: 'run-42',
+          error: 'provider timeout',
+        },
+      },
+      {
+        type: 'chain-node-done',
+        data: {
+          nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+          status: 'aborted',
+          runId: 'run-42',
+        },
+      },
+    ]);
+    expect('error' in (events[0]!.data as Record<string, unknown>)).toBe(false);
+    expect('phaseLabel' in (events[1]!.data as Record<string, unknown>)).toBe(false);
+  });
+
+  it('strips stack lines, redacts secrets, and bounds sentinel error length', () => {
+    const formatted = formatConciseSentinelError(
+      new Error('Failed with Bearer secret_token_123 and sk-abcdefgh123456\n  at stack.ts:99'),
+    );
+    expect(formatted).toBe('Failed with Bearer [REDACTED] and sk-[REDACTED]');
+    expect(formatted).not.toContain('stack.ts');
+    const longFormatted = formatConciseSentinelError('x'.repeat(400));
+    expect(longFormatted!.length).toBeLessThanOrEqual(240);
+  });
+});
+
+describe('Segment runner prewrite visibility (phaseLabel sentinel + emitChildEvent threading)', () => {
+  it('emits prewrite-consultation running sentinel before beforeDagStart and threads emitChildEvent to consultation children', async () => {
+    const callOrder: string[] = [];
+    const seenChildEmitters: Array<((e: ChildStreamEvent) => void) | undefined> = [];
+    const emitChildEvent = vi.fn();
+    const onNodeDone = vi.fn(
+      (nodeId: string, status: string, _pauseKind?: unknown, meta?: unknown) => {
+        callOrder.push(`node-done:${nodeId}:${status}:${JSON.stringify(meta ?? {})}`);
+      },
+    );
+
+    const runAgentWithExplicitSystem = vi.fn(
+      async (
+        _sid: string,
+        _role: string,
+        _vars: Record<string, string>,
+        opts?: { emitChildEvent?: (e: ChildStreamEvent) => void },
+      ) => {
+        seenChildEmitters.push(opts?.emitChildEvent);
+        return { content: 'memo ok' };
+      },
+    );
+
+    const executeSegment = createChapterChainSegmentRunner({
+      ctx: {
+        generateImpl: vi.fn(),
+        nativeDialogue: undefined,
+        runtime: { runAgentWithExplicitSystem } as never,
+      } as never,
+      bridge: {
+        makeInChainReadonlyLoopRunner: () => async () => ({ content: '' }),
+      },
+      chapterOps: {
+        persistChainSnapshot: vi.fn(),
+        persistDurableChainCheckpoint: vi.fn(async () => {}),
+      } as never,
+      chapterEnhanced: {} as never,
+      parentSessionId: 'leader-1',
+      childSession: { id: 'child-1', projectPath: '/proj' } as never,
+      operation: { executionKey: 'k1' } as never,
+      chainNodes: [],
+      chainLoops: [],
+      chainRoles: {
+        route: 'route-agent',
+        draftWriter: 'draft-writer',
+        worldMerge: 'world-merge',
+      } as never,
+      emitterState: {
+        chainRunId: undefined,
+        chainHistoryArtifacts: undefined,
+        chainHistoryProjectPath: undefined,
+      },
+      persistChainModelHistory: vi.fn(),
+      onNodeDone,
+      onNodeBlocked: undefined,
+      onVerdictOverwritten: undefined,
+      emitChildEvent,
+      requirement: 'ep-1',
+      nowISO: '2026-12-28T00:00:00.000Z',
+      signal: new AbortController().signal,
+      checkpointMode: undefined,
+      onAccept: undefined,
+      options: {
+        beforeDagStart: async () => {
+          callOrder.push('beforeDagStart');
+          const consult = currentChainConsultationContext();
+          expect(consult).toBeDefined();
+          await consult!.runChildAgent({
+            role: 'researcher-agent',
+            operationRole: 'chain-researcher',
+            vars: { brief: 'check' },
+            allowedTools: ['inspect_plot'],
+            maxRounds: 8,
+            abort: new AbortController().signal,
+          });
+        },
+      },
+      originalCandidateArtifacts: {},
+      preChainDirectTrigger: false,
+      wasPreChainDirectExecuted: () => false,
+      pausePublishedDerivedFailure: vi.fn(),
+    });
+
+    await executeSegment({}, undefined, false);
+
+    expect(callOrder[0]).toBe(
+      `node-done:${CHAIN_RUN_SENTINEL_NODE_ID}:running:{"phaseLabel":"prewrite-consultation"}`,
+    );
+    expect(callOrder[1]).toBe('beforeDagStart');
+    expect(seenChildEmitters).toEqual([emitChildEvent]);
+  });
+});
+
+describe('Pre-write consultation round caps, wall-clock timeout degradation, and parent abort propagation', () => {
+  const triggeredAssessment = {
+    level: 'high' as const,
+    score: 3,
+    reasons: ['golden-opening-first-3(index=0)'],
+    mode: 'auto' as const,
+    autoTriggered: true,
+  };
+
+  function makeConsultCtx(
+    abort: AbortSignal,
+    runChildAgent: ChainConsultationContext['runChildAgent'],
+  ): ChainConsultationContext {
+    return {
+      projectPath: '/proj',
+      leaderSessionId: 's1',
+      episodeId: 'ep-1',
+      abort,
+      consultDepth: 0,
+      budget: createChainConsultationBudget(),
+      runChildAgent,
+    };
+  }
+
+  it('caps prewrite research to 8 rounds and council members to 4 rounds while preserving default 60 limit', async () => {
+    expect(DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds).toBe(60);
+    expect(PREWRITE_CONSULTATION_LIMITS.researchMaxRounds).toBe(8);
+    expect(PREWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(4);
+
+    const seen: Array<{ role: string; maxRounds: number }> = [];
+    const res = await runPreWriteImportanceConsultation({
+      assessment: triggeredAssessment,
+      episodeId: 'ep-1',
+      episodeIndex: 0,
+      ctx: makeConsultCtx(new AbortController().signal, async (args) => {
+        seen.push({ role: args.operationRole, maxRounds: args.maxRounds });
+        return { content: '方向：紧凑开局\n理由：抓力优先\n展开：前500字起冲突' };
+      }),
+    });
+
+    expect(res).toContain('【高难章战前导演执行决议】');
+    expect(seen.filter((s) => s.role === 'chain-researcher').map((s) => s.maxRounds)).toEqual([8]);
+    expect(seen.filter((s) => s.role === 'chain-council-member').map((s) => s.maxRounds)).toEqual([
+      4, 4, 4,
+    ]);
+  });
+
+  it('degrades gracefully on internal stage wall-clock timeout without aborting the chapter DAG', async () => {
+    let councilIdx = 0;
+    const res = await runPreWriteImportanceConsultation({
+      assessment: triggeredAssessment,
+      episodeId: 'ep-1',
+      episodeIndex: 0,
+      researchTimeoutMs: 25,
+      councilTimeoutMs: 40,
+      ctx: makeConsultCtx(new AbortController().signal, async (args) => {
+        if (args.operationRole === 'chain-researcher') {
+          return await new Promise(() => {}); // hangs until stage timeout
+        }
+        const idx = councilIdx++;
+        if (idx === 0) {
+          return { content: '方向：保留席位1\n理由：快速完成\n展开：有效建议' };
+        }
+        return await new Promise(() => {}); // members 2 & 3 hang until stage timeout
+      }),
+    });
+
+    expect(res).not.toBeNull();
+    expect(res).toContain('保留席位1');
+  });
+
+  it('propagates parent AbortSignal immediately and never swallows user stop', async () => {
+    const parent = new AbortController();
+    const promise = runPreWriteImportanceConsultation({
+      assessment: triggeredAssessment,
+      episodeId: 'ep-1',
+      episodeIndex: 0,
+      researchTimeoutMs: 5_000,
+      councilTimeoutMs: 5_000,
+      ctx: makeConsultCtx(parent.signal, async (args) => {
+        return await new Promise((_resolve, reject) => {
+          args.abort.addEventListener('abort', () => {
+            reject(new DOMException('user stopped', 'AbortError'));
+          });
+        });
+      }),
+    });
+
+    setTimeout(() => parent.abort(new DOMException('user stopped', 'AbortError')), 15);
+    await expect(promise).rejects.toThrow();
+    expect(parent.signal.aborted).toBe(true);
+  });
+});
+
+describe('write_chapter catch sentinel abort vs error + inspect_plot scene_graph episodeId forwarding', () => {
+  it('forwards episodeId from inspect_plot(mode="scene_graph") to scene_graph_read', async () => {
+    registerInternalLegacyReadDelegates();
+    let capturedParams: unknown;
+    setExecuteToolFn(async (toolId, params) => {
+      if (toolId === 'scene_graph_read') capturedParams = params;
+      return { title: toolId, output: JSON.stringify({ nodes: [], edges: [] }) };
+    });
+
+    const ctx: ToolContext = {
+      sessionId: 's-plot',
+      projectPath: '/proj',
+      abort: new AbortController().signal,
+    };
+    expect(registry.get('scene_graph_read')).toBeDefined();
+    await inspectPlotTool.execute({ mode: 'scene_graph', episodeId: 'ep-7' }, ctx);
+    expect(capturedParams).toMatchObject({ episodeId: 'ep-7' });
+  });
+
+  it('chapterChainRuntime settles as aborted (not error) when beforeDagStart aborts, and forwards redacted error on genuine failure', async () => {
+    const parentAbort = createSession({
+      agentName: 'leader',
+      projectPath: '/proj-abort-rt',
+      mode: 'execution',
+    });
+    const parentError = createSession({
+      agentName: 'leader',
+      projectPath: '/proj-error-rt',
+      mode: 'execution',
+    });
+    const sealedStatuses: string[] = [];
+
+    const makeRuntime = (projectPath: string) =>
+      createChapterChainRuntime(
+        {
+          runState: { getChainSnapshot: () => undefined },
+          chapterOperations: new Map(),
+          chapterCheckpointClaims: new Map(),
+          chapterOperationControls: new Map(),
+          inFlightChainSessions: new Set(),
+          generateImpl: vi.fn(),
+          nativeDialogue: undefined,
+          runtime: {
+            dispatchSubagent: async ({
+              complete,
+            }: {
+              complete: (a: { session: unknown }) => Promise<unknown>;
+            }) => ({
+              result: await complete({
+                session: { id: `child-${projectPath}`, projectPath, permissionMode: 'execution' },
+              }),
+            }),
+          },
+        } as never,
+        {
+          requireNativeDialogue: async () => ({}) as never,
+          makeChainNativeLoopFactory: () => undefined,
+          makeInChainReadonlyLoopRunner: () => async () => ({ content: '' }),
+        } as never,
+        {
+          persistChainSnapshot: vi.fn(),
+          persistDurableChainCheckpoint: vi.fn(async () => {}),
+          sealDurableChainRun: vi.fn(async (_sid: string, status: string) => {
+            sealedStatuses.push(status);
+          }),
+        } as never,
+        { isChapterSafetyRefusalCause: () => false } as never,
+      );
+
+    try {
+      const abortEvents: ChainStreamEvent[] = [];
+      const ac = new AbortController();
+      const abortSummary = await makeRuntime('/proj-abort-rt').methods.runChapterChain(
+        parentAbort.id,
+        {},
+        {
+          requirement: 'ep-1',
+          abort: ac.signal,
+          emitChainEvent: (e) => abortEvents.push(e),
+          beforeDagStart: async () => {
+            ac.abort(new DOMException('user clicked stop', 'AbortError'));
+            throw new DOMException('user clicked stop', 'AbortError');
+          },
+        },
+      );
+      expect(abortSummary.status).toBe('aborted');
+      expect(abortEvents.at(-1)).toEqual({
+        type: 'chain-node-done',
+        data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
+      });
+      expect(sealedStatuses.at(-1)).toBe('aborted');
+
+      const errorEvents: ChainStreamEvent[] = [];
+      await expect(
+        makeRuntime('/proj-error-rt').methods.runChapterChain(
+          parentError.id,
+          {},
+          {
+            requirement: 'ep-1',
+            emitChainEvent: (e) => errorEvents.push(e),
+            beforeDagStart: async () => {
+              throw new Error('upstream 502 Bearer tok_abc123\n  at stack.ts:12');
+            },
+          },
+        ),
+      ).rejects.toThrow('upstream 502');
+      expect(errorEvents.at(-1)).toEqual({
+        type: 'chain-node-done',
+        data: {
+          nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+          status: 'error',
+          error: 'upstream 502 Bearer [REDACTED]',
+        },
+      });
+      expect(sealedStatuses.at(-1)).toBe('error');
+    } finally {
+      evictSession(parentAbort.id);
+      evictSession(parentError.id);
+    }
+  });
+
+  it('write_chapter catch emits sentinel aborted on AbortError and sentinel error with concise reason on failure', async () => {
+    const frozenProject = {
+      meta: { name: 'TestBook', id: 'proj-1' },
+      episode_outlines: [
+        { id: 'ep-1', index: 0, title: 'Ch1', summary: 'start', core_event: 'hook' },
+      ],
+      scene_graph: {
+        version: 1,
+        updatedBy: 'user',
+        art_overrides: [],
+        lines: [{ id: 'main', name: '主线' }],
+        nodes: [
+          {
+            id: 'sc-1',
+            episodeId: 'ep-1',
+            title: 'Scene 1',
+            lineTags: ['main'],
+            storyTime: 1,
+            presentationOrder: { chapter: 0, pos: 0 },
+            role: 'normal',
+          },
+        ],
+        edges: [],
+      },
+      asset_cards: [{ id: 'c1', type: 'character', name: 'Hero' }],
+      novel: { chapters: [] },
+    };
+
+    const runWithThrow = async (ac: AbortController, throwFn: () => never) => {
+      const events: ChainStreamEvent[] = [];
+      const emitChildEvent = vi.fn();
+      let capturedEmitChild: unknown;
+      const res = await executeChapterWorkflow(
+        { episodeId: 'ep-1', skipReadinessValve: true } as never,
+        {
+          sessionId: 's-wc',
+          projectPath: '/proj-wc',
+          abort: ac.signal,
+          emitChainEvent: (e) => events.push(e),
+          emitChildEvent,
+          manualChapter: {
+            author: {
+              kind: 'manual-chapter',
+              operation: { sessionId: 's-wc', originalRequestId: 'r1', projectPath: '/proj-wc' },
+            } as never,
+            basis: { project: frozenProject } as never,
+            validateSource: async () => {},
+          },
+          skillExecutor: {
+            observeNativeChapterWorldSource: async () => ({ kind: 'world-source', hash: 'h1' }),
+            prepareChapterOperation: async () => {},
+            qualifyChapterLanding: async () => false,
+            resolveNativeReadContext: async () => ({
+              status: 'qualified',
+              context: {
+                version: 1,
+                workId: 'w1',
+                h: { kind: 'whole-book-author-plan' },
+                t: { kind: 'unknown' },
+                pov: { kind: 'author' },
+                presentationOrder: { orderedEpisodeIds: ['ep-1'] },
+              },
+            }),
+            runChapterChain: async (
+              _sid: string,
+              _artifacts: unknown,
+              opts?: { emitChildEvent?: unknown },
+            ) => {
+              capturedEmitChild = opts?.emitChildEvent;
+              throwFn();
+            },
+          } as never,
+        },
+      );
+      return { res, events, emitChildEvent, capturedEmitChild };
+    };
+
+    const ac1 = new AbortController();
+    const abortedRun = await runWithThrow(ac1, () => {
+      ac1.abort(new DOMException('stopped', 'AbortError'));
+      throw new DOMException('stopped', 'AbortError');
+    });
+    expect(abortedRun.capturedEmitChild).toBe(abortedRun.emitChildEvent);
+    expect(abortedRun.events).toEqual([
+      { type: 'chain-node-done', data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' } },
+    ]);
+    expect(abortedRun.res.metadata?.type).toBe('workbench-chapter-aborted');
+
+    const ac2 = new AbortController();
+    const errorRun = await runWithThrow(ac2, () => {
+      throw new Error('rate limit sk-secret999999\nstack line');
+    });
+    expect(errorRun.events).toEqual([
+      {
+        type: 'chain-node-done',
+        data: {
+          nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+          status: 'error',
+          error: 'rate limit sk-[REDACTED]',
+        },
+      },
+    ]);
+    expect(errorRun.res.metadata?.type).toBe('workbench-chapter-recovery');
+  });
+});

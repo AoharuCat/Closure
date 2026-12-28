@@ -375,6 +375,8 @@ export interface SkillExecutorRef {
       };
       /** 链事件通道（chain-delta / chain-node-done，缺省不开零回归）。 */
       emitChainEvent?: (event: ChainStreamEvent) => void;
+      /** 子代理流通道（供写前/链内会诊子代理实时呈现在 UI 后台任务与流面板）。 */
+      emitChildEvent?: (event: ChildStreamEvent) => void;
     } & import('./runtime/workflow/creativePreferenceGuidance').ChapterChainPostWriteRunOptions,
   ): Promise<RunSnapshotSummary>;
   /**
@@ -685,16 +687,12 @@ export interface ChainNodeDoneData {
   runId?: string;
   nodeId: string;
   status: string;
-  /**
-   * 09-13 子2 W4（design §4）：哨兵 paused 帧的暂停理由（additive——仅 `CHAIN_RUN_SENTINEL_NODE_ID`
-   * 终态帧携带，普通节点 done 帧不带）。时间线（子3）暂停瞬间可显理由——现有 metadata/summary
-   * 通道是 run 结束后的，不够即时（prd R4）。投影单源 = workflow `deriveSentinelPauseKind`
-   * （五暂停面；escalatePause 优先于 stage 解析——escalate-pause 的 currentNodeId 停在 through
-   * 节点，stage 会误报 'final'/'brief'）。边界声明（design §4）：escalate 的 findings/裁决理由
-   * **不入链事件面**（走 metadata/summary 通道——子3 暂停档从 chapter_review metadata / IPC
-   * summary 取）。非 paused 终态不携带。
-   */
+  /** 哨兵 paused 帧暂停理由（仅 CHAIN_RUN_SENTINEL_NODE_ID 携带；投影单源 deriveSentinelPauseKind）。 */
   pauseKind?: ChainNodeDonePauseKind;
+  /** Additive: optional terminal/node error summary (e.g. sentinel error before node 1). */
+  error?: string;
+  /** Additive: optional pre-DAG preparation stage label on sentinel running frame (e.g. 'prewrite-consultation'). */
+  phaseLabel?: string;
 }
 
 /**

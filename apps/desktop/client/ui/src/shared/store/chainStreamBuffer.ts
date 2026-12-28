@@ -29,34 +29,10 @@ export type ChainModelSelection = ChainModelSelectedData & {
 export function isChainModelSelectedData(value: unknown): value is ChainModelSelectedData {
   return chainModelSelectedSchema.safeParse(value).success;
 }
-// dogfood T1 Stage 6（design §4 / §6.2 / §7.5，r1）：写章链运行态 + delta 缓冲。
-//
-// chain-delta 高频事件**不直进 zustand**（r4/r7 一致结论）——模块级 Map 按 (nodeId, seq)
-// 维度累积当前流（新 seq / 新 messageId 轮 = 新段），节流 flush 才写 store 的
-// chainRunBySession[sid].streamText（ChainRunCard 消费）。快照间隔自适应：累积 >20K 字符
-// 时拉长到 500ms（防线性 MD 解析成本，design §6.2 尾坑）。
-//
-// 09-13 子2 W1（R5 channel 守卫）：chain-delta 按 channel 分流——text 走上述正文车道
-// （行为零变化）；reasoning 走 chainReasoningBuffers 独立缓冲键（不进正文 entry 生命周期，
-// flush 写独立 reasoningPreview 字段——ChainRunCard 零消费；尾窗 20K 保尾弃头）。
-//
-// 状态机（ChainRunState.status）：
-// - running：链 run 在途（ChainRunCard 全卡：步进条 + 流式正文）。
-// - paused：checkpoint pause / 挂起——卡片降级为**仅步进条**（让位 ChapterReviewPanel，
-//   design §7.5「不叠加两卡」）。
-// - completed：run 终态正常（accept / 环收敛终态）——卡片卸载
-//   （审阅/落盘流程接管：ChapterReviewPanel / PatchReviewPanel / ReviewFindingsCard）。
-// - aborted / error：中断/失败——卡片保留已累积文本 + 「已中断/失败」标 + 重试钮
-//   （abort 半 JSON 不落盘，UI 缓冲侧标注中断——r1 坑；leader 路径重试 = 重发末条 user 消息）。
-//
-// 终态后再收到非哨兵链事件 = 新 run（redo / 下一章）→ 重置状态从头累积。
-// ─────────────────────────────────────────────────────────────────────────────
+// Chapter-chain stream buffer & run state (throttled text flush + separate reasoning tail buffer).
+// Terminal frames keep accumulated text; non-sentinel events after terminal reset for a new run.
 
-/**
- * 链 run 级终态帧的哨兵 nodeId——mirror agent 包 `CHAIN_RUN_SENTINEL_NODE_ID`
- * （`@orison/desktop-agent` 导出单源；UI 包不依赖 agent 包，本地镜像此常量。
- * 真实节点 id 不含双下划线前后缀，哨兵无碰撞）。
- */
+/** Mirror of `CHAIN_RUN_SENTINEL_NODE_ID` from agent package (UI does not depend on agent). */
 export const CHAIN_RUN_SENTINEL_NODE_ID = '__chain_run__';
 
 import { chainNodeLabel } from './chainNodeOrder';
@@ -72,13 +48,7 @@ export {
   type ObservedChainPostWriteMode,
 } from './chainNodeOrder';
 
-// ── 09-13 子2 W3：节点产出快照（chain-node-artifact 事件）载荷镜像 ──
-//
-// mirror agent 包 `ChainNodeArtifactSummary` / `ChainNodeArtifactFindingRow` /
-// `ChainNodeArtifactData`（apps/desktop/agent/src/types.ts 单源 + 发射形态表
-// nodes/chain-node-artifact.ts）。UI 包不依赖 agent 包，本地镜像（CHAIN_NODE_ORDER 先例——
-// agent 侧改五 kind / 载荷字段时须同步本镜像）。**本波（子2 W3）零消费**——dispatcher 对
-// unknown 变体 default 忽略（已核实）；子3 写作页时间线（产出卡模板）是消费方。
+// Mirror of agent chain artifact summary payloads (UI package does not depend on agent).
 
 /** findings kind 单行（label = 维度/实体标签，severity = 源 artifact 原值透传）。 */
 export type ChainNodeArtifactFindingRow = {
@@ -116,13 +86,7 @@ export type ChainNodeArtifactData = {
   summary: ChainNodeArtifactSummary;
 };
 
-// ── 09-13 子2 W4：链内工具调用（chain-tool 事件）+ 哨兵 pauseKind 载荷镜像 ──
-//
-// mirror agent 包 `ChainToolEventData` / `ChainNodeDonePauseKind`（apps/desktop/agent/src/types.ts
-// 单源；发射 seam = nodes/agent-loop.ts 工具执行循环体 + workflow deriveSentinelPauseKind 投影）。
-// UI 包不依赖 agent 包，本地镜像（CHAIN_NODE_ORDER 先例——agent 侧改字段时须同步本镜像）。
-// **本波零消费**——dispatcher 对 unknown 变体 default 忽略（已核实零改动）；子3 写作页时间线
-//（调查层 + 暂停档理由）是消费方。
+// Mirror of agent chain-tool payload and sentinel pauseKind.
 
 /** 链内工具调用事件载荷（nodeId 当前恒 'draft-writer-agent'——链内唯一带工具的节点位）。 */
 export type ChainToolEventData = {
@@ -183,6 +147,10 @@ export type ChainRunState = {
    * 「当前流尾窗」（H1(a)：per-session 单槽不保历史）。缺省无（无 reasoning 流 / 未 flush）。
    */
   reasoningPreview?: string;
+  /** Optional error message carried by a terminal sentinel frame. */
+  errorMessage?: string;
+  /** Optional pre-DAG preparing phase label (e.g. 'prewrite-consultation'). */
+  preparingLabel?: string;
   /** 流仍在途（正文区 caret / 三点 loading 判定）。 */
   streaming: boolean;
   /**
@@ -253,13 +221,7 @@ type ChainBufferEntry = {
 /** sessionId → 当前流缓冲（不进 store；跨 flush 窗存活）。 */
 const chainBuffers = new Map<string, ChainBufferEntry>();
 
-/**
- * 09-13 子2 W1（R5 / plan-review H1 定案）：reasoning 独立缓冲键——**不进** (nodeId,seq) 正文
- * entry 生命周期（首款不建/重建正文 entry、不写 store.streamText、不翻 streaming——消解
- * 「abort 于 E 段时后续节点首条 reasoning 清空正文预览」的边缘回归〔H1(c)〕、不被正文 flush
- * 降频门管）。per-session 单槽（H1(a)：只保当前流尾窗，历史回看归 dispatcher 原始事件）。
- * 同轮追加、messageId 变化即重置（mirror 正文 entry 换轮语义，M3）；尾窗 cap 保尾弃头。
- */
+/** Separate reasoning tail buffer (does not affect text streaming or card creation). */
 type ChainReasoningEntry = {
   /** 流标识 `${nodeId}#${seq}`——新流（新节点 / redo 新 seq）重开段，mirror 正文 entry。 */
   key: string;
@@ -272,11 +234,7 @@ type ChainReasoningEntry = {
 /** sessionId → 当前 reasoning 尾窗（不进 store 正文车道；flush 写 reasoningPreview）。 */
 const chainReasoningBuffers = new Map<string, ChainReasoningEntry>();
 
-/**
- * reasoning 尾窗 cap（design §6 量控：20K 保尾弃头——时间线关心当前思考，非全量留存）。
- * 09-13 子3 W2：export 供 chainTimeline 复用**数值**（时间线 per-segment cap 同值）——
- * 非机制复用（链缓冲是 per-session 单槽尾窗；时间线是全量历史 + 会话总量 cap，两套生命周期）。
- */
+/** Reasoning tail buffer cap in UTF-16 code units (also imported by `chainTimeline`). */
 export const REASONING_TAIL_CAP = 20000;
 
 /** 计时器停摆判据：正文与 reasoning 缓冲两 Map 均空（09-13 子2 W1 起双 Map）。 */
@@ -769,6 +727,7 @@ export function applyChainDelta<S extends ChainBufferState>(
       streamRole: data.role,
       streamPhase: data.phase ?? null,
       streamText: '',
+      preparingLabel: undefined,
       streaming: true,
       updatedAt: Date.now(),
     }));
@@ -776,8 +735,18 @@ export function applyChainDelta<S extends ChainBufferState>(
     // 同流内换 generate 轮（阶段二查询轮后另起写作轮）——新轮文本另起一段。
     entry.messageId = data.messageId;
     entry.text = '';
+    if (base.getState().chainRunBySession[sessionId]?.preparingLabel !== undefined) {
+      writeForSession(base, sessionId, (p) =>
+        p ? { ...p, preparingLabel: undefined, updatedAt: Date.now() } : freshRun(sessionId),
+      );
+    }
   } else {
     entry.phase = data.phase ?? entry.phase;
+    if (base.getState().chainRunBySession[sessionId]?.preparingLabel !== undefined) {
+      writeForSession(base, sessionId, (p) =>
+        p ? { ...p, preparingLabel: undefined, updatedAt: Date.now() } : freshRun(sessionId),
+      );
+    }
   }
   entry.text += data.delta;
   ensureFlushTimer(base);
@@ -809,17 +778,7 @@ function appendChainReasoning(
   }
 }
 
-/**
- * chain-node-done 到达：哨兵 nodeId = run 级终态帧（status → 卡片状态机映射）；普通 nodeId =
- * 节点步进（completedNodes 累积 / 当前锚点 / error 节点标注）。终态后普通事件 = 新 run（重置）。
- */
-/**
- * 09-12 子2 fallback chains（design §7/§8⑤）：链内模型切换事件（ChainStreamEvent
- * 'model-fallback'，data 带 nodeId/role）→ ChainRunState.modelSwitch（链卡「当前模型」
- * chip 的切换态）。不建卡（无 chainRunBySession 条目时只写 notice 面，卡由 delta/步进
- * 事件驱动建立——切换可能先于首条 delta 到达，写卡会抢跑出空卡）。终态/缺省条目防御
- * 跳过（新 run 的 delta 重置自然清旧切换）。
- */
+/** Record fallback switch info on the chain run without preemptively creating a card. */
 export function applyChainModelFallback<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
@@ -889,29 +848,66 @@ export function applyChainModelFallback<S extends ChainBufferState>(
 export function applyChainNodeDone<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
-  data: { runId?: string; nodeId: string; status: string },
+  data: {
+    runId?: string;
+    nodeId: string;
+    status: string;
+    error?: string;
+    phaseLabel?: string;
+  },
 ): void {
   const base = asBaseStore(store);
   applyChainRunBoundary(base, sessionId, data.runId);
 
   if (data.nodeId === CHAIN_RUN_SENTINEL_NODE_ID) {
+    if (data.status === 'running') {
+      const prevRun = base.getState().chainRunBySession[sessionId];
+      if (prevRun === undefined || TERMINAL_STATUSES.has(prevRun.status)) {
+        base.getState().clearReviewResumeError?.(sessionId);
+      }
+      const phaseLabel =
+        typeof data.phaseLabel === 'string' && data.phaseLabel.trim()
+          ? data.phaseLabel.trim()
+          : undefined;
+      writeForSession(base, sessionId, (p) => ({
+        ...(p === undefined || TERMINAL_STATUSES.has(p.status)
+          ? freshRun(sessionId, data.runId, p)
+          : p),
+        ...(data.runId ? { runId: data.runId } : {}),
+        status: 'running',
+        preparingLabel: phaseLabel,
+        errorMessage: undefined,
+        completedNodes: [],
+        completedNodeCount: undefined,
+        currentNodeId: null,
+        errorNodeId: null,
+        failedNodeId: null,
+        streaming: false,
+        updatedAt: Date.now(),
+      }));
+      return;
+    }
     cancelPendingChainRaf();
     flushChainBuffers(base, { force: true });
     chainBuffers.delete(sessionId);
     chainReasoningBuffers.delete(sessionId);
     if (!noChainBuffersLeft()) ensureFlushTimer(base);
-    // run 终态映射：blocked 归 error（链未走通）；paused 保留累积（步进条降级态可见）。
-    // CR-22（W-CR 批）：legacy 'auto_revise_pending'（09-13 W1a 前的哨兵终态值——环收敛 break 交
-    // leader 的中转态）按退役前语义映射 completed——dev 热重载 / 持久化时间线回放会把旧帧重放进
-    // dispatcher，落 else 归 error 会把健康的复跑卡错标失败。生产链已不再产该值（W1a 链内回环）。
     let status: ChainRunStatus;
     if (data.status === 'completed' || data.status === 'auto_revise_pending') status = 'completed';
     else if (data.status === 'paused') status = 'paused';
     else if (data.status === 'aborted') status = 'aborted';
-    else status = 'error'; // 'error' | 'blocked' | 未知终态归失败
+    else if (data.status === 'interrupted') status = 'interrupted';
+    else status = 'error';
+    const errorMessage =
+      typeof data.error === 'string' && data.error.trim() ? data.error.trim() : undefined;
     writeForSession(base, sessionId, (p) => ({
       ...(p ?? freshRun(sessionId, data.runId)),
       status,
+      preparingLabel: undefined,
+      errorMessage:
+        p !== undefined && TERMINAL_STATUSES.has(p.status)
+          ? (errorMessage ?? p.errorMessage)
+          : errorMessage,
       streaming: false,
       updatedAt: Date.now(),
     }));
@@ -938,6 +934,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
       // paused 后 resume/redo 续跑（新节点事件到达）→ 回 running（全卡形态；paused 精简态
       // 只属于「停在 checkpoint 等审阅」窗口）。
       status: cur.status === 'paused' ? 'running' : cur.status,
+      preparingLabel: undefined,
       completedNodes,
       currentNodeId: data.nodeId,
       errorNodeId: isNodeError ? data.nodeId : cur.errorNodeId,
@@ -991,6 +988,7 @@ export function finalizeChainRun<S extends ChainBufferState>(
   writeForSession(base, sessionId, (p) => ({
     ...(p ?? freshRun(sessionId)),
     status,
+    preparingLabel: undefined,
     streaming: false,
     updatedAt: Date.now(),
   }));
@@ -1039,18 +1037,15 @@ function flushChainBuffers(store: ChainBufferStore, opts: { force?: boolean } = 
   flushChainReasoning(store, now);
 }
 
-/**
- * reasoning 尾窗 → store reasoningPreview。**不建卡**（run 条目不存在 / 终态时跳过——mirror
- * applyChainModelFallback 不建卡形态：reasoning 单独到达不抢跑空卡）；不翻 streaming（正文
- * 车道生命周期）；等值跳过（同 streamText 节流纪律）。
- */
+/** Flush reasoning tail buffer into store `reasoningPreview` without creating a run card. */
 function flushChainReasoning(store: ChainBufferStore, now: number): void {
   for (const [sessionId, entry] of chainReasoningBuffers) {
     const prev = store.getState().chainRunBySession[sessionId];
     if (prev === undefined || TERMINAL_STATUSES.has(prev.status)) continue;
-    if (prev.reasoningPreview === entry.text) continue;
+    if (prev.reasoningPreview === entry.text && prev.preparingLabel === undefined) continue;
     writeForSession(store, sessionId, (p) => ({
       ...(p ?? freshRun(sessionId)),
+      preparingLabel: undefined,
       reasoningPreview: entry.text,
       updatedAt: now,
     }));

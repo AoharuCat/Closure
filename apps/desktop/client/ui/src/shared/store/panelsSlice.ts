@@ -4,6 +4,7 @@ import type { ActivePage, BottomPanelTab, SidebarPanel } from './types';
 import { storage } from './storage';
 import { registerProjectReset } from './resetRegistry';
 import { useToastStore } from './toastStore';
+import { useSourceUpdatesStore } from './sourceUpdatesStore';
 import { translate } from '../i18n/useI18n';
 import {
   PROJECT_TREE_WIDTH_DEFAULT,
@@ -355,8 +356,7 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
       activeSidebarPanel: 'explorer',
       exportDialogOpen: false,
     });
-    // Story 3.5: batch fold prefs are keyed by the previous project's batch
-    // ids — drop them so a new project starts with all groups collapsed.
+    // Story 3.5: clear project-scoped viewing prefs on project switch.
     set({
       agentBatchExpanded: {},
       workbenchDraftTarget: null,
@@ -607,6 +607,9 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
     activePage: storage.get<ActivePage>('activePage', 'overview'),
     setActivePage: (page) => {
       storage.set('activePage', page);
+      if (useSourceUpdatesStore.getState().sourceUpdatesMode !== 'closed') {
+        useSourceUpdatesStore.getState().closeSourceUpdates();
+      }
       set({ activePage: page, mainView: 'page', ...CLEARED_NAV_TARGETS });
     },
     mainView: 'page' as MainView,
@@ -622,22 +625,14 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
         set({ splitDirection: direction, splitFilePath: null });
         return;
       }
-      // Two live editors on the same document don't share state and overwrite
-      // each other's edits (no shared doc model yet), so a split never shows the
-      // active file. When asked to (TopBar's Split Right/Down passes the active
-      // path), show another open tab instead; with no other tab there is
-      // nothing safe to show.
-      // Cross-slice read of the merged store (typed cleanup tracked in plan 4.3).
+      // Refuse to show the active file in a split; pick another open tab instead.
       const s = get() as unknown as {
         activeFilePath: string | null;
         openFiles: { path: string }[];
         resolvedLocale: string;
         agentExpanded: boolean;
       };
-      // expanded ⊥ split (symmetric guard): entering expanded collapses split
-      // (see setAgentExpanded); refuse to open a new split while expanded — three
-      // panes (workbench + target + split) are too cramped. Mirror the second-file
-      // toast pattern so the user knows to collapse the workbench first.
+      // expanded ⊥ split: refuse opening a split while workbench is expanded.
       if (s.agentExpanded) {
         useToastStore
           .getState()

@@ -202,6 +202,7 @@ writing:
     compactSettle: "精简结算"
     errorTitle: "链失败"
     errorAt: "失败于 {node}——上游已完成节点的时间线与产出保留，可排查。"
+    errorBeforeStart: "写章在第一步开始前就停了下来，已记录原因："
     errorAtUnknown: "失败节点未知（终帧未达）——上游已完成节点的时间线与产出保留，可排查。"
     noErrorDetail: "（无错误明细帧——可复制诊断后查主进程日志归因）"
     retryHint: "恢复通道：正文已落的章可在左侧章节列「重提取」；或回对话栏重新发起。链 error 后快照存活性未核实——不承诺断点重跑。"

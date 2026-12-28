@@ -466,6 +466,9 @@ agent:
   chainFailed: "失败"
   chainWorking: "正在进行：{node}"
   chainPreparing: "准备中"
+  chainPreparingPrewriteConsultation: "正在做开写前资料核查与推演…"
+  chainInterruptedNoNode: "写章已停止"
+  chainFailedNoNode: "写章未能启动"
   chainStreaming: "{node} 正在写作"
   # dogfood T1 CR-T1-048：dogfood 链车道 pause 的链卡 resume 入口。
   chainResume: "继续生成"

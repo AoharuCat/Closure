@@ -156,40 +156,32 @@ export class SdkNwmApplication {
     if (this.closing) throw new SdkNwmApplicationError('closing');
   }
 
-  /** Automatically enters 'ready' when a project is open and an embedding model is available,
-   * unless disabled or explicitly stopped by the user. Never calls the embedding model. */
+  private notifyProjectReady(projectId: string): void {
+    try {
+      this.options.onProjectReady?.(projectId);
+    } catch {}
+  }
+
   async ensureProjectReady(projectId: string): Promise<void> {
     if (this.closing || isShowcaseSandboxTarget({ projectId })) return;
     try {
       await this.serial(async () => {
-        if (this.closing) return;
-        const cfg = this.options.configuration.read();
-        if (!cfg.enabled) return;
+        if (this.closing || !this.options.configuration.read().enabled) return;
         const existing = this.projects.get(projectId);
         if (existing?.explicitlyStopped) return;
-        if (existing && existing.phase === 'ready' && existing.runtime.status.state === 'ready') {
+        if (existing?.phase === 'ready' && existing.runtime.status.state === 'ready') {
           try {
             existing.project.assertCurrent();
-            try {
-              this.options.onProjectReady?.(projectId);
-            } catch {
-              // Best-effort non-blocking cold-start notification.
-            }
+            this.notifyProjectReady(projectId);
             return;
           } catch {
             await this.retire(existing, false);
           }
         }
         await this.startProject(projectId, true);
-        try {
-          this.options.onProjectReady?.(projectId);
-        } catch {
-          // Best-effort non-blocking cold-start notification.
-        }
+        this.notifyProjectReady(projectId);
       });
-    } catch {
-      // Best-effort auto-ready (e.g. embedding not yet loaded); explicit commands report errors.
-    }
+    } catch {}
   }
 
   /** Settings/startup never call an embedding model or issue a native action. */
@@ -282,15 +274,22 @@ export class SdkNwmApplication {
     if (!configuration.enabled) throw new SdkNwmApplicationError('disabled');
 
     const previous = this.projects.get(projectId);
-    if (previous?.phase === 'stopped' && !explicit) {
+    if (previous?.phase === 'stopped' && previous.explicitlyStopped && !explicit)
       throw new SdkNwmApplicationError('runtime-not-started');
-    }
     if (previous && previous.phase !== 'stopped') {
-      if (previous.phase === 'failed' || previous.runtime.status.state === 'failed') {
+      if (previous.phase === 'failed' || previous.runtime.status.state === 'failed')
         throw new SdkNwmApplicationError('runtime-failed');
+      const liveOwner = this.options.publishedEmbeddingOwner();
+      if (
+        !previous.explicitlyStopped &&
+        liveOwner &&
+        (previous.embeddingOwner !== liveOwner || previous.stopping.signal.aborted)
+      ) {
+        await this.retire(previous, false);
+      } else {
+        previous.project.assertCurrent();
+        return previous;
       }
-      previous.project.assertCurrent();
-      return previous;
     }
 
     const embeddingOwner = this.options.publishedEmbeddingOwner();
@@ -490,11 +489,9 @@ export class SdkNwmApplication {
 
   stopAdmission(): void {
     this.closing = true;
-    for (const owner of this.projects.values()) {
+    for (const owner of this.projects.values())
       owner.stopping.abort(new SdkNwmApplicationError('closing'));
-    }
   }
-
   close(): Promise<void> {
     if (this.shutdown) return this.shutdown;
     this.stopAdmission();

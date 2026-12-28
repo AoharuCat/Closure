@@ -90,10 +90,16 @@ export function ChainOutcome({
     run.status === 'aborted' ||
     run.status === 'interrupted';
   const completedStepCount = run.completedNodeCount ?? run.completedNodes?.length ?? 0;
-  const rawErrorLines = useMemo(
-    () => (terminal && run.status !== 'completed' ? projectOutcomeErrorLines(entries) : []),
-    [terminal, run.status, entries],
-  );
+  const sentinelErrorMessage = useMemo(() => {
+    if (!terminal || run.status !== 'error') return undefined;
+    const msg = run.errorMessage?.trim() || timeline?.errorMessage?.trim();
+    return msg || undefined;
+  }, [terminal, run.status, run.errorMessage, timeline?.errorMessage]);
+  const rawErrorLines = useMemo(() => {
+    if (!terminal || run.status === 'completed') return [];
+    const lines = projectOutcomeErrorLines(entries);
+    return lines.length === 0 && sentinelErrorMessage ? [sentinelErrorMessage] : lines;
+  }, [terminal, run.status, entries, sentinelErrorMessage]);
   const authorityRevoked = useMemo(
     () => rawErrorLines.some(isAuthorityRevokedErrorLine),
     [rawErrorLines],
@@ -239,9 +245,7 @@ export function ChainOutcome({
                     size="small"
                     type="button"
                     className="writing-disk-link"
-                    onClick={() => {
-                      void openWriting(proseChapter);
-                    }}
+                    onClick={() => void openWriting(proseChapter)}
                   >
                     {t('writing.outcome.openProse')}
                   </Button>
@@ -268,9 +272,7 @@ export function ChainOutcome({
                       size="small"
                       type="button"
                       className="writing-disk-link"
-                      onClick={() => {
-                        setActivePage('world_sandbox');
-                      }}
+                      onClick={() => setActivePage('world_sandbox')}
                     >
                       {t('writing.outcome.openWorld')}
                     </Button>
@@ -311,9 +313,7 @@ export function ChainOutcome({
                     size="small"
                     type="button"
                     className="writing-disk-link"
-                    onClick={() => {
-                      setAgentPanelOpen(true);
-                    }}
+                    onClick={() => setAgentPanelOpen(true)}
                   >
                     {t('writing.outcome.openChat')}
                   </Button>
@@ -345,7 +345,9 @@ export function ChainOutcome({
         <p className="writing-outcome-sub">
           {errorNodeLabel !== null
             ? t('writing.outcome.errorAt', { node: errorNodeLabel })
-            : t('writing.outcome.errorAtUnknown')}
+            : sentinelErrorMessage
+              ? t('writing.outcome.errorBeforeStart')
+              : t('writing.outcome.errorAtUnknown')}
         </p>
         {errorLines.length > 0 ? (
           <ul className="writing-outcome-errors">
@@ -378,9 +380,7 @@ export function ChainOutcome({
                 className="writing-final-btn writing-final-btn--primary"
                 disabled={resumeBusy}
                 aria-busy={resumeBusy || undefined}
-                onClick={() => {
-                  void reviewContinue(sessionId);
-                }}
+                onClick={() => void reviewContinue(sessionId)}
               >
                 {resumeBusy
                   ? t('agent.reviewResuming')
@@ -394,9 +394,7 @@ export function ChainOutcome({
                 type="button"
                 className="writing-final-btn"
                 disabled={resumeBusy}
-                onClick={() => {
-                  void reviewAbort(sessionId);
-                }}
+                onClick={() => void reviewAbort(sessionId)}
               >
                 {t('writing.outcome.abortChapter')}
               </Button>

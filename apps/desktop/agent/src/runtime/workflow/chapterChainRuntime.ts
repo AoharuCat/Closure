@@ -14,6 +14,7 @@ import {
   type RunSnapshot,
   type RunSnapshotSummary,
 } from '../../contracts/run';
+import { isAbortError } from '../../nodes/llm-node';
 import { CHAIN_RUN_SENTINEL_NODE_ID, type ToolResult } from '../../types';
 import { activeChainByProject, deriveSentinelPauseKind } from './eventsAndGuards';
 import type { ChapterCheckpointsAndOperations } from './chapterCheckpointsAndOperations';
@@ -21,6 +22,7 @@ import type { ChapterEnhancedAndRestorers } from './chapterEnhancedAndRestorers'
 import type { NativeDialogueBridge } from './nativeDialogueBridge';
 import {
   createChapterChainEventEmitters,
+  formatConciseSentinelError,
   type ChapterChainEventEmitterState,
 } from './chapterChainEventEmitters';
 import {
@@ -58,6 +60,7 @@ export function createChapterChainRuntime(
       const nowISO = options?.nowISO ?? new Date().toISOString();
       const checkpointMode = options?.mode;
       const emitChainEvent = options?.emitChainEvent;
+      const emitChildEvent = options?.emitChildEvent;
 
       const emitterState: ChapterChainEventEmitterState = {
         chainRunId: undefined,
@@ -284,6 +287,7 @@ export function createChapterChainRuntime(
               onNodeDone,
               onNodeBlocked,
               onVerdictOverwritten,
+              ...(emitChildEvent ? { emitChildEvent } : {}),
               requirement,
               nowISO,
               signal,
@@ -338,10 +342,15 @@ export function createChapterChainRuntime(
               childSession.id,
             );
             persistChainModelHistory(snapshot.runId, snapshot.status);
+            const terminalError =
+              snapshot.status === 'error'
+                ? formatConciseSentinelError(snapshot.errors?.filter(Boolean).join('；'))
+                : undefined;
             onNodeDone?.(
               CHAIN_RUN_SENTINEL_NODE_ID,
               snapshot.status,
               deriveSentinelPauseKind(chainNodes, snapshot),
+              terminalError ? { error: terminalError } : undefined,
             );
             const pauseHint =
               snapshot.status === 'paused' && snapshot.escalatePause !== true
@@ -360,10 +369,9 @@ export function createChapterChainRuntime(
             }
             return { content: JSON.stringify(summarizeRunSnapshot(snapshot, pauseHint)) };
           } catch (err) {
-            persistChainModelHistory(
-              emitterState.chainRunId,
-              err instanceof ChainAbortedError ? 'aborted' : 'error',
-            );
+            const isAborted =
+              err instanceof ChainAbortedError || isAbortError(err) || signal.aborted;
+            persistChainModelHistory(emitterState.chainRunId, isAborted ? 'aborted' : 'error');
             if (err instanceof ChainAbortedError) {
               if (
                 err.snapshot.resumable === true &&
@@ -413,6 +421,30 @@ export function createChapterChainRuntime(
               }
               return { content: JSON.stringify(summarizeRunSnapshot(err.snapshot)) };
             }
+            if (isAborted) {
+              logger.warn(
+                {
+                  sessionId: parentSessionId,
+                  ...(signal.reason !== undefined ? { reason: String(signal.reason) } : {}),
+                },
+                'chapter chain aborted',
+              );
+              onNodeDone?.(CHAIN_RUN_SENTINEL_NODE_ID, 'aborted');
+              await flushSessionTranscript(childSession.id).catch(() => {});
+              return {
+                content: JSON.stringify({
+                  status: 'aborted',
+                  errors: [],
+                } satisfies RunSnapshotSummary),
+              };
+            }
+            const conciseError = formatConciseSentinelError(err);
+            onNodeDone?.(
+              CHAIN_RUN_SENTINEL_NODE_ID,
+              'error',
+              undefined,
+              conciseError ? { error: conciseError } : undefined,
+            );
             throw err;
           } finally {
             getDurableRunBridge()?.unbindChainEffectScope({ childSessionId: childSession.id });
@@ -430,7 +462,8 @@ export function createChapterChainRuntime(
         }
         return summary;
       } catch (err) {
-        await sealDurableChainRun(parentSessionId, 'error');
+        const isAborted = isAbortError(err) || signal.aborted;
+        await sealDurableChainRun(parentSessionId, isAborted ? 'aborted' : 'error');
         throw err;
       } finally {
         inFlightChainSessions.delete(parentSessionId);

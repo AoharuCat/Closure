@@ -192,6 +192,7 @@ writing:
     compactSettle: Kompakt-Abschluss
     errorTitle: "Kette fehlgeschlagen"
     errorAt: "Fehler bei {node} – Zeitachse und Ergebnisse vorgeschalteter Schritte bleiben erhalten."
+    errorBeforeStart: "Die Kapitelerstellung wurde vor dem ersten Schritt gestoppt. Ursache:"
     errorAtUnknown: "Fehlerknoten unbekannt (Endframe nicht erreicht) – vorgeschaltete Ergebnisse bleiben erhalten."
     noErrorDetail: "(keine Fehlerdetails – Diagnose kopieren und Hauptprozess-Log prüfen)"
     retryHint: "Wiederherstellung: Bereits gespeicherte Kapitel lassen sich links über „Neu extrahieren“ abgleichen oder im Chat neu starten."

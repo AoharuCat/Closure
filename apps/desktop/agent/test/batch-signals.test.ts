@@ -437,4 +437,91 @@ describe('Wave 8A.2 — scanGoldenOpeningCastBudget（黄金前三章具名人�
     expect(signals[0]?.outlineRichness).toBe('rich');
     expect(signals[0]?.lineTags).toContain('author_pulse:obsessed');
   });
+
+  it('无 assetCards 目录时排除非角色 assetRefs/location_refs 并合并 functional_cast 与命名空间前缀，4 角色书不误报 8/5', () => {
+    const fourCharEpisodes = [
+      {
+        id: 'ep-1',
+        index: 0,
+        title: '第1章',
+        unit_ref: 'unit-1',
+        character_progressions: [
+          { characterId: '林风', from: '起', to: '战' },
+          { characterId: 'char-2', from: '起', to: '战' },
+        ],
+      },
+      {
+        id: 'ep-2',
+        index: 1,
+        title: '第2章',
+        unit_ref: 'unit-1',
+        character_progressions: [{ characterId: 'char-3', from: '起', to: '战' }],
+      },
+      {
+        id: 'ep-3',
+        index: 2,
+        title: '第3章',
+        unit_ref: 'unit-1',
+        character_progressions: [{ characterId: 'char-4', from: '起', to: '战' }],
+      },
+    ];
+    const graphWithNonCharRefs: SceneGraph = {
+      ...makeGraph(),
+      nodes: [
+        {
+          id: 's1',
+          lineTags: ['main'],
+          episodeId: 'ep-1',
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+          location_refs: ['loc-trench', 'berlin_1943'],
+          assetRefs: [
+            'character:char-1',
+            'char-2',
+            'loc-trench',
+            'prop-grimoire',
+            'faction-reich',
+            'world-mana',
+            'berlin_1943',
+            'iron_cross',
+          ],
+        },
+        {
+          id: 's2',
+          lineTags: ['main'],
+          episodeId: 'ep-2',
+          storyTime: 2,
+          presentationOrder: { chapter: 1, pos: 0 },
+          role: 'normal',
+          assetRefs: ['char-1', 'char-3', 'char-4', 'magic-circuit'],
+        },
+      ],
+    };
+    const outlineV2 = {
+      story_units: [
+        {
+          id: 'unit-1',
+          functional_cast: [
+            { characterId: 'char-1', name: '林风', functionalRole: '情绪人物' },
+            { characterId: 'char-2', name: '艾莉丝', functionalRole: '冲突人物' },
+          ],
+        },
+      ],
+    };
+
+    const assessment = assessChapterImportance({
+      episodeId: 'ep-1',
+      episodeOutlines: fourCharEpisodes,
+      outlineV2,
+      sceneGraph: graphWithNonCharRefs,
+    });
+
+    expect(assessment.goldenOpeningCast?.namedCount).toBe(4);
+    expect(assessment.goldenOpeningCast?.overloaded).toBe(false);
+    expect(assessment.goldenOpeningCast?.signalCode).toBeUndefined();
+    expect(assessment.reasons.some((r) => r.startsWith('golden_opening_cast_overload('))).toBe(
+      false,
+    );
+  });
 });

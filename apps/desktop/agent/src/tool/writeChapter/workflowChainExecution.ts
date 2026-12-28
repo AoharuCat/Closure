@@ -151,6 +151,7 @@ export async function executeChapterChainAndDecide(args: {
   const sessionPermissionMode = getSession(ctx.sessionId)?.permissionMode ?? 'suggest';
   const policy = deriveCheckpointPolicy(sessionPermissionMode);
   const emitChainEvent = ctx.emitChainEvent;
+  const emitChildEvent = ctx.emitChildEvent;
   const postWriteRunOptions = buildChapterChainPostWriteOptions(
     params.postWriteMode ?? ctx.postWriteModeOverride,
     project.creativePreferences,
@@ -164,6 +165,7 @@ export async function executeChapterChainAndDecide(args: {
     mode: policy,
     ...postWriteRunOptions,
     ...(emitChainEvent ? { emitChainEvent } : {}),
+    ...(emitChildEvent ? { emitChildEvent } : {}),
     ...(beforeDagStart ? { beforeDagStart } : {}),
   });
 
@@ -231,6 +233,7 @@ export async function executeChapterChainAndDecide(args: {
         ? {}
         : { resume: { fromSnapshot: true } }),
       ...(emitChainEvent ? { emitChainEvent } : {}),
+      ...(emitChildEvent ? { emitChildEvent } : {}),
       ...(beforeDagStart ? { beforeDagStart } : {}),
     });
     if (

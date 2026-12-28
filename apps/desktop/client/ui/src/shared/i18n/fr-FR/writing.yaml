@@ -192,6 +192,7 @@ writing:
     compactSettle: Clôture compacte
     errorTitle: "Échec de la chaîne"
     errorAt: "Échec à {node} — la frise et les livrables des nœuds en amont restent inspectables."
+    errorBeforeStart: "L'écriture du chapitre s'est arrêtée avant la première étape. Raison enregistrée :"
     errorAtUnknown: "Nœud en échec inconnu (trame finale absente) — la frise et les livrables amont sont conservés."
     noErrorDetail: "(aucun détail d'erreur — copiez le diagnostic et consultez le journal principal)"
     retryHint: "Reprise : les chapitres enregistrés peuvent être réextraits à gauche ou relancés depuis le chat. Reprise après erreur non garantie."

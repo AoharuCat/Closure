@@ -1,13 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { getLogger } from '@closure/shell-core/logger';
-import { ArtifactStore, RERANK_ARTIFACT_ID } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
+import {
+  ArtifactStore,
+  RERANK_ARTIFACT_ID,
+} from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import { embeddingRuntimeCatalog } from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
 import { GTE_MODEL, GTE_REVISION } from '@closure/pi-runtime-host/model/localReranker/catalog';
 import { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
 import {
+  computeRerankerSnapshotErrorAndState,
   createStandbyRerankerFacade,
   extractRerankerErrorCode as errorCode,
   hasRerankerFilesOnDiskSync,
+  isSharedCarrierTransitionError,
   type CallableRerankerFacadeEntry,
   type RerankerAutoEnablePort,
   type RerankerResourcesOptions,
@@ -56,6 +61,7 @@ export class RerankerResources implements RerankerResourcesIpcService {
   private coldStarting?: Promise<LocalRerankerProvider>;
   private callableFacade?: CallableRerankerFacadeEntry;
   private coldFacadeEpoch = 0;
+  private lastLoadCarrierTransitionContention = false;
   private readonly unsubscribe: () => void;
 
   constructor(private readonly options: RerankerResourcesOptions) {
@@ -146,29 +152,24 @@ export class RerankerResources implements RerankerResourcesIpcService {
   /** Transparently cold-starts local GTE reranker on demand (single-flight). */
   async ensureLoadedForCall(signal?: AbortSignal): Promise<LocalRerankerProvider> {
     signal?.throwIfAborted();
-    if (this.closing) {
+    if (this.closing)
       throw Object.assign(new Error('Reranker resources closed'), {
         code: 'reranker-resources-closed',
       });
-    }
-    if (!this.releasing && this.loaded && this.provider && this.binding?.isCurrent()) {
+    if (!this.releasing && this.loaded && this.provider && this.binding?.isCurrent())
       return this.provider;
-    }
-    if (this.active?.action === 'download') {
+    if (this.active?.action === 'download')
       throw Object.assign(new Error('GTE reranker download in progress'), {
         code: 'reranker-resource-busy',
       });
-    }
-    if (this.releaseFailed) {
+    if (this.releaseFailed)
       throw Object.assign(new Error('Previous reranker release failed'), {
         code: 'disposal-failed',
       });
-    }
-    if (this.runtimeAvailable === false && !this.isRetiredSharedBinding()) {
+    if (this.runtimeAvailable === false && !this.isRetiredSharedBinding())
       throw Object.assign(new Error(this.runtimeReason ?? 'Local reranker runtime unavailable'), {
         code: 'unavailable',
       });
-    }
 
     let flight = this.coldStarting;
     if (!flight) {
@@ -197,6 +198,19 @@ export class RerankerResources implements RerankerResourcesIpcService {
         const result = await this.command({ action: 'load' });
         if (!result.ok || !this.loaded || !this.provider || !this.binding?.isCurrent()) {
           const failureCode = !result.ok ? result.error : 'reranker-resource-failed';
+          const transientContention = this.lastLoadCarrierTransitionContention;
+          this.lastLoadCarrierTransitionContention = false;
+          if (
+            !result.ok &&
+            transientContention &&
+            this.failure === failureCode &&
+            this.hasFilesOnDiskSync()
+          ) {
+            this.failure = undefined;
+            this.runtimeAvailable = null;
+            this.runtimeReason = undefined;
+            this.publish();
+          }
           throw Object.assign(new Error(failureCode ?? 'Failed to cold-start local reranker'), {
             code: failureCode ?? 'reranker-resource-failed',
           });
@@ -209,7 +223,6 @@ export class RerankerResources implements RerankerResourcesIpcService {
       };
       void flight.then(clearFlight, clearFlight);
     }
-
     const provider = signal ? await waitForRerank(flight, signal) : await flight;
     signal?.throwIfAborted();
     return provider;
@@ -275,39 +288,16 @@ export class RerankerResources implements RerankerResourcesIpcService {
     const artifacts = this.artifacts.snapshot;
     const current = !this.binding || this.binding.isCurrent();
     const activeAction = this.active?.action;
-    const error =
-      this.failure ??
-      (!activeAction && artifacts.phase === 'failed'
-        ? (artifacts.errorCode ?? 'artifact-operation-failed')
-        : undefined) ??
-      (!current ? 'shared-runtime-retired' : undefined);
-    const state: Snapshot['state'] = error
-      ? 'error'
-      : this.phase === 'loading'
-        ? 'loading'
-        : this.phase === 'unloading'
-          ? 'checking'
-          : artifacts.phase === 'downloading'
-            ? 'downloading'
-            : artifacts.phase === 'verifying'
-              ? 'checking'
-              : activeAction === 'download'
-                ? artifacts.phase === 'downloaded'
-                  ? 'checking'
-                  : 'downloading'
-                : artifacts.phase === 'unknown' || artifacts.phase === 'verification-required'
-                  ? 'checking'
-                  : activeAction === 'inspect'
-                    ? 'checking'
-                    : activeAction === 'load'
-                      ? 'loading'
-                      : this.loaded && current
-                        ? 'loaded'
-                        : artifacts.phase === 'downloaded'
-                          ? 'ready'
-                          : this.files === 'missing'
-                            ? 'missing'
-                            : 'checking';
+    const { error, state } = computeRerankerSnapshotErrorAndState({
+      failure: this.failure,
+      activeAction,
+      artifactsPhase: artifacts.phase,
+      artifactsErrorCode: artifacts.errorCode,
+      current,
+      phase: this.phase,
+      loaded: this.loaded,
+      files: this.files,
+    });
     return Object.freeze({
       state,
       model: GTE_MODEL,
@@ -424,6 +414,7 @@ export class RerankerResources implements RerankerResourcesIpcService {
     this.runtimeReason = undefined;
   }
   private async load(signal: AbortSignal): Promise<void> {
+    this.lastLoadCarrierTransitionContention = false;
     if (this.loaded && this.binding?.isCurrent()) return;
     await this.releaseProvider({ preservePendingFacade: true });
     if (this.artifacts.snapshot.phase !== 'downloaded') await this.inspect(signal);
@@ -437,6 +428,7 @@ export class RerankerResources implements RerankerResourcesIpcService {
     try {
       binding = await this.options.core.acquireLocalRerankBackend(signal);
     } catch (error) {
+      if (isSharedCarrierTransitionError(error)) this.lastLoadCarrierTransitionContention = true;
       this.runtimeAvailable = false;
       this.runtimeReason = errorCode(error);
       throw error;
@@ -472,10 +464,12 @@ export class RerankerResources implements RerankerResourcesIpcService {
         signal,
       });
       signal.throwIfAborted();
-      if (!binding.isCurrent())
+      if (!binding.isCurrent()) {
+        this.lastLoadCarrierTransitionContention = true;
         throw Object.assign(new Error('Shared carrier changed'), {
           code: 'fresh-process-required',
         });
+      }
       this.loaded = true;
       if (
         this.callableFacade &&

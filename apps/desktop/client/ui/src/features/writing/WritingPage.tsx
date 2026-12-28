@@ -50,7 +50,7 @@ import {
   TabList,
   Tooltip,
 } from '../../shared/components/fluent';
-import { StatusIndicator } from '../../shared/components/feedback';
+import { InlineNotice, StatusIndicator } from '../../shared/components/feedback';
 import { TavernScriptButtonsMenu } from '../tavern-compat/TavernScriptButtonsMenu';
 import { useToastStore } from '../../shared/store/toastStore';
 import { PanelEmpty, PanelLoading } from '../../shared/components/panel';
@@ -279,6 +279,7 @@ const WritingChainHost = memo(function WritingChainHost({
   const modelConfig = useAppStore(
     (s) => s.modelConfig as import('@closure/shared-contracts').ModelConfig | undefined,
   );
+  const { t } = useI18n(resolvedLocale);
   const modelChip = modelChipView(
     run,
     run
@@ -287,6 +288,17 @@ const WritingChainHost = memo(function WritingChainHost({
         : { sessionActiveModel: observedSessionActiveModel, modelConfig }
       : undefined,
   );
+  const isTerminalIssue =
+    run !== undefined &&
+    (run.status === 'error' || run.status === 'aborted' || run.status === 'interrupted');
+  const outcomeNode =
+    observedChainId !== null && run !== undefined ? (
+      <ChainOutcome sessionId={observedChainId} run={run} timeline={timeline} />
+    ) : null;
+  const timelineNode =
+    observedChainId !== null && run !== undefined ? (
+      <ChainTimelineFeed timeline={timeline} run={run} />
+    ) : null;
 
   return (
     <>
@@ -318,13 +330,26 @@ const WritingChainHost = memo(function WritingChainHost({
           {enhancedGoalsNode}
           {observedChainId !== null && run !== undefined ? (
             <>
-              <ChainTimelineFeed timeline={timeline} run={run} />
+              {run.status === 'running' && run.preparingLabel ? (
+                <InlineNotice
+                  intent="info"
+                  compact
+                  className="writing-preparing-notice"
+                  iconName="sparkle"
+                  data-testid="writing-chain-preparing-banner"
+                >
+                  {run.preparingLabel === 'prewrite-consultation'
+                    ? t('agent.chainPreparingPrewriteConsultation')
+                    : t('agent.chainPreparing')}
+                </InlineNotice>
+              ) : null}
+              {isTerminalIssue ? outcomeNode : timelineNode}
               <WritingPausedRun
                 sessionId={observedChainId}
                 run={run}
                 suppressedByEnhancedGoal={hasPausedChapterEnhancedGoal}
               />
-              <ChainOutcome sessionId={observedChainId} run={run} timeline={timeline} />
+              {isTerminalIssue ? timelineNode : outcomeNode}
             </>
           ) : writingEnhancedGoalsCount === 0 ? (
             emptyStateNode
@@ -341,8 +366,6 @@ export function WritingPage() {
   const novelChapters = useAppStore((s) => s.novelChapters);
   const creatingFirstChapter = useAppStore((s) => s.creatingFirstChapter);
   const createFirstNovelChapter = useAppStore((s) => s.createFirstNovelChapter);
-  // W3：仅订阅标量观察链 ID / 状态 / 暂停章 ID，高频 chainRunBySession/chainTimelineBySession
-  // 隔离在 WritingChainHost 内，避免流式帧连坐重绘整个写作页与左侧章列表。
   const currentProjectPathForChain = currentProject?.path ?? null;
   const observedChainId = useAppStore((s) =>
     currentProjectPathForChain
@@ -360,12 +383,10 @@ export function WritingPage() {
   const pausedChapterId = useChapterReviewStore((s) =>
     observedChainId !== null ? s.pausedReviewBySession[observedChainId]?.chapterId : undefined,
   );
-  // F5（§7.5 空态上下文）：大纲卷数（零章态「已规划 N 卷」的真数据源）+ 空态动作所需 actions。
   const creativeFields = useAppStore((s) => s.creativeFields);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const setAgentPanelOpen = useAppStore((s) => s.setAgentPanelOpen);
   const presetDraft = useAppStore((s) => s.presetDraft);
-  // W6 + 2A：章卡衍生状态面（slice 查询/重提取；本页只读消费 + 挂载期/切章/手改保存/chapter:changed 触发拉取）。
   const chapterDerivationByChapter = useAppStore((s) => s.chapterDerivationByChapter);
   const chapterReExtracting = useAppStore((s) => s.chapterReExtracting);
   const staleChapters = useAppStore((s) => s.staleChapters);
@@ -375,7 +396,6 @@ export function WritingPage() {
   const showSourceUpdates = useSourceUpdatesStore((s) => s.showSourceUpdates);
   const chapterStorySyncDrafts = useAppStore((s) => s.chapterStorySyncDraftByChapter);
   const openWorkbenchDraft = useAppStore((s) => s.openWorkbenchDraft);
-  // W11a（design §16.2）：页内稿件——当前打开章 + 主区分段视图（页内态，writingPageSlice）。
   const writingChapterId = useAppStore((s) => s.writingChapterId);
   const writingView = useAppStore((s) => s.writingView);
   const setWritingView = useAppStore((s) => s.setWritingView);
@@ -448,10 +468,7 @@ export function WritingPage() {
     ),
   );
   const manuscriptAreaRef = useRef<HTMLDivElement>(null);
-  // 零章时没有稿件可编辑——只保留运行视图（分段切换不渲染）。
   const effectiveView = novelChapters.length > 0 ? writingView : 'run';
-
-  // Wave 8B: consume reverse navigation from Atlas -> Writing page (by chapterId or chapterOrdinal)
   useEffect(() => {
     if (!atlasHostTarget || atlasHostTarget.target.host !== 'writing' || !currentProject) return;
     if (normalizePath(atlasHostTarget.projectPath) !== normalizePath(currentProject.path)) return;
@@ -470,8 +487,6 @@ export function WritingPage() {
     }
   }, [atlasHostTarget, clearAtlasHostTarget, currentProject, novelChapters, chapterIndexMap]);
 
-  // 选中章的稿件不在 openFiles（作者在文件视图里关了它 / 切页期间读盘未落）→ 补装一次。
-  // 每个路径只自动补装一次（读盘失败不反复重试）；稿件在场即复位，之后再被关闭可再补装。
   const manuscriptLoadAttemptRef = useRef<string | null>(null);
   const sandboxChapterSeededPathRef = useRef<string | null>(null);
   useEffect(() => {
@@ -690,15 +705,13 @@ export function WritingPage() {
       if (file && file.content !== file.savedContent) {
         try {
           await useAppStore.getState().saveFile(manuscriptPath);
-        } catch {
-          // Continue to re-extract so the user receives explicit error feedback if backend fails
-        }
+        } catch {}
       }
     }
     await reExtractChapterDerivation(openChapter.id);
   }, [openChapter, manuscriptPath, reExtractChapterDerivation]);
 
-  // Unified right auxiliary drawer (Reference Alt+R | Audit Rescue | Full-Chapter Review)
+  // Unified right auxiliary drawer
   const [activeRightDrawer, setActiveRightDrawer] = useState<'closed' | WritingAuxDrawerMode>(() =>
     readTypedStorage(STORAGE_KEYS.writingReferenceDrawerOpen) === 'true' ? 'reference' : 'closed',
   );
@@ -830,11 +843,9 @@ export function WritingPage() {
   }, [showSourceUpdates, writingChapterId]);
   const batchSyncTooltip = t('writing.header.batchSyncTooltip');
 
-  // 无 currentProject 守卫：工作区常开项目，此分支只防持久化 activePage 等边角路径。
   if (!currentProject) {
     return (
       <div className="writing-page writing-page--guarded">
-        {/* W7a：共享 EmptyState（未开项目 = 真空态，保留星芒）。 */}
         <EmptyState
           className="writing-empty"
           data-writing-guard="no-project"
@@ -858,12 +869,9 @@ export function WritingPage() {
       </div>
     );
 
-  // F5（§7.5 零章态）：outline V2 phases 数（unknown seam 守卫读取——大纲缺/坏形态归 0，文案
-  // 走「先立大纲」如实行，不造卷数）。
   const outlinePhases = (creativeFields as { outline?: { phases?: unknown } }).outline?.phases;
   const outlineVolumeCount = Array.isArray(outlinePhases) ? outlinePhases.length : 0;
 
-  // 章名派生（leader 路径 pause 后可判；stub 链/运行中 → null → fallback「写章链」）。
   let chapterTitle: string | null = null;
   if (observedChainId !== null && pausedChapterId !== undefined) {
     const chapter = chapterIndexMap.get(pausedChapterId)?.chapter;
@@ -899,8 +907,6 @@ export function WritingPage() {
         hidden={sourceUpdatesMode === 'batch'}
         inert={sourceUpdatesMode === 'batch' || undefined}
       >
-        {/* F5 CR-1（§7.5「空章节列收起」）：零章态整列收起不渲染——空列（标题+空文案+提示）
-          对主区引导卡是死重（该态引导卡承载引导，flex 布局主区自然占满）；有章节时列照常。 */}
         {novelChapters.length > 0 ? (
           <WritingChapterSidebar
             projectPath={currentProject.path}
@@ -1196,7 +1202,6 @@ export function WritingPage() {
                     </ContentTransition>
                   </div>
                 ) : (
-                  // 未选章（或所选章已删 / 无稿件文件）= 提示性空态，不加星芒。
                   <PanelEmpty
                     className="writing-manuscript-state"
                     data-writing-manuscript="none"
@@ -1233,12 +1238,6 @@ export function WritingPage() {
                 }
                 createFirstChapterButton={createFirstChapterButton}
                 emptyStateNode={
-                  // F5（§7.5 空态上下文动作——真数据分支）：有章 = 「打开最近稿件」（sortOrder 末章，
-                  // openWriting 无参语义）+「讨论下一章」（预填工作台草稿由作者发送，不自动调模型）；
-                  // 零章有大纲 = 「查看大纲」+「讨论首章」（卷数走 outline.phases 实数）；零章无大纲 =
-                  // 如实引导立结构。按钮不虚称稿件已存在、不直接触发模型生成。
-                  // W7a：共享 EmptyState。星芒预算（design-system §10）：零章 = 真空态（保留装饰）；
-                  // 有章无链 = 空闲提示（decorated={false}）。动作仍是普通按钮——不触发模型生成。
                   <EmptyState
                     className="writing-empty"
                     data-writing-empty={novelChapters.length > 0 ? 'no-chain' : 'no-chapters'}

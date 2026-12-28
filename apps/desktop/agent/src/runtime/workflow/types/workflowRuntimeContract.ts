@@ -48,6 +48,7 @@ import type {
   BgTaskInitiator,
   ChainStreamEvent,
   ChapterAuthorReference,
+  ChildStreamEvent,
   ConfirmationResolution,
   ExplicitChildInvokeOptions,
   ExplicitChildResult,
@@ -273,6 +274,7 @@ export interface WorkflowRuntime {
         loopNodes?: string[];
       };
       emitChainEvent?: (event: ChainStreamEvent) => void;
+      emitChildEvent?: (event: ChildStreamEvent) => void;
     } & ChapterChainPostWriteRunOptions,
   ): Promise<RunSnapshotSummary>;
   runBackfill(

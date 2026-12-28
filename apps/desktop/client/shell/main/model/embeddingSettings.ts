@@ -12,19 +12,17 @@ import {
 } from '../db/vectorIntegration';
 import { validateVector } from '@closure/storage-engine/db/vectorStore';
 import { resolveModel } from '../ipc/modelGatewayIpc';
-import { activeEmbeddingAllowed, assertEmbeddingLoadAllowed } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
+import {
+  activeEmbeddingAllowed,
+  assertEmbeddingLoadAllowed,
+} from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
 import { getLogger } from '@closure/shell-core/logger';
 import type { LocalResources } from '@closure/shell-core/core/localResources';
 import {
   createRemoteEmbeddingProvider,
   REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS,
 } from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
-import {
-  ARTIFACT_FILES,
-  ARTIFACT_ID,
-  MODEL,
-  REVISION,
-} from '@closure/storage-engine/model/localEmbedding/catalog';
+import { ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalog';
 import { ArtifactStore } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import {
   createTrustedEmbeddingOwner,
@@ -33,6 +31,7 @@ import {
 import { createDocumentParseRegionEmbeddingPort } from '@closure/pi-runtime-host/model/localEmbedding/documentParseRegion';
 import {
   awaitPromiseWithAbort,
+  buildEmbeddingSettingsSnapshot,
   computeEmbeddingSelection,
   extractEmbeddingErrorCode as code,
   hasLocalEmbeddingArtifactsOnDisk,
@@ -60,7 +59,7 @@ import {
   type IdleUnloadController,
   type IdleUnloadControllerStats,
 } from '@closure/pi-runtime-host/runtime/memorySlimming';
-import { admitEmbeddingRuntime, embeddingRuntimeCatalog } from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
+import { admitEmbeddingRuntime } from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
 import type { ResidencyOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/lifecycle';
 import type { InjectedWorkerResources } from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
 import type { LocalRerankBackend } from '@closure/shell-core/model/localReranker/types';
@@ -339,36 +338,18 @@ export class EmbeddingSettings {
       this.runtime.phase === 'ready' &&
       this.selection.backend === 'local' &&
       runtime?.state !== 'ready';
-    const catalog = embeddingRuntimeCatalog();
-    return {
+    return buildEmbeddingSettingsSnapshot({
       backend: this.selection.backend,
       selectionRevision: this.revision,
-      activeBackend: this.activeOwner
-        ? this.activeOwner.provider.descriptor.mode === 'remote'
-          ? 'remote'
-          : 'local'
-        : null,
-      activeSelectionRevision: this.activeOwner?.selectionRevision ?? null,
-      activation: this.nativeCleanup
-        ? { phase: 'cleanup-failed', errorCode: 'embedding-retirement-failed' }
-        : { ...this.activation },
-      catalog: {
-        id: ARTIFACT_ID,
-        model: MODEL,
-        revision: REVISION,
-        totalFiles: ARTIFACT_FILES.length,
-        totalBytes: ARTIFACT_FILES.reduce((sum, file) => sum + file.size, 0),
-        supported: !!catalog && catalog.files.length > 0 && catalog.missingArtifacts.length === 0,
-      },
-      artifacts: { ...this.artifacts.snapshot },
-      runtime: this.nativeCleanup
-        ? { phase: 'failed', errorCode: 'embedding-retirement-failed' }
-        : failed
-          ? { phase: 'failed', errorCode: 'fresh-process-required' }
-          : { ...this.runtime },
-      vectorAdmission:
-        !this.nativeCleanup && !failed && !this.stopped && vectorIntegrationAvailable(),
-    };
+      activeOwner: this.activeOwner,
+      nativeCleanup: Boolean(this.nativeCleanup),
+      activation: this.activation,
+      artifacts: this.artifacts.snapshot,
+      runtime: this.runtime,
+      failed,
+      stopped: this.stopped,
+      vectorIntegrationAvailable: vectorIntegrationAvailable(),
+    });
   }
   subscribe(listener: (status: EmbeddingSettingsStatus) => void): () => void {
     this.listeners.add(listener);
@@ -441,15 +422,29 @@ export class EmbeddingSettings {
       retire(): Promise<void>;
     }>
   > {
-    const fail = (msg: string, code: 'unavailable' | 'selection-changed' = 'unavailable') =>
-      Object.assign(new Error(msg), { code });
+    const fail = (
+      msg: string,
+      code: 'unavailable' | 'selection-changed' = 'unavailable',
+      transientCarrierContention = false,
+    ) =>
+      Object.assign(
+        new Error(msg),
+        transientCarrierContention ? { code, transientCarrierContention: true } : { code },
+      );
     const checkActive = () => {
       signal?.throwIfAborted();
       if (this.stopped) throw fail('Application shutdown', 'selection-changed');
     };
     checkActive();
-    while (this.retiring) {
-      await awaitPromiseWithAbort(this.retiring, signal);
+    while (this.retiring || this.coldStarting) {
+      await awaitPromiseWithAbort(
+        this.retiring ??
+          this.coldStarting!.then(
+            () => undefined,
+            () => undefined,
+          ),
+        signal,
+      );
       checkActive();
     }
     let existing = this.candidate?.owner ?? this.target?.local?.owner ?? this.local;
@@ -463,14 +458,15 @@ export class EmbeddingSettings {
         !cur.broker.evidence.accepting ||
         cur.runtime.state === 'retiring'
       )
-        throw fail('Embedding carrier is opening or retiring');
+        throw fail('Embedding carrier is opening or retiring', 'unavailable', true);
       residency = cur;
     } else {
       while (this.rerankClosing) {
         await awaitPromiseWithAbort(this.rerankClosing, signal);
         checkActive();
       }
-      if (this.preparing) throw fail('Embedding activation owns carrier creation');
+      if (this.preparing)
+        throw fail('Embedding activation owns carrier creation', 'unavailable', true);
       if (!this.rerankOpening && this.rerankRuntime?.residency?.broker.settled !== false)
         this.rerankRuntime = undefined;
       if (!this.rerankRuntime) {
@@ -531,7 +527,7 @@ export class EmbeddingSettings {
       residency.broker.evidence.state !== 'active' ||
       !residency.broker.evidence.accepting
     ) {
-      throw Object.assign(new Error('Shared runtime carrier changed'), { code: 'unavailable' });
+      throw fail('Shared runtime carrier changed', 'unavailable', true);
     }
     this.idleController.touch();
     return Object.freeze({

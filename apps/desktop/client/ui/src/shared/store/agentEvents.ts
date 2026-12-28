@@ -247,7 +247,7 @@ export type AgentDispatchStore<S extends AgentDispatchState = AgentDispatchState
   setState: (partial: Partial<S> | ((state: S) => Partial<S>)) => void;
 };
 
-// ── 模块级追踪（跨项目切换存活；不进 store 的高频/低价值数据） ──
+// ── Module-level tracking ──
 
 /** sessionId → projectPath。事件/发送/切换时记录；项目重置按归属过滤键控槽的数据源。 */
 const sessionProjectPaths = new Map<string, string>();
@@ -262,10 +262,7 @@ const childTagSessionIds = new Map<string, string>();
 
 export const getChildSessionIdForTag = (tag: string): string | undefined =>
   childTagSessionIds.get(tag);
-
 export const CHILD_DISPATCH_GRACE_MS = 10_000;
-
-/** 组级「仍在跑」判定（live 占位优先；否则 leader 在途 + 迟滞窗内有事件）。 */
 export function isChildGroupDispatchActive(
   tag: string,
   live: boolean,
@@ -278,7 +275,6 @@ export function isChildGroupDispatchActive(
   return last !== undefined && now - last < CHILD_DISPATCH_GRACE_MS;
 }
 
-/** 迟滞窗剩余毫秒（无记录 = 0）——组件到期定时复核用。 */
 export function childGroupGraceRemainingMs(tag: string, now: number = Date.now()): number {
   const last = childGroupLastEventAt.get(tag);
   return last === undefined ? 0 : Math.max(CHILD_DISPATCH_GRACE_MS - (now - last), 0);
@@ -308,12 +304,9 @@ const deletedSessionIds = new Set<string>();
 const incidentStoreEpochs = new WeakMap<object, { gen: number; epoch: number | undefined }>();
 let incidentTrackGen = 0;
 
-/** 删除会话成功后登记 tombstone（分发器丢弃该 id 后续事件）。 */
 export function rememberDeletedSession(sessionId: string): void {
   deletedSessionIds.add(sessionId);
 }
-
-/** tombstone 查询（CR-11：检视返回键 / 回父导航防切进已删会话的死胡同——fetch 会报错）。 */
 export function isSessionDeleted(sessionId: string): boolean {
   return deletedSessionIds.has(sessionId);
 }
@@ -509,7 +502,6 @@ export type BadgeStateInput = {
   pendingQuestionsBySession?: Record<string, readonly { questionId: string }[] | undefined>;
 };
 
-/** Author questions and actual run activity own badges; retired approval slots are historical data only. */
 export function deriveSessionBadge(state: BadgeStateInput, sessionId: string): SessionBadgeState {
   if ((state.pendingQuestionsBySession?.[sessionId]?.length ?? 0) > 0) return 'awaiting_answer';
   if (state.agentRunStates[sessionId]?.phase === 'running') return 'running';
@@ -1418,19 +1410,24 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       anchorChainRun(store, sid, event.projectPath);
       applyTimelineNodeDone(store, sid, event.data);
       if (event.data.nodeId === CHAIN_RUN_SENTINEL_NODE_ID) {
-        const status = event.data.status;
-        const settle: 'idle' | 'error' =
-          status === 'completed' ||
-          status === 'paused' ||
-          status === 'aborted' ||
-          status === 'auto_revise_pending'
-            ? 'idle'
-            : 'error';
-        store.getState().setAgentRunState(sid, {
-          phase: settle,
-          activity: undefined,
-          ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
-        });
+        const { status, phaseLabel } = event.data;
+        const proj = event.projectPath !== undefined ? { projectPath: event.projectPath } : {};
+        if (status === 'running') {
+          store.getState().setAgentRunState(sid, {
+            phase: 'running',
+            activity: phaseLabel?.trim() || 'preparing',
+            ...proj,
+          });
+        } else {
+          const ok =
+            status === 'completed' ||
+            status === 'paused' ||
+            status === 'aborted' ||
+            status === 'auto_revise_pending';
+          store
+            .getState()
+            .setAgentRunState(sid, { phase: ok ? 'idle' : 'error', activity: undefined, ...proj });
+        }
         applyChainNodeDone(store, sid, event.data);
         return;
       }

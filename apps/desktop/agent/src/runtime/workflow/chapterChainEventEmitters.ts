@@ -22,6 +22,24 @@ export interface ChapterChainEventEmitterState {
   chainHistoryProjectPath: string | undefined;
 }
 
+const MAX_SENTINEL_ERROR_LENGTH = 240;
+
+/** Format a concise, single-line, secret-redacted error summary for sentinel error frames. */
+export function formatConciseSentinelError(err: unknown): string | undefined {
+  const raw =
+    err instanceof Error ? err.message : typeof err === 'string' ? err : String(err ?? '');
+  const firstLine = raw
+    .split(/\r?\n/)[0]
+    ?.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, 'sk-[REDACTED]')
+    .replace(/\bcsv1:[A-Za-z0-9+/=._-]+/g, 'csv1:[REDACTED]')
+    .trim();
+  if (!firstLine) return undefined;
+  return firstLine.length > MAX_SENTINEL_ERROR_LENGTH
+    ? `${firstLine.slice(0, MAX_SENTINEL_ERROR_LENGTH - 1)}…`
+    : firstLine;
+}
+
 export function createChapterChainEventEmitters(
   parentSessionId: string,
   emitChainEvent: ((event: any) => void) | undefined,
@@ -101,7 +119,12 @@ export function createChapterChainEventEmitters(
     : undefined;
 
   const onNodeDone = emitChainEvent
-    ? (nodeId: string, status: string, pauseKind?: ChainNodeDonePauseKind) => {
+    ? (
+        nodeId: string,
+        status: string,
+        pauseKind?: ChainNodeDonePauseKind,
+        meta?: { error?: string; phaseLabel?: string },
+      ) => {
         emitChainEvent({
           type: 'chain-node-done',
           data: {
@@ -109,6 +132,8 @@ export function createChapterChainEventEmitters(
             status,
             ...(state.chainRunId ? { runId: state.chainRunId } : {}),
             ...(pauseKind === undefined ? {} : { pauseKind }),
+            ...(meta?.error !== undefined ? { error: meta.error } : {}),
+            ...(meta?.phaseLabel !== undefined ? { phaseLabel: meta.phaseLabel } : {}),
           },
         });
       }

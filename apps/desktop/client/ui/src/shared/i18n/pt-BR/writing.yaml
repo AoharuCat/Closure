@@ -192,6 +192,7 @@ writing:
     compactSettle: Fechamento compacto
     errorTitle: "Cadeia falhou"
     errorAt: "Falhou em {node} — a linha do tempo e artefatos anteriores foram preservados para inspeção."
+    errorBeforeStart: "A escrita do capítulo parou antes da primeira etapa. Motivo registrado:"
     errorAtUnknown: "Nó com falha desconhecido (quadro final não alcançado) — a linha do tempo e artefatos anteriores seguem preservados."
     noErrorDetail: "(sem quadros de detalhe de erro — copie os diagnósticos e consulte o log principal)"
     retryHint: "Recuperação: capítulos já gravados podem ser reextraídos na lista à esquerda; ou reinicie no chat. A continuidade de snapshot após erro não é garantida."

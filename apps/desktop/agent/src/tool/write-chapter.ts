@@ -1,5 +1,7 @@
 import type { z } from 'zod';
 import { storyTimeCeiling, type ChapterBrief } from '@closure/shared-contracts';
+import { isAbortError } from '../nodes/llm-node';
+import { formatConciseSentinelError } from '../runtime/workflow/chapterChainEventEmitters';
 import { CHAIN_RUN_SENTINEL_NODE_ID, type ToolContext, type ToolResult } from '../types';
 import { defineTool } from './define';
 import { writeChapterParams } from './writeChapter/paramsAndProjectInput';
@@ -126,11 +128,28 @@ export async function executeChapterWorkflow(
       execution,
     });
   } catch (err) {
+    const aborted = isAbortError(err) || ctx.abort.aborted;
     const message = err instanceof Error ? err.message : String(err);
+    const sentinelError = aborted ? undefined : formatConciseSentinelError(err);
     ctx.emitChainEvent?.({
       type: 'chain-node-done',
-      data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'error' },
+      data: {
+        nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+        status: aborted ? 'aborted' : 'error',
+        ...(sentinelError ? { error: sentinelError } : {}),
+      },
     });
+    if (aborted) {
+      return {
+        title: `write_chapter: ${params.episodeId}`,
+        output: 'Chapter chain aborted.',
+        metadata: {
+          type: 'workbench-chapter-aborted',
+          reason: message || 'aborted',
+          effectStatus: 'none',
+        },
+      };
+    }
     return {
       title: `write_chapter: ${params.episodeId}`,
       output: `Chapter chain failed: ${message}`,

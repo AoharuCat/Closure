@@ -3,7 +3,6 @@ import {
   auditGoldenOpeningNamedCast,
   collectAllStoryUnits,
   episodeOutlinesSchema,
-  resolveGenrePlotRulerPreset,
   type EmotionCurve,
   type EpisodeOutlineForCompleteness,
   type GoldenOpeningCastAuditResult,
@@ -22,6 +21,10 @@ import {
   readAuthorPulseFromEmotionPoint,
   resolveEmotionPointsForTimeline,
 } from './emotionTimelineResolver';
+import {
+  normalizeGoldenOpeningCastInput,
+  resolveGoldenOpeningBudgetLimit,
+} from './goldenOpeningCastFilter';
 export { encodeBatchSignalsColumnarSnapshot } from '../runtime/columnarKvPromptEncoder';
 
 /** episode_outlines 完整条目（丰富度计数需 summary/beats 等全字段）。 */
@@ -287,46 +290,24 @@ export interface GoldenOpeningCastSignal {
   advisoryMessage?: string;
 }
 
-function resolveGoldenOpeningBudgetLimit(input: GoldenOpeningCastScanInput): number {
-  if (
-    typeof input.maxNamedCharacters === 'number' &&
-    Number.isFinite(input.maxNamedCharacters) &&
-    input.maxNamedCharacters >= 1
-  ) {
-    return Math.floor(input.maxNamedCharacters);
-  }
-  const profileLimit = input.creativeBrief?.plot_ruler_profile?.goldenOpeningMaxNamedChars;
-  if (typeof profileLimit === 'number' && Number.isFinite(profileLimit) && profileLimit >= 1) {
-    return Math.floor(profileLimit);
-  }
-  if (input.creativeBrief) {
-    const keys = [
-      ...(Array.isArray(input.creativeBrief.genre_tags) ? input.creativeBrief.genre_tags : []),
-      ...(typeof input.creativeBrief.genre === 'string' && input.creativeBrief.genre.trim()
-        ? [input.creativeBrief.genre.trim()]
-        : []),
-    ];
-    const presetLimit =
-      keys.length > 0 ? resolveGenrePlotRulerPreset(keys)?.goldenOpeningMaxNamedChars : undefined;
-    if (typeof presetLimit === 'number' && Number.isFinite(presetLimit) && presetLimit >= 1) {
-      return Math.floor(presetLimit);
-    }
-  }
-  return DEFAULT_GOLDEN_OPENING_CAST_BUDGET;
-}
-
 /** 扫描黄金前三章去重出场具名人物预算，超预算发射非阻断 `golden_opening_cast_overload` 建议。 */
 export function scanGoldenOpeningCastBudget(
   input: GoldenOpeningCastScanInput,
 ): GoldenOpeningCastSignal {
-  const maxNamedCharacters = resolveGoldenOpeningBudgetLimit(input);
+  const maxNamedCharacters = resolveGoldenOpeningBudgetLimit(
+    input,
+    DEFAULT_GOLDEN_OPENING_CAST_BUDGET,
+  );
   const storyUnits = input.outlineV2 ? collectAllStoryUnits(input.outlineV2) : undefined;
-  const audit = auditGoldenOpeningNamedCast({
+  const normalized = normalizeGoldenOpeningCastInput({
     episodes: input.episodeOutlines,
     sceneGraph: input.sceneGraph,
     storyUnits,
     assetCards: input.assetCards,
     explicitCharacterIds: input.explicitCharacterIds,
+  });
+  const audit = auditGoldenOpeningNamedCast({
+    ...normalized,
     maxNamedCharacters,
     openingChapterCount: input.openingChapterCount,
   });

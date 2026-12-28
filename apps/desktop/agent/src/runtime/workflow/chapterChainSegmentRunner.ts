@@ -21,7 +21,7 @@ import {
   type CheckpointPolicy,
   type RunSnapshot,
 } from '../../contracts/run';
-import type { SessionState } from '../../types';
+import { CHAIN_RUN_SENTINEL_NODE_ID, type ChildStreamEvent, type SessionState } from '../../types';
 import { runFinalEnhancedChapterHook } from './chapterChainEnhancedFallback';
 import type { ChapterCheckpointsAndOperations } from './chapterCheckpointsAndOperations';
 import type { ChapterEnhancedAndRestorers } from './chapterEnhancedAndRestorers';
@@ -48,6 +48,7 @@ export function createChapterChainSegmentRunner(input: {
   onNodeDone: Parameters<typeof runChain>[0]['onNodeDone'];
   onNodeBlocked: Parameters<typeof runChain>[0]['onNodeBlocked'];
   onVerdictOverwritten: Parameters<typeof runChain>[0]['onVerdictOverwritten'];
+  emitChildEvent?: (event: ChildStreamEvent) => void;
   requirement: string;
   nowISO: string;
   signal: AbortSignal;
@@ -75,6 +76,7 @@ export function createChapterChainSegmentRunner(input: {
     onNodeDone,
     onNodeBlocked,
     onVerdictOverwritten,
+    emitChildEvent,
     requirement,
     nowISO,
     signal,
@@ -128,6 +130,7 @@ export function createChapterChainSegmentRunner(input: {
             ...(args.chainConsultationMember ? { chainConsultationMember: true } : {}),
             ...(args.modelOverride ? { modelOverride: args.modelOverride } : {}),
             ...(args.sceneTag ? { sceneTag: args.sceneTag } : {}),
+            ...(emitChildEvent ? { emitChildEvent } : {}),
           },
         );
         return {
@@ -147,6 +150,9 @@ export function createChapterChainSegmentRunner(input: {
                 (artifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] !== undefined ||
                   (completed !== undefined && completed.length > 0)));
             if (options?.beforeDagStart && !alreadyResumedPrewrite) {
+              onNodeDone?.(CHAIN_RUN_SENTINEL_NODE_ID, 'running', undefined, {
+                phaseLabel: 'prewrite-consultation',
+              });
               await options.beforeDagStart({ artifacts });
             }
             return runChain(

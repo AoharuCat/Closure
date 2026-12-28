@@ -29,8 +29,8 @@ export const askAuthorParametersSchema = z
       .max(5)
       .optional()
       .describe(
-        'Reading scope choices for verification or chapter writing. Each item has { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", includeTargetPublished?: boolean, characterSubjectId?: string, storyTime?: integer } }. ' +
-          'Omit includeTargetPublished (or pass false) unless explicitly requesting published target-chapter coverage under a bounded reader/character perspective; only true enables it. ' +
+        'Reading scope choices for verification or chapter writing. Each item has { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?: string, storyTime?: integer } }. ' +
+          'Do NOT pass includeTargetPublished: true in ask_author (omit it or leave it false; published target-chapter projection is only for internal index/graph queries and is always rejected on interactive author questions). ' +
           'For a brand-new book with zero written chapters, pass ONLY 1 choice: [{ episodeId, selection: { version: 1, hBoundary: "whole-book-author-plan", pov: "author" } }] (do NOT add a second "target-chapter" option that confuses the author). Once chapters exist, offer "whole-book-author-plan" or "target-chapter" as needed. episodeId must be an existing ID from episode_outlines.',
       ),
     candidates: z
@@ -66,6 +66,16 @@ export const askAuthorParametersSchema = z
       ),
   })
   .superRefine((value, refineCtx) => {
+    value.readContextChoices?.forEach((choice, index) => {
+      if (choice.selection.includeTargetPublished === true) {
+        refineCtx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            '作者提问卡不支持开启包含目标章已发布内容（该选项仅限内部索引与图谱查询），请省略该字段或改为否',
+          path: ['readContextChoices', index, 'selection', 'includeTargetPublished'],
+        });
+      }
+    });
     if (!value.candidates) return;
     const seen = new Set<string>();
     for (const candidate of value.candidates) {
@@ -76,11 +86,88 @@ export const askAuthorParametersSchema = z
           message: `候选方向句重复：「${key}」——候选必须是不同创作方向，不是同义变体`,
           path: ['candidates'],
         });
-        return;
+        break;
       }
       seen.add(key);
     }
   });
+
+/** Convert Zod validation issues to plain Chinese so raw paths/English errors never leak to authors. */
+function formatAskAuthorIssue(issue: z.ZodIssue): string {
+  const [root, second, third, fourth] = issue.path;
+  if (root === 'question') {
+    return '问题不能为空，且长度不能超过 1000 字';
+  }
+  if (root === 'candidates') {
+    if (issue.code === z.ZodIssueCode.custom && /[\u4e00-\u9fff]/.test(issue.message)) {
+      return issue.message;
+    }
+    const itemLabel = typeof second === 'number' ? `第 ${second + 1} 个候选` : '候选方向';
+    if (third === 'headline') return `${itemLabel}的标题须为 1 到 40 字的非空单行文字`;
+    if (third === 'detail') return `${itemLabel}的说明不能超过 500 字`;
+    if (third === 'axisTag') return `${itemLabel}的标签不能超过 64 字`;
+    return '候选方向需提供 2 到 5 个互不相同的选项；开放式提问请省略候选列表';
+  }
+  if (root === 'readContextChoices') {
+    if (typeof second !== 'number') {
+      return '阅读范围选项需提供 1 到 5 项';
+    }
+    const itemLabel = `第 ${second + 1} 项阅读范围`;
+    if (third === 'episodeId') {
+      return `${itemLabel}缺少有效的章节标识`;
+    }
+    if (third === 'selection') {
+      if (
+        fourth === 'includeTargetPublished' ||
+        /published target|includeTargetPublished/i.test(issue.message)
+      ) {
+        return `${itemLabel}不能开启「包含目标章已发布内容」（作者提问卡不支持该开关，请直接省略，勿传 true）`;
+      }
+      if (fourth === 'pov' && /whole-book/i.test(issue.message)) {
+        return `${itemLabel}选择「全书大纲规划」时，视角必须为作者视角`;
+      }
+      if (fourth === 'characterSubjectId' || /character.*(pov|subject)/i.test(issue.message)) {
+        return `${itemLabel}在角色视角下必须提供稳定的角色编号，非角色视角请勿填写角色编号`;
+      }
+      if (
+        fourth === 'ordinalDomainRef' ||
+        fourth === 'ordinalPoint' ||
+        /ordinal|registration/i.test(issue.message)
+      ) {
+        return `${itemLabel}的认知时间登记信息无效或未成对提供，普通提问请省略时间登记字段`;
+      }
+      if (fourth === 'hBoundary') {
+        return `${itemLabel}的范围类型只支持「目标章」或「全书大纲规划」`;
+      }
+      if (fourth === 'pov') {
+        return `${itemLabel}的视角只支持作者、读者或角色`;
+      }
+      if (fourth === 'version') {
+        return `${itemLabel}的版本号必须为 1`;
+      }
+      if (fourth === 'storyTime') {
+        return `${itemLabel}的故事时间须为整数`;
+      }
+      if (issue.code === z.ZodIssueCode.unrecognized_keys) {
+        return `${itemLabel}包含不支持的多余字段，请只保留规定字段`;
+      }
+      return `${itemLabel}的筛选参数不合规，请按说明修正`;
+    }
+    if (issue.code === z.ZodIssueCode.unrecognized_keys) {
+      return `${itemLabel}包含不支持的多余字段，请只保留章节标识和筛选参数`;
+    }
+    return `${itemLabel}参数不合规，请按说明修正`;
+  }
+  if (issue.path.length === 0) {
+    if (issue.code === z.ZodIssueCode.invalid_type) {
+      return '参数格式不正确，需要提供包含问题的对象';
+    }
+    if (issue.code === z.ZodIssueCode.unrecognized_keys) {
+      return '参数包含不支持的多余字段';
+    }
+  }
+  return '存在不符合要求的参数，请按工具说明修正后重试';
+}
 
 /**
  * 9.3 强制选择互动（task 09-22-e9-3 W2 / design §2.1）：方法论提问回路专用提问原语。
@@ -94,7 +181,7 @@ export const askAuthorParametersSchema = z
 export const askAuthorTool = defineTool({
   id: 'ask_author',
   description:
-    'Ask the author a question and wait for their answer. For reading scope confirmation before verification or chapter writing, pass readContextChoices with items { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", includeTargetPublished?, characterSubjectId?, storyTime? } } (omit includeTargetPublished or set false unless explicitly requesting published target-chapter coverage for reader/character; for a brand-new book with zero written chapters, pass ONLY 1 option using hBoundary="whole-book-author-plan" and pov="author"; do not add a redundant "target-chapter" option. Once chapters exist, offer "whole-book-author-plan" or "target-chapter" as needed); only the author\'s explicit selection establishes the reading basis. For directional choices, provide 2-5 genuinely distinct candidates (headline, optional detail, optional axisTag); omit candidates for open-ended clarification questions. Calling this tool pauses until the author picks an option, writes an answer, or cancels; never answer on the author\'s behalf. For council discussion plans in regular chat, use workbench_plan_discussion instead.',
+    'Ask the author a question and wait for their answer. For reading scope confirmation before verification or chapter writing, pass readContextChoices with items { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?, storyTime? } } (do NOT pass includeTargetPublished: true — omit it or leave it false, because published target-chapter projection is only for internal index/graph queries and is always rejected on ask_author; for a brand-new book with zero written chapters, pass ONLY 1 option using hBoundary="whole-book-author-plan" and pov="author"; do not add a redundant "target-chapter" option. Once chapters exist, offer "whole-book-author-plan" or "target-chapter" as needed); only the author\'s explicit selection establishes the reading basis. For directional choices, provide 2-5 genuinely distinct candidates (headline, optional detail, optional axisTag); omit candidates for open-ended clarification questions. Calling this tool pauses until the author picks an option, writes an answer, or cancels; never answer on the author\'s behalf. For council discussion plans in regular chat, use workbench_plan_discussion instead.',
   parameters: askAuthorParametersSchema,
   async execute(params, ctx) {
     // R5-B R1（F-506）：执行入口校验——两车道 execute seam 均无通用参数校验（schema 此前
@@ -103,19 +190,16 @@ export const askAuthorTool = defineTool({
     const parsed = askAuthorParametersSchema.safeParse(params);
     if (!parsed.success) {
       // CR-…-9：多错并存时合并前 3 条 issue——单条输出迫使模型多轮试错才能发现全部问题。
-      const issuesSummary = parsed.error.issues
+      const issuesSummary = Array.from(new Set(parsed.error.issues.map(formatAskAuthorIssue)))
         .slice(0, 3)
-        .map(
-          (issue) => `${issue.path.length > 0 ? `${issue.path.join('.')}: ` : ''}${issue.message}`,
-        )
         .join('；');
       return {
         title: 'ask_author',
         output:
-          `本次没有向作者提问（参数不合规，未创建提问卡）：${issuesSummary || '参数不符合 ask_author 的要求'}。` +
-          '请修正后重新调用 ask_author：question 必须是一句话说清正在决定什么的问题（非空）；' +
-          '方向选择问带 2-5 个互不相同的候选（每个候选 headline 一行）；开放澄清问省略 candidates；' +
-          '若传 readContextChoices，每项须为 { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", includeTargetPublished?, characterSubjectId?, storyTime? } }（非显式请求目标章已发布内容时请省略 includeTargetPublished 或传 false）。',
+          `本次没有向作者提问（参数不合规，未创建提问卡）：${issuesSummary || '参数不符合提问要求'}。` +
+          '请修正后重新调用 ask_author：问题须为一句话说清正在决定什么（非空）；' +
+          '方向选择问提供 2 到 5 个互不相同的候选（每个候选标题一行）；开放澄清问省略候选列表；' +
+          '如需确认阅读范围，只需传章节编号与 { 版本号为 1、范围为目标章或全书大纲规划、视角为作者/读者/角色，可选角色编号或故事时间 }，不要开启目标章已发布内容开关（提问卡不支持该项，请直接省略）。',
       };
     }
     if (!ctx.questionChannel) {

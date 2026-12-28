@@ -29,12 +29,10 @@ import type { NativeLiveToolProducer } from './nativeOriginalRequestWitness';
 import { qualifyNativeAcceptedToolProducer } from './nativeOriginalRequestWitness';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { buildManualCreatedFactsHash } from './nativeChapterReadHelpers';
+import { failReadContext as fail, throwBuildReadContextFailure } from './readContextQuestionErrors';
 
 export const READ_QUESTION_KIND = 'closure.read-context-question';
 export const READ_ANSWER_KIND = 'closure.read-context-answer';
-const fail = (reason: string): never => {
-  throw new Error(`read-context-${reason}`);
-};
 export interface ReadQuestionRoot {
   conversationId: string;
   workId: string;
@@ -427,15 +425,7 @@ export function createReadContextQuestions(ports: Ports) {
           }
         }
         if (!built.ok) {
-          if (built.reason === 'unknown-episode') {
-            const validIds = (facts.episodeOutlines ?? [])
-              .map((ep) => `${ep.id}${ep.title ? `(${ep.title})` : ''}`)
-              .slice(0, 12);
-            throw new Error(
-              `read-context-unknown-episode: "${choice.episodeId}" not found in episode_outlines [${validIds.join(', ')}]`,
-            );
-          }
-          return fail(built.reason);
+          return throwBuildReadContextFailure(built.reason, choice, facts, root.workId);
         }
         return built.context;
       });
@@ -539,7 +529,9 @@ export function createReadContextQuestions(ports: Ports) {
         },
         hash: nativeSourceHash,
       });
-      if (!built.ok) return fail(built.reason);
+      if (!built.ok) {
+        return throwBuildReadContextFailure(built.reason, choice, facts, actual.root.workId);
+      }
       const episodeLabel = formatEpisodeDisplayLabel(facts, choice.episodeId);
       const [mode, , scope] = scopeCopy(facts, choice.selection);
       const t = choice.selection.storyTime;

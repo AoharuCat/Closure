@@ -259,22 +259,14 @@ export interface RunChainOptions {
   loops?: readonly ChainLoopConfig[];
   onCheckpoint?: (stage: CheckpointStage, snapshot: RunSnapshot) => Promise<CheckpointDecision>;
   /**
-   * dogfood T1 Stage 6（design §4，r1）：**每节点**边界回调（additive optional）——onCheckpoint
-   * 只在声明 checkpointStage 的节点 fire（brief/draft/revision-guard/verdict 四处），不能驱动
-   * 全链步进；本回调在每个节点终态时同步 fire：成功 = 'done'（artifact 写入 + completedNodes
-   * 记录后）、error artifact / 节点 throw 合成 = 'error'、DAG requiredArtifactKeys 缺失 = 'blocked'。
-   * resume 跳过的节点不 fire（前一 run 已 fire 过）。消费方 = workflow runChapterChain（转
-   * chain-node-done 事件，链 UI 步进条数据源）。缺省不调（零回归）。
-   *
-   * 09-13 子2 CR 批（CR-7）：第三参 `pauseKind` additive optional——workflow 闭包对 **run 级哨兵
-   * 终态帧**（nodeId=CHAIN_RUN_SENTINEL_NODE_ID 且 status='paused'）携带暂停理由
-   * （deriveSentinelPauseKind 五暂停面投影）。chainRunner 的节点边界调用恒两参（普通节点 done
-   * 帧不带 pauseKind）——闭包实现已三参（workflow.ts onNodeDone），此处声明与运行形态对齐。
+   * 每节点与 run 哨兵边界回调（additive optional）：普通节点终态为 'done'/'error'/'blocked'；
+   * 哨兵帧可带 'running'/'paused'/'aborted'/'error' 及 pauseKind / meta（error / phaseLabel）。
    */
   onNodeDone?: (
     nodeId: string,
-    status: 'done' | 'error' | 'blocked',
+    status: string,
     pauseKind?: ChainNodeDonePauseKind,
+    meta?: { error?: string; phaseLabel?: string },
   ) => void;
   /**
    * 09-13 子2 W3（design §2 M4）：blocked 终态的产出快照回调（additive optional）——DAG

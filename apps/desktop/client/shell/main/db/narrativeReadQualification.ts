@@ -64,7 +64,14 @@ import {
   qualifySource,
   assertQualifiedSourceReadsCurrent,
   resolveProjectWorkIdentity,
+  verifyWorldGenerationProjectDocumentBinding,
 } from '../fs/sourceObserver';
+import {
+  extractWorldGenBasisChapterIds,
+  qualifyWorldGenProjectDocAnchor,
+} from '../fs/worldGenerationBindingWitness';
+import { stripAdultFieldsFromAssetCard } from './narrativeAssetCardRedaction';
+export { stripAdultFieldsFromAssetCard };
 import { readPackageBOrdinalDomainRegistrationsViaPort } from '@closure/shell-core/core/dbRuntimePorts';
 import { captureNativeOriginalRequestBookendForProject } from '@closure/shell-core/core/nativeDialoguePorts';
 import type { readPackageBOrdinalDomainRegistrations as ReadPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
@@ -344,84 +351,6 @@ export function redactBoundedAuthorAssetCard(
   };
 
   return redactContainer(original as Record<string, unknown>, false);
-}
-
-function isAdultMarkedRecord(rec: Record<string, unknown>): boolean {
-  return (
-    rec.adultOnly === true ||
-    rec.adult_only === true ||
-    rec.ratingScope === 'adult_only' ||
-    rec.rating_scope === 'adult_only'
-  );
-}
-
-/** 非成人轨下剥离设定卡 `adultOnly` 自定义类别与字段（命中整卡标记返 `null`）。 */
-export function stripAdultFieldsFromAssetCard(
-  card: Record<string, unknown>,
-  cardSchema?: CardSchemaSpec | null,
-): Record<string, unknown> | null {
-  if (isAdultMarkedRecord(card)) return null;
-  const cardType = typeof card.type === 'string' ? card.type.trim() : '';
-  const customCategory =
-    typeof card.customCategory === 'string'
-      ? card.customCategory.trim()
-      : typeof card.custom_category === 'string'
-        ? card.custom_category.trim()
-        : '';
-  const adultCatIds = new Set(
-    (cardSchema?.customCategories ?? [])
-      .filter((c) => c.adultOnly === true)
-      .map((c) => c.id.trim().toLowerCase()),
-  );
-  if (adultCatIds.size > 0) {
-    const cands = [customCategory, cardType].filter(Boolean).flatMap((v) => {
-      const low = v.toLowerCase();
-      return [low, low.replace(/^(?:custom:|category:)/, '')];
-    });
-    if (
-      cands.some(
-        (c) =>
-          adultCatIds.has(c) || adultCatIds.has(`custom:${c}`) || adultCatIds.has(`category:${c}`),
-      )
-    )
-      return null;
-  }
-  const adultFieldKeys = new Set(
-    (cardSchema?.customFields ?? [])
-      .filter((d) => d.adultOnly === true && typeof d.key === 'string' && d.key.trim().length > 0)
-      .map((d) => d.key.trim()),
-  );
-  const stripValue = (val: unknown): unknown => {
-    if (Array.isArray(val)) {
-      return val
-        .filter(
-          (item) =>
-            !(
-              item &&
-              typeof item === 'object' &&
-              !Array.isArray(item) &&
-              isAdultMarkedRecord(item as Record<string, unknown>)
-            ),
-        )
-        .map(stripValue);
-    }
-    if (val && typeof val === 'object') {
-      const rec = val as Record<string, unknown>;
-      if (isAdultMarkedRecord(rec)) return undefined;
-      const next: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(rec)) {
-        if (adultFieldKeys.has(k)) continue;
-        const cleaned = stripValue(v);
-        if (cleaned !== undefined) next[k] = cleaned;
-      }
-      return next;
-    }
-    return val;
-  };
-  const cleaned = stripValue(card);
-  return cleaned && typeof cleaned === 'object' && !Array.isArray(cleaned)
-    ? (cleaned as Record<string, unknown>)
-    : null;
 }
 
 /** Resolve an asset card under `NativeReadContext` (future/POV/adult + AST gates + stage evolution). */
@@ -933,16 +862,28 @@ export class NarrativeReadScope {
     });
     this.host.abort.throwIfAborted();
     if (result.status !== 'current') return this.exclude(`source-${result.status}`);
-    this.dependencies.set(JSON.stringify(ref), ref);
-    if (!this.sourceQualifications.has(JSON.stringify(ref)))
-      this.sourceQualifications.set(JSON.stringify(ref), result);
+    const key = JSON.stringify(ref);
+    this.dependencies.set(key, ref);
+    if (!this.sourceQualifications.has(key)) this.sourceQualifications.set(key, result);
     return true;
   }
 
   /** Full recursive dependency traversal; display caps never truncate this proof. */
-  async qualifyRefs(rawRefs: unknown, depth = 0, ancestors = new Set<string>()): Promise<boolean> {
+  async qualifyRefs(
+    rawRefs: unknown,
+    depth = 0,
+    ancestors = new Set<string>(),
+    worldGenEpisodeId?: string,
+  ): Promise<boolean> {
     if (!Array.isArray(rawRefs) || rawRefs.length === 0) return this.exclude('dependency-missing');
     if (depth > 4) return this.exclude('dependency-depth');
+    const worldGenChapterIds = worldGenEpisodeId
+      ? extractWorldGenBasisChapterIds(rawRefs, {
+          namespace: 'project',
+          registryId: this.projectId,
+          workId: this.context.workId,
+        })
+      : [];
     for (const raw of rawRefs) {
       this.work?.charge('sourceReads');
       if (++this.closureWork > 4096) return this.exclude('dependency-work-limit');
@@ -957,8 +898,31 @@ export class NarrativeReadScope {
       )
         return this.exclude('dependency-other-work');
       const key = JSON.stringify(ref);
+      const isWgDoc = Boolean(
+        worldGenEpisodeId && ref.domain === 'project-document' && worldGenChapterIds.length > 0,
+      );
+      const memoKey = isWgDoc ? `world-gen:${worldGenEpisodeId}:${key}` : key;
       if (ancestors.has(key)) return this.exclude('dependency-cycle');
-      if (this.closureMemo.get(key) === true) continue;
+      if (this.closureMemo.get(memoKey) === true) continue;
+      if (isWgDoc) {
+        this.work?.charge('sourceReads');
+        const anchored = await qualifyWorldGenProjectDocAnchor({
+          projectPath: this.host.projectDir,
+          ref,
+          episodeId: worldGenEpisodeId!,
+          basisChapterIds: worldGenChapterIds,
+          signal: this.host.abort,
+          qualifySource,
+          verifyBinding: verifyWorldGenerationProjectDocumentBinding,
+        });
+        if (!anchored.ok) return this.exclude(anchored.excludeReason);
+        this.referenceAssertions.set(
+          `world-gen-project-binding:${worldGenEpisodeId}`,
+          anchored.assertCurrent,
+        );
+        this.closureMemo.set(memoKey, true);
+        continue;
+      }
       if (!(await this.current(ref))) return false;
       if (ref.domain === 'chapter-file') {
         const chapter = this.chapters.get(ref.sourceId);
@@ -972,8 +936,15 @@ export class NarrativeReadScope {
             : undefined;
         const row =
           ref.domain === 'world-generation' ? generation?.basis : this.summaryBasis(ref.sourceId);
-        const next = new Set(ancestors).add(key);
-        if (!(await this.qualifyRefs(row?.sourceRefs, depth + 1, next))) return false;
+        if (
+          !(await this.qualifyRefs(
+            row?.sourceRefs,
+            depth + 1,
+            new Set(ancestors).add(key),
+            ref.domain === 'world-generation' ? ref.sourceId : undefined,
+          ))
+        )
+          return false;
         this.work?.charge('sourceReads');
         const result = await qualifyDerived({
           projectPath: this.host.projectDir,
@@ -991,11 +962,9 @@ export class NarrativeReadScope {
           (ref.domain === 'project-document' || ref.domain === 'creative-field')
         )
       ) {
-        // Whole-document/config/projection inputs have no historical disclosure window.
-        // Current bytes alone cannot prove they contained no future information.
         return this.exclude(`dependency-unbounded-${ref.domain}`);
       }
-      this.closureMemo.set(key, true);
+      this.closureMemo.set(memoKey, true);
     }
     return true;
   }
@@ -1018,7 +987,8 @@ export class NarrativeReadScope {
     this.work?.charge('sourceReads');
     const generation = latestPublishedWorldGeneration(this.projectId, episodeId);
     if (!generation?.basis) return this.exclude('generation-unverified');
-    if (!(await this.qualifyRefs(generation.basis.sourceRefs))) return false;
+    if (!(await this.qualifyRefs(generation.basis.sourceRefs, 0, new Set(), episodeId)))
+      return false;
     const work = {
       namespace: 'project' as const,
       registryId: this.projectId,

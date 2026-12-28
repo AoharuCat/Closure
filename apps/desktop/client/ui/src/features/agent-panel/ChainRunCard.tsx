@@ -19,6 +19,7 @@ import { fallbackReasonLabel, modelRouteLabel } from '../../shared/model/modelDi
 //（{"title":"…","text":"…正文…"} + 尾部 wordCount/<DRAFT_READY>）——渲染层纯函数解出
 // text 增量，用户全程看可读章稿而非裸 JSON 转义字面。畸形 fallback 原样（不比现状差）。
 import { extractChainDraftView } from './chainEnvelope';
+import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 // F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
@@ -183,14 +184,21 @@ export function ChainRunCard({
   // 占位符文案按 run.status 分流（loading 三点 :151 已分 status，文案漏了同款门——中断/失败
   // 态显「正在进行：{node}」与头部「已中断/失败」tag 同卡矛盾）。paused 不渲染正文区（compact
   // 现状）、completed 不渲染卡（挂载门现状），均不进此分流。
-  const placeholderText =
-    interrupted && terminalLabel
+  const preparingText =
+    run.preparingLabel === 'prewrite-consultation'
+      ? t('agent.chainPreparingPrewriteConsultation')
+      : t('agent.chainPreparing');
+  const placeholderText = interrupted
+    ? terminalLabel
       ? t('agent.chainInterruptedAt', { node: terminalLabel })
-      : failed && terminalLabel
+      : t('agent.chainInterruptedNoNode')
+    : failed
+      ? terminalLabel
         ? t('agent.chainFailedAt', { node: terminalLabel })
-        : currentLabel
-          ? t('agent.chainWorking', { node: currentLabel })
-          : t('agent.chainPreparing');
+        : t('agent.chainFailedNoNode')
+      : currentLabel
+        ? t('agent.chainWorking', { node: currentLabel })
+        : preparingText;
 
   return (
     <div
@@ -402,9 +410,9 @@ export function ChainRunCard({
               )}
             </div>
           )}
-          {(interrupted || failed) && resumeError?.message && (
+          {(interrupted || failed) && (resumeError?.message || (failed && run.errorMessage)) && (
             <AlertBanner intent="error" compact className="chain-run-card-feedback">
-              {resumeError.message}
+              {renderAgentErrorMessage(resumeError?.message ?? run.errorMessage ?? '', t)}
             </AlertBanner>
           )}
         </div>

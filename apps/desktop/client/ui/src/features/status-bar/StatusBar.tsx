@@ -13,6 +13,7 @@ import {
   useDismissedEnhancedGoalIds,
 } from '../../shared/components/enhanced';
 import { useEnhancedGenerationRuntimeStore } from '../../shared/store/enhancedGenerationRuntimeStore';
+import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { formatShortcut, formatShortcutTokens } from '../../shared/platform/macosShortcuts';
 import type { ProjectHydrationProgressEvent } from '../../shared/store/chapterDiskDerivation';
@@ -115,6 +116,7 @@ export const StatusBar = memo(function StatusBar() {
   const showToast = useToastStore((s) => s.showToast);
   const openPalette = useAppStore((s) => s.openPalette);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
+  const sourceUpdatesMode = useSourceUpdatesStore((s) => s.sourceUpdatesMode);
   const enhancedEntries = useEnhancedGenerationRuntimeStore((s) => s.entries);
   const enhancedSnapshots = useEnhancedGenerationRuntimeStore((s) => s.snapshots);
   const dismissedGoalIds = useDismissedEnhancedGoalIds(projectPath);
@@ -282,7 +284,11 @@ export const StatusBar = memo(function StatusBar() {
     <div className="status-bar">
       <div className="status-bar-left">
         {(mainView !== 'files' || !hasActiveFile) && (
-          <span className="status-bar-item status-bar-page">{t(`nav.${activePage}`)}</span>
+          <span className="status-bar-item status-bar-page">
+            {activePage === 'writing' && sourceUpdatesMode === 'batch'
+              ? t('sourceUpdates.title')
+              : t(`nav.${activePage}`)}
+          </span>
         )}
         {isSandboxShowcase && (
           <span

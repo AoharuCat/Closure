@@ -121,6 +121,11 @@ import {
 import { installTemporalFactsChainArtifactInjector } from './toolHandlers/storySyncSurgicalBridge';
 import { settleStorySyncSettingMdPatches } from './toolHandlers/settingMdSurgicalGuardBridge';
 import {
+  emitTerminalChainSentinel,
+  isIpcAbortError,
+  makeChainEventSender,
+} from './closureChainSentinelHelper';
+import {
   SHELL_EFFECT_EVIDENCE_ADAPTER,
   deriveCheckpointPolicy,
   CHAIN_RUN_SENTINEL_NODE_ID,
@@ -1005,21 +1010,6 @@ async function persistChapterAcceptIfNeeded(
   }
 }
 
-function makeChainEventSender(
-  getWin: (() => BrowserWindow | null) | undefined,
-  sessionId: string,
-  projectPath: string,
-): ((event: ChainStreamEvent) => void) | undefined {
-  if (!getWin) return undefined;
-  return (event) => {
-    try {
-      getWin()?.webContents.send('agent:stream-event', { ...event, sessionId, projectPath });
-    } catch {
-      // Window may have been closed（mirror agentIpc sendEvent 守卫）
-    }
-  };
-}
-
 /** A later derived/checkpoint failure cannot erase a confirmed body write. The
  * durable candidate selects the existing receipt; neither projection grants a write. */
 async function manualChapterSavedFact(
@@ -1793,15 +1783,9 @@ export function registerClosureChainIpc(
             );
             const reason = error instanceof Error ? error.message : String(error);
             const rid = runtime.getChainSnapshot(operation.sessionId)?.runId;
-            if (!abort.signal.aborted)
-              emitChainFail(request.projectPath, operation.sessionId, reason, rid);
-            emit?.({
-              type: 'chain-node-done',
-              data: {
-                nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
-                status: abort.signal.aborted ? 'aborted' : 'error',
-              },
-            });
+            const isAborted = isIpcAbortError(error, abort.signal);
+            if (!isAborted) emitChainFail(request.projectPath, operation.sessionId, reason, rid);
+            emitTerminalChainSentinel(emit, isAborted, reason);
             if (author) {
               const recovery = {
                 title: 'manual chapter recovery',
@@ -1834,7 +1818,7 @@ export function registerClosureChainIpc(
             }
             return {
               ...savedFact,
-              status: abort.signal.aborted ? 'aborted' : 'recovery',
+              status: isAborted ? 'aborted' : 'recovery',
               ...(author ? { manualAuthor: author } : {}),
               errors: [reason, ...savedFact.errors],
             };
@@ -2667,15 +2651,14 @@ export function registerClosureChainIpc(
               'closure:resume-chapter-chain: failed',
             );
             const rid = expectedRunId ?? runtime.getChainSnapshot(sessionId)?.runId;
-            if (!resumeAbortController.signal.aborted)
+            const isAborted = isIpcAbortError(err, resumeAbortController.signal);
+            if (!isAborted) {
               emitChainFail(projectPath, sessionId, msg, rid, {
                 resume: true,
                 persisted: finalAcceptLanded,
               });
-            emitChainEvent?.({
-              type: 'chain-node-done',
-              data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'error' },
-            });
+            }
+            emitTerminalChainSentinel(emitChainEvent, isAborted, msg);
             if (finalAcceptLanded) {
               const persistedErr: RunChapterChainSummary & { chapterId?: string } = {
                 status: 'error',
@@ -2692,7 +2675,10 @@ export function registerClosureChainIpc(
               chapterId,
               artifacts: runtime.getChainSnapshot(sessionId)?.artifacts,
             });
-            return { status: 'error', errors: [`chapter chain resume failed: ${msg}`] };
+            return {
+              status: isAborted ? 'aborted' : 'error',
+              errors: isAborted ? [] : [`chapter chain resume failed: ${msg}`],
+            };
           }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);

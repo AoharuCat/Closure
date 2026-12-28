@@ -203,6 +203,7 @@ writing:
     compactSettle: Compact settle
     errorTitle: "Chain failed"
     errorAt: "Failed at {node} — upstream nodes' timeline and artifacts are preserved for inspection."
+    errorBeforeStart: "Chapter writing stopped before the first step began. Recorded reason:"
     errorAtUnknown: "Failed node unknown (terminal frame not reached) — upstream nodes' timeline and artifacts are preserved."
     noErrorDetail: "(no error-detail frames — copy diagnostics and check the main-process log)"
     retryHint: "Recovery: chapters already on disk can be re-extracted from the chapter list on the left; or re-dispatch from the chat panel. Chain-snapshot liveness after error is unverified — no checkpoint-restart promise."

@@ -478,6 +478,9 @@ agent:
   chainFailed: "Failed"
   chainWorking: "Working: {node}"
   chainPreparing: "Preparing"
+  chainPreparingPrewriteConsultation: "Checking story notes and planning before drafting…"
+  chainInterruptedNoNode: "Chapter writing stopped"
+  chainFailedNoNode: "Could not start chapter writing"
   chainStreaming: "{node} is writing"
   # dogfood T1 CR-T1-048: chain-card resume entry for the dogfood-lane pause.
   chainResume: "Resume"

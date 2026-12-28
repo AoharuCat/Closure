@@ -1,4 +1,5 @@
 import { useAppStore } from '../../shared/store/appStore';
+import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { translate } from '../../shared/i18n/useI18n';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
@@ -144,6 +145,9 @@ export async function openWriting(
   };
   const navigate = () => {
     const fresh = useAppStore.getState();
+    if (useSourceUpdatesStore.getState().sourceUpdatesMode !== 'closed') {
+      useSourceUpdatesStore.getState().closeSourceUpdates();
+    }
     if (fresh.activePage !== 'writing' || fresh.mainView !== 'page') fresh.setActivePage('writing');
     fresh.selectWritingChapter(target.id);
   };

@@ -197,6 +197,16 @@ export function setVectorIntegrationColdStartHook(
 ): void {
   localColdStartHook = hook;
 }
+export async function ensureLocalEmbeddingReadyForRead(signal?: AbortSignal): Promise<boolean> {
+  signal?.throwIfAborted();
+  await maybeRunVectorColdStartHook({
+    shouldRun: !host?.accepting && !closing && !target,
+    hook: localColdStartHook,
+    signal,
+    rethrowOnAbort: true,
+  });
+  return Boolean(host?.accepting);
+}
 type Target = {
   host: Host;
   old?: Host;
@@ -3705,20 +3715,8 @@ export async function searchWriterVectors(
   } = {},
 ): Promise<Array<{ entryId: string; vectorKind: string; distance: number }>> {
   options.signal?.throwIfAborted();
-  if (
-    !host?.accepting &&
-    !closing &&
-    !target &&
-    query.trim() &&
-    eligibleIds.length > 0 &&
-    localColdStartHook
-  ) {
-    try {
-      await localColdStartHook(options.signal);
-    } catch (error) {
-      if (options.signal?.aborted) throw error;
-    }
-    options.signal?.throwIfAborted();
+  if (query.trim() && eligibleIds.length > 0) {
+    await ensureLocalEmbeddingReadyForRead(options.signal);
   }
   const captured = host;
   const operation = searchWriterVectorsImpl(query, lane, eligibleIds, limit, options);

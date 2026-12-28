@@ -192,6 +192,7 @@ writing:
     compactSettle: Cierre compacto
     errorTitle: "Cadena fallida"
     errorAt: "Fallo en {node} — se conservan la línea temporal y artefactos previos para inspeccionar."
+    errorBeforeStart: "La escritura del capítulo se detuvo antes del primer paso. Motivo registrado:"
     errorAtUnknown: "Nodo fallido desconocido (sin marco terminal) — se conservan línea temporal y artefactos previos."
     noErrorDetail: "(sin detalle de error — copia diagnósticos y revisa el log del proceso principal)"
     retryHint: "Recuperación: los capítulos ya en disco pueden reextraerse desde la lista izquierda, o relánzalo en el chat. No se garantiza reanudación tras fallo."
