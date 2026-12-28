@@ -83,7 +83,6 @@ outlinePage:
     autoDispatchedToast: "已向总编发送自动补齐与重检指令"
     authorSectionTitle: "需要你确认（{count} 项）"
     authorSectionHint: "以下核心立意、主线目标或关键设定需由你决定方向，点击右侧按钮直达对应页面补齐。"
-    suggestedToolsLabel: "关联工具：{tools}"
     jumpOverview: "前往总览页补齐"
     jumpOutline: "前往大纲页补齐"
     jumpSetting: "前往设定页补齐"

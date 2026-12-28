@@ -30,6 +30,7 @@ import {
 } from '../src/features/command-palette/useCommandPaletteLifecycle';
 import { useGlobalShortcuts } from '../src/shared/hooks/useGlobalShortcuts';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useSourceUpdatesStore } from '../src/shared/store/sourceUpdatesStore';
 import { useModalStackStore } from '../src/shared/store/modalStackStore';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 
@@ -410,6 +411,61 @@ describe('command palette file mode failures and listbox semantics', () => {
       if (hiddenDesc) Object.defineProperty(document, 'hidden', hiddenDesc);
       else delete (document as unknown as { hidden?: boolean }).hidden;
       vi.useRealTimers();
+    }
+  });
+
+  it('registers sourceUpdates command only when a project is open and opens batch source updates on writing page', () => {
+    const showSpy = vi.spyOn(useSourceUpdatesStore.getState(), 'showSourceUpdates');
+    const prevPage = useAppStore.getState().activePage;
+    const prevProject = useAppStore.getState().currentProject;
+    const prevGuard = useAppStore.getState().guardStaleChapterLeave;
+    const prevMode = useSourceUpdatesStore.getState().sourceUpdatesMode;
+
+    try {
+      // Closed when no project
+      useAppStore.setState({
+        resolvedLocale: 'zh-CN',
+        currentProject: null,
+        paletteOpen: true,
+        paletteMode: 'commands',
+      });
+      const noProj = renderPalette();
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: '作品资料' } });
+      expect(screen.queryByRole('option', { name: '作品资料' })).toBeNull();
+      noProj.unmount();
+
+      // Open when project active
+      useAppStore.setState({
+        resolvedLocale: 'zh-CN',
+        currentProject: {
+          id: 'proj-1',
+          name: 'Demo',
+          path: '/tmp/demo',
+          createdAt: 0,
+          updatedAt: 0,
+        } as ReturnType<typeof useAppStore.getState>['currentProject'],
+        activePage: 'outline',
+        paletteOpen: true,
+        paletteMode: 'commands',
+        guardStaleChapterLeave: undefined as unknown as typeof prevGuard,
+      });
+      renderPalette();
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: '作品资料' } });
+      const opt = screen.getByRole('option', { name: '作品资料' });
+      fireEvent.click(opt);
+
+      expect(useAppStore.getState().activePage).toBe('writing');
+      expect(showSpy).toHaveBeenCalledWith('batch');
+      expect(useSourceUpdatesStore.getState().sourceUpdatesMode).toBe('batch');
+    } finally {
+      showSpy.mockRestore();
+      useSourceUpdatesStore.setState({ sourceUpdatesMode: prevMode });
+      useAppStore.setState({
+        activePage: prevPage,
+        currentProject: prevProject,
+        guardStaleChapterLeave: prevGuard,
+        paletteOpen: false,
+      });
     }
   });
 });

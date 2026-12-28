@@ -76,7 +76,6 @@ outlinePage:
     autoDispatchedToast: "Anweisung zur automatischen Ergänzung und Neuprüfung gesendet"
     authorSectionTitle: "Autorenentscheidung nötig ({count})"
     authorSectionHint: "Kernprämissen, Hauptziele oder Schlüsselfiguren erfordern deine Entscheidung – springe direkt in den passenden Bereich."
-    suggestedToolsLabel: "Empfohlene Werkzeuge: {tools}"
     jumpOverview: "Zur Übersicht"
     jumpOutline: "Zur Gliederung"
     jumpSetting: "Zum Kodex"

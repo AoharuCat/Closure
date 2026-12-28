@@ -73,6 +73,12 @@
 .source-updates-table .fui-TableCell {
   overflow-wrap: anywhere;
 }
+.source-updates-table .source-updates-status-col {
+  width: 76px;
+  min-width: 76px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .source-updates-table [data-selected="true"] {
   background: var(--colorNeutralBackground1Selected);
 }

@@ -30,7 +30,11 @@ import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { requireNativeDialoguePort } from '@closure/shell-core/core/nativeDialoguePorts';
 import { readChapterSourceChecked, resolveEpisodeMetaForChapter } from './chapterChunkIndexer';
-import { isUsageGroupUnsettled, stripBudgetUnitsFromUsage } from './derivedAxisUsageHelpers';
+import {
+  isRetiredCliObservedAttempt,
+  isUsageGroupUnsettled,
+  stripBudgetUnitsFromUsage,
+} from './derivedAxisUsageHelpers';
 /** Read-side native seam, never an IPC/model proof parameter. */
 export interface DerivedAxisUsageNativeCompletions {
   operation: PiNativeOperationRef;
@@ -417,7 +421,9 @@ export async function readDerivedAxisUsage(
   projectRows = () => {
     const hasUnretiredUnknown =
       Boolean(usage?.hasUnknown) &&
-      (!usage?.byCallKey.length || usage.byCallKey.some(isUsageGroupUnsettled));
+      (!usage?.byCallKey.length ||
+        usage.byCallKey.some(isUsageGroupUnsettled) ||
+        !usage.byCallKey.some((group) => group.attempts.some(isRetiredCliObservedAttempt)));
     diagnostic.rows = steps.map((step) => {
       const nativeCalls =
         usage?.byCallKey.filter(

@@ -76,7 +76,6 @@ outlinePage:
     autoDispatchedToast: "Instrucciones de autorrelleno y reverificación enviadas al Líder"
     authorSectionTitle: "Requiere decisión del autor ({count})"
     authorSectionHint: "Premisas centrales, metas de trama o ajustes clave abajo exigen tu criterio — salta directo a la pestaña destino."
-    suggestedToolsLabel: "Herramientas sugeridas: {tools}"
     jumpOverview: "Abrir Resumen"
     jumpOutline: "Abrir Esquema"
     jumpSetting: "Abrir Ajustes"

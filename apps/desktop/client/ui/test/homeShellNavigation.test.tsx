@@ -248,6 +248,7 @@ describe('HomeShell navigation & global routing', () => {
       'page:writing',
       'page:overview',
       'page:world_map',
+      'sourceUpdates',
     ]) {
       expect(ids).not.toContain(excluded);
     }

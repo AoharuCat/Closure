@@ -76,7 +76,6 @@ outlinePage:
     autoDispatchedToast: "Команда автозаполнения и перепроверки отправлена лидеру"
     authorSectionTitle: "Требует решения автора ({count})"
     authorSectionHint: "Ключевые замыслы, цели сюжета или опорные правила мира требуют вашего решения — перейдите прямо к нужной вкладке."
-    suggestedToolsLabel: "Инструменты: {tools}"
     jumpOverview: "Открыть Обзор"
     jumpOutline: "Открыть План"
     jumpSetting: "Открыть Кодекс"

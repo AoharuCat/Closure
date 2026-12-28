@@ -8,6 +8,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
+import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useOpenProject } from '../../shared/hooks/useOpenProject';
@@ -89,29 +90,20 @@ export function CommandPalette() {
   const commands = useMemo(() => {
     if (!open || mode !== 'commands') return [];
     const state = useAppStore.getState();
+    const withSettingsOpener = (run: (live: ReturnType<typeof useAppStore.getState>) => void) => {
+      const live = useAppStore.getState();
+      if (!live.settingsDialogOpen) {
+        const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
+        rememberSettingsDialogOpener(trigger);
+        trigger?.focus();
+      }
+      run(live);
+    };
     return buildCommandRegistry({
       hasProject: Boolean(state.currentProject),
       t,
-      openSettings: () => {
-        // Avoid refocusing the topbar trigger when settings are already open,
-        // which would steal focus outside the active dialog.
-        const live = useAppStore.getState();
-        if (!live.settingsDialogOpen) {
-          const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
-          rememberSettingsDialogOpener(trigger);
-          trigger?.focus();
-        }
-        live.setSettingsDialogOpen(true);
-      },
-      openAbout: () => {
-        const live = useAppStore.getState();
-        if (!live.settingsDialogOpen) {
-          const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
-          rememberSettingsDialogOpener(trigger);
-          trigger?.focus();
-        }
-        live.openSettingsSection('about');
-      },
+      openSettings: () => withSettingsOpener((live) => live.setSettingsDialogOpen(true)),
+      openAbout: () => withSettingsOpener((live) => live.openSettingsSection('about')),
       openGuide: () => {
         guideAfterExit.current = true;
       },
@@ -212,6 +204,17 @@ export function CommandPalette() {
       },
       showSidebar: (panel) => state.setActiveSidebarPanel(panel),
       showWorkbench: () => state.setAgentPanelOpen(true),
+      openSourceUpdates: () => {
+        const live = useAppStore.getState();
+        if (!live.currentProject) return;
+        const go = () => {
+          live.setActivePage('writing');
+          useSourceUpdatesStore.getState().showSourceUpdates('batch');
+        };
+        if (typeof live.guardStaleChapterLeave === 'function')
+          live.guardStaleChapterLeave(go, { targetPage: 'writing' });
+        else go();
+      },
     }).concat([
       {
         id: 'enhancedGenerationSettings',
@@ -234,16 +237,11 @@ export function CommandPalette() {
           'evaluator',
           'classifier',
         ],
-        handler: () => {
-          const live = useAppStore.getState();
-          if (!live.settingsDialogOpen) {
-            const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
-            rememberSettingsDialogOpener(trigger);
-            trigger?.focus();
-          }
-          requestEnhancedGenerationFocus();
-          live.openSettingsSection('agent');
-        },
+        handler: () =>
+          withSettingsOpener((live) => {
+            requestEnhancedGenerationFocus();
+            live.openSettingsSection('agent');
+          }),
       },
       {
         id: 'decisionModelsSettings',
@@ -263,15 +261,7 @@ export function CommandPalette() {
           'evaluator',
           'enhanced generation',
         ],
-        handler: () => {
-          const live = useAppStore.getState();
-          if (!live.settingsDialogOpen) {
-            const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
-            rememberSettingsDialogOpener(trigger);
-            trigger?.focus();
-          }
-          live.openSettingsSection('model');
-        },
+        handler: () => withSettingsOpener((live) => live.openSettingsSection('model')),
       },
     ]);
   }, [open, mode, projectPath, t, handleOpenProject]);

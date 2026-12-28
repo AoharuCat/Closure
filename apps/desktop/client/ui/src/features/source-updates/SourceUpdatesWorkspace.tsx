@@ -196,9 +196,7 @@ export function SourceUpdatesWorkspace() {
   const mixed = !checked && eligible.some((id) => state.selected.includes(id));
   const canBegin =
     state.selected.length > 0 &&
-    !state.busy &&
-    !state.pending &&
-    !state.resume &&
+    !(state.busy || state.pending || state.resume) &&
     state.selected.every((id) => canUpdateSourceRow(state.rows[id], state.stages));
   useEffect(() => {
     const element = document.activeElement;
@@ -846,7 +844,9 @@ export function SourceUpdatesWorkspace() {
                     }
                   />
                   <TableHeaderCell>{t('sourceUpdates.source')}</TableHeaderCell>
-                  <TableHeaderCell>{t('sourceUpdates.statusFilter')}</TableHeaderCell>
+                  <TableHeaderCell className="source-updates-status-col">
+                    {t('sourceUpdates.statusFilter')}
+                  </TableHeaderCell>
                   <TableHeaderCell>{t('sourceUpdates.remaining')}</TableHeaderCell>
                 </TableRow>
               </TableHeader>
@@ -900,7 +900,7 @@ export function SourceUpdatesWorkspace() {
                           />
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="source-updates-status-col">
                         {!item && state.loading
                           ? t('sourceUpdates.loading')
                           : t(`sourceUpdates.filters.${rowStatus(item)}`)}

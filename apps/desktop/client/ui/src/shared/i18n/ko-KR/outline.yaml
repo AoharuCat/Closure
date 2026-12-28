@@ -76,7 +76,6 @@ outlinePage:
     autoDispatchedToast: "총괄에게 자동 보완 및 재검사 지시를 보냈습니다"
     authorSectionTitle: "확인 필요 ({count}건)"
     authorSectionHint: "아래 핵심 기획 의도, 주선 목표 또는 주요 설정은 직접 방향을 정해야 합니다. 오른쪽 버튼으로 해당 페이지에 바로 이동해 보완하세요."
-    suggestedToolsLabel: "추천 도구: {tools}"
     jumpOverview: "개요 페이지로 이동"
     jumpOutline: "아웃라인 페이지로 이동"
     jumpSetting: "설정집 페이지로 이동"

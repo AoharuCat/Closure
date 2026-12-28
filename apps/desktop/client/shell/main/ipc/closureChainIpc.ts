@@ -3,6 +3,9 @@ import { dispatchRevisionOptimizerForIpc } from '../runtime/closureChain/revisio
 import { emitChapterChainFailureIncident as emitChainFail } from '@closure/shell-core/observability/incidentSink';
 import {
   collectPriorDraftedChapters,
+  extractChapterSectionFiles,
+  extractDocEpisodesAndChapters,
+  isEpisodeWorldExtractionFresh,
   resolveShellPreWriteMetaFlags,
 } from './closurePrewriteMetaHelper';
 import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
@@ -3358,6 +3361,7 @@ export async function executeSyncChapterStateForTool(input: {
   chapterId?: string;
   episodeId?: string;
   autoApply?: boolean;
+  forceWorldExtraction?: boolean;
   permissionMode?: SessionPermissionMode;
   signal?: AbortSignal;
   readContext?: unknown;
@@ -3383,23 +3387,9 @@ export async function executeSyncChapterStateForTool(input: {
   let episodeId = input.episodeId?.trim() || undefined;
 
   const { loadProject } = await import('../sync');
-  const doc = loadProject(projectPath) as Record<string, unknown> | null;
-  const rawEpisodes = Array.isArray(doc?.episode_outlines)
-    ? (doc!.episode_outlines as Array<{ id?: unknown; index?: unknown }>).filter(
-        (ep): ep is { id: string; index: number } =>
-          typeof ep.id === 'string' && typeof ep.index === 'number',
-      )
-    : [];
-  const rawChapters = Array.isArray((doc?.novel as { chapters?: unknown } | undefined)?.chapters)
-    ? (
-        doc!.novel as {
-          chapters: Array<{ id?: unknown; sort_order?: unknown; sections?: unknown }>;
-        }
-      ).chapters.filter(
-        (ch): ch is { id: string; sort_order?: number; sections?: unknown } =>
-          typeof ch.id === 'string',
-      )
-    : [];
+  const { rawEpisodes, rawChapters } = extractDocEpisodesAndChapters(
+    loadProject(projectPath) as Record<string, unknown> | null,
+  );
 
   if (!chapterId && episodeId) {
     chapterId = resolveChapterIdForEpisode(rawEpisodes, rawChapters, episodeId) ?? undefined;
@@ -3429,21 +3419,14 @@ export async function executeSyncChapterStateForTool(input: {
     }
   }
 
+  const matchedChapter = rawChapters.find(
+    (c) => normalizeChapterIdParam(c.id) === chapterId || c.id === chapterId,
+  );
+  const resolvedEpId = episodeId ?? resolveEpisodeIdForChapter(rawEpisodes, rawChapters, chapterId);
+  const { sectionFiles, relFile } = extractChapterSectionFiles(matchedChapter, chapterId);
   if (!allowAdult && chapterId) {
     const adultIds = collectAdultProjectEpisodeIds(projectPath);
     const chapterTrackMap = buildProjectChapterTrackMap(path.resolve(projectPath));
-    const matchedChapter = rawChapters.find(
-      (c) => normalizeChapterIdParam(c.id) === chapterId || c.id === chapterId,
-    );
-    const resolvedEpId =
-      episodeId ?? resolveEpisodeIdForChapter(rawEpisodes, rawChapters, chapterId);
-    const sections = Array.isArray(matchedChapter?.sections)
-      ? (matchedChapter!.sections as Array<{ content_file?: unknown }>)
-      : [];
-    const relFile =
-      typeof sections[0]?.content_file === 'string' && sections[0].content_file.trim().length > 0
-        ? sections[0].content_file.trim()
-        : `chapters/${chapterId}.md`;
     if (
       isChapterExcludedForStaleTrack(
         projectPath,
@@ -3499,9 +3482,18 @@ export async function executeSyncChapterStateForTool(input: {
     let archivePending = false;
     try {
       captureStorySyncBaselinesFromDisk(projectPath);
+      const skipWorldExtraction =
+        input.forceWorldExtraction !== true &&
+        (await isEpisodeWorldExtractionFresh({
+          projectPath,
+          projectId: getProject(path.resolve(projectPath))?.projectId,
+          episodeId: resolvedEpId,
+          sectionContentFiles: sectionFiles.length > 0 ? sectionFiles : [relFile],
+        }));
       const result = await runtime.reExtractChapter(parent.id, {
         chapterId,
         abort: abortController.signal,
+        ...(skipWorldExtraction ? { skipWorldExtraction: true } : {}),
       });
       if (result.ok && result.storySync && result.storySync.patches.length > 0) {
         archivePending = true;

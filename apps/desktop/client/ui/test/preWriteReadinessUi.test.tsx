@@ -4,11 +4,13 @@ import type { PreWriteFailedCheck } from '@closure/shared-contracts';
 import { PreWriteReadinessToolCard } from '../src/features/agent-panel/PreWriteReadinessToolCard';
 import { AgentToolCard } from '../src/features/agent-panel/AgentToolCard';
 import { PreWriteSkipConfirmSection } from '../src/features/outline/PreWriteSkipConfirmSection';
+import { PreWriteReadinessModal } from '../src/features/outline/PreWriteReadinessModal';
 import { formatPreWriteCheckSummary } from '../src/features/outline/preWriteReadinessI18n';
 import { dispatchWorkbenchPromptWithDraftFallback } from '../src/features/outline/episodeWritingBridge';
 import {
   buildLeaderAutoRemediatePrompt,
   resolveValveCheckJumpTarget,
+  usePreWriteReadinessStore,
 } from '../src/features/outline/preWriteReadinessStore';
 import { _seedI18nMessagesForTest } from '../src/shared/i18n/useI18n';
 import zhOutlineRaw from '../src/shared/i18n/zh-CN/outline.yaml?raw';
@@ -20,6 +22,7 @@ import {
 } from '../src/features/cocreation/DeliveryReceiptExemplarSummary';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
+import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import type { FinalContextSnapshotDto } from '../src/shared/api/cocreationKernel';
 
 const t = (key: string, vars?: Record<string, string | number>) =>
@@ -301,5 +304,59 @@ describe('DeliveryReceiptExemplarSummary', () => {
     expect(screen.getByText('雨夜开篇')).toBeTruthy();
     expect(screen.getByText('悬念收尾')).toBeTruthy();
     expect(screen.getByText('cocreation.inspector.exemplars.abstractMutedBadge')).toBeTruthy();
+  });
+
+  it('does not leak raw suggestedTools IDs in title or aria-label inside PreWriteReadinessModal', () => {
+    usePreWriteReadinessStore.setState({
+      open: true,
+      rechecking: false,
+      payload: {
+        projectPath: '/tmp/demo',
+        episode: { id: 'ep-1', index: 0, title: 'Episode 1' },
+        action: 'open',
+        result: {
+          passed: false,
+          failedChecks: [
+            {
+              checkId: 'chapter.summary_stale',
+              domain: 'entity_character_atlas',
+              remediationTrack: 'auto_remediable_by_leader',
+              summaryZh: '摘要待更新',
+              suggestedTools: ['materialize_chapter_summary', 'write_world_events'],
+            },
+          ],
+          autoRemediableChecks: [
+            {
+              checkId: 'chapter.summary_stale',
+              domain: 'entity_character_atlas',
+              remediationTrack: 'auto_remediable_by_leader',
+              summaryZh: '摘要待更新',
+              suggestedTools: ['materialize_chapter_summary', 'write_world_events'],
+            },
+          ],
+          authorInputChecks: [],
+        },
+      },
+    });
+    try {
+      render(
+        <ClosureFluentProvider>
+          <PreWriteReadinessModal />
+        </ClosureFluentProvider>,
+      );
+      const modal = screen.getByTestId('prewrite-readiness-valve-modal');
+      for (const el of modal.querySelectorAll('[title], [aria-label]')) {
+        const title = el.getAttribute('title') ?? '';
+        const aria = el.getAttribute('aria-label') ?? '';
+        expect(title).not.toContain('materialize_chapter_summary');
+        expect(title).not.toContain('write_world_events');
+        expect(aria).not.toContain('materialize_chapter_summary');
+        expect(aria).not.toContain('write_world_events');
+      }
+      expect(modal.textContent).not.toContain('materialize_chapter_summary');
+      expect(modal.textContent).not.toContain('write_world_events');
+    } finally {
+      usePreWriteReadinessStore.getState().reset();
+    }
   });
 });

@@ -76,7 +76,6 @@ outlinePage:
     autoDispatchedToast: "Instruções de preenchimento automático e rechecagem enviadas ao Líder"
     authorSectionTitle: "Requer decisão do autor ({count})"
     authorSectionHint: "Premissas centrais, metas de enredo ou definições-chave abaixo exigem sua escolha criativa — vá direto à aba correspondente."
-    suggestedToolsLabel: "Ferramentas sugeridas: {tools}"
     jumpOverview: "Abrir Visão Geral"
     jumpOutline: "Abrir Esboço"
     jumpSetting: "Abrir Códice"

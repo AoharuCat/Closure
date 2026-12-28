@@ -1,4 +1,5 @@
 import { useAppStore } from '../../shared/store/appStore';
+import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
 import { formatShortcut } from '../../shared/platform/macosShortcuts';
 import { dispatchOnboardingAction } from '../tour/tourStore';
 
@@ -59,6 +60,7 @@ export function buildCommandRegistry(actions: {
   ) => void;
   showSidebar?: (panel: 'explorer' | 'search' | 'timeline') => void;
   showWorkbench?: () => void;
+  openSourceUpdates?: () => void;
 }): CommandEntry[] {
   const { t, hasProject = true } = actions;
   const cmds: CommandEntry[] = [];
@@ -160,6 +162,29 @@ export function buildCommandRegistry(actions: {
         handler: () => actions.navigate!(id),
       });
     }
+  }
+  if (hasProject && (actions.openSourceUpdates || actions.navigate)) {
+    cmds.push({
+      id: 'sourceUpdates',
+      label: t('sourceUpdates.title'),
+      category: 'navigate',
+      aliases: [
+        '作品资料',
+        '来源更新',
+        '派生更新',
+        '资料更新',
+        'project sources',
+        'source updates',
+        'sources',
+        'sync',
+      ],
+      handler:
+        actions.openSourceUpdates ??
+        (() => {
+          actions.navigate?.('writing');
+          useSourceUpdatesStore.getState().showSourceUpdates('batch');
+        }),
+    });
   }
 
   // 3. Workspace & sidebars (project-scoped only)

@@ -9,6 +9,51 @@ import {
   type WorkbenchSourceUpdateFindInput,
 } from './workbench-source-update';
 import { sourceUpdateAxisUsageDiagnosticSchema } from './source-update-axis-usage';
+import type { PiNativeOperationUsage } from './piDialoguePorts';
+
+type UsageGroup = PiNativeOperationUsage['byCallKey'][number];
+type UsageAttempt = UsageGroup['attempts'][number];
+
+const isSafeNonNegInt = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+function isRetiredCliObservedAttempt(a: UsageAttempt): boolean {
+  return (
+    a.budgetMode === 'cli-observed' &&
+    a.cliObservedRetired === true &&
+    a.status === 'unknown' &&
+    isSafeNonNegInt(a.observedTokens) &&
+    a.heldTokens === 0 &&
+    a.violation === undefined
+  );
+}
+
+function isRetiredUsageAttempt(a: UsageAttempt): boolean {
+  return (
+    a.heldTokens === 0 &&
+    a.violation === undefined &&
+    ((a.status === 'settled' && isSafeNonNegInt(a.tokens)) || isRetiredCliObservedAttempt(a))
+  );
+}
+
+function isUsageGroupSettled(group: UsageGroup): boolean {
+  return (
+    !group.hasViolation &&
+    group.heldTokens === 0 &&
+    group.attempts.length > 0 &&
+    group.attempts.every(isRetiredUsageAttempt) &&
+    (!group.hasUnknown || group.attempts.some(isRetiredCliObservedAttempt))
+  );
+}
+
+function hasUnretiredUnknownUsage(usage: PiNativeOperationUsage | undefined): boolean {
+  return (
+    Boolean(usage?.hasUnknown) &&
+    (!usage?.byCallKey.length ||
+      usage.byCallKey.some((group) => !isUsageGroupSettled(group)) ||
+      !usage.byCallKey.some((group) => group.attempts.some(isRetiredCliObservedAttempt)))
+  );
+}
 
 /** Existing diagnostic read, bounded to one original packet chapter. The
  * selector never authorizes a project, source, operation or additional work. */
@@ -95,6 +140,7 @@ export function parseSourceUpdateView(
       throw new Error('source-update:response-axis-usage-owner-mismatch');
     }
     const steps = result.packet.steps.filter((step) => step.chapterId === diagnostic.chapterId);
+    const usageHasUnretiredUnknown = hasUnretiredUnknownUsage(usage);
     const distinctRows =
       new Set(diagnostic.rows.map((row) => row.stepId)).size === diagnostic.rows.length;
     if (
@@ -115,22 +161,7 @@ export function parseSourceUpdateView(
           );
         };
         const originalCalls = usage?.byCallKey.filter((group) => belongs(group.callKey)) ?? [];
-        const settled =
-          row.nativeCalls.length > 0 &&
-          row.nativeCalls.every(
-            (group) =>
-              !group.hasUnknown &&
-              !group.hasViolation &&
-              group.heldTokens === 0 &&
-              group.attempts.length > 0 &&
-              group.attempts.every(
-                (attempt) =>
-                  attempt.status === 'settled' &&
-                  attempt.tokens !== undefined &&
-                  attempt.heldTokens === 0 &&
-                  attempt.violation === undefined,
-              ),
-          );
+        const settled = row.nativeCalls.length > 0 && row.nativeCalls.every(isUsageGroupSettled);
         return (
           row.chapterId !== step.chapterId ||
           row.episodeId !== step.episodeId ||
@@ -162,7 +193,7 @@ export function parseSourceUpdateView(
               diagnostic.gaps.length !== 0 ||
               diagnostic.unattributedCallKeys.length !== 0 ||
               !usage ||
-              usage.hasUnknown ||
+              usageHasUnretiredUnknown ||
               usage.hasViolation ||
               usage.heldTokens !== 0))
         );
@@ -182,7 +213,7 @@ export function parseSourceUpdateView(
           diagnostic.gaps.length !== 0 ||
           diagnostic.unattributedCallKeys.length !== 0 ||
           !usage ||
-          usage.hasUnknown ||
+          usageHasUnretiredUnknown ||
           usage.hasViolation ||
           usage.heldTokens !== 0))
     ) {

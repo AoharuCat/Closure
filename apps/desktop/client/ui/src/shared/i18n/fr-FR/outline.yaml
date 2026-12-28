@@ -76,7 +76,6 @@ outlinePage:
     autoDispatchedToast: "Instructions de complément auto envoyées au chef IA"
     authorSectionTitle: "Décision auteur requise ({count})"
     authorSectionHint: "Ces partis pris, buts ou réglages clés demandent votre choix — accédez directement à l'onglet cible."
-    suggestedToolsLabel: "Outils suggérés : {tools}"
     jumpOverview: "Ouvrir Aperçu"
     jumpOutline: "Ouvrir Plan"
     jumpSetting: "Ouvrir Codex"

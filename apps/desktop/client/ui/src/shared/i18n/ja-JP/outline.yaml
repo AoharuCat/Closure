@@ -76,7 +76,6 @@ outlinePage:
     autoDispatchedToast: "編集長へ自動補完と再チェックの指示を送信しました"
     authorSectionTitle: "あなたの確認が必要（{count} 件）"
     authorSectionHint: "以下の核となる狙い・本編目標・重要設定はあなたの方針決定が必要です。右側のボタンから該当ページへ直接移動して補完できます。"
-    suggestedToolsLabel: "関連ツール：{tools}"
     jumpOverview: "概要ページで補完"
     jumpOutline: "プロットページで補完"
     jumpSetting: "設定ページで補完"

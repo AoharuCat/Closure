@@ -341,16 +341,7 @@ function PreWriteReadinessModalInner() {
                       className="outline-valve-item"
                       data-valve-check={check.checkId}
                     >
-                      <div
-                        className="outline-valve-item__main"
-                        title={
-                          check.suggestedTools.length > 0
-                            ? t('outlinePage.readinessValve.suggestedToolsLabel', {
-                                tools: check.suggestedTools.join(', '),
-                              })
-                            : undefined
-                        }
-                      >
+                      <div className="outline-valve-item__main">
                         <Badge appearance="outline" className="outline-valve-item__badge">
                           {t(`outlinePage.readinessValve.domain_${check.domain}`)}
                         </Badge>

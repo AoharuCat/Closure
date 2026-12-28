@@ -83,7 +83,6 @@ outlinePage:
     autoDispatchedToast: "Sent auto-remediation & readiness re-check instructions to Leader"
     authorSectionTitle: "Needs Your Confirmation ({count})"
     authorSectionHint: "Core premises, plot goals, or key settings below require your creative call—jump straight to the target tab."
-    suggestedToolsLabel: "Suggested tools: {tools}"
     jumpOverview: "Open Overview"
     jumpOutline: "Open Outline"
     jumpSetting: "Open Settings"

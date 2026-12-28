@@ -36,6 +36,7 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
         ? ctx.params.episodeId.trim()
         : undefined;
     const autoApply = ctx.params.autoApply === true;
+    const forceWorldExtraction = ctx.params.forceWorldExtraction === true;
     let permissionMode: import('@closure/desktop-agent').SessionPermissionMode | undefined;
     try {
       permissionMode = getAgentRuntime().getSession(ctx.sessionId, ctx.projectDir)?.permissionMode;
@@ -58,6 +59,7 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
           ...(chapterId ? { chapterId } : {}),
           ...(episodeId ? { episodeId } : {}),
           autoApply,
+          ...(forceWorldExtraction ? { forceWorldExtraction: true } : {}),
           ...(permissionMode ? { permissionMode } : {}),
           ...(ctx.readContext ? { readContext: ctx.readContext } : {}),
           signal: ctx.abort,

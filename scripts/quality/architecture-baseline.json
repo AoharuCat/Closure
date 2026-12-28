@@ -892,10 +892,10 @@
       "file": "apps/desktop/client/shell/main/ipc/closureChainIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3617 lines (limit 800)",
-      "line": 3617,
+      "sample": "3609 lines (limit 800)",
+      "line": 3609,
       "count": 1,
-      "maxLines": 3617
+      "maxLines": 3609
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/craftIpc.ts|<file-lines>|max-lines:800",
@@ -5632,10 +5632,10 @@
       "file": "apps/desktop/client/ui/src/features/command-palette/CommandPalette.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "647 lines (limit 500)",
-      "line": 647,
+      "sample": "637 lines (limit 500)",
+      "line": 637,
       "count": 1,
-      "maxLines": 647
+      "maxLines": 637
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/craft/CraftSkillsView.tsx|<file-lines>|max-lines:500",
@@ -11279,7 +11279,7 @@
       "symbol": "evaluateProjectPreWriteReadiness->existsSync",
       "anchor": "1fa3aced5e2ab563",
       "sample": "const writingRulesInitialized = existsSync(",
-      "line": 1216,
+      "line": 1219,
       "count": 1
     },
     {
@@ -11289,7 +11289,7 @@
       "symbol": "finalizeReExtractedChapterPostWrite->existsSync",
       "anchor": "20d1b2026d2653e6",
       "sample": "if (existsSync(chapterPath)) {",
-      "line": 3311,
+      "line": 3314,
       "count": 1
     },
     {
@@ -11299,7 +11299,7 @@
       "symbol": "finalizeReExtractedChapterPostWrite->readFileSync",
       "anchor": "65607e989da6f9c4",
       "sample": "const bodyText = stripChapterFrontmatter(readFileSync(chapterPath, 'utf-8'));",
-      "line": 3312,
+      "line": 3315,
       "count": 1
     },
     {
@@ -11309,7 +11309,7 @@
       "symbol": "isChapterExcludedForStaleTrack->existsSync",
       "anchor": "d4b2b64ac58afe4d",
       "sample": "if (existsSync(absFile) && hasRestrictedFrontmatterFileSync(absFile, STALE_ADULT_ONLY_OPTS)) {",
-      "line": 3104,
+      "line": 3107,
       "count": 1
     },
     {
@@ -11319,7 +11319,7 @@
       "symbol": "listStaleChaptersForProject->existsSync",
       "anchor": "57ec985ca9e86a9e",
       "sample": "if (existsSync(absFile)) {",
-      "line": 3259,
+      "line": 3262,
       "count": 1
     },
     {
@@ -11329,7 +11329,7 @@
       "symbol": "listStaleChaptersForProject->statSync",
       "anchor": "a509b33b446efedd",
       "sample": "const mtime = Math.floor(statSync(absFile).mtimeMs);",
-      "line": 3260,
+      "line": 3263,
       "count": 1
     },
     {
