@@ -232,4 +232,17 @@ describe('Project Session Radar, SessionAttachment rendering & recall_story(mode
     expect(driftRes.metadata?.reason).toBe('read-context-unavailable:source-changed');
     expect(remoteSpy).not.toHaveBeenCalled();
   });
+
+  it('points stale-chapter guidance to the real refresh button and forbids fabricating 「一键同步本章状态」', () => {
+    const snap = buildSessionStateSnapshot({
+      session: makeSession('curr', projectDir),
+      staleChapters: [
+        { chapterId: 'ch03', episodeId: 'ep-3', title: '第三章', staleReasons: ['manual-edit'] },
+      ],
+    });
+    expect(snap).toContain('【待同步已改章节（2A 写后状态提醒）】');
+    expect(snap).toContain('写作页左侧章节栏顶部带橙色数字的刷新按钮 → 打开「作品资料」');
+    expect(snap).toContain('请勿指引不存在的「一键同步本章状态」按钮');
+    expect(snap).toContain('sync_chapter_state');
+  });
 });

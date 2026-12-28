@@ -24,12 +24,18 @@ import {
   isDiscardedLegacyPause,
   parseChainRunActiveHolder,
 } from '../writeChapterPostWriteSupport';
-import { dispatchAdjudicator } from './adjudicatorAndPrevFeedback';
-import {
+import type { dispatchAdjudicator } from './adjudicatorAndPrevFeedback';
+import type {
+  LoadedChainProjectInput,
   readPlanEscalate,
-  type LoadedChainProjectInput,
-  type writeChapterParams,
+  writeChapterParams,
 } from './paramsAndProjectInput';
+import {
+  evaluatePostChainDecisionState,
+  hasNonEmptyDraftProse,
+  isAuthorPlanOverrideDecision,
+  promptAuthorContentDecision,
+} from './workflowContentDecision';
 import type { WorkflowGateState } from './workflowPreFlightAndGuard';
 
 export interface WorkflowChainExecutionOutcome {
@@ -64,6 +70,7 @@ export interface WorkflowChainExecutionOutcome {
   contentDecisionRequired: boolean;
   isEscalatePause: boolean;
   authorContentDecision: AuthorAnswer | undefined;
+  planReviewOverriddenByAuthor?: boolean;
 }
 
 export function buildActiveChainBusyResult(episodeId: string, s: RunSnapshotSummary): ToolResult {
@@ -75,6 +82,32 @@ export function buildActiveChainBusyResult(episodeId: string, s: RunSnapshotSumm
       '',
       '本章未能开始：项目已有活动章节任务。请查看原任务、保留草稿及当前作者内容问题；运行中等待实际终态，停止需通过实际任务控制。历史检查点不授予续跑或落盘权限。',
     ].join('\n'),
+  };
+}
+
+function buildBusyOutcome(args: {
+  episodeId: string;
+  summary: RunSnapshotSummary;
+  discardedLegacyPauseStage: string | null;
+  acceptSkipReason: ChapterAcceptSkipReason | undefined;
+  acceptSkipRunId: string | undefined;
+  authorContentDecision?: AuthorAnswer;
+  planReviewOverriddenByAuthor?: boolean;
+}): WorkflowChainExecutionOutcome {
+  return {
+    busyResult: buildActiveChainBusyResult(args.episodeId, args.summary),
+    summary: args.summary,
+    discardedLegacyPauseStage: args.discardedLegacyPauseStage,
+    acceptSkipReason: args.acceptSkipReason,
+    acceptSkipRunId: args.acceptSkipRunId,
+    adjudication: null,
+    planEscalationCard: null,
+    auditRescueSuggestion: null,
+    hasBlockFinding: false,
+    contentDecisionRequired: false,
+    isEscalatePause: false,
+    authorContentDecision: args.authorContentDecision,
+    ...(args.planReviewOverriddenByAuthor ? { planReviewOverriddenByAuthor: true } : {}),
   };
 }
 
@@ -156,18 +189,21 @@ export async function executeChapterChainAndDecide(args: {
     params.postWriteMode ?? ctx.postWriteModeOverride,
     project.creativePreferences,
   );
-  let summary = await ctx.skillExecutor!.runChapterChain!(ctx.sessionId, initialArtifacts, {
-    requirement: params.episodeId,
-    nativeOperation: control() as never,
-    ...(continuation ? { resume: { fromSnapshot: true } } : {}),
-    abort: ctx.abort,
-    onAccept,
-    mode: policy,
-    ...postWriteRunOptions,
-    ...(emitChainEvent ? { emitChainEvent } : {}),
-    ...(emitChildEvent ? { emitChildEvent } : {}),
-    ...(beforeDagStart ? { beforeDagStart } : {}),
-  });
+  const runChainWithOptions = (resumeFromSnapshot: boolean) =>
+    ctx.skillExecutor!.runChapterChain!(ctx.sessionId, initialArtifacts, {
+      requirement: params.episodeId,
+      nativeOperation: control() as never,
+      ...(resumeFromSnapshot ? { resume: { fromSnapshot: true } } : {}),
+      abort: ctx.abort,
+      onAccept,
+      mode: policy,
+      ...postWriteRunOptions,
+      ...(emitChainEvent ? { emitChainEvent } : {}),
+      ...(emitChildEvent ? { emitChildEvent } : {}),
+      ...(beforeDagStart ? { beforeDagStart } : {}),
+    });
+
+  let summary = await runChainWithOptions(Boolean(continuation));
 
   let discardedLegacyPauseStage: string | null = null;
   if (
@@ -176,20 +212,13 @@ export async function executeChapterChainAndDecide(args: {
   ) {
     const heldBy = parseChainRunActiveHolder(summary.errors);
     if (heldBy !== ctx.sessionId) {
-      return {
-        busyResult: buildActiveChainBusyResult(params.episodeId, summary),
+      return buildBusyOutcome({
+        episodeId: params.episodeId,
         summary,
         discardedLegacyPauseStage,
         acceptSkipReason,
         acceptSkipRunId,
-        adjudication: null,
-        planEscalationCard: null,
-        auditRescueSuggestion: null,
-        hasBlockFinding: false,
-        contentDecisionRequired: false,
-        isEscalatePause: false,
-        authorContentDecision: undefined,
-      };
+      });
     }
 
     const pausedSnapshot = ctx.skillExecutor!.getChainSnapshot?.(ctx.sessionId);
@@ -222,167 +251,106 @@ export async function executeChapterChainAndDecide(args: {
         'write_chapter: self-held paused chain + changed chapterBrief → abort snapshot + fresh rerun',
       );
     }
-    summary = await ctx.skillExecutor!.runChapterChain!(ctx.sessionId, initialArtifacts, {
-      requirement: params.episodeId,
-      nativeOperation: control() as never,
-      abort: ctx.abort,
-      onAccept,
-      mode: policy,
-      ...postWriteRunOptions,
-      ...(briefChanged || discardedLegacyPauseStage !== null
-        ? {}
-        : { resume: { fromSnapshot: true } }),
-      ...(emitChainEvent ? { emitChainEvent } : {}),
-      ...(emitChildEvent ? { emitChildEvent } : {}),
-      ...(beforeDagStart ? { beforeDagStart } : {}),
-    });
+    summary = await runChainWithOptions(!(briefChanged || discardedLegacyPauseStage !== null));
     if (
       summary.status === 'error' &&
       (summary.errors ?? []).some((e) => e.startsWith(CHAIN_RUN_ACTIVE_ERROR_PREFIX))
     ) {
-      return {
-        busyResult: buildActiveChainBusyResult(params.episodeId, summary),
+      return buildBusyOutcome({
+        episodeId: params.episodeId,
         summary,
         discardedLegacyPauseStage,
         acceptSkipReason,
         acceptSkipRunId,
-        adjudication: null,
-        planEscalationCard: null,
-        auditRescueSuggestion: null,
-        hasBlockFinding: false,
-        contentDecisionRequired: false,
-        isEscalatePause: false,
-        authorContentDecision: undefined,
-      };
+      });
     }
   }
 
-  const planEscalateAtDispatch = readPlanEscalate(summary);
-  const hasBlockFinding = (summary.escalateFindings ?? []).some((f) => f.severity === 'block');
-  const adjudicatorSnap =
-    summary.routeDecision?.decision === 'escalate_user'
-      ? ctx.skillExecutor!.getChainSnapshot?.(ctx.sessionId)
-      : undefined;
-  const compiledBriefForAdjudicator = (adjudicatorSnap?.artifacts?.['chapter_brief'] ??
-    initialArtifacts['chapter_brief'] ??
-    params.chapterBrief) as ChapterBrief | undefined;
-  const compiledContractForAdjudicator =
-    typeof adjudicatorSnap?.artifacts?.['scene_execution_contract_markdown'] === 'string'
-      ? adjudicatorSnap.artifacts['scene_execution_contract_markdown']
-      : typeof initialArtifacts['scene_execution_contract_markdown'] === 'string'
-        ? initialArtifacts['scene_execution_contract_markdown']
-        : undefined;
-  const adjudication =
-    summary.routeDecision?.decision === 'escalate_user'
-      ? await dispatchAdjudicator(
+  let decisionState = await evaluatePostChainDecisionState({
+    summary,
+    params,
+    ctx,
+    initialArtifacts,
+    landingTarget,
+  });
+  let authorContentDecision: AuthorAnswer | undefined;
+  let planReviewOverriddenByAuthor = false;
+
+  if (decisionState.contentDecisionRequired && executionLanding && ctx.questionChannel) {
+    authorContentDecision = await promptAuthorContentDecision({
+      ctx,
+      summary,
+      planEscalateAtDispatch: decisionState.planEscalateAtDispatch,
+    });
+
+    if (
+      Boolean(decisionState.planEscalateAtDispatch) &&
+      summary.status === 'paused' &&
+      !hasNonEmptyDraftProse(summary) &&
+      isAuthorPlanOverrideDecision(authorContentDecision)
+    ) {
+      await ctx.manualChapter?.validateSource();
+      ctx.abort.throwIfAborted();
+      const author = ctx.manualChapter?.author ?? ctx.nativeTurnReference;
+      const canResumeOverride = !landingTarget
+        ? true
+        : Boolean(
+            author &&
+              ctx.skillExecutor?.qualifyChapterLanding &&
+              (await ctx.skillExecutor.qualifyChapterLanding(
+                ctx.sessionId,
+                author,
+                landingTarget,
+                !!landingPlan,
+              )),
+          );
+      if (canResumeOverride) {
+        logger.info(
+          {
+            sessionId: ctx.sessionId,
+            episodeId: params.episodeId,
+            priorRunId: summary.runId,
+          },
+          'write_chapter: author explicitly overrode pre-draft plan escalation; resuming paused chain directly into draft writer',
+        );
+        planReviewOverriddenByAuthor = true;
+        acceptSkipReason = undefined;
+        acceptSkipRunId = undefined;
+        summary = await runChainWithOptions(true);
+        if (
+          summary.status === 'error' &&
+          (summary.errors ?? []).some((e) => e.startsWith(CHAIN_RUN_ACTIVE_ERROR_PREFIX))
+        ) {
+          return buildBusyOutcome({
+            episodeId: params.episodeId,
+            summary,
+            discardedLegacyPauseStage,
+            acceptSkipReason,
+            acceptSkipRunId,
+            authorContentDecision,
+            planReviewOverriddenByAuthor,
+          });
+        }
+        decisionState = await evaluatePostChainDecisionState({
           summary,
-          compiledBriefForAdjudicator,
+          params,
           ctx,
           initialArtifacts,
-          undefined,
-          compiledContractForAdjudicator,
-          adjudicatorSnap,
-        )
-      : null;
-
-  const planEscalationCard = planEscalateAtDispatch
-    ? {
-        source: 'brief-reviewer' as const,
-        episodeId: params.episodeId,
-        summary:
-          planEscalateAtDispatch.summary ||
-          '写前规划审核发现结构性冲突或硬缺口，需先修正规划再开写。',
-        hardFindings: planEscalateAtDispatch.findings.filter((f) => f.severity === 'hard'),
-        softFindings: planEscalateAtDispatch.findings.filter((f) => f.severity !== 'hard'),
-        methodologyQuestions: planEscalateAtDispatch.findings
-          .filter((f) => f.severity === 'hard')
-          .slice(0, 4)
-          .map(
-            (f, idx) =>
-              `${idx + 1}. 针对「${f.dimension}」的冲突（${f.note}），作者倾向如何调整本集分场/大纲或设定？`,
-          ),
-      }
-    : null;
-
-  const complianceRedlineDetected = (() => {
-    const textPool = [
-      summary.routeDecision?.reason ?? '',
-      ...(summary.escalateFindings ?? []).map((f) => `${f.location} ${f.explanation} ${f.quote}`),
-    ].join(' ');
-    return /(?:合规红线|平台合规|敏感词|过审|尺度违规|compliance[_\s-]*redline|audit[_\s-]*rescue|platform[_\s-]*compliance|explicit[_\s-]*content)/i.test(
-      textPool,
-    );
-  })();
-  const auditRescueSuggestion =
-    complianceRedlineDetected &&
-    (summary.routeDecision?.decision === 'escalate_user' || hasBlockFinding)
-      ? {
-          tool: 'run_audit_rescue' as const,
-          chapterId: summary.chapter_accept?.chapterId ?? landingTarget ?? params.chapterId,
-          reason:
-            '自审环检出平台合规红线或敏感表达风险，建议调用 run_audit_rescue 执行保福利微创转译（先预览后应用）。',
+          landingTarget,
+        });
+        if (
+          decisionState.contentDecisionRequired &&
+          !decisionState.planEscalateAtDispatch &&
+          ctx.questionChannel
+        ) {
+          authorContentDecision = await promptAuthorContentDecision({
+            ctx,
+            summary,
+            planEscalateAtDispatch: null,
+          });
         }
-      : null;
-
-  const contentDecisionRequired = Boolean(
-    summary.escalatePause ||
-      summary.researchSuspension ||
-      planEscalateAtDispatch ||
-      summary.routeDecision?.decision === 'escalate_user',
-  );
-  const isEscalatePause = summary.status === 'paused' && summary.escalatePause === true;
-  let authorContentDecision: AuthorAnswer | undefined;
-  if (contentDecisionRequired && executionLanding && ctx.questionChannel) {
-    const isPlanEscalationWithoutDraft = Boolean(planEscalateAtDispatch);
-    const hardConflictSummaries = planEscalateAtDispatch
-      ? (planEscalateAtDispatch.findings.some((f) => f.severity === 'hard')
-          ? planEscalateAtDispatch.findings.filter((f) => f.severity === 'hard')
-          : planEscalateAtDispatch.findings
-        )
-          .slice(0, 2)
-          .map((f) => {
-            const raw = `${f.dimension}：${f.note}`.replace(/\s+/g, ' ').trim();
-            return raw.length <= 120 ? raw : `${raw.slice(0, 119)}…`;
-          })
-      : [];
-    const conflictInlineBlock =
-      hardConflictSummaries.length > 0
-        ? `\n主要冲突：\n${hardConflictSummaries.map((line, i) => `${i + 1}. ${line}`).join('\n')}`
-        : '';
-    const questionText = isPlanEscalationWithoutDraft
-      ? `写前规划审核发现结构性冲突或硬缺口，本章尚未开写正文。${conflictInlineBlock}\n请确认按审阅意见修正规划后继续写，或先讨论规划冲突。`
-      : '章节核查或审读发现仍需讨论的内容问题。原生检查点与已有候选已经保留；请说明先解决什么，或保留草稿结束本轮。';
-    const candidates = isPlanEscalationWithoutDraft
-      ? [{ headline: '按审阅意见修正规划并继续写' }, { headline: '先讨论规划冲突，暂不开写' }]
-      : [{ headline: '保留草稿，先讨论问题' }, { headline: '保留草稿，结束本轮' }];
-    if (ctx.manualChapter) {
-      if (
-        typeof summary.runId !== 'string' ||
-        !summary.runId ||
-        !ctx.skillExecutor!.publishManualChapterQuestion
-      ) {
-        throw new Error('native-manual-chapter-content-checkpoint-unavailable');
       }
-      await ctx.skillExecutor!.publishManualChapterQuestion({
-        author: ctx.manualChapter.author,
-        questionId: `chapter-content:${summary.runId}`,
-        runId: summary.runId,
-        text: questionText,
-        candidates,
-      });
     }
-    authorContentDecision = await ctx.questionChannel.register(
-      ctx.sessionId,
-      {
-        questionId: `chapter-content:${summary.runId}`,
-        projectPath: ctx.projectPath,
-        createdAt: Date.now(),
-        question: questionText,
-        candidates,
-      },
-      ctx.abort,
-    );
-    ctx.abort.throwIfAborted();
   }
 
   return {
@@ -390,12 +358,13 @@ export async function executeChapterChainAndDecide(args: {
     discardedLegacyPauseStage,
     acceptSkipReason,
     acceptSkipRunId,
-    adjudication,
-    planEscalationCard,
-    auditRescueSuggestion,
-    hasBlockFinding,
-    contentDecisionRequired,
-    isEscalatePause,
+    adjudication: decisionState.adjudication,
+    planEscalationCard: decisionState.planEscalationCard,
+    auditRescueSuggestion: decisionState.auditRescueSuggestion,
+    hasBlockFinding: decisionState.hasBlockFinding,
+    contentDecisionRequired: decisionState.contentDecisionRequired,
+    isEscalatePause: decisionState.isEscalatePause,
     authorContentDecision,
+    ...(planReviewOverriddenByAuthor ? { planReviewOverriddenByAuthor: true } : {}),
   };
 }

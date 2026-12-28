@@ -19,11 +19,7 @@ import {
   nativeChapterSourceTargetIdentity,
   nativeChapterSourceReadSchema,
 } from '../nativeChapterSourceReceipt';
-import {
-  canonicalJsonHash,
-  nativeSourceHash,
-  nativeSourceJson,
-} from '@closure/shell-core/core/storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 export { nativeSourceHash, nativeSourceJson };
 import { SHELL_EFFECT_EVIDENCE_ADAPTER } from '@closure/desktop-agent';
 import {
@@ -121,6 +117,11 @@ import {
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeProducerConstants';
 export * from '@closure/pi-runtime-host/runtime/piDurable/nativeProducerConstants';
 type SourceMutation = ReturnType<typeof nativeChapterSourceMutationSchema.parse>;
+const targetId = nativeChapterSourceTargetIdentity;
+const cmpTarget = (a: SourceMutation['targets'][number], b: SourceMutation['targets'][number]) =>
+  targetId(a) < targetId(b) ? -1 : targetId(a) > targetId(b) ? 1 : 0;
+const mutationSetHash = (m: SourceMutation) =>
+  nativeSourceHash({ version: m.version, targets: [...m.targets].sort(cmpTarget) });
 const mentionSha = z.string().regex(/^[a-f0-9]{64}$/);
 const nonEmptyStr = z.string().min(1);
 const operationRefSchema = z
@@ -551,9 +552,8 @@ async function executeNativeOperationToolInner<T>(
       if (!active || !uncertain) throw new Error('native-operation-tool-progress-without-effect');
       const mutation = nativeChapterSourceMutationSchema.parse(value);
       const accumulated = structuredClone(progress?.targets ?? []);
-      const identity = nativeChapterSourceTargetIdentity;
       for (const target of mutation.targets) {
-        const previous = accumulated.find((candidate) => identity(candidate) === identity(target));
+        const previous = accumulated.find((candidate) => targetId(candidate) === targetId(target));
         if (previous === undefined) accumulated.push(target);
         else {
           if (nativeSourceHash(previous.after) !== nativeSourceHash(target.before))
@@ -745,7 +745,7 @@ async function executeNativeOperationToolInner<T>(
         const mutation = nativeChapterSourceMutationSchema.parse(
           metadata?.nativeChapterSourceMutation,
         );
-        if (progress !== undefined && nativeSourceHash(progress) !== nativeSourceHash(mutation))
+        if (progress !== undefined && mutationSetHash(progress) !== mutationSetHash(mutation))
           throw new Error('native-operation-tool-progress-final-mismatch');
         receipt = mutationReceipt(mutation);
         if (

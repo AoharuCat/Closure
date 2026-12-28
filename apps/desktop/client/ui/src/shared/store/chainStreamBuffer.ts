@@ -647,18 +647,9 @@ function hydrateChainModelRecord<S extends ChainBufferState>(
 }
 
 /**
- * chain-delta 到达：终态后首条 delta = 新 run（重置）；缓冲按 (nodeId, seq) 开段（新流 /
- * 同流换 messageId 轮均重置文本）；确保 store 记录在 + status running + streaming。
- *
- * 09-13 子2 W1（R5 channel 守卫）：按 channel 分流——text（或缺省）走既有正文车道**行为零
- * 变化**；reasoning 走独立缓冲键（appendChainReasoning）——不进正文 entry 生命周期、不写
- * streamText、不翻 streaming/不建卡（正文流语义与既有 UI 解信封依赖不变）。
- *
- * CR-21（W-CR 批）：run paused 后 reasoning 增量**跳过缓冲**——pause 窗口（停在 checkpoint 等审阅）
- * 内到达的 reasoning 是在途尾帧，照缓冲会让 flush 继续突变 reasoningPreview（审阅等待期「当前思考」
- * 假滚动——与 text 车道 paused 语义不一致：text 把 paused 后 delta 视为 redo 重开流回 running，
- * reasoning 是纯观测尾窗非卡片生命周期信号，late frame 丢弃而非复活）。run resume（node-done /
- * text delta 把 status 翻回 running）后 reasoning 增量照常入缓冲。
+ * chain-delta 到达：终态后首条 delta = 新 run；text 车道按 (nodeId, seq) 开段并写 streamText。
+ * reasoning 车道仅在节点/准备态变化时推进 currentNodeId（不建卡/不动正文车道）；paused 态跳过
+ * late reasoning（CR-21）。
  */
 export function applyChainDelta<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
@@ -679,6 +670,20 @@ export function applyChainDelta<S extends ChainBufferState>(
   if (data.channel === 'reasoning') {
     const prevRun = base.getState().chainRunBySession[sessionId];
     if (prevRun?.status === 'paused') return; // CR-21：paused 态跳过 reasoning 缓冲写入
+    if (
+      prevRun &&
+      !TERMINAL_STATUSES.has(prevRun.status) &&
+      data.nodeId &&
+      (prevRun.currentNodeId !== data.nodeId || prevRun.preparingLabel !== undefined)
+    ) {
+      writeForSession(base, sessionId, (p) => ({
+        ...(p ?? prevRun),
+        currentNodeId: data.nodeId,
+        status: 'running',
+        preparingLabel: undefined,
+        updatedAt: Date.now(),
+      }));
+    }
     appendChainReasoning(sessionId, data);
     ensureFlushTimer(base);
     return;
@@ -930,30 +935,21 @@ export function applyChainNodeDone<S extends ChainBufferState>(
       completedNodes,
       currentNodeId: data.nodeId,
       errorNodeId: isNodeError ? data.nodeId : cur.errorNodeId,
-      // dogfood T1 CR-T1-050：普通 node-done 命中流节点 → streaming 收口（此前只在哨兵复位
-      // ——draft-writer done 后整个 JSON 节点尾期正文区恒流式态 = auto 档数十分钟假「正在
-      // 写作」+ caret 残留）。streamText 保留（终态呈现「已流出部分」；JSON 节点期正文区
-      // 让位占位——组件侧按 streaming 判定，design §7.5）。
+      // 普通 node-done 命中流节点时收口 streaming，保留 streamText 供终态回看。
       streaming: data.nodeId === cur.streamNodeId ? false : cur.streaming,
       updatedAt: Date.now(),
     };
   });
 }
 
-/**
- * dogfood T1 CR-T1-029：会话删除时修剪模块级缓冲（store 侧 chainRunBySession 条目由
- * deleteAgentSession 清——本函数只管模块 Map + 计时器）。
- */
+/** 会话删除时修剪模块级缓冲（store 条目由 deleteAgentSession 清理）。 */
 export function forgetChainRunBuffer(sessionId: string): void {
   chainBuffers.delete(sessionId);
   chainReasoningBuffers.delete(sessionId); // 09-13 子2 W1：同点清理 reasoning 尾窗（mirror 正文键）
   if (noChainBuffersLeft()) cancelPendingChainRaf();
 }
 
-/**
- * run 级兜底终态（dispatcher 'done' / 'error' 事件调用）：链仍 running 时标中断/失败——
- * 正常完成路径哨兵帧先到（status 已 completed），此处只兜「链中途被掐」（abort / 流错误）。
- */
+/** run 级兜底终态（done/error 到达）：链仍 running 时标 aborted/error。 */
 export function finalizeChainRun<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,

@@ -124,9 +124,12 @@ import {
   backfillSkipWorldExtractionStats,
   ensureEpisodeSummaryMaterializedBestEffort,
   finalizeReExtractedChapterPostWriteHelper,
-  parseSqliteOrIsoTimestampMs,
   runScopedReExtractChapter,
 } from './reExtractHostBridge';
+import {
+  isMentionReconciledByCleanSync,
+  parseSqliteOrIsoTimestampMs,
+} from '../runtime/sourceUpdates/mentionReconcileState';
 import {
   emitTerminalChainSentinel,
   isIpcAbortError,
@@ -3031,8 +3034,6 @@ export async function prepareChapterChainSessionForIpc(
   );
 }
 
-const parseTimestampMs = parseSqliteOrIsoTimestampMs;
-
 const STALE_ADULT_ONLY_OPTS = { stripAdultOnly: true, stripAuthorOnly: false } as const;
 
 function resolveStaleSyncAllowAdult(
@@ -3165,10 +3166,10 @@ export async function listStaleChaptersForProject(
         );
         const mentions = queryMentionLedger(projectId);
         for (const row of mentions) {
-          if (row.source === 'conservative') {
-            const ts = parseTimestampMs(row.updatedAt);
-            const prev = conservativeMentionByEpisode.get(row.episodeId) ?? 0;
-            if (ts >= prev) conservativeMentionByEpisode.set(row.episodeId, ts);
+          if (row.source !== 'conservative') continue;
+          const ts = parseSqliteOrIsoTimestampMs(row.updatedAt);
+          if (ts >= (conservativeMentionByEpisode.get(row.episodeId) ?? 0)) {
+            conservativeMentionByEpisode.set(row.episodeId, ts);
           }
         }
       } catch {
@@ -3212,10 +3213,10 @@ export async function listStaleChaptersForProject(
           : '';
       if (degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE)) {
         staleReasons.push('summary-stale');
-        updatedAt = Math.max(updatedAt, parseTimestampMs(summaryRow?.updatedAt));
+        updatedAt = Math.max(updatedAt, parseSqliteOrIsoTimestampMs(summaryRow?.updatedAt));
       } else if (degradedNote.length > 0 && /stale|修改|过期|降档|失败/i.test(degradedNote)) {
         staleReasons.push('derivation-degraded');
-        updatedAt = Math.max(updatedAt, parseTimestampMs(summaryRow?.updatedAt));
+        updatedAt = Math.max(updatedAt, parseSqliteOrIsoTimestampMs(summaryRow?.updatedAt));
       }
 
       const sqliteDerivationState = derivationStateMap.get(ch.id);
@@ -3225,11 +3226,10 @@ export async function listStaleChaptersForProject(
           : ch.derivationStale === true;
       const conservativeMentionTs =
         episodeId !== undefined ? conservativeMentionByEpisode.get(episodeId) : undefined;
-      const mentionReconciledByCleanSync =
-        sqliteDerivationState !== undefined &&
-        sqliteDerivationState.stale === false &&
-        sqliteDerivationState.reason === 'cleared' &&
-        sqliteDerivationState.updatedAtMs >= (conservativeMentionTs ?? 0);
+      const mentionReconciledByCleanSync = isMentionReconciledByCleanSync(
+        sqliteDerivationState,
+        conservativeMentionTs,
+      );
       if (conservativeMentionTs !== undefined && !mentionReconciledByCleanSync) {
         staleReasons.push('mention-degraded');
         updatedAt = Math.max(updatedAt, conservativeMentionTs);

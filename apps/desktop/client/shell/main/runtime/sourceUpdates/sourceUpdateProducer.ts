@@ -40,6 +40,14 @@ import {
   queryMentionLedger,
   readMentionBasisJson,
 } from '@closure/storage-engine/db/mentionLedgerRepository';
+import {
+  readChapterDerivationStateMapReadOnly,
+  type ChapterDerivationStateEntry,
+} from '@closure/storage-engine/db/chapterDerivationState';
+import {
+  isMentionReconciledByCleanSync,
+  maxConservativeMentionTimestampMs,
+} from './mentionReconcileState';
 import { getDb } from '@closure/storage-engine/db';
 import {
   readChapterSourceChecked,
@@ -197,6 +205,7 @@ function qualifyExtendedStages(
   chapterId: string | undefined,
   world: SourceUpdateStageState,
   summary: SourceUpdateStageState,
+  derivationState?: ChapterDerivationStateEntry,
 ): Record<ExtendedSourceUpdateStage, SourceUpdateStageState> {
   const degradedNote = summaryDegradedNoteOf(projectId, episodeId);
   const summaryRow = (() => {
@@ -224,7 +233,12 @@ function qualifyExtendedStages(
           detail: 'no mention ledger rows for episode',
         };
       }
-      const hasDegraded = rows.some((r) => r.source === 'conservative');
+      const conservativeMentionTs = maxConservativeMentionTimestampMs(rows);
+      const mentionReconciledByCleanSync = isMentionReconciledByCleanSync(
+        derivationState,
+        conservativeMentionTs,
+      );
+      const hasDegraded = conservativeMentionTs !== undefined && !mentionReconciledByCleanSync;
       if (
         hasDegraded ||
         degradedNote !== undefined ||
@@ -240,7 +254,10 @@ function qualifyExtendedStages(
         };
       }
       const basis = readMentionBasisJson(projectId, episodeId);
-      if (world.status === 'current' && (basis !== null || rows.some((r) => r.source === 'full'))) {
+      if (
+        world.status === 'current' &&
+        (basis !== null || rows.some((r) => r.source === 'full') || mentionReconciledByCleanSync)
+      ) {
         return { status: 'current', detail: `${rows.length} mention rows aligned` };
       }
       return {
@@ -375,6 +392,12 @@ export async function readSourceUpdateStageState(
   const ids =
     episodeIds !== undefined ? [...new Set(episodeIds)] : await readOrderedEpisodeIds(projectPath);
   const identity = resolveProjectWorkIdentity(projectPath);
+  const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
+  const unmapped: SourceUpdateStageState = {
+    status: 'unavailable',
+    reason: 'episode-unmapped',
+    detail: 'no chapter mapping for episode',
+  };
   const out: SourceUpdateEpisodeStages[] = [];
   for (const episodeId of ids) {
     const chapterId = await resolveChapterIdForEpisodeInProject(projectPath, episodeId);
@@ -391,31 +414,13 @@ export async function readSourceUpdateStageState(
         summary: unresolved,
         index:
           chapterId === undefined
-            ? {
-                status: 'unavailable',
-                reason: 'episode-unmapped',
-                detail: 'no chapter mapping for episode',
-              }
+            ? unmapped
             : await indexStateOf(projectId, projectPath, chapterId),
         promise: unresolved,
         arc: unresolved,
-        mention:
-          chapterId === undefined
-            ? {
-                status: 'unavailable',
-                reason: 'episode-unmapped',
-                detail: 'no chapter mapping for episode',
-              }
-            : unresolved,
+        mention: chapterId === undefined ? unmapped : unresolved,
         'story-sync': unresolved,
-        atlas:
-          chapterId === undefined
-            ? {
-                status: 'unavailable',
-                reason: 'episode-unmapped',
-                detail: 'no chapter mapping for episode',
-              }
-            : unresolved,
+        atlas: chapterId === undefined ? unmapped : unresolved,
         'world-sim': unresolved,
       });
       continue;
@@ -452,6 +457,7 @@ export async function readSourceUpdateStageState(
       chapterId,
       worldState,
       summaryState,
+      chapterId !== undefined ? derivationStateMap.get(chapterId) : undefined,
     );
     out.push({
       episodeId,
@@ -459,13 +465,7 @@ export async function readSourceUpdateStageState(
       world: worldState,
       summary: summaryState,
       index:
-        chapterId === undefined
-          ? {
-              status: 'unavailable',
-              reason: 'episode-unmapped',
-              detail: 'no chapter mapping for episode',
-            }
-          : await indexStateOf(projectId, projectPath, chapterId),
+        chapterId === undefined ? unmapped : await indexStateOf(projectId, projectPath, chapterId),
       ...extended,
     });
   }

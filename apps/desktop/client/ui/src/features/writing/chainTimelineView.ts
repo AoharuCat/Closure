@@ -327,7 +327,7 @@ export function formatNodeDuration(ms: number): string {
   return s > 0 ? `${m}m${String(s).padStart(2, '0')}s` : `${m}m`;
 }
 
-/** 已收口节点优先用 `completedAt` 停表，否则取下一 entry.at；未收口用 endFallback。 */
+/** 节点有 `completedAt` 即优先停表（含 paused 冻结态），否则取下一 entry.at 或 endFallback。 */
 export function entryDurationMs(
   entries: TimelineNodeEntry[],
   index: number,
@@ -336,7 +336,7 @@ export function entryDurationMs(
   const entry = entries[index];
   if (!entry) return 0;
   const endAt =
-    entry.status !== 'running' && typeof entry.completedAt === 'number'
+    typeof entry.completedAt === 'number'
       ? entry.completedAt
       : (entries[index + 1]?.at ?? endFallback);
   return Math.max(0, endAt - entry.at);

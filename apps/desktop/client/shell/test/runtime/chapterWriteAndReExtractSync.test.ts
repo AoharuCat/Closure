@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -24,7 +25,15 @@ import {
   markChapterDerivationStale,
 } from '@closure/storage-engine/db/chapterDerivationState';
 import { upsertEpisodeMentions } from '@closure/storage-engine/db/mentionLedgerRepository';
-import { insertWorldSlice, listChapterSummaries } from '../../main/db/worldStateRepository';
+import {
+  insertWorldSlice,
+  listChapterSummaries,
+  publishWorldGeneration,
+  readChapterSummaryGeneration,
+} from '../../main/db/worldStateRepository';
+import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
+import { readSourceUpdateStageState } from '../../main/runtime/sourceUpdates/sourceUpdateProducer';
+import { hasChapterEvidenceBasisJson } from '../../main/runtime/sourceUpdates/mentionReconcileState';
 import { chapterWriteHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
 import {
   isAuthorizedInternalReExtractWrite,
@@ -333,5 +342,167 @@ describe('chapter_write auto-registration and reExtractChapter summary sync', ()
       logLabel: 'test-backfill',
     });
     expect(listChapterSummaries(projectId).some((s) => s.episodeId === 'ep-5')).toBe(true);
+  });
+
+  it('aligns chapter badge and source-update catalog after clean sync + basis_json repair, and re-flags both on prose edit', async () => {
+    const projectDir = createTempProject('BUG-P1-22 Parity');
+    const doc = loadProject(projectDir)!;
+    doc.promise_registry = { promises: [], beats: [] } as never;
+    saveProject(projectDir, doc);
+
+    await chapterWriteHandler({
+      params: { chapterId: 'ch04', content: '# 第四章\n\n雾色初合，长剑归鞘。\n' },
+      projectDir,
+      sessionId: 'sess-parity',
+      abort: new AbortController().signal,
+    });
+    getDb();
+    const projectId = ensureProject({
+      name: 'BUG-P1-22 Parity',
+      type: 'novel',
+      localFingerprint: path.resolve(projectDir),
+      path: path.resolve(projectDir),
+    }).projectId;
+    const identity = resolveProjectWorkIdentity(projectDir);
+    expect(identity.ok).toBe(true);
+    if (!identity.ok) return;
+    const work = identity.identity;
+    const raw = readFileSync(path.join(projectDir, 'chapters', 'ch04.md'));
+
+    publishWorldGeneration(
+      projectId,
+      'ep-4',
+      [
+        {
+          slice: { id: 'slice-ep-4-1', episodeId: 'ep-4', storyTime: 4, title: '雾中收剑' },
+          patches: [
+            {
+              subjectId: 'char-hero',
+              axis: 'physical',
+              path: 'location',
+              op: 'replace',
+              value: '古渡口',
+            },
+          ],
+          subjects: [{ id: 'char-hero', type: 'character', name: '林清越', firstSeenStoryTime: 1 }],
+        },
+      ],
+      {
+        physical: { outcome: 'succeeded', patchCount: 1, subjectCount: 1 },
+        cognitive: { outcome: 'succeeded', patchCount: 0, subjectCount: 0 },
+        emotional: { outcome: 'succeeded', patchCount: 0, subjectCount: 0 },
+        relational: { outcome: 'succeeded', patchCount: 0, subjectCount: 0 },
+        factional: { outcome: 'succeeded', patchCount: 0, subjectCount: 0 },
+      },
+      {
+        basis: {
+          sourceRefs: [
+            {
+              work,
+              domain: 'chapter-file',
+              sourceId: 'ch04',
+              clock: 'chapter-file-sha',
+              revision: createHash('sha256').update(raw).digest('hex'),
+            },
+          ],
+        },
+      },
+    );
+
+    // Seed a legacy weak summary row (no chapter-file / world-generation ref) + conservative mention.
+    const weakBasis = JSON.stringify({
+      sourceRefs: [
+        {
+          work,
+          domain: 'project-document',
+          sourceId: 'project.yaml',
+          clock: 'project-document-version',
+          revision: '1',
+        },
+      ],
+    });
+    getDb()
+      .prepare(
+        `INSERT INTO closure_chapter_summary
+          (project_id, episode_id, episode_index, summary, token_estimate, truncated, patch_rowid_high, generation, basis_json)
+         VALUES (?, 'ep-4', 3, ?, 10, 0, 0, 1, ?)`,
+      )
+      .run(
+        projectId,
+        JSON.stringify({ episodeId: 'ep-4', episodeIndex: 3, truncated: false }),
+        weakBasis,
+      );
+    upsertEpisodeMentions(projectId, 'ep-4', [
+      {
+        entryId: 'char-hero',
+        presence: 'present',
+        declared: 0,
+        presenceShot: 1,
+        coarseHit: 1,
+        planLinked: 0,
+        coarseCount: 1,
+        stateChanged: 0,
+        source: 'conservative',
+      },
+    ]);
+
+    // Before repair + clean sync watermark, both surfaces report stale / unverified.
+    expect(
+      hasChapterEvidenceBasisJson(readChapterSummaryGeneration(projectId, 'ep-4')?.basisJson),
+    ).toBe(false);
+    expect(await listStaleChaptersForProject(projectDir)).toHaveLength(1);
+    const before = (await readSourceUpdateStageState(projectDir, projectId, ['ep-4']))[0]!;
+    expect(before.summary.status).toBe('unverified');
+    expect(before.mention.status).toBe('stale');
+
+    // ensureEpisodeSummaryMaterializedBestEffort upgrades the weak basis_json to a real world-generation ref.
+    const repaired = await ensureEpisodeSummaryMaterializedBestEffort({
+      projectPath: projectDir,
+      chapterId: 'ch04',
+      episodeId: 'ep-4',
+      logLabel: 'test-basis-repair',
+    });
+    expect(repaired).toBe(true);
+    expect(
+      hasChapterEvidenceBasisJson(readChapterSummaryGeneration(projectId, 'ep-4')?.basisJson),
+    ).toBe(true);
+
+    // Clean sync clear watermark >= conservative mention timestamp reconciles BOTH surfaces to current.
+    expect(
+      clearChapterDerivationStale(projectDir, 'ch04', {
+        forceRecordClear: true,
+        nowMs: Date.now() + 5_000,
+      }),
+    ).toBe(true);
+    expect(await listStaleChaptersForProject(projectDir)).toEqual([]);
+    const clean = (await readSourceUpdateStageState(projectDir, projectId, ['ep-4']))[0]!;
+    expect(clean.world.status).toBe('current');
+    expect(clean.summary.status).toBe('current');
+    expect(clean.mention.status).toBe('current');
+    expect(clean.promise.status).toBe('current');
+    expect(clean.arc.status).toBe('current');
+    expect(clean['story-sync'].status).toBe('current');
+    expect(clean.atlas.status).toBe('current');
+    expect(clean['world-sim'].status).toBe('current');
+
+    // Genuine prose edit flips BOTH chapter badge and source-update catalog back to stale.
+    writeFileSync(
+      path.join(projectDir, 'chapters', 'ch04.md'),
+      '# 第四章\n\n雾色初合，长剑折断在古渡口。\n',
+      'utf8',
+    );
+    markChapterDerivationStale(projectDir, 'ch04', {
+      reason: 'manual-edit',
+      nowMs: Date.now() + 10_000,
+    });
+    expect(await listStaleChaptersForProject(projectDir)).toHaveLength(1);
+    const drifted = (await readSourceUpdateStageState(projectDir, projectId, ['ep-4']))[0]!;
+    expect(drifted.world.status).toBe('stale');
+    expect(drifted.summary.status).toBe('stale');
+    expect(drifted.mention.status).toBe('stale');
+    expect(drifted.promise.status).toBe('stale');
+    expect(drifted.arc.status).toBe('stale');
+    expect(drifted['story-sync'].status).toBe('stale');
+    expect(drifted.atlas.status).toBe('stale');
   });
 });

@@ -1,13 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  resolveEpisodeIdForChapter,
   stripChapterFrontmatter,
   type CastDeclaration,
   type MentionSignal,
   type ReExtractChapterResult,
-  type ResolvableChapter,
-  type ResolvableEpisode,
   type WorldPatch,
 } from '@closure/shared-contracts';
 import {
@@ -27,13 +24,19 @@ import {
   type PostWriteSelfEvolutionCallbackResult,
   type PostWriteSelfEvolutionRecordInput,
 } from '@closure/desktop-agent';
+import { resolveEpisodeMetaForChapter } from '../db/chapterChunkIndexer';
 import { recordEpisodeMentionsCore } from '../db/mentionLedgerMaterialize';
 import { materializeChapterSummaryCore, worldSliceEpisodeId } from '../db/worldStateMaterialize';
 import {
   collectAdultProjectEpisodeIds,
-  listChapterSummaries,
   listWorldSlices,
+  readChapterSummaryGeneration,
 } from '../db/worldStateRepository';
+import { qualifyDerived, resolveProjectWorkIdentity } from '../fs/sourceObserver';
+import {
+  hasChapterEvidenceBasisJson,
+  parseSqliteOrIsoTimestampMs,
+} from '../runtime/sourceUpdates/mentionReconcileState';
 import { runWithActiveReExtractChapterScope } from '../runtime/piDurable/syncChapterStateParentScope';
 import { settleStorySyncSettingMdPatches } from './toolHandlers/settingMdSurgicalGuardBridge';
 import { captureStorySyncBaselinesFromDisk } from './toolHandlers/storySyncAuthorPreserve';
@@ -191,18 +194,7 @@ export function backfillSkipWorldExtractionStats(
   result.stats.worldPatches = published.totalPatches;
 }
 
-export function parseSqliteOrIsoTimestampMs(raw: unknown): number {
-  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) return raw;
-  if (typeof raw === 'string' && raw.trim().length > 0) {
-    const trimmed = raw.trim();
-    const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(trimmed)
-      ? `${trimmed.replace(' ', 'T')}Z`
-      : trimmed;
-    const parsed = Date.parse(normalized);
-    if (Number.isFinite(parsed) && parsed >= 0) return Math.floor(parsed);
-  }
-  return 0;
-}
+export { parseSqliteOrIsoTimestampMs };
 
 export function createShellReExtractChapterHostBridge(): ReExtractHostBridge {
   return {
@@ -335,39 +327,43 @@ export async function ensureEpisodeSummaryMaterializedBestEffort(input: {
 }): Promise<boolean> {
   const resolvedProject = path.resolve(input.projectPath);
   if (isShowcaseSandboxTarget(resolvedProject)) return false;
-  let targetEpisodeId = input.episodeId?.trim() || undefined;
-  if (!targetEpisodeId) {
-    try {
-      const { loadProject } = await import('../sync');
-      const doc = loadProject(resolvedProject) as Record<string, unknown> | null;
-      const rawEpisodes = Array.isArray(doc?.episode_outlines)
-        ? (doc.episode_outlines as Array<{ id?: unknown; index?: unknown }>).filter(
-            (ep): ep is ResolvableEpisode =>
-              typeof ep?.id === 'string' && typeof ep?.index === 'number',
-          )
-        : [];
-      const rawChapters = Array.isArray(
-        (doc?.novel as { chapters?: unknown } | undefined)?.chapters,
-      )
-        ? (
-            doc!.novel as { chapters: Array<{ id?: unknown; sort_order?: unknown }> }
-          ).chapters.filter((ch): ch is ResolvableChapter => typeof ch?.id === 'string')
-        : [];
-      targetEpisodeId = resolveEpisodeIdForChapter(rawEpisodes, rawChapters, input.chapterId);
-    } catch {
-      targetEpisodeId = undefined;
-    }
-  }
+  const targetEpisodeId =
+    input.episodeId?.trim() ||
+    (await resolveEpisodeMetaForChapter(resolvedProject, input.chapterId)).episodeId;
   if (!targetEpisodeId) return false;
   try {
     const projectId = getProject(resolvedProject)?.projectId;
     if (!projectId || isEpisodeBlockedByTrack(resolvedProject, input.chapterId, targetEpisodeId)) {
       return false;
     }
-    const hasSummaryRow = listChapterSummaries(projectId).some(
-      (row) => row.episodeId === targetEpisodeId,
-    );
-    if (!hasSummaryRow) {
+    const row = readChapterSummaryGeneration(projectId, targetEpisodeId);
+    let needsMaterialize =
+      row === undefined || row.generation === null || !hasChapterEvidenceBasisJson(row.basisJson);
+    if (!needsMaterialize) {
+      const id = resolveProjectWorkIdentity(resolvedProject);
+      if (id.ok) {
+        const w = {
+          projectPath: resolvedProject,
+          product: {
+            work: id.identity,
+            domain: 'world-generation' as const,
+            sourceId: targetEpisodeId,
+          },
+        };
+        if ((await qualifyDerived(w)).status === 'current') {
+          const s = {
+            projectPath: resolvedProject,
+            product: {
+              work: id.identity,
+              domain: 'chapter-summary' as const,
+              sourceId: targetEpisodeId,
+            },
+          };
+          needsMaterialize = (await qualifyDerived(s)).status !== 'current';
+        }
+      }
+    }
+    if (needsMaterialize) {
       await materializeChapterSummaryCore(projectId, resolvedProject, targetEpisodeId);
       return true;
     }

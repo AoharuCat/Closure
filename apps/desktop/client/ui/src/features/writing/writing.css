@@ -239,17 +239,11 @@
   flex-shrink: 0;
 }
 
-.writing-chapter[data-derivation-stale="true"] .writing-chapter-open {
-  padding-inline-end: 14px;
-}
-
 .writing-chapter-stale {
-  position: absolute;
-  top: 12px;
-  right: 8px;
   flex-shrink: 0;
   width: 7px;
   height: 7px;
+  margin-inline: 2px;
   padding: 0;
   border-radius: var(--radius-circle);
   background: var(--warning);
@@ -912,8 +906,8 @@
 }
 
 .writing-node--done .writing-node-pip {
-  background: var(--accent);
-  box-shadow: 0 0 0 1.5px var(--accent);
+  background: var(--success);
+  box-shadow: 0 0 0 1.5px var(--success);
 }
 
 .writing-node--error .writing-node-pip {

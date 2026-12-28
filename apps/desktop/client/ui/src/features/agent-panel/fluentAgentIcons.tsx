@@ -245,7 +245,9 @@ export function AgentFluentIcon({
 }) {
   const resolved = resolveIcon(name);
   if (resolved.kind === 'barrel') {
-    return <FluentIcon name={resolved.name} className={className} style={style} />;
+    return (
+      <FluentIcon name={resolved.name} aria-hidden="true" className={className} style={style} />
+    );
   }
   const Comp = resolved.Comp;
   return <Comp aria-hidden={true} className={className} style={style} />;

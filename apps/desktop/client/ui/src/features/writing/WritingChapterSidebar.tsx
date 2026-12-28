@@ -113,7 +113,7 @@ function WritingChapterSidebarInner<TDraft = unknown>({
     return best?.id ?? null;
   }, [mainlineChapters, novelChapters]);
 
-  const moreActionsLabel = t('workspace.moreActions');
+  const moreActionsLabel = t('panel.moreActions');
   const safeDeleteLabel = t('overviewSetup.safeDelete_ctxSafeDeleteChapter');
   const rollbackLatestLabel = t('overviewSetup.safeDelete_ctxRollbackLatestChapter');
   const openTrashLabel = t('overviewSetup.safeDelete_ctxOpenTrashDrawer');

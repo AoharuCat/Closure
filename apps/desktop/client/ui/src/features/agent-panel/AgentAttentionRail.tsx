@@ -203,6 +203,7 @@ export function AgentAttentionRail({
                     appearance="primary"
                     size="small"
                     className="agent-message-error-continue"
+                    aria-label={t('agent.turnResume.continueFromCheckpoint')}
                     icon={<AgentFluentIcon name="play_arrow" />}
                     disabled={generating || retryScope.disabled}
                     onClick={onResumeContinue}

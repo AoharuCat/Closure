@@ -12,7 +12,6 @@ import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { __clearAgentEventTracks, rememberSessionProject } from '../src/shared/store/agentEvents';
 import type { ChainRunState } from '../src/shared/store/chainStreamBuffer';
-import type { TimelineNodeEntry } from '../src/shared/store/chainTimeline';
 
 const CHAPTERS = [
   { id: 'ch-1', title: '第一章', sortOrder: 0, sections: [] },
@@ -73,7 +72,10 @@ describe('Writing and UI polish regressions', () => {
         />,
       );
 
-      fireEvent.click(screen.getByTestId('writing-chapter-menu-btn-ch-1'));
+      const menuBtn = screen.getByTestId('writing-chapter-menu-btn-ch-1');
+      expect(menuBtn.getAttribute('aria-label')).not.toBe('workspace.moreActions');
+      expect(menuBtn.getAttribute('aria-label')).toBeTruthy();
+      fireEvent.click(menuBtn);
       expect(await screen.findByTestId('writing-chapter-ctx-safe-delete')).toBeTruthy();
       expect(screen.queryByTestId('writing-chapter-ctx-rollback-latest')).toBeNull();
       expect(screen.getByTestId('writing-chapter-ctx-open-trash')).toBeTruthy();
@@ -536,30 +538,15 @@ describe('Writing and UI polish regressions', () => {
     expect(new Set(labels).size).toBe(2);
   });
 
-  it('entryDurationMs freezes completed nodes at completedAt instead of live now', () => {
-    const doneEntries: TimelineNodeEntry[] = [
-      {
-        nodeId: 'draft-writer-agent',
-        seq: 0,
-        status: 'done',
-        tools: [],
-        reasoning: [],
-        at: 1_000,
-        completedAt: 88_000,
-      },
-    ];
-    expect(entryDurationMs(doneEntries, 0, 466_000)).toBe(87_000);
-    const liveEntries: TimelineNodeEntry[] = [
-      {
-        nodeId: 'draft-writer-agent',
-        seq: 0,
-        status: 'running',
-        tools: [],
-        reasoning: [],
-        at: 1_000,
-      },
-    ];
-    expect(entryDurationMs(liveEntries, 0, 121_000)).toBe(120_000);
+  it('entryDurationMs freezes completed and paused nodes at completedAt instead of live now', () => {
+    const base = { nodeId: 'draft-writer-agent', seq: 0, tools: [], reasoning: [], at: 1_000 };
+    expect(entryDurationMs([{ ...base, status: 'done', completedAt: 88_000 }], 0, 466_000)).toBe(
+      87_000,
+    );
+    expect(entryDurationMs([{ ...base, status: 'running', completedAt: 2_000 }], 0, 742_000)).toBe(
+      1_000,
+    );
+    expect(entryDurationMs([{ ...base, status: 'running' }], 0, 121_000)).toBe(120_000);
   });
 
   it('sanitizeCraftGuideSummary replaces camelCase dev tokens with localized terms', () => {

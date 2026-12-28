@@ -6,6 +6,12 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { z } from 'zod';
 import type { SkillExecutorRef, ToolContext } from '../src/types';
+import {
+  PLAN_ESCALATION_OVERRIDE_CANDIDATE_INDEX,
+  PLAN_ESCALATION_OVERRIDE_HEADLINE,
+  formatPlanReviewDimensionLabel,
+} from '../src/tool/writeChapter/workflowContentDecision';
+import { executeChapterChainAndDecide } from '../src/tool/writeChapter/workflowChainExecution';
 import type { RunSnapshotSummary } from '../src/contracts/run';
 import type { SessionState } from '../src/types';
 
@@ -245,19 +251,6 @@ describe('write_chapter Story 3.7 findings metadata 透传', () => {
     };
   }
 
-  /** 既有（3.7 前）escalate 文案（suggest + 裁决器 parse 失败降级分支），逐字复刻。 */
-  const PRECHANGE_ESCALATE_OUTPUT = [
-    'status: completed',
-    'route: escalate_user — 灰区难断',
-    '',
-    '灰区 findings（Reader-Audit 抓出，带正文原句）：',
-    `  · [${FINDINGS[0].severity}] "${FINDINGS[0].quote}"（${FINDINGS[0].location}）—— ${FINDINGS[0].explanation}`,
-    '',
-    '【灰区上发】裁决器初审暂不可用（parse 失败/超时）——未自动采信，请你裁决。',
-    // dogfood R2 #107 / R1.4：describeAcceptSkip no-chapter 文案更新（自动建章未发生的原因说明）。
-    '灰区裁决：但无章节候选（章未在 project.yaml 注册或映射歧义，且不满足链侧自动建章条件（多章同 sort_order / 落位守卫未过 / 显式指定了 chapterId）——请先在工作台建章（章节列表空态「新建第一章」或 chapters/ 目录新建 .md 文件））——无法裁决落盘。',
-  ].join('\n');
-
   // ─── a) W1a：escalate-pause（灰区裁决暂停）→ findings 透传（裁决 UI 消费面）───
 
   it('suggest mode + escalate-pause → metadata.findings 透传 + workbench-chapter-draft（escalate-pause ≠ stage pause）', async () => {
@@ -443,5 +436,154 @@ describe('write_chapter Story 3.7 findings metadata 透传', () => {
     expect(meta.findings).toBeDefined();
     expect(meta.findings!.route).toBe('escalate_user');
     expect(meta.findings!.items).toEqual(FINDINGS);
+  });
+
+  function setupPlanOverride(
+    qualifyImpl: ReturnType<typeof vi.fn>,
+    landImpl?: ReturnType<typeof vi.fn>,
+  ) {
+    const register = vi.fn(async () => ({
+      kind: 'candidate' as const,
+      index: PLAN_ESCALATION_OVERRIDE_CANDIDATE_INDEX,
+      text: PLAN_ESCALATION_OVERRIDE_HEADLINE,
+    }));
+    ctx.questionChannel = { register };
+    ctx.skillExecutor = {
+      ...ctx.skillExecutor!,
+      qualifyChapterLanding: qualifyImpl,
+      ...(landImpl ? { landChapterCandidate: landImpl } : {}),
+    };
+    return register;
+  }
+
+  const makePlanPause = (runId: string, findings: Array<{ dimension: string; note: string }>) => ({
+    runId,
+    status: 'paused',
+    escalatePause: true as const,
+    errors: [] as string[],
+    planEscalate: {
+      verdict: 'escalate' as const,
+      loopLabel: 'plan' as const,
+      summary: '写前规划存在冲突',
+      findings: findings.map((f) => ({ ...f, severity: 'hard' as const, grounding: 'brief' })),
+    },
+  });
+
+  it('maps English plan review dimensions to plain Chinese, separates CommonMark paragraph with \\n\\n, and lets option 3 resume directly into drafting & landing', async () => {
+    const dimPairs =
+      'red-line:红线约束,info-gap-control:信息差控制,drama-quality:戏剧张力,premise-compliance:设定契合,pacing-budget:节奏控制,pacing:节奏控制,character-voice:角色声线,voice:角色声线,book-fit:全书契合,writability:可写性';
+    for (const entry of dimPairs.split(',')) {
+      const [raw, zh] = entry.split(':');
+      expect(formatPlanReviewDimensionLabel(raw!)).toBe(zh);
+    }
+
+    writeReadyProject();
+    setSession('execution');
+    runChapterChain
+      .mockResolvedValueOnce(
+        makePlanPause('run-plan-pause-1', [
+          { dimension: 'red-line', note: '提前暴露秘密' },
+          { dimension: 'info-gap-control', note: '视角边界冲突' },
+        ]),
+      )
+      .mockResolvedValueOnce({
+        runId: 'run-resumed-writer-2',
+        status: 'completed',
+        draftTitle: '第7章',
+        draftWordCount: 3200,
+        draftText: '作者显式放行后产出的第七章正文。',
+        routeDecision: { decision: 'accept_as_truth', reason: '终稿通过' },
+        chapter_accept: {
+          chapterId: 'ch_007',
+          runId: 'run-resumed-writer-2',
+          candidate: { title: '第7章', content: '作者显式放行后产出的第七章正文。' },
+        },
+        errors: [],
+      });
+
+    const qualify = vi.fn(async () => true);
+    const land = vi.fn(async () => ({
+      title: 'accept_chapter_candidate',
+      output: '已落盘 ch_007',
+      metadata: { type: 'workbench-chapter-landed', applied: true, chapterId: 'ch_007' },
+    }));
+    const register = setupPlanOverride(qualify, land);
+    const result = await (await fixtureChapterTool()).execute(
+      { episodeId: 'ep1', chapterId: 'ch_007', chapterBrief: { goal: '推进第7章' } },
+      ctx,
+    );
+
+    const q = (register.mock.calls[0] as unknown[])[1] as {
+      question: string;
+      candidates: Array<{ headline: string }>;
+    };
+    expect(q.question).toContain('红线约束：提前暴露秘密');
+    expect(q.question).toContain('信息差控制：视角边界冲突');
+    expect(q.question).not.toMatch(/red-line：|info-gap-control：/);
+    expect(q.question).toContain(
+      '\n\n请确认按审阅意见修正规划后继续写、先讨论规划冲突，或直接按当前规划开写。',
+    );
+    expect(q.candidates.map((c) => c.headline)).toEqual([
+      '按审阅意见修正规划并继续写',
+      '先讨论规划冲突，暂不开写',
+      '我已知晓冲突，直接按当前规划开写',
+    ]);
+    expect(runChapterChain).toHaveBeenCalledTimes(2);
+    expect(runChapterChain.mock.calls[1]?.[2]?.resume).toEqual({ fromSnapshot: true });
+    expect(qualify).toHaveBeenCalledTimes(2);
+    expect(land).toHaveBeenCalledTimes(1);
+    expect(result.metadata).toMatchObject({
+      type: 'workbench-chapter-landed',
+      applied: true,
+      planReviewOverriddenByAuthor: true,
+      authorContentDecision: {
+        kind: 'candidate',
+        index: 2,
+        text: PLAN_ESCALATION_OVERRIDE_HEADLINE,
+      },
+    });
+  });
+
+  it('refuses option 3 resume fail-closed when execution authority was revoked or qualifier is absent during deliberation', async () => {
+    writeReadyProject();
+    setSession('execution');
+    runChapterChain.mockResolvedValueOnce(
+      makePlanPause('run-plan-pause-revoked', [{ dimension: 'red-line', note: '冲突' }]),
+    );
+    setupPlanOverride(vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false));
+    const result = await (await fixtureChapterTool()).execute(
+      { episodeId: 'ep1', chapterId: 'ch_007', chapterBrief: { goal: '推进第7章' } },
+      ctx,
+    );
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect(result.metadata?.planReviewOverriddenByAuthor).toBeUndefined();
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
+
+    // Missing qualifyChapterLanding at resume time must also fail closed (never default to true).
+    runChapterChain.mockClear();
+    runChapterChain.mockResolvedValueOnce(
+      makePlanPause('run-plan-pause-no-qualifier', [{ dimension: 'red-line', note: '冲突' }]),
+    );
+    const register = setupPlanOverride(vi.fn());
+    const directCtx: ToolContext = {
+      ...ctx,
+      nativeTurnReference: { sessionId: 'leader-session-1', originalRequestId: 'req-1' },
+      skillExecutor: { ...ctx.skillExecutor!, qualifyChapterLanding: undefined },
+    };
+    const missingQualifyOutcome = await executeChapterChainAndDecide({
+      params: { episodeId: 'ep1', chapterId: 'ch_007', chapterBrief: { goal: '推进第7章' } },
+      ctx: directCtx,
+      project: {
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+        novelChapters: [],
+      } as never,
+      initialArtifacts: {},
+      gateState: { executionLanding: true, landingTarget: 'ch_007', advisoryWarnings: [] },
+      control: () => ({}),
+    });
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect(missingQualifyOutcome.planReviewOverriddenByAuthor).toBeUndefined();
+    expect(missingQualifyOutcome.summary.status).toBe('paused');
   });
 });

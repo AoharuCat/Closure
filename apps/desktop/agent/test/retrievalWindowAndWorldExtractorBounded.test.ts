@@ -334,6 +334,7 @@ describe('Fix Wave #15 — P1-5 plan escalation copy without draft', () => {
     expect(planCall[1].candidates.map((c) => c.headline)).toEqual([
       '按审阅意见修正规划并继续写',
       '先讨论规划冲突，暂不开写',
+      '我已知晓冲突，直接按当前规划开写',
     ]);
 
     const draftCtx = makeCtx();

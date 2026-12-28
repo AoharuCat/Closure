@@ -197,6 +197,13 @@ export const WritingChapterRow = memo(function WritingChapterRow({
             />
           ) : null}
         </Button>
+        {derivation?.stale === true && staleLabel !== undefined ? (
+          <Tooltip label={staleLabel}>
+            <span className="writing-chapter-stale" aria-label={staleLabel}>
+              {staleLabel}
+            </span>
+          </Tooltip>
+        ) : null}
         {projectPath && !isSandboxShowcase ? (
           <Menu open={menuOpen} onOpenChange={(_, data) => setMenuOpen(data.open)}>
             <MenuTrigger disableButtonEnhancement>
@@ -251,13 +258,6 @@ export const WritingChapterRow = memo(function WritingChapterRow({
           </Menu>
         ) : null}
       </div>
-      {derivation?.stale === true && staleLabel !== undefined ? (
-        <Tooltip label={staleLabel}>
-          <span className="writing-chapter-stale" aria-label={staleLabel}>
-            {staleLabel}
-          </span>
-        </Tooltip>
-      ) : null}
       {onOpenStorySyncDraft && (
         <Button
           className="writing-chapter-meta-action"

@@ -173,14 +173,8 @@ declare module '../contracts/run' {
 // 不做语义判断——回环 verdict 归 LLM（through 节点判），runChain 只机械执行 LLM 判定（跳回环体 /
 // escalate-pause / 终态前进）。brief 编译节点的 #6 汇编也是纯代码（别处）。
 //
-// context isolation（ADR-17）：runChain 返完整 RunSnapshot，但 runChapterChain（Step 5）只把
+// context isolation（ADR-17）：runChain 返完整 RunSnapshot，但 runChapterChain 只把
 // summarizeRunSnapshot(snapshot) 回给 leader（不灌内部 trace）。
-//
-// expected_downstream_consumers:
-// - Story 4.0 Step 5：runChapterChain（workflow.ts）dispatchSubagent complete 回调调 runChain。
-// - Story 4.3：onCheckpoint 扩 pause 行为（半自动模式配置）。
-// - 链流程重排 W1c/W1d：brief-reviewer-node / revision-optimizer-node 节点工厂 + 双环装配。
-//
 /**
  * 顺序驱动链段节点（design §4.1）。
  *
@@ -359,6 +353,15 @@ export async function runChain(opts: RunChainOptions, deps: RunChainDeps): Promi
 
   if (nativeExecution) run.artifacts[NATIVE_CHAIN_EXECUTION_KEY] = nativeExecution;
   opts.onRunStarted?.(run);
+  const markNodeCompleted = (nodeId: string): void => {
+    everCompletedSet.add(nodeId);
+    if (!completedSet.has(nodeId)) {
+      completedSet.add(nodeId);
+      run.completedNodes.push(nodeId);
+    }
+    run.pendingNodes = run.pendingNodes.filter((id) => id !== nodeId);
+    run.completedNodeCount = run.completedNodes.length;
+  };
   let lastCheckpointStage: CheckpointStage | undefined;
   // Callers read signal synchronously at their state/effect/return boundary.
   // Only actual cancellation may yield for the finite metadata closeout.
@@ -598,13 +601,7 @@ export async function runChain(opts: RunChainOptions, deps: RunChainDeps): Promi
     // ── 写 artifact + completedNodes（去重，闭环重跑不重复 push）──
     run.artifacts[result.stateKey] = result.artifact;
     if (nativeExecution) nativeExecution.nodes[def.id].completed = true;
-    everCompletedSet.add(def.id);
-    if (!completedSet.has(def.id)) {
-      completedSet.add(def.id);
-      run.completedNodes.push(def.id);
-    }
-    run.pendingNodes = run.pendingNodes.filter((id) => id !== def.id);
-    run.completedNodeCount = run.completedNodes.length;
+    markNodeCompleted(def.id);
     run.failedNodeId = undefined;
     run.resumable = undefined;
     opts.onNodeDone?.(def.id, 'done');
@@ -629,7 +626,9 @@ export async function runChain(opts: RunChainOptions, deps: RunChainDeps): Promi
           earlyExited: true,
           summary: prevSummary.length > 0 ? `${prevSummary}；${earlyExitNote}` : earlyExitNote,
         };
+        markNodeCompleted(throughDef.id);
         emitVerdictOverwritten(run, opts, throughDef.id, throughStateKey);
+        opts.onNodeDone?.(throughDef.id, 'done');
         pushError(
           run,
           `plan loop early-exit (structural fingerprint unchanged after Pass 1 revise) at "${throughDef.id}"; forced escalate`,

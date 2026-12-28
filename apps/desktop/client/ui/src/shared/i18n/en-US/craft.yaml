@@ -951,7 +951,7 @@ kbIndex:
   degradedMixed: "Existing vectors come from {n} different model versions — mixed vector spaces. A full rebuild is required."
   degradedAction: "Check the active retrieval backend, then rebuild this index. Load the model or connect first if needed."
   # ── Rebuild buttons ──
-  rebuildCraft: "Rebuild Craft KB"
+  rebuildCraft: "Rebuild Craft Knowledge Base"
   rebuildStory: "Rebuild Setting Index"
   rebuilding: "Rebuilding…"
   # ── Toasts ──

@@ -989,11 +989,11 @@ kbIndex:
   degradedMixed: "存量向量来自 {n} 个不同的模型版本，几何空间混杂——需整体重建才能生效。"
   degradedAction: "先检查当前检索后端，再重建此索引；必要时先加载模型或连接云端。"
   # ── Rebuild buttons ──
-  rebuildCraft: "重建 Craft KB"
+  rebuildCraft: "重建技法知识库"
   rebuildStory: "重建设定索引"
   rebuilding: "重建中…"
   # ── Toasts ──
-  rebuildCraftSuccess: "Craft 知识库已重建，共 {n} 条。"
+  rebuildCraftSuccess: "技法知识库已重建，共 {n} 条。"
   rebuildStorySuccess: "设定索引已重建，共 {n} 条。"
   indexedSuccess: "设定卡片索引就绪，共 {n} 张。"
   indexedError: "设定卡片索引出错：{reason}"

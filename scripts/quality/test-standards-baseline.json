@@ -2034,7 +2034,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/chainTimeline.test.ts",
-      "maxLines": 922
+      "maxLines": 921
     },
     {
       "rule": "max-test-file-lines",

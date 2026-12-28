@@ -12,31 +12,22 @@ import {
 
 // ── 数据结构（design §2.1） ──
 
-/**
- * 时间线单节点 entry（append-only——每 attempt 一 entry，到达序即圈序）。
- */
+/** 时间线单节点 entry（append-only：每 attempt 一条，到达序即圈序）。 */
 export type TimelineNodeEntry = {
   nodeId: string;
-  /** 流式轮次计数快照（同 run 环重跑不变；跨 run redo +1——辨新 run，非 attempt 锚）。 */
+  /** 流式轮次计数快照（同 run 环重跑不变；跨 run redo +1）。 */
   seq: number;
   status: 'running' | 'done' | 'error' | 'blocked';
-  /**
-   * chain-node-artifact 产出快照（五 kind）。同 attempt 覆写重发（through verdict）取末帧；
-   * 历史 attempt 各持自己的帧（append-only）。
-   */
+  /** chain-node-artifact 产出快照（同 attempt 覆写取末帧）。 */
   summary?: ChainNodeArtifactSummary;
   tools: ChainToolEventData[];
   reasoning: Array<{ messageId: string; phase?: string; text: string }>;
   at: number;
-  /** Completion timestamp stamped when transitioning out of `running` so durations stay frozen. */
+  /** 冻结耗时用时间戳（收口或哨兵 paused/终态时写入）。 */
   completedAt?: number;
 };
 
-/**
- * 单会话时间线。`runEnded` 是新 run 重置判据（哨兵终态 / finalize 兜底写入——design §2.1
- * 「同 session 终态后首条链事件 = 新 run → 重置」所需的终态记忆；终态期间 entries 保留回看，
- * 重置发生在下一 run 首条链事件时）。
- */
+/** 单会话时间线。`runEnded` 标记终态记忆；下一 run 首条链事件到达时重置。 */
 export type ChainTimelineState = {
   sessionId: string;
   entries: TimelineNodeEntry[];
@@ -48,10 +39,7 @@ export type ChainTimelineState = {
   updatedAt: number;
 };
 
-/**
- * escalate findings 单条（防御投影后的视图——agent 侧 EscalateFinding 的 mirror 形态；
- * severity 二值 + grounding 三字段非空是硬要求，坏条目在投影层单独丢弃）。
- */
+/** escalate findings 单条（severity 二值 + grounding 三字段非空；坏条目单独丢弃）。 */
 export type EscalateFindingsItem = {
   subClass?: string;
   severity: 'block' | 'warn';
@@ -61,13 +49,7 @@ export type EscalateFindingsItem = {
   attribution?: (typeof REVIEW_ATTRIBUTION_VALUES)[number];
 };
 
-/**
- * escalate findings 路由缓存条目（metadata.findings 松散通道形态）。items 空 = 「已审核」
- * 锚点（mirror write-chapter.ts 空 findings 仍附——后续空审核结果让旧卡降级）。
- *
- * CR-13：source/route 可选——resume IPC fallback 通道在 summary 无可推断字段（routeDecision /
- * planEscalate 都缺）时不造数据省略两键；metadata 通道两键恒在（extract 侧枚举校验）。
- */
+/** escalate findings 路由缓存条目（items 空 = 「已审核」锚点；IPC fallback 缺字段时不造数据）。 */
 export type PlanEscalateFindingsItem = {
   dimension: string;
   severity: 'hard' | 'soft';
@@ -82,21 +64,13 @@ export type EscalateFindingsEntry = EscalateFindingsContext &
     | { source: 'plan-review'; items: PlanEscalateFindingsItem[] }
   );
 
-/**
- * 时间线写回所需的 store 结构面（appStore 的 AppState 结构满足；结构性类型避免
- * appStore ↔ timeline 循环 import，mirror chainStreamBuffer 的 ChainBufferState 模式）。
- * 三键全 optional——最小测试 store 可缺省（缺省 = 时间线/escalate 不写，事件不炸）；
- * chainRunBySession 读侧只用于 paused 窗口跳过判定。
- */
+/** 时间线写回所需的 store 结构面（结构性类型避免循环 import；键全 optional 兼容最小测试 store）。 */
 export type ChainTimelineStateFace = {
   chainTimelineBySession?: Record<string, ChainTimelineState>;
   escalateFindingsBySession?: Record<string, EscalateFindingsEntry>;
   reviewResumeErrorBySession?: Record<string, unknown>;
   chainRunBySession?: Record<string, { status: string }>;
-  /**
-   * 写作页观察链指针（writingPageSlice——CR-19 全局量控保护面：当前观察链不降级）。
-   * 缺省 = 无观察链（最小测试 store 可缺省）。
-   */
+  /** 写作页观察链指针（全局量控保护面：当前观察链不降级；可缺省）。 */
   selectedChainSessionId?: string | null;
 };
 
@@ -108,11 +82,7 @@ export type ChainTimelineStore<S extends ChainTimelineStateFace = ChainTimelineS
 /** 会话 reasoning 总量 cap（design §2.1：如 256K，超则丢最旧 segment LRU）。 */
 export const SESSION_REASONING_TOTAL_CAP = 256 * 1024;
 
-/**
- * 全局 reasoning 总预算（CR-19 分层保留——终态链 timeline 每章永久滞留，reasoning 是 ~10×
- * 载荷的大头）。单位 = text.length（UTF-16 code unit 数，与 per-session cap 同口径；2M chars
- * 是「2MB 字节预算」的近似锚——CJK 1 char ≈ 1 code unit，同 cap 家族口径一致不混字节制）。
- */
+/** 全局 reasoning 总预算（UTF-16 code unit 数，与 per-session cap 同口径）。 */
 export const GLOBAL_TIMELINE_REASONING_CAP = 2 * 1024 * 1024;
 
 /** 节流 flush 基准窗（mirror chainStreamBuffer BASE_FLUSH_MS；reasoning 已被 per-segment cap 钳制，无长文降频门）。 */
@@ -147,10 +117,7 @@ export function __clearChainTimelineState(): void {
   timelineLatestStore = null;
 }
 
-/**
- * 会话删除时清理模块级缓冲（store 侧键由 deleteAgentSession 清——本函数只管模块 Map +
- * 计时器；调用点 mirror forgetChainRunBuffer）。
- */
+/** 会话删除时清理模块级缓冲与计时器（store 侧键由 deleteAgentSession 清）。 */
 export function forgetChainTimeline(sessionId: string): void {
   timelinePendingReasoning.delete(sessionId);
   if (timelinePendingReasoning.size === 0) stopTimelineFlushTimer();
@@ -171,6 +138,12 @@ function lastEntryIndexForNode(entries: TimelineNodeEntry[], nodeId: string): nu
     if (entries[i].nodeId === nodeId) return i;
   }
   return -1;
+}
+
+function unfreezeResumedEntry(entry: TimelineNodeEntry, now: number): TimelineNodeEntry {
+  return entry.status === 'running' && typeof entry.completedAt === 'number'
+    ? { ...entry, at: now - Math.max(0, entry.completedAt - entry.at), completedAt: undefined }
+    : entry;
 }
 
 /** 泛型 store → 基面 store（mirror chainStreamBuffer asBaseStore：单一写面收口，避泛型 Partial 赋值不可证）。 */
@@ -195,14 +168,7 @@ function writeTimelineState<S extends ChainTimelineStateFace>(
   enforceGlobalTimelineCap(base); // CR-19：entry 写入后触发全局预算分层保留
 }
 
-/**
- * 新 run 重置（终态记忆命中 = 本事件是新 run 首条链事件）：清 entries + 丢弃旧 run 尾部
- * pending（不落新 run）。终态期间的 entries 回看义务已由上一 run 的 ended 态承载完毕。
- *
- * CR-3：escalateFindingsBySession[sid] 同点失效——上一 run 的裁决卡跨 run 残留会在后续
- * stub/中断暂停（无 pausedReview）时渲染陈旧裁决卡且挂真动作。与时间线重置同一判据
- * （runEnded 消费），同一原子写落盘。
- */
+/** 新 run 重置：清 entries、丢旧 pending，并同点失效旧 escalateFindings 与 resume 错误。 */
 function resetIfNewRun<S extends ChainTimelineStateFace>(
   store: ChainTimelineStore<S>,
   sessionId: string,
@@ -234,24 +200,45 @@ function resetIfNewRun<S extends ChainTimelineStateFace>(
   base.setState(patch);
 }
 
-/**
- * runEnded 标记写入（哨兵终态 / finalize 兜底）：仅在既有时间线上标记——无条目的会话不
- * 建空态（终态记忆只在有东西可保留时才有意义）。等值跳过。
- */
+/** runEnded 标记写入：同步冻结仍在 running 且未记 completedAt 的节点耗时；等值跳过。 */
 function markTimelineEnded<S extends ChainTimelineStateFace>(
   store: ChainTimelineStore<S>,
   sessionId: string,
   ended: boolean,
+  errorMessage?: string,
 ): void {
   const base = asTimelineBaseStore(store);
   const timelines = base.getState().chainTimelineBySession;
   if (timelines === undefined) return;
   const prev = timelines[sessionId];
-  if (!prev || ((prev.runEnded ?? false) === ended && prev.preparingLabel === undefined)) return;
+  if (!prev) return;
+  const hasUnfrozen = prev.entries.some(
+    (e) => e.status === 'running' && e.completedAt === undefined,
+  );
+  if (
+    (prev.runEnded ?? false) === ended &&
+    prev.preparingLabel === undefined &&
+    errorMessage === undefined &&
+    !hasUnfrozen
+  )
+    return;
+  const now = Date.now();
+  const entries = hasUnfrozen
+    ? prev.entries.map((e) =>
+        e.status === 'running' && e.completedAt === undefined ? { ...e, completedAt: now } : e,
+      )
+    : prev.entries;
   base.setState({
     chainTimelineBySession: {
       ...timelines,
-      [sessionId]: { ...prev, preparingLabel: undefined, runEnded: ended },
+      [sessionId]: {
+        ...prev,
+        entries,
+        preparingLabel: undefined,
+        ...(errorMessage !== undefined ? { errorMessage } : {}),
+        ...(ended || prev.runEnded !== undefined ? { runEnded: ended } : {}),
+        ...(errorMessage !== undefined || hasUnfrozen ? { updatedAt: now } : {}),
+      },
     },
   });
 }
@@ -336,10 +323,12 @@ function commitTimelineReasoning<S extends ChainTimelineStateFace>(
     };
     const idx = lastEntryIndexForNode(tl.entries, pending.nodeId);
     if (idx >= 0 && tl.entries[idx].status === 'running') {
-      const target = tl.entries[idx];
+      const now = Date.now();
+      const target = unfreezeResumedEntry(tl.entries[idx], now);
       const lastSeg = target.reasoning[target.reasoning.length - 1];
       // 等值跳过（mirror 链缓冲 streamText 节流纪律——空转 flush 窗不产 store 写）。
       if (
+        target === tl.entries[idx] &&
         lastSeg &&
         lastSeg.messageId === pending.messageId &&
         lastSeg.text === pending.text &&
@@ -356,7 +345,7 @@ function commitTimelineReasoning<S extends ChainTimelineStateFace>(
         ...tl,
         preparingLabel: undefined,
         entries: enforceReasoningTotalCap(entries),
-        updatedAt: Date.now(),
+        updatedAt: now,
       };
     }
     return {
@@ -396,11 +385,7 @@ function ensureTimelineFlushTimer<S extends ChainTimelineStateFace>(
 
 // ── apply 函数族（dispatcher 调用入口） ──
 
-/**
- * chain-delta 到达（时间线面）：text 通道只参与新 run 边界判定不积累（正文流 streamText
- * 单源）；reasoning 通道经模块级 pending 缓冲节流积累（messageId 换轮分段、phase 透传、
- * per-segment cap 保尾弃头）。run paused 期间跳过（CR-21 口径——审阅等待期思考不假滚动）。
- */
+/** chain-delta 到达：text 参与新 run 边界与解冻但不积累；reasoning 节流积累，paused 期跳过。 */
 export function applyTimelineChainDelta<S extends ChainTimelineStateFace>(
   store: ChainTimelineStore<S>,
   sessionId: string,
@@ -416,8 +401,29 @@ export function applyTimelineChainDelta<S extends ChainTimelineStateFace>(
 ): void {
   if (store.getState().chainTimelineBySession === undefined) return;
   resetIfNewRun(store, sessionId);
+  if (
+    data.channel === 'reasoning' &&
+    store.getState().chainRunBySession?.[sessionId]?.status === 'paused'
+  )
+    return;
+  const curEntries = store.getState().chainTimelineBySession?.[sessionId]?.entries;
+  const hit = curEntries ? lastEntryIndexForNode(curEntries, data.nodeId) : -1;
+  if (
+    hit >= 0 &&
+    curEntries![hit].status === 'running' &&
+    curEntries![hit].completedAt !== undefined
+  ) {
+    writeTimelineState(store, sessionId, (tl) => {
+      const idx = lastEntryIndexForNode(tl.entries, data.nodeId);
+      const now = Date.now();
+      const unfrozen = idx >= 0 ? unfreezeResumedEntry(tl.entries[idx], now) : undefined;
+      if (!unfrozen || unfrozen === tl.entries[idx]) return tl;
+      const entries = [...tl.entries];
+      entries[idx] = unfrozen;
+      return { ...tl, preparingLabel: undefined, entries, updatedAt: now };
+    });
+  }
   if (data.channel !== 'reasoning') return; // text：run 边界判定已过，正文不进时间线
-  if (store.getState().chainRunBySession?.[sessionId]?.status === 'paused') return; // CR-21
 
   const key = `${data.nodeId}#${data.seq}`;
   let pending = timelinePendingReasoning.get(sessionId);
@@ -465,10 +471,7 @@ function appendTimelineEntry(tl: ChainTimelineState, entry: TimelineNodeEntry): 
   return { ...tl, preparingLabel: undefined, entries: [...tl.entries, entry], updatedAt: entry.at };
 }
 
-/**
- * chain-tool 到达（调查层累积，低频直写）：追加进该 nodeId 当前 attempt entry；无开 entry
- * （环重跑首事件 / 事件丢失兜底）则新 entry。
- */
+/** chain-tool 到达：追加进当前 attempt entry；无开 entry 则新建。 */
 export function applyTimelineTool<S extends ChainTimelineStateFace>(
   store: ChainTimelineStore<S>,
   sessionId: string,
@@ -478,10 +481,12 @@ export function applyTimelineTool<S extends ChainTimelineStateFace>(
   resetIfNewRun(store, sessionId);
   writeTimelineState(store, sessionId, (tl) => {
     const idx = lastEntryIndexForNode(tl.entries, data.nodeId);
+    const now = Date.now();
     if (idx >= 0 && tl.entries[idx].status === 'running') {
       const entries = [...tl.entries];
-      entries[idx] = { ...entries[idx], tools: [...entries[idx].tools, data] };
-      return { ...tl, preparingLabel: undefined, entries, updatedAt: Date.now() };
+      const target = unfreezeResumedEntry(entries[idx], now);
+      entries[idx] = { ...target, tools: [...target.tools, data] };
+      return { ...tl, preparingLabel: undefined, entries, updatedAt: now };
     }
     return appendTimelineEntry(tl, {
       nodeId: data.nodeId,
@@ -489,16 +494,12 @@ export function applyTimelineTool<S extends ChainTimelineStateFace>(
       status: 'running',
       tools: [data],
       reasoning: [],
-      at: Date.now(),
+      at: now,
     });
   });
 }
 
-/**
- * chain-node-artifact 到达（产出快照，低频直写）：**每 attempt 新 entry；同 attempt 覆写
- * 重发（through verdict）取末帧**——判据 = 该 nodeId 最后 entry 仍 running（artifact 结构性
- * 先于同节点 done 帧，closed 后再达即属新 attempt 的环重跑首帧）。
- */
+/** chain-node-artifact 到达：同 attempt running 时覆写取末帧，否则新开 entry。 */
 export function applyTimelineArtifact<S extends ChainTimelineStateFace>(
   store: ChainTimelineStore<S>,
   sessionId: string,
@@ -508,11 +509,12 @@ export function applyTimelineArtifact<S extends ChainTimelineStateFace>(
   resetIfNewRun(store, sessionId);
   writeTimelineState(store, sessionId, (tl) => {
     const idx = lastEntryIndexForNode(tl.entries, data.nodeId);
+    const now = Date.now();
     if (idx >= 0 && tl.entries[idx].status === 'running') {
-      // 同 attempt 覆写（through verdict 重发）取末帧。
       const entries = [...tl.entries];
-      entries[idx] = { ...entries[idx], seq: data.seq, summary: data.summary };
-      return { ...tl, preparingLabel: undefined, entries, updatedAt: Date.now() };
+      const target = unfreezeResumedEntry(entries[idx], now);
+      entries[idx] = { ...target, seq: data.seq, summary: data.summary };
+      return { ...tl, preparingLabel: undefined, entries, updatedAt: now };
     }
     return appendTimelineEntry(tl, {
       nodeId: data.nodeId,
@@ -521,16 +523,12 @@ export function applyTimelineArtifact<S extends ChainTimelineStateFace>(
       summary: data.summary,
       tools: [],
       reasoning: [],
-      at: Date.now(),
+      at: now,
     });
   });
 }
 
-/**
- * chain-node-done 到达：普通 nodeId = attempt 收口（status 步进；closed 后再达 = resume
- * done 帧重放——累积无洞契约，absorb 不建重复 entry）；哨兵 = run 终态帧（pending 尾巴
- * force 落 store + 清缓冲；非 paused 终态标 runEnded——paused resume 续同链不清）。
- */
+/** chain-node-done：普通 nodeId 收口；哨兵帧冻结耗时并处理终态/paused。 */
 export function applyTimelineNodeDone<S extends ChainTimelineStateFace>(
   store: ChainTimelineStore<S>,
   sessionId: string,
@@ -559,16 +557,17 @@ export function applyTimelineNodeDone<S extends ChainTimelineStateFace>(
     const errorMessage =
       typeof data.error === 'string' && data.error.trim() ? data.error.trim() : undefined;
     const prev = asTimelineBaseStore(store).getState().chainTimelineBySession?.[sessionId];
-    if (errorMessage !== undefined || prev?.preparingLabel !== undefined) {
+    if (errorMessage !== undefined && !prev) {
+      const now = Date.now();
       writeTimelineState(store, sessionId, (tl) => ({
         ...tl,
         preparingLabel: undefined,
-        errorMessage: errorMessage ?? tl.errorMessage,
+        errorMessage,
         runEnded: ended,
-        updatedAt: Date.now(),
+        updatedAt: now,
       }));
     } else {
-      markTimelineEnded(store, sessionId, ended);
+      markTimelineEnded(store, sessionId, ended, errorMessage);
     }
     if (ended) enforceGlobalTimelineCap(asTimelineBaseStore(store));
     return;

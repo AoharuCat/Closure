@@ -101,7 +101,7 @@ export function appendSessionStateTailSections(
         ? `（此处列前 ${shown.length} 章 / 共 ${staleChapters.length} 章）`
         : `（共 ${staleChapters.length} 章）`;
     lines.push(
-      `【待同步已改章节（2A 写后状态提醒）】${countLabel}：以下已写章节的正文已被修改，但对应的世界状态、伏笔、成长弧与摘要尚未同步回项目设定。在继续写新章或基于设定做重要查询前，请先主动提醒作者同步这些章节的状态；取得作者授权后可调用 sync_chapter_state（传入 chapterId / episodeId）完成等价 E 段状态回流，或引导作者在写作页点击「一键同步本章状态」：`,
+      `【待同步已改章节（2A 写后状态提醒）】${countLabel}：以下已写章节的正文已被修改，但对应的世界状态、伏笔、成长弧与摘要尚未同步回项目设定。在继续写新章或基于设定做重要查询前，请先主动提醒作者同步这些章节的状态；取得作者授权后可直接调用 sync_chapter_state（传入 chapterId / episodeId）完成等价 E 段状态回流，或引导作者点击写作页左侧章节栏顶部带橙色数字的刷新按钮 → 打开「作品资料」完成同步（请勿指引不存在的「一键同步本章状态」按钮）：`,
     );
     lines.push(chapterLines.join('\n'));
   }

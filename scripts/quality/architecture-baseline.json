@@ -298,10 +298,10 @@
       "file": "apps/desktop/agent/src/runtime/chainRunner.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1676 lines (limit 800)",
-      "line": 1676,
+      "sample": "1675 lines (limit 800)",
+      "line": 1675,
       "count": 1,
-      "maxLines": 1676
+      "maxLines": 1675
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/runtime/drawVariants.ts|<file-lines>|max-lines:800",
@@ -2850,10 +2850,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/chainStreamBuffer.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1046 lines (limit 800)",
-      "line": 1046,
+      "sample": "1042 lines (limit 800)",
+      "line": 1042,
       "count": 1,
-      "maxLines": 1046
+      "maxLines": 1042
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/creativeFieldsSlice.ts|<file-lines>|max-lines:800",
@@ -6523,10 +6523,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/chainTimeline.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "788 lines (limit 500)",
-      "line": 788,
+      "sample": "787 lines (limit 500)",
+      "line": 787,
       "count": 1,
-      "maxLines": 788
+      "maxLines": 787
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/store/chapterDerivationSlice.ts|<file-lines>|max-lines:500",
@@ -11279,7 +11279,7 @@
       "symbol": "evaluateProjectPreWriteReadiness->existsSync",
       "anchor": "1fa3aced5e2ab563",
       "sample": "const writingRulesInitialized = existsSync(",
-      "line": 1208,
+      "line": 1211,
       "count": 1
     },
     {
@@ -11289,7 +11289,7 @@
       "symbol": "isChapterExcludedForStaleTrack->existsSync",
       "anchor": "d4b2b64ac58afe4d",
       "sample": "if (existsSync(absFile) && hasRestrictedFrontmatterFileSync(absFile, STALE_ADULT_ONLY_OPTS)) {",
-      "line": 3088,
+      "line": 3089,
       "count": 1
     },
     {

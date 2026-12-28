@@ -64,6 +64,7 @@ export async function settleChapterPostWrite(args: {
     contentDecisionRequired,
     isEscalatePause,
     authorContentDecision,
+    planReviewOverriddenByAuthor,
   } = execution;
 
   const lines: string[] = [`status: ${summary.status}`];
@@ -257,10 +258,15 @@ export async function settleChapterPostWrite(args: {
     }
   }
 
+  if (planReviewOverriddenByAuthor) {
+    lines.push('【作者已显式放行写前规划冲突】已按当前规划直接进入正文写作。');
+  }
+
   const metadata: Record<string, unknown> = {
     summary,
     ...nativeChapterModelMetadata(summary),
     ...(authorContentDecision ? { authorContentDecision } : {}),
+    ...(planReviewOverriddenByAuthor ? { planReviewOverriddenByAuthor: true } : {}),
     ...(degradedWithoutSceneGraph ? { degradedWithoutSceneGraph: true, degradationNotice } : {}),
     ...(gateState.advisoryWarnings.length > 0
       ? { prewriteAdvisoryWarnings: gateState.advisoryWarnings }

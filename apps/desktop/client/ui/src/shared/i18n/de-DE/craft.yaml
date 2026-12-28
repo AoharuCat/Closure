@@ -928,11 +928,11 @@ kbIndex:
   degradedMixed: "Bestehende Vektoren stammen aus {n} verschiedenen Modellversionen (gemischte Vektorräume) – vollständiger Neuaufbau nötig."
   degradedAction: "Prüfe das aktive Retrieval-Backend und baue den Index neu auf. Modell bei Bedarf vorher laden oder verbinden."
   # ── Rebuild buttons ──
-  rebuildCraft: "Craft KB neu bauen"
+  rebuildCraft: "Schreibtechnik-Wissensdatenbank neu aufbauen"
   rebuildStory: "Setting-Index neu bauen"
   rebuilding: "Wird neu gebaut…"
   # ── Toasts ──
-  rebuildCraftSuccess: "Craft KB neu aufgebaut – {n} Einträge."
+  rebuildCraftSuccess: "Schreibtechnik-Wissensdatenbank neu aufgebaut – {n} Einträge."
   rebuildStorySuccess: "Setting-Index neu aufgebaut – {n} Einträge."
   indexedSuccess: "Setting-Kartenindex bereit – {n} Karten."
   indexedError: "Fehler beim Setting-Kartenindex: {reason}"
