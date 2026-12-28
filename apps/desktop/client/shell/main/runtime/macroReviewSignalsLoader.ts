@@ -364,7 +364,7 @@ export function loadMacroLedgerSignals(input: {
           : growth
             ? [
                 ...(growth.turning_points ?? []).map((tp) => ({
-                  predicate: 'growth_turning_point',
+                  predicate: '成长转折',
                   fromValue: growth.start_state,
                   toValue: tp.turning_point,
                   chapterId: null,
@@ -372,7 +372,7 @@ export function loadMacroLedgerSignals(input: {
                 ...(growth.end_state
                   ? [
                       {
-                        predicate: 'growth_arc',
+                        predicate: '成长弧线',
                         fromValue: growth.start_state,
                         toValue: growth.end_state,
                         chapterId: null,

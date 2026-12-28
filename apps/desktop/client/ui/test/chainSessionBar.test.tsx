@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/shared/i18n/useI18n', () => ({
   useI18n: (locale: string) => ({
     t: (key: string) => key,
+    tOr: (key: string) => key,
     tArray: () => [],
     ready: true,
   }),
@@ -31,6 +32,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 
 import { ChainSessionBar } from '../src/features/writing/ChainSessionBar';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import { __clearAgentEventTracks, rememberSessionProject } from '../src/shared/store/agentEvents';
 
 const RUN_BASE = {
@@ -51,27 +53,42 @@ const CHAPTERS = [
 
 /** 两步落种（projectSubscription reset 先行——writingPage.test.tsx 同谱）。 */
 function seedState(overrides: Record<string, unknown> = {}) {
+  const { pausedReviewBySession, ...appOverrides } = overrides;
   useAppStore.setState({
     currentProject: { projectId: 'p1', name: 'P1', path: '/proj-1', type: 'novel' },
     resolvedLocale: 'zh-CN',
   } as any);
-  useAppStore.setState({ mainView: 'page', ...overrides } as any);
+  useAppStore.setState({ mainView: 'page', ...appOverrides } as any);
+  if (pausedReviewBySession !== undefined) {
+    useChapterReviewStore.setState({
+      pausedReviewBySession: pausedReviewBySession as any,
+    });
+  }
 }
 
 beforeEach(() => {
   localStorage.clear();
   __clearAgentEventTracks();
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
+    reviewResumingBySession: {},
+    reviewResumeErrorBySession: {},
+  });
 });
 
 afterEach(() => {
   cleanup();
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
+    reviewResumingBySession: {},
+    reviewResumeErrorBySession: {},
+  });
   useAppStore.setState({
     currentProject: null,
     novelChapters: [],
     chainRunBySession: {},
     chainRunAnchorByProject: {},
     selectedChainSessionId: null,
-    pausedReviewBySession: {},
   } as any);
   __clearAgentEventTracks();
 });
@@ -206,5 +223,30 @@ describe('观察切换（点 chip = setSelectedChainSessionId）', () => {
 
     fireEvent.click(chips[1]);
     expect(useAppStore.getState().selectedChainSessionId).toBe('c-b');
+  });
+
+  it('Fix Wave #14：多个无章号终结会话（error + aborted）收敛去重，避免顶部并排出现双「写章链」矛盾徽章', () => {
+    rememberSessionProject('c-err', '/proj-1');
+    rememberSessionProject('c-abt', '/proj-1');
+    seedState({
+      chainRunBySession: {
+        'c-err': { ...RUN_BASE, sessionId: 'c-err', status: 'error', updatedAt: 100 },
+        'c-abt': { ...RUN_BASE, sessionId: 'c-abt', status: 'aborted', updatedAt: 200 },
+      },
+    });
+
+    const observed = render(<ChainSessionBar observedChainId="c-err" />);
+    const observedChips = observed.container.querySelectorAll('.writing-chain-chip');
+    expect(observedChips).toHaveLength(1);
+    expect(observedChips[0].getAttribute('data-chain-status')).toBe('error');
+    expect(
+      observed.container.querySelector('[data-writing-chainbar]')?.getAttribute('data-chain-count'),
+    ).toBe('1');
+    observed.unmount();
+
+    const unobserved = render(<ChainSessionBar observedChainId={null} />);
+    const unobservedChips = unobserved.container.querySelectorAll('.writing-chain-chip');
+    expect(unobservedChips).toHaveLength(1);
+    expect(unobservedChips[0].getAttribute('data-chain-status')).toBe('aborted');
   });
 });

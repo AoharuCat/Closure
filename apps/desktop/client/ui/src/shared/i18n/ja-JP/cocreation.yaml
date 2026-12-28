@@ -522,10 +522,13 @@ cocreation:
       autoFactsTitle: 自動反映される事実メモ
       autoFactsEmpty: 自動メモはありません。
       handoffHeader: 第{index}巻「{volume}」（第{chapters}章）引き継ぎ要約
+      handoffHeaderNoTitle: "第{index}巻（第{chapters}章）引き継ぎ要約"
       handoffMetrics: 達成率 {fulfillment}・期限超過 {overdue}件・平均約{avgWords}字/章・未回収 {unresolvedThreads}件
       handoffForeshadows: 持ち越し伏線
       handoffInfoGaps: 未解決の情報差
       handoffGrowth: キャラ変化
+      fieldGrowthTurningPoint: "成長の転機"
+      fieldGrowthArc: "成長の軌跡"
       handoffHighlights: 残したい見どころ
       handoffMandates: 次段階メモ
       mandatesTitle: 確認待ちの改稿提案（チェックで反映）

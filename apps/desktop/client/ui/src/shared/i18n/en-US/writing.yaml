@@ -206,7 +206,7 @@ writing:
     errorBeforeStart: "Chapter writing stopped before the first step began. Recorded reason:"
     errorAtUnknown: "Failed node unknown (terminal frame not reached) — upstream nodes' timeline and artifacts are preserved."
     noErrorDetail: "(no error-detail frames — copy diagnostics and check the main-process log)"
-    retryHint: "Recovery: chapters already on disk can be re-extracted from the chapter list on the left; or re-dispatch from the chat panel. Chain-snapshot liveness after error is unverified — no checkpoint-restart promise."
+    retryHint: "Recovery: chapters already saved can be re-extracted from the chapter list on the left, or restarted from the chat panel. Snapshot state after a failed run is unverified, so direct checkpoint resume is unavailable."
     copyDiagnostics: "⧉ Copy diagnostics"
     copied: "Diagnostics copied to clipboard"
     copyFailed: "Copy failed (clipboard unavailable)"

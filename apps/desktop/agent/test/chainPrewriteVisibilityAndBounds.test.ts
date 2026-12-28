@@ -211,6 +211,8 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
     expect(DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds).toBe(60);
     expect(PREWRITE_CONSULTATION_LIMITS.researchMaxRounds).toBe(8);
     expect(PREWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(4);
+    expect(PREWRITE_CONSULTATION_LIMITS.researchTimeoutMs).toBe(120_000);
+    expect(PREWRITE_CONSULTATION_LIMITS.councilTimeoutMs).toBe(180_000);
 
     const seen: Array<{ role: string; maxRounds: number }> = [];
     const res = await runPreWriteImportanceConsultation({
@@ -252,6 +254,26 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
 
     expect(res).not.toBeNull();
     expect(res).toContain('保留席位1');
+  });
+
+  it('gives research and council independent per-stage timers instead of sharing one budget', async () => {
+    const res = await runPreWriteImportanceConsultation({
+      assessment: triggeredAssessment,
+      episodeId: 'ep-1',
+      episodeIndex: 0,
+      researchTimeoutMs: 70,
+      councilTimeoutMs: 70,
+      ctx: makeConsultCtx(new AbortController().signal, async (args) => {
+        await new Promise((resolve) => setTimeout(resolve, 45));
+        if (args.operationRole === 'chain-researcher') {
+          return { content: '研究员独立完成' };
+        }
+        return { content: '方向：议会独立完成\n理由：各自计时\n展开：总耗时超过单阶段预算仍成功' };
+      }),
+    });
+
+    expect(res).toContain('研究员独立完成');
+    expect(res).toContain('议会独立完成');
   });
 
   it('propagates parent AbortSignal immediately and never swallows user stop', async () => {

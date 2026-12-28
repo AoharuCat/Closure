@@ -232,6 +232,9 @@ describe('macroReviewSignalsLoader Wave 1C — 5 production dead-link fixes', ()
     expect(lin?.revealLayer).toBe(3);
     expect(lin?.revealStagnantChapters).toBe(16);
     expect(lin?.stateTransitions?.length).toBeGreaterThan(0);
+    expect(lin?.stateTransitions?.map((t) => t.predicate)).toContain('成长转折');
+    expect(lin?.stateTransitions?.map((t) => t.predicate)).not.toContain('growth_turning_point');
+    expect(lin?.stateTransitions?.map((t) => t.predicate)).not.toContain('growth_arc');
 
     const pack = packMacroReviewEvidence({
       projectId: 'p1',

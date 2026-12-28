@@ -1,14 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { askAuthorTool } from '../src/tool/ask-author';
+import { askAuthorParametersSchema, askAuthorTool } from '../src/tool/ask-author';
+import { toolInputJsonSchema } from '../src/tool/jsonSchema';
 import { createQuestionChannel } from '../src/runtime/questionChannel';
 
 describe('ask_author — readContextChoices contract hygiene & plain-language errors', () => {
-  it('schema and tool description forbid includeTargetPublished: true instead of advertising it', () => {
+  it('omits includeTargetPublished from advertised descriptions and JSON schema while forbidding true at runtime', () => {
     const readContextDesc = askAuthorTool.parameters.shape.readContextChoices.description ?? '';
-    expect(askAuthorTool.description).not.toMatch(/includeTargetPublished\?/);
-    expect(readContextDesc).not.toMatch(/includeTargetPublished\?:/);
-    expect(askAuthorTool.description).toContain('do NOT pass includeTargetPublished: true');
-    expect(readContextDesc).toContain('Do NOT pass includeTargetPublished: true');
+    expect(askAuthorTool.description).not.toContain('includeTargetPublished');
+    expect(readContextDesc).not.toContain('includeTargetPublished');
+    expect(askAuthorTool.description).toContain(
+      'item 1 must prioritize the current target chapter',
+    );
+    expect(askAuthorTool.description).toContain('duplicate headlines');
+
+    const jsonSchema = toolInputJsonSchema(askAuthorTool.parameters) as {
+      properties?: {
+        readContextChoices?: {
+          items?: {
+            properties?: {
+              selection?: {
+                properties?: Record<string, unknown>;
+              };
+            };
+          };
+        };
+      };
+    };
+    const selectionProps =
+      jsonSchema.properties?.readContextChoices?.items?.properties?.selection?.properties ?? {};
+    expect('includeTargetPublished' in selectionProps).toBe(false);
+    expect(JSON.stringify(jsonSchema)).not.toContain('includeTargetPublished');
 
     expect(
       askAuthorTool.parameters.safeParse({
@@ -28,7 +49,7 @@ describe('ask_author — readContextChoices contract hygiene & plain-language er
     ).toBe(false);
 
     expect(
-      askAuthorTool.parameters.safeParse({
+      askAuthorParametersSchema.safeParse({
         question: '确认阅读范围',
         readContextChoices: [
           {

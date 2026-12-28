@@ -522,10 +522,13 @@ cocreation:
       autoFactsTitle: Автоматические факты (только чтение)
       autoFactsEmpty: Автоматических заметок нет.
       handoffHeader: Сводка передачи тома {index} «{volume}» (гл. {chapters})
+      handoffHeaderNoTitle: "Сводка передачи тома {index} (гл. {chapters})"
       handoffMetrics: "Выполнение {fulfillment}, просрочено {overdue}, ~{avgWords} слов/гл., открытых линий: {unresolvedThreads}"
       handoffForeshadows: Переходящие намёки
       handoffInfoGaps: Открытые информационные разрывы
       handoffGrowth: Развитие персонажей
+      fieldGrowthTurningPoint: "Поворот развития"
+      fieldGrowthArc: "Дуга развития"
       handoffHighlights: Сохранённые яркие сцены
       handoffMandates: Напоминания к следующему этапу
       mandatesTitle: Предложения по плану (отметьте для применения)

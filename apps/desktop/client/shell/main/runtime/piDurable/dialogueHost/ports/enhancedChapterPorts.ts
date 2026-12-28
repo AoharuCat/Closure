@@ -7,6 +7,12 @@ import {
   nativeEnhancedGeneratorAvailable,
   selectNativeDirectAssignments,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
+import { OPERATION_ORIGIN_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import {
+  isPlainObject,
+  sameRunBudgetBindingBlock,
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   chapterGoalLocator,
   prepareNativeEnhancedChapter,
@@ -16,9 +22,20 @@ import {
 import { evaluateNativePreflightSources } from '../../nativeEnhancedClassification';
 import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { nativeSourceHash, withCurrentNativeToolSourceGuard } from '../../nativeOperationTool';
-import type { Json } from '@closure/shared-contracts';
+import type { Json, PiNativeOperationRef } from '@closure/shared-contracts';
 import type { DomainPortsDeps } from './domainPortsDeps';
+import type { ProjectHostState } from '../types/internalHostState';
+import type { ConfiguredOrigin } from '../types/ownerGuards';
 import type { DialogueHostAllPorts } from '../types/publicContracts';
+
+function checkpointChapterIdOf(snapshot: unknown): string | undefined {
+  const artifacts = (snapshot as { artifacts?: Record<string, unknown> } | undefined)?.artifacts;
+  const candidate = artifacts?.chapter_accept as { chapterId?: unknown } | undefined;
+  if (typeof candidate?.chapterId === 'string' && candidate.chapterId) return candidate.chapterId;
+  const target = artifacts?.native_enhanced_chapter_target as { chapterId?: unknown } | undefined;
+  if (typeof target?.chapterId === 'string' && target.chapterId) return target.chapterId;
+  return undefined;
+}
 
 export function createEnhancedChapterPorts(
   deps: DomainPortsDeps,
@@ -37,7 +54,69 @@ export function createEnhancedChapterPorts(
     projectPath,
     readOperationSourceReceiptsInTx,
   } = deps.kernel;
-  const { chapterCheckpoints, collectNativeProjectPreflightContext } = deps.enhanced;
+  const { chapterCheckpoints, collectNativeProjectPreflightContext, readReadonlyFallbackInTx } =
+    deps.enhanced;
+
+  const resolveOwnedChapterCheckpointOperationInTx = (
+    host: ProjectHostState,
+    tx: BetterSqliteTransactionContext,
+    inputOperation: PiNativeOperationRef,
+    root: ReturnType<typeof exactOperationBindingInTx>,
+    checkpointOperation: PiNativeOperationRef,
+    locatorSessionId: string,
+  ): PiNativeOperationRef | undefined => {
+    if (nativeSourceHash(checkpointOperation) === nativeSourceHash(inputOperation)) {
+      return checkpointOperation;
+    }
+    try {
+      const cpRoot = exactOperationBindingInTx(host, tx, checkpointOperation, 'history');
+      if (
+        cpRoot.snapshot.rootSource !== 'chapter-chain' ||
+        !sameRunBudgetBindingBlock(cpRoot.block, root.block)
+      ) {
+        return undefined;
+      }
+      // Parent session -> its cryptographically bound chapter-chain localRoot child (e.g. director).
+      const parentOp = cpRoot.snapshot.parentOperation?.operation;
+      if (
+        parentOp &&
+        parentOp.sessionId === locatorSessionId &&
+        nativeSourceHash(parentOp) === nativeSourceHash(inputOperation) &&
+        Boolean(cpRoot.snapshot.enhancedGeneration)
+      ) {
+        return checkpointOperation;
+      }
+      // Qualified readonly-fallback successor -> previous checkpoint operation of the same run.
+      const origin = JSON.parse(
+        root.revisions[OPERATION_ORIGIN_REVISION] ?? 'null',
+      ) as ConfiguredOrigin;
+      if (
+        root.snapshot.rootSource === 'chapter-chain' &&
+        isPlainObject(origin) &&
+        origin.kind === 'operation' &&
+        origin.readonlyFallback !== undefined
+      ) {
+        const captured = readReadonlyFallbackInTx(
+          host,
+          tx,
+          origin.readonlyFallback.failed,
+          origin.readonlyFallback.target,
+          root.snapshot,
+          true,
+          checkpointOperation,
+        );
+        if (
+          nativeSourceHash(captured.facts) === nativeSourceHash(origin.readonlyFallback.facts) &&
+          Boolean(cpRoot.snapshot.enhancedGeneration)
+        ) {
+          return checkpointOperation;
+        }
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  };
   return {
     async prepareNativeEnhancedChapter(input) {
       assertProject(input.operation.projectPath);
@@ -119,30 +198,33 @@ export function createEnhancedChapterPorts(
       }
       const locator = chapterGoalLocator(input.goalKey);
       if (locator.runId !== input.runId) throw new Error('native-enhanced-chapter-run-mismatch');
-      const armed = await host.runtime.adapter.transactionSyncQueued((tx) => {
+      const canonicalOperation = await host.runtime.adapter.transactionSyncQueued((tx) => {
         const root = exactOperationBindingInTx(host, tx, input.operation);
-        if (!root.snapshot.enhancedGeneration) return false;
+        if (!root.snapshot.enhancedGeneration) return undefined;
         const checkpoint = chapterCheckpoints.read(tx, {
           projectPath,
           parentSessionId: locator.sessionId,
           expectedRunId: input.runId,
           forCancellation: true,
         });
-        const snapshot = checkpoint?.snapshot as
-          | { artifacts?: Record<string, unknown> }
-          | undefined;
-        const candidate = snapshot?.artifacts?.chapter_accept as
-          | { chapterId?: unknown }
-          | undefined;
-        if (
-          !checkpoint ||
-          nativeSourceHash(checkpoint.operation) !== nativeSourceHash(input.operation) ||
-          candidate?.chapterId !== input.chapterId
-        )
+        const ownedOperation = checkpoint
+          ? resolveOwnedChapterCheckpointOperationInTx(
+              host,
+              tx,
+              input.operation,
+              root,
+              checkpoint.operation,
+              locator.sessionId,
+            )
+          : undefined;
+        const checkpointChapterId = checkpointChapterIdOf(checkpoint?.snapshot);
+        if (!checkpoint || !ownedOperation || checkpointChapterId !== input.chapterId)
           throw new Error('native-enhanced-chapter-original-mismatch');
-        return true;
+        return ownedOperation;
       });
-      return armed ? prepareNativeEnhancedChapter(input) : undefined;
+      return canonicalOperation
+        ? prepareNativeEnhancedChapter({ ...input, operation: canonicalOperation })
+        : undefined;
     },
     async readNativeEnhancedChapterMaterial(input) {
       assertProject(input.ref.operation.projectPath);
@@ -168,20 +250,24 @@ export function createEnhancedChapterPorts(
           expectedRunId: locator.runId,
           forCancellation: true,
         });
-        const candidate = (
-          checkpoint?.snapshot as { artifacts?: { chapter_accept?: { chapterId?: string } } }
-        )?.artifacts?.chapter_accept;
-        if (
-          !checkpoint ||
-          nativeSourceHash(checkpoint.operation) !== nativeSourceHash(input.ref.operation) ||
-          !candidate?.chapterId
-        )
+        const ownedOperation = checkpoint
+          ? resolveOwnedChapterCheckpointOperationInTx(
+              host,
+              tx,
+              input.ref.operation,
+              root,
+              checkpoint.operation,
+              locator.sessionId,
+            )
+          : undefined;
+        const checkpointChapterId = checkpointChapterIdOf(checkpoint?.snapshot);
+        if (!checkpoint || !ownedOperation || !checkpointChapterId)
           throw new Error('native-enhanced-chapter-original-mismatch');
         return {
-          operation: input.ref.operation,
+          operation: ownedOperation,
           goalKey: input.ref.goalKey,
           family: 'write' as const,
-          chapterId: candidate.chapterId,
+          chapterId: checkpointChapterId,
           runId: locator.runId,
         };
       });

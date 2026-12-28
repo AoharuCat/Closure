@@ -101,6 +101,16 @@ export function MacroReviewCenter({
     () => new Map(novelChapters.map((c, idx) => [c.id, idx + 1])),
     [novelChapters],
   );
+  const phaseTitlesById = useMemo(() => {
+    const map: Record<string, string> = {};
+    const phases = Array.isArray(rawOutline?.phases) ? rawOutline.phases : [];
+    for (const p of phases) {
+      const id = p?.id?.trim();
+      const title = p?.title?.trim();
+      if (id && title) map[id] = title;
+    }
+    return map;
+  }, [rawOutline?.phases]);
   const chLabel = (chId: string) =>
     chapterOrderById.has(chId)
       ? t('cocreation.common.chapterNumber', { order: chapterOrderById.get(chId)! })
@@ -398,6 +408,7 @@ export function MacroReviewCenter({
                     notesDraft={notesDraft}
                     effectiveReadOnly={effectiveReadOnly}
                     savingDecisions={s.savingDecisions}
+                    phaseTitlesById={phaseTitlesById}
                     isMandateApproved={isMandateApproved}
                     onToggleMandate={(id, approved) => void handleToggleMandate(id, approved)}
                     onNotesChange={setNotesDraft}

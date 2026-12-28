@@ -134,8 +134,15 @@ export function projectOutcomeErrorLines(entries: TimelineNodeEntry[]): string[]
 const AUTHORITY_REVOKED_ERROR_RE =
   /native-original-request-live-owner-unavailable|workbench-ancestor-conversation-cancelled|workbench-legacy-resume-execution-authority-required|durable native cancel-basis revoked/;
 
+const TERMINAL_UNRESUMABLE_ERROR_RE =
+  /\bnative-enhanced-chapter-original-mismatch\b|\bnative-one-shot-original-live-record-corrupt\b|\bnative-chapter-checkpoint-[a-z0-9-]+\b|\bread-context-checkpoint-scope-changed\b|\badmission-authority\s*\([^)]*\)|\bchapter_chain_terminal_error\b/i;
+
 export function isAuthorityRevokedErrorLine(line: string): boolean {
   return AUTHORITY_REVOKED_ERROR_RE.test(line);
+}
+
+export function isTerminalUnresumableErrorLine(line: string): boolean {
+  return AUTHORITY_REVOKED_ERROR_RE.test(line) || TERMINAL_UNRESUMABLE_ERROR_RE.test(line);
 }
 
 export function humanizeOutcomeErrorLine(line: string, t: (key: string) => string): string {

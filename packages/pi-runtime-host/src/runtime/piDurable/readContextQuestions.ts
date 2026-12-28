@@ -29,6 +29,11 @@ import type { NativeLiveToolProducer } from './nativeOriginalRequestWitness';
 import { qualifyNativeAcceptedToolProducer } from './nativeOriginalRequestWitness';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { buildManualCreatedFactsHash } from './nativeChapterReadHelpers';
+import {
+  buildReadContextCandidates,
+  formatEpisodeDisplayLabel,
+  scopeCopy,
+} from './readContextCandidateHeadlines';
 import { failReadContext as fail, throwBuildReadContextFailure } from './readContextQuestionErrors';
 
 export const READ_QUESTION_KIND = 'closure.read-context-question';
@@ -181,50 +186,6 @@ const submission = (
   );
   return row ? JSON.parse(row.record) : undefined;
 };
-
-const RAW_ID_LIKE_RE =
-  /^(?:ep|episode|ch|chapter|char|character|card|subj|subject)[-_:]?[0-9a-f-]{3,}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function formatEpisodeDisplayLabel(facts: ReadContextProjectFacts, episodeId: string): string {
-  const target = facts.episodeOutlines?.find((episode) => episode.id === episodeId);
-  const cleanTitle = target?.title?.trim();
-  if (cleanTitle) {
-    if (/^(?:第\s*\d+|chapter\s+\d+|ep(?:isode)?\s*\d+)/i.test(cleanTitle)) {
-      return cleanTitle;
-    }
-    return target && typeof target.index === 'number'
-      ? `第 ${target.index + 1} 章《${cleanTitle}》`
-      : cleanTitle;
-  }
-  if (target && typeof target.index === 'number') {
-    return `第 ${target.index + 1} 章`;
-  }
-  return RAW_ID_LIKE_RE.test(episodeId.trim()) ? '当前目标章节' : episodeId;
-}
-
-function formatCharacterSubjectDisplayLabel(
-  facts: ReadContextProjectFacts,
-  characterSubjectId: string | undefined,
-): string {
-  const raw = typeof characterSubjectId === 'string' ? characterSubjectId.trim() : '';
-  if (!raw) return '指定人物';
-  const matched = facts.characterSubjects?.find(
-    (item) => item.subjectId === raw || item.cardId === raw,
-  );
-  const candidate = matched?.cardId && !RAW_ID_LIKE_RE.test(matched.cardId) ? matched.cardId : raw;
-  return RAW_ID_LIKE_RE.test(candidate) ? '已选定人物' : candidate;
-}
-
-function scopeCopy(f: ReadContextProjectFacts, s: ReadContextChoice['selection']) {
-  const c = formatCharacterSubjectDisplayLabel(f, s.characterSubjectId);
-  const k = s.hBoundary !== 'target-chapter' ? 0 : { author: 1, reader: 2, character: 3 }[s.pov];
-  return [
-    '看全书大纲与伏笔\n（适合开书 / 跨卷统筹）\n允许 AI 读取全书大纲、隐藏设定与后文伏笔（计划与推测不视为已发生正文）。',
-    '仅看前文已写正文\n（屏蔽后文防剧透）\n只读本章之前已写正文与本章修改前原稿，屏蔽后文大纲以防提前剧透。',
-    '仅看读者已读公开内容\n（排查剧透）\n只读读者截至本章之前能看到的公开正文，用于排查悬念是否泄密。',
-    `仅看角色「${c}」已知信息\n（防开天眼）\n只读「${c}」截至当前已知的内容，避免角色说出不该知道的秘密。`,
-  ][k].split('\n');
-}
 
 /** Native question and answer entries supply provenance; there is no extra grant or raw store. */
 export function createReadContextQuestions(ports: Ports) {
@@ -429,26 +390,11 @@ export function createReadContextQuestions(ports: Ports) {
         }
         return built.context;
       });
-      const candidates = contexts.map((context, index) => {
-        const choice = choices[index];
-        const episodeLabel = formatEpisodeDisplayLabel(facts, choice.episodeId);
-        const [mode, tag, scope] = scopeCopy(facts, choice.selection);
-        let time = '';
-        if (context.t.kind === 'ordinal-bound')
-          time = `旧版来源记录顺序上限 ${context.t.ceiling}（仅表示记录排序，未绑定实际认知时间）`;
-        if (context.t.kind === 'actual-ordinal-bound') {
-          const bound = context.t;
-          const option =
-            ordinal?.metadata.status === 'available'
-              ? ordinal.metadata.options.find((item) =>
-                  sameReadOrdinalDomain(item.ref, bound.ordinalDomainRef),
-                )
-              : undefined;
-          if (!option) return fail('source-changed');
-          time = `认知时间：${option.label} ${bound.point} ${option.unit}（登记修订 ${bound.ordinalDomainRef.revision}）`;
-        }
-        const headline = `${index + 1}. ${mode}${tag}`;
-        return { headline, detail: `目标：${episodeLabel}。${scope}${time}` };
+      const candidates = buildReadContextCandidates({
+        facts,
+        choices,
+        contexts,
+        ordinalMetadata: ordinal?.metadata,
       });
       return {
         version: 1,
@@ -1207,17 +1153,12 @@ export function createReadContextQuestions(ports: Ports) {
           own = selected(tx, operation, selectedCurrent, occurrence, reuseCurrent);
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error);
-          if (
-            i === 0 &&
-            !context &&
-            msg.includes('source-changed') &&
-            !input.expectedContextSha256
-          ) {
+          if (i === 0 && !context && msg.includes('source-changed')) {
             const continuation = authorExecutionSessionContinuation(
               tx,
               operation,
               selectedCurrent,
-              input.episodeId,
+              chain.length === 1 ? input.episodeId : undefined,
             );
             if (continuation.kind === 'context') own = continuation.context;
           }
@@ -1245,16 +1186,21 @@ export function createReadContextQuestions(ports: Ports) {
       }
       if (!context) return { status: 'unavailable', reason: 'legacy-missing-evidence' };
       // A model target can narrow a bound, but cannot establish another target's pre-edit privilege.
-      // Exception (P0-06): under an active execution session where the author already selected
-      // `author` POV (`whole-book-author-plan`, or sequential next-chapter `target-chapter` with
-      // all prior chapters landed), allow safe retargeting at root level without reprompting.
+      // Under an active execution session where the author already selected `author` POV,
+      // root turns may retarget via `authorExecutionSessionContinuation`; descendant turns
+      // (`chain.length > 1`) may also resolve to `input.episodeId` ONLY when `narrowReadContext`
+      // proves no scope widening relative to the inherited/ancestor bound.
       if (input.episodeId && input.episodeId !== context.target.episodeId) {
         const continuation =
-          chain.length === 1 && rootOperation && rootCurrent
+          rootOperation && rootCurrent
             ? authorExecutionSessionContinuation(tx, rootOperation, rootCurrent, input.episodeId)
             : undefined;
         const retargeted = continuation?.kind === 'context' ? continuation.context : undefined;
-        if (!retargeted || retargeted.target.episodeId !== input.episodeId) {
+        if (
+          !retargeted ||
+          retargeted.target.episodeId !== input.episodeId ||
+          (chain.length > 1 && !narrowReadContext(context, retargeted).ok)
+        ) {
           return { status: 'unavailable', reason: 'scope-widened' };
         }
         context = retargeted;

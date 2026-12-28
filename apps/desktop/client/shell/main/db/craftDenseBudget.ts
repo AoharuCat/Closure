@@ -1,7 +1,30 @@
 import { getLogger } from '@closure/shell-core/logger';
 import type { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { localOnlyVectorIds } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
-import { searchWriterVectors, vectorIntegrationAvailable } from './vectorIntegration';
+import {
+  searchWriterVectors,
+  vectorIntegrationAvailable,
+  vectorIntegrationDescriptor,
+  vectorIntegrationLastEmbedAtMs,
+} from './vectorIntegration';
+
+export const LOCAL_EMBEDDING_WARM_TTL_MS = 120_000;
+
+/**
+ * True only when the active embedding provider is remote, or a local runtime reports
+ * a loaded backend session (`observedRuntime !== null`) AND completed an embed recently.
+ * Never confuse admission acceptance (`accepting === true`) with ONNX process warmness.
+ */
+export function vectorIntegrationEmbeddingWarm(): boolean {
+  if (!vectorIntegrationAvailable()) return false;
+  const descriptor = vectorIntegrationDescriptor();
+  if (!descriptor) return false;
+  if (descriptor.mode === 'remote') return true;
+  if ('observedRuntime' in descriptor && descriptor.observedRuntime === null) return false;
+  const lastEmbedAt = vectorIntegrationLastEmbedAtMs();
+  if (lastEmbedAt === null) return false;
+  return Date.now() - lastEmbedAt <= LOCAL_EMBEDDING_WARM_TTL_MS;
+}
 
 /**
  * Soft wait budget when local embedding ONNX utility process is idle-unloaded / cold-starting.
@@ -33,10 +56,14 @@ export async function searchCraftDenseWithColdStartBudget(input: {
         vectorSelection = { basis, assertCurrent };
       }
     : undefined;
+  let timedOut = false;
+  let budgetMs = Math.max(10, input.coldStartBudgetMs ?? CRAFT_COLD_START_DENSE_BUDGET_MS);
   try {
     const vectorIds = await localOnlyVectorIds(localOnly, ids, session.diagnostics.fallbacks);
+    // Use real embedding warmness rather than admission acceptance so idle-unloaded or
+    // never-responded local ONNX runtimes stay inside the soft budget and preserve FTS5 hits.
     const needsColdStartGuard =
-      query.trim().length > 0 && vectorIds.length > 0 && !vectorIntegrationAvailable();
+      query.trim().length > 0 && vectorIds.length > 0 && !vectorIntegrationEmbeddingWarm();
     if (!needsColdStartGuard) {
       const dense = await searchWriterVectors(query, 'craft', vectorIds, limit, {
         signal,
@@ -45,9 +72,8 @@ export async function searchCraftDenseWithColdStartBudget(input: {
       });
       return { dense, vectorSelection, coldStartDegraded: false };
     }
-    const budgetMs = Math.max(10, input.coldStartBudgetMs ?? CRAFT_COLD_START_DENSE_BUDGET_MS);
+    budgetMs = Math.max(10, input.coldStartBudgetMs ?? CRAFT_COLD_START_DENSE_BUDGET_MS);
     const budgetController = new AbortController();
-    let timedOut = false;
     const onCallerAbort = () => budgetController.abort(signal?.reason);
     if (signal) {
       if (signal.aborted) budgetController.abort(signal.reason);
@@ -86,6 +112,13 @@ export async function searchCraftDenseWithColdStartBudget(input: {
     }
   } catch (error) {
     signal?.throwIfAborted();
+    if (timedOut) {
+      getLogger().warn(
+        { budgetMs },
+        'craft dense search exceeded cold-start budget; returning lexical FTS5/CJK hits while local embedding warms up',
+      );
+      return { dense: [], vectorSelection: undefined, coldStartDegraded: true };
+    }
     getLogger().warn({ err: String(error) }, 'craft vector search degraded to FTS');
     return { dense: [], vectorSelection: undefined, coldStartDegraded: false };
   }

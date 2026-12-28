@@ -80,7 +80,7 @@ export function MacroDepictionDriftStrip({
         ? 'warning'
         : driftStatus === 'aligned'
           ? 'success'
-          : 'subtle';
+          : 'informative';
 
   return (
     <div className="mr-exposure-strip" data-testid="macro-exposure-drift-strip">

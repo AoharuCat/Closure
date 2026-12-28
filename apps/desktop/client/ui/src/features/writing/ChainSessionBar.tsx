@@ -129,16 +129,29 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
     pausedReviewBySession,
     novelChapters,
   });
-  if (chips.length === 0) return null;
+  const observedUnnamedPresent =
+    observedChainId !== null &&
+    chips.some((chip) => chip.sessionId === observedChainId && chip.chapterNumber === null);
+  const firstUnnamedIndex = chips.findIndex((chip) => chip.chapterNumber === null);
+  const visibleChips = chips.filter((chip, idx) => {
+    if (chip.sessionId === observedChainId) return true;
+    if (chip.chapterNumber !== null) return true;
+    if (chip.status === 'running' || chip.status === 'paused' || chip.status === 'completed') {
+      return true;
+    }
+    if (observedUnnamedPresent) return false;
+    return idx === firstUnnamedIndex;
+  });
+  if (visibleChips.length === 0) return null;
 
   return (
-    <div className="writing-chainbar" data-writing-chainbar data-chain-count={chips.length}>
+    <div className="writing-chainbar" data-writing-chainbar data-chain-count={visibleChips.length}>
       <span className="writing-chainbar-lbl">{t('writing.chains.label')}</span>
       {/* CR-15（09-18 CR 批 B）：tablist/tab 半实现降级为 group + aria-pressed——无键盘 tab
           导航/无 tabpanel 关联的 tablist 语义比没有更糟（误导读屏为标签页控件）；toggle 组
           的真实语义 = aria-pressed 按钮。 */}
       <div className="writing-chainbar-chips" role="group" aria-label={t('writing.chains.label')}>
-        {chips.map((chip) => {
+        {visibleChips.map((chip) => {
           const active = chip.sessionId === observedChainId;
           const label =
             chip.chapterNumber !== null

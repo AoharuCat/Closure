@@ -94,7 +94,7 @@ export function MacroReviewPulseCard({
             {t('cocreation.macroReview.pulse.freeBadge')}
           </Badge>
           {fromCache && (
-            <Badge size="small" appearance="outline" color="subtle">
+            <Badge size="small" appearance="tint" color="informative">
               {t('cocreation.macroReview.pulse.cachedBadge')}
             </Badge>
           )}
@@ -136,8 +136,8 @@ export function MacroReviewPulseCard({
           {costEstimate && (
             <Badge
               size="small"
-              appearance="outline"
-              color="subtle"
+              appearance="tint"
+              color="informative"
               data-testid="macro-cost-estimate-badge"
             >
               {t('cocreation.macroReview.pulse.costEstimate', {
@@ -237,7 +237,7 @@ export function MacroReviewTelemetrySection({
                   <span className="mr-mono">
                     {e.upstreamModule} · {e.issueCode}
                   </span>
-                  <Badge size="small" appearance="outline" color="subtle">
+                  <Badge size="small" appearance="tint" color="informative">
                     {e.severity}
                   </Badge>
                 </div>

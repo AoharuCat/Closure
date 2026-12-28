@@ -522,10 +522,13 @@ cocreation:
       autoFactsTitle: Rappels factuels automatiques
       autoFactsEmpty: Aucun rappel automatique.
       handoffHeader: Passation du tome {index} « {volume} » (ch. {chapters})
+      handoffHeaderNoTitle: "Passation du tome {index} (ch. {chapters})"
       handoffMetrics: Tenue {fulfillment}, {overdue} en retard, ~{avgWords} mots/ch., {unresolvedThreads} fils ouverts
       handoffForeshadows: Annonces en cours
       handoffInfoGaps: Écarts d’information ouverts
       handoffGrowth: Évolution des personnages
+      fieldGrowthTurningPoint: "Tournant d'évolution"
+      fieldGrowthArc: "Arc d'évolution"
       handoffHighlights: Passages à préserver
       handoffMandates: Rappels pour la suite
       mandatesTitle: Propositions à valider (cocher pour appliquer)

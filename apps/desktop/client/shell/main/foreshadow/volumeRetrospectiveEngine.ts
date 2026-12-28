@@ -141,6 +141,13 @@ export interface NextVolumeOpeningContext {
   readonly payload: VolumeRetrospectivePayload;
 }
 
+const RAW_VOLUME_ID_RE = /^vol(?:ume)?[-_]\d+$/i;
+
+function resolveCustomVolumeTitle(rawTitle: string | undefined): string {
+  const trimmed = rawTitle?.trim();
+  return trimmed && !RAW_VOLUME_ID_RE.test(trimmed) ? trimmed : '';
+}
+
 /** Builds a volume retrospective delegated to L5 `buildSovereignHandoffPacket` and persisted in `project_macro_reviews`. */
 export function buildVolumeRetrospective(
   db: Database.Database,
@@ -221,70 +228,80 @@ export function buildVolumeRetrospective(
     allowedScopes,
   });
   const extra = collectOptionalWave19bVolumeSignals(input);
-  const volumeTitle = input.volumeTitle?.trim() || input.volumeId;
+  const volumeTitle = resolveCustomVolumeTitle(input.volumeTitle);
 
   const mapStatus = (
     s: ForeshadowItemRecord['status'],
   ): 'open' | 'resolved' | 'overdue' | 'abandoned' =>
     s === 'resolved' || s === 'overdue' || s === 'abandoned' ? s : 'open';
-  const { handoff, volumeRetrospectiveHandoffMarkdown } = buildSovereignHandoffPacket({
-    scopeLevel: 'volume',
-    targetId: input.volumeId,
-    targetTitle: volumeTitle,
-    volumeIndex: input.volumeIndex,
-    startChapterOrder: input.startChapterOrder,
-    endChapterOrder: input.endChapterOrder,
-    layer1: {
-      chapterCount,
-      craftRatio: 1,
-      indulgentRatio: 0,
-      coldCraftStreak: 0,
-      findings: [],
-      metrics: { pacingCode, avgWordCountPerChapter, unresolvedThreadCount, fulfillmentRate },
-    },
-    volumeLedger: {
-      promiseFulfillment: {
-        total: relevant.length,
-        resolved,
-        open,
-        overdue,
-        abandoned,
-        fulfillmentRate,
+  const { handoff, volumeRetrospectiveHandoffMarkdown: rawHandoffMarkdown } =
+    buildSovereignHandoffPacket({
+      scopeLevel: 'volume',
+      targetId: input.volumeId,
+      targetTitle: volumeTitle || undefined,
+      volumeIndex: input.volumeIndex,
+      startChapterOrder: input.startChapterOrder,
+      endChapterOrder: input.endChapterOrder,
+      layer1: {
+        chapterCount,
+        craftRatio: 1,
+        indulgentRatio: 0,
+        coldCraftStreak: 0,
+        findings: [],
+        metrics: { pacingCode, avgWordCountPerChapter, unresolvedThreadCount, fulfillmentRate },
       },
-      pacingCode,
-      pacingParams,
-      characterArcs: characterGrowth.map((g) => ({
-        entityId: g.subjectKey,
-        name: g.subjectName,
-        predicate: g.predicate,
-        fromValue: g.fromValue,
-        toValue: g.toValue,
-        chapterId: g.chapterId,
-      })),
-      unresolvedForeshadows: unresolvedForeshadows.map((f) => ({
-        itemId: f.itemId,
-        title: f.title,
-        kind: f.kind === 'info_gap' ? 'info_gap' : f.kind === 'promise' ? 'promise' : 'foreshadow',
-        status: mapStatus(f.status),
-        plantedOrder: f.plantedChapterOrder,
-        deadlineOrder: f.deadlineChapterOrder,
-        summary: f.summary,
-        ratingScope: f.ratingScope,
-      })),
-      unresolvedInfoGaps: unresolvedInfoGaps.map((f) => ({
-        itemId: f.itemId,
-        title: f.title,
-        kind: 'info_gap',
-        status: mapStatus(f.status),
-        plantedOrder: f.plantedChapterOrder,
-        deadlineOrder: f.deadlineChapterOrder,
-        summary: f.summary,
-        ratingScope: f.ratingScope,
-      })),
-    },
-    authorHighlights: input.authorHighlights,
-    approvedMandates: input.nextVolumeMandates,
-  });
+      volumeLedger: {
+        promiseFulfillment: {
+          total: relevant.length,
+          resolved,
+          open,
+          overdue,
+          abandoned,
+          fulfillmentRate,
+        },
+        pacingCode,
+        pacingParams,
+        characterArcs: characterGrowth.map((g) => ({
+          entityId: g.subjectKey,
+          name: g.subjectName,
+          predicate: g.predicate,
+          fromValue: g.fromValue,
+          toValue: g.toValue,
+          chapterId: g.chapterId,
+        })),
+        unresolvedForeshadows: unresolvedForeshadows.map((f) => ({
+          itemId: f.itemId,
+          title: f.title,
+          kind:
+            f.kind === 'info_gap' ? 'info_gap' : f.kind === 'promise' ? 'promise' : 'foreshadow',
+          status: mapStatus(f.status),
+          plantedOrder: f.plantedChapterOrder,
+          deadlineOrder: f.deadlineChapterOrder,
+          summary: f.summary,
+          ratingScope: f.ratingScope,
+        })),
+        unresolvedInfoGaps: unresolvedInfoGaps.map((f) => ({
+          itemId: f.itemId,
+          title: f.title,
+          kind: 'info_gap',
+          status: mapStatus(f.status),
+          plantedOrder: f.plantedChapterOrder,
+          deadlineOrder: f.deadlineChapterOrder,
+          summary: f.summary,
+          ratingScope: f.ratingScope,
+        })),
+      },
+      authorHighlights: input.authorHighlights,
+      approvedMandates: input.nextVolumeMandates,
+    });
+  // Without a custom volume title, keep volume="" so UI uses locale-aware handoffHeaderNoTitle
+  // instead of duplicating "第 1 卷「第 1 卷」" or leaking bare IDs / hardcoded Chinese.
+  const volumeRetrospectiveHandoffMarkdown = volumeTitle
+    ? rawHandoffMarkdown
+    : rawHandoffMarkdown.replace(
+        /^(\[volume_retrospective_handoff\s+)volume="[^"]*"\s*/i,
+        '$1volume="" ',
+      );
 
   const payload: VolumeRetrospectivePayload = {
     volumeId: input.volumeId,

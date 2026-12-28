@@ -1,10 +1,11 @@
 import type { ModelRef } from '@closure/shared-contracts';
 
+/** Independent wall-clock budgets per pre-write consultation stage (research and council each start a fresh timer). */
 export const PREWRITE_CONSULTATION_LIMITS = {
   researchMaxRounds: 8,
   councilMaxRounds: 4,
-  researchTimeoutMs: 90_000,
-  councilTimeoutMs: 90_000,
+  researchTimeoutMs: 120_000,
+  councilTimeoutMs: 180_000,
 } as const;
 
 export function resolveEffectiveMaxRounds(

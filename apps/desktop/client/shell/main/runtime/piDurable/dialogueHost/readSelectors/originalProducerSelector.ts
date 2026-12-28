@@ -1,4 +1,8 @@
-import { OPERATION_REVISION, parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import {
+  OPERATION_REVISION,
+  parseNativeOperationSnapshot,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   type NativeLiveToolProducer,
@@ -180,7 +184,16 @@ export function createOriginalProducerSelector(projectPath: string, actor: strin
             assistant?.byTaskId,
           )?.record ?? '',
         );
-        if (submissionRow.status === 'unanswered' && allowCrashedConfiguredParent) {
+        const allowSettledPlacedWriteChapterParent =
+          submissionRow.status === 'placed' &&
+          allowCrashedWriteChapterParent &&
+          isPlainObject(generation) &&
+          isPlainObject(generation.state) &&
+          generation.state.status === 'terminal';
+        if (
+          (submissionRow.status === 'unanswered' && allowCrashedConfiguredParent) ||
+          allowSettledPlacedWriteChapterParent
+        ) {
           const entryId = Number(input.toolOccurrence.sourceMessageId.slice(3));
           const calls =
             isPlainObject(assistant) &&
@@ -262,6 +275,7 @@ export function createOriginalProducerSelector(projectPath: string, actor: strin
           producer = liveProducer;
         }
       } catch (error) {
+        if (error instanceof PiAdmissionAuthorityError) throw error;
         if (error instanceof Error && error.message.startsWith('native-one-shot-original-'))
           throw error;
         return sessionRefusal('native-one-shot-original-live-record-corrupt');

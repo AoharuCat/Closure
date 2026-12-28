@@ -17,9 +17,18 @@ import {
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpoint';
 import { ArtifactStore } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import type { PiNativeOperationRef } from '@closure/shared-contracts';
-import { setVectorIntegrationColdStartHook } from '../main/db/vectorIntegration';
+import * as vectorIntegration from '../main/db/vectorIntegration';
+import {
+  closeVectorIntegration,
+  installVectorIntegration,
+  setVectorIntegrationColdStartHook,
+  vectorIntegrationAvailable,
+} from '../main/db/vectorIntegration';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
-import { searchCraftDenseWithColdStartBudget } from '../main/db/craftDenseBudget';
+import {
+  searchCraftDenseWithColdStartBudget,
+  vectorIntegrationEmbeddingWarm,
+} from '../main/db/craftDenseBudget';
 import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { createShellReExtractChapterHostBridge } from '../main/ipc/reExtractHostBridge';
@@ -36,6 +45,9 @@ function makeTempDir(prefix: string): string {
 
 afterEach(async () => {
   setVectorIntegrationColdStartHook(undefined);
+  if (vectorIntegrationAvailable()) {
+    await closeVectorIntegration();
+  }
   vi.restoreAllMocks();
   while (adapters.length > 0) {
     await adapters.pop()!.close();
@@ -99,6 +111,67 @@ describe('query_craft cold-start lexical fallback', () => {
 
     expect(elapsedMs).toBeLessThan(2_000);
     expect(hits.length).toBeGreaterThan(0);
+  });
+
+  it('enforces cold-start budget when host.accepting is true but local runtime is unloaded/cold', async () => {
+    const dir = makeTempDir('craft-cold-host-');
+    let observedRuntime: string | null = null;
+    installVectorIntegration({
+      directory: dir,
+      selectionRevision: 'rev-cold-1',
+      assertCurrent: () => {},
+      unload: async () => {},
+      resources: {
+        runPhysical: async <T>(fn: () => Promise<T>): Promise<T> => fn(),
+        seal: () => {},
+        drain: async () => {},
+      } as never,
+      provider: {
+        get descriptor() {
+          return {
+            recipeId: 'local-test-recipe',
+            mode: 'local' as const,
+            model: 'local-test',
+            revision: '1',
+            dimension: 3,
+            metric: 'cosine' as const,
+            normalized: true,
+            maxChars: 512,
+            observedRuntime,
+          } as never;
+        },
+        embed: async () => new Promise(() => {}),
+      },
+    });
+
+    expect(vectorIntegrationAvailable()).toBe(true);
+    expect(vectorIntegrationEmbeddingWarm()).toBe(false);
+
+    // Simulate a stalled local ONNX search (host is accepting:true, runtime is cold).
+    vi.spyOn(vectorIntegration, 'searchWriterVectors').mockImplementation(
+      () =>
+        new Promise<Array<{ entryId: string; vectorKind: string; distance: number }>>((resolve) =>
+          setTimeout(() => resolve([]), 15_000),
+        ),
+    );
+
+    const started = Date.now();
+    const res = await searchCraftDenseWithColdStartBudget({
+      query: '测试冷启动宿主',
+      ids: ['mat:cold-host.ch0#c0'],
+      limit: 5,
+      localOnly: false,
+      session: new RetrievalQuerySession(),
+      captureArchiveSelection: false,
+      coldStartBudgetMs: 60,
+    });
+    expect(Date.now() - started).toBeLessThan(1_500);
+    expect(res.coldStartDegraded).toBe(true);
+    expect(res.dense).toEqual([]);
+
+    // Even if runtime build is reported non-null, before any successful embed it remains cold.
+    observedRuntime = 'onnx-runtime-ready';
+    expect(vectorIntegrationEmbeddingWarm()).toBe(false);
   });
 });
 

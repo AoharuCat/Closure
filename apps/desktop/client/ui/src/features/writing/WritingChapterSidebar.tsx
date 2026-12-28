@@ -123,6 +123,7 @@ export interface WritingChapterSidebarProps<TDraft = unknown> {
   chapterPositionMap: ReadonlyMap<string, ChapterPositionInfo>;
   writingChapterId: string | null;
   chapterDerivationByChapter: Readonly<Record<string, { stale?: boolean } | undefined>>;
+  staleChapterIdSet?: ReadonlySet<string>;
   chapterStorySyncDrafts: Readonly<Record<string, TDraft | undefined>>;
   observedPaused: boolean;
   pausedChapterId?: string;
@@ -147,6 +148,7 @@ function WritingChapterSidebarInner<TDraft = unknown>({
   chapterPositionMap,
   writingChapterId,
   chapterDerivationByChapter,
+  staleChapterIdSet,
   chapterStorySyncDrafts,
   observedPaused,
   pausedChapterId,
@@ -180,9 +182,16 @@ function WritingChapterSidebarInner<TDraft = unknown>({
     return () => ro.disconnect();
   }, []);
 
+  const isChapterStale = useCallback(
+    (chapterId: string) =>
+      chapterDerivationByChapter[chapterId]?.stale === true ||
+      staleChapterIdSet?.has(chapterId) === true,
+    [chapterDerivationByChapter, staleChapterIdSet],
+  );
+
   const staleCount = useMemo(
-    () => novelChapters.filter((ch) => chapterDerivationByChapter[ch.id]?.stale === true).length,
-    [novelChapters, chapterDerivationByChapter],
+    () => novelChapters.filter((ch) => isChapterStale(ch.id)).length,
+    [novelChapters, isChapterStale],
   );
 
   const shouldVirtualize =
@@ -214,6 +223,7 @@ function WritingChapterSidebarInner<TDraft = unknown>({
       },
     ) => {
       const derivationEntry = chapterDerivationByChapter[ch.id];
+      const stale = isChapterStale(ch.id);
       const extCh = ch as ExtendedNovelChapterMeta;
       const posInfo = chapterPositionMap.get(ch.id);
       const ordinalLabel =
@@ -230,9 +240,7 @@ function WritingChapterSidebarInner<TDraft = unknown>({
           ordinal={ordinalLabel}
           label={resolvedLabel}
           chainDot={observedPaused && pausedChapterId === ch.id ? 'paused' : undefined}
-          derivation={
-            derivationEntry !== undefined ? { stale: derivationEntry.stale === true } : undefined
-          }
+          derivation={derivationEntry !== undefined || stale ? { stale } : undefined}
           staleLabel={staleLabel}
           storySyncDraftLabel={storySyncDraftLabel}
           onOpenStorySyncDraft={
@@ -250,6 +258,7 @@ function WritingChapterSidebarInner<TDraft = unknown>({
     },
     [
       chapterDerivationByChapter,
+      isChapterStale,
       chapterPositionMap,
       chapterStorySyncDrafts,
       resolvedTitlesById,

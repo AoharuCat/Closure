@@ -101,6 +101,7 @@ type ChapterReviewRuntimeHooks = {
   isResuming: (sessionId: string) => boolean;
   hasPausedReview: (sessionId: string) => boolean;
   clearSession: (sessionId: string) => void;
+  clearResumeError?: (sessionId: string) => void;
   getPostWriteModeOverride?: () => PostWriteModePreference | null;
 };
 
@@ -120,6 +121,10 @@ export function hasPausedChapterReview(sessionId: string): boolean {
 
 export function clearChapterReviewSession(sessionId: string): void {
   chapterReviewHooks?.clearSession(sessionId);
+}
+
+export function clearChapterReviewResumeError(sessionId: string): void {
+  chapterReviewHooks?.clearResumeError?.(sessionId);
 }
 
 export function getChapterReviewPostWriteModeOverride(): PostWriteModePreference | null {

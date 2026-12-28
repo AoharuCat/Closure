@@ -428,3 +428,30 @@ it.each(['before-read', 'after-read'] as const)(
   },
   60_000,
 );
+
+it('forwards target episodeId alongside expectedContextSha256 into readNativeReadContext', async () => {
+  const f = await fixture([{ toolId: 'read_file', params: { filePath: 'settings/lore.md' } }]);
+  const seenCalls: Array<{ episodeId?: string; expectedContextSha256?: string }> = [];
+  const origRead = controls.ports.readNativeReadContext!;
+  controls.ports.readNativeReadContext = async (input) => {
+    seenCalls.push({
+      episodeId: input.episodeId,
+      expectedContextSha256: input.expectedContextSha256,
+    });
+    return origRead(input);
+  };
+  await f.run(async (request) => {
+    const context = await f.readScope(request);
+    seenCalls.length = 0;
+    const scope = f.visibility(request, context);
+    return withNativeEnhancedSolverVisibility(scope, async () => {
+      const result = await handleToolExecute({ ...request, readContext: context });
+      expect(seenCalls.length).toBeGreaterThanOrEqual(1);
+      expect(seenCalls[0]).toEqual({
+        episodeId: context.target.episodeId,
+        expectedContextSha256: context.contextSha256,
+      });
+      return result;
+    });
+  });
+}, 60_000);

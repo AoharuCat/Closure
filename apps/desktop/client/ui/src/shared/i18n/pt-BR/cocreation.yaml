@@ -522,10 +522,13 @@ cocreation:
       autoFactsTitle: Lembretes automáticos somente leitura
       autoFactsEmpty: Nenhum lembrete automático.
       handoffHeader: Passagem do vol. {index} “{volume}” (cap. {chapters})
+      handoffHeaderNoTitle: "Passagem do vol. {index} (cap. {chapters})"
       handoffMetrics: Cumprimento {fulfillment}, {overdue} atrasados, ~{avgWords} palavras/cap., {unresolvedThreads} fios abertos
       handoffForeshadows: Pistas em aberto
       handoffInfoGaps: Lacunas de informação abertas
       handoffGrowth: Evolução de personagens
+      fieldGrowthTurningPoint: "Virada de evolução"
+      fieldGrowthArc: "Arco de evolução"
       handoffHighlights: Destaques preservados
       handoffMandates: Lembretes para a próxima etapa
       mandatesTitle: Sugestões pendentes (marque para aplicar)

@@ -23,7 +23,7 @@ import {
 import {
   buildOutcomeDiagnosticText,
   humanizeOutcomeErrorLine,
-  isAuthorityRevokedErrorLine,
+  isTerminalUnresumableErrorLine,
 } from './chainOutcomeProjection';
 import { FieldError } from '../../shared/components/feedback';
 
@@ -101,8 +101,8 @@ export function ChainOutcome({
     return lines.length === 0 && sentinelErrorMessage ? [sentinelErrorMessage] : lines;
   }, [terminal, run.status, entries, sentinelErrorMessage]);
   const authorityRevoked = useMemo(
-    () => rawErrorLines.some(isAuthorityRevokedErrorLine),
-    [rawErrorLines],
+    () => [...rawErrorLines, sentinelErrorMessage ?? ''].some(isTerminalUnresumableErrorLine),
+    [rawErrorLines, sentinelErrorMessage],
   );
   const errorLines = useMemo(
     () => rawErrorLines.map((line) => humanizeOutcomeErrorLine(line, t)),

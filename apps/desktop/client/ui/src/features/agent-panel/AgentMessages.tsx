@@ -34,6 +34,7 @@ import { getEnhancedGoalProcessMeta } from '../../shared/api/enhancedGenerationR
 import { isEnhancedDialoguePendingError } from '../../shared/store/enhancedGenerationRuntimeStore';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
 import { fallbackKindLabelKey, modelDisplayName } from '../../shared/model/modelDisplay';
+import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { extractPresentResultFallbackSummary, roleLabel, toolLabel } from './toolMeta';
 import {
   useCouncilMemberStates,
@@ -1281,7 +1282,9 @@ function ModelSelectionNoticeStrip({
   const modelText = modelDisplayName(modelConfig, { keyId: notice.keyId, modelId: notice.modelId });
   const mainCopy = t(modelSelectionNoticeKey(status), { model: modelText });
   const reason = councilState?.reason?.trim();
-  const reasonText = reason ? t('agent.councilStatusReason', { reason }) : undefined;
+  const reasonText = reason
+    ? t('agent.councilStatusReason', { reason: renderAgentErrorMessage(reason, t) })
+    : undefined;
 
   const noticeIntent =
     status === 'failed' || status === 'aborted' || status === 'partial'
@@ -1366,13 +1369,7 @@ const BRIDGE_NOTICE_PRESENTATION: Record<BridgeNotice['notice'], BridgeNoticePre
   'stall-nudged': { icon: 'fast_forward', key: 'agent.bridgeNoticeStallNudged', tone: 'neutral' },
 };
 
-/**
- * 未知 kind 兜底条目：wire 事件（IPC 载荷）不经 schema 校验，kind 可以是本版本不认识的
- * 字符串（主进程更新 / 事件形态漂移）——旧行为是 `BRIDGE_NOTICE_PRESENTATION[kind]` 取到
- * undefined 后 `meta.tone` 直接 TypeError，整个 agent 面板渲染崩溃（白屏）。
- * 兜底取中性条目 + 说人话文案（不泄露原始 kind 这类实现词）；仍渲染 = 不静默（运行阶段
- * 可见性纪律），但不谎报语义。
- */
+/** 未知 wire kind 兜底：避免未登记字符串导致崩溃，仍以中性人话文案呈现。 */
 const UNKNOWN_BRIDGE_NOTICE_PRESENTATION: BridgeNoticePresentation = {
   icon: 'info',
   key: 'agent.bridgeNoticeUnknown',

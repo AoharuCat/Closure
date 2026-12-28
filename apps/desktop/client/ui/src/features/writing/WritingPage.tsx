@@ -60,6 +60,7 @@ import {
   type ChapterChainDot,
   type ChapterDerivationView,
 } from './WritingChapterSidebar';
+import { useChapterDerivationSync } from './useChapterDerivationSync';
 import { ChainRunMetaBar, ChainTimelineFeed } from './ChainTimeline';
 import { modelChipView, resolveObservedChainSession } from './chainTimelineView';
 import { mapChainStatusToIndicator } from './reviewPhase';
@@ -602,68 +603,15 @@ export function WritingPage() {
     ];
   }, [openChapter, openChapterPersistedRating, chapterDerivationByChapter]);
 
-  // W6：衍生状态拉取时机 = 挂载（进页面）+ 章列变化 + 切章（writingChapterId）+ 切项目（projectPath）
-  // + 手工编辑保存（同路径 savedContent 变化）+ chapter:changed 工具事件通知。无项目跳过。
-  const derivationProjectPath = currentProject?.path;
-  useEffect(() => {
-    if (derivationProjectPath === undefined || inspection || savedReturn) return;
-    void loadChapterDerivationStatus();
-  }, [
-    derivationProjectPath,
+  useChapterDerivationSync({
+    projectPath: currentProject?.path,
     novelChapters,
     writingChapterId,
-    loadChapterDerivationStatus,
-    inspection,
-    savedReturn,
-  ]);
-
-  const savedContentBaselineRef = useRef<{ path: string | null; savedContent: string | undefined }>(
-    {
-      path: null,
-      savedContent: undefined,
-    },
-  );
-  useEffect(() => {
-    const prev = savedContentBaselineRef.current;
-    savedContentBaselineRef.current = {
-      path: manuscriptPath,
-      savedContent: manuscriptSavedContent,
-    };
-    if (derivationProjectPath === undefined || inspection || savedReturn) return;
-    if (
-      manuscriptPath !== null &&
-      prev.path === manuscriptPath &&
-      prev.savedContent !== undefined &&
-      manuscriptSavedContent !== undefined &&
-      prev.savedContent !== manuscriptSavedContent
-    ) {
-      void loadChapterDerivationStatus();
-    }
-  }, [
-    derivationProjectPath,
     manuscriptPath,
     manuscriptSavedContent,
+    inspection: Boolean(inspection),
     loadChapterDerivationStatus,
-    inspection,
-    savedReturn,
-  ]);
-
-  useEffect(() => {
-    if (derivationProjectPath === undefined || typeof window === 'undefined') return;
-    const expectedProj = normalizePath(derivationProjectPath);
-    const onToolEvent = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ type?: unknown; projectPath?: unknown }>).detail;
-      if (!detail || detail.type !== 'chapter:changed') return;
-      if (
-        typeof detail.projectPath === 'string' &&
-        normalizePath(detail.projectPath) !== expectedProj
-      )
-        return;
-      void loadChapterDerivationStatus();
-    };
-    window.addEventListener('closure:tool-event', onToolEvent);
-    return () => window.removeEventListener('closure:tool-event', onToolEvent);
-  }, [derivationProjectPath, loadChapterDerivationStatus]);
+  });
 
   const staleChapterIdSet = useMemo(() => {
     const set = new Set<string>();
@@ -914,6 +862,7 @@ export function WritingPage() {
             chapterPositionMap={chapterPositionMap}
             writingChapterId={writingChapterId}
             chapterDerivationByChapter={chapterDerivationByChapter}
+            staleChapterIdSet={staleChapterIdSet}
             chapterStorySyncDrafts={chapterStorySyncDrafts}
             observedPaused={observedPaused}
             pausedChapterId={pausedChapterId}

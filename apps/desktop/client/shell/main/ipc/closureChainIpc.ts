@@ -130,6 +130,10 @@ import {
   makeChainEventSender,
 } from './closureChainSentinelHelper';
 import {
+  refuseTerminalErrorSnapshotResume,
+  tryHandleTerminalCheckpointResumeError,
+} from '../runtime/piDurable/dialogueHost/ports/chapterCheckpointErrorPolicy';
+import {
   SHELL_EFFECT_EVIDENCE_ADAPTER,
   deriveCheckpointPolicy,
   CHAIN_RUN_SENTINEL_NODE_ID,
@@ -2150,61 +2154,39 @@ export function registerClosureChainIpc(
           },
           { once: true },
         );
+        const emitSentinel = (status: 'error' | 'aborted') =>
+          makeChainEventSender(
+            getWin,
+            sessionId,
+            projectPath,
+          )?.({
+            type: 'chain-node-done',
+            data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status },
+          });
         try {
-          // Load snapshot for continue/redo; missing or malformed snapshot returns structured error.
-          const snap = await runtime.loadChainSnapshotForResume(
+          // Load snapshot for continue/redo; missing, terminal error, or retired snapshot returns structured error.
+          const loadedSnap = await runtime.loadChainSnapshotForResume(
             sessionId,
             projectPath,
             expectedRunId,
           );
-          if (
-            !snap ||
-            !Array.isArray(snap.completedNodes) ||
-            !snap.artifacts ||
-            typeof snap.artifacts !== 'object' ||
-            Array.isArray(snap.artifacts)
-          ) {
-            getLogger().warn(
-              { projectPath, sessionId, action },
-              'closure:resume-chapter-chain: no paused chain to resume (chainSnapshot absent) → error',
-            );
-            return {
-              status: 'error',
-              errors: ['no paused chain to resume (chainSnapshot absent)'],
-            };
-          }
-          const briefInput = snap?.artifacts?.['chapter_brief_input'] as
+          const unresumableRefusal = await refuseTerminalErrorSnapshotResume({
+            projectPath,
+            sessionId,
+            action,
+            snap: loadedSnap,
+            ports: nativeDialoguePorts,
+            clearChainSnapshot: () => runtime.clearChainSnapshot(sessionId),
+            emitSentinel,
+            logger: getLogger(),
+          });
+          if (unresumableRefusal) return unresumableRefusal;
+          const snap = loadedSnap!;
+          const briefInput = snap.artifacts['chapter_brief_input'] as
             | { episodeId?: string; brief?: ChapterBrief }
             | undefined;
           const episodeId = briefInput?.episodeId ?? '';
           const chapterBrief = briefInput?.brief;
-          const isLegacyVerdictPause =
-            snap.status === 'paused' &&
-            snap.escalatePause !== true &&
-            snap.currentNodeId === 'route-agent' &&
-            Object.prototype.hasOwnProperty.call(snap.artifacts ?? {}, 'chapter_accept');
-          if (isLegacyVerdictPause) {
-            runtime.clearChainSnapshot(sessionId);
-            getLogger().info(
-              { projectPath, sessionId, action, currentNodeId: snap.currentNodeId },
-              'closure:resume-chapter-chain: legacy verdict pause → snapshot discarded + rerun prompt（旧停点废弃拦截）',
-            );
-            // 链卡僵尸态防线（mirror abort 分支哨兵）：paused 链被清 → 补 aborted 终态帧。
-            makeChainEventSender(
-              getWin,
-              sessionId,
-              projectPath,
-            )?.({
-              type: 'chain-node-done',
-              data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
-            });
-            return {
-              status: 'error',
-              errors: [
-                '该暂停链停在旧 verdict 停点（链流程重排后已退役）——快照已废弃，请重新发起写章（write_chapter / run-chapter-chain）生成新链。',
-              ],
-            };
-          }
 
           // loadProject（onAccept 闭包需 episode_outlines + novel.chapters 做 chapterId 映射；directChapterId 优先）。
           let doc: Record<string, unknown> | null = null;
@@ -2708,6 +2690,16 @@ export function registerClosureChainIpc(
             { err: message, projectPath, sessionId, action },
             'closure:resume-chapter-chain: admission refused',
           );
+          const terminalCatchRefusal = await tryHandleTerminalCheckpointResumeError({
+            message,
+            projectPath,
+            sessionId,
+            expectedRunId,
+            ports: nativeDialoguePorts,
+            clearChainSnapshot: () => runtime.clearChainSnapshot(sessionId),
+            emitErrorSentinel: () => emitSentinel('error'),
+          });
+          if (terminalCatchRefusal) return terminalCatchRefusal;
           return { status: 'error', errors: [`chapter chain resume refused: ${message}`] };
         } finally {
           inFlightChainResumes.delete(resumeFlightKey);

@@ -1027,17 +1027,10 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     const { currentNativeToolOccurrence } = await import(
       '../runtime/piDurable/nativeOperationTool'
     );
-    const occurrence = currentNativeToolOccurrence();
-    if (occurrence) {
-      await occurrence.assertCurrent();
-      abort.throwIfAborted();
-      const memo = qualifiedReadContexts.get(ref.sessionId ?? sessionId);
-      const expected =
-        readContext?.contextSha256 ??
-        req.readContext?.contextSha256 ??
-        (memo && memo.originalRequestId === ref.originalRequestId
-          ? memo.context.contextSha256
-          : undefined);
+    const resolveAndMemoize = async (
+      episodeId: string | undefined,
+      expectedContextSha256: string | undefined,
+    ) => {
       const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
       const resolved = await nativeDialoguePorts.readNativeReadContext?.({
         projectPath: projectDir,
@@ -1045,7 +1038,8 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
         source: 'ordinary',
         originalRequestId: ref.originalRequestId,
         toolOccurrence: ref.toolOccurrence,
-        ...(expected !== undefined ? { expectedContextSha256: expected } : {}),
+        ...(episodeId !== undefined ? { episodeId } : {}),
+        ...(expectedContextSha256 !== undefined ? { expectedContextSha256 } : {}),
       });
       abort.throwIfAborted();
       if (resolved?.status !== 'qualified')
@@ -1053,41 +1047,37 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
           `read-context-unavailable:${resolved?.reason ?? 'legacy-missing-evidence'}`,
         );
       readContext = resolved.context;
+      const memoKey = ref.sessionId ?? sessionId;
       // Delete-before-set refreshes insertion order; trim the oldest session key at the cap.
-      qualifiedReadContexts.delete(ref.sessionId ?? sessionId);
+      qualifiedReadContexts.delete(memoKey);
       if (qualifiedReadContexts.size >= QUALIFIED_READ_CONTEXT_MEMO_LIMIT) {
         const oldest = qualifiedReadContexts.keys().next().value;
         if (oldest !== undefined) qualifiedReadContexts.delete(oldest);
       }
-      qualifiedReadContexts.set(ref.sessionId ?? sessionId, {
+      qualifiedReadContexts.set(memoKey, {
         originalRequestId: ref.originalRequestId,
         context: resolved.context,
       });
+    };
+    const occurrence = currentNativeToolOccurrence();
+    if (occurrence) {
+      await occurrence.assertCurrent();
+      abort.throwIfAborted();
+      const memo = qualifiedReadContexts.get(ref.sessionId ?? sessionId);
+      const memoContext =
+        memo?.originalRequestId === ref.originalRequestId ? memo.context : undefined;
+      await resolveAndMemoize(
+        readContext?.target?.episodeId ??
+          req.readContext?.target?.episodeId ??
+          memoContext?.target.episodeId,
+        readContext?.contextSha256 ?? req.readContext?.contextSha256 ?? memoContext?.contextSha256,
+      );
       return;
     }
-    const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
-    const resolved = await nativeDialoguePorts.readNativeReadContext?.({
-      projectPath: projectDir,
-      sessionId: ref.sessionId ?? sessionId,
-      source: 'ordinary',
-      originalRequestId: ref.originalRequestId,
-      toolOccurrence: ref.toolOccurrence,
-      expectedContextSha256: readContext?.contextSha256 ?? req.readContext?.contextSha256,
-    });
-    abort.throwIfAborted();
-    if (resolved?.status !== 'qualified')
-      throw new Error(`read-context-unavailable:${resolved?.reason ?? 'legacy-missing-evidence'}`);
-    readContext = resolved.context;
-    // Delete-before-set refreshes insertion order; trim the oldest session key at the cap.
-    qualifiedReadContexts.delete(ref.sessionId ?? sessionId);
-    if (qualifiedReadContexts.size >= QUALIFIED_READ_CONTEXT_MEMO_LIMIT) {
-      const oldest = qualifiedReadContexts.keys().next().value;
-      if (oldest !== undefined) qualifiedReadContexts.delete(oldest);
-    }
-    qualifiedReadContexts.set(ref.sessionId ?? sessionId, {
-      originalRequestId: ref.originalRequestId,
-      context: resolved.context,
-    });
+    await resolveAndMemoize(
+      readContext?.target?.episodeId ?? req.readContext?.target?.episodeId,
+      readContext?.contextSha256 ?? req.readContext?.contextSha256,
+    );
   };
   const readGuidanceRefusal = (reason: unknown) => {
     // This is an actual attempted read refused by the native gate. Do not echo

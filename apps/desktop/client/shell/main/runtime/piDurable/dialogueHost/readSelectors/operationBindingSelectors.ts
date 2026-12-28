@@ -348,12 +348,22 @@ export function createOperationBindingSelectors(deps: {
     ref: PiNativeOperationRef,
     toolOccurrence?: PiNativeLiveToolOccurrence,
     visited = new Set<string>(),
-  ): ExactOperationBinding & { liveProducer?: NativeLiveToolProducer } =>
+  ): ExactOperationBinding & {
+    liveProducer?: NativeLiveToolProducer;
+    ancestorOccurrences?: readonly {
+      operation: PiNativeOperationRef;
+      occurrence: PiNativeLiveToolOccurrence;
+    }[];
+  } =>
     host.withChapterScope(ref, () => {
       const record = readOperationBindingRecordInTx(host, tx, ref, false, visited);
       if (record.special !== undefined) return record.special;
       const { snapshot, budget, binding, conversationId, frozenRevisions } = record;
       let lineage = record.lineage;
+      const ancestorOccurrences: Array<{
+        operation: PiNativeOperationRef;
+        occurrence: PiNativeLiveToolOccurrence;
+      }> = [];
       const controls = JSON.parse(
         String(frozenRevisions[TURN_CONTROLS_REVISION]),
       ) as NativeTurnControls;
@@ -404,6 +414,15 @@ export function createOperationBindingSelectors(deps: {
           visited,
         );
         lineage = [...lineage, ...original.lineage];
+        if (parentSubmission?.status === 'placed' && parent.toolOccurrence !== undefined) {
+          ancestorOccurrences.push({
+            operation: parent.operation,
+            occurrence: parent.toolOccurrence,
+          });
+        }
+        if (original.ancestorOccurrences?.length) {
+          ancestorOccurrences.push(...original.ancestorOccurrences);
+        }
         if (
           !sameRunBudgetBindingBlock(original.block, budget.block) ||
           !Object.hasOwn(original.snapshot.roles, parent.role)
@@ -427,6 +446,7 @@ export function createOperationBindingSelectors(deps: {
         revisions: frozenRevisions as Record<string, string>,
         lineage,
         ...(origin.liveProducer ? { liveProducer: origin.liveProducer } : {}),
+        ...(ancestorOccurrences.length > 0 ? { ancestorOccurrences } : {}),
       };
     });
 

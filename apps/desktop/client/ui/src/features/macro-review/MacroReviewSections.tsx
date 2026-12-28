@@ -14,8 +14,9 @@ import {
 } from '../../shared/components/fluent';
 import { InlineNotice } from '../../shared/components/feedback';
 import { formatMacroIssueText } from './MacroReviewPulseCard';
+import { parseMacroAutoFactForDisplay, type TranslateFn } from './macroAutoFactParser';
 
-export type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
+export { parseMacroAutoFactForDisplay, type TranslateFn } from './macroAutoFactParser';
 
 export type OutlinePhaseLite = {
   id?: string;
@@ -129,7 +130,7 @@ export function MacroReviewFindingsColumn({
               {finding.chapterIds.length > 0 && (
                 <div className="mr-chips">
                   {finding.chapterIds.slice(0, 6).map((chId) => (
-                    <Badge key={chId} size="small" appearance="outline" color="subtle">
+                    <Badge key={chId} size="small" appearance="tint" color="informative">
                       {chLabel(chId)}
                     </Badge>
                   ))}
@@ -165,76 +166,12 @@ export function MacroReviewFindingsColumn({
   );
 }
 
-type ParsedAutoFactSection = { title: string | null; items: string[] };
-
-const HANDOFF_TAG_RE =
-  /\[\/?(?:volume_retrospective_handoff|carry_over_foreshadows|carry_over_info_gaps|volume_character_growth|author_highlights|next_volume_mandates)\b/i;
-
-export function parseMacroAutoFactForDisplay(
-  fact: { code?: string; summary: string },
-  t: TranslateFn,
-): { header: string | null; metrics: string | null; sections: ParsedAutoFactSection[] } {
-  const raw = fact.summary.trim();
-  if (fact.code !== 'volume_retrospective_handoff' && !HANDOFF_TAG_RE.test(raw)) {
-    return { header: null, metrics: null, sections: raw ? [{ title: null, items: [raw] }] : [] };
-  }
-  const labels: Record<string, string> = {
-    carry_over_foreshadows: t('cocreation.macroReview.col2.handoffForeshadows'),
-    carry_over_info_gaps: t('cocreation.macroReview.col2.handoffInfoGaps'),
-    volume_character_growth: t('cocreation.macroReview.col2.handoffGrowth'),
-    author_highlights: t('cocreation.macroReview.col2.handoffHighlights'),
-    next_volume_mandates: t('cocreation.macroReview.col2.handoffMandates'),
-  };
-  let header: string | null = null;
-  let metrics: string | null = null;
-  const sections: ParsedAutoFactSection[] = [];
-  let cur: ParsedAutoFactSection = { title: null, items: [] };
-  const flush = () => (cur.title !== null || cur.items.length > 0 ? sections.push(cur) : 0);
-  for (const rawLine of raw.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || /^\[\/[a-z_][a-z0-9_]*\]$/i.test(line)) continue;
-    const open = line.match(/^\[volume_retrospective_handoff\b([^\]]*)\]$/i);
-    if (open) {
-      const a = open[1] ?? '';
-      header = t('cocreation.macroReview.col2.handoffHeader', {
-        index: a.match(/\bindex=(\d+)/i)?.[1] ?? '1',
-        volume: a.match(/\bvolume="([^"]*)"/i)?.[1]?.trim() || '-',
-        chapters: a.match(/\bchapters=([\d-]+)/i)?.[1] ?? '-',
-      });
-      continue;
-    }
-    const sec = line.match(/^\[([a-z_][a-z0-9_]*)\]$/i);
-    if (sec) {
-      flush();
-      cur = { title: labels[sec[1]!.toLowerCase()] ?? null, items: [] };
-      continue;
-    }
-    if (/^fulfillment=/i.test(line) && /\bpacing=/i.test(line)) {
-      metrics = t('cocreation.macroReview.col2.handoffMetrics', {
-        fulfillment: line.match(/fulfillment=([^|]+)/i)?.[1]?.trim() ?? '-',
-        overdue: line.match(/overdue=(\d+)/i)?.[1] ?? '0',
-        avgWords: line.match(/avgWords=(\d+)/i)?.[1] ?? '0',
-        unresolvedThreads: line.match(/unresolvedThreads=(\d+)/i)?.[1] ?? '0',
-      });
-      continue;
-    }
-    const item = line
-      .replace(/^-\s*/, '')
-      .replace(/\[\/?volume_retrospective_handoff(?:\s+[^\]]*)?\]/gi, '')
-      .replace(/^\[\/?[a-z_][a-z0-9_]*(?:\s+[^\]]*)?\]\s*/gi, '')
-      .replace(/^\((?:foreshadow|info_gap|promise|thread)\/[^)]*\)\s*/i, '')
-      .trim();
-    if (item) cur.items.push(item);
-  }
-  flush();
-  return { header, metrics, sections };
-}
-
 export function MacroReviewHandoffColumn({
   report,
   notesDraft,
   effectiveReadOnly,
   savingDecisions,
+  phaseTitlesById,
   isMandateApproved,
   onToggleMandate,
   onNotesChange,
@@ -245,6 +182,7 @@ export function MacroReviewHandoffColumn({
   notesDraft: string;
   effectiveReadOnly: boolean;
   savingDecisions: boolean;
+  phaseTitlesById?: Readonly<Record<string, string>>;
   isMandateApproved: (m: { id: string; proposal: string; approvalState: string }) => boolean;
   onToggleMandate: (mandateId: string, approved: boolean) => void;
   onNotesChange: (next: string) => void;
@@ -263,7 +201,7 @@ export function MacroReviewHandoffColumn({
           <p className="mr-muted">{t('cocreation.macroReview.col2.autoFactsEmpty')}</p>
         ) : (
           report.handoff.autoFacts.map((fact) => {
-            const parsed = parseMacroAutoFactForDisplay(fact, t);
+            const parsed = parseMacroAutoFactForDisplay(fact, t, phaseTitlesById);
             return (
               <div key={fact.id} className="mr-item">
                 {parsed.header && <div className="mr-text">{parsed.header}</div>}

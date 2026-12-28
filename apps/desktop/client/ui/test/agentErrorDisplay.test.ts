@@ -378,4 +378,39 @@ describe('model admission error classification', () => {
       'read-context-custom-gap',
     );
   });
+
+  it('Fix Wave #14: localizes admission-authority, corrupt live record, chapter mismatch, resume refused, child run aborted, and pre-write consultation timeout without leaking English slugs', () => {
+    const cases: Array<[string, string]> = [
+      ['admission-authority(policy-denied)', 'agent.errorAdmissionPolicyDenied'],
+      ['admission-authority(conversation-cancelled)', 'agent.errorAuthorityRevoked'],
+      ['admission-authority(owner-unavailable)', 'agent.errorAdmissionPolicyDenied'],
+      ['admission-authority(run-budget-exhausted)', 'agent.errorAdmissionPolicyDenied'],
+      ['native-one-shot-original-live-record-corrupt', 'agent.errorNativeLiveRecordCorrupt'],
+      ['native-enhanced-chapter-original-mismatch', 'agent.errorNativeChapterOriginalMismatch'],
+      ['chapter chain resume refused: invalid snapshot', 'agent.errorChainResumeRefused'],
+      ['chapter_chain_terminal_error: snapshot invalidated', 'agent.errorChainResumeRefused'],
+      ['native-chapter-checkpoint-corrupt', 'agent.errorChainResumeRefused'],
+      ['native-chapter-checkpoint-missing', 'agent.errorChainResumeRefused'],
+      [
+        'chapter_chain_terminal_error: native-enhanced-chapter-original-mismatch',
+        'agent.errorNativeChapterOriginalMismatch',
+      ],
+      [
+        'chapter_chain_terminal_error: native-one-shot-original-live-record-corrupt',
+        'agent.errorNativeLiveRecordCorrupt',
+      ],
+      ['native child run aborted', 'agent.errorNativeChildRunAborted'],
+      ['pre-write consultation timed out', 'agent.errorPreWriteConsultationTimedOut'],
+    ];
+    for (const [raw, key] of cases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh(key));
+      expect(en).toBe(tEn(key));
+      expect(zh).not.toContain(raw);
+      expect(zh).not.toMatch(
+        /\b(policy-denied|conversation-cancelled|owner-unavailable|corrupt|mismatch|aborted|timed out|refused|chapter_chain_terminal_error|native-chapter-checkpoint)\b/i,
+      );
+    }
+  });
 });

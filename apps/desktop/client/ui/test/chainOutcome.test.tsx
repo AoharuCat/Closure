@@ -32,6 +32,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 
 import { ChainOutcome } from '../src/features/writing/ChainOutcome';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import { __clearAgentEventTracks, rememberSessionProject } from '../src/shared/store/agentEvents';
 import type { ChainRunState } from '../src/shared/store/chainStreamBuffer';
 import type { TimelineNodeEntry } from '../src/shared/store/chainTimeline';
@@ -94,18 +95,30 @@ const ENVELOPE_PATCH = {
   },
 };
 
+const resetReviewStore = () =>
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
+    reviewResumingBySession: {},
+    reviewResumeErrorBySession: {},
+  });
+
 /** 两步落种（projectSubscription reset 先行）。 */
 function seedState(overrides: Record<string, unknown> = {}) {
+  const { pausedReviewBySession, ...appOverrides } = overrides;
   useAppStore.setState({
     currentProject: { projectId: 'p1', name: 'P1', path: '/proj-1', type: 'novel' },
     resolvedLocale: 'zh-CN',
   } as any);
-  useAppStore.setState({ mainView: 'page', ...overrides } as any);
+  useAppStore.setState({ mainView: 'page', ...appOverrides } as any);
+  if (pausedReviewBySession !== undefined) {
+    useChapterReviewStore.setState({ pausedReviewBySession: pausedReviewBySession as any });
+  }
 }
 
 beforeEach(() => {
   localStorage.clear();
   __clearAgentEventTracks();
+  resetReviewStore();
   (window as any).closureDesktop = { fs: { readFile: vi.fn(async () => '# 第12章\n\n正文') } };
   Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => undefined) } });
 });
@@ -113,12 +126,12 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   __clearAgentEventTracks();
+  resetReviewStore();
   useAppStore.setState({
     currentProject: null,
     novelChapters: [],
     chainRunBySession: {},
     chainTimelineBySession: {},
-    pausedReviewBySession: {},
     pendingPatchBySession: {},
     activeSidebarPanel: 'explorer',
     agentPanelOpen: false,
@@ -456,6 +469,34 @@ describe('error 失败卡（无断点重跑承诺）', () => {
     expect(written).toContain('native-original-request-live-owner-unavailable');
     expect(written).toContain('Harness is closed');
     expect(written).toContain('read-context-chapter-unresolved');
+  });
+
+  it('Fix Wave #14 R2：终态不可恢复错误码（即使旧包带 resumable=true）严格隐藏继续写章按钮', () => {
+    const entries = [
+      entryOf(
+        'prose-agent',
+        { kind: 'line', line: '节点失败：native-chapter-checkpoint-corrupt' },
+        'error',
+      ),
+    ];
+    const run = runOf('error', {
+      resumable: true,
+      completedNodes: ['route-agent'],
+      errorNodeId: 'prose-agent',
+      currentNodeId: 'prose-agent',
+    });
+    const timeline = { sessionId: 'chain-1', entries, updatedAt: 1 };
+    seedState({
+      chainRunBySession: { 'chain-1': run },
+      chainTimelineBySession: { 'chain-1': timeline },
+    });
+    const { container } = render(
+      <ChainOutcome sessionId="chain-1" run={run} timeline={timeline} />,
+    );
+    const zone = container.querySelector('[data-outcome-kind="error"]');
+    expect(zone?.textContent).not.toContain('writing.outcome.continueFromStep');
+    expect(zone?.textContent).not.toContain('writing.outcome.continueChapter');
+    expect(zone?.querySelectorAll('.writing-outcome-actions button')).toHaveLength(2);
   });
 });
 

@@ -25,6 +25,7 @@ import DOMPurify from 'dompurify';
 // F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { humanizeChainNodeId } from './interruptedWorkFormat';
+import { isTerminalUnresumableErrorLine } from '../writing/chainOutcomeProjection';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // dogfood T1 Stage 6（design §4 / §7.5，r1）：写章链运行卡。
@@ -71,16 +72,32 @@ export function ChainRunCard({
   onContinueFromCheckpoint,
   onAbortChain,
 }: Props) {
-  const { resolvedLocale, modelConfigForCard, activeSessionId } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      // 09-12 子2：模型切换行的显示名查表源。
-      modelConfigForCard: s.modelConfig as
-        | import('@closure/shared-contracts').ModelConfig
-        | undefined,
-      activeSessionId: s.agentSessionId ?? undefined,
-    })),
-  );
+  const { resolvedLocale, modelConfigForCard, activeSessionId, timelineTerminalUnresumable } =
+    useAppStore(
+      useShallow((s) => {
+        const targetSid = sessionId ?? s.agentSessionId ?? run.sessionId ?? undefined;
+        const tl = targetSid ? s.chainTimelineBySession?.[targetSid] : undefined;
+        const tlUnresumable = Boolean(
+          tl &&
+            ((tl.errorMessage && isTerminalUnresumableErrorLine(tl.errorMessage)) ||
+              (tl.entries ?? []).some(
+                (e) =>
+                  (e.status === 'error' || e.status === 'blocked') &&
+                  e.summary?.kind === 'line' &&
+                  isTerminalUnresumableErrorLine(e.summary.line),
+              )),
+        );
+        return {
+          resolvedLocale: s.resolvedLocale,
+          // 09-12 子2：模型切换行的显示名查表源。
+          modelConfigForCard: s.modelConfig as
+            | import('@closure/shared-contracts').ModelConfig
+            | undefined,
+          activeSessionId: s.agentSessionId ?? undefined,
+          timelineTerminalUnresumable: tlUnresumable,
+        };
+      }),
+    );
   const { reviewContinue, reviewAbort, resumeBusy, resumeError } = useChapterReviewStore(
     useShallow((s) => {
       const targetSid = sessionId ?? activeSessionId ?? run.sessionId ?? undefined;
@@ -102,14 +119,23 @@ export function ChainRunCard({
   const interrupted = run.status === 'aborted' || run.status === 'interrupted';
   const failed = run.status === 'error';
   const completedStepCount = run.completedNodeCount ?? run.completedNodes?.length ?? 0;
+  const terminalUnresumable =
+    timelineTerminalUnresumable || isTerminalUnresumableErrorLine(run.errorMessage ?? '');
   const canContinueFromCheckpoint =
-    run.resumable === true ||
-    (run.resumable !== false &&
-      (completedStepCount > 0 ||
-        run.partialDraftSaved === true ||
-        Boolean(run.draftText) ||
-        Boolean(run.streamText)));
+    !terminalUnresumable &&
+    (run.resumable === true ||
+      (run.status !== 'error' &&
+        run.resumable !== false &&
+        (completedStepCount > 0 ||
+          run.partialDraftSaved === true ||
+          Boolean(run.draftText) ||
+          Boolean(run.streamText))));
   const nextStepIndex = completedStepCount + 1;
+  const continueLabel = resumeBusy
+    ? t('agent.reviewResuming')
+    : completedStepCount > 0
+      ? t('agent.chainCard.continueFromStep', { step: nextStepIndex })
+      : t('agent.chainCard.continueChapter');
 
   // 步进条：按观测到的写后模式解析权威节点序（精简链 11 步 / 全量五轴 23 步）；事件里出现但
   // 不在序表中的节点（未来加节点 / 哨兵除外）追加在尾部防丢步。兼容持久化快照缺省
@@ -395,6 +421,7 @@ export function ChainRunCard({
                     icon={<AgentFluentIcon name="play_arrow" />}
                     disabled={resumeBusy}
                     aria-busy={resumeBusy || undefined}
+                    aria-label={continueLabel}
                     onClick={() => {
                       if (onContinueFromCheckpoint) {
                         onContinueFromCheckpoint();
@@ -403,11 +430,7 @@ export function ChainRunCard({
                       }
                     }}
                   >
-                    {resumeBusy
-                      ? t('agent.reviewResuming')
-                      : completedStepCount > 0
-                        ? t('agent.chainCard.continueFromStep', { step: nextStepIndex })
-                        : t('agent.chainCard.continueChapter')}
+                    {continueLabel}
                   </Button>
                   <Button
                     appearance="subtle"

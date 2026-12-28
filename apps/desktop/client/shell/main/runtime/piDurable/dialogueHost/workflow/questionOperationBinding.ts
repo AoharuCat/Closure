@@ -52,6 +52,35 @@ export function createQuestionOperationBinding(
       occurrence: PiNativeLiveToolOccurrence;
     }[];
   };
+  const filterLiveAncestorOccurrences = (
+    host: ProjectHostState,
+    tx: BetterSqliteTransactionContext,
+    items:
+      | readonly { operation: PiNativeOperationRef; occurrence: PiNativeLiveToolOccurrence }[]
+      | undefined,
+  ) => {
+    if (!items?.length) return [];
+    const seen = new Set<string>();
+    const live: Array<{ operation: PiNativeOperationRef; occurrence: PiNativeLiveToolOccurrence }> =
+      [];
+    for (const item of items) {
+      const key = nativeSourceHash(item.operation);
+      if (seen.has(key)) continue;
+      const rows = tx.allSync<{ conversation_id: string }>(
+        "SELECT conversation_id FROM closure_pi_session_map WHERE project_path=? AND business_id=? AND map_kind IN ('session','child','oneshot')",
+        projectPath,
+        item.operation.sessionId,
+      );
+      if (rows.length !== 1) continue;
+      const owner = host.activeTurns.get(rows[0].conversation_id);
+      if (!owner || owner.requestId !== item.operation.originalRequestId || owner.abort.aborted)
+        continue;
+      seen.add(key);
+      live.push(item);
+    }
+    return live;
+  };
+
   const readQuestionOperationBindingInTx = (
     host: ProjectHostState,
     tx: BetterSqliteTransactionContext,
@@ -86,14 +115,23 @@ export function createQuestionOperationBinding(
     const solver = enhancedSolverVisibility.get(maps[0].conversation_id);
     const solverDescendant = solver && revisions['origin-live-producer'] === 'configured-role';
     if (revisions[OPERATION_REVISION] !== undefined && !solverDescendant) {
-      const original = occurrence
-        ? nativeOwnerReaders.readReadContextOperationBindingInTx(
-            nativeOwnerContext(host),
-            tx,
-            operation,
-            occurrence,
-          )
-        : exactOperationBindingInTx(host, tx, operation, 'history');
+      if (occurrence) {
+        const original = nativeOwnerReaders.readReadContextOperationBindingInTx(
+          nativeOwnerContext(host),
+          tx,
+          operation,
+          occurrence,
+        );
+        const liveAncestors = filterLiveAncestorOccurrences(host, tx, original.ancestorOccurrences);
+        return {
+          ...original,
+          rootKind: original.snapshot.rootKind,
+          ...(liveAncestors.length > 0
+            ? { ancestorOccurrences: liveAncestors }
+            : { ancestorOccurrences: undefined }),
+        };
+      }
+      const original = exactOperationBindingInTx(host, tx, operation, 'history');
       return { ...original, rootKind: original.snapshot.rootKind };
     }
     // A member is not another operation root. Its live producer stays in its
@@ -254,15 +292,19 @@ export function createQuestionOperationBinding(
         all.findIndex((candidate) => nativeSourceHash(candidate) === nativeSourceHash(ref)) ===
         index,
     );
+    const combinedAncestors = filterLiveAncestorOccurrences(host, tx, [
+      ...(parentLive && parentOccurrence
+        ? [{ operation: parentRef, occurrence: parentOccurrence }]
+        : []),
+      ...(parent.ancestorOccurrences ?? []),
+    ]);
     return {
       conversationId: own.conversationId,
       rootKind: 'configured-child',
       revisions: { ...own.sourceRevisions, [TURN_CONTROLS_REVISION]: own.controlsText },
       lineage,
       liveProducer: own.liveProducer,
-      ...(parentLive && parentOccurrence
-        ? { ancestorOccurrences: [{ operation: parentRef, occurrence: parentOccurrence }] }
-        : {}),
+      ...(combinedAncestors.length > 0 ? { ancestorOccurrences: combinedAncestors } : {}),
     };
   };
   return {

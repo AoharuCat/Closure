@@ -120,8 +120,53 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
     detail: false,
   },
   {
+    match: /\bnative-enhanced-chapter-original-mismatch\b/i,
+    key: 'agent.errorNativeChapterOriginalMismatch',
+    detail: false,
+  },
+  {
     match: /^(?:native-enhanced-[a-z0-9:-]+|enhanced-generation:[a-z0-9:-]+)/i,
     key: 'enhancedRuntime.backendErrors.generic',
+    detail: false,
+  },
+  {
+    match: /\badmission-authority\s*\(\s*policy-denied\s*\)/i,
+    key: 'agent.errorAdmissionPolicyDenied',
+    detail: false,
+  },
+  {
+    match: /\badmission-authority\s*\(\s*conversation-cancelled\s*\)/i,
+    key: 'agent.errorAuthorityRevoked',
+    detail: false,
+  },
+  {
+    match: /\badmission-authority\s*\(\s*[a-z0-9-]+\s*\)/i,
+    key: 'agent.errorAdmissionPolicyDenied',
+    detail: false,
+  },
+  {
+    match: /\bnative-one-shot-original-live-record-corrupt\b/i,
+    key: 'agent.errorNativeLiveRecordCorrupt',
+    detail: false,
+  },
+  {
+    match: /\bchapter chain resume refused\b/i,
+    key: 'agent.errorChainResumeRefused',
+    detail: false,
+  },
+  {
+    match: /\bchapter_chain_terminal_error\b|\bnative-chapter-checkpoint-[a-z0-9-]+\b/i,
+    key: 'agent.errorChainResumeRefused',
+    detail: false,
+  },
+  {
+    match: /\bnative child run aborted\b/i,
+    key: 'agent.errorNativeChildRunAborted',
+    detail: false,
+  },
+  {
+    match: /\bpre-write consultation timed out\b/i,
+    key: 'agent.errorPreWriteConsultationTimedOut',
     detail: false,
   },
   {

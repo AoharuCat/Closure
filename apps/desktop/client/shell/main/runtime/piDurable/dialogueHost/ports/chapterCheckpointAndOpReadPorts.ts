@@ -27,6 +27,7 @@ import type {
 import { join } from 'node:path';
 import type { DomainPortsDeps } from './domainPortsDeps';
 import type { DialogueHostAllPorts } from '../types/publicContracts';
+import { isTerminalUnrecoverableChapterErrorSnapshot } from './chapterCheckpointErrorPolicy';
 
 export function createChapterCheckpointAndOpReadPorts(
   deps: DomainPortsDeps,
@@ -75,6 +76,9 @@ export function createChapterCheckpointAndOpReadPorts(
       };
       const host = await ensureHost();
       const ref = await host.runtime.adapter.transactionSyncQueued((tx) => {
+        if (isTerminalUnrecoverableChapterErrorSnapshot(input.snapshot)) {
+          (input.snapshot as Record<string, unknown>).resumable = false;
+        }
         const proof = chapterAuthorActive.get(chapterOperationKey(input.operation));
         if (proof && isPlainObject(input.snapshot) && isPlainObject(input.snapshot.artifacts)) {
           const supplied = input.snapshot.artifacts[CHAPTER_AUTHOR_CONTINUATION];
@@ -127,9 +131,52 @@ export function createChapterCheckpointAndOpReadPorts(
         ) {
           chapterCancellationWrites.set(key, capture.runId);
         }
+        let persistInput = input;
+        // When a run enters a terminal unrecoverable error after an earlier resumable error
+        // checkpoint left `closure_pi_chapter_current` at `status='paused'`, atomically consume
+        // that exact error predecessor so persist transitions the pointer cleanly to `'terminal'`.
+        // Genuine human-paused checkpoints (`prior.snapshot.status === 'paused'`) are never consumed here.
+        if (
+          input.claim === undefined &&
+          input.previous !== undefined &&
+          isTerminalUnrecoverableChapterErrorSnapshot(input.snapshot)
+        ) {
+          const currentRow = tx.getSync<{
+            run_id: string;
+            revision: number;
+            snapshot_hash: string;
+            status: string;
+          }>(
+            'SELECT run_id,revision,snapshot_hash,status FROM closure_pi_chapter_current WHERE project_path=? AND parent_session_id=?',
+            projectPath,
+            input.parentSessionId,
+          );
+          if (
+            currentRow?.status === 'paused' &&
+            currentRow.run_id === input.previous.runId &&
+            currentRow.revision === input.previous.revision &&
+            currentRow.snapshot_hash === input.previous.snapshotHash
+          ) {
+            const prior = chapterCheckpoints.read(tx, {
+              projectPath,
+              parentSessionId: input.parentSessionId,
+              expectedRunId: currentRow.run_id,
+              forCancellation: true,
+            });
+            if (
+              prior &&
+              isPlainObject(prior.snapshot) &&
+              prior.snapshot.status === 'error' &&
+              nativeSourceHash(prior.operation) === nativeSourceHash(input.operation)
+            ) {
+              const sealClaim = chapterCheckpoints.consume(tx, input.previous);
+              persistInput = { ...input, claim: sealClaim };
+            }
+          }
+        }
         let ref;
         try {
-          ref = chapterCheckpoints.persist(tx, input);
+          ref = chapterCheckpoints.persist(tx, persistInput);
         } finally {
           chapterCancellationWrites.delete(key);
         }

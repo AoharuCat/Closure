@@ -532,4 +532,49 @@ describe('macroReviewIpc & macroReviewHostService', () => {
       dispose();
     }
   });
+
+  it('leaves untitled or bare-ID volume title empty without leaking vol-1 or hardcoded Chinese', () => {
+    const dir = createTestProject({ ratingMode: 'public_serialized' });
+    const db = openProjectSqliteDatabase(dir);
+    const projectId = path.basename(dir);
+    const untitledRetro = buildVolumeRetrospective(db, {
+      projectId,
+      volumeId: 'vol-1',
+      volumeIndex: 1,
+      startChapterOrder: 1,
+      endChapterOrder: 2,
+      chapterOrder: ['ch01', 'ch02'],
+    });
+    expect(untitledRetro.payload.volumeTitle).toBe('');
+    expect(untitledRetro.handoffPrompt).toContain('volume=""');
+    expect(untitledRetro.handoffPrompt).not.toContain('volume="vol-1"');
+    expect(untitledRetro.handoffPrompt).not.toContain('第 1 卷');
+
+    const bareIdTitleRetro = buildVolumeRetrospective(db, {
+      projectId,
+      volumeId: 'volume-2',
+      volumeIndex: 2,
+      volumeTitle: 'vol_2',
+      startChapterOrder: 1,
+      endChapterOrder: 2,
+      chapterOrder: ['ch01', 'ch02'],
+    });
+    expect(bareIdTitleRetro.payload.volumeTitle).toBe('');
+    expect(bareIdTitleRetro.handoffPrompt).toContain('volume=""');
+    expect(bareIdTitleRetro.handoffPrompt).not.toContain('volume="vol_2"');
+    expect(bareIdTitleRetro.handoffPrompt).not.toContain('volume="volume-2"');
+    expect(bareIdTitleRetro.handoffPrompt).not.toContain('第 2 卷');
+
+    const customTitleRetro = buildVolumeRetrospective(db, {
+      projectId,
+      volumeId: 'vol-3',
+      volumeIndex: 3,
+      volumeTitle: '初冬战线',
+      startChapterOrder: 1,
+      endChapterOrder: 2,
+      chapterOrder: ['ch01', 'ch02'],
+    });
+    expect(customTitleRetro.payload.volumeTitle).toBe('初冬战线');
+    expect(customTitleRetro.handoffPrompt).toContain('volume="初冬战线"');
+  });
 });

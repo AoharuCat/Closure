@@ -169,6 +169,7 @@ type Host = {
   selectionRevision: string;
   generationId?: string;
   accepting: boolean;
+  lastEmbedCompletedAtMs?: number;
   cancellation: AbortController;
   retirement?: Promise<void>;
   retirementFailed?: boolean;
@@ -193,6 +194,8 @@ let closing:
     }
   | undefined;
 let localColdStartHook: ((signal?: AbortSignal) => Promise<boolean>) | undefined;
+const runColdStart = (shouldRun: boolean, signal?: AbortSignal, rethrowOnAbort?: boolean) =>
+  maybeRunVectorColdStartHook({ shouldRun, hook: localColdStartHook, signal, rethrowOnAbort });
 export function setVectorIntegrationColdStartHook(
   hook?: (signal?: AbortSignal) => Promise<boolean>,
 ): void {
@@ -200,12 +203,7 @@ export function setVectorIntegrationColdStartHook(
 }
 export async function ensureLocalEmbeddingReadyForRead(signal?: AbortSignal): Promise<boolean> {
   signal?.throwIfAborted();
-  await maybeRunVectorColdStartHook({
-    shouldRun: !host?.accepting && !closing && !target,
-    hook: localColdStartHook,
-    signal,
-    rethrowOnAbort: true,
-  });
+  await runColdStart(!host?.accepting && !closing && !target, signal, true);
   return Boolean(host?.accepting);
 }
 type Target = {
@@ -1082,6 +1080,9 @@ export function vectorIntegrationDescriptor(): Descriptor | undefined {
 export function vectorIntegrationAvailable(): boolean {
   return writerHost()?.accepting === true;
 }
+export function vectorIntegrationLastEmbedAtMs(): number | null {
+  return writerHost()?.lastEmbedCompletedAtMs ?? null;
+}
 /** Operation isolation only: neither this witness nor the descriptor certifies native/model readiness. */
 export function captureVectorIntegrationWitness(): (() => void) | undefined {
   const captured = writerHost();
@@ -1682,17 +1683,8 @@ export async function embedVectorDocument(
   options: { projectId: string; generation: string; signal?: AbortSignal },
 ): Promise<number[] | null> {
   let captured = isSkipVectorEmbedMode() ? undefined : writerHost();
-  if (!captured?.accepting && !closing && !target && !targetWriter.getStore()) {
-    if (
-      await maybeRunVectorColdStartHook({
-        shouldRun: true,
-        hook: localColdStartHook,
-        signal: options.signal,
-        rethrowOnAbort: true,
-      })
-    )
-      captured = writerHost();
-  }
+  const coldStartable = !captured?.accepting && !closing && !target && !targetWriter.getStore();
+  if (await runColdStart(coldStartable, options.signal, true)) captured = writerHost();
   if (!captured?.accepting) return null;
   const descriptor = captured.owner.provider.descriptor,
     requestId = randomUUID();
@@ -1718,6 +1710,7 @@ export async function embedVectorDocument(
   let result: VectorEmbeddingResult;
   try {
     result = await operation;
+    captured.lastEmbedCompletedAtMs = Date.now();
   } finally {
     captured.operations.delete(operation);
   }
@@ -2417,19 +2410,9 @@ export async function prepareWriterVectors(
     globalMaterial && policy === VECTOR_POLICIES.documentParse && !!source.documentParse;
   const globalAdmission = globalMaterial ? globalMaterialWriter.getStore() : undefined;
   const globalAction = globalAdmission?.action;
-  if (
-    await maybeRunVectorColdStartHook({
-      shouldRun:
-        !captured?.accepting &&
-        !staging &&
-        !closing &&
-        !target &&
-        !globalAdmission &&
-        items.length > 0,
-      hook: localColdStartHook,
-    })
-  )
-    captured = writerHost();
+  const canColdStart =
+    !captured?.accepting && !staging && !closing && !target && !globalAdmission && items.length > 0;
+  if (await runColdStart(canColdStart)) captured = writerHost();
   if (globalAdmission && captured?.owner !== globalAdmission.modelOwner)
     throw new Error('vector-integration/global-material-model-owner-mismatch');
   const db = vectorWriterDb();
@@ -2839,12 +2822,12 @@ export async function prepareWriterVectors(
           priority: 'background' as const,
           signal: sig ?? captured.cancellation.signal,
         };
-        return (
-          await captured.owner.provider.embed(
-            ctx,
-            texts.map((text) => ({ kind: 'document' as const, title: '', text })),
-          )
-        ).vectors;
+        const embedded = await captured.owner.provider.embed(
+          ctx,
+          texts.map((text) => ({ kind: 'document' as const, title: '', text })),
+        );
+        captured.lastEmbedCompletedAtMs = Date.now();
+        return embedded.vectors;
       },
     };
     for (const [index, payload] of payloads.entries()) {
@@ -2919,6 +2902,7 @@ export async function prepareWriterVectors(
         },
         batch.map((item) => embeddingInputs[item.index]!),
       );
+      captured.lastEmbedCompletedAtMs = Date.now();
       signal.throwIfAborted();
       check();
       if (
@@ -3863,6 +3847,7 @@ async function searchWriterVectorsImpl(
     ],
     options.session,
   );
+  captured.lastEmbedCompletedAtMs = Date.now();
   assertHost(captured, descriptor);
   signal.throwIfAborted();
   if (

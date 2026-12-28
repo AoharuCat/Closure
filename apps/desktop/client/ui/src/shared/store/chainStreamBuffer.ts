@@ -14,6 +14,7 @@ import type {
 import type { AgentMessage } from '../api/agent';
 import type { AgentRunStatePatch } from './types';
 import { modelDisplayName } from '../model/modelDisplay';
+import { clearChapterReviewResumeError } from './domainActiveRunRegistry';
 import { sameProjectPath } from './projectRunBusy';
 
 /** Mirror of the chain producer's requested route fact; it grants no execution authority. */
@@ -185,8 +186,6 @@ export type ChainBufferState = {
    * （缺省不写——链缓冲行为独立可测）。状态补丁类型与 dispatcher 共享 store/types 单源。
    */
   setAgentRunState?: (sessionId: string, patch: AgentRunStatePatch) => void;
-  /** 新 run 启动时同步清除该会话残留的断点续跑错误态（缺省 no-op）。 */
-  clearReviewResumeError?: (sessionId?: string) => void;
 };
 
 export type ChainBufferStore<S extends ChainBufferState = ChainBufferState> = {
@@ -326,7 +325,7 @@ export function applyChainRunBoundary<S extends ChainBufferState>(
   if (!prev || prev.runId === runId) return;
   if (prev.runId !== undefined || TERMINAL_STATUSES.has(prev.status)) {
     forgetChainRunBuffer(sessionId);
-    base.getState().clearReviewResumeError?.(sessionId);
+    clearChapterReviewResumeError(sessionId);
     writeForSession(base, sessionId, () => freshRun(sessionId, runId));
   } else {
     writeForSession(base, sessionId, () => ({ ...prev, runId }));
@@ -697,7 +696,7 @@ export function applyChainDelta<S extends ChainBufferState>(
   const prev = state.chainRunBySession[sessionId];
   if (prev === undefined || TERMINAL_STATUSES.has(prev.status) || prev.status === 'paused') {
     if (prev === undefined || TERMINAL_STATUSES.has(prev.status)) {
-      base.getState().clearReviewResumeError?.(sessionId);
+      clearChapterReviewResumeError(sessionId);
     }
     // 终态后首条 delta = 新 run（重置）；paused 后 delta = redo 重跑已开流 → 回 running
     //（精简态只属于「停在 checkpoint 等审阅」窗口）。delta 只在 run 在途时流动。
@@ -863,7 +862,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
     if (data.status === 'running') {
       const prevRun = base.getState().chainRunBySession[sessionId];
       if (prevRun === undefined || TERMINAL_STATUSES.has(prevRun.status)) {
-        base.getState().clearReviewResumeError?.(sessionId);
+        clearChapterReviewResumeError(sessionId);
       }
       const phaseLabel =
         typeof data.phaseLabel === 'string' && data.phaseLabel.trim()
@@ -917,7 +916,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
   const state = base.getState();
   const prev = state.chainRunBySession[sessionId];
   if (prev === undefined || TERMINAL_STATUSES.has(prev.status)) {
-    base.getState().clearReviewResumeError?.(sessionId);
+    clearChapterReviewResumeError(sessionId);
     writeForSession(base, sessionId, (p) =>
       p === undefined || TERMINAL_STATUSES.has(p.status) ? freshRun(sessionId, data.runId, p) : p!,
     );

@@ -456,6 +456,7 @@ registerChapterReviewRuntimeHooks({
     s.clearPausedReviewFor(sid);
     s.clearReviewLocalStateFor(sid);
   },
+  clearResumeError: (sid) => useChapterReviewStore.getState().clearReviewResumeError(sid),
   getPostWriteModeOverride: () => useChapterReviewStore.getState().postWriteModeOverride,
 });
 
