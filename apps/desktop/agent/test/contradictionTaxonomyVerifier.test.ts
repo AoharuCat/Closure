@@ -15,6 +15,10 @@ import {
   WRITER_READONLY_TOOL_IDS,
 } from './nativeWriterFixture';
 import { mapVerdictToOutcome } from './nativeVerifierFixture';
+import {
+  isBenignDetailElaborationDeviation,
+  isBenignDeviationOnlyEscalation,
+} from '../src/nodes/writerNodeAuthorialHelper';
 import { loadAgentPrompt } from '../src/prompt/agentPrompt';
 import type { NodeRunInput, RunSnapshot } from '../src/contracts/run';
 import type { GenerateFn } from '../src/nodes/llm-node';
@@ -376,10 +380,158 @@ describe('writer-node 端到端四分法护栏流转与提示词契约', () => {
     expect(retrievalPrompt.system).toContain('dramatic_tension');
     expect(retrievalPrompt.system).toContain('subjective_cognition');
     expect(retrievalPrompt.system).toContain('poetic_ambiguity');
+    expect(retrievalPrompt.system).toContain('并行批量');
 
     const writerPrompt = await loadAgentPrompt('draft-writer-agent');
     expect(writerPrompt.system).toContain('[🔥戏剧张力源·保护并放大]');
     expect(writerPrompt.system).toContain('[🎭主观认知差·保持视点隔离]');
     expect(writerPrompt.system).toContain('[🌙诗意留白·勿强行填死]');
+  });
+
+  it('0 矛盾且仅含议会/局部描写扩写 deviations 时不误判 research_contradiction 挂起；真实硬矛盾或结构覆写仍 100% 拦截', async () => {
+    const benignBrief = makeBrief({
+      issues: [],
+      deviations: [
+        {
+          scene_ref: 'sc-7-1',
+          plan_says: '主角潜入档案馆取得账本',
+          brief_says: '按战前议会决议补足档案馆潮湿气味与守卫换岗微距描写，主线走向不变',
+          reason: '议会决议批准的局部细节扩写',
+        },
+      ],
+    });
+    const overEscalatedPass = makePassVerdict({ escalate: true });
+    expect(applyEscalateBelt(benignBrief, { kind: 'pass', verdict: makePassVerdict() }).kind).toBe(
+      'pass',
+    );
+    expect(mapVerdictToOutcome(benignBrief, overEscalatedPass).kind).toBe('pass');
+
+    // 同场混入结构性硬覆写（取消核心目标）仍须 fail-closed 拦截
+    const structuralOverrideBrief = makeBrief({
+      issues: [],
+      deviations: [
+        ...benignBrief.deviations,
+        {
+          scene_ref: 'sc-7-2',
+          plan_says: '主角取得账本后脱身',
+          brief_says: '按议会决议取消取得账本并改为被捕',
+          reason: '议会决议',
+        },
+      ],
+    });
+    expect(applyEscalateBelt(structuralOverrideBrief, { kind: 'pass' }).kind).toBe('escalate');
+
+    // 存在真实硬事实矛盾时，即使 deviations 全为良性扩写也 100% 挂起拦截
+    const hardContradictionBrief = makeBrief({
+      issues: [{ desc: '已阵亡守卫在本章无铺垫现身', severity: 'contradiction' }],
+      deviations: benignBrief.deviations,
+    });
+    expect(applyEscalateBelt(hardContradictionBrief, { kind: 'pass' }).kind).toBe('escalate');
+    expect(mapVerdictToOutcome(hardContradictionBrief, makePassVerdict()).kind).toBe('escalate');
+
+    // 端到端 writer-node：0 矛盾良性扩写不触发 research_contradiction，带 benignDeviationsNoted 进入起草
+    let step = 0;
+    const generate: GenerateFn = vi.fn(async (): Promise<GenerateResult> => {
+      step += 1;
+      if (step === 1) {
+        return {
+          content: `${JSON.stringify(benignBrief)}\n<RESEARCH_BRIEF_READY>`,
+          finishReason: 'stop',
+        };
+      }
+      if (step === 2) {
+        return {
+          content: `${JSON.stringify({ title: '第七章 档案馆', text: '潮湿纸页的味道在走廊散开，他借换岗间隙摸走账本。'.repeat(15), wordCount: 360 })}\n<DRAFT_READY>`,
+          finishReason: 'stop',
+        };
+      }
+      return {
+        content: `${JSON.stringify({ synopsis: '潜入档案馆取得账本。', present: [{ name: '林昭' }], mentioned: [] })}\n<CAST_DECLARATION_READY>`,
+        finishReason: 'stop',
+      };
+    });
+    const toolMap = new Map(WRITER_READONLY_TOOL_IDS.map((id) => [id, makeFakeTool(id)]));
+    const run = makeRun({
+      chapter_brief_input: { episodeId: 'ep_07', brief: { goal: '潜入档案馆取得账本' } },
+      scene_graph: { nodes: [] },
+      settings_context: '设定前缀',
+    });
+    const node = createWriterNode({
+      generate,
+      resolveTool: (id) => toolMap.get(id),
+      archiveIo: { read: async () => null, write: async () => {} },
+      verifier: async () => ({ kind: 'escalate', verdict: overEscalatedPass }),
+    });
+    const result = await node.run({ run, requirement: '' });
+    expect(result.pause).toBeUndefined();
+    expect(result.stateKey).toBe('draft.initial');
+    expect(
+      (run.artifacts['research_brief'] as { benignDeviationsNoted?: unknown[] })
+        .benignDeviationsNoted,
+    ).toHaveLength(1);
+  });
+
+  it('严禁借 approvedDeviations / pass=false / 非空 archive_issues 吞掉独立核实器 escalate=true，且严格拦截伪装为扩写的结构性改写', () => {
+    const majorDeviation = {
+      scene_ref: 'sc-8-1',
+      plan_says: '主角潜伏侦查，未详写细节',
+      brief_says: '改为主角暴露身份在码头火拼被捕',
+      reason: '扩写动作戏',
+    };
+    expect(isBenignDetailElaborationDeviation(majorDeviation)).toBe(false);
+    expect(
+      isBenignDetailElaborationDeviation({
+        scene_ref: 'sc-8-2',
+        plan_says: 'Scout quietly at the pier',
+        brief_says: 'Hero betrays ally and gets arrested after gunfight',
+        reason: 'expand action',
+      }),
+    ).toBe(false);
+
+    const majorBrief = makeBrief({ issues: [], deviations: [majorDeviation] });
+    expect(applyEscalateBelt(majorBrief, { kind: 'pass', verdict: makePassVerdict() }).kind).toBe(
+      'escalate',
+    );
+    expect(mapVerdictToOutcome(majorBrief, makePassVerdict({ escalate: true })).kind).toBe(
+      'escalate',
+    );
+
+    // (a1) approvedDeviations 已含大偏离时，核实器显式 escalate=true 绝不可被吞掉
+    const escalatedPass = makePassVerdict({ escalate: true });
+    expect(isBenignDeviationOnlyEscalation(majorBrief, escalatedPass)).toBe(false);
+    expect(mapVerdictToOutcome(majorBrief, escalatedPass, [majorDeviation]).kind).toBe('escalate');
+    expect(
+      applyEscalateBelt(majorBrief, { kind: 'escalate', verdict: escalatedPass }, [majorDeviation])
+        .kind,
+    ).toBe('escalate');
+
+    // (a2) 即使 deviations 全为良性扩写，核实器返回 pass=false 或非空 archive_issues 时 escalate=true 仍必须挂起
+    const benignOnlyBrief = makeBrief({
+      issues: [],
+      deviations: [
+        {
+          scene_ref: 'sc-8-3',
+          plan_says: '主角在酒馆暗中观察情报员',
+          brief_says: '补充酒馆煤油灯气味与人物微表情感官细节，不改变主线走向',
+          reason: '局部细节扩写',
+        },
+      ],
+    });
+    const escalatedFail = makeFailVerdict({ escalate: true });
+    expect(isBenignDeviationOnlyEscalation(benignOnlyBrief, escalatedFail)).toBe(false);
+    expect(mapVerdictToOutcome(benignOnlyBrief, escalatedFail).kind).toBe('escalate');
+    expect(
+      applyEscalateBelt(benignOnlyBrief, { kind: 'escalate', verdict: escalatedFail }).kind,
+    ).toBe('escalate');
+
+    const escalatedArchiveIssue = makePassVerdict({
+      escalate: true,
+      archive_issues: [{ entry_ref: 'char-lin', issue: '人物卡阵营字段与第 6 章冲突' }],
+    });
+    expect(isBenignDeviationOnlyEscalation(benignOnlyBrief, escalatedArchiveIssue)).toBe(false);
+    expect(mapVerdictToOutcome(benignOnlyBrief, escalatedArchiveIssue).kind).toBe('escalate');
+    expect(
+      applyEscalateBelt(benignOnlyBrief, { kind: 'escalate', verdict: escalatedArchiveIssue }).kind,
+    ).toBe('escalate');
   });
 });

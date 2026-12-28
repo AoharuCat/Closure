@@ -24,6 +24,7 @@ import { inspectPlotTool } from '../src/tool/unified-retrieval';
 import { registry } from '../src/tool/registry';
 import { setExecuteToolFn } from '../src/tool/remote';
 import { registerInternalLegacyReadDelegates } from '../src/tool/internalLegacyDelegates';
+import { loadAgentPrompt } from '../src/prompt/agentPrompt';
 import { executeChapterWorkflow } from '../src/tool/write-chapter';
 
 afterEach(() => {
@@ -211,8 +212,10 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
     expect(DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds).toBe(60);
     expect(PREWRITE_CONSULTATION_LIMITS.researchMaxRounds).toBe(8);
     expect(PREWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(4);
-    expect(PREWRITE_CONSULTATION_LIMITS.researchTimeoutMs).toBe(150_000);
+    expect(PREWRITE_CONSULTATION_LIMITS.researchTimeoutMs).toBe(240_000);
     expect(PREWRITE_CONSULTATION_LIMITS.councilTimeoutMs).toBe(240_000);
+    const researcherPrompt = await loadAgentPrompt('researcher-agent');
+    expect(researcherPrompt.system).toContain('并行批量查询');
 
     const seen: Array<{ role: string; maxRounds: number }> = [];
     const res = await runPreWriteImportanceConsultation({

@@ -30,6 +30,7 @@ import {
 } from '@closure/shared-contracts';
 import { resolve } from 'node:path';
 import { isAsyncFunction } from 'node:util/types';
+import type { NativeChapterAuthorContinuation } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterAuthorContinuation';
 import type { HostKernel } from '../kernel/kernelSessionMappings';
 import type { HostEnhancedAndChapterSupport } from '../support/createEnhancedAndChapterSupport';
 import type { createHostReadContextQuestions } from './readContextQuestions';
@@ -46,6 +47,7 @@ export function createResearchManifestAndRecall(
     assertProject,
     ensureHost,
     exactOperationBindingInTx,
+    late,
     mutable,
     now,
     options,
@@ -53,7 +55,13 @@ export function createResearchManifestAndRecall(
     readOperationSourceReceiptsInTx,
     researchWriterScope,
   } = kernel;
-  const { captureOriginalRequestBookend, configuredRoleCap, readConfiguredOriginInTx } = enhanced;
+  const {
+    captureOriginalRequestBookend,
+    chapterAuthorActive,
+    chapterOperationKey,
+    configuredRoleCap,
+    readConfiguredOriginInTx,
+  } = enhanced;
   const { readContextQuestions } = deps;
   const assertResearchContextCurrent = (context: NativeReadContext) => {
     assertProject(context.projectPath);
@@ -86,12 +94,46 @@ export function createResearchManifestAndRecall(
     writer.original.assertCurrent();
     await host.runtime.adapter.transactionSyncQueued((tx) => {
       const actual = exactOperationBindingInTx(host, tx, input.operation, 'history');
-      if (
-        !actual.lineage.some(
-          (operation) => nativeSourceHash(operation) === nativeSourceHash(writer.operation),
-        )
-      )
-        throw new Error('native-research-writer-original-mismatch');
+      const writerOpHash = nativeSourceHash(writer.operation);
+      const directMatch = actual.lineage.some(
+        (operation) => nativeSourceHash(operation) === writerOpHash,
+      );
+      if (directMatch) return;
+      const writerOccHash = nativeSourceHash(writer.occurrence);
+      let continuationVerified = false;
+      const checkedProofs = new Set<NativeChapterAuthorContinuation>();
+      for (const operation of actual.lineage) {
+        const proof = chapterAuthorActive.get(chapterOperationKey(operation));
+        if (!proof || checkedProofs.has(proof)) continue;
+        checkedProofs.add(proof);
+        if (nativeSourceHash(proof.operation) !== nativeSourceHash(operation)) continue;
+        const parentOp = actual.lineage.find(
+          (candidate) => nativeSourceHash(candidate) === nativeSourceHash(proof.parent),
+        );
+        if (!parentOp) continue;
+        const proofAuthorOp: PiNativeOperationRef = {
+          ...proof.parent,
+          originalRequestId: proof.author.originalRequestId,
+        };
+        if (
+          nativeSourceHash(proofAuthorOp) !== writerOpHash ||
+          nativeSourceHash(proof.author.toolOccurrence) !== writerOccHash
+        ) {
+          continue;
+        }
+        try {
+          const witness = late.inChapterAuthorScope(proof, () =>
+            late.chapterAuthorWitnessInTx(host, tx, parentOp.sessionId, parentOp.originalRequestId),
+          );
+          if (witness !== undefined) {
+            continuationVerified = true;
+            break;
+          }
+        } catch {
+          // Fail-closed: any witness verification error falls through to original-mismatch.
+        }
+      }
+      if (!continuationVerified) throw new Error('native-research-writer-original-mismatch');
     });
     const read = {
       operation: writer.operation,

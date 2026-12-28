@@ -20,6 +20,10 @@ import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isNativeChapterChainLiveInProcess } from './dialogueHost';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import {
+  isListableInterruptedChapterSnapshot,
+  isTerminalCrashChapterSnapshot,
+} from './interruptedChapterChainFilter';
 
 interface ChapterPointerRow {
   project_path: string;
@@ -289,25 +293,7 @@ export function listInterruptedChapterChainEntriesDetached(input: {
       if (rawSnapshot.runId !== row.run_id) continue;
 
       const snapStatus = String(rawSnapshot.status);
-      if (row.status === 'running') {
-        if (snapStatus !== 'running' && snapStatus !== 'interrupted') continue;
-      } else if (row.status === 'paused') {
-        if (
-          snapStatus !== 'interrupted' &&
-          (snapStatus !== 'error' || rawSnapshot.resumable !== true)
-        )
-          continue;
-      } else if (row.status === 'consumed') {
-        // Crash during resume right after consume(): accept non-terminal resumable snapshots.
-        const isResumableConsumed =
-          snapStatus === 'running' ||
-          snapStatus === 'interrupted' ||
-          snapStatus === 'paused' ||
-          ((snapStatus === 'error' || snapStatus === 'aborted') && rawSnapshot.resumable === true);
-        if (!isResumableConsumed) continue;
-      } else {
-        continue;
-      }
+      if (!isListableInterruptedChapterSnapshot(row.status, snapStatus, rawSnapshot)) continue;
 
       const operation = rawOperation as unknown as PiNativeOperationRef;
       if (
@@ -600,6 +586,7 @@ export function readLatestChapterCheckpointProgressDetached(input: {
         !cancelled &&
         row.status !== 'terminal' &&
         snapStatus !== 'completed' &&
+        !isTerminalCrashChapterSnapshot(rawSnapshot) &&
         (rawSnapshot.resumable === true ||
           row.status === 'paused' ||
           row.status === 'running' ||

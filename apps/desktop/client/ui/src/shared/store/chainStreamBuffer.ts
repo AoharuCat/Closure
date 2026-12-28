@@ -877,28 +877,27 @@ export function applyChainNodeDone<S extends ChainBufferState>(
     chainBuffers.delete(sessionId);
     chainReasoningBuffers.delete(sessionId);
     if (!noChainBuffersLeft()) ensureFlushTimer(base);
-    let status: ChainRunStatus;
+    let status: ChainRunStatus = 'error';
     if (data.status === 'completed' || data.status === 'auto_revise_pending') status = 'completed';
-    else if (data.status === 'paused') status = 'paused';
-    else if (data.status === 'aborted') status = 'aborted';
+    else if (data.status === 'paused' || data.status === 'aborted') status = data.status;
     else if (data.status === 'interrupted') status = 'interrupted';
-    else status = 'error';
     if (status === 'completed' || status === 'aborted') clearEscalateFindingsForSession(sessionId);
     const errorMessage =
       typeof data.error === 'string' && data.error.trim() ? data.error.trim() : undefined;
     const progress = extractChainProgressMeta(data.metadata as Record<string, unknown> | undefined);
     writeForSession(base, sessionId, (p) => {
       const cur = p ?? freshRun(sessionId, data.runId);
-      const isAlreadyTerminal = p !== undefined && TERMINAL_STATUSES.has(p.status);
+      const isTerm = p !== undefined && TERMINAL_STATUSES.has(p.status);
       return {
         ...cur,
         status,
         preparingLabel: undefined,
-        errorMessage: isAlreadyTerminal ? (errorMessage ?? cur.errorMessage) : errorMessage,
-        ...applyProgressMeta(cur, progress),
         streaming: false,
+        errorMessage: isTerm ? (errorMessage ?? cur.errorMessage) : errorMessage,
+        ...applyProgressMeta(cur, progress),
         startedAt: cur.startedAt ?? cur.updatedAt,
-        updatedAt: Date.now(),
+        updatedAt:
+          isTerm || (p?.status === 'paused' && status === 'paused') ? p!.updatedAt : Date.now(),
       };
     });
     return;

@@ -137,10 +137,7 @@ export function formatChapterDisplayLabel(chapterId: string): string {
 const PROTOCOL_PLACEHOLDER_TAG_RE = /<\/?tool_call_placeholder\s*\/?>/gi;
 const PROTOCOL_PLACEHOLDER_NAME = 'tool_call_placeholder';
 
-/**
- * Check whether `tail` (starting at the last `<`) is a partial prefix of a `<tool_call_placeholder>`,
- * `</tool_call_placeholder>`, `<tool_call_placeholder/>`, or `<tool_call_placeholder />` tag.
- */
+/** True when `tail` (starting at `<`) is a partial prefix of a `<tool_call_placeholder>` tag. */
 function isPartialProtocolPlaceholderPrefix(tail: string): boolean {
   const lower = tail.toLowerCase();
   if (!lower.startsWith('<') || lower.length > 40) return false;
@@ -156,10 +153,7 @@ function isPartialProtocolPlaceholderPrefix(tail: string): boolean {
   return isClosing ? /^\s*$/.test(afterName) : /^\s*\/?$/.test(afterName);
 }
 
-/**
- * Strip leaked model/CLI internal `<tool_call_placeholder>` protocol tags from user-visible text
- * without touching legitimate story angle-bracket markup (e.g. `<系统提示>...</系统提示>`).
- */
+/** Strip leaked `<tool_call_placeholder>` protocol tags without touching story markup. */
 export function stripProtocolPlaceholderTags(text: string): string {
   if (!text || !PROTOCOL_PLACEHOLDER_TAG_RE.test(text)) {
     PROTOCOL_PLACEHOLDER_TAG_RE.lastIndex = 0;
@@ -172,13 +166,7 @@ export function stripProtocolPlaceholderTags(text: string): string {
     .trimEnd();
 }
 
-/**
- * Streaming chunk sanitizer for `<tool_call_placeholder>` / `</tool_call_placeholder>` /
- * `<tool_call_placeholder />` tags split across arbitrary SSE/CLI deltas.
- * Holds only genuine partial tag prefixes in `nextBuffer`; callers should flush any
- * remaining `pendingBuffer` via `stripProtocolPlaceholderTags` on stream end/abort so
- * benign fragments like `<t` are never dropped.
- */
+/** Streaming chunk sanitizer for `<tool_call_placeholder>` tags split across SSE/CLI deltas. */
 export function sanitizeProtocolPlaceholderChunk(
   pendingBuffer: string,
   incoming: string,
@@ -211,18 +199,8 @@ const optionalParamsBagSchema = z
 const optionalRangeReadFields = {
   head: z.number().int().positive().optional().describe('可选范围读：仅返回前 N 个字符。'),
   tail: z.number().int().positive().optional().describe('可选范围读：仅返回末尾 N 个字符。'),
-  headChars: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .describe('可选范围读：仅返回前 N 个字符（head 别名）。'),
-  tailChars: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .describe('可选范围读：仅返回末尾 N 个字符（tail 别名）。'),
+  headChars: z.number().int().positive().optional().describe('仅返回前 N 个字符（head 别名）。'),
+  tailChars: z.number().int().positive().optional().describe('仅返回末尾 N 个字符（tail 别名）。'),
   headLines: z.number().int().positive().optional().describe('可选范围读：仅返回前 N 行。'),
   tailLines: z.number().int().positive().optional().describe('可选范围读：仅返回末尾 N 行。'),
 };
@@ -432,8 +410,22 @@ export const readChaptersInputSchema = z.object({
     .describe('full_text 模式多章 ID 列表（依次读取多章正文）。'),
   episodeId: z.string().min(1).optional().describe('按集 ID 定向回读摘要或辅助定位。'),
   episodeIds: z.array(z.string().min(1)).optional().describe('summaries 模式精确集 ID 集合。'),
-  fromIndex: z.number().int().optional().describe('summaries 模式起始章序位（0-based）。'),
-  toIndex: z.number().int().optional().describe('summaries 模式结束章序位（0-based）。'),
+  fromIndex: z
+    .number()
+    .int()
+    .optional()
+    .describe('起始章序位（0-based：第 1 章=0；summaries/full_text，full_text 最多 5 章）。'),
+  toIndex: z
+    .number()
+    .int()
+    .optional()
+    .describe('结束章序位（0-based：第 1 章=0；summaries/full_text，full_text 最多 5 章）。'),
+  chapterNumber: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('可选 1-based 章号（第 1 章=1）；未传 chapterId/episodeId/fromIndex 时精准映射。'),
   offsetChar: z
     .number()
     .int()

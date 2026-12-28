@@ -255,7 +255,7 @@ function checkAuthorStructuredReadGate(
   facadeId: string,
   mode: string,
   effectiveCtx: ToolContext,
-  options?: { readonly allowColdStartStatic?: boolean },
+  options?: { readonly allowColdStartStatic?: boolean; readonly allowNonAuthorPov?: boolean },
 ): ToolResult | null {
   const rc = effectiveCtx.readContext;
   if (!rc) return null;
@@ -276,7 +276,7 @@ function checkAuthorStructuredReadGate(
     };
   }
   const povKind = rc.pov?.kind;
-  if (povKind === 'character' || povKind === 'reader') {
+  if (!options?.allowNonAuthorPov && (povKind === 'character' || povKind === 'reader')) {
     return {
       title: `${facadeId}(${mode})`,
       output: `当前视角为「${povKind}」，无权读取作者全知维度的 ${facadeId}(mode="${mode}") 内容。请使用符合当前视角的检索模式或通过 ask_author 切换为作者视角。`,
@@ -608,17 +608,6 @@ function extractEntryIdsFromCatalogOutcome(outcome: DelegatedOutcome): string[] 
   return Array.from(new Set(ids));
 }
 
-export function boundedAllowedEpisodeIdSet(
-  readContext: ToolContext['readContext'],
-): Set<string> | null {
-  if (!readContext || readContext.h?.kind !== 'chapter-bounded') return null;
-  const ordered = readContext.presentationOrder?.orderedEpisodeIds;
-  if (!Array.isArray(ordered) || ordered.length === 0) return new Set();
-  if (readContext.h.targetOrdinal < 0) return new Set();
-  const maxIndex = Math.min(ordered.length - 1, readContext.h.targetOrdinal);
-  return new Set(ordered.slice(0, maxIndex + 1));
-}
-
 export function formatEpisodeOutlines(
   doc: Record<string, unknown>,
   opts: { episodeId?: string; allowedEpisodeIds?: Set<string> | null },
@@ -659,10 +648,13 @@ export function formatEpisodeOutlines(
 import {
   DEFAULT_ATLAS_SCENE_READBACK_LIMIT,
   DEFAULT_MULTI_CHAPTER_FULL_TEXT_LIMIT_CHAR,
+  boundedAllowedEpisodeIdSet,
   decorateAtlasReadBudgetHint,
   delegateWorldSnapshotWithSliceFallback,
   resolveFullTextChapterTargets,
+  resolveSummariesRangeParams,
 } from './unifiedRetrievalRangeHelper';
+export { boundedAllowedEpisodeIdSet };
 
 function collectBundleMetadata(
   facadeId: string,
@@ -1287,7 +1279,7 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
   description:
     'Unified read-only chapter reader for checking unlocked chapters, summaries, and full prose. ' +
     'Modes: list (list chapters and IDs), summaries (read chapter summaries and synopses), and ' +
-    'full_text (read full text for chapterId/chapterIds, episodeId/episodeIds, or bounded fromIndex/toIndex up to 5 chapters, with optional offsetChar/limitChar or head/tail range slicing). ' +
+    'full_text (read full text for chapterId/chapterIds, episodeId/episodeIds, 1-based chapterNumber [Chapter 1 = 1, Chapter N = N], or 0-based fromIndex/toIndex [Chapter 1 = 0, Chapter N = N - 1, up to 5 chapters], with optional offsetChar/limitChar or head/tail range slicing). ' +
     'Strictly enforces chapter horizon and spoiler isolation; unwritten or future chapters remain inaccessible.',
   parameters: readChaptersInputSchema,
   async execute(params, ctx) {
@@ -1303,33 +1295,40 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
         };
       }
       case 'summaries': {
-        const episodeIds =
-          params.episodeIds && params.episodeIds.length > 0
-            ? params.episodeIds
-            : params.episodeId
-              ? [params.episodeId]
-              : undefined;
-        const mapped: Record<string, unknown> = {
-          ...extra,
-          ...(episodeIds ? { episodeIds } : {}),
-          ...(params.fromIndex !== undefined ? { fromIndex: params.fromIndex } : {}),
-          ...(params.toIndex !== undefined ? { toIndex: params.toIndex } : {}),
-        };
+        const { mapped, meta } = resolveSummariesRangeParams(params, extra);
         const out = await delegateUnderlyingTool('query_chapter_summary', mapped, ctx);
-        return forwardSingleDelegatedResult('read_chapters', 'summaries', out, {
-          ...(episodeIds ? { episodeIds } : {}),
-          ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-          ...(params.fromIndex !== undefined ? { fromIndex: params.fromIndex } : {}),
-          ...(params.toIndex !== undefined ? { toIndex: params.toIndex } : {}),
-        });
+        return forwardSingleDelegatedResult('read_chapters', 'summaries', out, meta);
       }
       case 'full_text': {
-        const resolved = await resolveFullTextChapterTargets(
-          params,
-          ctx.projectPath,
-          boundedAllowedEpisodeIdSet(resolveEffectiveContext(ctx).readContext),
+        const effectiveCtx = resolveEffectiveContext(ctx);
+        const gateRefusal = checkAuthorStructuredReadGate(
+          'read_chapters',
+          'full_text',
+          effectiveCtx,
+          {
+            allowNonAuthorPov: true,
+          },
         );
+        if (gateRefusal) return attachNativeReadFailureDisposition(gateRefusal, ctx);
+        const resolved = await resolveFullTextChapterTargets(params, {
+          projectPath: ctx.projectPath,
+          allowedEpisodeIds: boundedAllowedEpisodeIdSet(effectiveCtx.readContext),
+          loadAuthoritativeChapterList: () =>
+            delegateUnderlyingTool('chapter_list', { ...extra }, ctx),
+          hasSourceChanged: outcomeHasSourceChanged,
+        });
         if (!resolved.ok) {
+          if ('forwardedOutcome' in resolved) {
+            const fwd = forwardSingleDelegatedResult(
+              'read_chapters',
+              'full_text',
+              resolved.forwardedOutcome,
+            );
+            return attachNativeReadFailureDisposition(
+              { ...fwd, metadata: { ...fwd.metadata, ok: false } },
+              ctx,
+            );
+          }
           return attachNativeReadFailureDisposition(
             validationErrorResult('read_chapters', 'full_text', resolved.reason, resolved.message),
             ctx,

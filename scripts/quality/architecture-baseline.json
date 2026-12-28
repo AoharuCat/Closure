@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1713,
+  "totalViolations": 1712,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 354,
+    "no-new-file-over-500-lines": 353,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
@@ -254,10 +254,10 @@
       "file": "apps/desktop/agent/src/nodes/writer-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2752 lines (limit 800)",
-      "line": 2752,
+      "sample": "2749 lines (limit 800)",
+      "line": 2749,
       "count": 1,
-      "maxLines": 2752
+      "maxLines": 2749
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/prose/negativeMicroProbe.ts|<file-lines>|max-lines:800",
@@ -419,10 +419,10 @@
       "file": "apps/desktop/agent/src/tool/unified-retrieval.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2434 lines (limit 800)",
-      "line": 2434,
+      "sample": "2433 lines (limit 800)",
+      "line": 2433,
       "count": 1,
-      "maxLines": 2434
+      "maxLines": 2433
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/types.ts|<file-lines>|max-lines:800",
@@ -1332,10 +1332,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/worldStateHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3192 lines (limit 800)",
-      "line": 3192,
+      "sample": "3177 lines (limit 800)",
+      "line": 3177,
       "count": 1,
-      "maxLines": 3192
+      "maxLines": 3177
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/writingRulesAndBatchHandlers.ts|<file-lines>|max-lines:800",
@@ -2850,10 +2850,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/chainStreamBuffer.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1032 lines (limit 800)",
-      "line": 1032,
+      "sample": "1031 lines (limit 800)",
+      "line": 1031,
       "count": 1,
-      "maxLines": 1032
+      "maxLines": 1031
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/creativeFieldsSlice.ts|<file-lines>|max-lines:800",
@@ -4389,10 +4389,10 @@
       "file": "apps/desktop/agent/src/nodes/research-verifier.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "543 lines (limit 500)",
-      "line": 543,
+      "sample": "541 lines (limit 500)",
+      "line": 541,
       "count": 1,
-      "maxLines": 543
+      "maxLines": 541
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/screenwritingProseAuditor.ts|<file-lines>|max-lines:500",
@@ -5247,10 +5247,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/interruptedChapterChains.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "643 lines (limit 500)",
-      "line": 643,
+      "sample": "630 lines (limit 500)",
+      "line": 630,
       "count": 1,
-      "maxLines": 643
+      "maxLines": 630
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/runtime/piDurable/nativeAuthorActionWrite.ts|<file-lines>|max-lines:500",
@@ -6296,17 +6296,6 @@
       "line": 749,
       "count": 1,
       "maxLines": 749
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/ChainOutcome.tsx|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/ui/src/features/writing/ChainOutcome.tsx",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "504 lines (limit 500)",
-      "line": 504,
-      "count": 1,
-      "maxLines": 504
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/ChainTimeline.tsx|<file-lines>|max-lines:500",
@@ -7678,10 +7667,10 @@
       "file": "packages/shared-contracts/src/contracts/unified-retrieval.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "789 lines (limit 500)",
-      "line": 789,
+      "sample": "781 lines (limit 500)",
+      "line": 781,
       "count": 1,
-      "maxLines": 789
+      "maxLines": 781
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/shared-contracts/src/contracts/visual-director.ts|<file-lines>|max-lines:500",
@@ -16798,7 +16787,7 @@
       "symbol": "listInterruptedChapterChainEntriesDetached->existsSync",
       "anchor": "7fa1b3c3fdfbbe1a",
       "sample": "if (!existsSync(databasePath)) return [];",
-      "line": 183,
+      "line": 187,
       "count": 1
     },
     {
@@ -16808,7 +16797,7 @@
       "symbol": "readLatestChapterCheckpointProgressDetached->existsSync",
       "anchor": "1c97c2f51761af07",
       "sample": "if (!existsSync(databasePath)) return null;",
-      "line": 480,
+      "line": 466,
       "count": 1
     },
     {

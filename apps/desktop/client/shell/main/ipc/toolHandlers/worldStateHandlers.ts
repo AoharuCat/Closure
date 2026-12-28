@@ -29,6 +29,7 @@ import {
 } from '@closure/desktop-agent';
 import type { FocusedRepairEngineDeps } from '../../runtime/sourceUpdates/focusedStateRepairEngine';
 import { researchArchiveRead } from './researchArchiveRead';
+import { formatChapterSummaryLine } from './chapterSummaryFormatHelper';
 import { createHash } from 'node:crypto';
 import {
   DEFAULT_WORLD_READ_MAX_PATCHES,
@@ -2037,23 +2038,7 @@ export const queryChapterSummaryHandler: ToolHandler = async (ctx) => {
       )
         throw new Error('read-summary-candidate-generation-changed');
     }
-    const lines = summaries.map((r) => {
-      const s = r.summary;
-      const idx = r.episodeIndex !== null ? ` [#${r.episodeIndex}]` : '';
-      const flags = [
-        r.truncated ? '已截断' : '',
-        s.degradedNote !== undefined ? `⚠ ${s.degradedNote}` : '',
-      ]
-        .filter(Boolean)
-        .join('，');
-      const header =
-        `- ${r.episodeId}${idx} — 终态 ${s.characterEndStates.length} · 休眠 ${s.oracleDormant.length}` +
-        ` · 关系 ${s.relationshipChanges.length} · 伏笔 ${s.foreshadowChanges.length}` +
-        ` · 新实体 ${s.newEntities.length} · 未决 ${s.openPromises.length}` +
-        ` · 下章回收 ${s.nextChapterPayoffs.length}（≈${r.tokenEstimate} tokens${flags ? `；${flags}` : ''}）`;
-      const synopsis = typeof s.synopsis === 'string' ? s.synopsis.trim() : '';
-      return synopsis ? `${header}\n  摘要：${synopsis}` : header;
-    });
+    const lines = summaries.map((r) => formatChapterSummaryLine(r));
     const result = {
       title: `query_chapter_summary (${summaries.length})`,
       output:

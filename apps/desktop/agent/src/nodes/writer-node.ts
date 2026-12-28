@@ -115,7 +115,10 @@ import {
 } from './writerTransientRetryHelper';
 export { WRITER_PHASE1_COMPLETE_BRIEF_MAX_ROUNDS, isTransientWriterTransportError };
 import {
+  findUnapprovedBlockingDeviations,
   formatContradictionGuardrails,
+  isBenignDetailElaborationDeviation,
+  isBenignDeviationOnlyEscalation,
   isBlockingContradictionIssue,
   isNonBlockingContradictionCategory,
 } from './writerNodeAuthorialHelper';
@@ -374,19 +377,11 @@ export function applyEscalateBelt(
 ): WriterVerificationOutcome {
   if (outcome.kind === 'failed') return outcome;
   const hasUnapprovedDeviation =
-    approvedDeviations === undefined || approvedDeviations.length === 0
-      ? brief.deviations.length > 0
-      : brief.deviations.some(
-          (d) =>
-            !approvedDeviations.some(
-              (a) => a.scene_ref === d.scene_ref && a.plan_says === d.plan_says,
-            ),
-        );
+    findUnapprovedBlockingDeviations(brief.deviations, approvedDeviations).length > 0;
   const hasBlockingContradiction =
     brief.issues.some(isBlockingContradictionIssue) ||
     outcome.verdict?.contradictionCategory === 'fact_error';
-  const mechanical = hasBlockingContradiction || hasUnapprovedDeviation;
-  if (mechanical) {
+  if (hasBlockingContradiction || hasUnapprovedDeviation) {
     if (outcome.kind === 'escalate') return outcome;
     return outcome.verdict !== undefined
       ? { kind: 'escalate', verdict: outcome.verdict }
@@ -395,7 +390,8 @@ export function applyEscalateBelt(
   if (
     outcome.kind === 'escalate' &&
     outcome.verdict !== undefined &&
-    isNonBlockingContradictionCategory(outcome.verdict.contradictionCategory)
+    (isNonBlockingContradictionCategory(outcome.verdict.contradictionCategory) ||
+      isBenignDeviationOnlyEscalation(brief, outcome.verdict))
   ) {
     return outcome.verdict.pass
       ? { kind: 'pass', verdict: outcome.verdict }
@@ -2339,10 +2335,11 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               );
             }
 
-            // pass：最终许可——verdict 入 artifact + 章档案覆写 verified=true（最终态 last-wins）。
-            // R2-盲3：**graceful pass（degraded=true）不置 verified**——「尝试降级」：核实器 infra 失败的
-            // 直通非真许可，档案保持 verified=false + verifyDegraded 标记（下轮分裂复用：简报可复用但
-            // 核实重跑）——杜绝瞬时故障固化终身许可证（自查/核实/archive_issues 从此永跳）。
+            const benignDeviations = brief.deviations.filter(isBenignDetailElaborationDeviation);
+            if (benignDeviations.length > 0) {
+              (run.artifacts['research_brief'] as Record<string, unknown>).benignDeviationsNoted =
+                benignDeviations;
+            }
             if (verification.kind === 'pass' && verification.degraded === true) {
               (run.artifacts['research_brief'] as Record<string, unknown>).verifyDegraded = true;
               await persistArchive(brief, false, { verifyDegraded: true });

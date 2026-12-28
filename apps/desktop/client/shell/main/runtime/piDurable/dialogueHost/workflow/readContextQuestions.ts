@@ -30,6 +30,12 @@ import type { HostKernel } from '../kernel/kernelSessionMappings';
 import type { HostEnhancedAndChapterSupport } from '../support/createEnhancedAndChapterSupport';
 import type { createCompletedRootReadWitness } from './completedRootReadWitness';
 import type { createQuestionOperationBinding } from './questionOperationBinding';
+import {
+  formatAvailableCharacterCardsHint,
+  loadCharacterCardDirectoryForQuestionInput,
+  normalizeReadContextQuestionInput,
+  resolveNormalizedCaptureParamsHash,
+} from './readContextCharacterAlias';
 
 export function createHostReadContextQuestions(
   kernel: HostKernel,
@@ -314,7 +320,12 @@ export function createHostReadContextQuestions(
         thinkingLevel: originalThinkingControl(controls),
         generation: controls.generation ?? undefined,
         maxOutputTokens: controls.outputCapTokens,
-        nativeAuthorParamsHash: nativeSourceHash(input.params),
+        nativeAuthorParamsHash: resolveNormalizedCaptureParamsHash(
+          tx,
+          chapterRecord,
+          input,
+          projectPath,
+        ),
       });
       const producer = witness.liveProducer;
       if (!producer) return sessionRefusal('read-context-live-question-required');
@@ -431,5 +442,26 @@ export function createHostReadContextQuestions(
       };
     },
   });
-  return readContextQuestions;
+  return {
+    ...readContextQuestions,
+    async publish(input: Parameters<typeof readContextQuestions.publish>[0]) {
+      const cards = loadCharacterCardDirectoryForQuestionInput(projectPath, input);
+      const normalized = normalizeReadContextQuestionInput(input, cards);
+      try {
+        return await readContextQuestions.publish(normalized);
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message.startsWith('read-context-character-subject-unstable:') &&
+          !error.message.includes('available character cards:')
+        ) {
+          throw new Error(
+            `${error.message}; available character cards: ${formatAvailableCharacterCardsHint(cards)}`,
+            { cause: error },
+          );
+        }
+        throw error;
+      }
+    },
+  };
 }

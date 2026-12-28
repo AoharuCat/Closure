@@ -1,3 +1,4 @@
+import { isTerminalUnresumableChapterErrorMessage } from '@closure/shared-contracts';
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import type { TimelineNodeEntry } from '../../shared/store/chainTimeline';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
@@ -134,15 +135,40 @@ export function projectOutcomeErrorLines(entries: TimelineNodeEntry[]): string[]
 const AUTHORITY_REVOKED_ERROR_RE =
   /native-original-request-live-owner-unavailable|workbench-ancestor-conversation-cancelled|workbench-legacy-resume-execution-authority-required|durable native cancel-basis revoked/;
 
-const TERMINAL_UNRESUMABLE_ERROR_RE =
-  /\bnative-enhanced-chapter-original-mismatch\b|\bnative-one-shot-original-live-record-corrupt\b|\bnative-chapter-checkpoint-[a-z0-9-]+\b|\bread-context-checkpoint-scope-changed\b|\badmission-authority\s*\([^)]*\)|\bchapter_chain_terminal_error\b/i;
-
 export function isAuthorityRevokedErrorLine(line: string): boolean {
   return AUTHORITY_REVOKED_ERROR_RE.test(line);
 }
 
 export function isTerminalUnresumableErrorLine(line: string): boolean {
-  return AUTHORITY_REVOKED_ERROR_RE.test(line) || TERMINAL_UNRESUMABLE_ERROR_RE.test(line);
+  return AUTHORITY_REVOKED_ERROR_RE.test(line) || isTerminalUnresumableChapterErrorMessage(line);
+}
+
+/** Single-source checkpoint resumability predicate shared by ChainOutcome and ChainRunCard. */
+export function canContinueChainFromCheckpoint(input: {
+  run: Pick<
+    ChainRunState,
+    | 'status'
+    | 'resumable'
+    | 'completedNodeCount'
+    | 'completedNodes'
+    | 'partialDraftSaved'
+    | 'draftText'
+    | 'streamText'
+  >;
+  terminalUnresumable: boolean;
+}): boolean {
+  const { run, terminalUnresumable } = input;
+  if (terminalUnresumable) return false;
+  const completedStepCount = run.completedNodeCount ?? run.completedNodes?.length ?? 0;
+  return (
+    run.resumable === true ||
+    (run.status !== 'error' &&
+      run.resumable !== false &&
+      (completedStepCount > 0 ||
+        run.partialDraftSaved === true ||
+        Boolean(run.draftText) ||
+        Boolean(run.streamText)))
+  );
 }
 
 export function isBrokenCurrentCheckpointErrorLine(line: string): boolean {
@@ -157,6 +183,22 @@ export function isFrozenChainStatus(status: string | undefined): boolean {
     status === 'paused' ||
     status === 'interrupted'
   );
+}
+
+/** Freezes elapsed end at completed entry timestamps when paused/terminal so unrelated updates never tick the clock. */
+export function resolveChainElapsedEnd(
+  status: string,
+  runUpdatedAt: number | undefined,
+  timeline: { entries: TimelineNodeEntry[]; runEnded?: boolean; updatedAt?: number } | undefined,
+  now: number,
+): number {
+  const frozen = isFrozenChainStatus(status) || timeline?.runEnded === true;
+  if (!frozen) return now;
+  const entries = timeline?.entries ?? [];
+  if (entries.length > 0 && entries.every((e) => typeof e.completedAt === 'number')) {
+    return Math.max(...entries.map((e) => e.completedAt as number));
+  }
+  return runUpdatedAt ?? timeline?.updatedAt ?? now;
 }
 
 export function humanizeOutcomeErrorLine(line: string, t: (key: string) => string): string {

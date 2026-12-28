@@ -340,6 +340,7 @@ export type * from './contracts/cloudSync';
 export * from './contracts/conditional-feedback-matcher';
 export type * from './contracts/conditional-feedback';
 export type * from './contracts/depiction-drift-epistemic';
+export * from './contracts/chapter-checkpoint-error-policy';
 export * from './contracts/settingGateSummary';
 export { FOCUSED_REPAIR_CHANNELS } from './contracts/channels';
 export const FOCUSED_REPAIR_INSTRUCTION_MAX_CHARS = 400 as const;

@@ -17,7 +17,7 @@ import { toolLabel } from '../agent-panel/toolMeta';
 import { formatChainToolInputSummary } from './chainToolSummary';
 import { nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
 import { ChainNodeIcon } from './chainNodeIcons';
-import { isFrozenChainStatus } from './chainOutcomeProjection';
+import { isFrozenChainStatus, resolveChainElapsedEnd } from './chainOutcomeProjection';
 
 export {
   hasChainNodeIconMapping,
@@ -533,11 +533,11 @@ export function ChainRunMetaBar({
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const [tickNow, setTickNow] = useState(() => Date.now());
-  const status = run?.status ?? 'running';
-  const running = status === 'running';
+  const status = run?.status ?? (timeline?.runEnded ? 'completed' : 'running');
+  const running = status === 'running' && !timeline?.runEnded;
   useManagedTick(1000, running, () => setTickNow(Date.now()));
   const now = nowProp ?? tickNow;
-  const elapsedEnd = isFrozenChainStatus(status) && run !== undefined ? run.updatedAt : now;
+  const elapsedEnd = resolveChainElapsedEnd(status, run?.updatedAt, timeline, now);
   const meta = useMemo(() => projectTimelineFeedMeta(timeline?.entries ?? []), [timeline]);
   const syncMode = useMemo(() => {
     const ids: Array<string | null | undefined> = [];

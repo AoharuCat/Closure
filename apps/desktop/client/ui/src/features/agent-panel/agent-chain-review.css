@@ -227,8 +227,8 @@
   max-height: min(58vh, 480px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 2px 2px var(--space-xs);
-  scroll-padding-bottom: var(--space-md);
+  padding: 2px 2px var(--space-sm);
+  scroll-padding-bottom: 56px;
   margin-bottom: var(--space-xs);
 }
 
@@ -241,6 +241,7 @@
   max-height: min(58vh, 480px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding-bottom: 56px;
 }
 
 .insight-card {
@@ -965,6 +966,14 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-xs);
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  padding-bottom: var(--space-xs);
+  background: var(--agent-card-fill, var(--surface-container-low));
+  border-top: 1px solid var(--border-subtle);
 }
 
 .agent-question-card-shortcut-hint {

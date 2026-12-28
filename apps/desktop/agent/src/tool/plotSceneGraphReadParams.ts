@@ -6,6 +6,7 @@ export function buildPlotSceneGraphReadParams(input: {
     chapterTimeHorizon?: boolean;
     planPreview?: unknown;
     episodeId?: string;
+    sceneId?: string;
     timeQuery?: unknown;
   };
   extra: Record<string, unknown>;
@@ -29,6 +30,9 @@ export function buildPlotSceneGraphReadParams(input: {
     (typeof extra.episodeId === 'string' && extra.episodeId.trim()
       ? extra.episodeId.trim()
       : undefined);
+  const sceneId =
+    params.sceneId ??
+    (typeof extra.sceneId === 'string' && extra.sceneId.trim() ? extra.sceneId.trim() : undefined);
   const mapped: Record<string, unknown> = {
     ...sanitizedExtra,
     ...(episodeId ? { episodeId } : {}),
@@ -44,6 +48,7 @@ export function buildPlotSceneGraphReadParams(input: {
   const meta: Record<string, unknown> = {
     ...(useAuthorPlans ? { authorPlans: true } : {}),
     ...(episodeId ? { episodeId } : {}),
+    ...(sceneId ? { sceneId } : {}),
   };
   return { mapped, meta };
 }

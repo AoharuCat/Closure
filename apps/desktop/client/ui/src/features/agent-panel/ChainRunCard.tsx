@@ -25,7 +25,10 @@ import DOMPurify from 'dompurify';
 // F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { humanizeChainNodeId } from './interruptedWorkFormat';
-import { isTerminalUnresumableErrorLine } from '../writing/chainOutcomeProjection';
+import {
+  canContinueChainFromCheckpoint,
+  isTerminalUnresumableErrorLine,
+} from '../writing/chainOutcomeProjection';
 import { resolveChainTerminalNode } from './chainRunTerminalNode';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -121,16 +124,10 @@ export function ChainRunCard({
   const failed = run.status === 'error';
   const completedStepCount = run.completedNodeCount ?? run.completedNodes?.length ?? 0;
   const terminalUnresumable =
-    timelineTerminalUnresumable || isTerminalUnresumableErrorLine(run.errorMessage ?? '');
-  const canContinueFromCheckpoint =
-    !terminalUnresumable &&
-    (run.resumable === true ||
-      (run.status !== 'error' &&
-        run.resumable !== false &&
-        (completedStepCount > 0 ||
-          run.partialDraftSaved === true ||
-          Boolean(run.draftText) ||
-          Boolean(run.streamText))));
+    timelineTerminalUnresumable ||
+    isTerminalUnresumableErrorLine(run.errorMessage ?? '') ||
+    isTerminalUnresumableErrorLine(resumeError?.message ?? '');
+  const canContinueFromCheckpoint = canContinueChainFromCheckpoint({ run, terminalUnresumable });
   const nextStepIndex = completedStepCount + 1;
   const continueLabel = resumeBusy
     ? t('agent.reviewResuming')

@@ -8,6 +8,7 @@ export interface PlotWindowOptions {
   readonly compact?: boolean;
   readonly targetEpisodeId?: string;
   readonly targetEpisodeIndex?: number;
+  readonly targetSceneId?: string;
 }
 
 export interface PlotWindowResult {
@@ -56,7 +57,7 @@ const grpKey = (ep: Rec) =>
 export function extractPlotWindowOptions(
   params?: Rec,
   extra?: Rec,
-  fb?: { episodeId?: string; episodeIndex?: number },
+  fb?: { episodeId?: string; episodeIndex?: number; sceneId?: string },
 ): PlotWindowOptions {
   const pick = (k: string) => (extra?.[k] !== undefined ? extra[k] : params?.[k]);
   const out: Rec = {};
@@ -66,10 +67,12 @@ export function extractPlotWindowOptions(
   }
   const phaseId = asStr(pick('phaseId'));
   const targetId = asStr(pick('episodeId')) ?? fb?.episodeId;
+  const targetSceneId = asStr(pick('sceneId')) ?? fb?.sceneId;
   if (phaseId) out.phaseId = phaseId;
   if (pick('compact') === true) out.compact = true;
   if (targetId) out.targetEpisodeId = targetId;
   if (fb?.episodeIndex !== undefined) out.targetEpisodeIndex = fb.episodeIndex;
+  if (targetSceneId) out.targetSceneId = targetSceneId;
   return out as PlotWindowOptions;
 }
 
@@ -332,7 +335,10 @@ export function applyPlotWindowToOutcome<T extends Outcome>(
   extra?: Rec,
 ): T {
   if (!out.ok || !out.result || typeof out.result.output !== 'string') return out;
-  const opts = extractPlotWindowOptions(params, extra, { episodeId: asStr(params?.episodeId) });
+  const opts = extractPlotWindowOptions(params, extra, {
+    episodeId: asStr(params?.episodeId),
+    sceneId: asStr(params?.sceneId),
+  });
   if (kind === 'episodes') {
     if (asStr(params?.episodeId)) return out;
     const eps = Array.isArray(out.result.metadata?.episodes)

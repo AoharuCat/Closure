@@ -3471,10 +3471,12 @@ html[data-motion="reduced"] .closure-lattice-cell {
 }
 
 .agent-trace-summary-header {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: 6px;
   align-self: flex-start;
+  max-width: 100%;
+  min-width: 0;
   min-height: 26px;
   padding: 2px 6px 2px 2px;
   border: 0;
@@ -3498,16 +3500,26 @@ html[data-motion="reduced"] .closure-lattice-cell {
   color: var(--on-surface);
 }
 
+.agent-trace-summary-indicator {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
 .agent-trace-summary-text {
+  flex: 1 1 auto;
+  min-width: 0;
   font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 400;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .agent-trace-summary-chevron {
   width: 12px;
   height: 12px;
   flex-shrink: 0;
+  margin-top: 4px;
   color: var(--on-surface-muted, var(--on-surface-variant));
   opacity: 0.65;
   transition:

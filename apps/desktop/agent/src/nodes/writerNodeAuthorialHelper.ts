@@ -1,8 +1,18 @@
 import type {
   ContradictionCategory,
   ResearchBrief,
+  ResearchBriefDeviation,
   VerificationVerdict,
 } from '@closure/shared-contracts';
+
+const STRUCTURAL_DEVIATION_CONFLICT_RE =
+  /(?:推翻|颠覆|违背|违反|打破硬契约|作者锁|硬冲突|事实冲突|设定冲突|吃书|时间线|改写(?:主线|核心|目标|结局|走向|关系|设定)|改变(?:主线|核心|目标|结局|走向|关系)|反转(?:结局|走向|立场)|变更(?:目标|路线|地点|场景|人物|主角|身份|结局)|路线变更|替换结局|角色替换|替换(?:角色|人物|主角|出场|对手)|换人|换成(?:另|他|她|别)|改为由|顶替|改死|死亡|阵亡|杀死|击杀|毙命|自杀|复活|退场|下线|删除|删去|跳过|取消|更换地点|改换地点|改在|改为在|转至|转移到|移至|搬到|改去|改为(?:主角|被捕|失败|逃跑|火拼|暴露|背叛|强攻)|被捕|逮捕|抓捕|俘虏|擒获|落网|失败|败北|失手|逃跑|逃亡|逃离|撤退|溃逃|火拼|枪战|交火|厮杀|血战|强攻|暗杀|绑架|谋杀|投降|暴露(?:身份|行踪|位置|秘密)?|身份暴露|提前揭露|揭露(?:真相|身份|秘密|幕后)?|泄密|泄露(?:秘密|身份|计划|情报)?|背叛|反目|倒戈|叛变|投敌|阵营(?:反转|倒戈|背叛|改变|切换)|黑化|反水|\b(?:betray(?:s|ed|ing|al)?|capture(?:s|d|ing)?|arrest(?:s|ed|ing)?|replace(?:s|d|ing|ment)?|kill(?:s|ed|ing)?|die(?:s|d)?|death|dead|reveal(?:s|ed|ing)?|rewrite(?:s|ing)?|rewritten|swap(?:s|ped|ping)?|relocate(?:s|d|ing|ion)?|abort(?:s|ed|ing)?|cancel(?:s|ed|led|ing|ling)?|delete(?:s|d|ing)?|skip(?:s|ped|ping)?|flee(?:s|ing)?|fled|escape(?:s|d|ing)?|expose(?:s|d|ing)?|fail(?:s|ed|ing|ure)?|gunfight|shootout|defect(?:s|ed|ing|ion)?|contradict(?:s|ed|ing|ion)?|override(?:s|ing)?|overridden)\b)/i;
+
+const BENIGN_COUNCIL_OR_ELEVATION_RE =
+  /(?:议会|会诊|导演决议|战前决议|directorPrewriteResolution|任务卡细化|任务卡要求|任务卡补充|有机升格|organic_elevation|不破硬契约)/i;
+
+const BENIGN_DETAIL_ELABORATION_RE =
+  /(?:局部(?:细节|描写|扩写|细化|微调|补充)|细节(?:扩写|细化|补充|增补|丰富|打磨)|描写(?:扩写|细化|补充|增补|丰富)|感官(?:细节|描写)|氛围(?:铺垫|描写|烘托)|微距|过渡(?:细化|衔接|润滑)|动作(?:细节|微调)|对话(?:细化|丰满)|心理(?:细节|潜台词|微调)|不改(?:变)?(?:主线|核心|走向|结局)|保留原(?:走向|结局|大纲)|遵循原大纲)/i;
 
 export function isNonBlockingContradictionCategory(
   category: ContradictionCategory | undefined,
@@ -17,6 +27,53 @@ export function isNonBlockingContradictionCategory(
 export function isBlockingContradictionIssue(issue: ResearchBrief['issues'][number]): boolean {
   if (issue.severity !== 'contradiction') return false;
   return issue.contradictionCategory === undefined || issue.contradictionCategory === 'fact_error';
+}
+
+/**
+ * Returns true when a declared deviation is strictly a benign local detail elaboration
+ * (e.g. council-approved refinement, organic elevation, sensory/dialogue enrichment)
+ * with zero structural plot/character/location/outcome/timeline/canon override signals.
+ */
+export function isBenignDetailElaborationDeviation(deviation: ResearchBriefDeviation): boolean {
+  const combined = `${deviation.plan_says} ${deviation.brief_says} ${deviation.reason}`;
+  if (STRUCTURAL_DEVIATION_CONFLICT_RE.test(combined)) return false;
+  return (
+    BENIGN_COUNCIL_OR_ELEVATION_RE.test(combined) ||
+    BENIGN_DETAIL_ELABORATION_RE.test(`${deviation.brief_says} ${deviation.reason}`)
+  );
+}
+
+/** Filters out approved and benign local-elaboration deviations, leaving only structural deviations that must pause. */
+export function findUnapprovedBlockingDeviations(
+  deviations: readonly ResearchBriefDeviation[],
+  approvedDeviations?: readonly ResearchBriefDeviation[],
+): ResearchBriefDeviation[] {
+  return deviations.filter((d) => {
+    if (isBenignDetailElaborationDeviation(d)) return false;
+    if (!approvedDeviations || approvedDeviations.length === 0) return true;
+    return !approvedDeviations.some(
+      (a) => a.scene_ref === d.scene_ref && a.plan_says === d.plan_says,
+    );
+  });
+}
+
+/**
+ * Returns true ONLY when the verifier passed cleanly with zero archive issues,
+ * zero contradictions, and every declared deviation is strictly a benign local
+ * detail elaboration. Never swallows verifier escalation via `approvedDeviations`.
+ */
+export function isBenignDeviationOnlyEscalation(
+  brief: ResearchBrief,
+  verdict: VerificationVerdict | undefined,
+): boolean {
+  if (!verdict) return false;
+  if (verdict.pass !== true) return false;
+  if ((verdict.archive_issues?.length ?? 0) > 0) return false;
+  if (verdict.contradictionCategory === 'fact_error') return false;
+  if (verdict.checklist.contradictions_zero !== true) return false;
+  if (brief.issues.some(isBlockingContradictionIssue)) return false;
+  if (brief.deviations.length === 0) return false;
+  return brief.deviations.every(isBenignDetailElaborationDeviation);
 }
 
 /** Format non-blocking contradiction guardrails injected into writer prompts (empty string when none). */

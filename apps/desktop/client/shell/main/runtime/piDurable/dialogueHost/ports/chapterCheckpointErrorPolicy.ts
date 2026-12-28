@@ -4,22 +4,19 @@ import {
   type ChapterCurrentRow,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpointRecovery';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
-import type {
-  NativeDialoguePorts,
-  PiNativeOperationRef,
-  RunChapterChainSummary,
+import {
+  isTerminalUnresumableChapterErrorMessage,
+  type NativeDialoguePorts,
+  type PiNativeOperationRef,
+  type RunChapterChainSummary,
 } from '@closure/shared-contracts';
-
-const TERMINAL_UNRECOVERABLE_CHAPTER_ERROR_RE =
-  /native-enhanced-chapter-original-mismatch|native-one-shot-original-live-record-corrupt|native-chapter-checkpoint-|read-context-checkpoint-scope-changed|admission-authority\(/i;
 
 export function isTerminalUnrecoverableChapterErrorSnapshot(snapshot: unknown): boolean {
   if (!isPlainObject(snapshot) || snapshot.status !== 'error') return false;
   if (snapshot.resumable !== true) return true;
+  if (isTerminalUnresumableChapterErrorMessage(snapshot.error)) return true;
   if (!Array.isArray(snapshot.errors)) return false;
-  return snapshot.errors.some(
-    (entry) => typeof entry === 'string' && TERMINAL_UNRECOVERABLE_CHAPTER_ERROR_RE.test(entry),
-  );
+  return snapshot.errors.some((entry) => isTerminalUnresumableChapterErrorMessage(entry));
 }
 
 export function formatTerminalChapterErrorRefusal(errors?: unknown): string {

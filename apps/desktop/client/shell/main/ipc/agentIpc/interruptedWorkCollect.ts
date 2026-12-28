@@ -305,7 +305,11 @@ export async function collectInterruptedEntriesForProject(
       }
       return false;
     };
-    for (const ce of chainEntries) {
+    const sortedChainEntries = [...chainEntries].sort(
+      (a, b) => b.item.updatedAt - a.item.updatedAt,
+    );
+    const seenChapterTargets = new Set<string>();
+    for (const ce of sortedChainEntries) {
       if (!isSameInterruptedProjectPath(ce.item.projectPath, resolvedPath)) continue;
       if (
         ce.item.sessionId &&
@@ -313,8 +317,18 @@ export async function collectInterruptedEntriesForProject(
       ) {
         continue;
       }
-      if (await isChapterAlreadyCompleted(ce.item.chapterId, ce.item.updatedAt)) continue;
       if (ce.item.sessionId) chapterChainSessionIds.add(ce.item.sessionId);
+      if (ce.item.resumable !== true) continue;
+      if (await isChapterAlreadyCompleted(ce.item.chapterId, ce.item.updatedAt)) continue;
+      const chapterDedupKey = ce.item.chapterId
+        ? `ch:${ce.item.chapterId}`
+        : ce.item.episodeId
+          ? `ep:${ce.item.episodeId}`
+          : undefined;
+      if (chapterDedupKey) {
+        if (seenChapterTargets.has(chapterDedupKey)) continue;
+        seenChapterTargets.add(chapterDedupKey);
+      }
       if (
         queuedForegroundRecoveryKeys.has(
           foregroundRecoveryItemKey(resolvedPath, 'chapter-chain', ce.item.id),

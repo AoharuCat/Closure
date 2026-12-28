@@ -20,6 +20,7 @@ export function WorkbenchTaskDetails({
   view,
   loading,
   failed,
+  fallbackStatus,
   modelFallbacks,
   onRefresh,
 }: {
@@ -27,6 +28,7 @@ export function WorkbenchTaskDetails({
   view?: WorkbenchTaskView;
   loading: boolean;
   failed: boolean;
+  fallbackStatus?: string;
   modelFallbacks?: readonly ChainModelFallback[];
   onRefresh: () => void;
 }) {
@@ -67,11 +69,19 @@ export function WorkbenchTaskDetails({
     aborted: 'cancelled',
     unknown: 'unknown',
   };
+  const matchingTasks = view.tasks.filter((task) => task.conversationId === view.conversationId);
+  const latestTask =
+    [...matchingTasks].reverse().find((task) => task.terminalOutcome?.status) ??
+    matchingTasks.at(-1);
+  const fallbackTaskStatus =
+    latestTask?.terminalOutcome?.status ??
+    (latestTask?.nativeState === 'terminal' ? undefined : latestTask?.nativeState);
+  const fallbackState = stateLabels[fallbackTaskStatus ?? ''] ?? stateLabels[fallbackStatus ?? ''];
   const state = current
     ? (stateLabels[nativeStatus ?? ''] ?? 'observed')
     : view.selection === 'history'
       ? 'history'
-      : 'unknown';
+      : (fallbackState ?? 'unknown');
   const usage = view.usage.status === 'available' ? view.usage.value : undefined;
   const attempts = usage?.attempts ?? [];
   const { matches: matchedFallbacks, loose: looseFallbacks } = attributeModelFallbacks(

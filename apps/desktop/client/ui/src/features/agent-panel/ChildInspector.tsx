@@ -48,6 +48,26 @@ type Props = {
 function flatten(nodes: readonly ChildInspectorNode[]): ChildInspectorNode[] {
   return nodes.flatMap((node) => [node, ...flatten(node.children)]);
 }
+const INTERNAL_PROMPT_RE = /You are the \*\*|\[执导输入\]|^\[system\]|^You are an?\s+/i;
+const LEGACY_TITLE = 'New conversation'; // i18n-guard-allow: localize legacy backend sentinel title
+const childTitle = (
+  child: Pick<ChildInspectorNode, 'title' | 'role'> | undefined,
+  t: (k: string) => string,
+) => {
+  const raw = child?.title?.trim() ?? '';
+  return raw && raw !== LEGACY_TITLE
+    ? raw
+    : roleLabel(child?.role ?? '', t) || t('agent.draftSession');
+};
+const shouldCollapseInput = (role: string, text: string) =>
+  role === 'user' && (INTERNAL_PROMPT_RE.test(text) || text.length > 180);
+const DISCLOSURE = {
+  className: 'closure-disclosure',
+  headerClassName: 'closure-disclosure__trigger',
+  bodyClassName: 'closure-disclosure__body',
+  chevron: 'start' as const,
+  chevronIcons: { closed: 'chevron_right', open: 'expand_more' },
+};
 
 export function ChildInspector({
   projectPath,
@@ -243,13 +263,19 @@ export function ChildInspector({
           >
             <span>
               <strong>{roleLabel(child.role, t)}</strong>
-              {child.title && <span>{child.title}</span>}
+              {child.title.trim() && child.title.trim() !== LEGACY_TITLE && (
+                <span>{child.title}</span>
+              )}
             </span>
           </Button>
         </TreeItemLayout>
         {child.children.length > 0 && <Tree>{renderNodes(child.children)}</Tree>}
       </TreeItem>
     ));
+  const roleText = selectedId ? roleLabel(selected?.role ?? '', t) : '';
+  const headerTitle = selectedId
+    ? childTitle(selected, t) || t('agent.childInspect')
+    : t('agent.childrenTitle');
   return (
     <SlideIn>
       <aside
@@ -266,13 +292,9 @@ export function ChildInspector({
       >
         <PanelShell as="div" className="agent-child-inspector-shell">
           <PanelHeader
-            title={
-              selectedId
-                ? selected?.title || roleLabel(selected?.role ?? '', t) || t('agent.childInspect')
-                : t('agent.childrenTitle')
-            }
+            title={headerTitle}
             icon={<AgentFluentIcon name="groups" />}
-            subtitle={selectedId ? roleLabel(selected?.role ?? '', t) : undefined}
+            subtitle={selectedId && roleText && roleText !== headerTitle ? roleText : undefined}
             actions={[
               ...(selectedId
                 ? [
@@ -341,6 +363,7 @@ export function ChildInspector({
                   view={taskRead.view}
                   loading={taskRead.loading}
                   failed={taskRead.failed}
+                  fallbackStatus={selected?.status}
                   modelFallbacks={childFallbacks}
                   onRefresh={() => setRevision((value) => value + 1)}
                 />
@@ -379,40 +402,29 @@ export function ChildInspector({
                       )}
                     </span>
                     {entry.reasoning && (
-                      <Collapsible
-                        className="closure-disclosure"
-                        headerClassName="closure-disclosure__trigger"
-                        bodyClassName="closure-disclosure__body"
-                        chevron="start"
-                        chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
-                        header={t('agent.childRecordReasoning')}
-                      >
+                      <Collapsible {...DISCLOSURE} header={t('agent.childRecordReasoning')}>
                         <p>{entry.reasoning}</p>
                       </Collapsible>
                     )}
-                    {entry.text && <p>{entry.text}</p>}
+                    {entry.text &&
+                      (shouldCollapseInput(entry.role, entry.text) ? (
+                        <Collapsible {...DISCLOSURE} header={t('workbench.child.goal')}>
+                          <p>{entry.text}</p>
+                        </Collapsible>
+                      ) : (
+                        <p>{entry.text}</p>
+                      ))}
                     {entry.tools?.map((tool, index) => (
                       <Collapsible
                         key={index}
-                        className="closure-disclosure"
-                        headerClassName="closure-disclosure__trigger"
-                        bodyClassName="closure-disclosure__body"
-                        chevron="start"
-                        chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
+                        {...DISCLOSURE}
                         header={tool.split('\n')[0] || t('agent.childRecordTool')}
                       >
                         <pre>{tool}</pre>
                       </Collapsible>
                     ))}
                     {(entry.generatedBy || entry.nativeModel || entry.nativeEntryId) && (
-                      <Collapsible
-                        className="closure-disclosure"
-                        headerClassName="closure-disclosure__trigger"
-                        bodyClassName="closure-disclosure__body"
-                        chevron="start"
-                        chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
-                        header={t('workbench.child.executionInfo')}
-                      >
+                      <Collapsible {...DISCLOSURE} header={t('workbench.child.executionInfo')}>
                         {entry.nativeEntryId && (
                           <p>{t('workbench.child.nativeEntry', { id: entry.nativeEntryId })}</p>
                         )}

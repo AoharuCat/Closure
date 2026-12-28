@@ -369,6 +369,7 @@ export * from './contracts/cloudSyncGit';
 export * from './contracts/cloudSync';
 export * from './contracts/conditional-feedback';
 export * from './contracts/depiction-drift-epistemic';
+export * from './contracts/chapter-checkpoint-error-policy';
 export * from './contracts/settingGateSummary';
 export { FOCUSED_REPAIR_CHANNELS } from './contracts/channels';
 // Moved to @closure/shared-contracts/server: ./contracts/narrative-time/value

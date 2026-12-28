@@ -22,6 +22,7 @@ import {
 } from './chainTimelineView';
 import {
   buildOutcomeDiagnosticText,
+  canContinueChainFromCheckpoint,
   humanizeOutcomeErrorLine,
   isBrokenCurrentCheckpointErrorLine,
   isTerminalUnresumableErrorLine,
@@ -111,15 +112,10 @@ export function ChainOutcome({
     () => rawErrorLines.map((line) => humanizeOutcomeErrorLine(line, t)),
     [rawErrorLines, t],
   );
-  const canContinueFromCheckpoint =
-    !authorityRevoked &&
-    (run.resumable === true ||
-      (run.status !== 'error' &&
-        run.resumable !== false &&
-        (completedStepCount > 0 ||
-          run.partialDraftSaved === true ||
-          Boolean(run.draftText) ||
-          Boolean(run.streamText))));
+  const canContinueFromCheckpoint = canContinueChainFromCheckpoint({
+    run,
+    terminalUnresumable: authorityRevoked,
+  });
   const nextStepIndex = completedStepCount + 1;
   const retryableFirstStepMessage = useMemo(() => {
     if (

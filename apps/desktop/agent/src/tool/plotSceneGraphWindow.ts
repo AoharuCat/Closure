@@ -30,10 +30,11 @@ function resolveSceneItems(obj: Rec): { key: 'nodes' | 'scenes'; items: Rec[] } 
   return null;
 }
 
+const sceneNodeId = (sc: Rec) => asStr(sc.id) ?? asStr(sc.sceneId);
 const sceneEpId = (sc: Rec) => asStr(sc.episodeId) ?? asStr(sc.episode_id) ?? 'unassigned';
 
 function formatCompactSceneLine(sc: Rec): string {
-  const id = asStr(sc.id) ?? asStr(sc.sceneId) ?? 'unknown';
+  const id = sceneNodeId(sc) ?? 'unknown';
   const ep = sceneEpId(sc);
   const title = asStr(sc.title) ?? asStr(sc.name);
   const beat =
@@ -49,9 +50,12 @@ function formatCompactSceneLine(sc: Rec): string {
 function resolveTargetEpPositions(
   epIds: readonly string[],
   o: PlotWindowOptions,
+  matchedScene?: Rec,
 ): { positions: Set<number>; centerPos: number | undefined } {
   if (
     o.compact &&
+    !matchedScene &&
+    !o.targetSceneId &&
     o.fromEpisodeIndex === undefined &&
     o.toEpisodeIndex === undefined &&
     !o.phaseId &&
@@ -73,7 +77,10 @@ function resolveTargetEpPositions(
     return { positions: out, centerPos };
   }
   let center = 0;
-  if (o.targetEpisodeId) {
+  if (matchedScene) {
+    const found = epIds.indexOf(sceneEpId(matchedScene));
+    center = found >= 0 ? found : 0;
+  } else if (o.targetEpisodeId) {
     const found = epIds.indexOf(o.targetEpisodeId);
     center = found >= 0 ? found : 0;
   } else if (o.targetEpisodeIndex !== undefined) {
@@ -112,16 +119,25 @@ export function formatSceneGraphWindow(
   }
   const { items } = resolved;
   const epIds = [...new Set(items.map(sceneEpId))];
+  const matchedScene = opts.targetSceneId
+    ? items.find((sc) => sceneNodeId(sc) === opts.targetSceneId)
+    : undefined;
   if (!hasExplicitPlotWindow(opts) && epIds.length <= AUTO_EPS && rawBytes <= AUTO_BYTES) {
     return { output: raw, windowed: false, totalBytes: rawBytes, totalEpisodes: epIds.length };
   }
-  const { positions: targetPositions, centerPos } = resolveTargetEpPositions(epIds, opts);
+  const { positions: targetPositions, centerPos } = resolveTargetEpPositions(
+    epIds,
+    opts,
+    matchedScene,
+  );
   const expandedEpSet = new Set([...targetPositions].map((p) => epIds[p]!));
   const detailItems = items.filter((sc) => expandedEpSet.has(sceneEpId(sc)));
   const compactItems = items.filter((sc) => !expandedEpSet.has(sceneEpId(sc)));
+  const sceneMissNote =
+    opts.targetSceneId && !matchedScene ? `（当前可见范围内未命中场次 ${opts.targetSceneId}）` : '';
   const render = (expList: Rec[], restList: Rec[], includeEdges: boolean, maxDetailLen: number) => {
     const parts = [
-      `# 场景结构（窗口视图：共 ${items.length} 场 / ${epIds.length} 集，展开 ${expList.length} 场）`,
+      `# 场景结构（窗口视图：共 ${items.length} 场 / ${epIds.length} 集，展开 ${expList.length} 场${matchedScene ? `，聚焦场次 ${opts.targetSceneId}` : ''}）${sceneMissNote}`,
     ];
     if (expList.length > 0) {
       const json = JSON.stringify(expList, null, 2);
@@ -153,7 +169,7 @@ export function formatSceneGraphWindow(
     epIds[Math.floor(epIds.length / 2)] ??
     epIds[0];
   const centerOnly = detailItems.filter((sc) => sceneEpId(sc) === centerEp);
-  const attempts: ReadonlyArray<readonly [Rec[], Rec[], boolean, number]> = [
+  const attempts: Array<readonly [Rec[], Rec[], boolean, number]> = [
     [detailItems, compactItems, true, Math.max(2_000, maxBytes - 4_000)],
     [detailItems, compactItems, false, Math.max(1_500, Math.floor(maxBytes * 0.65))],
     [
@@ -162,8 +178,16 @@ export function formatSceneGraphWindow(
       false,
       Math.floor(maxBytes * 0.5),
     ],
-    [[], items, false, 0],
   ];
+  if (matchedScene) {
+    attempts.push([
+      [matchedScene],
+      items.filter((sc) => sc !== matchedScene),
+      false,
+      Math.floor(maxBytes * 0.5),
+    ]);
+  }
+  attempts.push([[], items, false, 0]);
   for (const [expList, restList, incEdges, budget] of attempts) {
     best = render(expList, restList, incEdges, budget);
     expandedCount = expList.length;

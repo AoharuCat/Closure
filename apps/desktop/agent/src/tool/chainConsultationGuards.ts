@@ -4,7 +4,7 @@ import type { ModelRef } from '@closure/shared-contracts';
 export const PREWRITE_CONSULTATION_LIMITS = {
   researchMaxRounds: 8,
   councilMaxRounds: 4,
-  researchTimeoutMs: 150_000,
+  researchTimeoutMs: 240_000,
   councilTimeoutMs: 240_000,
 } as const;
 

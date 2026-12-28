@@ -12,6 +12,7 @@ import {
   createResearchVerifier,
   mapVerdictToOutcome,
   resolveAnchorStoryTime,
+  VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS,
   VERIFIER_MAX_ROUNDS,
   VERIFIER_TOOL_IDS,
   type VerifierAmmo,
@@ -351,8 +352,34 @@ describe('createResearchVerifier — 核实子循环', () => {
     }
   });
 
-  it('VERIFIER_MAX_ROUNDS 缺省 = 20（独立保险丝）', () => {
-    expect(VERIFIER_MAX_ROUNDS).toBe(20);
+  it('VERIFIER_MAX_ROUNDS 收紧至 8，完整任务卡收紧至 6，并引导单轮并行批量抽查', async () => {
+    expect(VERIFIER_MAX_ROUNDS).toBe(8);
+    expect(VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS).toBe(6);
+
+    const seenBudgets: number[] = [];
+    const seenPrompts: string[] = [];
+    const mockCreateLoop = vi.fn(async () => ({
+      loop: (args: { budget: number }) => async (req: { userPrompt: string }) => {
+        seenBudgets.push(args.budget);
+        seenPrompts.push(req.userPrompt);
+        return {
+          status: 'stopped' as const,
+          content: `${JSON.stringify(passVerdict())}\n<VERIFICATION_VERDICT_READY>`,
+          messages: [],
+          rounds: 1,
+        };
+      },
+    }));
+
+    const verifier = createResearchVerifier({
+      ...makeVerifierDeps(vi.fn() as unknown as GenerateFn),
+      createNativeLoop: mockCreateLoop as never,
+    });
+    await verifier(verifyInput({ chapterBrief: { goal: '抵达 B 城' } }));
+    await verifier(verifyInput({ chapterBrief: {} }));
+
+    expect(seenBudgets).toEqual([6, 8]);
+    expect(seenPrompts[0]).toContain('并行批量');
   });
 
   it('stablePrefix 携任务卡+简报+弹药 → verdict 收束 → pass outcome', async () => {
