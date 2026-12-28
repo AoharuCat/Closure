@@ -99,8 +99,7 @@ outlinePage:
     recheckStillBlockedToast: "{count} requisito(s) aún requieren atención"
     closeBtn: "Cerrar por ahora"
     defaultChapterTitle: Capítulo {index}
-    autoRemediateSuggestedTools: " (Herramientas sugeridas: {tools})"
-    autoRemediateHeader: "Solicitud de autocompletado de la revisión previa a escribir para el cap. {index} «{title}» (episodeId: {episodeId}):"
+    autoRemediateHeader: "Solicitud de autocompletado previo a escribir para el cap. {index} «{title}»:"
     autoRemediateLead: "Completa automáticamente los siguientes {count} requisito(s) delegables al director editorial y vuelve a verificar la preparación antes de redactar:"
     resultSummaryPassed: Todas las comprobaciones previas del capítulo {chapter} se han superado; listo para redactar.
     resultSummaryBlocked: "Revisión previa incompleta: {total} pendiente(s) ({auto} autocorregible(s), {author} requiere(n) tu confirmación)."

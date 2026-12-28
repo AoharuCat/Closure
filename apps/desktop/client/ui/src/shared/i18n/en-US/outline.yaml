@@ -106,8 +106,7 @@ outlinePage:
     recheckStillBlockedToast: "{count} prerequisite(s) still need attention"
     closeBtn: "Close for Now"
     defaultChapterTitle: Chapter {index}
-    autoRemediateSuggestedTools: " (Suggested tools: {tools})"
-    autoRemediateHeader: "Pre-Write Check auto-fill request for Ch. {index} \"{title}\" (episodeId: {episodeId}):"
+    autoRemediateHeader: "Pre-Write Check auto-fill request for Ch. {index} \"{title}\":"
     autoRemediateLead: "Please automatically complete the following {count} Leader-remediable prerequisite(s), then re-run pre-write readiness verification before drafting:"
     resultSummaryPassed: "All pre-write checks passed for Chapter {chapter}; ready to start drafting."
     resultSummaryBlocked: "Pre-write check incomplete: {total} item(s) pending ({auto} auto-fixable, {author} needing your confirmation)."

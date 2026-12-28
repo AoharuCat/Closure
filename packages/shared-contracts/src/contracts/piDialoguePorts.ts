@@ -1116,6 +1116,7 @@ export interface PiNativeOperationUsageAttempt {
   readonly tokens?: number;
   readonly observedTokens?: number;
   readonly budgetMode?: 'cli-observed';
+  readonly cliObservedRetired?: true;
   readonly reservedTokens: number;
   readonly heldTokens: number;
   readonly violation?: Readonly<Record<string, unknown>>;
@@ -1125,7 +1126,6 @@ export interface PiNativeOperationUsage {
   readonly budgetUnits?: import('./piDurablePorts').PiBudgetUsageSummary;
   readonly operations: readonly PiNativeOperationRef[];
   readonly complete: true;
-  /** Known native tokens, including reported partial CLI counters. Unknown remainder stays held. */
   readonly totalTokens: number;
   /** Distinct native attempt rows, including admitted/unknown intents; status is retained. */
   readonly calls: number;

@@ -6,7 +6,13 @@ import { AgentToolCard } from '../src/features/agent-panel/AgentToolCard';
 import { PreWriteSkipConfirmSection } from '../src/features/outline/PreWriteSkipConfirmSection';
 import { formatPreWriteCheckSummary } from '../src/features/outline/preWriteReadinessI18n';
 import { dispatchWorkbenchPromptWithDraftFallback } from '../src/features/outline/episodeWritingBridge';
-import { resolveValveCheckJumpTarget } from '../src/features/outline/preWriteReadinessStore';
+import {
+  buildLeaderAutoRemediatePrompt,
+  resolveValveCheckJumpTarget,
+} from '../src/features/outline/preWriteReadinessStore';
+import { _seedI18nMessagesForTest } from '../src/shared/i18n/useI18n';
+import zhOutlineRaw from '../src/shared/i18n/zh-CN/outline.yaml?raw';
+import { loadYamlDocument } from '../src/shared/utils/yaml';
 import { useToastStore } from '../src/shared/store/toastStore';
 import {
   DeliveryReceiptExemplarSummary,
@@ -191,6 +197,38 @@ describe('preWriteReadiness UI', () => {
     expect(sendSpy).toHaveBeenCalledWith('fix checks');
     expect(presetSpy).toHaveBeenCalledWith('fix checks');
     expect(useToastStore.getState().toasts.some((toast) => toast.level === 'warning')).toBe(true);
+  });
+
+  it('omits raw episodeId, checkId, and tool IDs from buildLeaderAutoRemediatePrompt', () => {
+    _seedI18nMessagesForTest('zh-CN', loadYamlDocument(zhOutlineRaw) as Record<string, unknown>);
+    const prompt = buildLeaderAutoRemediatePrompt({
+      episode: { id: 'ep-2', index: 1, title: '十四天零六小时' },
+      checks: [
+        {
+          checkId: 'plot.outline_mirror_fresh',
+          domain: 'plot_hierarchy',
+          remediationTrack: 'auto_remediable_by_leader',
+          summaryZh: 'raw',
+          suggestedTools: ['materialize_chapter_summary', 'write_world_events'],
+        },
+        {
+          checkId: 'world.prior_chapters_derived_fresh',
+          domain: 'world_and_system_engine',
+          remediationTrack: 'auto_remediable_by_leader',
+          summaryZh: 'raw',
+          suggestedTools: ['materialize_chapter_summary'],
+        },
+      ],
+      locale: 'zh-CN',
+    });
+    expect(prompt).toContain('第 2 章');
+    expect(prompt).toContain('十四天零六小时');
+    expect(prompt).not.toContain('episodeId');
+    expect(prompt).not.toContain('ep-2');
+    expect(prompt).not.toContain('plot.outline_mirror_fresh');
+    expect(prompt).not.toContain('world.prior_chapters_derived_fresh');
+    expect(prompt).not.toContain('materialize_chapter_summary');
+    expect(prompt).not.toContain('write_world_events');
   });
 });
 

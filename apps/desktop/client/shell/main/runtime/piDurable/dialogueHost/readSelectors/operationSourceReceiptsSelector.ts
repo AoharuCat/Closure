@@ -33,6 +33,10 @@ import {
   qualifyNativeMentionReceipt,
 } from '../../nativeOperationTool';
 import {
+  SOURCE_UPDATE_EXTENDED_MANIFEST,
+  SOURCE_UPDATE_EXTENDED_ROLE,
+} from '../../sourceUpdateExtendedReceipt';
+import {
   currentActiveSyncChapterStateParent,
   currentLiveDispatchingConversationId,
 } from '../../syncChapterStateParentScope';
@@ -237,11 +241,13 @@ export function createOperationSourceReceiptsSelector(deps: {
               return history.selection;
             })()
           : parseNativeConfiguredRole(original.snapshot.roles[producer.role]);
-      const spec =
-        sourceUpdate?.artifact.worldManifest ??
-        captureToolManifest(role?.toolCandidates ?? []).find(
-          (candidate) => candidate.id === producer.toolId,
-        );
+      const spec = sourceUpdate
+        ? producer.role === SOURCE_UPDATE_EXTENDED_ROLE
+          ? SOURCE_UPDATE_EXTENDED_MANIFEST
+          : (sourceUpdate.artifact.worldManifest ?? undefined)
+        : captureToolManifest(role?.toolCandidates ?? []).find(
+            (candidate) => candidate.id === producer.toolId,
+          );
       if (
         spec === undefined ||
         (spec.manifestRevision ?? nativeSourceHash(JSON.parse(JSON.stringify(spec)))) !==

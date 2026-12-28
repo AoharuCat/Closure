@@ -99,8 +99,7 @@ outlinePage:
     recheckStillBlockedToast: "Noch {count} Punkt(e) offen"
     closeBtn: "Später"
     defaultChapterTitle: Kapitel {index}
-    autoRemediateSuggestedTools: " (Empfohlene Werkzeuge: {tools})"
-    autoRemediateHeader: "Anfrage zur automatischen Vervollständigung des Startbereitschafts-Checks für Kap. {index} „{title}“ (episodeId: {episodeId}):"
+    autoRemediateHeader: "Anfrage zur automatischen Vervollständigung der Startbereitschaft für Kap. {index} „{title}“:"
     autoRemediateLead: "Bitte vervollständige automatisch die folgenden {count} von der Chefredaktion lösbaren Voraussetzungen und prüfe anschließend die Startbereitschaft erneut:"
     resultSummaryPassed: Alle Vorabprüfungen für Kapitel {chapter} bestanden; bereit zum Schreiben.
     resultSummaryBlocked: "Vorabprüfung blockiert: {total} Punkt(e) offen ({auto} automatisch behebbar, {author} erfordert Bestätigung)."

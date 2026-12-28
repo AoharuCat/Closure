@@ -3,6 +3,7 @@ import {
   readAtlasAgentOperationResult,
   captureAtlasAgentOperationParent,
 } from '../atlas/agentOperation';
+import { isAuthorizedInternalReExtractWrite } from '../runtime/piDurable/syncChapterStateParentScope';
 import {
   assertNativeEnhancedToolVisible,
   currentNativeEnhancedSolverVisibility,
@@ -1685,9 +1686,8 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       executeHandler,
     );
   };
-  if (CHAIN_FORBIDDEN_DEEP_TOOLS.has(toolId) && currentChainNodeScope() != null) {
+  if (CHAIN_FORBIDDEN_DEEP_TOOLS.has(toolId) && currentChainNodeScope() != null)
     throw new Error('deep-inquiry-tools-forbidden-in-chapter-chain');
-  }
   const mutating =
     !NON_MUTATING_PROPOSAL_OR_READ_TOOLS.has(toolId) &&
     !isConditionalReadonlyToolInvocation(toolId, params) &&
@@ -1704,9 +1704,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     assertNotShowcaseSandboxBilling({ projectDir });
   if (!mutating) return execute();
   assertNotShowcaseSandboxWrite(projectDir);
-  if (verifiedShadowContext) {
-    return execute();
-  }
+  if (verifiedShadowContext) return execute();
   const isAtlasBootstrap = toolId === 'atlas_operation' && isAtlasBootstrapOperationInput(params);
   if (toolId === 'atlas_operation' || toolId === 'atlas_edit') {
     const hasRootStep = hasCurrentRootAtlasStep(req);
@@ -1714,9 +1712,8 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       const retained = await readAtlasAgentOperationResult(req);
       if (retained !== undefined) return retained;
     }
-    if ((toolId === 'atlas_operation' && !isAtlasBootstrap) || hasRootStep) {
+    if ((toolId === 'atlas_operation' && !isAtlasBootstrap) || hasRootStep)
       await captureAtlasAgentOperationParent(req);
-    }
   }
   if (toolId === 'atlas_edit' && !hasCurrentRootAtlasStep(req)) {
     const retained = await readAtlasAgentEditResult(req);
@@ -1730,6 +1727,11 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       throw new Error('atlas-operation-root-gate-required');
   }
   assertWorkbenchSourceEffectSupported(toolId, params, projectDir);
+  if (
+    !req.nativeTurnReference?.toolOccurrence &&
+    isAuthorizedInternalReExtractWrite(toolId, projectDir)
+  )
+    return execute();
   const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
   let origin = req.nativeTurnReference?.originalRequestId;
   let authoritySessionId = sessionId;
@@ -2126,9 +2128,7 @@ function throwIfAborted(signal: AbortSignal): void {
   throw signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError');
 }
 
-/**
- * List all registered tool IDs (for Shell capability reporting).
- */
+/** List all registered tool IDs (for Shell capability reporting). */
 export function listRegisteredTools(): string[] {
   return [...handlers.keys()];
 }

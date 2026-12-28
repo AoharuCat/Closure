@@ -443,6 +443,8 @@ agent:
   errorHarnessClosed: "模型连接通道已关闭，请稍后点击重试或检查「设置 → 模型」中的连接状态。"
   errorAuthorityRevoked: "当前对话已主动停止或执行授权已收回——如需继续修改或写章，请重新发起请求。"
   errorChapterUnresolved: "尚未匹配到对应的章节文件——请先同步或创建目标章节后再试。"
+  errorReadContextCharacterUnstable: "当前人物设定或出场记录发生了变动，暂时无法确认目标人物；请核对人物卡后重试。"
+  errorReadContextUnresolved: "所需的上下文资料暂时无法定位或已变化，请同步相关章节或设定后重试。"
   errorReadContextInvalidSelection: "阅读范围候选项校验未通过，已跳过本次无效提问"
   errorAskAuthorAborted: "提问等待已中止"
   errorToolAborted: "工具调用已中止"
@@ -1466,16 +1468,38 @@ agent:
       provider: "模型通道"
       dialogue: "主对话"
       sandbox: "教学沙盒"
-      tool-gateway: "工具网关"
+      tool-gateway: "写入保护"
   gatewayClaimUnlock:
     regionLabel: "写入锁核验与解锁提示"
     title: "写入锁待核验"
-    subtitle: "工具网关"
+    subtitle: "写入保护"
     scopeLabel: "影响范围"
     updatedAtLabel: "锁定时间"
     scopeProjectMutation: "当前项目全部写入操作"
     scopeFile: "文件：{path}"
     scopeField: "设定字段：{field}"
+    scopeDerived: "章节衍生资料"
+    scopeDerivedChapter: "章节衍生资料（第 {n} 章）"
+    multiSummary: "待核验写入保护 · {count} 项"
+    unlockAllAction: "一键全部解锁"
+    collapseAction: "收起"
+    expandAction: "展开"
+    unlockAllSuccess: "已核验并解除全部 {count} 项写入保护。"
+    unlockAllPartial: "已解除 {succeeded} 项，仍有 {failed} 项未解除，请查看各卡片提示。"
+    fieldLabels:
+      arc_registry: "成长弧线"
+      promise_registry: "伏笔账本"
+      relationship_graph: "人物关系网"
+      chapter_summary: "章节摘要"
+      outline: "大纲"
+      episode_outlines: "集纲"
+      world_setting: "世界设定"
+      creative_brief: "创作简报"
+      creative_preferences: "创作偏好"
+      story_decisions: "创作决策"
+      asset_cards: "设定卡"
+      scene_graph: "场景结构"
+      writing_rules: "写作规则"
     scopeBatch: "批量写作状态"
     scopeMedia: "媒体处理任务"
     scopeGeneric: "受保护资源：{resource}"
@@ -1570,6 +1594,7 @@ enhancedRuntime:
     explicit-multi-unit-required: 当前运行计划仅支持追加 Token 上限，其他量纲需先在模型分工中配置多量纲预算上限。
     model-changed: 关联的模型或判定配置已变更，为防状态不一致无法原地续跑，请重新发起本次任务。
     writer-busy: 同一章节或工作区正在写入中，请稍候片刻再点继续。
+    source-drifted: "自该暂停任务开始以来，章节或设定已发生变动；请先点击「核实结果」关闭旧任务，再重新发起同步。"
   backendErrors:
     dialogueGoalPending: 本轮回复已转入增强生成暂停态，请在上方增强状态条中继续或取消。
     selectionUnavailable: 增强生成直出目标暂不可用，请检查「设置 › 模型分工」中的无审查/直出模型配置。

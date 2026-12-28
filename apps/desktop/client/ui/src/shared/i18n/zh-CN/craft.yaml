@@ -1084,8 +1084,9 @@ sourceUpdates:
   workbenchDraftFallbackNotice: 右侧工作台暂无法直接发送，指令已放入输入框草稿，请确认后点击发送。
   capsuleAriaWithRecentFailures: "{base}，另有 {count} 项历史异常记录"
   axisUsage:
-    title: 五轴来源资格与历史用量
-    readOnly: 当前来源资格与原执行结算分别显示；来源已变化时，历史已结算用量仍保留。刷新只读取已有记录。
+    title: "各维度资料状态与记录"
+    readOnly: "展示本章各维度资料是否最新，以及对应处理记录是否完整；刷新仅读取已有记录。"
+    detailsToggle: "展开各维度详情"
     chapterScope: '本次轴诊断仅含原章节：{id}'
     rows: 每轴诊断
     qualification: 当前来源资格
@@ -1114,7 +1115,7 @@ sourceUpdates:
       native-usage-unavailable: 原生用量无法读取
       native-usage-owner-mismatch: 原生用量与原操作不匹配
       native-completed-axis-proof-unavailable: 缺少轴完成证明
-      native-completed-axis-proof-rejected: 轴完成证明未获认可
+      native-completed-axis-proof-rejected: "本维度的完成记录未通过校验"
       native-completed-axis-proof-mismatch: 轴完成证明不匹配
       native-facts-changed: 原生事实在核对期间变化
       operation-not-completed: 原操作尚未完成
@@ -1123,8 +1124,8 @@ sourceUpdates:
       recipe-not-current: 配方已变化
       recipe-unavailable: 配方无法核对
       axis-usage-not-recorded: 轴用量未记录
-      axis-usage-unsettled: 轴用量尚未结算
-      unattributed-native-calls: 存在未归属的原生调用
+      axis-usage-unsettled: "本维度用量记录尚未结算"
+      unattributed-native-calls: "存在未归属到本任务的调用记录"
   outcomes:
     current-reused: 沿用已有结果
     rebuilt: 已执行重建
@@ -1172,6 +1173,7 @@ sourceUpdates:
     unknown: 请求结果尚未核实，请先查看原操作。
     scopeChanged: 作品身份已改变，旧资料和选择已清除，请重新打开。
     selectionLimit: 每次最多选择 128 份来源，请缩小范围。
+    reconcileInProgress: "当前更新任务仍在后台推进中，请稍候自动刷新，无需重复核实。"
   focusedRepair:
     title: "仅微调本章世界状态"
     subtitle: "不重提整章，仅按一句话说明对已提取的世界状态做局部纠偏；提交前可预览差异，提交后支持一键撤销。"

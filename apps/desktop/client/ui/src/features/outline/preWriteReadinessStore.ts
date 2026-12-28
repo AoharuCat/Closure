@@ -153,18 +153,12 @@ export function buildLeaderAutoRemediatePrompt(params: {
       { chapterNumber: epNum, humanizeFallback: (raw) => raw },
       tLocale,
     );
-    const toolsSuffix = c.suggestedTools?.length
-      ? translate(locale, 'outlinePage.readinessValve.autoRemediateSuggestedTools', {
-          tools: c.suggestedTools.join(', '),
-        })
-      : '';
-    return `${idx + 1}. [${c.checkId}] ${summary}${toolsSuffix}`;
+    return `${idx + 1}. ${summary}`;
   });
   return [
     translate(locale, 'outlinePage.readinessValve.autoRemediateHeader', {
       index: epNum,
       title: epTitle,
-      episodeId: episode.id,
     }),
     translate(locale, 'outlinePage.readinessValve.autoRemediateLead', {
       count: checks.length,

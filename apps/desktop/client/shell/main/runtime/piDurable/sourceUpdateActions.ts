@@ -43,6 +43,7 @@ import {
 } from '../nativeChapterSourceReceipt';
 import { readWorldSourceProjection } from '../../db/worldStateRepository';
 import { captureNativeSourceBasis } from './nativeOrdinarySource';
+import { validateSourceUpdateWithOwnReceipts } from './sourceUpdateExtendedReceipt';
 import {
   readNativeOperationCapture,
   parseNativeConfiguredRole,
@@ -149,8 +150,7 @@ export function sourceUpdateModelConfigSha256(
   return configured;
 }
 
-/** Main author endpoint, before extraction or host creation. The argument object
- * itself is the opaque process-local carrier; IPC/model JSON cannot mint it. */
+/** Author-owned capture endpoint; IPC/model JSON cannot mint it. */
 export async function captureNativeSourceUpdateAction(
   input: WorkbenchSourceUpdatePrepareInput,
   captureModels: () => PiNativeOperationCapture,
@@ -433,20 +433,25 @@ export async function validateNativeSourceUpdateArtifact(
   const identity = resolveProjectWorkIdentity(packet.projectPath);
   if (!identity.ok || nativeSourceHash(identity.identity) !== nativeSourceHash(packet.work))
     return fail('work-drift');
-  // A derived world output is not a consumed dependency on its own previous
-  // projection. The separate native world guard may advance only by exact
-  // adjacent confirmed own receipts; every other consumed fact remains frozen.
-  const current = captureNativeSourceBasis(packet.projectPath);
-  const compared = own ? { ...current, world: artifact.basis.world } : current;
-  if (nativeSourceHash(compared) !== packet.sourceBasisSha256) return fail('source-drift');
+  const expectedRefs = packet.selections.flatMap((item) => item.sourceRefs);
   if (own) {
-    const source = await createNativeChapterSourceValidator({
+    await validateSourceUpdateWithOwnReceipts({
       projectPath: packet.projectPath,
       basis: artifact.basis,
-      readReceipts: own.readReceipts,
+      sourceBasisSha256: packet.sourceBasisSha256,
+      expectedRefs,
+      own,
+      captureBasis: captureNativeSourceBasis,
+      createValidator: createNativeChapterSourceValidator,
     });
-    source.bindOperation(own.operation);
-    await source.validateSource();
+  } else {
+    if (nativeSourceHash(captureNativeSourceBasis(packet.projectPath)) !== packet.sourceBasisSha256)
+      return fail('source-drift');
+    const result = await validateExpectedSources({
+      projectPath: packet.projectPath,
+      expected: expectedRefs,
+    });
+    if (result.some((item) => !item.ok)) return fail('source-qualification-changed');
   }
   for (const file of artifact.files) {
     const absolute = path.join(packet.projectPath, 'chapters', `${file.chapterId}.md`);
@@ -454,11 +459,6 @@ export async function validateNativeSourceUpdateArtifact(
     if (nativeSourceHash(readNativeConsumedFile(absolute).source) !== nativeSourceHash(file.source))
       return fail('chapter-drift');
   }
-  const result = await validateExpectedSources({
-    projectPath: packet.projectPath,
-    expected: packet.selections.flatMap((item) => item.sourceRefs),
-  });
-  if (result.some((item) => !item.ok)) return fail('source-qualification-changed');
 }
 
 export function sourceUpdateOperation(projectPath: string, actionId: string): PiNativeOperationRef {

@@ -99,8 +99,7 @@ outlinePage:
     recheckStillBlockedToast: "まだ {count} 件の前提条件が未完了です。補完してから再試行してください"
     closeBtn: "あとで対処"
     defaultChapterTitle: 第{index}章
-    autoRemediateSuggestedTools: （推奨ツール：{tools}）
-    autoRemediateHeader: "第 {index} 章「{title}」（episodeId: {episodeId}）の【執筆前レディネスチェック・自動補完と再検証】を実行してください："
+    autoRemediateHeader: "第 {index} 章「{title}」の執筆前準備の自動補完と再確認を実行してください："
     autoRemediateLead: 編集長が自動補完できる次の {count} 件の前提項目を先に補完し、完了後に執筆前レディネス状態を再検証してください：
     resultSummaryPassed: 執筆前チェックをすべて通過しました（第 {chapter} 章）。本文の執筆に進めます。
     resultSummaryBlocked: 執筆前チェックで停止：未準備 {total} 件（自動補完可 {auto} 件、作者確認が必要 {author} 件）。

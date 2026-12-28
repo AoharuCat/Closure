@@ -2309,7 +2309,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/sourceUpdatesWorkspace.behavior.test.tsx",
-      "maxLines": 1506
+      "maxLines": 1499
     },
     {
       "rule": "max-test-file-lines",

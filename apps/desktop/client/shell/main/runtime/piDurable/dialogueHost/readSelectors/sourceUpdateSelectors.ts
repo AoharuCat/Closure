@@ -30,6 +30,15 @@ import {
   readSourceUpdateActionHistoryInTx,
 } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 import {
+  hasExtendedReExtractStages,
+  readSourceUpdateExtendedReceiptsInTx,
+  resolveAccountedProjectDocumentSha256,
+  SOURCE_UPDATE_EXTENDED_MANIFEST_REVISION,
+  SOURCE_UPDATE_EXTENDED_ROLE,
+  SOURCE_UPDATE_EXTENDED_TOOL_ID,
+} from '../../sourceUpdateExtendedReceipt';
+import { readNativeChapterProjectDocumentWithSha } from '../../../nativeChapterSourceReceipt';
+import {
   type NativeSourceUpdateAnswer,
   reconstructNativeEnhancedSourceUpdateWorld,
   reconstructNativeSourceUpdateWorld,
@@ -295,6 +304,7 @@ export function createSourceUpdateSelectors(
     artifact: NativeSourceUpdateArtifact,
     chapterId: string,
     enhanced?: { goalKey: string; candidateSha256: string },
+    accountedOriginalDoc?: { doc: Readonly<Record<string, unknown>>; sha256: string },
   ) => {
     if (enhanced) {
       const saved = readNativeEnhancedGoalState(tx, { operation, goalKey: enhanced.goalKey });
@@ -321,6 +331,7 @@ export function createSourceUpdateSelectors(
         chapterId,
         candidate.data,
         enhanced,
+        accountedOriginalDoc,
       );
     }
     const answers = artifact.packet.steps
@@ -332,6 +343,7 @@ export function createSourceUpdateSelectors(
       artifact,
       chapterId,
       answers as NativeSourceUpdateAnswer[],
+      accountedOriginalDoc,
     );
   };
 
@@ -372,6 +384,36 @@ export function createSourceUpdateSelectors(
       original.packetHash,
       isPlainObject(proof) && typeof proof.nonce === 'string' ? proof.nonce : undefined,
     );
+    if (isPlainObject(proof) && proof.kind === 'extended-stage') {
+      if (
+        Object.keys(proof).some(
+          (key) =>
+            !['kind', 'version', 'packetHash', 'nonce', 'chapterId', 'episodeId'].includes(key),
+        ) ||
+        proof.version !== 1 ||
+        proof.packetHash !== original.packetHash ||
+        proof.nonce !== (claim.claim.data as Record<string, unknown>).nonce ||
+        typeof proof.chapterId !== 'string' ||
+        typeof proof.episodeId !== 'string' ||
+        !original.artifact.packet.selections.some(
+          (s) => s.chapterId === proof.chapterId && s.episodeId === proof.episodeId,
+        ) ||
+        !hasExtendedReExtractStages(original.artifact.packet.stages) ||
+        producer.role !== SOURCE_UPDATE_EXTENDED_ROLE ||
+        producer.toolId !== SOURCE_UPDATE_EXTENDED_TOOL_ID ||
+        producer.conversationId !== original.conversationId ||
+        producer.requestId !== producer.operation.originalRequestId ||
+        nativeSourceHash(producer.lineage) !== nativeSourceHash([producer.operation]) ||
+        producer.toolOccurrence !== undefined ||
+        producer.invocationKey !== `extended:${proof.chapterId}:${proof.nonce}` ||
+        producer.manifestRevision !== SOURCE_UPDATE_EXTENDED_MANIFEST_REVISION ||
+        nativeSourceHash(producer.params) !==
+          nativeSourceHash({ chapterId: proof.chapterId, episodeId: proof.episodeId }) ||
+        producer.paramsHash !== nativeSourceHash(producer.params)
+      )
+        return sessionRefusal('native-source-update-publication-purpose-mismatch');
+      return original;
+    }
     if (
       !isPlainObject(proof) ||
       Object.keys(proof).some(
@@ -402,12 +444,35 @@ export function createSourceUpdateSelectors(
             typeof proof.enhanced.candidateSha256 === 'string'
           ? { goalKey: proof.enhanced.goalKey, candidateSha256: proof.enhanced.candidateSha256 }
           : sessionRefusal('native-source-update-enhanced-candidate-binding-invalid');
+    let accountedOriginalDoc:
+      | { doc: Readonly<Record<string, unknown>>; sha256: string }
+      | undefined;
+    const origDocSha = original.artifact.basis.document?.sha256;
+    if (
+      hasExtendedReExtractStages(original.artifact.packet.stages) &&
+      typeof origDocSha === 'string'
+    ) {
+      const extReceipts = readSourceUpdateExtendedReceiptsInTx(tx, {
+        operation: producer.operation,
+        actor,
+        projectPath,
+        qualifySourceUpdateProducerInTx,
+      });
+      const advancedSha = resolveAccountedProjectDocumentSha256(extReceipts, origDocSha);
+      if (
+        advancedSha !== undefined &&
+        readNativeChapterProjectDocumentWithSha(projectPath).sha256 === advancedSha
+      ) {
+        accountedOriginalDoc = { doc: original.artifact.basis.project, sha256: origDocSha };
+      }
+    }
     const params = sourceUpdatePublicationInTx(
       tx,
       producer.operation,
       original.artifact,
       proof.chapterId,
       enhanced,
+      accountedOriginalDoc,
     );
     const spec = original.artifact.worldManifest;
     if (

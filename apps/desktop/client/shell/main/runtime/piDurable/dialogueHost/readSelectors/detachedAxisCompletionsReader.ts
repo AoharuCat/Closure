@@ -19,6 +19,7 @@ import type { DerivedAxisUsageNativePorts } from '../../../../db/derivedAxisUsag
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   assertQualifiedSourceReadsCurrent,
+  observeSourceLive,
   qualifySource,
   resolveProjectWorkIdentity,
 } from '../../../../fs/sourceObserver';
@@ -40,6 +41,10 @@ import {
   validateNativeSourceUpdateArtifact,
 } from '../../sourceUpdateActions';
 import {
+  hasExtendedReExtractStages,
+  resolveAccountedProjectDocumentSha256,
+} from '../../sourceUpdateExtendedReceipt';
+import {
   assertSourceUpdateFamilyRetiredInTx,
   readSourceUpdateActionHistoryInTx,
 } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
@@ -58,7 +63,9 @@ export function validateSourceUpdateRead(
 ): Promise<void> {
   return validateNativeSourceUpdateArtifact(
     artifact,
-    artifact.modelCapture ? { operation, readReceipts } : undefined,
+    artifact.modelCapture || hasExtendedReExtractStages(artifact.packet.stages)
+      ? { operation, readReceipts }
+      : undefined,
     resolveExternalModel,
   );
 }
@@ -124,18 +131,21 @@ export async function readNativeSourceUpdateAxisCompletionsDetached(
   const steps = artifact.packet.steps.filter((item) => item.chapterId === chapterId);
   if (!selected || !artifact.modelCapture || steps.length !== worldPatchAxisSchema.options.length)
     return sessionRefusal('native-source-update-axis-selection-unavailable');
+  let validatedReceipts: ReturnType<typeof readOperationSourceReceiptsInTx> = [];
   await validateSourceUpdateRead(
     artifact,
     operation,
-    async (receiptInput) =>
-      withNativeReadonlySnapshot(projectPath, (tx) =>
+    async (receiptInput) => {
+      validatedReceipts = withNativeReadonlySnapshot(projectPath, (tx) =>
         readOperationSourceReceiptsInTx(
           context,
           tx,
           receiptInput.operation,
           receiptInput.expectedSourceRevisions,
         ),
-      ),
+      );
+      return validatedReceipts;
+    },
     resolveExternalModel,
   );
   const qualifications: SourceQualification[] = [];
@@ -144,7 +154,28 @@ export async function readNativeSourceUpdateAxisCompletionsDetached(
       .flatMap((item) => item.sourceRefs)
       .map((ref) => [nativeSourceHash(ref), ref]),
   );
+  let originalProjectDocSha: string | undefined;
+  let accountedProjectDocSha: string | undefined;
   for (const ref of refs.values()) {
+    if (ref.domain === 'project-document') {
+      originalProjectDocSha ??= ref.contentHash;
+      const advancedSha = resolveAccountedProjectDocumentSha256(validatedReceipts, ref.contentHash);
+      if (advancedSha !== undefined) {
+        const live = observeSourceLive(projectPath, {
+          work: ref.work,
+          domain: 'project-document',
+          sourceId: ref.sourceId,
+        });
+        if (!live.ok || live.observation.ref.contentHash !== advancedSha)
+          return sessionRefusal('native-source-update-axis-source-not-current');
+        const qualification = await qualifySource({ projectPath, ref: live.observation.ref });
+        if (qualification.status !== 'current')
+          return sessionRefusal('native-source-update-axis-source-not-current');
+        accountedProjectDocSha = advancedSha;
+        qualifications.push(qualification);
+        continue;
+      }
+    }
     const qualification = await qualifySource({ projectPath, ref });
     if (qualification.status !== 'current')
       return sessionRefusal('native-source-update-axis-source-not-current');
@@ -216,11 +247,13 @@ export async function readNativeSourceUpdateAxisCompletionsDetached(
       if (!isPlainObject(authority) || !isPlainObject(authority.revisions))
         return sessionRefusal('native-source-update-axis-source-unavailable');
       const revisions = authority.revisions as Record<string, string>;
-      assertNativeChapterSourceReceiptsCurrent(
-        projectPath,
-        revisions,
-        readOperationSourceReceiptsInTx(context, tx, operation, revisions),
-      );
+      const finalReceipts = readOperationSourceReceiptsInTx(context, tx, operation, revisions);
+      assertNativeChapterSourceReceiptsCurrent(projectPath, revisions, finalReceipts);
+      if (
+        resolveAccountedProjectDocumentSha256(finalReceipts, originalProjectDocSha) !==
+        accountedProjectDocSha
+      )
+        return sessionRefusal('native-source-update-axis-source-not-current');
       assertQualifiedSourceReadsCurrent(qualifications);
       if (
         nativeSourceHash(readNativeChapterProjectDocumentWithSha(projectPath).source) !==
@@ -242,6 +275,9 @@ export async function readNativeSourceUpdateAxisCompletionsDetached(
         operation,
         packetHash: fresh.packetHash,
         chapterId,
+        ...(accountedProjectDocSha !== undefined
+          ? { accountedProjectDocumentSha256: accountedProjectDocSha }
+          : {}),
         steps: steps.map((step) => {
           const answer = sourceUpdateAnswerInTx(tx, operation, fresh.artifact, step);
           if (!answer) return sessionRefusal('native-source-update-axis-answer-unavailable');

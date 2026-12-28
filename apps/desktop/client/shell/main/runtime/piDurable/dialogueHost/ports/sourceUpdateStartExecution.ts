@@ -25,6 +25,11 @@ import {
   type SourceUpdateResumePlan,
   sourceUpdateResumeRequestId,
 } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import {
+  executeSourceUpdateExtendedReExtract,
+  isExtendedStageSettledUnderOwnProjectDocReceipt,
+  isWorldStageCurrentlyFresh,
+} from './sourceUpdateExtendedExecution';
 import { sessionRefusal } from '../types/ownerGuards';
 import { loadAgentPrompt, parseAxisExtraction, renderTemplate } from '@closure/desktop-agent';
 import type {
@@ -167,6 +172,7 @@ export async function executeSourceUpdateRun(params: {
     > = [];
     results = stageResults;
     const reExtractedChapterIds = new Set<string>();
+    const worldVerifiedEpisodes = new Set<string>();
     const worldSimSettledSkippedEpisodes = new Set<string>();
     for (const stage of SOURCE_UPDATE_STAGE_ORDER.filter((item) =>
       original.artifact.packet.stages.includes(item),
@@ -178,7 +184,14 @@ export async function executeSourceUpdateRun(params: {
             sourceUpdateClaimInTx(tx, input.operation, original.packetHash, true);
             assertNativeSourceUpdateCurrentInTx(tx, { ...input, actor });
           });
-          if (stage !== 'world' && original.artifact.packet.stages.includes('world')) {
+          if (
+            stage !== 'world' &&
+            original.artifact.packet.stages.includes('world') &&
+            !(
+              worldVerifiedEpisodes.has(selectedStage.episodeId) &&
+              reExtractedChapterIds.has(selectedStage.chapterId)
+            )
+          ) {
             const current = await readSourceUpdateStageState(
               projectPath,
               original.artifact.packet.work.registryId,
@@ -233,43 +246,29 @@ export async function executeSourceUpdateRun(params: {
                   if (reExtractedChapterIds.has(targetChapterId)) {
                     return { ok: true, detail: `${request.stage} merged re-extract` };
                   }
-                  const [
-                    { getAgentRuntime },
-                    { clearChapterStaleAfterReExtractBestEffort },
-                    { settleStorySyncSettingMdPatches },
-                  ] = await Promise.all([
-                    import('../../../../ipc/agentIpc/runLeaseRegistry'),
-                    import('../../../../ipc/closureChainIpc'),
-                    import('../../../../ipc/toolHandlers/settingMdSurgicalGuardBridge'),
-                  ]);
-                  const runtime = getAgentRuntime();
-                  const stub = runtime.createSession({
-                    agentName: 'chapter-reextract',
+                  const worldAlreadyFresh = await isWorldStageCurrentlyFresh(
                     projectPath,
-                    mode: 'suggest',
+                    original.artifact.packet.work.registryId,
+                    selectedStage.episodeId,
+                    original.artifact,
+                  );
+                  const extendedRes = await executeSourceUpdateExtendedReExtract({
+                    deps,
+                    host,
+                    operation: input.operation,
+                    artifact: original.artifact,
+                    packetHash: original.packetHash,
+                    conversationId: original.conversationId,
+                    nonce,
+                    stage: request.stage,
+                    chapterId: targetChapterId,
+                    episodeId: selectedStage.episodeId,
+                    ...(request.signal ? { signal: request.signal } : {}),
+                    validate,
+                    worldAlreadyFresh,
                   });
-                  try {
-                    const res = await runtime.reExtractChapter(stub.id, {
-                      chapterId: targetChapterId,
-                      ...(request.signal ? { abort: request.signal } : {}),
-                    });
-                    if (!res.ok) {
-                      return { ok: false, detail: res.reason ?? 're-extract failed' };
-                    }
-                    const settled = await settleStorySyncSettingMdPatches(
-                      projectPath,
-                      targetChapterId,
-                      res,
-                    );
-                    if (settled.blocked) return { ok: false, detail: settled.detail };
-                    await clearChapterStaleAfterReExtractBestEffort(projectPath, targetChapterId);
-                    reExtractedChapterIds.add(targetChapterId);
-                    return { ok: true, detail: `${request.stage} synchronized` };
-                  } finally {
-                    try {
-                      runtime.deleteSession(stub.id);
-                    } catch {}
-                  }
+                  if (extendedRes.ok) reExtractedChapterIds.add(targetChapterId);
+                  return extendedRes;
                 },
                 runWorldExtraction: async (request) => {
                   if (
@@ -383,9 +382,22 @@ export async function executeSourceUpdateRun(params: {
             original.artifact.packet.work.registryId,
             [selectedStage.episodeId],
           );
+          if (stage === 'world' && qualification[0]?.world.status === 'current') {
+            worldVerifiedEpisodes.add(selectedStage.episodeId);
+          }
           const worldSimLegitimatelySkipped =
             stage === 'world-sim' && worldSimSettledSkippedEpisodes.has(selectedStage.episodeId);
-          if (qualification[0]?.[stage].status !== 'current' && !worldSimLegitimatelySkipped) {
+          const extendedSettledUnderOwnReceipt = isExtendedStageSettledUnderOwnProjectDocReceipt({
+            stage,
+            reExtracted: reExtractedChapterIds.has(selectedStage.chapterId),
+            qualification: qualification[0],
+            stageResult,
+          });
+          if (
+            qualification[0]?.[stage].status !== 'current' &&
+            !worldSimLegitimatelySkipped &&
+            !extendedSettledUnderOwnReceipt
+          ) {
             state = 'blocked';
             reason = `${selectedStage.episodeId}:${stage}:${qualification[0]?.[stage].status ?? 'unavailable'}`;
           }

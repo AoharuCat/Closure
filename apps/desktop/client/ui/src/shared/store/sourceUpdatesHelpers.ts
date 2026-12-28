@@ -25,6 +25,7 @@ export type SourceUpdateUiError =
   | 'saveFailed'
   | 'sourceChanged'
   | 'existingAction'
+  | 'reconcileInProgress'
   | 'unknown'
   | 'scopeChanged'
   | 'selectionLimit';

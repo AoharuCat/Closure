@@ -268,13 +268,19 @@ export const reExtractChapterImpl = (
         grant: { workflowId: 'chapter-chain', stage: 'world-state-write' },
       });
     };
+    const skipWorldExtraction = options.skipWorldExtraction === true;
     const chain = buildExtractionSegment({
       llmDeps,
       writeWorldEvents,
       ...(publishWorldGenerationOpt ? { publishWorldGeneration: publishWorldGenerationOpt } : {}),
       projectPath,
       sessionId: parentSessionId,
-    }).filter((n) => n.id !== FEEDBACK_LEDGER_NODE_ID);
+    }).filter(
+      (n) =>
+        n.id !== FEEDBACK_LEDGER_NODE_ID &&
+        (!skipWorldExtraction ||
+          (!n.id.startsWith('world-extractor-') && n.id !== 'world-merge-node')),
+    );
 
     let snapshot: RunSnapshot;
     try {

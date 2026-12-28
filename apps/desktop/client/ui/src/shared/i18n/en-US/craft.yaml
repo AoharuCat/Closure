@@ -1046,8 +1046,9 @@ sourceUpdates:
   workbenchDraftFallbackNotice: The workbench could not send right away. Your prompt has been placed in the draft box so you can review and send it.
   capsuleAriaWithRecentFailures: "{base}, {count} recent failure record(s)"
   axisUsage:
-    title: Axis source qualification and historical usage
-    readOnly: Current source qualification and original accounting are shown separately. Historical settled usage is retained after source changes. Refresh only reads existing records.
+    title: "Dimension status & records"
+    readOnly: "Shows whether each dimension is up to date and whether its processing record is complete. Refresh only reads existing records."
+    detailsToggle: "Show dimension details"
     chapterScope: 'Axis diagnostics cover only original chapter: {id}'
     rows: Per-axis diagnostics
     qualification: Current source qualification
@@ -1076,7 +1077,7 @@ sourceUpdates:
       native-usage-unavailable: Native usage could not be read
       native-usage-owner-mismatch: Native usage does not match the original operation
       native-completed-axis-proof-unavailable: Axis completion proof is unavailable
-      native-completed-axis-proof-rejected: Axis completion proof was rejected
+      native-completed-axis-proof-rejected: "Completion record for this dimension did not pass verification"
       native-completed-axis-proof-mismatch: Axis completion proof does not match
       native-facts-changed: Native facts changed during verification
       operation-not-completed: Original operation is not completed
@@ -1085,8 +1086,8 @@ sourceUpdates:
       recipe-not-current: Recipe changed
       recipe-unavailable: Recipe could not be verified
       axis-usage-not-recorded: Axis usage was not recorded
-      axis-usage-unsettled: Axis usage is not settled
-      unattributed-native-calls: Some native calls are unattributed
+      axis-usage-unsettled: "Usage record for this dimension is not settled yet"
+      unattributed-native-calls: "Some call records could not be attributed to this task"
   outcomes:
     current-reused: Existing result reused
     rebuilt: Rebuild executed
@@ -1134,6 +1135,7 @@ sourceUpdates:
     unknown: The request result is not verified. Inspect its original operation first.
     scopeChanged: Project identity changed. Old sources and selection were cleared. Open this view again.
     selectionLimit: Select up to 128 sources at a time, or narrow the range.
+    reconcileInProgress: "This update task is still running in the background. Please wait for auto-refresh instead of verifying again."
   focusedRepair:
     title: "Fine-tune chapter world state"
     subtitle: "Patch specific details in the extracted world state with a one-line note instead of re-extracting the whole chapter. Preview diffs before saving, with one-click undo afterward."

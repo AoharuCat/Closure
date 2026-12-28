@@ -106,8 +106,7 @@ outlinePage:
     recheckStillBlockedToast: "仍有 {count} 项未就绪，请继续补齐后再试"
     closeBtn: "稍后处理"
     defaultChapterTitle: 第{index}章
-    autoRemediateSuggestedTools: （建议工具：{tools}）
-    autoRemediateHeader: "请针对第 {index} 章「{title}」（episodeId: {episodeId}）执行【开写前检查 · 自动补齐并重检】："
+    autoRemediateHeader: "请针对第 {index} 章「{title}」执行开写前准备自动补齐与重检："
     autoRemediateLead: 请先自动补齐以下 {count} 项可由总编完成的准备项，补齐后重新核验开写前就绪状态：
     resultSummaryPassed: "开写前检查已全部通过（第 {chapter} 章），可以开始写作。"
     resultSummaryBlocked: "开写前检查未通过：共 {total} 项未就绪（可自动补齐 {auto} 项，需你确认 {author} 项）。"

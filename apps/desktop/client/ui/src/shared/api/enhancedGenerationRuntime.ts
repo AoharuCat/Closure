@@ -48,6 +48,7 @@ export const ENHANCED_RUNTIME_WHITELISTED_CONTROL_ERRORS = [
   'explicit-multi-unit-required',
   'model-changed',
   'writer-busy',
+  'source-drifted',
 ] as const;
 
 export type EnhancedRuntimeWhitelistedErrorCode =
@@ -78,7 +79,7 @@ const VALID_TRIGGER_REASONS = new Set<string>([
 const SAFE_MODEL_LABEL_RE = /^[A-Za-z0-9._:/@-]{1,128}$/;
 
 const WHITELISTED_ERROR_RE =
-  /enhanced-generation:(budget-addition-required|control-stale|restorer-unavailable|explicit-multi-unit-required|model-changed|writer-busy)\b/;
+  /enhanced-generation:(budget-addition-required|control-stale|restorer-unavailable|explicit-multi-unit-required|model-changed|writer-busy|source-drifted)\b/;
 
 export function extractEnhancedRuntimeControlErrorCode(
   cause: unknown,

@@ -50,11 +50,13 @@ import { listWorldSubjects, resolveWorldSubjectIdentity } from '../../db/worldSt
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const record = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});
 type CandidateTime = NonNullable<NonNullable<SourceAnnotationCandidate['promise']>['eventTime']>;
+type AccountedOriginalDoc = { doc: Readonly<Record<string, unknown>>; sha256: string };
 function annotationFrame(
   projectPath: string,
   chapterId: string,
   episodeId: string,
   refs: readonly SourceRef[],
+  accountedOriginalDoc?: AccountedOriginalDoc,
 ) {
   const work = resolveProjectWorkIdentity(projectPath);
   if (!work.ok) throw new Error('source-annotation-work-unavailable');
@@ -70,7 +72,7 @@ function annotationFrame(
     nativeSourceHash(sourceRef.work) !== nativeSourceHash(work.identity)
   )
     throw new Error('source-annotation-source-changed');
-  const doc = readNativeChapterProjectDocumentWithSha(projectPath);
+  const doc = accountedOriginalDoc ?? readNativeChapterProjectDocumentWithSha(projectPath);
   if (
     !refs.some(
       (ref) =>
@@ -220,6 +222,7 @@ export function bindSourceUpdateAnnotations(
   artifact: NativeSourceUpdateArtifact,
   chapterId: string,
   perAxis: PerAxisEvents,
+  accountedOriginalDoc?: AccountedOriginalDoc,
 ): SourceBoundAnnotation[] | undefined {
   const selected = artifact.packet.selections.find((item) => item.chapterId === chapterId);
   if (!selected) throw new Error('source-annotation-selection-unavailable');
@@ -232,6 +235,7 @@ export function bindSourceUpdateAnnotations(
     chapterId,
     selected.episodeId,
     selected.sourceRefs,
+    accountedOriginalDoc,
   );
   if (sha(frame.fullText) !== selected.draftSha256)
     throw new Error('source-annotation-draft-changed');
@@ -287,64 +291,42 @@ function bindWorldAnnotationRows(
           inputSha256: nativeSourceHash(worldPatchInputSchema.parse(patch)),
         };
       };
-      const patch =
-        candidate.worldPatch &&
-        (() => {
-          const { patchIndex, time, ...fields } = candidate.worldPatch;
-          return {
-            ...fields,
-            target: target(patchIndex),
-            ...(fields.participants ? { participants: fields.participants.map(subjectId) } : {}),
-            ...(fields.perspectiveSubjectId
-              ? { perspectiveSubjectId: subjectId(fields.perspectiveSubjectId) }
-              : {}),
-            ...(fields.changeEventId ? { changeEventId: subjectId(fields.changeEventId) } : {}),
-            ...(time ? { time: frame.time(time) } : {}),
-          };
-        })();
+      const wp = candidate.worldPatch;
+      const patch = wp && {
+        ...(({ patchIndex: _, time: __, ...fields }) => fields)(wp),
+        target: target(wp.patchIndex),
+        ...(wp.participants ? { participants: wp.participants.map(subjectId) } : {}),
+        ...(wp.perspectiveSubjectId
+          ? { perspectiveSubjectId: subjectId(wp.perspectiveSubjectId) }
+          : {}),
+        ...(wp.changeEventId ? { changeEventId: subjectId(wp.changeEventId) } : {}),
+        ...(wp.time ? { time: frame.time(wp.time) } : {}),
+      };
+      const pr = candidate.promise;
+      const promise = pr && {
+        ...pr,
+        semanticClaim: {
+          ...pr.semanticClaim,
+          basisRefs: frame.bindRefs(pr.semanticClaim.basisRefs, source),
+        },
+        ...(pr.eventTime ? { eventTime: frame.time(pr.eventTime) } : {}),
+      };
+      const cg = candidate.cognition;
+      const cognition = cg && {
+        ...cg,
+        claim: { ...cg.claim, subjectId: subjectId(cg.claim.subjectId) },
+        ...(cg.acquisition ? { acquisition: action(cg.acquisition) } : {}),
+        ...(cg.disclosure ? { disclosure: action(cg.disclosure) } : {}),
+      };
+      const wpt = candidate.worldPatchTime;
+      const worldPatchTime = wpt && { target: target(wpt.patchIndex), time: frame.time(wpt.time) };
       return {
         id: candidate.id.length <= 256 ? candidate.id : nativeSourceHash(candidate.id),
         source,
-        ...(candidate.promise
-          ? {
-              promise: {
-                ...candidate.promise,
-                semanticClaim: {
-                  ...candidate.promise.semanticClaim,
-                  basisRefs: frame.bindRefs(candidate.promise.semanticClaim.basisRefs, source),
-                },
-                ...(candidate.promise.eventTime
-                  ? { eventTime: frame.time(candidate.promise.eventTime) }
-                  : {}),
-              },
-            }
-          : {}),
-        ...(candidate.cognition
-          ? {
-              cognition: {
-                ...candidate.cognition,
-                claim: {
-                  ...candidate.cognition.claim,
-                  subjectId: subjectId(candidate.cognition.claim.subjectId),
-                },
-                ...(candidate.cognition.acquisition
-                  ? { acquisition: action(candidate.cognition.acquisition) }
-                  : {}),
-                ...(candidate.cognition.disclosure
-                  ? { disclosure: action(candidate.cognition.disclosure) }
-                  : {}),
-              },
-            }
-          : {}),
+        ...(promise ? { promise } : {}),
+        ...(cognition ? { cognition } : {}),
         ...(patch ? { worldPatch: patch } : {}),
-        ...(candidate.worldPatchTime
-          ? {
-              worldPatchTime: {
-                target: target(candidate.worldPatchTime.patchIndex),
-                time: frame.time(candidate.worldPatchTime.time),
-              },
-            }
-          : {}),
+        ...(worldPatchTime ? { worldPatchTime } : {}),
       };
     }),
   );
@@ -431,13 +413,16 @@ export function assertSourceUpdateAnnotationPublication(
   );
   // Only this live native publication fence may qualify a world target. Its
   // existing source guard binds the before-world and adjacent own receipts.
-  const subjectIds = new Set(listWorldSubjects(frame.worldProjectId).map((subject) => subject.id));
-  const publicationSubjects = resolveWorldSubjectIdentity(
-    frame.worldProjectId,
-    request.writes.flatMap((write) => write.subjects),
-    request.writes.flatMap((write) => write.patches),
-  ).subjects;
-  for (const subject of publicationSubjects) subjectIds.add(subject.id);
+  const subjectIds = new Set(
+    [
+      ...listWorldSubjects(frame.worldProjectId),
+      ...resolveWorldSubjectIdentity(
+        frame.worldProjectId,
+        request.writes.flatMap((w) => w.subjects),
+        request.writes.flatMap((w) => w.patches),
+      ).subjects,
+    ].map((s) => s.id),
+  );
   const patchPositions = new Map<
     string,
     { sliceId: string; patchIndex: number; inputSha256: string }
@@ -492,8 +477,24 @@ export function assertSourceUpdateAnnotationPublication(
           checkTime(action.time);
         }
     }
+    const verifyPatchTarget = (
+      target: { sliceId: string; patchIndex: number; inputSha256: string },
+      time: Parameters<typeof checkTime>[0],
+      checkAxis = false,
+    ) => {
+      const patch = request.writes.find((w) => w.slice.id === target.sliceId)?.patches[
+        target.patchIndex
+      ];
+      if (
+        !patch ||
+        (checkAxis && !worldPatchAxisSchema.options.includes(patch.axis)) ||
+        nativeSourceHash(worldPatchInputSchema.parse(patch)) !== target.inputSha256
+      )
+        throw new Error('source-annotation-patch-member-mismatch');
+      checkTime(time);
+      patchPositions.set(JSON.stringify([target.sliceId, target.patchIndex]), target);
+    };
     if (row.worldPatch) {
-      const { target, time } = row.worldPatch;
       if (
         [
           ...(row.worldPatch.participants ?? []),
@@ -502,27 +503,10 @@ export function assertSourceUpdateAnnotationPublication(
         ].some((id) => !subjectIds.has(id))
       )
         throw new Error('source-annotation-subject-unregistered');
-      const patch = request.writes.find((write) => write.slice.id === target.sliceId)?.patches[
-        target.patchIndex
-      ];
-      if (!patch || nativeSourceHash(worldPatchInputSchema.parse(patch)) !== target.inputSha256)
-        throw new Error('source-annotation-patch-member-mismatch');
-      checkTime(time);
-      patchPositions.set(JSON.stringify([target.sliceId, target.patchIndex]), target);
+      verifyPatchTarget(row.worldPatch.target, row.worldPatch.time);
     }
     if (row.worldPatchTime) {
-      const { target, time } = row.worldPatchTime;
-      const patch = request.writes.find((write) => write.slice.id === target.sliceId)?.patches[
-        target.patchIndex
-      ];
-      if (
-        !patch ||
-        !worldPatchAxisSchema.options.includes(patch.axis) ||
-        nativeSourceHash(worldPatchInputSchema.parse(patch)) !== target.inputSha256
-      )
-        throw new Error('source-annotation-patch-member-mismatch');
-      checkTime(time);
-      patchPositions.set(JSON.stringify([target.sliceId, target.patchIndex]), target);
+      verifyPatchTarget(row.worldPatchTime.target, row.worldPatchTime.time, true);
     }
   }
   return [...patchPositions.values()];
@@ -534,12 +518,77 @@ export interface NativeSourceUpdateAnswer {
   raw: string;
 }
 
+function reconstructWorldGeneration(
+  artifact: NativeSourceUpdateArtifact,
+  selected: NativeSourceUpdateArtifact['packet']['selections'][number],
+  chapterId: string,
+  opts: {
+    readRaw: (axis: (typeof worldPatchAxisSchema.options)[number]) => string;
+    detail: Record<string, unknown>;
+    doc?: AccountedOriginalDoc;
+  },
+): PublishWorldGenerationRequest {
+  const frame = annotationFrame(
+    artifact.packet.projectPath,
+    chapterId,
+    selected.episodeId,
+    selected.sourceRefs,
+    opts.doc,
+  );
+  const perAxis: PerAxisEvents = {};
+  const axisOutcomes = {} as WorldGenerationAxisOutcomes;
+  for (const axis of worldPatchAxisSchema.options) {
+    const extraction = attachWorldPatchEvidence(
+      parseAxisExtraction(opts.readRaw(axis), axis, frame.body),
+      frame.body,
+      axis,
+    );
+    perAxis[axis] = extraction;
+    axisOutcomes[axis] = worldAxisOutcomeEntryFor(axis, { ...extraction, outcome: 'succeeded' });
+  }
+  const writes = mergeWorldEvents(perAxis, selected.episodeId).map(worldEventWriteRequest);
+  const hasAnnotations = worldPatchAxisSchema.options.some(
+    (axis) => perAxis[axis]?.sourceAnnotations !== undefined,
+  );
+  if (hasAnnotations && sha(frame.fullText) !== selected.draftSha256)
+    throw new Error('source-annotation-draft-changed');
+  return publishWorldGenerationRequestSchema.parse({
+    generation: {
+      episodeId: selected.episodeId,
+      axisOutcomes,
+      basis: { draftSha256: selected.draftSha256, sourceRefs: selected.sourceRefs },
+      recipe: {
+        taskType: 'extraction',
+        detail: {
+          purpose: 'source-update',
+          actionId: artifact.packet.actionId,
+          recipeSha256: artifact.packet.recipe.sha256,
+          selectedModels: artifact.packet.models,
+          ...opts.detail,
+        },
+      },
+    },
+    writes,
+    ...(hasAnnotations
+      ? {
+          sourceAnnotations: bindWorldAnnotationRows(
+            frame,
+            worldGenerationAnnotationCandidates(perAxis, selected.episodeId),
+            writes,
+            artifact.annotationIdentities?.subjects,
+          ),
+        }
+      : {}),
+  });
+}
+
 /** Only callers that qualified the exact original native answer may use this
  * internal reconstruction. No renderer/model supplies a publication payload. */
 export function reconstructNativeSourceUpdateWorld(
   artifact: NativeSourceUpdateArtifact,
   chapterId: string,
   answers: readonly NativeSourceUpdateAnswer[],
+  doc?: AccountedOriginalDoc,
 ): PublishWorldGenerationRequest {
   const selected = artifact.packet.selections.find((item) => item.chapterId === chapterId);
   const steps = artifact.packet.steps.filter((item) => item.chapterId === chapterId);
@@ -551,9 +600,7 @@ export function reconstructNativeSourceUpdateWorld(
     new Set(answers.map((item) => item.stepId)).size !== 5
   )
     throw new Error('native-source-update-world-answers-incomplete');
-  const perAxis: PerAxisEvents = {};
-  const axisOutcomes = {} as WorldGenerationAxisOutcomes;
-  for (const axis of worldPatchAxisSchema.options) {
+  const readRaw = (axis: (typeof worldPatchAxisSchema.options)[number]) => {
     const step = steps.find((item) => item.axis === axis);
     const answer = step && answers.find((item) => item.stepId === step.id);
     if (
@@ -562,90 +609,37 @@ export function reconstructNativeSourceUpdateWorld(
       Buffer.byteLength(answer.raw, 'utf8') > 4 * 1024 * 1024
     )
       throw new Error('native-source-update-world-answer-unqualified');
-    const frame = annotationFrame(
-      artifact.packet.projectPath,
-      chapterId,
-      selected.episodeId,
-      selected.sourceRefs,
-    );
-    const parsed = parseAxisExtraction(answer.raw, axis, frame.body);
-    const extraction = attachWorldPatchEvidence(parsed, frame.body, axis);
-    perAxis[axis] = extraction;
-    axisOutcomes[axis] = worldAxisOutcomeEntryFor(axis, { ...extraction, outcome: 'succeeded' });
-  }
-  return publishWorldGenerationRequestSchema.parse({
-    generation: {
-      episodeId: selected.episodeId,
-      axisOutcomes,
-      basis: { draftSha256: selected.draftSha256, sourceRefs: selected.sourceRefs },
-      recipe: {
-        taskType: 'extraction',
-        detail: {
-          purpose: 'source-update',
-          actionId: artifact.packet.actionId,
-          recipeSha256: artifact.packet.recipe.sha256,
-          selectedModels: artifact.packet.models,
-          answerEntries: steps.map((step) => ({
-            stepId: step.id,
-            entryId: answers.find((item) => item.stepId === step.id)!.entryId,
-          })),
-        },
-      },
-    },
-    writes: mergeWorldEvents(perAxis, selected.episodeId).map(worldEventWriteRequest),
-    ...(worldPatchAxisSchema.options.some((axis) => perAxis[axis]?.sourceAnnotations !== undefined)
-      ? { sourceAnnotations: bindSourceUpdateAnnotations(artifact, chapterId, perAxis) }
-      : {}),
-  });
+    return answer.raw;
+  };
+  const detail = {
+    answerEntries: steps.map((step) => ({
+      stepId: step.id,
+      entryId: answers.find((item) => item.stepId === step.id)!.entryId,
+    })),
+  };
+  return reconstructWorldGeneration(artifact, selected, chapterId, { readRaw, detail, doc });
 }
 
-/** Qualified, dispatching enhanced Data has its own durable provenance. It is
- * never represented as five model answer entries that did not occur. */
+/** Qualified, dispatching enhanced Data has its own durable provenance. */
 export function reconstructNativeEnhancedSourceUpdateWorld(
   artifact: NativeSourceUpdateArtifact,
   chapterId: string,
   data: Readonly<Record<string, unknown>>,
   candidate: { goalKey: string; candidateSha256: string },
+  doc?: AccountedOriginalDoc,
 ): PublishWorldGenerationRequest {
   const selected = artifact.packet.selections.find((item) => item.chapterId === chapterId);
   if (!selected || !artifact.worldManifest || Object.keys(data).length !== 5)
     throw new Error('native-source-update-world-candidate-incomplete');
-  const frame = annotationFrame(
-    artifact.packet.projectPath,
-    chapterId,
-    selected.episodeId,
-    selected.sourceRefs,
-  );
-  const perAxis: PerAxisEvents = {};
-  const axisOutcomes = {} as WorldGenerationAxisOutcomes;
-  for (const axis of worldPatchAxisSchema.options) {
+  const readRaw = (axis: (typeof worldPatchAxisSchema.options)[number]) => {
     const raw = JSON.stringify(data[axis]);
     if (!raw || Buffer.byteLength(raw, 'utf8') > 4 * 1024 * 1024)
       throw new Error('native-source-update-world-candidate-incomplete');
-    const parsed = parseAxisExtraction(raw, axis, frame.body);
-    const extraction = attachWorldPatchEvidence(parsed, frame.body, axis);
-    perAxis[axis] = extraction;
-    axisOutcomes[axis] = worldAxisOutcomeEntryFor(axis, { ...extraction, outcome: 'succeeded' });
-  }
-  return publishWorldGenerationRequestSchema.parse({
-    generation: {
-      episodeId: selected.episodeId,
-      axisOutcomes,
-      basis: { draftSha256: selected.draftSha256, sourceRefs: selected.sourceRefs },
-      recipe: {
-        taskType: 'extraction',
-        detail: {
-          purpose: 'source-update',
-          actionId: artifact.packet.actionId,
-          recipeSha256: artifact.packet.recipe.sha256,
-          selectedModels: artifact.packet.models,
-          enhancedCandidate: candidate,
-        },
-      },
-    },
-    writes: mergeWorldEvents(perAxis, selected.episodeId).map(worldEventWriteRequest),
-    ...(worldPatchAxisSchema.options.some((axis) => perAxis[axis]?.sourceAnnotations !== undefined)
-      ? { sourceAnnotations: bindSourceUpdateAnnotations(artifact, chapterId, perAxis) }
-      : {}),
+    return raw;
+  };
+  return reconstructWorldGeneration(artifact, selected, chapterId, {
+    readRaw,
+    detail: { enhancedCandidate: candidate },
+    doc,
   });
 }

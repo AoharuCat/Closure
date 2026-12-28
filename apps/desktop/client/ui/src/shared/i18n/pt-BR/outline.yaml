@@ -99,8 +99,7 @@ outlinePage:
     recheckStillBlockedToast: "{count} pré-requisito(s) ainda precisam de atenção"
     closeBtn: "Fechar por enquanto"
     defaultChapterTitle: Capítulo {index}
-    autoRemediateSuggestedTools: " (Ferramentas sugeridas: {tools})"
-    autoRemediateHeader: 'Solicitação de autopreenchimento da verificação antes de escrever para o Cap. {index} "{title}" (episodeId: {episodeId}):'
+    autoRemediateHeader: "Solicitação de autopreenchimento antes de escrever para o Cap. {index} \"{title}\":"
     autoRemediateLead: "Conclua automaticamente os {count} pré-requisito(s) a seguir delegáveis ao editor-chefe e execute novamente a verificação antes de redigir:"
     resultSummaryPassed: Todas as verificações prévias do capítulo {chapter} foram aprovadas; pronto para redigir.
     resultSummaryBlocked: "Verificação pré-escrita incompleta: {total} pendência(s) ({auto} autocorrigível(is), {author} exige(m) sua confirmação)."

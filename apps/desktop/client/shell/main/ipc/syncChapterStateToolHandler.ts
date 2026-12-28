@@ -1,27 +1,9 @@
-import path from 'node:path';
 import type { ToolHandler } from './toolHandlers/types';
 import { effectApplied, effectNoOp } from './toolHandlers/effectEvidence';
 import { FAILED_NO_EFFECT_DISPOSITION } from './toolHandlers/preWriteNoEffect';
 import { getLogger } from '@closure/shell-core/logger';
 
 const logger = getLogger();
-
-const SYNC_CHAPTER_STATE_SOURCE_FIELDS = [
-  'creative_brief',
-  'world_setting',
-  'outline',
-  'episode_outlines',
-  'growth_curve',
-  'pacing_curve',
-  'emotion_curve',
-  'asset_cards',
-  'relationship_graph',
-  'promise_registry',
-  'info_release_map',
-  'scene_graph',
-  'arc_registry',
-  'creative_preferences',
-] as const;
 
 type ExecuteSyncFn = typeof import('./closureChainIpc').executeSyncChapterStateForTool;
 
@@ -30,63 +12,20 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
     const executeSync =
       deps?.executeSync ?? (await import('./closureChainIpc')).executeSyncChapterStateForTool;
     const { getAgentRuntime } = await import('./agentIpc/runLeaseRegistry');
-    const {
-      assertNativeChapterSourceCurrent,
-      nativeChapterSourceMutationSchema,
-      readNativeChapterProjectDocumentWithSha,
-      readNativeChapterWorldSource,
-    } = await import('../runtime/nativeChapterSourceReceipt');
+    const { assertNativeChapterSourceCurrent } = await import(
+      '../runtime/nativeChapterSourceReceipt'
+    );
+    const { captureChapterSourceMutationSnapshot, diffChapterSourceMutationSnapshot } =
+      await import('../runtime/nativeChapterSourceSnapshot');
     const { runOutsideNativeOccurrence } = await import('../runtime/piDurable/nativeOperationTool');
-    const { runWithActiveSyncChapterStateParent } = await import(
-      '../runtime/piDurable/syncChapterStateParentScope'
-    );
-    const { captureNativeSettingSources } = await import(
-      '@closure/storage-engine/db/settingMdConsumedSources'
-    );
-    const { getProject } = await import('@closure/storage-engine/db/projectRepository');
+    const { runWithActiveSyncChapterStateMutationScope, runWithActiveSyncChapterStateParent } =
+      await import('../runtime/piDurable/syncChapterStateParentScope');
     const { isProjectLockHeld, withProjectLock } = await import(
       '@closure/storage-engine/fs/projectWriteLock'
     );
-    const { canonicalJsonHash } = await import('@closure/shell-core/core/storeRuntimeCore');
-    const { OVERVIEW_META_KEYS, observeNativeChapterCreativeSource } = await import(
-      '@closure/shell-core/core/creativeFieldBaseline'
-    );
     const { reportProjectDocumentSaved } = await import('../fs/sourceObserver');
-    type NativeChapterSourceTarget =
-      import('../runtime/nativeChapterSourceReceipt').NativeChapterSourceTarget;
     type NativeChapterSourceMutation =
       import('../runtime/nativeChapterSourceReceipt').NativeChapterSourceMutation;
-
-    const hashFact = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));
-    const projectSourceFacts = (doc: Record<string, unknown>) => {
-      const meta = doc.meta as { theme?: unknown } | undefined;
-      const outline = doc.outline as { phases?: unknown } | undefined;
-      const novel = doc.novel as { story_decisions?: unknown } | undefined;
-      return {
-        overviewSha256: hashFact(
-          Object.fromEntries(
-            OVERVIEW_META_KEYS.filter((k) => Object.hasOwn(doc.meta ?? {}, k)).map((k) => [
-              k,
-              (doc.meta as Record<string, unknown>)[k],
-            ]),
-          ),
-        ),
-        fields: Object.fromEntries(
-          SYNC_CHAPTER_STATE_SOURCE_FIELDS.map((field) => [
-            field,
-            observeNativeChapterCreativeSource(doc, field),
-          ]),
-        ),
-        immutable: hashFact({
-          theme: typeof meta?.theme === 'string' && meta.theme.length > 0 ? meta.theme : null,
-          outlinePhases: Array.isArray(outline?.phases) ? outline.phases : null,
-          foreshadowRegistry: doc.foreshadow_registry ?? null,
-        }),
-        decisionsSha256: hashFact(
-          Array.isArray(novel?.story_decisions) ? novel.story_decisions : [],
-        ),
-      };
-    };
 
     const chapterId =
       typeof ctx.params.chapterId === 'string' && ctx.params.chapterId.trim()
@@ -105,19 +44,12 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
     }
 
     const native = await assertNativeChapterSourceCurrent(ctx.projectDir);
-    const resolvedProjectDir = path.resolve(ctx.projectDir);
-    const beforeProjectId = native ? getProject(resolvedProjectDir)?.projectId : undefined;
-    const beforeWorld = beforeProjectId ? readNativeChapterWorldSource(beforeProjectId) : undefined;
-    const beforeDoc = native ? readNativeChapterProjectDocumentWithSha(ctx.projectDir) : undefined;
-    const beforeSettings = native
-      ? new Map(
-          captureNativeSettingSources(ctx.projectDir).map((item) => [item.relativePath, item]),
-        )
+    const beforeSnapshot = native
+      ? captureChapterSourceMutationSnapshot(ctx.projectDir)
       : undefined;
 
     let recordedMutation: NativeChapterSourceMutation | undefined;
     let mutationRecordFailed = false;
-    let res: Awaited<ReturnType<ExecuteSyncFn>>;
     const runSync = () =>
       runOutsideNativeOccurrence(() =>
         executeSync({
@@ -131,138 +63,66 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
           signal: ctx.abort,
         }),
       );
-    try {
-      res = native
-        ? await runWithActiveSyncChapterStateParent(
-            { operation: native.operation, occurrenceKey: native.occurrenceKey },
-            runSync,
-          )
-        : await runSync();
-    } finally {
-      if (native && beforeDoc && beforeSettings) {
-        const settleMutation = async () => {
-          const targets: NativeChapterSourceTarget[] = [];
-          const afterProjectId = getProject(resolvedProjectDir)?.projectId;
-          const afterWorld = afterProjectId
-            ? readNativeChapterWorldSource(afterProjectId)
-            : undefined;
-          if (
-            beforeProjectId &&
-            afterProjectId === beforeProjectId &&
-            beforeWorld &&
-            afterWorld &&
-            hashFact(beforeWorld) !== hashFact(afterWorld)
-          ) {
-            targets.push({
-              kind: 'world-project',
-              projectId: afterProjectId,
-              before: beforeWorld,
-              after: afterWorld,
-            });
-          }
-
-          const afterDoc = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
-          const beforeFacts = projectSourceFacts(beforeDoc.doc);
-          const afterFacts = projectSourceFacts(afterDoc.doc);
-          for (const field of SYNC_CHAPTER_STATE_SOURCE_FIELDS) {
-            if (hashFact(beforeFacts.fields[field]) !== hashFact(afterFacts.fields[field])) {
-              targets.push({
-                kind: 'creative-field',
-                field,
-                before: beforeFacts.fields[field],
-                after: afterFacts.fields[field],
-              });
-            }
-          }
-          if (beforeFacts.decisionsSha256 !== afterFacts.decisionsSha256) {
-            targets.push({
-              kind: 'story-decisions',
-              before: { decisionsSha256: beforeFacts.decisionsSha256 },
-              after: { decisionsSha256: afterFacts.decisionsSha256 },
-            });
-          }
-          if (
-            beforeFacts.overviewSha256 !== afterFacts.overviewSha256 ||
-            beforeFacts.immutable !== afterFacts.immutable
-          ) {
-            targets.push({
-              kind: 'project-meta',
-              before: {
-                overviewSha256: beforeFacts.overviewSha256,
-                immutable: beforeFacts.immutable,
-              },
-              after: {
-                overviewSha256: afterFacts.overviewSha256,
-                immutable: afterFacts.immutable,
-              },
-            });
-          }
-          const projectDocChanged = hashFact(beforeDoc.source) !== hashFact(afterDoc.source);
-          if (projectDocChanged) {
-            targets.push({
-              kind: 'project-document',
-              before: beforeDoc.source,
-              after: afterDoc.source,
-            });
-          }
-
-          const afterSettings = captureNativeSettingSources(ctx.projectDir);
-          for (const afterSetting of afterSettings) {
-            if (afterSetting.source.sha256 === null) continue;
-            const prevSource = beforeSettings.get(afterSetting.relativePath)?.source ?? {
-              sha256: null,
-              fingerprint: null,
-            };
-            if (hashFact(prevSource) !== hashFact(afterSetting.source)) {
-              targets.push({
-                kind: 'setting-file',
-                settingId: afterSetting.settingId,
-                relativePath: afterSetting.relativePath,
-                before: prevSource,
-                after: afterSetting.source,
-              });
-            }
-          }
-
-          if (targets.length > 0) {
-            const mutation = nativeChapterSourceMutationSchema.parse({ version: 1, targets });
+    const executeAndSettle = async (): Promise<Awaited<ReturnType<ExecuteSyncFn>>> => {
+      try {
+        return native
+          ? await runWithActiveSyncChapterStateParent(
+              { operation: native.operation, occurrenceKey: native.occurrenceKey },
+              runSync,
+            )
+          : await runSync();
+      } finally {
+        if (native && beforeSnapshot) {
+          const settleMutation = async () => {
+            const diff = diffChapterSourceMutationSnapshot(ctx.projectDir, beforeSnapshot);
+            if (!diff.mutation) return;
             native.markEffectStarted();
-            await native.recordSourceMutation(mutation);
-            recordedMutation = mutation;
-            if (projectDocChanged) {
+            await native.recordSourceMutation(diff.mutation);
+            recordedMutation = diff.mutation;
+            if (diff.projectDocChanged) {
               try {
                 reportProjectDocumentSaved(ctx.projectDir);
               } catch {
                 /* best-effort S3 source observer */
               }
             }
-          }
-        };
-        try {
-          const runSettle = () =>
-            isProjectLockHeld(ctx.projectDir)
-              ? settleMutation()
-              : withProjectLock(ctx.projectDir, settleMutation);
-          await runWithActiveSyncChapterStateParent(
-            { operation: native.operation, occurrenceKey: native.occurrenceKey },
-            runSettle,
-          );
-        } catch (err) {
-          mutationRecordFailed = true;
-          if (recordedMutation === undefined) {
-            try {
-              native.markEffectStarted();
-            } catch {
-              /* already marked */
+          };
+          try {
+            const runSettle = () =>
+              isProjectLockHeld(ctx.projectDir)
+                ? settleMutation()
+                : withProjectLock(ctx.projectDir, settleMutation);
+            await runWithActiveSyncChapterStateParent(
+              { operation: native.operation, occurrenceKey: native.occurrenceKey },
+              runSettle,
+            );
+          } catch (err) {
+            mutationRecordFailed = true;
+            if (recordedMutation === undefined) {
+              try {
+                native.markEffectStarted();
+              } catch {
+                /* already marked */
+              }
             }
+            logger.warn(
+              { err: err instanceof Error ? err.message : String(err), projectDir: ctx.projectDir },
+              'sync_chapter_state: failed to record native source mutation receipt',
+            );
           }
-          logger.warn(
-            { err: err instanceof Error ? err.message : String(err), projectDir: ctx.projectDir },
-            'sync_chapter_state: failed to record native source mutation receipt',
-          );
         }
       }
-    }
+    };
+    const liveConversationId =
+      typeof native?.conversationId === 'string' && native.conversationId.length > 0
+        ? native.conversationId
+        : undefined;
+    const res = liveConversationId
+      ? await runWithActiveSyncChapterStateMutationScope(
+          { conversationId: liveConversationId, projectPath: ctx.projectDir },
+          executeAndSettle,
+        )
+      : await executeAndSettle();
 
     if (!res.ok) {
       const partialOrUncertain = recordedMutation !== undefined || mutationRecordFailed;

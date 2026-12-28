@@ -27,6 +27,7 @@ export {
   isNotApplicableStageState,
   isStageSettled,
   type SourceUpdatesState,
+  type SourceUpdateUiError,
 } from './sourceUpdatesHelpers';
 
 function syncSourceUpdateActiveCount(
@@ -212,8 +213,15 @@ export const useSourceUpdatesStore = create<SourceUpdatesState>()((set, get) => 
         )
           set({ sourceUpdatesPending: null });
       }
-    } catch {
-      if (scope.current()) set({ sourceUpdatesError: 'unknown' });
+    } catch (err) {
+      if (scope.current()) {
+        const message = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+        if (action === 'reconcile' && /reconcile-in-progress/i.test(message)) {
+          set({ sourceUpdatesError: 'reconcileInProgress' });
+        } else {
+          set({ sourceUpdatesError: 'unknown' });
+        }
+      }
     } finally {
       if (scope.current()) set({ sourceUpdatesControlBusy: false });
     }
@@ -257,7 +265,11 @@ export const useSourceUpdatesStore = create<SourceUpdatesState>()((set, get) => 
       const unique = [...new Set(ids)];
       if (unique.length === 0 || unique.length > 32) return;
       const manifest = chaptersKey(unique);
-      set({ sourceUpdatesLoading: true, sourceUpdatesError: null });
+      set((state) => ({
+        sourceUpdatesLoading: true,
+        sourceUpdatesError:
+          state.sourceUpdatesError === 'reconcileInProgress' ? 'reconcileInProgress' : null,
+      }));
       try {
         const result = await inspectSourceUpdates({
           projectPath: scope.projectPath,
@@ -332,14 +344,24 @@ export const useSourceUpdatesStore = create<SourceUpdatesState>()((set, get) => 
       if (!view || (more && !view.nextCursor)) return;
       const scope = capture('view');
       if (!scope) return;
-      set({ sourceUpdatesError: null });
+      const preserveReconcile = get().sourceUpdatesError === 'reconcileInProgress';
+      if (!preserveReconcile) set({ sourceUpdatesError: null });
       try {
         const result = await readSourceUpdate({
           operation: view.operation,
           limit: 20,
           ...(more && view.nextCursor ? { cursor: view.nextCursor } : {}),
         });
-        if (scope.latest()) acceptView(result);
+        if (scope.latest()) {
+          acceptView(result);
+          if (
+            preserveReconcile &&
+            ['completed', 'stopped', 'blocked'].includes(result.state) &&
+            get().sourceUpdatesError === 'reconcileInProgress'
+          ) {
+            set({ sourceUpdatesError: null });
+          }
+        }
       } catch {
         if (scope.latest())
           set((state) => ({

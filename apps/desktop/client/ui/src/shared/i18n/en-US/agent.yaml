@@ -455,6 +455,8 @@ agent:
   errorHarnessClosed: "The model connection channel was closed — retry shortly or check your connection in Settings → Models."
   errorAuthorityRevoked: "This conversation was stopped or execution authority was revoked — send a new request to continue."
   errorChapterUnresolved: "Could not resolve the target chapter file — sync or create the chapter first, then retry."
+  errorReadContextCharacterUnstable: "Character details or appearances changed while reading, so the target character could not be confirmed. Check the character card and retry."
+  errorReadContextUnresolved: "The required story context could not be resolved or has changed. Sync the relevant chapter or settings and retry."
   errorReadContextInvalidSelection: "Reading scope option validation failed (invalid prompt skipped)"
   errorAskAuthorAborted: "Author prompt aborted"
   errorToolAborted: "Tool call aborted"
@@ -1485,16 +1487,38 @@ agent:
       provider: "Model Provider"
       dialogue: "Main Chat"
       sandbox: "Tutorial Sandbox"
-      tool-gateway: "Tool Gateway"
+      tool-gateway: "Write Protection"
   gatewayClaimUnlock:
     regionLabel: "Write lock verification and unlock notices"
     title: "Write lock awaiting verification"
-    subtitle: "Tool Gateway"
+    subtitle: "Write Protection"
     scopeLabel: "Scope"
     updatedAtLabel: "Locked at"
     scopeProjectMutation: "All project write operations"
     scopeFile: "File: {path}"
     scopeField: "Setting field: {field}"
+    scopeDerived: "Chapter derived data"
+    scopeDerivedChapter: "Chapter derived data (Ch. {n})"
+    multiSummary: "Write protection checks · {count} pending"
+    unlockAllAction: "Unlock all"
+    collapseAction: "Collapse"
+    expandAction: "Expand"
+    unlockAllSuccess: "Verified and released all {count} write protections."
+    unlockAllPartial: "Released {succeeded}; {failed} could not be released. Check the card details."
+    fieldLabels:
+      arc_registry: "Character arcs"
+      promise_registry: "Foreshadowing ledger"
+      relationship_graph: "Relationship graph"
+      chapter_summary: "Chapter summary"
+      outline: "Outline"
+      episode_outlines: "Episode outlines"
+      world_setting: "World setting"
+      creative_brief: "Creative brief"
+      creative_preferences: "Creative preferences"
+      story_decisions: "Story decisions"
+      asset_cards: "Setting cards"
+      scene_graph: "Scene structure"
+      writing_rules: "Writing rules"
     scopeBatch: "Batch writing state"
     scopeMedia: "Media processing task"
     scopeGeneric: "Protected resource: {resource}"
@@ -1589,6 +1613,7 @@ enhancedRuntime:
     explicit-multi-unit-required: This run plan only supports adding Tokens in place. Configure multi-unit caps in Model Roles for other dimensions.
     model-changed: The associated model or decision configuration changed. Start a new run instead of resuming in place.
     writer-busy: Another write is currently active for this chapter or workspace. Please wait a moment and try again.
+    source-drifted: "The chapter or settings changed after this task paused. Click \"Verify result\" to close the old task, then start a fresh sync."
   backendErrors:
     dialogueGoalPending: This reply is paused in Enhanced Generation. Use the status strip above to continue or cancel.
     selectionUnavailable: The enhanced direct generation target is unavailable. Check Model Roles settings for your uncensored/direct model.

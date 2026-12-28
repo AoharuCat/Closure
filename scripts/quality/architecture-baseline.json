@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1719,
+  "totalViolations": 1716,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,14 +13,14 @@
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 355,
+    "no-new-file-over-500-lines": 354,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
     "no-unwrapped-project-parse": 0,
     "no-raw-guarded-ipc-in-new-domain": 0,
     "no-bare-app-get-version": 0,
-    "no-new-sync-fs-in-main": 934,
+    "no-new-sync-fs-in-main": 932,
     "no-new-non-core-appstore-slice": 0,
     "no-new-eager-import-in-main-index": 50,
     "no-unwired-orphan-module": 0,
@@ -892,10 +892,10 @@
       "file": "apps/desktop/client/shell/main/ipc/closureChainIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3647 lines (limit 800)",
-      "line": 3647,
+      "sample": "3617 lines (limit 800)",
+      "line": 3617,
       "count": 1,
-      "maxLines": 3647
+      "maxLines": 3617
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/craftIpc.ts|<file-lines>|max-lines:800",
@@ -2553,10 +2553,10 @@
       "file": "apps/desktop/client/ui/src/features/source-updates/SourceUpdatesWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "966 lines (limit 800)",
-      "line": 966,
+      "sample": "944 lines (limit 800)",
+      "line": 944,
       "count": 1,
-      "maxLines": 966
+      "maxLines": 944
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/structure/SceneTimePlanEditor.tsx|<file-lines>|max-lines:800",
@@ -4736,17 +4736,6 @@
       "maxLines": 665
     },
     {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/db/derivedAxisUsage.ts|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/shell/main/db/derivedAxisUsage.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "504 lines (limit 500)",
-      "line": 504,
-      "count": 1,
-      "maxLines": 504
-    },
-    {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/db/derivedIndexBusHelpers.ts|<file-lines>|max-lines:500",
       "rule": "no-new-file-over-500-lines",
       "file": "apps/desktop/client/shell/main/db/derivedIndexBusHelpers.ts",
@@ -5335,10 +5324,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/sourceUpdateWorld.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "652 lines (limit 500)",
-      "line": 652,
+      "sample": "646 lines (limit 500)",
+      "line": 646,
       "count": 1,
-      "maxLines": 652
+      "maxLines": 646
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/runtime/piDurable/workbenchDrafts.ts|<file-lines>|max-lines:500",
@@ -11290,27 +11279,7 @@
       "symbol": "evaluateProjectPreWriteReadiness->existsSync",
       "anchor": "1fa3aced5e2ab563",
       "sample": "const writingRulesInitialized = existsSync(",
-      "line": 1213,
-      "count": 1
-    },
-    {
-      "fingerprint": "no-new-sync-fs-in-main|apps/desktop/client/shell/main/ipc/closureChainIpc.ts|evaluateProjectPreWriteReadiness->existsSync|edc9815b8a7036c1",
-      "rule": "no-new-sync-fs-in-main",
-      "file": "apps/desktop/client/shell/main/ipc/closureChainIpc.ts",
-      "symbol": "evaluateProjectPreWriteReadiness->existsSync",
-      "anchor": "edc9815b8a7036c1",
-      "sample": "if (!existsSync(abs)) return false;",
-      "line": 1301,
-      "count": 1
-    },
-    {
-      "fingerprint": "no-new-sync-fs-in-main|apps/desktop/client/shell/main/ipc/closureChainIpc.ts|evaluateProjectPreWriteReadiness->readFileSync|d155dea47350addb",
-      "rule": "no-new-sync-fs-in-main",
-      "file": "apps/desktop/client/shell/main/ipc/closureChainIpc.ts",
-      "symbol": "evaluateProjectPreWriteReadiness->readFileSync",
-      "anchor": "d155dea47350addb",
-      "sample": "return readFileSync(abs, 'utf-8').trim().length > 0;",
-      "line": 1303,
+      "line": 1216,
       "count": 1
     },
     {
@@ -11320,7 +11289,7 @@
       "symbol": "finalizeReExtractedChapterPostWrite->existsSync",
       "anchor": "20d1b2026d2653e6",
       "sample": "if (existsSync(chapterPath)) {",
-      "line": 3341,
+      "line": 3311,
       "count": 1
     },
     {
@@ -11330,7 +11299,7 @@
       "symbol": "finalizeReExtractedChapterPostWrite->readFileSync",
       "anchor": "65607e989da6f9c4",
       "sample": "const bodyText = stripChapterFrontmatter(readFileSync(chapterPath, 'utf-8'));",
-      "line": 3342,
+      "line": 3312,
       "count": 1
     },
     {
@@ -11340,7 +11309,7 @@
       "symbol": "isChapterExcludedForStaleTrack->existsSync",
       "anchor": "d4b2b64ac58afe4d",
       "sample": "if (existsSync(absFile) && hasRestrictedFrontmatterFileSync(absFile, STALE_ADULT_ONLY_OPTS)) {",
-      "line": 3134,
+      "line": 3104,
       "count": 1
     },
     {
@@ -11350,7 +11319,7 @@
       "symbol": "listStaleChaptersForProject->existsSync",
       "anchor": "57ec985ca9e86a9e",
       "sample": "if (existsSync(absFile)) {",
-      "line": 3289,
+      "line": 3259,
       "count": 1
     },
     {
@@ -11360,7 +11329,7 @@
       "symbol": "listStaleChaptersForProject->statSync",
       "anchor": "a509b33b446efedd",
       "sample": "const mtime = Math.floor(statSync(absFile).mtimeMs);",
-      "line": 3290,
+      "line": 3260,
       "count": 1
     },
     {
@@ -13560,7 +13529,7 @@
       "symbol": "executeHandler->existsSync",
       "anchor": "57411e263574db60",
       "sample": "return existsSync(full) ? realpathSync.native(full) : full;",
-      "line": 1624,
+      "line": 1625,
       "count": 1
     },
     {
@@ -13570,7 +13539,7 @@
       "symbol": "executeHandler->existsSync",
       "anchor": "f86573709ccbb768",
       "sample": "const realProjectRoot = existsSync(projectDir)",
-      "line": 1618,
+      "line": 1619,
       "count": 1
     },
     {
@@ -13580,7 +13549,7 @@
       "symbol": "normalizeProjectDirForSessionMatch->existsSync",
       "anchor": "72e39d773bb01ea5",
       "sample": "const canonical = existsSync(resolved) ? realpathSync.native(resolved) : resolved;",
-      "line": 682,
+      "line": 683,
       "count": 1
     },
     {
@@ -16610,7 +16579,7 @@
       "symbol": "readSourceFile->closeSync",
       "anchor": "cd50ec417c1ca37d",
       "sample": "closeSync(fd);",
-      "line": 698,
+      "line": 697,
       "count": 1
     },
     {
@@ -16620,7 +16589,7 @@
       "symbol": "readSourceFile->openSync",
       "anchor": "068ebededfe4baf2",
       "sample": "const fd = openSync(target, 'r');",
-      "line": 683,
+      "line": 682,
       "count": 1
     },
     {
@@ -16630,7 +16599,7 @@
       "symbol": "readSourceFile->readSync",
       "anchor": "edb1248bb478bef7",
       "sample": "const count = readSync(fd, buffer, 0, buffer.length, null);",
-      "line": 689,
+      "line": 688,
       "count": 1
     },
     {

@@ -81,6 +81,7 @@ const attemptSchema = z
     tokens: count.optional(),
     observedTokens: count.optional(),
     budgetMode: z.literal('cli-observed').optional(),
+    cliObservedRetired: z.literal(true).optional(),
     reservedTokens: count,
     heldTokens: count,
     violationRecorded: z.boolean(),

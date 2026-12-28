@@ -343,4 +343,39 @@ describe('model admission error classification', () => {
       expect(humanizeToolErrorSlug(specialized, tEn)).toBe(tEn('agent.errorAuthorityRevoked'));
     }
   });
+
+  it('localizes native-*-source-*drift and read-context-* codes without leaking raw English slugs', () => {
+    for (const raw of [
+      'native-setting-source-drift',
+      'native-profile-source-drift',
+      'native-source-update-source-drift',
+      'native-source-update-chapter-drift',
+      'native-source-update-project-drift',
+      'native-source-update-world-drift',
+      'native-chapter-source-world-drift',
+    ]) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorNativeDocumentDrift'));
+      expect(en).toBe(tEn('agent.errorNativeDocumentDrift'));
+      expect(zh).not.toContain(raw);
+      expect(en).not.toContain(raw);
+    }
+
+    expect(renderAgentErrorMessage('read-context-character-subject-unstable', tZh)).toBe(
+      tZh('agent.errorReadContextCharacterUnstable'),
+    );
+    expect(renderAgentErrorMessage('read-context-character-subject-unstable', tEn)).toBe(
+      tEn('agent.errorReadContextCharacterUnstable'),
+    );
+    expect(renderAgentErrorMessage('read-context-invalid-selection', tZh)).toBe(
+      tZh('agent.errorReadContextInvalidSelection'),
+    );
+    expect(renderAgentErrorMessage('read-context-custom-gap', tZh)).toBe(
+      tZh('agent.errorReadContextUnresolved'),
+    );
+    expect(renderAgentErrorMessage('read-context-custom-gap', tZh)).not.toContain(
+      'read-context-custom-gap',
+    );
+  });
 });

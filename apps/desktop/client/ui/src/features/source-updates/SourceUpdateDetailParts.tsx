@@ -1,12 +1,16 @@
 import {
   WORKBENCH_SOURCE_UPDATE_STAGES,
   type SourceUpdateCatalogRow,
+  type WorkbenchSourceUpdateFindResult,
 } from '@closure/shared-contracts';
 import { Collapsible } from '../../shared/components/Collapsible';
-import { Badge } from '../../shared/components/fluent';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
+import { Badge, Button } from '../../shared/components/fluent';
+import { PanelError } from '../../shared/components/panel';
 import {
   getCatalogStageState,
   isNotApplicableStageState,
+  type SourceUpdateUiError,
 } from '../../shared/store/sourceUpdatesStore';
 import type { Translate } from '../world-state/worldLabels';
 import {
@@ -81,6 +85,96 @@ export function SourceUpdateStageDetails({ details, t }: SourceUpdateStageDetail
         </Collapsible>
       )}
     </Collapsible>
+  );
+}
+
+export function SourceUpdateErrorNotice({
+  error,
+  hasPending,
+  controlBusy,
+  onRetryPending,
+  onRefresh,
+  t,
+}: {
+  readonly error: SourceUpdateUiError | null;
+  readonly hasPending: boolean;
+  readonly controlBusy: boolean;
+  readonly onRetryPending: () => void;
+  readonly onRefresh: () => void;
+  readonly t: Translate;
+}) {
+  if (!error) return null;
+  if (error === 'reconcileInProgress') {
+    return (
+      <InlineNotice intent="neutral" compact animated={false} role="status">
+        {t('sourceUpdates.errors.reconcileInProgress')}
+      </InlineNotice>
+    );
+  }
+  return (
+    <PanelError
+      message={t(`sourceUpdates.errors.${error}`)}
+      onRetry={hasPending ? onRetryPending : onRefresh}
+      retryLabel={t(hasPending ? 'sourceUpdates.check' : 'sourceUpdates.refresh')}
+      retryDisabled={controlBusy}
+    />
+  );
+}
+
+export function SourceUpdateTaskHistorySection({
+  tasks,
+  historyReadFailed,
+  cursor,
+  previousTasks,
+  onSelectTask,
+  onRefresh,
+  onPrevious,
+  onNext,
+  t,
+}: {
+  readonly tasks: WorkbenchSourceUpdateFindResult['items'];
+  readonly historyReadFailed: boolean;
+  readonly cursor: string | null;
+  readonly previousTasks: boolean;
+  readonly onSelectTask: (task: WorkbenchSourceUpdateFindResult['items'][number]) => void;
+  readonly onRefresh: () => void;
+  readonly onPrevious: () => void;
+  readonly onNext: () => void;
+  readonly t: Translate;
+}) {
+  return (
+    <>
+      <h3 className="source-updates-subtitle">{t('sourceUpdates.recent')}</h3>
+      {historyReadFailed && (
+        <AlertBanner intent="error">
+          {t('sourceUpdates.errors.historyReadFailed')}
+          <Button appearance="subtle" size="small" onClick={onRefresh}>
+            {t('sourceUpdates.refresh')}
+          </Button>
+        </AlertBanner>
+      )}
+      {tasks.map((task) => (
+        <Button
+          key={JSON.stringify(task.operation)}
+          appearance="subtle"
+          className="source-updates-task-row"
+          onClick={() => onSelectTask(task)}
+        >
+          <span>{t('sourceUpdates.scopeCount', { n: task.packet.selections.length })}</span>
+          <span>{t(`sourceUpdates.taskStates.${task.state}`)}</span>
+        </Button>
+      ))}
+      {(cursor || previousTasks) && (
+        <div className="source-updates-actions">
+          <Button appearance="subtle" size="small" disabled={!previousTasks} onClick={onPrevious}>
+            {t('sourceUpdates.previousTasks')}
+          </Button>
+          <Button appearance="subtle" size="small" disabled={!cursor} onClick={onNext}>
+            {t('sourceUpdates.moreTasks')}
+          </Button>
+        </div>
+      )}
+    </>
   );
 }
 

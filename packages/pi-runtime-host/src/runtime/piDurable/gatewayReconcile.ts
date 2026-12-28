@@ -52,6 +52,11 @@ const DETERMINISTIC_PRE_DISPATCH_NO_EFFECT_PREFIXES: readonly string[] = [
   'workbench-source-effect-adapter-unavailable',
   'workbench-effect-target-required',
   'workbench-effect-target-unregistered',
+  'workbench-effect-native-operation-required',
+  'workbench-effect-manual-original-required',
+  'workbench-summary-current-chain-required',
+  'workbench-summary-original-required',
+  'workbench-summary-body-receipt-required',
   'workbench-setting-qualified-project-required',
   'workbench-world-qualified-episode-required',
   'workbench-ledger-current-operation-required',
@@ -463,17 +468,15 @@ export function bootstrapGatewayHostSchema(db: Database.Database): void {
   db.transaction(() => {
     const tx: Pick<BetterSqliteTransactionContext, 'execSync' | 'runSync' | 'getSync' | 'allSync'> =
       {
-        execSync: (sql) => {
-          db.exec(sql);
-        },
-        runSync: (sql, ...params) => {
-          const info = db.prepare(sql).run(...params);
+        execSync: (sql) => void db.exec(sql),
+        runSync: (sql, ...p) => {
+          const info = db.prepare(sql).run(...p);
           return { changes: info.changes, lastInsertRowid: Number(info.lastInsertRowid) };
         },
-        getSync: <T extends object>(sql: string, ...params: unknown[]) =>
-          db.prepare(sql).get(...params) as T | undefined,
-        allSync: <T extends object>(sql: string, ...params: unknown[]) =>
-          db.prepare(sql).all(...params) as T[],
+        getSync: <T extends object>(sql: string, ...p: unknown[]) =>
+          db.prepare(sql).get(...p) as T | undefined,
+        allSync: <T extends object>(sql: string, ...p: unknown[]) =>
+          db.prepare(sql).all(...p) as T[],
       };
     applyClosurePiHostSchema(tx as BetterSqliteTransactionContext, defaultDurableStoreClock.now());
   }).immediate();

@@ -18,7 +18,6 @@ import { DetailPane } from '../../shared/components/detail-pane';
 import {
   PanelBody,
   PanelEmpty,
-  PanelError,
   PanelFooter,
   PanelHeader,
   PanelLoading,
@@ -53,11 +52,14 @@ import {
 } from '../../shared/components/enhanced';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
+import { shouldAutoPollSourceUpdates, useSourceUpdateAutoPoll } from './useSourceUpdateAutoPoll';
 import { SourceUpdateAxisUsageSection } from './SourceUpdateAxisUsageSection';
 import {
+  SourceUpdateErrorNotice,
   SourceUpdateRefLine,
   SourceUpdateStageDetails,
   SourceUpdateStageList,
+  SourceUpdateTaskHistorySection,
 } from './SourceUpdateDetailParts';
 import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
@@ -291,18 +293,35 @@ export function SourceUpdatesWorkspace() {
     setTab('task');
     void su.beginSourceUpdate(ids);
   };
-  const error = state.error && (
-    <PanelError
-      message={t(`sourceUpdates.errors.${state.error}`)}
-      onRetry={state.pending || state.resume ? () => void su.checkPendingSourceUpdate() : refresh}
-      retryLabel={t(
-        state.pending || state.resume ? 'sourceUpdates.check' : 'sourceUpdates.refresh',
-      )}
-      retryDisabled={state.controlBusy}
-    />
-  );
   const hasRunningGoal = enhancedRuntime.goals.some(
     (entry) => deriveEnhancedGoalState(entry.goal, entry.busy).isRunning,
+  );
+  useSourceUpdateAutoPoll({
+    active: shouldAutoPollSourceUpdates({
+      projectPath,
+      viewState: state.view?.state,
+      latestResumeState: state.view?.latestResume?.state,
+      hasRunningGoal,
+      hasRunningTask: state.tasks.some((task) => task.state === 'running'),
+      busy: state.busy,
+      error: state.error,
+    }),
+    onTick: () =>
+      Promise.allSettled([
+        su.loadSourceUpdatesTasks(),
+        state.view ? su.refreshSourceUpdate() : Promise.resolve(),
+        hasRunningGoal ? enhancedRuntime.refresh() : Promise.resolve(),
+      ]),
+  });
+  const error = (
+    <SourceUpdateErrorNotice
+      error={state.error}
+      hasPending={Boolean(state.pending || state.resume)}
+      controlBusy={state.controlBusy}
+      onRetryPending={() => void su.checkPendingSourceUpdate()}
+      onRefresh={refresh}
+      t={t}
+    />
   );
   const terminalStopped =
     state.view?.state === 'stopped' && !state.pending && !state.resume && !hasRunningGoal;
@@ -382,9 +401,7 @@ export function SourceUpdatesWorkspace() {
                 </Button>
                 <Button
                   appearance="subtle"
-                  onClick={() =>
-                    useSourceUpdatesStore.getState().showSourceUpdates('batch', focused.id)
-                  }
+                  onClick={() => su.showSourceUpdates('batch', focused.id)}
                 >
                   {t('sourceUpdates.viewAll')}
                 </Button>
@@ -628,59 +645,20 @@ export function SourceUpdatesWorkspace() {
                 )}
               </AlertBanner>
             )}
-            <h3 className="source-updates-subtitle">{t('sourceUpdates.recent')}</h3>
-            {state.historyReadFailed && (
-              <AlertBanner intent="error">
-                {t('sourceUpdates.errors.historyReadFailed')}
-                <Button
-                  appearance="subtle"
-                  size="small"
-                  onClick={() => {
-                    void useSourceUpdatesStore.getState().loadSourceUpdatesTasks();
-                  }}
-                >
-                  {t('sourceUpdates.refresh')}
-                </Button>
-              </AlertBanner>
-            )}
-            {state.tasks.map((task) => (
-              <Button
-                key={JSON.stringify(task.operation)}
-                appearance="subtle"
-                className="source-updates-task-row"
-                onClick={() => {
-                  setTab('task');
-                  void useSourceUpdatesStore.getState().viewSourceUpdate(task);
-                }}
-              >
-                <span>{t('sourceUpdates.scopeCount', { n: task.packet.selections.length })}</span>
-                <span>{t(`sourceUpdates.taskStates.${task.state}`)}</span>
-              </Button>
-            ))}
-            {(state.cursor || state.previousTasks) && (
-              <div className="source-updates-actions">
-                <Button
-                  appearance="subtle"
-                  size="small"
-                  disabled={!state.previousTasks}
-                  onClick={() => {
-                    void useSourceUpdatesStore.getState().loadPreviousSourceUpdatesTasks();
-                  }}
-                >
-                  {t('sourceUpdates.previousTasks')}
-                </Button>
-                <Button
-                  appearance="subtle"
-                  size="small"
-                  disabled={!state.cursor}
-                  onClick={() => {
-                    void useSourceUpdatesStore.getState().loadSourceUpdatesTasks(true);
-                  }}
-                >
-                  {t('sourceUpdates.moreTasks')}
-                </Button>
-              </div>
-            )}
+            <SourceUpdateTaskHistorySection
+              tasks={state.tasks}
+              historyReadFailed={state.historyReadFailed}
+              cursor={state.cursor}
+              previousTasks={state.previousTasks}
+              onSelectTask={(task) => {
+                setTab('task');
+                void su.viewSourceUpdate(task);
+              }}
+              onRefresh={() => void su.loadSourceUpdatesTasks()}
+              onPrevious={() => void su.loadPreviousSourceUpdatesTasks()}
+              onNext={() => void su.loadSourceUpdatesTasks(true)}
+              t={t}
+            />
           </>
         )}
         {!batch && error}

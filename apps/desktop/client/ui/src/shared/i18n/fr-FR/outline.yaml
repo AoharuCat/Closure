@@ -99,8 +99,7 @@ outlinePage:
     recheckStillBlockedToast: "{count} prérequis à régler avant de continuer"
     closeBtn: "Plus tard"
     defaultChapterTitle: Chapitre {index}
-    autoRemediateSuggestedTools: " (Outils suggérés : {tools})"
-    autoRemediateHeader: "Demande d'auto-complétion du Contrôle de préparation pour le chap. {index} « {title} » (episodeId: {episodeId}) :"
+    autoRemediateHeader: "Demande d'auto-complétion avant écriture pour le chap. {index} « {title} » :"
     autoRemediateLead: "Veuillez compléter automatiquement les {count} prérequis suivants gérables par le directeur éditorial, puis relancer la vérification avant rédaction :"
     resultSummaryPassed: Tous les contrôles préalables du chapitre {chapter} sont validés ; prêt pour la rédaction.
     resultSummaryBlocked: "Contrôle préalable bloqué : {total} point(s) incomplet(s) ({auto} corrigeable(s) auto, {author} à confirmer)."

@@ -126,7 +126,7 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
   },
   {
     match:
-      /\bnative-(?:chapter-)?source-(?:project-document-drift|document-semantic-mismatch|[a-z0-9-]*drift)\b/i,
+      /\bnative-(?:(?:chapter|setting|profile)-source|source(?:-update)?)-(?:project-document-drift|document-semantic-mismatch|(?:[a-z0-9-]+-)?drift)\b/i,
     key: 'agent.errorNativeDocumentDrift',
     detail: false,
   },
@@ -150,6 +150,21 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
     detail: false,
   },
   { match: /read-context-chapter-unresolved/, key: 'agent.errorChapterUnresolved', detail: false },
+  {
+    match: /\bread-context-invalid-selection\b/i,
+    key: 'agent.errorReadContextInvalidSelection',
+    detail: false,
+  },
+  {
+    match: /\bread-context-character-subject-unstable\b/i,
+    key: 'agent.errorReadContextCharacterUnstable',
+    detail: false,
+  },
+  {
+    match: /\bread-context-[a-z0-9-]+\b/i,
+    key: 'agent.errorReadContextUnresolved',
+    detail: false,
+  },
   { match: /chatgpt-plan-nonretryable/, key: 'agent.errorChatgptPlanInterrupted', detail: false },
   { match: /\breauth-required\b/i, key: 'agent.errorChatgptReauthRequired', detail: false },
   { match: /\bplan-not-authorized\b/i, key: 'agent.errorChatgptPlanNotAuthorized', detail: false },

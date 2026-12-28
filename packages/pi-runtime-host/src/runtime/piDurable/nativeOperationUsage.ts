@@ -22,6 +22,7 @@ import {
   multiUnitUsage,
   sameBudgetScope,
 } from './multiUnitBudget';
+import { isRetiredSourceUpdateAttempt } from './sourceUpdateResumeFacts';
 
 export interface NativeOperationAttemptRow {
   rowid: number;
@@ -256,6 +257,9 @@ export function readNativeOperationUsageInTx(
         hold.settledTokens === undefined ||
         (hold.multiUnit !== undefined && budgetUnits.hasUnknown) ||
         !['settled', 'aborted'].includes(row.status);
+      const cliObservedRetired =
+        hold.bound.source === 'cli-observed' &&
+        isRetiredSourceUpdateAttempt(row.status, row.outcome_json);
       const attempt: PiNativeOperationUsageAttempt = {
         attemptId: row.attempt_id,
         conversationId: row.conversation_id,
@@ -272,6 +276,7 @@ export function readNativeOperationUsageInTx(
         ...(hold.settledTokens === undefined ? {} : { tokens: hold.settledTokens }),
         ...(observedTokens === undefined ? {} : { observedTokens }),
         ...(hold.bound.source === 'cli-observed' ? { budgetMode: 'cli-observed' as const } : {}),
+        ...(cliObservedRetired ? { cliObservedRetired: true as const } : {}),
         reservedTokens: hold.reservedTokens,
         heldTokens: held,
         budgetUnits,

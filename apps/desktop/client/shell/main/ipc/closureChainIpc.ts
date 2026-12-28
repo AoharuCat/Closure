@@ -1,7 +1,10 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import { dispatchRevisionOptimizerForIpc } from '../runtime/closureChain/revisionOptimizerDispatch';
 import { emitChapterChainFailureIncident as emitChainFail } from '@closure/shell-core/observability/incidentSink';
-import { resolveShellPreWriteMetaFlags } from './closurePrewriteMetaHelper';
+import {
+  collectPriorDraftedChapters,
+  resolveShellPreWriteMetaFlags,
+} from './closurePrewriteMetaHelper';
 import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
 import {
   assertNotShowcaseSandboxBilling,
@@ -1278,46 +1281,13 @@ export async function evaluateProjectPreWriteReadiness(
     }
   }
 
-  const priorDraftedChapters: Array<{
-    chapterNumber: number;
-    episodeId?: string;
-    hasProse: boolean;
-    hasFreshSummary: boolean;
-    hasFreshWorldExtraction: boolean;
-  }> = [];
-  for (let i = 0; i < rawChapters.length; i++) {
-    const ch = rawChapters[i];
-    const chId = typeof ch.id === 'string' ? ch.id : '';
-    const chapterNumber = typeof ch.sort_order === 'number' ? ch.sort_order + 1 : i + 1;
-    const epId = chId
-      ? resolveEpisodeIdForChapter(rawEpisodes as never, rawChapters as never, chId)
-      : undefined;
-    const sections = Array.isArray(ch.sections)
-      ? (ch.sections as Array<{ content_file?: unknown }>)
-      : [];
-    const hasProse = sections.some((sec) => {
-      if (typeof sec?.content_file !== 'string' || !sec.content_file.trim()) return false;
-      const abs = path.resolve(projectPath, sec.content_file);
-      if (!existsSync(abs)) return false;
-      try {
-        return readFileSync(abs, 'utf-8').trim().length > 0;
-      } catch {
-        return false;
-      }
-    });
-    const summaryRow = epId ? summaryByEpisode.get(epId) : undefined;
-    const isStale = Boolean(
-      typeof summaryRow?.summary.degradedNote === 'string' &&
-        summaryRow.summary.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE),
-    );
-    priorDraftedChapters.push({
-      chapterNumber,
-      ...(epId ? { episodeId: epId } : {}),
-      hasProse,
-      hasFreshSummary: Boolean(summaryRow) && !isStale,
-      hasFreshWorldExtraction: Boolean(summaryRow) && !isStale,
-    });
-  }
+  const priorDraftedChapters = await collectPriorDraftedChapters({
+    projectPath,
+    projectId,
+    rawChapters,
+    rawEpisodes,
+    summaryByEpisode,
+  });
 
   const {
     outlineMirrorStale,

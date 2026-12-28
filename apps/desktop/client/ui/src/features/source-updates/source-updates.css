@@ -66,7 +66,12 @@
   padding: 0;
 }
 .source-updates-table {
-  min-width: 520px;
+  min-width: 0;
+  width: 100%;
+  table-layout: auto;
+}
+.source-updates-table .fui-TableCell {
+  overflow-wrap: anywhere;
 }
 .source-updates-table [data-selected="true"] {
   background: var(--colorNeutralBackground1Selected);
@@ -216,8 +221,8 @@
     position: relative;
     inset: auto;
     z-index: auto;
-    flex: 0 0 clamp(280px, 42%, 380px);
-    width: clamp(280px, 42%, 380px);
+    flex: 0 0 clamp(260px, 38%, 340px);
+    width: clamp(260px, 38%, 340px);
     max-width: 45%;
     min-width: 0;
   }

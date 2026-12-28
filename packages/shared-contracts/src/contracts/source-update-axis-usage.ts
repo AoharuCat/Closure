@@ -48,6 +48,7 @@ const attempt: z.ZodType<PiNativeOperationUsageAttempt> = z.strictObject({
   tokens: counter.optional(),
   observedTokens: counter.optional(),
   budgetMode: z.literal('cli-observed').optional(),
+  cliObservedRetired: z.literal(true).optional(),
   reservedTokens: counter,
   heldTokens: counter,
   violation: z.record(z.string(), z.unknown()).optional(),

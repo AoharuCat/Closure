@@ -99,8 +99,7 @@ outlinePage:
     recheckStillBlockedToast: "Осталось незакрытых требований: {count}"
     closeBtn: "Закрыть пока"
     defaultChapterTitle: Глава {index}
-    autoRemediateSuggestedTools: " (Рекомендуемые инструменты: {tools})"
-    autoRemediateHeader: "Запрос автодополнения проверки перед письмом для гл. {index} «{title}» (episodeId: {episodeId}):"
+    autoRemediateHeader: "Запрос автодополнения перед письмом для гл. {index} «{title}»:"
     autoRemediateLead: "Автоматически выполните следующие {count} предварительных пункта(ов), доступных главному редактору, и повторно проверьте готовность к написанию:"
     resultSummaryPassed: Все проверки готовности для главы {chapter} пройдены; можно приступать к тексту.
     resultSummaryBlocked: "Проверка готовности заблокирована: не готово {total} ({auto} можно исправить авто, {author} требует подтверждения)."

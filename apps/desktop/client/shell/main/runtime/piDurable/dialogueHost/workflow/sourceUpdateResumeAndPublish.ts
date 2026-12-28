@@ -16,6 +16,7 @@ import {
   readNativeSourceUpdateInTx,
   SOURCE_UPDATE_RESULT_KIND,
 } from '../../sourceUpdateActions';
+import { readSourceUpdateExtendedReceiptsInTx } from '../../sourceUpdateExtendedReceipt';
 import {
   assertSourceUpdateFamilyRetiredInTx,
   readSourceUpdateActionHistoryInTx,
@@ -147,12 +148,19 @@ export function createSourceUpdateResumeAndPublish(
         async (input) => {
           const host = await ensureHost();
           return host.runtime.adapter.transactionSyncQueued((tx) =>
-            readOperationSourceReceiptsInTx(
-              host,
-              tx,
-              input.operation,
-              input.expectedSourceRevisions,
-            ),
+            artifact.modelCapture
+              ? readOperationSourceReceiptsInTx(
+                  host,
+                  tx,
+                  input.operation,
+                  input.expectedSourceRevisions,
+                )
+              : readSourceUpdateExtendedReceiptsInTx(tx, {
+                  operation: input.operation,
+                  actor,
+                  projectPath,
+                  qualifySourceUpdateProducerInTx,
+                }),
           );
         },
         options.resolveExternalModel ?? resolveModel,

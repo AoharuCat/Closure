@@ -72,6 +72,10 @@ const STRUCTURED_IPC_ERROR_MAP: ReadonlyArray<readonly [pattern: RegExp, code: s
     /^(?:enhanced-generation\/(?:decision-registration-changed|generator-registration-changed|selected-generator-registration-changed)|native-enhanced-goal-original-changed)\b/,
     'enhanced-generation:model-changed',
   ],
+  [
+    /^(?:native-source-update-(?:source|chapter|project|setting-source|world)-drift|native-source-update-source-qualification-changed|source-qualification-changed|(?:native-enhanced-(?:chapter-)?)?material-(?:bytes-changed|stale)|native-(?:chapter-source-(?:world|project|style|prior-chapter|prior-file-identity)|setting-source|source-project-document)-drift)\b/,
+    'enhanced-generation:source-drifted',
+  ],
   [/^native-enhanced-goal-writer-busy\b/, 'enhanced-generation:writer-busy'],
 ];
 

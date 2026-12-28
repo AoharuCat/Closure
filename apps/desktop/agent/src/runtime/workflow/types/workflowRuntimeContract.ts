@@ -293,7 +293,7 @@ export interface WorkflowRuntime {
   }>;
   reExtractChapter(
     parentSessionId: string,
-    options: { chapterId: string; abort?: AbortSignal },
+    options: { chapterId: string; abort?: AbortSignal; skipWorldExtraction?: boolean },
   ): Promise<ReExtractChapterResult>;
   loadSkill(sessionId: string, skillName: string): Promise<NormalizedSkill | undefined>;
   loadSkillsForSession(sessionId: string): Promise<string[]>;
