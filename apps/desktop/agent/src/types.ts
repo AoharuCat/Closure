@@ -606,16 +606,9 @@ export type ChildInnerEvent =
         id: string;
         content: string;
         toolCalls?: ToolCall[];
-        /**
-         * dogfood T1 Stage 5（#27② child 侧补齐）：child 终帧 reasoning 透传——child 占位
-         * 流式期折叠块在终帧后不丢（mirror leader assistant 事件 additive 字段）。
-         */
+        /** Preserves final reasoning across child terminal frames (additive). */
         reasoning?: string;
-        /**
-         * BMad CR-T1-017：child 终帧 kind 透传（mirror leader assistant 事件 additive 字段——
-         * S5 给 reasoning 修过同型缺口，kind 漏修）。aborted_partial 在子 agent 面可辨（UI 直出
-         * 跳过打字机，PRD AC「标记可辨」无车道限定）。
-         */
+        /** Preserves final message kind (e.g. aborted_partial) on child lanes. */
         kind?: SessionMessage['kind'];
       };
     }
@@ -625,7 +618,8 @@ export type ChildInnerEvent =
   | { type: 'model-fallback'; data: ModelFallbackEventData }
   | { type: 'model-selected'; data: ModelSelectedEventData }
   | { type: 'model_retry'; data: import('@closure/shared-contracts').ModelRetryStatusEvent }
-  | { type: 'run_phase'; data: import('@closure/shared-contracts').AgentRunPhaseEvent };
+  | { type: 'run_phase'; data: import('@closure/shared-contracts').AgentRunPhaseEvent }
+  | { type: 'child-done'; data: { status: 'completed' | 'aborted' | 'error'; error?: string } };
 
 /**
  * 9.8 创作模式 W3（design D9/§3）：'model-selected' 事件载荷（keyId/modelId = override

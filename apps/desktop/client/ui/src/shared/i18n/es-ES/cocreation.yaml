@@ -521,6 +521,13 @@ cocreation:
       title: Entrega y ajustes propuestos
       autoFactsTitle: Recordatorios automáticos de solo lectura
       autoFactsEmpty: Sin recordatorios automáticos.
+      handoffHeader: Resumen de traspaso del vol. {index} «{volume}» (cap. {chapters})
+      handoffMetrics: Cumplimiento {fulfillment}, {overdue} vencidos, ~{avgWords} palabras/cap., {unresolvedThreads} hilos abiertos
+      handoffForeshadows: Pistas en curso
+      handoffInfoGaps: Brechas de información abiertas
+      handoffGrowth: Evolución de personajes
+      handoffHighlights: Momentos destacados
+      handoffMandates: Recordatorios de la siguiente etapa
       mandatesTitle: Propuestas pendientes (marca para aplicar)
       mandatesEmpty: Sin propuestas pendientes.
       notesLabel: Notas y frases favoritas

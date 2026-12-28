@@ -254,243 +254,243 @@ export function createRunChildAgentWithExplicitSystem(
       : overrideRef !== undefined
         ? `${role}·${overrideRef.modelId}`
         : role;
-    if (overrideRef !== undefined && options.emitChildEvent) {
-      options.emitChildEvent({
+    const emitChild = (event: ChildStreamEvent['event']): void => {
+      options.emitChildEvent?.({
         source: options.source,
         role: eventRole,
         sessionId: childSession.id,
         depth: options.spawnDepth,
-        event: {
-          type: 'model-selected',
-          data: {
-            keyId: overrideRef.keyId,
-            modelId: overrideRef.modelId,
-            ...(options.sceneTag !== undefined ? { sceneTag: options.sceneTag } : {}),
-          },
+        event,
+      });
+    };
+    if (overrideRef !== undefined && options.emitChildEvent) {
+      emitChild({
+        type: 'model-selected',
+        data: {
+          keyId: overrideRef.keyId,
+          modelId: overrideRef.modelId,
+          ...(options.sceneTag !== undefined ? { sceneTag: options.sceneTag } : {}),
         },
       });
     }
-    const childOnMessage = makeChildOnMessage(
+    const baseArgs = [
       options.source,
       eventRole,
       childSession.id,
       options.spawnDepth,
       options.emitChildEvent,
-      true,
-    );
-    const childEmitDelta = makeChildOnDelta(
-      options.source,
-      eventRole,
-      childSession.id,
-      options.spawnDepth,
-      options.emitChildEvent,
-    );
-    emitChildStarted(
-      options.source,
-      eventRole,
-      childSession.id,
-      options.spawnDepth,
-      options.emitChildEvent,
-    );
-    if (options.discussionClaim) {
-      childSession.permissionMode = 'discussion';
-      if (!overrideRef) throw new Error('workbench-discussion-model-unavailable');
-    }
-    const dispatchAssignment = solverScope ? undefined : resolveTaskModelForAgent(role);
-    const dispatchFallbacks =
-      overrideRef === undefined ? assignmentFallbackChain(dispatchAssignment) : undefined;
-    const adjudicatorForced = isAdjudicatorRole(role);
-    const effectiveWireMaxRounds = adjudicatorForced ? 1 : options.maxRounds;
-    const readonlyConvergenceEligible =
-      !adjudicatorForced &&
-      isReadonlyConvergenceEligible({
-        role,
-        operationRole: options.operation?.role,
-        isChainConsultationChild,
-        hasDiscussionClaim: Boolean(options.discussionClaim),
-        candidateTools,
-        hasCustomResearchTools: Boolean(options.researchTools),
-      });
-    const convergenceBudget =
-      effectiveWireMaxRounds ??
-      (readonlyConvergenceEligible ? DEFAULT_READONLY_SUBAGENT_MAX_ROUNDS : undefined);
-    const convergenceGuard =
-      readonlyConvergenceEligible && convergenceBudget !== undefined && convergenceBudget >= 3
-        ? createReadonlyConvergenceGuard({
-            role,
-            maxRounds: convergenceBudget,
-            tools: candidateTools,
-          })
-        : undefined;
-    const effectiveTools = convergenceGuard
-      ? convergenceGuard.wrappedTools
-      : candidateTools.map((tool) => {
-          if (
-            !options.researchTools ||
-            (tool.id !== 'web_search' && tool.id !== 'web_fetch' && !researchToolPolicy(tool.id))
-          )
-            return tool;
-          const toolId = tool.id as Parameters<
-            NonNullable<ExplicitChildInvokeOptions['researchTools']>['beforeExecute']
-          >[0];
-          const hooks = options.researchTools;
-          return {
-            ...tool,
-            async execute(params: unknown, toolCtx: ToolContext) {
-              hooks.beforeExecute(toolId, toolCtx);
-              const result = await tool.execute(params, toolCtx);
-              const adjusted = hooks.onResult(toolId, result, toolCtx);
-              return adjusted ?? result;
-            },
-          };
-        });
-
+    ] as const;
+    const childOnMessage = makeChildOnMessage(...baseArgs, true);
+    const childEmitDelta = makeChildOnDelta(...baseArgs);
+    emitChildStarted(...baseArgs);
     let terminal: ExplicitChildTerminal | undefined;
     let nativeMessages: SessionMessage[] = [];
     let caughtError: unknown;
-    const canUseDirectNativeOneShot =
-      isStrictOneshotRole(role) &&
-      !options.operation &&
-      !options.discussionClaim &&
-      !options.atlasSyncReview &&
-      !solverScope &&
-      effectiveTools.length === 0 &&
-      typeof nativeDialogue?.runNativeOneShot === 'function';
-    const preferDirectNativeOneShot =
-      canUseDirectNativeOneShot && (role === 'reader-audit' || role === 'reader-audit-agent');
-    const runDirectOneShot = async (): Promise<void> => {
-      const resolvedModelRef = overrideRef ??
-        assignmentModelRef(dispatchAssignment) ?? { keyId: 'default', modelId: 'default' };
-      const resolvedThinking =
-        overrideRef === undefined ? assignmentThinkingControl(dispatchAssignment) : undefined;
-      const res = await runDirectNativeChildOneShot({
-        nativeDialogue: nativeDialogue!,
-        childSession,
-        role,
-        eventRole,
-        source: options.source,
-        spawnDepth: options.spawnDepth,
-        systemPrompt,
-        userContent: enrichedPrompt,
-        modelRef: resolvedModelRef,
-        thinkingLevel: mapNativeThinkingLevel(resolvedThinking),
-        fallbacks: dispatchFallbacks,
-        abort: options.abort,
-        emitChildEvent: options.emitChildEvent,
-        childEmitDelta,
-        childOnMessage,
-        onModelSelected: options.onModelSelected,
-        onTerminal: options.onTerminal,
-      });
-      terminal = res.terminal;
-      nativeMessages = res.messages;
-    };
+    let childDoneStatus: 'completed' | 'aborted' | 'error' = 'error';
+    let childDoneError: string | undefined;
     try {
-      if (preferDirectNativeOneShot) {
-        await runDirectOneShot();
-      } else {
-        try {
-          nativeMessages = await runNativeDialogueTurn({
-            sessionId: childSession.id,
-            session: childSession,
-            userContent: enrichedPrompt,
-            ...(origin ? { origin } : {}),
-            ...(options.operation ? { operation: options.operation } : {}),
-            ...(options.discussionClaim ? { discussionClaim: options.discussionClaim } : {}),
-            ...(options.toolCandidates === undefined
-              ? {}
-              : { toolCandidates: options.toolCandidates }),
-            requestId: `child:${childSession.id}`,
-            turnStartIndex: 0,
-            systemPrompt,
-            tools: effectiveTools,
-            modelRef: overrideRef ?? assignmentModelRef(dispatchAssignment),
-            thinking:
-              overrideRef === undefined ? assignmentThinkingControl(dispatchAssignment) : undefined,
-            fallbacks: dispatchFallbacks?.length ? dispatchFallbacks : undefined,
-            abort: options.abort,
-            sendEvent: (event) => {
-              if (event.type === 'delta') {
-                childEmitDelta?.(event.data);
-                return;
-              }
-              if (event.type === 'model-fallback') {
-                options.emitChildEvent?.({
-                  source: options.source,
-                  role: eventRole,
-                  sessionId: childSession.id,
-                  depth: options.spawnDepth,
-                  event: { type: 'model-fallback', data: event.data },
-                });
-              }
-            },
-            onLaneMessage: solverScope
-              ? (message) => addMessage(childSession.id, message)
-              : (childOnMessage ?? (() => {})),
-            emitChildEvent: options.emitChildEvent,
-            lane: 'child',
-            parentSessionId: childSession.parentId,
-            role,
-            spawnDepth: options.spawnDepth,
-            enableQuestionChannel: false,
-            ...(effectiveWireMaxRounds === undefined ? {} : { maxRounds: effectiveWireMaxRounds }),
-            onChildTerminal: (value) => {
-              terminal = value;
-              options.onTerminal?.(value);
-            },
-            ...(options.atlasSyncReview ? { atlasSyncReview: options.atlasSyncReview } : {}),
+      if (options.discussionClaim) {
+        childSession.permissionMode = 'discussion';
+        if (!overrideRef) throw new Error('workbench-discussion-model-unavailable');
+      }
+      const dispatchAssignment = solverScope ? undefined : resolveTaskModelForAgent(role);
+      const dispatchFallbacks =
+        overrideRef === undefined ? assignmentFallbackChain(dispatchAssignment) : undefined;
+      const adjudicatorForced = isAdjudicatorRole(role);
+      const effectiveWireMaxRounds = adjudicatorForced ? 1 : options.maxRounds;
+      const readonlyConvergenceEligible =
+        !adjudicatorForced &&
+        isReadonlyConvergenceEligible({
+          role,
+          operationRole: options.operation?.role,
+          isChainConsultationChild,
+          hasDiscussionClaim: Boolean(options.discussionClaim),
+          candidateTools,
+          hasCustomResearchTools: Boolean(options.researchTools),
+        });
+      const convergenceBudget =
+        effectiveWireMaxRounds ??
+        (readonlyConvergenceEligible ? DEFAULT_READONLY_SUBAGENT_MAX_ROUNDS : undefined);
+      const convergenceGuard =
+        readonlyConvergenceEligible && convergenceBudget !== undefined && convergenceBudget >= 3
+          ? createReadonlyConvergenceGuard({
+              role,
+              maxRounds: convergenceBudget,
+              tools: candidateTools,
+            })
+          : undefined;
+      const effectiveTools = convergenceGuard
+        ? convergenceGuard.wrappedTools
+        : candidateTools.map((tool) => {
+            if (
+              !options.researchTools ||
+              (tool.id !== 'web_search' && tool.id !== 'web_fetch' && !researchToolPolicy(tool.id))
+            )
+              return tool;
+            const toolId = tool.id as Parameters<
+              NonNullable<ExplicitChildInvokeOptions['researchTools']>['beforeExecute']
+            >[0];
+            const hooks = options.researchTools;
+            return {
+              ...tool,
+              async execute(params: unknown, toolCtx: ToolContext) {
+                hooks.beforeExecute(toolId, toolCtx);
+                const result = await tool.execute(params, toolCtx);
+                return hooks.onResult(toolId, result, toolCtx) ?? result;
+              },
+            };
           });
-        } catch (childErr) {
-          const msg = childErr instanceof Error ? childErr.message : String(childErr);
-          if (canUseDirectNativeOneShot && msg.includes('native-child-oneshot-role-required')) {
-            await runDirectOneShot();
-          } else {
-            throw childErr;
+      const canUseDirectNativeOneShot =
+        isStrictOneshotRole(role) &&
+        !options.operation &&
+        !options.discussionClaim &&
+        !options.atlasSyncReview &&
+        !solverScope &&
+        effectiveTools.length === 0 &&
+        typeof nativeDialogue?.runNativeOneShot === 'function';
+      const preferDirectNativeOneShot =
+        canUseDirectNativeOneShot && (role === 'reader-audit' || role === 'reader-audit-agent');
+      const runDirectOneShot = async (): Promise<void> => {
+        const resolvedModelRef = overrideRef ??
+          assignmentModelRef(dispatchAssignment) ?? { keyId: 'default', modelId: 'default' };
+        const resolvedThinking =
+          overrideRef === undefined ? assignmentThinkingControl(dispatchAssignment) : undefined;
+        const res = await runDirectNativeChildOneShot({
+          nativeDialogue: nativeDialogue!,
+          childSession,
+          role,
+          eventRole,
+          source: options.source,
+          spawnDepth: options.spawnDepth,
+          systemPrompt,
+          userContent: enrichedPrompt,
+          modelRef: resolvedModelRef,
+          thinkingLevel: mapNativeThinkingLevel(resolvedThinking),
+          fallbacks: dispatchFallbacks,
+          abort: options.abort,
+          emitChildEvent: options.emitChildEvent,
+          childEmitDelta,
+          childOnMessage,
+          onModelSelected: options.onModelSelected,
+          onTerminal: options.onTerminal,
+        });
+        terminal = res.terminal;
+        nativeMessages = res.messages;
+      };
+      try {
+        if (preferDirectNativeOneShot) {
+          await runDirectOneShot();
+        } else {
+          try {
+            nativeMessages = await runNativeDialogueTurn({
+              sessionId: childSession.id,
+              session: childSession,
+              userContent: enrichedPrompt,
+              ...(origin ? { origin } : {}),
+              ...(options.operation ? { operation: options.operation } : {}),
+              ...(options.discussionClaim ? { discussionClaim: options.discussionClaim } : {}),
+              ...(options.toolCandidates === undefined
+                ? {}
+                : { toolCandidates: options.toolCandidates }),
+              requestId: `child:${childSession.id}`,
+              turnStartIndex: 0,
+              systemPrompt,
+              tools: effectiveTools,
+              modelRef: overrideRef ?? assignmentModelRef(dispatchAssignment),
+              thinking:
+                overrideRef === undefined
+                  ? assignmentThinkingControl(dispatchAssignment)
+                  : undefined,
+              fallbacks: dispatchFallbacks?.length ? dispatchFallbacks : undefined,
+              abort: options.abort,
+              sendEvent: (event) => {
+                if (event.type === 'delta') childEmitDelta?.(event.data);
+                else if (event.type === 'model-fallback') emitChild(event);
+              },
+              onLaneMessage: solverScope
+                ? (message) => addMessage(childSession.id, message)
+                : (childOnMessage ?? (() => {})),
+              emitChildEvent: options.emitChildEvent,
+              lane: 'child',
+              parentSessionId: childSession.parentId,
+              role,
+              spawnDepth: options.spawnDepth,
+              enableQuestionChannel: false,
+              ...(effectiveWireMaxRounds === undefined
+                ? {}
+                : { maxRounds: effectiveWireMaxRounds }),
+              onChildTerminal: (value) => {
+                terminal = value;
+                options.onTerminal?.(value);
+              },
+              ...(options.atlasSyncReview ? { atlasSyncReview: options.atlasSyncReview } : {}),
+            });
+          } catch (childErr) {
+            const msg = childErr instanceof Error ? childErr.message : String(childErr);
+            if (canUseDirectNativeOneShot && msg.includes('native-child-oneshot-role-required')) {
+              await runDirectOneShot();
+            } else {
+              throw childErr;
+            }
           }
         }
+      } catch (error) {
+        if (isNonRecoverableControlError(error, options.abort)) throw error;
+        caughtError = error;
       }
-    } catch (error) {
-      if (isNonRecoverableControlError(error, options.abort)) throw error;
-      caughtError = error;
-    }
 
-    let nativeContent =
-      terminal?.content ??
-      [...nativeMessages].reverse().find((message) => message.role === 'assistant')?.content ??
-      '';
-    const collectedEvidence = convergenceGuard?.getEvidence() ?? [];
-    if (
-      convergenceGuard &&
-      convergenceBudget !== undefined &&
-      !nativeContent.trim() &&
-      collectedEvidence.length > 0 &&
-      isReadonlyRoundLimitFailure(terminal, caughtError)
-    ) {
-      nativeContent = buildReadonlyEvidenceFallback(role, collectedEvidence, convergenceBudget);
-      const fallbackTerminal: ExplicitChildTerminal = {
-        status: 'completed',
-        content: nativeContent,
-        committedRounds: terminal?.committedRounds ?? convergenceGuard.getObservedRounds(),
-      };
-      terminal = fallbackTerminal;
-      options.onTerminal?.(fallbackTerminal);
-      logger.warn(
-        {
-          role,
-          sessionId: childSession.id,
-          maxRounds: convergenceBudget,
-          evidenceCount: collectedEvidence.length,
-        },
-        'readonly subagent hit round limit → synthesized grounded empirical evidence fallback',
-      );
-      caughtError = undefined;
+      let nativeContent =
+        terminal?.content ??
+        [...nativeMessages].reverse().find((message) => message.role === 'assistant')?.content ??
+        '';
+      const collectedEvidence = convergenceGuard?.getEvidence() ?? [];
+      if (
+        convergenceGuard &&
+        convergenceBudget !== undefined &&
+        !nativeContent.trim() &&
+        collectedEvidence.length > 0 &&
+        isReadonlyRoundLimitFailure(terminal, caughtError)
+      ) {
+        nativeContent = buildReadonlyEvidenceFallback(role, collectedEvidence, convergenceBudget);
+        terminal = {
+          status: 'completed',
+          content: nativeContent,
+          committedRounds: terminal?.committedRounds ?? convergenceGuard.getObservedRounds(),
+        };
+        options.onTerminal?.(terminal);
+        logger.warn(
+          {
+            role,
+            sessionId: childSession.id,
+            maxRounds: convergenceBudget,
+            evidenceCount: collectedEvidence.length,
+          },
+          'readonly subagent hit round limit → synthesized grounded empirical evidence fallback',
+        );
+        caughtError = undefined;
+      }
+      if (caughtError !== undefined) throw caughtError;
+      if (terminal?.status === 'aborted' || options.abort.aborted) {
+        [childDoneStatus, childDoneError] = ['aborted', terminal?.error];
+      } else if (terminal?.status === 'error' || terminal?.status === 'stopped') {
+        [childDoneStatus, childDoneError] = ['error', terminal.error ?? terminal.reason];
+      } else if (!nativeContent.trim()) {
+        [childDoneStatus, childDoneError] = ['error', terminal?.error ?? 'empty-output'];
+      } else {
+        childDoneStatus = 'completed';
+      }
+      return { content: nativeContent, ...(overrideRef ? { resolvedModelRef: overrideRef } : {}) };
+    } catch (err) {
+      const abortLike =
+        options.abort.aborted || (err instanceof Error && err.name === 'AbortError');
+      childDoneStatus = abortLike ? 'aborted' : 'error';
+      childDoneError = err instanceof Error ? err.message : String(err);
+      throw err;
+    } finally {
+      emitChild({
+        type: 'child-done',
+        data: { status: childDoneStatus, ...(childDoneError ? { error: childDoneError } : {}) },
+      });
     }
-    if (caughtError !== undefined) {
-      throw caughtError;
-    }
-    return {
-      content: nativeContent,
-      ...(overrideRef ? { resolvedModelRef: overrideRef } : {}),
-    };
   };
 }

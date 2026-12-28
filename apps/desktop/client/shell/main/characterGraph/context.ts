@@ -51,7 +51,10 @@ import {
   stripRestrictedTextBlocks,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
-import { narrowDualTrackDocSchema, narrowGraphContextDocSchema } from '@closure/creative-domains/characterGraph/readonlyGraphState';
+import {
+  narrowDualTrackDocSchema,
+  narrowGraphContextDocSchema,
+} from '@closure/creative-domains/characterGraph/readonlyGraphState';
 import { graphSelectionProjection } from '@closure/creative-domains/characterGraph/selectionIdentity';
 
 export const CHARACTER_GRAPH_LIMITS = Object.freeze({
@@ -91,10 +94,13 @@ export class GraphWorkBudget {
   get remaining(): number {
     return this.limit - this.work.sourceReads - this.work.visitedNodes - this.work.examinedEdges;
   }
-  charge(kind: keyof QualifiedGraphResult['work']): void {
-    this.signal.throwIfAborted();
+  chargeArchive(kind: keyof QualifiedGraphResult['work']): void {
     if (this.remaining === 0) throw new CharacterGraphBudgetExceeded();
     this.work[kind]++;
+  }
+  charge(kind: keyof QualifiedGraphResult['work']): void {
+    this.signal.throwIfAborted();
+    this.chargeArchive(kind);
   }
   read<T>(read: () => T): T {
     this.charge('sourceReads');
@@ -108,18 +114,17 @@ export const graphProjectSourceRevision = (
 ) => hash(source);
 
 /** Exactly the reviewed consumer's matching key. It is never an authority. */
-export function graphContextKey(context: GraphContext): string {
-  return JSON.stringify([
-    context.projectId,
-    context.mode,
-    context.horizonRef,
-    context.storyTimeRef,
-    context.povRef,
-    context.sourceRevision,
-    context.projectionRevision,
-    context.semanticRevision,
+export const graphContextKey = (c: GraphContext): string =>
+  JSON.stringify([
+    c.projectId,
+    c.mode,
+    c.horizonRef,
+    c.storyTimeRef,
+    c.povRef,
+    c.sourceRevision,
+    c.projectionRevision,
+    c.semanticRevision,
   ]);
-}
 
 export function boundedGraphRequest(request: GraphRequest): GraphBudget {
   if (
@@ -914,12 +919,7 @@ export function sanitizeDualTrackSnapshotOutputsForTrack(
     beliefEdges: DualTrackGraphEdge[];
     dramaticDiscrepancies: DramaticDiscrepancy[];
   },
-): {
-  nodes: DualTrackGraphNode[];
-  actualEdges: DualTrackGraphEdge[];
-  beliefEdges: DualTrackGraphEdge[];
-  dramaticDiscrepancies: DramaticDiscrepancy[];
-} {
+) {
   if (ctx.allowAdult) return payload;
   const nodes = payload.nodes.flatMap((node) => {
     if (isDualTrackAdultActor(ctx, node.actorId)) return [];
@@ -964,9 +964,8 @@ export function sanitizeDualTrackSnapshotOutputsForTrack(
       isDualTrackAdultActor(ctx, d.fromActorId) ||
       isDualTrackAdultActor(ctx, d.toActorId) ||
       isDualTrackAdultActor(ctx, d.observerId)
-    ) {
+    )
       return [];
-    }
     if (!keptNodeIds.has(d.fromActorId) || !keptNodeIds.has(d.toActorId)) return [];
     const pruned = pruneRestrictedJsonValue(d, DUAL_TRACK_ADULT_PRUNE);
     if (!pruned.actualRelationSummary?.trim() || !pruned.perceivedRelationSummary?.trim())

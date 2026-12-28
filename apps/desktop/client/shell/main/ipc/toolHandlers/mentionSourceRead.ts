@@ -238,7 +238,7 @@ export function mentionReferenceRead(read: ToolHandler): ToolHandler {
               ctx.projectDir,
               qualification.episodeId,
               snapshots.get(qualification.episodeId)!,
-              ctx.abort,
+              undefined,
               qualification.nativeReceipt,
               request,
             );

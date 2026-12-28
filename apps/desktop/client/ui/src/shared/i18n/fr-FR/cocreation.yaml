@@ -521,6 +521,13 @@ cocreation:
       title: Passage de relais et ajustements
       autoFactsTitle: Rappels factuels automatiques
       autoFactsEmpty: Aucun rappel automatique.
+      handoffHeader: Passation du tome {index} « {volume} » (ch. {chapters})
+      handoffMetrics: Tenue {fulfillment}, {overdue} en retard, ~{avgWords} mots/ch., {unresolvedThreads} fils ouverts
+      handoffForeshadows: Annonces en cours
+      handoffInfoGaps: Écarts d’information ouverts
+      handoffGrowth: Évolution des personnages
+      handoffHighlights: Passages à préserver
+      handoffMandates: Rappels pour la suite
       mandatesTitle: Propositions à valider (cocher pour appliquer)
       mandatesEmpty: Aucune proposition en attente.
       notesLabel: Notes et passages favoris

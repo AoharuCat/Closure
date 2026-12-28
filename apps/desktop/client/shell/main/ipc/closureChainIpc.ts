@@ -121,6 +121,10 @@ import {
 import { installTemporalFactsChainArtifactInjector } from './toolHandlers/storySyncSurgicalBridge';
 import { settleStorySyncSettingMdPatches } from './toolHandlers/settingMdSurgicalGuardBridge';
 import {
+  ensureReExtractChapterHostBridgeRegistered,
+  finalizeReExtractedChapterPostWriteHelper,
+} from './reExtractHostBridge';
+import {
   emitTerminalChainSentinel,
   isIpcAbortError,
   makeChainEventSender,
@@ -1777,8 +1781,15 @@ export function registerClosureChainIpc(
               errors: runErrors,
             };
           } catch (error) {
+            const abortReason =
+              abort.signal.reason !== undefined ? String(abort.signal.reason) : undefined;
             getLogger().error(
-              { err: error, operation },
+              {
+                err: error,
+                operation,
+                signalAborted: abort.signal.aborted,
+                ...(abortReason ? { abortReason } : {}),
+              },
               'manual chapter intake or execution failed',
             );
             const reason = error instanceof Error ? error.message : String(error);
@@ -2646,8 +2657,19 @@ export function registerClosureChainIpc(
             return summary;
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
+            const abortReason =
+              resumeAbortController.signal.reason !== undefined
+                ? String(resumeAbortController.signal.reason)
+                : undefined;
             getLogger().error(
-              { err: msg, projectPath, sessionId, action },
+              {
+                err: msg,
+                projectPath,
+                sessionId,
+                action,
+                signalAborted: resumeAbortController.signal.aborted,
+                ...(abortReason ? { abortReason } : {}),
+              },
               'closure:resume-chapter-chain: failed',
             );
             const rid = expectedRunId ?? runtime.getChainSnapshot(sessionId)?.runId;
@@ -2813,6 +2835,7 @@ export function registerClosureChainIpc(
             registerStreamAbortController(parent.id, abortController);
             let archivePending = false;
             try {
+              ensureReExtractChapterHostBridgeRegistered();
               captureStorySyncBaselinesFromDisk(projectPath);
               const result = await runtime.reExtractChapter(parent.id, {
                 chapterId,
@@ -3282,7 +3305,7 @@ export async function listStaleChaptersForProject(
   }
 }
 
-async function finalizeReExtractedChapterPostWrite(input: {
+const finalizeReExtractedChapterPostWrite = (input: {
   projectPath: string;
   chapterId: string;
   episodeId?: string;
@@ -3290,52 +3313,12 @@ async function finalizeReExtractedChapterPostWrite(input: {
   result: ReExtractChapterResult;
   refreshPrefix: 're_extract' | 'sync_chapter_state';
   logLabel?: string;
-}): Promise<void> {
-  const { projectPath, chapterId, episodeId, autonomy, result, refreshPrefix, logLabel } = input;
-  const resolvedChapterId = result.chapterId ?? chapterId;
-  const resolvedEpisodeId = result.episodeId ?? episodeId;
-  try {
-    const chapterPath = path.join(projectPath, 'chapters', `${resolvedChapterId}.md`);
-    assertWithinProject(projectPath, chapterPath);
-    if (existsSync(chapterPath)) {
-      const bodyText = stripChapterFrontmatter(readFileSync(chapterPath, 'utf-8'));
-      if (bodyText.trim().length > 0) {
-        await writeLintChapterLedger({ projectPath, chapterId: resolvedChapterId, text: bodyText });
-        await settleChapterProseAndEvolution({
-          projectPath,
-          chapterId: resolvedChapterId,
-          ...(resolvedEpisodeId ? { episodeId: resolvedEpisodeId } : {}),
-          text: bodyText,
-          permissionMode: autonomy,
-          onRecordSelfEvolution: recordVerifiedChapterSelfEvolution,
-        });
-      }
-    }
-  } catch (lintErr) {
-    if (logLabel) {
-      getLogger().warn(
-        {
-          err: lintErr instanceof Error ? lintErr.message : String(lintErr),
-          projectPath,
-          chapterId: resolvedChapterId,
-        },
-        `${logLabel}: lint/evolution settlement skipped (best-effort)`,
-      );
-    }
-  }
-  const settled = await settleStorySyncSettingMdPatches(projectPath, resolvedChapterId, result);
-  if (!settled.blocked) {
-    await clearChapterStaleAfterReExtractBestEffort(projectPath, resolvedChapterId);
-  }
-  void import('../graphRag/applicationProduction')
-    .then((m) =>
-      m.scheduleBestEffortSdkNwmPostWriteRefresh({
-        projectPath,
-        reason: `${refreshPrefix}:${resolvedChapterId}`,
-      }),
-    )
-    .catch(() => undefined);
-}
+}): Promise<void> =>
+  finalizeReExtractedChapterPostWriteHelper({
+    ...input,
+    onRecordSelfEvolution: recordVerifiedChapterSelfEvolution,
+    clearChapterStale: clearChapterStaleAfterReExtractBestEffort,
+  });
 
 /**
  * 供 `sync_chapter_state` 工具复用的单源章节状态同步引擎（与 `closure:re-extract-chapter` 等价）。
@@ -3467,6 +3450,7 @@ export async function executeSyncChapterStateForTool(input: {
     registerStreamAbortController(parent.id, abortController);
     let archivePending = false;
     try {
+      ensureReExtractChapterHostBridgeRegistered();
       captureStorySyncBaselinesFromDisk(projectPath);
       const skipWorldExtraction =
         input.forceWorldExtraction !== true &&

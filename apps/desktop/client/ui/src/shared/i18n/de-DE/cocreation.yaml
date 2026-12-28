@@ -521,6 +521,13 @@ cocreation:
       title: Übergabe & Überarbeitung
       autoFactsTitle: Automatische Faktenhinweise
       autoFactsEmpty: Keine automatischen Hinweise.
+      handoffHeader: Band {index} „{volume}“ (Kap. {chapters}) Übergabe
+      handoffMetrics: Erfüllung {fulfillment}, {overdue} überfällig, ~{avgWords} Wörter/Kap., {unresolvedThreads} offene Fäden
+      handoffForeshadows: Offene Andeutungen
+      handoffInfoGaps: Offene Wissenslücken
+      handoffGrowth: Figurenentwicklung
+      handoffHighlights: Bewahrte Höhepunkte
+      handoffMandates: Hinweise für den nächsten Abschnitt
       mandatesTitle: Vorgeschlagene Änderungen (per Haken aktivieren)
       mandatesEmpty: Keine offenen Vorschläge.
       notesLabel: Notizen & Lieblingsstellen

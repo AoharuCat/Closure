@@ -818,11 +818,11 @@ export class ArtifactStore {
   }
 
   async getVerifiedDirectory(): Promise<string> {
-    if (!this.verified) throw new ArtifactStoreError('artifact-not-verified');
-    await this.verified.assertUnchanged();
-    return this.verified.directory;
+    const verified = this.verified;
+    if (!verified) throw new ArtifactStoreError('artifact-not-verified');
+    await verified.assertUnchanged();
+    return verified.directory;
   }
-
   async cancel(operationId: string): Promise<void> {
     const operation = this.active;
     if (!operation || operation.id !== operationId)

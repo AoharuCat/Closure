@@ -23,6 +23,28 @@ export const writeChapterTool = defineTool({
   execute: executeChapterWorkflow,
 });
 
+function formatAbortedChapterGuidance(summary: {
+  resumable?: boolean;
+  failedNodeId?: string;
+  completedNodeCount?: number;
+  partialDraftSaved?: boolean;
+}): string {
+  if (summary.resumable === true) {
+    const progress: string[] = [];
+    if (typeof summary.completedNodeCount === 'number' && summary.completedNodeCount > 0) {
+      progress.push(`已完成 ${summary.completedNodeCount} 个前置节点`);
+    }
+    if (typeof summary.failedNodeId === 'string' && summary.failedNodeId.trim().length > 0) {
+      progress.push(`中断节点：${summary.failedNodeId.trim()}`);
+    }
+    const progressText = progress.length > 0 ? `（${progress.join('，')}）` : '';
+    const partialNote =
+      summary.partialDraftSaved === true ? ' 已生成的半稿已保留在章节草稿槽中。' : '';
+    return `【写章中断——已保存可续跑断点】本次写章流程在中断前已保留原生检查点${progressText}。${partialNote}请等待作者发送「继续」或确认续跑指令以从断点恢复，避免盲目从头重跑已完成阶段。`;
+  }
+  return '【写章已中止——无挂起断点】本次写章已干净中止，未保留挂起检查点或未落盘写入；如需重新生成本章，可在确认原因后直接重新调用 write_chapter。';
+}
+
 /** Same chapter orchestration, with an independently qualified main manual origin when supplied. */
 export async function executeChapterWorkflow(
   params: z.infer<typeof writeChapterParams>,
@@ -119,7 +141,7 @@ export async function executeChapterWorkflow(
       control,
     });
     if (execution.busyResult) return execution.busyResult;
-    return await settleChapterPostWrite({
+    const settled = await settleChapterPostWrite({
       params,
       ctx,
       author,
@@ -127,6 +149,14 @@ export async function executeChapterWorkflow(
       gateState,
       execution,
     });
+    if (execution.summary.status === 'aborted') {
+      const guidance = formatAbortedChapterGuidance(execution.summary);
+      return {
+        ...settled,
+        output: settled.output ? `${settled.output}\n${guidance}` : guidance,
+      };
+    }
+    return settled;
   } catch (err) {
     const aborted = isAbortError(err) || ctx.abort.aborted;
     const message = err instanceof Error ? err.message : String(err);
@@ -140,12 +170,22 @@ export async function executeChapterWorkflow(
       },
     });
     if (aborted) {
+      const abortReason =
+        ctx.abort.reason !== undefined ? String(ctx.abort.reason) : message || 'aborted';
+      const savedSnap = ctx.skillExecutor.getChainSnapshot?.(ctx.sessionId);
+      const guidance = formatAbortedChapterGuidance({
+        resumable: savedSnap?.resumable === true,
+        failedNodeId: savedSnap?.failedNodeId ?? savedSnap?.currentNodeId ?? undefined,
+        completedNodeCount: savedSnap?.completedNodes?.length,
+        partialDraftSaved: savedSnap?.partialDraftSaved === true,
+      });
       return {
         title: `write_chapter: ${params.episodeId}`,
-        output: 'Chapter chain aborted.',
+        output: `status: aborted (${abortReason})\n${guidance}`,
         metadata: {
           type: 'workbench-chapter-aborted',
-          reason: message || 'aborted',
+          reason: abortReason,
+          resumable: savedSnap?.resumable === true,
           effectStatus: 'none',
         },
       };

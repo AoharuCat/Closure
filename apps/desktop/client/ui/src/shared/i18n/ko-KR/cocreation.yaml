@@ -521,6 +521,13 @@ cocreation:
       title: 다음 단계 인계 및 개고
       autoFactsTitle: 자동 반영되는 읽기 전용 사실
       autoFactsEmpty: 자동 메모가 없습니다.
+      handoffHeader: 제{index}권 "{volume}" ({chapters}화) 인수인계 요약
+      handoffMetrics: 이행률 {fulfillment}, 지연 {overdue}건, 화당 평균 {avgWords}자, 미회수 단서 {unresolvedThreads}건
+      handoffForeshadows: 이월 복선
+      handoffInfoGaps: 미해결 정보 차
+      handoffGrowth: 캐릭터 변화
+      handoffHighlights: 유지할 명장면
+      handoffMandates: 다음 단계 메모
       mandatesTitle: 확인 대기 개고 제안 (체크 시 반영)
       mandatesEmpty: 대기 중인 제안이 없습니다.
       notesLabel: 메모 및 남길 문장

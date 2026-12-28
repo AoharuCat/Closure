@@ -76,6 +76,12 @@ const NUMBERED_OPERATIONAL_TASK_HEAD_RE =
 const EXPLICIT_DURABLE_CRAFT_MEMORY_RE =
   /(?:记住以后|以后(?:所有书|写书|都)?(?:不要|别|少用|少写|多用|多写|保持|尽量)|跨书(?:记住|不要|别)|所有书都|每本书都|from\s+now\s+on|always\s+avoid)/i;
 
+const CHAPTER_ADVANCE_COMMAND_RE =
+  /^(?:(?:接下来|下面|然后|随后|现在|下一步)[，,、:\s]*)?(?:(?:请|请你|帮我|帮忙|麻烦|麻烦你|先|直接|那么|那)\s*)?(?:(?:继续(?:推进并完成|推进并写|推进并撰写|写完|完成|推进|撰写|编写|写|创作|生成|输出)|(?:推进并完成|推进并写|开始写|开始撰写|写完|完成|撰写|编写|生成|输出|动笔写))\s*(?:第\s*[一二三四五六七八九十百千万\d]+\s*章(?:正文|初稿|草稿|内容|细纲)?|下一章(?:正文|初稿|草稿|内容)?|这一章(?:正文|初稿|草稿|内容)?|这章(?:正文|初稿|草稿|内容)?|本章(?:正文|初稿|草稿|内容)?|当章(?:正文|初稿|草稿|内容)?)(?=$|[\s，,。：:（(吧吗呢])|(?:please\s+)?(?:continue|resume|proceed|write|draft|complete|finish)(?:\s+and\s+(?:complete|finish|write|draft))?\s+(?:chapter|ch\.?)\s*\d+\b)/i;
+
+const ROUTINE_CONTINUITY_REMINDER_RE =
+  /^(?:同时|并|注意|务必|请)?\s*保持(?:与)?(?:前文|上文|前面|之前|现有|既有|当前|设定)[^。！？\n]{0,40}一致\s*$/;
+
 const DIALOGUE_ATTRIBUTION_RE =
   /(?:说道|问道|笑道|冷笑道|叹道|喊道|低声道|轻声道|开口道|冷声道|沉声道|怒道|叫道|答道|回道|呢喃道|嘀咕道|自语道|道|才说|轻声说|低声说|冷声说|开口说|笑着说|叹气说|喃喃说)[：:]?\s*[“"「『]/;
 
@@ -346,6 +352,21 @@ export function shouldSkipWholeUserMessage(trimmedMessage: string): boolean {
   return false;
 }
 
+/**
+ * Detects one-shot chapter-writing / continuation prompts (e.g. "请继续推进并完成第 3 章正文…保持前文…一致")
+ * so routine chapter execution commands are never saved as standing book preferences.
+ */
+export function isChapterAdvanceCommandClause(clause: string): boolean {
+  const trimmed = clause.trim();
+  if (!trimmed) return false;
+  if (EXPLICIT_DURABLE_CRAFT_MEMORY_RE.test(trimmed)) return false;
+  if (CHAPTER_ADVANCE_COMMAND_RE.test(trimmed)) return true;
+  if (!STRONG_DURABLE_DIRECTIVE_RE.test(trimmed) && ROUTINE_CONTINUITY_REMINDER_RE.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
 export function shouldSkipCandidateClause(clause: string): boolean {
   const trimmed = clause.trim();
   if (trimmed.length < 4) return true;
@@ -354,6 +375,7 @@ export function shouldSkipCandidateClause(clause: string): boolean {
   if (isSessionControlCommand(trimmed)) return true;
   if (isQuestionClause(trimmed)) return true;
   if (isNarrativeProseClause(trimmed)) return true;
+  if (isChapterAdvanceCommandClause(trimmed)) return true;
   if (isWorkflowOrchestrationOrWriteCommandClause(trimmed)) return true;
   if (isOneOffAnalysisOrQueryClause(trimmed)) return true;
   if (isOneOffLocalEditClause(trimmed)) return true;

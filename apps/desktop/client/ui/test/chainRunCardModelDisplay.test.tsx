@@ -226,4 +226,47 @@ describe('ChainRunCard 实际供应商/模型与回退原因', () => {
       document.querySelector('[data-chain-step-model="revision-guard-agent"]')?.textContent,
     ).toBe('Model: Local llama');
   });
+
+  it('aborted 归因优先取 failedNodeId / 在流未完成节点 / 下一待跑节点，不误标上一个已完成节点', () => {
+    useAppStore.setState({ resolvedLocale: 'zh-CN' } as any);
+    const { rerender } = render(
+      <ChainRunCard
+        run={baseRun({
+          status: 'aborted',
+          completedNodes: ['brief-compiler-node', 'brief-reviewer-node', 'revision-optimizer-node'],
+          currentNodeId: 'revision-optimizer-node',
+          failedNodeId: 'draft-writer-agent',
+        })}
+      />,
+    );
+    expect(screen.getByText('已中断于：写手')).toBeTruthy();
+    expect(document.querySelector('.chain-run-card-summary')?.textContent).toContain('写手');
+    expect(screen.queryByText('已中断于：改稿意图编译')).toBeNull();
+
+    rerender(
+      <ChainRunCard
+        run={baseRun({
+          status: 'aborted',
+          completedNodes: ['brief-compiler-node', 'brief-reviewer-node', 'revision-optimizer-node'],
+          currentNodeId: 'revision-optimizer-node',
+          streamNodeId: 'draft-writer-agent',
+        })}
+      />,
+    );
+    expect(screen.getByText('已中断于：写手')).toBeTruthy();
+    expect(document.querySelector('.chain-run-card-summary')?.textContent).toContain('写手');
+
+    rerender(
+      <ChainRunCard
+        run={baseRun({
+          status: 'interrupted',
+          completedNodes: ['brief-compiler-node', 'brief-reviewer-node', 'revision-optimizer-node'],
+          currentNodeId: 'revision-optimizer-node',
+          streamNodeId: null,
+        })}
+      />,
+    );
+    expect(screen.getByText('已中断于：写手')).toBeTruthy();
+    expect(document.querySelector('.chain-run-card-summary')?.textContent).toContain('写手');
+  });
 });

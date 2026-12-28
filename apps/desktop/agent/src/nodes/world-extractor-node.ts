@@ -259,17 +259,14 @@ function fullNodesForEpisode(sceneGraph: SceneGraph | undefined, episodeId: stri
   const byId = new Map((sceneGraph?.nodes ?? []).map((n) => [n.id, n]));
   return selectScenesForEpisode(sceneGraph, episodeId).map((s) => byId.get(s.id) ?? s);
 }
-function resolveSceneStoryTime(
-  sg: SceneGraph | undefined,
-  ep: string | undefined,
-): number | undefined {
+function resolveSceneStoryTime(sg?: SceneGraph, ep?: string): number | undefined {
   for (const s of fullNodesForEpisode(sg, ep)) {
     if ('literaryTime' in s && s.literaryTime) return resolveSceneDriftStoryTime(s);
     if (typeof s.storyTime === 'number') return s.storyTime;
   }
   return undefined;
 }
-function buildStoryTimeHint(sg: SceneGraph | undefined, ep: string | undefined): string {
+function buildStoryTimeHint(sg?: SceneGraph, ep?: string): string {
   const scenes = fullNodesForEpisode(sg, ep);
   if (scenes.length === 0) return '（scene_graph 未提供本章场的故事时间线索）';
   const labels = scenes
@@ -287,7 +284,6 @@ function buildStoryTimeHint(sg: SceneGraph | undefined, ep: string | undefined):
   return times.length > 0 ? `storyTime ${times.join(', ')}` : '（scene_graph 未提供故事时间线索）';
 }
 
-/** Shared extraction prompt projection cache entry (reused across 5 axes for identical chapter input). */
 interface WorldExtractionPromptCacheEntry {
   prose: string;
   episodeId: string | undefined;
@@ -311,18 +307,22 @@ export function worldExtractionPromptVariables(
   const calendarsLen = sceneGraph?.narrativeTime?.calendars?.length ?? 0;
   const anchorsLen = sceneGraph?.narrativeTime?.anchors?.length ?? 0;
   for (let i = worldExtractionPromptCache.length - 1; i >= 0; i--) {
-    const entry = worldExtractionPromptCache[i]!;
+    const e = worldExtractionPromptCache[i]!;
     if (
-      entry.prose === prose &&
-      entry.episodeId === episodeId &&
-      entry.sceneGraph === sceneGraph &&
-      entry.nodesLen === nodesLen &&
-      entry.calendarsLen === calendarsLen &&
-      entry.anchorsLen === anchorsLen
-    ) {
-      return { ...entry.vars };
-    }
+      e.prose === prose &&
+      e.episodeId === episodeId &&
+      e.sceneGraph === sceneGraph &&
+      e.nodesLen === nodesLen &&
+      e.calendarsLen === calendarsLen &&
+      e.anchorsLen === anchorsLen
+    )
+      return { ...e.vars };
   }
+  const byId = new Map((sceneGraph?.nodes ?? []).map((n) => [n.id, n]));
+  const alignedScenes = selectScenesForEpisode(sceneGraph, episodeId).map((s) => {
+    const full = byId.get(s.id);
+    return full ? { ...s, storyTime: resolveSceneDriftStoryTime(full) } : s;
+  });
   const vars: Record<string, string> = {
     sourceAnnotationContext: JSON.stringify({
       coordinateSpace: 'chapter-body-bom-stripped-crlf-lf',
@@ -337,7 +337,7 @@ export function worldExtractionPromptVariables(
       rule: 'Use exact source assertions and independent event/acquisition/disclosure times. Omit unsupported dimensions. This context is not a publication credential.',
     }),
     draftText: stripChapterFrontmatter(prose.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')),
-    sceneGraph: formatCompactPromptKv(selectScenesForEpisode(sceneGraph, episodeId)),
+    sceneGraph: formatCompactPromptKv(alignedScenes),
     episodeId: episodeId ?? '（未提供）',
     storyTime: buildStoryTimeHint(sceneGraph, episodeId),
   };

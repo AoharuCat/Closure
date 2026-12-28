@@ -202,7 +202,7 @@ writing:
     backToChat: "Retour au chat"
     abortedTitle: "Chaîne interrompue"
     abortedBody: "L'exécution a été interrompue — soit par abandon en relecture, soit passivement (coupure de flux / fin de tour)."
-    abortedKept: "Réflexions, recherches et instantanés déjà produits restent dans la frise ci-dessus."
+    abortedKept: "Réflexions, recherches et instantanés déjà produits restent dans la frise ci-dessous."
     continueFromStep: "Poursuivre le chapitre (étape {step})"
     continueChapter: "Poursuivre le chapitre"
     abortChapter: "Abandonner le chapitre"

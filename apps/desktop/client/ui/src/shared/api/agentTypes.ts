@@ -154,7 +154,8 @@ export type AgentChildStreamEvent = {
     | { type: 'started'; data: Record<string, never> }
     | { type: 'model-fallback'; data: ModelFallbackEventData }
     | { type: 'model-selected'; data: ModelSelectedEventData }
-    | { type: 'model_retry'; data: ModelRetryStatusEvent };
+    | { type: 'model_retry'; data: ModelRetryStatusEvent }
+    | { type: 'child-done'; data: { status: 'completed' | 'aborted' | 'error'; error?: string } };
 };
 
 export type RefusalLadderStage = 'l1-same-model' | 'l2-tavern' | 'l3-fallback';

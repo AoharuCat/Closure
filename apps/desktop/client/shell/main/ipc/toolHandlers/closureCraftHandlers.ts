@@ -37,6 +37,7 @@ import { getLogger } from '@closure/shell-core/logger';
 import type { ToolHandler } from './types';
 import path from 'node:path';
 import { researchArchiveRead } from './researchArchiveRead';
+import { withSettledAbortScope } from '../../db/archiveGuardAbortScope';
 import type { MaterialExtractionEvidence } from '../../db/retrievalMaterialEvidence';
 import {
   craftTermsReadInputSchema,
@@ -92,7 +93,7 @@ export interface MaterialChunkHitEvidence {
 
 interface MaterialChunkEvidence {
   hits: ReadonlyMap<string, MaterialChunkHitEvidence>;
-  assertCurrent?: () => void;
+  assertCurrent?: (checkSignal?: AbortSignal) => void;
 }
 
 type CurrentMaterialProof = { craftIds: readonly string[]; assertCurrent: () => void };
@@ -172,8 +173,8 @@ async function collectMaterialChunkEvidence(
         }
       }
     };
-    const proofIsCurrent = (proof: CurrentMaterialProof): boolean => {
-      signal.throwIfAborted();
+    const proofIsCurrent = (proof: CurrentMaterialProof, checkSignal?: AbortSignal): boolean => {
+      checkSignal?.throwIfAborted();
       proof.assertCurrent();
       return JSON.stringify([...readCraftRows()]) === JSON.stringify([...craftRowSnapshot]);
     };
@@ -200,7 +201,9 @@ async function collectMaterialChunkEvidence(
         continue;
       }
 
-      const read = await readMaterialEvidence(materialId, projectDir, null, signal);
+      const read = await withSettledAbortScope(signal, (s) =>
+        readMaterialEvidence(materialId, projectDir, null, s),
+      );
       signal.throwIfAborted();
       const { body, assertCurrent, ...sourceEvidence } = read;
 
@@ -279,7 +282,7 @@ async function collectMaterialChunkEvidence(
     }
 
     for (const proof of proofs) {
-      if (!proofIsCurrent(proof))
+      if (!proofIsCurrent(proof, signal))
         markCurrentProofStale(proof, 'material-source-index-or-entry-changed');
     }
     const currentProofs = proofs.filter((proof) =>
@@ -290,12 +293,11 @@ async function collectMaterialChunkEvidence(
       ...(currentProofs.length === 0
         ? {}
         : {
-            assertCurrent: () => {
-              signal.throwIfAborted();
-              for (const proof of currentProofs) {
-                if (!proofIsCurrent(proof))
+            assertCurrent: (checkSignal?: AbortSignal) => {
+              checkSignal?.throwIfAborted();
+              for (const proof of currentProofs)
+                if (!proofIsCurrent(proof, checkSignal))
                   throw new Error('query-craft-material-evidence-changed');
-              }
             },
           }),
     };
@@ -349,15 +351,7 @@ export interface CardRenderContext {
   archiveBasis?: unknown;
 }
 
-/**
- * W4.1 卡回查缝（mirror F-02 collectMaterialSpanNotes 的 lazy 动态引入 + best-effort
- * 形态）：命中含 `card:` 前缀行 → decodeCardCraftId → getCraftCard + 词目名 + 讲法材料名。
- *
- * - **状态漂移 belt**：entry 行只应在 verified 时存在（F-06），但命中在回查时卡可能已被
- *   删/降级——非 verified / 缺行 → 该命中降级跳过（warn 留痕），绝不炸（never-throws）。
- * - **整缝失败**（动态引入/首查抛错）→ 返回 undefined：卡命中走 entry body 兜底渲染
- *   （doc 形态——rank 过滤缺席但内容可见，好于静默丢块）。
- */
+/** Lazy best-effort card lookup (`card:` craft hits); never throws on missing/demoted cards. */
 async function collectCardRenderContext(
   hits: CraftHit[],
   projectDir: string,
@@ -419,8 +413,8 @@ async function collectCardRenderContext(
           const root =
             material?.scope === 'global' ? materialIndexer.getGlobalMaterialsRoot() : projectDir;
           const { assertCraftMediaEvidenceCurrent } = await import('./craftMediaEvidence');
-          const assertCurrent = () => {
-            signal.throwIfAborted();
+          const assertCurrent = (checkSignal?: AbortSignal) => {
+            checkSignal?.throwIfAborted();
             if (
               t.stale ||
               !material ||
@@ -432,10 +426,10 @@ async function collectCardRenderContext(
             assertCraftMediaEvidenceCurrent(t.mediaEvidence, material, root);
           };
           try {
-            assertCurrent();
+            assertCurrent(signal);
             materialProofs.push({
               basis: { teachingId: t.teachingId, mediaEvidence: t.mediaEvidence },
-              assertCurrent,
+              assertCurrent: () => assertCurrent(),
             });
           } catch {
             complete = false;
@@ -443,7 +437,9 @@ async function collectCardRenderContext(
           }
           continue;
         }
-        const read = await readMaterialEvidence(t.materialId, projectDir, null, signal);
+        const read = await withSettledAbortScope(signal, (s) =>
+          readMaterialEvidence(t.materialId, projectDir, null, s),
+        );
         const anchors = [t.anchor, ...(t.evidence?.anchors ?? [])];
         if (
           t.stale ||
@@ -495,7 +491,6 @@ async function collectCardRenderContext(
               if (JSON.stringify({ notes: currentNotes, materialNames: currentNames }) !== snapshot)
                 throw new Error('archive-craft-render-input-changed');
               for (const read of materialProofs) read.assertCurrent();
-              signal.throwIfAborted();
             },
           }
         : {}),
@@ -728,24 +723,25 @@ export const queryCraftHandler: ToolHandler = async (ctx) => {
       );
     }
     let archiveSelection: { basis: unknown; assertCurrent: () => void } | undefined;
-    const hits = await searchCraft(query, {
-      craftType: craft_type,
-      tags,
-      allowAdult,
-      k,
-      signal: abort,
-      mediaProjectDir: ctx.projectDir,
-      querySession: ctx.retrievalQuerySession,
-      revalidate: ctx.validateReadContext,
-      rerankIdentity,
-      includeMaterialChunks: true,
-      onArchiveSelection: (basis, assertCurrent) =>
-        void (archiveSelection = { basis, assertCurrent }),
-    });
+    const hits = await withSettledAbortScope(abort, (signal) =>
+      searchCraft(query, {
+        craftType: craft_type,
+        tags,
+        allowAdult,
+        k,
+        signal,
+        mediaProjectDir: ctx.projectDir,
+        querySession: ctx.retrievalQuerySession,
+        revalidate: ctx.validateReadContext,
+        rerankIdentity,
+        includeMaterialChunks: true,
+        onArchiveSelection: (basis, assertCurrent) =>
+          void (archiveSelection = { basis, assertCurrent }),
+      }),
+    );
     const spanNotes = await collectMaterialSpanNotes(hits);
     const cardCtx = await collectCardRenderContext(hits, ctx.projectDir, abort);
     const label = query.trim() !== '' ? query : (tags ?? []).map((t) => `#${t}`).join(' ');
-    // Task4：材料 chunk 命中在场 → 渲染与 metadata 都如实报「未核验·契约缺失」（不发明资格）。
     const materialEvidence = await collectMaterialChunkEvidence(
       hits,
       path.resolve(ctx.projectDir),
@@ -755,17 +751,19 @@ export const queryCraftHandler: ToolHandler = async (ctx) => {
       const previousAssertion = ctx.assertSourceOccurrenceDelivery;
       const assertCurrent = materialEvidence.assertCurrent;
       ctx.assertSourceOccurrenceDelivery = () => {
-        assertCurrent();
+        assertCurrent(abort);
         previousAssertion?.();
       };
     }
     if (originalBookend) {
       const assertSources = ctx.assertSourceOccurrenceDelivery;
       ctx.assertSourceOccurrenceDelivery = () => {
+        abort.throwIfAborted();
         assertSources?.();
         originalBookend.assertCurrent();
       };
     }
+    abort.throwIfAborted();
     ctx.assertSourceOccurrenceDelivery?.();
     const result = {
       title: `query_craft: ${label.slice(0, 40)}`,
@@ -809,7 +807,6 @@ export const queryCraftHandler: ToolHandler = async (ctx) => {
         selection.assertCurrent();
         materialEvidence?.assertCurrent?.();
         cardCtx?.archiveAssertCurrent?.();
-        abort.throwIfAborted();
       },
     );
   } catch (err) {

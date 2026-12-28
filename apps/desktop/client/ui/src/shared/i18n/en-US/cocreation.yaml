@@ -521,6 +521,13 @@ cocreation:
       title: Next-Stage Handoff & Revisions
       autoFactsTitle: Auto-applied read-only fact notes
       autoFactsEmpty: No automatic fact reminders yet.
+      handoffHeader: Volume {index} "{volume}" (Ch. {chapters}) handoff summary
+      handoffMetrics: Fulfillment {fulfillment}, {overdue} overdue, ~{avgWords} words/ch, {unresolvedThreads} open threads
+      handoffForeshadows: Carry-over foreshadowing
+      handoffInfoGaps: Open information gaps
+      handoffGrowth: Character growth
+      handoffHighlights: Author highlights
+      handoffMandates: Next-stage reminders
       mandatesTitle: Proposed outline changes (check to apply)
       mandatesEmpty: No pending outline proposals.
       notesLabel: Notes & favorite lines

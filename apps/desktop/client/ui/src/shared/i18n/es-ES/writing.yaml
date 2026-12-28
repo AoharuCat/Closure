@@ -202,7 +202,7 @@ writing:
     backToChat: "Volver al panel de chat"
     abortedTitle: "Cadena interrumpida"
     abortedBody: "La cadena fue interrumpida — por cancelación manual o corte pasivo (corte de flujo o fin de turno)."
-    abortedKept: "El razonamiento, investigación y capturas previas permanecen arriba en la línea temporal."
+    abortedKept: "El razonamiento, investigación y capturas previas permanecen abajo en la línea temporal."
     continueFromStep: "Seguir cap. (desde paso {step})"
     continueChapter: "Continuar capítulo"
     abortChapter: "Abandonar capítulo"

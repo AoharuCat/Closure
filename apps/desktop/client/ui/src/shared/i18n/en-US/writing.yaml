@@ -213,7 +213,7 @@ writing:
     backToChat: "Back to chat panel"
     abortedTitle: "Chain interrupted"
     abortedBody: "The chain run was interrupted — either you aborted it during review, or it was cut passively (stream cut / turn ended)."
-    abortedKept: "Produced thinking, investigation and artifact snapshots stay in the timeline above for review."
+    abortedKept: "Produced thinking, investigation and artifact snapshots stay in the timeline below for review."
     continueFromStep: "Continue chapter (from step {step})"
     continueChapter: "Continue chapter"
     abortChapter: "Abandon chapter"

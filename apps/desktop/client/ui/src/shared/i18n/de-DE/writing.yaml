@@ -202,7 +202,7 @@ writing:
     backToChat: "Zurück zum Chat"
     abortedTitle: "Kette unterbrochen"
     abortedBody: "Der Lauf wurde unterbrochen – entweder durch deinen Abbruch in der Prüfung oder passiv (Stream-/Zugende)."
-    abortedKept: "Bisherige Überlegungen, Recherchen und Snapshots bleiben oben in der Zeitachse einsehbar."
+    abortedKept: "Bisherige Überlegungen, Recherchen und Snapshots bleiben unten in der Zeitachse einsehbar."
     continueFromStep: "Kapitel fortsetzen (ab Schritt {step})"
     continueChapter: "Kapitel fortsetzen"
     abortChapter: "Kapitel aufgeben"

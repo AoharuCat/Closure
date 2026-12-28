@@ -521,6 +521,13 @@ cocreation:
       title: Transição e revisão de plano
       autoFactsTitle: Lembretes automáticos somente leitura
       autoFactsEmpty: Nenhum lembrete automático.
+      handoffHeader: Passagem do vol. {index} “{volume}” (cap. {chapters})
+      handoffMetrics: Cumprimento {fulfillment}, {overdue} atrasados, ~{avgWords} palavras/cap., {unresolvedThreads} fios abertos
+      handoffForeshadows: Pistas em aberto
+      handoffInfoGaps: Lacunas de informação abertas
+      handoffGrowth: Evolução de personagens
+      handoffHighlights: Destaques preservados
+      handoffMandates: Lembretes para a próxima etapa
       mandatesTitle: Sugestões pendentes (marque para aplicar)
       mandatesEmpty: Nenhuma sugestão pendente.
       notesLabel: Notas e trechos favoritos

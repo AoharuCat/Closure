@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  Json,
   PiNativeChapterCheckpoint,
   PiNativeChapterCheckpointClaim,
   PiNativeChapterCheckpointRef,
@@ -7,7 +8,6 @@ import type {
 } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import type { Json } from '@closure/shared-contracts';
 import { isPlainObject } from './runBudget';
 
 const refuse = (code: string): never => {
@@ -360,12 +360,16 @@ export function createNativeChapterCheckpointStore(input: {
         previous.snapshot.status === 'running' ||
         ((previous.snapshot.status === 'error' || previous.snapshot.status === 'aborted') &&
           previous.snapshot.resumable === true);
+      const expectedCloseout =
+        previous.snapshot.resumable === true
+          ? { ...previous.snapshot, status: 'aborted', resumable: false }
+          : { ...previous.snapshot, status: 'aborted' };
       if (
         !prevResumable ||
         !sameOperation(previous.operation, saved.operation) ||
         canonicalJsonHash(previous.operation as unknown as Json) !==
           canonicalJsonHash(saved.operation as unknown as Json) ||
-        canonicalJsonHash({ ...previous.snapshot, status: 'aborted' } as Json) !== saved.hash
+        canonicalJsonHash(expectedCloseout as Json) !== saved.hash
       )
         return refuse('aborted-history-closeout-mismatch');
       input.qualifyExplicitAbortHistory(tx, saved.operation, request.parentSessionId);
@@ -386,44 +390,37 @@ export function createNativeChapterCheckpointStore(input: {
         claim?: PiNativeChapterCheckpointClaim;
       },
     ): PiNativeChapterCheckpointRef {
+      const { parentSessionId, operation } = request;
       if (
         request.projectPath !== projectPath ||
-        request.operation.projectPath !== projectPath ||
-        !request.parentSessionId
+        operation.projectPath !== projectPath ||
+        !parentSessionId
       )
         return refuse('scope-mismatch');
-      const parsed = snapshotOf(
-        request.snapshot,
-        projectPath,
-        request.parentSessionId,
-        request.operation,
-      );
+      const parsed = snapshotOf(request.snapshot, projectPath, parentSessionId, operation);
       const statusStr = String(parsed.snapshot.status);
       const cancelling = !['running', 'paused'].includes(statusStr);
-      const qualified = qualify(
-        tx,
-        request.operation,
-        cancelling,
-        request.parentSessionId,
-        parsed.snapshot,
-      );
+      const qualified = qualify(tx, operation, cancelling, parentSessionId, parsed.snapshot);
       assertExecution(parsed.snapshot, qualified);
       const resumableTerminal =
         parsed.snapshot.resumable === true &&
         (statusStr === 'error' || statusStr === 'aborted') &&
-        !qualified.cancelled &&
-        !qualified.cancelledOwner &&
-        !qualified.capturedCancellation;
+        !(qualified.cancelled || qualified.cancelledOwner || qualified.capturedCancellation);
       const terminal = cancelling && !resumableTerminal;
       const pointerStatus = terminal ? 'terminal' : statusStr === 'running' ? 'running' : 'paused';
-      const row = current(tx, request.parentSessionId);
+      if (terminal && !qualified.cancelledOwner && parsed.snapshot.resumable === true) {
+        parsed.snapshot.resumable = false;
+        parsed.json = JSON.stringify(parsed.snapshot);
+        parsed.hash = canonicalJsonHash(parsed.snapshot as Json);
+      }
+      const row = current(tx, parentSessionId);
       if (qualified.cancelledOwner || qualified.capturedCancellation) {
         if (parsed.snapshot.status !== 'aborted' || !row || row.run_id !== parsed.snapshot.runId)
           return refuse('cancelled-owner-closeout-only');
         if (!qualified.capturedCancellation) {
-          const original = readVersion(tx, request.parentSessionId, row, true);
+          const original = readVersion(tx, parentSessionId, row, true);
           if (
-            !sameOperation(original.operation, request.operation) ||
+            !sameOperation(original.operation, operation) ||
             canonicalJsonHash({ ...original.snapshot, status: 'aborted' } as Json) !== parsed.hash
           )
             return refuse('cancelled-owner-snapshot-changed');
@@ -439,24 +436,17 @@ export function createNativeChapterCheckpointStore(input: {
         )
           return refOf(request.parentSessionId, row);
         if (row.status === 'consumed') {
-          if (
-            !claim ||
-            !match(claim.ref, request.parentSessionId, row) ||
-            row.claim_id !== claim.id
-          )
+          if (!claim || !match(claim.ref, parentSessionId, row) || row.claim_id !== claim.id)
             return refuse('consumed');
           if (
-            !sameOperation(
-              readVersion(tx, request.parentSessionId, row, cancelling).operation,
-              request.operation,
-            )
+            !sameOperation(readVersion(tx, parentSessionId, row, cancelling).operation, operation)
           )
             return refuse('operation-swapped');
         } else if (row.status === 'running' && row.run_id === parsed.snapshot.runId) {
-          if (!request.previous || !match(request.previous, request.parentSessionId, row))
+          if (!request.previous || !match(request.previous, parentSessionId, row))
             return refuse('revision-conflict');
-          const previous = readVersion(tx, request.parentSessionId, row, cancelling);
-          if (!sameOperation(previous.operation, request.operation)) {
+          const previous = readVersion(tx, parentSessionId, row, cancelling);
+          if (!sameOperation(previous.operation, operation)) {
             // Only a live, already-qualified readonly fallback can change this
             // running owner's ref. Terminal/cancelled writes retain exact identity.
             if (
@@ -552,10 +542,9 @@ export function createNativeChapterCheckpointStore(input: {
       if (!row) return undefined;
       if (request.expectedRunId !== undefined && request.expectedRunId !== row.run_id)
         return refuse('run-mismatch');
-      const version =
-        request.forCancellation === true
-          ? readVersion(tx, request.parentSessionId, row, true)
-          : readResumableVersion(tx, request.parentSessionId, row);
+      const version = request.forCancellation
+        ? readVersion(tx, request.parentSessionId, row, true)
+        : readResumableVersion(tx, request.parentSessionId, row);
       return {
         ref: refOf(request.parentSessionId, row),
         operation: version.operation,

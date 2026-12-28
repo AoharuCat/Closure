@@ -35,6 +35,7 @@ import type { z } from 'zod';
 import type { AgentNode, NodeResult, NodeRunInput } from '../contracts/run';
 import { isAbortError } from './llm-node';
 import { fetchWorldPatchesViaTool } from './world-state-query';
+import { resolveEmotionVerifyWorldPatches } from './reExtractChapterScope';
 import { resolveEpisodeId } from './nodeArtifactHelpers';
 import { registry } from '../tool/registry';
 import { executeChainToolCall } from '../gateway';
@@ -1123,24 +1124,19 @@ export function createEmotionVerifyNode(options?: RunEmotionVerifyOptions): Agen
       }
       const currentEpisodeId = v3Context.episodeId;
 
-      // ── 3. emotional patches（实际轨，6.6 写后抽取，经 db builtin 读 + 本章 filter）──
-      let emotionalPatches: readonly WorldPatch[] | undefined;
-      try {
-        const allPatches = await fetchWorldPatchesViaTool(run.projectPath);
-        if (allPatches && currentEpisodeId) {
-          const prefix = `${currentEpisodeId}:`;
-          emotionalPatches = allPatches.filter((p) => p.sliceId.startsWith(prefix));
-        } else {
-          // currentEpisodeId 缺 → 不 filter（全集，单章/首章/测试 graceful）；allPatches undefined → 透传 undefined。
-          emotionalPatches = allPatches;
-        }
-      } catch (err) {
-        if (isAbortError(err)) throw err;
-        logger.warn(
-          { projectPath: run.projectPath, err: err instanceof Error ? err.message : String(err) },
-          'emotion-verify-node: fetchWorldPatchesViaTool threw → graceful undefined (DTW skipped)',
-        );
-      }
+      // ── 3. emotional patches（实际轨，经 db builtin 读或重提取作用域同链投影）──
+      const emotionalPatches = await resolveEmotionVerifyWorldPatches(
+        run.projectPath,
+        run.artifacts,
+        currentEpisodeId,
+        fetchWorldPatchesViaTool,
+        (err) => {
+          logger.warn(
+            { projectPath: run.projectPath, err: err instanceof Error ? err.message : String(err) },
+            'emotion-verify-node: fetchWorldPatchesViaTool threw → graceful undefined (DTW skipped)',
+          );
+        },
+      );
 
       // ── 4. promise_registry artifact → payoff 事件 + 防贤者时间 desireRenewalContext ──
       const promiseRegistry = isValidPromiseRegistry(run.artifacts['promise_registry'])

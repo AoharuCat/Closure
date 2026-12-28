@@ -65,7 +65,9 @@ export function resolveSceneDriftStoryTime(node: SceneGraph['nodes'][number]): n
 
 /**
  * 本章场 storyTime 窗 [min, max]（`isSceneInEpisode` 单源归属判定 + min-max 归约）。
- * 优先读取 `literaryTime.dayOffset`，缺省回退 `storyTime`。
+ * 优先读取 `literaryTime.dayOffset`，缺省回退 `storyTime`；当同场显式声明了正整数 `storyTime`
+ * 且同时携带 `literaryTime.dayOffset` 时，同步纳入两者的整数坐标，避免 1-based 场序与 0-based
+ * `dayOffset` 造成误报，同时保留 `storyTime === 0` 占位符的 `dayOffset` 严格口径。
  * 窗不可算（sceneGraph / episodeId 缺 / 本章无归属场）→ undefined。守卫与呈现侧共用（单源）。
  */
 export function computeChapterSceneWindow(
@@ -75,11 +77,20 @@ export function computeChapterSceneWindow(
   if (!sceneGraph || !episodeId) return undefined;
   let min: number | undefined;
   let max: number | undefined;
+  const include = (t: number) => {
+    if (min === undefined || t < min) min = t;
+    if (max === undefined || t > max) max = t;
+  };
   for (const node of sceneGraph.nodes) {
     if (!isSceneInEpisode(node, episodeId)) continue;
-    const nodeTime = resolveSceneDriftStoryTime(node);
-    if (min === undefined || nodeTime < min) min = nodeTime;
-    if (max === undefined || nodeTime > max) max = nodeTime;
+    include(resolveSceneDriftStoryTime(node));
+    if (
+      typeof node.storyTime === 'number' &&
+      Number.isFinite(node.storyTime) &&
+      node.storyTime > 0
+    ) {
+      include(Math.round(node.storyTime));
+    }
   }
   if (min === undefined || max === undefined) return undefined;
   return { min, max };

@@ -521,6 +521,13 @@ cocreation:
       title: 下一階段交接與改綱
       autoFactsTitle: 自動生效的唯讀事實提醒
       autoFactsEmpty: 暫無需要自動掛接的事實提醒。
+      handoffHeader: 第 {index} 卷「{volume}」（第 {chapters} 章）交接摘要
+      handoffMetrics: 承諾兌現 {fulfillment}，逾期 {overdue} 項，均章約 {avgWords} 字，未收尾線索 {unresolvedThreads} 條
+      handoffForeshadows: 延續伏筆
+      handoffInfoGaps: 未解資訊差
+      handoffGrowth: 角色變化
+      handoffHighlights: 保留高光
+      handoffMandates: 下階段提醒
       mandatesTitle: 待你確認的改綱建議（勾選後生效）
       mandatesEmpty: 暫無待確認的改綱建議。
       notesLabel: 手寫備註與想留下的高光

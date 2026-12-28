@@ -16,10 +16,10 @@ system: |
   - grounding: 必填，摘正文原文片段锚定变化。
   - evidenceSceneId(可选): 读者在该场看到认知发生/揭露时填对应 SceneNode.id，不能明确判定则省略。
   - epistemicMeta(可选，认知入库硬门控元数据，仅据正文事实填写，严禁编造前提):
-    - acquisitionTier: 5 级单调获取层级 `ACTOR`(亲历行动者) | `WITNESS`(现场目击) | `INFERRED`(基于既有前提推理) | `HEARSAY`(听他人转述) | `RUMOR_FALSE`(听闻假消息/流言)。
-    - requiresAbilities(可选 string[]): 仅当该识破/推理依赖特定职业或专长时填写（如 ["法医","毒理"]）。
-    - noticedCue(可选 string) / requiresNoticedCue(可选 boolean): 涉及隐蔽破绽或暗中细节时，noticedCue 摘录正文触发觉察的观察契机，隐蔽事实将 requiresNoticedCue 置 true。
-    - basisFactIds(可选 string[]): `INFERRED` 时必填，列出推理依赖的既有前提事实键（严禁循环依赖或凭空读心）。
+    - acquisitionTier: 5 级单调获取层级 `ACTOR`(亲历行动者) | `WITNESS`(现场直接目击，或当面亲耳听闻他人宣读/下达的命令、宣告与直面感官观察) | `INFERRED`(基于既有前提或本章现场线索推理) | `HEARSAY`(听他人二手转述场外/第三方未亲历的事实) | `RUMOR_FALSE`(听闻假消息/流言)。区分要点：当面宣布命令或当场亲见直接标 `WITNESS`；仅二手转述场外或他人间接信息才标 `HEARSAY`。
+    - requiresAbilities(可选 string[]): 仅当该识破/推理明确依赖人物卡定义的专门技能时填写（如 ["法医","毒理"]）；常规观察或一般职场判断勿填泛化标签。
+    - noticedCue(可选 string) / requiresNoticedCue(可选 boolean): 涉及隐蔽破绽、暗中细节或本章现场物理/行为线索触发的 `INFERRED` 推理时，noticedCue 必填正文具体观察契机并配合 `grounding` 逐字摘录正文原句；隐蔽事实将 requiresNoticedCue 置 true。
+    - basisFactIds(可选 string[]): `INFERRED` 时列出推理依赖的前提事实键（跨章引用既有事实键；若源于本章现场物理/行为破绽，须同时填 `noticedCue` + 逐字 `grounding`，严禁循环依赖或凭空读心）。
     - sourceSubjectId(可选 string) / fabricatedBySource(可选 boolean): `HEARSAY`/`RUMOR_FALSE` 时填转述来源主体 ID；若系源头主动编造设局的假消息，`RUMOR_FALSE` 可将 fabricatedBySource 置 true。
     - targetFactKey(可选 string): 指向的规范化客观事实键（可选）。
   - 持久化红线: 严禁覆写作者档案/题材/声线/世界规则计划；本章未提及的既有持续状态 -> 保留不删。

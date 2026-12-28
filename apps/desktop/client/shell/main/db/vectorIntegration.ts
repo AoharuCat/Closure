@@ -89,6 +89,7 @@ import type {
   GlobalMaterialDerivedIndexInput,
 } from '../runtime/piDurable/globalMaterialOwner';
 import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import type { QualifiedWriterEntryRead } from './archiveGuardAbortScope';
 import { getLogger } from '@closure/shell-core/logger';
 import {
   LOCAL_EXECUTE_PENDING_LIMIT,
@@ -1734,6 +1735,8 @@ export async function embedVectorDocument(
   return validateVector(result.vectors[0]!, descriptor.dimension);
 }
 
+type SourceReaderFn = (memo?: SourceReaderPassMemo, activeSignal?: AbortSignal | null) => boolean;
+
 function buildSourceReaderWithDeps(
   snapshot: SourceSnapshot,
   allowCreate: boolean,
@@ -1747,16 +1750,17 @@ function buildSourceReaderWithDeps(
     parserDescriptor?: Descriptor;
     parserWitness?: () => void;
   },
-): (memo?: SourceReaderPassMemo) => boolean {
+): SourceReaderFn {
   const { observer, material, craft, parserOwner, parserRead, parserDescriptor, parserWitness } =
     deps;
   const ownerWitnesses = snapshot.refs
     .filter((ref) => ref.work.namespace === 'global' && ref.domain === 'material')
     .map((ref) => material!.captureGlobalMaterialOwnerReadWitness(ref.globalMaterialOwner));
-  return (memo?: SourceReaderPassMemo) =>
+  return (memo?: SourceReaderPassMemo, sig: AbortSignal | null | undefined = signal) =>
     targetWriter.exit(() => {
+      const s = sig ?? undefined;
       try {
-        signal?.throwIfAborted();
+        s?.throwIfAborted();
         // Reuse a single-call synchronous passCache when caller has no batch memo so
         // `resolveProjectWorkIdentity` and `snapshot.refs` share one live project.yaml
         // stat check per synchronous invocation without ever persisting across awaits.
@@ -1777,10 +1781,10 @@ function buildSourceReaderWithDeps(
           )
             return false;
           parserWitness();
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
         }
         if (snapshot.work.namespace === 'project') {
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           let registration: ReturnType<typeof getProjectById>;
           if (memo && memo.projectById.has(snapshot.work.registryId)) {
             registration = memo.projectById.get(snapshot.work.registryId);
@@ -1788,7 +1792,7 @@ function buildSourceReaderWithDeps(
             registration = getProjectById(snapshot.work.registryId);
             memo?.projectById.set(snapshot.work.registryId, registration);
           }
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           if (
             !registration?.path ||
             path.resolve(registration.path) !== path.resolve(snapshot.projectPath)
@@ -1801,7 +1805,7 @@ function buildSourceReaderWithDeps(
             liveWork = observer.resolveProjectWorkIdentity(snapshot.projectPath, callPassCache);
             memo?.workIdentity.set(snapshot.projectPath, liveWork);
           }
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           if (
             !liveWork.ok ||
             liveWork.identity.namespace !== 'project' ||
@@ -1810,12 +1814,12 @@ function buildSourceReaderWithDeps(
             return false;
         }
         for (const witness of ownerWitnesses) {
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           witness.assertCurrent();
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
         }
         const original = snapshot.original;
-        signal?.throwIfAborted();
+        s?.throwIfAborted();
         let selectedCraft:
           | ReturnType<
               typeof import('@closure/storage-engine/db/craftKbPaths').listCraftMdFiles
@@ -1835,9 +1839,9 @@ function buildSourceReaderWithDeps(
               .find((file) => file.craftId === original.craftId);
           }
         }
-        signal?.throwIfAborted();
-        if (!originalCurrent(snapshot, allowCreate, selectedCraft, signal, memo)) return false;
-        signal?.throwIfAborted();
+        s?.throwIfAborted();
+        if (!originalCurrent(snapshot, allowCreate, selectedCraft, s, memo)) return false;
+        s?.throwIfAborted();
         if (snapshot.original?.kind === 'file' && snapshot.original.craftId) {
           const original = snapshot.original;
           if (
@@ -1850,7 +1854,7 @@ function buildSourceReaderWithDeps(
             return false;
         }
         for (const value of snapshot.derived) {
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           const derivedKey = memo ? `${value.domain}\0${value.projectId}\0${value.sourceId}` : '';
           let current: string;
           if (memo && memo.derived.has(derivedKey)) {
@@ -1859,12 +1863,12 @@ function buildSourceReaderWithDeps(
             current = readDerivedSnapshot(value);
             memo?.derived.set(derivedKey, current);
           }
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           if (current !== value.value) return false;
         }
         if (snapshot.original?.kind === 'creative-card') {
           const original = snapshot.original;
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           if (memo) {
             let cardMap = memo.projectCards.get(snapshot.projectPath);
             if (cardMap === undefined) {
@@ -1884,12 +1888,12 @@ function buildSourceReaderWithDeps(
               }
               memo.projectCards.set(snapshot.projectPath, cardMap);
             }
-            signal?.throwIfAborted();
+            s?.throwIfAborted();
             if (!cardMap || cardMap.get(original.id) !== original.value) return false;
           } else {
             // Reuse callPassCache populated above to avoid uncached YAML re-parses.
             const c = observer.readObserverProjectAssetCards(snapshot.projectPath, callPassCache);
-            signal?.throwIfAborted();
+            s?.throwIfAborted();
             if (
               !Array.isArray(c) ||
               JSON.stringify(c.find((x: { id?: string }) => x.id === original.id)) !==
@@ -1899,7 +1903,7 @@ function buildSourceReaderWithDeps(
           }
         }
         for (const ref of snapshot.refs) {
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           const obsKey = memo
             ? `${snapshot.projectPath}\0${ref.work.namespace}\0${ref.work.namespace === 'project' ? `${ref.work.workId}\0${ref.work.registryId}` : ''}\0${ref.domain}\0${ref.sourceId}`
             : '';
@@ -1907,15 +1911,15 @@ function buildSourceReaderWithDeps(
           if (memo && memo.liveObs.has(obsKey)) {
             live = memo.liveObs.get(obsKey)!;
           } else {
-            live = observer.observeSourceLive(snapshot.projectPath, ref, signal, callPassCache);
+            live = observer.observeSourceLive(snapshot.projectPath, ref, s, callPassCache);
             memo?.liveObs.set(obsKey, live);
           }
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           if (!live.ok || !sameSourceRevision(ref, live.observation.ref)) return false;
         }
         return true;
       } catch {
-        signal?.throwIfAborted();
+        s?.throwIfAborted();
         return false;
       }
     });
@@ -1925,7 +1929,7 @@ function tryBuildSourceReaderSync(
   snapshot: SourceSnapshot,
   allowCreate = false,
   signal?: AbortSignal,
-): ((memo?: SourceReaderPassMemo) => boolean) | null {
+): SourceReaderFn | null {
   signal?.throwIfAborted();
   if (snapshot.documentParse) return null;
   const observer = cachedObserverMod;
@@ -1947,12 +1951,11 @@ async function sourceReader(
   snapshot: SourceSnapshot,
   allowCreate = false,
   signal?: AbortSignal,
-): Promise<(memo?: SourceReaderPassMemo) => boolean> {
+): Promise<SourceReaderFn> {
   const sync = tryBuildSourceReaderSync(snapshot, allowCreate, signal);
   if (sync) return sync;
   signal?.throwIfAborted();
   const observer = cachedObserverMod ?? (cachedObserverMod = await import('../fs/sourceObserver'));
-  signal?.throwIfAborted();
   signal?.throwIfAborted();
   const material = snapshot.refs.some(
     (ref) => ref.work.namespace === 'global' && ref.domain === 'material',
@@ -3154,7 +3157,7 @@ export async function hasCurrentGlobalDocumentParseVectors(
   let assertReadCurrent = assertCapturedCurrent;
   const operation = (async () => {
     signal.throwIfAborted();
-    let inventory: { id: string; proof: string; assertCurrent: () => void } | undefined;
+    let inventory: QualifiedWriterEntryRead | undefined;
     if (
       (
         await qualifyWriterEntries('craft', [inventoryId], signal, (read) => {
@@ -3167,7 +3170,7 @@ export async function hasCurrentGlobalDocumentParseVectors(
     const qualified = inventory;
     assertReadCurrent = () => {
       assertCapturedCurrent();
-      qualified.assertCurrent();
+      qualified.assertCurrent(signal);
     };
     const { documentParseInventory, ...source } = JSON.parse(qualified.proof) as SourceSnapshot;
     if (!documentParseInventory || !source.documentParse || source.work.namespace !== 'global')
@@ -3240,7 +3243,7 @@ export async function hasCurrentGlobalDocumentParseVectors(
     }
     const current = () => {
       assertCapturedCurrent();
-      qualified.assertCurrent();
+      qualified.assertCurrent(signal);
       if (
         JSON.stringify(readEntries()) !== JSON.stringify(entries) ||
         JSON.stringify(readRows()) !== JSON.stringify(rows)
@@ -3310,17 +3313,13 @@ export async function qualifyWriterEntries(
   lane: 'entry' | 'craft',
   ids: readonly string[],
   signal?: AbortSignal,
-  onQualified?: (read: { id: string; proof: string; assertCurrent: () => void }) => void,
+  onQualified?: (read: QualifiedWriterEntryRead) => void,
 ): Promise<string[]> {
   signal?.throwIfAborted();
   if (ids.length === 0) return [];
   const table = lane === 'entry' ? 'closure_entry' : 'closure_craft_entry',
     column = lane === 'entry' ? 'entry_id' : 'craft_id';
-  const qualified: Array<{
-    id: string;
-    current: (memo?: SourceReaderPassMemo) => boolean;
-    proof: string;
-  }> = [];
+  const qualified: Array<{ id: string; current: SourceReaderFn; proof: string }> = [];
   const db = vectorWriterDb();
   const rowMap = new Map<
     string,
@@ -3389,7 +3388,7 @@ export async function qualifyWriterEntries(
       )
         continue;
       const syncReader = tryBuildSourceReaderSync(snapshot, false, signal);
-      let current: (memo?: SourceReaderPassMemo) => boolean;
+      let current: SourceReaderFn;
       if (syncReader) {
         current = syncReader;
       } else {
@@ -3430,7 +3429,7 @@ export async function qualifyWriterEntries(
     if (lane === 'craft') fetchMissingGlobalChunkProofs(db, slice, proofMap);
   }
   const pass2Memo = createSourceReaderPassMemo();
-  const pass2Checked = new Map<(memo?: SourceReaderPassMemo) => boolean, boolean>();
+  const pass2Checked = new Map<SourceReaderFn, boolean>();
   const result: string[] = [];
   for (const value of qualified) {
     signal?.throwIfAborted();
@@ -3447,16 +3446,16 @@ export async function qualifyWriterEntries(
       onQualified?.({
         id: value.id,
         proof: value.proof,
-        assertCurrent: () => {
-          signal?.throwIfAborted();
+        assertCurrent: (checkSignal?: AbortSignal) => {
+          checkSignal?.throwIfAborted();
           const latestProof =
             lane === 'entry'
               ? (singleProofStmt.get(value.id) as { source_proof_json: string } | undefined)
                   ?.source_proof_json
               : readCraftOrGlobalChunkSourceProof(db, value.id);
-          if (!value.current() || latestProof !== value.proof)
+          if (!value.current(undefined, checkSignal ?? null) || latestProof !== value.proof)
             throw new Error('archive-entry-source-changed');
-          signal?.throwIfAborted();
+          checkSignal?.throwIfAborted();
         },
       });
       result.push(value.id);
@@ -3581,7 +3580,7 @@ async function qualifiedProjection(
     ? memoBox?.current.proofResult.get(row.source_json)
     : undefined;
   let source: SourceSnapshot;
-  let read: (memo?: SourceReaderPassMemo) => boolean;
+  let read: SourceReaderFn;
   let sourceOk: boolean;
   if (preCachedProof && preCachedProof.source !== undefined) {
     source = preCachedProof.source;
@@ -3657,18 +3656,19 @@ async function qualifiedProjection(
     (source.original?.kind === 'image-asset' || source.documentParse || archiveRead) &&
     finalGuards
   ) {
+    const guardSignal = archiveRead ? undefined : signal;
     finalGuards.push(() => {
-      signal?.throwIfAborted();
-      const sourceCurrent = read();
-      signal?.throwIfAborted();
+      guardSignal?.throwIfAborted();
+      const sourceCurrent = read(undefined, archiveRead ? null : signal);
+      guardSignal?.throwIfAborted();
       if (!sourceCurrent) return false;
       const current = vectorWriterDb()
         .prepare('SELECT * FROM closure_vector_payload WHERE payload_key=?')
         .get(row.payload_key);
-      signal?.throwIfAborted();
+      guardSignal?.throwIfAborted();
       const matches =
         vectorDigest(current ?? null) === vectorDigest(row) && imageProjectionMatches(row, source);
-      signal?.throwIfAborted();
+      guardSignal?.throwIfAborted();
       return matches;
     });
   }
@@ -3751,7 +3751,6 @@ async function searchWriterVectorsImpl(
         state: !captured?.accepting ? 'unavailable' : 'empty-query-or-selection',
       },
       () => {
-        options.signal?.throwIfAborted();
         if (host !== captured || captured?.accepting !== accepting)
           throw new Error('archive-vector-selection-changed');
       },
@@ -3824,7 +3823,6 @@ async function searchWriterVectorsImpl(
     signal.throwIfAborted();
   }
   const archiveGuard = () => {
-    options.signal?.throwIfAborted();
     assertHost(captured, descriptor);
     if (
       JSON.stringify(readRows()) !== JSON.stringify(rows) ||

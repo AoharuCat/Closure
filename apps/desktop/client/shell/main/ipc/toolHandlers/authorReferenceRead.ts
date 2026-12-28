@@ -429,7 +429,7 @@ export function authorReferenceRead(toolId: string, read: ToolHandler): ToolHand
                   dir,
                   sc.episodeId,
                   sc.snapshot,
-                  abort,
+                  undefined,
                   sc.qualification.nativeReceipt,
                   req,
                 );

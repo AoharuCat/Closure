@@ -19,6 +19,7 @@ import {
 } from '../src/db/vectorStore';
 import { detectAuthorCraftOpinionSignals } from '../src/runtime/hindsight/authorFeedbackAutoRetain';
 import {
+  isChapterAdvanceCommandClause,
   isMultiStepWorkflowChecklistMessage,
   isWorkflowOrchestrationOrWriteCommandClause,
   shouldSkipCandidateClause,
@@ -327,5 +328,37 @@ describe('Hindsight authorFeedbackSignalFilters workflow checklist rejection (UX
       ],
     });
     expect(filtered.map((s) => s.content)).toEqual(['主角说话要更克制']);
+  });
+
+  it('skips routine chapter-advance execution prompts while preserving genuine author style preferences', () => {
+    const routinePrompts = [
+      '请继续推进并完成第 3 章正文（目标 2,500–3,000 字），保持前文设定、损耗刻度、人物声纹与信息差一致。完成后确认当章已保存并更新必要记录。',
+      '请写第 4 章正文，保持设定与人物声纹一致。',
+      '帮我继续撰写下一章，完成后保存并更新记录。',
+      '保持前文设定、损耗刻度、人物声纹与信息差一致',
+      'Please continue and complete chapter 3 (target 2,500 words), keeping character voice consistent.',
+    ];
+    for (const prompt of routinePrompts) {
+      expect(detectAuthorCraftOpinionSignals(prompt), `should skip: ${prompt}`).toEqual([]);
+    }
+    expect(isChapterAdvanceCommandClause(routinePrompts[0]!)).toBe(true);
+
+    const standingLecture = detectAuthorCraftOpinionSignals('以后每章不要用旁白说教');
+    expect(standingLecture).toHaveLength(1);
+    expect(standingLecture[0]?.domain).toBe('prose_style');
+
+    const standingStyle = detectAuthorCraftOpinionSignals('以后保持冷硬白描风格');
+    expect(standingStyle).toHaveLength(1);
+    expect(standingStyle[0]?.domain).toBe('prose_style');
+
+    const mixedTurn = detectAuthorCraftOpinionSignals(
+      '请继续推进并完成第 3 章正文（目标 2,500–3,000 字）。以后每章不要用旁白说教。',
+    );
+    expect(mixedTurn).toHaveLength(1);
+    expect(mixedTurn[0]?.content).toContain('以后每章不要用旁白说教');
+
+    const chapterScopedRule = detectAuthorCraftOpinionSignals('仅这一章不要用心理描写');
+    expect(chapterScopedRule).toHaveLength(1);
+    expect(chapterScopedRule[0]?.scope).toBe('chapter');
   });
 });

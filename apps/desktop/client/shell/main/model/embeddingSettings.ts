@@ -861,8 +861,7 @@ export class EmbeddingSettings {
           throw Object.assign(new Error('Unknown model catalog'), {
             code: 'artifact-catalog-invalid',
           });
-        // This command only joins the retained obligation. A later, fresh
-        // command/capture must pass normal guards before any new execution.
+        // This command joins the retained obligation; later commands still pass normal guards.
         await this.reconcileNativeCleanup();
         return { ok: true, status: this.snapshot };
       }
@@ -873,6 +872,7 @@ export class EmbeddingSettings {
         });
       switch (input.action) {
         case 'inspect':
+          if (this.preparing && this.artifacts.snapshot.phase === 'downloaded') break;
           await this.fileOperation(async (signal) => {
             await this.artifacts.inspect();
             if (this.artifacts.snapshot.phase === 'verification-required')

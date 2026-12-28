@@ -202,7 +202,7 @@ writing:
     backToChat: "回對話欄重新發起"
     abortedTitle: "鏈已中斷"
     abortedBody: "鏈段被中斷——若非您在審閱中主動放棄，則是執行被動中斷（串流斷開／回合結束）。"
-    abortedKept: "已產出的思考、調查與產出快照仍保留於上方時間軸，可供回看。"
+    abortedKept: "已產出的思考、調查與產出快照仍保留於下方時間軸，可供回看。"
     continueFromStep: "繼續寫章（從第 {step} 步續跑）"
     continueChapter: "繼續寫章"
     abortChapter: "放棄本章"

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { qualifyWriterEntries, searchWriterVectors, type VectorSource } from './vectorIntegration';
+import { qualifyWriterEntries, type VectorSource } from './vectorIntegration';
+import { searchCraftDenseWithColdStartBudget } from './craftDenseBudget';
 import type {
   RerankEvidence,
   RerankRequestIdentity,
@@ -19,7 +20,6 @@ import {
   type CraftCardCategory,
   type CraftHit,
 } from '@closure/shared-contracts';
-
 import { getDb } from '@closure/storage-engine/db';
 import {
   craftCardHasCurrentMediaEvidence,
@@ -31,7 +31,6 @@ import {
   listBundledSkillReferenceDocs,
   type BundledSkillReferenceDoc,
 } from '@closure/storage-engine/db/craftKbPaths';
-
 import {
   buildLexicalQueryPlan,
   computeRrfScore,
@@ -42,8 +41,7 @@ import {
   type RetrievalDeps,
 } from './closureRetrieval';
 import { rerankCandidates } from './closureRerank';
-import { isProjectLocalOnly, localOnlyVectorIds } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
-
+import { isProjectLocalOnly } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
 import { getLogger } from '@closure/shell-core/logger';
 
 /** Global craft KB hybrid retrieval (FTS5 + vec0 + RRF + dual-vector + rerank). */
@@ -338,6 +336,7 @@ export async function searchCraft(
     projectPath?: string;
     localOnly?: boolean;
     includeMaterialChunks?: boolean;
+    coldStartDenseBudgetMs?: number;
   },
   deps?: RetrievalDeps,
 ): Promise<CraftHit[]> {
@@ -499,22 +498,17 @@ export async function searchCraft(
     lexicalPlan,
     limit,
   ).map((row) => ({ craft_id: row.id }));
-  let dense: Awaited<ReturnType<typeof searchWriterVectors>> = [];
-  let vectorSelection: { basis: unknown; assertCurrent: () => void } | undefined;
+  const { dense, vectorSelection, coldStartDegraded } = await searchCraftDenseWithColdStartBudget({
+    query,
+    ids,
+    limit,
+    localOnly: rerankLocalOnly,
+    session,
+    signal: opts?.signal,
+    captureArchiveSelection: Boolean(opts?.onArchiveSelection),
+    coldStartBudgetMs: opts?.coldStartDenseBudgetMs,
+  });
   let rerankStage: { basis: unknown; assertCurrent: () => void } | undefined;
-  try {
-    const vectorIds = await localOnlyVectorIds(rerankLocalOnly, ids, session.diagnostics.fallbacks);
-    dense = await searchWriterVectors(query, 'craft', vectorIds, limit, {
-      signal: opts?.signal,
-      session,
-      onArchiveSelection: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => void (vectorSelection = { basis, assertCurrent })
-        : undefined,
-    });
-  } catch (error) {
-    opts?.signal?.throwIfAborted();
-    getLogger().warn({ err: String(error) }, 'craft Lance search degraded to FTS');
-  }
   const currentIds = new Set(await qualifyWriterEntries('craft', ids, opts?.signal));
   const currentRows = new Map(
     readRows()
@@ -623,7 +617,13 @@ export async function searchCraft(
   const allQualified = validIndices.length === candidates.length;
   const hasAnyQualified = validIndices.length > 0;
   let selected: CraftHit[];
-  if (identity && !hasAnyQualified) {
+  if (coldStartDegraded && !deps?.rerank) {
+    rerankStage = {
+      basis: { recipe: 'rrf-cold-start-lexical-fallback:v1' },
+      assertCurrent: () => opts?.signal?.throwIfAborted(),
+    };
+    selected = candidates.slice(0, k);
+  } else if (identity && !hasAnyQualified) {
     session.diagnostics.rerank.push('evidence-window-unavailable');
     rerankStage = {
       basis: { recipe: 'rrf-evidence-unavailable:v1' },

@@ -202,7 +202,7 @@ writing:
     backToChat: "Voltar ao painel de chat"
     abortedTitle: "Cadeia interrompida"
     abortedBody: "A execução foi interrompida — seja por você na revisão ou passivamente (fluxo cortado / turno encerrado)."
-    abortedKept: "Raciocínio, investigação e instantâneos de artefatos permanecem na linha do tempo acima."
+    abortedKept: "Raciocínio, investigação e instantâneos de artefatos permanecem na linha do tempo abaixo."
     continueFromStep: "Continuar capítulo (da etapa {step})"
     continueChapter: "Continuar capítulo"
     abortChapter: "Abandonar capítulo"

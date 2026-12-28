@@ -319,8 +319,8 @@ export async function searchQualifiedWorldRelations(
     scope.assertSourcesCurrent();
     graph?.actualTime?.assertCurrent();
   };
-  const assertArchiveSupportingSourcesCurrent = () => {
-    scope.assertArchiveSourcesCurrent();
+  const assertArchiveSupportingSourcesCurrent = (signal?: AbortSignal) => {
+    scope.assertArchiveSourcesCurrent(signal);
     graph?.actualTime?.assertSourcesCurrent();
   };
   assertSupportingSourcesCurrent();

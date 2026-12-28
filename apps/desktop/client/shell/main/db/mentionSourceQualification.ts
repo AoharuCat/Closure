@@ -291,9 +291,9 @@ function currentInputs(
   projectDir: string,
   episodeId: string,
   chapterId: string,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ) {
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   const identity = resolveProjectWorkIdentity(projectDir);
   if (!identity.ok || identity.identity.registryId !== projectId)
     throw new Error('mention-work-unavailable');
@@ -343,10 +343,10 @@ function currentInputs(
 function assertFiles(
   projectDir: string,
   basis: MentionBasis,
-  signal: AbortSignal,
+  signal?: AbortSignal,
   requireOriginalDocument = false,
 ) {
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   const work = basis.sourceRefs[0]!.work;
   if (work.namespace !== 'project') throw new Error('mention-basis-work-mismatch');
   const current = currentInputs(
@@ -377,7 +377,7 @@ function assertFiles(
     nativeSourceHash(current.scanInputs) !== nativeSourceHash(basis.scanInputs)
   )
     throw new Error('mention-scan-inputs-changed');
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   return current;
 }
 /** Fresh deterministic scan only. Caller draft/declaration/plans never become evidence. */
@@ -492,7 +492,7 @@ export function assertMentionSnapshotCurrent(
   projectDir: string,
   episodeId: string,
   raw: string,
-  signal: AbortSignal,
+  signal?: AbortSignal,
   expectedReceipt?: NativeMentionByteAssemblyReceipt,
   request = new MentionValidationRequest(),
   requireOriginalDocument = false,
@@ -558,7 +558,7 @@ export function assertMentionSnapshotCurrent(
   // document check. External writers can still act after this synchronous bookend.
   assertFiles(projectDir, basis, signal, requireOriginalDocument);
   scannedWitnesses.get(request)!.set(raw, expectedRowsHash);
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
 }
 /** Request-local read validation of a witness minted only by the fresh writer. */
 export async function qualifyMentionEpisode(

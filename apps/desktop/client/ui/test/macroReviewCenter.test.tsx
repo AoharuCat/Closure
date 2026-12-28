@@ -438,4 +438,83 @@ describe('MacroReviewCenter', () => {
       );
     });
   });
+
+  it('strips internal [volume_retrospective_handoff] prompt tags when rendering autoFacts', async () => {
+    const taggedReport = makeReport({
+      handoff: {
+        autoFacts: [
+          {
+            id: 'volume_retrospective_handoff',
+            code: 'volume_retrospective_handoff',
+            chapterIds: [],
+            params: { volumeId: 'vol-1', volumeIndex: 1 },
+            summary: [
+              '[volume_retrospective_handoff volume="第一卷" index=1 chapters=1-8]',
+              'fulfillment=3/5 (60%) | overdue=1 | pacing=chapters=8 avgWords=2750 range=2500-3100 unresolvedThreads=2',
+              '[carry_over_foreshadows]',
+              '- (foreshadow/open deadline<=ch12) 旧怀表: 尚未揭晓来源',
+              '[carry_over_info_gaps]',
+              '- 暗巷密信: 读者已知而主角未知',
+              '[volume_character_growth]',
+              '- 主角.伤势: 负伤 -> 痊愈',
+              '[author_highlights]',
+              '- 雨夜那段留白很稳',
+              '[next_volume_mandates]',
+              '- 下卷开篇补写港口封锁余波',
+              '[/volume_retrospective_handoff]',
+            ].join('\n'),
+          },
+        ],
+        proposedMandates: [],
+      },
+    });
+    worldMock.listMacroReviews.mockResolvedValueOnce({
+      items: [
+        {
+          reviewId: taggedReport.reviewId,
+          projectId: taggedReport.projectId,
+          scopeLevel: taggedReport.scopeLevel,
+          targetId: taggedReport.targetId,
+          milestoneIncluded: false,
+          startChapterOrder: 1,
+          endChapterOrder: 8,
+          ratingScope: 'general' as const,
+          status: taggedReport.status,
+          stale: false,
+          staleReason: undefined,
+          report: taggedReport,
+          authorHighlights: [],
+          approvedMandates: [],
+          costEstimate: {
+            estimatedChunks: 1,
+            estimatedInputTokens: 1000,
+            estimatedOutputTokens: 200,
+            estimatedTotalTokens: 1200,
+            estimatedUsdLow: 0.01,
+            estimatedUsdHigh: 0.02,
+            acpMode: false,
+          },
+          actualUsage: null,
+          chunks: [],
+          unread: false,
+        },
+      ],
+      unreadCount: 0,
+      backfillProgress: { done: 8, total: 8 },
+    });
+
+    render(<MacroReviewCenter projectPath={PROJECT_PATH} projectId="proj-1" />);
+    const col = await screen.findByTestId('macro-col-handoff');
+    expect(col.textContent).toContain('第 1 卷「第一卷」（第 1-8 章）交接摘要');
+    expect(col.textContent).toContain('承诺兑现 3/5 (60%)');
+    expect(col.textContent).toContain('旧怀表: 尚未揭晓来源');
+    expect(col.textContent).toContain('延续伏笔');
+    expect(col.textContent).toContain('未解信息差');
+    expect(col.textContent).toContain('角色变化');
+    expect(col.textContent).not.toContain('[volume_retrospective_handoff');
+    expect(col.textContent).not.toContain('[/volume_retrospective_handoff]');
+    expect(col.textContent).not.toContain('[carry_over_foreshadows]');
+    expect(col.textContent).not.toContain('(foreshadow/open');
+    expect(col.textContent).not.toContain('fulfillment=');
+  });
 });

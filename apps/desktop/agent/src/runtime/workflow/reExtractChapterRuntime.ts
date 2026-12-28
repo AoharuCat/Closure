@@ -25,6 +25,10 @@ import { type LlmNodeDeps } from '../../nodes/llm-node';
 import { projectStorySyncArtifactForReExtract } from '../../nodes/story-sync-agent/settingMdBlindSync';
 import { type WorldWriter } from '../../nodes/world-extractor-node';
 import {
+  getReExtractChapterHostBridge,
+  runWithReExtractChapterScope,
+} from '../../nodes/reExtractChapterScope';
+import {
   ProjectYamlReadError,
   readProjectDocumentAssembled,
 } from '../../tool/readShardedProjectYaml';
@@ -283,10 +287,27 @@ export const reExtractChapterImpl = (
     );
 
     let snapshot: RunSnapshot;
+    const hostCallbacks = getReExtractChapterHostBridge()?.forProject(
+      projectPath,
+      chapterId,
+      episodeId,
+    );
     try {
-      snapshot = await runChain(
-        { chain, initialArtifacts, requirement: episodeId },
-        { generate: generateImpl, sessionContext: session, signal },
+      snapshot = await runWithReExtractChapterScope(
+        {
+          projectPath,
+          parentSessionId,
+          chapterId,
+          episodeId,
+          draftText: prose,
+          abort: signal,
+          ...hostCallbacks,
+        },
+        () =>
+          runChain(
+            { chain, initialArtifacts, requirement: episodeId },
+            { generate: generateImpl, sessionContext: session, signal },
+          ),
       );
     } catch (err) {
       if (err instanceof ChainAbortedError) {

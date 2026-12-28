@@ -123,6 +123,8 @@ export type ModelSelectionNotice = {
   modelId: string;
   /** Exact child envelope identity; selection is not evidence that the member completed. */
   childSessionId?: string;
+  terminalStatus?: 'completed' | 'aborted' | 'error';
+  terminalError?: string;
   sceneTag?: string;
   at: number;
   scopeLabel?: string;
@@ -594,58 +596,110 @@ function upsertBgTaskEntry<S extends AgentDispatchState>(
       role: patch.role ?? current?.role ?? '',
       status: nextStatus,
       notify: patch.notify ?? current?.notify ?? 'toast',
-      ...(patch.projectPath !== undefined
-        ? { projectPath: patch.projectPath }
-        : current?.projectPath !== undefined
-          ? { projectPath: current.projectPath }
-          : {}),
-      ...(patch.digest !== undefined
-        ? { digest: patch.digest }
-        : current?.digest !== undefined
-          ? { digest: current.digest }
-          : {}),
-      ...(patch.error !== undefined
-        ? { error: patch.error }
-        : nextStatus === 'running'
-          ? {}
-          : current?.error !== undefined
-            ? { error: current.error }
-            : {}),
-      ...(patch.resumedBy !== undefined
-        ? { resumedBy: patch.resumedBy }
-        : current?.resumedBy !== undefined
-          ? { resumedBy: current.resumedBy }
-          : {}),
-      ...(patch.autoResumeCount !== undefined
-        ? { autoResumeCount: patch.autoResumeCount }
-        : current?.autoResumeCount !== undefined
-          ? { autoResumeCount: current.autoResumeCount }
-          : {}),
       startedAt: patch.startedAt ?? current?.startedAt ?? now,
       updatedAt: now,
     };
-    const shouldPruneInterrupted =
-      nextStatus === 'running' &&
-      Array.isArray(s.interruptedWorkItems) &&
-      s.interruptedWorkItems.some(
-        (item) =>
-          item.id === patch.childSessionId ||
-          item.sessionId === patch.childSessionId ||
-          (nextTaskId !== null && item.id === nextTaskId),
-      );
+    const projectPath = patch.projectPath ?? current?.projectPath;
+    if (projectPath !== undefined) next.projectPath = projectPath;
+    const digest = patch.digest ?? current?.digest;
+    if (digest !== undefined) next.digest = digest;
+    const err = patch.error ?? (nextStatus === 'running' ? undefined : current?.error);
+    if (err !== undefined) next.error = err;
+    const resumedBy = patch.resumedBy ?? current?.resumedBy;
+    if (resumedBy !== undefined) next.resumedBy = resumedBy;
+    const autoResumeCount = patch.autoResumeCount ?? current?.autoResumeCount;
+    if (autoResumeCount !== undefined) next.autoResumeCount = autoResumeCount;
+    const isTarget = (item: InterruptedWorkItem) =>
+      item.id === patch.childSessionId ||
+      item.sessionId === patch.childSessionId ||
+      (nextTaskId !== null && item.id === nextTaskId);
+    const prune = nextStatus === 'running' && s.interruptedWorkItems?.some(isTarget);
     return {
       bgTasksByChildSession: { ...(s.bgTasksByChildSession ?? {}), [patch.childSessionId]: next },
-      ...(shouldPruneInterrupted
-        ? {
-            interruptedWorkItems: s.interruptedWorkItems!.filter(
-              (item) =>
-                item.id !== patch.childSessionId &&
-                item.sessionId !== patch.childSessionId &&
-                (nextTaskId === null || item.id !== nextTaskId),
-            ),
-          }
+      ...(prune
+        ? { interruptedWorkItems: s.interruptedWorkItems!.filter((i) => !isTarget(i)) }
         : {}),
     };
+  });
+}
+
+function appendFallbackNotice<S extends AgentDispatchState>(
+  store: AgentDispatchStore<S>,
+  sid: string,
+  role: string,
+  data: Omit<ModelFallbackNotice, 'id' | 'at' | 'scopeLabel'>,
+): void {
+  if (store.getState().modelFallbackNotices === undefined) return;
+  const notice: ModelFallbackNotice = {
+    id: randomUUID(),
+    ...data,
+    at: Date.now(),
+    scopeLabel: role,
+  };
+  writeState(store, (s) => ({
+    modelFallbackNotices: {
+      ...(s.modelFallbackNotices ?? {}),
+      [sid]: [...(s.modelFallbackNotices?.[sid] ?? []), notice].slice(-MODEL_FALLBACK_NOTICE_CAP),
+    },
+  }));
+}
+
+function appendSelectionNotice<S extends AgentDispatchState>(
+  store: AgentDispatchStore<S>,
+  sid: string,
+  role: string,
+  childSessionId: string,
+  data: { keyId: string; modelId: string; sceneTag?: string },
+): void {
+  if (store.getState().modelSelectionNotices === undefined) return;
+  const notice: ModelSelectionNotice = {
+    id: randomUUID(),
+    keyId: data.keyId,
+    modelId: data.modelId,
+    ...(data.sceneTag !== undefined ? { sceneTag: data.sceneTag } : {}),
+    at: Date.now(),
+    scopeLabel: role,
+    childSessionId,
+  };
+  writeState(store, (s) => ({
+    modelSelectionNotices: {
+      ...(s.modelSelectionNotices ?? {}),
+      [sid]: [...(s.modelSelectionNotices?.[sid] ?? []), notice].slice(-MODEL_SELECTION_NOTICE_CAP),
+    },
+  }));
+}
+
+function settleChildDone<S extends AgentDispatchState>(
+  store: AgentDispatchStore<S>,
+  sid: string,
+  childSessionId: string,
+  data: { status: 'completed' | 'aborted' | 'error'; error?: string },
+): void {
+  discardChildStartedPlaceholder(store, sid, childSessionId);
+  if (
+    !store.getState().modelSelectionNotices?.[sid]?.some((n) => n.childSessionId === childSessionId)
+  )
+    return;
+  writeState(store, (s) => {
+    const list = s.modelSelectionNotices?.[sid];
+    if (!list) return {};
+    let changed = false;
+    const next = list.map((n) => {
+      if (
+        n.childSessionId !== childSessionId ||
+        (n.terminalStatus === data.status && n.terminalError === data.error)
+      )
+        return n;
+      changed = true;
+      return {
+        ...n,
+        terminalStatus: data.status,
+        ...(data.error !== undefined ? { terminalError: data.error } : {}),
+      };
+    });
+    return changed
+      ? { modelSelectionNotices: { ...(s.modelSelectionNotices ?? {}), [sid]: next } }
+      : {};
   });
 }
 
@@ -656,6 +710,11 @@ function handleBgChildLaneEvent<S extends AgentDispatchState>(
   const sid = event.sessionId;
   if (!sid) return;
   const { source, role, event: inner } = event.data;
+  if (inner.type === 'child-done') {
+    clearSessionModelRetry(store, sid);
+    settleChildDone(store, sid, event.data.sessionId, inner.data);
+    return;
+  }
   const state = store.getState();
   const isActiveView =
     sid === state.agentSessionId &&
@@ -737,48 +796,12 @@ function handleBgChildLaneEvent<S extends AgentDispatchState>(
       return;
     case 'started':
       return;
-    case 'model-fallback': {
-      if (store.getState().modelFallbackNotices === undefined) return;
-      const notice: ModelFallbackNotice = {
-        id: randomUUID(),
-        from: inner.data.from,
-        to: inner.data.to,
-        reason: inner.data.reason,
-        attempt: inner.data.attempt,
-        at: Date.now(),
-        scopeLabel: role,
-      };
-      writeState(store, (s) => ({
-        modelFallbackNotices: {
-          ...(s.modelFallbackNotices ?? {}),
-          [sid]: [...(s.modelFallbackNotices?.[sid] ?? []), notice].slice(
-            -MODEL_FALLBACK_NOTICE_CAP,
-          ),
-        },
-      }));
+    case 'model-fallback':
+      appendFallbackNotice(store, sid, role, inner.data);
       return;
-    }
-    case 'model-selected': {
-      if (store.getState().modelSelectionNotices === undefined) return;
-      const notice: ModelSelectionNotice = {
-        id: randomUUID(),
-        keyId: inner.data.keyId,
-        modelId: inner.data.modelId,
-        ...(inner.data.sceneTag !== undefined ? { sceneTag: inner.data.sceneTag } : {}),
-        at: Date.now(),
-        scopeLabel: role,
-        childSessionId: sid,
-      };
-      writeState(store, (s) => ({
-        modelSelectionNotices: {
-          ...(s.modelSelectionNotices ?? {}),
-          [sid]: [...(s.modelSelectionNotices?.[sid] ?? []), notice].slice(
-            -MODEL_SELECTION_NOTICE_CAP,
-          ),
-        },
-      }));
+    case 'model-selected':
+      appendSelectionNotice(store, sid, role, sid, inner.data);
       return;
-    }
   }
 }
 
@@ -1181,6 +1204,10 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
         return;
       }
       if (!childTagSessionIds.has(tag)) childTagSessionIds.set(tag, childSessionId);
+      if (inner.type === 'child-done') {
+        settleChildDone(store, sid, childSessionId, inner.data);
+        return;
+      }
       if (inner.type === 'tool') {
         handleToolEvent(
           store,
@@ -1247,43 +1274,9 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       } else if (inner.type === 'started') {
         ensureChildStartedPlaceholder(store, sid, { childSessionId, source, role, depth });
       } else if (inner.type === 'model-fallback') {
-        if (store.getState().modelFallbackNotices === undefined) return;
-        const notice: ModelFallbackNotice = {
-          id: randomUUID(),
-          from: inner.data.from,
-          to: inner.data.to,
-          reason: inner.data.reason,
-          attempt: inner.data.attempt,
-          at: Date.now(),
-          scopeLabel: role,
-        };
-        writeState(store, (s) => ({
-          modelFallbackNotices: {
-            ...(s.modelFallbackNotices ?? {}),
-            [sid]: [...(s.modelFallbackNotices?.[sid] ?? []), notice].slice(
-              -MODEL_FALLBACK_NOTICE_CAP,
-            ),
-          },
-        }));
+        appendFallbackNotice(store, sid, role, inner.data);
       } else if (inner.type === 'model-selected') {
-        if (store.getState().modelSelectionNotices === undefined) return;
-        const notice: ModelSelectionNotice = {
-          id: randomUUID(),
-          keyId: inner.data.keyId,
-          modelId: inner.data.modelId,
-          ...(inner.data.sceneTag !== undefined ? { sceneTag: inner.data.sceneTag } : {}),
-          at: Date.now(),
-          scopeLabel: role,
-          childSessionId,
-        };
-        writeState(store, (s) => ({
-          modelSelectionNotices: {
-            ...(s.modelSelectionNotices ?? {}),
-            [sid]: [...(s.modelSelectionNotices?.[sid] ?? []), notice].slice(
-              -MODEL_SELECTION_NOTICE_CAP,
-            ),
-          },
-        }));
+        appendSelectionNotice(store, sid, role, childSessionId, inner.data);
       }
       return;
     }
@@ -1839,14 +1832,10 @@ function handleToolEvent<S extends AgentDispatchState>(
       | (BgFields & { task?: BgFields; handle?: BgFields })
       | undefined;
     if (!bgMeta) continue;
-    const pickBgStr = (k: 'taskId' | 'childSessionId' | 'role'): string | undefined =>
-      typeof bgMeta[k] === 'string'
-        ? bgMeta[k]
-        : typeof bgMeta.task?.[k] === 'string'
-          ? bgMeta.task[k]
-          : typeof bgMeta.handle?.[k] === 'string'
-            ? bgMeta.handle[k]
-            : undefined;
+    const pickBgStr = (k: 'taskId' | 'childSessionId' | 'role'): string | undefined => {
+      const v = bgMeta[k] ?? bgMeta.task?.[k] ?? bgMeta.handle?.[k];
+      return typeof v === 'string' ? v : undefined;
+    };
     const taskId = pickBgStr('taskId');
     const childSessionId = pickBgStr('childSessionId');
     const status = bgMeta.status ?? bgMeta.task?.status ?? bgMeta.handle?.status;
@@ -1856,11 +1845,10 @@ function handleToolEvent<S extends AgentDispatchState>(
     const role = pickBgStr('role');
     const notify = bgMeta.notify ?? bgMeta.task?.notify;
     const rawResumedBy = bgMeta.resumedBy ?? bgMeta.task?.resumedBy;
-    const isResumeTool = (result.toolName ?? result.toolId) === 'bg_task_resume';
     const resumedBy: 'author' | 'leader' | undefined =
       rawResumedBy === 'author' || rawResumedBy === 'leader'
         ? rawResumedBy
-        : isResumeTool
+        : (result.toolName ?? result.toolId) === 'bg_task_resume'
           ? 'leader'
           : undefined;
     const rawAutoCount = bgMeta.autoResumeCount ?? bgMeta.task?.autoResumeCount;

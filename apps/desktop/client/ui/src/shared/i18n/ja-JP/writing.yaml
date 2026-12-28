@@ -202,7 +202,7 @@ writing:
     backToChat: "チャット欄へ戻って再実行"
     abortedTitle: "チェーン中断"
     abortedBody: "チェーンが中断されました。レビュー中に自ら破棄した場合を除き、通信切断やターン終了による受動的中断です。"
-    abortedKept: "生成済みの思考・調査・成果物スナップショットは上のタイムラインに残っており振り返り可能です。"
+    abortedKept: "生成済みの思考・調査・成果物スナップショットは下のタイムラインに残っており振り返り可能です。"
     continueFromStep: "執筆を続行（ステップ {step} から再開）"
     continueChapter: "執筆を続行"
     abortChapter: "この章を破棄"

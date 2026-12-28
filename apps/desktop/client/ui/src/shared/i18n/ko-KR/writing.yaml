@@ -202,7 +202,7 @@ writing:
     backToChat: "대화창으로 돌아가 다시 시작"
     abortedTitle: "체인 중단됨"
     abortedBody: "체인이 중단되었습니다 — 검토 중 직접 포기한 경우가 아니라면 실행이 수동적으로 끊긴 것입니다(스트림 끊김 / 턴 종료)."
-    abortedKept: "이미 생성된 사고, 조사, 산출물 스냅샷은 위 타임라인에 보존되어 다시 볼 수 있습니다."
+    abortedKept: "이미 생성된 사고, 조사, 산출물 스냅샷은 아래 타임라인에 보존되어 다시 볼 수 있습니다."
     continueFromStep: "집필 계속 ({step}단계부터 이어서)"
     continueChapter: "집필 계속"
     abortChapter: "이번 장 포기"

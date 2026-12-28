@@ -176,11 +176,39 @@ export function ChainRunCard({
   const currentLabel = effectiveCurrentNodeId ? nodeDisplayName(effectiveCurrentNodeId, t) : null;
   const streamLabel = run.streamNodeId ? nodeDisplayName(run.streamNodeId, t) : null;
 
-  // dogfood R2 #105 缝③（2026-08-30）：终态占位符节点——aborted/error 兜底 errorNodeId / failedNodeId（失败
-  // 定位节点；哨兵前最后一帧 node-done 未必到达，currentNodeId 可为 null）。
-  const terminalNode = effectiveCurrentNodeId ?? effectiveErrorNodeId;
+  // 中断/失败归因优先取真实报错/在流未完成节点，其次取已完成节点之后的下一待跑节点，
+  // 避免把最后一个已完成的节点（如 revision-optimizer）误标为「已中断于」。
+  const nextUncompletedNodeId = useMemo(() => {
+    if (completedNodesList.length === 0) return null;
+    const completedSet = new Set(completedNodesList);
+    const anchorId =
+      effectiveCurrentNodeId && completedSet.has(effectiveCurrentNodeId)
+        ? effectiveCurrentNodeId
+        : completedNodesList[completedNodesList.length - 1];
+    const anchorIdx = anchorId ? orderedNodes.indexOf(anchorId) : -1;
+    if (anchorIdx >= 0) {
+      for (let i = anchorIdx + 1; i < orderedNodes.length; i += 1) {
+        const candidate = orderedNodes[i];
+        if (candidate && !completedSet.has(candidate)) return candidate;
+      }
+      return null;
+    }
+    return orderedNodes.find((id) => !completedSet.has(id)) ?? null;
+  }, [completedNodesList, effectiveCurrentNodeId, orderedNodes]);
+  const currentNodeIsCompleted =
+    effectiveCurrentNodeId !== null && completedNodesList.includes(effectiveCurrentNodeId);
+  const streamNodeIsUncompleted =
+    Boolean(run.streamNodeId) && !completedNodesList.includes(run.streamNodeId as string);
+  const terminalNode =
+    interrupted || failed
+      ? (effectiveErrorNodeId ??
+        (streamNodeIsUncompleted ? (run.streamNodeId ?? null) : null) ??
+        (effectiveCurrentNodeId && !currentNodeIsCompleted ? effectiveCurrentNodeId : null) ??
+        nextUncompletedNodeId ??
+        effectiveCurrentNodeId)
+      : effectiveCurrentNodeId;
   const terminalLabel = terminalNode ? nodeDisplayName(terminalNode, t) : null;
-  const summaryNodeLabel = currentLabel ?? (interrupted || failed ? terminalLabel : null);
+  const summaryNodeLabel = interrupted || failed ? (terminalLabel ?? currentLabel) : currentLabel;
   // 占位符文案按 run.status 分流（loading 三点 :151 已分 status，文案漏了同款门——中断/失败
   // 态显「正在进行：{node}」与头部「已中断/失败」tag 同卡矛盾）。paused 不渲染正文区（compact
   // 现状）、completed 不渲染卡（挂载门现状），均不进此分流。

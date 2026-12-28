@@ -96,6 +96,7 @@ export function deriveCouncilMemberStates(
   }
 
   const states = new Map<string, CouncilMemberState>();
+  const settledByToolResult = new Set<string>();
   if (latestPlan && planEntry(latestPlan) === latestEntry && Array.isArray(latestPlan.members)) {
     for (const value of latestPlan.members) {
       const member = record(value);
@@ -150,7 +151,12 @@ export function deriveCouncilMemberStates(
           ['queued', 'unknown', 'running'].includes(state.status) &&
           (message.streaming ||
             (running &&
-              notices.some((notice) => notice.childSessionId === childId && childId !== undefined)))
+              notices.some(
+                (notice) =>
+                  notice.childSessionId === childId &&
+                  childId !== undefined &&
+                  notice.terminalStatus === undefined,
+              )))
         )
           state.status = 'running';
       }
@@ -180,6 +186,7 @@ export function deriveCouncilMemberStates(
         modelId: text(record(metadata.resolvedModelRef)?.modelId) ?? state.modelId,
       });
       applyTerminal(state, metadata);
+      if (record(metadata.terminal) || metadata.ok === false) settledByToolResult.add(key);
       states.set(key, state);
     }
   }
@@ -207,6 +214,19 @@ export function deriveCouncilMemberStates(
     state.noticeId = notice.id;
     state.childSessionId ??= notice.childSessionId;
     state.role ??= role;
+    if (
+      notice.terminalStatus !== undefined &&
+      !settledByToolResult.has(state.key) &&
+      ['queued', 'unknown', 'running'].includes(state.status)
+    ) {
+      state.status =
+        notice.terminalStatus === 'completed'
+          ? 'completed'
+          : notice.terminalStatus === 'aborted'
+            ? 'aborted'
+            : 'failed';
+      if (notice.terminalError) state.reason ??= notice.terminalError;
+    }
   }
   return [...states.values()];
 }

@@ -84,10 +84,41 @@ export function createChapterCheckpointAndOpReadPorts(
         }
         const key = chapterOperationKey(input.operation);
         const capture = chapterCancellationCaptures.get(key);
+        const isExplicitParentCancellation = (() => {
+          try {
+            const local = chapterAuthorBinding(tx, input.operation);
+            const auth = tx.getSync<{ cancelled: number }>(
+              "SELECT cancelled FROM closure_pi_authority WHERE scope='conversation' AND scope_id=?",
+              local.conversationId,
+            );
+            if (auth?.cancelled === 1) return true;
+            const execJson = local.revisions['closure.chapter-execution'];
+            if (typeof execJson === 'string') {
+              const proof = JSON.parse(execJson) as { toolTaskId?: unknown };
+              if (typeof proof.toolTaskId === 'number') {
+                const tool = chapterRecord(tx, 'tasks', proof.toolTaskId);
+                if (
+                  isPlainObject(tool) &&
+                  (tool.abortRequested === true ||
+                    (isPlainObject(tool.state) &&
+                      tool.state.status === 'terminal' &&
+                      isPlainObject(tool.state.outcome) &&
+                      tool.state.outcome.status === 'aborted'))
+                ) {
+                  return true;
+                }
+              }
+            }
+          } catch {
+            // Defer missing/invalid binding refusal to chapterCheckpoints.persist.
+          }
+          return false;
+        })();
         if (
           isPlainObject(input.snapshot) &&
           input.snapshot.status === 'aborted' &&
           capture &&
+          isExplicitParentCancellation &&
           snapshotSource === capture.snapshotSource &&
           input.snapshot.runId === capture.runId &&
           input.previous?.runId === capture.runId &&

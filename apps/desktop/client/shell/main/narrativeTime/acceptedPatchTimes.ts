@@ -7,6 +7,7 @@ import {
   type SourceRef,
 } from '@closure/shared-contracts';
 import { getDb } from '@closure/storage-engine/db';
+import { withSettledAbortScope } from '../db/archiveGuardAbortScope';
 import type { NarrativeReadScope, NarrativeReadWork } from '../db/narrativeReadQualification';
 import { latestPublishedWorldGeneration } from '../db/worldStateRepository';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
@@ -91,9 +92,11 @@ export async function readAcceptedPatchTimes(input: {
   publicationEpisodeId?: string;
 }): Promise<ActualTimeRead> {
   const { scope, work, readAcceptedPublication, assertOriginal } = input;
+  work.signal.throwIfAborted();
   const registration = work.read(() =>
-    readPackageBOrdinalDomainRegistrations(scope.host.projectDir, work.signal),
+    readPackageBOrdinalDomainRegistrations(scope.host.projectDir),
   );
+  work.signal.throwIfAborted();
   const guards: { current(): void; sources(): void }[] = [];
   const times = new Map<string, ActualPatchTime>(),
     conflicts = new Set<string>();
@@ -122,16 +125,32 @@ export async function readAcceptedPatchTimes(input: {
       continue;
     }
     let guard: { current(): void; sources(): void } | undefined;
-    const publication = await readAcceptedPublication(
-      {
-        expectedSource: registration.source,
-        episodeId: chapter.episodeId,
-        generation: generation.generation,
-      },
-      { signal: work.signal, assertCurrent: assertOriginal, work },
-      (current, sources) => {
-        guard = { current, sources };
-      },
+    const publication = await withSettledAbortScope(work.signal, (scopedSignal) =>
+      readAcceptedPublication(
+        {
+          expectedSource: registration.source,
+          episodeId: chapter.episodeId,
+          generation: generation.generation,
+        },
+        {
+          signal: scopedSignal,
+          assertCurrent: assertOriginal,
+          work: {
+            get remaining() {
+              return work.remaining;
+            },
+            charge: (kind) => {
+              scopedSignal.throwIfAborted();
+              if (work.chargeArchive) work.chargeArchive(kind);
+              else work.charge(kind);
+            },
+            ...(work.chargeArchive ? { chargeArchive: (k) => work.chargeArchive!(k) } : {}),
+          },
+        },
+        (current, sources) => {
+          guard = { current, sources };
+        },
+      ),
     );
     if (!guard) throw new AcceptedPatchTimeUnavailable('native-final-guard-missing');
     guards.push(guard);
@@ -252,9 +271,10 @@ export async function readAcceptedPatchTimes(input: {
     }
   }
   const assertSourcesCurrent = () => {
-    work.read(registration.assertSourcesCurrent);
+    work.chargeArchive?.('sourceReads');
+    registration.assertSourcesCurrent();
     for (const guard of guards) guard.sources();
-    scope.assertSourcesCurrent();
+    scope.assertArchiveSourcesCurrent();
   };
   const assertCurrent = () => {
     work.read(registration.assertSourcesCurrent);

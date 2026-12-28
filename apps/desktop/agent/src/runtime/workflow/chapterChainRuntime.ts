@@ -55,7 +55,8 @@ export function createChapterChainRuntime(
   const methods: Pick<WorkflowRuntime, 'runChapterChain'> = {
     async runChapterChain(parentSessionId, initialArtifacts, options) {
       const requirement = options?.requirement ?? '';
-      let signal = options?.abort ?? new AbortController().signal;
+      const callerSignal = options?.abort ?? new AbortController().signal;
+      let signal = callerSignal;
       const onAccept = options?.onAccept;
       const nowISO = options?.nowISO ?? new Date().toISOString();
       const checkpointMode = options?.mode;
@@ -371,6 +372,19 @@ export function createChapterChainRuntime(
           } catch (err) {
             const isAborted =
               err instanceof ChainAbortedError || isAbortError(err) || signal.aborted;
+            const abortSource = callerSignal.aborted
+              ? 'caller-signal'
+              : checkpointClaim?.abort.aborted
+                ? 'checkpoint-claim'
+                : signal.aborted
+                  ? 'merged-signal'
+                  : 'error-throw';
+            const abortReason =
+              signal.reason !== undefined
+                ? String(signal.reason)
+                : err instanceof Error && err.message
+                  ? err.message
+                  : undefined;
             persistChainModelHistory(emitterState.chainRunId, isAborted ? 'aborted' : 'error');
             if (err instanceof ChainAbortedError) {
               if (
@@ -400,10 +414,12 @@ export function createChapterChainRuntime(
                 {
                   sessionId: parentSessionId,
                   currentNodeId: err.snapshot.currentNodeId,
+                  resumable: err.snapshot.resumable === true,
+                  abortSource,
                   ...(chainNodes && err.snapshot.currentNodeId
                     ? { stage: resolveCheckpointStage(chainNodes, err.snapshot.currentNodeId) }
                     : {}),
-                  ...(signal.reason !== undefined ? { reason: String(signal.reason) } : {}),
+                  ...(abortReason !== undefined ? { reason: abortReason } : {}),
                 },
                 'chapter chain aborted',
               );
@@ -425,7 +441,8 @@ export function createChapterChainRuntime(
               logger.warn(
                 {
                   sessionId: parentSessionId,
-                  ...(signal.reason !== undefined ? { reason: String(signal.reason) } : {}),
+                  abortSource,
+                  ...(abortReason !== undefined ? { reason: abortReason } : {}),
                 },
                 'chapter chain aborted',
               );

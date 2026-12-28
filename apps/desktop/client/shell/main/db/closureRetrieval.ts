@@ -39,6 +39,7 @@ import {
 } from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
 import { localOnlyVectorIds } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
 
+import { withOptionalSettledAbortScope } from './archiveGuardAbortScope';
 import { getLogger } from '@closure/shell-core/logger';
 
 /**
@@ -425,10 +426,13 @@ export async function searchClosure(
         (opts.allowedChapterIds === undefined ||
           (hit.chapterId !== undefined && opts.allowedChapterIds.includes(hit.chapterId))),
     );
-    const assertCurrent = () => {
-      opts.signal?.throwIfAborted();
+    const assertArchiveCurrent = () => {
       opts.sdkNwm?.assertCurrent();
       for (const entry of covered) entry.assertCurrent();
+    };
+    const assertCurrent = () => {
+      opts.signal?.throwIfAborted();
+      assertArchiveCurrent();
     };
     assertCurrent();
     const matched = covered
@@ -474,31 +478,31 @@ export async function searchClosure(
     });
     session.diagnostics.candidates += candidates.length;
     let stage: { basis: unknown; assertCurrent: () => void } | undefined;
-    const selected = await rerankCandidates(query, candidates, k, {
-      resolveModel: deps?.resolveRerankModel,
-      rerank: deps?.rerank,
-      projectPath: rerankProjectPath,
-      localOnly: rerankLocalOnly,
-      taskType: 'kb-rerank',
-      signal: opts.signal,
-      identity: opts.rerankIdentity ?? session.rerankIdentity,
-      evidence,
-      onStatus: (status) => session.diagnostics.rerank.push(status),
-      onTrace: (trace) => {
-        session.recordRerankTrace(trace);
-        opts.onRerankTrace?.(trace);
-      },
-      onArchiveStage: (basis, current) => {
-        stage = { basis, assertCurrent: current };
-      },
-      revalidate: async (signal = opts.signal) => {
-        signal?.throwIfAborted();
-        await opts.revalidate?.();
-        signal?.throwIfAborted();
-        assertCurrent();
-        return true;
-      },
-    });
+    const selected = await withOptionalSettledAbortScope(opts.signal, (rerankSignal) =>
+      rerankCandidates(query, candidates, k, {
+        resolveModel: deps?.resolveRerankModel,
+        rerank: deps?.rerank,
+        projectPath: rerankProjectPath,
+        localOnly: rerankLocalOnly,
+        taskType: 'kb-rerank',
+        signal: rerankSignal,
+        identity: opts.rerankIdentity ?? session.rerankIdentity,
+        evidence,
+        onStatus: (status) => session.diagnostics.rerank.push(status),
+        onTrace: (trace) => {
+          session.recordRerankTrace(trace);
+          opts.onRerankTrace?.(trace);
+        },
+        onArchiveStage: (basis, current) => void (stage = { basis, assertCurrent: current }),
+        revalidate: async (signal = opts.signal) => {
+          signal?.throwIfAborted();
+          await opts.revalidate?.();
+          signal?.throwIfAborted();
+          assertCurrent();
+          return true;
+        },
+      }),
+    );
     await opts.revalidate?.();
     assertCurrent();
     session.diagnostics.selected += selected.length;
@@ -513,7 +517,7 @@ export async function searchClosure(
           rerank: capturedStage.basis,
         },
         () => {
-          assertCurrent();
+          assertArchiveCurrent();
           capturedStage.assertCurrent();
         },
       );
@@ -736,107 +740,87 @@ export async function searchClosure(
   const allQualified = validIndices.length === candidates.length;
   const hasAnyQualified = validIndices.length > 0;
   let selected: EntryHit[];
+  const makeRerankRevalidate =
+    (list: typeof candidates) =>
+    async (signal = opts?.signal) => {
+      signal?.throwIfAborted();
+      await opts?.revalidate?.();
+      signal?.throwIfAborted();
+      opts?.sdkNwm?.assertCurrent();
+      const qualified = new Set(
+        await qualifyWriterEntries(
+          'entry',
+          list.map((hit) => hit.entryId),
+          signal,
+        ),
+      );
+      signal?.throwIfAborted();
+      const current = new Map(
+        readRowsByIds(list.map((hit) => hit.entryId)).map((row) => [
+          row.entry_id,
+          JSON.stringify(row),
+        ]),
+      );
+      return list.every(
+        (hit) =>
+          qualified.has(hit.entryId) && current.get(hit.entryId) === snapshots.get(hit.entryId),
+      );
+    };
   if (identity && !hasAnyQualified) {
     session.diagnostics.rerank.push('evidence-window-unavailable');
     rerankStage = {
       basis: { recipe: 'rrf-evidence-unavailable:v1' },
-      assertCurrent: () => opts?.signal?.throwIfAborted(),
+      assertCurrent: () => {},
     };
     selected = candidates.slice(0, k);
   } else if (!identity || allQualified) {
     const qualifiedEvidence = allQualified ? (evidence as RerankEvidence[]) : undefined;
-    selected = await rerankCandidates(query, candidates, k, {
-      resolveModel: deps?.resolveRerankModel,
-      rerank: deps?.rerank,
-      projectPath: rerankProjectPath,
-      localOnly: rerankLocalOnly,
-      taskType: 'kb-rerank',
-      signal: opts?.signal,
-      onStatus: (status) => session.diagnostics.rerank.push(status),
-      identity,
-      evidence: qualifiedEvidence,
-      onArchiveStage: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => {
-            rerankStage = { basis, assertCurrent };
-          }
-        : undefined,
-      onTrace: (trace) => {
-        session.recordRerankTrace(trace);
-        opts?.onRerankTrace?.(trace);
-      },
-      revalidate: async (signal = opts?.signal) => {
-        signal?.throwIfAborted();
-        await opts?.revalidate?.();
-        signal?.throwIfAborted();
-        opts?.sdkNwm?.assertCurrent();
-        const qualified = new Set(
-          await qualifyWriterEntries(
-            'entry',
-            candidates.map((hit) => hit.entryId),
-            signal,
-          ),
-        );
-        signal?.throwIfAborted();
-        const current = new Map(
-          readRowsByIds(candidates.map((hit) => hit.entryId)).map((row) => [
-            row.entry_id,
-            JSON.stringify(row),
-          ]),
-        );
-        return candidates.every(
-          (hit) =>
-            qualified.has(hit.entryId) && current.get(hit.entryId) === snapshots.get(hit.entryId),
-        );
-      },
-    });
+    selected = await withOptionalSettledAbortScope(opts?.signal, (rerankSignal) =>
+      rerankCandidates(query, candidates, k, {
+        resolveModel: deps?.resolveRerankModel,
+        rerank: deps?.rerank,
+        projectPath: rerankProjectPath,
+        localOnly: rerankLocalOnly,
+        taskType: 'kb-rerank',
+        signal: rerankSignal,
+        onStatus: (status) => session.diagnostics.rerank.push(status),
+        identity,
+        evidence: qualifiedEvidence,
+        onArchiveStage: opts?.onArchiveSelection
+          ? (basis, assertCurrent) => void (rerankStage = { basis, assertCurrent })
+          : undefined,
+        onTrace: (trace) => {
+          session.recordRerankTrace(trace);
+          opts?.onRerankTrace?.(trace);
+        },
+        revalidate: makeRerankRevalidate(candidates),
+      }),
+    );
   } else {
     // Partial valid RerankEvidence subset: rerank the qualified subset and merge-sort back with un-reranked fallback items.
     const validCandidates = validIndices.map((idx) => candidates[idx]);
     const validEvidence = validIndices.map((idx) => evidence[idx]!);
-    const rerankedSubset = await rerankCandidates(query, validCandidates, validCandidates.length, {
-      resolveModel: deps?.resolveRerankModel,
-      rerank: deps?.rerank,
-      projectPath: rerankProjectPath,
-      localOnly: rerankLocalOnly,
-      taskType: 'kb-rerank',
-      signal: opts?.signal,
-      onStatus: (status) => session.diagnostics.rerank.push(status),
-      identity,
-      evidence: validEvidence,
-      onArchiveStage: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => {
-            rerankStage = { basis, assertCurrent };
-          }
-        : undefined,
-      onTrace: (trace) => {
-        session.recordRerankTrace(trace);
-        opts?.onRerankTrace?.(trace);
-      },
-      revalidate: async (signal = opts?.signal) => {
-        signal?.throwIfAborted();
-        await opts?.revalidate?.();
-        signal?.throwIfAborted();
-        opts?.sdkNwm?.assertCurrent();
-        const qualified = new Set(
-          await qualifyWriterEntries(
-            'entry',
-            validCandidates.map((hit) => hit.entryId),
-            signal,
-          ),
-        );
-        signal?.throwIfAborted();
-        const current = new Map(
-          readRowsByIds(validCandidates.map((hit) => hit.entryId)).map((row) => [
-            row.entry_id,
-            JSON.stringify(row),
-          ]),
-        );
-        return validCandidates.every(
-          (hit) =>
-            qualified.has(hit.entryId) && current.get(hit.entryId) === snapshots.get(hit.entryId),
-        );
-      },
-    });
+    const rerankedSubset = await withOptionalSettledAbortScope(opts?.signal, (rerankSignal) =>
+      rerankCandidates(query, validCandidates, validCandidates.length, {
+        resolveModel: deps?.resolveRerankModel,
+        rerank: deps?.rerank,
+        projectPath: rerankProjectPath,
+        localOnly: rerankLocalOnly,
+        taskType: 'kb-rerank',
+        signal: rerankSignal,
+        onStatus: (status) => session.diagnostics.rerank.push(status),
+        identity,
+        evidence: validEvidence,
+        onArchiveStage: opts?.onArchiveSelection
+          ? (basis, assertCurrent) => void (rerankStage = { basis, assertCurrent })
+          : undefined,
+        onTrace: (trace) => {
+          session.recordRerankTrace(trace);
+          opts?.onRerankTrace?.(trace);
+        },
+        revalidate: makeRerankRevalidate(validCandidates),
+      }),
+    );
     selected = mergePartialRerankedHits(candidates, rerankedSubset, (hit) => hit.entryId, k);
   }
   await opts?.revalidate?.();
@@ -875,7 +859,6 @@ export async function searchClosure(
     );
     if (selectionIds.some((id) => !archiveReads.has(id) || !ids.includes(id))) return result;
     const assertCurrent = () => {
-      opts.signal?.throwIfAborted();
       opts.sdkNwm?.assertCurrent();
       vector.assertCurrent();
       rerankStage!.assertCurrent();
@@ -900,6 +883,7 @@ export async function searchClosure(
         )
           throw new Error('archive-story-candidate-changed');
     };
+    opts.signal?.throwIfAborted();
     assertCurrent();
     opts.onArchiveSelection(
       {
