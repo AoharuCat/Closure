@@ -188,7 +188,7 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
   const resolvedLabels = visibleChips.map((chip, idx) => {
     const base = baseLabels[idx];
     if ((baseLabelCounts.get(base) ?? 0) <= 1) return base;
-    const stamp = formatShortTime(chip.updatedAt);
+    const stamp = formatShortTime(chip.startedAt ?? chip.updatedAt);
     const candidate = stamp ? `${base} · ${stamp}` : `${base} · #${idx + 1}`;
     const seen = (disambiguatedCounts.get(candidate) ?? 0) + 1;
     disambiguatedCounts.set(candidate, seen);

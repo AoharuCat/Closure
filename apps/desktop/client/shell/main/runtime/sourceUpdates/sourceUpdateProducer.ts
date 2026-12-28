@@ -45,6 +45,7 @@ import {
   type ChapterDerivationStateEntry,
 } from '@closure/storage-engine/db/chapterDerivationState';
 import {
+  extractStaleSummaryDegradedNote,
   isMentionReconciledByCleanSync,
   maxConservativeMentionTimestampMs,
 } from './mentionReconcileState';
@@ -122,19 +123,6 @@ export interface SourceUpdateEpisodeStages {
   'world-sim': SourceUpdateStageState;
 }
 
-function summaryDegradedNoteOf(projectId: string, episodeId: string): string | undefined {
-  try {
-    const row = readChapterSummaryGeneration(projectId, episodeId);
-    if (!row) return undefined;
-    const parsed = JSON.parse(row.summaryJson) as { degradedNote?: unknown };
-    return typeof parsed?.degradedNote === 'string' && parsed.degradedNote.trim().length > 0
-      ? parsed.degradedNote.trim()
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function safeCheckTableRowExists(sql: string, ...params: unknown[]): boolean {
   try {
     const db = getDb();
@@ -207,7 +195,6 @@ function qualifyExtendedStages(
   summary: SourceUpdateStageState,
   derivationState?: ChapterDerivationStateEntry,
 ): Record<ExtendedSourceUpdateStage, SourceUpdateStageState> {
-  const degradedNote = summaryDegradedNoteOf(projectId, episodeId);
   const summaryRow = (() => {
     try {
       return readChapterSummaryGeneration(projectId, episodeId);
@@ -215,6 +202,7 @@ function qualifyExtendedStages(
       return undefined;
     }
   })();
+  const degradedNote = extractStaleSummaryDegradedNote(summaryRow?.summaryJson);
 
   const mention: SourceUpdateStageState = (() => {
     if (chapterId === undefined) {
@@ -242,7 +230,7 @@ function qualifyExtendedStages(
       if (
         hasDegraded ||
         degradedNote !== undefined ||
-        summary.status === 'stale' ||
+        derivationState?.stale === true ||
         world.status === 'stale'
       ) {
         return {
@@ -283,7 +271,7 @@ function qualifyExtendedStages(
     if (world.status === 'unavailable') {
       return { status: 'unavailable', reason: world.reason, detail: world.detail };
     }
-    if (world.status === 'stale' || summary.status === 'stale' || degradedNote !== undefined) {
+    if (world.status === 'stale' || derivationState?.stale === true || degradedNote !== undefined) {
       return {
         status: 'stale',
         reason: 'dependencies-drifted',

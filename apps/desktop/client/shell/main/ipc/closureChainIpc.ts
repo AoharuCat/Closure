@@ -136,7 +136,13 @@ import {
   makeChainEventSender,
 } from './closureChainSentinelHelper';
 import {
+  resolveChainErrorSentinelMetadata,
+  wrapChainErrorSentinelSender,
+  type ChainErrorSentinelSnapshotLike,
+} from '@closure/pi-runtime-host/runtime/piDurable/chainErrorSentinelMetadata';
+import {
   executeAuthorAbortChapterChainWithRecovery,
+  isTerminalUnrecoverableChapterErrorSnapshot,
   refuseTerminalErrorSnapshotResume,
   tryHandleTerminalCheckpointResumeError,
 } from '../runtime/piDurable/dialogueHost/ports/chapterCheckpointErrorPolicy';
@@ -172,6 +178,7 @@ import {
   getAgentRuntime,
   acquireProjectRun,
   CHAIN_RUN_LEASE_ID,
+  clearSessionUserStopped,
   registerStreamAbortController,
   unregisterStreamAbortController,
   setChainRunStubSession,
@@ -1594,8 +1601,13 @@ export function registerClosureChainIpc(
                 mode: 'discussion',
               });
             setChainRunStubSession(request.projectPath, leaseId, parent.id);
+            clearSessionUserStopped?.(parent.id);
             registerStreamAbortController(parent.id, abort);
-            emit = makeChainEventSender(getWin, parent.id, request.projectPath);
+            emit = wrapChainErrorSentinelSender(
+              makeChainEventSender(getWin, parent.id, request.projectPath),
+              () => runtime.getChainSnapshot(parent.id),
+              isTerminalUnrecoverableChapterErrorSnapshot,
+            );
             association.assertCurrent();
             if (!nativeDialoguePorts.prepareNativeManualChapter)
               throw new Error('native-manual-chapter-port-unavailable');
@@ -1921,6 +1933,7 @@ export function registerClosureChainIpc(
               )
                 throw new Error('native-manual-chapter-resume-execution-required');
               setChainRunStubSession(current.projectPath, leaseId, parent.id);
+              clearSessionUserStopped?.(parent.id);
               registerStreamAbortController(parent.id, abort);
               current.assertCurrent();
               await runtime.claimChapterSnapshotForResume(
@@ -1951,7 +1964,11 @@ export function registerClosureChainIpc(
                     manual,
                     abort.signal,
                     current.assertCurrent,
-                    makeChainEventSender(getWin, parent.id, current.projectPath),
+                    wrapChainErrorSentinelSender(
+                      makeChainEventSender(getWin, parent.id, current.projectPath),
+                      () => runtime.getChainSnapshot(parent.id),
+                      isTerminalUnrecoverableChapterErrorSnapshot,
+                    ),
                     true,
                   ),
                 resumeRerankIdentity,
@@ -2028,7 +2045,6 @@ export function registerClosureChainIpc(
       projectDir: projectPath,
       channel: 'closure:resume-chapter-chain',
     });
-    // CR-13：whitespace-only editedDraft 拒收（防覆写为空白正文或静默丢编辑）。
     if (editedDraft !== undefined && editedDraft.trim().length === 0) {
       return {
         status: 'error',
@@ -2037,18 +2053,17 @@ export function registerClosureChainIpc(
         ],
       };
     }
-
-    // CR-10 mirror：路径守卫（升级为写级守卫 + 00000 示范书拒绝）。
     try {
       assertWritableSafePath(projectPath);
     } catch (err) {
       if (isShowcaseSandboxReadonlyError(err)) throw err;
-      const msg = err instanceof Error ? err.message : String(err);
-      return { status: 'error', errors: [`projectPath rejected: ${msg}`] };
+      return {
+        status: 'error',
+        errors: [`projectPath rejected: ${err instanceof Error ? err.message : String(err)}`],
+      };
     }
 
     const runtime = getAgentRuntime();
-
     if (action === 'abort') {
       captureAbortedPartialSwipeBestEffort({
         projectPath,
@@ -2110,30 +2125,18 @@ export function registerClosureChainIpc(
       projectPath,
       async (): Promise<RunChapterChainSummary> => {
         const resumeFlightKey = `${normalizeProjectKey(path.resolve(projectPath))}\0${sessionId}`;
-        if (inFlightChainResumes.has(resumeFlightKey)) {
-          getLogger().info(
-            { projectPath, sessionId },
-            'closure:resume-chapter-chain rejected: resume already in-flight for this session',
-          );
-          return {
-            status: 'error',
-            errors: [`chain_run_active|heldBy=${sessionId}`],
-          };
-        }
+        if (inFlightChainResumes.has(resumeFlightKey))
+          return { status: 'error', errors: [`chain_run_active|heldBy=${sessionId}`] };
         const resumeGate = acquireProjectRun(projectPath, sessionId);
-        if (!resumeGate.ok) {
-          getLogger().info(
-            { projectPath, sessionId, heldBy: resumeGate.held.sessionId },
-            'closure:resume-chapter-chain rejected: another run active in this project',
-          );
+        if (!resumeGate.ok)
           return {
             status: 'error',
             errors: [
               `project_run_active|heldBy=${resumeGate.held.sessionId}|project=${resumeGate.held.projectPath}`,
             ],
           };
-        }
         inFlightChainResumes.add(resumeFlightKey);
+        clearSessionUserStopped?.(sessionId);
         const resumeAbortController = new AbortController();
         registerStreamAbortController(sessionId, resumeAbortController);
         resumeAbortController.signal.addEventListener(
@@ -2147,15 +2150,26 @@ export function registerClosureChainIpc(
           },
           { once: true },
         );
-        const emitSentinel = (status: 'error' | 'aborted') =>
+        let loadedSnapForSentinel: ChainErrorSentinelSnapshotLike | undefined;
+        const emitSentinel = (status: 'error' | 'aborted') => {
+          const snapForMeta = loadedSnapForSentinel ?? runtime.getChainSnapshot(sessionId);
+          const metadata =
+            status === 'error'
+              ? resolveChainErrorSentinelMetadata(
+                  snapForMeta,
+                  isTerminalUnrecoverableChapterErrorSnapshot,
+                  { forceUnresumable: true },
+                )
+              : undefined;
           makeChainEventSender(
             getWin,
             sessionId,
             projectPath,
           )?.({
             type: 'chain-node-done',
-            data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status },
-          });
+            data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status, ...(metadata ? { metadata } : {}) },
+          } as ChainStreamEvent);
+        };
         try {
           // Load snapshot for continue/redo; missing, terminal error, or retired snapshot returns structured error.
           const loadedSnap = await runtime.loadChainSnapshotForResume(
@@ -2163,6 +2177,7 @@ export function registerClosureChainIpc(
             projectPath,
             expectedRunId,
           );
+          loadedSnapForSentinel = loadedSnap;
           const unresumableRefusal = await refuseTerminalErrorSnapshotResume({
             projectPath,
             sessionId,
@@ -2181,7 +2196,6 @@ export function registerClosureChainIpc(
           const episodeId = briefInput?.episodeId ?? '';
           const chapterBrief = briefInput?.brief;
 
-          // loadProject（onAccept 闭包需 episode_outlines + novel.chapters 做 chapterId 映射；directChapterId 优先）。
           let doc: Record<string, unknown> | null = null;
           try {
             const { loadProject } = await import('../sync');
@@ -2194,19 +2208,17 @@ export function registerClosureChainIpc(
             );
             return { status: 'error', errors: [`loadProject failed: ${msg}`] };
           }
-          if (!doc) {
+          if (!doc)
             return {
               status: 'error',
               errors: [`project.yaml at ${projectPath} could not be loaded (corrupt or missing)`],
             };
-          }
 
           const episodeOutlines = (doc as { episode_outlines?: ResolvableEpisode[] })
             .episode_outlines;
           const novelChapters = (doc as { novel?: { chapters?: ResolvableChapter[] } }).novel
             ?.chapters;
           const projectPostWriteDepth = extractProjectPostWriteDepth(doc.creative_preferences);
-          // CR-4.1-08 + #107 R1.1c mirror run 入口：skipReason / no-chapter runId 闭包捕获。
           let acceptSkipReason: ChapterAcceptSkipReason | undefined;
           let acceptSkipRunId: string | undefined;
           const onAccept = (
@@ -2227,17 +2239,13 @@ export function registerClosureChainIpc(
             return result;
           };
 
-          // mode 从 sessionId 会话 permissionMode 推（中途切模式反映到续跑 checkpoint 密度）。session 不在内存
-          // （异常 / stub 已逐出）→ 兜底 'suggest'。redo：nodeId 固定 draft-writer-agent（最常见用例，design §3.4
-          // 最小实现；feedback optional）。
           const session = runtime.getSession(sessionId, projectPath);
           const mode = deriveCheckpointPolicy(session?.permissionMode ?? 'suggest');
           // Consume the exact native pause before either F1a effects or model continuation.
-          // Display metadata and a cached RunSnapshot are not a resume grant.
           await runtime.claimChapterSnapshotForResume(sessionId, projectPath, expectedRunId);
 
-          // W2 终稿 accept 的 F1a 立即落正文（人审成果先于 E 段持久；失败 graceful 降级 post-persist）。
           const isFinalStagePause =
+            snap.status === 'paused' &&
             snap.escalatePause !== true &&
             (snap.currentNodeId === 'route-agent' || snap.currentNodeId === 'route-decide');
           const isFinalAccept = action === 'accept' || (action === 'continue' && isFinalStagePause);
@@ -2356,13 +2364,10 @@ export function registerClosureChainIpc(
             }
           }
 
-          // Redo target dispatch by pauseKind (compact 8-step & legacy 23-step compatible).
           const isCompactSnap =
-            snap.currentNodeId === 'brief-plan' ||
-            snap.currentNodeId === 'draft-write' ||
-            snap.currentNodeId === 'revision-guard' ||
-            snap.currentNodeId === 'route-decide' ||
-            snap.completedNodes.includes('brief-plan');
+            ['brief-plan', 'draft-write', 'revision-guard', 'route-decide'].includes(
+              snap.currentNodeId ?? '',
+            ) || snap.completedNodes.includes('brief-plan');
           const isPlanLoopPause =
             snap.currentNodeId === 'brief-reviewer-node' || snap.currentNodeId === 'brief-plan';
           const redoNodeId = guardOverride
@@ -2400,13 +2405,12 @@ export function registerClosureChainIpc(
                 }
               : {};
 
-          // dogfood T1 Stage 6：resume/redo 重跑同样流链事件（sessionId = 原 parent 会话——seq 计数
-          // 跨 run 递增，redo 重跑的 delta 不与旧流混淆）。声明在 try 外——catch 也要发 error 哨兵
-          //（硬 throw 路径链卡/run 态不得永久挂 running）。
-          const emitChainEvent = makeChainEventSender(getWin, sessionId, projectPath);
+          const emitChainEvent = wrapChainErrorSentinelSender(
+            makeChainEventSender(getWin, sessionId, projectPath),
+            () => runtime.getChainSnapshot(sessionId),
+            isTerminalUnrecoverableChapterErrorSnapshot,
+          );
           try {
-            // Story 2.2 WP-E（CR-08-16-201）：显式 ipc 类型——runtime 返 agent RunSnapshotSummary（结构
-            // 兼容），下方 applyStorySyncOnResume 要挂 storySyncReview/storySyncLanded（ipc type 字段）。
             const chainProj = (() => {
               try {
                 return getProject(path.resolve(projectPath));
@@ -2444,9 +2448,6 @@ export function registerClosureChainIpc(
                         },
                         ...(retryDerived ? { retryDerived: true as const } : {}),
                         requirement: episodeId,
-                        // W2：final accept 携 editedDraft（resume 读回 applyEditedDraft 覆写 → E 段对改后正文提取）。
-                        // CR-2c：resumeRedoFrom（redo 按 pauseKind 分派的目标——plan pause 回 A1 / audit pause 回
-                        // draft-writer；簇 1 workflow 消费 redo 边界移除）。
                         resume: {
                           fromSnapshot: true,
                           ...(editedDraft !== undefined ? { editedDraft } : {}),
@@ -2463,9 +2464,6 @@ export function registerClosureChainIpc(
                 ),
             );
 
-            // Story 4.3 Step 6（design §3.8）：escalate mode-gating（两入口一致，mirror write_chapter agent +
-            // run-chapter-chain）。resume 续跑后若 route=escalate_user，按 mode.escalateMode 分派。
-            // auto-trust accept → 复用 4.6 accept 路径真落盘；revise → redo 重跑；parse 失败 → degrade（不假 pass）。
             let autoTrustAccept = false;
             if (summary.routeDecision?.decision === 'escalate_user') {
               const result = await handleEscalateAutoTrust(
@@ -2520,9 +2518,6 @@ export function registerClosureChainIpc(
               );
             }
 
-            // Story 2.2 WP-E（CR-08-16-201）：resume 终态 story-sync 反哺消费（详 applyStorySyncOnResume
-            // 块注释——缺省档链段必 pause，终态提取只经此回到落盘点）。mutates summary（storySyncReview /
-            // storySyncLanded 供 UI 路由），失败 graceful 不 fail resume。
             await applyStorySyncOnResume({
               summary,
               projectPath,
@@ -2539,8 +2534,6 @@ export function registerClosureChainIpc(
                 action,
                 status: summary.status,
                 routeDecision: summary.routeDecision?.decision,
-                // #93 P0-2：落盘诊断三元组——envelope 在不在（chapter_accept）、落没落（chapterPersisted）、
-                // 为何没落（acceptSkipReason——no-draft/no-chapter/no-nowiso，此前日志不暴露致 persisted:false 无从归因）。
                 envelope: !!summary.chapter_accept,
                 persisted: summary.chapterPersisted === true,
                 acceptSkipReason: acceptSkipReason ?? null,
@@ -2649,23 +2642,21 @@ export function registerClosureChainIpc(
             );
             const rid = expectedRunId ?? runtime.getChainSnapshot(sessionId)?.runId;
             const isAborted = isIpcAbortError(err, resumeAbortController.signal);
-            if (!isAborted) {
+            if (!isAborted)
               emitChainFail(projectPath, sessionId, msg, rid, {
                 resume: true,
                 persisted: finalAcceptLanded,
               });
-            }
             emitTerminalChainSentinel(emitChainEvent, isAborted, msg);
             if (finalAcceptLanded) {
-              const persistedErr: RunChapterChainSummary & { chapterId?: string } = {
+              return {
                 status: 'error',
                 errors: [`chapter chain resume failed: ${msg}`],
                 chapterPersisted: true,
                 derivationStale: true,
                 ...(finalAcceptArtifact ? { chapter_accept: finalAcceptArtifact } : {}),
                 ...(finalAcceptLandedChapterId ? { chapterId: finalAcceptLandedChapterId } : {}),
-              };
-              return persistedErr;
+              } as RunChapterChainSummary & { chapterId?: string };
             }
             captureAbortedPartialSwipeBestEffort({
               projectPath,

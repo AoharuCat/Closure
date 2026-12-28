@@ -1,11 +1,15 @@
 import type { Attachment } from '../../types/attachment';
-import type { AgentMessage } from '../../api/agent';
+import { abortAgentRun, type AgentMessage, type InterruptedWorkItem } from '../../api/agent';
 import { translate } from '../../i18n/useI18n';
+import { omitUnreadReply } from '../agentBackgroundUnread';
 import { omitSessionRetryKey } from '../agentModelRetry';
 import { purgeSessionStreams } from '../agentStreamBuffer';
 import { endSessionRunPhase } from '../agentRunPhaseTracker';
 import { syncSessionDraftAttachments } from '../agentBackgroundUnread';
-import type { AgentSessionCoordinator, InboxUploadEntry } from './types';
+import { sameProjectPath } from '../projectRunBusy';
+import type { AgentRunState } from '../agentEvents';
+import { hasOnlyRecoveredPendingQuestions, type PendingQuestionLike } from '../agentSessionHelpers';
+import type { AgentSessionCoordinator, AgentSessionDeps, InboxUploadEntry } from './types';
 
 export const ABORT_CONVERGE_TIMEOUT_MS = 1500;
 
@@ -282,4 +286,161 @@ export async function waitForPendingAbortConvergence(
     !coord.get().sessionSwitching &&
     !coord.get().agentViewReadonly
   );
+}
+
+/**
+ * Returns another non-child session actively running in the same project.
+ * Only sessions holding restart-recovered pending questions (no live backend run lock) are skipped.
+ */
+export function findOtherBusyProjectRun(
+  state: {
+    agentRunStates: Record<string, AgentRunState>;
+    pendingQuestionsBySession?: Record<string, ReadonlyArray<PendingQuestionLike> | undefined>;
+    chainRunBySession?: Record<string, { status: string } | undefined>;
+  },
+  projectPath: string,
+  excludeSessionId: string | null,
+): AgentRunState | undefined {
+  return Object.values(state.agentRunStates).find((r) => {
+    if (r.phase !== 'running' || r.sessionRole === 'child' || r.sessionId === excludeSessionId) {
+      return false;
+    }
+    if (r.projectPath !== undefined && !sameProjectPath(r.projectPath, projectPath)) return false;
+    const pending = state.pendingQuestionsBySession?.[r.sessionId];
+    if (Array.isArray(pending) && pending.length > 0 && hasOnlyRecoveredPendingQuestions(pending)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function buildCancelSessionPatch(
+  s: AgentSessionDeps,
+  sid: string,
+  settleMsg: (m: AgentMessage) => AgentMessage,
+): Partial<AgentSessionDeps> {
+  const nextRetry = omitSessionRetryKey(s.modelRetryBySession, sid);
+  const nextUnread = omitUnreadReply(s.unreadReplyBySession, sid);
+  const nextInterrupted = s.interruptedWorkItems.filter(
+    (item) => item.sessionId !== sid && item.id !== sid,
+  );
+  const curChain = s.chainRunBySession[sid];
+  const shouldAbortChain =
+    curChain !== undefined &&
+    (curChain.status === 'running' ||
+      curChain.status === 'paused' ||
+      curChain.status === 'interrupted');
+  const curBg = s.bgTasksByChildSession[sid];
+  const shouldAbortBg =
+    curBg !== undefined && (curBg.status === 'running' || curBg.status === 'interrupted');
+  const now = Date.now();
+  return {
+    abortingSessionIds: { ...s.abortingSessionIds, [sid]: true },
+    runOutcomeBySession: { ...s.runOutcomeBySession, [sid]: 'aborted' },
+    agentSessionStatus: 'aborted',
+    activeSessionRunning: false,
+    agentMessages: s.agentMessages.map(settleMsg),
+    ...(nextRetry ? { modelRetryBySession: nextRetry } : {}),
+    ...(nextUnread !== s.unreadReplyBySession ? { unreadReplyBySession: nextUnread } : {}),
+    ...(nextInterrupted.length !== s.interruptedWorkItems.length
+      ? { interruptedWorkItems: nextInterrupted }
+      : {}),
+    ...(shouldAbortChain
+      ? {
+          chainRunBySession: {
+            ...s.chainRunBySession,
+            [sid]: {
+              ...curChain,
+              status: 'aborted',
+              streaming: false,
+              preparingLabel: undefined,
+              updatedAt: now,
+            },
+          },
+        }
+      : {}),
+    ...(shouldAbortBg
+      ? {
+          bgTasksByChildSession: {
+            ...s.bgTasksByChildSession,
+            [sid]: { ...curBg, status: 'aborted', updatedAt: now },
+          },
+        }
+      : {}),
+  };
+}
+
+/** Excludes explicitly user-stopped or already-finalized chapter items from interrupted UI banners. */
+export function filterVisibleInterruptedItems<
+  T extends Pick<InterruptedWorkItem, 'id' | 'kind' | 'projectPath' | 'sessionId' | 'chapterId'>,
+>(
+  items: readonly T[],
+  projectPath: string,
+  runOutcomeBySession: Record<string, string | undefined> | undefined,
+  chainRunBySession: Record<string, { status: string } | undefined> | undefined,
+  novelChapters: ReadonlyArray<{ id: string; status?: string }>,
+): T[] {
+  return items.filter((item) => {
+    if (!item?.projectPath || !sameProjectPath(item.projectPath, projectPath)) return false;
+    const isTurn = item.kind === 'dialogue-turn' || (item.kind as string) === 'session_turn';
+    const isChain = item.kind === 'chapter-chain' || (item.kind as string) === 'chapter_chain';
+    const sid = item.sessionId ?? (isTurn ? item.id : undefined);
+    if (sid) {
+      if (runOutcomeBySession?.[sid] === 'aborted') return false;
+      const chainStatus = chainRunBySession?.[sid]?.status;
+      if (chainStatus === 'aborted' || chainStatus === 'completed') return false;
+    }
+    if (isChain && item.chapterId) {
+      const ch = novelChapters.find((c) => c.id === item.chapterId);
+      if (ch?.status === 'final') return false;
+    }
+    return true;
+  });
+}
+
+/** Optimistically clears a stopped session or bg child task from local store state before invoking abort IPC. */
+export function stopSessionOptimistic<
+  S extends Pick<
+    AgentSessionDeps,
+    'bgTasksByChildSession' | 'chainRunBySession' | 'interruptedWorkItems' | 'runOutcomeBySession'
+  >,
+>(
+  getState: () => {
+    setAgentRunState: (sid: string, patch: { phase: 'idle'; activity: undefined }) => void;
+    clearSessionPending: (sid: string) => void;
+  },
+  setState: (updater: (prev: S) => Partial<S>) => void,
+  targetSid: string,
+  taskId?: string,
+): void {
+  const st = getState();
+  st.setAgentRunState(targetSid, { phase: 'idle', activity: undefined });
+  st.clearSessionPending(targetSid);
+  setState((prev) => {
+    const curBg = prev.bgTasksByChildSession[targetSid];
+    const curChain = prev.chainRunBySession[targetSid];
+    const nextInterrupted = prev.interruptedWorkItems.filter(
+      (item) => item.sessionId !== targetSid && item.id !== targetSid && item.id !== taskId,
+    );
+    const patch: Record<string, unknown> = {
+      runOutcomeBySession: { ...prev.runOutcomeBySession, [targetSid]: 'aborted' },
+    };
+    if (curBg) {
+      patch.bgTasksByChildSession = {
+        ...prev.bgTasksByChildSession,
+        [targetSid]: { ...curBg, status: 'aborted', updatedAt: Date.now() },
+      };
+    }
+    if (curChain && curChain.status === 'running') {
+      patch.chainRunBySession = {
+        ...prev.chainRunBySession,
+        [targetSid]: { ...curChain, status: 'aborted', streaming: false, updatedAt: Date.now() },
+      };
+    }
+    if (nextInterrupted.length !== prev.interruptedWorkItems.length) {
+      patch.interruptedWorkItems = nextInterrupted;
+    }
+    return patch as Partial<S>;
+  });
+  void abortAgentRun(targetSid).catch(() => {});
 }

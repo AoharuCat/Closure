@@ -6,18 +6,14 @@ import {
   normalizeChapterIdParam,
   readChaptersInputSchema,
   recallStoryInputSchema,
-  resolveChapterIdsForEpisode,
   searchCraftInputSchema,
   type InspectAtlasInput,
   type InspectPlotInput,
   type InspectWorldInput,
   type ReadChaptersInput,
   type RecallStoryInput,
-  type ResolvableChapter,
-  type ResolvableEpisode,
   type SearchCraftInput,
 } from '@closure/shared-contracts';
-import { readProjectDocumentAssembled } from './readShardedProjectYaml';
 import { executeChainToolCall } from '../gateway';
 import { resolveAuthoritativeReadContext } from '../gateway/lanes';
 import {
@@ -660,50 +656,13 @@ export function formatEpisodeOutlines(
   return lines.join('\n');
 }
 
-async function resolveChapterIdsByEpisodeFromProject(
-  projectPath: string | undefined,
-  episodeIds: readonly string[],
-): Promise<string[]> {
-  if (!projectPath || episodeIds.length === 0) return [];
-  try {
-    const parsed = asPlainObject(await readProjectDocumentAssembled(projectPath));
-    if (!parsed) return [];
-    const rawEpisodes = Array.isArray(parsed.episode_outlines) ? parsed.episode_outlines : [];
-    const episodes: ResolvableEpisode[] = rawEpisodes.flatMap((ep) => {
-      const rec = asPlainObject(ep);
-      if (!rec || typeof rec.id !== 'string' || typeof rec.index !== 'number') return [];
-      return [{ id: rec.id, index: rec.index }];
-    });
-    const novel = asPlainObject(parsed.novel);
-    const rawChapters = Array.isArray(novel?.chapters) ? novel.chapters : [];
-    const chapters: ResolvableChapter[] = rawChapters.flatMap((ch) => {
-      const rec = asPlainObject(ch);
-      if (!rec || typeof rec.id !== 'string') return [];
-      return [
-        {
-          id: rec.id,
-          ...(typeof rec.sort_order === 'number' ? { sort_order: rec.sort_order } : {}),
-          ...(Array.isArray(rec.episodeRefs)
-            ? {
-                episodeRefs: rec.episodeRefs.filter(
-                  (r): r is string => typeof r === 'string' && r.length > 0,
-                ),
-              }
-            : {}),
-        },
-      ];
-    });
-    const out: string[] = [];
-    for (const epId of episodeIds) {
-      for (const chId of resolveChapterIdsForEpisode(episodes, chapters, epId)) {
-        if (chId && !out.includes(chId)) out.push(chId);
-      }
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
+import {
+  DEFAULT_ATLAS_SCENE_READBACK_LIMIT,
+  DEFAULT_MULTI_CHAPTER_FULL_TEXT_LIMIT_CHAR,
+  decorateAtlasReadBudgetHint,
+  delegateWorldSnapshotWithSliceFallback,
+  resolveFullTextChapterTargets,
+} from './unifiedRetrievalRangeHelper';
 
 function collectBundleMetadata(
   facadeId: string,
@@ -1328,7 +1287,7 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
   description:
     'Unified read-only chapter reader for checking unlocked chapters, summaries, and full prose. ' +
     'Modes: list (list chapters and IDs), summaries (read chapter summaries and synopses), and ' +
-    'full_text (read full text for chapterId or chapterIds, with optional offsetChar/limitChar or head/tail range slicing). ' +
+    'full_text (read full text for chapterId/chapterIds, episodeId/episodeIds, or bounded fromIndex/toIndex up to 5 chapters, with optional offsetChar/limitChar or head/tail range slicing). ' +
     'Strictly enforces chapter horizon and spoiler isolation; unwritten or future chapters remain inaccessible.',
   parameters: readChaptersInputSchema,
   async execute(params, ctx) {
@@ -1365,42 +1324,18 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
         });
       }
       case 'full_text': {
-        let targetIds = Array.from(
-          new Set(
-            [...(params.chapterIds ?? []), ...(params.chapterId ? [params.chapterId] : [])]
-              .map((id) => normalizeChapterIdParam(id))
-              .filter((id) => id.length > 0),
-          ),
+        const resolved = await resolveFullTextChapterTargets(
+          params,
+          ctx.projectPath,
+          boundedAllowedEpisodeIdSet(resolveEffectiveContext(ctx).readContext),
         );
-        let resolvedFromEpisodeId: string | undefined;
-        if (targetIds.length === 0) {
-          const fallbackEpisodeIds = Array.from(
-            new Set([
-              ...(params.episodeIds ?? []),
-              ...(params.episodeId ? [params.episodeId] : []),
-            ]),
-          ).filter((id) => id.trim().length > 0);
-          if (fallbackEpisodeIds.length > 0) {
-            targetIds = await resolveChapterIdsByEpisodeFromProject(
-              ctx.projectPath,
-              fallbackEpisodeIds,
-            );
-            if (targetIds.length > 0 && params.episodeId) {
-              resolvedFromEpisodeId = params.episodeId;
-            }
-          }
-        }
-        if (targetIds.length === 0) {
+        if (!resolved.ok) {
           return attachNativeReadFailureDisposition(
-            validationErrorResult(
-              'read_chapters',
-              'full_text',
-              'missing-chapter-id',
-              'read_chapters(mode="full_text") 需要提供 chapterId / chapterIds 或可映射章节的 episodeId。若未知章节 ID，可先调 read_chapters(mode="list") 列出全书章节。',
-            ),
+            validationErrorResult('read_chapters', 'full_text', resolved.reason, resolved.message),
             ctx,
           );
         }
+        const { targetIds, resolvedFromEpisodeId, resolvedFromIndexRange } = resolved;
         if (targetIds.length === 1) {
           const out = await delegateUnderlyingTool(
             'chapter_read',
@@ -1451,6 +1386,11 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
           offsetChar?: number;
           limitChar?: number;
         }> = [];
+        const effectiveMultiLimitChar =
+          params.limitChar ??
+          (resolvedFromIndexRange !== undefined
+            ? DEFAULT_MULTI_CHAPTER_FULL_TEXT_LIMIT_CHAR
+            : undefined);
         const sections = outcomes.map((o, idx) => {
           const chId = targetIds[idx]!;
           const sourceChanged = outcomeHasSourceChanged(o);
@@ -1466,14 +1406,20 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
               : o.result.output;
             return `## 章节 ${chId}（读取失败）\n${errText}`;
           }
-          const sliced = sliceTextByCharRange(o.result.output, params.offsetChar, params.limitChar);
+          const sliced = sliceTextByCharRange(
+            o.result.output,
+            params.offsetChar,
+            effectiveMultiLimitChar,
+          );
           chapterSlices.push({
             chapterId: chId,
             ok: o.ok,
             sliced: sliced.sliced,
             totalChars: sliced.totalChars,
             offsetChar: sliced.start,
-            ...(params.limitChar !== undefined ? { limitChar: params.limitChar } : {}),
+            ...(effectiveMultiLimitChar !== undefined
+              ? { limitChar: effectiveMultiLimitChar }
+              : {}),
           });
           return `## 章节 ${chId}\n${sliced.text}`;
         });
@@ -1657,15 +1603,24 @@ export const inspectWorldTool = defineTool<InspectWorldInput>({
           ...(params.attrs ? { attrs: params.attrs } : {}),
           ...(params.projection ? { projection: params.projection } : {}),
         };
-        return forwardSingleDelegatedResult(
-          'inspect_world',
-          'snapshot',
-          await delegateUnderlyingTool('build_world_snapshot', mapped, ctx),
-          {
-            ...(params.projection ? { projection: params.projection } : {}),
-            ...(params.at !== undefined ? { at: params.at } : {}),
-          },
-        );
+        const { outcome: snapshotOut, fellBackToSlice } =
+          await delegateWorldSnapshotWithSliceFallback({
+            snapshotParams: mapped,
+            extra,
+            at: params.at,
+            delegate: (toolName, p) => delegateUnderlyingTool(toolName, p, ctx),
+            hasSourceChanged: outcomeHasSourceChanged,
+          });
+        return forwardSingleDelegatedResult('inspect_world', 'snapshot', snapshotOut, {
+          ...(fellBackToSlice
+            ? {
+                fallbackFrom: 'build_world_snapshot',
+                fallbackReason: 'workbench-session-not-found',
+              }
+            : {}),
+          ...(params.projection ? { projection: params.projection } : {}),
+          ...(params.at !== undefined ? { at: params.at } : {}),
+        });
       }
       case 'refs': {
         const resolvedSubjectId =
@@ -1771,9 +1726,8 @@ export const inspectWorldTool = defineTool<InspectWorldInput>({
         const tasks: Array<{ label: string; promise: Promise<DelegatedOutcome> }> = [
           {
             label: '5 轴世界快照',
-            promise: delegateUnderlyingTool(
-              'build_world_snapshot',
-              {
+            promise: delegateWorldSnapshotWithSliceFallback({
+              snapshotParams: {
                 ...extra,
                 ...(params.ats
                   ? { ats: params.ats }
@@ -1783,8 +1737,11 @@ export const inspectWorldTool = defineTool<InspectWorldInput>({
                 ...(params.subjectCap !== undefined ? { subjectCap: params.subjectCap } : {}),
                 ...(params.attrs ? { attrs: params.attrs } : {}),
               },
-              ctx,
-            ),
+              extra,
+              at: params.at,
+              delegate: (toolName, p) => delegateUnderlyingTool(toolName, p, ctx),
+              hasSourceChanged: outcomeHasSourceChanged,
+            }).then((r) => r.outcome),
           },
           {
             label: '全角色认知图',
@@ -2192,12 +2149,23 @@ export const inspectAtlasTool = defineTool<InspectAtlasInput>({
           { collection },
         );
       }
-      case 'scene_readback':
-        return forwardSingleDelegatedResult(
-          'inspect_atlas',
-          'scene_readback',
-          await delegateUnderlyingTool('atlas_scene_readback', commonViewAndPage, ctx),
+      case 'scene_readback': {
+        const out = await delegateUnderlyingTool(
+          'atlas_scene_readback',
+          {
+            ...commonViewAndPage,
+            ...(commonViewAndPage.limit === undefined
+              ? { limit: DEFAULT_ATLAS_SCENE_READBACK_LIMIT }
+              : {}),
+          },
+          ctx,
         );
+        return decorateAtlasReadBudgetHint(
+          forwardSingleDelegatedResult('inspect_atlas', 'scene_readback', out),
+          out,
+          outcomeHasSourceChanged(out),
+        );
+      }
       case 'route': {
         const routeInput =
           params.routeInput ??

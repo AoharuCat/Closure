@@ -250,6 +250,9 @@ export function createReadonlyConvergenceGuard(args: {
   const evidence: CollectedReadonlyToolEvidence[] = [];
   let fallbackRoundSeq = 0;
 
+  const isFinalRoundDisabled = (): boolean =>
+    args.maxRounds >= 3 && observedRounds.size >= args.maxRounds - 1;
+
   const wrappedTools: ToolDefinition[] = args.tools.map((tool) => ({
     ...tool,
     async execute(params: unknown, toolCtx: ToolContext): Promise<ToolResult> {
@@ -257,13 +260,14 @@ export function createReadonlyConvergenceGuard(args: {
         toolCtx.nativeTurnReference?.toolOccurrence?.sourceMessageId ??
         `call:${++fallbackRoundSeq}`;
       const isNewRound = !observedRounds.has(roundKey);
-      if (args.maxRounds >= 3 && isNewRound && observedRounds.size >= args.maxRounds - 1) {
+      if (isNewRound && isFinalRoundDisabled()) {
         return {
           title: tool.id,
           output: `[最终轮次已禁工具：已达只读子代理最大工具轮次（${observedRounds.size}/${args.maxRounds}），本轮不再执行工具调用。请立即严格基于前序工具已返回的真实证据输出最终结论，严禁继续调用工具或编造未查证事实！]`,
           metadata: {
             ok: false,
             reason: 'readonly-final-round-tools-disabled',
+            readonlyFinalRoundGuidance: true,
             observedRounds: observedRounds.size,
             maxRounds: args.maxRounds,
           },
@@ -307,6 +311,7 @@ export function createReadonlyConvergenceGuard(args: {
     wrappedTools,
     getEvidence: (): readonly CollectedReadonlyToolEvidence[] => evidence,
     getObservedRounds: (): number => observedRounds.size,
+    isFinalRoundDisabled,
   };
 }
 

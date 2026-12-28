@@ -1,5 +1,5 @@
 import { afterEach, afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { getProjectsRoot } from '@closure/shell-core/core/pathGuard';
@@ -105,7 +105,10 @@ import {
   releaseBgRun,
   getProjectActiveRuns,
   CHAIN_RUN_LEASE_ID,
+  markSessionUserStopped,
+  clearSessionUserStopped,
 } from '../main/ipc/agentIpc/runLeaseRegistry';
+import { collectInterruptedEntriesForProject } from '../main/ipc/agentIpc/interruptedWorkCollect';
 import {
   reconcileStaleProjectRuns,
   noteBgChildRuntimeEvent,
@@ -518,6 +521,69 @@ describe('CR 批（09-22）：双簿记一致性 + AC14 反向', () => {
     // abort 全 Set——bg 登记的 controller 在同一注册表）。bg 桶此时仍在：释放唯一入口 =
     // bg-update 终态（取消收尾经 outcome 链发终态后释放）。
     expect(abortRun).toHaveBeenCalledWith(childSid);
+    expect(updateSessionStatus).toHaveBeenCalledWith(childSid, 'aborted');
     expect(bgBucket(key).get(childSid)).toBe(1);
+  });
+
+  it('BUG-P0-26: collectInterruptedEntriesForProject excludes user-stopped/aborted sessions', async () => {
+    const [stoppedSid, crashedSid] = ['sess-stopped', 'sess-crashed'];
+    markSessionUserStopped(stoppedSid);
+    const mk = (id: string, updatedAt: number) => ({
+      id,
+      projectPath: PROJ,
+      status: 'interrupted',
+      title: id,
+      sessionRole: 'primary',
+      updatedAt,
+    });
+    const sessions = [mk(stoppedSid, 200), mk(crashedSid, 100)];
+    const fakeRuntime = {
+      listSessions: () => ({ sessions }),
+      getSession: (id: string) => sessions.find((s) => s.id === id),
+    } as any;
+    try {
+      const entries = await collectInterruptedEntriesForProject(fakeRuntime, PROJ);
+      const ids = entries.map((e) => e.item.sessionId ?? e.item.id);
+      expect(ids).not.toContain(stoppedSid);
+      expect(ids).toContain(crashedSid);
+      expect(updateSessionStatus).toHaveBeenCalledWith(stoppedSid, 'aborted');
+    } finally {
+      clearSessionUserStopped(stoppedSid);
+    }
+  });
+
+  it('filters interrupted chapter-chain when snake_case content_file is non-empty and newer than checkpoint', async () => {
+    const projDir = ensureProjectDir('snake-content-file-proj');
+    mkdirSync(path.join(projDir, 'chapters'), { recursive: true });
+    writeFileSync(
+      path.join(projDir, 'project.yaml'),
+      'meta:\n  id: snake-test\nnovel:\n  chapters:\n    - id: ch-1\n      status: draft\n      sections:\n        - id: sec-1\n          content_file: chapters/ch-1.md\n',
+      'utf-8',
+    );
+    writeFileSync(path.join(projDir, 'chapters', 'ch-1.md'), '# 第一章\n\n正文已落盘。', 'utf-8');
+    const mod = await import('../main/runtime/piDurable/interruptedChapterChains');
+    const spy = vi.spyOn(mod, 'listInterruptedChapterChainEntriesDetached').mockReturnValue([
+      {
+        runId: 'run-snake-1',
+        item: {
+          kind: 'chapter-chain',
+          id: 'chain:sess-ch1',
+          projectPath: projDir,
+          sessionId: 'sess-ch1',
+          chapterId: 'ch-1',
+          title: '第1章',
+          status: 'paused',
+          updatedAt: Date.now() - 60_000,
+          resumable: true,
+        },
+      },
+    ]);
+    try {
+      const fakeRuntime = { listSessions: () => ({ sessions: [] }), getSession: () => undefined };
+      const entries = await collectInterruptedEntriesForProject(fakeRuntime as any, projDir);
+      expect(entries.some((e) => e.item.chapterId === 'ch-1')).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

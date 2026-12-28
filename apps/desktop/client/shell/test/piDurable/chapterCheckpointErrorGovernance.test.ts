@@ -15,6 +15,8 @@ import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import { createChapterCheckpointAndOpReadPorts } from '../../main/runtime/piDurable/dialogueHost/ports/chapterCheckpointAndOpReadPorts';
 import { createEnhancedChapterPorts } from '../../main/runtime/piDurable/dialogueHost/ports/enhancedChapterPorts';
 import { createOriginalProducerSelector } from '../../main/runtime/piDurable/dialogueHost/readSelectors/originalProducerSelector';
+import { createChapterAuthorProof } from '../../main/runtime/piDurable/dialogueHost/support/chapterAuthorProof';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { rmBestEffort } from './piDurableFixture';
 
 const adapters: BetterSqliteAdapter[] = [];
@@ -346,5 +348,236 @@ describe('Chapter checkpoint terminal error migration, director ownership & prod
     expect(runSelect).toThrow('native-one-shot-original-live-task-window-unsupported');
     adapter.transactionSync((tx) => tx.runSync("UPDATE entries SET record='{corrupt' WHERE id=3"));
     expect(runSelect).toThrow('native-one-shot-original-live-record-corrupt');
+  });
+
+  it('chapterAuthorProof allows same-turn write_chapter after verified ask_author while blocking blind retry or target tamper', () => {
+    const projectPath = '/test/author-proof-ask';
+    const adapter = openMemDb();
+    const parentSid = 'leader-ask-1';
+    const childOp = makeOp(projectPath, 'director-ask-1', 'child:director-ask-1');
+    const parentOp = makeOp(projectPath, parentSid, 'req-same-turn');
+    const params = { episodeId: 'ep7', chapterId: 'ch7' };
+    const snap = makeSnap(projectPath, parentSid, childOp, {
+      runId: 'run-ask-1',
+      status: 'error',
+      resumable: true,
+      failedNodeId: 'draft-writer-agent',
+      completedNodes: ['brief-compiler-node', 'brief-reviewer-node', 'revision-optimizer-node'],
+      artifacts: { chapter_brief_input: { episodeId: 'ep7' } },
+    });
+    const mkOcc = (sourceMessageId: string, callId: string) => ({
+      kind: 'live-tool' as const,
+      sourceMessageId,
+      callIndex: 0,
+      callId,
+      toolName: 'write_chapter',
+    });
+    const [parentOcc, nextOcc] = [mkOcc('pi@12', 'wc-1'), mkOcc('pi@16', 'wc-2')];
+    const put = (table: 'entries' | 'tasks', id: number, rec: Record<string, unknown>) =>
+      adapter.transactionSync((tx) =>
+        tx.runSync(`INSERT OR REPLACE INTO ${table} VALUES (?,10,?)`, id, JSON.stringify(rec)),
+      );
+    const wcEntry = (
+      id: number,
+      byTaskId: number,
+      callId: string,
+      args: Record<string, unknown>,
+      name = 'write_chapter',
+    ) => ({
+      id,
+      kind: 'pi.assistant',
+      byTaskId,
+      conversationId: 10,
+      model: [
+        { role: 'assistant', content: [{ type: 'toolCall', id: callId, name, arguments: args }] },
+      ],
+    });
+    const liveTool = (args: Record<string, unknown>) => ({
+      id: 31,
+      kind: 'pi.tool',
+      owner: 30,
+      conversationId: 10,
+      abortRequested: false,
+      input: { assistant: 16, callId: 'wc-2' },
+      state: {
+        status: 'running',
+        checkpoint: { phase: 'execute', replay: 'unsafe', arguments: args },
+      },
+    });
+    const store = makeStore(projectPath);
+    adapter.transactionSync((tx) => {
+      store.persist(tx, {
+        projectPath,
+        parentSessionId: parentSid,
+        operation: childOp,
+        snapshot: snap,
+      });
+      for (const sql of [
+        'CREATE TABLE entries (id INTEGER PRIMARY KEY, conversation_id INTEGER, record TEXT)',
+        'CREATE TABLE submissions (id INTEGER PRIMARY KEY, conversation_id INTEGER, request_id TEXT, status TEXT, record TEXT)',
+        'CREATE TABLE tasks (id INTEGER PRIMARY KEY, conversation_id INTEGER, record TEXT)',
+      ])
+        tx.runSync(sql);
+      tx.runSync(
+        "INSERT INTO submissions VALUES (1,10,'req-same-turn','placed',?)",
+        JSON.stringify({
+          id: 1,
+          type: 'input',
+          status: 'placed',
+          conversationId: 10,
+          requestId: 'req-same-turn',
+          entry: 10,
+        }),
+      );
+    });
+    put('entries', 10, {
+      id: 10,
+      kind: 'pi.user',
+      conversationId: 10,
+      model: [{ role: 'user', content: 'Write ch 7' }],
+    });
+    put('entries', 12, wcEntry(12, 20, 'wc-1', params));
+    put('entries', 16, wcEntry(16, 30, 'wc-2', params));
+    put('tasks', 30, {
+      id: 30,
+      kind: 'pi.generation',
+      conversationId: 10,
+      abortRequested: false,
+      memos: {
+        [PREPARATION_ORIGIN_MEMO]: {
+          version: 1,
+          conversationId: 10,
+          submissionId: 1,
+          requestId: 'req-same-turn',
+          inputEntryId: 10,
+          taskId: 30,
+        },
+      },
+      state: {
+        status: 'waiting',
+        policy: 'allSettled',
+        on: [31],
+        checkpoint: { phase: 'tools', assistant: 16, tools: [31], pending: [] },
+      },
+    });
+    put('tasks', 31, liveTool(params));
+    const intakes: Array<{ parentSessionId: string; author: Record<string, unknown> }> = [];
+    const childOpJson = JSON.stringify({
+      version: 1,
+      projectPath,
+      sessionId: childOp.sessionId,
+      originalRequestId: childOp.originalRequestId,
+      rootSource: 'chapter-chain',
+      rootRole: 'director',
+      rootCallKey: 'k1',
+      rootInvocationKey: 'inv1',
+      rootAttempt: 1,
+      rootKind: 'child',
+      planId: 'p1',
+      ceilingTokens: 1000,
+      roles: {
+        director: {
+          modelRef: { keyId: 'k1', modelId: 'm1' },
+          thinkingLevel: 'off',
+          fallbacks: [],
+          generation: {},
+          toolCandidates: [],
+          permissionMode: 'execution',
+          maxRounds: 8,
+        },
+      },
+      parentOperation: { operation: parentOp, toolOccurrence: parentOcc },
+    });
+    const proofFn = createChapterAuthorProof(
+      { projectPath } as never,
+      {
+        chapterAuthorActive: new Map(),
+        chapterAuthorIntakes: intakes,
+        chapterOperationKey: (op: PiNativeOperationRef) =>
+          `${op.sessionId}\0${op.originalRequestId}`,
+        chapterExecutionRevision: 'closure.chapter-execution',
+        chapterRecord: (
+          tx: { getSync: <T>(sql: string, ...args: unknown[]) => T | undefined },
+          table: 'entries' | 'tasks',
+          id: number,
+        ) =>
+          JSON.parse(
+            tx.getSync<{ record: string }>(`SELECT record FROM ${table} WHERE id=?`, id)?.record ??
+              'null',
+          ),
+        isResumableAuthorCheckpointSnapshot: (c: Record<string, unknown>) =>
+          c.status === 'paused' || (c.status === 'error' && c.resumable === true),
+      } as never,
+      {
+        chapterAuthorBinding: (_tx: unknown, ref: PiNativeOperationRef) =>
+          ref.sessionId === childOp.sessionId
+            ? {
+                conversationId: '20',
+                binding: { id: 'child' },
+                authority: {},
+                revisions: { 'closure.chapter-execution': '{}', 'closure.operation': childOpJson },
+              }
+            : { conversationId: '10', binding: { id: 'parent' }, authority: {}, revisions: {} },
+      } as never,
+    );
+    const runProof = (authorParams: Record<string, unknown> = params) => {
+      intakes.push({
+        parentSessionId: parentSid,
+        author: {
+          originalRequestId: 'req-same-turn',
+          toolOccurrence: nextOcc,
+          params: authorParams,
+        },
+      });
+      try {
+        return adapter.transactionSync((tx) => proofFn(tx, childOp, parentSid, snap));
+      } finally {
+        intakes.pop();
+      }
+    };
+    expect(() => runProof()).toThrow('native-chapter-author-input-order-invalid');
+    const doneTask = (
+      id: number,
+      kind: string,
+      extra: Record<string, unknown>,
+      entryId: number,
+    ) => ({
+      id,
+      kind,
+      conversationId: 10,
+      abortRequested: false,
+      ...extra,
+      state: { status: 'terminal', outcome: { status: 'completed', result: { entryId } } },
+    });
+    put('tasks', 24, doneTask(24, 'pi.generation', {}, 14));
+    put('entries', 14, wcEntry(14, 24, 'ask-1', { question: 'Restart ch 7?' }, 'ask_author'));
+    put(
+      'tasks',
+      25,
+      doneTask(25, 'pi.tool', { owner: 24, input: { assistant: 14, callId: 'ask-1' } }, 15),
+    );
+    put('entries', 15, {
+      id: 15,
+      kind: 'pi.tool-result',
+      byTaskId: 25,
+      conversationId: 10,
+      model: [
+        {
+          role: 'toolResult',
+          toolCallId: 'ask-1',
+          toolName: 'ask_author',
+          isError: false,
+          content: [{ type: 'text', text: '作者选择了候选 1' }],
+          details: {
+            authorAnswer: { kind: 'candidate', index: 0, text: '重新启动第 7 章完整写章与同步' },
+          },
+        },
+      ],
+    });
+    expect(runProof()).toBeUndefined();
+    const tampered = { episodeId: 'ep7', chapterId: 'ch99' };
+    put('entries', 16, wcEntry(16, 30, 'wc-2', tampered));
+    put('tasks', 31, liveTool(tampered));
+    expect(() => runProof(tampered)).toThrow('native-chapter-author-target-changed');
   });
 });

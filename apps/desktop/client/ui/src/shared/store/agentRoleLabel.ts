@@ -70,6 +70,13 @@ export function formatChildHeaderRole(
     return friendly ? `${perspective} · ${friendly}` : perspective;
   }
   const localized = roleLabel(rawRole, t);
+  const dotParts = localized
+    .split('·')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (dotParts.length >= 2 && EMBEDDED_MODEL_HINT_RE.test(dotParts[1])) {
+    return [dotParts[0], ...dotParts.slice(2)].join(' · ');
+  }
   const m =
     /^(.+?)-([a-z][a-z0-9]*(?:-[a-z0-9.]+)+)-(.+)$/i.exec(localized) ??
     /^(.+?)-([a-z][a-z0-9]*(?:-[a-z0-9.]+)+)$/i.exec(localized);

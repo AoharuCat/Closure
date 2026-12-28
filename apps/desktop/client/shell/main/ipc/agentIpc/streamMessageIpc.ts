@@ -16,6 +16,8 @@ import { withRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQ
 import { getLogger } from '@closure/shell-core/logger';
 import { runWithGuardedChatObservers } from '@closure/shell-core/model/runPhaseContext';
 import { extractSafeCliErrorInfo } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
+import { enrichChainErrorSentinelEvent } from '@closure/pi-runtime-host/runtime/piDurable/chainErrorSentinelMetadata';
+import { isTerminalUnrecoverableChapterErrorSnapshot } from '../../runtime/piDurable/dialogueHost/ports/chapterCheckpointErrorPolicy';
 import { runAgentStreamTurnWithCocreationHooks } from '../../runtime/cocreationRuntimeHooks';
 import { tryAutoRetainAuthorFeedbackForTurn } from '@closure/storage-engine/runtime/hindsight/authorFeedbackAutoRetain';
 import { prepareOrdinaryAuthorRunPlan } from '../../runtime/piDurable/dialogueHostRegistry';
@@ -26,6 +28,7 @@ import { workbenchRecallService } from '../workbenchRecallService';
 import { assertAgentSenderBound, logBridgeNotice, sendStreamEventIfAlive } from './degradationFace';
 import {
   acquireProjectRun,
+  clearSessionUserStopped,
   registerStreamAbortController,
   unregisterStreamAbortController,
 } from './runLeaseRegistry';
@@ -159,6 +162,7 @@ export function createStreamMessageHandler(
       gateRelease = gate.release;
     }
 
+    clearSessionUserStopped(input.sessionId);
     registerStreamAbortController(input.sessionId, abortController);
     try {
       let terminalEventSent = false;
@@ -169,7 +173,12 @@ export function createStreamMessageHandler(
           abortedTerminalEventSent = true;
         try {
           if (event.type === 'bridge-notice') logBridgeNotice(input.sessionId, event.data);
-          sendStreamEventIfAlive(getWin, { ...event, sessionId: input.sessionId, projectPath });
+          const outgoing = enrichChainErrorSentinelEvent(
+            event,
+            () => runtime.getChainSnapshot?.(input.sessionId),
+            isTerminalUnrecoverableChapterErrorSnapshot,
+          );
+          sendStreamEventIfAlive(getWin, { ...outgoing, sessionId: input.sessionId, projectPath });
         } catch {
           /* Window may have been closed */
         }

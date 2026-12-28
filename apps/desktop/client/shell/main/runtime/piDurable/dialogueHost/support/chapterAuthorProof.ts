@@ -2,7 +2,10 @@ import {
   CHAPTER_AUTHOR_CONTINUATION,
   type NativeChapterAuthorContinuation,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterAuthorContinuation';
-import { OPERATION_REVISION, parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import {
+  OPERATION_REVISION,
+  parseNativeOperationSnapshot,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
@@ -10,6 +13,7 @@ import {
   qualifyNativeConfiguredRoleToolProducer,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { hasVerifiedSameTurnAskAuthorAnswerInTx } from '@closure/pi-runtime-host/runtime/piDurable/sameTurnAskAuthorWitness';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { sessionRefusal } from '../types/ownerGuards';
 import type { PiNativeOperationRef } from '@closure/shared-contracts';
@@ -34,6 +38,67 @@ export function createChapterAuthorProof(
     isResumableAuthorCheckpointSnapshot,
   } = state;
   const { chapterAuthorBinding } = deps;
+  const assertPriorCheckpointMatches = (
+    tx: BetterSqliteTransactionContext,
+    parentSessionId: string,
+    operation: PiNativeOperationRef,
+    runId: string,
+    revision: number,
+    snapshotHash: string,
+  ) => {
+    const previous = tx.getSync<{
+      snapshot_json: string;
+      snapshot_hash: string;
+      operation_json: string;
+    }>(
+      'SELECT snapshot_json,snapshot_hash,operation_json FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? AND run_id=? AND revision=?',
+      projectPath,
+      parentSessionId,
+      runId,
+      revision,
+    );
+    const prior = JSON.parse(previous?.snapshot_json ?? 'null') as unknown;
+    if (
+      !previous ||
+      !isPlainObject(prior) ||
+      !isResumableAuthorCheckpointSnapshot(prior) ||
+      prior.runId !== runId ||
+      previous.snapshot_hash !== snapshotHash ||
+      nativeSourceHash(prior) !== snapshotHash ||
+      nativeSourceHash(JSON.parse(previous.operation_json)) !== nativeSourceHash(operation)
+    )
+      return sessionRefusal('native-chapter-author-checkpoint-mismatch');
+  };
+  const assertOriginalTargetUnchanged = (
+    tx: BetterSqliteTransactionContext,
+    parentEntryId: number,
+    callIndex: number,
+    episodeId: string,
+    authorParams: Record<string, unknown>,
+  ) => {
+    const oldAssistant = chapterRecord(tx, 'entries', parentEntryId);
+    const message =
+      isPlainObject(oldAssistant) && Array.isArray(oldAssistant.model)
+        ? oldAssistant.model[0]
+        : undefined;
+    const calls =
+      isPlainObject(message) && Array.isArray(message.content)
+        ? message.content.filter((part) => isPlainObject(part) && part.type === 'toolCall')
+        : [];
+    const oldCall = calls[callIndex];
+    if (
+      !isPlainObject(oldCall) ||
+      !isPlainObject(oldCall.arguments) ||
+      oldCall.arguments.episodeId !== episodeId
+    )
+      return sessionRefusal('native-chapter-author-original-episode-mismatch');
+    for (const key of ['chapterId', 'sceneIds'])
+      if (
+        nativeSourceHash(oldCall.arguments[key] ?? null) !==
+        nativeSourceHash(authorParams[key] ?? null)
+      )
+        return sessionRefusal('native-chapter-author-target-changed');
+  };
   const chapterAuthorProof = (
     tx: BetterSqliteTransactionContext,
     operation: PiNativeOperationRef,
@@ -92,7 +157,9 @@ export function createChapterAuthorProof(
           intake.author.originalRequestId,
         )?.record ?? 'null',
       );
-      const assistant = chapterRecord(tx, 'entries', Number(occurrence.sourceMessageId.slice(3)));
+      const parentEntryId = Number(parent.toolOccurrence.sourceMessageId.slice(3));
+      const occurrenceEntryId = Number(occurrence.sourceMessageId.slice(3));
+      const assistant = chapterRecord(tx, 'entries', occurrenceEntryId);
       const generation = isPlainObject(assistant)
         ? chapterRecord(tx, 'tasks', Number(assistant.byTaskId))
         : undefined;
@@ -102,11 +169,25 @@ export function createChapterAuthorProof(
           : undefined;
       const tools =
         isPlainObject(checkpoint) && Array.isArray(checkpoint.tools) ? checkpoint.tools : [];
+      const sameTurnAskAuthorConfirmed =
+        isPlainObject(submission) &&
+        typeof submission.entry === 'number' &&
+        submission.entry <= parentEntryId &&
+        intake.author.originalRequestId === parent.operation.originalRequestId &&
+        hasVerifiedSameTurnAskAuthorAnswerInTx(
+          tx,
+          author.conversationId,
+          parentEntryId,
+          occurrenceEntryId,
+          submission.entry,
+          chapterRecord,
+          occurrence.callIndex,
+        );
       if (
         tools.length > LIVE_TOOL_ORIGIN_SCAN_LIMIT ||
         !isPlainObject(submission) ||
         typeof submission.entry !== 'number' ||
-        submission.entry <= Number(parent.toolOccurrence.sourceMessageId.slice(3))
+        (submission.entry <= parentEntryId && !sameTurnAskAuthorConfirmed)
       )
         return sessionRefusal('native-chapter-author-input-order-invalid');
       const producer = qualifyNativeConfiguredRoleToolProducer({
@@ -137,6 +218,24 @@ export function createChapterAuthorProof(
         current.run_id !== value.runId
       )
         return sessionRefusal('native-chapter-author-current-mismatch');
+      if (sameTurnAskAuthorConfirmed) {
+        assertPriorCheckpointMatches(
+          tx,
+          parentSessionId,
+          operation,
+          current.run_id,
+          current.revision,
+          current.snapshot_hash,
+        );
+        assertOriginalTargetUnchanged(
+          tx,
+          parentEntryId,
+          parent.toolOccurrence.callIndex,
+          episode.episodeId,
+          intake.author.params as Record<string, unknown>,
+        );
+        return undefined;
+      }
       raw = {
         version: 1,
         checkpoint: {
@@ -226,63 +325,32 @@ export function createChapterAuthorProof(
       return sessionRefusal('native-chapter-author-proof-invalid');
     const proof = raw as unknown as NativeChapterAuthorContinuation;
     parseNativeLiveToolOccurrence(proof.author.toolOccurrence);
-    const previous = tx.getSync<{
-      snapshot_json: string;
-      snapshot_hash: string;
-      operation_json: string;
-    }>(
-      'SELECT snapshot_json,snapshot_hash,operation_json FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? AND run_id=? AND revision=?',
-      projectPath,
+    assertPriorCheckpointMatches(
+      tx,
       parentSessionId,
+      operation,
       proof.checkpoint.runId,
       proof.checkpoint.revision,
+      proof.checkpoint.snapshotHash,
     );
-    const prior = JSON.parse(previous?.snapshot_json ?? 'null') as unknown;
     const local = chapterAuthorBinding(tx, operation);
     const parent = parseNativeOperationSnapshot(
       local.revisions[OPERATION_REVISION],
     ).parentOperation;
     if (
-      !previous ||
-      !isPlainObject(prior) ||
-      !isResumableAuthorCheckpointSnapshot(prior) ||
-      prior.runId !== proof.checkpoint.runId ||
-      previous.snapshot_hash !== proof.checkpoint.snapshotHash ||
-      nativeSourceHash(prior) !== proof.checkpoint.snapshotHash ||
-      nativeSourceHash(JSON.parse(previous.operation_json)) !== nativeSourceHash(operation) ||
       !parent?.toolOccurrence ||
       nativeSourceHash(parent.operation) !== nativeSourceHash(proof.parent) ||
       !isPlainObject(value.artifacts.chapter_brief_input) ||
       value.artifacts.chapter_brief_input.episodeId !== proof.episodeId
     )
       return sessionRefusal('native-chapter-author-checkpoint-mismatch');
-    const oldAssistant = chapterRecord(
+    assertOriginalTargetUnchanged(
       tx,
-      'entries',
       Number(parent.toolOccurrence.sourceMessageId.slice(3)),
+      parent.toolOccurrence.callIndex,
+      proof.episodeId,
+      proof.author.params as Record<string, unknown>,
     );
-    const message =
-      isPlainObject(oldAssistant) && Array.isArray(oldAssistant.model)
-        ? oldAssistant.model[0]
-        : undefined;
-    const calls =
-      isPlainObject(message) && Array.isArray(message.content)
-        ? message.content.filter((part) => isPlainObject(part) && part.type === 'toolCall')
-        : [];
-    const oldCall = calls[parent.toolOccurrence.callIndex];
-    if (
-      !isPlainObject(oldCall) ||
-      !isPlainObject(oldCall.arguments) ||
-      oldCall.arguments.episodeId !== proof.episodeId
-    )
-      return sessionRefusal('native-chapter-author-original-episode-mismatch');
-    const authorParams = proof.author.params as Record<string, unknown>;
-    for (const key of ['chapterId', 'sceneIds'])
-      if (
-        nativeSourceHash(oldCall.arguments[key] ?? null) !==
-        nativeSourceHash(authorParams[key] ?? null)
-      )
-        return sessionRefusal('native-chapter-author-target-changed');
     if (intake) intake.proof = proof;
     return proof;
   };

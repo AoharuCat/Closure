@@ -6,7 +6,8 @@ import { SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
 import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
 import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
-import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
+import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
+import { filterVisibleInterruptedItems } from '../../shared/store/agentSession/sendMessageHelpers';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import type { InterruptedWorkItem } from '../../shared/api/agent';
@@ -31,13 +32,19 @@ type ExtendedInterruptedWorkItem = InterruptedWorkItem & {
   summary?: string;
 };
 
-const isTurnKind = (k: string) => k === 'dialogue-turn' || k === 'session_turn';
 const isBgTaskKind = (k: string) => k === 'bg-task' || k === 'bg_task';
-const isDeconKind = (k: string) => k === 'decon';
-const isCraftKind = (k: string) => k === 'craft-distill' || k === 'craft_distill';
 const isChainKind = (k: string) => k === 'chapter-chain' || k === 'chapter_chain';
 const isDeepInquiryKind = (k: string) => k === 'deep-inquiry' || k === 'deep_inquiry';
 const isDeepReadKind = (k: string) => k === 'deep-read' || k === 'deep_read';
+const KIND_GROUPS = [
+  ['Turn', 'breakdownTurn', (k: string) => k === 'dialogue-turn' || k === 'session_turn'],
+  ['BgTask', 'breakdownBgTask', isBgTaskKind],
+  ['Chain', 'breakdownChain', isChainKind],
+  ['Decon', 'breakdownDecon', (k: string) => k === 'decon'],
+  ['Craft', 'breakdownCraft', (k: string) => k === 'craft-distill' || k === 'craft_distill'],
+  ['DeepInquiry', 'breakdownDeepInquiry', isDeepInquiryKind],
+  ['DeepRead', 'breakdownDeepRead', isDeepReadKind],
+] as const;
 
 function extractDeepInquiryId(item: ExtendedInterruptedWorkItem): string | undefined {
   const stripped = item.id.replace(/^(?:deep-inquiry|deep_inquiry|deep-read|deep_read):/, '');
@@ -66,6 +73,9 @@ export function InterruptedWorkBanner({
   );
   const projectKey = currentProjectPath ? normalizeProjectPathForCompare(currentProjectPath) : '';
   const items = (useAppStore((s) => s.interruptedWorkItems) ?? []) as ExtendedInterruptedWorkItem[];
+  const runOutcomeBySession = useAppStore((s) => s.runOutcomeBySession);
+  const chainRunBySession = useAppStore((s) => s.chainRunBySession);
+  const novelChapters = useAppStore((s) => s.novelChapters);
   const enhancedProjectScope = useMemo(
     () =>
       currentProjectPath && !isSandboxShowcase
@@ -114,8 +124,12 @@ export function InterruptedWorkBanner({
   const listId = useId();
 
   const projectItems = currentProjectPath
-    ? items.filter(
-        (i) => Boolean(i?.projectPath) && sameProjectPath(i.projectPath, currentProjectPath),
+    ? filterVisibleInterruptedItems(
+        items,
+        currentProjectPath,
+        runOutcomeBySession,
+        chainRunBySession,
+        novelChapters,
       )
     : [];
 
@@ -123,48 +137,26 @@ export function InterruptedWorkBanner({
 
   if (!currentProjectPath || dismissed || totalCount === 0) return null;
 
-  const turnCount = projectItems.filter((i) => isTurnKind(i.kind)).length;
-  const bgCount = projectItems.filter((i) => isBgTaskKind(i.kind)).length;
-  const chainCount = projectItems.filter((i) => isChainKind(i.kind)).length;
-  const deconCount = projectItems.filter((i) => isDeconKind(i.kind)).length;
-  const craftCount = projectItems.filter((i) => isCraftKind(i.kind)).length;
-  const deepInquiryCount = projectItems.filter((i) => isDeepInquiryKind(i.kind)).length;
-  const deepReadCount = projectItems.filter((i) => isDeepReadKind(i.kind)).length;
-  const enhancedCount = enhancedPausedGoals.length;
+  const breakdownSummary = KIND_GROUPS.map(([, key, pred]) => {
+    const count = projectItems.filter((i) => pred(i.kind)).length;
+    return count > 0 ? t(`agent.interruptedBanner.${key}`, { count }) : '';
+  })
+    .concat(
+      enhancedPausedGoals.length > 0
+        ? [
+            t('enhancedRuntime.interrupted.breakdownEnhanced', {
+              count: enhancedPausedGoals.length,
+            }),
+          ]
+        : [],
+    )
+    .filter(Boolean)
+    .join(' · ');
 
-  const breakdownParts: string[] = [];
-  if (turnCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownTurn', { count: turnCount }));
-  if (bgCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownBgTask', { count: bgCount }));
-  if (chainCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownChain', { count: chainCount }));
-  if (deconCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownDecon', { count: deconCount }));
-  if (craftCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownCraft', { count: craftCount }));
-  if (deepInquiryCount > 0)
-    breakdownParts.push(
-      t('agent.interruptedBanner.breakdownDeepInquiry', { count: deepInquiryCount }),
+  const formatKindBadge = (kind: string): string =>
+    t(
+      `agent.interruptedBanner.kind${KIND_GROUPS.find(([, , pred]) => pred(kind))?.[0] ?? 'Other'}`,
     );
-  if (deepReadCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownDeepRead', { count: deepReadCount }));
-  if (enhancedCount > 0)
-    breakdownParts.push(
-      t('enhancedRuntime.interrupted.breakdownEnhanced', { count: enhancedCount }),
-    );
-  const breakdownSummary = breakdownParts.join(' · ');
-
-  const formatKindBadge = (kind: string): string => {
-    if (isTurnKind(kind)) return t('agent.interruptedBanner.kindTurn');
-    if (isBgTaskKind(kind)) return t('agent.interruptedBanner.kindBgTask');
-    if (isChainKind(kind)) return t('agent.interruptedBanner.kindChain');
-    if (isDeconKind(kind)) return t('agent.interruptedBanner.kindDecon');
-    if (isCraftKind(kind)) return t('agent.interruptedBanner.kindCraft');
-    if (isDeepInquiryKind(kind)) return t('agent.interruptedBanner.kindDeepInquiry');
-    if (isDeepReadKind(kind)) return t('agent.interruptedBanner.kindDeepRead');
-    return t('agent.interruptedBanner.kindOther');
-  };
 
   const formatItemTitle = (item: ExtendedInterruptedWorkItem): string => {
     if (isBgTaskKind(item.kind) && item.role) {

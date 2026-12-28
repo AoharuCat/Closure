@@ -419,6 +419,9 @@ export function createRunChildAgentWithExplicitSystem(
               ...(effectiveWireMaxRounds === undefined
                 ? {}
                 : { maxRounds: effectiveWireMaxRounds }),
+              ...(convergenceGuard
+                ? { shouldStripToolsForFinalRound: () => convergenceGuard.isFinalRoundDisabled() }
+                : {}),
               onChildTerminal: (value) => {
                 terminal = value;
                 options.onTerminal?.(value);

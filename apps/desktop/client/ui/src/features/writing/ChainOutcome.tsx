@@ -29,7 +29,6 @@ import {
 import { FieldError } from '../../shared/components/feedback';
 
 /** Writing chain terminal outcome zone (completed / error / aborted) + pending candidate slot. */
-
 export function ChainOutcome({
   sessionId,
   run,
@@ -39,7 +38,6 @@ export function ChainOutcome({
   sessionId: string;
   run: ChainRunState;
   timeline: ChainTimelineState | undefined;
-  /** W4 组件挂载槽（chapter_candidate 待落盘审阅——产物区顶部）。 */
   children?: ReactNode;
 }) {
   const {
@@ -85,11 +83,7 @@ export function ChainOutcome({
   const [copied, setCopied] = useState(false);
 
   const entries = useMemo(() => timeline?.entries ?? [], [timeline]);
-  const terminal =
-    run.status === 'completed' ||
-    run.status === 'error' ||
-    run.status === 'aborted' ||
-    run.status === 'interrupted';
+  const terminal = ['completed', 'error', 'aborted', 'interrupted'].includes(run.status);
   const completedStepCount = run.completedNodeCount ?? run.completedNodes?.length ?? 0;
   const sentinelErrorMessage = useMemo(() => {
     if (!terminal || run.status !== 'error') return undefined;
@@ -337,6 +331,8 @@ export function ChainOutcome({
     );
   }
 
+  const checkpointActionDisabled =
+    resumeBusy || activeSessionRunning || sessionSwitching || agentViewReadonly;
   const checkpointRecoveryActions = (
     <>
       {canContinueFromCheckpoint && (
@@ -346,7 +342,7 @@ export function ChainOutcome({
             size="small"
             type="button"
             className="writing-final-btn writing-final-btn--primary"
-            disabled={resumeBusy}
+            disabled={checkpointActionDisabled}
             aria-busy={resumeBusy || undefined}
             onClick={() => void reviewContinue(sessionId)}
           >
@@ -361,7 +357,7 @@ export function ChainOutcome({
             size="small"
             type="button"
             className="writing-final-btn"
-            disabled={resumeBusy}
+            disabled={checkpointActionDisabled}
             onClick={() => void reviewAbort(sessionId)}
           >
             {t('writing.outcome.abortChapter')}
@@ -438,7 +434,9 @@ export function ChainOutcome({
         )}
         <p className="writing-outcome-hint">
           {canContinueFromCheckpoint
-            ? t('writing.outcome.resumableHint')
+            ? activeSessionRunning && !resumeBusy
+              ? `${t('writing.outcome.resumableHint')} ${t('agent.sessionRunBusy')}`
+              : t('writing.outcome.resumableHint')
             : t('writing.outcome.retryHint')}
         </p>
         {resumeErrorNotice}

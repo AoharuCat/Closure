@@ -720,6 +720,7 @@ html[data-theme="dark"] .agent-panel {
   align-items: center;
   gap: 6px;
   width: 100%;
+  min-width: 0;
   padding: var(--space-xs) var(--space-md);
   border: 0;
   border-radius: var(--radius-sm);
@@ -769,11 +770,16 @@ html[data-theme="dark"] .agent-panel {
 }
 
 .agent-child-group-label {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-align: left;
 }
 
 .agent-child-group-count {
+  flex-shrink: 0;
   padding: 0.1rem 0.35rem;
   border-radius: var(--radius-xs, 4px);
   background: var(--chip-bg);
@@ -783,6 +789,7 @@ html[data-theme="dark"] .agent-panel {
 }
 
 .agent-child-group-chevron {
+  flex-shrink: 0;
   font-size: 16px !important;
   color: var(--on-surface-variant) !important;
   transition: transform var(--duration-normal) var(--ease-standard);

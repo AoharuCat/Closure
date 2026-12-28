@@ -64,12 +64,15 @@ import {
   qualifySource,
   assertQualifiedSourceReadsCurrent,
   resolveProjectWorkIdentity,
+  verifyChapterSummaryProjectDocumentBinding,
   verifyWorldGenerationProjectDocumentBinding,
 } from '../fs/sourceObserver';
 import {
-  extractWorldGenBasisChapterIds,
-  qualifyWorldGenProjectDocAnchor,
-} from '../fs/worldGenerationBindingWitness';
+  anchorReadProjectDocWithScope,
+  classifyReadBasisProjectDoc,
+  parseSummaryBasisJson,
+  prepareReadBasisAnchoring,
+} from './chapterSummaryBasisHelper';
 import { stripAdultFieldsFromAssetCard } from './narrativeAssetCardRedaction';
 export { stripAdultFieldsFromAssetCard };
 import { snapshotClosureEntry, withSettledAbortScope } from './archiveGuardAbortScope';
@@ -857,22 +860,22 @@ export class NarrativeReadScope {
     return true;
   }
 
-  /** Full recursive dependency traversal; display caps never truncate this proof. */
   async qualifyRefs(
     rawRefs: unknown,
     depth = 0,
     ancestors = new Set<string>(),
     worldGenEpisodeId?: string,
+    summaryEpisodeId?: string,
   ): Promise<boolean> {
     if (!Array.isArray(rawRefs) || rawRefs.length === 0) return this.exclude('dependency-missing');
     if (depth > 4) return this.exclude('dependency-depth');
-    const worldGenChapterIds = worldGenEpisodeId
-      ? extractWorldGenBasisChapterIds(rawRefs, {
-          namespace: 'project',
-          registryId: this.projectId,
-          workId: this.context.workId,
-        })
-      : [];
+    const anchoring = prepareReadBasisAnchoring(
+      rawRefs,
+      { namespace: 'project', registryId: this.projectId, workId: this.context.workId },
+      this.projectId,
+      worldGenEpisodeId,
+      summaryEpisodeId,
+    );
     for (const raw of rawRefs) {
       this.work?.charge('sourceReads');
       if (++this.closureWork > 4096) return this.exclude('dependency-work-limit');
@@ -886,32 +889,33 @@ export class NarrativeReadScope {
         ref.work.workId !== this.context.workId
       )
         return this.exclude('dependency-other-work');
+      if (anchoring.sumHasWg && ref.domain === 'world-projection') continue;
       const key = JSON.stringify(ref);
-      const isWgDoc = Boolean(
-        worldGenEpisodeId && ref.domain === 'project-document' && worldGenChapterIds.length > 0,
-      );
-      const memoKey = isWgDoc ? `world-gen:${worldGenEpisodeId}:${key}` : key;
+      const classified = classifyReadBasisProjectDoc({
+        ref,
+        key,
+        worldGenEpisodeId,
+        summaryEpisodeId,
+        anchoring,
+      });
       if (ancestors.has(key)) return this.exclude('dependency-cycle');
-      if (this.closureMemo.get(memoKey) === true) continue;
-      if (isWgDoc) {
+      if (this.closureMemo.get(classified.memoKey) === true) continue;
+      if (classified.kind !== 'none') {
         this.work?.charge('sourceReads');
-        const anchored = await withSettledAbortScope(this.host.abort, (signal) =>
-          qualifyWorldGenProjectDocAnchor({
-            projectPath: this.host.projectDir,
-            ref,
-            episodeId: worldGenEpisodeId!,
-            basisChapterIds: worldGenChapterIds,
-            signal,
-            qualifySource,
-            verifyBinding: verifyWorldGenerationProjectDocumentBinding,
-          }),
-        );
-        if (!anchored.ok) return this.exclude(anchored.excludeReason);
-        this.referenceAssertions.set(`world-gen-project-binding:${worldGenEpisodeId}`, (signal) => {
-          signal?.throwIfAborted();
-          anchored.assertCurrent();
+        const res = await anchorReadProjectDocWithScope({
+          abort: this.host.abort,
+          withScope: withSettledAbortScope,
+          projectPath: this.host.projectDir,
+          projectId: this.projectId,
+          ref,
+          classified,
+          referenceAssertions: this.referenceAssertions,
+          qualifySource,
+          verifyWorldGenBinding: verifyWorldGenerationProjectDocumentBinding,
+          verifySummaryBinding: verifyChapterSummaryProjectDocumentBinding,
         });
-        this.closureMemo.set(memoKey, true);
+        if (!res.ok) return this.exclude(res.excludeReason);
+        this.closureMemo.set(classified.memoKey, true);
         continue;
       }
       if (!(await this.current(ref))) return false;
@@ -926,13 +930,18 @@ export class NarrativeReadScope {
             ? latestPublishedWorldGeneration(this.projectId, ref.sourceId)
             : undefined;
         const row =
-          ref.domain === 'world-generation' ? generation?.basis : this.summaryBasis(ref.sourceId);
+          ref.domain === 'world-generation'
+            ? generation?.basis
+            : parseSummaryBasisJson(
+                readChapterSummaryGeneration(this.projectId, ref.sourceId)?.basisJson,
+              );
         if (
           !(await this.qualifyRefs(
             row?.sourceRefs,
             depth + 1,
             new Set(ancestors).add(key),
             ref.domain === 'world-generation' ? ref.sourceId : undefined,
+            ref.domain === 'chapter-summary' ? ref.sourceId : undefined,
           ))
         )
           return false;
@@ -955,21 +964,9 @@ export class NarrativeReadScope {
       ) {
         return this.exclude(`dependency-unbounded-${ref.domain}`);
       }
-      this.closureMemo.set(memoKey, true);
+      this.closureMemo.set(classified.memoKey, true);
     }
     return true;
-  }
-
-  private summaryBasis(
-    episodeId: string,
-    row = readChapterSummaryGeneration(this.projectId, episodeId),
-  ): { sourceRefs?: unknown } | undefined {
-    if (!row?.basisJson || row.basisJson.length > 4 * 1024 * 1024) return undefined;
-    try {
-      return JSON.parse(row.basisJson) as { sourceRefs?: unknown };
-    } catch {
-      return undefined;
-    }
   }
 
   async qualifyEpisode(episodeId: string): Promise<boolean> {
@@ -1048,7 +1045,8 @@ export class NarrativeReadScope {
         )
           throw new Error('read-summary-changed-during-qualification');
       };
-      if (!(await this.qualifyRefs(this.summaryBasis(episodeId, row)?.sourceRefs))) return false;
+      const basisRefs = parseSummaryBasisJson(row.basisJson)?.sourceRefs;
+      if (!(await this.qualifyRefs(basisRefs, 0, new Set(), undefined, episodeId))) return false;
       assertSame();
       const result = await qualifyDerived({
         projectPath: this.host.projectDir,

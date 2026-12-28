@@ -13,6 +13,8 @@ import {
 import { ArtifactCard } from './ChainArtifactCard';
 import type { ChainTimelineState, TimelineNodeEntry } from '../../shared/store/chainTimeline';
 import { extractChainDraftView } from '../agent-panel/chainEnvelope';
+import { toolLabel } from '../agent-panel/toolMeta';
+import { formatChainToolInputSummary } from './chainToolSummary';
 import { nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
 import { ChainNodeIcon } from './chainNodeIcons';
 import { isFrozenChainStatus } from './chainOutcomeProjection';
@@ -39,30 +41,7 @@ import {
   type TimelineLap,
 } from './chainTimelineView';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 09-13 子3 W3（design §3）：写作页运行时间线渲染组件。
-//
-// 数据面（全部只读消费——W2 store 产物）：
-// - `chainTimelineBySession[sid].entries`：append-only 节点段（思考/工具/产出快照）；
-// - `chainRunBySession[sid]`：run 级状态 + streamText（正文流单源——历史圈只显产出摘要，
-//   终稿全文在审阅卡，量控不双存）。
-//
-// 组件分区：
-// - `ChainRunMetaBar`：运行摘要条（章名 fallback「写章链」/状态与圈数/时长=首个 entry.at/
-//   模型 chip + 回退标注；无余量条——context-usage 是 leader 车道专属事件，链车道无数据）。
-// - `ChainTimelineFeed`：段结构（规划环/自审环/提取段标题行 + 未跑灰预览）+ 圈分组
-//   （route-decision 帧为圈边界；历史圈折叠一行点开回看）+ 四档节点模板
-//   （writer=思考 phase 分层+调查工具行+宽幅正文流 / analysis=思考+五 kind 产出卡 /
-//   quick=单行摘要；brief-compiler 的 brief-card 紧凑展开）。
-//
-// 呈现纪律：
-// - 正文流经 `extractChainDraftView` 解 JSON 信封（ChainRunCard 同款——streamText 是原始
-//   累积，锚点前与闭合后的信封语法一概不渲）；**无停滞标记**（链车道无 stalled 机制，
-//   design 定谳 defer）。
-// - 折叠块用受控 state（非原生 details——测试可确定性驱动）；running 态默认展开、done 收口
-//   自动收起（用户手动操作优先——不被后续渲染翻回）。
-// - 思考流实时层（活跃 running entry 的末层）body 自动滚底；jsdom 零布局恒 0 无害。
-// ─────────────────────────────────────────────────────────────────────────────
+// Writing-page run timeline components (meta bar, segmented feed, tool rows, prose stream).
 
 function renderMarkdown(content: string): string {
   // Sanitize（mirror ChainRunCard.renderMarkdown——链正文是模型原始输出，renderer 持 IPC 面）。
@@ -150,25 +129,38 @@ function ReasoningGroup({ group, live }: { group: ReasoningPhaseGroup; live: boo
 // ── 调查工具行 + 正文流（writer 档） ──
 
 function ToolRows({ tools }: { tools: TimelineNodeEntry['tools'] }) {
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const { t } = useI18n(resolvedLocale);
   if (tools.length === 0) return null;
   return (
     <div className="writing-tools">
-      {tools.map((tool, i) => (
-        <div className="writing-tool-row" key={`${i}-${tool.toolName}`}>
-          <span className="writing-tool-tn">{tool.toolName}</span>
-          {tool.inputSummary ? <span className="writing-tool-arg">{tool.inputSummary}</span> : null}
-          <span className={`writing-tool-ts writing-tool-ts--${tool.status}`}>
-            {tool.status === 'ok' ? (
-              <>
-                <FluentIcon name="check" width={11} height={11} />
-                {tool.resultCount !== undefined ? ` ${tool.resultCount}` : null}
-              </>
-            ) : (
-              <FluentIcon name="close" width={11} height={11} />
-            )}
-          </span>
-        </div>
-      ))}
+      {tools.map((tool, i) => {
+        const displayArg = tool.inputSummary
+          ? formatChainToolInputSummary(tool.toolName, tool.inputSummary, t)
+          : '';
+        return (
+          <div className="writing-tool-row" key={`${i}-${tool.toolName}`}>
+            <span className="writing-tool-tn" title={tool.toolName}>
+              {toolLabel(tool.toolName, t)}
+            </span>
+            {displayArg ? (
+              <span className="writing-tool-arg" title={tool.inputSummary}>
+                {displayArg}
+              </span>
+            ) : null}
+            <span className={`writing-tool-ts writing-tool-ts--${tool.status}`}>
+              {tool.status === 'ok' ? (
+                <>
+                  <FluentIcon name="check" width={11} height={11} />
+                  {tool.resultCount !== undefined ? ` ${tool.resultCount}` : null}
+                </>
+              ) : (
+                <FluentIcon name="close" width={11} height={11} />
+              )}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -35,6 +35,20 @@ export function getAgentRuntime(): WorkflowRuntime {
 
 export const streamAbortControllers = new Map<string, Set<AbortController>>();
 
+const userStoppedSessionIds = new Set<string>();
+
+export function markSessionUserStopped(sessionId: string): void {
+  if (sessionId) userStoppedSessionIds.add(sessionId);
+}
+
+export function clearSessionUserStopped(sessionId: string): void {
+  if (sessionId) userStoppedSessionIds.delete(sessionId);
+}
+
+export function isSessionUserStopped(sessionId: string): boolean {
+  return Boolean(sessionId && userStoppedSessionIds.has(sessionId));
+}
+
 export function registerStreamAbortController(
   sessionId: string,
   controller: AbortController,

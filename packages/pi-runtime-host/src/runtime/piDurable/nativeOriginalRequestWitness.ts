@@ -1041,14 +1041,14 @@ function readOriginalCurrentIdentity(
   const sourceRevisions: Record<string, string> = {};
   for (const [key, revision] of Object.entries(frozen.revisions)) {
     if (key === 'closure.assignment' || key === 'closure.turn-controls') continue;
-    if (
-      chapterContinuation &&
-      (key === 'closure.operation' || key === 'closure.operation-call-key')
-    ) {
-      sourceRevisions[key] = revision;
-      continue;
-    }
-    if (typeof revision !== 'string' || current.revisions[key] !== revision)
+    if (typeof revision !== 'string') return refuse('revision-mismatch');
+    const rollingKey =
+      key === 'closure.operation' ||
+      key === 'closure.operation-call-key' ||
+      key === 'closure.tool-visibility' ||
+      key === 'closure.enhanced-normal-history' ||
+      key === 'closure.enhanced-original-input';
+    if (current.revisions[key] !== revision && !(chapterContinuation && rollingKey))
       return refuse('revision-mismatch');
     sourceRevisions[key] = revision;
   }

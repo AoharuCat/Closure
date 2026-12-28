@@ -190,6 +190,14 @@ export async function executeChapterWorkflow(
         },
       };
     }
+    const savedSnap = ctx.skillExecutor.getChainSnapshot?.(ctx.sessionId);
+    const savedArtifacts =
+      savedSnap &&
+      typeof savedSnap.artifacts === 'object' &&
+      savedSnap.artifacts !== null &&
+      !Array.isArray(savedSnap.artifacts)
+        ? savedSnap.artifacts
+        : undefined;
     return {
       title: `write_chapter: ${params.episodeId}`,
       output: `Chapter chain failed: ${message}`,
@@ -197,12 +205,8 @@ export async function executeChapterWorkflow(
         type: 'workbench-chapter-recovery',
         reason: message,
         effectStatus: 'unverified',
-        candidate: ctx.skillExecutor.getChainSnapshot?.(ctx.sessionId)?.artifacts.chapter_accept,
-        draftContent: (
-          ctx.skillExecutor.getChainSnapshot?.(ctx.sessionId)?.artifacts['draft.initial'] as
-            | { text?: unknown }
-            | undefined
-        )?.text,
+        candidate: savedArtifacts?.chapter_accept,
+        draftContent: (savedArtifacts?.['draft.initial'] as { text?: unknown } | undefined)?.text,
       },
     };
   }

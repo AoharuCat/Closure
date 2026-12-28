@@ -298,6 +298,10 @@ export class FinalizationReserve {
   reset(): void {
     this.lastPhase = 'normal';
   }
+
+  get currentPhase(): FinalizationReserveVerdict['phase'] {
+    return this.lastPhase;
+  }
 }
 
 export class NoProgressGuard {

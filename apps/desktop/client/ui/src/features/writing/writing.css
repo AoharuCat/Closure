@@ -189,6 +189,7 @@
   gap: var(--space-2xs);
   flex: 1 1 0;
   min-width: 0;
+  overflow: hidden;
   min-height: 28px;
   border: none;
   background: none;
@@ -201,12 +202,15 @@
 }
 
 .writing-chapter-menu-btn {
-  flex-shrink: 0;
+  flex: 0 0 22px;
   min-width: 22px;
+  max-width: 22px;
   width: 22px;
   height: 22px;
   padding: 0;
   opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
   color: var(--on-surface-variant);
   transition: opacity var(--duration-faster) var(--curve-easy-ease);
 }
@@ -216,6 +220,8 @@
 .writing-chapter[data-selected="true"] .writing-chapter-menu-btn,
 .writing-chapter[data-menu-open="true"] .writing-chapter-menu-btn {
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .writing-chapter-num {
@@ -565,6 +571,12 @@
   align-items: center;
   gap: var(--space-sm);
   flex-shrink: 0;
+  min-height: var(--panel-toolbar-height, 36px);
+  padding: var(--space-2xs) var(--space-lg);
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.writing-postwrite-bar:not(.writing-chainbar > .writing-postwrite-bar) {
   min-height: var(--panel-toolbar-height, 36px);
   padding: var(--space-2xs) var(--space-lg);
   border-bottom: 1px solid var(--border-faint);
@@ -1110,8 +1122,8 @@
 }
 
 .writing-tool-tn {
-  font-family: var(--font-mono);
   font-size: var(--text-2xs);
+  font-weight: 500;
   color: var(--accent-strong);
   flex-shrink: 0;
 }

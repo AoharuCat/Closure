@@ -397,6 +397,13 @@ export function createNativeDialogueToolBridgeFactory(
     const resolveTools = async () => {
       assertCarrierCurrent();
       await refreshChildWorkbenchPolicy();
+      if (
+        args.shouldStripToolsForFinalRound?.() === true ||
+        (args.lane === 'child' &&
+          pathologyGuards.finalizationReserve.currentPhase === 'hard_finalize')
+      ) {
+        return [];
+      }
       return resolveVisibleTools().map(projectToolSpecForNative);
     };
     const prepareSolverTools: NativeSolverTools = (input) =>

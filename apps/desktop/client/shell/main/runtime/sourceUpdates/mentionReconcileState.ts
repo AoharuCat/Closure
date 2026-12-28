@@ -48,6 +48,32 @@ export function isMentionReconciledByCleanSync(
 }
 
 /**
+ * Single-source predicate matching sidebar (`listStaleChaptersForProject`) semantics:
+ * distinguishes actual staleness/degradation notes from benign informational notes
+ * (such as `promise_registry` absent on a project with no promises yet).
+ */
+export function isStaleSummaryDegradedNote(degradedNote: string | undefined): boolean {
+  if (typeof degradedNote !== 'string') return false;
+  const trimmed = degradedNote.trim();
+  if (trimmed.length === 0) return false;
+  return /stale|修改|过期|降档|失败/i.test(trimmed);
+}
+
+/** Parses `summary_json` and returns `degradedNote` only when it denotes real staleness/degradation. */
+export function extractStaleSummaryDegradedNote(
+  summaryJson: string | undefined,
+): string | undefined {
+  if (typeof summaryJson !== 'string' || summaryJson.trim().length === 0) return undefined;
+  try {
+    const parsed = JSON.parse(summaryJson) as { degradedNote?: unknown };
+    const note = typeof parsed?.degradedNote === 'string' ? parsed.degradedNote.trim() : '';
+    return isStaleSummaryDegradedNote(note) ? note : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Mirrors `sourceObserver.ts` chapter-summary basis evidence check: `basis_json` must carry a
  * non-empty `sourceRefs` array containing at least one `chapter-file` or `world-generation` ref.
  */

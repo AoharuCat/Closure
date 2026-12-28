@@ -55,24 +55,6 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-// S5 review（BH#17）：失败注入 seam——readNativeChapterWorldSource 可控抛错，让
-// readChapterSummaryBasisClosure 走**真实生产降级路径**（warn + basis NULL + 未证明代），
-// 非 direct-SQL 伪造 legacy 行。缺省全透传 actual。
-const worldSourceFailure = vi.hoisted(() => ({ enabled: false }));
-vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../main/runtime/nativeChapterSourceReceipt')>();
-  return {
-    ...actual,
-    readNativeChapterWorldSource: (projectId: string) => {
-      if (worldSourceFailure.enabled) {
-        throw new Error('world projection window exceeded (test injection)');
-      }
-      return actual.readNativeChapterWorldSource(projectId);
-    },
-  };
-});
-
 import { closeDb, getDb } from '@closure/storage-engine/db';
 import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
@@ -205,7 +187,10 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
    * 现含消费 episode 的 world-generation ref——递归回放要求该生成代有**可证闭包**，空 sourceRefs
    * fixture 会让摘要恒 stale（依赖不可证不冒充 current）。本 helper 按章映射供真实章源证据。
    */
-  function chapterBasis(chapterId: string): { basis: WorldGenerationBasis } {
+  function chapterBasis(
+    chapterId: string,
+    text = CHAPTER_TEXT(chapterId),
+  ): { basis: WorldGenerationBasis } {
     return {
       basis: {
         sourceRefs: [
@@ -214,7 +199,7 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
             domain: 'chapter-file',
             sourceId: chapterId,
             clock: 'chapter-file-sha',
-            revision: sha(CHAPTER_TEXT(chapterId)),
+            revision: sha(text),
           },
         ],
       },
@@ -292,7 +277,7 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
     expect(qualification.reason).toBe('no-qualified-observation');
   });
 
-  it('materialize → current：basis 闭包 = project-document + world-projection 双依赖；活读带 contentHash', async () => {
+  it('materialize → current：basis 闭包 = chapter-file + project-document + world-generation；活读带 contentHash', async () => {
     publishWorldGeneration(
       registryA,
       'ep-1',
@@ -307,11 +292,10 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
     expect(row).toBeDefined();
     expect(row!.generation).toBe(1);
     const basis = JSON.parse(row!.basisJson!) as { sourceRefs: Array<{ domain: string }> };
-    // task2 auditor1：basis 闭包 = 双源 + 消费 episode 的 world-generation ref（真实章源可证）。
     expect(basis.sourceRefs.map((r) => r.domain).sort()).toEqual([
+      'chapter-file',
       'project-document',
       'world-generation',
-      'world-projection',
     ]);
 
     const live = observeSourceLive(PROJECT_A, {
@@ -370,7 +354,7 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
     expect(observationsAfter.n).toBe(observationsAfterMaterialize.n);
   });
 
-  it('world 漂移 → stale(dependency-not-current) → 重物化 bump 代 → current', async () => {
+  it('后章发布与 project.yaml 正常前向改版不连坐既有章摘要；本章正文编辑才标 stale 并重物化', async () => {
     publishWorldGeneration(
       registryA,
       'ep-1',
@@ -389,7 +373,6 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
       ).status,
     ).toBe('current');
 
-    // 世界状态前进（新 slice/patch → world projection sha 变）。
     publishWorldGeneration(
       registryA,
       'ep-2',
@@ -397,6 +380,21 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
       succeededAxes(),
       chapterBasis('002'),
     );
+    const nextDoc = loadProject(PROJECT_A)!;
+    (nextDoc.meta as { version: number }).version =
+      ((nextDoc.meta as { version?: number }).version ?? 0) + 1;
+    saveProject(PROJECT_A, nextDoc);
+    const stillOk = await qualifyDerived({
+      projectPath: PROJECT_A,
+      product: { work: workA, domain: 'chapter-summary', sourceId: 'ep-1' },
+    });
+    expect(stillOk.status).toBe('current');
+    const stageState = (await readSourceUpdateStageState(PROJECT_A, registryA, ['ep-1']))[0]!;
+    expect(stageState.summary.status).toBe('current');
+    expect(stageState.promise.status).toBe('current');
+
+    const editedText = '# 第 1 章\n\n沈砚修改后的正文。';
+    writeChapter('001', editedText);
     const drifted = await qualifyDerived({
       projectPath: PROJECT_A,
       product: { work: workA, domain: 'chapter-summary', sourceId: 'ep-1' },
@@ -404,17 +402,20 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
     expect(drifted.status).toBe('stale');
     expect(drifted.reason).toBe('dependency-not-current');
 
+    publishWorldGeneration(
+      registryA,
+      'ep-1',
+      [makeWrite('ep-1', 20, 98)],
+      succeededAxes(),
+      chapterBasis('001', editedText),
+    );
     await materializeChapterSummaryCore(registryA, PROJECT_A, 'ep-1');
     await waitForSummaryIndexQueue();
-    expect(readChapterSummaryGeneration(registryA, 'ep-1')!.generation).toBe(2);
-    expect(
-      (
-        await qualifyDerived({
-          projectPath: PROJECT_A,
-          product: { work: workA, domain: 'chapter-summary', sourceId: 'ep-1' },
-        })
-      ).status,
-    ).toBe('current');
+    const after = await qualifyDerived({
+      projectPath: PROJECT_A,
+      product: { work: workA, domain: 'chapter-summary', sourceId: 'ep-1' },
+    });
+    expect(after.status).toBe('current');
   });
 
   it('project.yaml 同版本 ABA（字节变、meta.version 不动）→ 内容证明 stale', async () => {
@@ -902,12 +903,8 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
     await materializeChapterSummaryCore(registryA, PROJECT_A, 'ep-1');
     await waitForSummaryIndexQueue();
 
-    // dependencies-drifted：不同 episode 再发布（世界投影 sha 前进）→ ep-1 摘要依赖闭包漂移。
-    // 注：同 episode 重发布不适用——E4A7 级联按 episode_index 删该集自身摘要行（重提取语义），
-    // 该路径的正确计划词汇恰是 never-materialized。
-    publishWorldGeneration(registryA, 'ep-2', [makeWrite('ep-2', 30, 90)], succeededAxes(), {
-      basis: { sourceRefs: [] },
-    });
+    // dependencies-drifted：编辑本章正文文件 → ep-1 摘要 chapter-file/world-generation 依赖漂移。
+    writeChapter('001', '# 第 1 章\n\n正文发生真实改动，触发摘要依赖漂移。');
     const drifted = await planSourceUpdateGaps(PROJECT_A, registryA, { episodeIds: ['ep-1'] });
     expect(drifted.episodes[0]!.summary).toMatchObject({
       kind: 'gap',
@@ -993,39 +990,33 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
     expect(results[0]!.detail).toContain('post-qualification');
   });
 
-  it('CR-44 + BH#17：basis 闭包活读失败 → 真实生产降级路径（warn + basis NULL 未证明代）+ landing 如实入 detail', async () => {
-    publishWorldGeneration(registryA, 'ep-3', [makeWrite('ep-3', 20, 100)], succeededAxes(), {
-      basis: { sourceRefs: [] },
+  it('CR-44 + BH#17：basis 闭包不可证 → 真实生产降级路径（warn + basis NULL 未证明代）+ landing 如实入 detail', async () => {
+    // 发布 NULL-basis published 代 → 消费 episode 无可证 basis → 摘要落地为未证明代。
+    publishWorldGeneration(registryA, 'ep-3', [makeWrite('ep-3', 20, 100)], succeededAxes());
+    await materializeChapterSummaryCore(registryA, PROJECT_A, 'ep-3');
+    await waitForSummaryIndexQueue();
+
+    // 行落地为**未证明代**：generation 1 + basis NULL（live 生产路径，非 direct-SQL 伪造）。
+    const row = readChapterSummaryGeneration(registryA, 'ep-3');
+    expect(row).toBeDefined();
+    expect(row!.generation).toBe(1);
+    expect(row!.basisJson).toBeNull();
+
+    // 资格：unverified/dependency-unverified（闭包不可证——显式缺口恢复，不伪造 current）。
+    const qualification = await qualifyDerived({
+      projectPath: PROJECT_A,
+      product: { work: workA, domain: 'chapter-summary', sourceId: 'ep-3' },
     });
-    worldSourceFailure.enabled = true;
-    try {
-      await materializeChapterSummaryCore(registryA, PROJECT_A, 'ep-3');
-      await waitForSummaryIndexQueue();
+    expect(qualification.status).toBe('unverified');
+    expect(qualification.reason).toBe('dependency-unverified');
 
-      // 行落地为**未证明代**：generation 1 + basis NULL（live 生产路径，非 direct-SQL 伪造）。
-      const row = readChapterSummaryGeneration(registryA, 'ep-3');
-      expect(row).toBeDefined();
-      expect(row!.generation).toBe(1);
-      expect(row!.basisJson).toBeNull();
-
-      // 资格：unverified/dependency-unverified（闭包不可证——显式缺口恢复，不伪造 current）。
-      const qualification = await qualifyDerived({
-        projectPath: PROJECT_A,
-        product: { work: workA, domain: 'chapter-summary', sourceId: 'ep-3' },
-      });
-      expect(qualification.status).toBe('unverified');
-      expect(qualification.reason).toBe('dependency-unverified');
-
-      // 执行面（CR-44）：rebuilt（producer 确已执行）+ detail 如实披露未证明落地。
-      const results = await runSourceUpdateStages(PROJECT_A, registryA, {
-        episodeIds: ['ep-3'],
-        stages: ['summary'],
-      });
-      expect(results[0]!.outcome).toBe('rebuilt');
-      expect(results[0]!.detail).toContain('basis unproved');
-    } finally {
-      worldSourceFailure.enabled = false;
-    }
+    // 执行面（CR-44）：rebuilt（producer 确已执行）+ detail 如实披露未证明落地。
+    const results = await runSourceUpdateStages(PROJECT_A, registryA, {
+      episodeIds: ['ep-3'],
+      stages: ['summary'],
+    });
+    expect(results[0]!.outcome).toBe('rebuilt');
+    expect(results[0]!.detail).toContain('basis unproved');
   });
 
   it('CR-32：runs.sqlite 损坏（查询抛错）→ typed read-failed（不逃逸裸 SqliteError）', () => {

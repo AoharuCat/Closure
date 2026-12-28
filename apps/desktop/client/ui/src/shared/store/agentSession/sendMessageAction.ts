@@ -18,7 +18,6 @@ import { useToastStore } from '../toastStore';
 import { translate } from '../../i18n/useI18n';
 import { rememberSessionMode, rememberSessionProject } from '../agentEvents';
 import { omitSessionChatIncidentCards } from '../sessionChatIncidentCards';
-import { omitSessionRetryKey } from '../agentModelRetry';
 import { checkLocalOnlyStoreSend } from '../../model/localOnlyReadiness';
 import { beginSessionRunPhase, endSessionRunPhase } from '../agentRunPhaseTracker';
 import { getChapterReviewPostWriteModeOverride } from '../domainActiveRunRegistry';
@@ -28,14 +27,11 @@ import {
   omitSessionInputDraft,
   omitUnreadReply,
 } from '../agentBackgroundUnread';
+import { gearOptionsIfChanged, omitPerRunSessionMaps } from '../agentSessionHelpers';
 import {
-  gearOptionsIfChanged,
-  hasOnlyRecoveredPendingQuestions,
-  omitPerRunSessionMaps,
-  type PendingQuestionLike,
-} from '../agentSessionHelpers';
-import {
+  buildCancelSessionPatch,
   buildOptimisticReferences,
+  findOtherBusyProjectRun,
   handleRecallRejectedSend,
   isRetryableChainStatus,
   rollbackRejectedSend,
@@ -118,21 +114,10 @@ export function createSendMessageActions(
       }
       if (state.agentViewReadonly || !checkLocalOnlyStoreSend(state)) return false;
       const existingSid = state.agentSessionId;
-      const pendingQuestionsBySession = (
-        state as unknown as {
-          pendingQuestionsBySession?: Record<
-            string,
-            ReadonlyArray<PendingQuestionLike> | undefined
-          >;
-        }
-      ).pendingQuestionsBySession;
-      const busyRun = Object.values(state.agentRunStates).find(
-        (r) =>
-          r.phase === 'running' &&
-          r.sessionRole !== 'child' &&
-          (r.projectPath === undefined || sameProjectPath(r.projectPath, projectPath)) &&
-          r.sessionId !== existingSid &&
-          !hasOnlyRecoveredPendingQuestions(pendingQuestionsBySession?.[r.sessionId]),
+      const busyRun = findOtherBusyProjectRun(
+        state as Parameters<typeof findOtherBusyProjectRun>[0],
+        projectPath,
+        existingSid,
       );
       if (busyRun) {
         coord.notifyProjectRunBusy(busyRun.sessionId, projectPath);
@@ -423,17 +408,7 @@ export function createSendMessageActions(
       coord.bumpSessionRunGeneration(sid);
       endSessionRunPhase(sid);
       get().setAgentRunState(sid, { phase: 'idle', activity: undefined });
-      set((s) => {
-        const nextRetry = omitSessionRetryKey(s.modelRetryBySession, sid);
-        return {
-          abortingSessionIds: { ...s.abortingSessionIds, [sid]: true },
-          runOutcomeBySession: { ...s.runOutcomeBySession, [sid]: 'aborted' },
-          agentSessionStatus: 'aborted',
-          activeSessionRunning: false,
-          agentMessages: s.agentMessages.map(settleMsg),
-          ...(nextRetry ? { modelRetryBySession: nextRetry } : {}),
-        };
-      });
+      set((s) => buildCancelSessionPatch(s, sid, settleMsg));
       get().clearSessionPending(sid);
       const abortPromise = (async () => {
         try {
@@ -478,7 +453,8 @@ export function createSendMessageActions(
           current.runOutcomeBySession[sid] === 'aborted';
         set({
           agentSessionStatus:
-            session.status && !(alreadyAborted && session.status === 'running')
+            session.status &&
+            !(alreadyAborted && (session.status === 'running' || session.status === 'interrupted'))
               ? session.status
               : 'aborted',
           agentMessages: session.messages.map((m) => ({

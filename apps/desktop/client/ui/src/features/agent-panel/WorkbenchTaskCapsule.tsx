@@ -20,7 +20,7 @@ import {
 import { AlertBanner, StatusIndicator } from '../../shared/components/feedback';
 import { AnimatedMetric } from '../../shared/components/motion';
 import { ShinyText } from '../../shared/components/react-bits/ShinyText';
-import { abortAgentRun } from '../../shared/api/agent';
+import { stopSessionOptimistic } from '../../shared/store/agentSession/sendMessageHelpers';
 import { deriveSessionBadge } from '../../shared/store/agentEvents';
 import { resolveChainRunTotalSteps } from '../../shared/store/chainStreamBuffer';
 import { nodeDisplayName } from '../writing/chainTimelineView';
@@ -158,10 +158,9 @@ export function WorkbenchTaskCapsule({
   const enhancedEntries = useEnhancedGenerationRuntimeStore((st) => st.entries);
   const enhancedControl = useEnhancedGenerationRuntimeStore((st) => st.control);
   const mergedEnhancedGoals = useMemo(() => {
-    const byKey = new Map<string, (typeof enhancedRuntime.goals)[number]>();
-    for (const item of enhancedRuntime.goals) {
-      byKey.set(enhancedRuntimeRefKey(item.goal.ref), item);
-    }
+    const byKey = new Map(
+      enhancedRuntime.goals.map((item) => [enhancedRuntimeRefKey(item.goal.ref), item]),
+    );
     if (projectWideSnapshot && !s.draftSession && !s.sessionSwitching) {
       for (const refKey of projectWideSnapshot.refs) {
         if (byKey.has(refKey)) continue;
@@ -349,10 +348,7 @@ export function WorkbenchTaskCapsule({
       if (review) store.setWritingPhase('review');
     };
     const isActiveChain = (sid: string | null | undefined): sid is string =>
-      sid != null &&
-      (s.chainRuns[sid]?.status === 'running' ||
-        s.chainRuns[sid]?.status === 'paused' ||
-        s.chainRuns[sid]?.status === 'interrupted');
+      sid != null && ['running', 'paused', 'interrupted'].includes(s.chainRuns[sid]?.status ?? '');
     const anchorSid =
       s.projectPath !== undefined
         ? s.chainAnchors[normalizeProjectPathForCompare(s.projectPath)]
@@ -457,9 +453,13 @@ export function WorkbenchTaskCapsule({
               }
             : undefined,
         stop: isRunning
-          ? () => {
-              void abortAgentRun(entry.childSessionId);
-            }
+          ? () =>
+              stopSessionOptimistic(
+                useAppStore.getState,
+                useAppStore.setState,
+                entry.childSessionId,
+                entry.taskId ?? undefined,
+              )
           : undefined,
       });
     }

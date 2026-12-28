@@ -126,24 +126,8 @@ export type RetrievalDeps = {
   localOnly?: boolean;
 };
 /**
- * Default embed: one generateEmbeddings call, return the first vector.
- *
- * CR-04 follow-up: a 30s AbortSignal.timeout guards the call (mirrors the CR-06
- * fix on the on-save path in closureIndexer.defaultEmbed). A hung embed endpoint
- * must not stall a `query_story` call until the runLoop abort signal fires - the
- * timeout rejection lands in searchClosure's existing try/catch (logs + degrades
- * to FTS-only). 30s is generous for a single short query embed. AbortSignal.timeout
- * is available in Node 18+ / Electron.
- */
-/**
- * Sanitize a free-text query into an FTS5 MATCH term, or `null` to skip the FTS
- * arm. Strips FTS5-special characters (`"` phrase delimiter, `*` prefix glob,
- * `:` column filter) so user input can never inject FTS5 query syntax (AND /
- * OR / NOT / NEAR / column filters), collapses whitespace, and wraps the
- * remainder as a single phrase (double-quoted). The trigram tokenizer matches
- * phrases as substrings, so this is substring search over name + body_text.
- * Returns null when the query is empty or sanitizes to empty (e.g. a query of
- * only special chars). Exported for unit testing.
+ * Default embed uses a bounded timeout so hung embedding endpoints degrade to FTS5.
+ * Sanitize a free-text query into an FTS5 MATCH phrase, or `null` to skip the FTS arm.
  */
 export function sanitizeFtsTerm(query: string): string | null {
   const stripped = query.replace(/["*:]/g, ' ');
@@ -387,6 +371,7 @@ export async function searchClosure(
     onRerankTrace?: (trace: RerankTrace) => void;
     projectPath?: string;
     localOnly?: boolean;
+    vectorTimeoutMs?: number;
   },
   deps?: RetrievalDeps,
 ): Promise<EntryHit[]> {
@@ -673,14 +658,24 @@ export async function searchClosure(
       projectId,
       signal: opts?.signal,
       session,
+      ...(opts?.vectorTimeoutMs !== undefined ? { timeoutMs: opts.vectorTimeoutMs } : {}),
       onArchiveSelection: opts?.onArchiveSelection
         ? (basis, assertCurrent) => void (vectorSelection = { basis, assertCurrent })
         : undefined,
     });
   } catch (error) {
     opts?.signal?.throwIfAborted();
-    session.diagnostics.fallbacks.push('vector-query-failed:fts-only');
-    getLogger().warn({ err: String(error) }, 'Lance retrieval degraded');
+    const errText = error instanceof Error ? error.message : String(error);
+    const isTimeout = errText.includes('vector-query-timeout');
+    session.diagnostics.fallbacks.push(
+      isTimeout ? 'vector-query-timeout:fts-only' : 'vector-query-failed:fts-only',
+    );
+    getLogger().warn(
+      { err: errText, projectId, degradedTo: 'fts5-bm25', timedOut: isTimeout },
+      isTimeout
+        ? 'query_story vector search timed out; degraded to FTS5/BM25 lexical search'
+        : 'query_story vector retrieval degraded to FTS5/BM25 lexical search',
+    );
   }
   const currentIds = new Set(await qualifyWriterEntries('entry', ids, opts?.signal));
   await opts?.revalidate?.();

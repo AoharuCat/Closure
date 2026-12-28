@@ -34,14 +34,14 @@ import {
   listWorldSlices,
   listWorldSubjects,
   parseEpisodeIdFromSliceId,
-  readWorldSourceProjection,
   reduceWorldSubjectCheckpointed,
   upsertChapterSummaryWithCheckpoints,
   type CheckpointedReduceResult,
   type WorldCheckpointInsert,
 } from './worldStateRepository';
-import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { observeSourceLive } from '../fs/sourceObserver';
+import { resolveEpisodeChapterIdFromProjectDoc } from './chapterSummaryBasisHelper';
 /**
  * gate-v5（root integration finding）+ gate-v6（root 两条记账边界修正）：发布前传递回放成本
  * 走查——**逐条镜像**消费侧 replayBasisClosure 的记账与遍历语义：
@@ -372,20 +372,21 @@ export interface MaterializeChapterSummaryResult {
 function readChapterSummaryBasisClosure(
   projectId: string,
   projectDir: string,
+  episodeId: string,
 ):
   | { work: { namespace: 'project'; workId: string; registryId: string }; sourceRefs: SourceRef[] }
   | undefined {
-  // 身份闸（mirror sourceObserver.resolveProjectSource）：registration + meta.id + registryId 配对。
   const registration = getProject(path.resolve(projectDir));
   if (registration === undefined || registration.projectId !== projectId) return undefined;
   let documentSha256: string;
   let version = 0;
   let workId: string;
+  let doc: Record<string, unknown>;
   try {
-    // 单读变体（root 2026-10-21 producer-proof）：doc 解析与 contentHash 指纹同源同刻。
     const read = readNativeChapterProjectDocumentWithSha(projectDir);
+    doc = read.doc as Record<string, unknown>;
     documentSha256 = read.sha256;
-    const meta = (read.doc.meta as { id?: unknown; version?: unknown } | undefined) ?? undefined;
+    const meta = (doc.meta as { id?: unknown; version?: unknown } | undefined) ?? undefined;
     workId = typeof meta?.id === 'string' && meta.id.length > 0 ? meta.id : '';
     if (typeof meta?.version === 'number' && Number.isFinite(meta.version) && meta.version >= 0) {
       version = meta.version;
@@ -395,36 +396,29 @@ function readChapterSummaryBasisClosure(
   }
   if (workId === '') return undefined;
   const work = { namespace: 'project' as const, workId, registryId: projectId };
-  let worldSha256: string;
-  try {
-    worldSha256 = canonicalJsonHash(
-      JSON.parse(JSON.stringify(readWorldSourceProjection(projectId))),
-    );
-  } catch {
-    return undefined;
+  const sourceRefs: SourceRef[] = [
+    {
+      work,
+      domain: 'project-document',
+      sourceId: 'project.yaml',
+      clock: 'project-document-version',
+      revision: String(version),
+      contentHash: documentSha256,
+      locator: { kind: 'project-document', key: 'project.yaml' },
+    },
+  ];
+  const chapterId = resolveEpisodeChapterIdFromProjectDoc(doc, episodeId);
+  if (chapterId !== undefined) {
+    const observedChapter = observeSourceLive(projectDir, {
+      work,
+      domain: 'chapter-file',
+      sourceId: chapterId,
+    });
+    if (observedChapter.ok) {
+      sourceRefs.push(observedChapter.observation.ref);
+    }
   }
-  return {
-    work,
-    sourceRefs: [
-      {
-        work,
-        domain: 'project-document',
-        sourceId: 'project.yaml',
-        clock: 'project-document-version',
-        revision: String(version),
-        contentHash: documentSha256,
-        locator: { kind: 'project-document', key: 'project.yaml' },
-      },
-      {
-        work,
-        domain: 'world-projection',
-        sourceId: projectId,
-        clock: 'world-projection-sha',
-        revision: worldSha256,
-        locator: { kind: 'world-projection', key: projectId },
-      },
-    ],
-  };
+  return { work, sourceRefs };
 }
 
 /**
@@ -448,7 +442,7 @@ export async function materializeChapterSummaryCore(
   summaryReindexDeps?: ChapterReindexDeps,
 ): Promise<MaterializeChapterSummaryResult> {
   // ── task2 S5：依赖闭包锚定（TOCTOU 安全序——先于一切数据读取，见 readChapterSummaryBasisClosure）──
-  const basisClosure = readChapterSummaryBasisClosure(projectId, projectDir);
+  const basisClosure = readChapterSummaryBasisClosure(projectId, projectDir, episodeId);
   if (basisClosure === undefined) {
     getLogger().warn(
       { projectId, episodeId },

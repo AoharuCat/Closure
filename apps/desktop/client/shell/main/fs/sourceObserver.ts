@@ -93,10 +93,14 @@ import {
 import { readCachedRawProjectYamlWithSha } from '../sync';
 import {
   evaluateWorldGenerationProjectBinding,
-  extractWorldGenBasisChapterIds,
-  upgradeWorldGenProjectDocQualification,
   type WorldGenerationProjectBindingCheck,
 } from './worldGenerationBindingWitness';
+import {
+  applyReplayProjectDocQualificationUpgrade,
+  evaluateChapterSummaryProjectBinding,
+  prepareReplayBasisContext,
+  resolveReplayProjectDocMemoAndUpgrade,
+} from '../db/chapterSummaryBasisHelper';
 import { registerProjectDocumentCacheInvalidator } from '@closure/storage-engine/sync/projectDocumentCache';
 
 const CHAPTERS_DIR = 'chapters';
@@ -1478,58 +1482,14 @@ export async function qualifySource(input: {
   };
 }
 
-/**
- * 派生产物资格（F3/S4/S5）：world-generation 域按 closure_world_generation 生成账判定。
- *  - 无任何生成行 → unverified（从未提取的章，不是失败）；
- *  - 最新行 failed/rejected 且存在更早 published → stale 'generation-superseded'：membership 不动，
- *    该章当前派生事实仍是旧 published 代（expected=旧成功代 ref，observed=最新尝试行 ref，修订分叉）；
- *  - 最新行 published → 按 basis.sourceRefs 依赖闭包判 current/stale（依赖漂移 →
- *    'dependency-not-current'，依赖无版本绑定 → 'dependency-unverified'；同字节 stale 合法——
- *    产物代未变但闭包过时）。basis 缺席/不可读/无有效 sourceRefs（含畸形 ref）→ unverified
- *    'dependency-unverified'（root 2026-10-21 producer-proof：空/无证明闭包不再 vacuous current
- *    ——无证明生成代唯一出路是显式缺口恢复，不自动重放）。
- *
- * task2 S5（2026-10-21）：chapter-summary 域接入同一资格语义（closure_chapter_summary 生成账列
- * generation/basis_json——materializeChapterSummaryCore 发布时锚定 project-document + world-
- * projection 闭包）：
- *  - 无行 → unverified 'no-qualified-observation'（从未物化）；
- *  - 行存在但 generation/basis_json NULL（legacy 加列前存量行 / 物化时闭包不可证）→ unverified
- *    'dependency-unverified'（legacy 未证明 basis 可被显式选中恢复而不变 current——root 裁定）；
- *  - 有证明代 → replayBasisClosure 逐依赖活读复验（与 world-generation 同一回放器，同一理由词汇）。
- */
-/**
- * gate-v3（review B4/B5，root 方向）：共享**总量**预算给一次请求一个连贯有限上界（不截断
- * 消费事实：超限 fail-visible 拒证；配合请求内 memo，长篇真实闭包在预算内照常全量回放可证，
- * 重复 ref 只活读一次）。gate-v5（root integration finding）：计费点**先于** schema 校验与
- * 去重——raw 候选（含畸形/重复）逐个计费，嵌套层 basis 的候选也吃同一请求预算；序列化
- * 字节同样请求内累计计费（charsBudget，先于 JSON.parse）。「4096 远超现实所以够用」不是
- * 证明——上界由计费语义保证，不靠规模假设。
- */
-
+/** Derived qualification for world-generation & chapter-summary via shared basis replay. */
 export async function qualifyDerived(input: {
   projectPath: string;
   signal?: AbortSignal;
   product: SourceRefIdentity;
-  /**
-   * task2（2026-10-22 channel fix，auditor1）：派生闭包递归回放深度（直连 caller 恒 0）。
-   * basis 回放器遇 world-generation/chapter-summary 依赖时 +1 递归 qualifyDerived——正常链
-   * chapter-summary → world-generation → 文件域两层自然终止，深度帽只拦环/损坏链（fail-visible）。
-   */
   depth?: number;
-  /**
-   * gate-v3（review B4/B5）**请求内**去重/预算（@internal——直连 caller 不传；顶层请求自建，
-   * 嵌套回放共享）：同一请求内重复 ref（如 260 个嵌套闭包各自携带的 project-document）只活读
-   * 一次；共享总 ref 预算给「一次请求」一个连贯有限的总量上界（超限 fail-visible 拒证，不截断
-   * 消费事实——长篇真实闭包在预算内照常全量回放可证）。无全局缓存/跨请求状态。
-   */
   memo?: Map<string, SourceQualification>;
   refBudget?: { remaining: number };
-  /**
-   * gate-v5（root integration finding）：请求内**序列化工作**预算——每个 basis_json 的字符数
-   * 在 JSON.parse 之前计入同一请求（嵌套层不各自重置）。per-basis 信封仍先判（单 basis 超
-   * 4MiB 即先验拒）；本预算限**一次请求累计读入的 basis 字符总量**，防止多个嵌套 basis 各自
-   * 顶满 per-basis 信封而无请求级总量上界。顶层请求自建，嵌套透传复用。
-   */
   charsBudget?: { remaining: number };
 }): Promise<DerivedQualification> {
   input.signal?.throwIfAborted();
@@ -1728,8 +1688,23 @@ export function verifyWorldGenerationProjectDocumentBinding(input: {
   episodeId: string;
   basisChapterIds: readonly string[];
 }): WorldGenerationProjectBindingCheck {
-  const resolved = resolveProjectSource(input.projectPath, input.projectDocRef.work);
-  return evaluateWorldGenerationProjectBinding({ ...input, resolved });
+  return evaluateWorldGenerationProjectBinding({
+    ...input,
+    resolved: resolveProjectSource(input.projectPath, input.projectDocRef.work),
+  });
+}
+
+export function verifyChapterSummaryProjectDocumentBinding(input: {
+  projectPath: string;
+  projectId: string;
+  projectDocRef: SourceRef;
+  episodeId: string;
+  basisChapterIds: readonly string[];
+}): WorldGenerationProjectBindingCheck {
+  return evaluateChapterSummaryProjectBinding({
+    ...input,
+    resolved: resolveProjectSource(input.projectPath, input.projectDocRef.work),
+  });
 }
 
 /** Shared basis dependency closure replayer for world-generation and chapter-summary. */
@@ -1837,10 +1812,7 @@ async function replayBasisClosure(input: {
   let failing:
     | { reason: 'dependency-not-current' | 'dependency-unverified'; detail: string }
     | undefined;
-  const worldGenBasisChapterIds =
-    productRef.domain === 'world-generation'
-      ? extractWorldGenBasisChapterIds(basisRefs, productRef.work)
-      : [];
+  const replayBasisCtx = prepareReplayBasisContext(productRef, basisRefs);
   const REPLAY_REF_PAGE = 128;
   const replayDepth = input.depth ?? 0;
   const seen = new Set<string>();
@@ -1874,13 +1846,13 @@ async function replayBasisClosure(input: {
       const dedupeKey = canonicalSourceRefJson(ref);
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
-      const isWorldGenProjectDoc =
-        productRef.domain === 'world-generation' &&
-        ref.domain === 'project-document' &&
-        worldGenBasisChapterIds.length > 0;
-      const memoKey = isWorldGenProjectDoc
-        ? `world-gen:${productRef.sourceId}:${dedupeKey}`
-        : dedupeKey;
+      if (replayBasisCtx.summaryHasTargetWorldGen && ref.domain === 'world-projection') continue;
+      const { memoKey, kind: projectDocUpgradeKind } = resolveReplayProjectDocMemoAndUpgrade({
+        productRef,
+        ref,
+        dedupeKey,
+        ctx: replayBasisCtx,
+      });
       const memoQualification = input.memo?.get(memoKey);
       if (memoQualification !== undefined) {
         dependencies.push({ ref, qualification: memoQualification });
@@ -1961,15 +1933,14 @@ async function replayBasisClosure(input: {
         signal: input.signal,
       });
       input.signal?.throwIfAborted();
-      const qualification = isWorldGenProjectDoc
-        ? upgradeWorldGenProjectDocQualification({
-            qualification: rawQual,
-            ref,
-            resolved: resolveProjectSource(input.projectPath, ref.work),
-            episodeId: productRef.sourceId,
-            basisChapterIds: worldGenBasisChapterIds,
-          })
-        : rawQual;
+      const qualification = applyReplayProjectDocQualificationUpgrade({
+        kind: projectDocUpgradeKind,
+        qualification: rawQual,
+        productRef,
+        ref,
+        resolveProjectDoc: () => resolveProjectSource(input.projectPath, ref.work),
+        ctx: replayBasisCtx,
+      });
       input.memo?.set(memoKey, qualification);
       dependencies.push({ ref, qualification });
       if (failing === undefined && qualification.status !== 'current') {

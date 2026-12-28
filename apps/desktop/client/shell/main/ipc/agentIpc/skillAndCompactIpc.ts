@@ -3,6 +3,7 @@ import {
   listSkillPackages,
   setPackageEnabled,
   setSkillEnabled,
+  updateSessionStatus,
   withProjectPersistenceAdmission,
   type ManualCompactionOptions,
   type WorkflowRuntime,
@@ -21,6 +22,7 @@ import { createManualCompactionGeneration } from '../manualCompactionGeneration'
 import { assertAgentSenderBound } from './degradationFace';
 import {
   acquireProjectRun,
+  markSessionUserStopped,
   registerStreamAbortController,
   streamAbortControllers,
   unregisterStreamAbortController,
@@ -262,6 +264,7 @@ export function registerSkillAndCompactIpc(
       assertNotShowcaseSandboxWrite({ projectPath: abortProjectPath, event: ctx.event });
       assertAgentSenderBound(ctx.event, abortProjectPath, 'agent:abort-run');
       logger.info({ sessionId }, 'agent:abort-run requested (UI stop)');
+      markSessionUserStopped(sessionId);
       for (const controller of streamAbortControllers.get(sessionId) ?? []) controller.abort();
       if (abortBridgeSession(sessionId)) {
         logger.info(
@@ -293,7 +296,15 @@ export function registerSkillAndCompactIpc(
           'agent:abort-run: durable native cancel-basis consumption failed (live abort unchanged)',
         );
       }
-      return runtime.abortRun(sessionId);
+      const aborted = runtime.abortRun(sessionId);
+      try {
+        if (abortProjectPath !== undefined) {
+          updateSessionStatus(sessionId, 'aborted');
+        }
+      } catch {
+        /* ignore if session db is unavailable */
+      }
+      return aborted;
     },
   });
 }

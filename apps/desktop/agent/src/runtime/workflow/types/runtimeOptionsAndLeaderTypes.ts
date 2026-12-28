@@ -216,6 +216,7 @@ export type NativeDialogueTurnArgs = {
   childConversationId?: string;
   stopMarkers?: readonly string[];
   maxRounds?: number;
+  shouldStripToolsForFinalRound?: () => boolean;
   onToolErrorStop?: () => void;
   onChildTerminal?: (terminal: ExplicitChildTerminal) => void;
   atlasSyncReview?: PiNativeAtlasSyncReviewRequest;
@@ -271,6 +272,7 @@ export type NativeDialogueToolBridgeArgs = Pick<
   | 'requirePresentResult'
   | 'readContext'
   | 'maxRounds'
+  | 'shouldStripToolsForFinalRound'
 > & {
   readonly nativeParentSessionId?: string;
 };

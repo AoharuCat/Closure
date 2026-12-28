@@ -142,24 +142,14 @@ export type ChainRunState = {
   streamPhase: string | null;
   /** 已 flush 的流式正文累积（终态保留——中断态呈现「已流出部分」）。 */
   streamText: string;
-  /**
-   * 09-13 子2 W1（R5 / plan-review H1 定案）：当前流尾窗思考预览（reasoning 通道 flush 面）。
-   * **独立于正文车道**：不进 streamText（ChainRunCard 零消费——正文渲染管线不触）；纯观测 +
-   * AC5 断言便利。子3 回看消费点 = dispatcher 原始事件（chainTimelineBySession），本字段只保
-   * 「当前流尾窗」（H1(a)：per-session 单槽不保历史）。缺省无（无 reasoning 流 / 未 flush）。
-   */
+  /** Separate reasoning tail preview (per-session single slot; excluded from streamText). */
   reasoningPreview?: string;
   /** Optional error message carried by a terminal sentinel frame. */
   errorMessage?: string;
   /** Optional pre-DAG preparing phase label (e.g. 'prewrite-consultation'). */
   preparingLabel?: string;
-  /** 流仍在途（正文区 caret / 三点 loading 判定）。 */
   streaming: boolean;
-  /**
-   * 09-12 子2 fallback chains（design §8⑤）：链内最近一次模型切换（model-fallback 事件
-   * 带 nodeId——链卡「当前模型」chip 的切换态数据源）。缺省无（未发生过回退 = 主指派
-   * 模型在跑，chip 不标切换）。新 run 重置。
-   */
+  /** Most recent fallback switch within the current chain run. */
   modelSwitch?: {
     from: { keyId: string; modelId: string };
     to: { keyId: string; modelId: string };
@@ -172,6 +162,7 @@ export type ChainRunState = {
     phase?: string;
     fromName?: string;
   };
+  startedAt?: number;
   updatedAt: number;
 };
 
@@ -181,11 +172,7 @@ export type ChainRunState = {
  */
 export type ChainBufferState = {
   chainRunBySession: Record<string, ChainRunState>;
-  /**
-   * dogfood T1 CR-T1-049：finalizeChainRun 终态同步 run 态（agentRunStates）所需的结构面。
-   * agentEvents 传入的 store 结构满足（AgentDispatchState 超集）；最小测试 store 可缺省
-   * （缺省不写——链缓冲行为独立可测）。状态补丁类型与 dispatcher 共享 store/types 单源。
-   */
+  /** Optional callback to sync session run phase on terminal fallback. */
   setAgentRunState?: (sessionId: string, patch: AgentRunStatePatch) => void;
 };
 
@@ -211,10 +198,7 @@ type ChainBufferEntry = {
   /** 当前轮 messageId（makeAgentLoop 预分配轮 assistantId）——同流内换轮 = 新段。 */
   messageId: string;
   text: string;
-  /**
-   * dogfood T1 CR-T1-051：上次 flush 时刻——>20K 长文降频（500ms）按 entry 生效。旧
-   * nextFlushDelayMs 全局扫描会让 A 会话超 20K 拖慢 B 会话的 flush（块5 附注跨会话耦合）。
-   */
+  /** Per-entry last flush timestamp for independent >20K throttling. */
   lastFlushAt: number;
 };
 
@@ -225,7 +209,7 @@ const chainBuffers = new Map<string, ChainBufferEntry>();
 type ChainReasoningEntry = { key: string; nodeId: string; messageId: string; text: string };
 /** sessionId → 当前 reasoning 尾窗（flush 写 reasoningPreview）。 */
 const chainReasoningBuffers = new Map<string, ChainReasoningEntry>();
-/** Reasoning tail buffer cap in UTF-16 code units (also imported by `chainTimeline`). */
+/** Flush target cap in UTF-16 code units. */
 export const REASONING_TAIL_CAP = 20000;
 function noChainBuffersLeft(): boolean {
   return chainBuffers.size === 0 && chainReasoningBuffers.size === 0;
@@ -278,6 +262,7 @@ function writeForSession(
 }
 
 function freshRun(sessionId: string, runId?: string, previous?: ChainRunState): ChainRunState {
+  const now = Date.now();
   return {
     sessionId,
     ...(runId ? { runId } : {}),
@@ -293,7 +278,8 @@ function freshRun(sessionId: string, runId?: string, previous?: ChainRunState): 
     streamPhase: null,
     streamText: '',
     streaming: false,
-    updatedAt: Date.now(),
+    startedAt: now,
+    updatedAt: now,
   };
 }
 
@@ -513,6 +499,48 @@ export function hydrateChainModelSummary<S extends ChainBufferState>(
   );
 }
 
+function extractChainProgressMeta(
+  meta: Record<string, unknown> | undefined,
+  summary?: Record<string, unknown>,
+) {
+  const pick = (k: string) => (meta?.[k] !== undefined ? meta[k] : summary?.[k]);
+  const rawNodes = pick('completedNodes');
+  const completedNodes = Array.isArray(rawNodes)
+    ? rawNodes.filter((id): id is string => typeof id === 'string')
+    : undefined;
+  const rawFailed = pick('failedNodeId');
+  const rawCount = pick('completedNodeCount');
+  const rawTotal = pick('totalNodeCount');
+  const rawResumable = pick('resumable');
+  const rawPartial = pick('partialDraftSaved');
+  return {
+    resumable: typeof rawResumable === 'boolean' ? rawResumable : undefined,
+    failedNodeId: typeof rawFailed === 'string' && rawFailed.trim() ? rawFailed.trim() : undefined,
+    completedNodes,
+    completedNodeCount:
+      typeof rawCount === 'number' && Number.isFinite(rawCount) ? rawCount : completedNodes?.length,
+    totalNodeCount: typeof rawTotal === 'number' && rawTotal > 0 ? rawTotal : undefined,
+    partialDraftSaved: typeof rawPartial === 'boolean' ? rawPartial : undefined,
+  };
+}
+
+function applyProgressMeta(cur: ChainRunState, p: ReturnType<typeof extractChainProgressMeta>) {
+  return {
+    ...(p.resumable !== undefined ? { resumable: p.resumable } : {}),
+    ...(p.failedNodeId !== undefined
+      ? { failedNodeId: p.failedNodeId, errorNodeId: cur.errorNodeId ?? p.failedNodeId }
+      : {}),
+    ...(p.completedNodes && p.completedNodes.length > cur.completedNodes.length
+      ? { completedNodes: p.completedNodes }
+      : {}),
+    ...(p.completedNodeCount !== undefined
+      ? { completedNodeCount: Math.max(cur.completedNodeCount ?? 0, p.completedNodeCount) }
+      : {}),
+    ...(p.totalNodeCount !== undefined ? { totalNodeCount: p.totalNodeCount } : {}),
+    ...(p.partialDraftSaved !== undefined ? { partialDraftSaved: p.partialDraftSaved } : {}),
+  };
+}
+
 function hydrateChainModelRecord<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
@@ -582,62 +610,15 @@ function hydrateChainModelRecord<S extends ChainBufferState>(
       }
     }
   }
-  const metaSummary = latest.metadata.summary as Record<string, unknown> | undefined;
-  const resumable =
-    typeof latest.metadata.resumable === 'boolean'
-      ? latest.metadata.resumable
-      : typeof metaSummary?.resumable === 'boolean'
-        ? metaSummary.resumable
-        : undefined;
-  const failedNodeId =
-    typeof latest.metadata.failedNodeId === 'string'
-      ? latest.metadata.failedNodeId
-      : typeof metaSummary?.failedNodeId === 'string'
-        ? metaSummary.failedNodeId
-        : undefined;
-  const completedNodeCount =
-    typeof latest.metadata.completedNodeCount === 'number'
-      ? latest.metadata.completedNodeCount
-      : typeof metaSummary?.completedNodeCount === 'number'
-        ? metaSummary.completedNodeCount
-        : undefined;
-  const totalNodeCount =
-    typeof latest.metadata.totalNodeCount === 'number' && latest.metadata.totalNodeCount > 0
-      ? latest.metadata.totalNodeCount
-      : typeof metaSummary?.totalNodeCount === 'number' && metaSummary.totalNodeCount > 0
-        ? metaSummary.totalNodeCount
-        : undefined;
-  const completedNodesFromMeta = Array.isArray(latest.metadata.completedNodes)
-    ? (latest.metadata.completedNodes as unknown[]).filter(
-        (id): id is string => typeof id === 'string',
-      )
-    : Array.isArray(metaSummary?.completedNodes)
-      ? (metaSummary.completedNodes as unknown[]).filter(
-          (id): id is string => typeof id === 'string',
-        )
-      : undefined;
-  const partialDraftSaved =
-    typeof latest.metadata.partialDraftSaved === 'boolean'
-      ? latest.metadata.partialDraftSaved
-      : typeof metaSummary?.partialDraftSaved === 'boolean'
-        ? metaSummary.partialDraftSaved
-        : undefined;
+  const progress = extractChainProgressMeta(
+    latest.metadata,
+    latest.metadata.summary as Record<string, unknown> | undefined,
+  );
   writeForSession(base, sessionId, (run) => ({
     ...run!,
     status: olderSameRun && !tiedTerminal ? prev!.status : latest.status,
     streaming: false,
-    ...(completedNodesFromMeta && completedNodesFromMeta.length > (run?.completedNodes.length ?? 0)
-      ? { completedNodes: completedNodesFromMeta }
-      : {}),
-    ...(resumable !== undefined ? { resumable } : {}),
-    ...(failedNodeId !== undefined
-      ? { failedNodeId, errorNodeId: run?.errorNodeId ?? failedNodeId }
-      : {}),
-    ...(completedNodeCount !== undefined
-      ? { completedNodeCount: Math.max(run?.completedNodeCount ?? 0, completedNodeCount) }
-      : {}),
-    ...(totalNodeCount !== undefined ? { totalNodeCount } : {}),
-    ...(partialDraftSaved !== undefined ? { partialDraftSaved } : {}),
+    ...applyProgressMeta(run!, progress),
     updatedAt:
       sameRun && (olderSameRun || TERMINAL_STATUSES.has(prev!.status))
         ? prev!.updatedAt
@@ -849,6 +830,14 @@ export function applyChainNodeDone<S extends ChainBufferState>(
     status: string;
     error?: string;
     phaseLabel?: string;
+    metadata?: {
+      resumable?: unknown;
+      failedNodeId?: unknown;
+      completedNodes?: unknown;
+      completedNodeCount?: unknown;
+      totalNodeCount?: unknown;
+      partialDraftSaved?: unknown;
+    };
   },
 ): void {
   const base = asBaseStore(store);
@@ -897,17 +886,21 @@ export function applyChainNodeDone<S extends ChainBufferState>(
     if (status === 'completed' || status === 'aborted') clearEscalateFindingsForSession(sessionId);
     const errorMessage =
       typeof data.error === 'string' && data.error.trim() ? data.error.trim() : undefined;
-    writeForSession(base, sessionId, (p) => ({
-      ...(p ?? freshRun(sessionId, data.runId)),
-      status,
-      preparingLabel: undefined,
-      errorMessage:
-        p !== undefined && TERMINAL_STATUSES.has(p.status)
-          ? (errorMessage ?? p.errorMessage)
-          : errorMessage,
-      streaming: false,
-      updatedAt: Date.now(),
-    }));
+    const progress = extractChainProgressMeta(data.metadata as Record<string, unknown> | undefined);
+    writeForSession(base, sessionId, (p) => {
+      const cur = p ?? freshRun(sessionId, data.runId);
+      const isAlreadyTerminal = p !== undefined && TERMINAL_STATUSES.has(p.status);
+      return {
+        ...cur,
+        status,
+        preparingLabel: undefined,
+        errorMessage: isAlreadyTerminal ? (errorMessage ?? cur.errorMessage) : errorMessage,
+        ...applyProgressMeta(cur, progress),
+        streaming: false,
+        startedAt: cur.startedAt ?? cur.updatedAt,
+        updatedAt: Date.now(),
+      };
+    });
     return;
   }
 
@@ -961,10 +954,7 @@ export function finalizeChainRun<S extends ChainBufferState>(
   chainBuffers.delete(sessionId);
   chainReasoningBuffers.delete(sessionId);
   if (!noChainBuffersLeft()) ensureFlushTimer(base);
-  // dogfood T1 CR-T1-049：终态同步 run 态（agentRunStates）——finalize 是链终态漏斗（done/
-  // error 事件兜底路径），dogfood stub 会话的链车道无 done 事件复位（普通 node-done 分支置
-  // running）→ 不在此归位则 stub 会话永久 running 徽标 + 停止钮。aborted 归 idle（mirror
-  // 哨兵映射——中断非 error 相位）。paused 早退保持（审阅等待由键控槽承载，run 态已 idle）。
+  // Keep `agentRunStates` in sync with terminal fallback for stub chain sessions.
   base.getState().setAgentRunState?.(sessionId, {
     phase: status === 'error' ? 'error' : 'idle',
     activity: undefined,

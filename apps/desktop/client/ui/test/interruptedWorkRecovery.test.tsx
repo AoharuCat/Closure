@@ -121,13 +121,11 @@ describe('Phase 1 Interrupted Work Recovery & Resumability UI', () => {
       dismissedIds: [],
       failed: [],
     });
-    ((window.closureDesktop as any).agent = {
-      ...((window.closureDesktop as any).agent ?? {}),
-      ...{ recoverInterruptedWork },
-    }),
-      window.closureDesktop;
+    Object.assign(((window.closureDesktop as any).agent ??= {}), { recoverInterruptedWork });
 
     useAppStore.setState({
+      agentSessionStatus: 'interrupted',
+      runOutcomeBySession: {},
       interruptedWorkItems: [
         {
           id: 'turn:sid-main',

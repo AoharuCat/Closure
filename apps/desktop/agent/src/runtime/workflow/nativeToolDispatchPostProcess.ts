@@ -162,7 +162,15 @@ export function postProcessNativeToolDispatch(input: {
       exemptGateHold = state.fallbackGateHoldCount <= MAX_EXEMPT_GATE_HOLD_ROUNDS;
     }
   }
-  const hasToolError = exemptGateHold ? false : rawHasToolError;
+  const isReadonlyFinalRoundGuidance =
+    firstResult?.metadata?.reason === 'readonly-final-round-tools-disabled' ||
+    firstResult?.metadata?.readonlyFinalRoundGuidance === true ||
+    dispatched.toolResults?.some(
+      (tr) =>
+        tr.metadata?.reason === 'readonly-final-round-tools-disabled' ||
+        tr.metadata?.readonlyFinalRoundGuidance === true,
+    ) === true;
+  const hasToolError = exemptGateHold || isReadonlyFinalRoundGuidance ? false : rawHasToolError;
   threePointTrace.recordExecutorReturned(traceCallId, {
     outcome: rawHasToolError ? 'error' : 'ok',
     ...(rawHasToolError ? { errorMessage: dispatched.content.slice(0, 240) } : {}),

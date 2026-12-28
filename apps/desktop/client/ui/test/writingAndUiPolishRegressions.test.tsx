@@ -575,5 +575,12 @@ describe('Writing and UI polish regressions', () => {
     );
     expect(out).toBe('议会成员 · 戏剧张力与节奏掌控 · Neon High');
     expect(out).not.toContain('gemini-4-neon-high');
+    const dotOut = formatChildHeaderRole(
+      '议会成员·gemini-4-neon-high·逻辑自洽与时间线线索',
+      (id) => (id === 'gemini-4-neon-high' ? 'Gemini Neon (High)' : id),
+      (k) => k,
+    );
+    expect(dotOut).toBe('议会成员 · 逻辑自洽与时间线线索');
+    expect(dotOut).not.toContain('gemini-4-neon-high');
   });
 });

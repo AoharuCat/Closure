@@ -1,21 +1,4 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// 09-13 子3 W3（design §3）：写作页运行时间线的纯投影层。
-//
-// timeline store（chainTimeline.ts，W2 产物）持有 append-only entries（到达序即圈序）；
-// 本模块把 entries 投影成渲染结构（段块/圈分组/灰预览/摘要元数据），组件与测试共用同一
-// 实现（零复制粘贴）。纯函数、无 store 依赖——组件侧接 store，测试侧喂 fixture。
-//
-// 核心规则（design §3 + consumption-surface.md）：
-// - **段结构**：entry 段归属 = nodeCatalog.segment（表外节点继承前游标——ChainRunCard 尾部
-//   追加先例的 feed 版）；三段按目录序恒出块（未达段 = 空块 + 全量灰预览全貌）。
-// - **圈分组**：route-agent 的 route-decision artifact 帧为圈边界——帧后 entries 属下一圈；
-//   历史圈（已闭合）折叠回看，活跃圈（未闭合）展开。环重跑 append-only：同 nodeId 多 entry
-//   各归各圈（到达序即圈序，F6 定谳——seq 不作 attempt 锚）。
-// - **灰预览**：段内 nodeCatalog 序中尚未出现在「本段当前一轮」的节点（plan/extract 单轮 =
-//   全量差集；loop = 活跃圈差集）。
-// - **章名/时长/圈数**（runmeta）：时长自时间线首个 entry.at 计时（ChainRunState 无 startedAt）；
-//   章名 fallback「写章链」（链→章映射弱承诺，pausedReview.chapterId 仅 leader 路径可判）。
-// ─────────────────────────────────────────────────────────────────────────────
+// Timeline feed projection: pure helpers mapping append-only node entries to segments, laps, and chip views.
 
 import type { ModelConfig, ModelRef } from '@closure/shared-contracts';
 import {
@@ -354,6 +337,7 @@ export type ChainChipView = {
   awaitingReview: boolean;
   /** pause 后章号（pausedReview.chapterId → novelChapters 命中 → sortOrder+1，mirror 章行 ordinal 口径）；null = fallback「写章链」。 */
   chapterNumber: number | null;
+  startedAt?: number;
   updatedAt: number;
 };
 
@@ -365,7 +349,7 @@ export type ChainChipView = {
  * sid 不能当全集**（design §1.2）。映射缺席（无事件面会话）保守排除——归属未知不猜。
  */
 export function projectChainChips(input: {
-  chainRunBySession: Record<string, { status: string; updatedAt: number }>;
+  chainRunBySession: Record<string, { status: string; startedAt?: number; updatedAt: number }>;
   /** 项目归属查询（agentEvents.getSessionProject 直传）。 */
   sessionProjects: (sessionId: string) => string | undefined;
   projectPath: string | undefined;
@@ -395,6 +379,9 @@ export function projectChainChips(input: {
       status,
       awaitingReview: status === 'paused',
       chapterNumber: chapter && Number.isFinite(chapter.sortOrder) ? chapter.sortOrder + 1 : null,
+      ...(typeof run.startedAt === 'number' && Number.isFinite(run.startedAt)
+        ? { startedAt: run.startedAt }
+        : {}),
       updatedAt: run.updatedAt,
     });
   }

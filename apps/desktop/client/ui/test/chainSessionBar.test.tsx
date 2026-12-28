@@ -249,4 +249,33 @@ describe('观察切换（点 chip = setSelectedChainSessionId）', () => {
     expect(unobservedChips).toHaveLength(1);
     expect(unobservedChips[0].getAttribute('data-chain-status')).toBe('aborted');
   });
+
+  it('uses fixed startedAt instead of drifting updatedAt when disambiguating chain chips', () => {
+    rememberSessionProject('c-1', '/proj-1');
+    rememberSessionProject('c-2', '/proj-1');
+    const started = new Date(2026, 11, 28, 2, 58, 0).getTime();
+    const drifted = new Date(2026, 11, 28, 3, 20, 0).getTime();
+    seedState({
+      chainRunBySession: {
+        'c-1': {
+          ...RUN_BASE,
+          sessionId: 'c-1',
+          status: 'running',
+          startedAt: started,
+          updatedAt: drifted,
+        },
+        'c-2': {
+          ...RUN_BASE,
+          sessionId: 'c-2',
+          status: 'completed',
+          startedAt: started - 600_000,
+          updatedAt: drifted - 600_000,
+        },
+      },
+    });
+    const { container } = render(<ChainSessionBar observedChainId="c-1" />);
+    const text = container.textContent ?? '';
+    expect(text).toContain('02:58');
+    expect(text).not.toContain('03:20');
+  });
 });

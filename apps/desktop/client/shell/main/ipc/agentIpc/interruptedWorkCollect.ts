@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { resolve as resolvePath } from 'node:path';
 import {
   getBgTaskRegistry,
@@ -11,7 +12,11 @@ import {
 } from '@closure/shared-contracts';
 import { AGENT_RESUMABILITY_CHANNELS } from '@closure/shared-contracts/contracts/channels';
 import { admitRegisteredProjectIdentity } from '../../bootstrap/identityMigrationStartup';
-import { assertSafePath, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
+import {
+  assertSafePath,
+  assertWithinProject,
+  normalizeProjectKey,
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
@@ -19,10 +24,16 @@ import {
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { workspaceMigrationNeedsRecovery } from '@closure/storage-engine/fs/identityMigrationProof';
 import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import { getLogger } from '@closure/shell-core/logger';
 import type { DomainActionRegistrar } from '../../security/domainAction';
 import * as projectIpc from '../projectIpc';
-import { isListableSession, projectActiveRuns, streamAbortControllers } from './runLeaseRegistry';
+import {
+  isListableSession,
+  isSessionUserStopped,
+  projectActiveRuns,
+  streamAbortControllers,
+} from './runLeaseRegistry';
 
 const logger = getLogger();
 const { getSenderWatchedProjectDir } = projectIpc;
@@ -167,9 +178,17 @@ export async function collectInterruptedEntriesForProject(
           (live.projectPath === undefined ||
             isSameInterruptedProjectPath(live.projectPath, resolvedPath))
         ) {
-          if (!isSandbox) updateSessionStatus(s.id, 'interrupted');
-          s.status = 'interrupted';
+          if (isSessionUserStopped(s.id)) {
+            if (!isSandbox) updateSessionStatus(s.id, 'aborted');
+            s.status = 'aborted';
+          } else {
+            if (!isSandbox) updateSessionStatus(s.id, 'interrupted');
+            s.status = 'interrupted';
+          }
         }
+      } else if (isSessionUserStopped(s.id) && s.status === 'interrupted') {
+        if (!isSandbox) updateSessionStatus(s.id, 'aborted');
+        s.status = 'aborted';
       }
     }
   } catch (err) {
@@ -179,6 +198,13 @@ export async function collectInterruptedEntriesForProject(
     );
   }
 
+  const abortedSessionIds = new Set<string>();
+  for (const s of allProjectSessions) {
+    if (s.status === 'aborted' || isSessionUserStopped(s.id)) {
+      abortedSessionIds.add(s.id);
+    }
+  }
+
   const collected: CollectedInterruptedEntry[] = [];
 
   try {
@@ -186,6 +212,14 @@ export async function collectInterruptedEntriesForProject(
     for (const r of bgRecords) {
       if (r.status !== 'interrupted' && r.status !== 'failed') continue;
       if (!isSameInterruptedProjectPath(r.projectPath, resolvedPath)) continue;
+      if (
+        isSessionUserStopped(r.childSessionId) ||
+        isSessionUserStopped(r.parentSessionId) ||
+        abortedSessionIds.has(r.childSessionId) ||
+        abortedSessionIds.has(r.parentSessionId)
+      ) {
+        continue;
+      }
       const detail = r.status === 'failed' ? r.error || r.promptDigest : r.promptDigest || r.error;
       collected.push({
         item: {
@@ -223,8 +257,63 @@ export async function collectInterruptedEntriesForProject(
       isSessionRunning: (sid) =>
         streamAbortControllers.has(sid) || isNativeChapterChainLiveInProcess(resolvedPath, sid),
     });
+    const chapterStatusById = new Map<string, { status?: string; contentFile?: string }>();
+    try {
+      const loaded = readProjectDocumentRecordSync(resolvedPath, {
+        assertPath: (filePath) => assertWithinProject(resolvedPath, filePath),
+      }) as {
+        novel?: {
+          chapters?: Array<{
+            id?: unknown;
+            status?: unknown;
+            sections?: Array<{ content_file?: unknown; contentFile?: unknown }>;
+          }>;
+        };
+      } | null;
+      for (const ch of loaded?.novel?.chapters ?? []) {
+        if (typeof ch.id !== 'string' || !ch.id) continue;
+        const firstSection = Array.isArray(ch.sections) ? ch.sections[0] : undefined;
+        const rawContentFile = firstSection?.content_file ?? firstSection?.contentFile;
+        chapterStatusById.set(ch.id, {
+          status: typeof ch.status === 'string' ? ch.status : undefined,
+          contentFile:
+            typeof rawContentFile === 'string' && rawContentFile.trim().length > 0
+              ? rawContentFile
+              : undefined,
+        });
+      }
+    } catch {
+      /* best-effort stale-chapter check */
+    }
+    const isChapterAlreadyCompleted = async (
+      chapterId: string | undefined,
+      updatedAt: number,
+    ): Promise<boolean> => {
+      if (!chapterId) return false;
+      const meta = chapterStatusById.get(chapterId);
+      if (!meta) return false;
+      if (meta.status === 'final' || meta.status === 'completed') return true;
+      if (meta.contentFile) {
+        try {
+          const targetFile = resolvePath(resolvedPath, meta.contentFile);
+          assertWithinProject(resolvedPath, targetFile);
+          const info = await stat(targetFile);
+          if (info.size > 0 && info.mtimeMs > updatedAt) return true;
+        } catch {
+          /* ignore missing/unreadable chapter file */
+        }
+      }
+      return false;
+    };
     for (const ce of chainEntries) {
       if (!isSameInterruptedProjectPath(ce.item.projectPath, resolvedPath)) continue;
+      if (
+        ce.item.sessionId &&
+        (abortedSessionIds.has(ce.item.sessionId) || isSessionUserStopped(ce.item.sessionId))
+      ) {
+        continue;
+      }
+      if (await isChapterAlreadyCompleted(ce.item.chapterId, ce.item.updatedAt)) continue;
       if (ce.item.sessionId) chapterChainSessionIds.add(ce.item.sessionId);
       if (
         queuedForegroundRecoveryKeys.has(
@@ -243,6 +332,7 @@ export async function collectInterruptedEntriesForProject(
 
   for (const s of allProjectSessions) {
     if (!isListableSession(s) || s.status !== 'interrupted') continue;
+    if (abortedSessionIds.has(s.id) || isSessionUserStopped(s.id)) continue;
     if (s.projectPath !== undefined && !isSameInterruptedProjectPath(s.projectPath, resolvedPath))
       continue;
     if (streamAbortControllers.has(s.id) || chapterChainSessionIds.has(s.id)) continue;

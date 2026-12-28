@@ -60,7 +60,8 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
     ],
   }),
 }));
-vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/configPathsAndSecrets')>()),
   encrypt: () => {
     throw new Error('credentials forbidden');
   },

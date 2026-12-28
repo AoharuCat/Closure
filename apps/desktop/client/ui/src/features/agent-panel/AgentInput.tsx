@@ -2,6 +2,7 @@ import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { WORKBENCH_EXECUTION_QUESTION_PREFIX } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { OtherSessionBusyBanner } from './OtherSessionBusyBanner';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -156,8 +157,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
   );
   const inputBusy = sessionSwitching;
   const isRunning = activeSessionRunning || s.sessionPhaseRunning;
-  // Strict anti-false-glow truth value: turns on in lockstep with live running state and turns off immediately
-  // while awaiting a human question card, viewing readonly child sessions, or switching sessions.
+  // Active only while running in an editable non-question, non-switching view.
   const isWorkingGlow = isRunning && !agentViewReadonly && !hasPendingQuestion && !sessionSwitching;
   const { burst: burstSendSparkle, node: sendSparkleNode } = useSparkleBurst();
   const { t } = useI18n(resolvedLocale);
@@ -170,7 +170,6 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
   );
   const [showBoundaryHint, setShowBoundaryHint] = useState(false);
   const hasInputText = text.trim().length > 0;
-
   useEffect(() => {
     if (!activeSessionRunning || !hasInputText) {
       setShowBoundaryHint(false);
@@ -468,6 +467,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
           {t('agent.handoffBlockedAdultToPublic')}
         </AlertBanner>
       )}
+      <OtherSessionBusyBanner />
       {!hasPendingQuestion && (
         <WorkbenchMessageReceipts
           variant="drawer"

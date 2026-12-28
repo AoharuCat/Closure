@@ -1649,7 +1649,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/sourceConsumersQualification.test.ts",
-      "maxLines": 1080
+      "maxLines": 1071
     },
     {
       "rule": "max-test-file-lines",
@@ -2144,7 +2144,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/interruptedWorkRecovery.test.tsx",
-      "maxLines": 1045
+      "maxLines": 1043
     },
     {
       "rule": "max-test-file-lines",
@@ -3625,11 +3625,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/shellWs1ReadContextAndObservability.test.ts",
       "maxCount": 9
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/sourceConsumersQualification.test.ts",
-      "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",

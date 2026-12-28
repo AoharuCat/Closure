@@ -14,6 +14,8 @@ import {
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
+import { runTrackedBoundedVectorSearch } from './vectorQueryTimeoutHelper';
+export { LOCAL_EMBEDDING_QUERY_TIMEOUT_MS } from './vectorQueryTimeoutHelper';
 import {
   fetchMissingGlobalChunkProofs,
   fetchMissingGlobalChunkQualifyRows,
@@ -3684,7 +3686,6 @@ async function qualifiedProjection(
   return current?.content_hash !== null && current?.content_hash === row.owner_hash;
 }
 
-/** Complete SQL eligibility is supplied before ANN; every returned physical key is requalified afterwards. */
 export async function searchWriterVectors(
   query: string,
   lane: 'entry' | 'craft',
@@ -3695,21 +3696,20 @@ export async function searchWriterVectors(
     signal?: AbortSignal;
     session?: RetrievalQuerySession;
     claims?: boolean;
+    timeoutMs?: number;
     onArchiveSelection?: (basis: unknown, assertCurrent: () => void) => void;
   } = {},
 ): Promise<Array<{ entryId: string; vectorKind: string; distance: number }>> {
-  options.signal?.throwIfAborted();
-  if (query.trim() && eligibleIds.length > 0) {
-    await ensureLocalEmbeddingReadyForRead(options.signal);
-  }
-  const captured = host;
-  const operation = searchWriterVectorsImpl(query, lane, eligibleIds, limit, options);
-  captured?.operations.add(operation);
-  try {
-    return await operation;
-  } finally {
-    captured?.operations.delete(operation);
-  }
+  return runTrackedBoundedVectorSearch({
+    getCaptured: () => host,
+    hasActiveQuery: Boolean(query.trim()) && eligibleIds.length > 0,
+    timeoutMs: options.timeoutMs,
+    remoteDefaultTimeoutMs: REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS,
+    callerSignal: options.signal,
+    warmUp: ensureLocalEmbeddingReadyForRead,
+    execute: (s) =>
+      searchWriterVectorsImpl(query, lane, eligibleIds, limit, { ...options, signal: s }),
+  });
 }
 async function searchWriterVectorsImpl(
   query: string,
