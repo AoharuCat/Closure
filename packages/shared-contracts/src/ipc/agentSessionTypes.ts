@@ -1,4 +1,5 @@
 import type { ParticipationGear } from '../contracts/batch-runs';
+import type { ChapterCheckpointProfile } from '../contracts/chapter-chain-artifacts';
 import type { GenerateFallbackEntry, TextGenerationRequest } from '../contracts/generation';
 import type { SessionTrackScope } from '../contracts/sessionTrackScope';
 import type { PostWriteModePreference } from '../contracts/user-preferences';
@@ -65,4 +66,5 @@ export interface StreamAgentMessageInput {
   childRoundActionId?: string;
   resumeTurn?: ResumeTurnInput;
   postWriteMode?: PostWriteModePreference;
+  checkpointProfileOverride?: ChapterCheckpointProfile;
 }

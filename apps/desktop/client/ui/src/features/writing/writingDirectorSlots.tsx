@@ -1,3 +1,4 @@
+import type { EffectiveRatingTrack } from '@closure/shared-contracts';
 import {
   lazy,
   Suspense,
@@ -39,12 +40,19 @@ import {
   extractReaderEscalateItems,
   formatResearchHandoffPrompt,
   type DirectorWorkbenchTab,
+  type WritingAuxDrawerMode,
 } from './writingDirectorTypes';
+import { DirectorReferenceTab } from './referenceDrawer/DirectorReferenceTab';
+import { SpatialMiniRadarCard } from './referenceDrawer/SpatialMiniRadarCard';
+import {
+  WorldSimTablesQuickCard,
+  type WorldSimUndercurrentSummaryItem,
+} from './referenceDrawer/WorldSimTablesQuickCard';
+import { WritingVisualAnchorCard } from './referenceDrawer/WritingVisualAnchorCard';
 import type {
   ChapterAlignedReferenceResult,
   ExtendedNovelChapterMeta,
 } from './referenceDrawer/useChapterAlignedReference';
-import type { WritingAuxDrawerMode } from './WritingAuxDrawerHeader';
 import type {
   EnhancedGoalStripList,
   FallbackPersistedRatingItem,
@@ -67,7 +75,7 @@ export interface WritingDirectorLiveSlotProps {
   observedRunStatus: string | undefined;
   chapterTitle: string | null;
   isSandboxProject: boolean;
-  onCloseDirector: () => void;
+  onExitSubPanel: () => void;
   onSetRightDrawer: (next: 'closed' | WritingAuxDrawerMode) => void;
   onSetWritingView: (view: 'manuscript' | 'run') => void;
   onFocusAnnotation: (id: string) => void;
@@ -78,8 +86,7 @@ export function WritingDirectorLiveSlot(p: WritingDirectorLiveSlotProps) {
     return (
       <AuditRescueDrawer
         open
-        onClose={p.onCloseDirector}
-        onSelectTab={p.onSetRightDrawer}
+        onClose={p.onExitSubPanel}
         chapter={p.effectiveOpenChapter}
         manuscriptPath={p.manuscriptPath}
         reference={p.alignedReference}
@@ -92,8 +99,7 @@ export function WritingDirectorLiveSlot(p: WritingDirectorLiveSlotProps) {
       <Suspense fallback={null}>
         <LazyChapterReviewDrawerPane
           open
-          onClose={p.onCloseDirector}
-          onSelectTab={p.onSetRightDrawer}
+          onClose={p.onExitSubPanel}
           chapter={p.effectiveOpenChapter}
           chapterTitle={p.openChapterDisplayTitle || p.effectiveOpenChapter.title}
           manuscriptPath={p.manuscriptPath}
@@ -104,9 +110,11 @@ export function WritingDirectorLiveSlot(p: WritingDirectorLiveSlotProps) {
       </Suspense>
     );
   }
+  const mainPaneShowsPausedCard =
+    p.effectiveView === 'run' && p.observedChainId !== null && p.observedRun !== undefined;
   return (
     <LiveDirectorRunTab
-      sessionId={p.observedChainId}
+      sessionId={mainPaneShowsPausedCard ? null : p.observedChainId}
       run={p.observedRun}
       timeline={p.observedTimeline}
       chapterTitle={p.chapterTitle}
@@ -164,6 +172,86 @@ export function WritingDirectorPostWriteSlot(p: WritingDirectorPostWriteSlotProp
         if (p.effectiveOpenChapter) p.onSetRightDrawer('rescue');
       }}
       readOnlySandbox={p.isSandboxProject}
+    />
+  );
+}
+
+export interface WritingDirectorReferenceSlotProps {
+  projectPath: string | null;
+  projectId: string | null;
+  chapterId?: string;
+  chapterTitle?: string;
+  chapters: readonly ExtendedNovelChapterMeta[];
+  alignedReference: ChapterAlignedReferenceResult;
+  isSandboxProject: boolean;
+  onSelectChapter: (chapterId: string) => void;
+  onOpenWorldSandbox: () => void;
+}
+
+export function WritingDirectorReferenceSlot(p: WritingDirectorReferenceSlotProps) {
+  const profile = p.alignedReference.effectiveRulesSummary.bookDistributionProfile;
+  const effectiveRatingTrack: EffectiveRatingTrack = p.isSandboxProject
+    ? 'all_ages'
+    : profile === 'adult_native_r18'
+      ? 'adult_only'
+      : profile === 'dual_track_hybrid'
+        ? p.alignedReference.fullCanonMergeActive
+          ? 'dual_track_adult'
+          : 'dual_track_public'
+        : 'all_ages';
+
+  const undercurrents = useMemo<WorldSimUndercurrentSummaryItem[]>(() => {
+    const items: WorldSimUndercurrentSummaryItem[] = [];
+    for (const ch of p.alignedReference.alignedCharacters) {
+      const sub = ch.agendaSubtext;
+      if (!sub) continue;
+      const summary = (sub.dramaticMisalignmentCue || sub.privateScheme || '').trim();
+      if (!summary) continue;
+      items.push({
+        id: `subtext-${ch.id}`,
+        title: ch.name,
+        status: sub.publicStance?.trim() || undefined,
+        summary,
+      });
+    }
+    return items;
+  }, [p.alignedReference.alignedCharacters]);
+
+  return (
+    <DirectorReferenceTab
+      reference={p.alignedReference}
+      chapterId={p.chapterId}
+      chapterTitle={p.chapterTitle}
+      chapters={p.chapters}
+      effectiveRatingTrack={effectiveRatingTrack}
+      onSelectChapter={p.onSelectChapter}
+      spatialRadarSlot={
+        <SpatialMiniRadarCard
+          chapterId={p.chapterId}
+          chapterTitle={p.chapterTitle}
+          reference={p.alignedReference}
+          isDemoSandbox={p.isSandboxProject}
+        />
+      }
+      worldSimSlot={
+        <WorldSimTablesQuickCard
+          projectId={p.projectId}
+          effectiveRatingTrack={effectiveRatingTrack}
+          undercurrents={undercurrents}
+          isDemoSandbox={p.isSandboxProject}
+          onOpenWorldSandbox={p.onOpenWorldSandbox}
+        />
+      }
+      visualAnchorSlot={
+        <WritingVisualAnchorCard
+          projectPath={p.projectPath}
+          projectId={p.projectId}
+          chapterId={p.chapterId}
+          alignedCharacters={p.alignedReference.alignedCharacters}
+          alignedPropsAndLocations={p.alignedReference.alignedPropsAndLocations}
+          effectiveRatingTrack={effectiveRatingTrack}
+        />
+      }
     />
   );
 }

@@ -1,5 +1,6 @@
 import type {
   AgentBehaviorMode,
+  ChapterCheckpointProfile,
   ParticipationGear,
   PiNativeRecoveredAuthorQuestion,
   PostWriteModePreference,
@@ -126,6 +127,7 @@ export interface SendMessageInput {
   runPlan?: { readonly planId: string };
   resumeTurn?: ResumeTurnInput;
   postWriteMode?: PostWriteModePreference;
+  checkpointProfileOverride?: ChapterCheckpointProfile;
   staleChapters?: readonly StaleChapterNoticeItem[];
   liveStudioDraftSummary?: LiveStudioDraftBriefSummary | null;
 }

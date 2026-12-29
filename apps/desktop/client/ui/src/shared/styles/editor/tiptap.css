@@ -21,6 +21,12 @@
 
 .tiptap-wrapper--flush .tiptap-toolbar {
   padding-inline: var(--manuscript-inline-space);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tiptap-wrapper--flush .tiptap-toolbar::-webkit-scrollbar {
+  display: none;
 }
 .tiptap-wrapper--flush .tiptap-content .tiptap {
   padding: var(--space-2xl) var(--manuscript-inline-space);
@@ -29,8 +35,8 @@
 .tiptap-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--space-3xs);
-  padding: var(--space-xs) var(--space-md);
+  gap: 2px;
+  padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--border-default);
   background: var(--surface-container-low);
   flex-wrap: wrap;
@@ -40,9 +46,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.75rem;
-  height: 1.75rem;
-  padding: 0 0.3rem;
+  min-width: 1.5rem;
+  height: 1.625rem;
+  padding: 0 0.25rem;
+  flex-shrink: 0;
   border: 0;
   border-radius: var(--radius-2xs);
   background: transparent;
@@ -70,9 +77,16 @@
 
 .tiptap-toolbar-divider {
   width: 1px;
-  height: 1.2rem;
-  margin: 0 0.25rem;
+  height: 1.1rem;
+  margin: 0 2px;
+  flex-shrink: 0;
   background: var(--outline-variant);
+}
+
+@container manuscript-editor (max-width: 720px) {
+  .tiptap-toolbar-location-toggle > span {
+    display: none;
+  }
 }
 
 .tiptap-prose-host {

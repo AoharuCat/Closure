@@ -1,0 +1,174 @@
+/* Compact Fluent 2 styles for WritingPage Director Reference tab cards. */
+.director-ref-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.director-ref-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  padding-bottom: var(--space-xs);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.director-ref-nav__btn.fui-Button {
+  min-width: 0;
+  padding: 2px 6px;
+  font-size: var(--fontSizeBase200);
+  color: var(--on-surface-variant);
+  border-radius: var(--borderRadiusMedium);
+}
+.director-ref-nav__btn.fui-Button:hover {
+  color: var(--on-surface);
+  background: var(--surface-container-high);
+}
+.director-ref-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+  scroll-margin-top: var(--space-sm);
+}
+.director-ref-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--borderRadiusMedium);
+  background: var(--surface-container-low);
+  min-width: 0;
+}
+.director-ref-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+.director-ref-card__title {
+  margin: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fontSizeBase200);
+  font-weight: var(--fontWeightSemibold);
+  color: var(--on-surface);
+}
+.director-ref-card__meta,
+.director-ref-empty {
+  margin: 0;
+  font-size: var(--fontSizeBase200);
+  line-height: 1.45;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+.director-ref-pacing__bars {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--space-2xs);
+  align-items: end;
+  min-height: 92px;
+  padding-top: var(--space-xs);
+}
+.director-ref-pacing__bar-btn.fui-Button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  height: 84px;
+  padding: 2px 1px;
+  border-radius: var(--borderRadiusMedium);
+}
+.director-ref-pacing__track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 58px;
+}
+.director-ref-pacing__fill {
+  width: 72%;
+  min-height: 6px;
+  border-radius: var(--borderRadiusMedium) var(--borderRadiusMedium) 0 0;
+  background: var(--surface-container-highest);
+  border: 1px solid var(--border-subtle);
+  transition: background-color var(--duration-faster) var(--curve-decelerate-mid);
+}
+.director-ref-pacing__fill.is-current {
+  background: var(--accent);
+  border-color: var(--accent-strong);
+}
+.director-ref-pacing__label {
+  font-size: var(--fontSizeBase200);
+  line-height: 1.2;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+.director-ref-pacing__label.is-current {
+  color: var(--accent-strong);
+  font-weight: var(--fontWeightSemibold);
+}
+.director-ref-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.director-ref-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: var(--borderRadiusMedium);
+  border: 1px solid var(--border-faint);
+  background: var(--surface-container-lowest);
+  min-width: 0;
+}
+.director-ref-item.is-forbidden {
+  border-left: 3px solid var(--error);
+}
+.director-ref-item.is-suspense {
+  border-left: 3px solid var(--warning);
+}
+.director-ref-item.is-mislead {
+  border-left: 3px solid var(--accent);
+}
+.director-ref-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+.director-ref-item__title,
+.director-ref-group-label {
+  margin: 0;
+  font-size: var(--fontSizeBase200);
+  font-weight: var(--fontWeightSemibold);
+  color: var(--on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.director-ref-group-label {
+  color: var(--on-surface-variant);
+}
+.director-ref-item__desc {
+  margin: 0;
+  font-size: var(--fontSizeBase200);
+  line-height: 1.45;
+  color: var(--on-surface-variant);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}

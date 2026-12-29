@@ -10,6 +10,7 @@ import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { ChainRunMetaBar, ChainTimelineFeed } from './ChainTimeline';
 import type { ModelChipView } from './chainTimelineView';
 import { FiveSignalAuditPanel } from './FiveSignalAuditPanel';
+import { ChapterAutonomyControl } from './ChapterAutonomyControl';
 import { WritingPausedRun } from './WritingPausedRun';
 import './writingReviewCards.css';
 
@@ -71,8 +72,9 @@ export function LiveDirectorRunTab({
 
   return (
     <div className={rootClass} data-testid="live-director-run-tab">
-      {onStartStandaloneReview ? (
-        <div className="director-run-tab__actions">
+      <div className="director-run-tab__actions">
+        <ChapterAutonomyControl compact readOnlySandbox={effectiveSandbox} />
+        {onStartStandaloneReview ? (
           <Button
             appearance="secondary"
             size="small"
@@ -94,13 +96,13 @@ export function LiveDirectorRunTab({
                 : 'writingPage.directorReview.startReviewBtn',
             )}
           </Button>
-          {effectiveSandbox ? (
-            <InlineNotice intent="warning" compact>
-              {t('writingPage.directorReview.sandboxReadonlyHint')}
-            </InlineNotice>
-          ) : null}
-        </div>
-      ) : null}
+        ) : null}
+        {effectiveSandbox && onStartStandaloneReview ? (
+          <InlineNotice intent="warning" compact>
+            {t('writingPage.directorReview.sandboxReadonlyHint')}
+          </InlineNotice>
+        ) : null}
+      </div>
 
       {hasTimelineSurface ? (
         <div className="director-run-tab__timeline">

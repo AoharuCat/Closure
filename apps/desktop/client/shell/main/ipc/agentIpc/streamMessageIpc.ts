@@ -1,9 +1,11 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { withProjectPersistenceAdmission, type WorkflowRuntime } from '@closure/desktop-agent';
 import {
+  chapterCheckpointProfileSchema,
   resumeTurnInputSchema,
   workbenchChildRoundTargetSchema,
   workbenchRecallSendRejectionSchema,
+  type ChapterCheckpointProfile,
   type PiNativeRecoveredAuthorQuestion,
   type PostWriteModePreference,
   type ResumeTurnInput,
@@ -45,6 +47,7 @@ export interface StreamMessageInput {
   childRoundTarget?: WorkbenchChildRoundTarget;
   resumeTurn?: ResumeTurnInput;
   postWriteMode?: PostWriteModePreference;
+  checkpointProfileOverride?: ChapterCheckpointProfile;
 }
 
 export type StreamMessageFn = (
@@ -97,6 +100,16 @@ export function createStreamMessageHandler(
         throw new Error('stream-message-invalid:postWriteMode');
       }
       parsedPostWriteMode = input.postWriteMode;
+    }
+    let parsedCheckpointProfileOverride: ChapterCheckpointProfile | undefined;
+    if (input.checkpointProfileOverride !== undefined) {
+      const parsedProfile = chapterCheckpointProfileSchema.safeParse(
+        input.checkpointProfileOverride,
+      );
+      if (!parsedProfile.success) {
+        throw new Error('stream-message-invalid:checkpointProfileOverride');
+      }
+      parsedCheckpointProfileOverride = parsedProfile.data;
     }
     const abortController = new AbortController();
 
@@ -298,6 +311,9 @@ export function createStreamMessageHandler(
                         ...(parsedPostWriteMode === undefined
                           ? {}
                           : { postWriteMode: parsedPostWriteMode }),
+                        ...(parsedCheckpointProfileOverride === undefined
+                          ? {}
+                          : { checkpointProfileOverride: parsedCheckpointProfileOverride }),
                       }),
                   ),
                 backgroundRerankIdentity,

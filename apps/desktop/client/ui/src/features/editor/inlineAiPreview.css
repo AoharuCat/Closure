@@ -96,7 +96,8 @@
   align-items: center;
   gap: 4px;
   height: 26px;
-  padding-inline: var(--space-xs);
+  padding-inline: 6px;
+  flex-shrink: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xs);
   background: var(--surface-container-lowest);
@@ -196,6 +197,8 @@
 .tiptap-toolbar-ai-fluent-btn.fui-Button {
   height: 26px;
   min-height: 26px;
+  padding-inline: 6px;
+  flex-shrink: 0;
   font-size: var(--fontSizeBase200);
   white-space: nowrap;
 }

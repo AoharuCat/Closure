@@ -864,13 +864,10 @@ export interface ToolContext {
   emitChainEvent?: (event: ChainStreamEvent) => void;
   /** Surface a tool's (e.g. skill's) pending confirmation to the UI. */
   emitConfirmation?: (pending: PendingConfirmationState) => void;
-  /** Per-turn runtime post-write mode override propagated from `agent:stream-message`. */
+  /** Per-turn runtime overrides propagated from `agent:stream-message`. */
   postWriteModeOverride?: import('@closure/shared-contracts').PostWriteModePreference;
-  /**
-   * 9.3 强制选择（W2）：ask_author 提问通道——登记提问并挂起等作者提交（resolve/abort 经
-   * runtime 面）。缺省 undefined = 工具 graceful 降级（无通道环境零崩溃，mirror skillExecutor?
-   * optional 先例——测试 mock / 非 leader 车道不注入）。
-   */
+  checkpointProfileOverride?: import('@closure/shared-contracts').ChapterCheckpointProfile;
+  /** ask_author 提问通道——登记提问并挂起等作者提交（缺省 undefined 时工具 graceful 降级）。 */
   questionChannel?: QuestionChannelRef;
 }
 

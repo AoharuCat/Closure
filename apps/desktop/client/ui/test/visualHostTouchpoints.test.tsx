@@ -42,7 +42,8 @@ import { OutlineSandboxView } from '../src/features/outline/OutlineSandboxView';
 import { StreamSceneCard } from '../src/features/structure/stream/StreamSceneCard';
 import { SceneDetailPane } from '../src/features/structure/SceneDetailPane';
 import { SceneVisualDirectorSection } from '../src/features/structure/SceneVisualDirectorSection';
-import { WritingReferenceDrawer } from '../src/features/writing/referenceDrawer/WritingReferenceDrawer';
+import { DirectorReferenceTab } from '../src/features/writing/referenceDrawer/DirectorReferenceTab';
+import { WritingVisualAnchorCard } from '../src/features/writing/referenceDrawer/WritingVisualAnchorCard';
 import type { ChapterAlignedReferenceResult } from '../src/features/writing/referenceDrawer/useChapterAlignedReference';
 import { OverviewPage } from '../src/features/overview/OverviewPage';
 import { ExportDialog, buildEpub3FallbackPackage } from '../src/shared/components/ExportDialog';
@@ -928,25 +929,16 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
     ).not.toBeNull();
   });
 
-  it('Host 6 (Writing): WritingReferenceDrawer displays character/location visual anchors & <=1-line director hint while Writing editor body stays strictly 0 inline images', () => {
-    const reference: ChapterAlignedReferenceResult = {
+  it('Host 6 (Writing): DirectorReferenceTab displays character/location visual anchors & <=1-line director hint while Writing editor body stays strictly 0 inline images', () => {
+    const reference = {
       hasActiveChapter: true,
       chapterInfo: {
         chapterId: 'ch-5',
         mainlineOrdinal: 5,
         timelinePosition: 5,
         displayNumber: '5',
-        chapterKind: 'mainline',
-        distributionMode: 'public_mainline',
-        canonMemoryPolicy: 'public_safe',
       },
-      horizonMode: 'pre_chapter_baseline',
-      setHorizonMode: vi.fn(),
-      maxChapterOrdinal: 5,
-      maxTimelinePosition: 5,
-      dualTrackSanitizedActive: false,
       fullCanonMergeActive: false,
-      inSceneCount: 1,
       alignedCharacters: [
         {
           id: 'char-hero',
@@ -974,10 +966,6 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
       ],
       pendingPromises: [],
       activeGuardrails: [],
-      writingRules: {} as ChapterAlignedReferenceResult['writingRules'],
-      chapterOverrides: {},
-      pinnedCardIds: [],
-      pinnedPromiseIds: [],
       effectiveRulesSummary: {
         bookDistributionProfile: 'public_serialized',
         povMode: 'single_limited',
@@ -985,34 +973,39 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
         eventSpeed: 'balanced',
         endingDiscipline: 'hook',
         fiveStageStyle: {},
-      } as ChapterAlignedReferenceResult['effectiveRulesSummary'],
-      updateChapterOverrides: vi.fn(async () => {}),
-      togglePinnedCard: vi.fn(async () => {}),
-      togglePinnedPromise: vi.fn(async () => {}),
-      reloadWritingRules: vi.fn(async () => {}),
-    };
+      },
+    } as unknown as ChapterAlignedReferenceResult;
 
+    const proj = useAppStore.getState().currentProject;
     render(
       <FluentProvider theme={webLightTheme}>
-        <WritingReferenceDrawer
-          open
-          onClose={vi.fn()}
+        <DirectorReferenceTab
           reference={reference}
           chapterId="ch-5"
           chapterTitle="第5章 雨夜决裂"
+          visualAnchorSlot={
+            <WritingVisualAnchorCard
+              projectPath={proj?.path ?? null}
+              projectId={proj?.projectId ?? null}
+              chapterId="ch-5"
+              alignedCharacters={reference.alignedCharacters}
+              alignedPropsAndLocations={reference.alignedPropsAndLocations}
+              effectiveRatingTrack="all_ages"
+            />
+          }
         />
       </FluentProvider>,
     );
-
     const card = screen.getByTestId('ref-card-visual-anchors');
     expect(
       within(card).getByTestId('writing-ref-character-anchors').querySelector('img'),
-    ).not.toBeNull();
+    ).toBeTruthy();
     expect(
       within(card).getByTestId('writing-ref-location-anchors').querySelector('img'),
-    ).not.toBeNull();
-    const hints = card.querySelectorAll('[data-testid="writing-ref-visual-director-hint"]');
-    expect(hints).toHaveLength(1);
+    ).toBeTruthy();
+    expect(card.querySelectorAll('[data-testid="writing-ref-visual-director-hint"]')).toHaveLength(
+      1,
+    );
   });
 
   it('Host 7 (Overview & ExportDialog): Overview cover anchor routes to Cover Studio; ExportDialog visual preflight warns on missing cover / low-res / unadopted drafts without ever blocking plain-text export', async () => {

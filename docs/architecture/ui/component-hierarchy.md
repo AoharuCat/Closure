@@ -48,7 +48,7 @@ ClosureFluentProvider (FluentProvider + <html lang>/data-* 同步 + installHover
     │           │   │   │   ├── ChainTimeline (带折叠标签，零孤立 ▶)
     │           │   │   │   ├── WritingPausedRun (含 EscalateAdjudicationCard / 合法暂停 vs 已中止区分)
     │           │   │   │   ├── ChainOutcome (含 chapter_candidate PatchReview)
-    │           │   │   │   └── 右侧抽屉 (WritingAuxDrawerHeader / AuditRescueDrawer 全年龄隐藏 1.5 解限番外)
+    │           │   │   │   └── 右侧导演台 (DirectorWorkbenchShell / AuditRescueDrawer 全年龄隐藏 1.5 解限番外)
     │           │   │   ├── WritingRulesPage ('writing_rules')
     │           │   │   ├── SettingPage ('setting'，含懒加载 SettingCocreationRenameSlot → SafeEntityRenameModal)
     │           │   │   ├── CharacterGraphWorkspace ('character_graph' → GraphCanvas Liang-Barsky 弧线)

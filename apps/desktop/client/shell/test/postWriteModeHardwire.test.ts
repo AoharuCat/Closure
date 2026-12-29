@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   setDefaultChapterChainPostWriteMode,
   type ChapterChainPostWriteMode,
+  type CheckpointPolicy,
   type WorkflowRuntime,
 } from '@closure/desktop-agent';
 import {
@@ -14,7 +15,7 @@ import {
 import { resolveChapterChainPostWriteMode } from '../../../agent/src/nodes/chapter-chain';
 import { buildNativeLiveToolContext } from '../../../agent/src/runtime/workflow/nativeToolContextBuilder';
 import { executeChapterWorkflow } from '../../../agent/src/tool/write-chapter';
-import type { PostWriteModePreference } from '@closure/shared-contracts';
+import type { ChapterCheckpointProfile, PostWriteModePreference } from '@closure/shared-contracts';
 import { createStreamMessageHandler } from '../main/ipc/agentIpc/streamMessageIpc';
 
 const tempDirs: string[] = [];
@@ -76,12 +77,14 @@ function makeTempProject(postWriteDepth: 'full' | 'adaptive'): string {
 function makeWorkflowTestEnv(
   projectPath: string,
   turnPostWriteMode: PostWriteModePreference | undefined,
+  turnCheckpointProfileOverride?: ChapterCheckpointProfile,
 ) {
   const captured: Array<{
     initialArtifacts: Record<string, unknown>;
     options: {
       postWriteMode?: ChapterChainPostWriteMode;
       projectPostWriteDepth?: 'full' | 'adaptive';
+      mode?: CheckpointPolicy;
     };
   }> = [];
 
@@ -105,6 +108,7 @@ function makeWorkflowTestEnv(
         options?: {
           postWriteMode?: ChapterChainPostWriteMode;
           projectPostWriteDepth?: 'full' | 'adaptive';
+          mode?: CheckpointPolicy;
         },
       ) => {
         captured.push({
@@ -140,6 +144,9 @@ function makeWorkflowTestEnv(
       modelRef: undefined,
       abort: new AbortController().signal,
       postWriteMode: turnPostWriteMode,
+      ...(turnCheckpointProfileOverride !== undefined
+        ? { checkpointProfileOverride: turnCheckpointProfileOverride }
+        : {}),
     },
     call: {
       callId: 'call-write-1',
@@ -298,5 +305,150 @@ describe('postWriteMode runtime hard-wiring', () => {
     );
     expect(env.captured[1]?.initialArtifacts['post_write_mode']).toBe('full_5axis');
     expect(resolveChapterChainPostWriteMode(env.captured[1]?.options)).toBe('full_5axis');
+  });
+});
+
+describe('checkpointProfileOverride runtime hard-wiring', () => {
+  it('validates & forwards checkpointProfileOverride via streamMessageIpc -> nativeToolContextBuilder -> workflowChainExecution (Fail-Closed + escalateMode=ask)', async () => {
+    const projectPath = makeTempProject('adaptive');
+    const streamCalls: Array<{
+      sessionId: string;
+      checkpointProfileOverride?: ChapterCheckpointProfile;
+    }> = [];
+    const fakeRuntime = {
+      getSession: (id: string) => ({
+        id,
+        projectPath,
+        permissionMode: 'execution',
+        messages: [],
+      }),
+      streamMessage: vi.fn(
+        async (input: {
+          sessionId: string;
+          checkpointProfileOverride?: ChapterCheckpointProfile;
+        }) => {
+          streamCalls.push({
+            sessionId: input.sessionId,
+            checkpointProfileOverride: input.checkpointProfileOverride,
+          });
+        },
+      ),
+    } as unknown as WorkflowRuntime;
+
+    const handler = createStreamMessageHandler(fakeRuntime, () => null);
+    await expect(
+      handler(undefined, {
+        sessionId: 'sess-cp-1',
+        content: '写第一章',
+        checkpointProfileOverride: 'final_review',
+      }),
+    ).resolves.toEqual({ status: 'completed' });
+    expect(streamCalls[0]).toEqual({
+      sessionId: 'sess-cp-1',
+      checkpointProfileOverride: 'final_review',
+    });
+
+    await expect(
+      handler(undefined, {
+        sessionId: 'sess-cp-1',
+        content: '写第二章',
+        checkpointProfileOverride: 'brief_and_final',
+      }),
+    ).resolves.toEqual({ status: 'completed' });
+    expect(streamCalls[1]).toEqual({
+      sessionId: 'sess-cp-1',
+      checkpointProfileOverride: 'brief_and_final',
+    });
+
+    await expect(
+      handler(undefined, {
+        sessionId: 'sess-cp-1',
+        content: '默认不传',
+      }),
+    ).resolves.toEqual({ status: 'completed' });
+    expect(streamCalls[2]).toEqual({
+      sessionId: 'sess-cp-1',
+      checkpointProfileOverride: undefined,
+    });
+
+    await expect(
+      handler(undefined, {
+        sessionId: 'sess-cp-1',
+        content: '非法档位',
+        checkpointProfileOverride: 'invalid_profile' as ChapterCheckpointProfile,
+      }),
+    ).rejects.toThrow('stream-message-invalid:checkpointProfileOverride');
+
+    // 1. nativeToolContextBuilder threads checkpointProfileOverride -> workflowChainExecution uses it when params omits checkpointProfile
+    const finalReviewEnv = makeWorkflowTestEnv(projectPath, undefined, 'final_review');
+    expect(finalReviewEnv.ctx.checkpointProfileOverride).toBe('final_review');
+    await executeChapterWorkflow(
+      {
+        episodeId: 'ep-1',
+        chapterBrief: { goal: '沈砚截留密信' },
+        enforceReadinessValve: false,
+      },
+      finalReviewEnv.ctx,
+    );
+    expect(finalReviewEnv.captured[0]?.initialArtifacts['checkpoint_profile']).toBe('final_review');
+    expect(finalReviewEnv.captured[0]?.options.mode).toEqual({
+      pauseStages: ['final'],
+      escalateMode: 'ask',
+    });
+
+    // 2. brief_and_final pause stages + escalateMode='ask'
+    const briefAndFinalEnv = makeWorkflowTestEnv(projectPath, undefined, 'brief_and_final');
+    expect(briefAndFinalEnv.ctx.checkpointProfileOverride).toBe('brief_and_final');
+    await executeChapterWorkflow(
+      {
+        episodeId: 'ep-1',
+        chapterBrief: { goal: '沈砚截留密信' },
+        enforceReadinessValve: false,
+      },
+      briefAndFinalEnv.ctx,
+    );
+    expect(briefAndFinalEnv.captured[0]?.initialArtifacts['checkpoint_profile']).toBe(
+      'brief_and_final',
+    );
+    expect(briefAndFinalEnv.captured[0]?.options.mode).toEqual({
+      pauseStages: ['brief', 'final'],
+      escalateMode: 'ask',
+    });
+
+    // 3. Explicit tool arg params.checkpointProfile takes precedence over ctx.checkpointProfileOverride (mirrors postWriteModeOverride)
+    await executeChapterWorkflow(
+      {
+        episodeId: 'ep-1',
+        chapterBrief: { goal: '沈砚截留密信' },
+        enforceReadinessValve: false,
+        checkpointProfile: 'autonomous',
+      },
+      finalReviewEnv.ctx,
+    );
+    expect(finalReviewEnv.captured[1]?.initialArtifacts['checkpoint_profile']).toBe('autonomous');
+    expect(finalReviewEnv.captured[1]?.options.mode).toEqual({
+      pauseStages: [],
+      escalateMode: 'ask',
+    });
+
+    // 4. Fail-Closed if corrupted checkpointProfileOverride bypasses IPC directly on ToolContext
+    const invalidCtxEnv = makeWorkflowTestEnv(
+      projectPath,
+      undefined,
+      'corrupted_profile' as ChapterCheckpointProfile,
+    );
+    await executeChapterWorkflow(
+      {
+        episodeId: 'ep-1',
+        chapterBrief: { goal: '沈砚截留密信' },
+        enforceReadinessValve: false,
+      },
+      invalidCtxEnv.ctx,
+    );
+    expect(invalidCtxEnv.captured[0]?.initialArtifacts['checkpoint_profile']).toBeUndefined();
+    expect(invalidCtxEnv.captured[0]?.options.mode).toEqual({
+      pauseStages: [],
+      escalateMode: 'ask',
+    });
   });
 });

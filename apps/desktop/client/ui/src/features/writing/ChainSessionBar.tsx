@@ -12,6 +12,7 @@ import { getSessionProject } from '../../shared/store/agentEvents';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { StatusIndicator } from '../../shared/components/feedback';
 import { Badge, Button, ToggleButton, Tooltip } from '../../shared/components/fluent';
+import { ChapterAutonomyControl } from './ChapterAutonomyControl';
 import { projectChainChips } from './chainTimelineView';
 
 export function useAutoSelectNewChainRun(projectPath: string | null): void {
@@ -112,6 +113,7 @@ export function PostWriteModeOverrideStrip() {
           {tOr('writing.postWriteMode.inheritGlobal', '恢复跟随全局')}
         </Button>
       ) : null}
+      <ChapterAutonomyControl />
     </div>
   );
 }

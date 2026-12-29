@@ -1,4 +1,10 @@
 import { memo, type ReactNode } from 'react';
+import {
+  EyeOffRegular,
+  EyeRegular,
+  PanelLeftRegular,
+  PanelRightRegular,
+} from '@fluentui/react-icons';
 import { Badge, Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
 import { EmptyState } from '../../shared/components/EmptyState';
 import {
@@ -94,7 +100,7 @@ export const WritingTopStageBar = memo(function WritingTopStageBar({
               aria-pressed={chaptersOpen}
               aria-label={t('writing.stageBar.toggleChapters')}
               data-testid="writing-toggle-chapters-btn"
-              icon={<FluentIcon name="panelLeft" width={14} height={14} />}
+              icon={<PanelLeftRegular aria-hidden="true" width={14} height={14} />}
               onClick={onToggleChapters}
             >
               <span className="writing-stage-rail-btn__label">{t('writing.chapters.title')}</span>
@@ -158,7 +164,13 @@ export const WritingTopStageBar = memo(function WritingTopStageBar({
             className="writing-focus-mode-btn"
             aria-pressed={focusMode}
             data-testid="writing-focus-mode-toggle"
-            icon={<FluentIcon name={focusMode ? 'sidebar' : 'eye'} width={14} height={14} />}
+            icon={
+              focusMode ? (
+                <EyeOffRegular aria-hidden="true" width={14} height={14} />
+              ) : (
+                <EyeRegular aria-hidden="true" width={14} height={14} />
+              )
+            }
             onClick={onToggleFocusMode}
           >
             <span className="writing-stage-rail-btn__label">
@@ -176,7 +188,7 @@ export const WritingTopStageBar = memo(function WritingTopStageBar({
               aria-pressed={directorOpen}
               aria-label={t('writing.stageBar.toggleDirector')}
               data-testid="writing-toggle-director-btn"
-              icon={<FluentIcon name="sidebar" width={14} height={14} />}
+              icon={<PanelRightRegular aria-hidden="true" width={14} height={14} />}
               onClick={onToggleDirector}
             >
               <span className="writing-stage-rail-btn__label">

@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, useEffect, useSyncExternalStore } from '
 import { useAppStore } from '../../../shared/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { TiptapEditor, type ReviewHighlightQuote, type SelectionInfo } from '../TiptapEditor';
+import type { CharacterLoreCognitionOverlay } from '../characterLoreHoverExtension';
 import { DocOutline } from '../DocOutline';
 import { EditorStatusBar } from './EditorStatusBar';
 import { MdSectionLockToolbar, useRichMarkdownMdLock } from './MdSectionLockToolbar';
@@ -257,10 +258,12 @@ export function MarkdownEditor({
   file,
   hideOutline = false,
   reviewHighlightQuotes,
+  cognitionByCardId,
 }: {
   file: FileTab;
   hideOutline?: boolean;
   reviewHighlightQuotes?: readonly ReviewHighlightQuote[];
+  cognitionByCardId?: Readonly<Record<string, CharacterLoreCognitionOverlay>>;
 }) {
   const {
     updateFileContent,
@@ -292,22 +295,10 @@ export function MarkdownEditor({
   const isReadOnly = isSandboxShowcase || isPartialChunkReadOnly;
   const containerRef = useRef<HTMLDivElement>(null);
   const [revision, setRevision] = useState(0);
-  // The file currently bound to the live editor instance.
   const fileIdRef = useRef(file.id);
-  // Last `savedContent` we reacted to, used to detect save/reload transitions.
   const savedRef = useRef(file.savedContent);
-  // Latest markdown the editor holds: seeded with the mounted content, then
-  // kept in sync via onChange. Lets us tell a user's own save apart from an
-  // external reload/patch when `savedContent` changes. Holds the FULL text
-  // (front-matter included) so it stays comparable against `savedContent`.
   const contentRef = useRef(file.content);
-  // Seed snapshot of the bound file: captures both leading front-matter
-  // (dogfood #109) and `<!-- mat-chapter ... -->` markers (dogfood R3 / R10)
-  // atomically per `${file.id}:${revision}` seed. Layering is fixed: strip
-  // front-matter first then markers; splice markers first then front-matter.
-  //
-  // CR-12: the strip is a full-document scan (1.4MB / 98 markers), so memoize
-  // once per `${file.id}:${revision}` seed. `handleChange` closes over this
+  // Captures leading front-matter and chapter markers atomically per file/revision seed.
   // seed's immutable `targetFileId`, `targetFilePath`, `targetFrontmatter`, and
   // `targetMarkers` (instead of reading shared mutable refs) so even if a
   // caller ever omits `key={file.id}` on MarkdownEditor and an unmounting
@@ -490,6 +481,7 @@ export function MarkdownEditor({
         reveal={file.reveal}
         onRevealHandled={handleRevealHandled}
         reviewHighlightQuotes={reviewHighlightQuotes}
+        cognitionByCardId={cognitionByCardId}
       />
       <EditorStatusBar content={file.content} fileType="Markdown" scopeKey={file.id} />
     </div>

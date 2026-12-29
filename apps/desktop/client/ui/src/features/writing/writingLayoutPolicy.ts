@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { DETAIL_PANE_ESC_IGNORE_SELECTOR } from '../../shared/components/detail-pane';
+import { hasActiveBlockingModal, useModalStackStore } from '../../shared/store/modalStackStore';
 import { readTypedStorage, STORAGE_KEYS, writeTypedStorage } from '../../shared/store/storage';
 import {
   CENTER_PROSE_FLOOR_PX,
@@ -423,14 +425,44 @@ export function useWritingDirectorActions(params: {
     openDirectorOnTab,
     persistRefDrawerOpen,
   ]);
+  const clearLiveSubPanel = useCallback(() => {
+    setAuxMode('reference');
+  }, [setAuxMode]);
   const prevLiveActiveRef = useRef(false);
   useEffect(() => {
     const liveActive =
       observedRunStatus === 'running' ||
       observedRunStatus === 'paused' ||
       hasPausedChapterEnhancedGoal;
-    if (liveActive && !prevLiveActiveRef.current) setDirectorTab('live');
+    if (liveActive && !prevLiveActiveRef.current) {
+      setAuxMode('reference');
+      setDirectorTab('live');
+    }
     prevLiveActiveRef.current = liveActive;
-  }, [observedRunStatus, hasPausedChapterEnhancedGoal, setDirectorTab]);
-  return { isDirectorOpen, openDirectorOnTab, closeDirector, setRightDrawer, toggleRefDrawer };
+  }, [observedRunStatus, hasPausedChapterEnhancedGoal, setDirectorTab, setAuxMode]);
+  return {
+    isDirectorOpen,
+    openDirectorOnTab,
+    closeDirector,
+    setRightDrawer,
+    toggleRefDrawer,
+    clearLiveSubPanel,
+  };
+}
+
+export function useAuxDrawerEscapeClose(open: boolean, onClose: () => void): void {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (useModalStackStore.getState().hasAnyModal() || hasActiveBlockingModal()) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(DETAIL_PANE_ESC_IGNORE_SELECTOR)) return;
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 }

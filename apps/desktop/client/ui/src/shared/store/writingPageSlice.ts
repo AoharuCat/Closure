@@ -27,8 +27,10 @@ import type { StateCreator } from 'zustand';
 import { registerProjectReset } from './resetRegistry';
 import type { ActivePage } from './types';
 import type { MainView } from './panelsSlice';
-import type { SourceRef } from '@closure/shared-contracts';
+import type { ChapterCheckpointProfile, SourceRef } from '@closure/shared-contracts';
 import type { IncompleteChapterOutput } from '@closure/shared-contracts/contracts/chapter-review-presentation';
+
+export type { ChapterCheckpointProfile };
 
 /** Detached renderer selection, never a source witness or execution grant. */
 export type ManuscriptInspectionTarget = {
@@ -135,6 +137,9 @@ export type WritingPageSlice = {
   /** 导演台 36px 聚焦条触发全局工作台输入框聚焦的单调序号。 */
   workbenchFocusSeq: number;
   requestWorkbenchInputFocus: () => void;
+  /** 单章写章默认检查点档位（全自动 / 终稿确认 / 简报+终稿双确认）。 */
+  chapterCheckpointProfile: ChapterCheckpointProfile;
+  setChapterCheckpointProfile: (profile: ChapterCheckpointProfile) => void;
 };
 
 export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], WritingPageSlice> = (
@@ -162,6 +167,7 @@ export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], Writ
       chaptersOverlayOpen: false,
       tier1WorkbenchYielded: false,
       workbenchFocusSeq: 0,
+      chapterCheckpointProfile: 'autonomous',
       manuscriptInspection: null,
       savedManuscriptReturn: null,
       manuscriptInspectionEpoch: state.manuscriptInspectionEpoch + 1,
@@ -262,5 +268,7 @@ export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], Writ
     workbenchFocusSeq: 0,
     requestWorkbenchInputFocus: () =>
       set((state) => ({ workbenchFocusSeq: state.workbenchFocusSeq + 1 })),
+    chapterCheckpointProfile: 'autonomous',
+    setChapterCheckpointProfile: (profile) => set({ chapterCheckpointProfile: profile }),
   };
 };

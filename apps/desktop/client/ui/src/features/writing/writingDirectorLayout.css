@@ -138,6 +138,10 @@
   width: 100%;
 }
 
+.writing-page[data-focus-mode="true"] :is(.md-lock-toolbar, .cc-foreshadow-footer) {
+  display: none;
+}
+
 /* ── Center column protection ── */
 .writing-preserved--fused > .writing-main {
   min-width: 0;
@@ -150,7 +154,12 @@
   position: absolute;
   inset: 0;
   z-index: var(--z-panel-overlay);
-  background: color-mix(in srgb, var(--colorNeutralBackground1) 36%, transparent);
+  background: color-mix(in srgb, var(--overlay-backdrop) 32%, transparent);
+}
+
+html[data-theme="dark"] .writing-chapters-overlay-backdrop,
+html[data-theme="dark"] .writing-director-overlay-backdrop {
+  background: color-mix(in srgb, var(--overlay-heavy) 48%, transparent);
 }
 
 .writing-chapters-overlay {
@@ -201,6 +210,7 @@
   bottom: 0;
   z-index: var(--z-panel-overlay);
   max-width: calc(100% - var(--space-lg));
+  border-inline-start: 1px solid var(--border-default);
   background: var(--acrylic-fallback);
   box-shadow: var(--elevation-16);
 }
@@ -238,16 +248,20 @@
 .writing-director-tabs {
   flex: 1 1 auto;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: hidden;
 }
 
-.writing-director-tabs::-webkit-scrollbar {
-  display: none;
+.writing-director-tabs .fui-Tab {
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 7px;
 }
 
 .writing-director-tab-label {
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .writing-director-tab-dot {
@@ -262,6 +276,12 @@
 
 .writing-director-close-btn.writing-director-close-btn {
   flex-shrink: 0;
+  margin-inline-start: 6px;
+  color: var(--colorNeutralForeground2, var(--on-surface-variant));
+}
+
+.writing-director-close-btn.writing-director-close-btn:hover {
+  color: var(--colorNeutralForeground1, var(--on-surface));
 }
 
 .writing-director-body {
@@ -274,8 +294,9 @@
   overflow-x: hidden;
 }
 
-/* Override nested legacy drawer chrome when mounted inside DirectorWorkbenchShell slot */
-.writing-director-body .writing-aux-drawer.writing-aux-drawer {
+/* Override nested drawer chrome when mounted inside DirectorWorkbenchShell slot */
+.writing-director-body .audit-rescue-drawer,
+.writing-director-body .chapter-review-drawer {
   width: 100%;
   min-width: 0;
   max-width: none;
@@ -283,14 +304,17 @@
   flex: 1 1 auto;
   position: relative;
   inset: auto;
+  border-left: none;
   box-shadow: none;
 }
 
-.writing-director-body .writing-aux-drawer__shell.closure-detail-pane__shell {
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+.chapter-review-inline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .writing-director-body .writing-ref-resize-handle {
@@ -364,10 +388,55 @@
   text-overflow: ellipsis;
 }
 
-/* Responsive compact stage bar inside narrow hosts */
-@container closure-detail-host (max-width: 919.98px) {
+html[data-theme="dark"] .writing-director-steering__footer .fui-Button:disabled {
+  color: color-mix(in srgb, var(--on-surface) 52%, transparent);
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--on-surface) 18%, transparent);
+  opacity: 1;
+}
+
+.writing-director-shell:is([data-director-tab="reference"], [data-director-tab="postwrite"])
+  .writing-director-steering {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: 36px;
+  padding: 4px var(--space-xs);
+}
+
+.writing-director-shell:is([data-director-tab="reference"], [data-director-tab="postwrite"])
+  .writing-director-steering__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.writing-director-shell:is([data-director-tab="reference"], [data-director-tab="postwrite"])
+  .writing-director-steering__hint {
+  display: none;
+}
+
+.writing-director-shell:is([data-director-tab="reference"], [data-director-tab="postwrite"])
+  .writing-director-steering__footer {
+  flex-shrink: 0;
+}
+
+/* Responsive compact stage bar inside narrow hosts (labels stay visible >= 780px) */
+@container closure-detail-host (max-width: 779.98px) {
   .writing-stage-rail-btn__label {
     display: none;
+  }
+  .writing-stage-rail-btn.writing-stage-rail-btn,
+  .writing-focus-mode-btn.writing-focus-mode-btn {
+    min-width: 28px;
+    width: 28px;
+    padding: 0;
+    gap: 0;
+  }
+  .writing-stage-rail-btn.writing-stage-rail-btn:has(.writing-stage-alert-badge) {
+    width: auto;
+    padding-inline: 6px;
+    gap: 4px;
   }
 }
 

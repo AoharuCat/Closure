@@ -18,6 +18,17 @@ import { resolveEffectivePostWriteModeForRun } from '../src/features/outline/epi
 
 const wrap = (node: React.ReactElement) =>
   render(<FluentProvider theme={webLightTheme}>{node}</FluentProvider>);
+const setBridge = (bridge: unknown) => {
+  (window as unknown as { closureDesktop?: unknown }).closureDesktop = bridge;
+};
+const makeProject = (projectId: string, name: string, path: string, isSandboxShowcase = false) =>
+  ({
+    projectId,
+    name,
+    path,
+    createdAt: '2026-12-01T00:00:00Z',
+    isSandboxShowcase,
+  }) as ReturnType<typeof useAppStore.getState>['currentProject'];
 
 const makeExposureState = (cooledCount = 1): ListDepictionExposureResult => ({
   projectId: 'proj-1',
@@ -122,32 +133,26 @@ describe('Wave 5B post-write mode, revision scope, depiction exposure & drift su
       bottomPanelOpen: false,
       activeBottomTab: 'output',
       lintSubView: 'static',
-      currentProject: {
-        projectId: 'proj-1',
-        name: '测试小说',
-        path: 'C:/Projects/TestBook',
-        createdAt: '2026-12-01T00:00:00Z',
-        isSandboxShowcase: false,
-      } as ReturnType<typeof useAppStore.getState>['currentProject'],
+      currentProject: makeProject('proj-1', '测试小说', 'C:/Projects/TestBook'),
     });
   });
 
   afterEach(() => {
     cleanup();
-    (window as unknown as { closureDesktop?: unknown }).closureDesktop = originalClosureDesktop;
+    setBridge(originalClosureDesktop);
     vi.restoreAllMocks();
   });
 
   it('persists defaultPostWriteMode in settingsSlice and toggles in WritingSettingsPage', () => {
     const savedSnapshots: UserPreferencesConfig[] = [];
-    (window as unknown as { closureDesktop: unknown }).closureDesktop = {
+    setBridge({
       settings: {
         saveUserPreferences: (prefs: UserPreferencesConfig) => {
           savedSnapshots.push(prefs);
           return Promise.resolve({ ok: true });
         },
       },
-    };
+    });
 
     const setDefaultPostWriteMode = vi.fn((mode: 'full_5axis' | 'compact_budgeted') => {
       useAppStore.getState().setDefaultPostWriteMode(mode);
@@ -246,11 +251,7 @@ describe('Wave 5B post-write mode, revision scope, depiction exposure & drift su
 
   it('forwards per-run postWriteModeOverride through sendAgentMessage and omits it when inherited or project-locked full', async () => {
     const streamAgentMessage = vi.fn(async () => ({ status: 'completed' as const }));
-    (window as unknown as { closureDesktop: unknown }).closureDesktop = {
-      agent: {
-        streamAgentMessage,
-      },
-    };
+    setBridge({ agent: { streamAgentMessage } });
     useAppStore.setState({
       agentSessionId: 'sess-pw-1',
       activeSessionRunning: false,
@@ -262,10 +263,8 @@ describe('Wave 5B post-write mode, revision scope, depiction exposure & drift su
       },
     });
 
-    // 1. Overridden to compact_budgeted on adaptive project -> forwarded on IPC payload
     useChapterReviewStore.getState().setPostWriteModeOverride('compact_budgeted');
-    const sentOverride = await useAppStore.getState().sendAgentMessage('写第一章');
-    expect(sentOverride).toBe(true);
+    expect(await useAppStore.getState().sendAgentMessage('写第一章')).toBe(true);
     expect(streamAgentMessage).toHaveBeenLastCalledWith({
       sessionId: 'sess-pw-1',
       content: '写第一章',
@@ -273,18 +272,15 @@ describe('Wave 5B post-write mode, revision scope, depiction exposure & drift su
       postWriteMode: 'compact_budgeted',
     });
 
-    // 2. Cleared override -> omitted from IPC payload (inherits global setting)
     useAppStore.setState({ activeSessionRunning: false, agentRunStates: {} });
     useChapterReviewStore.getState().setPostWriteModeOverride(null);
-    const sentInherited = await useAppStore.getState().sendAgentMessage('写第二章');
-    expect(sentInherited).toBe(true);
+    expect(await useAppStore.getState().sendAgentMessage('写第二章')).toBe(true);
     expect(streamAgentMessage).toHaveBeenLastCalledWith({
       sessionId: 'sess-pw-1',
       content: '写第二章',
       attachments: [],
     });
 
-    // 3. Project locked full -> omitted even if store still holds stale override
     useAppStore.setState({
       activeSessionRunning: false,
       agentRunStates: {},
@@ -294,13 +290,41 @@ describe('Wave 5B post-write mode, revision scope, depiction exposure & drift su
       },
     });
     useChapterReviewStore.getState().setPostWriteModeOverride('compact_budgeted');
-    const sentLocked = await useAppStore.getState().sendAgentMessage('写第三章');
-    expect(sentLocked).toBe(true);
+    expect(await useAppStore.getState().sendAgentMessage('写第三章')).toBe(true);
     expect(streamAgentMessage).toHaveBeenLastCalledWith({
       sessionId: 'sess-pw-1',
       content: '写第三章',
       attachments: [],
     });
+  });
+
+  it('forwards writingPageSlice.chapterCheckpointProfile as checkpointProfileOverride through sendAgentMessage and omits autonomous/invalid values', async () => {
+    const streamAgentMessage = vi.fn(async () => ({ status: 'completed' as const }));
+    setBridge({ agent: { streamAgentMessage } });
+    useChapterReviewStore.getState().setPostWriteModeOverride(null);
+    const cases: Array<[string, string, Record<string, unknown>]> = [
+      ['final_review', '写第一章', { checkpointProfileOverride: 'final_review' }],
+      ['brief_and_final', '写第二章', { checkpointProfileOverride: 'brief_and_final' }],
+      ['autonomous', '写第三章', {}],
+      ['invalid_gear', '写第四章', {}],
+    ];
+    for (const [profile, content, extra] of cases) {
+      useAppStore.setState({
+        agentSessionId: 'sess-cp-ui-1',
+        activeSessionRunning: false,
+        agentViewReadonly: false,
+        agentRunStates: {},
+        chapterCheckpointProfile: profile as never,
+      });
+      expect(await useAppStore.getState().sendAgentMessage(content)).toBe(true);
+      expect(streamAgentMessage).toHaveBeenLastCalledWith({
+        sessionId: 'sess-cp-ui-1',
+        content,
+        attachments: [],
+        ...extra,
+      });
+    }
+    useAppStore.getState().setChapterCheckpointProfile('autonomous');
   });
 
   it('forwards revisionScope through compileIntent and reviewRedo IPC calls', async () => {
@@ -462,31 +486,11 @@ describe('Wave 5B post-write mode, revision scope, depiction exposure & drift su
       return Promise.resolve(makeDriftState(0));
     });
 
-    (window as unknown as { closureDesktop: unknown }).closureDesktop = {
-      world: { listDepictionExposure, getDriftLedger },
-    };
-
-    useAppStore.setState({
-      currentProject: {
-        projectId: 'proj-a',
-        name: 'BookA',
-        path: 'C:/Projects/BookA',
-        createdAt: '2026-12-01T00:00:00Z',
-        isSandboxShowcase: false,
-      } as ReturnType<typeof useAppStore.getState>['currentProject'],
-    });
-
+    setBridge({ world: { listDepictionExposure, getDriftLedger } });
+    useAppStore.setState({ currentProject: makeProject('proj-a', 'BookA', 'C:/Projects/BookA') });
     const { rerender } = wrap(<DepictionAndDriftView />);
 
-    useAppStore.setState({
-      currentProject: {
-        projectId: 'proj-b',
-        name: 'BookB',
-        path: 'C:/Projects/BookB',
-        createdAt: '2026-12-01T00:00:00Z',
-        isSandboxShowcase: false,
-      } as ReturnType<typeof useAppStore.getState>['currentProject'],
-    });
+    useAppStore.setState({ currentProject: makeProject('proj-b', 'BookB', 'C:/Projects/BookB') });
     rerender(
       <FluentProvider theme={webLightTheme}>
         <DepictionAndDriftView />
@@ -517,22 +521,16 @@ describe('Wave 5B post-write mode, revision scope, depiction exposure & drift su
 
   it('disables release and reset buttons in read-only sandbox project', async () => {
     useAppStore.setState({
-      currentProject: {
-        projectId: 'sandbox-00000',
-        name: '只读示例',
-        path: 'C:/Projects/00000',
-        createdAt: '2026-12-01T00:00:00Z',
-        isSandboxShowcase: true,
-      } as ReturnType<typeof useAppStore.getState>['currentProject'],
+      currentProject: makeProject('sandbox-00000', '只读示例', 'C:/Projects/00000', true),
     });
-    (window as unknown as { closureDesktop: unknown }).closureDesktop = {
+    setBridge({
       world: {
         listDepictionExposure: vi.fn(async () => makeExposureState(1)),
         resetDepictionExposure: vi.fn(),
         getDriftLedger: vi.fn(async () => makeDriftState(2)),
         resetDriftLedger: vi.fn(),
       },
-    };
+    });
 
     wrap(<DepictionAndDriftView />);
 

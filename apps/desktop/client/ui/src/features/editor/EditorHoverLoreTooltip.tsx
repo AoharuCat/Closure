@@ -1,7 +1,11 @@
 import { forwardRef } from 'react';
 import type { CharacterNamingTier } from '@closure/shared-contracts';
 import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
-import { computeLoreTooltipPosition, type CharacterLoreEntry } from './characterLoreHoverExtension';
+import {
+  computeLoreTooltipPosition,
+  type CharacterLoreCognitionOverlay,
+  type CharacterLoreEntry,
+} from './characterLoreHoverExtension';
 import './editorHoverLoreTooltip.css';
 
 export interface EditorHoverLoreTooltipProps {
@@ -10,6 +14,7 @@ export interface EditorHoverLoreTooltipProps {
   y: number;
   matchedTerm?: string;
   matchedHiddenMasquerade?: boolean;
+  cognition?: CharacterLoreCognitionOverlay;
   onClose: () => void;
   onOpenCard?: (cardId: string) => void;
   onMouseEnter?: () => void;
@@ -44,6 +49,7 @@ export const EditorHoverLoreTooltip = forwardRef<HTMLDivElement, EditorHoverLore
       y,
       matchedTerm,
       matchedHiddenMasquerade = false,
+      cognition: cognitionProp,
       onClose,
       onOpenCard,
       onMouseEnter,
@@ -74,6 +80,11 @@ export const EditorHoverLoreTooltip = forwardRef<HTMLDivElement, EditorHoverLore
 
     const roleBits = [entry.occupation, entry.faction].filter(Boolean);
     const visibleAliases = entry.aliases.slice(0, MAX_TOOLTIP_FALLBACK_ALIASES);
+    const cognition = cognitionProp ?? entry.cognition;
+    const blindspots = cognition?.blindspots?.slice(0, 2) ?? [];
+    const subtextTension = cognition?.subtextTension?.trim() || '';
+    const knownFact = cognition?.knownFacts?.[0]?.trim() || '';
+    const hasCognition = Boolean(blindspots.length > 0 || subtextTension || knownFact);
 
     return (
       <div
@@ -277,6 +288,39 @@ export const EditorHoverLoreTooltip = forwardRef<HTMLDivElement, EditorHoverLore
               </div>
             )}
           </>
+        )}
+
+        {hasCognition && (
+          <div
+            className="closure-hover-lore-card__section"
+            data-testid="editor-character-lore-cognition"
+          >
+            {blindspots.length > 0 && (
+              <p className="closure-hover-lore-card__subtitle">
+                <span className="closure-hover-lore-card__section-label">
+                  {t('writingPage.directorRef.hoverBlindspotLabel')}
+                </span>{' '}
+                {blindspots.join(' · ')}
+              </p>
+            )}
+            {subtextTension ? (
+              <p className="closure-hover-lore-card__subtitle">
+                <span className="closure-hover-lore-card__section-label">
+                  {t('writingPage.directorRef.hoverTensionLabel')}
+                </span>{' '}
+                {subtextTension}
+              </p>
+            ) : (
+              knownFact && (
+                <p className="closure-hover-lore-card__subtitle">
+                  <span className="closure-hover-lore-card__section-label">
+                    {t('writingPage.directorRef.hoverKnownLabel')}
+                  </span>{' '}
+                  {knownFact}
+                </p>
+              )
+            )}
+          </div>
         )}
 
         {entry.hiddenMasquerades.length > 0 && (

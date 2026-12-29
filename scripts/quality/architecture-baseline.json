@@ -2,14 +2,14 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1712,
+  "totalViolations": 1711,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
     "no-bare-renderer-localstorage": 0,
     "no-cross-package-relative-escape": 0,
     "no-renderer-forbidden-import": 0,
-    "no-god-file-over-800-lines": 379,
+    "no-god-file-over-800-lines": 378,
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
@@ -430,10 +430,10 @@
       "file": "apps/desktop/agent/src/types.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1296 lines (limit 800)",
-      "line": 1296,
+      "sample": "1293 lines (limit 800)",
+      "line": 1293,
       "count": 1,
-      "maxLines": 1296
+      "maxLines": 1293
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/worldSim/actorAgendaDriver.ts|<file-lines>|max-lines:800",
@@ -2113,10 +2113,10 @@
       "file": "apps/desktop/client/ui/src/features/editor/TiptapEditor.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2306 lines (limit 800)",
-      "line": 2306,
+      "sample": "2300 lines (limit 800)",
+      "line": 2300,
       "count": 1,
-      "maxLines": 2306
+      "maxLines": 2300
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/editor/visualAssets/studio/BatchQueueWorkspace.tsx|<file-lines>|max-lines:800",
@@ -2674,10 +2674,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/AuditRescueDrawer.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1918 lines (limit 800)",
-      "line": 1918,
+      "sample": "1839 lines (limit 800)",
+      "line": 1839,
       "count": 1,
-      "maxLines": 1918
+      "maxLines": 1839
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/writing/ChapterRuleCapsuleBar.tsx|<file-lines>|max-lines:800",
@@ -2713,26 +2713,15 @@
       "maxLines": 875
     },
     {
-      "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/writing/referenceDrawer/WritingReferenceDrawer.tsx|<file-lines>|max-lines:800",
-      "rule": "no-god-file-over-800-lines",
-      "file": "apps/desktop/client/ui/src/features/writing/referenceDrawer/WritingReferenceDrawer.tsx",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:800",
-      "sample": "1146 lines (limit 800)",
-      "line": 1146,
-      "count": 1,
-      "maxLines": 1146
-    },
-    {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/writing/WritingPage.tsx|<file-lines>|max-lines:800",
       "rule": "no-god-file-over-800-lines",
       "file": "apps/desktop/client/ui/src/features/writing/WritingPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1166 lines (limit 800)",
-      "line": 1166,
+      "sample": "1163 lines (limit 800)",
+      "line": 1163,
       "count": 1,
-      "maxLines": 1166
+      "maxLines": 1163
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/api/visualStudioApi.ts|<file-lines>|max-lines:800",
@@ -6336,10 +6325,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/referenceDrawer/SpatialMiniRadarCard.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "575 lines (limit 500)",
-      "line": 575,
+      "sample": "563 lines (limit 500)",
+      "line": 563,
       "count": 1,
-      "maxLines": 575
+      "maxLines": 563
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/WritingPausedRun.tsx|<file-lines>|max-lines:500",
@@ -6369,10 +6358,10 @@
       "file": "apps/desktop/client/ui/src/shared/api/agent.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "521 lines (limit 500)",
-      "line": 521,
+      "sample": "520 lines (limit 500)",
+      "line": 520,
       "count": 1,
-      "maxLines": 521
+      "maxLines": 520
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/components/enhanced/EnhancedGoalStatusStrip.tsx|<file-lines>|max-lines:500",

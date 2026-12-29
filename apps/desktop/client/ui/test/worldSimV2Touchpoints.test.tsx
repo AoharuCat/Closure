@@ -9,7 +9,7 @@ import type {
   WorldSimDashboardState,
 } from '@closure/shared-contracts';
 import { CardForm } from '../src/features/setting/CardForm';
-import { WritingReferenceDrawer } from '../src/features/writing/referenceDrawer/WritingReferenceDrawer';
+import { DirectorReferenceTab } from '../src/features/writing/referenceDrawer/DirectorReferenceTab';
 import {
   projectAlignedCharacters,
   type HorizonProjectionContext,
@@ -352,7 +352,7 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ characterTier: 'A' }));
   });
 
-  it('Touchpoint 2: WritingReferenceDrawer renders default-collapsed S/A scene subtext with blind spots & misalignment cue', () => {
+  it('Touchpoint 2: DirectorReferenceTab renders S/A scene subtext stance & blind spots', () => {
     const horizonCtx: HorizonProjectionContext = {
       chapterInfo: {
         chapterId: 'ch-5',
@@ -454,22 +454,16 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
       },
     } as unknown as ChapterAlignedReferenceResult;
 
-    render(
-      <WritingReferenceDrawer open onClose={vi.fn()} reference={refStub} chapterTitle="第5章" />,
-    );
+    render(<DirectorReferenceTab reference={refStub} chapterTitle="第5章" />);
 
-    const toggle = screen.getByTestId('char-subtext-toggle-char-shen');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByTestId('char-subtext-blindspots-char-shen').textContent).toContain('盲区 2');
-    expect(screen.getByTestId('char-subtext-misalignment-char-shen')).toBeTruthy();
-    expect(screen.queryByTestId('char-subtext-body-char-shen')).toBeNull();
-    expect(screen.queryByTestId('char-subtext-char-passerby')).toBeNull();
-
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByTestId('char-subtext-body-char-shen').textContent).toContain(
-      '不知主角已识破暗桩',
-    );
+    const castList = screen.getByTestId('director-cast-list');
+    const shenRow = castList.querySelector('[data-char-id="char-shen"]');
+    const passerbyRow = castList.querySelector('[data-char-id="char-passerby"]');
+    expect(shenRow).toBeTruthy();
+    expect(shenRow?.textContent).toContain('装作怯懦账房');
+    expect(shenRow?.textContent).toContain('暗中调包账册');
+    expect(shenRow?.textContent).toContain('不知主角已识破暗桩');
+    expect(passerbyRow?.textContent).not.toContain('暗中调包账册');
   });
 
   it('Touchpoint 3: Outline StoryUnits strip & Structure overlay/SceneCard/SceneDetailPane defer/ignore undercurrents', async () => {

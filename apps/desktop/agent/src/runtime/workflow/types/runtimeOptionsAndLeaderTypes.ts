@@ -1,6 +1,7 @@
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import type {
   ArcProgressionGap,
+  ChapterCheckpointProfile,
   CommitmentEntry,
   CreativePreferences,
   GenerateFallbackEntry,
@@ -208,6 +209,7 @@ export type NativeDialogueTurnArgs = {
   emitChainEvent?: (event: ChainStreamEvent) => void;
   emitConfirmation?: (pending: PendingConfirmationState) => void;
   postWriteMode?: PostWriteModePreference;
+  checkpointProfileOverride?: ChapterCheckpointProfile;
   lane?: 'session' | 'child';
   parentSessionId?: string;
   role?: string;
@@ -267,6 +269,7 @@ export type NativeDialogueToolBridgeArgs = Pick<
   | 'emitChainEvent'
   | 'emitConfirmation'
   | 'postWriteMode'
+  | 'checkpointProfileOverride'
   | 'enableQuestionChannel'
   | 'observeToolExecution'
   | 'requirePresentResult'

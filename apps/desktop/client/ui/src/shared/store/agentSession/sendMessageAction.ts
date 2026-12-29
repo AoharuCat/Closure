@@ -308,11 +308,20 @@ export function createSendMessageActions(
       const rawPostWriteModeOverride = getChapterReviewPostWriteModeOverride();
       const postWriteMode =
         projectPostWriteDepth === 'full' ? undefined : (rawPostWriteModeOverride ?? undefined);
+      const rawCheckpointProfile = get().chapterCheckpointProfile;
+      const checkpointProfileOverride =
+        rawCheckpointProfile === 'final_review' || rawCheckpointProfile === 'brief_and_final'
+          ? rawCheckpointProfile
+          : undefined;
       const streamOptions =
-        hasChildRound || isResumeTurn || postWriteMode !== undefined
+        hasChildRound ||
+        isResumeTurn ||
+        postWriteMode !== undefined ||
+        checkpointProfileOverride !== undefined
           ? {
               ...(hasChildRound || isResumeTurn ? childRound : {}),
               ...(postWriteMode !== undefined ? { postWriteMode } : {}),
+              ...(checkpointProfileOverride !== undefined ? { checkpointProfileOverride } : {}),
             }
           : undefined;
       const promise = streamOptions

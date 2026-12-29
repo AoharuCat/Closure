@@ -21,6 +21,11 @@
   border-radius: var(--radius-layer);
 }
 
+.workspace-agent-pane:focus,
+.workspace-agent-pane:focus-visible {
+  outline: none;
+}
+
 .workspace-workbench-dominant {
   min-width: 0;
 }
@@ -486,6 +491,11 @@
   margin-left: 0;
   margin-right: 0;
   box-shadow: none;
+}
+
+.workspace-row:has(.writing-director-shell.is-overlay) > .agent-side-tab.is-open {
+  opacity: 0;
+  pointer-events: none;
 }
 
 @media (max-width: 720px) {

@@ -7,6 +7,7 @@ import {
   type ChapterAcceptSkipReason,
   type ChapterBrief,
   type ChapterChainProjectInput,
+  type ChapterCheckpointProfile,
   type PiNativeChapterSourceBasis,
 } from '@closure/shared-contracts';
 import { getSession } from '../../agent/session';
@@ -182,11 +183,14 @@ export async function executeChapterChainAndDecide(args: {
     return result;
   };
 
-  const parsedProfile = chapterCheckpointProfileSchema.safeParse(
-    (params as { checkpointProfile?: unknown }).checkpointProfile ??
-      initialArtifacts['checkpoint_profile'],
-  );
-  const checkpointProfile = parsedProfile.success ? parsedProfile.data : undefined;
+  const parseCheckpointProfile = (value: unknown): ChapterCheckpointProfile | undefined => {
+    const parsed = chapterCheckpointProfileSchema.safeParse(value);
+    return parsed.success ? parsed.data : undefined;
+  };
+  const checkpointProfile =
+    parseCheckpointProfile((params as { checkpointProfile?: unknown }).checkpointProfile) ??
+    parseCheckpointProfile(ctx.checkpointProfileOverride) ??
+    parseCheckpointProfile(initialArtifacts['checkpoint_profile']);
   if (checkpointProfile) initialArtifacts.checkpoint_profile = checkpointProfile;
   const sessionPermissionMode = getSession(ctx.sessionId)?.permissionMode ?? 'suggest';
   const policy = deriveCheckpointPolicy(sessionPermissionMode, checkpointProfile);

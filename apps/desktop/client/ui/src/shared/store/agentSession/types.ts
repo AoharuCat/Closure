@@ -1,5 +1,6 @@
 import type {
   BalancedAskCategory,
+  ChapterCheckpointProfile,
   ModelConfig,
   ModelRetryStatusEvent,
   ParticipationGear,
@@ -238,6 +239,7 @@ export type AgentSessionSlice = {
 export type AgentSessionDeps = AgentSessionSlice & {
   modelConfig?: ModelConfig;
   creativeFields?: { creative_preferences?: unknown };
+  chapterCheckpointProfile?: ChapterCheckpointProfile;
   currentProject: { path?: string } | null;
   activeChapterId: string | null;
   resolvedLocale?: string;

@@ -129,6 +129,7 @@ function buildEpisodeAiDraftPrompt(
   t: TranslatorFn,
 ): string {
   const { postWriteMode, lockedByProject } = resolveEffectivePostWriteModeForRun();
+  const checkpointProfile = useAppStore.getState().chapterCheckpointProfile ?? 'autonomous';
   const parts = [
     t('outlinePage.episodeBridge.aiDraftPromptHeader', {
       index: (episode.index ?? 0) + 1,
@@ -146,6 +147,7 @@ function buildEpisodeAiDraftPrompt(
       ? `- postWriteMode: ${postWriteMode}（项目已锁定完整五轴同步）`
       : `- postWriteMode: ${postWriteMode}`,
   );
+  parts.push(`- checkpointProfile: ${checkpointProfile}`);
   return parts.join('\n');
 }
 

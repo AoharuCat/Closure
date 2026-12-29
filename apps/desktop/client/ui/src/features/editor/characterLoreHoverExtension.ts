@@ -19,6 +19,12 @@ export interface CharacterLoreHiddenMasquerade {
   publicMask?: string;
 }
 
+export interface CharacterLoreCognitionOverlay {
+  knownFacts?: string[];
+  blindspots?: string[];
+  subtextTension?: string;
+}
+
 export interface CharacterLoreEntry {
   cardId: string;
   name: string;
@@ -30,6 +36,7 @@ export interface CharacterLoreEntry {
   occupation?: string;
   faction?: string;
   hiddenMasquerades: CharacterLoreHiddenMasquerade[];
+  cognition?: CharacterLoreCognitionOverlay;
 }
 
 export interface CharacterLoreTermBinding {
@@ -178,6 +185,8 @@ export interface BuildCharacterLoreIndexOptions {
   allowAdult?: boolean;
   /** Optional project custom card schema for adult custom category checks. */
   cardSchema?: CardSchemaSpec | null;
+  /** Optional chapter-scoped character cognition blindspots and subtext tension. */
+  cognitionByCardId?: Readonly<Record<string, CharacterLoreCognitionOverlay>>;
 }
 
 /**
@@ -271,6 +280,22 @@ export function buildCharacterLoreIndex(
     const occupation = cleanStr(basics?.occupation);
     const faction = cleanStr(basics?.faction);
 
+    const rawCognition =
+      options?.cognitionByCardId && Object.hasOwn(options.cognitionByCardId, cardId)
+        ? options.cognitionByCardId[cardId]
+        : undefined;
+    const knownFacts = rawCognition ? cleanStringArray(rawCognition.knownFacts) : [];
+    const blindspots = rawCognition ? cleanStringArray(rawCognition.blindspots) : [];
+    const subtextTension = rawCognition ? cleanStr(rawCognition.subtextTension) : undefined;
+    const cognition: CharacterLoreCognitionOverlay | undefined =
+      knownFacts.length > 0 || blindspots.length > 0 || subtextTension
+        ? {
+            ...(knownFacts.length > 0 ? { knownFacts } : {}),
+            ...(blindspots.length > 0 ? { blindspots } : {}),
+            ...(subtextTension ? { subtextTension } : {}),
+          }
+        : undefined;
+
     const entry: CharacterLoreEntry = {
       cardId,
       name,
@@ -282,6 +307,7 @@ export function buildCharacterLoreIndex(
       ...(occupation ? { occupation } : {}),
       ...(faction ? { faction } : {}),
       hiddenMasquerades,
+      ...(cognition ? { cognition } : {}),
     };
 
     entries.push(entry);

@@ -82,6 +82,9 @@ export function buildNativeLiveToolContext(input: {
       ...(args.emitChainEvent !== undefined ? { emitChainEvent: args.emitChainEvent } : {}),
       ...(args.emitConfirmation !== undefined ? { emitConfirmation: args.emitConfirmation } : {}),
       ...(args.postWriteMode !== undefined ? { postWriteModeOverride: args.postWriteMode } : {}),
+      ...(args.checkpointProfileOverride !== undefined
+        ? { checkpointProfileOverride: args.checkpointProfileOverride }
+        : {}),
       ...(args.enableQuestionChannel === false ? {} : { questionChannel }),
     },
     { toolName: call.toolName, sessionId: args.sessionId },

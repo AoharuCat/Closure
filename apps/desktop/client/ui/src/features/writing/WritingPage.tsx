@@ -23,7 +23,7 @@ import { EmbeddedFileEditor, openFileInTab } from '../editor/EmbeddedFileEditor'
 import { EmptyState } from '../../shared/components/EmptyState';
 import { Button, FluentIcon, Tab, TabList, Tooltip } from '../../shared/components/fluent';
 import { WritingOutlinePopover } from './WritingOutlinePopover';
-import { InlineNotice, StatusIndicator } from '../../shared/components/feedback';
+import { StatusIndicator } from '../../shared/components/feedback';
 import { TavernScriptButtonsMenu } from '../tavern-compat/TavernScriptButtonsMenu';
 import { useToastStore } from '../../shared/store/toastStore';
 import { hasActiveBlockingModal } from '../../shared/store/modalStackStore';
@@ -63,9 +63,7 @@ import {
   useChapterAlignedReference,
   type ExtendedNovelChapterMeta,
 } from './referenceDrawer/useChapterAlignedReference';
-import { WritingReferenceDrawer } from './referenceDrawer/WritingReferenceDrawer';
 import { ChapterRuleCapsuleBar, shouldWarnOnInternalChapterCopy } from './ChapterRuleCapsuleBar';
-import type { WritingAuxDrawerMode } from './WritingAuxDrawerHeader';
 import { WritingEnhancedGoalStack, WritingTopStageBar } from './WritingTopStageBar';
 import { DirectorWorkbenchShell } from './DirectorWorkbenchShell';
 import {
@@ -73,6 +71,7 @@ import {
   WritingChaptersOverlayHost,
   WritingDirectorLiveSlot,
   WritingDirectorPostWriteSlot,
+  WritingDirectorReferenceSlot,
   WritingMainChainSlot,
   WritingReExtractButton,
 } from './writingDirectorSlots';
@@ -84,6 +83,7 @@ import {
   useWritingLayoutCoordination,
 } from './writingLayoutPolicy';
 import {
+  buildChapterCognitionByCardId,
   buildResolvedChapterTitlesMap,
   buildStaleChapterIdSet,
   formatObservedChainChapterTitle,
@@ -92,6 +92,7 @@ import {
   resolveLiveAlertStatus,
   resolveOpenChapterSyncState,
   selectWritingPageState,
+  type WritingAuxDrawerMode,
   type WritingStageDescriptor,
 } from './writingDirectorTypes';
 import {
@@ -117,49 +118,24 @@ export function WritingPage() {
     resolvedLocale,
     currentProject,
     novelChapters,
-    creatingFirstChapter,
-    createFirstNovelChapter,
     creativeFields,
     setActivePage,
-    setAgentPanelOpen,
-    presetDraft,
     chapterDerivationByChapter,
     chapterReExtracting,
     staleChapters,
-    loadChapterDerivationStatus,
-    reExtractChapterDerivation,
-    chapterStorySyncDrafts,
-    openWorkbenchDraft,
     writingChapterId,
     writingView,
     setWritingView,
-    requestFind,
     atlasHostTarget,
-    clearAtlasHostTarget,
     inspection,
     savedReturn,
-    activeSessionId,
     writingFocusMode,
-    toggleWritingFocusMode,
     directorTab,
-    setDirectorTab,
     directorUserOpen,
-    setDirectorUserOpen,
     chaptersUserOpen,
-    setChaptersUserOpen,
     directorOverlayOpen,
-    setDirectorOverlayOpen,
-    chaptersOverlayOpen,
     setChaptersOverlayOpen,
-    setTier1WorkbenchYielded,
-    agentPanelOpen,
-    agentPanelWidth,
-    projectTreeOpen,
-    projectTreeWidth,
-    navigationExpanded,
     tier1WorkbenchYielded,
-    agentExpanded,
-    focusModeWorkbenchOverride,
   } = st;
   const currentProjectPathForChain = currentProject?.path ?? null;
   useAutoSelectNewChainRun(currentProjectPathForChain);
@@ -185,7 +161,7 @@ export function WritingPage() {
   const observedRunStatus = observedRun?.status;
   const isStaleHistoricalIssue = isStaleHistoricalChainIssue(
     observedChainId,
-    activeSessionId,
+    st.activeSessionId,
     observedRunStatus,
   );
   const pausedChapterId = useChapterReviewStore((s) =>
@@ -278,20 +254,20 @@ export function WritingPage() {
   const writingHostRef = useRef<HTMLDivElement>(null);
   const effectiveView = novelChapters.length > 0 ? writingView : 'run';
   const effectiveWorkbenchOpen = writingFocusMode
-    ? focusModeWorkbenchOverride === true
+    ? st.focusModeWorkbenchOverride === true
     : tier1WorkbenchYielded
       ? false
-      : agentPanelOpen;
+      : st.agentPanelOpen;
   const bodyElW = writingHostRef.current?.closest('.workspace-body')?.getBoundingClientRect().width;
   const { yieldWritingChapters } = resolveWritingSidebarLayout(
     bodyElW && bodyElW > 0 ? bodyElW : typeof window === 'undefined' ? 1440 : window.innerWidth,
     true,
-    projectTreeOpen,
-    projectTreeWidth,
+    st.projectTreeOpen,
+    st.projectTreeWidth,
     effectiveWorkbenchOpen,
-    agentPanelWidth,
+    st.agentPanelWidth,
     null,
-    navigationExpanded,
+    st.navigationExpanded,
     writingFocusMode,
   );
   const {
@@ -302,18 +278,18 @@ export function WritingPage() {
     hostRef: writingHostRef,
     hasChapters: novelChapters.length > 0,
     chaptersUserOpen,
-    chaptersOverlayOpen,
+    chaptersOverlayOpen: st.chaptersOverlayOpen,
     setChaptersOverlayOpen,
     directorUserOpen,
     directorOverlayOpen,
-    setDirectorOverlayOpen,
+    setDirectorOverlayOpen: st.setDirectorOverlayOpen,
     focusMode: writingFocusMode,
     yieldWritingChapters,
     agentPanelOpen: effectiveWorkbenchOpen,
-    persistedAgentPanelOpen: agentPanelOpen,
-    agentPanelWidth,
+    persistedAgentPanelOpen: st.agentPanelOpen,
+    agentPanelWidth: st.agentPanelWidth,
     tier1WorkbenchYielded,
-    setTier1WorkbenchYielded,
+    setTier1WorkbenchYielded: st.setTier1WorkbenchYielded,
   });
   useEffect(() => {
     if (layoutSnap.chaptersMode !== 'overlay') return;
@@ -325,13 +301,13 @@ export function WritingPage() {
   const workbenchDockedBeside = resolveWorkbenchDockedBeside(
     writingHostRef.current,
     effectiveWorkbenchOpen,
-    agentExpanded,
+    st.agentExpanded,
   );
   useEffect(() => {
     if (!atlasHostTarget || atlasHostTarget.target.host !== 'writing' || !currentProject) return;
     if (normalizePath(atlasHostTarget.projectPath) !== normalizePath(currentProject.path)) return;
     const { chapterId: targetChapterId, chapterOrdinal: targetOrdinal } = atlasHostTarget.target;
-    clearAtlasHostTarget(atlasHostTarget.requestId);
+    st.clearAtlasHostTarget(atlasHostTarget.requestId);
     if (novelChapters.length === 0) return;
     const matched = matchAtlasTargetChapter(
       novelChapters,
@@ -342,7 +318,7 @@ export function WritingPage() {
     if (matched) {
       void openWriting(matched);
     }
-  }, [atlasHostTarget, clearAtlasHostTarget, currentProject, novelChapters, chapterIndexMap]);
+  }, [atlasHostTarget, st.clearAtlasHostTarget, currentProject, novelChapters, chapterIndexMap]);
 
   const manuscriptLoadAttemptRef = useRef<string | null>(null);
   const sandboxChapterSeededPathRef = useRef<string | null>(null);
@@ -461,7 +437,7 @@ export function WritingPage() {
     manuscriptPath,
     manuscriptSavedContent,
     inspection: Boolean(inspection),
-    loadChapterDerivationStatus,
+    loadChapterDerivationStatus: st.loadChapterDerivationStatus,
   });
 
   const staleChapterIdSet = useMemo(() => buildStaleChapterIdSet(staleChapters), [staleChapters]);
@@ -495,27 +471,33 @@ export function WritingPage() {
         } catch {}
       }
     }
-    await reExtractChapterDerivation(openChapter.id);
-  }, [openChapter, manuscriptPath, reExtractChapterDerivation]);
+    await st.reExtractChapterDerivation(openChapter.id);
+  }, [openChapter, manuscriptPath, st.reExtractChapterDerivation]);
 
   const [activeRightDrawer, setActiveRightDrawer] = useState<WritingAuxDrawerMode>('reference');
   const [copyGuardNotice, setCopyGuardNotice] = useState<string | null>(null);
-  const { isDirectorOpen, openDirectorOnTab, closeDirector, setRightDrawer, toggleRefDrawer } =
-    useWritingDirectorActions({
-      tier: layoutSnap.tier,
-      directorTab,
-      directorUserOpen,
-      directorOverlayOpen,
-      setDirectorTab,
-      setDirectorUserOpen,
-      setDirectorOverlayOpen,
-      openDirectorOverlay,
-      tier1WorkbenchYielded,
-      setTier1WorkbenchYielded,
-      observedRunStatus,
-      hasPausedChapterEnhancedGoal,
-      setAuxMode: setActiveRightDrawer,
-    });
+  const {
+    isDirectorOpen,
+    openDirectorOnTab,
+    closeDirector,
+    setRightDrawer,
+    toggleRefDrawer,
+    clearLiveSubPanel,
+  } = useWritingDirectorActions({
+    tier: layoutSnap.tier,
+    directorTab,
+    directorUserOpen,
+    directorOverlayOpen,
+    setDirectorTab: st.setDirectorTab,
+    setDirectorUserOpen: st.setDirectorUserOpen,
+    setDirectorOverlayOpen: st.setDirectorOverlayOpen,
+    openDirectorOverlay,
+    tier1WorkbenchYielded,
+    setTier1WorkbenchYielded: st.setTier1WorkbenchYielded,
+    observedRunStatus,
+    hasPausedChapterEnhancedGoal,
+    setAuxMode: setActiveRightDrawer,
+  });
 
   useEffect(() => {
     if (!isSandboxProject || !tourActive) return;
@@ -601,7 +583,7 @@ export function WritingPage() {
   }, [openChapter, openChapterDisplayTitle]);
   const handleOpenChapter = useCallback(
     (ch: NovelChapterMeta) => {
-      if (chaptersOverlayOpen) setChaptersOverlayOpen(false);
+      if (st.chaptersOverlayOpen) setChaptersOverlayOpen(false);
       const guard = useAppStore.getState().guardStaleChapterLeave;
       if (typeof guard === 'function') {
         guard(() => void openWriting(ch), { targetChapterId: ch.id });
@@ -609,7 +591,7 @@ export function WritingPage() {
         void openWriting(ch);
       }
     },
-    [chaptersOverlayOpen, setChaptersOverlayOpen],
+    [st.chaptersOverlayOpen, setChaptersOverlayOpen],
   );
   const handleShowChapterSources = useCallback(
     (chapterId: string) => {
@@ -648,13 +630,26 @@ export function WritingPage() {
     (stage: WritingStageDescriptor) => {
       if (stage.targetTab) openDirectorOnTab(stage.targetTab);
       if (stage.id === 'review' && effectiveOpenChapter) setActiveRightDrawer('review');
+      else clearLiveSubPanel();
     },
-    [openDirectorOnTab, effectiveOpenChapter],
+    [openDirectorOnTab, effectiveOpenChapter, clearLiveSubPanel],
   );
   const handleToggleDirector = useCallback(() => {
     if (isDirectorOpen) closeDirector();
     else openDirectorOnTab(directorTab);
   }, [isDirectorOpen, closeDirector, openDirectorOnTab, directorTab]);
+
+  const inlineReview = useInlineReviewController({
+    manuscriptPath,
+    isSandboxProject,
+    observedEscalateEntry,
+    observedTimeline,
+    setWritingView,
+  });
+  const cognitionByCardId = useMemo(
+    () => buildChapterCognitionByCardId(alignedReference.alignedCharacters),
+    [alignedReference.alignedCharacters],
+  );
 
   if (!currentProject) {
     return (
@@ -697,11 +692,11 @@ export function WritingPage() {
     novelChapters.length === 0 ? (
       <Button
         appearance="secondary"
-        disabled={creatingFirstChapter}
+        disabled={st.creatingFirstChapter}
         onClick={() =>
-          void createFirstNovelChapter().then(
-            (r) => r.error && useToastStore.getState().showToast(t(r.error), 'error'),
-          )
+          void st
+            .createFirstNovelChapter()
+            .then((r) => r.error && useToastStore.getState().showToast(t(r.error), 'error'))
         }
       >
         {t('novelChapter.createFirstChapter')}
@@ -713,13 +708,6 @@ export function WritingPage() {
     hasPausedChapterEnhancedGoal,
     enhancedGoalsCount: manuscriptEnhancedGoals.length,
   });
-  const inlineReview = useInlineReviewController({
-    manuscriptPath,
-    isSandboxProject,
-    observedEscalateEntry,
-    observedTimeline,
-    setWritingView,
-  });
 
   const chapterSidebarNode = layoutSnap.chaptersVisible ? (
     <WritingChapterSidebar
@@ -729,7 +717,7 @@ export function WritingPage() {
       writingChapterId={writingChapterId}
       chapterDerivationByChapter={chapterDerivationByChapter}
       staleChapterIdSet={staleChapterIdSet}
-      chapterStorySyncDrafts={chapterStorySyncDrafts}
+      chapterStorySyncDrafts={st.chapterStorySyncDrafts}
       observedPaused={observedPaused}
       observedChainId={observedChainId}
       observedRunStatus={isStaleHistoricalIssue ? undefined : observedRunStatus}
@@ -746,7 +734,7 @@ export function WritingPage() {
       resolvedTitlesById={resolvedChapterTitlesById}
       formatUnnamedChapter={formatUnnamedChapter}
       onOpenChapter={handleOpenChapter}
-      onOpenStorySyncDraft={openWorkbenchDraft}
+      onOpenStorySyncDraft={st.openWorkbenchDraft}
       onShowChapterSources={handleShowChapterSources}
       onShowBatchSources={handleShowBatchSources}
     />
@@ -770,7 +758,7 @@ export function WritingPage() {
           stages={stageDescriptors}
           activeStageId={activeStageId}
           focusMode={writingFocusMode}
-          onToggleFocusMode={toggleWritingFocusMode}
+          onToggleFocusMode={st.toggleWritingFocusMode}
           onSelectStage={handleSelectStage}
           showChaptersButton={
             novelChapters.length > 0 && (layoutSnap.autoParked.chapters || !chaptersUserOpen)
@@ -778,8 +766,8 @@ export function WritingPage() {
           chaptersOpen={layoutSnap.chaptersVisible}
           onToggleChapters={() =>
             layoutSnap.autoParked.chapters
-              ? setChaptersOverlayOpen(!chaptersOverlayOpen)
-              : setChaptersUserOpen(!chaptersUserOpen)
+              ? setChaptersOverlayOpen(!st.chaptersOverlayOpen)
+              : st.setChaptersUserOpen(!chaptersUserOpen)
           }
           showDirectorButton={layoutSnap.autoParked.director || !directorUserOpen}
           directorOpen={isDirectorOpen}
@@ -882,7 +870,7 @@ export function WritingPage() {
                           icon={<FluentIcon name="search" width={14} height={14} />}
                           aria-label={t('writing.header.find')}
                           data-testid="writing-header-find-btn"
-                          onClick={() => requestFind('find')}
+                          onClick={() => st.requestFind('find')}
                         />
                       </Tooltip>
                       <WritingOutlinePopover
@@ -1041,6 +1029,7 @@ export function WritingPage() {
                             className="writing-manuscript"
                             title={openChapterDisplayTitle}
                             reviewHighlightQuotes={inlineReview.reviewHighlightQuotes}
+                            cognitionByCardId={cognitionByCardId}
                           />
                         ) : (
                           <PanelLoading
@@ -1082,8 +1071,8 @@ export function WritingPage() {
                   onOpenRecent={() => void openWriting()}
                   onViewOutline={() => setActivePage('outline')}
                   onDiscuss={(draft) => {
-                    presetDraft(draft);
-                    setAgentPanelOpen(true);
+                    st.presetDraft(draft);
+                    st.setAgentPanelOpen(true);
                   }}
                 />
               )}
@@ -1101,7 +1090,10 @@ export function WritingPage() {
             slideOverWidth={layoutSnap.slideOverDirectorWidth}
             onWidthChange={updatePreferredDirectorWidth}
             activeTab={directorTab}
-            onSelectTab={setDirectorTab}
+            onSelectTab={(tab) => {
+              if (tab === 'live') clearLiveSubPanel();
+              st.setDirectorTab(tab);
+            }}
             onClose={closeDirector}
             workbenchDockedBeside={workbenchDockedBeside}
             liveStatus={liveAlertStatus}
@@ -1122,21 +1114,26 @@ export function WritingPage() {
                 observedRunStatus={observedRunStatus}
                 chapterTitle={chapterTitle}
                 isSandboxProject={isSandboxProject}
-                onCloseDirector={closeDirector}
+                onExitSubPanel={clearLiveSubPanel}
                 onSetRightDrawer={setRightDrawer}
                 onSetWritingView={setWritingView}
                 onFocusAnnotation={inlineReview.handleFocusAnnotation}
               />
             }
             referenceTabContent={
-              <WritingReferenceDrawer
-                open
-                onClose={closeDirector}
-                onSelectTab={setRightDrawer}
-                canUseChapterTools={effectiveOpenChapter !== undefined}
-                reference={alignedReference}
+              <WritingDirectorReferenceSlot
+                projectPath={currentProject.path}
+                projectId={currentProject.projectId ?? null}
                 chapterId={effectiveOpenChapter?.id}
                 chapterTitle={openChapterDisplayTitle || effectiveOpenChapter?.title}
+                chapters={novelChapters as ExtendedNovelChapterMeta[]}
+                alignedReference={alignedReference}
+                isSandboxProject={isSandboxProject}
+                onSelectChapter={(id) => {
+                  const found = chapterIndexMap.get(id)?.chapter;
+                  if (found) handleOpenChapter(found);
+                }}
+                onOpenWorldSandbox={() => setActivePage('world_sandbox')}
               />
             }
             postWriteTabContent={

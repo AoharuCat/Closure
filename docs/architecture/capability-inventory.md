@@ -55,7 +55,7 @@
 | 伏笔承诺账本 `promise_registry` 与悬念甘特图 | `P/contracts/creativeFields/promise*.ts` · `SE/foreshadow/foreshadowLedgerService.ts` | `重复` | 跨结构页/写作底条/✦ 甘特图/参考抽屉 5 处分散 |
 | 自定义世界系统表 & `columnsShorthand` 速写建表 | `P/contracts/world-custom-tables{,-shorthand}.ts` · `SE/db/worldCustomTablesRepository.ts` | `直达` | 已收口至世界沙盘 Tab 3「数值与规则表」；新增 6 原语速写建表弹窗 `QuickShorthandTableDialog`，退役设定页重复 `tables` Tab |
 | 空间地图引擎 `SpatialAtlas`（多层/行程/时态/导出） | `P/atlas/*` · `CD/atlas/*` · `S/atlas/*` | `直达` | 左栏 → 世界图册（限定审阅与暗流叠层只读） |
-| 空间地图冲突收件箱、`sceneReadback` 与 `executeStoryRedo` | `P/ipc/manifests/atlasAndCharacterGraph.manifest.ts` · `U/features/atlas/AtlasSyncConflictsDrawer.tsx` | `半接` | 冲突收件箱直达（图册顶栏抽屉）；`sceneReadback`/`executeStoryRedo` `无UI` |
+| 空间地图冲突收件箱、写作页 1-hop 空间雷达与 `sceneReadback`/`executeStoryRedo` | `P/ipc/manifests/atlasAndCharacterGraph.manifest.ts` · `U/features/atlas/AtlasSyncConflictsDrawer.tsx` · `U/features/writing/referenceDrawer/SpatialMiniRadarCard.tsx` | `半接` | 冲突收件箱直达（图册顶栏抽屉）+ 写作页右侧参考叶签 1-hop 空间雷达（封路/碰撞告警与一键跳转图册返回）；`sceneReadback`/`executeStoryRedo` 仍 `无UI` |
 
 ### 1.4 AI 工作台、技能体系、`DeepInquiry` 与 `Workbench`
 
@@ -74,13 +74,15 @@
 | 能力 | 真源 / 模块锚点 | UI 态 | 入口 / 说明 |
 |---|---|---|---|
 | 单主干 9 节点写章链 + Tier 0/1/2 自主分场门 | `A/src/nodes/{chapter-chain,compactChapterChain}.ts` · `A/prompts/*.yaml` | `直达` | 左栏 → 写作（稿件/运行双视图） |
+| 写作页融合三栏导演工作台与行内批注 | `U/features/writing/{DirectorWorkbenchShell,WritingTopStageBar,FiveSignalAuditPanel,InlineManuscriptReviewTray,PostWriteVerificationTab}.tsx` | `直达` | 左栏 → 写作（4 阶段顶栏、无损专注模式、右三叶签实时/参考/后核验、五维三态白盒与正文行内精准替换批注托盘） |
+| 单章 3 档检查点自主度（`checkpointProfile`） | `P/contracts/chapter-chain-artifacts.ts` · `A/src/contracts/run.ts` · `U/features/writing/ChapterAutonomyControl.tsx` | `直达` | `autonomous` 全自动 / `final_review` 终稿确认 / `brief_and_final` 简报+终稿 3 档切换，断点恢复保档且 `00000` 只读锁定 |
 | `postWriteMode` 写后双轨（`full_5axis` / `compact_budgeted`） | `A/src/nodes/postWriteCompactPipeline.ts` · `U/shared/components/settings/WritingSettingsPage.tsx` | `直达` | 设置页全局默认 + 写作运行条单次覆写 |
 | 方案 B 并行双独立审稿 + 零工具裁决 + E9 重审 | `A/src/nodes/{multi-review-node,screenwritingProseAuditor,standaloneChapterReview}.ts` | `直达` | 写作右抽屉「审稿」Tab（`Alt+R`） |
 | `RevisionIntent.revisionScope: 'whole_chapter_reshape'` | `P/contracts/revision-intent.ts` · `U/features/writing/RevisionScopeToggle.tsx` | `直达` | 写作改稿与 Audit-Rescue 双档力度切换 |
 | RFC v6 描绘曝光台账 & 5 章文笔漂移账本 | `SE/db/depictionExposureRepository.ts` · `A/src/lint/proseStyleDriftLedger.ts` · `U/features/bottom-panel/DepictionAndDriftView.tsx` | `直达` | 底部 `LintPanel` 交互表与释放/重置 + `MacroReviewCenter` 1 行跳转 |
 | L5 无头三层级宏审 `MacroReviewEngine` | `CD/macroReview/*` · `SE/db/macroReviewRepository.ts` · `S/ipc/macroReviewIpc.ts` | `直达` | 结构页顶栏「全书体检」直开 `MacroReviewDrawer` + 写作页 `✦` |
 | 世界沙盘整页（`ActivePage: 'world_sandbox'` / `WorldSim v2`） | `A/src/worldSim/*` · `S/ipc/worldSimV2Ipc.ts` · `U/features/world-state/WorldSandboxPage.tsx` | `直达` | 主工作区一级页（4 页签：幕后动向 / 人物信息差 / 数值与规则表 / 变化记录；`00000` 示范书 3 章纯内存演进种子开箱可见） |
-| 批量连写（`start_batch` + 参与档位） | `A/src/tool/batch-*.ts` · `U/features/writing/BatchWritingLaunchDialog.tsx` | `直达` | 写作左栏「批量连写」+ 命令面板 `startBatchWriting`（双轨隔离与 `00000` 沙盒保护，复用原生 `BatchGroup`/`BatchReportCard`） |
+| 批量连写（`start_batch` + 4 档位参与度） | `A/src/tool/batch-*.ts` · `U/features/writing/BatchWritingLaunchDialog.tsx` | `直达` | 写作左栏「批量连写」+ 命令面板 `startBatchWriting`（`smart`/`steer`/`balanced` 3 项关注分类/`hands_off` 4 档位、双轨隔离与 `00000` 沙盒保护，复用原生 `BatchGroup`/`BatchReportCard`） |
 | 五轴来源同步与聚焦增量修补 `FocusedStateRepairEngine` | `P/contracts/focused-state-repair.ts` · `S/runtime/sourceUpdates/focusedStateRepair*.ts` | `深埋` | 写作左栏「单章源头 / 批量同步」内部 |
 | 角色认知 5 阶分级 / 谣言冲突 / 过期认知差 | `P/contracts/{epistemic-gating,epistemic-partition}.ts` · `U/features/world-state/epistemic/` | `直达` | 世界沙盘 Tab 2「人物信息差」：5 阶来源筛选、冲突/过时警报栏与角色×事实矩阵 |
 | 单章 POV 审计 & 旧 `VolumeRetrospective` 孤儿通道 | `S/ipc/cocreationKernelIpc.ts` · `U/features/writing/ChapterPovAuditSection.tsx` | `直达` | 单章 POV 审计直达写作审阅抽屉；旧卷复盘 3 条孤儿通道已物理退役并由宏审吸收 |

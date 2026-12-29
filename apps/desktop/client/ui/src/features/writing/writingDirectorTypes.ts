@@ -1,3 +1,5 @@
+import type { CharacterLoreCognitionOverlay } from '../editor/characterLoreHoverExtension';
+import type { AlignedCharacterCardView } from './referenceDrawer/referenceDrawerProjections';
 import type { useAppStore } from '../../shared/store/appStore';
 import type {
   EscalateFindingsEntry,
@@ -8,6 +10,8 @@ import type { DirectorWorkbenchTab, WritingPageView } from '../../shared/store/w
 import { findQuoteMatches } from './inlineReviewAnnotations';
 
 export type { DirectorWorkbenchTab };
+
+export type WritingAuxDrawerMode = 'reference' | 'rescue' | 'review';
 
 export type WritingLayoutTier = 1 | 2 | 3;
 
@@ -278,6 +282,28 @@ export function formatResearchHandoffPrompt(
     item.reason?.trim() ? `（${item.reason.trim()}）` : '',
   ].filter(Boolean);
   return parts.join(' ');
+}
+
+/** Projects chapter-aligned character subtext/blindspots into editor hover lore overlays. */
+export function buildChapterCognitionByCardId(
+  alignedCharacters: readonly AlignedCharacterCardView[],
+): Readonly<Record<string, CharacterLoreCognitionOverlay>> | undefined {
+  let result: Record<string, CharacterLoreCognitionOverlay> | undefined;
+  for (const ch of alignedCharacters) {
+    const sub = ch.agendaSubtext;
+    if (!sub) continue;
+    const blindspots = sub.blindSpots.filter((s) => s.trim().length > 0);
+    const knownFacts = sub.localSuperiorityCards.filter((s) => s.trim().length > 0);
+    const subtextTension = (sub.dramaticMisalignmentCue || sub.privateScheme || '').trim();
+    if (!blindspots.length && !knownFacts.length && !subtextTension) continue;
+    result ??= {};
+    result[ch.id] = {
+      ...(blindspots.length ? { blindspots } : {}),
+      ...(knownFacts.length ? { knownFacts } : {}),
+      ...(subtextTension ? { subtextTension } : {}),
+    };
+  }
+  return result;
 }
 
 export type DeriveWritingStagesInput = {

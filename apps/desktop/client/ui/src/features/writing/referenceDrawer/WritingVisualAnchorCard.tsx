@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type { VisualAssetRecord, VisualOpportunityCandidate } from '@closure/shared-contracts';
+import {
+  doesEffectiveRatingTrackAllowAdult,
+  type EffectiveRatingTrack,
+  type VisualAssetRecord,
+  type VisualOpportunityCandidate,
+} from '@closure/shared-contracts';
 import { Badge, Button, FluentIcon } from '../../../shared/components/fluent';
 import { useVisualHostHydration } from '../../../shared/hooks/useVisualHostHydration';
 import { useI18n } from '../../../shared/i18n/useI18n';
@@ -19,7 +24,18 @@ export interface WritingVisualAnchorCardProps {
   chapterId?: string;
   alignedCharacters: readonly AlignedCharacterCardView[];
   alignedPropsAndLocations: readonly AlignedPropOrLocationView[];
+  effectiveRatingTrack?: EffectiveRatingTrack;
 }
+
+const isRestrictedCandidate = (c: VisualOpportunityCandidate, allowAdult: boolean): boolean => {
+  if (allowAdult) return false;
+  const m = c as VisualOpportunityCandidate & {
+    rail?: string;
+    ratingScope?: string;
+    adultOnly?: boolean;
+  };
+  return m.rail === 'adult_only' || m.ratingScope === 'adult_only' || m.adultOnly === true;
+};
 
 function findSubjectAsset(
   assets: readonly VisualAssetRecord[],
@@ -31,36 +47,30 @@ function findSubjectAsset(
   const active = assets.filter(
     (a) => !a.deletedAt && a.blurOverride !== 'force_blur' && a.rail !== 'adult_only',
   );
+  const hayOf = (a: VisualAssetRecord) => `${a.assetId} ${a.relativePath}`.toLowerCase();
   if (normSub) {
-    const exact = active.find((a) => {
-      const hay = `${a.assetId} ${a.relativePath}`.toLowerCase();
-      return hay.includes(normId) && hay.includes(normSub);
-    });
-    if (exact) return exact;
-    const bySub = active.find((a) =>
-      `${a.assetId} ${a.relativePath}`.toLowerCase().includes(normSub),
-    );
-    if (bySub) return bySub;
-  }
-  const sheetFirst = active.find((a) => {
-    const hay = `${a.assetId} ${a.relativePath}`.toLowerCase();
     return (
-      hay.includes(normId) &&
-      (hay.includes('sheet') || hay.includes('turnaround') || hay.includes('master'))
+      active.find((a) => hayOf(a).includes(normId) && hayOf(a).includes(normSub)) ??
+      active.find((a) => hayOf(a).includes(normSub)) ??
+      null
     );
-  });
-  if (sheetFirst) return sheetFirst;
+  }
   return (
-    active.find((a) => `${a.assetId} ${a.relativePath}`.toLowerCase().includes(normId)) ?? null
+    active.find(
+      (a) =>
+        hayOf(a).includes(normId) &&
+        (hayOf(a).includes('sheet') ||
+          hayOf(a).includes('turnaround') ||
+          hayOf(a).includes('master')),
+    ) ??
+    active.find((a) => hayOf(a).includes(normId)) ??
+    null
   );
 }
 
 /**
- * WritingReferenceDrawer-only visual anchor card:
- * - Present character turnaround/portrait thumbnails
- * - Current location concept art thumbnails
- * - At most 1-line silent Visual Director micro-prompt
- * Strictly lives inside WritingReferenceDrawer (NEVER in TiptapEditor / manuscript body).
+ * Strictly read-only visual anchor card inside DirectorReferenceTab:
+ * - Excludes deleted, force_blur, and adult_only assets; zero auto-generation triggers.
  */
 export function WritingVisualAnchorCard({
   projectPath,
@@ -68,13 +78,11 @@ export function WritingVisualAnchorCard({
   chapterId,
   alignedCharacters,
   alignedPropsAndLocations,
+  effectiveRatingTrack = 'all_ages',
 }: WritingVisualAnchorCardProps) {
   useVisualHostHydration({ projectId, projectPath });
   const { resolvedLocale, setActivePage } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      setActivePage: s.setActivePage,
-    })),
+    useShallow((s) => ({ resolvedLocale: s.resolvedLocale, setActivePage: s.setActivePage })),
   );
   const {
     visualAssets,
@@ -91,9 +99,9 @@ export function WritingVisualAnchorCard({
       dismissVisualDirectorCandidate: s.dismissVisualDirectorCandidate,
     })),
   );
-
   const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(() => new Set());
   const { t } = useI18n(resolvedLocale);
+  const allowAdult = doesEffectiveRatingTrackAllowAdult(effectiveRatingTrack);
 
   const characterAnchors = useMemo(() => {
     const sorted = [...alignedCharacters].sort(
@@ -102,74 +110,73 @@ export function WritingVisualAnchorCard({
     return sorted.slice(0, 6).map((ch) => {
       const hiddenMask = ch.masquerades.find((m) => !m.isExposedAtHorizon);
       const maskAsset = hiddenMask ? findSubjectAsset(visualAssets, ch.id, hiddenMask.id) : null;
-      const baseAsset = findSubjectAsset(visualAssets, ch.id);
-      const picked = maskAsset ?? baseAsset;
-      const url =
-        picked && projectPath ? studioMediaUrl(projectPath, picked.relativePath) : undefined;
+      const picked = maskAsset ?? findSubjectAsset(visualAssets, ch.id);
       return {
         id: ch.id,
         name: ch.name,
         maskCodename: maskAsset && hiddenMask ? hiddenMask.codename : undefined,
-        assetId: picked?.assetId,
-        url,
+        url: picked && projectPath ? studioMediaUrl(projectPath, picked.relativePath) : undefined,
       };
     });
   }, [alignedCharacters, visualAssets, projectPath]);
 
-  const locationAnchors = useMemo(() => {
-    const locs = alignedPropsAndLocations.filter((item) => item.cardType === 'location');
-    return locs.slice(0, 3).map((loc) => {
-      const asset = findSubjectAsset(visualAssets, loc.id);
-      const url =
-        asset && projectPath ? studioMediaUrl(projectPath, asset.relativePath) : undefined;
-      return {
-        id: loc.id,
-        name: loc.name,
-        assetId: asset?.assetId,
-        url,
-      };
-    });
-  }, [alignedPropsAndLocations, visualAssets, projectPath]);
+  const locationAnchors = useMemo(
+    () =>
+      alignedPropsAndLocations
+        .filter((item) => item.cardType === 'location')
+        .slice(0, 3)
+        .map((loc) => {
+          const asset = findSubjectAsset(visualAssets, loc.id);
+          return {
+            id: loc.id,
+            name: loc.name,
+            url: asset && projectPath ? studioMediaUrl(projectPath, asset.relativePath) : undefined,
+          };
+        }),
+    [alignedPropsAndLocations, visualAssets, projectPath],
+  );
 
   const directorHint = useMemo<VisualOpportunityCandidate | null>(() => {
     if (visualDirectorPolicy === 'manual_only') return null;
     const candidates = (visualDirectorPlan?.candidates ?? []).filter(
-      (c) => c.decision !== 'skip' && !dismissedIds.has(c.candidateId),
+      (c) =>
+        c.decision !== 'skip' &&
+        !dismissedIds.has(c.candidateId) &&
+        !isRestrictedCandidate(c, allowAdult),
     );
     if (candidates.length === 0) return null;
-
     const charIds = new Set(alignedCharacters.map((c) => c.id));
     const locIds = new Set(
       alignedPropsAndLocations.filter((i) => i.cardType === 'location').map((i) => i.id),
     );
-
     if (chapterId) {
-      const chapterEvent = candidates.find(
+      const ev = candidates.find(
         (c) =>
           c.assetClass === 'event_cg' &&
           (c.subjectId === chapterId ||
-            (c.evidence ?? []).some((ev) => (ev.sourceIds ?? []).includes(chapterId))),
+            (c.evidence ?? []).some((e) => (e.sourceIds ?? []).includes(chapterId))),
       );
-      if (chapterEvent) return chapterEvent;
+      if (ev) return ev;
     }
-
-    const charHit = candidates.find(
-      (c) =>
-        (c.assetClass === 'character_sheet_multi_view' || c.assetClass === 'character_portrait') &&
-        charIds.has(c.subjectId),
+    return (
+      candidates.find(
+        (c) =>
+          (c.assetClass === 'character_sheet_multi_view' ||
+            c.assetClass === 'character_portrait') &&
+          charIds.has(c.subjectId),
+      ) ??
+      candidates.find(
+        (c) =>
+          (c.assetClass === 'master_background' || c.assetClass === 'lighting_variant') &&
+          locIds.has(c.subjectId),
+      ) ??
+      null
     );
-    if (charHit) return charHit;
-
-    const locHit = candidates.find(
-      (c) =>
-        (c.assetClass === 'master_background' || c.assetClass === 'lighting_variant') &&
-        locIds.has(c.subjectId),
-    );
-    return locHit ?? null;
   }, [
     visualDirectorPolicy,
     visualDirectorPlan?.candidates,
     dismissedIds,
+    allowAdult,
     chapterId,
     alignedCharacters,
     alignedPropsAndLocations,
@@ -177,34 +184,38 @@ export function WritingVisualAnchorCard({
 
   const hasAnyThumb =
     characterAnchors.some((a) => Boolean(a.url)) || locationAnchors.some((a) => Boolean(a.url));
-  const hasAnyAnchorEntry = characterAnchors.length > 0 || locationAnchors.length > 0;
-
-  if (!hasAnyAnchorEntry && !directorHint) {
-    return null;
-  }
+  if (characterAnchors.length === 0 && locationAnchors.length === 0 && !directorHint) return null;
 
   const effectiveProjectId = projectId ?? visualDirectorPlan?.projectId;
   const directorRationale = directorHint
     ? formatVisualDirectorCandidateRationale(directorHint, t)
     : '';
-
   const openStudio = (tab: 'gallery' | 'director' | 'composer') => {
     setVisualActiveStudioTab(tab);
     setActivePage('image_gen');
   };
-
   const handleDismiss = () => {
     if (!directorHint) return;
     setDismissedIds((prev) => new Set(prev).add(directorHint.candidateId));
-    if (effectiveProjectId) {
+    if (effectiveProjectId)
       void dismissVisualDirectorCandidate(effectiveProjectId, directorHint.candidateId);
-    }
   };
+  const charTitle = (item: (typeof characterAnchors)[number]) =>
+    item.maskCodename
+      ? t('writingReferenceDrawer.visualAnchors.maskTooltip', {
+          name: item.name,
+          codename: item.maskCodename,
+        })
+      : item.name;
+  const boundLocs = locationAnchors.filter((loc) => Boolean(loc.url));
+  const unboundLocs = locationAnchors.filter((loc) => !loc.url);
 
   return (
     <section
       className={`writing-ref-card writing-ref-visual-card${hasAnyThumb ? '' : ' is-compact-empty'}`}
       data-testid="ref-card-visual-anchors"
+      data-rating-track={effectiveRatingTrack}
+      data-readonly="true"
       aria-label={t('writingReferenceDrawer.visualAnchors.ariaLabel')}
     >
       <header className="writing-ref-card-head">
@@ -239,14 +250,7 @@ export function WritingVisualAnchorCard({
                     className="writing-ref-visual-tile"
                     data-writing-visual-character={item.id}
                     onClick={() => openStudio(item.url ? 'gallery' : 'composer')}
-                    title={
-                      item.maskCodename
-                        ? t('writingReferenceDrawer.visualAnchors.maskTooltip', {
-                            name: item.name,
-                            codename: item.maskCodename,
-                          })
-                        : item.name
-                    }
+                    title={charTitle(item)}
                   >
                     {item.url ? (
                       <img
@@ -267,68 +271,59 @@ export function WritingVisualAnchorCard({
               </div>
             </div>
           )}
-
-          {locationAnchors.length > 0 &&
-            (() => {
-              const boundLocationAnchors = locationAnchors.filter((loc) => Boolean(loc.url));
-              const unboundLocationAnchors = locationAnchors.filter((loc) => !loc.url);
-              return (
-                <div
-                  className="writing-ref-visual-group"
-                  data-testid="writing-ref-location-anchors"
-                >
-                  <span className="writing-ref-visual-label">
-                    {t('writingReferenceDrawer.visualAnchors.locationConceptArt')}
-                  </span>
-                  {boundLocationAnchors.length > 0 && (
-                    <div className="writing-ref-visual-locations">
-                      {boundLocationAnchors.map((loc) => (
-                        <Button
-                          appearance="transparent"
-                          size="small"
-                          key={loc.id}
-                          type="button"
-                          className="writing-ref-visual-loc-tile"
-                          data-writing-visual-location={loc.id}
-                          onClick={() => openStudio('gallery')}
-                          title={loc.name}
-                        >
-                          <img
-                            src={loc.url}
-                            alt={loc.name}
-                            loading="lazy"
-                            decoding="async"
-                            className="writing-ref-visual-loc-tile__img"
-                          />
-                          <span className="writing-ref-visual-loc-tile__name">{loc.name}</span>
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                  {unboundLocationAnchors.length > 0 && (
-                    <div className="writing-ref-visual-loc-empty-list">
-                      {unboundLocationAnchors.map((loc) => (
-                        <Button
-                          key={loc.id}
-                          appearance="subtle"
-                          size="small"
-                          className="writing-ref-visual-loc-empty-row"
-                          data-writing-visual-location={loc.id}
-                          onClick={() => openStudio('composer')}
-                          title={loc.name}
-                          icon={<FluentIcon name="pin" width={12} height={12} />}
-                        >
-                          <span className="writing-ref-visual-loc-empty-row__name">{loc.name}</span>
-                          <span className="writing-ref-visual-loc-empty-row__hint">
-                            {t('writingReferenceDrawer.visualAnchors.locationArtUnbound')}
-                          </span>
-                        </Button>
-                      ))}
-                    </div>
-                  )}
+          {locationAnchors.length > 0 && (
+            <div className="writing-ref-visual-group" data-testid="writing-ref-location-anchors">
+              <span className="writing-ref-visual-label">
+                {t('writingReferenceDrawer.visualAnchors.locationConceptArt')}
+              </span>
+              {boundLocs.length > 0 && (
+                <div className="writing-ref-visual-locations">
+                  {boundLocs.map((loc) => (
+                    <Button
+                      appearance="transparent"
+                      size="small"
+                      key={loc.id}
+                      type="button"
+                      className="writing-ref-visual-loc-tile"
+                      data-writing-visual-location={loc.id}
+                      onClick={() => openStudio('gallery')}
+                      title={loc.name}
+                    >
+                      <img
+                        src={loc.url}
+                        alt={loc.name}
+                        loading="lazy"
+                        decoding="async"
+                        className="writing-ref-visual-loc-tile__img"
+                      />
+                      <span className="writing-ref-visual-loc-tile__name">{loc.name}</span>
+                    </Button>
+                  ))}
                 </div>
-              );
-            })()}
+              )}
+              {unboundLocs.length > 0 && (
+                <div className="writing-ref-visual-loc-empty-list">
+                  {unboundLocs.map((loc) => (
+                    <Button
+                      key={loc.id}
+                      appearance="subtle"
+                      size="small"
+                      className="writing-ref-visual-loc-empty-row"
+                      data-writing-visual-location={loc.id}
+                      onClick={() => openStudio('composer')}
+                      title={loc.name}
+                      icon={<FluentIcon name="pin" width={12} height={12} />}
+                    >
+                      <span className="writing-ref-visual-loc-empty-row__name">{loc.name}</span>
+                      <span className="writing-ref-visual-loc-empty-row__hint">
+                        {t('writingReferenceDrawer.visualAnchors.locationArtUnbound')}
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <div className="writing-ref-visual-compact-row">
@@ -346,14 +341,7 @@ export function WritingVisualAnchorCard({
                   className="writing-ref-visual-chip"
                   data-writing-visual-character={item.id}
                   onClick={() => openStudio('composer')}
-                  title={
-                    item.maskCodename
-                      ? t('writingReferenceDrawer.visualAnchors.maskTooltip', {
-                          name: item.name,
-                          codename: item.maskCodename,
-                        })
-                      : item.name
-                  }
+                  title={charTitle(item)}
                 >
                   <FluentIcon name="people" width={12} height={12} />
                   <span>{item.name}</span>

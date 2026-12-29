@@ -6,6 +6,7 @@ import type {
   BgTaskInitiator,
   ChainModelHistory,
   ChapterDerivationStatusResult,
+  ClosureDesktopApi,
   CompileRevisionIntentInput,
   CompileRevisionIntentResult,
   CurrentChapterReview,
@@ -474,11 +475,9 @@ export function streamAgentMessage(
   sessionId: string,
   content: string,
   attachments?: Attachment[],
-  options?: Pick<
-    Parameters<
-      import('@closure/shared-contracts').ClosureDesktopApi['agent']['streamAgentMessage']
-    >[0],
-    'childRoundTarget' | 'childRoundActionId' | 'resumeTurn' | 'postWriteMode'
+  options?: Omit<
+    Parameters<ClosureDesktopApi['agent']['streamAgentMessage']>[0],
+    'sessionId' | 'content' | 'attachments'
   >,
 ): Promise<StreamAgentMessageResult> {
   return (getDesktopBridge()?.agent ?? initialApi!.agent).streamAgentMessage({

@@ -71,6 +71,7 @@ import {
   CHARACTER_LORE_CLOSE_GRACE_MS,
   CHARACTER_LORE_HOVER_DELAY_MS,
   findCharacterLoreAtPointer,
+  type CharacterLoreCognitionOverlay,
   type CharacterLoreHit,
 } from './characterLoreHoverExtension';
 import { EditorHoverLoreTooltip } from './EditorHoverLoreTooltip';
@@ -130,6 +131,7 @@ type TiptapEditorProps = {
   onScenarioPivot?: (beatPrompt: string) => void;
   /** Read-only inline review highlights (zero doc mutation, zero undo stack pollution). */
   reviewHighlightQuotes?: readonly ReviewHighlightQuote[];
+  cognitionByCardId?: Readonly<Record<string, CharacterLoreCognitionOverlay>>;
 };
 
 function normalizeBlockNewlines(raw: string): string {
@@ -150,16 +152,7 @@ function buildNormalizedTextPositionMap(doc: RevealDocLike): { text: string; pos
   return { text: normChars.join(''), positions: normPositions };
 }
 
-/**
- * CR-004：reveal 请求 → ProseMirror 选区范围。两级粒度（导出供测试）：
- * 1. **文本精确定位**（reveal.text 非空且在展平 doc 文本中命中）：选区覆盖命中原串——
- *    markdown 渲染块结构与源文本行非一一对应（段落间空行不产块），按命中文字定位比
- *    行号换算可靠；
- * 2. **行号近似降级**（无 text / 未命中）：第 N 个 textblock ≈ 源文本第 N 行——散文
- *    markdown 一段一行时即精确行；有段落间空行时偏移近似（滚动到大致段落 + 光标按列
- *    落位）。行号越界夹取到最后一块（文末）。
- * 返回 null = 空文档无处可落。
- */
+/** Maps a FileRevealRequest to a ProseMirror selection range (exact text match or line fallback). */
 export function resolveRevealRange(
   doc: RevealDocLike,
   reveal: FileRevealRequest,
@@ -597,6 +590,7 @@ export function TiptapEditor({
   externalSyncVersion,
   onScenarioPivot,
   reviewHighlightQuotes,
+  cognitionByCardId,
 }: TiptapEditorProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
@@ -604,7 +598,8 @@ export function TiptapEditor({
   const currentProject = useAppStore((s) => s.currentProject);
   const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const activeProjectPath = currentProject?.path ?? null;
-  const isWritingActive = useAppStore((s) => s.activePage === 'writing');
+  const activePage = useAppStore((s) => s.activePage);
+  const isWritingActive = activePage === 'writing';
   const isSandboxShowcase = Boolean(
     (currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
   );
@@ -971,10 +966,9 @@ export function TiptapEditor({
     }
   }, []);
 
-  // Wave 7: Character name index recomputed strictly on asset_cards / rating-track change (never per keystroke).
   const characterLoreIndex = useMemo(
-    () => buildCharacterLoreIndex(rawAssetCards, { allowAdult: allowAdultLore }),
-    [rawAssetCards, allowAdultLore],
+    () => buildCharacterLoreIndex(rawAssetCards, { allowAdult: allowAdultLore, cognitionByCardId }),
+    [rawAssetCards, allowAdultLore, cognitionByCardId],
   );
 
   const clearCharacterLoreOpenTimer = useCallback(() => {
@@ -1011,7 +1005,7 @@ export function TiptapEditor({
 
   useEffect(() => {
     dismissCharacterLore();
-  }, [activeProjectPath, isWritingActive, allowAdultLore, dismissCharacterLore]);
+  }, [activeProjectPath, activePage, allowAdultLore, dismissCharacterLore]);
 
   useEffect(() => {
     if (!activeCharacterLore) return;
@@ -2033,6 +2027,7 @@ export function TiptapEditor({
                 type="button"
                 className={`tiptap-toolbar-location-toggle${locationHintsEnabled ? ' is-active' : ''}`}
                 aria-pressed={locationHintsEnabled}
+                aria-label={t('writing.atlasLocation.hintsToggleLabel')}
                 data-testid="tiptap-location-hints-toggle"
                 title={
                   locationHintsEnabled
@@ -2045,12 +2040,11 @@ export function TiptapEditor({
                 }
                 onClick={() => {
                   setLocationHintsEnabled((prev) => {
-                    const next = !prev;
-                    if (!next) {
+                    if (prev) {
                       clearLocationHoverTimer();
                       setActiveLocationCard(null);
                     }
-                    return next;
+                    return !prev;
                   });
                 }}
               >

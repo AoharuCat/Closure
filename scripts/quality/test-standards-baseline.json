@@ -2349,7 +2349,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/visualHostTouchpoints.test.tsx",
-      "maxLines": 1471
+      "maxLines": 1464
     },
     {
       "rule": "max-test-file-lines",
@@ -2379,7 +2379,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/worldSimV2Touchpoints.test.tsx",
-      "maxLines": 1096
+      "maxLines": 1090
     },
     {
       "rule": "max-test-file-lines",

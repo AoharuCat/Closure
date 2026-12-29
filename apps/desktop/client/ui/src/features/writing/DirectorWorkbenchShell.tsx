@@ -23,9 +23,8 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useWorkbenchMessages } from '../agent-panel/useWorkbenchMessages';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
-import { useAuxDrawerEscapeClose } from './WritingAuxDrawerHeader';
 import type { DirectorWorkbenchTab, WritingPanelRenderMode } from './writingDirectorTypes';
-import { clampDockedDirectorWidth } from './writingLayoutPolicy';
+import { clampDockedDirectorWidth, useAuxDrawerEscapeClose } from './writingLayoutPolicy';
 
 export interface DirectorWorkbenchShellProps {
   mode: WritingPanelRenderMode;
@@ -263,7 +262,11 @@ export function DirectorWorkbenchShell({
             aria-label={t('writing.director.tabsAriaLabel')}
             onTabSelect={(_, data) => onSelectTab(data.value as DirectorWorkbenchTab)}
           >
-            <Tab value="live" data-testid="director-tab-live">
+            <Tab
+              value="live"
+              data-testid="director-tab-live"
+              title={t('writing.director.tabs.live')}
+            >
               <span className="writing-director-tab-label">{t('writing.director.tabs.live')}</span>
               {liveStatus ? (
                 <StatusIndicator
@@ -275,12 +278,20 @@ export function DirectorWorkbenchShell({
                 />
               ) : null}
             </Tab>
-            <Tab value="reference" data-testid="director-tab-reference">
+            <Tab
+              value="reference"
+              data-testid="director-tab-reference"
+              title={t('writing.director.tabs.reference')}
+            >
               <span className="writing-director-tab-label">
                 {t('writing.director.tabs.reference')}
               </span>
             </Tab>
-            <Tab value="postwrite" data-testid="director-tab-postwrite">
+            <Tab
+              value="postwrite"
+              data-testid="director-tab-postwrite"
+              title={t('writing.director.tabs.postwrite')}
+            >
               <span className="writing-director-tab-label">
                 {t('writing.director.tabs.postwrite')}
               </span>
@@ -348,7 +359,7 @@ export function DirectorWorkbenchShell({
             <Textarea
               className="writing-director-steering__input"
               size="small"
-              rows={2}
+              rows={activeTab === 'live' ? 2 : 1}
               value={draft}
               disabled={composerDisabled}
               placeholder={t(

@@ -7,6 +7,7 @@ import { ImagePreview } from './file-editor/ImagePreview';
 import { DocxPreview } from './file-editor/DocxPreview';
 import { TextFileEditor } from './TextFileEditor';
 import { FileConflictBanner } from './FileConflictBanner';
+import type { CharacterLoreCognitionOverlay } from './characterLoreHoverExtension';
 import type { ReviewHighlightQuote } from './TiptapEditor';
 
 /**
@@ -36,6 +37,8 @@ type EmbeddedFileEditorProps = {
   hideOutline?: boolean;
   /** Read-only inline review highlights forwarded into TiptapEditor. */
   reviewHighlightQuotes?: readonly ReviewHighlightQuote[];
+  /** Optional chapter-scoped character cognition blindspots for hover lore cards. */
+  cognitionByCardId?: Readonly<Record<string, CharacterLoreCognitionOverlay>>;
 };
 
 /**
@@ -58,6 +61,7 @@ export function EmbeddedFileEditor({
   hideHeader = false,
   hideOutline = false,
   reviewHighlightQuotes,
+  cognitionByCardId,
 }: EmbeddedFileEditorProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const file = useAppStore((s) => s.openFiles.find((f) => f.path === path));
@@ -85,6 +89,7 @@ export function EmbeddedFileEditor({
           file={file}
           hideOutline={hideOutline}
           reviewHighlightQuotes={reviewHighlightQuotes}
+          cognitionByCardId={cognitionByCardId}
         />
       </>
     );
