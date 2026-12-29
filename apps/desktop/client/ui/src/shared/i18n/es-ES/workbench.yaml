@@ -127,6 +127,7 @@ workbench:
     copyHere: "Copiar a esta charla"
     today: "Hoy"
     sessionPrefix: "Sesión {id}"
+    legacySession: "Registro de sincronización anterior"
     ownerOwn: "Esta charla · Editable"
     ownerShared: "De «{session}» · Solo lectura"
     ownerSharedWithTime: "De «{session}» · {time} · Solo lectura"

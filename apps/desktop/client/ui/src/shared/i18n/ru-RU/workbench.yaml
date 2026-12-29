@@ -127,6 +127,7 @@ workbench:
     copyHere: "Копировать в этот диалог"
     today: "Сегодня"
     sessionPrefix: "Сессия {id}"
+    legacySession: "Предыдущая запись синхронизации"
     ownerOwn: "Текущий диалог · Правка"
     ownerShared: "Из «{session}» · Только чтение"
     ownerSharedWithTime: "Из «{session}» · {time} · Только чтение"

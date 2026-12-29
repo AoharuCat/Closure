@@ -1,6 +1,11 @@
 import type { z } from 'zod';
-import type { ChapterBrief } from '@closure/shared-contracts';
+import {
+  isAdultOnlyAssetCard,
+  type CardSchemaSpec,
+  type ChapterBrief,
+} from '@closure/shared-contracts';
 import type { RunSnapshotSummary } from '../../contracts/run';
+import { extractOverrideTargetKeys } from '../../nodes/writerNodeAuthorialHelper';
 import type { AuthorAnswer, ToolContext } from '../../types';
 import { dispatchAdjudicator } from './adjudicatorAndPrevFeedback';
 import { readPlanEscalate, type writeChapterParams } from './paramsAndProjectInput';
@@ -24,6 +29,13 @@ const INTERNAL_FIELD_REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bchapterBrief\.characterProgressions\b/g, '角色成长推进'],
   [/\bcharacterProgressions\b/g, '角色成长推进'],
   [/\bcharacter_progressions\b/g, '角色成长推进'],
+  [/\bcraftBlueprint\.infoGapHook\b/g, '信息差钩子'],
+  [/\bcraftBlueprint(?:\.[A-Za-z0-9_]+)*\b/g, '技法蓝图'],
+  [/\bnamingProfile\.deprecatedNames\b/g, '已废弃旧名'],
+  [/\bnamingProfile(?:\.[A-Za-z0-9_]+)*\b/g, '命名设定'],
+  [/\bevolutionStages\[\d+\]/g, '成长阶段'],
+  [/\bevolutionStages\b/g, '成长阶段'],
+  [/\bdetails(?:\.[A-Za-z0-9_]+)+\b/g, '设定细项'],
   [/\bturningPoint\b/g, '成长转折点'],
   [/\bturning_point\b/g, '成长转折点'],
   [/\bmustHide\b/g, '本章禁露信息'],
@@ -38,6 +50,40 @@ const INTERNAL_FIELD_REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bverify_exhausted\b/g, '核查缺漏未清'],
 ];
 
+const ENTITY_PREFIX_LABELS: Readonly<Record<string, string>> = {
+  char: '角色',
+  org: '组织',
+  loc: '地点',
+};
+
+function formatEntitySlug(slug: string): string {
+  return slug
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+/** Builds a lowercase entity ID -> display name lookup map from project asset cards (fail-closed on adult_only cards). */
+export function buildEntityDisplayNameMap(
+  assetCards: unknown,
+  options?: { allowAdult?: boolean; cardSchema?: CardSchemaSpec | null },
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  if (!Array.isArray(assetCards)) return map;
+  const allowAdult = options?.allowAdult === true;
+  for (const item of assetCards) {
+    if (!item || typeof item !== 'object') continue;
+    if (!allowAdult && isAdultOnlyAssetCard(item, options?.cardSchema)) continue;
+    const rec = item as Record<string, unknown>;
+    const id = typeof rec.id === 'string' ? rec.id.trim().toLowerCase() : '';
+    const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+    if (id && name && id !== '__proto__' && id !== 'constructor' && id !== 'prototype')
+      map[id] = name;
+  }
+  return map;
+}
+
 export const PLAN_ESCALATION_OVERRIDE_CANDIDATE_INDEX = 2;
 export const PLAN_ESCALATION_OVERRIDE_HEADLINE = '我已知晓冲突，直接按当前规划开写';
 export const PRE_DRAFT_RESEARCH_OVERRIDE_CANDIDATE_INDEX = 0;
@@ -45,22 +91,64 @@ export const PRE_DRAFT_RESEARCH_OVERRIDE_HEADLINE = '认可规避方案，直接
 
 export function formatPlanReviewDimensionLabel(dimension: string): string {
   const trimmed = dimension.trim();
-  if (!trimmed) return '规划项';
-  return PLAN_REVIEW_DIMENSION_LABELS[trimmed.toLowerCase()] ?? trimmed;
+  const key = trimmed.toLowerCase();
+  return !trimmed
+    ? '规划项'
+    : Object.hasOwn(PLAN_REVIEW_DIMENSION_LABELS, key)
+      ? PLAN_REVIEW_DIMENSION_LABELS[key]!
+      : trimmed;
 }
 
-/** Replaces internal schema/field identifiers with readable Chinese labels for author-facing prompts. */
-export function sanitizeAuthorFacingPauseText(text: string): string {
+/** Replaces internal schema/field/entity identifiers with readable Chinese labels for author-facing prompts. */
+export function sanitizeAuthorFacingPauseText(
+  text: string,
+  entityDisplayNames?: Readonly<Record<string, string>>,
+): string {
   let out = text.replace(/\s+/g, ' ').trim();
-  for (const [pattern, replacement] of INTERNAL_FIELD_REPLACEMENTS) {
+  for (const [pattern, replacement] of INTERNAL_FIELD_REPLACEMENTS)
     out = out.replace(pattern, replacement);
-  }
+  out = out.replace(
+    /\b(?:sc|s)-(\d+)-(\d+)\b/gi,
+    (_, ch: string, sc: string) => `第${Number(ch)}章第${Number(sc)}场`,
+  );
+  out = out.replace(/\bep-(\d+)\b/gi, (_, ch: string) => `第${Number(ch)}章`);
+  out = out.replace(
+    /\b(char|org|loc)-([a-z0-9][a-z0-9_-]*)\b/gi,
+    (full, pfx: string, slug: string) => {
+      const key = full.toLowerCase();
+      if (entityDisplayNames && Object.hasOwn(entityDisplayNames, key))
+        return entityDisplayNames[key]!;
+      const pfxKey = pfx.toLowerCase();
+      const label = Object.hasOwn(ENTITY_PREFIX_LABELS, pfxKey)
+        ? ENTITY_PREFIX_LABELS[pfxKey]!
+        : '条目';
+      return `${label} ${formatEntitySlug(slug)}`;
+    },
+  );
   return out;
 }
 
-function truncateLine(text: string, maxChars: number): string {
-  const clean = sanitizeAuthorFacingPauseText(text);
-  return clean.length <= maxChars ? clean : `${clean.slice(0, maxChars - 1)}…`;
+function findLastBoundary(windowText: string, minCut: number, re: RegExp): number {
+  for (let i = windowText.length - 1; i >= minCut; i -= 1) {
+    if (re.test(windowText[i]!)) return i;
+  }
+  return -1;
+}
+
+function truncateLine(
+  text: string,
+  maxChars = 240,
+  entityDisplayNames?: Readonly<Record<string, string>>,
+): string {
+  const clean = sanitizeAuthorFacingPauseText(text, entityDisplayNames);
+  if (clean.length <= maxChars) return clean;
+  const minCut = Math.floor(maxChars * 0.55);
+  const windowText = clean.slice(0, maxChars);
+  const terminalIdx = findLastBoundary(windowText, minCut, /[。！？]/);
+  if (terminalIdx >= minCut) return clean.slice(0, terminalIdx + 1);
+  const clauseIdx = findLastBoundary(windowText, minCut, /[；，;,]/);
+  if (clauseIdx >= minCut) return `${clean.slice(0, clauseIdx).trimEnd()}…`;
+  return `${clean.slice(0, maxChars - 1).trimEnd()}…`;
 }
 
 export function hasNonEmptyDraftProse(summary: RunSnapshotSummary): boolean {
@@ -105,98 +193,107 @@ export function buildChapterContentQuestionId(args: {
   return `chapter-content:${args.source}:${ep}:${run}`;
 }
 
-/** Extracts concise conflict summary lines to carry into author override acknowledgements. */
-export function collectAcknowledgedConflictSummary(args: {
+/** Extracts summary lines, raw issue descriptions, and normalized scene/entity target keys for override matching. */
+export function collectAcknowledgedOverrideDetails(args: {
   planEscalateAtDispatch?: ReturnType<typeof readPlanEscalate>;
   researchSuspension?: RunSnapshotSummary['researchSuspension'];
-}): string[] {
-  const out: string[] = [];
+  entityDisplayNames?: Readonly<Record<string, string>>;
+}): {
+  acknowledgedConflictSummary: string[];
+  acknowledgedIssues: string[];
+  acknowledgedTargets: string[];
+} {
+  const summaryOut: string[] = [];
+  const rawIssues: string[] = [];
+  const targetSet = new Set<string>();
+  const names = args.entityDisplayNames;
+  const recordRaw = (text: string | undefined) => {
+    const normalized = text?.replace(/\s+/g, ' ').trim();
+    if (!normalized) return;
+    rawIssues.push(normalized.length > 600 ? normalized.slice(0, 600) : normalized);
+    for (const key of extractOverrideTargetKeys(normalized)) targetSet.add(key);
+  };
   if (args.planEscalateAtDispatch) {
-    const picked = args.planEscalateAtDispatch.findings.some((f) => f.severity === 'hard')
-      ? args.planEscalateAtDispatch.findings.filter((f) => f.severity === 'hard')
-      : args.planEscalateAtDispatch.findings;
-    for (const f of picked.slice(0, 6)) {
-      out.push(truncateLine(`${formatPlanReviewDimensionLabel(f.dimension)}：${f.note}`, 160));
+    const findings = args.planEscalateAtDispatch.findings;
+    const picked = findings.some((f) => f.severity === 'hard')
+      ? findings.filter((f) => f.severity === 'hard')
+      : findings;
+    for (const f of picked.slice(0, 8)) {
+      if (summaryOut.length < 6) {
+        summaryOut.push(
+          truncateLine(`${formatPlanReviewDimensionLabel(f.dimension)}：${f.note}`, 240, names),
+        );
+      }
+      recordRaw(`${f.dimension} ${f.grounding ?? ''} ${f.note}`);
     }
   }
   if (args.researchSuspension) {
     const susp = args.researchSuspension;
-    for (const c of (susp.evidence?.contradictions ?? []).slice(0, 4)) {
-      out.push(truncateLine(c.desc, 160));
+    for (const c of (susp.evidence?.contradictions ?? []).slice(0, 8)) {
+      summaryOut.push(truncateLine(c.desc, 240, names));
+      recordRaw(c.desc);
     }
-    for (const d of (susp.evidence?.deviations ?? []).slice(0, 4)) {
-      out.push(
-        truncateLine(`场次 ${d.scene_ref}：${d.plan_says} → ${d.brief_says}（${d.reason}）`, 160),
-      );
+    for (const d of (susp.evidence?.deviations ?? []).slice(0, 8)) {
+      const line = `场次 ${d.scene_ref}：${d.plan_says} → ${d.brief_says}（${d.reason}）`;
+      summaryOut.push(truncateLine(line, 240, names));
+      recordRaw(line);
     }
-    for (const g of (susp.gaps ?? susp.evidence?.verdict?.gaps ?? []).slice(0, 4)) {
-      out.push(truncateLine(g.desc, 160));
+    for (const g of (susp.gaps ?? susp.evidence?.verdict?.gaps ?? []).slice(0, 6)) {
+      summaryOut.push(truncateLine(g.desc, 240, names));
+      recordRaw(`${g.desc} ${g.source_hint ?? ''}`);
     }
   }
-  return Array.from(new Set(out));
+  return {
+    acknowledgedConflictSummary: Array.from(new Set(summaryOut)),
+    acknowledgedIssues: Array.from(new Set(rawIssues)),
+    acknowledgedTargets: Array.from(targetSet),
+  };
 }
 
 /** Formats concrete Chinese details for a writer pre-draft researchSuspension pause. */
 export function formatResearchSuspensionDetails(
   suspension: NonNullable<RunSnapshotSummary['researchSuspension']>,
+  entityDisplayNames?: Readonly<Record<string, string>>,
 ): string {
   const sections: string[] = [];
+  const pushList = (title: string, items: readonly string[]) => {
+    if (items.length > 0)
+      sections.push(`${title}：\n${items.map((s, i) => `${i + 1}. ${s}`).join('\n')}`);
+  };
+  const fmt = (text: string, max = 240) => truncateLine(text, max, entityDisplayNames);
   if (suspension.kind === 'research_contradiction') {
-    const contradictions = suspension.evidence?.contradictions ?? [];
-    if (contradictions.length > 0) {
-      sections.push(
-        `发现的冲突：\n${contradictions
-          .slice(0, 4)
-          .map((item, i) => `${i + 1}. ${truncateLine(item.desc, 160)}`)
-          .join('\n')}`,
-      );
-    }
-    const deviations = suspension.evidence?.deviations ?? [];
-    if (deviations.length > 0) {
-      sections.push(
-        `写手拟定的规避与调整方案：\n${deviations
-          .slice(0, 4)
-          .map(
-            (d, i) =>
-              `${i + 1}. 场次 ${sanitizeAuthorFacingPauseText(d.scene_ref)}：原规划「${truncateLine(d.plan_says, 70)}」→ 拟按「${truncateLine(d.brief_says, 70)}」处理（理由：${truncateLine(d.reason, 80)}）`,
-          )
-          .join('\n')}`,
-      );
-    }
-    const archiveIssues = suspension.evidence?.verdict?.archive_issues ?? [];
-    if (archiveIssues.length > 0) {
-      sections.push(
-        `设定档案待核对：\n${archiveIssues
-          .slice(0, 3)
-          .map((ai, i) => `${i + 1}. ${truncateLine(`${ai.card_ref}：${ai.problem}`, 140)}`)
-          .join('\n')}`,
-      );
-    }
-    const verdictGaps = suspension.evidence?.verdict?.gaps ?? [];
-    if (verdictGaps.length > 0) {
-      sections.push(
-        `未补齐核查缺漏：\n${verdictGaps
-          .slice(0, 3)
-          .map(
-            (g, i) =>
-              `${i + 1}. ${truncateLine(g.desc, 120)}（线索：${truncateLine(g.source_hint, 60)}）`,
-          )
-          .join('\n')}`,
-      );
-    }
+    pushList(
+      '发现的冲突',
+      (suspension.evidence?.contradictions ?? []).slice(0, 4).map((item) => fmt(item.desc, 240)),
+    );
+    pushList(
+      '写手拟定的规避与调整方案',
+      (suspension.evidence?.deviations ?? [])
+        .slice(0, 4)
+        .map(
+          (d) =>
+            `场次 ${sanitizeAuthorFacingPauseText(d.scene_ref, entityDisplayNames)}：原规划「${fmt(d.plan_says, 100)}」→ 拟按「${fmt(d.brief_says, 100)}」处理（理由：${fmt(d.reason, 120)}）`,
+        ),
+    );
+    pushList(
+      '设定档案待核对',
+      (suspension.evidence?.verdict?.archive_issues ?? [])
+        .slice(0, 3)
+        .map((ai) => fmt(`${ai.card_ref}：${ai.problem}`, 200)),
+    );
+    pushList(
+      '未补齐核查缺漏',
+      (suspension.evidence?.verdict?.gaps ?? [])
+        .slice(0, 3)
+        .map((g) => `${fmt(g.desc, 180)}（线索：${fmt(g.source_hint, 90)}）`),
+    );
   } else {
-    const gaps = suspension.gaps ?? [];
-    if (gaps.length > 0) {
-      sections.push(
-        `未补齐核查缺漏：\n${gaps
-          .slice(0, 4)
-          .map(
-            (g, i) =>
-              `${i + 1}. ${truncateLine(g.desc, 130)}（核查线索：${truncateLine(g.source_hint, 60)}）`,
-          )
-          .join('\n')}`,
-      );
-    }
+    pushList(
+      '未补齐核查缺漏',
+      (suspension.gaps ?? [])
+        .slice(0, 4)
+        .map((g) => `${fmt(g.desc, 200)}（核查线索：${fmt(g.source_hint, 90)}）`),
+    );
   }
   return sections.join('\n\n');
 }
@@ -299,8 +396,9 @@ export async function promptAuthorContentDecision(args: {
   summary: RunSnapshotSummary;
   planEscalateAtDispatch: ReturnType<typeof readPlanEscalate>;
   episodeId?: string;
+  entityDisplayNames?: Readonly<Record<string, string>>;
 }): Promise<AuthorAnswer> {
-  const { ctx, summary, planEscalateAtDispatch, episodeId } = args;
+  const { ctx, summary, planEscalateAtDispatch, episodeId, entityDisplayNames } = args;
   const source = resolveChapterContentDecisionSource(summary, planEscalateAtDispatch);
   const hasDraft = hasNonEmptyDraftProse(summary);
   const questionId = buildChapterContentQuestionId({
@@ -320,7 +418,13 @@ export async function promptAuthorContentDecision(args: {
         : planEscalateAtDispatch.findings
     )
       .slice(0, 2)
-      .map((f) => truncateLine(`${formatPlanReviewDimensionLabel(f.dimension)}：${f.note}`, 120));
+      .map((f) =>
+        truncateLine(
+          `${formatPlanReviewDimensionLabel(f.dimension)}：${f.note}`,
+          200,
+          entityDisplayNames,
+        ),
+      );
     const conflictInlineBlock =
       hardConflictSummaries.length > 0
         ? `\n\n主要冲突：\n${hardConflictSummaries.map((line, i) => `${i + 1}. ${line}`).join('\n')}`
@@ -333,7 +437,7 @@ export async function promptAuthorContentDecision(args: {
     ];
   } else if (source === 'research' && summary.researchSuspension) {
     const susp = summary.researchSuspension;
-    const details = formatResearchSuspensionDetails(susp);
+    const details = formatResearchSuspensionDetails(susp, entityDisplayNames);
     const detailsBlock = details ? `\n\n${details}` : '';
     const leadLine =
       susp.kind === 'verify_exhausted'
@@ -352,7 +456,7 @@ export async function promptAuthorContentDecision(args: {
     }
   } else if (!hasDraft) {
     const reasonLine = summary.routeDecision?.reason
-      ? `\n\n待确认原因：${truncateLine(summary.routeDecision.reason, 180)}`
+      ? `\n\n待确认原因：${truncateLine(summary.routeDecision.reason, 240, entityDisplayNames)}`
       : '';
     questionText = `章节写前核查发现待确认问题，本章尚未开写正文。${reasonLine}\n\n请先返回对话补充说明，或取消本轮写章。`;
     candidates = [{ headline: '返回对话补充说明' }, { headline: '取消本轮写章' }];

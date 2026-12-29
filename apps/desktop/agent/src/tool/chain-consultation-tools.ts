@@ -482,6 +482,7 @@ export interface ChainPlotCouncilInput {
   perspectives?: readonly CouncilPerspectiveSpec[];
   maxRounds?: number;
   timeoutMs?: number;
+  disableToolsWhenMemoSufficient?: boolean;
 }
 
 export interface ChainPlotCouncilOutcome {
@@ -579,13 +580,16 @@ export async function executeChainPlotCouncil(
       activeConsultationRole: CHAIN_COUNCIL_MEMBER_ROLE,
     };
 
+    const zeroToolFastPath =
+      input.disableToolsWhenMemoSufficient === true && effectiveMaxRounds <= 1;
+    const memberTools = zeroToolFastPath ? [] : CHAIN_COUNCIL_MEMBER_ALLOWED_TOOLS;
     const settled = await withChainConsultationContext(childCtx, () =>
       Promise.allSettled(
         specs.map((spec, idx) => {
           const instruction = [
             spec.instruction,
             input.instruction?.trim() ?? '',
-            buildCouncilMemberDisciplineNote(effectiveMaxRounds),
+            buildCouncilMemberDisciplineNote(effectiveMaxRounds, zeroToolFastPath),
           ]
             .filter(Boolean)
             .join('\n');
@@ -596,7 +600,7 @@ export async function executeChainPlotCouncil(
                 operationRole: CHAIN_COUNCIL_MEMBER_ROLE,
                 chainConsultationMember: true,
                 vars: buildCouncilMemberVars(topicWithContext, spec.perspective, instruction),
-                allowedTools: CHAIN_COUNCIL_MEMBER_ALLOWED_TOOLS,
+                allowedTools: memberTools,
                 maxRounds: effectiveMaxRounds,
                 abort: stageTimeout.signal,
                 ...(modelOverrides[idx] ? { modelOverride: modelOverrides[idx] } : {}),
@@ -755,47 +759,42 @@ export async function runPreWriteImportanceConsultation(args: {
         args.ctx,
       );
 
-  const councilResult = goldenOpening.isGoldenOpening
-    ? await executeChainPlotCouncil(
-        {
-          topic: `黄金前三章开篇专项会诊 · ${targetLabel}（等级：${args.assessment.level}；命中：${triggerReasons}）`,
-          draftExcerpt: [
-            args.goal ? `本章目标：${args.goal}` : '',
-            args.coreSellingPoint ? `核心卖点：${args.coreSellingPoint}` : '',
-            args.namedCharacterAuditSummary
-              ? `具名人物预算审计：${args.namedCharacterAuditSummary}`
-              : '',
-            args.sceneSummary ? `场次规划：\n${args.sceneSummary}` : '',
-            researchResult.ok && researchResult.memo
-              ? `链内研究员开篇专项查证备忘：\n${researchResult.memo.slice(0, 3000)}`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('\n\n'),
-          instruction:
-            '按黄金前三章四维铁律给出可直接落笔的执行决议：① 开篇前 1000 字抓力与即时切身冲突；② 核心卖点首秀可视化（展示而非说教）；③ 防设定百科开场（拒绝大段世界观说明书）；④ 具名人物预算控制（前 3 章严控 ≤ 5 人，超标须明确给出降格为无名群演/职称代称的名单）及章末强留存钩。',
-          perspectives: GOLDEN_OPENING_COUNCIL_PERSPECTIVES,
-          ...councilCap,
-        },
-        args.ctx,
-      )
-    : await executeChainPlotCouncil(
-        {
-          topic: `高难/重要章 ${targetLabel} 写前联合导演会诊（等级：${args.assessment.level}；命中：${triggerReasons}）`,
-          draftExcerpt: [
-            args.goal ? `本章目标：${args.goal}` : '',
-            args.sceneSummary ? `场次规划：\n${args.sceneSummary}` : '',
-            researchResult.ok && researchResult.memo
-              ? `链内研究员战前事实备忘：\n${researchResult.memo.slice(0, 3000)}`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('\n\n'),
-          instruction: '给出本章写作前必须守住的戏剧核心、心理潜台词与逻辑防坑执行要点。',
-          ...councilCap,
-        },
-        args.ctx,
-      );
+  const hasResearchMemo = Boolean(researchResult.ok && researchResult.memo?.trim());
+  const effectiveCouncilCap = hasResearchMemo
+    ? { ...councilCap, maxRounds: 1, disableToolsWhenMemoSufficient: true }
+    : councilCap;
+  const memoBlock = hasResearchMemo
+    ? `${goldenOpening.isGoldenOpening ? '链内研究员开篇专项查证备忘' : '链内研究员战前事实备忘'}：\n${researchResult.memo!.slice(0, 3000)}`
+    : '';
+  const excerptParts = goldenOpening.isGoldenOpening
+    ? [
+        args.goal && `本章目标：${args.goal}`,
+        args.coreSellingPoint && `核心卖点：${args.coreSellingPoint}`,
+        args.namedCharacterAuditSummary && `具名人物预算审计：${args.namedCharacterAuditSummary}`,
+        args.sceneSummary && `场次规划：\n${args.sceneSummary}`,
+        memoBlock,
+      ]
+    : [
+        args.goal && `本章目标：${args.goal}`,
+        args.sceneSummary && `场次规划：\n${args.sceneSummary}`,
+        memoBlock,
+      ];
+  const councilResult = await executeChainPlotCouncil(
+    {
+      topic: goldenOpening.isGoldenOpening
+        ? `黄金前三章开篇专项会诊 · ${targetLabel}（等级：${args.assessment.level}；命中：${triggerReasons}）`
+        : `高难/重要章 ${targetLabel} 写前联合导演会诊（等级：${args.assessment.level}；命中：${triggerReasons}）`,
+      draftExcerpt: excerptParts.filter(Boolean).join('\n\n'),
+      instruction: goldenOpening.isGoldenOpening
+        ? '按黄金前三章四维铁律给出可直接落笔的执行决议：① 开篇前 1000 字抓力与即时切身冲突；② 核心卖点首秀可视化（展示而非说教）；③ 防设定百科开场（拒绝大段世界观说明书）；④ 具名人物预算控制（前 3 章严控 ≤ 5 人，超标须明确给出降格为无名群演/职称代称的名单）及章末强留存钩。'
+        : '给出本章写作前必须守住的戏剧核心、心理潜台词与逻辑防坑执行要点。',
+      ...(goldenOpening.isGoldenOpening
+        ? { perspectives: GOLDEN_OPENING_COUNCIL_PERSPECTIVES }
+        : {}),
+      ...effectiveCouncilCap,
+    },
+    args.ctx,
+  );
 
   if (!researchResult.ok && !councilResult.ok) return null;
 

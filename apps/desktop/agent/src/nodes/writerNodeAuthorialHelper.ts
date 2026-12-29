@@ -14,12 +14,19 @@ export interface AuthorPlanOverrideAck {
   readonly source: 'plan-escalation' | 'research-suspension';
   readonly acknowledgedAt: string;
   readonly acknowledgedConflictSummary: readonly string[];
+  readonly acknowledgedIssues?: readonly string[];
+  readonly acknowledgedTargets?: readonly string[];
   readonly approvedDeviations?: readonly ResearchBriefDeviation[];
 }
 
 export interface EscalateBeltOptions {
   readonly planOverrideAcknowledged?: boolean;
+  readonly source?: 'plan-escalation' | 'research-suspension';
+  readonly episodeId?: string;
   readonly acknowledgedConflictSummary?: readonly string[];
+  readonly acknowledgedIssues?: readonly string[];
+  readonly acknowledgedTargets?: readonly string[];
+  readonly approvedDeviations?: readonly ResearchBriefDeviation[];
 }
 
 const STRUCTURAL_DEVIATION_CONFLICT_RE =
@@ -150,57 +157,154 @@ export function formatContradictionGuardrails(
   return lines.join('\n');
 }
 
+const RAW_ENTITY_OR_SCENE_ID_RE =
+  /\b(?:(?:char|org|loc|item|faction|card)-[a-z0-9][a-z0-9_-]*|(?:sc|s)-\d+-\d+|ep-\d+|ch[_-]?\d+|scene[-_]?\d+)\b/gi;
+const ZH_COORDINATE_LABEL_RE =
+  /(?:场次\s*)?第\s*\d+\s*[章集回](?:\s*第\s*\d+\s*场)?|第\s*\d+\s*场|场次(?=\s|$)/g;
+const GENERIC_ID_PREFIX_RE = /\b(?:char|org|loc|item|faction|card|ep|sc|scene)\b/gi;
+const GENERIC_ID_PREFIX_SET = new Set([
+  'char',
+  'org',
+  'loc',
+  'item',
+  'faction',
+  'card',
+  'ep',
+  'sc',
+  'scene',
+]);
+
+function stripIdentifierAndCoordinateLabels(text: string): string {
+  return text
+    .replace(RAW_ENTITY_OR_SCENE_ID_RE, ' ')
+    .replace(ZH_COORDINATE_LABEL_RE, ' ')
+    .replace(GENERIC_ID_PREFIX_RE, ' ');
+}
+
 function extractOverlapTokens(text: string): string[] {
-  const cleaned = text.replace(/[^\u4e00-\u9fffA-Za-z0-9]+/g, ' ').trim();
+  const cleaned = stripIdentifierAndCoordinateLabels(text)
+    .replace(/[^\u4e00-\u9fffA-Za-z0-9]+/g, ' ')
+    .trim();
   if (!cleaned) return [];
-  const tokens: string[] = [];
+  const tokens = new Set<string>();
   for (const part of cleaned.split(/\s+/)) {
     if (part.length < 2) continue;
     if (/^[\u4e00-\u9fff]+$/.test(part)) {
-      if (part.length <= 4) {
-        tokens.push(part);
+      if (part.length <= 3) {
+        tokens.add(part);
       } else {
-        for (let i = 0; i <= part.length - 3; i += 2) {
-          tokens.push(part.slice(i, i + 3));
+        for (let i = 0; i <= part.length - 3; i += 1) {
+          tokens.add(part.slice(i, i + 3));
         }
       }
     } else if (part.length >= 3) {
-      tokens.push(part.toLowerCase());
+      const lower = part.toLowerCase();
+      if (!GENERIC_ID_PREFIX_SET.has(lower)) tokens.add(lower);
     }
   }
-  return tokens;
+  return Array.from(tokens);
 }
 
-function textsShareMeaningfulOverlap(a: string, b: string): boolean {
-  const aLower = a.toLowerCase();
-  const bLower = b.toLowerCase();
-  const tokens = extractOverlapTokens(a);
+function textsShareMeaningfulOverlap(a: string, b: string, strictFactError = false): boolean {
+  const strippedA = stripIdentifierAndCoordinateLabels(a);
+  const strippedB = stripIdentifierAndCoordinateLabels(b);
+  const normA = strippedA.replace(/[^\u4e00-\u9fffA-Za-z0-9]+/g, '').toLowerCase();
+  const normB = strippedB.replace(/[^\u4e00-\u9fffA-Za-z0-9]+/g, '').toLowerCase();
+  if (!normA || !normB) return false;
+  if (
+    Math.min(normA.length, normB.length) >= 6 &&
+    (normA.includes(normB) || normB.includes(normA))
+  ) {
+    return true;
+  }
+  const bLower = strippedB.toLowerCase();
+  const tokens = extractOverlapTokens(strippedA);
   if (tokens.length === 0) return false;
+  const occupied: Array<[number, number]> = [];
   let hits = 0;
   for (const token of tokens) {
-    if (bLower.includes(token) && aLower.includes(token)) {
-      hits += 1;
-      if (token.length >= 4 || hits >= 2) return true;
+    let idx = bLower.indexOf(token);
+    while (idx !== -1) {
+      const end = idx + token.length;
+      if (!occupied.some(([s, e]) => idx < e && end > s)) {
+        occupied.push([idx, end]);
+        hits += 1;
+        break;
+      }
+      idx = bLower.indexOf(token, idx + 1);
     }
+    if (!strictFactError && token.length >= 4 && hits >= 1) return true;
+    if (hits >= 2) return true;
   }
   return false;
 }
 
+const PLAN_WORDING_OR_OVERRIDE_CONFLICT_RE =
+  /(?:规划卡|任务卡|分场规划|旧表述|原规划|旧文案|旧口径|措辞|表述冲突|作者放行|放行决议|规避方案|已放行|规划冲突|沿用当前规划)/;
+
+/** Extracts normalized scene/entity target keys (e.g. `sc-8-2`, `char-beata`) for override matching. */
+export function extractOverrideTargetKeys(text: string): string[] {
+  const keys = new Set<string>();
+  for (const m of text.matchAll(/\b(?:sc|s)-(\d+)-(\d+)\b/gi)) {
+    keys.add(`sc-${Number(m[1])}-${Number(m[2])}`);
+  }
+  for (const m of text.matchAll(/第\s*(\d+)\s*章\s*第\s*(\d+)\s*场/g)) {
+    keys.add(`sc-${Number(m[1])}-${Number(m[2])}`);
+  }
+  for (const m of text.matchAll(/\b(?:char|org|loc|item|faction)-[a-z0-9][a-z0-9_-]*\b/gi)) {
+    keys.add(m[0].toLowerCase());
+  }
+  return Array.from(keys);
+}
+
 function isBlockingIssueCoveredByOverride(
   issue: ResearchBrief['issues'][number],
-  acknowledgedSummary: readonly string[],
+  options: EscalateBeltOptions,
   deviations: readonly ResearchBriefDeviation[],
 ): boolean {
-  if (acknowledgedSummary.length === 0) return false;
-  const matchedSummary = acknowledgedSummary.some(
+  const acknowledgedTexts = [
+    ...(options.acknowledgedConflictSummary ?? []),
+    ...(options.acknowledgedIssues ?? []),
+  ].filter((s) => typeof s === 'string' && s.trim().length > 0);
+  const acknowledgedTargetSet = new Set<string>();
+  for (const t of options.acknowledgedTargets ?? []) {
+    if (typeof t === 'string' && t.trim().length > 0) {
+      acknowledgedTargetSet.add(t.trim().toLowerCase());
+    }
+  }
+  for (const text of acknowledgedTexts) {
+    for (const key of extractOverrideTargetKeys(text)) acknowledgedTargetSet.add(key);
+  }
+  for (const d of options.approvedDeviations ?? []) {
+    for (const key of extractOverrideTargetKeys(`${d.scene_ref} ${d.plan_says} ${d.brief_says}`)) {
+      acknowledgedTargetSet.add(key);
+    }
+  }
+
+  if (acknowledgedTexts.length === 0 && acknowledgedTargetSet.size === 0) return false;
+  const isFactError = issue.contradictionCategory === 'fact_error';
+  const matchedSummary = acknowledgedTexts.some(
     (line) =>
-      textsShareMeaningfulOverlap(issue.desc, line) ||
-      textsShareMeaningfulOverlap(line, issue.desc),
+      textsShareMeaningfulOverlap(issue.desc, line, isFactError) ||
+      textsShareMeaningfulOverlap(line, issue.desc, isFactError),
   );
   if (matchedSummary) return true;
 
+  if (options.source === 'research-suspension' && acknowledgedTargetSet.size > 0) {
+    const issueTargets = extractOverrideTargetKeys(issue.desc);
+    const sharesAcknowledgedTarget = issueTargets.some((k) => acknowledgedTargetSet.has(k));
+    if (sharesAcknowledgedTarget) {
+      if (!isFactError) {
+        return true;
+      }
+      if (PLAN_WORDING_OR_OVERRIDE_CONFLICT_RE.test(issue.desc)) {
+        return true;
+      }
+    }
+  }
+
   // Explicit fact_error can never be bypassed via writer-declared deviations.
-  if (issue.contradictionCategory === 'fact_error') {
+  if (isFactError) {
     return false;
   }
 
@@ -218,9 +322,10 @@ function isBlockingIssueCoveredByOverride(
 
 /**
  * Fail-closed gate for honoring an explicit author override of a pre-draft planning conflict.
- * Returns true ONLY when the verifier independently passed with zero contradictions, zero archive
- * issues, and no escalate/fact_error signal, and every blocking issue is either acknowledged or
- * mitigated by a concrete deviation in the brief.
+ * Returns true ONLY when the verifier independently passed with zero contradictions and no
+ * escalate/fact_error signal, and every blocking issue is covered by the author override
+ * acknowledgement (non-blocking `archive_issues` maintenance notes do not veto an explicit
+ * author override when `pass === true && contradictions_zero === true && !escalate`).
  */
 export function canHonorAuthorPlanOverride(
   brief: ResearchBrief,
@@ -233,16 +338,12 @@ export function canHonorAuthorPlanOverride(
   if (!verdict) return false;
   if (verdict.pass !== true) return false;
   if (verdict.checklist?.contradictions_zero !== true) return false;
-  if ((verdict.archive_issues?.length ?? 0) > 0) return false;
   if (verdict.escalate === true) return false;
   if (verdict.contradictionCategory === 'fact_error') return false;
 
-  const acknowledgedSummary = (options.acknowledgedConflictSummary ?? []).filter(
-    (s) => typeof s === 'string' && s.trim().length > 0,
-  );
   const blockingIssues = brief.issues.filter(isBlockingContradictionIssue);
   for (const issue of blockingIssues) {
-    if (!isBlockingIssueCoveredByOverride(issue, acknowledgedSummary, brief.deviations)) {
+    if (!isBlockingIssueCoveredByOverride(issue, options, brief.deviations)) {
       return false;
     }
   }
@@ -277,6 +378,16 @@ export function readAuthorPlanOverrideAck(
         (item): item is string => typeof item === 'string' && item.trim().length > 0,
       )
     : [];
+  const acknowledgedIssues = Array.isArray(obj.acknowledgedIssues)
+    ? obj.acknowledgedIssues.filter(
+        (item): item is string => typeof item === 'string' && item.trim().length > 0,
+      )
+    : undefined;
+  const acknowledgedTargets = Array.isArray(obj.acknowledgedTargets)
+    ? obj.acknowledgedTargets.filter(
+        (item): item is string => typeof item === 'string' && item.trim().length > 0,
+      )
+    : undefined;
   const approvedDeviations = Array.isArray(obj.approvedDeviations)
     ? obj.approvedDeviations.filter(
         (item): item is ResearchBriefDeviation =>
@@ -295,20 +406,42 @@ export function readAuthorPlanOverrideAck(
     source,
     acknowledgedAt,
     acknowledgedConflictSummary,
+    ...(acknowledgedIssues && acknowledgedIssues.length > 0 ? { acknowledgedIssues } : {}),
+    ...(acknowledgedTargets && acknowledgedTargets.length > 0 ? { acknowledgedTargets } : {}),
     ...(approvedDeviations && approvedDeviations.length > 0 ? { approvedDeviations } : {}),
   };
 }
 
 /** Formats a clear Chinese notice for Phase 1 self-check when the author explicitly overrode a plan conflict. */
 export function formatAuthorPlanOverridePhase1Notice(ack: AuthorPlanOverrideAck): string {
-  const lines = ['【作者已明确放行当前规划冲突】作者已知晓写前冲突并决定直接按当前规划开写：'];
-  if (ack.acknowledgedConflictSummary.length > 0) {
-    for (const item of ack.acknowledgedConflictSummary.slice(0, 6)) {
-      lines.push(`- ${item}`);
+  const isResearchOverride = ack.source === 'research-suspension';
+  const lines = [
+    isResearchOverride
+      ? '【作者已明确放行本次写前核查冲突 · 禁止重复挂起】作者已审阅上轮写前核查报告并选择「认可规避方案，直接按当前规划开写」：'
+      : '【作者已明确放行当前规划冲突】作者已知晓写前冲突并决定直接按当前规划开写：',
+  ];
+  const displayItems =
+    ack.acknowledgedConflictSummary.length > 0
+      ? ack.acknowledgedConflictSummary
+      : (ack.acknowledgedIssues ?? []);
+  for (const item of displayItems.slice(0, 6)) {
+    lines.push(`- 已放行项：${item}`);
+  }
+  if (ack.approvedDeviations && ack.approvedDeviations.length > 0) {
+    for (const d of ack.approvedDeviations.slice(0, 4)) {
+      lines.push(
+        `- 已认可规避方案（${d.scene_ref}）：原规划「${d.plan_says}」→ 按「${d.brief_says}」处理（${d.reason}）`,
+      );
     }
   }
-  lines.push(
-    '请如实核查档案事实并在 execution_plan / deviations 中写明稳妥的规避与落笔方案；不要因上述已放行冲突再次要求中止开写。若发现放行范围之外的真实档案事实错误（fact_error），仍必须如实标出。',
-  );
+  if (isResearchOverride) {
+    lines.push(
+      '执行铁律：① 请直接将上述已放行的规避/处理方案落实到 execution_plan 中并推进至第二步正文起草；严禁将上述已放行的规划卡旧表述或措辞冲突再次写入 issues(severity="contradiction")，也严禁以「与作者放行决议冲突」为由再次触发中止！② 与本章硬主线无关的历史设定卡维护备注不阻断开写。③ 仅当核查出放行范围之外的全新硬事实错误（如已死角色复活、物理时间线硬悖论）时，才如实标出。',
+    );
+  } else {
+    lines.push(
+      '请如实核查档案事实并在 execution_plan / deviations 中写明稳妥的规避与落笔方案；不要因上述已放行冲突再次要求中止开写。若发现放行范围之外的真实档案事实错误（fact_error），仍必须如实标出。',
+    );
+  }
   return lines.join('\n');
 }

@@ -12,6 +12,16 @@ describe('ask_author — readContextChoices contract hygiene & plain-language er
       'item 1 must prioritize the current target chapter',
     );
     expect(askAuthorTool.description).toContain('duplicate headlines');
+    for (const phrase of [
+      '看全书大纲与伏笔（适合开书 / 跨卷统筹）',
+      '仅看前文已写正文（屏蔽后文防剧透）',
+      '仅看读者已读公开内容（排查剧透）',
+      '仅看角色「角色名」已知信息（防开天眼）',
+      'when readContext is unbound, call ask_author with readContextChoices FIRST',
+    ]) {
+      expect(askAuthorTool.description).toContain(phrase);
+      expect(readContextDesc).toContain(phrase);
+    }
 
     const jsonSchema = toolInputJsonSchema(askAuthorTool.parameters) as {
       properties?: {

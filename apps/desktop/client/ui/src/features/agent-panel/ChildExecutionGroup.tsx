@@ -14,7 +14,8 @@ import { StatusIndicator } from '../../shared/components/feedback';
 import { AgentMessageItem } from './AgentMessageItem';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { childGroupAction, hasLivePlaceholder } from './messageGrouping';
-import { toolLabel, roleLabel, parseCouncilMemberRole } from './toolMeta';
+import { toolLabel, parseCouncilMemberRole } from './toolMeta';
+import { formatChildHeaderRole } from '../../shared/store/agentRoleLabel';
 import {
   useCouncilMemberStates,
   findCouncilMemberState,
@@ -243,6 +244,12 @@ export function ChildExecutionGroup({
   // auto expand/collapse lifecycle above (default-collapsed zero regression
   // for history groups — mount inactive takes no transition).
   const councilReason = councilMemberState?.reason?.trim();
+  const formattedHeaderRole = formatChildHeaderRole(role, () => '', t);
+  const councilBaseRole = t('agent.councilMemberDefaultRole');
+  const displayRoleLabel =
+    isCouncilMember && formattedHeaderRole && formattedHeaderRole !== councilBaseRole
+      ? `${councilBaseRole} · ${formattedHeaderRole}`
+      : formattedHeaderRole;
   const councilStatusText = councilStatus ? t(`agent.councilStatus.${councilStatus}`) : '';
   const councilReasonText = councilReason
     ? t('agent.councilStatusReason', { reason: renderAgentErrorMessage(councilReason, t) })
@@ -287,12 +294,12 @@ export function ChildExecutionGroup({
                 })}
               </span>
               <span className="agent-child-group-label sr-only">
-                {sourceLabel} · {roleLabel(role, t)}
+                {sourceLabel} · {displayRoleLabel}
               </span>
             </>
           ) : (
             <span className="agent-child-group-label">
-              {sourceLabel} · {roleLabel(role, t)}
+              {sourceLabel} · {displayRoleLabel}
             </span>
           )}
           {/* 「当前动作」chip（design §7.3）：活跃且展开时显示——dogfood 第二轮 findings #3 起
@@ -357,10 +364,7 @@ export function ChildExecutionGroup({
         </>
       }
     >
-      <Tree
-        className="agent-child-group-tree"
-        aria-label={`${sourceLabel} · ${roleLabel(role, t)}`}
-      >
+      <Tree className="agent-child-group-tree" aria-label={`${sourceLabel} · ${displayRoleLabel}`}>
         {messages.map((msg, i) => (
           <TreeItem key={msg.id} itemType="leaf" value={msg.id} className="agent-child-tree-item">
             <TreeItemLayout className="agent-child-tree-layout">

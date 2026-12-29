@@ -364,10 +364,10 @@
       "file": "apps/desktop/agent/src/tool/chain-consultation-tools.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "959 lines (limit 800)",
-      "line": 959,
+      "sample": "958 lines (limit 800)",
+      "line": 958,
       "count": 1,
-      "maxLines": 959
+      "maxLines": 958
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/tool/diagnose-impacts.ts|<file-lines>|max-lines:800",
@@ -1750,10 +1750,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentMessages.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1329 lines (limit 800)",
-      "line": 1329,
+      "sample": "1323 lines (limit 800)",
+      "line": 1323,
       "count": 1,
-      "maxLines": 1329
+      "maxLines": 1323
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/AgentPanel.tsx|<file-lines>|max-lines:800",
@@ -1805,10 +1805,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/WorkbenchDraftPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1871 lines (limit 800)",
-      "line": 1871,
+      "sample": "1852 lines (limit 800)",
+      "line": 1852,
       "count": 1,
-      "maxLines": 1871
+      "maxLines": 1852
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/WorkbenchTaskCapsule.tsx|<file-lines>|max-lines:800",
@@ -2806,10 +2806,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/agentDiffSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1125 lines (limit 800)",
-      "line": 1125,
+      "sample": "1121 lines (limit 800)",
+      "line": 1121,
       "count": 1,
-      "maxLines": 1125
+      "maxLines": 1121
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/agentEvents.ts|<file-lines>|max-lines:800",
@@ -3466,10 +3466,10 @@
       "file": "packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpTurn.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1358 lines (limit 800)",
-      "line": 1358,
+      "sample": "1352 lines (limit 800)",
+      "line": 1352,
       "count": 1,
-      "maxLines": 1358
+      "maxLines": 1352
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/pi-runtime-host/src/runtime/cliBridge/antigravityLaunch.ts|<file-lines>|max-lines:800",
@@ -5368,10 +5368,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentInput.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "691 lines (limit 500)",
-      "line": 691,
+      "sample": "690 lines (limit 500)",
+      "line": 690,
       "count": 1,
-      "maxLines": 691
+      "maxLines": 690
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/agent-panel/composer/borderBeamRenderer.ts|<file-lines>|max-lines:500",

@@ -127,6 +127,7 @@ workbench:
     copyHere: 复制到本会话
     today: 今天
     sessionPrefix: "会话 {id}"
+    legacySession: "历史同步记录"
     ownerOwn: "当前会话 · 可编辑"
     ownerShared: "来自「{session}」 · 只读"
     ownerSharedWithTime: "来自「{session}」 · {time} · 只读"

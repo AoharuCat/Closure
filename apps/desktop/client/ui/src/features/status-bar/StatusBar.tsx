@@ -40,34 +40,16 @@ function formatHydrationLabel(
     typeof progress.current === 'number' &&
     typeof progress.total === 'number' &&
     progress.total > 0;
-  switch (progress.phase) {
-    case 'shell':
-      return t('statusBar.hydrationShell');
-    case 'chapters':
-      return hasCounts
-        ? t('statusBar.hydrationChaptersCount', {
-            current: progress.current!,
-            total: progress.total!,
-          })
-        : t('statusBar.hydrationChapters');
-    case 'sources':
-      return hasCounts
-        ? t('statusBar.hydrationSourcesCount', {
-            current: progress.current!,
-            total: progress.total!,
-          })
-        : t('statusBar.hydrationSources');
-    case 'indexing':
-      return hasCounts
-        ? t('statusBar.hydrationIndexingCount', {
-            current: progress.current!,
-            total: progress.total!,
-          })
-        : t('statusBar.hydrationIndexing');
-    case 'ready':
-    default:
-      return '';
-  }
+  const counts = hasCounts ? { current: progress.current!, total: progress.total! } : undefined;
+  const map: Record<string, [string, string?]> = {
+    shell: ['statusBar.hydrationShell'],
+    chapters: ['statusBar.hydrationChapters', 'statusBar.hydrationChaptersCount'],
+    sources: ['statusBar.hydrationSources', 'statusBar.hydrationSourcesCount'],
+    indexing: ['statusBar.hydrationIndexing', 'statusBar.hydrationIndexingCount'],
+  };
+  const entry = map[progress.phase];
+  if (!entry) return '';
+  return counts && entry[1] ? t(entry[1], counts) : t(entry[0]);
 }
 
 export const StatusBar = memo(function StatusBar() {
@@ -89,7 +71,13 @@ export const StatusBar = memo(function StatusBar() {
     setGitDirtyCount,
   } = useAppStore(
     useShallow((s) => ({
-      activeSessionRunning: s.activeSessionRunning,
+      activeSessionRunning:
+        s.activeSessionRunning ||
+        Boolean(
+          s.agentSessionId &&
+            (s.agentRunStates?.[s.agentSessionId]?.phase === 'running' ||
+              s.chainRunBySession?.[s.agentSessionId]?.status === 'running'),
+        ),
       agentError: s.agentError,
       agentAwaitingCount:
         (s.agentSessionId ? (s.pendingQuestionsBySession?.[s.agentSessionId]?.length ?? 0) : 0) +

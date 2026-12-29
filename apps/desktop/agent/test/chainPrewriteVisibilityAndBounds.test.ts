@@ -228,26 +228,40 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
     const researcherPrompt = await loadAgentPrompt('researcher-agent');
     expect(researcherPrompt.system).toContain('并行批量查询');
 
-    const seen: Array<{ role: string; maxRounds: number; vars: Record<string, string> }> = [];
+    const seen: Array<{
+      role: string;
+      maxRounds: number;
+      allowedTools: readonly string[];
+      vars: Record<string, string>;
+    }> = [];
     const res = await runPreWriteImportanceConsultation({
       assessment: triggeredAssessment,
       episodeId: 'ep-1',
       episodeIndex: 0,
       ctx: makeConsultCtx(new AbortController().signal, async (args) => {
-        seen.push({ role: args.operationRole, maxRounds: args.maxRounds, vars: args.vars });
+        seen.push({
+          role: args.operationRole,
+          maxRounds: args.maxRounds,
+          allowedTools: args.allowedTools,
+          vars: args.vars,
+        });
         return { content: '方向：紧凑开局\n理由：抓力优先\n展开：前500字起冲突' };
       }),
     });
 
     expect(res).toContain('【高难章战前导演执行决议】');
     expect(seen.filter((s) => s.role === 'chain-researcher').map((s) => s.maxRounds)).toEqual([8]);
+    // Populated research memo activates the 0-tool 1-round council fast path.
     const councilCalls = seen.filter((s) => s.role === 'chain-council-member');
-    expect(councilCalls.map((s) => s.maxRounds)).toEqual([2, 2, 2]);
+    expect(councilCalls.map((s) => s.maxRounds)).toEqual([1, 1, 1]);
+    expect(councilCalls.every((c) => c.allowedTools.length === 0)).toBe(true);
     expect(councilCalls.every((c) => c.vars.instruction?.includes('零工具直出优先'))).toBe(true);
   });
 
   it('degrades gracefully on internal stage wall-clock timeout without aborting the chapter DAG', async () => {
     let councilIdx = 0;
+    const councilRoundsWhenNoMemo: number[] = [];
+    const councilToolsWhenNoMemo: number[] = [];
     const res = await runPreWriteImportanceConsultation({
       assessment: triggeredAssessment,
       episodeId: 'ep-1',
@@ -258,6 +272,8 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
         if (args.operationRole === 'chain-researcher') {
           return await new Promise(() => {}); // hangs until stage timeout
         }
+        councilRoundsWhenNoMemo.push(args.maxRounds);
+        councilToolsWhenNoMemo.push(args.allowedTools.length);
         const idx = councilIdx++;
         if (idx === 0) {
           return { content: '方向：保留席位1\n理由：快速完成\n展开：有效建议' };
@@ -268,6 +284,9 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
 
     expect(res).not.toBeNull();
     expect(res).toContain('保留席位1');
+    // Without a research memo, council retains 2-round lookup budget and read tools.
+    expect(councilRoundsWhenNoMemo).toEqual([2, 2, 2]);
+    expect(councilToolsWhenNoMemo.every((n) => n > 0)).toBe(true);
   });
 
   it('gives research and council independent per-stage timers instead of sharing one budget', async () => {

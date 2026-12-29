@@ -2375,28 +2375,14 @@ describe('design system guard detectors (self-test)', () => {
   it('G4a & G4c detectors catch broken AppDrawer avoidance and clickable elements in aria-hidden="true"', () => {
     expect(
       checkAppDrawerShellRules(
-        parseCss(`
-          .closure-app-drawer-root { position: fixed; top: 0; bottom: 0; }
-        `),
+        parseCss(`.closure-app-drawer-root { position: fixed; top: 0; bottom: 0; }`),
       ).length,
     ).toBe(3);
-
     const a11yHits = findClickableInAriaHidden(
       [
         {
           file: 'features/demo/BadA11y.tsx',
-          source: `
-            export function Bad({ fn }: { fn: () => void }) {
-              return (
-                <div>
-                  <div aria-hidden="true"><button onClick={fn}>hidden btn</button></div>
-                  <span aria-hidden={true} onClick={fn}>hidden click</span>
-                  <div className="closure-app-drawer-backdrop" aria-hidden="true" onClick={fn} />
-                  <Button icon={<FluentIcon name="check" aria-hidden="true" />} onClick={fn}>ok</Button>
-                </div>
-              );
-            }
-          `,
+          source: `export function Bad({ fn }: { fn: () => void }) { return (<div><div aria-hidden="true"><button onClick={fn}>hidden btn</button></div><span aria-hidden={true} onClick={fn}>hidden click</span><div className="closure-app-drawer-backdrop" aria-hidden="true" onClick={fn} /><Button icon={<FluentIcon name="check" aria-hidden="true" />} onClick={fn}>ok</Button></div>); }`,
         },
       ],
       {},
@@ -2404,5 +2390,19 @@ describe('design system guard detectors (self-test)', () => {
     expect(a11yHits.length).toBe(2);
     expect(a11yHits[0]).toContain('container <div aria-hidden="true">');
     expect(a11yHits[1]).toContain('same-tag');
+  });
+
+  it('guards sticky question footer bleed, markdown question scroll, and tab fade', () => {
+    const css = (p: string) => readFileSync(resolve(SRC_ROOT, p), 'utf8');
+    const review = css('features/agent-panel/agent-chain-review.css');
+    const rule = (re: RegExp) => re.exec(review)?.[1] ?? '';
+    const stack = rule(/\.agent-question-card-stack\s*\{([^}]*)\}/);
+    const qBlock = rule(/\.agent-question-card-question\s*\{([^}]*)\}/);
+    const nonMd = rule(/\.agent-question-card-question:not\(\.agent-msg-md\)\s*\{([^}]*)\}/);
+    expect(stack).toMatch(/padding:\s*2px\s+2px\s+0\s*;/);
+    expect(qBlock).toMatch(/max-height:\s*180px[\s\S]*overflow-y:\s*auto/);
+    expect(nonMd).not.toMatch(/max-height|overflow-y/);
+    const fileCss = css('shared/styles/editor/file.css');
+    expect(fileCss).toMatch(/\.file-tab-bar\.has-overflow-end[\s\S]*mask-image:\s*linear-gradient/);
   });
 });

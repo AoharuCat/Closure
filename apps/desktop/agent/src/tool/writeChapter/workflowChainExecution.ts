@@ -9,15 +9,23 @@ import {
   type PiNativeChapterSourceBasis,
 } from '@closure/shared-contracts';
 import { getSession } from '../../agent/session';
+import { loadProjectCardSchemaSync } from '../../context/sharedStoryContext';
 import {
   CHAIN_RUN_ACTIVE_ERROR_PREFIX,
   deriveCheckpointPolicy,
   type RunSnapshotSummary,
 } from '../../contracts/run';
 import { logger } from '../../logger';
+import { nativeChapterSourceRevision } from '../../nodes/researchArchiveReuseHelper';
 import { stableStringify } from '../../nodes/writer-node';
 import type { AuthorPlanOverrideAck } from '../../nodes/writerNodeAuthorialHelper';
 import type { AuthorAnswer, ToolContext, ToolResult } from '../../types';
+import { PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY } from '../chain-consultation-tools';
+import { attachPrewriteDirectorResolution } from '../chainConsultationGuards';
+import {
+  PREWRITE_DIRECTOR_RESOLUTION_SCOPE_ARTIFACT_KEY,
+  computePrewriteScopeFingerprint,
+} from '../prewriteScopeHelper';
 import {
   LEGACY_PAUSE_STAGES_BY_NODE,
   briefFromChapterBriefInput,
@@ -31,8 +39,10 @@ import type {
   readPlanEscalate,
   writeChapterParams,
 } from './paramsAndProjectInput';
+import { resolveSessionChapterAllowAdult } from './preWriteValveInput';
 import {
-  collectAcknowledgedConflictSummary,
+  buildEntityDisplayNameMap,
+  collectAcknowledgedOverrideDetails,
   evaluatePostChainDecisionState,
   hasNonEmptyDraftProse,
   isAuthorPlanOverrideDecision,
@@ -212,6 +222,14 @@ export async function executeChapterChainAndDecide(args: {
     });
   };
 
+  const activeChapterId = landingTarget ?? params.chapterId;
+  const activeAllowAdult = resolveSessionChapterAllowAdult(
+    initialArtifacts,
+    ctx.projectPath,
+    params.episodeId,
+    activeChapterId,
+    { novelChapters },
+  );
   let summary = await runChainWithOptions(Boolean(continuation));
 
   let discardedLegacyPauseStage: string | null = null;
@@ -254,6 +272,66 @@ export async function executeChapterChainAndDecide(args: {
       snapBrief !== undefined &&
       stableStringify(nextBrief) !== stableStringify(snapBrief);
     if (discardedLegacyPauseStage === null && briefChanged) {
+      const priorPrewrite =
+        typeof pausedSnapshot?.artifacts?.[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] === 'string'
+          ? pausedSnapshot.artifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY].trim()
+          : '';
+      const pausedBriefInput = pausedSnapshot?.artifacts?.chapter_brief_input as
+        | { episodeId?: unknown; chapterId?: unknown }
+        | undefined;
+      const pausedEp = pausedBriefInput?.episodeId;
+      if (
+        priorPrewrite &&
+        initialArtifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] === undefined &&
+        pausedEp === params.episodeId &&
+        pausedSnapshot?.artifacts &&
+        nativeChapterSourceRevision(pausedSnapshot.artifacts, params.episodeId) ===
+          nativeChapterSourceRevision(initialArtifacts, params.episodeId)
+      ) {
+        const nextScope = computePrewriteScopeFingerprint({
+          projectPath: ctx.projectPath,
+          episodeId: params.episodeId,
+          chapterId: activeChapterId,
+          artifacts: initialArtifacts,
+          allowAdult: activeAllowAdult,
+          readContext: ctx.readContext,
+          outlineV2: project.outlineV2,
+        });
+        const storedScope =
+          pausedSnapshot.artifacts[PREWRITE_DIRECTOR_RESOLUTION_SCOPE_ARTIFACT_KEY];
+        const pausedPath = pausedSnapshot.projectPath || ctx.projectPath;
+        const pausedChId =
+          typeof pausedBriefInput?.chapterId === 'string' ? pausedBriefInput.chapterId : undefined;
+        const pausedScope =
+          typeof storedScope === 'string'
+            ? storedScope
+            : computePrewriteScopeFingerprint({
+                projectPath: pausedPath,
+                episodeId: pausedEp,
+                chapterId: pausedChId,
+                artifacts: pausedSnapshot.artifacts,
+                allowAdult: resolveSessionChapterAllowAdult(
+                  pausedSnapshot.artifacts,
+                  pausedPath,
+                  pausedEp,
+                  pausedChId,
+                  { novelChapters },
+                ),
+                outlineV2: pausedSnapshot.artifacts['outline_v2'],
+              });
+        if (pausedScope === nextScope) {
+          attachPrewriteDirectorResolution(
+            [initialArtifacts],
+            priorPrewrite,
+            PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY,
+            nextScope,
+          );
+          logger.info(
+            { sessionId: ctx.sessionId, episodeId: params.episodeId },
+            'write_chapter: reused director_prewrite_resolution across local brief revision (canon unchanged)',
+          );
+        }
+      }
       ctx.skillExecutor!.clearChainSnapshot?.(ctx.sessionId);
       logger.info(
         { sessionId: ctx.sessionId, episodeId: params.episodeId },
@@ -288,12 +366,17 @@ export async function executeChapterChainAndDecide(args: {
   const MAX_PRE_DRAFT_OVERRIDE_RESUMES = 2;
   let overrideResumeCount = 0;
 
+  const entityDisplayNames = buildEntityDisplayNameMap(
+    initialArtifacts['asset_cards'] ?? project.asset_cards,
+    { allowAdult: activeAllowAdult, cardSchema: loadProjectCardSchemaSync(ctx.projectPath) },
+  );
   while (decisionState.contentDecisionRequired && executionLanding && ctx.questionChannel) {
     authorContentDecision = await promptAuthorContentDecision({
       ctx,
       summary,
       planEscalateAtDispatch: decisionState.planEscalateAtDispatch,
       episodeId: params.episodeId,
+      entityDisplayNames,
     });
 
     const isPlanOverride =
@@ -334,10 +417,12 @@ export async function executeChapterChainAndDecide(args: {
       break;
     }
 
-    const acknowledgedConflictSummary = collectAcknowledgedConflictSummary({
-      planEscalateAtDispatch: decisionState.planEscalateAtDispatch,
-      researchSuspension: summary.researchSuspension,
-    });
+    const { acknowledgedConflictSummary, acknowledgedIssues, acknowledgedTargets } =
+      collectAcknowledgedOverrideDetails({
+        planEscalateAtDispatch: decisionState.planEscalateAtDispatch,
+        researchSuspension: summary.researchSuspension,
+        entityDisplayNames,
+      });
     const priorApprovedDeviations = summary.researchSuspension?.evidence?.deviations;
     const planOverrideAck: AuthorPlanOverrideAck = {
       planOverrideAcknowledged: true,
@@ -346,6 +431,8 @@ export async function executeChapterChainAndDecide(args: {
       source: isPlanOverride ? 'plan-escalation' : 'research-suspension',
       acknowledgedAt: new Date().toISOString(),
       acknowledgedConflictSummary,
+      ...(acknowledgedIssues.length > 0 ? { acknowledgedIssues } : {}),
+      ...(acknowledgedTargets.length > 0 ? { acknowledgedTargets } : {}),
       ...(priorApprovedDeviations && priorApprovedDeviations.length > 0
         ? { approvedDeviations: priorApprovedDeviations }
         : {}),

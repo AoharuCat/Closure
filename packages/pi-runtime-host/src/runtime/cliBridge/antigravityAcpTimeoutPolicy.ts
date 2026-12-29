@@ -110,3 +110,39 @@ export function resolveAcpTurnTimeouts(
     ),
   };
 }
+
+const BOUNDED_ACP_EPOCH_MAX_ROUNDS_CAP = 2;
+
+export function resolveAcpEpochToolCallBudget(
+  explicitCap: number | undefined,
+  input: { readonly mode: 'text-only' | 'closure-tools'; readonly maxRounds: number },
+): number | undefined {
+  if (explicitCap !== undefined) {
+    if (explicitCap === 0) return undefined;
+    return Number.isSafeInteger(explicitCap) && explicitCap >= 1 ? explicitCap : undefined;
+  }
+  if (
+    input.mode === 'closure-tools' &&
+    Number.isSafeInteger(input.maxRounds) &&
+    input.maxRounds >= 1 &&
+    input.maxRounds <= BOUNDED_ACP_EPOCH_MAX_ROUNDS_CAP
+  ) {
+    return input.maxRounds;
+  }
+  return undefined;
+}
+
+export function createAcpToolBudgetReachedReply(maxToolCalls: number): {
+  readonly ok: true;
+  readonly output: string;
+} {
+  return {
+    ok: true as const,
+    output: JSON.stringify({
+      status: 'tool_budget_reached',
+      maxToolCalls,
+      message:
+        'Tool call budget reached for this step; do NOT call any more tools — output your final answer directly based on the evidence already gathered.',
+    }),
+  };
+}

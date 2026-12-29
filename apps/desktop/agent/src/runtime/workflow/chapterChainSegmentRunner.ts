@@ -146,9 +146,10 @@ export function createChapterChainSegmentRunner(input: {
           async () => {
             const alreadyResumedPrewrite =
               Boolean(options?.enhancedCandidateOnly) ||
+              artifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] !== undefined ||
               (Boolean(options?.resume?.fromSnapshot) &&
-                (artifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] !== undefined ||
-                  (completed !== undefined && completed.length > 0)));
+                completed !== undefined &&
+                completed.length > 0);
             if (options?.beforeDagStart && !alreadyResumedPrewrite) {
               onNodeDone?.(CHAIN_RUN_SENTINEL_NODE_ID, 'running', undefined, {
                 phaseLabel: 'prewrite-consultation',

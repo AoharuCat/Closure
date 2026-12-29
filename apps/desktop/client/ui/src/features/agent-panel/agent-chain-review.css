@@ -227,8 +227,8 @@
   max-height: min(58vh, 480px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 2px 2px var(--space-sm);
-  scroll-padding-bottom: 56px;
+  padding: 2px 2px 0;
+  scroll-padding-bottom: 60px;
   margin-bottom: var(--space-xs);
 }
 
@@ -765,12 +765,14 @@
   color: var(--on-surface);
   margin-bottom: 12px;
   overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-inline-end: 4px;
 }
 
 .agent-question-card-question:not(.agent-msg-md) {
   white-space: pre-wrap;
-  max-height: 240px;
-  overflow-y: auto;
 }
 
 .agent-question-card-question.agent-msg-md p,
@@ -982,6 +984,7 @@ html[data-wallpaper="on"][data-theme="dark"]:not([data-transparency="off"])
   background: var(--wallpaper-container-base, var(--surface-container));
 }
 .agent-question-card > .agent-question-card-actions {
+  margin-bottom: 0;
   margin-inline: -16px;
   padding-inline: 16px;
   border-radius: 0 0 calc(var(--borderRadiusXLarge) - 1px) calc(var(--borderRadiusXLarge) - 1px);

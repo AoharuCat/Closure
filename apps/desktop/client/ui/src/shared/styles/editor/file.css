@@ -17,6 +17,11 @@
   padding: var(--space-2xs) var(--space-2xs) 0;
 }
 
+.file-tab-bar.has-overflow-end {
+  -webkit-mask-image: linear-gradient(to right, var(--on-surface) calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, var(--on-surface) calc(100% - 28px), transparent);
+}
+
 .file-tab-bar::-webkit-scrollbar {
   height: 2px;
 }

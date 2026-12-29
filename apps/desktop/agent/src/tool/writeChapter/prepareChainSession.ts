@@ -8,6 +8,7 @@ import {
 } from '@closure/shared-contracts';
 import { getSession } from '../../agent/session';
 import { logger } from '../../logger';
+import { nativeChapterSourceRevision } from '../../nodes/researchArchiveReuseHelper';
 import {
   buildStaticOverviewAnchorsSection,
   type StaticOverviewAnchorsInput,
@@ -17,10 +18,17 @@ import {
   buildProjectTheme,
   loadOptionalStyleContext,
 } from '../../runtime/storyContextCompiler';
-import { loadProjectWritingRulesSync } from '../../writing-rules';
 import { applyStyleExemplarArtifactsToSession } from '../../writing-rules/styleExemplarCompiler';
-import { compileFiveStageStyleSlot } from '../../writing-rules/styleSuites';
 import { assessChapterImportance } from '../batch-signals';
+import {
+  attachPrewriteDirectorResolution,
+  setCachedPrewriteDirectorResolution,
+  tryReuseCachedPrewriteDirectorResolution,
+} from '../chainConsultationGuards';
+import {
+  buildGoldenOpeningPrewriteCue,
+  computePrewriteScopeFingerprint,
+} from '../prewriteScopeHelper';
 import {
   CHAIN_CONSULTATION_BUDGET_ARTIFACT_KEY,
   PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY,
@@ -102,27 +110,24 @@ export async function prepareChapterChainSession(
     if (loadedStyle.warning)
       attachPreWriteAdvisoryWarnings(initialArtifacts, [loadedStyle.warning]);
   }
-  const rawOutlinePhases = Array.isArray(project.outlinePhases) ? project.outlinePhases : undefined;
-  if (rawOutlinePhases) initialArtifacts['outline_phases'] = rawOutlinePhases;
-  if (project.outlineV2) {
-    initialArtifacts['outline_v2'] = project.outlineV2;
-    if (Array.isArray(project.outlineV2.story_units))
-      initialArtifacts['story_units'] = project.outlineV2.story_units;
-  }
-  if (Array.isArray(project.asset_cards)) initialArtifacts['asset_cards'] = project.asset_cards;
-  if (project.fieldMetadata !== undefined)
-    initialArtifacts['field_metadata'] = project.fieldMetadata;
-  if (project.creative_brief !== undefined)
-    initialArtifacts['creative_brief'] = project.creative_brief;
-  if (project.growth_curve !== undefined) initialArtifacts['growth_curve'] = project.growth_curve;
-  if (project.pacingCurve !== undefined) initialArtifacts['pacing_curve'] = project.pacingCurve;
-  if (project.metaOverview !== undefined) initialArtifacts['meta_overview'] = project.metaOverview;
-  if (project.creativePreferences !== undefined)
-    initialArtifacts['creative_preferences'] = project.creativePreferences;
-  if (project.outlineMirror !== undefined)
-    initialArtifacts['outline_mirror'] = project.outlineMirror;
-  if (project.storyMemoryRaw !== undefined)
-    initialArtifacts['story_memory_raw'] = project.storyMemoryRaw;
+  const optionalProjectArtifacts: ReadonlyArray<readonly [string, unknown]> = [
+    ['outline_phases', Array.isArray(project.outlinePhases) ? project.outlinePhases : undefined],
+    ['outline_v2', project.outlineV2],
+    [
+      'story_units',
+      Array.isArray(project.outlineV2?.story_units) ? project.outlineV2.story_units : undefined,
+    ],
+    ['asset_cards', Array.isArray(project.asset_cards) ? project.asset_cards : undefined],
+    ['field_metadata', project.fieldMetadata],
+    ['creative_brief', project.creative_brief],
+    ['growth_curve', project.growth_curve],
+    ['pacing_curve', project.pacingCurve],
+    ['meta_overview', project.metaOverview],
+    ['creative_preferences', project.creativePreferences],
+    ['outline_mirror', project.outlineMirror],
+    ['story_memory_raw', project.storyMemoryRaw],
+  ];
+  for (const [k, v] of optionalProjectArtifacts) if (v !== undefined) initialArtifacts[k] = v;
 
   applyDualTrackCanonIsolationToArtifacts({
     projectPath: input.projectPath,
@@ -130,16 +135,17 @@ export async function prepareChapterChainSession(
     chapterId: resolvedLandingTarget,
     initialArtifacts,
   });
+  const sessionAllowAdult = resolveSessionChapterAllowAdult(
+    initialArtifacts,
+    input.projectPath,
+    gateEpisode?.id ?? input.episodeId,
+    resolvedLandingTarget,
+    { novelChapters: project.novelChapters },
+  );
   if (!effectiveContinuation) {
     applyStyleExemplarArtifactsToSession({
       projectPath: input.projectPath,
-      allowAdult: resolveSessionChapterAllowAdult(
-        initialArtifacts,
-        input.projectPath,
-        gateEpisode?.id ?? input.episodeId,
-        resolvedLandingTarget,
-        { novelChapters: project.novelChapters },
-      ),
+      allowAdult: sessionAllowAdult,
       initialArtifacts,
       episodeOutline: gateEpisode,
       sceneGraph,
@@ -227,7 +233,7 @@ export async function prepareChapterChainSession(
         logger.info(
           {
             episodeId: input.episodeId,
-            sceneCount: applyResult.sceneGraphRefreshed.nodes.length,
+            sceneCount: sceneGraph.nodes.length,
             proposalCount: directorAtomicEdits.proposals.length,
           },
           'prepareChapterChainSession: Director atomicEdit 落盘 + scene_graph 刷新 + structuralEdit revision_intent 注入',
@@ -262,12 +268,7 @@ export async function prepareChapterChainSession(
     }
   }
 
-  const sceneGraphLines =
-    project.scene_graph &&
-    typeof project.scene_graph === 'object' &&
-    Array.isArray((project.scene_graph as { lines?: unknown }).lines)
-      ? (project.scene_graph as { lines: StaticOverviewAnchorsInput['sceneGraphLines'] }).lines
-      : null;
+  const rawLines = (project.scene_graph as { lines?: unknown } | undefined)?.lines;
   const staticAnchorsSection = buildStaticOverviewAnchorsSection({
     meta: project.metaOverview ?? null,
     creativeBrief: project.creative_brief ?? null,
@@ -275,30 +276,25 @@ export async function prepareChapterChainSession(
       (project.creativePreferences as StaticOverviewAnchorsInput['creativePreferences']) ?? null,
     outlineMirror: project.outlineMirror ?? null,
     outlineV2: project.outlineV2 ?? null,
-    sceneGraphLines,
+    sceneGraphLines: Array.isArray(rawLines)
+      ? (rawLines as StaticOverviewAnchorsInput['sceneGraphLines'])
+      : null,
     arcLedger: base.scopedArcRegistry ?? null,
   });
   if (staticAnchorsSection.length > 0) {
-    const prevSettings =
-      typeof initialArtifacts['settings_context'] === 'string'
-        ? initialArtifacts['settings_context']
-        : '';
-    initialArtifacts['settings_context'] = prevSettings
-      ? `${prevSettings}\n\n${staticAnchorsSection}`
-      : staticAnchorsSection;
-    const existingReport = Array.isArray(initialArtifacts['settings_context_report'])
-      ? [
-          ...(initialArtifacts['settings_context_report'] as Array<{
-            name: string;
-            token_estimate: number;
-          }>),
-        ]
-      : [];
-    existingReport.push({
-      name: 'settings:全书总览锚点与禁忌',
-      token_estimate: estimateTextTokens(staticAnchorsSection),
-    });
-    initialArtifacts['settings_context_report'] = existingReport;
+    const prev = initialArtifacts['settings_context'];
+    initialArtifacts['settings_context'] =
+      typeof prev === 'string' && prev
+        ? `${prev}\n\n${staticAnchorsSection}`
+        : staticAnchorsSection;
+    const prevReport = initialArtifacts['settings_context_report'];
+    initialArtifacts['settings_context_report'] = [
+      ...(Array.isArray(prevReport) ? prevReport : []),
+      {
+        name: 'settings:全书总览锚点与禁忌',
+        token_estimate: estimateTextTokens(staticAnchorsSection),
+      },
+    ];
   }
 
   const projectTheme = buildProjectTheme(project);
@@ -330,10 +326,60 @@ export async function prepareChapterChainSession(
     .join('\n');
 
   const toolCtx = input.ctx;
+  const scopeOf = (src: Record<string, unknown>) =>
+    computePrewriteScopeFingerprint({
+      projectPath: input.projectPath,
+      episodeId: input.episodeId,
+      chapterId: resolvedLandingTarget ?? input.chapterId,
+      artifacts: src,
+      allowAdult: sessionAllowAdult,
+      readContext: input.readContext,
+      outlineV2: project.outlineV2,
+    });
+  const reusePrewrite = (
+    targets: readonly Record<string, unknown>[],
+    src: Record<string, unknown>,
+    sourceRevision = nativeChapterSourceRevision(src, input.episodeId),
+    scopeFingerprint = scopeOf(src),
+  ) =>
+    tryReuseCachedPrewriteDirectorResolution({
+      sessionId: input.sessionId,
+      projectPath: input.projectPath,
+      episodeId: input.episodeId,
+      sourceRevision,
+      scopeFingerprint,
+      targets,
+      artifactKey: PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY,
+    });
+  if (
+    !effectiveContinuation &&
+    chapterImportance.autoTriggered &&
+    initialArtifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] === undefined &&
+    reusePrewrite([initialArtifacts], initialArtifacts)
+  ) {
+    logger.info(
+      { sessionId: input.sessionId, episodeId: input.episodeId },
+      'prepareChapterChainSession: reused cached director_prewrite_resolution for unchanged canon/cards',
+    );
+  }
   const beforeDagStart =
-    !effectiveContinuation && chapterImportance.autoTriggered && toolCtx
+    !effectiveContinuation &&
+    chapterImportance.autoTriggered &&
+    toolCtx &&
+    initialArtifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] === undefined
       ? async ({ artifacts }: { artifacts: Record<string, unknown> }) => {
           if (artifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] !== undefined) return;
+          const sourceRevision = nativeChapterSourceRevision(artifacts, input.episodeId);
+          const scopeFingerprint = scopeOf(artifacts);
+          if (
+            reusePrewrite(
+              [artifacts, initialArtifacts],
+              artifacts,
+              sourceRevision,
+              scopeFingerprint,
+            )
+          )
+            return;
           const activeConsult = currentChainConsultationContext();
           if (
             !activeConsult &&
@@ -369,45 +415,13 @@ export async function prepareChapterChainSession(
           const isGoldenOpening = chapterImportance.reasons.some((r) =>
             r.startsWith('golden-opening-first-3'),
           );
-          const goldenOpeningCue = (() => {
-            if (!isGoldenOpening) return '';
-            const epIdx = episodeOutline?.index ?? 0;
-            const rulesCfg = loadProjectWritingRulesSync(input.projectPath, initialArtifacts);
-            const slot1 = rulesCfg
-              ? compileFiveStageStyleSlot(rulesCfg.fiveStageStyle, 'opening', {
-                  allowAdult: rulesCfg.bookDistributionProfile === 'adult_native_r18',
-                  chapterOrdinal: epIdx,
-                })
-              : '';
-            const oa = (
-              project.outlineV2 as
-                | { opening_anchor?: Record<string, string | undefined> }
-                | undefined
-            )?.opening_anchor;
-            const anchorLine = oa
-              ? [
-                  oa.premise_snapshot ? `处境=${oa.premise_snapshot}` : '',
-                  oa.inciting_conflict ? `起始困局=${oa.inciting_conflict}` : '',
-                  oa.protagonist_start_state ? `主角初态=${oa.protagonist_start_state}` : '',
-                  oa.opening_hook ? `核心钩子=${oa.opening_hook}` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' | ')
-              : '';
-            const stepFocus =
-              epIdx === 0
-                ? '黄金第1章重点：前500字直入异常困局、行动立住主角核心特质、严禁世界观说明书、章末留钩'
-                : epIdx === 1
-                  ? '黄金第2章重点：首次小反击亮出独特筹码/金手指、冲突加码引出更强阻力'
-                  : '黄金第3章重点：完成开局小高潮结算、兑现核心卖点钩子并抛出首卷长程期待锚点';
-            return [
-              `[黄金三章开局共商锚点] ${stepFocus}`,
-              anchorLine ? `[opening_anchor 四格] ${anchorLine}` : '',
-              slot1 ? `[开局风格槽] ${slot1.replace(/\s+/g, ' ').trim()}` : '',
-            ]
-              .filter(Boolean)
-              .join('\n');
-          })();
+          const goldenOpeningCue = buildGoldenOpeningPrewriteCue({
+            isGoldenOpening,
+            episodeIndex: episodeOutline?.index ?? 0,
+            projectPath: input.projectPath,
+            initialArtifacts,
+            outlineV2: project.outlineV2,
+          });
           const enrichment = buildPreWriteConsultationEnrichment({
             episodeId: input.episodeId,
             episodeOutlines: project.episode_outlines,
@@ -440,24 +454,20 @@ export async function prepareChapterChainSession(
             ? await runConsult()
             : await withChainConsultationContext(consultCtxToUse, runConsult);
           if (preWriteResolution) {
-            artifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] = preWriteResolution;
-            initialArtifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] = preWriteResolution;
-            for (const container of [artifacts, initialArtifacts]) {
-              const briefInputRec = container['chapter_brief_input'];
-              if (
-                briefInputRec &&
-                typeof briefInputRec === 'object' &&
-                !Array.isArray(briefInputRec)
-              ) {
-                (briefInputRec as Record<string, unknown>).directorPrewriteResolution =
-                  preWriteResolution;
-              }
-              const briefRec = container['chapter_brief'];
-              if (briefRec && typeof briefRec === 'object' && !Array.isArray(briefRec)) {
-                (briefRec as Record<string, unknown>).directorPrewriteResolution =
-                  preWriteResolution;
-              }
-            }
+            setCachedPrewriteDirectorResolution({
+              sessionId: input.sessionId,
+              projectPath: input.projectPath,
+              episodeId: input.episodeId,
+              sourceRevision,
+              scopeFingerprint,
+              resolution: preWriteResolution,
+            });
+            attachPrewriteDirectorResolution(
+              [artifacts, initialArtifacts],
+              preWriteResolution,
+              PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY,
+              scopeFingerprint,
+            );
           }
         }
       : undefined;

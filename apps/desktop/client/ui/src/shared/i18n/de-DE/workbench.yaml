@@ -127,6 +127,7 @@ workbench:
     copyHere: "In dieses Gespräch kopieren"
     today: "Heute"
     sessionPrefix: "Sitzung {id}"
+    legacySession: "Älterer Synchronisierungseintrag"
     ownerOwn: "Aktuelles Gespräch · Bearbeitbar"
     ownerShared: "Aus „{session}“ · Schreibgeschützt"
     ownerSharedWithTime: "Aus „{session}“ · {time} · Schreibgeschützt"

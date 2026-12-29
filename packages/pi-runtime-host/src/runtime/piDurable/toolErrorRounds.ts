@@ -43,6 +43,27 @@ function callsOf(entry: EntryRecord): { message: AssistantMessage; calls: ToolCa
   };
 }
 
+const ACP_TOOL_CALL_MARKER = ':acp:tool:';
+
+function acpEpochKeyOf(calls: readonly ToolCall[], requestId: string): string | undefined {
+  if (calls.length === 0) return undefined;
+  let key: string | undefined;
+  const epochPrefix = `${requestId}:epoch:`;
+  for (const call of calls) {
+    const markerIdx = call.id.indexOf(ACP_TOOL_CALL_MARKER);
+    if (markerIdx <= 0 || markerIdx + ACP_TOOL_CALL_MARKER.length >= call.id.length)
+      return undefined;
+    const prefix = call.id.slice(0, markerIdx);
+    const valid =
+      prefix === requestId ||
+      (prefix.startsWith(epochPrefix) && /^\d+$/.test(prefix.slice(epochPrefix.length)));
+    if (!valid) return undefined;
+    if (key === undefined) key = prefix;
+    else if (key !== prefix) return undefined;
+  }
+  return key;
+}
+
 function resultOf(entry: EntryRecord): ToolResultMessage | undefined {
   return entry.kind === 'pi.tool-result' &&
     entry.model?.length === 1 &&
@@ -96,13 +117,24 @@ export function classifyNativeToolErrorSuffix(input: {
   let consecutive = 0;
   let seenCurrent = false;
   let newerAssistantId = Number.POSITIVE_INFINITY;
+  let activeAcpEpoch: string | undefined;
   const validatedTasks = new Set<number>();
+  const flushActiveAcpEpoch = (): ToolErrorRoundVerdict | undefined => {
+    if (activeAcpEpoch === undefined) return undefined;
+    activeAcpEpoch = undefined;
+    consecutive++;
+    return consecutive === 3 ? { kind: 'stop', consecutive: 3 } : undefined;
+  };
   for (const entry of entries) {
     if (entry.id === scope.inputEntryId) break;
     const round = callsOf(entry);
     if (round === undefined) {
       if (entry.model?.some((message) => message.role === 'assistant'))
         return unsupported('assistant-shape');
+      if (entry.kind === 'closure.workbench-input') {
+        const stop = flushActiveAcpEpoch();
+        if (stop) return stop;
+      }
       continue;
     }
     if (entry.id > scope.assistantId) return unsupported('old-round');
@@ -138,8 +170,10 @@ export function classifyNativeToolErrorSuffix(input: {
       generation.state.status === 'terminal' &&
       generation.state.outcome.status === 'completed' &&
       (generation.state.outcome.result as { entryId?: unknown } | null)?.entryId === entry.id
-    )
-      return { kind: 'continue', consecutive };
+    ) {
+      const stop = flushActiveAcpEpoch();
+      return stop ?? { kind: 'continue', consecutive };
+    }
     if (
       round.calls.length === 0 ||
       new Set(round.calls.map((call) => call.id)).size !== round.calls.length
@@ -243,10 +277,29 @@ export function classifyNativeToolErrorSuffix(input: {
         return unsupported('tool-task-set-mismatch');
     }
     validatedTasks.add(Number(generation.id));
-    if (!allError) return { kind: 'continue', consecutive };
+    const epochKey = acpEpochKeyOf(round.calls, scope.requestId);
+    if (!allError) {
+      if (epochKey === undefined || epochKey !== activeAcpEpoch) {
+        const stop = flushActiveAcpEpoch();
+        if (stop) return stop;
+      } else {
+        activeAcpEpoch = undefined;
+      }
+      return { kind: 'continue', consecutive };
+    }
     newerAssistantId = Number(entry.id);
-    consecutive++;
-    if (consecutive === 3) return { kind: 'stop', consecutive: 3 };
+    if (epochKey !== undefined) {
+      if (activeAcpEpoch !== epochKey) {
+        const stop = flushActiveAcpEpoch();
+        if (stop) return stop;
+        activeAcpEpoch = epochKey;
+      }
+    } else {
+      const stop = flushActiveAcpEpoch();
+      if (stop) return stop;
+      consecutive++;
+      if (consecutive === 3) return { kind: 'stop', consecutive: 3 };
+    }
   }
   if (!seenCurrent) return unsupported('current-round-missing');
   if (!input.completeToInput || !byId.has(scope.inputEntryId)) return unsupported('scan-exhausted');
@@ -257,5 +310,6 @@ export function classifyNativeToolErrorSuffix(input: {
     admittedInput.model[0].role !== 'user'
   )
     return unsupported('input-entry-mismatch');
-  return { kind: 'continue', consecutive };
+  const stop = flushActiveAcpEpoch();
+  return stop ?? { kind: 'continue', consecutive };
 }

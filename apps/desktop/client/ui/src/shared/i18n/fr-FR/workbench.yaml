@@ -127,6 +127,7 @@ workbench:
     copyHere: Copier dans cette session
     today: Aujourd'hui
     sessionPrefix: "Session {id}"
+    legacySession: "Ancien enregistrement de synchronisation"
     ownerOwn: "Session actuelle · Modifiable"
     ownerShared: "De « {session} » · Lecture seule"
     ownerSharedWithTime: "De « {session} » · {time} · Lecture seule"

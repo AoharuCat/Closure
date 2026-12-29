@@ -127,6 +127,7 @@ workbench:
     copyHere: "이 대화로 복사"
     today: "오늘"
     sessionPrefix: "세션 {id}"
+    legacySession: "이전 동기화 기록"
     ownerOwn: "현재 대화 · 편집 가능"
     ownerShared: "\"{session}\" 출처 · 읽기 전용"
     ownerSharedWithTime: "\"{session}\" 출처 · {time} · 읽기 전용"

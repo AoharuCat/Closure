@@ -9,14 +9,10 @@ import {
   type CliAssistantBatch,
   type CliGenerationMessage,
   type CliToolReply,
-  type CliTurnCallbacks,
-  type CliTurnCompletion,
-  type CliTurnInput,
   type GenerationUsage,
   type PiNativeToolSpec,
 } from '@closure/shared-contracts';
 import { coerceToolArgumentsByJsonSchema } from '@closure/shared-contracts/agent-tools';
-import type { L3BridgeSessionRecord as BridgeSessionRecord } from '@closure/shell-core/core/l3RuntimePorts';
 import {
   DEFAULT_ACP_PRE_PROMPT_RPC_TIMEOUT_MS,
   notifyAcpApiErrorAttempt,
@@ -25,8 +21,6 @@ import {
 import {
   AntigravityAcpClient,
   type AcpMultiplexSessionHandle,
-  type AntigravityAcpConnectionRouter,
-  type AntigravityAcpStreams,
   type DisqualifiedAcpToolCallEvent,
 } from './antigravityAcpClient';
 import {
@@ -59,6 +53,10 @@ import { emitCliRunPhase } from './acpPriorityContext';
 import { normalizeAcpToolCallTitle } from './antigravityAcpToolTitle';
 import type { NativeReleasePhase } from './nativeReleaseGuard';
 import {
+  createAcpToolBudgetReachedReply,
+  resolveAcpEpochToolCallBudget,
+} from './antigravityAcpTimeoutPolicy';
+import {
   addAcpUsage,
   AntigravityAcpContextResetError,
   AntigravityAcpHumanWaitYieldAbortError,
@@ -67,9 +65,6 @@ import {
   AntigravityAcpTerminalParkTimeoutError,
   AntigravityAcpWarmupRefusedError,
   createAcpTerminalParkAckReply,
-  DEFAULT_ACP_POST_TEXT_IDLE_TIMEOUT_MS,
-  DEFAULT_ACP_PRE_TEXT_IDLE_TIMEOUT_MS,
-  DEFAULT_ACP_TERMINAL_PARK_TIMEOUT_MS,
   degradeAcpToolImagesForReply,
   isAcpHumanWaitYieldAbortError,
   parseAcpPromptUsage,
@@ -79,7 +74,6 @@ import {
   type AcpPromptResponseWithUsage,
   type AcpStreamIdleTimeoutEvent,
   type AcpStreamIdleTimeoutPhase,
-  type AcpWarmupProbePolicy,
   type AntigravityAcpHumanWaitYieldInfo,
 } from './antigravityAcpTurnHelpers';
 
@@ -165,7 +159,10 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
   } = resolveAcpTurnTimeouts(options, DEFAULT_ACP_PRE_PROMPT_RPC_TIMEOUT_MS);
   let promptInFlight = false,
     terminalParkArmed = false,
+    toolBudgetShortCircuited = false,
+    executedEpochToolCalls = 0,
     consecutiveMcpValidationFailures = 0;
+  const maxEpochToolCalls = resolveAcpEpochToolCallBudget(options.maxEpochToolCalls, input);
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let terminalParkTimer: ReturnType<typeof setTimeout> | undefined;
   let lastValidationFailureTool: string | undefined;
@@ -182,16 +179,12 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
   >();
   const turnCommittedMessages: CliGenerationMessage[] = [];
   const clearIdleWatchdog = (): void => {
-    if (idleTimer !== undefined) {
-      clearTimeout(idleTimer);
-      idleTimer = undefined;
-    }
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
   };
   const clearTerminalParkTimer = (): void => {
-    if (terminalParkTimer !== undefined) {
-      clearTimeout(terminalParkTimer);
-      terminalParkTimer = undefined;
-    }
+    clearTimeout(terminalParkTimer);
+    terminalParkTimer = undefined;
   };
   const armTerminalParkTimer = (): void => {
     clearTerminalParkTimer();
@@ -511,20 +504,27 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
       throw new Error('cli-native-tool-arguments-invalid');
     }
   };
+  const assertToolCallable = (): void => {
+    if (!active) throw new Error('acp-spike-inactive-tool');
+    if (finishAccepted || structuredText !== undefined) throw new Error('cli-acp-after-finish');
+    if (terminalParkArmed) throw new Error('cli-acp-after-terminal-park');
+    if (yieldedHumanWait !== undefined) throw new AntigravityAcpHumanWaitYieldAbortError();
+  };
   async function executeRegularToolCall(
     id: string,
     name: string,
     args: unknown,
   ): Promise<NativeDispatchResult> {
-    if (!active) throw new Error('acp-spike-inactive-tool');
-    if (finishAccepted || structuredText !== undefined) throw new Error('cli-acp-after-finish');
-    if (terminalParkArmed) throw new Error('cli-acp-after-terminal-park');
-    if (yieldedHumanWait !== undefined) throw new AntigravityAcpHumanWaitYieldAbortError();
+    assertToolCallable();
     validateToolEntry({ id, name, args });
     await current();
-    if (finishAccepted || structuredText !== undefined) throw new Error('cli-acp-after-finish');
-    if (terminalParkArmed) throw new Error('cli-acp-after-terminal-park');
-    if (yieldedHumanWait !== undefined) throw new AntigravityAcpHumanWaitYieldAbortError();
+    assertToolCallable();
+    if (maxEpochToolCalls !== undefined && executedEpochToolCalls >= maxEpochToolCalls) {
+      toolBudgetShortCircuited = true;
+      if (pendingToolCount <= 1) emitPhase('waiting_first_token', 'model_wait');
+      return createAcpToolBudgetReachedReply(maxEpochToolCalls);
+    }
+    executedEpochToolCalls++;
     hadToolCall = true;
     emitPhase('tool_running', 'tool_call', name);
     const callId = `${prefix}:acp:tool:${id}`;
@@ -587,9 +587,7 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
         };
   }
   const rejectPendingEntries = (error: unknown): void => {
-    while (pendingQueue.length > 0) {
-      pendingQueue.shift()!.reject(error);
-    }
+    while (pendingQueue.length > 0) pendingQueue.shift()!.reject(error);
   };
   const pickNextQueueItem = ():
     | { readonly kind: 'single'; readonly entry: QueuedToolCall }
@@ -597,20 +595,15 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
     | undefined => {
     if (pendingQueue.length === 0) return undefined;
     const head = pendingQueue[0]!;
-    if (!head.isHumanWaitYield) {
-      return { kind: 'single', entry: pendingQueue.shift()! };
-    }
+    if (!head.isHumanWaitYield) return { kind: 'single', entry: pendingQueue.shift()! };
     // Head is a human-wait yield tool; drain queued fast tools ahead of `finish` first.
     const finishIdx = pendingQueue.findIndex((item) => item.isFinishCall);
     const searchLimit = finishIdx >= 0 ? finishIdx : pendingQueue.length;
     for (let i = 1; i < searchLimit; i++) {
-      if (!pendingQueue[i]!.isHumanWaitYield) {
-        const [fast] = pendingQueue.splice(i, 1);
-        return { kind: 'single', entry: fast! };
-      }
+      if (!pendingQueue[i]!.isHumanWaitYield)
+        return { kind: 'single', entry: pendingQueue.splice(i, 1)[0]! };
     }
-    const entries = pendingQueue.splice(0, searchLimit);
-    return { kind: 'yield-batch', entries };
+    return { kind: 'yield-batch', entries: pendingQueue.splice(0, searchLimit) };
   };
   const drainQueue = async (): Promise<void> => {
     if (queueDraining) return;
@@ -1249,7 +1242,8 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
             terminalStopReason !== 'end_turn' ||
             failure !== undefined ||
             waitingSignal.aborted ||
-            finishAccepted;
+            finishAccepted ||
+            toolBudgetShortCircuited;
           if (ineligible || !sessionHandle || sessionHandle.signal.aborted) return undefined;
           keptAlive = true;
           sessionHandle.rebindCallbacks(null);

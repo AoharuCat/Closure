@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ImageRegular } from '@fluentui/react-icons';
 import { useAppStore } from '../../shared/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -75,6 +75,22 @@ export function FileTabBar() {
   const [ctx, setCtx] = useState<CtxMenuState>(null);
   const dragIndexRef = useRef<number | null>(null);
   const [dropTarget, setDropTarget] = useState<number | null>(null);
+  const tabBarRef = useRef<HTMLElement | null>(null);
+  const [overflowEnd, setOverflowEnd] = useState(false);
+
+  const syncOverflow = useCallback(() => {
+    const el = tabBarRef.current;
+    setOverflowEnd(Boolean(el && el.scrollWidth - el.clientWidth - el.scrollLeft > 2));
+  }, []);
+
+  useEffect(() => {
+    syncOverflow();
+    const el = tabBarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncOverflow);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [openFiles, syncOverflow]);
 
   if (openFiles.length === 0 && !pendingCloseConfirm) return null;
 
@@ -180,9 +196,12 @@ export function FileTabBar() {
       {openFiles.length > 0 && (
         <div className="file-tab-bar-wrapper">
           <nav
-            className="file-tab-bar"
+            ref={tabBarRef}
+            className={`file-tab-bar${overflowEnd ? ' has-overflow-end' : ''}`}
+            data-overflow-end={overflowEnd ? 'true' : undefined}
             role="tablist"
             aria-label={t('editor.openFiles')}
+            onScroll={syncOverflow}
             onWheel={(e) => {
               // Translate vertical wheel into horizontal scroll so the mouse
               // wheel can reveal off-screen tabs. Only intercept when the row

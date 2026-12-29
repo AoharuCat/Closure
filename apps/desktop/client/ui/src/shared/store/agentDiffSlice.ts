@@ -763,19 +763,17 @@ export const createAgentDiffSlice: StateCreator<Deps, [], [], AgentDiffSlice> = 
 
     clearSessionPending(sessionId) {
       set((s) => {
-        const diffs = { ...s.pendingDiffsBySession };
-        const resolves = { ...s.pendingPassageResolveBySession };
-        const confirms = { ...s.pendingToolConfirmBySession };
-        const questions = { ...s.pendingQuestionsBySession };
-        delete diffs[sessionId];
-        delete resolves[sessionId];
-        delete confirms[sessionId];
-        delete questions[sessionId];
+        const omit = <T>(rec: Record<string, T>) => {
+          if (!(sessionId in rec)) return rec;
+          const next = { ...rec };
+          delete next[sessionId];
+          return next;
+        };
         return {
-          pendingDiffsBySession: diffs,
-          pendingPassageResolveBySession: resolves,
-          pendingToolConfirmBySession: confirms,
-          pendingQuestionsBySession: questions,
+          pendingDiffsBySession: omit(s.pendingDiffsBySession),
+          pendingPassageResolveBySession: omit(s.pendingPassageResolveBySession),
+          pendingToolConfirmBySession: omit(s.pendingToolConfirmBySession),
+          pendingQuestionsBySession: omit(s.pendingQuestionsBySession),
         };
       });
     },
@@ -817,50 +815,48 @@ export const createAgentDiffSlice: StateCreator<Deps, [], [], AgentDiffSlice> = 
     submitQuestionAnswer(sessionId, questionId, answer) {
       if (get().submittingQuestionIds[questionId]) return;
       set((s) => ({ submittingQuestionIds: { ...s.submittingQuestionIds, [questionId]: true } }));
-      // CR-1（批 B）：乐观翻 running 仅当该会话已有活路 run 态。
-      const hasLiveRun = get().agentRunStates[sessionId]?.phase === 'running';
+      // CR-1（批 B）：乐观翻 running 仅当该会话已有活路 run 态（含活跃写作链）。
+      const chainActive = (sid: string) =>
+        (get() as { chainRunBySession?: Record<string, { status?: string }> }).chainRunBySession?.[
+          sid
+        ]?.status === 'running';
+      const hasLiveRun =
+        get().agentRunStates[sessionId]?.phase === 'running' || chainActive(sessionId);
+      const toast = (k: string, kind: 'info' | 'error') => {
+        const locale = (get() as unknown as { resolvedLocale?: string }).resolvedLocale ?? 'zh-CN';
+        useToastStore.getState().showToast(translate(locale, k), kind, 5000);
+      };
+      const clearSubmitting = () =>
+        set((s) => {
+          const { [questionId]: _cleared, ...rest } = s.submittingQuestionIds;
+          return { submittingQuestionIds: rest };
+        });
       if (hasLiveRun) {
         get().setAgentRunState(sessionId, { phase: 'running' });
         if (get().agentSessionId === sessionId) set({ activeSessionRunning: true });
       }
-      // projectPath 取事件面归属映射（agentEvents 单源，send/switch/事件均登记）——重启兜底
-      // 路径 shell 候选查回 + runtime loadSession 定位用；内存通道有真相时 no-op。
+      // projectPath 取事件面归属映射（agentEvents 单源）——重启兜底定位用。
       void resolveAgentQuestion(sessionId, questionId, answer, getSessionProject(sessionId))
         .then((result) => {
-          set((s) => {
-            const { [questionId]: _cleared, ...rest } = s.submittingQuestionIds;
-            return { submittingQuestionIds: rest };
-          });
+          clearSubmitting();
           get().removePendingQuestion(sessionId, questionId);
           const fallback = (result as { fallback?: unknown } | null | undefined)?.fallback === true;
           if (!hasLiveRun || fallback) {
-            // D15：答案已记录但无活 run 续跑——不留在 running 相位，引导用户发下一条消息
-            // 继续（prompt 模式对话驱动，历史可见即续跑）。
-            if (fallback && get().agentSessionId === sessionId)
-              set({ activeSessionRunning: false });
-            const locale =
-              (get() as unknown as { resolvedLocale?: string }).resolvedLocale ?? 'zh-CN';
-            useToastStore
-              .getState()
-              .showToast(translate(locale, 'agent.questionAnswerRecorded'), 'info', 5000);
+            if (fallback && !chainActive(sessionId)) {
+              get().setAgentRunState(sessionId, { phase: 'idle', activity: undefined });
+              if (get().agentSessionId === sessionId) set({ activeSessionRunning: false });
+            }
+            toast('agent.questionAnswerRecorded', 'info');
           }
         })
         .catch(() => {
-          set((s) => {
-            const { [questionId]: _cleared, ...rest } = s.submittingQuestionIds;
-            return { submittingQuestionIds: rest };
-          });
+          clearSubmitting();
           if (hasLiveRun) {
-            // 回滚到提交前相位：活路 run 仍阻塞在提问上等待作者（不是 idle）——viewed 会话
-            // spinner 停回「等待作者选择」。
+            // 回滚到提交前相位：活路 run 仍阻塞在提问上等待作者。
             get().setAgentRunState(sessionId, { phase: 'running' });
             if (get().agentSessionId === sessionId) set({ activeSessionRunning: false });
           }
-          const locale =
-            (get() as unknown as { resolvedLocale?: string }).resolvedLocale ?? 'zh-CN';
-          useToastStore
-            .getState()
-            .showToast(translate(locale, 'agent.questionResolveFailed'), 'error', 5000);
+          toast('agent.questionResolveFailed', 'error');
         });
     },
 

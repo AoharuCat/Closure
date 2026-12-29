@@ -201,8 +201,9 @@ export type SuspendedArchiveReuseDecision =
  * explicitly overrides a `research_contradiction` suspension (`source: 'research-suspension'`).
  * Native operations MUST go exclusively through verified `native-proof` (never editable JSON
  * `source-fingerprint`). Rejects reuse immediately on any source drift, `cardChanged`, missing
- * override, `verifyDegraded`, `verify_exhausted`, archive issues, `fact_error`, unapproved
- * blocking deviations, or cross-operation proof replay.
+ * override, `verifyDegraded`, `verify_exhausted`, `escalate`, `fact_error`, unapproved
+ * blocking deviations, or cross-operation proof replay. Non-blocking `archive_issues` maintenance
+ * reminders do NOT veto reuse when `verdict.pass === true && contradictions_zero === true && !escalate`.
  */
 export function evaluateSuspendedResearchArchiveReuse(args: {
   episodeId: string;
@@ -281,7 +282,6 @@ export function evaluateSuspendedResearchArchiveReuse(args: {
     !candidateVerdict ||
     candidateVerdict.pass !== true ||
     candidateVerdict.checklist?.contradictions_zero !== true ||
-    (candidateVerdict.archive_issues?.length ?? 0) > 0 ||
     candidateVerdict.escalate === true ||
     candidateVerdict.contradictionCategory === 'fact_error'
   ) {

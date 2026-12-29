@@ -21,6 +21,44 @@ interface Owner {
   conversationId: string;
   projectPath: string;
 }
+const RAW_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CHAPTER_ID_NUM_RE = /^(?:ch|chapter|ep|episode)[_-]?0*(\d+)$/i;
+function cleanLabel(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || RAW_UUID_RE.test(trimmed)) return undefined;
+  return trimmed.length > 40 ? `${trimmed.slice(0, 40)}…` : trimmed;
+}
+function extractReadableChapterLabel(source: unknown, depth = 0): string | undefined {
+  if (depth > 2 || source === null || typeof source !== 'object' || Array.isArray(source))
+    return undefined;
+  const rec = source as Record<string, unknown>;
+  for (const key of ['episodeTitle', 'chapterTitle', 'draftTitle'] as const) {
+    const label = cleanLabel(rec[key]);
+    if (label) return label;
+  }
+  for (const key of ['chapterNumber', 'episodeNumber'] as const) {
+    const n = rec[key];
+    if (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) return `第 ${n} 章`;
+  }
+  for (const key of ['episodeId', 'chapterId'] as const) {
+    const id = typeof rec[key] === 'string' ? rec[key].trim() : '';
+    const match = CHAPTER_ID_NUM_RE.exec(id);
+    if (match) return `第 ${Number(match[1])} 章`;
+  }
+  for (const nested of ['artifacts', 'context', 'chapter', 'content'] as const) {
+    const found = extractReadableChapterLabel(rec[nested], depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+function formatCheckpointDraftTitle(snapshot: Record<string, unknown>, revision: number): string {
+  const label = extractReadableChapterLabel(snapshot);
+  if (!label) return `写章检查点 · 第 ${revision} 轮`;
+  return /^第\s*\d+\s*[章集回节]$/.test(label)
+    ? `${label}写章记录 · 第 ${revision} 轮`
+    : `${label} · 写章记录 · 第 ${revision} 轮`;
+}
 function latestArchivedVersion(
   tx: BetterSqliteTransactionContext,
   owner: Owner,
@@ -120,11 +158,14 @@ export function migrateWorkbenchHistory(
       const id = `legacy-approval:${row.id}`;
       if (!latestArchivedVersion(tx, owner, id)) {
         const body = JSON.stringify(descriptions, null, 2);
+        const chapterLabel = extractReadableChapterLabel(descriptions[0]);
         store.write(tx, owner.sessionId, {
           expectedVersion: 0,
           draft: {
             id,
-            title: `历史修改建议 · entry ${row.id}`,
+            title: chapterLabel
+              ? `修改建议 · ${chapterLabel} · #${row.id}`
+              : `修改建议 · #${row.id}`,
             body:
               body.length <= 1_000_000
                 ? body
@@ -249,7 +290,7 @@ export function migrateWorkbenchHistory(
           expectedVersion: 0,
           draft: {
             id,
-            title: `历史写章检查点 · ${version.run_id} r${version.revision}`,
+            title: formatCheckpointDraftTitle(snapshot, version.revision),
             body:
               version.snapshot_json.length <= 1_000_000
                 ? version.snapshot_json
@@ -345,11 +386,14 @@ export function archiveWorkbenchLegacyReview(
   const allowAdult = resolveWorkbenchDraftAllowAdult(owner.projectPath, owner.sessionId);
   if (!store.read(tx, ref, { allowAdult })) {
     const body = JSON.stringify(data, null, 2);
+    const chapterLabel = extractReadableChapterLabel(data);
     store.write(tx, owner.sessionId, {
       expectedVersion: 0,
       draft: {
         id,
-        title: `历史 story-sync 候选 · entry ${entryId}`,
+        title: chapterLabel
+          ? `章节同步候选 · ${chapterLabel} · #${entryId}`
+          : `章节同步候选 · #${entryId}`,
         body:
           body.length <= 1_000_000
             ? body

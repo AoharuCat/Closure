@@ -106,6 +106,8 @@ export interface AntigravityAcpTurnOptions {
   readonly coldMcpToolsListWaitMs?: number;
   /** Optional bounded fallback probe invoked once if cold MCP `tools/list` times out at 0. */
   readonly onColdMcpToolsListTimeout?: (signal: AbortSignal) => Promise<void>;
+  /** Hard per-epoch regular tool-call budget (`0` disables automatic low-`maxRounds` capping). */
+  readonly maxEpochToolCalls?: number;
 }
 
 export type AntigravityAcpTurnRuntimeOptions = AntigravityAcpTurnOptions & {

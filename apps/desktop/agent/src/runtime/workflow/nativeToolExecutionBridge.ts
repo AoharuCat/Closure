@@ -219,11 +219,32 @@ export function createNativeDialogueToolBridgeFactory(
     const pathologyGuards = createAgentPathologyGuards();
     const threePointTrace = getSharedRuntimeThreePointTrace();
     const seenToolRoundIds = new Set<string>();
-    let activeToolRoundSourceId: string | undefined;
-    const advanceToolRoundProgress = (nextSourceId: string | undefined): void => {
-      if (activeToolRoundSourceId !== undefined && nextSourceId !== activeToolRoundSourceId) {
+    const ACP_TOOL_CALL_MARKER = ':acp:tool:';
+    let activeToolEpochKey: string | undefined;
+    let fallbackEpochSeq = 0;
+    const resolveToolEpochKey = (call: PiNativeToolCall): string => {
+      const markerIdx = call.callId.indexOf(ACP_TOOL_CALL_MARKER);
+      if (markerIdx > 0 && markerIdx + ACP_TOOL_CALL_MARKER.length < call.callId.length) {
+        const prefix = call.callId.slice(0, markerIdx);
+        const epochPrefix = `${args.requestId}:epoch:`;
+        if (
+          prefix === args.requestId ||
+          (prefix.startsWith(epochPrefix) && /^\d+$/.test(prefix.slice(epochPrefix.length)))
+        ) {
+          return prefix;
+        }
+      }
+      const sourceId = call.sourceMessageId?.trim();
+      if (sourceId) return sourceId;
+      fallbackEpochSeq += 1;
+      return `${args.requestId}:call:${fallbackEpochSeq}`;
+    };
+    const advanceToolRoundProgress = (call: PiNativeToolCall): void => {
+      const nextEpochKey = resolveToolEpochKey(call);
+      if (activeToolEpochKey !== undefined && nextEpochKey !== activeToolEpochKey) {
         const np = pathologyGuards.noProgress.recordRound({
           hasNewToolOutcome: state.currentToolRoundHadProgress,
+          epochKey: activeToolEpochKey,
         });
         if (np.status === 'stalled' && np.message) {
           state.pathologyConvergenceTriggered = true;
@@ -235,7 +256,7 @@ export function createNativeDialogueToolBridgeFactory(
         }
         state.currentToolRoundHadProgress = false;
       }
-      activeToolRoundSourceId = nextSourceId;
+      activeToolEpochKey = nextEpochKey;
     };
     const externalMode = await ports.resolveExternalTurnMode?.(
       args.modelRef,
@@ -308,7 +329,7 @@ export function createNativeDialogueToolBridgeFactory(
         }
       }
       if (call.sourceMessageId) seenToolRoundIds.add(call.sourceMessageId);
-      advanceToolRoundProgress(call.sourceMessageId);
+      advanceToolRoundProgress(call);
       const traceCallId = `${args.sessionId}:${call.callId}`;
       const chainRunId = currentChainNodeScope()?.chainRunId;
       threePointTrace.recordStarted({

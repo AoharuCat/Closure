@@ -416,16 +416,32 @@ describe('ACQ5 archive qualification & research-suspension override safe reuse (
     expect(nonNativeOk.reuse).toBe(true);
     if (nonNativeOk.reuse) expect(nonNativeOk.path).toBe('source-fingerprint');
 
-    // Fail-closed rejections across native & non-native paths:
+    // Non-blocking archive_issues maintenance notes MUST NOT veto reuse when pass && contradictions_zero && !escalate.
+    const noteVerdict = makeCleanVerdict({
+      archive_issues: [{ card_ref: 'char-beata', problem: '旧词源备注待整理' }],
+    });
+    expect(
+      evaluateSuspendedResearchArchiveReuse({
+        ...nativeCall,
+        retainedProof: makeProof({
+          disposition: { coverage: 'verified', outcome: 'pass', verdict: noteVerdict },
+        }),
+      }).reuse,
+    ).toBe(true);
+    expect(
+      evaluateSuspendedResearchArchiveReuse({
+        ...nonNativeCall,
+        archived: { ...baseArchived, verdict: noteVerdict },
+      }).reuse,
+    ).toBe(true);
+
     const denied = [
-      // Native mode MUST refuse editable-JSON source-fingerprint fallback even when fingerprint matches.
       {
         ...nonNativeCall,
         archived: { ...baseArchived, source: undefined, sourceFingerprint: fp },
         hasNativeOperation: true,
         currentOperation: op,
       },
-      // Native-proof MUST refuse non-pass disposition outcomes and cross-operation proof replay.
       ...(['gaps', 'escalate', 'fail', 'degraded'] as const).map((outcome) => ({
         ...nativeCall,
         retainedProof: makeProof({
@@ -433,7 +449,6 @@ describe('ACQ5 archive qualification & research-suspension override safe reuse (
         }),
       })),
       { ...nativeCall, retainedProof: makeProof({ operation: foreignOp }) },
-      // Unapproved blocking structural deviation in brief MUST fail closed (non-tautological check).
       { ...nativeCall, retainedProof: makeProof({ brief: briefWithUnapproved }) },
       { ...nonNativeCall, archived: { ...baseArchived, brief: briefWithUnapproved } },
       { ...nonNativeCall, archived: { ...baseArchived, verifyDegraded: true } },
@@ -441,11 +456,13 @@ describe('ACQ5 archive qualification & research-suspension override safe reuse (
       { ...nonNativeCall, currentSourceRevision: 'f'.repeat(64) },
       {
         ...nonNativeCall,
+        archived: { ...baseArchived, verdict: makeCleanVerdict({ escalate: true }) },
+      },
+      {
+        ...nonNativeCall,
         archived: {
           ...baseArchived,
-          verdict: makeCleanVerdict({
-            archive_issues: [{ card_ref: 'char-lin', problem: '设定冲突', suggestion: '核实' }],
-          }),
+          verdict: makeCleanVerdict({ contradictionCategory: 'fact_error' }),
         },
       },
       {

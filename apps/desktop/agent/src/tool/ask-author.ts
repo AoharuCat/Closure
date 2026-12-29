@@ -11,7 +11,13 @@ import { readContextChoiceSchema, READ_CONTEXT_QUESTION_PREFIX } from '@closure/
  * 字段漂移成两份。
  */
 const READ_CONTEXT_CHOICES_DESCRIPTION =
-  'Reading scope choices for verification or chapter writing. Each item has { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?: string, storyTime?: integer } }. ' +
+  'Reading scope choices for verification or chapter writing. On Turn 1 when readContext is unbound, call ask_author with readContextChoices FIRST instead of batching story/plot/world read tools. ' +
+  'Each item has { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?: string, storyTime?: integer } }. ' +
+  'The UI renders exact Chinese option headlines by selection: ' +
+  '(1) hBoundary="whole-book-author-plan", pov="author" -> 「看全书大纲与伏笔（适合开书 / 跨卷统筹）」; ' +
+  '(2) hBoundary="target-chapter", pov="author" -> 「仅看前文已写正文（屏蔽后文防剧透）」; ' +
+  '(3) hBoundary="target-chapter", pov="reader" -> 「仅看读者已读公开内容（排查剧透）」; ' +
+  '(4) hBoundary="target-chapter", pov="character" -> 「仅看角色「角色名」已知信息（防开天眼）」. ' +
   'When offering multiple choices, put the current target chapter first as item 1; never place a next/future chapter ahead of the target chapter, and never generate choices with duplicate headlines. ' +
   'For a brand-new book with zero written chapters, pass ONLY 1 choice: [{ episodeId, selection: { version: 1, hBoundary: "whole-book-author-plan", pov: "author" } }] (do NOT add a second "target-chapter" option that confuses the author). Once chapters exist, offer "whole-book-author-plan" or "target-chapter" as needed. episodeId must be an existing ID from episode_outlines.';
 
@@ -233,7 +239,11 @@ function formatAskAuthorIssue(issue: z.ZodIssue): string {
 export const askAuthorTool = defineTool({
   id: 'ask_author',
   description:
-    'Ask the author a question and wait for their answer. For reading scope confirmation before verification or chapter writing, pass readContextChoices with items { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?, storyTime? } } (item 1 must prioritize the current target chapter — never place a next/future chapter before the target chapter, and never generate choices with duplicate headlines; for a brand-new book with zero written chapters, pass ONLY 1 option using hBoundary="whole-book-author-plan" and pov="author"; do not add a redundant "target-chapter" option. Once chapters exist, offer "whole-book-author-plan" or "target-chapter" as needed); only the author\'s explicit selection establishes the reading basis. For directional choices, provide 2-5 genuinely distinct candidates (headline, optional detail, optional axisTag); omit candidates for open-ended clarification questions. Calling this tool pauses until the author picks an option, writes an answer, or cancels; never answer on the author\'s behalf. For council discussion plans in regular chat, use workbench_plan_discussion instead.',
+    'Ask the author a question and wait for their answer. On Turn 1 when readContext is unbound, call ask_author with readContextChoices FIRST rather than batching story/plot/world read tools. ' +
+    'For reading scope confirmation before verification or chapter writing, pass readContextChoices with items { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?, storyTime? } } — UI option headlines map verbatim to: ' +
+    '「看全书大纲与伏笔（适合开书 / 跨卷统筹）」(whole-book-author-plan + author), 「仅看前文已写正文（屏蔽后文防剧透）」(target-chapter + author), 「仅看读者已读公开内容（排查剧透）」(target-chapter + reader), and 「仅看角色「角色名」已知信息（防开天眼）」(target-chapter + character). ' +
+    'item 1 must prioritize the current target chapter — never place a next/future chapter before the target chapter, and never generate choices with duplicate headlines; for a brand-new book with zero written chapters, pass ONLY 1 option using hBoundary="whole-book-author-plan" and pov="author". Only the author\'s explicit selection establishes the reading basis. ' +
+    "For directional choices, provide 2-5 genuinely distinct candidates (headline, optional detail, optional axisTag); omit candidates for open-ended clarification questions. Calling this tool pauses until the author picks an option, writes an answer, or cancels; never answer on the author's behalf. For council discussion plans in regular chat, use workbench_plan_discussion instead.",
   parameters: askAuthorAdvertisedParametersSchema,
   async execute(params, ctx) {
     // R5-B R1（F-506）：执行入口校验——两车道 execute seam 均无通用参数校验（schema 此前

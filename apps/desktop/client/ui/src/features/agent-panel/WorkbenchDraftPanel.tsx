@@ -97,6 +97,20 @@ function draftContent(draft: WorkbenchDraft): DraftContent {
     deleted: draft.deleted,
   };
 }
+const LEGACY_UUID_RE =
+  /\b(?:entry\s+)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+const LEGACY_SESSION_RE = /^legacy-(?:story-sync:|)/i;
+function formatDraftDisplayTitle(raw: string, legacyLabel: string, untitled: string): string {
+  const cleaned = raw
+    .replace(/legacy-story-sync:[a-z0-9_-]+/gi, legacyLabel)
+    .replace(/\bstory[-_]sync\b/gi, legacyLabel)
+    .replace(LEGACY_UUID_RE, '')
+    .replace(/(?:^[\s·:/\-—]+|[\s·:/\-—]+$)/g, '')
+    .replace(/\s*[·:/\-—]\s*(?=[·:/\-—]|$)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return cleaned || untitled;
+}
 function formatDraftTime(ms: number | undefined, todayLabel: string): string {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return '';
   const date = new Date(ms);
@@ -108,12 +122,10 @@ function formatDraftTime(ms: number | undefined, todayLabel: string): string {
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate()
-  ) {
+  )
     return `${todayLabel} ${hhmm}`;
-  }
   const mmdd = `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${hhmm}`;
-  if (date.getFullYear() === now.getFullYear()) return mmdd;
-  return `${date.getFullYear()}-${mmdd}`;
+  return date.getFullYear() === now.getFullYear() ? mmdd : `${date.getFullYear()}-${mmdd}`;
 }
 
 /** Editors are retained by AgentPanel while history/task views temporarily replace this pane. */
@@ -740,14 +752,20 @@ export function WorkbenchDraftPanel({
           : undefined);
       const rawTitle = matched?.title?.trim();
       const normalizedTitle =
-        locale !== 'en-US' && rawTitle === 'New conversation' ? t('agent.draftSession') : rawTitle; // i18n-guard-allow: localize legacy backend sentinel title
+        locale !== 'en-US' && rawTitle === 'New conversation' // i18n-guard-allow: localize legacy backend sentinel title
+          ? t('agent.draftSession')
+          : rawTitle && LEGACY_SESSION_RE.test(rawTitle)
+            ? t('workbench.drafts.legacySession')
+            : rawTitle;
       const sessionName = normalizedTitle
         ? normalizedTitle
         : matched
           ? t('agent.untitledSession')
-          : targetSessionId.length > 16
-            ? t('workbench.drafts.sessionPrefix', { id: targetSessionId.slice(0, 8) })
-            : targetSessionId;
+          : LEGACY_SESSION_RE.test(targetSessionId)
+            ? t('workbench.drafts.legacySession')
+            : targetSessionId.length > 16
+              ? t('workbench.drafts.sessionPrefix', { id: targetSessionId.slice(0, 8) })
+              : targetSessionId;
       const fallbackMs = matched?.updatedAt ? new Date(matched.updatedAt).getTime() : undefined;
       const effectiveMs = draftUpdatedAtMs && draftUpdatedAtMs > 0 ? draftUpdatedAtMs : fallbackMs;
       const timeLabel = formatDraftTime(effectiveMs, t('workbench.drafts.today'));
@@ -913,12 +931,86 @@ export function WorkbenchDraftPanel({
       timeLabel: meta.timeLabel,
     };
   });
-  const allItems = [...localUnsavedItems, ...summaryItems];
+  const legacyLabel = t('workbench.drafts.legacySession');
+  const untitledLabel = t('workbench.drafts.untitled');
+  const displayTitleOf = (raw: string) => formatDraftDisplayTitle(raw, legacyLabel, untitledLabel);
+  const allItems = [...localUnsavedItems, ...summaryItems].map((it) => ({
+    ...it,
+    title: displayTitleOf(it.title),
+  }));
   const currentSessionItems = allItems.filter((item) => item.sessionId === sessionId);
   const otherSessionItems = allItems.filter((item) => item.sessionId !== sessionId);
   const isDetailOpen = detailOpenNarrow && Boolean(selected);
   const isEmptyLibrary = !loading && allItems.length === 0 && !submittedQuery.trim();
   const selectedItemIndex = selected ? allItems.findIndex((item) => item.key === selected) : -1;
+  const renderDraftCard = (item: (typeof allItems)[number], isOther: boolean) => (
+    <div
+      key={item.key}
+      className={`wb-draft-card-item${selected === item.key ? ' is-active' : ''}`}
+    >
+      <Button
+        appearance="transparent"
+        size="small"
+        type="button"
+        aria-label={item.title}
+        className={`wb-draft-card${isOther ? ' wb-draft-card--other' : ''}${selected === item.key ? ' is-active' : ''}`}
+        data-draft-key={item.key}
+        onClick={() => activateDraftItem(item)}
+      >
+        <div className="wb-draft-card__top" aria-hidden="true">
+          <span className="wb-draft-card__title">{item.title}</span>
+          <span className={`wb-draft-card__status wb-draft-card__status--${item.status}`}>
+            {`● ${t(`workbench.drafts.status.${item.status}`)}`}
+          </span>
+        </div>
+        {isOther && (
+          <div className="wb-draft-card__session-row" aria-hidden="true">
+            <span className="wb-draft-card__session-name" title={item.sessionName}>
+              <AgentFluentIcon name="history" className="wb-draft-card__session-icon" />
+              <span>{item.sessionName}</span>
+            </span>
+            {item.timeLabel && (
+              <span className="wb-draft-card__session-time">{item.timeLabel}</span>
+            )}
+          </div>
+        )}
+        <div className="wb-draft-card__meta" aria-hidden="true">
+          <span className={`wb-draft-card__type wb-draft-card__type--${item.draftType}`}>
+            {t(`workbench.drafts.types.${item.draftType}`)}
+          </span>
+          <span className="wb-draft-card__version">
+            {`v${item.version}${!isOther && item.dirty ? ` · ${t('workbench.drafts.unsaved')}` : ''}`}
+          </span>
+          {!isOther && item.timeLabel && (
+            <span className="wb-draft-card__time">{item.timeLabel}</span>
+          )}
+          {item.discussionCount > 0 && (
+            <span className="wb-draft-card__refs">
+              <AgentFluentIcon name="format_quote" />
+              <span>{item.discussionCount}</span>
+            </span>
+          )}
+        </div>
+      </Button>
+      {!isOther && (
+        <Button
+          appearance="transparent"
+          size="small"
+          type="button"
+          className="wb-draft-card__delete"
+          aria-label={`${t('workbench.drafts.delete')}: ${item.title}`}
+          title={t('workbench.drafts.delete')}
+          disabled={isSandboxShowcase || saving}
+          onClick={(event) => {
+            event.stopPropagation();
+            void deleteDraft(item.key);
+          }}
+        >
+          <AgentFluentIcon name="delete" />
+        </Button>
+      )}
+    </div>
+  );
   const selectedItemMeta = editor
     ? resolveSessionMeta(
         editor.owner,
@@ -998,15 +1090,17 @@ export function WorkbenchDraftPanel({
     setApplyError(null);
     setApplyDialogOpen(true);
   };
-
   const handleApplyKindChange = (nextKind: DraftApplyTargetKind) => {
     setApplyTargetKind(nextKind);
     setApplyError(null);
     if (!applyResolution) return;
-    if (nextKind === 'chapter_prose') setApplyTargetId(applyResolution.defaultChapterId);
-    else if (nextKind === 'episode_outline') setApplyTargetId(applyResolution.defaultEpisodeId);
-    else if (nextKind === 'setting_card') setApplyTargetId(applyResolution.defaultCardId);
-    else setApplyTargetId('setting_note');
+    const ids: Record<DraftApplyTargetKind, string> = {
+      chapter_prose: applyResolution.defaultChapterId,
+      episode_outline: applyResolution.defaultEpisodeId,
+      setting_card: applyResolution.defaultCardId,
+      setting_note: 'setting_note',
+    };
+    setApplyTargetId(ids[nextKind]);
   };
 
   const confirmApplyDraft = async () => {
@@ -1248,67 +1342,7 @@ export function WorkbenchDraftPanel({
                       <span className="wb-draft-group__badge">{currentSessionItems.length}</span>
                     </div>
                     {currentSessionItems.length > 0 ? (
-                      currentSessionItems.map((item) => (
-                        <div
-                          key={item.key}
-                          className={`wb-draft-card-item${selected === item.key ? ' is-active' : ''}`}
-                        >
-                          <Button
-                            appearance="transparent"
-                            size="small"
-                            type="button"
-                            aria-label={item.title || t('workbench.drafts.untitled')}
-                            className={`wb-draft-card${selected === item.key ? ' is-active' : ''}`}
-                            data-draft-key={item.key}
-                            onClick={() => activateDraftItem(item)}
-                          >
-                            <div className="wb-draft-card__top" aria-hidden="true">
-                              <span className="wb-draft-card__title">
-                                {item.title || t('workbench.drafts.untitled')}
-                              </span>
-                              <span
-                                className={`wb-draft-card__status wb-draft-card__status--${item.status}`}
-                              >
-                                {`● ${t(`workbench.drafts.status.${item.status}`)}`}
-                              </span>
-                            </div>
-                            <div className="wb-draft-card__meta" aria-hidden="true">
-                              <span
-                                className={`wb-draft-card__type wb-draft-card__type--${item.draftType}`}
-                              >
-                                {t(`workbench.drafts.types.${item.draftType}`)}
-                              </span>
-                              <span className="wb-draft-card__version">
-                                {`v${item.version}${item.dirty ? ` · ${t('workbench.drafts.unsaved')}` : ''}`}
-                              </span>
-                              {item.timeLabel && (
-                                <span className="wb-draft-card__time">{item.timeLabel}</span>
-                              )}
-                              {item.discussionCount > 0 && (
-                                <span className="wb-draft-card__refs">
-                                  <AgentFluentIcon name="format_quote" />
-                                  <span>{item.discussionCount}</span>
-                                </span>
-                              )}
-                            </div>
-                          </Button>
-                          <Button
-                            appearance="transparent"
-                            size="small"
-                            type="button"
-                            className="wb-draft-card__delete"
-                            aria-label={`${t('workbench.drafts.delete')}: ${item.title || t('workbench.drafts.untitled')}`}
-                            title={t('workbench.drafts.delete')}
-                            disabled={isSandboxShowcase || saving}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void deleteDraft(item.key);
-                            }}
-                          >
-                            <AgentFluentIcon name="delete" />
-                          </Button>
-                        </div>
-                      ))
+                      currentSessionItems.map((item) => renderDraftCard(item, false))
                     ) : (
                       <div
                         className={`wb-draft-group__empty${otherSessionItems.length > 0 ? ' is-compact' : ''}`}
@@ -1326,64 +1360,7 @@ export function WorkbenchDraftPanel({
                         </span>
                         <span className="wb-draft-group__badge">{otherSessionItems.length}</span>
                       </div>
-                      {otherSessionItems.map((item) => (
-                        <div
-                          key={item.key}
-                          className={`wb-draft-card-item${selected === item.key ? ' is-active' : ''}`}
-                        >
-                          <Button
-                            appearance="transparent"
-                            size="small"
-                            type="button"
-                            aria-label={item.title || t('workbench.drafts.untitled')}
-                            className={`wb-draft-card wb-draft-card--other${selected === item.key ? ' is-active' : ''}`}
-                            data-draft-key={item.key}
-                            onClick={() => activateDraftItem(item)}
-                          >
-                            <div className="wb-draft-card__top" aria-hidden="true">
-                              <span className="wb-draft-card__title">
-                                {item.title || t('workbench.drafts.untitled')}
-                              </span>
-                              <span
-                                className={`wb-draft-card__status wb-draft-card__status--${item.status}`}
-                              >
-                                {`● ${t(`workbench.drafts.status.${item.status}`)}`}
-                              </span>
-                            </div>
-                            <div className="wb-draft-card__session-row" aria-hidden="true">
-                              <span
-                                className="wb-draft-card__session-name"
-                                title={item.sessionName}
-                              >
-                                <AgentFluentIcon
-                                  name="history"
-                                  className="wb-draft-card__session-icon"
-                                />
-                                <span>{item.sessionName}</span>
-                              </span>
-                              {item.timeLabel && (
-                                <span className="wb-draft-card__session-time">
-                                  {item.timeLabel}
-                                </span>
-                              )}
-                            </div>
-                            <div className="wb-draft-card__meta" aria-hidden="true">
-                              <span
-                                className={`wb-draft-card__type wb-draft-card__type--${item.draftType}`}
-                              >
-                                {t(`workbench.drafts.types.${item.draftType}`)}
-                              </span>
-                              <span className="wb-draft-card__version">v{item.version}</span>
-                              {item.discussionCount > 0 && (
-                                <span className="wb-draft-card__refs">
-                                  <AgentFluentIcon name="format_quote" />
-                                  <span>{item.discussionCount}</span>
-                                </span>
-                              )}
-                            </div>
-                          </Button>
-                        </div>
-                      ))}
+                      {otherSessionItems.map((item) => renderDraftCard(item, true))}
                     </div>
                   )}
 
@@ -1750,13 +1727,15 @@ export function WorkbenchDraftPanel({
                       >
                         {applyResolution.availableKinds.map((kind) => (
                           <option key={kind} value={kind}>
-                            {kind === 'chapter_prose'
-                              ? t('workbench.drafts.apply.kindChapter')
-                              : kind === 'episode_outline'
-                                ? t('workbench.drafts.apply.kindOutline')
-                                : kind === 'setting_card'
-                                  ? t('workbench.drafts.apply.kindSettingCard')
-                                  : t('workbench.drafts.apply.kindSettingNote')}
+                            {t(
+                              kind === 'chapter_prose'
+                                ? 'workbench.drafts.apply.kindChapter'
+                                : kind === 'episode_outline'
+                                  ? 'workbench.drafts.apply.kindOutline'
+                                  : kind === 'setting_card'
+                                    ? 'workbench.drafts.apply.kindSettingCard'
+                                    : 'workbench.drafts.apply.kindSettingNote',
+                            )}
                           </option>
                         ))}
                       </Select>
@@ -1776,11 +1755,13 @@ export function WorkbenchDraftPanel({
                             </option>
                           ))}
                           <option value={CREATE_NEW_TARGET_ID}>
-                            {applyTargetKind === 'chapter_prose'
-                              ? t('workbench.drafts.apply.createNewChapter')
-                              : applyTargetKind === 'episode_outline'
-                                ? t('workbench.drafts.apply.createNewEpisode')
-                                : t('workbench.drafts.apply.createNewCard')}
+                            {t(
+                              applyTargetKind === 'chapter_prose'
+                                ? 'workbench.drafts.apply.createNewChapter'
+                                : applyTargetKind === 'episode_outline'
+                                  ? 'workbench.drafts.apply.createNewEpisode'
+                                  : 'workbench.drafts.apply.createNewCard',
+                            )}
                           </option>
                         </Select>
                       </Field>

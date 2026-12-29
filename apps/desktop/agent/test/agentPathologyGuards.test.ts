@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import {
   createAgentPathologyGuards,
   computeBilingualBigramJaccard,
   stableCanonicalJson,
   RuntimeThreePointTrace,
 } from '../src/index';
+import { createNativeDialogueToolBridgeFactory } from '../src/runtime/workflow/nativeToolExecutionBridge';
+import type { ToolDefinition } from '../src/types';
 
 describe('Wave 18A: AgentPathologyGuards (4 pure-memory guards)', () => {
   it('RepeatedToolCallGuard normalizes key order, warns at 3, halts at 6, and resets on different args', () => {
@@ -147,6 +150,41 @@ describe('Wave 18A: AgentPathologyGuards (4 pure-memory guards)', () => {
     expect(stalled.message).toContain('[pathology:no-progress]');
   });
 
+  it('NoProgressGuard groups parallel calls sharing the same epochKey so one turn adds at most +1 stall round', () => {
+    const { noProgress } = createAgentPathologyGuards({ noProgress: { maxStallRounds: 3 } });
+
+    // 5 parallel calls in Turn 1 (e.g. unbound readContext batch) count as a single +1 idle round.
+    for (let i = 0; i < 5; i += 1) {
+      const verdict = noProgress.recordRound({ hasNewToolOutcome: false, epochKey: 'turn-1' });
+      expect(verdict.status).toBe('idle');
+      expect(verdict.stallRounds).toBe(1);
+    }
+
+    // Any progress in the same epoch resets stallRounds to 0 and keeps subsequent calls in that epoch progressing.
+    expect(noProgress.recordRound({ hasNewToolOutcome: true, epochKey: 'turn-1' })).toMatchObject({
+      status: 'progressing',
+      stallRounds: 0,
+    });
+    expect(noProgress.recordRound({ hasNewToolOutcome: false, epochKey: 'turn-1' })).toMatchObject({
+      status: 'progressing',
+      stallRounds: 0,
+    });
+
+    // Across 3 distinct stalled turns, stallRounds advances 1 -> 2 -> 3 (stalled).
+    expect(noProgress.recordRound({ hasNewToolOutcome: false, epochKey: 'turn-2' })).toMatchObject({
+      status: 'idle',
+      stallRounds: 1,
+    });
+    expect(noProgress.recordRound({ hasNewToolOutcome: false, epochKey: 'turn-3' })).toMatchObject({
+      status: 'idle',
+      stallRounds: 2,
+    });
+    expect(noProgress.recordRound({ hasNewToolOutcome: false, epochKey: 'turn-4' })).toMatchObject({
+      status: 'stalled',
+      stallRounds: 3,
+    });
+  });
+
   it('RuntimeThreePointTrace tracks started -> executor_returned -> receipt_persisted and audits incomplete calls', () => {
     let now = 1_000;
     const trace = new RuntimeThreePointTrace({ now: () => now });
@@ -182,5 +220,128 @@ describe('Wave 18A: AgentPathologyGuards (4 pure-memory guards)', () => {
     expect(trace.getByIdempotencyKey('idem-1')).toBeUndefined();
     expect(trace.hasPersistedIdempotencyKey('idem-1')).toBe(false);
     expect(trace.getByIdempotencyKey('idem-2')?.callId).toBe('call-1');
+  });
+
+  it('NativeToolExecutionBridge uses deterministic epoch keying (fast non-ACP calls count separately; slow ACP calls in same epoch collapse to 1)', async () => {
+    const failingTool: ToolDefinition = {
+      id: 'probe_noop',
+      description: 'probe',
+      parameters: z.object({ step: z.number() }),
+      execute: async (params) => ({
+        title: 'probe_noop',
+        output: `Error: stalled step ${String((params as { step: number }).step)}`,
+        metadata: { ok: false },
+      }),
+    };
+    const makeBridge = async (requestId: string) => {
+      const factory = createNativeDialogueToolBridgeFactory(
+        {
+          questionChannel: { hasPending: () => false },
+          projectToolSpecForNative: (t: ToolDefinition) => ({
+            id: t.id,
+            description: t.description,
+            parameters: { type: 'object', properties: { step: { type: 'number' } } },
+          }),
+          runtime: {},
+        } as never,
+        {
+          solverScopeFor: () => undefined,
+          supportsExternalForProject: () => true,
+          requireNativeDialogue: async () => ({}) as never,
+          prepareNativeSolverTools: () => ({}) as never,
+        },
+      );
+      return factory(
+        {
+          lane: 'primary',
+          sessionId: `sess-${requestId}`,
+          requestId,
+          session: {
+            id: `sess-${requestId}`,
+            projectPath: '/tmp/proj-epoch',
+            permissionMode: 'discussion',
+            messages: [],
+          },
+          tools: [failingTool],
+          abort: new AbortController().signal,
+          spawnDepth: 0,
+        } as never,
+        () => undefined,
+      );
+    };
+
+    // (a) Fast sequential non-ACP calls with distinct sourceMessageIds within 10ms count as separate rounds.
+    const nonAcpBridge = await makeBridge('req-non-acp');
+    const nonAcpSpy = vi.spyOn(nonAcpBridge.pathologyGuards.noProgress, 'recordRound');
+    await nonAcpBridge.executeTool({
+      callId: 'c1',
+      toolName: 'probe_noop',
+      args: { step: 1 },
+      sourceMessageId: 'msg-1',
+    });
+    await nonAcpBridge.executeTool({
+      callId: 'c2',
+      toolName: 'probe_noop',
+      args: { step: 2 },
+      sourceMessageId: 'msg-2',
+    });
+    expect(nonAcpSpy).toHaveBeenCalledTimes(1);
+    expect(nonAcpSpy).toHaveBeenLastCalledWith({
+      hasNewToolOutcome: false,
+      epochKey: 'msg-1',
+    });
+    await nonAcpBridge.executeTool({
+      callId: 'c3',
+      toolName: 'probe_noop',
+      args: { step: 3 },
+      sourceMessageId: 'msg-3',
+    });
+    const fourth = await nonAcpBridge.executeTool({
+      callId: 'c4',
+      toolName: 'probe_noop',
+      args: { step: 4 },
+      sourceMessageId: 'msg-4',
+    });
+    expect(nonAcpSpy).toHaveBeenCalledTimes(3);
+    expect(nonAcpBridge.hasPathologyStop()).toBe(true);
+    expect(fourth.output).toContain('[pathology:no-progress]');
+
+    // (b) 2 ACP calls sharing <req>:epoch:0:acp:tool:1 & :2 separated by >2s count as 1 epoch.
+    let fakeNow = 10_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => fakeNow);
+    try {
+      const acpBridge = await makeBridge('req-acp');
+      const acpSpy = vi.spyOn(acpBridge.pathologyGuards.noProgress, 'recordRound');
+      await acpBridge.executeTool({
+        callId: 'req-acp:epoch:0:acp:tool:1',
+        toolName: 'probe_noop',
+        args: { step: 1 },
+        sourceMessageId: 'acp-msg-1',
+      });
+      fakeNow += 3_000;
+      await acpBridge.executeTool({
+        callId: 'req-acp:epoch:0:acp:tool:2',
+        toolName: 'probe_noop',
+        args: { step: 2 },
+        sourceMessageId: 'acp-msg-2',
+      });
+      expect(acpSpy).toHaveBeenCalledTimes(0);
+
+      fakeNow += 3_000;
+      await acpBridge.executeTool({
+        callId: 'req-acp:epoch:1:acp:tool:1',
+        toolName: 'probe_noop',
+        args: { step: 3 },
+        sourceMessageId: 'acp-msg-3',
+      });
+      expect(acpSpy).toHaveBeenCalledTimes(1);
+      expect(acpSpy).toHaveBeenLastCalledWith({
+        hasNewToolOutcome: false,
+        epochKey: 'req-acp:epoch:0',
+      });
+      expect(acpBridge.hasPathologyStop()).toBe(false);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });

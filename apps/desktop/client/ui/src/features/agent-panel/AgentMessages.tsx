@@ -944,16 +944,6 @@ export const AgentMessages = memo(function AgentMessages({
           );
         }}
       />
-      {showPendingTurnThinkingRow && (
-        <div className="agent-turn-thinking-row closure-agent-thinking">
-          <AgentRunPhaseIndicator
-            sessionId={agentSessionId}
-            active={sessionActive}
-            t={t}
-            ariaLabel={t('agent.generating')}
-          />
-        </div>
-      )}
       {chainRun.run && (
         <ChainRunCard
           run={chainRun.run}
@@ -1014,11 +1004,13 @@ export const AgentMessages = memo(function AgentMessages({
             });
             return { notice, councilState };
           });
-          const settled = items.every(
-            ({ councilState: cs }) =>
-              !cs?.status || cs.status === 'completed' || cs.status === 'unknown',
-          );
-          const list = items.map(({ notice, councilState }) => (
+          const isSettled = (cs: CouncilMemberState | undefined) =>
+            cs?.status !== 'running' && cs?.status !== 'queued';
+          const settledItems = items.filter(({ councilState }) => isSettled(councilState));
+          const activeItems = items.filter(({ councilState }) => !isSettled(councilState));
+          const collapseSettled =
+            settledItems.length > 2 || (activeItems.length > 0 && settledItems.length > 0);
+          const renderNotice = ({ notice, councilState }: (typeof items)[number]) => (
             <ModelSelectionNoticeStrip
               key={notice.id}
               notice={notice}
@@ -1026,10 +1018,10 @@ export const AgentMessages = memo(function AgentMessages({
               t={t}
               modelConfig={modelConfigForChip}
             />
-          ));
+          );
           return (
             <div className="agent-fallback-notices">
-              {selectionNotices.length > 2 && !sessionActive && settled ? (
+              {collapseSettled ? (
                 <Collapsible
                   className="closure-disclosure"
                   headerClassName="closure-disclosure__trigger"
@@ -1037,14 +1029,15 @@ export const AgentMessages = memo(function AgentMessages({
                   chevron="start"
                   chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
                   header={t('agent.modelSelectionNoticeGroupSummary', {
-                    count: selectionNotices.length,
+                    count: settledItems.length,
                   })}
                 >
-                  {list}
+                  {settledItems.map(renderNotice)}
                 </Collapsible>
               ) : (
-                list
+                settledItems.map(renderNotice)
               )}
+              {activeItems.map(renderNotice)}
             </div>
           );
         })()}
@@ -1115,30 +1108,23 @@ export const AgentMessages = memo(function AgentMessages({
               sessionId: retryScope.sessionId,
               messageId: retryMessage.id,
             });
-          } else {
-            void sendAgentMessage(retryMessage.content);
-          }
+          } else void sendAgentMessage(retryMessage.content);
         }}
-        onResumeContinue={() => {
+        onResumeContinue={() =>
           void resumeAgentTurn({
             mode: 'continue',
             ...(retryMessage ? { targetUserMessageId: retryMessage.id } : {}),
-          });
-        }}
-        onResumeRerun={() => {
-          if (!retryMessage) return;
-          void resumeAgentTurn({
-            mode: 'rerun',
-            targetUserMessageId: retryMessage.id,
-          });
-        }}
+          })
+        }
+        onResumeRerun={() =>
+          retryMessage &&
+          void resumeAgentTurn({ mode: 'rerun', targetUserMessageId: retryMessage.id })
+        }
         onClearAgentError={clearAgentError}
         onResumeChapterChain={
           chainRun.ownerSid
-            ? () => {
-                if (chainResumeAvailable) handleChainResume();
-                else void handleContinueFromCheckpoint();
-              }
+            ? () =>
+                chainResumeAvailable ? handleChainResume() : void handleContinueFromCheckpoint()
             : undefined
         }
         onRetryIncidentManual={
@@ -1159,14 +1145,22 @@ export const AgentMessages = memo(function AgentMessages({
                     sessionId: retryScope.sessionId,
                     messageId: retryMessage.id,
                   });
-                } else {
-                  void sendAgentMessage(retryMessage.content);
-                }
+                } else void sendAgentMessage(retryMessage.content);
               }
             : undefined
         }
         t={t}
       />
+      {showPendingTurnThinkingRow && (
+        <div className="agent-turn-thinking-row closure-agent-thinking">
+          <AgentRunPhaseIndicator
+            sessionId={agentSessionId}
+            active={sessionActive}
+            t={t}
+            ariaLabel={t('agent.generating')}
+          />
+        </div>
+      )}
       {showNewContentHint && (
         <div className="agent-new-content-pill-anchor">
           <Button

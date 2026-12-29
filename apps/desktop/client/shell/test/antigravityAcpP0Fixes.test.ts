@@ -14,10 +14,13 @@ import {
   readSanitizedAcpLogTail,
   sanitizeAcpLogLine,
 } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
+import { methods } from '@agentclientprotocol/sdk';
 import {
   AntigravityAcpExecutorError,
   AntigravityAcpSilentError,
+  createAntigravityAcpTurn,
 } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { acpAgent, acpInput, acpMemoryWire } from './antigravityAcpFixture';
 import { priceBillableGroup } from '../main/ipc/usageIpc';
 import { projectToolSpecForNative, registerBuiltinTools, registry } from '@closure/desktop-agent';
 
@@ -438,5 +441,113 @@ describe('Safe stream/ACP diagnostics, log sanitization, and compact bridge tool
     await expect(
       fs.stat(path.join(profileDir, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')),
     ).rejects.toThrow();
+  });
+
+  it('BUG-P1-38A: caps bounded maxRounds=2 ACP epoch tool calls with clean wrap-up guidance while leaving unbounded turns intact', async () => {
+    const readTool = {
+      id: 'read_chapters',
+      description: 'Read chapter',
+      parametersJson: { type: 'object', properties: { chapterId: { type: 'string' } } },
+    };
+    const hostCalls: string[] = [];
+    const dispatchResults: unknown[] = [];
+    let turnRef!: ReturnType<typeof createAntigravityAcpTurn>;
+
+    const boundedWire = acpMemoryWire(
+      acpAgent(async ({ params, client }) => {
+        dispatchResults.push(
+          await turnRef.nativeDispatch('c1', readTool.id, { chapterId: 'ch1' }),
+          await turnRef.nativeDispatch('c2', readTool.id, { chapterId: 'ch2' }),
+          await turnRef.nativeDispatch('c3', readTool.id, { chapterId: 'ch3' }),
+          await turnRef.nativeDispatch('c4', readTool.id, { chapterId: 'ch4' }),
+        );
+        await client.notify(methods.client.session.update, {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            content: { type: 'text', text: 'Council verdict based on ch1+ch2.' },
+          },
+        });
+        return { stopReason: 'end_turn' };
+      }),
+    );
+
+    turnRef = createAntigravityAcpTurn({
+      streams: boundedWire.streams,
+      profileMcp: true,
+      epoch: 0,
+      input: acpInput({ mode: 'closure-tools', tools: [readTool], maxRounds: 2 }),
+      callbacks: {
+        onDelta: () => {},
+        onUsage: () => {},
+        onVisibleRound: () => {},
+        onAssistant: async (batch) => {
+          hostCalls.push(batch.toolCalls[0]!.id);
+          return [{ id: batch.toolCalls[0]!.id, output: `DATA:${batch.id}`, isError: false }];
+        },
+      },
+      assertCurrent: async () => {},
+    });
+
+    try {
+      const result = await turnRef.run();
+      expect(result.text).toBe('Council verdict based on ch1+ch2.');
+      expect(hostCalls).toHaveLength(2);
+      expect(dispatchResults[0]).toMatchObject({ ok: true });
+      expect(dispatchResults[1]).toMatchObject({ ok: true });
+      for (const capped of dispatchResults.slice(2) as Array<{ ok: boolean; output: string }>) {
+        expect(capped.ok).toBe(true);
+        expect(capped.output).toContain('tool_budget_reached');
+        expect(capped.output).toContain('do NOT call any more tools');
+      }
+    } finally {
+      turnRef.close();
+      boundedWire.connection.close();
+    }
+
+    // Unbounded Leader turns (maxRounds=50) remain unaffected past 2 tool calls
+    const leaderCalls: string[] = [];
+    let leaderTurn!: ReturnType<typeof createAntigravityAcpTurn>;
+    const leaderWire = acpMemoryWire(
+      acpAgent(async ({ params, client }) => {
+        for (const id of ['l1', 'l2', 'l3']) {
+          const reply = await leaderTurn.nativeDispatch(id, readTool.id, { chapterId: id });
+          expect(reply).toEqual({ ok: true, output: `OK:${id}` });
+        }
+        await client.notify(methods.client.session.update, {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            content: { type: 'text', text: 'Leader done.' },
+          },
+        });
+        return { stopReason: 'end_turn' };
+      }),
+    );
+    leaderTurn = createAntigravityAcpTurn({
+      streams: leaderWire.streams,
+      profileMcp: true,
+      epoch: 0,
+      input: acpInput({ mode: 'closure-tools', tools: [readTool], maxRounds: 50 }),
+      callbacks: {
+        onDelta: () => {},
+        onUsage: () => {},
+        onVisibleRound: () => {},
+        onAssistant: async (batch) => {
+          leaderCalls.push(batch.toolCalls[0]!.id);
+          const cid = (batch.toolCalls[0]!.arguments as { chapterId: string }).chapterId;
+          return [{ id: batch.toolCalls[0]!.id, output: `OK:${cid}`, isError: false }];
+        },
+      },
+      assertCurrent: async () => {},
+    });
+    try {
+      const result = await leaderTurn.run();
+      expect(result.text).toBe('Leader done.');
+      expect(leaderCalls).toHaveLength(3);
+    } finally {
+      leaderTurn.close();
+      leaderWire.connection.close();
+    }
   });
 });

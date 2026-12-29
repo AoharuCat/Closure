@@ -56,7 +56,8 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
       activeSessionRunning: state.activeSessionRunning,
       sessionSwitching: state.sessionSwitching,
       sessionPhaseRunning: state.agentSessionId
-        ? state.agentRunStates[state.agentSessionId]?.phase === 'running'
+        ? state.agentRunStates[state.agentSessionId]?.phase === 'running' ||
+          state.chainRunBySession?.[state.agentSessionId]?.status === 'running'
         : false,
       hasPassageResolve: state.agentSessionId
         ? state.pendingPassageResolveBySession[state.agentSessionId] !== undefined
@@ -568,9 +569,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
                   ref={textareaRef}
                   className="agent-input-textarea"
                   placeholder={
-                    activeSessionRunning
-                      ? t('workbench.messages.placeholder')
-                      : t('agent.placeholder')
+                    isRunning ? t('workbench.messages.placeholder') : t('agent.placeholder')
                   }
                   value={text}
                   onChange={(e) => {

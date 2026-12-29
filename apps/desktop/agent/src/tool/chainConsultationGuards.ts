@@ -1,5 +1,9 @@
 import type { ModelRef } from '@closure/shared-contracts';
 import type { ChapterImportanceAssessment } from './batch-signals';
+import {
+  PREWRITE_DIRECTOR_RESOLUTION_SCOPE_ARTIFACT_KEY,
+  canonicalPrewriteProjectKey,
+} from './prewriteScopeHelper';
 
 export interface CouncilPerspectiveSpec {
   perspective: string;
@@ -134,8 +138,82 @@ function resolveEffectiveStageTimeoutMs(
   return Math.max(1, Math.min(Math.floor(defaultTimeoutMs), maxTimeoutMs));
 }
 
-export function buildCouncilMemberDisciplineNote(effectiveMaxRounds: number): string {
+export function buildCouncilMemberDisciplineNote(
+  effectiveMaxRounds: number,
+  zeroToolFastPath = false,
+): string {
+  if (zeroToolFastPath) {
+    return `【链内静默只读纪律】战前研究备忘与本章规划已完备，本轮启用零工具直出优先（0 工具 ${effectiveMaxRounds} 轮直出），禁止拉取额外查证工具、写工具、提问或再次派发会诊；请直接基于上方材料按「方向/理由/展开」格式给出独立真实判断。`;
+  }
   return `【链内静默只读纪律】优先直接基于议题中已提供的研究备忘与本章规划/草案切片直出判断（零工具直出优先）；仅在确有关键事实缺口时最多补 1 轮并行查证（总计最多 ${effectiveMaxRounds} 轮，严禁多轮串行拉工具），严禁调用写工具、提问或再次派发会诊；直接按「方向/理由/展开」格式给出独立真实判断。`;
+}
+
+const PREWRITE_RESOLUTION_CACHE = new Map<string, string>();
+const PREWRITE_RESOLUTION_CACHE_MAX = 16;
+
+function prewriteCacheKey(args: {
+  sessionId: string;
+  projectPath: string;
+  episodeId: string;
+  sourceRevision: string;
+  scopeFingerprint: string;
+}): string {
+  return `${args.sessionId}\0${canonicalPrewriteProjectKey(args.projectPath)}\0${args.episodeId}\0${args.sourceRevision}\0${args.scopeFingerprint}`;
+}
+
+export function setCachedPrewriteDirectorResolution(args: {
+  sessionId: string;
+  projectPath: string;
+  episodeId: string;
+  sourceRevision: string;
+  scopeFingerprint: string;
+  resolution: string;
+}): void {
+  const clean = args.resolution.trim();
+  if (!clean || !args.scopeFingerprint.trim()) return;
+  const key = prewriteCacheKey(args);
+  if (PREWRITE_RESOLUTION_CACHE.has(key)) PREWRITE_RESOLUTION_CACHE.delete(key);
+  PREWRITE_RESOLUTION_CACHE.set(key, clean);
+  if (PREWRITE_RESOLUTION_CACHE.size > PREWRITE_RESOLUTION_CACHE_MAX) {
+    const oldest = PREWRITE_RESOLUTION_CACHE.keys().next().value;
+    if (oldest !== undefined) PREWRITE_RESOLUTION_CACHE.delete(oldest);
+  }
+}
+
+export function attachPrewriteDirectorResolution(
+  containers: readonly Record<string, unknown>[],
+  resolution: string,
+  artifactKey: string,
+  scopeFingerprint?: string,
+): void {
+  for (const container of containers) {
+    container[artifactKey] = resolution;
+    if (scopeFingerprint) {
+      container[PREWRITE_DIRECTOR_RESOLUTION_SCOPE_ARTIFACT_KEY] = scopeFingerprint;
+    }
+    for (const key of ['chapter_brief_input', 'chapter_brief'] as const) {
+      const rec = container[key];
+      if (rec && typeof rec === 'object' && !Array.isArray(rec)) {
+        (rec as Record<string, unknown>).directorPrewriteResolution = resolution;
+      }
+    }
+  }
+}
+
+export function tryReuseCachedPrewriteDirectorResolution(args: {
+  sessionId: string;
+  projectPath: string;
+  episodeId: string;
+  sourceRevision: string;
+  scopeFingerprint: string;
+  targets: readonly Record<string, unknown>[];
+  artifactKey: string;
+}): boolean {
+  if (!args.scopeFingerprint.trim()) return false;
+  const cached = PREWRITE_RESOLUTION_CACHE.get(prewriteCacheKey(args));
+  if (!cached) return false;
+  attachPrewriteDirectorResolution(args.targets, cached, args.artifactKey, args.scopeFingerprint);
+  return true;
 }
 
 export function throwIfSignalAborted(signal: AbortSignal): void {

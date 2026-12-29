@@ -127,6 +127,7 @@ workbench:
     copyHere: Copy to this conversation
     today: Today
     sessionPrefix: "Session {id}"
+    legacySession: "Legacy sync record"
     ownerOwn: "Current Conversation · Editable"
     ownerShared: "From \"{session}\" · Read-only"
     ownerSharedWithTime: "From \"{session}\" · {time} · Read-only"
