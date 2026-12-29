@@ -263,6 +263,23 @@ describe('Batch writing and author gate UI regressions', () => {
     expect(
       sanitizeEscalateTextForAuthor('（characterProgressions.hero[0].state 与前文矛盾）'),
     ).toBe('（与前文矛盾）');
+    // Wave #31 P1-4: bare field names, entity IDs, tool invocations & override marker
+    const sanitized = sanitizeEscalateTextForAuthor(
+      '【作者已放行冲突】plotPoints[0] 与 manipulationDirectives[0] 与 [1] 引用 assetRefs、timeHorizon、mustHide、readerKnows、hintOnly、rule-ash-index、item-brass-key、faction-iron、prom-letter（调用 recall_story(mode="entries")，另见 read_chapters）',
+    );
+    expect(sanitized).toContain('第1个情节点');
+    expect(sanitized).toContain('第1、2条人物手法提示');
+    expect(sanitized).toContain('关联设定');
+    expect(sanitized).toContain('时间范围');
+    expect(sanitized).toContain('本章暂不揭露项');
+    expect(sanitized).toContain('读者已知信息');
+    expect(sanitized).toContain('相关规则设定');
+    expect(sanitized).toContain('相关道具');
+    expect(sanitized).toContain('相关阵营');
+    expect(sanitized).toContain('相关伏笔');
+    expect(sanitized).not.toMatch(
+      /【作者已放行冲突】|plotPoints\[0\]|manipulationDirectives|assetRefs|timeHorizon|mustHide|readerKnows|hintOnly|rule-ash-index|item-brass-key|faction-iron|prom-letter|recall_story|read_chapters/,
+    );
   });
 
   it('Item 9: BatchWritingLaunchDialog respects adult-track badge, 00000 sandbox guard, syncs participation gear, and avoids internal tool IDs', async () => {

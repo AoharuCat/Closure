@@ -352,9 +352,9 @@ describe('createResearchVerifier — 核实子循环', () => {
     }
   });
 
-  it('VERIFIER_MAX_ROUNDS 收紧至 8，完整任务卡收紧至 6，并引导单轮并行批量抽查', async () => {
+  it('VERIFIER_MAX_ROUNDS 收紧至 8，完整任务卡收紧至 4，并引导单轮并行批量抽查', async () => {
     expect(VERIFIER_MAX_ROUNDS).toBe(8);
-    expect(VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS).toBe(6);
+    expect(VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS).toBe(4);
 
     const seenBudgets: number[] = [];
     const seenPrompts: string[] = [];
@@ -378,7 +378,7 @@ describe('createResearchVerifier — 核实子循环', () => {
     await verifier(verifyInput({ chapterBrief: { goal: '抵达 B 城' } }));
     await verifier(verifyInput({ chapterBrief: {} }));
 
-    expect(seenBudgets).toEqual([6, 8]);
+    expect(seenBudgets).toEqual([4, 8]);
     expect(seenPrompts[0]).toContain('并行批量');
   });
 

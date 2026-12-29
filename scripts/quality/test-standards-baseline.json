@@ -324,7 +324,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/writer-node.test.ts",
-      "maxLines": 2434
+      "maxLines": 2431
     },
     {
       "rule": "max-test-file-lines",
@@ -2054,7 +2054,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/characterGraphWorkspace.behavior.test.tsx",
-      "maxLines": 930
+      "maxLines": 929
     },
     {
       "rule": "max-test-file-lines",

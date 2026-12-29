@@ -8,6 +8,8 @@ import {
 } from '../src/widgets/layout/workspaceLayoutModel';
 import {
   applyInlineReviewReplacement,
+  isPausedInPlanningStage,
+  isStaleHistoricalChainIssue,
   resolveOpenChapterSyncState,
 } from '../src/features/writing/writingDirectorTypes';
 import {
@@ -379,5 +381,95 @@ describe('Wave #28-B: writing sidebar & director layout coordination', () => {
       status: 'applied',
       content: 'line1\r\nnew\r\nline\r\nline3\r\n',
     });
+  });
+
+  it('hides Director while sourceUpdatesOpen is true without clobbering directorUserOpen', () => {
+    const withSourceOpen = deriveWritingLayoutSnapshot({
+      writingHostWidth: 1440,
+      previousTier: 3,
+      hasChapters: true,
+      chaptersUserOpen: true,
+      directorUserOpen: true,
+      directorOverlayOpen: true,
+      focusMode: false,
+      sourceUpdatesOpen: true,
+    });
+    expect(withSourceOpen.tier).toBe(3);
+    expect(withSourceOpen.autoParked.director).toBe(true);
+    expect(withSourceOpen.directorVisible).toBe(false);
+    expect(withSourceOpen.directorMode).toBe('hidden');
+
+    const afterSourceClosed = deriveWritingLayoutSnapshot({
+      writingHostWidth: 1440,
+      previousTier: 3,
+      hasChapters: true,
+      chaptersUserOpen: true,
+      directorUserOpen: true,
+      directorOverlayOpen: false,
+      focusMode: false,
+      sourceUpdatesOpen: false,
+    });
+    expect(afterSourceClosed.directorVisible).toBe(true);
+    expect(afterSourceClosed.directorMode).toBe('docked');
+  });
+
+  it('treats interrupted and same-session activeSessionRunning terminal statuses as stale', () => {
+    expect(isStaleHistoricalChainIssue('s1', 's2', 'interrupted')).toBe(true);
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'interrupted', false)).toBe(false);
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'aborted', true)).toBe(true);
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'interrupted', true)).toBe(true);
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'error', true)).toBe(true);
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'running', true)).toBe(false);
+    expect(isStaleHistoricalChainIssue(null, 's1', 'error', true)).toBe(false);
+  });
+
+  it('keeps Stage 3 review idle and highlights Stage 2 drafting during pre-draft planning pauses', () => {
+    expect(
+      isPausedInPlanningStage({ observedRunStatus: 'paused', escalateSource: 'plan-review' }),
+    ).toBe(true);
+    expect(isPausedInPlanningStage({ observedRunStatus: 'paused', pausedStage: 'brief' })).toBe(
+      true,
+    );
+    expect(isPausedInPlanningStage({ observedRunStatus: 'paused', activeSegment: 'plan' })).toBe(
+      true,
+    );
+    expect(
+      isPausedInPlanningStage({
+        observedRunStatus: 'paused',
+        escalateSource: 'reader-audit',
+        pausedStage: 'final',
+        activeSegment: 'loop',
+      }),
+    ).toBe(false);
+
+    const planPause = deriveWritingStages({
+      hasOpenChapter: true,
+      observedRunStatus: 'paused',
+      isStaleHistoricalIssue: false,
+      pausedInPlanning: true,
+      observedRunProgress: null,
+      hasPausedChapterEnhancedGoal: false,
+      openChapterReExtracting: false,
+      postWritePendingCount: 0,
+      directorTab: 'live',
+    });
+    expect(planPause.stages.find((s) => s.id === 'drafting')?.state).toBe('waiting');
+    expect(planPause.stages.find((s) => s.id === 'review')?.state).toBe('idle');
+    expect(planPause.activeStageId).toBe('drafting');
+
+    const prosePause = deriveWritingStages({
+      hasOpenChapter: true,
+      observedRunStatus: 'paused',
+      isStaleHistoricalIssue: false,
+      pausedInPlanning: false,
+      observedRunProgress: null,
+      hasPausedChapterEnhancedGoal: false,
+      openChapterReExtracting: false,
+      postWritePendingCount: 0,
+      directorTab: 'live',
+    });
+    expect(prosePause.stages.find((s) => s.id === 'drafting')?.state).toBe('done');
+    expect(prosePause.stages.find((s) => s.id === 'review')?.state).toBe('waiting');
+    expect(prosePause.activeStageId).toBe('review');
   });
 });

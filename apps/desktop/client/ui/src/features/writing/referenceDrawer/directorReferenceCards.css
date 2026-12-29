@@ -3,14 +3,23 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+  padding: var(--space-sm);
   min-width: 0;
 }
 .director-ref-nav {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2xs);
-  padding-bottom: var(--space-xs);
+  margin: calc(var(--space-sm) * -1) calc(var(--space-sm) * -1) 0;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--layer-fill);
   border-bottom: 1px solid var(--border-subtle);
+}
+.writing-director-shell.is-overlay .director-ref-nav {
+  background: var(--acrylic-fallback);
 }
 .director-ref-nav__btn.fui-Button {
   min-width: 0;
@@ -28,7 +37,7 @@
   flex-direction: column;
   gap: var(--space-xs);
   min-width: 0;
-  scroll-margin-top: var(--space-sm);
+  scroll-margin-top: 40px;
 }
 .director-ref-card {
   display: flex;
@@ -171,4 +180,27 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
+}
+.director-ref-undercurrent-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+.director-ref-undercurrent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+.director-ref-undercurrent-head .writing-ref-char-name {
+  flex-shrink: 0;
+}
+.director-ref-undercurrent-status {
+  font-size: var(--fontSizeBase200);
+  line-height: 1.45;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
 }

@@ -987,15 +987,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     : undefined;
   const narrativeRead =
     NARRATIVE_READ_TOOLS.has(toolId) ||
-    // Author-plan surface (wiring macro 2026-10-23, root grant message227): plan reads/previews on
-    // scene_graph_read and plan commits on scene_graph_update join the same native read-context
-    // acquisition/revalidation as the narrative query tools. scene_graph_update remains a mutating
-    // tool below — the commit still needs the native workbench write authority path.
-    // Raw-read scope macro (2026-10-23): the DEFAULT scene_graph_read projection exposes the whole
-    // scene graph (summaries/edges/counts of every episode incl. the future) — it joins the same
-    // blanket acquisition/refusal; the handler's default branch then derives the bounded projection.
-    // BUG-P1-02: `atlas_capabilities` only queries whether the project has an atlas & tool capabilities;
-    // it runs via `bestEffortScopeRead` below so it is never blocked before story-time readContext is bound.
+    // Author-plan & default scene_graph_read join native read-context gating; `atlas_capabilities` uses bestEffortScopeRead.
     ((ATLAS_READ_TOOL_IDS as readonly string[]).includes(toolId) &&
       toolId !== 'atlas_capabilities') ||
     toolId === 'scene_graph_read' ||
@@ -1009,70 +1001,78 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     }
     const ref = req.nativeTurnReference;
     if (!ref?.originalRequestId) throw new Error('read-context-original-required');
-    // Native operation tools (scene_graph_update planChange commit, chapter_read) execute inside
-    // their own live source occurrence. Since the granted exact-live-occurrence host branch
-    // (native-ownership release 2026-10-23), the ordinary leg of the host's validateSource routes
-    // the occurrence through its own assertCurrent() — the real armed validator scoped by the
-    // occurrence's sourceGuard — so a genuine mid-occurrence resolve() replay no longer trips over
-    // its own unsettled row. The context itself is resolved LIVE through the real port below: the
-    // newest answered selection for this operation wins, and the expected hash (this turn's own
-    // memo/request hash) turns a superseded scope into an honest 'source-changed' refusal. Only a
-    // genuinely qualified resolve() result is ever stored; a memo alone is never authority.
+    // Live occurrence routes through assertCurrent() + live readNativeReadContext; memo never replaces authority.
     const { currentNativeToolOccurrence } = await import(
       '../runtime/piDurable/nativeOperationTool'
     );
-    const resolveAndMemoize = async (
-      episodeId: string | undefined,
-      expectedContextSha256: string | undefined,
-    ) => {
-      const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
-      const resolved = await nativeDialoguePorts.readNativeReadContext?.({
+    const memoKey = ref.sessionId ?? sessionId;
+    const occurrence = currentNativeToolOccurrence();
+    const memo = occurrence ? qualifiedReadContexts.get(memoKey) : undefined;
+    const memoContext =
+      memo?.originalRequestId === ref.originalRequestId ? memo.context : undefined;
+    if (occurrence) {
+      await occurrence.assertCurrent();
+      abort.throwIfAborted();
+    }
+    const episodeId =
+      readContext?.target?.episodeId ??
+      req.readContext?.target?.episodeId ??
+      memoContext?.target.episodeId;
+    const pinnedExpectedSha256 = readContext?.contextSha256 ?? req.readContext?.contextSha256;
+    const memoFallback = pinnedExpectedSha256 === undefined ? memoContext : undefined;
+    const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
+    const query = (expectedHash: string | undefined) =>
+      nativeDialoguePorts.readNativeReadContext?.({
         projectPath: projectDir,
-        sessionId: ref.sessionId ?? sessionId,
+        sessionId: memoKey,
         source: 'ordinary',
         originalRequestId: ref.originalRequestId,
         toolOccurrence: ref.toolOccurrence,
         ...(episodeId !== undefined ? { episodeId } : {}),
-        ...(expectedContextSha256 !== undefined ? { expectedContextSha256 } : {}),
+        ...(expectedHash !== undefined ? { expectedContextSha256: expectedHash } : {}),
       });
+    let resolved = await query(pinnedExpectedSha256 ?? memoContext?.contextSha256);
+    abort.throwIfAborted();
+    if (
+      resolved?.status === 'unavailable' &&
+      resolved.reason === 'source-changed' &&
+      memoFallback?.binding
+    ) {
+      const rebound = await query(undefined);
       abort.throwIfAborted();
-      if (resolved?.status !== 'qualified')
-        throw new Error(
-          `read-context-unavailable:${resolved?.reason ?? 'legacy-missing-evidence'}`,
-        );
-      readContext = resolved.context;
-      const memoKey = ref.sessionId ?? sessionId;
-      clearUnboundReadContextRefusal(memoKey, ref.originalRequestId);
-      // Delete-before-set refreshes insertion order; trim the oldest session key at the cap.
-      qualifiedReadContexts.delete(memoKey);
-      if (qualifiedReadContexts.size >= QUALIFIED_READ_CONTEXT_MEMO_LIMIT) {
-        const oldest = qualifiedReadContexts.keys().next().value;
-        if (oldest !== undefined) qualifiedReadContexts.delete(oldest);
-      }
-      qualifiedReadContexts.set(memoKey, {
-        originalRequestId: ref.originalRequestId,
-        context: resolved.context,
-      });
-    };
-    const occurrence = currentNativeToolOccurrence();
-    if (occurrence) {
-      await occurrence.assertCurrent();
-      abort.throwIfAborted();
-      const memo = qualifiedReadContexts.get(ref.sessionId ?? sessionId);
-      const memoContext =
-        memo?.originalRequestId === ref.originalRequestId ? memo.context : undefined;
-      await resolveAndMemoize(
-        readContext?.target?.episodeId ??
-          req.readContext?.target?.episodeId ??
-          memoContext?.target.episodeId,
-        readContext?.contextSha256 ?? req.readContext?.contextSha256 ?? memoContext?.contextSha256,
-      );
-      return;
+      const scopeKey = ({ binding: b, target, h, t, pov, presentationOrder }: NativeReadContext) =>
+        JSON.stringify([
+          b?.originalBindingHash,
+          b?.answerEntryId,
+          b?.question?.entryId,
+          b?.question?.sha256,
+          target,
+          h,
+          t,
+          pov,
+          presentationOrder,
+        ]);
+      if (
+        rebound?.status === 'qualified' &&
+        rebound.context.binding &&
+        rebound.context.binding.inputEntryId !== memoFallback.binding.inputEntryId &&
+        scopeKey(rebound.context) === scopeKey(memoFallback)
+      )
+        resolved = rebound;
     }
-    await resolveAndMemoize(
-      readContext?.target?.episodeId ?? req.readContext?.target?.episodeId,
-      readContext?.contextSha256 ?? req.readContext?.contextSha256,
-    );
+    if (resolved?.status !== 'qualified')
+      throw new Error(`read-context-unavailable:${resolved?.reason ?? 'legacy-missing-evidence'}`);
+    readContext = resolved.context;
+    clearUnboundReadContextRefusal(memoKey, ref.originalRequestId);
+    qualifiedReadContexts.delete(memoKey);
+    if (qualifiedReadContexts.size >= QUALIFIED_READ_CONTEXT_MEMO_LIMIT) {
+      const oldest = qualifiedReadContexts.keys().next().value;
+      if (oldest !== undefined) qualifiedReadContexts.delete(oldest);
+    }
+    qualifiedReadContexts.set(memoKey, {
+      originalRequestId: ref.originalRequestId,
+      context: resolved.context,
+    });
   };
   const readGuidanceRefusal = (reason: unknown) => {
     // This is an actual attempted read refused by the native gate. Do not echo

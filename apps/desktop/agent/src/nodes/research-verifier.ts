@@ -47,9 +47,9 @@ import { registry } from '../tool/registry';
 import { logger } from '../logger';
 import type { SessionMessage, ToolDefinition } from '../types';
 
-/** 核实子循环轮数上限（独立保险丝：常规 8 轮，完整任务卡进一步收紧至 6 轮）。 */
+/** 核实子循环轮数上限（独立保险丝：常规 8 轮，完整任务卡进一步收紧至 4 轮）。 */
 export const VERIFIER_MAX_ROUNDS = 8;
-export const VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS = 6;
+export const VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS = 4;
 
 /** 核实收束标记（核实员输出 verdict JSON 后另起一行单独写）。 */
 const VERIFIER_STOP_MARKER = '<VERIFICATION_VERDICT_READY>';
@@ -296,7 +296,7 @@ const VERIFIER_PROMPT = [
   '请对照上方任务卡核查写手的调查简报，判定他是否可以出发动笔：',
   '- 高效批量抽查：请在同一回合并行批量调用所需只读工具（如同时抽查 recall_story + inspect_plot + inspect_world + read_chapters），切勿逐个串行多轮慢查；任务卡完整时请聚焦关键事实与真正盲区，力争 2–4 轮内收束 verdict。',
   '- 任务卡点名的实体/场是否都有核查记录；关键事实的出处是否真实可查（可抽查）；从任务卡反向审视是否仍有缺漏。',
-  '- 发现缺漏 → 填 gaps（缺什么 + 去哪查的线索，不要替写手查好塞内容）；设定卡疑似过时/矛盾 → archive_issues。',
+  '- 发现缺漏 → 填 gaps（desc 仅写作者可读的纯中文业务描述，工具名/文件路径等技术线索一律只放 source_hint，不要替写手查好塞内容）；设定卡疑似过时/矛盾 → archive_issues。',
   '- 矛盾四分法判别（严禁把创作张力或议会/任务卡范围内的局部细节扩写误杀为吃书阻断）：',
   '  1) 客观事实吃书（时间线/生死/地理/硬设定冲突）→ contradictionCategory="fact_error"，checklist.contradictions_zero=false 且 escalate=true（阻断上报）；',
   '  2) 结构性戏剧张力源（立场/利益/誓言冲突）→ contradictionCategory="dramatic_tension"，checklist.contradictions_zero=true 且 escalate=false（放行并保护张力）；',

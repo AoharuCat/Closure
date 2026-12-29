@@ -426,6 +426,18 @@ export function createHostReadContextQuestions(
       }
       const entry = chapterRecord(tx, 'entries', Number(inputId));
       if (!isPlainObject(entry)) return sessionRefusal('read-context-input-unavailable');
+      const rootEntry =
+        occurrence &&
+        original.liveProducer?.workbenchInputs?.length &&
+        entry.kind === 'closure.workbench-input' &&
+        typeof submission?.entry === 'number' &&
+        Number(inputId) !== submission.entry
+          ? chapterRecord(tx, 'entries', submission.entry)
+          : undefined;
+      const workbenchSupplementRootEntryId =
+        isPlainObject(rootEntry) && rootEntry.kind === 'pi.user'
+          ? String(submission.entry)
+          : undefined;
       const controls = JSON.parse(original.revisions[TURN_CONTROLS_REVISION]) as NativeTurnControls;
       const recovery =
         controls.recoveredAuthorQuestion === undefined
@@ -447,6 +459,7 @@ export function createHostReadContextQuestions(
         workId,
         bindingHash: nativeSourceHash(binding),
         input: { entryId: String(inputId), sha256: nativeSourceHash(entry) },
+        ...(workbenchSupplementRootEntryId !== undefined ? { workbenchSupplementRootEntryId } : {}),
         ancestors: original.lineage,
         recovery,
         ancestorOccurrences: original.ancestorOccurrences,

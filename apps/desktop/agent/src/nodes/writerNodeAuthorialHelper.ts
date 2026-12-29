@@ -53,11 +53,7 @@ export function isBlockingContradictionIssue(issue: ResearchBrief['issues'][numb
   return issue.contradictionCategory === undefined || issue.contradictionCategory === 'fact_error';
 }
 
-/**
- * Returns true when a declared deviation is strictly a benign local detail elaboration
- * (e.g. council-approved refinement, organic elevation, sensory/dialogue enrichment)
- * with zero structural plot/character/location/outcome/timeline/canon override signals.
- */
+/** True when deviation is strictly benign local detail elaboration with zero structural override signals. */
 export function isBenignDetailElaborationDeviation(deviation: ResearchBriefDeviation): boolean {
   const combined = `${deviation.plan_says} ${deviation.brief_says} ${deviation.reason}`;
   if (STRUCTURAL_DEVIATION_CONFLICT_RE.test(combined)) return false;
@@ -67,25 +63,30 @@ export function isBenignDetailElaborationDeviation(deviation: ResearchBriefDevia
   );
 }
 
-/** Filters out approved and benign local-elaboration deviations, leaving only structural deviations that must pause. */
+/** Filters out approved, override-covered, and benign local-elaboration deviations, leaving only structural deviations that must pause. */
 export function findUnapprovedBlockingDeviations(
   deviations: readonly ResearchBriefDeviation[],
   approvedDeviations?: readonly ResearchBriefDeviation[],
+  planOverrideAck?: EscalateBeltOptions,
 ): ResearchBriefDeviation[] {
   return deviations.filter((d) => {
     if (isBenignDetailElaborationDeviation(d)) return false;
-    if (!approvedDeviations || approvedDeviations.length === 0) return true;
-    return !approvedDeviations.some(
-      (a) => a.scene_ref === d.scene_ref && a.plan_says === d.plan_says,
-    );
+    if (
+      approvedDeviations?.some((a) => a.scene_ref === d.scene_ref && a.plan_says === d.plan_says)
+    ) {
+      return false;
+    }
+    if (
+      planOverrideAck?.planOverrideAcknowledged === true &&
+      isDeviationCoveredByOverride(d, planOverrideAck)
+    ) {
+      return false;
+    }
+    return true;
   });
 }
 
-/**
- * Returns true ONLY when the verifier passed cleanly with zero archive issues,
- * zero contradictions, and every declared deviation is strictly a benign local
- * detail elaboration. Never swallows verifier escalation via `approvedDeviations`.
- */
+/** True only when verifier passed cleanly with zero archive issues/contradictions and only benign deviations. */
 export function isBenignDeviationOnlyEscalation(
   brief: ResearchBrief,
   verdict: VerificationVerdict | undefined,
@@ -257,11 +258,10 @@ export function extractOverrideTargetKeys(text: string): string[] {
   return Array.from(keys);
 }
 
-function isBlockingIssueCoveredByOverride(
-  issue: ResearchBrief['issues'][number],
-  options: EscalateBeltOptions,
-  deviations: readonly ResearchBriefDeviation[],
-): boolean {
+function collectOverrideContext(options: EscalateBeltOptions): {
+  acknowledgedTexts: string[];
+  acknowledgedTargetSet: Set<string>;
+} {
   const acknowledgedTexts = [
     ...(options.acknowledgedConflictSummary ?? []),
     ...(options.acknowledgedIssues ?? []),
@@ -280,7 +280,42 @@ function isBlockingIssueCoveredByOverride(
       acknowledgedTargetSet.add(key);
     }
   }
+  return { acknowledgedTexts, acknowledgedTargetSet };
+}
 
+function isDeviationCoveredByOverride(
+  deviation: ResearchBriefDeviation,
+  options: EscalateBeltOptions,
+): boolean {
+  const { acknowledgedTexts, acknowledgedTargetSet } = collectOverrideContext(options);
+  if (acknowledgedTexts.length === 0 && acknowledgedTargetSet.size === 0) return false;
+  const devText = `${deviation.scene_ref} ${deviation.plan_says} ${deviation.brief_says} ${deviation.reason}`;
+  if (
+    acknowledgedTexts.some(
+      (line) =>
+        textsShareMeaningfulOverlap(devText, line) || textsShareMeaningfulOverlap(line, devText),
+    )
+  ) {
+    return true;
+  }
+  if (acknowledgedTargetSet.size > 0) {
+    const devTargets = extractOverrideTargetKeys(devText);
+    if (
+      devTargets.some((k) => acknowledgedTargetSet.has(k)) &&
+      PLAN_WORDING_OR_OVERRIDE_CONFLICT_RE.test(devText)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isBlockingIssueCoveredByOverride(
+  issue: ResearchBrief['issues'][number],
+  options: EscalateBeltOptions,
+  deviations: readonly ResearchBriefDeviation[],
+): boolean {
+  const { acknowledgedTexts, acknowledgedTargetSet } = collectOverrideContext(options);
   if (acknowledgedTexts.length === 0 && acknowledgedTargetSet.size === 0) return false;
   const isFactError = issue.contradictionCategory === 'fact_error';
   const matchedSummary = acknowledgedTexts.some(
@@ -290,23 +325,20 @@ function isBlockingIssueCoveredByOverride(
   );
   if (matchedSummary) return true;
 
-  if (options.source === 'research-suspension' && acknowledgedTargetSet.size > 0) {
+  if (
+    (options.source === 'research-suspension' || options.source === 'plan-escalation') &&
+    acknowledgedTargetSet.size > 0
+  ) {
     const issueTargets = extractOverrideTargetKeys(issue.desc);
     const sharesAcknowledgedTarget = issueTargets.some((k) => acknowledgedTargetSet.has(k));
     if (sharesAcknowledgedTarget) {
-      if (!isFactError) {
-        return true;
-      }
-      if (PLAN_WORDING_OR_OVERRIDE_CONFLICT_RE.test(issue.desc)) {
-        return true;
-      }
+      if (!isFactError) return true;
+      if (PLAN_WORDING_OR_OVERRIDE_CONFLICT_RE.test(issue.desc)) return true;
     }
   }
 
   // Explicit fact_error can never be bypassed via writer-declared deviations.
-  if (isFactError) {
-    return false;
-  }
+  if (isFactError) return false;
 
   const validDeviations = deviations.filter(
     (d) => d.brief_says.trim().length > 0 && d.reason.trim().length > 0,
@@ -320,23 +352,17 @@ function isBlockingIssueCoveredByOverride(
   });
 }
 
-/**
- * Fail-closed gate for honoring an explicit author override of a pre-draft planning conflict.
- * Returns true ONLY when the verifier independently passed with zero contradictions and no
- * escalate/fact_error signal, and every blocking issue is covered by the author override
- * acknowledgement (non-blocking `archive_issues` maintenance notes do not veto an explicit
- * author override when `pass === true && contradictions_zero === true && !escalate`).
- */
+/** Fail-closed gate for honoring an explicit author override of a pre-draft planning conflict. */
 export function canHonorAuthorPlanOverride(
   brief: ResearchBrief,
   outcome: { kind: string; verdict?: VerificationVerdict },
   options?: EscalateBeltOptions,
 ): boolean {
   if (options?.planOverrideAcknowledged !== true) return false;
-  if (outcome.kind !== 'pass') return false;
+  if (outcome.kind !== 'pass' && outcome.kind !== 'gaps') return false;
   const verdict = outcome.verdict;
   if (!verdict) return false;
-  if (verdict.pass !== true) return false;
+  if (outcome.kind === 'pass' && verdict.pass !== true) return false;
   if (verdict.checklist?.contradictions_zero !== true) return false;
   if (verdict.escalate === true) return false;
   if (verdict.contradictionCategory === 'fact_error') return false;
@@ -347,8 +373,38 @@ export function canHonorAuthorPlanOverride(
       return false;
     }
   }
+  if (
+    findUnapprovedBlockingDeviations(brief.deviations, options.approvedDeviations, options).length >
+    0
+  ) {
+    return false;
+  }
   return true;
 }
+
+export function canProceedWithResidualGapCaution(verdict?: VerificationVerdict): boolean {
+  return Boolean(
+    verdict &&
+      verdict.checklist?.contradictions_zero === true &&
+      verdict.escalate !== true &&
+      verdict.contradictionCategory !== 'fact_error',
+  );
+}
+
+export function formatResidualGapCautionBlock(gaps: VerificationVerdict['gaps']): string {
+  if (!gaps.length) return '';
+  const items = gaps.slice(0, 5).map((g) => `- ${g.desc}`);
+  return [
+    '【写前核查残余细项提示（非阻断 · 请谨慎行文）】补查轮次已达上限，当前零硬事实矛盾，仅余以下细节尚待保守处理：',
+    ...items,
+    '写作准则：涉及上述未完全核实的细节时请采取保守写法或顺势留白，严禁凭空捏造硬数据、时间线或人物履历；如有需要可在起草中按需补查。',
+  ].join('\n');
+}
+
+const readNonEmptyStrings = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    : [];
 
 /** Reads and validates the structured `author_plan_override` artifact if present. */
 export function readAuthorPlanOverrideAck(
@@ -362,32 +418,15 @@ export function readAuthorPlanOverrideAck(
   if (obj.planOverrideAcknowledged !== true) return undefined;
   const episodeId = typeof obj.episodeId === 'string' ? obj.episodeId.trim() : '';
   if (!episodeId) return undefined;
-  if (expectedEpisodeId !== undefined) {
-    const normalizedExpected = expectedEpisodeId.trim();
-    if (!normalizedExpected || episodeId !== normalizedExpected) return undefined;
-  }
+  if (expectedEpisodeId !== undefined && episodeId !== expectedEpisodeId.trim()) return undefined;
   const priorRunId =
-    typeof obj.priorRunId === 'string' && obj.priorRunId.trim().length > 0
-      ? obj.priorRunId.trim()
-      : undefined;
+    typeof obj.priorRunId === 'string' && obj.priorRunId.trim() ? obj.priorRunId.trim() : undefined;
   const source = obj.source === 'research-suspension' ? 'research-suspension' : 'plan-escalation';
   const acknowledgedAt =
     typeof obj.acknowledgedAt === 'string' && obj.acknowledgedAt.trim() ? obj.acknowledgedAt : '';
-  const acknowledgedConflictSummary = Array.isArray(obj.acknowledgedConflictSummary)
-    ? obj.acknowledgedConflictSummary.filter(
-        (item): item is string => typeof item === 'string' && item.trim().length > 0,
-      )
-    : [];
-  const acknowledgedIssues = Array.isArray(obj.acknowledgedIssues)
-    ? obj.acknowledgedIssues.filter(
-        (item): item is string => typeof item === 'string' && item.trim().length > 0,
-      )
-    : undefined;
-  const acknowledgedTargets = Array.isArray(obj.acknowledgedTargets)
-    ? obj.acknowledgedTargets.filter(
-        (item): item is string => typeof item === 'string' && item.trim().length > 0,
-      )
-    : undefined;
+  const acknowledgedConflictSummary = readNonEmptyStrings(obj.acknowledgedConflictSummary);
+  const acknowledgedIssues = readNonEmptyStrings(obj.acknowledgedIssues);
+  const acknowledgedTargets = readNonEmptyStrings(obj.acknowledgedTargets);
   const approvedDeviations = Array.isArray(obj.approvedDeviations)
     ? obj.approvedDeviations.filter(
         (item): item is ResearchBriefDeviation =>
@@ -398,7 +437,7 @@ export function readAuthorPlanOverrideAck(
           typeof (item as Record<string, unknown>).brief_says === 'string' &&
           typeof (item as Record<string, unknown>).reason === 'string',
       )
-    : undefined;
+    : [];
   return {
     planOverrideAcknowledged: true,
     episodeId,
@@ -406,9 +445,9 @@ export function readAuthorPlanOverrideAck(
     source,
     acknowledgedAt,
     acknowledgedConflictSummary,
-    ...(acknowledgedIssues && acknowledgedIssues.length > 0 ? { acknowledgedIssues } : {}),
-    ...(acknowledgedTargets && acknowledgedTargets.length > 0 ? { acknowledgedTargets } : {}),
-    ...(approvedDeviations && approvedDeviations.length > 0 ? { approvedDeviations } : {}),
+    ...(acknowledgedIssues.length > 0 ? { acknowledgedIssues } : {}),
+    ...(acknowledgedTargets.length > 0 ? { acknowledgedTargets } : {}),
+    ...(approvedDeviations.length > 0 ? { approvedDeviations } : {}),
   };
 }
 
@@ -440,7 +479,7 @@ export function formatAuthorPlanOverridePhase1Notice(ack: AuthorPlanOverrideAck)
     );
   } else {
     lines.push(
-      '请如实核查档案事实并在 execution_plan / deviations 中写明稳妥的规避与落笔方案；不要因上述已放行冲突再次要求中止开写。若发现放行范围之外的真实档案事实错误（fact_error），仍必须如实标出。',
+      '执行铁律：① 请将上述已放行规划冲突的规避与落笔方案直接写入 execution_plan（如需记录备忘，仅可用 issues(severity="info")）；严禁将上述已放行冲突再次写入 issues(severity="contradiction")，也严禁把规避方案塞进未批准 deviations 导致再次挂起中止！② 仅当核查出放行范围之外的真实档案硬事实错误（fact_error）时，才如实标出。',
     );
   }
   return lines.join('\n');

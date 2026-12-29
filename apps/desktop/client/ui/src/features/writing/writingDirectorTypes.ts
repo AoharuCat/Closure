@@ -5,7 +5,13 @@ import type {
   EscalateFindingsEntry,
   EscalateFindingsItem,
   NeedsVerificationItemSummary,
+  TimelineNodeEntry,
 } from '../../shared/store/chainTimeline';
+import {
+  resolveChainRunTotalSteps,
+  type ChainRunState,
+} from '../../shared/store/chainStreamBuffer';
+import { projectTimelineFeedMeta } from './chainTimelineView';
 import type { DirectorWorkbenchTab, WritingPageView } from '../../shared/store/writingPageSlice';
 import { findQuoteMatches } from './inlineReviewAnnotations';
 
@@ -119,12 +125,50 @@ export function isStaleHistoricalChainIssue(
   observedChainId: string | null,
   activeSessionId: string | null,
   observedRunStatus?: string,
+  activeSessionRunning = false,
 ): boolean {
+  const isTerminalIssue =
+    observedRunStatus === 'error' ||
+    observedRunStatus === 'aborted' ||
+    observedRunStatus === 'interrupted';
+  if (observedChainId === null || !isTerminalIssue) return false;
+  return observedChainId !== activeSessionId || activeSessionRunning === true;
+}
+
+export function isPausedInPlanningStage(params: {
+  observedRunStatus?: string;
+  escalateSource?: EscalateFindingsEntry['source'];
+  pausedStage?: string;
+  activeSegment?: string | null;
+}): boolean {
+  if (params.observedRunStatus !== 'paused') return false;
   return (
-    observedChainId !== null &&
-    observedChainId !== activeSessionId &&
-    (observedRunStatus === 'error' || observedRunStatus === 'aborted')
+    params.escalateSource === 'plan-review' ||
+    params.pausedStage === 'brief' ||
+    params.activeSegment === 'plan'
   );
+}
+
+export function resolveObservedRunProgress(observedRun: ChainRunState | undefined): string | null {
+  if (!observedRun || observedRun.status !== 'running') return null;
+  const total = resolveChainRunTotalSteps(observedRun);
+  if (total <= 0) return null;
+  const done = Math.max(
+    observedRun.completedNodes?.length ?? 0,
+    observedRun.completedNodeCount ?? 0,
+  );
+  return `${done}/${total}`;
+}
+
+export function resolvePausedInPlanningFromTimeline(
+  observedRunStatus: string | undefined,
+  escalateSource: EscalateFindingsEntry['source'] | undefined,
+  pausedStage: string | undefined,
+  timelineEntries: TimelineNodeEntry[] | undefined,
+): boolean {
+  if (observedRunStatus !== 'paused') return false;
+  const activeSegment = projectTimelineFeedMeta(timelineEntries ?? []).activeSegment;
+  return isPausedInPlanningStage({ observedRunStatus, escalateSource, pausedStage, activeSegment });
 }
 
 export function formatObservedChainChapterTitle(params: {
@@ -209,6 +253,7 @@ export function selectWritingPageState(s: ReturnType<typeof useAppStore.getState
     inspection: s.manuscriptInspection,
     savedReturn: s.savedManuscriptReturn,
     activeSessionId: s.agentSessionId,
+    activeSessionRunning: s.activeSessionRunning,
     writingFocusMode: s.writingFocusMode,
     toggleWritingFocusMode: s.toggleWritingFocusMode,
     directorTab: s.directorTab,
@@ -310,6 +355,7 @@ export type DeriveWritingStagesInput = {
   hasOpenChapter: boolean;
   observedRunStatus?: string;
   isStaleHistoricalIssue: boolean;
+  pausedInPlanning?: boolean;
   observedRunProgress: string | null;
   hasPausedChapterEnhancedGoal: boolean;
   openChapterReExtracting: boolean;
@@ -325,12 +371,16 @@ export function deriveWritingStages(input: DeriveWritingStagesInput): {
     hasOpenChapter,
     observedRunStatus,
     isStaleHistoricalIssue,
+    pausedInPlanning = false,
     observedRunProgress,
     hasPausedChapterEnhancedGoal,
     openChapterReExtracting,
     postWritePendingCount,
     directorTab,
   } = input;
+  const isPlanningPause = observedRunStatus === 'paused' && pausedInPlanning;
+  const isProseReviewPause =
+    (observedRunStatus === 'paused' && !isPlanningPause) || hasPausedChapterEnhancedGoal;
   const stages: WritingStageDescriptor[] = [
     { id: 'contract', state: hasOpenChapter ? 'done' : 'idle', targetTab: 'reference' },
     {
@@ -340,20 +390,17 @@ export function deriveWritingStages(input: DeriveWritingStagesInput): {
           ? 'active'
           : observedRunStatus === 'error' && !isStaleHistoricalIssue
             ? 'error'
-            : observedRunStatus === 'completed' || observedRunStatus === 'paused'
-              ? 'done'
-              : 'idle',
+            : isPlanningPause
+              ? 'waiting'
+              : observedRunStatus === 'completed' || observedRunStatus === 'paused'
+                ? 'done'
+                : 'idle',
       detail: observedRunProgress ?? undefined,
       targetTab: 'live',
     },
     {
       id: 'review',
-      state:
-        observedRunStatus === 'paused' || hasPausedChapterEnhancedGoal
-          ? 'waiting'
-          : observedRunStatus === 'completed'
-            ? 'done'
-            : 'idle',
+      state: isProseReviewPause ? 'waiting' : observedRunStatus === 'completed' ? 'done' : 'idle',
       targetTab: 'live',
     },
     {
@@ -372,9 +419,28 @@ export function deriveWritingStages(input: DeriveWritingStagesInput): {
     directorTab === 'postwrite'
       ? 'postwrite'
       : directorTab === 'live'
-        ? observedRunStatus === 'paused' || hasPausedChapterEnhancedGoal
+        ? isProseReviewPause
           ? 'review'
           : 'drafting'
         : 'contract';
   return { stages, activeStageId };
+}
+
+export function resolveWritingStageBarState(
+  input: Omit<DeriveWritingStagesInput, 'pausedInPlanning'> & {
+    escalateSource?: EscalateFindingsEntry['source'];
+    pausedStage?: string;
+    timelineEntries?: TimelineNodeEntry[];
+  },
+) {
+  const { escalateSource, pausedStage, timelineEntries, ...rest } = input;
+  return deriveWritingStages({
+    ...rest,
+    pausedInPlanning: resolvePausedInPlanningFromTimeline(
+      rest.observedRunStatus,
+      escalateSource,
+      pausedStage,
+      timelineEntries,
+    ),
+  });
 }

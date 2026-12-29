@@ -1,16 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import './source-updates.css';
-import {
-  WORKBENCH_SOURCE_UPDATE_STAGES,
-  type SourceUpdateCatalogRow,
-} from '@closure/shared-contracts';
+import { WORKBENCH_SOURCE_UPDATE_STAGES } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
 import {
   canUpdateSourceRow,
-  getCatalogStageState,
   isNotApplicableStageState,
-  isStageSettled,
   useSourceUpdatesStore,
 } from '../../shared/store/sourceUpdatesStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -55,6 +50,12 @@ import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { shouldAutoPollSourceUpdates, useSourceUpdateAutoPoll } from './useSourceUpdateAutoPoll';
 import { SourceUpdateAxisUsageSection } from './SourceUpdateAxisUsageSection';
 import {
+  getSourceUpdateRowStatus as rowStatus,
+  getUnsettledSourceUpdateStages,
+  isSourceUpdateActivelyRunning,
+  isSourceUpdateResumePending,
+} from './sourceUpdateDisplay';
+import {
   SourceUpdateErrorNotice,
   SourceUpdateRefLine,
   SourceUpdateStageDetails,
@@ -68,14 +69,6 @@ const LazyFocusedRepairSection = lazy(() =>
 );
 
 const stageKeys = WORKBENCH_SOURCE_UPDATE_STAGES;
-type RowStatus = 'current' | 'needs' | 'blocked';
-function rowStatus(row: SourceUpdateCatalogRow | undefined): RowStatus {
-  if (!row || row.sourceState.status !== 'current') return 'blocked';
-  const s = stageKeys.map((k) => getCatalogStageState(row, k)).filter((v) => v !== undefined);
-  if (!s.length || s.some((v) => v.status === 'unavailable' && !isNotApplicableStageState(v)))
-    return 'blocked';
-  return s.every(isStageSettled) ? 'current' : 'needs';
-}
 
 /** Both entry points reuse this projection of the same native action and source readers. */
 export function SourceUpdatesWorkspace() {
@@ -156,13 +149,7 @@ export function SourceUpdatesWorkspace() {
     }
     return out;
   }, [state.view?.packet.selections, state.focused, persistedChapterRatings]);
-  const viewResumePending =
-    state.resume &&
-    state.view &&
-    state.resume.packetHash === state.view.packetHash &&
-    sameProjectPath(state.resume.operation.projectPath, state.view.operation.projectPath) &&
-    state.resume.operation.sessionId === state.view.operation.sessionId &&
-    state.resume.operation.originalRequestId === state.view.operation.originalRequestId;
+  const viewResumePending = isSourceUpdateResumePending(state.resume, state.view);
   const batch = state.mode === 'batch';
   const chapters = useMemo(
     () => [...state.chapters].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -323,11 +310,13 @@ export function SourceUpdatesWorkspace() {
   );
   const terminalStopped =
     state.view?.state === 'stopped' && !state.pending && !state.resume && !hasRunningGoal;
-  const viewTaskState =
-    state.view &&
-    (state.view.state === 'running' || (hasRunningGoal && state.view.state !== 'completed'))
-      ? 'running'
-      : state.view?.state;
+  const isActivelyRunning = isSourceUpdateActivelyRunning({
+    viewState: state.view?.state,
+    busy: state.busy,
+    hasRunningGoal,
+    error: state.error,
+  });
+  const viewTaskState = state.view && isActivelyRunning ? 'running' : state.view?.state;
   const detail = state.detailOpen && (
     <>
       <div
@@ -503,12 +492,13 @@ export function SourceUpdatesWorkspace() {
                       {t('sourceUpdates.stop')}
                     </Button>
                   )}
-                  {(['recovery', 'blocked'].includes(state.view.state) ||
-                    (state.view.state === 'stopped' && !terminalStopped)) && (
-                    <Button disabled={state.controlBusy} onClick={reconcile}>
-                      {t('sourceUpdates.check')}
-                    </Button>
-                  )}
+                  {!isActivelyRunning &&
+                    (['recovery', 'blocked'].includes(state.view.state) ||
+                      (state.view.state === 'stopped' && !terminalStopped)) && (
+                      <Button disabled={state.controlBusy} onClick={reconcile}>
+                        {t('sourceUpdates.check')}
+                      </Button>
+                    )}
                   {['recovery', 'blocked'].includes(state.view.state) &&
                     !state.pending &&
                     !state.resume &&
@@ -528,7 +518,11 @@ export function SourceUpdatesWorkspace() {
                   <h3 className="source-updates-subtitle">{t('sourceUpdates.axisUsage.title')}</h3>
                   <p className="source-updates-note">{t('sourceUpdates.axisUsage.readOnly')}</p>
                   {axisUsage ? (
-                    <SourceUpdateAxisUsageSection axisUsage={axisUsage} t={t} />
+                    <SourceUpdateAxisUsageSection
+                      axisUsage={axisUsage}
+                      inProgress={isActivelyRunning}
+                      t={t}
+                    />
                   ) : (
                     <InlineNotice
                       intent="neutral"
@@ -611,7 +605,13 @@ export function SourceUpdatesWorkspace() {
                       <p className="source-updates-note">{t('sourceUpdates.absentReceipt')}</p>
                     </>
                   ) : (
-                    <p className="source-updates-note">{t('sourceUpdates.noStageReceipt')}</p>
+                    <p className="source-updates-note">
+                      {t(
+                        isActivelyRunning
+                          ? 'sourceUpdates.awaitingReceipt'
+                          : 'sourceUpdates.noStageReceipt',
+                      )}
+                    </p>
                   )}
                 </section>
               </>
@@ -624,7 +624,7 @@ export function SourceUpdatesWorkspace() {
                 iconName="history"
               />
             )}
-            {(state.pending || state.resume) && (
+            {!isActivelyRunning && (state.pending || state.resume) && (
               <AlertBanner intent="warning">
                 {t('sourceUpdates.pendingNotice')}
                 <Button
@@ -907,11 +907,7 @@ export function SourceUpdatesWorkspace() {
                       </TableCell>
                       <TableCell>
                         {item
-                          ? stageKeys
-                              .filter((stage) => {
-                                const st = getCatalogStageState(item, stage);
-                                return st !== undefined && !isStageSettled(st);
-                              })
+                          ? getUnsettledSourceUpdateStages(item)
                               .map((stage) => t(`sourceUpdates.stages.${stage}`))
                               .join(' · ') || t('sourceUpdates.none')
                           : t('sourceUpdates.states.unverified')}

@@ -123,11 +123,25 @@
   display: block;
 }
 
+.writing-chapters .closure-panel__header {
+  gap: var(--space-2xs);
+  padding: 0 var(--space-xs);
+}
+
+.writing-chapters .closure-panel__heading {
+  gap: var(--space-2xs);
+}
+
+.writing-chapters .closure-panel__title {
+  flex-shrink: 0;
+}
+
 .writing-chapters-sync-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding-inline: var(--space-2xs);
+  gap: 2px;
+  min-width: 24px;
+  padding-inline: 4px;
   color: var(--on-surface-variant);
   font-variant-numeric: tabular-nums;
 }

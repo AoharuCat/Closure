@@ -104,6 +104,7 @@ export type DeriveWritingLayoutInput = {
   directorUserOpen: boolean;
   directorOverlayOpen: boolean;
   focusMode: boolean;
+  sourceUpdatesOpen?: boolean;
   yieldWritingChapters?: boolean;
   tier1WorkbenchYielded?: boolean;
   yieldedWorkbenchReservePx?: number;
@@ -142,6 +143,7 @@ export function deriveWritingLayoutSnapshot(
     directorUserOpen,
     directorOverlayOpen,
     focusMode,
+    sourceUpdatesOpen = false,
     yieldWritingChapters = false,
     tier1WorkbenchYielded = false,
     yieldedWorkbenchReservePx = 0,
@@ -157,7 +159,7 @@ export function deriveWritingLayoutSnapshot(
   const tier = resolveWritingLayoutTier(baselineWidth, previousTier);
   const autoParked = {
     chapters: focusMode || yieldWritingChapters || tier === 1,
-    director: focusMode || tier < 3,
+    director: focusMode || sourceUpdatesOpen || tier < 3,
   };
 
   let chaptersMode: WritingLayoutSnapshot['chaptersMode'] = 'hidden';
@@ -175,7 +177,7 @@ export function deriveWritingLayoutSnapshot(
 
   let directorMode: WritingLayoutSnapshot['directorMode'] = 'hidden';
   let directorVisible = false;
-  if (!focusMode) {
+  if (!focusMode && !sourceUpdatesOpen) {
     if (tier === 3) {
       directorVisible = directorUserOpen;
       directorMode = directorVisible ? 'docked' : 'hidden';
@@ -232,6 +234,7 @@ export type UseWritingLayoutCoordinationOptions = {
   directorOverlayOpen: boolean;
   setDirectorOverlayOpen: (open: boolean) => void;
   focusMode: boolean;
+  sourceUpdatesOpen?: boolean;
   yieldWritingChapters: boolean;
   agentPanelOpen: boolean;
   persistedAgentPanelOpen: boolean;
@@ -255,6 +258,7 @@ export function useWritingLayoutCoordination(options: UseWritingLayoutCoordinati
     directorOverlayOpen,
     setDirectorOverlayOpen,
     focusMode,
+    sourceUpdatesOpen = false,
     yieldWritingChapters,
     agentPanelOpen,
     persistedAgentPanelOpen,
@@ -298,6 +302,7 @@ export function useWritingLayoutCoordination(options: UseWritingLayoutCoordinati
     directorUserOpen,
     directorOverlayOpen,
     focusMode,
+    sourceUpdatesOpen,
     yieldWritingChapters,
     tier1WorkbenchYielded,
     yieldedWorkbenchReservePx: yieldedReservePx,
@@ -315,10 +320,12 @@ export function useWritingLayoutCoordination(options: UseWritingLayoutCoordinati
     }
   }, [agentPanelOpen, directorOverlayOpen, setDirectorOverlayOpen, setTier1WorkbenchYielded]);
   useEffect(() => {
+    if (sourceUpdatesOpen && directorOverlayOpen) setDirectorOverlayOpen(false);
     if (snapshot.tier === 3 && directorOverlayOpen) setDirectorOverlayOpen(false);
     if (!snapshot.autoParked.chapters && chaptersOverlayOpen) setChaptersOverlayOpen(false);
     if (tier1WorkbenchYielded && snapshot.tier > 1) setTier1WorkbenchYielded(false);
   }, [
+    sourceUpdatesOpen,
     snapshot.tier,
     snapshot.autoParked.chapters,
     directorOverlayOpen,
@@ -351,6 +358,8 @@ export function useWritingDirectorActions(params: {
   openDirectorOverlay: () => void;
   tier1WorkbenchYielded?: boolean;
   setTier1WorkbenchYielded?: (yielded: boolean) => void;
+  sourceUpdatesOpen?: boolean;
+  onCloseSourceUpdates?: () => void;
   observedRunStatus?: string;
   hasPausedChapterEnhancedGoal: boolean;
   setAuxMode: (mode: 'reference' | 'rescue' | 'review') => void;
@@ -366,21 +375,32 @@ export function useWritingDirectorActions(params: {
     openDirectorOverlay,
     tier1WorkbenchYielded,
     setTier1WorkbenchYielded,
+    sourceUpdatesOpen = false,
+    onCloseSourceUpdates,
     observedRunStatus,
     hasPausedChapterEnhancedGoal,
     setAuxMode,
   } = params;
-  const isDirectorOpen = tier === 3 ? directorUserOpen : directorOverlayOpen;
+  const isDirectorOpen =
+    !sourceUpdatesOpen && (tier === 3 ? directorUserOpen : directorOverlayOpen);
   const persistRefDrawerOpen = useCallback((isOpen: boolean) => {
     writeTypedStorage(STORAGE_KEYS.writingReferenceDrawerOpen, String(isOpen));
   }, []);
   const openDirectorOnTab = useCallback(
     (tab: DirectorWorkbenchTab) => {
+      if (sourceUpdatesOpen && onCloseSourceUpdates) onCloseSourceUpdates();
       setDirectorTab(tab);
       if (tier === 3) setDirectorUserOpen(true);
       else openDirectorOverlay();
     },
-    [tier, setDirectorTab, setDirectorUserOpen, openDirectorOverlay],
+    [
+      sourceUpdatesOpen,
+      onCloseSourceUpdates,
+      tier,
+      setDirectorTab,
+      setDirectorUserOpen,
+      openDirectorOverlay,
+    ],
   );
   const closeDirector = useCallback(() => {
     if (tier === 3) setDirectorUserOpen(false);

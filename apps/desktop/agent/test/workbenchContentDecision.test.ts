@@ -211,6 +211,36 @@ describe('Wave 24A: research-suspension override (empty deviations), label sanit
     const firstItem = rendered.split('\n')[1]!;
     expect(firstItem.endsWith('。')).toBe(true);
     expect(firstItem.length).toBeLessThanOrEqual(245);
+
+    // Wave #31 P1-4: strip/humanize brief fields, tool calls, technical entity IDs, marker prefix, and omit source_hint.
+    const leaked =
+      '【作者已放行冲突】plotPoints[0] 与 manipulationDirectives[0] 涉及 assetRefs、location_refs、timeHorizon、mustHide、readerKnows、hintOnly、characterBlinds、doNotWrite、emotionTarget.peak、promiseTasks、openDecisions、scene_graph 和 rule-ash-index（请调用 recall_story(mode="entries", q="rule-ash-index") 或 read_chapters）。';
+    const cleaned = sanitizeAuthorFacingPauseText(leaked, names);
+    expect(cleaned).toContain('第1个情节点');
+    expect(cleaned).toContain('第1条人物手法提示');
+    expect(cleaned).toContain('关联设定');
+    expect(cleaned).toContain('关联地点');
+    expect(cleaned).toContain('时间范围');
+    expect(cleaned).toContain('本章暂不揭露项');
+    expect(cleaned).toContain('读者已知信息');
+    expect(cleaned).toContain('相关规则设定');
+    expect(cleaned).not.toMatch(
+      /【作者已放行冲突】|plotPoints\[0\]|manipulationDirectives\[0\]|assetRefs|location_refs|timeHorizon|mustHide|readerKnows|hintOnly|characterBlinds|doNotWrite|emotionTarget|promiseTasks|openDecisions|scene_graph|rule-ash-index|recall_story|read_chapters|source_hint/,
+    );
+
+    const suspWithHint = formatResearchSuspensionDetails({
+      kind: 'verify_exhausted',
+      rounds: 2,
+      gaps: [
+        {
+          desc: '缺少 rule-ash-index 对应的 timeHorizon 依据',
+          source_hint: '调用 recall_story(mode="entries", query="rule-ash-index")',
+        },
+      ],
+    });
+    expect(suspWithHint).toContain('相关规则设定');
+    expect(suspWithHint).toContain('时间范围');
+    expect(suspWithHint).not.toMatch(/recall_story|source_hint|线索：|rule-ash-index|timeHorizon/);
   });
 
   it('reuses director_prewrite_resolution across local planning revisions when canon and scope match, and isolates dual-track/readContext/outline/rules/missing-episodeId', async () => {

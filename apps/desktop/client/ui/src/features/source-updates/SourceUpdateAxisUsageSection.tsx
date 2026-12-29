@@ -1,15 +1,34 @@
 import type { SourceUpdateReadView } from '@closure/shared-contracts';
 import { Collapsible } from '../../shared/components/Collapsible';
+import { InlineNotice } from '../../shared/components/feedback';
 import type { Translate } from '../world-state/worldLabels';
 
 type SourceUpdateAxisUsage = NonNullable<SourceUpdateReadView['axisUsage']>;
 
 export interface SourceUpdateAxisUsageSectionProps {
   readonly axisUsage: SourceUpdateAxisUsage;
+  readonly inProgress?: boolean;
   readonly t: Translate;
 }
 
-export function SourceUpdateAxisUsageSection({ axisUsage, t }: SourceUpdateAxisUsageSectionProps) {
+export function SourceUpdateAxisUsageSection({
+  axisUsage,
+  inProgress = false,
+  t,
+}: SourceUpdateAxisUsageSectionProps) {
+  if (inProgress && axisUsage.coverage !== 'qualified') {
+    return (
+      <InlineNotice
+        intent="neutral"
+        compact
+        animated={false}
+        role="status"
+        className="source-updates-note"
+      >
+        {t('sourceUpdates.awaitingReceipt')}
+      </InlineNotice>
+    );
+  }
   const gapSummary =
     axisUsage.gaps.length > 0
       ? axisUsage.gaps.map((gap) => t(`sourceUpdates.axisUsage.gapLabels.${gap}`)).join(' · ')

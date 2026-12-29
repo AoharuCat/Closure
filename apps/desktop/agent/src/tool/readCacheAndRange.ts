@@ -124,10 +124,7 @@ export function getCompactionEpoch(sessionId: string): number {
   return sessionBuckets.get(key)?.compactionEpoch ?? 0;
 }
 
-/**
- * Increment the compaction/pruning epoch for `sessionId` and immediately revoke
- * every cached read receipt recorded at an earlier epoch.
- */
+/** Increment compaction epoch for `sessionId` and revoke earlier cached read receipts. */
 export function bumpCompactionEpoch(sessionId: string): {
   readonly compactionEpoch: number;
   readonly revokedCount: number;
@@ -144,6 +141,7 @@ export function bumpCompactionEpoch(sessionId: string): {
   }
   return { compactionEpoch: nextEpoch, revokedCount };
 }
+export const invalidateSessionReadCacheOnCompaction = bumpCompactionEpoch;
 
 export function invalidateSessionReadCache(sessionId: string): void {
   const key = sessionId.trim() || '__global__';

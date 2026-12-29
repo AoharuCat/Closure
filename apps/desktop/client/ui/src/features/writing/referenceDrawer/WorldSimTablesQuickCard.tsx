@@ -28,6 +28,8 @@ export interface WorldSimTablesQuickCardProps {
   onOpenWorldSandbox?: () => void;
 }
 
+const SHORT_STATUS_MAX_LEN = 14;
+
 function isAdultRestricted(item: {
   ratingScope?: RatingScope | string;
   rail?: string;
@@ -192,34 +194,34 @@ export function WorldSimTablesQuickCard({
                 })}
               </h5>
               <ul className="writing-ref-compact-list">
-                {visibleUndercurrents.map((item) => (
-                  <li
-                    key={item.id}
-                    className="writing-ref-compact-item"
-                    data-undercurrent-item={item.id}
-                    style={{ flexDirection: 'column', gap: '2px' }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        width: '100%',
-                        gap: 'var(--space-2xs)',
-                      }}
+                {visibleUndercurrents.map((item) => {
+                  const trimmedStatus = item.status?.trim() ?? '';
+                  const isCompactStatus =
+                    trimmedStatus.length > 0 && trimmedStatus.length <= SHORT_STATUS_MAX_LEN;
+                  const isLongStatus = trimmedStatus.length > SHORT_STATUS_MAX_LEN;
+                  return (
+                    <li
+                      key={item.id}
+                      className="writing-ref-compact-item director-ref-undercurrent-item"
+                      data-undercurrent-item={item.id}
                     >
-                      <span className="writing-ref-char-name">{item.title}</span>
-                      {item.status && (
-                        <Badge size="small" appearance="tint" color="informative">
-                          {item.status}
-                        </Badge>
+                      <div className="director-ref-undercurrent-head">
+                        <span className="writing-ref-char-name">{item.title}</span>
+                        {isCompactStatus && (
+                          <Badge size="small" appearance="tint" color="informative">
+                            {trimmedStatus}
+                          </Badge>
+                        )}
+                      </div>
+                      {isLongStatus && (
+                        <span className="director-ref-undercurrent-status">{trimmedStatus}</span>
                       )}
-                    </div>
-                    {item.summary && (
-                      <span className="writing-ref-compact-desc">{item.summary}</span>
-                    )}
-                  </li>
-                ))}
+                      {item.summary && (
+                        <span className="writing-ref-compact-desc">{item.summary}</span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

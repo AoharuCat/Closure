@@ -328,3 +328,157 @@ describe('readContextQuestions BLOCKER-1 fail-closed continuation & fallback gua
     }
   });
 });
+
+describe('P0-1A mid-run workbench supplement original-input-changed continuation (fail-closed)', () => {
+  const openDbs: Database.Database[] = [];
+  afterEach(() => {
+    while (openDbs.length) openDbs.pop()!.close();
+  });
+
+  function createMidRunHarness(opts?: {
+    workbenchSupplementRootEntryId?: string;
+    currentInputEntryId?: string;
+    mutateFactsAfterAnswer?: boolean;
+  }) {
+    const base = createHarness();
+    openDbs.push(base.db);
+    let currentFacts = base.facts;
+    const questions = createReadContextQuestions({
+      projectPath: base.projectPath,
+      facts: () => currentFacts,
+      transaction: async (fn) => fn(base.tx),
+      write: async () => '999',
+      capture: () => {
+        throw new Error('unexpected capture');
+      },
+      manual: () => {
+        throw new Error('unexpected manual');
+      },
+      current: (_tx, operation) => ({
+        conversationId: base.conversationId,
+        workId: base.workId,
+        bindingHash: `binding:${operation.originalRequestId}`,
+        input: {
+          entryId: opts?.currentInputEntryId ?? '20',
+          sha256: `input:supplement:${operation.originalRequestId}`,
+        },
+        ...(opts?.workbenchSupplementRootEntryId !== undefined
+          ? { workbenchSupplementRootEntryId: opts.workbenchSupplementRootEntryId }
+          : {}),
+        ancestors: [operation],
+      }),
+      validateSource: async () => undefined,
+      // Discussion mode: no execution grant.
+      readWorkbenchInTx: () => undefined,
+    });
+    const resolveSameTurn = (episodeId = 'ep-1') => {
+      if (opts?.mutateFactsAfterAnswer) {
+        currentFacts = { ...base.facts, characterCardIds: ['hero-1', 'hero-2'] };
+      }
+      return questions.resolveInTx(base.tx, {
+        operation: {
+          projectPath: base.projectPath,
+          sessionId: base.sessionId,
+          originalRequestId: 'req-turn-1',
+        },
+        episodeId,
+      });
+    };
+    return { ...base, resolveSameTurn };
+  }
+
+  it('retains confirmed author scope across verified mid-run supplement in discussion mode', () => {
+    const h = createMidRunHarness({
+      workbenchSupplementRootEntryId: '10',
+      currentInputEntryId: '20',
+    });
+    h.insertAnsweredQuestion({
+      originalRequestId: 'req-turn-1',
+      choice: {
+        episodeId: 'ep-1',
+        selection: { version: 1, hBoundary: 'target-chapter', pov: 'author' },
+      },
+    });
+    const res = h.resolveSameTurn('ep-1');
+    expect(res.status).toBe('qualified');
+    if (res.status === 'qualified') {
+      expect(res.context.pov).toEqual({ kind: 'author' });
+      expect(res.context.target.episodeId).toBe('ep-1');
+      expect(res.context.binding?.inputEntryId).toBe('20');
+    }
+  });
+
+  it('fails closed when workbenchSupplementRootEntryId is absent (replaced/forged pi.user)', () => {
+    const h = createMidRunHarness({ currentInputEntryId: '20' });
+    h.insertAnsweredQuestion({
+      originalRequestId: 'req-turn-1',
+      choice: {
+        episodeId: 'ep-1',
+        selection: { version: 1, hBoundary: 'target-chapter', pov: 'author' },
+      },
+    });
+    const res = h.resolveSameTurn('ep-1');
+    expect(res.status).toBe('unavailable');
+    if (res.status === 'unavailable') {
+      expect(res.reason).toBe('original-input-changed');
+    }
+  });
+
+  it('fails closed when workbenchSupplementRootEntryId mismatches stored originalInputEntryId', () => {
+    const h = createMidRunHarness({
+      workbenchSupplementRootEntryId: '999',
+      currentInputEntryId: '20',
+    });
+    h.insertAnsweredQuestion({
+      originalRequestId: 'req-turn-1',
+      choice: {
+        episodeId: 'ep-1',
+        selection: { version: 1, hBoundary: 'target-chapter', pov: 'author' },
+      },
+    });
+    const res = h.resolveSameTurn('ep-1');
+    expect(res.status).toBe('unavailable');
+    if (res.status === 'unavailable') {
+      expect(res.reason).toBe('original-input-changed');
+    }
+  });
+
+  it('fails closed on non-author POV even with verified mid-run supplement', () => {
+    const h = createMidRunHarness({
+      workbenchSupplementRootEntryId: '10',
+      currentInputEntryId: '20',
+    });
+    h.insertAnsweredQuestion({
+      originalRequestId: 'req-turn-1',
+      choice: {
+        episodeId: 'ep-1',
+        selection: { version: 1, hBoundary: 'target-chapter', pov: 'reader' },
+      },
+    });
+    const res = h.resolveSameTurn('ep-1');
+    expect(res.status).toBe('unavailable');
+    if (res.status === 'unavailable') {
+      expect(res.reason).toBe('original-input-changed');
+    }
+  });
+
+  it('fails closed on discussion-mode factsHash drift even with verified mid-run supplement', () => {
+    const h = createMidRunHarness({
+      workbenchSupplementRootEntryId: '10',
+      currentInputEntryId: '20',
+      mutateFactsAfterAnswer: true,
+    });
+    h.insertAnsweredQuestion({
+      originalRequestId: 'req-turn-1',
+      choice: {
+        episodeId: 'ep-1',
+        selection: { version: 1, hBoundary: 'target-chapter', pov: 'author' },
+      },
+    });
+    const res = h.resolveSameTurn('ep-1');
+    expect(res.status).toBe('unavailable');
+    if (res.status === 'unavailable') {
+      expect(res.reason).toBe('source-changed');
+    }
+  });
+});

@@ -490,8 +490,8 @@ function foldToolResultText(text: string, protectedToolName?: string): string | 
   const head = text.slice(0, FOLD_TOOL_RESULT_HEAD_CHARS).trimEnd();
   const tail = text.slice(-FOLD_TOOL_RESULT_TAIL_CHARS).trimStart();
   const notice = protectedToolName
-    ? `[活跃工具载荷（${protectedToolName}）因窗口紧张已降级折叠：原文共 ${text.length} 字符，完整原文保留在会话归档中，首尾锚点已保留；如需完整规则请按需重读]`
-    : `[历史工具输出已自动折叠：原文共 ${text.length} 字符，完整原文保留在会话归档中；如需细节请用 focus 定向重读]`;
+    ? `[活跃工具载荷（${protectedToolName}）因窗口紧张已降级折叠：原文共 ${text.length} 字符，完整原文保留在会话归档中，首尾锚点已保留；如需精确核对完整规则，请传 forceFullRead: true 重读]`
+    : `[历史工具输出已自动折叠：原文共 ${text.length} 字符，完整原文保留在会话归档中；如需精确核对被折叠内容，请传 forceFullRead: true（或用 focus 定向）重读]`;
   return `${head}\n\n${notice}\n\n${tail}`;
 }
 

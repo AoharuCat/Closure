@@ -244,23 +244,35 @@ describe('derived update task plain-language formatting', () => {
     }
   });
 
-  it('hides raw SHA, UUID, and error slugs from primary drawer UI while keeping actions and optional technical details', async () => {
-    const blockedView: SourceUpdateReadView = {
+  const makeView = (
+    state: SourceUpdateReadView['state'],
+    opts: {
+      actionId?: string;
+      stage?: 'world' | 'index';
+      axisUsage?: SourceUpdateReadView['axisUsage'];
+      lastResult?: SourceUpdateReadView['lastResult'];
+    } = {},
+  ): SourceUpdateReadView => {
+    const actionId = opts.actionId ?? RAW_OPERATION_ID;
+    const stage = opts.stage ?? 'world';
+    return {
       operation: {
         projectPath: project.path,
-        sessionId: RAW_OPERATION_ID,
-        originalRequestId: RAW_OPERATION_ID,
+        sessionId: actionId,
+        originalRequestId: actionId === RAW_OPERATION_ID ? actionId : `${actionId}#1`,
       },
       conversationId: '1',
       submissionId: '1',
       inputEntryId: '1',
       packetHash: hash,
-      state: 'blocked',
+      state,
       facts: [],
+      ...(opts.axisUsage ? { axisUsage: opts.axisUsage } : {}),
+      ...(opts.lastResult ? { lastResult: opts.lastResult } : {}),
       packet: {
         version: 1,
         purpose: 'source-update',
-        actionId: RAW_OPERATION_ID,
+        actionId,
         projectPath: project.path,
         work,
         selections: [
@@ -273,7 +285,7 @@ describe('derived update task plain-language formatting', () => {
             sourceRefs: [catalogRow.source!],
           },
         ],
-        stages: ['index'],
+        stages: [stage],
         recipe: { id: 'world-extractor-v1', parser: 'axis-extraction-v1', sha256: hash },
         steps: [],
         models: [],
@@ -282,6 +294,12 @@ describe('derived update task plain-language formatting', () => {
         capturedAtMs: 1,
         unavailableStages: [],
       },
+    };
+  };
+
+  it('hides raw SHA, UUID, and error slugs from primary drawer UI while keeping actions and optional technical details', async () => {
+    const blockedView = makeView('blocked', {
+      stage: 'index',
       lastResult: {
         actionId: RAW_RECEIPT_UUID,
         entryId: '7',
@@ -296,7 +314,7 @@ describe('derived update task plain-language formatting', () => {
           },
         ],
       },
-    };
+    });
 
     useSourceUpdatesStore.setState({ sourceUpdatesView: blockedView });
     useSourceUpdatesStore.getState().showSourceUpdates('batch', 'chapter-1');
@@ -337,44 +355,9 @@ describe('derived update task plain-language formatting', () => {
     const originalSaveProject = useAppStore.getState().saveProject;
     useAppStore.setState({ saveProject, chaptersMetaPending: false });
     const mockPrepared = () => {
-      api.prepareNativeSourceUpdate.mockImplementationOnce(async (input) => ({
-        operation: {
-          projectPath: project.path,
-          sessionId: input.actionId,
-          originalRequestId: `${input.actionId}#1`,
-        },
-        conversationId: '1',
-        submissionId: '1',
-        inputEntryId: '1',
-        packetHash: hash,
-        state: 'prepared',
-        facts: [],
-        packet: {
-          version: 1,
-          purpose: 'source-update',
-          actionId: input.actionId,
-          projectPath: project.path,
-          work,
-          selections: [
-            {
-              chapterId: 'chapter-1',
-              episodeId: 'episode-1',
-              episodeIndex: 0,
-              rawChapterSha256: hash,
-              draftSha256: hash,
-              sourceRefs: [catalogRow.source!],
-            },
-          ],
-          stages: ['index'],
-          recipe: { id: 'world-extractor-v1', parser: 'axis-extraction-v1', sha256: hash },
-          steps: [],
-          models: [],
-          budget: null,
-          sourceBasisSha256: hash,
-          capturedAtMs: 1,
-          unavailableStages: [],
-        },
-      }));
+      api.prepareNativeSourceUpdate.mockImplementationOnce(async (input) =>
+        makeView('prepared', { actionId: input.actionId, stage: 'index' }),
+      );
     };
     const driftCodes = [
       'native-source-update-source-drift',
@@ -438,48 +421,10 @@ describe('derived update task plain-language formatting', () => {
   });
 
   it('BUG-P2-17: shows running badge while an enhanced goal is active and hides verify controls on settled stopped tasks', () => {
-    const operation = {
-      projectPath: project.path,
-      sessionId: RAW_OPERATION_ID,
-      originalRequestId: RAW_OPERATION_ID,
-    };
-    const baseView: SourceUpdateReadView = {
-      operation,
-      conversationId: '1',
-      submissionId: '1',
-      inputEntryId: '1',
-      packetHash: hash,
-      state: 'recovery',
-      facts: [],
-      packet: {
-        version: 1,
-        purpose: 'source-update',
-        actionId: RAW_OPERATION_ID,
-        projectPath: project.path,
-        work,
-        selections: [
-          {
-            chapterId: 'chapter-1',
-            episodeId: 'episode-1',
-            episodeIndex: 0,
-            rawChapterSha256: hash,
-            draftSha256: hash,
-            sourceRefs: [catalogRow.source!],
-          },
-        ],
-        stages: ['world'],
-        recipe: { id: 'world-extractor-v1', parser: 'axis-extraction-v1', sha256: hash },
-        steps: [],
-        models: [],
-        budget: null,
-        sourceBasisSha256: hash,
-        capturedAtMs: 1,
-        unavailableStages: [],
-      },
-    };
-    const goalRef = { operation, goalKey: 'world:chapter-1' };
+    const baseView = makeView('recovery');
+    const goalRef = { operation: baseView.operation, goalKey: 'world:chapter-1' };
     const refKey = enhancedRuntimeRefKey(goalRef);
-    const scopeKey = enhancedRuntimeScopeKey({ kind: 'operation', operation });
+    const scopeKey = enhancedRuntimeScopeKey({ kind: 'operation', operation: baseView.operation });
     useEnhancedGenerationRuntimeStore.setState({
       snapshots: { [scopeKey]: { status: 'available', refs: [refKey] } },
       entries: {
@@ -533,5 +478,82 @@ describe('derived update task plain-language formatting', () => {
     });
     rerender(<SourceUpdatesWorkspace />);
     expect(screen.getAllByRole('button', { name: '核实结果' }).length).toBeGreaterThan(0);
+  });
+
+  it('P2-4: suppresses scary recovery banners and diagnostic gaps while actively running, preserving Fail-Closed recovery once idle', () => {
+    const recoveryView = makeView('recovery', {
+      axisUsage: {
+        operation: {
+          projectPath: project.path,
+          sessionId: RAW_OPERATION_ID,
+          originalRequestId: RAW_OPERATION_ID,
+        },
+        chapterId: 'chapter-1',
+        coverage: 'incomplete',
+        sourceQualifications: [],
+        rows: [
+          {
+            stepId: 'step-world',
+            axis: 'events',
+            qualification: 'unverified',
+            accounting: 'unknown',
+            gaps: ['operation-not-completed'],
+          },
+        ],
+        gaps: ['operation-not-completed'],
+        unattributedCallKeys: [],
+      } as unknown as NonNullable<SourceUpdateReadView['axisUsage']>,
+    });
+    const pendingInput = {
+      input: {
+        projectPath: project.path,
+        actionId: RAW_OPERATION_ID,
+        chapterIds: ['chapter-1'],
+        stages: ['world'] as const,
+      },
+      operation: recoveryView.operation,
+      packetHash: hash,
+    };
+
+    // Actively running (busy: true): calm running state, no scary recovery banner/gaps/verify button.
+    useSourceUpdatesStore.setState({
+      sourceUpdatesView: recoveryView,
+      sourceUpdatesPending: pendingInput as unknown as ReturnType<
+        typeof useSourceUpdatesStore.getState
+      >['sourceUpdatesPending'],
+      sourceUpdatesResume: null,
+      sourceUpdatesBusy: true,
+      sourceUpdatesError: null,
+    });
+    useSourceUpdatesStore.getState().showSourceUpdates('batch', 'chapter-1');
+    const { rerender } = render(<SourceUpdatesWorkspace />);
+    fireEvent.click(screen.getByRole('tab', { name: '更新任务' }));
+
+    expect(screen.getByText('更新中')).toBeInTheDocument();
+    expect(screen.queryByText('结果待核实')).not.toBeInTheDocument();
+    expect(screen.queryByText(/诊断缺口/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/本次请求尚未完全核实/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '核实结果' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/执行结果待核实/)).not.toBeInTheDocument();
+
+    // Idle with pending (busy: false, no running goal): full Fail-Closed recovery UI returns.
+    useSourceUpdatesStore.setState({ sourceUpdatesBusy: false, sourceUpdatesError: null });
+    rerender(<SourceUpdatesWorkspace />);
+
+    expect(screen.getByText('结果待核实')).toBeInTheDocument();
+    expect(screen.getByText(/原操作尚未完成/)).toBeInTheDocument();
+    expect(screen.getByText(/本次请求尚未完全核实/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: '核实结果' }).length).toBeGreaterThan(0);
+    expect(screen.getByText(/执行结果待核实/)).toBeInTheDocument();
+
+    // reconcileInProgress also counts as actively running.
+    useSourceUpdatesStore.setState({
+      sourceUpdatesBusy: false,
+      sourceUpdatesError: 'reconcileInProgress',
+    });
+    rerender(<SourceUpdatesWorkspace />);
+    expect(screen.getByText('更新中')).toBeInTheDocument();
+    expect(screen.queryByText(/诊断缺口/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/本次请求尚未完全核实/)).not.toBeInTheDocument();
   });
 });

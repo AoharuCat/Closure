@@ -11,7 +11,7 @@ import {
   EnhancedGoalStripList,
   EnhancedRuntimeErrorBanner,
 } from '../../shared/components/enhanced';
-import { StatusIndicator } from '../../shared/components/feedback';
+import { InlineNotice, StatusIndicator } from '../../shared/components/feedback';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { ChainOutcome } from './ChainOutcome';
@@ -228,6 +228,7 @@ export type WritingChainHostProps = {
   writingEnhancedError: boolean;
   writingEnhancedGoalsCount: number;
   hasPausedChapterEnhancedGoal: boolean;
+  suppressStaleRun?: boolean;
   onRetryEnhanced: () => void;
   enhancedGoalsNode: ReactNode;
   createFirstChapterButton: ReactNode;
@@ -242,6 +243,7 @@ export const WritingChainHost = memo(function WritingChainHost({
   writingEnhancedError,
   writingEnhancedGoalsCount,
   hasPausedChapterEnhancedGoal,
+  suppressStaleRun = false,
   onRetryEnhanced,
   enhancedGoalsNode,
   createFirstChapterButton,
@@ -288,7 +290,7 @@ export const WritingChainHost = memo(function WritingChainHost({
         <ChainSessionBar observedChainId={observedChainId} />
       )}
       {observedChainId !== null ? createFirstChapterButton : null}
-      {observedChainId !== null ? (
+      {observedChainId !== null && !suppressStaleRun ? (
         <ChainRunMetaBar
           run={run}
           timeline={timeline}
@@ -304,7 +306,17 @@ export const WritingChainHost = memo(function WritingChainHost({
             </div>
           ) : null}
           {enhancedGoalsNode}
-          {observedChainId !== null && run !== undefined ? (
+          {suppressStaleRun ? (
+            <InlineNotice
+              intent="info"
+              compact
+              className="writing-preparing-notice"
+              iconName="sparkle"
+              data-testid="writing-chain-preparing-banner"
+            >
+              {t('agent.chainPreparing')}
+            </InlineNotice>
+          ) : observedChainId !== null && run !== undefined ? (
             <>
               <WritingPreparingBanner run={run} t={t} />
               {isTerminalIssue ? outcomeNode : timelineNode}

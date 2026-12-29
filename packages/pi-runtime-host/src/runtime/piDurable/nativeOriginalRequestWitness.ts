@@ -123,14 +123,7 @@ export function qualifyNativeWorkbenchToolProducer(
     acceptedParamsHash,
     origin,
   );
-  return {
-    ...producer,
-    workbenchInputs: origin.inputs.map(({ submissionId, entryId, entryHash }) => ({
-      submissionId,
-      entryId,
-      entryHash,
-    })),
-  };
+  return { ...producer, ...workbenchInputsBlock(origin) };
 }
 
 /** The same committed input origin qualifies both a running tool and its accepted result. */
@@ -163,27 +156,33 @@ function readNativeWorkbenchToolInputOrigin(
     isPlainObject(diagnostics[0]) && isPlainObject(diagnostics[0].details)
       ? diagnostics[0].details.invocationAttemptId
       : undefined;
-  const rows =
+  const rows = tx.allSync<{
+    attempt_id: string;
+    conversation_id: string;
+    task_id: string;
+    outcome_json: string;
+  }>(
     typeof selected === 'string'
-      ? tx.allSync<{
-          attempt_id: string;
-          conversation_id: string;
-          task_id: string;
-          outcome_json: string;
-        }>(
-          "SELECT attempt_id,conversation_id,task_id,outcome_json FROM closure_pi_attempts WHERE attempt_id=? AND phase='generation' AND status IN ('settled','dispatching','unknown')",
-          selected,
-        )
-      : tx.allSync<{
-          attempt_id: string;
-          conversation_id: string;
-          task_id: string;
-          outcome_json: string;
-        }>(
-          "SELECT attempt_id,conversation_id,task_id,outcome_json FROM closure_pi_attempts WHERE task_id=? AND phase='generation' AND status='settled' LIMIT 129",
-          String(generation.id),
-        );
+      ? "SELECT attempt_id,conversation_id,task_id,outcome_json FROM closure_pi_attempts WHERE attempt_id=? AND phase='generation' AND status IN ('settled','dispatching','unknown')"
+      : "SELECT attempt_id,conversation_id,task_id,outcome_json FROM closure_pi_attempts WHERE task_id=? AND phase='generation' AND status='settled' LIMIT 129",
+    typeof selected === 'string' ? selected : String(generation.id),
+  );
   if (rows.length > 128) return refuse('workbench-current-attempt-window');
+  const state = isPlainObject(generation.state) ? generation.state : undefined;
+  const outcome = isPlainObject(state?.outcome) ? state.outcome : undefined;
+  const terminalAttemptId =
+    state?.status === 'terminal' &&
+    outcome?.status === 'completed' &&
+    isPlainObject(outcome.result) &&
+    outcome.result.entryId === assistant.id &&
+    assistant.byTaskId === generation.id &&
+    String(assistant.conversationId) === input.conversationId &&
+    assistant.kind === 'pi.assistant' &&
+    assistant.model.length === 1 &&
+    message.role === 'assistant' &&
+    typeof selected === 'string'
+      ? selected
+      : undefined;
   const origins: WorkbenchInputOrigin[] = [];
   for (const row of rows) {
     if (row.conversation_id !== input.conversationId) continue;
@@ -200,13 +199,12 @@ function readNativeWorkbenchToolInputOrigin(
       const inherited = isPlainObject(generation.memos)
         ? generation.memos['closure.external-invocation']
         : undefined;
-      if (
-        !isPlainObject(inherited) ||
-        inherited.attemptId !== row.attempt_id ||
-        inherited.taskId !== row.task_id ||
-        inherited.originalRequestId !== input.originalRequestId
-      )
-        continue;
+      const hasInheritedMemo =
+        isPlainObject(inherited) &&
+        inherited.attemptId === row.attempt_id &&
+        inherited.taskId === row.task_id &&
+        inherited.originalRequestId === input.originalRequestId;
+      if (!hasInheritedMemo && terminalAttemptId !== row.attempt_id) continue;
     }
     origins.push(origin);
   }

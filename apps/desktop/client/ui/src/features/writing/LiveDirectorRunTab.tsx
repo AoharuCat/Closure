@@ -28,6 +28,8 @@ export interface LiveDirectorRunTabProps {
   canStartStandaloneReview?: boolean;
   readOnlySandbox?: boolean;
   hasChapter?: boolean;
+  hideTimelineWhenMainShowsRun?: boolean;
+  suppressStaleRun?: boolean;
   emptyNotice?: ReactNode;
   className?: string;
 }
@@ -46,6 +48,8 @@ export function LiveDirectorRunTab({
   canStartStandaloneReview = true,
   readOnlySandbox: readOnlyProp,
   hasChapter = true,
+  hideTimelineWhenMainShowsRun = false,
+  suppressStaleRun = false,
   emptyNotice,
   className,
 }: LiveDirectorRunTabProps) {
@@ -104,7 +108,22 @@ export function LiveDirectorRunTab({
         ) : null}
       </div>
 
-      {hasTimelineSurface ? (
+      {suppressStaleRun ? (
+        <InlineNotice
+          intent="info"
+          compact
+          iconName="sparkle"
+          data-testid="director-run-preparing-notice"
+        >
+          {t('agent.chainPreparing')}
+        </InlineNotice>
+      ) : hideTimelineWhenMainShowsRun && hasTimelineSurface ? (
+        <InlineNotice intent="neutral" compact data-testid="director-run-in-main-notice">
+          {run?.status
+            ? `${t('writing.view.run')} · ${t(`writing.run.status.${run.status}`)}`
+            : t('writing.view.run')}
+        </InlineNotice>
+      ) : hasTimelineSurface ? (
         <div className="director-run-tab__timeline">
           <ChainRunMetaBar
             run={run}

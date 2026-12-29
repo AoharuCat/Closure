@@ -19,6 +19,7 @@ import {
   type ParsedPlanRevisionFeedback,
   type RecompileHint,
 } from './briefRevisionFeedback';
+import { enforceRequiredClauses, normalizeLlmBriefPatch } from './briefPatchNormalizer';
 import { extractJson } from './extract-json';
 import { isAbortError, type LlmNodeDeps } from './llm-node';
 
@@ -31,6 +32,8 @@ const MUTABLE_BRIEF_KEYS = [
   'opening',
   'nextHook',
   'pacing',
+  'readerKnows',
+  'protagonistKnows',
   'mustHide',
   'hintOnly',
   'doNotWrite',
@@ -73,12 +76,6 @@ function violatesDualTrackPatch(
   return false;
 }
 
-function preservesRequiredClauses(nextVal: unknown, requiredClauses?: readonly string[]): boolean {
-  if (!requiredClauses || requiredClauses.length === 0) return true;
-  if (typeof nextVal !== 'string') return false;
-  return requiredClauses.every((clause) => !clause.trim() || nextVal.includes(clause.trim()));
-}
-
 function validateAndMergeLlmPatch(
   baseBrief: ChapterBrief,
   rawPatch: Record<string, unknown>,
@@ -89,13 +86,17 @@ function validateAndMergeLlmPatch(
     lockedDoNotWriteItems?: readonly string[];
   },
 ): ChapterBrief | null {
+  const normalizedPatch = normalizeLlmBriefPatch(rawPatch);
   const merged: Record<string, unknown> = { ...baseBrief };
   let appliedAny = false;
   for (const key of MUTABLE_BRIEF_KEYS) {
-    if (!Object.prototype.hasOwnProperty.call(rawPatch, key) || rawPatch[key] === undefined) {
+    if (
+      !Object.prototype.hasOwnProperty.call(normalizedPatch, key) ||
+      normalizedPatch[key] === undefined
+    ) {
       continue;
     }
-    const nextVal = rawPatch[key];
+    let nextVal = normalizedPatch[key];
     if (violatesDualTrackPatch(nextVal, guards.allowAdult, guards.dualTrackBlocked)) {
       logger.warn(
         { field: key },
@@ -119,15 +120,27 @@ function validateAndMergeLlmPatch(
         }
       }
     }
-    if (key === 'mustHide' && !preservesRequiredClauses(nextVal, guards.mandatoryMustHideItems)) {
-      logger.warn(
-        'brief-revision-patcher: rejected mustHide patch dropping mandatory isolation items',
-      );
-      continue;
+    if (key === 'mustHide') {
+      const checked = enforceRequiredClauses(nextVal, guards.mandatoryMustHideItems);
+      if (!checked.ok) {
+        logger.warn('brief-revision-patcher: rejected non-string mustHide patch');
+        continue;
+      }
+      if (checked.reappended) {
+        logger.info('brief-revision-patcher: re-appended mandatory isolation items to mustHide');
+      }
+      nextVal = checked.value;
     }
-    if (key === 'doNotWrite' && !preservesRequiredClauses(nextVal, guards.lockedDoNotWriteItems)) {
-      logger.warn('brief-revision-patcher: rejected doNotWrite patch dropping locked clauses');
-      continue;
+    if (key === 'doNotWrite') {
+      const checked = enforceRequiredClauses(nextVal, guards.lockedDoNotWriteItems);
+      if (!checked.ok) {
+        logger.warn('brief-revision-patcher: rejected non-string doNotWrite patch');
+        continue;
+      }
+      if (checked.reappended) {
+        logger.info('brief-revision-patcher: re-appended locked system clauses to doNotWrite');
+      }
+      nextVal = checked.value;
     }
     merged[key] = nextVal;
     appliedAny = true;
@@ -326,8 +339,9 @@ async function applyBriefRevisionPatch(input: {
       }
       const system =
         '角色：写章任务卡精准修订器（零工具单轮结构化修补，只输出纯 JSON 对象）。\n' +
-        '任务：按作者勾选的修订意见、补充说明与规划审核硬问题，直接修改 ChapterBrief 中冲突字段（plotPoints/craftBlueprint.infoGapHook/characterProgressions/mustHide/hintOnly/doNotWrite/goal/ending/promiseTasks/openDecisions），真正消除冲突，严禁原样照抄冲突原文。\n' +
-        '硬约束：1) 仅输出需修改字段的纯 JSON 对象（plotPoints 必须保留原有 sceneId 不可删空）；2) 严禁修改作者已勾选「保留」的条款；3) 全龄轨严禁引入成人或敏感实体。';
+        '任务：按作者勾选的修订意见、补充说明与规划审核硬问题，直接修改 ChapterBrief 中冲突字段（plotPoints/craftBlueprint.infoGapHook/characterProgressions/mustHide/hintOnly/doNotWrite/readerKnows/protagonistKnows/goal/ending/promiseTasks/openDecisions），真正消除冲突，严禁原样照抄冲突原文。\n' +
+        '字段类型硬约束：goal/ending/opening/nextHook/pacing/readerKnows/protagonistKnows/mustHide/hintOnly/doNotWrite 以及 plotPoints[*].{title,summary,continuity}、craftBlueprint.{goal,obstacle,tacticShift,relationAdvanceCapNote,infoGapHook.*,scenario3x3.*,staging.*,cadenceAndAnchors.*} 均为**单字符串**（多条要点请用中文分号「；」合并为一个字符串，严禁输出字符串数组）；plotPoints/characterProgressions/promiseTasks/openDecisions/manipulationDirectives 为对象数组。\n' +
+        '安全硬约束：1) 仅输出需修改字段的纯 JSON 对象（plotPoints 必须保留原有 sceneId 不可删空）；2) 严禁修改作者已勾选「保留」的条款；3) 全龄轨严禁引入成人或敏感实体。';
       const user = [
         `[评级轨道] ${allowAdult ? 'adult_allowed' : 'all_ages_strict'}`,
         `[待修改的规划问题与作者修订决策]\n${formatCompactPromptKv(targets)}`,

@@ -19,11 +19,14 @@ import {
   buildArchiveSourceFingerprint,
   evaluateSuspendedResearchArchiveReuse,
   nativeChapterSourceRevision,
+  resolveSuspendedArchiveReentry,
 } from '../src/nodes/researchArchiveReuseHelper';
 import {
   AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY,
+  formatAuthorPlanOverridePhase1Notice,
   type AuthorPlanOverrideAck,
 } from '../src/nodes/writerNodeAuthorialHelper';
+import { applyEscalateBelt } from '../src/nodes/writer-node';
 import { createReadonlyConvergenceGuard } from '../src/runtime/workflow/childReadonlyGuards';
 import {
   CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS,
@@ -45,130 +48,124 @@ import {
   type WriterVerificationOutcome,
 } from './nativeWriterFixture';
 
-function makeConsultCtx(
+const makeConsultCtx = (
   abort: AbortSignal,
   runChildAgent: ChainConsultationContext['runChildAgent'],
-): ChainConsultationContext {
-  return {
-    projectPath: '/proj',
-    leaderSessionId: 's1',
-    episodeId: 'ep-7',
-    abort,
-    consultDepth: 0,
-    budget: createChainConsultationBudget(),
-    runChildAgent,
-  };
-}
+): ChainConsultationContext => ({
+  projectPath: '/proj',
+  leaderSessionId: 's1',
+  episodeId: 'ep-7',
+  abort,
+  consultDepth: 0,
+  budget: createChainConsultationBudget(),
+  runChildAgent,
+});
 
-function makeCleanVerdict(overrides: Partial<VerificationVerdict> = {}): VerificationVerdict {
-  return {
-    checklist: {
-      entities_checked: true,
-      sources_grounded: true,
-      gaps_cleared: true,
-      contradictions_zero: true,
-    },
-    pass: true,
-    gaps: [],
-    suggestions: [],
-    archive_issues: [],
-    ...overrides,
-  };
-}
-
-function makeBrief(overrides: Partial<ResearchBrief> = {}): ResearchBrief {
-  return {
-    plan: '按规避方案推进第8章，保留核心悬念',
-    entries: [
-      {
-        ref: 'char-lin',
-        kind: 'asset',
-        key_facts: [{ fact: '林昭尚未识破幕后人身份', source: '人物卡 char-lin' }],
-      },
-    ],
-    issues: [],
-    execution_plan: [{ scene_ref: 's-8-1', beat_coverage: '暗线试探', notes: '留白' }],
-    deviations: [],
-    ...overrides,
-  };
-}
+const makeCleanVerdict = (overrides: Partial<VerificationVerdict> = {}): VerificationVerdict => ({
+  checklist: {
+    entities_checked: true,
+    sources_grounded: true,
+    gaps_cleared: true,
+    contradictions_zero: true,
+  },
+  pass: true,
+  gaps: [],
+  suggestions: [],
+  archive_issues: [],
+  ...overrides,
+});
+const makeBrief = (overrides: Partial<ResearchBrief> = {}): ResearchBrief => ({
+  plan: '按规避方案推进第8章，保留核心悬念',
+  entries: [
+    { ref: 'char-lin', kind: 'asset', key_facts: [{ fact: '林昭未知真相', source: 'char-lin' }] },
+  ],
+  issues: [],
+  execution_plan: [{ scene_ref: 's-8-1', beat_coverage: '暗线试探', notes: '留白' }],
+  deviations: [],
+  ...overrides,
+});
+const mkDev = (scene_ref: string, plan_says: string, brief_says: string, reason: string) => ({
+  scene_ref,
+  plan_says,
+  brief_says,
+  reason,
+});
 
 describe('Chain consultation hard bounds, mandatory timeout abort & post-write gating', () => {
   it('clamps legacy/caller 60-round requests and enforces default wall-clock abort on child signal', async () => {
-    expect(DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds).toBe(8);
-    expect(CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds).toBe(8);
-    expect(CHAIN_CONSULTATION_HARD_CAPS.councilMaxRounds).toBe(2);
-    expect(PREWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(2);
-    expect(POSTWRITE_CONSULTATION_LIMITS.researchMaxRounds).toBe(6);
-    expect(POSTWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(2);
+    expect([
+      DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds,
+      CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds,
+      CHAIN_CONSULTATION_HARD_CAPS.councilMaxRounds,
+      PREWRITE_CONSULTATION_LIMITS.councilMaxRounds,
+      POSTWRITE_CONSULTATION_LIMITS.researchMaxRounds,
+      POSTWRITE_CONSULTATION_LIMITS.councilMaxRounds,
+      createChainConsultationBudget({ maxRounds: 60 }).maxRounds,
+    ]).toEqual([8, 8, 2, 1, 6, 2, 8]);
     expect(POSTWRITE_CONSULTATION_LIMITS.researchTimeoutMs).toBeLessThanOrEqual(150_000);
     expect(POSTWRITE_CONSULTATION_LIMITS.councilTimeoutMs).toBeLessThanOrEqual(150_000);
-
-    const legacyBudget = createChainConsultationBudget({ maxRounds: 60 });
-    expect(legacyBudget.maxRounds).toBe(8);
-
-    const observedRounds: Array<{ role: string; maxRounds: number; instruction?: string }> = [];
-    let researchChildAbort: AbortSignal | undefined;
-    const ctx = makeConsultCtx(new AbortController().signal, async (args) => {
-      observedRounds.push({
-        role: args.operationRole,
-        maxRounds: args.maxRounds,
-        instruction: args.vars.instruction,
+    const observed: Array<{ role: string; maxRounds: number; instruction?: string }> = [];
+    let researchAbort: AbortSignal | undefined;
+    const ctx = makeConsultCtx(new AbortController().signal, async (a) => {
+      observed.push({
+        role: a.operationRole,
+        maxRounds: a.maxRounds,
+        instruction: a.vars.instruction,
       });
-      if (args.operationRole === 'chain-researcher') {
-        researchChildAbort = args.abort;
+      if (a.operationRole === 'chain-researcher') {
+        researchAbort = a.abort;
         return await new Promise(() => {});
       }
       return { content: '方向：简洁直出\n理由：已有备忘\n展开：零工具收束' };
     });
     ctx.budget.maxRounds = 60;
-
     const r = await executeChainDeepResearch(
       { question: '查证前文', maxRounds: 60, timeoutMs: 25 },
       ctx,
     );
-    expect(r.ok).toBe(false);
-    expect(r.code).toBe('research_timeout');
-    expect(researchChildAbort?.aborted).toBe(true);
-
-    const c = await executeChainPlotCouncil({ topic: '写前会诊', maxRounds: 60 }, ctx);
-    expect(c.ok).toBe(true);
-    expect(
-      observedRounds.filter((x) => x.role === 'chain-researcher').map((x) => x.maxRounds),
-    ).toEqual([8]);
-    const councilRuns = observedRounds.filter((x) => x.role === 'chain-council-member');
-    expect(councilRuns.map((x) => x.maxRounds)).toEqual([2, 2, 2]);
-    expect(councilRuns.every((x) => x.instruction?.includes('零工具直出优先'))).toBe(true);
+    expect([r.ok, r.code, researchAbort?.aborted]).toEqual([false, 'research_timeout', true]);
+    expect((await executeChainPlotCouncil({ topic: '写前会诊', maxRounds: 60 }, ctx)).ok).toBe(
+      true,
+    );
+    expect(observed.filter((x) => x.role === 'chain-researcher').map((x) => x.maxRounds)).toEqual([
+      8,
+    ]);
+    const councils = observed.filter((x) => x.role === 'chain-council-member');
+    expect(councils.map((x) => x.maxRounds)).toEqual([2, 2, 2]);
+    expect(councils.every((x) => x.instruction?.includes('零工具直出优先'))).toBe(true);
   });
 
   it('enforces mandatory default wall-clock timeout even when caller omits timeoutMs', async () => {
     vi.useFakeTimers();
     try {
-      let researchSignal: AbortSignal | undefined;
-      const rCtx = makeConsultCtx(new AbortController().signal, async (args) => {
-        researchSignal = args.abort;
-        return await new Promise(() => {});
-      });
-      const rPromise = executeChainDeepResearch({ question: '无超时参数研究' }, rCtx);
+      let rSig: AbortSignal | undefined;
+      const rP = executeChainDeepResearch(
+        { question: '无超时参数研究' },
+        makeConsultCtx(new AbortController().signal, async (a) => {
+          rSig = a.abort;
+          return await new Promise(() => {});
+        }),
+      );
       await vi.advanceTimersByTimeAsync(CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS.research + 50);
-      const rOutcome = await rPromise;
-      expect(rOutcome.ok).toBe(false);
-      expect(rOutcome.code).toBe('research_timeout');
-      expect(rOutcome.error).toContain(`${CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS.research}ms`);
-      expect(researchSignal?.aborted).toBe(true);
-
-      const councilSignals: AbortSignal[] = [];
-      const cCtx = makeConsultCtx(new AbortController().signal, async (args) => {
-        councilSignals.push(args.abort);
-        return await new Promise(() => {});
-      });
-      const cPromise = executeChainPlotCouncil({ topic: '无超时参数议会' }, cCtx);
+      const rOut = await rP;
+      expect([rOut.ok, rOut.code, rSig?.aborted]).toEqual([false, 'research_timeout', true]);
+      expect(rOut.error).toContain(`${CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS.research}ms`);
+      const cSigs: AbortSignal[] = [];
+      const cP = executeChainPlotCouncil(
+        { topic: '无超时参数议会' },
+        makeConsultCtx(new AbortController().signal, async (a) => {
+          cSigs.push(a.abort);
+          return await new Promise(() => {});
+        }),
+      );
       await vi.advanceTimersByTimeAsync(CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS.council + 50);
-      const cOutcome = await cPromise;
-      expect(cOutcome.ok).toBe(false);
-      expect(cOutcome.code).toBe('council_timeout');
-      expect(councilSignals.length).toBe(3);
-      expect(councilSignals.every((s) => s.aborted)).toBe(true);
+      const cOut = await cP;
+      expect([cOut.ok, cOut.code, cSigs.length, cSigs.every((s) => s.aborted)]).toEqual([
+        false,
+        'council_timeout',
+        3,
+        true,
+      ]);
     } finally {
       vi.useRealTimers();
     }
@@ -182,15 +179,14 @@ describe('Chain consultation hard bounds, mandatory timeout abort & post-write g
       mode: 'auto' as const,
       autoTriggered: true,
     };
-    const reviseReview = {
-      verdict: 'revise' as const,
-      summary: '普通可修订',
-      dimensions: [
-        { name: 'pacing', findings: [{ severity: 'warn' as const, quote: 'q', explanation: 'e' }] },
-      ],
-      consultationRequests: [],
-    } as never;
-
+    const mkRev = (name: string, severity: 'warn' | 'block') =>
+      ({
+        verdict: 'revise' as const,
+        summary: name,
+        dimensions: [{ name, findings: [{ severity, quote: 'q', explanation: 'e' }] }],
+        consultationRequests: [],
+      }) as never;
+    const reviseReview = mkRev('pacing', 'warn');
     expect(
       evaluatePostWriteAuditConsultationTrigger({
         review: reviseReview,
@@ -198,71 +194,48 @@ describe('Chain consultation hard bounds, mandatory timeout abort & post-write g
         revisionCount: 0,
       }).shouldAutoPostWriteConsult,
     ).toBe(false);
-
     const spyChild = vi.fn(async () => ({ content: '方向：ok\n理由：ok\n展开：ok' }));
+    const basePost = { importance: criticalAuto, episodeId: 'ep-7', draftText: '正文' };
+    const sig = () => new AbortController().signal;
     const skipped = await collectPostWriteAuditConsultationDossiers({
+      ...basePost,
       review: reviseReview,
-      importance: criticalAuto,
       revisionCount: 0,
-      episodeId: 'ep-7',
-      draftText: '正文',
-      consultCtx: makeConsultCtx(new AbortController().signal, spyChild),
-      abortSignal: new AbortController().signal,
+      consultCtx: makeConsultCtx(sig(), spyChild),
+      abortSignal: sig(),
     });
-    expect(skipped).toEqual([]);
-    expect(spyChild).not.toHaveBeenCalled();
-
-    const disputedBlockReview = {
-      verdict: 'revise' as const,
-      summary: '修订争议',
-      dimensions: [
-        {
-          name: 'continuity',
-          findings: [{ severity: 'block' as const, quote: 'q', explanation: 'e' }],
-        },
-      ],
-      consultationRequests: [],
-    } as never;
-    const seenDisputed: Array<{ role: string; maxRounds: number }> = [];
+    expect([skipped, spyChild.mock.calls.length]).toEqual([[], 0]);
+    const seen: Array<{ role: string; maxRounds: number }> = [];
     const dossiers = await collectPostWriteAuditConsultationDossiers({
-      review: disputedBlockReview,
-      importance: criticalAuto,
+      ...basePost,
+      review: mkRev('continuity', 'block'),
       revisionCount: 1,
-      episodeId: 'ep-7',
-      draftText: '正文',
-      consultCtx: makeConsultCtx(new AbortController().signal, async (args) => {
-        seenDisputed.push({ role: args.operationRole, maxRounds: args.maxRounds });
+      consultCtx: makeConsultCtx(sig(), async (a) => {
+        seen.push({ role: a.operationRole, maxRounds: a.maxRounds });
         return { content: '方向：确认伏笔\n理由：合理\n展开：保留' };
       }),
-      abortSignal: new AbortController().signal,
+      abortSignal: sig(),
     });
     expect(dossiers.length).toBe(2);
-    expect(
-      seenDisputed.filter((s) => s.role === 'chain-researcher').map((s) => s.maxRounds),
-    ).toEqual([6]);
-    expect(
-      seenDisputed.filter((s) => s.role === 'chain-council-member').map((s) => s.maxRounds),
-    ).toEqual([2, 2, 2]);
+    expect([
+      seen.filter((s) => s.role === 'chain-researcher').map((s) => s.maxRounds),
+      seen.filter((s) => s.role === 'chain-council-member').map((s) => s.maxRounds),
+    ]).toEqual([[6], [2, 2, 2]]);
   });
 
   it('convergence guard with maxRounds=2 allows round-1 lookup and disables tools on round 2', async () => {
-    const tool = {
-      id: 'recall_story',
-      description: 'mock',
-      parameters: z.object({}),
-      execute: vi.fn(async () => ({
-        title: 'recall_story',
-        output: '查证事实',
-        metadata: { ok: true },
-      })),
-    };
-    const guard = createReadonlyConvergenceGuard({
+    const execute = vi.fn(async () => ({
+      title: 'recall_story',
+      output: '查证事实',
+      metadata: { ok: true },
+    }));
+    const tool = { id: 'recall_story', description: 'mock', parameters: z.object({}), execute };
+    const wrapped = createReadonlyConvergenceGuard({
       role: 'chain-council-member',
       maxRounds: 2,
       tools: [tool],
-    });
-    const wrapped = guard.wrappedTools[0]!;
-    const mkCtx = (msgId: string): ToolContext => ({
+    }).wrappedTools[0]!;
+    const mkCtx = (sourceMessageId: string): ToolContext => ({
       sessionId: 's1',
       projectPath: '/proj',
       abort: new AbortController().signal,
@@ -271,7 +244,7 @@ describe('Chain consultation hard bounds, mandatory timeout abort & post-write g
         originalRequestId: 'r1',
         toolOccurrence: {
           kind: 'live-tool',
-          sourceMessageId: msgId,
+          sourceMessageId,
           callId: 'c1',
           callIndex: 0,
           toolName: 'recall_story',
@@ -281,9 +254,8 @@ describe('Chain consultation hard bounds, mandatory timeout abort & post-write g
     const r1 = await wrapped.execute({}, mkCtx('m1'));
     expect(r1.output).toContain('查证事实');
     expect(r1.output).toContain('[温和收尾提醒');
-    const r2 = await wrapped.execute({}, mkCtx('m2'));
-    expect(r2.output).toContain('[最终轮次已禁工具');
-    expect(tool.execute).toHaveBeenCalledTimes(1);
+    expect((await wrapped.execute({}, mkCtx('m2'))).output).toContain('[最终轮次已禁工具');
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -320,18 +292,18 @@ describe('ACQ5 archive qualification & research-suspension override safe reuse (
   });
 
   it('enforces native-proof only in native mode, non-tautological deviation approval, and fail-closed non-native fingerprint', () => {
-    const deviation = {
-      scene_ref: 's-8-1',
-      plan_says: '林昭当场读完密档',
-      brief_says: '改为林昭仅瞥见残页，核心秘密留待第11集',
-      reason: '执行规避方案，保留第11集爆点',
-    };
-    const unapprovedBlocking = {
-      scene_ref: 's-8-2',
-      plan_says: '主角潜入档案馆',
-      brief_says: '改在码头火拼并击杀线人',
-      reason: '擅自改写主线并换地点',
-    };
+    const deviation = mkDev(
+      's-8-1',
+      '林昭当场读完密档',
+      '改为林昭仅瞥见残页，核心秘密留待第11集',
+      '执行规避方案，保留第11集爆点',
+    );
+    const unapprovedBlocking = mkDev(
+      's-8-2',
+      '主角潜入档案馆',
+      '改在码头火拼并击杀线人',
+      '擅自改写主线并换地点',
+    );
     const brief = makeBrief({
       issues: [
         { desc: '信息差控制：规划中林昭提前接触密档存在节奏冲突', severity: 'contradiction' },
@@ -404,93 +376,69 @@ describe('ACQ5 archive qualification & research-suspension override safe reuse (
       expect(nativeOk.approvedDeviations).toEqual([deviation]);
     }
     const nonNativeCall = {
-      episodeId: 'ep-8',
-      briefHash: 'sha256:same',
+      ...nativeCall,
       archived: baseArchived,
       sourceCurrent: false,
-      planOverrideAck: ack,
+      retainedProof: undefined,
       hasNativeOperation: false,
-      currentSourceRevision: rev,
+      currentOperation: undefined,
     };
     const nonNativeOk = evaluateSuspendedResearchArchiveReuse(nonNativeCall);
     expect(nonNativeOk.reuse).toBe(true);
     if (nonNativeOk.reuse) expect(nonNativeOk.path).toBe('source-fingerprint');
 
-    // Non-blocking archive_issues maintenance notes MUST NOT veto reuse when pass && contradictions_zero && !escalate.
+    const mkArch = (patch: Record<string, unknown>) => ({
+      ...nonNativeCall,
+      archived: { ...baseArchived, ...patch },
+    });
     const noteVerdict = makeCleanVerdict({
       archive_issues: [{ card_ref: 'char-beata', problem: '旧词源备注待整理' }],
     });
+    const mkDisp = (outcome: string, verdict = cleanVerdict) =>
+      makeProof({ disposition: { coverage: 'verified', outcome: outcome as 'pass', verdict } });
     expect(
       evaluateSuspendedResearchArchiveReuse({
         ...nativeCall,
-        retainedProof: makeProof({
-          disposition: { coverage: 'verified', outcome: 'pass', verdict: noteVerdict },
-        }),
+        retainedProof: mkDisp('pass', noteVerdict),
       }).reuse,
     ).toBe(true);
-    expect(
-      evaluateSuspendedResearchArchiveReuse({
-        ...nonNativeCall,
-        archived: { ...baseArchived, verdict: noteVerdict },
-      }).reuse,
-    ).toBe(true);
-
+    expect(evaluateSuspendedResearchArchiveReuse(mkArch({ verdict: noteVerdict })).reuse).toBe(
+      true,
+    );
     const denied = [
       {
-        ...nonNativeCall,
-        archived: { ...baseArchived, source: undefined, sourceFingerprint: fp },
+        ...mkArch({ source: undefined, sourceFingerprint: fp }),
         hasNativeOperation: true,
         currentOperation: op,
       },
-      ...(['gaps', 'escalate', 'fail', 'degraded'] as const).map((outcome) => ({
+      ...(['gaps', 'escalate', 'fail', 'degraded'] as const).map((o) => ({
         ...nativeCall,
-        retainedProof: makeProof({
-          disposition: { coverage: 'verified', outcome: outcome as 'gaps', verdict: cleanVerdict },
-        }),
+        retainedProof: mkDisp(o),
       })),
       { ...nativeCall, retainedProof: makeProof({ operation: foreignOp }) },
       { ...nativeCall, retainedProof: makeProof({ brief: briefWithUnapproved }) },
-      { ...nonNativeCall, archived: { ...baseArchived, brief: briefWithUnapproved } },
-      { ...nonNativeCall, archived: { ...baseArchived, verifyDegraded: true } },
+      mkArch({ brief: briefWithUnapproved }),
+      mkArch({ verifyDegraded: true }),
       { ...nonNativeCall, briefHash: 'sha256:diff' },
       { ...nonNativeCall, currentSourceRevision: 'f'.repeat(64) },
-      {
-        ...nonNativeCall,
-        archived: { ...baseArchived, verdict: makeCleanVerdict({ escalate: true }) },
-      },
-      {
-        ...nonNativeCall,
-        archived: {
-          ...baseArchived,
-          verdict: makeCleanVerdict({ contradictionCategory: 'fact_error' }),
+      mkArch({ verdict: makeCleanVerdict({ escalate: true }) }),
+      mkArch({ verdict: makeCleanVerdict({ contradictionCategory: 'fact_error' }) }),
+      mkArch({
+        suspension: {
+          kind: 'verify_exhausted' as const,
+          rounds: 3,
+          gaps: [],
+          suspendedAt: '2026-12-29T00:00:00Z',
         },
-      },
-      {
-        ...nonNativeCall,
-        archived: {
-          ...baseArchived,
-          suspension: {
-            kind: 'verify_exhausted' as const,
-            rounds: 3,
-            gaps: [],
-            suspendedAt: '2026-12-29T00:00:00Z',
-          },
-        },
-      },
+      }),
       { ...nonNativeCall, planOverrideAck: undefined },
     ];
-    for (const input of denied) {
+    for (const input of denied)
       expect(evaluateSuspendedResearchArchiveReuse(input).reuse).toBe(false);
-    }
   });
 
   it('writer-node skips Phase 1 & verifier on research-suspension override when source matches and reruns when source drifts', async () => {
-    const deviation = {
-      scene_ref: 's_gate',
-      plan_says: '正面强攻',
-      brief_says: '智取小道',
-      reason: '执行作者规避方案',
-    };
+    const deviation = mkDev('s_gate', '正面强攻', '智取小道', '执行作者规避方案');
     const suspendedBrief = makeBrief({ deviations: [deviation] });
     const cleanVerdict = makeCleanVerdict();
     const baseArtifacts: Record<string, unknown> = {
@@ -500,23 +448,23 @@ describe('ACQ5 archive qualification & research-suspension override safe reuse (
     const store = new Map<string, ArchivedResearchBrief>();
     const archiveIo: WriterArchiveIo = {
       read: async (_p, id) => store.get(id) ?? null,
-      write: async (_p, entry) => {
-        store.set(entry.episodeId, entry);
-      },
+      write: async (_p, entry) => void store.set(entry.episodeId, entry),
+    };
+    const briefHash = computeBriefHash({ goal: '抵达 B 城' });
+    const susp = {
+      kind: 'research_contradiction' as const,
+      rounds: 1,
+      evidence: { contradictions: [], deviations: [deviation], verdict: cleanVerdict },
+      suspendedAt: '2026-12-29T00:00:00Z',
     };
     store.set('ep-12', {
       episodeId: 'ep-12',
-      briefHash: computeBriefHash({ goal: '抵达 B 城' }),
+      briefHash,
       brief: suspendedBrief,
       verified: false,
       verdict: cleanVerdict,
       sourceFingerprint: { sourceRevision: nativeChapterSourceRevision(baseArtifacts, 'ep-12') },
-      suspension: {
-        kind: 'research_contradiction',
-        rounds: 1,
-        evidence: { contradictions: [], deviations: [deviation], verdict: cleanVerdict },
-        suspendedAt: '2026-12-29T00:00:00Z',
-      },
+      suspension: susp,
       savedAt: '2026-12-29T00:00:00Z',
     });
     const ack: AuthorPlanOverrideAck = {
@@ -527,73 +475,124 @@ describe('ACQ5 archive qualification & research-suspension override safe reuse (
       acknowledgedConflictSummary: ['场次 s_gate：正面强攻 → 智取小道'],
       approvedDeviations: [deviation],
     };
-    const mkRun = (extra: Record<string, unknown>): RunSnapshot => ({
-      runId: 'run-override-1',
-      status: 'running',
-      currentNodeId: null,
-      projectPath: '/tmp/override-test',
-      completedNodes: [],
-      pendingNodes: [],
-      artifacts: { ...baseArtifacts, ...extra },
-      review: null,
-      archive: null,
-      delivery: null,
-      feedback: null,
-    });
-    const textRound = (content: string) => ({ content, finishReason: 'stop' as const });
-    const draftJson = JSON.stringify({ title: '第12章', text: '正文内容', wordCount: 4 });
-    const castJson = JSON.stringify({ synopsis: '摘要', present: [], mentioned: [] });
-
-    const mockResolveTool = (id: string) => ({
+    const okTool = (id: string) => ({
       id,
-      description: 'mock readonly',
+      description: 'mock',
       parameters: z.object({}),
       execute: async () => ({ title: id, output: '{}', metadata: { ok: true } }),
     });
-
-    const genReuse = vi
-      .fn<GenerateFn>()
-      .mockResolvedValueOnce(textRound(`${draftJson}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${castJson}\n<CAST_DECLARATION_READY>`));
+    const runWriter = (
+      generate: GenerateFn,
+      verifier: () => Promise<WriterVerificationOutcome>,
+      extra: Record<string, unknown>,
+    ) => {
+      const run: RunSnapshot = {
+        runId: 'run-override-1',
+        status: 'running',
+        currentNodeId: null,
+        projectPath: '/tmp/override-test',
+        completedNodes: [],
+        pendingNodes: [],
+        artifacts: { ...baseArtifacts, ...extra },
+        review: null,
+        archive: null,
+        delivery: null,
+        feedback: null,
+      };
+      return createWriterNode({
+        generate,
+        archiveIo,
+        verifier,
+        resolveTool: okTool,
+        nowISO: () => '2026-12-29T00:02:00Z',
+      })
+        .run({ run, requirement: '' })
+        .then((res) => ({ res, run }));
+    };
+    const stop = (content: string) => ({ content, finishReason: 'stop' as const });
+    const draft = stop(
+      `${JSON.stringify({ title: '第12章', text: '正文', wordCount: 2 })}\n<DRAFT_READY>`,
+    );
+    const cast = stop(
+      `${JSON.stringify({ synopsis: '摘要', present: [], mentioned: [] })}\n<CAST_DECLARATION_READY>`,
+    );
+    const genReuse = vi.fn<GenerateFn>().mockResolvedValueOnce(draft).mockResolvedValueOnce(cast);
     const verifyReuse = vi.fn(async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass' }));
-    const reuseRun = mkRun({ [AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY]: ack });
-    const reuseRes = await createWriterNode({
-      generate: genReuse,
-      archiveIo,
-      verifier: verifyReuse,
-      resolveTool: mockResolveTool,
-      nowISO: () => '2026-12-29T00:02:00Z',
-    }).run({ run: reuseRun, requirement: '' });
-    expect(reuseRes.stateKey).toBe('draft.initial');
-    expect(verifyReuse).not.toHaveBeenCalled();
-    expect(genReuse).toHaveBeenCalledTimes(2);
-    expect(reuseRun.artifacts['research_brief']).toMatchObject({
+    const reuse = await runWriter(genReuse, verifyReuse, {
+      [AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY]: ack,
+    });
+    expect([reuse.res.stateKey, verifyReuse.mock.calls.length, genReuse.mock.calls.length]).toEqual(
+      ['draft.initial', 0, 2],
+    );
+    expect(reuse.run.artifacts['research_brief']).toMatchObject({
       reused: true,
       verified: true,
       overriddenSuspension: true,
     });
-
     const genDrift = vi
       .fn<GenerateFn>()
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(suspendedBrief)}\n<RESEARCH_BRIEF_READY>`))
-      .mockResolvedValueOnce(textRound(`${draftJson}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${castJson}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(stop(`${JSON.stringify(suspendedBrief)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(draft)
+      .mockResolvedValueOnce(cast);
     const verifyDrift = vi.fn(
       async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass', verdict: cleanVerdict }),
     );
-    const driftRun = mkRun({
+    const drift = await runWriter(genDrift, verifyDrift, {
       [AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY]: ack,
       world_setting: { premise: '磁盘真源已变更' },
     });
-    const driftRes = await createWriterNode({
-      generate: genDrift,
-      archiveIo,
-      verifier: verifyDrift,
-      resolveTool: mockResolveTool,
-      nowISO: () => '2026-12-29T00:03:00Z',
-    }).run({ run: driftRun, requirement: '' });
-    expect(driftRes.stateKey).toBe('draft.initial');
-    expect(verifyDrift).toHaveBeenCalledTimes(1);
-    expect(genDrift).toHaveBeenCalledTimes(3);
+    expect([drift.res.stateKey, verifyDrift.mock.calls.length, genDrift.mock.calls.length]).toEqual(
+      ['draft.initial', 1, 3],
+    );
+    const refused = resolveSuspendedArchiveReentry({
+      episodeId: 'ep-12',
+      briefHash,
+      archived: {
+        ...store.get('ep-12')!,
+        brief: makeBrief({ deviations: [mkDev('s_forged', '伪造', '篡改', '注入')] }),
+        suspension: susp,
+      },
+      sourceCurrent: false,
+      planOverrideAck: ack,
+      artifacts: drift.run.artifacts,
+      hasNativeOperation: true,
+      nowISO: () => '2026-12-29T00:04:00Z',
+    });
+    expect(refused.reused).toBeUndefined();
+    expect([refused.decisionRecord.approvedDeviations, refused.approvedDeviations]).toEqual([
+      [deviation],
+      [deviation],
+    ]);
+    const planAck: AuthorPlanOverrideAck = {
+      ...ack,
+      source: 'plan-escalation',
+      acknowledgedConflictSummary: ['sc-12-1 中 char-a 规划卡旧表述与时间线节奏冲突'],
+      acknowledgedTargets: ['sc-12-1', 'char-a'],
+      approvedDeviations: undefined,
+    };
+    expect(formatAuthorPlanOverridePhase1Notice(planAck)).toContain('severity="info"');
+    const gapsOut: WriterVerificationOutcome = {
+      kind: 'gaps',
+      verdict: {
+        ...cleanVerdict,
+        pass: false,
+        gaps: [{ desc: '核对台词', source_hint: 'recall_story' }],
+      },
+    };
+    const belt = (issues: ResearchBrief['issues'], deviations: ResearchBrief['deviations'] = []) =>
+      applyEscalateBelt(makeBrief({ issues, deviations }), gapsOut, undefined, planAck);
+    const okDev = mkDev('sc-12-1', '旧表述', '按作者放行决议规避方案处理', '已放行规划冲突');
+    expect(
+      belt([{ desc: 'sc-12-1 中 char-a 规划卡旧表述冲突', severity: 'contradiction' }], [okDev]),
+    ).toEqual(gapsOut);
+    const badIssue = {
+      desc: 'sc-12-9 中已阵亡角色陈墨复活登场',
+      severity: 'contradiction' as const,
+      contradictionCategory: 'fact_error' as const,
+    };
+    expect(belt([badIssue]).kind).toBe('escalate');
+    expect(belt([], [mkDev('sc-12-9', '潜伏侦察', '直接击杀反派', '临时起意')]).kind).toBe(
+      'escalate',
+    );
   });
 });

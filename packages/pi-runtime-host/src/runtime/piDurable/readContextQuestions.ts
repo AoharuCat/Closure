@@ -153,6 +153,7 @@ interface Ports {
     workId: string;
     bindingHash: string;
     input: { entryId: string; sha256: string };
+    workbenchSupplementRootEntryId?: string;
     ancestors: readonly PiNativeOperationRef[];
     ancestorOccurrences?: readonly {
       operation: PiNativeOperationRef;
@@ -783,10 +784,7 @@ export function createReadContextQuestions(ports: Ports) {
       detail: message,
     };
   };
-  /**
-   * Read active, non-revoked workbench `execution` authority for the current
-   * conversation/session/workId, strictly honoring task-scoped termination.
-   */
+  /** Read active, non-revoked workbench `execution` authority for the current operation. */
   const readActiveExecutionGrant = (
     tx: BetterSqliteTransactionContext,
     operation: PiNativeOperationRef,
@@ -811,11 +809,7 @@ export function createReadContextQuestions(ports: Ports) {
     return wb;
   };
 
-  /**
-   * Checks whether every episode strictly before `targetIdx` already has a registered
-   * chapter in `facts.novelChapters` (so advancing to `targetIdx` never skips ahead into
-   * unwritten future chapters).
-   */
+  /** True if every episode strictly before `targetIdx` already has a registered chapter. */
   const allPriorEpisodesHaveChapters = (
     facts: ReadContextProjectFacts,
     orderedEpisodeIds: readonly string[],
@@ -836,12 +830,7 @@ export function createReadContextQuestions(ports: Ports) {
   type AuthorExecutionContinuationResult =
     { kind: 'context'; context: NativeReadContext } | { kind: 'blocked' } | { kind: 'no-history' };
 
-  /**
-   * Returns true if the conversation already has any committed answer to a
-   * `READ_QUESTION_KIND` entry (including manual questions). Used to ensure
-   * `firstChapterExecutionFallback` never fires once the author has answered
-   * any explicit read-context question in this conversation.
-   */
+  /** True if this conversation already has any committed answer to a `READ_QUESTION_KIND` entry. */
   const hasAnyAnsweredReadQuestion = (
     tx: BetterSqliteTransactionContext,
     conversationId: string,
@@ -862,37 +851,20 @@ export function createReadContextQuestions(ports: Ports) {
   };
 
   /**
-   * P0-06 safe session continuation for an active authorized `execution` session:
-   * When the author ALREADY answered a genuine read-context question in this conversation
-   * choosing `pov === 'author'` (either `whole-book-author-plan`, or `target-chapter`
-   * staying on the same chapter or sequentially advancing to the next chapter whose prior
-   * chapters have landed), rebuilds the readContext fresh against live `facts` whenever
-   * `factsHash` moved due to valid writes in the session (new character card / outline /
-   * landed chapter) or when entering the next sequential chapter.
-   *
-   * Returns a tri-state result:
-   * - `{ kind: 'context', context }`: latest answered question qualifies for safe continuation.
-   * - `{ kind: 'blocked' }`: execution grant missing OR an answered read-context question
-   *   (including `stored.manual`) exists and does NOT qualify; caller MUST NOT fall back to
-   *   `firstChapterExecutionFallback`.
-   * - `{ kind: 'no-history' }`: active execution grant exists and zero `READ_QUESTION_KIND`
-   *   questions have been answered in this conversation.
-   *
-   * FAIL-CLOSED REDLINES (100% preserved):
-   * - Non-author POV (`character` / `reader`) NEVER auto-continues; returns `{ kind: 'blocked' }`.
-   * - Ordinal-domain choices (`ordinalDomainRef`) NEVER bypass strict source pinning.
-   * - Manual chapter questions (`stored.manual`) and recovery bounds (`current.recovery`)
-   *   NEVER bypass strict pinning and NEVER get skipped to fall back to older answers.
-   * - In `target-chapter` mode, future unwritten chapters (`targetIdx > priorIdx + 1` or
-   *   any missing prior chapter `< targetIdx`) NEVER open; `buildNativeReadContext` always
-   *   enforces `h: { kind: 'chapter-bounded', targetOrdinal: targetIdx }`.
+   * P0-06 safe session continuation: rebuilds readContext against live `facts` when the
+   * latest answered question in this conversation chose `pov === 'author'` (`whole-book-author-plan`
+   * or `target-chapter` on same/earlier chapter, or sequential +1 with all prior chapters landed
+   * when an active execution grant exists).
+   * Fail-closed: non-author POV, `ordinalDomainRef`, `stored.manual`, `current.recovery`,
+   * discussion-mode `factsHash` drift, horizon widening, or mismatched same-turn supplement root
+   * all return `{ kind: 'blocked' }` (never falling back to `firstChapterExecutionFallback`).
    */
   const authorExecutionSessionContinuation = (
     tx: BetterSqliteTransactionContext,
     operation: PiNativeOperationRef,
     selectedCurrent: ReturnType<Ports['current']>,
     requestedEpisodeId?: string,
-    options?: { requireExecutionGrant?: boolean },
+    options?: { requireExecutionGrant?: boolean; supplementRootEntryId?: string },
   ): AuthorExecutionContinuationResult => {
     if (selectedCurrent.recovery) return { kind: 'blocked' };
     const requireExecutionGrant = options?.requireExecutionGrant !== false;
@@ -929,6 +901,14 @@ export function createReadContextQuestions(ports: Ports) {
         stored.operation.projectPath !== ports.projectPath ||
         stored.operation.sessionId !== operation.sessionId ||
         stored.root.conversationId !== selectedCurrent.conversationId
+      )
+        return { kind: 'blocked' };
+      if (
+        options?.supplementRootEntryId !== undefined &&
+        (stored.operation.originalRequestId !== operation.originalRequestId ||
+          String(stored.root.originalInputEntryId) !== options.supplementRootEntryId ||
+          stored.root.bindingHash !== selectedCurrent.bindingHash ||
+          stored.root.workId !== selectedCurrent.workId)
       )
         return { kind: 'blocked' };
       const ref = {
@@ -1148,12 +1128,22 @@ export function createReadContextQuestions(ports: Ports) {
           own = selected(tx, operation, selectedCurrent, occurrence, reuseCurrent);
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error);
-          if (i === 0 && !context && msg.includes('source-changed')) {
+          const supplementRootEntryId = msg.includes('original-input-changed')
+            ? selectedCurrent.workbenchSupplementRootEntryId
+            : undefined;
+          if (
+            i === 0 &&
+            !context &&
+            (msg.includes('source-changed') || supplementRootEntryId !== undefined)
+          ) {
             const continuation = authorExecutionSessionContinuation(
               tx,
               operation,
               selectedCurrent,
               chain.length === 1 ? input.episodeId : undefined,
+              supplementRootEntryId !== undefined
+                ? { requireExecutionGrant: false, supplementRootEntryId }
+                : undefined,
             );
             if (continuation.kind === 'context') own = continuation.context;
           }

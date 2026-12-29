@@ -1,3 +1,15 @@
+import {
+  WORKBENCH_SOURCE_UPDATE_STAGES,
+  type SourceUpdateCatalogRow,
+  type SourceUpdateReadView,
+} from '@closure/shared-contracts';
+import {
+  getCatalogStageState,
+  isNotApplicableStageState,
+  isStageSettled,
+} from '../../shared/store/sourceUpdatesStore';
+import type { SourceUpdatePendingResume } from '../../shared/store/sourceUpdatesHelpers';
+import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import type { Translate } from '../world-state/worldLabels';
 
 const SOURCE_UPDATE_SHA_ID_RE = /^source-update:([0-9a-f]{64})(?::(.+))?$/i;
@@ -152,6 +164,54 @@ export function formatSourceUpdateStageDetail(raw: string, t: Translate): Format
   }
 
   return { summary: trimmed };
+}
+
+export type SourceUpdateRowStatus = 'current' | 'needs' | 'blocked';
+
+export function getSourceUpdateRowStatus(
+  row: SourceUpdateCatalogRow | undefined,
+): SourceUpdateRowStatus {
+  if (!row || row.sourceState.status !== 'current') return 'blocked';
+  const s = WORKBENCH_SOURCE_UPDATE_STAGES.map((k) => getCatalogStageState(row, k)).filter(
+    (v) => v !== undefined,
+  );
+  if (!s.length || s.some((v) => v.status === 'unavailable' && !isNotApplicableStageState(v)))
+    return 'blocked';
+  return s.every(isStageSettled) ? 'current' : 'needs';
+}
+
+export function getUnsettledSourceUpdateStages(
+  row: SourceUpdateCatalogRow,
+): ReadonlyArray<(typeof WORKBENCH_SOURCE_UPDATE_STAGES)[number]> {
+  return WORKBENCH_SOURCE_UPDATE_STAGES.filter((stage) => {
+    const st = getCatalogStageState(row, stage);
+    return st !== undefined && !isStageSettled(st);
+  });
+}
+
+export function isSourceUpdateResumePending(
+  resume: SourceUpdatePendingResume | null,
+  view: SourceUpdateReadView | null,
+): boolean {
+  return Boolean(
+    resume &&
+      view &&
+      resume.packetHash === view.packetHash &&
+      sameProjectPath(resume.operation.projectPath, view.operation.projectPath) &&
+      resume.operation.sessionId === view.operation.sessionId &&
+      resume.operation.originalRequestId === view.operation.originalRequestId,
+  );
+}
+
+export function isSourceUpdateActivelyRunning(params: {
+  readonly viewState: string | undefined;
+  readonly busy: boolean;
+  readonly hasRunningGoal: boolean;
+  readonly error: string | null;
+}): boolean {
+  if (params.viewState === 'running') return true;
+  if (params.viewState === 'completed') return false;
+  return params.hasRunningGoal || params.busy || params.error === 'reconcileInProgress';
 }
 
 export interface MergedStageDetails {

@@ -349,4 +349,37 @@ describe('EscalateAdjudicationCard — 渲染 + 路由（D-d）', () => {
     expect(text).toContain('查看参考定位');
     expect(text).toContain('「林晚秋的手指搭在铜钥匙上，停了半秒。」');
   });
+
+  it('ArtifactCard sanitizes summary and finding notes from internal field names, entity IDs, and tool calls', () => {
+    useAppStore.setState({ resolvedLocale: 'zh-CN' } as any);
+    const { container } = render(
+      <ArtifactCard
+        summary={{
+          kind: 'findings',
+          verdict: 'escalate',
+          summary: '【作者已放行冲突】plotPoints[0] 与 timeHorizon 冲突，请核查 rule-ash-index',
+          findings: [
+            {
+              label: 'info-gap-control',
+              severity: 'hard',
+              quote: 'chapterBrief.mustHide',
+              note: 'mustHide 与 readerKnows 在 manipulationDirectives[0] 矛盾，涉 assetRefs（调用 recall_story(mode="entries")），详见 read_chapters',
+            },
+          ],
+          total: 1,
+        }}
+      />,
+    );
+    const text = container.textContent ?? '';
+    expect(text).toContain('第1个情节点');
+    expect(text).toContain('时间范围');
+    expect(text).toContain('相关规则设定');
+    expect(text).toContain('本章暂不揭露项');
+    expect(text).toContain('读者已知信息');
+    expect(text).toContain('第1条人物手法提示');
+    expect(text).toContain('关联设定');
+    expect(text).not.toMatch(
+      /【作者已放行冲突】|plotPoints\[0\]|timeHorizon|rule-ash-index|mustHide|readerKnows|manipulationDirectives\[0\]|assetRefs|recall_story|read_chapters/,
+    );
+  });
 });

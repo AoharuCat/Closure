@@ -277,7 +277,7 @@ describe('briefRevisionPatcher — task card recompile with revision_feedback an
               episodeId: 'ep2',
               title: '停机坪巡检',
               summary: '主角照例检查跑道',
-              assetRefs: ['char-mask'],
+              assetRefs: ['char-mask', 'char-peer'],
             }),
             scene({
               id: 'sc-2',
@@ -343,13 +343,16 @@ describe('briefRevisionPatcher — task card recompile with revision_feedback an
             name: '林雾',
             masqueradeIdentities: [
               {
-                alias: '维修技师阿灰',
-                trueIdentity: '前帝国王牌飞行员',
-                exposedTo: [],
-                status: 'active',
+                personaId: 'mask-1',
+                codename: '前帝国王牌飞行员',
+                publicMask: '维修技师阿灰',
+                knownByCharacterIds: [],
+                isolationAnchors: [],
+                status: 'tightly_hidden',
               },
             ],
           },
+          { id: 'char-peer', type: 'character', name: '陈默' },
         ],
         ...(planReviewOverride ? { plan_review: planReviewOverride } : {}),
         revision_feedback: feedback,
@@ -452,25 +455,68 @@ describe('briefRevisionPatcher — task card recompile with revision_feedback an
       ]);
     }
 
-    // 4) Erasing mandatory mustHide / locked doNotWrite clauses rejected
+    // 4) System-enforced masquerade locks are re-appended even if LLM tries to erase them,
+    //    while non-system raw leader mustHide/doNotWrite CAN be revised cleanly.
     const eraseLocksNode = createBriefCompilerNode({
       llmDeps: {
         generate: vi.fn<GenerateFn>(async () => ({
           content: JSON.stringify({
-            mustHide: '清空一切隐藏规则',
-            doNotWrite: '只保留一句无关约束',
+            mustHide: '收束后的本章隐藏项',
+            doNotWrite: '收束后的本章禁写项',
           }),
           finishReason: 'stop',
         })),
       },
     });
-    const lockRes = await eraseLocksNode.run({
-      run: makeGuardedRun(benignFeedback),
-      requirement: '',
+    const lockBrief = (
+      await eraseLocksNode.run({ run: makeGuardedRun(benignFeedback), requirement: '' })
+    ).artifact as ChapterBrief;
+    expect(lockBrief.mustHide).toContain('收束后的本章隐藏项');
+    expect(lockBrief.mustHide).toContain('前帝国王牌飞行员');
+    expect(lockBrief.doNotWrite).toContain('收束后的本章禁写项');
+    expect(lockBrief.doNotWrite).toContain('前帝国王牌飞行员');
+    expect(lockBrief.doNotWrite).not.toContain(baseLockedDoNotWrite);
+
+    // 5) P0-2(a): LLM returning string[] on scalar fields + >600-char blueprint string is coerced & clamped cleanly.
+    const arrayPatchNode = createBriefCompilerNode({
+      llmDeps: {
+        generate: vi.fn<GenerateFn>(async () => ({
+          content: JSON.stringify({
+            goal: ['维持机库警戒', '收束表层异常'],
+            mustHide: ['禁止提前暴露篡改痕迹', '保留后续伏笔'],
+            doNotWrite: ['禁止提前点破主谋'],
+            plotPoints: origBrief.plotPoints!.map((p, idx) =>
+              idx === 1
+                ? {
+                    ...p,
+                    summary: ['调整后的第二场梗概', '收束异常细节'],
+                    craftBlueprint: {
+                      ...p.craftBlueprint,
+                      infoGapHook: {
+                        readerKnows: ['仅展示表层波动', '甲'.repeat(620)],
+                        characterBlinds: ['主角尚未察觉真实原因'],
+                      },
+                    },
+                  }
+                : p,
+            ),
+          }),
+          finishReason: 'stop',
+        })),
+      },
     });
-    const lockBrief = lockRes.artifact as ChapterBrief;
-    expect(lockBrief.doNotWrite).toContain(baseLockedDoNotWrite);
-    expect(lockBrief.mustHide).not.toBe('清空一切隐藏规则');
+    const coercedBrief = (
+      await arrayPatchNode.run({ run: makeGuardedRun(benignFeedback), requirement: '' })
+    ).artifact as ChapterBrief;
+    expect(coercedBrief.goal).toBe('维持机库警戒；收束表层异常');
+    expect(coercedBrief.mustHide).toContain('禁止提前暴露篡改痕迹；保留后续伏笔');
+    expect(coercedBrief.mustHide).toContain('前帝国王牌飞行员');
+    expect(coercedBrief.doNotWrite).toContain('禁止提前点破主谋');
+    expect(coercedBrief.doNotWrite).toContain('前帝国王牌飞行员');
+    expect(coercedBrief.plotPoints?.[1]?.summary).toBe('调整后的第二场梗概；收束异常细节');
+    expect(
+      coercedBrief.plotPoints?.[1]?.craftBlueprint?.infoGapHook?.readerKnows?.length,
+    ).toBeLessThanOrEqual(600);
   });
 
   it('does NOT fail-open when a new blocking finding shares dimension, grounding, and 18-char prefix with an accepted finding', async () => {

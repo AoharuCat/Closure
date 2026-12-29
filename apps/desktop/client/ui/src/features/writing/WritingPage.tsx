@@ -42,7 +42,6 @@ import { useChapterDerivationSync } from './useChapterDerivationSync';
 import { resolveObservedChainSession } from './chainTimelineView';
 import { mapChainStatusToIndicator } from './reviewPhase';
 import { useAutoSelectNewChainRun } from './ChainSessionBar';
-import { resolveChainRunTotalSteps } from '../../shared/store/chainStreamBuffer';
 import { SourceUpdatesWorkspace } from '../source-updates/SourceUpdatesWorkspace';
 import { WritingManuscriptInspection } from './WritingManuscriptInspection';
 import { returnFromManuscriptInspection } from './manuscriptInspection';
@@ -77,7 +76,6 @@ import {
 } from './writingDirectorSlots';
 import { InlineManuscriptReviewTray } from './InlineManuscriptReviewTray';
 import {
-  deriveWritingStages,
   resolveWorkbenchDockedBeside,
   useWritingDirectorActions,
   useWritingLayoutCoordination,
@@ -90,7 +88,9 @@ import {
   isStaleHistoricalChainIssue,
   matchAtlasTargetChapter,
   resolveLiveAlertStatus,
+  resolveObservedRunProgress,
   resolveOpenChapterSyncState,
+  resolveWritingStageBarState,
   selectWritingPageState,
   type WritingAuxDrawerMode,
   type WritingStageDescriptor,
@@ -163,27 +163,21 @@ export function WritingPage() {
     observedChainId,
     st.activeSessionId,
     observedRunStatus,
+    st.activeSessionRunning,
   );
-  const pausedChapterId = useChapterReviewStore((s) =>
-    observedChainId !== null ? s.pausedReviewBySession[observedChainId]?.chapterId : undefined,
+  const suppressStaleRun = Boolean(st.activeSessionRunning && isStaleHistoricalIssue);
+  const { pausedChapterId, pausedStage } = useChapterReviewStore(
+    useShallow((s) => {
+      const p = observedChainId !== null ? s.pausedReviewBySession[observedChainId] : undefined;
+      return { pausedChapterId: p?.chapterId, pausedStage: p?.stage };
+    }),
   );
-  const escalateChapterId = useAppStore((s) =>
-    observedChainId !== null
-      ? s.escalateFindingsBySession?.[observedChainId]?.chapterId
-      : undefined,
-  );
-  const observedRunProgress = useMemo(() => {
-    if (!observedRun || observedRun.status !== 'running') return null;
-    const total = resolveChainRunTotalSteps(observedRun);
-    if (total <= 0) return null;
-    const done = Math.max(
-      observedRun.completedNodes?.length ?? 0,
-      observedRun.completedNodeCount ?? 0,
-    );
-    return `${done}/${total}`;
-  }, [observedRun]);
+  const escalateChapterId = observedEscalateEntry?.chapterId;
+  const observedRunProgress = useMemo(() => resolveObservedRunProgress(observedRun), [observedRun]);
   const sourceUpdatesMode = useSourceUpdatesStore((s) => s.sourceUpdatesMode);
   const showSourceUpdates = useSourceUpdatesStore((s) => s.showSourceUpdates);
+  const closeSourceUpdates = useSourceUpdatesStore((s) => s.closeSourceUpdates);
+  const sourceUpdatesOpen = sourceUpdatesMode !== 'closed';
   const { t } = useI18n(resolvedLocale);
   const tourActive = useTourStore((s) => s.active);
   const tourStepIndex = useTourStore((s) => s.stepIndex);
@@ -284,6 +278,7 @@ export function WritingPage() {
     directorOverlayOpen,
     setDirectorOverlayOpen: st.setDirectorOverlayOpen,
     focusMode: writingFocusMode,
+    sourceUpdatesOpen,
     yieldWritingChapters,
     agentPanelOpen: effectiveWorkbenchOpen,
     persistedAgentPanelOpen: st.agentPanelOpen,
@@ -465,11 +460,11 @@ export function WritingPage() {
     flushPendingEditorContent();
     if (manuscriptPath) {
       const file = useAppStore.getState().openFiles.find((f) => f.path === manuscriptPath);
-      if (file && file.content !== file.savedContent) {
-        try {
-          await useAppStore.getState().saveFile(manuscriptPath);
-        } catch {}
-      }
+      if (file && file.content !== file.savedContent)
+        await useAppStore
+          .getState()
+          .saveFile(manuscriptPath)
+          .catch(() => {});
     }
     await st.reExtractChapterDerivation(openChapter.id);
   }, [openChapter, manuscriptPath, st.reExtractChapterDerivation]);
@@ -494,6 +489,8 @@ export function WritingPage() {
     openDirectorOverlay,
     tier1WorkbenchYielded,
     setTier1WorkbenchYielded: st.setTier1WorkbenchYielded,
+    sourceUpdatesOpen,
+    onCloseSourceUpdates: closeSourceUpdates,
     observedRunStatus,
     hasPausedChapterEnhancedGoal,
     setAuxMode: setActiveRightDrawer,
@@ -594,38 +591,27 @@ export function WritingPage() {
     [st.chaptersOverlayOpen, setChaptersOverlayOpen],
   );
   const handleShowChapterSources = useCallback(
-    (chapterId: string) => {
-      showSourceUpdates('detail', chapterId);
-    },
+    (id: string) => showSourceUpdates('detail', id),
     [showSourceUpdates],
   );
-  const handleShowBatchSources = useCallback(() => {
-    showSourceUpdates('batch', writingChapterId ?? undefined);
-  }, [showSourceUpdates, writingChapterId]);
-  const batchSyncTooltip = t('writing.header.batchSyncTooltip');
-  const { stages: stageDescriptors, activeStageId } = useMemo(
-    () =>
-      deriveWritingStages({
-        hasOpenChapter: effectiveOpenChapter !== undefined,
-        observedRunStatus,
-        isStaleHistoricalIssue,
-        observedRunProgress,
-        hasPausedChapterEnhancedGoal,
-        openChapterReExtracting,
-        postWritePendingCount,
-        directorTab,
-      }),
-    [
-      effectiveOpenChapter,
-      observedRunStatus,
-      isStaleHistoricalIssue,
-      observedRunProgress,
-      hasPausedChapterEnhancedGoal,
-      openChapterReExtracting,
-      postWritePendingCount,
-      directorTab,
-    ],
+  const handleShowBatchSources = useCallback(
+    () => showSourceUpdates('batch', writingChapterId ?? undefined),
+    [showSourceUpdates, writingChapterId],
   );
+  const batchSyncTooltip = t('writing.header.batchSyncTooltip');
+  const { stages: stageDescriptors, activeStageId } = resolveWritingStageBarState({
+    hasOpenChapter: effectiveOpenChapter !== undefined,
+    observedRunStatus,
+    isStaleHistoricalIssue,
+    escalateSource: observedEscalateEntry?.source,
+    pausedStage,
+    timelineEntries: observedTimeline?.entries,
+    observedRunProgress,
+    hasPausedChapterEnhancedGoal,
+    openChapterReExtracting,
+    postWritePendingCount,
+    directorTab,
+  });
   const handleSelectStage = useCallback(
     (stage: WritingStageDescriptor) => {
       if (stage.targetTab) openDirectorOnTab(stage.targetTab);
@@ -1060,6 +1046,7 @@ export function WritingPage() {
                   writingEnhancedError={writingEnhancedError}
                   writingEnhancedGoals={writingEnhancedGoals}
                   hasPausedChapterEnhancedGoal={hasPausedChapterEnhancedGoal}
+                  suppressStaleRun={suppressStaleRun}
                   fallbackOpenChapterRatings={fallbackOpenChapterRatings}
                   hasChapters={novelChapters.length > 0}
                   outlineVolumeCount={outlineVolumeCount}
@@ -1112,6 +1099,7 @@ export function WritingPage() {
                 observedRun={observedRun}
                 observedTimeline={observedTimeline}
                 observedRunStatus={observedRunStatus}
+                suppressStaleRun={suppressStaleRun}
                 chapterTitle={chapterTitle}
                 isSandboxProject={isSandboxProject}
                 onExitSubPanel={clearLiveSubPanel}

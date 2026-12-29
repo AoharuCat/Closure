@@ -100,10 +100,10 @@
       "file": "apps/desktop/agent/src/nodes/brief-compiler-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4377 lines (limit 800)",
-      "line": 4377,
+      "sample": "4373 lines (limit 800)",
+      "line": 4373,
       "count": 1,
-      "maxLines": 4377
+      "maxLines": 4373
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/chapter-chain.ts|<file-lines>|max-lines:800",
@@ -254,10 +254,10 @@
       "file": "apps/desktop/agent/src/nodes/writer-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2705 lines (limit 800)",
-      "line": 2705,
+      "sample": "2695 lines (limit 800)",
+      "line": 2695,
       "count": 1,
-      "maxLines": 2705
+      "maxLines": 2695
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/prose/negativeMicroProbe.ts|<file-lines>|max-lines:800",
@@ -1970,10 +1970,10 @@
       "file": "apps/desktop/client/ui/src/features/characterGraph/CharacterGraphPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1135 lines (limit 800)",
-      "line": 1135,
+      "sample": "1133 lines (limit 800)",
+      "line": 1133,
       "count": 1,
-      "maxLines": 1135
+      "maxLines": 1133
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/characterGraph/CharacterGraphWorkspace.tsx|<file-lines>|max-lines:800",
@@ -2553,10 +2553,10 @@
       "file": "apps/desktop/client/ui/src/features/source-updates/SourceUpdatesWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "944 lines (limit 800)",
-      "line": 944,
+      "sample": "940 lines (limit 800)",
+      "line": 940,
       "count": 1,
-      "maxLines": 944
+      "maxLines": 940
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/structure/SceneTimePlanEditor.tsx|<file-lines>|max-lines:800",
@@ -2718,10 +2718,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/WritingPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1163 lines (limit 800)",
-      "line": 1163,
+      "sample": "1151 lines (limit 800)",
+      "line": 1151,
       "count": 1,
-      "maxLines": 1163
+      "maxLines": 1151
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/api/visualStudioApi.ts|<file-lines>|max-lines:800",
@@ -3609,10 +3609,10 @@
       "file": "packages/pi-runtime-host/src/runtime/piDurable/nativeOriginalRequestWitness.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1251 lines (limit 800)",
-      "line": 1251,
+      "sample": "1249 lines (limit 800)",
+      "line": 1249,
       "count": 1,
-      "maxLines": 1251
+      "maxLines": 1249
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/pi-runtime-host/src/runtime/piDurable/nativePreparationWitness.ts|<file-lines>|max-lines:800",
@@ -3664,10 +3664,10 @@
       "file": "packages/pi-runtime-host/src/runtime/piDurable/readContextQuestions.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1260 lines (limit 800)",
-      "line": 1260,
+      "sample": "1250 lines (limit 800)",
+      "line": 1250,
       "count": 1,
-      "maxLines": 1260
+      "maxLines": 1250
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/atlas/commands.ts|<file-lines>|max-lines:800",
@@ -4565,10 +4565,10 @@
       "file": "apps/desktop/agent/src/tool/readCacheAndRange.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "787 lines (limit 500)",
-      "line": 787,
+      "sample": "785 lines (limit 500)",
+      "line": 785,
       "count": 1,
-      "maxLines": 787
+      "maxLines": 785
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/tool/writeChapter/preWriteValveInput.ts|<file-lines>|max-lines:500",

@@ -63,13 +63,8 @@ import {
   type ScopeDrafts,
 } from './characterGraphScope';
 
-export {
-  buildCharacterGraphSubtitle,
-  type CharacterGraphPanelProps,
-  type GraphActorCardMeta,
-  type GraphFocusSelection,
-  type GraphSelection,
-};
+export { buildCharacterGraphSubtitle };
+export type { CharacterGraphPanelProps, GraphActorCardMeta, GraphFocusSelection, GraphSelection };
 const GRAPH_LAYOUT_AUTOSAVE_DEBOUNCE_MS = 1200;
 
 type CharacterGraphPanelInputProps = CharacterGraphPanelProps & {
@@ -83,6 +78,10 @@ export function CharacterGraphPanel(props: CharacterGraphPanelInputProps) {
     () =>
       new Map([[key, { projectId: props.context.projectId, drafts: {}, submissions: new Map() }]]),
   );
+  const [viewState, setViewState] = useState<[string, GraphStageViewMode]>([
+    props.context.projectId,
+    'graph',
+  ]);
   const snapshot = useSyncExternalStore(
     props.commands?.subscribe ?? emptyCommandSubscribe,
     props.commands?.getSnapshot ?? emptyCommandSnapshot,
@@ -178,24 +177,24 @@ export function CharacterGraphPanel(props: CharacterGraphPanelInputProps) {
           {...props}
           {...draftProps}
           {...layoutProps}
+          viewMode={viewState[0] === props.context.projectId ? viewState[1] : 'graph'}
+          onViewModeChange={(mode) => setViewState([props.context.projectId, mode])}
         />
       )}
     />
   );
 }
 
-function GraphWorkspace(props: CharacterGraphPanelInputProps & DraftProps & LayoutProps) {
-  const {
-    context,
-    producer,
-    commands,
-    navigation,
-    engine,
-    themeKey,
-    t,
-    onRefreshContext,
-    onFocusChange,
-  } = props;
+function GraphWorkspace(
+  props: CharacterGraphPanelInputProps &
+    DraftProps &
+    LayoutProps & {
+      viewMode: GraphStageViewMode;
+      onViewModeChange: (mode: GraphStageViewMode) => void;
+    },
+) {
+  const { context, producer, commands, navigation, engine, themeKey, t } = props;
+  const { onRefreshContext, onFocusChange } = props;
   const session = useMemo(() => createGraphQuerySession(producer), [producer]);
   const snapshot = useSyncExternalStore(
     session.subscribe,
@@ -212,7 +211,6 @@ function GraphWorkspace(props: CharacterGraphPanelInputProps & DraftProps & Layo
   const [highlightNodeId, setHighlightNodeId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [undoing, setUndoing] = useState(false);
-  const [viewMode, setViewMode] = useState<GraphStageViewMode>('graph');
   const [showIsolated, setShowIsolated] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(Boolean(props.hasTimelineControl));
   const prevHasTimelineRef = useRef(Boolean(props.hasTimelineControl));
@@ -858,8 +856,8 @@ function GraphWorkspace(props: CharacterGraphPanelInputProps & DraftProps & Layo
     <PanelShell className="closure-character-graph char-graph-shell" surface="chrome">
       <CharacterGraphTopBar
         title={t('title')}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        viewMode={props.viewMode}
+        onViewModeChange={props.onViewModeChange}
         lensControl={props.lensControl}
         contextControls={props.contextControls}
         focusControl={
@@ -1054,7 +1052,7 @@ function GraphWorkspace(props: CharacterGraphPanelInputProps & DraftProps & Layo
             t={t}
           />
           <CharacterGraphStage
-            viewMode={viewMode}
+            viewMode={props.viewMode}
             canvas={canvas}
             avatars={avatars}
             layoutView={view}

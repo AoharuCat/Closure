@@ -2,6 +2,7 @@ import { Collapsible } from '../../shared/components/Collapsible';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import type { ChainNodeArtifactSummary } from '../../shared/store/chainStreamBuffer';
+import { sanitizeEscalateTextForAuthor } from '../agent-panel/questionDisplayFormat';
 import { findingToneOf, severityLabel, type Translator } from './chainTimelineView';
 
 const VERDICT_I18N_KEYS: Readonly<Record<string, string>> = {
@@ -230,10 +231,13 @@ export function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary })
             {localizeFindingVerdict(summary.verdict, t)}
           </div>
         ) : null}
-        {summary.summary ? <p className="writing-artifact-note">{summary.summary}</p> : null}
+        {summary.summary ? (
+          <p className="writing-artifact-note">{sanitizeEscalateTextForAuthor(summary.summary)}</p>
+        ) : null}
         {summary.findings.map((f, i) => {
           const tone = findingToneOf(f.severity);
           const localizedLabel = f.label ? localizeFindingLabel(f.label, t) : '';
+          const cleanNote = f.note ? sanitizeEscalateTextForAuthor(f.note) : '';
           const isPathQuote = f.quote ? isInternalJsonPathQuote(f.quote) : false;
           return (
             <div className="writing-finding" key={`${i}-${f.label}`}>
@@ -242,8 +246,8 @@ export function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary })
               </span>
               <span className="writing-finding-fx">
                 {localizedLabel ? <b>{localizedLabel}</b> : null}
-                {localizedLabel && f.note ? ' —— ' : ''}
-                {f.note || ''}
+                {localizedLabel && cleanNote ? ' —— ' : ''}
+                {cleanNote}
                 {f.quote ? (
                   isPathQuote ? (
                     <Collapsible

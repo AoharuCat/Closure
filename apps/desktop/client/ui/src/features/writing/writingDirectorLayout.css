@@ -9,16 +9,16 @@
   min-height: 0;
 }
 
+.writing-workspace-stack[hidden] {
+  display: none;
+}
+
 .writing-preserved--fused {
   position: relative;
   display: flex;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
-}
-
-.writing-preserved--fused[hidden] {
-  display: none;
 }
 
 /* ── Top 4-Stage Macro Bar ── */

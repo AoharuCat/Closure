@@ -402,22 +402,30 @@ export function resolveSuspendedArchiveReentry(args: {
       },
     };
   }
-  const approved =
+  const hostVerifiedAckDeviations =
+    args.planOverrideAck?.planOverrideAcknowledged === true &&
+    args.planOverrideAck.episodeId === args.episodeId
+      ? args.planOverrideAck.approvedDeviations
+      : undefined;
+  const hostVerifiedApproved = mergeApprovedDeviations(
+    args.approvedDeviations,
+    hostVerifiedAckDeviations,
+  );
+  const proofApproved =
     args.sourceCurrent && !cardChanged && sameOperationRef(args.currentOperation, originalOperation)
       ? args.retainedProof!.brief.deviations
       : [];
-  const merged =
-    approved.length > 0
-      ? args.approvedDeviations
-        ? [...args.approvedDeviations, ...approved]
-        : approved
-      : args.approvedDeviations;
+  const effectiveApproved = mergeApprovedDeviations(hostVerifiedApproved, proofApproved);
   return {
     decisionRecord: {
       cardChanged,
       decidedAt: args.nowISO(),
-      ...(approved.length > 0 ? { approvedDeviations: approved } : {}),
+      ...(effectiveApproved.length > 0 ? { approvedDeviations: effectiveApproved } : {}),
     },
-    ...(merged !== undefined ? { approvedDeviations: merged } : {}),
+    ...(effectiveApproved.length > 0
+      ? { approvedDeviations: effectiveApproved }
+      : args.approvedDeviations !== undefined
+        ? { approvedDeviations: args.approvedDeviations }
+        : {}),
   };
 }

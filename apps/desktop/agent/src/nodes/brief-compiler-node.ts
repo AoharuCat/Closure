@@ -4250,12 +4250,8 @@ export function createBriefCompilerNode(deps?: { llmDeps?: LlmNodeDeps }): Agent
         llmDeps: deps?.llmDeps,
         allowAdult,
         dualTrackBlocked,
-        mandatoryMustHideItems: [
-          ...(nonEmpty(baseMustHide) ? [nonEmpty(baseMustHide)!] : []),
-          ...masqueradeIsolation.mustHideItems,
-        ],
+        mandatoryMustHideItems: [...masqueradeIsolation.mustHideItems],
         lockedDoNotWriteItems: [
-          ...(nonEmpty(leaderBrief.doNotWrite) ? [nonEmpty(leaderBrief.doNotWrite)!] : []),
           ...masqueradeIsolation.doNotWriteItems,
           ...suppressionConstraints,
           ...(compiledBriefRules?.doNotWriteItems ?? []),

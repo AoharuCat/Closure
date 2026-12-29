@@ -1,4 +1,5 @@
 import {
+  qualifyNativeAcceptedToolProducer,
   qualifyNativeWorkbenchToolProducer,
   qualifyNativeLiveToolSnapshot,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
@@ -426,3 +427,144 @@ it.each([
     ),
   ).toThrow();
 });
+
+it.each([
+  'valid',
+  'attempt-mismatch',
+  'non-terminal',
+  'aborted-outcome',
+  'entry-mismatch',
+  'foreign-assistant',
+] as const)(
+  'P0-1B terminal inherited external-carrier generation proof in qualifyNativeAcceptedToolProducer: %s',
+  (kind) => {
+    const f = fixture();
+    const occurrence = {
+      kind: 'live-tool' as const,
+      sourceMessageId: 'pi@4',
+      callId: 'ask-call',
+      callIndex: 0,
+      toolName: 'ask_author',
+    };
+    const callArgsHash = canonicalJsonHash({} as Json);
+    const preparedOrigin = {
+      version: 1,
+      kind: 'generic',
+      conversationId: 1,
+      taskId: 15,
+      inputs: [2],
+    };
+    const assistant = {
+      id: 4,
+      kind: 'pi.assistant',
+      conversationId: 1,
+      byTaskId: kind === 'foreign-assistant' ? 11 : 15,
+      model: [
+        {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'ask-call', name: 'ask_author', arguments: {} }],
+          diagnostics: [
+            {
+              type: 'closure.external-usage',
+              details: {
+                invocationAttemptId: kind === 'attempt-mismatch' ? 'wrong-attempt' : 'ext-attempt',
+              },
+            },
+          ],
+        },
+      ],
+    };
+    // External ACP/CLI carrier: attempt row is keyed to earlier task_id='11', while this
+    // tool-boundary generation is task 15 and pi-durable stripped memos on terminal transition.
+    const generation = {
+      id: 15,
+      kind: 'pi.generation',
+      conversationId: 1,
+      abortRequested: false,
+      state:
+        kind === 'non-terminal'
+          ? {
+              status: 'waiting',
+              policy: 'allSettled',
+              on: [16],
+              checkpoint: { phase: 'tools', assistant: 4, tools: [16], pending: [] },
+            }
+          : {
+              status: 'terminal',
+              outcome:
+                kind === 'aborted-outcome'
+                  ? { status: 'aborted' }
+                  : {
+                      status: 'completed',
+                      result: { entryId: kind === 'entry-mismatch' ? 99 : 4 },
+                    },
+            },
+    };
+    const tool = {
+      id: 16,
+      kind: 'pi.tool',
+      conversationId: 1,
+      owner: 15,
+      abortRequested: false,
+      input: { assistant: 4, callId: 'ask-call' },
+      state: { status: 'terminal', outcome: { status: 'completed', result: { entryId: 5 } } },
+    };
+    const result = {
+      id: 5,
+      kind: 'pi.tool-result',
+      conversationId: 1,
+      byTaskId: 16,
+      model: [
+        { role: 'toolResult', toolCallId: 'ask-call', toolName: 'ask_author', isError: false },
+      ],
+    };
+    f.db.transactionSync((tx) => {
+      tx.runSync('INSERT INTO tasks VALUES(?,?)', 15, JSON.stringify(generation));
+      tx.runSync('INSERT INTO entries VALUES(?,?,?)', 4, 1, JSON.stringify(assistant));
+      tx.runSync('INSERT INTO tasks VALUES(?,?)', 16, JSON.stringify(tool));
+      tx.runSync('INSERT INTO entries VALUES(?,?,?)', 5, 1, JSON.stringify(result));
+      tx.runSync(
+        "INSERT INTO closure_pi_attempts(attempt_id,conversation_id,task_id,phase,actor,model_provider,model_id,status,admitted_at_ms,outcome_json) VALUES('ext-attempt','1','11','generation','a','p','m','settled',1,?)",
+        JSON.stringify({ workbenchInputOrigin: f.origin }),
+      );
+    });
+    const run = () =>
+      f.db.transactionSync((tx) =>
+        qualifyNativeAcceptedToolProducer(
+          {
+            conversationId: '1',
+            originalRequestId: 'root',
+            occurrence,
+            submissionId: 1,
+            inputEntryId: 1,
+            taskId: 15,
+            toolTaskId: 16,
+            paramsHash: callArgsHash,
+            callArgumentsHash: callArgsHash,
+            preparedOrigin,
+            submission: JSON.parse(
+              tx.getSync<{ record: string }>('SELECT record FROM submissions WHERE id=1')!.record,
+            ),
+            inputEntry: JSON.parse(
+              tx.getSync<{ record: string }>('SELECT record FROM entries WHERE id=1')!.record,
+            ),
+            assistant,
+            generation,
+            tool,
+            result,
+          },
+          { tx, projectPath: 'project' },
+        ),
+      );
+    if (kind !== 'valid') {
+      expect(run).toThrow();
+      return;
+    }
+    expect(run()).toMatchObject({
+      taskId: 15,
+      toolTaskId: 16,
+      submissionId: 1,
+      workbenchInputs: [{ submissionId: 2, entryId: 3 }],
+    });
+  },
+);

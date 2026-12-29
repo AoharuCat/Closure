@@ -73,6 +73,7 @@ export interface WritingDirectorLiveSlotProps {
   observedRun: ChainRunState | undefined;
   observedTimeline: ChainTimelineState | undefined;
   observedRunStatus: string | undefined;
+  suppressStaleRun?: boolean;
   chapterTitle: string | null;
   isSandboxProject: boolean;
   onExitSubPanel: () => void;
@@ -119,6 +120,8 @@ export function WritingDirectorLiveSlot(p: WritingDirectorLiveSlotProps) {
       timeline={p.observedTimeline}
       chapterTitle={p.chapterTitle}
       fiveSignalAudit={p.observedTimeline?.fiveSignalAudit}
+      hideTimelineWhenMainShowsRun={mainPaneShowsPausedCard}
+      suppressStaleRun={p.suppressStaleRun}
       onFocusAnnotation={p.onFocusAnnotation}
       hasChapter={p.effectiveOpenChapter !== undefined}
       readOnlySandbox={p.isSandboxProject}
@@ -264,6 +267,7 @@ export interface WritingMainChainSlotProps {
   writingEnhancedError: boolean;
   writingEnhancedGoals: Parameters<typeof EnhancedGoalStripList>[0]['entries'];
   hasPausedChapterEnhancedGoal: boolean;
+  suppressStaleRun?: boolean;
   fallbackOpenChapterRatings: FallbackPersistedRatingItem[];
   hasChapters: boolean;
   outlineVolumeCount: number;
@@ -284,6 +288,7 @@ export function WritingMainChainSlot(p: WritingMainChainSlotProps) {
       writingEnhancedError={p.writingEnhancedError}
       writingEnhancedGoalsCount={p.writingEnhancedGoals.length}
       hasPausedChapterEnhancedGoal={p.hasPausedChapterEnhancedGoal}
+      suppressStaleRun={p.suppressStaleRun}
       onRetryEnhanced={p.onRetryEnhanced}
       enhancedGoalsNode={
         <WritingEnhancedGoalStack
