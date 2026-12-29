@@ -892,10 +892,10 @@
       "file": "apps/desktop/client/shell/main/ipc/closureChainIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3555 lines (limit 800)",
-      "line": 3555,
+      "sample": "3515 lines (limit 800)",
+      "line": 3515,
       "count": 1,
-      "maxLines": 3555
+      "maxLines": 3515
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/craftIpc.ts|<file-lines>|max-lines:800",
@@ -1387,10 +1387,10 @@
       "file": "apps/desktop/client/shell/main/ipc/worldSimV2Ipc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4020 lines (limit 800)",
-      "line": 4020,
+      "sample": "4012 lines (limit 800)",
+      "line": 4012,
       "count": 1,
-      "maxLines": 4020
+      "maxLines": 4012
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/lifecycle/mainShutdownCoordinator.ts|<file-lines>|max-lines:800",
@@ -11246,7 +11246,7 @@
       "symbol": "evaluateProjectPreWriteReadiness->existsSync",
       "anchor": "1fa3aced5e2ab563",
       "sample": "const writingRulesInitialized = existsSync(",
-      "line": 1205,
+      "line": 1162,
       "count": 1
     },
     {
@@ -11256,7 +11256,7 @@
       "symbol": "isChapterExcludedForStaleTrack->existsSync",
       "anchor": "d4b2b64ac58afe4d",
       "sample": "if (existsSync(absFile) && hasRestrictedFrontmatterFileSync(absFile, STALE_ADULT_ONLY_OPTS)) {",
-      "line": 3076,
+      "line": 3033,
       "count": 1
     },
     {
@@ -11266,7 +11266,7 @@
       "symbol": "listStaleChaptersForProject->existsSync",
       "anchor": "57ec985ca9e86a9e",
       "sample": "if (existsSync(absFile)) {",
-      "line": 3236,
+      "line": 3196,
       "count": 1
     },
     {
@@ -11276,7 +11276,7 @@
       "symbol": "listStaleChaptersForProject->statSync",
       "anchor": "a509b33b446efedd",
       "sample": "const mtime = Math.floor(statSync(absFile).mtimeMs);",
-      "line": 3237,
+      "line": 3197,
       "count": 1
     },
     {
@@ -14956,7 +14956,7 @@
       "symbol": "loadAtlasWorkspaceOptional->existsSync",
       "anchor": "b4c03f195fd490d1",
       "sample": "if (!existsSync(atlasFile)) return null;",
-      "line": 876,
+      "line": 875,
       "count": 1
     },
     {
@@ -14966,7 +14966,7 @@
       "symbol": "loadAtlasWorkspaceOptional->readFileSync",
       "anchor": "530c05fd64baf260",
       "sample": "const raw = readFileSync(atlasFile, 'utf-8');",
-      "line": 877,
+      "line": 876,
       "count": 1
     },
     {

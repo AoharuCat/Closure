@@ -230,6 +230,14 @@ describe('chapter_write auto-registration and reExtractChapter summary sync', ()
       path: path.resolve(projectDir),
     }).projectId;
 
+    getDb()
+      .prepare(
+        `INSERT INTO closure_chapter_summary
+          (project_id, episode_id, episode_index, summary, token_estimate, truncated, patch_rowid_high, generation)
+         VALUES (?, 'ep-4', 3, ?, 10, 0, 0, 1)`,
+      )
+      .run(projectId, JSON.stringify({ episodeId: 'ep-4', episodeIndex: 3, truncated: false }));
+
     upsertEpisodeMentions(projectId, 'ep-4', [
       {
         entryId: 'char-a',
@@ -432,6 +440,7 @@ describe('chapter_write auto-registration and reExtractChapter summary sync', ()
         JSON.stringify({ episodeId: 'ep-4', episodeIndex: 3, truncated: false }),
         weakBasis,
       );
+
     upsertEpisodeMentions(projectId, 'ep-4', [
       {
         entryId: 'char-hero',

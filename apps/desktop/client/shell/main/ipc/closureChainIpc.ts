@@ -129,8 +129,13 @@ import {
 } from './reExtractHostBridge';
 import {
   isMentionReconciledByCleanSync,
+  isStaleSummaryDegradedNote,
   parseSqliteOrIsoTimestampMs,
 } from '../runtime/sourceUpdates/mentionReconcileState';
+import {
+  hasNonEmptyChapterProse,
+  inspectAndCleanChapterSummaryForClear,
+} from './chapterStaleSummaryHelper';
 import {
   emitTerminalChainSentinel,
   isIpcAbortError,
@@ -338,67 +343,19 @@ export async function clearChapterStaleAfterReExtractBestEffort(
     );
   }
 
-  try {
-    const projectId = getProject(path.resolve(projectPath))?.projectId;
-    if (projectId) {
-      const { loadProject } = await import('../sync');
-      const doc = loadProject(projectPath) as Record<string, unknown> | null;
-      const rawEpisodes = doc?.episode_outlines;
-      const rawChapters = (doc?.novel as { chapters?: unknown } | undefined)?.chapters;
-      const episodes = Array.isArray(rawEpisodes)
-        ? rawEpisodes
-            .map((ep) => ep as { id?: unknown; index?: unknown })
-            .filter(
-              (ep): ep is ResolvableEpisode =>
-                typeof ep.id === 'string' && typeof ep.index === 'number',
-            )
-        : [];
-      const chapters = Array.isArray(rawChapters)
-        ? rawChapters
-            .map((ch) => ch as { id?: unknown; sort_order?: unknown })
-            .filter((ch): ch is ResolvableChapter => typeof ch.id === 'string')
-        : [];
-      const episodeId = resolveEpisodeIdForChapter(episodes, chapters, chapterId);
-      if (episodeId) {
-        const { getDb } = await import('@closure/storage-engine/db');
-        const db = getDb();
-        const row = db
-          .prepare(
-            'SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?',
-          )
-          .get(projectId, episodeId) as { summary?: string | null } | undefined;
-        if (row?.summary) {
-          const summaryObj = JSON.parse(row.summary) as Record<string, unknown>;
-          if (
-            typeof summaryObj.degradedNote === 'string' &&
-            summaryObj.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE)
-          ) {
-            const cleaned = summaryObj.degradedNote
-              .split('；')
-              .filter(
-                (part) => part.trim().length > 0 && !part.includes(MENTION_SYNOPSIS_STALE_NOTE),
-              )
-              .join('；');
-            if (cleaned.length > 0) summaryObj.degradedNote = cleaned;
-            else delete summaryObj.degradedNote;
-            db.prepare(
-              'UPDATE closure_chapter_summary SET summary = ? WHERE project_id = ? AND episode_id = ?',
-            ).run(JSON.stringify(summaryObj), projectId, episodeId);
-          }
-        }
-      }
-    }
-  } catch {
-    // Isolated tests without SQLite instance ignore DB cleanup.
-  }
+  if (isShowcaseSandboxTarget(projectPath)) return;
 
-  // Clear `derivationStale` in `project.sqlite:chapter_derivation_state` (`stale = 0, reason = 'cleared'`)
-  // without dirtying Git-tracked `project.yaml`, recording the sync timestamp watermark unconditionally.
+  const summaryCheck = await inspectAndCleanChapterSummaryForClear(projectPath, chapterId);
+
+  // Only clear `derivationStale` when summary verification succeeds; keep written chapters stale
+  // with an explicit reason when their `closure_chapter_summary` row is missing or degraded.
   try {
-    if (!isShowcaseSandboxTarget(projectPath)) {
-      const { clearChapterDerivationStale } = await import(
-        '@closure/storage-engine/db/chapterDerivationState'
-      );
+    const { clearChapterDerivationStale, markChapterDerivationStale } = await import(
+      '@closure/storage-engine/db/chapterDerivationState'
+    );
+    if (summaryCheck.blockReason) {
+      markChapterDerivationStale(projectPath, chapterId, { reason: summaryCheck.blockReason });
+    } else if (!summaryCheck.checkFailed) {
       clearChapterDerivationStale(projectPath, chapterId, { forceRecordClear: true });
     }
   } catch (err) {
@@ -3167,13 +3124,7 @@ export async function listStaleChaptersForProject(
     const items: StaleChapterNoticeItem[] = [];
     for (const ch of chapters) {
       const episodeId = resolveEpisodeIdForChapter(episodes, chapters, ch.id);
-      const sections = Array.isArray(ch.sections)
-        ? (ch.sections as Array<{ content_file?: unknown }>)
-        : [];
-      const relFile =
-        typeof sections[0]?.content_file === 'string' && sections[0].content_file.trim().length > 0
-          ? sections[0].content_file.trim()
-          : `chapters/${ch.id}.md`;
+      const { sectionFiles, relFile } = extractChapterSectionFiles(ch, ch.id);
       if (
         !allowAdult &&
         isChapterExcludedForStaleTrack(
@@ -3201,9 +3152,18 @@ export async function listStaleChaptersForProject(
       if (degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE)) {
         staleReasons.push('summary-stale');
         updatedAt = Math.max(updatedAt, parseSqliteOrIsoTimestampMs(summaryRow?.updatedAt));
-      } else if (degradedNote.length > 0 && /stale|修改|过期|降档|失败/i.test(degradedNote)) {
+      } else if (isStaleSummaryDegradedNote(degradedNote)) {
         staleReasons.push('derivation-degraded');
         updatedAt = Math.max(updatedAt, parseSqliteOrIsoTimestampMs(summaryRow?.updatedAt));
+      } else if (
+        summaryRow === undefined &&
+        episodeId !== undefined &&
+        (await hasNonEmptyChapterProse(
+          projectPath,
+          sectionFiles.length > 0 ? sectionFiles : [relFile],
+        ))
+      ) {
+        staleReasons.push('summary-missing');
       }
 
       const sqliteDerivationState = derivationStateMap.get(ch.id);
