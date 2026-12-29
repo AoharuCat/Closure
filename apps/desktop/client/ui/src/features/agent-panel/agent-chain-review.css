@@ -1026,7 +1026,8 @@ html[data-wallpaper="on"][data-theme="dark"]:not([data-transparency="off"])
   font-weight: 500;
 }
 
-.chain-run-card .chain-run-card-actions {
+.chain-run-card .chain-run-card-actions,
+.agent-tool-card-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

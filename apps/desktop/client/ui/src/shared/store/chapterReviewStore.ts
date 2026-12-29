@@ -246,7 +246,7 @@ export const useChapterReviewStore = create<ChapterReviewState>()((set, get) => 
         undefined,
         undefined,
         options,
-      ).then(() => undefined);
+      );
     },
 
     compileIntent: async (userInstruction, sessionIdParam, draftTextParam, selectionOverride) => {

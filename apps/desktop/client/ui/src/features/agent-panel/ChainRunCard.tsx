@@ -13,22 +13,22 @@ import {
   type ChainRunState,
 } from '../../shared/store/chainStreamBuffer';
 import { nodeDisplayName } from '../writing/chainTimelineView';
-// 09-12 子2：模型切换行改为供应商名 + 实际模型 id 单源（modelRouteLabel）；原因用共享 kind 标签。
 import { fallbackReasonLabel, modelRouteLabel } from '../../shared/model/modelDisplay';
-// dogfood T1 CR-T1-047（decision 1A）：draft-writer 阶段二产物是 JSON 信封
-//（{"title":"…","text":"…正文…"} + 尾部 wordCount/<DRAFT_READY>）——渲染层纯函数解出
-// text 增量，用户全程看可读章稿而非裸 JSON 转义字面。畸形 fallback 原样（不比现状差）。
 import { extractChainDraftView } from './chainEnvelope';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-// F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { humanizeChainNodeId } from './interruptedWorkFormat';
 import {
   canContinueChainFromCheckpoint,
+  isBrokenCurrentCheckpointErrorLine,
   isTerminalUnresumableErrorLine,
 } from '../writing/chainOutcomeProjection';
+import {
+  BrokenCheckpointResetAction,
+  getTimelineCheckpointErrorFlags,
+} from './BrokenCheckpointResetAction';
 import { resolveChainTerminalNode } from './chainRunTerminalNode';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -76,32 +76,29 @@ export function ChainRunCard({
   onContinueFromCheckpoint,
   onAbortChain,
 }: Props) {
-  const { resolvedLocale, modelConfigForCard, activeSessionId, timelineTerminalUnresumable } =
-    useAppStore(
-      useShallow((s) => {
-        const targetSid = sessionId ?? s.agentSessionId ?? run.sessionId ?? undefined;
-        const tl = targetSid ? s.chainTimelineBySession?.[targetSid] : undefined;
-        const tlUnresumable = Boolean(
-          tl &&
-            ((tl.errorMessage && isTerminalUnresumableErrorLine(tl.errorMessage)) ||
-              (tl.entries ?? []).some(
-                (e) =>
-                  (e.status === 'error' || e.status === 'blocked') &&
-                  e.summary?.kind === 'line' &&
-                  isTerminalUnresumableErrorLine(e.summary.line),
-              )),
-        );
-        return {
-          resolvedLocale: s.resolvedLocale,
-          // 09-12 子2：模型切换行的显示名查表源。
-          modelConfigForCard: s.modelConfig as
-            | import('@closure/shared-contracts').ModelConfig
-            | undefined,
-          activeSessionId: s.agentSessionId ?? undefined,
-          timelineTerminalUnresumable: tlUnresumable,
-        };
-      }),
-    );
+  const {
+    resolvedLocale,
+    modelConfigForCard,
+    activeSessionId,
+    timelineTerminalUnresumable,
+    timelineBrokenCheckpoint,
+  } = useAppStore(
+    useShallow((s) => {
+      const targetSid = sessionId ?? s.agentSessionId ?? run.sessionId ?? undefined;
+      const flags = getTimelineCheckpointErrorFlags(
+        targetSid ? s.chainTimelineBySession?.[targetSid] : undefined,
+      );
+      return {
+        resolvedLocale: s.resolvedLocale,
+        modelConfigForCard: s.modelConfig as
+          | import('@closure/shared-contracts').ModelConfig
+          | undefined,
+        activeSessionId: s.agentSessionId ?? undefined,
+        timelineTerminalUnresumable: flags.terminalUnresumable,
+        timelineBrokenCheckpoint: flags.brokenCheckpoint,
+      };
+    }),
+  );
   const { reviewContinue, reviewAbort, resumeBusy, resumeError } = useChapterReviewStore(
     useShallow((s) => {
       const targetSid = sessionId ?? activeSessionId ?? run.sessionId ?? undefined;
@@ -127,6 +124,10 @@ export function ChainRunCard({
     timelineTerminalUnresumable ||
     isTerminalUnresumableErrorLine(run.errorMessage ?? '') ||
     isTerminalUnresumableErrorLine(resumeError?.message ?? '');
+  const canResetBrokenCheckpoint =
+    timelineBrokenCheckpoint ||
+    isBrokenCurrentCheckpointErrorLine(run.errorMessage ?? '') ||
+    isBrokenCurrentCheckpointErrorLine(resumeError?.message ?? '');
   const canContinueFromCheckpoint = canContinueChainFromCheckpoint({ run, terminalUnresumable });
   const nextStepIndex = completedStepCount + 1;
   const continueLabel = resumeBusy
@@ -413,57 +414,64 @@ export function ChainRunCard({
               {t('agent.chainStreaming', { node: streamLabel })}
             </div>
           )}
-          {(interrupted || failed) && (canContinueFromCheckpoint || onRetry) && (
-            <div className="chain-run-card-actions">
-              {canContinueFromCheckpoint && (
-                <>
+          {(interrupted || failed) &&
+            (canContinueFromCheckpoint || canResetBrokenCheckpoint || onRetry) && (
+              <div className="chain-run-card-actions">
+                {canResetBrokenCheckpoint && !canContinueFromCheckpoint && (
+                  <BrokenCheckpointResetAction
+                    sessionId={targetSessionId}
+                    testId="chain-run-card-reset-checkpoint-btn"
+                  />
+                )}
+                {canContinueFromCheckpoint && (
+                  <>
+                    <Button
+                      appearance="primary"
+                      size="small"
+                      className="chain-run-card__continue-btn"
+                      icon={<AgentFluentIcon name="play_arrow" />}
+                      disabled={resumeBusy}
+                      aria-busy={resumeBusy || undefined}
+                      aria-label={continueLabel}
+                      onClick={() => {
+                        if (onContinueFromCheckpoint) {
+                          onContinueFromCheckpoint();
+                        } else {
+                          void reviewContinue(targetSessionId);
+                        }
+                      }}
+                    >
+                      {continueLabel}
+                    </Button>
+                    <Button
+                      appearance="subtle"
+                      size="small"
+                      className="chain-run-card__abort-btn"
+                      disabled={resumeBusy}
+                      onClick={() => {
+                        if (onAbortChain) {
+                          onAbortChain();
+                        } else {
+                          void reviewAbort(targetSessionId);
+                        }
+                      }}
+                    >
+                      {t('agent.chainCard.abortChapter')}
+                    </Button>
+                  </>
+                )}
+                {onRetry && !canResetBrokenCheckpoint && (
                   <Button
-                    appearance="primary"
+                    appearance="secondary"
                     size="small"
-                    className="chain-run-card__continue-btn"
-                    icon={<AgentFluentIcon name="play_arrow" />}
-                    disabled={resumeBusy}
-                    aria-busy={resumeBusy || undefined}
-                    aria-label={continueLabel}
-                    onClick={() => {
-                      if (onContinueFromCheckpoint) {
-                        onContinueFromCheckpoint();
-                      } else {
-                        void reviewContinue(targetSessionId);
-                      }
-                    }}
+                    className="agent-message-error-retry"
+                    onClick={onRetry}
                   >
-                    {continueLabel}
+                    {t('agent.retry')}
                   </Button>
-                  <Button
-                    appearance="subtle"
-                    size="small"
-                    className="chain-run-card__abort-btn"
-                    disabled={resumeBusy}
-                    onClick={() => {
-                      if (onAbortChain) {
-                        onAbortChain();
-                      } else {
-                        void reviewAbort(targetSessionId);
-                      }
-                    }}
-                  >
-                    {t('agent.chainCard.abortChapter')}
-                  </Button>
-                </>
-              )}
-              {onRetry && (
-                <Button
-                  appearance="secondary"
-                  size="small"
-                  className="agent-message-error-retry"
-                  onClick={onRetry}
-                >
-                  {t('agent.retry')}
-                </Button>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
           {(interrupted || failed) && (resumeError?.message || (failed && run.errorMessage)) && (
             <AlertBanner intent="error" compact className="chain-run-card-feedback">
               {renderAgentErrorMessage(resumeError?.message ?? run.errorMessage ?? '', t)}

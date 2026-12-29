@@ -1,5 +1,4 @@
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isMacosSystemJunkName } from '@closure/shared-contracts';
 import { useShallow } from 'zustand/react/shallow';
 import { FluentIcon } from '../../shared/components/fluent';
 import {
@@ -23,64 +22,30 @@ import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/
 import { ProjectTreeContextMenu, type ProjectTreeMenuItem } from './ProjectTreeContextMenu';
 import type { CreatingType, CtxState, FileEntry } from './types';
 import {
+  MAX_TREE_DROP_DEPTH,
+  MAX_TREE_DROP_FILE_BYTES,
+  MAX_TREE_DROP_FILES,
+  MAX_TREE_DROP_TOTAL_BYTES,
   buildInitialTree,
   filterProjectTreeEntries,
   findNode,
   insertChild,
+  readAllDirectoryEntries,
+  readFileBytesSafe,
   removeNode,
   renameNode,
+  shouldSkipDroppedName,
   updateChildren,
+  type DropFsEntry,
 } from './treeUtils';
+export { shouldSkipDroppedName };
 import './ProjectTree.css';
-import { callDesktop, callDesktopOptional, getDesktopNamespace, hasDesktopMethod } from '../../shared/api/callDesktop';
-
-const MAX_TREE_DROP_FILES = 500;
-const MAX_TREE_DROP_DEPTH = 16;
-const MAX_TREE_DROP_FILE_BYTES = 50 * 1024 * 1024;
-const MAX_TREE_DROP_TOTAL_BYTES = 100 * 1024 * 1024;
-
-interface DropFsEntry {
-  isFile: boolean;
-  isDirectory: boolean;
-  name: string;
-  file?: (success: (file: File) => void, error?: (err: unknown) => void) => void;
-  createReader?: () => {
-    readEntries: (
-      success: (entries: DropFsEntry[]) => void,
-      error?: (err: unknown) => void,
-    ) => void;
-  };
-}
-
-export function shouldSkipDroppedName(name: string): boolean {
-  return !name || name.startsWith('.') || name === 'node_modules' || isMacosSystemJunkName(name);
-}
-
-async function readFileBytesSafe(file: File): Promise<Uint8Array> {
-  const ab =
-    typeof file.arrayBuffer === 'function'
-      ? await file.arrayBuffer()
-      : await new Response(file).arrayBuffer();
-  return new Uint8Array(ab);
-}
-
-async function readAllDirectoryEntries(entry: DropFsEntry): Promise<DropFsEntry[]> {
-  if (!entry.createReader) return [];
-  const reader = entry.createReader();
-  const collected: DropFsEntry[] = [];
-  for (;;) {
-    const batch = await new Promise<DropFsEntry[]>((resolve) => {
-      reader.readEntries(
-        (items) => resolve(items),
-        () => resolve([]),
-      );
-    });
-    if (batch.length === 0) break;
-    collected.push(...batch);
-    if (collected.length >= MAX_TREE_DROP_FILES) break;
-  }
-  return collected;
-}
+import {
+  callDesktop,
+  callDesktopOptional,
+  getDesktopNamespace,
+  hasDesktopMethod,
+} from '../../shared/api/callDesktop';
 
 async function collectDroppedFileBuffers(
   dataTransfer: DataTransfer,
@@ -285,7 +250,12 @@ export function ProjectTree() {
       const node = findNode(tree, dirPath);
       if (!node || !node.isDir || (node.children && node.children.length > 0)) continue;
       try {
-        const children = await callDesktopOptional('fs', 'readDirectory', `${capturedPath}${dirPath}`, 1);
+        const children = await callDesktopOptional(
+          'fs',
+          'readDirectory',
+          `${capturedPath}${dirPath}`,
+          1,
+        );
         if (!isCurrentRequest()) return;
         if (!children) continue;
         const remapped = filterProjectTreeEntries(children).map((child: FileEntry) => ({
@@ -580,7 +550,11 @@ export function ProjectTree() {
             });
             if (!confirmed || !capturedPath || !isCurrentProject(capturedPath)) return;
             const fullPath = normalizePath(`${capturedPath}${entry.path}`);
-            const ok = await callDesktopOptional('fs', 'deleteEntry', `${capturedPath}${entry.path}`);
+            const ok = await callDesktopOptional(
+              'fs',
+              'deleteEntry',
+              `${capturedPath}${entry.path}`,
+            );
             if (!isCurrentProject(capturedPath)) return;
             if (ok === false) {
               useToastStore.getState().showToast(t('projectTree.deleteFailed'), 'error');
@@ -668,7 +642,12 @@ export function ProjectTree() {
         return;
       }
       if (capturedPath) {
-        const ok = await callDesktopOptional('fs', 'createEntry', `${capturedPath}${newPath}`, isDir);
+        const ok = await callDesktopOptional(
+          'fs',
+          'createEntry',
+          `${capturedPath}${newPath}`,
+          isDir,
+        );
         if (!isCurrentProject(capturedPath)) return;
         if (ok === false) {
           // Main rejected it (collision/invalid that slipped past the UI check).
@@ -829,6 +808,7 @@ export function ProjectTree() {
           x={ctxMenu.x}
           y={ctxMenu.y}
           items={ctxItems}
+          entryPath={ctxMenu.entry?.path ?? null}
           onClose={closeCtxMenu}
         />
       )}

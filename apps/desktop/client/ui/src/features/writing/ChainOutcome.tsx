@@ -9,6 +9,7 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { Button, FluentIcon } from '../../shared/components/fluent';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { lastRetryableUserMessage } from '../agent-panel/messageGrouping';
+import { BrokenCheckpointResetAction } from '../agent-panel/BrokenCheckpointResetAction';
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import type { ChainTimelineState } from '../../shared/store/chainTimeline';
 import { openWriting } from '../editor/openWriting';
@@ -361,17 +362,10 @@ export function ChainOutcome({
         </>
       )}
       {canResetBrokenCheckpoint && !canContinueFromCheckpoint && (
-        <Button
-          appearance="primary"
-          size="small"
-          type="button"
-          disabled={resumeBusy}
-          aria-busy={resumeBusy || undefined}
-          data-testid="writing-outcome-reset-checkpoint-btn"
-          onClick={() => void reviewAbort(sessionId, undefined, { omitExpectedRunId: true })}
-        >
-          {t('writing.outcome.resetBrokenCheckpoint')}
-        </Button>
+        <BrokenCheckpointResetAction
+          sessionId={sessionId}
+          testId="writing-outcome-reset-checkpoint-btn"
+        />
       )}
     </>
   );

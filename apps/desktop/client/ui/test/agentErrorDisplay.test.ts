@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { humanizeToolErrorSlug } from '../src/features/agent-panel/toolMeta';
+import { humanizeOutcomeErrorLine } from '../src/features/writing/chainOutcomeProjection';
 import enAgentRaw from '../src/shared/i18n/en-US/agent.yaml?raw';
 import { _seedI18nMessagesForTest, translate } from '../src/shared/i18n/useI18n';
 import zhAgentRaw from '../src/shared/i18n/zh-CN/agent.yaml?raw';
@@ -407,6 +408,22 @@ describe('model admission error classification', () => {
       ],
       ['native-chapter-checkpoint-terminal', 'agent.errorNativeCheckpointCurrentUnavailable'],
       [
+        'admission-authority(policy-denied): native-chapter-checkpoint-current-unavailable',
+        'agent.errorNativeCheckpointCurrentUnavailable',
+      ],
+      [
+        'admission-authority(policy-denied): native-chapter-checkpoint-terminal',
+        'agent.errorNativeCheckpointCurrentUnavailable',
+      ],
+      [
+        'admission-authority(policy-denied): native-chapter-checkpoint-corrupt',
+        'agent.errorChainResumeRefused',
+      ],
+      [
+        'admission-authority(policy-denied): native-one-shot-original-live-record-corrupt',
+        'agent.errorNativeLiveRecordCorrupt',
+      ],
+      [
         '链段续跑失败: native-chapter-checkpoint-terminal',
         'agent.errorNativeCheckpointCurrentUnavailable',
       ],
@@ -427,6 +444,21 @@ describe('model admission error classification', () => {
       expect(zh).not.toContain(raw);
       expect(zh).not.toMatch(
         /\b(policy-denied|conversation-cancelled|owner-unavailable|corrupt|mismatch|aborted|timed out|refused|chapter_chain_terminal_error|native-chapter-checkpoint|writer-tool-errors)\b/i,
+      );
+    }
+
+    for (const raw of [
+      'admission-authority(policy-denied): native-chapter-checkpoint-current-unavailable',
+      'admission-authority(policy-denied): native-chapter-checkpoint-terminal',
+    ]) {
+      expect(renderNativeOutcomeErrorMessage(raw, tZh)).toBe(
+        tZh('agent.errorNativeCheckpointCurrentUnavailable'),
+      );
+      expect(renderNativeOutcomeErrorMessage(raw, tEn)).toBe(
+        tEn('agent.errorNativeCheckpointCurrentUnavailable'),
+      );
+      expect(humanizeOutcomeErrorLine(`节点失败：${raw}`, tZh)).toBe(
+        `节点失败：${tZh('agent.errorNativeCheckpointCurrentUnavailable')}`,
       );
     }
   });

@@ -144,3 +144,51 @@ function rebasePaths(tree: FileEntry[], oldPrefix: string, newPrefix: string): F
     return updated;
   });
 }
+
+export const MAX_TREE_DROP_FILES = 500;
+export const MAX_TREE_DROP_DEPTH = 16;
+export const MAX_TREE_DROP_FILE_BYTES = 50 * 1024 * 1024;
+export const MAX_TREE_DROP_TOTAL_BYTES = 100 * 1024 * 1024;
+
+export interface DropFsEntry {
+  isFile: boolean;
+  isDirectory: boolean;
+  name: string;
+  file?: (success: (file: File) => void, error?: (err: unknown) => void) => void;
+  createReader?: () => {
+    readEntries: (
+      success: (entries: DropFsEntry[]) => void,
+      error?: (err: unknown) => void,
+    ) => void;
+  };
+}
+
+export function shouldSkipDroppedName(name: string): boolean {
+  return !name || name.startsWith('.') || name === 'node_modules' || isMacosSystemJunkName(name);
+}
+
+export async function readFileBytesSafe(file: File): Promise<Uint8Array> {
+  const ab =
+    typeof file.arrayBuffer === 'function'
+      ? await file.arrayBuffer()
+      : await new Response(file).arrayBuffer();
+  return new Uint8Array(ab);
+}
+
+export async function readAllDirectoryEntries(entry: DropFsEntry): Promise<DropFsEntry[]> {
+  if (!entry.createReader) return [];
+  const reader = entry.createReader();
+  const collected: DropFsEntry[] = [];
+  for (;;) {
+    const batch = await new Promise<DropFsEntry[]>((resolve) => {
+      reader.readEntries(
+        (items) => resolve(items),
+        () => resolve([]),
+      );
+    });
+    if (batch.length === 0) break;
+    collected.push(...batch);
+    if (collected.length >= MAX_TREE_DROP_FILES) break;
+  }
+  return collected;
+}

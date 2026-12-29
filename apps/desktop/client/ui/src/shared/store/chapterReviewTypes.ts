@@ -97,7 +97,7 @@ export type ChapterReviewState = {
     sessionId?: string,
     findingsSource?: EscalateFindingsEntry,
     options?: ReviewAbortOptions,
-  ) => Promise<void>;
+  ) => Promise<ReviewRedoResult | void>;
   compileIntent: (
     userInstruction: string,
     sessionId?: string,

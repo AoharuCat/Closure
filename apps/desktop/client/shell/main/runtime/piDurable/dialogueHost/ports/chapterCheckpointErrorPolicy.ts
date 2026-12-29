@@ -1,6 +1,7 @@
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   findLatestChapterHistoryInTx,
+  sameCheckpointProjectPath,
   type ChapterCurrentRow,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpointRecovery';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
@@ -249,6 +250,14 @@ export function recoverChapterCheckpointOnAuthorAbortInTx(input: {
         forCancellation?: true;
       },
     ): { operation: PiNativeOperationRef; snapshot: unknown } | undefined;
+    readExplicitAbortHistory(
+      tx: BetterSqliteTransactionContext,
+      request: {
+        projectPath: string;
+        parentSessionId: string;
+        expectedRunId?: string;
+      },
+    ): { operation: PiNativeOperationRef; snapshot: unknown } | undefined;
     sealAuthorAbortRecovery(
       tx: BetterSqliteTransactionContext,
       request: {
@@ -265,15 +274,23 @@ export function recoverChapterCheckpointOnAuthorAbortInTx(input: {
   };
 }): AuthorAbortCheckpointRecoveryTxResult {
   const { tx, projectPath, parentSessionId, actor, now, expectedRunId, chapterCheckpoints } = input;
+  const matchingCurrentRows = tx
+    .allSync<ChapterCurrentRow>(
+      'SELECT project_path,run_id,revision,snapshot_hash,status,claim_id FROM closure_pi_chapter_current WHERE parent_session_id=?',
+      parentSessionId,
+    )
+    .filter((candidate) => sameCheckpointProjectPath(candidate.project_path, projectPath));
   let row: ChapterCurrentRow | undefined;
-  let duplicateCurrentConflict = false;
-  try {
-    row = chapterCheckpoints.findCurrent(tx, parentSessionId);
-  } catch (err) {
-    if (err instanceof Error && err.message === 'native-chapter-checkpoint-current-unavailable') {
-      duplicateCurrentConflict = true;
-    } else {
-      throw err;
+  let duplicateCurrentConflict = matchingCurrentRows.length > 1;
+  if (!duplicateCurrentConflict) {
+    try {
+      row = chapterCheckpoints.findCurrent(tx, parentSessionId);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'native-chapter-checkpoint-current-unavailable') {
+        duplicateCurrentConflict = true;
+      } else {
+        throw err;
+      }
     }
   }
   let shouldSeal = false;
@@ -312,7 +329,20 @@ export function recoverChapterCheckpointOnAuthorAbortInTx(input: {
       sealReason = input.reason ?? 'author-abort-corrupt-checkpoint';
     } else if (row.status === 'terminal') {
       if (readableSnapshotStatus === 'completed') return { sealed: false };
-      if (readableSnapshotStatus === 'aborted' && !input.cancelFailed) return { sealed: false };
+      if (readableSnapshotStatus === 'aborted' && !input.cancelFailed) {
+        let acceptedExplicitAbort = false;
+        try {
+          acceptedExplicitAbort = Boolean(
+            chapterCheckpoints.readExplicitAbortHistory(tx, {
+              projectPath,
+              parentSessionId,
+            }),
+          );
+        } catch {
+          acceptedExplicitAbort = false;
+        }
+        if (acceptedExplicitAbort) return { sealed: false };
+      }
       shouldSeal = true;
       sealReason = input.reason ?? `author-abort-terminal-${readableSnapshotStatus ?? 'unknown'}`;
     } else if (runIdMismatch) {

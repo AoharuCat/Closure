@@ -83,42 +83,64 @@ export async function executeChapterWorkflow(
   const control = createWorkflowControlBuilder({ ctx, readContextQualified });
   const gateState: WorkflowGateState = { executionLanding: false, advisoryWarnings: [] };
 
+  const emitTerminalSentinel = (err: unknown): boolean => {
+    const aborted = isAbortError(err) || ctx.abort.aborted;
+    const sentinelError = aborted ? undefined : formatConciseSentinelError(err);
+    ctx.emitChainEvent?.({
+      type: 'chain-node-done',
+      data: {
+        nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+        status: aborted ? 'aborted' : 'error',
+        ...(sentinelError ? { error: sentinelError } : {}),
+      },
+    });
+    return aborted;
+  };
+
   const effectivePostWriteMode = params.postWriteMode ?? ctx.postWriteModeOverride;
-  const preparedSession = await prepareChapterChainSession({
-    projectPath: ctx.projectPath,
-    sessionId: ctx.sessionId,
-    episodeId: params.episodeId,
-    ...(params.chapterId ? { chapterId: params.chapterId } : {}),
-    ...(params.episodeRefs ? { episodeRefs: params.episodeRefs } : {}),
-    ...(params.chapterBrief ? { chapterBrief: params.chapterBrief as ChapterBrief } : {}),
-    ...(params.sceneIds ? { sceneIds: params.sceneIds } : {}),
-    ...(params.sceneSpanBindings ? { sceneSpanBindings: params.sceneSpanBindings } : {}),
-    ...(params.spanFilter !== undefined ? { spanFilter: params.spanFilter } : {}),
-    ...(params.outlineDepth ? { outlineDepth: params.outlineDepth } : {}),
-    ...(params.skipReadinessValve !== undefined
-      ? { skipReadinessValve: params.skipReadinessValve }
-      : {}),
-    ...(params.enforceReadinessValve !== undefined
-      ? { enforceReadinessValve: params.enforceReadinessValve }
-      : {}),
-    ...(effectivePostWriteMode ? { postWriteMode: effectivePostWriteMode } : {}),
-    ...(ctx.manualChapter?.basis.project ? { frozenProject: ctx.manualChapter.basis.project } : {}),
-    readContext: readContextQualified,
-    ctx,
-    includeStyleContext: false,
-    beforeDirector: (base) =>
-      runPreFlightBeforeDirector({
-        base,
-        params,
-        ctx,
-        author,
-        readContextQualified,
-        readContextCeiling,
-        readContextNote,
-        gateState,
-        control,
-      }),
-  });
+  let preparedSession: Awaited<ReturnType<typeof prepareChapterChainSession>>;
+  try {
+    preparedSession = await prepareChapterChainSession({
+      projectPath: ctx.projectPath,
+      sessionId: ctx.sessionId,
+      episodeId: params.episodeId,
+      ...(params.chapterId ? { chapterId: params.chapterId } : {}),
+      ...(params.episodeRefs ? { episodeRefs: params.episodeRefs } : {}),
+      ...(params.chapterBrief ? { chapterBrief: params.chapterBrief as ChapterBrief } : {}),
+      ...(params.sceneIds ? { sceneIds: params.sceneIds } : {}),
+      ...(params.sceneSpanBindings ? { sceneSpanBindings: params.sceneSpanBindings } : {}),
+      ...(params.spanFilter !== undefined ? { spanFilter: params.spanFilter } : {}),
+      ...(params.outlineDepth ? { outlineDepth: params.outlineDepth } : {}),
+      ...(params.skipReadinessValve !== undefined
+        ? { skipReadinessValve: params.skipReadinessValve }
+        : {}),
+      ...(params.enforceReadinessValve !== undefined
+        ? { enforceReadinessValve: params.enforceReadinessValve }
+        : {}),
+      ...(effectivePostWriteMode ? { postWriteMode: effectivePostWriteMode } : {}),
+      ...(ctx.manualChapter?.basis.project
+        ? { frozenProject: ctx.manualChapter.basis.project }
+        : {}),
+      readContext: readContextQualified,
+      ctx,
+      includeStyleContext: false,
+      beforeDirector: (base) =>
+        runPreFlightBeforeDirector({
+          base,
+          params,
+          ctx,
+          author,
+          readContextQualified,
+          readContextCeiling,
+          readContextNote,
+          gateState,
+          control,
+        }),
+    });
+  } catch (err) {
+    emitTerminalSentinel(err);
+    throw err;
+  }
 
   if (!preparedSession) {
     return {
@@ -158,17 +180,8 @@ export async function executeChapterWorkflow(
     }
     return settled;
   } catch (err) {
-    const aborted = isAbortError(err) || ctx.abort.aborted;
+    const aborted = emitTerminalSentinel(err);
     const message = err instanceof Error ? err.message : String(err);
-    const sentinelError = aborted ? undefined : formatConciseSentinelError(err);
-    ctx.emitChainEvent?.({
-      type: 'chain-node-done',
-      data: {
-        nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
-        status: aborted ? 'aborted' : 'error',
-        ...(sentinelError ? { error: sentinelError } : {}),
-      },
-    });
     if (aborted) {
       const abortReason =
         ctx.abort.reason !== undefined ? String(ctx.abort.reason) : message || 'aborted';

@@ -18,7 +18,7 @@ import {
 } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, FluentIcon } from '../../shared/components/fluent';
-import { AlertBanner, InlineNotice, StatusIndicator } from '../../shared/components/feedback';
+import { InlineNotice, StatusIndicator } from '../../shared/components/feedback';
 import { CopyIconButton, GlidingStreamCaret, SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
 import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
@@ -35,12 +35,12 @@ import type { ImageAttachment } from '@closure/shared-contracts';
 import type { Attachment, SelectionAttachment } from '../../shared/types/attachment';
 import { chatImageAbsolutePath } from '../../shared/api/chatImages';
 import { modelDisplayName } from '../../shared/model/modelDisplay';
-import { renderNativeOutcomeErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import {
   extractBakedUserAttachmentPrefix,
   mergeUserMessageReferences,
 } from '../../shared/utils/userAttachmentPrefix';
 import { AgentToolCard } from './AgentToolCard';
+import { NativeOutcomeAlertBanner } from './BrokenCheckpointResetAction';
 export const ManuscriptOriginContext = createContext<string | undefined>(undefined);
 import { DispatchDraftCard, dispatchDraftBadgeKey } from './DispatchDraftCard';
 import { ChainDirectiveCard, parseChainDirectiveJson } from './ChainDirectiveCard';
@@ -1072,6 +1072,7 @@ function AgentMessageItemImpl({
         result={r}
         bridge={bridgeOnTool}
         manuscriptContext={manuscriptContext(r.toolCallId)}
+        sessionId={undoSessionId || undefined}
       />
     ));
 
@@ -1259,22 +1260,11 @@ function AgentMessageItemImpl({
         )}
       </div>
       {message.nativeOutcome && !suppressNativeOutcome && (
-        <AlertBanner
-          intent={message.nativeOutcome.status === 'failed' ? 'error' : 'warning'}
-          compact
-          title={t(
-            message.nativeOutcome.status === 'failed'
-              ? 'agent.nativeResponseFailed'
-              : message.nativeOutcome.status === 'aborted'
-                ? 'agent.nativeResponseAborted'
-                : 'agent.nativeResponseUnavailable',
-          )}
-          className="agent-message-native-outcome"
-        >
-          {message.nativeOutcome.status !== 'unavailable'
-            ? renderNativeOutcomeErrorMessage(message.nativeOutcome.errorMessage, t)
-            : null}
-        </AlertBanner>
+        <NativeOutcomeAlertBanner
+          outcome={message.nativeOutcome}
+          sessionId={undoSessionId || undefined}
+          t={t}
+        />
       )}
       {!proseOnly && message.reasoning ? (
         <ReasoningFold

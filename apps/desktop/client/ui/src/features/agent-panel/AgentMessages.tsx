@@ -27,6 +27,7 @@ import { AssistantTurnTrace } from './TurnTrace';
 import { mergeCouncilTurnBlocks } from './councilGroupMerge';
 import { ChainRunCard } from './ChainRunCard';
 import { WritingPausedRun } from '../writing/WritingPausedRun';
+import { isBrokenCurrentCheckpointErrorLine } from '../writing/chainOutcomeProjection';
 import {
   deriveEnhancedGoalState,
   isChapterEnhancedGoalFamily,
@@ -644,7 +645,6 @@ export const AgentMessages = memo(function AgentMessages({
   const handleContinueFromCheckpoint = useCallback(async () => {
     const ownerSid = chainRun.ownerSid;
     if (!ownerSid) return;
-    const state = useAppStore.getState();
     const canFallbackToChat =
       !retryScope.disabled && retryScope.sessionId === ownerSid && Boolean(retryScope.projectPath);
     await useChapterReviewStore.getState().reviewContinue(ownerSid, undefined, {
@@ -689,6 +689,12 @@ export const AgentMessages = memo(function AgentMessages({
     (error && !isDialoguePendingError) ||
       (!loading && agentSessionStatus === 'interrupted' && !hasLiveChatEnhancedGoal),
   );
+  const tailNativeOutcomeError =
+    lastMessage?.nativeOutcome && lastMessage.nativeOutcome.status !== 'unavailable'
+      ? lastMessage.nativeOutcome.errorMessage
+      : undefined;
+  const keepBrokenTailNativeOutcome =
+    !error && isBrokenCurrentCheckpointErrorLine(tailNativeOutcomeError ?? '');
   const lastTurnBlock = turns[turns.length - 1];
   const lastTurnSettledProse =
     lastTurnBlock?.type === 'turn' && isTurnSettledProseBlock(lastTurnBlock);
@@ -699,29 +705,21 @@ export const AgentMessages = memo(function AgentMessages({
     if (runPhaseSummary.stalled) {
       return resolveRunPhaseLabel(runPhaseSummary.phase, t, { stalled: true, silentSeconds: 60 });
     }
-    if (runPhaseSummary.phase) {
-      return resolveRunPhaseLabel(runPhaseSummary.phase, t);
-    }
+    if (runPhaseSummary.phase) return resolveRunPhaseLabel(runPhaseSummary.phase, t);
     for (let i = block.steps.length - 1; i >= 0; i -= 1) {
       const step = block.steps[i]!;
-      if (step.type === 'tool-calling') {
+      if (step.type === 'tool-calling')
         return t('agent.toolCalling', { name: toolLabel(step.toolName, t) });
-      }
-      if (step.type === 'tool-call') {
-        return toolLabel(step.call.name, t);
-      }
+      if (step.type === 'tool-call') return toolLabel(step.call.name, t);
       if (step.type === 'children') {
         const liveGroup = [...step.groups].reverse().find((g) => hasLivePlaceholder(g.messages));
-        if (liveGroup) {
-          return roleLabel(liveGroup.role, t);
-        }
+        if (liveGroup) return roleLabel(liveGroup.role, t);
       }
     }
     if (toolPhaseLabel) return toolPhaseLabel;
-    if (block.steps.some((s) => s.type === 'reasoning' && s.message.streaming === true)) {
-      return t('agent.statusThinking');
-    }
-    return undefined;
+    return block.steps.some((s) => s.type === 'reasoning' && s.message.streaming === true)
+      ? t('agent.statusThinking')
+      : undefined;
   };
 
   return (
@@ -932,7 +930,10 @@ export const AgentMessages = memo(function AgentMessages({
                       turnNarrativeRead={turnNarrativeReadMap.get(msg.id)}
                       suppressDeepInquiryProposal={suppressedProposalMessageIds.has(msg.id)}
                       suppressNativeOutcome={
-                        hasSessionTailError && isLastTurn && msg === lastMessage
+                        hasSessionTailError &&
+                        isLastTurn &&
+                        msg === lastMessage &&
+                        !keepBrokenTailNativeOutcome
                       }
                       opinionReceipt={extractMessageOpinionReceipt(msg, opinionReceiptsByMessageId)}
                     />
@@ -958,9 +959,7 @@ export const AgentMessages = memo(function AgentMessages({
           run={chainRun.run}
           sessionId={chainRun.ownerSid ?? undefined}
           onResume={chainResumeAvailable ? handleChainResume : undefined}
-          onContinueFromCheckpoint={() => {
-            void handleContinueFromCheckpoint();
-          }}
+          onContinueFromCheckpoint={() => void handleContinueFromCheckpoint()}
           onRetry={
             retryMessage && !retryScope.disabled
               ? () => {
@@ -1078,9 +1077,7 @@ export const AgentMessages = memo(function AgentMessages({
         sessionId={enhancedSessionScope?.sessionId ?? retryScope.sessionId}
         enhancedStatus={enhancedRuntime.status}
         enhancedGoals={enhancedRuntime.goals}
-        onRetryEnhanced={() => {
-          void enhancedRuntime.refresh();
-        }}
+        onRetryEnhanced={() => void enhancedRuntime.refresh()}
         hasLiveChatEnhancedGoal={hasLiveChatEnhancedGoal}
         isDialoguePendingError={isDialoguePendingError}
         showNativeResponseUnavailable={Boolean(
@@ -1105,6 +1102,7 @@ export const AgentMessages = memo(function AgentMessages({
         })}
         hasSessionTailError={hasSessionTailError}
         error={error}
+        tailNativeOutcomeError={tailNativeOutcomeError}
         generating={generating}
         retryScope={retryScope}
         retryMessage={retryMessage}

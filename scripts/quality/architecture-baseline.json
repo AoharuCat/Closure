@@ -1739,10 +1739,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentMessageItem.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1396 lines (limit 800)",
-      "line": 1396,
+      "sample": "1386 lines (limit 800)",
+      "line": 1386,
       "count": 1,
-      "maxLines": 1396
+      "maxLines": 1386
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/AgentMessages.tsx|<file-lines>|max-lines:800",
@@ -1750,10 +1750,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentMessages.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1331 lines (limit 800)",
-      "line": 1331,
+      "sample": "1329 lines (limit 800)",
+      "line": 1329,
       "count": 1,
-      "maxLines": 1331
+      "maxLines": 1329
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/AgentPanel.tsx|<file-lines>|max-lines:800",
@@ -2421,10 +2421,10 @@
       "file": "apps/desktop/client/ui/src/features/project-tree/ProjectTree.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "838 lines (limit 800)",
-      "line": 838,
+      "sample": "818 lines (limit 800)",
+      "line": 818,
       "count": 1,
-      "maxLines": 838
+      "maxLines": 818
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/research-settings/MineruConfigSection.tsx|<file-lines>|max-lines:800",
@@ -5445,10 +5445,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/TurnTrace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "712 lines (limit 500)",
-      "line": 712,
+      "sample": "710 lines (limit 500)",
+      "line": 710,
       "count": 1,
-      "maxLines": 712
+      "maxLines": 710
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/agent-panel/useWorkbenchMessages.ts|<file-lines>|max-lines:500",

@@ -440,7 +440,9 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
         const locale = useAppStore.getState().resolvedLocale ?? 'zh-CN';
         notifyResumeOutcomeToasts(action, sessionId, summary, meta, locale);
       }
-      return { status: 'consumed' };
+      return action === 'abort' && summary.status === 'error'
+        ? { status: 'retained', reason: 'error' }
+        : { status: 'consumed' };
     } catch (err) {
       const latestApp = useAppStore.getState();
       if (

@@ -5,7 +5,7 @@ import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ToolContext } from '../src/types';
+import { CHAIN_RUN_SENTINEL_NODE_ID, type ChainStreamEvent, type ToolContext } from '../src/types';
 import type { RunSnapshotSummary } from '../src/contracts/run';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -256,5 +256,57 @@ describe('write_chapter — Story 8.4 Step 4 出发核查挂起呈现', () => {
     );
 
     expect(readBatch().suspendedSceneIds).toBeUndefined();
+  });
+
+  it('prepareChapterContinuation throws admission-authority checkpoint error inside beforeDirector → emits error sentinel once and rethrows', async () => {
+    writeProjectYaml();
+    const events: ChainStreamEvent[] = [];
+    const admissionErr = new Error(
+      'admission-authority(policy-denied): native-chapter-checkpoint-current-unavailable',
+    );
+    ctx = {
+      ...ctx,
+      emitChainEvent: (event) => events.push(event),
+      skillExecutor: {
+        ...ctx.skillExecutor!,
+        prepareChapterContinuation: vi.fn().mockRejectedValue(admissionErr),
+      },
+    };
+    const writeChapterTool = await fixtureChapterTool();
+
+    await expect(
+      writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '推进主线' } }, ctx),
+    ).rejects.toThrow(
+      'admission-authority(policy-denied): native-chapter-checkpoint-current-unavailable',
+    );
+
+    expect(events).toEqual([
+      {
+        type: 'chain-node-done',
+        data: {
+          nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+          status: 'error',
+          error:
+            'admission-authority(policy-denied): native-chapter-checkpoint-current-unavailable',
+        },
+      },
+    ]);
+    expect(runChapterChain).not.toHaveBeenCalled();
+  });
+
+  it('BriefNotReadyError inside runPreFlightBeforeDirector returns earlyBlockedResult cleanly without emitting error sentinel', async () => {
+    writeProjectYaml();
+    const events: ChainStreamEvent[] = [];
+    ctx = {
+      ...ctx,
+      emitChainEvent: (event) => events.push(event),
+    };
+    const writeChapterTool = await fixtureChapterTool();
+
+    const result = await writeChapterTool.execute({ episodeId: 'ep1' }, ctx);
+
+    expect(result.output).toContain('Brief 未就绪');
+    expect(events).toEqual([]);
+    expect(runChapterChain).not.toHaveBeenCalled();
   });
 });

@@ -22,6 +22,7 @@ import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
+  AUTHOR_ABORT_RECOVERY_BINDING_HASH,
   findCurrentChapterRowInTx,
   sameCheckpointProjectPath,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpointRecovery';
@@ -270,5 +271,99 @@ describe('chapter checkpoint missing-current auto-heal, fail-closed guard, and e
         .get(f.parent.id) as { cnt: number }
     ).cnt;
     expect(rowCountAfter).toBe(1);
+  });
+
+  it('seals terminal aborted checkpoint rejected by readExplicitAbortHistory (revision === 1) even when cancelChapterOperation succeeds idempotently', async () => {
+    const f = await createPlanPauseSupersedeFixture(cleanup, { verdict: 'pass' });
+    await f.runTurn('turn-1-terminal-aborted-rev1', async (author) => {
+      await f.runChain(author, 'Seed revision 1 checkpoint', ['brief']);
+      return 'Paused.';
+    });
+    const cur = f.readCurrent()!;
+    const db = f.database();
+    // Collapse checkpoint history to a single revision === 1 terminal aborted row so readExplicitAbortHistory rejects it.
+    db.prepare(
+      'DELETE FROM closure_pi_chapter_checkpoints WHERE parent_session_id=? AND run_id=? AND revision > 1',
+    ).run(f.parent.id, cur.run_id);
+    const row = db
+      .prepare(
+        'SELECT snapshot_json FROM closure_pi_chapter_checkpoints WHERE parent_session_id=? AND run_id=? AND revision=1',
+      )
+      .get(f.parent.id, cur.run_id) as { snapshot_json: string };
+    const abortedSnap = {
+      ...(JSON.parse(row.snapshot_json) as Record<string, unknown>),
+      status: 'aborted',
+      resumable: false,
+    };
+    const abortedHash = canonicalJsonHash(abortedSnap as Json);
+    db.prepare(
+      'UPDATE closure_pi_chapter_checkpoints SET snapshot_json=?, snapshot_hash=? WHERE parent_session_id=? AND run_id=? AND revision=1',
+    ).run(JSON.stringify(abortedSnap), abortedHash, f.parent.id, cur.run_id);
+    db.prepare(
+      "UPDATE closure_pi_chapter_current SET revision=1, snapshot_hash=?, status='terminal', claim_id=NULL WHERE parent_session_id=?",
+    ).run(abortedHash, f.parent.id);
+    f.runtime.clearChainSnapshot(f.parent.id);
+    expect(f.readCurrent()?.revision).toBe(1);
+
+    // Fresh automatic write_chapter trips native-chapter-checkpoint-terminal because revision < 2.
+    let autoErr: unknown;
+    await f.runTurn('turn-2-blocked-terminal-rev1', async (author) => {
+      try {
+        await f.runtime.prepareChapterContinuation(f.parent.id, author.params, {
+          sessionId: f.parent.id,
+          ...author,
+        });
+      } catch (err) {
+        autoErr = err;
+      }
+      return 'Blocked.';
+    });
+    expect(autoErr).toBeInstanceOf(Error);
+    expect((autoErr as Error).message).toContain('native-chapter-checkpoint-terminal');
+
+    // Explicit author abort with idempotent (non-throwing) cancelChapterOperation must seal tombstone.
+    const cancelSpy = vi.fn(async (sid: string, projectPath: string, runId?: string) => {
+      await f.runtime.cancelChapterOperation(sid, projectPath, runId);
+    });
+    const emitted = vi.fn();
+    const summary = await executeAuthorAbortChapterChainWithRecovery({
+      projectPath: f.projectPath,
+      sessionId: f.parent.id,
+      cancelChapterOperation: cancelSpy,
+      clearChainSnapshot: (sid) => f.runtime.clearChainSnapshot(sid),
+      recoverCheckpoint: (req) => f.host.ports.recoverChapterCheckpointOnAuthorAbort!(req),
+      emitAbortedSentinel: emitted,
+      logger: { info: () => undefined, warn: () => undefined },
+    });
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    expect(summary.status).toBe('aborted');
+    expect(summary.errors ?? []).toEqual([]);
+    expect(emitted).toHaveBeenCalledTimes(1);
+
+    const sealedCur = f.readCurrent()!;
+    expect(sealedCur.status).toBe('terminal');
+    expect(sealedCur.revision).toBeGreaterThan(1);
+    const sealedRow = db
+      .prepare(
+        'SELECT binding_hash FROM closure_pi_chapter_checkpoints WHERE parent_session_id=? AND run_id=? AND revision=?',
+      )
+      .get(f.parent.id, sealedCur.run_id, sealedCur.revision) as { binding_hash: string };
+    expect(sealedRow.binding_hash).toBe(AUTHOR_ABORT_RECOVERY_BINDING_HASH);
+
+    // Subsequent readNativeChapterCheckpoint / prepareChapterContinuation + fresh write_chapter succeeds.
+    let cont: unknown = 'unset';
+    let next: Awaited<ReturnType<typeof f.runChain>> | undefined;
+    await f.runTurn('turn-3-fresh-after-rev1-aborted-recovery', async (author) => {
+      cont = await f.runtime.prepareChapterContinuation(f.parent.id, author.params, {
+        sessionId: f.parent.id,
+        ...author,
+      });
+      next = await f.runChain(author, 'Fresh chapter after rev1 aborted tombstone', ['brief']);
+      return 'Recovered.';
+    });
+    expect(cont).toBeUndefined();
+    expect(next?.errors ?? []).toEqual([]);
+    expect(next?.status).toBe('paused');
+    expect(next?.runId).not.toBe(cur.run_id);
   });
 });

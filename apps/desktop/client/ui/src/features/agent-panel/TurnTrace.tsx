@@ -11,6 +11,7 @@ import type { AgentMessage } from '../../shared/store/agentSlice';
 import { parseChildTag, type ChildGroupModel, type TurnStep } from './messageGrouping';
 import { ManuscriptOriginContext, ReasoningFold } from './AgentMessageItem';
 import { AgentToolCardBody, hasAgentToolCardDetail } from './AgentToolCard';
+import { isBrokenCheckpointToolResult } from './BrokenCheckpointResetAction';
 import { ChildExecutionGroup } from './ChildExecutionGroup';
 import { isCouncilMemberRole, mergeCouncilChildGroups } from './councilGroupMerge';
 import { BatchGroup } from './BatchGroup';
@@ -60,10 +61,12 @@ export type TraceStep = {
   /** 受控展开（例如批量组的展开态由 store 持有，项目重置时一并清除）。 */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** 非受控初始展开态（例如受控浏览器 waiting_user 需作者处理时默认展开）。 */
+  /** 非受控初始展开态（例如受控浏览器 waiting_user 或异常检查点需重置时默认展开）。 */
   defaultOpen?: boolean;
-  /** 步骤需作者即时介入（例如 waiting_user 接管窗口），触发外层 TurnTrace 默认展开并在摘要头提示。 */
+  /** 步骤需作者即时介入（例如 waiting_user 接管窗口），触发外层展开并显示等待提示徽标。 */
   needsUserAction?: boolean;
+  /** 自动展开外层 TurnTrace 折叠区但不展示浏览器等待徽标（如异常检查点重置操作）。 */
+  autoExpandTrace?: boolean;
   /** 行被截断时的完整文字提示。 */
   title?: string;
   /** 独立展示的单步（如 ask_author 作者选择结果），不包外层「思考与执行 · 1 步」折叠头。 */
@@ -199,15 +202,15 @@ export function TurnTrace({
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const hasWaitingUser = steps.some((s) => !s.standalone && s.needsUserAction === true);
-  const [traceOpen, setTraceOpen] = useState(() => hasWaitingUser);
+  const shouldAutoExpand =
+    hasWaitingUser || steps.some((s) => !s.standalone && s.autoExpandTrace === true);
+  const [traceOpen, setTraceOpen] = useState(() => shouldAutoExpand);
   const listId = useId();
-  const prevWaitingRef = useRef(hasWaitingUser);
+  const prevAutoExpandRef = useRef(shouldAutoExpand);
   useEffect(() => {
-    if (!prevWaitingRef.current && hasWaitingUser) {
-      setTraceOpen(true);
-    }
-    prevWaitingRef.current = hasWaitingUser;
-  }, [hasWaitingUser]);
+    if (!prevAutoExpandRef.current && shouldAutoExpand) setTraceOpen(true);
+    prevAutoExpandRef.current = shouldAutoExpand;
+  }, [shouldAutoExpand]);
   if (steps.length === 0) return null;
 
   const regularSteps = steps.filter((s) => !s.standalone);
@@ -530,37 +533,22 @@ export function AssistantTurnTrace({
         const label = mmHeader?.label ?? toolLabel(toolId, t);
         const summary =
           mmHeader?.summary ?? summarizeMultimodalAuxTool(mmAux, t) ?? toolSummary(r, t);
-        let isActiveWaitingUser = false;
-        if (!isError && mmExtract.kind === 'browser') {
-          if (mmExtract.session?.sessionId) {
-            const sid = mmExtract.session.sessionId;
-            const latest = latestBrowserBySession.get(sid);
-            const isLatestForSession =
-              !latest ||
-              latest.resultRef === r ||
-              (Boolean(r.toolCallId) && latest.toolCallId === r.toolCallId);
-            const effectiveState =
-              liveBrowserSessions[sid]?.state ?? latest?.state ?? mmExtract.session.state;
-            isActiveWaitingUser = isLatestForSession && effectiveState === 'waiting_user';
-          } else if (mmExtract.sessions && mmExtract.sessions.length > 0) {
-            isActiveWaitingUser = mmExtract.sessions.some((entry) => {
-              const sid = entry.session.sessionId;
-              const latest = latestBrowserBySession.get(sid);
-              const isLatestForSession =
-                !latest ||
-                latest.resultRef === r ||
-                (Boolean(r.toolCallId) && latest.toolCallId === r.toolCallId);
-              const effectiveState =
-                liveBrowserSessions[sid]?.state ?? latest?.state ?? entry.session.state;
-              return isLatestForSession && effectiveState === 'waiting_user';
-            });
-          }
-        }
-        const presentation = deriveToolNarrativePresentation(r, {
-          isError,
-          isWaitingUser: isActiveWaitingUser,
+        const browserSessions =
+          !isError && mmExtract.kind === 'browser'
+            ? mmExtract.session?.sessionId
+              ? [mmExtract.session]
+              : (mmExtract.sessions?.map((entry) => entry.session) ?? [])
+            : [];
+        const isActiveWaitingUser = browserSessions.some((session) => {
+          const latest = latestBrowserBySession.get(session.sessionId);
+          const isLatestForSession =
+            !latest ||
+            latest.resultRef === r ||
+            (Boolean(r.toolCallId) && latest.toolCallId === r.toolCallId);
+          const effectiveState =
+            liveBrowserSessions[session.sessionId]?.state ?? latest?.state ?? session.state;
+          return isLatestForSession && effectiveState === 'waiting_user';
         });
-        const { narrativeTone, isMetaRefused, cardToneClass } = presentation;
         const detailResult =
           typeof r.output === 'string'
             ? (() => {
@@ -568,10 +556,17 @@ export function AssistantTurnTrace({
                 return cleaned !== r.output ? { ...r, output: cleaned } : r;
               })()
             : r;
+        const isBrokenCheckpoint = isBrokenCheckpointToolResult(detailResult);
+        const isFailed = isError || isBrokenCheckpoint;
+        const presentation = deriveToolNarrativePresentation(r, {
+          isError: isFailed,
+          isWaitingUser: isActiveWaitingUser,
+        });
+        const { narrativeTone, isMetaRefused, cardToneClass } = presentation;
         const hasDetail = hasAgentToolCardDetail(detailResult);
         out.push({
           key: step.key,
-          status: isError
+          status: isFailed
             ? 'error'
             : isActiveWaitingUser || isMetaRefused
               ? 'warning'
@@ -581,8 +576,9 @@ export function AssistantTurnTrace({
           itemClassName: `agent-card agent-tool-card${cardToneClass}`,
           rowClassName: 'agent-tool-card-header',
           panelClassName: 'agent-tool-card-body',
-          defaultOpen: isActiveWaitingUser,
+          defaultOpen: isActiveWaitingUser || isBrokenCheckpoint,
           needsUserAction: isActiveWaitingUser,
+          autoExpandTrace: isBrokenCheckpoint,
           verb: (
             <>
               {childTagOnTool ? (
@@ -612,13 +608,15 @@ export function AssistantTurnTrace({
               presentation={presentation}
               mmExtract={mmExtract}
               mmAux={mmAux}
-              isError={isError}
+              isError={isFailed}
               isWaitingUser={isActiveWaitingUser}
               t={t}
             />
           ),
           action: <ChapterManuscriptLink result={r} context={mCtx} />,
-          detail: hasDetail ? () => <AgentToolCardBody result={detailResult} /> : undefined,
+          detail: hasDetail
+            ? () => <AgentToolCardBody result={detailResult} sessionId={originSessionId} />
+            : undefined,
           title: (() => {
             const base = summary ? `${label} · ${summary}` : label;
             return bridgeOnTool ? `${base} · ${t('agent.bridgeToolBadgeTitle')}` : base;

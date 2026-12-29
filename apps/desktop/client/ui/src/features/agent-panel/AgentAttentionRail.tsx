@@ -22,6 +22,8 @@ import { isSessionChatIncidentCard } from '../../shared/store/sessionChatInciden
 import { useAppStore } from '../../shared/store/appStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { BACKEND_ERROR_I18N, renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
+import { isBrokenCurrentCheckpointErrorLine } from '../writing/chainOutcomeProjection';
+import { BrokenCheckpointResetAction } from './BrokenCheckpointResetAction';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { RuntimeIncidentCard } from './RuntimeIncidentCard';
 
@@ -82,6 +84,7 @@ export interface AgentAttentionRailProps {
   showTurnStoppedLine: boolean;
   hasSessionTailError: boolean;
   error: string | null;
+  tailNativeOutcomeError?: string | null;
   generating: boolean;
   retryScope: {
     sessionId: string | null;
@@ -123,6 +126,7 @@ export function AgentAttentionRail({
   showTurnStoppedLine,
   hasSessionTailError,
   error,
+  tailNativeOutcomeError,
   generating,
   retryScope,
   retryMessage,
@@ -183,6 +187,9 @@ export function AgentAttentionRail({
   }, [runtimeIncidentCards, sessionId, projectPath, generating, hasSessionTailError]);
   const visibleIncidentCount = visibleIncidents.length;
   const errorSettingsAction = useMemo(() => resolveErrorSettingsAction(error), [error]);
+  const isBrokenCheckpointError = isBrokenCurrentCheckpointErrorLine(
+    error ?? tailNativeOutcomeError ?? '',
+  );
 
   const items: AttentionSlotItem[] = [];
 
@@ -197,7 +204,13 @@ export function AgentAttentionRail({
           className={`agent-message-error${!error ? ' agent-message-error--warning' : ''}`}
           extraActions={
             <>
-              {retryScope.sessionId && retryScope.projectPath ? (
+              {isBrokenCheckpointError ? (
+                <BrokenCheckpointResetAction
+                  sessionId={sessionId ?? retryScope.sessionId ?? undefined}
+                  testId="agent-attention-reset-checkpoint-btn"
+                  onSuccess={onClearAgentError}
+                />
+              ) : retryScope.sessionId && retryScope.projectPath ? (
                 <>
                   <Button
                     appearance="primary"
@@ -234,7 +247,7 @@ export function AgentAttentionRail({
                   ) : null}
                 </>
               ) : null}
-              {errorSettingsAction ? (
+              {!isBrokenCheckpointError && errorSettingsAction ? (
                 <Button
                   appearance="secondary"
                   size="small"
