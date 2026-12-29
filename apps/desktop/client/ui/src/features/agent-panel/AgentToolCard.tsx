@@ -5,6 +5,7 @@ import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { resolveProjectCoverUrl } from '../../shared/utils/projectCoverUrl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Collapsible } from '../../shared/components/Collapsible';
+import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { toolPresentation, toolLabel, toolSummary, isToolErrorOutput } from './toolMeta';
 // F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（toolMeta 图标名单源翻译）。
 import { AgentFluentIcon } from './fluentAgentIcons';
@@ -196,6 +197,9 @@ export function AgentToolCardBody({
       /* Keep the original native record unchanged. */
     }
   }
+  const isFailedOutput = isError || isMetaFailed || metadata?.type === 'workbench-chapter-recovery';
+  const displayOutput =
+    result.output && isFailedOutput ? renderAgentErrorMessage(result.output, t) : result.output;
   return (
     <>
       {imagePaths.map((p) => {
@@ -247,7 +251,7 @@ export function AgentToolCardBody({
             <pre className="agent-tool-card-output">{result.output}</pre>
           </Collapsible>
         ) : (
-          <pre className="agent-tool-card-output">{result.output}</pre>
+          <pre className="agent-tool-card-output">{displayOutput}</pre>
         ))}
       {isBrokenCheckpoint && !result.output && (
         <pre className="agent-tool-card-output">

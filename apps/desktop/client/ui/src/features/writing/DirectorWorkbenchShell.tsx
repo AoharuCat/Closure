@@ -104,8 +104,33 @@ export function DirectorWorkbenchShell({
   const [resizing, setResizing] = useState(false);
   const composingRef = useRef(false);
   const dragCleanupRef = useRef<(() => void) | null>(null);
+  const shellRef = useRef<HTMLElement>(null);
+  const prevModeRef = useRef<WritingPanelRenderMode>(mode);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
 
   useAuxDrawerEscapeClose(mode === 'overlay', onClose);
+
+  useEffect(() => {
+    const prevMode = prevModeRef.current;
+    prevModeRef.current = mode;
+    if (mode === 'overlay' && prevMode !== 'overlay') {
+      const activeEl =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      returnFocusRef.current = activeEl;
+      if (activeEl && activeEl !== shellRef.current) activeEl.blur();
+      shellRef.current?.focus({ preventScroll: true });
+    } else if (prevMode === 'overlay' && mode !== 'overlay') {
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      const focusEl = document.activeElement;
+      if (
+        target?.isConnected &&
+        (!focusEl || focusEl === document.body || shellRef.current?.contains(focusEl))
+      ) {
+        target.focus({ preventScroll: true });
+      }
+    }
+  }, [mode]);
 
   useEffect(
     () => () => {
@@ -235,6 +260,8 @@ export function DirectorWorkbenchShell({
         />
       ) : null}
       <aside
+        ref={shellRef}
+        tabIndex={-1}
         className={`writing-director-shell${isOverlay ? ' is-overlay closure-acrylic' : ' is-docked'}${resizing ? ' is-resizing' : ''}`}
         style={style}
         aria-label={t('writing.director.ariaLabel')}

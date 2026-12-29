@@ -287,7 +287,7 @@ export const WritingChainHost = memo(function WritingChainHost({
       {observedChainId === null ? (
         <PostWriteModeOverrideStrip />
       ) : (
-        <ChainSessionBar observedChainId={observedChainId} />
+        <ChainSessionBar observedChainId={observedChainId} suppressStaleRun={suppressStaleRun} />
       )}
       {observedChainId !== null ? createFirstChapterButton : null}
       {observedChainId !== null && !suppressStaleRun ? (

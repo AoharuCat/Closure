@@ -27,6 +27,7 @@ import { AssistantTurnTrace } from './TurnTrace';
 import { mergeCouncilTurnBlocks } from './councilGroupMerge';
 import { ChainRunCard } from './ChainRunCard';
 import { WritingPausedRun } from '../writing/WritingPausedRun';
+import { isSuppressedOwnChainRun } from '../writing/writingDirectorTypes';
 import { isBrokenCurrentCheckpointErrorLine } from '../writing/chainOutcomeProjection';
 import {
   deriveEnhancedGoalState,
@@ -350,6 +351,7 @@ export const AgentMessages = memo(function AgentMessages({
       sessionId: s.agentSessionId,
       projectPath: s.currentProject?.path,
       disabled: s.activeSessionRunning || s.sessionSwitching || s.agentViewReadonly,
+      preTurn: s.agentSessionId ? s.preTurnStaleChainBySession?.[s.agentSessionId] : undefined,
     })),
   );
 
@@ -362,16 +364,12 @@ export const AgentMessages = memo(function AgentMessages({
       if (own && own.status !== 'completed') return { run: own, ownerSid: sid as string };
       // New/switch boundary: late background frames cannot attach a prior owner to this session.
       if (s.agentChainFallbackHidden) return { run: null, ownerSid: null };
-      const projectKey =
-        s.currentProject?.path !== undefined
-          ? normalizeProjectPathForCompare(s.currentProject.path)
-          : null;
-      const anchorSid = projectKey !== null ? s.chainRunAnchorByProject?.[projectKey] : undefined;
-      const anchored =
-        anchorSid !== undefined && anchorSid !== sid ? s.chainRunBySession[anchorSid] : undefined;
-      if (anchored && anchored.status !== 'completed')
-        return { run: anchored, ownerSid: anchorSid };
-      return { run: null, ownerSid: null };
+      const aSid = s.currentProject?.path
+        ? s.chainRunAnchorByProject?.[normalizeProjectPathForCompare(s.currentProject.path)]
+        : undefined;
+      const anc = aSid && aSid !== sid ? s.chainRunBySession[aSid] : undefined;
+      const run = anc && anc.status !== 'completed' ? anc : null;
+      return { run, ownerSid: run ? (aSid ?? null) : null };
     }),
   );
   const chainStreamLength = chainRun.run?.streamText.length ?? 0;
@@ -543,6 +541,12 @@ export const AgentMessages = memo(function AgentMessages({
         chainRun.run?.status !== 'running' &&
         runOutcome !== 'aborted' &&
         runOutcome !== 'error'));
+  const shownRun =
+    chainRun.run &&
+    chainRun.ownerSid === retryScope.sessionId &&
+    isSuppressedOwnChainRun(chainRun.run, retryScope.preTurn, sessionActive, messages)
+      ? null
+      : chainRun.run;
   const turnNarrativeReadMap = useMemo(
     () => deriveTurnNarrativeReadSummaries(renderableMessages, resolvedToolCallIds, sessionActive),
     [renderableMessages, resolvedToolCallIds, sessionActive],
@@ -892,7 +896,7 @@ export const AgentMessages = memo(function AgentMessages({
                   steps={block.steps}
                   allMessages={messages}
                   lastMessage={lastMessage}
-                  agentLoading={sessionActive}
+                  agentLoading={isLastTurn && sessionActive}
                   resolvedToolCallIds={resolvedToolCallIds}
                   foremostChildGroup={foremostLiveChildGroup}
                   onInspectChild={onInspectChild}
@@ -952,36 +956,35 @@ export const AgentMessages = memo(function AgentMessages({
           );
         }}
       />
-      {chainRun.run && (
+      {shownRun && (
         <ChainRunCard
-          run={chainRun.run}
+          run={shownRun}
           sessionId={chainRun.ownerSid ?? undefined}
           onResume={chainResumeAvailable ? handleChainResume : undefined}
           onContinueFromCheckpoint={() => void handleContinueFromCheckpoint()}
           onRetry={
             retryMessage && !retryScope.disabled
               ? () => {
-                  if (chainRun.ownerSid) {
+                  if (chainRun.ownerSid)
                     useChapterReviewStore.getState().clearReviewResumeError(chainRun.ownerSid);
-                  }
-                  if (retryScope.sessionId && retryScope.projectPath) {
-                    void sendAgentMessage(retryMessage.content, {
-                      projectPath: retryScope.projectPath,
-                      sessionId: retryScope.sessionId,
-                      messageId: retryMessage.id,
-                    });
-                  } else {
-                    void sendAgentMessage(retryMessage.content);
-                  }
+                  const src =
+                    retryScope.sessionId && retryScope.projectPath
+                      ? {
+                          projectPath: retryScope.projectPath,
+                          sessionId: retryScope.sessionId,
+                          messageId: retryMessage.id,
+                        }
+                      : undefined;
+                  void sendAgentMessage(retryMessage.content, src);
                 }
               : undefined
           }
         />
       )}
-      {chainRun.run && Boolean(chainRun.run.runId) && chainRun.ownerSid && !retryScope.disabled && (
+      {shownRun && Boolean(shownRun.runId) && chainRun.ownerSid && !retryScope.disabled && (
         <WritingPausedRun
           sessionId={chainRun.ownerSid}
-          run={chainRun.run}
+          run={shownRun}
           hideTerminalContinue
           suppressedByEnhancedGoal={hasPausedChapterEnhancedGoal}
         />
@@ -1075,10 +1078,7 @@ export const AgentMessages = memo(function AgentMessages({
         projectPath={enhancedSessionScope?.projectPath ?? retryScope.projectPath ?? undefined}
         sessionId={enhancedSessionScope?.sessionId ?? retryScope.sessionId}
         inlineChainRun={
-          chainRun.run && {
-            ...chainRun.run,
-            sessionId: chainRun.ownerSid ?? chainRun.run.sessionId,
-          }
+          shownRun && { ...shownRun, sessionId: chainRun.ownerSid ?? shownRun.sessionId }
         }
         enhancedStatus={enhancedRuntime.status}
         enhancedGoals={enhancedRuntime.goals}

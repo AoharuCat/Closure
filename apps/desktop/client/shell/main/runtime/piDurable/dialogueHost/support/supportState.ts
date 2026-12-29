@@ -3,11 +3,15 @@ import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecut
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveEnhancedConfigForSessionTrack } from '../../../../ipc/dualTrackShellHelpers';
 import type { NativeChapterAuthorContinuation } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterAuthorContinuation';
+import type { PreparedOriginRecord } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterPreparedOrigin';
 import type { NativeEnhancedConversation } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
 import type { NativeEnhancedDecisionOriginal } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedDecisionAdmission';
 import type { SolverVisibility } from '../../nativeEnhancedVisibility';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
-import { isSafetyRefusalAssistantMessage, isSafetyRefusalText } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/refusalTurnRollback';
+import {
+  isSafetyRefusalAssistantMessage,
+  isSafetyRefusalText,
+} from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/refusalTurnRollback';
 import type { ChapterAuthor, ProjectHostState, TurnOutcome } from '../types/internalHostState';
 import { liveNativeChapterChainChecks } from '../types/ownerGuards';
 import {
@@ -34,14 +38,7 @@ type ChapterExecutionOrigin = {
   toolTaskId: number;
   paramsHash: string;
   callArgumentsHash: string;
-  preparedOrigin: {
-    version: 1;
-    conversationId: number;
-    submissionId: number;
-    requestId: string;
-    inputEntryId: number;
-    taskId: number;
-  };
+  preparedOrigin: PreparedOriginRecord;
   child: {
     sessionId: string;
     requestId: string;

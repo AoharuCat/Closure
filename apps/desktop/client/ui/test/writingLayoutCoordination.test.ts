@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  capturePreTurnStaleChain,
+  clearPreTurnStaleChain,
+  isPreTurnStaleChainRun,
+} from '../src/shared/store/agentSessionHelpers';
 import { useAppStore } from '../src/shared/store/appStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import {
@@ -10,6 +16,7 @@ import {
   applyInlineReviewReplacement,
   isPausedInPlanningStage,
   isStaleHistoricalChainIssue,
+  isSuppressedOwnChainRun,
   resolveOpenChapterSyncState,
 } from '../src/features/writing/writingDirectorTypes';
 import {
@@ -19,6 +26,7 @@ import {
   resolveWorkbenchDockedBeside,
   resolveWritingBaselineWidth,
   resolveWritingLayoutTier,
+  useAuxDrawerEscapeClose,
 } from '../src/features/writing/writingLayoutPolicy';
 
 describe('Wave #28-B: writing sidebar & director layout coordination', () => {
@@ -413,14 +421,58 @@ describe('Wave #28-B: writing sidebar & director layout coordination', () => {
     expect(afterSourceClosed.directorMode).toBe('docked');
   });
 
-  it('treats interrupted and same-session activeSessionRunning terminal statuses as stale', () => {
+  it('treats interrupted/error/aborted as stale only cross-session or when matching pre-turn snapshot', () => {
     expect(isStaleHistoricalChainIssue('s1', 's2', 'interrupted')).toBe(true);
     expect(isStaleHistoricalChainIssue('s1', 's1', 'interrupted', false)).toBe(false);
-    expect(isStaleHistoricalChainIssue('s1', 's1', 'aborted', true)).toBe(true);
-    expect(isStaleHistoricalChainIssue('s1', 's1', 'interrupted', true)).toBe(true);
-    expect(isStaleHistoricalChainIssue('s1', 's1', 'error', true)).toBe(true);
-    expect(isStaleHistoricalChainIssue('s1', 's1', 'running', true)).toBe(false);
-    expect(isStaleHistoricalChainIssue(null, 's1', 'error', true)).toBe(false);
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'aborted', true, true)).toBe(true);
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'interrupted', true, true)).toBe(true);
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'error', true, true)).toBe(true);
+    // Brand-new current-turn chain failures while running must stay visible.
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'error', true, false)).toBe(false);
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'aborted', true)).toBe(false);
+    expect(isStaleHistoricalChainIssue('s1', 's1', 'running', true, true)).toBe(false);
+    expect(isStaleHistoricalChainIssue(null, 's1', 'error', true, true)).toBe(false);
+
+    const oldRun = { runId: 'r1', status: 'aborted' as const, updatedAt: 200 };
+    const newRun = { runId: 'r2', status: 'error' as const, updatedAt: 400 };
+    const captured = capturePreTurnStaleChain({ s1: oldRun }, {}, 's1');
+    expect(isPreTurnStaleChainRun(oldRun, captured?.s1)).toBe(true);
+    expect(isPreTurnStaleChainRun({ ...oldRun }, captured?.s1)).toBe(true);
+    expect(isPreTurnStaleChainRun(newRun, captured?.s1)).toBe(false);
+    expect(clearPreTurnStaleChain(captured, 's1')?.s1).toBeUndefined();
+    expect(
+      isSuppressedOwnChainRun(oldRun as any, captured?.s1 as any, false, [
+        { role: 'user', createdAt: 100 },
+      ]),
+    ).toBe(false);
+    expect(
+      isSuppressedOwnChainRun(oldRun as any, captured?.s1 as any, true, [
+        { role: 'user', createdAt: 100 },
+      ]),
+    ).toBe(true);
+    expect(
+      isSuppressedOwnChainRun(oldRun as any, undefined, false, [
+        { role: 'user', createdAt: 100 },
+        { role: 'user', createdAt: 300 },
+      ]),
+    ).toBe(true);
+  });
+
+  it('closes overlay drawer on capture-phase Escape even when a document listener calls preventDefault', () => {
+    const onClose = vi.fn();
+    const { unmount } = renderHook(() => useAuxDrawerEscapeClose(true, onClose));
+    const tooltipSwallow = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') e.preventDefault();
+    };
+    document.addEventListener('keydown', tooltipSwallow, true);
+    try {
+      const ev = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+      window.dispatchEvent(ev);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener('keydown', tooltipSwallow, true);
+      unmount();
+    }
   });
 
   it('keeps Stage 3 review idle and highlights Stage 2 drafting during pre-draft planning pauses', () => {

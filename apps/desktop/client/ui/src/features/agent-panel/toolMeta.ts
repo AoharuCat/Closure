@@ -8,7 +8,11 @@
  * back to the raw id + a generic icon, so a new backend tool never renders blank.
  */
 
-import { SHARED_ERROR_RULES, matchWorkbenchFallback } from '../../shared/utils/agentErrorDisplay';
+import {
+  SHARED_ERROR_RULES,
+  matchWorkbenchFallback,
+  renderAgentErrorMessage,
+} from '../../shared/utils/agentErrorDisplay';
 import { extractDiscoverToolsData, isKnownToolDomain } from './discoverToolsParser';
 
 export type ToolPresentation = { icon: string; i18nKey: string };
@@ -269,16 +273,16 @@ export function extractToolOutputFirstLine(raw: string): string {
   return '';
 }
 
-/** Single-source predicate for failed tool output prefixes (`Error:` / `[error]` / `<harness>`). */
+/** Single-source predicate for failed tool output prefixes (`Error:` / `[error]` / `Chapter chain failed:` / `<harness>`). */
 export function isToolErrorOutput(output: unknown): boolean {
   if (typeof output !== 'string') return false;
   const trimmed = output.trimStart();
-  if (/^error\b/i.test(trimmed) || /^\[error\]/i.test(trimmed)) {
+  if (/^(?:error\b|\[error\]|chapter chain failed:)/i.test(trimmed)) {
     return true;
   }
   if (/^<harness\s*>/i.test(trimmed)) {
     const unwrapped = stripToolOutputHarnessShell(trimmed);
-    return /^(?:error\b|\[error\])/i.test(unwrapped);
+    return /^(?:error\b|\[error\]|chapter chain failed:)/i.test(unwrapped);
   }
   return false;
 }
@@ -368,28 +372,6 @@ function isChapterRunSummaryLike(v: unknown): v is ChapterRunSummaryLike {
 }
 
 const TOOL_ERROR_SLUG_RULES: ReadonlyArray<readonly [RegExp, string, string]> = [
-  [
-    /read-context-invalid-selection/i,
-    'agent.errorReadContextInvalidSelection',
-    '阅读范围候选项校验未通过，已跳过本次无效提问',
-  ],
-  [/read-context-chapter-unresolved/i, 'agent.errorChapterUnresolved', '尚未匹配到对应的章节文件'],
-  [
-    /\bnative-(?:chapter-)?source-(?:project-document-drift|document-semantic-mismatch|[a-z0-9-]*drift)\b/i,
-    'agent.errorNativeDocumentDrift',
-    '当前文档在写作过程中发生了同步变化，请确认最新正文已保存后重试或继续。',
-  ],
-  [
-    /\bnative-(?:chapter-)?source-(?!occurrence-unsettled\b)[a-z0-9-]+\b/i,
-    'agent.errorNativeSource',
-    '章节来源暂时无法核对。本步骤不能继续，请检查章节、设定和待处理的写入结果。',
-  ],
-  [/Harness is closed/i, 'agent.errorHarnessClosed', '模型连接通道已关闭'],
-  [
-    /native-original-request-live-owner-unavailable|workbench-ancestor-conversation-cancelled|workbench-legacy-resume-execution-authority-required/i,
-    'agent.errorAuthorityRevoked',
-    '当前对话已停止或执行授权已收回',
-  ],
   ...SHARED_ERROR_RULES.map(({ match, key, fallback }) => [match, key, fallback] as const),
   [
     /(?:effect-intent-record-failed:)?\bresource-blocked-unknown(?::[^\s]+)?/i,
@@ -455,6 +437,10 @@ export function humanizeToolErrorSlug(
   }
   for (const [pattern, key, fallback] of TOOL_ERROR_SLUG_RULES) {
     if (pattern.test(cleaned)) return translateIfPresent(t, key) ?? (t ? t(key) : fallback);
+  }
+  if (t) {
+    const rendered = renderAgentErrorMessage(cleaned, t);
+    if (rendered !== cleaned) return rendered;
   }
   return matchWorkbenchFallback(cleaned, t) ?? cleaned;
 }

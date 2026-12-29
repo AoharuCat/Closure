@@ -1,6 +1,10 @@
 import { PiAdmissionAuthorityError } from './authority';
 import { createHash } from 'node:crypto';
-import { readWorkbenchInputOrigin, type WorkbenchInputOrigin } from './workbenchInputOrigin';
+import {
+  readNativeWorkbenchToolInputOrigin,
+  type WorkbenchInputOrigin,
+} from './workbenchInputOrigin';
+export { readNativeWorkbenchToolInputOrigin };
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import {
   isRetiredExternalInvocation,
@@ -19,6 +23,8 @@ import type {
 import {
   cliObservedBudgetSchema,
   cliExecutionSourceSchema,
+  piNativeJsonCompletionAllowanceSchema,
+  piNativeMarkdownOutputAllocationSchema,
   textGenerationRequestSchema,
 } from '@closure/shared-contracts';
 import type { GatewayModelHardLimits } from './modelsGateway';
@@ -30,8 +36,6 @@ import {
 } from './runBudget';
 import { PREPARATION_ORIGIN_MEMO } from './nativePreparationWitness';
 import { JSON_COMPLETION_ALLOWANCE_REVISION } from './nativeJsonCompletion';
-import { piNativeJsonCompletionAllowanceSchema } from '@closure/shared-contracts';
-import { piNativeMarkdownOutputAllocationSchema } from '@closure/shared-contracts';
 import { MARKDOWN_OUTPUT_ALLOCATION_REVISION } from './nativeMarkdownOutputAllocation';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
@@ -109,9 +113,10 @@ export function qualifyNativeAuthorToolProducer(
   return qualifyNativeToolProducer(input, PREPARATION_ORIGIN_MEMO, input.acceptedParamsHash);
 }
 
+type NativeTxReader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;
 /** Main-only actual accepted input/tool witness. This does not qualify generic/image preparation. */
 export function qualifyNativeWorkbenchToolProducer(
-  tx: BetterSqliteTransactionContext,
+  tx: NativeTxReader,
   input: Parameters<typeof qualifyNativeLiveToolProducer>[0],
   projectPath: string,
   acceptedParamsHash?: string,
@@ -126,91 +131,33 @@ export function qualifyNativeWorkbenchToolProducer(
   return { ...producer, ...workbenchInputsBlock(origin) };
 }
 
-/** The same committed input origin qualifies both a running tool and its accepted result. */
-function readNativeWorkbenchToolInputOrigin(
-  tx: BetterSqliteTransactionContext,
-  input: Pick<
-    Parameters<typeof qualifyNativeLiveToolProducer>[0],
-    'generation' | 'assistant' | 'conversationId' | 'originalRequestId'
-  >,
-  projectPath: string,
-): WorkbenchInputOrigin {
-  const generation = input.generation,
-    assistant = input.assistant;
-  if (
-    !isPlainObject(generation) ||
-    !positive(generation.id) ||
-    !isPlainObject(assistant) ||
-    !Array.isArray(assistant.model) ||
-    !isPlainObject(assistant.model[0])
-  )
-    return refuse('workbench-current-tool-unavailable');
-  const message = assistant.model[0];
-  const diagnostics = Array.isArray(message.diagnostics)
-    ? message.diagnostics.filter(
-        (value) => isPlainObject(value) && value.type === 'closure.external-usage',
-      )
-    : [];
-  if (diagnostics.length > 1) return refuse('workbench-current-attempt-ambiguous');
-  const selected =
-    isPlainObject(diagnostics[0]) && isPlainObject(diagnostics[0].details)
-      ? diagnostics[0].details.invocationAttemptId
-      : undefined;
-  const rows = tx.allSync<{
-    attempt_id: string;
-    conversation_id: string;
-    task_id: string;
-    outcome_json: string;
-  }>(
-    typeof selected === 'string'
-      ? "SELECT attempt_id,conversation_id,task_id,outcome_json FROM closure_pi_attempts WHERE attempt_id=? AND phase='generation' AND status IN ('settled','dispatching','unknown')"
-      : "SELECT attempt_id,conversation_id,task_id,outcome_json FROM closure_pi_attempts WHERE task_id=? AND phase='generation' AND status='settled' LIMIT 129",
-    typeof selected === 'string' ? selected : String(generation.id),
-  );
-  if (rows.length > 128) return refuse('workbench-current-attempt-window');
-  const state = isPlainObject(generation.state) ? generation.state : undefined;
-  const outcome = isPlainObject(state?.outcome) ? state.outcome : undefined;
-  const terminalAttemptId =
-    state?.status === 'terminal' &&
-    outcome?.status === 'completed' &&
-    isPlainObject(outcome.result) &&
-    outcome.result.entryId === assistant.id &&
-    assistant.byTaskId === generation.id &&
-    String(assistant.conversationId) === input.conversationId &&
-    assistant.kind === 'pi.assistant' &&
-    assistant.model.length === 1 &&
-    message.role === 'assistant' &&
-    typeof selected === 'string'
-      ? selected
-      : undefined;
-  const origins: WorkbenchInputOrigin[] = [];
-  for (const row of rows) {
-    if (row.conversation_id !== input.conversationId) continue;
-    const facts = JSON.parse(row.outcome_json ?? 'null');
-    const origin = readWorkbenchInputOrigin(tx, {
-      conversationId: input.conversationId,
-      taskId: row.task_id,
-      originalRequestId: input.originalRequestId,
-      candidate: facts?.workbenchInputOrigin,
-      projectPath,
-    });
-    if (!origin) continue;
-    if (row.task_id !== String(generation.id)) {
-      const inherited = isPlainObject(generation.memos)
-        ? generation.memos['closure.external-invocation']
-        : undefined;
-      const hasInheritedMemo =
-        isPlainObject(inherited) &&
-        inherited.attemptId === row.attempt_id &&
-        inherited.taskId === row.task_id &&
-        inherited.originalRequestId === input.originalRequestId;
-      if (!hasInheritedMemo && terminalAttemptId !== row.attempt_id) continue;
-    }
-    origins.push(origin);
-  }
-  if (origins.length !== 1) return refuse('workbench-current-input-unqualified');
-  return origins[0];
-}
+const matchesOriginMemo = (
+  memo: unknown,
+  expected: {
+    conversationId: string;
+    taskId: number;
+    submissionId: number;
+    originalRequestId: string;
+    inputEntryId: number;
+  },
+  workbench?: WorkbenchInputOrigin,
+): boolean =>
+  workbench
+    ? isPlainObject(memo) &&
+      memo.kind === 'generic' &&
+      memo.version === 1 &&
+      memo.conversationId === Number(expected.conversationId) &&
+      memo.taskId === expected.taskId &&
+      canonicalJsonHash(memo.inputs as never) ===
+        canonicalJsonHash(workbench.inputs.map((item) => item.submissionId))
+    : isPlainObject(memo) &&
+      Object.keys(memo).length === 6 &&
+      memo.version === 1 &&
+      memo.conversationId === Number(expected.conversationId) &&
+      memo.submissionId === expected.submissionId &&
+      memo.requestId === expected.originalRequestId &&
+      memo.inputEntryId === expected.inputEntryId &&
+      memo.taskId === expected.taskId;
 
 function qualifyNativeToolProducer(
   input: Parameters<typeof qualifyNativeLiveToolProducer>[0],
@@ -307,28 +254,20 @@ function qualifyNativeToolProducer(
   )
     return refuse('live-dependencies-unsupported');
   const memo = isPlainObject(generation.memos) ? generation.memos[originMemoKey] : undefined;
-  if (workbench) {
-    if (
-      !isPlainObject(memo) ||
-      memo.kind !== 'generic' ||
-      memo.version !== 1 ||
-      String(memo.conversationId) !== input.conversationId ||
-      memo.taskId !== generation.id ||
-      canonicalJsonHash(memo.inputs as never) !==
-        canonicalJsonHash(workbench.inputs.map((item) => item.submissionId))
+  if (
+    !matchesOriginMemo(
+      memo,
+      {
+        conversationId: input.conversationId,
+        taskId: generation.id as number,
+        submissionId: submission.id,
+        originalRequestId: input.originalRequestId,
+        inputEntryId: submission.entry,
+      },
+      workbench,
     )
-      return refuse('workbench-live-origin-memo-mismatch');
-  } else if (
-    !isPlainObject(memo) ||
-    Object.keys(memo).length !== 6 ||
-    memo.version !== 1 ||
-    memo.conversationId !== Number(input.conversationId) ||
-    memo.submissionId !== submission.id ||
-    memo.requestId !== input.originalRequestId ||
-    memo.inputEntryId !== submission.entry ||
-    memo.taskId !== generation.id
   )
-    return refuse('live-origin-memo-mismatch');
+    return refuse(workbench ? 'workbench-live-origin-memo-mismatch' : 'live-origin-memo-mismatch');
   if (
     input.tools.length !== checkpoint.tools.length ||
     input.tools.some(
@@ -551,27 +490,7 @@ function readCapturedTool(
   // Terminal native task records intentionally omit memos. The producer froze this
   // exact live memo in the host manifest, whose committed result publication is checked by the caller.
   const memo = input.preparedOrigin;
-  if (workbench) {
-    if (
-      !isPlainObject(memo) ||
-      memo.kind !== 'generic' ||
-      memo.version !== 1 ||
-      memo.conversationId !== Number(input.conversationId) ||
-      memo.taskId !== input.taskId ||
-      canonicalJsonHash(memo.inputs as never) !==
-        canonicalJsonHash(workbench.inputs.map((item) => item.submissionId))
-    )
-      return refuse('accepted-tool-origin-memo-mismatch');
-  } else if (
-    !isPlainObject(memo) ||
-    Object.keys(memo).length !== 6 ||
-    memo.version !== 1 ||
-    memo.conversationId !== Number(input.conversationId) ||
-    memo.submissionId !== input.submissionId ||
-    memo.requestId !== input.originalRequestId ||
-    memo.inputEntryId !== input.inputEntryId ||
-    memo.taskId !== input.taskId
-  )
+  if (!matchesOriginMemo(memo, input, workbench))
     return refuse('accepted-tool-origin-memo-mismatch');
   const liveMemo = isPlainObject(generation.memos)
     ? generation.memos[PREPARATION_ORIGIN_MEMO]
@@ -586,13 +505,67 @@ function readCapturedTool(
   return { assistant, generation, state: generation.state, calls };
 }
 
+/** Resolve workbench origin: `'cancel'` allows aborted tasks/attempts; `'unanswered'` allows crashed
+ *  submissions only while keeping `abortRequested === false` and rejecting aborted attempts. */
+const resolveWorkbench = (
+  input: CapturedToolInput,
+  context?: { tx?: NativeTxReader; projectPath?: string; allowCancelled?: boolean },
+  mode?: 'cancel' | 'unanswered',
+) =>
+  isPlainObject(input.preparedOrigin) &&
+  input.preparedOrigin.kind === 'generic' &&
+  context?.tx &&
+  context.projectPath !== undefined
+    ? readNativeWorkbenchToolInputOrigin(context.tx, input, context.projectPath, {
+        allowCancelled: mode === 'cancel' || context.allowCancelled === true,
+        allowUnansweredSubmissions: mode === 'unanswered',
+      })
+    : undefined;
+
+const isOwnedTool = (
+  input: CapturedToolInput,
+  assistantId: unknown,
+  abortRequested: boolean,
+): input is CapturedToolInput & {
+  tool: Record<string, unknown> & { state: Record<string, unknown> };
+} =>
+  isPlainObject(input.tool) &&
+  input.tool.id === input.toolTaskId &&
+  input.tool.kind === 'pi.tool' &&
+  input.tool.owner === input.taskId &&
+  String(input.tool.conversationId) === input.conversationId &&
+  input.tool.abortRequested === abortRequested &&
+  isPlainObject(input.tool.input) &&
+  input.tool.input.assistant === assistantId &&
+  input.tool.input.callId === input.occurrence.callId &&
+  isPlainObject(input.tool.state);
+
+const capturedProducer = (
+  input: CapturedToolInput,
+  callCount: number,
+  workbench?: WorkbenchInputOrigin,
+): NativeLiveToolProducer => ({
+  taskId: input.taskId,
+  toolTaskId: input.toolTaskId,
+  submissionId: input.submissionId,
+  callCount,
+  paramsHash: input.paramsHash,
+  callArgumentsHash: input.callArgumentsHash,
+  ...workbenchInputsBlock(workbench),
+});
+
 /** Metadata cancellation only: this result cannot authorize execution or a claim. */
 export function readNativeCancelledChapterOwner(
   input: CapturedToolInput,
   forward = false,
+  context?: { tx?: NativeTxReader; projectPath?: string; allowCancelled?: boolean },
 ): { readonly kind: 'cancelled-chapter-owner' } {
-  const { assistant, generation, state } = readCapturedTool(input, true);
-  const { tool, occurrence } = input;
+  const { assistant, generation, state } = readCapturedTool(
+    input,
+    true,
+    resolveWorkbench(input, context, 'cancel'),
+  );
+  const { occurrence } = input;
   const checkpoint = state.checkpoint;
   const waiting =
     forward &&
@@ -614,21 +587,12 @@ export function readNativeCancelledChapterOwner(
     input.paramsHash !== input.callArgumentsHash ||
     generation.abortRequested !== true ||
     !(ended || waiting) ||
-    !isPlainObject(tool) ||
-    tool.id !== input.toolTaskId ||
-    tool.kind !== 'pi.tool' ||
-    tool.owner !== input.taskId ||
-    String(tool.conversationId) !== input.conversationId ||
-    tool.abortRequested !== true ||
-    !isPlainObject(tool.input) ||
-    tool.input.assistant !== assistant.id ||
-    tool.input.callId !== occurrence.callId ||
-    !isPlainObject(tool.state) ||
+    !isOwnedTool(input, assistant.id, true) ||
     (forward
-      ? tool.state.status !== 'running'
-      : tool.state.status !== 'terminal' ||
-        !isPlainObject(tool.state.outcome) ||
-        tool.state.outcome.status !== 'aborted')
+      ? input.tool.state.status !== 'running'
+      : input.tool.state.status !== 'terminal' ||
+        !isPlainObject(input.tool.state.outcome) ||
+        input.tool.state.outcome.status !== 'aborted')
   )
     return refuse('cancelled-chapter-owner-unavailable');
   return Object.freeze({ kind: 'cancelled-chapter-owner' });
@@ -648,56 +612,36 @@ const workbenchInputsBlock = (wb: WorkbenchInputOrigin | undefined) =>
 /** Read proof for an uncancelled chapter-chain parent tool whose turn crashed or errored before normal completion. */
 export function qualifyNativeUncancelledChapterToolProducer(
   input: CapturedToolInput,
-  context?: { tx: BetterSqliteTransactionContext; projectPath: string },
+  context?: { tx: NativeTxReader; projectPath: string },
 ): NativeLiveToolProducer {
-  const workbench =
-    isPlainObject(input.preparedOrigin) && input.preparedOrigin.kind === 'generic' && context
-      ? readNativeWorkbenchToolInputOrigin(context.tx, input, context.projectPath)
-      : undefined;
+  const workbench = resolveWorkbench(input, context, 'unanswered');
   const { assistant, generation, state, calls } = readCapturedTool(input, true, workbench);
-  const { tool, occurrence } = input;
   if (
-    occurrence.toolName !== 'write_chapter' ||
+    input.occurrence.toolName !== 'write_chapter' ||
     input.paramsHash !== input.callArgumentsHash ||
     generation.abortRequested !== false ||
     state.status !== 'terminal' ||
-    !isPlainObject(tool) ||
-    tool.id !== input.toolTaskId ||
-    tool.kind !== 'pi.tool' ||
-    tool.owner !== input.taskId ||
-    String(tool.conversationId) !== input.conversationId ||
-    tool.abortRequested !== false ||
-    !isPlainObject(tool.input) ||
-    tool.input.assistant !== assistant.id ||
-    tool.input.callId !== occurrence.callId ||
-    !isPlainObject(tool.state) ||
-    tool.state.status !== 'terminal'
+    !isOwnedTool(input, assistant.id, false) ||
+    input.tool.state.status !== 'terminal'
   )
     return refuse('uncancelled-chapter-tool-unavailable');
-  return {
-    taskId: input.taskId,
-    toolTaskId: input.toolTaskId,
-    submissionId: input.submissionId,
-    callCount: calls.length,
-    paramsHash: input.paramsHash,
-    callArgumentsHash: input.callArgumentsHash,
-    ...workbenchInputsBlock(workbench),
-  };
+  return capturedProducer(input, calls.length, workbench);
 }
 
 /** A separate read proof for an accepted tool. Live execution predicates stay live-only. */
 export function qualifyNativeAcceptedToolProducer(
   input: CapturedToolInput,
-  context?: { tx?: BetterSqliteTransactionContext; projectPath?: string; cancelling?: boolean },
+  context?: {
+    tx?: NativeTxReader;
+    projectPath?: string;
+    cancelling?: boolean;
+    allowCancelled?: boolean;
+  },
 ): NativeLiveToolProducer {
-  const wb = isPlainObject(input.preparedOrigin) && input.preparedOrigin.kind === 'generic';
-  const workbench =
-    wb && context?.tx && context.projectPath !== undefined
-      ? readNativeWorkbenchToolInputOrigin(context.tx, input, context.projectPath)
-      : undefined;
-  const cancel = context?.cancelling === true;
+  const cancel = context?.cancelling === true || context?.allowCancelled === true;
+  const workbench = resolveWorkbench(input, context, cancel ? 'cancel' : undefined);
   const { assistant, generation, state, calls } = readCapturedTool(input, cancel, workbench);
-  const { tool, result, occurrence } = input;
+  const { result, occurrence } = input;
   if (generation.abortRequested !== false) return refuse('accepted-tool-generation-unavailable');
   if (state.status === 'terminal') {
     const outcome = state.outcome;
@@ -722,26 +666,17 @@ export function qualifyNativeAcceptedToolProducer(
       return refuse('accepted-tool-generation-not-settled');
   }
   if (
-    !isPlainObject(tool) ||
-    tool.id !== input.toolTaskId ||
-    tool.kind !== 'pi.tool' ||
-    tool.owner !== input.taskId ||
-    String(tool.conversationId) !== input.conversationId ||
-    tool.abortRequested !== false ||
-    !isPlainObject(tool.input) ||
-    tool.input.assistant !== assistant.id ||
-    tool.input.callId !== occurrence.callId ||
-    !isPlainObject(tool.state) ||
-    tool.state.status !== 'terminal' ||
-    !isPlainObject(tool.state.outcome) ||
-    tool.state.outcome.status !== 'completed' ||
-    !isPlainObject(tool.state.outcome.result)
+    !isOwnedTool(input, assistant.id, false) ||
+    input.tool.state.status !== 'terminal' ||
+    !isPlainObject(input.tool.state.outcome) ||
+    input.tool.state.outcome.status !== 'completed' ||
+    !isPlainObject(input.tool.state.outcome.result)
   )
     return refuse('accepted-tool-task-unavailable');
   if (
     !isPlainObject(result) ||
     !positive(result.id) ||
-    result.id !== tool.state.outcome.result.entryId ||
+    result.id !== input.tool.state.outcome.result.entryId ||
     result.kind !== 'pi.tool-result' ||
     result.byTaskId !== input.toolTaskId ||
     String(result.conversationId) !== input.conversationId ||
@@ -754,15 +689,7 @@ export function qualifyNativeAcceptedToolProducer(
     result.model[0].isError !== false
   )
     return refuse('accepted-tool-result-unavailable');
-  return {
-    taskId: input.taskId,
-    toolTaskId: input.toolTaskId,
-    submissionId: input.submissionId,
-    callCount: calls.length,
-    paramsHash: input.paramsHash,
-    callArgumentsHash: input.callArgumentsHash,
-    ...workbenchInputsBlock(workbench),
-  };
+  return capturedProducer(input, calls.length, workbench);
 }
 
 /** Exact binding and producing-task holds. The host supplies current adjudication,

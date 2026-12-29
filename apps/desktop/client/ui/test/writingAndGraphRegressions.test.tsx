@@ -1,5 +1,13 @@
 import type { CharacterAssetCard } from '@closure/shared-contracts';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  GraphCommandController,
+  GraphEdge,
+  GraphWriteResult,
+  QualifiedGraphResult,
+} from '../src/features/characterGraph/domain/types';
+import { RelationshipDetail } from '../src/features/characterGraph/RelationshipDetail';
 import {
   buildCharacterLoreIndex,
   findCharacterLoreAtOffset,
@@ -135,5 +143,215 @@ describe('characterLoreHoverExtension (dot-separated names & pointer fallback)',
       if (origRange === undefined) delete docAny.caretRangeFromPoint;
       else docAny.caretRangeFromPoint = origRange;
     }
+  });
+});
+
+describe('RelationshipDetail delete flow (A-B2 regression)', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const baseContext = {
+    projectId: 'proj-1',
+    mode: 'authored' as const,
+    horizonRef: 'latest',
+    storyTimeRef: 'latest',
+    povRef: 'author',
+    sourceRevision: 'src-1',
+    projectionRevision: 'proj-rev-1',
+    semanticRevision: 3,
+  };
+
+  const baseEdge: GraphEdge = {
+    id: 'edge-1',
+    from: 'char-a',
+    to: 'char-b',
+    relationType: 'ally',
+    label: '旧友',
+    sourceRefs: [],
+    locked: false,
+    qualificationKey: 'qk-edge-1',
+    domain: 'authored',
+    actuality: 'established',
+    evidenceState: 'supported',
+    evidence: [],
+  };
+
+  const baseResult: QualifiedGraphResult = {
+    requestId: 'req-1',
+    context: baseContext,
+    qualification: { kind: 'producer-qualified', contextKey: 'ctx-1' },
+    scope: { kind: 'local', focusNodeIds: ['char-a'], depth: 1 },
+    completeness: 'complete',
+    nodes: [
+      {
+        id: 'char-a',
+        assetCardId: 'char-a',
+        label: '林岚',
+        type: 'character',
+        aliases: [],
+        status: 'available',
+        locked: false,
+        qualificationKey: 'qk-a',
+      },
+      {
+        id: 'char-b',
+        assetCardId: 'char-b',
+        label: '周澈',
+        type: 'character',
+        aliases: [],
+        status: 'available',
+        locked: false,
+        qualificationKey: 'qk-b',
+      },
+    ],
+    edges: [baseEdge],
+    diagnostics: [],
+    work: { visitedNodes: 2, examinedEdges: 1, sourceReads: 0 },
+  };
+
+  function makeCommands(outcome: GraphWriteResult, recordOnExecute: boolean) {
+    let snapshot: {
+      operations: Array<{
+        operationId: string;
+        projectId: string;
+        status: GraphWriteResult['status'];
+        operationKind: 'remove-edge';
+        targetId: string;
+        targetKind: 'edge';
+        canUndo: boolean;
+      }>;
+      layouts: never[];
+    } = { operations: [], layouts: [] };
+    const listeners = new Set<() => void>();
+    const execute = vi.fn(async () => {
+      if (recordOnExecute) {
+        snapshot = {
+          operations: [
+            {
+              operationId: 'op-del-1',
+              projectId: baseContext.projectId,
+              status: outcome.status,
+              operationKind: 'remove-edge',
+              targetId: baseEdge.id,
+              targetKind: 'edge',
+              canUndo: false,
+            },
+          ],
+          layouts: [],
+        };
+        for (const listener of listeners) listener();
+      }
+      return outcome;
+    });
+    const controller = {
+      execute,
+      getSnapshot: () => snapshot,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    } as unknown as GraphCommandController;
+    return { controller, execute };
+  }
+
+  function renderDetail(controller: GraphCommandController) {
+    const onDraft = vi.fn();
+    const onClose = vi.fn();
+    const t = (key: string) => key;
+    render(
+      <RelationshipDetail
+        edge={baseEdge}
+        result={baseResult}
+        commands={controller}
+        navigation={{ openEvidence: vi.fn(async () => 'opened' as const) }}
+        t={t}
+        draft={{}}
+        onDraft={onDraft}
+        onSubmit={vi.fn()}
+        onSubmissionResult={vi.fn()}
+        canRetainDraft={true}
+        onClose={onClose}
+        onRefresh={vi.fn(async () => {})}
+        newOperationId={() => 'op-del-1'}
+      />,
+    );
+    return { onDraft, onClose };
+  }
+
+  it('deletes in 2 clicks without an accordion header button and closes on applied', async () => {
+    const { controller, execute } = makeCommands(
+      {
+        status: 'applied',
+        projectId: baseContext.projectId,
+        operationId: 'op-del-1',
+        semanticRevision: 4,
+      },
+      true,
+    );
+    const { onDraft, onClose } = renderDetail(controller);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'edit' }));
+    const deleteButtons = screen.getAllByRole('button', { name: 'deleteRelationship' });
+    expect(deleteButtons).toHaveLength(1);
+
+    fireEvent.click(deleteButtons[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'confirmDeleteRelationship' }));
+
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operationId: 'op-del-1',
+        delta: { op: 'remove-edge', edgeId: 'edge-1' },
+      }),
+    );
+    await waitFor(() => {
+      expect(onDraft).toHaveBeenCalledWith({});
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('surfaces rejected/conflict/unknown notices even when the operation is in snapshot', async () => {
+    const { controller } = makeCommands(
+      {
+        status: 'conflict',
+        projectId: baseContext.projectId,
+        operationId: 'op-del-1',
+        semanticRevision: 4,
+        message: 'stale',
+      },
+      true,
+    );
+    const { onClose } = renderDetail(controller);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'deleteRelationship' }));
+    fireEvent.click(screen.getByRole('button', { name: 'confirmDeleteRelationship' }));
+
+    expect(await screen.findByText('conflict')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'deleteRelationship' })).toBeTruthy();
+  });
+
+  it('maps unknown delete outcome to unknownResult notice without closing', async () => {
+    const { controller } = makeCommands(
+      {
+        status: 'unknown',
+        projectId: baseContext.projectId,
+        operationId: 'op-del-1',
+        message: 'timeout',
+      },
+      true,
+    );
+    const { onClose } = renderDetail(controller);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'deleteRelationship' }));
+    fireEvent.click(screen.getByRole('button', { name: 'confirmDeleteRelationship' }));
+
+    expect((await screen.findAllByText('unknownResult')).length).toBeGreaterThanOrEqual(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

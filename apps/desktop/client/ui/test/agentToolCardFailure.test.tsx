@@ -1,17 +1,4 @@
-/**
- * 09-20 F17 W4（design §5 / AC4 / G3=F18）：失败工具调用的如实呈现。
- * 真机实证：桥车道 write_chapter 抛 `Unknown tool`、零产出，对话流卡片却显
- * 「✓ 已应用」（DiffCard auto 分支 + edit_document 图标）——失败与成功呈现无差别。
- *
- * 修复面（链路约定不新增通道）：两车道失败合成同形 `Error: <message>` 前缀
- * tool 结果（HTTP runLoop loop.ts 三处 / 桥 persistToolCallPair bridgeExecutor.ts），
- * UI 判据单源化 isToolErrorOutput；AgentMessageItem 的 WRITE_TOOLS 渲染路由拒失败
- * 结果进 DiffCard（防「✓ 已应用/已处理」误导壳），落 stepResults → AgentToolCard
- * 失败态（⚠ + 错误类 + 展开可读错误原文——HTTP 车道工具卡失败先例同构）。
- *
- * 覆盖三层：纯谓词 / AgentToolCard 两态 / AgentMessages 全链路由（真实拦截位，
- * mirror agentChainDirectiveCard.test 先例）。
- */
+/** Failed tool result presentation tests: isToolErrorOutput, AgentToolCard, AgentMessages. */
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
@@ -782,23 +769,17 @@ describe('PiDurable <harness> 外壳剥离、错误态识别与中止摘要本�
 
   it('humanizeToolErrorSlug 与 toolSummary 将 Tool ask_author / 通用 Tool <name> was aborted 本地化且绝不裸露 <harness>', () => {
     const askAborted = '<harness>\n[error] Tool ask_author was aborted\n</harness>';
-    expect(toolSummary({ toolName: 'ask_author', output: askAborted }, tZh)).toBe('提问等待已中止');
-    expect(toolSummary({ toolName: 'ask_author', output: askAborted }, tEn)).toBe(
-      'Author prompt aborted',
-    );
-    expect(humanizeToolErrorSlug(askAborted)).toBe('Tool ask_author was aborted');
-
     const genericAborted = '<harness>\n[error] Tool read_chapters was aborted\n</harness>';
-    expect(toolSummary({ toolName: 'read_chapters', output: genericAborted }, tZh)).toBe(
-      '工具调用已中止',
-    );
-    expect(toolSummary({ toolName: 'read_chapters', output: genericAborted }, tEn)).toBe(
-      'Tool call aborted',
-    );
-
-    expect(
-      toolSummary({ toolName: 'ask_author', output: '<harness>\n</harness>' }, tZh),
-    ).toBeUndefined();
+    expect(humanizeToolErrorSlug(askAborted)).toBe('Tool ask_author was aborted');
+    expect(toolSummary({ toolName: 'ask_author', output: askAborted }, tZh)).toBe('提问等待已中止');
+    for (const [toolName, output, t, expected] of [
+      ['ask_author', askAborted, tEn, 'Author prompt aborted'],
+      ['read_chapters', genericAborted, tZh, '工具调用已中止'],
+      ['read_chapters', genericAborted, tEn, 'Tool call aborted'],
+      ['ask_author', '<harness>\n</harness>', tZh, undefined],
+    ] as const) {
+      expect(toolSummary({ toolName, output }, t)).toBe(expected);
+    }
   });
 
   it('AgentMessages + TurnTrace 渲染中止的 ask_author 工具卡为错误态、显示自然摘要，且展开正文零 <harness> 裸露', () => {
@@ -842,5 +823,22 @@ describe('PiDurable <harness> 外壳剥离、错误态识别与中止摘要本�
     expect(bodyOutput).toContain('[error] Tool ask_author was aborted');
     expect(bodyOutput).not.toContain('<harness>');
     expect(bodyOutput).not.toContain('</harness>');
+  });
+
+  it('BUG B-B1: 展开 workbench-chapter-recovery 本地化错误且不裸露英文slug', () => {
+    const raw = 'Chapter chain failed: native-chapter-operation:checkpoint-original-unavailable';
+    const { container } = render(
+      <AgentToolCard
+        result={{
+          toolName: 'write_chapter',
+          output: raw,
+          metadata: { type: 'workbench-chapter-recovery', reason: raw },
+        }}
+      />,
+    );
+    fireEvent.click(container.querySelector('.agent-tool-card-header') as HTMLElement);
+    const out = container.querySelector('.agent-tool-card-output')?.textContent ?? '';
+    expect(out).toBe(tZh('agent.errorNativeChapter'));
+    expect(out).not.toMatch(/Chapter chain failed|native-chapter-operation/i);
   });
 });

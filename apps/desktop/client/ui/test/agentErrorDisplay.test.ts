@@ -1,5 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { humanizeToolErrorSlug } from '../src/features/agent-panel/toolMeta';
+import {
+  humanizeToolErrorSlug,
+  isToolErrorOutput,
+  toolSummary,
+} from '../src/features/agent-panel/toolMeta';
 import { humanizeOutcomeErrorLine } from '../src/features/writing/chainOutcomeProjection';
 import enAgentRaw from '../src/shared/i18n/en-US/agent.yaml?raw';
 import { _seedI18nMessagesForTest, translate } from '../src/shared/i18n/useI18n';
@@ -461,5 +465,58 @@ describe('model admission error classification', () => {
         `节点失败：${tZh('agent.errorNativeCheckpointCurrentUnavailable')}`,
       );
     }
+  });
+
+  it('Fix Wave #32 (B-B1): localizes Chapter chain failed native-chapter-operation and native-one-shot-original slugs everywhere without leaking raw English', () => {
+    const cases: Array<[string, string]> = [
+      [
+        'Chapter chain failed: native-chapter-operation:checkpoint-original-unavailable',
+        'agent.errorNativeChapter',
+      ],
+      [
+        'Chapter chain failed: native-one-shot-original-live-origin-memo-mismatch',
+        'agent.errorNativeOriginal',
+      ],
+      [
+        'Chapter chain failed: native-one-shot-original-live-record-corrupt',
+        'agent.errorNativeLiveRecordCorrupt',
+      ],
+      [
+        'Chapter chain failed: native-chapter-checkpoint-current-unavailable',
+        'agent.errorNativeCheckpointCurrentUnavailable',
+      ],
+      ['Chapter chain failed: native-chapter-checkpoint-corrupt', 'agent.errorChainResumeRefused'],
+      ['Chapter chain failed: native-operation-budget-exhausted', 'agent.errorNativeBudget'],
+      ['Chapter chain failed: native-chapter-source-missing', 'agent.errorNativeSource'],
+      ['Chapter chain failed: native-operation:unexpected-state', 'agent.errorNativeOriginal'],
+      [
+        '<harness>\n[error] Chapter chain failed: native-chapter-operation:checkpoint-original-unavailable\n</harness>',
+        'agent.errorNativeChapter',
+      ],
+    ];
+    for (const [raw, key] of cases) {
+      expect(isToolErrorOutput(raw)).toBe(true);
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh(key));
+      expect(en).toBe(tEn(key));
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(zh).not.toMatch(
+        /Chapter chain failed|native-chapter-operation|native-one-shot-original|native-chapter-checkpoint|native-operation|native-chapter-source/i,
+      );
+      expect(en).not.toMatch(
+        /Chapter chain failed|native-chapter-operation|native-one-shot-original|native-chapter-checkpoint|native-operation|native-chapter-source/i,
+      );
+    }
+    expect(
+      toolSummary(
+        {
+          toolName: 'write_chapter',
+          output: 'Chapter chain failed: native-chapter-operation:checkpoint-original-unavailable',
+        },
+        tZh,
+      ),
+    ).toBe(tZh('agent.errorNativeChapter'));
   });
 });

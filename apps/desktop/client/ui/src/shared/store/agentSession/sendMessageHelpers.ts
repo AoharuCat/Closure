@@ -8,7 +8,11 @@ import { endSessionRunPhase } from '../agentRunPhaseTracker';
 import { syncSessionDraftAttachments } from '../agentBackgroundUnread';
 import { sameProjectPath } from '../projectRunBusy';
 import type { AgentRunState } from '../agentEvents';
-import { hasOnlyRecoveredPendingQuestions, type PendingQuestionLike } from '../agentSessionHelpers';
+import {
+  clearPreTurnStaleChain,
+  hasOnlyRecoveredPendingQuestions,
+  type PendingQuestionLike,
+} from '../agentSessionHelpers';
 import type { AgentSessionCoordinator, AgentSessionDeps, InboxUploadEntry } from './types';
 
 export const ABORT_CONVERGE_TIMEOUT_MS = 1500;
@@ -234,6 +238,7 @@ export function settleSendInvoke(args: {
   purgeSessionStreams({ getState: get, setState: set }, sid);
   set((s) => {
     const nextRetry = omitSessionRetryKey(s.modelRetryBySession, sid);
+    const nextPreTurn = clearPreTurnStaleChain(s.preTurnStaleChainBySession, sid);
     const clearTool = s.toolPhase?.sid === sid ? { toolPhase: undefined } : {};
     const viewPatch =
       isCurrentScope() && s.agentSessionId === sid
@@ -249,6 +254,9 @@ export function settleSendInvoke(args: {
         : {};
     return {
       ...(nextRetry ? { modelRetryBySession: nextRetry } : {}),
+      ...(nextPreTurn !== s.preTurnStaleChainBySession
+        ? { preTurnStaleChainBySession: nextPreTurn ?? {} }
+        : {}),
       ...clearTool,
       ...viewPatch,
     };
@@ -336,6 +344,7 @@ export function buildCancelSessionPatch(
   settleMsg: (m: AgentMessage) => AgentMessage,
 ): Partial<AgentSessionDeps> {
   const nextRetry = omitSessionRetryKey(s.modelRetryBySession, sid);
+  const nextPreTurn = clearPreTurnStaleChain(s.preTurnStaleChainBySession, sid);
   const nextUnread = omitUnreadReply(s.unreadReplyBySession, sid);
   const nextInterrupted = s.interruptedWorkItems.filter(
     (item) => item.sessionId !== sid && item.id !== sid,
@@ -357,6 +366,9 @@ export function buildCancelSessionPatch(
     activeSessionRunning: false,
     agentMessages: s.agentMessages.map(settleMsg),
     ...(nextRetry ? { modelRetryBySession: nextRetry } : {}),
+    ...(nextPreTurn !== s.preTurnStaleChainBySession
+      ? { preTurnStaleChainBySession: nextPreTurn ?? {} }
+      : {}),
     ...(nextUnread !== s.unreadReplyBySession ? { unreadReplyBySession: nextUnread } : {}),
     ...(nextInterrupted.length !== s.interruptedWorkItems.length
       ? { interruptedWorkItems: nextInterrupted }

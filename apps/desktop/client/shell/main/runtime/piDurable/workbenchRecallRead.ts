@@ -21,6 +21,7 @@ import {
 import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { sqliteDbAsReadTx } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterPreparedOrigin';
 import {
   qualifyNativeOriginalAnswer,
   qualifyNativeAcceptedToolProducer,
@@ -59,10 +60,8 @@ const operationHash = (ref: import('@closure/shared-contracts').PiNativeOperatio
     sessionId: ref.sessionId,
     originalRequestId: ref.originalRequestId,
   });
-function parseRecord(text: string): Record<string, unknown> {
-  if (Buffer.byteLength(text) > recordLimit) return fail('record-budget');
-  return object.parse(JSON.parse(text));
-}
+const parseRecord = (text: string): Record<string, unknown> =>
+  Buffer.byteLength(text) > recordLimit ? fail('record-budget') : object.parse(JSON.parse(text));
 interface Checkpoint {
   project_path: string;
   parent_session_id: string;
@@ -76,16 +75,14 @@ interface Checkpoint {
   created_at_ms: number;
 }
 function readonlyNativeReader(db: Database.Database): BetterSqliteTransactionContext {
-  const getSync = <T extends object>(sql: string, ...args: SqliteValue[]) =>
-    db.prepare(sql).get(...args) as T | undefined;
-  const allSync = <T extends object>(sql: string, ...args: SqliteValue[]) =>
-    db.prepare(sql).all(...args) as T[];
+  const read = sqliteDbAsReadTx(db);
   const refuseWrite = (): never => fail('readonly-proof-mutation-refused');
   return {
-    getSync,
-    allSync,
-    get: async <T extends object>(sql: string, ...args: SqliteValue[]) => getSync<T>(sql, ...args),
-    all: async <T extends object>(sql: string, ...args: SqliteValue[]) => allSync<T>(sql, ...args),
+    ...read,
+    get: async <T extends object>(sql: string, ...args: SqliteValue[]) =>
+      read.getSync<T>(sql, ...args),
+    all: async <T extends object>(sql: string, ...args: SqliteValue[]) =>
+      read.allSync<T>(sql, ...args),
     execSync: refuseWrite,
     runSync: refuseWrite,
     exec: async () => refuseWrite(),
@@ -695,29 +692,32 @@ export function readWorkbenchRecallSnapshot(raw: WorkbenchRecallBasis): Workbenc
         )
           continue;
         const tool = get('tasks', proof.toolTaskId);
-        const state = object.parse(tool.state);
-        const outcome = object.parse(state.outcome);
-        const result = object.parse(outcome.result);
-        const toolResult = get('entries', result.entryId);
+        const toolResult = get(
+          'entries',
+          object.parse(object.parse(object.parse(tool.state).outcome).result).entryId,
+        );
         if (!positive(toolResult.id) || toolResult.id >= Number(basis.entryId)) continue;
-        qualifyNativeAcceptedToolProducer({
-          conversationId,
-          originalRequestId: operation.originalRequestId,
-          occurrence,
-          submissionId: proof.submissionId as number,
-          inputEntryId: proof.inputEntryId as number,
-          taskId: proof.taskId,
-          toolTaskId: proof.toolTaskId,
-          paramsHash: String(proof.paramsHash),
-          callArgumentsHash: String(proof.callArgumentsHash),
-          preparedOrigin: proof.preparedOrigin,
-          submission,
-          inputEntry: input,
-          assistant: get('entries', Number(occurrence.sourceMessageId.slice(3))),
-          generation: get('tasks', proof.taskId),
-          tool,
-          result: toolResult,
-        });
+        qualifyNativeAcceptedToolProducer(
+          {
+            conversationId,
+            originalRequestId: operation.originalRequestId,
+            occurrence,
+            submissionId: proof.submissionId as number,
+            inputEntryId: proof.inputEntryId as number,
+            taskId: proof.taskId,
+            toolTaskId: proof.toolTaskId,
+            paramsHash: String(proof.paramsHash),
+            callArgumentsHash: String(proof.callArgumentsHash),
+            preparedOrigin: proof.preparedOrigin,
+            submission,
+            inputEntry: input,
+            assistant: get('entries', Number(occurrence.sourceMessageId.slice(3))),
+            generation: get('tasks', proof.taskId),
+            tool,
+            result: toolResult,
+          },
+          { tx, projectPath: basis.projectPath },
+        );
         owned = true;
       }
       if (!direct && !owned) continue;

@@ -480,9 +480,11 @@ export function useAuxDrawerEscapeClose(open: boolean, onClose: () => void): voi
       if (useModalStackStore.getState().hasAnyModal() || hasActiveBlockingModal()) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest(DETAIL_PANE_ESC_IGNORE_SELECTOR)) return;
+      if (document.querySelector('[role="menu"], [role="listbox"]')) return;
+      e.preventDefault();
       onCloseRef.current();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [open]);
 }

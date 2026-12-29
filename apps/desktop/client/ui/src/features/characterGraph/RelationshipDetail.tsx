@@ -201,17 +201,14 @@ export function RelationshipDetail({
         authority: { kind: 'user', actionId: operationId },
         delta: { op: 'remove-edge', edgeId: edge.id },
       });
-      if (
-        alive.current &&
-        !commands.getSnapshot().operations.some((item) => item.operationId === operationId)
-      )
-        setNotice(
-          outcome.status === 'applied'
-            ? 'saved'
-            : outcome.status === 'unknown'
-              ? 'unknownResult'
-              : outcome.status,
-        );
+      if (!alive.current) return;
+      setConfirmDelete(false);
+      if (outcome.status === 'applied') {
+        onDraft({});
+        onClose();
+        return;
+      }
+      setNotice(outcome.status === 'unknown' ? 'unknownResult' : outcome.status);
     } catch {
       if (alive.current) setNotice('saveFailed');
     } finally {
@@ -478,7 +475,7 @@ export function RelationshipDetail({
             </Button>
           </div>
           {canDelete && (
-            <PanelSection title={t('deleteRelationship')} defaultOpen={false}>
+            <PanelSection title={t('deleteRelationship')} collapsible={false}>
               <p>{t('deleteRelationshipExplanation')}</p>
               {confirmDelete ? (
                 <div role="group" aria-label={t('confirmDeleteRelationship')}>

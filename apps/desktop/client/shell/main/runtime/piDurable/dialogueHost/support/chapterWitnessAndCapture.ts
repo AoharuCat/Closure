@@ -8,10 +8,14 @@ import {
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import {
+  captureChapterPreparedOrigin,
+  qualifyNativeChapterToolProducer,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterPreparedOrigin';
+import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   parseNativeLiveToolOccurrence,
   qualifyNativeAcceptedToolProducer,
-  qualifyNativeConfiguredRoleToolProducer,
+  readNativeWorkbenchToolInputOrigin,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
@@ -24,6 +28,51 @@ import type {
 } from '@closure/shared-contracts';
 import type { HostKernel } from '../kernel/kernelSessionMappings';
 import type { ChapterExecutionOrigin, SupportState } from './supportState';
+
+function hasWorkbenchGenerationAttemptInTx(
+  tx: BetterSqliteTransactionContext,
+  conversationId: string,
+  taskId: string,
+  assistant: unknown,
+): boolean {
+  const rows = tx.allSync<{ outcome_json: string | null }>(
+    "SELECT outcome_json FROM closure_pi_attempts WHERE conversation_id=? AND task_id=? AND phase='generation' LIMIT 129",
+    conversationId,
+    taskId,
+  );
+  if (rows.length > 128) return sessionRefusal('native-chapter-author-attempt-window');
+  const message =
+    isPlainObject(assistant) && Array.isArray(assistant.model) && isPlainObject(assistant.model[0])
+      ? assistant.model[0]
+      : undefined;
+  const externalDiagnostics = Array.isArray(message?.diagnostics)
+    ? message.diagnostics.filter(
+        (value) => isPlainObject(value) && value.type === 'closure.external-usage',
+      )
+    : [];
+  const allRows = [...rows];
+  for (const diagnostic of externalDiagnostics) {
+    const details = isPlainObject(diagnostic.details) ? diagnostic.details : undefined;
+    const externalAttemptId =
+      typeof details?.invocationAttemptId === 'string'
+        ? details.invocationAttemptId
+        : typeof details?.externalAttemptId === 'string'
+          ? details.externalAttemptId
+          : undefined;
+    if (externalAttemptId) {
+      const extRow = tx.getSync<{ outcome_json: string | null }>(
+        "SELECT outcome_json FROM closure_pi_attempts WHERE conversation_id=? AND attempt_id=? AND phase='generation'",
+        conversationId,
+        externalAttemptId,
+      );
+      if (extRow) allRows.push(extRow);
+    }
+  }
+  return allRows.some((row) => {
+    const facts: unknown = JSON.parse(row.outcome_json ?? 'null');
+    return isPlainObject(facts) && facts.workbenchInputOrigin !== undefined;
+  });
+}
 
 export function createChapterWitnessAndCapture(kernel: HostKernel, state: SupportState) {
   const {
@@ -129,10 +178,14 @@ export function createChapterWitnessAndCapture(kernel: HostKernel, state: Suppor
         isPlainObject(checkpoint) && Array.isArray(checkpoint.tools) ? checkpoint.tools : [];
       if (tools.length > LIVE_TOOL_ORIGIN_SCAN_LIMIT)
         return sessionRefusal('native-chapter-author-tool-window');
-      const producer = qualifyNativeConfiguredRoleToolProducer({
-        ...base,
-        tools: tools.map((id) => chapterRecord(tx, 'tasks', Number(id))),
-      });
+      const producer = qualifyNativeChapterToolProducer(
+        tx,
+        {
+          ...base,
+          tools: tools.map((id) => chapterRecord(tx, 'tasks', Number(id))),
+        },
+        projectPath,
+      );
       if (
         producer.taskId !== proof.taskId ||
         producer.toolTaskId !== proof.toolTaskId ||
@@ -147,25 +200,43 @@ export function createChapterWitnessAndCapture(kernel: HostKernel, state: Suppor
         isPlainObject(outcome) && isPlainObject(outcome.result)
           ? chapterRecord(tx, 'entries', Number(outcome.result.entryId))
           : undefined;
-      qualifyNativeAcceptedToolProducer({
-        ...base,
+      const fallbackSixKey = {
+        version: 1 as const,
+        conversationId: Number(proof.conversationId),
+        requestId: authorRef.originalRequestId,
         submissionId: proof.submissionId,
         inputEntryId: proof.inputEntryId,
         taskId: proof.taskId,
-        toolTaskId: proof.toolTaskId,
-        paramsHash: proof.paramsHash,
-        callArgumentsHash: proof.paramsHash,
-        tool,
-        result,
-        preparedOrigin: {
+      };
+      let preparedOrigin: unknown = captureChapterPreparedOrigin(generation, fallbackSixKey);
+      if (
+        preparedOrigin === fallbackSixKey &&
+        hasWorkbenchGenerationAttemptInTx(tx, proof.conversationId, String(proof.taskId), assistant)
+      ) {
+        const wb = readNativeWorkbenchToolInputOrigin(tx, base, projectPath);
+        preparedOrigin = {
           version: 1,
+          kind: 'generic',
           conversationId: Number(proof.conversationId),
-          requestId: authorRef.originalRequestId,
+          taskId: proof.taskId,
+          inputs: wb.inputs.map((item) => item.submissionId),
+        };
+      }
+      qualifyNativeAcceptedToolProducer(
+        {
+          ...base,
           submissionId: proof.submissionId,
           inputEntryId: proof.inputEntryId,
           taskId: proof.taskId,
+          toolTaskId: proof.toolTaskId,
+          paramsHash: proof.paramsHash,
+          callArgumentsHash: proof.paramsHash,
+          tool,
+          result,
+          preparedOrigin,
         },
-      });
+        { tx, projectPath },
+      );
     }
     // This reads the new source independently. It cannot recurse into the old-source exception.
     const currentAuthor = exactOperationBindingInTx(
@@ -221,16 +292,20 @@ export function createChapterWitnessAndCapture(kernel: HostKernel, state: Suppor
       isPlainObject(checkpoint) && Array.isArray(checkpoint.tools) ? checkpoint.tools : [];
     if (tools.length > LIVE_TOOL_ORIGIN_SCAN_LIMIT)
       return sessionRefusal('native-chapter-checkpoint-origin-window-unsupported');
-    const producer = qualifyNativeConfiguredRoleToolProducer({
-      conversationId,
-      originalRequestId: parent.originalRequestId,
-      occurrence,
-      submission,
-      inputEntry: chapterRecord(tx, 'entries', Number(submission.entry)),
-      assistant,
-      generation,
-      tools: tools.map((id) => chapterRecord(tx, 'tasks', Number(id))),
-    });
+    const producer = qualifyNativeChapterToolProducer(
+      tx,
+      {
+        conversationId,
+        originalRequestId: parent.originalRequestId,
+        occurrence,
+        submission,
+        inputEntry: chapterRecord(tx, 'entries', Number(submission.entry)),
+        assistant,
+        generation,
+        tools: tools.map((id) => chapterRecord(tx, 'tasks', Number(id))),
+      },
+      projectPath,
+    );
     const parentBinding = tx.getSync<{ binding_json: string }>(
       'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
       conversationId,
@@ -372,14 +447,14 @@ export function createChapterWitnessAndCapture(kernel: HostKernel, state: Suppor
       toolTaskId: producer.toolTaskId,
       paramsHash: producer.paramsHash,
       callArgumentsHash: producer.paramsHash,
-      preparedOrigin: {
+      preparedOrigin: captureChapterPreparedOrigin(generation, {
         version: 1,
         conversationId: Number(conversationId),
         submissionId: producer.submissionId,
         requestId: parent.originalRequestId,
         inputEntryId: Number(submission.entry),
         taskId: producer.taskId,
-      },
+      }),
       child,
     };
     return JSON.stringify(origin);

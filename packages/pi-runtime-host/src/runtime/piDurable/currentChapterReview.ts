@@ -32,6 +32,7 @@ import {
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
 } from './nativeOperation';
+import { sqliteDbAsReadTx } from './nativeChapterPreparedOrigin';
 import {
   parseNativeLiveToolOccurrence,
   qualifyNativeAcceptedToolProducer,
@@ -444,22 +445,21 @@ function qualifySourceLineage(
         } else {
           const outcome = object.parse(toolState.outcome);
           const resultId = object.parse(outcome.result).entryId;
-          qualifyNativeAcceptedToolProducer({
-            ...proof,
-            preparedOrigin: proof.preparedOrigin,
-            originalRequestId: parent.operation.originalRequestId,
-            occurrence,
-            submission: record('submissions', proof.submissionId, proof.conversationId),
-            inputEntry: record('entries', proof.inputEntryId, proof.conversationId),
-            assistant: record(
-              'entries',
-              Number(occurrence.sourceMessageId.slice(3)),
-              proof.conversationId,
-            ),
-            generation,
-            tool,
-            result: record('entries', resultId, proof.conversationId),
-          });
+          const assistantId = Number(occurrence.sourceMessageId.slice(3));
+          qualifyNativeAcceptedToolProducer(
+            {
+              ...proof,
+              originalRequestId: parent.operation.originalRequestId,
+              occurrence,
+              submission: record('submissions', proof.submissionId, proof.conversationId),
+              inputEntry: record('entries', proof.inputEntryId, proof.conversationId),
+              assistant: record('entries', assistantId, proof.conversationId),
+              generation,
+              tool,
+              result: record('entries', resultId, proof.conversationId),
+            },
+            { tx: sqliteDbAsReadTx(db), projectPath },
+          );
           if (lineage.length === 1) {
             acceptedToolParentKey = JSON.stringify([
               parent.operation.sessionId,

@@ -1,14 +1,14 @@
 import path from 'node:path';
-import type {
-  ChapterAcceptArtifact,
-  PiNativeConsumedFileState,
-  PiNativeChapterSourceReceipt,
-  PiNativeOperationRef,
-  PiNativeLiveToolOccurrence,
-  PiNativeChapterCheckpoint,
-  PiNativeChapterSourceMutationReceipt,
+import {
+  stripChapterFrontmatter,
+  type ChapterAcceptArtifact,
+  type PiNativeConsumedFileState,
+  type PiNativeChapterSourceReceipt,
+  type PiNativeOperationRef,
+  type PiNativeLiveToolOccurrence,
+  type PiNativeChapterCheckpoint,
+  type PiNativeChapterSourceMutationReceipt,
 } from '@closure/shared-contracts';
-import { stripChapterFrontmatter } from '@closure/shared-contracts';
 import { chapterFinalSourceText } from '@closure/shared-contracts/server';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
@@ -20,12 +20,15 @@ import {
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
+  isValidChapterPreparedOrigin,
+  qualifyNativeChapterToolProducer,
+  type NativeTxReader as Reader,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterPreparedOrigin';
+import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   qualifyNativeAcceptedToolProducer,
-  qualifyNativeConfiguredRoleToolProducer,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
-import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 /** Readonly original/body evidence. Current permission and source admission remain separate. */
 export interface NativeChapterAcceptedInput {
@@ -70,7 +73,6 @@ export interface NativeChapterAcceptedInput {
     readonly landingSha256: string;
   };
 }
-type Reader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;
 interface Original {
   readonly conversationId: string;
   readonly snapshot: NativeOperationSnapshot;
@@ -164,10 +166,8 @@ export function readNativeChapterAcceptedInputInTx(
       parent.toolOccurrence.toolName !== 'write_chapter' ||
       !isPlainObject(raw) ||
       raw.version !== 1 ||
-      !isPlainObject(raw.parent) ||
-      !isPlainObject(raw.occurrence) ||
       !isPlainObject(raw.child) ||
-      !isPlainObject(raw.preparedOrigin) ||
+      ![raw.parent, raw.occurrence, raw.preparedOrigin].every(isPlainObject) ||
       typeof raw.executionKey !== 'string' ||
       typeof raw.conversationId !== 'string' ||
       typeof raw.parentBindingHash !== 'string' ||
@@ -176,6 +176,12 @@ export function readNativeChapterAcceptedInputInTx(
       ![raw.submissionId, raw.inputEntryId, raw.taskId, raw.toolTaskId].every(positive)
     )
       return fail('ordinary-original-required');
+    const ids = {
+      submissionId: Number(raw.submissionId),
+      inputEntryId: Number(raw.inputEntryId),
+      taskId: Number(raw.taskId),
+      toolTaskId: Number(raw.toolTaskId),
+    };
     const parentMaps = tx.allSync<{ conversation_id: string }>(
       "SELECT conversation_id FROM closure_pi_session_map WHERE project_path=? AND business_id=? AND map_kind IN ('session','child')",
       operation.projectPath,
@@ -197,8 +203,7 @@ export function readNativeChapterAcceptedInputInTx(
         : undefined;
     const stored: unknown = JSON.parse(root.revisions[OPERATION_ORIGIN_REVISION] ?? 'null');
     if (!isPlainObject(stored)) return fail('ordinary-origin-corrupt');
-    const ordinaryOrigin = { ...stored };
-    delete ordinaryOrigin.readonlyFallback;
+    const { readonlyFallback: _rf, ...ordinaryOrigin } = stored;
     executionKey = `chapter:${parent.operation.sessionId}:leaf:${parent.toolOccurrence.sourceMessageId}:${parent.toolOccurrence.callIndex}:${parent.toolOccurrence.callId}`;
     if (
       !binding ||
@@ -217,64 +222,61 @@ export function readNativeChapterAcceptedInputInTx(
       raw.child.attempt !== snapshot.rootAttempt ||
       snapshot.rootCallKey !== `${snapshot.rootInvocationKey}#${snapshot.rootAttempt}` ||
       root.revisions[OPERATION_CALL_KEY_REVISION] !== snapshot.rootInvocationKey ||
-      raw.preparedOrigin.version !== 1 ||
-      raw.preparedOrigin.conversationId !== Number(raw.conversationId) ||
-      raw.preparedOrigin.submissionId !== raw.submissionId ||
-      raw.preparedOrigin.inputEntryId !== raw.inputEntryId ||
-      raw.preparedOrigin.taskId !== raw.taskId ||
-      raw.preparedOrigin.requestId !== parent.operation.originalRequestId
+      !isValidChapterPreparedOrigin(raw.preparedOrigin, {
+        ...ids,
+        conversationId: Number(raw.conversationId),
+        requestId: parent.operation.originalRequestId,
+      })
     )
       fail('ordinary-parent-binding-changed');
-    const submission = record(tx, 'submissions', Number(raw.submissionId));
+    const { projectPath } = operation;
+    const submission = record(tx, 'submissions', ids.submissionId);
     const assistant = record(tx, 'entries', Number(parent.toolOccurrence.sourceMessageId.slice(3)));
-    const generation = record(tx, 'tasks', Number(raw.taskId));
-    const tool = record(tx, 'tasks', Number(raw.toolTaskId));
+    const generation = record(tx, 'tasks', ids.taskId);
+    const tool = record(tx, 'tasks', ids.toolTaskId);
     const common = {
+      ...ids,
       conversationId: raw.conversationId,
       originalRequestId: parent.operation.originalRequestId,
       occurrence: parent.toolOccurrence,
-      submissionId: Number(raw.submissionId),
-      inputEntryId: Number(raw.inputEntryId),
-      taskId: Number(raw.taskId),
-      toolTaskId: Number(raw.toolTaskId),
       paramsHash: raw.paramsHash,
       callArgumentsHash: raw.paramsHash,
       preparedOrigin: raw.preparedOrigin,
       submission,
-      inputEntry: record(tx, 'entries', Number(raw.inputEntryId)),
+      inputEntry: record(tx, 'entries', ids.inputEntryId),
       assistant,
       generation,
       tool,
     };
+    const toolState = isPlainObject(tool) && isPlainObject(tool.state) ? tool.state : undefined;
     let actual: ReturnType<typeof qualifyNativeAcceptedToolProducer>;
-    if (isPlainObject(tool) && isPlainObject(tool.state) && tool.state.status === 'running') {
+    if (toolState?.status === 'running') {
       const point =
-        isPlainObject(generation) &&
-        isPlainObject(generation.state) &&
-        isPlainObject(generation.state.checkpoint)
+        isPlainObject(generation) && isPlainObject(generation.state)
           ? generation.state.checkpoint
           : undefined;
-      const ids = point && Array.isArray(point.tools) ? point.tools : [];
-      if (ids.length > LIVE_TOOL_ORIGIN_SCAN_LIMIT) return fail('ordinary-tool-window-exhausted');
-      actual = qualifyNativeConfiguredRoleToolProducer({
-        ...common,
-        tools: ids.map((id) => record(tx, 'tasks', Number(id))),
-      });
+      const toolIds = isPlainObject(point) && Array.isArray(point.tools) ? point.tools : [];
+      if (toolIds.length > LIVE_TOOL_ORIGIN_SCAN_LIMIT)
+        return fail('ordinary-tool-window-exhausted');
+      actual = qualifyNativeChapterToolProducer(
+        tx,
+        { ...common, tools: toolIds.map((id) => record(tx, 'tasks', Number(id))) },
+        projectPath,
+      );
     } else {
-      const outcome =
-        isPlainObject(tool) && isPlainObject(tool.state) && isPlainObject(tool.state.outcome)
-          ? tool.state.outcome
+      const resultId =
+        isPlainObject(toolState?.outcome) && isPlainObject(toolState.outcome.result)
+          ? Number(toolState.outcome.result.entryId)
           : undefined;
-      const result =
-        outcome && isPlainObject(outcome.result)
-          ? record(tx, 'entries', Number(outcome.result.entryId))
-          : undefined;
-      actual = qualifyNativeAcceptedToolProducer({ ...common, result });
+      actual = qualifyNativeAcceptedToolProducer(
+        { ...common, result: resultId === undefined ? undefined : record(tx, 'entries', resultId) },
+        { tx, projectPath },
+      );
     }
     if (
-      actual.submissionId !== raw.submissionId ||
-      actual.taskId !== raw.taskId ||
-      actual.toolTaskId !== raw.toolTaskId ||
+      actual.submissionId !== ids.submissionId ||
+      actual.taskId !== ids.taskId ||
+      actual.toolTaskId !== ids.toolTaskId ||
       actual.paramsHash !== raw.paramsHash
     )
       fail('ordinary-producer-changed');
@@ -298,15 +300,12 @@ export function readNativeChapterAcceptedInputInTx(
     explicitChapterId = params.chapterId;
     parentSessionId = parent.operation.sessionId;
     original = {
+      ...ids,
       kind: 'ordinary-chapter',
       parent: parent.operation,
       occurrence: parent.toolOccurrence,
       parentBindingHash: raw.parentBindingHash,
       conversationId: raw.conversationId,
-      submissionId: Number(raw.submissionId),
-      inputEntryId: Number(raw.inputEntryId),
-      taskId: Number(raw.taskId),
-      toolTaskId: Number(raw.toolTaskId),
       paramsHash: actual.paramsHash,
     };
     authorSha256 = nativeSourceHash(original);
@@ -460,12 +459,12 @@ export function assertNativeChapterLedgerScope(
   toolId: string,
   params: Record<string, unknown>,
 ): void {
-  const node =
-    toolId === 'record_episode_mentions'
-      ? 'mention-ledger-node'
-      : toolId === 'feedback_ledger_write'
-        ? 'feedback-ledger-node'
-        : undefined;
+  const node = (
+    {
+      record_episode_mentions: 'mention-ledger-node',
+      feedback_ledger_write: 'feedback-ledger-node',
+    } as Record<string, string | undefined>
+  )[toolId];
   const execution = scope.nativeExecution;
   const snapshot = input.checkpoint.snapshot as {
     runId: string;
@@ -501,15 +500,15 @@ export function assertNativeChapterLedgerScope(
     fail('current-node-required');
   if (toolId === 'record_episode_mentions') {
     if (params.draftText !== input.historical.body) fail('mention-accepted-input-changed');
-  } else if (
-    !['review.latest', 'emotion_verify_result', 'completeness_verify_result'].includes(
-      String(params.artifactKey),
-    ) ||
-    !isPlainObject(snapshot.artifacts[String(params.artifactKey)]) ||
-    !isPlainObject(params.payload) ||
-    nativeSourceHash(params.payload) !==
-      nativeSourceHash(snapshot.artifacts[String(params.artifactKey)])
-  ) {
-    fail('feedback-final-payload-changed');
+  } else {
+    const key = String(params.artifactKey);
+    const artifact = snapshot.artifacts[key];
+    if (
+      !['review.latest', 'emotion_verify_result', 'completeness_verify_result'].includes(key) ||
+      !isPlainObject(artifact) ||
+      !isPlainObject(params.payload) ||
+      nativeSourceHash(params.payload) !== nativeSourceHash(artifact)
+    )
+      fail('feedback-final-payload-changed');
   }
 }

@@ -72,6 +72,7 @@ import {
 } from './chainTimeline';
 import { parseBridgeConsentError, useAgyBridgeStore } from './agyBridgeStore';
 import { isChatD, mergeChatDCard, omitSessionChatIncidentCards } from './sessionChatIncidentCards';
+import { capturePreTurnStaleChain, clearPreTurnStaleChain } from './agentSessionHelpers';
 import {
   handleChainStreamAutoNav,
   registerWritingRunNavStore,
@@ -200,6 +201,7 @@ export type AgentDispatchState = {
   agentRunStates: Record<string, AgentRunState>;
   setAgentRunState: (sessionId: string, patch: AgentRunStatePatch) => void;
   chainRunBySession: Record<string, ChainRunState>;
+  preTurnStaleChainBySession?: Record<string, ChainRunState>;
   chainRunAnchorByProject?: Record<string, string>;
   modelFallbackNotices?: Record<string, ModelFallbackNotice[]>;
   modelRetryBySession?: Record<string, ModelRetryStatusEvent>;
@@ -533,6 +535,11 @@ function clearToolPhaseForSession<S extends AgentDispatchState>(
     writeState(store, (s) =>
       s.toolPhase !== undefined && s.toolPhase.sid === sid ? { toolPhase: undefined } : {},
     );
+}
+function clearPreTurn<S extends AgentDispatchState>(store: AgentDispatchStore<S>, sid: string) {
+  const prev = store.getState().preTurnStaleChainBySession;
+  const next = clearPreTurnStaleChain(prev, sid);
+  if (next !== prev) writeState(store, { preTurnStaleChainBySession: next ?? {} });
 }
 
 // ── 全局监听初始化（单例；一次注册永不清退） ──
@@ -1022,48 +1029,38 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
     case 'run-started': {
       if (event.sessionRole === 'child') return;
       const cur = store.getState();
-      if (cur.agentRunStates[sid]?.phase !== 'running') {
+      const wasRunning =
+        cur.agentRunStates[sid]?.phase === 'running' || (isActiveView && cur.activeSessionRunning);
+      if (cur.agentRunStates[sid]?.phase !== 'running')
         cur.setAgentRunState(sid, {
           phase: 'running',
           ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
         });
-      }
-      const hasOutcome = Boolean(cur.runOutcomeBySession && sid in cur.runOutcomeBySession);
-      const hasUnread = Boolean(cur.unreadReplyBySession && sid in cur.unreadReplyBySession);
-      const shouldClearError = isActiveView && cur.agentError !== null;
-      const runProj = event.projectPath ?? (isActiveView ? cur.currentProject?.path : undefined);
-      const runStartOpts = { includeUnscoped: isActiveView };
-      const shouldClearIncidents =
-        omitSessionChatIncidentCards(cur.runtimeIncidentCards, sid, runProj, runStartOpts) !==
-        cur.runtimeIncidentCards;
-      if (hasUnread) {
+      if (cur.unreadReplyBySession && sid in cur.unreadReplyBySession) {
         if (typeof cur.clearSessionUnread === 'function') cur.clearSessionUnread(sid);
-        else {
+        else
           writeState(store, (s) => ({
             unreadReplyBySession: omitUnreadReply(s.unreadReplyBySession ?? {}, sid),
           }));
+      }
+      const runStartOpts = { includeUnscoped: isActiveView };
+      writeState(store, (s) => {
+        const patch: Partial<AgentDispatchState> = {};
+        const np = !wasRunning
+          ? capturePreTurnStaleChain(s.chainRunBySession, s.preTurnStaleChainBySession, sid)
+          : s.preTurnStaleChainBySession;
+        if (np !== s.preTurnStaleChainBySession) patch.preTurnStaleChainBySession = np ?? {};
+        if (s.runOutcomeBySession && sid in s.runOutcomeBySession) {
+          const nextOutcome = { ...s.runOutcomeBySession };
+          delete nextOutcome[sid];
+          patch.runOutcomeBySession = nextOutcome;
         }
-      }
-      if (hasOutcome || shouldClearError || shouldClearIncidents) {
-        writeState(store, (s) => {
-          const patch: Partial<AgentDispatchState> = {};
-          if (s.runOutcomeBySession && sid in s.runOutcomeBySession) {
-            const nextOutcome = { ...s.runOutcomeBySession };
-            delete nextOutcome[sid];
-            patch.runOutcomeBySession = nextOutcome;
-          }
-          if (isActiveView && s.agentError !== null) patch.agentError = null;
-          const p = event.projectPath ?? (isActiveView ? s.currentProject?.path : undefined);
-          const nextInc = omitSessionChatIncidentCards(
-            s.runtimeIncidentCards,
-            sid,
-            p,
-            runStartOpts,
-          );
-          if (nextInc !== s.runtimeIncidentCards) patch.runtimeIncidentCards = nextInc;
-          return patch;
-        });
-      }
+        if (isActiveView && s.agentError !== null) patch.agentError = null;
+        const p = event.projectPath ?? (isActiveView ? s.currentProject?.path : undefined);
+        const nextInc = omitSessionChatIncidentCards(s.runtimeIncidentCards, sid, p, runStartOpts);
+        if (nextInc !== s.runtimeIncidentCards) patch.runtimeIncidentCards = nextInc;
+        return Object.keys(patch).length > 0 ? patch : s;
+      });
       beginSessionRunPhase(sid, { reset: !(cur.activeSessionRunning && isActiveView) });
       markActiveLeaderRunRunning(
         store,
@@ -1504,6 +1501,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
         finalizeChainTimeline(store, sid);
         store.getState().setAgentRunState(sid, { phase: 'idle', activity: undefined });
       }
+      clearPreTurn(store, sid);
       if (!isActiveView) {
         if (
           !resumeInFlight &&
@@ -1605,6 +1603,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
           conflicts: consentAsk.conflicts,
         });
       }
+      clearPreTurn(store, sid);
       if (!isActiveView) {
         if (!wasAborted) {
           notifyBackgroundMainSession(store, {

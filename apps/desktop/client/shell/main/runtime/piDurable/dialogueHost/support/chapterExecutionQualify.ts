@@ -4,9 +4,12 @@ import {
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import {
+  isValidChapterPreparedOrigin,
+  qualifyNativeChapterToolProducer,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterPreparedOrigin';
+import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   qualifyNativeAcceptedToolProducer,
-  qualifyNativeConfiguredRoleToolProducer,
   qualifyNativeUncancelledChapterToolProducer,
   readNativeCancelledChapterOwner,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
@@ -79,12 +82,14 @@ export function createChapterExecutionQualify(
         (typeof parsed.child.nodeId !== 'string' ||
           !parsed.child.nodeId ||
           !positiveId(parsed.child.nodeAttempt))) ||
-      parsed.preparedOrigin.version !== 1 ||
-      parsed.preparedOrigin.conversationId !== Number(parsed.conversationId) ||
-      parsed.preparedOrigin.submissionId !== parsed.submissionId ||
-      parsed.preparedOrigin.inputEntryId !== parsed.inputEntryId ||
-      parsed.preparedOrigin.taskId !== parsed.taskId ||
-      parsed.preparedOrigin.requestId !== parsed.parent.originalRequestId
+      typeof parsed.parent.originalRequestId !== 'string' ||
+      !isValidChapterPreparedOrigin(parsed.preparedOrigin, {
+        conversationId: Number(parsed.conversationId),
+        submissionId: parsed.submissionId as number,
+        requestId: parsed.parent.originalRequestId,
+        inputEntryId: parsed.inputEntryId as number,
+        taskId: parsed.taskId as number,
+      })
     ) {
       return sessionRefusal('native-chapter-checkpoint-origin-corrupt');
     }
@@ -163,17 +168,21 @@ export function createChapterExecutionQualify(
       isPlainObject(tool.state.outcome) &&
       tool.state.outcome.status === 'aborted'
     ) {
-      readNativeCancelledChapterOwner({
-        ...proof,
-        originalRequestId: proof.parent.originalRequestId,
-        occurrence: proof.occurrence,
-        submission,
-        inputEntry: chapterRecord(tx, 'entries', proof.inputEntryId),
-        assistant,
-        generation,
-        tool,
-        result: undefined,
-      });
+      readNativeCancelledChapterOwner(
+        {
+          ...proof,
+          originalRequestId: proof.parent.originalRequestId,
+          occurrence: proof.occurrence,
+          submission,
+          inputEntry: chapterRecord(tx, 'entries', proof.inputEntryId),
+          assistant,
+          generation,
+          tool,
+          result: undefined,
+        },
+        false,
+        { tx, projectPath, allowCancelled: true },
+      );
       cancelledOwner = true;
     } else if (
       cancellationOnly &&
@@ -202,6 +211,7 @@ export function createChapterExecutionQualify(
           result: undefined,
         },
         true,
+        { tx, projectPath, allowCancelled: true },
       );
     } else if (
       isPlainObject(tool) &&
@@ -216,16 +226,20 @@ export function createChapterExecutionQualify(
         isPlainObject(checkpoint) && Array.isArray(checkpoint.tools) ? checkpoint.tools : [];
       if (ids.length > LIVE_TOOL_ORIGIN_SCAN_LIMIT)
         return sessionRefusal('native-chapter-checkpoint-origin-window-unsupported');
-      const live = qualifyNativeConfiguredRoleToolProducer({
-        conversationId: proof.conversationId,
-        originalRequestId: proof.parent.originalRequestId,
-        occurrence: proof.occurrence,
-        submission,
-        inputEntry: chapterRecord(tx, 'entries', proof.inputEntryId),
-        assistant,
-        generation,
-        tools: ids.map((id) => chapterRecord(tx, 'tasks', Number(id))),
-      });
+      const live = qualifyNativeChapterToolProducer(
+        tx,
+        {
+          conversationId: proof.conversationId,
+          originalRequestId: proof.parent.originalRequestId,
+          occurrence: proof.occurrence,
+          submission,
+          inputEntry: chapterRecord(tx, 'entries', proof.inputEntryId),
+          assistant,
+          generation,
+          tools: ids.map((id) => chapterRecord(tx, 'tasks', Number(id))),
+        },
+        projectPath,
+      );
       if (
         live.submissionId !== proof.submissionId ||
         live.taskId !== proof.taskId ||
@@ -261,7 +275,11 @@ export function createChapterExecutionQualify(
             tool,
             result,
           },
-          cancellationOnly ? { cancelling: true } : undefined,
+          {
+            tx,
+            projectPath,
+            ...(cancellationOnly ? { cancelling: true, allowCancelled: true } : {}),
+          },
         );
         if (
           isPlainObject(generation) &&

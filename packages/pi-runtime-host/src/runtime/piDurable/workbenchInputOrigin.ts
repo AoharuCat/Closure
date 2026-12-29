@@ -39,15 +39,11 @@ export const workbenchInputOriginSchema = z
 export type WorkbenchInputOrigin = z.infer<typeof workbenchInputOriginSchema>;
 type Reader = Pick<BetterSqliteTransactionContext, 'getSync'>;
 const digest = (value: unknown) => canonicalJsonHash(value as Json);
-function record(
-  tx: Reader,
-  table: 'entries' | 'tasks' | 'submissions',
-  id: number,
-): Record<string, unknown> | undefined {
+const record = (tx: Reader, table: 'entries' | 'tasks' | 'submissions', id: number) => {
   const row = tx.getSync<{ record: string }>(`SELECT record FROM ${table} WHERE id=?`, id);
   const value: unknown = row ? JSON.parse(row.record) : undefined;
   return isPlainObject(value) && value.id === id ? value : undefined;
-}
+};
 /** Re-read immutable entries/submission identities and the frozen root binding at every consumer. */
 type OriginReadInput = {
   conversationId: string;
@@ -55,13 +51,11 @@ type OriginReadInput = {
   originalRequestId: string;
   candidate: unknown;
   projectPath?: string;
+  allowCancelled?: boolean;
+  allowUnansweredSubmissions?: boolean;
 };
-export function readWorkbenchInputOrigin(
-  tx: Reader,
-  input: OriginReadInput,
-): WorkbenchInputOrigin | undefined {
-  return readOrigin(tx, input, { seen: new Set(), verified: new Map() });
-}
+export const readWorkbenchInputOrigin = (tx: Reader, input: OriginReadInput) =>
+  readOrigin(tx, input, { seen: new Set(), verified: new Map() });
 function readOrigin(
   tx: Reader,
   input: OriginReadInput,
@@ -75,6 +69,8 @@ function readOrigin(
     conversationId: input.conversationId,
     taskId: input.taskId,
     originalRequestId: input.originalRequestId,
+    allowCancelled: input.allowCancelled === true,
+    allowUnansweredSubmissions: input.allowUnansweredSubmissions === true,
     candidate: origin,
   });
   const cached = context.verified.get(key);
@@ -130,7 +126,9 @@ function readOrigin(
     !task ||
     task.kind !== 'pi.generation' ||
     String(task.conversationId) !== input.conversationId ||
-    task.abortRequested !== false ||
+    (input.allowCancelled
+      ? typeof task.abortRequested !== 'boolean'
+      : task.abortRequested !== false) ||
     !isPlainObject(task.state) ||
     !['running', 'waiting', 'terminal'].includes(String(task.state.status))
   )
@@ -155,7 +153,11 @@ function readOrigin(
     if (
       !submission ||
       submission.type !== 'input' ||
-      !['placed', 'done'].includes(String(submission.status)) ||
+      !(
+        input.allowCancelled || input.allowUnansweredSubmissions
+          ? ['placed', 'done', 'unanswered']
+          : ['placed', 'done']
+      ).includes(String(submission.status)) ||
       String(submission.conversationId) !== input.conversationId ||
       submission.requestId !== item.requestId ||
       submission.entry !== item.entryId ||
@@ -188,10 +190,9 @@ function readOrigin(
       entry.model[0].content !== supplement.data.text
     )
       return undefined;
-    const acceptance =
-      item.acceptanceEntryId === undefined
-        ? undefined
-        : record(tx, 'entries', item.acceptanceEntryId);
+    const acceptance = item.acceptanceEntryId
+      ? record(tx, 'entries', item.acceptanceEntryId)
+      : undefined;
     if (
       !acceptance ||
       acceptance.kind !== 'closure.workbench-input-accepted' ||
@@ -288,6 +289,8 @@ function readOrigin(
             originalRequestId: input.originalRequestId,
             candidate: facts.workbenchInputOrigin,
             projectPath: input.projectPath,
+            allowCancelled: input.allowCancelled,
+            allowUnansweredSubmissions: input.allowUnansweredSubmissions,
           },
           context,
         ) !== undefined);
@@ -389,4 +392,104 @@ export function captureWorkbenchInputOrigin(
     inputs,
   };
   return readWorkbenchInputOrigin(tx, { ...input, candidate });
+}
+
+type ToolOriginReader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;
+const refuseOrigin = (reason: string): never => {
+  throw new Error(`native-one-shot-original-${reason}`);
+};
+const positiveInt = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+
+/** The same committed input origin qualifies both a running tool and its accepted result. */
+export function readNativeWorkbenchToolInputOrigin(
+  tx: ToolOriginReader,
+  input: {
+    conversationId: string;
+    originalRequestId: string;
+    generation: unknown;
+    assistant: unknown;
+  },
+  projectPath: string,
+  options: boolean | { allowCancelled?: boolean; allowUnansweredSubmissions?: boolean } = false,
+): WorkbenchInputOrigin {
+  const allowCancelled = typeof options === 'boolean' ? options : options.allowCancelled === true;
+  const allowUnansweredSubmissions =
+    typeof options !== 'boolean' && options.allowUnansweredSubmissions === true;
+  const { generation, assistant } = input;
+  if (
+    !isPlainObject(generation) ||
+    !positiveInt(generation.id) ||
+    !isPlainObject(assistant) ||
+    !Array.isArray(assistant.model) ||
+    !isPlainObject(assistant.model[0])
+  )
+    return refuseOrigin('workbench-current-tool-unavailable');
+  const message = assistant.model[0];
+  const diagnostics = Array.isArray(message.diagnostics)
+    ? message.diagnostics.filter(
+        (value) => isPlainObject(value) && value.type === 'closure.external-usage',
+      )
+    : [];
+  if (diagnostics.length > 1) return refuseOrigin('workbench-current-attempt-ambiguous');
+  const selected =
+    isPlainObject(diagnostics[0]) && isPlainObject(diagnostics[0].details)
+      ? diagnostics[0].details.invocationAttemptId
+      : undefined;
+  const rows = tx.allSync<{
+    attempt_id: string;
+    conversation_id: string;
+    task_id: string;
+    outcome_json: string;
+  }>(
+    typeof selected === 'string'
+      ? `SELECT attempt_id,conversation_id,task_id,outcome_json FROM closure_pi_attempts WHERE attempt_id=? AND phase='generation' AND status IN (${allowCancelled ? "'settled','dispatching','unknown','aborted'" : "'settled','dispatching','unknown'"})`
+      : `SELECT attempt_id,conversation_id,task_id,outcome_json FROM closure_pi_attempts WHERE task_id=? AND phase='generation' AND status ${allowCancelled ? "IN ('settled','aborted')" : "='settled'"} LIMIT 129`,
+    typeof selected === 'string' ? selected : String(generation.id),
+  );
+  if (rows.length > 128) return refuseOrigin('workbench-current-attempt-window');
+  const state = isPlainObject(generation.state) ? generation.state : undefined;
+  const outcome = isPlainObject(state?.outcome) ? state.outcome : undefined;
+  const terminalAttemptId =
+    state?.status === 'terminal' &&
+    outcome?.status === 'completed' &&
+    isPlainObject(outcome.result) &&
+    outcome.result.entryId === assistant.id &&
+    assistant.byTaskId === generation.id &&
+    String(assistant.conversationId) === input.conversationId &&
+    assistant.kind === 'pi.assistant' &&
+    assistant.model.length === 1 &&
+    message.role === 'assistant' &&
+    typeof selected === 'string'
+      ? selected
+      : undefined;
+  const origins = new Map<string, WorkbenchInputOrigin>();
+  for (const row of rows) {
+    if (row.conversation_id !== input.conversationId) continue;
+    const facts = JSON.parse(row.outcome_json ?? 'null');
+    const origin = readWorkbenchInputOrigin(tx, {
+      conversationId: input.conversationId,
+      taskId: row.task_id,
+      originalRequestId: input.originalRequestId,
+      candidate: facts?.workbenchInputOrigin,
+      projectPath,
+      allowCancelled,
+      allowUnansweredSubmissions,
+    });
+    if (!origin) continue;
+    if (row.task_id !== String(generation.id)) {
+      const inherited = isPlainObject(generation.memos)
+        ? generation.memos['closure.external-invocation']
+        : undefined;
+      const hasInheritedMemo =
+        isPlainObject(inherited) &&
+        inherited.attemptId === row.attempt_id &&
+        inherited.taskId === row.task_id &&
+        inherited.originalRequestId === input.originalRequestId;
+      if (!hasInheritedMemo && terminalAttemptId !== row.attempt_id) continue;
+    }
+    origins.set(digest(origin), origin);
+  }
+  if (origins.size !== 1) return refuseOrigin('workbench-current-input-unqualified');
+  return origins.values().next().value!;
 }

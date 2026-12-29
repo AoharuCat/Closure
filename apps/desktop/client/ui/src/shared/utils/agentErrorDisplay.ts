@@ -136,6 +136,11 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
     detail: false,
   },
   {
+    match: /\bnative-one-shot-original-[a-z0-9-]+\b/i,
+    key: 'agent.errorNativeOriginal',
+    detail: false,
+  },
+  {
     match: /\bnative-chapter-checkpoint-(?:current-unavailable|terminal)\b/i,
     key: 'agent.errorNativeCheckpointCurrentUnavailable',
     detail: false,
@@ -187,14 +192,14 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
     detail: false,
   },
   {
-    match: /^native-(?:chapter-)?source-(?!occurrence-unsettled\b)[a-z-]+/,
+    match: /\bnative-(?:chapter-)?source-(?!occurrence-unsettled\b)[a-z-]+/,
     key: 'agent.errorNativeSource',
     detail: false,
   },
-  { match: /^native-operation-budget[a-z-]*/, key: 'agent.errorNativeBudget', detail: false },
-  { match: /^native-chapter-operation[:-]/, key: 'agent.errorNativeChapter', detail: false },
+  { match: /\bnative-operation-budget[a-z-]*/, key: 'agent.errorNativeBudget', detail: false },
+  { match: /\bnative-chapter-operation[:-]/, key: 'agent.errorNativeChapter', detail: false },
   {
-    match: /^native-operation(?!-tool-effect-unknown\b)[:-]/,
+    match: /\bnative-operation(?!-tool-effect-unknown\b)[:-]/,
     key: 'agent.errorNativeOriginal',
     detail: false,
   },

@@ -7,10 +7,10 @@ import {
   parseNativeOperationSnapshot,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
+import { qualifyNativeChapterToolProducer } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterPreparedOrigin';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   parseNativeLiveToolOccurrence,
-  qualifyNativeConfiguredRoleToolProducer,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { hasVerifiedSameTurnAskAuthorAnswerInTx } from '@closure/pi-runtime-host/runtime/piDurable/sameTurnAskAuthorWitness';
@@ -190,16 +190,20 @@ export function createChapterAuthorProof(
         (submission.entry <= parentEntryId && !sameTurnAskAuthorConfirmed)
       )
         return sessionRefusal('native-chapter-author-input-order-invalid');
-      const producer = qualifyNativeConfiguredRoleToolProducer({
-        conversationId: author.conversationId,
-        originalRequestId: intake.author.originalRequestId,
-        occurrence,
-        submission,
-        inputEntry: chapterRecord(tx, 'entries', submission.entry),
-        assistant,
-        generation,
-        tools: tools.map((id) => chapterRecord(tx, 'tasks', Number(id))),
-      });
+      const producer = qualifyNativeChapterToolProducer(
+        tx,
+        {
+          conversationId: author.conversationId,
+          originalRequestId: intake.author.originalRequestId,
+          occurrence,
+          submission,
+          inputEntry: chapterRecord(tx, 'entries', submission.entry),
+          assistant,
+          generation,
+          tools: tools.map((id) => chapterRecord(tx, 'tasks', Number(id))),
+        },
+        projectPath,
+      );
       if (producer.paramsHash !== nativeSourceHash(intake.author.params))
         return sessionRefusal('native-chapter-author-params-mismatch');
       const current = tx.getSync<{

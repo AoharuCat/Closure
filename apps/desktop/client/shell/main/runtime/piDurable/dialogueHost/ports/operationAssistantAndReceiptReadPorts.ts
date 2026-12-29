@@ -1,5 +1,8 @@
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { qualifyNativeOriginalAnswer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import {
+  qualifyNativeOriginalAnswer,
+  readNativeWorkbenchToolInputOrigin,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { readWorkbenchInputOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
@@ -86,10 +89,28 @@ export function createOperationAssistantAndReceiptReadPorts(
             memo.conversationId !== Number(original.conversationId) ||
             memo.taskId !== task.id ||
             !Array.isArray(memo.inputs) ||
-            memo.inputs.length !== 1 ||
-            memo.inputs[0] !== submission.id
+            memo.inputs.length < 1
           )
             throw new Error('native-operation-assistant-origin-mismatch');
+          if (!(memo.inputs.length === 1 && memo.inputs[0] === submission.id)) {
+            let verifiedInputs: number[];
+            try {
+              verifiedInputs = readNativeWorkbenchToolInputOrigin(
+                tx,
+                {
+                  conversationId: original.conversationId,
+                  originalRequestId: input.operation.originalRequestId,
+                  generation: task,
+                  assistant: answer,
+                },
+                projectPath,
+              ).inputs.map((item) => item.submissionId);
+            } catch {
+              throw new Error('native-operation-assistant-origin-mismatch');
+            }
+            if (nativeSourceHash(memo.inputs) !== nativeSourceHash(verifiedInputs))
+              throw new Error('native-operation-assistant-origin-mismatch');
+          }
         } else if (isPlainObject(memo) && memo.kind === undefined && memo.version === 1) {
           if (
             !submission ||
@@ -100,6 +121,21 @@ export function createOperationAssistantAndReceiptReadPorts(
             memo.inputEntryId !== submission.entry
           )
             throw new Error('native-operation-assistant-origin-mismatch');
+        } else if (memo === undefined && task.state?.status === 'terminal') {
+          try {
+            readNativeWorkbenchToolInputOrigin(
+              tx,
+              {
+                conversationId: original.conversationId,
+                originalRequestId: input.operation.originalRequestId,
+                generation: task,
+                assistant: answer,
+              },
+              projectPath,
+            );
+          } catch {
+            throw new Error('native-operation-assistant-origin-mismatch');
+          }
         } else {
           const origin = readWorkbenchInputOrigin(tx, {
             conversationId: original.conversationId,

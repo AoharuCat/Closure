@@ -1007,6 +1007,13 @@
     z-index: var(--z-panel-overlay);
     width: min(var(--closure-detail-pane-width, 360px), calc(100% - var(--space-xl)));
   }
+
+  .closure-character-graph__workspace
+    > .closure-detail-pane
+    > .closure-detail-pane__shell.closure-detail-pane__shell {
+    background-color: var(--acrylic-fallback);
+    box-shadow: var(--elevation-16);
+  }
 }
 
 @container (max-width: 679.98px) {

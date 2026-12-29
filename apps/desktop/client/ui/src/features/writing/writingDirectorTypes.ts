@@ -11,6 +11,7 @@ import {
   resolveChainRunTotalSteps,
   type ChainRunState,
 } from '../../shared/store/chainStreamBuffer';
+import { isPreTurnStaleChainRun } from '../../shared/store/agentSessionHelpers';
 import { projectTimelineFeedMeta } from './chainTimelineView';
 import type { DirectorWorkbenchTab, WritingPageView } from '../../shared/store/writingPageSlice';
 import { findQuoteMatches } from './inlineReviewAnnotations';
@@ -126,13 +127,57 @@ export function isStaleHistoricalChainIssue(
   activeSessionId: string | null,
   observedRunStatus?: string,
   activeSessionRunning = false,
+  isCurrentSessionPreTurnStale = false,
 ): boolean {
   const isTerminalIssue =
     observedRunStatus === 'error' ||
     observedRunStatus === 'aborted' ||
     observedRunStatus === 'interrupted';
   if (observedChainId === null || !isTerminalIssue) return false;
-  return observedChainId !== activeSessionId || activeSessionRunning === true;
+  if (observedChainId !== activeSessionId) return true;
+  return activeSessionRunning && isCurrentSessionPreTurnStale;
+}
+
+export function isObservedChainStale(
+  observedChainId: string | null,
+  observedRun: ChainRunState | undefined,
+  st: {
+    activeSessionId: string | null;
+    activeSessionRunning: boolean;
+    preTurnStaleChainBySession?: Record<string, ChainRunState>;
+  },
+): boolean {
+  return isStaleHistoricalChainIssue(
+    observedChainId,
+    st.activeSessionId,
+    observedRun?.status,
+    st.activeSessionRunning,
+    isPreTurnStaleChainRun(
+      observedRun,
+      observedChainId !== null ? st.preTurnStaleChainBySession?.[observedChainId] : undefined,
+    ),
+  );
+}
+
+/** Suppress stale terminal own-chain cards during active turns or after newer user turns. */
+export function isSuppressedOwnChainRun(
+  own: ChainRunState | undefined,
+  preTurnSnap: ChainRunState | undefined,
+  sessionActive: boolean,
+  messages: ReadonlyArray<{ role?: string; createdAt?: number }>,
+): boolean {
+  if (
+    !own ||
+    (own.status !== 'error' && own.status !== 'aborted' && own.status !== 'interrupted')
+  ) {
+    return false;
+  }
+  if (sessionActive && isPreTurnStaleChainRun(own, preTurnSnap)) return true;
+  if (typeof own.updatedAt !== 'number') return false;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === 'user') return (messages[i]!.createdAt ?? -1) > own.updatedAt;
+  }
+  return false;
 }
 
 export function isPausedInPlanningStage(params: {
@@ -254,6 +299,7 @@ export function selectWritingPageState(s: ReturnType<typeof useAppStore.getState
     savedReturn: s.savedManuscriptReturn,
     activeSessionId: s.agentSessionId,
     activeSessionRunning: s.activeSessionRunning,
+    preTurnStaleChainBySession: s.preTurnStaleChainBySession,
     writingFocusMode: s.writingFocusMode,
     toggleWritingFocusMode: s.toggleWritingFocusMode,
     directorTab: s.directorTab,

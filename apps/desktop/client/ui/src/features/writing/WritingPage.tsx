@@ -85,7 +85,7 @@ import {
   buildResolvedChapterTitlesMap,
   buildStaleChapterIdSet,
   formatObservedChainChapterTitle,
-  isStaleHistoricalChainIssue,
+  isObservedChainStale,
   matchAtlasTargetChapter,
   resolveLiveAlertStatus,
   resolveObservedRunProgress,
@@ -159,12 +159,7 @@ export function WritingPage() {
     observedChainId !== null ? s.escalateFindingsBySession?.[observedChainId] : undefined,
   );
   const observedRunStatus = observedRun?.status;
-  const isStaleHistoricalIssue = isStaleHistoricalChainIssue(
-    observedChainId,
-    st.activeSessionId,
-    observedRunStatus,
-    st.activeSessionRunning,
-  );
+  const isStaleHistoricalIssue = isObservedChainStale(observedChainId, observedRun, st);
   const suppressStaleRun = Boolean(st.activeSessionRunning && isStaleHistoricalIssue);
   const { pausedChapterId, pausedStage } = useChapterReviewStore(
     useShallow((s) => {

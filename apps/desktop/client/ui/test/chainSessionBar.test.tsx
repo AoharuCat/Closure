@@ -278,4 +278,18 @@ describe('观察切换（点 chip = setSelectedChainSessionId）', () => {
     expect(text).toContain('02:58');
     expect(text).not.toContain('03:20');
   });
+
+  it('shows neutral preparing status on active chip when suppressStaleRun is true', () => {
+    rememberSessionProject('c-abt', '/proj-1');
+    seedState({
+      chainRunBySession: {
+        'c-abt': { ...RUN_BASE, sessionId: 'c-abt', status: 'aborted', updatedAt: 200 },
+      },
+    });
+    const { container } = render(<ChainSessionBar observedChainId="c-abt" suppressStaleRun />);
+    const chip = container.querySelector('.writing-chain-chip');
+    expect(chip?.getAttribute('data-chain-status')).toBe('preparing');
+    expect(chip?.textContent).toContain('agent.chainPreparing');
+    expect(chip?.textContent).not.toContain('writing.run.status.aborted');
+  });
 });

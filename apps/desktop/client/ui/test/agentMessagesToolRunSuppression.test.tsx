@@ -112,4 +112,26 @@ describe('R5-D D1 必改④ — 心跳行抑制（仅流尾 leader 工具轮组�
     expect(screen.queryByText(/仍在处理/)).toBeNull();
     expect(screen.queryByText('进行中')).toBeNull();
   });
+
+  it('Turn 2 活跃时 Turn 1 历史工具步骤不得继续显示 is-running 动画', () => {
+    const { container } = render(
+      <AgentMessages
+        messages={[
+          msg({ id: 'u1', role: 'user', content: '第一轮', createdAt: 1000 }),
+          frame('old-f1'),
+          toolMsg('old-t1'),
+          msg({ id: 'u2', role: 'user', content: '第二轮', createdAt: 2000 }),
+          frame('new-f2'),
+          toolMsg('new-t2'),
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
+    const traces = container.querySelectorAll('.agent-trace');
+    expect(traces).toHaveLength(2);
+    expect(traces[0]?.classList.contains('is-running')).toBe(false);
+    expect(traces[0]?.querySelectorAll('.agent-trace-step--running')).toHaveLength(0);
+    expect(traces[1]?.classList.contains('is-running')).toBe(true);
+  });
 });

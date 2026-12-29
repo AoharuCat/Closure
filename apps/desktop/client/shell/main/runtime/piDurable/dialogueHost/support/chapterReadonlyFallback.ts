@@ -6,10 +6,8 @@ import {
   parseNativeConfiguredRole,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { assertNativeOperationToolsSettledInTx, nativeSourceHash } from '../../nativeOperationTool';
-import {
-  LIVE_TOOL_ORIGIN_SCAN_LIMIT,
-  qualifyNativeConfiguredRoleToolProducer,
-} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { qualifyNativeChapterToolProducer } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterPreparedOrigin';
+import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import {
   qualifyReadonlyWriterFailure,
   WRITER_READONLY_FALLBACK_REVISION,
@@ -186,34 +184,38 @@ export function createChapterReadonlyFallback(
     if (toolIds.length > LIVE_TOOL_ORIGIN_SCAN_LIMIT)
       return sessionRefusal('native-writer-readonly-fallback-parent-window');
     if (!completedParent || parentSubmission?.status !== 'done') {
-      const live = qualifyNativeConfiguredRoleToolProducer({
-        conversationId: parentOriginal.conversationId,
-        originalRequestId: parent.operation.originalRequestId,
-        occurrence: parent.toolOccurrence,
-        submission: JSON.parse(
-          tx.getSync<{ record: string }>(
-            'SELECT record FROM submissions WHERE conversation_id=? AND request_id=?',
-            Number(parentOriginal.conversationId),
-            parent.operation.originalRequestId,
-          )?.record ?? 'null',
-        ),
-        inputEntry: chapterRecord(
-          tx,
-          'entries',
-          Number(
-            JSON.parse(
-              tx.getSync<{ record: string }>(
-                'SELECT record FROM submissions WHERE conversation_id=? AND request_id=?',
-                Number(parentOriginal.conversationId),
-                parent.operation.originalRequestId,
-              )!.record,
-            ).entry,
+      const live = qualifyNativeChapterToolProducer(
+        tx,
+        {
+          conversationId: parentOriginal.conversationId,
+          originalRequestId: parent.operation.originalRequestId,
+          occurrence: parent.toolOccurrence,
+          submission: JSON.parse(
+            tx.getSync<{ record: string }>(
+              'SELECT record FROM submissions WHERE conversation_id=? AND request_id=?',
+              Number(parentOriginal.conversationId),
+              parent.operation.originalRequestId,
+            )?.record ?? 'null',
           ),
-        ),
-        assistant: parentAssistant,
-        generation: parentGeneration,
-        tools: toolIds.map((id) => chapterRecord(tx, 'tasks', Number(id))),
-      });
+          inputEntry: chapterRecord(
+            tx,
+            'entries',
+            Number(
+              JSON.parse(
+                tx.getSync<{ record: string }>(
+                  'SELECT record FROM submissions WHERE conversation_id=? AND request_id=?',
+                  Number(parentOriginal.conversationId),
+                  parent.operation.originalRequestId,
+                )!.record,
+              ).entry,
+            ),
+          ),
+          assistant: parentAssistant,
+          generation: parentGeneration,
+          tools: toolIds.map((id) => chapterRecord(tx, 'tasks', Number(id))),
+        },
+        projectPath,
+      );
       if (!live.paramsHash)
         return sessionRefusal('native-writer-readonly-fallback-parent-not-live');
     }

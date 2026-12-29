@@ -409,15 +409,14 @@ export function AssistantTurnTrace({
       }
     }
 
-    const effectiveTurnActive = Boolean(turnActive ?? showStreamTailToolRunActive);
-    const isInFlightStepActive = agentLoading || effectiveTurnActive;
+    const stepActive = Boolean(turnActive ?? (agentLoading || showStreamTailToolRunActive));
 
     const out: TraceStep[] = [];
     for (let si = 0; si < steps.length; si++) {
       const step = steps[si]!;
       if (step.type === 'reasoning') {
         const msg = step.message;
-        const isReasoningRunning = isInFlightStepActive && msg.streaming === true;
+        const isReasoningRunning = stepActive && msg.streaming === true;
         out.push({
           key: step.key,
           status: isReasoningRunning ? 'running' : 'done',
@@ -437,7 +436,7 @@ export function AssistantTurnTrace({
         const bridge = bridgeLaneActive && !childTag;
         out.push({
           key: step.key,
-          status: isInFlightStepActive ? 'running' : 'done',
+          status: stepActive ? 'running' : 'done',
           itemClassName: 'agent-tool-call-badge',
           verb: label,
           title: bridge ? `${label} · ${t('agent.bridgeToolBadgeTitle')}` : undefined,
@@ -451,7 +450,7 @@ export function AssistantTurnTrace({
         const callingText = t('agent.toolCalling', { name: label });
         out.push({
           key: step.key,
-          status: isInFlightStepActive ? 'running' : 'done',
+          status: stepActive ? 'running' : 'done',
           itemClassName: 'agent-tool-call-badge agent-tool-call-badge--live',
           verb: callingText,
           title: bridge ? `${callingText} · ${t('agent.bridgeToolBadgeTitle')}` : undefined,
@@ -630,7 +629,7 @@ export function AssistantTurnTrace({
         for (let gi = 0; gi < merged.length; gi++) {
           const g = merged[gi]!;
           const isCouncil = isCouncilMemberRole(g.role);
-          const isLive = isInFlightStepActive && g.messages.some((m) => m.streaming === true);
+          const isLive = stepActive && g.messages.some((m) => m.streaming === true);
           const stableKey = isCouncil
             ? (g.messages[0]?.childSource?.childSessionId ?? `${gi}-${g.role}`)
             : `${gi}-${g.role}`;
@@ -659,13 +658,13 @@ export function AssistantTurnTrace({
         const isLastOverall = g.messages[g.messages.length - 1] === lastMessage;
         out.push({
           key: step.key,
-          status: isLastOverall && isInFlightStepActive ? 'running' : 'done',
+          status: isLastOverall && stepActive ? 'running' : 'done',
           custom: () => (
             <BatchGroup
               batchId={g.batchId}
               messages={g.messages}
               isLastOverall={isLastOverall}
-              agentLoading={isInFlightStepActive}
+              agentLoading={stepActive}
             />
           ),
         });

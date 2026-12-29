@@ -310,6 +310,9 @@ export async function runErrorEnhancedChapterFallback(input: {
   const primarySafetyRefusal =
     isChapterSafetyRefusalCause(operation.peekNativeFailure()) ||
     (snapshot.errors?.some(isChapterSafetyRefusalCause) ?? false);
+  if (!primarySafetyRefusal) {
+    operation.assertNoNativeFailure();
+  }
   const fallbackWorkbenchState = (
     await nativeDialogue?.readNativeWorkbench?.({
       projectPath,
@@ -323,7 +326,6 @@ export async function runErrorEnhancedChapterFallback(input: {
     runId: snapshot.runId,
     candidate: { title: target.title, content: '' },
   };
-  snapshot.artifacts.chapter_accept = fixed;
   const descriptor = await prepareChapterEnhanced(
     snapshot,
     parentSessionId,
@@ -337,10 +339,9 @@ export async function runErrorEnhancedChapterFallback(input: {
   );
   if (!descriptor) return snapshot;
 
+  snapshot.artifacts.chapter_accept = fixed;
   if (primarySafetyRefusal) {
     operation.clearNativeFailure();
-  } else {
-    operation.assertNoNativeFailure();
   }
   const current = snapshot;
   let initialNormal = true;

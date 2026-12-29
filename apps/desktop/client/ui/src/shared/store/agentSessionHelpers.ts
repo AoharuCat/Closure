@@ -466,3 +466,30 @@ export function applySessionTitleOverrides(
       : sess;
   });
 }
+
+type ChainSnap = { runId?: string; status?: string; updatedAt?: number };
+type SnapMap<T> = Record<string, T> | undefined;
+const isTermChain = (s?: string) => s === 'error' || s === 'aborted' || s === 'interrupted';
+export function isPreTurnStaleChainRun(run?: ChainSnap, snap?: ChainSnap): boolean {
+  if (!run || !snap || !isTermChain(run.status)) return false;
+  if (run === snap) return true;
+  return (
+    run.runId !== undefined &&
+    run.runId === snap.runId &&
+    run.status === snap.status &&
+    run.updatedAt === snap.updatedAt
+  );
+}
+export function capturePreTurnStaleChain<T extends ChainSnap>(
+  chains: SnapMap<T>,
+  map: SnapMap<T>,
+  sid: string,
+): SnapMap<T> {
+  const cur = chains?.[sid];
+  const base = map ?? {};
+  if (cur && isTermChain(cur.status)) return base[sid] === cur ? map : { ...base, [sid]: cur };
+  return sid in base ? omitRecordKey(base, sid) : map;
+}
+export function clearPreTurnStaleChain<T>(map: SnapMap<T>, sid: string): SnapMap<T> {
+  return map && sid in map ? omitRecordKey(map, sid) : map;
+}

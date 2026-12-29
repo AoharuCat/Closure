@@ -27,7 +27,11 @@ import {
   omitSessionInputDraft,
   omitUnreadReply,
 } from '../agentBackgroundUnread';
-import { gearOptionsIfChanged, omitPerRunSessionMaps } from '../agentSessionHelpers';
+import {
+  capturePreTurnStaleChain,
+  gearOptionsIfChanged,
+  omitPerRunSessionMaps,
+} from '../agentSessionHelpers';
 import {
   buildCancelSessionPatch,
   buildOptimisticReferences,
@@ -141,11 +145,21 @@ export function createSendMessageActions(
           s.agentSessionId,
           projectPath,
         );
+        const nextPreTurn = s.agentSessionId
+          ? capturePreTurnStaleChain(
+              s.chainRunBySession,
+              s.preTurnStaleChainBySession,
+              s.agentSessionId,
+            )
+          : s.preTurnStaleChainBySession;
         return {
           activeSessionRunning: true,
           agentError: null,
           agentSessionStatus: 'running',
           sessionSwitching: false,
+          ...(nextPreTurn !== s.preTurnStaleChainBySession
+            ? { preTurnStaleChainBySession: nextPreTurn ?? {} }
+            : {}),
           ...(nextIncidents !== s.runtimeIncidentCards
             ? { runtimeIncidentCards: nextIncidents }
             : {}),

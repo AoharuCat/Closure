@@ -12,6 +12,7 @@ import {
   readNativeOperationUsageInTx,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperationUsage';
 import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { resolveGenericWorkbenchTaskRequestId } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterPreparedOrigin';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
@@ -88,7 +89,17 @@ export function createOperationUsageProjection(deps: {
                 String(memo.taskId) === row.task_id
               )
                 requestId = memo.requestId;
-              else {
+              else if (isPlainObject(memo) && memo.kind === 'generic') {
+                const resolved = resolveGenericWorkbenchTaskRequestId(tx, {
+                  conversationId: row.conversation_id,
+                  taskId: row.task_id,
+                  memo,
+                  projectPath,
+                });
+                if (!resolved)
+                  return sessionRefusal('native-operation-family-attempt-identity-unprovable');
+                requestId = resolved;
+              } else {
                 if (
                   !isPlainObject(task.state) ||
                   task.state.status !== 'terminal' ||

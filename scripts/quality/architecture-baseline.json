@@ -1673,10 +1673,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/nativeAtlasSyncReview.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1150 lines (limit 800)",
-      "line": 1150,
+      "sample": "1145 lines (limit 800)",
+      "line": 1145,
       "count": 1,
-      "maxLines": 1150
+      "maxLines": 1145
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/nativeOperationTool.ts|<file-lines>|max-lines:800",
@@ -1794,10 +1794,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/toolMeta.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1090 lines (limit 800)",
-      "line": 1090,
+      "sample": "1076 lines (limit 800)",
+      "line": 1076,
       "count": 1,
-      "maxLines": 1090
+      "maxLines": 1076
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/WorkbenchDraftPanel.tsx|<file-lines>|max-lines:800",
@@ -2718,10 +2718,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/WritingPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1151 lines (limit 800)",
-      "line": 1151,
+      "sample": "1146 lines (limit 800)",
+      "line": 1146,
       "count": 1,
-      "maxLines": 1151
+      "maxLines": 1146
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/api/visualStudioApi.ts|<file-lines>|max-lines:800",
@@ -2806,10 +2806,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/agentEvents.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1903 lines (limit 800)",
-      "line": 1903,
+      "sample": "1902 lines (limit 800)",
+      "line": 1902,
       "count": 1,
-      "maxLines": 1903
+      "maxLines": 1902
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/agentSettingsSlice.ts|<file-lines>|max-lines:800",
@@ -3609,10 +3609,10 @@
       "file": "packages/pi-runtime-host/src/runtime/piDurable/nativeOriginalRequestWitness.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1249 lines (limit 800)",
-      "line": 1249,
+      "sample": "1176 lines (limit 800)",
+      "line": 1176,
       "count": 1,
-      "maxLines": 1249
+      "maxLines": 1176
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/pi-runtime-host/src/runtime/piDurable/nativePreparationWitness.ts|<file-lines>|max-lines:800",
@@ -5258,10 +5258,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/nativeChapterAcceptedInput.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "516 lines (limit 500)",
-      "line": 516,
+      "sample": "515 lines (limit 500)",
+      "line": 515,
       "count": 1,
-      "maxLines": 516
+      "maxLines": 515
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/runtime/piDurable/nativeContentRating.ts|<file-lines>|max-lines:500",
@@ -5434,10 +5434,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/TurnTrace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "710 lines (limit 500)",
-      "line": 710,
+      "sample": "709 lines (limit 500)",
+      "line": 709,
       "count": 1,
-      "maxLines": 710
+      "maxLines": 709
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/agent-panel/useWorkbenchMessages.ts|<file-lines>|max-lines:500",
@@ -5544,10 +5544,10 @@
       "file": "apps/desktop/client/ui/src/features/characterGraph/RelationshipDetail.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "513 lines (limit 500)",
-      "line": 513,
+      "sample": "510 lines (limit 500)",
+      "line": 510,
       "count": 1,
-      "maxLines": 513
+      "maxLines": 510
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/cocreation/ForeshadowGanttChart.tsx|<file-lines>|max-lines:500",
@@ -16926,7 +16926,7 @@
       "symbol": "readWorkbenchRecallSnapshot->existsSync",
       "anchor": "d2399bfc795b21a3",
       "sample": "if (!existsSync(file)) return { status: 'unavailable', reason: 'native-history-unavailable' };",
-      "line": 588,
+      "line": 585,
       "count": 1
     },
     {

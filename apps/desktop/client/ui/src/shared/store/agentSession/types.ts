@@ -171,6 +171,8 @@ export type AgentSessionSlice = {
   clearAgentRunState: (sessionId: string) => void;
   /** Per-session chapter chain run state (written by chainStreamBuffer). */
   chainRunBySession: Record<string, ChainRunState>;
+  /** Terminal chain snapshot captured when a new turn begins on a session (distinguishes stale vs current-turn errors). */
+  preTurnStaleChainBySession: Record<string, ChainRunState>;
   /** Normalized projectPath -> active chapter chain stub sessionId anchor. */
   chainRunAnchorByProject: Record<string, string>;
   /** Explicit conversation navigation hides cross-session project cards; stored runs remain intact. */

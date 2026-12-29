@@ -68,7 +68,7 @@ export const createAgentSessionSlice: StateCreator<AgentSessionDeps, [], [], Age
       for (const sid of Object.keys(s.escalateFindingsBySession)) {
         if (getSessionProject(sid) !== undefined) next[sid] = s.escalateFindingsBySession[sid];
       }
-      return { escalateFindingsBySession: next };
+      return { escalateFindingsBySession: next, preTurnStaleChainBySession: {} };
     });
   });
 
@@ -92,6 +92,7 @@ export const createAgentSessionSlice: StateCreator<AgentSessionDeps, [], [], Age
     agentSessionStatus: null,
     agentRunStates: {},
     chainRunBySession: {},
+    preTurnStaleChainBySession: {},
     chainRunAnchorByProject: {},
     agentChainFallbackHidden: false,
     chainTimelineBySession: {},

@@ -7,6 +7,7 @@ import {
 import { nativeSourceHash } from '../../nativeOperationTool';
 import type { NativeOperationAttemptRow } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperationUsage';
 import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { resolveGenericWorkbenchTaskRequestId } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterPreparedOrigin';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
@@ -21,7 +22,10 @@ import {
   permitsNativeMode,
   sessionRefusal,
 } from '../types/ownerGuards';
-import { cachedBindingRunBudget, readCachedBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
+import {
+  cachedBindingRunBudget,
+  readCachedBindingJson,
+} from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
 import type { ExactOperationBinding } from './operationBindingSelectors';
 
 export interface UsageRootEntry extends ExactOperationBinding {
@@ -108,6 +112,16 @@ export function createOperationUsageOriginHelpers(deps: {
         return sessionRefusal('native-operation-usage-task-unavailable');
       const memo = isPlainObject(task.memos) ? task.memos[PREPARATION_ORIGIN_MEMO] : undefined;
       if (memo !== undefined) {
+        if (isPlainObject(memo) && memo.kind === 'generic') {
+          const reqId = resolveGenericWorkbenchTaskRequestId(tx, {
+            conversationId,
+            taskId: currentTaskId,
+            memo,
+            projectPath,
+          });
+          if (!reqId) return sessionRefusal('native-operation-usage-memo-corrupt');
+          return { requestId: reqId, ...inputBinding(conversationId, reqId) };
+        }
         if (
           !isPlainObject(memo) ||
           memo.version !== 1 ||

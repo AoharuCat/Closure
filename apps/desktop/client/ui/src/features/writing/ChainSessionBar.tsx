@@ -131,7 +131,13 @@ export function PostWriteModeOverrideStrip() {
  * 无 chip（本项目无链）→ 整条不渲染（无物可切，空态卡承载引导）。纯呈现 + 机械切换，
  * 零语义判断（ADR-3）。
  */
-export function ChainSessionBar({ observedChainId }: { observedChainId: string | null }) {
+export function ChainSessionBar({
+  observedChainId,
+  suppressStaleRun = false,
+}: {
+  observedChainId: string | null;
+  suppressStaleRun?: boolean;
+}) {
   const {
     chainRunBySession,
     projectPath,
@@ -204,8 +210,10 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
           导航/无 tabpanel 关联的 tablist 语义比没有更糟（误导读屏为标签页控件）；toggle 组
           的真实语义 = aria-pressed 按钮。 */}
       <div className="writing-chainbar-chips" role="group" aria-label={t('writing.chains.label')}>
-        {visibleChips.map((chip, idx) => {
-          const active = chip.sessionId === observedChainId;
+        {visibleChips.map((rawChip, idx) => {
+          const active = rawChip.sessionId === observedChainId;
+          const preparing = active && suppressStaleRun;
+          const chip = preparing ? { ...rawChip, status: 'preparing' } : rawChip;
           const label = resolvedLabels[idx];
           return (
             <button
@@ -215,20 +223,22 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
               data-chain-status={chip.status}
               data-chain-active={active ? 'true' : 'false'}
               aria-pressed={active}
-              title={t(`writing.run.status.${chip.status}`)}
+              title={
+                preparing ? t('agent.chainPreparing') : t(`writing.run.status.${rawChip.status}`)
+              }
               onClick={() => {
                 setSelectedChainSessionId(chip.sessionId);
               }}
             >
               <StatusIndicator
                 status={
-                  chip.status === 'running'
+                  preparing || rawChip.status === 'running'
                     ? 'running'
-                    : chip.status === 'paused'
+                    : rawChip.status === 'paused'
                       ? 'warning'
-                      : chip.status === 'completed'
+                      : rawChip.status === 'completed'
                         ? 'success'
-                        : chip.status === 'error'
+                        : rawChip.status === 'error'
                           ? 'error'
                           : 'idle'
                 }
@@ -237,11 +247,13 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
                 aria-hidden="true"
               />
               <span className="writing-chain-chip-label">{label}</span>
-              {chip.awaitingReview ? (
+              {preparing ? (
+                <span className="writing-chain-chip-state">{t('agent.chainPreparing')}</span>
+              ) : chip.awaitingReview ? (
                 <span className="writing-chain-chip-badge">{t('writing.chip.badge')}</span>
-              ) : chip.status !== 'running' ? (
+              ) : rawChip.status !== 'running' ? (
                 <span className="writing-chain-chip-state">
-                  {t(`writing.run.status.${chip.status}`)}
+                  {t(`writing.run.status.${rawChip.status}`)}
                 </span>
               ) : null}
             </button>

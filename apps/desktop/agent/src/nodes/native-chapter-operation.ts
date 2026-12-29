@@ -139,7 +139,7 @@ export function createNativeChapterOperation(input: {
   }
 
   const saved = artifacts[NATIVE_CHAPTER_OPERATION] as NativeChapterOperationState | undefined;
-  const hadSavedOperation = Boolean(saved?.operation);
+  const hadSavedOperation = Boolean(saved?.operation && saved.local === true);
   const parentKey = `chapter:${parentSessionId}`;
   const occurrence = !input.resuming ? control?.original?.toolOccurrence : undefined;
   const intakeKey = occurrence
