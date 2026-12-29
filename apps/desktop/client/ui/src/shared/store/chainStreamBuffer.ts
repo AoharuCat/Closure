@@ -12,7 +12,7 @@ import {
   clearEscalateFindingsForSession,
 } from './domainActiveRunRegistry';
 import { sameProjectPath } from './projectRunBusy';
-import { chainNodeLabel } from './chainNodeOrder';
+import { chainNodeLabel, resolveChainNodeOrder } from './chainNodeOrder';
 import {
   CHAIN_RUN_SENTINEL_NODE_ID,
   extractChainProgressMeta,
@@ -64,29 +64,23 @@ export {
   type ObservedChainPostWriteMode,
 } from './chainNodeOrder';
 
-// Chapter-chain stream buffer & run state (throttled text flush + separate reasoning tail buffer).
-// Terminal frames keep accumulated text; non-sentinel events after terminal reset for a new run.
+const SUMMARY_STATUSES = new Set(['completed', 'paused', 'error', 'aborted', 'blocked']);
+const HYDRATABLE_STATUSES = new Set([...SUMMARY_STATUSES, 'interrupted']);
+const toHydratedStatus = (s: string) => (s === 'blocked' ? 'error' : s) as ChainRunStatus;
 
 type ChainBufferEntry = {
-  /** 流标识 `${nodeId}#${seq}`——新流（redo 重跑 seq+1）开新段。 */
   key: string;
   nodeId: string;
   role: string;
   phase: string | null;
-  /** 当前轮 messageId（makeAgentLoop 预分配轮 assistantId）——同流内换轮 = 新段。 */
   messageId: string;
   text: string;
-  /** Per-entry last flush timestamp for independent >20K throttling. */
   lastFlushAt: number;
 };
-
 const chainBuffers = new Map<string, ChainBufferEntry>();
-
 type ChainReasoningEntry = { key: string; nodeId: string; messageId: string; text: string };
 const chainReasoningBuffers = new Map<string, ChainReasoningEntry>();
-function noChainBuffersLeft(): boolean {
-  return chainBuffers.size === 0 && chainReasoningBuffers.size === 0;
-}
+const noChainBuffersLeft = () => chainBuffers.size === 0 && chainReasoningBuffers.size === 0;
 
 let rafId: number | null = null;
 let bgFlushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -249,18 +243,10 @@ export function hydrateChainModelHistory<S extends ChainBufferState>(
       )
         continue;
       const status = summary.status;
-      if (
-        status !== 'completed' &&
-        status !== 'aborted' &&
-        status !== 'error' &&
-        status !== 'paused' &&
-        status !== 'blocked' &&
-        status !== 'interrupted'
-      )
-        continue;
+      if (typeof status !== 'string' || !HYDRATABLE_STATUSES.has(status)) continue;
       latest = {
         runId,
-        status: status === 'blocked' ? 'error' : status,
+        status: (status === 'blocked' ? 'error' : status) as ChainRunStatus,
         at: message.createdAt,
         metadata,
       };
@@ -293,35 +279,23 @@ export function hydrateChainModelProjection<S extends ChainBufferState>(
   }
   if (!latest || latest.updatedAt === undefined) return false;
   const status = latest.status;
-  if (
-    status !== 'completed' &&
-    status !== 'paused' &&
-    status !== 'error' &&
-    status !== 'aborted' &&
-    status !== 'blocked' &&
-    status !== 'interrupted'
-  )
-    return false;
+  if (!HYDRATABLE_STATUSES.has(status)) return false;
   return hydrateChainModelRecord(
     store,
     sessionId,
     {
       runId: latest.runId,
-      status: status === 'blocked' ? 'error' : status,
+      status: toHydratedStatus(status),
       at: latest.updatedAt,
       metadata: {
         chainModelSelections: latest.modelSelections,
         chainModelFallbacks: latest.modelFallbacks,
-        ...(latest.completedNodes !== undefined ? { completedNodes: latest.completedNodes } : {}),
-        ...(latest.completedNodeCount !== undefined
-          ? { completedNodeCount: latest.completedNodeCount }
-          : {}),
-        ...(latest.totalNodeCount !== undefined ? { totalNodeCount: latest.totalNodeCount } : {}),
-        ...(latest.failedNodeId !== undefined ? { failedNodeId: latest.failedNodeId } : {}),
-        ...(latest.resumable !== undefined ? { resumable: latest.resumable } : {}),
-        ...(latest.partialDraftSaved !== undefined
-          ? { partialDraftSaved: latest.partialDraftSaved }
-          : {}),
+        completedNodes: latest.completedNodes,
+        completedNodeCount: latest.completedNodeCount,
+        totalNodeCount: latest.totalNodeCount,
+        failedNodeId: latest.failedNodeId,
+        resumable: latest.resumable,
+        partialDraftSaved: latest.partialDraftSaved,
       },
     },
     modelConfig,
@@ -335,22 +309,14 @@ export function hydrateChainModelSummary<S extends ChainBufferState>(
   modelConfig?: ModelConfig,
 ): boolean {
   const status = summary.status;
-  if (
-    !summary.runId ||
-    !Array.isArray(summary.modelSelections) ||
-    (status !== 'completed' &&
-      status !== 'paused' &&
-      status !== 'error' &&
-      status !== 'aborted' &&
-      status !== 'blocked')
-  )
+  if (!summary.runId || !Array.isArray(summary.modelSelections) || !SUMMARY_STATUSES.has(status))
     return false;
   return hydrateChainModelRecord(
     store,
     sessionId,
     {
       runId: summary.runId,
-      status: status === 'blocked' ? 'error' : status,
+      status: toHydratedStatus(status),
       at: Date.now(),
       metadata: {
         chainModelSelections: summary.modelSelections,
@@ -373,12 +339,8 @@ function applyProgressMeta(cur: ChainRunState, p: ReturnType<typeof extractChain
     ...(p.failedNodeId !== undefined
       ? { failedNodeId: p.failedNodeId, errorNodeId: cur.errorNodeId ?? p.failedNodeId }
       : {}),
-    ...(p.completedNodes && p.completedNodes.length > cur.completedNodes.length
-      ? { completedNodes: p.completedNodes }
-      : {}),
-    ...(p.completedNodeCount !== undefined
-      ? { completedNodeCount: Math.max(cur.completedNodeCount ?? 0, p.completedNodeCount) }
-      : {}),
+    ...(p.completedNodes !== undefined ? { completedNodes: p.completedNodes } : {}),
+    ...(p.completedNodeCount !== undefined ? { completedNodeCount: p.completedNodeCount } : {}),
     ...(p.totalNodeCount !== undefined ? { totalNodeCount: p.totalNodeCount } : {}),
     ...(p.partialDraftSaved !== undefined ? { partialDraftSaved: p.partialDraftSaved } : {}),
   };
@@ -736,7 +698,10 @@ export function applyChainNodeDone<S extends ChainBufferState>(
     if (data.status === 'completed' || data.status === 'auto_revise_pending') status = 'completed';
     else if (data.status === 'paused' || data.status === 'aborted') status = data.status;
     else if (data.status === 'interrupted') status = 'interrupted';
-    if (status === 'completed' || status === 'aborted') clearEscalateFindingsForSession(sessionId);
+    if (status === 'completed' || status === 'aborted') {
+      clearEscalateFindingsForSession(sessionId);
+      clearChapterReviewResumeError(sessionId);
+    }
     const errorMessage =
       typeof data.error === 'string' && data.error.trim() ? data.error.trim() : undefined;
     const progress = extractChainProgressMeta(data.metadata as Record<string, unknown> | undefined);
@@ -773,21 +738,46 @@ export function applyChainNodeDone<S extends ChainBufferState>(
   );
   writeForSession(base, sessionId, (p) => {
     const cur = p ?? freshRun(sessionId);
-    const doneList =
+    const order = resolveChainNodeOrder(
+      [...cur.completedNodes, data.nodeId],
+      nodeProgress.totalNodeCount ?? cur.totalNodeCount,
+    );
+    const nodeIdx = order.indexOf(data.nodeId);
+    const backboneEndIdx = order.indexOf('route-agent');
+    // Only trim downstream checks inside the loopable backbone (brief-compiler-node..route-agent);
+    // parallel world extractors and later independent nodes must never clear sibling completions.
+    const inBackbone = nodeIdx >= 0 && backboneEndIdx >= 0 && nodeIdx <= backboneEndIdx;
+    const isReenter =
+      inBackbone &&
+      (data.status === 'running' || data.status === 'revise' || data.status === 'blocked');
+    const isRollback =
+      inBackbone &&
       (data.status === 'done' || data.status === 'skipped') &&
-      !cur.completedNodes.includes(data.nodeId)
-        ? [...cur.completedNodes, data.nodeId]
+      cur.completedNodes.includes(data.nodeId);
+    const baseDone =
+      isReenter || isRollback
+        ? cur.completedNodes.filter((id) => {
+            const idx = order.indexOf(id);
+            return idx < 0 || (isReenter ? idx < nodeIdx : idx <= nodeIdx);
+          })
         : cur.completedNodes;
-    const completedNodes =
-      nodeProgress.completedNodes && nodeProgress.completedNodes.length > doneList.length
-        ? nodeProgress.completedNodes
-        : doneList;
+    const doneList =
+      (data.status === 'done' || data.status === 'skipped') && !baseDone.includes(data.nodeId)
+        ? [...baseDone, data.nodeId]
+        : baseDone;
+    const completedNodes = nodeProgress.completedNodes ?? doneList;
+    const completedNodeCount =
+      nodeProgress.completedNodeCount ??
+      (completedNodes.length !== cur.completedNodes.length
+        ? completedNodes.length
+        : cur.completedNodeCount);
     return {
       ...cur,
       status: cur.status === 'paused' ? 'running' : cur.status,
       preparingLabel: undefined,
       ...applyProgressMeta({ ...cur, completedNodes }, nodeProgress),
       completedNodes,
+      ...(completedNodeCount !== undefined ? { completedNodeCount } : {}),
       currentNodeId: data.nodeId,
       errorNodeId: isNodeError
         ? data.nodeId
@@ -859,11 +849,14 @@ function flushChainBuffers(store: ChainBufferStore, opts: { force?: boolean } = 
   const now = Date.now();
   for (const [sessionId, entry] of chainBuffers) {
     const prev = store.getState().chainRunBySession[sessionId];
-    if (prev === undefined || prev.streamNodeId !== entry.nodeId) continue;
-    if (prev.streamText === entry.text) continue;
-    if (!opts.force && entry.text.length > LONG_TEXT_THRESHOLD) {
-      if (now - entry.lastFlushAt < LONG_FLUSH_MS) continue;
-    }
+    if (prev === undefined || prev.streamNodeId !== entry.nodeId || prev.streamText === entry.text)
+      continue;
+    if (
+      !opts.force &&
+      entry.text.length > LONG_TEXT_THRESHOLD &&
+      now - entry.lastFlushAt < LONG_FLUSH_MS
+    )
+      continue;
     entry.lastFlushAt = now;
     writeForSession(store, sessionId, (p) => ({
       ...(p ?? freshRun(sessionId)),

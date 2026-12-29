@@ -17,7 +17,7 @@ import {
   type EscalateFindingsEntry,
 } from './chainTimeline';
 import {
-  formatCheckpointResumeError,
+  emitCheckpointResumeError,
   isUnavailableReviewCurrent,
   metadataFromPausedSummary,
   showReviewInterruptedToast,
@@ -90,10 +90,15 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
       app.escalateFindingsBySession?.[sessionId] === undefined;
     const reportGuardBlock = (
       messageKey: 'agent.errorNativeChapter' | 'agent.errorNativeOriginal',
+      errorRunId?: string,
     ) => {
       if (!isCheckpointContinue) return;
       const message = translate(localeForGuard, messageKey);
-      ctx.setResumeError(sessionId, { code: 'unavailable', message });
+      ctx.setResumeError(sessionId, {
+        code: 'unavailable',
+        message,
+        ...(errorRunId ? { runId: errorRunId } : {}),
+      });
       useToastStore.getState().showToast(message, 'warning', 6000);
     };
     if (!project?.path) {
@@ -109,12 +114,12 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
     );
     const unavailableRun = unavailableCurrent ? currentChainRun : undefined;
     if (action === 'continue' && !meta && !findingsSource && unavailableCurrent) {
-      reportGuardBlock('agent.errorNativeOriginal');
+      reportGuardBlock('agent.errorNativeOriginal', currentChainRun?.runId ?? unavailable?.runId);
       return { status: 'retained', reason: 'unavailable' };
     }
     const sourceProject = getSessionProject(sessionId);
     if (sourceProject && !sameProjectPath(sourceProject, project.path)) {
-      reportGuardBlock('agent.errorNativeOriginal');
+      reportGuardBlock('agent.errorNativeOriginal', currentChainRun?.runId);
       return { status: 'retained', reason: 'scope-changed' };
     }
     if (findingsSource && (meta || app.escalateFindingsBySession?.[sessionId] !== findingsSource)) {
@@ -350,22 +355,14 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
               ? summary.errors.join('; ')
               : undefined;
           if (isCheckpointContinue) {
-            const formatted = formatCheckpointResumeError(locale, rawReason);
-            ctx.setResumeError(sessionId, formatted);
-            if (
-              !(
-                formatted.code === 'authority-revoked' &&
-                continueOptions?.suppressAuthorityRevokedToast
-              )
-            ) {
-              useToastStore
-                .getState()
-                .showToast(
-                  formatted.message,
-                  formatted.code === 'authority-revoked' ? 'warning' : 'error',
-                  6000,
-                );
-            }
+            emitCheckpointResumeError({
+              locale,
+              rawReason,
+              runId: summary.runId ?? expectedRunId ?? currentChainRun?.runId,
+              sessionId,
+              suppressAuthorityRevokedToast: continueOptions?.suppressAuthorityRevokedToast,
+              setResumeError: ctx.setResumeError,
+            });
           } else {
             showReviewInterruptedToast(locale, rawReason);
           }
@@ -377,18 +374,15 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
         if (action !== 'abort' && summary.status !== 'completed') {
           finishResume();
           if (isCheckpointContinue) {
-            const locale = useAppStore.getState().resolvedLocale ?? 'zh-CN';
-            const rawReason = summary.errors?.length ? summary.errors.join('; ') : summary.status;
-            const formatted = formatCheckpointResumeError(locale, rawReason);
-            ctx.setResumeError(sessionId, formatted);
-            if (
-              !(
-                formatted.code === 'authority-revoked' &&
-                continueOptions?.suppressAuthorityRevokedToast
-              )
-            ) {
-              useToastStore.getState().showToast(formatted.message, 'warning', 6000);
-            }
+            emitCheckpointResumeError({
+              locale: useAppStore.getState().resolvedLocale ?? 'zh-CN',
+              rawReason: summary.errors?.length ? summary.errors.join('; ') : summary.status,
+              runId: summary.runId ?? expectedRunId ?? currentChainRun?.runId,
+              sessionId,
+              suppressAuthorityRevokedToast: continueOptions?.suppressAuthorityRevokedToast,
+              defaultToastType: 'warning',
+              setResumeError: ctx.setResumeError,
+            });
           }
           return { status: 'retained', reason: 'refused' };
         }
@@ -465,22 +459,14 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
         finishResume();
         const locale = latestApp.resolvedLocale ?? 'zh-CN';
         if (isCheckpointContinue) {
-          const formatted = formatCheckpointResumeError(locale, msg);
-          ctx.setResumeError(sessionId, formatted);
-          if (
-            !(
-              formatted.code === 'authority-revoked' &&
-              continueOptions?.suppressAuthorityRevokedToast
-            )
-          ) {
-            useToastStore
-              .getState()
-              .showToast(
-                formatted.message,
-                formatted.code === 'authority-revoked' ? 'warning' : 'error',
-                6000,
-              );
-          }
+          emitCheckpointResumeError({
+            locale,
+            rawReason: msg,
+            runId: expectedRunId ?? currentChainRun?.runId,
+            sessionId,
+            suppressAuthorityRevokedToast: continueOptions?.suppressAuthorityRevokedToast,
+            setResumeError: ctx.setResumeError,
+          });
         } else {
           showReviewInterruptedToast(locale, msg);
         }

@@ -70,6 +70,10 @@ import { loadAgentPrompt } from '../prompt/agentPrompt';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import { registry } from '../tool/registry';
 import { CHAIN_CONSULTATION_TOOL_IDS } from '../runtime/toolPolicy';
+import {
+  consumeChainSteeringDirectivesForNode,
+  formatChainSteeringDirectivesBlock,
+} from '../runtime/runSteering';
 import { isUnprovedResearchArchiveTool } from './research-archive-dependencies';
 import { logger } from '../logger';
 import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
@@ -1076,12 +1080,7 @@ export function phase2Prompt(
   ].join('\n');
 }
 
-/**
- * 阶段 2.5 申报轮指令（Story 8.7 design §2.1）：正文已交后的同对话续问——写手对自己刚写的这一章
- * 顺手交人物表 + 一句话梗概（生成者对自家产物的申报，LLM 语义；漏报由纯代码对拍通道兜底）。
- * 格式说明风格 mirror 阶段一简报指令（字段逐条说人话 + 例子就地解释；特殊名词「登场/被提及」
- * 就地区分——本人露面 vs 只在对话叙述里被提到）。
- */
+/** Phase 2.5 cast declaration prompt after draft delivery. */
 function castDeclarationPrompt(): string {
   return [
     '【第三步·顺手报本章人物表】正文已收到，本章写作完成。最后交一份「本章人物申报」——你对自己',
@@ -1111,11 +1110,7 @@ function castDeclarationRetryPrompt(errorMessage: string): string {
   ].join('\n');
 }
 
-/**
- * 补查回合续指令（design §1.6 补查循环）：gaps（缺什么+出处线索）附进阶段一续指令——写手自己补查
- * （一手原则：资料员只给线索不代查塞货），查完重新收束产**新简报**（全量重出，非增量 patch——
- * 简报是阶段收束产物，全量保 schema 完整 + 存档 last-wins 简单）。
- */
+/** Phase 1 gap follow-up prompt when verifier finds missing research evidence. */
 function gapFollowUpPrompt(gaps: VerificationVerdict['gaps']): string {
   const lines = gaps.map((g) => `- ${g.desc}（线索：${g.source_hint}）`).join('\n');
   return [
@@ -1128,14 +1123,7 @@ function gapFollowUpPrompt(gaps: VerificationVerdict['gaps']): string {
   ].join('\n');
 }
 
-/**
- * 挂起节点结果（Step 4 形态：**pause 型**，非 error——挂起 ≠ 错误，RunSnapshot errors 不计）。
- * stateKey = 'research_brief'（producedArtifactKeys may-produce 已声明），artifact = research_brief 槽
- * 全量（含 suspended 载荷）。chainRunner 记 completedNodes + fire draft checkpoint → workflow
- * onCheckpoint（decideCheckpointPause 单源）读 suspended → **全档位 pause**（mirror 7.2
- * revision-guard verdict 驱动动态 pause 先例——非 mode 驱动静态 pauseStages）。恢复 = redo
- * （挂起时 draft.initial 不存在，continue 会跳过本节点撞下游 DAG blocked）。
- */
+/** Pause-typed suspension result when pre-draft research verification suspends. */
 function suspensionResult(
   nodeId: string,
   suspension: WriterSuspension,
@@ -2571,6 +2559,10 @@ async function completeWriterOutput(
     revisionSupplements.push(
       '【局部选区修订契约】本次为段落级局部修订：保持 JSON 的 `text` 字段为空串 `""`，仅将修订后的完整选区写入 `passageText` 字段以供下游拼回正文。',
     );
+  const writerSteeringBlock = formatChainSteeringDirectivesBlock(
+    consumeChainSteeringDirectivesForNode(run.artifacts, 'draft-writer-agent'),
+  );
+  if (writerSteeringBlock) revisionSupplements.push(writerSteeringBlock);
   const dynamicSupplement = revisionSupplements.join('\n\n');
   const usePureProsePhase2 =
     isPureProsePhase2Active(readTavernSovereigntyFromArtifacts(run.artifacts)) &&

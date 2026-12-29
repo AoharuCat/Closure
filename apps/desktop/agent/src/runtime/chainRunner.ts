@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import type {
   ChainNodeDef,
@@ -12,6 +13,13 @@ import { ChainAbortedError } from '../contracts/run';
 import { logger } from '../logger';
 import { readNativeChapterModelFacts } from '../nodes/native-chapter-operation';
 import { runWithChainNodeScope } from './chainNodeScope';
+import { isShowcaseSandboxPath } from './drawVariants';
+import {
+  getDefaultRunSteeringManager,
+  MID_RUN_STEERING_DIRECTIVES_KEY,
+  type MidRunSteeringDirectiveEntry,
+} from './runSteering';
+export { MID_RUN_STEERING_DIRECTIVES_KEY, type MidRunSteeringDirectiveEntry };
 import { isOptimizerFailedSignal, OPTIMIZER_FAILED_KEY } from '../nodes/revision-optimizer-node';
 import { isWriterOutputIncomplete, WRITER_OUTPUT_KEY } from '../nodes/writer-node';
 import { isDraftWriterNodeId, isRouteNodeId } from '../nodes/compactChapterChain';
@@ -27,6 +35,7 @@ import {
   arcBeatSchema,
   archiveIssueSchema,
   compileReportSchema,
+  projectFiveSignalAuditSummary,
   researchSuspensionSchema,
   storyTimeDriftWarningSchema,
   REVIEW_ATTRIBUTION_VALUES,
@@ -36,6 +45,73 @@ import {
 
 export const FINAL_CHECKPOINT_SUPPLEMENTED_KEY = 'final_checkpoint_supplemented';
 export const NATIVE_CHAIN_EXECUTION_KEY = 'native_chain_execution';
+export const SAFE_STEERING_BOUNDARY_NODE_IDS: ReadonlySet<string> = new Set([
+  'brief-compiler-node',
+  'draft-writer-agent',
+  'revision-optimizer-node',
+]);
+
+type SteeringDrainerFn = (nodeId: string) => Promise<readonly string[]>;
+const chainSteeringDrainerStorage = new AsyncLocalStorage<SteeringDrainerFn>();
+
+export function runWithChainSteeringDrainer<T>(
+  drainer: SteeringDrainerFn,
+  fn: () => Promise<T>,
+): Promise<T> {
+  return chainSteeringDrainerStorage.run(drainer, fn);
+}
+
+export function createSessionSteeringDrainer(
+  sessionId: string,
+  projectPath?: string,
+): SteeringDrainerFn {
+  return async (nodeId: string) => {
+    if (!sessionId.trim() || (projectPath && isShowcaseSandboxPath(projectPath))) return [];
+    try {
+      const consumed = getDefaultRunSteeringManager().consumeAtSafeBoundary(
+        sessionId,
+        `chain:${nodeId}`,
+        projectPath,
+        { allowChainNodeBoundary: true },
+      );
+      return consumed.consumed ? consumed.entries.map((entry) => entry.text) : [];
+    } catch (err) {
+      logger.warn(
+        { sessionId, nodeId, err: err instanceof Error ? err.message : String(err) },
+        'chainRunner: RunSteeringManager drain failed (ignored)',
+      );
+      return [];
+    }
+  };
+}
+
+async function applySafeBoundarySteering(
+  run: RunSnapshot,
+  nodeId: string,
+  drainSteering: SteeringDrainerFn,
+): Promise<void> {
+  let rawMessages: readonly string[];
+  try {
+    rawMessages = await drainSteering(nodeId);
+  } catch (err) {
+    logger.warn(
+      { nodeId, err: err instanceof Error ? err.message : String(err) },
+      'runChain: drainSteeringMessages failed at safe boundary (ignored)',
+    );
+    return;
+  }
+  const messages = Array.isArray(rawMessages)
+    ? rawMessages.map((m) => (typeof m === 'string' ? m.trim() : '')).filter((m) => m.length > 0)
+    : [];
+  if (messages.length === 0) return;
+  const existing = Array.isArray(run.artifacts[MID_RUN_STEERING_DIRECTIVES_KEY])
+    ? (run.artifacts[MID_RUN_STEERING_DIRECTIVES_KEY] as MidRunSteeringDirectiveEntry[])
+    : [];
+  run.artifacts[MID_RUN_STEERING_DIRECTIVES_KEY] = [
+    ...existing,
+    { nodeId, messages, injectedAt: new Date().toISOString() },
+  ];
+}
 
 interface NativeChainExecutionNodeState {
   attempt: number;
@@ -139,18 +215,7 @@ declare module '../contracts/run' {
   }
 }
 
-/**
- * Sequential chapter-chain driver with declarative in-chain loops, checkpoint staging,
- * escalate-pause handling, and durable native execution attempt tracking.
- *
- * Resuming skips `resumedCompletedNodes`; failed nodes advance `nativeExecution.nodes[id].attempt`
- * so native retries allocate a fresh revision instead of colliding with frozen bindings, while
- * incomplete writer continuations (`isWriterOutputIncomplete`) retain the same attempt.
- */
-/**
- * Optional upstream enhancement artifacts whose absence should degrade with a warning
- * rather than aborting the entire chapter chain, unless explicitly declared in `hardRequiredKeys`.
- */
+/** Optional upstream enhancement artifacts that degrade gracefully when absent. */
 export const DEFAULT_SOFT_INPUT_ARTIFACT_KEYS: ReadonlySet<string> = new Set([
   'settings_context',
   'world_state.snapshot',
@@ -361,382 +426,407 @@ export async function runChain(opts: RunChainOptions, deps: RunChainDeps): Promi
     }
   }
 
-  while (pointer < chain.length) {
-    // abort 中途检查（每节点前）
-    if (deps.signal.aborted) {
-      run.status = 'aborted';
-      await emitAbortCheckpoint(run, lastCheckpointStage, opts, deps.sessionContext.id);
-      throw new ChainAbortedError(run);
-    }
-
-    const def = chain[pointer];
-    run.currentNodeId = def.id;
-
-    if (loopFromIdxSet.has(pointer)) {
-      if (run.artifacts[OPTIMIZER_FAILED_KEY] !== undefined) {
-        delete run.artifacts[OPTIMIZER_FAILED_KEY];
-      }
-      const entryLoop = loopByFromIdx.get(pointer);
-      if (entryLoop) {
-        const throughDef = chain[entryLoop.throughIdx];
-        const throughStateKey =
-          throughDef.node.contract?.producedArtifactKeys?.[0] ?? throughDef.id;
-        const { value: throughValue } = readLoopVerdict(run.artifacts[throughStateKey]);
-        const fp = revisionLapFingerprint(run);
-        const prev = lapEntryFingerprints.get(pointer);
-        if (
-          throughValue === 'auto_revise' &&
-          fp !== undefined &&
-          prev !== undefined &&
-          fp.draftText === prev.draftText &&
-          fp.guardVerdict === prev.guardVerdict
-        ) {
-          run.currentNodeId = throughDef.id;
-          run.artifacts[throughStateKey] = {
-            decision: 'escalate_user',
-            reason: '环内修订未改变草稿且 guard 同判（确定性空转）——按环超限矩阵短路升级',
-          };
-          emitVerdictOverwritten(run, opts, throughDef.id, throughStateKey);
-          pushError(
-            run,
-            `loop cap short-circuit (deterministic stall: draft.initial.text unchanged + revision_guard verdict "${fp.guardVerdict ?? ''}" repeated) at "${throughDef.id}"; forced escalate`,
-          );
-          await escalate(throughDef, true);
-          break;
-        }
-        if (fp !== undefined) lapEntryFingerprints.set(pointer, fp);
-      }
-    }
-
-    // ── DAG 依赖检查（区分 hardRequiredKeys 与 softInputs：仅硬依赖缺失阻断，可选软输入降级告警）──
-    const { missingHard, missingSoft } = partitionNodeArtifactRequirements(def, run.artifacts);
-    if (missingSoft.length > 0) {
-      logger.warn(
-        { nodeId: def.id, missingSoftInputs: missingSoft },
-        'runChain: missing optional soft input artifacts; degrading gracefully without blocking chain',
-      );
-      const existingWarnings = Array.isArray(run.artifacts[SOFT_INPUT_WARNINGS_ARTIFACT_KEY])
-        ? (run.artifacts[SOFT_INPUT_WARNINGS_ARTIFACT_KEY] as Array<{
-            nodeId: string;
-            missingSoftInputs: readonly string[];
-          }>)
-        : [];
-      run.artifacts[SOFT_INPUT_WARNINGS_ARTIFACT_KEY] = [
-        ...existingWarnings,
-        { nodeId: def.id, missingSoftInputs: [...missingSoft] },
-      ];
-    }
-    if (missingHard.length > 0) {
-      run.status = 'blocked';
-      const blockedMessage = `node "${def.id}" blocked: missing required artifacts [${missingHard.join(', ')}]`;
-      pushError(run, blockedMessage);
-      try {
-        opts.onNodeBlocked?.(def.id, blockedMessage);
-      } catch (err) {
-        logger.debug(
-          { nodeId: def.id, err: err instanceof Error ? err.message : String(err) },
-          'runChain: onNodeBlocked emit failed (ignored — blocked flow continues)',
-        );
-      }
-      opts.onNodeDone?.(def.id, 'blocked');
-      markInterruptedSnapshotState(run, def.id);
-      run.currentNodeId = null;
-      if (run.resumable) await persistStepSnapshot(run, opts);
-      break;
-    }
-
-    let result: { stateKey: string; artifact: unknown };
-    let threwFromNode = false;
-    try {
-      const previous = nativeExecution?.nodes[def.id];
-      const previousFailed =
-        previous !== undefined &&
-        !previous.completed &&
-        (previous.failed === true ||
-          (previous.failed === undefined &&
-            !(
-              isDraftWriterNodeId(def.id) &&
-              isWriterOutputIncomplete(run.artifacts[WRITER_OUTPUT_KEY])
-            ) &&
-            hasLegacyErrorArtifactForNode(run.artifacts, def)));
-      const nodeExecution: NativeChainExecutionNodeState | undefined = nativeExecution
-        ? {
-            attempt: previous
-              ? previous.attempt + (previous.completed || previousFailed ? 1 : 0)
-              : 1,
-            completed: false,
-          }
-        : undefined;
-      if (nativeExecution && nodeExecution) nativeExecution.nodes[def.id] = nodeExecution;
-      if (previousFailed) clearNodeErrorArtifacts(run.artifacts, def);
-      const scope = opts.nativeChainScope ?? opts.durableChainScope;
-      result = scope
-        ? await runWithChainNodeScope(
-            {
-              projectPath: deps.sessionContext.projectPath,
-              parentSessionId: scope.parentSessionId,
-              chainNodeId: def.id,
-              effectSessionId: deps.sessionContext.id,
-              chainRunId: run.runId,
-              ...(nativeExecution && nodeExecution
-                ? {
-                    nativeExecution: {
-                      runId: nativeExecution.executionKey,
-                      nodeId: def.id,
-                      attempt: nodeExecution.attempt,
-                    },
-                  }
-                : {}),
-            },
-            everCompletedSet.has(def.id),
-            () => def.node.run({ run, requirement }),
-          )
-        : await def.node.run({ run, requirement });
-    } catch (err) {
-      // abort（节点内部取消，如 generate 被 signal abort）→ 走统一 abort 路径（status='aborted' +
-      // onCheckpoint 持久 + ChainAbortedError，与 signal.aborted 预检一致——runChapterChain catch 后返 aborted summary）
-      if (deps.signal.aborted || isAbortError(err)) {
+  const steeringSessionId =
+    opts.nativeChainScope?.parentSessionId ?? opts.durableChainScope?.parentSessionId;
+  const effectiveDrainSteering =
+    opts.drainSteeringMessages ??
+    chainSteeringDrainerStorage.getStore() ??
+    (steeringSessionId
+      ? createSessionSteeringDrainer(steeringSessionId, deps.sessionContext.projectPath)
+      : undefined);
+  const trackActiveChainSession =
+    Boolean(steeringSessionId) && !isShowcaseSandboxPath(deps.sessionContext.projectPath);
+  if (trackActiveChainSession) {
+    getDefaultRunSteeringManager().beginChainRun(
+      steeringSessionId!,
+      deps.sessionContext.projectPath,
+    );
+  }
+  try {
+    while (pointer < chain.length) {
+      // abort 中途检查（每节点前）
+      if (deps.signal.aborted) {
         run.status = 'aborted';
         await emitAbortCheckpoint(run, lastCheckpointStage, opts, deps.sessionContext.id);
         throw new ChainAbortedError(run);
       }
-      const msg = err instanceof Error ? err.message : String(err);
-      threwFromNode = true;
-      // synthesize error artifact（用节点 producedArtifactKeys[0] 或 def.id 作 stateKey）；不在此 pushError，
-      // 让下方 isErrorArtifact 路径统一簿记一次（避免 throw + error-artifact 双记）。
-      const errorStateKey = def.node.contract?.producedArtifactKeys?.[0] ?? def.id;
-      result = {
-        stateKey: errorStateKey,
-        artifact: { error: true, nodeId: def.id, message: `threw: ${msg}` },
-      };
-    }
 
-    if (deps.signal.aborted) {
-      run.status = 'aborted';
-      await emitAbortCheckpoint(run, lastCheckpointStage, opts, deps.sessionContext.id);
-      throw new ChainAbortedError(run);
-    }
-    if (isErrorArtifact(result.artifact)) {
-      if (nativeExecution && !threwFromNode) nativeExecution.nodes[def.id].failed = true;
-      run.artifacts[result.stateKey] = result.artifact;
-      run.status = 'error';
-      const msg = (result.artifact as { message?: string }).message ?? 'unknown error';
-      pushError(run, `node "${def.id}" error: ${msg}`);
-      opts.onNodeDone?.(def.id, 'error');
-      markInterruptedSnapshotState(run, def.id);
-      run.currentNodeId = null;
-      if (run.resumable) await persistStepSnapshot(run, opts);
-      break;
-    }
+      const def = chain[pointer];
+      run.currentNodeId = def.id;
 
-    if (
-      isDraftWriterNodeId(def.id) &&
-      result.stateKey === WRITER_OUTPUT_KEY &&
-      isWriterOutputIncomplete(result.artifact)
-    ) {
-      run.artifacts[result.stateKey] = result.artifact;
-      run.status = 'paused';
-      pushError(
-        run,
-        'writer output limit: incomplete output retained in draft.continuation; no final candidate',
-      );
-      const settlement = await checkpoint(def.checkpointStage ?? 'draft');
-      if (deps.signal.aborted) await abortChain();
-      checkpointDecision(settlement);
-      // The writer is unfinished: retain its original native attempt and resume
-      // at this node, before guard/review/route/derived effects or onAccept.
-      break;
-    }
-
-    // ── 写 artifact + completedNodes（去重，闭环重跑不重复 push）──
-    run.artifacts[result.stateKey] = result.artifact;
-    if (nativeExecution) nativeExecution.nodes[def.id].completed = true;
-    markNodeCompleted(def.id);
-    run.failedNodeId = undefined;
-    run.resumable = undefined;
-    opts.onNodeDone?.(def.id, 'done');
-
-    const planFromLoop = loopByFromIdx.get(pointer);
-    if (planFromLoop && planFromLoop.count >= 1 && result.stateKey === 'chapter_brief') {
-      const prevPlanFp = planLoopBriefFingerprints.get(pointer);
-      const nextPlanFp = planBriefStructuralFingerprint(run);
-      if (prevPlanFp !== undefined && nextPlanFp !== undefined && nextPlanFp === prevPlanFp) {
-        const throughDef = chain[planFromLoop.throughIdx]!;
-        const throughStateKey =
-          throughDef.node.contract?.producedArtifactKeys?.[0] ?? throughDef.id;
-        const prevPlanReview = recordOf(run.artifacts[throughStateKey]) ?? {};
-        const prevSummary =
-          typeof prevPlanReview.summary === 'string' ? prevPlanReview.summary : '';
-        const earlyExitNote =
-          '规划环 Pass 2 重编后核心结构（goal/pov/plotPoints/promiseTasks/infoControl/characterProgressions）无实质变化，立即停损早退，升级裁决';
-        run.currentNodeId = throughDef.id;
-        run.artifacts[throughStateKey] = {
-          ...prevPlanReview,
-          verdict: 'escalate',
-          earlyExited: true,
-          summary: prevSummary.length > 0 ? `${prevSummary}；${earlyExitNote}` : earlyExitNote,
-        };
-        markNodeCompleted(throughDef.id);
-        emitVerdictOverwritten(run, opts, throughDef.id, throughStateKey);
-        opts.onNodeDone?.(throughDef.id, 'done');
-        pushError(
-          run,
-          `plan loop early-exit (structural fingerprint unchanged after Pass 1 revise) at "${throughDef.id}"; forced escalate`,
-        );
-        await escalate(throughDef, false);
-        break;
-      }
-      if (prevPlanFp !== undefined && nextPlanFp !== undefined) {
-        planLoopBriefFingerprints.set(pointer, nextPlanFp);
-      }
-    }
-
-    const activeLoop = loopByThroughIdx.get(pointer);
-    if (opts.onStepPersist && !def.checkpointStage && !activeLoop) {
-      await persistStepSnapshot(run, opts);
-    }
-
-    if (activeLoop) {
-      const { kind, value } = readLoopVerdict(result.artifact);
-      const routeVocab =
-        value === 'auto_revise' || value === 'accept_as_truth' || value === 'escalate_user';
-
-      if (isOptimizerFailedSignal(run.artifacts[OPTIMIZER_FAILED_KEY])) {
-        run.artifacts[result.stateKey] = routeVocab
-          ? {
+      if (loopFromIdxSet.has(pointer)) {
+        if (run.artifacts[OPTIMIZER_FAILED_KEY] !== undefined) {
+          delete run.artifacts[OPTIMIZER_FAILED_KEY];
+        }
+        const entryLoop = loopByFromIdx.get(pointer);
+        if (entryLoop) {
+          const throughDef = chain[entryLoop.throughIdx];
+          const throughStateKey =
+            throughDef.node.contract?.producedArtifactKeys?.[0] ?? throughDef.id;
+          const { value: throughValue } = readLoopVerdict(run.artifacts[throughStateKey]);
+          const fp = revisionLapFingerprint(run);
+          const prev = lapEntryFingerprints.get(pointer);
+          if (
+            throughValue === 'auto_revise' &&
+            fp !== undefined &&
+            prev !== undefined &&
+            fp.draftText === prev.draftText &&
+            fp.guardVerdict === prev.guardVerdict
+          ) {
+            run.currentNodeId = throughDef.id;
+            run.artifacts[throughStateKey] = {
               decision: 'escalate_user',
-              reason: 'revision-optimizer 编译失败（optimizer_failed），升级裁决',
-            }
-          : {
-              verdict: 'escalate',
-              reason: 'revision-optimizer 编译失败（optimizer_failed），升级裁决',
+              reason: '环内修订未改变草稿且 guard 同判（确定性空转）——按环超限矩阵短路升级',
             };
-        emitVerdictOverwritten(run, opts, def.id, result.stateKey);
-        pushError(
-          run,
-          `revision intent compile failed (optimizer_failed) at "${def.id}"; forced escalate`,
-        );
-        await escalate(def, routeVocab);
-        break;
-      }
-
-      // CR-10（永不假 pass 红线）：through 节点产出未知/缺失 verdict 值——旧「防御透传正常前进」会把
-      // 未知判决当 pass 跑完整个 E 段（无 checkpoint/onAccept/escalate、垃圾 routeDecision 上报）= 假
-      // pass。改为响错进 escalate-pause（升级裁决人可见），错误信息标注未知值。词汇归属按 artifact
-      // 实际携带字段定（.decision 在 → route 词表；否则 plan 词表——未知值不在任一词表内，routeVocab
-      // 值判对它恒 false）。
-      if (kind === undefined) {
-        const escalateRouteVocab = routeVocab || speaksRouteVocab(result.artifact);
-        pushError(
-          run,
-          `unknown loop verdict "${value}" at through node "${def.id}" → forced escalate`,
-        );
-        run.artifacts[result.stateKey] = escalateRouteVocab
-          ? { decision: 'escalate_user', reason: `through 节点产出未知判决值 "${value}"，升级裁决` }
-          : { verdict: 'escalate', reason: `through 节点产出未知判决值 "${value}"，升级裁决` };
-        emitVerdictOverwritten(run, opts, def.id, result.stateKey);
-        await escalate(def, escalateRouteVocab);
-        break;
-      }
-
-      if (kind === 'loop') {
-        // auto_revise（自审环）/ revise（规划环）→ 链内回环（翻 7.4 候选④：不再 break 交 leader——
-        // 新链环体含意图编译 + 保义护栏，链内收敛；cap 内 → pointer 跳回环 from 续跑）。
-        if (activeLoop.count < activeLoop.cap) {
-          if (!routeVocab && hasHardPlanReviewFinding(result.artifact)) {
-            const passFp = planBriefStructuralFingerprint(run);
-            if (passFp !== undefined) {
-              planLoopBriefFingerprints.set(activeLoop.fromIdx, passFp);
-            }
-          }
-          activeLoop.count += 1;
-          if (nativeExecution)
-            nativeExecution.loops[
-              nativeLoopKey(chain[activeLoop.fromIdx].id, activeLoop.throughId)
-            ].count = activeLoop.count;
-          if (routeVocab) {
-            run.revisionCount = activeLoop.count;
-            if (nativeExecution) nativeExecution.revisionCount = activeLoop.count;
-          }
-          // 回环跳步前：清退环体 [fromIdx..throughIdx] 在本圈的 completed 标记，确保若下一圈中途报错/中断，
-          // resume 能精确停在下一圈尚未跑完的节点而非直接跳过整条环体进入 E 段。
-          for (let loopIdx = activeLoop.fromIdx; loopIdx <= activeLoop.throughIdx; loopIdx += 1) {
-            const loopNodeId = chain[loopIdx]?.id;
-            if (loopNodeId) completedSet.delete(loopNodeId);
-          }
-          run.completedNodes = run.completedNodes.filter((id) => completedSet.has(id));
-          run.pendingNodes = chain.map((c) => c.id).filter((id) => !completedSet.has(id));
-          run.completedNodeCount = run.completedNodes.length;
-          run.currentNodeId = chain[activeLoop.fromIdx]!.id;
-          await persistStepSnapshot(run, opts);
-          pointer = activeLoop.fromIdx;
-          continue;
-        }
-        // cap 超限 → 强制 escalate（ADR-17「超限升级」防死循环）。词汇随环：自审环（route 词表）→
-        // 'escalate_user'；规划环（plan_review 词表）→ 'escalate'。覆写 through verdict artifact +
-        // errors 记录（机械信号可观测），落进 escalate-pause。
-        if (routeVocab) {
-          run.artifacts[result.stateKey] = {
-            decision: 'escalate_user',
-            reason: `loop cap (${activeLoop.cap}) reached; escalating to user`,
-          };
-        } else {
-          const prevPlan = recordOf(result.artifact) ?? {};
-          const prevSummary = typeof prevPlan.summary === 'string' ? prevPlan.summary : '';
-          const capNote = `规划环回环上限（cap ${activeLoop.cap}）耗尽，升级裁决`;
-          run.artifacts[result.stateKey] = {
-            ...prevPlan,
-            verdict: 'escalate',
-            summary: prevSummary.length > 0 ? `${prevSummary}；${capNote}` : capNote,
-          };
-        }
-        emitVerdictOverwritten(run, opts, def.id, result.stateKey);
-        pushError(run, `loop cap (${activeLoop.cap}) reached at "${def.id}"; forced escalate`);
-        await escalate(def, routeVocab);
-        break;
-      }
-
-      if (kind === 'escalate') {
-        // 灰区 escalate（route=escalate_user / plan_review=escalate）→ escalate-pause（R4b 统一机制）。
-        // route 词表先 onAccept 产 chapter_accept（裁决材料，D4 v2 对称——cap-escalate 与 LLM escalate
-        // 同形）；persist-before-pause（onCheckpoint 通道，pause 决策忽略——escalate-pause 无条件；入口层
-        // 据 summary.escalatePause 分派裁决 resume：accept → 续跑 / revise → redo 回环）。
-        await escalate(def, value === 'escalate_user');
-        break;
-      }
-
-      if (kind === 'accept') {
-        if (def.checkpointStage === 'final' || def.checkpointStage === 'verdict') {
-          lastCheckpointStage = def.checkpointStage;
-          const settlement = opts.onCheckpoint ? await checkpoint(def.checkpointStage) : undefined;
-          if (deps.signal.aborted) await abortChain();
-          const finalDecision =
-            settlement === undefined ? undefined : checkpointDecision(settlement);
-          if (finalDecision?.action === 'pause') {
-            run.status = 'paused';
+            emitVerdictOverwritten(run, opts, throughDef.id, throughStateKey);
+            pushError(
+              run,
+              `loop cap short-circuit (deterministic stall: draft.initial.text unchanged + revision_guard verdict "${fp.guardVerdict ?? ''}" repeated) at "${throughDef.id}"; forced escalate`,
+            );
+            await escalate(throughDef, true);
             break;
           }
+          if (fp !== undefined) lapEntryFingerprints.set(pointer, fp);
         }
-        // 自然前进（pointer += 1 在主循环尾部）。
       }
-      // kind === 'pass'（规划环 pass-through）→ 落穿 generic staging 正常前进（undefined 未知 verdict
-      // 已在上方 CR-10 分支 escalate-pause，不再「防御透传」假 pass 前进）。
-    }
 
-    const stage = def.checkpointStage;
-    const isThroughNode = activeLoop !== undefined;
-    if (stage && !((stage === 'final' || stage === 'verdict') && isThroughNode)) {
-      lastCheckpointStage = stage;
-      const settlement = opts.onCheckpoint ? await checkpoint(stage) : undefined;
-      if (deps.signal.aborted) await abortChain();
-      const decision = settlement === undefined ? undefined : checkpointDecision(settlement);
-      if (decision?.action === 'pause') {
-        run.status = 'paused';
+      // ── DAG 依赖检查（区分 hardRequiredKeys 与 softInputs：仅硬依赖缺失阻断，可选软输入降级告警）──
+      const { missingHard, missingSoft } = partitionNodeArtifactRequirements(def, run.artifacts);
+      if (missingSoft.length > 0) {
+        logger.warn(
+          { nodeId: def.id, missingSoftInputs: missingSoft },
+          'runChain: missing optional soft input artifacts; degrading gracefully without blocking chain',
+        );
+        const existingWarnings = Array.isArray(run.artifacts[SOFT_INPUT_WARNINGS_ARTIFACT_KEY])
+          ? (run.artifacts[SOFT_INPUT_WARNINGS_ARTIFACT_KEY] as Array<{
+              nodeId: string;
+              missingSoftInputs: readonly string[];
+            }>)
+          : [];
+        run.artifacts[SOFT_INPUT_WARNINGS_ARTIFACT_KEY] = [
+          ...existingWarnings,
+          { nodeId: def.id, missingSoftInputs: [...missingSoft] },
+        ];
+      }
+      if (missingHard.length > 0) {
+        run.status = 'blocked';
+        const blockedMessage = `node "${def.id}" blocked: missing required artifacts [${missingHard.join(', ')}]`;
+        pushError(run, blockedMessage);
+        try {
+          opts.onNodeBlocked?.(def.id, blockedMessage);
+        } catch (err) {
+          logger.debug(
+            { nodeId: def.id, err: err instanceof Error ? err.message : String(err) },
+            'runChain: onNodeBlocked emit failed (ignored — blocked flow continues)',
+          );
+        }
+        opts.onNodeDone?.(def.id, 'blocked');
+        markInterruptedSnapshotState(run, def.id);
+        run.currentNodeId = null;
+        if (run.resumable) await persistStepSnapshot(run, opts);
         break;
       }
-    }
 
-    pointer += 1;
+      if (effectiveDrainSteering && SAFE_STEERING_BOUNDARY_NODE_IDS.has(def.id)) {
+        await applySafeBoundarySteering(run, def.id, effectiveDrainSteering);
+        if (deps.signal.aborted) await abortChain();
+      }
+
+      let result: { stateKey: string; artifact: unknown };
+      let threwFromNode = false;
+      try {
+        const previous = nativeExecution?.nodes[def.id];
+        const previousFailed =
+          previous !== undefined &&
+          !previous.completed &&
+          (previous.failed === true ||
+            (previous.failed === undefined &&
+              !(
+                isDraftWriterNodeId(def.id) &&
+                isWriterOutputIncomplete(run.artifacts[WRITER_OUTPUT_KEY])
+              ) &&
+              hasLegacyErrorArtifactForNode(run.artifacts, def)));
+        const nodeExecution: NativeChainExecutionNodeState | undefined = nativeExecution
+          ? {
+              attempt: previous
+                ? previous.attempt + (previous.completed || previousFailed ? 1 : 0)
+                : 1,
+              completed: false,
+            }
+          : undefined;
+        if (nativeExecution && nodeExecution) nativeExecution.nodes[def.id] = nodeExecution;
+        if (previousFailed) clearNodeErrorArtifacts(run.artifacts, def);
+        const scope = opts.nativeChainScope ?? opts.durableChainScope;
+        result = scope
+          ? await runWithChainNodeScope(
+              {
+                projectPath: deps.sessionContext.projectPath,
+                parentSessionId: scope.parentSessionId,
+                chainNodeId: def.id,
+                effectSessionId: deps.sessionContext.id,
+                chainRunId: run.runId,
+                ...(nativeExecution && nodeExecution
+                  ? {
+                      nativeExecution: {
+                        runId: nativeExecution.executionKey,
+                        nodeId: def.id,
+                        attempt: nodeExecution.attempt,
+                      },
+                    }
+                  : {}),
+              },
+              everCompletedSet.has(def.id),
+              () => def.node.run({ run, requirement }),
+            )
+          : await def.node.run({ run, requirement });
+      } catch (err) {
+        // abort（节点内部取消，如 generate 被 signal abort）→ 走统一 abort 路径（status='aborted' +
+        // onCheckpoint 持久 + ChainAbortedError，与 signal.aborted 预检一致——runChapterChain catch 后返 aborted summary）
+        if (deps.signal.aborted || isAbortError(err)) {
+          run.status = 'aborted';
+          await emitAbortCheckpoint(run, lastCheckpointStage, opts, deps.sessionContext.id);
+          throw new ChainAbortedError(run);
+        }
+        const msg = err instanceof Error ? err.message : String(err);
+        threwFromNode = true;
+        // synthesize error artifact（用节点 producedArtifactKeys[0] 或 def.id 作 stateKey）；不在此 pushError，
+        // 让下方 isErrorArtifact 路径统一簿记一次（避免 throw + error-artifact 双记）。
+        const errorStateKey = def.node.contract?.producedArtifactKeys?.[0] ?? def.id;
+        result = {
+          stateKey: errorStateKey,
+          artifact: { error: true, nodeId: def.id, message: `threw: ${msg}` },
+        };
+      }
+
+      if (deps.signal.aborted) {
+        run.status = 'aborted';
+        await emitAbortCheckpoint(run, lastCheckpointStage, opts, deps.sessionContext.id);
+        throw new ChainAbortedError(run);
+      }
+      if (isErrorArtifact(result.artifact)) {
+        if (nativeExecution && !threwFromNode) nativeExecution.nodes[def.id].failed = true;
+        run.artifacts[result.stateKey] = result.artifact;
+        run.status = 'error';
+        const msg = (result.artifact as { message?: string }).message ?? 'unknown error';
+        pushError(run, `node "${def.id}" error: ${msg}`);
+        opts.onNodeDone?.(def.id, 'error');
+        markInterruptedSnapshotState(run, def.id);
+        run.currentNodeId = null;
+        if (run.resumable) await persistStepSnapshot(run, opts);
+        break;
+      }
+
+      if (
+        isDraftWriterNodeId(def.id) &&
+        result.stateKey === WRITER_OUTPUT_KEY &&
+        isWriterOutputIncomplete(result.artifact)
+      ) {
+        run.artifacts[result.stateKey] = result.artifact;
+        run.status = 'paused';
+        pushError(
+          run,
+          'writer output limit: incomplete output retained in draft.continuation; no final candidate',
+        );
+        const settlement = await checkpoint(def.checkpointStage ?? 'draft');
+        if (deps.signal.aborted) await abortChain();
+        checkpointDecision(settlement);
+        // The writer is unfinished: retain its original native attempt and resume
+        // at this node, before guard/review/route/derived effects or onAccept.
+        break;
+      }
+
+      // ── 写 artifact + completedNodes（去重，闭环重跑不重复 push）──
+      run.artifacts[result.stateKey] = result.artifact;
+      if (nativeExecution) nativeExecution.nodes[def.id].completed = true;
+      markNodeCompleted(def.id);
+      run.failedNodeId = undefined;
+      run.resumable = undefined;
+      opts.onNodeDone?.(def.id, 'done');
+
+      const planFromLoop = loopByFromIdx.get(pointer);
+      if (planFromLoop && planFromLoop.count >= 1 && result.stateKey === 'chapter_brief') {
+        const prevPlanFp = planLoopBriefFingerprints.get(pointer);
+        const nextPlanFp = planBriefStructuralFingerprint(run);
+        if (prevPlanFp !== undefined && nextPlanFp !== undefined && nextPlanFp === prevPlanFp) {
+          const throughDef = chain[planFromLoop.throughIdx]!;
+          const throughStateKey =
+            throughDef.node.contract?.producedArtifactKeys?.[0] ?? throughDef.id;
+          const prevPlanReview = recordOf(run.artifacts[throughStateKey]) ?? {};
+          const prevSummary =
+            typeof prevPlanReview.summary === 'string' ? prevPlanReview.summary : '';
+          const earlyExitNote =
+            '规划环 Pass 2 重编后核心结构（goal/pov/plotPoints/promiseTasks/infoControl/characterProgressions）无实质变化，立即停损早退，升级裁决';
+          run.currentNodeId = throughDef.id;
+          run.artifacts[throughStateKey] = {
+            ...prevPlanReview,
+            verdict: 'escalate',
+            earlyExited: true,
+            summary: prevSummary.length > 0 ? `${prevSummary}；${earlyExitNote}` : earlyExitNote,
+          };
+          markNodeCompleted(throughDef.id);
+          emitVerdictOverwritten(run, opts, throughDef.id, throughStateKey);
+          opts.onNodeDone?.(throughDef.id, 'done');
+          pushError(
+            run,
+            `plan loop early-exit (structural fingerprint unchanged after Pass 1 revise) at "${throughDef.id}"; forced escalate`,
+          );
+          await escalate(throughDef, false);
+          break;
+        }
+        if (prevPlanFp !== undefined && nextPlanFp !== undefined) {
+          planLoopBriefFingerprints.set(pointer, nextPlanFp);
+        }
+      }
+
+      const activeLoop = loopByThroughIdx.get(pointer);
+      if (opts.onStepPersist && !def.checkpointStage && !activeLoop) {
+        await persistStepSnapshot(run, opts);
+      }
+
+      if (activeLoop) {
+        const { kind, value } = readLoopVerdict(result.artifact);
+        const routeVocab =
+          value === 'auto_revise' || value === 'accept_as_truth' || value === 'escalate_user';
+
+        if (isOptimizerFailedSignal(run.artifacts[OPTIMIZER_FAILED_KEY])) {
+          run.artifacts[result.stateKey] = routeVocab
+            ? {
+                decision: 'escalate_user',
+                reason: 'revision-optimizer 编译失败（optimizer_failed），升级裁决',
+              }
+            : {
+                verdict: 'escalate',
+                reason: 'revision-optimizer 编译失败（optimizer_failed），升级裁决',
+              };
+          emitVerdictOverwritten(run, opts, def.id, result.stateKey);
+          pushError(
+            run,
+            `revision intent compile failed (optimizer_failed) at "${def.id}"; forced escalate`,
+          );
+          await escalate(def, routeVocab);
+          break;
+        }
+
+        if (kind === undefined) {
+          const escalateRouteVocab = routeVocab || speaksRouteVocab(result.artifact);
+          pushError(
+            run,
+            `unknown loop verdict "${value}" at through node "${def.id}" → forced escalate`,
+          );
+          run.artifacts[result.stateKey] = escalateRouteVocab
+            ? {
+                decision: 'escalate_user',
+                reason: `through 节点产出未知判决值 "${value}"，升级裁决`,
+              }
+            : { verdict: 'escalate', reason: `through 节点产出未知判决值 "${value}"，升级裁决` };
+          emitVerdictOverwritten(run, opts, def.id, result.stateKey);
+          await escalate(def, escalateRouteVocab);
+          break;
+        }
+
+        if (kind === 'loop') {
+          if (activeLoop.count < activeLoop.cap) {
+            if (!routeVocab && hasHardPlanReviewFinding(result.artifact)) {
+              const passFp = planBriefStructuralFingerprint(run);
+              if (passFp !== undefined) {
+                planLoopBriefFingerprints.set(activeLoop.fromIdx, passFp);
+              }
+            }
+            activeLoop.count += 1;
+            if (nativeExecution)
+              nativeExecution.loops[
+                nativeLoopKey(chain[activeLoop.fromIdx].id, activeLoop.throughId)
+              ].count = activeLoop.count;
+            if (routeVocab) {
+              run.revisionCount = activeLoop.count;
+              if (nativeExecution) nativeExecution.revisionCount = activeLoop.count;
+            }
+            // 回环跳步前：清退环体 [fromIdx..throughIdx] 在本圈的 completed 标记，确保若下一圈中途报错/中断，
+            // resume 能精确停在下一圈尚未跑完的节点而非直接跳过整条环体进入 E 段。
+            for (let loopIdx = activeLoop.fromIdx; loopIdx <= activeLoop.throughIdx; loopIdx += 1) {
+              const loopNodeId = chain[loopIdx]?.id;
+              if (loopNodeId) completedSet.delete(loopNodeId);
+            }
+            run.completedNodes = run.completedNodes.filter((id) => completedSet.has(id));
+            run.pendingNodes = chain.map((c) => c.id).filter((id) => !completedSet.has(id));
+            run.completedNodeCount = run.completedNodes.length;
+            run.currentNodeId = chain[activeLoop.fromIdx]!.id;
+            await persistStepSnapshot(run, opts);
+            pointer = activeLoop.fromIdx;
+            continue;
+          }
+          // cap 超限 → 强制 escalate（ADR-17「超限升级」防死循环）。词汇随环：自审环（route 词表）→
+          // 'escalate_user'；规划环（plan_review 词表）→ 'escalate'。覆写 through verdict artifact +
+          // errors 记录（机械信号可观测），落进 escalate-pause。
+          if (routeVocab) {
+            run.artifacts[result.stateKey] = {
+              decision: 'escalate_user',
+              reason: `loop cap (${activeLoop.cap}) reached; escalating to user`,
+            };
+          } else {
+            const prevPlan = recordOf(result.artifact) ?? {};
+            const prevSummary = typeof prevPlan.summary === 'string' ? prevPlan.summary : '';
+            const capNote = `规划环回环上限（cap ${activeLoop.cap}）耗尽，升级裁决`;
+            run.artifacts[result.stateKey] = {
+              ...prevPlan,
+              verdict: 'escalate',
+              summary: prevSummary.length > 0 ? `${prevSummary}；${capNote}` : capNote,
+            };
+          }
+          emitVerdictOverwritten(run, opts, def.id, result.stateKey);
+          pushError(run, `loop cap (${activeLoop.cap}) reached at "${def.id}"; forced escalate`);
+          await escalate(def, routeVocab);
+          break;
+        }
+
+        if (kind === 'escalate') {
+          // 灰区 escalate（route=escalate_user / plan_review=escalate）→ escalate-pause（R4b 统一机制）。
+          // route 词表先 onAccept 产 chapter_accept（裁决材料，D4 v2 对称——cap-escalate 与 LLM escalate
+          // 同形）；persist-before-pause（onCheckpoint 通道，pause 决策忽略——escalate-pause 无条件；入口层
+          // 据 summary.escalatePause 分派裁决 resume：accept → 续跑 / revise → redo 回环）。
+          await escalate(def, value === 'escalate_user');
+          break;
+        }
+
+        if (kind === 'accept') {
+          if (def.checkpointStage === 'final' || def.checkpointStage === 'verdict') {
+            lastCheckpointStage = def.checkpointStage;
+            const settlement = opts.onCheckpoint
+              ? await checkpoint(def.checkpointStage)
+              : undefined;
+            if (deps.signal.aborted) await abortChain();
+            const finalDecision =
+              settlement === undefined ? undefined : checkpointDecision(settlement);
+            if (finalDecision?.action === 'pause') {
+              run.status = 'paused';
+              break;
+            }
+          }
+          // 自然前进（pointer += 1 在主循环尾部）。
+        }
+        // kind === 'pass'（规划环 pass-through）→ 落穿 generic staging 正常前进（undefined 未知 verdict
+        // 已在上方 CR-10 分支 escalate-pause，不再「防御透传」假 pass 前进）。
+      }
+
+      const stage = def.checkpointStage;
+      const isThroughNode = activeLoop !== undefined;
+      if (stage && !((stage === 'final' || stage === 'verdict') && isThroughNode)) {
+        lastCheckpointStage = stage;
+        const settlement = opts.onCheckpoint ? await checkpoint(stage) : undefined;
+        if (deps.signal.aborted) await abortChain();
+        const decision = settlement === undefined ? undefined : checkpointDecision(settlement);
+        if (decision?.action === 'pause') {
+          run.status = 'paused';
+          break;
+        }
+      }
+
+      pointer += 1;
+    }
+  } finally {
+    if (trackActiveChainSession) {
+      getDefaultRunSteeringManager().endChainRun(steeringSessionId!);
+    }
   }
 
   if (deps.signal.aborted) await abortChain();
@@ -762,29 +852,7 @@ export async function runChain(opts: RunChainOptions, deps: RunChainDeps): Promi
   return run;
 }
 
-/**
- * 抽 RunSnapshot 摘要（context isolation，design §4.3 / ADR-17）。
- *
- * **只抽** {status, routeDecision, reviewVerdict, draftTitle/wordCount/text, errors, paused payload}——**不抽内部 trace /
- * 全量 artifacts**（防 leader 长程上下文爆炸）。runChapterChain（Step 5）只把此 summary 回给 leader。
- *
- * CR-15a 落地公理：`draftText`（初稿/修订稿正文）**是 deliverable 非 internal trace**——读者/dogfood
- * 须能检视产出正文（[[project-prose-landing-axiom]]），故 prose 豁免 context isolation。reviewer 原 wording
- * 「摘要剥 text 是把 deliverable 隔掉了」修正：剥内部 trace（scene_graph/chapter_brief/story.sync），
- * 不剥正文。持久化正文到 chapter .md（CR-15b）defer 4.1/chapter-integration。
- *
- * CR-3：删 revision.output 死 fallback——targeted-revision 节点 overwrite draft.initial（design §4 决断），
- * 链段不再产 revision.output artifact；旧 fallback 是 dormant 遗留（STATE_KEY_MAP 的 'revision.output'
- * 是 legacy DEFAULT_CHAIN 映射，链段用节点契约 producedArtifactKeys，见 registry.ts 注释）。
- *
- * Story 4.3 Step 2（design §3.4）：`status='paused'` 时抽 pause-review payload——`pausedStage`（从 pauseHint
- * 传入；summarize 无 chain 上下文，runChapterChain 持 chain 据 currentNodeId 经 checkpointStage 解析后透传，
- * honors「从 currentNodeId/checkpointStage 推」）+ `draftContent`（draft checkpoint 的正文，豁免 isolation 同
- * CR-15a）+ `briefContent`（brief checkpoint 的 chapter_brief）。非 paused 缺省（零回归）。
- *
- * @param pauseHint Story 4.3：paused summary 的 pausedStage 来源（runChapterChain 解析；缺省 → pausedStage
- *   undefined，仍产 draftContent/briefContent 若 artifact 在）。
- */
+/** Project RunSnapshot into a bounded RunSnapshotSummary (context isolation). */
 export function summarizeRunSnapshot(
   snapshot: RunSnapshot,
   pauseHint?: { pausedStage?: CheckpointStage },
@@ -852,6 +920,12 @@ export function summarizeRunSnapshot(
     if (needsVerification) {
       summary.needsVerification = needsVerification.items;
       summary.needsVerificationTotal = needsVerification.total;
+    }
+    const fiveSignalAudit = projectFiveSignalAuditSummary(
+      snapshot.artifacts['screenwriting_prose_audit'],
+    );
+    if (fiveSignalAudit) {
+      summary.fiveSignalAudit = fiveSignalAudit;
     }
   }
   if (snapshot.status === 'paused' && snapshot.escalatePause === true) {
@@ -923,10 +997,7 @@ export function summarizeRunSnapshot(
     });
     if (archiveIssues.length > 0) summary.archiveIssues = archiveIssues;
   }
-  // Story 8.4 C2（design §3.3）：storyTime 漂移 warning 透传（源 artifacts['storytime_drift'].warnings，
-  // storytime-drift-node 产——chapter-summary 链位旁守卫；mirror archiveIssues 透传形态：deliverable 非
-  // internal trace，write_chapter 文案行呈现进 3.3 校验议题通道）。逐条 storyTimeDriftWarningSchema
-  // safeParse 守性（坏条目丢好条目留，mirror arcEmergenceBeats per-element 哲学）；空/缺不抽（零噪音）。
+  // Capture storytime_drift warnings defensively.
   {
     const drift = recordOf(snapshot.artifacts['storytime_drift']) as
       | { warnings?: unknown }
@@ -1071,15 +1142,7 @@ export function summarizeRunSnapshot(
   return summary;
 }
 
-/**
- * Story 4.3 Step 2：从链定义解析某节点 id 的 checkpointStage（runChapterChain 检测 status='paused' 后，据
- * snapshot.currentNodeId（停在 checkpoint 节点）经 chain 映射出 pausedStage，传给 summarizeRunSnapshot 作
- * pauseHint）。
- *
- * honors design §3.4「pausedStage 从 currentNodeId/checkpointStage 推」——summarize 无 chain 上下文，故
- * runChapterChain（持 chain）解析后以 pauseHint 传值（不耦合 summarize 到具体节点 id 子串，守 CR-13 精神）。
- * 无匹配 / 节点无 checkpointStage → undefined（defensive：pause 只在 checkpoint 节点触发，正常必有匹配）。
- */
+/** Resolve a node's checkpointStage from chain definitions. */
 export function resolveCheckpointStage(
   chain: ChainNodeDef[],
   nodeId: string | null,
@@ -1148,22 +1211,7 @@ function isAbortError(err: unknown): boolean {
   return err.name === 'AbortError';
 }
 
-/**
- * 链流程重排（09-13 W1a）：从 through 节点产出读回环 verdict（多环词表单源映射）。
- *
- * 两环 verdict artifact 各有词表：route_decision 用 `.decision`（auto_revise / accept_as_truth /
- * escalate_user——route-agent.yaml 契约）；plan_review 用 `.verdict`（pass / revise / escalate——
- * brief-reviewer 契约，W1c 落地）。本函数把两词表归一为回环处置族：
- * - 'loop'：auto_revise / revise → 回环体重跑（cap 内）。
- * - 'escalate'：escalate_user / escalate → escalate-pause（灰区裁决）。
- * - 'accept'：accept_as_truth → 自审环终态（onAccept + verdict checkpoint）。
- * - 'pass'：pass → 规划环 pass-through（正常前进）。
- * - undefined：字段缺 / 未知值 → **不再防御透传**（CR-10：透传前进 = 把未知判决当 pass 跑完 E 段
- *   = 假 pass 违红线）——caller（through 处理段）响错进 escalate-pause。
- *
- * 范式判据（ADR-3）：纯字符串→处置族的机械映射；「判什么值」归 through 节点 LLM（route 判决 /
- * brief-reviewer 审核裁决），runChain 只执行。
- */
+/** Map loop-through artifact decision/verdict into normalized loop disposition. */
 function readLoopVerdict(artifact: unknown): {
   kind: 'loop' | 'escalate' | 'accept' | 'pass' | undefined;
   value: string;
@@ -1218,17 +1266,7 @@ function revisionLapFingerprint(
   };
 }
 
-/**
- * 链流程重排（09-13 W1a R4b）：escalate-pause 统一入口（灰区 / 环 cap 超限强制 escalate 共用）。
- *
- * 动作序列：
- * 1. route 词表（escalate_user 家族）先 onAccept 产 chapter_accept（裁决材料候选，D4 v2 对称——
- *    cap-escalate 与 LLM escalate 同形；规划环词表无此步——plan 灰区无章候选语义）。
- * 2. persist-before-pause：经 onCheckpoint（through 节点的 checkpointStage，缺省 'verdict'）触发
- *    persistChainSnapshot（workflow.ts onCheckpoint 闭包 persist 副作用；decision 忽略——escalate-pause
- *    无条件，与 stage 人审暂停的 policy 判定无关）。
- * 3. status='paused' + escalatePause=true（currentNodeId 已停在 through 节点，caller break）。
- */
+/** Enter escalate-pause for gray-area or loop-cap escalations. */
 function checkpointDecision(
   settlement: PromiseSettledResult<CheckpointDecision | undefined>,
 ): CheckpointDecision | undefined {
@@ -1271,14 +1309,7 @@ function recordOf(value: unknown): Record<string, unknown> | undefined {
   return value as Record<string, unknown>;
 }
 
-/**
- * CR 批 CR-3：through verdict 强制覆写分支（环 cap 超限 / optimizer_failed 强制升级 / CR-10
- * 未知 verdict / CR-1 空转断路）改写 through 产物后的快照重发钩——携带覆写后的 result 调
- * `opts.onVerdictOverwritten`（workflow 注入：经 emitChainNodeArtifactFor 按发射形态表重投影
- * 转 chain-node-artifact 帧——时间线末帧姿态与真实终态一致，wrapper 已发的原始 verdict 帧
- * 如 auto_revise 不再 stale）。回调缺省 no-op（mock 链零回归）；发射失败由消费方 helper
- * 内部兜底（不破链）。
- */
+/** Re-emit overwritten through-node verdict artifact when callback is registered. */
 function emitVerdictOverwritten(
   run: RunSnapshot,
   opts: RunChainOptions,
@@ -1323,17 +1354,7 @@ function readLintReport(artifact: unknown):
   };
 }
 
-/**
- * 链流程重排 W3（R2 去味门禁真判决）：review.latest 是否含 L2 确认的 lint 来源未清条目。
- *
- * 机械判据（判源不判义，范式判据 ADR-3）：dimensions[].findings[] 中 source==='lint'（Reader-Audit
- * 对 lintReport 静态命中清单判真时按 yaml 契约携带的来源标记）且 severity ∈ {block, warn}（info 是
- * 观察非缺陷）→ true。「真伪判断」已由 multi-review L2 完成（静态命中 ≠ 定罪），本函数只读结果标记。
- * review 缺 / dimensions 非 array / 无 lint 确认条目 → false（门禁过——保守采信语义）。
- * CR-5（09-13 CR 修复批）：source 标记须过 isLintSourceMechanicallyConfirmed 机械交叉核对
- * （chapter-nodes 单源 helper——quote/ruleId 对 lint_report 匹配），防 LLM 自报标签直通豁免面；
- * 未核对通过的 lint 声明条目按 agent 来源处理（不计入 lint 门禁信号）。
- */
+/** Check whether review.latest contains an L2-confirmed lint finding (block/warn). */
 function hasConfirmedLintFinding(reviewArtifact: unknown, lintReportArtifact?: unknown): boolean {
   const review = recordOf(reviewArtifact);
   if (!review || !Array.isArray(review.dimensions)) return false;
@@ -1356,11 +1377,7 @@ function hasConfirmedLintFinding(reviewArtifact: unknown, lintReportArtifact?: u
 /** lint digest 高优命中摘录上限（防终稿卡载荷膨胀；命中形态样例非全量）。 */
 const LINT_DIGEST_ISSUE_CAP = 5;
 
-/**
- * 链流程重排 W2（R2 去味门禁）：lint 终态报告 digest（终稿卡 ChapterReviewMetadata.lintReport 源）。
- * 纯机械投影——命中计数 + 高优（high/medium）命中摘录（规则标签 + 命中原句）；degraded = 引擎缺位
- * 占位说明（诚实标注「未扫描」非假零命中）。渲染归子3，本 digest 是载荷非排版。
- */
+/** Format a bounded digest of lint_report for final checkpoint cards. */
 function formatLintReportDigest(artifact: unknown): string {
   const lint = readLintReport(artifact);
   if (!lint) return '';
@@ -1387,19 +1404,7 @@ function formatLintReportDigest(artifact: unknown): string {
   return lines.join('\n');
 }
 
-/**
- * Story 4.6：route=escalate_user 时从 Reader-Audit `review.latest.dimensions[].findings` 抽灰区 findings。
- *
- * 过滤 severity=block|warn（drop info 噪声——info 非灰区不需裁决器/用户关注）+ grounding 硬要求（quote/
- * location/explanation 缺则跳过，mirror reviewOutputSchema .min(1)）+ 控量 ≤8（防裁决器 prompt 爆）。
- *
- * 范式判据（ADR-3 / creative-vs-mechanical）：纯机械投影（过滤 + 字段抽取），不判「finding 多严重」
- * （归裁决器 LLM）。
- *
- * Story 8.4 Step 6（A11）：attribution 三态（审核对照归因）随字段透传——裁决器/用户判「正文 vs 计划哪个好」
- * 需知问题出在哪层（执行漏可改稿 / 规划盲需补查 / 计划层缺口须改上游）。枚举单源 shared
- * REVIEW_ATTRIBUTION_VALUES（值外字面量机械丢弃不透传——下游 EscalateFinding type 即契约）。
- */
+/** Extract grounded block/warn escalate findings (capped at 8) from review.latest. */
 function extractEscalateFindings(reviewArt: unknown): EscalateFinding[] | undefined {
   const review = recordOf(reviewArt);
   if (!review || !Array.isArray(review.dimensions)) return undefined;
@@ -1441,15 +1446,7 @@ function pushError(run: RunSnapshot, message: string): void {
   run.errors.push(message);
 }
 
-/**
- * abort 时持久 checkpoint（design §4.1/§4.6）。
- * 调 onCheckpoint（若提供 + 有 lastStage）让 Step 5 runChapterChain 把 chainSnapshot 写入 RunStateStore
- * （resume 恢复 artifacts + completedNodes）。无 lastStage（abort 在任何 checkpoint 前）→ 不调（无 stage 可持久）。
- *
- * Cancellation is already authoritative. Await only metadata closeout, with a
- * finite cleanup bound; this does not extend a generation/effect deadline.
- * Failure stays on the aborted summary and cannot claim durable closure.
- */
+/** Emit bounded abort checkpoint metadata so interrupted runs remain resumable. */
 function hasResumableChainProgress(run: RunSnapshot): boolean {
   return (
     run.completedNodes.length > 0 ||

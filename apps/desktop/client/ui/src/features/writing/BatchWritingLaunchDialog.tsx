@@ -1,19 +1,48 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { AppDialog } from '../../shared/components/shells';
-import { Badge, Button, Field, FluentIcon, Input, Textarea } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Field,
+  FluentIcon,
+  Input,
+  Textarea,
+} from '../../shared/components/fluent';
 import { InlineNotice } from '../../shared/components/feedback';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
+import { setAgentSessionParticipationGear } from '../../shared/api/agent';
+import { hasDesktopMethod } from '../../shared/api/callDesktop';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
-import { extractProjectPostWriteDepth } from '@closure/shared-contracts';
+import {
+  BALANCED_ASK_CATEGORIES_DEFAULT,
+  extractProjectPostWriteDepth,
+  PARTICIPATION_GEAR_DEFAULT,
+  type BalancedAskCategory,
+  type ParticipationGear,
+} from '@closure/shared-contracts';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { isBatchWritingBlocked, resolveBatchWritingTrackState } from './batchWritingGuard';
 import { openWritingRunView } from './writingRunNavigation';
 
 const BATCH_SCENE_CAP = 8;
+
+const PARTICIPATION_GEAR_OPTIONS: readonly ParticipationGear[] = [
+  'smart',
+  'steer',
+  'balanced',
+  'hands_off',
+];
+
+const BALANCED_ASK_CATEGORY_OPTIONS: readonly BalancedAskCategory[] = [
+  'protagonist_safety',
+  'information_gap',
+  'direction_turn',
+];
 
 type BatchPostWriteMode = 'standard' | 'compact';
 
@@ -23,36 +52,29 @@ function computeDefaultStartChapter(chapters: readonly NovelChapterMeta[]): numb
   );
   const pool = mainline.length > 0 ? mainline : chapters;
   if (pool.length === 0) return 1;
-  let maxOrdinal = 0;
-  for (const ch of pool) {
-    const parsedDisplay = ch.displayNumber ? Number.parseInt(ch.displayNumber, 10) : NaN;
-    const ord = Number.isFinite(parsedDisplay)
-      ? parsedDisplay
+  const maxOrdinal = pool.reduce((max, ch) => {
+    const parsed = ch.displayNumber ? Number.parseInt(ch.displayNumber, 10) : NaN;
+    const ord = Number.isFinite(parsed)
+      ? parsed
       : Number.isFinite(ch.sortOrder)
         ? ch.sortOrder + 1
         : 0;
-    if (ord > maxOrdinal) maxOrdinal = ord;
-  }
-  const hasDraftChapter = pool.find((ch) => {
-    const totalWords = (ch.sections ?? []).reduce((acc, sec) => acc + (sec.wordCount ?? 0), 0);
-    return totalWords === 0 && ch.status === 'draft';
-  });
-  if (hasDraftChapter) {
-    const parsedDisplay = hasDraftChapter.displayNumber
-      ? Number.parseInt(hasDraftChapter.displayNumber, 10)
-      : NaN;
-    if (Number.isFinite(parsedDisplay) && parsedDisplay > 0) return parsedDisplay;
-    if (Number.isFinite(hasDraftChapter.sortOrder))
-      return Math.max(1, hasDraftChapter.sortOrder + 1);
+    return Math.max(max, ord);
+  }, 0);
+  const draft = pool.find(
+    (ch) =>
+      ch.status === 'draft' &&
+      (ch.sections ?? []).reduce((acc, sec) => acc + (sec.wordCount ?? 0), 0) === 0,
+  );
+  if (draft) {
+    const parsed = draft.displayNumber ? Number.parseInt(draft.displayNumber, 10) : NaN;
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    if (Number.isFinite(draft.sortOrder)) return Math.max(1, draft.sortOrder + 1);
   }
   return Math.max(1, maxOrdinal + 1);
 }
 
-/**
- * Clean, dual-track-safe launcher modal for the native `start_batch` -> `write_chapter` ->
- * `advance_batch` workflow. Dispatches a natural prompt into the active track's Workbench
- * session without creating a parallel state machine.
- */
+/** Dual-track-safe launcher modal for sequential multi-chapter batch drafting. */
 export function BatchWritingLaunchDialog() {
   const {
     open,
@@ -69,6 +91,8 @@ export function BatchWritingLaunchDialog() {
     defaultPostWriteMode,
     creativePreferences,
     activeSessionRunning,
+    agentParticipationGear,
+    agentBalancedAskCategories,
     setAgentPanelOpen,
     sendAgentMessage,
   } = useAppStore(
@@ -87,6 +111,8 @@ export function BatchWritingLaunchDialog() {
       defaultPostWriteMode: s.defaultPostWriteMode ?? 'full_5axis',
       creativePreferences: s.creativeFields?.creative_preferences,
       activeSessionRunning: s.activeSessionRunning,
+      agentParticipationGear: s.agentParticipationGear ?? PARTICIPATION_GEAR_DEFAULT,
+      agentBalancedAskCategories: s.agentBalancedAskCategories ?? BALANCED_ASK_CATEGORIES_DEFAULT,
       setAgentPanelOpen: s.setAgentPanelOpen,
       sendAgentMessage: s.sendAgentMessage,
     })),
@@ -118,7 +144,13 @@ export function BatchWritingLaunchDialog() {
   const [startChapter, setStartChapter] = useState<string>(String(defaultStart));
   const [chapterCount, setChapterCount] = useState<string>('3');
   const [postWriteMode, setPostWriteMode] = useState<BatchPostWriteMode>('standard');
+  const [participationGear, setParticipationGear] =
+    useState<ParticipationGear>(agentParticipationGear);
+  const [askCategories, setAskCategories] = useState<BalancedAskCategory[]>(() => [
+    ...agentBalancedAskCategories,
+  ]);
   const [directionNote, setDirectionNote] = useState<string>('');
+  const [gearSyncError, setGearSyncError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const prevOpenRef = useRef(false);
@@ -129,9 +161,23 @@ export function BatchWritingLaunchDialog() {
     setStartChapter(String(defaultStart));
     setChapterCount('3');
     setPostWriteMode(inheritedBatchMode);
+    setParticipationGear(agentParticipationGear);
+    setAskCategories(
+      agentBalancedAskCategories.length > 0
+        ? [...agentBalancedAskCategories]
+        : [...BALANCED_ASK_CATEGORIES_DEFAULT],
+    );
     setDirectionNote('');
+    setGearSyncError(null);
     setSubmitting(false);
-  }, [open, defaultStart, inheritedBatchMode]);
+  }, [open, defaultStart, inheritedBatchMode, agentParticipationGear, agentBalancedAskCategories]);
+
+  const toggleAskCategory = (cat: BalancedAskCategory, checked: boolean) => {
+    setAskCategories((prev) => {
+      if (checked) return prev.includes(cat) ? prev : [...prev, cat];
+      return prev.filter((item) => item !== cat);
+    });
+  };
 
   const parsedStart = Number.parseInt(startChapter, 10);
   const parsedCount = Math.min(5, Math.max(2, Number.parseInt(chapterCount, 10) || 3));
@@ -161,10 +207,49 @@ export function BatchWritingLaunchDialog() {
           .getState()
           .setPostWriteModeOverride(desired === globalDefault ? null : desired);
       }
+      const liveSessionId = live.agentSessionId;
+      const effectiveCategories: BalancedAskCategory[] =
+        participationGear === 'balanced' && askCategories.length > 0
+          ? askCategories
+          : [...BALANCED_ASK_CATEGORIES_DEFAULT];
+      setGearSyncError(null);
+      if (liveSessionId && hasDesktopMethod('agent', 'setAgentSessionParticipationGear')) {
+        let gearRes: Awaited<ReturnType<typeof setAgentSessionParticipationGear>>;
+        try {
+          gearRes = await setAgentSessionParticipationGear(
+            liveSessionId,
+            live.currentProject?.path,
+            participationGear,
+            participationGear === 'balanced'
+              ? { balancedAskCategories: effectiveCategories }
+              : undefined,
+          );
+        } catch (err) {
+          const msg = err instanceof Error && err.message ? err.message : '';
+          setGearSyncError(
+            msg
+              ? `${t('writingPage.batchLaunch.gearSyncError')} (${msg})`
+              : t('writingPage.batchLaunch.gearSyncError'),
+          );
+          return;
+        }
+        if (!gearRes?.ok) {
+          setGearSyncError(t('writingPage.batchLaunch.gearSyncError'));
+          return;
+        }
+        useAppStore.setState({
+          agentParticipationGear: participationGear,
+          ...(participationGear === 'balanced'
+            ? { agentBalancedAskCategories: effectiveCategories }
+            : {}),
+        });
+      }
+
       const modeText =
         effectiveMode === 'compact'
           ? t('writing.batchLaunch.modeCompact')
           : t('writing.batchLaunch.modeStandard');
+      const gearLabel = t(`writing.batchLaunch.gear.${participationGear}`);
       const scopeHint = liveAdult
         ? t('writing.batchLaunch.promptTrackAdult')
         : t('writing.batchLaunch.promptTrackPublic');
@@ -176,6 +261,7 @@ export function BatchWritingLaunchDialog() {
           count: parsedCount,
           cap: BATCH_SCENE_CAP,
         }),
+        t('writing.batchLaunch.promptGear', { gear: gearLabel }),
         t('writing.batchLaunch.promptSyncMode', { mode: modeText }),
         scopeHint,
         ...(note ? [t('writing.batchLaunch.promptNote', { note })] : []),
@@ -279,6 +365,18 @@ export function BatchWritingLaunchDialog() {
           </InlineNotice>
         )}
 
+        {gearSyncError && (
+          <InlineNotice
+            intent="warning"
+            role="alert"
+            compact
+            animated={false}
+            data-testid="batch-writing-gear-error"
+          >
+            {gearSyncError}
+          </InlineNotice>
+        )}
+
         <Field label={t('writing.batchLaunch.startChapterLabel')}>
           <Input
             type="number"
@@ -307,6 +405,48 @@ export function BatchWritingLaunchDialog() {
             }))}
           />
         </Field>
+
+        <Field
+          label={t('writing.batchLaunch.gearLabel')}
+          hint={t(`writing.batchLaunch.gearHint.${participationGear}`)}
+        >
+          <SegmentedControl
+            variant="compact"
+            aria-label={t('writing.batchLaunch.gearLabel')}
+            value={participationGear}
+            disabled={blocked || submitting}
+            onChange={(val) => setParticipationGear(val as ParticipationGear)}
+            options={PARTICIPATION_GEAR_OPTIONS.map((gear) => ({
+              value: gear,
+              label: t(`writing.batchLaunch.gear.${gear}`),
+              testId: `batch-writing-gear-${gear}`,
+            }))}
+          />
+        </Field>
+
+        {participationGear === 'balanced' && (
+          <Field label={t('writing.batchLaunch.askCategoriesLabel')}>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 'var(--space-xs)',
+              }}
+              data-testid="batch-writing-balanced-categories"
+            >
+              {BALANCED_ASK_CATEGORY_OPTIONS.map((cat) => (
+                <Checkbox
+                  key={cat}
+                  label={t(`writing.batchLaunch.askCategories.${cat}`)}
+                  checked={askCategories.includes(cat)}
+                  disabled={blocked || submitting}
+                  data-testid={`batch-writing-ask-${cat}`}
+                  onChange={(_, data) => toggleAskCategory(cat, Boolean(data.checked))}
+                />
+              ))}
+            </div>
+          </Field>
+        )}
 
         <Field
           label={t('writing.batchLaunch.syncModeLabel')}

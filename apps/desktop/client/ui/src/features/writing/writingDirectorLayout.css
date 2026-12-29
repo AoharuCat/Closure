@@ -1,0 +1,381 @@
+/* Wave #28-B: WritingPage fused 3-column Director Workbench shell & Top Stage Bar.
+ * Zero Tailwind, zero bare hex colors, zero 999px state pills (4px Fluent 2 rounded badges). */
+
+.writing-workspace-stack {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.writing-preserved--fused {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.writing-preserved--fused[hidden] {
+  display: none;
+}
+
+/* ── Top 4-Stage Macro Bar ── */
+.writing-top-stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 2px var(--space-xs);
+  border-bottom: 1px solid var(--border-faint);
+  background: var(--chrome-fill);
+}
+
+.writing-top-stage-bar__left,
+.writing-top-stage-bar__right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.writing-top-stage-bar__left {
+  flex: 1 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.writing-top-stage-bar__left::-webkit-scrollbar {
+  display: none;
+}
+
+.writing-top-stage-bar__right {
+  flex: 0 0 auto;
+}
+
+.writing-stage-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.writing-stage-step-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.writing-stage-sep {
+  display: inline-flex;
+  align-items: center;
+  color: var(--on-surface-muted);
+  opacity: 0.7;
+}
+
+.writing-stage-step.writing-stage-step {
+  gap: 5px;
+  min-height: 26px;
+  padding-inline: 8px;
+  border-radius: var(--borderRadiusMedium, 4px);
+  font-size: var(--fontSizeBase200);
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+}
+
+.writing-stage-step.writing-stage-step.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.writing-stage-step__index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--borderRadiusMedium, 4px);
+  border: 1px solid var(--border-subtle);
+  font-size: var(--fontSizeBase100, 11px);
+  color: var(--on-surface-muted);
+  line-height: 1;
+}
+
+.writing-stage-step.is-selected .writing-stage-step__index {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  color: var(--accent-strong);
+}
+
+.writing-stage-step__dot {
+  flex-shrink: 0;
+}
+
+.writing-stage-rail-btn.writing-stage-rail-btn,
+.writing-focus-mode-btn.writing-focus-mode-btn {
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.writing-stage-alert-badge {
+  margin-inline-start: 2px;
+  border-radius: var(--borderRadiusMedium, 4px);
+}
+
+/* ── Focus Mode (A) ── */
+.writing-page[data-focus-mode="true"] .writing-main {
+  flex: 1 1 100%;
+}
+
+.writing-page[data-focus-mode="true"] .writing-manuscript-sheet {
+  max-width: 820px;
+  margin-inline: auto;
+  width: 100%;
+}
+
+/* ── Center column protection ── */
+.writing-preserved--fused > .writing-main {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+/* ── Auto-parked Left Chapters Slide-Over & Director Workbench Shell ── */
+.writing-chapters-overlay-backdrop,
+.writing-director-overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-panel-overlay);
+  background: color-mix(in srgb, var(--colorNeutralBackground1) 36%, transparent);
+}
+
+.writing-chapters-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 240px;
+  max-width: calc(100% - var(--space-lg));
+  z-index: var(--z-panel-overlay);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-inline-end: 1px solid var(--layer-stroke);
+  background: var(--acrylic-fallback);
+  box-shadow: var(--elevation-16);
+}
+
+.writing-chapters-overlay > .writing-chapters {
+  width: 100%;
+  flex: 1 1 auto;
+  border-inline-end: none;
+  background: transparent;
+}
+
+.writing-director-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
+  border-inline-start: 1px solid var(--border-faint);
+  background: var(--layer-fill);
+}
+
+.writing-director-shell.is-docked {
+  margin: var(--space-2xs) var(--space-2xs) var(--space-2xs) 0;
+  border: 1px solid var(--layer-stroke);
+  border-radius: var(--radius-card, 8px);
+  overflow: hidden;
+}
+
+.writing-director-shell.is-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-panel-overlay);
+  max-width: calc(100% - var(--space-lg));
+  background: var(--acrylic-fallback);
+  box-shadow: var(--elevation-16);
+}
+
+.writing-director-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  z-index: var(--z-base);
+  cursor: col-resize;
+  background: transparent;
+  transition: background-color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.writing-director-resize-handle:hover,
+.writing-director-resize-handle:focus-visible,
+.writing-director-shell.is-resizing .writing-director-resize-handle {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.writing-director-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 2px var(--space-xs);
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.writing-director-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.writing-director-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.writing-director-tab-label {
+  white-space: nowrap;
+}
+
+.writing-director-tab-dot {
+  margin-inline-start: 4px;
+  flex-shrink: 0;
+}
+
+.writing-director-tab-badge {
+  margin-inline-start: 4px;
+  border-radius: var(--borderRadiusMedium, 4px);
+}
+
+.writing-director-close-btn.writing-director-close-btn {
+  flex-shrink: 0;
+}
+
+.writing-director-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Override nested legacy drawer chrome when mounted inside DirectorWorkbenchShell slot */
+.writing-director-body .writing-aux-drawer.writing-aux-drawer {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  flex: 1 1 auto;
+  position: relative;
+  inset: auto;
+  box-shadow: none;
+}
+
+.writing-director-body .writing-aux-drawer__shell.closure-detail-pane__shell {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.writing-director-body .writing-ref-resize-handle {
+  display: none;
+}
+
+.writing-director-slot-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  min-width: 0;
+}
+
+/* ── Single-source Steering Bar (Anti-dual-input) ── */
+.writing-director-focus-strip.writing-director-focus-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 var(--space-sm);
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-faint);
+  border-radius: 0;
+  background: var(--surface-container-low);
+  color: var(--on-surface-variant);
+}
+
+.writing-director-focus-strip__left {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.writing-director-focus-strip__label {
+  font-size: var(--fontSizeBase200);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.writing-director-steering {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
+  padding: var(--space-xs);
+  border-top: 1px solid var(--border-faint);
+  background: var(--surface-container-low);
+}
+
+.writing-director-steering__input {
+  width: 100%;
+}
+
+.writing-director-steering__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.writing-director-steering__hint {
+  font-size: var(--fontSizeBase200);
+  color: var(--on-surface-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Responsive compact stage bar inside narrow hosts */
+@container closure-detail-host (max-width: 919.98px) {
+  .writing-stage-rail-btn__label {
+    display: none;
+  }
+}
+
+@container closure-detail-host (max-width: 720px) {
+  .writing-stage-sep {
+    display: none;
+  }
+  .writing-stage-step.writing-stage-step {
+    padding-inline: 6px;
+  }
+}

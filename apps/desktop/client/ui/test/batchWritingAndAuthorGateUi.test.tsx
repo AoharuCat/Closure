@@ -265,9 +265,15 @@ describe('Batch writing and author gate UI regressions', () => {
     ).toBe('（与前文矛盾）');
   });
 
-  it('Item 9: BatchWritingLaunchDialog respects adult-track badge, 00000 sandbox guard, and dispatches start_batch prompt', async () => {
+  it('Item 9: BatchWritingLaunchDialog respects adult-track badge, 00000 sandbox guard, syncs participation gear, and avoids internal tool IDs', async () => {
     const sendAgentMessage = vi.fn().mockResolvedValue(true);
     const setAgentPanelOpen = vi.fn();
+    const setGearSpy = vi.fn().mockResolvedValue({ ok: true });
+    (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
+      agent: {
+        setAgentSessionParticipationGear: setGearSpy,
+      },
+    };
     useAppStore.setState({
       batchWritingDialogOpen: true,
       agentSessions: [
@@ -285,11 +291,21 @@ describe('Batch writing and author gate UI regressions', () => {
     expect(screen.getByTestId('batch-writing-adult-warning')).toBeTruthy();
     expect((screen.getByTestId('batch-writing-start-input') as HTMLInputElement).value).toBe('2');
 
+    // Switch to balanced gear and toggle one category
+    fireEvent.click(screen.getByTestId('batch-writing-gear-balanced'));
+    expect(screen.getByTestId('batch-writing-balanced-categories')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('batch-writing-ask-direction_turn'));
+
     fireEvent.click(screen.getByTestId('batch-writing-launch-submit'));
     await waitFor(() => expect(sendAgentMessage).toHaveBeenCalledTimes(1));
+    expect(setGearSpy).toHaveBeenCalledWith('sess-25', '/proj-25', 'balanced', {
+      balancedAskCategories: ['protagonist_safety', 'information_gap'],
+    });
     expect(setAgentPanelOpen).toHaveBeenCalledWith(true);
     const prompt = String(sendAgentMessage.mock.calls[0]?.[0] ?? '');
-    expect(prompt).toContain('start_batch');
+    expect(prompt).not.toContain('advance_batch');
+    expect(prompt).not.toContain('start_batch');
+    expect(prompt).not.toContain('write_chapter');
     expect(prompt).toContain('成人轨');
     await waitFor(() => expect(useAppStore.getState().batchWritingDialogOpen).toBe(false));
   });

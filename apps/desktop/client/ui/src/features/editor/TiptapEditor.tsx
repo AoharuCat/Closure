@@ -1,6 +1,6 @@
 import { memo, useEffect, useState, useCallback, useMemo, useRef, type RefObject } from 'react';
 import { m } from 'motion/react';
-import { useEditor, EditorContent, type Editor } from '@tiptap/react';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import { htmlToMarkdown, markdownToHtml } from '../../shared/utils/markdown';
@@ -82,6 +82,7 @@ import {
   isLargeDocumentSafeMode,
 } from './tiptapSerializationScheduler';
 import './inlineAiPreview.css';
+import './tiptapReviewHighlight.css';
 import { hasDesktopMethod } from '../../shared/api/callDesktop';
 import { FieldError } from '../../shared/components/feedback';
 
@@ -93,19 +94,18 @@ export type SelectionInfo = BaseSelectionInfo & {
   bodyRange?: { from: number; to: number };
 };
 
-/**
- * doc/node 的结构子集（本文件位置换算所需）。不 import ProseMirror 类型包——`@tiptap/pm`
- * 非 ui 包直接依赖（pnpm 严格 node_modules 下不可达），结构化 typing 同样类型安全且零依赖。
- */
-export type RevealDocLike = {
-  descendants: (fn: (node: RevealNodeLike, pos: number) => boolean | void) => void;
-};
-export type RevealNodeLike = {
-  isTextblock: boolean;
-  isText: boolean;
-  text?: string | null;
-  textContent: string;
-};
+import {
+  buildTextPositionMap,
+  useReviewHighlightController,
+  useSyncReviewHighlightDecorations,
+  type RevealDocLike,
+  type ReviewHighlightQuote,
+} from './TiptapReviewHighlightExtension';
+export type {
+  RevealDocLike,
+  RevealNodeLike,
+  ReviewHighlightQuote,
+} from './TiptapReviewHighlightExtension';
 
 type TiptapEditorProps = {
   content?: string;
@@ -128,32 +128,9 @@ type TiptapEditorProps = {
   onRevealHandled?: () => void;
   externalSyncVersion?: number;
   onScenarioPivot?: (beatPrompt: string) => void;
+  /** Read-only inline review highlights (zero doc mutation, zero undo stack pollution). */
+  reviewHighlightQuotes?: readonly ReviewHighlightQuote[];
 };
-
-/**
- * 展平 doc 文本 + 每字符的 ProseMirror position 映射（textblock 之间补 '\n'）。
- * find 的高亮定位与 reveal 跳转共用（同一映射语义单源）。
- */
-function buildTextPositionMap(doc: RevealDocLike): { text: string; positions: number[] } {
-  const chars: string[] = [];
-  const positions: number[] = [];
-  let needSep = false;
-  doc.descendants((node, pos) => {
-    if (node.isTextblock && needSep) {
-      chars.push('\n');
-      positions.push(pos);
-      needSep = false;
-    }
-    if (node.isText) {
-      for (let i = 0; i < node.text!.length; i++) {
-        chars.push(node.text![i]);
-        positions.push(pos + i);
-      }
-      needSep = true;
-    }
-  });
-  return { text: chars.join(''), positions };
-}
 
 function normalizeBlockNewlines(raw: string): string {
   return raw.replace(/\r?\n+/g, '\n');
@@ -619,6 +596,7 @@ export function TiptapEditor({
   onRevealHandled,
   externalSyncVersion,
   onScenarioPivot,
+  reviewHighlightQuotes,
 }: TiptapEditorProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
@@ -726,6 +704,8 @@ export function TiptapEditor({
     applyDeferredExternalRef.current?.(deferred.content, deferred.format);
   };
 
+  const { extension: reviewHighlightExtension, revRef: reviewQuotesRevRef } =
+    useReviewHighlightController(reviewHighlightQuotes, largeDocSafeMode);
   const typingRevealExtension = useMemo(
     () =>
       createTiptapTypingRevealExtension({
@@ -739,6 +719,7 @@ export function TiptapEditor({
       StarterKit,
       Placeholder.configure({ placeholder: placeholder || t('editor.startWriting') }),
       typingRevealExtension,
+      reviewHighlightExtension,
     ],
     content: initialHtml,
     editable,
@@ -830,6 +811,13 @@ export function TiptapEditor({
       flushChange();
     };
   }, [flushChange]);
+
+  useSyncReviewHighlightDecorations(
+    editor,
+    reviewHighlightQuotes,
+    largeDocSafeMode,
+    reviewQuotesRevRef,
+  );
 
   const locationEntries = useMemo<EditorLocationCardEntry[]>(() => {
     const cards = Array.isArray(rawAssetCards)

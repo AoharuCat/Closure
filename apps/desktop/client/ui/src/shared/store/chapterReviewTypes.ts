@@ -26,6 +26,8 @@ export type ReviewRedoResult =
 export type ReviewResumeError = {
   message: string;
   code: 'authority-revoked' | 'unavailable' | 'error';
+  /** Associated chapter chain run ID so stale errors never bleed onto a newer run. */
+  runId?: string;
 };
 
 export type ReviewContinueOptions = {
@@ -192,6 +194,30 @@ export function projectResearchReviewHistory(
     }),
     chapterId: metadata.chapterId,
   };
+}
+
+export function emitCheckpointResumeError(params: {
+  locale: string;
+  rawReason?: string;
+  runId?: string;
+  sessionId: string;
+  suppressAuthorityRevokedToast?: boolean;
+  defaultToastType?: 'error' | 'warning';
+  setResumeError: (sid: string, value: ReviewResumeError | null) => void;
+}): void {
+  const formatted = formatCheckpointResumeError(params.locale, params.rawReason);
+  params.setResumeError(params.sessionId, {
+    ...formatted,
+    ...(params.runId ? { runId: params.runId } : {}),
+  });
+  if (formatted.code === 'authority-revoked' && params.suppressAuthorityRevokedToast) return;
+  useToastStore
+    .getState()
+    .showToast(
+      formatted.message,
+      params.defaultToastType ?? (formatted.code === 'authority-revoked' ? 'warning' : 'error'),
+      6000,
+    );
 }
 
 export function showReviewInterruptedToast(locale: string, reason?: string): void {

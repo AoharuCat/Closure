@@ -7,6 +7,7 @@ import { ImagePreview } from './file-editor/ImagePreview';
 import { DocxPreview } from './file-editor/DocxPreview';
 import { TextFileEditor } from './TextFileEditor';
 import { FileConflictBanner } from './FileConflictBanner';
+import type { ReviewHighlightQuote } from './TiptapEditor';
 
 /**
  * 「在标签页中打开」：切到文件视图并激活该标签（W11a，design §16.2）。
@@ -33,6 +34,8 @@ type EmbeddedFileEditorProps = {
   hideHeader?: boolean;
   /** 当宿主页头已提供目录入口时，隐藏编辑器右上角悬浮目录球。 */
   hideOutline?: boolean;
+  /** Read-only inline review highlights forwarded into TiptapEditor. */
+  reviewHighlightQuotes?: readonly ReviewHighlightQuote[];
 };
 
 /**
@@ -54,6 +57,7 @@ export function EmbeddedFileEditor({
   actions,
   hideHeader = false,
   hideOutline = false,
+  reviewHighlightQuotes,
 }: EmbeddedFileEditorProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const file = useAppStore((s) => s.openFiles.find((f) => f.path === path));
@@ -77,7 +81,11 @@ export function EmbeddedFileEditor({
     body = (
       <>
         <FileConflictBanner file={file} />
-        <TextFileEditor file={file} hideOutline={hideOutline} />
+        <TextFileEditor
+          file={file}
+          hideOutline={hideOutline}
+          reviewHighlightQuotes={reviewHighlightQuotes}
+        />
       </>
     );
   }

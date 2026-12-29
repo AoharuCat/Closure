@@ -111,22 +111,19 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
       agentCreationMode: state.agentCreationMode,
       setAgentCreationMode: state.setAgentCreationMode,
       agentSkills: state.agentSkills,
+      workbenchFocusSeq: state.workbenchFocusSeq,
     })),
   );
+  const { resolvedLocale, projectPath, sessionId, agentMessages, agentViewReadonly } = s;
   const {
     sendAgentMessage,
     cancelAgent,
     activeSessionRunning,
     sessionSwitching,
-    resolvedLocale,
     hasPendingQuestion,
     hasActiveEscalate,
     pendingAttachments,
     attachmentUploadStates,
-    projectPath,
-    sessionId,
-    agentMessages,
-    agentViewReadonly,
     returnToParentSession,
   } = s;
   const hasAuthorGate = hasPendingQuestion || hasActiveEscalate;
@@ -204,13 +201,18 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
   const { onResizeHandlePointerDown, onResizeHandlePointerMove, onResizeHandlePointerUp } =
     useComposerTextareaResize(textareaRef, text, inputBusy);
 
+  const lastWorkbenchFocusSeqRef = useRef(s.workbenchFocusSeq);
   useEffect(() => {
-    const preset = s.draftPreset;
-    if (preset === null) return;
-    updateText((prev) => (prev.trim().length > 0 ? `${prev}\n${preset}` : preset));
-    s.consumeDraft();
-    textareaRef.current?.focus();
-  }, [s.draftPreset, s.consumeDraft, updateText]);
+    if (s.draftPreset !== null) {
+      updateText((prev) => (prev.trim().length > 0 ? `${prev}\n${s.draftPreset}` : s.draftPreset!));
+      s.consumeDraft();
+      textareaRef.current?.focus();
+    }
+    if (s.workbenchFocusSeq !== lastWorkbenchFocusSeqRef.current) {
+      lastWorkbenchFocusSeqRef.current = s.workbenchFocusSeq;
+      textareaRef.current?.focus();
+    }
+  }, [s.draftPreset, s.consumeDraft, s.workbenchFocusSeq, updateText]);
 
   const {
     blockedAdultHandoff,
@@ -361,11 +363,10 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
     void s.uploadChatImages(imageFiles);
   };
 
-  const handleCompactContext = useCallback(async () => {
-    if (!sessionId || s.isCompacting) return;
-    await s.compactAgentContext(sessionId);
-  }, [sessionId, s.isCompacting, s.compactAgentContext]);
-
+  const handleCompactContext = useCallback(
+    () => (sessionId && !s.isCompacting ? void s.compactAgentContext(sessionId) : undefined),
+    [sessionId, s.isCompacting, s.compactAgentContext],
+  );
   const handleOpenSettingsPresets = useCallback(
     () => s.openSettingsSection('agent'),
     [s.openSettingsSection],
@@ -574,11 +575,8 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
                   onCompositionStart={() => (composingRef.current = true)}
                   onCompositionEnd={() => (composingRef.current = false)}
                   onBlur={(e) => {
-                    // Tabster shifts focus onto a hidden <i data-tabster-dummy> sentinel during
-                    // capture-phase Tab handling before React's bubble onKeyDown fires; ignore
-                    // that transient sentinel blur so IME state & autocomplete are not disrupted.
-                    const nextTarget = e.relatedTarget as HTMLElement | null;
-                    if (nextTarget?.hasAttribute('data-tabster-dummy')) return;
+                    if ((e.relatedTarget as HTMLElement | null)?.hasAttribute('data-tabster-dummy'))
+                      return;
                     composingRef.current = false;
                     if (skillAutocompleteOpen) setDismissedSkillText(text);
                   }}

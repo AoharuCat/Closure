@@ -30,6 +30,7 @@ import {
   buildAcceptStoryDecisions,
   buildChapterAccept,
   buildSelectionAnchor,
+  chapterCheckpointProfileSchema,
   chapterDerivationStatusInputSchema,
   compileRevisionIntentInputSchema,
   creativeFieldKeys,
@@ -420,6 +421,15 @@ export const isAuditLoopCapErrorIpc = (error: string): boolean =>
   (error.includes('"route-agent"') || error.includes('"route-decide"'));
 export const isDraftPauseNodeId = (nodeId: string | null | undefined): boolean =>
   nodeId === 'draft-writer-agent' || nodeId === 'draft-write';
+const resolvePausedStageForNodeId = (
+  nodeId: string | null | undefined,
+): 'brief' | 'draft' | 'final' | 'revision-guard' | undefined => {
+  if (isDraftPauseNodeId(nodeId)) return 'draft';
+  if (nodeId === 'brief-reviewer-node') return 'brief';
+  if (nodeId === 'route-agent' || nodeId === 'route-decide') return 'final';
+  if (nodeId === 'revision-guard-agent' || nodeId === 'revision-guard') return 'revision-guard';
+  return undefined;
+};
 export function resolveEscalateReviseDraftNodeId(snapshot?: {
   currentNodeId?: string | null;
   completedNodes?: readonly string[];
@@ -462,7 +472,7 @@ async function dispatchAdjudicatorForIpc(
   } catch (err) {
     getLogger().warn(
       { err: err instanceof Error ? err.message : String(err) },
-      'closure-chain-ipc: adjudicator dispatch failed → graceful skip adjudication',
+      'closure-chain-ipc: adjudicator dispatch failed',
     );
     return null;
   }
@@ -714,9 +724,7 @@ async function persistChapterAcceptIfNeeded(
   mode: 'direct' | 'review' = 'direct',
   autoCreate?: ChapterAutoCreateContext,
 ): Promise<void> {
-  // ── #107 R1.1 前置：no-chapter 自动建章（判定 + 建文件 + envelope 补产）──
-  // skipReason 兜底 'no-chapter'（mirror describeAcceptSkip 调用点兜底：mock / paused-resume continue
-  // 路径闭包未跑但 chapter_accept 缺 + accept/escalate 终态，现实就是章未注册）。no-draft 明确排除。
+  // Handle no-chapter auto-creation fallback when chapter_accept is missing.
   let autoCreated = false;
   if (
     !summary.chapter_accept &&
@@ -845,8 +853,6 @@ async function persistChapterAcceptIfNeeded(
           'create',
         );
         autoCreated = true;
-        // envelope 补产（onAccept 已在链内同步调用过不可重入，入口层组装——directChapterId=stem 语义）。
-        // storyDecisions 补产（R1.1c 不降级）：summary.routeDecision.deviation 投影 + 单源构造器。
         const autoStoryDecisions = buildAcceptStoryDecisions({
           routeDecision: summary.routeDecision,
           episodeId: autoCreate.episodeId,
@@ -857,8 +863,6 @@ async function persistChapterAcceptIfNeeded(
           chapterId: plan.stem,
           candidate: {
             title: plan.title,
-            // 完整文件形态（frontmatter+标题+正文）：review 档人审 accept 落盘整体覆盖写——body-only
-            // 候选会把 frontmatter 连 order 抹掉 → 派生重排错位（#107 最高风险事故）。
             content: autoCreatedChapterFileContent(plan, summary.draftText),
             ...(summary.draftWordCount !== undefined ? { wordCount: summary.draftWordCount } : {}),
           },
@@ -876,23 +880,22 @@ async function persistChapterAcceptIfNeeded(
             episodeIndex: plan.episodeIndex,
             mode,
           },
-          `${logTag}: #107 auto-created chapter file（no-chapter 救场；frontmatter order = 登记载体，磁盘派生注册自动闭环）`,
+          `${logTag}: auto-created chapter file`,
         );
       } catch (autoErr) {
-        // graceful：建文件失败不 fail resume/run——维持现状告警（describeAcceptSkip 文案指路手建）。
         getLogger().warn(
           {
             err: autoErr instanceof Error ? autoErr.message : String(autoErr),
             projectPath,
             episodeId: autoCreate.episodeId,
           },
-          `${logTag}: #107 auto-create chapter file failed → graceful（维持现状告警，不建）`,
+          `${logTag}: auto-create chapter file failed`,
         );
       }
     } else if (plan) {
       getLogger().info(
         { projectPath, episodeId: autoCreate.episodeId, stem: plan.stem },
-        `${logTag}: #107 auto-create skipped — summary 无 draftText（候选无法组装）`,
+        `${logTag}: auto-create skipped (missing draftText)`,
       );
     }
   }
@@ -907,9 +910,6 @@ async function persistChapterAcceptIfNeeded(
   if (summary.chapter_accept && (!isEscalate || autoTrustAccept)) {
     const ca = summary.chapter_accept;
     if (mode === 'review') {
-      // #93 P0-2：review 档不落盘——envelope 随 summary 返 UI 进 pendingPatch（PatchReview accept 后经
-      // applyAgentFieldPatch → acceptChapterCandidateCore 落 chapters/，与 leader 路径同一收口）。
-      // P1-9：suggest/review 返回包完整保留 candidateTitles，并在章已登记时同步元数据供胶囊栏消费。
       if (normalizedSummaryCandidates.length > 0) {
         await persistCandidateTitlesForChapter(
           projectPath,
@@ -918,21 +918,12 @@ async function persistChapterAcceptIfNeeded(
         );
       }
       getLogger().info(
-        {
-          projectPath,
-          chapterId: ca.chapterId,
-          runId: ca.runId,
-          autoCreated,
-          candidateTitlesCount: normalizedSummaryCandidates.length,
-        },
-        `${logTag}: chapter_accept envelope 返 UI 人审（review 档不直落——mirror write_chapter metadata 路径）`,
+        { projectPath, chapterId: ca.chapterId, runId: ca.runId, autoCreated },
+        `${logTag}: chapter_accept envelope returned for UI review`,
       );
       return;
     }
     try {
-      // CR-4.1-03：acceptChapterCandidate 经 withProjectLock 串行化（mirror fieldSyncIpc field:apply-agent-patch）。
-      // **return promise**：async 落盘异常经 withProjectLock 的 await 传到本 try/catch——块体语句形态
-      // 会弃 promise 致 rejection 漂浮 unhandled（下方 catch 的 autoCreated 容忍分支永不触发）。
       if (!autoCreate) throw new Error('native-chapter-operation:author-session-unavailable');
       const createPlan = autoCreated
         ? planAutoCreateChapter({
@@ -953,7 +944,6 @@ async function persistChapterAcceptIfNeeded(
         ca.chapterId,
         (summary as { candidateTitles?: string[] }).candidateTitles,
       );
-      // #93 P0-2：落盘去向标记（UI 据此免二次 stage——envelope 在但已落，stage 会双写）。
       summary.chapterPersisted = true;
       getLogger().info(
         { projectPath, chapterId: ca.chapterId, runId: ca.runId, autoTrustAccept },
@@ -962,12 +952,11 @@ async function persistChapterAcceptIfNeeded(
     } catch (persistErr) {
       const pmsg = persistErr instanceof Error ? persistErr.message : String(persistErr);
       if (autoCreated) {
-        // #107 R1.1: direct-lane auto-created file is already persisted on disk.
         summary.chapterPersisted = true;
         summary.errors = [...summary.errors, `chapter acceptance incomplete: ${pmsg}`];
         getLogger().info(
           { projectPath, chapterId: ca.chapterId, err: pmsg },
-          `${logTag}: chapter meta persist tolerated — #107 auto-created file is the landing point（注册滞后，派生后补）`,
+          `${logTag}: chapter meta persist tolerated for auto-created file`,
         );
       } else {
         getLogger().error(
@@ -979,8 +968,6 @@ async function persistChapterAcceptIfNeeded(
     }
   } else if (isEscalate && !autoTrustAccept) {
     if (mode === 'review') {
-      // #93 P0-2：review 档 escalate——有候选则随 summary 返 UI（PatchReview accept=接受为真相 / reject=改稿，
-      // mirror write_chapter 4.6 呈现语义）；无候选才 errors 告知（UI 终态 toast 消费，不静默）。
       if (summary.chapter_accept && normalizedSummaryCandidates.length > 0) {
         await persistCandidateTitlesForChapter(
           projectPath,
@@ -1494,6 +1481,9 @@ export function registerClosureChainIpc(
         ...(parsed.data.sceneIds ? { sceneIds: parsed.data.sceneIds } : {}),
         ...(parsed.data.readContext ? { readContext: parsed.data.readContext } : {}),
         ...(parsed.data.postWriteMode ? { postWriteMode: parsed.data.postWriteMode } : {}),
+        ...(parsed.data.checkpointProfile
+          ? { checkpointProfile: parsed.data.checkpointProfile }
+          : {}),
       };
       const operation = manualChapterOperation(request.projectPath, request.actionId);
       const prior = readNativeManualChapterDetached(operation, DEFAULT_NATIVE_DIALOGUE_ACTOR);
@@ -1507,7 +1497,7 @@ export function registerClosureChainIpc(
         return {
           ...(snapshot
             ? summarizeRunSnapshot(snapshot, {
-                pausedStage: isDraftPauseNodeId(snapshot.currentNodeId) ? 'draft' : undefined,
+                pausedStage: resolvePausedStageForNodeId(snapshot.currentNodeId),
               })
             : {}),
           ...savedFact,
@@ -1750,7 +1740,7 @@ export function registerClosureChainIpc(
             const savedFact = await manualChapterSavedFact(author);
             const savedSummary = saved
               ? summarizeRunSnapshot(saved, {
-                  pausedStage: isDraftPauseNodeId(saved.currentNodeId) ? 'draft' : undefined,
+                  pausedStage: resolvePausedStageForNodeId(saved.currentNodeId),
                 })
               : undefined;
             if (savedFact.chapterPersisted && savedSummary?.candidateTitles?.length)
@@ -1978,7 +1968,7 @@ export function registerClosureChainIpc(
               const fact = await manualChapterSavedFact(manual.author);
               const snapshotSummary = snapshot
                 ? summarizeRunSnapshot(snapshot, {
-                    pausedStage: isDraftPauseNodeId(snapshot.currentNodeId) ? 'draft' : undefined,
+                    pausedStage: resolvePausedStageForNodeId(snapshot.currentNodeId),
                   })
                 : undefined;
               if (fact.chapterPersisted && snapshotSummary?.candidateTitles?.length)
@@ -2240,7 +2230,13 @@ export function registerClosureChainIpc(
           };
 
           const session = runtime.getSession(sessionId, projectPath);
-          const mode = deriveCheckpointPolicy(session?.permissionMode ?? 'suggest');
+          const savedProfile = chapterCheckpointProfileSchema.safeParse(
+            snap.artifacts['checkpoint_profile'],
+          );
+          const mode = deriveCheckpointPolicy(
+            session?.permissionMode ?? 'suggest',
+            savedProfile.success ? savedProfile.data : undefined,
+          );
           // Consume the exact native pause before either F1a effects or model continuation.
           await runtime.claimChapterSnapshotForResume(sessionId, projectPath, expectedRunId);
 

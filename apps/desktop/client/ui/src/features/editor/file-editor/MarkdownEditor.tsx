@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, useEffect, useSyncExternalStore } from 'react';
 import { useAppStore } from '../../../shared/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
-import { TiptapEditor, type SelectionInfo } from '../TiptapEditor';
+import { TiptapEditor, type ReviewHighlightQuote, type SelectionInfo } from '../TiptapEditor';
 import { DocOutline } from '../DocOutline';
 import { EditorStatusBar } from './EditorStatusBar';
 import { MdSectionLockToolbar, useRichMarkdownMdLock } from './MdSectionLockToolbar';
@@ -256,9 +256,11 @@ export function resolveMarkdownSelectionAnchor(
 export function MarkdownEditor({
   file,
   hideOutline = false,
+  reviewHighlightQuotes,
 }: {
   file: FileTab;
   hideOutline?: boolean;
+  reviewHighlightQuotes?: readonly ReviewHighlightQuote[];
 }) {
   const {
     updateFileContent,
@@ -487,6 +489,7 @@ export function MarkdownEditor({
         onSelectionAction={isReadOnly ? undefined : handleSelectionAction}
         reveal={file.reveal}
         onRevealHandled={handleRevealHandled}
+        reviewHighlightQuotes={reviewHighlightQuotes}
       />
       <EditorStatusBar content={file.content} fileType="Markdown" scopeKey={file.id} />
     </div>

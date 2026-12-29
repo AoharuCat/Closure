@@ -4,8 +4,10 @@ import type {
   ArchiveIssue,
   ChapterAcceptArtifact,
   ChapterAcceptResult,
+  ChapterCheckpointProfile,
   CompileReport,
   EscalateFinding,
+  FiveSignalAuditSummary,
   NeedsVerificationItem,
   ResearchSuspension,
   RevisionGuardArtifact,
@@ -161,43 +163,28 @@ export interface CheckpointPolicy {
 }
 
 /** Host-confirmed execution permits local rollback; content escalation always asks the author. */
-export function deriveCheckpointPolicy(mode: SessionPermissionMode): CheckpointPolicy {
+export function deriveCheckpointPolicy(
+  mode: SessionPermissionMode,
+  checkpointProfile?: ChapterCheckpointProfile,
+): CheckpointPolicy {
+  const pauseStages: CheckpointStage[] =
+    checkpointProfile === 'brief_and_final'
+      ? ['brief', 'final']
+      : checkpointProfile === 'final_review'
+        ? ['final']
+        : [];
   switch (mode) {
     case 'execution':
-      return { pauseStages: [], escalateMode: 'ask', continueLocalRevisions: true };
+      return { pauseStages, escalateMode: 'ask', continueLocalRevisions: true };
     case 'discussion':
     case 'auto':
     case 'suggest':
     case 'readonly':
-      return { pauseStages: [], escalateMode: 'ask' };
+      return { pauseStages, escalateMode: 'ask' };
   }
 }
 
-/**
- * Story 8.4 Step 4（A8）：checkpoint pause 判定**单源**（workflow.ts runChapterChain onCheckpoint 闭包
- * 调用；此前闭包内联判定，7.2 revision-guard 动态 pause 与 4.3 mode 驱动 pauseStages 两段逻辑散在
- * 闭包里，8.4 加第三段时收敛为纯函数——机械判定可单测，防闭包内联漂移）。
- *
- * 判定（顺序即优先级；链流程重排 W2 动态 pause 按档位分流 R4）：
- * 1. **revision-guard 动态 pause**（Story 7.2，verdict 驱动）：stage='revision-guard' 且
- *    `artifacts['revision_guard'].verdict==='soft-violation'`——W2 按档位分流：suggest/readonly / 无
- *    policy → pause（art-mode 卡，7.2 原语义）；**auto 档 → continue = 自动回退改前稿**（R4 翻 7.2
- *    全档位 pause，2026-09-13 拍板「安全自决」：soft-violation 时 guard 本就不 splice，draft.initial
- *    保持改前整章，continue 即「该圈修订作废、环对改前稿再判」，回退比带病放行安全；cap 兜底防死循环）。
- *    局部回退由 continueLocalRevisions 显式表达，与内容提问/裁决建议独立。
- *    clean/hard-violation/skipped → continue（clean 零打扰；hard-violation 已是 error artifact 链段停）。
- * 2. **出发核查挂起 pause**（Story 8.4，suspension 驱动）：stage='draft' 且
- *    `artifacts['research_brief'].suspended` 存在 → pause——**全档位（含 auto）**：auto 档的「跳章+
- *    标记」处置在**入口层**（write_chapter 消费 paused+researchSuspension summary 后终止链+批量标记，
- *    R4 安全自决），链层保持 pause 单一出口（不在链内臆造跳章语义）。挂起时 draft.initial 不存在，
- *    continue 会跳过 draft-writer 撞下游 DAG blocked——恢复只有 redo（resumeOptions=['redo','abort']）。
- * 3. **mode 驱动静态 pauseStages**（Story 4.3 / W2 重映射：suggest=['final']、readonly=['brief','final']）：
- *    policy.pauseStages.includes(stage) → pause。
- *    policy 缺省（4.0 既有 / 无 onCheckpoint 消费方）→ 恒 continue（全自动零回归）。
- *
- * 范式判据（ADR-3）：三层全是纯代码机械判定（artifact 字段存在性 / 枚举匹配 / 集合包含）——pause 与否
- * 的**内容性判断**（矛盾真伪 / 该不该改）归人（leader 核实 + 用户决断），不在此编码。
- */
+/** Single-source checkpoint pause decision (revision-guard / researchSuspension / static pauseStages). */
 export function decideCheckpointPause(
   stage: CheckpointStage,
   snapshot: RunSnapshot,
@@ -322,6 +309,11 @@ export interface RunChainOptions {
   /** Native call locators; the operation port still verifies all authority and budget. */
   nativeChainScope?: { parentSessionId: string; executionKey: string };
   /**
+   * Optional safe-node-boundary steering drainer (invoked strictly before entering safe nodes:
+   * `brief-compiler-node`, `draft-writer-agent`, `revision-optimizer-node`; never mid-tool-settlement).
+   */
+  drainSteeringMessages?: (nodeId: string) => Promise<readonly string[]>;
+  /**
    * 全应用断点续传加固：每节点完成产出、回环跳步前以及可恢复的 error/abort 退出前触发持久化回调。
    * 注意：仅做快照落盘，不触发 decideCheckpointPause（不影响全自动档直通语义与既有 onCheckpoint 计数）。
    */
@@ -432,23 +424,12 @@ export interface RunSnapshotSummary {
    * 供裁决器子 agent 初审 + 用户裁决（Story 4.6）。非 escalate 缺省。additive optional（零 migration）。
    */
   escalateFindings?: EscalateFinding[];
-  /**
-   * Story 9.6（复审 B1 选型 b）：「需查证」清单（severity=info ∧ flag='needs-verification' 的
-   * authenticity finding 机械投影，NeedsVerificationItem 单源 shared chapter-integration）。
-   * deliverable 非 internal trace（同 escalateFindings 豁免 context isolation）——**全路径抽取**
-   * （auto_revise/accept/escalate 都带：需查证是研究 TODO 非裁决项，drop-info 的 EscalateFinding
-   * 通道不载它），呈现走 write_chapter 输出「本章 N 处建议查证」清单段（leader 可见 = W4 查证
-   * 回路纪律触发面）。无命中缺省（零噪音）。additive optional（零 migration）。镜像 shared ipc.ts
-   * RunChapterChainSummary.needsVerification（两处平行 type 同步，B01 纪律）。
-   */
+  /** Authenticity needs-verification checklist projected from review.latest. */
   needsVerification?: NeedsVerificationItem[];
-  /**
-   * Story 9.6（09-25 CR 批 CR-7）：「需查证」**真总数**——needsVerification 列表 cap 10 控量，本字段
-   * 携带全量扫描的真命中数（> 列表长 = 被控量截断）。渲染层头行「本章 N 处建议查证」用真总数
-   * （两层 cap 叠加会静默缩水真值）。needsVerification 缺省时缺省。镜像 shared ipc.ts
-   * RunChapterChainSummary.needsVerificationTotal（两处平行 type 同步，B01 纪律）。
-   */
+  /** Uncapped total count of needs-verification findings. */
   needsVerificationTotal?: number;
+  /** Plan-vs-Draft 5-signal screenwriting audit summary projected from screenwriting_prose_audit. */
+  fiveSignalAudit?: FiveSignalAuditSummary;
   /**
    * 链流程重排（09-13 W1a）：escalate-pause 标记——status='paused' 时区分「stage 人审暂停」（brief/draft/
    * verdict checkpoint，resume = continue/redo/abort 三动作）与「灰区裁决暂停」（through 节点判 escalate /

@@ -4,6 +4,10 @@ import * as yaml from 'yaml';
 import type { z } from 'zod';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import {
+  consumeChainSteeringDirectivesForNode,
+  formatChainSteeringDirectivesBlock,
+} from '../runtime/runSteering';
+import {
   collectLongAbsentRemindersHelper,
   scopeArcRegistryForBrief,
 } from './characterRadarPrewriteHelper';
@@ -235,23 +239,20 @@ function normalizeSpanBindings(raw: unknown): ChapterSceneSpanBinding[] | undefi
       rec.spanRole === 'start' || rec.spanRole === 'continue' || rec.spanRole === 'close'
         ? rec.spanRole
         : undefined;
+    const spanPos =
+      typeof rec.spanPos === 'number' && Number.isInteger(rec.spanPos) ? rec.spanPos : undefined;
     out.push({
       sceneId: rec.sceneId.trim(),
-      ...(typeof rec.spanPos === 'number' && Number.isInteger(rec.spanPos)
-        ? { spanPos: rec.spanPos }
-        : {}),
+      ...(spanPos !== undefined ? { spanPos } : {}),
       ...(spanRole ? { spanRole } : {}),
     });
   }
   return out.length > 0 ? out : undefined;
 }
 
-/** 从 chapter_brief_input 解析 {episodeId, episodeIds?, chapterId?, sceneSpanBindings?, brief}。 */
 function resolveBriefInput(raw: unknown, requirement: string): ResolvedBriefInput {
-  const fallbackId = requirement.trim().length > 0 ? requirement.trim() : undefined;
-  if (!raw || typeof raw !== 'object') {
-    return { episodeId: fallbackId, brief: {} };
-  }
+  const fallbackId = requirement.trim() || undefined;
+  if (!raw || typeof raw !== 'object') return { episodeId: fallbackId, brief: {} };
   const obj = raw as Record<string, unknown>;
   if ('brief' in obj && obj.brief && typeof obj.brief === 'object') {
     const episodeIds = normalizeStringArray(obj.episodeIds);
@@ -259,23 +260,20 @@ function resolveBriefInput(raw: unknown, requirement: string): ResolvedBriefInpu
       typeof obj.episodeId === 'string' && obj.episodeId.length > 0
         ? obj.episodeId
         : (episodeIds?.[0] ?? fallbackId);
+    const chapterId =
+      typeof obj.chapterId === 'string' && obj.chapterId.length > 0 ? obj.chapterId : undefined;
+    const sceneSpanBindings = normalizeSpanBindings(obj.sceneSpanBindings);
     return {
       episodeId: primaryEp,
       ...(episodeIds ? { episodeIds } : {}),
-      ...(typeof obj.chapterId === 'string' && obj.chapterId.length > 0
-        ? { chapterId: obj.chapterId }
-        : {}),
-      ...(normalizeSpanBindings(obj.sceneSpanBindings)
-        ? { sceneSpanBindings: normalizeSpanBindings(obj.sceneSpanBindings) }
-        : {}),
+      ...(chapterId ? { chapterId } : {}),
+      ...(sceneSpanBindings ? { sceneSpanBindings } : {}),
       brief: obj.brief as ChapterBrief,
     };
   }
-  // raw ChapterBrief 形态
   return { episodeId: fallbackId, brief: obj as ChapterBrief };
 }
 
-/** 从 presentationSpans 推连续性标注（本章内 / 从前章续入 / 续到后章 / 跨章场）。 */
 function deriveContinuity(
   scene: SceneNode,
   targetEpisodeId: string,
@@ -284,24 +282,21 @@ function deriveContinuity(
 ): string | undefined {
   if (scene.placement?.status === 'unscheduled') return undefined;
   const boundEpisodeIds = resolveSceneEpisodeIds(scene);
-  if (boundEpisodeIds.length === 0) return '本章内';
   const crossEpisodeIds = boundEpisodeIds.filter((id) => id !== targetEpisodeId);
-  if (crossEpisodeIds.length === 0) return '本章内';
-  // 有跨章 span → 需 episode 序判前后；无 index 解析 → 派不出，不造假
+  if (boundEpisodeIds.length === 0 || crossEpisodeIds.length === 0) return '本章内';
   if (targetIdx === undefined) return undefined;
-
-  const spanIndices: number[] = [];
-  for (const epId of crossEpisodeIds) {
-    const idx = episodeIndexById.get(epId);
-    if (idx !== undefined) spanIndices.push(idx);
-  }
+  const spanIndices = crossEpisodeIds
+    .map((id) => episodeIndexById.get(id))
+    .filter((i): i is number => i !== undefined);
   const hasBefore = spanIndices.some((i) => i < targetIdx);
   const hasAfter = spanIndices.some((i) => i > targetIdx);
-
-  if (hasBefore && hasAfter) return '跨章场';
-  if (hasBefore) return '从前章续入';
-  if (hasAfter) return '续到后章';
-  return '本章内';
+  return hasBefore && hasAfter
+    ? '跨章场'
+    : hasBefore
+      ? '从前章续入'
+      : hasAfter
+        ? '续到后章'
+        : '本章内';
 }
 
 /** 汇编 #6 plotPoints（纯代码段，从 scene_graph 过滤本章涉及场 + 连续性标注 + stateAtT）。 */
@@ -1279,15 +1274,7 @@ function addLookupToken(tokens: Set<string>, raw: unknown): void {
   tokens.add(trimmed.toLowerCase());
 }
 
-/**
- * 确定性编译马甲认知隔离指令：
- * 收集本章出场/在场角色（命中本章的 scene_graph.nodes[].assetRefs 角色卡 ∪ 本章集纲 character_progressions
- * ∪ 可选 participatingCharacterIds），逐一核对在场角色 `masqueradeIdentities`（`tightly_hidden` / `suspected_tension`）。
- * 只要同章在场存在不在 `knownByCharacterIds` 集合内的其他角色：
- * 1. 向 `ChapterBrief.mustHide` 注入防上帝视角越界泄密与表里特征隔离指令；
- * 2. 向 `ChapterBrief.manipulationDirectives[].forbiddenMoves` 注入精确禁招（mode='sustain_unknown'，供 L2 逐条核对）；
- * 3. 若 `status === 'tightly_hidden'` 且本章非 `plannedRevealEpisodeRef`，向 `ChapterBrief.doNotWrite` 注入防无危机硬掉马指令。
- */
+/** 确定性编译马甲认知隔离指令（mustHide / manipulationDirectives / doNotWrite）。 */
 export function compileMasqueradeIsolationDirectives(
   input: MasqueradeIsolationCompileInput,
 ): MasqueradeIsolationCompileResult {
@@ -3094,13 +3081,7 @@ function extractWorldSimV2BriefInputs(params: {
   };
 }
 
-/**
- * Wave 9B: normalizes & clamps `CanonicalVisualEvidence` for the brief compiler stage:
- * - Enforces `spoilerFirewallApplied === true` (fail-closed -> null).
- * - Filters out future `as-of-T` images and unredacted active-masquerade character portraits.
- * - Enforces physical `<= 3` images and `<= 7500` tokens ceiling, degrading smoothly to
- *   `text_anchor_fallback` when the target model lacks vision support.
- */
+/** Normalizes & clamps CanonicalVisualEvidence (fail-closed spoiler firewall, <=3 images / <=7500 tokens). */
 export function compileBoundedVisualEvidenceForBrief(input: {
   rawEvidence: unknown;
   assetCards?: readonly AssetCard[];
@@ -3481,13 +3462,27 @@ export function createBriefCompilerNode(deps?: { llmDeps?: LlmNodeDeps }): Agent
           }
         : null;
 
-      // settings_context artifact 非空 = 设定锚点存在。
       const settingsContext = run.artifacts['settings_context'];
       const settingsPresent =
         typeof settingsContext === 'string' && settingsContext.trim().length > 0;
 
       const revisionCtx = prepareBriefRevisionContext(run.artifacts);
-      const { recompileHints } = revisionCtx;
+      const steeringDirectives = consumeChainSteeringDirectivesForNode(
+        run.artifacts,
+        'brief-compiler-node',
+        { includeAllDeduped: true },
+      );
+      const steeringBlock = formatChainSteeringDirectivesBlock(steeringDirectives);
+      const recompileHints = steeringBlock
+        ? [
+            ...revisionCtx.recompileHints,
+            {
+              dimension: 'mid_run_steering',
+              grounding: 'workbench_mid_run_steering',
+              note: steeringBlock,
+            },
+          ]
+        : revisionCtx.recompileHints;
       const revisePatches = collectPlanReviewRulePatches(revisionCtx.effectivePlanReview);
       const reconciledCharacterProgressions = reconcileCharacterProgressionsWithPlanReview({
         characterProgressions,
@@ -3497,9 +3492,13 @@ export function createBriefCompilerNode(deps?: { llmDeps?: LlmNodeDeps }): Agent
       const hasRevisePatches =
         revisePatches.mustHideAdditions.length > 0 ||
         revisePatches.doNotWriteAdditions.length > 0 ||
-        revisePatches.constraintPatches.length > 0;
+        revisePatches.constraintPatches.length > 0 ||
+        steeringDirectives.length > 0;
 
       if (compiledBriefRules !== null || hasRevisePatches) {
+        const mergedConstraintPatches = Array.from(
+          new Set([...revisePatches.constraintPatches, ...steeringDirectives]),
+        );
         run.artifacts['compiled_brief_rules'] = {
           ...(compiledBriefRules ?? { doNotWriteItems: [] }),
           doNotWriteItems: Array.from(
@@ -3511,8 +3510,8 @@ export function createBriefCompilerNode(deps?: { llmDeps?: LlmNodeDeps }): Agent
           ...(revisePatches.mustHideAdditions.length > 0
             ? { mustHideAdditions: revisePatches.mustHideAdditions }
             : {}),
-          ...(revisePatches.constraintPatches.length > 0
-            ? { constraintPatches: revisePatches.constraintPatches }
+          ...(mergedConstraintPatches.length > 0
+            ? { constraintPatches: mergedConstraintPatches }
             : {}),
         };
       }
@@ -4367,7 +4366,7 @@ export function createBriefCompilerNode(deps?: { llmDeps?: LlmNodeDeps }): Agent
             overloaded: compiled.report.overloaded,
             actions: compiled.report.degraded.map((d) => `${d.segment}:${d.action}`).join(' | '),
           },
-          'brief-compiler: 热层降级梯触发（机械异常量级或 ACP 字节预算梯）',
+          'brief-compiler: 热层降级梯触发',
         );
       }
       patched.commitArtifacts();

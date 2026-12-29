@@ -9,6 +9,29 @@ import {
   type ChainNodeArtifactSummary,
   type ChainToolEventData,
 } from './chainStreamBuffer';
+import {
+  buildRunningSentinelTimeline,
+  patchArtifactAuditFields,
+  projectPlanEscalateFindingItems,
+  recordOf,
+  type FiveSignalAuditSummary,
+  type NeedsVerificationItemSummary,
+  type PlanEscalateFindingsItem,
+} from './chainTimelineFiveSignal';
+export {
+  extractFiveSignalAuditFromArtifact,
+  extractNeedsVerificationCountFromArtifact,
+  extractNeedsVerificationFromArtifact,
+  projectPlanEscalateFindingItems,
+  type FiveSignalAuditKey,
+  type FiveSignalAuditStatus,
+  type FiveSignalAuditSummary,
+  type FiveSignalKey,
+  type FiveSignalStatus,
+  type NeedsVerificationItemSummary,
+  type PlanEscalateFindingsItem,
+  type SceneCraftFindingSummary,
+} from './chainTimelineFiveSignal';
 
 // ── 数据结构（design §2.1） ──
 
@@ -31,10 +54,11 @@ export type TimelineNodeEntry = {
 export type ChainTimelineState = {
   sessionId: string;
   entries: TimelineNodeEntry[];
-  /** Error message persisted from a terminal sentinel frame (e.g. pre-DAG failure). */
   errorMessage?: string;
-  /** Active pre-DAG preparing phase label; cleared when the first node event or terminal frame arrives. */
   preparingLabel?: string;
+  fiveSignalAudit?: FiveSignalAuditSummary;
+  needsVerification?: NeedsVerificationItemSummary[];
+  needsVerificationCount?: number;
   runEnded?: boolean;
   updatedAt: number;
 };
@@ -47,14 +71,6 @@ export type EscalateFindingsItem = {
   location: string;
   explanation: string;
   attribution?: (typeof REVIEW_ATTRIBUTION_VALUES)[number];
-};
-
-/** escalate findings 路由缓存条目（items 空 = 「已审核」锚点；IPC fallback 缺字段时不造数据）。 */
-export type PlanEscalateFindingsItem = {
-  dimension: string;
-  severity: 'hard' | 'soft';
-  grounding: string;
-  note: string;
 };
 
 type EscalateFindingsContext = { route?: string; chapterId?: string; runId?: string; at: number };
@@ -508,13 +524,14 @@ export function applyTimelineArtifact<S extends ChainTimelineStateFace>(
   writeTimelineState(store, sessionId, (tl) => {
     const idx = lastEntryIndexForNode(tl.entries, data.nodeId);
     const now = Date.now();
+    const withMeta = patchArtifactAuditFields(tl, data.summary);
     if (idx >= 0 && tl.entries[idx].status === 'running') {
       const entries = [...tl.entries];
       const target = unfreezeResumedEntry(entries[idx], now);
       entries[idx] = { ...target, seq: data.seq, summary: data.summary };
-      return { ...tl, entries, updatedAt: now };
+      return { ...withMeta, entries, updatedAt: now };
     }
-    return appendTimelineEntry(tl, {
+    return appendTimelineEntry(withMeta, {
       nodeId: data.nodeId,
       seq: data.seq,
       status: 'running',
@@ -541,13 +558,14 @@ export function applyTimelineNodeDone<S extends ChainTimelineStateFace>(
         typeof data.phaseLabel === 'string' && data.phaseLabel.trim()
           ? data.phaseLabel.trim()
           : undefined;
-      writeTimelineState(store, sessionId, (prev) => ({
-        sessionId,
-        entries: !prev.runEnded && isWriterSubphaseLabel(phaseLabel) ? prev.entries : [],
-        ...(phaseLabel !== undefined ? { preparingLabel: phaseLabel } : {}),
-        runEnded: false,
-        updatedAt: Date.now(),
-      }));
+      writeTimelineState(store, sessionId, (prev) =>
+        buildRunningSentinelTimeline(
+          prev,
+          sessionId,
+          phaseLabel,
+          !prev.runEnded && isWriterSubphaseLabel(phaseLabel),
+        ),
+      );
       return;
     }
     flushPendingTimelineReasoning(store, sessionId);
@@ -610,11 +628,6 @@ export function finalizeChainTimeline<S extends ChainTimelineStateFace>(
 
 // ── escalate findings 路由（design §2.2 / F5） ──
 
-function recordOf(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  return value as Record<string, unknown>;
-}
-
 /**
  * findings 条目级防御投影（mirror agent chainRunner extractEscalateFindings 语义 + ui
  * ReviewFindingsCard extractReaderAuditFindings 守卫形态）：severity 二值过滤、grounding
@@ -640,33 +653,6 @@ export function projectEscalateFindingItems(rawItems: unknown): EscalateFindings
       explanation,
       ...(typeof f.subClass === 'string' ? { subClass: f.subClass } : {}),
       ...(attribution !== undefined ? { attribution } : {}),
-    });
-  }
-  return items;
-}
-
-/** Plan grounding names task-card fields; it is never a manuscript quotation. */
-export function projectPlanEscalateFindingItems(rawItems: unknown): PlanEscalateFindingsItem[] {
-  if (!Array.isArray(rawItems)) return [];
-  const items: PlanEscalateFindingsItem[] = [];
-  for (const raw of rawItems) {
-    const item = recordOf(raw);
-    if (
-      !item ||
-      (item.severity !== 'hard' && item.severity !== 'soft') ||
-      typeof item.dimension !== 'string' ||
-      !item.dimension.trim() ||
-      typeof item.grounding !== 'string' ||
-      !item.grounding.trim() ||
-      typeof item.note !== 'string' ||
-      !item.note.trim()
-    )
-      continue;
-    items.push({
-      dimension: item.dimension,
-      severity: item.severity,
-      grounding: item.grounding,
-      note: item.note,
     });
   }
   return items;

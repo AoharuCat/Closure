@@ -149,10 +149,10 @@ import type {
   EscalateFinding,
   NeedsVerificationItem,
 } from './contracts/chapter-integration';
-// 链流程重排 W4（R6 / 09-13 子3 W6）：derivation-status 查询 + 链外重提取的结果契约
-//（输入镜像 Zod 单源 schema，见 chapter-chain-artifacts.ts「W4」段）。
 import type {
+  ChapterCheckpointProfile,
   ChapterDerivationStatusResult,
+  FiveSignalAuditSummary,
   ReExtractChapterResult,
 } from './contracts/chapter-chain-artifacts';
 import type { StaleChapterNoticeItem } from './contracts/source-update-catalog';
@@ -1082,10 +1082,6 @@ export type RunStorySyncResult = {
 
 // ── Story 4.0 写章战术链段：dogfood IPC `closure:run-chapter-chain`（design §4.8 / implement.md 6.2）──
 //
-// 无工作台 leader session 时（4.0 工作台 UX defer E3/4.1），dogfood + 测试经此 IPC 触发链段：
-// handler loadProject → assembleChapterChainArtifacts → runtime.runChapterChain(stubParentSession, artifacts)。
-// 结构镜像 leader `write_chapter` tool（agent）——两入口共用 assembleChapterChainArtifacts 纯函数。
-
 /** `closure:run-chapter-chain` 请求体。 */
 export type RunChapterChainInput = {
   actionId: string;
@@ -1099,6 +1095,7 @@ export type RunChapterChainInput = {
   enforceReadinessValve?: boolean;
   skipReadinessValve?: boolean;
   postWriteMode?: 'full_5axis' | 'compact_budgeted';
+  checkpointProfile?: ChapterCheckpointProfile;
 };
 
 /**
@@ -1234,20 +1231,12 @@ export type RunChapterChainSummary = {
    * 供裁决器子 agent 初审 + 用户裁决（Story 4.6）。非 escalate 缺省。
    */
   escalateFindings?: EscalateFinding[];
-  /**
-   * Story 9.6（复审 B1 选型 b）：「需查证」清单（severity=info ∧ flag='needs-verification' 的
-   * authenticity finding 机械投影）。全路径抽取（非 escalate 专属——需查证是研究 TODO 非裁决项），
-   * 呈现走 write_chapter 输出「本章 N 处建议查证」清单段。无命中缺省。additive optional（零
-   * migration）。镜像 agent RunSnapshotSummary.needsVerification（两处平行 type 同步，B01 纪律）。
-   */
+  /** Authenticity needs-verification checklist projected from review.latest. */
   needsVerification?: NeedsVerificationItem[];
-  /**
-   * Story 9.6（09-25 CR 批 CR-7）：「需查证」**真总数**——needsVerification 列表 cap 10 控量，
-   * 本字段携带全量扫描的真命中数（> 列表长 = 被控量截断）。渲染层头行「本章 N 处建议查证」用
-   * 真总数（cap 后列表长度会静默缩水真值）。needsVerification 缺省时缺省。镜像 agent
-   * RunSnapshotSummary.needsVerificationTotal（两处平行 type 同步，B01 纪律）。
-   */
+  /** Uncapped total count of needs-verification findings. */
   needsVerificationTotal?: number;
+  /** Plan-vs-Draft 5-signal screenwriting audit summary projected from screenwriting_prose_audit. */
+  fiveSignalAudit?: FiveSignalAuditSummary;
   /**
    * Story 4.3：status='paused' 时链段暂停的 checkpoint 阶段（brief/draft/verdict）。供 leader / UI 决定 review
    * 形态（draft→prose-review 面板 / brief→对话软门 / verdict→PatchReview）。非 paused 缺省。

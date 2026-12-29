@@ -3,6 +3,7 @@ import {
   autoCreatedChapterFileContent,
   buildAcceptStoryDecisions,
   buildChapterAccept,
+  chapterCheckpointProfileSchema,
   type ChapterAcceptSkipReason,
   type ChapterBrief,
   type ChapterChainProjectInput,
@@ -19,6 +20,10 @@ import { logger } from '../../logger';
 import { nativeChapterSourceRevision } from '../../nodes/researchArchiveReuseHelper';
 import { stableStringify } from '../../nodes/writer-node';
 import type { AuthorPlanOverrideAck } from '../../nodes/writerNodeAuthorialHelper';
+import {
+  createSessionSteeringDrainer,
+  runWithChainSteeringDrainer,
+} from '../../runtime/chainRunner';
 import type { AuthorAnswer, ToolContext, ToolResult } from '../../types';
 import { PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY } from '../chain-consultation-tools';
 import { attachPrewriteDirectorResolution } from '../chainConsultationGuards';
@@ -120,10 +125,8 @@ export async function executeChapterChainAndDecide(args: {
 }): Promise<WorkflowChainExecutionOutcome> {
   const { params, ctx, project, initialArtifacts, gateState, beforeDagStart, control } = args;
   const { continuation, landingPlan, landingTarget, executionLanding } = gateState;
-  const episodeOutlines: ChapterChainProjectInput['episode_outlines'] = project.episode_outlines;
-  const novelChapters = project.novelChapters;
+  const { episode_outlines: episodeOutlines, novelChapters } = project;
   const directChapterId = params.chapterId;
-
   if (landingTarget) {
     initialArtifacts.target_chapter_id = landingTarget;
     initialArtifacts.native_enhanced_chapter_target = {
@@ -179,10 +182,17 @@ export async function executeChapterChainAndDecide(args: {
     return result;
   };
 
+  const parsedProfile = chapterCheckpointProfileSchema.safeParse(
+    (params as { checkpointProfile?: unknown }).checkpointProfile ??
+      initialArtifacts['checkpoint_profile'],
+  );
+  const checkpointProfile = parsedProfile.success ? parsedProfile.data : undefined;
+  if (checkpointProfile) initialArtifacts.checkpoint_profile = checkpointProfile;
   const sessionPermissionMode = getSession(ctx.sessionId)?.permissionMode ?? 'suggest';
-  const policy = deriveCheckpointPolicy(sessionPermissionMode);
+  const policy = deriveCheckpointPolicy(sessionPermissionMode, checkpointProfile);
   const emitChainEvent = ctx.emitChainEvent;
   const emitChildEvent = ctx.emitChildEvent;
+  const drainSteeringMessages = createSessionSteeringDrainer(ctx.sessionId, ctx.projectPath);
   const postWriteRunOptions = buildChapterChainPostWriteOptions(
     params.postWriteMode ?? ctx.postWriteModeOverride,
     project.creativePreferences,
@@ -190,22 +200,23 @@ export async function executeChapterChainAndDecide(args: {
   const runChainWithOptions = (
     resumeFromSnapshot: boolean,
     planOverrideAck?: AuthorPlanOverrideAck,
-  ) => {
-    return ctx.skillExecutor!.runChapterChain!(ctx.sessionId, initialArtifacts, {
-      requirement: params.episodeId,
-      nativeOperation: control() as never,
-      ...(resumeFromSnapshot
-        ? { resume: { fromSnapshot: true, ...(planOverrideAck ? { planOverrideAck } : {}) } }
-        : {}),
-      abort: ctx.abort,
-      onAccept,
-      mode: policy,
-      ...postWriteRunOptions,
-      ...(emitChainEvent ? { emitChainEvent } : {}),
-      ...(emitChildEvent ? { emitChildEvent } : {}),
-      ...(beforeDagStart ? { beforeDagStart } : {}),
-    });
-  };
+  ) =>
+    runWithChainSteeringDrainer(drainSteeringMessages, () =>
+      ctx.skillExecutor!.runChapterChain!(ctx.sessionId, initialArtifacts, {
+        requirement: params.episodeId,
+        nativeOperation: control() as never,
+        ...(resumeFromSnapshot
+          ? { resume: { fromSnapshot: true, ...(planOverrideAck ? { planOverrideAck } : {}) } }
+          : {}),
+        abort: ctx.abort,
+        onAccept,
+        mode: policy,
+        ...postWriteRunOptions,
+        ...(emitChainEvent ? { emitChainEvent } : {}),
+        ...(emitChildEvent ? { emitChildEvent } : {}),
+        ...(beforeDagStart ? { beforeDagStart } : {}),
+      }),
+    );
 
   const activeChapterId = landingTarget ?? params.chapterId;
   const activeAllowAdult = resolveSessionChapterAllowAdult(
@@ -217,21 +228,22 @@ export async function executeChapterChainAndDecide(args: {
   );
   let summary = await runChainWithOptions(Boolean(continuation));
 
+  const makeBusy = (extra?: Partial<Parameters<typeof buildBusyOutcome>[0]>) =>
+    buildBusyOutcome({
+      episodeId: params.episodeId,
+      summary,
+      discardedLegacyPauseStage,
+      acceptSkipReason,
+      acceptSkipRunId,
+      ...extra,
+    });
   let discardedLegacyPauseStage: string | null = null;
   if (
     summary.status === 'error' &&
     (summary.errors ?? []).some((e) => e.startsWith(CHAIN_RUN_ACTIVE_ERROR_PREFIX))
   ) {
     const heldBy = parseChainRunActiveHolder(summary.errors);
-    if (heldBy !== ctx.sessionId) {
-      return buildBusyOutcome({
-        episodeId: params.episodeId,
-        summary,
-        discardedLegacyPauseStage,
-        acceptSkipReason,
-        acceptSkipRunId,
-      });
-    }
+    if (heldBy !== ctx.sessionId) return makeBusy();
 
     const pausedSnapshot = ctx.skillExecutor!.getChainSnapshot?.(ctx.sessionId);
     if (isDiscardedLegacyPause(pausedSnapshot)) {
@@ -256,11 +268,11 @@ export async function executeChapterChainAndDecide(args: {
       nextBrief !== undefined &&
       snapBrief !== undefined &&
       stableStringify(nextBrief) !== stableStringify(snapBrief);
+    const priorPrewrite =
+      typeof pausedSnapshot?.artifacts?.[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] === 'string'
+        ? pausedSnapshot.artifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY].trim()
+        : '';
     if (discardedLegacyPauseStage === null && briefChanged) {
-      const priorPrewrite =
-        typeof pausedSnapshot?.artifacts?.[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] === 'string'
-          ? pausedSnapshot.artifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY].trim()
-          : '';
       const pausedBriefInput = pausedSnapshot?.artifacts?.chapter_brief_input as
         | { episodeId?: unknown; chapterId?: unknown }
         | undefined;
@@ -328,13 +340,7 @@ export async function executeChapterChainAndDecide(args: {
       summary.status === 'error' &&
       (summary.errors ?? []).some((e) => e.startsWith(CHAIN_RUN_ACTIVE_ERROR_PREFIX))
     ) {
-      return buildBusyOutcome({
-        episodeId: params.episodeId,
-        summary,
-        discardedLegacyPauseStage,
-        acceptSkipReason,
-        acceptSkipRunId,
-      });
+      return makeBusy();
     }
   }
 
@@ -452,15 +458,7 @@ export async function executeChapterChainAndDecide(args: {
       summary.status === 'error' &&
       (summary.errors ?? []).some((e) => e.startsWith(CHAIN_RUN_ACTIVE_ERROR_PREFIX))
     ) {
-      return buildBusyOutcome({
-        episodeId: params.episodeId,
-        summary,
-        discardedLegacyPauseStage,
-        acceptSkipReason,
-        acceptSkipRunId,
-        authorContentDecision,
-        planReviewOverriddenByAuthor,
-      });
+      return makeBusy({ authorContentDecision, planReviewOverriddenByAuthor });
     }
     decisionState = await evaluatePostChainDecisionState({
       summary,

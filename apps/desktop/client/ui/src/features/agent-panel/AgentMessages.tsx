@@ -638,6 +638,15 @@ export const AgentMessages = memo(function AgentMessages({
       });
   };
 
+  const sid = chainRun.ownerSid ?? null;
+  const rid = chainRun.run?.runId;
+  const prevChainRunRef = useRef<{ sid: string | null; runId?: string }>({ sid: null });
+  useEffect(() => {
+    const prev = prevChainRunRef.current;
+    if (sid && prev.sid === sid && prev.runId && rid && prev.runId !== rid)
+      useChapterReviewStore.getState().clearReviewResumeError(sid);
+    prevChainRunRef.current = { sid, runId: rid };
+  }, [sid, rid]);
   const handleContinueFromCheckpoint = useCallback(async () => {
     const ownerSid = chainRun.ownerSid;
     if (!ownerSid) return;
@@ -647,7 +656,9 @@ export const AgentMessages = memo(function AgentMessages({
       suppressAuthorityRevokedToast: canFallbackToChat,
     });
     const latest = useAppStore.getState();
-    const resumeErr = useChapterReviewStore.getState().reviewResumeErrorBySession?.[ownerSid];
+    const rawErr = useChapterReviewStore.getState().reviewResumeErrorBySession?.[ownerSid];
+    const errRid = (rawErr as (typeof rawErr & { runId?: string }) | undefined)?.runId;
+    const resumeErr = rawErr && (!errRid || errRid === chainRun.run?.runId) ? rawErr : undefined;
     const stillCanFallbackToChat =
       canFallbackToChat &&
       !latest.activeSessionRunning &&
@@ -674,6 +685,7 @@ export const AgentMessages = memo(function AgentMessages({
     chainRun.ownerSid,
     chainRun.run?.completedNodeCount,
     chainRun.run?.completedNodes?.length,
+    chainRun.run?.runId,
     retryScope.disabled,
     retryScope.projectPath,
     retryScope.sessionId,
@@ -1186,7 +1198,7 @@ function ModelFallbackNoticeStrip({
   modelConfig,
 }: {
   notice: ModelFallbackNotice;
-  t: (key: string, vars?: Record<string, string | number>) => string;
+  t: StripT;
   modelConfig: ModelConfig | undefined;
 }) {
   const kindKey = fallbackKindLabelKey(notice.reason);
@@ -1204,14 +1216,14 @@ function ModelFallbackNoticeStrip({
         to: modelDisplayName(modelConfig, notice.to),
         reason: reasonLabel,
       })}
-      {notice.scopeLabel ? (
+      {notice.scopeLabel && (
         <span className="agent-fallback-notice-scope"> · {notice.scopeLabel}</span>
-      ) : null}
+      )}
     </InlineNotice>
   );
 }
 
-/** Single model selection notice strip. */
+type StripT = (k: string, v?: Record<string, string | number>) => string;
 const MODEL_SELECTION_NOTICE_KEYS: Record<CouncilMemberState['status'], string> = {
   queued: 'agent.modelSelectionNotice',
   running: 'agent.modelSelectionNoticeRunning',
@@ -1221,11 +1233,8 @@ const MODEL_SELECTION_NOTICE_KEYS: Record<CouncilMemberState['status'], string> 
   aborted: 'agent.modelSelectionNoticeAborted',
   unknown: 'agent.modelSelectionNoticeHistorical',
 };
-
-function modelSelectionNoticeKey(status: CouncilMemberState['status'] | undefined): string {
-  return (status && MODEL_SELECTION_NOTICE_KEYS[status]) || 'agent.modelSelectionNoticeHistorical';
-}
-
+const modelSelectionNoticeKey = (s: CouncilMemberState['status'] | undefined) =>
+  (s && MODEL_SELECTION_NOTICE_KEYS[s]) || 'agent.modelSelectionNoticeHistorical';
 function ModelSelectionNoticeStrip({
   notice,
   councilState,
@@ -1234,43 +1243,40 @@ function ModelSelectionNoticeStrip({
 }: {
   notice: ModelSelectionNotice & { childSessionId?: string };
   councilState?: CouncilMemberState;
-  t: (key: string, vars?: Record<string, string | number>) => string;
+  t: StripT;
   modelConfig: ModelConfig | undefined;
 }) {
-  const translateRole = (k: string) => t(k);
-  let scopeText: string | undefined;
   const rawRole = notice.scopeLabel ?? councilState?.role;
-  if (rawRole) {
-    const parts = rawRole.split('·');
-    if (parts.length >= 2 && parts[1] === notice.modelId) {
-      const stripped = [parts[0], ...parts.slice(2)].join('·');
-      scopeText = roleLabel(stripped, translateRole);
-    } else {
-      scopeText = roleLabel(rawRole, translateRole);
-    }
-  }
+  const parts = rawRole?.split('·') ?? [];
+  let scopeText = rawRole
+    ? roleLabel(
+        parts.length >= 2 && parts[1] === notice.modelId
+          ? [parts[0], ...parts.slice(2)].join('·')
+          : rawRole,
+        t,
+      )
+    : undefined;
   const perspective = councilState?.perspective?.trim();
-  if (perspective && (!scopeText || !scopeText.includes(perspective))) {
+  if (perspective && !scopeText?.includes(perspective))
     scopeText = scopeText ? `${scopeText} · ${perspective}` : perspective;
-  }
   const status = councilState?.status;
-  const modelText = modelDisplayName(modelConfig, { keyId: notice.keyId, modelId: notice.modelId });
-  const mainCopy = t(modelSelectionNoticeKey(status), { model: modelText });
+  const mainCopy = t(modelSelectionNoticeKey(status), {
+    model: modelDisplayName(modelConfig, { keyId: notice.keyId, modelId: notice.modelId }),
+  });
   const reason = councilState?.reason?.trim();
   const reasonText = reason
     ? t('agent.councilStatusReason', { reason: renderAgentErrorMessage(reason, t) })
     : undefined;
-
   const noticeIntent =
     status === 'failed' || status === 'aborted' || status === 'partial'
       ? 'warning'
       : status === 'completed'
         ? 'success'
         : 'neutral';
-
+  const statusClass = status ? ` agent-fallback-notice--${status}` : '';
   return (
     <div
-      className={`agent-fallback-notice-host${status ? ` agent-fallback-notice--${status}` : ''}`}
+      className={`agent-fallback-notice-host${statusClass}`}
       data-council-status={status ?? 'historical'}
       title={reasonText ? `${mainCopy} — ${reasonText}` : mainCopy}
     >
@@ -1279,24 +1285,18 @@ function ModelSelectionNoticeStrip({
         iconName="people"
         compact
         role="status"
-        className={`agent-fallback-notice${status ? ` agent-fallback-notice--${status}` : ''}`}
+        className={`agent-fallback-notice${statusClass}`}
       >
         {mainCopy}
-        {scopeText ? <span className="agent-fallback-notice-scope"> · {scopeText}</span> : null}
-        {reasonText ? <span className="agent-fallback-notice-reason"> · {reasonText}</span> : null}
+        {scopeText && <span className="agent-fallback-notice-scope"> · {scopeText}</span>}
+        {reasonText && <span className="agent-fallback-notice-reason"> · {reasonText}</span>}
       </InlineNotice>
     </div>
   );
 }
 
-/** Single bridge runtime notice strip (adjacent identical kind+toolName collapsed in dispatcher). */
-function BridgeNoticeStrip({
-  notice,
-  t,
-}: {
-  notice: BridgeNotice;
-  t: (key: string, vars?: Record<string, string | number>) => string;
-}) {
+/** Single bridge runtime notice strip. */
+function BridgeNoticeStrip({ notice, t }: { notice: BridgeNotice; t: StripT }) {
   const meta = bridgeNoticePresentationOf(notice.notice);
   return (
     <InlineNotice
@@ -1307,15 +1307,13 @@ function BridgeNoticeStrip({
       className={`agent-bridge-notice agent-bridge-notice--${meta.tone}`}
     >
       {t(meta.key)}
-      {notice.toolName ? (
-        <span className="agent-bridge-notice-scope"> · {notice.toolName}</span>
-      ) : null}
-      {notice.count !== undefined && notice.count > 1 ? (
+      {notice.toolName && <span className="agent-bridge-notice-scope"> · {notice.toolName}</span>}
+      {notice.count !== undefined && notice.count > 1 && (
         <span className="agent-bridge-notice-scope">
           {' '}
           {t('agent.bridgeNoticeRepeatSuffix', { n: notice.count })}
         </span>
-      ) : null}
+      )}
     </InlineNotice>
   );
 }

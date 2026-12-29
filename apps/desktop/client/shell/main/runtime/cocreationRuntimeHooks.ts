@@ -532,13 +532,7 @@ export async function runAgentStreamTurnWithCocreationHooks<T>(
   return execute(effectiveContent);
 }
 
-/**
- * Production outer wrapper for `handleToolExecute`:
- * - Ensures an active `AsyncLocalStorage` project snapshot exists during tool execution;
- * - Marks `RunSteeringManager` tool-settlement boundaries (`beginToolSettlement` / `endToolSettlement`);
- * - Records direct file-mutating tool writes into `TurnWriteJournal` (for `#7` LIFO reverse undo);
- * - Stages suggest-mode non-applied diff proposals into `ProposalOverlayManager` (for `#3` overlay approval).
- */
+/** Outer wrapper for `handleToolExecute`: snapshot ALS, steering settlement bounds, undo journal, and overlay staging. */
 export async function wrapToolExecutionWithCocreationHooks(
   req: ToolExecuteRequest,
   execute: () => Promise<ToolExecuteResponse>,
@@ -557,8 +551,10 @@ export async function wrapToolExecutionWithCocreationHooks(
     ? [`turn:${req.sessionId}:${originalRequestId}`]
     : undefined;
 
+  const isLongRunningChain = req.toolId === 'write_chapter';
+  const settlementOpts = isLongRunningChain ? { longRunningChain: true } : undefined;
   const runInner = async (): Promise<ToolExecuteResponse> => {
-    steering.beginToolSettlement(req.sessionId);
+    steering.beginToolSettlement(req.sessionId, settlementOpts);
     try {
       const res = await execute();
       if (target && before) {
@@ -606,7 +602,7 @@ export async function wrapToolExecutionWithCocreationHooks(
       }
       return res;
     } finally {
-      steering.endToolSettlement(req.sessionId);
+      steering.endToolSettlement(req.sessionId, settlementOpts);
     }
   };
 

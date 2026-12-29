@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import {
   arcRegistrySchema,
+  chapterCheckpointProfileSchema,
   outlineDepthAxisSchema,
   sceneSpanBindingSchema,
   type ArcRegistry,
@@ -102,6 +103,11 @@ export const writeChapterParams = z.object({
     .enum(CHAPTER_CHAIN_POST_WRITE_MODES)
     .optional()
     .describe(WRITE_CHAPTER_POST_WRITE_MODE_DESCRIPTION),
+  checkpointProfile: chapterCheckpointProfileSchema
+    .optional()
+    .describe(
+      '可选：单章自主度检查点档位（autonomous 默认不暂停；final_review 终稿停靠；brief_and_final 规划与终稿双停靠）',
+    ),
 });
 
 export interface PlanEscalateRawPayload {

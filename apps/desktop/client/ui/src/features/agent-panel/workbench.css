@@ -3,7 +3,7 @@
   flex-direction: column;
   flex: 0 1 auto;
   min-height: 0;
-  max-height: min(56%, 460px);
+  max-height: min(68%, 620px);
   padding: var(--space-xs) var(--space-md) var(--space-2xs);
   box-sizing: border-box;
   overflow: hidden;
@@ -19,11 +19,32 @@
 .agent-question-card.workbench-question {
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  min-height: min(220px, 100%);
+  max-height: 100%;
   margin-bottom: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-bottom: 56px;
+}
+
+.workbench-question > .agent-question-card-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--agent-card-fill, var(--surface-container-lowest));
+  padding-bottom: var(--space-2xs);
+}
+
+html[data-wallpaper="on"]:not([data-transparency="off"])
+  .workbench-question
+  > .agent-question-card-header {
+  background: var(--wallpaper-container-lowest-base, var(--surface-container-lowest));
+}
+
+html[data-wallpaper="on"][data-theme="dark"]:not([data-transparency="off"])
+  .workbench-question
+  > .agent-question-card-header {
+  background: var(--wallpaper-container-base, var(--surface-container));
 }
 
 .workbench-question > * {
@@ -270,7 +291,8 @@
   max-width: 100%;
 }
 .agent-child-inspector[hidden],
-.wb-task-capsule-count {
+.wb-task-capsule-count,
+.wb-task-capsule-icon {
   display: none;
 }
 .agent-child-inspector .fui-Tree {
@@ -729,9 +751,10 @@
 }
 
 .wb-task-capsule.is-minimized.fui-Button {
-  width: 28px;
-  min-width: 28px;
-  padding: 0;
+  width: auto;
+  min-width: 44px;
+  padding: 0 7px;
+  gap: 3px;
   justify-content: center;
 }
 
@@ -740,6 +763,14 @@
 .wb-task-capsule.is-minimized .wb-task-capsule-chevron,
 .wb-task-capsule.is-minimized .wb-task-capsule-wait {
   display: none;
+}
+
+.wb-task-capsule.is-minimized .wb-task-capsule-icon {
+  display: inline-flex;
+  width: 13px;
+  height: 13px;
+  color: var(--on-surface-variant);
+  flex-shrink: 0;
 }
 
 .wb-task-capsule.is-minimized .wb-task-capsule-count {
@@ -1932,9 +1963,10 @@
 
 @container (max-width: 480px) {
   .wb-task-capsule.fui-Button {
-    width: 28px;
-    min-width: 28px;
-    padding: 0;
+    width: auto;
+    min-width: 44px;
+    padding: 0 7px;
+    gap: 3px;
     justify-content: center;
   }
 
@@ -1950,6 +1982,14 @@
     position: absolute;
     top: -3px;
     right: -3px;
+  }
+
+  .wb-task-capsule .wb-task-capsule-icon {
+    display: inline-flex;
+    width: 13px;
+    height: 13px;
+    color: var(--on-surface-variant);
+    flex-shrink: 0;
   }
 
   .wb-task-capsule .wb-task-capsule-count {

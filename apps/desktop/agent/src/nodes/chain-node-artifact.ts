@@ -1,7 +1,12 @@
-import type { ChainNodeArtifactFindingRow, ChainNodeArtifactSummary } from '../types';
+import {
+  FEEDBACK_LEDGER_ARTIFACT_KEYS,
+  projectFiveSignalAuditSummary,
+  projectNeedsVerificationSummaries,
+  type ChainNodeArtifactFindingRow,
+  type ChainNodeArtifactSummary,
+} from '@closure/shared-contracts';
 import type { ChainNodeDef, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
 import { recountDraftWordCount } from './chapter-nodes';
-import { FEEDBACK_LEDGER_ARTIFACT_KEYS } from '@closure/shared-contracts';
 import { logger } from '../logger';
 
 // Node artifact snapshot projection (`chain-node-artifact`): projects terminal node artifacts
@@ -60,10 +65,8 @@ const BRIEF_ITEM_LABEL_KEYS =
   'name,title,label,summary,directive,instruction,rule,goal,beat,sceneTitle,note,sceneId,promiseId,id'.split(
     ',',
   );
-
-function extractBriefRecordLabel(rec: Record<string, unknown>): string {
-  return BRIEF_ITEM_LABEL_KEYS.map((k) => strOf(rec[k]).trim()).find(Boolean) ?? '';
-}
+const extractBriefRecordLabel = (rec: Record<string, unknown>): string =>
+  BRIEF_ITEM_LABEL_KEYS.map((k) => strOf(rec[k]).trim()).find(Boolean) ?? '';
 
 function collectBriefLabels(value: unknown, maxItems: number, itemCap: number): string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
@@ -163,15 +166,16 @@ const briefReviewerProjector: NodeArtifactProjector = (_run, result) => {
   if (!rec) return MISSING_SUMMARY;
   const rows = (Array.isArray(rec.findings) ? rec.findings : []).flatMap((f) => {
     const fr = recordOf(f);
-    if (!fr) return [];
-    return [
-      {
-        label: truncate(strOf(fr.dimension)),
-        severity: strOf(fr.severity) || 'soft',
-        quote: truncate(strOf(fr.grounding)),
-        note: truncate(strOf(fr.note)),
-      },
-    ];
+    return fr
+      ? [
+          {
+            label: truncate(strOf(fr.dimension)),
+            severity: strOf(fr.severity) || 'soft',
+            quote: truncate(strOf(fr.grounding)),
+            note: truncate(strOf(fr.note)),
+          },
+        ]
+      : [];
   });
   return {
     kind: 'findings',
@@ -184,15 +188,13 @@ const briefReviewerProjector: NodeArtifactProjector = (_run, result) => {
 const revisionOptimizerProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
-  if (rec.optimizer_failed === true) {
+  if (rec.optimizer_failed === true)
     return {
       kind: 'line',
       line: `意图编译失败：${truncate(strOf(rec.message) || 'unknown error')}`,
     };
-  }
-  if (rec.optimizerNoOp === true) {
+  if (rec.optimizerNoOp === true)
     return { kind: 'line', line: `直通（${truncate(strOf(rec.reason) || 'no-op')}）` };
-  }
   const changeSummary = strOf(recordOf(rec.change)?.summary);
   if (!changeSummary) return MISSING_SUMMARY;
   const anchored = recordOf(recordOf(rec.scope)?.anchor) !== undefined;
@@ -216,12 +218,11 @@ const draftWriterProjector: NodeArtifactProjector = (_run, result) => {
   const draft = recordOf(result.artifact);
   if (!draft) return MISSING_SUMMARY;
   const passage = strOf(draft.passageText);
-  if (passage.trim().length > 0) {
+  if (passage.trim().length > 0)
     return {
       kind: 'line',
       line: `段落级修订产出：${recountDraftWordCount(passage)} 字（待保义护栏 splice）`,
     };
-  }
   const words =
     typeof draft.wordCount === 'number' && draft.wordCount > 0
       ? draft.wordCount
@@ -264,7 +265,7 @@ const lintProjector: NodeArtifactProjector = (_run, result) => {
   };
 };
 
-const multiReviewProjector: NodeArtifactProjector = (_run, result) => {
+const multiReviewProjector: NodeArtifactProjector = (run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
   const rows: ChainNodeArtifactFindingRow[] = [];
@@ -284,11 +285,13 @@ const multiReviewProjector: NodeArtifactProjector = (_run, result) => {
       });
     }
   }
+  const fiveSignalAudit = projectFiveSignalAuditSummary(run.artifacts['screenwriting_prose_audit']);
   return {
     kind: 'findings',
     ...(strOf(rec.verdict) ? { verdict: truncate(strOf(rec.verdict)) } : {}),
     summary: truncate(strOf(rec.summary)),
     ...rowsCapped(rows),
+    ...(fiveSignalAudit ? { fiveSignalAudit } : {}),
   };
 };
 
@@ -297,15 +300,16 @@ const completenessProjector: NodeArtifactProjector = (_run, result) => {
   if (!rec) return MISSING_SUMMARY;
   const rows = (Array.isArray(rec.findings) ? rec.findings : []).flatMap((f) => {
     const fr = recordOf(f);
-    if (!fr) return [];
-    return [
-      {
-        label: truncate(strOf(fr.entityLabel) || strOf(fr.entityId)),
-        severity: strOf(fr.verdict),
-        quote: truncate(strOf(fr.quote)),
-        note: truncate(strOf(fr.explanation)),
-      },
-    ];
+    return fr
+      ? [
+          {
+            label: truncate(strOf(fr.entityLabel) || strOf(fr.entityId)),
+            severity: strOf(fr.verdict),
+            quote: truncate(strOf(fr.quote)),
+            note: truncate(strOf(fr.explanation)),
+          },
+        ]
+      : [];
   });
   return {
     kind: 'findings',
@@ -315,7 +319,7 @@ const completenessProjector: NodeArtifactProjector = (_run, result) => {
   };
 };
 
-const routeProjector: NodeArtifactProjector = (_run, result) => {
+const routeProjector: NodeArtifactProjector = (run, result) => {
   const rec = recordOf(result.artifact);
   const decision = strOf(rec?.decision);
   if (!rec || !decision) return MISSING_SUMMARY;
@@ -325,7 +329,17 @@ const routeProjector: NodeArtifactProjector = (_run, result) => {
     rescueRec?.tool === 'run_audit_rescue'
       ? `${baseReason ? `${baseReason} · ` : ''}建议一键调用 run_audit_rescue 过审急救`
       : baseReason;
-  return { kind: 'route-decision', decision: truncate(decision), reason: truncate(fullReason) };
+  const nv = projectNeedsVerificationSummaries(
+    run.artifacts['review.latest'],
+    rec,
+    run.artifacts['needs_verification'],
+  );
+  return {
+    kind: 'route-decision',
+    decision: truncate(decision),
+    reason: truncate(fullReason),
+    ...(nv ? { needsVerificationCount: nv.count, needsVerification: nv.items } : {}),
+  };
 };
 
 const worldExtractorProjector =
@@ -458,12 +472,11 @@ const chapterSummaryProjector: NodeArtifactProjector = (_run, result) => {
 const storytimeDriftProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
-  if (rec.checked !== true) {
+  if (rec.checked !== true)
     return {
       kind: 'line',
       line: `storyTime 漂移守卫：跳过（${truncate(strOf(rec.skipped) || 'unknown')}）`,
     };
-  }
   const warnings = Array.isArray(rec.warnings) ? rec.warnings.length : 0;
   return {
     kind: 'line',
@@ -477,12 +490,11 @@ const storytimeDriftProjector: NodeArtifactProjector = (_run, result) => {
 const mentionLedgerProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
-  if (rec.ok !== true) {
+  if (rec.ok !== true)
     return {
       kind: 'line',
       line: `mention 台账：跳过（${truncate(strOf(rec.reason) || 'unknown')}）`,
     };
-  }
   const signals = Array.isArray(rec.signals) ? rec.signals.length : 0;
   return {
     kind: 'line',
@@ -504,12 +516,11 @@ const feedbackLedgerProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
   const written = (Array.isArray(rec.written) ? rec.written : []).map((w) => String(w));
-  if (written.length === 0) {
+  if (written.length === 0)
     return {
       kind: 'line',
       line: `反馈台账：未写入（${truncate(strOf(rec.summary) || 'unknown')}）`,
     };
-  }
   return {
     kind: 'line',
     line: `反馈台账：${written.length}/${FEEDBACK_LEDGER_ARTIFACT_KEYS.length} 项已写（${written.join('、')}）`,
@@ -597,6 +608,8 @@ export function chainNodeArtifactRoleOf(nodeId: string): string {
   return CHAIN_NODE_ARTIFACT_SPECS[nodeId]?.role ?? nodeId;
 }
 
+const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
 /** Re-projects and emits an overwritten loop-through verdict artifact; never throws into the chain. */
 export function emitChainNodeArtifactFor(
   nodeId: string,
@@ -611,19 +624,13 @@ export function emitChainNodeArtifactFor(
   try {
     summary = spec.project(run, result);
   } catch (err) {
-    logger.debug(
-      { nodeId, err: err instanceof Error ? err.message : String(err) },
-      'chain-node-artifact: overwrite re-emit projector degraded → （快照缺失）行',
-    );
+    logger.debug({ nodeId, err: errMsg(err) }, 'chain-node-artifact: overwrite re-emit degraded');
     summary = MISSING_SUMMARY;
   }
   try {
     emit({ nodeId, role: spec.role, summary });
   } catch (err) {
-    logger.debug(
-      { nodeId, err: err instanceof Error ? err.message : String(err) },
-      'chain-node-artifact: overwrite re-emit failed (observability dropped)',
-    );
+    logger.debug({ nodeId, err: errMsg(err) }, 'chain-node-artifact: overwrite re-emit failed');
   }
 }
 
@@ -640,10 +647,7 @@ export function withNodeArtifact(
     try {
       emit({ nodeId: def.id, role: spec.role, summary });
     } catch (err) {
-      logger.debug(
-        { nodeId: def.id, err: err instanceof Error ? err.message : String(err) },
-        'chain-node-artifact: emit failed (observability dropped)',
-      );
+      logger.debug({ nodeId: def.id, err: errMsg(err) }, 'chain-node-artifact: emit failed');
     }
   };
   return {
@@ -656,11 +660,7 @@ export function withNodeArtifact(
           result = await inner.run(input);
         } catch (err) {
           if (!(err instanceof Error && err.name === 'AbortError')) {
-            safeEmit(
-              errorChainNodeArtifactLine({
-                message: err instanceof Error ? err.message : String(err),
-              }),
-            );
+            safeEmit(errorChainNodeArtifactLine({ message: errMsg(err) }));
           }
           throw err;
         }
@@ -672,8 +672,8 @@ export function withNodeArtifact(
           );
         } catch (err) {
           logger.debug(
-            { nodeId: def.id, err: err instanceof Error ? err.message : String(err) },
-            'chain-node-artifact: projector degraded → （快照缺失）行',
+            { nodeId: def.id, err: errMsg(err) },
+            'chain-node-artifact: projector degraded',
           );
           safeEmit(MISSING_SUMMARY);
         }

@@ -45,7 +45,7 @@ const batchRefusal = (
 ) => ({
   title: toolId,
   output,
-  ...(metadata ? { metadata } : {}),
+  metadata: { ...metadata, ok: false, refusalReason: reason },
   ...batchNoOp(toolId, reason),
 });
 import {

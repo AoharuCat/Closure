@@ -76,12 +76,22 @@ export function WorkbenchTaskDetails({
   const fallbackTaskStatus =
     latestTask?.terminalOutcome?.status ??
     (latestTask?.nativeState === 'terminal' ? undefined : latestTask?.nativeState);
-  const fallbackState = stateLabels[fallbackTaskStatus ?? ''] ?? stateLabels[fallbackStatus ?? ''];
-  const state = current
+  const normalizedFallbackState = fallbackStatus ? stateLabels[fallbackStatus] : undefined;
+  const isFallbackActive =
+    normalizedFallbackState === 'running' || normalizedFallbackState === 'waiting';
+  const fallbackState = stateLabels[fallbackTaskStatus ?? ''] ?? normalizedFallbackState;
+  const resolvedState = current
     ? (stateLabels[nativeStatus ?? ''] ?? 'observed')
     : view.selection === 'history'
       ? 'history'
       : (fallbackState ?? 'unknown');
+  const state =
+    isFallbackActive &&
+    view.selection !== 'history' &&
+    resolvedState !== 'running' &&
+    resolvedState !== 'waiting'
+      ? normalizedFallbackState
+      : resolvedState;
   const usage = view.usage.status === 'available' ? view.usage.value : undefined;
   const attempts = usage?.attempts ?? [];
   const { matches: matchedFallbacks, loose: looseFallbacks } = attributeModelFallbacks(

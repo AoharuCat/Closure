@@ -9,7 +9,12 @@ import { useToastStore } from '../src/shared/store/toastStore';
 import { __clearAgentEventTracks, rememberSessionProject } from '../src/shared/store/agentEvents';
 
 vi.mock('../src/shared/i18n/useI18n', () => ({
-  useI18n: () => ({ t: (key: string) => key, tArray: () => [], ready: true }),
+  useI18n: () => ({
+    t: (key: string) => key,
+    tOr: (_key: string, fallback: string) => fallback,
+    tArray: () => [],
+    ready: true,
+  }),
   translate: (_locale: string, key: string) => key,
   detectSystemLocale: () => 'zh-CN',
   availableLocales: ['zh-CN', 'en-US'],

@@ -62,6 +62,10 @@ import {
 import type { QualityReviewArtifact } from './anchorQualityReview';
 import { extractJson } from './extract-json';
 import { resolveRunAllowAdult } from './epistemicWorldPatchFallback';
+import {
+  consumeChainSteeringDirectivesForNode,
+  formatChainSteeringDirectivesBlock,
+} from '../runtime/runSteering';
 
 export const REVISION_OPTIMIZER_ALLOWED_TOOLS: readonly string[] = [...UNIFIED_RETRIEVAL_TOOL_IDS];
 const MAX_OPTIMIZER_PARSE_ATTEMPTS = 2;
@@ -320,21 +324,13 @@ const REVISION_OPTIMIZER_CONTRACT: ReusableAgentNodeContract = {
   sideEffects: ['call_model'],
 };
 
-// ── helpers（mirror chapter-nodes / world-extractor 本地小件惯例）──
-
-/**
- * revision_intent 是否外部预置（no-op 判据 2）：合法 RevisionIntent shape 且 rationale.source ≠
- * 'audit-finding'。本节点自产恒 'audit-finding'（parseOutput 机械盖戳），故 source 判别 = 「自己上圈
- * 产物」vs「终稿/裁决 redo 注入」（W0-6 落点建议原文）。
- */
+/** True when revision_intent was placed externally rather than compiled from audit-finding. */
 function isExternallyPlacedIntent(raw: unknown): boolean {
   const intent = readRevisionIntent(raw);
   return intent !== undefined && intent.rationale.source !== 'audit-finding';
 }
 
-/** auditFindings 控量上限（mirror chainRunner extractEscalateFindings cap 8——防编译 prompt 爆）。 */
 const MAX_AUDIT_FINDINGS = 8;
-/** 单轮自动修订最多批处理的不重叠定位点数（P2-2）。 */
 const MAX_BATCH_REVISION_POINTS = 3;
 
 const QUOTE_PUNCT_SRC = '，。：；？！（）【】《》、·—－–―“”‘’「」『』';
@@ -607,7 +603,11 @@ export function createRevisionOptimizerNode(deps: LlmNodeDeps): AgentNode {
       protectedQuotes.length > 0
         ? `【受保护对白原句（严禁改写或删除）】\n${protectedQuotes.slice(0, 12).join('\n')}`
         : '';
+    const steeringBlock = formatChainSteeringDirectivesBlock(
+      consumeChainSteeringDirectivesForNode(run.artifacts, 'revision-optimizer-node'),
+    );
     const combinedRulesBlock = [
+      steeringBlock,
       fullChapterRules?.stablePrefixRulesBlock ?? '',
       fullChapterRules?.phase1SelfCheckBlock ?? '',
       fullChapterRules ? fullChapterRules.buildPhase2DynamicSupplement() : '',

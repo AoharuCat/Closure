@@ -86,17 +86,24 @@ export function ChainRunCard({
       };
     }),
   );
-  const { reviewContinue, reviewAbort, resumeBusy, resumeError } = useChapterReviewStore(
+  const { reviewContinue, reviewAbort, resumeBusy, rawResumeError } = useChapterReviewStore(
     useShallow((s) => {
       const targetSid = sessionId ?? activeSessionId ?? run.sessionId ?? undefined;
       return {
         reviewContinue: s.reviewContinue,
         reviewAbort: s.reviewAbort,
         resumeBusy: Boolean(targetSid && s.reviewResumingBySession?.[targetSid]),
-        resumeError: targetSid ? s.reviewResumeErrorBySession?.[targetSid] : undefined,
+        rawResumeError: targetSid ? s.reviewResumeErrorBySession?.[targetSid] : undefined,
       };
     }),
   );
+  const resumeErrorRunId = (
+    rawResumeError as (typeof rawResumeError & { runId?: string }) | undefined
+  )?.runId;
+  const resumeError =
+    rawResumeError && (!resumeErrorRunId || resumeErrorRunId === run.runId)
+      ? rawResumeError
+      : undefined;
   const { t } = useI18n(resolvedLocale);
   const targetSessionId = sessionId ?? activeSessionId ?? run.sessionId;
   const switchReasonLabel = run.modelSwitch ? fallbackReasonLabel(run.modelSwitch.reason, t) : '';

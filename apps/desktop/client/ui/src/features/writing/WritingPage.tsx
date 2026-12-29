@@ -1,20 +1,9 @@
-import {
-  lazy,
-  memo,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
-import { readTypedStorage, STORAGE_KEYS, writeTypedStorage } from '../../shared/store/storage';
 import { flushPendingEditorContent } from '../../shared/store/editorContentFlush';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
 import { normalizePath } from '../../shared/utils/paths';
@@ -29,21 +18,19 @@ import {
   openWriting,
 } from '../editor/openWriting';
 import './writingWave4Sync.css';
+import './writingDirectorLayout.css';
 import { EmbeddedFileEditor, openFileInTab } from '../editor/EmbeddedFileEditor';
 import { EmptyState } from '../../shared/components/EmptyState';
-import {
-  Button,
-  FluentIcon,
-  PresenceBadge,
-  Spinner,
-  Tab,
-  TabList,
-  Tooltip,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon, Tab, TabList, Tooltip } from '../../shared/components/fluent';
 import { WritingOutlinePopover } from './WritingOutlinePopover';
 import { InlineNotice, StatusIndicator } from '../../shared/components/feedback';
 import { TavernScriptButtonsMenu } from '../tavern-compat/TavernScriptButtonsMenu';
 import { useToastStore } from '../../shared/store/toastStore';
+import { hasActiveBlockingModal } from '../../shared/store/modalStackStore';
+import {
+  bindSidebarOverlayEscape,
+  resolveWritingSidebarLayout,
+} from '../../widgets/layout/workspaceLayoutModel';
 import { PanelEmpty, PanelLoading } from '../../shared/components/panel';
 import { ContentTransition } from '../../shared/components/motion';
 import {
@@ -52,25 +39,16 @@ import {
   type ChapterDerivationView,
 } from './WritingChapterSidebar';
 import { useChapterDerivationSync } from './useChapterDerivationSync';
-import { ChainRunMetaBar, ChainTimelineFeed } from './ChainTimeline';
-import { modelChipView, resolveObservedChainSession } from './chainTimelineView';
+import { resolveObservedChainSession } from './chainTimelineView';
 import { mapChainStatusToIndicator } from './reviewPhase';
-import {
-  ChainSessionBar,
-  PostWriteModeOverrideStrip,
-  useAutoSelectNewChainRun,
-} from './ChainSessionBar';
+import { useAutoSelectNewChainRun } from './ChainSessionBar';
 import { resolveChainRunTotalSteps } from '../../shared/store/chainStreamBuffer';
-import { ChainOutcome } from './ChainOutcome';
 import { SourceUpdatesWorkspace } from '../source-updates/SourceUpdatesWorkspace';
 import { WritingManuscriptInspection } from './WritingManuscriptInspection';
 import { returnFromManuscriptInspection } from './manuscriptInspection';
-import { WritingPausedRun, WritingPreparingBanner } from './WritingPausedRun';
 import { BatchWritingLaunchDialog } from './BatchWritingLaunchDialog';
 import {
   ContentRatingBadge,
-  EnhancedGoalStripList,
-  EnhancedRuntimeErrorBanner,
   deriveEnhancedGoalState,
   findChapterSourceRating,
   isChapterEnhancedGoalFamily,
@@ -87,10 +65,35 @@ import {
 } from './referenceDrawer/useChapterAlignedReference';
 import { WritingReferenceDrawer } from './referenceDrawer/WritingReferenceDrawer';
 import { ChapterRuleCapsuleBar, shouldWarnOnInternalChapterCopy } from './ChapterRuleCapsuleBar';
-import { AuditRescueDrawer } from './AuditRescueDrawer';
 import type { WritingAuxDrawerMode } from './WritingAuxDrawerHeader';
-
-const LazyChapterReviewDrawerPane = lazy(() => import('./ChapterReviewDrawerPane'));
+import { WritingEnhancedGoalStack, WritingTopStageBar } from './WritingTopStageBar';
+import { DirectorWorkbenchShell } from './DirectorWorkbenchShell';
+import {
+  useInlineReviewController,
+  WritingChaptersOverlayHost,
+  WritingDirectorLiveSlot,
+  WritingDirectorPostWriteSlot,
+  WritingMainChainSlot,
+  WritingReExtractButton,
+} from './writingDirectorSlots';
+import { InlineManuscriptReviewTray } from './InlineManuscriptReviewTray';
+import {
+  deriveWritingStages,
+  resolveWorkbenchDockedBeside,
+  useWritingDirectorActions,
+  useWritingLayoutCoordination,
+} from './writingLayoutPolicy';
+import {
+  buildResolvedChapterTitlesMap,
+  buildStaleChapterIdSet,
+  formatObservedChainChapterTitle,
+  isStaleHistoricalChainIssue,
+  matchAtlasTargetChapter,
+  resolveLiveAlertStatus,
+  resolveOpenChapterSyncState,
+  selectWritingPageState,
+  type WritingStageDescriptor,
+} from './writingDirectorTypes';
 import {
   extractLeadingMarkdownH1,
   isPlaceholderChapterTitle,
@@ -108,118 +111,56 @@ export type { ChapterChainDot, ChapterDerivationView };
 
 const EMPTY_H1_MAP: Record<string, string> = {};
 
-type WritingChainHostProps = {
-  observedChainId: string | null;
-  projectPath: string;
-  chapterTitle: string | null;
-  resolvedLocale: string;
-  writingEnhancedError: boolean;
-  writingEnhancedGoalsCount: number;
-  hasPausedChapterEnhancedGoal: boolean;
-  onRetryEnhanced: () => void;
-  enhancedGoalsNode: ReactNode;
-  createFirstChapterButton: ReactNode;
-  emptyStateNode: ReactNode;
-};
-
-const WritingChainHost = memo(function WritingChainHost({
-  observedChainId,
-  chapterTitle,
-  resolvedLocale,
-  writingEnhancedError,
-  writingEnhancedGoalsCount,
-  hasPausedChapterEnhancedGoal,
-  onRetryEnhanced,
-  enhancedGoalsNode,
-  createFirstChapterButton,
-  emptyStateNode,
-}: WritingChainHostProps) {
-  const run = useAppStore((s) =>
-    observedChainId !== null ? s.chainRunBySession[observedChainId] : undefined,
-  );
-  const timeline = useAppStore((s) =>
-    observedChainId !== null ? s.chainTimelineBySession[observedChainId] : undefined,
-  );
-  const observedSessionActiveModel = useAppStore((s) =>
-    observedChainId !== null ? s.activeModelBySession?.[observedChainId] : undefined,
-  );
-  const modelConfig = useAppStore(
-    (s) => s.modelConfig as import('@closure/shared-contracts').ModelConfig | undefined,
-  );
-  const { t } = useI18n(resolvedLocale);
-  const modelChip = modelChipView(
-    run,
-    run
-      ? run.status === 'completed'
-        ? { modelConfig }
-        : { sessionActiveModel: observedSessionActiveModel, modelConfig }
-      : undefined,
-  );
-  const isTerminalIssue =
-    run !== undefined &&
-    (run.status === 'error' || run.status === 'aborted' || run.status === 'interrupted');
-  const outcomeNode =
-    observedChainId !== null && run !== undefined ? (
-      <ChainOutcome sessionId={observedChainId} run={run} timeline={timeline} />
-    ) : null;
-  const timelineNode =
-    observedChainId !== null && run !== undefined ? (
-      <ChainTimelineFeed timeline={timeline} run={run} />
-    ) : null;
-
-  return (
-    <>
-      {/* W6：多会话条（chip 列表 = chainRunBySession × sessionProjectPaths 项目过滤；无 chip 不渲染）。 */}
-      {observedChainId === null ? (
-        <PostWriteModeOverrideStrip />
-      ) : (
-        <ChainSessionBar observedChainId={observedChainId} />
-      )}
-      {observedChainId !== null ? createFirstChapterButton : null}
-      {/* W3：运行摘要条（无观察链不渲染——无物可汇总，空态卡承载引导）。 */}
-      {observedChainId !== null ? (
-        <ChainRunMetaBar
-          run={run}
-          timeline={timeline}
-          chapterTitle={chapterTitle}
-          modelChip={modelChip}
-        />
-      ) : null}
-      {/* W5：主区双相位——审阅相位（暂停卡随 pauseKind 切换）/ 运行相位（时间线；无链空态卡）。 */}
-      <div className="writing-phase" data-writing-phase="run">
-        <div className="enhanced-writing-run-stack">
-          {writingEnhancedError ? (
-            <div className="enhanced-goal-strip-stack enhanced-goal-strip-stack--writing-run">
-              <EnhancedRuntimeErrorBanner locale={resolvedLocale} onRetry={onRetryEnhanced} />
-            </div>
-          ) : null}
-          {enhancedGoalsNode}
-          {observedChainId !== null && run !== undefined ? (
-            <>
-              <WritingPreparingBanner run={run} t={t} />
-              {isTerminalIssue ? outcomeNode : timelineNode}
-              <WritingPausedRun
-                sessionId={observedChainId}
-                run={run}
-                suppressedByEnhancedGoal={hasPausedChapterEnhancedGoal}
-              />
-              {isTerminalIssue ? timelineNode : outcomeNode}
-            </>
-          ) : writingEnhancedGoalsCount === 0 ? (
-            emptyStateNode
-          ) : null}
-        </div>
-      </div>
-    </>
-  );
-});
-
 export function WritingPage() {
-  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const currentProject = useAppStore((s) => s.currentProject);
-  const novelChapters = useAppStore((s) => s.novelChapters);
-  const creatingFirstChapter = useAppStore((s) => s.creatingFirstChapter);
-  const createFirstNovelChapter = useAppStore((s) => s.createFirstNovelChapter);
+  const st = useAppStore(useShallow(selectWritingPageState));
+  const {
+    resolvedLocale,
+    currentProject,
+    novelChapters,
+    creatingFirstChapter,
+    createFirstNovelChapter,
+    creativeFields,
+    setActivePage,
+    setAgentPanelOpen,
+    presetDraft,
+    chapterDerivationByChapter,
+    chapterReExtracting,
+    staleChapters,
+    loadChapterDerivationStatus,
+    reExtractChapterDerivation,
+    chapterStorySyncDrafts,
+    openWorkbenchDraft,
+    writingChapterId,
+    writingView,
+    setWritingView,
+    requestFind,
+    atlasHostTarget,
+    clearAtlasHostTarget,
+    inspection,
+    savedReturn,
+    activeSessionId,
+    writingFocusMode,
+    toggleWritingFocusMode,
+    directorTab,
+    setDirectorTab,
+    directorUserOpen,
+    setDirectorUserOpen,
+    chaptersUserOpen,
+    setChaptersUserOpen,
+    directorOverlayOpen,
+    setDirectorOverlayOpen,
+    chaptersOverlayOpen,
+    setChaptersOverlayOpen,
+    setTier1WorkbenchYielded,
+    agentPanelOpen,
+    agentPanelWidth,
+    projectTreeOpen,
+    projectTreeWidth,
+    navigationExpanded,
+    tier1WorkbenchYielded,
+    agentExpanded,
+    focusModeWorkbenchOverride,
+  } = st;
   const currentProjectPathForChain = currentProject?.path ?? null;
   useAutoSelectNewChainRun(currentProjectPathForChain);
   const observedChainId = useAppStore((s) =>
@@ -235,7 +176,18 @@ export function WritingPage() {
   const observedRun = useAppStore((s) =>
     observedChainId !== null ? s.chainRunBySession[observedChainId] : undefined,
   );
+  const observedTimeline = useAppStore((s) =>
+    observedChainId !== null ? s.chainTimelineBySession[observedChainId] : undefined,
+  );
+  const observedEscalateEntry = useAppStore((s) =>
+    observedChainId !== null ? s.escalateFindingsBySession?.[observedChainId] : undefined,
+  );
   const observedRunStatus = observedRun?.status;
+  const isStaleHistoricalIssue = isStaleHistoricalChainIssue(
+    observedChainId,
+    activeSessionId,
+    observedRunStatus,
+  );
   const pausedChapterId = useChapterReviewStore((s) =>
     observedChainId !== null ? s.pausedReviewBySession[observedChainId]?.chapterId : undefined,
   );
@@ -254,28 +206,9 @@ export function WritingPage() {
     );
     return `${done}/${total}`;
   }, [observedRun]);
-  const creativeFields = useAppStore((s) => s.creativeFields);
-  const setActivePage = useAppStore((s) => s.setActivePage);
-  const setAgentPanelOpen = useAppStore((s) => s.setAgentPanelOpen);
-  const presetDraft = useAppStore((s) => s.presetDraft);
-  const chapterDerivationByChapter = useAppStore((s) => s.chapterDerivationByChapter);
-  const chapterReExtracting = useAppStore((s) => s.chapterReExtracting);
-  const staleChapters = useAppStore((s) => s.staleChapters);
-  const loadChapterDerivationStatus = useAppStore((s) => s.loadChapterDerivationStatus);
-  const reExtractChapterDerivation = useAppStore((s) => s.reExtractChapterDerivation);
   const sourceUpdatesMode = useSourceUpdatesStore((s) => s.sourceUpdatesMode);
   const showSourceUpdates = useSourceUpdatesStore((s) => s.showSourceUpdates);
-  const chapterStorySyncDrafts = useAppStore((s) => s.chapterStorySyncDraftByChapter);
-  const openWorkbenchDraft = useAppStore((s) => s.openWorkbenchDraft);
-  const writingChapterId = useAppStore((s) => s.writingChapterId);
-  const writingView = useAppStore((s) => s.writingView);
-  const setWritingView = useAppStore((s) => s.setWritingView);
-  const requestFind = useAppStore((s) => s.requestFind);
-  const atlasHostTarget = useAppStore((s) => s.atlasHostTarget);
-  const clearAtlasHostTarget = useAppStore((s) => s.clearAtlasHostTarget);
   const { t } = useI18n(resolvedLocale);
-  const inspection = useAppStore((state) => state.manuscriptInspection);
-  const savedReturn = useAppStore((state) => state.savedManuscriptReturn);
   const tourActive = useTourStore((s) => s.active);
   const tourStepIndex = useTourStore((s) => s.stepIndex);
 
@@ -294,65 +227,118 @@ export function WritingPage() {
   const openChapter = openChapterEntry?.chapter;
   const openChapterOrder = openChapterEntry ? openChapterEntry.index + 1 : 1;
   const manuscriptPath = chapterManuscriptPath(openChapter, currentProject?.path);
-  const manuscriptLoaded = useAppStore((s) =>
-    manuscriptPath !== null ? s.openFiles.some((f) => f.path === manuscriptPath) : false,
-  );
-  const manuscriptDirty = useAppStore((s) => {
-    if (manuscriptPath === null) return false;
-    const f = s.openFiles.find((item) => item.path === manuscriptPath);
-    return Boolean(f && f.kind !== 'image' && f.kind !== 'docx' && f.content !== f.savedContent);
-  });
-  const manuscriptSavedContent = useAppStore((s) =>
-    manuscriptPath !== null
-      ? s.openFiles.find((f) => f.path === manuscriptPath)?.savedContent
-      : undefined,
-  );
+  const { manuscriptLoaded, manuscriptDirty, manuscriptSavedContent, manuscriptLiveContent } =
+    useAppStore(
+      useShallow((s) => {
+        const f =
+          manuscriptPath === null
+            ? undefined
+            : s.openFiles.find((item) => item.path === manuscriptPath);
+        return {
+          manuscriptLoaded: Boolean(f),
+          manuscriptDirty: Boolean(
+            f && f.kind !== 'image' && f.kind !== 'docx' && f.content !== f.savedContent,
+          ),
+          manuscriptSavedContent: f?.savedContent,
+          manuscriptLiveContent: f?.content,
+        };
+      }),
+    );
   const foldCaseForProject = currentProject?.path
     ? isCaseInsensitivePathPlatform(currentProject.path)
     : false;
-  const h1TitlesByChapterId = useAppStore(
-    useShallow((s) =>
-      placeholderChapterByPath.size === 0
-        ? EMPTY_H1_MAP
-        : collectOpenChapterH1Titles(
-            s.openFiles,
-            placeholderChapterByPath,
-            foldCaseForProject,
-            'content',
-            extractLeadingMarkdownH1,
-            isPlaceholderChapterTitle,
-          ),
-    ),
+  const openFilesForH1 = useAppStore((s) =>
+    placeholderChapterByPath.size === 0 ? null : s.openFiles,
   );
-  const savedH1TitlesByChapterId = useAppStore(
-    useShallow((s) =>
-      placeholderChapterByPath.size === 0
-        ? EMPTY_H1_MAP
-        : collectOpenChapterH1Titles(
-            s.openFiles,
-            placeholderChapterByPath,
-            foldCaseForProject,
-            'savedContent',
-            extractLeadingMarkdownH1,
-            isPlaceholderChapterTitle,
-          ),
-    ),
+  const { h1TitlesByChapterId, savedH1TitlesByChapterId } = useMemo(
+    () =>
+      openFilesForH1 === null
+        ? { h1TitlesByChapterId: EMPTY_H1_MAP, savedH1TitlesByChapterId: EMPTY_H1_MAP }
+        : {
+            h1TitlesByChapterId: collectOpenChapterH1Titles(
+              openFilesForH1,
+              placeholderChapterByPath,
+              foldCaseForProject,
+              'content',
+              extractLeadingMarkdownH1,
+              isPlaceholderChapterTitle,
+            ),
+            savedH1TitlesByChapterId: collectOpenChapterH1Titles(
+              openFilesForH1,
+              placeholderChapterByPath,
+              foldCaseForProject,
+              'savedContent',
+              extractLeadingMarkdownH1,
+              isPlaceholderChapterTitle,
+            ),
+          },
+    [openFilesForH1, placeholderChapterByPath, foldCaseForProject],
   );
   const manuscriptAreaRef = useRef<HTMLDivElement>(null);
+  const writingHostRef = useRef<HTMLDivElement>(null);
   const effectiveView = novelChapters.length > 0 ? writingView : 'run';
+  const effectiveWorkbenchOpen = writingFocusMode
+    ? focusModeWorkbenchOverride === true
+    : tier1WorkbenchYielded
+      ? false
+      : agentPanelOpen;
+  const bodyElW = writingHostRef.current?.closest('.workspace-body')?.getBoundingClientRect().width;
+  const { yieldWritingChapters } = resolveWritingSidebarLayout(
+    bodyElW && bodyElW > 0 ? bodyElW : typeof window === 'undefined' ? 1440 : window.innerWidth,
+    true,
+    projectTreeOpen,
+    projectTreeWidth,
+    effectiveWorkbenchOpen,
+    agentPanelWidth,
+    null,
+    navigationExpanded,
+    writingFocusMode,
+  );
+  const {
+    snapshot: layoutSnap,
+    updatePreferredDirectorWidth,
+    openDirectorOverlay,
+  } = useWritingLayoutCoordination({
+    hostRef: writingHostRef,
+    hasChapters: novelChapters.length > 0,
+    chaptersUserOpen,
+    chaptersOverlayOpen,
+    setChaptersOverlayOpen,
+    directorUserOpen,
+    directorOverlayOpen,
+    setDirectorOverlayOpen,
+    focusMode: writingFocusMode,
+    yieldWritingChapters,
+    agentPanelOpen: effectiveWorkbenchOpen,
+    persistedAgentPanelOpen: agentPanelOpen,
+    agentPanelWidth,
+    tier1WorkbenchYielded,
+    setTier1WorkbenchYielded,
+  });
+  useEffect(() => {
+    if (layoutSnap.chaptersMode !== 'overlay') return;
+    return bindSidebarOverlayEscape({
+      isBlocked: hasActiveBlockingModal,
+      onDismiss: () => setChaptersOverlayOpen(false),
+    });
+  }, [layoutSnap.chaptersMode, setChaptersOverlayOpen]);
+  const workbenchDockedBeside = resolveWorkbenchDockedBeside(
+    writingHostRef.current,
+    effectiveWorkbenchOpen,
+    agentExpanded,
+  );
   useEffect(() => {
     if (!atlasHostTarget || atlasHostTarget.target.host !== 'writing' || !currentProject) return;
     if (normalizePath(atlasHostTarget.projectPath) !== normalizePath(currentProject.path)) return;
     const { chapterId: targetChapterId, chapterOrdinal: targetOrdinal } = atlasHostTarget.target;
     clearAtlasHostTarget(atlasHostTarget.requestId);
     if (novelChapters.length === 0) return;
-    const matched =
-      (targetChapterId ? chapterIndexMap.get(targetChapterId)?.chapter : undefined) ??
-      (typeof targetOrdinal === 'number'
-        ? novelChapters.find(
-            (c) => c.sortOrder + 1 === targetOrdinal || c.sortOrder === targetOrdinal,
-          )
-        : undefined);
+    const matched = matchAtlasTargetChapter(
+      novelChapters,
+      (id) => chapterIndexMap.get(id)?.chapter,
+      targetChapterId,
+      targetOrdinal,
+    );
     if (matched) {
       void openWriting(matched);
     }
@@ -478,36 +464,24 @@ export function WritingPage() {
     loadChapterDerivationStatus,
   });
 
-  const staleChapterIdSet = useMemo(() => {
-    const set = new Set<string>();
-    for (const item of staleChapters ?? []) set.add(item.chapterId);
-    return set;
-  }, [staleChapters]);
+  const staleChapterIdSet = useMemo(() => buildStaleChapterIdSet(staleChapters), [staleChapters]);
   const openChapterDerivation =
     openChapter !== undefined ? chapterDerivationByChapter[openChapter.id] : undefined;
   const openChapterReExtracting =
     openChapter !== undefined ? chapterReExtracting?.[openChapter.id] === true : false;
   const openChapterInStaleList =
     openChapter !== undefined ? staleChapterIdSet.has(openChapter.id) : false;
-  // 区分「正文改动后记忆待同步」与「已同步但尚未生成章节摘要」，避免 2A 同步清零 derivationStale 后按钮与 aria-label 仍残留待同步文案。
-  const openChapterHasStaleEdits = Boolean(
-    openChapterInStaleList ||
-      (openChapterDerivation &&
-        (openChapterDerivation.synopsisStale ||
-          (openChapterDerivation.stale && openChapterDerivation.summaryPresent))),
-  );
-  const openChapterSummaryMissing = Boolean(
-    !openChapterHasStaleEdits && openChapterDerivation && !openChapterDerivation.summaryPresent,
-  );
-  const openChapterNeedsReExtract = openChapterHasStaleEdits || openChapterSummaryMissing;
-  const openChapterReExtractLabel = openChapterReExtracting
-    ? t('writing.header.reExtractBusy')
-    : openChapterHasStaleEdits
-      ? t('writing.header.reExtractNeeded')
-      : t('writing.header.reExtractSummaryMissing');
-  const openChapterReExtractTooltip = openChapterHasStaleEdits
-    ? t('writing.header.reExtractTooltip')
-    : t('writing.header.reExtractSummaryMissingTooltip');
+  const syncState = resolveOpenChapterSyncState({
+    inStaleList: openChapterInStaleList,
+    derivation: openChapterDerivation,
+    reExtracting: openChapterReExtracting,
+    staleCount: staleChapterIdSet.size,
+  });
+  const openChapterHasStaleEdits = syncState.hasStaleEdits;
+  const openChapterNeedsReExtract = syncState.needsReExtract;
+  const openChapterReExtractLabel = t(syncState.reExtractLabelKey);
+  const openChapterReExtractTooltip = t(syncState.reExtractTooltipKey);
+  const postWritePendingCount = syncState.postWritePendingCount;
 
   const handleReExtractOpenChapter = useCallback(async () => {
     if (!openChapter || useAppStore.getState().chapterReExtracting?.[openChapter.id] === true)
@@ -524,47 +498,41 @@ export function WritingPage() {
     await reExtractChapterDerivation(openChapter.id);
   }, [openChapter, manuscriptPath, reExtractChapterDerivation]);
 
-  // Unified right auxiliary drawer
-  const [activeRightDrawer, setActiveRightDrawer] = useState<'closed' | WritingAuxDrawerMode>(() =>
-    readTypedStorage(STORAGE_KEYS.writingReferenceDrawerOpen) === 'true' ? 'reference' : 'closed',
-  );
+  const [activeRightDrawer, setActiveRightDrawer] = useState<WritingAuxDrawerMode>('reference');
   const [copyGuardNotice, setCopyGuardNotice] = useState<string | null>(null);
-
-  const persistRefDrawerOpen = useCallback((isOpen: boolean) => {
-    writeTypedStorage(STORAGE_KEYS.writingReferenceDrawerOpen, String(isOpen));
-  }, []);
-
-  const setRightDrawer = useCallback(
-    (next: 'closed' | WritingAuxDrawerMode) => {
-      setActiveRightDrawer(next);
-      persistRefDrawerOpen(next === 'reference');
-    },
-    [persistRefDrawerOpen],
-  );
+  const { isDirectorOpen, openDirectorOnTab, closeDirector, setRightDrawer, toggleRefDrawer } =
+    useWritingDirectorActions({
+      tier: layoutSnap.tier,
+      directorTab,
+      directorUserOpen,
+      directorOverlayOpen,
+      setDirectorTab,
+      setDirectorUserOpen,
+      setDirectorOverlayOpen,
+      openDirectorOverlay,
+      tier1WorkbenchYielded,
+      setTier1WorkbenchYielded,
+      observedRunStatus,
+      hasPausedChapterEnhancedGoal,
+      setAuxMode: setActiveRightDrawer,
+    });
 
   useEffect(() => {
     if (!isSandboxProject || !tourActive) return;
     const stepId = TOUR_STEPS[tourStepIndex]?.id;
     if (stepId === 'writing-k1-drawer') {
       setActiveRightDrawer('reference');
+      openDirectorOnTab('reference');
     } else if (stepId === 'workbench-director') {
-      setActiveRightDrawer('closed');
+      closeDirector();
     }
-  }, [isSandboxProject, tourActive, tourStepIndex]);
-
-  const toggleRefDrawer = useCallback(() => {
-    setActiveRightDrawer((prev) => {
-      const next = prev === 'closed' ? 'reference' : 'closed';
-      persistRefDrawerOpen(next === 'reference');
-      return next;
-    });
-  }, [persistRefDrawerOpen]);
+  }, [isSandboxProject, tourActive, tourStepIndex, openDirectorOnTab, closeDirector]);
 
   const alignedReference = useChapterAlignedReference({
     activeChapter: (openChapter as ExtendedNovelChapterMeta | undefined) ?? null,
     manuscriptPath,
     enabled: Boolean(currentProject) && !inspection && !savedReturn,
-    heavyIpcEnabled: activeRightDrawer === 'reference',
+    heavyIpcEnabled: isDirectorOpen && directorTab === 'reference',
   });
 
   const chapterPositionMap = useMemo(
@@ -607,14 +575,16 @@ export function WritingPage() {
   }, [alignedReference.chapterInfo, alignedReference.writingRules.bookDistributionProfile, t]);
 
   const formatUnnamedChapter = useCallback((id: string) => t('novelChapter.unnamed', { id }), [t]);
-  const resolvedChapterTitlesById = useMemo(() => {
-    const out: Record<string, string> = {};
-    for (const ch of novelChapters) {
-      const h1 = h1TitlesByChapterId[ch.id];
-      out[ch.id] = resolveChapterDisplayTitle(ch, h1 ? `# ${h1}` : undefined, formatUnnamedChapter);
-    }
-    return out;
-  }, [novelChapters, h1TitlesByChapterId, formatUnnamedChapter]);
+  const resolvedChapterTitlesById = useMemo(
+    () =>
+      buildResolvedChapterTitlesMap(
+        novelChapters,
+        h1TitlesByChapterId,
+        resolveChapterDisplayTitle,
+        formatUnnamedChapter,
+      ),
+    [novelChapters, h1TitlesByChapterId, formatUnnamedChapter],
+  );
   const openChapterDisplayTitle = openChapter
     ? (resolvedChapterTitlesById[openChapter.id] ??
       (openChapter.title || formatUnnamedChapter(openChapter.id)))
@@ -629,19 +599,18 @@ export function WritingPage() {
       title: openChapterDisplayTitle,
     };
   }, [openChapter, openChapterDisplayTitle]);
-  const handleOpenChapter = useCallback((ch: NovelChapterMeta) => {
-    const guard = useAppStore.getState().guardStaleChapterLeave;
-    if (typeof guard === 'function') {
-      guard(
-        () => {
-          void openWriting(ch);
-        },
-        { targetChapterId: ch.id },
-      );
-    } else {
-      void openWriting(ch);
-    }
-  }, []);
+  const handleOpenChapter = useCallback(
+    (ch: NovelChapterMeta) => {
+      if (chaptersOverlayOpen) setChaptersOverlayOpen(false);
+      const guard = useAppStore.getState().guardStaleChapterLeave;
+      if (typeof guard === 'function') {
+        guard(() => void openWriting(ch), { targetChapterId: ch.id });
+      } else {
+        void openWriting(ch);
+      }
+    },
+    [chaptersOverlayOpen, setChaptersOverlayOpen],
+  );
   const handleShowChapterSources = useCallback(
     (chapterId: string) => {
       showSourceUpdates('detail', chapterId);
@@ -652,6 +621,40 @@ export function WritingPage() {
     showSourceUpdates('batch', writingChapterId ?? undefined);
   }, [showSourceUpdates, writingChapterId]);
   const batchSyncTooltip = t('writing.header.batchSyncTooltip');
+  const { stages: stageDescriptors, activeStageId } = useMemo(
+    () =>
+      deriveWritingStages({
+        hasOpenChapter: effectiveOpenChapter !== undefined,
+        observedRunStatus,
+        isStaleHistoricalIssue,
+        observedRunProgress,
+        hasPausedChapterEnhancedGoal,
+        openChapterReExtracting,
+        postWritePendingCount,
+        directorTab,
+      }),
+    [
+      effectiveOpenChapter,
+      observedRunStatus,
+      isStaleHistoricalIssue,
+      observedRunProgress,
+      hasPausedChapterEnhancedGoal,
+      openChapterReExtracting,
+      postWritePendingCount,
+      directorTab,
+    ],
+  );
+  const handleSelectStage = useCallback(
+    (stage: WritingStageDescriptor) => {
+      if (stage.targetTab) openDirectorOnTab(stage.targetTab);
+      if (stage.id === 'review' && effectiveOpenChapter) setActiveRightDrawer('review');
+    },
+    [openDirectorOnTab, effectiveOpenChapter],
+  );
+  const handleToggleDirector = useCallback(() => {
+    if (isDirectorOpen) closeDirector();
+    else openDirectorOnTab(directorTab);
+  }, [isDirectorOpen, closeDirector, openDirectorOnTab, directorTab]);
 
   if (!currentProject) {
     return (
@@ -681,483 +684,479 @@ export function WritingPage() {
 
   const outlinePhases = (creativeFields as { outline?: { phases?: unknown } }).outline?.phases;
   const outlineVolumeCount = Array.isArray(outlinePhases) ? outlinePhases.length : 0;
-
-  let chapterTitle: string | null = null;
-  if (observedChainId !== null && pausedChapterId !== undefined) {
-    const chapter = chapterIndexMap.get(pausedChapterId)?.chapter;
-    if (chapter) {
-      chapterTitle = t('writing.run.chapter', {
-        n: Number.isFinite(chapter.sortOrder) ? chapter.sortOrder + 1 : chapter.id,
-        title:
-          resolvedChapterTitlesById[chapter.id] ??
-          (chapter.title || t('novelChapter.unnamed', { id: chapter.id })),
-      });
-    }
-  }
-
+  const chapterTitle = formatObservedChainChapterTitle({
+    observedChainId,
+    pausedChapterId,
+    chapter:
+      pausedChapterId !== undefined ? chapterIndexMap.get(pausedChapterId)?.chapter : undefined,
+    resolvedTitle:
+      pausedChapterId !== undefined ? resolvedChapterTitlesById[pausedChapterId] : undefined,
+    t,
+  });
   const createFirstChapterButton =
     novelChapters.length === 0 ? (
       <Button
         appearance="secondary"
         disabled={creatingFirstChapter}
-        onClick={() => {
-          void createFirstNovelChapter().then((result) => {
-            if (result.error) useToastStore.getState().showToast(t(result.error), 'error');
-          });
-        }}
+        onClick={() =>
+          void createFirstNovelChapter().then(
+            (r) => r.error && useToastStore.getState().showToast(t(r.error), 'error'),
+          )
+        }
       >
         {t('novelChapter.createFirstChapter')}
       </Button>
     ) : null;
+  const liveAlertStatus = resolveLiveAlertStatus({
+    isStaleHistoricalIssue,
+    observedRunStatus,
+    hasPausedChapterEnhancedGoal,
+    enhancedGoalsCount: manuscriptEnhancedGoals.length,
+  });
+  const inlineReview = useInlineReviewController({
+    manuscriptPath,
+    isSandboxProject,
+    observedEscalateEntry,
+    observedTimeline,
+    setWritingView,
+  });
+
+  const chapterSidebarNode = layoutSnap.chaptersVisible ? (
+    <WritingChapterSidebar
+      projectPath={currentProject.path}
+      novelChapters={novelChapters}
+      chapterPositionMap={chapterPositionMap}
+      writingChapterId={writingChapterId}
+      chapterDerivationByChapter={chapterDerivationByChapter}
+      staleChapterIdSet={staleChapterIdSet}
+      chapterStorySyncDrafts={chapterStorySyncDrafts}
+      observedPaused={observedPaused}
+      observedChainId={observedChainId}
+      observedRunStatus={isStaleHistoricalIssue ? undefined : observedRunStatus}
+      activeChainChapterId={pausedChapterId ?? escalateChapterId}
+      chainRunning={observedRunStatus === 'running'}
+      pausedChapterId={pausedChapterId}
+      chaptersTitle={t('writing.chapters.title')}
+      chaptersHint={t('writing.chapters.hint')}
+      staleLabel={t('writing.chapters.staleBadge')}
+      storySyncDraftLabel={t('workbench.drafts.openSaved')}
+      sourcesLabel={t('sourceUpdates.details')}
+      batchSyncTooltip={batchSyncTooltip}
+      batchSourcesTitle={t('sourceUpdates.title')}
+      resolvedTitlesById={resolvedChapterTitlesById}
+      formatUnnamedChapter={formatUnnamedChapter}
+      onOpenChapter={handleOpenChapter}
+      onOpenStorySyncDraft={openWorkbenchDraft}
+      onShowChapterSources={handleShowChapterSources}
+      onShowBatchSources={handleShowBatchSources}
+    />
+  ) : null;
 
   return (
-    <div className="writing-page closure-detail-host" data-tour-target="tour-writing-stage">
+    <div
+      ref={writingHostRef}
+      className="writing-page closure-detail-host"
+      data-tour-target="tour-writing-stage"
+      data-layout-tier={layoutSnap.tier}
+      data-focus-mode={writingFocusMode ? 'true' : 'false'}
+    >
       <div
-        className="writing-preserved"
+        className="writing-workspace-stack"
         hidden={sourceUpdatesMode === 'batch'}
         inert={sourceUpdatesMode === 'batch' || undefined}
       >
-        {novelChapters.length > 0 ? (
-          <WritingChapterSidebar
-            projectPath={currentProject.path}
-            novelChapters={novelChapters}
-            chapterPositionMap={chapterPositionMap}
-            writingChapterId={writingChapterId}
-            chapterDerivationByChapter={chapterDerivationByChapter}
-            staleChapterIdSet={staleChapterIdSet}
-            chapterStorySyncDrafts={chapterStorySyncDrafts}
-            observedPaused={observedPaused}
-            observedChainId={observedChainId}
-            observedRunStatus={observedRunStatus}
-            activeChainChapterId={pausedChapterId ?? escalateChapterId}
-            chainRunning={observedRunStatus === 'running'}
-            pausedChapterId={pausedChapterId}
-            chaptersTitle={t('writing.chapters.title')}
-            chaptersHint={t('writing.chapters.hint')}
-            staleLabel={t('writing.chapters.staleBadge')}
-            storySyncDraftLabel={t('workbench.drafts.openSaved')}
-            sourcesLabel={t('sourceUpdates.details')}
-            batchSyncTooltip={batchSyncTooltip}
-            batchSourcesTitle={t('sourceUpdates.title')}
-            resolvedTitlesById={resolvedChapterTitlesById}
-            formatUnnamedChapter={formatUnnamedChapter}
-            onOpenChapter={handleOpenChapter}
-            onOpenStorySyncDraft={openWorkbenchDraft}
-            onShowChapterSources={handleShowChapterSources}
-            onShowBatchSources={handleShowBatchSources}
-          />
-        ) : null}
-        <div className="writing-main" data-writing-view={effectiveView}>
-          {/* W11a（design §16.2）：主区分段切换「稿件 / 写作运行」（Win11 SegmentedControl 同款）。
-            有观察链时「写作运行」带静态状态点（同屏循环动画预算归时间线运行节点）；进审阅
-            （上升沿 / 进审阅钮 / 通知跳转）由 setWritingPhase('review') 统一切回运行视图。
-            零章不渲染（无稿件可编辑）。 */}
-          {novelChapters.length > 0 ? (
-            <div className="writing-viewbar">
-              <TabList
-                className="writing-viewtabs"
-                size="small"
-                selectedValue={effectiveView}
-                aria-label={t('writing.view.label')}
-                onTabSelect={(_, data) => setWritingView(data.value as 'manuscript' | 'run')}
-              >
-                <Tab value="manuscript" data-writing-view-tab="manuscript">
-                  {t('writing.view.manuscript')}
-                </Tab>
-                <Tab value="run" data-writing-view-tab="run">
-                  <span className="writing-viewtab-label">
-                    {observedRunProgress
-                      ? `${t('writing.view.run')} · ${observedRunProgress}`
-                      : t('writing.view.run')}
-                  </span>
-                  {observedChainId !== null && observedRunStatus !== undefined ? (
-                    <StatusIndicator
-                      status={mapChainStatusToIndicator(observedRunStatus)}
-                      static
-                      className="writing-viewtab-dot"
-                      data-writing-run-dot={observedRunStatus}
-                      role="img"
-                      aria-label={t(`writing.run.status.${observedRunStatus}`)}
-                    />
-                  ) : manuscriptEnhancedGoals.length > 0 ? (
-                    <StatusIndicator
-                      status={hasPausedChapterEnhancedGoal ? 'warning' : 'running'}
-                      static
-                      className="writing-viewtab-dot"
-                      data-writing-run-dot={hasPausedChapterEnhancedGoal ? 'paused' : 'running'}
-                      role="img"
-                      aria-label={t(
-                        hasPausedChapterEnhancedGoal
-                          ? 'writing.run.status.paused'
-                          : 'writing.run.status.running',
-                      )}
-                    />
-                  ) : null}
-                </Tab>
-              </TabList>
-              {effectiveView === 'manuscript' && openChapter !== undefined ? (
-                <div className="writing-header-chapter" data-testid="writing-header-chapter">
-                  <span className="writing-header-chapter-title" title={openChapterDisplayTitle}>
-                    {openChapterDisplayTitle}
-                  </span>
-                  {manuscriptDirty ? (
-                    <span
-                      className="closure-embedded-editor__dirty"
-                      data-embedded-dirty
-                      role="img"
-                      aria-label={t('fileEditor.unsavedDot')}
-                      title={t('fileEditor.unsavedDot')}
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-              {(openChapterRating || openChapterPersistedRating) && (
-                <ContentRatingBadge
-                  rating={openChapterRating}
-                  persistedTag={openChapterPersistedRating}
-                  isStale={openChapterDerivation?.stale === true}
-                  density="header"
-                  locale={resolvedLocale}
-                />
-              )}
-              <div className="writing-viewbar-actions">
-                {effectiveView === 'manuscript' &&
-                openChapter !== undefined &&
-                manuscriptLoaded &&
-                manuscriptPath !== null ? (
-                  <>
-                    <Tooltip
-                      label={t('writing.header.findTooltip', {
-                        shortcut: formatShortcut({ mod: true, key: 'F' }),
-                      })}
-                    >
-                      <Button
-                        appearance="subtle"
-                        size="small"
-                        icon={<FluentIcon name="search" width={14} height={14} />}
-                        aria-label={t('writing.header.find')}
-                        data-testid="writing-header-find-btn"
-                        onClick={() => requestFind('find')}
-                      />
-                    </Tooltip>
-                    <WritingOutlinePopover
-                      manuscriptPath={manuscriptPath}
-                      manuscriptAreaRef={manuscriptAreaRef}
-                      effectiveView={effectiveView}
-                      outlineLabel={t('writing.header.outline')}
-                      outlineTooltip={t('writing.header.outlineTooltip')}
-                      outlineEmpty={t('writing.header.outlineEmpty')}
-                      navAria={t('writing.docOutline.navAria')}
-                    />
-                    <Tooltip label={t('fileEditor.openInTab')}>
-                      <Button
-                        appearance="subtle"
-                        size="small"
-                        icon={<FluentIcon name="openInNew" width={14} height={14} />}
-                        data-embedded-open-in-tab
-                        aria-label={t('fileEditor.openInTab')}
-                        onClick={() => {
-                          const guard = useAppStore.getState().guardStaleChapterLeave;
-                          if (typeof guard === 'function') {
-                            guard(() => openFileInTab(manuscriptPath), { targetMainView: 'files' });
-                          } else {
-                            openFileInTab(manuscriptPath);
-                          }
-                        }}
-                      />
-                    </Tooltip>
-                  </>
-                ) : null}
-                <Tooltip
-                  label={t('writingReferenceDrawer.toggleTooltip', {
-                    shortcut: formatShortcut({ alt: true, key: 'R' }),
-                  })}
+        <WritingTopStageBar
+          resolvedLocale={resolvedLocale}
+          stages={stageDescriptors}
+          activeStageId={activeStageId}
+          focusMode={writingFocusMode}
+          onToggleFocusMode={toggleWritingFocusMode}
+          onSelectStage={handleSelectStage}
+          showChaptersButton={
+            novelChapters.length > 0 && (layoutSnap.autoParked.chapters || !chaptersUserOpen)
+          }
+          chaptersOpen={layoutSnap.chaptersVisible}
+          onToggleChapters={() =>
+            layoutSnap.autoParked.chapters
+              ? setChaptersOverlayOpen(!chaptersOverlayOpen)
+              : setChaptersUserOpen(!chaptersUserOpen)
+          }
+          showDirectorButton={layoutSnap.autoParked.director || !directorUserOpen}
+          directorOpen={isDirectorOpen}
+          directorAlert={liveAlertStatus}
+          onToggleDirector={handleToggleDirector}
+        />
+        <div className="writing-preserved writing-preserved--fused">
+          <WritingChaptersOverlayHost
+            overlay={layoutSnap.chaptersMode === 'overlay'}
+            ariaLabel={t('writing.chapters.title')}
+            onClose={() => setChaptersOverlayOpen(false)}
+          >
+            {chapterSidebarNode}
+          </WritingChaptersOverlayHost>
+          <div className="writing-main" data-writing-view={effectiveView}>
+            {novelChapters.length > 0 ? (
+              <div className="writing-viewbar">
+                <TabList
+                  className="writing-viewtabs"
+                  size="small"
+                  selectedValue={effectiveView}
+                  aria-label={t('writing.view.label')}
+                  onTabSelect={(_, data) => setWritingView(data.value as 'manuscript' | 'run')}
                 >
-                  <Button
-                    className="writing-viewbar-toggle"
-                    appearance={activeRightDrawer !== 'closed' ? 'primary' : 'subtle'}
-                    size="small"
-                    aria-pressed={activeRightDrawer !== 'closed'}
-                    aria-label={t('writingReferenceDrawer.toggleButton')}
-                    data-testid="toggle-reference-drawer-btn"
-                    onClick={toggleRefDrawer}
-                  >
-                    <FluentIcon name="sidebar" width={14} height={14} />
-                    <span className="writing-viewbar-btn-label">
-                      {t('writingReferenceDrawer.toggleButton')}
+                  <Tab value="manuscript" data-writing-view-tab="manuscript">
+                    {t('writing.view.manuscript')}
+                  </Tab>
+                  <Tab value="run" data-writing-view-tab="run">
+                    <span className="writing-viewtab-label">
+                      {observedRunProgress
+                        ? `${t('writing.view.run')} · ${observedRunProgress}`
+                        : t('writing.view.run')}
                     </span>
-                  </Button>
-                </Tooltip>
-                {openChapter !== undefined &&
-                (openChapterNeedsReExtract || openChapterReExtracting) ? (
-                  <Tooltip label={openChapterReExtractTooltip}>
+                    {observedChainId !== null &&
+                    observedRunStatus !== undefined &&
+                    !isStaleHistoricalIssue ? (
+                      <StatusIndicator
+                        status={mapChainStatusToIndicator(observedRunStatus)}
+                        static
+                        className="writing-viewtab-dot"
+                        data-writing-run-dot={observedRunStatus}
+                        role="img"
+                        aria-label={t(`writing.run.status.${observedRunStatus}`)}
+                      />
+                    ) : manuscriptEnhancedGoals.length > 0 ? (
+                      <StatusIndicator
+                        status={hasPausedChapterEnhancedGoal ? 'warning' : 'running'}
+                        static
+                        className="writing-viewtab-dot"
+                        data-writing-run-dot={hasPausedChapterEnhancedGoal ? 'paused' : 'running'}
+                        role="img"
+                        aria-label={t(
+                          hasPausedChapterEnhancedGoal
+                            ? 'writing.run.status.paused'
+                            : 'writing.run.status.running',
+                        )}
+                      />
+                    ) : null}
+                  </Tab>
+                </TabList>
+                {effectiveView === 'manuscript' && openChapter !== undefined ? (
+                  <div className="writing-header-chapter" data-testid="writing-header-chapter">
+                    <span className="writing-header-chapter-title" title={openChapterDisplayTitle}>
+                      {openChapterDisplayTitle}
+                    </span>
+                    {manuscriptDirty ? (
+                      <span
+                        className="closure-embedded-editor__dirty"
+                        data-embedded-dirty
+                        role="img"
+                        aria-label={t('fileEditor.unsavedDot')}
+                        title={t('fileEditor.unsavedDot')}
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
+                {(openChapterRating || openChapterPersistedRating) && (
+                  <ContentRatingBadge
+                    rating={openChapterRating}
+                    persistedTag={openChapterPersistedRating}
+                    isStale={openChapterDerivation?.stale === true}
+                    density="header"
+                    locale={resolvedLocale}
+                  />
+                )}
+                <div className="writing-viewbar-actions">
+                  {effectiveView === 'manuscript' &&
+                  openChapter !== undefined &&
+                  manuscriptLoaded &&
+                  manuscriptPath !== null ? (
+                    <>
+                      <Tooltip
+                        label={t('writing.header.findTooltip', {
+                          shortcut: formatShortcut({ mod: true, key: 'F' }),
+                        })}
+                      >
+                        <Button
+                          appearance="subtle"
+                          size="small"
+                          icon={<FluentIcon name="search" width={14} height={14} />}
+                          aria-label={t('writing.header.find')}
+                          data-testid="writing-header-find-btn"
+                          onClick={() => requestFind('find')}
+                        />
+                      </Tooltip>
+                      <WritingOutlinePopover
+                        manuscriptPath={manuscriptPath}
+                        manuscriptAreaRef={manuscriptAreaRef}
+                        effectiveView={effectiveView}
+                        outlineLabel={t('writing.header.outline')}
+                        outlineTooltip={t('writing.header.outlineTooltip')}
+                        outlineEmpty={t('writing.header.outlineEmpty')}
+                        navAria={t('writing.docOutline.navAria')}
+                      />
+                      <Tooltip label={t('fileEditor.openInTab')}>
+                        <Button
+                          appearance="subtle"
+                          size="small"
+                          icon={<FluentIcon name="openInNew" width={14} height={14} />}
+                          data-embedded-open-in-tab
+                          aria-label={t('fileEditor.openInTab')}
+                          onClick={() => {
+                            const guard = useAppStore.getState().guardStaleChapterLeave;
+                            if (typeof guard === 'function') {
+                              guard(() => openFileInTab(manuscriptPath), {
+                                targetMainView: 'files',
+                              });
+                            } else {
+                              openFileInTab(manuscriptPath);
+                            }
+                          }}
+                        />
+                      </Tooltip>
+                    </>
+                  ) : null}
+                  <Tooltip
+                    label={t('writingReferenceDrawer.toggleTooltip', {
+                      shortcut: formatShortcut({ alt: true, key: 'R' }),
+                    })}
+                  >
                     <Button
-                      className="writing-reextract-btn"
+                      className="writing-viewbar-toggle"
                       appearance={
-                        openChapterHasStaleEdits && !openChapterReExtracting ? 'primary' : 'subtle'
+                        isDirectorOpen && directorTab === 'reference' ? 'primary' : 'subtle'
                       }
                       size="small"
-                      disabled={openChapterReExtracting}
-                      aria-busy={openChapterReExtracting}
-                      aria-label={openChapterReExtractLabel}
-                      data-testid="writing-reextract-chapter-btn"
-                      onClick={() => {
-                        void handleReExtractOpenChapter();
-                      }}
+                      aria-pressed={isDirectorOpen && directorTab === 'reference'}
+                      aria-label={t('writingReferenceDrawer.toggleButton')}
+                      data-testid="toggle-reference-drawer-btn"
+                      onClick={toggleRefDrawer}
                     >
-                      {openChapterReExtracting ? (
-                        <Spinner size="extra-tiny" aria-hidden="true" />
-                      ) : (
-                        <FluentIcon name="refresh" width={14} height={14} />
-                      )}
-                      {openChapterHasStaleEdits && !openChapterReExtracting ? (
-                        <PresenceBadge
-                          size="extra-small"
-                          status="away"
-                          className="writing-reextract-dot"
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                      <span className="writing-viewbar-btn-label">{openChapterReExtractLabel}</span>
+                      <FluentIcon name="sidebar" width={14} height={14} />
+                      <span className="writing-viewbar-btn-label">
+                        {t('writingReferenceDrawer.toggleButton')}
+                      </span>
                     </Button>
                   </Tooltip>
-                ) : null}
-                <WritingCocreationToolbarSlot
-                  chapterId={effectiveOpenChapter?.id}
-                  chapterTitle={openChapterDisplayTitle}
-                  chapterOrder={openChapterOrder}
-                  chapterContentFile={
-                    effectiveOpenChapter?.sections?.find((s) => s.contentFile)?.contentFile
-                  }
-                  manuscriptPath={manuscriptPath}
-                  manuscriptText={manuscriptSavedContent}
-                />
-                <TavernScriptButtonsMenu
-                  projectPath={currentProject?.path ?? null}
-                  scene="chapter_draft"
-                  positioning="below-end"
-                  variant="toolbar"
-                />
+                  {openChapter !== undefined &&
+                  (openChapterNeedsReExtract || openChapterReExtracting) ? (
+                    <WritingReExtractButton
+                      tooltip={openChapterReExtractTooltip}
+                      label={openChapterReExtractLabel}
+                      hasStaleEdits={openChapterHasStaleEdits}
+                      busy={openChapterReExtracting}
+                      onClick={() => void handleReExtractOpenChapter()}
+                    />
+                  ) : null}
+                  <WritingCocreationToolbarSlot
+                    chapterId={effectiveOpenChapter?.id}
+                    chapterTitle={openChapterDisplayTitle}
+                    chapterOrder={openChapterOrder}
+                    chapterContentFile={
+                      effectiveOpenChapter?.sections?.find((s) => s.contentFile)?.contentFile
+                    }
+                    manuscriptPath={manuscriptPath}
+                    manuscriptText={manuscriptSavedContent}
+                  />
+                  <TavernScriptButtonsMenu
+                    projectPath={currentProject?.path ?? null}
+                    scene="chapter_draft"
+                    positioning="below-end"
+                    variant="toolbar"
+                  />
+                </div>
               </div>
-            </div>
-          ) : null}
-          <ContentTransition transitionKey={effectiveView} className="writing-view-transition">
-            {effectiveView === 'manuscript' ? (
-              <div
-                className="writing-manuscript-area"
-                ref={manuscriptAreaRef}
-                onCopyCapture={handleManuscriptCopyCapture}
-              >
-                {savedReturn && (
-                  <Button
-                    appearance="subtle"
-                    size="small"
-                    onClick={() => {
-                      if (!returnFromManuscriptInspection(savedReturn))
-                        useToastStore
-                          .getState()
-                          .showToast(
-                            t('workbench.manuscript.failure.origin-unavailable'),
-                            'warning',
-                          );
-                    }}
-                  >
-                    {t('workbench.manuscript.back')}
-                  </Button>
-                )}
-                {(writingEnhancedError || manuscriptEnhancedGoals.length > 0) && (
-                  <div
-                    className="enhanced-goal-strip-stack enhanced-goal-strip-stack--manuscript"
-                    data-testid="writing-manuscript-enhanced-stack"
-                  >
-                    {writingEnhancedError && (
-                      <EnhancedRuntimeErrorBanner
-                        locale={resolvedLocale}
-                        onRetry={() => {
-                          void enhancedChainRuntime.refresh();
-                          void enhancedProjectRuntime.refresh();
-                        }}
-                      />
-                    )}
-                    <EnhancedGoalStripList
-                      entries={manuscriptEnhancedGoals}
-                      projectPath={currentProject?.path}
-                      fallbackPersistedRatings={fallbackOpenChapterRatings}
-                      locale={resolvedLocale}
-                    />
-                  </div>
-                )}
-                {effectiveOpenChapter !== undefined && manuscriptPath !== null ? (
-                  <div className="writing-manuscript-sheet">
-                    <ChapterRuleCapsuleBar
-                      chapter={effectiveOpenChapter}
-                      manuscriptPath={manuscriptPath}
-                      reference={alignedReference}
-                      externalCopyGuardNotice={copyGuardNotice}
-                      onDismissExternalCopyGuard={() => setCopyGuardNotice(null)}
-                    />
-                    <ContentTransition
-                      transitionKey={manuscriptLoaded ? 'loaded' : 'loading'}
-                      distance={0}
-                      className="writing-manuscript-transition"
+            ) : null}
+            <ContentTransition transitionKey={effectiveView} className="writing-view-transition">
+              {effectiveView === 'manuscript' ? (
+                <div
+                  className="writing-manuscript-area"
+                  ref={manuscriptAreaRef}
+                  onCopyCapture={handleManuscriptCopyCapture}
+                >
+                  {savedReturn && (
+                    <Button
+                      appearance="subtle"
+                      size="small"
+                      onClick={() => {
+                        if (!returnFromManuscriptInspection(savedReturn))
+                          useToastStore
+                            .getState()
+                            .showToast(
+                              t('workbench.manuscript.failure.origin-unavailable'),
+                              'warning',
+                            );
+                      }}
                     >
-                      {manuscriptLoaded ? (
-                        <EmbeddedFileEditor
-                          key={manuscriptPath}
-                          path={manuscriptPath}
-                          hideHeader
-                          hideOutline
-                          className="writing-manuscript"
-                          title={openChapterDisplayTitle}
-                        />
-                      ) : (
-                        <PanelLoading
-                          className="writing-manuscript-state"
-                          data-writing-manuscript="loading"
-                          label={t('writing.manuscript.loading')}
-                          rows={4}
-                        />
-                      )}
-                    </ContentTransition>
-                  </div>
-                ) : (
-                  <PanelEmpty
-                    className="writing-manuscript-state"
-                    data-writing-manuscript="none"
-                    iconName="edit"
-                    decorated={false}
-                    title={t('writing.manuscript.selectHint')}
-                  />
-                )}
-              </div>
-            ) : (
-              <WritingChainHost
-                observedChainId={observedChainId}
-                projectPath={currentProject.path}
-                chapterTitle={chapterTitle}
-                resolvedLocale={resolvedLocale}
-                writingEnhancedError={writingEnhancedError}
-                writingEnhancedGoalsCount={writingEnhancedGoals.length}
-                hasPausedChapterEnhancedGoal={hasPausedChapterEnhancedGoal}
-                onRetryEnhanced={() => {
-                  void enhancedChainRuntime.refresh();
-                  void enhancedProjectRuntime.refresh();
-                }}
-                enhancedGoalsNode={
-                  writingEnhancedGoals.length > 0 ? (
-                    <div className="enhanced-goal-strip-stack enhanced-goal-strip-stack--writing-run">
-                      <EnhancedGoalStripList
-                        entries={writingEnhancedGoals}
-                        projectPath={currentProject?.path}
-                        fallbackPersistedRatings={fallbackOpenChapterRatings}
-                        locale={resolvedLocale}
-                      />
-                    </div>
-                  ) : null
-                }
-                createFirstChapterButton={createFirstChapterButton}
-                emptyStateNode={
-                  <EmptyState
-                    className="writing-empty"
-                    data-writing-empty={novelChapters.length > 0 ? 'no-chain' : 'no-chapters'}
-                    iconName="dataUsage"
-                    decorated={novelChapters.length === 0}
-                    title={
-                      novelChapters.length > 0
-                        ? t('writing.empty.idleTitle')
-                        : outlineVolumeCount > 0
-                          ? t('writing.empty.plannedTitle', { n: outlineVolumeCount })
-                          : t('writing.empty.title')
-                    }
-                    description={
-                      novelChapters.length > 0
-                        ? t('writing.empty.idleBody')
-                        : outlineVolumeCount > 0
-                          ? t('writing.empty.plannedBody')
-                          : t('writing.empty.body')
-                    }
-                    primaryAction={
-                      novelChapters.length > 0
-                        ? {
-                            label: t('writing.empty.openRecent'),
-                            onClick: () => {
-                              void openWriting();
-                            },
-                          }
-                        : {
-                            label: t('writing.empty.viewOutline'),
-                            onClick: () => {
-                              setActivePage('outline');
-                            },
-                          }
-                    }
-                    actions={createFirstChapterButton}
-                    secondaryAction={{
-                      label: t(
-                        novelChapters.length > 0
-                          ? 'writing.empty.discussNext'
-                          : 'writing.empty.discussFirst',
-                      ),
-                      onClick: () => {
-                        presetDraft(
-                          t(
-                            novelChapters.length > 0
-                              ? 'writing.empty.discussNextDraft'
-                              : 'writing.empty.discussFirstDraft',
-                          ),
-                        );
-                        setAgentPanelOpen(true);
-                      },
+                      {t('workbench.manuscript.back')}
+                    </Button>
+                  )}
+                  <WritingEnhancedGoalStack
+                    className="enhanced-goal-strip-stack--manuscript"
+                    testId="writing-manuscript-enhanced-stack"
+                    showError={writingEnhancedError}
+                    locale={resolvedLocale}
+                    onRetry={() => {
+                      void enhancedChainRuntime.refresh();
+                      void enhancedProjectRuntime.refresh();
                     }}
+                    entries={manuscriptEnhancedGoals}
+                    projectPath={currentProject?.path}
+                    fallbackPersistedRatings={fallbackOpenChapterRatings}
                   />
-                }
+                  {effectiveOpenChapter !== undefined && manuscriptPath !== null ? (
+                    <div className="writing-manuscript-sheet">
+                      <ChapterRuleCapsuleBar
+                        chapter={effectiveOpenChapter}
+                        manuscriptPath={manuscriptPath}
+                        reference={alignedReference}
+                        externalCopyGuardNotice={copyGuardNotice}
+                        onDismissExternalCopyGuard={() => setCopyGuardNotice(null)}
+                      />
+                      <InlineManuscriptReviewTray
+                        annotations={inlineReview.inlineAnnotations}
+                        activeAnnotationId={inlineReview.activeAnnotationId}
+                        onSelectAnnotation={inlineReview.setActiveAnnotationId}
+                        decisions={inlineReview.reviewDecisions}
+                        chapterContent={manuscriptLiveContent}
+                        readOnlySandbox={isSandboxProject}
+                        onAccept={(item, text) =>
+                          inlineReview.handleApplyReviewEdit(item, text, 'accepted')
+                        }
+                        onEditSave={(item, text) =>
+                          inlineReview.handleApplyReviewEdit(item, text, 'edited')
+                        }
+                        onDismiss={inlineReview.handleDismissReview}
+                      />
+                      <ContentTransition
+                        transitionKey={manuscriptLoaded ? 'loaded' : 'loading'}
+                        distance={0}
+                        className="writing-manuscript-transition"
+                      >
+                        {manuscriptLoaded ? (
+                          <EmbeddedFileEditor
+                            key={manuscriptPath}
+                            path={manuscriptPath}
+                            hideHeader
+                            hideOutline
+                            className="writing-manuscript"
+                            title={openChapterDisplayTitle}
+                            reviewHighlightQuotes={inlineReview.reviewHighlightQuotes}
+                          />
+                        ) : (
+                          <PanelLoading
+                            className="writing-manuscript-state"
+                            data-writing-manuscript="loading"
+                            label={t('writing.manuscript.loading')}
+                            rows={4}
+                          />
+                        )}
+                      </ContentTransition>
+                    </div>
+                  ) : (
+                    <PanelEmpty
+                      className="writing-manuscript-state"
+                      data-writing-manuscript="none"
+                      iconName="edit"
+                      decorated={false}
+                      title={t('writing.manuscript.selectHint')}
+                    />
+                  )}
+                </div>
+              ) : (
+                <WritingMainChainSlot
+                  observedChainId={observedChainId}
+                  projectPath={currentProject.path}
+                  chapterTitle={chapterTitle}
+                  resolvedLocale={resolvedLocale}
+                  writingEnhancedError={writingEnhancedError}
+                  writingEnhancedGoals={writingEnhancedGoals}
+                  hasPausedChapterEnhancedGoal={hasPausedChapterEnhancedGoal}
+                  fallbackOpenChapterRatings={fallbackOpenChapterRatings}
+                  hasChapters={novelChapters.length > 0}
+                  outlineVolumeCount={outlineVolumeCount}
+                  createFirstChapterButton={createFirstChapterButton}
+                  onRetryEnhanced={() => {
+                    void enhancedChainRuntime.refresh();
+                    void enhancedProjectRuntime.refresh();
+                  }}
+                  onOpenRecent={() => void openWriting()}
+                  onViewOutline={() => setActivePage('outline')}
+                  onDiscuss={(draft) => {
+                    presetDraft(draft);
+                    setAgentPanelOpen(true);
+                  }}
+                />
+              )}
+            </ContentTransition>
+            <WritingCocreationFooterSlot
+              chapterId={effectiveOpenChapter?.id}
+              chapterOrder={openChapterOrder}
+            />
+          </div>
+          <DirectorWorkbenchShell
+            mode={layoutSnap.directorMode}
+            writingHostWidth={layoutSnap.writingHostWidth}
+            leftChaptersWidth={layoutSnap.chaptersVisible ? 196 : 0}
+            dockedWidth={layoutSnap.dockedDirectorWidth}
+            slideOverWidth={layoutSnap.slideOverDirectorWidth}
+            onWidthChange={updatePreferredDirectorWidth}
+            activeTab={directorTab}
+            onSelectTab={setDirectorTab}
+            onClose={closeDirector}
+            workbenchDockedBeside={workbenchDockedBeside}
+            liveStatus={liveAlertStatus}
+            postWriteBadgeCount={postWritePendingCount}
+            liveTabContent={
+              <WritingDirectorLiveSlot
+                activeRightDrawer={activeRightDrawer}
+                directorTab={directorTab}
+                effectiveView={effectiveView}
+                effectiveOpenChapter={effectiveOpenChapter}
+                openChapterDisplayTitle={openChapterDisplayTitle}
+                manuscriptPath={manuscriptPath}
+                alignedReference={alignedReference}
+                manuscriptAreaRef={manuscriptAreaRef}
+                observedChainId={observedChainId}
+                observedRun={observedRun}
+                observedTimeline={observedTimeline}
+                observedRunStatus={observedRunStatus}
+                chapterTitle={chapterTitle}
+                isSandboxProject={isSandboxProject}
+                onCloseDirector={closeDirector}
+                onSetRightDrawer={setRightDrawer}
+                onSetWritingView={setWritingView}
+                onFocusAnnotation={inlineReview.handleFocusAnnotation}
               />
-            )}
-          </ContentTransition>
-          <WritingCocreationFooterSlot
-            chapterId={effectiveOpenChapter?.id}
-            chapterOrder={openChapterOrder}
+            }
+            referenceTabContent={
+              <WritingReferenceDrawer
+                open
+                onClose={closeDirector}
+                onSelectTab={setRightDrawer}
+                canUseChapterTools={effectiveOpenChapter !== undefined}
+                reference={alignedReference}
+                chapterId={effectiveOpenChapter?.id}
+                chapterTitle={openChapterDisplayTitle || effectiveOpenChapter?.title}
+              />
+            }
+            postWriteTabContent={
+              <WritingDirectorPostWriteSlot
+                observedChainId={observedChainId}
+                observedRun={observedRun}
+                observedTimeline={observedTimeline}
+                effectiveOpenChapter={effectiveOpenChapter}
+                openChapterDisplayTitle={openChapterDisplayTitle}
+                manuscriptSavedContent={manuscriptSavedContent}
+                alignedReference={alignedReference}
+                openChapterReExtracting={openChapterReExtracting}
+                openChapterNeedsReExtract={openChapterNeedsReExtract}
+                isSandboxProject={isSandboxProject}
+                onReExtractOpenChapter={() => void handleReExtractOpenChapter()}
+                onSetRightDrawer={setRightDrawer}
+              />
+            }
           />
         </div>
-        <WritingReferenceDrawer
-          open={novelChapters.length > 0 && activeRightDrawer === 'reference'}
-          onClose={() => setRightDrawer('closed')}
-          onSelectTab={setRightDrawer}
-          canUseChapterTools={effectiveOpenChapter !== undefined}
-          reference={alignedReference}
-          chapterId={effectiveOpenChapter?.id}
-          chapterTitle={openChapterDisplayTitle || effectiveOpenChapter?.title}
-        />
-        <AuditRescueDrawer
-          open={
-            novelChapters.length > 0 &&
-            activeRightDrawer === 'rescue' &&
-            effectiveOpenChapter !== undefined
-          }
-          onClose={() => setRightDrawer('closed')}
-          onSelectTab={setRightDrawer}
-          chapter={effectiveOpenChapter ?? null}
-          manuscriptPath={manuscriptPath}
-          reference={alignedReference}
-          manuscriptAreaRef={manuscriptAreaRef}
-        />
-        {novelChapters.length > 0 &&
-        activeRightDrawer === 'review' &&
-        effectiveOpenChapter !== undefined ? (
-          <Suspense fallback={null}>
-            <LazyChapterReviewDrawerPane
-              open
-              onClose={() => setRightDrawer('closed')}
-              onSelectTab={setRightDrawer}
-              chapter={effectiveOpenChapter}
-              chapterTitle={openChapterDisplayTitle || effectiveOpenChapter.title}
-              manuscriptPath={manuscriptPath}
-              reference={alignedReference}
-              hasActiveChainRun={observedChainId !== null && observedRunStatus !== undefined}
-              onSwitchToRunView={() => setWritingView('run')}
-            />
-          </Suspense>
-        ) : null}
       </div>
       {sourceUpdatesMode !== 'closed' && <SourceUpdatesWorkspace />}
       <BatchWritingLaunchDialog />

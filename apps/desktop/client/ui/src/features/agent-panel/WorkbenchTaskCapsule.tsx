@@ -730,7 +730,7 @@ export function WorkbenchTaskCapsule({
           aria-expanded={open}
           aria-controls={open ? popoverId : undefined}
           aria-label={ariaLabel}
-          title={recentFailedEnhancedGoals.length > 0 ? ariaLabel : t('workbench.tasks.title')}
+          title={ariaLabel}
         >
           <StatusIndicator
             status={capsuleStatus}
@@ -750,6 +750,7 @@ export function WorkbenchTaskCapsule({
               title={t('workbench.tasks.waitingDot', { count: warningDotCount })}
             />
           )}
+          <FluentIcon name="history" className="wb-task-capsule-icon" aria-hidden />
           <FluentIcon
             name="chevronDown"
             className={`wb-task-capsule-chevron${open ? ' is-open' : ''}`}
@@ -908,13 +909,7 @@ export function WorkbenchTaskCapsule({
               ? t('agent.bgTaskOverflow', { count: overflow })
               : t('workbench.tasks.doneHint')}
           </span>
-          <Link
-            as="button"
-            onClick={() => {
-              setOpen(false);
-              onShowAll();
-            }}
-          >
+          <Link as="button" onClick={() => (setOpen(false), onShowAll())}>
             {t('workbench.tasks.showAll')}
           </Link>
         </div>

@@ -27,18 +27,12 @@ import {
 import { logger } from '../logger';
 
 export type AntiSpoilerHorizonMode =
-  | 'pre_chapter_baseline'
-  | 'include_current_chapter'
-  | 'include_current_draft';
+  'pre_chapter_baseline' | 'include_current_chapter' | 'include_current_draft';
 
 export interface AntiSpoilerHorizonOptions {
-  /** 工作台当前激活章节序数 k（1-based，如第 5 章 k=5；默认反剧透上限锁死为 k - 1）。 */
   activeChapterOrdinal?: number;
-  /** 反剧透视野模式：默认 'pre_chapter_baseline' 取 k - 1；切换当前章核对态取 k。 */
   horizonMode?: AntiSpoilerHorizonMode;
-  /** 显式章节序数天花板（优先级高于 activeChapterOrdinal 推导）。 */
   maxChapterOrdinal?: number;
-  /** 可选按 1-based 章节序数映射该章末尾 storyTime，用于将 maxChapterOrdinal = k - 1 折算为 storyTime 硬截断。 */
   storyTimeEndByChapterOrdinal?:
     | Readonly<Record<number, number>>
     | ReadonlyArray<{ chapterOrdinal: number; storyTimeEnd: number | null | undefined }>;
@@ -63,12 +57,7 @@ export type QueryOptions = AntiSpoilerHorizonOptions & {
   onDegraded?: (warning: PreflightStaleWarning) => void;
 };
 
-/**
- * 计算对齐工作台当前激活章节 k 的反剧透章节上限：
- * - 默认 `pre_chapter_baseline`：`maxChapterOrdinal = Math.max(0, k - 1)`（第 5 章 -> 4；第 1 章 -> 0）；
- * - `include_current_chapter` / `include_current_draft`：`maxChapterOrdinal = Math.max(0, k)`；
- * - 若显式传入 `maxChapterOrdinal` 则直接取非负整数截断。
- */
+/** Compute anti-spoiler chapter horizon aligned to active chapter k (default pre-chapter k - 1). */
 export function buildPreChapterAntiSpoilerHorizon(params: {
   episodeId?: string;
   episodeOutlines?: readonly EpisodeOutline[];
@@ -77,19 +66,17 @@ export function buildPreChapterAntiSpoilerHorizon(params: {
 }): AntiSpoilerHorizonOptions {
   const sorted = orderedChapterEpisodes(params.episodeOutlines);
   let activeChapterOrdinal: number | undefined;
-  if (params.episodeId && sorted && sorted.length > 0) {
+  if (params.episodeId && sorted?.length) {
     const idx = sorted.findIndex((ep) => ep.id === params.episodeId);
     if (idx >= 0) activeChapterOrdinal = idx + 1;
   }
   if (
     activeChapterOrdinal === undefined &&
     params.readContext?.h.kind === 'chapter-bounded' &&
-    typeof params.readContext.target.targetOrdinal === 'number'
-  ) {
-    if (!params.episodeId || params.readContext.target.episodeId === params.episodeId) {
-      activeChapterOrdinal = params.readContext.target.targetOrdinal + 1;
-    }
-  }
+    typeof params.readContext.target.targetOrdinal === 'number' &&
+    (!params.episodeId || params.readContext.target.episodeId === params.episodeId)
+  )
+    activeChapterOrdinal = params.readContext.target.targetOrdinal + 1;
   if (activeChapterOrdinal === undefined) return {};
   const maxChapterOrdinal = Math.max(0, activeChapterOrdinal - 1);
   const storyTimeEndByChapterOrdinal: Record<number, number> = {};
@@ -100,23 +87,18 @@ export function buildPreChapterAntiSpoilerHorizon(params: {
       let maxStoryTime: number | undefined;
       for (const node of params.sceneGraph.nodes) {
         if (!isSceneInEpisode(node, ep.id, context)) continue;
-        if (typeof node.storyTime === 'number' && Number.isFinite(node.storyTime)) {
+        if (typeof node.storyTime === 'number' && Number.isFinite(node.storyTime))
           maxStoryTime =
             maxStoryTime === undefined ? node.storyTime : Math.max(maxStoryTime, node.storyTime);
-        }
       }
-      if (maxStoryTime !== undefined) {
-        storyTimeEndByChapterOrdinal[i + 1] = maxStoryTime;
-      }
+      if (maxStoryTime !== undefined) storyTimeEndByChapterOrdinal[i + 1] = maxStoryTime;
     }
   }
   return {
     activeChapterOrdinal,
     horizonMode: 'pre_chapter_baseline',
     maxChapterOrdinal,
-    ...(Object.keys(storyTimeEndByChapterOrdinal).length > 0
-      ? { storyTimeEndByChapterOrdinal }
-      : {}),
+    ...(Object.keys(storyTimeEndByChapterOrdinal).length ? { storyTimeEndByChapterOrdinal } : {}),
   };
 }
 
@@ -127,23 +109,18 @@ export function resolveAntiSpoilerMaxChapterOrdinal(
   >,
 ): number | undefined {
   if (!options) return undefined;
-  if (typeof options.maxChapterOrdinal === 'number' && Number.isFinite(options.maxChapterOrdinal)) {
+  if (typeof options.maxChapterOrdinal === 'number' && Number.isFinite(options.maxChapterOrdinal))
     return Math.max(0, Math.trunc(options.maxChapterOrdinal));
-  }
   if (
-    typeof options.activeChapterOrdinal === 'number' &&
-    Number.isFinite(options.activeChapterOrdinal)
-  ) {
-    const k = Math.trunc(options.activeChapterOrdinal);
-    if (
-      options.horizonMode === 'include_current_chapter' ||
-      options.horizonMode === 'include_current_draft'
-    ) {
-      return Math.max(0, k);
-    }
-    return Math.max(0, k - 1);
-  }
-  return undefined;
+    typeof options.activeChapterOrdinal !== 'number' ||
+    !Number.isFinite(options.activeChapterOrdinal)
+  )
+    return undefined;
+  const k = Math.trunc(options.activeChapterOrdinal);
+  return options.horizonMode === 'include_current_chapter' ||
+    options.horizonMode === 'include_current_draft'
+    ? Math.max(0, k)
+    : Math.max(0, k - 1);
 }
 
 function resolveEffectiveMaxChapterOrdinal(
@@ -398,14 +375,15 @@ export interface TaskWorldMemory {
   evidence?: { text: string; sources: unknown };
   gaps: string[];
 }
-/** The same real read context/tool gateway used by writer self-check. IDs are
- * explicit scene/card references; goal text is a retrieval query, not a claim. */
+export const QUERY_STORY_TIMEOUT_MS = 18_000;
+/** Same read context/tool gateway as writer self-check; cardIds are explicit refs, query is retrieval text. */
 export async function fetchTaskWorldMemoryViaTool(
   projectPath: string,
   input: {
     cardIds: readonly string[];
     query: string;
     session?: WorldQuerySession;
+    queryStoryTimeoutMs?: number;
   } & AntiSpoilerHorizonOptions,
 ): Promise<TaskWorldMemory> {
   if (!input.session && !currentNativeChapterOperation())
@@ -489,25 +467,48 @@ export async function fetchTaskWorldMemoryViaTool(
       output_reserve: 128,
       ...(maxChapterOrdinal !== undefined ? { maxChapterOrdinal } : {}),
     };
-    const reply = await runResearchArchivePreparedRead('query_story', params, () =>
-      executeChainToolCall({ tool: story, toolId: 'query_story', params, ctx }),
-    );
-    ctx.abort.throwIfAborted();
-    if (reply.metadata?.ok !== true) result.gaps.push('writing-memory-evidence-unavailable');
-    else {
-      result.evidence = { text: reply.output, sources: reply.metadata.sourceEvidence ?? {} };
-      const diagnostics = reply.metadata.diagnostics as
-        | { sdkNwm?: { state?: string; reason?: string } }
-        | undefined;
-      const sdk = diagnostics?.sdkNwm;
-      if (sdk?.state !== 'ready')
-        result.gaps.push(
-          sdk?.state === 'index-required' || sdk?.state === 'unavailable'
-            ? `sdk-nwm-${sdk.state}:${sdk.reason ?? 'unspecified'}`
-            : sdk?.state === 'disabled'
-              ? 'sdk-nwm-disabled'
-              : 'sdk-nwm-status-unavailable',
-        );
+    const timeoutMs = input.queryStoryTimeoutMs ?? QUERY_STORY_TIMEOUT_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
+    try {
+      const readPromise = runResearchArchivePreparedRead('query_story', params, () =>
+        executeChainToolCall({ tool: story, toolId: 'query_story', params, ctx }),
+      );
+      readPromise.catch(() => {});
+      const reply = await Promise.race([
+        readPromise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            reject(new Error('writing-memory-evidence-timeout'));
+          }, timeoutMs);
+        }),
+      ]);
+      ctx.abort.throwIfAborted();
+      if (reply.metadata?.ok !== true) result.gaps.push('writing-memory-evidence-unavailable');
+      else {
+        result.evidence = { text: reply.output, sources: reply.metadata.sourceEvidence ?? {} };
+        const sdk = (
+          reply.metadata.diagnostics as { sdkNwm?: { state?: string; reason?: string } } | undefined
+        )?.sdkNwm;
+        if (sdk?.state !== 'ready')
+          result.gaps.push(
+            sdk?.state === 'index-required' || sdk?.state === 'unavailable'
+              ? `sdk-nwm-${sdk.state}:${sdk.reason ?? 'unspecified'}`
+              : sdk?.state === 'disabled'
+                ? 'sdk-nwm-disabled'
+                : 'sdk-nwm-status-unavailable',
+          );
+      }
+    } catch (err) {
+      if (!timedOut || ctx.abort.aborted) throw err;
+      logger.warn(
+        { sessionId: ctx.sessionId, timeoutMs, maxChapterOrdinal },
+        'writing-memory-evidence-timeout',
+      );
+      result.gaps.push('writing-memory-evidence-timeout');
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
   }
   return result;
@@ -757,9 +758,7 @@ export async function fetchPresenceSignalViaTool(
   opts?: QueryOptions,
 ): Promise<PresenceSignal[] | undefined> {
   const ctx = qualifiedSession(projectPath, opts?.session);
-  if (ctx.readContext?.t.kind === 'actual-ordinal-bound') {
-    return undefined;
-  }
+  if (ctx.readContext?.t.kind === 'actual-ordinal-bound') return undefined;
   let meta: Record<string, unknown> | undefined;
   try {
     meta = await query(projectPath, { projection: 'presence', at }, opts);
@@ -792,9 +791,10 @@ export async function fetchPresenceSignalViaTool(
     throw new Error('read-context-world-invalid-presence');
   const maxChapterOrdinal = resolveEffectiveMaxChapterOrdinal(ctx, opts);
   const ceiling = timeCeiling(ctx, opts);
+  const signals = meta.signals as PresenceSignal[];
   const filtered =
     maxChapterOrdinal !== undefined && ceiling !== undefined && Number.isFinite(ceiling)
-      ? (meta.signals as PresenceSignal[]).filter((signal) => signal.storyTime <= ceiling)
-      : (meta.signals as PresenceSignal[]);
+      ? signals.filter((s) => s.storyTime <= ceiling)
+      : signals;
   return filtered.length ? filtered : undefined;
 }
