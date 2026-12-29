@@ -85,13 +85,7 @@ export async function readCharacterGraphCharacters(
   const unmappedCharacters: CharacterGraphCharacterChoices['unmappedCharacters'][number][] = [];
   for (const card of cards.values()) {
     work.charge('sourceReads');
-    if (
-      card.type === 'character' &&
-      card.status !== 'deprecated' &&
-      card.status !== 'locked' &&
-      !card.locked &&
-      !mappedCards.has(card.id)
-    ) {
+    if (card.type === 'character' && card.status !== 'deprecated' && !mappedCards.has(card.id)) {
       unmappedCharacters.push({ id: card.id, name: card.name, type: card.type });
     }
   }

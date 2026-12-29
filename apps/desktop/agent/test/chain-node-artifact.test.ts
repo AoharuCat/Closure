@@ -6,21 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { ResearchBrief } from '@closure/shared-contracts';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 09-13 子2 W3（design §2）：节点产出快照（chain-node-artifact）测试。
-//
-// 覆盖：
-// 1. 发射形态表覆盖守门——CHAPTER_CHAIN_NODE_IDS 23 节点全在表内（逐 id 包装后发光栅）；
-//    withNodeArtifact 缺省 emit / 表外 id → identity 返回（零回归）。
-// 2. 逐 kind 载荷断言（经 withNodeArtifact 公共路径直投 fixture artifact）——brief-card /
-//    findings（quote 截断 200 + severity 透传 + rows 封顶）/ items（封顶 50 + total 保全量）/
-//    route-decision / line（纯代码节点逐节点机械行）；error·blocked·快照缺失通用行；
-//    节点 throw（非 abort）→ error 行后原样 rethrow；AbortError → 零发射。
-// 3. runChapterChain e2e——artifact 事件先于同节点 node-done（AC2 顺序断言）+ 23 节点全覆盖
-//    + seq 快照不消耗（与 delta 同 seq；纯代码位 -1）+ 环重跑多圈发射（同 run 同 seq）+
-//    跨 run（redo）seq+1 + blocked 通用行先于 node-done('blocked')。
-// ─────────────────────────────────────────────────────────────────────────────
-
 const VALID_BRIEF: ResearchBrief = {
   plan: '先城门对峙再入城收束',
   entries: [
@@ -41,13 +26,11 @@ const VALID_DRAFT = {
   wordCount: 2800,
   chapterId: 'ch_2',
 };
-
 const VALID_DECLARATION = {
   synopsis: '林昭与江白在城门分手后各自遇袭。',
   present: [{ name: '林昭' }],
   mentioned: [],
 };
-
 const VALID_VERIFIER_VERDICT = {
   checklist: {
     entities_checked: true,
@@ -65,19 +48,12 @@ vi.mock('../src/skill/discovery', () => ({
   discoverSkills: vi.fn(async () => []),
 }));
 
-// ════════════════════════════════════════════════════════════════════════════
-// 投影 helper：经 withNodeArtifact 公共包装直投 fixture artifact
-// ════════════════════════════════════════════════════════════════════════════
-
 async function projectFixture(
   nodeId: string,
   stateKey: string,
   artifact: unknown,
   runArtifacts: Record<string, unknown> = {},
-): Promise<{
-  summary: import('../src/types').ChainNodeArtifactSummary;
-  result: { stateKey: string; artifact: unknown };
-}> {
+) {
   const { withNodeArtifact } = await import('../src/nodes/chain-node-artifact');
   const emitted: Array<{
     nodeId: string;
@@ -100,10 +76,6 @@ async function projectFixture(
   expect(emitted.length).toBe(1);
   return { summary: emitted[0]!.summary, result };
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// 1. 发射形态表覆盖守门
-// ════════════════════════════════════════════════════════════════════════════
 
 describe('发射形态表覆盖（design §2 18 行 → 23 节点）', () => {
   it('CHAPTER_CHAIN_NODE_IDS 23 节点全在表内（逐 id 包装后发光栅）+ role 与 withNodeStreaming 接线一致', async () => {
@@ -128,10 +100,8 @@ describe('发射形态表覆盖（design §2 18 行 → 23 节点）', () => {
       await def.node.run({ run: { artifacts: {} } as never, requirement: '' });
       expect(emitted.length, `节点 ${nodeId} 应发射一份产出快照`).toBe(1);
       expect(emitted[0]!.nodeId).toBe(nodeId);
-      // role 单源解析（blocked 通用行消费面）与包装发射一致。
       expect(emitted[0]!.role).toBe(chainNodeArtifactRoleOf(nodeId));
     }
-    // 表外 id（mock 链 / 未来节点）→ role 兜底 nodeId 本身。
     expect(chainNodeArtifactRoleOf('unknown-future-node')).toBe('unknown-future-node');
   });
 
@@ -163,10 +133,6 @@ describe('发射形态表覆盖（design §2 18 行 → 23 节点）', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 2. 逐 kind 载荷断言
-// ════════════════════════════════════════════════════════════════════════════
-
 describe('五 kind 载荷断言', () => {
   it('brief-compiler → brief-card：chapter_brief artifact 整体', async () => {
     const brief = { goal: '抵达 B 城', tone: '紧张', plotPoints: [{ sceneId: 's1' }] };
@@ -174,16 +140,64 @@ describe('五 kind 载荷断言', () => {
     expect(summary).toEqual({ kind: 'brief-card', brief });
   });
 
-  it('CR-1：brief-card 尺寸守卫——JSON.stringify 超 8K 降级 line「任务卡过大」（唯一整对象 kind 收编量控）', async () => {
-    const bigBrief = { goal: 'g'.repeat(9000) };
+  it('brief-card 尺寸守卫——超 8K 时精简保留核心摘要且严格 <= 8192 字符，支持对象型 pov 且仅无可提取核心字段时降级 line', async () => {
+    const bigBrief = {
+      goal: `抵达 B 城并查明军火失踪真相：${'g'.repeat(600)}`,
+      pov: { id: 'char_lin', name: '林昭第三人称限知视角' },
+      tone: '冷峻紧绷',
+      plotPoints: [
+        { sceneId: 's1', title: '城门盘查受阻', detail: 'd'.repeat(3000) },
+        { sceneId: 's2', summary: '暗巷接头拿到残页', detail: 'x'.repeat(3000) },
+      ],
+      doNotWrite: '不要提前揭露幕后黑手身份',
+      mustHide: '幕后黑手与城防官的血缘关系',
+      authorDirectives: ['保持短句推进', '突出雨夜压迫感'],
+      preloadedSections: { atlas: 'a'.repeat(6000) },
+    };
+    const originalSize = JSON.stringify(bigBrief).length;
+    expect(originalSize).toBeGreaterThan(8192);
     const { summary } = await projectFixture('brief-compiler-node', 'chapter_brief', bigBrief);
-    const size = JSON.stringify(bigBrief).length;
-    expect(size).toBeGreaterThan(8192);
-    expect(summary).toEqual({ kind: 'line', line: `任务卡过大（${size} 字符）已省略展示` });
-    // 边界内不降级（brief-card 原形态）。
+    expect(summary.kind).toBe('brief-card');
+    if (summary.kind === 'brief-card') {
+      expect(JSON.stringify(summary.brief).length).toBeLessThanOrEqual(8192);
+      expect(summary.brief).toMatchObject({
+        truncated: true,
+        originalCharCount: originalSize,
+        pov: '林昭第三人称限知视角',
+        tone: '冷峻紧绷',
+        plotPoints: ['城门盘查受阻', '暗巷接头拿到残页'],
+        doNotWrite: '不要提前揭露幕后黑手身份',
+        mustHide: '幕后黑手与城防官的血缘关系',
+        authorDirectives: '保持短句推进；突出雨夜压迫感',
+      });
+      expect(summary.brief.truncatedNote).toBeUndefined();
+      expect(String(summary.brief.goal)).toContain('抵达 B 城');
+      expect(summary.brief.preloadedSections).toBeUndefined();
+    }
+    const idPov = (
+      await projectFixture('brief-compiler-node', 'chapter_brief', {
+        pov: { id: 'char_fallback' },
+        preloadedSections: { a: 'x'.repeat(9000) },
+      })
+    ).summary;
+    expect(idPov).toMatchObject({
+      kind: 'brief-card',
+      brief: { pov: 'char_fallback', truncated: true },
+    });
+    const opaqueBlob = { rawDump: 'z'.repeat(10000) };
+    expect(
+      (await projectFixture('brief-compiler-node', 'chapter_brief', opaqueBlob)).summary,
+    ).toEqual({
+      kind: 'line',
+      line: `任务卡过大（${JSON.stringify(opaqueBlob).length} 字符）已省略展示`,
+    });
     const okBrief = { goal: '抵达 B 城' };
-    const { summary: ok } = await projectFixture('brief-compiler-node', 'chapter_brief', okBrief);
-    expect(ok).toEqual({ kind: 'brief-card', brief: okBrief });
+    expect((await projectFixture('brief-compiler-node', 'chapter_brief', okBrief)).summary).toEqual(
+      {
+        kind: 'brief-card',
+        brief: okBrief,
+      },
+    );
   });
 
   it('brief-reviewer → findings：verdict/severity 透传 + grounding/note 截断 200', async () => {
@@ -870,10 +884,6 @@ describe('五 kind 载荷断言', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 2b. 通用终态行 + 投影守卫
-// ════════════════════════════════════════════════════════════════════════════
-
 describe('error / blocked / 快照缺失通用行（M4 + 投影守卫）', () => {
   it('error artifact（{error:true}）→ 前置守卫先于产物投影 → 通用 error 行（message 截断）', async () => {
     const { summary } = await projectFixture('route-agent', 'route_decision', {
@@ -959,9 +969,7 @@ describe('error / blocked / 快照缺失通用行（M4 + 投影守卫）', () =>
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 2c. CR 批 CR-3：through verdict 强制覆写后的快照重发（emitChainNodeArtifactFor + runChain 覆写分支）
-// ════════════════════════════════════════════════════════════════════════════
+// 2c. through verdict 强制覆写后的快照重发（emitChainNodeArtifactFor + runChain 覆写分支）
 
 describe('CR-3 emitChainNodeArtifactFor（覆写重发 helper）', () => {
   it('按发射形态表投影覆写后 artifact（route 词表 → route-decision 帧）；emit 缺省 / 表外 id no-op；emit throw 静默', async () => {
@@ -988,7 +996,6 @@ describe('CR-3 emitChainNodeArtifactFor（覆写重发 helper）', () => {
         },
       },
     ]);
-    // emit 缺省 / 表外 id（mock 链 / 未来节点）→ no-op 零抛。
     emitChainNodeArtifactFor(
       'route-agent',
       run,
@@ -999,7 +1006,6 @@ describe('CR-3 emitChainNodeArtifactFor（覆写重发 helper）', () => {
       emitted.push(d),
     );
     expect(emitted).toHaveLength(1);
-    // emit throw → 静默不抛（可观测性绝不破链——发射失败归 logger.debug 留痕）。
     expect(() =>
       emitChainNodeArtifactFor(
         'route-agent',
@@ -1290,10 +1296,6 @@ describe('CR-3 runChain 覆写分支——onVerdictOverwritten 携覆写后产�
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 3. runChapterChain e2e
-// ════════════════════════════════════════════════════════════════════════════
-
 /** 全链 generate mock（mirror chain-node-streaming.test.ts makeStreamingChainGenerate——终态产物形态按投影断言需要加料）。 */
 function makeArtifactChainGenerate(
   mockOpts: { routeContent?: string } = {},
@@ -1444,12 +1446,9 @@ describe('WorkflowRuntime.runChapterChain — chain-node-artifact e2e', () => {
       (e) => e.type === 'chain-node-done' && e.data.nodeId !== '__chain_run__',
     );
 
-    // 23 节点全覆盖（completed run 每节点恰跑一次 → 恰 23 份快照；环重跑多圈形态见下测）。
     const { CHAPTER_CHAIN_NODE_IDS } = await import('./nativeChapterChainFixture');
     expect(artifacts.map((e) => e.data.nodeId)).toEqual([...CHAPTER_CHAIN_NODE_IDS]);
     expect(dones.map((e) => e.data.nodeId)).toEqual([...CHAPTER_CHAIN_NODE_IDS]);
-
-    // 顺序断言（AC2）：每节点的 artifact 事件先于同节点 node-done（全节点核对）。
     for (const done of dones) {
       const artifactIdx = artifacts.findIndex((e) => e.data.nodeId === done.data.nodeId);
       const doneIdx = events.indexOf(done);
@@ -1458,9 +1457,6 @@ describe('WorkflowRuntime.runChapterChain — chain-node-artifact e2e', () => {
       );
       expect(artifactIdx).toBeLessThan(doneIdx);
     }
-
-    // kind 抽查（design §2 发射形态表关键行）。brief-card 的编译产物十段形态随编译器变——
-    // 只锚 kind + 关键字段（goal 透传），不深比对全量（防与 brief-compiler 十段实现耦合）。
     const byNode = (id: string) => artifacts.find((e) => e.data.nodeId === id)!.data;
     expect(byNode('brief-compiler-node').summary?.kind).toBe('brief-card');
     expect(
@@ -1488,10 +1484,6 @@ describe('WorkflowRuntime.runChapterChain — chain-node-artifact e2e', () => {
       kind: 'line',
       line: 'story-sync：0 条设定补丁——无可提取',
     });
-
-    // seq 语义（M6 快照不消耗）：draft-writer 流过（delta seq=0）→ artifact seq=0 同组；
-    // 纯代码位（brief-compiler 无流）→ -1（无 attempt 锚）；artifact 发射后 delta seq 不受扰
-    //（后续节点照常 0 起计数——非消耗性读取）。
     expect(byNode('draft-writer-agent').seq).toBe(0);
     expect(byNode('brief-compiler-node').seq).toBe(-1);
     const deltas = events.filter((e) => e.type === 'chain-delta');
@@ -1504,8 +1496,6 @@ describe('WorkflowRuntime.runChapterChain — chain-node-artifact e2e', () => {
     await registerWriterTools();
     const workflow = await import('./nativeWorkflowFixture');
     workflow.__resetChainNodeSeqCounters();
-    // route 首圈 auto_revise（环回一圈：optimizer 编译 → 写手整章重写〔引文不可定位 → anchorless〕）
-    // → 次圈 accept。
     const routeDecisions = ['auto_revise', 'accept_as_truth'];
     let routeIdx = 0;
     const review = {
@@ -1822,7 +1812,10 @@ describe('WorkflowRuntime.runChapterChain — chain-node-artifact e2e', () => {
     });
     // 重发帧在链终态哨兵帧之前（escalate-pause 退出前置发射）。
     const sentinel = events.find(
-      (e) => e.type === 'chain-node-done' && e.data.nodeId === '__chain_run__',
+      (e) =>
+        e.type === 'chain-node-done' &&
+        e.data.nodeId === '__chain_run__' &&
+        e.data.status !== 'running',
     );
     expect(events.indexOf(routeFrames[routeFrames.length - 1]!)).toBeLessThan(
       events.indexOf(sentinel!),

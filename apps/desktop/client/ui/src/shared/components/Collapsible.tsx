@@ -65,6 +65,10 @@ export type CollapsibleProps = {
   chevronClassName?: string;
   /** Header contents (everything except the chevron). */
   header: ReactNode;
+  /** Optional sibling actions rendered beside the toggle button (avoids nested buttons). */
+  headerExtra?: ReactNode;
+  /** Wrapper class used around the toggle button and `headerExtra` when `headerExtra` is set. */
+  headerRowClassName?: string;
   /** Optional persistent actions, outside the toggle button and collapsed body. */
   footer?: ReactNode;
   /** Body contents — rendered only while open. */
@@ -124,6 +128,8 @@ export function Collapsible({
   chevronIcons = { open: 'expand_less', closed: 'expand_more' },
   chevronClassName,
   header,
+  headerExtra,
+  headerRowClassName,
   footer,
   children,
 }: CollapsibleProps) {
@@ -190,19 +196,30 @@ export function Collapsible({
     );
   }
 
+  const headerButton = (
+    <button
+      type="button"
+      className={headerClassName}
+      onClick={toggle}
+      aria-expanded={isOpen}
+      aria-controls={isOpen || keepMounted ? bodyId : undefined}
+    >
+      {chevron === 'start' && chevronNode}
+      {header}
+      {chevron === 'end' && chevronNode}
+    </button>
+  );
+
   return (
     <div className={className} style={style} data-open={isOpen ? 'true' : 'false'}>
-      <button
-        type="button"
-        className={headerClassName}
-        onClick={toggle}
-        aria-expanded={isOpen}
-        aria-controls={isOpen || keepMounted ? bodyId : undefined}
-      >
-        {chevron === 'start' && chevronNode}
-        {header}
-        {chevron === 'end' && chevronNode}
-      </button>
+      {headerExtra ? (
+        <div className={headerRowClassName}>
+          {headerButton}
+          {headerExtra}
+        </div>
+      ) : (
+        headerButton
+      )}
       {bodyNode}
       {footer}
     </div>

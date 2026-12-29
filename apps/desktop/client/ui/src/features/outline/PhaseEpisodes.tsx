@@ -46,6 +46,7 @@ import {
 } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
 import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { EpisodeOutlinesLockBanner } from './EpisodeOutlinesLockBanner';
 import { SpringCollapse } from '../../shared/components/motion';
 import { VirtualList } from '../../shared/components/VirtualList';
 import { randomUUID } from '../../shared/util/id';
@@ -960,11 +961,7 @@ export function PhaseEpisodes({
 
   return (
     <section className="outline-pane-section outline-ep-sub" data-section="episodes">
-      {episodesLocked && (
-        <AlertBanner intent="warning" className="outline-ep-lockbar" role="status">
-          {t('outline.episodesLockedHint')}
-        </AlertBanner>
-      )}
+      {episodesLocked && <EpisodeOutlinesLockBanner showWhenSandbox t={t} />}
       <div className="outline-ep-header">
         <h3 className="outline-pane-section-title">{t('outline.phaseEpisodes')}</h3>
         <span className="outline-ep-count">

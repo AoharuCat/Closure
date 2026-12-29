@@ -459,6 +459,7 @@ agent:
   errorMissingRequiredToolsGeneric: "写作前必查资料未取得有效结果，本次写章已暂停；可点击继续写章重试。"
   errorReadonlyToolFailure: "写作前查资料连续出错，本次写章已暂停；请核对章节与设定后点击继续重试。"
   errorPhase1ParseFailed: "写前核查结果整理失败，本次写章已暂停；可点击继续写章重试。"
+  errorTurnAssignmentConflict: "断点续跑任务签名已失效（版本或上下文已变更），请重置断点或重新发起写章。"
   chainErrorDimSeparator: "、"
   chainErrorDimAtlas: "世界图册与空间位置"
   chainErrorDimCognition: "角色认知与信息差"

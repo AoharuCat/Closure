@@ -4,117 +4,158 @@ import { recountDraftWordCount } from './chapter-nodes';
 import { FEEDBACK_LEDGER_ARTIFACT_KEYS } from '@closure/shared-contracts';
 import { logger } from '../logger';
 
-// ── 09-13 子2 W3（design §2）：节点产出快照（chain-node-artifact）投影装配 ──
-//
-// 发射机制：装配处统一包装（withNodeArtifact——chapter-chain.ts createChapterChainNodes 尾部
-// 对全链 23 节点 map 应用；buildExtractionSegment 消费方 reExtractChapter 不传发射回调 = 零包装，
-// mirror onNodeDelta 缺省零回归）。包装在**节点 run 终态后**从返回 artifact 机械投影产 summary——
-// **不侵入节点实现**（快照是投影非节点职责）；唯一例外 = promise-emergence（登记动作 items 需要
-// actions 原始清单，节点 artifact 形态不敷投影 → 节点侧 additive 补字段 `actions?`，注明于该文件）。
-//
-// 发射时序（AC2 顺序结构性保证）：包装内 run 返回/抛错后先发本事件再 return/rethrow →
-// chainRunner 的 onNodeDone('done'/'error') 恒在其后；blocked 终态节点 run 不被调（DAG 前置拦截），
-// 由 chainRunner blocked 分支经 onNodeBlocked 发通用行（先于 onNodeDone('blocked')）。
-//
-// 投影守卫（design §7 风险表）：全部 unknown 安全读取（recordOf 防御）+ project 调用外层
-// try/catch 降级 line『（快照缺失）』不造数据 + 发射失败静默（可观测性绝不破节点行为）。
-// abort（AbortError）不是失败——不发光栅（run 级哨兵 aborted 帧归 workflow）。
-//
-// 量控（design §6 + CR 批 CR-1 统一）：items 封顶 50 / findings rows 封顶 50（total 保全量）/
-// 全部自由字符串字段截断 200（与 agent-loop.ts 既有 200 字 + '…' 先例同形——免两套常数形态）/
-// brief-card 整对象尺寸守卫 8K（超限降级 line——唯一整对象下发的 kind 不再无界）。
-//
-// expected_downstream_consumers:
-// - workflow.ts runChapterChain：onNodeArtifact 包装（补 seq 快照转 ChainStreamEvent）+
-//   onNodeBlocked（blocked 通用行，role 经 chainNodeArtifactRoleOf 解析）+
-//   onVerdictOverwritten（CR-3 覆写重发，经 emitChainNodeArtifactFor）。
-// - 子3（UI 写作页时间线）：产出卡数据源（五 kind 模板）。UI 镜像类型见
-//   client/ui/src/shared/store/chainStreamBuffer.ts。
+// Node artifact snapshot projection (`chain-node-artifact`): projects terminal node artifacts
+// into bounded UI summaries (brief-card / items / findings / route-decision / line) without
+// mutating node behavior. Projections run inside `withNodeArtifact` before `onNodeDone`.
 
-/** 装配层发射回调（workflow 注入——补 seq 快照后转 chain-node-artifact 事件）。 */
 export type ChainNodeArtifactEmit = (data: {
   nodeId: string;
   role: string;
   summary: ChainNodeArtifactSummary;
 }) => void;
 
-/** 单节点投影函数：run 终态后从 (run.artifacts, NodeResult) 机械投影 summary。 */
 export type NodeArtifactProjector = (
   run: RunSnapshot,
   result: { stateKey: string; artifact: unknown },
 ) => ChainNodeArtifactSummary;
 
-/** items / findings rows 封顶（design §6 量控——total 字段保全量计数）。 */
 export const CHAIN_ARTIFACT_ITEMS_CAP = 50;
-/** 文本截断上限（agent-loop.ts:609 既有先例同形：`slice(0, 200) + '…'`）。 */
 export const CHAIN_ARTIFACT_TEXT_CAP = 200;
-/**
- * brief-card 整对象尺寸守卫（CR 批 CR-1）：brief 是唯一整对象下发的 kind（此前 §6 量控唯一豁免）
- * ——JSON.stringify 超本上限降级 line『任务卡过大（N 字符）已省略展示』，事件载荷不再无界。
- */
+/** Brief-card serialized character budget; oversized briefs compact to core summary before line fallback. */
 export const CHAIN_ARTIFACT_BRIEF_CARD_CHAR_CAP = 8192;
 
-// ── 通用 helper（unknown 安全读取）──
-
 function recordOf(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  return value as Record<string, unknown>;
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
 }
+const strOf = (value: unknown): string => (typeof value === 'string' ? value : '');
+const numCount = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : 0;
+const truncate = (text: string, cap = CHAIN_ARTIFACT_TEXT_CAP): string =>
+  text.length > cap ? `${text.slice(0, cap)}…` : text;
+const rowsCapped = (rows: ChainNodeArtifactFindingRow[]) => ({
+  findings: rows.slice(0, CHAIN_ARTIFACT_ITEMS_CAP),
+  total: rows.length,
+});
 
-function strOf(value: unknown): string {
-  return typeof value === 'string' ? value : '';
-}
-
-function numCount(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
-
-function truncate(text: string, cap: number = CHAIN_ARTIFACT_TEXT_CAP): string {
-  return text.length > cap ? `${text.slice(0, cap)}…` : text;
-}
-
-function rowsCapped(rows: ChainNodeArtifactFindingRow[]): {
-  findings: ChainNodeArtifactFindingRow[];
-  total: number;
-} {
-  return { findings: rows.slice(0, CHAIN_ARTIFACT_ITEMS_CAP), total: rows.length };
-}
-
-/** 投影缺字段降级行（不造数据——design §7 风险表）。 */
 const MISSING_SUMMARY: ChainNodeArtifactSummary = { kind: 'line', line: '（快照缺失）' };
 
-/** error artifact 判定（mirror chainRunner isErrorArtifact——M4 前置守卫同判据）。 */
 function isErrorArtifactShape(artifact: unknown): boolean {
   return Boolean(
     artifact && typeof artifact === 'object' && (artifact as { error?: unknown }).error === true,
   );
 }
 
-/**
- * M4 通用终态行：error 终态（error artifact / 节点 throw 合成形态）→ line `节点失败：message 截断`。
- * 时间线 error 节点有产出痕迹而非「快照缺失」。
- */
 export function errorChainNodeArtifactLine(artifact: unknown): ChainNodeArtifactSummary {
   const message = strOf(recordOf(artifact)?.message) || 'unknown error';
   return { kind: 'line', line: `节点失败：${truncate(message)}` };
 }
 
-/**
- * M4 通用终态行：blocked 终态（DAG requiredArtifactKeys 缺失——节点 run 未被调，无 artifact
- * 可投影）→ line `节点受阻：chainRunner blocked message 截断`。
- */
 export function blockedChainNodeArtifactLine(message: string): ChainNodeArtifactSummary {
   return { kind: 'line', line: `节点受阻：${truncate(message)}` };
+}
+
+const BRIEF_ITEM_LABEL_KEYS =
+  'name,title,label,summary,directive,instruction,rule,goal,beat,sceneTitle,note,sceneId,promiseId,id'.split(
+    ',',
+  );
+
+function extractBriefRecordLabel(rec: Record<string, unknown>): string {
+  return BRIEF_ITEM_LABEL_KEYS.map((k) => strOf(rec[k]).trim()).find(Boolean) ?? '';
+}
+
+function collectBriefLabels(value: unknown, maxItems: number, itemCap: number): string[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const out: string[] = [];
+  for (const item of value) {
+    if (out.length >= maxItems) break;
+    const raw = typeof item === 'string' ? item : extractBriefRecordLabel(recordOf(item) ?? {});
+    if (raw.trim()) out.push(truncate(raw.trim(), itemCap));
+  }
+  return out;
+}
+
+function compactBriefText(value: unknown, charCap: number): string | undefined {
+  if (typeof value === 'string') return value.trim() ? truncate(value.trim(), charCap) : undefined;
+  if (!Array.isArray(value)) {
+    const label = extractBriefRecordLabel(recordOf(value) ?? {});
+    return label ? truncate(label, charCap) : undefined;
+  }
+  const parts = collectBriefLabels(value, 8, Math.min(charCap, 160));
+  if (parts.length === 0) return undefined;
+  const suffix = value.length > parts.length ? `…等共 ${value.length} 项` : '';
+  return truncate(`${parts.join('；')}${suffix}`, charCap);
+}
+
+function compactBriefList(value: unknown, maxItems: number, itemCap: number): string[] | undefined {
+  const titles = collectBriefLabels(value, maxItems, itemCap);
+  if (titles.length === 0) return undefined;
+  if (Array.isArray(value) && value.length > titles.length) titles.push(`…等共 ${value.length} 项`);
+  return titles;
+}
+
+function buildCompactBriefCandidate(
+  brief: Record<string, unknown>,
+  originalSize: number,
+  tier: 'standard' | 'tight' | 'minimal',
+): Record<string, unknown> | null {
+  const cap = tier === 'standard' ? 320 : tier === 'tight' ? 140 : 60;
+  const shortCap = tier === 'standard' ? 180 : tier === 'tight' ? 90 : 48;
+  const info = recordOf(brief.infoControl);
+  const compact: Record<string, unknown> = {};
+  const entries: Array<[string, unknown, number]> = [
+    ['goal', brief.goal, cap],
+    ['pov', brief.pov, shortCap],
+    ['tone', brief.tone, shortCap],
+    ['doNotWrite', brief.doNotWrite, cap],
+    ['mustHide', brief.mustHide ?? info?.mustHide, cap],
+    ['authorDirectives', brief.authorDirectives, cap],
+  ];
+  if (tier === 'standard') {
+    entries.push(
+      ['hintOnly', brief.hintOnly ?? info?.hintOnly, shortCap],
+      ['opening', brief.opening, shortCap],
+      ['ending', brief.ending, shortCap],
+      ['pacing', brief.pacing, shortCap],
+      ['nextHook', brief.nextHook, shortCap],
+    );
+  }
+  for (const [k, v, lim] of entries) {
+    const text = compactBriefText(v, lim);
+    if (text !== undefined) compact[k] = text;
+  }
+  if (tier !== 'minimal') {
+    const plotPoints = compactBriefList(
+      brief.plotPoints,
+      tier === 'standard' ? 10 : 5,
+      tier === 'standard' ? 100 : 60,
+    );
+    if (plotPoints) compact.plotPoints = plotPoints;
+  }
+  if (tier === 'standard') {
+    const promiseTasks = compactBriefList(brief.promiseTasks, 6, 80);
+    if (promiseTasks) compact.promiseTasks = promiseTasks;
+    if (typeof brief.readiness === 'string' && brief.readiness.length > 0)
+      compact.readiness = truncate(brief.readiness, 64);
+  }
+  if (Object.keys(compact).length === 0) return null;
+  compact.truncated = true;
+  compact.originalCharCount = originalSize;
+  return compact;
 }
 
 const briefCompilerProjector: NodeArtifactProjector = (_run, result) => {
   const brief = recordOf(result.artifact);
   if (!brief) return MISSING_SUMMARY;
   const size = JSON.stringify(brief).length;
-  if (size > CHAIN_ARTIFACT_BRIEF_CARD_CHAR_CAP) {
-    return { kind: 'line', line: `任务卡过大（${size} 字符）已省略展示` };
+  if (size <= CHAIN_ARTIFACT_BRIEF_CARD_CHAR_CAP) return { kind: 'brief-card', brief };
+  for (const tier of ['standard', 'tight', 'minimal'] as const) {
+    const compact = buildCompactBriefCandidate(brief, size, tier);
+    if (compact && JSON.stringify(compact).length <= CHAIN_ARTIFACT_BRIEF_CARD_CHAR_CAP)
+      return { kind: 'brief-card', brief: compact };
   }
-  return { kind: 'brief-card', brief };
+  return { kind: 'line', line: `任务卡过大（${size} 字符）已省略展示` };
 };
 
 const briefReviewerProjector: NodeArtifactProjector = (_run, result) => {
@@ -190,9 +231,6 @@ const draftWriterProjector: NodeArtifactProjector = (_run, result) => {
 };
 
 const revisionGuardProjector: NodeArtifactProjector = (run, result) => {
-  // clean 路径 stateKey='draft.initial'（guard 报告 mutate 进 run.artifacts['revision_guard']——
-  // mutate 在 return 前完成，投影读得到）；soft-violation 路径 result 本体即 guard 报告
-  //（hard-violation 是 error artifact——前置守卫先拦走通用行）。
   const guard = recordOf(run.artifacts['revision_guard']) ?? recordOf(result.artifact);
   const verdict = strOf(guard?.verdict);
   if (!guard || !verdict) return MISSING_SUMMARY;
@@ -528,26 +566,12 @@ const CHAIN_NODE_ARTIFACT_SPECS: Record<string, ChainNodeArtifactSpec> = {
   'multi-review-agent': { role: 'multi-review-agent', project: multiReviewProjector },
   'completeness-verify-node': { role: 'completeness-verify-agent', project: completenessProjector },
   'route-agent': { role: 'route-agent', project: routeProjector },
-  'world-extractor-physical': {
-    role: 'event-extractor-physical',
-    project: worldExtractorProjector('physical'),
-  },
-  'world-extractor-cognitive': {
-    role: 'event-extractor-cognitive',
-    project: worldExtractorProjector('cognitive'),
-  },
-  'world-extractor-emotional': {
-    role: 'event-extractor-emotional',
-    project: worldExtractorProjector('emotional'),
-  },
-  'world-extractor-relational': {
-    role: 'event-extractor-relational',
-    project: worldExtractorProjector('relational'),
-  },
-  'world-extractor-factional': {
-    role: 'event-extractor-factional',
-    project: worldExtractorProjector('factional'),
-  },
+  ...Object.fromEntries(
+    ['physical', 'cognitive', 'emotional', 'relational', 'factional'].map((axis) => [
+      `world-extractor-${axis}`,
+      { role: `event-extractor-${axis}`, project: worldExtractorProjector(axis) },
+    ]),
+  ),
   'world-merge-node': { role: 'world-merge-node', project: worldMergeProjector },
   'emotion-verify-node': { role: 'emotion-verify-node', project: emotionVerifyProjector },
   'promise-emergence-node': { role: 'promise-emergence-agent', project: promiseEmergenceProjector },
@@ -568,26 +592,12 @@ const CHAIN_NODE_ARTIFACT_SPECS: Record<string, ChainNodeArtifactSpec> = {
   'post-write-settle': { role: 'post-write-settle', project: compactPostWriteSettleProjector },
 };
 
-/**
- * 节点 id → 事件 role（blocked 通用行用——chainRunner onNodeBlocked 只持 nodeId，role 经本表
- * 单源解析；未知节点 id（mock 链 / 未来节点）→ nodeId 本身兜底）。
- */
+/** Resolves event role for a node id, falling back to the node id itself for unmapped nodes. */
 export function chainNodeArtifactRoleOf(nodeId: string): string {
   return CHAIN_NODE_ARTIFACT_SPECS[nodeId]?.role ?? nodeId;
 }
 
-/**
- * CR 批 CR-3：through verdict 强制覆写后的快照重发（chainRunner onVerdictOverwritten 消费）。
- *
- * chainRunner 的覆写分支（环 cap 超限 / optimizer_failed 强制升级 / CR-10 未知 verdict /
- * CR-1 空转断路）改写 through 产物后，装配层包装已发的原始 verdict 帧（如 auto_revise）成为
- * stale——时间线末帧与真实终态不一致。经本函数按发射形态表重投影**覆写后的** artifact 并发射
- *（route 词表 → route-decision 帧；plan 词表 → findings 帧——按 spec 表自动落对 kind）。
- *
- * - emit 缺省 / 表外 id → no-op（mock 链 / 非流式车道零回归）。
- * - 投影 throw → 降级『（快照缺失）』行 + logger.debug（CR-5：投影降级不留死静默）。
- * - 发射 throw → logger.debug 后丢弃（可观测性绝不破链）。
- */
+/** Re-projects and emits an overwritten loop-through verdict artifact; never throws into the chain. */
 export function emitChainNodeArtifactFor(
   nodeId: string,
   run: RunSnapshot,
@@ -617,19 +627,7 @@ export function emitChainNodeArtifactFor(
   }
 }
 
-/**
- * 装配处统一包装（design §2 发射点）：包装节点 run——终态后投影 summary 发射。
- *
- * - emit 缺省（测试 / reExtractChapter 链外车道 / 非流式路径）→ **原 def 引用返回**（零包装零回归）。
- * - spec 缺（表外节点 id——mock 链 / 未来节点）→ 原 def 返回（不发光栅，防误配）。
- * - error artifact 前置守卫（M4）：`{error:true}` 先于产物投影 → 通用 error 行；节点 throw
- *   （非 AbortError）→ 同款 error 行后原样 rethrow（chainRunner 合成 error artifact 路径）。
- * - AbortError 不发光栅（取消非失败；run 级哨兵 aborted 帧归 workflow）。
- * - 发射顺序结构性先于同节点 node-done（包装内先发再 return——chainRunner 的 onNodeDone
- *   在 run 返回后才调）。
- * - 可观测性绝不破节点行为：project/emit 全 try/catch（投影 throw 降级『（快照缺失）』行；
- *   emit throw 静默丢弃）。
- */
+/** Wraps a chain node to emit projected artifact summaries before `onNodeDone`; never breaks node execution. */
 export function withNodeArtifact(
   def: ChainNodeDef,
   emit: ChainNodeArtifactEmit | undefined,
@@ -642,8 +640,6 @@ export function withNodeArtifact(
     try {
       emit({ nodeId: def.id, role: spec.role, summary });
     } catch (err) {
-      // 可观测性发射失败（IPC 已死等）绝不破节点行为——静默丢弃；CR-5：低噪留痕
-      //（系统性死通道与安静系统不可区分——debug 一句，带 nodeId/error）。
       logger.debug(
         { nodeId: def.id, err: err instanceof Error ? err.message : String(err) },
         'chain-node-artifact: emit failed (observability dropped)',
@@ -669,11 +665,11 @@ export function withNodeArtifact(
           throw err;
         }
         try {
-          if (isErrorArtifactShape(result.artifact)) {
-            safeEmit(errorChainNodeArtifactLine(result.artifact));
-          } else {
-            safeEmit(spec.project(input.run, result));
-          }
+          safeEmit(
+            isErrorArtifactShape(result.artifact)
+              ? errorChainNodeArtifactLine(result.artifact)
+              : spec.project(input.run, result),
+          );
         } catch (err) {
           logger.debug(
             { nodeId: def.id, err: err instanceof Error ? err.message : String(err) },

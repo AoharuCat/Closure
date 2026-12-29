@@ -420,6 +420,7 @@ agent:
   errorMissingRequiredToolsGeneric: "As verificações prévias obrigatórias não retornaram resultados válidos. Clique em Continuar para tentar novamente."
   errorReadonlyToolFailure: "As consultas prévias falharam repetidamente. Verifique o capítulo e as configurações e tente novamente."
   errorPhase1ParseFailed: "Não foi possível organizar as notas de verificação prévia. Clique em Continuar para tentar novamente."
+  errorTurnAssignmentConflict: "A assinatura de retomada do ponto de verificação não é mais válida (a versão ou o contexto mudou). Redefina o ponto de verificação ou reinicie a escrita do capítulo."
   chainErrorDimSeparator: ", "
   chainErrorDimAtlas: "atlas do mundo e locais"
   chainErrorDimCognition: "conhecimento dos personagens e lacunas de informação"

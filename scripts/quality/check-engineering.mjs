@@ -25,6 +25,7 @@ import {
   runSelfTest as runArchitectureSelfTest,
   scanRepository,
 } from '../check-architecture.mjs';
+import { checkLockIntegrityGuards } from './check-lock-guards.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..', '..');
@@ -553,12 +554,14 @@ export async function main(argv) {
   const tsconfigIssues = checkStrictTsconfigs();
   const depIssues = checkForbiddenRuntimeDeps();
   const contractIssues = checkSharedContractsSurface();
+  const lockGuards = checkLockIntegrityGuards(ROOT);
   const architecture = checkArchitectureRatchet({ strictRatchet });
 
   const passed =
     tsconfigIssues.length === 0 &&
     depIssues.length === 0 &&
     contractIssues.length === 0 &&
+    lockGuards.issues.length === 0 &&
     architecture.passed;
 
   const report = {
@@ -568,6 +571,12 @@ export async function main(argv) {
     strictTsconfigs: { passed: tsconfigIssues.length === 0, issues: tsconfigIssues },
     forbiddenRuntimeDeps: { passed: depIssues.length === 0, issues: depIssues },
     sharedContractsSurface: { passed: contractIssues.length === 0, issues: contractIssues },
+    lockIntegrityGuards: {
+      passed: lockGuards.issues.length === 0,
+      registeredCodes: lockGuards.registeredCount,
+      scannedFiles: lockGuards.scannedFiles,
+      issues: lockGuards.issues,
+    },
     architectureRatchet: {
       passed: architecture.passed,
       selfTestChecks: architecture.selfTestChecks,
@@ -584,14 +593,20 @@ export async function main(argv) {
   } else if (passed) {
     console.log(
       `[engineering] PASS (${report.elapsedMs}ms) | strict-tsconfigs=${STRICT_TSCONFIGS.length} OK | ` +
-        `forbidden-deps=0 | contracts-surface=OK | architecture-ratchet=${architecture.totalViolations} baseline, 0 regressions` +
+        `forbidden-deps=0 | contracts-surface=OK | lock-guards=${lockGuards.registeredCount} codes OK | ` +
+        `architecture-ratchet=${architecture.totalViolations} baseline, 0 regressions` +
         (architecture.resolved.length > 0
           ? ` (${architecture.resolved.length} shrinkable via --update-baseline)`
           : ''),
     );
   } else {
     console.error(`[engineering] FAIL (${report.elapsedMs}ms):`);
-    for (const issue of [...tsconfigIssues, ...depIssues, ...contractIssues]) {
+    for (const issue of [
+      ...tsconfigIssues,
+      ...depIssues,
+      ...contractIssues,
+      ...lockGuards.issues,
+    ]) {
       console.error(`  - ${issue}`);
     }
     if (!architecture.passed) {

@@ -13,6 +13,16 @@ vi.mock('../src/shared/api/agent', async (importOriginal) => {
 
 import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
 import { ChainRunCard } from '../src/features/agent-panel/ChainRunCard';
+import { AgentAttentionRail } from '../src/features/agent-panel/AgentAttentionRail';
+import {
+  __clearWritingRunNavState,
+  isViewingWritingRunForSession,
+  openWritingRunView,
+  resetWritingRunAutoNavForSession,
+} from '../src/features/writing/writingRunNavigation';
+import { WritingPausedRun } from '../src/features/writing/WritingPausedRun';
+import { useModalStackStore } from '../src/shared/store/modalStackStore';
+import { documentBufferRegistry } from '../src/shared/store/documentBufferRegistry';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import {
@@ -217,5 +227,287 @@ describe('ChainRunCard — 终态错误续跑守卫与续跑错误清理', () =>
       seq: 1,
     });
     expect(useChapterReviewStore.getState().reviewResumeErrorBySession['sess-a']).toBeUndefined();
+  });
+
+  it('guards auto-nav rising edge, dirty manuscript toast, jump button visibility, and resume incident dedup', async () => {
+    __clearWritingRunNavState();
+    useToastStore.setState({ toasts: [] } as never);
+    const setActivePage = vi.fn();
+    const setWritingView = vi.fn();
+    const setSelectedChainSessionId = vi.fn();
+    const makeStore = (overrides: Record<string, unknown> = {}) => ({
+      getState: () => ({
+        currentProject: { path: '/proj-nav' },
+        activePage: 'outline',
+        writingView: 'manuscript' as const,
+        writingChapterId: 'ch1',
+        novelChapters: [
+          { id: 'ch1', sections: [{ id: 's1', sortOrder: 0, contentFile: 'chapters/ch1.md' }] },
+        ],
+        openFiles: [
+          {
+            path: '/proj-nav/chapters/ch1.md',
+            kind: 'markdown',
+            content: 'saved',
+            savedContent: 'saved',
+          },
+        ],
+        resolvedLocale: 'zh-CN',
+        setActivePage,
+        setWritingView,
+        setSelectedChainSessionId,
+        ...overrides,
+      }),
+    });
+
+    // Wrong project never auto-navigates.
+    expect(
+      openWritingRunView('sess-x', {
+        auto: true,
+        projectPath: '/other',
+        runKey: 'r1',
+        store: makeStore(),
+      }),
+    ).toBe(false);
+    // First rising edge jumps once.
+    expect(
+      openWritingRunView('sess-x', {
+        auto: true,
+        projectPath: '/proj-nav',
+        runKey: 'preparing:10',
+        store: makeStore(),
+      }),
+    ).toBe(true);
+    expect(setSelectedChainSessionId).toHaveBeenCalledWith('sess-x');
+    expect(setWritingView).toHaveBeenCalledWith('run');
+    expect(setActivePage).toHaveBeenCalledWith('writing');
+    // Same run or preparing->runId transition never yanks user back.
+    setWritingView.mockClear();
+    expect(
+      openWritingRunView('sess-x', {
+        auto: true,
+        projectPath: '/proj-nav',
+        runKey: 'run-real-1',
+        store: makeStore(),
+      }),
+    ).toBe(false);
+    expect(setWritingView).not.toHaveBeenCalled();
+    // Terminal reset clears `${sid}:*` keys and permits next run (or same key) to auto-navigate.
+    resetWritingRunAutoNavForSession('sess-x');
+    expect(
+      openWritingRunView('sess-x', {
+        auto: true,
+        projectPath: '/proj-nav',
+        runKey: 'run-real-2',
+        store: makeStore({
+          activePage: 'writing',
+          openFiles: [
+            {
+              path: '/proj-nav/chapters/ch1.md',
+              kind: 'markdown',
+              content: 'dirty!',
+              savedContent: 'saved',
+            },
+          ],
+        }),
+      }),
+    ).toBe(false);
+    expect(useToastStore.getState().toasts.length).toBeGreaterThan(0);
+
+    // documentBufferRegistry dirty, mainView=files, manuscriptInspection, and blocking modals guard auto-nav.
+    documentBufferRegistry.set('/proj-nav/chapters/ch1.md', 'dirty-buf', {
+      savedText: 'saved',
+      dirty: true,
+    });
+    expect(
+      openWritingRunView('sess-x', {
+        auto: true,
+        projectPath: '/proj-nav',
+        runKey: 'r-buf',
+        store: makeStore({ activePage: 'writing' }),
+      }),
+    ).toBe(false);
+    documentBufferRegistry.delete('/proj-nav/chapters/ch1.md');
+    expect(
+      openWritingRunView('sess-x', {
+        auto: true,
+        projectPath: '/proj-nav',
+        runKey: 'r-files',
+        store: makeStore({ mainView: 'files' }),
+      }),
+    ).toBe(false);
+    expect(
+      openWritingRunView('sess-x', {
+        auto: true,
+        projectPath: '/proj-nav',
+        runKey: 'r-insp',
+        store: makeStore({ manuscriptInspection: { id: 1 } }),
+      }),
+    ).toBe(false);
+    useModalStackStore.getState().pushModal({ id: 'test-dlg', priority: 'dialog' });
+    expect(
+      openWritingRunView('sess-x', {
+        auto: true,
+        projectPath: '/proj-nav',
+        runKey: 'r-modal',
+        store: makeStore(),
+      }),
+    ).toBe(false);
+    useModalStackStore.getState().removeModal('test-dlg');
+
+    // Manual call without concrete runKey never poisons auto-nav with `${sid}:active`.
+    setWritingView.mockClear();
+    expect(openWritingRunView('sess-manual', { store: makeStore() })).toBe(true);
+    expect(
+      openWritingRunView('sess-manual', {
+        auto: true,
+        projectPath: '/proj-nav',
+        store: makeStore(),
+      }),
+    ).toBe(true);
+    expect(
+      isViewingWritingRunForSession(
+        {
+          activePage: 'writing',
+          mainView: 'files',
+          writingView: 'run',
+          selectedChainSessionId: 'sess-a',
+        },
+        'sess-a',
+      ),
+    ).toBe(false);
+    expect(
+      isViewingWritingRunForSession(
+        {
+          activePage: 'writing',
+          mainView: 'page',
+          manuscriptInspection: { id: 1 },
+          writingView: 'run',
+          selectedChainSessionId: 'sess-a',
+        },
+        'sess-a',
+      ),
+    ).toBe(false);
+
+    // Jump button hides on target run view and shows elsewhere.
+    useAppStore.setState({
+      activePage: 'outline',
+      writingView: 'manuscript',
+      selectedChainSessionId: null,
+    } as never);
+    const r1 = render(
+      <ChainRunCard sessionId="sess-a" run={baseRun({ sessionId: 'sess-a', status: 'running' })} />,
+    );
+    expect(r1.getByTestId('chain-run-card-open-run-btn')).toBeTruthy();
+    r1.unmount();
+    useAppStore.setState({
+      activePage: 'writing',
+      writingView: 'run',
+      selectedChainSessionId: 'sess-a',
+    } as never);
+    const r2 = render(
+      <ChainRunCard sessionId="sess-a" run={baseRun({ sessionId: 'sess-a', status: 'running' })} />,
+    );
+    expect(r2.queryByTestId('chain-run-card-open-run-btn')).toBeNull();
+    r2.unmount();
+
+    // P1-1: Resume error suppresses ONLY matching error/aborted/interrupted chainRun incident (never swallows others).
+    const resumeIncident = {
+      incidentId: 'inc-resume-1',
+      subsystem: 'chapter-chain-resume',
+      sessionId: 'sess-a',
+      summary: '链段续跑失败：turn-assignment-conflict',
+      severity: 'error',
+      category: 'unknown',
+      at: 1,
+      actions: [],
+    };
+    const renderRail = (
+      inlineChainRun: {
+        sessionId?: string;
+        runId?: string;
+        status: string;
+        errorMessage?: string;
+      } | null,
+    ) =>
+      render(
+        <AgentAttentionRail
+          resolvedLocale="zh-CN"
+          sessionId="sess-a"
+          inlineChainRun={inlineChainRun}
+          enhancedStatus="idle"
+          enhancedGoals={[]}
+          onRetryEnhanced={() => {}}
+          hasLiveChatEnhancedGoal={false}
+          isDialoguePendingError={false}
+          showNativeResponseUnavailable={false}
+          showTurnStoppedLine={false}
+          hasSessionTailError={false}
+          error={null}
+          generating={false}
+          retryScope={{ sessionId: null, projectPath: null, disabled: true }}
+          retryMessage={null}
+          hasTurnCheckpoint={false}
+          onRetryMessage={() => {}}
+          onResumeContinue={() => {}}
+          onResumeRerun={() => {}}
+          onClearAgentError={() => {}}
+          t={(k) => k}
+        />,
+      );
+
+    useChapterReviewStore.setState({
+      reviewResumeErrorBySession: {
+        'sess-a': { code: 'error', message: 'turn-assignment-conflict' },
+      },
+    });
+    useAppStore.setState({ runtimeIncidentCards: [resumeIncident] } as never);
+    const dedupRail = renderRail({ sessionId: 'sess-a', status: 'error', errorMessage: 'other' });
+    expect(dedupRail.queryByTestId('agent-attention-rail')).toBeNull();
+    dedupRail.unmount();
+
+    const noCardRail = renderRail(null);
+    expect(noCardRail.queryByTestId('agent-attention-rail')).not.toBeNull();
+    noCardRail.unmount();
+
+    const pausedRail = renderRail({ sessionId: 'sess-a', status: 'paused' });
+    expect(pausedRail.queryByTestId('agent-attention-rail')).not.toBeNull();
+    pausedRail.unmount();
+
+    useAppStore.setState({
+      runtimeIncidentCards: [{ ...resumeIncident, summary: 'different-error-text' }],
+    } as never);
+    const diffErrRail = renderRail({ sessionId: 'sess-a', status: 'error', errorMessage: 'other' });
+    expect(diffErrRail.queryByTestId('agent-attention-rail')).not.toBeNull();
+    diffErrRail.unmount();
+
+    // P1-5: pausedStage 'draft' + researchSuspension renders open-dialogue button and hides view-draft button.
+    const suspRun = baseRun({ sessionId: 'sess-susp', runId: 'run-susp', status: 'paused' });
+    useAppStore.setState({
+      currentProject: { path: '/proj-nav', name: 'Nav', projectId: 'p-nav', type: 'novel' },
+      chainRunBySession: { 'sess-susp': suspRun },
+      resolvedLocale: 'zh-CN',
+    } as never);
+    useChapterReviewStore.setState({
+      pausedReviewBySession: {
+        'sess-susp': {
+          type: 'chapter_review',
+          stage: 'draft',
+          chainRunId: 'run-susp',
+          chapterId: 'ch1',
+          resumeOptions: ['redo', 'abort'],
+          researchSuspension: {
+            kind: 'research-suspension',
+            reason: 'verify details',
+            pendingQuestionIds: ['q1'],
+            at: 1,
+          },
+        } as never,
+      },
+    });
+    const suspView = render(<WritingPausedRun sessionId="sess-susp" run={suspRun} />);
+    expect(suspView.getByTestId('writing-paused-open-dialogue-btn')).toBeTruthy();
+    expect(suspView.queryByText('查看草稿')).toBeNull();
+    suspView.unmount();
   });
 });

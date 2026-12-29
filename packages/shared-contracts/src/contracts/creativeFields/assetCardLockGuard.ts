@@ -3,6 +3,12 @@ import { isPlainRecord as isPlainRecordGuard } from '../../utils/pureHelpers';
 import type { CardSchemaSpec } from '../card-schema';
 import type { assetCardTypeSchema } from './assetCardDomainFields';
 import type { AssetCard, AssetCardLockScope, AssetCardMutationActor } from './assetCardUnionSchema';
+export {
+  PROJECT_EDIT_LOCK_ERROR_CODES,
+  findLockedEpisodesTouchedByActions,
+  type DomainMutationActor,
+  type ProjectEditLockErrorCode,
+} from './projectEditLockErrors';
 
 type AssetCardTypeLiteral = z.infer<typeof assetCardTypeSchema>;
 

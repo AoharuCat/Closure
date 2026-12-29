@@ -45,25 +45,20 @@ import { withProjectLock, isProjectLockHeld } from '@closure/storage-engine/fs/p
 import {
   createCardRelationsPort,
   readCharacterGraphLayout,
-  readCharacterGraphWriteState,
+  type GraphLockCommand,
 } from '../main/characterGraph/commands';
 import {
   CHARACTER_GRAPH_ACTION_KIND,
   installCharacterGraphNativeHost,
 } from '../main/characterGraph/nativeOwner';
 import { createNativeAuthorActionWriter } from '../main/runtime/piDurable/nativeAuthorActionWrite';
-import {
-  nativeSourceHash,
-  nativeSourceJson,
-  parseNativeToolProducer,
-  NATIVE_TOOL_PRODUCER_REVISION,
-} from '../main/runtime/piDurable/nativeOperationTool';
-import { readNativeChapterSourceReceiptsInTx } from '../main/runtime/nativeChapterSourceReceipt';
+import { nativeSourceHash, nativeSourceJson } from '../main/runtime/piDurable/nativeOperationTool';
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
 } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
+import { createCharacterGraphNativeFixture } from './helpers/characterGraphNativeFixture';
 import { rmBestEffort } from './rmBestEffort';
 
 const runtimes = new Set<ClosurePiDurableRuntime>(),
@@ -75,181 +70,8 @@ afterEach(async () => {
   resetSqliteVecState();
   for (const home of homes.splice(0)) rmBestEffort(home);
 });
-async function fixture(keepHome = false, noNodes = false, allCardTypes = false) {
-  if (!keepHome) {
-    environment.home = mkdtempSync(path.join(tmpdir(), 'graph-native-owner-'));
-    homes.push(environment.home);
-    mkdirSync(path.join(environment.home, WORKSPACE_DIRECTORY_NAME, 'data'), { recursive: true });
-  }
-  const root = mkdtempSync(path.join(environment.home, 'project-'));
-  allowPath(root);
-  let document = projectDocumentSchema.parse({
-    ...createEmptyProjectDocument('Graph native'),
-    episode_outlines: [{ id: 'ep-one', index: 0, title: 'First' }],
-    asset_cards: ['a', 'b', 'hidden', 'nonlocal'].map((id) => ({
-      id,
-      name: id,
-      type: 'character',
-      summary: '',
-      status: 'active',
-    })),
-    field_metadata: {
-      relationship_graph: {
-        version: 4,
-        source: 'user',
-        locked: false,
-        stale: false,
-        dependsOn: [],
-      },
-    },
-    relationship_graph: {
-      version: 33,
-      nodes: ['a', 'b', 'hidden', 'nonlocal'].map((id) => ({
-        id: `node-${id}`,
-        assetCardId: id,
-        label: id,
-        type: 'character',
-      })),
-      edges: [
-        {
-          id: 'same-local-edge',
-          from: 'node-a',
-          to: 'node-b',
-          relationType: 'mentor',
-          label: 'before',
-        },
-        { id: 'parallel', from: 'node-a', to: 'node-b', relationType: 'alliance' },
-        { id: 'reverse', from: 'node-b', to: 'node-a', relationType: 'rivalry' },
-        { id: 'unshown', from: 'node-hidden', to: 'node-b', relationType: 'debt' },
-      ],
-    },
-  });
-  if (noNodes) {
-    document.episode_outlines = [];
-    document.asset_cards = document.asset_cards?.filter(
-      (card) => card.id === 'a' || card.id === 'b',
-    );
-    document.relationship_graph!.nodes = [];
-    document.relationship_graph!.edges = [];
-  }
-  if (allCardTypes) {
-    document.episode_outlines = [];
-    document = projectDocumentSchema.parse({
-      ...document,
-      asset_cards: [
-        ...document.asset_cards!,
-        ...assetCardTypeSchema.options
-          .filter((type) => type !== 'character')
-          .map((type) => ({ id: type, name: '同名合成卡', type })),
-      ],
-    });
-  }
-  saveProject(root, document);
-  if (allCardTypes)
-    await withProjectLock(root, () => {
-      document = upgradeNarrativeDomainProject(root, () => {
-        if (!isProjectLockHeld(root)) throw new Error('fixture-lock-missing');
-      })!;
-    });
-  const { projectId } = ensureProject({
-    name: document.meta.name,
-    type: 'novel',
-    path: root,
-    localFingerprint: root,
-  });
-  reindexRelationGraph(document.relationship_graph, projectId);
-  const runtimeOptions = {
-    dbPath: path.join(root, WORKSPACE_DIRECTORY_NAME, 'runtime/pi-durable.sqlite'),
-    openMode: 'create' as const,
-    ownerId: 'graph-owner',
-    actor: 'graph-author',
-    projectPath: root,
-    models: makeFauxModels().models,
-    settings: NO_RETRY_NO_COMPACTION,
-  };
-  mkdirSync(path.dirname(runtimeOptions.dbPath), { recursive: true });
-  let runtime = await openClosurePiDurableRuntime(runtimeOptions);
-  runtimes.add(runtime);
-  let live = true;
-  const install = () =>
-    installCharacterGraphNativeHost({
-      runtime,
-      actor: runtimeOptions.actor,
-      projectId,
-      capture: {
-        projectPath: root,
-        assertCurrent() {
-          if (!live) throw new Error('fixture-document-replaced');
-        },
-      },
-    });
-  let host = install();
-  const current = () =>
-    host.producer.resolveContext(projectId, 'authored', { signal: new AbortController().signal });
-  return {
-    root,
-    projectId,
-    current,
-    get host() {
-      return host;
-    },
-    get runtime() {
-      return runtime;
-    },
-    invalidate() {
-      live = false;
-    },
-    state: () => readCharacterGraphWriteState(projectId),
-    async command(operationId = 'same-operation'): Promise<GraphSemanticCommand> {
-      const context = await current();
-      return {
-        context,
-        operationId,
-        expectedSemanticRevision: context.semanticRevision,
-        authority: { kind: 'user', actionId: `action:${operationId}` },
-        delta: {
-          op: 'update-edge',
-          edgeId: 'same-local-edge',
-          patch: { label: 'after', strength: 0, actuality: 'established' },
-        },
-      };
-    },
-    async qualifiedSourceReceipts() {
-      return runtime.adapter.transactionSyncQueued((tx) => {
-        const rows = tx.allSync<{ session_id: string; authority_json: string }>(
-          "SELECT session_id,authority_json FROM closure_pi_occurrences WHERE origin='native-operation-tool' AND status='confirmed'",
-        );
-        return rows.flatMap((row) => {
-          const native = parseNativeToolProducer(
-            JSON.parse(row.authority_json).revisions[NATIVE_TOOL_PRODUCER_REVISION],
-          );
-          return readNativeChapterSourceReceiptsInTx(tx, {
-            operation: native.operation,
-            actor: 'graph-author',
-            projectPath: root,
-            sessionIds: [row.session_id],
-            qualifyOccurrence(occurrence) {
-              const actual = parseNativeToolProducer(
-                JSON.parse(occurrence.authority_json ?? '').revisions[
-                  NATIVE_TOOL_PRODUCER_REVISION
-                ],
-              );
-              host.owner.qualifyOriginalInTx(tx, actual);
-              return nativeSourceHash(actual.operation) === nativeSourceHash(native.operation);
-            },
-          });
-        });
-      });
-    },
-    async cold() {
-      await runtime.close();
-      runtimes.delete(runtime);
-      runtime = await openClosurePiDurableRuntime({ ...runtimeOptions, openMode: 'existing-only' });
-      runtimes.add(runtime);
-      host = install();
-    },
-  };
-}
+const fixture = (keepHome = false, noNodes = false, allCardTypes = false) =>
+  createCharacterGraphNativeFixture(environment, homes, runtimes, keepHome, noNodes, allCardTypes);
 
 it('uses actual graph author authority for all card relations, retains stable mappings on reopen, and reconciles native receipts', async () => {
   const f = await fixture(false, false, true);
@@ -329,7 +151,7 @@ it('uses actual graph author authority for all card relations, retains stable ma
   expect(f.state().graph.nodes).toEqual(mapping);
 });
 
-it('keeps character-only native commands narrow and refuses generic relations at a locked card', async () => {
+it('keeps character-only native commands narrow, allows author relations on locked cards, and refuses deprecated endpoints', async () => {
   const f = await fixture(false, false, true);
   const context = await f.current();
   const role = await f.command('role-cannot-write-prop');
@@ -351,7 +173,7 @@ it('keeps character-only native commands narrow and refuses generic relations at
   });
   await withProjectLock(f.root, () => {
     const state = f.state();
-    state.document.asset_cards!.find((card) => card.id === 'prop')!.locked = true;
+    state.document.asset_cards!.find((card) => card.id === 'prop')!.status = 'deprecated';
     saveProject(f.root, state.document);
   });
   const latest = await f.current(),
@@ -359,7 +181,7 @@ it('keeps character-only native commands narrow and refuses generic relations at
   expect(
     await port.apply({
       surface: 'card-relations',
-      operationId: 'locked-card-relation',
+      operationId: 'deprecated-card-relation',
       context: latest,
       expectedSemanticRevision: latest.semanticRevision,
       authority: { kind: 'user', actionId: 'actual-click' },
@@ -371,7 +193,10 @@ it('keeps character-only native commands narrow and refuses generic relations at
         relation: { relationType: 'custom' },
       },
     }),
-  ).toMatchObject({ status: 'rejected', message: expect.stringContaining('endpoint-locked') });
+  ).toMatchObject({
+    status: 'rejected',
+    message: expect.stringContaining('endpoint-card-unavailable'),
+  });
   expect(f.state().semanticRevision).toBe(context.semanticRevision);
   expect(
     f
@@ -383,6 +208,32 @@ it('keeps character-only native commands narrow and refuses generic relations at
       "SELECT status FROM closure_pi_occurrences WHERE origin='native-operation-tool'",
     ),
   ).toEqual([{ status: 'failed-no-effect' }, { status: 'failed-no-effect' }]);
+  await withProjectLock(f.root, () => {
+    const state = f.state();
+    Object.assign(state.document.asset_cards!.find((card) => card.id === 'prop')!, {
+      status: 'active',
+      locked: true,
+      lockScope: 'full_card',
+    });
+    saveProject(f.root, state.document);
+  });
+  const afterRestore = await f.current();
+  expect(
+    await port.apply({
+      surface: 'card-relations',
+      operationId: 'author-locked-card-relation',
+      context: afterRestore,
+      expectedSemanticRevision: afterRestore.semanticRevision,
+      authority: { kind: 'user', actionId: 'actual-click' },
+      delta: {
+        op: 'add-relation',
+        edgeId: 'author-allowed',
+        fromCardId: 'a',
+        toCardId: 'prop',
+        relation: { relationType: 'custom' },
+      },
+    }),
+  ).toMatchObject({ status: 'applied' });
 });
 
 it('commits a real graph author original/read scope and actual native delta receipt without a model attempt', async () => {
@@ -1237,4 +1088,84 @@ it('skips closure_relation index writes during authored bootstrap for SHOWCASE_S
   } finally {
     clearEphemeralShowcaseProject();
   }
+});
+
+it('executes set-node-lock and set-edge-lock end-to-end via native host (apply, undo, AI refusal, readRecovery)', async () => {
+  const f = await fixture();
+  const applyLock = async (
+    operationId: string,
+    delta: GraphLockCommand['delta'],
+    authority: GraphLockCommand['authority'] = { kind: 'user', actionId: `action:${operationId}` },
+  ) => {
+    const context = await f.current();
+    return f.host.writes.apply({
+      operationId,
+      context,
+      expectedSemanticRevision: context.semanticRevision,
+      authority,
+      delta,
+    } as unknown as GraphSemanticCommand);
+  };
+
+  // 1. set-node-lock apply + undo
+  const lockNode = await applyLock('lock-node-a', {
+    op: 'set-node-lock',
+    nodeId: 'node-a',
+    locked: true,
+  });
+  expect(lockNode).toMatchObject({ status: 'applied', semanticRevision: 5 });
+  expect(f.state().graph.nodes.find((n) => n.id === 'node-a')?.locked).toBe(true);
+  if (lockNode.status !== 'applied' || !lockNode.undoToken) throw new Error('expected undoToken');
+
+  const undoNode = await f.host.writes.undo({
+    operationId: 'undo-lock-node-a',
+    projectId: f.projectId,
+    originalOperationId: 'lock-node-a',
+    expectedSemanticRevision: 5,
+    authority: { kind: 'user', actionId: 'action:undo-lock-node-a' },
+    undoToken: lockNode.undoToken,
+  });
+  expect(undoNode).toMatchObject({ status: 'applied', semanticRevision: 6 });
+  expect(f.state().graph.nodes.find((n) => n.id === 'node-a')?.locked).toBe(false);
+
+  // 2. set-edge-lock apply + undo
+  const lockEdge = await applyLock('lock-edge-1', {
+    op: 'set-edge-lock',
+    edgeId: 'same-local-edge',
+    locked: true,
+  });
+  expect(lockEdge).toMatchObject({ status: 'applied', semanticRevision: 7 });
+  expect(f.state().graph.edges.find((e) => e.id === 'same-local-edge')?.locked).toBe(true);
+  if (lockEdge.status !== 'applied' || !lockEdge.undoToken) throw new Error('expected undoToken');
+
+  const undoEdge = await f.host.writes.undo({
+    operationId: 'undo-lock-edge-1',
+    projectId: f.projectId,
+    originalOperationId: 'lock-edge-1',
+    expectedSemanticRevision: 7,
+    authority: { kind: 'user', actionId: 'action:undo-lock-edge-1' },
+    undoToken: lockEdge.undoToken,
+  });
+  expect(undoEdge).toMatchObject({ status: 'applied', semanticRevision: 8 });
+  expect(f.state().graph.edges.find((e) => e.id === 'same-local-edge')?.locked).toBe(false);
+
+  // 3. Non-user authority is unconditionally refused by native owner before any write
+  const revBeforeAi = f.state().semanticRevision;
+  await expect(
+    applyLock(
+      'ai-lock-node-refused',
+      { op: 'set-node-lock', nodeId: 'node-a', locked: true },
+      { kind: 'ai-execution', grantId: 'grant-1' },
+    ),
+  ).rejects.toThrow();
+  expect(f.state().semanticRevision).toBe(revBeforeAi);
+  expect(f.state().graph.nodes.find((n) => n.id === 'node-a')?.locked).toBe(false);
+
+  // 4. Cold restart + readRecovery succeeds cleanly with settled set-node-lock / set-edge-lock actions
+  await f.cold();
+  const recovery = await f.host.readRecovery();
+  expect(recovery.format).toBe('closure-character-graph-recovery');
+  expect(recovery.operations.map((o) => o.request.operationId)).toEqual(
+    expect.arrayContaining(['undo-lock-node-a', 'undo-lock-edge-1']),
+  );
 });

@@ -298,10 +298,10 @@
       "file": "apps/desktop/agent/src/runtime/chainRunner.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1675 lines (limit 800)",
-      "line": 1675,
+      "sample": "1670 lines (limit 800)",
+      "line": 1670,
       "count": 1,
-      "maxLines": 1675
+      "maxLines": 1670
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/runtime/drawVariants.ts|<file-lines>|max-lines:800",
@@ -617,10 +617,10 @@
       "file": "apps/desktop/client/shell/main/characterGraph/nativeOwner.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1421 lines (limit 800)",
-      "line": 1421,
+      "sample": "1360 lines (limit 800)",
+      "line": 1360,
       "count": 1,
-      "maxLines": 1421
+      "maxLines": 1360
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/characterGraph/producer.ts|<file-lines>|max-lines:800",
@@ -1090,10 +1090,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/assetCardsHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1075 lines (limit 800)",
-      "line": 1075,
+      "sample": "1066 lines (limit 800)",
+      "line": 1066,
       "count": 1,
-      "maxLines": 1075
+      "maxLines": 1066
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/cardSchemaAndGraphHandlers.ts|<file-lines>|max-lines:800",
@@ -1387,10 +1387,10 @@
       "file": "apps/desktop/client/shell/main/ipc/worldSimV2Ipc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4021 lines (limit 800)",
-      "line": 4021,
+      "sample": "4020 lines (limit 800)",
+      "line": 4020,
       "count": 1,
-      "maxLines": 4021
+      "maxLines": 4020
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/lifecycle/mainShutdownCoordinator.ts|<file-lines>|max-lines:800",
@@ -1816,10 +1816,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/WorkbenchTaskCapsule.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "927 lines (limit 800)",
-      "line": 927,
+      "sample": "925 lines (limit 800)",
+      "line": 925,
       "count": 1,
-      "maxLines": 927
+      "maxLines": 925
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/assets/AssetsPanel.tsx|<file-lines>|max-lines:800",
@@ -1981,10 +1981,10 @@
       "file": "apps/desktop/client/ui/src/features/characterGraph/CharacterGraphWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1447 lines (limit 800)",
-      "line": 1447,
+      "sample": "1435 lines (limit 800)",
+      "line": 1435,
       "count": 1,
-      "maxLines": 1447
+      "maxLines": 1435
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/characterGraph/domain/commands.ts|<file-lines>|max-lines:800",
@@ -2344,10 +2344,10 @@
       "file": "apps/desktop/client/ui/src/features/outline/OutlineSandboxView.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1499 lines (limit 800)",
-      "line": 1499,
+      "sample": "1496 lines (limit 800)",
+      "line": 1496,
       "count": 1,
-      "maxLines": 1499
+      "maxLines": 1496
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/outline/PhaseEpisodes.tsx|<file-lines>|max-lines:800",
@@ -2355,10 +2355,10 @@
       "file": "apps/desktop/client/ui/src/features/outline/PhaseEpisodes.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2088 lines (limit 800)",
-      "line": 2088,
+      "sample": "2085 lines (limit 800)",
+      "line": 2085,
       "count": 1,
-      "maxLines": 2088
+      "maxLines": 2085
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/outline/PhaseTitleRuleQuickCard.tsx|<file-lines>|max-lines:800",
@@ -2729,10 +2729,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/WritingPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1285 lines (limit 800)",
-      "line": 1285,
+      "sample": "1167 lines (limit 800)",
+      "line": 1167,
       "count": 1,
-      "maxLines": 1285
+      "maxLines": 1167
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/api/visualStudioApi.ts|<file-lines>|max-lines:800",
@@ -2817,10 +2817,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/agentEvents.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1919 lines (limit 800)",
-      "line": 1919,
+      "sample": "1903 lines (limit 800)",
+      "line": 1903,
       "count": 1,
-      "maxLines": 1919
+      "maxLines": 1903
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/agentSettingsSlice.ts|<file-lines>|max-lines:800",
@@ -2861,10 +2861,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/creativeFieldsSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1928 lines (limit 800)",
-      "line": 1928,
+      "sample": "1922 lines (limit 800)",
+      "line": 1922,
       "count": 1,
-      "maxLines": 1928
+      "maxLines": 1922
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/fileTabsSlice.ts|<file-lines>|max-lines:800",
@@ -4334,10 +4334,10 @@
       "file": "apps/desktop/agent/src/nodes/chain-node-artifact.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "689 lines (limit 500)",
-      "line": 689,
+      "sample": "685 lines (limit 500)",
+      "line": 685,
       "count": 1,
-      "maxLines": 689
+      "maxLines": 685
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/compactChapterChain.ts|<file-lines>|max-lines:500",
@@ -5104,10 +5104,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/episodeOutlinesHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "797 lines (limit 500)",
-      "line": 797,
+      "sample": "795 lines (limit 500)",
+      "line": 795,
       "count": 1,
-      "maxLines": 797
+      "maxLines": 795
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/ipc/toolHandlers/hindsightToolHandlers.ts|<file-lines>|max-lines:500",
@@ -6072,10 +6072,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/cardRelationsController.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "717 lines (limit 500)",
-      "line": 717,
+      "sample": "713 lines (limit 500)",
+      "line": 713,
       "count": 1,
-      "maxLines": 717
+      "maxLines": 713
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/setting/CustomSchemaFieldsSection.tsx|<file-lines>|max-lines:500",
@@ -6303,10 +6303,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/ChainTimeline.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "617 lines (limit 500)",
-      "line": 617,
+      "sample": "536 lines (limit 500)",
+      "line": 536,
       "count": 1,
-      "maxLines": 617
+      "maxLines": 536
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/chainTimelineView.ts|<file-lines>|max-lines:500",
@@ -6347,10 +6347,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/WritingPausedRun.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "587 lines (limit 500)",
-      "line": 587,
+      "sample": "508 lines (limit 500)",
+      "line": 508,
       "count": 1,
-      "maxLines": 587
+      "maxLines": 508
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/pages/projects/ProjectsPage.tsx|<file-lines>|max-lines:500",
@@ -8052,10 +8052,10 @@
       "file": "packages/storage-engine/src/sync/fieldSyncBridge.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "539 lines (limit 500)",
-      "line": 539,
+      "sample": "530 lines (limit 500)",
+      "line": 530,
       "count": 1,
-      "maxLines": 539
+      "maxLines": 530
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/storage-engine/src/sync/localProjectRepository.ts|<file-lines>|max-lines:500",

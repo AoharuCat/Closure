@@ -420,6 +420,7 @@ agent:
   errorMissingRequiredToolsGeneric: "Les vérifications préalables requises n'ont renvoyé aucun résultat valide. Cliquez sur Continuer pour réessayer."
   errorReadonlyToolFailure: "Les recherches préalables ont échoué à plusieurs reprises. Vérifiez le chapitre et les paramètres, puis réessayez."
   errorPhase1ParseFailed: "Impossible d'organiser les notes de vérification préalable. Cliquez sur Continuer pour réessayer."
+  errorTurnAssignmentConflict: "La signature de reprise du point de contrôle n'est plus valide (version ou contexte modifié). Réinitialisez le point de contrôle ou relancez la rédaction du chapitre."
   chainErrorDimSeparator: ", "
   chainErrorDimAtlas: "atlas du monde et lieux"
   chainErrorDimCognition: "connaissances des personnages et écarts d'information"

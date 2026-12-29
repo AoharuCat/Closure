@@ -370,7 +370,21 @@ settingPage:
   chipRemoveAria: "Quitar {item}"
   locked:
     banner: "Las fichas del códice están bloqueadas (solo lectura)"
+    episodeOutlinesBanner: "Los resúmenes por capítulo están bloqueados (solo lectura). Desbloquea para seguir editando."
+    sceneGraphBanner: "La estructura narrativa está bloqueada (solo lectura). Desbloquea para seguir editando."
+    relationshipGraphBanner: "El grafo de relaciones está bloqueado (solo lectura). Desbloquea para seguir editando."
     unlock: "Desbloquear"
+  lockError:
+    cardLocked: "Esta ficha del códice tiene protección contra cambios y no se guardó la edición. Ajusta su modo de bloqueo e inténtalo de nuevo."
+    fieldLocked: "La sección «{field}» está bloqueada en solo lectura y no se guardó la edición. Pulsa Desbloquear en la parte superior de la página."
+    fieldLockedGeneric: "Esta sección está bloqueada en solo lectura y no se guardó la edición. Pulsa Desbloquear en la parte superior de la página."
+    assetCardsFieldLocked: "Las fichas del códice están bloqueadas en conjunto, por lo que no se pueden guardar cambios vinculados. Pulsa Desbloquear primero en la página de fichas."
+    relationEndpointLocked: "Una ficha o nodo en un extremo de esta relación está bloqueado u obsoleto. Libera el bloqueo e inténtalo de nuevo."
+    relationEdgeLocked: "Esta relación está bloqueada individualmente y no puede editarse ni eliminarse ahora. Desbloquéala e inténtalo de nuevo."
+    relationPerspectiveLocked: "La ficha de personaje de perspectiva referenciada está bloqueada u obsoleta. Libera el bloqueo e inténtalo de nuevo."
+    perspectiveCardLocked: "La ficha de personaje de perspectiva está bloqueada, por lo que esta relación no puede modificarse ahora. Libera el bloqueo primero."
+    endpointCardLocked: "Una ficha vinculada a esta relación está bloqueada, por lo que no puede modificarse ahora. Libera el bloqueo primero."
+    episodeLocked: "Este resumen de episodio está bloqueado y no puede modificarse ahora. Desbloquéalo primero en la vista de episodios."
   adultHidden:
     banner: "El modo para todos los públicos está activo: {count} ficha(s) de ajuste solo para adultos están ocultas y volverán a mostrarse automáticamente al cambiar al modo adulto o de doble pista."
   fieldUnsupported: "Aún no editable en formulario"

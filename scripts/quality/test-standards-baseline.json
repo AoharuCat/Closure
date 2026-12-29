@@ -49,7 +49,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/chain-node-artifact.test.ts",
-      "maxLines": 1877
+      "maxLines": 1870
     },
     {
       "rule": "max-test-file-lines",
@@ -523,18 +523,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/characterGraphCommands.test.ts",
-      "maxLines": 633
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/characterGraphNative.test.ts",
       "maxLines": 824
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/characterGraphOwnerNative.test.ts",
-      "maxLines": 1241
+      "maxLines": 1172
     },
     {
       "rule": "max-test-file-lines",
@@ -1689,7 +1684,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/sync/fieldSyncBridge.test.ts",
-      "maxLines": 893
+      "maxLines": 887
     },
     {
       "rule": "max-test-file-lines",
@@ -1834,7 +1829,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/worldSimV2Repository.test.ts",
-      "maxLines": 1204
+      "maxLines": 1176
     },
     {
       "rule": "max-test-file-lines",

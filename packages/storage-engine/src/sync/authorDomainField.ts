@@ -1,16 +1,59 @@
 import {
   asPlainRecord,
   assetCardsSchema,
+  canonical,
+  checkLockedCardMutation,
+  episodeOutlinesSchema,
   isAssetCardLocked,
   isPlainRecord,
-  relationshipGraphSchema,
   preserveNarrativeLegacyFields,
-  canonical,
   projectDocumentSchema,
+  relationshipGraphSchema,
+  resolveAssetCardLockScope,
+  type CardSchemaSpec,
   type CreativeFieldKey,
+  type DomainMutationActor,
 } from '@closure/shared-contracts';
+import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
+
+export class FieldVersionConflictError extends Error {
+  readonly code = 'field-version-conflict' as const;
+  readonly field: CreativeFieldKey;
+  readonly expectedVersion: number;
+  readonly actualVersion: number;
+
+  constructor(field: CreativeFieldKey, expectedVersion: number, actualVersion: number) {
+    super(
+      `field-version-conflict: ${field} expected v${expectedVersion}, actual v${actualVersion}`,
+    );
+    this.name = 'FieldVersionConflictError';
+    this.field = field;
+    this.expectedVersion = expectedVersion;
+    this.actualVersion = actualVersion;
+  }
+}
+
+export function resolveCardSchemaForDomainActor(
+  projectPath: string,
+  actor: DomainMutationActor,
+  field: CreativeFieldKey,
+  explicit?: CardSchemaSpec | null,
+): CardSchemaSpec | null | undefined {
+  if (explicit !== undefined || actor === 'author_ui' || field !== 'asset_cards') {
+    return explicit;
+  }
+  try {
+    return readCardSchemaOptionalSync(projectPath);
+  } catch {
+    return null;
+  }
+}
 
 export type PrepareAuthorDomainFieldOptions = {
+  /** Required explicit mutation actor separating author UI sovereignty from AI guardrails. */
+  actor: DomainMutationActor;
+  /** Optional custom card schema for custom field lock policies (`core_identity` / `full_card`). */
+  cardSchema?: CardSchemaSpec | null;
   /** Card IDs undergoing an explicit full-card replacement (clears omitted optional
    * author fields like `details`/`basics`/`tier` while still enforcing readonly
    * identity/type/legacyFields/lock invariants). Omitted = partial merge preserving
@@ -18,17 +61,51 @@ export type PrepareAuthorDomainFieldOptions = {
   replaceAssetCardIds?: readonly string[];
 };
 
+function buildCardDiffPatch(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  depth = 0,
+): Record<string, unknown> {
+  const diff: Record<string, unknown> = {};
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  for (const key of keys) {
+    const prev = before[key];
+    const next = after[key];
+    if (canonical(prev) === canonical(next)) continue;
+    if (depth < 3 && isPlainRecord(prev) && isPlainRecord(next)) {
+      const nested = buildCardDiffPatch(prev, next, depth + 1);
+      if (Object.keys(nested).length > 0) diff[key] = nested;
+    } else {
+      // Represent deleted keys as `null` so `checkLockedCardMutation` inspects the path
+      // (undefined entries are skipped by `collectPatchLeafPaths`).
+      diff[key] = next === undefined ? null : next;
+    }
+  }
+  return diff;
+}
+
+export type AuthorDomainSnapshot = Pick<
+  import('zod').z.infer<typeof projectDocumentSchema>,
+  'asset_cards' | 'relationship_graph' | 'field_metadata'
+> & {
+  episode_outlines?: import('zod').z.infer<typeof projectDocumentSchema>['episode_outlines'];
+};
+
+export const AUTHOR_DOMAIN_FIELDS = new Set<CreativeFieldKey>([
+  'asset_cards',
+  'relationship_graph',
+  'episode_outlines',
+]);
+
 /** Metadata preservation and domain locks at the one existing field writer.
  * Host/native authority remains outside this pure preparation; this issues none. */
 export function prepareAuthorDomainField(
-  project: Pick<
-    import('zod').z.infer<typeof projectDocumentSchema>,
-    'asset_cards' | 'relationship_graph' | 'field_metadata'
-  >,
+  project: AuthorDomainSnapshot,
   field: CreativeFieldKey,
   input: unknown,
-  options?: PrepareAuthorDomainFieldOptions,
+  options: PrepareAuthorDomainFieldOptions,
 ): unknown {
+  const isAuthor = options.actor === 'author_ui';
   const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
   const requireDomain = (condition: unknown, reason: string): void => {
     if (!condition) throw new Error(`project-edit/${reason}`);
@@ -42,7 +119,7 @@ export function prepareAuthorDomainField(
       'ambiguous-card-id',
     );
     const old = new Map(previous.map((card) => [card.id, card]));
-    const replaceIds = options?.replaceAssetCardIds?.length
+    const replaceIds = options.replaceAssetCardIds?.length
       ? new Set(options.replaceAssetCardIds)
       : undefined;
     const merged = values.map((value) => {
@@ -85,11 +162,53 @@ export function prepareAuthorDomainField(
       preserveNarrativeLegacyFields({ asset_cards: merged }).asset_cards,
     );
     requireDomain(new Set(cards.map((card) => card.id)).size === cards.length, 'ambiguous-card-id');
-    const after = new Map(cards.map((card) => [card.id, card]));
-    for (const card of previous)
-      if (isAssetCardLocked(card))
-        requireDomain(after.has(card.id) && same(card, after.get(card.id)), 'card-locked');
+    if (!isAuthor) {
+      const after = new Map(cards.map((card) => [card.id, card]));
+      for (const card of previous) {
+        const nextCard = after.get(card.id);
+        if (!nextCard) {
+          if (isAssetCardLocked(card)) requireDomain(false, 'card-locked');
+          continue;
+        }
+        if (same(card, nextCard)) continue;
+        const diffPatch = buildCardDiffPatch(
+          card as unknown as Record<string, unknown>,
+          nextCard as unknown as Record<string, unknown>,
+        );
+        const check = checkLockedCardMutation(card, diffPatch, options.actor, {
+          cardSchema: options.cardSchema ?? null,
+        });
+        requireDomain(!check.blocked && check.blockedPaths.length === 0, 'card-locked');
+      }
+    }
     return input === undefined ? undefined : cards;
+  }
+  if (field === 'episode_outlines') {
+    const values = input === undefined ? [] : input;
+    if (!Array.isArray(values)) return input;
+    const parsed = episodeOutlinesSchema.parse(values);
+    requireDomain(
+      new Set(parsed.map((ep) => ep.id)).size === parsed.length,
+      'ambiguous-episode-id',
+    );
+    if (isAuthor) return input === undefined ? undefined : parsed;
+    const prevParsed = episodeOutlinesSchema.safeParse(project.episode_outlines ?? []);
+    const previous = prevParsed.success ? prevParsed.data : (project.episode_outlines ?? []);
+    const prevLockedIds = new Set(
+      previous.filter((ep) => ep.status === 'locked').map((ep) => ep.id),
+    );
+    const after = new Map(parsed.map((ep) => [ep.id, ep]));
+    for (const ep of previous) {
+      if (ep.status !== 'locked') continue;
+      const nextEp = after.get(ep.id);
+      requireDomain(nextEp && same(ep, nextEp), 'episode-locked');
+    }
+    for (const nextEp of parsed) {
+      if (nextEp.status === 'locked') {
+        requireDomain(prevLockedIds.has(nextEp.id), 'episode-locked');
+      }
+    }
+    return input === undefined ? undefined : parsed;
   }
   if (field !== 'relationship_graph') return input;
   const next = relationshipGraphSchema.parse(
@@ -107,9 +226,13 @@ export function prepareAuthorDomainField(
     );
   }
   if (same(before, next)) return input === undefined ? undefined : next;
-  requireDomain(!project.field_metadata?.asset_cards?.locked, 'asset-cards-field-locked');
+  if (!isAuthor) {
+    requireDomain(!project.field_metadata?.asset_cards?.locked, 'asset-cards-field-locked');
+  }
   const cards = project.asset_cards ?? [];
-  const endpoint = (graph: typeof next, id: string) => {
+  const isCardFullLocked = (card: (typeof cards)[number]) =>
+    isAssetCardLocked(card) && resolveAssetCardLockScope(card) === 'full_card';
+  const endpoint = (graph: typeof next, id: string, isNextState: boolean) => {
     const node = graph.nodes.find((row) => row.id === id);
     requireDomain(node, 'relation-endpoint-missing');
     if (!node) return;
@@ -122,10 +245,15 @@ export function prepareAuthorDomainField(
       matches.length === 1 && matches[0]!.type === node.type,
       'relation-card-unavailable',
     );
-    requireDomain(
-      !node.locked && !isAssetCardLocked(matches[0]!) && matches[0]!.status !== 'deprecated',
-      'relation-endpoint-locked',
-    );
+    if (isNextState) {
+      requireDomain(matches[0]!.status !== 'deprecated', 'relation-card-unavailable');
+    }
+    if (!isAuthor) {
+      requireDomain(
+        !node.locked && !isCardFullLocked(matches[0]!) && matches[0]!.status !== 'deprecated',
+        'relation-endpoint-locked',
+      );
+    }
   };
   const oldNodes = new Map(before.nodes.map((node) => [node.id, node]));
   const newNodes = new Map(next.nodes.map((node) => [node.id, node]));
@@ -139,8 +267,9 @@ export function prepareAuthorDomainField(
         (oldNode.assetCardId === newNode.assetCardId && oldNode.type === newNode.type),
       'relation-node-identity-readonly',
     );
-    if (oldNode) endpoint(before, id);
-    if (newNode) endpoint(next, id);
+    if (!isAuthor) requireDomain(!oldNode?.locked, 'relation-endpoint-locked');
+    if (oldNode) endpoint(before, id, false);
+    if (newNode) endpoint(next, id, true);
     if (!newNode)
       requireDomain(
         !next.edges.some((edge) => edge.from === id || edge.to === id),
@@ -153,23 +282,58 @@ export function prepareAuthorDomainField(
     const oldEdge = oldEdges.get(id),
       newEdge = newEdges.get(id);
     if (same(oldEdge, newEdge)) continue;
-    requireDomain(!oldEdge?.locked, 'relation-edge-locked');
-    for (const [graph, edge] of [
-      [before, oldEdge],
-      [next, newEdge],
+    if (!isAuthor) requireDomain(!oldEdge?.locked && !newEdge?.locked, 'relation-edge-locked');
+    for (const [graph, edge, isNextState] of [
+      [before, oldEdge, false],
+      [next, newEdge, true],
     ] as const)
       if (edge) {
-        endpoint(graph, edge.from);
-        endpoint(graph, edge.to);
+        endpoint(graph, edge.from, isNextState);
+        endpoint(graph, edge.to, isNextState);
         if (edge.perspectiveCardId) {
           const perspectives = cards.filter((card) => card.id === edge.perspectiveCardId);
           requireDomain(perspectives.length === 1, 'relation-perspective-unavailable');
-          requireDomain(
-            !isAssetCardLocked(perspectives[0]!) && perspectives[0]!.status !== 'deprecated',
-            'relation-perspective-locked',
-          );
+          if (isNextState) {
+            requireDomain(
+              perspectives[0]!.status !== 'deprecated',
+              'relation-perspective-unavailable',
+            );
+          }
+          if (!isAuthor) {
+            requireDomain(
+              !isCardFullLocked(perspectives[0]!) && perspectives[0]!.status !== 'deprecated',
+              'relation-perspective-locked',
+            );
+          }
         }
       }
   }
   return input === undefined ? undefined : next;
+}
+
+/** Pure dry-run preflight across all author-domain fields before any native effect begins. */
+export function preflightAuthorDomainPatches(
+  before: AuthorDomainSnapshot,
+  patches: ReadonlyArray<{ field: CreativeFieldKey; data: unknown }>,
+  options: PrepareAuthorDomainFieldOptions,
+): void {
+  const domain: Record<string, unknown> = {
+    asset_cards: structuredClone(before.asset_cards),
+    relationship_graph: structuredClone(before.relationship_graph),
+    episode_outlines: structuredClone(before.episode_outlines),
+    field_metadata: structuredClone(before.field_metadata),
+  };
+  for (const patch of patches) {
+    if (!AUTHOR_DOMAIN_FIELDS.has(patch.field)) continue;
+    domain[patch.field] = prepareAuthorDomainField(
+      domain as AuthorDomainSnapshot,
+      patch.field,
+      patch.data,
+      {
+        actor: options.actor,
+        cardSchema: options.cardSchema,
+        replaceAssetCardIds: options.replaceAssetCardIds,
+      },
+    );
+  }
 }

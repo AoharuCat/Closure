@@ -37,12 +37,18 @@ import {
 export const FINAL_CHECKPOINT_SUPPLEMENTED_KEY = 'final_checkpoint_supplemented';
 export const NATIVE_CHAIN_EXECUTION_KEY = 'native_chain_execution';
 
+interface NativeChainExecutionNodeState {
+  attempt: number;
+  completed: boolean;
+  failed?: boolean;
+}
+
 interface NativeChainExecutionState {
   version: 1;
   projectPath: string;
   parentSessionId: string;
   executionKey: string;
-  nodes: Record<string, { attempt: number; completed: boolean }>;
+  nodes: Record<string, NativeChainExecutionNodeState>;
   loops: Record<string, { from: string; through: string; cap: number; count: number }>;
   revisionCount?: number;
 }
@@ -72,7 +78,8 @@ function nativeExecutionState(
           !node ||
           !Number.isSafeInteger(node.attempt) ||
           node.attempt < 1 ||
-          typeof node.completed !== 'boolean',
+          typeof node.completed !== 'boolean' ||
+          (node.failed !== undefined && typeof node.failed !== 'boolean'),
       )
     ) {
       throw new Error('native-chain-execution:checkpoint-conflict');
@@ -132,86 +139,13 @@ declare module '../contracts/run' {
   }
 }
 
-// ── Story 4.0 写章战术链段：runChain 驱动器（design §4.1 / implement.md 4.2/4.3）──
-//
-// runChain = subgraph 战术层执行器（ADR-17 两层分层）：顺序驱动 ChainNodeDef[] 节点，经 RunSnapshot.artifacts
-// 流转 artifact，挂 checkpoint（brief/draft/verdict + revision-guard 动态），through 节点判回环 verdict 后
-// 驱动链内回环（auto_revise/revise → pointer 跳回环 from 续跑，上限 cap，超限强制 escalate-pause）。
-//
-// **不升一等概念**（spec line 126）：简单顺序驱动 + 声明式 loops 数组（双环并存），不建完整图引擎。
-// 证明比裸 subgraph 好后再升。
-//
-// 链流程重排（09-13 W1a）核心语义变化：
-// - **链内回环取代 break 交 leader**（翻 7.4 候选④）：auto_revise 不再以 status='auto_revise_pending'
-//   break 出主循环交 leader 驱动 redo——环体（新链 C1-C7 含意图编译 + 保义护栏）在链内收敛，leader 只在
-//   escalate-pause / stage checkpoint pause 介入。7.4 候选④反对的是「裸改稿不过护栏」，新环体含编译 +
-//   护栏，反对理由消失。`auto_revise_pending` 状态退役。
-// - **loops 数组化**：单 revisionLoop → 多环并存（规划环 [brief-compiler→brief-reviewer] cap 2 + 自审环
-//   [revision-optimizer→route] cap 3）。两环 verdict 各读 through 产物（plan_review verdict 词表 /
-//   route_decision decision 词表），readLoopVerdict 单源词汇映射（纯机械，范式判据 ✓——判决值归 LLM）。
-// - **escalate-pause 统一机制**（R4b）：through 判 escalate / 环 cap 超限 → status='paused' +
-//   run.escalatePause=true + persist（onCheckpoint 通道，pause 决策忽略——escalate-pause 无条件）。与
-//   stage 人审暂停共用 paused 形态但 resume 路径不同：裁决 accept → resume 续跑 / revise → resume redo
-//   回环；入口层（write_chapter）据 summary.escalatePause 分派裁决编排。
-// - **环计数按 runChain 调用独立**：人审 redo / escalate 裁决 revise 重入 = 新 runChain 调用 → 计数归零
-//   （design §2 M3 拍板：人已花注意力，重启预算；跨人审累计无意义）。
-// - **optimizer_failed 信号消费（W1c 契约）**：C1 revision-optimizer 编译失败产 `optimizer_failed`
-//   artifact → 失败圈的 through 判决强制升级 escalate-pause（R6① 永不假 pass）。信号圈作用域：
-//   环 from 节点开跑时清上圈残留（新圈三入口统一：首圈 / 回环 / resume-redo）。
-// - **CR 批（09-13 review findings）**：
-//   - CR-1 环入口机械断路器：连续两圈入口指纹相同（draft.initial.text 未变 + guard 同判）= 确定性
-//     空转 → 按 cap 超限矩阵短路 escalate（省每圈 ~7 节点 LLM 空烧；纯代码判据零 LLM）。
-//   - CR-10 未知 verdict 不假 pass：through 节点产出词表外判决值 → escalate-pause（不再防御透传
-//     前进——透传 = 把未知判决当 pass 跑完 E 段，违「永不假 pass」红线）。
-//   - CR-3a escalate-accept 续跑补发终稿 checkpoint：route escalate-pause 裁决 accept 后 route 已在
-//     completedNodes（终稿 checkpoint 结构性跳过）→ resume 入口补发一次 stage='final'（suggest/
-//     readonly 档人审终稿；auto 档 continue 零行为差），标记 artifact 防补发死环。
-//   - CR-2a 规划环灰区裁决材料：cap 耗尽不再 stub 覆写 plan_review（findings 保真），summarize 投影
-//     planEscalate 载荷（loopLabel='plan'）+ planReviewSkipped 观测标记。
-//
-// 范式判据（ADR-3 / .trellis/spec/core/creative-vs-mechanical.md）：runChain 本身是纯代码编排（机械分派），
-// 不做语义判断——回环 verdict 归 LLM（through 节点判），runChain 只机械执行 LLM 判定（跳回环体 /
-// escalate-pause / 终态前进）。brief 编译节点的 #6 汇编也是纯代码（别处）。
-//
-// context isolation（ADR-17）：runChain 返完整 RunSnapshot，但 runChapterChain 只把
-// summarizeRunSnapshot(snapshot) 回给 leader（不灌内部 trace）。
 /**
- * 顺序驱动链段节点（design §4.1）。
+ * Sequential chapter-chain driver with declarative in-chain loops, checkpoint staging,
+ * escalate-pause handling, and durable native execution attempt tracking.
  *
- * 流程：
- * 1. 初始化 RunSnapshot（artifacts = initialArtifacts 浅拷贝；pendingNodes = chain ids 减 resumed）。
- * 2. （resume）跳过 resumedCompletedNodes 的连续 completed 前缀（initialArtifacts 须含其产出）。
- * 3. 顺序跑每节点：
- *    - abort 预检：signal.aborted → status='aborted' + onCheckpoint 持久 + 抛 ChainAbortedError。
- *    - DAG 依赖检查：contract.requiredArtifactKeys 缺失 → status='blocked' + errors 记录 + break。
- *    - node.run({run, requirement}) → {stateKey, artifact}。
- *    - error artifact 检查（artifact.error===true，Step 2 flag）→ status='error' + errors 记录 + break（链段不崩）。
- *    - 写 run.artifacts[stateKey]=artifact + completedNodes 记录。
- *    - **through 节点回环处理（loops 任一 through 命中 pointer，先于 checkpoint staging）**：
- *      verdict=loop 家族（auto_revise/revise）且环 cap 内 → pointer 跳回环 from + continue（链内回环，
- *      不 fire checkpoint——非暂停形态）；cap 超限 → 强制 escalate（覆写 through verdict artifact + errors
- *      记录）→ escalate-pause。verdict=escalate 家族 → escalate-pause（route 词表 escalate_user 先经 onAccept
- *      产 chapter_accept 裁决材料）。verdict=accept_as_truth → **终稿 checkpoint fire**（checkpointStage
- *      'final'，W2——onAccept 已移 E 段完成后；pause → break，否则自然前进 E 段）。verdict=pass（规划环）→
- *      落穿 generic staging 正常前进。
- *    - checkpoint stage（brief/draft，以及非 through 节点的 final/verdict）→ **await** onCheckpoint(stage, run)；
- *      返 {action:'pause'} → status='paused' + currentNodeId 停该 checkpoint 节点 + break（design §3.2 / §2 Option A，Story 4.3）。
- *      **through 节点的终稿 checkpoint 不在此 fire**——accept 路径在上方回环处理段终态处理后 fire
- *      （CR-08-02-autonomy-modes-001，防 readonly 模式 final pause 抢断终态处理致 silent data loss）。
- *
- * escalate-pause（灰区裁决暂停，R4b 统一机制）：
- * - 触发：through 判 escalate 家族（route=escalate_user / plan_review=escalate）/ 环 cap 超限强制 escalate。
- * - 动作：route 词表先 onAccept 产 chapter_accept（裁决材料，D4 v2 对称）→ persist（onCheckpoint 通道，
- *   pause 决策忽略）→ status='paused' + escalatePause=true + break（currentNodeId 停 through 节点）。
- * - resume 语义（入口层分派）：裁决 accept → resume 续跑（旧链无剩节点即完成；新链续 D→E→F）；
- *   裁决 revise → resume redo 回环（feedback 注入）；auto 档 auto-trust → 链内直接继续（不暂停的档位
- *   处置在入口层 hardEscalatePolicy，chainRunner 只提供暂停形态）。
- *
- * abort/resume（design §4.1 / §4.6）：
- * - abort：signal.aborted → status='aborted' + onCheckpoint(lastStage, run)（让 Step 5 持久 chainSnapshot）
- *   + 抛 ChainAbortedError（携 snapshot，runChapterChain catch 后可读 .snapshot）。
- * - resume：resumedCompletedNodes 跳过已完成节点（节点重跑须 idempotent——LLM 节点重跑产出可能不同，4.0 接受）。
- *   4.0 in-memory 持久（resume 跨 abort 不跨进程重启）；disk 持久 follow-up（design §4.6 记档）。
+ * Resuming skips `resumedCompletedNodes`; failed nodes advance `nativeExecution.nodes[id].attempt`
+ * so native retries allocate a fresh revision instead of colliding with frozen bindings, while
+ * incomplete writer continuations (`isWriterOutputIncomplete`) retain the same attempt.
  */
 /**
  * Optional upstream enhancement artifacts whose absence should degrade with a warning
@@ -512,15 +446,29 @@ export async function runChain(opts: RunChainOptions, deps: RunChainDeps): Promi
     }
 
     let result: { stateKey: string; artifact: unknown };
+    let threwFromNode = false;
     try {
       const previous = nativeExecution?.nodes[def.id];
-      const nodeExecution = nativeExecution
+      const previousFailed =
+        previous !== undefined &&
+        !previous.completed &&
+        (previous.failed === true ||
+          (previous.failed === undefined &&
+            !(
+              isDraftWriterNodeId(def.id) &&
+              isWriterOutputIncomplete(run.artifacts[WRITER_OUTPUT_KEY])
+            ) &&
+            hasLegacyErrorArtifactForNode(run.artifacts, def)));
+      const nodeExecution: NativeChainExecutionNodeState | undefined = nativeExecution
         ? {
-            attempt: previous ? previous.attempt + (previous.completed ? 1 : 0) : 1,
+            attempt: previous
+              ? previous.attempt + (previous.completed || previousFailed ? 1 : 0)
+              : 1,
             completed: false,
           }
         : undefined;
       if (nativeExecution && nodeExecution) nativeExecution.nodes[def.id] = nodeExecution;
+      if (previousFailed) clearNodeErrorArtifacts(run.artifacts, def);
       const scope = opts.nativeChainScope ?? opts.durableChainScope;
       result = scope
         ? await runWithChainNodeScope(
@@ -553,6 +501,7 @@ export async function runChain(opts: RunChainOptions, deps: RunChainDeps): Promi
         throw new ChainAbortedError(run);
       }
       const msg = err instanceof Error ? err.message : String(err);
+      threwFromNode = true;
       // synthesize error artifact（用节点 producedArtifactKeys[0] 或 def.id 作 stateKey）；不在此 pushError，
       // 让下方 isErrorArtifact 路径统一簿记一次（避免 throw + error-artifact 双记）。
       const errorStateKey = def.node.contract?.producedArtifactKeys?.[0] ?? def.id;
@@ -568,6 +517,7 @@ export async function runChain(opts: RunChainOptions, deps: RunChainDeps): Promi
       throw new ChainAbortedError(run);
     }
     if (isErrorArtifact(result.artifact)) {
+      if (nativeExecution && !threwFromNode) nativeExecution.nodes[def.id].failed = true;
       run.artifacts[result.stateKey] = result.artifact;
       run.status = 'error';
       const msg = (result.artifact as { message?: string }).message ?? 'unknown error';
@@ -1145,6 +1095,51 @@ function isErrorArtifact(artifact: unknown): boolean {
   return Boolean(
     artifact && typeof artifact === 'object' && (artifact as { error?: unknown }).error === true,
   );
+}
+
+/** Explicit node-returned error artifact (excludes catch-synthesized `threw: ` artifacts). */
+function isExplicitNodeErrorArtifact(artifact: unknown): boolean {
+  if (!isErrorArtifact(artifact)) return false;
+  const message = (artifact as { message?: unknown }).message;
+  return !(typeof message === 'string' && message.startsWith('threw: '));
+}
+
+/** Legacy snapshot (without `nodes[id].failed`) check for an explicit error artifact owned by `def`. */
+function hasLegacyErrorArtifactForNode(
+  artifacts: Record<string, unknown>,
+  def: ChainNodeDef,
+): boolean {
+  const keys = new Set<string>([def.id, ...(def.node.contract?.producedArtifactKeys ?? [])]);
+  for (const key of keys) {
+    const candidate = artifacts[key];
+    if (isExplicitNodeErrorArtifact(candidate)) {
+      const owner = (candidate as { nodeId?: unknown }).nodeId;
+      if (owner === undefined || owner === def.id) return true;
+    }
+  }
+  for (const value of Object.values(artifacts)) {
+    if (isExplicitNodeErrorArtifact(value) && (value as { nodeId?: unknown }).nodeId === def.id) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Clears stale error artifacts owned by `def` before starting a new retry attempt. */
+function clearNodeErrorArtifacts(artifacts: Record<string, unknown>, def: ChainNodeDef): void {
+  const keys = new Set<string>([def.id, ...(def.node.contract?.producedArtifactKeys ?? [])]);
+  for (const key of keys) {
+    const candidate = artifacts[key];
+    if (isErrorArtifact(candidate)) {
+      const owner = (candidate as { nodeId?: unknown }).nodeId;
+      if (owner === undefined || owner === def.id) delete artifacts[key];
+    }
+  }
+  for (const [key, value] of Object.entries(artifacts)) {
+    if (isErrorArtifact(value) && (value as { nodeId?: unknown }).nodeId === def.id) {
+      delete artifacts[key];
+    }
+  }
 }
 
 /** AbortError 判定（节点内部取消传播；mirror createLlmNode.isAbortError）。 */

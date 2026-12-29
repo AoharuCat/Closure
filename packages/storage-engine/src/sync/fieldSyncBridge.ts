@@ -1,10 +1,17 @@
-import { prepareAuthorDomainField } from './authorDomainField';
+import {
+  FieldVersionConflictError,
+  prepareAuthorDomainField,
+  resolveCardSchemaForDomainActor,
+} from './authorDomainField';
+export { FieldVersionConflictError } from './authorDomainField';
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import {
   assertScenePlanStateUnchanged,
   sceneGraphSchema,
   scenePlanSourceBasisSchema,
+  type CardSchemaSpec,
+  type DomainMutationActor,
   type SceneGraph,
   type SourceRef,
   type CreativeFieldKey,
@@ -56,28 +63,12 @@ function loadProjectForFieldEdit(projectPath: string) {
   };
 }
 
-export class FieldVersionConflictError extends Error {
-  readonly code = 'field-version-conflict' as const;
-  readonly field: CreativeFieldKey;
-  readonly expectedVersion: number;
-  readonly actualVersion: number;
-
-  constructor(field: CreativeFieldKey, expectedVersion: number, actualVersion: number) {
-    super(
-      `field-version-conflict: ${field} expected v${expectedVersion}, actual v${actualVersion}`,
-    );
-    this.name = 'FieldVersionConflictError';
-    this.field = field;
-    this.expectedVersion = expectedVersion;
-    this.actualVersion = actualVersion;
-  }
-}
-
 export type OnFieldEditedOptions = {
   source?: 'user' | 'agent';
   reason?: string;
   replaceAssetCardIds?: readonly string[];
   expectedVersion?: number;
+  cardSchema?: CardSchemaSpec | null;
 };
 
 export type OnFieldEditedResult = {
@@ -245,15 +236,12 @@ function qualifyPreparedSceneGraph(
 
   const makeStaleNoop = (staleReason: string): PreparedSceneGraphCommitResult => {
     const currentCasVersion = getSceneGraphCasVersion(projectPath);
-    console.warn(
-      '[fieldSyncBridge] stale scene-graph write skipped via monotonic version CAS (no-op/resync)',
-      {
-        projectPath: sceneGraphCasKey(projectPath),
-        staleReason,
-        preparedCasVersion,
-        currentCasVersion,
-      },
-    );
+    console.warn('[fieldSyncBridge] stale scene-graph write skipped via monotonic version CAS', {
+      projectPath: sceneGraphCasKey(projectPath),
+      staleReason,
+      preparedCasVersion,
+      currentCasVersion,
+    });
     return {
       syncEvent: createSyncEvent({
         source: options.source,
@@ -304,29 +292,32 @@ function prepareFieldEdit(
   quarantined: ProjectQuarantineInfo | null,
   field: CreativeFieldKey,
   newData: unknown,
-  options?: { source?: 'user' | 'agent'; reason?: string; replaceAssetCardIds?: readonly string[] },
+  options?: OnFieldEditedOptions,
   saveOptions?: { allowCrossTurn?: boolean },
 ) {
-  newData = prepareAuthorDomainField(
-    project,
-    field,
-    newData,
-    options?.replaceAssetCardIds ? { replaceAssetCardIds: options.replaceAssetCardIds } : undefined,
-  );
   const source = options?.source ?? 'user';
   const reason = options?.reason ?? `用户编辑了 ${field}`;
-
+  const actor: DomainMutationActor = source === 'agent' ? 'agent_tool' : 'author_ui';
+  const cardSchema = resolveCardSchemaForDomainActor(
+    projectPath,
+    actor,
+    field,
+    options?.cardSchema,
+  );
+  newData = prepareAuthorDomainField(project, field, newData, {
+    actor,
+    ...(cardSchema !== undefined ? { cardSchema } : {}),
+    ...(options?.replaceAssetCardIds ? { replaceAssetCardIds: options.replaceAssetCardIds } : {}),
+  });
   const next = structuredClone(project) as Record<string, any>;
-
   if (!next.field_metadata) next.field_metadata = {};
   const currentMeta = next.field_metadata[field] ?? defaultFieldMeta();
-
-  if (currentMeta.locked) {
-    throw new Error(`Field ${field} is locked and cannot be edited`);
-  }
-
-  const fromVersion = currentMeta.version;
-  const toVersion = fromVersion + 1;
+  if (currentMeta.locked)
+    throw new Error(
+      `project-edit/field-locked:${field} (Field ${field} is locked and cannot be edited)`,
+    );
+  const fromVersion = currentMeta.version,
+    toVersion = fromVersion + 1;
 
   const priorStale = Object.values(project.field_metadata ?? {}).filter(
     (meta) => meta?.stale || meta?.diagnosticBasis,

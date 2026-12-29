@@ -6,6 +6,7 @@ import type { GraphReconcileResult } from '@closure/shared-contracts/contracts/c
 import { characterGraphRead } from '../../shared/api/characterGraph';
 import { registerProjectReset } from '../../shared/store/resetRegistry';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { stripElectronIpcInvokePrefix } from '../../shared/utils/projectEditErrorDisplay';
 import { createGraphCommandController } from './domain/commands';
 import type { GraphCommandController, GraphProducerPort, GraphWritePort } from './domain/types';
 import type { GraphNavigationPort } from './uiTypes';
@@ -57,7 +58,9 @@ function createHost(projectId: string, projectPath: string, api: CharacterGraphE
       publish({
         request,
         status: 'unknown',
-        message: error instanceof Error ? error.message : String(error),
+        message: stripElectronIpcInvokePrefix(
+          error instanceof Error ? error.message : String(error),
+        ),
       });
     }
   };

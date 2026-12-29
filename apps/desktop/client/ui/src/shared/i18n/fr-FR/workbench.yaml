@@ -18,6 +18,9 @@ workbench:
     briefPaused: "La fiche de plan du chapitre est prête et en attente de confirmation. Poursuivez la rédaction ou révisez le plan."
     briefRevisePlaceholder: "Remarques facultatives pour modifier le plan…"
     revisePlan: "Modifier le plan"
+    researchSuspensionTitle: "En attente de validation avant rédaction"
+    researchSuspensionHint: "La vérification préalable est en pause en attente de votre réponse. Ouvrez le panneau de dialogue à droite pour confirmer et continuer."
+    openDialogue: "Ouvrir le dialogue"
   discussionPlanTitle: Plan de discussion
   discussionPlanChoice: Choisissez si vous souhaitez lancer ce plan de discussion. Tout changement de participants ou de tâche nécessitera un nouvel accord.
   discussionPlanUnavailable: Impossible de vérifier ce plan de discussion. Actualisez la session avant de répondre.

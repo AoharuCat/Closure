@@ -72,6 +72,11 @@ import {
 } from './chainTimeline';
 import { parseBridgeConsentError, useAgyBridgeStore } from './agyBridgeStore';
 import { isChatD, mergeChatDCard, omitSessionChatIncidentCards } from './sessionChatIncidentCards';
+import {
+  handleChainStreamAutoNav,
+  registerWritingRunNavStore,
+  resolveChainNodeDoneRunPatch,
+} from '../../features/writing/writingRunNavigation';
 import { randomUUID } from '../util/id';
 import { hasDesktopMethod } from '../api/callDesktop';
 
@@ -538,6 +543,7 @@ const initedStores = new WeakSet<object>();
 type WindowWithAgentEventsToken = Window & { __agentEventsUnsubscribe?: () => void };
 
 export function initAgentEvents<S extends AgentDispatchState>(store: AgentDispatchStore<S>): void {
+  registerWritingRunNavStore(store, getSessionProject);
   const api = getDesktopBridge() as unknown as StreamEventApi | undefined;
   if (!api?.agent?.onAgentStreamEvent) return;
   if (initedStores.has(store)) return;
@@ -1070,13 +1076,11 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       return;
     }
     case 'chain-model-selected': {
-      applyChainModelSelected(
-        store,
-        sid,
-        event.data,
-        modelDisplayName(state.modelConfig, event.data.modelRef),
-      );
+      const prevRun = store.getState().chainRunBySession[sid];
+      const displayModel = modelDisplayName(state.modelConfig, event.data.modelRef);
+      applyChainModelSelected(store, sid, event.data, displayModel);
       anchorChainRun(store, sid, event.projectPath);
+      handleChainStreamAutoNav(store, sid, prevRun, event.data, event.projectPath);
       return;
     }
     case 'assistant': {
@@ -1340,6 +1344,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
         return;
       }
       const curState = store.getState();
+      const prevRun = curState.chainRunBySession[sid];
       if (curState.agentRunStates[sid]?.phase !== 'running') {
         curState.setAgentRunState(sid, {
           phase: 'running',
@@ -1349,6 +1354,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       anchorChainRun(store, sid, event.projectPath);
       applyTimelineChainDelta(store, sid, event.data);
       applyChainDelta(store, sid, event.data);
+      handleChainStreamAutoNav(store, sid, prevRun, event.data, event.projectPath);
       return;
     }
     case 'model-fallback': {
@@ -1400,36 +1406,14 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       return;
     }
     case 'chain-node-done': {
+      const prevRun = store.getState().chainRunBySession[sid];
       anchorChainRun(store, sid, event.projectPath);
       applyTimelineNodeDone(store, sid, event.data);
-      if (event.data.nodeId === CHAIN_RUN_SENTINEL_NODE_ID) {
-        const { status, phaseLabel } = event.data;
-        const proj = event.projectPath !== undefined ? { projectPath: event.projectPath } : {};
-        if (status === 'running') {
-          store.getState().setAgentRunState(sid, {
-            phase: 'running',
-            activity: phaseLabel?.trim() || 'preparing',
-            ...proj,
-          });
-        } else {
-          const ok =
-            status === 'completed' ||
-            status === 'paused' ||
-            status === 'aborted' ||
-            status === 'auto_revise_pending';
-          store
-            .getState()
-            .setAgentRunState(sid, { phase: ok ? 'idle' : 'error', activity: undefined, ...proj });
-        }
-        applyChainNodeDone(store, sid, event.data);
-        return;
-      }
-      store.getState().setAgentRunState(sid, {
-        phase: 'running',
-        activity: event.data.nodeId,
-        ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
-      });
+      const isSentinel = event.data.nodeId === CHAIN_RUN_SENTINEL_NODE_ID;
+      const runPatch = resolveChainNodeDoneRunPatch(event.data, isSentinel, event.projectPath);
+      store.getState().setAgentRunState(sid, runPatch);
       applyChainNodeDone(store, sid, event.data);
+      handleChainStreamAutoNav(store, sid, prevRun, event.data, event.projectPath, isSentinel);
       return;
     }
     case 'compaction': {

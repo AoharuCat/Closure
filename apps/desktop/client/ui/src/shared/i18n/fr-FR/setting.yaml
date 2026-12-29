@@ -370,7 +370,21 @@ settingPage:
   chipRemoveAria: "Retirer {item}"
   locked:
     banner: "Les fiches d'univers sont verrouillées (lecture seule)"
+    episodeOutlinesBanner: "Le plan des épisodes est verrouillé (lecture seule). Déverrouillez pour reprendre l'édition."
+    sceneGraphBanner: "La structure narrative est verrouillée (lecture seule). Déverrouillez pour reprendre l'édition."
+    relationshipGraphBanner: "Le graphe relationnel est verrouillé (lecture seule). Déverrouillez pour reprendre l'édition."
     unlock: "Déverrouiller"
+  lockError:
+    cardLocked: "Cette fiche d'univers est protégée contre les modifications ; la saisie n'a pas été enregistrée. Ajustez son verrouillage puis réessayez."
+    fieldLocked: "La section « {field} » est verrouillée en lecture seule ; la modification n'a pas été enregistrée. Cliquez sur Déverrouiller en haut de la page."
+    fieldLockedGeneric: "Cette section est verrouillée en lecture seule ; la modification n'a pas été enregistrée. Cliquez sur Déverrouiller en haut de la page."
+    assetCardsFieldLocked: "L'ensemble des fiches d'univers est verrouillé ; les changements liés ne peuvent pas être enregistrés. Cliquez d'abord sur Déverrouiller en haut de la page."
+    relationEndpointLocked: "Une fiche ou un nœud à l'extrémité de cette relation est verrouillé ou obsolète. Levez le verrouillage puis réessayez."
+    relationEdgeLocked: "Cette relation est verrouillée individuellement et ne peut pas être modifiée ou supprimée pour l'instant. Déverrouillez-la d'abord."
+    relationPerspectiveLocked: "La fiche du personnage de perspective référencée est verrouillée ou obsolète. Levez le verrouillage puis réessayez."
+    perspectiveCardLocked: "La fiche du personnage de perspective est verrouillée ; cette relation ne peut pas être modifiée pour l'instant. Levez le verrouillage d'abord."
+    endpointCardLocked: "Une fiche liée à cette relation est verrouillée ; elle ne peut pas être modifiée pour l'instant. Levez le verrouillage d'abord."
+    episodeLocked: "Ce plan d'épisode est verrouillé et ne peut pas être modifié pour l'instant. Déverrouillez l'épisode dans le plan des épisodes d'abord."
   adultHidden:
     banner: "Le mode tout public est actif : {count} fiche(s) réservée(s) aux adultes sont masquées et réapparaîtront automatiquement en revenant en mode adulte ou double piste."
   fieldUnsupported: "Non éditable dans le formulaire"

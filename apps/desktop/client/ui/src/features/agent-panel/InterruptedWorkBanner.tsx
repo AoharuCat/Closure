@@ -24,6 +24,7 @@ import {
 import { roleLabel } from './toolMeta';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { formatInterruptedWorkDetail } from './interruptedWorkFormat';
+import { openWritingRunView } from '../writing/writingRunNavigation';
 
 type ExtendedInterruptedWorkItem = InterruptedWorkItem & {
   role?: string;
@@ -194,6 +195,14 @@ export function InterruptedWorkBanner({
   const anyResumable =
     projectItems.some((i) => i.resumable !== false) || directResumableEnhanced.length > 0;
   const projectItemIds = projectItems.map((i) => i.id);
+  const runRecover = (itemIds: string[], action: 'resume' | 'dismiss', batch?: boolean) => {
+    void recoverInterruptedWork({
+      projectPath: currentProjectPath,
+      itemIds,
+      action,
+      ...(batch ? { batch: true } : {}),
+    });
+  };
 
   return (
     <div
@@ -235,16 +244,15 @@ export function InterruptedWorkBanner({
               disabled={recoveringAll}
               onClick={() => {
                 if (projectItemIds.length > 0) {
-                  void recoverInterruptedWork({
-                    projectPath: currentProjectPath,
-                    itemIds: projectItemIds,
-                    action: 'resume',
-                    batch: true,
-                  });
+                  runRecover(projectItemIds, 'resume', true);
+                  const chainItem = projectItems.find(
+                    (i) => isChainKind(i.kind) && i.resumable !== false,
+                  );
+                  const chainSid = chainItem?.childSessionId ?? chainItem?.sessionId;
+                  if (chainSid) openWritingRunView(chainSid);
                 }
-                for (const entry of directResumableEnhanced) {
+                for (const entry of directResumableEnhanced)
                   void entry.onContinue().catch(() => {});
-                }
               }}
             >
               <span>
@@ -279,14 +287,7 @@ export function InterruptedWorkBanner({
               size="small"
               className="interrupted-work-banner__dismiss-all-btn"
               disabled={recoveringAll}
-              onClick={() => {
-                void recoverInterruptedWork({
-                  projectPath: currentProjectPath,
-                  itemIds: projectItemIds,
-                  action: 'dismiss',
-                  batch: true,
-                });
-              }}
+              onClick={() => runRecover(projectItemIds, 'dismiss', true)}
             >
               <span>{t('agent.interruptedBanner.dismissAll')}</span>
             </Button>
@@ -364,11 +365,10 @@ export function InterruptedWorkBanner({
                         icon={<AgentFluentIcon name="play_arrow" />}
                         disabled={itemBusy}
                         onClick={() => {
-                          void recoverInterruptedWork({
-                            projectPath: currentProjectPath,
-                            itemIds: [item.id],
-                            action: 'resume',
-                          });
+                          runRecover([item.id], 'resume');
+                          if (isChainKind(item.kind) && targetSessionId) {
+                            openWritingRunView(targetSessionId);
+                          }
                         }}
                       >
                         <span>
@@ -382,13 +382,7 @@ export function InterruptedWorkBanner({
                       appearance="subtle"
                       size="small"
                       disabled={itemBusy}
-                      onClick={() => {
-                        void recoverInterruptedWork({
-                          projectPath: currentProjectPath,
-                          itemIds: [item.id],
-                          action: 'dismiss',
-                        });
-                      }}
+                      onClick={() => runRecover([item.id], 'dismiss')}
                     >
                       <span>{t('agent.interruptedBanner.dismissItem')}</span>
                     </Button>

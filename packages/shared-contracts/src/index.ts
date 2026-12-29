@@ -53,6 +53,7 @@ export * from './contracts/creativeFields/assetCardDomainFields';
 export * from './contracts/creativeFields/assetCardWorldFields';
 export * from './contracts/creativeFields/assetCardUnionSchema';
 export * from './contracts/creativeFields/assetCardLockGuard';
+export * from './contracts/creativeFields/projectEditLockErrors';
 export * from './contracts/creativeFields/assetCardActions';
 export * from './contracts/creativeFields/characterTierCompleteness';
 export * from './contracts/creativeFields/relationshipGraph';

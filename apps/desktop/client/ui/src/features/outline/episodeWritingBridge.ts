@@ -16,6 +16,7 @@ import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
 import { useToastStore } from '../../shared/store/toastStore';
 import { normalizePath } from '../../shared/utils/paths';
 import { openWriting } from '../editor/openWriting';
+import { openWritingRunView } from '../writing/writingRunNavigation';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 import { usePreWriteReadinessStore } from './preWriteReadinessStore';
 import { callDesktop, hasDesktopMethod } from '../../shared/api/callDesktop';
@@ -271,10 +272,14 @@ export async function openOrCreateChapterForEpisode(params: {
   if (existing) {
     await openWriting(existing);
     if (action === 'ai_draft') {
-      await dispatchWorkbenchPromptWithDraftFallback(
+      const sent = await dispatchWorkbenchPromptWithDraftFallback(
         buildEpisodeAiDraftPrompt(episode, existing, t),
         t,
       );
+      if (sent) {
+        const sid = useAppStore.getState().agentSessionId;
+        if (sid) openWritingRunView(sid);
+      }
     }
     return { ok: true, chapter: existing, created: false };
   }
@@ -369,10 +374,14 @@ export async function openOrCreateChapterForEpisode(params: {
     await openWriting(newChapter);
 
     if (action === 'ai_draft') {
-      await dispatchWorkbenchPromptWithDraftFallback(
+      const sent = await dispatchWorkbenchPromptWithDraftFallback(
         buildEpisodeAiDraftPrompt(episode, newChapter, t),
         t,
       );
+      if (sent) {
+        const sid = useAppStore.getState().agentSessionId;
+        if (sid) openWritingRunView(sid);
+      }
     }
     return { ok: true, chapter: newChapter, created: true };
   } catch {

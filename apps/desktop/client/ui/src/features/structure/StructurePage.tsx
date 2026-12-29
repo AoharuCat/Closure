@@ -7,6 +7,7 @@ import type {
   SceneLine,
 } from '@closure/shared-contracts/renderer';
 import { Button, FluentIcon, controlSize } from '../../shared/components/fluent';
+import { SceneGraphLockBanner } from './SceneGraphLockBanner';
 import { useAppStore } from '../../shared/store/appStore';
 import { useMacroReviewStore } from '../../shared/store/macroReviewStore';
 import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
@@ -278,7 +279,7 @@ export function StructurePage({ isActive = true }: { isActive?: boolean } = {}) 
         onCreatePromise={() => setActiveTab('promises')}
         tOr={tOr}
       />
-
+      <SceneGraphLockBanner isSandboxShowcase={handlers.isSandboxShowcase} t={t} />
       {structureChapterFocus !== null && (
         <div className="structure-v3-focus-banner" data-structure-focus-banner="true">
           <span>

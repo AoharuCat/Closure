@@ -30,6 +30,7 @@ import {
   useRestoreFocusTarget,
 } from '../../shared/components/fluent';
 import { EmptyState } from '../../shared/components/EmptyState';
+import { EpisodeOutlinesLockBanner } from './EpisodeOutlinesLockBanner';
 import {
   ContentTransition,
   GlidingTextareaOverlay,
@@ -438,11 +439,6 @@ export function OutlineSandboxView({
   ) => {
     const phaseId = activePhase?.id ?? ep.phase_ref ?? '';
     const matchedChapter = findChapterForEpisode(novelChapters, ep);
-    const beat = normalizeUnitPhase(ep.unit_phase);
-    const readiness = computeEpisodeReadiness(ep);
-    const isSelected = activeInspectorEpisodeId === ep.id;
-    const pulsed = pulseTarget === `episode-${ep.id}`;
-
     return (
       <SandboxEpisodeRow
         key={ep.id}
@@ -452,11 +448,11 @@ export function OutlineSandboxView({
         scopedList={scopedList}
         unitId={unitId}
         phaseUnits={phaseUnits}
-        beat={beat}
-        readiness={readiness}
+        beat={normalizeUnitPhase(ep.unit_phase)}
+        readiness={computeEpisodeReadiness(ep)}
         hasExistingChapter={Boolean(matchedChapter)}
-        selected={isSelected}
-        pulsed={pulsed}
+        selected={activeInspectorEpisodeId === ep.id}
+        pulsed={pulseTarget === `episode-${ep.id}`}
         locked={episodesLocked}
         aiDisabled={aiDisabled}
         onCycleBeat={() => {
@@ -467,13 +463,13 @@ export function OutlineSandboxView({
         onEnterNext={() => handleAddAndFocusEpisode(unitId)}
         onReorder={(from, to) => onReorderEpisodes(scopedList, from, to)}
         onAssignUnit={(targetUnitId) => onAssignEpisodesToUnit([ep.id], targetUnitId)}
-        onWrite={() => {
+        onWrite={() =>
           void openOrCreateChapterForEpisode({
             episode: ep,
             action: matchedChapter ? 'open' : 'create',
             t,
-          });
-        }}
+          })
+        }
         onJumpStructure={() => onJumpStructureEpisode(ep)}
         onOpenTactical={() => onOpenEpisodeInspector(phaseId, ep.id)}
         onDiscuss={() => onDiscussEpisode(ep)}
@@ -485,6 +481,7 @@ export function OutlineSandboxView({
 
   return (
     <div className="outline-sandbox" data-testid="outline-sandbox-view">
+      <EpisodeOutlinesLockBanner t={t} />
       {phases.length === 0 ? (
         <section className="outline-section outline-sandbox-empty">
           <EmptyState

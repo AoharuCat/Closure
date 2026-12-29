@@ -103,7 +103,8 @@ export function parseChapterCheckpointSnapshot(
         !isPlainObject(node) ||
         !Number.isSafeInteger(node.attempt) ||
         Number(node.attempt) < 1 ||
-        typeof node.completed !== 'boolean',
+        typeof node.completed !== 'boolean' ||
+        (node.failed !== undefined && typeof node.failed !== 'boolean'),
     )
   )
     return refuse('snapshot-operation-mismatch');

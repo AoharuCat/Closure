@@ -420,6 +420,7 @@ agent:
   errorMissingRequiredToolsGeneric: "執筆前の必須確認で有効な結果が得られず、執筆を一時停止しました。「続ける」から再試行できます。"
   errorReadonlyToolFailure: "執筆前の資料参照が連続して失敗し、執筆を一時停止しました。章と設定を確認のうえ再試行してください。"
   errorPhase1ParseFailed: "執筆前チェックの整理に失敗したため、執筆を一時停止しました。「続ける」から再試行できます。"
+  errorTurnAssignmentConflict: "チェックポイント再開の署名が無効になっています（バージョンまたは文脈が変更されました）。チェックポイントをリセットするか、章執筆をやり直してください。"
   chainErrorDimSeparator: "・"
   chainErrorDimAtlas: "世界アトラスと位置関係"
   chainErrorDimCognition: "キャラの認識と情報差"

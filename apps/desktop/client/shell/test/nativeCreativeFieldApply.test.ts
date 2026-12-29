@@ -290,4 +290,54 @@ describe('applyNativeCreativeField two-phase markEffectStarted guard', () => {
     expect(reloaded.asset_cards?.[0]?.locked).toBe(true);
     expect(reloaded.relationship_graph?.nodes.map((n) => n.assetCardId)).toEqual(['c2']);
   });
+
+  it('runAtomicCascade preflights episode_outlines before markEffectStarted when deleting an unlocked card referenced by a locked episode', async () => {
+    mkdirSync(TEST_DIR, { recursive: true });
+    const doc = createEmptyProjectDocument('Cascade Locked Episode Test');
+    doc.asset_cards = [
+      {
+        id: 'c1',
+        type: 'character',
+        name: '未锁配角',
+        tags: [],
+        relationships: [],
+        sourceRefs: [],
+        status: 'active',
+      },
+    ];
+    doc.episode_outlines = [
+      {
+        id: 'ep-locked',
+        index: 0,
+        title: '第一集（已锁）',
+        status: 'locked',
+        character_progressions: [{ characterId: 'c1', from: '初入江湖', to: '立下誓言' }],
+        emotional_beats: [],
+        pacing_beats: [],
+        foreshadowing: [],
+        payoffs: [],
+        dependsOn: [],
+      },
+    ];
+    saveProject(TEST_DIR, doc);
+    const yamlPath = path.join(TEST_DIR, 'project.yaml');
+    const beforeBytes = readFileSync(yamlPath, 'utf8');
+
+    const params = {
+      actions: [{ op: 'remove_card', cardId: 'c1' }],
+      cascadeCleanup: true,
+    };
+    const ctx = setupNativeOccurrence(params);
+    const res = await assetCardsUpdateHandler(ctx);
+
+    expect(mockState.native!.markEffectStarted).not.toHaveBeenCalled();
+    expect(res.metadata).toMatchObject({
+      ok: false,
+      applied: false,
+      nativeLeafDisposition: { status: 'failed-no-effect' },
+    });
+    expect(res.metadata?.nativeChapterSourceMutationUncertain).toBeUndefined();
+    expect(String(res.metadata?.reason ?? res.output)).toContain('project-edit/episode-locked');
+    expect(readFileSync(yamlPath, 'utf8')).toBe(beforeBytes);
+  });
 });

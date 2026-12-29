@@ -369,4 +369,43 @@ describe('Batch writing and author gate UI regressions', () => {
     render(<BatchWritingLaunchDialog />, { wrapper });
     expect(screen.getByTestId('batch-writing-launch-submit')).toBeDisabled();
   });
+
+  it('BatchWritingLaunchDialog inherits post-write mode override/global and locks standard when project post_write_depth is full', async () => {
+    const sendAgentMessage = vi.fn().mockResolvedValue(true);
+    useAppStore.setState({
+      agentMode: 'execution',
+      defaultPostWriteMode: 'compact_budgeted',
+      creativeFields: {},
+      sendAgentMessage,
+      batchWritingDialogOpen: true,
+    } as never);
+    const r1 = render(<BatchWritingLaunchDialog />, { wrapper });
+    expect(screen.getByTestId('batch-writing-mode-compact').getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    // Editing note survives external defaultPostWriteMode updates while open.
+    fireEvent.change(screen.getByTestId('batch-writing-note-input'), {
+      target: { value: '保留我的备注' },
+    });
+    useAppStore.setState({ defaultPostWriteMode: 'full_5axis' } as never);
+    expect((screen.getByTestId('batch-writing-note-input') as HTMLTextAreaElement).value).toBe(
+      '保留我的备注',
+    );
+    // Submitting compact syncs postWriteModeOverride back to chapterReviewStore before IPC send.
+    fireEvent.click(screen.getByTestId('batch-writing-launch-submit'));
+    await waitFor(() => expect(sendAgentMessage).toHaveBeenCalledTimes(1));
+    expect(useChapterReviewStore.getState().postWriteModeOverride).toBe('compact_budgeted');
+    r1.unmount();
+
+    useAppStore.setState({
+      creativeFields: { creative_preferences: { post_write_depth: 'full' } },
+      batchWritingDialogOpen: true,
+    } as never);
+    render(<BatchWritingLaunchDialog />, { wrapper });
+    expect(screen.getByTestId('batch-writing-mode-standard').getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    expect(screen.getByTestId('batch-writing-mode-compact')).toBeDisabled();
+    expect(screen.getByText('本项目已锁定完整五轴同步')).toBeTruthy();
+  });
 });

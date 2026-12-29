@@ -245,6 +245,17 @@
   flex-shrink: 0;
 }
 
+.writing-chapter-dot-btn {
+  flex-shrink: 0;
+  min-width: 18px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .writing-chapter-stale {
   flex-shrink: 0;
   width: 7px;

@@ -11,6 +11,7 @@ import {
   createCharacterGraphCharacterAdmissionPort,
   graphCharacterAdmissionSchema,
   graphLayoutCommandSchema,
+  graphLockCommandSchema,
   graphSemanticCommandSchema,
   graphUndoCommandSchema,
   type NativeCharacterGraphOwner,
@@ -164,13 +165,14 @@ export function registerCharacterGraphCommandIpc(
       },
     });
   };
+  const applyOrLockSchema = z.union([graphSemanticCommandSchema, graphLockCommandSchema]);
   handle(
     'character-graph:apply',
     (raw) => {
-      const request = graphSemanticCommandSchema.parse(raw);
+      const request = applyOrLockSchema.parse(raw);
       return { projectId: request.context.projectId, operationId: request.operationId, request };
     },
-    (port, raw) => port.apply(graphSemanticCommandSchema.parse(raw)),
+    (port, raw) => port.apply(applyOrLockSchema.parse(raw) as Parameters<typeof port.apply>[0]),
   );
   handle(
     'character-graph:undo',
@@ -183,7 +185,9 @@ export function registerCharacterGraphCommandIpc(
   handle(
     'character-graph:inspect',
     (raw) => {
-      const request = z.union([graphSemanticCommandSchema, graphUndoCommandSchema]).parse(raw);
+      const request = z
+        .union([graphSemanticCommandSchema, graphLockCommandSchema, graphUndoCommandSchema])
+        .parse(raw);
       return {
         projectId: 'context' in request ? request.context.projectId : request.projectId,
         operationId: request.operationId,
@@ -191,7 +195,11 @@ export function registerCharacterGraphCommandIpc(
       };
     },
     (port, raw) =>
-      port.inspect(z.union([graphSemanticCommandSchema, graphUndoCommandSchema]).parse(raw)),
+      port.inspect(
+        z
+          .union([graphSemanticCommandSchema, graphLockCommandSchema, graphUndoCommandSchema])
+          .parse(raw) as Parameters<typeof port.inspect>[0],
+      ),
   );
   handle(
     'character-graph:layout',

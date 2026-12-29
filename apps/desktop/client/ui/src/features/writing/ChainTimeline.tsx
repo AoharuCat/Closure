@@ -4,21 +4,23 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
-import { Badge, FluentIcon, Button } from '../../shared/components/fluent';
+import { Badge, FluentIcon } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import {
-  resolveObservedChainPostWriteMode,
+  isWriterSubphaseLabel,
+  resolveChainPreparingLabelKey,
   type ChainRunState,
 } from '../../shared/store/chainStreamBuffer';
-import { ArtifactCard } from './ChainArtifactCard';
+import { ArtifactCard, localizeFindingVerdict } from './ChainArtifactCard';
 import type { ChainTimelineState, TimelineNodeEntry } from '../../shared/store/chainTimeline';
 import { extractChainDraftView } from '../agent-panel/chainEnvelope';
 import { toolLabel } from '../agent-panel/toolMeta';
 import { formatChainToolInputSummary } from './chainToolSummary';
 import { nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
 import { ChainNodeIcon } from './chainNodeIcons';
-import { isFrozenChainStatus, resolveChainElapsedEnd } from './chainOutcomeProjection';
+import { isFrozenChainStatus } from './chainOutcomeProjection';
 
+export { ChainRunMetaBar } from './ChainRunMetaBar';
 export {
   hasChainNodeIconMapping,
   resolveChainNodeIcon,
@@ -29,13 +31,10 @@ import {
   countChars,
   entryDurationMs,
   formatCharCount,
-  formatElapsed,
   formatNodeDuration,
   groupReasoningByPhase,
   nodeDisplayName,
   projectTimelineFeed,
-  projectTimelineFeedMeta,
-  type ModelChipView,
   type ReasoningPhaseGroup,
   type TimelineFeedBlock,
   type TimelineLap,
@@ -201,9 +200,19 @@ type NodeRowProps = {
   entryIndex: number;
   /** writer 档：本 entry 是否当前流（streamText 展示归属）。 */
   liveProse: { text: string; streaming: boolean } | null;
+  /** Optional active writer sub-phase label shown inline on running `draft-writer-agent` rows. */
+  writerSubphase?: { code: string; label: string } | null;
 };
 
-function NodeRow({ entry, tier, entries, entryIndex, endFallback, liveProse }: NodeRowProps) {
+function NodeRow({
+  entry,
+  tier,
+  entries,
+  entryIndex,
+  endFallback,
+  liveProse,
+  writerSubphase,
+}: NodeRowProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const catalog = nodeCatalogEntry(entry.nodeId);
@@ -239,7 +248,9 @@ function NodeRow({ entry, tier, entries, entryIndex, endFallback, liveProse }: N
       summaryParts.push(t('chain.artifact.findingsSummary', { n: s.total }));
     else if (s.kind === 'brief-card') summaryParts.push(t('chain.artifact.briefSummary'));
     else if (s.kind === 'route-decision')
-      summaryParts.push(t('chain.artifact.routeSummary', { decision: s.decision }));
+      summaryParts.push(
+        t('chain.artifact.routeSummary', { decision: localizeFindingVerdict(s.decision, t) }),
+      );
     else if (s.kind === 'items')
       summaryParts.push(t('chain.artifact.itemsSummary', { label: s.label, n: s.total }));
     else if (s.kind === 'line') {
@@ -272,6 +283,18 @@ function NodeRow({ entry, tier, entries, entryIndex, endFallback, liveProse }: N
       <div className="writing-node-row">
         {catalog ? <ChainNodeIcon name={catalog.icon} className="writing-node-icon" /> : null}
         <span className="writing-node-name">{nodeDisplayName(entry.nodeId, t)}</span>
+        {running && writerSubphase ? (
+          <Badge
+            appearance="tint"
+            color="brand"
+            size="small"
+            shape="rounded"
+            className="writing-node-subphase"
+            data-writer-subphase={writerSubphase.code}
+          >
+            {writerSubphase.label}
+          </Badge>
+        ) : null}
         {inlineMeta ? <span className="writing-node-meta">{inlineMeta}</span> : null}
         <span className="writing-node-right">
           {chip ? (
@@ -369,14 +392,15 @@ function LapBlock({ lap, children }: { lap: TimelineLap; children: ReactNode }) 
     );
   }
   const rd = lap.routeDecision;
+  const localizedDecision = rd ? localizeFindingVerdict(rd.decision, t) : '—';
   const summary = rd
     ? rd.reason
       ? t('chain.lap.summaryWithReason', {
           count: lap.entries.length,
-          decision: rd.decision,
+          decision: localizedDecision,
           reason: rd.reason,
         })
-      : t('chain.lap.summary', { count: lap.entries.length, decision: rd.decision })
+      : t('chain.lap.summary', { count: lap.entries.length, decision: localizedDecision })
     : t('chain.lap.summary', { count: lap.entries.length, decision: '—' });
   return (
     <div
@@ -458,6 +482,14 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
     return { text: run.streamText, streaming: run.streaming };
   };
 
+  const writerSubphase =
+    run?.status === 'running' && run.preparingLabel && isWriterSubphaseLabel(run.preparingLabel)
+      ? {
+          code: run.preparingLabel,
+          label: t(resolveChainPreparingLabelKey(run.preparingLabel)),
+        }
+      : null;
+
   const renderEntries = (slice: TimelineNodeEntry[]) =>
     slice.map((entry) => (
       <NodeRow
@@ -468,6 +500,7 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
         endFallback={endFallback}
         tier={nodeCatalogEntry(entry.nodeId)?.tier ?? 'analysis'}
         liveProse={entry.nodeId === 'draft-writer-agent' ? liveProseFor(entry) : null}
+        writerSubphase={entry === lastWriterEntry ? writerSubphase : null}
       />
     ));
 
@@ -496,120 +529,6 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
               ? t('writing.timeline.idleEmpty')
               : t('writing.timeline.idleRunning')}
         </p>
-      ) : null}
-    </div>
-  );
-}
-
-// ── 运行摘要条 ──
-type MetaBarProps = {
-  run: ChainRunState | undefined;
-  timeline: ChainTimelineState | undefined;
-  /** 章名（WritingPage 派生：pausedReview.chapterId → novelChapters 查表；null = fallback）。 */
-  chapterTitle: string | null;
-  modelChip: ModelChipView | null;
-  /** 测试注时钟。 */
-  now?: number;
-  /**
-   * CR-4②（09-18 CR 批 B）：观察链 paused 但相位在 run（手动收起审阅后）时的「进审阅」入口。
-   * null = 不渲染（非 paused / 已在审阅相位）。手动优先语义的对称出口——收起后页内仍可再入。
-   */
-  enterReview?: { label: string; onClick: () => void } | null;
-};
-
-export function ChainRunMetaBar({
-  run,
-  timeline,
-  chapterTitle,
-  modelChip,
-  now: nowProp,
-  enterReview,
-}: MetaBarProps) {
-  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const { t } = useI18n(resolvedLocale);
-  const [tickNow, setTickNow] = useState(() => Date.now());
-  const status = run?.status ?? (timeline?.runEnded ? 'completed' : 'running');
-  const running = status === 'running' && !timeline?.runEnded;
-  useManagedTick(1000, running, () => setTickNow(Date.now()));
-  const now = nowProp ?? tickNow;
-  const elapsedEnd = resolveChainElapsedEnd(status, run?.updatedAt, timeline, now);
-  const meta = useMemo(() => projectTimelineFeedMeta(timeline?.entries ?? []), [timeline]);
-  const syncMode = useMemo(() => {
-    const ids: Array<string | null | undefined> = [];
-    for (const e of timeline?.entries ?? EMPTY_TIMELINE_ENTRIES) ids.push(e.nodeId);
-    if (run) {
-      for (const id of run.completedNodes ?? []) ids.push(id);
-      ids.push(run.currentNodeId, run.streamNodeId, run.errorNodeId, run.failedNodeId);
-    }
-    return resolveObservedChainPostWriteMode(ids, run?.totalNodeCount);
-  }, [timeline, run]);
-  const title = chapterTitle ?? t('writing.run.fallbackTitle');
-  return (
-    <div className="writing-runmeta" data-writing-runmeta data-run-status={status}>
-      <span className="writing-runmeta-chapter">{title}</span>
-      {meta.activeSegment !== null ? (
-        <span className="writing-runmeta-phase">
-          {t(`chain.segment.${meta.activeSegment}`)}
-          {meta.activeSegment === 'loop' && meta.currentLap !== null ? (
-            <em className="writing-runmeta-lap">
-              · {t('chain.lap.label', { n: meta.currentLap })}
-            </em>
-          ) : null}
-        </span>
-      ) : null}
-      {meta.completedLaps > 0 && meta.activeSegment !== 'loop' ? (
-        <span className="writing-runmeta-laps" data-run-laps={meta.completedLaps}>
-          {t('writing.run.lapsDone', { n: meta.completedLaps })}
-        </span>
-      ) : null}
-      <span className={`writing-runmeta-status writing-runmeta-status--${status}`}>
-        {t(`writing.run.status.${status}`)}
-      </span>
-      {syncMode !== null ? (
-        <Badge
-          appearance="tint"
-          color={syncMode === 'compact' ? 'informative' : 'brand'}
-          size="small"
-          shape="rounded"
-          className="writing-runmeta-sync-mode"
-          data-chain-sync-mode={syncMode}
-        >
-          {t(syncMode === 'compact' ? 'writing.run.syncModeCompact' : 'writing.run.syncModeFull')}
-        </Badge>
-      ) : null}
-      {meta.startedAt !== null ? (
-        <span className="writing-runmeta-elapsed">
-          ⏱ {formatElapsed(elapsedEnd - meta.startedAt)}
-        </span>
-      ) : null}
-      {modelChip ? (
-        <span className="writing-runmeta-model">
-          {modelChip.name === null ? (
-            t('writing.run.modelUnknown')
-          ) : (
-            <>
-              {t('writing.run.requestedModel')} {modelChip.name}
-            </>
-          )}
-          {modelChip.fallbackFrom ? (
-            <span className="writing-runmeta-model-fb" title={modelChip.reason ?? undefined}>
-              {t('writing.run.modelFallback', { from: modelChip.fallbackFrom })}
-            </span>
-          ) : null}
-        </span>
-      ) : null}
-      {/* CR-4②：手动再入审阅（paused 链在 run 相位时的页内唯一入口）。 */}
-      {enterReview ? (
-        <Button
-          appearance="transparent"
-          size="small"
-          type="button"
-          className="writing-runmeta-enter-review"
-          data-run-enter-review
-          onClick={enterReview.onClick}
-        >
-          {enterReview.label}
-        </Button>
       ) : null}
     </div>
   );

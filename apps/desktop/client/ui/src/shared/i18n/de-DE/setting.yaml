@@ -370,7 +370,21 @@ settingPage:
   chipRemoveAria: "{item} entfernen"
   locked:
     banner: "Setting-Karten sind gesperrt (schreibgeschützt)"
+    episodeOutlinesBanner: "Episoden-Gliederungen sind gesperrt (schreibgeschützt). Entsperren, um weiterzuarbeiten."
+    sceneGraphBanner: "Die Handlungsstruktur ist gesperrt (schreibgeschützt). Entsperren, um weiterzuarbeiten."
+    relationshipGraphBanner: "Das Beziehungsnetz ist gesperrt (schreibgeschützt). Entsperren, um weiterzuarbeiten."
     unlock: "Entsperren"
+  lockError:
+    cardLocked: "Diese Setting-Karte ist vor Änderungen geschützt; die Änderung wurde nicht gespeichert. Passen Sie die Sperre an und versuchen Sie es erneut."
+    fieldLocked: "Der Bereich „{field}“ ist schreibgeschützt gesperrt; die Änderung wurde nicht gespeichert. Klicken Sie oben auf der Seite auf „Entsperren“."
+    fieldLockedGeneric: "Dieser Bereich ist schreibgeschützt gesperrt; die Änderung wurde nicht gespeichert. Klicken Sie oben auf der Seite auf „Entsperren“."
+    assetCardsFieldLocked: "Die Setting-Karten sind insgesamt gesperrt, sodass verknüpfte Änderungen nicht gespeichert werden können. Klicken Sie zuerst oben auf der Setting-Seite auf „Entsperren“."
+    relationEndpointLocked: "Eine Karte oder ein Knoten an einem Ende dieser Beziehung ist gesperrt oder veraltet. Heben Sie die Sperre auf und versuchen Sie es erneut."
+    relationEdgeLocked: "Diese Beziehung ist einzeln gesperrt und kann derzeit nicht geändert oder gelöscht werden. Entsperren Sie sie zuerst."
+    relationPerspectiveLocked: "Die referenzierte Perspektiv-Charakterkarte ist gesperrt oder veraltet. Heben Sie die Sperre auf und versuchen Sie es erneut."
+    perspectiveCardLocked: "Die Perspektiv-Charakterkarte ist gesperrt, daher kann diese Beziehung derzeit nicht geändert werden. Heben Sie die Sperre zuerst auf."
+    endpointCardLocked: "Eine mit dieser Beziehung verknüpfte Setting-Karte ist gesperrt. Heben Sie die Sperre auf und versuchen Sie es erneut."
+    episodeLocked: "Diese Episoden-Gliederung ist gesperrt und kann derzeit nicht geändert werden. Entsperren Sie die Episode zuerst in der Episoden-Gliederung."
   adultHidden:
     banner: "Der Modus für alle Altersgruppen ist aktiv: {count} Setting-Karte(n) nur für Erwachsene sind ausgeblendet und werden beim Wechsel zurück in den Erwachsenen- oder Zweigleismodus automatisch wieder sichtbar."
   fieldUnsupported: "Im Formular noch nicht bearbeitbar"

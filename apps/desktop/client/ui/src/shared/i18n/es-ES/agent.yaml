@@ -420,6 +420,7 @@ agent:
   errorMissingRequiredToolsGeneric: "Las comprobaciones previas requeridas no obtuvieron resultados válidos. Pulsa Continuar para reintentar."
   errorReadonlyToolFailure: "Las consultas previas fallaron repetidamente. Revisa el capítulo y la configuración y vuelve a intentarlo."
   errorPhase1ParseFailed: "No se pudieron organizar las notas de verificación previa. Pulsa Continuar para reintentar."
+  errorTurnAssignmentConflict: "La firma para reanudar el punto de control ya no es válida (cambió la versión o el contexto). Restablece el punto de control o reinicia la redacción del capítulo."
   chainErrorDimSeparator: ", "
   chainErrorDimAtlas: "atlas del mundo y ubicaciones"
   chainErrorDimCognition: "conocimiento de personajes y brechas de información"

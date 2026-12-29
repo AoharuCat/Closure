@@ -20,6 +20,7 @@ import {
   type SourceUpdatesState,
 } from './sourceUpdatesHelpers';
 import { createSourceUpdatesWorkflowActions } from './sourceUpdatesWorkflowActions';
+import { registerSourceUpdatesCloser } from '../../features/writing/writingRunNavigation';
 
 export {
   canUpdateSourceRow,
@@ -383,3 +384,11 @@ export const useSourceUpdatesStore = create<SourceUpdatesState>()((set, get) => 
     reconcileSourceUpdate: () => control('reconcile'),
   };
 });
+
+registerSourceUpdatesCloser(
+  () => {
+    const su = useSourceUpdatesStore.getState();
+    if (su.sourceUpdatesMode !== 'closed') su.closeSourceUpdates();
+  },
+  () => useSourceUpdatesStore.getState().sourceUpdatesMode !== 'closed',
+);

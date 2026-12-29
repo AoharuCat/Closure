@@ -18,12 +18,15 @@ import {
   useDismissedEnhancedGoalIds,
   type EnhancedGoalStripEntry,
 } from '../../shared/components/enhanced';
-import { isSessionChatIncidentCard } from '../../shared/store/sessionChatIncidentCards';
 import { useAppStore } from '../../shared/store/appStore';
-import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { BACKEND_ERROR_I18N, renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
-import { stripInternalChainNodePrefix } from '../../shared/utils/chainErrorDisplay';
 import { isBrokenCurrentCheckpointErrorLine } from '../writing/chainOutcomeProjection';
+import {
+  isDuplicateChainTailError,
+  partitionAttentionIncidents,
+  type InlineChainRunSnapshot,
+} from './agentAttentionChainDedup';
 import { BrokenCheckpointResetAction } from './BrokenCheckpointResetAction';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { RuntimeIncidentCard } from './RuntimeIncidentCard';
@@ -70,28 +73,6 @@ function resolveErrorSettingsAction(error: string | null): 'model' | 'network' |
   if (NETWORK_TERMINAL_SETTINGS_CODES.has(code)) return 'network';
   if (MODEL_TERMINAL_SETTINGS_CODES.has(code)) return 'model';
   return null;
-}
-
-interface InlineChainRunSnapshot {
-  sessionId?: string | null;
-  runId?: string | null;
-  status: string;
-  errorMessage?: string | null;
-}
-
-function isDuplicateChainErrorIncident(
-  card: RuntimeIncidentCardPayload,
-  chainRun: InlineChainRunSnapshot | null | undefined,
-  activeSessionId: string | null | undefined,
-): boolean {
-  if (!chainRun || chainRun.status !== 'error') return false;
-  if (card.subsystem !== 'chapter-chain' && card.subsystem !== 'chapter-chain-resume') return false;
-  const ownerSid = chainRun.sessionId ?? activeSessionId ?? null;
-  if (card.sessionId && (!ownerSid || card.sessionId !== ownerSid)) return false;
-  if (card.runId && chainRun.runId) return card.runId === chainRun.runId;
-  const cardNorm = stripInternalChainNodePrefix(card.summary ?? '').trim();
-  const runNorm = stripInternalChainNodePrefix(chainRun.errorMessage ?? '').trim();
-  return Boolean(cardNorm && runNorm && cardNorm === runNorm);
 }
 
 export interface AgentAttentionRailProps {
@@ -175,6 +156,10 @@ export function AgentAttentionRail({
     inlineChainRun === undefined && sessionId ? s.chainRunBySession?.[sessionId] : undefined,
   );
   const effectiveInlineChainRun = inlineChainRun !== undefined ? inlineChainRun : storeChainRun;
+  const resumeErrorMessage = useChapterReviewStore((s) => {
+    const ownerSid = effectiveInlineChainRun?.sessionId ?? sessionId ?? null;
+    return ownerSid ? (s.reviewResumeErrorBySession?.[ownerSid]?.message ?? null) : null;
+  });
 
   useEffect(() => {
     setExpanded(false);
@@ -185,7 +170,6 @@ export function AgentAttentionRail({
   useEffect(() => {
     if (enhancedStatus !== 'error') setDismissedReadError(false);
   }, [enhancedStatus]);
-
   useEffect(() => {
     if (!showNativeResponseUnavailable) setDismissedUnavailable(false);
   }, [showNativeResponseUnavailable]);
@@ -195,52 +179,38 @@ export function AgentAttentionRail({
     [enhancedGoals, dismissedGoalIds],
   );
 
-  const { visibleIncidents, excludedIncidentIds } = useMemo(() => {
-    const kept: RuntimeIncidentCardPayload[] = [];
-    const excluded = new Set<string>();
-    for (const c of runtimeIncidentCards) {
-      const sameSession =
-        (!c.sessionId || !sessionId || c.sessionId === sessionId) &&
-        (!c.projectPath || !projectPath || sameProjectPath(c.projectPath, projectPath));
-      if (!sameSession) continue;
-      if (
-        (generating || hasSessionTailError) &&
-        isSessionChatIncidentCard(c, sessionId, projectPath)
-      ) {
-        excluded.add(c.incidentId);
-        continue;
-      }
-      if (isDuplicateChainErrorIncident(c, effectiveInlineChainRun, sessionId)) {
-        excluded.add(c.incidentId);
-        continue;
-      }
-      kept.push(c);
-    }
-    return { visibleIncidents: kept, excludedIncidentIds: excluded };
-  }, [
-    runtimeIncidentCards,
-    sessionId,
-    projectPath,
-    generating,
-    hasSessionTailError,
-    effectiveInlineChainRun,
-  ]);
+  const { visibleIncidents, excludedIncidentIds } = useMemo(
+    () =>
+      partitionAttentionIncidents({
+        runtimeIncidentCards,
+        sessionId,
+        projectPath,
+        generating,
+        hasSessionTailError,
+        chainRun: effectiveInlineChainRun,
+        resumeErrorMessage,
+      }),
+    [
+      runtimeIncidentCards,
+      sessionId,
+      projectPath,
+      generating,
+      hasSessionTailError,
+      effectiveInlineChainRun,
+      resumeErrorMessage,
+    ],
+  );
   const visibleIncidentCount = visibleIncidents.length;
   const errorSettingsAction = useMemo(() => resolveErrorSettingsAction(error), [error]);
   const isBrokenCheckpointError = isBrokenCurrentCheckpointErrorLine(
     error ?? tailNativeOutcomeError ?? '',
   );
-  const tailNorm = error ? stripInternalChainNodePrefix(error).trim() : '';
-  const chainErrNorm = effectiveInlineChainRun?.errorMessage
-    ? stripInternalChainNodePrefix(effectiveInlineChainRun.errorMessage).trim()
-    : '';
-  const suppressTailDuplicate = Boolean(
-    effectiveInlineChainRun?.status === 'error' &&
-      !isBrokenCheckpointError &&
-      tailNorm &&
-      chainErrNorm &&
-      tailNorm === chainErrNorm,
-  );
+  const suppressTailDuplicate = isDuplicateChainTailError({
+    error,
+    isBrokenCheckpointError,
+    chainRun: effectiveInlineChainRun,
+    resumeErrorMessage,
+  });
 
   const items: AttentionSlotItem[] = [];
 

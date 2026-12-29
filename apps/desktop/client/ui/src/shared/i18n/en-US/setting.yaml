@@ -408,7 +408,21 @@ settingPage:
   # Field-level lock (field_metadata.asset_cards.locked, read-only banner)
   locked:
     banner: "Setting cards are locked (read-only)"
+    episodeOutlinesBanner: "Episode outlines are locked (read-only). Unlock to resume editing."
+    sceneGraphBanner: "Story structure is locked (read-only). Unlock to resume editing."
+    relationshipGraphBanner: "The relationship graph is locked (read-only). Unlock to resume editing."
     unlock: "Unlock"
+  lockError:
+    cardLocked: "This setting card is protected from edits, so the change wasn't saved. Adjust its lock mode and try again."
+    fieldLocked: "The '{field}' section is locked as read-only, so the change wasn't saved. Click Unlock at the top of the page to edit it."
+    fieldLockedGeneric: "This section is locked as read-only, so the change wasn't saved. Click Unlock at the top of the page to edit it."
+    assetCardsFieldLocked: "Setting cards are locked as a whole, so linked changes can't be saved. Click Unlock at the top of the Settings page first."
+    relationEndpointLocked: "A card or node at one end of this relationship is locked or deprecated, so it can't be modified right now. Release the lock and try again."
+    relationEdgeLocked: "This relationship is individually locked and can't be edited or removed right now. Unlock it and try again."
+    relationPerspectiveLocked: "The viewpoint character card referenced by this relationship is locked or deprecated. Release the lock and try again."
+    perspectiveCardLocked: "The viewpoint character card is locked, so this relationship can't be changed right now. Release the lock and try again."
+    endpointCardLocked: "A setting card linked to this relationship is locked, so it can't be changed right now. Release the lock and try again."
+    episodeLocked: "This episode outline is locked and can't be changed right now. Unlock the episode in Episode Outlines first."
   adultHidden:
     banner: "All-ages mode is active: {count} adult-only setting card(s) are hidden and will automatically reappear when switched back to adult or dual-track mode."
   # Placeholder note for fields not yet form-editable (object arrays etc.)

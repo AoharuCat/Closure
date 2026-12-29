@@ -8,15 +8,17 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
-  isWriterSubphaseLabel,
-  resolveChainNodeOrder,
-  resolveChainPreparingLabelKey,
   resolveObservedChainPostWriteMode,
   type ChainRunState,
 } from '../../shared/store/chainStreamBuffer';
 import { nodeDisplayName } from '../writing/chainTimelineView';
 import { fallbackReasonLabel, modelRouteLabel } from '../../shared/model/modelDisplay';
-import { formatChainStepModelLabel, scrollActiveChainStepIntoView } from './chainRunCardDisplay';
+import {
+  buildOrderedChainNodes,
+  resolveChainRunCardDisplayText,
+  resolveChainStepDisplay,
+  scrollActiveChainStepIntoView,
+} from './chainRunCardDisplay';
 import { extractChainDraftView } from './chainEnvelope';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { marked } from 'marked';
@@ -33,6 +35,7 @@ import {
   getTimelineCheckpointErrorFlags,
 } from './BrokenCheckpointResetAction';
 import { resolveChainTerminalNode } from './chainRunTerminalNode';
+import { isViewingWritingRunForSession, openWritingRunView } from '../writing/writingRunNavigation';
 
 // Chapter-chain run card mounted at the tail of AgentMessages (stepper, streaming draft, error/resume actions).
 
@@ -64,6 +67,7 @@ export function ChainRunCard({
     activeSessionId,
     timelineTerminalUnresumable,
     timelineBrokenCheckpoint,
+    viewingTargetRun,
   } = useAppStore(
     useShallow((s) => {
       const targetSid = sessionId ?? s.agentSessionId ?? run.sessionId ?? undefined;
@@ -78,6 +82,7 @@ export function ChainRunCard({
         activeSessionId: s.agentSessionId ?? undefined,
         timelineTerminalUnresumable: flags.terminalUnresumable,
         timelineBrokenCheckpoint: flags.brokenCheckpoint,
+        viewingTargetRun: isViewingWritingRunForSession(s, targetSid),
       };
     }),
   );
@@ -122,12 +127,15 @@ export function ChainRunCard({
   const completedNodesList = run.completedNodes ?? [];
   const effectiveCurrentNodeId = run.currentNodeId ?? null;
   const effectiveErrorNodeId = run.errorNodeId ?? run.failedNodeId ?? null;
-  const baseNodeOrder = useMemo(
+  const orderedNodes = useMemo(
     () =>
-      resolveChainNodeOrder(
-        [...completedNodesList, effectiveCurrentNodeId, effectiveErrorNodeId, run.streamNodeId],
-        run.totalNodeCount,
-      ),
+      buildOrderedChainNodes({
+        completedNodes: completedNodesList,
+        currentNodeId: effectiveCurrentNodeId,
+        errorNodeId: effectiveErrorNodeId,
+        streamNodeId: run.streamNodeId,
+        totalNodeCount: run.totalNodeCount,
+      }),
     [
       completedNodesList,
       effectiveCurrentNodeId,
@@ -136,17 +144,6 @@ export function ChainRunCard({
       run.totalNodeCount,
     ],
   );
-  const orderedNodes = useMemo(() => {
-    const known = new Set(baseNodeOrder);
-    const extra = Array.from(
-      new Set(
-        [...completedNodesList, effectiveCurrentNodeId, effectiveErrorNodeId].filter(
-          (id): id is string => typeof id === 'string' && id.length > 0 && !known.has(id),
-        ),
-      ),
-    );
-    return [...baseNodeOrder, ...extra];
-  }, [baseNodeOrder, completedNodesList, effectiveCurrentNodeId, effectiveErrorNodeId]);
   const syncMode = useMemo(
     () =>
       resolveObservedChainPostWriteMode(
@@ -172,8 +169,6 @@ export function ChainRunCard({
     [rawChainDraft],
   );
   const bodyHtml = useMemo(() => (draftText ? renderMarkdown(draftText) : null), [draftText]);
-
-  const currentLabel = effectiveCurrentNodeId ? nodeDisplayName(effectiveCurrentNodeId, t) : null;
   const streamLabel = run.streamNodeId ? nodeDisplayName(run.streamNodeId, t) : null;
 
   // 中断/失败归因优先取真实报错/在流未完成节点；规划审核刚完成即中断时锚定 brief-reviewer-node，
@@ -198,35 +193,17 @@ export function ChainRunCard({
       run.streamNodeId,
     ],
   );
-  const terminalLabel = terminalNode ? nodeDisplayName(terminalNode, t) : null;
-  const summaryNodeLabel = interrupted || failed ? (terminalLabel ?? currentLabel) : currentLabel;
-  // Writer sub-phase preparing labels append cleanly to the running node label (e.g. `写手 · 写前核查`).
-  const isWriterSubphase = isWriterSubphaseLabel(run.preparingLabel);
-  const preparingText = t(resolveChainPreparingLabelKey(run.preparingLabel));
-  const runningNodeWithSubphase =
-    currentLabel && run.status === 'running' && isWriterSubphase
-      ? `${currentLabel} · ${preparingText}`
-      : summaryNodeLabel;
-  const headerStepLabel = runningNodeWithSubphase
-    ? `${runningNodeWithSubphase} · `
-    : run.status === 'running' && run.preparingLabel
-      ? `${preparingText} · `
-      : '';
-  const placeholderText = interrupted
-    ? terminalLabel
-      ? t('agent.chainInterruptedAt', { node: terminalLabel })
-      : t('agent.chainInterruptedNoNode')
-    : failed
-      ? terminalLabel
-        ? t('agent.chainFailedAt', { node: terminalLabel })
-        : t('agent.chainFailedNoNode')
-      : currentLabel
-        ? t('agent.chainWorking', { node: runningNodeWithSubphase ?? currentLabel })
-        : preparingText;
-  const activeStepNodeId =
-    !compact && effectiveErrorNodeId
-      ? effectiveErrorNodeId
-      : (effectiveCurrentNodeId ?? (interrupted || failed ? terminalNode : null));
+  const { headerStepLabel, placeholderText, activeStepNodeId } = resolveChainRunCardDisplayText({
+    status: run.status,
+    preparingLabel: run.preparingLabel,
+    currentNodeId: effectiveCurrentNodeId,
+    errorNodeId: effectiveErrorNodeId,
+    terminalNode,
+    compact,
+    interrupted,
+    failed,
+    t,
+  });
   useEffect(() => {
     if (open) scrollActiveChainStepIntoView(stepsListRef.current, activeStepNodeId);
   }, [open, activeStepNodeId]);
@@ -245,52 +222,69 @@ export function ChainRunCard({
       data-status={run.status}
     >
       <div className="chain-run-card-header">
-        <button
-          type="button"
-          className="chain-run-card-toggle"
-          aria-expanded={open}
-          aria-controls={stepsId}
-          onClick={() => setOpen((v) => !v)}
-        >
-          <FluentIcon name="chevronRight" className="chain-run-card-chevron" />
-          <AgentFluentIcon name="account_tree" className="chain-run-card-icon" />
-          <span className="chain-run-card-title">{t('agent.chainRunTitle')}</span>
-          {syncMode !== null && (
-            <Badge
-              appearance="tint"
-              color={syncMode === 'compact' ? 'informative' : 'brand'}
+        <div className="chain-run-card-header-row">
+          <button
+            type="button"
+            className="chain-run-card-toggle"
+            aria-expanded={open}
+            aria-controls={stepsId}
+            onClick={() => setOpen((v) => !v)}
+          >
+            <FluentIcon name="chevronRight" className="chain-run-card-chevron" />
+            <AgentFluentIcon name="account_tree" className="chain-run-card-icon" />
+            <span className="chain-run-card-title">{t('agent.chainRunTitle')}</span>
+            {syncMode !== null && (
+              <Badge
+                appearance="tint"
+                color={syncMode === 'compact' ? 'informative' : 'brand'}
+                size="small"
+                shape="rounded"
+                className="chain-run-card-mode-badge"
+                data-chain-sync-mode={syncMode}
+              >
+                {t(
+                  syncMode === 'compact'
+                    ? 'writing.run.syncModeCompact'
+                    : 'writing.run.syncModeFull',
+                )}
+              </Badge>
+            )}
+            <span className="chain-run-card-summary">
+              {headerStepLabel}
+              {doneCount}/{totalCount}
+            </span>
+            {interrupted && (
+              <span className="chain-run-card-tag chain-run-card-tag--warning">
+                {t('agent.chainInterrupted')}
+              </span>
+            )}
+            {failed && (
+              <span className="chain-run-card-tag chain-run-card-tag--error">
+                {t('agent.chainFailed')}
+              </span>
+            )}
+            {run.status === 'running' && (
+              <StatusIndicator
+                status="running"
+                className="chain-run-card-running"
+                aria-label={t('agent.generating')}
+              />
+            )}
+          </button>
+          {targetSessionId && !viewingTargetRun && (
+            <Button
+              appearance="subtle"
               size="small"
-              shape="rounded"
-              className="chain-run-card-mode-badge"
-              data-chain-sync-mode={syncMode}
+              className="chain-run-card-open-run-btn"
+              data-testid="chain-run-card-open-run-btn"
+              icon={<FluentIcon name="openInNew" width={12} height={12} />}
+              title={t('writing.run.openRunViewTooltip')}
+              onClick={() => openWritingRunView(targetSessionId)}
             >
-              {t(
-                syncMode === 'compact' ? 'writing.run.syncModeCompact' : 'writing.run.syncModeFull',
-              )}
-            </Badge>
+              {t('writing.run.openRunView')}
+            </Button>
           )}
-          <span className="chain-run-card-summary">
-            {headerStepLabel}
-            {doneCount}/{totalCount}
-          </span>
-          {interrupted && (
-            <span className="chain-run-card-tag chain-run-card-tag--warning">
-              {t('agent.chainInterrupted')}
-            </span>
-          )}
-          {failed && (
-            <span className="chain-run-card-tag chain-run-card-tag--error">
-              {t('agent.chainFailed')}
-            </span>
-          )}
-          {run.status === 'running' && (
-            <StatusIndicator
-              status="running"
-              className="chain-run-card-running"
-              aria-label={t('agent.generating')}
-            />
-          )}
-        </button>
+        </div>
         {run.status === 'running' && (
           <ProgressBar
             className="chain-run-card-progress"
@@ -306,21 +300,16 @@ export function ChainRunCard({
             const done = completedNodesList.includes(nodeId);
             const current = !done && nodeId === effectiveCurrentNodeId;
             const errored = !compact && nodeId === effectiveErrorNodeId;
-            const nodeSelections = (run.modelSelections ?? []).filter((s) => s.nodeId === nodeId);
-            const stepModels = Array.from(
-              new Set(
-                nodeSelections
-                  .map((s) => formatChainStepModelLabel(modelConfigForCard, s.modelRef))
-                  .filter(Boolean),
-              ),
-            );
-            const stepRoutes = Array.from(
-              new Set(
-                nodeSelections
-                  .map((s) => modelRouteLabel(modelConfigForCard, s.modelRef))
-                  .filter(Boolean),
-              ),
-            );
+            const { stepModels, stepRoutes, indicatorStatus, statusClassName } =
+              resolveChainStepDisplay({
+                nodeId,
+                modelSelections: run.modelSelections,
+                modelConfig: modelConfigForCard,
+                errored,
+                done,
+                current,
+                compact,
+              });
             return (
               <span
                 key={nodeId}
@@ -328,28 +317,7 @@ export function ChainRunCard({
                 role="listitem"
                 data-chain-step-node={nodeId}
               >
-                <StatusIndicator
-                  status={
-                    errored
-                      ? 'error'
-                      : done
-                        ? 'success'
-                        : current
-                          ? compact
-                            ? 'warning'
-                            : 'running'
-                          : 'idle'
-                  }
-                  static
-                  className={[
-                    'chain-run-card-step-status',
-                    errored ? 'chain-run-card-step-dot--error' : '',
-                    done ? 'chain-run-card-step-dot--done' : '',
-                    current ? 'chain-run-card-step-dot--current' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                />
+                <StatusIndicator status={indicatorStatus} static className={statusClassName} />
                 <span
                   className={[
                     'chain-run-card-step-label',
@@ -432,6 +400,7 @@ export function ChainRunCard({
                       aria-busy={resumeBusy || undefined}
                       aria-label={continueLabel}
                       onClick={() => {
+                        if (targetSessionId) openWritingRunView(targetSessionId);
                         if (onContinueFromCheckpoint) {
                           onContinueFromCheckpoint();
                         } else {

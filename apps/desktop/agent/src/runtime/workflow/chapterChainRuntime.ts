@@ -236,11 +236,12 @@ export function createChapterChainRuntime(
                 landing.result.metadata.applied !== true
               )
                 throw new Error('native-chapter-derived-checkpoint-required');
+              type RetryNodeState = { attempt: number; completed: boolean; failed?: boolean };
               const native = effectiveArtifacts[NATIVE_CHAIN_EXECUTION_KEY] as
-                | { nodes: Record<string, { attempt: number; completed: boolean }> }
+                | { nodes: Record<string, RetryNodeState> }
                 | undefined;
               const failed = native?.nodes[saved.currentNodeId];
-              if (failed && !failed.completed) failed.attempt += 1;
+              if (failed && !failed.completed) failed.failed = true;
             }
             const nodesForRun = chainNodes;
             const originalCandidateArtifacts = structuredClone(effectiveArtifacts);

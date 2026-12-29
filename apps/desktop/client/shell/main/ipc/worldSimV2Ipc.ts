@@ -3706,13 +3706,12 @@ export function registerWorldSimV2Ipc(options?: RegisterWorldSimV2IpcOptions): (
           error: '设定卡字段（asset_cards）已启用字段锁，已拦截晋升修改；请先解除字段锁后再操作',
         };
       }
-      if (isAssetCardLocked(targetCard)) {
-        const scope = resolveAssetCardLockScope(targetCard);
+      if (isAssetCardLocked(targetCard) && resolveAssetCardLockScope(targetCard) === 'full_card') {
         return {
           ok: false,
           characterId: targetCard.id,
           blockedByLock: true,
-          error: `角色「${targetCard.name}」已启用作者锁定（${scope}），已拦截晋升修改；请先解除锁定后再操作`,
+          error: `角色「${targetCard.name}」已启用整卡锁定（full_card），已拦截晋升修改；请先切换为核心锁定或解除锁定后再操作`,
         };
       }
       const nowIso = new Date().toISOString();

@@ -406,7 +406,21 @@ settingPage:
   # ── 字段级锁（field_metadata.asset_cards.locked，整编辑面只读，非卡状态）──
   locked:
     banner: "设定卡已被锁定（只读），解锁后恢复编辑"
+    episodeOutlinesBanner: "分集大纲已被锁定（只读），解锁后恢复编辑"
+    sceneGraphBanner: "故事结构已被锁定（只读），解锁后恢复编辑"
+    relationshipGraphBanner: "人物关系图已被锁定（只读），解锁后恢复编辑"
     unlock: "解锁"
+  lockError:
+    cardLocked: "这张设定卡开启了防改保护，本次改动未保存；请先调整卡片锁定设置后再试。"
+    fieldLocked: "「{field}」整块内容已锁定为只读，本次改动未保存；可点页面顶部的「解锁」按钮后再修改。"
+    fieldLockedGeneric: "这一块内容已锁定为只读，本次改动未保存；可点页面顶部的「解锁」按钮后再修改。"
+    assetCardsFieldLocked: "设定卡列表已整体锁定为只读，无法保存关联改动；请先在设定页顶部点「解锁」。"
+    relationEndpointLocked: "这条关系连接的某张角色卡或节点已锁定或已废弃，暂时无法修改；请先解除对应锁定后再试。"
+    relationEdgeLocked: "这条关系已单独锁定，暂时无法修改或删除；请先解除该条关系的锁定后再试。"
+    relationPerspectiveLocked: "这条关系引用的主观视角角色卡已锁定或已废弃，暂时无法修改；请先解除锁定后再试。"
+    perspectiveCardLocked: "主观视角角色卡已锁定，暂时无法修改这条关系；请先解除锁定后再试。"
+    endpointCardLocked: "关系两端关联的设定卡已锁定，暂时无法修改；请先解除锁定后再试。"
+    episodeLocked: "该集大纲已锁定，当前操作无法修改；如需编辑请先在分集大纲解除该集锁定状态。"
   adultHidden:
     banner: "当前处于全年龄模式，已隐藏 {count} 张成人专属设定卡；切换回成人或双轨模式后将自动恢复可见。"
   # 对象数组等暂不可表单化字段的占位说明

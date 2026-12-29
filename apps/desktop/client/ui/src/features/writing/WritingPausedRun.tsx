@@ -3,62 +3,26 @@ import { Button } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { PanelBody, PanelError, PanelHeader, PanelShell } from '../../shared/components/panel';
 import { useAppStore } from '../../shared/store/appStore';
-import {
-  metadataFromPausedSummary,
-  useChapterReviewStore,
-} from '../../shared/store/chapterReviewStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import type { RevisionScopeChoice } from '../../shared/store/chapterReviewTypes';
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { openManuscriptInspection, type ManuscriptInspectionFailure } from './manuscriptInspection';
 import { extractChainDraftView } from '../agent-panel/chainEnvelope';
 import { BrokenCheckpointResetAction } from '../agent-panel/BrokenCheckpointResetAction';
-import { resolveChainPreparingLabelKey } from '../../shared/store/chainStreamBuffer';
 import { TiptapEditor } from '../editor/TiptapEditor';
-import {
-  currentChapterReviewSchema,
-  currentChapterReviewUnavailableSchema,
-} from '@closure/shared-contracts';
-import {
-  extractPlanEscalateFromSummary,
-  projectEscalateFindingItems,
-} from '../../shared/store/chainTimeline';
-import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { EscalateAdjudicationCard } from './EscalateAdjudicationCard';
 import { WritingPausedIntentSection } from './WritingPausedIntentSection';
 import { extractBriefSummaryText, readPausedRunCheckpoint as readCheckpoint } from './reviewPhase';
+import {
+  resolvePausedCheckpointFromSession,
+  scrollPauseAnchorIntoView,
+  type PausedCheckpointStatus,
+} from './writingPausedRunHelpers';
 import './writingWave4Sync.css';
 import { InlineNotice } from '../../shared/components/feedback';
 
-function scrollPauseAnchorIntoView(el: HTMLElement | null): void {
-  if (!el || typeof el.scrollIntoView !== 'function') return;
-  try {
-    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  } catch {
-    el.scrollIntoView();
-  }
-}
-
-export function WritingPreparingBanner({
-  run,
-  t,
-}: {
-  run: ChainRunState;
-  t: (key: string) => string;
-}) {
-  if (run.status !== 'running' || !run.preparingLabel) return null;
-  return (
-    <InlineNotice
-      intent="info"
-      compact
-      className="writing-preparing-notice"
-      iconName="sparkle"
-      data-testid="writing-chain-preparing-banner"
-    >
-      {t(resolveChainPreparingLabelKey(run.preparingLabel))}
-    </InlineNotice>
-  );
-}
+export { WritingPreparingBanner } from './writingPausedRunHelpers';
 
 /** Both writing entry surfaces consume the same paused run and the existing resume action. */
 export function WritingPausedRun({
@@ -115,7 +79,7 @@ export function WritingPausedRun({
   const pauseAnchorRef = useRef<HTMLDivElement | null>(null);
   const [checkpoint, setCheckpoint] = useState<{
     run: ChainRunState;
-    status: 'loading' | 'available' | 'escalate' | 'in_flight' | 'aborted' | 'unavailable';
+    status: PausedCheckpointStatus;
     episodeId?: string;
   } | null>(null);
   useEffect(() => {
@@ -140,94 +104,28 @@ export function WritingPausedRun({
       try {
         const session = await readCheckpoint(project.path, sessionId, run);
         if (!current()) return;
-        const parsedUnavailable =
-          session?.currentChapterReviewUnavailable != null
-            ? currentChapterReviewUnavailableSchema.safeParse(
-                session.currentChapterReviewUnavailable,
-              )
-            : null;
-        if (
-          parsedUnavailable?.success &&
-          sameProjectPath(parsedUnavailable.data.projectPath, project.path) &&
-          parsedUnavailable.data.sessionId === sessionId &&
-          parsedUnavailable.data.runId === run.runId &&
-          parsedUnavailable.data.unavailableReason === 'session-aborted'
-        ) {
-          setCheckpoint({ run, status: 'aborted' });
+        const resolved = resolvePausedCheckpointFromSession(
+          session,
+          project.path,
+          sessionId,
+          run.runId!,
+        );
+        if (resolved.status === 'escalate') {
+          useAppStore.setState((state) => ({
+            escalateFindingsBySession: {
+              ...(state.escalateFindingsBySession ?? {}),
+              [sessionId]: resolved.escalateEntry,
+            },
+          }));
+          setCheckpoint({ run, status: 'escalate', episodeId: resolved.episodeId });
           return;
         }
-        if (
-          session?.currentChapterReview == null &&
-          session?.currentChapterReviewUnavailable == null &&
-          (session?.status === 'running' || (session?.pendingQuestions?.length ?? 0) > 0)
-        ) {
-          setCheckpoint({ run, status: 'in_flight' });
+        if (resolved.status === 'available') {
+          useChapterReviewStore.getState().setPausedReview(sessionId, resolved.pausedReview);
+          setCheckpoint({ run, status: 'available', episodeId: resolved.episodeId });
           return;
         }
-        const parsed =
-          session?.currentChapterReviewUnavailable == null
-            ? currentChapterReviewSchema.safeParse(session?.currentChapterReview)
-            : null;
-        if (
-          !parsed?.success ||
-          !sameProjectPath(parsed.data.projectPath, project.path) ||
-          parsed.data.sessionId !== sessionId ||
-          parsed.data.runId !== run.runId
-        ) {
-          setCheckpoint({ run, status: 'unavailable' });
-          return;
-        }
-        const normalizedChapterId = parsed.data.chapterId.trim() || undefined;
-        if ('escalatePause' in parsed.data.summary && parsed.data.summary.escalatePause === true) {
-          const summary = parsed.data.summary;
-          const planEntry = extractPlanEscalateFromSummary(summary, normalizedChapterId);
-          const readerItems =
-            'escalateFindings' in summary
-              ? projectEscalateFindingItems(summary.escalateFindings)
-              : [];
-          if (planEntry?.items.length) {
-            useAppStore.setState((state) => ({
-              escalateFindingsBySession: {
-                ...(state.escalateFindingsBySession ?? {}),
-                [sessionId]: planEntry,
-              },
-            }));
-            setCheckpoint({ run, status: 'escalate', episodeId: parsed.data.episodeId });
-            return;
-          }
-          if (readerItems.length) {
-            const route =
-              'routeDecision' in summary && summary.routeDecision
-                ? summary.routeDecision.decision
-                : undefined;
-            useAppStore.setState((state) => ({
-              escalateFindingsBySession: {
-                ...(state.escalateFindingsBySession ?? {}),
-                [sessionId]: {
-                  source: 'reader-audit' as const,
-                  ...(route ? { route } : {}),
-                  ...(normalizedChapterId ? { chapterId: normalizedChapterId } : {}),
-                  runId: parsed.data.runId,
-                  items: readerItems,
-                  at: parsed.data.at,
-                },
-              },
-            }));
-            setCheckpoint({ run, status: 'escalate', episodeId: parsed.data.episodeId });
-            return;
-          }
-          setCheckpoint({ run, status: 'unavailable' });
-          return;
-        }
-        if (!('pausedStage' in parsed.data.summary)) {
-          setCheckpoint({ run, status: 'unavailable' });
-          return;
-        }
-        useChapterReviewStore.getState().setPausedReview(sessionId, {
-          ...metadataFromPausedSummary(parsed.data.summary),
-          ...(normalizedChapterId ? { chapterId: normalizedChapterId } : {}),
-        });
-        setCheckpoint({ run, status: 'available', episodeId: parsed.data.episodeId });
+        setCheckpoint({ run, status: resolved.status });
       } catch {
         if (current()) setCheckpoint({ run, status: 'unavailable' });
       }
@@ -266,6 +164,7 @@ export function WritingPausedRun({
   if (paused && (hasPendingQuestion || checkpointStatus === 'in_flight')) return null;
   const available = paused && checkpointStatus === 'available';
   const sessionAborted = paused && checkpointStatus === 'aborted';
+  const isResearchSuspension = paused && Boolean(identified && meta?.researchSuspension);
   const isBriefStage = available && !incomplete && meta?.stage === 'brief';
   const briefSummaryText = isBriefStage ? extractBriefSummaryText(meta?.briefContent) : null;
   const partialText = incomplete ? extractChainDraftView(incomplete.rawContent).text : undefined;
@@ -352,9 +251,11 @@ export function WritingPausedRun({
             ? 'workbench.continuation.interrupted'
             : sessionAborted
               ? 'workbench.continuation.sessionAbortedTitle'
-              : incomplete
-                ? 'workbench.continuation.outputLimit'
-                : 'workbench.continuation.paused',
+              : isResearchSuspension
+                ? 'workbench.continuation.researchSuspensionTitle'
+                : incomplete
+                  ? 'workbench.continuation.outputLimit'
+                  : 'workbench.continuation.paused',
         )}
       />
       <PanelBody>
@@ -366,14 +267,18 @@ export function WritingPausedRun({
                   ? 'workbench.continuation.loading'
                   : checkpointStatus === 'aborted'
                     ? 'workbench.continuation.sessionAborted'
-                    : 'workbench.continuation.unavailable'
-                : incomplete
-                  ? 'workbench.continuation.partialSaved'
-                  : isBriefStage
-                    ? 'workbench.continuation.briefPaused'
-                    : identified
-                      ? 'workbench.legacyApprovalStopped'
-                      : 'workbench.continuation.unavailable',
+                    : isResearchSuspension
+                      ? 'workbench.continuation.researchSuspensionHint'
+                      : 'workbench.continuation.unavailable'
+                : isResearchSuspension
+                  ? 'workbench.continuation.researchSuspensionHint'
+                  : incomplete
+                    ? 'workbench.continuation.partialSaved'
+                    : isBriefStage
+                      ? 'workbench.continuation.briefPaused'
+                      : identified
+                        ? 'workbench.legacyApprovalStopped'
+                        : 'workbench.continuation.unavailable',
             )}
           </InlineNotice>
         </div>
@@ -493,13 +398,29 @@ export function WritingPausedRun({
           </Collapsible>
         )}
         <div className="writing-inspection-actions">
+          {isResearchSuspension && (
+            <Button
+              appearance="primary"
+              size="small"
+              data-testid="writing-paused-open-dialogue-btn"
+              onClick={() => {
+                const store = useAppStore.getState();
+                store.setAgentPanelOpen?.(true);
+                if (store.agentSessionId !== sessionId) {
+                  void store.switchAgentSession?.(sessionId);
+                }
+              }}
+            >
+              {t('workbench.continuation.openDialogue')}
+            </Button>
+          )}
           {showUnavailable && (
             <BrokenCheckpointResetAction
               sessionId={sessionId}
               testId="writing-paused-reset-checkpoint-btn"
             />
           )}
-          {identified && meta?.chapterId && (
+          {identified && meta?.chapterId && !isResearchSuspension && (
             <Button
               appearance="subtle"
               size="small"

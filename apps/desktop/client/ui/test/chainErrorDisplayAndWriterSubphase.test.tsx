@@ -5,6 +5,8 @@ import { create } from 'zustand';
 import { AgentAttentionRail } from '../src/features/agent-panel/AgentAttentionRail';
 import { ChainRunCard } from '../src/features/agent-panel/ChainRunCard';
 import { formatChainStepModelLabel } from '../src/features/agent-panel/chainRunCardDisplay';
+import { ArtifactCard } from '../src/features/writing/ChainArtifactCard';
+import { formatChainToolInputSummary } from '../src/features/writing/chainToolSummary';
 import enAgentRaw from '../src/shared/i18n/en-US/agent.yaml?raw';
 import enWritingRaw from '../src/shared/i18n/en-US/writing.yaml?raw';
 import { _seedI18nMessagesForTest, translate } from '../src/shared/i18n/useI18n';
@@ -371,5 +373,86 @@ describe('BUG-P1-43 writer sub-phase preservation, auto-scroll, and friendly mod
     const toggle = container.querySelector('.chain-run-card-toggle') as HTMLButtonElement;
     fireEvent.click(toggle);
     expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('translates turn-assignment-conflict, strips resume prefix, localizes brief-card & route-decision, and summarizes Wave 6 tools', () => {
+    const t = (key: string) => translate('zh-CN', key);
+    const rendered = renderAgentErrorMessage(
+      '链段续跑失败：turn-assignment-conflict (sig mismatch)',
+      t,
+    );
+    expect(rendered).toBe(t('agent.errorTurnAssignmentConflict'));
+    expect(rendered).not.toContain('turn-assignment-conflict');
+    expect(rendered).not.toContain('链段续跑失败');
+
+    const { container } = render(
+      <>
+        <ArtifactCard
+          summary={{
+            kind: 'brief-card',
+            brief: {
+              goal: '推动冲突',
+              pov: '林默',
+              doNotWrite: '不剧透结局',
+              hintOnly: true,
+              opening: '雨夜破窗',
+              ending: '警笛骤响',
+              nextHook: '旧怀表停摆',
+              promiseTasks: ['回收信物'],
+              readiness: 'ready',
+              truncated: true,
+              originalCharCount: 4200,
+              constructor: 'safe-ignored',
+            },
+          }}
+        />
+        <ArtifactCard
+          summary={{
+            kind: 'route-decision',
+            decision: 'accept_as_truth',
+            reason: '无冲突',
+          }}
+        />
+      </>,
+    );
+    expect(container.textContent).toContain('本章目标');
+    expect(container.textContent).toContain('叙事视角');
+    expect(container.textContent).toContain('禁写边界');
+    expect(container.textContent).toContain('仅作提示');
+    expect(container.textContent).toContain('开篇切入');
+    expect(container.textContent).toContain('章末落点');
+    expect(container.textContent).toContain('下章钩子');
+    expect(container.textContent).toContain('伏笔任务');
+    expect(container.textContent).toContain('就绪状态');
+    expect(container.textContent).toContain('原文字数');
+    expect(container.textContent).toContain('原文共 4,200 字');
+    expect(container.textContent).toContain('摘要已精简展示');
+    expect(container.textContent).not.toMatch(
+      /\b(goal|pov|doNotWrite|truncated|hintOnly|opening|ending|nextHook|promiseTasks|readiness|originalCharCount)\b/,
+    );
+    expect(container.textContent).toContain('采纳为正史');
+    expect(container.textContent).not.toContain('accept_as_truth');
+
+    expect(
+      formatChainToolInputSummary(
+        'inspect_world',
+        JSON.stringify({ mode: 'cognition_graph', subjectId: 'char-lin' }),
+        t,
+      ),
+    ).toBe('全角色认知图 · char-lin');
+    expect(
+      formatChainToolInputSummary(
+        'search_craft',
+        JSON.stringify({ mode: 'canon', query: '雨夜节奏' }),
+        t,
+      ),
+    ).toBe('同人正史拆解 · 雨夜节奏');
+    expect(
+      formatChainToolInputSummary(
+        'inspect_plot',
+        JSON.stringify({ mode: 'scene_graph', episodeId: 'ep-07' }),
+        t,
+      ),
+    ).toBe('多线场景图 · ep-07');
   });
 });

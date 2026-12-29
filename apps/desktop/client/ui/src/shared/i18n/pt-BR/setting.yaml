@@ -370,7 +370,21 @@ settingPage:
   chipRemoveAria: "Remover {item}"
   locked:
     banner: "As fichas do códice estão travadas (somente leitura)"
+    episodeOutlinesBanner: "Os resumos por capítulo estão travados (somente leitura). Desbloqueie para voltar a editar."
+    sceneGraphBanner: "A estrutura da história está travada (somente leitura). Desbloqueie para voltar a editar."
+    relationshipGraphBanner: "O grafo de relações está travado (somente leitura). Desbloqueie para voltar a editar."
     unlock: "Desbloquear"
+  lockError:
+    cardLocked: "Esta ficha do códice está protegida contra alterações e a edição não foi salva. Ajuste o modo de bloqueio e tente novamente."
+    fieldLocked: "A seção '{field}' está travada em somente leitura e a edição não foi salva. Clique em Desbloquear no topo da página."
+    fieldLockedGeneric: "Esta seção está travada em somente leitura e a edição não foi salva. Clique em Desbloquear no topo da página."
+    assetCardsFieldLocked: "As fichas do códice estão travadas por inteiro, então alterações vinculadas não podem ser salvas. Clique em Desbloquear no topo da página de fichas primeiro."
+    relationEndpointLocked: "Uma ficha ou nó em uma das pontas desta relação está travada ou obsoleta. Libere o bloqueio e tente novamente."
+    relationEdgeLocked: "Esta relação está travada individualmente e não pode ser editada ou removida agora. Desbloqueie-a e tente novamente."
+    relationPerspectiveLocked: "A ficha de personagem de perspectiva referenciada está travada ou obsoleta. Libere o bloqueio e tente novamente."
+    perspectiveCardLocked: "A ficha de personagem de perspectiva está travada, então esta relação não pode ser alterada agora. Libere o bloqueio primeiro."
+    endpointCardLocked: "Uma ficha vinculada a esta relação está travada e não pode ser alterada agora. Libere o bloqueio primeiro."
+    episodeLocked: "Este resumo de episódio está travado e não pode ser alterado agora. Desbloqueie o episódio primeiro no plano de episódios."
   adultHidden:
     banner: "O modo para todas as idades está ativo: {count} ficha(s) de cenário restrita(s) a adultos estão ocultas e voltarão a ficar visíveis automaticamente ao retornar ao modo adulto ou de faixa dupla."
   fieldUnsupported: "Ainda não editável em formulário"

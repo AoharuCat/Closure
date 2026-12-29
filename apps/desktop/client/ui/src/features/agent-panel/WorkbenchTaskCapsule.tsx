@@ -24,6 +24,7 @@ import { stopSessionOptimistic } from '../../shared/store/agentSession/sendMessa
 import { deriveSessionBadge } from '../../shared/store/agentEvents';
 import { resolveChainRunTotalSteps } from '../../shared/store/chainStreamBuffer';
 import { nodeDisplayName } from '../writing/chainTimelineView';
+import { openWritingRunView } from '../writing/writingRunNavigation';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import {
   RECENT_DONE_MS,
@@ -323,11 +324,8 @@ export function WorkbenchTaskCapsule({
 
   const { tasks, overflow, retrySummary } = useMemo(() => {
     const list: CapsuleTask[] = [];
-    const openChain = (sid: string, review: boolean) => () => {
-      const store = useAppStore.getState();
-      store.setActivePage('writing');
-      store.setSelectedChainSessionId(sid);
-      if (review) store.setWritingPhase('review');
+    const openChain = (sid: string) => () => {
+      openWritingRunView(sid);
     };
     const isActiveChain = (sid: string | null | undefined): sid is string =>
       sid != null && ['running', 'paused', 'interrupted'].includes(s.chainRuns[sid]?.status ?? '');
@@ -362,7 +360,7 @@ export function WorkbenchTaskCapsule({
         }),
         open: {
           label: t(paused ? 'workbench.tasks.answer' : 'workbench.tasks.view'),
-          run: openChain(chainSid, paused),
+          run: openChain(chainSid),
         },
       });
     }

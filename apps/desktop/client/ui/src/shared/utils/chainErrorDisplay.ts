@@ -4,6 +4,7 @@
  */
 
 const INTERNAL_NODE_PREFIX_RE = /^\s*node\s+["']?[a-z0-9_.:-]+["']?\s+(?:error|failed)\s*:\s*/i;
+const INTERNAL_RESUME_PREFIX_RE = /^\s*链段续跑失败[:：]\s*/;
 
 const MISSING_REQUIRED_SPEC_LABEL_KEYS: Readonly<Record<string, string>> = {
   atlas: 'agent.chainErrorDimAtlas',
@@ -17,11 +18,11 @@ const MISSING_REQUIRED_SPEC_LABEL_KEYS: Readonly<Record<string, string>> = {
 
 const KNOWN_SPEC_CODE_RE = /\b(atlas|cognition|promise|world|plot|recall|craft)\b/gi;
 
-/** Strips leading `node "<internal-id>" error:` wrapper(s) so raw node IDs never leak. */
+/** Strips leading `node "<internal-id>" error:` and `链段续跑失败:` wrappers so raw prefixes never leak. */
 export function stripInternalChainNodePrefix(error: string): string {
   let out = error;
-  for (let i = 0; i < 2; i += 1) {
-    const next = out.replace(INTERNAL_NODE_PREFIX_RE, '');
+  for (let i = 0; i < 3; i += 1) {
+    const next = out.replace(INTERNAL_NODE_PREFIX_RE, '').replace(INTERNAL_RESUME_PREFIX_RE, '');
     if (next === out) break;
     out = next;
   }
@@ -79,6 +80,9 @@ export function tryFormatChainNodeError(error: string, t: (key: string) => strin
   }
   if (/\bphase1_parse_failed\b/i.test(cleaned)) {
     return t('agent.errorPhase1ParseFailed');
+  }
+  if (/\bturn-assignment-conflict\b/i.test(cleaned)) {
+    return t('agent.errorTurnAssignmentConflict');
   }
   return null;
 }

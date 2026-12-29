@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { AppDialog } from '../../shared/components/shells';
 import { Badge, Button, Field, FluentIcon, Input, Textarea } from '../../shared/components/fluent';
@@ -6,9 +6,12 @@ import { InlineNotice } from '../../shared/components/feedback';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
+import { extractProjectPostWriteDepth } from '@closure/shared-contracts';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { isBatchWritingBlocked, resolveBatchWritingTrackState } from './batchWritingGuard';
+import { openWritingRunView } from './writingRunNavigation';
 
 const BATCH_SCENE_CAP = 8;
 
@@ -63,6 +66,8 @@ export function BatchWritingLaunchDialog() {
     agentSessions,
     agentSessionTrackScope,
     projectWritingRulesByPath,
+    defaultPostWriteMode,
+    creativePreferences,
     activeSessionRunning,
     setAgentPanelOpen,
     sendAgentMessage,
@@ -79,12 +84,21 @@ export function BatchWritingLaunchDialog() {
       agentSessions: s.agentSessions,
       agentSessionTrackScope: s.agentSessionTrackScope,
       projectWritingRulesByPath: s.projectWritingRulesByPath,
+      defaultPostWriteMode: s.defaultPostWriteMode ?? 'full_5axis',
+      creativePreferences: s.creativeFields?.creative_preferences,
       activeSessionRunning: s.activeSessionRunning,
       setAgentPanelOpen: s.setAgentPanelOpen,
       sendAgentMessage: s.sendAgentMessage,
     })),
   );
+  const overridePostWriteMode = useChapterReviewStore((s) => s.postWriteModeOverride);
   const { t } = useI18n(resolvedLocale);
+  const isProjectLockedFull = extractProjectPostWriteDepth(creativePreferences) === 'full';
+  const inheritedBatchMode: BatchPostWriteMode = isProjectLockedFull
+    ? 'standard'
+    : (overridePostWriteMode ?? defaultPostWriteMode) === 'compact_budgeted'
+      ? 'compact'
+      : 'standard';
   const isSandbox = isSandboxShowcaseMeta(currentProject);
   const gateState = {
     currentProject,
@@ -107,14 +121,17 @@ export function BatchWritingLaunchDialog() {
   const [directionNote, setDirectionNote] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
 
+  const prevOpenRef = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!justOpened) return;
     setStartChapter(String(defaultStart));
     setChapterCount('3');
-    setPostWriteMode('standard');
+    setPostWriteMode(inheritedBatchMode);
     setDirectionNote('');
     setSubmitting(false);
-  }, [open, defaultStart]);
+  }, [open, defaultStart, inheritedBatchMode]);
 
   const parsedStart = Number.parseInt(startChapter, 10);
   const parsedCount = Math.min(5, Math.max(2, Number.parseInt(chapterCount, 10) || 3));
@@ -136,8 +153,16 @@ export function BatchWritingLaunchDialog() {
     setSubmitting(true);
     try {
       const endChapter = parsedStart + parsedCount - 1;
+      const effectiveMode: BatchPostWriteMode = isProjectLockedFull ? 'standard' : postWriteMode;
+      if (!isProjectLockedFull) {
+        const desired = effectiveMode === 'compact' ? 'compact_budgeted' : 'full_5axis';
+        const globalDefault = live.defaultPostWriteMode ?? 'full_5axis';
+        useChapterReviewStore
+          .getState()
+          .setPostWriteModeOverride(desired === globalDefault ? null : desired);
+      }
       const modeText =
-        postWriteMode === 'compact'
+        effectiveMode === 'compact'
           ? t('writing.batchLaunch.modeCompact')
           : t('writing.batchLaunch.modeStandard');
       const scopeHint = liveAdult
@@ -159,7 +184,11 @@ export function BatchWritingLaunchDialog() {
 
       setAgentPanelOpen(true);
       const sent = await sendAgentMessage(prompt);
-      if (sent) setOpen(false);
+      if (sent) {
+        setOpen(false);
+        const sid = useAppStore.getState().agentSessionId;
+        if (sid) openWritingRunView(sid);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -279,16 +308,31 @@ export function BatchWritingLaunchDialog() {
           />
         </Field>
 
-        <Field label={t('writing.batchLaunch.syncModeLabel')}>
+        <Field
+          label={t('writing.batchLaunch.syncModeLabel')}
+          hint={isProjectLockedFull ? t('writing.postWriteMode.projectLockedFull') : undefined}
+        >
           <SegmentedControl
             variant="compact"
             aria-label={t('writing.batchLaunch.syncModeLabel')}
-            value={postWriteMode}
+            value={isProjectLockedFull ? 'standard' : postWriteMode}
             disabled={blocked || submitting}
-            onChange={(val) => setPostWriteMode(val as BatchPostWriteMode)}
+            onChange={(val) => {
+              if (isProjectLockedFull && val === 'compact') return;
+              setPostWriteMode(val as BatchPostWriteMode);
+            }}
             options={[
-              { value: 'standard', label: t('writing.batchLaunch.modeStandard') },
-              { value: 'compact', label: t('writing.batchLaunch.modeCompact') },
+              {
+                value: 'standard',
+                label: t('writing.batchLaunch.modeStandard'),
+                testId: 'batch-writing-mode-standard',
+              },
+              {
+                value: 'compact',
+                label: t('writing.batchLaunch.modeCompact'),
+                disabled: isProjectLockedFull,
+                testId: 'batch-writing-mode-compact',
+              },
             ]}
           />
         </Field>

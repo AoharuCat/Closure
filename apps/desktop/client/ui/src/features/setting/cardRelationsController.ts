@@ -27,6 +27,9 @@ import type {
   RelationshipDirection,
 } from './relationshipProjection';
 import { getDesktopBridge } from '../../shared/api/callDesktop';
+import { stripElectronIpcInvokePrefix } from '../../shared/utils/projectEditErrorDisplay';
+const cleanErr = (err: unknown) =>
+  stripElectronIpcInvokePrefix(err instanceof Error ? err.message : String(err));
 
 export const RELATION_TYPE_OPTIONS: ReadonlyArray<RelationshipEdge['relationType']> = [
   'family',
@@ -157,14 +160,14 @@ export function createEditDraftFromEdge(edge: ProjectedRelationshipEdge): CardRe
   };
 }
 
+/** Author-side check: only missing or deprecated cards block relation editing. */
 export function isCardLockedOrUnavailable(
   card:
     | Pick<AssetCard, 'status' | 'locked'>
     | ReadyCardRelationsSnapshot['cards'][number]
     | undefined,
 ): boolean {
-  if (!card) return true;
-  return card.locked === true || card.status === 'locked' || card.status === 'deprecated';
+  return !card || card.status === 'deprecated';
 }
 
 /** 判断当前卡片在 `card-relations` 快照下是否允许发起关系作者写操作。 */
@@ -183,21 +186,20 @@ export function canEditCardRelations(params: {
   if (snapshot.status !== 'ready') return deny(snapshot.reason);
   if (snapshot.fieldLocked) return deny('field-locked');
   if (snapshot.cardsLocked) return deny('cards-locked');
-  if (isCardLockedOrUnavailable(card))
-    return deny(card.status === 'deprecated' ? 'card-deprecated' : 'card-locked');
+  if (card.status === 'deprecated') return deny('card-deprecated');
   const snapshotCard = snapshot.cards.find((c) => c.id === card.id);
-  if (snapshotCard && isCardLockedOrUnavailable(snapshotCard))
-    return deny(snapshotCard.status === 'deprecated' ? 'card-deprecated' : 'card-locked');
-  const cardNodes = snapshot.graph.nodes.filter((n) => n.assetCardId === card.id);
-  if (nodeMappingStatus === 'ambiguous' || cardNodes.length > 1)
+  if (snapshotCard?.status === 'deprecated') return deny('card-deprecated');
+  if (
+    nodeMappingStatus === 'ambiguous' ||
+    snapshot.graph.nodes.filter((n) => n.assetCardId === card.id).length > 1
+  )
     return deny('endpoint-node-mapping-ambiguous');
-  if (cardNodes[0]?.locked) return deny('node-locked');
   if (unresolved) return deny(`unresolved-${unresolved.status}`);
   if (busy) return deny('busy');
   return { allowed: true };
 }
 
-/** 判断单条关系边是否允许更新或删除（含边锁、对端卡锁与主观视角卡锁）。 */
+/** 判断单条关系边是否允许更新或删除（保留沙盒/整域锁/废弃卡/端点完整性，不因单卡/节点/边锁自锁作者）。 */
 export function canEditCardRelationEdge(params: {
   baseCheck: { allowed: boolean; reason?: string };
   edge: ProjectedRelationshipEdge;
@@ -206,23 +208,21 @@ export function canEditCardRelationEdge(params: {
   const { baseCheck, edge, snapshot } = params;
   if (!baseCheck.allowed) return baseCheck;
   if (!snapshot) return { allowed: false, reason: 'bridge-unavailable' };
-  if (edge.locked) return { allowed: false, reason: 'edge-locked' };
-  if (edge.missingEndpoint || !edge.peerCardId) {
+  if (edge.missingEndpoint || !edge.peerCardId)
     return { allowed: false, reason: 'endpoint-missing' };
-  }
   const peerCard = snapshot.cards.find((c) => c.id === edge.peerCardId);
-  if (isCardLockedOrUnavailable(peerCard)) {
-    return { allowed: false, reason: 'peer-card-locked' };
-  }
-  const peerNodes = snapshot.graph.nodes.filter((n) => n.assetCardId === edge.peerCardId);
-  if (peerNodes.length !== 1 || peerNodes[0]!.locked) {
-    return { allowed: false, reason: 'peer-node-locked' };
-  }
+  if (!peerCard || peerCard.status === 'deprecated')
+    return { allowed: false, reason: peerCard ? 'card-deprecated' : 'endpoint-missing' };
+  const peerCount = snapshot.graph.nodes.filter((n) => n.assetCardId === edge.peerCardId).length;
+  if (peerCount !== 1)
+    return {
+      allowed: false,
+      reason: peerCount === 0 ? 'endpoint-missing' : 'endpoint-node-mapping-ambiguous',
+    };
   if (edge.perspectiveCardId) {
-    const perspectiveCard = snapshot.cards.find((c) => c.id === edge.perspectiveCardId);
-    if (isCardLockedOrUnavailable(perspectiveCard)) {
-      return { allowed: false, reason: 'perspective-card-locked' };
-    }
+    const pCard = snapshot.cards.find((c) => c.id === edge.perspectiveCardId);
+    if (!pCard || pCard.status === 'deprecated')
+      return { allowed: false, reason: pCard ? 'card-deprecated' : 'endpoint-missing' };
   }
   return { allowed: true };
 }
@@ -451,11 +451,7 @@ export function useCardRelationsController(
       return result;
     } catch (error) {
       if (seq === readSeqRef.current && projectIdRef.current === activeProjectId) {
-        setSnapshot({
-          status: 'unavailable',
-          projectId: activeProjectId,
-          reason: error instanceof Error ? error.message : String(error),
-        });
+        setSnapshot({ status: 'unavailable', projectId: activeProjectId, reason: cleanErr(error) });
       }
       return null;
     } finally {
@@ -547,23 +543,22 @@ export function useCardRelationsController(
 
         if (result.status === 'conflict' || result.status === 'rejected') {
           setUnresolved(null);
-          setNotice({ kind: result.status, message: result.message });
+          setNotice({ kind: result.status, message: cleanErr(result.message) });
           return false;
         }
-
-        // status === 'unknown'：必须保留原 operationId 待 reconcile，禁止盲目重写
+        const cleanedMessage = cleanErr(result.message);
         setUnresolved({
           operationId: command.operationId,
           projectId: activeProjectId,
           command,
           status: 'unknown',
-          message: result.message,
+          message: cleanedMessage,
         });
-        setNotice({ kind: 'unknown', message: result.message });
+        setNotice({ kind: 'unknown', message: cleanedMessage });
         return false;
       } catch (error) {
         if (projectIdRef.current === activeProjectId) {
-          const message = error instanceof Error ? error.message : String(error);
+          const message = cleanErr(error);
           setUnresolved({
             operationId: command.operationId,
             projectId: activeProjectId,
@@ -663,14 +658,15 @@ export function useCardRelationsController(
       }
       if (outcome.status === 'conflict' || outcome.status === 'rejected') {
         setUnresolved(null);
-        setNotice({ kind: outcome.status, message: outcome.message });
+        setNotice({ kind: outcome.status, message: cleanErr(outcome.message) });
         return;
       }
-      setUnresolved({ ...unresolved, status: 'unknown', message: outcome.message });
-      setNotice({ kind: 'unknown', message: outcome.message });
+      const cleanedMessage = cleanErr(outcome.message);
+      setUnresolved({ ...unresolved, status: 'unknown', message: cleanedMessage });
+      setNotice({ kind: 'unknown', message: cleanedMessage });
     } catch (error) {
       if (projectIdRef.current === activeProjectId) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = cleanErr(error);
         setUnresolved({ ...unresolved, status: 'unknown', message });
         setNotice({ kind: 'unknown', message });
       }

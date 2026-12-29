@@ -147,7 +147,7 @@ const FIELDS = {
 } as const satisfies Record<string, CreativeFieldKey>;
 type FieldTool = keyof typeof FIELDS;
 export type NativeCreativeFieldProjection =
-  | { readonly ok: false; readonly output: string }
+  | { readonly ok: false; readonly output: string; readonly reason?: string }
   | {
       readonly ok: true;
       readonly data: unknown;
@@ -279,7 +279,7 @@ export async function applyNativeCreativeField(
             metadata: {
               ok: false,
               applied: false,
-              reason: 'projection-refused',
+              reason: projection.reason ?? 'projection-refused',
               nativeLeafDisposition: { status: 'failed-no-effect' },
             },
           };

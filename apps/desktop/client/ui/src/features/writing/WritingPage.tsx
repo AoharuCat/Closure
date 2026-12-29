@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -20,11 +19,6 @@ import { flushPendingEditorContent } from '../../shared/store/editorContentFlush
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
 import { normalizePath } from '../../shared/utils/paths';
 import { isCaseInsensitivePathPlatform } from '../../shared/store/canonicalProjectPath';
-import { documentBufferRegistry } from '../../shared/store/documentBufferRegistry';
-import {
-  extractDocumentHeadingsAsync,
-  WORKER_OFFLOAD_MIN_CHARS,
-} from '../../workers/documentWorkerClient';
 import { formatShortcut, matchesKeyCode } from '../../shared/platform/macosShortcuts';
 import {
   buildChapterIndexMap,
@@ -36,20 +30,17 @@ import {
 } from '../editor/openWriting';
 import './writingWave4Sync.css';
 import { EmbeddedFileEditor, openFileInTab } from '../editor/EmbeddedFileEditor';
-import { extractHeadings, type HeadingEntry } from '../editor/DocOutline';
 import { EmptyState } from '../../shared/components/EmptyState';
 import {
   Button,
   FluentIcon,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
   PresenceBadge,
   Spinner,
   Tab,
   TabList,
   Tooltip,
 } from '../../shared/components/fluent';
+import { WritingOutlinePopover } from './WritingOutlinePopover';
 import { InlineNotice, StatusIndicator } from '../../shared/components/feedback';
 import { TavernScriptButtonsMenu } from '../tavern-compat/TavernScriptButtonsMenu';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -69,6 +60,7 @@ import {
   PostWriteModeOverrideStrip,
   useAutoSelectNewChainRun,
 } from './ChainSessionBar';
+import { resolveChainRunTotalSteps } from '../../shared/store/chainStreamBuffer';
 import { ChainOutcome } from './ChainOutcome';
 import { SourceUpdatesWorkspace } from '../source-updates/SourceUpdatesWorkspace';
 import { WritingManuscriptInspection } from './WritingManuscriptInspection';
@@ -113,138 +105,6 @@ import {
 } from '../cocreation/WritingCocreationSlot';
 
 export type { ChapterChainDot, ChapterDerivationView };
-
-const EMPTY_HEADINGS: HeadingEntry[] = [];
-
-const WritingOutlinePopover = memo(function WritingOutlinePopover({
-  manuscriptPath,
-  manuscriptAreaRef,
-  effectiveView,
-  outlineLabel,
-  outlineTooltip,
-  outlineEmpty,
-  navAria,
-}: {
-  manuscriptPath: string;
-  manuscriptAreaRef: RefObject<HTMLDivElement | null>;
-  effectiveView: 'manuscript' | 'run';
-  outlineLabel: string;
-  outlineTooltip: string;
-  outlineEmpty: string;
-  navAria: string;
-}) {
-  const [outlineOpen, setOutlineOpen] = useState(false);
-
-  const openContent = useAppStore((s) =>
-    outlineOpen ? s.openFiles.find((f) => f.path === manuscriptPath)?.content : undefined,
-  );
-  const effectiveOutlineText = outlineOpen
-    ? (documentBufferRegistry.getText(manuscriptPath) ?? openContent)
-    : undefined;
-  const [asyncHeadings, setAsyncHeadings] = useState<HeadingEntry[]>(EMPTY_HEADINGS);
-
-  useEffect(() => {
-    setOutlineOpen(false);
-  }, [manuscriptPath, effectiveView]);
-
-  const useWorkerHeadings = Boolean(
-    outlineOpen &&
-      effectiveOutlineText !== undefined &&
-      effectiveOutlineText.length >= WORKER_OFFLOAD_MIN_CHARS,
-  );
-  const syncHeadings = useMemo(
-    () =>
-      !useWorkerHeadings && outlineOpen && effectiveOutlineText !== undefined
-        ? extractHeadings(effectiveOutlineText)
-        : EMPTY_HEADINGS,
-    [useWorkerHeadings, outlineOpen, effectiveOutlineText],
-  );
-  useEffect(() => {
-    if (!useWorkerHeadings || effectiveOutlineText === undefined) return;
-    let cancelled = false;
-    void extractDocumentHeadingsAsync(effectiveOutlineText).then((items) => {
-      if (!cancelled) setAsyncHeadings(items as HeadingEntry[]);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [useWorkerHeadings, effectiveOutlineText]);
-  const headings = useWorkerHeadings ? asyncHeadings : syncHeadings;
-
-  const jumpToHeading = useCallback(
-    (entry: HeadingEntry) => {
-      const area = manuscriptAreaRef.current;
-      if (!area) return;
-      const richHeadings = area.querySelectorAll(
-        '.ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5, .ProseMirror h6',
-      );
-      const richTarget = richHeadings[entry.index];
-      if (richTarget) {
-        richTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
-      }
-      const textarea = area.querySelector(
-        'textarea.code-editor-textarea',
-      ) as HTMLTextAreaElement | null;
-      const content = useAppStore
-        .getState()
-        .openFiles.find((f) => f.path === manuscriptPath)?.content;
-      if (textarea && content !== undefined) {
-        const lines = content.split('\n');
-        let offset = 0;
-        for (let i = 0; i < Math.min(entry.line, lines.length); i++) {
-          offset += lines[i].length + 1;
-        }
-        textarea.focus();
-        textarea.setSelectionRange(offset, offset);
-      }
-    },
-    [manuscriptAreaRef, manuscriptPath],
-  );
-
-  return (
-    <Popover
-      open={outlineOpen}
-      positioning="below-end"
-      onOpenChange={(_, data) => setOutlineOpen(data.open)}
-    >
-      <PopoverTrigger disableButtonEnhancement>
-        <Button
-          appearance="subtle"
-          size="small"
-          icon={<FluentIcon name="bulletList" width={14} height={14} />}
-          aria-label={outlineLabel}
-          title={outlineTooltip}
-          data-testid="writing-header-outline-btn"
-        />
-      </PopoverTrigger>
-      <PopoverSurface className="writing-header-outline-popover" aria-label={outlineTooltip}>
-        {headings.length === 0 ? (
-          <p className="writing-header-outline-empty">{outlineEmpty}</p>
-        ) : (
-          <nav className="writing-header-outline-list" aria-label={navAria}>
-            {headings.map((h) => (
-              <Button
-                appearance="transparent"
-                size="small"
-                key={`${h.line}-${h.index}`}
-                type="button"
-                className="doc-outline-item"
-                style={{ paddingLeft: `${(h.level - 1) * 0.6 + 0.4}rem` }}
-                onClick={() => {
-                  jumpToHeading(h);
-                  setOutlineOpen(false);
-                }}
-              >
-                {h.text}
-              </Button>
-            ))}
-          </nav>
-        )}
-      </PopoverSurface>
-    </Popover>
-  );
-});
 
 const EMPTY_H1_MAP: Record<string, string> = {};
 
@@ -323,7 +183,6 @@ const WritingChainHost = memo(function WritingChainHost({
           timeline={timeline}
           chapterTitle={chapterTitle}
           modelChip={modelChip}
-          enterReview={null}
         />
       ) : null}
       {/* W5：主区双相位——审阅相位（暂停卡随 pauseKind 切换）/ 运行相位（时间线；无链空态卡）。 */}
@@ -373,12 +232,28 @@ export function WritingPage() {
         })
       : null,
   );
-  const observedRunStatus = useAppStore((s) =>
-    observedChainId !== null ? s.chainRunBySession[observedChainId]?.status : undefined,
+  const observedRun = useAppStore((s) =>
+    observedChainId !== null ? s.chainRunBySession[observedChainId] : undefined,
   );
+  const observedRunStatus = observedRun?.status;
   const pausedChapterId = useChapterReviewStore((s) =>
     observedChainId !== null ? s.pausedReviewBySession[observedChainId]?.chapterId : undefined,
   );
+  const escalateChapterId = useAppStore((s) =>
+    observedChainId !== null
+      ? s.escalateFindingsBySession?.[observedChainId]?.chapterId
+      : undefined,
+  );
+  const observedRunProgress = useMemo(() => {
+    if (!observedRun || observedRun.status !== 'running') return null;
+    const total = resolveChainRunTotalSteps(observedRun);
+    if (total <= 0) return null;
+    const done = Math.max(
+      observedRun.completedNodes?.length ?? 0,
+      observedRun.completedNodeCount ?? 0,
+    );
+    return `${done}/${total}`;
+  }, [observedRun]);
   const creativeFields = useAppStore((s) => s.creativeFields);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const setAgentPanelOpen = useAppStore((s) => s.setAgentPanelOpen);
@@ -852,6 +727,9 @@ export function WritingPage() {
             staleChapterIdSet={staleChapterIdSet}
             chapterStorySyncDrafts={chapterStorySyncDrafts}
             observedPaused={observedPaused}
+            observedChainId={observedChainId}
+            observedRunStatus={observedRunStatus}
+            activeChainChapterId={pausedChapterId ?? escalateChapterId}
             chainRunning={observedRunStatus === 'running'}
             pausedChapterId={pausedChapterId}
             chaptersTitle={t('writing.chapters.title')}
@@ -887,7 +765,11 @@ export function WritingPage() {
                   {t('writing.view.manuscript')}
                 </Tab>
                 <Tab value="run" data-writing-view-tab="run">
-                  <span className="writing-viewtab-label">{t('writing.view.run')}</span>
+                  <span className="writing-viewtab-label">
+                    {observedRunProgress
+                      ? `${t('writing.view.run')} · ${observedRunProgress}`
+                      : t('writing.view.run')}
+                  </span>
                   {observedChainId !== null && observedRunStatus !== undefined ? (
                     <StatusIndicator
                       status={mapChainStatusToIndicator(observedRunStatus)}

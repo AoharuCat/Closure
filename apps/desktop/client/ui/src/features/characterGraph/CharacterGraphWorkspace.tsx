@@ -9,9 +9,6 @@ import {
   resolveEffectiveCharacterTier,
   type DualTrackCharacterGraphSnapshot,
   type DualTrackGraphViewMode,
-  type ReadContextH,
-  type ReadContextPov,
-  type ReadContextT,
   type WorldSimV2OverrideAction,
 } from '@closure/shared-contracts';
 import {
@@ -66,7 +63,7 @@ import {
   isAuthorPlanEpisodeUnavailableError,
   sanitizeCharacterGraphError,
 } from './characterGraphErrors';
-import { buildCharacterChoiceLabelMap } from './characterDisplayLabels';
+import { buildCharacterChoiceLabelMap, buildQualifiedGraphLabels } from './characterDisplayLabels';
 import type {
   GraphCommandController,
   GraphCommandSnapshot,
@@ -74,7 +71,8 @@ import type {
   GraphLayout,
   GraphProducerPort,
 } from './domain/types';
-import type { GraphContextOptions, GraphTranslator } from './uiTypes';
+import type { GraphTranslator } from './uiTypes';
+import { RelationshipGraphLockBanner } from './RelationshipGraphLockBanner';
 import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 const DUAL_BOARD_MODES: readonly DualTrackGraphViewMode[] = [
@@ -106,7 +104,9 @@ interface View {
 }
 type Phase =
   { status: 'loading' | 'choosing' | 'ready' } | { status: 'unavailable'; reason: unknown };
-const errorText = (error: unknown, t: GraphTranslator) => sanitizeCharacterGraphError(error, t);
+type RootT = (key: string, vars?: Record<string, string | number>) => string;
+const errorText = (error: unknown, t: GraphTranslator, rootT?: RootT) =>
+  sanitizeCharacterGraphError(error, t, rootT);
 const newId = () => crypto.randomUUID();
 const EMPTY_COMMANDS: GraphCommandSnapshot = { operations: [], layouts: [] };
 const emptyCommands = () => EMPTY_COMMANDS;
@@ -183,44 +183,11 @@ export function CharacterGraphWorkspace({ isActive = true }: { isActive?: boolea
       isActive={isActive}
       target={target}
       t={t}
+      rootT={translate}
       demoReadOnly={isSandboxShowcaseMeta(project)}
       openOutlineLabel={translate('structure.emptyOpenOutline')}
     />
   );
-}
-
-function qualifiedLabels(
-  bootstrap: Available,
-  characters: CharacterGraphCharacterChoices,
-  t: GraphTranslator,
-  selection?: ReadSelection,
-): GraphContextOptions {
-  const byId = new Map(characters.characters.map((i) => [i.card.id, i.card.name]));
-  const horizon = (v: ReadContextH) =>
-    v.kind === 'chapter-bounded'
-      ? t(v.includeTargetPreEdit ? 'hChapterPreEdit' : 'hChapter', { ordinal: v.targetOrdinal })
-      : v.kind === 'whole-book-author-plan'
-        ? t('hAuthorPlan')
-        : t('nativeUnavailableReason', { reason: v.reason });
-  const time = (v: ReadContextT) =>
-    v.kind === 'ordinal-bound'
-      ? t(selection ? 'recordOrderBound' : 'tOrdinal', { point: v.ceiling })
-      : v.kind === 'actual-ordinal-bound'
-        ? t('tActualOrdinal', { point: v.point })
-        : v.reason === 'author-story-time-unspecified'
-          ? t('tAuthorStoryTimeUnspecified')
-          : t('tUnknown', { reason: v.reason });
-  const pov = (v: ReadContextPov) =>
-    v.kind === 'character'
-      ? t('povCharacter', { name: (v.cardId ? byId.get(v.cardId) : undefined) ?? v.subjectId })
-      : v.kind === 'unavailable'
-        ? t('nativeUnavailableReason', { reason: v.reason })
-        : t(`pov.${v.kind}`);
-  return {
-    horizons: bootstrap.options.horizons.map((i) => ({ value: i.ref, label: horizon(i.value) })),
-    times: bootstrap.options.times.map((i) => ({ value: i.ref, label: time(i.value) })),
-    viewpoints: bootstrap.options.viewpoints.map((i) => ({ value: i.ref, label: pov(i.value) })),
-  };
 }
 
 function GraphWorkScope({
@@ -229,6 +196,7 @@ function GraphWorkScope({
   isActive,
   target,
   t,
+  rootT,
   demoReadOnly = false,
   openOutlineLabel,
 }: {
@@ -237,12 +205,16 @@ function GraphWorkScope({
   isActive: boolean;
   target: CharacterGraphTarget | null;
   t: GraphTranslator;
+  rootT?: RootT;
   demoReadOnly?: boolean;
   openOutlineLabel: string;
 }) {
   const dualTrackSupported = hasDualTrackCharacterGraphApi();
   const assetCards = useAppStore((s) => s.creativeFields.asset_cards);
   const episodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
+  const relationshipGraphLocked = useAppStore((s) =>
+    Boolean(s.fieldMetadata.relationship_graph?.locked),
+  );
   const novelChapters = useAppStore((s) => s.novelChapters);
   const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
   const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
@@ -340,14 +312,14 @@ function GraphWorkScope({
           .then((value) => ({ value, error: undefined }))
           .catch((error) => {
             abort.signal.throwIfAborted();
-            return { value: undefined, error: errorText(error, tRef.current) };
+            return { value: undefined, error: errorText(error, tRef.current, rootTRef.current) };
           }),
         host
           .commands(abort.signal)
           .then((value) => ({ value, error: undefined }))
           .catch((error) => {
             abort.signal.throwIfAborted();
-            return { value: undefined, error: errorText(error, tRef.current) };
+            return { value: undefined, error: errorText(error, tRef.current, rootTRef.current) };
           }),
       ]);
       abort.signal.throwIfAborted();
@@ -733,6 +705,8 @@ function GraphWorkScope({
 
   const tRef = useRef(t);
   tRef.current = t;
+  const rootTRef = useRef(rootT);
+  rootTRef.current = rootT;
   // Wave 9A：双局快照防抖拉取（150ms）+ 过期响应丢弃（零 phase: 'choosing' 白屏！）
   useEffect(() => {
     if (!isActive || !dualTrackSupported || boardMode === 'authored') return;
@@ -756,7 +730,9 @@ function GraphWorkScope({
             setDualError(null);
           } else
             setDualError(
-              res.error ? errorText(res.error, tRef.current) : tRef.current('loadFailed'),
+              res.error
+                ? errorText(res.error, tRef.current, rootTRef.current)
+                : tRef.current('loadFailed'),
             );
         });
       },
@@ -851,7 +827,12 @@ function GraphWorkScope({
   const options = useMemo(
     () =>
       panelView
-        ? qualifiedLabels(panelView.bootstrap, panelView.characters, t, panelView.selection)
+        ? buildQualifiedGraphLabels(
+            panelView.bootstrap,
+            panelView.characters,
+            t,
+            Boolean(panelView.selection),
+          )
         : undefined,
     [panelView, t],
   );
@@ -1283,7 +1264,11 @@ function GraphWorkScope({
     mode === 'authored' &&
     phase.status === 'unavailable' &&
     isAuthorPlanEpisodeUnavailableError(phase.reason);
-  const unavailableReason = phase.status === 'unavailable' ? errorText(phase.reason, t) : '';
+  const unavailableReason = phase.status === 'unavailable' ? errorText(phase.reason, t, rootT) : '';
+  const relationshipGraphLockBanner =
+    relationshipGraphLocked && !demoReadOnly ? (
+      <RelationshipGraphLockBanner demoReadOnly={demoReadOnly} t={t} rootT={rootT} />
+    ) : null;
   const admissionStatusKeys: Record<string, string> = {
     pending: 'saving',
     unknown: 'unknownResult',
@@ -1316,13 +1301,15 @@ function GraphWorkScope({
   const workspaceNotices =
     available &&
     view &&
-    (nativeStatusNotes ||
+    (relationshipGraphLockBanner ||
+      nativeStatusNotes ||
       view.layoutError ||
       view.recoveryError ||
       !exportPort ||
       admissionNotice ||
       showLegacyAdmit) ? (
       <div className="closure-character-graph__host-notices">
+        {relationshipGraphLockBanner}
         {nativeStatusNotes}
         {view.layoutError && <AlertBanner intent="warning">{t('layoutReadFailed')}</AlertBanner>}
         {view.recoveryError && (
@@ -1373,6 +1360,7 @@ function GraphWorkScope({
             {dualBoardControls ?? nativeControls ?? modeControl}
           </PanelToolbar>
           <PanelBody stateKey={phase.status}>
+            {relationshipGraphLockBanner}
             {nativeStatusNotes}
             {admissionNotice}
             {phase.status === 'loading' ? (

@@ -4,7 +4,6 @@ import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHo
 import { z } from 'zod';
 import {
   buildNativeReadContext,
-  nativeReadContextSchema,
   readContextProvenanceSchema,
   sameSourceRevision,
   sameReadOrdinalDomain,
@@ -43,7 +42,6 @@ import {
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
-import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   readNativeChapterProjectDocumentWithSha,
   readNativeChapterProjectDocumentWithShaReadonly,
@@ -56,24 +54,27 @@ import {
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
-  CHARACTER_GRAPH_TOOLS,
   createCharacterGraphWritePort,
   createCharacterGraphCharacterAdmissionPort,
-  graphCharacterAdmissionSchema,
-  graphContextSchema,
-  graphLayoutCommandSchema,
-  graphSemanticCommandSchema,
-  graphUndoCommandSchema,
   readNativeCharacterGraphReceipt,
   readCharacterGraphLayout,
-  cardRelationCommandSchema,
-  cardRelationUndoCommandSchema,
   layoutResultSchema,
   writeResultSchema,
   type GraphCommandKind,
   type NativeCharacterGraphOwner,
   type NativeGraphRequest,
 } from './commands';
+import { isGraphLockRequest } from './lockCommands';
+import {
+  graphOwnerKeySchema as key,
+  kindOfGraphRequest as kindOf,
+  nativeGraphOwnerActionSchema as actionSchema,
+  nativeGraphOwnerEntrySchema as entrySchema,
+  nativeGraphOwnerRequestSchema as requestSchema,
+  projectOfGraphRequest as projectOf,
+  toolOfGraphRequest as toolOf,
+  type GraphOwnerAction as GraphAction,
+} from './ownerSchemas';
 import {
   createCharacterGraphProducer,
   type CharacterGraphNativeHost,
@@ -105,76 +106,12 @@ import {
   CHARACTER_GRAPH_ACTION_KIND,
   checkRelationGraphNeedsReindex,
   graphOwnerBindingSchema as bindingSchema,
-  graphOwnerSelectedReadEventSchema as selectedReadEvent,
   graphOwnerSelectionRequestSchema as selectionRequestSchema,
   graphOwnerSelectionSchema as selectionSchema,
   graphOwnerSubmissionSchema as submissionSchema,
   readCharacterGraphLayoutState,
 } from '@closure/creative-domains/characterGraph/readonlyGraphState';
 export { CHARACTER_GRAPH_ACTION_KIND };
-const key = z.string().min(1).max(256);
-const requestSchema = z.union([
-  graphSemanticCommandSchema,
-  graphUndoCommandSchema,
-  graphLayoutCommandSchema,
-  graphCharacterAdmissionSchema,
-  cardRelationCommandSchema,
-  cardRelationUndoCommandSchema,
-]);
-const actionSchema = z
-  .object({
-    version: z.literal(1),
-    packet: z
-      .object({
-        purpose: z.literal('character-graph'),
-        projectPath: z.string().min(1),
-        registryId: key,
-        workId: key,
-        operationId: key,
-        source: nativeConsumedFileStateSchema,
-        budget: z.null(),
-      })
-      .strict(),
-    event: z.discriminatedUnion('kind', [
-      z
-        .object({
-          kind: z.literal('author-read'),
-          selection: selectionSchema,
-          targetEpisodeId: key.optional(),
-          factsHash: key,
-        })
-        .strict(),
-      selectedReadEvent,
-      z
-        .object({
-          kind: z.literal('command'),
-          command: requestSchema,
-          context: graphContextSchema,
-          readContext: nativeReadContextSchema,
-        })
-        .strict(),
-    ]),
-  })
-  .strict();
-type GraphAction = z.infer<typeof actionSchema>;
-const entrySchema = z
-  .object({
-    id: z.number().int().positive(),
-    conversationId: z.number().int().positive(),
-    kind: z.literal(CHARACTER_GRAPH_ACTION_KIND),
-    data: actionSchema,
-  })
-  .passthrough();
-const projectOf = (request: NativeGraphRequest) =>
-  'context' in request ? request.context.projectId : request.projectId;
-const kindOf = (request: NativeGraphRequest): GraphCommandKind =>
-  'expectedLayoutRevision' in request ? 'layout' : 'semantic';
-const toolOf = (request: NativeGraphRequest) =>
-  'expectedLayoutRevision' in request
-    ? CHARACTER_GRAPH_TOOLS.layout
-    : 'originalOperationId' in request
-      ? CHARACTER_GRAPH_TOOLS.undo
-      : CHARACTER_GRAPH_TOOLS.apply;
 const fail = (reason: string): never => {
   throw new Error(`character-graph-native:${reason}`);
 };
@@ -1254,13 +1191,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
         const receipt = admitted
           ? readNativeCharacterGraphReceipt(owner, projectId, request.operationId, kindOf(request))
           : { status: 'unknown' };
-        if ('assetCardIds' in request) {
-          check(
-            'result' in receipt &&
-              ['applied', 'rejected', 'conflict'].includes(receipt.result.status),
-            'character-admission-reconcile-required',
-          );
-        } else if ('expectedLayoutRevision' in request) {
+        if ('expectedLayoutRevision' in request) {
           layouts.push({
             request,
             outcome:
@@ -1268,6 +1199,14 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
                 ? layoutResultSchema.parse(receipt.result)
                 : unknownOutcome(request.operationId, 'layout'),
           });
+        } else if ('assetCardIds' in request || isGraphLockRequest(request)) {
+          check(
+            'result' in receipt &&
+              ['applied', 'rejected', 'conflict'].includes(receipt.result.status),
+            'assetCardIds' in request
+              ? 'character-admission-reconcile-required'
+              : 'graph-lock-reconcile-required',
+          );
         } else {
           operations.push({
             request,

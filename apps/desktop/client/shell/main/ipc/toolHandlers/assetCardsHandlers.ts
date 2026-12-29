@@ -41,7 +41,10 @@ import {
 } from '@closure/shared-contracts';
 import { auditCandidateCharacterName } from '@closure/shared-contracts/agent-tools';
 import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
-import { prepareAuthorDomainField } from '@closure/storage-engine/sync/authorDomainField';
+import {
+  preflightAuthorDomainPatches,
+  resolveCardSchemaForDomainActor,
+} from '@closure/storage-engine/sync/authorDomainField';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
@@ -54,7 +57,6 @@ import {
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
 import { applyNativeCreativeField } from './nativeCreativeFieldApply';
-import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
@@ -373,6 +375,7 @@ type ProjectedCardsOk = {
   namingWarnings: AssetCardNamingWarningEntry[];
   ignoredUnknownFields: IgnoredAssetCardUnknownFields[];
   promotedDetailNotes: PromotedDetailNote[];
+  cardSchema: CardSchemaSpec | null;
   doc: Record<string, unknown>;
 };
 
@@ -389,13 +392,9 @@ async function computeProjectedCards(
       message: `资产卡更新被拒：${readResult.reason}。请先在项目设定文件中修复或移除损坏的 asset_cards，再重新提交增量编辑。`,
     };
   }
-  const current = readResult.cards; // 'absent' -> fresh empty; 'ok' -> loaded cards
-  let cardSchema: CardSchemaSpec | null = null;
-  try {
-    cardSchema = readCardSchemaOptionalSync(projectDir);
-  } catch {
-    /* absent/unreadable */
-  }
+  const current = readResult.cards;
+  const cardSchema =
+    resolveCardSchemaForDomainActor(projectDir, 'agent_tool', 'asset_cards') ?? null;
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
     resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
@@ -469,8 +468,6 @@ async function computeProjectedCards(
       }
       if (action.op === 'set_card_lock') {
         if (action.locked === false) {
-          // P0-03 hard invariant: `agent_tool` is NEVER allowed to unlock a card via
-          // `set_card_lock(locked: false)` — prevents single-batch unlock + mutate/remove bypass.
           unlockBlocked.push({
             blocked: true,
             code: 'LOCKED_CARD_PROTECTED',
@@ -639,6 +636,7 @@ async function computeProjectedCards(
     namingWarnings,
     ignoredUnknownFields,
     promotedDetailNotes: hygiene.promotedNotes,
+    cardSchema,
     doc: readResult.doc,
   };
 }
@@ -902,23 +900,15 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
               'project-unreadable',
             );
           }
-          // Run pure in-memory domain/plan preflight on the Zod-normalized snapshot before marking effect started.
-          const preflightDomain: Record<string, unknown> = {
-            asset_cards: structuredClone(parsedBefore.asset_cards),
-            relationship_graph: structuredClone(parsedBefore.relationship_graph),
-            field_metadata: structuredClone(parsedBefore.field_metadata),
-          };
           for (const patch of patches) {
-            if (patch.field === 'scene_graph')
+            if (patch.field === 'scene_graph') {
               assertScenePlanStateUnchanged(parsedBefore.scene_graph, patch.data);
-            else if (patch.field === 'asset_cards' || patch.field === 'relationship_graph') {
-              preflightDomain[patch.field] = prepareAuthorDomainField(
-                preflightDomain as Parameters<typeof prepareAuthorDomainField>[0],
-                patch.field,
-                patch.data,
-              );
             }
           }
+          preflightAuthorDomainPatches(parsedBefore, patches, {
+            actor: 'agent_tool',
+            cardSchema: result.cardSchema,
+          });
           native?.markEffectStarted();
           writerStarted = true;
           const applied = applyFieldPatchesWithSkipped(projectDir, {
@@ -1002,6 +992,7 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
             isError: true,
             metadata: {
               ok: false,
+              reason,
               ...(writerStarted
                 ? { nativeChapterSourceMutationUncertain: true }
                 : { applied: false, nativeLeafDisposition: { status: 'failed-no-effect' } }),

@@ -420,6 +420,7 @@ agent:
   errorMissingRequiredToolsGeneric: "집필 전 필수 확인에서 유효한 결과를 받지 못해 집필이 일시 중지되었습니다. 계속하기를 눌러 다시 시도하세요."
   errorReadonlyToolFailure: "집필 전 자료 조회가 연속으로 실패해 일시 중지되었습니다. 챕터와 설정을 확인한 뒤 다시 시도하세요."
   errorPhase1ParseFailed: "집필 전 확인 결과 정리에 실패해 일시 중지되었습니다. 계속하기를 눌러 다시 시도할 수 있습니다."
+  errorTurnAssignmentConflict: "체크포인트 이어 쓰기 서명이 유효하지 않습니다(버전 또는 문맥 변경). 체크포인트를 초기화하거나 집필을 다시 시작하세요."
   chainErrorDimSeparator: ", "
   chainErrorDimAtlas: "세계 지도 및 위치"
   chainErrorDimCognition: "캐릭터 인지와 정보 격차"

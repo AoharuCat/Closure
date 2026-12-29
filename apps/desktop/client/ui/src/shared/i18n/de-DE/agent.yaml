@@ -420,6 +420,7 @@ agent:
   errorMissingRequiredToolsGeneric: "Erforderliche Vorabprüfungen lieferten keine gültigen Ergebnisse. Klicken Sie auf Weiter, um es erneut zu versuchen."
   errorReadonlyToolFailure: "Vorab-Recherchen sind wiederholt fehlgeschlagen. Prüfen Sie Kapitel und Einstellungen und versuchen Sie es erneut."
   errorPhase1ParseFailed: "Die Ergebnisse der Vorabprüfung konnten nicht aufbereitet werden. Klicken Sie auf Weiter, um es erneut zu versuchen."
+  errorTurnAssignmentConflict: "Die Signatur zum Fortsetzen des Prüfpunkts ist nicht mehr gültig (Version oder Kontext wurde geändert). Setzen Sie den Prüfpunkt zurück oder starten Sie das Kapitel erneut."
   chainErrorDimSeparator: ", "
   chainErrorDimAtlas: "Weltatlas und Orte"
   chainErrorDimCognition: "Figurenwissen und Informationslücken"

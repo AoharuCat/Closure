@@ -420,6 +420,7 @@ agent:
   errorMissingRequiredToolsGeneric: "寫作前必查資料未取得有效結果，本次寫章已暫停；可點擊繼續寫章重試。"
   errorReadonlyToolFailure: "寫作前查資料連續出錯，本次寫章已暫停；請核對章節與設定後點擊繼續重試。"
   errorPhase1ParseFailed: "寫前核查結果整理失敗，本次寫章已暫停；可點擊繼續寫章重試。"
+  errorTurnAssignmentConflict: "斷點續跑任務簽章已失效（版本或上下文已變更），請重設斷點或重新發起寫章。"
   chainErrorDimSeparator: "、"
   chainErrorDimAtlas: "世界圖冊與空間位置"
   chainErrorDimCognition: "角色認知與資訊差"

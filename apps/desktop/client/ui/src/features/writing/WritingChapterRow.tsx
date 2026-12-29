@@ -32,7 +32,7 @@ const useChapterRowStyles = makeStyles({
 });
 
 /** Existing chapter/manuscript editor and factual chain history. Retired approval records never become actions. */
-export type ChapterChainDot = 'running' | 'paused' | 'done';
+export type ChapterChainDot = 'running' | 'paused' | 'error' | 'done';
 
 /** 章行衍生状态（W6 章卡）：undefined = 无查询行（查询在途 / 章不在 project.yaml）→ 无徽标无按钮。 */
 export type ChapterDerivationView = { stale: boolean };
@@ -49,6 +49,8 @@ export type WritingChapterRowProps = {
   resolvedLocale: string;
   chainBusyHint: string;
   chainDot?: ChapterChainDot;
+  chainDotTitle?: string;
+  onClickChainDot?: () => void;
   derivation?: ChapterDerivationView;
   staleLabel?: string;
   storySyncDraftLabel?: string;
@@ -78,6 +80,8 @@ export const WritingChapterRow = memo(function WritingChapterRow({
   resolvedLocale,
   chainBusyHint,
   chainDot,
+  chainDotTitle,
+  onClickChainDot,
   derivation,
   staleLabel,
   storySyncDraftLabel,
@@ -186,10 +190,16 @@ export const WritingChapterRow = memo(function WritingChapterRow({
         >
           <span className="writing-chapter-num">{ordinal}</span>
           <span className="writing-chapter-title">{label}</span>
-          {chainDot ? (
+          {chainDot && !onClickChainDot ? (
             <StatusIndicator
               status={
-                chainDot === 'paused' ? 'warning' : chainDot === 'running' ? 'running' : 'success'
+                chainDot === 'paused'
+                  ? 'warning'
+                  : chainDot === 'error'
+                    ? 'error'
+                    : chainDot === 'running'
+                      ? 'running'
+                      : 'success'
               }
               static
               className="writing-chapter-dot"
@@ -197,6 +207,34 @@ export const WritingChapterRow = memo(function WritingChapterRow({
             />
           ) : null}
         </Button>
+        {chainDot && onClickChainDot ? (
+          <Button
+            appearance="subtle"
+            size="small"
+            type="button"
+            className="writing-chapter-dot-btn"
+            data-testid={`writing-chapter-dot-btn-${chapterId}`}
+            data-chain-dot-status={chainDot}
+            title={chainDotTitle}
+            aria-label={chainDotTitle}
+            onClick={onClickChainDot}
+          >
+            <StatusIndicator
+              status={
+                chainDot === 'paused'
+                  ? 'warning'
+                  : chainDot === 'error'
+                    ? 'error'
+                    : chainDot === 'running'
+                      ? 'running'
+                      : 'success'
+              }
+              static
+              className="writing-chapter-dot"
+              aria-hidden="true"
+            />
+          </Button>
+        ) : null}
         {derivation?.stale === true && staleLabel !== undefined ? (
           <Tooltip label={staleLabel}>
             <span className="writing-chapter-stale" aria-label={staleLabel}>

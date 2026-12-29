@@ -370,7 +370,21 @@ settingPage:
   chipRemoveAria: "刪除 {item}"
   locked:
     banner: "設定卡已被鎖定（唯讀），解鎖後恢復編輯"
+    episodeOutlinesBanner: "分集大綱已被鎖定（唯讀），解鎖後恢復編輯"
+    sceneGraphBanner: "故事結構已被鎖定（唯讀），解鎖後恢復編輯"
+    relationshipGraphBanner: "人物關係圖已被鎖定（唯讀），解鎖後恢復編輯"
     unlock: "解鎖"
+  lockError:
+    cardLocked: "這張設定卡開啟了防改保護，本次改動未儲存；請先調整卡片鎖定設定後再試。"
+    fieldLocked: "「{field}」整塊內容已鎖定為唯讀，本次改動未儲存；可點頁面上方的「解鎖」按鈕後再修改。"
+    fieldLockedGeneric: "這一塊內容已鎖定為唯讀，本次改動未儲存；可點頁面上方的「解鎖」按鈕後再修改。"
+    assetCardsFieldLocked: "設定卡清單已整體鎖定為唯讀，無法儲存關聯改動；請先在設定頁上方點「解鎖」。"
+    relationEndpointLocked: "這條關係連接的某張角色卡或節點已鎖定或已廢棄，暫時無法修改；請先解除對應鎖定後再試。"
+    relationEdgeLocked: "這條關係已單獨鎖定，暫時無法修改或刪除；請先解除該條關係的鎖定後再試。"
+    relationPerspectiveLocked: "這條關係引用的主觀視角角色卡已鎖定或已廢棄，暫時無法修改；請先解除鎖定後再試。"
+    perspectiveCardLocked: "主觀視角角色卡已鎖定，暫時無法修改這條關係；請先解除鎖定後再試。"
+    endpointCardLocked: "關係兩端關聯的設定卡已鎖定，暫時無法修改；請先解除鎖定後再試。"
+    episodeLocked: "該集大綱已鎖定，目前操作無法修改；如需編輯請先在分集大綱解除該集鎖定狀態。"
   adultHidden:
     banner: "目前處於全年齡模式，已隱藏 {count} 張成人專屬設定卡；切換回成人或雙軌模式後將自動恢復顯示。"
   fieldUnsupported: "暫不支援表單編輯"

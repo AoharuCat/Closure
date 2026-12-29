@@ -9,6 +9,7 @@ import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/st
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { isBatchWritingBlocked } from './batchWritingGuard';
+import { openWritingRunView } from './writingRunNavigation';
 import type {
   ChapterPositionInfo,
   ExtendedNovelChapterMeta,
@@ -33,6 +34,9 @@ export interface WritingChapterSidebarProps<TDraft = unknown> {
   staleChapterIdSet?: ReadonlySet<string>;
   chapterStorySyncDrafts: Readonly<Record<string, TDraft | undefined>>;
   observedPaused: boolean;
+  observedChainId?: string | null;
+  observedRunStatus?: string;
+  activeChainChapterId?: string;
   chainRunning?: boolean;
   pausedChapterId?: string;
   chaptersTitle: string;
@@ -59,6 +63,9 @@ function WritingChapterSidebarInner<TDraft = unknown>({
   staleChapterIdSet,
   chapterStorySyncDrafts,
   observedPaused,
+  observedChainId,
+  observedRunStatus,
+  activeChainChapterId,
   chainRunning,
   pausedChapterId,
   chaptersTitle,
@@ -190,6 +197,14 @@ function WritingChapterSidebarInner<TDraft = unknown>({
       const isMainline = ch.chapterKind !== 'interlude_bonus' && ch.chapterKind !== 'side_story';
       const mainlinePoolCount =
         mainlineChapters.length > 0 ? mainlineChapters.length : novelChapters.length;
+      const chainDot: ChapterChainDot | undefined =
+        observedPaused && pausedChapterId === ch.id
+          ? 'paused'
+          : activeChainChapterId === ch.id && observedRunStatus === 'running'
+            ? 'running'
+            : activeChainChapterId === ch.id && observedRunStatus === 'error'
+              ? 'error'
+              : undefined;
       return (
         <WritingChapterRow
           key={ch.id}
@@ -203,7 +218,11 @@ function WritingChapterSidebarInner<TDraft = unknown>({
           chainRunning={isChainRunning}
           resolvedLocale={resolvedLocale}
           chainBusyHint={chainBusyHint}
-          chainDot={observedPaused && pausedChapterId === ch.id ? 'paused' : undefined}
+          chainDot={chainDot}
+          chainDotTitle={chainDot ? t('writing.run.openRunViewTooltip') : undefined}
+          onClickChainDot={
+            chainDot && observedChainId ? () => openWritingRunView(observedChainId) : undefined
+          }
           derivation={derivationEntry !== undefined || stale ? { stale } : undefined}
           staleLabel={staleLabel}
           storySyncDraftLabel={storySyncDraftLabel}
@@ -239,6 +258,9 @@ function WritingChapterSidebarInner<TDraft = unknown>({
       resolvedLocale,
       chainBusyHint,
       observedPaused,
+      observedChainId,
+      observedRunStatus,
+      activeChainChapterId,
       pausedChapterId,
       staleLabel,
       storySyncDraftLabel,
@@ -252,6 +274,7 @@ function WritingChapterSidebarInner<TDraft = unknown>({
       safeDeleteLabel,
       rollbackLatestLabel,
       openTrashLabel,
+      t,
     ],
   );
 

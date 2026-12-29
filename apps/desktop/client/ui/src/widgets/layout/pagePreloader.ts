@@ -80,7 +80,7 @@ export const loadOutlineEditor = () =>
   loadDefault(
     'outline',
     () => [
-      ensureI18nDomains(['outline']),
+      ensureI18nDomains(['outline', 'setting']),
       import('../../shared/styles/editor/outline.css'),
       import('../../shared/styles/editor/calendar-rules.css'),
       import('../../features/foreshadow/foreshadow.css'),
@@ -110,7 +110,7 @@ export const loadStructurePage = () =>
   loadDefault(
     'structure',
     () => [
-      ensureI18nDomains(['outline']),
+      ensureI18nDomains(['outline', 'setting']),
       import('../../features/structure/structure.css'),
       import('../../features/structure/scene-detail-pane.css'),
       import('../../shared/styles/editor/calendar-rules.css'),

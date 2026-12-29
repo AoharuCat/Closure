@@ -471,6 +471,7 @@ agent:
   errorMissingRequiredToolsGeneric: "Required pre-write checks returned no valid results, so chapter writing paused. Click Continue to retry."
   errorReadonlyToolFailure: "Pre-write lookups failed repeatedly, so chapter writing paused. Check your chapter and settings, then click Continue to retry."
   errorPhase1ParseFailed: "Failed to organize pre-write research notes, so chapter writing paused. Click Continue to retry."
+  errorTurnAssignmentConflict: "The checkpoint resume signature is no longer valid (version or context changed). Reset the checkpoint or start the chapter run again."
   chainErrorDimSeparator: ", "
   chainErrorDimAtlas: "world atlas & locations"
   chainErrorDimCognition: "character knowledge & information gaps"
