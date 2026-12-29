@@ -4,6 +4,8 @@ import {
   type PostWriteDepthAxis,
 } from '@closure/shared-contracts';
 import { CHAIN_RUN_ACTIVE_ERROR_PREFIX, deriveCheckpointPolicy } from '../contracts/run';
+import { logger } from '../logger';
+import { CHAIN_RUN_SENTINEL_NODE_ID, type ToolContext } from '../types';
 import {
   resolveChapterChainPostWriteMode,
   type ChapterChainPostWriteMode,
@@ -122,4 +124,28 @@ export function isDiscardedLegacyPause(
     Object.prototype.hasOwnProperty.call(snapshot.artifacts ?? {}, 'chapter_accept') &&
     !liveCheckpointStages().has('verdict')
   );
+}
+
+/**
+ * Supersedes a `brief-reviewer` escalate pause once the author answered the authoritative
+ * `ask_author` planning gate with a Leader handover choice, clearing both native SQLite
+ * and in-memory pause snapshots so `<EscalateAdjudicationCard>` never double-pops.
+ */
+export async function supersedePlanEscalatePauseForLeaderHandover(
+  ctx: ToolContext,
+  runId?: string,
+): Promise<void> {
+  try {
+    await ctx.skillExecutor?.cancelChapterOperation?.(ctx.sessionId, ctx.projectPath, runId);
+  } catch (err) {
+    logger.warn(
+      { sessionId: ctx.sessionId, err: err instanceof Error ? err.message : String(err) },
+      'write_chapter: cancelChapterOperation during plan escalate handover failed; continuing clearChainSnapshot',
+    );
+  }
+  ctx.skillExecutor?.clearChainSnapshot?.(ctx.sessionId);
+  ctx.emitChainEvent?.({
+    type: 'chain-node-done',
+    data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
+  });
 }

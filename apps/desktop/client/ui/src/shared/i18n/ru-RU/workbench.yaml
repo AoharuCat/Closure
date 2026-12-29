@@ -128,6 +128,7 @@ workbench:
     today: "Сегодня"
     sessionPrefix: "Сессия {id}"
     legacySession: "Предыдущая запись синхронизации"
+    roundLabel: "Раунд {n}"
     ownerOwn: "Текущий диалог · Правка"
     ownerShared: "Из «{session}» · Только чтение"
     ownerSharedWithTime: "Из «{session}» · {time} · Только чтение"

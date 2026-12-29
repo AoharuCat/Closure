@@ -176,7 +176,7 @@ describe('CandidateQuestionCard：原生阅读范围提问', () => {
     expect(screen.getByText(`故事时间上限：<b>王朝纪年</b> ${BIG} 年（修订 rev-3）`)).toBeVisible();
     expect(screen.getByText(`故事时间上限：moon-count ${NEG40}（修订 rev-1）`)).toBeVisible();
     expect(screen.getByText('按旧版记录顺序截断至第 7 条（不限故事时间）')).toBeVisible();
-    expect(screen.getByText('时间范围：不限故事时间点')).toBeVisible();
+    expect(screen.getByText('时间范围：仅限本章之前')).toBeVisible();
     expect(container.querySelector('b')).toBeNull();
     expect(container.textContent).not.toContain('a'.repeat(64));
     expect(screen.queryByRole('status')).toBeNull();

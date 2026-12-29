@@ -29,7 +29,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/brief-compiler-node.test.ts",
-      "maxLines": 2916
+      "maxLines": 2915
     },
     {
       "rule": "max-test-file-lines",

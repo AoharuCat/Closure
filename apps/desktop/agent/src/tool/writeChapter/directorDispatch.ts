@@ -17,7 +17,7 @@ import {
   resolveDirectorEffectiveEpisodeIds,
   selectDirectorChapterNodes,
 } from '../../runtime/storyContextCompiler';
-import type { ToolContext } from '../../types';
+import { CHAIN_RUN_SENTINEL_NODE_ID, type ToolContext } from '../../types';
 import { formatCompactPromptKv } from '../../utils/compactPromptKv';
 import {
   formatAuditFindingsFromReview,
@@ -70,6 +70,14 @@ export async function dispatchDirectorAndAuthorInfoRelease(
 } | null> {
   const skillExecutor = ctx.skillExecutor;
   if (!skillExecutor?.runAgentWithExplicitSystem) return null;
+  ctx.emitChainEvent?.({
+    type: 'chain-node-done',
+    data: {
+      nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+      status: 'running',
+      phaseLabel: 'prewrite-director',
+    },
+  });
 
   const sceneGraph = initialArtifacts['scene_graph'] as SceneGraph | undefined;
   const effectiveEpisodeIds = resolveDirectorEffectiveEpisodeIds(

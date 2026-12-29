@@ -7,6 +7,8 @@ import { GlidingTextareaOverlay } from '../../shared/components/motion';
 import { Collapsible } from '../../shared/components/Collapsible';
 import type { EscalateFindingsEntry } from '../../shared/store/chainTimeline';
 import { findingToneOf, severityLabel } from './chainTimelineView';
+import { isInternalJsonPathQuote } from './ChainArtifactCard';
+import { sanitizeEscalateTextForAuthor } from '../agent-panel/questionDisplayFormat';
 import { synthesizeEscalateFeedback, synthesizePlanEscalateFeedback } from './reviewPhase';
 import { Button } from '../../shared/components/fluent';
 
@@ -145,6 +147,18 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
             const current = picks[idx];
             const plan = 'grounding' in item ? item : undefined;
             const reader = 'quote' in item ? item : undefined;
+            const planNote = plan ? sanitizeEscalateTextForAuthor(plan.note) : '';
+            const rawGrounding = plan?.grounding?.trim() ?? '';
+            const planGrounding =
+              rawGrounding && !isInternalJsonPathQuote(rawGrounding)
+                ? sanitizeEscalateTextForAuthor(rawGrounding)
+                : '';
+            const readerExplanation = reader
+              ? sanitizeEscalateTextForAuthor(reader.explanation)
+              : '';
+            const readerLocation = reader?.location
+              ? sanitizeEscalateTextForAuthor(reader.location)
+              : '';
             return (
               <li key={idx} className="writing-escalate-pick" data-pick={current ?? 'none'}>
                 <div className="writing-escalate-fx">
@@ -156,7 +170,7 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
                       <>
                         <b>{localizedDimension(plan.dimension)}</b>
                         {' —— '}
-                        {plan.note}
+                        {planNote || plan.note}
                         {plan.grounding ? (
                           <Collapsible
                             className="writing-escalate-grounding"
@@ -164,9 +178,11 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
                             header={t('writing.review.planEscalate.groundingToggle')}
                           >
                             <span className="writing-escalate-loc">
-                              {t('writing.review.planEscalate.grounding', {
-                                grounding: plan.grounding,
-                              })}
+                              {planGrounding
+                                ? t('writing.review.planEscalate.grounding', {
+                                    grounding: planGrounding,
+                                  })
+                                : t('writing.review.planEscalate.itemsTitle')}
                             </span>
                           </Collapsible>
                         ) : null}
@@ -174,11 +190,11 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
                     ) : reader ? (
                       <>
                         {reader.subClass ? <b>{reader.subClass}</b> : null}
-                        {reader.subClass && reader.explanation ? ' —— ' : ''}
-                        {reader.explanation}
+                        {reader.subClass && readerExplanation ? ' —— ' : ''}
+                        {readerExplanation}
                         <span className="writing-finding-quote">「{reader.quote}」</span>
-                        {reader.location ? (
-                          <span className="writing-escalate-loc">{reader.location}</span>
+                        {readerLocation ? (
+                          <span className="writing-escalate-loc">{readerLocation}</span>
                         ) : null}
                       </>
                     ) : null}

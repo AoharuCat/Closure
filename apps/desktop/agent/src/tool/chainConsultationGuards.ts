@@ -1,4 +1,5 @@
-import type { ModelRef } from '@closure/shared-contracts';
+import { ALL_DEEP_INQUIRY_TOOL_IDS, type ModelRef } from '@closure/shared-contracts';
+import { CHAIN_CONSULTATION_TOOL_IDS, classifyTool } from '../runtime/toolPolicy';
 import type { ChapterImportanceAssessment } from './batch-signals';
 import {
   PREWRITE_DIRECTOR_RESOLUTION_SCOPE_ARTIFACT_KEY,
@@ -84,10 +85,14 @@ export const CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS = {
   council: 180_000,
 } as const;
 
+export type PrewriteConsultationPhaseLabel =
+  'prewrite-consultation' | 'prewrite-director' | 'prewrite-research' | 'prewrite-council';
+
 /** Independent wall-clock budgets per pre-write consultation stage (research and council each start a fresh timer). */
 export const PREWRITE_CONSULTATION_LIMITS = {
-  researchMaxRounds: 8,
-  councilMaxRounds: 2,
+  researchMaxRounds: 5,
+  researchSoftWarnRound: 4,
+  councilMaxRounds: 1,
   researchTimeoutMs: 180_000,
   councilTimeoutMs: 180_000,
 } as const;
@@ -141,9 +146,12 @@ function resolveEffectiveStageTimeoutMs(
 export function buildCouncilMemberDisciplineNote(
   effectiveMaxRounds: number,
   zeroToolFastPath = false,
+  hasResearchMemo = true,
 ): string {
   if (zeroToolFastPath) {
-    return `【链内静默只读纪律】战前研究备忘与本章规划已完备，本轮启用零工具直出优先（0 工具 ${effectiveMaxRounds} 轮直出），禁止拉取额外查证工具、写工具、提问或再次派发会诊；请直接基于上方材料按「方向/理由/展开」格式给出独立真实判断。`;
+    return hasResearchMemo
+      ? `【链内静默只读纪律】战前研究备忘与本章规划已完备，本轮启用零工具直出优先（0 工具 ${effectiveMaxRounds} 轮直出），禁止拉取额外查证工具、写工具、提问或再次派发会诊；请直接基于上方材料按「方向/理由/展开」格式给出独立真实判断。`
+      : `【链内静默只读纪律】本轮已装配章节目标、大纲/场次规划与背景摘要，启用零工具直出优先（0 工具 ${effectiveMaxRounds} 轮直出），严禁拉取额外查证工具、写工具、提问或再次派发会诊；请直接基于上方已装配材料按「方向/理由/展开」格式给出独立真实判断（确有未核实处如实标注）。`;
   }
   return `【链内静默只读纪律】优先直接基于议题中已提供的研究备忘与本章规划/草案切片直出判断（零工具直出优先）；仅在确有关键事实缺口时最多补 1 轮并行查证（总计最多 ${effectiveMaxRounds} 轮，严禁多轮串行拉工具），严禁调用写工具、提问或再次派发会诊；直接按「方向/理由/展开」格式给出独立真实判断。`;
 }
@@ -391,4 +399,60 @@ export function synthesizePlotCouncilResolution(
     .join('；');
   lines.push(`- 综合执行收束：写作与终审须同时兼顾以上三视角关键锚点——${actionPoints}`);
   return lines.join('\n');
+}
+
+const FORBIDDEN_CONSULTATION_CHILD_TOOLS = new Set<string>([
+  ...CHAIN_CONSULTATION_TOOL_IDS,
+  ...ALL_DEEP_INQUIRY_TOOL_IDS,
+  'dispatch_researcher',
+  'dispatch_story_planner',
+  'dispatch_episode_planner',
+  'dispatch_council_member',
+  'workbench_plan_discussion',
+  'dispatch_style_analyzer',
+  'spawn_agent',
+  'spawn_agent_bg',
+  'ask_author',
+  'present_result',
+  'end_methodology',
+  'skill',
+  'write_chapter',
+  'research_media_candidate',
+  'browser_start',
+  'browser_action',
+  'browser_observe',
+  'browser_list',
+  'browser_close',
+]);
+
+export function buildPrewriteFallbackSummary(
+  episodeSummary: string | undefined,
+  settingsContext: unknown,
+): string | undefined {
+  const parts = [
+    episodeSummary?.trim() ? `本集梗概：${episodeSummary.trim()}` : '',
+    typeof settingsContext === 'string' && settingsContext.trim()
+      ? `设定摘要：${settingsContext.trim().slice(0, 1400)}`
+      : '',
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join('\n') : undefined;
+}
+
+export function sanitizeConsultationChildTools(toolIds: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const id of toolIds) {
+    if (
+      !id ||
+      seen.has(id) ||
+      FORBIDDEN_CONSULTATION_CHILD_TOOLS.has(id) ||
+      /^(?:dispatch_|deep_inquiry_|deep_reading_)/.test(id) ||
+      classifyTool(id) !== 'read'
+    ) {
+      continue;
+    }
+    seen.add(id);
+    clean.push(id);
+  }
+  return clean;
 }

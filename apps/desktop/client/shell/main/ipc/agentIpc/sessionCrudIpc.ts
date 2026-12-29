@@ -30,6 +30,7 @@ import type { DomainActionRegistrar } from '../../security/domainAction';
 import { bootstrapWorkbenchModeOnCreateSession } from '../agentWorkbenchModeBootstrap';
 import { enrichNativeSessionPresentation } from '../nativeSessionPresentation';
 import { assertAgentSenderBound } from './degradationFace';
+import { clearOrphanedPendingQuestions, type ReconcilablePendingQuestion } from './bgRunReconciler';
 import { isListableSession, projectActiveRuns, streamAbortControllers } from './runLeaseRegistry';
 
 const logger = getLogger();
@@ -79,12 +80,25 @@ export function registerSessionCrudIpc(reg: DomainActionRegistrar, runtime: Work
   });
 
   const reconcileStaleSessionRunningStatus = async <
-    T extends { id: string; status?: string; projectPath?: string },
+    T extends {
+      id: string;
+      status?: string;
+      projectPath?: string;
+      pendingQuestions?: ReconcilablePendingQuestion[];
+    },
   >(
     session: T,
     expectedProjectPath?: string,
   ): Promise<T> => {
-    if (session.status !== 'running' || streamAbortControllers.has(session.id)) return session;
+    const isStaleInterruptedWithPending =
+      session.status === 'interrupted' &&
+      Array.isArray(session.pendingQuestions) &&
+      session.pendingQuestions.length > 0;
+    if (
+      (session.status !== 'running' && !isStaleInterruptedWithPending) ||
+      streamAbortControllers.has(session.id)
+    )
+      return session;
     const rawTargetPath = expectedProjectPath ?? session.projectPath;
     const resolvedTargetPath =
       typeof rawTargetPath === 'string' && rawTargetPath.trim()
@@ -104,7 +118,12 @@ export function registerSessionCrudIpc(reg: DomainActionRegistrar, runtime: Work
     const isSandbox = resolvedTargetPath
       ? isShowcaseSandboxTarget({ projectPath: resolvedTargetPath })
       : false;
+    if (isStaleInterruptedWithPending) {
+      if (!isSandbox) clearOrphanedPendingQuestions(runtime, session, { persistOnClear: true });
+      return session;
+    }
     if (!isSandbox) {
+      clearOrphanedPendingQuestions(runtime, session);
       updateSessionStatus(session.id, 'interrupted');
       const cached = runtime.getSession(session.id);
       if (cached && cached.status === 'running') cached.status = 'interrupted';

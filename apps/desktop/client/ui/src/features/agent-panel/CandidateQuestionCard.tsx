@@ -311,7 +311,9 @@ function QuestionCardItem({
                     })
                 : selection.storyTime !== undefined
                   ? t('agent.readContext.legacyCeiling', { ceiling: selection.storyTime })
-                  : t('agent.readContext.unbound');
+                  : selection.hBoundary === 'target-chapter'
+                    ? t('agent.readContext.upToCurrentChapter')
+                    : t('agent.readContext.unbound');
             const visibleHeadline = cleanCandidateHeadlineForAuthor(candidate.headline);
             const visibleAxisTag = sanitizeCandidateAxisTag(candidate.axisTag);
             const visibleDetail = sanitizeCandidateDetailForAuthor(candidate.detail, {

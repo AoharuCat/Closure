@@ -13,7 +13,8 @@ export type AcpSilentErrorCode =
   | 'cli-acp-failed-precondition'
   | 'cli-acp-not-found'
   | 'cli-acp-empty-degenerated-turn'
-  | 'cli-acp-model-unavailable';
+  | 'cli-acp-model-unavailable'
+  | 'cli-acp-mcp-tools-list-timeout';
 
 export const ACP_RETRYABLE_SILENT_ERROR_CODES: ReadonlySet<AcpSilentErrorCode> = new Set([
   'cli-acp-agent-execution-terminated',
@@ -24,6 +25,7 @@ export const ACP_RETRYABLE_SILENT_ERROR_CODES: ReadonlySet<AcpSilentErrorCode> =
   'cli-acp-not-found',
   'cli-acp-empty-degenerated-turn',
   'cli-acp-model-unavailable',
+  'cli-acp-mcp-tools-list-timeout',
 ]);
 
 export type AcpSilentErrorFailureKind =

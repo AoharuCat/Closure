@@ -157,17 +157,22 @@ describe('Segment runner prewrite visibility (phaseLabel sentinel + emitChildEve
       checkpointMode: undefined,
       onAccept: undefined,
       options: {
-        beforeDagStart: async () => {
+        beforeDagStart: async ({ emitPhase }) => {
           callOrder.push('beforeDagStart');
           const consult = currentChainConsultationContext();
           expect(consult).toBeDefined();
-          await consult!.runChildAgent({
-            role: 'researcher-agent',
-            operationRole: 'chain-researcher',
-            vars: { brief: 'check' },
-            allowedTools: ['inspect_plot'],
-            maxRounds: 8,
-            abort: new AbortController().signal,
+          await runPreWriteImportanceConsultation({
+            assessment: {
+              level: 'high',
+              score: 3,
+              reasons: ['golden-opening-first-3(index=0)'],
+              mode: 'auto',
+              autoTriggered: true,
+            },
+            episodeId: 'ep-1',
+            episodeIndex: 0,
+            onPhase: emitPhase,
+            ctx: consult!,
           });
         },
       },
@@ -179,11 +184,15 @@ describe('Segment runner prewrite visibility (phaseLabel sentinel + emitChildEve
 
     await executeSegment({}, undefined, false);
 
-    expect(callOrder[0]).toBe(
+    expect(callOrder).toEqual([
       `node-done:${CHAIN_RUN_SENTINEL_NODE_ID}:running:{"phaseLabel":"prewrite-consultation"}`,
-    );
-    expect(callOrder[1]).toBe('beforeDagStart');
-    expect(seenChildEmitters).toEqual([emitChildEvent]);
+      'beforeDagStart',
+      `node-done:${CHAIN_RUN_SENTINEL_NODE_ID}:running:{"phaseLabel":"prewrite-director"}`,
+      `node-done:${CHAIN_RUN_SENTINEL_NODE_ID}:running:{"phaseLabel":"prewrite-research"}`,
+      `node-done:${CHAIN_RUN_SENTINEL_NODE_ID}:running:{"phaseLabel":"prewrite-council"}`,
+    ]);
+    expect(seenChildEmitters.length).toBeGreaterThanOrEqual(4);
+    expect(seenChildEmitters.every((fn) => fn === emitChildEvent)).toBe(true);
   });
 });
 
@@ -211,14 +220,15 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
     };
   }
 
-  it('caps prewrite research to 8 rounds and council members to 2 rounds with bounded default limits', async () => {
+  it('caps prewrite research to 5 rounds (soft-warn at 4) and council members to 0-tool 1-round fast path', async () => {
     expect(DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds).toBe(8);
     expect(CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds).toBe(8);
     expect(CHAIN_CONSULTATION_HARD_CAPS.councilMaxRounds).toBe(2);
     expect(CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS.research).toBe(180_000);
     expect(CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS.council).toBe(180_000);
-    expect(PREWRITE_CONSULTATION_LIMITS.researchMaxRounds).toBe(8);
-    expect(PREWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(2);
+    expect(PREWRITE_CONSULTATION_LIMITS.researchMaxRounds).toBe(5);
+    expect(PREWRITE_CONSULTATION_LIMITS.researchSoftWarnRound).toBe(4);
+    expect(PREWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(1);
     expect(PREWRITE_CONSULTATION_LIMITS.researchTimeoutMs).toBe(180_000);
     expect(PREWRITE_CONSULTATION_LIMITS.councilTimeoutMs).toBe(180_000);
     expect(POSTWRITE_CONSULTATION_LIMITS.researchMaxRounds).toBe(6);
@@ -234,10 +244,12 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
       allowedTools: readonly string[];
       vars: Record<string, string>;
     }> = [];
+    const phases: string[] = [];
     const res = await runPreWriteImportanceConsultation({
       assessment: triggeredAssessment,
       episodeId: 'ep-1',
       episodeIndex: 0,
+      onPhase: (phase) => phases.push(phase),
       ctx: makeConsultCtx(new AbortController().signal, async (args) => {
         seen.push({
           role: args.operationRole,
@@ -250,7 +262,9 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
     });
 
     expect(res).toContain('【高难章战前导演执行决议】');
-    expect(seen.filter((s) => s.role === 'chain-researcher').map((s) => s.maxRounds)).toEqual([8]);
+    expect(phases).toEqual(['prewrite-director', 'prewrite-research', 'prewrite-council']);
+    expect(seen.filter((s) => s.role === 'chain-researcher').map((s) => s.maxRounds)).toEqual([5]);
+    expect(seen.find((s) => s.role === 'chain-researcher')?.vars.brief).toContain('第 4 轮起');
     // Populated research memo activates the 0-tool 1-round council fast path.
     const councilCalls = seen.filter((s) => s.role === 'chain-council-member');
     expect(councilCalls.map((s) => s.maxRounds)).toEqual([1, 1, 1]);
@@ -258,22 +272,25 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
     expect(councilCalls.every((c) => c.vars.instruction?.includes('零工具直出优先'))).toBe(true);
   });
 
-  it('degrades gracefully on internal stage wall-clock timeout without aborting the chapter DAG', async () => {
+  it('degrades gracefully on researcher timeout while keeping prewrite council on 0-tool 1-round fast path with fallback context', async () => {
     let councilIdx = 0;
     const councilRoundsWhenNoMemo: number[] = [];
     const councilToolsWhenNoMemo: number[] = [];
+    const councilTopicsWhenNoMemo: string[] = [];
     const res = await runPreWriteImportanceConsultation({
       assessment: triggeredAssessment,
       episodeId: 'ep-1',
       episodeIndex: 0,
       researchTimeoutMs: 25,
       councilTimeoutMs: 40,
+      fallbackContextSummary: '本集梗概：暴雨夜城门封锁，主角被迫借伪造通行证过关',
       ctx: makeConsultCtx(new AbortController().signal, async (args) => {
         if (args.operationRole === 'chain-researcher') {
           return await new Promise(() => {}); // hangs until stage timeout
         }
         councilRoundsWhenNoMemo.push(args.maxRounds);
         councilToolsWhenNoMemo.push(args.allowedTools.length);
+        councilTopicsWhenNoMemo.push(args.vars.topic ?? '');
         const idx = councilIdx++;
         if (idx === 0) {
           return { content: '方向：保留席位1\n理由：快速完成\n展开：有效建议' };
@@ -284,9 +301,10 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
 
     expect(res).not.toBeNull();
     expect(res).toContain('保留席位1');
-    // Without a research memo, council retains 2-round lookup budget and read tools.
-    expect(councilRoundsWhenNoMemo).toEqual([2, 2, 2]);
-    expect(councilToolsWhenNoMemo.every((n) => n > 0)).toBe(true);
+    // Even when researcher times out, prewrite council MUST stay on 0-tool 1-round fast path!
+    expect(councilRoundsWhenNoMemo).toEqual([1, 1, 1]);
+    expect(councilToolsWhenNoMemo).toEqual([0, 0, 0]);
+    expect(councilTopicsWhenNoMemo.every((t) => t.includes('暴雨夜城门封锁'))).toBe(true);
   });
 
   it('gives research and council independent per-stage timers instead of sharing one budget', async () => {

@@ -80,7 +80,7 @@
 | RFC v6 描绘曝光台账 & 5 章文笔漂移账本 | `SE/db/depictionExposureRepository.ts` · `A/src/lint/proseStyleDriftLedger.ts` · `U/features/bottom-panel/DepictionAndDriftView.tsx` | `直达` | 底部 `LintPanel` 交互表与释放/重置 + `MacroReviewCenter` 1 行跳转 |
 | L5 无头三层级宏审 `MacroReviewEngine` | `CD/macroReview/*` · `SE/db/macroReviewRepository.ts` · `S/ipc/macroReviewIpc.ts` | `直达` | 结构页顶栏「全书体检」直开 `MacroReviewDrawer` + 写作页 `✦` |
 | 世界沙盘整页（`ActivePage: 'world_sandbox'` / `WorldSim v2`） | `A/src/worldSim/*` · `S/ipc/worldSimV2Ipc.ts` · `U/features/world-state/WorldSandboxPage.tsx` | `直达` | 主工作区一级页（4 页签：幕后动向 / 人物信息差 / 数值与规则表 / 变化记录；`00000` 示范书 3 章纯内存演进种子开箱可见） |
-| 批量连写参与档位（`set_participation_gear`） | `A/src/tool/batch-*.ts` | `AI 内部编排` | 供 AI 批量连写内部调用（常驻 4 档控制条已精简淘汰） |
+| 批量连写（`start_batch` + 参与档位） | `A/src/tool/batch-*.ts` · `U/features/writing/BatchWritingLaunchDialog.tsx` | `直达` | 写作左栏「批量连写」+ 命令面板 `startBatchWriting`（双轨隔离与 `00000` 沙盒保护，复用原生 `BatchGroup`/`BatchReportCard`） |
 | 五轴来源同步与聚焦增量修补 `FocusedStateRepairEngine` | `P/contracts/focused-state-repair.ts` · `S/runtime/sourceUpdates/focusedStateRepair*.ts` | `深埋` | 写作左栏「单章源头 / 批量同步」内部 |
 | 角色认知 5 阶分级 / 谣言冲突 / 过期认知差 | `P/contracts/{epistemic-gating,epistemic-partition}.ts` · `U/features/world-state/epistemic/` | `直达` | 世界沙盘 Tab 2「人物信息差」：5 阶来源筛选、冲突/过时警报栏与角色×事实矩阵 |
 | 单章 POV 审计 & 旧 `VolumeRetrospective` 孤儿通道 | `S/ipc/cocreationKernelIpc.ts` · `U/features/writing/ChapterPovAuditSection.tsx` | `直达` | 单章 POV 审计直达写作审阅抽屉；旧卷复盘 3 条孤儿通道已物理退役并由宏审吸收 |

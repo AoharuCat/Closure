@@ -32,13 +32,9 @@ import {
   buildChapterChainPostWriteOptions,
   isDiscardedLegacyPause,
   parseChainRunActiveHolder,
+  supersedePlanEscalatePauseForLeaderHandover,
 } from '../writeChapterPostWriteSupport';
-import type { dispatchAdjudicator } from './adjudicatorAndPrevFeedback';
-import type {
-  LoadedChainProjectInput,
-  readPlanEscalate,
-  writeChapterParams,
-} from './paramsAndProjectInput';
+import type { LoadedChainProjectInput, writeChapterParams } from './paramsAndProjectInput';
 import { resolveSessionChapterAllowAdult } from './preWriteValveInput';
 import {
   buildEntityDisplayNameMap,
@@ -51,39 +47,23 @@ import {
 } from './workflowContentDecision';
 import type { WorkflowGateState } from './workflowPreFlightAndGuard';
 
+type PostChainDecision = Awaited<ReturnType<typeof evaluatePostChainDecisionState>>;
+
 export interface WorkflowChainExecutionOutcome {
   busyResult?: ToolResult;
   summary: RunSnapshotSummary;
   discardedLegacyPauseStage: string | null;
   acceptSkipReason: ChapterAcceptSkipReason | undefined;
   acceptSkipRunId: string | undefined;
-  adjudication: Awaited<ReturnType<typeof dispatchAdjudicator>>;
-  planEscalationCard: {
-    source: 'brief-reviewer';
-    episodeId: string;
-    summary: string;
-    hardFindings: ReturnType<typeof readPlanEscalate> extends infer T
-      ? T extends { findings: infer F }
-        ? F
-        : never
-      : never;
-    softFindings: ReturnType<typeof readPlanEscalate> extends infer T
-      ? T extends { findings: infer F }
-        ? F
-        : never
-      : never;
-    methodologyQuestions: string[];
-  } | null;
-  auditRescueSuggestion: {
-    tool: 'run_audit_rescue';
-    chapterId: string | undefined;
-    reason: string;
-  } | null;
+  adjudication: PostChainDecision['adjudication'];
+  planEscalationCard: PostChainDecision['planEscalationCard'];
+  auditRescueSuggestion: PostChainDecision['auditRescueSuggestion'];
   hasBlockFinding: boolean;
   contentDecisionRequired: boolean;
   isEscalatePause: boolean;
   authorContentDecision: AuthorAnswer | undefined;
   planReviewOverriddenByAuthor?: boolean;
+  escalateSupersededByLeaderHandover?: boolean;
 }
 
 export function buildActiveChainBusyResult(episodeId: string, s: RunSnapshotSummary): ToolResult {
@@ -130,7 +110,12 @@ export async function executeChapterChainAndDecide(args: {
   project: LoadedChainProjectInput;
   initialArtifacts: Record<string, unknown>;
   gateState: WorkflowGateState;
-  beforeDagStart?: (args: { artifacts: Record<string, unknown> }) => Promise<void>;
+  beforeDagStart?: (args: {
+    artifacts: Record<string, unknown>;
+    emitPhase?: (
+      phaseLabel: import('../chainConsultationGuards').PrewriteConsultationPhaseLabel,
+    ) => void;
+  }) => Promise<void>;
   control: (basis?: PiNativeChapterSourceBasis) => Record<string, unknown>;
 }): Promise<WorkflowChainExecutionOutcome> {
   const { params, ctx, project, initialArtifacts, gateState, beforeDagStart, control } = args;
@@ -362,6 +347,7 @@ export async function executeChapterChainAndDecide(args: {
   });
   let authorContentDecision: AuthorAnswer | undefined;
   let planReviewOverriddenByAuthor = false;
+  let escalateSupersededByLeaderHandover = false;
 
   const MAX_PRE_DRAFT_OVERRIDE_RESUMES = 2;
   let overrideResumeCount = 0;
@@ -395,6 +381,16 @@ export async function executeChapterChainAndDecide(args: {
       (!isPlanOverride && !isResearchOverride) ||
       overrideResumeCount >= MAX_PRE_DRAFT_OVERRIDE_RESUMES
     ) {
+      if (
+        Boolean(decisionState.planEscalateAtDispatch) &&
+        !isPlanOverride &&
+        summary.status === 'paused' &&
+        !hasNonEmptyDraftProse(summary) &&
+        authorContentDecision?.kind !== 'aborted'
+      ) {
+        escalateSupersededByLeaderHandover = true;
+        await supersedePlanEscalatePauseForLeaderHandover(ctx, summary.runId);
+      }
       break;
     }
 
@@ -488,8 +484,9 @@ export async function executeChapterChainAndDecide(args: {
     auditRescueSuggestion: decisionState.auditRescueSuggestion,
     hasBlockFinding: decisionState.hasBlockFinding,
     contentDecisionRequired: decisionState.contentDecisionRequired,
-    isEscalatePause: decisionState.isEscalatePause,
+    isEscalatePause: escalateSupersededByLeaderHandover ? false : decisionState.isEscalatePause,
     authorContentDecision,
     ...(planReviewOverriddenByAuthor ? { planReviewOverriddenByAuthor: true } : {}),
+    ...(escalateSupersededByLeaderHandover ? { escalateSupersededByLeaderHandover: true } : {}),
   };
 }

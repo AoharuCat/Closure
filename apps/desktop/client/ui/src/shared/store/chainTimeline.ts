@@ -341,28 +341,20 @@ function commitTimelineReasoning<S extends ChainTimelineStateFace>(
           : [...target.reasoning, seg];
       const entries = [...tl.entries];
       entries[idx] = { ...target, reasoning };
-      return {
-        ...tl,
-        preparingLabel: undefined,
-        entries: enforceReasoningTotalCap(entries),
-        updatedAt: now,
-      };
+      return { ...tl, entries: enforceReasoningTotalCap(entries), updatedAt: now };
     }
+    const nextEntry: TimelineNodeEntry = {
+      nodeId: pending.nodeId,
+      seq: pending.seq,
+      status: 'running',
+      tools: [],
+      reasoning: [seg],
+      at: Date.now(),
+    };
     return {
       ...tl,
-      preparingLabel: undefined,
-      entries: enforceReasoningTotalCap([
-        ...tl.entries,
-        {
-          nodeId: pending.nodeId,
-          seq: pending.seq,
-          status: 'running',
-          tools: [],
-          reasoning: [seg],
-          at: Date.now(),
-        },
-      ]),
-      updatedAt: Date.now(),
+      entries: enforceReasoningTotalCap([...tl.entries, nextEntry]),
+      updatedAt: nextEntry.at,
     };
   });
 }
@@ -467,8 +459,17 @@ function flushPendingTimelineReasoning<S extends ChainTimelineStateFace>(
   forgetChainTimeline(sessionId);
 }
 
-function appendTimelineEntry(tl: ChainTimelineState, entry: TimelineNodeEntry): ChainTimelineState {
-  return { ...tl, preparingLabel: undefined, entries: [...tl.entries, entry], updatedAt: entry.at };
+function appendTimelineEntry(
+  tl: ChainTimelineState,
+  entry: TimelineNodeEntry,
+  clearPreparing = false,
+): ChainTimelineState {
+  return {
+    ...tl,
+    ...(clearPreparing ? { preparingLabel: undefined } : {}),
+    entries: [...tl.entries, entry],
+    updatedAt: entry.at,
+  };
 }
 
 /** chain-tool 到达：追加进当前 attempt entry；无开 entry 则新建。 */
@@ -486,7 +487,7 @@ export function applyTimelineTool<S extends ChainTimelineStateFace>(
       const entries = [...tl.entries];
       const target = unfreezeResumedEntry(entries[idx], now);
       entries[idx] = { ...target, tools: [...target.tools, data] };
-      return { ...tl, preparingLabel: undefined, entries, updatedAt: now };
+      return { ...tl, entries, updatedAt: now };
     }
     return appendTimelineEntry(tl, {
       nodeId: data.nodeId,
@@ -514,7 +515,7 @@ export function applyTimelineArtifact<S extends ChainTimelineStateFace>(
       const entries = [...tl.entries];
       const target = unfreezeResumedEntry(entries[idx], now);
       entries[idx] = { ...target, seq: data.seq, summary: data.summary };
-      return { ...tl, preparingLabel: undefined, entries, updatedAt: now };
+      return { ...tl, entries, updatedAt: now };
     }
     return appendTimelineEntry(tl, {
       nodeId: data.nodeId,
@@ -591,15 +592,11 @@ export function applyTimelineNodeDone<S extends ChainTimelineStateFace>(
       entries[idx] = { ...entries[idx], status, completedAt: entries[idx].completedAt ?? now };
       return { ...tl, preparingLabel: undefined, entries, updatedAt: now };
     }
-    return appendTimelineEntry(tl, {
-      nodeId: data.nodeId,
-      seq: -1,
-      status,
-      tools: [],
-      reasoning: [],
-      at: now,
-      completedAt: now,
-    });
+    return appendTimelineEntry(
+      tl,
+      { nodeId: data.nodeId, seq: -1, status, tools: [], reasoning: [], at: now, completedAt: now },
+      true,
+    );
   });
 }
 

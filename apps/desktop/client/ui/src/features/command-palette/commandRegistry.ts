@@ -2,6 +2,17 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
 import { formatShortcut } from '../../shared/platform/macosShortcuts';
 import { dispatchOnboardingAction } from '../tour/tourStore';
+import { isBatchWritingBlocked } from '../writing/batchWritingGuard';
+
+function buildStartBatchWritingAction(): (() => void) | undefined {
+  if (isBatchWritingBlocked(useAppStore.getState())) return undefined;
+  return () => {
+    const live = useAppStore.getState();
+    if (isBatchWritingBlocked(live)) return;
+    live.setActivePage('writing');
+    live.setBatchWritingDialogOpen(true);
+  };
+}
 
 export type CommandCategory = 'creative' | 'navigate' | 'workspace' | 'system';
 
@@ -40,6 +51,7 @@ export function buildCommandRegistry(actions: {
   reopenClosed: () => void;
   exportProject?: () => void;
   saveVersion?: () => void;
+  startBatchWriting?: () => void;
   navigate?: (
     page:
       | 'projects'
@@ -105,6 +117,16 @@ export function buildCommandRegistry(actions: {
       label: t('topbar.export'),
       category: 'creative',
       handler: actions.exportProject,
+    });
+  }
+  const batchAction = actions.startBatchWriting ?? buildStartBatchWritingAction();
+  if (hasProject && batchAction) {
+    cmds.push({
+      id: 'startBatchWriting',
+      label: t('writing.batchLaunch.triggerLabel'),
+      category: 'creative',
+      aliases: ['batch', '连写', '批量', '多章'],
+      handler: batchAction,
     });
   }
   if (hasProject) {

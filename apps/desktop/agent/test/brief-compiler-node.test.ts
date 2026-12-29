@@ -2156,11 +2156,10 @@ describe('brief-compiler-node — W2 遗留① recompileHints 注入（规划环
     expect(brief.recompileHints).toBeUndefined();
   });
 
-  it('plan_review verdict=pass / 坏形态 → 零注入（仅 revise 回环语义注入）', async () => {
+  it('plan_review verdict=pass / 坏形态 → 零注入（revise 与 escalate 的 hard finding 均注入重编提示）', async () => {
     const node = createBriefCompilerNode();
     for (const bad of [
       { verdict: 'pass', summary: 'ok', findings: PLAN_REVIEW_REVISE.findings },
-      { verdict: 'escalate', summary: '灰区', findings: PLAN_REVIEW_REVISE.findings },
       'not-an-object',
     ]) {
       const result = await node.run({

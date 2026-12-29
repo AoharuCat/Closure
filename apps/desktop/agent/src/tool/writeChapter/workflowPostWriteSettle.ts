@@ -65,6 +65,7 @@ export async function settleChapterPostWrite(args: {
     isEscalatePause,
     authorContentDecision,
     planReviewOverriddenByAuthor,
+    escalateSupersededByLeaderHandover,
   } = execution;
 
   const lines: string[] = [`status: ${summary.status}`];
@@ -132,7 +133,8 @@ export async function settleChapterPostWrite(args: {
   const preExtractionLanding =
     savedBodyCheckpoint?.runId === summary.runId &&
     savedBodyCheckpoint?.artifacts.native_manual_pre_extraction_landing;
-  const isStagePause = isPaused && !isEscalatePause && !preExtractionLanding;
+  const isStagePause =
+    isPaused && !isEscalatePause && !escalateSupersededByLeaderHandover && !preExtractionLanding;
 
   if (isPaused && summary.researchSuspension) {
     const suspension = summary.researchSuspension;
@@ -206,7 +208,7 @@ export async function settleChapterPostWrite(args: {
       for (const q of planEscalationCard.methodologyQuestions) lines.push(`  ${q}`);
     }
   }
-  if (contentDecisionRequired) {
+  if (contentDecisionRequired && !escalateSupersededByLeaderHandover) {
     lines.push(
       '内容问题与原生检查点已保留；本轮不自动落盘、续跑或选择裁决建议。后续通过普通作者请求讨论或修改。',
     );
@@ -261,12 +263,22 @@ export async function settleChapterPostWrite(args: {
   if (planReviewOverriddenByAuthor) {
     lines.push('【作者已显式放行写前规划冲突】已按当前规划直接进入正文写作。');
   }
+  if (escalateSupersededByLeaderHandover) {
+    const choiceText =
+      authorContentDecision && 'text' in authorContentDecision ? authorContentDecision.text : '';
+    lines.push(
+      choiceText
+        ? `【规划审阅暂停已交回主控】作者已确认「${choiceText}」，已清理本轮规划审阅暂停态（不会重复弹出任务卡审阅卡）；请按作者选择先修订规划/设定或先讨论，再重新发起 write_chapter。`
+        : '【规划审阅暂停已交回主控】已清理本轮规划审阅暂停态（不会重复弹出任务卡审阅卡）；请按作者意见处理规划后再重新发起 write_chapter。',
+    );
+  }
 
   const metadata: Record<string, unknown> = {
     summary,
     ...nativeChapterModelMetadata(summary),
     ...(authorContentDecision ? { authorContentDecision } : {}),
     ...(planReviewOverriddenByAuthor ? { planReviewOverriddenByAuthor: true } : {}),
+    ...(escalateSupersededByLeaderHandover ? { escalateSupersededByLeaderHandover: true } : {}),
     ...(degradedWithoutSceneGraph ? { degradedWithoutSceneGraph: true, degradationNotice } : {}),
     ...(gateState.advisoryWarnings.length > 0
       ? { prewriteAdvisoryWarnings: gateState.advisoryWarnings }
@@ -286,7 +298,7 @@ export async function settleChapterPostWrite(args: {
       ...(params.chapterId ? { chapterId: params.chapterId } : {}),
       items: summary.escalateFindings ?? [],
     };
-  } else if (!isStagePause && planEscalateCurrent) {
+  } else if (!isStagePause && !escalateSupersededByLeaderHandover && planEscalateCurrent) {
     metadata.findings = {
       source: 'plan-review',
       route: 'escalate',

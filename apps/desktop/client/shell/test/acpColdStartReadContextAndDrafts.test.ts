@@ -80,7 +80,7 @@ async function createHttpFixture() {
 }
 
 describe('BUG-P1-28a: cold-start ACP turn MCP tools/list readiness gate', () => {
-  it('waits for delayed tools/list before first prompt, skips wait when already served, and exits bounded on timeout', async () => {
+  it('waits for delayed tools/list before first prompt and skips wait when already served', async () => {
     const fx = await createHttpFixture();
     const events: string[] = [];
     const wire = acpMemoryWire(
@@ -154,43 +154,6 @@ describe('BUG-P1-28a: cold-start ACP turn MCP tools/list readiness gate', () => 
     } finally {
       warmTurn.close();
       warmWire.connection.close();
-    }
-
-    // Timeout exits bounded and invokes fallback probe once without hanging
-    const fxSilent = await createHttpFixture();
-    const timeoutProbe = vi.fn(async () => {});
-    const silentWire = acpMemoryWire(acpAgent(async () => ({ stopReason: 'end_turn' })));
-    const silentTurn = createAntigravityAcpTurn({
-      streams: silentWire.streams,
-      input: acpInput({
-        mode: 'closure-tools',
-        tools: [
-          {
-            id: 'read_chapters',
-            description: 'Read chapter content',
-            parametersJson: sampleFace[0]!.inputSchema,
-          },
-        ],
-      }),
-      callbacks: {
-        onDelta: () => {},
-        onUsage: () => {},
-        onVisibleRound: () => {},
-        onAssistant: async () => [],
-      },
-      assertCurrent: async () => {},
-      mcpReadiness: fxSilent.endpoint,
-      coldMcpToolsListWaitMs: 35,
-      onColdMcpToolsListTimeout: timeoutProbe,
-    });
-    const silentStart = Date.now();
-    try {
-      await silentTurn.run([fxSilent.endpoint.toAcpMcpServerHttp()]);
-      expect(timeoutProbe).toHaveBeenCalledTimes(1);
-      expect(Date.now() - silentStart).toBeLessThan(2_000);
-    } finally {
-      silentTurn.close();
-      silentWire.connection.close();
     }
   });
 });

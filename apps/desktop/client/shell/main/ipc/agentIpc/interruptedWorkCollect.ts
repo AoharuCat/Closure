@@ -28,6 +28,7 @@ import {
   projectActiveRuns,
   streamAbortControllers,
 } from './runLeaseRegistry';
+import { clearOrphanedPendingQuestions } from './bgRunReconciler';
 import { createStaleInterruptedSessionFilter } from './staleInterruptedSessionFilter';
 
 const logger = getLogger();
@@ -174,16 +175,31 @@ export async function collectInterruptedEntriesForProject(
             isSameInterruptedProjectPath(live.projectPath, resolvedPath))
         ) {
           if (isSessionUserStopped(s.id)) {
-            if (!isSandbox) updateSessionStatus(s.id, 'aborted');
+            if (!isSandbox) {
+              clearOrphanedPendingQuestions(runtime, live);
+              updateSessionStatus(s.id, 'aborted');
+            }
             s.status = 'aborted';
           } else {
-            if (!isSandbox) updateSessionStatus(s.id, 'interrupted');
+            if (!isSandbox) {
+              clearOrphanedPendingQuestions(runtime, live);
+              updateSessionStatus(s.id, 'interrupted');
+            }
             s.status = 'interrupted';
           }
         }
       } else if (isSessionUserStopped(s.id) && s.status === 'interrupted') {
-        if (!isSandbox) updateSessionStatus(s.id, 'aborted');
+        if (!isSandbox) {
+          const live = runtime.getSession(s.id, resolvedPath);
+          if (live) clearOrphanedPendingQuestions(runtime, live);
+          updateSessionStatus(s.id, 'aborted');
+        }
         s.status = 'aborted';
+      } else if (!isSandbox && s.status === 'interrupted' && !streamAbortControllers.has(s.id)) {
+        const live = runtime.getSession(s.id, resolvedPath);
+        if (live && Array.isArray(live.pendingQuestions) && live.pendingQuestions.length > 0) {
+          clearOrphanedPendingQuestions(runtime, live, { persistOnClear: true });
+        }
       }
     }
   } catch (err) {

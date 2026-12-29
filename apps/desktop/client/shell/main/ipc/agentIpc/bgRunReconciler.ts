@@ -7,6 +7,8 @@ import {
 } from '@closure/desktop-agent';
 import { admitRegisteredProjectIdentity } from '../../bootstrap/identityMigrationStartup';
 import { workspaceMigrationNeedsRecovery } from '@closure/storage-engine/fs/identityMigrationProof';
+import { WORKBENCH_DISCUSSION_QUESTION_PREFIX } from '@closure/shared-contracts';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 import { getLogger } from '@closure/shell-core/logger';
 import * as projectIpc from '../projectIpc';
@@ -38,6 +40,85 @@ function isUninitialisedSqliteError(err: unknown): boolean {
     msg.includes('sqlite_cantopen') ||
     msg.includes('unable to open database file')
   );
+}
+
+export interface ReconcilablePendingQuestion {
+  questionId?: string;
+  nativeRecovery?: unknown;
+  readContextQuestion?: unknown;
+  discussionPlan?: unknown;
+}
+
+function isDurablePendingQuestion(
+  sessionId: string,
+  question: ReconcilablePendingQuestion,
+): boolean {
+  if (
+    question.nativeRecovery !== undefined ||
+    question.readContextQuestion !== undefined ||
+    question.discussionPlan !== undefined
+  ) {
+    return true;
+  }
+  if (typeof question.questionId === 'string') {
+    if (question.questionId.startsWith(WORKBENCH_DISCUSSION_QUESTION_PREFIX)) return true;
+    if (
+      sessionId.startsWith('manual-chapter-') &&
+      question.questionId.startsWith('chapter-content:')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Clears orphaned non-durable `pendingQuestions` left behind by a dead process when
+ * reconciling a stale running session to `interrupted` (or re-loading an already
+ * interrupted session with no live in-memory question waiter).
+ */
+export function clearOrphanedPendingQuestions(
+  runtime: {
+    getSession(
+      id: string,
+      projectPath?: string,
+    ): { pendingQuestions?: ReconcilablePendingQuestion[] } | undefined;
+    abortPendingQuestions?: (id: string) => void;
+    questionChannel?: { hasPending?: (id: string) => boolean };
+  },
+  session: { id: string; pendingQuestions?: ReconcilablePendingQuestion[] },
+  options?: { persistOnClear?: boolean },
+): boolean {
+  if (runtime.questionChannel?.hasPending?.(session.id) === true) return false;
+  const cached = runtime.getSession(session.id);
+  const stripDead = (list: ReconcilablePendingQuestion[] | undefined) => {
+    if (!Array.isArray(list) || list.length === 0) return { next: list, removed: false };
+    const kept = list.filter((q) => isDurablePendingQuestion(session.id, q));
+    if (kept.length === list.length) return { next: list, removed: false };
+    return { next: kept.length > 0 ? kept : undefined, removed: true };
+  };
+  const viewRes = stripDead(session.pendingQuestions);
+  if (viewRes.removed) session.pendingQuestions = viewRes.next;
+  let cachedRemoved = false;
+  if (cached && cached !== session) {
+    const cachedRes = stripDead(cached.pendingQuestions);
+    if (cachedRes.removed) {
+      cached.pendingQuestions = cachedRes.next;
+      cachedRemoved = true;
+    }
+  }
+  const removed = viewRes.removed || cachedRemoved;
+  if (removed) {
+    if (typeof runtime.abortPendingQuestions === 'function') {
+      try {
+        runtime.abortPendingQuestions(session.id);
+      } catch {
+        // Best-effort sweep of stale channel state.
+      }
+    }
+    if (options?.persistOnClear) updateSessionStatus(session.id, 'interrupted');
+  }
+  return removed;
 }
 
 export async function reconcileStaleProjectRuns(): Promise<void> {
@@ -77,20 +158,31 @@ export async function reconcileStaleProjectRuns(): Promise<void> {
         );
       }
       let hasActiveStream = false;
+      const isSandboxProject = isShowcaseSandboxTarget({ projectPath: project.path! });
       try {
         for (const s of runtime.listSessions(project.path!).sessions) {
-          if (s.status !== 'running') continue;
+          if (s.status !== 'running' && s.status !== 'interrupted') continue;
           if (streamAbortControllers.has(s.id)) {
-            hasActiveStream = true;
+            if (s.status === 'running') hasActiveStream = true;
             continue;
           }
+          if (s.status === 'interrupted' && isSandboxProject) continue;
           const live = runtime.getSession(s.id, project.path!);
           if (live && live.status === 'running') {
+            if (!isSandboxProject) clearOrphanedPendingQuestions(runtime, live);
             updateSessionStatus(s.id, 'interrupted');
             logger.info(
               { sessionId: s.id, projectPath: project.path },
               'projectRunGate: stale running session reconciled to interrupted',
             );
+          } else if (
+            live &&
+            live.status === 'interrupted' &&
+            !isSandboxProject &&
+            Array.isArray(live.pendingQuestions) &&
+            live.pendingQuestions.length > 0
+          ) {
+            clearOrphanedPendingQuestions(runtime, live, { persistOnClear: true });
           }
         }
       } finally {

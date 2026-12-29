@@ -18,6 +18,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { formatShortcut, formatShortcutTokens } from '../../shared/platform/macosShortcuts';
 import type { ProjectHydrationProgressEvent } from '../../shared/store/chapterDiskDerivation';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { countAwaitingAuthorSessions } from '../agent-panel/authorGateState';
 import { flushAllBeforeSaveOrCommit } from '../../shared/hooks/useCloseGuard';
 import { subscribeDocumentVisibility } from '../../shared/hooks/createProjectResource';
 
@@ -79,9 +80,7 @@ export const StatusBar = memo(function StatusBar() {
               s.chainRunBySession?.[s.agentSessionId]?.status === 'running'),
         ),
       agentError: s.agentError,
-      agentAwaitingCount:
-        (s.agentSessionId ? (s.pendingQuestionsBySession?.[s.agentSessionId]?.length ?? 0) : 0) +
-        (s.agentSessionId && s.pendingToolConfirmBySession?.[s.agentSessionId] ? 1 : 0),
+      agentAwaitingCount: countAwaitingAuthorSessions(s),
       hasActiveFile:
         s.activeFilePath !== null && s.openFiles.some((f) => f.path === s.activeFilePath),
       resolvedLocale: s.resolvedLocale,

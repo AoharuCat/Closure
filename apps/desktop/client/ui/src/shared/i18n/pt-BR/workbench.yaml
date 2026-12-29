@@ -128,6 +128,7 @@ workbench:
     today: "Hoje"
     sessionPrefix: "Sessão {id}"
     legacySession: "Registro de sincronização legado"
+    roundLabel: "Rodada {n}"
     ownerOwn: "Conversa Atual · Editável"
     ownerShared: "De \"{session}\" · Somente leitura"
     ownerSharedWithTime: "De \"{session}\" · {time} · Somente leitura"

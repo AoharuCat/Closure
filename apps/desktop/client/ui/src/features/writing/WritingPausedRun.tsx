@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../shared/components/fluent';
-import { RevisionScopeToggle } from './RevisionScopeToggle';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { PanelBody, PanelError, PanelHeader, PanelShell } from '../../shared/components/panel';
 import { useAppStore } from '../../shared/store/appStore';
@@ -13,6 +12,8 @@ import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { openManuscriptInspection, type ManuscriptInspectionFailure } from './manuscriptInspection';
 import { extractChainDraftView } from '../agent-panel/chainEnvelope';
+import { BrokenCheckpointResetAction } from '../agent-panel/BrokenCheckpointResetAction';
+import { resolveChainPreparingLabelKey } from '../../shared/store/chainStreamBuffer';
 import { TiptapEditor } from '../editor/TiptapEditor';
 import {
   currentChapterReviewSchema,
@@ -24,9 +25,40 @@ import {
 } from '../../shared/store/chainTimeline';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { EscalateAdjudicationCard } from './EscalateAdjudicationCard';
+import { WritingPausedIntentSection } from './WritingPausedIntentSection';
 import { extractBriefSummaryText, readPausedRunCheckpoint as readCheckpoint } from './reviewPhase';
 import './writingWave4Sync.css';
 import { InlineNotice } from '../../shared/components/feedback';
+
+function scrollPauseAnchorIntoView(el: HTMLElement | null): void {
+  if (!el || typeof el.scrollIntoView !== 'function') return;
+  try {
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } catch {
+    el.scrollIntoView();
+  }
+}
+
+export function WritingPreparingBanner({
+  run,
+  t,
+}: {
+  run: ChainRunState;
+  t: (key: string) => string;
+}) {
+  if (run.status !== 'running' || !run.preparingLabel) return null;
+  return (
+    <InlineNotice
+      intent="info"
+      compact
+      className="writing-preparing-notice"
+      iconName="sparkle"
+      data-testid="writing-chain-preparing-banner"
+    >
+      {t(resolveChainPreparingLabelKey(run.preparingLabel))}
+    </InlineNotice>
+  );
+}
 
 /** Both writing entry surfaces consume the same paused run and the existing resume action. */
 export function WritingPausedRun({
@@ -43,6 +75,9 @@ export function WritingPausedRun({
   const project = useAppStore((state) => state.currentProject);
   const meta = useChapterReviewStore((state) => state.pausedReviewBySession[sessionId]);
   const escalateEntry = useAppStore((state) => state.escalateFindingsBySession?.[sessionId]);
+  const isLeaderRunning = useAppStore(
+    (state) => state.agentRunStates?.[sessionId]?.phase === 'running',
+  );
   const hasPendingQuestion = useAppStore(
     (state) => (state.pendingQuestionsBySession?.[sessionId]?.length ?? 0) > 0,
   );
@@ -77,6 +112,7 @@ export function WritingPausedRun({
   const [briefFeedback, setBriefFeedback] = useState('');
   const readInFlight = useRef(false);
   const alive = useRef(false);
+  const pauseAnchorRef = useRef<HTMLDivElement | null>(null);
   const [checkpoint, setCheckpoint] = useState<{
     run: ChainRunState;
     status: 'loading' | 'available' | 'escalate' | 'in_flight' | 'aborted' | 'unavailable';
@@ -205,15 +241,27 @@ export function WritingPausedRun({
   const paused = run.status === 'paused';
   const isTerminalInterrupted =
     run.status === 'error' || run.status === 'aborted' || run.status === 'interrupted';
+  const checkpointStatus = checkpoint?.run === run ? checkpoint.status : 'loading';
+  const showUnavailable = paused && checkpointStatus === 'unavailable';
+  const showEscalate =
+    paused &&
+    !isLeaderRunning &&
+    !(suppressedByEnhancedGoal && !incomplete) &&
+    Boolean(escalateEntry?.items?.length) &&
+    (!escalateEntry?.runId || !run.runId || escalateEntry.runId === run.runId);
+  useEffect(() => {
+    if (showUnavailable || showEscalate) {
+      scrollPauseAnchorIntoView(pauseAnchorRef.current);
+    }
+  }, [showUnavailable, showEscalate]);
   if (!paused && !(Boolean(incomplete) && isTerminalInterrupted)) return null;
   if (suppressedByEnhancedGoal && paused && !incomplete) return null;
-  const checkpointStatus = checkpoint?.run === run ? checkpoint.status : 'loading';
-  if (
-    paused &&
-    Boolean(escalateEntry?.items?.length) &&
-    (!escalateEntry?.runId || !run.runId || escalateEntry.runId === run.runId)
-  ) {
-    return <EscalateAdjudicationCard sessionId={sessionId} />;
+  if (showEscalate) {
+    return (
+      <div ref={pauseAnchorRef} data-writing-paused-anchor="escalate">
+        <EscalateAdjudicationCard sessionId={sessionId} />
+      </div>
+    );
   }
   if (paused && (hasPendingQuestion || checkpointStatus === 'in_flight')) return null;
   const available = paused && checkpointStatus === 'available';
@@ -310,23 +358,25 @@ export function WritingPausedRun({
         )}
       />
       <PanelBody>
-        <InlineNotice intent="neutral" compact animated={false} role="status">
-          {t(
-            paused && checkpointStatus !== 'available'
-              ? checkpointStatus === 'loading'
-                ? 'workbench.continuation.loading'
-                : checkpointStatus === 'aborted'
-                  ? 'workbench.continuation.sessionAborted'
-                  : 'workbench.continuation.unavailable'
-              : incomplete
-                ? 'workbench.continuation.partialSaved'
-                : isBriefStage
-                  ? 'workbench.continuation.briefPaused'
-                  : identified
-                    ? 'workbench.legacyApprovalStopped'
-                    : 'workbench.continuation.unavailable',
-          )}
-        </InlineNotice>
+        <div ref={pauseAnchorRef} data-writing-paused-anchor={checkpointStatus}>
+          <InlineNotice intent="neutral" compact animated={false} role="status">
+            {t(
+              paused && checkpointStatus !== 'available'
+                ? checkpointStatus === 'loading'
+                  ? 'workbench.continuation.loading'
+                  : checkpointStatus === 'aborted'
+                    ? 'workbench.continuation.sessionAborted'
+                    : 'workbench.continuation.unavailable'
+                : incomplete
+                  ? 'workbench.continuation.partialSaved'
+                  : isBriefStage
+                    ? 'workbench.continuation.briefPaused'
+                    : identified
+                      ? 'workbench.legacyApprovalStopped'
+                      : 'workbench.continuation.unavailable',
+            )}
+          </InlineNotice>
+        </div>
         {isBriefStage && briefSummaryText && (
           <p className="writing-paused-brief-summary" data-testid="writing-paused-brief-summary">
             {briefSummaryText}
@@ -386,114 +436,22 @@ export function WritingPausedRun({
             />
           </div>
         )}
-        {canSelectCompileIntent && reviewSelection?.text?.trim() && (
-          <div className="writing-paused-selection-box" data-testid="writing-paused-selection-box">
-            <div className="writing-paused-selection-head">
-              <span>{t('agent.selectionHint')}</span>
-              <Button
-                appearance="subtle"
-                size="small"
-                disabled={intentCompiling || resuming}
-                onClick={() => {
-                  useChapterReviewStore.getState().setReviewSelection(sessionId, null);
-                }}
-              >
-                {t('agent.clearSelection')}
-              </Button>
-            </div>
-            <RevisionScopeToggle
-              value={revisionScope}
-              onChange={(next) => setRevisionScope(sessionId, next)}
-              disabled={intentCompiling || resuming}
-              label={tOr('writing.revisionScope.label', '改稿力度')}
-              localLabel={tOr('writing.revisionScope.localPatch', '局部微创')}
-              reshapeLabel={tOr('writing.revisionScope.wholeChapterReshape', '整章重塑')}
-              testIdPrefix="writing-paused"
-            />
-            <blockquote className="writing-paused-selection-quote">
-              {reviewSelection.text}
-            </blockquote>
-            <div className="writing-paused-intent-input-row">
-              <input
-                type="text"
-                className="writing-paused-intent-input"
-                data-testid="writing-paused-intent-input"
-                value={redoInstruction}
-                placeholder={t('agent.instructionInputPlaceholder')}
-                disabled={intentCompiling || resuming}
-                onChange={(e) => setRedoInstruction(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    triggerCompileIntent();
-                  }
-                }}
-              />
-              <Button
-                appearance="primary"
-                size="small"
-                data-testid="writing-paused-compile-intent-btn"
-                disabled={intentCompiling || resuming || !redoInstruction.trim()}
-                onClick={triggerCompileIntent}
-              >
-                {t(intentCompiling ? 'agent.intentCompiling' : 'agent.compileIntent')}
-              </Button>
-            </div>
-            {intentCompileError && <PanelError message={intentCompileError} />}
-          </div>
-        )}
-        {canSelectCompileIntent && compiledIntent && (
-          <div className="writing-paused-intent-card" data-testid="writing-paused-intent-card">
-            <p className="writing-paused-intent-title">{t('agent.intentCardTitle')}</p>
-            <div className="writing-paused-intent-meta">
-              <span>
-                {t('agent.intentChangeLabel')}: {compiledIntent.change.summary}
-              </span>
-              {compiledIntent.scope?.anchor?.quote && (
-                <blockquote className="writing-paused-selection-quote">
-                  {compiledIntent.scope.anchor.quote}
-                </blockquote>
-              )}
-              <span>
-                {t('agent.intentLockedLabel')}:{' '}
-                {compiledIntent.lockedItems.length > 0
-                  ? compiledIntent.lockedItems
-                      .map(
-                        (item) =>
-                          `${item.field} (${t(item.authority === 'hard' ? 'agent.intentHardLock' : 'agent.intentSoftLock')})`,
-                      )
-                      .join(' / ')
-                  : t('agent.intentNoLocked')}
-              </span>
-              <span>{t('agent.guardAnchorNote')}</span>
-            </div>
-            <div className="writing-paused-intent-actions">
-              <Button
-                appearance="primary"
-                size="small"
-                data-testid="writing-paused-confirm-redo-btn"
-                disabled={resuming}
-                onClick={() => {
-                  void useChapterReviewStore
-                    .getState()
-                    .confirmRedoWithIntent(sessionId, undefined, revisionScope);
-                }}
-              >
-                {t('agent.intentConfirmRedo')}
-              </Button>
-              <Button
-                appearance="subtle"
-                size="small"
-                disabled={resuming}
-                onClick={() => {
-                  useChapterReviewStore.getState().clearCompiledIntent(sessionId);
-                }}
-              >
-                {t('agent.cancel')}
-              </Button>
-            </div>
-          </div>
+        {canSelectCompileIntent && (
+          <WritingPausedIntentSection
+            sessionId={sessionId}
+            reviewSelectionText={reviewSelection?.text}
+            revisionScope={revisionScope}
+            setRevisionScope={setRevisionScope}
+            redoInstruction={redoInstruction}
+            setRedoInstruction={setRedoInstruction}
+            intentCompiling={intentCompiling}
+            intentCompileError={intentCompileError}
+            compiledIntent={compiledIntent}
+            resuming={resuming}
+            onTriggerCompileIntent={triggerCompileIntent}
+            t={t}
+            tOr={tOr}
+          />
         )}
         {incomplete && (
           <div
@@ -535,6 +493,12 @@ export function WritingPausedRun({
           </Collapsible>
         )}
         <div className="writing-inspection-actions">
+          {showUnavailable && (
+            <BrokenCheckpointResetAction
+              sessionId={sessionId}
+              testId="writing-paused-reset-checkpoint-btn"
+            />
+          )}
           {identified && meta?.chapterId && (
             <Button
               appearance="subtle"

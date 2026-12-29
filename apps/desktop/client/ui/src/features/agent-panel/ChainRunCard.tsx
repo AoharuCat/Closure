@@ -9,6 +9,7 @@ import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
   resolveChainNodeOrder,
+  resolveChainPreparingLabelKey,
   resolveObservedChainPostWriteMode,
   type ChainRunState,
 } from '../../shared/store/chainStreamBuffer';
@@ -228,10 +229,7 @@ export function ChainRunCard({
   // 占位符文案按 run.status 分流（loading 三点 :151 已分 status，文案漏了同款门——中断/失败
   // 态显「正在进行：{node}」与头部「已中断/失败」tag 同卡矛盾）。paused 不渲染正文区（compact
   // 现状）、completed 不渲染卡（挂载门现状），均不进此分流。
-  const preparingText =
-    run.preparingLabel === 'prewrite-consultation'
-      ? t('agent.chainPreparingPrewriteConsultation')
-      : t('agent.chainPreparing');
+  const preparingText = t(resolveChainPreparingLabelKey(run.preparingLabel));
   const placeholderText = interrupted
     ? terminalLabel
       ? t('agent.chainInterruptedAt', { node: terminalLabel })
@@ -283,7 +281,11 @@ export function ChainRunCard({
             </Badge>
           )}
           <span className="chain-run-card-summary">
-            {summaryNodeLabel ? `${summaryNodeLabel} · ` : ''}
+            {summaryNodeLabel
+              ? `${summaryNodeLabel} · `
+              : run.status === 'running' && run.preparingLabel
+                ? `${preparingText} · `
+                : ''}
             {doneCount}/{totalCount}
           </span>
           {interrupted && (

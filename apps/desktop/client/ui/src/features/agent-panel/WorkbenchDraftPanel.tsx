@@ -42,6 +42,7 @@ import {
 } from '../../shared/api/workbench';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { renderAgentMessageMarkdown } from './markdown';
+import { formatDraftDisplayTitle } from './workbenchDraftTitle';
 import { WorkbenchDraftSourcesPopover } from './WorkbenchDraftSourcesPopover';
 import { WorkbenchRetainedRecordsView } from './WorkbenchRetainedRecordsView';
 import {
@@ -97,20 +98,7 @@ function draftContent(draft: WorkbenchDraft): DraftContent {
     deleted: draft.deleted,
   };
 }
-const LEGACY_UUID_RE =
-  /\b(?:entry\s+)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const LEGACY_SESSION_RE = /^legacy-(?:story-sync:|)/i;
-function formatDraftDisplayTitle(raw: string, legacyLabel: string, untitled: string): string {
-  const cleaned = raw
-    .replace(/legacy-story-sync:[a-z0-9_-]+/gi, legacyLabel)
-    .replace(/\bstory[-_]sync\b/gi, legacyLabel)
-    .replace(LEGACY_UUID_RE, '')
-    .replace(/(?:^[\s·:/\-—]+|[\s·:/\-—]+$)/g, '')
-    .replace(/\s*[·:/\-—]\s*(?=[·:/\-—]|$)/g, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  return cleaned || untitled;
-}
 function formatDraftTime(ms: number | undefined, todayLabel: string): string {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return '';
   const date = new Date(ms);
@@ -933,7 +921,9 @@ export function WorkbenchDraftPanel({
   });
   const legacyLabel = t('workbench.drafts.legacySession');
   const untitledLabel = t('workbench.drafts.untitled');
-  const displayTitleOf = (raw: string) => formatDraftDisplayTitle(raw, legacyLabel, untitledLabel);
+  const formatRound = (n: string) => t('workbench.drafts.roundLabel', { n });
+  const displayTitleOf = (raw: string) =>
+    formatDraftDisplayTitle(raw, legacyLabel, untitledLabel, formatRound);
   const allItems = [...localUnsavedItems, ...summaryItems].map((it) => ({
     ...it,
     title: displayTitleOf(it.title),

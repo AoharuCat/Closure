@@ -337,4 +337,61 @@ describe('chain preparing sentinel and pre-DAG terminal error observability', ()
     ).toBeUndefined();
     expect(useAppStore.getState().chainTimelineBySession['sess-prep']?.runEnded).toBe(true);
   });
+
+  it('displays localized sub-phase labels for all 4 prewrite preparingLabel values and preserves label across pre-DAG tool/reasoning events', () => {
+    const cases: Array<[string, string]> = [
+      ['prewrite-consultation', '正在做开写前资料核查与推演…'],
+      ['prewrite-director', '正在统筹开写前核查安排…'],
+      ['prewrite-research', '正在核对前文细节与设定依据…'],
+      ['prewrite-council', '正在汇总多方推演与冲突校验…'],
+    ];
+    for (const [phaseLabel, expectedText] of cases) {
+      dispatch({
+        type: 'chain-node-done',
+        data: {
+          runId: `run-${phaseLabel}`,
+          nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+          status: 'running',
+          phaseLabel,
+        },
+      });
+      dispatch({
+        type: 'chain-tool',
+        data: {
+          runId: `run-${phaseLabel}`,
+          nodeId: phaseLabel,
+          toolName: 'recall_story',
+          inputSummary: 'check canon',
+          status: 'ok',
+        },
+      });
+      expect(useAppStore.getState().chainTimelineBySession['sess-prep']?.preparingLabel).toBe(
+        phaseLabel,
+      );
+
+      const { container, unmount } = render(
+        <ChainRunCard run={makeRun({ status: 'running', preparingLabel: phaseLabel })} />,
+        { wrapper },
+      );
+      expect(container.querySelector('.chain-run-card-placeholder-label')?.textContent).toBe(
+        expectedText,
+      );
+      expect(container.querySelector('.chain-run-card-summary')?.textContent).toContain(
+        expectedText,
+      );
+      unmount();
+
+      useAppStore.setState({
+        chainRunBySession: {
+          'sess-prep': makeRun({ status: 'running', preparingLabel: phaseLabel }),
+        },
+        chainRunAnchorByProject: { '/proj-prep': 'sess-prep' },
+      } as never);
+      const wp = render(<WritingPage />, { wrapper });
+      expect(
+        wp.container.querySelector('[data-testid="writing-chain-preparing-banner"]')?.textContent,
+      ).toContain(expectedText);
+      wp.unmount();
+    }
+  });
 });

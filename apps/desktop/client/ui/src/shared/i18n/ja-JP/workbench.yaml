@@ -128,6 +128,7 @@ workbench:
     today: "今日"
     sessionPrefix: "セッション {id}"
     legacySession: "旧同期レコード"
+    roundLabel: "第{n}回"
     ownerOwn: "現在の会話 · 編集可能"
     ownerShared: "「{session}」より · 読み取り専用"
     ownerSharedWithTime: "「{session}」より · {time} · 読み取り専用"

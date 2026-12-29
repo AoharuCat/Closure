@@ -655,13 +655,13 @@ export function createChapterChainNodes(
           ...d,
         })
     : undefined;
+  const planReviewDeps = llmDepsFor('plan-review');
   const defs: ChainNodeDef[] = [
-    // A 规划环：[brief-compiler..brief-reviewer] cap 2
-    { id: 'brief-compiler-node', node: createBriefCompilerNode() },
+    { id: 'brief-compiler-node', node: createBriefCompilerNode({ llmDeps: planReviewDeps }) },
     {
       id: 'brief-reviewer-node',
       node: createBriefReviewerNode(
-        withNodeStreaming('brief-reviewer-node', 'brief-reviewer-agent', llmDepsFor('plan-review')),
+        withNodeStreaming('brief-reviewer-node', 'brief-reviewer-agent', planReviewDeps),
       ),
       checkpointStage: CHAPTER_CHECKPOINT_STAGES['brief-reviewer-node'],
     },

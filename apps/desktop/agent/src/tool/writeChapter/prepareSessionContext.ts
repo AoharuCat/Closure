@@ -94,7 +94,12 @@ export interface PrepareChapterChainSessionResult extends PreparedChapterChainBa
   pendingSceneGraphPatch: unknown;
   pendingPromisePatch: unknown;
   chapterImportance?: ReturnType<typeof assessChapterImportance>;
-  beforeDagStart?: (args: { artifacts: Record<string, unknown> }) => Promise<void>;
+  beforeDagStart?: (args: {
+    artifacts: Record<string, unknown>;
+    emitPhase?: (
+      phaseLabel: import('../chainConsultationGuards').PrewriteConsultationPhaseLabel,
+    ) => void;
+  }) => Promise<void>;
   styleSource?: import('@closure/shared-contracts').PiNativeChapterSourceBasis['style'];
 }
 

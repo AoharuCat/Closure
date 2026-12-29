@@ -15,7 +15,10 @@ import { sameProjectPath } from './projectRunBusy';
 import { chainNodeLabel } from './chainNodeOrder';
 import {
   CHAIN_RUN_SENTINEL_NODE_ID,
+  extractChainProgressMeta,
+  hasStartedChainDagNode,
   isChainModelSelectedData,
+  isPreDagPreparingRun,
   REASONING_TAIL_CAP,
   TERMINAL_STATUSES,
   type ChainBufferState,
@@ -35,6 +38,7 @@ export {
   CHAIN_RUN_SENTINEL_NODE_ID,
   isChainModelSelectedData,
   REASONING_TAIL_CAP,
+  resolveChainPreparingLabelKey,
   type ChainBufferState,
   type ChainBufferStore,
   type ChainModelSelectedData,
@@ -369,31 +373,6 @@ export function hydrateChainModelSummary<S extends ChainBufferState>(
   );
 }
 
-function extractChainProgressMeta(
-  meta: Record<string, unknown> | undefined,
-  summary?: Record<string, unknown>,
-) {
-  const pick = (k: string) => (meta?.[k] !== undefined ? meta[k] : summary?.[k]);
-  const rawNodes = pick('completedNodes');
-  const completedNodes = Array.isArray(rawNodes)
-    ? rawNodes.filter((id): id is string => typeof id === 'string')
-    : undefined;
-  const rawFailed = pick('failedNodeId');
-  const rawCount = pick('completedNodeCount');
-  const rawTotal = pick('totalNodeCount');
-  const rawResumable = pick('resumable');
-  const rawPartial = pick('partialDraftSaved');
-  return {
-    resumable: typeof rawResumable === 'boolean' ? rawResumable : undefined,
-    failedNodeId: typeof rawFailed === 'string' && rawFailed.trim() ? rawFailed.trim() : undefined,
-    completedNodes,
-    completedNodeCount:
-      typeof rawCount === 'number' && Number.isFinite(rawCount) ? rawCount : completedNodes?.length,
-    totalNodeCount: typeof rawTotal === 'number' && rawTotal > 0 ? rawTotal : undefined,
-    partialDraftSaved: typeof rawPartial === 'boolean' ? rawPartial : undefined,
-  };
-}
-
 function applyProgressMeta(cur: ChainRunState, p: ReturnType<typeof extractChainProgressMeta>) {
   return {
     ...(p.resumable !== undefined ? { resumable: p.resumable } : {}),
@@ -522,12 +501,14 @@ export function applyChainDelta<S extends ChainBufferState>(
     const prevRun = base.getState().chainRunBySession[sessionId];
     if (prevRun?.status === 'paused') return; // CR-21：paused 态跳过 reasoning 缓冲写入
     noteSessionRunActivity(sessionId, { channel: 'reasoning' });
-    if (
+    const shouldAdvance =
       prevRun &&
       !TERMINAL_STATUSES.has(prevRun.status) &&
       data.nodeId &&
-      (prevRun.currentNodeId !== data.nodeId || prevRun.preparingLabel !== undefined)
-    ) {
+      data.nodeId !== CHAIN_RUN_SENTINEL_NODE_ID &&
+      !isPreDagPreparingRun(prevRun) &&
+      (prevRun.currentNodeId !== data.nodeId || prevRun.preparingLabel !== undefined);
+    if (shouldAdvance) {
       writeForSession(base, sessionId, (p) => ({
         ...(p ?? prevRun),
         currentNodeId: data.nodeId,
@@ -912,13 +893,16 @@ function flushChainBuffers(store: ChainBufferStore, opts: { force?: boolean } = 
 function flushChainReasoning(store: ChainBufferStore, now: number): void {
   for (const [sessionId, entry] of chainReasoningBuffers) {
     const prev = store.getState().chainRunBySession[sessionId];
-    if (prev === undefined || TERMINAL_STATUSES.has(prev.status)) continue;
-    if (prev.reasoningPreview === entry.text && prev.preparingLabel === undefined) continue;
-    writeForSession(store, sessionId, (p) => ({
-      ...(p ?? freshRun(sessionId)),
-      preparingLabel: undefined,
-      reasoningPreview: entry.text,
-      updatedAt: now,
-    }));
+    if (!prev || TERMINAL_STATUSES.has(prev.status) || prev.reasoningPreview === entry.text)
+      continue;
+    writeForSession(store, sessionId, (p) => {
+      const cur = p ?? freshRun(sessionId);
+      return {
+        ...cur,
+        ...(hasStartedChainDagNode(cur) ? { preparingLabel: undefined } : {}),
+        reasoningPreview: entry.text,
+        updatedAt: now,
+      };
+    });
   }
 }

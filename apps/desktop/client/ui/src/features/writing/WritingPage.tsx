@@ -73,7 +73,8 @@ import { ChainOutcome } from './ChainOutcome';
 import { SourceUpdatesWorkspace } from '../source-updates/SourceUpdatesWorkspace';
 import { WritingManuscriptInspection } from './WritingManuscriptInspection';
 import { returnFromManuscriptInspection } from './manuscriptInspection';
-import { WritingPausedRun } from './WritingPausedRun';
+import { WritingPausedRun, WritingPreparingBanner } from './WritingPausedRun';
+import { BatchWritingLaunchDialog } from './BatchWritingLaunchDialog';
 import {
   ContentRatingBadge,
   EnhancedGoalStripList,
@@ -336,19 +337,7 @@ const WritingChainHost = memo(function WritingChainHost({
           {enhancedGoalsNode}
           {observedChainId !== null && run !== undefined ? (
             <>
-              {run.status === 'running' && run.preparingLabel ? (
-                <InlineNotice
-                  intent="info"
-                  compact
-                  className="writing-preparing-notice"
-                  iconName="sparkle"
-                  data-testid="writing-chain-preparing-banner"
-                >
-                  {run.preparingLabel === 'prewrite-consultation'
-                    ? t('agent.chainPreparingPrewriteConsultation')
-                    : t('agent.chainPreparing')}
-                </InlineNotice>
-              ) : null}
+              <WritingPreparingBanner run={run} t={t} />
               {isTerminalIssue ? outcomeNode : timelineNode}
               <WritingPausedRun
                 sessionId={observedChainId}
@@ -1289,6 +1278,7 @@ export function WritingPage() {
         ) : null}
       </div>
       {sourceUpdatesMode !== 'closed' && <SourceUpdatesWorkspace />}
+      <BatchWritingLaunchDialog />
     </div>
   );
 }

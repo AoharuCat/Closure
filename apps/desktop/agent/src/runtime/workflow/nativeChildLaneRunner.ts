@@ -151,7 +151,10 @@ export async function executeNativeChildLane(input: {
     if (args.abort.aborted || isAbortError(error)) publishAbortedPartial();
     throw error;
   }
-  if (childResult.status === 'aborted' || args.abort.aborted) {
+  if (
+    childResult.status !== 'completed' &&
+    (childResult.status === 'aborted' || args.abort.aborted)
+  ) {
     emitChildTerm('aborted');
     publishAbortedPartial();
     throw new DOMException('native child run aborted', 'AbortError');

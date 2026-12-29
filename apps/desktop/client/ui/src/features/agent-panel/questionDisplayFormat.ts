@@ -166,3 +166,32 @@ export function sanitizeCandidateDetailForAuthor(
   }
   return next.length > 0 ? next : undefined;
 }
+
+const PAREN_SCENE_ID_RE = /[ \t]*[（(]\s*sc-\d+(?:-\d+)*\s*[）)]/gi;
+const BARE_SCENE_ID_RE = /\bsc-\d+-\d+(?:-\d+)*\b/gi;
+const INTERNAL_ROOTS =
+  '(?:brief|scene_graph|creative_brief|world_setting|outline|episode_outlines|asset_cards|relationship_graph|promise_registry|story_decisions|feedback_ledger|chapter_summary|info_release_map|emotion_curve|pacing_curve|growth_curve|arc_registry|plotPoints|characterProgressions)';
+const INLINE_INTERNAL_JSON_PATH_RE = new RegExp(
+  `[ \\t]*(?:[（(]\\s*${INTERNAL_ROOTS}(?:\\.[a-z0-9_]+|\\[\\d+\\])+\\s*[）)]|${INTERNAL_ROOTS}(?:\\.[a-z0-9_]+|\\[\\d+\\])+)`,
+  'gi',
+);
+const INLINE_SETTINGS_FILE_RE =
+  /[ \t]*(?:[（(]\s*(?:settings|chapters|maps|\.closure)\/[a-z0-9_./-]+\s*[）)]|(?:settings|chapters|maps|\.closure)\/[a-z0-9_./-]+)/gi;
+
+/**
+ * Strips raw scene IDs (e.g. `（sc-8-2）`, `sc-8-2`) and inline internal JSON/file
+ * grounding paths from author-facing escalate finding notes and locations.
+ */
+export function sanitizeEscalateTextForAuthor(raw: string): string {
+  return raw
+    .replace(PAREN_SCENE_ID_RE, '')
+    .replace(BARE_SCENE_ID_RE, '')
+    .replace(INLINE_INTERNAL_JSON_PATH_RE, '')
+    .replace(INLINE_SETTINGS_FILE_RE, '')
+    .replace(/([（(])[ \t]+/g, '$1')
+    .replace(/[ \t]+([）)])/g, '$1')
+    .replace(/\s*[·；;]\s*(?=[·；;]|$)/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/(?:^[ \t·；;，,]+|[ \t·；;，,]+$)/g, '')
+    .trim();
+}

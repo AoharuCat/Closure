@@ -4,7 +4,6 @@ import path from 'node:path';
 import { z } from 'zod';
 import {
   ALL_CORE_READONLY_TOOL_IDS,
-  ALL_DEEP_INQUIRY_TOOL_IDS,
   UNIFIED_RETRIEVAL_TOOL_IDS,
   resolveModelFamily,
   resolveModelInfo,
@@ -18,7 +17,7 @@ import {
 } from './dispatch-researcher';
 import { COUNCIL_MEMBER_ROLE, COUNCIL_SCENE_TAG, buildCouncilMemberVars } from './dispatch-council';
 import type { ChapterConsultationMode, ChapterImportanceAssessment } from './batch-signals';
-import { CHAIN_CONSULTATION_TOOL_IDS, classifyTool } from '../runtime/toolPolicy';
+import { CHAIN_CONSULTATION_TOOL_IDS } from '../runtime/toolPolicy';
 import { listModelPools, resolveTaskModel } from '../runtime/taskModelRouting';
 import { isAbortError } from '../nodes/llm-node';
 import { logger } from '../logger';
@@ -37,10 +36,12 @@ import {
   parseCouncilMemberLines,
   raceWithAbort,
   resolveConsultationStageBudget,
+  sanitizeConsultationChildTools,
   synthesizePlotCouncilResolution,
   throwIfSignalAborted,
   type CouncilMemberDigest,
   type CouncilPerspectiveSpec,
+  type PrewriteConsultationPhaseLabel,
 } from './chainConsultationGuards';
 
 export {
@@ -51,6 +52,7 @@ export {
   POSTWRITE_CONSULTATION_LIMITS,
   PREWRITE_CONSULTATION_LIMITS,
   detectGoldenOpeningConsultation,
+  sanitizeConsultationChildTools,
   synthesizePlotCouncilResolution,
   type CouncilMemberDigest,
   type CouncilPerspectiveSpec,
@@ -68,47 +70,6 @@ export const DEFAULT_CHAIN_CONSULTATION_LIMITS = {
   maxCouncilMembers: 3,
   maxRounds: CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds,
 } as const;
-
-const FORBIDDEN_CONSULTATION_CHILD_TOOLS = new Set<string>([
-  ...CHAIN_CONSULTATION_TOOL_IDS,
-  ...ALL_DEEP_INQUIRY_TOOL_IDS,
-  'dispatch_researcher',
-  'dispatch_story_planner',
-  'dispatch_episode_planner',
-  'dispatch_council_member',
-  'workbench_plan_discussion',
-  'dispatch_style_analyzer',
-  'spawn_agent',
-  'spawn_agent_bg',
-  'ask_author',
-  'present_result',
-  'end_methodology',
-  'skill',
-  'write_chapter',
-  'research_media_candidate',
-  'browser_start',
-  'browser_action',
-  'browser_observe',
-  'browser_list',
-  'browser_close',
-]);
-
-function isForbiddenConsultationChildTool(toolId: string): boolean {
-  if (FORBIDDEN_CONSULTATION_CHILD_TOOLS.has(toolId)) return true;
-  if (/^(?:dispatch_|deep_inquiry_|deep_reading_)/.test(toolId)) return true;
-  return classifyTool(toolId) !== 'read';
-}
-
-export function sanitizeConsultationChildTools(toolIds: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const clean: string[] = [];
-  for (const id of toolIds) {
-    if (!id || seen.has(id) || isForbiddenConsultationChildTool(id)) continue;
-    seen.add(id);
-    clean.push(id);
-  }
-  return clean;
-}
 
 /**
  * 链内静默研究员（chain-researcher）物理收紧工具白名单：
@@ -398,9 +359,10 @@ export async function executeChainDeepResearch(
     activeCtx.budget.researchCalls += 1;
     activeCtx.syncBudgetArtifact?.();
 
+    const softWarnRound = Math.max(1, effectiveMaxRounds - 1);
     const silenceConstraint = [
       input.constraints?.trim() ?? '',
-      `【链内静默只读研究铁律】最多 ${effectiveMaxRounds} 轮检索；严禁向作者提问或阻塞等人工回答；严禁调用写工具或再次发起会诊；优先使用 6 大统一只读门面（recall_story/read_chapters/inspect_world/inspect_plot/inspect_atlas/search_craft）与必要外部研究工具查清因果后直接输出精炼事实备忘。`,
+      `【链内静默只读研究铁律】最多 ${effectiveMaxRounds} 轮检索（第 ${softWarnRound} 轮起请立即收口总结，严禁拖延超时）；严禁向作者提问或阻塞等人工回答；严禁调用写工具或再次发起会诊；优先并行批量使用 6 大统一只读门面与必要外部研究工具查清因果后直接输出精炼事实备忘。`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -483,6 +445,7 @@ export interface ChainPlotCouncilInput {
   maxRounds?: number;
   timeoutMs?: number;
   disableToolsWhenMemoSufficient?: boolean;
+  hasResearchMemo?: boolean;
 }
 
 export interface ChainPlotCouncilOutcome {
@@ -589,7 +552,11 @@ export async function executeChainPlotCouncil(
           const instruction = [
             spec.instruction,
             input.instruction?.trim() ?? '',
-            buildCouncilMemberDisciplineNote(effectiveMaxRounds, zeroToolFastPath),
+            buildCouncilMemberDisciplineNote(
+              effectiveMaxRounds,
+              zeroToolFastPath,
+              input.hasResearchMemo ?? true,
+            ),
           ]
             .filter(Boolean)
             .join('\n');
@@ -708,9 +675,12 @@ export async function runPreWriteImportanceConsultation(args: {
   namedCharacterAuditSummary?: string;
   researchTimeoutMs?: number;
   councilTimeoutMs?: number;
+  fallbackContextSummary?: string;
+  onPhase?: (phase: PrewriteConsultationPhaseLabel) => void;
   ctx: ChainConsultationContext;
 }): Promise<string | null> {
   if (!args.assessment.autoTriggered) return null;
+  args.onPhase?.('prewrite-director');
   const targetLabel = args.chapterTitle
     ? `${args.episodeId}（${args.chapterTitle}）`
     : args.episodeId;
@@ -724,7 +694,6 @@ export async function runPreWriteImportanceConsultation(args: {
     maxRounds: PREWRITE_CONSULTATION_LIMITS.councilMaxRounds,
     timeoutMs: args.councilTimeoutMs ?? PREWRITE_CONSULTATION_LIMITS.councilTimeoutMs,
   };
-
   const researchContextLines = [
     args.goal ? `本章目标：${args.goal}` : '',
     args.coreSellingPoint ? `核心卖点：${args.coreSellingPoint}` : '',
@@ -734,6 +703,7 @@ export async function runPreWriteImportanceConsultation(args: {
     args.sceneSummary ? `场次概览：${args.sceneSummary}` : '',
   ].filter(Boolean);
 
+  args.onPhase?.('prewrite-research');
   const researchResult = goldenOpening.isGoldenOpening
     ? await executeChainDeepResearch(
         {
@@ -760,12 +730,18 @@ export async function runPreWriteImportanceConsultation(args: {
       );
 
   const hasResearchMemo = Boolean(researchResult.ok && researchResult.memo?.trim());
-  const effectiveCouncilCap = hasResearchMemo
-    ? { ...councilCap, maxRounds: 1, disableToolsWhenMemoSufficient: true }
-    : councilCap;
+  // Pre-write council ALWAYS runs the 0-tool single-round fast path using all available context.
+  const effectiveCouncilCap = {
+    ...councilCap,
+    maxRounds: 1,
+    disableToolsWhenMemoSufficient: true,
+    hasResearchMemo,
+  };
   const memoBlock = hasResearchMemo
     ? `${goldenOpening.isGoldenOpening ? '链内研究员开篇专项查证备忘' : '链内研究员战前事实备忘'}：\n${researchResult.memo!.slice(0, 3000)}`
-    : '';
+    : args.fallbackContextSummary?.trim()
+      ? `战前已装配章节大纲与设定摘要（研究员未产出完整备忘，请直接据此零工具直出判断）：\n${args.fallbackContextSummary.trim().slice(0, 2400)}`
+      : '（战前研究员超时/降级，请直接基于上方本章目标与场次规划零工具单轮直出判断。）';
   const excerptParts = goldenOpening.isGoldenOpening
     ? [
         args.goal && `本章目标：${args.goal}`,
@@ -779,6 +755,7 @@ export async function runPreWriteImportanceConsultation(args: {
         args.sceneSummary && `场次规划：\n${args.sceneSummary}`,
         memoBlock,
       ];
+  args.onPhase?.('prewrite-council');
   const councilResult = await executeChainPlotCouncil(
     {
       topic: goldenOpening.isGoldenOpening

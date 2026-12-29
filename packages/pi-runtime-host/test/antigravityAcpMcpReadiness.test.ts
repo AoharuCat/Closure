@@ -4,8 +4,14 @@ import { createAntigravityAcpMcpHttp } from '../src/runtime/cliBridge/antigravit
 import {
   awaitAcpColdMcpToolsListReady,
   createAcpMcpToolsListTracker,
+  DEFAULT_ACP_COLD_MCP_TOOLS_LIST_WAIT_MS,
+  ensureAcpColdMcpToolsListForTurn,
   wrapAcpMcpHandlerForToolsListTracking,
 } from '../src/runtime/cliBridge/antigravityAcpMcpReadiness';
+import {
+  AntigravityAcpSilentError,
+  isRetryableAcpSilentError,
+} from '../src/runtime/cliBridge/antigravityAcpSilentPatterns';
 import { pickAcpTurnTimeouts } from '../src/runtime/cliBridge/antigravityAcpRetry';
 
 const openedEndpoints: Awaited<ReturnType<typeof createAntigravityAcpMcpHttp>>[] = [];
@@ -237,5 +243,78 @@ describe('ACP cold-start MCP tools/list readiness tracker', () => {
     ).rejects.toThrow('upstream-handler-boom');
     expect(Date.now() - tErr).toBeLessThan(500);
     expect(tracker.toolsListServedCount).toBe(0);
+  });
+
+  it('defaults cold MCP wait to 25s, recycles once on timeout, fails closed when persistent, and skips 0-tool turns', async () => {
+    expect(DEFAULT_ACP_COLD_MCP_TOOLS_LIST_WAIT_MS).toBe(25_000);
+    const controller = new AbortController();
+
+    // 1. Timeout on attempt 1 recycles exactly once and succeeds when attempt 2 mounts tools.
+    const retryTracker = createAcpMcpToolsListTracker();
+    const recycleOk = vi.fn(async () => {
+      retryTracker.markToolsListServed();
+      return true;
+    });
+    await expect(
+      ensureAcpColdMcpToolsListForTurn(
+        { mcpReadiness: retryTracker, coldMcpToolsListWaitMs: 15 },
+        { sessionId: 'sess-retry', modelId: 'gemini-test' },
+        true,
+        controller.signal,
+        async () => {},
+        recycleOk,
+      ),
+    ).resolves.toBeUndefined();
+    expect(recycleOk).toHaveBeenCalledTimes(1);
+
+    // 2. Persistent timeout after 1 recycle fails closed with a retryable ACP silent error.
+    const deadTracker = createAcpMcpToolsListTracker();
+    const recycleFail = vi.fn(async () => true);
+    let caught: unknown;
+    try {
+      await ensureAcpColdMcpToolsListForTurn(
+        { mcpReadiness: deadTracker, coldMcpToolsListWaitMs: 15 },
+        { sessionId: 'sess-dead', modelId: 'gemini-test' },
+        true,
+        controller.signal,
+        async () => {},
+        recycleFail,
+      );
+    } catch (err) {
+      caught = err;
+    }
+    expect(recycleFail).toHaveBeenCalledTimes(1);
+    expect(caught).toBeInstanceOf(AntigravityAcpSilentError);
+    expect((caught as AntigravityAcpSilentError).code).toBe('cli-acp-mcp-tools-list-timeout');
+    expect((caught as AntigravityAcpSilentError).retryable).toBe(true);
+    expect(isRetryableAcpSilentError(caught)).toBe(true);
+
+    // 3. Explicit coldMcpToolsListWaitMs <= 0 opts out without waiting, recycling, or throwing.
+    const optOutRecycle = vi.fn(async () => true);
+    await expect(
+      ensureAcpColdMcpToolsListForTurn(
+        { mcpReadiness: deadTracker, coldMcpToolsListWaitMs: 0 },
+        { sessionId: 'sess-opt-out', modelId: 'gemini-test' },
+        true,
+        controller.signal,
+        async () => {},
+        optOutRecycle,
+      ),
+    ).resolves.toBeUndefined();
+    expect(optOutRecycle).not.toHaveBeenCalled();
+
+    // 4. Intentional 0-tool turns never stall, recycle, or fail even when toolsListServedCount is 0.
+    const noToolRecycle = vi.fn(async () => true);
+    await expect(
+      ensureAcpColdMcpToolsListForTurn(
+        { mcpReadiness: deadTracker, coldMcpToolsListWaitMs: 15 },
+        { sessionId: 'sess-no-tools', modelId: 'gemini-test' },
+        false,
+        controller.signal,
+        async () => {},
+        noToolRecycle,
+      ),
+    ).resolves.toBeUndefined();
+    expect(noToolRecycle).not.toHaveBeenCalled();
   });
 });

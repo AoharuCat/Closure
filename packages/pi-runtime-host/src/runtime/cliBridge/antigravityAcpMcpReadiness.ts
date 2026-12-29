@@ -1,6 +1,14 @@
+import type { McpServer, SessionUpdate } from '@agentclientprotocol/sdk/unstable';
 import { getLogger } from '@closure/shell-core/logger';
+import type {
+  AcpMultiplexSessionHandle,
+  AntigravityAcpClient,
+  AntigravityAcpConnectionRouter,
+  DisqualifiedAcpToolCallEvent,
+} from './antigravityAcpClient';
+import { AntigravityAcpSilentError } from './antigravityAcpSilentPatterns';
 
-export const DEFAULT_ACP_COLD_MCP_TOOLS_LIST_WAIT_MS = 8_000;
+export const DEFAULT_ACP_COLD_MCP_TOOLS_LIST_WAIT_MS = 25_000;
 const MAX_TOOLS_LIST_INSPECT_BYTES = 4_096;
 const POST_TIMEOUT_PROBE_GRACE_MS = 250;
 
@@ -274,7 +282,7 @@ export async function awaitAcpColdMcpToolsListReady(
       timeoutMs,
       toolsListServedCount: mcpReadiness.toolsListServedCount,
     },
-    'acp: cold MCP tools/list not observed before prompt timeout; continuing with bounded fallback',
+    'acp: cold MCP tools/list not observed before prompt timeout',
   );
 
   if (options.onTimeoutProbe && !signal.aborted) {
@@ -300,7 +308,7 @@ export async function awaitAcpColdMcpToolsListReady(
   return mcpReadiness.toolsListServedCount > 0;
 }
 
-export function awaitAcpColdMcpToolsListForTurn(
+function awaitAcpColdMcpToolsListForTurn(
   options: {
     readonly mcpReadiness?: AcpMcpToolsListReadiness;
     readonly reusedSession?: unknown;
@@ -325,4 +333,167 @@ export function awaitAcpColdMcpToolsListForTurn(
     expectedMcpServerName: options.expectedMcpServerName,
     onTimeoutProbe: options.onColdMcpToolsListTimeout,
   });
+}
+
+/**
+ * Ensures cold-start MCP `tools/list` succeeded before sending `session/prompt`
+ * on any turn with attached MCP servers. On first timeout (not aborted), recycles
+ * the physical ACP session once and retries. Fails closed if tools remain unmounted.
+ */
+export async function ensureAcpColdMcpToolsListForTurn(
+  options: {
+    readonly mcpReadiness?: AcpMcpToolsListReadiness;
+    readonly reusedSession?: unknown;
+    readonly coldMcpToolsListWaitMs?: number;
+    readonly expectedMcpServerName?: string | null;
+    readonly onColdMcpToolsListTimeout?: (signal: AbortSignal) => Promise<void>;
+  },
+  input: { readonly sessionId: string; readonly modelId: string },
+  hasAttachedMcpServers: boolean,
+  signal: AbortSignal,
+  assertCurrent: () => Promise<void>,
+  recycleSession?: () => Promise<boolean>,
+): Promise<void> {
+  const waitMs = options.coldMcpToolsListWaitMs;
+  if (
+    !hasAttachedMcpServers ||
+    Boolean(options.reusedSession) ||
+    !options.mcpReadiness ||
+    (waitMs !== undefined && (!Number.isFinite(waitMs) || waitMs <= 0))
+  )
+    return;
+
+  const firstReady = await awaitAcpColdMcpToolsListForTurn(
+    options,
+    input,
+    hasAttachedMcpServers,
+    signal,
+    assertCurrent,
+  );
+  if (firstReady) return;
+  signal.throwIfAborted();
+
+  let secondReady = false;
+  if (recycleSession) {
+    getLogger().warn(
+      {
+        sessionId: input.sessionId,
+        modelId: input.modelId,
+        expectedMcpServerName: options.expectedMcpServerName ?? undefined,
+        toolsListServedCount: options.mcpReadiness.toolsListServedCount,
+      },
+      'acp: cold MCP tools/list timed out; recycling physical session and retrying once',
+    );
+    const recycled = await recycleSession();
+    signal.throwIfAborted();
+    await assertCurrent();
+    if (recycled) {
+      secondReady = await awaitAcpColdMcpToolsListForTurn(
+        options,
+        input,
+        hasAttachedMcpServers,
+        signal,
+        assertCurrent,
+      );
+      if (secondReady) return;
+      signal.throwIfAborted();
+    }
+  }
+
+  throw new AntigravityAcpSilentError({
+    code: 'cli-acp-mcp-tools-list-timeout',
+    failureKind: 'acp-transport',
+    stage: 'cold-mcp-tools-list',
+    retryable: true,
+    detail: `ACP MCP tools/list readiness failed after retry (toolsListServedCount=${options.mcpReadiness.toolsListServedCount})`,
+  });
+}
+
+export async function openColdAcpSessionWithMcpReadiness(params: {
+  readonly router?: AntigravityAcpConnectionRouter;
+  readonly client?: AntigravityAcpClient;
+  readonly newSessionReq: {
+    readonly cwd: string;
+    readonly mcpServers: McpServer[];
+    readonly _meta: Record<string, unknown>;
+  };
+  readonly onUpdate: (update: SessionUpdate) => void;
+  readonly isAllowedMcpTool: (toolName: string) => boolean;
+  readonly onDisqualifiedToolCall: (event: DisqualifiedAcpToolCallEvent) => void;
+  readonly onRetireStart?: (reason?: unknown) => void | Promise<void>;
+  readonly options: Parameters<typeof ensureAcpColdMcpToolsListForTurn>[0];
+  readonly input: Parameters<typeof ensureAcpColdMcpToolsListForTurn>[1];
+  readonly signal: AbortSignal;
+  readonly clientSignal: AbortSignal;
+  readonly boundRpc: <T>(
+    stage: 'open-session',
+    baseSignal: AbortSignal,
+    fn: (rpcSignal: AbortSignal) => Promise<T>,
+  ) => Promise<T>;
+  readonly assertCurrent: () => Promise<void>;
+  readonly setSessionHandle: (handle: AcpMultiplexSessionHandle | undefined) => void;
+  readonly getSessionHandle: () => AcpMultiplexSessionHandle | undefined;
+  readonly attachSlotAbort: (handle: AcpMultiplexSessionHandle) => void;
+  readonly detachSlotAbort: () => void;
+  readonly selectModel: (
+    baseSignal: AbortSignal,
+    selectFn: (
+      modelId: string,
+      rpcSignal: AbortSignal,
+    ) => Promise<{ readonly reportedModelId?: string }>,
+  ) => Promise<void>;
+}): Promise<void> {
+  let suppressCurrentSlotRetire: (() => void) | undefined;
+  const openAndSelect = async () => {
+    let suppressThisSlotRetire = false;
+    suppressCurrentSlotRetire = () => void (suppressThisSlotRetire = true);
+    if (params.router) {
+      const opened = await params.boundRpc('open-session', params.signal, (s) =>
+        params.router!.openSession(
+          {
+            request: params.newSessionReq,
+            onUpdate: params.onUpdate,
+            expectedMcpServerName: params.options.expectedMcpServerName,
+            isAllowedMcpTool: params.isAllowedMcpTool,
+            onDisqualifiedToolCall: params.onDisqualifiedToolCall,
+            onRetireStart: (reason) =>
+              suppressThisSlotRetire ? undefined : params.onRetireStart?.(reason),
+          },
+          s,
+        ),
+      );
+      params.setSessionHandle(opened);
+      params.attachSlotAbort(opened);
+    } else {
+      await params.boundRpc('open-session', params.clientSignal, (s) =>
+        params.client!.newSession(params.newSessionReq, s),
+      );
+    }
+    await params.assertCurrent();
+    await params.selectModel(params.router ? params.signal : params.clientSignal, (id, s) =>
+      (params.getSessionHandle() ?? params.client!).selectModel(id, s),
+    );
+  };
+  await openAndSelect();
+  await ensureAcpColdMcpToolsListForTurn(
+    params.options,
+    params.input,
+    params.newSessionReq.mcpServers.length > 0,
+    params.signal,
+    params.assertCurrent,
+    async () => {
+      if (params.router) {
+        const stale = params.getSessionHandle();
+        suppressCurrentSlotRetire?.();
+        params.detachSlotAbort();
+        params.setSessionHandle(undefined);
+        if (stale) await stale.retire(new Error('cli-acp-mcp-tools-list-timeout')).catch(() => {});
+      } else {
+        await params.client!.closeSession(params.clientSignal).catch(() => {});
+      }
+      await params.assertCurrent();
+      await openAndSelect();
+      return true;
+    },
+  );
 }

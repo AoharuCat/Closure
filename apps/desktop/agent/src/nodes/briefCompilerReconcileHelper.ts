@@ -190,7 +190,10 @@ export function collectPlanReviewRulePatches(planReview: unknown): PlanReviewRul
     return { mustHideAdditions, doNotWriteAdditions, constraintPatches, progressionDirectives };
   }
   const review = planReview as { verdict?: unknown; findings?: unknown };
-  if (review.verdict !== 'revise' || !Array.isArray(review.findings)) {
+  if (
+    (review.verdict !== 'revise' && review.verdict !== 'escalate') ||
+    !Array.isArray(review.findings)
+  ) {
     return { mustHideAdditions, doNotWriteAdditions, constraintPatches, progressionDirectives };
   }
   const seenHide = new Set<string>();

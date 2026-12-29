@@ -128,6 +128,7 @@ workbench:
     today: Aujourd'hui
     sessionPrefix: "Session {id}"
     legacySession: "Ancien enregistrement de synchronisation"
+    roundLabel: "Tour {n}"
     ownerOwn: "Session actuelle · Modifiable"
     ownerShared: "De « {session} » · Lecture seule"
     ownerSharedWithTime: "De « {session} » · {time} · Lecture seule"

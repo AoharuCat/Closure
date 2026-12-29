@@ -8,6 +8,7 @@ import { getSessionProject } from '../../shared/store/agentEvents';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
+import { isBatchWritingBlocked } from './batchWritingGuard';
 import type {
   ChapterPositionInfo,
   ExtendedNovelChapterMeta,
@@ -76,6 +77,8 @@ function WritingChapterSidebarInner<TDraft = unknown>({
 }: WritingChapterSidebarProps<TDraft>) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const isSandboxShowcase = useAppStore((s) => isSandboxShowcaseMeta(s.currentProject));
+  const batchWritingBlocked = useAppStore((s) => isBatchWritingBlocked(s));
+  const setBatchWritingDialogOpen = useAppStore((s) => s.setBatchWritingDialogOpen);
   const storeChainRunning = useAppStore((s) => {
     if (!projectPath) return false;
     const anchorSid = s.chainRunAnchorByProject?.[normalizeProjectPathForCompare(projectPath)];
@@ -253,30 +256,48 @@ function WritingChapterSidebarInner<TDraft = unknown>({
   );
 
   const batchLabel = staleCount > 0 ? batchSyncTooltip : (batchSourcesTitle ?? batchSyncTooltip);
+  const canBatchWrite = !batchWritingBlocked;
+  const batchWriteLabel = t('writing.batchLaunch.triggerLabel');
   const headerSyncExtra = (
-    <Tooltip label={batchLabel}>
-      <Button
-        className="writing-chapters-sync-btn"
-        appearance="subtle"
-        size="small"
-        data-testid="writing-chapters-batch-sync"
-        aria-label={batchLabel}
-        onClick={onShowBatchSources}
-      >
-        <FluentIcon name={staleCount > 0 ? 'refresh' : 'library'} width={12} height={12} />
-        {staleCount > 0 ? (
-          <Badge
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+      {canBatchWrite ? (
+        <Tooltip label={batchWriteLabel}>
+          <Button
+            className="writing-chapters-sync-btn"
+            appearance="subtle"
             size="small"
-            appearance="tint"
-            color="warning"
-            shape="rounded"
-            className="writing-chapters-sync-count"
+            data-testid="writing-chapters-batch-write"
+            aria-label={batchWriteLabel}
+            onClick={() => setBatchWritingDialogOpen(true)}
           >
-            {staleCount}
-          </Badge>
-        ) : null}
-      </Button>
-    </Tooltip>
+            <FluentIcon name="sparkle" width={12} height={12} />
+          </Button>
+        </Tooltip>
+      ) : null}
+      <Tooltip label={batchLabel}>
+        <Button
+          className="writing-chapters-sync-btn"
+          appearance="subtle"
+          size="small"
+          data-testid="writing-chapters-batch-sync"
+          aria-label={batchLabel}
+          onClick={onShowBatchSources}
+        >
+          <FluentIcon name={staleCount > 0 ? 'refresh' : 'library'} width={12} height={12} />
+          {staleCount > 0 ? (
+            <Badge
+              size="small"
+              appearance="tint"
+              color="warning"
+              shape="rounded"
+              className="writing-chapters-sync-count"
+            >
+              {staleCount}
+            </Badge>
+          ) : null}
+        </Button>
+      </Tooltip>
+    </div>
   );
 
   return (

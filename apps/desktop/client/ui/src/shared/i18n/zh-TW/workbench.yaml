@@ -128,6 +128,7 @@ workbench:
     today: "今天"
     sessionPrefix: "工作階段 {id}"
     legacySession: "歷史同步記錄"
+    roundLabel: "第 {n} 輪"
     ownerOwn: "目前對話 · 可編輯"
     ownerShared: "來自「{session}」 · 唯讀"
     ownerSharedWithTime: "來自「{session}」 · {time} · 唯讀"

@@ -46,7 +46,7 @@ import type {
   QueuedToolCall,
 } from './antigravityAcpTurnTypes';
 import { claudeStructuredOutput } from './claudeCode/structuredOutput';
-import { awaitAcpColdMcpToolsListForTurn } from './antigravityAcpMcpReadiness';
+import { openColdAcpSessionWithMcpReadiness } from './antigravityAcpMcpReadiness';
 import type { AcpMcpValidationFailureEvent } from './antigravityAcpMcpHttp';
 import { getLogger } from '@closure/shell-core/logger';
 import { emitCliRunPhase } from './acpPriorityContext';
@@ -1069,50 +1069,38 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
             isAllowedMcpTool,
             onDisqualifiedToolCall: handleDisqualifiedToolCall,
           });
-        } else if (options.router) {
-          initialization = await boundRpc('initialize', waitingSignal, (rpcSignal) =>
-            options.router!.initialize(rpcSignal),
-          );
-          assertImageCap(initialization);
-          await current();
-          sessionHandle = await boundRpc('open-session', waitingSignal, (rpcSignal) =>
-            options.router!.openSession(
-              {
-                request: newSessionReq,
-                onUpdate,
-                expectedMcpServerName: options.expectedMcpServerName,
-                isAllowedMcpTool,
-                onDisqualifiedToolCall: handleDisqualifiedToolCall,
-                onRetireStart: options.onSessionRetireStart,
-              },
-              rpcSignal,
-            ),
-          );
-          attachSlotAbort(sessionHandle);
-          await current();
-          await selectSessionModel(waitingSignal, (id, rpcSig) =>
-            sessionHandle!.selectModel(id, rpcSig),
-          );
         } else {
-          initialization = await boundRpc('initialize', signal, (rpcSignal) =>
-            client!.initialize(rpcSignal),
+          initialization = await boundRpc(
+            'initialize',
+            options.router ? waitingSignal : signal,
+            (s) => (options.router ?? client!).initialize(s),
           );
           assertImageCap(initialization);
           await current();
-          await boundRpc('open-session', signal, (rpcSignal) =>
-            client!.newSession(newSessionReq, rpcSignal),
-          );
-          await current();
-          await selectSessionModel(signal, (id, rpcSig) => client!.selectModel(id, rpcSig));
+          await openColdAcpSessionWithMcpReadiness({
+            router: options.router,
+            client,
+            newSessionReq,
+            onUpdate,
+            isAllowedMcpTool,
+            onDisqualifiedToolCall: handleDisqualifiedToolCall,
+            onRetireStart: options.onSessionRetireStart,
+            options,
+            input,
+            signal: waitingSignal,
+            clientSignal: signal,
+            boundRpc,
+            assertCurrent: () => current(),
+            setSessionHandle: (h) => void (sessionHandle = h),
+            getSessionHandle: () => sessionHandle,
+            attachSlotAbort,
+            detachSlotAbort: () => {
+              detachSlotFault?.();
+              detachSlotFault = undefined;
+            },
+            selectModel: selectSessionModel,
+          });
         }
-
-        await awaitAcpColdMcpToolsListForTurn(
-          options,
-          input,
-          mcpServers.length > 0,
-          waitingSignal,
-          () => current(),
-        );
         if (options.beforePrompt) await wait(options.beforePrompt(waitingSignal));
 
         const sendRawPrompt = (blocks: Parameters<AcpMultiplexSessionHandle['prompt']>[0]) =>

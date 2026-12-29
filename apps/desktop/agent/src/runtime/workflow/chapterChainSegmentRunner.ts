@@ -154,7 +154,12 @@ export function createChapterChainSegmentRunner(input: {
               onNodeDone?.(CHAIN_RUN_SENTINEL_NODE_ID, 'running', undefined, {
                 phaseLabel: 'prewrite-consultation',
               });
-              await options.beforeDagStart({ artifacts });
+              await options.beforeDagStart({
+                artifacts,
+                emitPhase: (phaseLabel) => {
+                  onNodeDone?.(CHAIN_RUN_SENTINEL_NODE_ID, 'running', undefined, { phaseLabel });
+                },
+              });
             }
             return runChain(
               {

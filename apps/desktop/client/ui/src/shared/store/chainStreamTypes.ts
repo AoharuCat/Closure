@@ -156,3 +156,53 @@ export const TERMINAL_STATUSES: ReadonlySet<ChainRunStatus> = new Set([
 
 /** Flush target cap in UTF-16 code units. */
 export const REASONING_TAIL_CAP = 20000;
+
+/** Maps pre-DAG consultation preparing labels to localized i18n keys. */
+const CHAIN_PREPARING_LABEL_KEYS: Readonly<Record<string, string>> = {
+  'prewrite-consultation': 'agent.chainPreparingPrewriteConsultation',
+  'prewrite-director': 'agent.chainPreparingPrewriteDirector',
+  'prewrite-research': 'agent.chainPreparingPrewriteResearch',
+  'prewrite-council': 'agent.chainPreparingPrewriteCouncil',
+};
+
+export function resolveChainPreparingLabelKey(label: string | undefined): string {
+  if (!label) return 'agent.chainPreparing';
+  return CHAIN_PREPARING_LABEL_KEYS[label] ?? 'agent.chainPreparing';
+}
+
+export function hasStartedChainDagNode(
+  run: Pick<ChainRunState, 'currentNodeId'> | undefined,
+): boolean {
+  return typeof run?.currentNodeId === 'string' && run.currentNodeId.length > 0;
+}
+
+export function isPreDagPreparingRun(
+  run: Pick<ChainRunState, 'currentNodeId' | 'preparingLabel'> | undefined,
+): boolean {
+  return run !== undefined && !hasStartedChainDagNode(run) && run.preparingLabel !== undefined;
+}
+
+export function extractChainProgressMeta(
+  meta: Record<string, unknown> | undefined,
+  summary?: Record<string, unknown>,
+) {
+  const pick = (k: string) => (meta?.[k] !== undefined ? meta[k] : summary?.[k]);
+  const rawNodes = pick('completedNodes');
+  const completedNodes = Array.isArray(rawNodes)
+    ? rawNodes.filter((id): id is string => typeof id === 'string')
+    : undefined;
+  const rawFailed = pick('failedNodeId');
+  const rawCount = pick('completedNodeCount');
+  const rawTotal = pick('totalNodeCount');
+  const rawResumable = pick('resumable');
+  const rawPartial = pick('partialDraftSaved');
+  return {
+    resumable: typeof rawResumable === 'boolean' ? rawResumable : undefined,
+    failedNodeId: typeof rawFailed === 'string' && rawFailed.trim() ? rawFailed.trim() : undefined,
+    completedNodes,
+    completedNodeCount:
+      typeof rawCount === 'number' && Number.isFinite(rawCount) ? rawCount : completedNodes?.length,
+    totalNodeCount: typeof rawTotal === 'number' && rawTotal > 0 ? rawTotal : undefined,
+    partialDraftSaved: typeof rawPartial === 'boolean' ? rawPartial : undefined,
+  };
+}

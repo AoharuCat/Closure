@@ -100,10 +100,10 @@
       "file": "apps/desktop/agent/src/nodes/brief-compiler-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4386 lines (limit 800)",
-      "line": 4386,
+      "sample": "4378 lines (limit 800)",
+      "line": 4378,
       "count": 1,
-      "maxLines": 4386
+      "maxLines": 4378
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/chapter-chain.ts|<file-lines>|max-lines:800",
@@ -364,10 +364,10 @@
       "file": "apps/desktop/agent/src/tool/chain-consultation-tools.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "958 lines (limit 800)",
-      "line": 958,
+      "sample": "935 lines (limit 800)",
+      "line": 935,
       "count": 1,
-      "maxLines": 958
+      "maxLines": 935
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/tool/diagnose-impacts.ts|<file-lines>|max-lines:800",
@@ -430,10 +430,10 @@
       "file": "apps/desktop/agent/src/types.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1305 lines (limit 800)",
-      "line": 1305,
+      "sample": "1296 lines (limit 800)",
+      "line": 1296,
       "count": 1,
-      "maxLines": 1305
+      "maxLines": 1296
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/worldSim/actorAgendaDriver.ts|<file-lines>|max-lines:800",
@@ -1805,10 +1805,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/WorkbenchDraftPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1852 lines (limit 800)",
-      "line": 1852,
+      "sample": "1842 lines (limit 800)",
+      "line": 1842,
       "count": 1,
-      "maxLines": 1852
+      "maxLines": 1842
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/WorkbenchTaskCapsule.tsx|<file-lines>|max-lines:800",
@@ -2729,10 +2729,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/WritingPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1295 lines (limit 800)",
-      "line": 1295,
+      "sample": "1285 lines (limit 800)",
+      "line": 1285,
       "count": 1,
-      "maxLines": 1295
+      "maxLines": 1285
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/api/visualStudioApi.ts|<file-lines>|max-lines:800",
@@ -2850,10 +2850,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/chainStreamBuffer.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "925 lines (limit 800)",
-      "line": 925,
+      "sample": "909 lines (limit 800)",
+      "line": 909,
       "count": 1,
-      "maxLines": 925
+      "maxLines": 909
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/creativeFieldsSlice.ts|<file-lines>|max-lines:800",
@@ -3466,10 +3466,10 @@
       "file": "packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpTurn.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1352 lines (limit 800)",
-      "line": 1352,
+      "sample": "1340 lines (limit 800)",
+      "line": 1340,
       "count": 1,
-      "maxLines": 1352
+      "maxLines": 1340
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/pi-runtime-host/src/runtime/cliBridge/antigravityLaunch.ts|<file-lines>|max-lines:800",
@@ -5368,10 +5368,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentInput.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "690 lines (limit 500)",
-      "line": 690,
+      "sample": "683 lines (limit 500)",
+      "line": 683,
       "count": 1,
-      "maxLines": 690
+      "maxLines": 683
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/agent-panel/composer/borderBeamRenderer.ts|<file-lines>|max-lines:500",
@@ -6347,10 +6347,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/WritingPausedRun.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "623 lines (limit 500)",
-      "line": 623,
+      "sample": "587 lines (limit 500)",
+      "line": 587,
       "count": 1,
-      "maxLines": 623
+      "maxLines": 587
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/pages/projects/ProjectsPage.tsx|<file-lines>|max-lines:500",
@@ -6501,10 +6501,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/chainTimeline.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "787 lines (limit 500)",
-      "line": 787,
+      "sample": "784 lines (limit 500)",
+      "line": 784,
       "count": 1,
-      "maxLines": 787
+      "maxLines": 784
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/store/chapterDerivationSlice.ts|<file-lines>|max-lines:500",

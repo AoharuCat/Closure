@@ -11,6 +11,12 @@ import { extractJson } from './extract-json';
 import { resolveEpisodeId } from './chapter-nodes';
 import { logger } from '../logger';
 import { formatCompactPromptKv, serializePromptVar } from '../utils/compactPromptKv';
+import {
+  AUTHOR_ADJUDICATION_RESOLUTIONS_KEY,
+  formatAuthorResolutionsForReviewer,
+  readAuthorAdjudicationResolutions,
+  reconcilePlanReviewWithAuthorResolutions,
+} from './briefRevisionFeedback';
 import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
 
 export const BRIEF_REVIEWER_ALLOWED_TOOLS: readonly string[] = [...UNIFIED_RETRIEVAL_TOOL_IDS];
@@ -235,8 +241,13 @@ function buildBriefReviewerVars(run: RunSnapshot): Record<string, string> {
     currentEpisodeId: episodeId ?? '',
     episodes: selectEpisodeOutlineWindow(run.artifacts['episode_outlines'], episodeId),
   };
+  const resolutions = readAuthorAdjudicationResolutions(
+    run.artifacts[AUTHOR_ADJUDICATION_RESOLUTIONS_KEY],
+  );
+  const resolutionsNote = formatAuthorResolutionsForReviewer(resolutions);
+  const baseBriefText = formatCompactPromptKv(run.artifacts['chapter_brief'] ?? {});
   return {
-    chapterBrief: formatCompactPromptKv(run.artifacts['chapter_brief'] ?? {}),
+    chapterBrief: resolutionsNote ? `${baseBriefText}\n\n${resolutionsNote}` : baseBriefText,
     episodeOutlines: formatCompactPromptKv(outlineWindow),
     emotionCurve: serializePromptVar(run.artifacts['emotion_curve']),
     genreContract: serializePromptVar(run.artifacts['genreContract']),
@@ -355,6 +366,25 @@ export function createBriefReviewerNode(deps: LlmNodeDeps): AgentNode {
             nodeId: 'brief-reviewer-node',
             message: `规划审核失败，已阻断放行（P1-7 fail-closed）：${message}`,
           },
+        };
+      }
+      const resolutions = readAuthorAdjudicationResolutions(
+        input.run.artifacts[AUTHOR_ADJUDICATION_RESOLUTIONS_KEY],
+      );
+      if (
+        resolutions.length > 0 &&
+        result.artifact &&
+        typeof result.artifact === 'object' &&
+        !Array.isArray(result.artifact) &&
+        'verdict' in result.artifact &&
+        Array.isArray((result.artifact as PlanReviewArtifact).findings)
+      ) {
+        return {
+          ...result,
+          artifact: reconcilePlanReviewWithAuthorResolutions(
+            result.artifact as PlanReviewArtifact,
+            resolutions,
+          ),
         };
       }
       return result;

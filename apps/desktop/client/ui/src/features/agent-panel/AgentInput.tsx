@@ -13,6 +13,8 @@ import {
 } from '../cocreation/AgentCocreationSlot';
 import { AgentPassageResolveCard } from './AgentPassageResolveCard';
 import { CandidateQuestionCard } from './CandidateQuestionCard';
+import { AuthorGateBannerContent } from './AuthorGateBanner';
+import { selectComposerAuthorGate } from './authorGateState';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { useWorkbenchMessages, type WorkbenchOutgoingMessage } from './useWorkbenchMessages';
 import { WorkbenchMessageReceipts } from './WorkbenchMessageReceipts';
@@ -62,11 +64,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
       hasPassageResolve: state.agentSessionId
         ? state.pendingPassageResolveBySession[state.agentSessionId] !== undefined
         : false,
-      hasPendingQuestion: state.agentSessionId
-        ? (state.pendingQuestionsBySession[state.agentSessionId]?.some(
-            (question) => !question.questionId.startsWith(WORKBENCH_EXECUTION_QUESTION_PREFIX),
-          ) ?? false)
-        : false,
+      ...selectComposerAuthorGate(state, WORKBENCH_EXECUTION_QUESTION_PREFIX),
       resolvedLocale: state.resolvedLocale,
       chapters: state.novelChapters,
       openFiles: state.openFiles,
@@ -122,6 +120,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
     sessionSwitching,
     resolvedLocale,
     hasPendingQuestion,
+    hasActiveEscalate,
     pendingAttachments,
     attachmentUploadStates,
     projectPath,
@@ -130,6 +129,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
     agentViewReadonly,
     returnToParentSession,
   } = s;
+  const hasAuthorGate = hasPendingQuestion || hasActiveEscalate;
 
   const [beamStyle] = useComposerBeamStyle();
   const showToast = useToastStore((s) => s.showToast);
@@ -159,7 +159,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
   const inputBusy = sessionSwitching;
   const isRunning = activeSessionRunning || s.sessionPhaseRunning;
   // Active only while running in an editable non-question, non-switching view.
-  const isWorkingGlow = isRunning && !agentViewReadonly && !hasPendingQuestion && !sessionSwitching;
+  const isWorkingGlow = isRunning && !agentViewReadonly && !hasAuthorGate && !sessionSwitching;
   const { burst: burstSendSparkle, node: sendSparkleNode } = useSparkleBurst();
   const { t } = useI18n(resolvedLocale);
   const { projectLocalOnly, setProjectLocalOnly } = useProjectLocalOnly();
@@ -469,7 +469,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
         </AlertBanner>
       )}
       <OtherSessionBusyBanner />
-      {!hasPendingQuestion && (
+      {!hasAuthorGate && (
         <WorkbenchMessageReceipts
           variant="drawer"
           locale={resolvedLocale}
@@ -497,21 +497,14 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
         <BorderBeamOverlay active={isWorkingGlow} style={beamStyle} />
         {s.hasPassageResolve && <AgentPassageResolveCard />}
         {hasPendingQuestion && <CandidateQuestionCard />}
-        {hasPendingQuestion ? (
+        {hasAuthorGate ? (
           <div className="agent-input-question-banner" role="status">
-            <AgentFluentIcon name="pending_actions" />
-            <span className="agent-input-question-text">{t('agent.questionAwaitingBanner')}</span>
-            <Button
-              appearance="transparent"
-              size="small"
-              type="button"
-              className="agent-input-readonly-back"
-              onClick={cancelAgent}
-              title={t('agent.stop')}
-            >
-              <AgentFluentIcon name="stop" />
-              {t('agent.stop')}
-            </Button>
+            <AuthorGateBannerContent
+              hasPendingQuestion={hasPendingQuestion}
+              sessionId={sessionId}
+              onStop={cancelAgent}
+              t={t}
+            />
           </div>
         ) : (
           <>

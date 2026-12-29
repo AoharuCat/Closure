@@ -102,6 +102,9 @@ export type WritingPageSlice = {
   setWritingView: (view: WritingPageView) => void;
   /** W11a：选中章并切到稿件视图（稿件加载由 openWriting 负责）。 */
   selectWritingChapter: (chapterId: string) => void;
+  /** Single-source launcher dialog for native `start_batch` flow. */
+  batchWritingDialogOpen: boolean;
+  setBatchWritingDialogOpen: (open: boolean) => void;
 };
 
 export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], WritingPageSlice> = (
@@ -119,6 +122,7 @@ export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], Writ
       writingPhase: 'run',
       writingChapterId: null,
       writingView: 'run',
+      batchWritingDialogOpen: false,
       manuscriptInspection: null,
       savedManuscriptReturn: null,
       manuscriptInspectionEpoch: state.manuscriptInspectionEpoch + 1,
@@ -184,5 +188,7 @@ export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], Writ
         manuscriptInspectionRequest: state.manuscriptInspectionRequest + 1,
       }));
     },
+    batchWritingDialogOpen: false,
+    setBatchWritingDialogOpen: (open) => set({ batchWritingDialogOpen: open }),
   };
 };

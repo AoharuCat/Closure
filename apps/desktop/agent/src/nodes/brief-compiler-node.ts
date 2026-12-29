@@ -13,6 +13,8 @@ import {
   compileCharacterProgressions,
   reconcileCharacterProgressionsWithPlanReview,
 } from './briefCompilerReconcileHelper';
+import { prepareBriefRevisionContext, validateAndPatchCompiledBrief } from './briefRevisionPatcher';
+import type { LlmNodeDeps } from './llm-node';
 import {
   compileBriefPhaseBridgeAndDriftNotices,
   mergeProtectedEpisodeAnchorSupplements,
@@ -803,36 +805,6 @@ function compileEmotionTarget(
   if (vad) result.vad = vad;
   if (vadEnd) result.vadEnd = vadEnd;
   return result;
-}
-
-const RECOMPILE_HINTS_CAP = 8;
-
-/** 从 plan_review (verdict='revise') 的 hard findings 抽取有界重编提示。 */
-function collectRecompileHints(
-  planReview: unknown,
-): Array<{ dimension: string; grounding: string; note: string }> {
-  if (!planReview || typeof planReview !== 'object' || Array.isArray(planReview)) return [];
-  const review = planReview as { verdict?: unknown; findings?: unknown };
-  if (review.verdict !== 'revise' || !Array.isArray(review.findings)) return [];
-  const hints: Array<{ dimension: string; grounding: string; note: string }> = [];
-  for (const f of review.findings) {
-    if (!f || typeof f !== 'object' || Array.isArray(f)) continue;
-    const { severity, dimension, grounding, note } = f as Record<string, unknown>;
-    if (severity !== 'hard') continue;
-    if (
-      typeof dimension !== 'string' ||
-      !dimension ||
-      typeof grounding !== 'string' ||
-      !grounding ||
-      typeof note !== 'string' ||
-      !note
-    ) {
-      continue;
-    }
-    hints.push({ dimension, grounding, note });
-    if (hints.length >= RECOMPILE_HINTS_CAP) break;
-  }
-  return hints;
 }
 
 export interface MasqueradeIsolationCompileInput {
@@ -3173,7 +3145,7 @@ export function compileBoundedVisualEvidenceForBrief(input: {
  * brief 编译节点工厂。读 chapter_brief_input + scene_graph（+ 可选 episode_outlines）→ 输出 chapter_brief。
  * 纯函数（无 LLM/fs/db）—— chapterBriefSchema.parse 确保 shape（leader brief 可能带额外字段，parse 剥离）。
  */
-export function createBriefCompilerNode(): AgentNode {
+export function createBriefCompilerNode(deps?: { llmDeps?: LlmNodeDeps }): AgentNode {
   return {
     contract: BRIEF_COMPILER_CONTRACT,
     async run(input: NodeRunInput): Promise<NodeResult> {
@@ -3514,8 +3486,9 @@ export function createBriefCompilerNode(): AgentNode {
       const settingsPresent =
         typeof settingsContext === 'string' && settingsContext.trim().length > 0;
 
-      const recompileHints = collectRecompileHints(run.artifacts['plan_review']);
-      const revisePatches = collectPlanReviewRulePatches(run.artifacts['plan_review']);
+      const revisionCtx = prepareBriefRevisionContext(run.artifacts);
+      const { recompileHints } = revisionCtx;
+      const revisePatches = collectPlanReviewRulePatches(revisionCtx.effectivePlanReview);
       const reconciledCharacterProgressions = reconcileCharacterProgressionsWithPlanReview({
         characterProgressions,
         revisePatches,
@@ -4271,18 +4244,36 @@ export function createBriefCompilerNode(): AgentNode {
         ...(preflightWarnings.length > 0 ? { preflightStaleWarnings: preflightWarnings } : {}),
       };
 
-      const result = chapterBriefSchema.safeParse(chapterBrief);
-      if (!result.success) {
-        const msg = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+      const patched = await validateAndPatchCompiledBrief({
+        chapterBrief,
+        revisionCtx,
+        artifacts: run.artifacts,
+        llmDeps: deps?.llmDeps,
+        allowAdult,
+        dualTrackBlocked,
+        mandatoryMustHideItems: [
+          ...(nonEmpty(baseMustHide) ? [nonEmpty(baseMustHide)!] : []),
+          ...masqueradeIsolation.mustHideItems,
+        ],
+        lockedDoNotWriteItems: [
+          ...(nonEmpty(leaderBrief.doNotWrite) ? [nonEmpty(leaderBrief.doNotWrite)!] : []),
+          ...masqueradeIsolation.doNotWriteItems,
+          ...suppressionConstraints,
+          ...(compiledBriefRules?.doNotWriteItems ?? []),
+          ...(v3Context.freeformDoNotWriteRule ? [v3Context.freeformDoNotWriteRule] : []),
+        ],
+      });
+      if (!patched.ok) {
         return {
           stateKey: 'chapter_brief',
           artifact: {
             error: true,
             nodeId: 'brief-compiler-node',
-            message: `brief schema reject: ${msg}`,
+            message: `brief schema reject: ${patched.message}`,
           },
         };
       }
+      const result = { data: patched.data };
 
       const existingWritingMemory =
         run.artifacts['writing_memory'] &&
@@ -4379,6 +4370,7 @@ export function createBriefCompilerNode(): AgentNode {
           'brief-compiler: 热层降级梯触发（机械异常量级或 ACP 字节预算梯）',
         );
       }
+      patched.commitArtifacts();
       return { stateKey: 'chapter_brief', artifact: compiled.brief };
     },
   };

@@ -493,6 +493,9 @@ agent:
   chainWorking: "Working: {node}"
   chainPreparing: "Preparing"
   chainPreparingPrewriteConsultation: "Checking story notes and planning before drafting…"
+  chainPreparingPrewriteDirector: "Coordinating pre-write checks…"
+  chainPreparingPrewriteResearch: "Verifying prior details and canon notes…"
+  chainPreparingPrewriteCouncil: "Synthesizing multi-angle review checks…"
   chainInterruptedNoNode: "Chapter writing stopped"
   chainFailedNoNode: "Could not start chapter writing"
   chainStreaming: "{node} is writing"
@@ -868,6 +871,8 @@ agent:
   questionSubmit: "Submit answer"
   questionSubmitBusy: "Submitting…"
   questionAwaitingBanner: "Waiting for your choice — the run continues after you submit"
+  escalateAwaitingBanner: "Waiting for your review decision before continuing"
+  escalateGoToReview: "Review"
   questionResolveFailed: "Answer not delivered (the session may have ended or the question expired) — restored, please retry"
   # CR-1 batch B (D15): restart-recovery path — the answer is recorded into session history
   # with no live run to resume; guide the user to send the next message to continue.
@@ -881,6 +886,7 @@ agent:
     ordinalBoundUnlabeled: "Story-time cutoff: {domainId} {point} (rev. {revision})"
     legacyCeiling: "Truncated by legacy record order at #{ceiling} (not limited by story time)"
     unbound: "Time range: no story-time cutoff"
+    upToCurrentChapter: "Time range: before this chapter only"
     timeNotProvided: "Time range: no time-point info provided"
     noRegisteredDomain: "No story timeline scale is set up for this book yet, so content won't be cut off by story time."
     registrationUnavailable: "Couldn't read the story timeline scale right now, so content won't be cut off by story time."

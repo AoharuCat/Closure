@@ -368,4 +368,44 @@ describe('explicit native research child uses the actual face and gateway execut
       expect(callback).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('preserves completed child result even when shared AbortSignal fires right after child resolves (BUG-P1-40)', async () => {
+    const callback = vi.fn<(t: ExplicitChildTerminal) => void>();
+    const controller = new AbortController();
+    let resolveChild!: (value: PiNativeChildResult) => void;
+    const { runtime, session } = fixture((input) => {
+      assistant(input, 'completed seat opinion');
+      return new Promise<PiNativeChildResult>((resolve) => {
+        resolveChild = resolve;
+      });
+    });
+
+    const runPromise = runtime.runAgentWithExplicitSystem(
+      session.id,
+      'search-boost-summarizer-agent',
+      { brief: 'seat opinion' },
+      { allowedTools: [], maxRounds: 1, abort: controller.signal, onTerminal: callback },
+    );
+    await vi.waitFor(() => expect(resolveChild).toBeDefined());
+    // Resolve child as completed; schedule sibling abort after pending.then settles childResult
+    // so executeNativeChildLane hits line 152 with status === 'completed' AND abort.aborted === true.
+    resolveChild({
+      status: 'completed',
+      content: 'completed seat opinion',
+      nativeConversationId: 'native-completed-sibling-abort',
+      stopReason: 'stop',
+      committedRounds: 1,
+    });
+    queueMicrotask(() => {
+      controller.abort(new DOMException('sibling timeout', 'AbortError'));
+    });
+
+    const result = await runPromise;
+    expect(result.content).toBe('completed seat opinion');
+    expect(result.terminal).toMatchObject({ status: 'completed', committedRounds: 1 });
+    expect(callback).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: 'completed', content: 'completed seat opinion' }),
+      expect.anything(),
+    );
+  });
 });

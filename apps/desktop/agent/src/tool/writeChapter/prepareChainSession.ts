@@ -22,6 +22,7 @@ import { applyStyleExemplarArtifactsToSession } from '../../writing-rules/styleE
 import { assessChapterImportance } from '../batch-signals';
 import {
   attachPrewriteDirectorResolution,
+  buildPrewriteFallbackSummary,
   setCachedPrewriteDirectorResolution,
   tryReuseCachedPrewriteDirectorResolution,
 } from '../chainConsultationGuards';
@@ -362,12 +363,12 @@ export async function prepareChapterChainSession(
       'prepareChapterChainSession: reused cached director_prewrite_resolution for unchanged canon/cards',
     );
   }
-  const beforeDagStart =
+  const beforeDagStart: PrepareChapterChainSessionResult['beforeDagStart'] =
     !effectiveContinuation &&
     chapterImportance.autoTriggered &&
     toolCtx &&
     initialArtifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] === undefined
-      ? async ({ artifacts }: { artifacts: Record<string, unknown> }) => {
+      ? async ({ artifacts, emitPhase }) => {
           if (artifacts[PREWRITE_DIRECTOR_RESOLUTION_ARTIFACT_KEY] !== undefined) return;
           const sourceRevision = nativeChapterSourceRevision(artifacts, input.episodeId);
           const scopeFingerprint = scopeOf(artifacts);
@@ -437,8 +438,12 @@ export async function prepareChapterChainSession(
             chapterBrief: input.chapterBrief,
             isGoldenOpening,
           });
-          const runConsult = () =>
-            runPreWriteImportanceConsultation({
+          const runConsult = () => {
+            const fallbackContextSummary = buildPrewriteFallbackSummary(
+              episodeOutline?.summary,
+              artifacts['settings_context'],
+            );
+            return runPreWriteImportanceConsultation({
               assessment: chapterImportance,
               episodeId: input.episodeId,
               chapterTitle: episodeOutline?.title,
@@ -448,8 +453,11 @@ export async function prepareChapterChainSession(
               goal: input.chapterBrief?.goal ?? episodeOutline?.core_event,
               sceneSummary:
                 [chapterSceneSummary, goldenOpeningCue].filter(Boolean).join('\n') || undefined,
+              ...(fallbackContextSummary ? { fallbackContextSummary } : {}),
+              ...(emitPhase ? { onPhase: emitPhase } : {}),
               ctx: consultCtxToUse,
             });
+          };
           const preWriteResolution = activeConsult
             ? await runConsult()
             : await withChainConsultationContext(consultCtxToUse, runConsult);

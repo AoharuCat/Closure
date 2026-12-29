@@ -128,6 +128,7 @@ workbench:
     today: "오늘"
     sessionPrefix: "세션 {id}"
     legacySession: "이전 동기화 기록"
+    roundLabel: "{n}회차"
     ownerOwn: "현재 대화 · 편집 가능"
     ownerShared: "\"{session}\" 출처 · 읽기 전용"
     ownerSharedWithTime: "\"{session}\" 출처 · {time} · 읽기 전용"
