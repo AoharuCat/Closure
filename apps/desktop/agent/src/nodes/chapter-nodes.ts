@@ -71,10 +71,9 @@ import { registry } from '../tool/registry';
 import { assessChapterImportance, type ChapterImportanceAssessment } from '../tool/batch-signals';
 import {
   currentChainConsultationContext,
-  executeChainDeepResearch,
-  executeChainPlotCouncil,
   readChapterConsultationMode,
 } from '../tool/chain-consultation-tools';
+import { collectPostWriteAuditConsultationDossiers } from './postWriteAuditConsultation';
 import { currentNativeChapterOperation } from './native-chapter-operation';
 import {
   extractChapterRuleOverrides,
@@ -1564,108 +1563,16 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
                       ? await readChapterConsultationMode(run.projectPath, undefined, episodeId)
                       : 'auto',
                   });
-            const requested = parsed.consultationRequests ?? [];
-            const hasDisputedBlock =
-              (run.revisionCount ?? 0) >= 1 &&
-              parsed.dimensions.some((d) => d.findings.some((f) => f.severity === 'block'));
-            const shouldAutoPostWriteConsult = importance.autoTriggered || hasDisputedBlock;
-
-            if (shouldAutoPostWriteConsult || requested.length > 0) {
-              const consultationDossiers: string[] = [];
-              const draftExcerpt = draftText.slice(0, 5000);
-              const preliminaryFindingsSummary = parsed.dimensions
-                .flatMap((d) =>
-                  d.findings.map(
-                    (f) => `[${d.name}/${f.severity}] ${f.quote.slice(0, 80)} → ${f.explanation}`,
-                  ),
-                )
-                .slice(0, 12)
-                .join('\n');
-
-              let ranResearch = false;
-              let ranCouncil = false;
-
-              for (const req of requested) {
-                if (req.kind === 'deep_research') {
-                  ranResearch = true;
-                  const r = await executeChainDeepResearch(
-                    {
-                      question: req.question,
-                      context: `写后审稿复核（episode=${episodeId}，焦点=${req.focus ?? 'general'}）`,
-                      knownFacts: preliminaryFindingsSummary || undefined,
-                    },
-                    activeConsultCtx,
-                    abortSignal,
-                  );
-                  if (r.ok && r.memo) {
-                    consultationDossiers.push(
-                      `### 链内研究员复核（针对：${req.question}）\n${r.memo}`,
-                    );
-                  } else if (r.budgetExhausted) {
-                    consultationDossiers.push(`### 链内研究配额已尽（降级跳过：${req.question}）`);
-                  }
-                } else if (req.kind === 'plot_council') {
-                  ranCouncil = true;
-                  const c = await executeChainPlotCouncil(
-                    {
-                      topic: req.question,
-                      draftExcerpt: `${draftExcerpt}\n\n【初审发现摘要】\n${preliminaryFindingsSummary}`,
-                      instruction: `审稿方对「${req.question}」拿不准，请三视角评估是刻意伏笔/张力留白还是真穿帮/OOC/不公平线索。`,
-                    },
-                    activeConsultCtx,
-                    abortSignal,
-                  );
-                  if (c.ok && c.resolution) {
-                    consultationDossiers.push(
-                      `### 剧情议会联合会诊（针对：${req.question}）\n${c.resolution}`,
-                    );
-                  } else if (c.budgetExhausted) {
-                    consultationDossiers.push(`### 剧情议会配额已尽（降级跳过：${req.question}）`);
-                  }
-                }
-              }
-
-              if (shouldAutoPostWriteConsult && !ranResearch) {
-                const triggerLabel = hasDisputedBlock
-                  ? `第 ${run.revisionCount ?? 0} 轮修订争议 block 环`
-                  : `高难/重要章（${importance.level}：${importance.reasons.join('、')}）`;
-                const r = await executeChainDeepResearch(
-                  {
-                    question: `写后终审证据核查（${triggerLabel}）：对照前文与既有设定核验初审怀疑的连续性/伏笔/角色动机争议，区分「刻意伏笔/视角差」与「真正吃书穿帮」。`,
-                    knownFacts: preliminaryFindingsSummary || undefined,
-                    focus: 'continuity',
-                  },
-                  activeConsultCtx,
-                  abortSignal,
-                );
-                if (r.ok && r.memo) {
-                  consultationDossiers.push(
-                    `### 写后自动深度取证备忘（${triggerLabel}）\n${r.memo}`,
-                  );
-                }
-              }
-
-              if (shouldAutoPostWriteConsult && !ranCouncil) {
-                const triggerLabel = hasDisputedBlock
-                  ? `第 ${run.revisionCount ?? 0} 轮修订争议 block 环`
-                  : `高难/重要章（${importance.level}）`;
-                const c = await executeChainPlotCouncil(
-                  {
-                    topic: `写后终审联合仲裁会诊（${triggerLabel}）：本章初审结论=${parsed.verdict}`,
-                    draftExcerpt: `${draftExcerpt}\n\n【初审总结与关键争议】\n${parsed.summary}\n${preliminaryFindingsSummary}`,
-                    instruction:
-                      '重点仲裁：① 初审标记的疑问是刻意伏笔/合理压迫感还是真破坏读者契约；② 人物心理与潜台词是否真正立住；③ 如需修订该优先保什么、改什么。',
-                  },
-                  activeConsultCtx,
-                  abortSignal,
-                );
-                if (c.ok && c.resolution) {
-                  consultationDossiers.push(
-                    `### 写后自动剧情议会仲裁决议（${triggerLabel}）\n${c.resolution}`,
-                  );
-                }
-              }
-
+            const consultationDossiers = await collectPostWriteAuditConsultationDossiers({
+              review: parsed,
+              importance,
+              revisionCount: run.revisionCount ?? 0,
+              episodeId,
+              draftText,
+              consultCtx: activeConsultCtx,
+              abortSignal,
+            });
+            if (consultationDossiers.length > 0) {
               const hasSubstantiveEvidence = consultationDossiers.some(
                 (entry) => !entry.includes('配额已尽（降级跳过'),
               );

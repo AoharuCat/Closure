@@ -140,6 +140,21 @@ export function formatAvailableCharacterCardsHint(
   return `[${items.join(', ')}${suffix}]`;
 }
 
+export function buildCharacterDisplayNameMap(
+  cards: readonly ReadContextCharacterCardInfo[],
+): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const card of cards) {
+    const label = card.name.trim();
+    if (!label) continue;
+    names[card.id] = label;
+    for (const subjectId of card.subjectIds) {
+      if (subjectId && !(subjectId in names)) names[subjectId] = label;
+    }
+  }
+  return names;
+}
+
 export function loadProjectCharacterCardDirectory(
   projectPath: string,
   options?: LoadProjectCharacterCardDirectoryOptions,

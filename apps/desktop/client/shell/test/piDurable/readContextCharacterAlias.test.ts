@@ -43,6 +43,11 @@ import {
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
 import {
+  buildReadContextCandidates,
+  scopeCopy,
+} from '@closure/pi-runtime-host/runtime/piDurable/readContextCandidateHeadlines';
+import {
+  buildCharacterDisplayNameMap,
   formatAvailableCharacterCardsHint,
   loadProjectCharacterCardDirectory,
   normalizeReadContextQuestionInput,
@@ -263,6 +268,8 @@ describe('BUG-P1-27b: readContextQuestions character:<slug> vs char-<slug> alias
           choices: [aliasChoice],
         });
         expect(published.choices[0]!.selection.characterSubjectId).toBe('char-mila');
+        expect(published.candidates[0]!.headline).toContain('仅看角色「米拉」已知信息');
+        expect(published.candidates[0]!.headline).not.toContain('char-mila');
         const answer = {
           kind: 'candidate' as const,
           index: 0,
@@ -442,6 +449,8 @@ describe('BUG-P1-27b: readContextQuestions character:<slug> vs char-<slug> alias
           choices: [adultAliasChoice],
         });
         expect(published.choices[0]!.selection.characterSubjectId).toBe('char-secret');
+        expect(published.candidates[0]!.headline).toContain('仅看角色「暗影」已知信息');
+        expect(published.candidates[0]!.headline).not.toContain('char-secret');
         const answer = {
           kind: 'candidate' as const,
           index: 0,
@@ -515,4 +524,65 @@ describe('BUG-P1-27b: readContextQuestions character:<slug> vs char-<slug> alias
     expect(pubErrorMessage).not.toContain('char-secret');
     expect(pubErrorMessage).not.toContain('暗影');
   }, 30000);
+
+  it('BUG-P1-34b: renders readable character names in readContext headlines with zero adult_only leakage on public tracks', () => {
+    const projectPath = mkdtempSync(path.join(tmpdir(), 'read-ctx-names-34b-'));
+    roots.push(projectPath);
+    allowPath(projectPath);
+    mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
+    writeFileSync(
+      path.join(projectPath, 'settings', 'writing-rules.json'),
+      JSON.stringify({ version: 1, bookDistributionProfile: 'public_serialized' }),
+      'utf-8',
+    );
+    const doc = createEmptyProjectDocument('Read Context Names', 'novel');
+    doc.episode_outlines = [
+      { id: 'ep-1', index: 0, title: '第一章' },
+    ] as typeof doc.episode_outlines;
+    doc.asset_cards = [
+      { id: 'char-mila', type: 'character', name: '米拉·科瓦尔', aliases: [] },
+      { id: 'char-adult-only', type: 'character', name: '禁忌角色名', rating_scope: 'adult_only' },
+    ] as unknown as typeof doc.asset_cards;
+    saveProject(projectPath, doc);
+
+    const publicNames = buildCharacterDisplayNameMap(
+      loadProjectCharacterCardDirectory(projectPath),
+    );
+    expect(publicNames['char-mila']).toBe('米拉·科瓦尔');
+    expect(publicNames['char-adult-only']).toBeUndefined();
+    expect(Object.values(publicNames)).not.toContain('禁忌角色名');
+
+    const facts = {
+      workId: 'w-34b',
+      episodeOutlines: [{ id: 'ep-1', index: 0, title: '第一章' }],
+      novelChapters: [{ id: 'ch-001', sort_order: 0 }],
+      characterCardIds: ['char-mila'],
+      characterSubjects: [{ cardId: 'char-mila', subjectId: 'character:mila-koval' }],
+    };
+    const mk = (pov: 'author' | 'reader' | 'character', characterSubjectId?: string) => ({
+      episodeId: 'ep-1',
+      selection: {
+        version: 1 as const,
+        hBoundary: 'target-chapter' as const,
+        pov,
+        ...(characterSubjectId ? { characterSubjectId } : {}),
+      },
+    });
+    const choices = [mk('author'), mk('reader'), mk('character', 'char-mila')];
+    const candidates = buildReadContextCandidates({
+      facts,
+      choices,
+      contexts: choices.map(() => ({ t: { kind: 'unknown' as const } })) as never,
+      characterDisplayNames: publicNames,
+    });
+    expect(candidates[2]!.headline).toBe('3. 仅看角色「米拉·科瓦尔」已知信息（防开天眼）');
+    expect(candidates[2]!.detail).toContain('只读「米拉·科瓦尔」截至当前已知的内容');
+    expect(candidates[2]!.headline).not.toContain('char-mila');
+
+    const [adultMode] = scopeCopy(facts, mk('character', 'char-adult-only').selection, publicNames);
+    expect(adultMode).not.toContain('禁忌角色名');
+    expect(adultMode).toContain('char-adult-only');
+    const [protoMode] = scopeCopy(facts, mk('character', 'toString').selection, publicNames);
+    expect(protoMode).toContain('toString');
+  });
 });

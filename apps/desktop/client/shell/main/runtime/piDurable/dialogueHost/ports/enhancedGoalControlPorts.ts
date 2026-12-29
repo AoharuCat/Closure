@@ -9,9 +9,15 @@ import {
   readNativeEnhancedGoalState,
   writeNativeEnhancedGoalState,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import {
+  OPERATION_ORIGIN_REVISION,
+  OPERATION_REVISION,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { Json } from '@closure/shared-contracts';
+import { permitsNativeMode } from '../types/ownerGuards';
 import type { DomainPortsDeps } from './domainPortsDeps';
 import type { DialogueHostAllPorts } from '../types/publicContracts';
 
@@ -54,18 +60,96 @@ export function createEnhancedGoalControlPorts(
     },
     async listNativeEnhancedGoals({ operation }) {
       assertProject(operation.projectPath);
+      if (
+        operation.projectPath !== projectPath ||
+        !operation.sessionId ||
+        !operation.originalRequestId
+      ) {
+        throw new Error('native-operation-reference-invalid');
+      }
       const host = await ensureHost();
       return host.runtime.adapter.transactionSyncQueued((tx) => {
+        const mappings = tx.allSync<{ conversation_id: string }>(
+          "SELECT conversation_id FROM closure_pi_session_map WHERE project_path=? AND map_kind IN ('session','child','oneshot','card') AND business_id=?",
+          projectPath,
+          operation.sessionId,
+        );
+        if (mappings.length === 0) return [];
+        if (mappings.length > 1) throw new Error('native-operation-map-unavailable-or-ambiguous');
+        const conversationId = mappings[0]!.conversation_id;
+        const authority = tx.getSync<{
+          actor: string;
+          project_path: string;
+          permissions_json: string;
+        }>(
+          "SELECT actor,project_path,permissions_json FROM closure_pi_authority WHERE scope='conversation' AND scope_id=?",
+          conversationId,
+        );
+        if (!authority || authority.actor !== actor || authority.project_path !== projectPath) {
+          throw new Error('native-operation-cancel-authority-unsupported');
+        }
+        let permissions: unknown;
+        try {
+          permissions = JSON.parse(authority.permissions_json);
+        } catch {
+          throw new Error('native-operation-history-read-denied');
+        }
+        if (
+          !Array.isArray(permissions) ||
+          !permissions.every((permission) => typeof permission === 'string') ||
+          !permitsNativeMode(permissions, 'readonly')
+        ) {
+          throw new Error('native-operation-history-read-denied');
+        }
+        const bindingRow = tx.getSync<{ binding_json: string }>(
+          'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
+          conversationId,
+          operation.originalRequestId,
+        );
+        if (!bindingRow) return [];
+        let binding: unknown;
+        try {
+          binding = JSON.parse(bindingRow.binding_json);
+        } catch {
+          throw new Error('native-operation-binding-corrupt');
+        }
+        if (
+          !isPlainObject(binding) ||
+          String(binding.conversationId) !== conversationId ||
+          binding.requestId !== operation.originalRequestId ||
+          !isPlainObject(binding.authority) ||
+          !isPlainObject(binding.authority.revisions)
+        ) {
+          throw new Error('native-operation-binding-unsupported');
+        }
+        if (binding.authority.actor !== actor || binding.authority.projectPath !== projectPath) {
+          throw new Error('native-operation-cancel-authority-unsupported');
+        }
+        const revisions = binding.authority.revisions;
+        // Delegated child operations carry OPERATION_ORIGIN_REVISION instead of OPERATION_REVISION
+        // and cannot own enhanced goals directly under their child operation ref.
+        if (revisions[OPERATION_REVISION] === undefined) {
+          if (revisions[OPERATION_ORIGIN_REVISION] !== undefined) return [];
+          throw new Error('native-operation-binding-unsupported');
+        }
+        const originalInput = tx.getSync<{ record: string }>(
+          'SELECT record FROM submissions WHERE conversation_id=? AND request_id=?',
+          Number(conversationId),
+          operation.originalRequestId,
+        );
+        if (!originalInput) return [];
         exactOperationBindingInTx(host, tx, operation, 'history');
         return tx
           .allSync<{ goal_key: string }>(
-            `SELECT goal_key FROM closure_pi_enhanced_goals WHERE json_extract(operation_json,'$.projectPath')=?
+            `SELECT goal_key FROM closure_pi_enhanced_goals WHERE json_valid(operation_json)=1
+          AND json_extract(operation_json,'$.projectPath')=?
           AND json_extract(operation_json,'$.sessionId')=? AND json_extract(operation_json,'$.originalRequestId')=? ORDER BY updated_at_ms DESC`,
             projectPath,
             operation.sessionId,
             operation.originalRequestId,
           )
-          .map((row) => enhancedGoalViewInTx(host, tx, { operation, goalKey: row.goal_key })!);
+          .map((row) => enhancedGoalViewInTx(host, tx, { operation, goalKey: row.goal_key }))
+          .filter((view): view is NonNullable<typeof view> => view !== undefined);
       });
     },
     async readNativeEnhancedContentRatings({ ref }) {

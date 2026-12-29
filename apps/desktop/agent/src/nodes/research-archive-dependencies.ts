@@ -15,6 +15,7 @@ import {
   researchArchiveReadProofSchema,
   researchArchiveDependencySchema,
 } from '@closure/shared-contracts/server';
+import { parseArchiveParamsRecord } from './researchArchiveReuseHelper';
 export { type ResearchArchiveDependency } from '@closure/shared-contracts';
 export {
   researchArchiveReadProofSchema,
@@ -73,19 +74,6 @@ export const ARCHIVE_UNQUALIFIED_SOURCE_TOOLS = new Set([
   'scene_graph_read',
   'outline_read',
 ]);
-function parseArchiveParamsRecord(params: unknown): Record<string, unknown> | undefined {
-  let candidate = params;
-  if (typeof candidate === 'string') {
-    try {
-      candidate = JSON.parse(candidate);
-    } catch {
-      return undefined;
-    }
-  }
-  return candidate && typeof candidate === 'object' && !Array.isArray(candidate)
-    ? (candidate as Record<string, unknown>)
-    : undefined;
-}
 
 export function isArchiveProofExpectedForFacade(toolId: string, params?: unknown): boolean {
   if (!UNIFIED_FACADE_TOOLS.has(toolId)) return false;

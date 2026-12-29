@@ -26,9 +26,14 @@ import { resolveChainRunTotalSteps } from '../../shared/store/chainStreamBuffer'
 import { nodeDisplayName } from '../writing/chainTimelineView';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import {
+  RECENT_DONE_MS,
+  TONE_BY_BG_STATUS,
   buildInquiryAndSessionCapsuleTasks,
   deriveCapsuleTriggerSummary,
   selectVisibleCapsuleInterruptedItems,
+  type CapsuleTask,
+  type TaskGroup,
+  type TaskTone,
 } from './workbenchTaskRetryHelper';
 import {
   BG_TASK_RENDER_CAP,
@@ -43,7 +48,7 @@ import {
 } from './browserResearchClient';
 import { deriveChildActivity } from './messageGrouping';
 import { activeBrowserUrl, compactUrl } from './multimodalEvidence';
-import { roleLabel } from './toolMeta';
+import { formatChildHeaderRole } from '../../shared/store/agentRoleLabel';
 import { formatInterruptedWorkDetail } from './interruptedWorkFormat';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
@@ -61,14 +66,6 @@ import {
   buildEnhancedCapsuleTasks,
   WorkbenchEnhancedFailuresSection,
 } from './WorkbenchEnhancedFailuresSection';
-
-import {
-  RECENT_DONE_MS,
-  TONE_BY_BG_STATUS,
-  type CapsuleTask,
-  type TaskGroup,
-  type TaskTone,
-} from './workbenchTaskRetryHelper';
 export interface WorkbenchTaskCapsuleProps {
   locale: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
@@ -353,7 +350,7 @@ export function WorkbenchTaskCapsule({
         group: isChainInterrupted ? 'interrupted' : paused ? 'waiting' : 'running',
         tone: isChainInterrupted || paused ? 'warn' : 'run',
         kind: t('workbench.tasks.kindChain'),
-        name: node ? nodeDisplayName(node, t) : t('workbench.tasks.kindChain'),
+        name: node ? nodeDisplayName(node, t) : '',
         phase: isChainInterrupted
           ? t('agent.bgTaskInterrupted')
           : paused
@@ -375,7 +372,7 @@ export function WorkbenchTaskCapsule({
         group: 'running',
         tone: 'run',
         kind: t('workbench.tasks.kindChild'),
-        name: roleLabel(role.role, t),
+        name: formatChildHeaderRole(role.role, () => '', t),
         phase: t('agent.bgTaskRunning'),
         open: { label: t('workbench.tasks.view'), run: () => onInspectChild(null) },
       });
@@ -408,7 +405,7 @@ export function WorkbenchTaskCapsule({
         group: isRunning ? 'running' : canResumeBg ? 'interrupted' : 'done',
         tone: TONE_BY_BG_STATUS[entry.status] ?? 'ok',
         kind: t('workbench.tasks.kindChild'),
-        name: roleLabel(entry.role, t),
+        name: formatChildHeaderRole(entry.role, () => '', t),
         phase: entry.digest
           ? `${t(bgTaskStatusPresentation(entry.status).key)} · ${entry.digest}`
           : t(bgTaskStatusPresentation(entry.status).key),
@@ -841,9 +838,11 @@ export function WorkbenchTaskCapsule({
                     />
                     <span className="wb-task-name">
                       <em>{task.kind}</em>
-                      <span className="wb-task-name-text" title={task.name}>
-                        {task.name}
-                      </span>
+                      {task.name && (
+                        <span className="wb-task-name-text" title={task.name}>
+                          {task.name}
+                        </span>
+                      )}
                       {task.autoResumedBadge && (
                         <span
                           className="wb-task-auto-resumed-badge"

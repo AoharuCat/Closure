@@ -3973,7 +3973,7 @@ html[data-theme="dark"] .agent-msg-user > .agent-msg-content {
     padding: 12px 12px 0;
   }
 
-  .agent-question-card:not(.workbench-question) > .agent-question-card-actions {
+  .agent-question-card > .agent-question-card-actions {
     margin-inline: -12px;
     padding-inline: 12px;
   }

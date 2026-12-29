@@ -11,7 +11,6 @@ import {
   TreeItem,
   TreeItemLayout,
 } from '../../shared/components/fluent';
-import { Collapsible } from '../../shared/components/Collapsible';
 import {
   PanelBody,
   PanelEmpty,
@@ -28,10 +27,10 @@ import { formatChildHeaderRole } from '../../shared/store/agentRoleLabel';
 import {
   childInspectorTree,
   childMessageEntries,
-  formatChildToolEntry,
   mergeChildEntries,
   type ChildInspectorNode,
 } from './childInspectorData';
+import { ChildInspectorRecord } from './ChildInspectorRecord';
 import { bgTaskStatusPresentation } from './BgTaskBar';
 import { useChildSessionDetail } from './useChildSessionDetail';
 import { WorkbenchChildControls } from './WorkbenchChildControls';
@@ -49,8 +48,8 @@ type Props = {
 function flatten(nodes: readonly ChildInspectorNode[]): ChildInspectorNode[] {
   return nodes.flatMap((node) => [node, ...flatten(node.children)]);
 }
-const INTERNAL_PROMPT_RE = /You are the \*\*|\[执导输入\]|^\[system\]|^You are an?\s+/i;
 const LEGACY_TITLE = 'New conversation'; // i18n-guard-allow: localize legacy backend sentinel title
+const CHILD_RECORD_WINDOW_STEP = 20;
 const formatChildRole = (raw: string, t: (k: string) => string) =>
   formatChildHeaderRole(raw, () => '', t);
 const childTitle = (
@@ -61,15 +60,6 @@ const childTitle = (
   return raw && raw !== LEGACY_TITLE
     ? raw
     : formatChildRole(child?.role ?? '', t) || t('agent.draftSession');
-};
-const shouldCollapseInput = (role: string, text: string) =>
-  role === 'user' && (INTERNAL_PROMPT_RE.test(text) || text.length > 180);
-const DISCLOSURE = {
-  className: 'closure-disclosure',
-  headerClassName: 'closure-disclosure__trigger',
-  bodyClassName: 'closure-disclosure__body',
-  chevron: 'start' as const,
-  chevronIcons: { closed: 'chevron_right', open: 'expand_more' },
 };
 
 export function ChildInspector({
@@ -99,16 +89,24 @@ export function ChildInspector({
   }>({ scope: '', sessions: [], loading: true, error: null });
   const [query, setQuery] = useState('');
   const [openItems, setOpenItems] = useState<Set<string>>(new Set());
+  const [visibleRecordCount, setVisibleRecordCount] = useState(CHILD_RECORD_WINDOW_STEP);
   const [revision, setRevision] = useState(0);
   const panelRef = useRef<HTMLElement>(null);
   const localMessageBuffers = useRef(new Map<string, string>());
+  const pendingOlderBaselineRef = useRef<{ key: string; nativeCount: number } | null>(null);
   useEffect(() => {
     panelRef.current?.focus();
   }, [selectedId]);
   useEffect(() => {
     setQuery('');
     setOpenItems(new Set());
+    setVisibleRecordCount(CHILD_RECORD_WINDOW_STEP);
+    pendingOlderBaselineRef.current = null;
   }, [scope]);
+  useEffect(() => {
+    setVisibleRecordCount(CHILD_RECORD_WINDOW_STEP);
+    pendingOlderBaselineRef.current = null;
+  }, [selectedId]);
   const scopedTasks = useMemo(
     () =>
       Object.values(tasks).filter(
@@ -218,11 +216,28 @@ export function ChildInspector({
     revision,
     t,
   });
-  const entries = mergeChildEntries(
-    currentDetail?.native ?? [],
-    currentDetail?.saved ?? [],
-    selectedLive,
+  const entries = useMemo(
+    () => mergeChildEntries(currentDetail?.native ?? [], currentDetail?.saved ?? [], selectedLive),
+    [currentDetail?.native, currentDetail?.saved, selectedLive],
   );
+  const hiddenRecordCount = Math.max(0, entries.length - visibleRecordCount);
+  const visibleEntries = hiddenRecordCount > 0 ? entries.slice(hiddenRecordCount) : entries;
+  const nativeRecordCount = currentDetail?.native.length ?? 0;
+  useEffect(() => {
+    const pending = pendingOlderBaselineRef.current;
+    if (!pending) return;
+    if (pending.key !== `${scope}:${selectedId ?? ''}`) {
+      pendingOlderBaselineRef.current = null;
+      return;
+    }
+    if (nativeRecordCount > pending.nativeCount) {
+      const added = nativeRecordCount - pending.nativeCount;
+      pendingOlderBaselineRef.current = null;
+      setVisibleRecordCount((count) => Math.max(count + added, entries.length));
+    } else if (!olderBusy) {
+      pendingOlderBaselineRef.current = null;
+    }
+  }, [nativeRecordCount, entries.length, olderBusy, scope, selectedId]);
   const needle = query.trim().toLocaleLowerCase();
   const filterTree = (nodes: readonly ChildInspectorNode[]): ChildInspectorNode[] =>
     nodes.flatMap((node) => {
@@ -383,83 +398,35 @@ export function ChildInspector({
                 {!currentDetail?.loading && !currentDetail?.error && entries.length === 0 && (
                   <PanelEmpty title={t('agent.childRecordEmpty')} />
                 )}
-                {currentDetail?.cursor && (
+                {hiddenRecordCount > 0 ? (
                   <Button
-                    disabled={olderBusy}
-                    onClick={() => {
-                      void loadOlder();
-                    }}
+                    appearance="subtle"
+                    size="small"
+                    data-testid="child-inspector-show-earlier"
+                    onClick={() =>
+                      setVisibleRecordCount((count) => count + CHILD_RECORD_WINDOW_STEP)
+                    }
                   >
-                    {t('agent.childOlderRecords')}
+                    {`${t('agent.childOlderRecords')} (${hiddenRecordCount})`}
                   </Button>
+                ) : (
+                  currentDetail?.cursor && (
+                    <Button
+                      disabled={olderBusy}
+                      onClick={() => {
+                        pendingOlderBaselineRef.current = {
+                          key: `${scope}:${selectedId ?? ''}`,
+                          nativeCount: currentDetail.native.length,
+                        };
+                        void loadOlder();
+                      }}
+                    >
+                      {t('agent.childOlderRecords')}
+                    </Button>
+                  )
                 )}
-                {entries.map((entry) => (
-                  <article className="agent-child-record" key={entry.id}>
-                    <span className="agent-child-record-role">
-                      {t(
-                        entry.role === 'user'
-                          ? 'agent.childRecordUser'
-                          : entry.role === 'assistant'
-                            ? 'agent.childSubagent'
-                            : 'agent.childRecordTool',
-                      )}
-                    </span>
-                    {entry.reasoning && (
-                      <Collapsible {...DISCLOSURE} header={t('agent.childRecordReasoning')}>
-                        <p>{entry.reasoning}</p>
-                      </Collapsible>
-                    )}
-                    {entry.text &&
-                      (shouldCollapseInput(entry.role, entry.text) ? (
-                        <Collapsible {...DISCLOSURE} header={t('workbench.child.goal')}>
-                          <p>{entry.text}</p>
-                        </Collapsible>
-                      ) : (
-                        <p>{entry.text}</p>
-                      ))}
-                    {entry.tools?.map((tool, index) => {
-                      const info = formatChildToolEntry(tool, t);
-                      return (
-                        <Collapsible key={index} {...DISCLOSURE} header={info.header}>
-                          {info.body && <pre>{info.body}</pre>}
-                        </Collapsible>
-                      );
-                    })}
-                    {(entry.generatedBy || entry.nativeModel || entry.nativeEntryId) && (
-                      <Collapsible {...DISCLOSURE} header={t('workbench.child.executionInfo')}>
-                        {entry.nativeEntryId && (
-                          <p>{t('workbench.child.nativeEntry', { id: entry.nativeEntryId })}</p>
-                        )}
-                        {entry.generatedBy && (
-                          <>
-                            <p>
-                              {t('workbench.child.route', { model: entry.generatedBy.modelId })}
-                            </p>
-                            {entry.generatedBy.reportedModelIds?.map((model) => (
-                              <p key={model}>{t('workbench.child.reportedModel', { model })}</p>
-                            ))}
-                            {entry.generatedBy.fallbackFrom?.map((from, index) => (
-                              <p key={index}>
-                                {t('workbench.child.fallback', {
-                                  model: from.modelId,
-                                  reason: from.reason,
-                                })}
-                              </p>
-                            ))}
-                          </>
-                        )}
-                        {entry.nativeModel && (
-                          <p>
-                            {t('workbench.child.recordedModel', {
-                              model: [entry.nativeModel.provider, entry.nativeModel.model]
-                                .filter(Boolean)
-                                .join(' / '),
-                            })}
-                          </p>
-                        )}
-                      </Collapsible>
-                    )}
-                  </article>
+                {visibleEntries.map((entry) => (
+                  <ChildInspectorRecord key={entry.id} entry={entry} t={t} />
                 ))}
               </>
             )}

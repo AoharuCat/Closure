@@ -150,29 +150,23 @@ afterEach(() => {
   useAppStore.setState(initialStore, true);
 });
 
+const inspectorNode = (selectedId: string | null) => (
+  <ChildInspector
+    projectPath={PROJECT}
+    parentSessionId={PARENT}
+    selectedId={selectedId}
+    onSelect={vi.fn()}
+    onClose={vi.fn()}
+  />
+);
+
 describe('ChildInspector title localization and internal prompt folding', () => {
   it('replaces legacy New conversation title with localized role label in header and tree', async () => {
-    const { rerender } = render(
-      <ChildInspector
-        projectPath={PROJECT}
-        parentSessionId={PARENT}
-        selectedId={null}
-        onSelect={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
+    const { rerender } = render(inspectorNode(null));
     await waitFor(() => expect(screen.getByRole('tree')).toBeInTheDocument());
     expect(screen.queryByText('New conversation')).not.toBeInTheDocument();
 
-    rerender(
-      <ChildInspector
-        projectPath={PROJECT}
-        parentSessionId={PARENT}
-        selectedId="child-1"
-        onSelect={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
+    rerender(inspectorNode('child-1'));
     await waitFor(() => expect(screen.queryByText('New conversation')).not.toBeInTheDocument());
     const heading = document.querySelector('.agent-child-inspector-shell h2, .closure-panel-title');
     expect(heading?.textContent).not.toBe('New conversation');
@@ -189,15 +183,7 @@ describe('ChildInspector title localization and internal prompt folding', () => 
       parentId: PARENT,
       messages: [makeMessage('m-1', 'user', longPrompt), makeMessage('m-2', 'user', '简短检查')],
     });
-    render(
-      <ChildInspector
-        projectPath={PROJECT}
-        parentSessionId={PARENT}
-        selectedId="child-1"
-        onSelect={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
+    render(inspectorNode('child-1'));
     const trigger = await screen.findByRole('button', { name: '原始任务输入' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText(longPrompt)).not.toBeInTheDocument();
@@ -218,15 +204,7 @@ describe('ChildInspector title localization and internal prompt folding', () => 
       parentId: PARENT,
       messages: [makeMessage('m-dir', 'user', directed), makeMessage('m-long', 'user', longPlain)],
     });
-    render(
-      <ChildInspector
-        projectPath={PROJECT}
-        parentSessionId={PARENT}
-        selectedId="child-1"
-        onSelect={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
+    render(inspectorNode('child-1'));
     const triggers = await screen.findAllByRole('button', { name: '原始任务输入' });
     expect(triggers).toHaveLength(2);
     expect(screen.queryByText(directed)).not.toBeInTheDocument();
@@ -358,33 +336,21 @@ describe('Chain tool summary localization and paused elapsed timer freeze', () =
   it('resolves agent.toolMode.* and aliases against real zh-CN agent.yaml locale dictionary without leaking English', async () => {
     await loadLocale('zh-CN');
     const t = (key: string) => translate('zh-CN', key);
-    expect(formatChainToolInputSummary('inspect_atlas', '{"mode":"capabilities"}', t)).toBe(
-      '地图能力总览',
-    );
-    expect(formatChainToolInputSummary('inspect_atlas', '{"mode":"scene_readback"}', t)).toBe(
-      '场景空间布局',
-    );
-    expect(formatChainToolInputSummary('inspect_plot', '{"mode":"promise"}', t)).toBe(
-      '伏笔与承诺账本',
-    );
-    expect(formatChainToolInputSummary('inspect_plot', '{"mode":"arcs"}', t)).toBe('弧线节拍账本');
-    expect(formatChainToolInputSummary('read_chapters', '{"mode":"full text"}', t)).toBe(
-      '章节正文',
-    );
-    expect(formatChainToolInputSummary('read_chapters', '{"mode":"list"}', t)).toBe('章节目录');
-    expect(formatChainToolInputSummary('read_chapters', '{"mode":"summaries"}', t)).toBe(
-      '章节摘要',
-    );
-    expect(formatChainToolInputSummary('recall_story', '{"mode":"entries"}', t)).toBe('批量设定');
-    expect(formatChainToolInputSummary('inspect_plot', '{"mode":"bundle"}', t)).toBe(
-      '情节结构总览',
-    );
-    expect(formatChainToolInputSummary('inspect_plot', '{"mode":"decisions"}', t)).toBe(
-      '创作决策记录',
-    );
-    expect(formatChainToolInputSummary('inspect_plot', '{"mode":"episodes"}', t)).toBe(
-      '集大纲规划',
-    );
+    for (const [tool, mode, label] of [
+      ['inspect_atlas', 'capabilities', '地图能力总览'],
+      ['inspect_atlas', 'scene_readback', '场景空间布局'],
+      ['inspect_plot', 'promise', '伏笔与承诺账本'],
+      ['inspect_plot', 'arcs', '弧线节拍账本'],
+      ['read_chapters', 'full text', '章节正文'],
+      ['read_chapters', 'list', '章节目录'],
+      ['read_chapters', 'summaries', '章节摘要'],
+      ['recall_story', 'entries', '批量设定'],
+      ['inspect_plot', 'bundle', '情节结构总览'],
+      ['inspect_plot', 'decisions', '创作决策记录'],
+      ['inspect_plot', 'episodes', '集大纲规划'],
+    ] as const) {
+      expect(formatChainToolInputSummary(tool, JSON.stringify({ mode }), t)).toBe(label);
+    }
   });
 
   it('freezes ChainRunMetaBar elapsed time while paused even if run.updatedAt advances later', () => {
@@ -521,16 +487,86 @@ describe('Chain tool summary localization and paused elapsed timer freeze', () =
         },
       ],
     });
-    render(
-      <ChildInspector
-        projectPath={PROJECT}
-        parentSessionId={PARENT}
-        selectedId={null}
-        onSelect={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
+    render(inspectorNode(null));
     await waitFor(() => expect(screen.getByText('Lore Critic')).toBeInTheDocument());
     expect(screen.queryByText(/gemini-4-neon-high/)).not.toBeInTheDocument();
+  });
+
+  it('windows ChildInspector transcripts to 20 entries and lazily expands tool payloads', async () => {
+    const longPayload = 'Z'.repeat(2000);
+    const messages = Array.from({ length: 65 }, (_, idx) => ({
+      id: `m-${idx}`,
+      role: 'assistant',
+      content: `Step ${idx} summary`,
+      createdAt: idx,
+      ...(idx === 64
+        ? {
+            toolResults: [
+              { toolName: 'inspect_world', output: JSON.stringify({ data: longPayload }) },
+            ],
+          }
+        : {}),
+    }));
+    mocks.agent.getAgentSession.mockResolvedValue({
+      id: 'child-long',
+      status: 'completed',
+      sessionRole: 'child',
+      parentId: PARENT,
+      messages,
+    });
+    const view = render(inspectorNode('child-long'));
+    await screen.findByText('Step 64 summary');
+    expect(view.container.querySelectorAll('article')).toHaveLength(20);
+    expect(view.container.querySelector('pre')).toBeNull();
+    fireEvent.click(screen.getByTestId('child-inspector-show-earlier'));
+    expect(view.container.querySelectorAll('article')).toHaveLength(40);
+    fireEvent.click(view.container.querySelector('.closure-disclosure__trigger')!);
+    expect(view.container.querySelector('pre')!.textContent!.length).toBeLessThan(1300);
+    fireEvent.click(
+      screen.getByRole('button', { name: translate('zh-CN', 'agent.batchReportExpandFull') }),
+    );
+    expect(view.container.querySelector('pre')!.textContent!).toContain(longPayload);
+    view.unmount();
+
+    const olderLabel = translate('zh-CN', 'agent.childOlderRecords');
+    const mkNative = (n: number, pfx: string) =>
+      Array.from({ length: n }, (_, i) => ({
+        entryId: `${pfx}-${i}`,
+        raw: { model: [{ role: 'assistant', content: [{ type: 'text', text: `${pfx} ${i}` }] }] },
+      }));
+    mocks.agent.getAgentSession.mockResolvedValue({
+      id: 'child-paged',
+      status: 'completed',
+      sessionRole: 'child',
+      parentId: PARENT,
+      messages: [],
+    });
+    mocks.agent.readAgentNativeHistory
+      .mockResolvedValueOnce({
+        status: 'ok',
+        sessionId: 'child-paged',
+        conversationId: 'conv-paged',
+        entries: mkNative(25, 'Page1'),
+        nextCursor: 'cursor-older',
+      })
+      .mockResolvedValueOnce({
+        status: 'ok',
+        sessionId: 'child-paged',
+        conversationId: 'conv-paged',
+        entries: mkNative(22, 'Page0'),
+      });
+    const paged = render(inspectorNode('child-paged'));
+    await screen.findByText('Page1 24');
+    // Only local reveal button shows while hiddenRecordCount > 0 (never two adjacent older buttons).
+    expect(screen.getAllByRole('button', { name: new RegExp(olderLabel) })).toHaveLength(1);
+    expect(screen.getByTestId('child-inspector-show-earlier')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('child-inspector-show-earlier'));
+    expect(paged.container.querySelectorAll('article')).toHaveLength(25);
+    expect(screen.queryByTestId('child-inspector-show-earlier')).not.toBeInTheDocument();
+    const diskBtn = screen.getByRole('button', { name: olderLabel });
+    fireEvent.click(diskBtn);
+    await screen.findByText('Page0 0');
+    expect(paged.container.querySelectorAll('article')).toHaveLength(47);
+    expect(screen.queryByRole('button', { name: new RegExp(olderLabel) })).not.toBeInTheDocument();
   });
 });

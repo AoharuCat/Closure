@@ -981,7 +981,7 @@ html[data-wallpaper="on"][data-theme="dark"]:not([data-transparency="off"])
   .agent-question-card-actions {
   background: var(--wallpaper-container-base, var(--surface-container));
 }
-.agent-question-card:not(.workbench-question) > .agent-question-card-actions {
+.agent-question-card > .agent-question-card-actions {
   margin-inline: -16px;
   padding-inline: 16px;
   border-radius: 0 0 calc(var(--borderRadiusXLarge) - 1px) calc(var(--borderRadiusXLarge) - 1px);

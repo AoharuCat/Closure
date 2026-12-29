@@ -13,9 +13,7 @@ import {
   REQUIRED_TOOL_CHECK_KINDS,
   SEARCH_CRAFT_MODES,
   formatWorldSimulationSheetForRevision,
-  researchBriefDeviationSchema,
   researchBriefSchema,
-  researchSuspensionSchema,
   verificationVerdictSchema,
   worldSimulationSheetSchema,
   type CastDeclaration,
@@ -67,10 +65,15 @@ import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contra
 import type { SessionMessage, ToolDefinition } from '../types';
 import { currentNativeChapterOperation } from './native-chapter-operation';
 import {
-  researchArchiveDependencySchema,
   runResearchArchiveAttempt,
   type ResearchArchiveDependency,
 } from './research-archive-dependencies';
+import {
+  archivedResearchBriefSchema,
+  buildArchiveSourceFingerprint,
+  resolveSuspendedArchiveReentry,
+  type ResearchArchiveSourceFingerprint,
+} from './researchArchiveReuseHelper';
 import {
   compileAntiAiCraftWorkshopRules,
   compileConditionalFeedbackFromRun,
@@ -418,6 +421,8 @@ export interface ArchivedResearchBrief {
     sourceWitnessSha256: string;
     receiptsSha256: string;
   };
+  /** Project/disk fingerprint snapshot used for fail-closed same-operation suspension override verification. */
+  sourceFingerprint?: ResearchArchiveSourceFingerprint;
   /**
    * R2-盲3（2026-08-19）：**降级核实标记**——本条 verified=false 的来源是核实器 graceful 降级直通
    * （infra 失败「尝试降级」，非真许可也非缺漏挂起）。置位条目走**分裂复用**：briefHash 同 → 简报
@@ -459,63 +464,6 @@ export interface ArchivedResearchBrief {
   };
   savedAt: string;
 }
-
-const archivedResearchBriefSchema = z.object({
-  episodeId: z.string().min(1),
-  briefHash: z.string().min(1),
-  brief: researchBriefSchema,
-  verified: z.boolean(),
-  source: z
-    .object({
-      version: z.literal(3),
-      manifest: z
-        .object({
-          operation: z.object({
-            projectPath: z.string().min(1),
-            sessionId: z.string().min(1),
-            originalRequestId: z.string().min(1),
-          }),
-          phaseOperation: z.object({
-            projectPath: z.string().min(1),
-            sessionId: z.string().min(1),
-            originalRequestId: z.string().min(1),
-          }),
-        })
-        .optional(),
-      disposition: z
-        .union([
-          z.object({ coverage: z.literal('research-only') }),
-          z.object({
-            coverage: z.literal('verified'),
-            outcome: z.enum(['pass', 'gaps', 'escalate']),
-            verdict: verificationVerdictSchema,
-          }),
-        ])
-        .optional(),
-      dependencies: z.array(researchArchiveDependencySchema),
-      preparedInputSha256: z.string().regex(/^[a-f0-9]{64}$/),
-      operation: z.object({
-        projectPath: z.string().min(1),
-        sessionId: z.string().min(1),
-        originalRequestId: z.string().min(1),
-      }),
-      contextSha256: z.string().regex(/^[a-f0-9]{64}$/),
-      sourceWitnessSha256: z.string().regex(/^[a-f0-9]{64}$/),
-      receiptsSha256: z.string().regex(/^[a-f0-9]{64}$/),
-    })
-    .optional(),
-  verifyDegraded: z.literal(true).optional(),
-  verdict: verificationVerdictSchema.optional(),
-  suspension: researchSuspensionSchema.extend({ suspendedAt: z.string().min(1) }).optional(),
-  decision: z
-    .object({
-      cardChanged: z.boolean(),
-      decidedAt: z.string().min(1),
-      approvedDeviations: z.array(researchBriefDeviationSchema).optional(),
-    })
-    .optional(),
-  savedAt: z.string().min(1),
-});
 
 /** 章档案读写 seam（缺省 fs 实现；测试注入内存 fake）。 */
 export interface WriterArchiveIo {
@@ -1767,10 +1715,16 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
           ): Promise<void> => {
             if (!episodeId) return;
             try {
+              const nativeOp = currentNativeChapterOperation();
+              const sourceFingerprint = nativeOp
+                ? undefined
+                : buildArchiveSourceFingerprint({
+                    artifacts: run.artifacts,
+                    episodeId,
+                  });
               let source: ArchivedResearchBrief['source'];
               try {
-                source =
-                  await currentNativeChapterOperation()?.captureResearchArchiveSource(verifyInput);
+                source = await nativeOp?.captureResearchArchiveSource(verifyInput);
               } catch (error) {
                 if (isAbortError(error)) throw error;
                 source = undefined;
@@ -1791,6 +1745,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                   source?.disposition?.coverage === 'verified' &&
                   source.disposition.outcome === 'pass',
                 ...(source ? { source } : {}),
+                ...(sourceFingerprint ? { sourceFingerprint } : {}),
                 savedAt: nowISO(),
                 ...(extras?.verifyDegraded === true ? { verifyDegraded: true } : {}),
                 ...(latestVerdict !== undefined ? { verdict: latestVerdict } : {}),
@@ -1855,6 +1810,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                         phase1SelfCheckBlock,
                         requiredSpecs,
                         worldSimSheet,
+                        { hasCompleteBrief: completeBriefPresent, phase1MaxRounds },
                       ),
                     ].join('\n\n'),
                     tools: readonlyTools,
@@ -1934,6 +1890,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                           phase1SelfCheckBlock,
                           requiredSpecs,
                           worldSimSheet,
+                          { hasCompleteBrief: completeBriefPresent, phase1MaxRounds },
                         )
                       );
                     },
@@ -1958,41 +1915,55 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               }
               // Prior suspension reentry: track cardChanged and preserve same-operation approved deviations.
               if (archived.suspension !== undefined) {
-                const cardChanged = archived.briefHash !== briefHash;
-                const currentOperation = currentNativeChapterOperation()?.operation;
-                const originalOperation = retainedProof?.locator.operation;
-                // Historical readonly A cannot approve actions or deviations in B.
-                // Preserve the existing same-operation reentry boundary, using the
-                // native brief rather than editable suspension evidence.
-                const approved =
-                  sourceCurrent &&
-                  !cardChanged &&
-                  currentOperation &&
-                  originalOperation &&
-                  currentOperation.projectPath === originalOperation.projectPath &&
-                  currentOperation.sessionId === originalOperation.sessionId &&
-                  currentOperation.originalRequestId === originalOperation.originalRequestId
-                    ? retainedProof!.brief.deviations
-                    : [];
-                decisionRecord = {
-                  cardChanged,
-                  decidedAt: nowISO(),
-                  ...(approved.length > 0 ? { approvedDeviations: approved } : {}),
-                };
-                if (approved.length > 0) {
-                  approvedDeviations = approvedDeviations
-                    ? [...approvedDeviations, ...approved]
-                    : approved;
+                const nativeOp = currentNativeChapterOperation();
+                const reentry = resolveSuspendedArchiveReentry({
+                  episodeId,
+                  briefHash,
+                  archived: { ...archived, suspension: archived.suspension },
+                  sourceCurrent,
+                  retainedProof,
+                  planOverrideAck,
+                  artifacts: run.artifacts,
+                  hasNativeOperation: Boolean(nativeOp),
+                  currentOperation: nativeOp?.operation,
+                  approvedDeviations,
+                  nowISO,
+                });
+                decisionRecord = reentry.decisionRecord;
+                approvedDeviations = reentry.approvedDeviations;
+                if (reentry.reused) {
+                  brief = reentry.reused.brief;
+                  skipVerification = true;
+                  latestVerdict = reentry.reused.verdict;
+                  priorMessages = reentry.reused.priorMessages;
+                  run.artifacts['research_brief'] = {
+                    brief,
+                    briefHash,
+                    reused: true,
+                    verified: true,
+                    verdict: reentry.reused.verdict,
+                    overriddenSuspension: true,
+                  };
+                  logger.info(
+                    {
+                      episodeId,
+                      reusePath: reentry.reused.path,
+                      approvedCount: approvedDeviations?.length ?? 0,
+                      priorKind: archived.suspension.kind,
+                    },
+                    'writer-node: 作者确认放行挂起且磁盘真源未变 → 安全复用已核实简报并跳过重复自查与核实',
+                  );
+                } else {
+                  logger.info(
+                    {
+                      episodeId,
+                      cardChanged: reentry.decisionRecord.cardChanged,
+                      approvedCount: reentry.decisionRecord.approvedDeviations?.length ?? 0,
+                      priorKind: archived.suspension.kind,
+                    },
+                    'writer-node: 上轮挂起重入 → 记决断方向 + 作废重查（维持原案时偏离清单记已批准）',
+                  );
                 }
-                logger.info(
-                  {
-                    episodeId,
-                    cardChanged,
-                    approvedCount: approved.length,
-                    priorKind: archived.suspension.kind,
-                  },
-                  'writer-node: 上轮挂起重入 → 记决断方向 + 作废重查（维持原案时偏离清单记已批准）',
-                );
               }
               // 复用条件三项：episodeId 同 + briefHash 同 + verified=true（D2「复用已存简报+许可」——许可随
               // 简报复用，跳过阶段一与核实零重查；verified 缺/false = 简报未获许可〔补查 last-wins 中 /

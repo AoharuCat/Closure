@@ -6,6 +6,8 @@ import {
   type ResearchArchiveDependency,
   type ResearchArchivePhase,
 } from './research-archive-dependencies';
+import { nativeChapterSourceRevision } from './researchArchiveReuseHelper';
+export { nativeChapterSourceRevision };
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { toolInputJsonSchema } from '../tool/jsonSchema';
 import type {
@@ -61,52 +63,6 @@ export function runWithNativeChapterEnhancedAttempt<T>(
   run: () => Promise<T>,
 ): Promise<T> {
   return attempt ? enhancedAttemptScope.run({ role, attempt }, run) : run();
-}
-export function nativeChapterSourceRevision(
-  input: Record<string, unknown>,
-  episodeId: string,
-): string {
-  const meta = input.meta as { theme?: unknown } | undefined;
-  const novel = input.novel as { story_decisions?: unknown } | undefined;
-  const outline = input.outline as { phases?: unknown } | undefined;
-  const fields = [
-    'creative_brief',
-    'world_setting',
-    'asset_cards',
-    'scene_graph',
-    'info_release_map',
-    'emotion_curve',
-    'growth_curve',
-    'episode_outlines',
-  ] as const;
-  const values = Object.fromEntries(
-    fields.map((field) => [
-      field,
-      { present: Object.hasOwn(input, field), value: input[field] ?? null },
-    ]),
-  );
-  const snapshot = {
-    episodeId,
-    values,
-    promiseRegistry: input.promise_registry ?? input.foreshadow_registry ?? null,
-    theme: input.project_theme ?? meta?.theme ?? null,
-    outlinePhases: input.outlinePhases ?? outline?.phases ?? null,
-    storyDecisions: input.story_decisions ?? novel?.story_decisions ?? null,
-    style: input.native_chapter_style_source ?? { state: 'not-captured' },
-  };
-  const canonical = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(canonical);
-    if (value && typeof value === 'object')
-      return Object.fromEntries(
-        Object.entries(value)
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([key, item]) => [key, canonical(item)]),
-      );
-    return value;
-  };
-  return createHash('sha256')
-    .update(JSON.stringify(canonical(snapshot)))
-    .digest('hex');
 }
 
 /** A checkpoint locator is a projection. Every use still reads native authority. */

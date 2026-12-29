@@ -54,20 +54,20 @@ workbench:
   legacyApprovalStopped: 旧补丁审核已停用。请在对话中重新说明目标和许可范围；原始记录仍保留在历史中。
   storySyncDraftSaved: 故事更新已保存为排除检索、未经核实的草稿。
   storySyncDraftUnavailable: 故事更新没有原生归档回执，目前仅保留在内存中；请保留此窗口。
-  childrenNeedSession: 新建草稿或发送消息开始会话后，即可查看子代理。
+  childrenNeedSession: 新建草案或发送消息开始会话后，即可查看子代理。
   drafts:
     title: 草案
     openConversation: 查看原会话记录
-    openSaved: 查看更新草稿
-    preparing: 正在准备草稿…
-    prepareFailed: 草稿准备失败，请重试。
-    new: 新建草稿
-    untitled: 未命名草稿
-    objectTitle: 草稿标题
-    body: 草稿正文
+    openSaved: 查看更新草案
+    preparing: 正在准备草案…
+    prepareFailed: 草案准备失败，请重试。
+    new: 新建草案
+    untitled: 未命名草案
+    objectTitle: 草案标题
+    body: 草案正文
     sources: 来源与召回
     refreshSources: 重新核对来源
-    qualificationFailed: 来源暂时无法核对，草稿编辑内容仍保留。
+    qualificationFailed: 来源暂时无法核对，草案编辑内容仍保留。
     lastChecked: 核对于 {time}
     qualification:
       current: 来源有效
@@ -88,13 +88,13 @@ workbench:
       generation-cancelled: 此次提取已取消。
       observation-failed: 暂时无法读取来源。
       no-qualified-observation: 尚未核实此来源。
-    boundary: 草稿与正文、设定相互独立。确认草稿状态不会修改正式内容。
-    search: 搜索本作品的会话草稿
+    boundary: 草案与正文、设定相互独立。确认草案状态不会修改正式内容。
+    search: 搜索本作品的会话草案
     searchPlaceholder: "搜索草案…"
     searchAction: 搜索
     newShort: 新建
-    switch: 切换草稿
-    more: 加载更多草稿
+    switch: 切换草案
+    more: 加载更多草案
     otherSession: 来自同作品的其他会话，可复制到当前会话后编辑。
     expandOriginal: 展开压缩前的原讨论
     readDiscussion: 阅读原讨论
@@ -107,16 +107,16 @@ workbench:
     emptyPreviewMarkdown: "*暂无草案正文内容*"
     bodyPlaceholder: "在此记录讨论中的草案想法、设定细节或大纲片段…（支持 {shortcut} 保存）"
     currentSessionEmpty: 当前会话暂无草案
-    listFailed: 草稿列表暂时无法读取。
-    readFailed: 这个草稿版本暂时无法读取，原输入仍保留。
+    listFailed: 草案列表暂时无法读取。
+    readFailed: 这个草案版本暂时无法读取，原输入仍保留。
     saveFailed: 保存未能确认，编辑内容仍保留。请核对最新版本后重试。
     unsaved: 未保存
     version: 第 {version} 版
-    markStatus: 草稿状态
+    markStatus: 草案状态
     exclude: 不作为后续召回依据
     excluded: 不召回
-    save: 保存草稿
-    delete: 删除草稿
+    save: 保存草案
+    delete: 删除草案
     deleteShort: 删除
     deleteConfirmTitle: 删除草案
     deleteConfirmMessage: "确定要删除草案「{title}」吗？删除后将从当前作品的草案列表中移除。"

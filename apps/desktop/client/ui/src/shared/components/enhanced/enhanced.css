@@ -634,6 +634,7 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
 }
 
 .status-bar-enhanced-pill--error.status-bar-enhanced-pill--error {
+  max-width: min(320px, 42vw);
   background: var(--error-bg);
   color: var(--error);
   border-color: color-mix(in srgb, var(--error) 45%, transparent);

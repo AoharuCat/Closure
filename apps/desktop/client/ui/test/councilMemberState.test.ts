@@ -277,4 +277,25 @@ describe('council member outcomes from actual parent/child facts', () => {
         mergedSteps[0]!.groups.map((x) => x.messages.map((m) => m.id)),
     ).toEqual([['a1', 'a2'], ['b1']]);
   });
+
+  it('isolates two rounds sharing the same role when round 1 was aborted without plan', () => {
+    const states = deriveCouncilMemberStates(
+      [
+        message({ role: 'assistant', content: `[subagent:${role}] round 1 fragment` }),
+        message({ role: 'assistant', content: 'leader summary between rounds' }),
+        child('round-2-child', true),
+      ],
+      [
+        { ...notice('n-r1'), terminalStatus: 'aborted', terminalError: 'timeout' },
+        notice('n-r2', 'round-2-child'),
+      ],
+      true,
+    );
+    expect(states).toHaveLength(2);
+    expect(findCouncilMemberState(states, { noticeId: 'n-r1' })?.status).toBe('aborted');
+    expect(findCouncilMemberState(states, { childSessionId: 'round-2-child' })?.status).toBe(
+      'running',
+    );
+    expect(findCouncilMemberState(states, { role })).toBeUndefined();
+  });
 });

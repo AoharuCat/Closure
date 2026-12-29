@@ -31,21 +31,49 @@ export function formatEpisodeDisplayLabel(
   return RAW_ID_LIKE_RE.test(episodeId.trim()) ? '当前目标章节' : episodeId;
 }
 
+export type CharacterDisplayNameMap =
+  Readonly<Record<string, string>> | ReadonlyMap<string, string>;
+
+function lookupCharacterDisplayName(
+  characterDisplayNames: CharacterDisplayNameMap | undefined,
+  key: string | undefined,
+): string | undefined {
+  if (!characterDisplayNames || !key) return undefined;
+  const raw =
+    characterDisplayNames instanceof Map
+      ? characterDisplayNames.get(key)
+      : Object.hasOwn(characterDisplayNames, key)
+        ? (characterDisplayNames as Readonly<Record<string, string>>)[key]
+        : undefined;
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 function formatCharacterSubjectDisplayLabel(
   facts: ReadContextProjectFacts,
   characterSubjectId: string | undefined,
+  characterDisplayNames?: CharacterDisplayNameMap,
 ): string {
   const raw = typeof characterSubjectId === 'string' ? characterSubjectId.trim() : '';
   if (!raw) return '指定人物';
   const matched = facts.characterSubjects?.find(
     (item) => item.subjectId === raw || item.cardId === raw,
   );
+  const displayName =
+    lookupCharacterDisplayName(characterDisplayNames, matched?.cardId) ??
+    lookupCharacterDisplayName(characterDisplayNames, raw) ??
+    lookupCharacterDisplayName(characterDisplayNames, matched?.subjectId);
+  if (displayName) return displayName;
   const candidate = matched?.cardId && !RAW_ID_LIKE_RE.test(matched.cardId) ? matched.cardId : raw;
   return RAW_ID_LIKE_RE.test(candidate) ? '已选定人物' : candidate;
 }
 
-export function scopeCopy(f: ReadContextProjectFacts, s: ReadContextChoice['selection']) {
-  const c = formatCharacterSubjectDisplayLabel(f, s.characterSubjectId);
+export function scopeCopy(
+  f: ReadContextProjectFacts,
+  s: ReadContextChoice['selection'],
+  characterDisplayNames?: CharacterDisplayNameMap,
+) {
+  const c = formatCharacterSubjectDisplayLabel(f, s.characterSubjectId, characterDisplayNames);
   const k = s.hBoundary !== 'target-chapter' ? 0 : { author: 1, reader: 2, character: 3 }[s.pov];
   return [
     '看全书大纲与伏笔\n（适合开书 / 跨卷统筹）\n允许 AI 读取全书大纲、隐藏设定与后文伏笔（计划与推测不视为已发生正文）。',
@@ -60,11 +88,12 @@ export function buildReadContextCandidates(input: {
   choices: readonly ReadContextChoice[];
   contexts: readonly NativeReadContext[];
   ordinalMetadata?: ReadOrdinalDomainOptions;
+  characterDisplayNames?: CharacterDisplayNameMap;
 }): NativeReadContextQuestion['candidates'] {
-  const { facts, choices, contexts, ordinalMetadata } = input;
+  const { facts, choices, contexts, ordinalMetadata, characterDisplayNames } = input;
   const distinctEpisodeIds = new Set(choices.map((choice) => choice.episodeId));
   const baseHeadlines = choices.map((choice) => {
-    const [mode, tag] = scopeCopy(facts, choice.selection);
+    const [mode, tag] = scopeCopy(facts, choice.selection, characterDisplayNames);
     return `${mode}${tag}`;
   });
   const hasDuplicateBaseHeadline = new Set(baseHeadlines).size < baseHeadlines.length;
@@ -72,7 +101,7 @@ export function buildReadContextCandidates(input: {
   return contexts.map((context, index) => {
     const choice = choices[index]!;
     const episodeLabel = formatEpisodeDisplayLabel(facts, choice.episodeId);
-    const [mode, tag, scope] = scopeCopy(facts, choice.selection);
+    const [mode, tag, scope] = scopeCopy(facts, choice.selection, characterDisplayNames);
     let time = '';
     let timeSuffix = '';
     if (context.t.kind === 'ordinal-bound') {

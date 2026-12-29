@@ -24,21 +24,36 @@ import { isAbortError } from '../nodes/llm-node';
 import { logger } from '../logger';
 import type { ExplicitChildInvokeOptions, ToolContext } from '../types';
 import {
+  CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS,
+  CHAIN_CONSULTATION_HARD_CAPS,
+  DEFAULT_COUNCIL_PERSPECTIVES,
+  GOLDEN_OPENING_COUNCIL_PERSPECTIVES,
+  POSTWRITE_CONSULTATION_LIMITS,
   PREWRITE_CONSULTATION_LIMITS,
+  buildCouncilMemberDisciplineNote,
   combineAbortSignals,
   createStageTimeoutSignal,
+  detectGoldenOpeningConsultation,
   parseCouncilMemberLines,
   raceWithAbort,
-  resolveEffectiveMaxRounds,
+  resolveConsultationStageBudget,
   synthesizePlotCouncilResolution,
+  throwIfSignalAborted,
   type CouncilMemberDigest,
+  type CouncilPerspectiveSpec,
 } from './chainConsultationGuards';
 
 export {
+  CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS,
+  CHAIN_CONSULTATION_HARD_CAPS,
   CHAIN_CONSULTATION_TOOL_IDS,
+  GOLDEN_OPENING_COUNCIL_PERSPECTIVES,
+  POSTWRITE_CONSULTATION_LIMITS,
   PREWRITE_CONSULTATION_LIMITS,
+  detectGoldenOpeningConsultation,
   synthesizePlotCouncilResolution,
   type CouncilMemberDigest,
+  type CouncilPerspectiveSpec,
 };
 
 export const CHAIN_RESEARCHER_ROLE = 'chain-researcher' as const;
@@ -51,7 +66,7 @@ export const DEFAULT_CHAIN_CONSULTATION_LIMITS = {
   maxResearchCalls: 12,
   maxCouncilCalls: 8,
   maxCouncilMembers: 3,
-  maxRounds: 60,
+  maxRounds: CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds,
 } as const;
 
 const FORBIDDEN_CONSULTATION_CHILD_TOOLS = new Set<string>([
@@ -202,9 +217,11 @@ export function createChainConsultationBudget(
         rec?.maxCouncilMembers,
         DEFAULT_CHAIN_CONSULTATION_LIMITS.maxCouncilMembers,
       ),
-    maxRounds:
+    maxRounds: Math.min(
+      CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds,
       overrides?.maxRounds ??
-      normalizeLimitInt(rec?.maxRounds, DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds),
+        normalizeLimitInt(rec?.maxRounds, DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds),
+    ),
   };
 }
 
@@ -242,14 +259,6 @@ export async function readChapterConsultationMode(
     // Missing or malformed settings file falls back cleanly to auto.
   }
   return 'auto';
-}
-
-function throwIfSignalAborted(signal: AbortSignal): void {
-  if (signal.aborted) {
-    throw signal.reason instanceof Error
-      ? signal.reason
-      : new DOMException('chain consultation aborted', 'AbortError');
-  }
 }
 
 const NON_TEXT_MODEL_ID_PATTERN =
@@ -366,8 +375,13 @@ export async function executeChainDeepResearch(
     activeCtx.abort,
     localAbort,
   );
-  const stageTimeout = createStageTimeoutSignal(parentSignal, input.timeoutMs);
-  const effectiveMaxRounds = resolveEffectiveMaxRounds(activeCtx.budget.maxRounds, input.maxRounds);
+  const { effectiveMaxRounds, effectiveTimeoutMs } = resolveConsultationStageBudget(
+    'research',
+    activeCtx.budget.maxRounds,
+    input.maxRounds,
+    input.timeoutMs,
+  );
+  const stageTimeout = createStageTimeoutSignal(parentSignal, effectiveTimeoutMs);
   try {
     throwIfSignalAborted(parentSignal);
     if (activeCtx.budget.researchCalls >= activeCtx.budget.maxResearchCalls) {
@@ -436,7 +450,7 @@ export async function executeChainDeepResearch(
     logger.warn(
       {
         episodeId: activeCtx.episodeId,
-        ...(isTimeout ? { timeoutMs: input.timeoutMs } : {}),
+        ...(isTimeout ? { timeoutMs: effectiveTimeoutMs } : {}),
         err: err instanceof Error ? err.message : String(err),
       },
       isTimeout
@@ -449,7 +463,7 @@ export async function executeChainDeepResearch(
       budgetLimit: activeCtx.budget.maxResearchCalls,
       code: isTimeout ? 'research_timeout' : 'research_execution_failed',
       error: isTimeout
-        ? `链内深度研究达到阶段超时上限（${input.timeoutMs}ms），已降级跳过并继续写作。`
+        ? `链内深度研究达到阶段超时上限（${effectiveTimeoutMs}ms），已降级跳过并继续写作。`
         : err instanceof Error
           ? err.message
           : String(err),
@@ -459,48 +473,6 @@ export async function executeChainDeepResearch(
     cleanupParent();
   }
 }
-
-export interface CouncilPerspectiveSpec {
-  perspective: string;
-  instruction: string;
-}
-
-const DEFAULT_COUNCIL_PERSPECTIVES: readonly CouncilPerspectiveSpec[] = [
-  {
-    perspective: '戏剧张力与节奏掌控',
-    instruction:
-      '聚焦本章戏剧冲突是否足够锐利、高信息差压迫感是否到位、推进与留白节奏是否张弛有度，直指平庸套路并给出可落笔的增强建议。',
-  },
-  {
-    perspective: '人物心理与潜台词',
-    instruction:
-      '聚焦涉事角色在各自信息与创伤约束下的真实心理动机、潜台词反差、情绪递进与人设自洽（防 OOC、防降智、防模板化说教）。',
-  },
-  {
-    perspective: '逻辑自洽与时间线线索',
-    instruction:
-      '聚焦前后伏笔、因果证据链、时间线顺序、空间可达性与角色认知隔离（防吃书、防全知泄密、保悬疑推理公平线索）。',
-  },
-];
-
-/** Wave 8 P0-09：黄金前三章开篇专项会诊三席视角（取代查不存在前文的 continuity 视角）。 */
-export const GOLDEN_OPENING_COUNCIL_PERSPECTIVES: readonly CouncilPerspectiveSpec[] = [
-  {
-    perspective: '开篇前 1000 字抓力与核心卖点首秀',
-    instruction:
-      '聚焦开篇前 1000 字能否迅速抛出切身危机/强悬念/高代入情境，核心卖点与预期钩子是否可视化落地（用事件与感官展示而非口号），以及章末留存钩是否够狠。',
-  },
-  {
-    perspective: '防设定百科开场与信息投喂节奏',
-    instruction:
-      '严查是否存在「设定说明书式开局 / 大段背景科普 / 世界观独白灌水 / 慢热铺垫」，强制把世界规则与金手指代价融进主角动作、冲突与五感交互，做到边打边立世界观。',
-  },
-  {
-    perspective: '具名人物预算控制（≤ 5 人）与主角立钩',
-    instruction:
-      '严查前 3 章出场具名人物是否超载（严控具名人物 ≤ 5 人，点名可降格为无名群演或职称代称的背景人物以防读者记忆过载），同时核查主角核心欲望、鲜明反差与即时行动动机是否立住。',
-  },
-];
 
 export interface ChainPlotCouncilInput {
   topic: string;
@@ -553,8 +525,13 @@ export async function executeChainPlotCouncil(
     activeCtx.abort,
     localAbort,
   );
-  const stageTimeout = createStageTimeoutSignal(parentSignal, input.timeoutMs);
-  const effectiveMaxRounds = resolveEffectiveMaxRounds(activeCtx.budget.maxRounds, input.maxRounds);
+  const { effectiveMaxRounds, effectiveTimeoutMs } = resolveConsultationStageBudget(
+    'council',
+    activeCtx.budget.maxRounds,
+    input.maxRounds,
+    input.timeoutMs,
+  );
+  const stageTimeout = createStageTimeoutSignal(parentSignal, effectiveTimeoutMs);
   try {
     throwIfSignalAborted(parentSignal);
     if (activeCtx.budget.councilCalls >= activeCtx.budget.maxCouncilCalls) {
@@ -608,7 +585,7 @@ export async function executeChainPlotCouncil(
           const instruction = [
             spec.instruction,
             input.instruction?.trim() ?? '',
-            `【链内静默只读纪律】仅可使用 6 个只读检索门面（最多 ${effectiveMaxRounds} 轮），严禁调用写工具、提问或再次派发会诊；直接按「方向/理由/展开」格式给出独立真实判断。`,
+            buildCouncilMemberDisciplineNote(effectiveMaxRounds),
           ]
             .filter(Boolean)
             .join('\n');
@@ -650,7 +627,7 @@ export async function executeChainPlotCouncil(
       activeCtx.syncBudgetArtifact?.();
       if (isTimeout) {
         logger.warn(
-          { episodeId: activeCtx.episodeId, timeoutMs: input.timeoutMs },
+          { episodeId: activeCtx.episodeId, timeoutMs: effectiveTimeoutMs },
           'chain-consultation: chain-council-member hit stage wall-clock timeout; degrading non-fatal',
         );
       }
@@ -660,7 +637,7 @@ export async function executeChainPlotCouncil(
         budgetLimit: activeCtx.budget.maxCouncilCalls,
         code: isTimeout ? 'council_timeout' : 'council_no_valid_opinions',
         error: isTimeout
-          ? `剧情议会达到阶段超时上限（${input.timeoutMs}ms），已降级跳过并继续写作。`
+          ? `剧情议会达到阶段超时上限（${effectiveTimeoutMs}ms），已降级跳过并继续写作。`
           : firstNonAbortError instanceof Error
             ? firstNonAbortError.message
             : '议会成员均未返回有效意见。',
@@ -668,7 +645,11 @@ export async function executeChainPlotCouncil(
     }
     if (isTimeout) {
       logger.warn(
-        { episodeId: activeCtx.episodeId, timeoutMs: input.timeoutMs, opinions: opinions.length },
+        {
+          episodeId: activeCtx.episodeId,
+          timeoutMs: effectiveTimeoutMs,
+          opinions: opinions.length,
+        },
         'chain-consultation: chain-council-member partially timed out; keeping completed opinions',
       );
     }
@@ -688,7 +669,7 @@ export async function executeChainPlotCouncil(
     logger.warn(
       {
         episodeId: activeCtx.episodeId,
-        ...(isTimeout ? { timeoutMs: input.timeoutMs } : {}),
+        ...(isTimeout ? { timeoutMs: effectiveTimeoutMs } : {}),
         err: err instanceof Error ? err.message : String(err),
       },
       isTimeout
@@ -701,7 +682,7 @@ export async function executeChainPlotCouncil(
       budgetLimit: activeCtx.budget.maxCouncilCalls,
       code: isTimeout ? 'council_timeout' : 'council_execution_failed',
       error: isTimeout
-        ? `剧情议会达到阶段超时上限（${input.timeoutMs}ms），已降级跳过并继续写作。`
+        ? `剧情议会达到阶段超时上限（${effectiveTimeoutMs}ms），已降级跳过并继续写作。`
         : err instanceof Error
           ? err.message
           : String(err),
@@ -710,30 +691,6 @@ export async function executeChainPlotCouncil(
     stageTimeout.cleanup();
     cleanupParent();
   }
-}
-
-const GOLDEN_OPENING_REASON_RE = /^golden-opening-first-3(?:\(index=(\d+)\))?/;
-
-export function detectGoldenOpeningConsultation(
-  assessment: Pick<ChapterImportanceAssessment, 'reasons'>,
-  episodeIndex?: number,
-): { isGoldenOpening: boolean; episodeIndex?: number } {
-  if (typeof episodeIndex === 'number' && episodeIndex >= 0 && episodeIndex <= 2) {
-    return { isGoldenOpening: true, episodeIndex };
-  }
-  for (const reason of assessment.reasons) {
-    const match = GOLDEN_OPENING_REASON_RE.exec(reason);
-    if (match) {
-      const parsedIdx = match[1] !== undefined ? Number(match[1]) : undefined;
-      return {
-        isGoldenOpening: true,
-        ...(parsedIdx !== undefined && Number.isInteger(parsedIdx)
-          ? { episodeIndex: parsedIdx }
-          : {}),
-      };
-    }
-  }
-  return { isGoldenOpening: false };
 }
 
 export async function runPreWriteImportanceConsultation(args: {

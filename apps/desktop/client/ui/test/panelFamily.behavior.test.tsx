@@ -120,7 +120,9 @@ describe('PanelShell', () => {
 
     expect(screen.getByText("Couldn't load")).toBeInTheDocument();
     expect(screen.getByText('Disk unavailable')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const retryButton = screen.getByRole('button', { name: 'Retry' });
+    expect(retryButton).toHaveAttribute('aria-label', 'Retry');
+    fireEvent.click(retryButton);
     expect(onRetry).toHaveBeenCalledTimes(1);
 
     expect(screen.getByText('3')).toHaveClass('closure-panel__count');

@@ -55,11 +55,19 @@ export type ReadonlyChildEntry = {
 export type FormattedChildToolEntry = {
   header: string;
   body: string;
+  fullBody?: string;
   isJson: boolean;
   truncated: boolean;
 };
 
 const CHILD_TOOL_BODY_MAX_CHARS = 1200;
+
+/** Extracts and localizes only the tool entry header without parsing the payload. */
+export function formatChildToolHeader(rawTool: string, t: (key: string) => string): string {
+  const nl = rawTool.indexOf('\n');
+  const rawName = (nl >= 0 ? rawTool.slice(0, nl) : rawTool).trim();
+  return rawName ? toolLabel(rawName, t) : t('agent.childRecordTool');
+}
 
 /** Localizes a child tool record header via `toolLabel` and folds large/JSON payloads cleanly. */
 export function formatChildToolEntry(
@@ -67,9 +75,8 @@ export function formatChildToolEntry(
   t: (key: string) => string,
 ): FormattedChildToolEntry {
   const nl = rawTool.indexOf('\n');
-  const rawName = (nl >= 0 ? rawTool.slice(0, nl) : rawTool).trim();
   const rawBody = nl >= 0 ? rawTool.slice(nl + 1).trim() : '';
-  const header = rawName ? toolLabel(rawName, t) : t('agent.childRecordTool');
+  const header = formatChildToolHeader(rawTool, t);
   if (!rawBody) return { header, body: '', isJson: false, truncated: false };
   let formatted = rawBody;
   let isJson = false;
@@ -88,6 +95,7 @@ export function formatChildToolEntry(
   return {
     header,
     body: truncated ? `${formatted.slice(0, CHILD_TOOL_BODY_MAX_CHARS)}\n…` : formatted,
+    ...(truncated ? { fullBody: formatted } : {}),
     isJson,
     truncated,
   };

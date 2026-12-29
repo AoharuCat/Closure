@@ -122,10 +122,10 @@
       "file": "apps/desktop/agent/src/nodes/chapter-nodes.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2567 lines (limit 800)",
-      "line": 2567,
+      "sample": "2474 lines (limit 800)",
+      "line": 2474,
       "count": 1,
-      "maxLines": 2567
+      "maxLines": 2474
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/emotion-verify-node.ts|<file-lines>|max-lines:800",
@@ -177,10 +177,10 @@
       "file": "apps/desktop/agent/src/nodes/native-chapter-operation.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1400 lines (limit 800)",
-      "line": 1400,
+      "sample": "1356 lines (limit 800)",
+      "line": 1356,
       "count": 1,
-      "maxLines": 1400
+      "maxLines": 1356
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/postWriteCompactPipeline.ts|<file-lines>|max-lines:800",
@@ -254,10 +254,10 @@
       "file": "apps/desktop/agent/src/nodes/writer-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2748 lines (limit 800)",
-      "line": 2748,
+      "sample": "2719 lines (limit 800)",
+      "line": 2719,
       "count": 1,
-      "maxLines": 2748
+      "maxLines": 2719
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/prose/negativeMicroProbe.ts|<file-lines>|max-lines:800",
@@ -364,10 +364,10 @@
       "file": "apps/desktop/agent/src/tool/chain-consultation-tools.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1002 lines (limit 800)",
-      "line": 1002,
+      "sample": "959 lines (limit 800)",
+      "line": 959,
       "count": 1,
-      "maxLines": 1002
+      "maxLines": 959
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/tool/diagnose-impacts.ts|<file-lines>|max-lines:800",
@@ -1816,10 +1816,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/WorkbenchTaskCapsule.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "928 lines (limit 800)",
-      "line": 928,
+      "sample": "927 lines (limit 800)",
+      "line": 927,
       "count": 1,
-      "maxLines": 928
+      "maxLines": 927
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/assets/AssetsPanel.tsx|<file-lines>|max-lines:800",
@@ -3675,10 +3675,10 @@
       "file": "packages/pi-runtime-host/src/runtime/piDurable/readContextQuestions.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1269 lines (limit 800)",
-      "line": 1269,
+      "sample": "1260 lines (limit 800)",
+      "line": 1260,
       "count": 1,
-      "maxLines": 1269
+      "maxLines": 1260
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/atlas/commands.ts|<file-lines>|max-lines:800",
@@ -4378,10 +4378,10 @@
       "file": "apps/desktop/agent/src/nodes/research-archive-dependencies.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "745 lines (limit 500)",
-      "line": 745,
+      "sample": "733 lines (limit 500)",
+      "line": 733,
       "count": 1,
-      "maxLines": 745
+      "maxLines": 733
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/research-verifier.ts|<file-lines>|max-lines:500",
@@ -5324,10 +5324,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/workbenchDrafts.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "669 lines (limit 500)",
-      "line": 669,
+      "sample": "651 lines (limit 500)",
+      "line": 651,
       "count": 1,
-      "maxLines": 669
+      "maxLines": 651
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/security/domainAction.ts|<file-lines>|max-lines:500",
@@ -6303,10 +6303,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/ChainTimeline.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "624 lines (limit 500)",
-      "line": 624,
+      "sample": "617 lines (limit 500)",
+      "line": 617,
       "count": 1,
-      "maxLines": 624
+      "maxLines": 617
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/chainTimelineView.ts|<file-lines>|max-lines:500",
@@ -7700,10 +7700,10 @@
       "file": "packages/shared-contracts/src/contracts/workbench.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "673 lines (limit 500)",
-      "line": 673,
+      "sample": "672 lines (limit 500)",
+      "line": 672,
       "count": 1,
-      "maxLines": 673
+      "maxLines": 672
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/shared-contracts/src/contracts/world-sim-presets.ts|<file-lines>|max-lines:500",
@@ -16907,7 +16907,7 @@
       "symbol": "isSessionDeletedOnDisk->existsSync",
       "anchor": "e1eda30bab451f90",
       "sample": "if (existsSync(path.join(root, dirName, 'sessions', `${sessionId}.jsonl.deleted`))) {",
-      "line": 127,
+      "line": 130,
       "count": 1
     },
     {
@@ -16917,7 +16917,7 @@
       "symbol": "resolvePiDurableSqlitePath->existsSync",
       "anchor": "c09a9c4406ba78f5",
       "sample": "if (existsSync(candidate)) return candidate;",
-      "line": 65,
+      "line": 68,
       "count": 1
     },
     {

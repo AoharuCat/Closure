@@ -10,11 +10,14 @@ import {
   sameReadOrdinalDomain,
 } from '@closure/shared-contracts';
 import type {
+  AutoCreateChapterPlan,
   NativeReadContext,
   NativeReadContextQuestion,
   NativeReadContextQuestionInput,
   NativeReadContextQuestionAnswer,
   NativeReadContextResolution,
+  PiNativeManualChapterAuthorRef,
+  PiNativeManualChapterInput,
   PiNativeOperationRef,
   PiNativeLiveToolOccurrence,
   ReadContextChoice,
@@ -31,6 +34,7 @@ import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/sto
 import { buildManualCreatedFactsHash } from './nativeChapterReadHelpers';
 import {
   buildReadContextCandidates,
+  type CharacterDisplayNameMap,
   formatEpisodeDisplayLabel,
   scopeCopy,
 } from './readContextCandidateHeadlines';
@@ -51,7 +55,7 @@ interface Stored {
   version: 1;
   operation: PiNativeOperationRef;
   occurrence?: PiNativeLiveToolOccurrence;
-  manual?: import('@closure/shared-contracts').PiNativeManualChapterAuthorRef;
+  manual?: PiNativeManualChapterAuthorRef;
   params: unknown;
   questionId: string;
   root: ReadQuestionRoot;
@@ -130,11 +134,16 @@ interface Ports {
     operation: PiNativeOperationRef,
   ) => {
     root: ReadQuestionRoot;
-    author: import('@closure/shared-contracts').PiNativeManualChapterAuthorRef;
-    request: import('@closure/shared-contracts').PiNativeManualChapterInput;
+    author: PiNativeManualChapterAuthorRef;
+    request: PiNativeManualChapterInput;
     chapterId: string;
-    createPlan?: import('@closure/shared-contracts').AutoCreateChapterPlan;
+    createPlan?: AutoCreateChapterPlan;
   };
+  characterDisplayNames?: (scope: {
+    sessionId: string;
+    episodeIds: readonly string[];
+    chapterId?: string;
+  }) => CharacterDisplayNameMap;
   current: (
     tx: BetterSqliteTransactionContext,
     operation: PiNativeOperationRef,
@@ -161,24 +170,14 @@ interface Ports {
     storedFactsHash: string,
     currentFacts: ReadContextProjectFacts,
   ) => boolean;
-  readWorkbenchInTx?: (
-    tx: BetterSqliteTransactionContext,
-    conversationId: string,
-  ) => WorkbenchAuthority | undefined;
+  readWorkbenchInTx?: (tx: Tx, conversationId: string) => WorkbenchAuthority | undefined;
 }
-const record = (
-  tx: BetterSqliteTransactionContext,
-  table: 'entries' | 'tasks' | 'submissions',
-  id: number,
-): any => {
+type Tx = BetterSqliteTransactionContext;
+const record = (tx: Tx, table: 'entries' | 'tasks' | 'submissions', id: number): any => {
   const row = tx.getSync<{ record: string }>(`SELECT record FROM ${table} WHERE id=?`, id);
   return row ? JSON.parse(row.record) : undefined;
 };
-const submission = (
-  tx: BetterSqliteTransactionContext,
-  conversationId: string,
-  requestId: string,
-): any => {
+const submission = (tx: Tx, conversationId: string, requestId: string): any => {
   const row = tx.getSync<{ record: string }>(
     'SELECT record FROM submissions WHERE conversation_id=? AND request_id=?',
     Number(conversationId),
@@ -335,9 +334,7 @@ export function createReadContextQuestions(ports: Ports) {
     const facts = ports.facts();
     if (!facts) return fail('source-unavailable');
     await ports.validateSource(input.operation, input.toolOccurrence);
-    // Explicit actual-time operands are supported on the genuine ask_author
-    // route. Legacy choices acquire neither a registration prerequisite nor a
-    // point inferred from their old numeric record-order ceiling.
+    // Explicit actual-time operands require the genuine ask_author route.
     const hasOrdinal = choices.some((choice) => choice.selection.ordinalDomainRef !== undefined);
     if (hasOrdinal && input.toolOccurrence.toolName !== 'ask_author')
       return fail('question-invalid');
@@ -369,8 +366,7 @@ export function createReadContextQuestions(ports: Ports) {
           hash: nativeSourceHash,
         };
         let built = buildNativeReadContext(buildInput);
-        // 0-chapter / uncreated target chapter: resolve its canonical planned stem via planAutoCreateChapter
-        // (matching publishManual) instead of deadlocking with chapter-unresolved when the episode exists in episode_outlines.
+        // 0-chapter / uncreated target chapter: resolve planned stem via planAutoCreateChapter.
         if (
           !built.ok &&
           built.reason === 'chapter-unresolved' &&
@@ -395,6 +391,10 @@ export function createReadContextQuestions(ports: Ports) {
         choices,
         contexts,
         ordinalMetadata: ordinal?.metadata,
+        characterDisplayNames: ports.characterDisplayNames?.({
+          sessionId: input.operation.sessionId,
+          episodeIds: choices.map((choice) => choice.episodeId),
+        }),
       });
       return {
         version: 1,
@@ -479,7 +479,15 @@ export function createReadContextQuestions(ports: Ports) {
         return throwBuildReadContextFailure(built.reason, choice, facts, actual.root.workId);
       }
       const episodeLabel = formatEpisodeDisplayLabel(facts, choice.episodeId);
-      const [mode, , scope] = scopeCopy(facts, choice.selection);
+      const [mode, , scope] = scopeCopy(
+        facts,
+        choice.selection,
+        ports.characterDisplayNames?.({
+          sessionId: operation.sessionId,
+          episodeIds: [choice.episodeId],
+          chapterId: actual.chapterId,
+        }),
+      );
       const t = choice.selection.storyTime;
       const detail = `目标：${episodeLabel}；范围：${mode}。${scope}${t === undefined ? '' : `故事时间不晚于 ${t}。`}`;
       const candidates = [{ headline: '按列明的阅读范围准备本章', detail }];
@@ -529,7 +537,7 @@ export function createReadContextQuestions(ports: Ports) {
     };
   }
   async function resolveManual(input: {
-    author: import('@closure/shared-contracts').PiNativeManualChapterAuthorRef;
+    author: PiNativeManualChapterAuthorRef;
     episodeId?: string;
     expectedContextSha256?: string;
   }): Promise<NativeReadContextResolution> {
@@ -1043,18 +1051,7 @@ export function createReadContextQuestions(ports: Ports) {
     return { kind: 'no-history' };
   };
 
-  /**
-   * Graceful sequential-chapter readContext initialization under an active, non-revoked
-   * author workbench execution grant with chapter-writing tools.
-   * Fail-closed invariants preserved:
-   * - Only applies when zero read-context questions were answered in this conversation and no recovery bound exists;
-   * - Requires an active native workbench `execution` grant with chapter-writing tools;
-   * - Requires every episode strictly prior to `targetOrdinal` to already have a landed chapter
-   *   (so on a 0-chapter book only ordinal 0 passes while ordinal 1+ fails closed; once chapter 1
-   *   is landed, sequential progression to chapter 2 passes with strict `chapter-bounded` scope);
-   * - Always binds `pov: 'author'` and `hBoundary: 'target-chapter'` (never leaks future chapters);
-   * - Keeps `t` as `unknown` (author-story-time-unspecified) so no unverified story-time world reads occur.
-   */
+  /** Sequential-chapter readContext fallback under an active author execution grant (fail-closed, prior chapters required). */
   const firstChapterExecutionFallback = (
     tx: BetterSqliteTransactionContext,
     operation: PiNativeOperationRef,
@@ -1113,9 +1110,7 @@ export function createReadContextQuestions(ports: Ports) {
     });
     return built.ok ? built.context : undefined;
   };
-  /** Synchronous read half for a caller's existing native transaction. The caller
-   * performs async source validation first; this rechecks current native facts,
-   * every ancestor, accepted question/answer proofs and the pinned scope in tx. */
+  /** Synchronous read half inside caller tx (async source validation runs before). */
   function resolveInTx(
     tx: BetterSqliteTransactionContext,
     input: ResolveInput,
@@ -1185,11 +1180,7 @@ export function createReadContextQuestions(ports: Ports) {
         } else if (!context) return { status: 'unavailable', reason: 'ancestor-unavailable' };
       }
       if (!context) return { status: 'unavailable', reason: 'legacy-missing-evidence' };
-      // A model target can narrow a bound, but cannot establish another target's pre-edit privilege.
-      // Under an active execution session where the author already selected `author` POV,
-      // root turns may retarget via `authorExecutionSessionContinuation`; descendant turns
-      // (`chain.length > 1`) may also resolve to `input.episodeId` ONLY when `narrowReadContext`
-      // proves no scope widening relative to the inherited/ancestor bound.
+      // A model target can narrow a bound but never widen an inherited/ancestor scope.
       if (input.episodeId && input.episodeId !== context.target.episodeId) {
         const continuation =
           rootOperation && rootCurrent

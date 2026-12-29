@@ -251,7 +251,7 @@ export function createReadonlyConvergenceGuard(args: {
   let fallbackRoundSeq = 0;
 
   const isFinalRoundDisabled = (): boolean =>
-    args.maxRounds >= 3 && observedRounds.size >= args.maxRounds - 1;
+    args.maxRounds >= 2 && observedRounds.size >= args.maxRounds - 1;
 
   const wrappedTools: ToolDefinition[] = args.tools.map((tool) => ({
     ...tool,
@@ -294,7 +294,7 @@ export function createReadonlyConvergenceGuard(args: {
         }
       }
 
-      if (args.maxRounds < 3 || shouldSkipPlainTextConvergenceSuffix(tool.id)) {
+      if (args.maxRounds < 2 || shouldSkipPlainTextConvergenceSuffix(tool.id)) {
         return result;
       }
       if (observedRounds.size >= args.maxRounds - 1) {

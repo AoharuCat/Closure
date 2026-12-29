@@ -31,8 +31,10 @@ import type { HostEnhancedAndChapterSupport } from '../support/createEnhancedAnd
 import type { createCompletedRootReadWitness } from './completedRootReadWitness';
 import type { createQuestionOperationBinding } from './questionOperationBinding';
 import {
+  buildCharacterDisplayNameMap,
   formatAvailableCharacterCardsHint,
   loadCharacterCardDirectoryForQuestionInput,
+  loadProjectCharacterCardDirectory,
   normalizeReadContextQuestionInput,
   resolveNormalizedCaptureParamsHash,
 } from './readContextCharacterAlias';
@@ -77,6 +79,15 @@ export function createHostReadContextQuestions(
   const readContextQuestions = createReadContextQuestions({
     projectPath,
     facts: () => readReadContextProjectFacts(projectPath),
+    characterDisplayNames: ({ sessionId, episodeIds, chapterId }) => {
+      const uniqueEpisodes = [...new Set(episodeIds.filter(Boolean))];
+      const cards = loadProjectCharacterCardDirectory(projectPath, {
+        sessionId,
+        ...(uniqueEpisodes.length === 1 ? { targetEpisodeId: uniqueEpisodes[0] } : {}),
+        ...(chapterId ? { targetChapterId: chapterId } : {}),
+      });
+      return buildCharacterDisplayNameMap(cards);
+    },
     readWorkbenchInTx: (tx, conversationId) => {
       const host = mutable.state;
       return host && !host.closed

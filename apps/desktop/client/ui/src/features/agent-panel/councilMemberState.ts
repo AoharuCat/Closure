@@ -129,18 +129,42 @@ export function deriveCouncilMemberStates(
     return matches.length === 1 ? matches[0] : undefined;
   };
 
+  const isActiveStatus = (status: CouncilMemberState['status']) =>
+    status === 'queued' || status === 'unknown' || status === 'running';
+  let fallbackRound = 0;
+  let lastWasCouncilMsg = false;
   for (const message of messages.slice(latestStart)) {
     const role = message.childSource?.role ?? parseChildTag(message.content)?.role;
     const parsed = role ? parseCouncilMemberRole(role) : null;
     if (role && parsed) {
+      lastWasCouncilMsg = true;
       const childId = message.childSource?.childSessionId;
       const roleState = forRole(role);
-      let state =
-        forChild(childId) ?? (roleState?.childSessionId === undefined ? roleState : undefined);
+      const canJoinPlanSeat =
+        latestEntry !== undefined &&
+        roleState?.planEntryId === latestEntry &&
+        roleState.childSessionId === undefined;
+      let state = childId
+        ? (forChild(childId) ?? (canJoinPlanSeat ? roleState : undefined))
+        : canJoinPlanSeat
+          ? roleState
+          : undefined;
       if (!state && !latestEntry) {
-        const key = childId ? `child:${childId}` : `role:${role}`;
-        state = states.get(key) ?? { key, status: 'unknown' };
-        states.set(key, state);
+        if (childId) {
+          const key = `child:${childId}`;
+          state = states.get(key) ?? { key, status: 'unknown' };
+          states.set(key, state);
+        } else {
+          const roundKey = `role:${fallbackRound}:${role}`;
+          const existing = states.get(roundKey);
+          if (existing && !existing.childSessionId && isActiveStatus(existing.status)) {
+            state = existing;
+          } else {
+            const key = existing ? `role:${++fallbackRound}:${role}` : roundKey;
+            state = { key, status: 'unknown' };
+            states.set(key, state);
+          }
+        }
       }
       if (state) {
         state.childSessionId ??= childId;
@@ -148,7 +172,7 @@ export function deriveCouncilMemberStates(
         state.modelId ??= parsed.modelId ?? message.generatedBy?.modelId;
         state.perspective ??= parsed.perspective;
         if (
-          ['queued', 'unknown', 'running'].includes(state.status) &&
+          isActiveStatus(state.status) &&
           (message.streaming ||
             (running &&
               notices.some(
@@ -160,6 +184,9 @@ export function deriveCouncilMemberStates(
         )
           state.status = 'running';
       }
+    } else if (lastWasCouncilMsg && (message.role === 'user' || message.role === 'assistant')) {
+      fallbackRound += 1;
+      lastWasCouncilMsg = false;
     }
 
     for (const result of message.toolResults ?? []) {
@@ -195,9 +222,27 @@ export function deriveCouncilMemberStates(
     const role = notice.scopeLabel;
     if (!role || !parseCouncilMemberRole(role)) continue;
     const roleState = forRole(role);
-    let state =
-      forChild(notice.childSessionId) ??
-      (roleState && (!notice.childSessionId || !roleState.childSessionId) ? roleState : undefined);
+    const canJoinPlanSeat =
+      latestEntry !== undefined &&
+      roleState?.planEntryId === latestEntry &&
+      !roleState.childSessionId;
+    const unattachedMatches = !notice.childSessionId
+      ? [...states.values()].filter(
+          (candidate) =>
+            candidate.role === role &&
+            !candidate.childSessionId &&
+            (!candidate.noticeId || candidate.noticeId === notice.id),
+        )
+      : [];
+    let state = notice.childSessionId
+      ? (forChild(notice.childSessionId) ?? (canJoinPlanSeat ? roleState : undefined))
+      : unattachedMatches.length === 1
+        ? unattachedMatches[0]
+        : roleState &&
+            !roleState.childSessionId &&
+            (!roleState.noticeId || roleState.noticeId === notice.id)
+          ? roleState
+          : undefined;
     if (!state && latestEntry) continue; // A prior round's notice cannot create a seat in the current plan.
     if (!state) {
       const parsed = parseCouncilMemberRole(role)!;

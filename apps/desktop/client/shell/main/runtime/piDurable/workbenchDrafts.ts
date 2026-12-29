@@ -20,7 +20,10 @@ import {
   resolveWorkbenchDraftAllowAdult,
   resolveWorkbenchDraftWriteScope,
 } from '../../ipc/dualTrackShellHelpers';
-import { BetterSqliteAdapter, type BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import {
+  BetterSqliteAdapter,
+  type BetterSqliteTransactionContext,
+} from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 const RETAINED_VERSIONS = 20;
 const bounded = (value: string, max: number, name: string): string => {
@@ -31,7 +34,7 @@ const bounded = (value: string, max: number, name: string): string => {
 export interface WorkbenchDraftWrite {
   readonly draft: Omit<
     WorkbenchDraft,
-    'workId' | 'sessionId' | 'version' | 'updatedAtMs' | 'sourceQualifications'
+    'workId' | 'sessionId' | 'version' | 'updatedAtMs' | 'ratingScope' | 'sourceQualifications'
   >;
   readonly expectedVersion: number;
 }
@@ -148,6 +151,13 @@ function buildOrphanSessionFilterClause(deletedSessionCount: number): string {
   return ` AND (d.session_id NOT IN (${placeholders}) OR json_extract(d.record_json,'$.retainedAfterSessionDelete')=1)`;
 }
 
+const stripStoredDraftInternalFields = (
+  record: WorkbenchDraft & { retainedAfterSessionDelete?: boolean; detachedAtMs?: number },
+): WorkbenchDraft => {
+  const { retainedAfterSessionDelete: _r, detachedAtMs: _d, ...clean } = record;
+  return clean;
+};
+
 export class WorkbenchDraftStore {
   constructor(
     private readonly workId: string,
@@ -169,7 +179,7 @@ export class WorkbenchDraftStore {
     if (!row) return undefined;
     const parsed = JSON.parse(row.record_json) as WorkbenchDraft & {
       retainedAfterSessionDelete?: boolean;
-      ratingScope?: 'general' | 'adult_only';
+      detachedAtMs?: number;
     };
     if (isOrphanDeletedSessionDraft(this.projectPath, ref.sessionId, parsed)) return undefined;
     const allowAdult = resolveWorkbenchDraftAllowAdult(
@@ -178,7 +188,7 @@ export class WorkbenchDraftStore {
       opts?.allowAdult,
     );
     if (isWorkbenchDraftBlockedForTrack(parsed, allowAdult)) return undefined;
-    return parsed;
+    return stripStoredDraftInternalFields(parsed);
   }
   private collectDeletedSessionIds(tx: BetterSqliteTransactionContext): string[] {
     if (!this.projectPath) return [];
@@ -453,7 +463,10 @@ export class WorkbenchDraftStore {
           .map((row) => JSON.parse(row.record_json) as WorkbenchDraft)
           .filter((d) => !isWorkbenchDraftBlockedForTrack(d, false));
     const pageSource = allowAdult ? parsedAll : parsedAll.slice(offset, offset + limit + 1);
-    const drafts = pageSource.slice(0, limit).map(({ body: _body, ...metadata }) => metadata);
+    const drafts = pageSource.slice(0, limit).map((item) => {
+      const { body: _body, ...metadata } = stripStoredDraftInternalFields(item);
+      return metadata;
+    });
     return { drafts, ...(pageSource.length > limit ? { nextOffset: offset + limit } : {}) };
   }
 }
@@ -467,6 +480,19 @@ export async function deleteWorkbenchDraft(
   draftId: string,
   options?: { sessionId?: string; workId?: string },
 ): Promise<DeleteWorkbenchDraftResult> {
+  const empty = (
+    reason: DeleteWorkbenchDraftResult['reason'],
+    ok = true,
+    workId?: string,
+  ): DeleteWorkbenchDraftResult => ({
+    ok,
+    deleted: false,
+    draftId: String(draftId ?? ''),
+    ...(workId ? { workId } : {}),
+    removedVersions: 0,
+    sessionIds: [],
+    reason,
+  });
   if (
     typeof projectPath !== 'string' ||
     !projectPath.trim() ||
@@ -474,26 +500,10 @@ export async function deleteWorkbenchDraft(
     !draftId.trim() ||
     draftId.length > 256
   ) {
-    return {
-      ok: false,
-      deleted: false,
-      draftId: String(draftId ?? ''),
-      removedVersions: 0,
-      sessionIds: [],
-      reason: 'invalid-input',
-    };
+    return empty('invalid-input', false);
   }
   const dbPath = resolvePiDurableSqlitePath(projectPath);
-  if (!dbPath) {
-    return {
-      ok: true,
-      deleted: false,
-      draftId,
-      removedVersions: 0,
-      sessionIds: [],
-      reason: 'missing-store',
-    };
-  }
+  if (!dbPath) return empty('missing-store');
   const adapter = BetterSqliteAdapter.open(dbPath, { busyTimeoutMs: 5_000 });
   try {
     return adapter.transactionSync((tx): DeleteWorkbenchDraftResult => {
@@ -504,16 +514,7 @@ export async function deleteWorkbenchDraft(
           ),
         ),
       );
-      if (!tablePresent) {
-        return {
-          ok: true,
-          deleted: false,
-          draftId,
-          removedVersions: 0,
-          sessionIds: [],
-          reason: 'missing-store',
-        };
-      }
+      if (!tablePresent) return empty('missing-store');
       const workId = resolveDraftWorkId(
         projectPath,
         () =>
@@ -524,32 +525,13 @@ export async function deleteWorkbenchDraft(
             .map((r) => r.work_id),
         options?.workId,
       );
-      if (!workId) {
-        return {
-          ok: false,
-          deleted: false,
-          draftId,
-          removedVersions: 0,
-          sessionIds: [],
-          reason: 'work-identity-unavailable',
-        };
-      }
+      if (!workId) return empty('work-identity-unavailable', false);
       const removed = new WorkbenchDraftStore(workId).deleteByDraftId(
         tx,
         draftId,
         options?.sessionId,
       );
-      if (removed.removedVersions === 0) {
-        return {
-          ok: true,
-          deleted: false,
-          draftId,
-          workId,
-          removedVersions: 0,
-          sessionIds: [],
-          reason: 'not-found',
-        };
-      }
+      if (removed.removedVersions === 0) return empty('not-found', true, workId);
       return {
         ok: true,
         deleted: true,

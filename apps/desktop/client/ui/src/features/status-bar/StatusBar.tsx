@@ -121,6 +121,57 @@ export const StatusBar = memo(function StatusBar() {
   const enhancedSnapshots = useEnhancedGenerationRuntimeStore((s) => s.snapshots);
   const dismissedGoalIds = useDismissedEnhancedGoalIds(projectPath);
 
+  const retryErroredEnhancedSnapshots = useCallback(() => {
+    if (!projectPath) return;
+    const runtimeStore = useEnhancedGenerationRuntimeStore.getState();
+    let refreshed = false;
+    for (const [scopeKey, snapshot] of Object.entries(runtimeStore.snapshots)) {
+      if (snapshot.status !== 'error') continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(scopeKey);
+      } catch {
+        continue;
+      }
+      if (
+        !Array.isArray(parsed) ||
+        typeof parsed[1] !== 'string' ||
+        !sameProjectPath(parsed[1], projectPath)
+      ) {
+        continue;
+      }
+      if (parsed[0] === 'session' && typeof parsed[2] === 'string') {
+        refreshed = true;
+        void runtimeStore.refresh({
+          kind: 'session',
+          projectPath: parsed[1],
+          sessionId: parsed[2],
+        });
+      } else if (parsed[0] === 'activity' && typeof parsed[2] === 'string') {
+        refreshed = true;
+        void runtimeStore.refresh({
+          kind: 'activity',
+          projectPath: parsed[1],
+          activityId: parsed[2],
+        });
+      } else if (
+        parsed[0] === 'operation' &&
+        typeof parsed[2] === 'string' &&
+        typeof parsed[3] === 'string'
+      ) {
+        refreshed = true;
+        void runtimeStore.refresh({
+          kind: 'operation',
+          operation: { projectPath: parsed[1], sessionId: parsed[2], originalRequestId: parsed[3] },
+        });
+      }
+    }
+    if (!refreshed) {
+      const sessionId = useAppStore.getState().agentSessionId || '*';
+      void runtimeStore.refresh({ kind: 'session', projectPath, sessionId });
+    }
+  }, [projectPath]);
+
   const enhancedStatus = useMemo(() => {
     if (isSandboxShowcase) return null;
     const summary = selectStatusBarEnhancedSummary(
@@ -377,7 +428,9 @@ export const StatusBar = memo(function StatusBar() {
             title={enhancedStatus.label}
             aria-label={enhancedStatus.label}
             onClick={() => {
-              if (enhancedStatus.targetGoal) {
+              if (enhancedStatus.kind === 'error') {
+                retryErroredEnhancedSnapshots();
+              } else if (enhancedStatus.targetGoal) {
                 const store = useAppStore.getState();
                 navigateToEnhancedGoalWorkspace(enhancedStatus.targetGoal, {
                   setActivePage: store.setActivePage,

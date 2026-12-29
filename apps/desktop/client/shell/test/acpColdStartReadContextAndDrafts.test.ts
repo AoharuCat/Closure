@@ -3,7 +3,11 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Json } from '@closure/shared-contracts';
+import {
+  workbenchDraftDiscoverySchema,
+  workbenchDraftSchema,
+  type Json,
+} from '@closure/shared-contracts';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { createAntigravityAcpMcpHttp } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpMcpHttp';
@@ -420,5 +424,140 @@ describe('BUG-P1-29: workbench drafts empty-session tolerance and corrupt checkp
       expect(drafts.some((d) => d.checkpointRefs?.[0]?.runId === 'healthy-run')).toBe(true);
       expect(drafts.some((d) => d.checkpointRefs?.[0]?.runId === 'corrupt-hash-run')).toBe(false);
     });
+  });
+
+  it('BUG-P1-32: real WorkbenchDraftStore and browseNativeWorkbenchDrafts outputs pass strict schemas for general, adult_only, and retained drafts', async () => {
+    const projectDir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'wb-draft-32-')));
+    tempDirs.push(projectDir);
+    allowPath(projectDir);
+    mkdirSync(path.join(projectDir, 'settings'), { recursive: true });
+    writeFileSync(
+      path.join(projectDir, 'settings', 'writing-rules.json'),
+      JSON.stringify({ version: 1, bookDistributionProfile: 'adult_native_r18' }),
+      'utf8',
+    );
+
+    const db = BetterSqliteAdapter.open(':memory:');
+    adapters.push(db);
+    db.transactionSync((tx) => {
+      applyClosurePiHostSchema(tx, 0);
+      tx.execSync(
+        'CREATE TABLE entries(id INTEGER PRIMARY KEY,conversation_id INTEGER,record TEXT)',
+      );
+      tx.runSync(
+        'INSERT INTO closure_pi_session_map(project_path,map_kind,business_id,conversation_id,created_at_ms) VALUES(?,?,?,?,?)',
+        projectDir,
+        'session',
+        'sess-32',
+        '1',
+        0,
+      );
+      const store = new WorkbenchDraftStore('work-32', () => 1_700_000_000_001, projectDir);
+      const generalDraft = store.write(
+        tx,
+        'sess-32',
+        {
+          expectedVersion: 0,
+          draft: {
+            id: 'draft-general',
+            title: '普通场景草案',
+            body: '雨夜铁轨旁的一段日常对话。',
+            draftType: 'chapter_prose',
+            status: 'candidate',
+            discussionRefs: [],
+            excluded: false,
+            deleted: false,
+          },
+        },
+        { allowAdult: false },
+      );
+      expect(workbenchDraftSchema.parse(generalDraft).ratingScope).toBe('general');
+
+      const adultDraft = store.write(
+        tx,
+        'sess-32',
+        {
+          expectedVersion: 0,
+          draft: {
+            id: 'draft-adult',
+            title: 'R18 专属草案',
+            body: '明确成人轨 [R18] 描写内容。',
+            draftType: 'chapter_prose',
+            status: 'candidate',
+            discussionRefs: [],
+            excluded: false,
+            deleted: false,
+          },
+        },
+        { allowAdult: true },
+      );
+      expect(workbenchDraftSchema.parse(adultDraft).ratingScope).toBe('adult_only');
+
+      // Simulate session-delete retention markers written by workbenchDraftSessionLifecycle.ts.
+      const storedRow = tx.getSync<{ record_json: string }>(
+        'SELECT record_json FROM closure_pi_workbench_drafts WHERE work_id=? AND draft_id=?',
+        'work-32',
+        'draft-general',
+      )!;
+      const withRetention = {
+        ...JSON.parse(storedRow.record_json),
+        retainedAfterSessionDelete: true,
+        detachedAtMs: 1_700_000_000_050,
+      };
+      tx.runSync(
+        'UPDATE closure_pi_workbench_drafts SET record_json=? WHERE work_id=? AND draft_id=?',
+        JSON.stringify(withRetention),
+        'work-32',
+        'draft-general',
+      );
+      const readBack = store.read(
+        tx,
+        { sessionId: 'sess-32', draftId: 'draft-general', version: 1 },
+        { allowAdult: false },
+      );
+      expect(readBack).toBeDefined();
+      expect(workbenchDraftSchema.parse(readBack).ratingScope).toBe('general');
+      expect('retainedAfterSessionDelete' in readBack!).toBe(false);
+    });
+
+    const ports = createWorkbenchPorts({
+      projectPath: projectDir,
+      actor: 'author',
+      now: () => 1_700_000_000_100,
+      bootstrapArchiveOwner: async () => {},
+      prepareEffect: async () => ({}),
+      qualifySupplement: () => {},
+      host: async () =>
+        ({
+          runtime: {
+            adapter: db,
+            harness: { conversation: async () => ({ id: 1 }) },
+          },
+          context: {},
+          activeTurns: new Map(),
+        }) as never,
+      workId: () => 'work-32',
+      inputs: new WorkbenchInputLine(),
+    });
+
+    const browsed = await ports.browseNativeWorkbenchDrafts!({
+      projectPath: projectDir,
+      sessionId: 'sess-32',
+      query: '',
+    });
+    const parsedDiscovery = workbenchDraftDiscoverySchema.parse(browsed);
+    expect(parsedDiscovery.drafts.map((d) => [d.id, d.ratingScope])).toEqual(
+      expect.arrayContaining([
+        ['draft-general', 'general'],
+        ['draft-adult', 'adult_only'],
+      ]),
+    );
+
+    const readAdult = await ports.readNativeWorkbenchDraft!({
+      projectPath: projectDir,
+      sessionId: 'sess-32',
+      ref: { sessionId: 'sess-32', draftId: 'draft-adult', version: 1 },
+    });
+    expect(workbenchDraftSchema.parse(readAdult).ratingScope).toBe('adult_only');
   });
 });

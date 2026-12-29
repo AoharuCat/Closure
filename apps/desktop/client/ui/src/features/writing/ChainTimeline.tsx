@@ -44,12 +44,9 @@ import {
 // Writing-page run timeline components (meta bar, segmented feed, tool rows, prose stream).
 
 function renderMarkdown(content: string): string {
-  // Sanitize（mirror ChainRunCard.renderMarkdown——链正文是模型原始输出，renderer 持 IPC 面）。
-  const html = marked.parse(content, { async: false }) as string;
-  return DOMPurify.sanitize(html);
+  return DOMPurify.sanitize(marked.parse(content, { async: false }) as string);
 }
 
-/** 受控折叠块（summary 点击翻转；defaultOpen 变化时跟随——用户手动操作后不再跟随）。 */
 function Fold({
   defaultOpen,
   summary,
@@ -230,7 +227,7 @@ function NodeRow({ entry, tier, entries, entryIndex, endFallback, liveProse }: N
   if (tier !== 'quick' && reasoningChars > 0) {
     summaryParts.push(t('chain.thinking.summary', { n: formatCharCount(reasoningChars) }));
   }
-  if (tier === 'writer' && entry.tools.length > 0) {
+  if (entry.tools.length > 0) {
     summaryParts.push(t('chain.tools.summary', { n: entry.tools.length }));
   }
   if (tier === 'writer' && liveProse) {
@@ -256,8 +253,9 @@ function NodeRow({ entry, tier, entries, entryIndex, endFallback, liveProse }: N
 
   const hasDetail =
     (tier === 'writer' && (reasoningChars > 0 || entry.tools.length > 0 || liveProse !== null)) ||
-    (tier === 'analysis' && (reasoningChars > 0 || entry.summary !== undefined)) ||
-    (tier === 'quick' && entry.summary?.kind === 'brief-card');
+    (tier === 'analysis' &&
+      (reasoningChars > 0 || entry.tools.length > 0 || entry.summary !== undefined)) ||
+    (tier === 'quick' && (entry.tools.length > 0 || entry.summary?.kind === 'brief-card'));
 
   if (hasDetail && summaryParts.length === 0) {
     summaryParts.push(t('enhancedRuntime.actions.openDetails'));
@@ -301,7 +299,7 @@ function NodeRow({ entry, tier, entries, entryIndex, endFallback, liveProse }: N
                 ))}
               </div>
             ) : null}
-            {tier === 'writer' ? (
+            {entry.tools.length > 0 ? (
               <div className="writing-sub-block">
                 <ToolRows tools={entry.tools} />
               </div>
@@ -338,8 +336,6 @@ function PendingNodeRow({ nodeId }: { nodeId: string }) {
     </div>
   );
 }
-
-// ── 段与圈结构 ──
 
 function segmentInfoKey(segment: ChainNodeSegment): string {
   return `chain.segment.${segment}Info`;
@@ -419,20 +415,21 @@ type FeedProps = {
 export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
-  // CR-16b（09-18 CR 批 B）：Feed 不自跑 1s interval（耗时显示在 runmeta 条——Feed 的时长
-  // chip 只在事件驱动的重渲间刷新即可，每秒全 feed 重渲是纯浪费；测试注时钟 prop 保留）。
-  const now = nowProp ?? Date.now();
   const status = run?.status ?? 'running';
-
   const entries = timeline?.entries ?? EMPTY_TIMELINE_ENTRIES;
-  // 三段恒出块（空 entries = 全目录灰预览——「跑到哪亮到哪」的全貌）。
+  const frozen = run !== undefined && isFrozenChainStatus(run.status);
+  const tickActive =
+    nowProp === undefined &&
+    !frozen &&
+    !timeline?.runEnded &&
+    entries.some((e) => e.status === 'running');
+  const [tickNow, setTickNow] = useState(() => Date.now());
+  useManagedTick(1000, tickActive, () => setTickNow(Date.now()));
+  const now = nowProp ?? tickNow;
   const blocks = useMemo<TimelineFeedBlock[]>(
     () => projectTimelineFeed(entries, run?.totalNodeCount),
     [entries, run?.totalNodeCount],
   );
-
-  // 终态/暂停态停表参照（末条 entry 耗时不随墙钟无限生长）。
-  const frozen = run !== undefined && isFrozenChainStatus(run.status);
   const endFallback = frozen ? run.updatedAt : now;
 
   // entry → 全 feed 下标（耗时区间投影用；引用同一数组元素，Map 键 = 对象恒等）。
@@ -491,8 +488,6 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
           ))}
         </div>
       ))}
-      {/* CR-12（09-18 CR 批 B）：空 entries 的 idle 行按 run 状态分文案（running=生成中 /
-          paused=已暂停 / 终态=无时间线数据）——原实现恒显「生成中」，paused/终态被误标。 */}
       {entries.length === 0 ? (
         <p className="writing-timeline-idle" data-timeline-idle={status}>
           {status === 'paused'
@@ -562,8 +557,6 @@ export function ChainRunMetaBar({
           ) : null}
         </span>
       ) : null}
-      {/* CR-11（09-18 CR 批 B）：loop 完成后（extract 段起）常驻「自审收敛 N 圈」chip——
-          D-e 圈数三处可见之一；原实现 lap 号只在 loop 段活跃时渲染，accept 后圈数消失。 */}
       {meta.completedLaps > 0 && meta.activeSegment !== 'loop' ? (
         <span className="writing-runmeta-laps" data-run-laps={meta.completedLaps}>
           {t('writing.run.lapsDone', { n: meta.completedLaps })}

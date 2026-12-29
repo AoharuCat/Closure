@@ -1,25 +1,169 @@
 import type { ModelRef } from '@closure/shared-contracts';
+import type { ChapterImportanceAssessment } from './batch-signals';
+
+export interface CouncilPerspectiveSpec {
+  perspective: string;
+  instruction: string;
+}
+
+export const DEFAULT_COUNCIL_PERSPECTIVES: readonly CouncilPerspectiveSpec[] = [
+  {
+    perspective: '戏剧张力与节奏掌控',
+    instruction:
+      '聚焦本章戏剧冲突是否足够锐利、高信息差压迫感是否到位、推进与留白节奏是否张弛有度，直指平庸套路并给出可落笔的增强建议。',
+  },
+  {
+    perspective: '人物心理与潜台词',
+    instruction:
+      '聚焦涉事角色在各自信息与创伤约束下的真实心理动机、潜台词反差、情绪递进与人设自洽（防 OOC、防降智、防模板化说教）。',
+  },
+  {
+    perspective: '逻辑自洽与时间线线索',
+    instruction:
+      '聚焦前后伏笔、因果证据链、时间线顺序、空间可达性与角色认知隔离（防吃书、防全知泄密、保悬疑推理公平线索）。',
+  },
+];
+
+/** 黄金前三章开篇专项会诊三席视角（取代查不存在前文的 continuity 视角）。 */
+export const GOLDEN_OPENING_COUNCIL_PERSPECTIVES: readonly CouncilPerspectiveSpec[] = [
+  {
+    perspective: '开篇前 1000 字抓力与核心卖点首秀',
+    instruction:
+      '聚焦开篇前 1000 字能否迅速抛出切身危机/强悬念/高代入情境，核心卖点与预期钩子是否可视化落地（用事件与感官展示而非口号），以及章末留存钩是否够狠。',
+  },
+  {
+    perspective: '防设定百科开场与信息投喂节奏',
+    instruction:
+      '严查是否存在「设定说明书式开局 / 大段背景科普 / 世界观独白灌水 / 慢热铺垫」，强制把世界规则与金手指代价融进主角动作、冲突与五感交互，做到边打边立世界观。',
+  },
+  {
+    perspective: '具名人物预算控制（≤ 5 人）与主角立钩',
+    instruction:
+      '严查前 3 章出场具名人物是否超载（严控具名人物 ≤ 5 人，点名可降格为无名群演或职称代称的背景人物以防读者记忆过载），同时核查主角核心欲望、鲜明反差与即时行动动机是否立住。',
+  },
+];
+
+const GOLDEN_OPENING_REASON_RE = /^golden-opening-first-3(?:\(index=(\d+)\))?/;
+
+export function detectGoldenOpeningConsultation(
+  assessment: Pick<ChapterImportanceAssessment, 'reasons'>,
+  episodeIndex?: number,
+): { isGoldenOpening: boolean; episodeIndex?: number } {
+  if (typeof episodeIndex === 'number' && episodeIndex >= 0 && episodeIndex <= 2) {
+    return { isGoldenOpening: true, episodeIndex };
+  }
+  for (const reason of assessment.reasons) {
+    const match = GOLDEN_OPENING_REASON_RE.exec(reason);
+    if (match) {
+      const parsedIdx = match[1] !== undefined ? Number(match[1]) : undefined;
+      return {
+        isGoldenOpening: true,
+        ...(parsedIdx !== undefined && Number.isInteger(parsedIdx)
+          ? { episodeIndex: parsedIdx }
+          : {}),
+      };
+    }
+  }
+  return { isGoldenOpening: false };
+}
+
+/** Hard safety ceilings for in-chain consultation subagents (never exceeded even by callers or persisted budgets). */
+export const CHAIN_CONSULTATION_HARD_CAPS = {
+  researchMaxRounds: 8,
+  councilMaxRounds: 2,
+  maxTimeoutMs: 300_000,
+} as const;
+
+/** Mandatory default wall-clock timeouts when callers omit `timeoutMs`. */
+export const CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS = {
+  research: 180_000,
+  council: 180_000,
+} as const;
 
 /** Independent wall-clock budgets per pre-write consultation stage (research and council each start a fresh timer). */
 export const PREWRITE_CONSULTATION_LIMITS = {
   researchMaxRounds: 8,
-  councilMaxRounds: 4,
-  researchTimeoutMs: 240_000,
-  councilTimeoutMs: 240_000,
+  councilMaxRounds: 2,
+  researchTimeoutMs: 180_000,
+  councilTimeoutMs: 180_000,
 } as const;
 
-export function resolveEffectiveMaxRounds(
+/** Tighter wall-clock and round budgets for post-write audit consultation (only on disputed block / explicit request). */
+export const POSTWRITE_CONSULTATION_LIMITS = {
+  researchMaxRounds: 6,
+  councilMaxRounds: 2,
+  researchTimeoutMs: 150_000,
+  councilTimeoutMs: 150_000,
+} as const;
+
+function resolveEffectiveMaxRounds(
   budgetMaxRounds: number,
   requestedMaxRounds?: number,
+  hardCap?: number,
 ): number {
+  const safeBudget =
+    typeof budgetMaxRounds === 'number' && Number.isInteger(budgetMaxRounds) && budgetMaxRounds >= 1
+      ? budgetMaxRounds
+      : CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds;
+  let effective = safeBudget;
   if (
     typeof requestedMaxRounds === 'number' &&
     Number.isInteger(requestedMaxRounds) &&
     requestedMaxRounds >= 1
   ) {
-    return Math.min(budgetMaxRounds, requestedMaxRounds);
+    effective = Math.min(effective, requestedMaxRounds);
   }
-  return budgetMaxRounds;
+  if (typeof hardCap === 'number' && Number.isInteger(hardCap) && hardCap >= 1) {
+    effective = Math.min(effective, hardCap);
+  }
+  return Math.max(1, effective);
+}
+
+function resolveEffectiveStageTimeoutMs(
+  requestedTimeoutMs: number | undefined,
+  defaultTimeoutMs: number,
+  maxTimeoutMs: number = CHAIN_CONSULTATION_HARD_CAPS.maxTimeoutMs,
+): number {
+  if (
+    typeof requestedTimeoutMs === 'number' &&
+    Number.isFinite(requestedTimeoutMs) &&
+    requestedTimeoutMs > 0
+  ) {
+    return Math.max(1, Math.min(Math.floor(requestedTimeoutMs), maxTimeoutMs));
+  }
+  return Math.max(1, Math.min(Math.floor(defaultTimeoutMs), maxTimeoutMs));
+}
+
+export function buildCouncilMemberDisciplineNote(effectiveMaxRounds: number): string {
+  return `【链内静默只读纪律】优先直接基于议题中已提供的研究备忘与本章规划/草案切片直出判断（零工具直出优先）；仅在确有关键事实缺口时最多补 1 轮并行查证（总计最多 ${effectiveMaxRounds} 轮，严禁多轮串行拉工具），严禁调用写工具、提问或再次派发会诊；直接按「方向/理由/展开」格式给出独立真实判断。`;
+}
+
+export function throwIfSignalAborted(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw signal.reason instanceof Error
+      ? signal.reason
+      : new DOMException('chain consultation aborted', 'AbortError');
+  }
+}
+
+export function resolveConsultationStageBudget(
+  kind: 'research' | 'council',
+  budgetMaxRounds: number,
+  requestedMaxRounds?: number,
+  requestedTimeoutMs?: number,
+): { effectiveMaxRounds: number; effectiveTimeoutMs: number } {
+  const hardCap =
+    kind === 'research'
+      ? CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds
+      : CHAIN_CONSULTATION_HARD_CAPS.councilMaxRounds;
+  const defaultTimeout =
+    kind === 'research'
+      ? CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS.research
+      : CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS.council;
+  return {
+    effectiveMaxRounds: resolveEffectiveMaxRounds(budgetMaxRounds, requestedMaxRounds, hardCap),
+    effectiveTimeoutMs: resolveEffectiveStageTimeoutMs(requestedTimeoutMs, defaultTimeout),
+  };
 }
 
 export function combineAbortSignals(

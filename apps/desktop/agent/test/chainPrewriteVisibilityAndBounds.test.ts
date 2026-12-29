@@ -13,7 +13,10 @@ import { createChapterChainSegmentRunner } from '../src/runtime/workflow/chapter
 import { createChapterChainRuntime } from '../src/runtime/workflow/chapterChainRuntime';
 import { createSession, evictSession } from '../src/agent/session';
 import {
+  CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS,
+  CHAIN_CONSULTATION_HARD_CAPS,
   DEFAULT_CHAIN_CONSULTATION_LIMITS,
+  POSTWRITE_CONSULTATION_LIMITS,
   PREWRITE_CONSULTATION_LIMITS,
   createChainConsultationBudget,
   currentChainConsultationContext,
@@ -208,31 +211,39 @@ describe('Pre-write consultation round caps, wall-clock timeout degradation, and
     };
   }
 
-  it('caps prewrite research to 8 rounds and council members to 4 rounds while preserving default 60 limit', async () => {
-    expect(DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds).toBe(60);
+  it('caps prewrite research to 8 rounds and council members to 2 rounds with bounded default limits', async () => {
+    expect(DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds).toBe(8);
+    expect(CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds).toBe(8);
+    expect(CHAIN_CONSULTATION_HARD_CAPS.councilMaxRounds).toBe(2);
+    expect(CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS.research).toBe(180_000);
+    expect(CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS.council).toBe(180_000);
     expect(PREWRITE_CONSULTATION_LIMITS.researchMaxRounds).toBe(8);
-    expect(PREWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(4);
-    expect(PREWRITE_CONSULTATION_LIMITS.researchTimeoutMs).toBe(240_000);
-    expect(PREWRITE_CONSULTATION_LIMITS.councilTimeoutMs).toBe(240_000);
+    expect(PREWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(2);
+    expect(PREWRITE_CONSULTATION_LIMITS.researchTimeoutMs).toBe(180_000);
+    expect(PREWRITE_CONSULTATION_LIMITS.councilTimeoutMs).toBe(180_000);
+    expect(POSTWRITE_CONSULTATION_LIMITS.researchMaxRounds).toBe(6);
+    expect(POSTWRITE_CONSULTATION_LIMITS.councilMaxRounds).toBe(2);
+    expect(POSTWRITE_CONSULTATION_LIMITS.researchTimeoutMs).toBe(150_000);
+    expect(POSTWRITE_CONSULTATION_LIMITS.councilTimeoutMs).toBe(150_000);
     const researcherPrompt = await loadAgentPrompt('researcher-agent');
     expect(researcherPrompt.system).toContain('并行批量查询');
 
-    const seen: Array<{ role: string; maxRounds: number }> = [];
+    const seen: Array<{ role: string; maxRounds: number; vars: Record<string, string> }> = [];
     const res = await runPreWriteImportanceConsultation({
       assessment: triggeredAssessment,
       episodeId: 'ep-1',
       episodeIndex: 0,
       ctx: makeConsultCtx(new AbortController().signal, async (args) => {
-        seen.push({ role: args.operationRole, maxRounds: args.maxRounds });
+        seen.push({ role: args.operationRole, maxRounds: args.maxRounds, vars: args.vars });
         return { content: '方向：紧凑开局\n理由：抓力优先\n展开：前500字起冲突' };
       }),
     });
 
     expect(res).toContain('【高难章战前导演执行决议】');
     expect(seen.filter((s) => s.role === 'chain-researcher').map((s) => s.maxRounds)).toEqual([8]);
-    expect(seen.filter((s) => s.role === 'chain-council-member').map((s) => s.maxRounds)).toEqual([
-      4, 4, 4,
-    ]);
+    const councilCalls = seen.filter((s) => s.role === 'chain-council-member');
+    expect(councilCalls.map((s) => s.maxRounds)).toEqual([2, 2, 2]);
+    expect(councilCalls.every((c) => c.vars.instruction?.includes('零工具直出优先'))).toBe(true);
   });
 
   it('degrades gracefully on internal stage wall-clock timeout without aborting the chapter DAG', async () => {

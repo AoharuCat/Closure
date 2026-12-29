@@ -319,4 +319,44 @@ describe('interruptedWorkFormat 精简写后节点本地化净化（零裸 ID �
     expect(formattedItem).toContain('精简写后提取');
     expect(formattedItem).not.toContain('post-write-extract');
   });
+
+  it('renders tool rows and count summary on non-writer nodes such as multi-review-agent', () => {
+    const entries = [
+      entry('multi-review-agent', {
+        status: 'running',
+        tools: [
+          {
+            nodeId: 'multi-review-agent',
+            toolName: 'read_chapters',
+            inputSummary: 'ch01',
+            resultCount: 2,
+            status: 'ok',
+          },
+        ],
+      }),
+    ];
+    const { container } = render(
+      <ChainTimelineFeed
+        timeline={{ entries, runEnded: false }}
+        run={{
+          sessionId: 's-review',
+          status: 'running',
+          completedNodes: [],
+          currentNodeId: 'multi-review-agent',
+          errorNodeId: null,
+          streamNodeId: null,
+          streamRole: null,
+          streamPhase: null,
+          streamText: '',
+          streaming: false,
+          updatedAt: 1_700_000_001_000,
+        }}
+      />,
+    );
+    const reviewNode = container.querySelector(
+      '[data-node-id="multi-review-agent"]',
+    ) as HTMLElement;
+    expect(reviewNode.querySelectorAll('.writing-tool-row')).toHaveLength(1);
+    expect(reviewNode.querySelector('.writing-fold-summary-text')?.textContent).toContain('1');
+  });
 });

@@ -88,6 +88,7 @@ export function PanelError({
   ...rest
 }: PanelErrorProps) {
   const t = usePanelI18n();
+  const resolvedRetryLabel = retryLabel?.trim() || t('panel.retry');
   return (
     <div {...rest} className={cx('closure-panel-error', className)}>
       <AlertBanner
@@ -98,10 +99,11 @@ export function PanelError({
             <Button
               size="small"
               icon={<FluentIcon name="refresh" />}
+              aria-label={resolvedRetryLabel}
               disabled={retryDisabled}
               onClick={onRetry}
             >
-              {retryLabel ?? t('panel.retry')}
+              {resolvedRetryLabel}
             </Button>
           ) : undefined
         }
