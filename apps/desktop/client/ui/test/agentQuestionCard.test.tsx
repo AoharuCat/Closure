@@ -414,4 +414,60 @@ describe('CandidateQuestionCard：Fluent 2 输入区、快捷键与防退化 CSS
       '写作规划待确认',
     );
   });
+
+  it('distinguishes research suspension, plan escalation, and draft review labels including manualChapter bare questionIds', () => {
+    seedStore({
+      pendingQuestionsBySession: {
+        'sess-a': [
+          question({
+            questionId: 'chapter-content:research:ep-8:r1',
+            question: '写前核查发现资料矛盾',
+            candidates: [{ headline: '继续讨论' }],
+          }),
+          question({
+            questionId: 'chapter-content:review:ep-8:r2',
+            question:
+              '章节核查或审读发现仍需讨论的内容问题。原生检查点与已有候选已经保留；请说明先解决什么，或保留草稿结束本轮。',
+            candidates: [{ headline: '保留草稿，先讨论问题' }],
+          }),
+          question({
+            questionId: 'chapter-content:manual-run-1',
+            question:
+              '写前资料核查连续 3 轮仍存在未补齐缺漏，本章尚未开写正文。\n\n未补齐核查缺漏：\n1. 缺少城门换防时间（核查线索：查第5章）',
+            candidates: [{ headline: '认可规避方案，直接按当前规划开写' }],
+          }),
+          question({
+            questionId: 'chapter-content:manual-run-2',
+            question:
+              '写前自查核对发现以下待确认冲突，本章尚未开写正文。\n\n发现的冲突：\n1. 场次时间线与前章冲突',
+            candidates: [{ headline: '返回对话修改设定或大纲后再重跑' }],
+          }),
+          question({
+            questionId: 'chapter-content:manual-run-3',
+            question:
+              '写前规划审核发现结构性冲突或硬缺口，本章尚未开写正文。\n\n主要冲突：\n1. 红线约束：提前泄密',
+            candidates: [{ headline: '按审阅意见修正规划并继续写' }],
+          }),
+          question({
+            questionId: 'chapter-content:manual-run-4',
+            question:
+              '章节写前核查发现待确认问题，本章尚未开写正文。\n\n请先返回对话补充说明，或取消本轮写章。',
+            candidates: [{ headline: '返回对话补充说明' }],
+          }),
+        ],
+      },
+    });
+    const { container } = render(<CandidateQuestionCard />);
+    const labels = Array.from(container.querySelectorAll('.agent-question-card-label')).map(
+      (el) => el.textContent,
+    );
+    expect(labels).toEqual([
+      '写前核查待确认',
+      '章稿审读待确认',
+      '写前核查待确认',
+      '写前核查待确认',
+      '写作规划待确认',
+      '写前核查待确认',
+    ]);
+  });
 });

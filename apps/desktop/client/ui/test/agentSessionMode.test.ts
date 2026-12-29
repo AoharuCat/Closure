@@ -275,4 +275,81 @@ describe('agent session mode API', () => {
     expect(patch.unreadReplyBySession).toEqual({});
     expect(patch.chainRunBySession?.['old-s']?.status).toBe('aborted');
   });
+
+  it('handles paused chain, live questions, missing timestamps, aborted outcome, and non-running bgTask in findOtherBusyProjectRun', async () => {
+    const { findOtherBusyProjectRun } = await import(
+      '../src/shared/store/agentSession/sendMessageHelpers'
+    );
+    const baseRun = {
+      sessionId: 'old-s',
+      phase: 'running' as const,
+      projectPath: 'I:/project',
+      updatedAt: 100,
+    };
+    // Paused chain with both timestamps (chain.updatedAt >= run.updatedAt) and no live question -> exempt.
+    expect(
+      findOtherBusyProjectRun(
+        {
+          agentRunStates: { 'old-s': baseRun },
+          chainRunBySession: { 'old-s': { status: 'paused', updatedAt: 100 } },
+        },
+        'I:/project',
+        'new-s',
+      ),
+    ).toBeUndefined();
+    // Paused chain WITH a live pending question MUST remain busy (blocks concurrent project writes).
+    expect(
+      findOtherBusyProjectRun(
+        {
+          agentRunStates: { 'old-s': baseRun },
+          chainRunBySession: { 'old-s': { status: 'paused', updatedAt: 200 } },
+          pendingQuestionsBySession: {
+            'old-s': [{ questionId: 'chapter-content:research:ep-8:r1' }],
+          },
+        },
+        'I:/project',
+        'new-s',
+      )?.sessionId,
+    ).toBe('old-s');
+    // Missing either updatedAt timestamp on paused chain or run -> fail-closed busy.
+    expect(
+      findOtherBusyProjectRun(
+        {
+          agentRunStates: { 'old-s': baseRun },
+          chainRunBySession: { 'old-s': { status: 'paused' } },
+        },
+        'I:/project',
+        'new-s',
+      )?.sessionId,
+    ).toBe('old-s');
+    expect(
+      findOtherBusyProjectRun(
+        {
+          agentRunStates: {
+            'old-s': { sessionId: 'old-s', phase: 'running', projectPath: 'I:/project' } as any,
+          },
+          chainRunBySession: { 'old-s': { status: 'paused', updatedAt: 100 } },
+        },
+        'I:/project',
+        'new-s',
+      )?.sessionId,
+    ).toBe('old-s');
+    expect(
+      findOtherBusyProjectRun(
+        { agentRunStates: { 'old-s': baseRun }, runOutcomeBySession: { 'old-s': 'aborted' } },
+        'I:/project',
+        'new-s',
+      ),
+    ).toBeUndefined();
+    expect(
+      findOtherBusyProjectRun(
+        {
+          agentRunStates: { 'old-s': baseRun },
+          bgTasksByChildSession: { 'old-s': { status: 'completed' } },
+        },
+        'I:/project',
+        'new-s',
+      ),
+    ).toBeUndefined();
+  });
 });

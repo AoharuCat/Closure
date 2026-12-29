@@ -9,6 +9,7 @@ import {
   discoverToolsTool,
   measureMcpToolSchemaBytes,
 } from '../src/tool/progressiveDisclosure';
+import { toolInputJsonSchema } from '../src/tool/jsonSchema';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
@@ -143,6 +144,52 @@ describe('discover_tools clean English output & public tool catalog hygiene', ()
       const foundIds = items.map((item) => item.id);
       for (const expectedId of expectedIds) {
         expect(foundIds, `query "${query}" should recall ${expectedId}`).toContain(expectedId);
+      }
+    }
+  });
+
+  it('caps multi-tool discover_tools(includeSchema=true) responses within budget with valid JSON blocks', async () => {
+    const ctx = {
+      sessionId: 'sess-budget-cap-1',
+      projectPath: 'C:/tmp/proj',
+      abort: new AbortController().signal,
+    };
+    // Select the 6 heaviest registered public tools by raw schema size (reproduces >100KB raw dump).
+    const heavyWriteTools = [...registry.all()]
+      .map((t) => ({
+        id: t.id,
+        rawBytes: Buffer.byteLength(JSON.stringify(toolInputJsonSchema(t.parameters)), 'utf8'),
+      }))
+      .sort((a, b) => b.rawBytes - a.rawBytes)
+      .slice(0, 6);
+    const totalRawBytes = heavyWriteTools.reduce((acc, t) => acc + t.rawBytes, 0);
+    expect(totalRawBytes).toBeGreaterThan(35_000);
+    const heavyIds = heavyWriteTools.map((t) => t.id);
+
+    const res = await discoverToolsTool.execute(
+      { domain: 'all', toolIds: heavyIds, includeSchema: true },
+      ctx,
+    );
+
+    const outputBytes = Buffer.byteLength(res.output, 'utf8');
+    expect(outputBytes).toBeLessThanOrEqual(28_500);
+    expect(res.output).not.toMatch(CJK_RE);
+    expect(res.output).not.toMatch(FORBIDDEN_INTERNAL_JARGON_RE);
+    expect(res.metadata?.expandedToolIds).toEqual(heavyIds);
+    expect(res.metadata?.budgetTrimmed).toBe(true);
+
+    // Every emitted ```json ... ``` fenced block must parse cleanly with zero truncation corruption.
+    const jsonBlocks = [...res.output.matchAll(/```json\n([\s\S]*?)\n```/g)];
+    expect(jsonBlocks.length).toBeGreaterThan(0);
+    for (const block of jsonBlocks) {
+      expect(() => JSON.parse(block[1]!)).not.toThrow();
+    }
+
+    const deferred = (res.metadata?.deferredSchemaToolIds ?? []) as string[];
+    if (deferred.length > 0) {
+      expect(res.output).toContain('discover_tools(toolIds=');
+      for (const id of deferred) {
+        expect(res.output).toContain(id);
       }
     }
   });

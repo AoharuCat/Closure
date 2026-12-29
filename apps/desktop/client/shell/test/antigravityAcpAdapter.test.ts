@@ -42,14 +42,12 @@ vi.mock('../main/ipc/toolExecution', () => ({
     throw new Error('unexpected legacy executor');
   },
 }));
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
+vi.mock('../main/ipc/modelGatewayIpc', () => {
+  const unexpectedHttp = () => {
     throw new Error('unexpected HTTP');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected HTTP');
-  },
-}));
+  };
+  return { handleGenerateText: unexpectedHttp, handleGenerateTextStream: unexpectedHttp };
+});
 vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({
     info: vi.fn(),
@@ -58,7 +56,9 @@ vi.mock('@closure/shell-core/logger', () => ({
     debug: vi.fn(),
   }),
 }));
-import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
+import { createAntigravityAcpAdapter as createRawAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
+const createAntigravityAcpAdapter: typeof createRawAntigravityAcpAdapter = (deps) =>
+  createRawAntigravityAcpAdapter({ coldMcpToolsListWaitMs: 0, ...deps });
 import { AntigravityAcpBoundaryRetireError } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapterHelpers';
 import {
   ACP_GRACEFUL_TERMINAL_PARK_SYMBOL,

@@ -1,4 +1,3 @@
-import { stat } from 'node:fs/promises';
 import { resolve as resolvePath } from 'node:path';
 import {
   getBgTaskRegistry,
@@ -12,11 +11,7 @@ import {
 } from '@closure/shared-contracts';
 import { AGENT_RESUMABILITY_CHANNELS } from '@closure/shared-contracts/contracts/channels';
 import { admitRegisteredProjectIdentity } from '../../bootstrap/identityMigrationStartup';
-import {
-  assertSafePath,
-  assertWithinProject,
-  normalizeProjectKey,
-} from '@closure/shell-core/core/pathGuard';
+import { assertSafePath, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
@@ -24,7 +19,6 @@ import {
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { workspaceMigrationNeedsRecovery } from '@closure/storage-engine/fs/identityMigrationProof';
 import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
-import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import { getLogger } from '@closure/shell-core/logger';
 import type { DomainActionRegistrar } from '../../security/domainAction';
 import * as projectIpc from '../projectIpc';
@@ -34,6 +28,7 @@ import {
   projectActiveRuns,
   streamAbortControllers,
 } from './runLeaseRegistry';
+import { createStaleInterruptedSessionFilter } from './staleInterruptedSessionFilter';
 
 const logger = getLogger();
 const { getSenderWatchedProjectDir } = projectIpc;
@@ -245,6 +240,11 @@ export async function collectInterruptedEntriesForProject(
     }
   }
 
+  const staleFilter = await createStaleInterruptedSessionFilter({
+    projectPath: resolvedPath,
+    allProjectSessions,
+  });
+
   const chapterChainSessionIds = new Set<string>();
   try {
     const [{ listInterruptedChapterChainEntriesDetached }, { isNativeChapterChainLiveInProcess }] =
@@ -257,54 +257,6 @@ export async function collectInterruptedEntriesForProject(
       isSessionRunning: (sid) =>
         streamAbortControllers.has(sid) || isNativeChapterChainLiveInProcess(resolvedPath, sid),
     });
-    const chapterStatusById = new Map<string, { status?: string; contentFile?: string }>();
-    try {
-      const loaded = readProjectDocumentRecordSync(resolvedPath, {
-        assertPath: (filePath) => assertWithinProject(resolvedPath, filePath),
-      }) as {
-        novel?: {
-          chapters?: Array<{
-            id?: unknown;
-            status?: unknown;
-            sections?: Array<{ content_file?: unknown; contentFile?: unknown }>;
-          }>;
-        };
-      } | null;
-      for (const ch of loaded?.novel?.chapters ?? []) {
-        if (typeof ch.id !== 'string' || !ch.id) continue;
-        const firstSection = Array.isArray(ch.sections) ? ch.sections[0] : undefined;
-        const rawContentFile = firstSection?.content_file ?? firstSection?.contentFile;
-        chapterStatusById.set(ch.id, {
-          status: typeof ch.status === 'string' ? ch.status : undefined,
-          contentFile:
-            typeof rawContentFile === 'string' && rawContentFile.trim().length > 0
-              ? rawContentFile
-              : undefined,
-        });
-      }
-    } catch {
-      /* best-effort stale-chapter check */
-    }
-    const isChapterAlreadyCompleted = async (
-      chapterId: string | undefined,
-      updatedAt: number,
-    ): Promise<boolean> => {
-      if (!chapterId) return false;
-      const meta = chapterStatusById.get(chapterId);
-      if (!meta) return false;
-      if (meta.status === 'final' || meta.status === 'completed') return true;
-      if (meta.contentFile) {
-        try {
-          const targetFile = resolvePath(resolvedPath, meta.contentFile);
-          assertWithinProject(resolvedPath, targetFile);
-          const info = await stat(targetFile);
-          if (info.size > 0 && info.mtimeMs > updatedAt) return true;
-        } catch {
-          /* ignore missing/unreadable chapter file */
-        }
-      }
-      return false;
-    };
     const sortedChainEntries = [...chainEntries].sort(
       (a, b) => b.item.updatedAt - a.item.updatedAt,
     );
@@ -319,7 +271,7 @@ export async function collectInterruptedEntriesForProject(
       }
       if (ce.item.sessionId) chapterChainSessionIds.add(ce.item.sessionId);
       if (ce.item.resumable !== true) continue;
-      if (await isChapterAlreadyCompleted(ce.item.chapterId, ce.item.updatedAt)) continue;
+      if (staleFilter.isChapterAlreadyCompleted(ce.item.chapterId, ce.item.updatedAt)) continue;
       const chapterDedupKey = ce.item.chapterId
         ? `ch:${ce.item.chapterId}`
         : ce.item.episodeId
@@ -363,6 +315,8 @@ export async function collectInterruptedEntriesForProject(
         : typeof rawUpdated === 'string'
           ? Date.parse(rawUpdated) || 0
           : 0;
+    if (staleFilter.isStaleInterruptedDialogueSession({ id: s.id, title: s.title, updatedAt }))
+      continue;
     collected.push({
       item: {
         kind: 'dialogue-turn',

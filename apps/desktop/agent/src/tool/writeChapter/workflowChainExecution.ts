@@ -16,6 +16,7 @@ import {
 } from '../../contracts/run';
 import { logger } from '../../logger';
 import { stableStringify } from '../../nodes/writer-node';
+import type { AuthorPlanOverrideAck } from '../../nodes/writerNodeAuthorialHelper';
 import type { AuthorAnswer, ToolContext, ToolResult } from '../../types';
 import {
   LEGACY_PAUSE_STAGES_BY_NODE,
@@ -31,9 +32,11 @@ import type {
   writeChapterParams,
 } from './paramsAndProjectInput';
 import {
+  collectAcknowledgedConflictSummary,
   evaluatePostChainDecisionState,
   hasNonEmptyDraftProse,
   isAuthorPlanOverrideDecision,
+  isAuthorResearchOverrideDecision,
   promptAuthorContentDecision,
 } from './workflowContentDecision';
 import type { WorkflowGateState } from './workflowPreFlightAndGuard';
@@ -189,11 +192,16 @@ export async function executeChapterChainAndDecide(args: {
     params.postWriteMode ?? ctx.postWriteModeOverride,
     project.creativePreferences,
   );
-  const runChainWithOptions = (resumeFromSnapshot: boolean) =>
-    ctx.skillExecutor!.runChapterChain!(ctx.sessionId, initialArtifacts, {
+  const runChainWithOptions = (
+    resumeFromSnapshot: boolean,
+    planOverrideAck?: AuthorPlanOverrideAck,
+  ) => {
+    return ctx.skillExecutor!.runChapterChain!(ctx.sessionId, initialArtifacts, {
       requirement: params.episodeId,
       nativeOperation: control() as never,
-      ...(resumeFromSnapshot ? { resume: { fromSnapshot: true } } : {}),
+      ...(resumeFromSnapshot
+        ? { resume: { fromSnapshot: true, ...(planOverrideAck ? { planOverrideAck } : {}) } }
+        : {}),
       abort: ctx.abort,
       onAccept,
       mode: policy,
@@ -202,6 +210,7 @@ export async function executeChapterChainAndDecide(args: {
       ...(emitChildEvent ? { emitChildEvent } : {}),
       ...(beforeDagStart ? { beforeDagStart } : {}),
     });
+  };
 
   let summary = await runChainWithOptions(Boolean(continuation));
 
@@ -276,80 +285,109 @@ export async function executeChapterChainAndDecide(args: {
   let authorContentDecision: AuthorAnswer | undefined;
   let planReviewOverriddenByAuthor = false;
 
-  if (decisionState.contentDecisionRequired && executionLanding && ctx.questionChannel) {
+  const MAX_PRE_DRAFT_OVERRIDE_RESUMES = 2;
+  let overrideResumeCount = 0;
+
+  while (decisionState.contentDecisionRequired && executionLanding && ctx.questionChannel) {
     authorContentDecision = await promptAuthorContentDecision({
       ctx,
       summary,
       planEscalateAtDispatch: decisionState.planEscalateAtDispatch,
+      episodeId: params.episodeId,
     });
 
-    if (
+    const isPlanOverride =
       Boolean(decisionState.planEscalateAtDispatch) &&
       summary.status === 'paused' &&
       !hasNonEmptyDraftProse(summary) &&
-      isAuthorPlanOverrideDecision(authorContentDecision)
+      isAuthorPlanOverrideDecision(authorContentDecision);
+    const isResearchOverride =
+      !decisionState.planEscalateAtDispatch &&
+      Boolean(summary.researchSuspension) &&
+      summary.status === 'paused' &&
+      !hasNonEmptyDraftProse(summary) &&
+      isAuthorResearchOverrideDecision(authorContentDecision);
+
+    if (
+      (!isPlanOverride && !isResearchOverride) ||
+      overrideResumeCount >= MAX_PRE_DRAFT_OVERRIDE_RESUMES
     ) {
-      await ctx.manualChapter?.validateSource();
-      ctx.abort.throwIfAborted();
-      const author = ctx.manualChapter?.author ?? ctx.nativeTurnReference;
-      const canResumeOverride = !landingTarget
-        ? true
-        : Boolean(
-            author &&
-              ctx.skillExecutor?.qualifyChapterLanding &&
-              (await ctx.skillExecutor.qualifyChapterLanding(
-                ctx.sessionId,
-                author,
-                landingTarget,
-                !!landingPlan,
-              )),
-          );
-      if (canResumeOverride) {
-        logger.info(
-          {
-            sessionId: ctx.sessionId,
-            episodeId: params.episodeId,
-            priorRunId: summary.runId,
-          },
-          'write_chapter: author explicitly overrode pre-draft plan escalation; resuming paused chain directly into draft writer',
+      break;
+    }
+
+    await ctx.manualChapter?.validateSource();
+    ctx.abort.throwIfAborted();
+    const author = ctx.manualChapter?.author ?? ctx.nativeTurnReference;
+    const canResumeOverride = !landingTarget
+      ? true
+      : Boolean(
+          author &&
+            ctx.skillExecutor?.qualifyChapterLanding &&
+            (await ctx.skillExecutor.qualifyChapterLanding(
+              ctx.sessionId,
+              author,
+              landingTarget,
+              !!landingPlan,
+            )),
         );
-        planReviewOverriddenByAuthor = true;
-        acceptSkipReason = undefined;
-        acceptSkipRunId = undefined;
-        summary = await runChainWithOptions(true);
-        if (
-          summary.status === 'error' &&
-          (summary.errors ?? []).some((e) => e.startsWith(CHAIN_RUN_ACTIVE_ERROR_PREFIX))
-        ) {
-          return buildBusyOutcome({
-            episodeId: params.episodeId,
-            summary,
-            discardedLegacyPauseStage,
-            acceptSkipReason,
-            acceptSkipRunId,
-            authorContentDecision,
-            planReviewOverriddenByAuthor,
-          });
-        }
-        decisionState = await evaluatePostChainDecisionState({
-          summary,
-          params,
-          ctx,
-          initialArtifacts,
-          landingTarget,
-        });
-        if (
-          decisionState.contentDecisionRequired &&
-          !decisionState.planEscalateAtDispatch &&
-          ctx.questionChannel
-        ) {
-          authorContentDecision = await promptAuthorContentDecision({
-            ctx,
-            summary,
-            planEscalateAtDispatch: null,
-          });
-        }
-      }
+    if (!canResumeOverride) {
+      break;
+    }
+
+    const acknowledgedConflictSummary = collectAcknowledgedConflictSummary({
+      planEscalateAtDispatch: decisionState.planEscalateAtDispatch,
+      researchSuspension: summary.researchSuspension,
+    });
+    const priorApprovedDeviations = summary.researchSuspension?.evidence?.deviations;
+    const planOverrideAck: AuthorPlanOverrideAck = {
+      planOverrideAcknowledged: true,
+      episodeId: params.episodeId,
+      ...(summary.runId ? { priorRunId: summary.runId } : {}),
+      source: isPlanOverride ? 'plan-escalation' : 'research-suspension',
+      acknowledgedAt: new Date().toISOString(),
+      acknowledgedConflictSummary,
+      ...(priorApprovedDeviations && priorApprovedDeviations.length > 0
+        ? { approvedDeviations: priorApprovedDeviations }
+        : {}),
+    };
+
+    logger.info(
+      {
+        sessionId: ctx.sessionId,
+        episodeId: params.episodeId,
+        priorRunId: summary.runId,
+        overrideSource: planOverrideAck.source,
+      },
+      'write_chapter: author explicitly overrode pre-draft pause; resuming paused chain into draft writer',
+    );
+    planReviewOverriddenByAuthor = true;
+    overrideResumeCount += 1;
+    acceptSkipReason = undefined;
+    acceptSkipRunId = undefined;
+    summary = await runChainWithOptions(true, planOverrideAck);
+    if (
+      summary.status === 'error' &&
+      (summary.errors ?? []).some((e) => e.startsWith(CHAIN_RUN_ACTIVE_ERROR_PREFIX))
+    ) {
+      return buildBusyOutcome({
+        episodeId: params.episodeId,
+        summary,
+        discardedLegacyPauseStage,
+        acceptSkipReason,
+        acceptSkipRunId,
+        authorContentDecision,
+        planReviewOverriddenByAuthor,
+      });
+    }
+    decisionState = await evaluatePostChainDecisionState({
+      summary,
+      params,
+      ctx,
+      initialArtifacts,
+      landingTarget,
+    });
+    if (!decisionState.contentDecisionRequired) {
+      break;
     }
   }
 

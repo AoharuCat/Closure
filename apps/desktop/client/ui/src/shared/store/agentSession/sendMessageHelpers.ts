@@ -290,13 +290,16 @@ export async function waitForPendingAbortConvergence(
 
 /**
  * Returns another non-child session actively running in the same project.
- * Only sessions holding restart-recovered pending questions (no live backend run lock) are skipped.
+ * Skips restart-recovered questions, explicitly aborted/settled sessions, paused chains,
+ * and non-running background task entries to stay aligned with live backend run locks.
  */
 export function findOtherBusyProjectRun(
   state: {
     agentRunStates: Record<string, AgentRunState>;
     pendingQuestionsBySession?: Record<string, ReadonlyArray<PendingQuestionLike> | undefined>;
-    chainRunBySession?: Record<string, { status: string } | undefined>;
+    chainRunBySession?: Record<string, { status: string; updatedAt?: number } | undefined>;
+    runOutcomeBySession?: Record<string, string | undefined>;
+    bgTasksByChildSession?: Record<string, { status: string; updatedAt?: number } | undefined>;
   },
   projectPath: string,
   excludeSessionId: string | null,
@@ -306,10 +309,23 @@ export function findOtherBusyProjectRun(
       return false;
     }
     if (r.projectPath !== undefined && !sameProjectPath(r.projectPath, projectPath)) return false;
+    const outcome = state.runOutcomeBySession?.[r.sessionId];
+    if (outcome === 'aborted') return false;
     const pending = state.pendingQuestionsBySession?.[r.sessionId];
-    if (Array.isArray(pending) && pending.length > 0 && hasOnlyRecoveredPendingQuestions(pending)) {
+    if (Array.isArray(pending) && pending.length > 0) {
+      return !hasOnlyRecoveredPendingQuestions(pending);
+    }
+    const chain = state.chainRunBySession?.[r.sessionId];
+    if (
+      chain?.status === 'paused' &&
+      typeof chain.updatedAt === 'number' &&
+      typeof r.updatedAt === 'number' &&
+      chain.updatedAt >= r.updatedAt
+    ) {
       return false;
     }
+    const bgTask = state.bgTasksByChildSession?.[r.sessionId];
+    if (bgTask !== undefined && bgTask.status !== 'running') return false;
     return true;
   });
 }

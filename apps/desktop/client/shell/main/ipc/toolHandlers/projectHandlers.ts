@@ -1,4 +1,3 @@
-import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 /**
  * Project tool handlers — project_meta, project_structured_read, memory_query, memory_update, skill
  */
@@ -19,6 +18,7 @@ import {
   runWithNativeProjectDocumentReceipt,
 } from './nativeProjectDocumentReceipt';
 import {
+  WORKSPACE_DIRECTORY_NAME,
   creativeFieldKeys,
   clearStaleFields,
   creativeFieldKeySchema,
@@ -43,6 +43,7 @@ import {
   resolveProjectEffectiveRatingTrack,
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { resolveBoundedAuthorConstraint } from './authorReferenceRead';
+import { READ_CONTEXT_UNBOUND_GUIDANCE } from '../readContextRefusalGuidance';
 import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   hasAdultRestrictedTextContent,
@@ -454,19 +455,17 @@ export const projectStructuredReadHandler: ToolHandler = async ({
         },
       };
     }
-  } else if (!readContext) {
-    if (!isStaticNonSpoilerSection && !isColdStartEpisodes) {
-      return {
-        title: `project_structured_read:${section}`,
-        output: '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。',
-        metadata: {
-          ok: false,
-          section,
-          reason: 'read-context-missing',
-          readContextStatus: 'unavailable',
-        },
-      };
-    }
+  } else if (!readContext && !isStaticNonSpoilerSection && !isColdStartEpisodes) {
+    return {
+      title: `project_structured_read:${section}`,
+      output: READ_CONTEXT_UNBOUND_GUIDANCE,
+      metadata: {
+        ok: false,
+        section,
+        reason: 'read-context-missing',
+        readContextStatus: 'unavailable',
+      },
+    };
   }
   if (readContext && readContext.h.kind !== 'unavailable' && readContext.pov.kind !== 'author') {
     return {

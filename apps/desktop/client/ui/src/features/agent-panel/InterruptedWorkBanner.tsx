@@ -8,6 +8,7 @@ import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
 import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
 import { filterVisibleInterruptedItems } from '../../shared/store/agentSession/sendMessageHelpers';
+import { isInterruptedBannerDismissedForProject } from '../../shared/store/agentSession/interruptedRecoveryActions';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import type { InterruptedWorkItem } from '../../shared/api/agent';
@@ -102,14 +103,9 @@ export function InterruptedWorkBanner({
       }),
     [enhancedRuntime.goals, dismissedEnhancedIds, activeAttentionSessionId],
   );
-  const dismissed = useAppStore((s) => {
-    if (!projectKey) return true;
-    const byProject = s.interruptedBannerDismissedByProject;
-    if (byProject && Object.keys(byProject).length > 0) {
-      return Boolean(byProject[projectKey]);
-    }
-    return Boolean(s.interruptedBannerDismissed);
-  });
+  const dismissed = useAppStore((s) =>
+    !currentProjectPath ? true : isInterruptedBannerDismissedForProject(s, currentProjectPath),
+  );
   const recoveringAll = useAppStore((s) => s.recoveringInterruptedWork) ?? false;
   const recoveringItemIds = useAppStore((s) => s.recoveringItemIds) ?? [];
   const resumingBgTaskIds = useAppStore((s) => s.resumingBgTaskIds) ?? [];

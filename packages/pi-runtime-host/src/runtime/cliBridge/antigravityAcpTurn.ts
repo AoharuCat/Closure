@@ -44,11 +44,15 @@ import {
   prepareAcpPromptPayload,
 } from './antigravityAcpPromptBuilder';
 import type {
+  AntigravityAcpNativeDispatch,
   AntigravityAcpSessionKeepAliveInfo,
-  AntigravityAcpTurnOptions,
   AntigravityAcpTurnResult,
+  AntigravityAcpTurnRuntimeOptions,
+  NativeDispatchResult,
+  QueuedToolCall,
 } from './antigravityAcpTurnTypes';
 import { claudeStructuredOutput } from './claudeCode/structuredOutput';
+import { awaitAcpColdMcpToolsListForTurn } from './antigravityAcpMcpReadiness';
 import type { AcpMcpValidationFailureEvent } from './antigravityAcpMcpHttp';
 import { getLogger } from '@closure/shell-core/logger';
 import { emitCliRunPhase } from './acpPriorityContext';
@@ -81,10 +85,12 @@ import {
 
 export * from './antigravityAcpTurnHelpers';
 export type {
+  AntigravityAcpNativeDispatch,
   AntigravityAcpReusedSessionInput,
   AntigravityAcpSessionKeepAliveInfo,
   AntigravityAcpTurnOptions,
   AntigravityAcpTurnResult,
+  AntigravityAcpTurnRuntimeOptions,
 } from './antigravityAcpTurnTypes';
 export {
   ACP_AGENT_EXECUTOR_ERROR_PREFIX,
@@ -105,17 +111,9 @@ export {
 export { DEFAULT_ACP_PRE_PROMPT_RPC_TIMEOUT_MS } from './antigravityAcpHangGuards';
 export { normalizeAcpToolCallTitle };
 
-export type AntigravityAcpNativeDispatch = NonNullable<BridgeSessionRecord['nativeDispatch']>;
 const CANCEL_WRITE_TIMEOUT_MS = 1000;
 const OCCUPANCY_SHRINK_MIN_DROP_TOKENS = 16_384;
 const OCCUPANCY_SHRINK_MAX_RATIO = 0.75;
-
-export type AntigravityAcpTurnRuntimeOptions = AntigravityAcpTurnOptions & {
-  readonly warmupProbePolicy?: AcpWarmupProbePolicy;
-  readonly onWarmupCompleted?: () => void;
-  readonly postReasoningIdleTimeoutMs?: number;
-  readonly requestTimeoutPolicy?: import('@closure/shared-contracts').RequestTimeoutPolicy;
-};
 
 /**
  * Single-use ACP turn carrier supporting FIFO-serialized parallel MCP tool dispatch,
@@ -157,17 +155,6 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
   let yieldedHumanWait: AntigravityAcpHumanWaitYieldInfo | undefined;
   let resolveYielded!: () => void;
   const yielded = new Promise<void>((r) => void (resolveYielded = r));
-  type NativeDispatchResult = Awaited<ReturnType<AntigravityAcpNativeDispatch>>;
-  interface QueuedToolCall {
-    readonly id: string;
-    readonly name: string;
-    readonly args: unknown;
-    readonly isFinishCall: boolean;
-    readonly isHumanWaitYield: boolean;
-    settled: boolean;
-    resolve: (value: NativeDispatchResult) => void;
-    reject: (error: unknown) => void;
-  }
   const pendingQueue: QueuedToolCall[] = [];
   const {
     preTextIdleTimeoutMs,
@@ -1126,9 +1113,14 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
           await selectSessionModel(signal, (id, rpcSig) => client!.selectModel(id, rpcSig));
         }
 
-        if (options.beforePrompt) {
-          await wait(options.beforePrompt(waitingSignal));
-        }
+        await awaitAcpColdMcpToolsListForTurn(
+          options,
+          input,
+          mcpServers.length > 0,
+          waitingSignal,
+          () => current(),
+        );
+        if (options.beforePrompt) await wait(options.beforePrompt(waitingSignal));
 
         const sendRawPrompt = (blocks: Parameters<AcpMultiplexSessionHandle['prompt']>[0]) =>
           Promise.race([

@@ -30,7 +30,6 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
-
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
 import * as ad from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
 import * as cli from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpClient';
@@ -327,6 +326,7 @@ describe('AGY ACP adapter draft retry, tool red line & thought downgrade', () =>
     const adapter = ad.createAntigravityAcpAdapter({
       registry: () => registry,
       homeRoot: root,
+      coldMcpToolsListWaitMs: 0,
       qualify: async () => ({ toolIsolation: 'verified', executableVersion: '1.5.30' }),
       prepareLaunch: fakeLaunch(async () => {
         let lv = 'xhigh';

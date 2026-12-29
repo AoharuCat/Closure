@@ -773,6 +773,7 @@ agent:
   modelSelectionNoticeFailed: "Council member failed with {model}"
   modelSelectionNoticeAborted: "Council member aborted with {model}"
   modelSelectionNoticeHistorical: "Selected {model}"
+  modelSelectionNoticeGroupSummary: "{count} model assignments recorded"
   councilMemberDefaultRole: "Council Member"
   councilStatusReason: "Reason: {reason}"
   councilHostBadge: "Council Host & Proposal Lead"
@@ -853,6 +854,8 @@ agent:
   # default (D11); aborting the run means giving up the turn, not skipping the question.
   questionCardLabel: "Methodology question"
   planEscalateCardLabel: "Writing plan confirmation"
+  researchSuspendCardLabel: "Pre-write research confirmation"
+  draftReviewCardLabel: "Chapter draft review"
   toolPhaseProgress: "{count} tool calls done, still working (~{seconds}s)…"
   # CR-09-27-fluent2-workbench-4 (§7.6): pill shown when new content arrives while the
   # reader is scrolled up (click jumps to bottom; clears once back at bottom).

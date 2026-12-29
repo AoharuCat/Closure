@@ -423,4 +423,114 @@ describe('Chain tool summary localization and paused elapsed timer freeze', () =
     );
     expect(container.querySelector('.writing-runmeta-elapsed')?.textContent).toBe('⏱ 17:32');
   });
+
+  it('BUG-P2-24b: paused ChainRunCard never renders errorNodeId as red error step dot', () => {
+    const run = makeChainRun({
+      status: 'paused',
+      currentNodeId: 'brief-reviewer-node',
+      errorNodeId: 'brief-reviewer-node',
+      completedNodes: ['brief-compiler-node'],
+    });
+    const { container } = render(<ChainRunCard sessionId="sess-reg" run={run} />);
+    expect(container.querySelector('.chain-run-card-step-dot--error')).toBeNull();
+  });
+
+  it('BUG-P2-24b/c, BUG-P1-30b, BUG-P2-24d: blocked node, watchdog feed, dismiss capsule, and council/tool formatting', async () => {
+    const { create } = await import('zustand');
+    const { applyChainNodeDone, CHAIN_RUN_SENTINEL_NODE_ID } = await import(
+      '../src/shared/store/chainStreamBuffer'
+    );
+    const { beginSessionRunPhase, endSessionRunPhase, readSessionRunPhaseSnapshot } = await import(
+      '../src/shared/store/agentRunPhaseTracker'
+    );
+    const { selectVisibleCapsuleInterruptedItems } = await import(
+      '../src/features/agent-panel/workbenchTaskRetryHelper'
+    );
+    const { formatChildToolEntry } = await import('../src/features/agent-panel/childInspectorData');
+    const chainStore = create<{
+      chainRunBySession: Record<string, ChainRunState>;
+      setAgentRunState: () => void;
+    }>(() => ({ chainRunBySession: {}, setAgentRunState: () => {} }));
+    beginSessionRunPhase('sess-reg-c', { now: 1_000, reset: true });
+    try {
+      applyChainNodeDone(chainStore, 'sess-reg-c', {
+        nodeId: 'brief-compiler-node',
+        status: 'done',
+      });
+      applyChainNodeDone(chainStore, 'sess-reg-c', {
+        nodeId: 'brief-reviewer-node',
+        status: 'blocked',
+      });
+      expect(chainStore.getState().chainRunBySession['sess-reg-c']?.errorNodeId).toBeNull();
+      applyChainNodeDone(chainStore, 'sess-reg-c', {
+        nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+        status: 'paused',
+      });
+      applyChainNodeDone(chainStore, 'sess-reg-c', {
+        nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+        status: 'running',
+        metadata: { completedNodes: ['brief-compiler-node', 'brief-reviewer-node'] },
+      });
+      expect(chainStore.getState().chainRunBySession['sess-reg-c']?.completedNodes).toEqual([
+        'brief-compiler-node',
+        'brief-reviewer-node',
+      ]);
+      expect(readSessionRunPhaseSnapshot('sess-reg-c').lastActivityAtMs).toBeGreaterThan(1_000);
+    } finally {
+      endSessionRunPhase('sess-reg-c');
+    }
+
+    expect(
+      selectVisibleCapsuleInterruptedItems({
+        projectPath: PROJECT,
+        interruptedBannerDismissed: true,
+        interruptedBannerDismissedByProject: { [PROJECT]: true },
+        interruptedWorkItems: [{ id: 'chain:c-1', kind: 'chapter-chain', projectPath: PROJECT }],
+      }),
+    ).toEqual([]);
+
+    const toolInfo = formatChildToolEntry(
+      `inspect_world\n${JSON.stringify({ payload: 'x'.repeat(1500) })}`,
+      (k) => translate('en-US', k),
+    );
+    expect(toolInfo.header).not.toBe('inspect_world');
+    expect(toolInfo.isJson).toBe(true);
+    expect(toolInfo.truncated).toBe(true);
+
+    mocks.agent.listAgentSessions.mockResolvedValue({
+      sessions: [
+        {
+          id: PARENT,
+          projectPath: PROJECT,
+          title: 'Leader',
+          createdAt: 1,
+          updatedAt: 2,
+          messageCount: 1,
+          sessionRole: 'primary',
+        },
+        {
+          id: 'council-reg',
+          projectPath: PROJECT,
+          title: 'Review Task',
+          createdAt: 1,
+          updatedAt: 2,
+          messageCount: 1,
+          sessionRole: 'child',
+          parentId: PARENT,
+          agentName: 'council-member-agent·gemini-4-neon-high·Lore Critic',
+        },
+      ],
+    });
+    render(
+      <ChildInspector
+        projectPath={PROJECT}
+        parentSessionId={PARENT}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText('Lore Critic')).toBeInTheDocument());
+    expect(screen.queryByText(/gemini-4-neon-high/)).not.toBeInTheDocument();
+  });
 });

@@ -6,7 +6,7 @@ import type {
 import type { AgentMessage, AgentSessionMeta } from '../../shared/api/agent';
 import type { AgentBgTaskView } from '../../shared/store/agentEvents';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
-import { parseChildTag } from './toolMeta';
+import { parseChildTag, toolLabel } from './toolMeta';
 
 /**
  * Fallback records shown for one child. The child's own history is authoritative. Parent (leader)
@@ -51,6 +51,47 @@ export type ReadonlyChildEntry = {
   generatedBy?: AgentMessage['generatedBy'];
   nativeModel?: { provider?: string; model: string };
 };
+
+export type FormattedChildToolEntry = {
+  header: string;
+  body: string;
+  isJson: boolean;
+  truncated: boolean;
+};
+
+const CHILD_TOOL_BODY_MAX_CHARS = 1200;
+
+/** Localizes a child tool record header via `toolLabel` and folds large/JSON payloads cleanly. */
+export function formatChildToolEntry(
+  rawTool: string,
+  t: (key: string) => string,
+): FormattedChildToolEntry {
+  const nl = rawTool.indexOf('\n');
+  const rawName = (nl >= 0 ? rawTool.slice(0, nl) : rawTool).trim();
+  const rawBody = nl >= 0 ? rawTool.slice(nl + 1).trim() : '';
+  const header = rawName ? toolLabel(rawName, t) : t('agent.childRecordTool');
+  if (!rawBody) return { header, body: '', isJson: false, truncated: false };
+  let formatted = rawBody;
+  let isJson = false;
+  if (
+    (rawBody.startsWith('{') && rawBody.endsWith('}')) ||
+    (rawBody.startsWith('[') && rawBody.endsWith(']'))
+  ) {
+    try {
+      formatted = JSON.stringify(JSON.parse(rawBody), null, 2);
+      isJson = true;
+    } catch {
+      /* keep raw text when payload is partial/non-JSON */
+    }
+  }
+  const truncated = formatted.length > CHILD_TOOL_BODY_MAX_CHARS;
+  return {
+    header,
+    body: truncated ? `${formatted.slice(0, CHILD_TOOL_BODY_MAX_CHARS)}\n…` : formatted,
+    isJson,
+    truncated,
+  };
+}
 
 export function childMessageEntries(messages: readonly AgentMessage[]): ReadonlyChildEntry[] {
   return messages.map((message) => ({

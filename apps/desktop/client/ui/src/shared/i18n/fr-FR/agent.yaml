@@ -693,6 +693,7 @@ agent:
   modelSelectionNoticeFailed: "Échec du membre avec {model}"
   modelSelectionNoticeAborted: "Membre interrompu avec {model}"
   modelSelectionNoticeHistorical: "Sélectionné : {model}"
+  modelSelectionNoticeGroupSummary: "{count} attributions de modèle enregistrées"
   councilMemberDefaultRole: "Membre du conseil"
   councilStatusReason: "Motif : {reason}"
   councilHostBadge: "Hôte du conseil et proposition"
@@ -763,6 +764,8 @@ agent:
 
   questionCardLabel: "Question de méthodologie"
   planEscalateCardLabel: "Plan d’écriture à confirmer"
+  researchSuspendCardLabel: "Vérification préalable à confirmer"
+  draftReviewCardLabel: "Relecture du brouillon"
   toolPhaseProgress: "{count} appels d'outils terminés, en cours (~{seconds} s)…"
   newContentHint: "Nouveau contenu"
   questionOpenHint: "Question ouverte — rédigez votre réponse"

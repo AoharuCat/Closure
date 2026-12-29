@@ -16,6 +16,7 @@ import {
 } from '../../shared/store/projectRunBusy';
 import { Button, FluentIcon } from '../../shared/components/fluent';
 import { InlineNotice } from '../../shared/components/feedback';
+import { Collapsible } from '../../shared/components/Collapsible';
 import { VirtualList, type VirtualListHandle } from '../../shared/components/VirtualList';
 import { useSessionRunPhaseSummary } from '../../shared/store/agentRunPhaseTracker';
 import { AgentRunPhaseIndicator, resolveRunPhaseLabel } from './AgentRunPhaseIndicator';
@@ -75,6 +76,12 @@ import {
   useSessionOpinionReceipts,
 } from './AuthorOpinionReceiptPill';
 import { canContinueAbortedTurn } from './turnResumeState';
+import {
+  bridgeNoticePresentationOf,
+  hasOutlineContent,
+  isTurnSettledProseBlock,
+  outlineFieldsOf,
+} from './workbenchMessageHelpers';
 import { AgentAttentionRail } from './AgentAttentionRail';
 import { useAgentMessageScroll, type AgentMessagesScrollHandle } from './useAgentMessageScroll';
 
@@ -94,41 +101,6 @@ type Props = {
 const EMPTY_NOTICES: ModelFallbackNotice[] = [];
 const EMPTY_SELECTION_NOTICES: ModelSelectionNotice[] = [];
 const EMPTY_BRIDGE_NOTICES: BridgeNotice[] = [];
-
-function outlineFieldsOf(fields: unknown): Record<string, unknown> | undefined {
-  if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return undefined;
-  const outline = (fields as Record<string, unknown>).outline;
-  return typeof outline === 'object' && outline !== null && !Array.isArray(outline)
-    ? (outline as Record<string, unknown>)
-    : undefined;
-}
-
-function hasOutlineContent(outline: Record<string, unknown>): boolean {
-  return Object.values(outline).some((value) => {
-    if (Array.isArray(value)) return value.length > 0;
-    if (typeof value === 'string') return value.trim().length > 0;
-    if (typeof value === 'number') return Number.isFinite(value) && value !== 0;
-    if (typeof value === 'boolean') return value;
-    if (typeof value === 'object' && value !== null) return Object.keys(value).length > 0;
-    return false;
-  });
-}
-
-function isTurnSettledProseBlock(block: AssistantTurnBlock): boolean {
-  return (
-    block.prose.length > 0 &&
-    !block.prose.some((m) => m.streaming === true) &&
-    !block.steps.some(
-      (step) =>
-        step.type === 'tool-call' ||
-        step.type === 'tool-calling' ||
-        (step.type === 'reasoning' && step.message.streaming === true) ||
-        (step.type === 'children' &&
-          step.groups.some((g) => g.messages.some((m) => m.streaming === true))) ||
-        (step.type === 'batch' && step.group.messages.some((m) => m.streaming === true)),
-    )
-  );
-}
 
 export const AgentMessages = memo(function AgentMessages({
   messages,
@@ -1031,9 +1003,9 @@ export const AgentMessages = memo(function AgentMessages({
       )}
       {/* 9.8 W3（design D9/§3）：模型选中通知条——本次 run 派发的成员各自用哪个模型发言
           （运行阶段可见性 + 议会候选署名的呈现面）。mirror 回退通知条形态。 */}
-      {selectionNotices.length > 0 && (
-        <div className="agent-fallback-notices">
-          {selectionNotices.map((notice) => {
+      {selectionNotices.length > 0 &&
+        (() => {
+          const items = selectionNotices.map((notice) => {
             const noticeChildSid = (notice as ModelSelectionNotice & { childSessionId?: string })
               .childSessionId;
             const councilState = findCouncilMemberState(councilStates, {
@@ -1041,18 +1013,42 @@ export const AgentMessages = memo(function AgentMessages({
               childSessionId: noticeChildSid,
               role: notice.scopeLabel,
             });
-            return (
-              <ModelSelectionNoticeStrip
-                key={notice.id}
-                notice={notice}
-                councilState={councilState}
-                t={t}
-                modelConfig={modelConfigForChip}
-              />
-            );
-          })}
-        </div>
-      )}
+            return { notice, councilState };
+          });
+          const settled = items.every(
+            ({ councilState: cs }) =>
+              !cs?.status || cs.status === 'completed' || cs.status === 'unknown',
+          );
+          const list = items.map(({ notice, councilState }) => (
+            <ModelSelectionNoticeStrip
+              key={notice.id}
+              notice={notice}
+              councilState={councilState}
+              t={t}
+              modelConfig={modelConfigForChip}
+            />
+          ));
+          return (
+            <div className="agent-fallback-notices">
+              {selectionNotices.length > 2 && !sessionActive && settled ? (
+                <Collapsible
+                  className="closure-disclosure"
+                  headerClassName="closure-disclosure__trigger"
+                  bodyClassName="closure-disclosure__body"
+                  chevron="start"
+                  chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
+                  header={t('agent.modelSelectionNoticeGroupSummary', {
+                    count: selectionNotices.length,
+                  })}
+                >
+                  {list}
+                </Collapsible>
+              ) : (
+                list
+              )}
+            </div>
+          );
+        })()}
       {bridgeNotices.length > 0 && (
         <div
           className={`agent-bridge-notices${bridgeNoticesSettledOk ? ' agent-bridge-notices--settled-ok' : ''}`}
@@ -1330,44 +1326,5 @@ function BridgeNoticeStrip({
         </span>
       ) : null}
     </InlineNotice>
-  );
-}
-
-type BridgeNoticePresentation = { icon: string; key: string; tone: 'neutral' | 'warn' };
-
-const BRIDGE_NOTICE_PRESENTATION: Record<BridgeNotice['notice'], BridgeNoticePresentation> = {
-  sendback: { icon: 'replay', key: 'agent.bridgeNoticeSendback', tone: 'neutral' },
-  'sendback-missed': { icon: 'warning', key: 'agent.bridgeNoticeSendbackMissed', tone: 'warn' },
-  'soft-denied': { icon: 'gpp_maybe', key: 'agent.bridgeNoticeSoftDenied', tone: 'warn' },
-  'builtin-tool-started': {
-    icon: 'open_in_new',
-    key: 'agent.bridgeNoticeBuiltinTool',
-    tone: 'warn',
-  },
-  'builtin-tool-denied': {
-    icon: 'block',
-    key: 'agent.bridgeNoticeBuiltinToolDenied',
-    tone: 'warn',
-  },
-  'skill-narrow-denied': {
-    icon: 'filter_alt',
-    key: 'agent.bridgeNoticeSkillNarrowDenied',
-    tone: 'warn',
-  },
-  'stall-nudged': { icon: 'fast_forward', key: 'agent.bridgeNoticeStallNudged', tone: 'neutral' },
-};
-
-/** 未知 wire kind 兜底：避免未登记字符串导致崩溃，仍以中性人话文案呈现。 */
-const UNKNOWN_BRIDGE_NOTICE_PRESENTATION: BridgeNoticePresentation = {
-  icon: 'info',
-  key: 'agent.bridgeNoticeUnknown',
-  tone: 'neutral',
-};
-
-/** kind → 呈现条目；未登记 kind 落兜底（`kind` 按 wire 字符串处理，非封闭枚举假设）。 */
-function bridgeNoticePresentationOf(kind: string): BridgeNoticePresentation {
-  return (
-    (BRIDGE_NOTICE_PRESENTATION as Record<string, BridgeNoticePresentation | undefined>)[kind] ??
-    UNKNOWN_BRIDGE_NOTICE_PRESENTATION
   );
 }

@@ -115,12 +115,17 @@ import {
 } from './writerTransientRetryHelper';
 export { WRITER_PHASE1_COMPLETE_BRIEF_MAX_ROUNDS, isTransientWriterTransportError };
 import {
+  canHonorAuthorPlanOverride,
   findUnapprovedBlockingDeviations,
+  formatAuthorPlanOverridePhase1Notice,
   formatContradictionGuardrails,
   isBenignDetailElaborationDeviation,
   isBenignDeviationOnlyEscalation,
   isBlockingContradictionIssue,
   isNonBlockingContradictionCategory,
+  readAuthorPlanOverrideAck,
+  type AuthorPlanOverrideAck,
+  type EscalateBeltOptions,
 } from './writerNodeAuthorialHelper';
 export {
   formatContradictionGuardrails,
@@ -298,12 +303,10 @@ export interface WriterVerifyInput {
   sceneGraph?: unknown;
   /** episode_outlines artifact（Step 3：资料员机械弹药——弧停滞信号的 currentEpisodeIndex 解析）。 */
   episodeOutlines?: unknown;
-  /**
-   * R2-盲2：已批准偏离清单（重跑注入——上轮挂起 + 决断维持原案时从档案 decision.approvedDeviations
-   * 递入）。资料员侧 mapVerdictToOutcome 的 belt 调用同过滤（与写手侧 runVerify 单源语义——同偏离
-   * 不因 belt 在核实器内部再挂起）。
-   */
+  /** Approved deviations from a prior suspension reentry (filtered identically on writer & verifier belts). */
   approvedDeviations?: readonly ResearchBriefDeviation[];
+  /** Explicit author override acknowledgement for pre-draft planning conflicts. */
+  planOverrideAck?: EscalateBeltOptions;
 }
 
 /**
@@ -353,27 +356,15 @@ const NOOP_WRITER_VERIFIER: WriterVerifier = async () => ({ kind: 'pass' });
 export type WriterSuspension = ResearchSuspension;
 
 /**
- * 机械 escalate belt（design §1.5，纯代码判定非 LLM）：简报 issues 含 contradiction / deviations 非空 →
- * escalate——写前偏离亮牌与任务卡矛盾必须人决断（1.7 暂停链），不因核查清单全过或宽松核实器（含
- * no-op 缺省）放行，也不消耗三轮回合。verdict.escalate 是核实 LLM 的可选信号，本 belt 对**简报本身**
- * 兜底（写手节点侧机械检查，与核实器实现无关）。research-verifier mapVerdictToOutcome 同判（双保险
- * 单源语义——本函数是权威，纯函数测试双锚）。
- *
- * **R2-盲2（2026-08-19）已批准偏离过滤**：`approvedDeviations`（决断=维持原案时从挂起载荷记档的
- * deviations 清单）中与简报偏离 **scene_ref + plan_says 对拍相同**的项不触发升级（作者已批的是这些
- * 具体偏离）；清单外的新偏离与 contradiction issues **照常升级**——批准的是具体偏离不是通行证。
- * brief_says 不参与对拍（写手复述措辞会漂，锚定「哪场的哪条计划」即偏离身份）。
- */
-/**
- * 矛盾四分法判定辅助（Misaka v0.19.29）：
- * - 非阻断创作张力三类：`dramatic_tension`（结构性戏剧张力源）、`subjective_cognition`（角色主观认知差/言不由衷）、
- *   `poetic_ambiguity`（诗意留白/未解之谜）——不触发强制挂起阻断，转而注入阶段二写作护栏指令。
- * - 阻断事实错误：`fact_error` 或未分类的 `severity === 'contradiction'`（100% 向下兼容既有无分类调用）。
+ * Mechanical escalate belt: pauses on unapproved structural deviations or blocking contradictions,
+ * unless the verifier independently passed cleanly with zero archive issues and the author
+ * explicitly acknowledged the pre-draft planning conflict.
  */
 export function applyEscalateBelt(
   brief: ResearchBrief,
   outcome: WriterVerificationOutcome,
   approvedDeviations?: readonly ResearchBriefDeviation[],
+  options?: EscalateBeltOptions,
 ): WriterVerificationOutcome {
   if (outcome.kind === 'failed') return outcome;
   const hasUnapprovedDeviation =
@@ -382,6 +373,9 @@ export function applyEscalateBelt(
     brief.issues.some(isBlockingContradictionIssue) ||
     outcome.verdict?.contradictionCategory === 'fact_error';
   if (hasBlockingContradiction || hasUnapprovedDeviation) {
+    if (canHonorAuthorPlanOverride(brief, outcome, options)) {
+      return outcome;
+    }
     if (outcome.kind === 'escalate') return outcome;
     return outcome.verdict !== undefined
       ? { kind: 'escalate', verdict: outcome.verdict }
@@ -1078,7 +1072,11 @@ function buildPhase1Prompt(
   phase1SelfCheckBlock?: string,
   requiredSpecs?: readonly RequiredToolCheckSpec[],
   worldSimSheet?: WorldSimulationSheet,
-  options?: { readonly hasCompleteBrief?: boolean; readonly phase1MaxRounds?: number },
+  options?: {
+    readonly hasCompleteBrief?: boolean;
+    readonly phase1MaxRounds?: number;
+    readonly planOverrideAck?: AuthorPlanOverrideAck;
+  },
 ): string {
   const lines = [
     '【第一步·动笔前自查】本章正文还没开始写。先调查，后动笔：',
@@ -1127,6 +1125,10 @@ function buildPhase1Prompt(
   if (phase1SelfCheckBlock) {
     lines.push('');
     lines.push(phase1SelfCheckBlock);
+  }
+  if (options?.planOverrideAck) {
+    lines.push('');
+    lines.push(formatAuthorPlanOverridePhase1Notice(options.planOverrideAck));
   }
   if (approvedDeviations !== undefined && approvedDeviations.length > 0) {
     lines.push('');
@@ -1741,15 +1743,11 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
            * 写入点共用（persistArchive 闭包捕获）——「简报+verdict+最终许可」同一写入链，不另开文件。
            */
           let latestVerdict: VerificationVerdict | undefined;
-          /**
-           * R2-盲2（2026-08-19）：已批准偏离清单——上轮挂起 + 决断**维持原案**（cardChanged=false）时从
-           * 挂起载荷 `suspension.evidence.deviations` 记档并注入本轮（阶段一指令段 + escalate belt 过滤
-           * + 核实器 belt 同过滤）。机械绑定语义：用户重调 write_chapter 而编译后任务卡未变 = 对当时亮牌
-           * 偏离的放行（挂起文案已呈偏离明细；改任务卡/改设定会改 briefHash 走 cardChanged=true 分支不记）
-           * ——决断「维持原案」不再结构性死循环（写手再亮同偏离被 belt 再挂起、唯一出口成了「不再申报
-           * 偏离」的制度性激励隐瞒）。
-           */
-          let approvedDeviations: readonly ResearchBriefDeviation[] | undefined;
+          const planOverrideAck = episodeId
+            ? readAuthorPlanOverrideAck(run.artifacts, episodeId)
+            : undefined;
+          let approvedDeviations: readonly ResearchBriefDeviation[] | undefined =
+            planOverrideAck?.approvedDeviations;
           /** R2-盲3：full-reuse（verified 档案复用）跳过核实——与分裂复用（只跳自查）区分。 */
           let skipVerification = false;
           /** R2-盲3：分裂复用标记（verifyDegraded 档——简报复用 + 核实重跑）。 */
@@ -1808,15 +1806,12 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
             }
           };
 
-          /** 单轮出发核实 + verdict 归档（Step 6：**核实产出即存**——每次核实的 verdict 即时落档覆写上一轮，
-           *  last-wins；pass/挂起终态的后续 persistArchive 覆写 verified/suspension 但 verdict 同源不漂移）。
-           *  R2-盲2：approvedDeviations 递入（belt 过滤已批准项 + 核实器输入同携——其 mapVerdictToOutcome
-           *  的 belt 调用同过滤，两侧 belt 单源语义不漂移）。 */
           const runVerify = async (theBrief: ResearchBrief): Promise<WriterVerificationOutcome> => {
             const input = {
               brief: theBrief,
               ...verifyInput,
               ...(approvedDeviations !== undefined ? { approvedDeviations } : {}),
+              ...(planOverrideAck !== undefined ? { planOverrideAck } : {}),
             };
             currentNativeChapterOperation()?.beginResearchArchiveVerification(input);
             const native = currentNativeChapterOperation();
@@ -1825,7 +1820,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               : verifier(input));
             latestVerdict = outcome.verdict;
             await persistArchive(theBrief, false);
-            return applyEscalateBelt(theBrief, outcome, approvedDeviations);
+            return applyEscalateBelt(theBrief, outcome, approvedDeviations, planOverrideAck);
           };
           if (episodeId) {
             const archived = await archiveIo.read(run.projectPath, episodeId);
@@ -1961,13 +1956,9 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                   'writer-node: archive source qualification refused; fresh research required',
                 );
               }
-              // 上轮挂起重入（Step 4）：记机械决断方向——改任务卡/改设定（编译后 brief 变）→ cardChanged=true；
-              // 维持原案 → false。无论方向，verified=false（挂起条目恒未获许可）→ 不复用 → 重查（D2）。
+              // Prior suspension reentry: track cardChanged and preserve same-operation approved deviations.
               if (archived.suspension !== undefined) {
                 const cardChanged = archived.briefHash !== briefHash;
-                // R2-盲2：决断=维持原案（cardChanged=false）→ 挂起载荷 deviations 清单记为**已批准**
-                // （用户看过挂起文案呈的偏离明细、未改任务卡直接重调 = 放行；改卡/改设定走 cardChanged=true
-                // 不记——任务卡变了旧偏离对照物失效）。批准清单随 decisionRecord 落档 + 注入本轮 belt/指令。
                 const currentOperation = currentNativeChapterOperation()?.operation;
                 const originalOperation = retainedProof?.locator.operation;
                 // Historical readonly A cannot approve actions or deviations in B.
@@ -1988,7 +1979,11 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                   decidedAt: nowISO(),
                   ...(approved.length > 0 ? { approvedDeviations: approved } : {}),
                 };
-                if (approved.length > 0) approvedDeviations = approved;
+                if (approved.length > 0) {
+                  approvedDeviations = approvedDeviations
+                    ? [...approvedDeviations, ...approved]
+                    : approved;
+                }
                 logger.info(
                   {
                     episodeId,
@@ -2097,7 +2092,11 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               phase1SelfCheckBlock,
               requiredSpecs,
               worldSimSheet,
-              { hasCompleteBrief: completeBriefPresent, phase1MaxRounds },
+              {
+                hasCompleteBrief: completeBriefPresent,
+                phase1MaxRounds,
+                ...(planOverrideAck ? { planOverrideAck } : {}),
+              },
             );
             let nextRetryMeta:
               | { retryRound: 1 | 2; missingSpecs?: RequiredToolCheckSpec[] }

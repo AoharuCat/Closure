@@ -3,7 +3,9 @@ import type {
   CliTurnCallbacks,
   CliTurnCompletion,
   CliTurnInput,
+  RequestTimeoutPolicy,
 } from '@closure/shared-contracts';
+import type { L3BridgeSessionRecord as BridgeSessionRecord } from '@closure/shell-core/core/l3RuntimePorts';
 import type {
   AcpMultiplexSessionHandle,
   AntigravityAcpConnectionRouter,
@@ -11,10 +13,26 @@ import type {
   DisqualifiedAcpToolCallEvent,
 } from './antigravityAcpClient';
 import type { NativeReleasePhase } from './nativeReleaseGuard';
+import type { AcpMcpToolsListReadiness } from './antigravityAcpMcpReadiness';
 import type {
   AcpStreamIdleTimeoutEvent,
+  AcpWarmupProbePolicy,
   AntigravityAcpHumanWaitYieldInfo,
 } from './antigravityAcpTurnHelpers';
+
+export type AntigravityAcpNativeDispatch = NonNullable<BridgeSessionRecord['nativeDispatch']>;
+export type NativeDispatchResult = Awaited<ReturnType<AntigravityAcpNativeDispatch>>;
+
+export interface QueuedToolCall {
+  readonly id: string;
+  readonly name: string;
+  readonly args: unknown;
+  readonly isFinishCall: boolean;
+  readonly isHumanWaitYield: boolean;
+  settled: boolean;
+  resolve: (value: NativeDispatchResult) => void;
+  reject: (error: unknown) => void;
+}
 
 export interface AntigravityAcpReusedSessionInput {
   readonly handle: AcpMultiplexSessionHandle;
@@ -82,4 +100,17 @@ export interface AntigravityAcpTurnOptions {
   readonly afterDispatchResolved?: (id: string) => Promise<void>;
   /** Whether the AGY binary supports `_meta.antigravity.forceAllToolsEager` (defaults to true). */
   readonly supportsEagerMcpMeta?: boolean;
+  /** Optional readiness tracker for cold-start HTTP MCP `tools/list` discovery before first prompt. */
+  readonly mcpReadiness?: AcpMcpToolsListReadiness;
+  /** Bounded wait (ms) for initial `tools/list` on cold MCP sessions before sending first prompt. */
+  readonly coldMcpToolsListWaitMs?: number;
+  /** Optional bounded fallback probe invoked once if cold MCP `tools/list` times out at 0. */
+  readonly onColdMcpToolsListTimeout?: (signal: AbortSignal) => Promise<void>;
 }
+
+export type AntigravityAcpTurnRuntimeOptions = AntigravityAcpTurnOptions & {
+  readonly warmupProbePolicy?: AcpWarmupProbePolicy;
+  readonly onWarmupCompleted?: () => void;
+  readonly postReasoningIdleTimeoutMs?: number;
+  readonly requestTimeoutPolicy?: RequestTimeoutPolicy;
+};

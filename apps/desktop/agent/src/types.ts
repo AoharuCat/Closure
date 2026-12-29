@@ -340,16 +340,11 @@ export interface SkillExecutorRef {
         ctx: { nowISO: string },
       ) => import('@closure/shared-contracts').ChapterAcceptResult | undefined;
       nowISO?: string;
-      /** 4.3 Step 1 / CR-2：resume 读回 directive（additive optional，缺省 = 从头跑）。 */
+      /** Resume directive when continuing from a paused snapshot. */
       resume?: {
         fromSnapshot?: boolean;
-        /**
-         * 链流程重排 W2（R3 终稿手改通道）：人手改正文**全文**（resume-chapter-chain action='accept'
-         * 携带）。runChapterChain resume 读回处经 applyEditedDraft 单源覆写 draft.initial（text +
-         * wordCount 机械重算 + 申报类 stale 清理）——E 段续跑对改后正文提取。shell resume 入口 F1a
-         * 立即落正文也用同一 helper 组候选（两入口单源）。
-         */
         editedDraft?: string;
+        planOverrideAck?: import('./nodes/writerNodeAuthorialHelper').AuthorPlanOverrideAck;
       };
       /**
        * 4.3 Step 2：checkpoint 策略（CheckpointPolicy，additive optional）。pauseStages 决定链段在哪些 checkpoint

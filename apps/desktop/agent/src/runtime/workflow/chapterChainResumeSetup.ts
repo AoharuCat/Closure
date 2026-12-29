@@ -1,10 +1,14 @@
 import { getSession } from '../../agent/session';
 import { logger } from '../../logger';
+import {
+  AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY,
+  readAuthorPlanOverrideAck,
+} from '../../nodes/writerNodeAuthorialHelper';
 import { getDurableRunBridge } from '../durableRunBridge';
 import type { RevisionIntent } from '@closure/shared-contracts';
 import { type RunSnapshot } from '../../contracts/run';
 import { OPTIMIZER_FAILED_KEY } from '../../nodes/revision-optimizer-node';
-import { applyEditedDraft } from '../../nodes/chapter-nodes';
+import { applyEditedDraft, resolveEpisodeId } from '../../nodes/chapter-nodes';
 import type { ChapterCheckpointsAndOperations } from './chapterCheckpointsAndOperations';
 import type { WorkflowRuntimeContext } from './types/runtimeOptionsAndLeaderTypes';
 import type { WorkflowRuntime } from './types/workflowRuntimeContract';
@@ -26,6 +30,7 @@ export interface ResolvedChapterChainResumeState {
   redoFeedback: string | undefined;
   redoRevisionIntent: RevisionIntent | undefined;
   redoGuardOverride: 'force-accept' | undefined;
+  didAuthorReplan: boolean;
 }
 
 export async function resolveChapterChainResumeState(
@@ -51,6 +56,7 @@ export async function resolveChapterChainResumeState(
   let redoFeedback: string | undefined;
   let redoRevisionIntent: RevisionIntent | undefined;
   let redoGuardOverride: 'force-accept' | undefined;
+  let didAuthorReplan = false;
   const wantResume = options?.resume?.fromSnapshot || Boolean(options?.redo);
 
   if (!wantResume) {
@@ -131,8 +137,12 @@ export async function resolveChapterChainResumeState(
       if (authorReplan) {
         if (!chapterCheckpointClaims.has(parentSessionId) || authorReplan.runId !== snap.runId)
           throw new Error('native-chapter-author-run-mismatch');
+        didAuthorReplan = true;
+        const { [AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY]: _dropOverride, ...restResumeArtifacts } =
+          resumeArtifacts;
+        void _dropOverride;
         resumeArtifacts = {
-          ...resumeArtifacts,
+          ...restResumeArtifacts,
           chapter_brief_input: {
             ...(resumeArtifacts.chapter_brief_input as Record<string, unknown>),
             brief: authorReplan.brief,
@@ -253,12 +263,16 @@ export async function resolveChapterChainResumeState(
     redoFeedback,
     redoRevisionIntent,
     redoGuardOverride,
+    didAuthorReplan,
   };
 }
+
+const BRIEF_COMPILER_NODE_IDS = new Set(['brief-compiler-node', 'brief-plan']);
 
 export function applyChapterChainRedoArtifacts(input: {
   parentSessionId: string;
   baseArtifacts: Record<string, unknown>;
+  authorReplan?: boolean;
   resumedCompletedNodes: string[] | undefined;
   redoFeedback: string | undefined;
   redoRevisionIntent: RevisionIntent | undefined;
@@ -318,6 +332,47 @@ export function applyChapterChainRedoArtifacts(input: {
       { sessionId: parentSessionId },
       'chapter chain resume: editedDraft applied（终稿手改覆写 draft.initial + 申报类 stale 清理）',
     );
+  }
+  const isResumeOrRedo = Boolean(options?.resume?.fromSnapshot || options?.redo);
+  const briefRecompileTriggered = Boolean(
+    input.authorReplan ||
+      (options?.resume?.redoFrom && BRIEF_COMPILER_NODE_IDS.has(options.resume.redoFrom)) ||
+      (options?.redo?.nodeId && BRIEF_COMPILER_NODE_IDS.has(options.redo.nodeId)) ||
+      options?.redo?.loopNodes?.some((id) => BRIEF_COMPILER_NODE_IDS.has(id)),
+  );
+  const targetEpisodeId =
+    resolveEpisodeId(effectiveArtifacts['chapter_brief_input']) ??
+    (typeof options?.requirement === 'string' && options.requirement.trim().length > 0
+      ? options.requirement.trim()
+      : undefined);
+
+  if (
+    effectiveArtifacts[AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY] !== undefined &&
+    (!isResumeOrRedo ||
+      briefRecompileTriggered ||
+      !targetEpisodeId ||
+      !readAuthorPlanOverrideAck(effectiveArtifacts, targetEpisodeId))
+  ) {
+    effectiveArtifacts = { ...effectiveArtifacts };
+    delete effectiveArtifacts[AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY];
+  }
+
+  if (
+    isResumeOrRedo &&
+    !briefRecompileTriggered &&
+    options?.resume?.planOverrideAck &&
+    targetEpisodeId
+  ) {
+    const verifiedAck = readAuthorPlanOverrideAck(
+      { [AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY]: options.resume.planOverrideAck },
+      targetEpisodeId,
+    );
+    if (verifiedAck) {
+      effectiveArtifacts = {
+        ...effectiveArtifacts,
+        [AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY]: verifiedAck,
+      };
+    }
   }
   if (!options?.redo) {
     const suspended = (effectiveArtifacts['research_brief'] as { suspended?: unknown } | undefined)

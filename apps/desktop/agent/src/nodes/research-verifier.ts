@@ -31,7 +31,10 @@ import {
   type WriterVerifyInput,
   type WriterVerificationOutcome,
 } from './writer-node';
-import { isBenignDeviationOnlyEscalation } from './writerNodeAuthorialHelper';
+import {
+  isBenignDeviationOnlyEscalation,
+  type EscalateBeltOptions,
+} from './writerNodeAuthorialHelper';
 import { hasCompleteChapterBrief } from './writerTransientRetryHelper';
 import { fetchExistingArcBeats, resolveEpisodeIndex } from './arc-emergence-node';
 import { fetchAppearanceGapStatsViaTools } from './mention-query';
@@ -207,11 +210,11 @@ export async function fetchAmmoViaTools(
 
 // ── 产出映射（机械判定，纯函数——AC-3 测试锚点）──
 
-/** verdict → 写手节点 outcome 三态映射（硬事实矛盾恒阻断；0 矛盾且仅良性扩写不误挂起）。 */
 export function mapVerdictToOutcome(
   brief: ResearchBrief,
   verdict: VerificationVerdict,
   approvedDeviations?: readonly ResearchBriefDeviation[],
+  beltOptions?: EscalateBeltOptions,
 ): WriterVerificationOutcome {
   if (
     verdict.contradictionCategory === 'fact_error' ||
@@ -225,40 +228,21 @@ export function mapVerdictToOutcome(
     brief,
     verdict.pass ? { kind: 'pass', verdict } : { kind: 'gaps', verdict },
     approvedDeviations,
+    beltOptions,
   );
 }
 
 // ── 核实子循环工厂 ──
 
 export interface ResearchVerifierDeps {
-  /** LLM 生成 seam（mirror AgentLoopDeps.generate——节点注入 + mock 测试）。 */
   generate: GenerateFn;
-  /** 工具解析 seam（缺省 builtin registry.get——测试注入 fake 绕开全局单例）。 */
   resolveTool?: (id: string) => ToolDefinition | undefined;
   modelRef?: { keyId: string; modelId: string };
-  /**
-   * S4b（task 08-25 design §1.2/§2）：档位思考策略——与 modelRef 成对（writer-selfcheck
-   * assignment 整体，chapter-chain 装配处归一）。undefined = auto 零行为变化。
-   */
   thinking?: ThinkingControl;
-  /**
-   * S4c（design §4.1「native conversation 补闸门」）：核实子循环 pre-gate 窗口——selfcheck
-   * assignment 的模型 limits（装配处注入）。缺省 undefined → S4a 接收面回落 1M。
-   */
   contextWindowTokens?: number;
-  /** S4c：压缩红线百分比（chapter-chain 链装配时 readContextPolicy() 现读注入，全局一份）。 */
   redlinePercent?: number;
   signal?: AbortSignal;
-  /**
-   * 09-12 agy provider（design §3.1 装配点③）：核实子循环的逻辑会话键（chapter-chain
-   * 装配 `chain:<childSessionId>:verify`——CR-21 与写手循环 `:writer` 分键）——进核实
-   * 子循环 generate opts；'' 与 undefined 同义 = 缺席（单发冷路径，两态纪律）。
-   */
   sessionKey?: string;
-  /**
-   * 09-12 子2 fallback chains（H2 透传面）：writer-selfcheck 档回退链（核实器随自查档
-   * assignment——chapter-chain 装配处归一注入）。空链不占位。
-   */
   fallbacks?: GenerateFallbackEntry[];
   /**
    * 09-12 usage-panel：任务档位/流程标签（chapter-chain 装配传 'writer-selfcheck'——
@@ -481,7 +465,12 @@ export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifi
             : `research-verifier 核实失败（${result.kind}）`,
         });
       }
-      const outcome = mapVerdictToOutcome(input.brief, result.value, input.approvedDeviations);
+      const outcome = mapVerdictToOutcome(
+        input.brief,
+        result.value,
+        input.approvedDeviations,
+        input.planOverrideAck,
+      );
       return finish(
         outcome.kind === 'pass' && prepared.ammo.degradedReasons.length
           ? { ...outcome, degraded: true }

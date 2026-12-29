@@ -67,6 +67,36 @@ type QuestionCardProps = {
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
 
+function resolveChapterContentCardLabelKey(question: {
+  questionId: string;
+  question: string;
+}): string {
+  if (
+    question.questionId.startsWith('chapter-content:plan:') ||
+    /plan[-_]?escalat/i.test(question.questionId)
+  ) {
+    return 'agent.planEscalateCardLabel';
+  }
+  if (question.questionId.startsWith('chapter-content:research:')) {
+    return 'agent.researchSuspendCardLabel';
+  }
+  if (question.questionId.startsWith('chapter-content:review:')) {
+    return 'agent.draftReviewCardLabel';
+  }
+  const text = question.question ?? '';
+  if (/写前规划审核|规划冲突|规划审核发现|writing plan/i.test(text)) {
+    return 'agent.planEscalateCardLabel';
+  }
+  if (
+    /写前核查|写前资料核查|写前自查核对|写前自查|出发核查|核查挂起|动笔前自查|research_contradiction|verify_exhausted|pre-?write research/i.test(
+      text,
+    )
+  ) {
+    return 'agent.researchSuspendCardLabel';
+  }
+  return 'agent.draftReviewCardLabel';
+}
+
 function QuestionCardItem({
   sessionId,
   projectPath,
@@ -85,15 +115,15 @@ function QuestionCardItem({
   const isReadContext =
     question.readContextQuestion !== undefined ||
     question.questionId.startsWith(READ_CONTEXT_QUESTION_PREFIX);
-  const isPlanEscalate = question.questionId.startsWith('chapter-content:');
+  const isChapterContent = question.questionId.startsWith('chapter-content:');
   const writable = !isDiscussion && !isReadContext;
   const cardLabel = t(
     isDiscussion
       ? 'workbench.discussionPlanTitle'
       : isReadContext
         ? 'agent.readContext.choiceLabel'
-        : isPlanEscalate
-          ? 'agent.planEscalateCardLabel'
+        : isChapterContent
+          ? resolveChapterContentCardLabelKey(question)
           : 'agent.questionCardLabel',
   );
   const ordinalOptions =

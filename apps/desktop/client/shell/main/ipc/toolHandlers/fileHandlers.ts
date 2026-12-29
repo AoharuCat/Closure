@@ -63,6 +63,7 @@ import { deriveSettingId, parseSettingMd } from '@closure/storage-engine/db/sett
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { effectApplied } from './effectEvidence';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { READ_CONTEXT_UNBOUND_GUIDANCE } from '../readContextRefusalGuidance';
 import { nativeEnhancedFileVisible } from '../../runtime/piDurable/nativeEnhancedVisibility';
 import { consumeNativeEnhancedDynamicMaterialFile } from '../../runtime/piDurable/nativeEnhancedDynamicMaterial';
 import {
@@ -103,8 +104,7 @@ function entryWithinProject(projectDir: string, dir: string, name: string): bool
 // 证实的披露跨度——不读叙述者的整章原始字节（行为 3）。
 type RawOperandDecision = { eligible: true } | { eligible: false; reason: string };
 
-const RAW_READ_GUIDANCE =
-  '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。';
+const RAW_READ_GUIDANCE = READ_CONTEXT_UNBOUND_GUIDANCE;
 const RAW_READ_BOUNDED_AGGREGATE_GUIDANCE =
   '当前阅读范围为有界范围，该聚合/内部文件没有已证实的有界投影——本次不可读。请通过作者问题选择目标章、视角与时间后按合格来源逐项查证。';
 

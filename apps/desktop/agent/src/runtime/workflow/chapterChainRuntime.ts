@@ -208,6 +208,7 @@ export function createChapterChainRuntime(
             const redoApplied = applyChapterChainRedoArtifacts({
               parentSessionId,
               baseArtifacts: operationArtifacts,
+              authorReplan: resumeState.didAuthorReplan,
               resumedCompletedNodes,
               redoFeedback: resumeState.redoFeedback,
               redoRevisionIntent: resumeState.redoRevisionIntent,

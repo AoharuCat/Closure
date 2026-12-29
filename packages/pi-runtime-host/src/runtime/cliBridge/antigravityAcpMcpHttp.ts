@@ -8,8 +8,17 @@ import { getLogger } from '@closure/shell-core/logger';
 import { isAcpHumanWaitYieldAbortError } from './antigravityAcpTurnHelpers';
 import type { AntigravityAcpNativeDispatch } from './antigravityAcpTurn';
 import {
+  createAcpMcpToolsListTracker,
+  wrapAcpMcpHandlerForToolsListTracking,
+  type AcpMcpToolsListReadiness,
+} from './antigravityAcpMcpReadiness';
+import {
   buildBoundedAcpMcpToolContent,
+  extractSchemaMeta,
+  FORBIDDEN_OUTPUT_SCHEMA_KEYS,
   formatAcpToolMetadataForModel,
+  SCHEMA_META_KEYS,
+  UNSUPPORTED_ACP_SCHEMA_KEYS,
 } from './antigravityAcpMcpPayloadGuard';
 
 export { formatAcpToolMetadataForModel };
@@ -50,7 +59,7 @@ export interface AntigravityAcpMcpTurnBinding {
   readonly onValidationFailure?: (event: AcpMcpValidationFailureEvent) => void;
 }
 
-export interface AntigravityAcpMcpHttpServer {
+export interface AntigravityAcpMcpHttpServer extends AcpMcpToolsListReadiness {
   readonly serverUrl: string;
   readonly headers: { readonly Authorization: string };
   toAcpMcpServerHttp(name?: string): AcpMcpServer;
@@ -61,51 +70,6 @@ export interface AntigravityAcpMcpHttpServer {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-const UNSUPPORTED_ACP_SCHEMA_KEYS = new Set([
-  '$schema',
-  '$defs',
-  'definitions',
-  '$id',
-  '$anchor',
-  '$dynamicAnchor',
-  '$dynamicRef',
-  '$recursiveAnchor',
-  '$recursiveRef',
-  '$vocabulary',
-  '$comment',
-  'propertyNames',
-  'patternProperties',
-  'not',
-  'if',
-  'then',
-  'else',
-  'dependentSchemas',
-  'dependencies',
-  'unevaluatedProperties',
-  'unevaluatedItems',
-  'contains',
-]);
-
-const SCHEMA_META_KEYS = ['description', 'title', 'default', 'example'] as const;
-
-const FORBIDDEN_OUTPUT_SCHEMA_KEYS = new Set([
-  '$ref',
-  '$defs',
-  'definitions',
-  'allOf',
-  'oneOf',
-  'prefixItems',
-  ...UNSUPPORTED_ACP_SCHEMA_KEYS,
-]);
-
-function extractSchemaMeta(node: Record<string, unknown>): Record<string, unknown> {
-  const meta: Record<string, unknown> = {};
-  for (const k of SCHEMA_META_KEYS) {
-    if (k in node && node[k] !== undefined) meta[k] = structuredClone(node[k]);
-  }
-  return meta;
 }
 
 function unescapeJsonPointerSegment(segment: string): string {
@@ -1570,8 +1534,9 @@ export async function createAntigravityAcpMcpHttp(
 ): Promise<AntigravityAcpMcpHttpServer> {
   const serverName = input.serverName ?? 'novel-writing';
   const preparedTools = prepareAcpMcpWireTools(input.tools);
-  let closed = false,
-    sequence = 0;
+  let closed = false;
+  let sequence = 0;
+  const toolsListTracker = createAcpMcpToolsListTracker();
   let activeBinding: AntigravityAcpMcpTurnBinding | null = {
     dispatch: input.dispatch,
     assertIngress: input.assertIngress,
@@ -1646,7 +1611,7 @@ export async function createAntigravityAcpMcpHttp(
     },
     { legacy: 'stateless' },
   );
-  const handle = toNodeHandler(handler);
+  const handle = toNodeHandler(wrapAcpMcpHandlerForToolsListTracking(handler, toolsListTracker));
   const validateHost = hostHeaderValidation(['127.0.0.1']);
   const validateOrigin = originValidation([]);
   const expectedAuthorization = Buffer.from(`Bearer ${input.token}`, 'utf8');
@@ -1690,30 +1655,32 @@ export async function createAntigravityAcpMcpHttp(
   return {
     serverUrl,
     headers: { Authorization: `Bearer ${input.token}` },
-    toAcpMcpServerHttp(name = serverName): AcpMcpServer {
-      return {
-        type: 'http',
-        name,
-        url: serverUrl,
-        headers: [{ name: 'Authorization', value: `Bearer ${input.token}` }],
-      };
+    get toolsListServedCount(): number {
+      return toolsListTracker.toolsListServedCount;
     },
-    rebindTurn(next: AntigravityAcpMcpTurnBinding | null): void {
-      activeBinding = next;
-    },
+    waitForToolsList: (timeoutMs: number, signal?: AbortSignal) =>
+      toolsListTracker.waitForToolsList(timeoutMs, signal),
+    toAcpMcpServerHttp: (name = serverName): AcpMcpServer => ({
+      type: 'http',
+      name,
+      url: serverUrl,
+      headers: [{ name: 'Authorization', value: `Bearer ${input.token}` }],
+    }),
+    rebindTurn: (next: AntigravityAcpMcpTurnBinding | null) => void (activeBinding = next),
     abortPending() {
       closed = true;
+      toolsListTracker.close();
       server.closeAllConnections();
     },
     close() {
       if (closing) return closing;
       closed = true;
       activeBinding = null;
-      closing = new Promise<void>((resolve, reject) => {
+      toolsListTracker.close();
+      return (closing = new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
         server.closeAllConnections();
-      });
-      return closing;
+      }));
     },
   };
 }

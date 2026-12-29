@@ -2,6 +2,51 @@ export const ACP_MCP_TOTAL_TEXT_BUDGET_BYTES = 15_360;
 export const ACP_MCP_OUTPUT_MAX_UTF8_BYTES = 12_000;
 export const ACP_MCP_TRUNCATED_METADATA_MAX_BYTES = 2_800;
 
+export const UNSUPPORTED_ACP_SCHEMA_KEYS = new Set([
+  '$schema',
+  '$defs',
+  'definitions',
+  '$id',
+  '$anchor',
+  '$dynamicAnchor',
+  '$dynamicRef',
+  '$recursiveAnchor',
+  '$recursiveRef',
+  '$vocabulary',
+  '$comment',
+  'propertyNames',
+  'patternProperties',
+  'not',
+  'if',
+  'then',
+  'else',
+  'dependentSchemas',
+  'dependencies',
+  'unevaluatedProperties',
+  'unevaluatedItems',
+  'contains',
+]);
+
+export const SCHEMA_META_KEYS = ['description', 'title', 'default', 'example'] as const;
+
+export const FORBIDDEN_OUTPUT_SCHEMA_KEYS = new Set([
+  '$ref',
+  '$defs',
+  'definitions',
+  'allOf',
+  'oneOf',
+  'prefixItems',
+  ...UNSUPPORTED_ACP_SCHEMA_KEYS,
+]);
+
+export function extractSchemaMeta(node: Record<string, unknown>): Record<string, unknown> {
+  const meta: Record<string, unknown> = {};
+  for (const k of SCHEMA_META_KEYS) {
+    if (k in node && node[k] !== undefined) meta[k] = structuredClone(node[k]);
+  }
+  return meta;
+}
+
 const ACP_HOST_ONLY_METADATA_KEYS = new Set([
   'data',
   'before',

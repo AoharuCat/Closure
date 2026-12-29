@@ -34,6 +34,7 @@ import type {
 } from '../../../context/continuation';
 import type { CheckpointPolicy, RunSnapshot, RunSnapshotSummary } from '../../../contracts/run';
 import type { NativeChapterOperationInput } from '../../../nodes/native-chapter-operation';
+import type { AuthorPlanOverrideAck } from '../../../nodes/writerNodeAuthorialHelper';
 import type { WorldGenerationPublisher } from '../../../nodes/world-state-backfill';
 import type {
   WorkflowExecutionContext,
@@ -264,7 +265,12 @@ export interface WorkflowRuntime {
         ctx: { nowISO: string },
       ) => ChapterAcceptResult | undefined;
       nowISO?: string;
-      resume?: { fromSnapshot?: boolean; editedDraft?: string; redoFrom?: string };
+      resume?: {
+        fromSnapshot?: boolean;
+        editedDraft?: string;
+        redoFrom?: string;
+        planOverrideAck?: AuthorPlanOverrideAck;
+      };
       mode?: CheckpointPolicy;
       redo?: {
         nodeId: string;

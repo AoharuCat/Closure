@@ -1,4 +1,14 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmdirSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -18,11 +28,25 @@ import {
 import * as interruptedChainsMod from '../main/runtime/piDurable/interruptedChapterChains';
 
 const tempDirs: string[] = [];
+const tempLinks: string[] = [];
 const adapters: BetterSqliteAdapter[] = [];
 
 afterEach(async () => {
   vi.restoreAllMocks();
   while (adapters.length) await adapters.pop()!.close();
+  while (tempLinks.length) {
+    const link = tempLinks.pop()!;
+    revokePath(link);
+    try {
+      unlinkSync(link);
+    } catch {
+      try {
+        rmdirSync(link);
+      } catch {
+        // Already removed.
+      }
+    }
+  }
   while (tempDirs.length) {
     const dir = tempDirs.pop()!;
     revokePath(dir);
@@ -36,6 +60,58 @@ function createTempProject(prefix: string, projectYaml: Record<string, unknown>)
   allowPath(dir);
   writeFileSync(path.join(dir, 'project.yaml'), JSON.stringify(projectYaml), 'utf-8');
   return dir;
+}
+
+function makeCheckpointSnapshot(
+  projectPath: string,
+  sid: string,
+  op: PiNativeOperationRef,
+  epId: string,
+  extra: Record<string, unknown>,
+) {
+  return {
+    runId: `run-${sid}`,
+    projectPath,
+    currentNodeId: 'draft-writer-agent',
+    completedNodes: ['brief-compiler-node'],
+    pendingNodes: ['draft-writer-agent'],
+    artifacts: {
+      native_chapter_operation: {
+        source: 'chapter-chain',
+        invocationKey: `chapter:${sid}`,
+        attempt: 1,
+        local: true,
+        operation: op,
+      },
+      native_chain_execution: {
+        version: 1,
+        projectPath,
+        parentSessionId: sid,
+        executionKey: `chapter:${sid}`,
+        nodes: {},
+        loops: {},
+      },
+      chapter_brief_input: { episodeId: epId, brief: { goal: epId } },
+    },
+    review: null,
+    archive: null,
+    delivery: null,
+    feedback: null,
+    ...extra,
+  };
+}
+
+function createTestCheckpointStore(projectPath: string, now: () => number) {
+  return createNativeChapterCheckpointStore({
+    projectPath,
+    now,
+    qualify: (_t, _op, _c, parentSessionId) => ({
+      bindingHash: 'bind-test',
+      actor: DEFAULT_NATIVE_DIALOGUE_ACTOR,
+      invocationKey: `chapter:${parentSessionId}`,
+      cancelled: false,
+    }),
+  });
 }
 
 describe('BUG-P1-26c: formatChapterSummaryLine structured fallback when synopsis is empty', () => {
@@ -196,50 +272,12 @@ describe('BUG-P1-27c & BUG-P2-23d: terminal crash filtering, completed-chapter l
         );
         return op;
       };
-      const store = createNativeChapterCheckpointStore({
-        projectPath,
-        now: () => (clock += 1000),
-        qualify: (_t, _op, _c, parentSessionId) => ({
-          bindingHash: 'bind-filter',
-          actor: DEFAULT_NATIVE_DIALOGUE_ACTOR,
-          invocationKey: `chapter:${parentSessionId}`,
-          cancelled: false,
-        }),
-      });
+      const store = createTestCheckpointStore(projectPath, () => (clock += 1000));
       const makeSnap = (
         parentSessionId: string,
         op: PiNativeOperationRef,
         extra: Record<string, unknown>,
-      ) => ({
-        runId: `run-${parentSessionId}`,
-        projectPath,
-        currentNodeId: 'draft-writer-agent',
-        completedNodes: ['brief-compiler-node'],
-        pendingNodes: ['draft-writer-agent'],
-        artifacts: {
-          native_chapter_operation: {
-            source: 'chapter-chain',
-            invocationKey: `chapter:${parentSessionId}`,
-            attempt: 1,
-            local: true,
-            operation: op,
-          },
-          native_chain_execution: {
-            version: 1,
-            projectPath,
-            parentSessionId,
-            executionKey: `chapter:${parentSessionId}`,
-            nodes: {},
-            loops: {},
-          },
-          chapter_brief_input: { episodeId: 'ep-7', brief: { goal: 'test' } },
-        },
-        review: null,
-        archive: null,
-        delivery: null,
-        feedback: null,
-        ...extra,
-      });
+      ) => makeCheckpointSnapshot(projectPath, parentSessionId, op, 'ep-7', extra);
 
       // 1. Terminal crash snapshot (Run 15B style native-research-writer-original-mismatch) -> EXCLUDED
       const opCrash = seedOp('op-2728508e', 'conv-crash');
@@ -378,6 +416,180 @@ describe('BUG-P1-27c & BUG-P2-23d: terminal crash filtering, completed-chapter l
     expect(summary).toEqual([
       { kind: 'chapter-chain', sessionId: 'sess-ch7-latest', chapterId: 'ch-007' },
       { kind: 'dialogue-turn', sessionId: 'sess-pure-dialogue', chapterId: undefined },
+    ]);
+  });
+
+  it('filters stale old-chapter dialogue-turn sessions while keeping old-chapter rework, multi-round new interrupts, and matching junction paths', async () => {
+    const projectPath = createTempProject('interrupted-stale-chat-', {
+      meta: { id: 'proj-stale-chat', theme: 'StaleChat' },
+      episode_outlines: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+        id: `ep-${n}`,
+        index: n,
+        title: `第${n}章`,
+      })),
+      novel: {
+        chapters: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+          id: `ch-00${n}`,
+          sort_order: n - 1,
+          title: `第${n}章`,
+          status: 'draft',
+          sections: [{ content_file: `chapters/ch-00${n}.md` }],
+        })),
+      },
+    });
+    const nowMs = Date.now();
+    const oldTimeSec = (nowMs - 600_000) / 1000;
+    mkdirSync(path.join(projectPath, 'chapters'), { recursive: true });
+    for (const n of [1, 2, 3, 4, 5]) {
+      const p = path.join(projectPath, 'chapters', `ch-00${n}.md`);
+      writeFileSync(p, `# 第${n}章\n\n旧正文。`, 'utf-8');
+      utimesSync(p, oldTimeSec, oldTimeSec);
+    }
+    writeFileSync(
+      path.join(projectPath, 'chapters', 'ch-006.md'),
+      '# 第六章\n\n第六章正文。',
+      'utf-8',
+    );
+    writeFileSync(
+      path.join(projectPath, 'chapters', 'ch-007.md'),
+      '# 第七章\n\n第七章已落盘正文。',
+      'utf-8',
+    );
+
+    // Create a Windows junction (or directory symlink on POSIX) pointing to projectPath.
+    const linkParent = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'interrupted-junc-')));
+    tempDirs.push(linkParent);
+    const junctionPath = path.join(linkParent, 'proj-link');
+    symlinkSync(projectPath, junctionPath, process.platform === 'win32' ? 'junction' : 'dir');
+    tempLinks.push(junctionPath);
+    allowPath(junctionPath);
+
+    const runtimeDir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'runtime');
+    mkdirSync(runtimeDir, { recursive: true });
+    const adapter = BetterSqliteAdapter.open(path.join(runtimeDir, 'pi-durable.sqlite'));
+    adapters.push(adapter);
+
+    const round1TerminalAt = nowMs - 120_000;
+    adapter.transactionSync((tx) => {
+      applyClosurePiHostSchema(tx, 1000);
+      const store = createTestCheckpointStore(projectPath, () => round1TerminalAt);
+      const seedSnap = (sid: string, ep: string, status: 'paused' | 'completed') => {
+        const op: PiNativeOperationRef = {
+          projectPath,
+          sessionId: sid,
+          originalRequestId: `req-${sid}`,
+        };
+        store.persist(tx, {
+          projectPath,
+          parentSessionId: sid,
+          operation: op,
+          snapshot: makeCheckpointSnapshot(projectPath, sid, op, ep, {
+            status,
+            pendingNodes: status === 'completed' ? [] : ['draft-writer-agent'],
+          }),
+        });
+      };
+      seedSnap('sess-491576e6', 'ep-7', 'paused');
+      seedSnap('sess-multi-round', 'ep-1', 'completed');
+      seedSnap('sess-terminal-recent', 'ep-2', 'completed');
+
+      // Cancelled session stored via junction path in SQLite -> still matched via physical realpath.
+      tx.runSync(
+        `INSERT INTO closure_pi_session_map (project_path, map_kind, business_id, conversation_id, created_at_ms)
+         VALUES (?, 'session', 'sess-cancelled-junc', 'conv-cancelled', 10000)`,
+        junctionPath,
+      );
+      tx.runSync(
+        `INSERT INTO closure_pi_authority
+           (scope, scope_id, actor, project_path, input_revision, cancel_generation, cancelled,
+            policy_ceiling, permissions_json, revisions_json, basis_epoch, updated_at_ms)
+         VALUES ('conversation', 'conv-cancelled', ?, ?, 1, 1, 1, 'allow', '{}', '{}', 1, 10000)`,
+        DEFAULT_NATIVE_DIALOGUE_ACTOR,
+        junctionPath,
+      );
+    });
+    await adapter.close();
+
+    vi.spyOn(interruptedChainsMod, 'listInterruptedChapterChainEntriesDetached').mockReturnValue(
+      [],
+    );
+
+    const fakeRuntime = {
+      listSessions: () => ({
+        sessions: [
+          // Stale: old session linked to ep-7 before ch-007.md was written -> FILTERED
+          {
+            id: 'sess-491576e6',
+            projectPath,
+            title: '完成第 6 章',
+            status: 'interrupted',
+            updatedAt: nowMs - 600_000,
+            messageCount: 8,
+          },
+          // Stale: pure dialogue referencing 第 6 章 before ch-006.md was written -> FILTERED
+          {
+            id: 'sess-old-ch6-chat',
+            projectPath,
+            title: '完成第 6 章润色',
+            status: 'interrupted',
+            updatedAt: nowMs - 500_000,
+            messageCount: 4,
+          },
+          // Stale: cancelled session stored under junction path -> FILTERED
+          {
+            id: 'sess-cancelled-junc',
+            projectPath,
+            title: '已取消的对话',
+            status: 'interrupted',
+            updatedAt: nowMs - 10_000,
+            messageCount: 2,
+          },
+          // Stale: terminal chapter pointer within 5s grace window -> FILTERED
+          {
+            id: 'sess-terminal-recent',
+            projectPath,
+            title: '写完第二章',
+            status: 'interrupted',
+            updatedAt: round1TerminalAt + 2_000,
+            messageCount: 5,
+          },
+          // Kept: reworking 第 3 章 after chapters 1-5 already exist (mtime < updatedAt) -> KEPT
+          {
+            id: 'sess-rework-ch3',
+            projectPath,
+            title: '修改第 3 章开场',
+            status: 'interrupted',
+            updatedAt: nowMs + 10_000,
+            messageCount: 3,
+          },
+          // Kept: multi-round session interrupted in Round 2 well after Round 1 terminal pointer -> KEPT
+          {
+            id: 'sess-multi-round',
+            projectPath,
+            title: '继续讨论后续主线',
+            status: 'interrupted',
+            updatedAt: nowMs + 20_000,
+            messageCount: 10,
+          },
+          // Kept: unwritten 第 8 章 -> KEPT
+          {
+            id: 'sess-fresh-ch8-chat',
+            projectPath,
+            title: '构思第 8 章伏笔',
+            status: 'interrupted',
+            updatedAt: nowMs + 60_000,
+            messageCount: 3,
+          },
+        ],
+      }),
+      getSession: () => undefined,
+    };
+
+    const entries = await collectInterruptedEntriesForProject(fakeRuntime as never, projectPath);
+    expect(entries.map((e) => e.item.sessionId)).toEqual([
+      'sess-fresh-ch8-chat',
+      'sess-multi-round',
+      'sess-rework-ch3',
     ]);
   });
 });

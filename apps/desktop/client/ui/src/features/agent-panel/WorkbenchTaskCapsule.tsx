@@ -28,6 +28,7 @@ import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/st
 import {
   buildInquiryAndSessionCapsuleTasks,
   deriveCapsuleTriggerSummary,
+  selectVisibleCapsuleInterruptedItems,
 } from './workbenchTaskRetryHelper';
 import {
   BG_TASK_RENDER_CAP,
@@ -61,33 +62,13 @@ import {
   WorkbenchEnhancedFailuresSection,
 } from './WorkbenchEnhancedFailuresSection';
 
-/** Finished background tasks stay listed this long (matches the footer copy). */
-const RECENT_DONE_MS = 10 * 60_000;
-type TaskGroup = 'waiting' | 'interrupted' | 'running' | 'unread' | 'done';
-type TaskTone = 'run' | 'warn' | 'ok' | 'err';
-type CapsuleTask = {
-  key: string;
-  group: TaskGroup;
-  tone: TaskTone;
-  kind: string;
-  name: string;
-  phase: string;
-  errorHint?: string;
-  meta?: string;
-  autoResumedBadge?: string;
-  open?: { label: string; disabled?: boolean; keepPopoverOpen?: boolean; run: () => void };
-  resume?: { label: string; disabled?: boolean; run: () => void };
-  stop?: () => void;
-  stopLabel?: string;
-  stopDisabled?: boolean;
-};
-const TONE_BY_BG_STATUS: Record<string, TaskTone> = {
-  running: 'run',
-  completed: 'ok',
-  failed: 'err',
-  interrupted: 'warn',
-  aborted: 'ok',
-};
+import {
+  RECENT_DONE_MS,
+  TONE_BY_BG_STATUS,
+  type CapsuleTask,
+  type TaskGroup,
+  type TaskTone,
+} from './workbenchTaskRetryHelper';
 export interface WorkbenchTaskCapsuleProps {
   locale: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
@@ -109,6 +90,10 @@ export function WorkbenchTaskCapsule({
       bgTasks: state.bgTasksByChildSession,
       resumingBgTaskIds: state.resumingBgTaskIds,
       interruptedWorkItems: state.interruptedWorkItems,
+      interruptedBannerDismissed: state.interruptedBannerDismissed,
+      interruptedBannerDismissedByProject: state.interruptedBannerDismissedByProject,
+      runOutcomeBySession: state.runOutcomeBySession,
+      novelChapters: state.novelChapters,
       recoveringAll: state.recoveringInterruptedWork,
       recoveringItemIds: state.recoveringItemIds,
       projectPath: state.currentProject?.path,
@@ -465,7 +450,7 @@ export function WorkbenchTaskCapsule({
     }
 
     // Interrupted work items (dialogue-turn / chapter-chain / decon / craft-distill) not already covered by bgEntries or chainRuns
-    for (const item of s.interruptedWorkItems ?? []) {
+    for (const item of selectVisibleCapsuleInterruptedItems(s)) {
       const kindStr = item.kind as string;
       if (kindStr === 'bg-task' || kindStr === 'bg_task') continue;
       if (

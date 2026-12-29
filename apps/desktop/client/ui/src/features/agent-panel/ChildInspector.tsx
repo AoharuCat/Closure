@@ -24,10 +24,11 @@ import { SlideIn } from '../../shared/components/motion';
 import { listAgentSessions, type AgentSessionMeta } from '../../shared/api/agent';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { AgentFluentIcon } from './fluentAgentIcons';
-import { roleLabel } from './toolMeta';
+import { formatChildHeaderRole } from '../../shared/store/agentRoleLabel';
 import {
   childInspectorTree,
   childMessageEntries,
+  formatChildToolEntry,
   mergeChildEntries,
   type ChildInspectorNode,
 } from './childInspectorData';
@@ -50,6 +51,8 @@ function flatten(nodes: readonly ChildInspectorNode[]): ChildInspectorNode[] {
 }
 const INTERNAL_PROMPT_RE = /You are the \*\*|\[执导输入\]|^\[system\]|^You are an?\s+/i;
 const LEGACY_TITLE = 'New conversation'; // i18n-guard-allow: localize legacy backend sentinel title
+const formatChildRole = (raw: string, t: (k: string) => string) =>
+  formatChildHeaderRole(raw, () => '', t);
 const childTitle = (
   child: Pick<ChildInspectorNode, 'title' | 'role'> | undefined,
   t: (k: string) => string,
@@ -57,7 +60,7 @@ const childTitle = (
   const raw = child?.title?.trim() ?? '';
   return raw && raw !== LEGACY_TITLE
     ? raw
-    : roleLabel(child?.role ?? '', t) || t('agent.draftSession');
+    : formatChildRole(child?.role ?? '', t) || t('agent.draftSession');
 };
 const shouldCollapseInput = (role: string, text: string) =>
   role === 'user' && (INTERNAL_PROMPT_RE.test(text) || text.length > 180);
@@ -225,7 +228,7 @@ export function ChildInspector({
     nodes.flatMap((node) => {
       const nested = filterTree(node.children);
       return !needle ||
-        `${roleLabel(node.role, t)} ${node.title}`.toLocaleLowerCase().includes(needle) ||
+        `${formatChildRole(node.role, t)} ${node.title}`.toLocaleLowerCase().includes(needle) ||
         nested.length
         ? [{ ...node, children: nested }]
         : [];
@@ -262,7 +265,7 @@ export function ChildInspector({
             }}
           >
             <span>
-              <strong>{roleLabel(child.role, t)}</strong>
+              <strong>{formatChildRole(child.role, t)}</strong>
               {child.title.trim() && child.title.trim() !== LEGACY_TITLE && (
                 <span>{child.title}</span>
               )}
@@ -272,7 +275,7 @@ export function ChildInspector({
         {child.children.length > 0 && <Tree>{renderNodes(child.children)}</Tree>}
       </TreeItem>
     ));
-  const roleText = selectedId ? roleLabel(selected?.role ?? '', t) : '';
+  const roleText = selectedId ? formatChildRole(selected?.role ?? '', t) : '';
   const headerTitle = selectedId
     ? childTitle(selected, t) || t('agent.childInspect')
     : t('agent.childrenTitle');
@@ -414,15 +417,14 @@ export function ChildInspector({
                       ) : (
                         <p>{entry.text}</p>
                       ))}
-                    {entry.tools?.map((tool, index) => (
-                      <Collapsible
-                        key={index}
-                        {...DISCLOSURE}
-                        header={tool.split('\n')[0] || t('agent.childRecordTool')}
-                      >
-                        <pre>{tool}</pre>
-                      </Collapsible>
-                    ))}
+                    {entry.tools?.map((tool, index) => {
+                      const info = formatChildToolEntry(tool, t);
+                      return (
+                        <Collapsible key={index} {...DISCLOSURE} header={info.header}>
+                          {info.body && <pre>{info.body}</pre>}
+                        </Collapsible>
+                      );
+                    })}
                     {(entry.generatedBy || entry.nativeModel || entry.nativeEntryId) && (
                       <Collapsible {...DISCLOSURE} header={t('workbench.child.executionInfo')}>
                         {entry.nativeEntryId && (

@@ -41,6 +41,7 @@ import {
   resolveProjectEffectiveRatingTrack,
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
+import { READ_CONTEXT_UNBOUND_GUIDANCE } from '../readContextRefusalGuidance';
 import { commitPreparedFieldEdit, preflightAndApplyFieldPatches } from './nativeCreativeFieldApply';
 import {
   isRestrictedJsonRecord,
@@ -1015,10 +1016,7 @@ export const sceneGraphReadHandler: ToolHandler = async ({
       const { payload } = applyOptionalEpisodeFilterPayload(projected, episodeId);
       return buildColdStartSceneGraphResponse(payload);
     }
-    return sceneGraphRefusal(
-      'read-context-missing',
-      '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。',
-    );
+    return sceneGraphRefusal('read-context-missing', READ_CONTEXT_UNBOUND_GUIDANCE);
   }
   if (readContext.pov.kind === 'character') {
     return sceneGraphRefusal(

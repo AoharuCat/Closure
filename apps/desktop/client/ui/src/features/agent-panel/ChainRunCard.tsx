@@ -317,7 +317,7 @@ export function ChainRunCard({
           {orderedNodes.map((nodeId) => {
             const done = completedNodesList.includes(nodeId);
             const current = !done && nodeId === effectiveCurrentNodeId;
-            const errored = nodeId === effectiveErrorNodeId;
+            const errored = !compact && nodeId === effectiveErrorNodeId;
             // 实际请求过的模型事实（native-frozen-selection / 恢复快照）：仅展示已观测环节，旧链缺省不伪造。
             const stepModels = Array.from(
               new Set(
@@ -330,7 +330,17 @@ export function ChainRunCard({
             return (
               <span key={nodeId} className="chain-run-card-step" role="listitem">
                 <StatusIndicator
-                  status={errored ? 'error' : done ? 'success' : current ? 'running' : 'idle'}
+                  status={
+                    errored
+                      ? 'error'
+                      : done
+                        ? 'success'
+                        : current
+                          ? compact
+                            ? 'warning'
+                            : 'running'
+                          : 'idle'
+                  }
                   static
                   className={[
                     'chain-run-card-step-status',

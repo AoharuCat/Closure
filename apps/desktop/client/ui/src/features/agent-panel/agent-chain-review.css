@@ -745,7 +745,7 @@
   min-width: 0;
   box-sizing: border-box;
   border-radius: var(--borderRadiusXLarge);
-  padding: 14px 16px;
+  padding: 14px 16px 0;
 }
 
 .agent-question-card-header {
@@ -969,11 +969,22 @@
   position: sticky;
   bottom: 0;
   z-index: 2;
-  margin-top: var(--space-sm);
-  padding-top: var(--space-sm);
-  padding-bottom: var(--space-xs);
-  background: var(--agent-card-fill, var(--surface-container-low));
+  margin: var(--space-sm) 0 0;
+  padding: var(--space-sm) 0 12px;
+  background: var(--agent-card-fill, var(--surface-container-lowest));
   border-top: 1px solid var(--border-subtle);
+}
+html[data-wallpaper="on"]:not([data-transparency="off"]) .agent-question-card-actions {
+  background: var(--wallpaper-container-lowest-base, var(--surface-container-lowest));
+}
+html[data-wallpaper="on"][data-theme="dark"]:not([data-transparency="off"])
+  .agent-question-card-actions {
+  background: var(--wallpaper-container-base, var(--surface-container));
+}
+.agent-question-card:not(.workbench-question) > .agent-question-card-actions {
+  margin-inline: -16px;
+  padding-inline: 16px;
+  border-radius: 0 0 calc(var(--borderRadiusXLarge) - 1px) calc(var(--borderRadiusXLarge) - 1px);
 }
 
 .agent-question-card-shortcut-hint {

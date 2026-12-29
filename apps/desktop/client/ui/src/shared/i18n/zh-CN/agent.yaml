@@ -758,6 +758,7 @@ agent:
   modelSelectionNoticeFailed: "以 {model} 发言失败"
   modelSelectionNoticeAborted: "以 {model} 发言已中止"
   modelSelectionNoticeHistorical: "已选用 {model}"
+  modelSelectionNoticeGroupSummary: "已记录 {count} 条模型派发"
   councilMemberDefaultRole: "议会成员"
   councilStatusReason: "原因：{reason}"
   councilHostBadge: "议会主持与方案提出"
@@ -835,6 +836,8 @@ agent:
   # 同卡同必选；预填改写按自写计（D5）；阐述默认收起（D11）；中止 run = 放弃非空过。
   questionCardLabel: "方法论提问"
   planEscalateCardLabel: "写作规划待确认"
+  researchSuspendCardLabel: "写前核查待确认"
+  draftReviewCardLabel: "章稿审读待确认"
   toolPhaseProgress: "已执行 {count} 项工具调用，仍在处理（约 {seconds} 秒）…"
   # CR-09-27-fluent2-workbench-4（§7.6）：上滚读历史期间有新内容到达的提示 pill
   # （点击落底；贴底后消失；不自动拉回阅读位置）。

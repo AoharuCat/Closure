@@ -11,6 +11,7 @@ import {
   isVerifiedAuthorAbortRecoveryRowInTx,
   sameCheckpointProjectPath,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpointRecovery';
+import { getLogger } from '@closure/shell-core/logger';
 import { WorkbenchDraftStore } from './workbenchDrafts';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 export type { WorkbenchHistoryMigration } from '@closure/shared-contracts';
@@ -52,13 +53,25 @@ export function migrateWorkbenchHistory(
   );
   // Rule v2 re-scans old skipped chapter_review entries once; deterministic IDs prevent duplicate drafts.
   const previous = saved?.migration_version === 2 ? saved.cursor : 0;
-  const checkpointCursor = saved?.checkpoint_cursor_json
-    ? (JSON.parse(saved.checkpoint_cursor_json) as {
+  let checkpointCursor: { rowId: number; runId: string; revision: number } | undefined;
+  if (saved?.checkpoint_cursor_json) {
+    try {
+      checkpointCursor = JSON.parse(saved.checkpoint_cursor_json) as {
         rowId: number;
         runId: string;
         revision: number;
-      })
-    : undefined;
+      };
+    } catch (err) {
+      getLogger().warn(
+        {
+          projectPath: owner.projectPath,
+          sessionId: owner.sessionId,
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'workbenchHistory: resetting corrupt checkpoint cursor JSON',
+      );
+    }
+  }
   const rows = tx.allSync<{ id: number; record: string }>(
     'SELECT id,record FROM entries WHERE conversation_id=? AND id>? ORDER BY id LIMIT 201',
     Number(owner.conversationId),
@@ -68,10 +81,26 @@ export function migrateWorkbenchHistory(
   let cursor = previous,
     archived = 0;
   for (const row of rows.slice(0, 200)) {
-    const entry = JSON.parse(row.record);
+    let entry: { kind?: unknown; data?: Json; model?: unknown };
+    try {
+      entry = JSON.parse(row.record);
+    } catch (err) {
+      getLogger().warn(
+        {
+          projectPath: owner.projectPath,
+          sessionId: owner.sessionId,
+          conversationId: owner.conversationId,
+          entryId: row.id,
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'workbenchHistory: skipping corrupt historical entry JSON',
+      );
+      cursor = row.id;
+      continue;
+    }
     if (entry.kind === 'closure.workbench-legacy-review') {
       const existed = latestArchivedVersion(tx, owner, `legacy-review:${row.id}`);
-      archiveWorkbenchLegacyReview(tx, owner, row.id, entry.data, now);
+      archiveWorkbenchLegacyReview(tx, owner, row.id, entry.data ?? null, now);
       if (!existed) archived++;
     }
     const descriptions = (Array.isArray(entry.model) ? entry.model : [])
@@ -155,7 +184,20 @@ export function migrateWorkbenchHistory(
     try {
       parsed = JSON.parse(version.snapshot_json);
     } catch (parseErr) {
-      if (!isSupersededByLaterVerifiedAbort(version.archive_row_id)) throw parseErr;
+      if (!isSupersededByLaterVerifiedAbort(version.archive_row_id)) {
+        getLogger().warn(
+          {
+            projectPath: owner.projectPath,
+            sessionId: owner.sessionId,
+            runId: version.run_id,
+            revision: version.revision,
+            archiveRowId: version.archive_row_id,
+            reason: 'invalid-snapshot-json',
+            err: parseErr instanceof Error ? parseErr.message : String(parseErr),
+          },
+          'workbenchHistory: skipping corrupt historical checkpoint',
+        );
+      }
       nextCheckpoint = {
         rowId: version.archive_row_id,
         runId: version.run_id,
@@ -182,7 +224,17 @@ export function migrateWorkbenchHistory(
         canonicalJsonHash(snapshot as Json) !== version.snapshot_hash
       ) {
         if (!isSupersededByLaterVerifiedAbort(version.archive_row_id)) {
-          throw new Error('workbench-history-checkpoint-corrupt');
+          getLogger().warn(
+            {
+              projectPath: owner.projectPath,
+              sessionId: owner.sessionId,
+              runId: version.run_id,
+              revision: version.revision,
+              archiveRowId: version.archive_row_id,
+              reason: 'workbench-history-checkpoint-corrupt',
+            },
+            'workbenchHistory: skipping corrupt historical checkpoint',
+          );
         }
         nextCheckpoint = {
           rowId: version.archive_row_id,

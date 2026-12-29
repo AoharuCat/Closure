@@ -3,42 +3,50 @@ import {
   chainModelHistorySchema,
   chainModelSelectedSchema,
 } from '@closure/shared-contracts';
-import type {
-  ChainModelSelected,
-  ModelConfig,
-  ModelRef,
-  RunChapterChainSummary,
-} from '@closure/shared-contracts';
+import type { ModelConfig, ModelRef, RunChapterChainSummary } from '@closure/shared-contracts';
 import type { AgentMessage } from '../api/agent';
-import type { AgentRunStatePatch } from './types';
 import { modelDisplayName } from '../model/modelDisplay';
+import { noteSessionRunActivity } from './agentRunPhaseTracker';
 import {
   clearChapterReviewResumeError,
   clearEscalateFindingsForSession,
 } from './domainActiveRunRegistry';
 import { sameProjectPath } from './projectRunBusy';
-
-/** Mirror of the chain producer's requested route fact; it grants no execution authority. */
-export type ChainModelSelectedData = ChainModelSelected;
-
-export type ChainModelSelection = ChainModelSelectedData & {
-  /** Display label captured for this exact ref, never refreshed from current role assignments. */
-  name?: string;
-  fallback?: { from: ModelRef; name: string; reason: string };
-};
-
-/** The IPC/read projection is observational, but unknown persisted shapes still need guarding. */
-export function isChainModelSelectedData(value: unknown): value is ChainModelSelectedData {
-  return chainModelSelectedSchema.safeParse(value).success;
-}
-// Chapter-chain stream buffer & run state (throttled text flush + separate reasoning tail buffer).
-// Terminal frames keep accumulated text; non-sentinel events after terminal reset for a new run.
-
-/** Mirror of `CHAIN_RUN_SENTINEL_NODE_ID` from agent package (UI does not depend on agent). */
-export const CHAIN_RUN_SENTINEL_NODE_ID = '__chain_run__';
-
 import { chainNodeLabel } from './chainNodeOrder';
+import {
+  CHAIN_RUN_SENTINEL_NODE_ID,
+  isChainModelSelectedData,
+  REASONING_TAIL_CAP,
+  TERMINAL_STATUSES,
+  type ChainBufferState,
+  type ChainBufferStore,
+  type ChainModelSelectedData,
+  type ChainModelSelection,
+  type ChainNodeArtifactData,
+  type ChainNodeArtifactFindingRow,
+  type ChainNodeArtifactSummary,
+  type ChainNodeDonePauseKind,
+  type ChainRunState,
+  type ChainRunStatus,
+  type ChainToolEventData,
+} from './chainStreamTypes';
 
+export {
+  CHAIN_RUN_SENTINEL_NODE_ID,
+  isChainModelSelectedData,
+  REASONING_TAIL_CAP,
+  type ChainBufferState,
+  type ChainBufferStore,
+  type ChainModelSelectedData,
+  type ChainModelSelection,
+  type ChainNodeArtifactData,
+  type ChainNodeArtifactFindingRow,
+  type ChainNodeArtifactSummary,
+  type ChainNodeDonePauseKind,
+  type ChainRunState,
+  type ChainRunStatus,
+  type ChainToolEventData,
+} from './chainStreamTypes';
 export {
   CHAIN_COMPACT_NODE_ORDER,
   CHAIN_NODE_ORDER,
@@ -50,144 +58,8 @@ export {
   type ObservedChainPostWriteMode,
 } from './chainNodeOrder';
 
-// Mirror of agent chain artifact summary payloads (UI package does not depend on agent).
-
-/** findings kind 单行（label = 维度/实体标签，severity = 源 artifact 原值透传）。 */
-export type ChainNodeArtifactFindingRow = {
-  label: string;
-  severity: string;
-  /** 正文或对照引文（agent 侧已截断 200）。 */
-  quote: string;
-  /** 一句话说明（agent 侧已截断 200）。 */
-  note: string;
-};
-
-/** 产出快照五 kind（brief-card / items〔封顶 50〕/ findings / route-decision / line）。 */
-export type ChainNodeArtifactSummary =
-  | { kind: 'brief-card'; brief: Record<string, unknown> }
-  | { kind: 'items'; label: string; items: string[]; total: number }
-  | {
-      kind: 'findings';
-      verdict?: string;
-      summary: string;
-      findings: ChainNodeArtifactFindingRow[];
-      total: number;
-    }
-  | { kind: 'route-decision'; decision: string; reason: string }
-  | { kind: 'line'; line: string };
-
-/**
- * chain-node-artifact 事件载荷。seq = 发射时该节点流式轮次计数器**当前值快照（不消耗）**——
- * 与本轮流式 delta 同 seq 归组；从未开流（纯代码位 / no-op 圈）= -1（无 attempt 锚）。
- */
-export type ChainNodeArtifactData = {
-  runId?: string;
-  nodeId: string;
-  role: string;
-  seq: number;
-  summary: ChainNodeArtifactSummary;
-};
-
-// Mirror of agent chain-tool payload and sentinel pauseKind.
-
-/** 链内工具调用事件载荷（nodeId 当前恒 'draft-writer-agent'——链内唯一带工具的节点位）。 */
-export type ChainToolEventData = {
-  runId?: string;
-  nodeId: string;
-  toolName: string;
-  /** 调用参数摘要（agent 侧截断 200）。 */
-  inputSummary: string;
-  /** 结果规模（当前档 = 输出字符数；结构化计数档待 seam 升级——机会主义）。 */
-  resultCount?: number;
-  status: 'ok' | 'error';
-};
-
-/**
- * 哨兵 paused 帧暂停理由（mirror agent 包 ChainNodeDonePauseKind——五暂停面：escalate 灰区裁决 /
- * brief 规划卡人审 / draft 出发核查挂起 / revision-guard 保义护栏软违规 / final 终稿人审）。
- * 子3 时间线暂停档即时理由数据源（现有 metadata/summary 通道是 run 结束后的，不够即时）。
- */
-export type ChainNodeDonePauseKind = 'final' | 'escalate' | 'brief' | 'draft' | 'revision-guard';
-
-export type ChainRunStatus =
-  'running' | 'completed' | 'error' | 'aborted' | 'paused' | 'interrupted';
-
-/** Live chain presentation; selected route facts can also hydrate from committed native tool metadata. */
-export type ChainRunState = {
-  sessionId: string;
-  runId?: string;
-  modelSelections?: readonly ChainModelSelection[];
-  status: ChainRunStatus;
-  /** 已完成节点（chain-node-done 'done' 累积；步进条实心点）。 */
-  completedNodes: string[];
-  /** 已完成节点计数（快照/摘要可选回传，缺省以 completedNodes.length 为准）。 */
-  completedNodeCount?: number;
-  /** 总节点数（冷重启快照回传，缺省以 CHAIN_NODE_ORDER 长度为准）。 */
-  totalNodeCount?: number;
-  /** 当前步进锚点（最近一次 node-done 的节点；步进条呼吸点）。 */
-  currentNodeId: string | null;
-  /** 失败/受阻节点（node-done 'error' / 'blocked'）。 */
-  errorNodeId: string | null;
-  /** 快照/摘要显式返回的失败节点 ID。 */
-  failedNodeId?: string | null;
-  /** 是否存在有效写章链快照可供断点续写（action: 'continue'）。 */
-  resumable?: boolean;
-  /** 是否有已落盘的部分草稿。 */
-  partialDraftSaved?: boolean;
-  /** 快照或摘要中的草稿正文（可选）。 */
-  draftText?: string;
-  /** 流式正文元数据（当前 (nodeId, seq) 流）。 */
-  streamNodeId: string | null;
-  streamRole: string | null;
-  streamPhase: string | null;
-  /** 已 flush 的流式正文累积（终态保留——中断态呈现「已流出部分」）。 */
-  streamText: string;
-  /** Separate reasoning tail preview (per-session single slot; excluded from streamText). */
-  reasoningPreview?: string;
-  /** Optional error message carried by a terminal sentinel frame. */
-  errorMessage?: string;
-  /** Optional pre-DAG preparing phase label (e.g. 'prewrite-consultation'). */
-  preparingLabel?: string;
-  streaming: boolean;
-  /** Most recent fallback switch within the current chain run. */
-  modelSwitch?: {
-    from: { keyId: string; modelId: string };
-    to: { keyId: string; modelId: string };
-    reason: string;
-    nodeLabel: string;
-    at: number;
-    runId?: string;
-    nodeId?: string;
-    role?: string;
-    phase?: string;
-    fromName?: string;
-  };
-  startedAt?: number;
-  updatedAt: number;
-};
-
-/**
- * 缓冲写回所需的 store 结构面（appStore 的 AppState 结构满足；结构性类型避免
- * appStore ↔ buffer 循环 import，mirror agentStreamBuffer 模式）。
- */
-export type ChainBufferState = {
-  chainRunBySession: Record<string, ChainRunState>;
-  /** Optional callback to sync session run phase on terminal fallback. */
-  setAgentRunState?: (sessionId: string, patch: AgentRunStatePatch) => void;
-};
-
-export type ChainBufferStore<S extends ChainBufferState = ChainBufferState> = {
-  getState: () => S;
-  setState: (partial: Partial<S> | ((state: S) => Partial<S>)) => void;
-};
-
-/** 终态集合（再收到非哨兵链事件 = 新 run → 重置）。paused 非终态（resume 续同链）。 */
-const TERMINAL_STATUSES: ReadonlySet<ChainRunStatus> = new Set([
-  'completed',
-  'error',
-  'aborted',
-  'interrupted',
-]);
+// Chapter-chain stream buffer & run state (throttled text flush + separate reasoning tail buffer).
+// Terminal frames keep accumulated text; non-sentinel events after terminal reset for a new run.
 
 type ChainBufferEntry = {
   /** 流标识 `${nodeId}#${seq}`——新流（redo 重跑 seq+1）开新段。 */
@@ -209,8 +81,6 @@ const chainBuffers = new Map<string, ChainBufferEntry>();
 type ChainReasoningEntry = { key: string; nodeId: string; messageId: string; text: string };
 /** sessionId → 当前 reasoning 尾窗（flush 写 reasoningPreview）。 */
 const chainReasoningBuffers = new Map<string, ChainReasoningEntry>();
-/** Flush target cap in UTF-16 code units. */
-export const REASONING_TAIL_CAP = 20000;
 function noChainBuffersLeft(): boolean {
   return chainBuffers.size === 0 && chainReasoningBuffers.size === 0;
 }
@@ -651,6 +521,7 @@ export function applyChainDelta<S extends ChainBufferState>(
   if (data.channel === 'reasoning') {
     const prevRun = base.getState().chainRunBySession[sessionId];
     if (prevRun?.status === 'paused') return; // CR-21：paused 态跳过 reasoning 缓冲写入
+    noteSessionRunActivity(sessionId, { channel: 'reasoning' });
     if (
       prevRun &&
       !TERMINAL_STATUSES.has(prevRun.status) &&
@@ -669,6 +540,7 @@ export function applyChainDelta<S extends ChainBufferState>(
     ensureFlushTimer(base);
     return;
   }
+  noteSessionRunActivity(sessionId, { channel: 'text', firstDelta: true });
   const state = base.getState();
   const prev = state.chainRunBySession[sessionId];
   if (prev === undefined || TERMINAL_STATUSES.has(prev.status) || prev.status === 'paused') {
@@ -845,6 +717,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
 
   if (data.nodeId === CHAIN_RUN_SENTINEL_NODE_ID) {
     if (data.status === 'running') {
+      noteSessionRunActivity(sessionId);
       const prevRun = base.getState().chainRunBySession[sessionId];
       if (prevRun === undefined || TERMINAL_STATUSES.has(prevRun.status)) {
         clearChapterReviewResumeError(sessionId);
@@ -854,22 +727,32 @@ export function applyChainNodeDone<S extends ChainBufferState>(
         typeof data.phaseLabel === 'string' && data.phaseLabel.trim()
           ? data.phaseLabel.trim()
           : undefined;
-      writeForSession(base, sessionId, (p) => ({
-        ...(p === undefined || TERMINAL_STATUSES.has(p.status)
-          ? freshRun(sessionId, data.runId, p)
-          : p),
-        ...(data.runId ? { runId: data.runId } : {}),
-        status: 'running',
-        preparingLabel: phaseLabel,
-        errorMessage: undefined,
-        completedNodes: [],
-        completedNodeCount: undefined,
-        currentNodeId: null,
-        errorNodeId: null,
-        failedNodeId: null,
-        streaming: false,
-        updatedAt: Date.now(),
-      }));
+      const progress = extractChainProgressMeta(
+        data.metadata as Record<string, unknown> | undefined,
+      );
+      writeForSession(base, sessionId, (p) => {
+        const isFresh = p === undefined || TERMINAL_STATUSES.has(p.status);
+        const cur = isFresh
+          ? {
+              ...freshRun(sessionId, data.runId, p),
+              completedNodes: [],
+              completedNodeCount: undefined,
+            }
+          : p;
+        return {
+          ...cur,
+          ...(data.runId ? { runId: data.runId } : {}),
+          status: 'running',
+          preparingLabel: phaseLabel,
+          errorMessage: undefined,
+          ...applyProgressMeta(cur, progress),
+          currentNodeId: null,
+          errorNodeId: null,
+          failedNodeId: null,
+          streaming: false,
+          updatedAt: Date.now(),
+        };
+      });
       return;
     }
     cancelPendingChainRaf();
@@ -911,23 +794,34 @@ export function applyChainNodeDone<S extends ChainBufferState>(
       p === undefined || TERMINAL_STATUSES.has(p.status) ? freshRun(sessionId, data.runId, p) : p!,
     );
   }
-  const isNodeError = data.status === 'error' || data.status === 'blocked';
+  const isNodeError = data.status === 'error';
+  if (!isNodeError) noteSessionRunActivity(sessionId);
+  const nodeProgress = extractChainProgressMeta(
+    data.metadata as Record<string, unknown> | undefined,
+  );
   writeForSession(base, sessionId, (p) => {
     const cur = p ?? freshRun(sessionId);
-    const completedNodes =
-      data.status === 'done' && !cur.completedNodes.includes(data.nodeId)
+    const doneList =
+      (data.status === 'done' || data.status === 'skipped') &&
+      !cur.completedNodes.includes(data.nodeId)
         ? [...cur.completedNodes, data.nodeId]
         : cur.completedNodes;
+    const completedNodes =
+      nodeProgress.completedNodes && nodeProgress.completedNodes.length > doneList.length
+        ? nodeProgress.completedNodes
+        : doneList;
     return {
       ...cur,
-      // paused 后 resume/redo 续跑（新节点事件到达）→ 回 running（全卡形态；paused 精简态
-      // 只属于「停在 checkpoint 等审阅」窗口）。
       status: cur.status === 'paused' ? 'running' : cur.status,
       preparingLabel: undefined,
+      ...applyProgressMeta({ ...cur, completedNodes }, nodeProgress),
       completedNodes,
       currentNodeId: data.nodeId,
-      errorNodeId: isNodeError ? data.nodeId : cur.errorNodeId,
-      // 普通 node-done 命中流节点时收口 streaming，保留 streamText 供终态回看。
+      errorNodeId: isNodeError
+        ? data.nodeId
+        : data.status === 'blocked' && cur.errorNodeId === data.nodeId
+          ? null
+          : cur.errorNodeId,
       streaming: data.nodeId === cur.streamNodeId ? false : cur.streaming,
       updatedAt: Date.now(),
     };

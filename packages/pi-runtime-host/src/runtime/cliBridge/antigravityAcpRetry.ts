@@ -119,6 +119,7 @@ export interface AntigravityAcpDependencies {
   postTextIdleTimeoutMs?: number;
   prePromptRpcTimeoutMs?: number;
   terminalParkTimeoutMs?: number;
+  coldMcpToolsListWaitMs?: number;
 }
 
 export function pickAcpTurnTimeouts(deps: AntigravityAcpDependencies) {
@@ -128,6 +129,9 @@ export function pickAcpTurnTimeouts(deps: AntigravityAcpDependencies) {
     postTextIdleTimeoutMs: deps.postTextIdleTimeoutMs,
     prePromptRpcTimeoutMs: deps.prePromptRpcTimeoutMs,
     terminalParkTimeoutMs: deps.terminalParkTimeoutMs,
+    ...(deps.coldMcpToolsListWaitMs !== undefined
+      ? { coldMcpToolsListWaitMs: deps.coldMcpToolsListWaitMs }
+      : {}),
     ...(policy ? { requestTimeoutPolicy: policy } : {}),
   };
 }

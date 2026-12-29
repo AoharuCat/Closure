@@ -7,7 +7,6 @@ import {
 } from '../../shared/store/agentSession/sendMessageHelpers';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { AlertBanner } from '../../shared/components/feedback';
-import { Button } from '../../shared/components/fluent';
 
 /** Inline warning shown above the composer when another session actively holds the project run. */
 export function OtherSessionBusyBanner() {
@@ -27,6 +26,8 @@ export function OtherSessionBusyBanner() {
                 agentRunStates: state.agentRunStates,
                 pendingQuestionsBySession: state.pendingQuestionsBySession,
                 chainRunBySession: state.chainRunBySession,
+                runOutcomeBySession: state.runOutcomeBySession,
+                bgTasksByChildSession: state.bgTasksByChildSession,
               },
               state.currentProject.path,
               state.agentSessionId,
@@ -45,24 +46,22 @@ export function OtherSessionBusyBanner() {
       animated={false}
       locale={locale}
       data-testid="agent-other-session-busy-banner"
-      action={{
-        label: t('agent.projectRunJump'),
-        appearance: 'primary',
-        onClick: () => void switchSession(otherBusySessionId),
-      }}
+      actions={[
+        {
+          label: t('agent.stop'),
+          appearance: 'outline',
+          'data-testid': 'agent-other-session-busy-stop-btn',
+          onClick: () =>
+            stopSessionOptimistic(useAppStore.getState, useAppStore.setState, otherBusySessionId),
+        },
+        {
+          label: t('agent.projectRunJump'),
+          appearance: 'primary',
+          onClick: () => void switchSession(otherBusySessionId),
+        },
+      ]}
     >
-      <span>{t('agent.projectRunBusy')}</span>{' '}
-      <Button
-        appearance="subtle"
-        size="small"
-        type="button"
-        data-testid="agent-other-session-busy-stop-btn"
-        onClick={() =>
-          stopSessionOptimistic(useAppStore.getState, useAppStore.setState, otherBusySessionId)
-        }
-      >
-        {t('agent.stop')}
-      </Button>
+      <span>{t('agent.projectRunBusy')}</span>
     </AlertBanner>
   );
 }

@@ -26,3 +26,8 @@ export async function sanitizeToolExecutionParams<T>(
     return sanitizePersonaQuirksFromPayload(params).value;
   }
 }
+
+export function throwIfAborted(signal: AbortSignal): void {
+  if (!signal.aborted) return;
+  throw signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError');
+}

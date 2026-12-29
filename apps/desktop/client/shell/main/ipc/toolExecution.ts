@@ -22,7 +22,13 @@ import {
   currentNativeChapterOperation,
   type NativeTurnReference,
 } from '@closure/desktop-agent';
-import { sanitizeToolExecutionParams } from './toolExecutionSanitizer';
+import { sanitizeToolExecutionParams, throwIfAborted } from './toolExecutionSanitizer';
+import {
+  clearUnboundReadContextRefusal,
+  READ_CONTEXT_SOURCE_CHANGED_GUIDANCE,
+  READ_CONTEXT_SOURCE_CHANGED_REASON,
+  resolveReadContextRefusalPresentation,
+} from './readContextRefusalGuidance';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -912,14 +918,6 @@ const NARRATIVE_READ_TOOLS = new Set(
 const CRAFT_BEST_EFFORT_READ_TOOLS = new Set(
   'craft_catalog_read craft_doc_read query_craft craft_terms_read decon_canon_read'.split(' '),
 );
-const READ_CONTEXT_SOURCE_CHANGED_REASON = 'read-context-unavailable:source-changed';
-const READ_CONTEXT_SOURCE_CHANGED_GUIDANCE =
-  '项目元数据已更新，当前旧会话的阅读范围已作废；请勿继续并行重试其他读工具，立即调用 ask_author（传 readContextChoices）重新确认阅读范围。';
-const READ_CONTEXT_MISSING_GUIDANCE =
-  '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。';
-const READ_CONTEXT_COLD_START_NO_CHAPTERS_GUIDANCE =
-  '当前项目尚无已写章节（0 章节冷启动筹备态），暂无可检索的章节正文范围，无需为此追问作者选定章节范围；如需查看项目设定、考据参考材料、大纲或写作规则，请直接读取对应静态域。';
-
 function isReadContextSourceChangedError(reason: unknown): boolean {
   const text = reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '';
   return (
@@ -1048,6 +1046,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
         );
       readContext = resolved.context;
       const memoKey = ref.sessionId ?? sessionId;
+      clearUnboundReadContextRefusal(memoKey, ref.originalRequestId);
       // Delete-before-set refreshes insertion order; trim the oldest session key at the cap.
       qualifiedReadContexts.delete(memoKey);
       if (qualifiedReadContexts.size >= QUALIFIED_READ_CONTEXT_MEMO_LIMIT) {
@@ -1108,7 +1107,8 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       (normalizedReason === 'read-context-unavailable:ancestor-unavailable' ||
         normalizedReason === 'ancestor-unavailable' ||
         normalizedReason === 'read-context-unavailable:legacy-missing-evidence' ||
-        normalizedReason === 'legacy-missing-evidence');
+        normalizedReason === 'legacy-missing-evidence' ||
+        normalizedReason === 'read-context-original-required');
     let coldStartNoChapters = false;
     let scopePending = false;
     let gap = 'read-context-unavailable';
@@ -1121,20 +1121,22 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
         ? 'read-context-cold-start-no-chapters'
         : 'read-context-scope-pending';
     }
-    const output = sourceChanged
-      ? READ_CONTEXT_SOURCE_CHANGED_GUIDANCE
-      : coldStartNoChapters
-        ? READ_CONTEXT_COLD_START_NO_CHAPTERS_GUIDANCE
-        : READ_CONTEXT_MISSING_GUIDANCE;
+    const presentation = resolveReadContextRefusalPresentation({
+      sessionId: req.nativeTurnReference?.sessionId ?? sessionId,
+      originalRequestId: req.nativeTurnReference?.originalRequestId,
+      sourceChanged,
+      coldStartNoChapters,
+    });
     return {
       title: toolId,
-      output,
+      output: presentation.output,
       metadata: {
         ok: false,
         reason: normalizedReason,
         readContextStatus: 'unavailable',
         coldStartNoChapters,
         scopePending,
+        ...presentation.metadataExtra,
         ...(kind
           ? {
               narrativeReadUsage: narrativeReadUsage(kind, undefined, {
@@ -2111,11 +2113,6 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     await qualify();
     return execute();
   });
-}
-
-function throwIfAborted(signal: AbortSignal): void {
-  if (!signal.aborted) return;
-  throw signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError');
 }
 
 /** List all registered tool IDs (for Shell capability reporting). */

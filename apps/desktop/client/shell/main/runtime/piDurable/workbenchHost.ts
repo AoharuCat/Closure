@@ -58,57 +58,13 @@ import {
   workbenchMessageRequestId,
 } from '@closure/pi-runtime-host/runtime/piDurable/workbenchMessages';
 
-interface Host {
-  runtime: ClosurePiDurableRuntime;
-  context: Context;
-  activeTurns: ReadonlyMap<string, unknown>;
-}
-interface Options {
-  readContextQuestions?: Pick<
-    ReturnType<typeof import('@closure/pi-runtime-host/runtime/piDurable/readContextQuestions').createReadContextQuestions>,
-    'pending' | 'answer' | 'publishManual' | 'resolveManual'
-  >;
-  projectPath: string;
-  actor: string;
-  now: () => number;
-  sources?: SourceLifecycleReadPort;
-  bootstrapArchiveOwner: (sessionId: string) => Promise<void>;
-  prepareEffect: (conversationId: string, requestId: string) => Promise<unknown>;
-  qualifySupplement: (conversationId: string) => void;
-  host: () => Promise<Host>;
-  workId: () => string;
-  inputs: WorkbenchInputLine;
-}
-export function createWorkbenchPorts(options: Options): Pick<
-  NativeDialoguePorts,
-  | 'archiveNativeWorkbenchLegacyReview'
-  | 'readNativeWorkbenchCheckpointHistory'
-  | 'listNativeWorkbenchMessages'
-  | 'browseNativeWorkbenchDrafts'
-  | 'readNativeWorkbenchPolicy'
-  | 'migrateNativeWorkbenchHistory'
-  | 'readNativeWorkbenchTarget'
-  | 'readNativeWorkbench'
-  | 'requestNativeWorkbenchExecution'
-  | 'answerNativeWorkbenchExecution'
-  | 'revokeNativeWorkbenchExecution'
-  | 'readNativeWorkbenchDiscussion'
-  | 'writeNativeWorkbenchDraft'
-  | 'readNativeWorkbenchDraft'
-  | 'discoverNativeWorkbenchDrafts'
-  | 'sendNativeWorkbenchMessage'
-  | 'readNativeWorkbenchMessage'
-  | 'cancelNativeWorkbenchMessage'
-  | 'controlNativeWorkbenchTask'
-  | 'assertNativeWorkbenchEffect'
-  | 'prepareNativeWorkbenchEffect'
-> & {
-  setNativeWorkbenchMode(input: {
-    projectPath: string;
-    sessionId: string;
-    state: 'discussion' | 'execution';
-  }): Promise<WorkbenchAuthority>;
-} {
+import type {
+  WorkbenchHost as Host,
+  WorkbenchHostOptions as Options,
+  WorkbenchHostPorts,
+} from './workbenchHostTypes';
+
+export function createWorkbenchPorts(options: Options): WorkbenchHostPorts {
   const cancellingMessages = new Set<string>();
   const readOwner = async (projectPath: string, sessionId: string) => {
     if (projectPath !== options.projectPath) throw new Error('workbench-wrong-project');
@@ -588,7 +544,9 @@ export function createWorkbenchPorts(options: Options): Pick<
           throw new Error('workbench-readonly-session-cannot-escalate');
         }
       };
-      const ensureAuthorityRow = (tx: import('@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter').BetterSqliteTransactionContext) => {
+      const ensureAuthorityRow = (
+        tx: import('@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter').BetterSqliteTransactionContext,
+      ) => {
         if (
           !tx.getSync(
             "SELECT 1 FROM closure_pi_authority WHERE scope='conversation' AND scope_id=?",
@@ -731,7 +689,9 @@ export function createWorkbenchPorts(options: Options): Pick<
     },
     async browseNativeWorkbenchDrafts(raw) {
       const input = workbenchRequestSchemas.browseDrafts.parse(raw);
-      const { selected, store } = await ownerDraft(input.projectPath, input.sessionId);
+      const selected = await readOwner(input.projectPath, input.sessionId);
+      if (!selected) return { drafts: [] };
+      const store = new WorkbenchDraftStore(selected.workId, options.now, options.projectPath);
       const page = await selected.host.runtime.adapter.transactionSyncQueued((tx) => {
         const historyMigration = !input.offset
           ? migrateWorkbenchHistory(
@@ -756,7 +716,10 @@ export function createWorkbenchPorts(options: Options): Pick<
     },
     async discoverNativeWorkbenchDrafts(raw) {
       const input = workbenchRequestSchemas.discoverDrafts.parse(raw);
-      const { selected, allowAdult, store } = await ownerDraft(input.projectPath, input.sessionId);
+      const selected = await readOwner(input.projectPath, input.sessionId);
+      if (!selected) return { drafts: [] };
+      const allowAdult = resolveWorkbenchDraftAllowAdult(options.projectPath, selected.sessionId);
+      const store = new WorkbenchDraftStore(selected.workId, options.now, options.projectPath);
       const page = await selected.host.runtime.adapter.transactionSyncQueued((tx) => {
         const historyMigration = !input.offset
           ? migrateWorkbenchHistory(

@@ -19,6 +19,21 @@ import {
 } from './interruptedRecoveryHelpers';
 import type { AgentSessionCoordinator, AgentSessionSlice } from './types';
 
+/** Single-source predicate checking whether the interrupted banner is dismissed for a project. */
+export function isInterruptedBannerDismissedForProject(
+  state: {
+    interruptedBannerDismissed?: boolean;
+    interruptedBannerDismissedByProject?: Record<string, boolean>;
+  },
+  projectPath: string | undefined,
+): boolean {
+  if (!projectPath) return Boolean(state.interruptedBannerDismissed);
+  const projectKey = normalizeProjectPathForCompare(projectPath);
+  const byProject = state.interruptedBannerDismissedByProject;
+  if (byProject && Object.keys(byProject).length > 0) return Boolean(byProject[projectKey]);
+  return Boolean(state.interruptedBannerDismissed);
+}
+
 export function createInterruptedRecoveryActions(
   coord: AgentSessionCoordinator,
 ): Pick<

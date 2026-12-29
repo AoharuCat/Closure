@@ -3970,7 +3970,12 @@ html[data-theme="dark"] .agent-msg-user > .agent-msg-content {
 
 @container agent-panel (max-width: 420px) {
   .agent-question-card {
-    padding: 12px;
+    padding: 12px 12px 0;
+  }
+
+  .agent-question-card:not(.workbench-question) > .agent-question-card-actions {
+    margin-inline: -12px;
+    padding-inline: 12px;
   }
 
   .agent-question-candidate {

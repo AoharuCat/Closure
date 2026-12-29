@@ -10,7 +10,7 @@ import {
   type PiNativeToolSpec,
 } from '@closure/shared-contracts';
 import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
-import { isImageCapabilityKnownUnsupported } from './antigravityAcpHostPool';
+import { computeAcpBinaryKey, isImageCapabilityKnownUnsupported } from './antigravityAcpHostPool';
 import {
   ACP_GRACEFUL_TERMINAL_PARK_SYMBOL,
   DEFAULT_ACP_TERMINAL_PARK_TIMEOUT_MS,
@@ -414,5 +414,36 @@ export function buildNativeInterruptedPartial(params: {
           },
         }
       : {}),
+  };
+}
+
+export async function resolveAcpQualificationResult(params: {
+  readonly executable: string;
+  readonly probed: {
+    readonly toolIsolation: CliTurnQualification['toolIsolation'];
+    readonly executableVersion?: string;
+  };
+  readonly modelVision?: boolean;
+  readonly capturedDigest?: string;
+  readonly signal?: AbortSignal;
+}): Promise<CliTurnQualification> {
+  const binaryKeys: string[] = [];
+  if (params.modelVision === true && params.probed.toolIsolation === 'verified') {
+    const canonical = await fs.realpath(params.executable).catch(() => params.executable);
+    if (params.capturedDigest !== undefined)
+      binaryKeys.push(computeAcpBinaryKey(canonical, params.capturedDigest));
+    const statId = await resolveExecutableIdentityKey(canonical, params.signal);
+    if (statId !== undefined) binaryKeys.push(computeAcpBinaryKey(canonical, statId));
+  }
+  const ver =
+    params.probed.executableVersion !== undefined
+      ? { executableVersion: params.probed.executableVersion }
+      : {};
+  return {
+    ...ACP_ADAPTER_CAPABILITIES,
+    toolIsolation: params.probed.toolIsolation,
+    ...ver,
+    executableArtifacts: [params.executable],
+    ...resolveImageCapabilities(params.modelVision, params.probed.toolIsolation, binaryKeys),
   };
 }

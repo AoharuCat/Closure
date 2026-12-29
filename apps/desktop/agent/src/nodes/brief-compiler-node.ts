@@ -9,6 +9,11 @@ import {
 } from './characterRadarPrewriteHelper';
 import { resolveBriefDualTrackContext } from './briefDualTrackHelper';
 import {
+  collectPlanReviewRulePatches,
+  compileCharacterProgressions,
+  reconcileCharacterProgressionsWithPlanReview,
+} from './briefCompilerReconcileHelper';
+import {
   compileBriefPhaseBridgeAndDriftNotices,
   mergeProtectedEpisodeAnchorSupplements,
 } from './phaseBridgePromptHelper';
@@ -798,108 +803,6 @@ function compileEmotionTarget(
   if (vad) result.vad = vad;
   if (vadEnd) result.vadEnd = vadEnd;
   return result;
-}
-
-/**
- * Story 8.5 R3：汇编 characterProgressions（非段·structured 字段，mirror manipulationDirectives 先例；
- * design §4.2 编译通道）。三源：
- *
- * 1. **主源**：episode_outlines 中本章 episodeId 对应 episode 的 character_progressions（`{characterId, from, to}`，
- *    episode-planner 设计的「本章角色从 X 走向 Y」）。episode 缺 / episodeId 缺 / progressions 空或缺 →
- *    undefined（**缺源不设字段** graceful，mirror #7 缺 promise_registry 的不造假哲学；区别于 #7 恒返 []
- *    ——本字段二态 = 缺失「无弧走向（默认，主笔照写）」/ ≥1「有走向」，episode 无 progressions 与字段缺失
- *    同态，故统一 undefined 非空数组）。
- * 2. **join 增强（可选源）**：growth_curve artifact（write_chapter post-assemble 注入，4.4 既有注入点）经
- *    readGrowthCurves 单源归一（arc-coverage.ts，三形态宽容读）→ 该角色 turning_points 中 linked_episode_ids
- *    命中**本章**的第一条 → 附 turningPoint（转折点原文一句，设计语境）。命中他章不串章；同角色多转折点
- *    命中本章取首现（机械「至多一句」，不判哪条更重要——那归弧设计 LLM）。artifact 缺（IPC 路径）/
- *    坏形态 / 无命中 → 不附（**仅 episode 源降级**，零回归）。
- * 3. **名字解析（可选源）**：asset_cards artifact（write_chapter post-assemble 注入，5.3 既有注入点）character
- *    卡（type='character'）id→name → 附 characterName（写手可读显示名）。卡片缺失 / 非 character 卡 / name
- *    非法 → characterName 不设字段（graceful，characterId 仍 traceable）。artifact 缺（IPC 路径）→ 全部不解析。
- *
- * 范式判据（ADR-3 / creative-vs-mechanical）：filter episode + join 转折点 + id→name 查表 = 纯代码结构查询
- * （mirror compilePromiseTasks/compilePlotPoints 同构，design §1 表）。不判「这条走向好不好 / 转折点该不该
- * 本章兑现」（设计归 episode-planner/弧设计 LLM，正文兑现裁判归 4.4/8.2 弧维）。
- *
- * 防御（episode_outlines artifact 是 assemble raw 透传、无 safeParse；growth_curve readGrowthCurves 归一时
- * 坏条目结构直传）：per-entry 形态守卫——坏 progression 条目（缺 characterId/from/to）单独丢，好条目保留
- * （mirror CR-4.1-07）；全坏 → undefined（同缺源语义）。
- *
- * @param episodeOutlines  episode_outlines artifact（assemble optional 注入，raw 透传）。
- * @param episodeId        本章目标 episode id；undefined → undefined（无源）。
- * @param growthCurveRaw   growth_curve artifact（write_chapter post-assemble 注入；IPC 路径无 → join 降级）。
- * @param assetCardsRaw    asset_cards artifact（write_chapter post-assemble 注入；IPC 路径无 → 名字不解析）。
- * @returns                BriefCharacterProgression[]（本章角色弧走向）；undefined = 缺源（brief 不设字段）。
- */
-function compileCharacterProgressions(
-  episodeOutlines: EpisodeOutline[],
-  episodeIdOrIds: string | readonly string[] | undefined,
-  growthCurveRaw: unknown,
-  assetCardsRaw: unknown,
-): BriefCharacterProgression[] | undefined {
-  const targetIds = toEpisodeIdArray(episodeIdOrIds);
-  if (targetIds.length === 0) return undefined;
-  const targetSet = new Set(targetIds);
-  const progressions: unknown[] = [];
-  for (const epId of targetIds) {
-    const ep = episodeOutlines.find((item) => item?.id === epId);
-    if (ep && Array.isArray(ep.character_progressions)) {
-      progressions.push(...ep.character_progressions);
-    }
-  }
-  if (progressions.length === 0) return undefined;
-
-  // join 增强：growth_curve 归一 → per-character 本章命中转折点（首现）。readGrowthCurves 坏形态 → undefined
-  // → 空曲线集（join 降级，不抛）；归一的结构直传条目 turning_points 可能非数组 → Array.isArray 守卫兜底
-  // （mirror collectArcCandidates CR-001）。
-  const turningPointByCharacter = new Map<string, string>();
-  for (const curve of readGrowthCurves(growthCurveRaw) ?? []) {
-    if (turningPointByCharacter.has(curve.character_id)) continue; // 首现已定（首现序）
-    const tps = Array.isArray(curve.turning_points) ? curve.turning_points : [];
-    const hit = tps.find(
-      (tp) =>
-        Array.isArray(tp?.linked_episode_ids) &&
-        tp.linked_episode_ids.some((linkedId) => targetSet.has(linkedId)) && // 命中他章不串章
-        typeof tp.turning_point === 'string' &&
-        tp.turning_point.length > 0,
-    );
-    if (hit) turningPointByCharacter.set(curve.character_id, hit.turning_point);
-  }
-
-  // 名字解析：asset_cards character 卡 id→name（mirror emotion-verify extractCharacterCards 守卫：type='character'
-  // + id/name 字符串；坏条目跳过不抛）。非 character 卡不参与（防 location/prop 卡同名误解析）。
-  const nameByCharacterId = new Map<string, string>();
-  if (Array.isArray(assetCardsRaw)) {
-    for (const card of assetCardsRaw) {
-      if (!card || typeof card !== 'object') continue;
-      const c = card as { type?: unknown; id?: unknown; name?: unknown };
-      if (c.type !== 'character') continue;
-      if (typeof c.id !== 'string' || c.id.length === 0) continue;
-      if (typeof c.name === 'string' && c.name.length > 0) {
-        if (!nameByCharacterId.has(c.id)) nameByCharacterId.set(c.id, c.name);
-      }
-    }
-  }
-
-  const out: BriefCharacterProgression[] = [];
-  for (const progression of progressions) {
-    if (!progression || typeof progression !== 'object') continue;
-    const { characterId, from, to } = progression as {
-      characterId?: unknown;
-      from?: unknown;
-      to?: unknown;
-    };
-    if (typeof characterId !== 'string' || characterId.length === 0) continue;
-    if (typeof from !== 'string' || typeof to !== 'string') continue;
-    const entry: BriefCharacterProgression = { characterId, from, to };
-    const name = nameByCharacterId.get(characterId);
-    if (name !== undefined) entry.characterName = name;
-    const turningPoint = turningPointByCharacter.get(characterId);
-    if (turningPoint !== undefined) entry.turningPoint = turningPoint;
-    out.push(entry);
-  }
-  return out.length > 0 ? out : undefined;
 }
 
 const RECOMPILE_HINTS_CAP = 8;
@@ -1840,71 +1743,6 @@ export function compileGoldenFingerSuppressionConstraints(
   }
 
   return constraints;
-}
-
-interface PlanReviewRulePatches {
-  mustHideAdditions: string[];
-  doNotWriteAdditions: string[];
-  constraintPatches: string[];
-}
-
-function appendDedup(target: string[], seen: Set<string>, values: unknown): void {
-  if (!Array.isArray(values)) return;
-  for (const raw of values) {
-    if (typeof raw !== 'string') continue;
-    const trimmed = raw.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    target.push(trimmed);
-  }
-}
-
-/**
- * P1-7：从 `plan_review` (`verdict === 'revise'`) 的 `hard` findings 提取结构化规则修补，
- * 使二轮重编切实更新 `mustHide`、`doNotWrite` 与 `compiled_brief_rules`，不再原地空转。
- */
-function collectPlanReviewRulePatches(planReview: unknown): PlanReviewRulePatches {
-  const mustHideAdditions: string[] = [];
-  const doNotWriteAdditions: string[] = [];
-  const constraintPatches: string[] = [];
-  if (!planReview || typeof planReview !== 'object' || Array.isArray(planReview)) {
-    return { mustHideAdditions, doNotWriteAdditions, constraintPatches };
-  }
-  const review = planReview as { verdict?: unknown; findings?: unknown };
-  if (review.verdict !== 'revise' || !Array.isArray(review.findings)) {
-    return { mustHideAdditions, doNotWriteAdditions, constraintPatches };
-  }
-  const seenHide = new Set<string>();
-  const seenDoNot = new Set<string>();
-  const seenPatch = new Set<string>();
-  for (const raw of review.findings) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    const f = raw as {
-      severity?: unknown;
-      dimension?: unknown;
-      grounding?: unknown;
-      note?: unknown;
-      mustHideAdditions?: unknown;
-      doNotWriteAdditions?: unknown;
-      constraintPatches?: unknown;
-    };
-    if (f.severity !== 'hard') continue;
-    const beforeCount = seenHide.size + seenDoNot.size + seenPatch.size;
-    appendDedup(mustHideAdditions, seenHide, f.mustHideAdditions);
-    appendDedup(doNotWriteAdditions, seenDoNot, f.doNotWriteAdditions);
-    appendDedup(constraintPatches, seenPatch, f.constraintPatches);
-    const afterCount = seenHide.size + seenDoNot.size + seenPatch.size;
-    if (afterCount === beforeCount && typeof f.note === 'string' && f.note.trim()) {
-      const dim =
-        typeof f.dimension === 'string' && f.dimension.trim() ? f.dimension.trim() : 'review';
-      const fallback = `[审核修订约束:${dim}] ${truncateCompactText(f.note.trim(), 160)}`;
-      if (!seenPatch.has(fallback)) {
-        seenPatch.add(fallback);
-        constraintPatches.push(fallback);
-      }
-    }
-  }
-  return { mustHideAdditions, doNotWriteAdditions, constraintPatches };
 }
 
 function isMissingNativeChainReadContextError(err: unknown): boolean {
@@ -3678,6 +3516,11 @@ export function createBriefCompilerNode(): AgentNode {
 
       const recompileHints = collectRecompileHints(run.artifacts['plan_review']);
       const revisePatches = collectPlanReviewRulePatches(run.artifacts['plan_review']);
+      const reconciledCharacterProgressions = reconcileCharacterProgressionsWithPlanReview({
+        characterProgressions,
+        revisePatches,
+        recompileHints,
+      });
       const hasRevisePatches =
         revisePatches.mustHideAdditions.length > 0 ||
         revisePatches.doNotWriteAdditions.length > 0 ||
@@ -3836,7 +3679,7 @@ export function createBriefCompilerNode(): AgentNode {
         ...(mergedDoNotWrite !== leaderBrief.doNotWrite ? { doNotWrite: mergedDoNotWrite } : {}),
         manipulationDirectives: mergedDirectives.length > 0 ? mergedDirectives : undefined,
         emotionTarget,
-        characterProgressions,
+        characterProgressions: reconciledCharacterProgressions,
         ...(resolvedClimaxAndTwistPlan ? { climaxAndTwistPlan: resolvedClimaxAndTwistPlan } : {}),
         ...(recompileHints.length > 0 ? { recompileHints } : {}),
       };

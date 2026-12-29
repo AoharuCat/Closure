@@ -5,6 +5,23 @@ import type {
   VerificationVerdict,
 } from '@closure/shared-contracts';
 
+export const AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY = 'author_plan_override' as const;
+
+export interface AuthorPlanOverrideAck {
+  readonly planOverrideAcknowledged: true;
+  readonly episodeId: string;
+  readonly priorRunId?: string;
+  readonly source: 'plan-escalation' | 'research-suspension';
+  readonly acknowledgedAt: string;
+  readonly acknowledgedConflictSummary: readonly string[];
+  readonly approvedDeviations?: readonly ResearchBriefDeviation[];
+}
+
+export interface EscalateBeltOptions {
+  readonly planOverrideAcknowledged?: boolean;
+  readonly acknowledgedConflictSummary?: readonly string[];
+}
+
 const STRUCTURAL_DEVIATION_CONFLICT_RE =
   /(?:推翻|颠覆|违背|违反|打破硬契约|作者锁|硬冲突|事实冲突|设定冲突|吃书|时间线|改写(?:主线|核心|目标|结局|走向|关系|设定)|改变(?:主线|核心|目标|结局|走向|关系)|反转(?:结局|走向|立场)|变更(?:目标|路线|地点|场景|人物|主角|身份|结局)|路线变更|替换结局|角色替换|替换(?:角色|人物|主角|出场|对手)|换人|换成(?:另|他|她|别)|改为由|顶替|改死|死亡|阵亡|杀死|击杀|毙命|自杀|复活|退场|下线|删除|删去|跳过|取消|更换地点|改换地点|改在|改为在|转至|转移到|移至|搬到|改去|改为(?:主角|被捕|失败|逃跑|火拼|暴露|背叛|强攻)|被捕|逮捕|抓捕|俘虏|擒获|落网|失败|败北|失手|逃跑|逃亡|逃离|撤退|溃逃|火拼|枪战|交火|厮杀|血战|强攻|暗杀|绑架|谋杀|投降|暴露(?:身份|行踪|位置|秘密)?|身份暴露|提前揭露|揭露(?:真相|身份|秘密|幕后)?|泄密|泄露(?:秘密|身份|计划|情报)?|背叛|反目|倒戈|叛变|投敌|阵营(?:反转|倒戈|背叛|改变|切换)|黑化|反水|\b(?:betray(?:s|ed|ing|al)?|capture(?:s|d|ing)?|arrest(?:s|ed|ing)?|replace(?:s|d|ing|ment)?|kill(?:s|ed|ing)?|die(?:s|d)?|death|dead|reveal(?:s|ed|ing)?|rewrite(?:s|ing)?|rewritten|swap(?:s|ped|ping)?|relocate(?:s|d|ing|ion)?|abort(?:s|ed|ing)?|cancel(?:s|ed|led|ing|ling)?|delete(?:s|d|ing)?|skip(?:s|ped|ping)?|flee(?:s|ing)?|fled|escape(?:s|d|ing)?|expose(?:s|d|ing)?|fail(?:s|ed|ing|ure)?|gunfight|shootout|defect(?:s|ed|ing|ion)?|contradict(?:s|ed|ing|ion)?|override(?:s|ing)?|overridden)\b)/i;
 
@@ -130,5 +147,168 @@ export function formatContradictionGuardrails(
       `- [🌙诗意留白·勿强行填死]${detail}：此处属于刻意保留的叙事悬念与诗意留白，保持多义与克制，勿强行编造设定填死留白。`,
     );
   }
+  return lines.join('\n');
+}
+
+function extractOverlapTokens(text: string): string[] {
+  const cleaned = text.replace(/[^\u4e00-\u9fffA-Za-z0-9]+/g, ' ').trim();
+  if (!cleaned) return [];
+  const tokens: string[] = [];
+  for (const part of cleaned.split(/\s+/)) {
+    if (part.length < 2) continue;
+    if (/^[\u4e00-\u9fff]+$/.test(part)) {
+      if (part.length <= 4) {
+        tokens.push(part);
+      } else {
+        for (let i = 0; i <= part.length - 3; i += 2) {
+          tokens.push(part.slice(i, i + 3));
+        }
+      }
+    } else if (part.length >= 3) {
+      tokens.push(part.toLowerCase());
+    }
+  }
+  return tokens;
+}
+
+function textsShareMeaningfulOverlap(a: string, b: string): boolean {
+  const aLower = a.toLowerCase();
+  const bLower = b.toLowerCase();
+  const tokens = extractOverlapTokens(a);
+  if (tokens.length === 0) return false;
+  let hits = 0;
+  for (const token of tokens) {
+    if (bLower.includes(token) && aLower.includes(token)) {
+      hits += 1;
+      if (token.length >= 4 || hits >= 2) return true;
+    }
+  }
+  return false;
+}
+
+function isBlockingIssueCoveredByOverride(
+  issue: ResearchBrief['issues'][number],
+  acknowledgedSummary: readonly string[],
+  deviations: readonly ResearchBriefDeviation[],
+): boolean {
+  if (acknowledgedSummary.length === 0) return false;
+  const matchedSummary = acknowledgedSummary.some(
+    (line) =>
+      textsShareMeaningfulOverlap(issue.desc, line) ||
+      textsShareMeaningfulOverlap(line, issue.desc),
+  );
+  if (matchedSummary) return true;
+
+  // Explicit fact_error can never be bypassed via writer-declared deviations.
+  if (issue.contradictionCategory === 'fact_error') {
+    return false;
+  }
+
+  const validDeviations = deviations.filter(
+    (d) => d.brief_says.trim().length > 0 && d.reason.trim().length > 0,
+  );
+  return validDeviations.some((d) => {
+    const devText = `${d.scene_ref} ${d.plan_says} ${d.brief_says} ${d.reason}`;
+    return (
+      textsShareMeaningfulOverlap(issue.desc, devText) ||
+      textsShareMeaningfulOverlap(devText, issue.desc)
+    );
+  });
+}
+
+/**
+ * Fail-closed gate for honoring an explicit author override of a pre-draft planning conflict.
+ * Returns true ONLY when the verifier independently passed with zero contradictions, zero archive
+ * issues, and no escalate/fact_error signal, and every blocking issue is either acknowledged or
+ * mitigated by a concrete deviation in the brief.
+ */
+export function canHonorAuthorPlanOverride(
+  brief: ResearchBrief,
+  outcome: { kind: string; verdict?: VerificationVerdict },
+  options?: EscalateBeltOptions,
+): boolean {
+  if (options?.planOverrideAcknowledged !== true) return false;
+  if (outcome.kind !== 'pass') return false;
+  const verdict = outcome.verdict;
+  if (!verdict) return false;
+  if (verdict.pass !== true) return false;
+  if (verdict.checklist?.contradictions_zero !== true) return false;
+  if ((verdict.archive_issues?.length ?? 0) > 0) return false;
+  if (verdict.escalate === true) return false;
+  if (verdict.contradictionCategory === 'fact_error') return false;
+
+  const acknowledgedSummary = (options.acknowledgedConflictSummary ?? []).filter(
+    (s) => typeof s === 'string' && s.trim().length > 0,
+  );
+  const blockingIssues = brief.issues.filter(isBlockingContradictionIssue);
+  for (const issue of blockingIssues) {
+    if (!isBlockingIssueCoveredByOverride(issue, acknowledgedSummary, brief.deviations)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Reads and validates the structured `author_plan_override` artifact if present. */
+export function readAuthorPlanOverrideAck(
+  artifacts: Readonly<Record<string, unknown>> | undefined,
+  expectedEpisodeId?: string,
+): AuthorPlanOverrideAck | undefined {
+  if (!artifacts || typeof artifacts !== 'object') return undefined;
+  const raw = artifacts[AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  if (obj.planOverrideAcknowledged !== true) return undefined;
+  const episodeId = typeof obj.episodeId === 'string' ? obj.episodeId.trim() : '';
+  if (!episodeId) return undefined;
+  if (expectedEpisodeId !== undefined) {
+    const normalizedExpected = expectedEpisodeId.trim();
+    if (!normalizedExpected || episodeId !== normalizedExpected) return undefined;
+  }
+  const priorRunId =
+    typeof obj.priorRunId === 'string' && obj.priorRunId.trim().length > 0
+      ? obj.priorRunId.trim()
+      : undefined;
+  const source = obj.source === 'research-suspension' ? 'research-suspension' : 'plan-escalation';
+  const acknowledgedAt =
+    typeof obj.acknowledgedAt === 'string' && obj.acknowledgedAt.trim() ? obj.acknowledgedAt : '';
+  const acknowledgedConflictSummary = Array.isArray(obj.acknowledgedConflictSummary)
+    ? obj.acknowledgedConflictSummary.filter(
+        (item): item is string => typeof item === 'string' && item.trim().length > 0,
+      )
+    : [];
+  const approvedDeviations = Array.isArray(obj.approvedDeviations)
+    ? obj.approvedDeviations.filter(
+        (item): item is ResearchBriefDeviation =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof (item as Record<string, unknown>).scene_ref === 'string' &&
+          typeof (item as Record<string, unknown>).plan_says === 'string' &&
+          typeof (item as Record<string, unknown>).brief_says === 'string' &&
+          typeof (item as Record<string, unknown>).reason === 'string',
+      )
+    : undefined;
+  return {
+    planOverrideAcknowledged: true,
+    episodeId,
+    ...(priorRunId ? { priorRunId } : {}),
+    source,
+    acknowledgedAt,
+    acknowledgedConflictSummary,
+    ...(approvedDeviations && approvedDeviations.length > 0 ? { approvedDeviations } : {}),
+  };
+}
+
+/** Formats a clear Chinese notice for Phase 1 self-check when the author explicitly overrode a plan conflict. */
+export function formatAuthorPlanOverridePhase1Notice(ack: AuthorPlanOverrideAck): string {
+  const lines = ['【作者已明确放行当前规划冲突】作者已知晓写前冲突并决定直接按当前规划开写：'];
+  if (ack.acknowledgedConflictSummary.length > 0) {
+    for (const item of ack.acknowledgedConflictSummary.slice(0, 6)) {
+      lines.push(`- ${item}`);
+    }
+  }
+  lines.push(
+    '请如实核查档案事实并在 execution_plan / deviations 中写明稳妥的规避与落笔方案；不要因上述已放行冲突再次要求中止开写。若发现放行范围之外的真实档案事实错误（fact_error），仍必须如实标出。',
+  );
   return lines.join('\n');
 }

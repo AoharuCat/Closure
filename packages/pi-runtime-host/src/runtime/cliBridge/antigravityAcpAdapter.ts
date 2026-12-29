@@ -81,23 +81,13 @@ export function createAntigravityAcpAdapter(
   ): Promise<SC.CliTurnQualification> => {
     const probed = await (deps.qualify?.(executable, signal) ??
       qualifyInstalledAntigravityAcp(executable, signal));
-    const binaryKeys: string[] = [];
-    if (modelVision === true && probed.toolIsolation === 'verified') {
-      const canonical = await fs.realpath(executable).catch(() => executable);
-      if (capturedDigest !== undefined)
-        binaryKeys.push(hp.computeAcpBinaryKey(canonical, capturedDigest));
-      const statId = await ah.resolveExecutableIdentityKey(canonical, signal);
-      if (statId !== undefined) binaryKeys.push(hp.computeAcpBinaryKey(canonical, statId));
-    }
-    const ver =
-      probed.executableVersion !== undefined ? { executableVersion: probed.executableVersion } : {};
-    return {
-      ...ah.ACP_ADAPTER_CAPABILITIES,
-      toolIsolation: probed.toolIsolation,
-      ...ver,
-      executableArtifacts: [executable],
-      ...ah.resolveImageCapabilities(modelVision, probed.toolIsolation, binaryKeys),
-    };
+    return ah.resolveAcpQualificationResult({
+      executable,
+      probed,
+      modelVision,
+      capturedDigest,
+      signal,
+    });
   };
   const adapter: SC.CliProviderAdapter = {
     protocol: 'antigravity-cli',
@@ -575,6 +565,7 @@ export function createAntigravityAcpAdapter(
               singleSessionLogDir: string | undefined;
             let mcpHttp: mcp.AntigravityAcpMcpHttpServer | sp.PoolableAcpMcpHttp | undefined =
               checkedOut?.mcpHttp;
+            let coldMcpReadiness: mcp.AntigravityAcpMcpHttpServer | undefined;
             let expectedMcpServerName: string | null = checkedOut?.expectedMcpServerName ?? null,
               sessionKeptAlive = false;
             record.nativeDispatch = (...args) => {
@@ -683,7 +674,7 @@ export function createAntigravityAcpAdapter(
                   assertCurrent: assertRelease,
                   onError: (error) => activeMcp.get(bridgeId)?.onError(error),
                 });
-                mcpHttp = createdMcpHttp;
+                mcpHttp = coldMcpReadiness = createdMcpHttp;
                 sessionMcpServers = [createdMcpHttp.toAcpMcpServerHttp(expectedMcpServerName)];
               }
               if (!warmLease) {
@@ -719,8 +710,9 @@ export function createAntigravityAcpAdapter(
                       allowChunkedSeedReplay: true,
                     }),
                 beforePrompt: shouldPaceLaunch
-                  ? (pacerSig: AbortSignal) => gate.acquireLaunchWindow(pacerSig)
+                  ? (s: AbortSignal) => gate.acquireLaunchWindow(s)
                   : undefined,
+                ...(coldMcpReadiness ? { mcpReadiness: coldMcpReadiness } : {}),
                 callbacks: observed,
                 assertCurrent: assertRelease,
                 afterDispatchResolved: mcpGuard.waitPostDispatch,

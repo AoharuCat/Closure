@@ -2,13 +2,10 @@ import { z } from 'zod';
 import * as qualifiedWorldReadModule from '../../db/qualifiedWorldRead';
 const { readQualifiedWorld } = qualifiedWorldReadModule;
 
-function resolveReadAmendmentOverlayFn() {
-  const fn = (qualifiedWorldReadModule as Record<string, unknown>)
-    .readQualifiedWorldAmendmentOverlay;
-  return typeof fn === 'function'
-    ? (fn as typeof qualifiedWorldReadModule.readQualifiedWorldAmendmentOverlay)
+const resolveReadAmendmentOverlayFn = () =>
+  typeof qualifiedWorldReadModule.readQualifiedWorldAmendmentOverlay === 'function'
+    ? qualifiedWorldReadModule.readQualifiedWorldAmendmentOverlay
     : undefined;
-}
 import {
   cognitionTimeWithinReadBound,
   NarrativeReadScope,
@@ -30,6 +27,7 @@ import {
 import type { FocusedRepairEngineDeps } from '../../runtime/sourceUpdates/focusedStateRepairEngine';
 import { researchArchiveRead } from './researchArchiveRead';
 import { formatChapterSummaryLine } from './chapterSummaryFormatHelper';
+import { READ_CONTEXT_UNBOUND_GUIDANCE } from '../readContextRefusalGuidance';
 import { createHash } from 'node:crypto';
 import {
   DEFAULT_WORLD_READ_MAX_PATCHES,
@@ -2771,7 +2769,7 @@ export const worldSimReadHandler: ToolHandler = async ({ params, projectDir, rea
   if (!readContext && !allowColdStartZeroChapter) {
     return {
       title: 'world_sim_read',
-      output: '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。',
+      output: READ_CONTEXT_UNBOUND_GUIDANCE,
       metadata: { ok: false, reason: 'read-context-missing', readContextStatus: 'unavailable' },
     };
   }

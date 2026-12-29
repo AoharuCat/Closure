@@ -12,6 +12,7 @@ import {
 } from '../agent/session';
 import { persistSession } from '../agent/persistence';
 import { defineTool } from './define';
+import { formatBudgetedLoadedToolsSection } from './discoverToolsBudgetHelper';
 import { toolInputJsonSchema } from './jsonSchema';
 import { registry } from './registry';
 
@@ -947,25 +948,16 @@ export const discoverToolsTool = defineTool<DiscoverToolsInput>({
     );
 
     const includeSchema = params.includeSchema ?? validIds.length > 0;
-    const expandedSchemas: Array<{
-      id: string;
-      domain: ToolDisclosureDomain;
-      description: string;
-      inputSchema: Record<string, unknown>;
-    }> = [];
-
-    if (validIds.length > 0) {
-      expandDeferredToolsForSession(ctx.sessionId, validIds);
-      for (const id of validIds) {
-        const tool = registry.getPublic(id)!;
-        expandedSchemas.push({
-          id: tool.id,
-          domain: classifyDisclosureDomain(tool.id),
-          description: tool.description,
-          inputSchema: toolInputJsonSchema(tool.parameters),
-        });
-      }
-    }
+    if (validIds.length > 0) expandDeferredToolsForSession(ctx.sessionId, validIds);
+    const expandedSchemas = validIds.map((id) => {
+      const tool = registry.getPublic(id)!;
+      return {
+        id: tool.id,
+        domain: classifyDisclosureDomain(tool.id),
+        description: tool.description,
+        inputSchema: toolInputJsonSchema(tool.parameters),
+      };
+    });
 
     const effectiveDomain = params.domain ?? 'all';
     const catalog =
@@ -986,17 +978,15 @@ export const discoverToolsTool = defineTool<DiscoverToolsInput>({
       }
     }
 
-    if (expandedSchemas.length > 0) {
-      lines.push('', `## Loaded Tools (${expandedSchemas.length})`);
-      for (const entry of expandedSchemas) {
-        lines.push(
-          '',
-          `### ${entry.id} (${entry.domain})`,
-          entry.description,
-          ...(includeSchema ? ['```json', JSON.stringify(entry.inputSchema), '```'] : []),
-        );
-      }
-    }
+    const budgetedResult =
+      expandedSchemas.length > 0
+        ? formatBudgetedLoadedToolsSection({
+            entries: expandedSchemas,
+            includeSchema,
+            existingBytes: Buffer.byteLength(lines.join('\n'), 'utf8'),
+          })
+        : undefined;
+    if (budgetedResult) lines.push(...budgetedResult.lines);
 
     if (rejectedLegacyIds.length > 0) {
       lines.push(
@@ -1004,34 +994,33 @@ export const discoverToolsTool = defineTool<DiscoverToolsInput>({
         `> Unavailable tools: ${rejectedLegacyIds.join(', ')}. Use the 6 unified read tools instead: recall_story, read_chapters, inspect_world, inspect_plot, inspect_atlas, search_craft.`,
       );
     }
-    if (unknownIds.length > 0) {
-      lines.push('', `> Unknown tool IDs: ${unknownIds.join(', ')}.`);
-    }
-
+    if (unknownIds.length > 0) lines.push('', `> Unknown tool IDs: ${unknownIds.join(', ')}.`);
     if (lines.length === 0) {
       lines.push('No matching tools found. Pass domain="all" to browse all available tools.');
     }
 
-    const cleanQuery = params.query?.trim() ?? '';
-    const title = `discover_tools(${validIds.length > 0 ? validIds.join(', ') : (params.domain ?? 'all')})`;
-
+    const title = `discover_tools(${validIds.length > 0 ? validIds.join(', ') : effectiveDomain})`;
     return {
       title,
       output: lines.join('\n').trim(),
       metadata: {
         ok: true,
-        domain: params.domain ?? 'all',
-        query: cleanQuery,
+        domain: effectiveDomain,
+        query: params.query?.trim() ?? '',
         catalogCount: catalog.length,
-        catalogItems: catalog.map((item) => ({
-          id: item.id,
-          domain: item.domain,
-          summary: item.summary,
-        })),
+        catalogItems: catalog.map(({ id, domain, summary }) => ({ id, domain, summary })),
         expandedToolIds: validIds,
         rejectedLegacyIds,
         unknownIds,
-        ...(includeSchema ? { expandedSchemas } : {}),
+        ...(includeSchema
+          ? {
+              expandedSchemas: budgetedResult?.expandedSchemas ?? expandedSchemas,
+              ...(budgetedResult?.budgetTrimmed ? { budgetTrimmed: true } : {}),
+              ...(budgetedResult?.deferredSchemaToolIds.length
+                ? { deferredSchemaToolIds: budgetedResult.deferredSchemaToolIds }
+                : {}),
+            }
+          : {}),
       },
     };
   },
