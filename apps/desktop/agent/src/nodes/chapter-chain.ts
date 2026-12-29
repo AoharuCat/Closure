@@ -8,6 +8,7 @@ import { createBriefReviewerNode } from './brief-reviewer-node';
 import { createRevisionOptimizerNode } from './revision-optimizer-node';
 import { createRevisionGuardNode, createRouteNode } from './chapter-nodes';
 import { createMultiReviewNode as createReaderAuditNode } from './multi-review-node';
+import type { WriterSubphaseLabel } from './writerNodeSubphaseAndFailure';
 import { createWriterNode, type WriterNodeDeltaPayload, type WriterNodeDeps } from './writer-node';
 import { createResearchVerifier } from './research-verifier';
 import { createStorySyncNode } from './story-sync-agent';
@@ -154,14 +155,12 @@ export {
 };
 
 export interface ChapterChainOptions {
-  /** 写后提取预算档：'full_5axis'（默认完整 5 轴 E1–E10）或 'compact_budgeted'（P1..P30 回忆隔离 + <=2 LLM + 3 档预算闸）。 */
+  /** 写后提取预算档：'full_5axis'（默认完整 5 轴 E1–E10）或 'compact_budgeted'（<=2 LLM + 3 档预算闸）。 */
   postWriteMode?: ChapterChainPostWriteMode;
-  /** 项目级写后同步深度偏好（creative_preferences.post_write_depth）：'full' 硬锁 'full_5axis'；'adaptive' 默认 'full_5axis' 并允许按章显式传 'compact_budgeted'；缺省兼容老项目。 */
   projectPostWriteDepth?: PostWriteDepthAxis;
-  /** 历史兼容参数：`true` 自动归一为 `postWriteMode: 'compact_budgeted'`，`false` 归一为 `'full_5axis'`。 */
   compactMode?: boolean;
-  /** 写后动态三档预算闸（仅在 `postWriteMode === 'compact_budgeted'` 生效）。 */
   postWriteBudgetPolicy?: PostWriteBudgetPolicy;
+  onChainPhase?: (phaseLabel: WriterSubphaseLabel) => void;
 }
 export type ChapterChainConfig = ChapterChainOptions;
 
@@ -687,6 +686,7 @@ export function createChapterChainNodes(
           selfcheckFallbacks: selfcheckFallbackChain,
           ...(draftNodeFallbackEmit ? { onModelFallback: draftNodeFallbackEmit } : {}),
           ...(draftNodeToolCallEmit ? { onToolCall: draftNodeToolCallEmit } : {}),
+          ...(options?.onChainPhase ? { onChainPhase: options.onChainPhase } : {}),
           ...(draftWindowTokens !== undefined ? { contextWindowTokens: draftWindowTokens } : {}),
           ...(selfcheckWindowTokens !== undefined
             ? { selfcheckContextWindowTokens: selfcheckWindowTokens }

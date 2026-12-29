@@ -21,7 +21,7 @@ workbench:
   discussionPlanTitle: "Diskussionsplan"
   discussionPlanChoice: "Wähle, ob genau dieser Diskussionsplan gestartet werden soll. Ändern sich Teilnehmer oder Aufgabe, ist eine neue Wahl nötig."
   discussionPlanUnavailable: "Dieser Diskussionsplan konnte nicht geprüft werden. Gespräch vor der Antwort aktualisieren."
-  stateMenu: "Arbeitsstatus"
+  stateMenu: "Zusammenarbeitsmodus"
   stateUnknown: "Status wird geladen"
   stateNew: "Bereit zur Besprechung"
   stateUnavailable: "Status nicht verfügbar"

@@ -3,6 +3,7 @@ import {
   formatEnhancedRuntimeError,
 } from '../api/enhancedGenerationRuntime';
 import { managedCodexErrorMessage } from '../model/managedCodexError';
+import { stripInternalChainNodePrefix, tryFormatChainNodeError } from './chainErrorDisplay';
 import { tryFormatModelTerminalError } from './modelRetryDisplay';
 
 export interface ModelAdmissionErrorRule {
@@ -338,23 +339,26 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
 ];
 
 export function renderAgentErrorMessage(error: string, t: (key: string) => string): string {
-  const managed = managedCodexErrorMessage(error, t);
+  const cleaned = stripInternalChainNodePrefix(error);
+  const managed = managedCodexErrorMessage(cleaned, t);
   if (managed) return managed;
-  const enhancedCode = extractEnhancedRuntimeControlErrorCode(error);
+  const enhancedCode = extractEnhancedRuntimeControlErrorCode(cleaned);
   if (enhancedCode) return formatEnhancedRuntimeError(enhancedCode, t);
-  const mapped = BACKEND_ERROR_I18N.find((m) => m.match.test(error));
+  const chainErr = tryFormatChainNodeError(cleaned, t);
+  if (chainErr) return chainErr;
+  const mapped = BACKEND_ERROR_I18N.find((m) => m.match.test(cleaned));
   if (mapped) {
     if (mapped.detail === false) return t(mapped.key);
-    const detail = error.replace(mapped.match, '').replace(/^['"]|['"]$/g, '');
+    const detail = cleaned.replace(mapped.match, '').replace(/^['"]|['"]$/g, '');
     return detail ? `${t(mapped.key)}（${detail}）` : t(mapped.key);
   }
-  const friendlyModelErr = tryFormatModelTerminalError(error, t);
+  const friendlyModelErr = tryFormatModelTerminalError(cleaned, t);
   if (friendlyModelErr) return friendlyModelErr;
-  if (!error.startsWith('agent.')) return error;
-  const sep = error.indexOf(': ');
-  if (sep === -1) return t(error);
-  const key = error.slice(0, sep);
-  const detail = error.slice(sep + 2);
+  if (!cleaned.startsWith('agent.')) return cleaned;
+  const sep = cleaned.indexOf(': ');
+  if (sep === -1) return t(cleaned);
+  const key = cleaned.slice(0, sep);
+  const detail = cleaned.slice(sep + 2);
   return `${t(key)}: ${detail}`;
 }
 

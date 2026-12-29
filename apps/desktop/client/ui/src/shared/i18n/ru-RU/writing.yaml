@@ -1342,7 +1342,7 @@ chain:
   node:
     brief-compiler-node: "Сборщик брифа"
     brief-reviewer-node: "Рецензент брифа"
-    revision-optimizer-node: "Компилятор правки"
+    revision-optimizer-node: "Систематизация требований"
     draft-writer-agent: "Автор"
     revision-guard-agent: "Страж смысла"
     lint-node: "Анти-штамп фильтр"

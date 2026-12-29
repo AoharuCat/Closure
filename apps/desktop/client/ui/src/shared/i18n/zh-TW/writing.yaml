@@ -1344,7 +1344,7 @@ chain:
   node:
     brief-compiler-node: "任務卡編譯"
     brief-reviewer-node: "規劃審核"
-    revision-optimizer-node: "改稿意圖編譯"
+    revision-optimizer-node: "寫作要求整理"
     draft-writer-agent: "撰稿員"
     revision-guard-agent: "保義護欄"
     lint-node: "去 AI 味掃描"

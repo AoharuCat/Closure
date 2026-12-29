@@ -1357,7 +1357,7 @@ chain:
   node:
     brief-compiler-node: "任务卡编译"
     brief-reviewer-node: "规划审核"
-    revision-optimizer-node: "改稿意图编译"
+    revision-optimizer-node: "写作要求整理"
     draft-writer-agent: "写手"
     revision-guard-agent: "保义护栏"
     lint-node: "去AI味扫描"

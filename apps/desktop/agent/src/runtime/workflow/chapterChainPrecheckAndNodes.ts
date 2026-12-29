@@ -12,7 +12,11 @@ import type { PiNativeOperationRef, SlotAssignment } from '@closure/shared-contr
 import { assignmentModelRef, resolveTaskModel } from '../taskModelRouting';
 import { createStandardChapterChainNodes } from '../../nodes/chapter-chain';
 import { resolveEpisodeId } from '../../nodes/chapter-nodes';
-import type { SessionState } from '../../types';
+import {
+  CHAIN_RUN_SENTINEL_NODE_ID,
+  type ChainNodeDonePauseKind,
+  type SessionState,
+} from '../../types';
 import { isAbortError } from './eventsAndGuards';
 import type { NativeDialogueBridge } from './nativeDialogueBridge';
 import {
@@ -45,6 +49,12 @@ export async function prepareChapterChainPrecheckAndNodes(input: {
   wantResume: boolean;
   emitters: {
     onNodeDelta: Parameters<typeof createStandardChapterChainNodes>[4];
+    onNodeDone?: (
+      nodeId: string,
+      status: string,
+      pauseKind?: ChainNodeDonePauseKind,
+      meta?: { error?: string; phaseLabel?: string },
+    ) => void;
     onChainModelFallback: Parameters<typeof createStandardChapterChainNodes>[5];
     onNodeArtifact: Parameters<typeof createStandardChapterChainNodes>[6];
     onChainToolCall: Parameters<typeof createStandardChapterChainNodes>[7];
@@ -188,6 +198,15 @@ export async function prepareChapterChainPrecheckAndNodes(input: {
       postWriteMode,
       ...(projectPostWriteDepth ? { projectPostWriteDepth } : {}),
       ...(postWriteBudgetPolicy ? { postWriteBudgetPolicy } : {}),
+      ...(emitters.onNodeDone
+        ? {
+            onChainPhase: (phaseLabel) => {
+              emitters.onNodeDone!(CHAIN_RUN_SENTINEL_NODE_ID, 'running', undefined, {
+                phaseLabel,
+              });
+            },
+          }
+        : {}),
     },
   );
   const { loops: chainLoops, roles: chainRoles } = standardChain;

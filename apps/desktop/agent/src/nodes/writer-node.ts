@@ -32,6 +32,17 @@ import {
   castDeclarationSchema,
 } from '@closure/shared-contracts/agent-tools';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import {
+  collectEmpiricalToolErrors,
+  createWriterSubphaseEmitter,
+  detectRepeatedHostToolErrorForMissingSpecs,
+  extractRequiredToolCheckSpecs,
+  formatRepeatedHostErrorMessage,
+  isToolResultError,
+  REQUIRED_SPEC_LABELS,
+  REQUIRED_SPEC_TOOL_FAMILIES,
+  type WriterSubphaseLabel,
+} from './writerNodeSubphaseAndFailure';
 import { withWritingMemory } from './writing-memory';
 import {
   injectNativeLoopRoleToolGuide,
@@ -642,49 +653,6 @@ export async function writeDraftCheckpointArchive(
  */
 const MAX_PHASE1_RECEIPT_RETRIES = 2;
 
-const REQUIRED_SPEC_TOOL_FAMILIES: Record<RequiredToolCheckSpec, readonly string[]> = {
-  world: [
-    'inspect_world',
-    'query_world_state',
-    'query_world_slice',
-    'find_world_refs',
-    'build_world_snapshot',
-  ],
-  atlas: [
-    'inspect_atlas',
-    'atlas_capabilities',
-    'atlas_read',
-    'atlas_scene_readback',
-    'atlas_route',
-    'atlas_check',
-  ],
-  cognition: ['inspect_world', 'query_cognition_graph', 'query_cognition', 'info_release_map_read'],
-  promise: ['inspect_plot', 'query_promise'],
-};
-
-const REQUIRED_SPEC_LABELS: Record<RequiredToolCheckSpec, string> = {
-  world:
-    'world（世界状态/主体迁移/快照：inspect_world(mode="bundle"|"slice"|"state"|"snapshot"|"refs")，兼容 query_world_*）',
-  atlas:
-    'atlas（空间布局/连通/位置校验：inspect_atlas(mode="scene_readback"|"capabilities"|"read"|"route"|"check")，兼容 atlas_*）',
-  cognition:
-    'cognition（角色认知边界/信息释放：inspect_world(mode="bundle"|"cognition"|"cognition_graph"|"info_release")，兼容 query_cognition_*）',
-  promise: 'promise（伏笔与读者承诺账：inspect_plot(mode="promise"|"bundle")，兼容 query_promise）',
-};
-
-function extractRequiredToolCheckSpecs(chapterBrief: unknown): RequiredToolCheckSpec[] {
-  if (!chapterBrief || typeof chapterBrief !== 'object' || Array.isArray(chapterBrief)) return [];
-  const raw = (chapterBrief as Record<string, unknown>).requiredToolCheckSpecs;
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<RequiredToolCheckSpec>();
-  for (const item of raw) {
-    if ((REQUIRED_TOOL_CHECK_KINDS as readonly string[]).includes(String(item))) {
-      seen.add(item as RequiredToolCheckSpec);
-    }
-  }
-  return [...seen];
-}
-
 function readWorldSimulationSheet(run: RunSnapshot): WorldSimulationSheet | undefined {
   const parsed = worldSimulationSheetSchema.safeParse(run.artifacts['world_simulation_sheet']);
   return parsed.success ? parsed.data : undefined;
@@ -904,28 +872,6 @@ interface ToolReceiptAudit {
   missingSpecs: RequiredToolCheckSpec[];
   verifiedTools: string[];
   failedToolErrors: Array<{ toolName: string; detail: string }>;
-}
-
-function isToolResultError(tr: NonNullable<SessionMessage['toolResults']>[number]): boolean {
-  if ((tr as { isError?: unknown }).isError === true) return true;
-  if (tr.metadata?.ok === false) return true;
-  if (typeof tr.output === 'string' && tr.output.startsWith('Error:')) return true;
-  return false;
-}
-
-function collectEmpiricalToolErrors(
-  messages: readonly SessionMessage[],
-): Array<{ toolName: string; detail: string }> {
-  const errors: Array<{ toolName: string; detail: string }> = [];
-  for (const msg of messages) {
-    if (msg.role !== 'tool') continue;
-    for (const tr of msg.toolResults ?? []) {
-      if (isToolResultError(tr)) {
-        errors.push({ toolName: tr.toolName, detail: tr.output || 'metadata.ok=false' });
-      }
-    }
-  }
-  return errors;
 }
 
 export function verifyRequiredToolReceipts(
@@ -1445,6 +1391,8 @@ export interface WriterNodeDeps extends ChapterLlmNodeDeps {
     resultCount: number;
     status: 'ok' | 'error';
   }) => void;
+  /** Optional sub-phase sentinel callback for `draft-writer-agent` (emitted via CHAIN_RUN_SENTINEL_NODE_ID). */
+  onChainPhase?: (phaseLabel: WriterSubphaseLabel) => void;
   /**
    * MR-3 D3：native 会话工厂（Pi Durable Harness/Session native 车道——chapter-chain 装配
    * 注入）。每次节点 run 调用一次；两阶段/补查/申报共享逻辑写手上下文，宿主逐相位
@@ -1541,6 +1489,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
           return { stateKey: nodeId, artifact: { error: true, nodeId, message } };
         },
         runAttempt: async () => {
+          const emitSubphase = createWriterSubphaseEmitter(deps.onChainPhase);
           clearStaleSuspension(run, '两阶段重跑入口');
           clearStaleCastDeclaration(run, '两阶段重跑入口');
           delete run.artifacts['research_archive_qualification'];
@@ -1762,6 +1711,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
           };
 
           const runVerify = async (theBrief: ResearchBrief): Promise<WriterVerificationOutcome> => {
+            emitSubphase('writer-phase1-verify');
             const input = {
               brief: theBrief,
               ...verifyInput,
@@ -2045,6 +1995,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
           }
 
           if (!brief) {
+            emitSubphase('writer-phase1-research');
             currentNativeChapterOperation()?.beginResearchArchiveCapture();
             currentNativeChapterOperation()?.beginResearchArchiveResearch(verifyInput);
             const phase1Loop = buildLoop(
@@ -2125,12 +2076,49 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                 parseErrorMsg = err instanceof Error ? err.message : String(err);
               }
 
+              emitSubphase('writer-phase1-verify');
               const receiptAudit = verifyRequiredToolReceipts(requiredSpecs, phase1Messages);
               if (parsedBrief && receiptAudit.ok) {
                 break;
               }
+              if (!receiptAudit.ok) {
+                const hostError = detectRepeatedHostToolErrorForMissingSpecs({
+                  missingSpecs: receiptAudit.missingSpecs,
+                  messages: phase1Messages,
+                  collectSpecsForCall: collectSatisfiedSpecsForCall,
+                });
+                if (hostError) {
+                  const message = formatRepeatedHostErrorMessage(
+                    hostError,
+                    receiptAudit.missingSpecs,
+                  );
+                  logger.error(
+                    { nodeId, missingSpecs: receiptAudit.missingSpecs, hostError },
+                    'writer-node: repeated deterministic host error on required tool → fast-fail',
+                  );
+                  run.artifacts['research_brief'] = {
+                    failed: true,
+                    code: 'readonly_tool_failure',
+                    missingSpecs: receiptAudit.missingSpecs,
+                    hostErrorToken: hostError.errorToken,
+                    message,
+                  };
+                  return {
+                    stateKey: nodeId,
+                    artifact: {
+                      error: true,
+                      nodeId,
+                      code: 'readonly_tool_failure',
+                      missingSpecs: receiptAudit.missingSpecs,
+                      hostErrorToken: hostError.errorToken,
+                      message,
+                    },
+                  };
+                }
+              }
 
               if (retryIndex < MAX_PHASE1_RECEIPT_RETRIES) {
+                emitSubphase('writer-phase1-research');
                 const retryRound = (retryIndex + 1) as 1 | 2;
                 if (!receiptAudit.ok) {
                   nextRetryMeta = { retryRound, missingSpecs: [...receiptAudit.missingSpecs] };
@@ -2200,6 +2188,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
             let verifyRounds = 1;
             let followUpFailed: PhaseRunFailed | undefined;
             while (verification.kind === 'gaps' && verifyRounds < WRITER_MAX_VERIFY_ROUNDS) {
+              emitSubphase('writer-phase1-research');
               currentNativeChapterOperation()?.beginResearchArchiveResearch(verifyInput);
               // 补查回合：gaps（缺什么+出处线索）附进阶段一续指令，工具继续可用（继续 native conversation），
               // 重新收束产新简报 → 再交核实。
@@ -2335,6 +2324,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
             priorMessages,
             roundLimit: maxRounds,
             transientRetryState,
+            emitSubphase,
             ...(compiledRules ? { compiledRules } : {}),
             ...(worldSimSheet ? { worldSimSheet } : {}),
             ...(isRevisionFlow
@@ -2366,6 +2356,7 @@ interface WriterOutputContext {
   anchoredRevision?: boolean;
   saved?: WriterOutputCheckpoint;
   transientRetryState?: { used: boolean };
+  emitSubphase?: (phaseLabel: WriterSubphaseLabel) => void;
 }
 
 /** Re-enter only the unfinished output phase. Native history/authority stay in the host. */
@@ -2469,6 +2460,9 @@ async function completeWriterOutput(
   const { nativeLoopSession, system, stablePrefix, readonlyTools, brief, saved } = context;
   const maxRounds = context.roundLimit;
   const nodeId = 'draft-writer-agent';
+  (context.emitSubphase ?? createWriterSubphaseEmitter(deps.onChainPhase))(
+    'writer-phase2-drafting',
+  );
   let streamedPhase2Raw = saved?.rawContent ?? '';
   const delta = (phase: 'writing' | 'declaration') => {
     if (phase === 'writing') {

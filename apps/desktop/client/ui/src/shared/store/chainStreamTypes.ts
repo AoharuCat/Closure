@@ -157,13 +157,24 @@ export const TERMINAL_STATUSES: ReadonlySet<ChainRunStatus> = new Set([
 /** Flush target cap in UTF-16 code units. */
 export const REASONING_TAIL_CAP = 20000;
 
-/** Maps pre-DAG consultation preparing labels to localized i18n keys. */
+/** Maps pre-DAG consultation and writer sub-phase preparing labels to localized i18n keys. */
+const WRITER_SUBPHASE_LABEL_KEYS: Readonly<Record<string, string>> = {
+  'writer-phase1-research': 'agent.chainPreparingWriterResearch',
+  'writer-phase1-verify': 'agent.chainPreparingWriterVerify',
+  'writer-phase2-drafting': 'agent.chainPreparingWriterDrafting',
+};
+
 const CHAIN_PREPARING_LABEL_KEYS: Readonly<Record<string, string>> = {
   'prewrite-consultation': 'agent.chainPreparingPrewriteConsultation',
   'prewrite-director': 'agent.chainPreparingPrewriteDirector',
   'prewrite-research': 'agent.chainPreparingPrewriteResearch',
   'prewrite-council': 'agent.chainPreparingPrewriteCouncil',
+  ...WRITER_SUBPHASE_LABEL_KEYS,
 };
+
+export function isWriterSubphaseLabel(label: string | undefined): boolean {
+  return typeof label === 'string' && label in WRITER_SUBPHASE_LABEL_KEYS;
+}
 
 export function resolveChainPreparingLabelKey(label: string | undefined): string {
   if (!label) return 'agent.chainPreparing';

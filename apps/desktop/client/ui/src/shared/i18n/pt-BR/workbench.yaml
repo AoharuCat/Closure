@@ -21,7 +21,7 @@ workbench:
   discussionPlanTitle: "Plano de discussão"
   discussionPlanChoice: "Escolha se deseja iniciar exatamente este plano de discussão. Mudanças nos participantes ou tarefa exigem nova escolha."
   discussionPlanUnavailable: "Não é possível verificar este plano de discussão. Atualize a conversa antes de responder."
-  stateMenu: "Estado de trabalho"
+  stateMenu: "Modo de colaboração"
   stateUnknown: "Carregando estado"
   stateNew: "Pronto para discutir"
   stateUnavailable: "Estado indisponível"

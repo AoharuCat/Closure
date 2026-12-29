@@ -474,7 +474,7 @@ describe('WorkbenchStateControl sandbox lock, quick actions, Draw baselineText, 
         onStateRequest={request}
       />,
     );
-    const trigger = screen.getByRole('button', { name: '工作状态' });
+    const trigger = screen.getByRole('button', { name: '协作模式' });
     expect(trigger).toBeDisabled();
     expect(trigger).toHaveAttribute('data-sandbox-readonly', 'true');
     await userEvent.setup().click(trigger);

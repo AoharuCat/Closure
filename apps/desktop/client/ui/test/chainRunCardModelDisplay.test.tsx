@@ -241,7 +241,7 @@ describe('ChainRunCard 实际供应商/模型与回退原因', () => {
     );
     expect(screen.getByText('已中断于：写手')).toBeTruthy();
     expect(document.querySelector('.chain-run-card-summary')?.textContent).toContain('写手');
-    expect(screen.queryByText('已中断于：改稿意图编译')).toBeNull();
+    expect(screen.queryByText('已中断于：写作要求整理')).toBeNull();
 
     rerender(
       <ChainRunCard
@@ -287,9 +287,9 @@ describe('ChainRunCard 实际供应商/模型与回退原因', () => {
     const placeholderText =
       container.querySelector('.chain-run-card-placeholder-label')?.textContent ?? '';
     expect(summaryText).toContain('规划审核');
-    expect(summaryText).not.toContain('改稿意图编译');
+    expect(summaryText).not.toContain('写作要求整理');
     expect(placeholderText).toBe('已中断于：规划审核');
-    expect(placeholderText).not.toContain('改稿意图编译');
+    expect(placeholderText).not.toContain('写作要求整理');
 
     rerender(
       <ChainRunCard
@@ -306,7 +306,7 @@ describe('ChainRunCard 实际供应商/模型与回退原因', () => {
       '规划审核',
     );
     expect(container.querySelector('.chain-run-card-summary')?.textContent ?? '').not.toContain(
-      '改稿意图编译',
+      '写作要求整理',
     );
     expect(container.querySelector('.chain-run-card-placeholder-label')?.textContent ?? '').toBe(
       '已中断于：规划审核',
@@ -326,10 +326,10 @@ describe('ChainRunCard 实际供应商/模型与回退原因', () => {
       />,
     );
     expect(container.querySelector('.chain-run-card-placeholder-label')?.textContent).toBe(
-      '失败于：改稿意图编译',
+      '失败于：写作要求整理',
     );
     expect(container.querySelector('.chain-run-card-summary')?.textContent).toContain(
-      '改稿意图编译',
+      '写作要求整理',
     );
 
     rerender(
@@ -344,7 +344,7 @@ describe('ChainRunCard 实际供应商/模型与回退原因', () => {
       />,
     );
     expect(container.querySelector('.chain-run-card-placeholder-label')?.textContent).toBe(
-      '已中断于：改稿意图编译',
+      '已中断于：写作要求整理',
     );
 
     rerender(

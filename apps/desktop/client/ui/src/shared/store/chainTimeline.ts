@@ -1,10 +1,10 @@
-// Append-only writing-page chain timeline (chainTimelineBySession) & escalate findings routing.
-// Reasoning deltas are buffered and flushed every 250ms; global/per-session caps trim old text.
+// Append-only writing-page chain timeline & escalate findings routing (250ms reasoning flush).
 
 import { REVIEW_ATTRIBUTION_VALUES } from '@closure/shared-contracts';
 import type { AgentMessage } from '../api/agent';
 import {
   CHAIN_RUN_SENTINEL_NODE_ID,
+  isWriterSubphaseLabel,
   REASONING_TAIL_CAP,
   type ChainNodeArtifactSummary,
   type ChainToolEventData,
@@ -79,13 +79,9 @@ export type ChainTimelineStore<S extends ChainTimelineStateFace = ChainTimelineS
   setState: (partial: Partial<S> | ((state: S) => Partial<S>)) => void;
 };
 
-/** 会话 reasoning 总量 cap（design §2.1：如 256K，超则丢最旧 segment LRU）。 */
+// Session reasoning cap (256K chars, LRU oldest segment) & global budget (2M UTF-16 units).
 export const SESSION_REASONING_TOTAL_CAP = 256 * 1024;
-
-/** 全局 reasoning 总预算（UTF-16 code unit 数，与 per-session cap 同口径）。 */
 export const GLOBAL_TIMELINE_REASONING_CAP = 2 * 1024 * 1024;
-
-/** 节流 flush 基准窗（mirror chainStreamBuffer BASE_FLUSH_MS；reasoning 已被 per-segment cap 钳制，无长文降频门）。 */
 const TIMELINE_FLUSH_MS = 250;
 
 // ── 模块级 pending 缓冲（reasoning delta 高频，不直写 store） ──
@@ -412,7 +408,8 @@ export function applyTimelineChainDelta<S extends ChainTimelineStateFace>(
       if (!unfrozen || unfrozen === tl.entries[idx]) return tl;
       const entries = [...tl.entries];
       entries[idx] = unfrozen;
-      return { ...tl, preparingLabel: undefined, entries, updatedAt: now };
+      const keep = isWriterSubphaseLabel(tl.preparingLabel) ? tl.preparingLabel : undefined;
+      return { ...tl, preparingLabel: keep, entries, updatedAt: now };
     });
   }
   if (data.channel !== 'reasoning') return; // text：run 边界判定已过，正文不进时间线
@@ -544,9 +541,9 @@ export function applyTimelineNodeDone<S extends ChainTimelineStateFace>(
         typeof data.phaseLabel === 'string' && data.phaseLabel.trim()
           ? data.phaseLabel.trim()
           : undefined;
-      writeTimelineState(store, sessionId, () => ({
+      writeTimelineState(store, sessionId, (prev) => ({
         sessionId,
-        entries: [],
+        entries: !prev.runEnded && isWriterSubphaseLabel(phaseLabel) ? prev.entries : [],
         ...(phaseLabel !== undefined ? { preparingLabel: phaseLabel } : {}),
         runEnded: false,
         updatedAt: Date.now(),

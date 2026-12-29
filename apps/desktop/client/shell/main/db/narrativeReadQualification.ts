@@ -1874,41 +1874,38 @@ export class NarrativeReadScope {
   }
 
   async revalidate(): Promise<void> {
-    this.host.abort.throwIfAborted();
+    const { projectDir: projectPath, abort: signal } = this.host;
+    signal.throwIfAborted();
     this.work?.charge('sourceReads');
     await this.host.validateReadContext!();
+    const hadAsyncStep =
+      this.dependencies.size > 0 || this.products.size > 0 || this.captureAssertions.size > 0;
     for (const ref of this.dependencies.values()) {
-      this.host.abort.throwIfAborted();
+      signal.throwIfAborted();
       this.work?.charge('sourceReads');
-      const result = await qualifySource({
-        projectPath: this.host.projectDir,
-        ref,
-        signal: this.host.abort,
-      });
+      const result = await qualifySource({ projectPath, ref, signal });
       if (result.status !== 'current')
         throw new Error(`read-source-changed:${ref.domain}:${ref.sourceId}`);
     }
     for (const ref of this.products.values()) {
       this.work?.charge('sourceReads');
-      const result = await qualifyDerived({
-        projectPath: this.host.projectDir,
-        product: ref,
-        signal: this.host.abort,
-      });
+      const result = await qualifyDerived({ projectPath, product: ref, signal });
       if (result.status !== 'current' || !sameSourceRevision(ref, result.product))
         throw new Error(`read-dependency-changed:${ref.sourceId}`);
     }
     for (const capture of this.captureAssertions.values()) await capture.assertCurrent();
-    this.assertEntrySnapshotsCurrent(this.host.abort);
-    this.work?.charge('sourceReads');
-    await this.host.validateReadContext!();
-    this.host.abort.throwIfAborted();
+    this.assertEntrySnapshotsCurrent(signal);
+    if (hadAsyncStep) {
+      this.work?.charge('sourceReads');
+      await this.host.validateReadContext!();
+    }
+    signal.throwIfAborted();
     for (const source of this.sourceQualifications.values()) {
       this.work?.charge('sourceReads');
       assertQualifiedSourceReadsCurrent([source]);
     }
-    for (const assertCurrent of this.referenceAssertions.values()) assertCurrent(this.host.abort);
-    for (const assertCurrent of this.worldSelections.values()) assertCurrent(this.host.abort);
+    for (const assertCurrent of this.referenceAssertions.values()) assertCurrent(signal);
+    for (const assertCurrent of this.worldSelections.values()) assertCurrent(signal);
     this.ordinalRegistrations?.assertSourcesCurrent();
     for (const capture of this.captureAssertions.values()) capture.assertFinalSourcesCurrent();
     if (this.originalBookend) this.work?.charge('sourceReads');

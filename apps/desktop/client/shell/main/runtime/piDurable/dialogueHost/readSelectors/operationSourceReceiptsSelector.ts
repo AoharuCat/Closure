@@ -29,7 +29,6 @@ import {
   nativeProfileAutoOperand,
   nativeSourceHash,
   nativeToolSessionId,
-  parseNativeToolProducer,
   qualifyNativeMentionReceipt,
 } from '../../nativeOperationTool';
 import {
@@ -56,6 +55,12 @@ import type {
 import { type NativeTurnControls, TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { type NativeOwnerReadContext, sessionRefusal } from '../types/ownerGuards';
 import type { ExactOperationBinding } from './operationBindingSelectors';
+import {
+  parseCachedOccurrenceProducer,
+  readCachedHistoryOperationBinding,
+  readSqliteMutationStamp,
+  type VerifiedHistoryOperationBinding,
+} from './historyBindingCache';
 import type { createSourceUpdateSelectors } from './sourceUpdateSelectors';
 
 export function createOperationSourceReceiptsSelector(deps: {
@@ -80,17 +85,37 @@ export function createOperationSourceReceiptsSelector(deps: {
     expectedSourceRevisions?: Readonly<Record<string, string>>,
     confirmedAccept?: { paramsHash: string },
   ) {
-    const root = exactOperationBindingInTx(host, tx, operation, 'history');
+    const dbStamp = readSqliteMutationStamp(tx);
+    const historyMemo = new Map<string, VerifiedHistoryOperationBinding>();
+    const resolveHistoryBinding = (ref: PiNativeOperationRef): VerifiedHistoryOperationBinding => {
+      const memoKey = `${ref.projectPath}\0${ref.sessionId}\0${ref.originalRequestId}`;
+      const existing = historyMemo.get(memoKey);
+      if (existing !== undefined) return existing;
+      const verified = readCachedHistoryOperationBinding(
+        tx,
+        projectPath,
+        actor,
+        ref,
+        () => exactOperationBindingInTx(host, tx, ref, 'history'),
+        dbStamp,
+      );
+      historyMemo.set(memoKey, verified);
+      return verified;
+    };
+    const root = resolveHistoryBinding(operation).binding;
     const receiptScope = host.receiptScope(operation);
+    const receiptScopeHash = nativeSourceHash(receiptScope);
     for (const [key, value] of Object.entries(expectedSourceRevisions ?? {}))
       if (typeof value !== 'string' || root.revisions[key] !== value)
         return sessionRefusal('native-operation-source-basis-mismatch');
-    const rows = tx.allSync<NativeChapterSourceOccurrenceRow>(
-      'SELECT occurrence_key,tool_id,origin,session_id,params_hash,manifest_revision,status,authority_json,evidence_json,result_json FROM closure_pi_occurrences WHERE origin IN (?,?) ORDER BY rowid LIMIT 32769',
+    const scanRows = tx.allSync<
+      Omit<NativeChapterSourceOccurrenceRow, 'evidence_json' | 'result_json'>
+    >(
+      'SELECT occurrence_key,tool_id,origin,session_id,params_hash,manifest_revision,status,authority_json FROM closure_pi_occurrences WHERE origin IN (?,?) ORDER BY rowid LIMIT 32769',
       'native-operation-tool',
       'native-author-profile-auto',
     );
-    if (rows.length > 32768)
+    if (scanRows.length > 32768)
       return sessionRefusal('native-operation-source-occurrence-window-exhausted');
     const groups = new Map<
       string,
@@ -101,21 +126,16 @@ export function createOperationSourceReceiptsSelector(deps: {
     const self = currentNativeToolSourceGuard();
     const activeSyncParent = currentActiveSyncChapterStateParent();
     const liveDispatchingConversationId = currentLiveDispatchingConversationId();
-    for (const row of rows) {
+    for (const scanRow of scanRows) {
       if (
         confirmedAccept &&
-        (row.origin !== 'native-operation-tool' ||
-          row.tool_id !== 'accept_chapter_candidate' ||
-          row.params_hash !== confirmedAccept.paramsHash)
+        (scanRow.origin !== 'native-operation-tool' ||
+          scanRow.tool_id !== 'accept_chapter_candidate' ||
+          scanRow.params_hash !== confirmedAccept.paramsHash)
       )
         continue;
-      const authority = JSON.parse(row.authority_json ?? '') as {
-        actor?: string;
-        projectPath?: string;
-        revisions?: Record<string, string>;
-      };
-      const producer = parseNativeToolProducer(
-        authority.revisions?.[NATIVE_TOOL_PRODUCER_REVISION],
+      const { authority, producer, producerLineageHash } = parseCachedOccurrenceProducer(
+        scanRow.authority_json,
       );
       if (
         authority.projectPath !== projectPath &&
@@ -124,12 +144,12 @@ export function createOperationSourceReceiptsSelector(deps: {
       )
         continue;
       if (
-        row.origin === 'native-operation-tool' &&
+        scanRow.origin === 'native-operation-tool' &&
         producer.role === 'character-graph' &&
         producer.invocationKey === 'fixed-author-action' &&
         producer.operation.sessionId === `character-graph:${producer.conversationId}` &&
-        nativeSourceHash(producer.operation) !== nativeSourceHash(receiptScope) &&
-        !producer.lineage.some((ref) => nativeSourceHash(ref) === nativeSourceHash(receiptScope))
+        nativeSourceHash(producer.operation) !== receiptScopeHash &&
+        !producer.lineage.some((ref) => nativeSourceHash(ref) === receiptScopeHash)
       ) {
         const graphRow = tx.getSync<{ binding_json: string }>(
           'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
@@ -146,16 +166,25 @@ export function createOperationSourceReceiptsSelector(deps: {
           continue;
       }
       if (
-        row.origin === 'native-author-profile-auto' &&
-        nativeSourceHash(producer.operation) !== nativeSourceHash(receiptScope) &&
-        !producer.lineage.some((ref) => nativeSourceHash(ref) === nativeSourceHash(receiptScope))
+        scanRow.origin === 'native-author-profile-auto' &&
+        nativeSourceHash(producer.operation) !== receiptScopeHash &&
+        !producer.lineage.some((ref) => nativeSourceHash(ref) === receiptScopeHash)
       )
         continue;
-      const original = exactOperationBindingInTx(host, tx, producer.operation, 'history');
-      if (nativeSourceHash(original.lineage) !== nativeSourceHash(producer.lineage))
+      const verifiedOriginal = resolveHistoryBinding(producer.operation);
+      if (verifiedOriginal.lineageHash !== producerLineageHash)
         return sessionRefusal('native-operation-source-lineage-mismatch');
-      if (!original.lineage.some((ref) => nativeSourceHash(ref) === nativeSourceHash(receiptScope)))
-        continue;
+      if (!verifiedOriginal.lineageRefHashes.has(receiptScopeHash)) continue;
+      const original = verifiedOriginal.binding;
+      const payload = tx.getSync<{ evidence_json: string | null; result_json: string | null }>(
+        'SELECT evidence_json,result_json FROM closure_pi_occurrences WHERE occurrence_key=?',
+        scanRow.occurrence_key,
+      );
+      const row: NativeChapterSourceOccurrenceRow = {
+        ...scanRow,
+        evidence_json: payload?.evidence_json ?? null,
+        result_json: payload?.result_json ?? null,
+      };
       if (
         authority.actor !== actor ||
         authority.projectPath !== projectPath ||
@@ -410,13 +439,8 @@ export function createOperationSourceReceiptsSelector(deps: {
       for (const goalRow of goalRows) {
         const state = JSON.parse(goalRow.state_json) as NativeEnhancedGoalState;
         if (!state?.postGenerationSourceReceipt) continue;
-        const goalOriginal = exactOperationBindingInTx(host, tx, state.ref.operation, 'history');
-        if (
-          !goalOriginal.lineage.some(
-            (ref) => nativeSourceHash(ref) === nativeSourceHash(receiptScope),
-          )
-        )
-          continue;
+        const goalOriginal = resolveHistoryBinding(state.ref.operation);
+        if (!goalOriginal.lineageRefHashes.has(receiptScopeHash)) continue;
         postTagReceipts.push(
           nativeChapterSourceMutationReceiptSchema.parse(state.postGenerationSourceReceipt),
         );

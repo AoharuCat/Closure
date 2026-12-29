@@ -21,7 +21,7 @@ workbench:
   discussionPlanTitle: "討論方案"
   discussionPlanChoice: "請選擇是否開始這份討論方案；參與模型或任務有變動時，需要重新確認。"
   discussionPlanUnavailable: "暫時無法核對這份討論方案，請重新整理對話後再選擇。"
-  stateMenu: "工作狀態"
+  stateMenu: "協作模式"
   stateUnknown: "正在讀取狀態"
   stateNew: "準備討論"
   stateUnavailable: "狀態暫無法使用"

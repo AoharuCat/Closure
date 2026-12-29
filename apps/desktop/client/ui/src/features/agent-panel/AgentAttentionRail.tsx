@@ -22,6 +22,7 @@ import { isSessionChatIncidentCard } from '../../shared/store/sessionChatInciden
 import { useAppStore } from '../../shared/store/appStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { BACKEND_ERROR_I18N, renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
+import { stripInternalChainNodePrefix } from '../../shared/utils/chainErrorDisplay';
 import { isBrokenCurrentCheckpointErrorLine } from '../writing/chainOutcomeProjection';
 import { BrokenCheckpointResetAction } from './BrokenCheckpointResetAction';
 import { AgentFluentIcon } from './fluentAgentIcons';
@@ -71,10 +72,33 @@ function resolveErrorSettingsAction(error: string | null): 'model' | 'network' |
   return null;
 }
 
+interface InlineChainRunSnapshot {
+  sessionId?: string | null;
+  runId?: string | null;
+  status: string;
+  errorMessage?: string | null;
+}
+
+function isDuplicateChainErrorIncident(
+  card: RuntimeIncidentCardPayload,
+  chainRun: InlineChainRunSnapshot | null | undefined,
+  activeSessionId: string | null | undefined,
+): boolean {
+  if (!chainRun || chainRun.status !== 'error') return false;
+  if (card.subsystem !== 'chapter-chain' && card.subsystem !== 'chapter-chain-resume') return false;
+  const ownerSid = chainRun.sessionId ?? activeSessionId ?? null;
+  if (card.sessionId && (!ownerSid || card.sessionId !== ownerSid)) return false;
+  if (card.runId && chainRun.runId) return card.runId === chainRun.runId;
+  const cardNorm = stripInternalChainNodePrefix(card.summary ?? '').trim();
+  const runNorm = stripInternalChainNodePrefix(chainRun.errorMessage ?? '').trim();
+  return Boolean(cardNorm && runNorm && cardNorm === runNorm);
+}
+
 export interface AgentAttentionRailProps {
   resolvedLocale: string;
   projectPath?: string;
   sessionId?: string | null;
+  inlineChainRun?: InlineChainRunSnapshot | null;
   enhancedStatus: string;
   enhancedGoals: readonly EnhancedGoalStripEntry[];
   onRetryEnhanced: () => void;
@@ -117,6 +141,7 @@ export function AgentAttentionRail({
   resolvedLocale,
   projectPath,
   sessionId,
+  inlineChainRun,
   enhancedStatus,
   enhancedGoals,
   onRetryEnhanced,
@@ -146,6 +171,10 @@ export function AgentAttentionRail({
   const runtimeIncidentCards = useAppStore(
     useShallow((s) => s.runtimeIncidentCards ?? EMPTY_INCIDENTS),
   );
+  const storeChainRun = useAppStore((s) =>
+    inlineChainRun === undefined && sessionId ? s.chainRunBySession?.[sessionId] : undefined,
+  );
+  const effectiveInlineChainRun = inlineChainRun !== undefined ? inlineChainRun : storeChainRun;
 
   useEffect(() => {
     setExpanded(false);
@@ -181,19 +210,41 @@ export function AgentAttentionRail({
         excluded.add(c.incidentId);
         continue;
       }
+      if (isDuplicateChainErrorIncident(c, effectiveInlineChainRun, sessionId)) {
+        excluded.add(c.incidentId);
+        continue;
+      }
       kept.push(c);
     }
     return { visibleIncidents: kept, excludedIncidentIds: excluded };
-  }, [runtimeIncidentCards, sessionId, projectPath, generating, hasSessionTailError]);
+  }, [
+    runtimeIncidentCards,
+    sessionId,
+    projectPath,
+    generating,
+    hasSessionTailError,
+    effectiveInlineChainRun,
+  ]);
   const visibleIncidentCount = visibleIncidents.length;
   const errorSettingsAction = useMemo(() => resolveErrorSettingsAction(error), [error]);
   const isBrokenCheckpointError = isBrokenCurrentCheckpointErrorLine(
     error ?? tailNativeOutcomeError ?? '',
   );
+  const tailNorm = error ? stripInternalChainNodePrefix(error).trim() : '';
+  const chainErrNorm = effectiveInlineChainRun?.errorMessage
+    ? stripInternalChainNodePrefix(effectiveInlineChainRun.errorMessage).trim()
+    : '';
+  const suppressTailDuplicate = Boolean(
+    effectiveInlineChainRun?.status === 'error' &&
+      !isBrokenCheckpointError &&
+      tailNorm &&
+      chainErrNorm &&
+      tailNorm === chainErrNorm,
+  );
 
   const items: AttentionSlotItem[] = [];
 
-  if (hasSessionTailError) {
+  if (hasSessionTailError && !suppressTailDuplicate) {
     items.push({
       id: 'session-tail-error',
       node: (

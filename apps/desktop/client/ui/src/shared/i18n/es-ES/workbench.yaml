@@ -21,7 +21,7 @@ workbench:
   discussionPlanTitle: "Plan de debate"
   discussionPlanChoice: "Elige si iniciar este plan exacto de debate. Cambios en participantes o tarea exigen nueva elección."
   discussionPlanUnavailable: "No se puede verificar este plan. Actualiza la conversación antes de responder."
-  stateMenu: "Estado de trabajo"
+  stateMenu: "Modo de colaboración"
   stateUnknown: "Cargando estado"
   stateNew: "Listo para debatir"
   stateUnavailable: "Estado no disponible"

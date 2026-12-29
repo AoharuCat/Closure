@@ -6,7 +6,6 @@ import {
   type PiNativeSettingSource,
   type AuthorProfileTargetWitness,
 } from '@closure/shared-contracts';
-import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { closeSync, openSync, readSync } from 'node:fs';
 import path from 'node:path';
@@ -20,7 +19,7 @@ export {
 } from '@closure/storage-engine/fs/nativeProjectDocument';
 import {
   NativeChapterSourceReceiptError,
-  readNativeChapterProjectDocumentWithSha,
+  readNativeChapterProjectDocumentWithShaReadonly,
   type NativeChapterProjectDocumentRead,
 } from '@closure/storage-engine/fs/nativeProjectDocument';
 import {
@@ -50,10 +49,15 @@ import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { readWorldSourceProjection, type WorldSourceProjection } from '../db/worldStateRepository';
 import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { readNativeConsumedFileMetadataCached } from '@closure/storage-engine/fs/nativeConsumedFileCache';
 import {
-  readNativeConsumedFile,
-  nativeConsumedFileStateSchema,
-} from '@closure/storage-engine/fs/nativeConsumedFiles';
+  assertPriorChaptersCurrent,
+  getCachedProjectedSource,
+  parseAndVerifyCachedSourceProjection,
+  readCachedWorldSourceHash,
+  readStyleSourceCached,
+} from './nativeChapterSourceProjectionCache';
 import { captureNativeSettingSources } from '@closure/storage-engine/db/settingMdConsumedSources';
 import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
@@ -99,7 +103,9 @@ export function nativeChapterWorldSource(projection: WorldSourceProjection): {
 }
 
 export function readNativeChapterWorldSource(projectId: string): { valueSha256: string } {
-  return nativeChapterWorldSource(readWorldSourceProjection(projectId));
+  return readCachedWorldSourceHash(projectId, (id) =>
+    nativeChapterWorldSource(readWorldSourceProjection(id)),
+  );
 }
 
 /** Call before and after the synchronous writer, while holding its existing project lock. */
@@ -795,10 +801,12 @@ export async function createNativeChapterSourceValidator(input: {
       !sha256.safeParse(expectedHash).success
     )
       throw new NativeChapterSourceReceiptError('native-chapter-source-original-map-unavailable');
-    const parsed = sourceProjectionSchema.safeParse(parseJson(encoded));
-    if (!parsed.success || canonicalJsonHash(parsed.data) !== expectedHash)
+    const parsed = parseAndVerifyCachedSourceProjection(encoded, expectedHash, (raw) =>
+      sourceProjectionSchema.safeParse(parseJson(raw)),
+    );
+    if (parsed === null)
       throw new NativeChapterSourceReceiptError('native-chapter-source-original-map-damaged');
-    original = parsed.data;
+    original = parsed;
     sourceRevisions = Object.freeze({
       [NATIVE_CHAPTER_SOURCE_BASIS]: encoded,
       [NATIVE_CHAPTER_SOURCE_BASIS_HASH]: expectedHash,
@@ -870,10 +878,12 @@ export function assertNativeChapterSourceReceiptsCurrent(
     Buffer.byteLength(encoded, 'utf8') > SOURCE_PROJECTION_BYTE_LIMIT
   )
     throw new NativeChapterSourceReceiptError('native-chapter-source-original-map-unavailable');
-  const parsed = sourceProjectionSchema.safeParse(parseJson(encoded));
-  if (!parsed.success || canonicalJsonHash(parsed.data) !== expected)
+  const parsed = parseAndVerifyCachedSourceProjection(encoded, expected, (raw) =>
+    sourceProjectionSchema.safeParse(parseJson(raw)),
+  );
+  if (!parsed)
     throw new NativeChapterSourceReceiptError('native-chapter-source-original-map-damaged');
-  validateSourceProjectionCurrent(projectPath, parsed.data, receipts);
+  validateSourceProjectionCurrent(projectPath, parsed, receipts);
 }
 
 function isValidNestedSettingPath(relativePath: string, projectPath: string): boolean {
@@ -1103,8 +1113,11 @@ function validateSourceProjectionCurrent(
   };
   const readCurrent = () => {
     const deferSelfSync = shouldDeferLiveSyncProjectionDrift(projectPath);
-    const document = readNativeChapterProjectDocumentWithSha(projectPath);
-    const current = projectSource(document.doc);
+    const document = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
+    const { projected: current, fieldsCanonicalHash } = getCachedProjectedSource(
+      document.doc,
+      projectSource,
+    );
     if (
       !deferSelfSync &&
       expectedDocument !== undefined &&
@@ -1117,20 +1130,15 @@ function validateSourceProjectionCurrent(
         (current.immutable !== expectedImmutable ||
           (expectedOverview !== undefined && current.overviewSha256 !== expectedOverview) ||
           current.decisionsSha256 !== expectedDecisions ||
-          canonicalJsonHash(JSON.parse(JSON.stringify(current.fields))) !==
-            canonicalJsonHash(JSON.parse(JSON.stringify(expectedFields)))))
+          fieldsCanonicalHash !== canonicalJsonHash(JSON.parse(JSON.stringify(expectedFields)))))
     )
       fail('native-chapter-source-project-drift');
     if (!deferSelfSync) {
       let style: NativeChapterSourceBasis['style'];
       try {
-        const styleBytes = readSourceFile(projectPath, 'settings/style.md');
-        if (!isUtf8(styleBytes)) throw new Error('style document is not UTF-8');
-        style = { state: 'present', sha256: bytesHash(styleBytes) };
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-          fail('native-chapter-source-style-unreadable');
-        style = { state: 'absent' };
+        style = readStyleSourceCached(projectPath, readSourceFile, bytesHash);
+      } catch {
+        fail('native-chapter-source-style-unreadable');
       }
       if (canonicalJsonHash(style) !== canonicalJsonHash(expectedStyle))
         fail('native-chapter-source-style-drift');
@@ -1151,7 +1159,7 @@ function validateSourceProjectionCurrent(
           'core-port-unregistered:piDurableHostPorts.authorProfileScope.qualifyAuthorProfileTarget',
         );
       qualifyProfile(original.profile.target);
-      const profile = readNativeConsumedFile(original.profile.target.profilePath);
+      const profile = readNativeConsumedFileMetadataCached(original.profile.target.profilePath);
       if (hashSourceFact(profile.source) !== hashSourceFact(expectedProfile))
         fail('native-profile-source-drift');
     }
@@ -1166,34 +1174,14 @@ function validateSourceProjectionCurrent(
       )
         fail('native-chapter-source-world-drift');
     }
-    let totalChapterBytes = 0;
-    for (const [relativePath, chapter] of expectedFiles) {
-      let bytes: Buffer;
-      let actualFileSource: PiNativeConsumedFileState | undefined;
-      try {
-        if (chapter.fileSource) {
-          const consumed = readNativeConsumedFile(
-            path.resolve(projectPath, relativePath),
-            projectPath,
-          );
-          if (consumed.bytes === null) fail('native-chapter-source-prior-chapter-unreadable');
-          bytes = consumed.bytes;
-          actualFileSource = consumed.source;
-        } else bytes = readSourceFile(projectPath, relativePath);
-      } catch {
-        fail('native-chapter-source-prior-chapter-unreadable');
-      }
-      totalChapterBytes += bytes.length;
-      if (totalChapterBytes > 64 * 1024 * 1024)
-        fail('native-chapter-source-prior-chapter-window-exhausted');
-      if (bytesHash(bytes) !== chapter.sha256) fail('native-chapter-source-prior-chapter-drift');
-      if (
-        chapter.fileSource &&
-        (actualFileSource === undefined ||
-          hashSourceFact(actualFileSource) !== hashSourceFact(chapter.fileSource))
-      )
-        fail('native-chapter-source-prior-file-identity-drift');
-    }
+    assertPriorChaptersCurrent(
+      projectPath,
+      expectedFiles,
+      readSourceFile,
+      bytesHash,
+      hashSourceFact,
+      fail,
+    );
   };
   readCurrent();
 }

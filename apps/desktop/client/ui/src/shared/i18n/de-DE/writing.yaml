@@ -1344,7 +1344,7 @@ chain:
   node:
     brief-compiler-node: "Auftragskompilierung"
     brief-reviewer-node: "Auftragsprüfung"
-    revision-optimizer-node: "Revisionsziel-Kompilierung"
+    revision-optimizer-node: "Schreibvorgaben ordnen"
     draft-writer-agent: "Autor"
     revision-guard-agent: "Sinnwächter"
     lint-node: "KI-Stil-Prüfung"

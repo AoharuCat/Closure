@@ -21,7 +21,7 @@ workbench:
   discussionPlanTitle: "相談プラン"
   discussionPlanChoice: "この相談プランを開始するか選択してください。参加モデルやタスクが変わった場合は再確認が必要です。"
   discussionPlanUnavailable: "この相談プランを確認できませんでした。会話を再読み込みしてから選択してください。"
-  stateMenu: "作業状態"
+  stateMenu: "協力モード"
   stateUnknown: "状態を読み込み中"
   stateNew: "相談準備完了"
   stateUnavailable: "状態を利用できません"

@@ -1344,7 +1344,7 @@ chain:
   node:
     brief-compiler-node: "ブリーフ生成"
     brief-reviewer-node: "計画レビュー"
-    revision-optimizer-node: "改稿意図コンパイル"
+    revision-optimizer-node: "執筆要望の整理"
     draft-writer-agent: "ライター"
     revision-guard-agent: "意味保持ガード"
     lint-node: "AI 表現リント"

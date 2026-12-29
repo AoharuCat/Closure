@@ -20,7 +20,7 @@ describe('host-confirmed workbench state', () => {
         onStateRequest={request}
       />,
     );
-    await user.click(screen.getByRole('button', { name: '工作状态' }));
+    await user.click(screen.getByRole('button', { name: '协作模式' }));
     expect(screen.getAllByRole('menuitemradio')).toHaveLength(2);
     expect(screen.getByRole('menuitemradio', { name: '讨论' })).toHaveAttribute(
       'aria-checked',
@@ -28,7 +28,7 @@ describe('host-confirmed workbench state', () => {
     );
     await user.click(screen.getByRole('menuitemradio', { name: '执行' }));
     expect(request).toHaveBeenCalledExactlyOnceWith('execution');
-    expect(screen.getByRole('button', { name: '工作状态' })).toHaveTextContent('讨论');
+    expect(screen.getByRole('button', { name: '协作模式' })).toHaveTextContent('讨论');
     rerender(
       <WorkbenchStateControl
         locale="zh-CN"
@@ -37,7 +37,7 @@ describe('host-confirmed workbench state', () => {
         onStateRequest={request}
       />,
     );
-    expect(screen.getByRole('button', { name: '工作状态' })).toHaveTextContent('执行');
+    expect(screen.getByRole('button', { name: '协作模式' })).toHaveTextContent('执行');
   });
 
   it('does not request a second transition for the current state', async () => {
@@ -51,7 +51,7 @@ describe('host-confirmed workbench state', () => {
         onStateRequest={request}
       />,
     );
-    await user.click(screen.getByRole('button', { name: 'Work state' }));
+    await user.click(screen.getByRole('button', { name: 'Collaboration mode' }));
     await user.click(screen.getByRole('menuitemradio', { name: 'Discuss' }));
     expect(request).not.toHaveBeenCalled();
   });
@@ -66,8 +66,8 @@ describe('host-confirmed workbench state', () => {
         onStateRequest={request}
       />,
     );
-    expect(screen.getByRole('button', { name: '工作状态' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '工作状态' })).toHaveTextContent('状态暂不可用');
+    expect(screen.getByRole('button', { name: '协作模式' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '协作模式' })).toHaveTextContent('状态暂不可用');
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -84,7 +84,7 @@ describe('host-confirmed workbench state', () => {
         onStateRequest={request}
       />,
     );
-    const trigger = screen.getByRole('button', { name: 'Work state' });
+    const trigger = screen.getByRole('button', { name: 'Collaboration mode' });
     expect(trigger).toHaveTextContent('Discuss');
     expect(trigger).toBeEnabled();
     expect(trigger).toHaveAttribute('data-workbench-state', 'none');
@@ -102,8 +102,10 @@ describe('host-confirmed workbench state', () => {
     view.rerender(
       <WorkbenchStateControl locale="en-US" state={undefined} pending onStateRequest={request} />,
     );
-    expect(screen.getByRole('button', { name: 'Work state' })).toHaveTextContent('Loading state');
-    expect(screen.getByRole('button', { name: 'Work state' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Collaboration mode' })).toHaveTextContent(
+      'Loading state',
+    );
+    expect(screen.getByRole('button', { name: 'Collaboration mode' })).toBeDisabled();
   });
 
   it('blocks duplicate choices while an already-open menu is waiting for the host', async () => {
@@ -117,7 +119,7 @@ describe('host-confirmed workbench state', () => {
         onStateRequest={request}
       />,
     );
-    await user.click(screen.getByRole('button', { name: '工作状态' }));
+    await user.click(screen.getByRole('button', { name: '协作模式' }));
     rerender(
       <WorkbenchStateControl locale="zh-CN" state="discussion" pending onStateRequest={request} />,
     );
@@ -127,7 +129,7 @@ describe('host-confirmed workbench state', () => {
       await user.click(execution);
     }
     expect(request).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: '工作状态' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '协作模式' })).toBeDisabled();
   });
 
   it('returns keyboard focus on Escape without requesting a state change', async () => {
@@ -141,7 +143,7 @@ describe('host-confirmed workbench state', () => {
         onStateRequest={request}
       />,
     );
-    const trigger = screen.getByRole('button', { name: 'Work state' });
+    const trigger = screen.getByRole('button', { name: 'Collaboration mode' });
     trigger.focus();
     await user.keyboard('{Enter}');
     await screen.findByRole('menuitemradio', { name: 'Execute' });

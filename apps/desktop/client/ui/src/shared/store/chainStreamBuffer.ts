@@ -19,6 +19,7 @@ import {
   hasStartedChainDagNode,
   isChainModelSelectedData,
   isPreDagPreparingRun,
+  isWriterSubphaseLabel,
   REASONING_TAIL_CAP,
   TERMINAL_STATUSES,
   type ChainBufferState,
@@ -37,6 +38,7 @@ import {
 export {
   CHAIN_RUN_SENTINEL_NODE_ID,
   isChainModelSelectedData,
+  isWriterSubphaseLabel,
   REASONING_TAIL_CAP,
   resolveChainPreparingLabelKey,
   type ChainBufferState,
@@ -78,12 +80,9 @@ type ChainBufferEntry = {
   lastFlushAt: number;
 };
 
-/** sessionId → 当前流缓冲（不进 store；跨 flush 窗存活）。 */
 const chainBuffers = new Map<string, ChainBufferEntry>();
 
-/** Separate reasoning tail buffer (does not affect text streaming or card creation). */
 type ChainReasoningEntry = { key: string; nodeId: string; messageId: string; text: string };
-/** sessionId → 当前 reasoning 尾窗（flush 写 reasoningPreview）。 */
 const chainReasoningBuffers = new Map<string, ChainReasoningEntry>();
 function noChainBuffersLeft(): boolean {
   return chainBuffers.size === 0 && chainReasoningBuffers.size === 0;
@@ -163,7 +162,6 @@ const sameModelScope = (
   b: Pick<ChainModelSelectedData, 'nodeId' | 'role' | 'phase'>,
 ) => a.nodeId === b.nodeId && a.role === b.role && a.phase === b.phase;
 
-/** New run frames retire the prior run's display facts before the next model is selected. */
 export function applyChainRunBoundary<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
@@ -183,7 +181,6 @@ export function applyChainRunBoundary<S extends ChainBufferState>(
   }
 }
 
-/** Model identity can arrive before text, or restore a completed checkpoint without changing its end time. */
 export function applyChainModelSelected<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
@@ -225,7 +222,6 @@ export function applyChainModelSelected<S extends ChainBufferState>(
   });
 }
 
-/** Read only committed write_chapter metadata, never current task-model assignments. */
 export function hydrateChainModelHistory<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
@@ -274,7 +270,6 @@ export function hydrateChainModelHistory<S extends ChainBufferState>(
   return hydrateChainModelRecord(store, sessionId, latest, modelConfig);
 }
 
-/** Latest strict project/session/run projection can include a resumed run after the initial tool result. */
 export function hydrateChainModelProjection<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
@@ -333,7 +328,6 @@ export function hydrateChainModelProjection<S extends ChainBufferState>(
   );
 }
 
-/** A guarded resume IPC return is a new live observation, rather than an old history read. */
 export function hydrateChainModelSummary<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
@@ -476,11 +470,12 @@ function hydrateChainModelRecord<S extends ChainBufferState>(
   return true;
 }
 
-/**
- * chain-delta 到达：终态后首条 delta = 新 run；text 车道按 (nodeId, seq) 开段并写 streamText。
- * reasoning 车道仅在节点/准备态变化时推进 currentNodeId（不建卡/不动正文车道）；paused 态跳过
- * late reasoning（CR-21）。
- */
+function keepWriterLabel(p: ChainRunState | undefined, nodeId: string): string | undefined {
+  return p?.currentNodeId === nodeId && isWriterSubphaseLabel(p?.preparingLabel)
+    ? p.preparingLabel
+    : undefined;
+}
+
 export function applyChainDelta<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
@@ -501,13 +496,15 @@ export function applyChainDelta<S extends ChainBufferState>(
     const prevRun = base.getState().chainRunBySession[sessionId];
     if (prevRun?.status === 'paused') return; // CR-21：paused 态跳过 reasoning 缓冲写入
     noteSessionRunActivity(sessionId, { channel: 'reasoning' });
+    const keepSub =
+      prevRun?.currentNodeId === data.nodeId && isWriterSubphaseLabel(prevRun?.preparingLabel);
     const shouldAdvance =
       prevRun &&
       !TERMINAL_STATUSES.has(prevRun.status) &&
       data.nodeId &&
       data.nodeId !== CHAIN_RUN_SENTINEL_NODE_ID &&
       !isPreDagPreparingRun(prevRun) &&
-      (prevRun.currentNodeId !== data.nodeId || prevRun.preparingLabel !== undefined);
+      (prevRun.currentNodeId !== data.nodeId || (prevRun.preparingLabel !== undefined && !keepSub));
     if (shouldAdvance) {
       writeForSession(base, sessionId, (p) => ({
         ...(p ?? prevRun),
@@ -528,8 +525,6 @@ export function applyChainDelta<S extends ChainBufferState>(
     if (prev === undefined || TERMINAL_STATUSES.has(prev.status)) {
       clearChapterReviewResumeError(sessionId);
     }
-    // 终态后首条 delta = 新 run（重置）；paused 后 delta = redo 重跑已开流 → 回 running
-    //（精简态只属于「停在 checkpoint 等审阅」窗口）。delta 只在 run 在途时流动。
     writeForSession(base, sessionId, (p) =>
       p === undefined || TERMINAL_STATUSES.has(p.status)
         ? freshRun(sessionId, data.runId, p)
@@ -556,22 +551,23 @@ export function applyChainDelta<S extends ChainBufferState>(
       streamRole: data.role,
       streamPhase: data.phase ?? null,
       streamText: '',
-      preparingLabel: undefined,
+      preparingLabel: keepWriterLabel(p, data.nodeId),
       streaming: true,
       updatedAt: Date.now(),
     }));
   } else if (entry.messageId !== data.messageId) {
-    // 同流内换 generate 轮（阶段二查询轮后另起写作轮）——新轮文本另起一段。
     entry.messageId = data.messageId;
     entry.text = '';
-    if (base.getState().chainRunBySession[sessionId]?.preparingLabel !== undefined) {
+    const curRun = base.getState().chainRunBySession[sessionId];
+    if (curRun?.preparingLabel && !keepWriterLabel(curRun, data.nodeId)) {
       writeForSession(base, sessionId, (p) =>
         p ? { ...p, preparingLabel: undefined, updatedAt: Date.now() } : freshRun(sessionId),
       );
     }
   } else {
     entry.phase = data.phase ?? entry.phase;
-    if (base.getState().chainRunBySession[sessionId]?.preparingLabel !== undefined) {
+    const curRun = base.getState().chainRunBySession[sessionId];
+    if (curRun?.preparingLabel && !keepWriterLabel(curRun, data.nodeId)) {
       writeForSession(base, sessionId, (p) =>
         p ? { ...p, preparingLabel: undefined, updatedAt: Date.now() } : freshRun(sessionId),
       );
@@ -581,11 +577,6 @@ export function applyChainDelta<S extends ChainBufferState>(
   ensureFlushTimer(base);
 }
 
-/**
- * reasoning 增量入独立缓冲（09-13 子2 W1 R5）：per-session 单槽——新流（新 nodeId#seq）重开段、
- * 同流换 messageId 轮重置（mirror 正文 entry 语义，M3）；追加后超 REASONING_TAIL_CAP 保尾弃头。
- * **零 store 副作用**（不建卡 / 不写正文——flush 窗到点由 flushChainReasoning 写 reasoningPreview）。
- */
 function appendChainReasoning(
   sessionId: string,
   data: { nodeId: string; messageId: string; delta: string; seq: number },
@@ -607,7 +598,6 @@ function appendChainReasoning(
   }
 }
 
-/** Record fallback switch info on the chain run without preemptively creating a card. */
 export function applyChainModelFallback<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
@@ -720,6 +710,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
               completedNodeCount: undefined,
             }
           : p;
+        const writerSub = isWriterSubphaseLabel(phaseLabel);
         return {
           ...cur,
           ...(data.runId ? { runId: data.runId } : {}),
@@ -727,10 +718,10 @@ export function applyChainNodeDone<S extends ChainBufferState>(
           preparingLabel: phaseLabel,
           errorMessage: undefined,
           ...applyProgressMeta(cur, progress),
-          currentNodeId: null,
+          currentNodeId: writerSub ? 'draft-writer-agent' : null,
           errorNodeId: null,
           failedNodeId: null,
-          streaming: false,
+          streaming: writerSub && !isFresh ? cur.streaming : false,
           updatedAt: Date.now(),
         };
       });
@@ -809,14 +800,12 @@ export function applyChainNodeDone<S extends ChainBufferState>(
   });
 }
 
-/** 会话删除时修剪模块级缓冲（store 条目由 deleteAgentSession 清理）。 */
 export function forgetChainRunBuffer(sessionId: string): void {
   chainBuffers.delete(sessionId);
   chainReasoningBuffers.delete(sessionId); // 09-13 子2 W1：同点清理 reasoning 尾窗（mirror 正文键）
   if (noChainBuffersLeft()) cancelPendingChainRaf();
 }
 
-/** run 级兜底终态（done/error 到达）：链仍 running 时标 aborted/error。 */
 export function finalizeChainRun<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
@@ -866,10 +855,6 @@ function ensureFlushTimer(store: ChainBufferStore): void {
   bgFlushTimer = setTimeout(runChainFrameFlush, isHidden ? HIDDEN_TAB_FLUSH_MS : FALLBACK_FRAME_MS);
 }
 
-/**
- * rAF coalesced flush: short docs flush once per frame; >20K docs throttle per entry to 64ms.
- * `force` skips the throttle gate so terminal frames never drop trailing deltas.
- */
 function flushChainBuffers(store: ChainBufferStore, opts: { force?: boolean } = {}): void {
   const now = Date.now();
   for (const [sessionId, entry] of chainBuffers) {
@@ -889,7 +874,6 @@ function flushChainBuffers(store: ChainBufferStore, opts: { force?: boolean } = 
   flushChainReasoning(store, now);
 }
 
-/** Flush reasoning tail buffer into store `reasoningPreview` without creating a run card. */
 function flushChainReasoning(store: ChainBufferStore, now: number): void {
   for (const [sessionId, entry] of chainReasoningBuffers) {
     const prev = store.getState().chainRunBySession[sessionId];
@@ -899,7 +883,9 @@ function flushChainReasoning(store: ChainBufferStore, now: number): void {
       const cur = p ?? freshRun(sessionId);
       return {
         ...cur,
-        ...(hasStartedChainDagNode(cur) ? { preparingLabel: undefined } : {}),
+        ...(hasStartedChainDagNode(cur) && !keepWriterLabel(cur, entry.nodeId)
+          ? { preparingLabel: undefined }
+          : {}),
         reasoningPreview: entry.text,
         updatedAt: now,
       };

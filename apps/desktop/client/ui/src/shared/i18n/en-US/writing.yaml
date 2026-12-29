@@ -1358,7 +1358,7 @@ chain:
   node:
     brief-compiler-node: "Brief compiler"
     brief-reviewer-node: "Brief reviewer"
-    revision-optimizer-node: "Revision intent compiler"
+    revision-optimizer-node: "Writing brief organizer"
     draft-writer-agent: "Writer"
     revision-guard-agent: "Revision guard"
     lint-node: "AI-flavor lint"

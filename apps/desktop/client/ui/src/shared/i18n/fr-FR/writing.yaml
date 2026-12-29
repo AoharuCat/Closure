@@ -1344,7 +1344,7 @@ chain:
   node:
     brief-compiler-node: "Compilateur de brief"
     brief-reviewer-node: "Relecteur de brief"
-    revision-optimizer-node: "Compilateur d'intention de révision"
+    revision-optimizer-node: "Organisation des consignes"
     draft-writer-agent: "Rédacteur"
     revision-guard-agent: "Garde-fou d'intention"
     lint-node: "Contrôle anti-clichés IA"

@@ -1342,7 +1342,7 @@ chain:
   node:
     brief-compiler-node: "작업 카드 컴파일"
     brief-reviewer-node: "기획 검토"
-    revision-optimizer-node: "수정 의도 컴파일"
+    revision-optimizer-node: "집필 요구 정리"
     draft-writer-agent: "작가"
     revision-guard-agent: "의미 보존 가드"
     lint-node: "AI 문투 스캔"

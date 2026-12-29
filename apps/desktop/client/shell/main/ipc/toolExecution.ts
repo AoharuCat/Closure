@@ -29,6 +29,10 @@ import {
   READ_CONTEXT_SOURCE_CHANGED_REASON,
   resolveReadContextRefusalPresentation,
 } from './readContextRefusalGuidance';
+import {
+  isReadContextDeliveryRefusalError,
+  isReadContextSourceChangedError,
+} from './readContextErrorClassify';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -918,14 +922,6 @@ const NARRATIVE_READ_TOOLS = new Set(
 const CRAFT_BEST_EFFORT_READ_TOOLS = new Set(
   'craft_catalog_read craft_doc_read query_craft craft_terms_read decon_canon_read'.split(' '),
 );
-function isReadContextSourceChangedError(reason: unknown): boolean {
-  const text = reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '';
-  return (
-    text === READ_CONTEXT_SOURCE_CHANGED_REASON ||
-    text === 'read-context-source-changed' ||
-    text.includes('source-changed')
-  );
-}
 
 // Turn-scoped memo of last qualified narrative read context per session (keyed by session +
 // originalRequestId; FIFO-capped at QUALIFIED_READ_CONTEXT_MEMO_LIMIT). Only genuinely qualified
@@ -1587,6 +1583,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       assertSourceOccurrenceDelivery?.();
     } catch (error) {
       abort.throwIfAborted();
+      if (!isReadContextDeliveryRefusalError(error)) throw error;
       return fitSourceOccurrenceOutputBudget(toolId, params, readGuidanceRefusal(error));
     }
     try {

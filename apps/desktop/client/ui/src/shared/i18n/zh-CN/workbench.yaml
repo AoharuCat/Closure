@@ -21,7 +21,7 @@ workbench:
   discussionPlanTitle: 讨论方案
   discussionPlanChoice: 请选择是否开始这份讨论方案；参与模型或任务有变化时，需要重新确认。
   discussionPlanUnavailable: 暂时无法核对这份讨论方案，请刷新会话后再选择。
-  stateMenu: 工作状态
+  stateMenu: "协作模式"
   stateUnknown: 正在读取状态
   stateNew: 准备讨论
   stateUnavailable: 状态暂不可用

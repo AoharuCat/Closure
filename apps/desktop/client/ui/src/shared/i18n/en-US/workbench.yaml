@@ -21,7 +21,7 @@ workbench:
   discussionPlanTitle: Discussion plan
   discussionPlanChoice: Choose whether to start this exact discussion plan. Changes to its participants or task need a new choice.
   discussionPlanUnavailable: This discussion plan cannot be verified. Refresh the conversation before answering.
-  stateMenu: Work state
+  stateMenu: "Collaboration mode"
   stateUnknown: Loading state
   stateNew: Ready to discuss
   stateUnavailable: State unavailable

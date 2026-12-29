@@ -1,5 +1,5 @@
 import './agent-chain-review.css';
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, FluentIcon, ProgressBar } from '../../shared/components/fluent';
 import { AlertBanner, InlineNotice, StatusIndicator } from '../../shared/components/feedback';
@@ -8,6 +8,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
+  isWriterSubphaseLabel,
   resolveChainNodeOrder,
   resolveChainPreparingLabelKey,
   resolveObservedChainPostWriteMode,
@@ -15,6 +16,7 @@ import {
 } from '../../shared/store/chainStreamBuffer';
 import { nodeDisplayName } from '../writing/chainTimelineView';
 import { fallbackReasonLabel, modelRouteLabel } from '../../shared/model/modelDisplay';
+import { formatChainStepModelLabel, scrollActiveChainStepIntoView } from './chainRunCardDisplay';
 import { extractChainDraftView } from './chainEnvelope';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { marked } from 'marked';
@@ -32,39 +34,18 @@ import {
 } from './BrokenCheckpointResetAction';
 import { resolveChainTerminalNode } from './chainRunTerminalNode';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// dogfood T1 Stage 6（design §4 / §7.5，r1）：写章链运行卡。
-//
-// AgentMessages 尾部统一挂载（leader write_chapter / dogfood 链 IPC 两入口的事件都在
-// parentSessionId 会话下广播——卡片对当前视图会话挂载即两入口统一，r1 备选「tool 消息内
-// 嵌卡」因 dogfood 路径无 tool 消息不取）。数据源 chainRunBySession[currentSessionId]
-//（chainStreamBuffer 维护）：
-// - 头部：节点步进条（实心 success / 当前 accent 呼吸 / 未来 outline-variant 空心三态点；
-//   chain-node-done 驱动推进）。
-// - 正文：draft-writer 阶段二流式正文（store 每 250/500ms flush 一次 streamText——本组件按
-//   flush 节流渲染 marked+DOMPurify，复用 leader 流式 MD 双轨的产物形态 + caret）；JSON
-//   节点期间显示当前节点名 + 三点 loading（不流裸 JSON，r1 甄别）。
-// - paused：降级为仅步进条（checkpoint pause 让位 ChapterReviewPanel，design §7.5「不叠加
-//   两卡」）；aborted / error：warning「已中断」/ error「失败」标 + 已累积文本保留 + 重试钮
-//   （mirror S4 重试钮样式——重发末条 user 消息）。
-// ─────────────────────────────────────────────────────────────────────────────
+// Chapter-chain run card mounted at the tail of AgentMessages (stepper, streaming draft, error/resume actions).
 
 type Props = {
   run: ChainRunState;
   sessionId?: string;
   onRetry?: () => void;
-  /**
-   * dogfood T1 CR-T1-048（decision 2A）：paused 态的 resume 入口——dogfood 链车道 pause 无
-   * ChapterReviewPanel 承载（stub 会话无 chapter_review 事件面），链卡是唯一可见面。leader
-   * 路径 pausedReview 在时 caller 不传（面板承载三动作，design §7.5「不叠加」）。
-   */
   onResume?: () => void;
   onContinueFromCheckpoint?: () => void;
   onAbortChain?: () => void;
 };
 
 function renderMarkdown(content: string): string {
-  // Sanitize（mirror AgentMessageItem.renderMarkdown——链正文是模型原始输出，renderer 持 IPC 面）。
   const html = marked.parse(content, { async: false }) as string;
   return DOMPurify.sanitize(html);
 }
@@ -117,6 +98,7 @@ export function ChainRunCard({
 
   const [open, setOpen] = useState(false);
   const stepsId = useId();
+  const stepsListRef = useRef<HTMLDivElement | null>(null);
   const compact = run.status === 'paused';
   const interrupted = run.status === 'aborted' || run.status === 'interrupted';
   const failed = run.status === 'error';
@@ -137,9 +119,6 @@ export function ChainRunCard({
       ? t('agent.chainCard.continueFromStep', { step: nextStepIndex })
       : t('agent.chainCard.continueChapter');
 
-  // 步进条：按观测到的写后模式解析权威节点序（精简链 11 步 / 全量五轴 23 步）；事件里出现但
-  // 不在序表中的节点（未来加节点 / 哨兵除外）追加在尾部防丢步。兼容持久化快照缺省
-  // currentNodeId / errorNodeId（undefined）与 failedNodeId。
   const completedNodesList = run.completedNodes ?? [];
   const effectiveCurrentNodeId = run.currentNodeId ?? null;
   const effectiveErrorNodeId = run.errorNodeId ?? run.failedNodeId ?? null;
@@ -187,11 +166,6 @@ export function ChainRunCard({
   const totalCount = Math.max(orderedNodes.length, run.totalNodeCount ?? 0);
   const progressRatio = totalCount > 0 ? Math.min(1, doneCount / totalCount) : 0;
 
-  // 正文 MD 快照：store flush 即节流（250/500ms），此处只按 flush 节奏解析（mirror
-  // AgentMessageItem streaming 轨——本组件无 typewriter，直出终态与流式同路径零跳变）。
-  // dogfood T1 CR-T1-047：streamText 是**原始累积**（含 JSON 信封/转义/尾部标记）——先经
-  // extractChainDraftView 解出 text 值（锚点前与 text 闭合后的 wordCount/<DRAFT_READY>
-  // 一概不渲；转义流前 unescape；非信封形态 fallback 原样）再渲染；持久化快照兼容 draftText。
   const rawChainDraft = run.streamText || run.draftText || '';
   const draftText = useMemo(
     () => (rawChainDraft ? extractChainDraftView(rawChainDraft).text : ''),
@@ -226,10 +200,18 @@ export function ChainRunCard({
   );
   const terminalLabel = terminalNode ? nodeDisplayName(terminalNode, t) : null;
   const summaryNodeLabel = interrupted || failed ? (terminalLabel ?? currentLabel) : currentLabel;
-  // 占位符文案按 run.status 分流（loading 三点 :151 已分 status，文案漏了同款门——中断/失败
-  // 态显「正在进行：{node}」与头部「已中断/失败」tag 同卡矛盾）。paused 不渲染正文区（compact
-  // 现状）、completed 不渲染卡（挂载门现状），均不进此分流。
+  // Writer sub-phase preparing labels append cleanly to the running node label (e.g. `写手 · 写前核查`).
+  const isWriterSubphase = isWriterSubphaseLabel(run.preparingLabel);
   const preparingText = t(resolveChainPreparingLabelKey(run.preparingLabel));
+  const runningNodeWithSubphase =
+    currentLabel && run.status === 'running' && isWriterSubphase
+      ? `${currentLabel} · ${preparingText}`
+      : summaryNodeLabel;
+  const headerStepLabel = runningNodeWithSubphase
+    ? `${runningNodeWithSubphase} · `
+    : run.status === 'running' && run.preparingLabel
+      ? `${preparingText} · `
+      : '';
   const placeholderText = interrupted
     ? terminalLabel
       ? t('agent.chainInterruptedAt', { node: terminalLabel })
@@ -239,8 +221,15 @@ export function ChainRunCard({
         ? t('agent.chainFailedAt', { node: terminalLabel })
         : t('agent.chainFailedNoNode')
       : currentLabel
-        ? t('agent.chainWorking', { node: currentLabel })
+        ? t('agent.chainWorking', { node: runningNodeWithSubphase ?? currentLabel })
         : preparingText;
+  const activeStepNodeId =
+    !compact && effectiveErrorNodeId
+      ? effectiveErrorNodeId
+      : (effectiveCurrentNodeId ?? (interrupted || failed ? terminalNode : null));
+  useEffect(() => {
+    if (open) scrollActiveChainStepIntoView(stepsListRef.current, activeStepNodeId);
+  }, [open, activeStepNodeId]);
 
   return (
     <div
@@ -281,11 +270,7 @@ export function ChainRunCard({
             </Badge>
           )}
           <span className="chain-run-card-summary">
-            {summaryNodeLabel
-              ? `${summaryNodeLabel} · `
-              : run.status === 'running' && run.preparingLabel
-                ? `${preparingText} · `
-                : ''}
+            {headerStepLabel}
             {doneCount}/{totalCount}
           </span>
           {interrupted && (
@@ -316,22 +301,33 @@ export function ChainRunCard({
         )}
       </div>
       <SpringCollapse open={open} keepMounted id={stepsId} className="agent-collapse-host">
-        <div className="chain-run-card-steps" role="list">
+        <div className="chain-run-card-steps" role="list" ref={stepsListRef}>
           {orderedNodes.map((nodeId) => {
             const done = completedNodesList.includes(nodeId);
             const current = !done && nodeId === effectiveCurrentNodeId;
             const errored = !compact && nodeId === effectiveErrorNodeId;
-            // 实际请求过的模型事实（native-frozen-selection / 恢复快照）：仅展示已观测环节，旧链缺省不伪造。
+            const nodeSelections = (run.modelSelections ?? []).filter((s) => s.nodeId === nodeId);
             const stepModels = Array.from(
               new Set(
-                (run.modelSelections ?? [])
-                  .filter((selection) => selection.nodeId === nodeId)
-                  .map((selection) => modelRouteLabel(modelConfigForCard, selection.modelRef))
-                  .filter((label) => label.length > 0),
+                nodeSelections
+                  .map((s) => formatChainStepModelLabel(modelConfigForCard, s.modelRef))
+                  .filter(Boolean),
+              ),
+            );
+            const stepRoutes = Array.from(
+              new Set(
+                nodeSelections
+                  .map((s) => modelRouteLabel(modelConfigForCard, s.modelRef))
+                  .filter(Boolean),
               ),
             );
             return (
-              <span key={nodeId} className="chain-run-card-step" role="listitem">
+              <span
+                key={nodeId}
+                className="chain-run-card-step"
+                role="listitem"
+                data-chain-step-node={nodeId}
+              >
                 <StatusIndicator
                   status={
                     errored
@@ -368,7 +364,7 @@ export function ChainRunCard({
                   <span
                     className="chain-run-card-step-model"
                     data-chain-step-model={nodeId}
-                    title={stepModels.join(' · ')}
+                    title={stepRoutes.join(' · ')}
                   >
                     {t('agent.chainStepModel', { model: stepModels.join(' · ') })}
                   </span>

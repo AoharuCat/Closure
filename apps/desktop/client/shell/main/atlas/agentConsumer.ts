@@ -89,10 +89,18 @@ export async function openAtlasAgentRead(
     let cognition: Awaited<ReturnType<typeof readAcceptedCognition>> | undefined;
     const assertCurrent = async () => {
       parentGuard();
+      await authored.assertCurrent();
       if (cognition) await cognition.assertCurrent();
       else await read.assertCurrent();
-      await authored.assertCurrent();
-      await ctx.validateReadContext!();
+      authored.assertSourcesCurrent();
+      read.actual?.assertCurrent();
+      read.actual?.assertSourcesCurrent();
+      read.native.assertSourcesCurrent();
+      parentGuard();
+    };
+    const assertOpenSyncCurrent = () => {
+      parentGuard();
+      authored.assertSourcesCurrent();
       read.actual?.assertCurrent();
       read.actual?.assertSourcesCurrent();
       read.native.assertSourcesCurrent();
@@ -101,13 +109,9 @@ export async function openAtlasAgentRead(
     const previousDeliveryGuard = ctx.assertSourceOccurrenceDelivery;
     ctx.assertSourceOccurrenceDelivery = () => {
       previousDeliveryGuard?.();
-      authored.assertSourcesCurrent();
-      read.actual?.assertCurrent();
-      read.actual?.assertSourcesCurrent();
-      read.native.assertSourcesCurrent();
-      parentGuard();
+      assertOpenSyncCurrent();
     };
-    await assertCurrent();
+    assertOpenSyncCurrent();
     return {
       scope: read.scope,
       async read<K extends CollectionName>(collection: K, options?: ReadOptions) {

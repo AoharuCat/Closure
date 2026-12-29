@@ -1342,7 +1342,7 @@ chain:
   node:
     brief-compiler-node: "Compilador de ficha"
     brief-reviewer-node: "Revisor de plan"
-    revision-optimizer-node: "Intención de revisión"
+    revision-optimizer-node: "Organización de requisitos"
     draft-writer-agent: "Redactor"
     revision-guard-agent: "Guarda de sentido"
     lint-node: "Detector de estilo IA"

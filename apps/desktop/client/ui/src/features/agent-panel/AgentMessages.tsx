@@ -98,7 +98,6 @@ type Props = {
   onInspectChild?: (childSessionId: string) => void;
 };
 
-// Module-level empty arrays keep useShallow selector snapshots stable.
 const EMPTY_NOTICES: ModelFallbackNotice[] = [];
 const EMPTY_SELECTION_NOTICES: ModelSelectionNotice[] = [];
 const EMPTY_BRIDGE_NOTICES: BridgeNotice[] = [];
@@ -133,7 +132,6 @@ export const AgentMessages = memo(function AgentMessages({
   const virtualListRef = useRef<VirtualListHandle>(null);
   const containerRef = scrollContainerRef ?? ownContainerRef;
 
-  // Project phase projection for empty-session welcome state (strictly verified facts).
   const emptyPhase = useAppStore((s): 'loading' | 'manuscript' | 'outline' | 'brief' => {
     if (!s.projectDocumentHydrated) return 'loading';
     if (s.novelChapters.length > 0) return 'manuscript';
@@ -362,8 +360,7 @@ export const AgentMessages = memo(function AgentMessages({
       if (s.draftSession || s.sessionSwitching) return { run: null, ownerSid: null };
       const own = sid !== null ? s.chainRunBySession[sid] : undefined;
       if (own && own.status !== 'completed') return { run: own, ownerSid: sid as string };
-      // New/switch is a display boundary. Late background frames may refresh the
-      // project anchor for Writing/history, but cannot attach that owner to this conversation.
+      // New/switch boundary: late background frames cannot attach a prior owner to this session.
       if (s.agentChainFallbackHidden) return { run: null, ownerSid: null };
       const projectKey =
         s.currentProject?.path !== undefined
@@ -495,7 +492,6 @@ export const AgentMessages = memo(function AgentMessages({
   );
   const bridgeNoticesSettledOk = runOutcome === 'ok' && !generating;
 
-  // Session & status selectors for scroll state and turn rendering.
   const agentSessionId = useAppStore((s) => s.agentSessionId);
   const runPhaseSummary = useSessionRunPhaseSummary(agentSessionId);
   const currentProjectPath = useAppStore((s) => s.currentProject?.path);
@@ -990,8 +986,6 @@ export const AgentMessages = memo(function AgentMessages({
           ))}
         </div>
       )}
-      {/* 9.8 W3（design D9/§3）：模型选中通知条——本次 run 派发的成员各自用哪个模型发言
-          （运行阶段可见性 + 议会候选署名的呈现面）。mirror 回退通知条形态。 */}
       {selectionNotices.length > 0 &&
         (() => {
           const items = selectionNotices.map((notice) => {
@@ -1068,6 +1062,12 @@ export const AgentMessages = memo(function AgentMessages({
         resolvedLocale={resolvedLocale}
         projectPath={enhancedSessionScope?.projectPath ?? retryScope.projectPath ?? undefined}
         sessionId={enhancedSessionScope?.sessionId ?? retryScope.sessionId}
+        inlineChainRun={
+          chainRun.run && {
+            ...chainRun.run,
+            sessionId: chainRun.ownerSid ?? chainRun.run.sessionId,
+          }
+        }
         enhancedStatus={enhancedRuntime.status}
         enhancedGoals={enhancedRuntime.goals}
         onRetryEnhanced={() => void enhancedRuntime.refresh()}
@@ -1180,7 +1180,6 @@ export const AgentMessages = memo(function AgentMessages({
   );
 });
 
-/** Single fallback notice strip mapping failure kind prefix to a short localized label. */
 function ModelFallbackNoticeStrip({
   notice,
   t,
@@ -1212,7 +1211,7 @@ function ModelFallbackNoticeStrip({
   );
 }
 
-/** Single model selection notice strip; hides duplicated role suffix when it matches modelId. */
+/** Single model selection notice strip. */
 const MODEL_SELECTION_NOTICE_KEYS: Record<CouncilMemberState['status'], string> = {
   queued: 'agent.modelSelectionNotice',
   running: 'agent.modelSelectionNoticeRunning',
