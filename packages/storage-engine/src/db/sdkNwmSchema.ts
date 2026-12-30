@@ -20,6 +20,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS closure_sdk_nwm_one_active
   ON closure_sdk_nwm_generation(project_id,work_id,branch_id,scope_key) WHERE state='active';
 CREATE INDEX IF NOT EXISTS closure_sdk_nwm_generation_scope
   ON closure_sdk_nwm_generation(project_id,work_id,branch_id,scope_key,state);
+CREATE INDEX IF NOT EXISTS idx_sdk_nwm_gen_project_state
+  ON closure_sdk_nwm_generation(project_id,state,updated_at DESC);
 CREATE TABLE IF NOT EXISTS closure_sdk_nwm_dependency (
   generation_id TEXT NOT NULL REFERENCES closure_sdk_nwm_generation(id) ON DELETE CASCADE,
   ordinal INTEGER NOT NULL, source_identity TEXT NOT NULL, source_json TEXT NOT NULL CHECK(json_valid(source_json)),

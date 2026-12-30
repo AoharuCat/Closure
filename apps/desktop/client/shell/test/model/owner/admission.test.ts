@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { mkdtemp, mkdir, rmdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import {
@@ -12,6 +13,11 @@ import {
   type OrtComponentAdmission,
 } from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
 import {
+  EMBEDDING_RUNTIME_ENTRY,
+  type EmbeddingRuntimeCatalog,
+  type OrtComponentCatalog,
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/runtimeCatalog';
+import {
   createTrustedEmbeddingOwner,
   createNodeComponentOwner,
 } from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
@@ -20,7 +26,47 @@ import { parseWorkerConfiguration } from '@closure/pi-runtime-host/model/localEm
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 
 const hostCalibrated = embeddingRuntimeCatalog()?.checksumCalibrated === true;
-const expectedMissingCode = hostCalibrated ? 'artifact-invalid' : 'unavailable';
+const expectedBadCode = hostCalibrated ? 'artifact-invalid' : 'unavailable';
+
+function syntheticCatalog(platform: NodeJS.Platform, arch: string): EmbeddingRuntimeCatalog {
+  const body = 'export const env = { version: "4.3.2" };\n';
+  const rel = EMBEDDING_RUNTIME_ENTRY;
+  return {
+    targetKey: `${platform}-${arch}` as EmbeddingRuntimeCatalog['targetKey'],
+    platform: platform as EmbeddingRuntimeCatalog['platform'],
+    arch: arch as EmbeddingRuntimeCatalog['arch'],
+    entry: rel,
+    checksumCalibrated: true,
+    missingArtifacts: [],
+    files: [
+      {
+        path: rel,
+        size: Buffer.byteLength(body),
+        sha256: createHash('sha256').update(body).digest('hex'),
+      },
+    ],
+  };
+}
+
+function syntheticOrtCatalog(platform: NodeJS.Platform, arch: string): OrtComponentCatalog {
+  const body = 'export const env = { versions: { node: "1.31.1" } };\n';
+  const rel = 'node_modules/onnxruntime-node/dist/index.js';
+  return {
+    targetKey: `${platform}-${arch}` as OrtComponentCatalog['targetKey'],
+    platform: platform as OrtComponentCatalog['platform'],
+    arch: arch as OrtComponentCatalog['arch'],
+    entry: rel,
+    checksumCalibrated: true,
+    missingArtifacts: [],
+    files: [
+      {
+        path: rel,
+        size: Buffer.byteLength(body),
+        sha256: createHash('sha256').update(body).digest('hex'),
+      },
+    ],
+  };
+}
 
 describe('closed runtime provenance', () => {
   it('refuses caller-forged embedding and component capabilities before import', async () => {
@@ -34,18 +80,47 @@ describe('closed runtime provenance', () => {
       importOrtComponent({ entry: 'file:///renderer-native.js' } as OrtComponentAdmission),
     ).rejects.toMatchObject({ code: 'unavailable' });
   });
-  it('refuses a missing declared runtime path before importing a partial model', async () => {
-    await expect(admitEmbeddingRuntime(path.resolve('missing-runtime'))).rejects.toMatchObject({
-      code: expectedMissingCode,
-    });
+  it('refuses a missing declared runtime path with unavailable (not symlink traversal) before importing', async () => {
+    const missing = path.resolve('missing-runtime');
+    const catalog = syntheticCatalog(process.platform, process.arch);
+    const err = await admitEmbeddingRuntime(missing, undefined, { catalog }).catch((e) => e);
+    expect(err).toMatchObject({ code: 'unavailable' });
+    expect(String(err.message)).toContain('missing');
+    expect(String(err.message)).not.toContain('Runtime root traverses a link');
+
     const worker = createEmbeddingWorkerService({
       kind: 'embedding',
-      runtimeDirectory: path.resolve('missing-runtime'),
+      runtimeDirectory: missing,
       modelDirectory: path.resolve('missing-model'),
     });
-    await expect(worker.initialize(new AbortController().signal)).rejects.toMatchObject({
-      code: expectedMissingCode,
-    });
+    const workerErr = await worker.initialize(new AbortController().signal).catch((e) => e);
+    expect(workerErr).toMatchObject({ code: 'unavailable' });
+    expect(String((workerErr as Error).message)).not.toContain('Runtime root traverses a link');
+  });
+  it('still rejects real symlink/junction and non-directory runtime roots as artifact-invalid', async () => {
+    const sandbox = await mkdtemp(path.join(tmpdir(), 'closure-owner-link-runtime-'));
+    try {
+      const target = path.join(sandbox, 'real-runtime');
+      const link = path.join(sandbox, 'linked-runtime');
+      const fileRoot = path.join(sandbox, 'not-a-dir');
+      await mkdir(target, { recursive: true });
+      await writeFile(fileRoot, 'not a directory');
+      await symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+      const catalog = syntheticCatalog(process.platform, process.arch);
+
+      const linkErr = await admitEmbeddingRuntime(link, undefined, { catalog }).catch((e) => e);
+      expect(linkErr).toMatchObject({
+        code: 'artifact-invalid',
+        message: 'Runtime root traverses a link',
+      });
+      const fileErr = await admitEmbeddingRuntime(fileRoot, undefined, { catalog }).catch((e) => e);
+      expect(fileErr).toMatchObject({
+        code: 'artifact-invalid',
+        message: 'Runtime root is not a directory',
+      });
+    } finally {
+      await rm(sandbox, { recursive: true, force: true });
+    }
   });
   it('refuses absent catalog members in an ordinary empty runtime before worker import', async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'closure-owner-empty-runtime-'));
@@ -69,10 +144,13 @@ describe('closed runtime provenance', () => {
       await rmdir(directory);
     }
   });
-  it('refuses missing component bytes before granting an import capability', async () => {
-    await expect(admitOrtComponent(path.resolve('missing-component'))).rejects.toMatchObject({
-      code: expectedMissingCode,
-    });
+  it('refuses missing component bytes with unavailable (not symlink traversal) before granting import', async () => {
+    const missing = path.resolve('missing-component');
+    const catalog = syntheticOrtCatalog(process.platform, process.arch);
+    const err = await admitOrtComponent(missing, undefined, { catalog }).catch((e) => e);
+    expect(err).toMatchObject({ code: 'unavailable' });
+    expect(String(err.message)).toContain('missing');
+    expect(String(err.message)).not.toContain('Runtime root traverses a link');
   });
   it('refuses bad component provenance before creating a child or importing its entry', async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'closure-owner-bad-runtime-'));
@@ -88,7 +166,7 @@ describe('closed runtime provenance', () => {
       },
       createLocalResources(),
     );
-    await expect(owner.open()).rejects.toMatchObject({ code: expectedMissingCode });
+    await expect(owner.open()).rejects.toMatchObject({ code: expectedBadCode });
     expect(owner.residency).toBeUndefined();
   });
   it('does not create any utility or runtime residency when the declared runtime path is missing', async () => {
@@ -107,7 +185,7 @@ describe('closed runtime provenance', () => {
       runtimeDirectory: path.resolve('missing-runtime'),
       modelDirectory: path.resolve('missing-model'),
     });
-    await expect(owner.open()).rejects.toMatchObject({ code: expectedMissingCode });
+    await expect(owner.open()).rejects.toMatchObject({ code: 'unavailable' });
     expect(spawns).toBe(0);
     expect(owner.residency).toBeUndefined();
     expect(owner.residency?.runtime.descriptor.observedRuntime ?? null).toBeNull();

@@ -8,6 +8,7 @@ import {
   isRestrictedJsonRecord,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { readTextOrNullAsync } from '@closure/storage-engine/fs/asyncAtomicFs';
+import { isCanonShardFilePath } from '@closure/storage-engine/sync/projectCanonShards';
 import { STUDIO_STATE_RELATIVE, type StudioState } from '@closure/media-research/imageStudio/store';
 import { loadProject } from '../../sync';
 import {
@@ -114,7 +115,7 @@ export async function isTrashManifestAdultRestrictedAsync(
         if (mdText !== null && hasRestrictedFrontmatterDocument(mdText, SAFE_DELETE_ADULT_PRUNE)) {
           return true;
         }
-      } else if (normRel === 'project.yaml') {
+      } else if (normRel === 'project.yaml' || isCanonShardFilePath(normRel)) {
         const snapRaw = await readTextOrNullAsync(absBackup);
         if (snapRaw !== null) {
           const snapDoc = yaml.parse(snapRaw.replace(/^\uFEFF/, '')) as Record<string, any> | null;

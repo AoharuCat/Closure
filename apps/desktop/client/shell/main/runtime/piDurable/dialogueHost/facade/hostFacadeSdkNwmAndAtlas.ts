@@ -7,6 +7,7 @@ import {
   readSdkNwmGeneration,
 } from '@closure/storage-engine/graphRag/generationRepository';
 import { captureSdkNwmProjectBasis } from '../../../../graphRag/nativeAuthorityBasis';
+import { isCompatibleSupersetBasisContext } from '../../../../graphRag/generation';
 import {
   readAtlasOuterRow,
   readAtlasSealedRefusalInTx,
@@ -14,7 +15,10 @@ import {
   requireAtlasOperation,
 } from '../../atlasHostProxy';
 import { nativeSubmissionBinding } from '@closure/pi-runtime-host/runtime/piDurable/boundary';
-import { OPERATION_ORIGIN_REVISION, OPERATION_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import {
+  OPERATION_ORIGIN_REVISION,
+  OPERATION_REVISION,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { runSdkNwmNativeIndex } from '../../sdkNwmIndexAction';
@@ -159,17 +163,21 @@ export function createFacadeSdkNwmAndAtlasMethods(
         const qualifiedBasis = isPlainObject(graphBasis) ? graphBasis.qualification : undefined;
         const graphContext = isPlainObject(qualifiedBasis) ? qualifiedBasis.context : undefined;
         const scopeContext = input.scope.archiveReadBasis().context;
+        const normalizedScopeContext = {
+          ...scopeContext,
+          projectPath: normalizeProjectKey(scopeContext.projectPath),
+        };
+        const scopeAllowAdult = input.scope.effectiveRatingTrack?.allowAdult ?? false;
+        const contextCompatible =
+          isPlainObject(graphContext) &&
+          (nativeSourceHash(graphContext) === nativeSourceHash(normalizedScopeContext) ||
+            isCompatibleSupersetBasisContext(graphContext, input.scope.context, scopeAllowAdult));
         if (
           !graph ||
-          !isPlainObject(graphContext) ||
+          !contextCompatible ||
           graph.payload.branchId !== branch.branchId ||
           graph.payload.recipes.extraction !== branch.recipes.extraction ||
-          nativeSourceHash(graph.payload.binding) !== nativeSourceHash(input.binding) ||
-          nativeSourceHash(graphContext) !==
-            nativeSourceHash({
-              ...scopeContext,
-              projectPath: normalizeProjectKey(scopeContext.projectPath),
-            })
+          nativeSourceHash(graph.payload.binding) !== nativeSourceHash(input.binding)
         ) {
           throw new Error('sdk-nwm/native-query-view-scope-mismatch');
         }

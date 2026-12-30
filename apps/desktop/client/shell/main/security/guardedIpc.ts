@@ -61,58 +61,31 @@ export interface GuardedIpcSecurityScopeConfig<TArgs extends unknown[] = unknown
 }
 
 export interface RegisterGuardedIpcOptions<TArgs extends unknown[] = unknown[], TResult = unknown> {
-  /**
-   * Frame origin guard policy:
-   * - `'main'` (default): requires a live Electron `sender` whose `senderFrame === sender.mainFrame`.
-   * - `'main-or-internal'`: additionally accepts Symbol-branded `MainProcessInternalEvent` tokens
-   *   created inside the main process (unforgeable from any renderer or iframe).
-   */
+  /** Frame origin policy (`'main'` default; `'main-or-internal'` accepts Symbol-branded internal events). */
   readonly frame?: GuardedIpcFramePolicy;
-  /**
-   * Optional stricter sender/document assertion run right before `requireCurrentMainFrame`.
-   * Cannot weaken frame security: `requireCurrentMainFrame` always executes unconditionally afterward.
-   */
+  /** Optional stricter sender assertion run before `requireCurrentMainFrame`. */
   readonly assertSender?: (event: IpcMainInvokeEvent, channel: string) => void;
   /** Optional Zod-compatible schema validating `args[0]` (or full `args` tuple when `validateArgsTuple: true`). */
   readonly schema?: ZodLikeSchema;
-  /** When true, passes the entire `args` array to `schema.safeParse(args)` instead of `args[0]`. */
+  /** When true, validates the entire `args` array instead of `args[0]`. */
   readonly validateArgsTuple?: boolean;
-  /**
-   * Explicit `00000` showcase sandbox policy override.
-   * When omitted, inherits from `channelRegistry.ts` (or `'allow'` if `requireRegisteredChannel: false`).
-   */
+  /** Explicit `00000` showcase sandbox policy override (inherits from `channelRegistry.ts` by default). */
   readonly sandboxPolicy?: IpcSandboxPolicy;
   /** Extract `{ projectId, projectDir, projectPath }` from call arguments for `00000` sandbox enforcement. */
   readonly extractSandboxTarget?: (...args: TArgs) => GuardedIpcSandboxTarget | undefined;
-  /**
-   * Optional predicate for multiplexed channels (e.g. `image-studio:request`) that serve both
-   * read-only and write/billing actions on one channel. Defaults to `true` (always enforce).
-   */
+  /** Optional predicate for multiplexed channels serving both read and write/billing actions. */
   readonly shouldEnforceSandbox?: (...args: TArgs) => boolean;
-  /**
-   * Optional Mode-A typed wire-error mapper when a precheck guard (frame/schema/sandbox) rejects.
-   * The business `handler` is NEVER invoked on rejection; return a typed denial envelope or rethrow.
-   */
+  /** Optional Mode-A typed wire-error mapper when a precheck guard rejects. */
   readonly onGuardRejected?: (error: Error, event: IpcMainInvokeEvent, ...args: TArgs) => TResult;
-  /**
-   * Optional declarative mounting of the 4-gate `SecurityAndScopeMiddleware`
-   * (`00000 Sandbox -> SessionPermissionMode -> NativeReadContext -> EffectiveRatingTrack -> Handler`).
-   */
+  /** Optional declarative mounting of the 4-gate `SecurityAndScopeMiddleware`. */
   readonly securityScope?: GuardedIpcSecurityScopeConfig<TArgs>;
-  /**
-   * Require the channel to be declared in `packages/shared-contracts/src/ipc/channelRegistry.ts`.
-   * Defaults to `true` so new channels cannot silently bypass security review.
-   */
+  /** Require the channel to be declared in `channelRegistry.ts` (default `true`). */
   readonly requireRegisteredChannel?: boolean;
-  /** Remove any previous handler before registering. Defaults to `true`. */
+  /** Remove any previous handler before registering (default `true`). */
   readonly idempotent?: boolean;
-  /**
-   * When true, runs frame, schema, and `00000` sandbox guards synchronously inside the registered
-   * handler before invoking `handler` (preserving synchronous throw semantics for callers/tests
-   * that expect pre-await origin rejection). Defaults to `false` (async rejection).
-   */
+  /** When true, runs precheck guards synchronously before invoking `handler` (default `false`). */
   readonly syncPrecheck?: boolean;
-  /** Dependency-injection seam for tests. Defaults to Electron's `ipcMain`. */
+  /** Dependency-injection seam for tests (defaults to Electron's `ipcMain`). */
   readonly ipc?: Pick<typeof ipcMain, 'handle'> & Partial<Pick<typeof ipcMain, 'removeHandler'>>;
   /** Optional per-handler sandbox enforcer override (for unit tests). */
   readonly sandboxEnforcer?: GuardedIpcSandboxEnforcer;
@@ -165,36 +138,63 @@ export function isMainProcessInternalEvent(event: unknown): event is MainProcess
   );
 }
 
+export interface CapturedMainFrame {
+  readonly sender: IpcMainInvokeEvent['sender'] | IpcMainEvent['sender'] | null;
+  readonly frame: IpcMainInvokeEvent['senderFrame'] | IpcMainEvent['senderFrame'] | null;
+  assertCurrent(): void;
+}
+
+function assertCapturedMainFrameCurrent(
+  sender: (IpcMainInvokeEvent | IpcMainEvent)['sender'] | undefined,
+  frame: (IpcMainInvokeEvent | IpcMainEvent)['senderFrame'] | undefined,
+): void {
+  if (
+    !sender ||
+    typeof sender.isDestroyed !== 'function' ||
+    sender.isDestroyed() ||
+    !frame ||
+    frame !== sender.mainFrame ||
+    (typeof (frame as { isDestroyed?: unknown }).isDestroyed === 'function' &&
+      (frame as { isDestroyed: () => boolean }).isDestroyed())
+  ) {
+    throw new Error('native IPC: untrusted-frame');
+  }
+}
+
 /**
- * Unified main-frame origin guard (Wave A1 · M-P1-02):
- * - Rejects missing events, destroyed WebContents, missing/destroyed senderFrame, and any
- *   same-window subframe (`<iframe>` such as `closure-studio://local`) where
- *   `event.senderFrame !== event.sender.mainFrame`.
- * - Optionally accepts unforgeable Symbol-branded `MainProcessInternalEvent` tokens when
- *   `options.allowInternalMainCall === true`.
+ * Synchronously capture and validate `event.senderFrame` once on IPC entry.
+ * Callers can safely re-verify across `await` boundaries via `assertCurrent()`
+ * without re-invoking Electron's `event.senderFrame` getter on a disposed frame.
+ */
+export function captureCurrentMainFrame(
+  event: GuardedIpcEvent | undefined,
+  options?: { readonly allowInternalMainCall?: boolean },
+): CapturedMainFrame {
+  if (options?.allowInternalMainCall && isMainProcessInternalEvent(event)) {
+    return Object.freeze({ sender: null, frame: null, assertCurrent() {} });
+  }
+  const ipcEvent = event as IpcMainInvokeEvent | IpcMainEvent | undefined;
+  const sender = ipcEvent?.sender;
+  const frame = ipcEvent?.senderFrame;
+  assertCapturedMainFrameCurrent(sender, frame);
+  return Object.freeze({
+    sender: sender!,
+    frame: frame!,
+    assertCurrent(): void {
+      assertCapturedMainFrameCurrent(sender, frame);
+    },
+  });
+}
+
+/**
+ * Unified main-frame origin guard: rejects missing events, destroyed WebContents,
+ * missing/destroyed senderFrame, and any subframe where `senderFrame !== sender.mainFrame`.
  */
 export function requireCurrentMainFrame(
   event: GuardedIpcEvent | undefined,
   options?: { readonly allowInternalMainCall?: boolean },
 ): asserts event is GuardedIpcEvent {
-  if (options?.allowInternalMainCall && isMainProcessInternalEvent(event)) {
-    return;
-  }
-  const ipcEvent = event as IpcMainInvokeEvent | IpcMainEvent | undefined;
-  const sender = ipcEvent?.sender;
-  const senderFrame = ipcEvent?.senderFrame;
-  if (!sender || typeof sender.isDestroyed !== 'function' || sender.isDestroyed()) {
-    throw new Error('native IPC: untrusted-frame');
-  }
-  if (!senderFrame || senderFrame !== sender.mainFrame) {
-    throw new Error('native IPC: untrusted-frame');
-  }
-  if (
-    typeof (senderFrame as { isDestroyed?: unknown }).isDestroyed === 'function' &&
-    (senderFrame as { isDestroyed: () => boolean }).isDestroyed()
-  ) {
-    throw new Error('native IPC: untrusted-frame');
-  }
+  captureCurrentMainFrame(event, options);
 }
 
 function enforceSandboxPolicy(

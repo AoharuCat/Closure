@@ -41,15 +41,13 @@ const mockState = vi.hoisted(() => ({
       id: string;
       state: string;
       effect: string;
-      payload: {
-        branchId: string;
-        recipes: { extraction: string; embedding: string };
-      };
+      payload: { branchId: string; recipes: { extraction: string; embedding: string } };
     }>
   >(),
 }));
 
-vi.mock('@closure/storage-engine/db', () => ({
+vi.mock('@closure/storage-engine/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/storage-engine/db')>()),
   closeDb: vi.fn(),
   getDb: () => ({}),
 }));
@@ -70,6 +68,8 @@ vi.mock('@closure/storage-engine/graphRag/generationRepository', async (importOr
     ...actual,
     listSdkNwmGenerations: (_db: unknown, projectId: string) =>
       mockState.generationsByProject.get(projectId) ?? [],
+    listActiveSdkNwmGenerations: (_db: unknown, projectId: string) =>
+      (mockState.generationsByProject.get(projectId) ?? []).filter((g) => g.state === 'active'),
   };
 });
 

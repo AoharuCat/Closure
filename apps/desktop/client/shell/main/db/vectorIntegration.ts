@@ -81,6 +81,7 @@ import {
   type VectorBinding,
   type VectorCandidate,
   type VectorPayload,
+  type VectorRecord,
   type VectorStore,
 } from '@closure/storage-engine/db/vectorStore';
 import { getDb, openManagedSqliteDatabase } from '@closure/storage-engine/db';
@@ -3330,7 +3331,10 @@ export async function qualifyWriterEntries(
   }
   if (rowMap.size === 0) return [];
   // Pre-warm lazy modules once before the scan so pass1Memo never crosses an async boundary.
-  if (!cachedObserverMod) cachedObserverMod = await import('../fs/sourceObserver');
+  if (!cachedObserverMod) {
+    cachedObserverMod = await import('../fs/sourceObserver');
+    signal?.throwIfAborted();
+  }
   let pass1Memo = createSourceReaderPassMemo();
   const QUALIFY_YIELD_CHUNK = 64;
   for (let idx = 0; idx < ids.length; idx += 1) {
@@ -3765,7 +3769,10 @@ async function searchWriterVectorsImpl(
   signal.throwIfAborted();
   const rows = readRows(),
     sourceGuards: Array<() => boolean> = [];
-  if (!cachedObserverMod) cachedObserverMod = await import('../fs/sourceObserver');
+  if (!cachedObserverMod) {
+    cachedObserverMod = await import('../fs/sourceObserver');
+    signal?.throwIfAborted();
+  }
   const passMemoBox: SourceReaderPassMemoBox = { current: createSourceReaderPassMemo() };
   const seedOwnerRows = (memo: SourceReaderPassMemo, targetRows: readonly Projection[]) =>
     seedEntryAndCraftOwnerRows(vectorWriterDb(), targetRows, memo.ownerRows);
@@ -3878,23 +3885,19 @@ async function searchWriterVectorsImpl(
     signal.throwIfAborted();
     const store = await storeFor(captured, binding, bindingDigest);
     signal.throwIfAborted();
-    const storeBindingDigest =
+    const storeDigest =
       store instanceof SqliteVecVectorStore ? store.bindingDigest : vectorDigest(store.binding);
-    if (bindingDigest !== storeBindingDigest) {
-      throw new Error('vector-retrieval/binding-changed');
-    }
+    if (bindingDigest !== storeDigest) throw new Error('vector-retrieval/binding-changed');
     const rowBudget = Math.max(limit, group.length);
     const searchResult = await store.search(
       result.vectors[0]!,
-      group.map((row) => row.payload_key),
+      group.map((r) => r.payload_key),
       { limit: rowBudget, rowBudget, deduplicateEntries: false },
     );
     signal.throwIfAborted();
     assertHost(captured, descriptor);
     signal.throwIfAborted();
-    for (const candidate of searchResult.candidates) {
-      rawCandidates.push(candidate);
-    }
+    for (const candidate of searchResult.candidates) rawCandidates.push(candidate);
   }
   rawCandidates.sort((a, b) => a.distance - b.distance);
   // Brand-new Pass 2 memo constructed strictly after store queries complete.
@@ -3935,9 +3938,7 @@ async function searchWriterVectorsImpl(
   const selected: Array<{ entryId: string; vectorKind: string; distance: number }> = [];
   for (const hit of best.values()) {
     signal.throwIfAborted();
-    if (imageGuards.has(hit.entryId) && !imageGuards.get(hit.entryId)!.every((guard) => guard()))
-      continue;
-    signal.throwIfAborted();
+    if (imageGuards.get(hit.entryId)?.every((guard) => guard()) === false) continue;
     selected.push(hit);
   }
   signal.throwIfAborted();
@@ -3967,31 +3968,26 @@ async function reconcileVectorPayloadsImpl(
   captured: Host,
   options: { projectId?: string },
 ): Promise<{ removed: number; unknown: number; unpublished: number }> {
+  const db = getDb();
+  const tbl = 'closure_vector_payload';
   const rows = (
     options.projectId === undefined
-      ? getDb().prepare('SELECT * FROM closure_vector_payload').all()
-      : getDb()
-          .prepare(`SELECT * FROM closure_vector_payload WHERE lane='entry' AND json_extract(binding_json,'$.work.namespace')='project'
-      AND json_extract(binding_json,'$.work.registryId')=?`)
+      ? db.prepare(`SELECT * FROM ${tbl}`).all()
+      : db
+          .prepare(
+            `SELECT * FROM ${tbl} WHERE lane='entry' AND json_extract(binding_json,'$.work.namespace')='project' AND json_extract(binding_json,'$.work.registryId')=?`,
+          )
           .all(options.projectId)
   ) as Projection[];
-  let removed = 0,
-    unknown = 0;
-  let processed = 0;
+  const w = 'WHERE payload_key=? AND retired=1 AND rollback_json IS NULL';
+  const pendingStmt = db.prepare(`SELECT 1 FROM ${tbl} ${w}`);
+  const deleteStmt = db.prepare(`DELETE FROM ${tbl} ${w}`);
+  const errorStmt = db.prepare(`UPDATE ${tbl} SET effect_error=? WHERE payload_key=?`);
+  let [removed, unknown, processed] = [0, 0, 0];
   for (const row of rows.filter((value) => value.retired === 1 && value.rollback_json === null)) {
-    if (processed > 0 && processed % 4 === 0) {
-      await yieldToEventLoop();
-    }
+    if (processed > 0 && processed % 4 === 0) await yieldToEventLoop();
     processed += 1;
-    // Fence preparations overlapping this destructive effect.
-    if (
-      !getDb()
-        .prepare(
-          'SELECT 1 FROM closure_vector_payload WHERE payload_key=? AND retired=1 AND rollback_json IS NULL',
-        )
-        .get(row.payload_key)
-    )
-      continue;
+    if (!pendingStmt.get(row.payload_key)) continue;
     captured.deletionFence = {};
     captured.deleting++;
     try {
@@ -3999,25 +3995,16 @@ async function reconcileVectorPayloadsImpl(
       await store.remove([row.payload_key]);
       if ((await store.get([row.payload_key])).has(row.payload_key))
         throw new Error('vector-integration/delete-unacknowledged');
-      removed += getDb()
-        .prepare(
-          'DELETE FROM closure_vector_payload WHERE payload_key=? AND retired=1 AND rollback_json IS NULL',
-        )
-        .run(row.payload_key).changes;
+      removed += deleteStmt.run(row.payload_key).changes;
     } catch (error) {
       unknown++;
-      getDb()
-        .prepare('UPDATE closure_vector_payload SET effect_error=? WHERE payload_key=?')
-        .run(String(error), row.payload_key);
+      errorStmt.run(String(error), row.payload_key);
     } finally {
       captured.deleting--;
     }
   }
-  return {
-    removed,
-    unknown,
-    unpublished: rows.filter((row) => !row.retired && row.owner_hash === null).length,
-  };
+  const unpublished = rows.filter((row) => !row.retired && row.owner_hash === null).length;
+  return { removed, unknown, unpublished };
 }
 
 export async function hasCurrentVectorProjection(
@@ -4050,12 +4037,11 @@ async function hasCurrentVectorProjectionImpl(
 ): Promise<boolean> {
   const descriptor = captured.owner.provider.descriptor;
   const ownerKind = policy === VECTOR_POLICIES.claims ? 'claim' : lane;
-  const read = () =>
-    vectorWriterDb()
-      .prepare(
-        `SELECT * FROM closure_vector_payload WHERE lane=? AND entry_id=? AND owner_kind=? AND owner_hash IS NOT NULL AND retired=0 AND policy=? ORDER BY payload_key`,
-      )
-      .all(lane, entryId, ownerKind, policy) as Projection[];
+  const db = vectorWriterDb();
+  const rowsStmt = db.prepare(
+    'SELECT * FROM closure_vector_payload WHERE lane=? AND entry_id=? AND owner_kind=? AND owner_hash IS NOT NULL AND retired=0 AND policy=? ORDER BY payload_key',
+  );
+  const read = () => rowsStmt.all(lane, entryId, ownerKind, policy) as Projection[];
   const rows = read(),
     baseline = JSON.stringify(rows),
     expectedKinds = expectedVectorKinds(policy);
@@ -4063,11 +4049,11 @@ async function hasCurrentVectorProjectionImpl(
   const kinds = new Set<string>(),
     finalGuards: Array<() => boolean> = [];
   for (const row of rows) {
-    const decodedBinding = vectorBindingSchema.safeParse(JSON.parse(row.binding_json));
-    const decodedPayload = vectorPayloadSchema.safeParse(JSON.parse(row.payload_json));
-    if (!decodedBinding.success || !decodedPayload.success) return false;
-    const binding = decodedBinding.data,
-      payload = decodedPayload.data;
+    const dBinding = vectorBindingSchema.safeParse(JSON.parse(row.binding_json));
+    const dPayload = vectorPayloadSchema.safeParse(JSON.parse(row.payload_json));
+    if (!dBinding.success || !dPayload.success) return false;
+    const binding = dBinding.data,
+      payload = dPayload.data;
     if (
       binding.spaceId !== space(descriptor, policy) ||
       binding.dimension !== descriptor.dimension ||
@@ -4078,32 +4064,44 @@ async function hasCurrentVectorProjectionImpl(
     )
       return false;
     kinds.add(payload.vectorKind);
-    let store: VectorStore | undefined;
+    assertHost(captured, descriptor);
+    let record: VectorRecord | undefined;
+    let storageFailure: { error: unknown } | undefined;
     try {
-      store = await storeFor(captured, binding);
-      const record = (await store.get([row.payload_key])).get(row.payload_key);
-      assertHost(captured, descriptor);
-      if (!record || vectorDigest(record.payload) !== vectorDigest(payload)) return false;
-      validateVector(record.vector, binding.dimension);
-      if (!(await qualifiedProjection(row, finalGuards))) return false;
+      const store = await storeFor(captured, binding);
+      record = (await store.get([row.payload_key])).get(row.payload_key);
     } catch (error) {
+      storageFailure = { error };
+    }
+    assertHost(captured, descriptor);
+    if (!storageFailure && record) {
+      if (vectorDigest(record.payload) !== vectorDigest(payload)) return false;
+      try {
+        validateVector(record.vector, binding.dimension);
+      } catch (error) {
+        storageFailure = { error };
+      }
+    }
+    if (storageFailure) {
       const key = vectorDigest(binding);
       if (captured.stores.get(key)) captured.invalidStores.add(key);
       getLogger().warn(
-        { entryId, policy, err: String(error) },
+        { entryId, policy, err: String(storageFailure.error) },
         'vector payload readback unavailable; writer repair required',
       );
       return false;
     }
+    if (!record || !(await qualifiedProjection(row, finalGuards))) return false;
   }
-  return (
-    finalGuards.every((guard) => guard()) &&
-    JSON.stringify(read()) === baseline &&
-    rows.every((row) => {
-      const current = vectorWriterDb()
-        .prepare('SELECT retired,owner_hash FROM closure_vector_payload WHERE payload_key=?')
-        .get(row.payload_key) as { retired: number; owner_hash: string | null } | undefined;
-      return current?.retired === 0 && current.owner_hash === row.owner_hash;
-    })
+  const stmt = db.prepare(
+    'SELECT retired,owner_hash FROM closure_vector_payload WHERE payload_key=?',
   );
+  if (!finalGuards.every((guard) => guard()) || JSON.stringify(read()) !== baseline) return false;
+  for (const row of rows) {
+    const cur = stmt.get(row.payload_key) as
+      | { retired: number; owner_hash: string | null }
+      | undefined;
+    if (cur?.retired !== 0 || cur.owner_hash !== row.owner_hash) return false;
+  }
+  return true;
 }

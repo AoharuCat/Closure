@@ -24,6 +24,7 @@ import {
   type CardStageResolutionContext,
   type ChapterTrackMetadata,
   type CustomTableEvalSnapshotMap,
+  type DerivedQualification,
   type EffectiveRatingTrack,
   type EffectiveRatingTrackDecision,
   type EntryHit,
@@ -780,23 +781,24 @@ export class NarrativeReadScope {
 
   /** Projection of the actual recursive qualification; never a read grant. */
   archiveReadBasis() {
+    const c = this.context,
+      r = this.effectiveRatingTrack;
     return {
       context: {
-        projectPath: this.context.projectPath,
-        workId: this.context.workId,
-        target: this.context.target,
-        h: this.context.h,
-        t: this.context.t,
-        pov: this.context.pov,
-        presentationOrder: this.context.presentationOrder,
+        projectPath: c.projectPath,
+        workId: c.workId,
+        target: c.target,
+        h: c.h,
+        t: c.t,
+        pov: c.pov,
+        presentationOrder: c.presentationOrder,
+        ratingTrack: r.track,
+        allowAdult: r.allowAdult,
       },
       sources: [...this.dependencies.values()],
       products: [...this.products.values()],
       generations: [...this.worldGenerationSnapshots],
-      summaries: [...this.summaryQualifications].map(([id, value]) => ({
-        id,
-        snapshot: value.snapshot,
-      })),
+      summaries: [...this.summaryQualifications].map(([id, v]) => ({ id, snapshot: v.snapshot })),
       entries: [...this.entrySnapshots].map(([id, snapshot]) => ({ id, snapshot })),
     };
   }
@@ -819,6 +821,10 @@ export class NarrativeReadScope {
   exclude(reason: string): false {
     this.diagnostics.exclusions[reason] = (this.diagnostics.exclusions[reason] ?? 0) + 1;
     return false;
+  }
+  private drop(reason: string): undefined {
+    this.exclude(reason);
+    return;
   }
 
   /** Retain the actual bounded adjacency selection across later graph awaits. */
@@ -1684,10 +1690,7 @@ export class NarrativeReadScope {
         settingLinks: qualification,
       };
     }
-    if (basis.input.workId !== this.context.workId) {
-      this.exclude('setting-work-mismatch');
-      return;
-    }
+    if (basis.input.workId !== this.context.workId) return this.drop('setting-work-mismatch');
     const source = readSettingLinkSource(
       getDb(),
       this.host.projectDir,
@@ -1703,17 +1706,13 @@ export class NarrativeReadScope {
           source.parsed.body,
           basis.input.relativePath,
         ) === 'adult_only')
-    ) {
-      this.exclude('setting-dual-track-isolated');
-      return;
-    }
+    )
+      return this.drop('setting-dual-track-isolated');
     if (
       JSON.stringify(source.input) !== JSON.stringify(basis.input) ||
       source.parsed.body !== row.body_text
-    ) {
-      this.exclude('setting-source-or-body-anchor-mismatch');
-      return;
-    }
+    )
+      return this.drop('setting-source-or-body-anchor-mismatch');
     const assertCurrent = (signal?: AbortSignal) => {
       signal?.throwIfAborted();
       assertSettingLinkSourceCurrent(getDb(), this.host.projectDir, basis);
@@ -1742,22 +1741,16 @@ export class NarrativeReadScope {
     );
     const { readMaterialEvidence } = await import('./retrievalMaterialEvidence');
     this.host.abort.throwIfAborted();
-    // The existing craft decoder owns the shared material chunk identity syntax.
     const craftId = `mat:${row.entry_id.slice(this.projectId.length + 1)}`;
     const decoded = row.entry_id.startsWith(`${this.projectId}:`)
       ? decodeMaterialChunkCraftId(craftId)
       : null;
-    if (!decoded) {
-      this.exclude('material-chunk-identity-invalid');
-      return;
-    }
+    if (!decoded) return this.drop('material-chunk-identity-invalid');
     if (
       !this.effectiveRatingTrack.allowAdult &&
       getMaterialRow(decoded.materialId)?.ratingScope === 'adult_only'
-    ) {
-      this.exclude('material-dual-track-isolated');
-      return;
-    }
+    )
+      return this.drop('material-dual-track-isolated');
     let pending = this.materialQualifications.get(decoded.materialId);
     if (!pending) {
       pending = withSettledAbortScope(this.host.abort, (signal) =>
@@ -1767,10 +1760,8 @@ export class NarrativeReadScope {
     }
     const read = await pending;
     this.host.abort.throwIfAborted();
-    if (read.status !== 'current' || read.body === undefined || !read.assertCurrent) {
-      this.exclude(`material-${read.status}:${read.reason}`);
-      return;
-    }
+    if (read.status !== 'current' || read.body === undefined || !read.assertCurrent)
+      return this.drop(`material-${read.status}:${read.reason}`);
     const span = lookupMaterialChunkSpans([craftId]).get(craftId);
     if (
       !span ||
@@ -1780,10 +1771,8 @@ export class NarrativeReadScope {
       span.charEnd <= span.charStart ||
       span.charEnd > read.body.length ||
       read.body.slice(span.charStart, span.charEnd) !== row.body_text
-    ) {
-      this.exclude('material-current-body-anchor-mismatch');
-      return;
-    }
+    )
+      return this.drop('material-current-body-anchor-mismatch');
     const spanSnapshot = JSON.stringify(span),
       assertBodyCurrent = read.assertCurrent;
     this.referenceAssertions.set(row.entry_id, (signal) => {
@@ -1843,6 +1832,13 @@ export class NarrativeReadScope {
     }
   }
 
+  private assertPinnedSyncWitnesses(signal?: AbortSignal): void {
+    for (const assertCurrent of this.referenceAssertions.values()) assertCurrent(signal);
+    for (const assertCurrent of this.worldSelections.values()) assertCurrent(signal);
+    this.ordinalRegistrations?.assertSourcesCurrent();
+    for (const capture of this.captureAssertions.values()) capture.assertFinalSourcesCurrent();
+  }
+
   /** Retained source witnesses only. Native archive qualification separately
    * proves the completed child and its exact delivered query/result set. */
   assertArchiveSourcesCurrent(signal?: AbortSignal): void {
@@ -1857,10 +1853,7 @@ export class NarrativeReadScope {
       this.chargeArchiveRead(signal);
       assertQualifiedSourceReadsCurrent([source]);
     }
-    this.ordinalRegistrations?.assertSourcesCurrent();
-    for (const capture of this.captureAssertions.values()) capture.assertFinalSourcesCurrent();
-    for (const assertCurrent of this.referenceAssertions.values()) assertCurrent(signal);
-    for (const assertCurrent of this.worldSelections.values()) assertCurrent(signal);
+    this.assertPinnedSyncWitnesses(signal);
     for (const [episodeId, snapshot] of this.worldGenerationSnapshots) {
       this.chargeArchiveRead(signal);
       if (JSON.stringify(latestPublishedWorldGeneration(this.projectId, episodeId)) !== snapshot)
@@ -1877,6 +1870,8 @@ export class NarrativeReadScope {
     await this.host.validateReadContext!();
     const hadAsyncStep =
       this.dependencies.size > 0 || this.products.size > 0 || this.captureAssertions.size > 0;
+    const memo = new Map<string, SourceQualification>(),
+      derivedMemo = new Map<string, DerivedQualification>();
     for (const ref of this.dependencies.values()) {
       signal.throwIfAborted();
       this.work?.charge('sourceReads');
@@ -1886,7 +1881,7 @@ export class NarrativeReadScope {
     }
     for (const ref of this.products.values()) {
       this.work?.charge('sourceReads');
-      const result = await qualifyDerived({ projectPath, product: ref, signal });
+      const result = await qualifyDerived({ projectPath, product: ref, signal, memo, derivedMemo });
       if (result.status !== 'current' || !sameSourceRevision(ref, result.product))
         throw new Error(`read-dependency-changed:${ref.sourceId}`);
     }
@@ -1901,10 +1896,7 @@ export class NarrativeReadScope {
       this.work?.charge('sourceReads');
       assertQualifiedSourceReadsCurrent([source]);
     }
-    for (const assertCurrent of this.referenceAssertions.values()) assertCurrent(signal);
-    for (const assertCurrent of this.worldSelections.values()) assertCurrent(signal);
-    this.ordinalRegistrations?.assertSourcesCurrent();
-    for (const capture of this.captureAssertions.values()) capture.assertFinalSourcesCurrent();
+    this.assertPinnedSyncWitnesses(signal);
     if (this.originalBookend) this.work?.charge('sourceReads');
     this.originalBookend?.assertCurrent();
   }

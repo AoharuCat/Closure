@@ -32,7 +32,7 @@ import type {
 } from '../runtime/piDurable/globalMaterialOwner';
 import { getDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
-import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
+import { captureCurrentMainFrame } from '../security/guardedIpc';
 import { getSenderWatchedProjectDir } from '@closure/shell-core/core/watchedProjectRegistry';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
@@ -1249,7 +1249,7 @@ export async function runDocumentParseAction(
   input: DocumentParseAction,
   event: IpcMainInvokeEvent,
 ): Promise<DocumentParseState> {
-  requireCurrentMainFrame(event);
+  const capturedFrame = captureCurrentMainFrame(event);
   if (input.target.scope === 'project') {
     const watched = getSenderWatchedProjectDir(event.sender.id);
     if (!watched?.trim() || foldProjectPath(watched) !== foldProjectPath(input.target.projectPath))
@@ -1262,16 +1262,14 @@ export async function runDocumentParseAction(
   const action = Promise.resolve().then(async () => {
     assertIntakeOpen(owner);
     let admitted = false;
-    const author = () => {
-      requireCurrentMainFrame(event);
+    const author = (admit = false) => {
+      capturedFrame.assertCurrent();
       owner.assertCurrent();
       capture?.assertCurrent();
       if (!admitted) assertIntakeOpen(owner);
+      if (admit) admitted = true;
     };
-    const admitAction = () => {
-      author();
-      admitted = true;
-    };
+    const admitAction = () => author(true);
     const work = async () => {
       author();
       let job: DocumentParseJob | undefined;
@@ -2221,7 +2219,9 @@ export async function parseNativeInboxDocumentPdf(
                 cached && cachedArtifact && usableCache(cached, cachedArtifact)
                   ? cached
                   : undefined;
-              const { readPdfPageCount } = await import('@closure/media-research/research/docParsing');
+              const { readPdfPageCount } = await import(
+                '@closure/media-research/research/docParsing'
+              );
               const metadata = await readPdfPageCount(bytes);
               const original = {
                 ...structuredClone(preparing()),

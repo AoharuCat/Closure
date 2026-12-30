@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import {
+  doesEffectiveRatingTrackAllowAdult,
   narrowReadContext,
   readContextHSchema,
   readContextPovSchema,
@@ -33,8 +34,10 @@ import {
   claimSdkNwmCleanup,
   failSdkNwmGeneration,
   invalidateSdkNwmSources,
+  listActiveSdkNwmGenerations,
   listSdkNwmGenerations,
   markSdkNwmGraphEffect,
+  pruneTerminalSdkNwmGenerations,
   readSdkNwmGeneration,
   releaseSdkNwmLease,
   retireSdkNwmGeneration,
@@ -64,44 +67,49 @@ const archivedBasisContextSchema = z.object({
   h: readContextHSchema,
   t: readContextTSchema,
   pov: readContextPovSchema,
+  ratingTrack: z
+    .enum(['all_ages', 'dual_track_public', 'dual_track_adult', 'adult_only'])
+    .optional(),
+  allowAdult: z.boolean().optional(),
 });
 
-/**
- * Validate whether an active graph generation's archived `qualification.context`
- * represents an author-POV superset (either whole-book author plan or an equal/wider
- * chapter-bounded author scope) safely narrowable to `scopeContext` for non-character POVs.
- */
+/** Validate whether an archived author-POV superset context safely narrows to `scopeContext` on the same dual-track lane. */
 export function isCompatibleSupersetBasisContext(
   rawGraphContext: unknown,
   scopeContext: NativeReadContext,
+  scopeAllowAdult = false,
 ): boolean {
-  if (scopeContext.pov.kind === 'character' || scopeContext.pov.kind === 'unavailable')
+  if (
+    scopeContext.pov.kind === 'character' ||
+    scopeContext.pov.kind === 'unavailable' ||
+    scopeContext.h.kind === 'unavailable'
+  )
     return false;
-  if (scopeContext.h.kind === 'unavailable') return false;
   const parsed = archivedBasisContextSchema.safeParse(rawGraphContext);
   if (!parsed.success) return false;
-  const graphContext = parsed.data;
-  if (graphContext.pov.kind !== 'author' || graphContext.h.kind === 'unavailable') return false;
-  const graphProject = normalizeProjectKey(graphContext.projectPath);
-  const scopeProject = normalizeProjectKey(scopeContext.projectPath);
+  const g = parsed.data;
   if (
-    graphContext.workId !== scopeContext.workId ||
-    graphContext.presentationOrder.witnessSha256 !== scopeContext.presentationOrder.witnessSha256 ||
-    graphProject !== scopeProject
-  ) {
+    g.pov.kind !== 'author' ||
+    g.h.kind === 'unavailable' ||
+    typeof g.allowAdult !== 'boolean' ||
+    g.allowAdult !== scopeAllowAdult ||
+    (g.ratingTrack !== undefined &&
+      doesEffectiveRatingTrackAllowAdult(g.ratingTrack) !== g.allowAdult)
+  )
     return false;
-  }
-  const parentCtx: NativeReadContext = {
-    ...scopeContext,
-    ...graphContext,
-    projectPath: graphProject,
-  };
-  const childCtx: NativeReadContext = { ...scopeContext, projectPath: scopeProject };
-  if (graphContext.h.kind === 'whole-book-author-plan') {
-    if (graphContext.t.kind === 'unknown') return true;
-    return narrowReadContext(parentCtx, childCtx).ok;
-  }
-  return narrowReadContext(parentCtx, childCtx).ok;
+  const gProj = normalizeProjectKey(g.projectPath),
+    sProj = normalizeProjectKey(scopeContext.projectPath);
+  if (
+    g.workId !== scopeContext.workId ||
+    g.presentationOrder.witnessSha256 !== scopeContext.presentationOrder.witnessSha256 ||
+    gProj !== sProj
+  )
+    return false;
+  if (g.h.kind === 'whole-book-author-plan' && g.t.kind === 'unknown') return true;
+  return narrowReadContext(
+    { ...scopeContext, ...g, projectPath: gProj },
+    { ...scopeContext, projectPath: sProj },
+  ).ok;
 }
 
 const inspectionSchema = z.object({
@@ -120,7 +128,7 @@ const inspectionSchema = z.object({
 });
 export interface SdkNwmGenerationOptions {
   db: Database.Database;
-  runtime: Pick<SdkNwmRuntime, 'execute'>;
+  runtime: Pick<SdkNwmRuntime, 'execute'> & Partial<Pick<SdkNwmRuntime, 'pruneGraphs'>>;
   /** Actual owning project host instance. This is a cache lease tag, not a
    * native authority/fence and never a replacement for its execution owner. */
   leaseOwnerId: string;
@@ -303,7 +311,13 @@ export class SdkNwmGenerations {
       capture.assertCurrent();
       authority.signal.throwIfAborted();
       authority.assertCurrent();
-      return readSdkNwmGeneration(this.options.db, candidate.id)!;
+      const activated = readSdkNwmGeneration(this.options.db, candidate.id)!;
+      const pruned = pruneTerminalSdkNwmGenerations(this.options.db, this.options.projectId, 3);
+      if (pruned.prunedGraphNames.length > 0 && this.options.runtime.pruneGraphs)
+        void this.track(
+          this.options.runtime.pruneGraphs(pruned.prunedGraphNames).catch((err) => void err),
+        );
+      return activated;
     } catch (error) {
       failSdkNwmGeneration(
         this.options.db,
@@ -330,6 +344,7 @@ export class SdkNwmGenerations {
     scope: NarrativeReadScope;
     branchId: string;
     recipes: SdkNwmRecipes;
+    preparedCapture?: SdkNwmScopeCapture;
   }): Promise<SdkNwmViewAvailability> {
     return this.track(this.acquireSupersetView(input));
   }
@@ -388,10 +403,9 @@ export class SdkNwmGenerations {
                 this.stopping.signal,
                 leaseStop.signal,
               ]);
-              const operation = this.wrapAuthority(authority, scope, assertCurrent, signal);
               const result = await this.options.runtime.execute(
                 { ...command, binding: current.payload.binding },
-                operation,
+                this.wrapAuthority(authority, scope, assertCurrent, signal),
               );
               await this.current(scope, authority);
               assertCurrent();
@@ -407,46 +421,50 @@ export class SdkNwmGenerations {
     return { state: 'ready', lease, ...(superset ? { superset: true } : {}) };
   }
   private async acquireSupersetView(
-    input: Parameters<SdkNwmGenerations['acquire']>[0],
+    input: Parameters<SdkNwmGenerations['acquireCompatibleSuperset']>[0],
   ): Promise<SdkNwmViewAvailability> {
     this.accepting();
     this.scopeOwned(input.scope);
-    const { capture } = await prepareSdkNwmIndexView({
-      db: this.options.db,
-      scope: input.scope,
-      branchId: input.branchId,
-    });
+    const capture =
+      input.preparedCapture ??
+      (await prepareSdkNwmIndexView({ ...input, db: this.options.db })).capture;
     this.accepting();
     if (input.scope.context.pov.kind === 'character')
       return { state: 'index-required', reason: 'absent', capture };
-    const candidates = listSdkNwmGenerations(this.options.db, this.options.projectId)
+    const candidates = listActiveSdkNwmGenerations(this.options.db, this.options.projectId)
       .filter(
-        (record) =>
-          record.state === 'active' &&
-          record.effect === 'built' &&
-          record.payload.branchId === input.branchId &&
-          record.payload.workId === capture.workId &&
-          record.payload.recipes.extraction === input.recipes.extraction &&
-          record.payload.recipes.embedding === input.recipes.embedding,
+        (rec) =>
+          rec.effect === 'built' &&
+          rec.payload.branchId === input.branchId &&
+          rec.payload.workId === capture.workId &&
+          rec.payload.recipes.extraction === input.recipes.extraction &&
+          rec.payload.recipes.embedding === input.recipes.embedding,
       )
       .sort(
         (a, b) =>
           b.updatedAt - a.updatedAt || b.createdAt - a.createdAt || b.id.localeCompare(a.id),
       );
+    const allowAdult = input.scope.effectiveRatingTrack?.allowAdult ?? false;
     for (const candidate of candidates) {
       const basis = candidate.payload.basis as
         | { qualification?: { context?: unknown } }
         | undefined;
-      if (!isCompatibleSupersetBasisContext(basis?.qualification?.context, input.scope.context))
+      if (
+        !isCompatibleSupersetBasisContext(
+          basis?.qualification?.context,
+          input.scope.context,
+          allowAdult,
+        )
+      )
         continue;
       const hasCurrentOverlap = candidate.payload.projection.chunks.some((chunk) => {
-        const proof = input.scope.proofs.get(chunk.id);
+        const p = input.scope.proofs.get(chunk.id);
         return (
-          !!proof?.sourceRef &&
-          sameSourceIdentity(chunk.source, proof.sourceRef) &&
-          sameSourceRevision(chunk.source, proof.sourceRef) &&
-          proof.charStart === chunk.span.start &&
-          proof.charEnd === chunk.span.end
+          !!p?.sourceRef &&
+          sameSourceIdentity(chunk.source, p.sourceRef) &&
+          sameSourceRevision(chunk.source, p.sourceRef) &&
+          p.charStart === chunk.span.start &&
+          p.charEnd === chunk.span.end
         );
       });
       if (!hasCurrentOverlap) continue;
@@ -460,23 +478,17 @@ export class SdkNwmGenerations {
   ): Promise<SdkNwmViewAvailability> {
     this.accepting();
     this.scopeOwned(input.scope);
-    const { capture } = await prepareSdkNwmIndexView({
-      db: this.options.db,
-      scope: input.scope,
-      branchId: input.branchId,
-    });
+    const { capture } = await prepareSdkNwmIndexView({ ...input, db: this.options.db });
     this.accepting();
     const current = activeSdkNwmGeneration(this.options.db, capture);
     if (!current) return { state: 'index-required', reason: 'absent', capture };
     if (
       current.payload.recipes.extraction !== input.recipes.extraction ||
       current.payload.recipes.embedding !== input.recipes.embedding
-    ) {
+    )
       return { state: 'index-required', reason: 'recipe-changed', capture };
-    }
-    if (current.payload.binding.sourceSetSha256 !== capture.sourceSetSha256) {
+    if (current.payload.binding.sourceSetSha256 !== capture.sourceSetSha256)
       return { state: 'index-required', reason: 'source-set-changed', capture };
-    }
     await this.current(input.scope);
     return this.createLease(current, capture, input.scope, false);
   }
@@ -534,34 +546,21 @@ export class SdkNwmGenerations {
       throw new Error('sdk-nwm/recovery-marker-mismatch');
     if (inspection.state === 'built' && (!inspection.marker || !inspection.marker.complete))
       throw new Error('sdk-nwm/recovery-completion-unproved');
-    if (inspection.state === 'absent') {
-      markSdkNwmGraphEffect(
-        this.options.db,
-        id,
-        record.state === 'cleanup' ? 'dropped' : 'none',
-        Date.now(),
-        { graphName: result.graphName },
-      );
-      if (record.state === 'pending')
-        failSdkNwmGeneration(
-          this.options.db,
-          id,
-          'sdk-nwm/graph-absent-after-dispatch',
-          Date.now(),
-        );
-      if (record.state === 'active') retireSdkNwmGeneration(this.options.db, id, Date.now());
-    } else if (inspection.state === 'incomplete') {
-      markSdkNwmGraphEffect(this.options.db, id, 'unknown', Date.now(), {
+    const now = Date.now();
+    const db = this.options.db;
+    if (inspection.state === 'built') {
+      markSdkNwmGraphEffect(db, id, 'built', now, { graphName: result.graphName });
+    } else {
+      const isAbsent = inspection.state === 'absent';
+      const errCode = isAbsent ? 'sdk-nwm/graph-absent-after-dispatch' : 'sdk-nwm/incomplete-graph';
+      const nextEffect = isAbsent ? (record.state === 'cleanup' ? 'dropped' : 'none') : 'unknown';
+      markSdkNwmGraphEffect(db, id, nextEffect, now, {
         graphName: result.graphName,
-        error: 'sdk-nwm/incomplete-graph',
+        ...(isAbsent ? {} : { error: errCode }),
       });
-      if (record.state === 'pending')
-        failSdkNwmGeneration(this.options.db, id, 'sdk-nwm/incomplete-graph', Date.now());
-      if (record.state === 'active') retireSdkNwmGeneration(this.options.db, id, Date.now());
-    } else
-      markSdkNwmGraphEffect(this.options.db, id, 'built', Date.now(), {
-        graphName: result.graphName,
-      });
+      if (record.state === 'pending') failSdkNwmGeneration(db, id, errCode, now);
+      if (record.state === 'active') retireSdkNwmGeneration(db, id, now);
+    }
     return inspection.state;
   }
 

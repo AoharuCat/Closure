@@ -22,6 +22,7 @@ import type {
 } from './sqliteAdapter';
 import { BetterSqliteAdapter as Adapter } from './sqliteAdapter';
 import { applyClosurePiHostSchema } from './hostSchema';
+import { installClosurePiDurableTableIndexes } from './hostSchemaIndexes';
 import { DEFAULT_SINGLE_INSTANCE_LEASE_MS, OwnerFence } from './ownerFence';
 import { HostFactBuffer } from './hostFacts';
 import { compactHistoricalAttemptSnapshots } from './piBlobStore';
@@ -304,6 +305,7 @@ function ensureClosurePiEntriesIndexes(adapter: BetterSqliteAdapter): void {
       json_extract(record,'$.data.packet.actionId'),
       id
     ) WHERE json_extract(record,'$.kind')='closure.git-restore-action'`);
+    installClosurePiDurableTableIndexes(tx);
   });
 }
 

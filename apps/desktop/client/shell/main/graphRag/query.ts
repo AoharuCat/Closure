@@ -86,7 +86,12 @@ export async function withSdkNwmStoryChannel<T>(
       targetTrack: scope.effectiveRatingTrack.track,
       topK: input.topK,
       povContext,
-    }).catch(() => null);
+      signal,
+    }).catch((err) => {
+      if (signal.aborted) throw err;
+      return null;
+    });
+    signal.throwIfAborted();
   }
   const consumeWithThreeWay = (channel: Omit<SdkNwmStoryChannel, 'threeWay'>): Promise<T> =>
     consume({ ...channel, ...(threeWay ? { threeWay } : {}) });
@@ -145,6 +150,7 @@ export async function withSdkNwmStoryChannel<T>(
           scope,
           branchId: basis.branchId,
           recipes: basis.recipes,
+          preparedCapture: availability.capture,
         });
         if (superset.state === 'ready') {
           availability = superset;

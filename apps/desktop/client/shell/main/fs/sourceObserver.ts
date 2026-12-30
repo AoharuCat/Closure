@@ -1489,13 +1489,12 @@ export async function qualifyDerived(input: {
   product: SourceRefIdentity;
   depth?: number;
   memo?: Map<string, SourceQualification>;
+  derivedMemo?: Map<string, DerivedQualification>;
   refBudget?: { remaining: number };
   charsBudget?: { remaining: number };
 }): Promise<DerivedQualification> {
   input.signal?.throwIfAborted();
   if (input.signal) await yieldToCaller(undefined, { signal: input.signal });
-  // gate-v3 B4：顶层请求自建请求内 memo/预算（嵌套调用透传复用——O(refs) 而非 O(refs²)）。
-  // gate-v5：charsBudget 同建（同一请求的 ref/字符两种工作量一个来源，防嵌套各自重置）。
   if (
     input.memo === undefined ||
     input.refBudget === undefined ||
@@ -1504,6 +1503,7 @@ export async function qualifyDerived(input: {
     return qualifyDerived({
       ...input,
       memo: input.memo ?? new Map<string, SourceQualification>(),
+      derivedMemo: input.derivedMemo ?? new Map<string, DerivedQualification>(),
       refBudget: input.refBudget ?? { remaining: REPLAY_TOTAL_REF_CAP },
       charsBudget: input.charsBudget ?? { remaining: REPLAY_BASIS_JSON_MAX_CHARS },
     });
@@ -1518,15 +1518,26 @@ export async function qualifyDerived(input: {
     productIdentity.domain === 'world-generation' || productIdentity.domain === 'chapter-summary'
       ? productIdentity.domain
       : undefined;
+  const unverified = (
+    product: SourceRef | SourceRefIdentity,
+    reason: 'no-qualified-observation' | 'dependency-unverified',
+    detail: string,
+    includeExpected = false,
+  ): DerivedQualification => ({
+    product,
+    status: 'unverified',
+    reason,
+    detail,
+    ...(includeExpected ? { expected: product, observed: product } : {}),
+    checkedAtMs,
+    dependencies: [],
+  });
   if (derivedDomain === undefined || productIdentity.work.namespace !== 'project') {
-    return {
-      product: productIdentity,
-      status: 'unverified',
-      reason: 'no-qualified-observation',
-      detail: `derived qualification requires a project derived domain (world-generation|chapter-summary; got ${productIdentity.work.namespace}/${productIdentity.domain})`,
-      checkedAtMs,
-      dependencies: [],
-    };
+    return unverified(
+      productIdentity,
+      'no-qualified-observation',
+      `derived qualification requires a project derived domain (world-generation|chapter-summary; got ${productIdentity.work.namespace}/${productIdentity.domain})`,
+    );
   }
   const resolved = resolveProjectSource(input.projectPath, productIdentity.work);
   if (!resolved.ok) {
@@ -1540,19 +1551,29 @@ export async function qualifyDerived(input: {
     };
   }
   const work = resolved.identity;
+  const derivedMemoKey = input.derivedMemo
+    ? canonicalSourceRefJson({ work, domain: derivedDomain, sourceId: productIdentity.sourceId })
+    : undefined;
+  const cachedDerived = derivedMemoKey ? input.derivedMemo!.get(derivedMemoKey) : undefined;
+  if (cachedDerived !== undefined) return cachedDerived;
+  const replayAndRemember = async (
+    productRef: SourceRef,
+    basisJson: string | null,
+    productDescription: string,
+  ): Promise<DerivedQualification> => {
+    const res = await replayBasisClosure({ ...input, productRef, basisJson, productDescription });
+    if (derivedMemoKey && res.status === 'current') input.derivedMemo!.set(derivedMemoKey, res);
+    return res;
+  };
 
   if (derivedDomain === 'chapter-summary') {
-    // task2 S5：章摘要生成账（readChapterSummaryGeneration 纯读投影）。判据见函数头注释。
     const row = readChapterSummaryGeneration(work.registryId, productIdentity.sourceId);
     if (row === undefined) {
-      return {
-        product: productIdentity,
-        status: 'unverified',
-        reason: 'no-qualified-observation',
-        detail: `no chapter summary materialized for episode (never materialized): ${productIdentity.sourceId}`,
-        checkedAtMs,
-        dependencies: [],
-      };
+      return unverified(
+        productIdentity,
+        'no-qualified-observation',
+        `no chapter summary materialized for episode (never materialized): ${productIdentity.sourceId}`,
+      );
     }
     const productRef: SourceRef =
       row.generation === null || row.basisJson === null
@@ -1580,28 +1601,18 @@ export async function qualifyDerived(input: {
         row.generation === null
           ? 'legacy pre-generation row (summary materialized before the generation store existed)'
           : 'basis closure unprovable at materialization time (identity gate or world projection unreadable)';
-      return {
-        product: productRef,
-        status: 'unverified',
-        reason: 'dependency-unverified',
-        detail: `materialized summary row has no provable basis closure — ${cause}; explicit gap recovery only, no auto-replay`,
-        expected: productRef,
-        observed: productRef,
-        checkedAtMs,
-        dependencies: [],
-      };
+      return unverified(
+        productRef,
+        'dependency-unverified',
+        `materialized summary row has no provable basis closure — ${cause}; explicit gap recovery only, no auto-replay`,
+        true,
+      );
     }
-    return replayBasisClosure({
-      projectPath: input.projectPath,
+    return replayAndRemember(
       productRef,
-      basisJson: row.basisJson,
-      productDescription: `materialized summary generation ${row.generation}`,
-      depth: input.depth,
-      memo: input.memo,
-      refBudget: input.refBudget,
-      charsBudget: input.charsBudget,
-      signal: input.signal,
-    });
+      row.basisJson,
+      `materialized summary generation ${row.generation}`,
+    );
   }
 
   const row = getDb()
@@ -1612,14 +1623,11 @@ export async function qualifyDerived(input: {
     | { generation: number; status: string; basis_json: string | null }
     | undefined;
   if (row === undefined) {
-    return {
-      product: productIdentity,
-      status: 'unverified',
-      reason: 'no-qualified-observation',
-      detail: `no world generation recorded for episode (never extracted): ${productIdentity.sourceId}`,
-      checkedAtMs,
-      dependencies: [],
-    };
+    return unverified(
+      productIdentity,
+      'no-qualified-observation',
+      `no world generation recorded for episode (never extracted): ${productIdentity.sourceId}`,
+    );
   }
   const latestRef: SourceRef = {
     work,
@@ -1636,50 +1644,32 @@ export async function qualifyDerived(input: {
       )
       .get(work.registryId, productIdentity.sourceId) as { generation: number } | undefined;
     if (prior === undefined) {
-      return {
-        product: productIdentity,
-        status: 'unverified',
-        reason: 'no-qualified-observation',
-        detail: `latest attempt ${row.generation} is ${row.status} and no published generation exists for episode ${productIdentity.sourceId}`,
-        checkedAtMs,
-        dependencies: [],
-      };
+      return unverified(
+        productIdentity,
+        'no-qualified-observation',
+        `latest attempt ${row.generation} is ${row.status} and no published generation exists for episode ${productIdentity.sourceId}`,
+      );
     }
+    const expected: SourceRef = {
+      work,
+      domain: 'world-generation',
+      sourceId: productIdentity.sourceId,
+      clock: 'source-generation',
+      revision: `${prior.generation}:published`,
+      locator: { kind: 'world-generation', key: `${productIdentity.sourceId}#${prior.generation}` },
+    };
     return {
       product: latestRef,
       status: 'stale',
       reason: 'generation-superseded',
       detail: `latest attempt ${row.generation} is ${row.status}; current derived fact remains published generation ${prior.generation} (auditable but stale, membership unchanged)`,
-      expected: {
-        work,
-        domain: 'world-generation',
-        sourceId: productIdentity.sourceId,
-        clock: 'source-generation',
-        revision: `${prior.generation}:published`,
-        locator: {
-          kind: 'world-generation',
-          key: `${productIdentity.sourceId}#${prior.generation}`,
-        },
-      },
+      expected,
       observed: latestRef,
       checkedAtMs,
       dependencies: [],
     };
   }
-  // 最新行 published：product ref = 该成功代；依赖闭包回放（basis.sourceRefs 发布前已锁内校验，
-  // 此处逐项活读复验——这正是「任务卡 hash 未变不代表事实源未变」的运行时检查点）。回放器与
-  // chapter-summary 域共享（replayBasisClosure）。
-  return replayBasisClosure({
-    projectPath: input.projectPath,
-    productRef: latestRef,
-    basisJson: row.basis_json,
-    productDescription: `published generation ${row.generation}`,
-    depth: input.depth,
-    memo: input.memo,
-    refBudget: input.refBudget,
-    charsBudget: input.charsBudget,
-    signal: input.signal,
-  });
+  return replayAndRemember(latestRef, row.basis_json, `published generation ${row.generation}`);
 }
 
 export function verifyWorldGenerationProjectDocumentBinding(input: {
@@ -1716,6 +1706,7 @@ async function replayBasisClosure(input: {
   productDescription: string;
   depth?: number;
   memo?: Map<string, SourceQualification>;
+  derivedMemo?: Map<string, DerivedQualification>;
   refBudget?: { remaining: number };
   charsBudget?: { remaining: number };
 }): Promise<DerivedQualification> {
@@ -1890,6 +1881,7 @@ async function replayBasisClosure(input: {
           product: { work: ref.work, domain: ref.domain, sourceId: ref.sourceId },
           depth: replayDepth + 1,
           memo: input.memo,
+          derivedMemo: input.derivedMemo,
           refBudget: input.refBudget,
           charsBudget: input.charsBudget,
           signal: input.signal,

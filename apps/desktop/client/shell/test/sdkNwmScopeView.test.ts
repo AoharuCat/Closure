@@ -107,6 +107,8 @@ function fixture(character = false) {
       t: context.t,
       pov: context.pov,
       presentationOrder: context.presentationOrder,
+      ratingTrack: 'all_ages' as const,
+      allowAdult: false,
     },
     sources: [chapter],
     products: [],

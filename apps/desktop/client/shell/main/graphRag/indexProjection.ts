@@ -64,6 +64,7 @@ export async function prepareSdkNwmIndexView(input: {
       }
   } else {
     for (const chapter of scope.chapters.values()) {
+      scope.host.abort.throwIfAborted();
       if (chapter.targetPreEdit || episodes.has(chapter.episodeId)) continue;
       if (await scope.qualifyEpisode(chapter.episodeId)) episodes.add(chapter.episodeId);
       else
@@ -71,9 +72,9 @@ export async function prepareSdkNwmIndexView(input: {
           entryId: `world-generation:${chapter.episodeId}`,
           reason: 'generation-unqualified',
         });
-      await scope.revalidate();
-      scope.assertSourcesCurrent();
     }
+    await scope.revalidate();
+    scope.assertSourcesCurrent();
   }
   // Retain the exact publication/patch/subject selection across SDK/model awaits.
   // No authored name, identity description or unqualified patch enters the graph.

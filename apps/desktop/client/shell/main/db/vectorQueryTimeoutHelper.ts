@@ -13,6 +13,7 @@ export async function raceWithBoundedQueryTimeout<T>(
     : timeoutController.signal;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
+  let onCallerAbort: (() => void) | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       timedOut = true;
@@ -21,17 +22,32 @@ export async function raceWithBoundedQueryTimeout<T>(
       reject(err);
     }, timeoutMs);
     timer.unref?.();
+    if (options.callerSignal) {
+      onCallerAbort = () => {
+        const err =
+          options.callerSignal?.reason instanceof Error
+            ? options.callerSignal.reason
+            : new Error('vector-query-aborted');
+        timeoutController.abort(err);
+        reject(err);
+      };
+      options.callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
   });
   const workPromise = Promise.resolve().then(() => work(combinedSignal));
   void workPromise.catch(() => undefined);
   try {
     return await Promise.race([workPromise, timeoutPromise]);
   } catch (err) {
+    if (!timeoutController.signal.aborted) timeoutController.abort(err);
     if (options.callerSignal?.aborted) throw options.callerSignal.reason ?? err;
     if (timedOut) throw new Error(options.reason);
     throw err;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    if (onCallerAbort && options.callerSignal) {
+      options.callerSignal.removeEventListener('abort', onCallerAbort);
+    }
   }
 }
 

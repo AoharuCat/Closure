@@ -180,14 +180,14 @@ export async function readDerivedAxisUsage(
     captureFinalRead?.(finalize);
     return result;
   };
-  if (!ports.readNativeSourceUpdate) {
+  if (!input.expectedNativeView && !ports.readNativeSourceUpdate) {
     diagnostic.gaps.push('native-read-unavailable');
     return finish();
   }
   let view: WorkbenchSourceUpdateView;
   try {
     view = workbenchSourceUpdateViewSchema.parse(
-      await ports.readNativeSourceUpdate({ operation, limit: 1 }),
+      input.expectedNativeView ?? (await ports.readNativeSourceUpdate!({ operation, limit: 1 })),
     );
   } catch {
     assertRead();
@@ -308,13 +308,17 @@ export async function readDerivedAxisUsage(
     }
   }
   let after: WorkbenchSourceUpdateView | undefined;
-  try {
-    after = workbenchSourceUpdateViewSchema.parse(
-      await ports.readNativeSourceUpdate({ operation, limit: 1 }),
-    );
-  } catch {
-    assertRead();
+  if (!ports.readNativeSourceUpdate) {
     diagnostic.gaps.push('native-read-unavailable');
+  } else {
+    try {
+      after = workbenchSourceUpdateViewSchema.parse(
+        await ports.readNativeSourceUpdate({ operation, limit: 1 }),
+      );
+    } catch {
+      assertRead();
+      diagnostic.gaps.push('native-read-unavailable');
+    }
   }
   if (after) {
     if (!same(viewWitness(view), viewWitness(after))) {
@@ -382,14 +386,6 @@ export async function readDerivedAxisUsage(
   ) {
     sourceCurrent = false;
     diagnostic.gaps.push('source-not-current');
-  }
-  if (input.expectedNativeView) {
-    const finalHead = workbenchSourceUpdateViewSchema.parse(
-      await ports.readNativeSourceUpdate({ operation, limit: 1 }),
-    );
-    assertRead();
-    if (!same(viewWitness(input.expectedNativeView), viewWitness(finalHead)))
-      throw new Error('axis-usage-native-head-mismatch');
   }
   checkSources = () => {
     assertExpectedWork();

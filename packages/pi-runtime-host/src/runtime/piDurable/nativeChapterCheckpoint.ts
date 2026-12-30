@@ -14,6 +14,7 @@ import {
   reconcileOrphanedConsumedInTx,
   releaseChapterClaimInTx,
 } from './nativeChapterCheckpointOrphanRecovery';
+import { pruneSettledChapterCheckpointsInTx } from './nativeChapterCheckpointPruning';
 import {
   deleteCaseVariantCurrentRowsInTx,
   findCurrentChapterRowInTx,
@@ -184,14 +185,7 @@ export function createNativeChapterCheckpointStore(input: {
       if (request.expectedRunId !== undefined && request.expectedRunId !== row.run_id)
         return refuse('run-mismatch');
       const saved = readVersion(tx, request.parentSessionId, row, true);
-      if (row.status === 'paused') {
-        // Only seal non-paused resumable checkpoints (error/aborted) when explicitly cancelled;
-        // normal paused checkpoints remain governed by readExplicitAbortHistory / cancelChapterOperation.
-        if (
-          saved.snapshot.status === 'paused' ||
-          (!saved.qualified.cancelled && saved.qualified.cancelledOwner !== true)
-        )
-          return undefined;
+      const sealAborted = () => {
         this.persist(tx, {
           projectPath,
           parentSessionId: request.parentSessionId,
@@ -200,20 +194,21 @@ export function createNativeChapterCheckpointStore(input: {
           snapshot: { ...saved.snapshot, status: 'aborted' },
         });
         return { operation: saved.operation, runId: row.run_id };
+      };
+      if (row.status === 'paused') {
+        if (
+          saved.snapshot.status === 'paused' ||
+          (!saved.qualified.cancelled && saved.qualified.cancelledOwner !== true)
+        )
+          return undefined;
+        return sealAborted();
       }
       if (saved.qualified.cancelledOwner !== true) return undefined;
       if (row.status === 'terminal')
         return saved.snapshot.status === 'aborted'
           ? { operation: saved.operation, runId: row.run_id }
           : undefined;
-      this.persist(tx, {
-        projectPath,
-        parentSessionId: request.parentSessionId,
-        operation: saved.operation,
-        previous: refOf(request.parentSessionId, row),
-        snapshot: { ...saved.snapshot, status: 'aborted' },
-      });
-      return { operation: saved.operation, runId: row.run_id };
+      return sealAborted();
     },
     /** A proven status-only paused/resumable closeout is history, never a resume/claim grant. */
     readExplicitAbortHistory(
@@ -397,16 +392,17 @@ export function createNativeChapterCheckpointStore(input: {
           return refuse('terminal');
       } else if (request.previous || claim) return refuse('predecessor-missing');
       const revision = (row?.revision ?? 0) + 1;
-      deleteCaseVariantCurrentRowsInTx(tx, projectPath, request.parentSessionId);
+      const runId = parsed.snapshot.runId as string;
+      deleteCaseVariantCurrentRowsInTx(tx, projectPath, parentSessionId);
       tx.runSync(
         'INSERT INTO closure_pi_chapter_checkpoints(project_path,parent_session_id,run_id,revision,snapshot_hash,snapshot_json,operation_json,binding_hash,actor,deadline_ms,created_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         projectPath,
-        request.parentSessionId,
-        parsed.snapshot.runId as string,
+        parentSessionId,
+        runId,
         revision,
         parsed.hash,
         parsed.json,
-        JSON.stringify(request.operation),
+        JSON.stringify(operation),
         qualified.bindingHash,
         qualified.actor,
         qualified.deadlineMs ?? null,
@@ -415,23 +411,26 @@ export function createNativeChapterCheckpointStore(input: {
       tx.runSync(
         'INSERT INTO closure_pi_chapter_current(project_path,parent_session_id,run_id,revision,snapshot_hash,status,claim_id) VALUES(?,?,?,?,?,?,NULL) ON CONFLICT(project_path,parent_session_id) DO UPDATE SET run_id=excluded.run_id,revision=excluded.revision,snapshot_hash=excluded.snapshot_hash,status=excluded.status,claim_id=NULL',
         projectPath,
-        request.parentSessionId,
-        parsed.snapshot.runId as string,
+        parentSessionId,
+        runId,
         revision,
         parsed.hash,
         pointerStatus,
       );
+      if (terminal) {
+        pruneSettledChapterCheckpointsInTx(tx, {
+          projectPath,
+          parentSessionId,
+          runId,
+          currentRevision: revision,
+          terminalStatus: statusStr,
+        });
+      }
       if (claim && request.claim !== undefined) {
         activeClaimIds.delete(claim.id);
         claims.delete(request.claim);
       }
-      return {
-        projectPath,
-        parentSessionId: request.parentSessionId,
-        runId: parsed.snapshot.runId as string,
-        revision,
-        snapshotHash: parsed.hash,
-      };
+      return { projectPath, parentSessionId, runId, revision, snapshotHash: parsed.hash };
     },
     read(
       tx: BetterSqliteTransactionContext,
@@ -445,11 +444,11 @@ export function createNativeChapterCheckpointStore(input: {
       if (!sameCheckpointProjectPath(request.projectPath, projectPath) || !request.parentSessionId)
         return refuse('scope-mismatch');
       const row = current(tx, request.parentSessionId);
-      if (!row) return undefined;
       if (
-        row.status === 'terminal' &&
-        request.forCancellation &&
-        isVerifiedAuthorAbortRecoveryRowInTx(tx, projectPath, request.parentSessionId, row)
+        !row ||
+        (row.status === 'terminal' &&
+          request.forCancellation &&
+          isVerifiedAuthorAbortRecoveryRowInTx(tx, projectPath, request.parentSessionId, row))
       )
         return undefined;
       if (request.expectedRunId !== undefined && request.expectedRunId !== row.run_id)

@@ -1,5 +1,13 @@
-import { requireCurrentMainFrame } from '../security/guardedIpc';
-export { requireCurrentMainFrame } from '../security/guardedIpc';
+import {
+  captureCurrentMainFrame,
+  requireCurrentMainFrame,
+  type CapturedMainFrame,
+} from '../security/guardedIpc';
+export {
+  captureCurrentMainFrame,
+  requireCurrentMainFrame,
+  type CapturedMainFrame,
+} from '../security/guardedIpc';
 import type { IpcMainInvokeEvent } from 'electron';
 import {
   getSenderWatchedProjectAssociation,
@@ -7,16 +15,14 @@ import {
 } from '@closure/shell-core/core/watchedProjectRegistry';
 import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 
-/** Resolve authority from the live sender association before constructing a project host. */
-export function authorizedNativeProject(
-  event: IpcMainInvokeEvent | undefined,
+function resolveAuthorizedProjectForSender(
+  sender: IpcMainInvokeEvent['sender'],
   requestedProject: unknown,
 ): string {
-  requireCurrentMainFrame(event);
   if (typeof requestedProject !== 'string' || requestedProject.trim().length === 0) {
     throw new Error('native IPC: project-invalid');
   }
-  const senderId = event.sender.id;
+  const senderId = sender.id;
   const trustedProject =
     typeof senderId === 'number' && Number.isSafeInteger(senderId)
       ? getSenderWatchedProjectDir(senderId)
@@ -32,6 +38,15 @@ export function authorizedNativeProject(
   return trustedProject;
 }
 
+/** Resolve authority from the live sender association before constructing a project host. */
+export function authorizedNativeProject(
+  event: IpcMainInvokeEvent | undefined,
+  requestedProject: unknown,
+): string {
+  requireCurrentMainFrame(event);
+  return resolveAuthorizedProjectForSender(event.sender, requestedProject);
+}
+
 /** Sender/watch evidence only; this does not grant permission to write. */
 export interface CapturedNativeProjectAuthorization {
   readonly projectPath: string;
@@ -42,11 +57,15 @@ export interface CapturedNativeProjectAuthorization {
 export function captureAuthorizedNativeProject(
   event: IpcMainInvokeEvent | undefined,
   requestedProject: unknown,
+  preCapturedFrame?: CapturedMainFrame,
 ): CapturedNativeProjectAuthorization {
-  requireCurrentMainFrame(event);
-  const projectPath = authorizedNativeProject(event, requestedProject);
-  const sender = event.sender;
-  const frame = event.senderFrame;
+  const capturedFrame = preCapturedFrame ?? captureCurrentMainFrame(event);
+  if (preCapturedFrame) capturedFrame.assertCurrent();
+  const sender = capturedFrame.sender as IpcMainInvokeEvent['sender'];
+  if (!sender || (event && event.sender !== sender)) {
+    throw new Error('native IPC: untrusted-frame');
+  }
+  const projectPath = resolveAuthorizedProjectForSender(sender, requestedProject);
   const association = getSenderWatchedProjectAssociation(sender.id);
   if (association === undefined || association.sender !== sender) {
     throw new Error('native IPC: project-unassociated');
@@ -54,15 +73,14 @@ export function captureAuthorizedNativeProject(
   return Object.freeze({
     projectPath,
     assertCurrent(): void {
-      requireCurrentMainFrame(event);
+      capturedFrame.assertCurrent();
       if (
-        event.sender !== sender ||
-        event.senderFrame !== frame ||
+        (event && event.sender !== sender) ||
         getSenderWatchedProjectAssociation(sender.id) !== association
       ) {
         throw new Error('native IPC: project-association-changed');
       }
-      authorizedNativeProject(event, projectPath);
+      resolveAuthorizedProjectForSender(sender, projectPath);
     },
   });
 }

@@ -1,11 +1,11 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type Database from 'better-sqlite3';
 import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { readProjectDocumentSnapshotSync } from '@closure/storage-engine/sync/projectShardedReader';
 import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import * as yaml from 'yaml';
 import type {
   AuthorApplyTarget,
   AuthorDetailResult,
@@ -233,15 +233,20 @@ function targetConflict(
 function freshPresentationDoc(projectPath: string): Record<string, unknown> {
   const file = path.join(projectPath, 'project.yaml');
   assertWithinProject(projectPath, file);
-  // The high-level loadProject can repair/migrate corrupt files. Display must never invoke it.
-  let value: unknown;
+  // Pure read-only sharded loader: display must never invoke loadProject repair/migration.
+  let snapshot: ReturnType<typeof readProjectDocumentSnapshotSync>;
   try {
-    value = yaml.parse(decodeFileToUtf8(readFileSync(file)));
+    snapshot = readProjectDocumentSnapshotSync(projectPath, {
+      assertPath: (p) => assertWithinProject(projectPath, p),
+      decodeNonUtf8: true,
+      throwOnError: true,
+    });
   } catch {
     return fail('native-author-presentation-project-document-invalid');
   }
-  if (!isPlainObject(value)) return fail('native-author-presentation-project-document-invalid');
-  return value;
+  if (!snapshot || !isPlainObject(snapshot.doc))
+    return fail('native-author-presentation-project-document-invalid');
+  return snapshot.doc;
 }
 
 /** One snapshot contains witness, original/publication, versions, decisions and effect receipts. */

@@ -2,6 +2,10 @@ import {
   isRetiredSourceUpdateAttempt,
   readSourceUpdateActionHistoryInTx,
 } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import {
+  queryChildBindingsByParentSessionInTx,
+  queryOccurrencesByProducerSessionInTx,
+} from '@closure/pi-runtime-host/runtime/piDurable/hostSchemaIndexes';
 import { createHash } from 'node:crypto';
 import {
   loadAgentPrompt,
@@ -13,7 +17,6 @@ import {
 } from '@closure/desktop-agent';
 import {
   worldPatchAxisSchema,
-  worldSubjectSchema,
   sceneGraphSchema,
   isCliProtocol,
   workbenchSourceUpdatePacketSchema,
@@ -46,10 +49,9 @@ import { captureNativeSourceBasis } from './nativeOrdinarySource';
 import { validateSourceUpdateWithOwnReceipts } from './sourceUpdateExtendedReceipt';
 import {
   readNativeOperationCapture,
-  parseNativeConfiguredRole,
   type NativeOperationCapture,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
-import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import path from 'node:path';
@@ -78,8 +80,6 @@ const fail = (reason: string): never => {
   throw new Error(`native-source-update-${reason}`);
 };
 const sha = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
-const positive = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 const captures = new WeakMap<object, NativeSourceUpdateArtifact>();
 
 /** Private evidence for configured routing and supported model controls.
@@ -513,49 +513,53 @@ export function assertNativeSourceUpdateNoOverlapInTx(
     stages = packet.stages;
   const rows = tx.allSync<{ record: string; business_id: string; request_id: string }>(
     `SELECT e.record,m.business_id,b.request_id FROM entries e
-    JOIN closure_pi_session_map m ON m.conversation_id=CAST(e.conversation_id AS TEXT) AND m.map_kind='oneshot'
-    JOIN closure_pi_bindings b ON b.conversation_id=m.conversation_id AND json_extract(b.binding_json,'$.authority.revisions."closure.source-update-action"') IS NOT NULL
-    WHERE m.project_path=? AND json_extract(e.record,'$.kind')=? AND json_extract(e.record,'$.data.packet.actionId')!=?
+    CROSS JOIN closure_pi_session_map m ON m.conversation_id=CAST(e.conversation_id AS TEXT) AND m.map_kind='oneshot'
+    CROSS JOIN closure_pi_bindings b ON b.conversation_id=m.conversation_id AND json_extract(b.binding_json,'$.authority.revisions."closure.source-update-action"') IS NOT NULL
+    WHERE m.project_path=? AND json_extract(e.record,'$.kind')='${SOURCE_UPDATE_ACTION_KIND}' AND json_extract(e.record,'$.data.packet.actionId')!=?
       AND EXISTS(SELECT 1 FROM json_each(e.record,'$.data.packet.selections') c WHERE json_extract(c.value,'$.chapterId') IN (${chapters.map(() => '?').join(',')}))
       AND EXISTS(SELECT 1 FROM json_each(e.record,'$.data.packet.stages') s WHERE s.value IN (${stages.map(() => '?').join(',')})) LIMIT 32769`,
     packet.projectPath,
-    SOURCE_UPDATE_ACTION_KIND,
     packet.actionId,
     ...chapters,
     ...stages,
   );
   if (rows.length > 32768) return fail('overlap-window-exhausted');
+  const rowSessionIds = [...new Set(rows.map((r) => r.business_id))];
+  const sharedMembers = queryChildBindingsByParentSessionInTx(tx, rowSessionIds);
+  if (sharedMembers.length > 32768) return fail('overlap-membership-window-exhausted');
+  type EffectRow = { status: string; authority_json: string };
+  const sharedEffects = queryOccurrencesByProducerSessionInTx<EffectRow>(tx, rowSessionIds, {
+    columns: 'status,authority_json',
+    origin: 'native-operation-tool',
+    excludeTerminal: true,
+  });
+  if (sharedEffects.length > 32768) return fail('overlap-effect-window-exhausted');
   for (const row of rows) {
-    const { business_id: sessionId, request_id: originalRequestId } = row;
-    const operation = { projectPath: packet.projectPath, sessionId, originalRequestId };
-    const previous = readNativeSourceUpdateInTx(tx, { operation, actor });
+    const op = {
+      projectPath: packet.projectPath,
+      sessionId: row.business_id,
+      originalRequestId: row.request_id,
+    };
+    const previous = readNativeSourceUpdateInTx(tx, { operation: op, actor });
     const authority = tx.getSync<{ cancelled: number }>(
       "SELECT cancelled FROM closure_pi_authority WHERE scope='conversation' AND scope_id=?",
       previous.conversationId,
     );
-    const history = readSourceUpdateActionHistoryInTx(tx, operation, actor);
+    const history = readSourceUpdateActionHistoryInTx(tx, op, actor);
     const resultData = history.terminal?.data;
     let unknown =
       (!authority?.cancelled && resultData?.state === 'recovery') ||
       (history.latest !== undefined && history.terminal === undefined);
-    const members = tx.allSync<{ conversation_id: string; binding_json: string }>(
-      'SELECT conversation_id,binding_json FROM closure_pi_bindings LIMIT 32769',
-    );
-    if (members.length > 32768) return fail('overlap-membership-window-exhausted');
     const ids = new Set([previous.conversationId]);
-    const opHash = nativeSourceHash(operation);
-    for (const member of members) {
+    const opHash = nativeSourceHash(op);
+    for (const member of sharedMembers) {
       const binding: unknown = JSON.parse(member.binding_json);
       const refs =
-        isPlainObject(binding) &&
-        isPlainObject(binding.authority) &&
-        isPlainObject(binding.authority.revisions)
+        isPlainObject(binding) && isPlainObject(binding.authority)
           ? binding.authority.revisions
           : undefined;
-      const snapshot: unknown =
-        typeof refs?.['closure.operation'] === 'string'
-          ? JSON.parse(refs['closure.operation'])
-          : undefined;
+      const opText = isPlainObject(refs) ? refs['closure.operation'] : undefined;
+      const snapshot: unknown = typeof opText === 'string' ? JSON.parse(opText) : undefined;
       if (
         isPlainObject(snapshot) &&
         isPlainObject(snapshot.parentOperation) &&
@@ -579,12 +583,8 @@ export function assertNativeSourceUpdateNoOverlapInTx(
       if (attempts.some((item) => !isRetiredSourceUpdateAttempt(item.status, item.outcome_json)))
         unknown = true;
     }
-    const effects = tx.allSync<{ status: string; authority_json: string }>(
-      "SELECT status,authority_json FROM closure_pi_occurrences WHERE origin='native-operation-tool' AND status NOT IN ('confirmed','failed-no-effect') LIMIT 32769",
-    );
-    if (effects.length > 32768) return fail('overlap-effect-window-exhausted');
     if (
-      effects.some((item) => {
+      sharedEffects.some((item) => {
         const text = JSON.parse(item.authority_json)?.revisions?.['closure.native-tool-producer'];
         const producer = typeof text === 'string' ? JSON.parse(text) : undefined;
         return isPlainObject(producer) && nativeSourceHash(producer.operation) === opHash;
@@ -592,7 +592,7 @@ export function assertNativeSourceUpdateNoOverlapInTx(
     )
       unknown = true;
     if (!authority || unknown || (!authority.cancelled && resultData === undefined))
-      return fail(`overlapping-operation:${operation.sessionId}:${operation.originalRequestId}`);
+      return fail(`overlapping-operation:${op.sessionId}:${op.originalRequestId}`);
   }
 }
 

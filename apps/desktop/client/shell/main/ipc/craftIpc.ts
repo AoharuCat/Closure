@@ -22,9 +22,8 @@ import {
 } from '@closure/shared-contracts';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import { createDomainActionRegistrar, executeDomainAction } from '../security/domainAction';
-import { createMainProcessInternalEvent } from '../security/guardedIpc';
+import { captureCurrentMainFrame, createMainProcessInternalEvent } from '../security/guardedIpc';
 import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
-import { requireCurrentMainFrame } from './nativeMainFrame';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
@@ -676,8 +675,9 @@ export interface CraftIpcDeps {
 async function captureCraftReadContext(
   event?: IpcMainInvokeEvent,
 ): Promise<CraftMediaReadContext | undefined> {
+  let capturedFrame: ReturnType<typeof captureCurrentMainFrame>;
   try {
-    requireCurrentMainFrame(event);
+    capturedFrame = captureCurrentMainFrame(event);
   } catch {
     return undefined;
   }
@@ -685,10 +685,10 @@ async function captureCraftReadContext(
     import('../core/nativeProjectAuthority'),
     import('./projectIpc'),
   ]);
-  const projectPath = getSenderWatchedProjectDir(event.sender.id);
-  if (projectPath === undefined) return { assertCurrent: () => requireCurrentMainFrame(event) };
+  const projectPath = getSenderWatchedProjectDir(event!.sender.id);
+  if (projectPath === undefined) return { assertCurrent: () => capturedFrame.assertCurrent() };
   try {
-    return captureAuthorizedNativeProject(event, projectPath);
+    return captureAuthorizedNativeProject(event, projectPath, capturedFrame);
   } catch {
     return undefined;
   }

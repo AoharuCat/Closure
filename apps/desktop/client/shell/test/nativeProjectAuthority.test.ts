@@ -9,7 +9,7 @@ const { getWatchedDir, getWatchedAssoc } = vi.hoisted(() => ({
 }));
 
 vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
-vi.mock('../main/ipc/projectIpc', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: getWatchedDir,
   getSenderWatchedProjectAssociation: getWatchedAssoc,
 }));

@@ -30,6 +30,7 @@ import {
   type NativeReadContext,
 } from '@closure/shared-contracts';
 import { loadProject, saveProject } from '../../sync';
+import { readProjectDocumentSnapshotSync } from '@closure/storage-engine/sync/projectShardedReader';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
@@ -85,9 +86,21 @@ export const projectMetaHandler: ToolHandler = async ({ projectDir, readContext 
       },
     };
   }
-  const metaPath = path.join(projectDir, 'project.yaml');
-  const rawContent = await readTextOrNullAsync(metaPath);
-  if (rawContent === null) return { title: 'project_meta', output: '未找到项目设定文件。' };
+  let snapshot: ReturnType<typeof readProjectDocumentSnapshotSync>;
+  try {
+    snapshot = readProjectDocumentSnapshotSync(projectDir, {
+      assertPath: (p) => assertWithinProject(projectDir, p),
+      decodeNonUtf8: true,
+      throwOnError: true,
+    });
+  } catch {
+    return {
+      title: 'project_meta',
+      output: '项目主档案或分片文件损坏，无法安全读取。',
+      metadata: { ok: false, reason: 'project-document-invalid' },
+    };
+  }
+  if (!snapshot) return { title: 'project_meta', output: '未找到项目设定文件。' };
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
     resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
@@ -99,268 +112,240 @@ export const projectMetaHandler: ToolHandler = async ({ projectDir, readContext 
   if (allowAdult && !bounded) {
     return {
       title: 'project_meta',
-      output: rawContent,
+      output: snapshot.isSharded ? yaml.stringify(snapshot.doc) : snapshot.rawRootText,
       metadata: { ok: true, allowAdult: true, clipped: false },
     };
   }
 
-  try {
-    const parsed = yaml.parse(rawContent.replace(/^\uFEFF/, '')) as Record<string, unknown> | null;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const sanitized: Record<string, unknown> = structuredClone(parsed);
-      const adultScope = !allowAdult
-        ? collectProjectAdultIsolationScope(projectDir, sanitized)
-        : null;
-      const constraint = bounded ? resolveBoundedAuthorConstraint(projectDir, readContext) : null;
-      const maxEpIdx = constraint?.bounded ? constraint.maxEpisodeIndex : undefined;
+  const sanitized: Record<string, unknown> = structuredClone(snapshot.doc);
+  const adultScope = !allowAdult ? collectProjectAdultIsolationScope(projectDir, sanitized) : null;
+  const constraint = bounded ? resolveBoundedAuthorConstraint(projectDir, readContext) : null;
+  const maxEpIdx = constraint?.bounded ? constraint.maxEpisodeIndex : undefined;
 
-      if (adultScope) {
-        if (Array.isArray(sanitized.asset_cards)) {
-          sanitized.asset_cards = sanitized.asset_cards.filter((c) => {
-            if (!c || typeof c !== 'object') return false;
-            const id =
-              typeof (c as { id?: unknown }).id === 'string'
-                ? String((c as { id: string }).id).trim()
-                : '';
-            return !(id && adultScope.adultCardIds.has(id));
-          });
-        }
-        if (Array.isArray(sanitized.episode_outlines)) {
-          sanitized.episode_outlines = sanitized.episode_outlines.filter((ep) => {
-            if (!ep || typeof ep !== 'object') return false;
-            const id =
-              typeof (ep as { id?: unknown }).id === 'string'
-                ? String((ep as { id: string }).id).trim()
-                : '';
-            return !(id && adultScope.adultEpisodeIds.has(id));
-          });
-        }
-        if (
-          sanitized.novel &&
-          typeof sanitized.novel === 'object' &&
-          !Array.isArray(sanitized.novel)
-        ) {
-          const novel = sanitized.novel as Record<string, unknown>;
-          if (Array.isArray(novel.chapters)) {
-            novel.chapters = novel.chapters.filter((ch) => {
-              if (!ch || typeof ch !== 'object') return false;
-              const id =
-                typeof (ch as { id?: unknown }).id === 'string'
-                  ? String((ch as { id: string }).id).trim()
-                  : '';
-              return !(id && adultScope.adultChapterIds.has(id));
-            });
-          }
-          if (Array.isArray(novel.story_decisions)) {
-            novel.story_decisions = novel.story_decisions.filter((d) => {
-              if (!d || typeof d !== 'object') return false;
-              const id =
-                typeof (d as { id?: unknown }).id === 'string'
-                  ? String((d as { id: string }).id).trim()
-                  : '';
-              return !(id && adultScope.adultDecisionIds.has(id));
-            });
-          }
-        }
-        if (
-          sanitized.scene_graph &&
-          typeof sanitized.scene_graph === 'object' &&
-          !Array.isArray(sanitized.scene_graph)
-        ) {
-          const sg = sanitized.scene_graph as Record<string, unknown>;
-          if (Array.isArray(sg.nodes)) {
-            sg.nodes = sg.nodes.filter((n) => {
-              if (!n || typeof n !== 'object') return false;
-              const id =
-                typeof (n as { id?: unknown }).id === 'string'
-                  ? String((n as { id: string }).id).trim()
-                  : '';
-              return !(id && adultScope.adultSceneIds.has(id));
-            });
-          }
-          if (Array.isArray(sg.edges)) {
-            sg.edges = sg.edges.filter((e) => {
-              if (!e || typeof e !== 'object') return false;
-              const rec = e as Record<string, unknown>;
-              return !(
-                (typeof rec.from === 'string' && adultScope.adultSceneIds.has(rec.from)) ||
-                (typeof rec.to === 'string' && adultScope.adultSceneIds.has(rec.to))
-              );
-            });
-          }
-        }
-        if (
-          sanitized.relationship_graph &&
-          typeof sanitized.relationship_graph === 'object' &&
-          !Array.isArray(sanitized.relationship_graph)
-        ) {
-          const rg = sanitized.relationship_graph as Record<string, unknown>;
-          const removedNodeIds = new Set<string>();
-          if (Array.isArray(rg.nodes)) {
-            rg.nodes = rg.nodes.filter((n) => {
-              if (!n || typeof n !== 'object') return false;
-              const rec = n as Record<string, unknown>;
-              const cardId = typeof rec.assetCardId === 'string' ? rec.assetCardId.trim() : '';
-              if (cardId && adultScope.adultCardIds.has(cardId)) {
-                if (typeof rec.id === 'string') removedNodeIds.add(rec.id);
-                return false;
-              }
-              return true;
-            });
-          }
-          if (Array.isArray(rg.edges)) {
-            rg.edges = rg.edges.filter((e) => {
-              if (!e || typeof e !== 'object') return false;
-              const rec = e as Record<string, unknown>;
-              return !(
-                (typeof rec.from === 'string' &&
-                  (removedNodeIds.has(rec.from) || adultScope.adultCardIds.has(rec.from))) ||
-                (typeof rec.to === 'string' &&
-                  (removedNodeIds.has(rec.to) || adultScope.adultCardIds.has(rec.to)))
-              );
-            });
-          }
-        }
-        if (
-          sanitized.promise_registry &&
-          typeof sanitized.promise_registry === 'object' &&
-          !Array.isArray(sanitized.promise_registry)
-        ) {
-          const pr = sanitized.promise_registry as Record<string, unknown>;
-          if (Array.isArray(pr.promises)) {
-            pr.promises = pr.promises.filter((p) => {
-              if (!p || typeof p !== 'object') return false;
-              const id =
-                typeof (p as { id?: unknown }).id === 'string'
-                  ? String((p as { id: string }).id).trim()
-                  : '';
-              return !(id && adultScope.adultPromiseIds.has(id));
-            });
-          }
-          if (Array.isArray(pr.beats)) {
-            pr.beats = pr.beats.filter((b) => {
-              if (!b || typeof b !== 'object') return false;
-              const rec = b as Record<string, unknown>;
-              return !(
-                (typeof rec.promiseId === 'string' &&
-                  adultScope.adultPromiseIds.has(rec.promiseId)) ||
-                (typeof rec.episodeId === 'string' &&
-                  adultScope.adultEpisodeIds.has(rec.episodeId)) ||
-                (typeof rec.sceneRef === 'string' && adultScope.adultSceneIds.has(rec.sceneRef))
-              );
-            });
-          }
-        }
-        if (
-          sanitized.outline_v2 &&
-          typeof sanitized.outline_v2 === 'object' &&
-          !Array.isArray(sanitized.outline_v2)
-        ) {
-          const ov = sanitized.outline_v2 as Record<string, unknown>;
-          if (Array.isArray(ov.phases)) {
-            ov.phases = ov.phases.filter((p) => {
-              if (!p || typeof p !== 'object') return false;
-              const id =
-                typeof (p as { id?: unknown }).id === 'string'
-                  ? String((p as { id: string }).id).trim()
-                  : '';
-              return (
-                !(id && adultScope.adultPhaseIds.has(id)) &&
-                !valueContainsAdultSignal(p, adultScope.adultCustomCategoryIds)
-              );
-            });
-          }
-        }
-        if (Array.isArray(sanitized.growth_curve)) {
-          sanitized.growth_curve = sanitized.growth_curve.filter((gc) => {
-            if (!gc || typeof gc !== 'object') return false;
-            const cid =
-              typeof (gc as { character_id?: unknown }).character_id === 'string'
-                ? String((gc as { character_id: string }).character_id).trim()
-                : '';
-            return !(cid && adultScope.adultCardIds.has(cid));
-          });
-        }
-      }
-
-      if (bounded && allowedEpisodeIds !== null) {
-        if (Array.isArray(sanitized.episode_outlines)) {
-          sanitized.episode_outlines = sanitized.episode_outlines.filter((ep) => {
-            if (!ep || typeof ep !== 'object') return false;
-            const id =
-              typeof (ep as { id?: unknown }).id === 'string'
-                ? String((ep as { id: string }).id).trim()
-                : '';
-            return id ? allowedEpisodeIds.has(id) : false;
-          });
-        }
-        if (
-          sanitized.novel &&
-          typeof sanitized.novel === 'object' &&
-          !Array.isArray(sanitized.novel)
-        ) {
-          const novel = sanitized.novel as Record<string, unknown>;
-          if (Array.isArray(novel.chapters)) {
-            novel.chapters = novel.chapters.filter((ch) => {
-              if (!ch || typeof ch !== 'object') return false;
-              const rec = ch as Record<string, unknown>;
-              const refs = Array.isArray(rec.episodeRefs)
-                ? rec.episodeRefs.filter((r): r is string => typeof r === 'string')
-                : [];
-              if (refs.length > 0) return refs.some((r) => allowedEpisodeIds.has(r));
-              if (maxEpIdx !== undefined && typeof rec.sort_order === 'number')
-                return rec.sort_order <= maxEpIdx;
-              return true;
-            });
-          }
-        }
-        if (
-          sanitized.scene_graph &&
-          typeof sanitized.scene_graph === 'object' &&
-          !Array.isArray(sanitized.scene_graph)
-        ) {
-          const sg = sanitized.scene_graph as Record<string, unknown>;
-          if (Array.isArray(sg.nodes)) {
-            sg.nodes = sg.nodes.filter((n) => {
-              if (!n || typeof n !== 'object') return false;
-              const epId =
-                typeof (n as { episodeId?: unknown }).episodeId === 'string'
-                  ? String((n as { episodeId: string }).episodeId).trim()
-                  : '';
-              return !epId || allowedEpisodeIds.has(epId);
-            });
-          }
-        }
-        if (
-          sanitized.outline_v2 &&
-          typeof sanitized.outline_v2 === 'object' &&
-          !Array.isArray(sanitized.outline_v2)
-        ) {
-          const ov = sanitized.outline_v2 as Record<string, unknown>;
-          delete ov.ending_anchor;
-          delete ov.ending_direction;
-        }
-      }
-
-      const finalDoc = !allowAdult
-        ? pruneRestrictedJsonValue(sanitized, { stripAuthorOnly: false, stripAdultOnly: true })
-        : sanitized;
-      return {
-        title: 'project_meta',
-        output: yaml.stringify(finalDoc),
-        metadata: { ok: true, allowAdult, clipped: bounded },
-      };
+  if (adultScope) {
+    if (Array.isArray(sanitized.asset_cards)) {
+      sanitized.asset_cards = sanitized.asset_cards.filter((c) => {
+        if (!c || typeof c !== 'object') return false;
+        const id =
+          typeof (c as { id?: unknown }).id === 'string'
+            ? String((c as { id: string }).id).trim()
+            : '';
+        return !(id && adultScope.adultCardIds.has(id));
+      });
     }
-  } catch {
-    // Fall back to text block sanitizer below
+    if (Array.isArray(sanitized.episode_outlines)) {
+      sanitized.episode_outlines = sanitized.episode_outlines.filter((ep) => {
+        if (!ep || typeof ep !== 'object') return false;
+        const id =
+          typeof (ep as { id?: unknown }).id === 'string'
+            ? String((ep as { id: string }).id).trim()
+            : '';
+        return !(id && adultScope.adultEpisodeIds.has(id));
+      });
+    }
+    if (sanitized.novel && typeof sanitized.novel === 'object' && !Array.isArray(sanitized.novel)) {
+      const novel = sanitized.novel as Record<string, unknown>;
+      if (Array.isArray(novel.chapters)) {
+        novel.chapters = novel.chapters.filter((ch) => {
+          if (!ch || typeof ch !== 'object') return false;
+          const id =
+            typeof (ch as { id?: unknown }).id === 'string'
+              ? String((ch as { id: string }).id).trim()
+              : '';
+          return !(id && adultScope.adultChapterIds.has(id));
+        });
+      }
+      if (Array.isArray(novel.story_decisions)) {
+        novel.story_decisions = novel.story_decisions.filter((d) => {
+          if (!d || typeof d !== 'object') return false;
+          const id =
+            typeof (d as { id?: unknown }).id === 'string'
+              ? String((d as { id: string }).id).trim()
+              : '';
+          return !(id && adultScope.adultDecisionIds.has(id));
+        });
+      }
+    }
+    if (
+      sanitized.scene_graph &&
+      typeof sanitized.scene_graph === 'object' &&
+      !Array.isArray(sanitized.scene_graph)
+    ) {
+      const sg = sanitized.scene_graph as Record<string, unknown>;
+      if (Array.isArray(sg.nodes)) {
+        sg.nodes = sg.nodes.filter((n) => {
+          if (!n || typeof n !== 'object') return false;
+          const id =
+            typeof (n as { id?: unknown }).id === 'string'
+              ? String((n as { id: string }).id).trim()
+              : '';
+          return !(id && adultScope.adultSceneIds.has(id));
+        });
+      }
+      if (Array.isArray(sg.edges)) {
+        sg.edges = sg.edges.filter((e) => {
+          if (!e || typeof e !== 'object') return false;
+          const rec = e as Record<string, unknown>;
+          return !(
+            (typeof rec.from === 'string' && adultScope.adultSceneIds.has(rec.from)) ||
+            (typeof rec.to === 'string' && adultScope.adultSceneIds.has(rec.to))
+          );
+        });
+      }
+    }
+    if (
+      sanitized.relationship_graph &&
+      typeof sanitized.relationship_graph === 'object' &&
+      !Array.isArray(sanitized.relationship_graph)
+    ) {
+      const rg = sanitized.relationship_graph as Record<string, unknown>;
+      const removedNodeIds = new Set<string>();
+      if (Array.isArray(rg.nodes)) {
+        rg.nodes = rg.nodes.filter((n) => {
+          if (!n || typeof n !== 'object') return false;
+          const rec = n as Record<string, unknown>;
+          const cardId = typeof rec.assetCardId === 'string' ? rec.assetCardId.trim() : '';
+          if (cardId && adultScope.adultCardIds.has(cardId)) {
+            if (typeof rec.id === 'string') removedNodeIds.add(rec.id);
+            return false;
+          }
+          return true;
+        });
+      }
+      if (Array.isArray(rg.edges)) {
+        rg.edges = rg.edges.filter((e) => {
+          if (!e || typeof e !== 'object') return false;
+          const rec = e as Record<string, unknown>;
+          return !(
+            (typeof rec.from === 'string' &&
+              (removedNodeIds.has(rec.from) || adultScope.adultCardIds.has(rec.from))) ||
+            (typeof rec.to === 'string' &&
+              (removedNodeIds.has(rec.to) || adultScope.adultCardIds.has(rec.to)))
+          );
+        });
+      }
+    }
+    if (
+      sanitized.promise_registry &&
+      typeof sanitized.promise_registry === 'object' &&
+      !Array.isArray(sanitized.promise_registry)
+    ) {
+      const pr = sanitized.promise_registry as Record<string, unknown>;
+      if (Array.isArray(pr.promises)) {
+        pr.promises = pr.promises.filter((p) => {
+          if (!p || typeof p !== 'object') return false;
+          const id =
+            typeof (p as { id?: unknown }).id === 'string'
+              ? String((p as { id: string }).id).trim()
+              : '';
+          return !(id && adultScope.adultPromiseIds.has(id));
+        });
+      }
+      if (Array.isArray(pr.beats)) {
+        pr.beats = pr.beats.filter((b) => {
+          if (!b || typeof b !== 'object') return false;
+          const rec = b as Record<string, unknown>;
+          return !(
+            (typeof rec.promiseId === 'string' && adultScope.adultPromiseIds.has(rec.promiseId)) ||
+            (typeof rec.episodeId === 'string' && adultScope.adultEpisodeIds.has(rec.episodeId)) ||
+            (typeof rec.sceneRef === 'string' && adultScope.adultSceneIds.has(rec.sceneRef))
+          );
+        });
+      }
+    }
+    if (
+      sanitized.outline_v2 &&
+      typeof sanitized.outline_v2 === 'object' &&
+      !Array.isArray(sanitized.outline_v2)
+    ) {
+      const ov = sanitized.outline_v2 as Record<string, unknown>;
+      if (Array.isArray(ov.phases)) {
+        ov.phases = ov.phases.filter((p) => {
+          if (!p || typeof p !== 'object') return false;
+          const id =
+            typeof (p as { id?: unknown }).id === 'string'
+              ? String((p as { id: string }).id).trim()
+              : '';
+          return (
+            !(id && adultScope.adultPhaseIds.has(id)) &&
+            !valueContainsAdultSignal(p, adultScope.adultCustomCategoryIds)
+          );
+        });
+      }
+    }
+    if (Array.isArray(sanitized.growth_curve)) {
+      sanitized.growth_curve = sanitized.growth_curve.filter((gc) => {
+        if (!gc || typeof gc !== 'object') return false;
+        const cid =
+          typeof (gc as { character_id?: unknown }).character_id === 'string'
+            ? String((gc as { character_id: string }).character_id).trim()
+            : '';
+        return !(cid && adultScope.adultCardIds.has(cid));
+      });
+    }
   }
 
-  const fallbackText = !allowAdult
-    ? stripRestrictedTextBlocks(rawContent, { stripAuthorOnly: false, stripAdultOnly: true })
-    : rawContent;
+  if (bounded && allowedEpisodeIds !== null) {
+    if (Array.isArray(sanitized.episode_outlines)) {
+      sanitized.episode_outlines = sanitized.episode_outlines.filter((ep) => {
+        if (!ep || typeof ep !== 'object') return false;
+        const id =
+          typeof (ep as { id?: unknown }).id === 'string'
+            ? String((ep as { id: string }).id).trim()
+            : '';
+        return id ? allowedEpisodeIds.has(id) : false;
+      });
+    }
+    if (sanitized.novel && typeof sanitized.novel === 'object' && !Array.isArray(sanitized.novel)) {
+      const novel = sanitized.novel as Record<string, unknown>;
+      if (Array.isArray(novel.chapters)) {
+        novel.chapters = novel.chapters.filter((ch) => {
+          if (!ch || typeof ch !== 'object') return false;
+          const rec = ch as Record<string, unknown>;
+          const refs = Array.isArray(rec.episodeRefs)
+            ? rec.episodeRefs.filter((r): r is string => typeof r === 'string')
+            : [];
+          if (refs.length > 0) return refs.some((r) => allowedEpisodeIds.has(r));
+          if (maxEpIdx !== undefined && typeof rec.sort_order === 'number')
+            return rec.sort_order <= maxEpIdx;
+          return true;
+        });
+      }
+    }
+    if (
+      sanitized.scene_graph &&
+      typeof sanitized.scene_graph === 'object' &&
+      !Array.isArray(sanitized.scene_graph)
+    ) {
+      const sg = sanitized.scene_graph as Record<string, unknown>;
+      if (Array.isArray(sg.nodes)) {
+        sg.nodes = sg.nodes.filter((n) => {
+          if (!n || typeof n !== 'object') return false;
+          const epId =
+            typeof (n as { episodeId?: unknown }).episodeId === 'string'
+              ? String((n as { episodeId: string }).episodeId).trim()
+              : '';
+          return !epId || allowedEpisodeIds.has(epId);
+        });
+      }
+    }
+    if (
+      sanitized.outline_v2 &&
+      typeof sanitized.outline_v2 === 'object' &&
+      !Array.isArray(sanitized.outline_v2)
+    ) {
+      const ov = sanitized.outline_v2 as Record<string, unknown>;
+      delete ov.ending_anchor;
+      delete ov.ending_direction;
+    }
+  }
+
+  const finalDoc = !allowAdult
+    ? pruneRestrictedJsonValue(sanitized, { stripAuthorOnly: false, stripAdultOnly: true })
+    : sanitized;
   return {
     title: 'project_meta',
-    output: fallbackText,
+    output: yaml.stringify(finalDoc),
     metadata: { ok: true, allowAdult, clipped: bounded },
   };
 };

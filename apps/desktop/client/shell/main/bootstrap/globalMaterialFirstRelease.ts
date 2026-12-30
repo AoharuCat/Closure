@@ -12,7 +12,7 @@ import {
 import path from 'node:path';
 import type { GlobalMaterialLibraryStatus } from '@closure/shared-contracts';
 import type { IpcMainInvokeEvent } from 'electron';
-import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
+import { captureCurrentMainFrame } from '../security/guardedIpc';
 import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
 import type {
   GlobalMaterialOwnerRuntime,
@@ -104,12 +104,10 @@ const recoveryRequired = (error: unknown, fallback = 'global-material-owner-unav
   message: error instanceof Error ? error.message : fallback,
 });
 function captureAuthorFrame(event: IpcMainInvokeEvent): () => void {
-  requireCurrentMainFrame(event);
-  const { sender, senderFrame: frame } = event;
+  const captured = captureCurrentMainFrame(event);
   return () => {
-    requireCurrentMainFrame(event);
-    if (event.sender !== sender || event.senderFrame !== frame)
-      throw new Error('native IPC: untrusted-frame');
+    captured.assertCurrent();
+    if (event.sender !== captured.sender) throw new Error('native IPC: untrusted-frame');
   };
 }
 function captureScopedAuthor(

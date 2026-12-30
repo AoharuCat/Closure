@@ -8,7 +8,7 @@ import type { TransformersModule } from '../transformersBackend';
 import * as runtimeCatalog from './runtimeCatalog';
 import type { EmbeddingRuntimeCatalog, OrtComponentCatalog } from './runtimeCatalog';
 import {
-  isLinkFreeRuntimeDirectory,
+  inspectLinkFreeRuntimeDirectory,
   resolveEmbeddingRuntimeRoot,
   type ResolveEmbeddingRuntimeRootOptions,
   type ResolvedEmbeddingRuntimeRoot,
@@ -110,6 +110,33 @@ export function ortComponentCatalog(
   }
   return undefined;
 }
+function assertAdmittedCatalog<T extends EmbeddingRuntimeCatalog | OrtComponentCatalog>(
+  label: string,
+  catalog: T | undefined,
+  platform: string,
+  arch: string,
+): asserts catalog is T {
+  if (
+    !catalog ||
+    catalog.platform !== platform ||
+    catalog.arch !== arch ||
+    catalog.checksumCalibrated === false ||
+    catalog.files.length === 0 ||
+    catalog.missingArtifacts.length > 0
+  ) {
+    const reason =
+      catalog && catalog.missingArtifacts.length > 0
+        ? catalog.missingArtifacts.map((item) => item.name + '@' + item.version).join(', ')
+        : catalog?.checksumCalibrated === false
+          ? 'checksum calibration required'
+          : 'unsupported CPU target';
+    throw new LocalEmbeddingError(
+      'unavailable',
+      `${label} is not admitted for ${platform}/${arch}: ${reason}`,
+    );
+  }
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object';
 }
@@ -153,11 +180,19 @@ async function checkDirectory(
       }
     });
   }
-  const isLinkFreeRoot = async (): Promise<boolean> =>
-    isLinkFreeRuntimeDirectory(root, process.platform);
   const state = async (nextSignal?: AbortSignal): Promise<string> => {
     nextSignal?.throwIfAborted();
-    if (!(await isLinkFreeRoot())) throw artifactError('Runtime root traverses a link');
+    const rootStatus = await inspectLinkFreeRuntimeDirectory(root, process.platform);
+    if (rootStatus.status === 'missing') {
+      throw new LocalEmbeddingError(
+        'unavailable',
+        `Runtime root directory is missing: ${root}`,
+        rootStatus.cause === undefined ? undefined : { cause: rootStatus.cause },
+      );
+    }
+    if (rootStatus.status === 'not-directory')
+      throw artifactError('Runtime root is not a directory');
+    if (rootStatus.status !== 'ok') throw artifactError('Runtime root traverses a link');
     const records: string[][] = [];
     const names = ['', ...tree.keys()]
       .filter((name, index, all) => all.indexOf(name) === index)
@@ -261,28 +296,7 @@ export async function admitEmbeddingRuntime(
   const platform = options?.platform ?? process.platform;
   const arch = options?.arch ?? process.arch;
   const catalog = options?.catalog ?? embeddingRuntimeCatalog(platform, arch);
-  if (
-    !catalog ||
-    catalog.platform !== platform ||
-    catalog.arch !== arch ||
-    catalog.checksumCalibrated === false ||
-    catalog.files.length === 0 ||
-    catalog.missingArtifacts.length > 0
-  ) {
-    throw new LocalEmbeddingError(
-      'unavailable',
-      'Embedding runtime closure is not admitted for ' +
-        platform +
-        '/' +
-        arch +
-        ': ' +
-        (catalog && catalog.missingArtifacts.length > 0
-          ? catalog.missingArtifacts.map((item) => item.name + '@' + item.version).join(', ')
-          : catalog?.checksumCalibrated === false
-            ? 'checksum calibration required'
-            : 'unsupported CPU target'),
-    );
-  }
+  assertAdmittedCatalog('Embedding runtime closure', catalog, platform, arch);
   const checked = await checkDirectory(directory, catalog.files, signal);
   const admission: EmbeddingRuntimeAdmission = Object.freeze({
     directory: checked.directory,
@@ -310,28 +324,7 @@ export async function admitEmbeddingRuntimeFromRoots(
   const platform = options.platform ?? process.platform;
   const arch = options.arch ?? process.arch;
   const catalog = options.catalog ?? embeddingRuntimeCatalog(platform, arch);
-  if (
-    !catalog ||
-    catalog.platform !== platform ||
-    catalog.arch !== arch ||
-    catalog.checksumCalibrated === false ||
-    catalog.files.length === 0 ||
-    catalog.missingArtifacts.length > 0
-  ) {
-    throw new LocalEmbeddingError(
-      'unavailable',
-      'Embedding runtime closure is not admitted for ' +
-        platform +
-        '/' +
-        arch +
-        ': ' +
-        (catalog && catalog.missingArtifacts.length > 0
-          ? catalog.missingArtifacts.map((item) => item.name + '@' + item.version).join(', ')
-          : catalog?.checksumCalibrated === false
-            ? 'checksum calibration required'
-            : 'unsupported CPU target'),
-    );
-  }
+  assertAdmittedCatalog('Embedding runtime closure', catalog, platform, arch);
   const resolved = await resolveEmbeddingRuntimeRoot({
     bundledRoot: options.bundledRoot,
     userDataRoot: options.userDataRoot,
@@ -368,28 +361,7 @@ export async function admitOrtComponent(
 
   if (hasV2OrtCatalog) {
     const catalog = options?.catalog ?? ortComponentCatalog(platform, arch);
-    if (
-      !catalog ||
-      catalog.platform !== platform ||
-      catalog.arch !== arch ||
-      catalog.checksumCalibrated === false ||
-      catalog.files.length === 0 ||
-      catalog.missingArtifacts.length > 0
-    ) {
-      throw new LocalEmbeddingError(
-        'unavailable',
-        'ORT component-only diagnostic catalog is not admitted for ' +
-          platform +
-          '/' +
-          arch +
-          ': ' +
-          (catalog && catalog.missingArtifacts.length > 0
-            ? catalog.missingArtifacts.map((item) => item.name + '@' + item.version).join(', ')
-            : catalog?.checksumCalibrated === false
-              ? 'checksum calibration required'
-              : 'unsupported CPU target'),
-      );
-    }
+    assertAdmittedCatalog('ORT component-only diagnostic catalog', catalog, platform, arch);
     const checked = await checkDirectory(directory, catalog.files, signal);
     const admission: OrtComponentAdmission = Object.freeze({
       directory: checked.directory,

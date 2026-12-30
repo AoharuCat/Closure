@@ -109,13 +109,18 @@ export function createOperationSourceReceiptsSelector(deps: {
     for (const [key, value] of Object.entries(expectedSourceRevisions ?? {}))
       if (typeof value !== 'string' || root.revisions[key] !== value)
         return sessionRefusal('native-operation-source-basis-mismatch');
-    const scanRows = tx.allSync<
-      Omit<NativeChapterSourceOccurrenceRow, 'evidence_json' | 'result_json'>
-    >(
-      'SELECT occurrence_key,tool_id,origin,session_id,params_hash,manifest_revision,status,authority_json FROM closure_pi_occurrences WHERE origin IN (?,?) ORDER BY rowid LIMIT 32769',
-      'native-operation-tool',
-      'native-author-profile-auto',
-    );
+    const scanRows = confirmedAccept
+      ? tx.allSync<Omit<NativeChapterSourceOccurrenceRow, 'evidence_json' | 'result_json'>>(
+          "SELECT occurrence_key,tool_id,origin,session_id,params_hash,manifest_revision,status,authority_json FROM closure_pi_occurrences WHERE origin=? AND status!='failed-no-effect' AND tool_id=? AND params_hash=? ORDER BY rowid LIMIT 32769",
+          'native-operation-tool',
+          'accept_chapter_candidate',
+          confirmedAccept.paramsHash,
+        )
+      : tx.allSync<Omit<NativeChapterSourceOccurrenceRow, 'evidence_json' | 'result_json'>>(
+          "SELECT occurrence_key,tool_id,origin,session_id,params_hash,manifest_revision,status,authority_json FROM closure_pi_occurrences WHERE origin IN (?,?) AND status!='failed-no-effect' ORDER BY rowid LIMIT 32769",
+          'native-operation-tool',
+          'native-author-profile-auto',
+        );
     if (scanRows.length > 32768)
       return sessionRefusal('native-operation-source-occurrence-window-exhausted');
     const groups = new Map<
@@ -128,16 +133,13 @@ export function createOperationSourceReceiptsSelector(deps: {
     const activeSyncParent = currentActiveSyncChapterStateParent();
     const liveDispatchingConversationId = currentLiveDispatchingConversationId();
     for (const scanRow of scanRows) {
-      if (
-        confirmedAccept &&
-        (scanRow.origin !== 'native-operation-tool' ||
-          scanRow.tool_id !== 'accept_chapter_candidate' ||
-          scanRow.params_hash !== confirmedAccept.paramsHash)
-      )
-        continue;
-      const { authority, producer, producerLineageHash } = parseCachedOccurrenceProducer(
-        scanRow.authority_json,
-      );
+      const {
+        authority,
+        producer,
+        producerOperationHash,
+        producerLineageHash,
+        producerLineageRefHashes,
+      } = parseCachedOccurrenceProducer(scanRow.authority_json);
       if (
         authority.projectPath !== projectPath &&
         producer.operation.projectPath !== projectPath &&
@@ -149,8 +151,8 @@ export function createOperationSourceReceiptsSelector(deps: {
         producer.role === 'character-graph' &&
         producer.invocationKey === 'fixed-author-action' &&
         producer.operation.sessionId === `character-graph:${producer.conversationId}` &&
-        nativeSourceHash(producer.operation) !== receiptScopeHash &&
-        !producer.lineage.some((ref) => nativeSourceHash(ref) === receiptScopeHash)
+        producerOperationHash !== receiptScopeHash &&
+        !producerLineageRefHashes.has(receiptScopeHash)
       ) {
         const graphRow = tx.getSync<{ binding_json: string }>(
           'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
@@ -168,8 +170,8 @@ export function createOperationSourceReceiptsSelector(deps: {
       }
       if (
         scanRow.origin === 'native-author-profile-auto' &&
-        nativeSourceHash(producer.operation) !== receiptScopeHash &&
-        !producer.lineage.some((ref) => nativeSourceHash(ref) === receiptScopeHash)
+        producerOperationHash !== receiptScopeHash &&
+        !producerLineageRefHashes.has(receiptScopeHash)
       )
         continue;
       const verifiedOriginal = resolveHistoryBinding(producer.operation);
@@ -243,7 +245,6 @@ export function createOperationSourceReceiptsSelector(deps: {
             return sessionRefusal('native-profile-source-live-effect-unproved');
           continue;
         }
-        if (row.status === 'failed-no-effect') continue;
         profileReceipts.push(
           readNativeProfileSourceReceiptInTx(tx, { producer, operand, binding, occurrence: row }),
         );
@@ -352,7 +353,7 @@ export function createOperationSourceReceiptsSelector(deps: {
                 nativeSourceHash(self.mention)
           )
             return sessionRefusal('native-mention-live-progress-mismatch');
-        } else if (row.status !== 'failed-no-effect') {
+        } else {
           if (row.status !== 'confirmed')
             return sessionRefusal('native-operation-tool-effect-unknown');
           qualifyNativeMentionReceipt(

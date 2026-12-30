@@ -34,7 +34,10 @@ import {
   type ThreeWayPovContext,
 } from '@closure/storage-engine/graphRag/threeWayGenCache';
 import { hasSqliteTable } from '@closure/storage-engine/db/vectorSpaceProbe';
-import { embeddingAllowedForProject, isProjectIdLocalOnly } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
+import {
+  embeddingAllowedForProject,
+  isProjectIdLocalOnly,
+} from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
 export interface ProductionThreeWayEmbedder {
   readonly modelSig: string;
   readonly embedDocuments: (texts: readonly string[], signal?: AbortSignal) => Promise<number[][]>;
@@ -216,14 +219,11 @@ function loadNarrativeChapterOrderMapSafe(projectDir: string): Map<string, numbe
   const register = (rawId: unknown) => {
     if (typeof rawId !== 'string') return;
     const clean = rawId.trim().replace(/\.md$/i, '');
-    if (clean && !orderMap.has(clean)) {
-      orderMap.set(clean, orderMap.size);
-    }
+    if (clean && !orderMap.has(clean)) orderMap.set(clean, orderMap.size);
   };
   try {
     const parsed = readCachedProjectRecordSafe(projectDir);
     if (!parsed || typeof parsed !== 'object') return orderMap;
-
     const novel = (
       parsed.novel && typeof parsed.novel === 'object' ? parsed.novel : null
     ) as Record<string, unknown> | null;
@@ -238,11 +238,11 @@ function loadNarrativeChapterOrderMapSafe(projectDir: string): Map<string, numbe
         : typeof c.sortOrder === 'number'
           ? c.sortOrder
           : Number.MAX_SAFE_INTEGER;
-    const sortedChapters = [...chapters]
+    for (const ch of [...chapters]
       .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
-      .sort((a, b) => sortOrd(a) - sortOrd(b));
-    for (const ch of sortedChapters) register(ch.id);
-
+      .sort((a, b) => sortOrd(a) - sortOrd(b))) {
+      register(ch.id);
+    }
     const volumes = Array.isArray(parsed.volumes)
       ? parsed.volumes
       : Array.isArray(novel?.volumes)
@@ -253,11 +253,9 @@ function loadNarrativeChapterOrderMapSafe(projectDir: string): Map<string, numbe
         vol && typeof vol === 'object' && Array.isArray((vol as Record<string, unknown>).chapters)
           ? ((vol as Record<string, unknown>).chapters as unknown[])
           : [];
-      for (const ch of volChapters) {
+      for (const ch of volChapters)
         register(typeof ch === 'string' ? ch : (ch as Record<string, unknown> | null)?.id);
-      }
     }
-
     const outline = (
       parsed.outline && typeof parsed.outline === 'object' ? parsed.outline : novel?.outline
     ) as Record<string, unknown> | null;
@@ -348,49 +346,17 @@ export function materializeStoryGraphFromProjectDb(ctx: DerivedGraphBuildContext
   }
 
   const edges: StoryGraphEdge[] = [];
-  const edgeAcc = new Map<
-    string,
-    {
-      srcNodeId: string;
-      tgtNodeId: string;
-      relationType: string;
-      chapterId: string | null;
-      chapterOrder: number;
-      weight: number;
-      ratingScope: RatingScope;
-      evidenceChunkIds: Set<string>;
-    }
-  >();
-
-  const addEdge = (
-    srcNodeId: string,
-    tgtNodeId: string,
-    relationType: string,
-    chapterId: string | null,
-    chapterOrder: number,
-    ratingScope: RatingScope,
-    chunkKey: string,
-  ) => {
-    const edgeKey = `${srcNodeId}|${tgtNodeId}|${chapterId ?? ''}|${relationType}`;
-    const prev = edgeAcc.get(edgeKey);
-    if (prev) {
-      prev.weight += 1;
-      prev.evidenceChunkIds.add(chunkKey);
-      if (ratingScope === 'adult_only') prev.ratingScope = 'adult_only';
-    } else {
-      edgeAcc.set(edgeKey, {
-        srcNodeId,
-        tgtNodeId,
-        relationType,
-        chapterId,
-        chapterOrder,
-        weight: 1,
-        ratingScope,
-        evidenceChunkIds: new Set([chunkKey]),
-      });
-    }
+  type EdgeAccItem = {
+    srcNodeId: string;
+    tgtNodeId: string;
+    relationType: string;
+    chapterId: string | null;
+    chapterOrder: number;
+    weight: number;
+    ratingScope: RatingScope;
+    evidenceChunkIds: Set<string>;
   };
-
+  const edgeAcc = new Map<string, EdgeAccItem>();
   const addBidirEdge = (
     a: string,
     b: string,
@@ -400,8 +366,29 @@ export function materializeStoryGraphFromProjectDb(ctx: DerivedGraphBuildContext
     ratingScope: RatingScope,
     chunkKey: string,
   ) => {
-    addEdge(a, b, relationType, chapterId, chapterOrder, ratingScope, chunkKey);
-    addEdge(b, a, relationType, chapterId, chapterOrder, ratingScope, chunkKey);
+    for (const [srcNodeId, tgtNodeId] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const edgeKey = `${srcNodeId}|${tgtNodeId}|${chapterId ?? ''}|${relationType}`;
+      const prev = edgeAcc.get(edgeKey);
+      if (prev) {
+        prev.weight += 1;
+        prev.evidenceChunkIds.add(chunkKey);
+        if (ratingScope === 'adult_only') prev.ratingScope = 'adult_only';
+      } else {
+        edgeAcc.set(edgeKey, {
+          srcNodeId,
+          tgtNodeId,
+          relationType,
+          chapterId,
+          chapterOrder,
+          weight: 1,
+          ratingScope,
+          evidenceChunkIds: new Set([chunkKey]),
+        });
+      }
+    }
   };
 
   for (const ch of chunks) {
@@ -489,17 +476,20 @@ export interface TryQueryThreeWayInput {
   readonly topK?: number;
   readonly povContext?: ThreeWayPovContext;
   readonly genCache?: ThreeWayGenCache;
+  readonly signal?: AbortSignal;
 }
 
 export async function tryQueryThreeWayProjectRetrieval(
   input: TryQueryThreeWayInput,
 ): Promise<ThreeWayRetrievalResult | null> {
+  input.signal?.throwIfAborted();
   const {
     isProjectSqliteDatabaseOpen,
     openProjectSqliteDatabase,
     PROJECT_SQLITE_SCHEMA_VERSION,
     resolveProjectSqlitePath,
   } = await import('@closure/storage-engine/db/projectDatabase');
+  input.signal?.throwIfAborted();
   const dbPath = resolveProjectSqlitePath(input.projectDir);
   const alreadyOpen = isProjectSqliteDatabaseOpen(input.projectDir);
   if (!alreadyOpen && !existsSync(dbPath)) return null;
@@ -510,6 +500,7 @@ export async function tryQueryThreeWayProjectRetrieval(
   const isCharPov = input.povContext?.kind === 'character';
 
   const runOnDb = async (db: Database.Database): Promise<ThreeWayRetrievalResult | null> => {
+    input.signal?.throwIfAborted();
     if (readProjectDbSchemaVersion(db) < PROJECT_SQLITE_SCHEMA_VERSION) return null;
     try {
       const candidates = resolveProjectIdReadCandidates(input.projectDir, input.projectId);
@@ -522,31 +513,27 @@ export async function tryQueryThreeWayProjectRetrieval(
               | undefined
           )?.cnt,
         );
-      let effectiveProjectId: string | null = null;
-      for (const cid of candidates) {
-        if (
-          (hasBeliefs && hasRows('epistemic_belief_vectors', cid)) ||
-          hasRows('derived_index_chunks', cid)
-        ) {
-          effectiveProjectId = cid;
-          break;
-        }
-      }
+      const effectiveProjectId =
+        candidates.find(
+          (cid) =>
+            (hasBeliefs && hasRows('epistemic_belief_vectors', cid)) ||
+            hasRows('derived_index_chunks', cid),
+        ) ?? null;
       if (!effectiveProjectId) return null;
+      input.signal?.throwIfAborted();
       const topK = input.topK ?? 16;
       const embedder = await resolveProductionThreeWayEmbedder(effectiveProjectId);
+      input.signal?.throwIfAborted();
       const gens = readProjectGenerationsSafe(db, effectiveProjectId, isCharPov);
       const cacheKey = buildThreeWayGenCacheKey({
+        ...gens,
         projectDir: input.projectDir,
-        activeGeneration: gens.activeGeneration,
-        graphGeneration: gens.graphGeneration,
         effectiveRatingTrack: input.targetTrack,
         povKey: formatThreeWayPovKey(input.povContext),
         query: input.query,
         chapterTimeHorizon: input.chapterTimeHorizon,
         topK,
         modelSig: embedder?.modelSig,
-        epistemicStamp: gens.epistemicStamp,
       });
       const genCache = input.genCache ?? getSharedThreeWayGenCache();
       const cached = genCache.get(cacheKey);
@@ -554,6 +541,13 @@ export async function tryQueryThreeWayProjectRetrieval(
       const { executeThreeWayRetrieval } = await import(
         '@closure/storage-engine/graphRag/threeWayRetrieval'
       );
+      input.signal?.throwIfAborted();
+      const deadline = AbortSignal.timeout(30_000);
+      const querySignal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
+      const embedQuery = embedder
+        ? (texts: readonly string[], sig?: AbortSignal) =>
+            embedder.embedQueries(texts, sig ? AbortSignal.any([querySignal, sig]) : querySignal)
+        : undefined;
       const result = await executeThreeWayRetrieval({
         db,
         projectDir: input.projectDir,
@@ -564,12 +558,15 @@ export async function tryQueryThreeWayProjectRetrieval(
         targetTrack: input.targetTrack,
         ratingScope,
         topK,
+        signal: querySignal,
         ...(input.povContext ? { povContext: input.povContext } : {}),
-        ...(embedder ? { modelSig: embedder.modelSig, embedQuery: embedder.embedQueries } : {}),
+        ...(embedder && embedQuery ? { modelSig: embedder.modelSig, embedQuery } : {}),
       });
+      querySignal.throwIfAborted();
       genCache.set(cacheKey, result);
       return result;
-    } catch {
+    } catch (err) {
+      if (input.signal?.aborted) throw err;
       return null;
     }
   };

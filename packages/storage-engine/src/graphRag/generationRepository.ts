@@ -10,6 +10,14 @@ import {
 } from '@closure/shared-contracts';
 import { sdkNwmProjectionSchema, sdkNwmViewBindingSchema } from '@closure/shared-contracts/server';
 import { canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
+import { SDK_NWM_GENERATION_SCHEMA, initSdkNwmGenerationSchema } from '../db/sdkNwmSchema';
+export {
+  pruneTerminalSdkNwmGenerations,
+  pruneTerminalSdkNwmGenerationsAllProjects,
+  readActiveSdkNwmGenerationSummary,
+} from './generationPruneAndSummary';
+
+export { SDK_NWM_GENERATION_SCHEMA, initSdkNwmGenerationSchema };
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const sdkNwmGenerationPayloadSchema = z.strictObject({
@@ -47,44 +55,6 @@ export interface SdkNwmScopeHead {
   epoch: number;
   activeId: string | null;
   desiredId: string | null;
-}
-
-/** Installed only by the real registry initSchema callsite after ownership
- * transfer. This module never opens a database or silently initializes on read. */
-export const SDK_NWM_GENERATION_SCHEMA = `
-CREATE TABLE IF NOT EXISTS closure_sdk_nwm_scope (
-  project_id TEXT NOT NULL, work_id TEXT NOT NULL, branch_id TEXT NOT NULL, scope_key TEXT NOT NULL,
-  epoch INTEGER NOT NULL CHECK(epoch >= 0), active_id TEXT, desired_id TEXT,
-  PRIMARY KEY(project_id, work_id, branch_id, scope_key)
-);
-CREATE TABLE IF NOT EXISTS closure_sdk_nwm_generation (
-  id TEXT PRIMARY KEY, project_id TEXT NOT NULL, work_id TEXT NOT NULL, branch_id TEXT NOT NULL,
-  scope_key TEXT NOT NULL, view_key TEXT NOT NULL, operation_id TEXT NOT NULL,
-  epoch INTEGER NOT NULL CHECK(epoch > 0), revision INTEGER NOT NULL DEFAULT 1 CHECK(revision > 0),
-  state TEXT NOT NULL CHECK(state IN ('pending','active','failed','superseded','cleanup')),
-  effect TEXT NOT NULL CHECK(effect IN ('none','building','unknown','built','dropping','dropped')),
-  payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), graph_name TEXT, error TEXT,
-  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-  UNIQUE(project_id, work_id, operation_id)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS closure_sdk_nwm_one_active
-  ON closure_sdk_nwm_generation(project_id,work_id,branch_id,scope_key) WHERE state='active';
-CREATE INDEX IF NOT EXISTS closure_sdk_nwm_generation_scope
-  ON closure_sdk_nwm_generation(project_id,work_id,branch_id,scope_key,state);
-CREATE TABLE IF NOT EXISTS closure_sdk_nwm_dependency (
-  generation_id TEXT NOT NULL REFERENCES closure_sdk_nwm_generation(id) ON DELETE CASCADE,
-  ordinal INTEGER NOT NULL, source_identity TEXT NOT NULL, source_json TEXT NOT NULL CHECK(json_valid(source_json)),
-  PRIMARY KEY(generation_id, ordinal)
-);
-CREATE INDEX IF NOT EXISTS closure_sdk_nwm_dependency_source ON closure_sdk_nwm_dependency(source_identity);
-CREATE TABLE IF NOT EXISTS closure_sdk_nwm_lease (
-  lease_id TEXT PRIMARY KEY, generation_id TEXT NOT NULL REFERENCES closure_sdk_nwm_generation(id) ON DELETE RESTRICT,
-  owner_id TEXT NOT NULL, acquired_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS closure_sdk_nwm_lease_generation ON closure_sdk_nwm_lease(generation_id);
-`;
-export function initSdkNwmGenerationSchema(db: Database.Database): void {
-  db.exec(SDK_NWM_GENERATION_SCHEMA);
 }
 
 interface Row {
@@ -494,6 +464,19 @@ export function listSdkNwmGenerations(
   return (
     db
       .prepare('SELECT * FROM closure_sdk_nwm_generation WHERE project_id=? ORDER BY created_at,id')
+      .all(projectId) as Row[]
+  ).map(record);
+}
+
+export function listActiveSdkNwmGenerations(
+  db: Database.Database,
+  projectId: string,
+): SdkNwmGenerationRecord[] {
+  return (
+    db
+      .prepare(
+        "SELECT * FROM closure_sdk_nwm_generation WHERE project_id=? AND state='active' ORDER BY created_at,id",
+      )
       .all(projectId) as Row[]
   ).map(record);
 }

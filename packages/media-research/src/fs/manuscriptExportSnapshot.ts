@@ -33,6 +33,12 @@ import {
   sanitizePublicManuscriptText,
   type VisualExportProjectBindings,
 } from './manuscriptExportVisuals';
+import {
+  assembleManuscriptProjectDocument,
+  buildManuscriptDocumentProof,
+  checkRawManuscriptBounds,
+  resolveManuscriptLimits,
+} from './manuscriptExportShards';
 
 export {
   MANUSCRIPT_EXPORT_LIMITS,
@@ -97,19 +103,6 @@ const hash = (value: Uint8Array | string) => createHash('sha256').update(value).
 const fail = (code: ManuscriptExportErrorCode, message: string, relativePath?: string): never => {
   throw new ManuscriptExportSnapshotError(code, message, relativePath);
 };
-function limitsFor(value: Partial<ManuscriptExportLimits>): ManuscriptExportLimits {
-  const limits = { ...MANUSCRIPT_EXPORT_LIMITS, ...value };
-  for (const key of Object.keys(MANUSCRIPT_EXPORT_LIMITS) as (keyof ManuscriptExportLimits)[]) {
-    if (
-      !Number.isSafeInteger(limits[key]) ||
-      limits[key] <= 0 ||
-      limits[key] > MANUSCRIPT_EXPORT_LIMITS[key]
-    ) {
-      fail('limit-exceeded', `Invalid or raised manuscript export limit: ${key}`);
-    }
-  }
-  return limits;
-}
 function guardedPath(projectPath: string, relativePath: string): string {
   const target = path.resolve(projectPath, relativePath);
   try {
@@ -311,32 +304,6 @@ function proof(
     sourceRef,
   };
 }
-function checkRawManuscriptBounds(raw: unknown, limits: ManuscriptExportLimits): void {
-  if (raw === null || typeof raw !== 'object' || !('novel' in raw)) return;
-  const novel = raw.novel;
-  if (
-    novel === null ||
-    typeof novel !== 'object' ||
-    !('chapters' in novel) ||
-    !Array.isArray(novel.chapters)
-  )
-    return;
-  if (novel.chapters.length > limits.chapterCount)
-    fail('limit-exceeded', 'Chapter count limit exceeded');
-  for (const chapter of novel.chapters) {
-    if (
-      chapter !== null &&
-      typeof chapter === 'object' &&
-      'sections' in chapter &&
-      Array.isArray(chapter.sections) &&
-      chapter.sections.length !== 1
-    )
-      fail(
-        'chapter-list-mismatch',
-        'Canonical disk derivation requires exactly one source file per chapter',
-      );
-  }
-}
 async function captureOnce(
   input: ManuscriptExportRequest,
   ports: ManuscriptExportReadPorts,
@@ -385,13 +352,40 @@ async function captureOnce(
     identities,
     'project-read-failed',
   );
-  let doc: ReturnType<typeof requireProjectDocumentLenient>;
+  let rawRoot: unknown;
   try {
     if (!isUtf8(documentFile.bytes)) throw new Error('project.yaml is not UTF-8');
     // YAML 1.2 Core schema keeps ISO timestamps as strings while supporting standard unquoted YAML keys/values.
-    const raw: unknown = yaml.parse(documentFile.bytes.toString('utf8').replace(/^\uFEFF/, ''));
-    checkRawManuscriptBounds(raw, limits);
-    doc = requireProjectDocumentLenient(raw, 'manuscriptExportSnapshot');
+    rawRoot = yaml.parse(documentFile.bytes.toString('utf8').replace(/^\uFEFF/, ''));
+  } catch (error) {
+    return fail(
+      'project-read-failed',
+      `Project document is invalid: ${String(error)}`,
+      'project.yaml',
+    );
+  }
+  const assembledDoc = await assembleManuscriptProjectDocument({
+    projectPath,
+    rawRoot,
+    rootBytes: documentFile.bytes,
+    maxProjectDocumentBytes: limits.projectDocumentBytes,
+    lstatSync: fs.lstatSync,
+    readShard: (relPath, maxBytes) =>
+      readBytes(
+        projectPath,
+        realProjectPath,
+        relPath,
+        maxBytes,
+        fs,
+        identities,
+        'project-read-failed',
+      ),
+    fail,
+  });
+  let doc: ReturnType<typeof requireProjectDocumentLenient>;
+  try {
+    checkRawManuscriptBounds(assembledDoc.raw, limits, fail);
+    doc = requireProjectDocumentLenient(assembledDoc.raw, 'manuscriptExportSnapshot');
   } catch (error) {
     if (error instanceof ManuscriptExportSnapshotError) throw error;
     return fail(
@@ -531,15 +525,13 @@ async function captureOnce(
       body: diskChapter.content,
     };
   });
-  const documentRef: SourceRef = {
+  const documentProof = buildManuscriptDocumentProof({
     work,
-    domain: 'project-document',
-    sourceId: 'project.yaml',
-    clock: 'project-document-version',
-    revision: String(doc.meta.version),
-    contentHash: hash(documentFile.bytes),
-    locator: { kind: 'project-document', key: 'project.yaml' },
-  };
+    version: doc.meta.version,
+    assembled: assembledDoc,
+    absolutePath: documentFile.absolutePath,
+    realPath: documentFile.realPath,
+  });
   // Wave 9B: only capture optional visualBundle when visualOptions is explicitly requested
   // (keeps legacy zero-extra-file-read & byte-identical snapshotSha256 invariant intact).
   let visualBundle: ManuscriptExportVisualBundle | undefined;
@@ -565,7 +557,7 @@ async function captureOnce(
     realProjectPath,
     work,
     project: { name: doc.meta.name, type: 'novel', version: doc.meta.version },
-    document: proof(documentFile, 'project.yaml', documentRef),
+    document: documentProof,
     chapters,
     totalManuscriptBytes,
     limits,
@@ -690,7 +682,7 @@ export async function captureManuscriptExportSnapshot(
   ports: ManuscriptExportReadPorts,
   requestedLimits: Partial<ManuscriptExportLimits> = {},
 ): Promise<ManuscriptExportSnapshot> {
-  const limits = limitsFor(requestedLimits);
+  const limits = resolveManuscriptLimits(requestedLimits, fail);
   return withProjectLock(input.projectPath, async () => {
     const capturedAtMs = Date.now();
     const firstIdentities = new Map<string, string>();

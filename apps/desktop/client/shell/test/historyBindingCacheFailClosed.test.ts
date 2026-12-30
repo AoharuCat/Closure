@@ -21,40 +21,35 @@ function createTempDb() {
   const dbFile = path.join(dir, 'pi-durable.sqlite');
   const db = new Database(dbFile);
   db.pragma('journal_mode = WAL');
-  db.exec(`
-    CREATE TABLE closure_pi_session_map (project_path TEXT, map_kind TEXT, business_id TEXT, conversation_id TEXT);
-    CREATE TABLE closure_pi_bindings (conversation_id TEXT, request_id TEXT, binding_json TEXT);
-    CREATE TABLE closure_pi_authority (scope TEXT, scope_id TEXT, actor TEXT, project_path TEXT, revisions_json TEXT, permissions_json TEXT);
-    CREATE TABLE submissions (conversation_id INTEGER, request_id TEXT, status TEXT, record TEXT);
-    CREATE TABLE entries (id INTEGER PRIMARY KEY, record TEXT);
-  `);
+  db.exec(
+    'CREATE TABLE closure_pi_session_map (project_path TEXT, map_kind TEXT, business_id TEXT, conversation_id TEXT);' +
+      'CREATE TABLE closure_pi_bindings (conversation_id TEXT, request_id TEXT, binding_json TEXT);' +
+      'CREATE TABLE closure_pi_authority (scope TEXT, scope_id TEXT, actor TEXT, project_path TEXT, revisions_json TEXT, permissions_json TEXT);' +
+      'CREATE TABLE submissions (conversation_id INTEGER, request_id TEXT, status TEXT, record TEXT);' +
+      'CREATE TABLE entries (id INTEGER PRIMARY KEY, record TEXT);',
+  );
   return { dir, dbFile, db };
 }
 
 function makeTx(db: Database.Database) {
   return {
     db,
-    getSync: <T = unknown>(sql: string, ...params: unknown[]) =>
-      db.prepare(sql).get(...params) as T | undefined,
-    allSync: <T = unknown>(sql: string, ...params: unknown[]) =>
-      db.prepare(sql).all(...params) as T[],
+    getSync: <T = unknown>(sql: string, ...p: unknown[]) =>
+      db.prepare(sql).get(...p) as T | undefined,
+    allSync: <T = unknown>(sql: string, ...p: unknown[]) => db.prepare(sql).all(...p) as T[],
   } as never;
 }
 
 function makeBindingJson(rootKind: string, extra?: Record<string, unknown>): string {
   return JSON.stringify({
     ...extra,
-    authority: {
-      revisions: {
-        [OPERATION_REVISION]: JSON.stringify({ rootKind }),
-      },
-    },
+    authority: { revisions: { [OPERATION_REVISION]: JSON.stringify({ rootKind }) } },
   });
 }
 
 function seedNode(
   db: Database.Database,
-  opts: {
+  o: {
     projectPath: string;
     mapKind: string;
     sessionId: string;
@@ -67,37 +62,36 @@ function seedNode(
     entryRecord?: string;
   },
 ) {
-  db.prepare('INSERT INTO closure_pi_session_map VALUES (?, ?, ?, ?)').run(
-    opts.projectPath,
-    opts.mapKind,
-    opts.sessionId,
-    opts.conversationId,
+  db.prepare('INSERT INTO closure_pi_session_map VALUES (?,?,?,?)').run(
+    o.projectPath,
+    o.mapKind,
+    o.sessionId,
+    o.conversationId,
   );
-  db.prepare('INSERT INTO closure_pi_bindings VALUES (?, ?, ?)').run(
-    opts.conversationId,
-    opts.requestId,
-    makeBindingJson(opts.rootKind),
+  db.prepare('INSERT INTO closure_pi_bindings VALUES (?,?,?)').run(
+    o.conversationId,
+    o.requestId,
+    makeBindingJson(o.rootKind),
   );
-  db.prepare('INSERT INTO closure_pi_authority VALUES (?, ?, ?, ?, ?, ?)').run(
+  db.prepare('INSERT INTO closure_pi_authority VALUES (?,?,?,?,?,?)').run(
     'conversation',
-    opts.conversationId,
+    o.conversationId,
     'desktop-main',
-    opts.projectPath,
+    o.projectPath,
     '{"a":"1"}',
-    opts.permissionsJson ?? '["readonly"]',
+    o.permissionsJson ?? '["readonly"]',
   );
-  db.prepare('INSERT INTO submissions VALUES (?, ?, ?, ?)').run(
-    Number(opts.conversationId),
-    opts.requestId,
+  db.prepare('INSERT INTO submissions VALUES (?,?,?,?)').run(
+    Number(o.conversationId),
+    o.requestId,
     'done',
-    opts.submissionRecord ?? '{"type":"input"}',
+    o.submissionRecord ?? '{"type":"input"}',
   );
-  if (opts.entryId !== undefined) {
-    db.prepare('INSERT INTO entries (id, record) VALUES (?, ?)').run(
-      opts.entryId,
-      opts.entryRecord ?? '{"kind":"source-update"}',
+  if (o.entryId !== undefined)
+    db.prepare('INSERT INTO entries (id,record) VALUES (?,?)').run(
+      o.entryId,
+      o.entryRecord ?? '{"kind":"source-update"}',
     );
-  }
 }
 
 function makeBindingResult(
@@ -116,10 +110,7 @@ function makeBindingResult(
 }
 
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir) rmBestEffort(dir);
-  }
+  for (const dir of tempDirs.splice(0)) rmBestEffort(dir);
 });
 
 describe('historyBindingCache fail-closed security invariants', () => {
@@ -146,7 +137,6 @@ describe('historyBindingCache fail-closed security invariants', () => {
       readCachedHistoryOperationBinding(tx, dir, 'desktop-main', validRef, computeValid);
       expect(computeValid).toHaveBeenCalledTimes(1);
 
-      // Forged cross-project ref MUST bypass cache and execute compute every time.
       const computeForged = vi.fn(() => {
         throw new Error('forged-project-refused');
       });
@@ -173,9 +163,12 @@ describe('historyBindingCache fail-closed security invariants', () => {
       const tx = makeTx(db);
       const ref = { projectPath: dir, sessionId: 's-rb', originalRequestId: 'r-rb' };
 
-      // Writable DB MUST return null mutation stamp so L2 witness always checks live SQLite rows.
-      expect(readSqliteMutationStamp(tx)).toBeNull();
-      // Missing tx.db MUST also fail closed to null.
+      // Writable DB outside an uncommitted tx emits a (tc:dv:sv) stamp that stays stable on pure
+      // SELECTs and invalidates immediately on local INSERT/UPDATE/DELETE or external commits.
+      const writableStamp1 = readSqliteMutationStamp(tx);
+      expect(writableStamp1).not.toBeNull();
+      expect(readSqliteMutationStamp(tx)?.stamp).toBe(writableStamp1!.stamp);
+      // Missing tx.db MUST still fail closed to null.
       expect(
         readSqliteMutationStamp({
           getSync: () => ({ tc: 0, dv: 1, sv: 1, qo: 1 }),
@@ -200,13 +193,23 @@ describe('historyBindingCache fail-closed security invariants', () => {
       );
       expect(first.binding.conversationId).toBe('20:["readonly"]');
       expect(compute).toHaveBeenCalledTimes(1);
+      const secondPureRead = readCachedHistoryOperationBinding(
+        tx,
+        dir,
+        'desktop-main',
+        ref,
+        compute,
+        readSqliteMutationStamp(tx),
+      );
+      expect(secondPureRead.binding.conversationId).toBe('20:["readonly"]');
+      expect(compute).toHaveBeenCalledTimes(1);
 
-      // BEGIN -> UPDATE (tc increments) -> read -> ROLLBACK (tc stays incremented!) -> read
       db.exec('BEGIN');
       try {
         db.prepare(
           "UPDATE closure_pi_authority SET permissions_json = '[\"dirty\"]' WHERE scope_id = '20'",
         ).run();
+        expect(readSqliteMutationStamp(tx)).toBeNull();
         const inTx = readCachedHistoryOperationBinding(
           tx,
           dir,
@@ -221,14 +224,16 @@ describe('historyBindingCache fail-closed security invariants', () => {
         db.exec('ROLLBACK');
       }
 
-      // After ROLLBACK, live SQLite row is back to ["readonly"]; cache MUST NOT return ["dirty"]!
+      const afterRollbackStamp = readSqliteMutationStamp(tx);
+      expect(afterRollbackStamp).not.toBeNull();
+      expect(afterRollbackStamp!.stamp).not.toBe(writableStamp1!.stamp);
       const afterRollback = readCachedHistoryOperationBinding(
         tx,
         dir,
         'desktop-main',
         ref,
         compute,
-        readSqliteMutationStamp(tx),
+        afterRollbackStamp,
       );
       expect(afterRollback.binding.conversationId).toBe('20:["readonly"]');
       expect(compute).toHaveBeenCalledTimes(3);
@@ -543,47 +548,25 @@ describe('historyBindingCache fail-closed security invariants', () => {
         });
       const computeOld = computeFor(roDbOld);
       const computeNew = computeFor(roDbNew);
+      const readWith = (
+        t: ReturnType<typeof makeTx>,
+        c: typeof computeNew,
+        s: ReturnType<typeof readSqliteMutationStamp>,
+      ) => readCachedHistoryOperationBinding(t, dir, 'desktop-main', ref, c, s);
 
-      // roDbNew reads V2 and primes its stamp -> entryV2 mapping.
       const sNew1 = readSqliteMutationStamp(roTxNew);
       expect(sNew1).not.toBeNull();
-      const firstNew = readCachedHistoryOperationBinding(
-        roTxNew,
-        dir,
-        'desktop-main',
-        ref,
-        computeNew,
-        sNew1,
-      );
-      expect(firstNew.binding.conversationId).toBe('60:["v2"]');
+      expect(readWith(roTxNew, computeNew, sNew1).binding.conversationId).toBe('60:["v2"]');
       expect(computeNew).toHaveBeenCalledTimes(1);
 
-      // roDbOld reads V1 and replaces the process-global cache entry with entryV1.
       const sOld = readSqliteMutationStamp(roTxOld);
       expect(sOld).not.toBeNull();
-      const oldRead = readCachedHistoryOperationBinding(
-        roTxOld,
-        dir,
-        'desktop-main',
-        ref,
-        computeOld,
-        sOld,
-      );
-      expect(oldRead.binding.conversationId).toBe('60:["v1"]');
+      expect(readWith(roTxOld, computeOld, sOld).binding.conversationId).toBe('60:["v1"]');
       expect(computeOld).toHaveBeenCalledTimes(1);
 
-      // roDbNew reads again at identical stamp — MUST reject mismatched entryV1 and still observe V2!
       const sNew2 = readSqliteMutationStamp(roTxNew);
       expect(sNew2?.stamp).toBe(sNew1?.stamp);
-      const secondNew = readCachedHistoryOperationBinding(
-        roTxNew,
-        dir,
-        'desktop-main',
-        ref,
-        computeNew,
-        sNew2,
-      );
-      expect(secondNew.binding.conversationId).toBe('60:["v2"]');
+      expect(readWith(roTxNew, computeNew, sNew2).binding.conversationId).toBe('60:["v2"]');
       expect(computeNew).toHaveBeenCalledTimes(2);
     } finally {
       if (roDbOld.inTransaction) roDbOld.exec('ROLLBACK');

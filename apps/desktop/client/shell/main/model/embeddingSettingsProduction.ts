@@ -52,6 +52,7 @@ export function createProductionEmbeddingSettings(
   const service = new EmbeddingSettings({
     packageRoot: path.join(base, 'model'),
     writableRoot: path.join(app.getPath('userData'), 'local-embedding', 'models', ARTIFACT_ID),
+    userDataRoot: app.getPath('userData'),
     runtimeDirectory: path.join(base, 'runtime'),
     rerankerWritableRoot: rerankerRoots.writableRoot,
     workerEntry: isPackagedRuntime(app)

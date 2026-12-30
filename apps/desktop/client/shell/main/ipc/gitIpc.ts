@@ -26,6 +26,7 @@ import {
   ensureExistingWorkspaceGitIgnores,
 } from '@closure/storage-engine/fs/localHistory';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import { isCanonShardFilePath } from '@closure/storage-engine/sync/projectCanonShards';
 import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
   WORKSPACE_DIRECTORY_NAME,
@@ -688,7 +689,9 @@ export async function executeGitBranchSwitchDirect(
         /* best-effort inquiry drain */
       }
       try {
-        (await import('@closure/creative-domains/runtime/deepInquiry/sqliteStore')).closeDeepInquiryStoreForProject(root);
+        (
+          await import('@closure/creative-domains/runtime/deepInquiry/sqliteStore')
+        ).closeDeepInquiryStoreForProject(root);
       } catch {
         /* ignore */
       }
@@ -1033,35 +1036,24 @@ async function collectHistoricalAdultChapterIds(
         /* ignore */
       }
     }
-    const py = await readCommitBlobTextSafe(root, oid, 'project.yaml');
-    if (py.text && !seenPy.has(py.text)) {
+    for (const relDoc of ['project.yaml', 'canon/outline.yaml'] as const) {
+      const py = await readCommitBlobTextSafe(root, oid, relDoc);
+      if (!py.text || seenPy.has(py.text)) continue;
       seenPy.add(py.text);
       try {
-        const doc = yaml.parse(py.text.replace(/^\uFEFF/, '')) as Record<string, unknown> | null;
-        const novel =
-          doc?.novel && typeof doc.novel === 'object'
-            ? (doc.novel as Record<string, unknown>)
-            : undefined;
-        for (const item of [
-          ...(Array.isArray(novel?.chapters) ? novel.chapters : []),
+        const doc = yaml.parse(py.text.replace(/^\uFEFF/, '')) as Record<string, any> | null;
+        const items = [
+          ...(Array.isArray(doc?.novel?.chapters) ? doc.novel.chapters : []),
           ...(Array.isArray(doc?.episode_outlines) ? doc.episode_outlines : []),
-        ]) {
-          if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-          const rec = item as Record<string, unknown>;
-          if (!isRecordExplicitlyAdult(rec)) continue;
+        ];
+        for (const rec of items) {
+          if (!rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
+          if (!isRecordExplicitlyAdult(rec as Record<string, unknown>)) continue;
           if (typeof rec.id === 'string' && rec.id.trim()) ids.add(rec.id.trim().toLowerCase());
-          if (Array.isArray(rec.sections)) {
-            for (const sec of rec.sections) {
-              const cf =
-                sec && typeof sec === 'object'
-                  ? (sec as Record<string, unknown>).content_file
-                  : undefined;
-              const m =
-                typeof cf === 'string'
-                  ? cf.replaceAll('\\', '/').match(/^chapters\/([^/]+)\.md$/i)
-                  : null;
-              if (m?.[1]) ids.add(m[1].toLowerCase());
-            }
+          for (const sec of Array.isArray(rec.sections) ? rec.sections : []) {
+            const cf = typeof sec?.content_file === 'string' ? sec.content_file : '';
+            const m = cf.replaceAll('\\', '/').match(/^chapters\/([^/]+)\.md$/i);
+            if (m?.[1]) ids.add(m[1].toLowerCase());
           }
         }
       } catch {
@@ -1130,7 +1122,10 @@ function createGitHistoryTrackGuard(
       isRestrictedAdultRelativePath(relKeepCase)
     )
       return true;
-    if (norm === 'project.yaml' && (projectYamlRestricted ??= isProjectYamlAdultRestricted(dir)))
+    if (
+      (norm === 'project.yaml' || isCanonShardFilePath(norm)) &&
+      (projectYamlRestricted ??= isProjectYamlAdultRestricted(dir))
+    )
       return true;
     const fullPath = path.resolve(root, relKeepCase);
     const resolvedPath = fs.existsSync(fullPath) ? fs.realpathSync.native(fullPath) : fullPath;
@@ -1156,7 +1151,7 @@ function createGitHistoryTrackGuard(
   const isBlobRestricted = async (normPath: string, text: string | null): Promise<boolean> => {
     if (text === null) return false;
     if (hasDocumentAdultFrontmatter(text)) return true;
-    if (normPath === 'project.yaml')
+    if (normPath === 'project.yaml' || isCanonShardFilePath(normPath))
       return isHistoricalProjectYamlBlobRestricted(
         text,
         await (adultCategoriesPromise ??= collectAdultCustomCategories(dir, root, oids)),

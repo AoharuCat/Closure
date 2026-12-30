@@ -92,83 +92,78 @@ export type SdkNwmNeighborTuple = [
 
 const EMBEDDED_GRAPH_SCHEMA = `
 CREATE TABLE IF NOT EXISTS graph_meta (
-  graph_name TEXT PRIMARY KEY,
-  completion_marker TEXT NOT NULL,
-  binding_json TEXT NOT NULL,
-  projection_hash TEXT NOT NULL,
-  embedding_dimension INTEGER NOT NULL,
-  built_at_ms INTEGER NOT NULL
+  graph_name TEXT PRIMARY KEY, completion_marker TEXT NOT NULL, binding_json TEXT NOT NULL,
+  projection_hash TEXT NOT NULL, embedding_dimension INTEGER NOT NULL, built_at_ms INTEGER NOT NULL
 );
-
 CREATE TABLE IF NOT EXISTS chunks (
-  graph_name TEXT NOT NULL,
-  chunk_id TEXT NOT NULL,
-  doc_id TEXT NOT NULL,
-  doc_index INTEGER NOT NULL,
-  content TEXT NOT NULL,
-  metadata_json TEXT NOT NULL,
-  closure_chunk_json TEXT NOT NULL,
-  embedding_blob BLOB NOT NULL,
-  PRIMARY KEY (graph_name, chunk_id),
-  UNIQUE (graph_name, doc_index)
+  graph_name TEXT NOT NULL, chunk_id TEXT NOT NULL, doc_id TEXT NOT NULL, doc_index INTEGER NOT NULL,
+  content TEXT NOT NULL, metadata_json TEXT NOT NULL, closure_chunk_json TEXT NOT NULL,
+  embedding_blob BLOB NOT NULL, PRIMARY KEY (graph_name, chunk_id), UNIQUE (graph_name, doc_index)
 );
-
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
-  graph_name UNINDEXED,
-  chunk_id UNINDEXED,
-  content,
-  cjk_tokens,
-  tokenize='unicode61'
+  graph_name UNINDEXED, chunk_id UNINDEXED, content, cjk_tokens, tokenize='unicode61'
 );
-
 CREATE TABLE IF NOT EXISTS entities (
-  graph_name TEXT NOT NULL,
-  label TEXT NOT NULL,
-  name TEXT NOT NULL,
-  entity_id TEXT NOT NULL,
-  properties_json TEXT NOT NULL,
-  embedding_blob BLOB NOT NULL,
-  PRIMARY KEY (graph_name, label, name)
+  graph_name TEXT NOT NULL, label TEXT NOT NULL, name TEXT NOT NULL, entity_id TEXT NOT NULL,
+  properties_json TEXT NOT NULL, embedding_blob BLOB NOT NULL, PRIMARY KEY (graph_name, label, name)
 );
-
-CREATE INDEX IF NOT EXISTS idx_entities_graph_id
-  ON entities (graph_name, entity_id);
-
+CREATE INDEX IF NOT EXISTS idx_entities_graph_id ON entities (graph_name, entity_id);
 CREATE TABLE IF NOT EXISTS chunk_mentions (
-  graph_name TEXT NOT NULL,
-  doc_index INTEGER NOT NULL,
-  chunk_id TEXT NOT NULL,
-  entity_label TEXT NOT NULL,
-  entity_name TEXT NOT NULL,
-  entity_id TEXT NOT NULL,
-  properties_json TEXT NOT NULL,
-  PRIMARY KEY (graph_name, doc_index, entity_label, entity_name)
+  graph_name TEXT NOT NULL, doc_index INTEGER NOT NULL, chunk_id TEXT NOT NULL,
+  entity_label TEXT NOT NULL, entity_name TEXT NOT NULL, entity_id TEXT NOT NULL,
+  properties_json TEXT NOT NULL, PRIMARY KEY (graph_name, doc_index, entity_label, entity_name)
 );
-
-CREATE INDEX IF NOT EXISTS idx_chunk_mentions_entity
-  ON chunk_mentions (graph_name, entity_label, entity_name);
-
+CREATE INDEX IF NOT EXISTS idx_chunk_mentions_entity ON chunk_mentions (graph_name, entity_label, entity_name);
 CREATE TABLE IF NOT EXISTS relations (
-  graph_name TEXT NOT NULL,
-  relation_id TEXT NOT NULL,
-  source_name TEXT NOT NULL,
-  source_label TEXT NOT NULL,
-  relation_type TEXT NOT NULL,
-  target_name TEXT NOT NULL,
-  target_label TEXT NOT NULL,
-  properties_json TEXT NOT NULL,
-  fact_text TEXT NOT NULL,
-  doc_index INTEGER NOT NULL,
-  embedding_blob BLOB NOT NULL,
-  PRIMARY KEY (graph_name, relation_id)
+  graph_name TEXT NOT NULL, relation_id TEXT NOT NULL, source_name TEXT NOT NULL,
+  source_label TEXT NOT NULL, relation_type TEXT NOT NULL, target_name TEXT NOT NULL,
+  target_label TEXT NOT NULL, properties_json TEXT NOT NULL, fact_text TEXT NOT NULL,
+  doc_index INTEGER NOT NULL, embedding_blob BLOB NOT NULL, PRIMARY KEY (graph_name, relation_id)
 );
-
-CREATE INDEX IF NOT EXISTS idx_relations_graph_endpoints
-  ON relations (graph_name, source_name, target_name);
+CREATE INDEX IF NOT EXISTS idx_relations_graph_endpoints ON relations (graph_name, source_name, target_name);
 `;
 
-/** Serialize write operations per physical SQLite file across multi-project runtimes. */
 const fileWriteLocks = new Map<string, Promise<void>>();
+const EMBEDDED_GRAPH_TABLES = [
+  'graph_meta',
+  'chunks',
+  'chunks_fts',
+  'entities',
+  'chunk_mentions',
+  'relations',
+] as const;
+
+function deleteGraphRows(db: Database.Database, graphName: string): number {
+  let deleted = 0;
+  for (const table of EMBEDDED_GRAPH_TABLES)
+    deleted += db.prepare(`DELETE FROM ${table} WHERE graph_name = ?`).run(graphName).changes;
+  return deleted;
+}
+
+function normalizeGraphDbLockKey(dbPath: string): string {
+  return process.platform === 'win32' ? path.resolve(dbPath).toLowerCase() : path.resolve(dbPath);
+}
+
+export async function pruneSdkNwmGraphsInSqliteFile(
+  dbPath: string,
+  graphNames: readonly string[],
+): Promise<string[]> {
+  const valid = [...new Set(graphNames.filter((n) => SDK_NWM_GRAPH_NAME_PATTERN.test(n)))];
+  if (valid.length === 0 || dbPath === ':memory:' || !existsSync(dbPath)) return [];
+  return withFileLock(normalizeGraphDbLockKey(dbPath), async () => {
+    if (!existsSync(dbPath)) return [];
+    const db = openManagedSqliteDatabase(dbPath, { synchronous: 'NORMAL' });
+    try {
+      if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='graph_meta'").get())
+        return [];
+      return db
+        .transaction(() => valid.filter((name) => deleteGraphRows(db, name) > 0))
+        .immediate();
+    } finally {
+      db.close();
+    }
+  });
+}
 
 function withFileLock<T>(lockKey: string, work: () => Promise<T>): Promise<T> {
   const prev = fileWriteLocks.get(lockKey) ?? Promise.resolve();
@@ -427,9 +422,7 @@ export class EmbeddedSqliteGraphRuntime {
     this.lockKey =
       options.dbPath === ':memory:'
         ? `:memory:${randomUUID()}`
-        : process.platform === 'win32'
-          ? path.resolve(options.dbPath).toLowerCase()
-          : path.resolve(options.dbPath);
+        : normalizeGraphDbLockKey(options.dbPath);
     this.config = sdkNwmRuntimeConfigSchema.parse(options.config);
   }
 
@@ -1007,12 +1000,7 @@ export class EmbeddedSqliteGraphRuntime {
 
     const db = this.requireDb();
     const commitBuild = db.transaction(() => {
-      db.prepare('DELETE FROM graph_meta WHERE graph_name = ?').run(graphName);
-      db.prepare('DELETE FROM chunks WHERE graph_name = ?').run(graphName);
-      db.prepare('DELETE FROM chunks_fts WHERE graph_name = ?').run(graphName);
-      db.prepare('DELETE FROM entities WHERE graph_name = ?').run(graphName);
-      db.prepare('DELETE FROM chunk_mentions WHERE graph_name = ?').run(graphName);
-      db.prepare('DELETE FROM relations WHERE graph_name = ?').run(graphName);
+      deleteGraphRows(db, graphName);
 
       const insertChunk = db.prepare(`
         INSERT INTO chunks (
@@ -1165,28 +1153,16 @@ export class EmbeddedSqliteGraphRuntime {
         }
       | undefined;
 
-    const chunkCount = (
-      db.prepare('SELECT COUNT(*) AS c FROM chunks WHERE graph_name = ?').get(graphName) as {
-        c: number;
-      }
-    ).c;
-    const entityCount = (
-      db.prepare('SELECT COUNT(*) AS c FROM entities WHERE graph_name = ?').get(graphName) as {
-        c: number;
-      }
-    ).c;
-    const mentionCount = (
-      db
-        .prepare('SELECT COUNT(*) AS c FROM chunk_mentions WHERE graph_name = ?')
-        .get(graphName) as {
-        c: number;
-      }
-    ).c;
-    const relationCount = (
-      db.prepare('SELECT COUNT(*) AS c FROM relations WHERE graph_name = ?').get(graphName) as {
-        c: number;
-      }
-    ).c;
+    const countRows = (table: string) =>
+      (
+        db.prepare(`SELECT COUNT(*) AS c FROM ${table} WHERE graph_name = ?`).get(graphName) as {
+          c: number;
+        }
+      ).c;
+    const chunkCount = countRows('chunks');
+    const entityCount = countRows('entities');
+    const mentionCount = countRows('chunk_mentions');
+    const relationCount = countRows('relations');
 
     if (!meta) {
       const hasOrphanData = chunkCount + entityCount + mentionCount + relationCount > 0;
@@ -1241,26 +1217,7 @@ export class EmbeddedSqliteGraphRuntime {
     validateSdkNwmGraphName(graphName);
     checkLive();
     const db = this.requireDb();
-    let totalDeleted = 0;
-    const dropTx = db.transaction(() => {
-      totalDeleted += db
-        .prepare('DELETE FROM graph_meta WHERE graph_name = ?')
-        .run(graphName).changes;
-      totalDeleted += db.prepare('DELETE FROM chunks WHERE graph_name = ?').run(graphName).changes;
-      totalDeleted += db
-        .prepare('DELETE FROM chunks_fts WHERE graph_name = ?')
-        .run(graphName).changes;
-      totalDeleted += db
-        .prepare('DELETE FROM entities WHERE graph_name = ?')
-        .run(graphName).changes;
-      totalDeleted += db
-        .prepare('DELETE FROM chunk_mentions WHERE graph_name = ?')
-        .run(graphName).changes;
-      totalDeleted += db
-        .prepare('DELETE FROM relations WHERE graph_name = ?')
-        .run(graphName).changes;
-    });
-    dropTx.immediate();
+    const totalDeleted = db.transaction(() => deleteGraphRows(db, graphName)).immediate();
     return {
       binding: command.binding,
       graphName,
@@ -1270,6 +1227,18 @@ export class EmbeddedSqliteGraphRuntime {
         state: 'dropped',
       },
     };
+  }
+
+  async pruneGraphs(graphNames: readonly string[]): Promise<string[]> {
+    const valid = [...new Set(graphNames.filter((n) => SDK_NWM_GRAPH_NAME_PATTERN.test(n)))];
+    if (valid.length === 0 || this.closingPromise || !this.db?.open) return [];
+    return withFileLock(this.lockKey, async () => {
+      if (this.closingPromise || !this.db?.open) return [];
+      const db = this.db;
+      return db
+        .transaction(() => valid.filter((name) => deleteGraphRows(db, name) > 0))
+        .immediate();
+    });
   }
 
   private assertBuiltGraphReady(

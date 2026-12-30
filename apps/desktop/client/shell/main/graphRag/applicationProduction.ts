@@ -23,11 +23,16 @@ import {
 } from '@closure/storage-engine/graphRag/configuration';
 import { SdkNwmGenerations } from './generation';
 import {
-  listSdkNwmGenerations,
+  listActiveSdkNwmGenerations,
+  pruneTerminalSdkNwmGenerationsAllProjects,
+  readActiveSdkNwmGenerationSummary,
   reconcileOrphanSdkNwmStateOnStartup,
 } from '@closure/storage-engine/graphRag/generationRepository';
 import { captureSdkNwmProjectBasis, SDK_NWM_EXTRACTION_RECIPE_ID } from './nativeAuthorityBasis';
-import { EmbeddedSqliteGraphRuntime as SdkNwmRuntime } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
+import {
+  EmbeddedSqliteGraphRuntime as SdkNwmRuntime,
+  pruneSdkNwmGraphsInSqliteFile,
+} from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 import { sdkNwmGraphsDbPath } from '@closure/storage-engine/graphRag/runtimeResources';
 let installed: SdkNwmApplication | undefined;
 
@@ -67,43 +72,33 @@ export function isUnstartedSdkNwmDisabled(): boolean {
 
 function summarizeActiveGeneration(projectId: string): SdkNwmActiveGenerationSummary | null {
   if (isShowcaseSandboxTarget({ projectId })) return null;
-  const activeRecords = listSdkNwmGenerations(getDb(), projectId).filter(
-    (rec) => rec.state === 'active',
-  );
-  if (activeRecords.length === 0) return null;
-  const latest = activeRecords[0]!;
-  const { chunks, entities, relations } = latest.payload.projection;
-  const dedupEntityKeys = new Set(entities.map((e) => `${e.kind.trim()}\u0000${e.name.trim()}`));
-  const mentionPairs = new Set<string>();
-  for (const e of entities) {
-    const eKey = `${e.kind.trim()}\u0000${e.name.trim()}`;
-    for (const cid of e.chunkIds) {
-      mentionPairs.add(`${cid}\u0000${eKey}`);
-    }
-  }
-  return {
-    generationId: latest.id,
-    scopeKey: latest.payload.scopeKey,
-    viewKey: latest.payload.viewKey,
-    counts: {
-      chunks: chunks.length,
-      entities: entities.length,
-      relations: relations.length,
-    },
-    nodeCount: chunks.length + dedupEntityKeys.size,
-    edgeCount: mentionPairs.size + relations.length,
-  };
+  return readActiveSdkNwmGenerationSummary(getDb(), projectId);
 }
 
 export function createProductionSdkNwmApplication(): SdkNwmApplication {
   if (installed) throw new Error('sdk-nwm/application-already-installed');
+  const userDataPath = resolveHostPathsPort().getUserDataDir();
+  const graphsDbPath = sdkNwmGraphsDbPath(userDataPath);
   try {
     const reconciled = reconcileOrphanSdkNwmStateOnStartup(getDb());
-    if (reconciled.clearedLeases > 0 || reconciled.failedPendingGenerations > 0) {
+    const pruned = pruneTerminalSdkNwmGenerationsAllProjects(getDb(), 3);
+    if (
+      reconciled.clearedLeases > 0 ||
+      reconciled.failedPendingGenerations > 0 ||
+      pruned.prunedIds.length > 0
+    ) {
       getLogger().info(
-        reconciled,
-        'SDK/NWM startup reconciled orphan read leases and pending generations',
+        { ...reconciled, prunedGenerations: pruned.prunedIds.length },
+        'SDK/NWM startup reconciled orphan read leases, pending and terminal generations',
       );
+    }
+    if (pruned.prunedGraphNames.length > 0) {
+      void pruneSdkNwmGraphsInSqliteFile(graphsDbPath, pruned.prunedGraphNames).catch((err) => {
+        getLogger().warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'SDK/NWM startup graph prune skipped',
+        );
+      });
     }
   } catch (err) {
     getLogger().warn(
@@ -111,10 +106,9 @@ export function createProductionSdkNwmApplication(): SdkNwmApplication {
       'SDK/NWM startup reconciliation skipped',
     );
   }
-  const userDataPath = resolveHostPathsPort().getUserDataDir();
   installed = new SdkNwmApplication({
     configuration: new SdkNwmConfiguration(path.join(userDataPath, 'sdk-nwm', 'settings.json')),
-    graphsDbPath: sdkNwmGraphsDbPath(userDataPath),
+    graphsDbPath,
     publishedEmbeddingOwner: publishedVectorIntegrationOwner,
     assertProject(projectId) {
       assertNotShowcaseSandboxWrite({ projectId });
@@ -232,10 +226,10 @@ function isSdkNwmGenerationCurrentForProject(
   embeddingOwner: VectorIntegrationOwner,
 ): boolean {
   if (isShowcaseSandboxTarget({ projectId, projectDir: projectPath })) return true;
-  let activeRecords: ReturnType<typeof listSdkNwmGenerations>;
+  let activeRecords: ReturnType<typeof listActiveSdkNwmGenerations>;
   try {
-    activeRecords = listSdkNwmGenerations(getDb(), projectId).filter(
-      (rec) => rec.state === 'active' && rec.effect === 'built',
+    activeRecords = listActiveSdkNwmGenerations(getDb(), projectId).filter(
+      (rec) => rec.effect === 'built',
     );
   } catch {
     return false;

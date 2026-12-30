@@ -1,5 +1,10 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { readSourceUpdateActionHistoryInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import {
+  queryChildBindingsByParentSessionInTx,
+  queryOccurrencesByProducerSessionInTx,
+  type BindingMemberRow,
+} from '@closure/pi-runtime-host/runtime/piDurable/hostSchemaIndexes';
 import { projectSourceUpdateLastResult } from './sourceUpdateResultProjection';
 import { MODEL_RETRY_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
 import { openNativeReadonlyStorage } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
@@ -46,11 +51,20 @@ function openRead(projectPath: string) {
   return { ...opened, tx };
 }
 
+interface SourceUpdateBatchReadCache {
+  readonly bindings: readonly BindingMemberRow[];
+  readonly effects: readonly ({ occurrence_key: string; authority_json: string } & Record<
+    string,
+    unknown
+  >)[];
+}
+
 /** Exact original and factual native members only. Callers own the read snapshot. */
 export function projectNativeSourceUpdateInTx(
   tx: Reader,
   input: WorkbenchSourceUpdateReadInput,
   actor: string,
+  batchCache?: SourceUpdateBatchReadCache,
 ): WorkbenchSourceUpdateView {
   const original = readNativeSourceUpdateInTx(tx, { operation: input.operation, actor });
   const { artifact, conversationId, packetHash, submission, entry } = original;
@@ -74,11 +88,12 @@ export function projectNativeSourceUpdateInTx(
   // The root write itself is not a model task. Child memberships are selected
   // through their frozen original parent-operation binding before facts page.
   const memberIds = new Set([conversationId]);
-  const bindings = tx.allSync<{
-    conversation_id: string;
-    request_id: string;
-    binding_json: string;
-  }>('SELECT conversation_id,request_id,binding_json FROM closure_pi_bindings LIMIT 32769');
+  const bindings =
+    batchCache?.bindings ??
+    queryChildBindingsByParentSessionInTx(tx, [input.operation.sessionId], {
+      includeOriginMembers: true,
+      limit: 32769,
+    });
   if (bindings.length > 32768) return fail('history-membership-window-exhausted');
   for (const row of bindings) {
     const binding: unknown = JSON.parse(row.binding_json);
@@ -204,9 +219,11 @@ export function projectNativeSourceUpdateInTx(
     if (isPlainObject(outcome) && Object.hasOwn(outcome, 'nativeDecision')) continue;
     add('attempt', row.attempt_id, row.conversation_id, row);
   }
-  const effects = tx.allSync<
-    { occurrence_key: string; authority_json: string } & Record<string, unknown>
-  >('SELECT * FROM closure_pi_occurrences LIMIT 32769');
+  const effects =
+    batchCache?.effects ??
+    queryOccurrencesByProducerSessionInTx<
+      { occurrence_key: string; authority_json: string } & Record<string, unknown>
+    >(tx, [input.operation.sessionId], { limit: 32769 });
   if (effects.length > 32768 || all.length > 131072)
     return fail('history-effects-window-exhausted');
   for (const row of effects) {
@@ -335,12 +352,12 @@ export function findNativeSourceUpdatesDetached(
       before = Number(cursor.before);
     }
     const clauses = [
-      "json_extract(e.record,'$.kind')=?",
+      `json_extract(e.record,'$.kind')='${SOURCE_UPDATE_ACTION_KIND}'`,
       'e.id<?',
       'm.project_path=?',
       "m.map_kind='oneshot'",
     ];
-    const params: Array<string | number> = [SOURCE_UPDATE_ACTION_KIND, before, input.projectPath];
+    const params: Array<string | number> = [before, input.projectPath];
     if (input.actionId) {
       clauses.push("json_extract(e.record,'$.data.packet.actionId')=?");
       params.push(input.actionId);
@@ -352,14 +369,25 @@ export function findNativeSourceUpdatesDetached(
       params.push(...input.chapterIds);
     }
     const limit = input.limit ?? 20;
-    // Selection happens in SQLite before paging, including chapters past the
-    // first twenty. This is the existing entries/map store, not another index.
     const rows = opened.tx.allSync<{ id: number; business_id: string; request_id: string }>(
-      `SELECT e.id,m.business_id,s.request_id FROM entries e JOIN closure_pi_session_map m ON m.conversation_id=CAST(e.conversation_id AS TEXT) JOIN submissions s ON json_extract(s.record,'$.entry')=e.id WHERE ${clauses.join(' AND ')} ORDER BY e.id DESC LIMIT ?`,
+      `SELECT e.id,m.business_id,s.request_id FROM entries e CROSS JOIN closure_pi_session_map m ON m.conversation_id=CAST(e.conversation_id AS TEXT) CROSS JOIN submissions s ON json_extract(s.record,'$.entry')=+e.id WHERE ${clauses.join(' AND ')} ORDER BY e.id DESC LIMIT ?`,
       ...params,
       limit + 1,
     );
-    const items = rows.slice(0, limit).map((row) => {
+    const pageRows = rows.slice(0, limit);
+    const pageSessionIds = [...new Set(pageRows.map((row) => row.business_id))];
+    const sharedBindings = queryChildBindingsByParentSessionInTx(opened.tx, pageSessionIds, {
+      includeOriginMembers: true,
+      limit: 32769,
+    });
+    const sharedEffects = queryOccurrencesByProducerSessionInTx<
+      { occurrence_key: string; authority_json: string } & Record<string, unknown>
+    >(opened.tx, pageSessionIds, { limit: 32769 });
+    const batchCache: SourceUpdateBatchReadCache | undefined =
+      sharedBindings.length <= 32768 && sharedEffects.length <= 32768
+        ? { bindings: sharedBindings, effects: sharedEffects }
+        : undefined;
+    const items = pageRows.map((row) => {
       const requestId: unknown = row.request_id;
       if (typeof requestId !== 'string') return fail('find-original-corrupt');
       const {
@@ -377,6 +405,7 @@ export function findNativeSourceUpdatesDetached(
           limit: 1,
         },
         actor,
+        batchCache,
       );
       return view;
     });

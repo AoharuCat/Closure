@@ -451,9 +451,9 @@ function runSnapshotOnOpened<T>(
       } catch (rollbackError) {
         if (synchronousConnection?.opened === opened) synchronousConnection = undefined;
         opened.close();
-        throw new AggregateError([error, rollbackError], 'native-read-snapshot-rollback-failed', {
-          cause: rollbackError,
-        });
+        if (error && typeof error === 'object' && Object.isExtensible(error)) {
+          Object.assign(error, { rollbackError });
+        }
       }
     }
     throw error;

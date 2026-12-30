@@ -64,39 +64,86 @@ const verifiedAtStampByDb = new WeakMap<
   object,
   { stamp: string; verifiedEntries: Map<string, HistoryBindingCacheEntry> }
 >();
+const committedStampByDb = new WeakMap<object, string>();
+const pendingCommittedStampProbe = new WeakSet<object>();
 
 interface ReadonlySqliteStamp {
   readonly db: object;
   readonly stamp: string;
 }
 
+const STAMP_QUERY_SQL =
+  'SELECT total_changes() AS tc, (SELECT data_version FROM pragma_data_version) AS dv, (SELECT schema_version FROM pragma_schema_version) AS sv, (SELECT query_only FROM pragma_query_only) AS qo';
+
+interface RawSqliteHandle {
+  inTransaction?: unknown;
+  readonly?: unknown;
+  open?: unknown;
+  prepare?: (sql: string) => { get: () => unknown };
+}
+
+function scheduleCommittedStampObservation(rawDb: RawSqliteHandle): void {
+  if (typeof rawDb.prepare !== 'function' || pendingCommittedStampProbe.has(rawDb)) return;
+  pendingCommittedStampProbe.add(rawDb);
+  queueMicrotask(() => {
+    pendingCommittedStampProbe.delete(rawDb);
+    if (rawDb.open !== true || rawDb.inTransaction === true) return;
+    try {
+      const row = rawDb.prepare!(STAMP_QUERY_SQL).get() as
+        | { tc?: unknown; dv?: unknown; sv?: unknown }
+        | undefined;
+      if (
+        row &&
+        typeof row.tc === 'number' &&
+        typeof row.dv === 'number' &&
+        typeof row.sv === 'number'
+      ) {
+        committedStampByDb.set(rawDb, `${row.tc}:${row.dv}:${row.sv}`);
+      }
+    } catch (err) {
+      void err;
+    }
+  });
+}
+
 export function readSqliteMutationStamp(
   tx: BetterSqliteTransactionContext,
 ): ReadonlySqliteStamp | null {
   try {
-    // SQLite total_changes() and pragma_data_version are strictly per-connection,
-    // and ROLLBACK does not decrement total_changes(). Require the concrete DB
-    // handle object (`rawDb`) and restrict cross-call stamp fast-path strictly to
-    // readonly connections (PRAGMA query_only = 1 / readonly handle) keyed by `rawDb`.
+    // Combine per-connection total_changes() (catches every local INSERT/UPDATE/DELETE),
+    // pragma_data_version (catches external/other-connection commits), and pragma_schema_version
+    // (catches DDL) keyed by the concrete rawDb handle. For writable connections inside an open
+    // transaction, only emit a stamp when it still matches the last observed committed stamp
+    // (proving zero writes in the current tx so a later ROLLBACK can never poison the cache).
     const rawDb = (tx as { db?: unknown }).db;
     if (rawDb === null || typeof rawDb !== 'object') return null;
-    const dbMeta = rawDb as { inTransaction?: unknown; readonly?: unknown };
+    const dbMeta = rawDb as RawSqliteHandle;
     const isReadonlyDb = dbMeta.readonly === true;
-    if (dbMeta.inTransaction === true && !isReadonlyDb) return null;
     const row = tx.getSync<{ tc?: unknown; dv?: unknown; sv?: unknown; qo?: unknown }>(
-      'SELECT total_changes() AS tc, (SELECT data_version FROM pragma_data_version) AS dv, (SELECT schema_version FROM pragma_schema_version) AS sv, (SELECT query_only FROM pragma_query_only) AS qo',
+      STAMP_QUERY_SQL,
     );
     if (
-      row &&
-      (row.qo === 1 || isReadonlyDb) &&
-      typeof row.tc === 'number' &&
-      typeof row.dv === 'number' &&
-      typeof row.sv === 'number'
+      !row ||
+      typeof row.tc !== 'number' ||
+      typeof row.dv !== 'number' ||
+      typeof row.sv !== 'number'
     ) {
-      return { db: rawDb, stamp: `${row.tc}:${row.dv}:${row.sv}` };
+      return null;
     }
-  } catch {
-    // Non-SQLite mock tx: fall back to full row verification.
+    const stamp = `${row.tc}:${row.dv}:${row.sv}`;
+    if (row.qo === 1 || isReadonlyDb) {
+      return { db: rawDb, stamp };
+    }
+    if (dbMeta.inTransaction !== true) {
+      committedStampByDb.set(rawDb, stamp);
+      return { db: rawDb, stamp };
+    }
+    if (committedStampByDb.get(rawDb) === stamp) {
+      return { db: rawDb, stamp };
+    }
+    scheduleCommittedStampObservation(dbMeta);
+  } catch (err) {
+    void err;
   }
   return null;
 }
@@ -349,7 +396,8 @@ export function readCachedHistoryOperationBinding(
   }
 
   const rawDb = (tx as { db?: { inTransaction?: boolean; readonly?: boolean } }).db;
-  const isUncommittedWritableTx = rawDb?.inTransaction === true && rawDb.readonly !== true;
+  const isUncommittedWritableTx =
+    rawDb?.inTransaction === true && rawDb.readonly !== true && !dbStamp;
 
   const binding = deepFreezeValue(compute());
   const lineageHash = nativeSourceHash(binding.lineage);
@@ -394,7 +442,9 @@ interface ParsedOccurrenceProducerEntry {
     readonly revisions?: Record<string, string>;
   };
   readonly producer: NativeToolProducer;
+  readonly producerOperationHash: string;
   readonly producerLineageHash: string;
+  readonly producerLineageRefHashes: ReadonlySet<string>;
 }
 
 const OCCURRENCE_PRODUCER_CACHE_MAX = 512;
@@ -420,7 +470,9 @@ export function parseCachedOccurrenceProducer(
   const entry: ParsedOccurrenceProducerEntry = deepFreezeValue({
     authority,
     producer,
+    producerOperationHash: nativeSourceHash(producer.operation),
     producerLineageHash: nativeSourceHash(producer.lineage),
+    producerLineageRefHashes: new Set(producer.lineage.map((ref) => nativeSourceHash(ref))),
   });
   if (occurrenceProducerCache.size >= OCCURRENCE_PRODUCER_CACHE_MAX) {
     const oldest = occurrenceProducerCache.keys().next().value;

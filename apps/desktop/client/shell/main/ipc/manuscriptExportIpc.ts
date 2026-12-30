@@ -35,7 +35,7 @@ import {
 import { resolveDialogOwnerWindow, showSaveDialogForEvent } from '../platform/macosDialog';
 import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { createDomainActionRegistrar } from '../security/domainAction';
-import { authorizedNativeProject } from '../core/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import {
   allowRevealableFile,
   assertExternalSaveDialogPath,
@@ -129,10 +129,27 @@ export function buildSafePrintableHtml(title: string, rawHtml: string, locale?: 
   ].join('\n');
 }
 
-function authorize(event: IpcMainInvokeEvent, projectPath: string): void {
-  if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame)
-    throw new Error('manuscript-export:untrusted-frame');
-  authorizedNativeProject(event, projectPath);
+function rethrowFrameError(error: unknown): never {
+  throw error instanceof Error && error.message === 'native IPC: untrusted-frame'
+    ? new Error('manuscript-export:untrusted-frame')
+    : error;
+}
+
+function captureAuthorization(event: IpcMainInvokeEvent, projectPath: string) {
+  try {
+    const captured = captureAuthorizedNativeProject(event, projectPath);
+    return {
+      assertCurrent(): void {
+        try {
+          captured.assertCurrent();
+        } catch (error) {
+          rethrowFrameError(error);
+        }
+      },
+    };
+  } catch (error) {
+    rethrowFrameError(error);
+  }
 }
 
 function buildSuggestedPdfFilename(suggested?: string, title?: string): string {
@@ -161,9 +178,9 @@ export function registerManuscriptExportIpc(): void {
     sandboxWrite: 'allow',
     handler: async ({ event }, raw: unknown) => {
       const input = manuscriptExportRequestSchema.parse(raw);
-      authorize(event, input.projectPath);
+      const auth = captureAuthorization(event, input.projectPath);
       const snapshot = await read(() => captureManuscriptExportSnapshot(input, ports));
-      authorize(event, input.projectPath);
+      auth.assertCurrent();
       return snapshot;
     },
   });
@@ -172,9 +189,9 @@ export function registerManuscriptExportIpc(): void {
     sandboxWrite: 'allow',
     handler: async ({ event }, raw: unknown) => {
       const snapshot = manuscriptExportSnapshotSchema.parse(raw);
-      authorize(event, snapshot.projectPath);
+      const auth = captureAuthorization(event, snapshot.projectPath);
       await read(() => assertManuscriptExportSnapshotCurrent(snapshot, ports));
-      authorize(event, snapshot.projectPath);
+      auth.assertCurrent();
       return;
     },
   });
@@ -205,7 +222,7 @@ export function registerManuscriptExportIpc(): void {
         if (!parsedSnap.success) {
           return { ok: false, error: 'manuscript-export:snapshot-invalid' };
         }
-        authorize(event, parsedSnap.data.projectPath);
+        captureAuthorization(event, parsedSnap.data.projectPath);
         const snap = parsedSnap.data;
         snapshotProjectPath = path.resolve(snap.projectPath);
         title = title || snap.project.name;

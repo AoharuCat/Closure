@@ -4,6 +4,10 @@ import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import {
+  queryChildBindingsByParentSessionInTx,
+  queryOccurrencesByProducerSessionInTx,
+} from './hostSchemaIndexes';
+import {
   readNativeSourceUpdateInTx,
   SOURCE_UPDATE_CLAIM_KIND,
   SOURCE_UPDATE_RESULT_KIND,
@@ -175,9 +179,9 @@ export function assertSourceUpdateFamilyRetiredInTx(
   actor: string,
 ): void {
   const original = readNativeSourceUpdateInTx(tx, { operation, actor });
-  const members = tx.allSync<{ conversation_id: string; binding_json: string }>(
-    'SELECT conversation_id,binding_json FROM closure_pi_bindings LIMIT 32769',
-  );
+  const members = queryChildBindingsByParentSessionInTx(tx, [operation.sessionId], {
+    limit: 32769,
+  });
   if (members.length > 32768) return fail('resume-membership-window-exhausted');
   const ids = new Set([original.conversationId]);
   for (const row of members) {
@@ -229,8 +233,14 @@ export function assertSourceUpdateFamilyRetiredInTx(
     if (attempts.some((row) => !isRetiredSourceUpdateAttempt(row.status, row.outcome_json)))
       return fail('resume-usage-unknown');
   }
-  const effects = tx.allSync<{ status: string; authority_json: string }>(
-    "SELECT status,authority_json FROM closure_pi_occurrences WHERE origin='native-operation-tool' LIMIT 32769",
+  const effects = queryOccurrencesByProducerSessionInTx<{ status: string; authority_json: string }>(
+    tx,
+    [operation.sessionId],
+    {
+      columns: 'status,authority_json',
+      origin: 'native-operation-tool',
+      limit: 32769,
+    },
   );
   if (effects.length > 32768) return fail('resume-effects-window-exhausted');
   for (const row of effects) {

@@ -1,5 +1,4 @@
 import path from 'node:path';
-import yaml from 'yaml';
 import {
   isAdultOnlyAssetCard,
   shouldExcludeChapterFromTrack,
@@ -21,6 +20,7 @@ import {
 } from '@closure/storage-engine/db/visualRegistryRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { readTextOrNullAsync } from '@closure/storage-engine/fs/asyncAtomicFs';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import type { StudioState } from '@closure/media-research/imageStudio/store';
 import { hasDeepInquirySqliteAsync, hasSqliteTable } from './typesAndSchemas';
 
@@ -187,16 +187,10 @@ export async function collectSafeDeleteAdultScopeAsync(
       }
     }
   }
-  const rawYamlDoc = await (async () => {
-    try {
-      const yamlText = await readTextOrNullAsync(path.join(projectPath, 'project.yaml'));
-      return yamlText !== null
-        ? (yaml.parse(yamlText.replace(/^\uFEFF/, '')) as Record<string, any> | null)
-        : null;
-    } catch {
-      return null;
-    }
-  })();
+  const rawYamlDoc = readProjectDocumentRecordSync(projectPath, {
+    assertPath: (p) => assertWithinProject(projectPath, p),
+    decodeNonUtf8: true,
+  }) as Record<string, any> | null;
   const adultCardIds = new Set<string>();
   for (const src of [doc, rawYamlDoc]) {
     if (!src) continue;

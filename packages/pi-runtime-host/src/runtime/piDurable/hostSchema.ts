@@ -2,6 +2,7 @@ import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import { installNativeContentRatingSchema } from './nativeContentRatingStore';
 import { installNativeEnhancedGoalSchema } from './nativeEnhancedGoalStore';
 import { installNativeEnhancedConversationSchema } from './nativeEnhancedConversation';
+import { installClosurePiSecondaryIndexes } from './hostSchemaIndexes';
 import { CLOSURE_PI_GATEWAY_V18_STATEMENTS } from './gatewaySchema';
 
 /**
@@ -492,4 +493,5 @@ export function applyClosurePiHostSchema(tx: BetterSqliteTransactionContext, now
   installNativeContentRatingSchema(tx);
   installNativeEnhancedGoalSchema(tx);
   installNativeEnhancedConversationSchema(tx);
+  installClosurePiSecondaryIndexes(tx);
 }

@@ -92,44 +92,61 @@ export function getManagedUserDataEmbeddingRuntimeRoot(
   return path.join(path.resolve(userDataRoot), 'local-embedding', 'runtime', `${platform}-${arch}`);
 }
 
+export type LinkFreeRuntimeDirectoryStatus =
+  | { readonly status: 'ok' }
+  | { readonly status: 'missing' | 'not-directory' | 'symlink'; readonly cause?: unknown };
+
+function missingErrno(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
 /**
- * Verifies asynchronously that `directory` is an ordinary, symlink-free directory under its
- * canonical root. Reuses `isMacosSystemRootSymlinkAlias` on macOS and
- * `isLinkFreeDirectoryUnderCanonicalRoot` on Linux/Windows.
+ * Inspects asynchronously whether `directory` is an ordinary, symlink-free directory under its
+ * canonical root, distinguishing missing paths (`ENOENT`/`ENOTDIR`) and non-directories from
+ * actual symlink/junction traversal.
  */
-export async function isLinkFreeRuntimeDirectory(
+export async function inspectLinkFreeRuntimeDirectory(
   directory: string,
   platform: NodeJS.Platform = process.platform,
-): Promise<boolean> {
+): Promise<LinkFreeRuntimeDirectoryStatus> {
   const resolved = path.resolve(directory);
   let st;
   try {
     st = await lstat(resolved);
-  } catch {
-    return false;
+  } catch (error) {
+    return { status: missingErrno(error) ? 'missing' : 'symlink', cause: error };
   }
-  if (!st.isDirectory() || st.isSymbolicLink()) return false;
+  if (st.isSymbolicLink()) return { status: 'symlink' };
+  if (!st.isDirectory()) return { status: 'not-directory' };
 
   if (platform === 'darwin' && !WINDOWS_DRIVE_PATH_RE.test(resolved)) {
     try {
       const canonical = await realpath(resolved);
-      if (
-        sameFoldedPath(canonical, resolved) ||
+      return sameFoldedPath(canonical, resolved) ||
         isMacosSystemRootSymlinkAlias(resolved, canonical, 'darwin')
-      ) {
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
+        ? { status: 'ok' }
+        : { status: 'symlink' };
+    } catch (error) {
+      return { status: missingErrno(error) ? 'missing' : 'symlink', cause: error };
     }
   }
 
   try {
-    return await isLinkFreeDirectoryUnderCanonicalRoot(resolved, undefined, { platform });
-  } catch {
-    return false;
+    return (await isLinkFreeDirectoryUnderCanonicalRoot(resolved, undefined, { platform }))
+      ? { status: 'ok' }
+      : { status: 'symlink' };
+  } catch (error) {
+    return { status: missingErrno(error) ? 'missing' : 'symlink', cause: error };
   }
+}
+
+/** Verifies asynchronously that `directory` is an ordinary, symlink-free directory under its canonical root. */
+export async function isLinkFreeRuntimeDirectory(
+  directory: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<boolean> {
+  return (await inspectLinkFreeRuntimeDirectory(directory, platform)).status === 'ok';
 }
 
 /**
@@ -280,47 +297,36 @@ async function inspectCandidate(
   catalog: EmbeddingRuntimeCatalog | OrtComponentCatalog | undefined,
   linkFreeCheck: (directory: string, platform: NodeJS.Platform) => Promise<boolean>,
 ): Promise<EmbeddingRuntimeRootCandidateDiagnostic> {
+  const diag = (
+    status: EmbeddingRuntimeRootCandidateStatus,
+    detail?: string,
+    dir = rawDir,
+  ): EmbeddingRuntimeRootCandidateDiagnostic =>
+    Object.freeze(
+      detail ? { source, directory: dir, status, detail } : { source, directory: dir, status },
+    );
   if (!rawDir || !path.isAbsolute(rawDir)) {
-    return Object.freeze({
-      source,
-      directory: rawDir,
-      status: 'invalid-path',
-      detail: 'Runtime root must be an absolute path',
-    });
+    return diag('invalid-path', 'Runtime root must be an absolute path');
   }
   const resolved = path.resolve(rawDir);
   let rootStat;
   try {
     rootStat = await lstat(resolved);
   } catch {
-    return Object.freeze({ source, directory: resolved, status: 'missing' });
+    return diag('missing', undefined, resolved);
   }
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-    return Object.freeze({
-      source,
-      directory: resolved,
-      status: rootStat.isSymbolicLink() ? 'symlink-rejected' : 'missing',
-    });
+    return diag(rootStat.isSymbolicLink() ? 'symlink-rejected' : 'missing', undefined, resolved);
   }
   if (!(await linkFreeCheck(resolved, platform))) {
-    return Object.freeze({
-      source,
-      directory: resolved,
-      status: 'symlink-rejected',
-      detail: 'Runtime root traverses a forbidden symlink',
-    });
+    return diag('symlink-rejected', 'Runtime root traverses a forbidden symlink', resolved);
   }
 
   const expectedEntry =
     mode === 'ort-component' ? ORT_COMPONENT_ENTRY : (catalog?.entry ?? EMBEDDING_RUNTIME_ENTRY);
   const entryCheck = await isOrdinaryFileNoSymlink(resolved, expectedEntry);
   if (entryCheck === 'symlink') {
-    return Object.freeze({
-      source,
-      directory: resolved,
-      status: 'symlink-rejected',
-      detail: `Entry traverses a symlink: ${expectedEntry}`,
-    });
+    return diag('symlink-rejected', `Entry traverses a symlink: ${expectedEntry}`, resolved);
   }
 
   const hasCalibratedFiles = Boolean(
@@ -337,43 +343,35 @@ async function inspectCandidate(
     for (const nativeFile of nativeFiles) {
       const check = await isOrdinaryFileNoSymlink(resolved, nativeFile.path);
       if (check === 'symlink') {
-        return Object.freeze({
-          source,
-          directory: resolved,
-          status: 'symlink-rejected',
-          detail: `Native artifact traverses a symlink: ${nativeFile.path}`,
-        });
+        return diag(
+          'symlink-rejected',
+          `Native artifact traverses a symlink: ${nativeFile.path}`,
+          resolved,
+        );
       }
       if (check === 'missing') {
         const hasForeign = await hasForeignOrtBinDir(resolved, platform, arch);
-        return Object.freeze({
-          source,
-          directory: resolved,
-          status: entryCheck === 'ok' || hasForeign ? 'target-mismatch' : 'entry-missing',
-          detail: `Missing target native artifact for ${platform}/${arch}: ${nativeFile.path}`,
-        });
+        return diag(
+          entryCheck === 'ok' || hasForeign ? 'target-mismatch' : 'entry-missing',
+          `Missing target native artifact for ${platform}/${arch}: ${nativeFile.path}`,
+          resolved,
+        );
       }
     }
     if (entryCheck !== 'ok') {
-      return Object.freeze({
-        source,
-        directory: resolved,
-        status: 'entry-missing',
-        detail: `Missing runtime entry: ${expectedEntry}`,
-      });
+      return diag('entry-missing', `Missing runtime entry: ${expectedEntry}`, resolved);
     }
-    return Object.freeze({ source, directory: resolved, status: 'selected' });
+    return diag('selected', undefined, resolved);
   }
 
   // Fallback structural check when target catalog is not calibrated (e.g. probing layout only).
   if (entryCheck !== 'ok') {
     const hasForeign = await hasForeignOrtBinDir(resolved, platform, arch);
-    return Object.freeze({
-      source,
-      directory: resolved,
-      status: hasForeign ? 'target-mismatch' : 'entry-missing',
-      detail: `Missing runtime entry: ${expectedEntry}`,
-    });
+    return diag(
+      hasForeign ? 'target-mismatch' : 'entry-missing',
+      `Missing runtime entry: ${expectedEntry}`,
+      resolved,
+    );
   }
   const targetOrtDir = path.join(
     resolved,
@@ -388,35 +386,30 @@ async function inspectCandidate(
   if (existsSync(napiRoot)) {
     try {
       const ortStat = await lstat(targetOrtDir);
-      if (ortStat.isSymbolicLink()) {
-        return Object.freeze({ source, directory: resolved, status: 'symlink-rejected' });
-      }
+      if (ortStat.isSymbolicLink()) return diag('symlink-rejected', undefined, resolved);
       if (!ortStat.isDirectory()) {
-        return Object.freeze({
-          source,
-          directory: resolved,
-          status: 'target-mismatch',
-          detail: `Missing ONNX Runtime native directory for ${platform}/${arch}`,
-        });
+        return diag(
+          'target-mismatch',
+          `Missing ONNX Runtime native directory for ${platform}/${arch}`,
+          resolved,
+        );
       }
     } catch {
-      return Object.freeze({
-        source,
-        directory: resolved,
-        status: 'target-mismatch',
-        detail: `Missing ONNX Runtime native directory for ${platform}/${arch}`,
-      });
+      return diag(
+        'target-mismatch',
+        `Missing ONNX Runtime native directory for ${platform}/${arch}`,
+        resolved,
+      );
     }
   }
   if (mode === 'embedding' && isForeignSharpOnlyLayoutSync(resolved, platform, arch)) {
-    return Object.freeze({
-      source,
-      directory: resolved,
-      status: 'target-mismatch',
-      detail: `Sharp native package does not match ${platform}/${arch}`,
-    });
+    return diag(
+      'target-mismatch',
+      `Sharp native package does not match ${platform}/${arch}`,
+      resolved,
+    );
   }
-  return Object.freeze({ source, directory: resolved, status: 'selected' });
+  return diag('selected', undefined, resolved);
 }
 
 /**

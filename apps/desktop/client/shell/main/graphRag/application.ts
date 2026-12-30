@@ -26,7 +26,8 @@ import type {
   SdkNwmOperationAuthority,
 } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 
-type Runtime = Pick<SdkNwmRuntime, 'start' | 'execute' | 'close' | 'status'>;
+type Runtime = Pick<SdkNwmRuntime, 'start' | 'execute' | 'close' | 'status'> &
+  Partial<Pick<SdkNwmRuntime, 'pruneGraphs'>>;
 
 export interface SdkNwmProject {
   readonly projectId: string;
@@ -51,7 +52,7 @@ export interface SdkNwmApplicationOptions {
   createGenerations(input: {
     projectId: string;
     leaseOwnerId: string;
-    runtime: Pick<SdkNwmRuntime, 'execute'>;
+    runtime: Pick<SdkNwmRuntime, 'execute'> & Partial<Pick<SdkNwmRuntime, 'pruneGraphs'>>;
   }): SdkNwmGenerations;
   readActiveGeneration?: (projectId: string) => SdkNwmActiveGenerationSummary | null;
   onProjectReady?: (projectId: string) => void;
@@ -159,7 +160,9 @@ export class SdkNwmApplication {
   private notifyProjectReady(projectId: string): void {
     try {
       this.options.onProjectReady?.(projectId);
-    } catch {}
+    } catch (err) {
+      void err;
+    }
   }
 
   async ensureProjectReady(projectId: string): Promise<void> {
@@ -181,7 +184,9 @@ export class SdkNwmApplication {
         await this.startProject(projectId, true);
         this.notifyProjectReady(projectId);
       });
-    } catch {}
+    } catch (err) {
+      void err;
+    }
   }
 
   /** Settings/startup never call an embedding model or issue a native action. */
@@ -318,17 +323,15 @@ export class SdkNwmApplication {
       if (
         this.projects.get(projectId) !== owner ||
         this.options.configuration.read().revision !== configuration.revision
-      ) {
+      )
         throw new SdkNwmApplicationError('configuration-changed');
-      }
       if (
         this.options.publishedEmbeddingOwner() !== embeddingOwner ||
         embeddingOwner.provider !== provider ||
         embeddingOwner.selectionRevision !== embedding.selectionRevision ||
         provider.descriptor.recipeId !== embedding.recipeId
-      ) {
+      )
         throw new SdkNwmApplicationError('embedding-changed');
-      }
       try {
         embeddingOwner.assertCurrent();
       } catch {
@@ -372,15 +375,19 @@ export class SdkNwmApplication {
         },
       });
       assertCurrent();
+      const wasConnected = owner.connected;
       owner.connected = true;
-      this.publish();
+      if (!wasConnected || command.method === 'build' || command.method === 'drop') this.publish();
       return result;
     };
 
     const generations = this.options.createGenerations({
       projectId,
       leaseOwnerId: randomUUID(),
-      runtime: { execute },
+      runtime: {
+        execute,
+        ...(runtime.pruneGraphs ? { pruneGraphs: (names) => runtime.pruneGraphs!(names) } : {}),
+      },
     });
 
     const owner: ProjectOwner = {
@@ -453,19 +460,12 @@ export class SdkNwmApplication {
     owner.phase = 'stopping';
     this.publish();
     owner.retirement = (async () => {
-      const errors: unknown[] = [];
-      try {
-        await owner.project.generations.close();
-      } catch (error) {
-        errors.push(error);
-      }
-      try {
-        await owner.runtime.close();
-      } catch (error) {
-        errors.push(error);
-      }
+      const ok = () => false,
+        fail = () => true;
+      const gFailed = await owner.project.generations.close().then(ok, fail);
+      const rFailed = await owner.runtime.close().then(ok, fail);
       await Promise.allSettled([...owner.work]);
-      if (errors.length) {
+      if (gFailed || rFailed) {
         owner.phase = 'failed';
         owner.errorCode = 'shutdown-failed';
         this.publish();

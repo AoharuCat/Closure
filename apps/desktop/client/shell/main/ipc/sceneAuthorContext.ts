@@ -1,5 +1,9 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
-import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
+import {
+  captureAuthorizedNativeProject,
+  captureCurrentMainFrame,
+  type CapturedMainFrame,
+} from '../core/nativeProjectAuthority';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { canonicalDocumentUrl } from './rendererDocumentUrl';
 
@@ -17,19 +21,27 @@ export function createSceneAuthorCapture(
     'file:///scene-author-capture-unavailable/index.html';
   return function capture(event: IpcMainInvokeEvent, requestedProject: string) {
     const window = getMainWindow();
-    const sender = event.sender;
-    const frame = event.senderFrame;
+    let capturedFrame: CapturedMainFrame;
+    try {
+      capturedFrame = captureCurrentMainFrame(event);
+    } catch {
+      throw new Error('scene-plan: untrusted-renderer');
+    }
+    const sender = capturedFrame.sender as IpcMainInvokeEvent['sender'];
+    const frame = capturedFrame.frame as NonNullable<IpcMainInvokeEvent['senderFrame']>;
     const controller = new AbortController();
     const assertSender = (): void => {
+      try {
+        capturedFrame.assertCurrent();
+      } catch {
+        throw new Error('scene-plan: untrusted-renderer');
+      }
       if (
         !window ||
         window.isDestroyed() ||
         getMainWindow() !== window ||
         window.webContents !== sender ||
-        sender.isDestroyed() ||
-        !frame ||
-        frame !== sender.mainFrame ||
-        event.senderFrame !== frame ||
+        event.sender !== sender ||
         canonicalDocumentUrl(frame.url) !== trustedDocument ||
         canonicalDocumentUrl(sender.getURL()) !== trustedDocument
       ) {
@@ -37,7 +49,7 @@ export function createSceneAuthorCapture(
       }
     };
     assertSender();
-    const authorization = captureAuthorizedNativeProject(event, requestedProject);
+    const authorization = captureAuthorizedNativeProject(event, requestedProject, capturedFrame);
     const initial = resolveProjectWorkIdentity(authorization.projectPath);
     if (!initial.ok) throw new Error(`scene-plan: ${initial.errorKind}`);
     const assertCurrent = async (): Promise<void> => {
