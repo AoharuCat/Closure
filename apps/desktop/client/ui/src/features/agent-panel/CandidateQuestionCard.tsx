@@ -28,10 +28,11 @@ import {
   cleanCandidateHeadlineForAuthor,
   sanitizeCandidateAxisTag,
   sanitizeCandidateDetailForAuthor,
+  stripParentheticalInternalEpisodeIds,
 } from './questionDisplayFormat';
 
 function normalizeQuestionMarkdown(raw = ''): string {
-  return raw.replace(/\\n/g, '\n');
+  return stripParentheticalInternalEpisodeIds(raw.replace(/\\n/g, '\n'));
 }
 
 /**

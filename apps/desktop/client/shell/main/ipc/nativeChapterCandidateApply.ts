@@ -31,6 +31,10 @@ import {
   type NativeChapterProjectDocumentRead,
 } from '../runtime/nativeChapterSourceReceipt';
 import { chapterWriteHandler } from './toolHandlers/chapterHandlers';
+import {
+  verifyAcceptCandidateOrigin,
+  type AutoCreateChapterPlan,
+} from './chapterResumeFinalAcceptHelper';
 import type { ToolHandler } from './toolHandlers/types';
 
 /** Derives `novel.chapters[i].episodeRefs` and `sceneSpanBindings` from `episode_outlines` & `scene_graph`. */
@@ -157,32 +161,6 @@ export const acceptNativeChapterCandidateHandler: ToolHandler = async ({
           operation: sourceOccurrence.operation,
         })
       : undefined;
-  if (manual) {
-    if (
-      manual.author.operation.sessionId !== sessionId ||
-      manual.author.operation.projectPath !== projectPath ||
-      manual.cancelled ||
-      manual.result ||
-      params.chapterId !== manual.chapterId ||
-      nativeSourceHash(params.createPlan ?? null) !== nativeSourceHash(manual.createPlan ?? null) ||
-      (manual.createPlan && params.episodeId !== manual.request.episodeId)
-    )
-      throw new Error('native-chapter-operation:manual-original-mismatch');
-  } else if (
-    !nativeTurnReference?.toolOccurrence ||
-    !original?.toolOccurrence ||
-    original.toolOccurrence.toolName !== 'write_chapter' ||
-    original.operation.sessionId !== sessionId ||
-    nativeSourceHash(original.operation) !==
-      nativeSourceHash({
-        projectPath,
-        sessionId,
-        originalRequestId: nativeTurnReference.originalRequestId,
-      }) ||
-    nativeSourceHash(original.toolOccurrence) !==
-      nativeSourceHash(nativeTurnReference.toolOccurrence)
-  )
-    throw new Error('native-chapter-operation:ordinary-original-mismatch');
   const candidate: ChapterAcceptArtifact = {
     chapterId: params.chapterId as string,
     runId: params.runId as string,
@@ -198,9 +176,7 @@ export const acceptNativeChapterCandidateHandler: ToolHandler = async ({
     !candidate.candidate.content.trim()
   )
     throw new Error('native-chapter-operation:candidate-invalid');
-  const createPlan = params.createPlan as
-    | NonNullable<ReturnType<typeof planAutoCreateChapter>>
-    | undefined;
+  const createPlan = params.createPlan as AutoCreateChapterPlan | undefined;
   const checkpoint = await nativeDialoguePorts.readNativeChapterCheckpoint!({
     projectPath,
     parentSessionId: sessionId,
@@ -210,6 +186,20 @@ export const acceptNativeChapterCandidateHandler: ToolHandler = async ({
   const snapshot = checkpoint?.snapshot as
     | { status?: string; artifacts?: Record<string, unknown> }
     | undefined;
+  const projectForTarget = !createPlan && !manual ? loadProject(projectPath) : null;
+  const { finalReviewResume } = verifyAcceptCandidateOrigin({
+    manual,
+    nativeTurnReference,
+    original,
+    params,
+    sessionId,
+    projectPath,
+    checkpoint,
+    candidate,
+    createPlan,
+    episodeOutlines: projectForTarget?.episode_outlines,
+    novelChapters: projectForTarget?.novel?.chapters,
+  });
   const enhanced = params.nativeEnhanced as
     | { ref: PiNativeEnhancedGoalRunInput['ref']; candidateSha256: string }
     | undefined;
@@ -253,8 +243,12 @@ export const acceptNativeChapterCandidateHandler: ToolHandler = async ({
     !checkpoint ||
     !snapshot ||
     nativeSourceHash(checkpoint.operation) !== nativeSourceHash(sourceOccurrence.operation) ||
-    (!enhanced && snapshot?.status !== 'completed' && !isChapterFinalLandingReady(snapshot)) ||
     (!enhanced &&
+      !finalReviewResume &&
+      snapshot?.status !== 'completed' &&
+      !isChapterFinalLandingReady(snapshot)) ||
+    (!enhanced &&
+      !finalReviewResume &&
       nativeSourceHash(snapshot.artifacts?.chapter_accept ?? null) !==
         nativeSourceHash(candidate)) ||
     nativeSourceHash(snapshot.artifacts?.chapter_creation_plan ?? null) !==

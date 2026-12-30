@@ -39,7 +39,6 @@ import {
   type ChapterDerivationView,
 } from './WritingChapterSidebar';
 import { useChapterDerivationSync } from './useChapterDerivationSync';
-import { resolveObservedChainSession } from './chainTimelineView';
 import { mapChainStatusToIndicator } from './reviewPhase';
 import { useAutoSelectNewChainRun } from './ChainSessionBar';
 import { SourceUpdatesWorkspace } from '../source-updates/SourceUpdatesWorkspace';
@@ -63,6 +62,7 @@ import {
   type ExtendedNovelChapterMeta,
 } from './referenceDrawer/useChapterAlignedReference';
 import { ChapterRuleCapsuleBar, shouldWarnOnInternalChapterCopy } from './ChapterRuleCapsuleBar';
+import { resolveWritingObservedChainSession } from './writingPausedRunHelpers';
 import { WritingEnhancedGoalStack, WritingTopStageBar } from './WritingTopStageBar';
 import { DirectorWorkbenchShell } from './DirectorWorkbenchShell';
 import {
@@ -141,12 +141,7 @@ export function WritingPage() {
   useAutoSelectNewChainRun(currentProjectPathForChain);
   const observedChainId = useAppStore((s) =>
     currentProjectPathForChain
-      ? resolveObservedChainSession({
-          selectedChainSessionId: s.selectedChainSessionId,
-          chainRunBySession: s.chainRunBySession,
-          chainRunAnchorByProject: s.chainRunAnchorByProject,
-          projectPath: currentProjectPathForChain,
-        })
+      ? resolveWritingObservedChainSession(s, currentProjectPathForChain)
       : null,
   );
   const observedRun = useAppStore((s) =>

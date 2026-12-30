@@ -21,6 +21,7 @@ workbench:
     researchSuspensionTitle: "等待写前核查确认"
     researchSuspensionHint: "写前核查已暂停并等待你的回复，请前往右侧对话面板确认后再继续。"
     openDialogue: "打开对话面板"
+    handoffPending: "写章链已到达停靠点，正在整理审阅卡片…"
   discussionPlanTitle: 讨论方案
   discussionPlanChoice: 请选择是否开始这份讨论方案；参与模型或任务有变化时，需要重新确认。
   discussionPlanUnavailable: 暂时无法核对这份讨论方案，请刷新会话后再选择。

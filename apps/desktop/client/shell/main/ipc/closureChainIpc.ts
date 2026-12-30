@@ -1,4 +1,10 @@
 import type { IpcMainInvokeEvent } from 'electron';
+import {
+  buildFinalResumeAcceptCandidate,
+  executeFinalResumeAcceptLanding,
+  isVerifiedFinalReviewPauseSnapshot,
+  resolveResumeChapterAutoCreatePlan,
+} from './chapterResumeFinalAcceptHelper';
 import { dispatchRevisionOptimizerForIpc } from '../runtime/closureChain/revisionOptimizerDispatch';
 import { emitChapterChainFailureIncident as emitChainFail } from '@closure/shell-core/observability/incidentSink';
 import {
@@ -28,8 +34,6 @@ import { nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   autoCreatedChapterFileContent,
   buildAcceptStoryDecisions,
-  buildChapterAccept,
-  buildSelectionAnchor,
   chapterCheckpointProfileSchema,
   chapterDerivationStatusInputSchema,
   compileRevisionIntentInputSchema,
@@ -50,8 +54,6 @@ import {
   runChapterChainInputSchema,
   shouldExcludeChapterFromTrack,
   staleChapterNoticeItemSchema,
-  stripChapterFrontmatter,
-  UNIFIED_RETRIEVAL_TOOL_IDS,
   WORKBENCH_EXECUTION_QUESTION_PREFIX,
   workbenchAuthoritySchema,
   type AdjudicationSuggestion,
@@ -80,13 +82,10 @@ import {
   type RunChapterChainSummary,
   type StaleChapterNoticeItem,
 } from '@closure/shared-contracts';
-import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import {
-  hasRestrictedFrontmatterDocument,
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
-  stripRestrictedTextBlocks,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { collectAdultProjectEpisodeIds } from '../db/worldStateRepository';
 import { acceptNativeChapterCandidateHandler } from './nativeChapterCandidateApply';
@@ -94,7 +93,7 @@ import { createDomainActionRegistrar } from '../security/domainAction';
 import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import type { SessionPermissionMode } from '@closure/desktop-agent';
 import type { BrowserWindow } from 'electron';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { randomUUID } from 'node:crypto';
@@ -635,31 +634,28 @@ async function acceptNativeChapterCandidate(
   sessionId: string,
   candidate: ChapterAcceptArtifact,
   createPlan?: NonNullable<ReturnType<typeof planAutoCreateChapter>>,
-): Promise<void> {
+  episodeId?: string,
+): Promise<import('@closure/desktop-agent').ToolResult> {
   // Historical IPC/checkpoint data is not an ordinary live author occurrence.
-  // The internal sink requires the exact active original and therefore refuses it.
-  await getAgentRuntime().runChapterAuthorAction(
+  // Verified claimed final-review pauses use the native author action sink with exact createPlan/episodeId.
+  const params = {
+    chapterId: candidate.chapterId,
+    runId: candidate.runId,
+    candidate: candidate.candidate,
+    ...(candidate.storyDecisions ? { storyDecisions: candidate.storyDecisions } : {}),
+    ...(createPlan ? { createPlan, ...(episodeId ? { episodeId } : {}) } : {}),
+  };
+  const landed = await getAgentRuntime().runChapterAuthorAction(
     sessionId,
-    {
-      chapterId: candidate.chapterId,
-      runId: candidate.runId,
-      candidate: candidate.candidate,
-      ...(candidate.storyDecisions ? { storyDecisions: candidate.storyDecisions } : {}),
-      ...(createPlan ? { createPlan } : {}),
-    },
+    params,
     async () =>
       acceptNativeChapterCandidateHandler({
         projectDir: projectPath,
         sessionId,
         abort: new AbortController().signal,
-        params: {
-          chapterId: candidate.chapterId,
-          runId: candidate.runId,
-          candidate: candidate.candidate,
-          ...(candidate.storyDecisions ? { storyDecisions: candidate.storyDecisions } : {}),
-          ...(createPlan ? { createPlan } : {}),
-        },
+        params,
       }),
+    'ordinary-land',
   );
   void import('../graphRag/applicationProduction')
     .then((m) =>
@@ -669,6 +665,7 @@ async function acceptNativeChapterCandidate(
       }),
     )
     .catch(() => undefined);
+  return landed;
 }
 
 /** Persist chapter_accept (direct write or review envelope) and auto-create missing chapter file if configured. */
@@ -895,6 +892,7 @@ async function persistChapterAcceptIfNeeded(
         autoCreate.sessionId,
         ca,
         createPlan ?? undefined,
+        autoCreate.episodeId,
       );
       await persistCandidateTitlesForChapter(
         projectPath,
@@ -2117,6 +2115,9 @@ export function registerClosureChainIpc(
             data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status, ...(metadata ? { metadata } : {}) },
           } as ChainStreamEvent);
         };
+        let finalAcceptLanded = false;
+        let finalAcceptArtifact: ChapterAcceptArtifact | undefined;
+        let finalAcceptLandedChapterId: string | undefined;
         try {
           // Load snapshot for continue/redo; missing, terminal error, or retired snapshot returns structured error.
           const loadedSnap = await runtime.loadChainSnapshotForResume(
@@ -2168,16 +2169,26 @@ export function registerClosureChainIpc(
           const projectPostWriteDepth = extractProjectPostWriteDepth(doc.creative_preferences);
           let acceptSkipReason: ChapterAcceptSkipReason | undefined;
           let acceptSkipRunId: string | undefined;
+          const { effectiveDirectChapterId, createPlan: resumeCreatePlan } =
+            resolveResumeChapterAutoCreatePlan({
+              episodeId,
+              episodeOutlines,
+              novelChapters,
+              requestedChapterId: chapterId,
+              snapshotArtifacts: snap.artifacts,
+            });
           const onAccept = (
             snapshot: { runId: string; artifacts: Record<string, unknown> },
             ctx: { nowISO: string },
           ): ChapterAcceptResult => {
-            const result = buildChapterAccept(snapshot, {
+            const result = buildFinalResumeAcceptCandidate({
+              snapshot,
               nowISO: ctx.nowISO,
               episodeId,
-              ...(episodeOutlines ? { episodeOutlines } : {}),
-              ...(novelChapters ? { novelChapters } : {}),
-              ...(chapterId ? { directChapterId: chapterId } : {}),
+              episodeOutlines,
+              novelChapters,
+              effectiveDirectChapterId,
+              createPlan: resumeCreatePlan,
             });
             if ('skipReason' in result) {
               acceptSkipReason = result.skipReason;
@@ -2194,17 +2205,19 @@ export function registerClosureChainIpc(
             session?.permissionMode ?? 'suggest',
             savedProfile.success ? savedProfile.data : undefined,
           );
+          const isFinalStagePause = isVerifiedFinalReviewPauseSnapshot(snap);
+          if (action === 'accept' && !isFinalStagePause) {
+            return {
+              status: 'error',
+              errors: [
+                'chapter chain accept refused: checkpoint is not a verified final-review pause',
+              ],
+            };
+          }
           // Consume the exact native pause before either F1a effects or model continuation.
           await runtime.claimChapterSnapshotForResume(sessionId, projectPath, expectedRunId);
 
-          const isFinalStagePause =
-            snap.status === 'paused' &&
-            snap.escalatePause !== true &&
-            (snap.currentNodeId === 'route-agent' || snap.currentNodeId === 'route-decide');
           const isFinalAccept = action === 'accept' || (action === 'continue' && isFinalStagePause);
-          let finalAcceptLanded = false;
-          let finalAcceptArtifact: ChapterAcceptArtifact | undefined;
-          let finalAcceptLandedChapterId: string | undefined;
           const retryDerived =
             action === 'continue' &&
             !isFinalStagePause &&
@@ -2251,70 +2264,37 @@ export function registerClosureChainIpc(
             finalAcceptLandedChapterId = candidate.chapterId;
           }
           if (isFinalAccept) {
-            const acceptSnap = editedDraft
-              ? { runId: snap.runId, artifacts: applyEditedDraft(snap.artifacts, editedDraft) }
-              : { runId: snap.runId, artifacts: snap.artifacts };
-            const nowISO = new Date().toISOString();
-            let acceptResult = onAccept(acceptSnap, { nowISO });
-            const createPlan = planAutoCreateChapter({
-              episodeId,
-              ...(episodeOutlines ? { episodeOutlines } : {}),
-              ...(novelChapters ? { novelChapters } : {}),
-              ...(chapterId ? { directChapterId: chapterId } : {}),
-            });
-            if (
-              'skipReason' in acceptResult &&
-              acceptResult.skipReason === 'no-chapter' &&
-              createPlan
-            ) {
-              acceptResult = buildChapterAccept(acceptSnap, {
-                nowISO,
-                episodeId,
-                directChapterId: createPlan.stem,
-                ...(episodeOutlines ? { episodeOutlines } : {}),
-                ...(novelChapters ? { novelChapters } : {}),
-              });
-              if ('chapterId' in acceptResult)
-                acceptResult = {
-                  ...acceptResult,
-                  candidate: {
-                    ...acceptResult.candidate,
-                    content: autoCreatedChapterFileContent(
-                      createPlan,
-                      acceptResult.candidate.content,
-                    ),
-                  },
-                };
-            }
-            if ('chapterId' in acceptResult) {
-              try {
-                await acceptNativeChapterCandidate(
+            const { acceptResult } = await executeFinalResumeAcceptLanding({
+              projectPath,
+              sessionId,
+              snap,
+              ...(editedDraft !== undefined ? { editedDraft } : {}),
+              applyEditedDraft,
+              onAccept,
+              acceptCandidate: (candidate) =>
+                acceptNativeChapterCandidate(
                   projectPath,
                   sessionId,
-                  acceptResult,
-                  createPlan ?? undefined,
-                );
+                  candidate,
+                  resumeCreatePlan,
+                  episodeId,
+                ),
+              onLanded: ({ acceptResult: landed, landedChapterId }) => {
                 finalAcceptLanded = true;
-                finalAcceptArtifact = acceptResult;
-                finalAcceptLandedChapterId = acceptResult.chapterId;
-                getLogger().info(
-                  {
-                    projectPath,
-                    sessionId,
-                    chapterId: acceptResult.chapterId,
-                    hasEditedDraft: editedDraft !== undefined,
-                  },
-                  'closure:resume-chapter-chain: final accept F1a 立即落正文（人审成果先于 E 段持久）',
-                );
-              } catch (f1aErr) {
-                // graceful：F1a 失败（章注册竞态 / 落盘异常）→ 跳过，post-persist 兜底（review 语义降级可接受）。
-                const msg = f1aErr instanceof Error ? f1aErr.message : String(f1aErr);
-                getLogger().warn(
-                  { err: msg, projectPath, sessionId },
-                  'closure:resume-chapter-chain: final accept F1a landing failed → fall through to post-persist',
-                );
-              }
-            }
+                finalAcceptArtifact = landed;
+                finalAcceptLandedChapterId = landedChapterId;
+              },
+              persistRunning: () => runtime.persistClaimedChapterSnapshotRunning(sessionId, snap),
+            });
+            getLogger().info(
+              {
+                projectPath,
+                sessionId,
+                chapterId: acceptResult.chapterId,
+                hasEditedDraft: editedDraft !== undefined,
+              },
+              'closure:resume-chapter-chain: final accept F1a 立即落正文并持久化 running 检查点',
+            );
           }
 
           const isCompactSnap =
@@ -2406,7 +2386,7 @@ export function registerClosureChainIpc(
                           ...(editedDraft !== undefined ? { editedDraft } : {}),
                           ...(resumeRedoFrom !== undefined ? { redoFrom: resumeRedoFrom } : {}),
                         },
-                        ...(retryDerived ? {} : { onAccept }),
+                        ...(retryDerived || finalAcceptLanded ? {} : { onAccept }),
                         mode,
                         ...(projectPostWriteDepth ? { projectPostWriteDepth } : {}),
                         ...redoOpts,
@@ -2449,7 +2429,7 @@ export function registerClosureChainIpc(
               summary.chapterPersisted = true;
               await persistCandidateTitlesForChapter(
                 projectPath,
-                summary.chapter_accept?.chapterId ?? chapterId,
+                finalAcceptLandedChapterId ?? summary.chapter_accept?.chapterId ?? chapterId,
                 (summary as { candidateTitles?: string[] }).candidateTitles,
               );
             } else {
@@ -2465,7 +2445,9 @@ export function registerClosureChainIpc(
                   episodeId,
                   ...(episodeOutlines ? { episodeOutlines } : {}),
                   ...(novelChapters ? { novelChapters } : {}),
-                  ...(chapterId ? { directChapterId: chapterId } : {}),
+                  ...(effectiveDirectChapterId
+                    ? { directChapterId: effectiveDirectChapterId }
+                    : {}),
                   ...(acceptSkipRunId !== undefined ? { runId: acceptSkipRunId } : {}),
                 },
               );
@@ -2623,6 +2605,21 @@ export function registerClosureChainIpc(
           }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
+          if (finalAcceptLanded) {
+            getLogger().error(
+              { err: message, projectPath, sessionId, action, persisted: true },
+              'closure:resume-chapter-chain: post-land checkpoint persist failed',
+            );
+            emitSentinel('error');
+            return {
+              status: 'error',
+              errors: [`chapter chain resume failed: ${message}`],
+              chapterPersisted: true,
+              derivationStale: true,
+              ...(finalAcceptArtifact ? { chapter_accept: finalAcceptArtifact } : {}),
+              ...(finalAcceptLandedChapterId ? { chapterId: finalAcceptLandedChapterId } : {}),
+            } as RunChapterChainSummary & { chapterId?: string };
+          }
           getLogger().error(
             { err: message, projectPath, sessionId, action },
             'closure:resume-chapter-chain: admission refused',

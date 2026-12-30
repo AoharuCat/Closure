@@ -1,4 +1,4 @@
-import { cleanup, render, renderHook } from '@testing-library/react';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EnhancedRuntimeGoal } from '@closure/shared-contracts';
 import {
@@ -24,7 +24,11 @@ import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import { __clearAgentEventTracks, rememberSessionProject } from '../src/shared/store/agentEvents';
 import { WritingChainHost } from '../src/features/writing/WritingTopStageBar';
 import { ChainSessionBar } from '../src/features/writing/ChainSessionBar';
+import { WritingPausedRun } from '../src/features/writing/WritingPausedRun';
+import { resolveWritingObservedChainSession } from '../src/features/writing/writingPausedRunHelpers';
 import { WorkbenchMessageReceipts } from '../src/features/agent-panel/WorkbenchMessageReceipts';
+import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
+import { translate } from '../src/shared/i18n/useI18n';
 
 function makeChapterGoal(overrides: Partial<EnhancedRuntimeGoal> = {}): EnhancedRuntimeGoal {
   return {
@@ -426,5 +430,150 @@ describe('writingPausedAndEnhancedNav regressions', () => {
     const chips = container.querySelectorAll('.writing-chain-chip');
     expect(chips).toHaveLength(1);
     expect(chips[0]?.getAttribute('data-chain-status')).toBe('paused');
+  });
+
+  it('R27-2/R27-3: bypasses stale WeakMap promise on mid-IPC idle transition and retries on mount-after-idle', async () => {
+    const mkRun = (sid: string, runId: string) => ({
+      sessionId: sid,
+      runId,
+      status: 'paused' as const,
+      completedNodes: ['draft-writer-agent'],
+      currentNodeId: 'route-agent',
+      errorNodeId: null,
+      streamNodeId: null,
+      streamRole: null,
+      streamPhase: null,
+      streamText: '',
+      streaming: false,
+      startedAt: 1000,
+      updatedAt: 2000,
+    });
+    const mkAvail = (sid: string, runId: string) => ({
+      id: sid,
+      status: 'paused',
+      messages: [],
+      pendingQuestions: [],
+      currentChapterReviewUnavailable: null,
+      currentChapterReview: {
+        projectPath: '/proj-r26',
+        sessionId: sid,
+        runId,
+        revision: 1,
+        snapshotHash: 'a'.repeat(64),
+        at: 3000,
+        chapterId: 'ch-10',
+        summary: { runId, pausedStage: 'final', draftContent: '终稿' },
+      },
+    });
+    const runningSnap = {
+      id: 'sess-r27',
+      status: 'running',
+      messages: [],
+      pendingQuestions: [],
+      currentChapterReview: null,
+      currentChapterReviewUnavailable: null,
+    };
+    let resolveStale!: (v: unknown) => void;
+    const getAgentSession = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((r) => {
+            resolveStale = r;
+          }),
+      )
+      .mockResolvedValueOnce(mkAvail('sess-r27', 'run-r27'));
+    (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
+      agent: { getAgentSession },
+    };
+    const run = mkRun('sess-r27', 'run-r27');
+    useAppStore.setState({
+      agentRunStates: { 'sess-r27': { sessionId: 'sess-r27', phase: 'running', updatedAt: 1 } },
+      pendingQuestionsBySession: {},
+      chainRunBySession: { 'sess-r27': run },
+    } as never);
+    const view = render(
+      <ClosureFluentProvider>
+        <WritingPausedRun sessionId="sess-r27" run={run} />
+      </ClosureFluentProvider>,
+    );
+    expect(getAgentSession).toHaveBeenCalledTimes(1);
+    act(() => {
+      useAppStore.setState({
+        agentRunStates: { 'sess-r27': { sessionId: 'sess-r27', phase: 'idle', updatedAt: 2 } },
+      } as never);
+    });
+    await waitFor(() => {
+      expect(getAgentSession).toHaveBeenCalledTimes(2);
+      const card = view.container.querySelector('.writing-paused');
+      expect(card).not.toBeNull();
+      expect(card!.classList.contains('writing-paused--handoff')).toBe(false);
+      expect(card!.classList.contains('closure-panel--fill')).toBe(false);
+    });
+    resolveStale(runningSnap);
+    cleanup();
+    const run2 = mkRun('sess-idle', 'run-idle');
+    const getIdle = vi
+      .fn()
+      .mockResolvedValueOnce(runningSnap)
+      .mockResolvedValueOnce(mkAvail('sess-idle', 'run-idle'));
+    (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
+      agent: { getAgentSession: getIdle },
+    };
+    useAppStore.setState({
+      agentRunStates: { 'sess-idle': { sessionId: 'sess-idle', phase: 'idle', updatedAt: 3 } },
+      pendingQuestionsBySession: {},
+      chainRunBySession: { 'sess-idle': run2 },
+    } as never);
+    const view2 = render(
+      <ClosureFluentProvider>
+        <WritingPausedRun sessionId="sess-idle" run={run2} />
+      </ClosureFluentProvider>,
+    );
+    await waitFor(() => {
+      const handoff = view2.container.querySelector('.writing-paused--handoff');
+      expect(handoff).not.toBeNull();
+      expect(handoff!.textContent).toContain(
+        translate('zh-CN', 'workbench.continuation.handoffPending'),
+      );
+    });
+    await waitFor(
+      () => {
+        expect(getIdle).toHaveBeenCalledTimes(2);
+        expect(view2.container.querySelector('.writing-paused--handoff')).toBeNull();
+      },
+      { timeout: 1500 },
+    );
+  });
+
+  it('R27-4b/P2-2: fresh chat hides terminal failures and newAgentSession clears selectedChainSessionId', async () => {
+    const baseAnchor = { '/proj-r26': 'old-s' };
+    const resolve = (
+      selectedChainSessionId: string | null,
+      agentSessionId: string | null,
+      status: 'aborted' | 'error' | 'interrupted' | 'running' | 'paused',
+      draftSession?: boolean,
+    ) =>
+      resolveWritingObservedChainSession(
+        {
+          selectedChainSessionId,
+          agentSessionId,
+          draftSession,
+          chainRunBySession: { 'old-s': { sessionId: 'old-s', status, updatedAt: 2 } as never },
+          chainRunAnchorByProject: baseAnchor,
+        },
+        '/proj-r26',
+      );
+    for (const status of ['aborted', 'error', 'interrupted'] as const) {
+      expect(resolve(null, null, status, true)).toBeNull();
+      expect(resolve(null, 'fresh-ch10', status)).toBeNull();
+      expect(resolve('old-s', 'fresh-ch10', status)).toBe('old-s');
+    }
+    for (const status of ['running', 'paused'] as const) {
+      expect(resolve(null, 'fresh-ch10', status)).toBe('old-s');
+    }
+    useAppStore.setState({ selectedChainSessionId: 'old-s', agentSessionId: 'old-s' } as never);
+    await useAppStore.getState().newAgentSession();
+    expect(useAppStore.getState().selectedChainSessionId).toBeNull();
   });
 });

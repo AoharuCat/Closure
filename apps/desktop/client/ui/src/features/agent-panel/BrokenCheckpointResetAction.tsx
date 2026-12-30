@@ -123,6 +123,9 @@ export function BrokenCheckpointResetAction({
   );
   const { t } = useI18n(resolvedLocale);
   const disabled = resumeBusy || agentViewReadonly || isSandbox || !targetSessionId;
+  const buttonLabel = resumeBusy
+    ? t('agent.reviewResuming')
+    : t('writing.outcome.resetBrokenCheckpoint');
 
   return (
     <Button
@@ -133,6 +136,7 @@ export function BrokenCheckpointResetAction({
       className={className}
       data-testid={testId}
       disabled={disabled}
+      aria-label={buttonLabel}
       aria-busy={resumeBusy || undefined}
       onClick={() => {
         if (!targetSessionId || disabled) return;
@@ -159,7 +163,7 @@ export function BrokenCheckpointResetAction({
           });
       }}
     >
-      {resumeBusy ? t('agent.reviewResuming') : t('writing.outcome.resetBrokenCheckpoint')}
+      {buttonLabel}
     </Button>
   );
 }

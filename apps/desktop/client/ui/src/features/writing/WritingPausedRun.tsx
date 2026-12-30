@@ -15,9 +15,14 @@ import { EscalateAdjudicationCard } from './EscalateAdjudicationCard';
 import { WritingPausedIntentSection } from './WritingPausedIntentSection';
 import { extractBriefSummaryText, readPausedRunCheckpoint as readCheckpoint } from './reviewPhase';
 import {
+  applyResolvedPausedCheckpoint,
   resolvePausedCheckpointFromSession,
+  resolvePausedHeaderTitleKey,
+  resolvePausedNoticeKey,
   scrollPauseAnchorIntoView,
-  type PausedCheckpointStatus,
+  usePausedHandoffRefresh,
+  WritingPausedHandoffCard,
+  type PausedCheckpointState,
 } from './writingPausedRunHelpers';
 import './writingWave4Sync.css';
 import { InlineNotice } from '../../shared/components/feedback';
@@ -77,11 +82,9 @@ export function WritingPausedRun({
   const readInFlight = useRef(false);
   const alive = useRef(false);
   const pauseAnchorRef = useRef<HTMLDivElement | null>(null);
-  const [checkpoint, setCheckpoint] = useState<{
-    run: ChainRunState;
-    status: PausedCheckpointStatus;
-    episodeId?: string;
-  } | null>(null);
+  const [checkpoint, setCheckpoint] = useState<PausedCheckpointState | null>(null);
+  const checkpointStatus = checkpoint?.run === run ? checkpoint.status : 'loading';
+  const handoffRefreshTick = usePausedHandoffRefresh(isLeaderRunning, run.status, checkpointStatus);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -99,10 +102,12 @@ export function WritingPausedRun({
       !retired &&
       useAppStore.getState().currentProject === project &&
       useAppStore.getState().chainRunBySession[sessionId] === run;
-    setCheckpoint({ run, status: 'loading' });
+    setCheckpoint((prev) =>
+      prev?.run === run && prev.status === 'in_flight' ? prev : { run, status: 'loading' },
+    );
     void (async () => {
       try {
-        const session = await readCheckpoint(project.path, sessionId, run);
+        const session = await readCheckpoint(project.path, sessionId, run, handoffRefreshTick > 0);
         if (!current()) return;
         const resolved = resolvePausedCheckpointFromSession(
           session,
@@ -110,22 +115,19 @@ export function WritingPausedRun({
           sessionId,
           run.runId!,
         );
-        if (resolved.status === 'escalate') {
-          useAppStore.setState((state) => ({
-            escalateFindingsBySession: {
-              ...(state.escalateFindingsBySession ?? {}),
-              [sessionId]: resolved.escalateEntry,
-            },
-          }));
-          setCheckpoint({ run, status: 'escalate', episodeId: resolved.episodeId });
-          return;
-        }
-        if (resolved.status === 'available') {
-          useChapterReviewStore.getState().setPausedReview(sessionId, resolved.pausedReview);
-          setCheckpoint({ run, status: 'available', episodeId: resolved.episodeId });
-          return;
-        }
-        setCheckpoint({ run, status: resolved.status });
+        applyResolvedPausedCheckpoint(
+          resolved,
+          run,
+          (entry) =>
+            useAppStore.setState((state) => ({
+              escalateFindingsBySession: {
+                ...(state.escalateFindingsBySession ?? {}),
+                [sessionId]: entry,
+              },
+            })),
+          (review) => useChapterReviewStore.getState().setPausedReview(sessionId, review),
+          setCheckpoint,
+        );
       } catch {
         if (current()) setCheckpoint({ run, status: 'unavailable' });
       }
@@ -133,13 +135,12 @@ export function WritingPausedRun({
     return () => {
       retired = true;
     };
-  }, [project, sessionId, run, hasPendingQuestion]);
+  }, [project, sessionId, run, hasPendingQuestion, handoffRefreshTick]);
   const identified = !!run.runId && meta?.chainRunId === run.runId;
   const incomplete = identified ? meta?.incompleteOutput : undefined;
   const paused = run.status === 'paused';
   const isTerminalInterrupted =
     run.status === 'error' || run.status === 'aborted' || run.status === 'interrupted';
-  const checkpointStatus = checkpoint?.run === run ? checkpoint.status : 'loading';
   const showUnavailable = paused && checkpointStatus === 'unavailable';
   const showEscalate =
     paused &&
@@ -161,7 +162,10 @@ export function WritingPausedRun({
       </div>
     );
   }
-  if (paused && (hasPendingQuestion || checkpointStatus === 'in_flight')) return null;
+  if (paused && hasPendingQuestion) return null;
+  if (paused && checkpointStatus === 'in_flight') {
+    return <WritingPausedHandoffCard runId={run.runId} t={t} />;
+  }
   const available = paused && checkpointStatus === 'available';
   const sessionAborted = paused && checkpointStatus === 'aborted';
   const isResearchSuspension = paused && Boolean(identified && meta?.researchSuspension);
@@ -244,41 +248,34 @@ export function WritingPausedRun({
       .compileIntent(redoInstruction, sessionId, meta?.draftContent, reviewSelection);
   };
   return (
-    <PanelShell surface="layer" className="writing-paused" data-writing-paused-run={run.runId}>
+    <PanelShell
+      surface="layer"
+      fill={false}
+      className="writing-paused"
+      data-writing-paused-run={run.runId}
+    >
       <PanelHeader
         title={t(
-          !paused
-            ? 'workbench.continuation.interrupted'
-            : sessionAborted
-              ? 'workbench.continuation.sessionAbortedTitle'
-              : isResearchSuspension
-                ? 'workbench.continuation.researchSuspensionTitle'
-                : incomplete
-                  ? 'workbench.continuation.outputLimit'
-                  : 'workbench.continuation.paused',
+          resolvePausedHeaderTitleKey({
+            paused,
+            sessionAborted,
+            isResearchSuspension,
+            hasIncomplete: Boolean(incomplete),
+          }),
         )}
       />
       <PanelBody>
         <div ref={pauseAnchorRef} data-writing-paused-anchor={checkpointStatus}>
           <InlineNotice intent="neutral" compact animated={false} role="status">
             {t(
-              paused && checkpointStatus !== 'available'
-                ? checkpointStatus === 'loading'
-                  ? 'workbench.continuation.loading'
-                  : checkpointStatus === 'aborted'
-                    ? 'workbench.continuation.sessionAborted'
-                    : isResearchSuspension
-                      ? 'workbench.continuation.researchSuspensionHint'
-                      : 'workbench.continuation.unavailable'
-                : isResearchSuspension
-                  ? 'workbench.continuation.researchSuspensionHint'
-                  : incomplete
-                    ? 'workbench.continuation.partialSaved'
-                    : isBriefStage
-                      ? 'workbench.continuation.briefPaused'
-                      : identified
-                        ? 'workbench.legacyApprovalStopped'
-                        : 'workbench.continuation.unavailable',
+              resolvePausedNoticeKey({
+                paused,
+                checkpointStatus,
+                isResearchSuspension,
+                hasIncomplete: Boolean(incomplete),
+                isBriefStage,
+                identified,
+              }),
             )}
           </InlineNotice>
         </div>

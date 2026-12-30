@@ -32,13 +32,18 @@ export interface ResolvedChapterChainResumeState {
   redoRevisionIntent: RevisionIntent | undefined;
   redoGuardOverride: 'force-accept' | undefined;
   didAuthorReplan: boolean;
+  prePersistedRunningRunId?: string;
+  prePersistedRunningAbort?: AbortSignal;
 }
 
 export async function resolveChapterChainResumeState(
   ctx: WorkflowRuntimeContext,
   chapterOps: Pick<
     ChapterCheckpointsAndOperations,
-    'loadChapterSnapshot' | 'claimChapterSnapshot' | 'sealDurableChainRun'
+    | 'loadChapterSnapshot'
+    | 'claimChapterSnapshot'
+    | 'consumePrePersistedRunning'
+    | 'sealDurableChainRun'
   >,
   parentSessionId: string,
   options: RunChapterChainOptions,
@@ -50,7 +55,12 @@ export async function resolveChapterChainResumeState(
     chapterCheckpointClaims,
     chapterAuthorReplans,
   } = ctx;
-  const { loadChapterSnapshot, claimChapterSnapshot, sealDurableChainRun } = chapterOps;
+  const {
+    loadChapterSnapshot,
+    claimChapterSnapshot,
+    consumePrePersistedRunning,
+    sealDurableChainRun,
+  } = chapterOps;
 
   let resumedCompletedNodes: string[] | undefined;
   let resumeArtifacts: Record<string, unknown> | undefined;
@@ -58,6 +68,8 @@ export async function resolveChapterChainResumeState(
   let redoRevisionIntent: RevisionIntent | undefined;
   let redoGuardOverride: 'force-accept' | undefined;
   let didAuthorReplan = false;
+  let prePersistedRunningRunId: string | undefined;
+  let prePersistedRunningAbort: AbortSignal | undefined;
   const wantResume = options?.resume?.fromSnapshot || Boolean(options?.redo);
 
   if (!wantResume) {
@@ -88,7 +100,13 @@ export async function resolveChapterChainResumeState(
   }
   if (wantResume) {
     let snap = runState.getChainSnapshot(parentSessionId);
+    const prePersisted = consumePrePersistedRunning(parentSessionId, snap?.runId);
+    if (prePersisted) {
+      prePersistedRunningRunId = prePersisted.runId;
+      prePersistedRunningAbort = prePersisted.abort;
+    }
     if (
+      !prePersisted &&
       nativeDialogue?.readNativeChapterCheckpoint &&
       !chapterCheckpointClaims.has(parentSessionId)
     ) {
@@ -337,6 +355,8 @@ export async function resolveChapterChainResumeState(
     redoRevisionIntent,
     redoGuardOverride,
     didAuthorReplan,
+    ...(prePersistedRunningRunId ? { prePersistedRunningRunId } : {}),
+    ...(prePersistedRunningAbort ? { prePersistedRunningAbort } : {}),
   };
 }
 

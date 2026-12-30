@@ -144,12 +144,20 @@ function stripBoundaryTechnicalSlugs(text: string): string {
   return next;
 }
 
+const PAREN_INTERNAL_EPISODE_ID_RE =
+  /[ \t]*[（(]\s*ep[-_](?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*[）)](?:[ \t]+(?=[。，；：、.,]))?/gi;
+
+export function stripParentheticalInternalEpisodeIds(raw = ''): string {
+  return raw.replace(PAREN_INTERNAL_EPISODE_ID_RE, '').replace(/(?<=\S)[ \t]{2,}(?=\S)/g, ' ');
+}
+
 export function cleanCandidateHeadlineForAuthor(raw = ''): string {
-  const cleaned = raw
-    .replace(/\\n+/g, ' ')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .trim();
+  const cleaned = stripParentheticalInternalEpisodeIds(
+    raw
+      .replace(/\\n+/g, ' ')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/`([^`]+)`/g, '$1'),
+  ).trim();
   return stripBoundaryTechnicalSlugs(cleaned);
 }
 

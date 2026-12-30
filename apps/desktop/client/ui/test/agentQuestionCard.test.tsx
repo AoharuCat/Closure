@@ -470,4 +470,43 @@ describe('CandidateQuestionCard：Fluent 2 输入区、快捷键与防退化 CSS
       '写前核查待确认',
     ]);
   });
+
+  it('R27-4a/P2-1: strips ep IDs in question & headline while preserving Markdown indent and hard breaks', () => {
+    const readContextChoices = [
+      {
+        episodeId: 'ep-10',
+        selection: {
+          version: 1 as const,
+          hBoundary: 'target-chapter' as const,
+          pov: 'author' as const,
+        },
+      },
+    ];
+    useAppStore.setState({
+      agentSessionId: 's1',
+      pendingQuestionsBySession: {
+        s1: [
+          question({
+            questionId: 'read-context:q10',
+            question: '请确认撰写第 10 章（ep-10）时的故事查阅范围：  \n第二行\n\n- 外层\n  - 内层',
+            candidates: [{ headline: '查看第 10 章（ep-10）范围' }],
+            readContextChoices,
+          }),
+        ],
+      },
+    });
+    const { container } = render(<CandidateQuestionCard />);
+    const qEl = container.querySelector('.agent-question-card-question')!;
+    expect(qEl.textContent).toContain('请确认撰写第 10 章时的故事查阅范围：');
+    expect(qEl.textContent).not.toContain('ep-10');
+    expect(qEl.querySelector('br')).not.toBeNull();
+    expect(qEl.querySelector('ul ul li')?.textContent).toBe('内层');
+    expect(container.querySelector('.agent-question-candidate-headline')?.textContent).toBe(
+      '查看第 10 章范围',
+    );
+    expect(
+      useAppStore.getState().pendingQuestionsBySession['s1']?.[0]?.readContextChoices?.[0]
+        ?.episodeId,
+    ).toBe('ep-10');
+  });
 });

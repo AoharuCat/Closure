@@ -695,6 +695,7 @@ html[data-theme="dark"] .writing-chapters-sync-count {
 
 .writing-paused {
   flex-shrink: 0;
+  height: auto;
   scroll-margin-top: var(--space-md);
 }
 

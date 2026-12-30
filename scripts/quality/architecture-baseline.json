@@ -881,10 +881,10 @@
       "file": "apps/desktop/client/shell/main/ipc/closureChainIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3515 lines (limit 800)",
-      "line": 3515,
+      "sample": "3512 lines (limit 800)",
+      "line": 3512,
       "count": 1,
-      "maxLines": 3515
+      "maxLines": 3512
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/craftIpc.ts|<file-lines>|max-lines:800",
@@ -2707,10 +2707,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/WritingPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1146 lines (limit 800)",
-      "line": 1146,
+      "sample": "1141 lines (limit 800)",
+      "line": 1141,
       "count": 1,
-      "maxLines": 1146
+      "maxLines": 1141
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/api/visualStudioApi.ts|<file-lines>|max-lines:800",
@@ -4994,10 +4994,10 @@
       "file": "apps/desktop/client/shell/main/ipc/nativeChapterCandidateApply.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "558 lines (limit 500)",
-      "line": 558,
+      "sample": "552 lines (limit 500)",
+      "line": 552,
       "count": 1,
-      "maxLines": 558
+      "maxLines": 552
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/ipc/nativeSessionPresentation.ts|<file-lines>|max-lines:500",
@@ -6325,10 +6325,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/WritingPausedRun.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "508 lines (limit 500)",
-      "line": 508,
+      "sample": "505 lines (limit 500)",
+      "line": 505,
       "count": 1,
-      "maxLines": 508
+      "maxLines": 505
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/pages/projects/ProjectsPage.tsx|<file-lines>|max-lines:500",
@@ -7282,10 +7282,10 @@
       "file": "packages/pi-runtime-host/src/runtime/piDurable/currentChapterReview.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "772 lines (limit 500)",
-      "line": 772,
+      "sample": "769 lines (limit 500)",
+      "line": 769,
       "count": 1,
-      "maxLines": 772
+      "maxLines": 769
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/pi-runtime-host/src/runtime/piDurable/factory.ts|<file-lines>|max-lines:500",
@@ -11235,7 +11235,7 @@
       "symbol": "evaluateProjectPreWriteReadiness->existsSync",
       "anchor": "1fa3aced5e2ab563",
       "sample": "const writingRulesInitialized = existsSync(",
-      "line": 1162,
+      "line": 1160,
       "count": 1
     },
     {
@@ -11245,7 +11245,7 @@
       "symbol": "isChapterExcludedForStaleTrack->existsSync",
       "anchor": "d4b2b64ac58afe4d",
       "sample": "if (existsSync(absFile) && hasRestrictedFrontmatterFileSync(absFile, STALE_ADULT_ONLY_OPTS)) {",
-      "line": 3033,
+      "line": 3030,
       "count": 1
     },
     {
@@ -11255,7 +11255,7 @@
       "symbol": "listStaleChaptersForProject->existsSync",
       "anchor": "57ec985ca9e86a9e",
       "sample": "if (existsSync(absFile)) {",
-      "line": 3196,
+      "line": 3193,
       "count": 1
     },
     {
@@ -11265,7 +11265,7 @@
       "symbol": "listStaleChaptersForProject->statSync",
       "anchor": "a509b33b446efedd",
       "sample": "const mtime = Math.floor(statSync(absFile).mtimeMs);",
-      "line": 3197,
+      "line": 3194,
       "count": 1
     },
     {

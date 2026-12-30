@@ -21,6 +21,7 @@ workbench:
     researchSuspensionTitle: "Warten auf Bestätigung vor dem Schreiben"
     researchSuspensionHint: "Die Vorabprüfung ist pausiert und wartet auf deine Antwort. Öffne den Dialogbereich rechts, um zu bestätigen und fortzufahren."
     openDialogue: "Dialogbereich öffnen"
+    handoffPending: "Die Kapitelkette wurde pausiert. Prüfkarte wird vorbereitet…"
   discussionPlanTitle: "Diskussionsplan"
   discussionPlanChoice: "Wähle, ob genau dieser Diskussionsplan gestartet werden soll. Ändern sich Teilnehmer oder Aufgabe, ist eine neue Wahl nötig."
   discussionPlanUnavailable: "Dieser Diskussionsplan konnte nicht geprüft werden. Gespräch vor der Antwort aktualisieren."

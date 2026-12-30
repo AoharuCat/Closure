@@ -204,6 +204,9 @@ export function createSessionCrudAndResetActions(
       coord.pendingGearOptionsRetry = null;
       coord.autoResumeToken += 1;
       coord.invalidateLocalDraftIntent();
+      (
+        get() as unknown as { setSelectedChainSessionId?: (sessionId: string | null) => void }
+      ).setSelectedChainSessionId?.(null);
       const projectPath = get().currentProject?.path;
       const nextDraftKey = makeSessionInputDraftKey(projectPath, null);
       set((s) => {
@@ -333,7 +336,10 @@ export function createSessionCrudAndResetActions(
       const epoch = coord.projectEpoch;
       const resumeToken = coord.autoResumeToken;
       await get().loadAgentSessions();
-      if (resumeToken !== coord.autoResumeToken || !coord.isCurrentProjectScope(epoch, projectPath)) {
+      if (
+        resumeToken !== coord.autoResumeToken ||
+        !coord.isCurrentProjectScope(epoch, projectPath)
+      ) {
         return;
       }
       if (get().agentSessionId || get().draftSession || get().sessionSwitching) return;

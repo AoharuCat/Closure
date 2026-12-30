@@ -8,6 +8,10 @@ describe('ask_author — readContextChoices contract hygiene & plain-language er
     const readContextDesc = askAuthorTool.parameters.shape.readContextChoices.description ?? '';
     expect(askAuthorTool.description).not.toContain('includeTargetPublished');
     expect(readContextDesc).not.toContain('includeTargetPublished');
+    expect(askAuthorTool.description).toMatch(/Never expose raw internal episode IDs/i);
+    expect(askAuthorTool.parameters.shape.question.description ?? '').toMatch(
+      /Never expose raw internal episode IDs/i,
+    );
     expect(askAuthorTool.description).toContain(
       'item 1 must prioritize the current target chapter',
     );

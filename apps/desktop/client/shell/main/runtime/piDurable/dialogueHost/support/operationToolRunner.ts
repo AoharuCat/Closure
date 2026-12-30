@@ -27,6 +27,12 @@ import {
   isPlainObject,
   sameRunBudgetBindingBlock,
 } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { findCurrentChapterRowInTx } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpointRecovery';
+import {
+  isVerifiedFinalReviewAcceptCandidateSnapshot,
+  withClaimedFinalReviewResumeProof,
+  type ClaimedFinalReviewResumeProof,
+} from '../../../../ipc/chapterResumeFinalAcceptHelper';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { DiscussionClaimOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import { assertWorkbenchInheritedEffect } from '../../workbenchInheritance';
@@ -327,6 +333,7 @@ export function createOperationToolRunner(
       );
       if (required) return sessionRefusal('native-operation-source-validator-unavailable');
     }
+    let claimedFinalReviewProof: ClaimedFinalReviewResumeProof | undefined;
     if (
       input.toolId === 'accept_chapter_candidate' ||
       (input.toolId === 'story_sync_apply' && input.role === 'chain-mutation') ||
@@ -352,6 +359,54 @@ export function createOperationToolRunner(
         }
         if (!origin?.toolOccurrence || origin.toolOccurrence.toolName !== 'write_chapter')
           return sessionRefusal('native-chapter-parent-original-unavailable');
+        const proof: ClaimedFinalReviewResumeProof | undefined = (() => {
+          if (input.toolId !== 'accept_chapter_candidate' || input.role !== 'chain-mutation')
+            return undefined;
+          try {
+            const row = findCurrentChapterRowInTx(tx, projectPath, origin.operation.sessionId);
+            if (!row || row.status !== 'consumed' || row.claim_id === null) return undefined;
+            const ver = tx.getSync<{
+              snapshot_hash: string;
+              snapshot_json: string;
+              operation_json: string;
+              binding_hash: string;
+              actor: string;
+            }>(
+              'SELECT snapshot_hash,snapshot_json,operation_json,binding_hash,actor FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? AND run_id=? AND revision=?',
+              row.project_path,
+              origin.operation.sessionId,
+              row.run_id,
+              row.revision,
+            );
+            const binding = tx.getSync<{ binding_json: string }>(
+              'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
+              bound.conversationId,
+              input.operation.originalRequestId,
+            );
+            if (!ver || !binding || ver.actor !== actor || ver.snapshot_hash !== row.snapshot_hash)
+              return undefined;
+            if (ver.binding_hash !== nativeSourceHash(JSON.parse(binding.binding_json)))
+              return undefined;
+            const saved: unknown = JSON.parse(ver.snapshot_json);
+            const opHash = nativeSourceHash(input.operation);
+            if (
+              !isPlainObject(saved) ||
+              saved.runId !== row.run_id ||
+              nativeSourceHash(saved) !== row.snapshot_hash ||
+              nativeSourceHash(JSON.parse(ver.operation_json)) !== opHash ||
+              !isVerifiedFinalReviewAcceptCandidateSnapshot(saved)
+            )
+              return undefined;
+            return {
+              runId: row.run_id,
+              revision: row.revision,
+              snapshotHash: row.snapshot_hash,
+              operationHash: opHash,
+            };
+          } catch {
+            return undefined;
+          }
+        })();
         const live = readConfiguredOriginInTx(
           host,
           tx,
@@ -362,11 +417,16 @@ export function createOperationToolRunner(
             toolOccurrence: origin.toolOccurrence,
           },
           true,
+          proof ? bound.snapshot : undefined,
         );
-        if (toolOriginalRequests.get(live.conversationId) !== origin.operation.originalRequestId)
+        if (
+          !proof &&
+          toolOriginalRequests.get(live.conversationId) !== origin.operation.originalRequestId
+        )
           return sessionRefusal('native-chapter-parent-turn-inactive');
-        return { conversationId: live.conversationId, operation: origin.operation };
+        return { conversationId: live.conversationId, operation: origin.operation, proof };
       });
+      claimedFinalReviewProof = parent.proof;
       const current = chapterParentSourceGuards.get(parent.conversationId);
       if (current && current.requestId !== parent.operation.originalRequestId)
         return sessionRefusal('native-chapter-parent-source-owner-conflict');
@@ -383,22 +443,26 @@ export function createOperationToolRunner(
         });
       }
     }
-    return executeNativeOperationTool({
-      adapter: host.runtime.adapter,
-      authority: host.runtime.authority,
-      services: host.runtime.services,
-      actor,
-      projectPath,
-      producer,
-      params: input.params as import('@closure/shared-contracts').Json,
-      validateSource,
-      execute,
-      qualify: (tx) => {
-        const current = read(tx);
-        if (nativeSourceHash(current) !== nativeSourceHash(producer))
-          return sessionRefusal('native-operation-tool-source-drift');
-      },
-    });
+    const runTool = () =>
+      executeNativeOperationTool({
+        adapter: host.runtime.adapter,
+        authority: host.runtime.authority,
+        services: host.runtime.services,
+        actor,
+        projectPath,
+        producer,
+        params: input.params as import('@closure/shared-contracts').Json,
+        validateSource,
+        execute,
+        qualify: (tx) => {
+          const current = read(tx);
+          if (nativeSourceHash(current) !== nativeSourceHash(producer))
+            return sessionRefusal('native-operation-tool-source-drift');
+        },
+      });
+    return claimedFinalReviewProof
+      ? withClaimedFinalReviewResumeProof(claimedFinalReviewProof, runTool)
+      : runTool();
   };
   return runOperationTool;
 }

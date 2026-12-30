@@ -21,6 +21,7 @@ workbench:
     researchSuspensionTitle: "執筆前確認の返答待ち"
     researchSuspensionHint: "執筆前の調査が一時停止し、あなたの返答を待っています。右側の対話パネルで確認してから続行してください。"
     openDialogue: "対話パネルを開く"
+    handoffPending: "執筆チェーンが停止地点に到達しました。確認カードを準備しています…"
   discussionPlanTitle: "相談プラン"
   discussionPlanChoice: "この相談プランを開始するか選択してください。参加モデルやタスクが変わった場合は再確認が必要です。"
   discussionPlanUnavailable: "この相談プランを確認できませんでした。会話を再読み込みしてから選択してください。"

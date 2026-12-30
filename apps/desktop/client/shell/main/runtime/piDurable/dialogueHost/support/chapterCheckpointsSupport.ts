@@ -252,6 +252,8 @@ export function createChapterCheckpointsSupport(
     const descriptor = snapshot.artifacts.native_enhanced_chapter;
     if (
       !isPlainObject(descriptor) ||
+      descriptor.input === undefined ||
+      saved.input === undefined ||
       nativeSourceHash(descriptor.input) !== nativeSourceHash(saved.input)
     )
       return false;
@@ -259,6 +261,7 @@ export function createChapterCheckpointsSupport(
       const candidate = snapshot.artifacts.native_enhanced_discussion_candidate;
       return (
         isPlainObject(candidate) &&
+        saved.publication.receipt !== undefined &&
         nativeSourceHash(candidate) === nativeSourceHash(saved.publication.receipt)
       );
     }
@@ -266,6 +269,8 @@ export function createChapterCheckpointsSupport(
     const landing = snapshot.artifacts.native_manual_pre_extraction_landing;
     return (
       isPlainObject(landing) &&
+      landing.result !== undefined &&
+      saved.publication.receipt !== undefined &&
       nativeSourceHash(landing.result) === nativeSourceHash(saved.publication.receipt)
     );
   };

@@ -43,6 +43,7 @@ export function createChapterCheckpointsAndOperations(
     | 'cancelChapterOperation'
     | 'loadChainSnapshotForResume'
     | 'claimChapterSnapshotForResume'
+    | 'persistClaimedChapterSnapshotRunning'
     | 'releaseChapterSnapshotResume'
     | 'captureChapterRoleToolCandidates'
     | 'publishManualChapterQuestion'
@@ -108,8 +109,10 @@ export function createChapterCheckpointsAndOperations(
 
     loadChainSnapshotForResume: persistence.loadChapterSnapshot,
     claimChapterSnapshotForResume: persistence.claimChapterSnapshot,
+    persistClaimedChapterSnapshotRunning: persistence.persistClaimedRunningSnapshot,
     releaseChapterSnapshotResume(sessionId) {
       chapterCheckpointClaims.delete(sessionId);
+      persistence.clearPrePersistedRunning(sessionId);
     },
 
     captureChapterRoleToolCandidates(permissionMode, purpose) {
@@ -216,6 +219,7 @@ export function createChapterCheckpointsAndOperations(
     clearChainSnapshot(sessionId) {
       chapterCheckpointRefs.delete(sessionId);
       chapterCheckpointClaims.delete(sessionId);
+      persistence.clearPrePersistedRunning(sessionId);
       releaseActiveChainGuardForSession(sessionId);
       const cleared = runState.clearChainSnapshot(sessionId);
       const bridge = getDurableRunBridge();

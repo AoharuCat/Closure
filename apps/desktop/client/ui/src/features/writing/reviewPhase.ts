@@ -66,11 +66,18 @@ export function readPausedRunCheckpoint(
   projectPath: string,
   sessionId: string,
   run: ChainRunState,
+  forceFresh = false,
 ) {
-  let read = checkpointReads.get(run);
+  let read = forceFresh ? undefined : checkpointReads.get(run);
   if (!read) {
-    read = fetchAgentSession(sessionId, projectPath).finally(() => checkpointReads.delete(run));
-    checkpointReads.set(run, read);
+    const tracked: ReturnType<typeof fetchAgentSession> = fetchAgentSession(
+      sessionId,
+      projectPath,
+    ).finally(() => {
+      if (checkpointReads.get(run) === tracked) checkpointReads.delete(run);
+    });
+    read = tracked;
+    checkpointReads.set(run, tracked);
   }
   return read;
 }

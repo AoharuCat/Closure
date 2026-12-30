@@ -133,7 +133,8 @@ export function createChapterChainRuntime(
       const resumeArtifacts = resumeState.resumeArtifacts;
 
       const checkpointClaim = chapterCheckpointClaims.get(parentSessionId);
-      if (checkpointClaim) signal = AbortSignal.any([signal, checkpointClaim.abort]);
+      const checkpointAbort = checkpointClaim?.abort ?? resumeState.prePersistedRunningAbort;
+      if (checkpointAbort) signal = AbortSignal.any([signal, checkpointAbort]);
 
       const dispatchedPromise = runtime.dispatchSubagent({
         parentSessionId,
@@ -181,8 +182,10 @@ export function createChapterChainRuntime(
                 emitChainEvent?.({ type: 'chain-model-selected', data: fact });
               },
             });
-            const claim = chapterCheckpointClaims.get(parentSessionId);
-            if (claim) operation.bindCheckpointAbort(claim.abort);
+            const activeAbort =
+              chapterCheckpointClaims.get(parentSessionId)?.abort ??
+              resumeState.prePersistedRunningAbort;
+            if (activeAbort) operation.bindCheckpointAbort(activeAbort);
             if (options?.nativeOperation)
               chapterOperationControls.set(parentSessionId, options.nativeOperation);
             chapterOperations.set(parentSessionId, operation);
@@ -307,7 +310,7 @@ export function createChapterChainRuntime(
               effectiveArtifacts,
               resumedCompletedNodes,
               !!options?.enhancedCandidateOnly,
-              options?.enhancedOriginalRunId,
+              options?.enhancedOriginalRunId ?? resumeState.prePersistedRunningRunId,
             );
             if (
               !options?.enhancedCandidateOnly &&

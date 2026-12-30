@@ -21,6 +21,7 @@ workbench:
     researchSuspensionTitle: "Esperando confirmación previa a escribir"
     researchSuspensionHint: "La verificación previa está en pausa esperando tu respuesta. Abre el panel de diálogo a la derecha para confirmar y continuar."
     openDialogue: "Abrir diálogo"
+    handoffPending: "La cadena del capítulo se ha detenido. Preparando la tarjeta de revisión…"
   discussionPlanTitle: "Plan de debate"
   discussionPlanChoice: "Elige si iniciar este plan exacto de debate. Cambios en participantes o tarea exigen nueva elección."
   discussionPlanUnavailable: "No se puede verificar este plan. Actualiza la conversación antes de responder."

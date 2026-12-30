@@ -232,7 +232,10 @@ describe('fetchEpisodeStoryTimeWindowsViaTool — 章摘要窗取数（分批 + 
 
 // ── fetchAppearanceGapStatsViaTools（组合面：双源单源纯函数）──
 
-function withUnitReadScope<T>(fn: () => Promise<T>): Promise<T> {
+function withUnitReadScope<T>(
+  fn: () => Promise<T>,
+  timeOverride?: { kind: 'unknown'; reason: 'author-story-time-unspecified' },
+): Promise<T> {
   const orderedEpisodeIds = ['ep-1', 'ep-2', 'ep-9', 'ep-12'];
   const rc = nativeReadContextSchema.parse({
     version: 1,
@@ -246,7 +249,7 @@ function withUnitReadScope<T>(fn: () => Promise<T>): Promise<T> {
       witnessSha256: createHash('sha256').update(JSON.stringify(orderedEpisodeIds)).digest('hex'),
     },
     h: { kind: 'chapter-bounded', targetOrdinal: 3, includeTargetPreEdit: true },
-    t: { kind: 'ordinal-bound', ceiling: 100 },
+    t: timeOverride ?? { kind: 'ordinal-bound', ceiling: 100 },
     pov: { kind: 'author' },
     provenance: { source: 'native-question', questionEntryId: 'MQ-q', answerEntryId: 'MQ-a' },
     contextSha256: createHash('sha256')
@@ -342,6 +345,81 @@ describe('fetchAppearanceGapStatsViaTools — 间隔统计组合面（S9 双源�
     const far = face.stats.find((s) => s.entryId === 'char-far')!;
     expect(far.basis).toBe('patches');
     expect(far.lastStoryTime).toBe(40);
+  });
+
+  it('t.kind === unknown 时出场账可用则不误报「世界状态查询不可用」，出场账亦不可用时照常注记', async () => {
+    registerAll({
+      mentionRows: [row('ep-2', 'char-u') as unknown as Record<string, unknown>],
+      summaries: [summaryRecord('ep-2', 50)],
+      patches: [worldPatch('char-u', 50)],
+    });
+    const okFace = await withUnitReadScope(() => fetchAppearanceGapStatsViaTools('/test', 100), {
+      kind: 'unknown',
+      reason: 'author-story-time-unspecified',
+    });
+    expect(okFace.degradedReasons).toEqual([]);
+    expect(okFace.stats).toHaveLength(1);
+    expect(okFace.stats[0]).toMatchObject({
+      entryId: 'char-u',
+      basis: 'mention',
+      storyTimeGap: 50,
+    });
+
+    mockGet = undefined;
+    const bothMissing = await withUnitReadScope(
+      () => fetchAppearanceGapStatsViaTools('/test', 100),
+      { kind: 'unknown', reason: 'author-story-time-unspecified' },
+    );
+    expect(bothMissing.degradedReasons).toContain('出场账查询不可用（退世界状态口径）');
+    expect(bothMissing.degradedReasons).toContain('世界状态查询不可用');
+  });
+
+  it('readToolContext() 在读取 readTimeKind 时同步抛错 → 优雅降级而非抛出未捕获异常', async () => {
+    registerAll({
+      mentionRows: [row('ep-3', 'char-t') as unknown as Record<string, unknown>],
+      summaries: [summaryRecord('ep-3', 60)],
+      patches: [],
+    });
+    const readContext = nativeReadContextSchema.parse({
+      version: 1,
+      workId: 'test-work',
+      projectPath: '/test',
+      sessionId: 'unit-mention-session',
+      originalRequestId: 'unit-mention-req',
+      target: { episodeId: 'ep-3', targetOrdinal: 0 },
+      presentationOrder: {
+        orderedEpisodeIds: ['ep-3'],
+        witnessSha256: createHash('sha256').update('["ep-3"]').digest('hex'),
+      },
+      h: { kind: 'chapter-bounded', targetOrdinal: 0, includeTargetPreEdit: true },
+      t: { kind: 'unknown', reason: 'author-story-time-unspecified' },
+      pov: { kind: 'author' },
+      provenance: { source: 'native-question', questionEntryId: 'q1', answerEntryId: 'a1' },
+      contextSha256: createHash('sha256').update('mention-throw-test').digest('hex'),
+    });
+    let calls = 0;
+    const throwingOnReadTimeOp = {
+      readToolContext: () => {
+        calls += 1;
+        // 1: mention-query.ts readTimeKind (caught by try/catch), 2: fetchWorldPatchesViaTool
+        if (calls === 1) throw new Error('simulated-read-tool-context-throw');
+        return {
+          sessionId: 'unit-mention-session',
+          projectPath: '/test',
+          abort: new AbortController().signal,
+          readContext,
+          nativeTurnReference: {
+            sessionId: 'unit-mention-session',
+            originalRequestId: 'unit-mention-req',
+          },
+        };
+      },
+    } as unknown as NativeChapterOperation;
+    const face = await runWithNativeChapterOperation(throwingOnReadTimeOp, () =>
+      fetchAppearanceGapStatsViaTools('/test', 100),
+    );
+    expect(calls).toBe(2);
+    expect(face.degradedReasons).toContain('世界状态查询不可用');
   });
 });
 

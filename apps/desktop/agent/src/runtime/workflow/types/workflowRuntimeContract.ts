@@ -132,6 +132,7 @@ export interface WorkflowRuntime {
     projectPath: string,
     expectedRunId?: string,
   ): Promise<void>;
+  persistClaimedChapterSnapshotRunning(sessionId: string, snapshot: RunSnapshot): Promise<void>;
   releaseChapterSnapshotResume(sessionId: string): void;
   captureChapterRoleToolCandidates(
     permissionMode: SessionPermissionMode,

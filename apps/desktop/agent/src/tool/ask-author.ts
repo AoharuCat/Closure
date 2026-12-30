@@ -42,7 +42,7 @@ const askAuthorSharedShape = {
     .min(1)
     .max(1000)
     .describe(
-      'Concise question for the author stating what is being decided; supports basic Markdown and real newlines (never double-escaped \\n\\n)',
+      'Concise question for the author stating what is being decided; supports basic Markdown and real newlines (never double-escaped \\n\\n). Never expose raw internal episode IDs (e.g. ep-10) in author-facing question copy; use natural chapter numbers or titles instead.',
     ),
   candidates: z
     .array(
@@ -242,7 +242,7 @@ export const askAuthorTool = defineTool({
     'Ask the author a question and wait for their answer. On Turn 1 when readContext is unbound, call ask_author with readContextChoices FIRST rather than batching story/plot/world read tools. ' +
     'For reading scope confirmation before verification or chapter writing, pass readContextChoices with items { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?, storyTime? } } — UI option headlines map verbatim to: ' +
     '「看全书大纲与伏笔（适合开书 / 跨卷统筹）」(whole-book-author-plan + author), 「仅看前文已写正文（屏蔽后文防剧透）」(target-chapter + author), 「仅看读者已读公开内容（排查剧透）」(target-chapter + reader), and 「仅看角色「角色名」已知信息（防开天眼）」(target-chapter + character). ' +
-    'item 1 must prioritize the current target chapter — never place a next/future chapter before the target chapter, and never generate choices with duplicate headlines; for a brand-new book with zero written chapters, pass ONLY 1 option using hBoundary="whole-book-author-plan" and pov="author". Only the author\'s explicit selection establishes the reading basis. ' +
+    'item 1 must prioritize the current target chapter — never place a next/future chapter before the target chapter, and never generate choices with duplicate headlines; for a brand-new book with zero written chapters, pass ONLY 1 option using hBoundary="whole-book-author-plan" and pov="author". Never expose raw internal episode IDs (e.g. ep-10) in author-facing question copy. Only the author\'s explicit selection establishes the reading basis. ' +
     "For directional choices, provide 2-5 genuinely distinct candidates (headline, optional detail, optional axisTag); omit candidates for open-ended clarification questions. Calling this tool pauses until the author picks an option, writes an answer, or cancels; never answer on the author's behalf. For council discussion plans in regular chat, use workbench_plan_discussion instead.",
   parameters: askAuthorAdvertisedParametersSchema,
   async execute(params, ctx) {

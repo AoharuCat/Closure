@@ -386,6 +386,10 @@ describe('Broken checkpoint reset actions & ProjectTree chapter safe delete', ()
     ).toBeInTheDocument();
     const resetBtn = screen.getByTestId('agent-message-reset-checkpoint-btn');
     expect(resetBtn).toBeEnabled();
+    expect(resetBtn).toHaveAttribute(
+      'aria-label',
+      translate('zh-CN', 'writing.outcome.resetBrokenCheckpoint'),
+    );
     fireEvent.click(resetBtn);
     expect(abortSpy).toHaveBeenCalledWith('sess-origin', undefined, { omitExpectedRunId: true });
 
@@ -437,6 +441,7 @@ describe('Broken checkpoint reset actions & ProjectTree chapter safe delete', ()
     expect(busyBtn).toBeDisabled();
     expect(busyBtn).toHaveAttribute('aria-busy', 'true');
     expect(busyBtn).toHaveTextContent(translate('zh-CN', 'agent.reviewResuming'));
+    expect(busyBtn).toHaveAttribute('aria-label', translate('zh-CN', 'agent.reviewResuming'));
   });
 
   it('ProjectTree right-click on chapters/第01章.md opens SafeDeleteModal (never raw fs.deleteEntry)', async () => {

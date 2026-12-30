@@ -21,6 +21,7 @@ workbench:
     researchSuspensionTitle: "En attente de validation avant rédaction"
     researchSuspensionHint: "La vérification préalable est en pause en attente de votre réponse. Ouvrez le panneau de dialogue à droite pour confirmer et continuer."
     openDialogue: "Ouvrir le dialogue"
+    handoffPending: "La chaîne du chapitre est en pause. Préparation de la carte de révision…"
   discussionPlanTitle: Plan de discussion
   discussionPlanChoice: Choisissez si vous souhaitez lancer ce plan de discussion. Tout changement de participants ou de tâche nécessitera un nouvel accord.
   discussionPlanUnavailable: Impossible de vérifier ce plan de discussion. Actualisez la session avant de répondre.

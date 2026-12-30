@@ -1,10 +1,13 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   currentChapterReviewSchema,
   currentChapterReviewUnavailableSchema,
 } from '@closure/shared-contracts';
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import { resolveChainPreparingLabelKey } from '../../shared/store/chainStreamBuffer';
+import { resolveObservedChainSession } from './chainTimelineView';
 import { InlineNotice } from '../../shared/components/feedback';
+import { PanelBody, PanelShell } from '../../shared/components/panel';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import {
   extractPlanEscalateFromSummary,
@@ -17,6 +20,12 @@ import type { ChapterReviewMetadata } from '@closure/shared-contracts';
 export type PausedCheckpointStatus =
   'loading' | 'available' | 'escalate' | 'in_flight' | 'aborted' | 'unavailable';
 
+export type PausedCheckpointState = {
+  run: ChainRunState;
+  status: PausedCheckpointStatus;
+  episodeId?: string;
+};
+
 export function scrollPauseAnchorIntoView(el: HTMLElement | null): void {
   if (!el || typeof el.scrollIntoView !== 'function') return;
   try {
@@ -24,6 +33,139 @@ export function scrollPauseAnchorIntoView(el: HTMLElement | null): void {
   } catch {
     el.scrollIntoView();
   }
+}
+
+const HANDOFF_RETRY_DELAYS_MS = [300, 800, 1500] as const;
+
+/** Tracks `isLeaderRunning` true->false transitions and bounded idle retries to re-read paused checkpoints. */
+export function usePausedHandoffRefresh(
+  isLeaderRunning: boolean,
+  runStatus: string | undefined,
+  checkpointStatus: PausedCheckpointStatus,
+): number {
+  const [tick, setTick] = useState(0);
+  const prevRunningRef = useRef(isLeaderRunning);
+  const retryCountRef = useRef(0);
+  useEffect(() => {
+    if (runStatus !== 'paused' || checkpointStatus !== 'in_flight') {
+      retryCountRef.current = 0;
+    }
+  }, [runStatus, checkpointStatus]);
+  useEffect(() => {
+    const wasRunning = prevRunningRef.current;
+    prevRunningRef.current = isLeaderRunning;
+    if (
+      wasRunning &&
+      !isLeaderRunning &&
+      runStatus === 'paused' &&
+      (checkpointStatus === 'in_flight' || checkpointStatus === 'loading')
+    ) {
+      retryCountRef.current = 0;
+      setTick((n) => n + 1);
+    }
+  }, [isLeaderRunning, runStatus, checkpointStatus]);
+  useEffect(() => {
+    if (runStatus !== 'paused' || checkpointStatus !== 'in_flight' || isLeaderRunning) return;
+    const delay = HANDOFF_RETRY_DELAYS_MS[retryCountRef.current];
+    if (delay === undefined) return;
+    const timer = setTimeout(() => {
+      retryCountRef.current += 1;
+      setTick((n) => n + 1);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [isLeaderRunning, runStatus, checkpointStatus, tick]);
+  return tick;
+}
+
+/** Resolves the WritingPage chain session without showing an unrelated terminal failure on a fresh chat. */
+export function resolveWritingObservedChainSession(
+  state: {
+    selectedChainSessionId: string | null;
+    agentSessionId: string | null;
+    draftSession?: boolean;
+    agentChainFallbackHidden?: boolean;
+    chainRunBySession: Record<string, ChainRunState | undefined>;
+    chainRunAnchorByProject: Record<string, string> | undefined;
+  },
+  projectPath: string,
+): string | null {
+  const resolved = resolveObservedChainSession({
+    selectedChainSessionId: state.selectedChainSessionId,
+    chainRunBySession: state.chainRunBySession,
+    chainRunAnchorByProject: state.chainRunAnchorByProject,
+    projectPath,
+  });
+  if (resolved === null) return null;
+  if (state.selectedChainSessionId !== null && resolved === state.selectedChainSessionId) {
+    return resolved;
+  }
+  const status = state.chainRunBySession[resolved]?.status;
+  const isTerminalFailure = status === 'aborted' || status === 'error' || status === 'interrupted';
+  const isFreshSession =
+    (state.agentSessionId === null &&
+      Boolean(state.draftSession || state.agentChainFallbackHidden)) ||
+    (state.agentSessionId !== null && !(state.agentSessionId in state.chainRunBySession));
+  if (isFreshSession && resolved !== state.agentSessionId && isTerminalFailure) return null;
+  return resolved;
+}
+
+export function resolvePausedHeaderTitleKey(flags: {
+  paused: boolean;
+  sessionAborted: boolean;
+  isResearchSuspension: boolean;
+  hasIncomplete: boolean;
+}): string {
+  if (!flags.paused) return 'workbench.continuation.interrupted';
+  if (flags.sessionAborted) return 'workbench.continuation.sessionAbortedTitle';
+  if (flags.isResearchSuspension) return 'workbench.continuation.researchSuspensionTitle';
+  return flags.hasIncomplete
+    ? 'workbench.continuation.outputLimit'
+    : 'workbench.continuation.paused';
+}
+
+export function resolvePausedNoticeKey(flags: {
+  paused: boolean;
+  checkpointStatus: PausedCheckpointStatus;
+  isResearchSuspension: boolean;
+  hasIncomplete: boolean;
+  isBriefStage: boolean;
+  identified: boolean;
+}): string {
+  if (flags.paused && flags.checkpointStatus !== 'available') {
+    if (flags.checkpointStatus === 'loading') return 'workbench.continuation.loading';
+    if (flags.checkpointStatus === 'aborted') return 'workbench.continuation.sessionAborted';
+    if (flags.isResearchSuspension) return 'workbench.continuation.researchSuspensionHint';
+    return 'workbench.continuation.unavailable';
+  }
+  if (flags.isResearchSuspension) return 'workbench.continuation.researchSuspensionHint';
+  if (flags.hasIncomplete) return 'workbench.continuation.partialSaved';
+  if (flags.isBriefStage) return 'workbench.continuation.briefPaused';
+  return flags.identified
+    ? 'workbench.legacyApprovalStopped'
+    : 'workbench.continuation.unavailable';
+}
+
+export function WritingPausedHandoffCard({
+  runId,
+  t,
+}: {
+  runId?: string;
+  t: (key: string) => string;
+}) {
+  return (
+    <PanelShell
+      surface="layer"
+      fill={false}
+      className="writing-paused writing-paused--handoff"
+      data-writing-paused-run={runId}
+    >
+      <PanelBody>
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {t('workbench.continuation.handoffPending')}
+        </InlineNotice>
+      </PanelBody>
+    </PanelShell>
+  );
 }
 
 export function WritingPreparingBanner({
@@ -130,4 +272,28 @@ export function resolvePausedCheckpointFromSession(
     ...(normalizedChapterId ? { chapterId: normalizedChapterId } : {}),
   };
   return { status: 'available', episodeId: parsed.data.episodeId, pausedReview };
+}
+
+export function applyResolvedPausedCheckpoint(
+  resolved: ResolvedPausedCheckpoint,
+  run: ChainRunState,
+  onEscalate: (entry: EscalateFindingsEntry) => void,
+  onAvailable: (review: ChapterReviewMetadata) => void,
+  setCheckpoint: (next: {
+    run: ChainRunState;
+    status: PausedCheckpointStatus;
+    episodeId?: string;
+  }) => void,
+): void {
+  if (resolved.status === 'escalate') {
+    onEscalate(resolved.escalateEntry);
+    setCheckpoint({ run, status: 'escalate', episodeId: resolved.episodeId });
+    return;
+  }
+  if (resolved.status === 'available') {
+    onAvailable(resolved.pausedReview);
+    setCheckpoint({ run, status: 'available', episodeId: resolved.episodeId });
+    return;
+  }
+  setCheckpoint({ run, status: resolved.status });
 }

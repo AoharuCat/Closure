@@ -14,6 +14,8 @@ export function createChapterCheckpointPersistence(ctx: WorkflowRuntimeContext) 
     chapterCheckpointClaims,
   } = ctx;
 
+  const prePersistedRunningRuns = new Map<string, { runId: string; abort?: AbortSignal }>();
+
   const persistChainSnapshot = (
     sessionId: string,
     stage: CheckpointStage,
@@ -166,6 +168,37 @@ export function createChapterCheckpointPersistence(ctx: WorkflowRuntimeContext) 
     chapterCheckpointClaims.set(sessionId, claim);
   };
 
+  const persistClaimedRunningSnapshot = async (
+    sessionId: string,
+    snapshot: RunSnapshot,
+  ): Promise<void> => {
+    const claim = chapterCheckpointClaims.get(sessionId);
+    if (nativeDialogue?.persistNativeChapterCheckpoint && !claim) {
+      throw new Error('native-chapter-checkpoint-claim-required');
+    }
+    const runningSnap: RunSnapshot = { ...snapshot, status: 'running' };
+    await persistDurableChainCheckpoint(sessionId, 'final', runningSnap);
+    persistChainSnapshot(sessionId, 'final', runningSnap);
+    prePersistedRunningRuns.set(sessionId, {
+      runId: runningSnap.runId,
+      ...(claim ? { abort: claim.abort } : {}),
+    });
+  };
+
+  const consumePrePersistedRunning = (
+    sessionId: string,
+    runId: string | undefined,
+  ): { runId: string; abort?: AbortSignal } | undefined => {
+    const entry = prePersistedRunningRuns.get(sessionId);
+    if (!runId || !entry || entry.runId !== runId) return undefined;
+    prePersistedRunningRuns.delete(sessionId);
+    return entry;
+  };
+
+  const clearPrePersistedRunning = (sessionId: string): void => {
+    prePersistedRunningRuns.delete(sessionId);
+  };
+
   const sealDurableChainRun = async (parentSessionId: string, status: string): Promise<void> => {
     const bridge = getDurableRunBridge();
     if (!bridge) return;
@@ -200,6 +233,9 @@ export function createChapterCheckpointPersistence(ctx: WorkflowRuntimeContext) 
     persistDurableChainCheckpoint,
     loadChapterSnapshot,
     claimChapterSnapshot,
+    persistClaimedRunningSnapshot,
+    consumePrePersistedRunning,
+    clearPrePersistedRunning,
     sealDurableChainRun,
   };
 }

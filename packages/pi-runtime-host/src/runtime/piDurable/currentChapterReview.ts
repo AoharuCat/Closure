@@ -41,6 +41,11 @@ import {
 import { isArchivedEnhancedGoalState } from './enhancedGoalLifecycle';
 import { nativeEnhancedGoalId, type NativeEnhancedGoalState } from './nativeEnhancedGoalStore';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
+import {
+  currentChapterProjectSchema as projectSchema,
+  matchesEnhancedGoalOwnedPauseState,
+  resolvePlannedNewChapterIdForReview,
+} from './currentChapterPlannedTarget';
 
 const object = z.record(z.string(), z.unknown());
 const nonEmpty = z.string().min(1);
@@ -81,12 +86,6 @@ const snapshotSchema = z.object({
   errors: z.array(z.string()).optional(),
   revisionCount: z.number().int().nonnegative().safe().optional(),
   escalatePause: z.literal(true).optional(),
-});
-const projectSchema = z.object({
-  episode_outlines: z.array(z.object({ id: nonEmpty, index: z.number() })),
-  novel: z.object({
-    chapters: z.array(z.object({ id: nonEmpty, sort_order: z.number().optional() })),
-  }),
 });
 // Persisted Reader-Audit output has already passed the producer's defaults and
 // enum normalization. Require those typed facts, rather than a synthesized summary.
@@ -184,28 +183,14 @@ const isEnhancedGoalOwnedPause = (
   )
     return false;
   const st = JSON.parse(goalRow.state_json) as NativeEnhancedGoalState;
-  if (
-    ['cancelled', 'unverified'].includes(st.stage) ||
-    (st.publication?.status === 'confirmed' &&
-      st.processingReason === 'original-goal-incomplete-after-effects') ||
-    isArchivedEnhancedGoalState(st) ||
-    (st.family !== 'write' && st.family !== 'revise') ||
-    st.ref?.goalKey !== goalKey ||
-    hash(st.ref.operation) !== opHash
-  )
-    return false;
-  if (!st.completed) return true;
-  const desc = artifacts.native_enhanced_chapter as
-    | { deliveryMode?: unknown; input?: unknown }
-    | undefined;
-  const cand = artifacts.native_enhanced_discussion_candidate;
-  return (
-    st.publication?.status === 'confirmed' &&
-    desc?.deliveryMode === 'final-review-candidate' &&
-    (st.input === undefined || hash(desc.input) === hash(st.input)) &&
-    Boolean(cand && typeof cand === 'object' && !Array.isArray(cand)) &&
-    hash(cand) === hash(st.publication.receipt)
-  );
+  return matchesEnhancedGoalOwnedPauseState({
+    state: st,
+    isArchived: isArchivedEnhancedGoalState(st),
+    goalKey,
+    opHash,
+    artifacts,
+    hash,
+  });
 };
 
 const isLiveTask = (
@@ -321,7 +306,15 @@ function qualifySourceLineage(
     const submission = object.parse(JSON.parse(submissions[0].record));
     const input = record('entries', submission.entry, map.conversation_id);
     if (input.kind !== 'pi.user') throw new Error('chapter-review-source-input-invalid');
-    const snapshot = parseNativeOperationSnapshot(frozen.revisions[OPERATION_REVISION]);
+    const snapshot = parseNativeOperationSnapshot(frozen.revisions[OPERATION_REVISION], {
+      projectPath,
+      resolveBlob: (sha256) =>
+        queryOne<{ payload_json: string }>(
+          db,
+          'SELECT payload_json FROM closure_pi_blobs WHERE sha256=?',
+          sha256,
+        )?.payload_json,
+    });
     if (
       snapshot.projectPath !== projectPath ||
       snapshot.sessionId !== ref.sessionId ||
@@ -696,11 +689,15 @@ export function readCurrentChapterReview(input: {
         assertPath: (fp) => assertWithinProject(physical, fp),
       }),
     );
-    const chapterId = resolveChapterIdForEpisode(
-      project.episode_outlines,
-      project.novel.chapters,
-      episode,
-    );
+    const chapterId =
+      resolveChapterIdForEpisode(project.episode_outlines, project.novel.chapters, episode) ??
+      resolvePlannedNewChapterIdForReview({
+        physicalProjectPath: physical,
+        episodeId: episode,
+        episodeOutlines: project.episode_outlines,
+        novelChapters: project.novel.chapters,
+        artifacts: snapshot.artifacts,
+      });
     const s = summarizeRunSnapshot(snapshot, { pausedStage: stage });
     if (
       snapshot.escalatePause &&
