@@ -227,6 +227,49 @@ export function resolveAuthoritativeReadContext(
   return scopeReadContext;
 }
 
+/**
+ * Read-only tools whose `readContext` / `nativeTurnReference` must inherit from
+ * the active `chapterOperation` scope (monotonic narrowing only).
+ */
+const CHAIN_READ_ONLY_CONTEXT_TOOLS: ReadonlySet<string> = new Set([
+  'query_story',
+  'query_relations',
+  'query_world_state',
+  'query_world_slice',
+  'query_cognition',
+  'query_cognition_graph',
+  'build_world_snapshot',
+  'query_chapter_summary',
+  'query_mentions',
+  'query_promise',
+  'query_arc',
+  'find_world_refs',
+  'catalog_entries',
+  'get_entry',
+  'diagnose_impacts',
+  'query_world_tables',
+  'outline_read',
+  'scene_graph_read',
+  'emotion_curve_read',
+  'growth_curve_read',
+  'pacing_curve_read',
+  'feedback_ledger_read',
+  'info_release_map_read',
+  'memory_query',
+  'chapter_archive_read',
+  'chapter_read',
+  'review_episode_batch',
+  'world_sim_read',
+  'card_schema_read',
+  'list_stale_fields',
+  'atlas_capabilities',
+  'atlas_read',
+  'atlas_scene_readback',
+  'atlas_route',
+  'atlas_check',
+  'material_library_read',
+]);
+
 /** 链车道入口：调用方已完成宿主授权（toolIds 只读集 / 链阶段 grant），此处管检疫 + 审计 + durable。 */
 export async function executeChainToolCall(input: {
   tool: ToolDefinition;
@@ -239,22 +282,7 @@ export async function executeChainToolCall(input: {
     input.ctx.nativeOccurrence === undefined ? currentNativeChapterOperation() : undefined;
   if (
     chapterOperation?.projectPath === input.ctx.projectPath &&
-    [
-      'query_story',
-      'query_relations',
-      'query_world_state',
-      'query_world_slice',
-      'query_cognition',
-      'query_cognition_graph',
-      'build_world_snapshot',
-      'query_chapter_summary',
-      'query_mentions',
-      'query_promise',
-      'query_arc',
-      'find_world_refs',
-      'catalog_entries',
-      'get_entry',
-    ].includes(input.toolId)
+    CHAIN_READ_ONLY_CONTEXT_TOOLS.has(input.toolId)
   ) {
     const scope = chapterOperation.readToolContext();
     const resolvedReadContext = resolveAuthoritativeReadContext(
@@ -279,6 +307,26 @@ export async function executeChainToolCall(input: {
         abort: AbortSignal.any([scope.abort, input.ctx.abort]),
       },
     };
+  }
+  // diagnose_impacts is the only in-process agent tool here; shell-backed proxies resolve in toolExecution.ts.
+  if (
+    input.toolId === 'diagnose_impacts' &&
+    !input.ctx.readContext &&
+    input.ctx.nativeTurnReference &&
+    input.ctx.skillExecutor?.resolveNativeReadContext
+  ) {
+    const resolved = await input.ctx.skillExecutor.resolveNativeReadContext(
+      input.ctx.sessionId,
+      input.ctx.nativeTurnReference,
+      undefined,
+    );
+    input.ctx.abort?.throwIfAborted?.();
+    if (resolved?.status === 'qualified') {
+      input = {
+        ...input,
+        ctx: { ...input.ctx, readContext: resolved.context },
+      };
+    }
   }
   const runNativeTool =
     input.ctx.nativeOperationTool ??

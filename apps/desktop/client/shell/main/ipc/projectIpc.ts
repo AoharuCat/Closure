@@ -96,6 +96,10 @@ import {
   touchProject,
 } from '@closure/storage-engine/db/projectRepository';
 import {
+  resolveExistingRegistrationOrRetireOrphan,
+  type EnsureProjectRegistrationInput,
+} from './projectRegistrationHelper';
+import {
   extractChapterH1Title,
   isPlaceholderChapterTitle,
   readChapterH1TitleFromDisk,
@@ -1254,18 +1258,7 @@ export function registerProjectIpc() {
   });
 
   /* ── Local project registration (SQLite) ── */
-  reg.action<
-    [
-      {
-        projectId?: string;
-        name: string;
-        type: 'novel' | 'script';
-        localFingerprint: string;
-        path?: string;
-        coverImage?: string;
-      },
-    ]
-  >({
+  reg.action<[EnsureProjectRegistrationInput]>({
     channel: 'project:ensure-registration',
     sandboxWrite: 'write',
     resolveProjectTarget: (input) => ({
@@ -1284,8 +1277,15 @@ export function registerProjectIpc() {
       assertProjectWorkspacePathAdmission(projectPath);
       let projectId = input.projectId;
       const { loadProject, readProjectDocumentReadOnly } = await import('../sync');
-      const existing = getProject(projectPath);
-      if (existing && !existing.deletedAt) {
+      const outcome = await resolveExistingRegistrationOrRetireOrphan(
+        projectPath,
+        getProject(projectPath),
+        () =>
+          ensureProject({ ...input, projectId: undefined, localFingerprint, path: projectPath }),
+      );
+      if (outcome.kind === 'ensured') return outcome.result;
+      if (outcome.kind === 'verify') {
+        const { existing } = outcome;
         await admitRegisteredProjectIdentity(projectPath);
         const ro = readProjectDocumentReadOnly(projectPath);
         if (!ro.ok) {

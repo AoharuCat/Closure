@@ -371,6 +371,11 @@ export async function collectBatchWorldAndCustomTableRadar(
     }
   }
 
+  const warnRadar = (toolId: string, err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes('executeTool not initialized'))
+      logger.warn({ projectPath: ctx.projectPath, err: msg }, `batch tools: ${toolId} threw`);
+  };
   // 2. 拉取章节物化摘要，核验已落盘前序章节的摘要覆盖率与新鲜度（消灭 0 摘要盲飞）
   const summaryTool = registry.get('query_chapter_summary');
   if (summaryTool && project.episodeOutlines.length > 0) {
@@ -411,8 +416,8 @@ export async function collectBatchWorldAndCustomTableRadar(
           radar.worldStateEnabled = true;
         }
       }
-    } catch {
-      // graceful skip when summary tool unavailable or readContext uninitialized
+    } catch (err) {
+      warnRadar('query_chapter_summary', err);
     }
   }
 
@@ -435,11 +440,7 @@ export async function collectBatchWorldAndCustomTableRadar(
         const shellRadar = tblMeta.radar as
           | { tableCount?: number; summaryLines?: string[]; formattedBlock?: string }
           | undefined;
-        if (
-          shellRadar &&
-          Array.isArray(shellRadar.summaryLines) &&
-          shellRadar.summaryLines.length > 0
-        ) {
+        if (Array.isArray(shellRadar?.summaryLines) && shellRadar.summaryLines.length > 0) {
           radar.customTablesSummaryLines = shellRadar.summaryLines.slice(0, 8);
         } else {
           for (const t of tables.slice(0, 6)) {
@@ -454,12 +455,10 @@ export async function collectBatchWorldAndCustomTableRadar(
             radar.customTablesSummaryLines.push(`${name}：${hud}`);
           }
         }
-        if (radar.customTableCount > 0) {
-          radar.worldStateEnabled = true;
-        }
+        if (radar.customTableCount > 0) radar.worldStateEnabled = true;
       }
-    } catch {
-      // graceful skip
+    } catch (err) {
+      warnRadar('query_world_tables', err);
     }
   }
 

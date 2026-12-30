@@ -571,4 +571,15 @@ describe('WS-1: unified retrieval modes, source-changed transparency, zero ghost
       rmBestEffort(projectPath);
     }
   });
+
+  it('guides caller to bind whole-book-author-plan when diagnose_impacts lacks ripple scope while preserving reason', async () => {
+    const diagnoseTool = registry.get('diagnose_impacts');
+    expect(diagnoseTool).toBeDefined();
+    const res = await diagnoseTool!.execute({}, makeCtx());
+    expect(res.metadata?.ok).toBe(false);
+    expect(res.metadata?.degraded).toBe(true);
+    expect(res.metadata?.reason).toBe('read-context-ripple-scope-unavailable');
+    expect(res.output).toContain('whole-book-author-plan');
+    expect(res.output).toContain('ask_author(readContextChoices)');
+  });
 });

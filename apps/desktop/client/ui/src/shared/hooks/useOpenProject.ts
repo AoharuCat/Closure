@@ -82,9 +82,16 @@ export function useOpenProject(): () => Promise<void> {
 
     try {
       // 每次从目录打开都重新校验注册：可恢复回收站还原的项目，也能为复制目录分配新身份。
-      project.projectId = await ensureProjectRegistration({ project });
-    } catch {
-      // 注册暂时不可用时仍允许打开本地项目。
+      const rawProjectId = await ensureProjectRegistration({ project });
+      const registeredId = typeof rawProjectId === 'string' ? rawProjectId.trim() : '';
+      if (!registeredId) {
+        throw new Error('Project registration did not return a valid project ID');
+      }
+      project.projectId = registeredId;
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      showToast(t('projects.pickLocationFailed', { reason }), 'error');
+      return;
     }
 
     const metaBase = {

@@ -7,6 +7,7 @@ import {
   readFileSync,
   lstatSync,
   mkdirSync,
+  promises as fsPromises,
   readdirSync,
   realpathSync,
   statSync,
@@ -34,7 +35,6 @@ import {
   chapterReadEligibility,
   foldPathForDenyOrKey,
   isMacosSystemJunkName,
-  normalizeUnicodePath,
   resolveChapterIdForEpisode,
   shouldExcludeChapterFromTrack,
   type ChapterTrackMetadata,
@@ -42,7 +42,6 @@ import {
   type NativeReadContext,
   type ProjectSearchResult,
 } from '@closure/shared-contracts';
-import { isCaseInsensitiveVolumeSync } from '@closure/shell-core/platform/macosPath';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import {
@@ -1153,108 +1152,11 @@ export const chapterArchiveReadHandler: ToolHandler = async ({
 };
 
 const MAX_SEARCH_FILE_BYTES = 2 * 1024 * 1024;
-const SEARCH_BINARY_EXTENSIONS = new Set([
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.webp',
-  '.gif',
-  '.avif',
-  '.bmp',
-  '.ico',
-  '.tif',
-  '.tiff',
-  '.psd',
-  '.pdf',
-  '.doc',
-  '.docx',
-  '.xls',
-  '.xlsx',
-  '.ppt',
-  '.pptx',
-  '.epub',
-  '.odt',
-  '.zip',
-  '.gz',
-  '.tar',
-  '.tgz',
-  '.bz2',
-  '.xz',
-  '.7z',
-  '.rar',
-  '.mp3',
-  '.wav',
-  '.ogg',
-  '.flac',
-  '.aac',
-  '.m4a',
-  '.mp4',
-  '.mkv',
-  '.avi',
-  '.mov',
-  '.webm',
-  '.woff',
-  '.woff2',
-  '.ttf',
-  '.otf',
-  '.eot',
-  '.sqlite',
-  '.sqlite3',
-  '.db',
-  '.db-wal',
-  '.db-shm',
-  '.bin',
-  '.dat',
-  '.wasm',
-  '.exe',
-  '.dll',
-  '.so',
-  '.dylib',
-  '.node',
-  '.msi',
-  '.dmg',
-  '.app',
-  '.class',
-  '.pyc',
-  '.o',
-  '.obj',
-  '.a',
-  '.lib',
-  '.onnx',
-  '.gguf',
-  '.safetensors',
-]);
-
-function compileSearchGlob(
-  globPattern?: string,
-  caseInsensitive?: boolean,
-): ((name: string, relPosix: string) => boolean) | undefined {
-  if (!globPattern) return undefined;
-  const norm = normalizeUnicodePath(globPattern.trim())
-    .replace(/\\/g, '/')
-    .replace(/^(?:\.\/|\/)+/, '');
-  if (!norm) return undefined;
-  const matchPath = norm.includes('/');
-  let re = '^';
-  for (let i = 0; i < norm.length; i++) {
-    const ch = norm[i]!;
-    if (ch === '*' && norm[i + 1] === '*') {
-      if (norm[i + 2] === '/') {
-        re += '(?:.*/)?';
-        i += 2;
-      } else {
-        re += '.*';
-        i += 1;
-      }
-    } else if (ch === '*') re += '[^/]*';
-    else if (ch === '?') re += '[^/]';
-    else re += ch.replace(/[.+^$()[\]{}|\\]/g, '\\$&');
-  }
-  const insensitive =
-    caseInsensitive ?? (process.platform === 'win32' || process.platform === 'darwin');
-  const regex = new RegExp(`${re}$`, insensitive ? 'i' : '');
-  return (name, relPosix) => regex.test(normalizeUnicodePath(matchPath ? relPosix : name));
-}
+const SEARCH_BINARY_EXTENSIONS = new Set(
+  '.png .jpg .jpeg .webp .gif .avif .bmp .ico .tif .tiff .psd .pdf .doc .docx .xls .xlsx .ppt .pptx .epub .odt .zip .gz .tar .tgz .bz2 .xz .7z .rar .mp3 .wav .ogg .flac .aac .m4a .mp4 .mkv .avi .mov .webm .woff .woff2 .ttf .otf .eot .sqlite .sqlite3 .db .db-wal .db-shm .bin .dat .wasm .exe .dll .so .dylib .node .msi .dmg .app .class .pyc .o .obj .a .lib .onnx .gguf .safetensors'.split(
+    ' ',
+  ),
+);
 
 /** Structured regex search across a project directory (shared by `search` tool & `project:search` IPC). */
 export function searchProjectFiles(
@@ -1354,16 +1256,9 @@ export async function searchProjectFilesWithStatsAsync(
 
 const MATERIAL_WINDOW_DEFAULT_CHARS = 64_000;
 const MATERIAL_WINDOW_MAX_CHARS = 500_000;
-const BINARY_DOCUMENT_EXTENSIONS = new Set([
-  '.pdf',
-  '.docx',
-  '.doc',
-  '.epub',
-  '.pptx',
-  '.xlsx',
-  '.rtf',
-  '.odt',
-]);
+const BINARY_DOCUMENT_EXTENSIONS = new Set(
+  '.pdf .docx .doc .epub .pptx .xlsx .rtf .odt'.split(' '),
+);
 
 function extractFocusedMaterialParagraphs(
   text: string,
@@ -1463,31 +1358,42 @@ function formatCacheDate(ms: number): string {
     return 'unknown';
   }
 }
-
 const INQUIRY_INTERNAL_DRAFT_FILES = new Set(['00-brief.md', '01-plan.md', 'apply_plan.json']);
 const INQUIRY_INTERNAL_DRAFT_DIRS = new Set(['cards', 'red-team', 'decisions']);
-
-function isDeepInquiryArtifactSubdir(absDir: string): boolean {
-  return (
-    existsSync(path.join(absDir, '00-brief.md')) || existsSync(path.join(absDir, '01-plan.md'))
-  );
+const isEnoentLike = (err: unknown): boolean => {
+  const code = (err as NodeJS.ErrnoException | null | undefined)?.code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+};
+async function pathExistsAsync(filePath: string): Promise<boolean> {
+  try {
+    await fsPromises.access(filePath);
+    return true;
+  } catch (err) {
+    if (isEnoentLike(err)) return false;
+    throw err;
+  }
 }
-
-function normalizeArtifactRelKey(relPath: string): string {
-  return relPath
+const isDeepInquiryArtifactSubdirAsync = async (absDir: string): Promise<boolean> =>
+  (await pathExistsAsync(path.join(absDir, '00-brief.md'))) ||
+  (await pathExistsAsync(path.join(absDir, '01-plan.md')));
+const normalizeArtifactRelKey = (relPath: string): string =>
+  relPath
     .trim()
     .replace(/\\/g, '/')
     .replace(/^\/+|\/+$/g, '')
     .toLowerCase();
-}
-
+const warnLocalScanError = (err: unknown, targetPath: string, op: string): boolean => {
+  if (isEnoentLike(err)) return false;
+  getLogger().warn(
+    { err: err instanceof Error ? err.message : String(err), path: targetPath, op },
+    'material library local scan skipped entry on fs error',
+  );
+  return true;
+};
 function loadActiveInquiryArtifactDirs(projectDir: string): Set<string> {
   const active = new Set<string>();
-  const dbCandidates = [
-    path.join(projectDir, WORKSPACE_DIRECTORY_NAME, 'workspace.sqlite'),
-    path.join(projectDir, LEGACY_WORKSPACE_DIRECTORY_NAME, 'workspace.sqlite'),
-  ];
-  for (const dbPath of dbCandidates) {
+  for (const wsDir of [WORKSPACE_DIRECTORY_NAME, LEGACY_WORKSPACE_DIRECTORY_NAME]) {
+    const dbPath = path.join(projectDir, wsDir, 'workspace.sqlite');
     if (!existsSync(dbPath)) continue;
     let db: ReturnType<typeof openManagedSqliteDatabase> | null = null;
     try {
@@ -1500,13 +1406,13 @@ function loadActiveInquiryArtifactDirs(projectDir: string): Set<string> {
       if (!hasTable) continue;
       const cols = db.prepare('PRAGMA table_info(inquiry_runs)').all() as Array<{ name?: string }>;
       if (!cols.some((c) => c.name === 'artifact_dir_rel_path')) continue;
-      const rows = db.prepare('SELECT artifact_dir_rel_path FROM inquiry_runs').all() as Array<{
+      for (const row of db
+        .prepare('SELECT artifact_dir_rel_path FROM inquiry_runs')
+        .all() as Array<{
         artifact_dir_rel_path?: string;
-      }>;
-      for (const row of rows) {
-        if (typeof row.artifact_dir_rel_path === 'string' && row.artifact_dir_rel_path.trim()) {
+      }>) {
+        if (typeof row.artifact_dir_rel_path === 'string' && row.artifact_dir_rel_path.trim())
           active.add(normalizeArtifactRelKey(row.artifact_dir_rel_path));
-        }
       }
     } catch {
       // ignore unreadable/missing inquiry db
@@ -1521,33 +1427,88 @@ function loadActiveInquiryArtifactDirs(projectDir: string): Set<string> {
   return active;
 }
 
-function collectReferenceFilesForMaterialLibrary(
+export const LOCAL_REFERENCE_SEARCH_DEFAULTS = {
+  maxFiles: 128,
+  maxTotalBytes: 8 * 1024 * 1024,
+  maxElapsedMs: 1500,
+  yieldEveryFiles: 8,
+} as const;
+export type LocalReferenceSearchTruncationReason =
+  'max-files' | 'max-total-bytes' | 'max-elapsed-ms' | 'aborted';
+export type LocalReferenceSearchHit = { relPath: string; snippet: string; score: number };
+export type LocalReferenceSearchResult = {
+  hits: LocalReferenceSearchHit[];
+  scannedFiles: number;
+  scannedBytes: number;
+  truncated: boolean;
+  truncatedReason?: LocalReferenceSearchTruncationReason;
+  skipped?: number;
+};
+export type LocalReferenceSearchOptions = {
+  maxFiles?: number;
+  maxTotalBytes?: number;
+  maxElapsedMs?: number;
+  signal?: AbortSignal;
+};
+
+async function collectReferenceFilesForMaterialLibrary(
   projectDir: string,
   classify: (fullPath: string) => RawOperandDecision,
   roots: readonly string[],
-): string[] {
+  budget?: { maxFiles?: number; maxElapsedMs?: number; startedAt?: number; signal?: AbortSignal },
+): Promise<{
+  files: string[];
+  truncated: boolean;
+  truncatedReason?: 'max-files' | 'max-elapsed-ms' | 'aborted';
+  skipped: number;
+}> {
   const out: string[] = [];
+  let truncatedReason: 'max-files' | 'max-elapsed-ms' | 'aborted' | undefined;
+  let visited = 0;
+  let skipped = 0;
   let cachedActiveInquiryDirs: Set<string> | null = null;
-  const getActiveInquiryDirs = (): Set<string> => {
-    if (cachedActiveInquiryDirs === null) {
-      cachedActiveInquiryDirs = loadActiveInquiryArtifactDirs(projectDir);
-    }
-    return cachedActiveInquiryDirs;
+  const getActiveInquiryDirs = () =>
+    (cachedActiveInquiryDirs ??= loadActiveInquiryArtifactDirs(projectDir));
+  const warnFsErr = (err: unknown, targetPath: string, op: string) => {
+    if (warnLocalScanError(err, targetPath, op)) skipped += 1;
   };
-  const walk = (dir: string, relPrefix: string, insideActiveInquiryDir: boolean) => {
+  const shouldStop = (): boolean => {
+    if (budget?.signal?.aborted) return ((truncatedReason = 'aborted'), true);
+    if (
+      budget?.maxElapsedMs !== undefined &&
+      budget.startedAt !== undefined &&
+      Date.now() - budget.startedAt >= budget.maxElapsedMs
+    )
+      return ((truncatedReason = 'max-elapsed-ms'), true);
+    if (budget?.maxFiles !== undefined && out.length >= budget.maxFiles)
+      return ((truncatedReason = 'max-files'), true);
+    return false;
+  };
+  const walk = async (
+    dir: string,
+    relPrefix: string,
+    insideActiveInquiryDir: boolean,
+  ): Promise<void> => {
+    if (shouldStop()) return;
     let names: string[];
     try {
-      names = readdirSync(dir);
-    } catch {
-      return;
+      names = await fsPromises.readdir(dir);
+    } catch (err) {
+      return void warnFsErr(err, dir, 'readdir');
     }
     for (const name of names) {
+      if (shouldStop()) return;
       if (name.startsWith('.') || isMacosSystemJunkName(name)) continue;
+      if (++visited % 32 === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        if (shouldStop()) return;
+      }
       const fp = path.join(dir, name);
-      let st: ReturnType<typeof lstatSync>;
+      let st: Awaited<ReturnType<typeof fsPromises.lstat>>;
       try {
-        st = lstatSync(fp);
-      } catch {
+        st = await fsPromises.lstat(fp);
+      } catch (err) {
+        warnFsErr(err, fp, 'lstat');
         continue;
       }
       if (st.isSymbolicLink()) continue;
@@ -1555,59 +1516,108 @@ function collectReferenceFilesForMaterialLibrary(
       if (st.isDirectory()) {
         if (!entryWithinProject(projectDir, dir, name)) continue;
         if (insideActiveInquiryDir) {
-          if (INQUIRY_INTERNAL_DRAFT_DIRS.has(name.toLowerCase())) continue;
-          walk(fp, rel, true);
-          continue;
-        }
-        if (relPrefix === 'research' && isDeepInquiryArtifactSubdir(fp)) {
-          if (!getActiveInquiryDirs().has(normalizeArtifactRelKey(rel))) {
-            // Orphan Deep Inquiry artifact directory (not registered in active inquiry_runs): skip completely.
+          if (!INQUIRY_INTERNAL_DRAFT_DIRS.has(name.toLowerCase())) await walk(fp, rel, true);
+        } else if (relPrefix === 'research') {
+          let isArtifactDir: boolean;
+          try {
+            isArtifactDir = await isDeepInquiryArtifactSubdirAsync(fp);
+          } catch (err) {
+            warnFsErr(err, fp, 'access');
             continue;
           }
-          // Active in-DB inquiry directory: recurse with process-draft suppression (keep REPORT.md etc.).
-          walk(fp, rel, true);
-          continue;
+          if (!isArtifactDir) await walk(fp, rel, false);
+          else if (getActiveInquiryDirs().has(normalizeArtifactRelKey(rel)))
+            await walk(fp, rel, true);
+        } else {
+          await walk(fp, rel, false);
         }
-        walk(fp, rel, false);
-      } else if (st.isFile()) {
-        if (insideActiveInquiryDir && INQUIRY_INTERNAL_DRAFT_FILES.has(name.toLowerCase())) {
-          continue;
-        }
-        if (classify(fp).eligible) {
-          out.push(rel);
-        }
+      } else if (
+        st.isFile() &&
+        !(insideActiveInquiryDir && INQUIRY_INTERNAL_DRAFT_FILES.has(name.toLowerCase())) &&
+        classify(fp).eligible
+      ) {
+        out.push(rel);
+        if (budget?.maxFiles !== undefined && out.length >= budget.maxFiles)
+          return void (truncatedReason = 'max-files');
       }
     }
   };
   for (const root of roots) {
+    if (shouldStop()) break;
     const abs = path.join(projectDir, root);
-    if (!existsSync(abs)) continue;
+    if (!isSafePath(projectDir, abs)) continue;
+    let st: Awaited<ReturnType<typeof fsPromises.lstat>>;
     try {
-      if (statSync(abs).isDirectory()) walk(abs, root, false);
-    } catch {
-      // skip unreadable root
+      st = await fsPromises.lstat(abs);
+    } catch (err) {
+      warnFsErr(err, abs, 'root-lstat');
+      continue;
     }
+    if (!st.isSymbolicLink() && st.isDirectory()) await walk(abs, root, false);
   }
-  return out;
+  return {
+    files: out,
+    truncated: truncatedReason !== undefined,
+    ...(truncatedReason ? { truncatedReason } : {}),
+    skipped,
+  };
 }
 
-function searchReferenceFilesLocally(
+export async function searchReferenceFilesLocally(
   projectDir: string,
   query: string,
   classify: (fullPath: string) => RawOperandDecision,
   sanitize: (fullPath: string, raw: string) => string,
   roots: readonly string[],
   limit: number,
-): Array<{ relPath: string; snippet: string; score: number }> {
+  options?: LocalReferenceSearchOptions,
+): Promise<LocalReferenceSearchResult> {
+  const clampBudget = (v: number | undefined, d: number) => Math.max(1, Math.floor(v ?? d));
+  const maxFiles = clampBudget(options?.maxFiles, LOCAL_REFERENCE_SEARCH_DEFAULTS.maxFiles);
+  const maxTotalBytes = clampBudget(
+    options?.maxTotalBytes,
+    LOCAL_REFERENCE_SEARCH_DEFAULTS.maxTotalBytes,
+  );
+  const maxElapsedMs = clampBudget(
+    options?.maxElapsedMs,
+    LOCAL_REFERENCE_SEARCH_DEFAULTS.maxElapsedMs,
+  );
+  const signal = options?.signal;
+  const startedAt = Date.now();
   const terms = query
     .split(/[\s,，、；;]+/)
     .map((t) => t.trim().toLowerCase())
-    .filter((t) => t.length >= 1)
+    .filter(Boolean)
     .slice(0, 8);
-  if (terms.length === 0) return [];
-  const files = collectReferenceFilesForMaterialLibrary(projectDir, classify, roots);
-  const hits: Array<{ relPath: string; snippet: string; score: number }> = [];
-  for (const relPath of files) {
+  if (terms.length === 0) return { hits: [], scannedFiles: 0, scannedBytes: 0, truncated: false };
+  if (signal?.aborted)
+    return {
+      hits: [],
+      scannedFiles: 0,
+      scannedBytes: 0,
+      truncated: true,
+      truncatedReason: 'aborted',
+    };
+  const collected = await collectReferenceFilesForMaterialLibrary(projectDir, classify, roots, {
+    maxFiles: Math.max(maxFiles * 4, maxFiles + 32),
+    maxElapsedMs,
+    startedAt,
+    signal,
+  });
+  const hits: LocalReferenceSearchHit[] = [];
+  let scannedFiles = 0;
+  let scannedBytes = 0;
+  let skipped = collected.skipped;
+  let truncatedReason: LocalReferenceSearchTruncationReason | undefined;
+  for (const relPath of collected.files) {
+    if (signal?.aborted) {
+      truncatedReason = 'aborted';
+      break;
+    }
+    if (Date.now() - startedAt >= maxElapsedMs) {
+      truncatedReason = 'max-elapsed-ms';
+      break;
+    }
     const abs = path.resolve(projectDir, relPath);
     const ext = path.extname(relPath).toLowerCase();
     let readablePath = abs;
@@ -1620,18 +1630,36 @@ function searchReferenceFilesLocally(
         'materials',
         dir === '.' ? `.derived/${rawStem}.md` : `.derived/${dir}/${rawStem}.md`,
       );
-      if (existsSync(cand1)) {
-        readablePath = cand1;
-      } else {
+      if (!isSafePath(projectDir, cand1)) continue;
+      try {
+        if (!(await pathExistsAsync(cand1))) continue;
+      } catch (err) {
+        if (warnLocalScanError(err, cand1, 'derived-access')) skipped += 1;
         continue;
       }
-    } else if (SEARCH_BINARY_EXTENSIONS.has(ext)) {
-      continue;
+      readablePath = cand1;
+    } else if (SEARCH_BINARY_EXTENSIONS.has(ext)) continue;
+    if (!isSafePath(projectDir, readablePath)) continue;
+    if (scannedFiles >= maxFiles) {
+      truncatedReason = 'max-files';
+      break;
+    }
+    if (scannedBytes >= maxTotalBytes) {
+      truncatedReason = 'max-total-bytes';
+      break;
     }
     try {
-      const st = statSync(readablePath);
-      if (st.size > MAX_SEARCH_FILE_BYTES) continue;
-      const buf = readFileSync(readablePath);
+      const st = await fsPromises.lstat(readablePath);
+      if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_SEARCH_FILE_BYTES) continue;
+      if (scannedBytes + st.size > maxTotalBytes) {
+        truncatedReason = 'max-total-bytes';
+        break;
+      }
+      const buf = await fsPromises.readFile(readablePath);
+      scannedFiles += 1;
+      scannedBytes += buf.byteLength;
+      if (scannedFiles % LOCAL_REFERENCE_SEARCH_DEFAULTS.yieldEveryFiles === 0)
+        await new Promise<void>((resolve) => setImmediate(resolve));
       if (buf.includes(0)) continue;
       const text = sanitize(abs, decodeFileToUtf8(buf));
       const lower = text.toLowerCase();
@@ -1645,17 +1673,26 @@ function searchReferenceFilesLocally(
         }
       }
       if (matched === 0) continue;
-      const start = Math.max(0, firstIdx - 120);
-      const end = Math.min(text.length, firstIdx + 360);
-      const snippet = text.slice(start, end).replace(/\s+/g, ' ').trim();
+      const snippet = text
+        .slice(Math.max(0, firstIdx - 120), Math.min(text.length, firstIdx + 360))
+        .replace(/\s+/g, ' ')
+        .trim();
       hits.push({ relPath, snippet, score: matched / terms.length });
-    } catch {
-      // skip unreadable file
+    } catch (err) {
+      if (warnLocalScanError(err, readablePath, 'read')) skipped += 1;
     }
   }
-  return hits
-    .sort((a, b) => b.score - a.score || a.relPath.localeCompare(b.relPath))
-    .slice(0, limit);
+  if (!truncatedReason && collected.truncated) truncatedReason = collected.truncatedReason;
+  return {
+    hits: hits
+      .sort((a, b) => b.score - a.score || a.relPath.localeCompare(b.relPath))
+      .slice(0, limit),
+    scannedFiles,
+    scannedBytes,
+    truncated: truncatedReason !== undefined,
+    ...(truncatedReason ? { truncatedReason } : {}),
+    ...(skipped > 0 ? { skipped } : {}),
+  };
 }
 
 // ── Wave 14: Human-readable material titles & closure-ref:// citation metadata ──
@@ -1683,27 +1720,19 @@ export function stripTrailingCardIdSuffix(title: string): string {
 export function extractMarkdownH1Title(markdown: string): string | undefined {
   if (!markdown) return undefined;
   let body = markdown.replace(/^\uFEFF/, '');
-  // Skip optional YAML frontmatter at file top
   const fmMatch = /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(body);
-  if (fmMatch) {
-    body = body.slice(fmMatch[0].length);
-  }
-  const lines = body.split(/\r?\n/);
+  if (fmMatch) body = body.slice(fmMatch[0].length);
   let scanned = 0;
-  for (const rawLine of lines) {
+  for (const rawLine of body.split(/\r?\n/)) {
     const trimmed = rawLine.trim();
     if (!trimmed) continue;
-    scanned += 1;
     const h1 = /^#\s+(.+)$/.exec(trimmed);
-    if (h1?.[1]) {
-      const cleaned = stripTrailingCardIdSuffix(h1[1].replace(/\s+#+\s*$/, '').trim());
-      if (cleaned) return cleaned;
-    }
-    if (scanned >= 16) break;
+    const cleaned = h1?.[1] ? stripTrailingCardIdSuffix(h1[1].replace(/\s+#+\s*$/, '').trim()) : '';
+    if (cleaned) return cleaned;
+    if (++scanned >= 16) break;
   }
   return undefined;
 }
-
 export function buildClosureInquiryRef(
   runId: string | undefined,
   options?: {
@@ -1712,28 +1741,29 @@ export function buildClosureInquiryRef(
   },
 ): string | undefined {
   if (!runId || !CLOSURE_REF_ID_RE.test(runId)) return undefined;
-  const queryParts: string[] = [];
-  if (options?.tab && CLOSURE_REF_VALID_TABS.has(options.tab)) {
-    queryParts.push(`tab=${options.tab}`);
-  }
-  if (options?.cardId && CLOSURE_REF_ID_RE.test(options.cardId)) {
-    queryParts.push(`card=${options.cardId}`);
-  }
+  const queryParts = [
+    ...(options?.tab && CLOSURE_REF_VALID_TABS.has(options.tab) ? [`tab=${options.tab}`] : []),
+    ...(options?.cardId && CLOSURE_REF_ID_RE.test(options.cardId)
+      ? [`card=${options.cardId}`]
+      : []),
+  ];
   return queryParts.length > 0
     ? `closure-ref://inquiry/${runId}?${queryParts.join('&')}`
     : `closure-ref://inquiry/${runId}`;
 }
-
 export function buildClosureDocRef(relPath: string | undefined): string | undefined {
-  if (typeof relPath !== 'string') return undefined;
-  const trimmed = relPath.trim();
-  if (!trimmed || /[\0\r\n\\]/.test(trimmed)) return undefined;
-  if (/^[A-Za-z]:/.test(trimmed) || trimmed.startsWith('/')) return undefined;
+  const trimmed = typeof relPath === 'string' ? relPath.trim() : '';
+  if (
+    !trimmed ||
+    /[\0\r\n\\]/.test(trimmed) ||
+    /^[A-Za-z]:/.test(trimmed) ||
+    trimmed.startsWith('/')
+  )
+    return undefined;
   const cleaned = trimmed.replace(/^(?:\.\/)+/, '');
   if (!cleaned) return undefined;
-  const segments = cleaned.split('/');
   const encodedSegments: string[] = [];
-  for (const seg of segments) {
+  for (const seg of cleaned.split('/')) {
     if (!seg || seg === '.' || seg === '..' || seg.includes(':')) return undefined;
     const folded = seg.replace(/[. ]+$/, '').toLowerCase();
     if (!folded || INTERNAL_REF_FORBIDDEN_SEGMENTS.has(folded)) return undefined;
@@ -1741,7 +1771,6 @@ export function buildClosureDocRef(relPath: string | undefined): string | undefi
   }
   return `closure-ref://doc/${encodedSegments.join('/')}`;
 }
-
 interface InquiryMaterialIndex {
   readonly runsByArtifactDir: Map<
     string,
@@ -1757,63 +1786,46 @@ interface InquiryMaterialIndex {
     }
   >;
 }
-
 const EMPTY_INQUIRY_MATERIAL_INDEX: InquiryMaterialIndex = {
   runsByArtifactDir: new Map(),
   cardsByRelPath: new Map(),
 };
-
-function normalizeInquiryRelKey(relPath: string): string {
-  return relPath
+const normalizeInquiryRelKey = (relPath: string): string =>
+  relPath
     .replace(/\\/g, '/')
     .replace(/^\.\//, '')
-    .replace(/^\/+/, '')
-    .replace(/\/+$/, '')
+    .replace(/^\/+|\/+$/g, '')
     .toLowerCase();
-}
-
-function formatRunReportDisplayTitle(runTitle: string | undefined, suffixLabel: string): string {
+const formatRunReportDisplayTitle = (runTitle: string | undefined, suffixLabel: string): string => {
   const clean = (runTitle ?? '').trim();
   if (!clean) return suffixLabel;
-  if (clean.startsWith('《')) {
-    return `${clean} · ${suffixLabel}`;
-  }
-  return `《${clean}》· ${suffixLabel}`;
-}
-
+  return clean.startsWith('《') ? `${clean} · ${suffixLabel}` : `《${clean}》· ${suffixLabel}`;
+};
 function classifyResearchReportFile(relPath: string): {
   readonly reportKind?: MaterialReportKind;
   readonly filenameCardId?: string;
 } {
-  const lower = relPath.toLowerCase();
-  if (!lower.startsWith('research/')) return {};
+  if (!relPath.toLowerCase().startsWith('research/')) return {};
   const baseUpper = path.posix.basename(relPath).toUpperCase();
   if (baseUpper === 'REPORT.MD') return { reportKind: 'report' };
   if (baseUpper === 'AUDIT_REPORT.MD') return { reportKind: 'audit' };
   if (baseUpper === 'LANDING_REPORT.MD') return { reportKind: 'landing' };
-  const cardMatch = CARD_FILE_REL_RE.exec(relPath);
-  if (cardMatch?.[1]) {
-    const candidate = cardMatch[1];
-    return {
-      reportKind: 'card',
-      ...(CLOSURE_REF_ID_RE.test(candidate) ? { filenameCardId: candidate } : {}),
-    };
-  }
-  return {};
+  const candidate = CARD_FILE_REL_RE.exec(relPath)?.[1];
+  return candidate
+    ? {
+        reportKind: 'card',
+        ...(CLOSURE_REF_ID_RE.test(candidate) ? { filenameCardId: candidate } : {}),
+      }
+    : {};
 }
-
-function fixedReportKindLabel(reportKind: MaterialReportKind): string {
-  switch (reportKind) {
-    case 'report':
-      return '深度推演报告';
-    case 'audit':
-      return '红队复核报告';
-    case 'landing':
-      return '已审定落盘 · 执行报告';
-    case 'card':
-      return '编辑视角卡片';
-  }
-}
+const REPORT_KIND_LABELS: Record<MaterialReportKind, string> = {
+  report: '深度推演报告',
+  audit: '红队复核报告',
+  landing: '已审定落盘 · 执行报告',
+  card: '编辑视角卡片',
+};
+const fixedReportKindLabel = (reportKind: MaterialReportKind): string =>
+  REPORT_KIND_LABELS[reportKind];
 
 async function loadInquiryMaterialIndexReadonly(
   projectDir: string,
@@ -1894,21 +1906,16 @@ async function loadInquiryMaterialIndexReadonly(
   }
 }
 
-function findMatchingRunForRelPath(
-  relKeyLower: string,
-  index: InquiryMaterialIndex,
-):
-  | { readonly runId: string; readonly title: string; readonly artifactDirLower: string }
-  | undefined {
+function findMatchingRunForRelPath(relKeyLower: string, index: InquiryMaterialIndex) {
   let best:
     | { readonly runId: string; readonly title: string; readonly artifactDirLower: string }
     | undefined;
   for (const [dirKey, run] of index.runsByArtifactDir) {
-    if (relKeyLower === dirKey || relKeyLower.startsWith(`${dirKey}/`)) {
-      if (!best || dirKey.length > best.artifactDirLower.length) {
-        best = run;
-      }
-    }
+    if (
+      (relKeyLower === dirKey || relKeyLower.startsWith(`${dirKey}/`)) &&
+      (!best || dirKey.length > best.artifactDirLower.length)
+    )
+      best = run;
   }
   return best;
 }
@@ -1922,57 +1929,54 @@ function resolveMaterialDisplayMeta(
   const relKeyLower = normalized.toLowerCase();
   const docRef = buildClosureDocRef(normalized);
   const { reportKind, filenameCardId } = classifyResearchReportFile(normalized);
+  const h1Title = markdownContent ? extractMarkdownH1Title(markdownContent) : undefined;
+  const baseName = path.posix.basename(normalized);
+  const fallbackBase = baseName.replace(/\.md$/i, '');
 
   if (relKeyLower.startsWith('research/')) {
     const matchedCard = index.cardsByRelPath.get(relKeyLower);
     if (matchedCard) {
-      const personaTitle = stripTrailingCardIdSuffix(matchedCard.sisterPersona);
-      const h1Title = markdownContent ? extractMarkdownH1Title(markdownContent) : undefined;
-      const displayTitle = personaTitle || h1Title || fixedReportKindLabel('card');
       const closureRef =
         buildClosureInquiryRef(matchedCard.runId, { tab: 'cards', cardId: matchedCard.cardId }) ??
         docRef;
       return {
-        displayTitle,
+        displayTitle:
+          stripTrailingCardIdSuffix(matchedCard.sisterPersona) ||
+          h1Title ||
+          fixedReportKindLabel('card'),
         reportKind: 'card',
         inquiryRunId: matchedCard.runId,
         inquiryCardId: matchedCard.cardId,
         ...(closureRef ? { closureRef } : {}),
       };
     }
-
     const matchedRun = findMatchingRunForRelPath(relKeyLower, index);
     if (matchedRun) {
       if (reportKind === 'report' || reportKind === 'audit' || reportKind === 'landing') {
-        const displayTitle = formatRunReportDisplayTitle(
-          matchedRun.title,
-          fixedReportKindLabel(reportKind),
-        );
         const closureRef = buildClosureInquiryRef(matchedRun.runId, { tab: 'report' }) ?? docRef;
         return {
-          displayTitle,
+          displayTitle: formatRunReportDisplayTitle(
+            matchedRun.title,
+            fixedReportKindLabel(reportKind),
+          ),
           reportKind,
           inquiryRunId: matchedRun.runId,
           ...(closureRef ? { closureRef } : {}),
         };
       }
       if (reportKind === 'card') {
-        const h1Title = markdownContent ? extractMarkdownH1Title(markdownContent) : undefined;
-        const displayTitle =
-          h1Title || formatRunReportDisplayTitle(matchedRun.title, fixedReportKindLabel('card'));
         const closureRef =
           buildClosureInquiryRef(matchedRun.runId, { tab: 'cards', cardId: filenameCardId }) ??
           docRef;
         return {
-          displayTitle,
+          displayTitle:
+            h1Title || formatRunReportDisplayTitle(matchedRun.title, fixedReportKindLabel('card')),
           reportKind: 'card',
           inquiryRunId: matchedRun.runId,
           ...(filenameCardId ? { inquiryCardId: filenameCardId } : {}),
           ...(closureRef ? { closureRef } : {}),
         };
       }
-      const h1Title = markdownContent ? extractMarkdownH1Title(markdownContent) : undefined;
-      const fallbackBase = path.posix.basename(normalized).replace(/\.md$/i, '');
       return {
         displayTitle:
           h1Title ||
@@ -1983,35 +1987,23 @@ function resolveMaterialDisplayMeta(
         ...(docRef ? { closureRef: docRef } : {}),
       };
     }
-
-    // No inquiry.sqlite match: single-file read falls back to H1 (stripping trailing card IDs), list/search uses fixed semantic labels
-    const h1Title = markdownContent ? extractMarkdownH1Title(markdownContent) : undefined;
-    if (reportKind) {
-      const displayTitle = h1Title || fixedReportKindLabel(reportKind);
+    if (reportKind)
       return {
-        displayTitle,
+        displayTitle: h1Title || fixedReportKindLabel(reportKind),
         reportKind,
         ...(filenameCardId ? { inquiryCardId: filenameCardId } : {}),
         ...(docRef ? { closureRef: docRef } : {}),
       };
-    }
-    const baseName = path.posix.basename(normalized);
-    const fallbackTitle = h1Title || baseName.replace(/\.md$/i, '') || baseName;
     return {
-      displayTitle: fallbackTitle,
+      displayTitle: h1Title || fallbackBase || baseName,
       ...(docRef ? { closureRef: docRef } : {}),
     };
   }
-
-  // Non-research project materials / references
-  const h1Title = markdownContent ? extractMarkdownH1Title(markdownContent) : undefined;
-  const baseName = path.posix.basename(normalized);
-  const fallbackTitle =
-    h1Title ||
-    (baseName.toLowerCase().endsWith('.md') ? baseName.slice(0, -3) : baseName) ||
-    normalized;
   return {
-    displayTitle: fallbackTitle,
+    displayTitle:
+      h1Title ||
+      (baseName.toLowerCase().endsWith('.md') ? baseName.slice(0, -3) : baseName) ||
+      normalized,
     ...(docRef ? { closureRef: docRef } : {}),
   };
 }
@@ -2429,6 +2421,12 @@ export const materialLibraryReadHandler: ToolHandler = async (context) => {
     '../../research/researchCachePool'
   );
 
+  const formatProjectItem = (relPath: string, index: InquiryMaterialIndex, suffix = ''): string => {
+    const meta = resolveMaterialDisplayMeta(relPath, index);
+    const title = meta.displayTitle || relPath;
+    const refStr = meta.closureRef ? `站内引用：[${title}](${meta.closureRef})；` : '';
+    return `- **[项目材料]** ${title}（${refStr}读取参数 \`materialPath: "${relPath}"\`）${suffix}`;
+  };
   const globalHits = searchGlobalMaterialsForRecall({ query, limit, allowAdult });
   const cacheSearchHits = query
     ? searchResearchCachePool({
@@ -2449,109 +2447,97 @@ export const materialLibraryReadHandler: ToolHandler = async (context) => {
     : [];
 
   if (action === 'search_supplement') {
-    const refHits = query
-      ? searchReferenceFilesLocally(
+    const refSearch: LocalReferenceSearchResult = query
+      ? await searchReferenceFilesLocally(
           projectDir,
           query,
           classify,
           sanitize,
           ['research', 'references'],
           limit,
+          { signal: context.abort },
         )
-      : [];
-    const inquiryIndex = refHits.some((r) => r.relPath.toLowerCase().startsWith('research/'))
+      : { hits: [], scannedFiles: 0, scannedBytes: 0, truncated: false };
+    const inquiryIndex = refSearch.hits.some((r) => r.relPath.toLowerCase().startsWith('research/'))
       ? await loadInquiryMaterialIndexReadonly(projectDir, allowAdult)
       : EMPTY_INQUIRY_MATERIAL_INDEX;
-    const enrichedRefHits = refHits.map((r) => {
-      const displayMeta = resolveMaterialDisplayMeta(r.relPath, inquiryIndex);
-      return {
-        ...r,
-        ...buildMaterialMetaSpread(displayMeta),
-      };
-    });
+    const enrichedRefHits = refSearch.hits.map((r) => ({
+      ...r,
+      ...buildMaterialMetaSpread(resolveMaterialDisplayMeta(r.relPath, inquiryIndex)),
+    }));
     const sections: string[] = [];
-    if (cacheSearchHits.length > 0) {
+    if (cacheSearchHits.length > 0)
       sections.push(
-        `## 考据缓存池命中（可调 promote_research_cache 转正）\n` +
-          cacheSearchHits
-            .map(
-              (h) =>
-                `- **[考据缓存池 · 可调 promote_research_cache 转正]** ${h.title}（\`${h.cacheKey}\`，${h.charCount} 字，抓取于 ${formatCacheDate(h.fetchedAtMs)}）\n  来源：${h.url}\n  摘要：${h.snippet || '（传 materialPath=cacheKey 可读全文）'}`,
-            )
-            .join('\n'),
+        `## 考据缓存池命中（可调 promote_research_cache 转正）\n${cacheSearchHits
+          .map(
+            (h) =>
+              `- **[考据缓存池 · 可调 promote_research_cache 转正]** ${h.title}（\`${h.cacheKey}\`，${h.charCount} 字，抓取于 ${formatCacheDate(h.fetchedAtMs)}）\n  来源：${h.url}\n  摘要：${h.snippet || '（传 materialPath=cacheKey 可读全文）'}`,
+          )
+          .join('\n')}`,
       );
-    }
-    if (globalHits.length > 0) {
+    if (globalHits.length > 0)
       sections.push(
-        `## 全局材料库命中\n` +
-          globalHits
-            .map(
-              (g) =>
-                `- **[全局材料]** ${g.name}（\`global:${g.materialId}\` / ${g.sourcePath}，${g.charCount} 字）${g.snippet ? `\n  片段：${g.snippet}` : ''}`,
-            )
-            .join('\n'),
+        `## 全局材料库命中\n${globalHits
+          .map(
+            (g) =>
+              `- **[全局材料]** ${g.name}（\`global:${g.materialId}\` / ${g.sourcePath}，${g.charCount} 字）${g.snippet ? `\n  片段：${g.snippet}` : ''}`,
+          )
+          .join('\n')}`,
       );
-    }
-    if (enrichedRefHits.length > 0) {
+    if (enrichedRefHits.length > 0)
       sections.push(
-        `## 项目考据与参考文档命中（research/ & references/）\n` +
-          enrichedRefHits
-            .map((r) => {
-              const title = typeof r.displayTitle === 'string' ? r.displayTitle : r.relPath;
-              const refStr =
-                typeof r.closureRef === 'string' ? `站内引用：[${title}](${r.closureRef})；` : '';
-              return `- **[项目材料]** ${title}（${refStr}读取参数 \`materialPath: "${r.relPath}"\`）\n  片段：${r.snippet}`;
-            })
-            .join('\n'),
+        `## 项目考据与参考文档命中（research/ & references/${refSearch.truncated ? ' · 已触达本地检索预算上限' : ''}）\n${enrichedRefHits
+          .map((r) => `${formatProjectItem(r.relPath, inquiryIndex)}\n  片段：${r.snippet}`)
+          .join('\n')}`,
       );
-    }
     const rawOut = sections.join('\n\n');
-    const safeOut = allowAdult
-      ? rawOut
-      : stripRestrictedTextBlocks(rawOut, { stripAuthorOnly: false, stripAdultOnly: true });
     return {
       title: 'material_library_read(search_supplement)',
-      output: safeOut,
+      output: allowAdult
+        ? rawOut
+        : stripRestrictedTextBlocks(rawOut, { stripAuthorOnly: false, stripAdultOnly: true }),
       metadata: {
         ok: true,
         hitCount: cacheSearchHits.length + globalHits.length + enrichedRefHits.length,
         cacheHits: cacheSearchHits,
         globalHits,
         refHits: enrichedRefHits,
+        truncated: refSearch.truncated,
+        ...(refSearch.truncatedReason ? { truncatedReason: refSearch.truncatedReason } : {}),
       },
     };
   }
 
-  // Listing or searching across all 3 roots + global materials + Scheme C cache pool
   const sections: string[] = [];
+  let localSearchMeta: {
+    truncated: boolean;
+    truncatedReason?: LocalReferenceSearchTruncationReason;
+  } = { truncated: false };
   if (query) {
-    const localHits = searchReferenceFilesLocally(
+    const localSearch = await searchReferenceFilesLocally(
       projectDir,
       query,
       classify,
       sanitize,
       ['materials', 'research', 'references'],
       limit,
+      { signal: context.abort },
     );
+    localSearchMeta = {
+      truncated: localSearch.truncated,
+      ...(localSearch.truncatedReason ? { truncatedReason: localSearch.truncatedReason } : {}),
+    };
+    const localHits = localSearch.hits;
     const inquiryIndex = localHits.some((h) => h.relPath.toLowerCase().startsWith('research/'))
       ? await loadInquiryMaterialIndexReadonly(projectDir, allowAdult)
       : EMPTY_INQUIRY_MATERIAL_INDEX;
     sections.push(
-      `### [项目材料] 本地 materials/ · research/ · references/ 命中（${localHits.length}）\n` +
+      `### [项目材料] 本地 materials/ · research/ · references/ 命中（${localHits.length}${localSearch.truncated ? ' · 已触达本地检索预算上限' : ''}）\n` +
         (localHits.length > 0
           ? localHits
-              .map((h) => {
-                const displayMeta = resolveMaterialDisplayMeta(h.relPath, inquiryIndex);
-                const title = displayMeta.displayTitle || h.relPath;
-                const refStr = displayMeta.closureRef
-                  ? `站内引用：[${title}](${displayMeta.closureRef})；`
-                  : '';
-                return `- **[项目材料]** ${title}（${refStr}读取参数 \`materialPath: "${h.relPath}"\`）：${h.snippet}`;
-              })
+              .map((h) => formatProjectItem(h.relPath, inquiryIndex, `：${h.snippet}`))
               .join('\n')
           : '（未命中）'),
-    );
-    sections.push(
       `### [全局材料] 全局材料库命中（${globalHits.length}）\n` +
         (globalHits.length > 0
           ? globalHits
@@ -2561,8 +2547,6 @@ export const materialLibraryReadHandler: ToolHandler = async (context) => {
               )
               .join('\n')
           : '（未命中）'),
-    );
-    sections.push(
       `### [考据缓存池] 本项目已缓存 Wiki/网页考据命中（${cacheSearchHits.length}，可调 \`promote_research_cache\` 转正）\n` +
         (cacheSearchHits.length > 0
           ? cacheSearchHits
@@ -2574,31 +2558,45 @@ export const materialLibraryReadHandler: ToolHandler = async (context) => {
           : '（未命中）'),
     );
   } else {
-    const filesByRoot = {
-      materials: collectReferenceFilesForMaterialLibrary(projectDir, classify, ['materials']),
-      research: collectReferenceFilesForMaterialLibrary(projectDir, classify, ['research']),
-      references: collectReferenceFilesForMaterialLibrary(projectDir, classify, ['references']),
-    } as const;
+    context.abort?.throwIfAborted();
+    const listMaxFiles =
+      typeof params.maxFiles === 'number' && Number.isFinite(params.maxFiles) && params.maxFiles > 0
+        ? Math.floor(params.maxFiles)
+        : LOCAL_REFERENCE_SEARCH_DEFAULTS.maxFiles * 4;
+    const listStartedAt = Date.now();
+    const roots = ['materials', 'research', 'references'] as const;
+    const collected = await Promise.all(
+      roots.map((r) =>
+        collectReferenceFilesForMaterialLibrary(projectDir, classify, [r], {
+          maxFiles: listMaxFiles,
+          maxElapsedMs: LOCAL_REFERENCE_SEARCH_DEFAULTS.maxElapsedMs,
+          startedAt: listStartedAt,
+          signal: context.abort,
+        }),
+      ),
+    );
+    context.abort?.throwIfAborted();
+    const firstTruncated = collected.find((c) => c.truncated);
+    if (firstTruncated)
+      localSearchMeta = {
+        truncated: true,
+        ...(firstTruncated.truncatedReason
+          ? { truncatedReason: firstTruncated.truncatedReason }
+          : {}),
+      };
     const inquiryIndex =
-      filesByRoot.research.length > 0
+      collected[1].files.length > 0
         ? await loadInquiryMaterialIndexReadonly(projectDir, allowAdult)
         : EMPTY_INQUIRY_MATERIAL_INDEX;
-    for (const root of ['materials', 'research', 'references'] as const) {
-      const files = filesByRoot[root];
+    for (let i = 0; i < roots.length; i++) {
+      const files = collected[i]!.files;
+      const suffix = collected[i]!.truncated ? ' · 已触达本地遍历预算上限' : '';
       sections.push(
-        `### [项目材料] ${root}/（${files.length}）\n` +
-          (files.length > 0
-            ? files
-                .map((f) => {
-                  const displayMeta = resolveMaterialDisplayMeta(f, inquiryIndex);
-                  const title = displayMeta.displayTitle || f;
-                  const refStr = displayMeta.closureRef
-                    ? `站内引用：[${title}](${displayMeta.closureRef})；`
-                    : '';
-                  return `- **[项目材料]** ${title}（${refStr}读取参数 \`materialPath: "${f}"\`）`;
-                })
-                .join('\n')
-            : '（暂无文件）'),
+        `### [项目材料] ${roots[i]}/（${files.length}${suffix}）\n${
+          files.length > 0
+            ? files.map((f) => formatProjectItem(f, inquiryIndex)).join('\n')
+            : '（暂无文件）'
+        }`,
       );
     }
     sections.push(
@@ -2611,8 +2609,6 @@ export const materialLibraryReadHandler: ToolHandler = async (context) => {
               )
               .join('\n')
           : '（暂无全局材料）'),
-    );
-    sections.push(
       `### [考据缓存池] 本项目考据缓存池（${cacheListEntries.length}，可调 \`promote_research_cache\` 转正）\n` +
         (cacheListEntries.length > 0
           ? cacheListEntries
@@ -2628,18 +2624,17 @@ export const materialLibraryReadHandler: ToolHandler = async (context) => {
   const rawOutput =
     `## 作者考据、项目/全局材料与考据缓存池\n\n${sections.join('\n\n')}\n\n` +
     '_传 materialPath（如 `materials/xxx.pdf`、`research/note.md`、`global:mat-xxx` 或考据缓存 `wiki:...`/`url:...`）即可分页读取完整正文（支持 `offsetChar`/`limitChar`/`focus`）。向作者汇报请一律使用可读标题与 `[可读标题](closure-ref://...)` 链接，勿暴露内部路径或 ID。_';
-  const safeOutput = allowAdult
-    ? rawOutput
-    : stripRestrictedTextBlocks(rawOutput, { stripAuthorOnly: false, stripAdultOnly: true });
-
   return {
     title: query ? `recall_story(materials): ${query}` : 'recall_story(materials)',
-    output: safeOutput,
+    output: allowAdult
+      ? rawOutput
+      : stripRestrictedTextBlocks(rawOutput, { stripAuthorOnly: false, stripAdultOnly: true }),
     metadata: {
       ok: true,
       allowAdult,
       globalCount: globalHits.length,
       cacheCount: query ? cacheSearchHits.length : cacheListEntries.length,
+      ...(localSearchMeta.truncated ? localSearchMeta : {}),
     },
   };
 };

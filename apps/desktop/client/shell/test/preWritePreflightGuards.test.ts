@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as realSync from '../main/sync';
@@ -28,7 +28,8 @@ vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => 
   };
 });
 
-vi.mock('@closure/storage-engine/db', () => ({
+vi.mock('@closure/storage-engine/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/storage-engine/db')>()),
   getDb: vi.fn(),
   isDbOpen: () => true,
 }));
@@ -51,6 +52,7 @@ vi.mock('../main/db/worldStateRepository', async (importOriginal) => ({
   }),
   insertWorldSlice: (...args: unknown[]) => mockState.insertWorldSlice(...args),
   publishWorldGeneration: (...args: unknown[]) => mockState.publishWorldGeneration(...args),
+  listChapterSummaries: () => [],
 }));
 
 vi.mock('../main/fs/sourceObserver', async (importOriginal) => ({
@@ -85,9 +87,10 @@ import { arcLedgerUpdateHandler } from '../main/ipc/toolHandlers/arcLedgerHandle
 import { genreContractUpdateHandler } from '../main/ipc/toolHandlers/genreContractHandlers';
 import { storySyncApplyHandler } from '../main/ipc/toolHandlers/storySyncHandlers';
 import { writeWorldEventsHandler } from '../main/ipc/toolHandlers/worldStateHandlers';
+import { evaluateProjectPreWriteReadiness } from '../main/ipc/closureChainIpc';
+import * as worldTablesRepo from '@closure/storage-engine/db/worldCustomTablesRepository';
 
 const TEST_DIR = path.resolve(__dirname, '.tmp-prewrite-preflight-guards');
-
 function makeNativeStub() {
   const stub = {
     occurrenceKey: 'occ-preflight-1',
@@ -561,5 +564,35 @@ describe('pre-write preflight guards (prevent false unknown write-effect lockout
     );
     expect(markStarted).toHaveBeenCalledTimes(1);
     expect(okResult.skipped).toEqual([]);
+  });
+  it('evaluateProjectPreWriteReadiness scopes custom world tables by chapter track', async () => {
+    const cfg = `${TEST_DIR}/settings`;
+    const body =
+      '{"asset_cards":[{"id":"gf-1","type":"golden_finger","name":"面板","status":"active"}],"episode_outlines":[{"id":"ep-pub","index":0,"title":"p","core_event":"e","status":"planned"},{"id":"ep-adult","index":1,"title":"a","core_event":"e","status":"planned"}],"novel":{"chapters":[{"id":"ch-pub","title":"p","sort_order":0,"episodeRefs":["ep-pub"]},{"id":"ch-adult","title":"a","sort_order":1,"episodeRefs":["ep-adult"]}]}}';
+    seedProject((doc) => Object.assign(doc, JSON.parse(body)));
+    mkdirSync(cfg, { recursive: true });
+    writeFileSync(`${cfg}/writing-rules.json`, '{"bookDistributionProfile":"dual_track_hybrid"}');
+    writeFileSync(
+      `${cfg}/chapter-rule-overrides.json`,
+      '{"ch-adult":{"distributionMode":"internal_unlocked"},"ch-pub":{"distributionMode":"public_safe"}}',
+    );
+    const t = JSON.parse(
+      '{"tableId":"t1","def":{"tableId":"t1","name":"P","mode":"singleton_kv","columns":[{"id":"c","label":"C","type":"number"}]},"rowCount":1,"deltaCount":0,"updatedAt":"","latestStoryTime":null}',
+    );
+    const spy = vi
+      .spyOn(worldTablesRepo, 'listCustomWorldTables')
+      .mockImplementation((_, o) => (o?.allowAdult ? [t] : []));
+    const run = (episodeId: string, chapterId: string) =>
+      evaluateProjectPreWriteReadiness(TEST_DIR, {
+        episodeId,
+        chapterId,
+        usesSystemPanel: true,
+      }).then((r) => r.checks.find((c) => c.checkId === 'world.system_panel_ready')?.passed);
+    expect([
+      await run('ep-adult', 'ch-adult'),
+      await run('ep-pub', 'ch-pub'),
+      spy.mock.calls.map((c) => c[1]?.allowAdult),
+    ]).toEqual([true, false, [true, false]]);
+    spy.mockRestore();
   });
 });

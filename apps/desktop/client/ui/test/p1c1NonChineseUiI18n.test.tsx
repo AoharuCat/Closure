@@ -569,7 +569,7 @@ describe('P1C1 non-Chinese UI i18n closure (zero hardcoded Chinese & zero raw *Z
         },
       ),
       mkCheck('world_and_system_engine', 'world.system_panel_ready', 'requires_author_input', {
-        suggestedTools: ['world_custom_table_update'],
+        suggestedTools: ['world_table_define', 'world_table_mutate'],
       }),
       authorCheck,
       mkCheck(

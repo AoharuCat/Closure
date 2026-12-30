@@ -232,7 +232,11 @@ export function formatPreWriteCheckSummary(
     }
 
     case 'world.system_panel_ready': {
-      const usesSystem = (check.suggestedTools ?? []).includes('world_custom_table_update');
+      const usesSystem = [
+        'world_table_define',
+        'world_table_mutate',
+        'world_custom_table_update',
+      ].some((id) => (check.suggestedTools ?? []).includes(id));
       const key = usesSystem
         ? 'outlinePage.readinessValve.checkSummary.world_system_panel_ready'
         : 'outlinePage.readinessValve.checkSummary.world_golden_finger_ready';
@@ -360,7 +364,11 @@ export function formatPreWriteCheckAuthorHint(
       );
 
     case 'world.system_panel_ready': {
-      const usesSystem = (check.suggestedTools ?? []).includes('world_custom_table_update');
+      const usesSystem = [
+        'world_table_define',
+        'world_table_mutate',
+        'world_custom_table_update',
+      ].some((id) => (check.suggestedTools ?? []).includes(id));
       const key = usesSystem
         ? 'outlinePage.readinessValve.authorHint.world_system_panel_ready'
         : 'outlinePage.readinessValve.authorHint.world_golden_finger_ready';

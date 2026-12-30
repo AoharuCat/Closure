@@ -344,9 +344,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
             : '项目尚无任何人物设定卡，请调用 character-architect 与作者共创主角卡。',
         }),
     summaryZh: hasProtagonist ? '主角设定卡已就绪。' : '缺少主角设定卡（核心人物），补齐后再开写。',
-    suggestedTools: hasProtagonist
-      ? []
-      : ['character_architect', 'ask_author', 'asset_cards_update'],
+    suggestedTools: hasProtagonist ? [] : ['skill', 'ask_author', 'asset_cards_update'],
   });
 
   const writingRulesReady =
@@ -668,9 +666,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
         ]
           .filter(Boolean)
           .join('；'),
-    suggestedTools: saCharactersReady
-      ? []
-      : ['character_architect', 'ask_author', 'asset_cards_update'],
+    suggestedTools: saCharactersReady ? [] : ['skill', 'ask_author', 'asset_cards_update'],
   });
 
   if (isAtlasActiveForBook(input)) {
@@ -763,7 +759,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       suggestedTools: systemReady
         ? []
         : usesSystem
-          ? ['world_system_architect', 'ask_author', 'world_custom_table_update']
+          ? ['skill', 'ask_author', 'world_table_define', 'world_table_mutate']
           : ['ask_author', 'asset_cards_update'],
     });
   }
@@ -828,7 +824,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
             ...staleSummaryIds,
             ...staleWorldIds,
           ].join('、')}），需自动补提取后再写。`,
-      suggestedTools: priorFresh ? [] : ['materialize_chapter_summary', 'backfill_world_state'],
+      suggestedTools: priorFresh ? [] : ['materialize_chapter_summary', 'write_world_events'],
     });
   } else {
     pushCheck({
@@ -892,7 +888,9 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
     summaryZh: draftsClear
       ? '无针对本章的挂起工作台方案草稿。'
       : `存在 ${pendingDrafts.length} 条针对本集的待确认工作台草稿：${pendingDrafts.map((d) => d.title ?? d.id).join('、')}。`,
-    suggestedTools: draftsClear ? [] : ['ask_author', 'apply_workbench_draft'],
+    suggestedTools: draftsClear
+      ? []
+      : ['ask_author', 'workbench_read_draft', 'workbench_write_draft'],
   });
 
   // ── 汇总结果与双轨路由 ──

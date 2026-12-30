@@ -342,13 +342,7 @@ export async function collectAgentPreWriteValveInput(params: {
     atlasFilePresent ||
     (worldSetting as Record<string, unknown> | undefined)?.atlas_enabled === true;
 
-  const toolCtx: ToolContext = {
-    sessionId: ctx.sessionId,
-    projectPath,
-    abort: ctx.abort,
-    ...(ctx.readContext ? { readContext: ctx.readContext } : {}),
-    ...(ctx.nativeTurnReference ? { nativeTurnReference: ctx.nativeTurnReference } : {}),
-  };
+  const toolCtx: ToolContext = { ...ctx, projectPath };
   let customSystemTables: PreWriteCustomTableStatus[] | undefined;
   const worldTablesTool = registry.get('query_world_tables');
   if (worldTablesTool) {
@@ -360,18 +354,20 @@ export async function collectAgentPreWriteValveInput(params: {
         ctx: toolCtx,
       });
       if (tblRes.metadata?.ok === true && Array.isArray(tblRes.metadata.tables)) {
-        customSystemTables = (tblRes.metadata.tables as Array<Record<string, unknown>>)
-          .filter((t) => Boolean(t && typeof t === 'object' && t.def && typeof t.def === 'object'))
+        const rows = tblRes.metadata.tables as Array<Record<string, unknown>>;
+        customSystemTables = rows
+          .filter((t) => Boolean(t?.def && typeof t.def === 'object'))
           .map((t) => ({
             def: t.def as PreWriteCustomTableStatus['def'],
             rowCount: Array.isArray(t.rows) ? t.rows.length : 0,
           }));
       }
-    } catch {
-      // graceful skip when tool unavailable in unit test context
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.includes('executeTool not initialized'))
+        logger.warn({ projectPath, targetEpisodeId, err: msg }, 'query_world_tables threw');
     }
   }
-
   const novelObj = (doc.novel && typeof doc.novel === 'object' ? doc.novel : undefined) as
     | { chapters?: Array<Record<string, unknown>>; story_decisions?: unknown[] }
     | undefined;

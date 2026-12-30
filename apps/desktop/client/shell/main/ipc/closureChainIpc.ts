@@ -264,7 +264,10 @@ import {
 import { nativeDialoguePorts } from '../runtime/piDurable/dialogueHostRegistry';
 import { chapterWriteHandler } from './toolHandlers/chapterHandlers';
 import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { isDbOpen } from '@closure/storage-engine/db';
+import { listCustomWorldTables } from '@closure/storage-engine/db/worldCustomTablesRepository';
 import { listChapterSummaries } from '../db/worldStateRepository';
+import { collectAdultAssetCardIds } from './worldIpc';
 import {
   nativeChapterCandidateMutation,
   nativeChapterSourceMutationSchema,
@@ -1110,22 +1113,6 @@ export async function evaluateProjectPreWriteReadiness(
     };
   }
 
-  const writingRulesInitialized = existsSync(
-    path.join(projectPath, 'settings', 'writing-rules.json'),
-  );
-  const writingRules = readWritingRulesSync(projectPath) ?? undefined;
-  const styleMdText = readStyleMdBodySync(projectPath);
-  const exemplarState = loadActiveProjectStyleExemplarState(
-    projectPath,
-    resolveProjectEffectiveRatingTrack(projectPath).allowAdult,
-  );
-  const textModelStatus = checkConfiguredTextModelForProject(projectPath);
-  const writingStyleEstablished = isWritingStyleEstablished(
-    writingRules,
-    styleMdText,
-    exemplarState.hasActiveStyleExemplars,
-  );
-
   const novelObj = (rawDoc.novel && typeof rawDoc.novel === 'object' ? rawDoc.novel : undefined) as
     | { chapters?: unknown[]; story_decisions?: unknown[] }
     | undefined;
@@ -1143,6 +1130,23 @@ export async function evaluateProjectPreWriteReadiness(
           options.chapterId,
         ) ?? options.episodeId)
       : options.episodeId;
+  const chapterTrack = resolveProjectEffectiveRatingTrack(projectPath, {
+    ...(options.chapterId ? { targetChapterId: options.chapterId } : {}),
+    ...(resolvedEpId ? { targetEpisodeId: resolvedEpId } : {}),
+  });
+
+  const writingRulesInitialized = existsSync(
+    path.join(projectPath, 'settings', 'writing-rules.json'),
+  );
+  const writingRules = readWritingRulesSync(projectPath) ?? undefined;
+  const styleMdText = readStyleMdBodySync(projectPath);
+  const exemplarState = loadActiveProjectStyleExemplarState(projectPath, chapterTrack.allowAdult);
+  const textModelStatus = checkConfiguredTextModelForProject(projectPath);
+  const writingStyleEstablished = isWritingStyleEstablished(
+    writingRules,
+    styleMdText,
+    exemplarState.hasActiveStyleExemplars,
+  );
 
   let projectId: string | undefined;
   try {
@@ -1167,6 +1171,25 @@ export async function evaluateProjectPreWriteReadiness(
   const worldSetting = rawDoc.world_setting as Record<string, unknown> | undefined;
   const atlasEnabled = atlasFilePresent || worldSetting?.atlas_enabled === true;
   const summaries = projectId ? listChapterSummaries(projectId) : [];
+  let customSystemTables: PreWriteValveInput['customSystemTables'];
+  if (projectId && isDbOpen()) {
+    try {
+      const allowAdult =
+        !isShowcaseSandboxTarget({ projectId, projectDir: projectPath }) && chapterTrack.allowAdult;
+      const trackOpts = allowAdult
+        ? { allowAdult: true }
+        : { allowAdult: false, adultSubjectIds: collectAdultAssetCardIds(projectPath) };
+      customSystemTables = listCustomWorldTables(projectId, trackOpts).map((s) => ({
+        def: s.def,
+        rowCount: s.rowCount,
+      }));
+    } catch (err) {
+      getLogger().warn(
+        { err: err instanceof Error ? err.message : String(err), projectId, projectPath },
+        'closure-chain-ipc: listCustomWorldTables failed during pre-write readiness check',
+      );
+    }
+  }
   const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
   const staleSummaryEpisodeIds: string[] = [];
   for (const row of summaries) {
@@ -1197,61 +1220,36 @@ export async function evaluateProjectPreWriteReadiness(
     optionOutlineDepth: options.outlineDepth,
     priorDraftedChapters,
   });
-  const valve = evaluatePreWriteReadinessValve({
+  const raw = {
+    ...options,
+    outlineDepth,
+    creativeBrief,
+    worldSetting,
+    outlineV2: rawDoc.outline_v2,
+    episodeOutlines: rawEpisodes.length ? rawEpisodes : undefined,
+    sceneGraph: rawDoc.scene_graph,
+    assetCards: Array.isArray(rawDoc.asset_cards) ? rawDoc.asset_cards : undefined,
+    writingRules,
+    configuredTextModelReason: textModelStatus.reason,
+    atlasEnabled: atlasEnabled || undefined,
+    atlasWorkspace,
+    customSystemTables,
+    priorDraftedChapters: priorDraftedChapters.length ? priorDraftedChapters : undefined,
+    staleSummaryEpisodeIds: staleSummaryEpisodeIds.length ? staleSummaryEpisodeIds : undefined,
+    storyDecisions: novelObj?.story_decisions,
     targetEpisodeId: resolvedEpId,
-    ...(options.targetChapterNumber !== undefined
-      ? { targetChapterNumber: options.targetChapterNumber }
-      : {}),
-    ...(outlineDepth ? { outlineDepth } : {}),
-    ...(options.skipReadinessValve !== undefined
-      ? { skipReadinessValve: options.skipReadinessValve }
-      : {}),
-    ...(creativeBrief ? { creativeBrief } : {}),
-    ...(worldSetting ? { worldSetting: worldSetting as PreWriteValveInput['worldSetting'] } : {}),
-    ...(rawDoc.outline_v2
-      ? { outlineV2: rawDoc.outline_v2 as PreWriteValveInput['outlineV2'] }
-      : {}),
-    ...(rawEpisodes.length
-      ? { episodeOutlines: rawEpisodes as unknown as PreWriteValveInput['episodeOutlines'] }
-      : {}),
-    ...(rawDoc.scene_graph
-      ? { sceneGraph: rawDoc.scene_graph as PreWriteValveInput['sceneGraph'] }
-      : {}),
-    ...(Array.isArray(rawDoc.asset_cards)
-      ? { assetCards: rawDoc.asset_cards as PreWriteValveInput['assetCards'] }
-      : {}),
-    ...(options.chapterBrief ? { chapterBrief: options.chapterBrief } : {}),
-    ...(options.protagonistCardId ? { protagonistCardId: options.protagonistCardId } : {}),
-    ...(options.povCharacterIds ? { povCharacterIds: options.povCharacterIds } : {}),
     writingRulesInitialized,
-    ...(writingRules ? { writingRules } : {}),
     writingStyleEstablished,
     characterDesignSchoolEstablished,
     hasActiveStyleExemplars: exemplarState.hasActiveStyleExemplars,
     hasConfiguredTextModel: textModelStatus.configured,
-    ...(textModelStatus.reason ? { configuredTextModelReason: textModelStatus.reason } : {}),
     hasExistingChapters,
     outlineMirrorStale,
-    ...(atlasEnabled ? { atlasEnabled: true } : {}),
-    ...(atlasWorkspace ? { atlasWorkspace } : {}),
-    ...(options.usesSystemPanel !== undefined ? { usesSystemPanel: options.usesSystemPanel } : {}),
-    ...(options.previousChapterProseLanded !== undefined
-      ? { previousChapterProseLanded: options.previousChapterProseLanded }
-      : {}),
-    ...(options.previousChapterSkipped !== undefined
-      ? { previousChapterSkipped: options.previousChapterSkipped }
-      : {}),
-    ...(options.explicitSkippedChapters
-      ? { explicitSkippedChapters: options.explicitSkippedChapters }
-      : {}),
-    ...(priorDraftedChapters.length ? { priorDraftedChapters } : {}),
-    ...(staleSummaryEpisodeIds.length ? { staleSummaryEpisodeIds } : {}),
-    ...(Array.isArray(novelObj?.story_decisions)
-      ? { storyDecisions: novelObj!.story_decisions as PreWriteValveInput['storyDecisions'] }
-      : {}),
-  });
-
-  return toPreWriteReadinessResult(valve);
+  };
+  const v = Object.fromEntries(Object.entries(raw).filter(([, val]) => val !== undefined));
+  return toPreWriteReadinessResult(
+    evaluatePreWriteReadinessValve(v as unknown as PreWriteValveInput),
+  );
 }
 
 export function registerClosureChainIpc(

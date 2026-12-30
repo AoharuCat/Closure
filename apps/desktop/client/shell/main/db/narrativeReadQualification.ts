@@ -189,25 +189,19 @@ export function redactBoundedAuthorAssetCard(
   const orderedIds = context.presentationOrder.orderedEpisodeIds;
   const targetOrdinal = context.h.targetOrdinal;
   const resolveMarkerOrdinal = (marker: unknown): number | undefined => {
-    if (typeof marker !== 'string') return undefined;
-    const trimmed = marker.trim();
+    const trimmed = typeof marker === 'string' ? marker.trim() : '';
     if (!trimmed) return undefined;
     const epOrd = orderedIds.indexOf(trimmed);
-    if (epOrd >= 0) return epOrd;
-    return chapterOrdinalById?.get(trimmed);
+    return epOrd >= 0 ? epOrd : chapterOrdinalById?.get(trimmed);
   };
   const isAfterTarget = (marker: unknown): boolean => {
     const ord = resolveMarkerOrdinal(marker);
     return ord !== undefined && ord > targetOrdinal;
   };
-  const BASE_FUTURE_KEYS = [
-    'fromEpisodeId',
-    'firstAppearance',
-    'revealEpisodeId',
-    'revealChapterId',
-    'episodeId',
-    'plannedRevealEpisodeRef',
-  ];
+  const BASE_FUTURE_KEYS =
+    'fromEpisodeId firstAppearance revealEpisodeId revealChapterId episodeId plannedRevealEpisodeRef'.split(
+      ' ',
+    );
   const isRecObj = (v: unknown): v is Record<string, unknown> =>
     Boolean(v && typeof v === 'object' && !Array.isArray(v));
   const hasFutureMarker = (
@@ -627,6 +621,12 @@ export class NarrativeReadScope {
     string,
     { snapshot: string; pending: Promise<boolean> }
   >();
+  private readonly summarySourceRefs = new Map<string, SourceRef>();
+  private preparedSummaryEntryIds: Map<string, string> | null = null;
+  private preparedChapterSummaries: Map<
+    string,
+    ReturnType<typeof listChapterSummaries>[number]
+  > | null = null;
   private closureWork = 0;
   private pinWorldGeneration(
     episodeId: string,
@@ -1060,6 +1060,7 @@ export class NarrativeReadScope {
       )
         return this.exclude(`summary-${result.status}`);
       this.products.set(JSON.stringify(observed.observation.ref), observed.observation.ref);
+      this.summarySourceRefs.set(episodeId, observed.observation.ref);
       return true;
     })();
     this.summaryQualifications.set(episodeId, { snapshot, pending });
@@ -1067,31 +1068,45 @@ export class NarrativeReadScope {
   }
 
   async prepareEntries(): Promise<readonly string[]> {
-    // Close the enumeration cursor before owner qualification opens its read transaction.
-    const ids = getDb()
+    const initialDb = getDb();
+    const liveDb = () => {
+      if (!isDbOpen() || !initialDb.open) throw new Error('retrieval-db-closed');
+      return getDb();
+    };
+    const ids = initialDb
       .prepare('SELECT entry_id FROM closure_entry WHERE project_id = ? ORDER BY entry_id')
       .all(this.projectId) as Array<{ entry_id: string }>;
-    const readEntry = getDb().prepare(
-      'SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?',
+    this.preparedSummaryEntryIds = new Map(
+      this.context.presentationOrder.orderedEpisodeIds.map((epId) => [
+        chapterSummaryEntryId(this.projectId, epId),
+        epId,
+      ]),
     );
-    for (const { entry_id } of ids) {
-      const row = readEntry.get(this.projectId, entry_id);
-      if (!row) {
-        this.exclude('index-entry-missing');
-        continue;
+    this.preparedChapterSummaries = null;
+    try {
+      for (const { entry_id } of ids) {
+        this.host.abort.throwIfAborted();
+        if (++this.diagnostics.examined % 32 === 0)
+          await yieldToCaller(undefined, { signal: this.host.abort });
+        const row = liveDb()
+          .prepare('SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?')
+          .get(this.projectId, entry_id);
+        if (!row) {
+          this.exclude('index-entry-missing');
+          continue;
+        }
+        const candidate = row as Candidate;
+        const qualified = await this.qualifyEntry(candidate);
+        const proofs =
+          qualified === undefined ? [] : Array.isArray(qualified) ? qualified : [qualified];
+        if (proofs.length) {
+          for (const proof of proofs) this.proofs.set(proof.entryId, proof);
+          this.entrySnapshots.set(candidate.entry_id, snapshotClosureEntry(row));
+        }
       }
-      this.host.abort.throwIfAborted();
-      this.diagnostics.examined++;
-      if (this.diagnostics.examined % 32 === 0)
-        await yieldToCaller(undefined, { signal: this.host.abort });
-      const candidate = row as Candidate;
-      const qualified = await this.qualifyEntry(candidate);
-      const proofs =
-        qualified === undefined ? [] : Array.isArray(qualified) ? qualified : [qualified];
-      if (proofs.length) {
-        for (const proof of proofs) this.proofs.set(proof.entryId, proof);
-        this.entrySnapshots.set(candidate.entry_id, snapshotClosureEntry(row));
-      }
+    } finally {
+      this.preparedSummaryEntryIds = null;
+      this.preparedChapterSummaries = null;
     }
     this.diagnostics.eligible = this.proofs.size;
     await this.revalidate();
@@ -1101,60 +1116,53 @@ export class NarrativeReadScope {
   private async qualifyEntry(
     row: Candidate,
   ): Promise<NarrativeEntryProof | NarrativeEntryProof[] | undefined> {
-    if (!this.effectiveRatingTrack.allowAdult && row.rating_scope === 'adult_only') {
-      this.exclude('entry-dual-track-isolated');
-      return;
-    }
+    if (!this.effectiveRatingTrack.allowAdult && row.rating_scope === 'adult_only')
+      return void this.exclude('entry-dual-track-isolated');
     if (row.source_kind === 'chapter_summary') {
-      const episodeId = this.context.presentationOrder.orderedEpisodeIds.find(
-        (id) => chapterSummaryEntryId(this.projectId, id) === row.entry_id,
-      );
-      if (!episodeId) {
-        this.exclude('summary-source-identity-unverified');
-        return;
-      }
-      if (!this.effectiveRatingTrack.allowAdult) {
-        const epMeta = this.chapterTrackMap.get(episodeId);
-        const mappedChapterId = this.episodes.get(episodeId)?.chapterId;
-        const chMeta = mappedChapterId ? this.chapterTrackMap.get(mappedChapterId) : undefined;
+      const episodeId = this.preparedSummaryEntryIds?.get(row.entry_id);
+      if (!episodeId) return void this.exclude('summary-source-identity-unverified');
+      const { allowAdult, track } = this.effectiveRatingTrack;
+      if (!allowAdult) {
+        const chId = this.episodes.get(episodeId)?.chapterId;
         if (
-          shouldExcludeChapterFromTrack(epMeta, this.effectiveRatingTrack.track) ||
-          shouldExcludeChapterFromTrack(chMeta, this.effectiveRatingTrack.track) ||
-          (mappedChapterId !== undefined && this.excludedDualTrackChapterIds.has(mappedChapterId))
-        ) {
-          this.exclude('chapter-dual-track-isolated');
-          return;
-        }
+          shouldExcludeChapterFromTrack(this.chapterTrackMap.get(episodeId), track) ||
+          shouldExcludeChapterFromTrack(chId ? this.chapterTrackMap.get(chId) : undefined, track) ||
+          (chId !== undefined && this.excludedDualTrackChapterIds.has(chId))
+        )
+          return void this.exclude('chapter-dual-track-isolated');
       }
-      const record = listChapterSummaries(this.projectId, { episodeIds: [episodeId] })[0];
-      if (!record || !this.isSummaryTimeEligible(record.storyTimeEnd)) {
-        this.exclude('summary-time-unverified-or-outside-t');
-        return;
-      }
+      if (!isDbOpen()) throw new Error('retrieval-db-closed');
+      this.preparedChapterSummaries ??= new Map(
+        listChapterSummaries(this.projectId).map((rec) => [rec.episodeId, rec]),
+      );
+      const record = this.preparedChapterSummaries.get(episodeId);
+      if (!record || !this.isSummaryTimeEligible(record.storyTimeEnd))
+        return void this.exclude('summary-time-unverified-or-outside-t');
       if (!(await this.qualifySummary(episodeId))) return;
+      if (!isDbOpen()) throw new Error('retrieval-db-closed');
+      const fresh = listChapterSummaries(this.projectId, { episodeIds: [episodeId] })[0];
+      const genSnap = this.summaryQualifications.get(episodeId)?.snapshot;
       const parsed = chapterStateSummarySchema.safeParse(record.summary);
+      const genDrifted =
+        genSnap !== undefined &&
+        JSON.stringify(readChapterSummaryGeneration(this.projectId, episodeId)) !== genSnap;
       if (
+        !fresh ||
+        !this.isSummaryTimeEligible(fresh.storyTimeEnd) ||
+        JSON.stringify(fresh) !== JSON.stringify(record) ||
+        genDrifted ||
         !parsed.success ||
         parsed.data.episodeId !== episodeId ||
-        parsed.data.storyTimeEnd !== record.storyTimeEnd ||
-        JSON.stringify(listChapterSummaries(this.projectId, { episodeIds: [episodeId] })[0]) !==
-          JSON.stringify(record) ||
+        parsed.data.storyTimeEnd !== fresh.storyTimeEnd ||
         buildChapterSummaryBodyText(parsed.data) !== row.body_text
-      ) {
-        this.exclude('summary-anchor-mismatch');
-        return;
-      }
-      if (record.truncated || parsed.data.truncated) {
-        this.exclude('summary-producer-partial');
-        return;
-      }
-      const sourceRef = [...this.products.values()].find(
-        (ref) => ref.domain === 'chapter-summary' && ref.sourceId === episodeId,
-      )!;
+      )
+        return void this.exclude('summary-anchor-mismatch');
+      if (fresh.truncated || record.truncated || parsed.data.truncated)
+        return void this.exclude('summary-producer-partial');
       return {
         entryId: row.entry_id,
         label: this.planning ? 'plan-mode' : 'eligible',
-        sourceRef,
+        sourceRef: this.summarySourceRefs.get(episodeId)!,
         indexHash: row.content_hash,
         byteStatus: 'verified-current',
         domain: 'derived-chapter-summary',
@@ -1163,18 +1171,11 @@ export class NarrativeReadScope {
       };
     }
     if (row.source_kind !== 'chapter') {
-      if (!this.authorReadable) {
-        this.exclude('aggregate-disclosure-unverified');
-        return;
-      }
+      if (!this.authorReadable) return void this.exclude('aggregate-disclosure-unverified');
       if (row.source_kind === 'setting_card') return this.qualifyAssetCardReference(row);
       if (row.source_kind === 'setting_md') return this.qualifySettingReference(row);
       if (row.source_kind === 'material') return this.qualifyMaterialReference(row);
-      if (!this.planning) {
-        this.exclude('aggregate-disclosure-unverified');
-        return;
-      }
-      // Explicit author navigation can expose unverified planning material, never canon.
+      if (!this.planning) return void this.exclude('aggregate-disclosure-unverified');
       return {
         entryId: row.entry_id,
         label: 'plan-mode',
@@ -1183,15 +1184,10 @@ export class NarrativeReadScope {
       };
     }
     const chapterId = row.chapter_id;
-    if (chapterId && this.excludedDualTrackChapterIds.has(chapterId)) {
-      this.exclude('chapter-dual-track-isolated');
-      return;
-    }
+    if (chapterId && this.excludedDualTrackChapterIds.has(chapterId))
+      return void this.exclude('chapter-dual-track-isolated');
     const chapter = chapterId ? this.chapters.get(chapterId) : undefined;
-    if (!chapterId || !chapter) {
-      this.exclude('chapter-outside-h');
-      return;
-    }
+    if (!chapterId || !chapter) return void this.exclude('chapter-outside-h');
     if (this.context.pov.kind === 'character')
       return this.qualifyCharacterExcerpts(row, chapterId, chapter.episodeId);
     let stage = this.chapterStages.get(chapterId);
@@ -1835,6 +1831,7 @@ export class NarrativeReadScope {
   }
 
   private assertEntrySnapshotsCurrent(signal?: AbortSignal): void {
+    if (!isDbOpen()) throw new Error('retrieval-db-closed');
     const entry = getDb().prepare(
       'SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?',
     );
