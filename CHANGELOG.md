@@ -8,6 +8,60 @@ This project's notable changes are documented here, following [Keep a Changelog]
 
 ## [Unreleased]
 
+## [0.5.4] — 2026-12-31
+
+Closure 0.5.4 重构了写作工作区与结构页，新增手动添加自定义模型、酒馆兼容预检、深度共读对话工具与原生 Rust 加速核心，并修复了主进程高 CPU 假死、写章续跑死锁、草案页加载失败与分片导出等一批已知问题。
+
+### 新功能 / New Features
+
+- **写作页与工作台融合**：重构写作工作区，整合写章链实时进度、中途介入控制、导演参考面板与全自动 / 半自动档位，支持开始写章时自动跳转与一键切换专注写作。
+- **结构页与世界沙盒升级**：重构结构页四标签工作台（文学时间、统一承诺账本、信息释放曲线、章节 POV 核查），并将世界沙盒升级为独立全屏页面，同步更新 `00000` 示范书数据。
+- **自定义模型手动录入（#9）**：设置 → 模型支持在不依赖 `/models` 列表接口的情况下手动添加自定义模型 ID，并补充三档请求超时策略。
+- **酒馆兼容与智能适配**：新增单源 Dry-Run 预检、75/25 智能适配工作台与 8 标记上下文适配，对齐 SillyTavern 提示词、宏、正则与 XML 裁剪行为。
+- **深度共读与作者口味微调**：深度共读新增对话优先工具与任意文件选取收件箱；补充作者口味微调、承诺修订、地图冲突收件箱与 L1–L4 宏观审阅。
+- **原生加速与分片存储**：引入 `@closure/native-core`（Rust napi-rs）加速查重、去 AI 味与向量计算，并将作品主体升级为 `canon/*.yaml` v2 分片存储与统一 `workspace.sqlite`。
+
+### 修复 / Fixed
+
+- **主进程高 CPU 假死与内存飙升（#15）**：停止暂停任务在空闲期的 2 秒无限轮询，补全 `pi-durable.sqlite` 核心索引并跳过零写事务全表扫描，加入跨代向量内容复用与只读文档缓存，显著降低空闲占用、写章卡顿与 MCP 握手超时。
+- **写章链续跑与规划审核死锁（#14）**：修复 `write_chapter` 暂停经 `ask_author` 收集答复后同回合续调失败、规划审核反复回环、第 1 章新建/删章重来报 `native-chapter-checkpoint-current-unavailable` 及章节来源核对错位问题。
+- **全书只读检索与影响诊断（#10，感谢 #16）**：将已验证的只读 `readContext` 透传至 `inspect_world(mode="impacts")` 及同源只读工具链，修复无故拒调问题。
+- **系统面板写前检查（#11）**：修复系统面板流已建表且含初值行时仍被写前总阀门误拦的问题，并清理无效推荐工具名。
+- **新建项目注册与重路径恢复（#12）**：修复新建项目时 `ensureProjectRegistration` 异常被吞导致缺少元数据及同名旧路径残留冲突问题，并向界面显式报出失败原因。
+- **草案页读取与人设保护锁（#13）**：修复「草案」页因严格校验漏字段导致的加载失败，以及设定卡开启「保护核心人设」后无法自由切换选项或编辑未锁定字段的问题。
+- **分片作品导出与本地运行库提示**：修复 v2 分片作品导出 MD / TXT / EPUB 3 / DOCX 时报章节列表不匹配的问题，并将本地运行库缺失从误报链接穿越修正为明确不可用状态。
+
+### 升级提示 / Upgrade Notes
+
+- 可从 0.5.3 直接升级；现有项目会在打开时自动补建数据库索引并兼容原有分片与配置，无需手动迁移。
+
+---
+
+Closure 0.5.4 redesigns the Writing and Structure workspaces, adds manual custom model ID entry, SillyTavern dry-run and smart-adapt tools, chat-first Deep Reading, and a native Rust acceleration core, and fixes main-process CPU freezes, chapter-chain resume deadlocks, Drafts loading errors, and sharded exports.
+
+### New Features
+
+- **Writing workspace & Workbench fusion**: Redesigned the Writing workspace with live chapter-chain progress, mid-run steering, director reference panels, autonomy modes, and quick switching to distraction-free writing.
+- **Structure workspace & World Sandbox**: Rebuilt StructurePage into a four-tab layout (literary time, unified promises, info-release curves, chapter POV audit), promoted World Sandbox to a full page, and refreshed the `00000` demo book.
+- **Manual custom model entry (#9)**: Added manual custom model ID entry in Settings → Models for HTTP providers without a `/models` endpoint, along with a 3-tier request timeout policy.
+- **SillyTavern compatibility & smart adapt**: Added single-source dry-run preview, a 75/25 smart-adapt workbench, and 8-marker context bridging aligned with SillyTavern prompts, macros, regexes, and XML pruning.
+- **Deep Reading & authorial taste**: Added chat-first tools and an any-file picker/inbox to Deep Reading, plus authorial taste tuning, commitment revisions, an Atlas conflict inbox, and L1–L4 macro review.
+- **Native acceleration & sharded storage**: Added `@closure/native-core` (Rust napi-rs) for lint, plagiarism, and vector kernels, and moved project storage to v2 `canon/*.yaml` shards and unified `workspace.sqlite`.
+
+### Fixed
+
+- **Main-process CPU freezes & memory spikes (#15)**: Stopped 2-second idle polling on paused goals, added missing `pi-durable.sqlite` indexes with zero-write transaction hook skipping, enabled content-addressed cross-generation vector reuse and stat-verified readonly YAML caching, reducing idle load, writing stalls, and MCP handshake timeouts.
+- **Chapter-chain resume & planning deadlocks (#14)**: Fixed same-turn `write_chapter` resume failures after `ask_author`, planning-review recompile loops, `native-chapter-checkpoint-current-unavailable` after deleting and recreating Chapter 1, and chapter-source mismatch stalls.
+- **Whole-book read-only impact diagnosis (#10, thanks #16)**: Propagated qualified read-only `readContext` to `inspect_world(mode="impacts")` and sibling read-only tools so valid inspections are no longer refused.
+- **System-panel pre-write gate (#11)**: Fixed false blocks in `world.system_panel_ready` when custom system tables already exist with initial rows, and cleaned up invalid suggested tool names.
+- **Project registration & path reuse (#12)**: Fixed swallowed `ensureProjectRegistration` failures and stale directory-path collisions when recreating a project at a previously deleted path, surfacing actionable UI errors.
+- **Drafts loading & character protection lock (#13)**: Fixed strict schema mismatches breaking the Drafts page and fixed setting cards with core-character protection enabled blocking tab switching or unlocked field edits.
+- **Sharded exports & local runtime diagnostics**: Fixed `manuscript-export:chapter-list-mismatch` on v2 sharded projects across MD, TXT, EPUB 3, and DOCX exports, and stopped reporting missing local runtimes as symlink traversal errors.
+
+### Upgrade Notes
+
+- Direct upgrade from 0.5.3; existing projects automatically create the new SQLite indexes on launch with no manual migration required.
+
 ## [0.5.3] — 2026-12-23
 
 Closure 0.5.3 带来首页全局入口、超长篇合批拆书、文风提取 v2、角色设计管线、工作台默认执行模式与云同步备份，并修复了人物关系页卡顿、界面动效及旧库升级问题。
