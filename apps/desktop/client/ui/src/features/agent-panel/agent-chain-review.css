@@ -552,6 +552,13 @@
   margin-top: var(--space-2xs);
 }
 
+.agent-messages > .writing-paused,
+.agent-messages > .chain-run-card {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+}
+
 .agent-panel--expanded .agent-messages > .agent-turn,
 .agent-panel--expanded .agent-messages > [data-index],
 .agent-panel--expanded .agent-messages > .agent-msg-user,

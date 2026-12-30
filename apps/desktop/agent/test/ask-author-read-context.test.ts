@@ -179,4 +179,67 @@ describe('ask_author — readContextChoices contract hygiene & plain-language er
     }
     expect(channel.listPending('s1')).toHaveLength(0);
   });
+
+  it('does not concatenate the default reading-scope prompt when caller supplies a contextual question', async () => {
+    const channel = createQuestionChannel();
+    const contextual = '续写第 10 章前，希望本次按哪种阅读范围核对前文与大纲？';
+    const publishReadContextQuestion = async () => ({
+      ref: {
+        projectPath: '/proj',
+        sessionId: 's1',
+        conversationId: '1',
+        entryId: '10',
+        questionId: 'read-context:q1',
+        sha256: 'a'.repeat(64),
+      },
+      question: '本次查询和写作按哪个阅读范围准备依据？',
+      choices: [
+        {
+          episodeId: 'ep-10',
+          selection: {
+            version: 1 as const,
+            hBoundary: 'target-chapter' as const,
+            pov: 'author' as const,
+          },
+        },
+      ],
+      candidates: [{ headline: '仅看前文已写正文（屏蔽后文防剧透）', detail: '第 10 章前' }],
+    });
+    const execPromise = askAuthorTool.execute(
+      {
+        question: contextual,
+        readContextChoices: [
+          {
+            episodeId: 'ep-10',
+            selection: { version: 1, hBoundary: 'target-chapter', pov: 'author' },
+          },
+        ],
+      },
+      {
+        sessionId: 's1',
+        projectPath: '/proj',
+        abort: new AbortController().signal,
+        questionChannel: channel,
+        nativeTurnReference: {
+          projectPath: '/proj',
+          sessionId: 's1',
+          originalRequestId: 'req-1',
+          toolOccurrence: {
+            toolName: 'ask_author',
+            callId: 'c-1',
+            sourceMessageId: 'pi@1',
+          },
+        },
+        skillExecutor: { publishReadContextQuestion } as never,
+      },
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    const pending = channel.listPending('s1');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.question).toBe(contextual);
+    expect(pending[0]?.question).not.toContain('本次查询和写作按哪个阅读范围准备依据？');
+    channel.resolve('s1', pending[0]!.questionId, { kind: 'candidate', index: 0 });
+    const res = await execPromise;
+    expect(res.output).toContain('作者选择了候选 1');
+  });
 });

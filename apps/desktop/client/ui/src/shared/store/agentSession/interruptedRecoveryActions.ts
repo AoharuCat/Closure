@@ -156,9 +156,18 @@ export function createInterruptedRecoveryActions(
         const cards = s.runtimeIncidentCards;
         const st = s.agentSessionStatus;
         const next = omitSessionChatIncidentCards(cards, sid, p);
+        const curRunState = sid ? s.agentRunStates?.[sid] : undefined;
         return {
           agentError: null,
           ...(st === 'interrupted' || st === 'error' ? { agentSessionStatus: 'idle' } : {}),
+          ...(sid && curRunState?.phase === 'error'
+            ? {
+                agentRunStates: {
+                  ...s.agentRunStates,
+                  [sid]: { ...curRunState, phase: 'idle', activity: undefined },
+                },
+              }
+            : {}),
           ...(next !== cards ? { runtimeIncidentCards: next } : {}),
         };
       });

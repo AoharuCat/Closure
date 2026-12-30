@@ -87,6 +87,8 @@ export type ChainRunState = {
   completedNodes: string[];
   /** 已完成节点计数（快照/摘要可选回传，缺省以 completedNodes.length 为准）。 */
   completedNodeCount?: number;
+  /** 单调进度高水位计数（自审环回退重跑时仅供进度条/计数展示，不覆盖断点续写步数）。 */
+  maxCompletedNodeCount?: number;
   /** 总节点数（冷重启快照回传，缺省以 CHAIN_NODE_ORDER 长度为准）。 */
   totalNodeCount?: number;
   /** 当前步进锚点（最近一次 node-done 的节点；步进条呼吸点）。 */
@@ -217,3 +219,37 @@ export function extractChainProgressMeta(
     partialDraftSaved: typeof rawPartial === 'boolean' ? rawPartial : undefined,
   };
 }
+
+export function freshChainRun(
+  sessionId: string,
+  runId?: string,
+  previous?: ChainRunState,
+): ChainRunState {
+  const now = Date.now();
+  return {
+    sessionId,
+    ...(runId ? { runId } : {}),
+    ...(runId && previous?.runId === runId && previous.modelSelections
+      ? { modelSelections: previous.modelSelections }
+      : {}),
+    status: 'running',
+    completedNodes: [],
+    currentNodeId: null,
+    errorNodeId: null,
+    streamNodeId: null,
+    streamRole: null,
+    streamPhase: null,
+    streamText: '',
+    streaming: false,
+    startedAt: now,
+    updatedAt: now,
+  };
+}
+
+export const sameModelRef = (a: ModelRef, b: ModelRef) =>
+  a.keyId === b.keyId && a.modelId === b.modelId;
+
+export const sameModelScope = (
+  a: Pick<ChainModelSelectedData, 'nodeId' | 'role' | 'phase'>,
+  b: Pick<ChainModelSelectedData, 'nodeId' | 'role' | 'phase'>,
+) => a.nodeId === b.nodeId && a.role === b.role && a.phase === b.phase;

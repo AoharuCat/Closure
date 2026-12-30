@@ -8,6 +8,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
+  resolveMonotonicCompletedCount,
   resolveObservedChainPostWriteMode,
   type ChainRunState,
 } from '../../shared/store/chainStreamBuffer';
@@ -166,7 +167,7 @@ export function ChainRunCard({
     ],
   );
 
-  const doneCount = Math.max(completedNodesList.length, completedStepCount);
+  const doneCount = resolveMonotonicCompletedCount(run);
   const totalCount = Math.max(orderedNodes.length, run.totalNodeCount ?? 0);
   const progressRatio = totalCount > 0 ? Math.min(1, doneCount / totalCount) : 0;
 

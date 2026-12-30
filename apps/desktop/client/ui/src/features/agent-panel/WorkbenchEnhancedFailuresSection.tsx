@@ -39,10 +39,7 @@ export function buildEnhancedCapsuleTasks(
       setWritingView: store.setWritingView,
       setAgentExpanded: store.agentExpanded ? store.setAgentExpanded : undefined,
       setAgentPanelOpen: store.setAgentPanelOpen,
-      setSelectedChainSessionId:
-        goal.ref.operation.sessionId in (store.chainRunBySession ?? {})
-          ? store.setSelectedChainSessionId
-          : undefined,
+      setSelectedChainSessionId: store.setSelectedChainSessionId,
       showSourceUpdates: useSourceUpdatesStore.getState().showSourceUpdates,
       diRequestOpenWorkbench: useDeepInquiryStore.getState().diRequestOpenWorkbench,
       switchAgentSession: store.switchAgentSession,

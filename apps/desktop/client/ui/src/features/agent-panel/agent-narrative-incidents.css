@@ -1,6 +1,7 @@
 .agent-attention-rail {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 6px;
   margin: 6px 0;
 }

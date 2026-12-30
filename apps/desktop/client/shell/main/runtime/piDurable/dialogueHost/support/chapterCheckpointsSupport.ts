@@ -13,7 +13,10 @@ import {
 } from '../../nativeManualChapterAction';
 import { OPERATION_ORIGIN_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { assertNativeOperationToolsSettledInTx, nativeSourceHash } from '../../nativeOperationTool';
-import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import {
+  isPlainObject,
+  sameRunBudgetBindingBlock,
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   type NativeTurnControls,
@@ -247,10 +250,21 @@ export function createChapterCheckpointsSupport(
       return false;
     if (!isPlainObject(snapshot.artifacts)) return false;
     const descriptor = snapshot.artifacts.native_enhanced_chapter;
+    if (
+      !isPlainObject(descriptor) ||
+      nativeSourceHash(descriptor.input) !== nativeSourceHash(saved.input)
+    )
+      return false;
+    if (descriptor.deliveryMode === 'final-review-candidate') {
+      const candidate = snapshot.artifacts.native_enhanced_discussion_candidate;
+      return (
+        isPlainObject(candidate) &&
+        nativeSourceHash(candidate) === nativeSourceHash(saved.publication.receipt)
+      );
+    }
+    if (descriptor.deliveryMode === 'discussion-candidate') return false;
     const landing = snapshot.artifacts.native_manual_pre_extraction_landing;
     return (
-      isPlainObject(descriptor) &&
-      nativeSourceHash(descriptor.input) === nativeSourceHash(saved.input) &&
       isPlainObject(landing) &&
       nativeSourceHash(landing.result) === nativeSourceHash(saved.publication.receipt)
     );

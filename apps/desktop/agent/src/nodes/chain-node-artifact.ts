@@ -7,11 +7,10 @@ import {
 } from '@closure/shared-contracts';
 import type { ChainNodeDef, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
 import { recountDraftWordCount } from './chapter-nodes';
+import { sanitizeAuthorFacingPauseText } from '../tool/writeChapter/workflowAuthorTextSanitizer';
 import { logger } from '../logger';
 
-// Node artifact snapshot projection (`chain-node-artifact`): projects terminal node artifacts
-// into bounded UI summaries (brief-card / items / findings / route-decision / line) without
-// mutating node behavior. Projections run inside `withNodeArtifact` before `onNodeDone`.
+// Node artifact snapshot projection: turns terminal node artifacts into bounded UI summaries before `onNodeDone`.
 
 export type ChainNodeArtifactEmit = (data: {
   nodeId: string;
@@ -39,6 +38,7 @@ const numCount = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : 0;
 const truncate = (text: string, cap = CHAIN_ARTIFACT_TEXT_CAP): string =>
   text.length > cap ? `${text.slice(0, cap)}…` : text;
+const cleanText = (v: unknown): string => truncate(sanitizeAuthorFacingPauseText(strOf(v)));
 const rowsCapped = (rows: ChainNodeArtifactFindingRow[]) => ({
   findings: rows.slice(0, CHAIN_ARTIFACT_ITEMS_CAP),
   total: rows.length,
@@ -172,7 +172,7 @@ const briefReviewerProjector: NodeArtifactProjector = (_run, result) => {
             label: truncate(strOf(fr.dimension)),
             severity: strOf(fr.severity) || 'soft',
             quote: truncate(strOf(fr.grounding)),
-            note: truncate(strOf(fr.note)),
+            note: cleanText(fr.note),
           },
         ]
       : [];
@@ -180,7 +180,7 @@ const briefReviewerProjector: NodeArtifactProjector = (_run, result) => {
   return {
     kind: 'findings',
     ...(strOf(rec.verdict) ? { verdict: truncate(strOf(rec.verdict)) } : {}),
-    summary: truncate(strOf(rec.summary)),
+    summary: cleanText(rec.summary),
     ...rowsCapped(rows),
   };
 };
@@ -281,7 +281,7 @@ const multiReviewProjector: NodeArtifactProjector = (run, result) => {
         label: sub ? `${name}/${sub}` : name,
         severity: strOf(fr.severity) || 'info',
         quote: truncate(strOf(fr.quote)),
-        note: truncate(strOf(fr.explanation)),
+        note: cleanText(fr.explanation),
       });
     }
   }
@@ -289,7 +289,7 @@ const multiReviewProjector: NodeArtifactProjector = (run, result) => {
   return {
     kind: 'findings',
     ...(strOf(rec.verdict) ? { verdict: truncate(strOf(rec.verdict)) } : {}),
-    summary: truncate(strOf(rec.summary)),
+    summary: cleanText(rec.summary),
     ...rowsCapped(rows),
     ...(fiveSignalAudit ? { fiveSignalAudit } : {}),
   };
@@ -306,7 +306,7 @@ const completenessProjector: NodeArtifactProjector = (_run, result) => {
             label: truncate(strOf(fr.entityLabel) || strOf(fr.entityId)),
             severity: strOf(fr.verdict),
             quote: truncate(strOf(fr.quote)),
-            note: truncate(strOf(fr.explanation)),
+            note: cleanText(fr.explanation),
           },
         ]
       : [];
@@ -314,7 +314,7 @@ const completenessProjector: NodeArtifactProjector = (_run, result) => {
   return {
     kind: 'findings',
     ...(rec.degraded === true ? { verdict: 'degraded' } : {}),
-    summary: truncate(strOf(rec.summary)),
+    summary: cleanText(rec.summary),
     ...rowsCapped(rows),
   };
 };
@@ -324,7 +324,7 @@ const routeProjector: NodeArtifactProjector = (run, result) => {
   const decision = strOf(rec?.decision);
   if (!rec || !decision) return MISSING_SUMMARY;
   const rescueRec = recordOf(rec.auditRescueSuggestion);
-  const baseReason = strOf(rec.reason);
+  const baseReason = sanitizeAuthorFacingPauseText(strOf(rec.reason));
   const fullReason =
     rescueRec?.tool === 'run_audit_rescue'
       ? `${baseReason ? `${baseReason} · ` : ''}建议一键调用 run_audit_rescue 过审急救`

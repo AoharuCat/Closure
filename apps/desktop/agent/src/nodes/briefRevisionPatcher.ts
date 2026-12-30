@@ -340,7 +340,7 @@ async function applyBriefRevisionPatch(input: {
       const system =
         '角色：写章任务卡精准修订器（零工具单轮结构化修补，只输出纯 JSON 对象）。\n' +
         '任务：按作者勾选的修订意见、补充说明与规划审核硬问题，直接修改 ChapterBrief 中冲突字段（plotPoints/craftBlueprint.infoGapHook/characterProgressions/mustHide/hintOnly/doNotWrite/readerKnows/protagonistKnows/goal/ending/promiseTasks/openDecisions），真正消除冲突，严禁原样照抄冲突原文。\n' +
-        '字段类型硬约束：goal/ending/opening/nextHook/pacing/readerKnows/protagonistKnows/mustHide/hintOnly/doNotWrite 以及 plotPoints[*].{title,summary,continuity}、craftBlueprint.{goal,obstacle,tacticShift,relationAdvanceCapNote,infoGapHook.*,scenario3x3.*,staging.*,cadenceAndAnchors.*} 均为**单字符串**（多条要点请用中文分号「；」合并为一个字符串，严禁输出字符串数组）；plotPoints/characterProgressions/promiseTasks/openDecisions/manipulationDirectives 为对象数组。\n' +
+        '字段类型硬约束：goal/ending/opening/nextHook/pacing/readerKnows/protagonistKnows/mustHide/hintOnly/doNotWrite 以及 plotPoints[*].{title,summary,continuity}、craftBlueprint.{goal,obstacle,tacticShift,relationAdvanceCapNote,infoGapHook.*,scenario3x3.*,staging.*,cadenceAndAnchors.*} 均为**单字符串**（多条要点请用中文分号「；」合并为一个字符串，严禁输出字符串数组）；plotPoints/characterProgressions/promiseTasks/openDecisions/manipulationDirectives 为对象数组；manipulationDirectives[*].mode 仅限枚举 protagonist_advantage|reveal_first|sustain_unknown|method_foreseen|omniscient_coincidence|subjective_mislead（严禁自造别名），manipulationDirectives[*].actions 仅限非空数组且元素只取 plant|withhold|release|dramatic_irony。\n' +
         '安全硬约束：1) 仅输出需修改字段的纯 JSON 对象（plotPoints 必须保留原有 sceneId 不可删空）；2) 严禁修改作者已勾选「保留」的条款；3) 全龄轨严禁引入成人或敏感实体。';
       const user = [
         `[评级轨道] ${allowAdult ? 'adult_allowed' : 'all_ages_strict'}`,

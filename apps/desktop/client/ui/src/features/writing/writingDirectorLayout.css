@@ -24,14 +24,17 @@
 /* ── Top 4-Stage Macro Bar ── */
 .writing-top-stage-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-xs);
+  gap: 2px var(--space-xs);
   flex-shrink: 0;
+  min-width: 0;
   min-height: 36px;
   padding: 2px var(--space-xs);
   border-bottom: 1px solid var(--border-faint);
   background: var(--chrome-fill);
+  overflow: hidden;
 }
 
 .writing-top-stage-bar__left,
@@ -113,6 +116,12 @@
 
 .writing-stage-step__dot {
   flex-shrink: 0;
+}
+
+.writing-stage-step__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .writing-stage-rail-btn.writing-stage-rail-btn,

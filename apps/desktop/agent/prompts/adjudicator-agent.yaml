@@ -32,6 +32,7 @@ system: |
 
   [建议与两选项要求]
   给出 recommendation("revise"|"accept") + recommendationReason，及「改稿」「接受为真相」两选项——两项理由必须代表真正不同的创作方向（非同义改写）。
+  白话要求: `analysis`、`recommendationReason` 与 `options[].reason` 会直接展示给作者，请用自然中文表达，严禁混入 `pass`、`block`、`warn`、`organic_elevation`、`accept_as_truth`、`escalate_accepted` 等内部英文代号（改用「通过」「硬拦截」「软建议」「自然升华」「采纳为正史」）。
 
 user: |
   [裁决输入]

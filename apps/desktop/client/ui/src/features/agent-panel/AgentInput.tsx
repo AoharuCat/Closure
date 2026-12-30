@@ -39,7 +39,6 @@ import {
 import { canContinueAbortedTurn, resolveContinueTargetUserMessageId } from './turnResumeState';
 import { Button } from '../../shared/components/fluent';
 let boundaryHintShownInWindow = false;
-
 export function resetBoundaryHintShownForTest(): void {
   boundaryHintShownInWindow = false;
 }
@@ -474,6 +473,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
           items={supplements.items}
           error={supplements.error}
           targetUnavailable={supplements.targetUnavailable}
+          suppressAutoExpand={Boolean(s.agentError || s.agentSessionStatus === 'interrupted')}
           historyError={supplements.historyError}
           historyBusy={supplements.historyBusy}
           sendBusy={supplements.busy || sendPending}

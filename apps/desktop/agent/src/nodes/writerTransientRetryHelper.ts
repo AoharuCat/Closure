@@ -38,7 +38,7 @@ export function hasCompleteChapterBrief(chapterBrief: unknown): boolean {
 }
 
 export function buildCompleteBriefPhase1BudgetLine(phase1MaxRounds?: number): string {
-  return `- **【精简自查预算】** 上方已提供完整的本章规划简报（chapter_brief）。请只针对强制必查维度与真正存在疑问的关键事实做定向核查（建议 3–5 轮工具调用内收束，硬上限 ${phase1MaxRounds ?? WRITER_PHASE1_COMPLETE_BRIEF_MAX_ROUNDS} 轮），不要重复通读全书或反复重调失败工具；拿到关键证据后立即输出调查简报 JSON 并进入写作。`;
+  return `- **【精简自查预算】** 上方已提供完整的本章规划简报（chapter_brief）。请只针对强制必查维度与真正存在疑问的关键事实做定向核查，并在**同一回合内并行调用相互独立的只读门面**（如同时调用 inspect_world(mode="bundle")、inspect_plot(mode="bundle")、read_chapters(mode="summaries")、recall_story 等），严禁每轮只调 1 个工具串行拉满回合（建议 2–4 轮收束，硬上限 ${phase1MaxRounds ?? WRITER_PHASE1_COMPLETE_BRIEF_MAX_ROUNDS} 轮）；拿到关键证据后立即输出调查简报 JSON 并进入写作。`;
 }
 
 export async function runWithSingleTransientTransportRetry<T>(input: {

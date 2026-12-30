@@ -22,7 +22,10 @@ import { AnimatedMetric } from '../../shared/components/motion';
 import { ShinyText } from '../../shared/components/react-bits/ShinyText';
 import { stopSessionOptimistic } from '../../shared/store/agentSession/sendMessageHelpers';
 import { deriveSessionBadge } from '../../shared/store/agentEvents';
-import { resolveChainRunTotalSteps } from '../../shared/store/chainStreamBuffer';
+import {
+  resolveChainRunTotalSteps,
+  resolveMonotonicCompletedCount,
+} from '../../shared/store/chainStreamBuffer';
 import { nodeDisplayName } from '../writing/chainTimelineView';
 import { openWritingRunView } from '../writing/writingRunNavigation';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
@@ -60,6 +63,7 @@ import {
 } from '../../shared/store/enhancedGenerationRuntimeStore';
 import {
   OPEN_WORKBENCH_TASK_CAPSULE_EVENT,
+  requestScrollWritingPhaseTop,
   selectRecentFailedEnhancedGoals,
   useDismissedEnhancedGoalIds,
 } from '../../shared/components/enhanced';
@@ -227,21 +231,17 @@ export function WorkbenchTaskCapsule({
       if (!s.projectPath || !sameProjectPath(detail.projectPath, s.projectPath)) return;
       setBrowserError(null);
       setBrowserSessions((prev) => {
-        const exists = prev.some((item) => item.session.sessionId === detail.sessionId);
+        const nextItem = { session: detail.result.session, snapshot: detail.result.snapshot };
         if (detail.result.session.state === 'closed') {
           return prev.filter((item) => item.session.sessionId !== detail.sessionId);
         }
-        if (exists) {
-          return prev.map((item) =>
-            item.session.sessionId === detail.sessionId
-              ? {
-                  session: detail.result.session,
-                  snapshot: detail.result.snapshot ?? item.snapshot,
-                }
-              : item,
-          );
-        }
-        return [...prev, { session: detail.result.session, snapshot: detail.result.snapshot }];
+        return prev.some((item) => item.session.sessionId === detail.sessionId)
+          ? prev.map((item) =>
+              item.session.sessionId === detail.sessionId
+                ? { session: nextItem.session, snapshot: nextItem.snapshot ?? item.snapshot }
+                : item,
+            )
+          : [...prev, nextItem];
       });
     });
   }, [s.projectPath]);
@@ -268,22 +268,17 @@ export function WorkbenchTaskCapsule({
     };
     const handleVisibility = () => {
       if (typeof document === 'undefined') return;
-      if (document.hidden) stop();
-      else {
-        void refreshBrowserSessions();
-        schedule();
-      }
+      if (document.hidden) return stop();
+      void refreshBrowserSessions();
+      schedule();
     };
     schedule();
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', handleVisibility);
-    }
+    const doc = typeof document === 'undefined' ? undefined : document;
+    doc?.addEventListener('visibilitychange', handleVisibility);
     return () => {
       disposed = true;
       stop();
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', handleVisibility);
-      }
+      doc?.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [s.projectPath, open, hasActiveBrowserSession, refreshBrowserSessions]);
 
@@ -324,8 +319,12 @@ export function WorkbenchTaskCapsule({
 
   const { tasks, overflow, retrySummary } = useMemo(() => {
     const list: CapsuleTask[] = [];
-    const openChain = (sid: string) => () => {
+    const open = (sid: string) => () => {
+      const st = useAppStore.getState();
+      if (st.agentExpanded) st.setAgentExpanded?.(false);
       openWritingRunView(sid);
+      if (st.agentSessionId && st.agentSessionId !== sid) void st.switchAgentSession?.(sid);
+      requestScrollWritingPhaseTop();
     };
     const isActiveChain = (sid: string | null | undefined): sid is string =>
       sid != null && ['running', 'paused', 'interrupted'].includes(s.chainRuns[sid]?.status ?? '');
@@ -355,12 +354,12 @@ export function WorkbenchTaskCapsule({
             ? t('workbench.tasks.chainPaused')
             : t('agent.bgTaskRunning'),
         meta: t('workbench.tasks.chainStep', {
-          current: chain.completedNodes.length,
+          current: resolveMonotonicCompletedCount(chain),
           total: resolveChainRunTotalSteps(chain),
         }),
         open: {
           label: t(paused ? 'workbench.tasks.answer' : 'workbench.tasks.view'),
-          run: openChain(chainSid),
+          run: open(chainSid),
         },
       });
     }

@@ -598,9 +598,11 @@ html[data-theme="dark"] .writing-chapters-sync-count {
 
 .writing-chainbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-2xs) var(--space-sm);
   flex-shrink: 0;
+  min-width: 0;
   min-height: var(--panel-toolbar-height, 36px);
   padding: var(--space-2xs) var(--space-lg);
   border-bottom: 1px solid var(--border-faint);
@@ -624,7 +626,9 @@ html[data-theme="dark"] .writing-chapters-sync-count {
   display: flex;
   align-items: center;
   gap: var(--space-2xs);
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
 }
 
@@ -660,6 +664,9 @@ html[data-theme="dark"] .writing-chapters-sync-count {
 }
 
 .writing-chain-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -681,8 +688,14 @@ html[data-theme="dark"] .writing-chapters-sync-count {
 .writing-phase {
   display: flex;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
+}
+
+.writing-paused {
+  flex-shrink: 0;
+  scroll-margin-top: var(--space-md);
 }
 
 .writing-runmeta {

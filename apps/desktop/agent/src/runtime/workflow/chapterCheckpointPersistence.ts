@@ -50,15 +50,17 @@ export function createChapterCheckpointPersistence(ctx: WorkflowRuntimeContext) 
           return;
         throw new Error('native-chapter-operation:checkpoint-original-unavailable');
       }
+      const claim = chapterCheckpointClaims.get(parentSessionId);
       const checkpoint = await nativeDialogue.persistNativeChapterCheckpoint({
         projectPath: session.projectPath,
         parentSessionId,
         operation: ref,
         snapshot,
         previous: chapterCheckpointRefs.get(parentSessionId),
-        claim: chapterCheckpointClaims.get(parentSessionId),
+        claim,
       });
       chapterCheckpointRefs.set(parentSessionId, checkpoint);
+      if (claim) chapterCheckpointClaims.delete(parentSessionId);
       return;
     }
     const bridge = getDurableRunBridge();

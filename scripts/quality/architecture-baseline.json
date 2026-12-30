@@ -1805,10 +1805,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/WorkbenchTaskCapsule.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "920 lines (limit 800)",
-      "line": 920,
+      "sample": "919 lines (limit 800)",
+      "line": 919,
       "count": 1,
-      "maxLines": 920
+      "maxLines": 919
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/assets/AssetsPanel.tsx|<file-lines>|max-lines:800",
@@ -2828,10 +2828,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/chainStreamBuffer.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "888 lines (limit 800)",
-      "line": 888,
+      "sample": "871 lines (limit 800)",
+      "line": 871,
       "count": 1,
-      "maxLines": 888
+      "maxLines": 871
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/creativeFieldsSlice.ts|<file-lines>|max-lines:800",

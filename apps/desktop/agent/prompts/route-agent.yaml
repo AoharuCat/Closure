@@ -34,4 +34,4 @@ user: |
 
   [输出 JSON 契约]（仅纯 JSON 对象，零 markdown/解释）
   {"decision":"auto_revise|accept_as_truth|escalate_user","reason":"<结合意图与发现说明理由>","deviation":false}
-  说明: deviation(boolean) 仅 decision=accept_as_truth 时有效——创造性偏离(正文优于计划)填 true，与计划一致填 false；其余档可省或填 false。
+  说明: deviation(boolean) 仅 decision=accept_as_truth 时有效——创造性偏离(正文优于计划)填 true，与计划一致填 false；其余档可省或填 false。`reason` 会直接展示给作者，请用自然中文直说原因，严禁混入 `pass`、`block`、`warn`、`organic_elevation`、`accept_as_truth` 等内部英文代号（改用「通过」「硬拦截」「软建议」「自然升华」「采纳为正史」）。

@@ -140,6 +140,7 @@ export function ChainSessionBar({
 }) {
   const {
     chainRunBySession,
+    runOutcomeBySession,
     projectPath,
     novelChapters,
     setSelectedChainSessionId,
@@ -147,6 +148,7 @@ export function ChainSessionBar({
   } = useAppStore(
     useShallow((s) => ({
       chainRunBySession: s.chainRunBySession,
+      runOutcomeBySession: s.runOutcomeBySession,
       projectPath: s.currentProject?.path,
       novelChapters: s.novelChapters,
       setSelectedChainSessionId: s.setSelectedChainSessionId,
@@ -163,13 +165,38 @@ export function ChainSessionBar({
     pausedReviewBySession,
     novelChapters,
   });
+  // Filter out stale dead paused chips FIRST so a newer aborted pill cannot hide an older live pause.
+  const survivingChips = chips.filter((chip) => {
+    if (chip.sessionId === observedChainId) return true;
+    const outcome = runOutcomeBySession?.[chip.sessionId];
+    return !(
+      chip.status === 'paused' &&
+      (outcome === 'aborted' ||
+        outcome === 'error' ||
+        (outcome === 'ok' && !pausedReviewBySession[chip.sessionId]))
+    );
+  });
+  const latestChapterChipId = new Map<number, string>();
+  for (const chip of survivingChips) {
+    if (chip.chapterNumber === null) continue;
+    if (!latestChapterChipId.has(chip.chapterNumber)) {
+      latestChapterChipId.set(chip.chapterNumber, chip.sessionId);
+    }
+  }
   const observedUnnamedPresent =
     observedChainId !== null &&
-    chips.some((chip) => chip.sessionId === observedChainId && chip.chapterNumber === null);
-  const firstUnnamedIndex = chips.findIndex((chip) => chip.chapterNumber === null);
-  const visibleChips = chips.filter((chip, idx) => {
+    survivingChips.some(
+      (chip) => chip.sessionId === observedChainId && chip.chapterNumber === null,
+    );
+  const firstUnnamedIndex = survivingChips.findIndex((chip) => chip.chapterNumber === null);
+  const visibleChips = survivingChips.filter((chip, idx) => {
     if (chip.sessionId === observedChainId) return true;
-    if (chip.chapterNumber !== null) return true;
+    if (chip.chapterNumber !== null) {
+      const winner = latestChapterChipId.get(chip.chapterNumber);
+      // Drop older superseded paused/terminal pills for the same chapter.
+      if (winner && winner !== chip.sessionId && chip.status !== 'running') return false;
+      return true;
+    }
     if (chip.status === 'running' || chip.status === 'paused' || chip.status === 'completed') {
       return true;
     }

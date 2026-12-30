@@ -85,7 +85,16 @@ export function registerChapterAndSyncGoalRestorers(
           validateSource,
         };
         await runtime.prepareChapterOperation(locator.sessionId, snapshot.artifacts, control);
-        const fixed = snapshot.artifacts.chapter_accept as ChapterAcceptArtifact;
+        const draftFallback = snapshot.artifacts['draft.initial'] as
+          | { title?: string; text?: string }
+          | undefined;
+        const fixed: ChapterAcceptArtifact = (snapshot.artifacts.chapter_accept as
+          | ChapterAcceptArtifact
+          | undefined) ?? {
+          chapterId: descriptor.chapterId,
+          runId: descriptor.runId,
+          candidate: { title: draftFallback?.title ?? '', content: draftFallback?.text ?? '' },
+        };
         const consumer = chapterEnhancedConsumer(
           snapshot,
           locator.sessionId,

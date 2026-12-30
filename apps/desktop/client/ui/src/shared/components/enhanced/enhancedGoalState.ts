@@ -135,13 +135,7 @@ export function resolveEnhancedModelDisplayName(
 }
 
 export type EnhancedModeCapsuleState =
-  | 'standby'
-  | 'direct'
-  | 'tvd'
-  | 'tavern'
-  | 'running-direct'
-  | 'running-tvd'
-  | 'running-tavern';
+  'standby' | 'direct' | 'tvd' | 'tavern' | 'running-direct' | 'running-tvd' | 'running-tavern';
 
 function normalizeProjectKeyForTrack(projectPath: string | null | undefined): string {
   return canonicalProjectPath(projectPath);
@@ -152,9 +146,7 @@ function normalizeProjectKeyForTrack(projectPath: string | null | undefined): st
  * (`'all_ages' | 'r18'`), strictly aligned with `resolveEffectiveRatingTrack` (Fail-Closed).
  */
 export type ProjectDistributionProfile =
-  | 'public_serialized'
-  | 'dual_track_hybrid'
-  | 'adult_native_r18';
+  'public_serialized' | 'dual_track_hybrid' | 'adult_native_r18';
 
 type ProjectTrackMetaInput =
   | {
@@ -295,10 +287,62 @@ export function deriveEnhancedModeCapsuleState(
 }
 
 export const OPEN_WORKBENCH_TASK_CAPSULE_EVENT = 'closure:open-workbench-task-capsule';
+export const SCROLL_WRITING_PHASE_TOP_EVENT = 'closure:scroll-writing-phase-top';
+
+let pendingScrollWritingPhaseTop = false;
 
 export function requestOpenWorkbenchTaskCapsule(): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent(OPEN_WORKBENCH_TASK_CAPSULE_EVENT));
+}
+
+export function requestScrollWritingPhaseTop(): void {
+  pendingScrollWritingPhaseTop = true;
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(SCROLL_WRITING_PHASE_TOP_EVENT));
+}
+
+export function consumePendingScrollWritingPhaseTop(): boolean {
+  if (!pendingScrollWritingPhaseTop) return false;
+  pendingScrollWritingPhaseTop = false;
+  return true;
+}
+
+/**
+ * Resolve the owning parent session ID for a chapter enhanced goal whose `goalKey`
+ * encodes `chapter:{"sessionId":"<parentSid>","runId":"..."}` while `operation.sessionId`
+ * points at a child chain session. Falls back to `goal.ref.operation.sessionId`.
+ */
+export function resolveEnhancedGoalParentSessionId(goal: Pick<EnhancedRuntimeGoal, 'ref'>): string {
+  const goalKey = goal.ref.goalKey;
+  if (typeof goalKey === 'string' && goalKey.startsWith('chapter:')) {
+    try {
+      const parsed = JSON.parse(goalKey.slice('chapter:'.length)) as { sessionId?: unknown };
+      if (typeof parsed?.sessionId === 'string' && parsed.sessionId.trim().length > 0) {
+        return parsed.sessionId.trim();
+      }
+    } catch {
+      // Malformed goalKey falls back to operation.sessionId.
+    }
+  }
+  return goal.ref.operation.sessionId;
+}
+
+/**
+ * Check whether an enhanced runtime goal belongs to `sessionId`, accounting for chapter goals
+ * whose `goalKey` references the parent session while `operation.sessionId` is a child session.
+ */
+export function doesEnhancedGoalMatchSession(
+  goal: Pick<EnhancedRuntimeGoal, 'family' | 'ref'>,
+  sessionId: string | null | undefined,
+): boolean {
+  if (!sessionId) return false;
+  if (sessionId === '*') return true;
+  if (goal.ref.operation.sessionId === sessionId) return true;
+  if (isChapterEnhancedGoalFamily(goal.family)) {
+    return resolveEnhancedGoalParentSessionId(goal) === sessionId;
+  }
+  return false;
 }
 
 export interface EnhancedGoalNavigationActions {
@@ -327,10 +371,20 @@ export function navigateToEnhancedGoalWorkspace(
   actions: EnhancedGoalNavigationActions,
 ): void {
   if (isChapterEnhancedGoalFamily(goal.family)) {
+    const parentSessionId = resolveEnhancedGoalParentSessionId(goal);
     actions.setActivePage?.('writing');
     actions.setWritingView?.('run');
     actions.setAgentExpanded?.(false);
-    actions.setSelectedChainSessionId?.(goal.ref.operation.sessionId);
+    actions.setSelectedChainSessionId?.(parentSessionId);
+    if (
+      parentSessionId &&
+      actions.agentSessionId &&
+      actions.agentSessionId !== parentSessionId &&
+      actions.switchAgentSession
+    ) {
+      void actions.switchAgentSession(parentSessionId);
+    }
+    requestScrollWritingPhaseTop();
     return;
   }
   if (goal.family === 'world-extraction') {

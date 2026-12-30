@@ -569,4 +569,23 @@ describe('Wave 24A: research-suspension override (empty deviations), label sanit
     expect(q.question).toContain('贝阿塔');
     expect(q.question).not.toContain('暗轨人物真名');
   });
+
+  it('translates standalone internal audit tokens in author-facing Chinese prose without mutating loop-cap text', () => {
+    const sample =
+      '审核结论为 pass；双目审稿判定为 organic_elevation；[organic_elevation] 节奏更好；正文偏离计划，按正文为真相接受（accept_as_truth）；采纳初审 block，第27段需改，另有两处 warn。';
+    const cleaned = sanitizeAuthorFacingPauseText(sample);
+    expect(cleaned).toContain('审核结论为通过');
+    expect(cleaned).toContain('双目审稿判定为自然升华');
+    expect(cleaned).toContain('【自然升华】节奏更好');
+    expect(cleaned).toContain('正文偏离计划，按正文为真相接受');
+    expect(cleaned).toContain('采纳初审硬拦截，第27段需改');
+    expect(cleaned).toContain('两处软建议');
+    expect(cleaned).not.toMatch(/\b(?:pass|organic_elevation|accept_as_truth|block|warn)\b/i);
+    expect(sanitizeAuthorFacingPauseText('命中 severity=`block` 与 severity=`warn`')).toBe(
+      '命中 硬拦截 与 软建议',
+    );
+    expect(sanitizeAuthorFacingPauseText('loop cap (3) reached; escalating to user')).toBe(
+      'loop cap (3) reached; escalating to user',
+    );
+  });
 });

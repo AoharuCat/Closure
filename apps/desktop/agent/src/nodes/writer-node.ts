@@ -979,7 +979,7 @@ function buildPhase1Prompt(
     '  4) 回忆、材料与前章原文：`recall_story`（`search`/`expand`/`catalog`/`entry`/`entries`/`relations`/`relationship_graph`/`mentions`/`memory`/`materials`/`chapter_archive`）、`read_chapters`（`list`/`summaries`/`full_text`）、`parse_document`、`analyze_image`；',
     '  5) 手艺考据：`search_craft`（`all`/`craft`/`terms`/`canon`/`catalog`/`read`）；',
     '  6) 链内静默会诊（遇高难硬骨头时主动发起）：`request_deep_research`（深度取证备忘）与 `consult_plot_council`（3 视角剧情议会联合推演）。',
-    '- **【主动回翻前章流程】**：先用 `recall_story` + `read_chapters(mode="summaries")` 定位前章脉络，需要确认具体原文、角色口吻或伏笔细节时，务必主动调用 `read_chapters(mode="full_text")`、或用 `recall_story(mode="entry")` / `inspect_world(mode="state"|"bundle")` 查实，不要凭模糊记忆硬编前情。',
+    '- **【并行查证与主动回翻前章】**：相互独立的只读核查请在**同一回合内并行发起**，减少逐条串行等待；先用 `recall_story` + `read_chapters(mode="summaries")` 定位前章脉络，需要确认具体原文、角色口吻或伏笔细节时，务必主动调用 `read_chapters(mode="full_text")`、或用 `recall_story(mode="entry")` / `inspect_world(mode="state"|"bundle")` 查实，不要凭模糊记忆硬编前情。',
     '- **【高难主动会诊准则（随时可调用，无需等卡死）】**：凡遇到以下高难度写作关口，请主动调用 `request_deep_research` 或 `consult_plot_council` 取证/会诊后再下笔：',
     '  * 角色性格、动机与潜台词需要深度推敲（尤其高信息差对手戏、言不由衷、防 OOC）；',
     '  * 悬疑、诡计、线索公平性或复杂多线因果需要深度推演；',
@@ -2004,7 +2004,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                     }
                   : { purpose: 'research', kind: 'initial', parseAttempt: 1 };
               const loopResult = await runResearchArchiveAttempt(attemptMeta, () =>
-                phase1Loop(phase1MaxRounds)({
+                phase1Loop(retryIndex ? Math.min(phase1MaxRounds, 4) : phase1MaxRounds)({
                   userPrompt: currentPrompt,
                   ...(phase1Messages.length > 0 ? { priorMessages: phase1Messages } : {}),
                 }),

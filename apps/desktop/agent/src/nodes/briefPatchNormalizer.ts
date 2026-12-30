@@ -1,5 +1,84 @@
+import {
+  manipulationActionSchema,
+  manipulationModeSchema,
+  type ManipulationAction,
+  type ManipulationMode,
+} from '@closure/shared-contracts';
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+const VALID_MANIPULATION_MODES = new Set<string>(manipulationModeSchema.options);
+const VALID_MANIPULATION_ACTIONS = new Set<string>(manipulationActionSchema.options);
+
+const MANIPULATION_MODE_ALIASES: Readonly<Record<string, ManipulationMode>> = {
+  protagonist_edge: 'protagonist_advantage',
+  suspense_unknown: 'sustain_unknown',
+  hidden_method: 'method_foreseen',
+  method_hidden: 'method_foreseen',
+  mislead: 'subjective_mislead',
+  misdirection: 'subjective_mislead',
+  subjective_misdirection: 'subjective_mislead',
+};
+
+function normalizeEnumKey(raw: string): string {
+  return raw
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toLowerCase();
+}
+
+function normalizeManipulationMode(raw: unknown): ManipulationMode | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const key = normalizeEnumKey(raw);
+  if (VALID_MANIPULATION_MODES.has(key)) return key as ManipulationMode;
+  return Object.hasOwn(MANIPULATION_MODE_ALIASES, key) ? MANIPULATION_MODE_ALIASES[key] : undefined;
+}
+
+function normalizeManipulationActions(raw: unknown): ManipulationAction[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ManipulationAction[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const key = normalizeEnumKey(item);
+    if (VALID_MANIPULATION_ACTIONS.has(key) && !out.includes(key as ManipulationAction)) {
+      out.push(key as ManipulationAction);
+    }
+  }
+  return out;
+}
+
+function normalizeManipulationDirectives(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  const validItems: Record<string, unknown>[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const mode = normalizeManipulationMode(item.mode);
+    const actions = normalizeManipulationActions(item.actions);
+    if (!mode || actions.length === 0) continue;
+    const next: Record<string, unknown> = { ...item, mode, actions };
+    if (next.target !== undefined) next.target = coerceScalarString(next.target);
+    if (next.forbiddenMoves !== undefined) {
+      if (typeof next.forbiddenMoves === 'string') {
+        const trimmed = next.forbiddenMoves.trim();
+        if (trimmed) next.forbiddenMoves = [trimmed];
+        else delete next.forbiddenMoves;
+      } else if (Array.isArray(next.forbiddenMoves)) {
+        const moves = next.forbiddenMoves
+          .filter((m): m is string => typeof m === 'string')
+          .map((m) => m.trim())
+          .filter(Boolean);
+        if (moves.length > 0) next.forbiddenMoves = moves;
+        else delete next.forbiddenMoves;
+      } else {
+        delete next.forbiddenMoves;
+      }
+    }
+    validItems.push(next);
+  }
+  return validItems.length > 0 ? validItems : undefined;
+}
 
 const TOP_LEVEL_SCALAR_STRING_KEYS = [
   'goal',
@@ -187,6 +266,9 @@ export function normalizeLlmBriefPatch(rawPatch: Record<string, unknown>): Recor
     out.openDecisions = out.openDecisions.map((item) =>
       isRecord(item) ? normalizeRecordStrings(item, { summary: undefined, risk: undefined }) : item,
     );
+  }
+  if (Object.prototype.hasOwnProperty.call(out, 'manipulationDirectives')) {
+    out.manipulationDirectives = normalizeManipulationDirectives(out.manipulationDirectives);
   }
   return out;
 }

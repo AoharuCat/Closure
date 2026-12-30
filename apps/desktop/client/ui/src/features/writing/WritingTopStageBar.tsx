@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useEffect, useRef, type ReactNode } from 'react';
 import {
   EyeOffRegular,
   EyeRegular,
@@ -8,8 +8,10 @@ import {
 import { Badge, Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
 import { EmptyState } from '../../shared/components/EmptyState';
 import {
+  consumePendingScrollWritingPhaseTop,
   EnhancedGoalStripList,
   EnhancedRuntimeErrorBanner,
+  SCROLL_WRITING_PHASE_TOP_EVENT,
 } from '../../shared/components/enhanced';
 import { InlineNotice, StatusIndicator } from '../../shared/components/feedback';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -282,6 +284,49 @@ export const WritingChainHost = memo(function WritingChainHost({
       <ChainTimelineFeed timeline={timeline} run={run} />
     ) : null;
 
+  const phaseRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    let rafId: number | null = null;
+    const scrollPhaseToTop = () => {
+      const el = phaseRef.current;
+      if (!el) return;
+      if (typeof el.scrollTo === 'function') {
+        el.scrollTo({ top: 0, behavior: 'auto' });
+      } else {
+        el.scrollTop = 0;
+      }
+      const anchor = el.querySelector('[data-writing-paused-anchor]');
+      if (anchor && typeof (anchor as HTMLElement).scrollIntoView === 'function') {
+        try {
+          (anchor as HTMLElement).scrollIntoView({ block: 'start', behavior: 'auto' });
+        } catch {
+          (anchor as HTMLElement).scrollIntoView();
+        }
+      }
+    };
+    const handleScrollEvent = () => {
+      consumePendingScrollWritingPhaseTop();
+      scrollPhaseToTop();
+    };
+    if (consumePendingScrollWritingPhaseTop()) {
+      if (typeof requestAnimationFrame === 'function') {
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          scrollPhaseToTop();
+        });
+      } else {
+        scrollPhaseToTop();
+      }
+    }
+    window.addEventListener(SCROLL_WRITING_PHASE_TOP_EVENT, handleScrollEvent);
+    return () => {
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      window.removeEventListener(SCROLL_WRITING_PHASE_TOP_EVENT, handleScrollEvent);
+    };
+  }, [observedChainId]);
+
   return (
     <>
       {observedChainId === null ? (
@@ -298,7 +343,7 @@ export const WritingChainHost = memo(function WritingChainHost({
           modelChip={modelChip}
         />
       ) : null}
-      <div className="writing-phase" data-writing-phase="run">
+      <div className="writing-phase" data-writing-phase="run" ref={phaseRef}>
         <div className="enhanced-writing-run-stack">
           {writingEnhancedError ? (
             <div className="enhanced-goal-strip-stack enhanced-goal-strip-stack--writing-run">
@@ -319,12 +364,12 @@ export const WritingChainHost = memo(function WritingChainHost({
           ) : observedChainId !== null && run !== undefined ? (
             <>
               <WritingPreparingBanner run={run} t={t} />
-              {isTerminalIssue ? outcomeNode : timelineNode}
               <WritingPausedRun
                 sessionId={observedChainId}
                 run={run}
                 suppressedByEnhancedGoal={hasPausedChapterEnhancedGoal}
               />
+              {isTerminalIssue ? outcomeNode : timelineNode}
               {isTerminalIssue ? timelineNode : outcomeNode}
             </>
           ) : writingEnhancedGoalsCount === 0 ? (

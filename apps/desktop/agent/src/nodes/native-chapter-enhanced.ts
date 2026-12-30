@@ -121,8 +121,8 @@ export interface NativeEnhancedChapterDescriptor {
   readonly author: ChapterAuthorReference;
   readonly requirement: string;
   readonly nowISO: string;
-  /** Delivery mode: execution lands directly to disk; discussion-candidate delivers pending PatchReview artifact. */
-  readonly deliveryMode?: 'execution' | 'discussion-candidate';
+  readonly deliveryMode?: 'execution' | 'discussion-candidate' | 'final-review-candidate';
+  readonly preservedFinalAudit?: unknown;
   /** Optional selection-level revise contract (`{ replacement }` + zero outer-byte mutation). */
   readonly selectionRevise?: ChapterSelectionReviseSpec;
   /** Sanitized Wave 7–9B & WritingRules context projection injected into TVD materials. */

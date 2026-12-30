@@ -45,6 +45,7 @@ export interface WorkbenchMessageReceiptsProps {
   sendBusy?: boolean;
   hasMore: boolean;
   targetUnavailable?: boolean;
+  suppressAutoExpand?: boolean;
   variant?: 'drawer' | 'inline';
   cancellingIds?: ReadonlySet<string>;
   onRefresh: () => void;
@@ -65,6 +66,7 @@ export function WorkbenchMessageReceipts({
   sendBusy = false,
   hasMore,
   targetUnavailable = false,
+  suppressAutoExpand = false,
   variant = 'drawer',
   cancellingIds,
   onRefresh,
@@ -85,7 +87,7 @@ export function WorkbenchMessageReceipts({
   ).length;
   const hasActive = activeCount > 0 || error || historyError;
 
-  const [expanded, setExpanded] = useState<boolean>(hasActive);
+  const [expanded, setExpanded] = useState<boolean>(hasActive && !suppressAutoExpand);
   const prevActiveRef = useRef<number>(activeCount);
   const prevHasActiveRef = useRef<boolean>(hasActive);
 
@@ -95,12 +97,14 @@ export function WorkbenchMessageReceipts({
     prevActiveRef.current = activeCount;
     prevHasActiveRef.current = hasActive;
 
-    if ((activeCount > prevActive && activeCount > 0) || (hasActive && !prevHasActive)) {
+    if (suppressAutoExpand) {
+      setExpanded(false);
+    } else if ((activeCount > prevActive && activeCount > 0) || (hasActive && !prevHasActive)) {
       setExpanded(true);
     } else if (!hasActive && prevHasActive) {
       setExpanded(false);
     }
-  }, [activeCount, hasActive]);
+  }, [activeCount, hasActive, suppressAutoExpand]);
 
   if (items.length === 0 && !error && !historyError) return null;
 

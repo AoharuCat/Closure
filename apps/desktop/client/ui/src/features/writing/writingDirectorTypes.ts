@@ -8,6 +8,7 @@ import type {
 } from '../../shared/store/chainTimeline';
 import {
   resolveChainRunTotalSteps,
+  resolveMonotonicCompletedCount,
   type ChainRunState,
 } from '../../shared/store/chainStreamBuffer';
 import { isPreTurnStaleChainRun } from '../../shared/store/agentSessionHelpers';
@@ -181,10 +182,7 @@ export function resolveObservedRunProgress(observedRun: ChainRunState | undefine
   if (!observedRun || observedRun.status !== 'running') return null;
   const total = resolveChainRunTotalSteps(observedRun);
   if (total <= 0) return null;
-  const done = Math.max(
-    observedRun.completedNodes?.length ?? 0,
-    observedRun.completedNodeCount ?? 0,
-  );
+  const done = resolveMonotonicCompletedCount(observedRun);
   return `${done}/${total}`;
 }
 

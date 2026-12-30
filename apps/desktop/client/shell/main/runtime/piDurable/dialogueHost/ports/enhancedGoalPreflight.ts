@@ -146,7 +146,6 @@ export async function prepareEnhancedGoalRun(params: {
       const saved = await host.runtime.adapter.transactionSyncQueued((tx) =>
         readNativeEnhancedGoalState(tx, input.ref),
       );
-      const original = saved?.state.decisionOriginal ?? input.ref.operation;
       const actionId = saved?.state.continueActionIds.at(-1);
       if (actionId) enhancedDecisionContinuations.set(request, { ref: input.ref, actionId });
       if (
@@ -169,6 +168,7 @@ export async function prepareEnhancedGoalRun(params: {
         });
       }
       const current = await host.runtime.adapter.transactionSyncQueued(readOriginal);
+      const original = current.decisionOperation;
       const selectionForCarrier =
         request.purpose === 'content-rating'
           ? initial.capture.classifier
@@ -199,15 +199,16 @@ export async function prepareEnhancedGoalRun(params: {
           }),
       );
     });
-  const decide: import('@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedRequirements').NativeEnhancedDecide = (request) => {
-    if (!initial.capture.evaluator) throw new Error('native-enhanced-evaluator-unconfigured');
-    return decision({
-      ...request,
-      input: [...request.input, ...media.images.map((image) => image.input)],
-      model: initial.capture.evaluator.modelRef,
-      backend: initial.capture.evaluator.connection.backend,
-    });
-  };
+  const decide: import('@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedRequirements').NativeEnhancedDecide =
+    (request) => {
+      if (!initial.capture.evaluator) throw new Error('native-enhanced-evaluator-unconfigured');
+      return decision({
+        ...request,
+        input: [...request.input, ...media.images.map((image) => image.input)],
+        model: initial.capture.evaluator.modelRef,
+        backend: initial.capture.evaluator.connection.backend,
+      });
+    };
   const localRuntime = options.resolveLocalDecisionRuntime
     ? options.resolveLocalDecisionRuntime()
     : options.localDecisionRuntime;

@@ -142,7 +142,17 @@ export function RuntimeIncidentCard(props: RuntimeIncidentCardProps) {
   const onAction = (c: CardPayload, act: CardActionKey) => {
     const actionId: string = act;
     const store = useAppStore.getState();
-    if (actionId === 'dismiss') return store.dismissRuntimeIncidentCard(c.incidentId);
+    if (actionId === 'dismiss') {
+      store.dismissRuntimeIncidentCard(c.incidentId);
+      if (
+        (c.subsystem === 'dialogue' || c.subsystem === 'provider') &&
+        (!c.sessionId || !store.agentSessionId || c.sessionId === store.agentSessionId) &&
+        store.agentError
+      ) {
+        store.clearAgentError?.();
+      }
+      return;
+    }
     if (actionId === 'open_model_settings') return store.openSettingsSection('model');
     if (actionId === 'open_network_settings') return store.openSettingsSection('research');
     const p = c.projectPath ?? projectPath;

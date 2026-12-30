@@ -21,7 +21,11 @@ import { CHAPTER_CHAIN_NODE_IDS } from '../../nodes/chapter-chain';
 import { recountDraftWordCount } from '../../nodes/chapter-nodes';
 import { type RunSnapshot } from '../../contracts/run';
 import { type ToolDefinition } from '../../types';
-import { applyPublishedChapter, runDeterministicPostEnhancedLint } from './chapterEnhancedHelpers';
+import {
+  applyPublishedChapter,
+  finalizeFinalReviewCandidateSnapshot,
+  runDeterministicPostEnhancedLint,
+} from './chapterEnhancedHelpers';
 import type { ChapterCheckpointPersistence } from './chapterCheckpointPersistence';
 import type { NativeDialogueBridge } from './nativeDialogueBridge';
 import type { WorkflowRuntimeContext } from './types/runtimeOptionsAndLeaderTypes';
@@ -63,13 +67,30 @@ export function createChapterEnhancedConsumerFactory(
   ) {
     const ports = nativeDialogue!;
     const isDiscussionDelivery = descriptor.deliveryMode === 'discussion-candidate';
+    const isFinalReviewDelivery = descriptor.deliveryMode === 'final-review-candidate';
+    const isNonLandingDelivery = isDiscussionDelivery || isFinalReviewDelivery;
     const validateSource = async () => {
       signal.throwIfAborted();
       await chapterOperations.get(sessionId)?.checkpointOperation();
       signal.throwIfAborted();
     };
     const input = { ...descriptor.input, abort: signal, validateSource };
-    const frozen = snapshot.artifacts.chapter_accept as ChapterAcceptArtifact;
+    const draftFallback = snapshot.artifacts['draft.initial'] as
+      | { title?: string; text?: string }
+      | undefined;
+    const frozen: ChapterAcceptArtifact = (snapshot.artifacts.chapter_accept as
+      | ChapterAcceptArtifact
+      | undefined) ?? {
+      chapterId: descriptor.chapterId,
+      runId: descriptor.runId,
+      candidate: { title: draftFallback?.title ?? '', content: draftFallback?.text ?? '' },
+    };
+    const ensurePausedClaimed = async () => {
+      if (snapshot.status !== 'paused') return;
+      await claimChapterSnapshot(sessionId, input.ref.operation.projectPath, descriptor.runId);
+      const loaded = runState.getChainSnapshot(sessionId);
+      if (loaded && loaded !== snapshot) Object.assign(snapshot, loaded);
+    };
     const createPlan = snapshot.artifacts.chapter_creation_plan as
       | NonNullable<ReturnType<typeof planAutoCreateChapter>>
       | undefined;
@@ -236,7 +257,9 @@ export function createChapterEnhancedConsumerFactory(
       async publish(candidate, candidateSha256) {
         signal.throwIfAborted();
         runState.setChainSnapshot(sessionId, snapshot);
-        if (isDiscussionDelivery) {
+        if (isNonLandingDelivery) {
+          await ensurePausedClaimed();
+          runState.setChainSnapshot(sessionId, snapshot);
           const bodyChanged = applyPublishedChapter(snapshot, candidate);
           if (bodyChanged || !snapshot.artifacts['lint_report']) {
             await runDeterministicPostEnhancedLint(snapshot, sessionId);
@@ -244,7 +267,9 @@ export function createChapterEnhancedConsumerFactory(
           const reviewReceipt = {
             kind: 'workbench-chapter-discussion-candidate' as const,
             version: 1 as const,
-            deliveryMode: 'discussion-candidate' as const,
+            deliveryMode: isFinalReviewDelivery
+              ? ('final-review-candidate' as const)
+              : ('discussion-candidate' as const),
             pendingAuthorReview: true,
             chapterId: candidate.chapterId,
             runId: candidate.runId,
@@ -278,6 +303,8 @@ export function createChapterEnhancedConsumerFactory(
           result.metadata.applied !== true
         )
           throw new Error('native-enhanced-chapter-cas-unconfirmed');
+        await ensurePausedClaimed();
+        runState.setChainSnapshot(sessionId, snapshot);
         const bodyChanged = applyPublishedChapter(snapshot, candidate);
         if (bodyChanged || !snapshot.artifacts['lint_report']) {
           await runDeterministicPostEnhancedLint(snapshot, sessionId);
@@ -291,7 +318,7 @@ export function createChapterEnhancedConsumerFactory(
         const expectedSha = enhancedHash(
           nativeChapterEnhancedData(candidate, descriptor.selectionRevise),
         );
-        if (isDiscussionDelivery) {
+        if (isNonLandingDelivery) {
           const rec = receipt as
             | { kind?: unknown; chapterId?: unknown; runId?: unknown; candidateSha256?: unknown }
             | undefined;
@@ -313,7 +340,7 @@ export function createChapterEnhancedConsumerFactory(
         signal.throwIfAborted();
         if (candidate.chapterId !== descriptor.chapterId || candidate.runId !== descriptor.runId)
           return false;
-        if (isDiscussionDelivery) {
+        if (isNonLandingDelivery) {
           const rec = receipt as { kind?: unknown; candidateSha256?: unknown } | undefined;
           if (
             rec?.kind !== 'workbench-chapter-discussion-candidate' ||
@@ -333,7 +360,7 @@ export function createChapterEnhancedConsumerFactory(
         );
       },
       async reconcilePublication(candidate, candidateSha256) {
-        if (isDiscussionDelivery) {
+        if (isNonLandingDelivery) {
           const saved = snapshot.artifacts.native_enhanced_discussion_candidate as
             | { kind?: unknown; candidateSha256?: unknown }
             | undefined;
@@ -347,6 +374,7 @@ export function createChapterEnhancedConsumerFactory(
         }
         const checked = await publication(candidateSha256);
         if (checked.status === 'confirmed') {
+          await ensurePausedClaimed();
           const bodyChanged = applyPublishedChapter(snapshot, candidate);
           if (bodyChanged || !snapshot.artifacts['lint_report']) {
             await runDeterministicPostEnhancedLint(snapshot, sessionId);
@@ -372,6 +400,34 @@ export function createChapterEnhancedConsumerFactory(
         if (saved.status === 'completed') return;
         if (isDiscussionDelivery) {
           // Discussion mode waits for explicit author PatchReview acceptance; never auto-lands.
+          return;
+        }
+        if (isFinalReviewDelivery) {
+          const alreadyFinalized =
+            saved.status === 'paused' &&
+            !Object.hasOwn(saved.artifacts, 'chapter_accept') &&
+            !Object.hasOwn(saved.artifacts, 'native_enhanced_discussion_candidate') &&
+            (saved.artifacts['review.latest'] !== undefined ||
+              descriptor.preservedFinalAudit === undefined) &&
+            saved.artifacts['lint_report'] !== undefined;
+          if (alreadyFinalized) return;
+          if (saved.status === 'paused') {
+            await claimChapterSnapshot(
+              sessionId,
+              input.ref.operation.projectPath,
+              descriptor.runId,
+            );
+          }
+          const current = runState.getChainSnapshot(sessionId) ?? saved;
+          await finalizeFinalReviewCandidateSnapshot({ snapshot: current, sessionId, descriptor });
+          const routeIndex = CHAPTER_CHAIN_NODE_IDS.indexOf('route-agent');
+          const prefix = CHAPTER_CHAIN_NODE_IDS.slice(0, routeIndex + 1);
+          current.completedNodes = [...new Set([...prefix, ...current.completedNodes])];
+          current.currentNodeId = 'route-agent';
+          delete current.escalatePause;
+          current.status = 'paused';
+          persistChainSnapshot(sessionId, 'final', current);
+          await persistDurableChainCheckpoint(sessionId, 'final', current);
           return;
         }
         const landing = saved.artifacts.native_manual_pre_extraction_landing as

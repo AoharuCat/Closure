@@ -289,7 +289,7 @@ export const askAuthorTool = defineTool({
       {
         questionId,
         question: contextQuestion
-          ? `${parsed.data.question}\n${contextQuestion.question}`
+          ? parsed.data.question.trim() || contextQuestion.question
           : parsed.data.question,
         ...(contextQuestion
           ? {

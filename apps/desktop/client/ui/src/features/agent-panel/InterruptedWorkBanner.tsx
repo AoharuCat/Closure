@@ -16,6 +16,7 @@ import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGene
 import {
   EnhancedGoalStatusStrip,
   deriveEnhancedGoalState,
+  doesEnhancedGoalMatchSession,
   KNOWN_ENHANCED_GOAL_FAMILIES,
   navigateToEnhancedGoalWorkspace,
   selectInlineEnhancedGoals,
@@ -92,7 +93,7 @@ export function InterruptedWorkBanner({
       selectInlineEnhancedGoals(enhancedRuntime.goals, dismissedEnhancedIds).filter((entry) => {
         if (
           activeAttentionSessionId &&
-          entry.goal.ref.operation.sessionId === activeAttentionSessionId
+          doesEnhancedGoalMatchSession(entry.goal, activeAttentionSessionId)
         ) {
           return false;
         }

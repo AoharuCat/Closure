@@ -10,6 +10,7 @@ import {
 import { nativeSourceHash } from '../../nativeOperationTool';
 import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { qualifyNativeToolErrorRequest } from '@closure/pi-runtime-host/runtime/piDurable/nativeToolRoundEvidence';
+import { checkLcmRevocation } from '@closure/pi-runtime-host/runtime/lcm/revocation';
 import { workbenchLcmMessages } from '@closure/pi-runtime-host/runtime/piDurable/workbenchLcm';
 import { WORKBENCH_INPUT_KIND } from '@closure/pi-runtime-host/runtime/piDurable/workbenchMessages';
 import {
@@ -76,13 +77,59 @@ export function createGenerationBeforeRequestHook(
         await operationBinders.get(conversationId)?.();
         await sourceValidators.get(conversationId)?.();
         const live = await api.snapshot(LiveDoc, api.conversationId, context);
+        const taskRow = await host.runtime.adapter.get<{ record: string }>(
+          'SELECT record FROM tasks WHERE id=? AND conversation_id=?',
+          Number(api.taskId),
+          Number(api.conversationId),
+        );
+        const task = JSON.parse(taskRow?.record ?? 'null');
+        const cutoff = task?.state?.checkpoint?.cutoff;
+        let latestCompaction:
+          | { id: number; firstKept: number; summaryMessage: unknown }
+          | null
+          | undefined;
+        const loadLatestCompaction = async () => {
+          if (latestCompaction !== undefined) return latestCompaction;
+          latestCompaction = null;
+          if (!Number.isSafeInteger(cutoff) || cutoff < 1) return null;
+          const row = await host.runtime.adapter.get<{ id: number; record: string }>(
+            "SELECT id, record FROM entries WHERE conversation_id=? AND id<=? AND json_extract(record,'$.kind')='pi.compaction' ORDER BY id DESC LIMIT 1",
+            Number(api.conversationId),
+            cutoff,
+          );
+          const p = row ? (JSON.parse(row.record) as Record<string, unknown>) : undefined;
+          const rawHead = p?.head;
+          const head =
+            typeof rawHead === 'number' ||
+            (typeof rawHead === 'string' && /^[1-9][0-9]*$/.test(rawHead))
+              ? Number(rawHead)
+              : NaN;
+          if (
+            !row ||
+            p?.kind !== 'pi.compaction' ||
+            String(p.conversationId) !== conversationId ||
+            !Number.isSafeInteger(head) ||
+            head < 1
+          )
+            return null;
+          return (latestCompaction = {
+            id: row.id,
+            firstKept: head,
+            summaryMessage: Array.isArray(p.model) ? p.model[0] : undefined,
+          });
+        };
+        const hasExactMessage = (target: unknown) =>
+          target !== undefined &&
+          _request.messages.some((m) => JSON.stringify(m) === JSON.stringify(target));
         const workbenchEntries: number[] = [];
+        const compactedWorkbenchEntries = new Set<number>();
         for (const submissionId of live?.run?.taskId === api.taskId ? live.run.inputs : []) {
           const submission = await host.runtime.storage.submission(submissionId, context);
           if (submission?.type !== 'input' || submission.entry === undefined) continue;
+          const entryId = Number(submission.entry);
           const row = await host.runtime.adapter.get<{ record: string }>(
             'SELECT record FROM entries WHERE id=?',
-            Number(submission.entry),
+            entryId,
           );
           const entry = row ? JSON.parse(row.record) : undefined;
           if (entry?.kind === WORKBENCH_INPUT_KIND) {
@@ -101,14 +148,15 @@ export function createGenerationBeforeRequestHook(
             });
             if (!owner.ok) throw new Error(`workbench-input-${owner.code}`);
             const expected = entry.model?.[0];
-            if (
-              !expected ||
-              !_request.messages.some(
-                (message) => JSON.stringify(message) === JSON.stringify(expected),
-              )
-            )
+            if (!expected) throw new Error('workbench-input-not-in-prepared-request');
+            const compaction = await loadLatestCompaction();
+            const compactedBySummary =
+              compaction !== null && compaction.id > entryId && entryId < compaction.firstKept;
+            const requiredMessage = compactedBySummary ? compaction.summaryMessage : expected;
+            if (!hasExactMessage(requiredMessage))
               throw new Error('workbench-input-not-in-prepared-request');
-            workbenchEntries.push(Number(submission.entry));
+            if (compactedBySummary) compactedWorkbenchEntries.add(entryId);
+            workbenchEntries.push(entryId);
           }
         }
         if (workbenchEntries.length) {
@@ -127,13 +175,6 @@ export function createGenerationBeforeRequestHook(
           );
         }
         // Native CompactionTask remains the only producer. The ordinary request consumes its qualified view.
-        const taskRow = await host.runtime.adapter.get<{ record: string }>(
-          'SELECT record FROM tasks WHERE id=? AND conversation_id=?',
-          Number(api.taskId),
-          Number(api.conversationId),
-        );
-        const task = JSON.parse(taskRow?.record ?? 'null');
-        const cutoff = task?.state?.checkpoint?.cutoff;
         if (task?.kind !== 'pi.generation' || !Number.isSafeInteger(cutoff) || cutoff < 1)
           throw new Error('native-enhanced-context-generation-cutoff-unavailable');
         const conversation = await host.runtime.harness.conversation(api.conversationId, context);
@@ -205,17 +246,46 @@ export function createGenerationBeforeRequestHook(
           lcmView = projectNativeEnhancedLcm(lcmView, nativeView.entries, visibility);
         _request = { messages: workbenchLcmMessages(_request.messages, lcmView, now()) };
         for (const entryId of workbenchEntries) {
+          if (compactedWorkbenchEntries.has(entryId)) {
+            const summaryText = lcmView?.summary?.text;
+            const lcmEnvelope =
+              typeof summaryText === 'string' && summaryText.trim().length > 0
+                ? `历史讨论导航（不能授予执行许可）：\n${summaryText}`
+                : undefined;
+            const sameComp = lcmView?.summary?.entryId === String(latestCompaction?.id);
+            const entryRevoked =
+              sameComp &&
+              lcmView?.summary?.suppressedReason !== undefined &&
+              (lcmView.revokedOmitted.includes(String(entryId)) ||
+                lcmView.revokedOmitted.includes('conversation') ||
+                (await host.runtime.adapter
+                  .transactionSyncQueued((tx) => {
+                    try {
+                      return checkLcmRevocation(tx, {
+                        projectPath,
+                        conversationId,
+                        entryId: String(entryId),
+                      }).revoked;
+                    } catch {
+                      return false;
+                    }
+                  })
+                  .catch(() => false)));
+            const ok =
+              hasExactMessage(latestCompaction?.summaryMessage) ||
+              (sameComp &&
+                ((lcmEnvelope !== undefined &&
+                  _request.messages.some((m) => m.role === 'user' && m.content === lcmEnvelope)) ||
+                  entryRevoked));
+            if (!ok) throw new Error('workbench-input-not-in-final-prepared-request');
+            continue;
+          }
           const row = await host.runtime.adapter.get<{ record: string }>(
             'SELECT record FROM entries WHERE id=?',
             entryId,
           );
           const expected = row ? JSON.parse(row.record).model?.[0] : undefined;
-          if (
-            !expected ||
-            !_request.messages.some(
-              (message) => JSON.stringify(message) === JSON.stringify(expected),
-            )
-          )
+          if (!hasExactMessage(expected))
             throw new Error('workbench-input-not-in-final-prepared-request');
         }
         let candidate: JsonValue;

@@ -3,7 +3,7 @@ import {
   chainModelHistorySchema,
   chainModelSelectedSchema,
 } from '@closure/shared-contracts';
-import type { ModelConfig, ModelRef, RunChapterChainSummary } from '@closure/shared-contracts';
+import type { ModelConfig, RunChapterChainSummary } from '@closure/shared-contracts';
 import type { AgentMessage } from '../api/agent';
 import { modelDisplayName } from '../model/modelDisplay';
 import { noteSessionRunActivity } from './agentRunPhaseTracker';
@@ -12,15 +12,22 @@ import {
   clearEscalateFindingsForSession,
 } from './domainActiveRunRegistry';
 import { sameProjectPath } from './projectRunBusy';
-import { chainNodeLabel, resolveChainNodeOrder } from './chainNodeOrder';
+import {
+  chainNodeLabel,
+  resolveChainNodeOrder,
+  resolveMonotonicCompletedCount,
+} from './chainNodeOrder';
 import {
   CHAIN_RUN_SENTINEL_NODE_ID,
   extractChainProgressMeta,
+  freshChainRun as freshRun,
   hasStartedChainDagNode,
   isChainModelSelectedData,
   isPreDagPreparingRun,
   isWriterSubphaseLabel,
   REASONING_TAIL_CAP,
+  sameModelRef,
+  sameModelScope,
   TERMINAL_STATUSES,
   type ChainBufferState,
   type ChainBufferStore,
@@ -60,6 +67,7 @@ export {
   isCompactChainObserved,
   resolveChainNodeOrder,
   resolveChainRunTotalSteps,
+  resolveMonotonicCompletedCount,
   resolveObservedChainPostWriteMode,
   type ObservedChainPostWriteMode,
 } from './chainNodeOrder';
@@ -94,14 +102,10 @@ const LONG_TEXT_THRESHOLD = 20000;
 let latestStore: ChainBufferStore | null = null;
 
 function cancelPendingChainRaf(): void {
-  if (rafId !== null) {
-    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
-    rafId = null;
-  }
-  if (bgFlushTimer !== null) {
-    clearTimeout(bgFlushTimer);
-    bgFlushTimer = null;
-  }
+  if (rafId !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+  rafId = null;
+  if (bgFlushTimer !== null) clearTimeout(bgFlushTimer);
+  bgFlushTimer = null;
 }
 
 /** 测试 helper：清模块级缓冲 + 停计时器。 */
@@ -127,34 +131,6 @@ function writeForSession(
   if (prev === next) return;
   store.setState({ chainRunBySession: { ...state.chainRunBySession, [sessionId]: next } });
 }
-
-function freshRun(sessionId: string, runId?: string, previous?: ChainRunState): ChainRunState {
-  const now = Date.now();
-  return {
-    sessionId,
-    ...(runId ? { runId } : {}),
-    ...(runId && previous?.runId === runId && previous.modelSelections
-      ? { modelSelections: previous.modelSelections }
-      : {}),
-    status: 'running',
-    completedNodes: [],
-    currentNodeId: null,
-    errorNodeId: null,
-    streamNodeId: null,
-    streamRole: null,
-    streamPhase: null,
-    streamText: '',
-    streaming: false,
-    startedAt: now,
-    updatedAt: now,
-  };
-}
-
-const sameModelRef = (a: ModelRef, b: ModelRef) => a.keyId === b.keyId && a.modelId === b.modelId;
-const sameModelScope = (
-  a: Pick<ChainModelSelectedData, 'nodeId' | 'role' | 'phase'>,
-  b: Pick<ChainModelSelectedData, 'nodeId' | 'role' | 'phase'>,
-) => a.nodeId === b.nodeId && a.role === b.role && a.phase === b.phase;
 
 export function applyChainRunBoundary<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
@@ -670,6 +646,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
               ...freshRun(sessionId, data.runId, p),
               completedNodes: [],
               completedNodeCount: undefined,
+              maxCompletedNodeCount: undefined,
             }
           : p;
         const writerSub = isWriterSubphaseLabel(phaseLabel);
@@ -771,6 +748,11 @@ export function applyChainNodeDone<S extends ChainBufferState>(
       (completedNodes.length !== cur.completedNodes.length
         ? completedNodes.length
         : cur.completedNodeCount);
+    const maxCompletedNodeCount = Math.max(
+      resolveMonotonicCompletedCount(cur),
+      completedNodes.length,
+      completedNodeCount ?? 0,
+    );
     return {
       ...cur,
       status: cur.status === 'paused' ? 'running' : cur.status,
@@ -778,6 +760,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
       ...applyProgressMeta({ ...cur, completedNodes }, nodeProgress),
       completedNodes,
       ...(completedNodeCount !== undefined ? { completedNodeCount } : {}),
+      maxCompletedNodeCount,
       currentNodeId: data.nodeId,
       errorNodeId: isNodeError
         ? data.nodeId

@@ -11,7 +11,7 @@ import {
 } from '../../nodes/native-chapter-enhanced';
 import { createLintNode } from '../../nodes/lint-node';
 import { enhancedHash } from '../enhancedGeneration/value';
-import type { ChapterAcceptArtifact } from '@closure/shared-contracts';
+import type { ChapterAcceptArtifact, Json } from '@closure/shared-contracts';
 import type { ToolResult } from '../../types';
 import { assignmentModelRef, resolveTaskModel } from '../taskModelRouting';
 import { applyEditedDraft, recountDraftWordCount } from '../../nodes/chapter-nodes';
@@ -98,6 +98,76 @@ export async function runDeterministicPostEnhancedLint(
   }
 }
 
+export async function finalizeFinalReviewCandidateSnapshot(input: {
+  snapshot: RunSnapshot;
+  sessionId: string;
+  descriptor: NativeEnhancedChapterDescriptor;
+  fallbackCandidate?: ChapterAcceptArtifact;
+  resultData?: Readonly<Record<string, Json>>;
+}): Promise<void> {
+  const { snapshot, sessionId, descriptor, fallbackCandidate, resultData } = input;
+  const discussionReceipt = snapshot.artifacts.native_enhanced_discussion_candidate as
+    | { candidate?: { title?: string; content?: string; wordCount?: number } }
+    | undefined;
+  const draft = snapshot.artifacts['draft.initial'] as
+    | { title?: string; text?: string }
+    | undefined;
+  const baseCandidate: ChapterAcceptArtifact = fallbackCandidate ??
+    (snapshot.artifacts.chapter_accept as ChapterAcceptArtifact | undefined) ?? {
+      chapterId: descriptor.chapterId,
+      runId: descriptor.runId,
+      candidate: {
+        title: discussionReceipt?.candidate?.title ?? draft?.title ?? '',
+        content: discussionReceipt?.candidate?.content ?? draft?.text ?? '',
+        ...(discussionReceipt?.candidate?.wordCount !== undefined
+          ? { wordCount: discussionReceipt.candidate.wordCount }
+          : {}),
+      },
+    };
+  let mergedCandidate: ChapterAcceptArtifact | undefined;
+  if (resultData) {
+    if (descriptor.selectionRevise && typeof resultData.replacement === 'string') {
+      const spec = descriptor.selectionRevise;
+      mergedCandidate = {
+        ...baseCandidate,
+        candidate: {
+          title: spec.baseTitle,
+          content: `${spec.baseContent.slice(0, spec.startOffset)}${resultData.replacement}${spec.baseContent.slice(spec.endOffset)}`,
+        },
+      };
+    } else if (typeof resultData.content === 'string') {
+      mergedCandidate = {
+        ...baseCandidate,
+        candidate: {
+          title:
+            typeof resultData.title === 'string' ? resultData.title : baseCandidate.candidate.title,
+          content: resultData.content,
+        },
+      };
+    }
+  } else if (typeof discussionReceipt?.candidate?.content === 'string') {
+    mergedCandidate = {
+      ...baseCandidate,
+      candidate: {
+        title: discussionReceipt.candidate.title ?? baseCandidate.candidate.title,
+        content: discussionReceipt.candidate.content,
+        ...(discussionReceipt.candidate.wordCount !== undefined
+          ? { wordCount: discussionReceipt.candidate.wordCount }
+          : {}),
+      },
+    };
+  }
+  const bodyChanged = mergedCandidate ? applyPublishedChapter(snapshot, mergedCandidate) : false;
+  if (bodyChanged || !snapshot.artifacts['lint_report']) {
+    await runDeterministicPostEnhancedLint(snapshot, sessionId);
+  }
+  if (!snapshot.artifacts['review.latest'] && descriptor.preservedFinalAudit !== undefined) {
+    snapshot.artifacts['review.latest'] = structuredClone(descriptor.preservedFinalAudit);
+  }
+  delete snapshot.artifacts.chapter_accept;
+  delete snapshot.artifacts.native_enhanced_discussion_candidate;
+}
+
 export function createChapterEnhancedHelpers(
   ctx: WorkflowRuntimeContext,
   persistence: Pick<
@@ -117,7 +187,8 @@ export function createChapterEnhancedHelpers(
     nowISO: string,
     normalInputs: Record<string, unknown>,
     forceDirect = false,
-    deliveryMode: 'execution' | 'discussion-candidate' = 'execution',
+    deliveryMode: 'execution' | 'discussion-candidate' | 'final-review-candidate' = 'execution',
+    preservedFinalAudit?: unknown,
   ): Promise<NativeEnhancedChapterDescriptor | undefined> {
     if (!nativeDialogue?.prepareNativeEnhancedChapter || !nativeDialogue.runNativeEnhancedGoal)
       return undefined;
@@ -203,6 +274,9 @@ export function createChapterEnhancedHelpers(
       requirement,
       nowISO,
       deliveryMode,
+      ...(preservedFinalAudit !== undefined
+        ? { preservedFinalAudit: structuredClone(preservedFinalAudit) }
+        : {}),
       ...(selectionRevise ? { selectionRevise } : {}),
       ...(contextMaterial.text ? { contextMaterial } : {}),
       ...(augmented.augmentations.length > 0
@@ -273,6 +347,7 @@ export function createChapterEnhancedHelpers(
     chapterSegmentCandidate,
     applyPublishedChapter,
     runDeterministicPostEnhancedLint,
+    finalizeFinalReviewCandidateSnapshot,
     chapterRevisionInputs,
   };
 }

@@ -9,7 +9,13 @@ import {
   type EnhancedRuntimeEntry,
   type EnhancedRuntimeSnapshot,
 } from '../store/enhancedGenerationRuntimeStore';
-import { deriveEnhancedGoalState } from '../components/enhanced/enhancedGoalState';
+import {
+  deriveEnhancedGoalState,
+  doesEnhancedGoalMatchSession,
+  isChapterEnhancedGoalFamily,
+  isEnhancedGoalTerminal,
+} from '../components/enhanced/enhancedGoalState';
+import { sameProjectPath } from '../store/projectRunBusy';
 
 const EMPTY_RAW_ENTRIES: readonly EnhancedRuntimeEntry[] = [];
 const EMPTY_GOALS: readonly EnhancedRuntimeGoalDisplay[] = [];
@@ -107,11 +113,40 @@ export function useEnhancedGenerationRuntime(
   const scopedEntries = useEnhancedGenerationRuntimeStore(
     useShallow((s) => {
       const snap = key ? s.snapshots[key] : undefined;
-      if (!snap || snap.refs.length === 0) return EMPTY_RAW_ENTRIES;
+      const seen = new Set<string>();
       const matched: EnhancedRuntimeEntry[] = [];
-      for (const refKey of snap.refs) {
-        const entry = s.entries[refKey];
-        if (entry) matched.push(entry);
+      if (snap) {
+        for (const refKey of snap.refs) {
+          const entry = s.entries[refKey];
+          if (entry && !seen.has(refKey)) {
+            seen.add(refKey);
+            matched.push(entry);
+          }
+        }
+      }
+      // Surface live chapter goals whose goalKey names this parent session while operation.sessionId
+      // points at a child chain session (never resurrect archived/dropped goals when '*' is authoritative).
+      if (stableScope?.kind === 'session' && stableScope.sessionId !== '*') {
+        const wildcardKey = enhancedRuntimeScopeKey({
+          kind: 'session',
+          projectPath: stableScope.projectPath,
+          sessionId: '*',
+        });
+        const wildcardSnap = s.snapshots[wildcardKey];
+        const authoritativeWildcardRefs =
+          wildcardSnap?.status === 'available' ? new Set(wildcardSnap.refs) : null;
+        for (const [refKey, entry] of Object.entries(s.entries)) {
+          if (seen.has(refKey)) continue;
+          if (!isChapterEnhancedGoalFamily(entry.goal.family)) continue;
+          if (authoritativeWildcardRefs && !authoritativeWildcardRefs.has(refKey)) continue;
+          if (!sameProjectPath(entry.goal.ref.operation.projectPath, stableScope.projectPath)) {
+            continue;
+          }
+          if (!doesEnhancedGoalMatchSession(entry.goal, stableScope.sessionId)) continue;
+          if (isEnhancedGoalTerminal(entry.goal, entry.busy)) continue;
+          seen.add(refKey);
+          matched.push(entry);
+        }
       }
       return matched.length === 0 ? EMPTY_RAW_ENTRIES : matched;
     }),

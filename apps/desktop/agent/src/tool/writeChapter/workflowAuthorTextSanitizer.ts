@@ -106,6 +106,36 @@ export const INTERNAL_FIELD_REPLACEMENTS: ReadonlyArray<ReplacementRule> = [
   ],
 ];
 
+const AUDIT_PROSE_TOKEN_REPLACEMENTS: ReadonlyArray<ReplacementRule> = [
+  [/[（(]\s*`?accept_as_truth`?\s*[）)]/gi, ''],
+  [/[（(]\s*`?escalate_accepted`?\s*[）)]/gi, ''],
+  [/\[\s*`?organic_elevation`?\s*\]\s*/gi, '【自然升华】'],
+  [/([为是：:=])\s*`?organic_elevation`?(?![A-Za-z0-9_])/gi, '$1自然升华'],
+  [/\borganic_elevation\b/gi, '自然升华'],
+  [/([为是：:=])\s*`?accept_as_truth`?(?![A-Za-z0-9_])/gi, '$1采纳为正史'],
+  [/\baccept_as_truth\b/gi, '采纳为正史'],
+  [/\bescalate_accepted\b/gi, '裁决后采纳为正史'],
+  [/([为是：:=])\s*`?execution_drift`?(?![A-Za-z0-9_])/gi, '$1执行偏移'],
+  [/\bexecution_drift\b/gi, '执行偏移'],
+  [
+    /(审核结论|结论|判定|审核结果|审稿结果|总评|复审|终审|初审)(\s*(?:为|是|[:：=]))\s*`?pass`?(?![A-Za-z0-9_])/gi,
+    '$1$2通过',
+  ],
+  [/(非|未|不是|并非|未达)\s*`?pass`?(?![A-Za-z0-9_])/gi, '$1通过'],
+  [/\bseverity\s*=\s*`?block`?(?![A-Za-z0-9_])/gi, '硬拦截'],
+  [/\bseverity\s*=\s*`?warn(?:ing)?`?(?![A-Za-z0-9_])/gi, '软建议'],
+  [/\bblock\s*\/\s*warn(?:ing)?\b/gi, '硬拦截/软建议'],
+  [/(初审|复审|终审|审稿|主审|双目审稿|硬性)\s*`?block`?(?![A-Za-z0-9_])/gi, '$1硬拦截'],
+  [/([一二三四五六七八九十两\d]+\s*(?:处|条|项|个))\s*`?block`?(?![A-Za-z0-9_])/gi, '$1硬拦截'],
+  [/(存在|命中|报|标|触发|仅余|仍有|保留|无)\s*`?block`?(?![A-Za-z0-9_])/gi, '$1硬拦截'],
+  [/(初审|复审|终审|审稿|主审|双目审稿)\s*`?warn(?:ing)?`?(?![A-Za-z0-9_])/gi, '$1软建议'],
+  [
+    /([一二三四五六七八九十两\d]+\s*(?:处|条|项|个))\s*`?warn(?:ing)?`?(?![A-Za-z0-9_])/gi,
+    '$1软建议',
+  ],
+  [/(存在|命中|报|标|触发|仅余|仍有|保留|无)\s*`?warn(?:ing)?`?(?![A-Za-z0-9_])/gi, '$1软建议'],
+];
+
 function formatEntitySlug(slug: string): string {
   return slug
     .split(/[-_]+/)
@@ -132,6 +162,7 @@ export function sanitizeAuthorFacingPauseText(
   out = out.replace(INTERNAL_TOOL_CALL_RE, '');
   out = out.replace(INTERNAL_TOOL_BARE_RE, '相关资料核查');
   for (const rule of INTERNAL_FIELD_REPLACEMENTS) out = applyReplacement(out, rule);
+  for (const rule of AUDIT_PROSE_TOKEN_REPLACEMENTS) out = applyReplacement(out, rule);
   out = out.replace(
     SCENE_COORDINATE_RE,
     (_, ch: string, sc: string) => `第${Number(ch)}章第${Number(sc)}场`,

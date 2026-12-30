@@ -104,6 +104,7 @@ html[data-wallpaper="on"][data-theme="dark"]:not([data-transparency="off"])
 .workbench-queue-drawer {
   flex-shrink: 0;
   margin: var(--space-2xs) calc(var(--space-md) + 12px) 0;
+  max-height: min(30vh, 280px);
   border: 1px solid var(--colorNeutralStroke2);
   border-radius: var(--borderRadiusXLarge);
   background: var(--colorNeutralBackground2);
@@ -111,6 +112,8 @@ html[data-wallpaper="on"][data-theme="dark"]:not([data-transparency="off"])
   font-size: var(--text-xs);
   box-shadow: var(--elevation-4);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
 }
 
@@ -208,6 +211,8 @@ html[data-wallpaper="on"][data-theme="dark"]:not([data-transparency="off"])
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .workbench-queue-drawer__list {

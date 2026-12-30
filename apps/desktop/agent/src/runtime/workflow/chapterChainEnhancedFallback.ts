@@ -16,6 +16,7 @@ import {
 } from '../../contracts/run';
 import type { ChapterCheckpointsAndOperations } from './chapterCheckpointsAndOperations';
 import type { ChapterEnhancedAndRestorers } from './chapterEnhancedAndRestorers';
+import { finalizeFinalReviewCandidateSnapshot } from './chapterEnhancedHelpers';
 import type { WorkflowRuntimeContext } from './types/runtimeOptionsAndLeaderTypes';
 
 type ExecuteSegmentFn = (
@@ -99,6 +100,9 @@ export async function runFinalEnhancedChapterHook(input: {
 
   const deliveryMode: 'execution' | 'discussion-candidate' =
     workbenchState === 'execution' ? 'execution' : 'discussion-candidate';
+  const willPauseForFinalReview =
+    deliveryMode === 'execution' &&
+    decideCheckpointPause(stage, snap, checkpointMode).action === 'pause';
   if (
     deliveryMode === 'execution' &&
     !(await runtime.qualifyChapterLanding(
@@ -110,12 +114,19 @@ export async function runFinalEnhancedChapterHook(input: {
   ) {
     return decideCheckpointPause(stage, snap, checkpointMode);
   }
+  const preservedFinalAudit = willPauseForFinalReview
+    ? structuredClone(snap.artifacts['review.latest'])
+    : undefined;
   snap.artifacts.chapter_accept = accepted;
   if (deliveryMode === 'execution' && !isChapterFinalLandingReady(snap))
     throw new Error('native-manual-chapter-final-checkpoint-unready');
-  persistChainSnapshot(parentSessionId, stage, snap);
-  await persistDurableChainCheckpoint(parentSessionId, stage, snap, childSessionId);
+  if (!willPauseForFinalReview) {
+    persistChainSnapshot(parentSessionId, stage, snap);
+    await persistDurableChainCheckpoint(parentSessionId, stage, snap, childSessionId);
+  }
 
+  const effectiveDeliveryMode: 'execution' | 'discussion-candidate' | 'final-review-candidate' =
+    willPauseForFinalReview ? 'final-review-candidate' : deliveryMode;
   const enhanced = await prepareChapterEnhanced(
     snap,
     parentSessionId,
@@ -125,7 +136,8 @@ export async function runFinalEnhancedChapterHook(input: {
     nowISO,
     originalCandidateArtifacts,
     preChainDirectTrigger,
-    deliveryMode,
+    effectiveDeliveryMode,
+    preservedFinalAudit,
   );
   if (enhanced) {
     let initialNormal = true;
@@ -184,6 +196,18 @@ export async function runFinalEnhancedChapterHook(input: {
       consumer,
     );
     if (!result.view.completed) return { action: 'pause' };
+    if (willPauseForFinalReview) {
+      await finalizeFinalReviewCandidateSnapshot({
+        snapshot: snap,
+        sessionId: parentSessionId,
+        descriptor: enhanced,
+        fallbackCandidate: accepted,
+        ...(result.data ? { resultData: result.data } : {}),
+      });
+      persistChainSnapshot(parentSessionId, stage, snap);
+      await persistDurableChainCheckpoint(parentSessionId, stage, snap, childSessionId);
+      return { action: 'pause' };
+    }
     if (deliveryMode === 'execution') {
       if (!snap.artifacts.native_manual_pre_extraction_landing)
         throw new Error('native-enhanced-chapter-publication-unproved');
@@ -230,6 +254,11 @@ export async function runFinalEnhancedChapterHook(input: {
       return { action: 'pause' };
     }
     return decideCheckpointPause(stage, snap, checkpointMode);
+  }
+
+  if (willPauseForFinalReview) {
+    delete snap.artifacts.chapter_accept;
+    return { action: 'pause' };
   }
 
   if (deliveryMode === 'execution') {
