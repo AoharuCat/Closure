@@ -1129,4 +1129,57 @@ describe('CR-wave-b-3：executeChainToolCall 权威冻结 readContext 与 native
     expect(observedCtx?.readContext).toBe(callerReadContext);
     expect(observedCtx?.nativeTurnReference).toBe(callerTurnRef);
   });
+
+  it('活跃 chapterOperation 下 diagnose_impacts 继承 authoritative readContext 与 nativeTurnReference', async () => {
+    const authoritativeReadContext = makeReadContext({
+      pov: { kind: 'author' },
+      h: { kind: 'whole-book-author-plan' },
+      t: { kind: 'unknown', reason: 'no-chapter-time' },
+      allowAdult: false,
+    });
+    const authoritativeTurnRef = {
+      sessionId: 'sess-authoritative',
+      originalRequestId: 'req-authoritative',
+    };
+    const op = {
+      projectPath: 'C:/tmp/gw-proj',
+      readToolContext: () => ({
+        sessionId: 'sess-authoritative',
+        projectPath: 'C:/tmp/gw-proj',
+        abort: new AbortController().signal,
+        readContext: authoritativeReadContext,
+        nativeTurnReference: authoritativeTurnRef,
+      }),
+      runTool: async () => {
+        throw new Error('read-only tool must not invoke runTool');
+      },
+    } as unknown as NativeChapterOperation;
+
+    let observedCtx: ToolContext | undefined;
+    const tool: ToolDefinition = {
+      id: 'diagnose_impacts',
+      description: 'spy diagnose_impacts',
+      parameters: z.object({}).passthrough(),
+      execute: async (_params, ctx) => {
+        observedCtx = ctx;
+        return { title: 'diagnose_impacts', output: 'ok' };
+      },
+    };
+
+    await runWithNativeChapterOperation(op, () =>
+      executeChainToolCall({
+        tool,
+        toolId: 'diagnose_impacts',
+        params: {},
+        ctx: {
+          ...makeCtx(),
+          readContext: undefined,
+          nativeTurnReference: undefined,
+        },
+      }),
+    );
+
+    expect(observedCtx?.readContext).toBe(authoritativeReadContext);
+    expect(observedCtx?.nativeTurnReference).toBe(authoritativeTurnRef);
+  });
 });

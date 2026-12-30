@@ -255,6 +255,7 @@ export async function executeChainToolCall(input: {
       'find_world_refs',
       'catalog_entries',
       'get_entry',
+      'diagnose_impacts',
     ].includes(input.toolId)
   ) {
     const scope = chapterOperation.readToolContext();
@@ -280,6 +281,25 @@ export async function executeChainToolCall(input: {
         abort: AbortSignal.any([scope.abort, input.ctx.abort]),
       },
     };
+  }
+  if (
+    input.toolId === 'diagnose_impacts' &&
+    !input.ctx.readContext &&
+    input.ctx.nativeTurnReference &&
+    input.ctx.skillExecutor?.resolveNativeReadContext
+  ) {
+    const resolved = await input.ctx.skillExecutor.resolveNativeReadContext(
+      input.ctx.sessionId,
+      input.ctx.nativeTurnReference,
+      undefined,
+    );
+    input.ctx.abort?.throwIfAborted?.();
+    if (resolved?.status === 'qualified') {
+      input = {
+        ...input,
+        ctx: { ...input.ctx, readContext: resolved.context },
+      };
+    }
   }
   const runNativeTool =
     input.ctx.nativeOperationTool ??

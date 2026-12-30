@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { buildNativeReadContext } from '@closure/shared-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -570,5 +572,100 @@ describe('WS-1: unified retrieval modes, source-changed transparency, zero ghost
       closeDb(projectPath);
       rmBestEffort(projectPath);
     }
+  });
+
+  it('inspect_world(mode="impacts") 在普通对话回合缺预置 readContext 时通过 resolveNativeReadContext 实时解析，不可用时保持 fail-closed', async () => {
+    let observedReadContext: ToolContext['readContext'];
+    registry.register({
+      id: 'diagnose_impacts',
+      description: 'spy diagnose_impacts',
+      parameters: z.object({}).passthrough(),
+      execute: async (_params, ctx) => {
+        observedReadContext = ctx.readContext;
+        return {
+          title: 'diagnose_impacts',
+          output: ctx.readContext ? 'qualified-ok' : 'missing-scope',
+          metadata: { ok: Boolean(ctx.readContext) },
+        };
+      },
+    });
+    const inspectWorld = registry.get('inspect_world');
+    expect(inspectWorld).toBeDefined();
+
+    const built = buildNativeReadContext({
+      selection: { version: 1, hBoundary: 'whole-book-author-plan', pov: 'author' },
+      projectPath: 'C:/fake-project',
+      sessionId: 'sess-ws1',
+      workId: 'work-ws1',
+      originalRequestId: 'req-ws1',
+      targetEpisodeId: 'ep-1',
+      episodeOutlines: [{ id: 'ep-1', index: 0 }],
+      novelChapters: [],
+      characterCardIds: [],
+      storyTimeEndByEpisode: [],
+      provenance: { source: 'native-question', questionEntryId: 'q-1', answerEntryId: 'a-1' },
+      hash: (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
+    });
+    if (!built.ok) throw new Error(built.reason);
+
+    const baseTurnRef = { sessionId: 'sess-ws1', originalRequestId: 'req-ws1' };
+    const resolveQualified = vi.fn(async () => ({
+      status: 'qualified' as const,
+      context: built.context,
+    }));
+    const qualifiedRes = await inspectWorld!.execute(
+      { mode: 'impacts' },
+      makeCtx({
+        nativeTurnReference: baseTurnRef,
+        skillExecutor: {
+          executeSkillByName: async () => {
+            throw new Error('unexpected');
+          },
+          runSubagent: async () => {
+            throw new Error('unexpected');
+          },
+          runAgentWithExplicitSystem: async () => {
+            throw new Error('unexpected');
+          },
+          runChapterChain: async () => {
+            throw new Error('unexpected');
+          },
+          resolveNativeReadContext: resolveQualified,
+        },
+      }),
+    );
+    expect(resolveQualified).toHaveBeenCalledWith('sess-ws1', baseTurnRef, undefined);
+    expect(observedReadContext).toBe(built.context);
+    expect(qualifiedRes.metadata?.ok).toBe(true);
+
+    observedReadContext = undefined;
+    const resolveUnavailable = vi.fn(async () => ({
+      status: 'unavailable' as const,
+      reason: 'question-required' as const,
+    }));
+    const unavailableRes = await inspectWorld!.execute(
+      { mode: 'impacts' },
+      makeCtx({
+        nativeTurnReference: baseTurnRef,
+        skillExecutor: {
+          executeSkillByName: async () => {
+            throw new Error('unexpected');
+          },
+          runSubagent: async () => {
+            throw new Error('unexpected');
+          },
+          runAgentWithExplicitSystem: async () => {
+            throw new Error('unexpected');
+          },
+          runChapterChain: async () => {
+            throw new Error('unexpected');
+          },
+          resolveNativeReadContext: resolveUnavailable,
+        },
+      }),
+    );
+    expect(resolveUnavailable).toHaveBeenCalledWith('sess-ws1', baseTurnRef, undefined);
+    expect(observedReadContext).toBeUndefined();
+    expect(unavailableRes.metadata?.ok).toBe(false);
   });
 });
