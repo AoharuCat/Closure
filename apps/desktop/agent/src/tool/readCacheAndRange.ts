@@ -2,14 +2,7 @@ import { createHash } from 'node:crypto';
 import type { EffectiveRatingTrack } from '@closure/shared-contracts';
 import type { ToolContext } from '../types';
 
-/**
- * Phase 1 (W3A): Unified read range slicing (`head`/`tail`/`offsetChar`/`limitChar`),
- * SHA-256 duplicate-read short-circuiting, and compaction-epoch revocation.
- *
- * When context pruning (50%) or summarization (80%) runs, `bumpCompactionEpoch(sessionId)`
- * increments the session epoch and immediately revokes all earlier read receipts so the
- * model is never handed a "still in context" pointer for content that has been pruned.
- */
+/** Unified read range slicing, SHA-256 duplicate-read short-circuiting, and compaction-epoch revocation. */
 
 export const DEFAULT_DEDUP_MIN_CHARS = 320;
 const MAX_TRACKED_SESSIONS = 64;
@@ -650,11 +643,7 @@ function resolveCacheRangeSignature(
   return entries.map(([k, v]) => `${k}=${v}`).join('&');
 }
 
-/**
- * Post-process a successful unified-retrieval facade ToolResult with:
- *   1. Deterministic range reading (`head`/`tail`/`headLines`/`tailLines`/`offsetChar`/`limitChar`), and
- *   2. Session-scoped SHA-256 duplicate-read short-circuiting linked to `compactionEpoch`.
- */
+/** Apply deterministic range slicing and conversation-scoped SHA-256 duplicate-read short-circuiting. */
 export function applyFacadeRangeAndReadCache(input: {
   readonly facadeId: string;
   readonly mode: string;
@@ -671,7 +660,10 @@ export function applyFacadeRangeAndReadCache(input: {
   };
   readonly extra?: Record<string, unknown>;
   readonly skipRangeSlicing?: boolean;
-  readonly ctx: Pick<ToolContext, 'sessionId' | 'readContext' | 'nativeOccurrence'>;
+  readonly ctx: Pick<
+    ToolContext,
+    'sessionId' | 'readContext' | 'nativeOccurrence' | 'nativeTurnReference'
+  >;
 }): { title: string; output: string; metadata?: Record<string, unknown> } {
   const { result, extra } = input;
   if (result.metadata?.ok === false || result.output.startsWith('Error:')) return { ...result };
@@ -695,9 +687,10 @@ export function applyFacadeRangeAndReadCache(input: {
     extra.dedupMinChars >= 0
       ? extra.dedupMinChars
       : DEFAULT_DEDUP_MIN_CHARS;
+  const cacheSessionId = input.ctx.nativeTurnReference?.sessionId?.trim() || input.ctx.sessionId;
 
   const dedup = evaluateDuplicateReadShortCircuit({
-    sessionId: input.ctx.sessionId,
+    sessionId: cacheSessionId,
     resourceKey: `${input.facadeId}:${input.mode}:${input.resourceKey}`,
     label: input.label,
     content: effectiveContent,

@@ -9,11 +9,11 @@
     "no-bare-renderer-localstorage": 0,
     "no-cross-package-relative-escape": 0,
     "no-renderer-forbidden-import": 0,
-    "no-god-file-over-800-lines": 378,
+    "no-god-file-over-800-lines": 377,
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 353,
+    "no-new-file-over-500-lines": 354,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
@@ -100,10 +100,10 @@
       "file": "apps/desktop/agent/src/nodes/brief-compiler-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4373 lines (limit 800)",
-      "line": 4373,
+      "sample": "4368 lines (limit 800)",
+      "line": 4368,
       "count": 1,
-      "maxLines": 4373
+      "maxLines": 4368
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/chapter-chain.ts|<file-lines>|max-lines:800",
@@ -155,10 +155,10 @@
       "file": "apps/desktop/agent/src/nodes/multi-review-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1246 lines (limit 800)",
-      "line": 1246,
+      "sample": "1244 lines (limit 800)",
+      "line": 1244,
       "count": 1,
-      "maxLines": 1246
+      "maxLines": 1244
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/native-chapter-enhanced.ts|<file-lines>|max-lines:800",
@@ -192,17 +192,6 @@
       "line": 1299,
       "count": 1,
       "maxLines": 1299
-    },
-    {
-      "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/revision-optimizer-node.ts|<file-lines>|max-lines:800",
-      "rule": "no-god-file-over-800-lines",
-      "file": "apps/desktop/agent/src/nodes/revision-optimizer-node.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:800",
-      "sample": "880 lines (limit 800)",
-      "line": 880,
-      "count": 1,
-      "maxLines": 880
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/storytime-drift-node.ts|<file-lines>|max-lines:800",
@@ -254,10 +243,10 @@
       "file": "apps/desktop/agent/src/nodes/writer-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2695 lines (limit 800)",
-      "line": 2695,
+      "sample": "2694 lines (limit 800)",
+      "line": 2694,
       "count": 1,
-      "maxLines": 2695
+      "maxLines": 2694
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/prose/negativeMicroProbe.ts|<file-lines>|max-lines:800",
@@ -4378,10 +4367,21 @@
       "file": "apps/desktop/agent/src/nodes/research-verifier.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "530 lines (limit 500)",
-      "line": 530,
+      "sample": "522 lines (limit 500)",
+      "line": 522,
       "count": 1,
-      "maxLines": 530
+      "maxLines": 522
+    },
+    {
+      "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/revision-optimizer-node.ts|<file-lines>|max-lines:500",
+      "rule": "no-new-file-over-500-lines",
+      "file": "apps/desktop/agent/src/nodes/revision-optimizer-node.ts",
+      "symbol": "<file-lines>",
+      "anchor": "max-lines:500",
+      "sample": "761 lines (limit 500)",
+      "line": 761,
+      "count": 1,
+      "maxLines": 761
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/screenwritingProseAuditor.ts|<file-lines>|max-lines:500",
@@ -4565,10 +4565,10 @@
       "file": "apps/desktop/agent/src/tool/readCacheAndRange.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "785 lines (limit 500)",
-      "line": 785,
+      "sample": "778 lines (limit 500)",
+      "line": 778,
       "count": 1,
-      "maxLines": 785
+      "maxLines": 778
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/tool/writeChapter/preWriteValveInput.ts|<file-lines>|max-lines:500",

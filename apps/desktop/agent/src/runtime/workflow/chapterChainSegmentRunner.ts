@@ -91,6 +91,7 @@ export function createChapterChainSegmentRunner(input: {
   const { generateImpl, nativeDialogue, runtime } = ctx;
   const { persistChainSnapshot, persistDurableChainCheckpoint } = chapterOps;
   let archivedDraftArtifact: unknown;
+  let archivedDraftText: string | undefined;
 
   const executeChapterSegment = (
     artifacts: Record<string, unknown>,
@@ -185,11 +186,30 @@ export function createChapterChainSegmentRunner(input: {
                     childSession.id,
                   );
                   if (snap.status === 'aborted' || signal.aborted) return { action: 'continue' };
-                  if (stage === 'draft') {
-                    const draft = snap.artifacts['draft.initial'] as { text?: unknown } | undefined;
-                    if (draft && draft !== archivedDraftArtifact) {
+                  if (stage === 'draft' || stage === 'revision-guard') {
+                    const draft = snap.artifacts['draft.initial'] as
+                      | { text?: unknown; passageText?: unknown }
+                      | undefined;
+                    const revisionGuard = snap.artifacts['revision_guard'] as
+                      | { verdict?: unknown; skipped?: unknown }
+                      | undefined;
+                    const allowArchiveAtStage =
+                      stage === 'draft' ||
+                      (stage === 'revision-guard' &&
+                        revisionGuard?.skipped !== true &&
+                        revisionGuard?.verdict === 'clean');
+                    const hasPendingPassage =
+                      typeof draft?.passageText === 'string' && draft.passageText.trim().length > 0;
+                    const draftText = typeof draft?.text === 'string' ? draft.text : '';
+                    // Defer draft-v*.md archival for anchored revisions until revision-guard splices passageText.
+                    if (
+                      allowArchiveAtStage &&
+                      draft &&
+                      draft !== archivedDraftArtifact &&
+                      !hasPendingPassage &&
+                      draftText !== archivedDraftText
+                    ) {
                       const episodeId = resolveEpisodeId(snap.artifacts['chapter_brief_input']);
-                      const draftText = typeof draft.text === 'string' ? draft.text : '';
                       const file = await writeDraftCheckpointArchive(
                         childSession.projectPath,
                         episodeId,
@@ -197,8 +217,9 @@ export function createChapterChainSegmentRunner(input: {
                       );
                       if (file) {
                         archivedDraftArtifact = draft;
+                        archivedDraftText = draftText;
                         logger.info(
-                          { sessionId: parentSessionId, episodeId, file },
+                          { sessionId: parentSessionId, episodeId, file, stage },
                           'chapter chain: draft checkpoint 草稿已落章档案（审阅卡只是视图，正文不随卡片蒸发）',
                         );
                       }

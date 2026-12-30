@@ -102,6 +102,33 @@ export const normSnippetKey = (quote: string): string =>
     .slice(0, 24)
     .toLowerCase();
 
+const BRACKET_PARA_TAG_RE =
+  /\[P([1-9]\d{0,3})\]\s*[-–—~到至]\s*\[P([1-9]\d{0,3})\]|\[P([1-9]\d{0,3})(?:\s*[-–—~到至]\s*P?([1-9]\d{0,3}))?\]/gi;
+const CN_PARA_TAG_RE = /第\s*([1-9]\d{0,3})(?:\s*[-–—~到至]\s*([1-9]\d{0,3}))?\s*段/g;
+const BARE_PARA_TAG_RE =
+  /(?<![A-Za-z0-9/])P([1-9]\d{0,3})(?:\s*[-–—~到至]\s*P?([1-9]\d{0,3}))?(?![A-Za-z0-9])/gi;
+const PARA_PRIORITY_SUFFIX_RE =
+  /^(?:\s*(?:级|问题|阻塞|建议|缺陷|风险|类|项|优先|告警|警告|错误|blocker\b|issue\b|warn(?:ing)?\b|priority\b|level\b)|-level\b|\/P?[0-3](?![A-Za-z0-9]))/i;
+
+function extractParagraphTag(text: string): string | undefined {
+  for (const m of text.matchAll(BRACKET_PARA_TAG_RE)) {
+    const a = m[1] ?? m[3];
+    const b = m[2] ?? m[4];
+    if (a) return b ? `P${a}-P${b}` : `P${a}`;
+  }
+  for (const m of text.matchAll(CN_PARA_TAG_RE)) {
+    if (m[1]) return m[2] ? `P${m[1]}-P${m[2]}` : `P${m[1]}`;
+  }
+  for (const m of text.matchAll(BARE_PARA_TAG_RE)) {
+    const idx = m.index ?? 0;
+    const endIdx = idx + m[0].length;
+    if (/(?<![A-Za-z0-9])P0\s*[-–—~到至/]\s*$/i.test(text.slice(0, idx))) continue;
+    if (PARA_PRIORITY_SUFFIX_RE.test(text.slice(endIdx))) continue;
+    if (m[1]) return m[2] ? `P${m[1]}-P${m[2]}` : `P${m[1]}`;
+  }
+  return undefined;
+}
+
 export function mapAuditorFinding(
   f: SceneCraftAuditFinding,
   options?: {
@@ -113,9 +140,14 @@ export function mapAuditorFinding(
   const isProse = f.dimension === 'prose_scale' || f.dimension === 'novel_translation';
   const prefix = isProse ? 'ProseCraft' : 'SceneCraft';
   const dimName = 'scene-craft-fidelity';
+  const quoted = f.evidence.match(/[「“"『]([^」”"』]{2,120})[」”"』]/)?.[1]?.trim();
+  const para =
+    extractParagraphTag(f.evidence) ??
+    extractParagraphTag(f.recommendation) ??
+    extractParagraphTag(f.sceneId);
+  const quoteBase = quoted || f.evidence.split(/[｜|]/)[0]!.trim().slice(0, 80);
   const quote =
-    f.evidence.match(/[「“"『]([^」”"』]{2,120})[」”"』]/)?.[1]?.trim() || f.evidence.slice(0, 80);
-  const para = f.evidence.match(/\[?(P\d+)\]?/i)?.[1]?.toUpperCase();
+    para && !extractParagraphTag(quoteBase) && !quoted ? `[${para}] ${quoteBase}` : quoteBase;
   const location = para ? `${para} (${f.sceneId})` : f.sceneId;
 
   if (f.classification === 'organic_elevation') {

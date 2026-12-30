@@ -528,7 +528,7 @@ describe('createResearchVerifier — 核实子循环', () => {
     expect(outA.kind).toBe(outB.kind);
   });
 
-  it('fetchAmmo seam 注入生效（弹药来自机械统计，随请求递入非核实期自算）', async () => {
+  it('fetchAmmo seam 注入生效（弹药来自机械统计，随请求递入非核实期自算；弹药降级不把 4/4 pass 误降级为 degraded）', async () => {
     const fetchAmmo = vi.fn(
       async (): Promise<VerifierAmmo> => ({
         intervals: [],
@@ -542,10 +542,13 @@ describe('createResearchVerifier — 核实子循环', () => {
         textRound(`${JSON.stringify(passVerdict())}\n<VERIFICATION_VERDICT_READY>`),
       );
     const verifier = createResearchVerifier(makeVerifierDeps(generate, { fetchAmmo }));
-    await verifier(verifyInput({ episodeId: 'ep-42' }));
+    const outcome = await verifier(verifyInput({ episodeId: 'ep-42' }));
     expect(fetchAmmo).toHaveBeenCalledTimes(1);
     expect(fetchAmmo.mock.calls[0][0].episodeId).toBe('ep-42');
-    // 降级注记进稳定前缀（弹药部分不可得可见）。
+    // 降级注记进稳定前缀（弹药部分不可得可见），但绝不把已核实 4/4 pass 降级为 degraded:true。
     expect(generate.mock.calls[0][0][0].content).toContain('世界状态查询不可用');
+    expect(generate.mock.calls[0][0].at(-1)?.content ?? '').toContain('archive_issues');
+    expect(outcome).toEqual({ kind: 'pass', verdict: passVerdict() });
+    expect('degraded' in outcome).toBe(false);
   });
 });

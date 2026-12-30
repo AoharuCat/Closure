@@ -259,18 +259,9 @@ export interface ResearchVerifierDeps {
     reason: string;
     attempt: number;
   }) => void;
-  /**
-   * 09-13 子2 W1（design §1 思考流）：核实子循环流回调——**reasoning-only**（verdict 是
-   * JSON 产物，text 滤除不上行——mirror writer-node 通道政策「text 仅阶段二」）。chapter-chain
-   * 装配注入（补 nodeId/role + phase='research' → workflow onNodeDelta）。缺省不开（零回归）。
-   */
+  /** 核实子循环 reasoning-only 流回调（text 滤除不上行）。 */
   onDelta?: (d: { messageId: string; channel: 'text' | 'reasoning'; delta: string }) => void;
-  /**
-   * 09-13 子2 W4（design §3）：链内工具调用观测回调（mirror WriterNodeDeps.onToolCall——
-   * 核实子循环的只读十四件工具调用上行，同节点位 draft-writer-agent）。chapter-chain 装配
-   * 注入（补 nodeId 转 ChainStreamEvent 'chain-tool'）。缺省不开（零回归）。
-   * CR 批 CR-11：payload 可携 `nodeId?`（下方 native conversation deps 注入归属节点位）。
-   */
+  /** 链内工具调用观测回调。 */
   onToolCall?: (d: {
     nodeId?: string;
     toolName: string;
@@ -298,7 +289,7 @@ const VERIFIER_PROMPT = [
   '- 任务卡点名的实体/场是否都有核查记录；关键事实的出处是否真实可查（可抽查）；从任务卡反向审视是否仍有缺漏。',
   '- 发现缺漏 → 填 gaps（desc 仅写作者可读的纯中文业务描述，工具名/文件路径等技术线索一律只放 source_hint，不要替写手查好塞内容）；设定卡疑似过时/矛盾 → archive_issues。',
   '- 矛盾四分法判别（严禁把创作张力或议会/任务卡范围内的局部细节扩写误杀为吃书阻断）：',
-  '  1) 客观事实吃书（时间线/生死/地理/硬设定冲突）→ contradictionCategory="fact_error"，checklist.contradictions_zero=false 且 escalate=true（阻断上报）；',
+  '  1) 客观事实吃书（仅限与已发布前文 1..N-1 章或世界硬宪法直接冲突；已被作者确认的 chapter_brief/plan_review 明确覆盖的旧 scene_graph/asset_cards 差异归 archive_issues，非 fact_error）→ contradictionCategory="fact_error"，checklist.contradictions_zero=false 且 escalate=true（阻断上报）；',
   '  2) 结构性戏剧张力源（立场/利益/誓言冲突）→ contradictionCategory="dramatic_tension"，checklist.contradictions_zero=true 且 escalate=false（放行并保护张力）；',
   '  3) 主观认知差或言不由衷（角色受视角局限/欺骗/偏见）→ contradictionCategory="subjective_cognition"，checklist.contradictions_zero=true 且 escalate=false（放行并隔离视点）；',
   '  4) 刻意诗意留白与悬念 → contradictionCategory="poetic_ambiguity"，checklist.contradictions_zero=true 且 escalate=false（放行勿填死）；',
@@ -382,8 +373,7 @@ export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifi
       const prepared = await prepareInputs(input);
       const missing = prepared.missing ?? [];
 
-      // 工具环境预检（mirror writer-node 边界②）：部分 miss = 接线缺陷（响亮，不静默残缺开跑）；
-      // 全 miss = 工具环境不可用 → graceful pass（核实增强缺失，写作照常；R2-盲3 degraded 标记）。
+      // 工具环境预检：全 miss 或部分 miss 一律 Fail-Closed 拒放行。
       if (missing.length === VERIFIER_TOOL_IDS.length) {
         logger.error('research-verifier: tools unavailable → fail-closed (拒绝无工具假 pass)');
         return finish({
@@ -471,11 +461,13 @@ export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifi
         input.approvedDeviations,
         input.planOverrideAck,
       );
-      return finish(
-        outcome.kind === 'pass' && prepared.ammo.degradedReasons.length
-          ? { ...outcome, degraded: true }
-          : outcome,
-      );
+      const ammoDegradedReasons = prepared.ammo.degradedReasons;
+      if (ammoDegradedReasons.length > 0)
+        logger.info(
+          { episodeId: input.episodeId, outcomeKind: outcome.kind, ammoDegradedReasons },
+          'research-verifier: advisory ammo partial (observability only)',
+        );
+      return finish(outcome);
     } catch (err) {
       if (isAbortError(err) || err instanceof NativeAgentLoopUnavailableError) throw err; // 取消语义：传播（writer-node 重抛给 chainRunner）。
       const message = err instanceof Error ? err.message : String(err);

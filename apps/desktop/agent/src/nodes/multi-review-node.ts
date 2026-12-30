@@ -77,7 +77,7 @@ import { generate as defaultGenerate } from '../provider/ipc-provider';
 import * as taskRouting from '../runtime/taskModelRouting';
 import * as authorialReview from './authorialReviewAdjudication';
 import * as standaloneRev from './standaloneChapterReview';
-import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
+import type { AgentNode, NodeResult, NodeRunInput } from '../contracts/run';
 import type { SessionInlineImage, ToolContext } from '../types';
 
 export const MULTI_REVIEW_ALLOWED_TOOLS: readonly string[] = [...ALL_CORE_READONLY_TOOL_IDS];
@@ -999,42 +999,40 @@ function collectAuthorLockedSceneIds(sceneGraph: SceneGraph | undefined): Set<st
 export function createMultiReviewNode(
   deps: ChapterLlmNodeDeps & { disableTools?: boolean },
 ): AgentNode {
-  let activeRun: RunSnapshot | undefined;
-  const wrappedGenerate: GenerateFn = async (messages, system, _tools, abortSignal, opts) => {
-    const out = await runBoundedInChainReadonlyToolLoop({
-      nodeId: 'multi-review-agent',
-      childRole: 'multi-review',
-      projectPath: activeRun?.projectPath ?? '',
-      artifacts: activeRun?.artifacts ?? {},
-      allowedToolIds: MULTI_REVIEW_ALLOWED_TOOLS,
-      messages: [...messages],
-      system,
-      generate: deps.generate,
-      abortSignal,
-      genOpts: opts,
-    });
-    return { content: out.content, finishReason: 'stop' };
-  };
-  const baseNode = createBaseReaderAuditNode(
-    deps.disableTools ? deps : { ...deps, generate: wrappedGenerate },
-  );
+  const staticBaseNode = createBaseReaderAuditNode(deps);
   return {
-    contract: baseNode.contract,
+    contract: staticBaseNode.contract,
     async run(input: NodeRunInput): Promise<NodeResult> {
-      activeRun = input.run;
       const draftBefore = (input.run.artifacts['draft.initial'] ??
         input.run.artifacts['draft.final'] ??
         input.run.artifacts['draft.revised']) as { text?: unknown } | undefined;
       const chapterTextBefore = typeof draftBefore?.text === 'string' ? draftBefore.text : '';
-      const prevRound =
-        typeof input.run.artifacts['dual_review_round'] === 'number'
-          ? input.run.artifacts['dual_review_round']
-          : 0;
-      const currentRound = prevRound + 1;
-      const previousDraftText =
-        typeof input.run.artifacts['dual_review_previous_draft'] === 'string'
-          ? input.run.artifacts['dual_review_previous_draft']
-          : undefined;
+      const rawPrevRound = input.run.artifacts['dual_review_round'];
+      const currentRound = (typeof rawPrevRound === 'number' ? rawPrevRound : 0) + 1;
+      const activeRound = Math.max(currentRound, (input.run.revisionCount ?? 0) + 1);
+      const rawPrevDraft = input.run.artifacts['dual_review_previous_draft'];
+      const previousDraftText = typeof rawPrevDraft === 'string' ? rawPrevDraft : undefined;
+      const baseNode = deps.disableTools
+        ? staticBaseNode
+        : createBaseReaderAuditNode({
+            ...deps,
+            generate: async (messages, system, _tools, abortSignal, opts) => {
+              const out = await runBoundedInChainReadonlyToolLoop({
+                nodeId: 'multi-review-agent',
+                childRole: 'multi-review',
+                projectPath: input.run.projectPath,
+                artifacts: input.run.artifacts,
+                allowedToolIds: MULTI_REVIEW_ALLOWED_TOOLS,
+                messages: [...messages],
+                system,
+                generate: deps.generate,
+                abortSignal,
+                genOpts: opts,
+                maxToolRounds: activeRound >= 2 ? 2 : 3,
+              });
+              return { content: out.content, finishReason: 'stop' };
+            },
+          });
 
       const epId = strOf(asRecord(input.run.artifacts['chapter_brief_input'])?.episodeId);
       const allowAdultForReview = resolveChapterAllowAdult(

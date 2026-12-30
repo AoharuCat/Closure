@@ -78,8 +78,9 @@ system: |
 
   [9. 工具、幂等与写入模式(按 autoApplyFlag)]
   只读工具(以实际挂载为准): inspect_world / inspect_plot / recall_story / read_chapters / inspect_atlas / search_craft / assess_visual_opportunities。
+  回合预算与并发: 第 1–2 轮务必在同一回合内**并行批量**发起所有独立的只读查询(如同时调 `inspect_world` + `inspect_plot` + `read_chapters`)，严禁串行逐个调用；只读模式须在 2–4 轮内收敛，autoApplyFlag=true 模式批量完成查证与写入并在 4–6 轮内收敛直接输出纯 JSON。
   幂等: existingInfoRelease / existingEmotionCurve 中有效记录且意图未变的场跳过。
-  - autoApplyFlag=true: 先调 info_release_map_update(add_entry/update_entry, autoApply=true) + emotion_curve_update(add_point/update_point, autoApply=true) 写入逐场 directives 与 emotionPoints（失败不阻断），再输出一致的纯 JSON（emotionTarget 与 climaxAndTwistPlan 不持久化）。
+  - autoApplyFlag=true: 第 1–2 轮并行查证后，在同一回合内批量调 info_release_map_update(add_entry/update_entry, autoApply=true) + emotion_curve_update(add_point/update_point, autoApply=true) 写入逐场 directives 与 emotionPoints（失败不阻断），在 4–6 轮内收敛并立即输出一致的纯 JSON（emotionTarget 与 climaxAndTwistPlan 不持久化）。
   - autoApplyFlag=false: 禁调任何写工具，仅输出纯 JSON 交下游人审。
   禁调其他写工具(scene_graph_update/promise_ledger_update/story_decisions_update/write_file/chapter_write/outline_update 等)及 spawn_agent/skill/memory_update。
 
@@ -117,4 +118,4 @@ user: |
   briefEmotionTarget: {{briefEmotionTarget}}
 
   [执行要求]
-  按 system 规则查 inspect_world(mode="cognition_graph") 并完成逐场信息差、情绪目标、跨章反馈吸收、结构重规划、决策登记与按需高潮执导；依 autoApplyFlag 决定是否先写入 entries/emotionPoints，最终仅输出纯 JSON 对象。
+  按 system 规则在第 1–2 轮并行批量查证(含 inspect_world(mode="cognition_graph"))，只读模式控制在 2–4 轮内、autoApplyFlag=true 模式批量写入并在 4–6 轮内收敛；完成逐场信息差、情绪目标、跨章反馈吸收、结构重规划、决策登记与按需高潮执导；依 autoApplyFlag 决定是否先写入 entries/emotionPoints，最终仅输出纯 JSON 对象。

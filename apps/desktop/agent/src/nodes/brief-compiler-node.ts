@@ -135,6 +135,12 @@ import {
   WRITING_MEMORY_INSTRUCTIONS,
   type WritingMemoryPacket,
 } from './writing-memory';
+import {
+  buildWritingMemoryCacheKey,
+  canReuseCachedWritingMemory,
+  isSubstantiveHealthyWritingMemory,
+  mergeCompiledWritingMemoryFallback,
+} from './briefWritingMemoryCacheHelper';
 import { currentNativeChapterOperation } from './native-chapter-operation';
 import { registry } from '../tool/registry';
 import { executeRemoteTool } from '../tool/remote';
@@ -4270,57 +4276,46 @@ export function createBriefCompilerNode(deps?: { llmDeps?: LlmNodeDeps }): Agent
       }
       const result = { data: patched.data };
 
-      const existingWritingMemory =
-        run.artifacts['writing_memory'] &&
-        typeof run.artifacts['writing_memory'] === 'object' &&
-        !Array.isArray(run.artifacts['writing_memory'])
-          ? (run.artifacts['writing_memory'] as Record<string, unknown>)
-          : undefined;
-      const compiledMemory = await compileWritingMemory({
-        run,
+      const existingWritingMemory = asPlainObject(run.artifacts['writing_memory']);
+      const hadPriorWmMeta = asPlainObject(run.artifacts['writing_memory_meta']) !== undefined;
+      const wmKey = buildWritingMemoryCacheKey({
+        runId: run.runId,
         episodeId,
-        brief: result.data,
-        graph: sceneGraph,
+        targetChapterId: targetChapterIdForBrief,
+        artifacts: run.artifacts,
+        allowAdult,
+        rulesConfig,
+        chapterOverrides,
+        pinnedCardIds: extractPinnedCardIdsSync(
+          run.projectPath,
+          run.artifacts,
+          targetChapterIdForBrief,
+          episodeId,
+        ),
+        briefData: result.data,
+        nativeOp: currentNativeChapterOperation(),
       });
-      const compiledHasActual = Boolean(
-        compiledMemory.actual.state !== undefined ||
-          compiledMemory.actual.evidence !== undefined ||
-          compiledMemory.actual.domain !== undefined ||
-          compiledMemory.actual.cognition !== undefined ||
-          compiledMemory.actual.support !== undefined,
-      );
-      const existingPrefetchedWorld =
-        existingWritingMemory?.prefetchedWorld &&
-        typeof existingWritingMemory.prefetchedWorld === 'object' &&
-        !Array.isArray(existingWritingMemory.prefetchedWorld)
-          ? (existingWritingMemory.prefetchedWorld as WritingMemoryPacket['prefetchedWorld'])
-          : undefined;
-      const resolvedPrefetchedWorld = compiledMemory.prefetchedWorld ?? existingPrefetchedWorld;
-      const writingMemory: WritingMemoryPacket = existingWritingMemory
-        ? {
-            ...compiledMemory,
-            actual:
-              !compiledHasActual &&
-              existingWritingMemory.actual &&
-              typeof existingWritingMemory.actual === 'object' &&
-              !Array.isArray(existingWritingMemory.actual)
-                ? (existingWritingMemory.actual as WritingMemoryPacket['actual'])
-                : compiledMemory.actual,
-            ...(!compiledHasActual && Array.isArray(existingWritingMemory.gaps)
-              ? {
-                  gaps: [
-                    ...new Set([
-                      ...(existingWritingMemory.gaps as unknown[]).filter(
-                        (g): g is string => typeof g === 'string',
-                      ),
-                      ...compiledMemory.gaps,
-                    ]),
-                  ],
-                }
-              : {}),
-            ...(resolvedPrefetchedWorld ? { prefetchedWorld: resolvedPrefetchedWorld } : {}),
-          }
-        : compiledMemory;
+      let writingMemory: WritingMemoryPacket;
+      if (canReuseCachedWritingMemory(run.artifacts, wmKey, run.runId, episodeId)) {
+        writingMemory = existingWritingMemory as unknown as WritingMemoryPacket;
+      } else {
+        const cm = await compileWritingMemory({
+          run,
+          episodeId,
+          brief: result.data,
+          graph: sceneGraph,
+        });
+        writingMemory = mergeCompiledWritingMemoryFallback(
+          cm,
+          existingWritingMemory,
+          hadPriorWmMeta,
+        );
+        if (wmKey && episodeId && isSubstantiveHealthyWritingMemory(writingMemory)) {
+          run.artifacts['writing_memory_meta'] = { key: wmKey, runId: run.runId, episodeId };
+        } else {
+          delete run.artifacts['writing_memory_meta'];
+        }
+      }
       run.artifacts['writing_memory'] = writingMemory;
       const settingsSegments = readSettingsCompileSegments(
         run.artifacts['settings_context_report'],

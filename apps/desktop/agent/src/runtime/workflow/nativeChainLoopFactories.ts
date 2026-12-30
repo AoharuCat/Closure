@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type InChainReadonlyLoopRunner } from '../../nodes/revision-optimizer-node';
 import { currentChainNodeScope } from '../chainNodeScope';
+import { createReadonlyConvergenceGuard } from './childReadonlyGuards';
 import {
   currentNativeChapterEnhancedAttempt,
   type NativeChapterOperation,
@@ -287,6 +288,17 @@ export function createChainLoopFactories(
           ? { enhancedAttempt: currentNativeChapterEnhancedAttempt(req.childRole) }
           : {}),
       };
+      // `piDialoguePorts` counts total committed assistant turns (tool rounds + 1 final JSON turn).
+      const totalNativeRounds = Math.max(1, req.maxRounds ?? 6) + 1;
+      const convergenceGuard =
+        effectiveTools.length > 0
+          ? createReadonlyConvergenceGuard({
+              role: req.childRole,
+              maxRounds: totalNativeRounds,
+              tools: effectiveTools,
+            })
+          : undefined;
+      const guardedTools = convergenceGuard ? convergenceGuard.wrappedTools : effectiveTools;
       let terminal: ExplicitChildTerminal | undefined;
       const messages = await runNativeDialogueTurn({
         sessionId: chainSession.id,
@@ -298,7 +310,7 @@ export function createChainLoopFactories(
         turnStartIndex: 0,
         onModelSelected: (modelRef) => operation.recordModelSelection(req.childRole, modelRef),
         systemPrompt: req.systemPrompt,
-        tools: effectiveTools,
+        tools: guardedTools,
         ...(capturedCandidates !== undefined ? { toolCandidates: capturedCandidates } : {}),
         modelRef: req.modelRef,
         thinking: req.thinking,
@@ -326,7 +338,10 @@ export function createChainLoopFactories(
         role: req.childRole,
         enableQuestionChannel: false,
         childConversationId: turnConversationId,
-        maxRounds: req.maxRounds ?? 6,
+        maxRounds: totalNativeRounds,
+        ...(convergenceGuard
+          ? { shouldStripToolsForFinalRound: () => convergenceGuard.isFinalRoundDisabled() }
+          : {}),
       }).catch((error) => {
         operation.recordNativeFailure(error);
         throw error;

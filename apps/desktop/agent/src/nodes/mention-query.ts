@@ -202,8 +202,12 @@ export async function fetchAppearanceGapStatsViaTools(
   const episodeIds = mentions ? [...new Set(mentions.map((r) => r.episodeId))] : [];
   const windows = await fetchEpisodeStoryTimeWindowsViaTool(projectPath, episodeIds);
 
+  const readTimeKind = currentNativeChapterOperation()?.readContext?.t.kind;
   const patches = await fetchWorldPatchesViaTool(projectPath);
-  if (patches === undefined) {
+  if (
+    patches === undefined &&
+    !(mentions !== undefined && readTimeKind === 'actual-ordinal-bound')
+  ) {
     degradedReasons.push('世界状态查询不可用');
   }
 

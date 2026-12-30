@@ -7,6 +7,9 @@ import type {
 
 export const AUTHOR_PLAN_OVERRIDE_ARTIFACT_KEY = 'author_plan_override' as const;
 
+export const PHASE1_FACT_ERROR_BOUNDARY_RULE =
+  '    【fact_error 严守边界】若差异仅存在于旧 `scene_graph` 或历史 `asset_cards`，且已被作者确认的 `chapter_brief` 或 `plan_review` 明确覆盖/消解，请记为 `severity: "info" | "warn"`（供核实员归入 `archive_issues` 维护备注），严禁标为 `contradictionCategory: "fact_error"`；`fact_error` 仅严格保留给与已发布前文（第 1..N-1 章）或世界观硬宪法直接相悖的客观吃书。';
+
 export interface AuthorPlanOverrideAck {
   readonly planOverrideAcknowledged: true;
   readonly episodeId: string;

@@ -69,7 +69,6 @@ import { extractJson } from './extract-json';
 import { loadAgentPrompt } from '../prompt/agentPrompt';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import { registry } from '../tool/registry';
-import { invalidateSessionReadCacheOnCompaction } from '../tool/readCacheAndRange';
 import { CHAIN_CONSULTATION_TOOL_IDS } from '../runtime/toolPolicy';
 import {
   consumeChainSteeringDirectivesForNode,
@@ -134,6 +133,7 @@ import {
 } from './writerTransientRetryHelper';
 export { WRITER_PHASE1_COMPLETE_BRIEF_MAX_ROUNDS, isTransientWriterTransportError };
 import {
+  PHASE1_FACT_ERROR_BOUNDARY_RULE,
   canHonorAuthorPlanOverride,
   canProceedWithResidualGapCaution,
   findUnapprovedBlockingDeviations,
@@ -148,6 +148,13 @@ import {
   type AuthorPlanOverrideAck,
   type EscalateBeltOptions,
 } from './writerNodeAuthorialHelper';
+import {
+  SAME_RUN_RESEARCH_BASELINE_ARTIFACT_KEY,
+  buildSameRunResearchBaseline,
+  invalidateWriterReadCacheForFollowUp,
+  resolveRevisionTargetPhase2Supplement,
+  resolveSameRunVerifiedRevisionResearch,
+} from './writerRevisionReuseHelper';
 export {
   formatContradictionGuardrails,
   isBlockingContradictionIssue,
@@ -596,27 +603,7 @@ async function tryReadArchiveFile(
   }
 }
 
-/**
- * dogfood R2 #93（P0-1，2026-08-28）：draft checkpoint 草稿即落章档案——`.orison/chapter-archive/
- * <archiveDirName(episodeId)>/draft-v<N>.md`（与 research-brief.json 同目录，共用 archiveDirName 单源）。
- *
- * 背景：draft checkpoint pause 时正文只在 UI pausedReview（内存）+ in-memory chainSnapshot 里——用户点
- * 「继续写」后审阅卡清除，正文随之蒸发（实录两版 3126 字稿彻底丢失；tool result 只有标题+字数摘要）。
- * 本函数在 draft checkpoint 产出点（workflow.ts onCheckpoint 闭包 stage='draft'）被调，让**每次到达
- * draft checkpoint 的草稿都有一份盘上安全副本**——审阅卡只是视图，正文不依赖 UI 生命周期。
- *
- * 版本号 N = 扫描目录既有 `draft-v<k>.md` 的 max+1：draft checkpoint 只在 draft-writer 真跑后 fire
- * （resume 跳过已完成节点不 refire），故每次 bump 恰对应一轮写作/redo 重跑（design「N = redo 轮次」；
- * from-head 同 briefHash 重跑也会 bump——诚实记录「又写了一版」，无害）。
- *
- * 跳过（返 null）：episodeId 缺（无档案索引，mirror persistArchive `if (!episodeId) return`）/ 正文空
- * （挂起 pause 时 draft.initial 不存在——无稿可存）。写失败 graceful（warn 不破链——档案是安全副本
- * 非硬约束，mirror persistArchive 哲学）。
- *
- * 范式判据（ADR-3）：目录扫描 + 计数 + 写盘 = 纯机械，无语义判断。
- *
- * @returns 写入的文件名（可观测日志用）；跳过/失败返 null。
- */
+/** Persist a draft checkpoint copy under `.closure/chapter-archive/<dir>/draft-v<N>.md`. */
 export async function writeDraftCheckpointArchive(
   projectPath: string,
   episodeId: string | undefined,
@@ -1012,6 +999,7 @@ function buildPhase1Prompt(
     '  - entries：你查过的条目，每条 { ref: 条目标识, kind: "asset"|"chapter"|"scene"|"promise"|"summary"|"craft", key_facts: [{ fact: 关键事实, source: 出处 }] }。每条 fact 的 source 必填（第几章 / 哪张卡 / 哪个摘要 / 考据条目名）——写不出出处的关键事实不要收录。',
     '    kind 填 craft = 从 craft 参考库查到的条目（考据过的真实细节、原作设定、写作手法参考等）——本章要用的真实细节经考据检索查到后引用进简报，source 填该条目的名字。',
     '  - issues：调查中发现的问题 [{ desc: 问题描述, severity: "info"|"warn"|"contradiction", contradictionCategory?: "fact_error"|"dramatic_tension"|"subjective_cognition"|"poetic_ambiguity" }]。任务卡与资料冲突用 contradiction，并按矛盾四分法标明类别：硬性设定/时间线/状态吃书填 fact_error；结构性戏剧张力源填 dramatic_tension；角色视角局限/偏见/言不由衷填 subjective_cognition；刻意保留的叙事留白填 poetic_ambiguity。',
+    PHASE1_FACT_ERROR_BOUNDARY_RULE,
     '  - execution_plan：写作执行案，本章每场一条 [{ scene_ref: 场 id, beat_coverage: 该场要覆盖的节拍, notes: 节奏与落笔要点 }]。引用场编号即可，不要抄大纲原文。',
     '  - deviations：写前偏离亮牌 [{ scene_ref, plan_says: 计划怎么写, brief_says: 你打算怎么写, reason: 理由 }]。无偏离给空数组。',
     '只输出简报 JSON（可以有 markdown 代码围栏），输出完另起一行单独写 ' +
@@ -1442,6 +1430,9 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
         },
         runAttempt: async () => {
           const emitSubphase = createWriterSubphaseEmitter(deps.onChainPhase);
+          const hadPriorSuspension = Boolean(
+            (run.artifacts['research_brief'] as { suspended?: unknown } | undefined)?.suspended,
+          );
           clearStaleSuspension(run, '两阶段重跑入口');
           clearStaleCastDeclaration(run, '两阶段重跑入口');
           delete run.artifacts['research_archive_qualification'];
@@ -1472,18 +1463,8 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               createdAt: Date.now(),
             },
           ];
-          // C3.2 任务路由：写手双档拆分（design §2）——modelRef 参数按 phase 取值：Phase1 自查/补查传
-          // selfcheckModelRef（writer-selfcheck 档，含缺省 fallback deps.modelRef），Phase2 写作/2.5 申报
-          // 用缺省 deps.modelRef（writer-draft 档）。8.4 红线不变：只换模型来源，两阶段流程/收束标记/
-          // parse 行为零改动。
           const selfcheckModelRef = deps.selfcheckModelRef ?? deps.modelRef;
-          // S4b：自查思考策略同对回退（selfcheck ?? draft assignment 整体——模型与策略同源，
-          // design §1.2「不杂交」）。chapter-chain 装配处已按 assignment 粒度回退，此处的
-          // `?? deps.thinking` 只覆盖「装配处未传 selfcheckThinking」的直构/测试形态。
           const selfcheckThinking = deps.selfcheckThinking ?? deps.thinking;
-          // S4c：自查循环窗口同对回退（同上——assignment 粒度回退在装配处，此处兜直构形态）。
-          // 09-12 子2：自查档回退链同对回退（mirror selfcheckModelRef 的 `?? deps.modelRef`
-          // 语义——装配处已按 assignment 粒度回退，此处兜直构/测试形态）。
           const selfcheckFallbacks = deps.selfcheckFallbacks ?? deps.fallbacks;
           const nativeLoopSession = await requireNativeAgentLoopSession(deps.createNativeLoop, {
             lane: 'writer',
@@ -1561,8 +1542,8 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               };
             };
 
-          // briefHash 失效/复用判定（D2，纯代码指纹比对；修订流纳入 revisionFeedback / intentHash 防误命中旧缓存）。
           const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
+          const coreChapterBriefHash = computeBriefHash(chapterBrief);
           const briefHash = isRevisionFlow
             ? computeBriefHash({
                 chapterBrief,
@@ -1573,8 +1554,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                   ? { revisionIntent: activeRevisionIntent }
                   : {}),
               })
-            : computeBriefHash(chapterBrief);
-          // 核实输入公料（Step 3：scene_graph/episode_outlines 供资料员机械弹药，已在 run.artifacts 内零新取数）。
+            : coreChapterBriefHash;
           const verifyInput = {
             episodeId,
             chapterBrief,
@@ -1584,31 +1564,27 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
 
           let brief: ResearchBrief | undefined;
           let priorMessages: SessionMessage[] | undefined;
-          /** Step 4（design §1.7 恢复）：上轮挂起后本次重入的机械决断方向（hash 对比；语义决断在对话层）。 */
           let decisionRecord: ArchivedResearchBrief['decision'] | undefined;
-          /**
-           * Step 6（A3 存档，design §1.9）：最近一次核实的 verdict（**last-wins**——核实产出即覆写，补查回合
-           * 的最后一轮 verdict 最终保留；补查简报更新落档时携上一轮 verdict 直到下轮核实覆写）。所有档案
-           * 写入点共用（persistArchive 闭包捕获）——「简报+verdict+最终许可」同一写入链，不另开文件。
-           */
           let latestVerdict: VerificationVerdict | undefined;
           const planOverrideAck = episodeId
             ? readAuthorPlanOverrideAck(run.artifacts, episodeId)
             : undefined;
           let approvedDeviations: readonly ResearchBriefDeviation[] | undefined =
             planOverrideAck?.approvedDeviations;
-          /** R2-盲3：full-reuse（verified 档案复用）跳过核实——与分裂复用（只跳自查）区分。 */
           let skipVerification = false;
-          /** R2-盲3：分裂复用标记（verifyDegraded 档——简报复用 + 核实重跑）。 */
           let reuseUnverified = false;
-          /** 自查轮累计（阶段一 + 各补查轮；分裂复用起跑 = 0——无自查轮）。 */
           let researchRounds = 0;
+          const recordSameRunBaseline = (): void => {
+            if (!episodeId) return;
+            run.artifacts[SAME_RUN_RESEARCH_BASELINE_ARTIFACT_KEY] = buildSameRunResearchBaseline({
+              run,
+              episodeId,
+              coreChapterBriefHash,
+              nativeOperation: currentNativeChapterOperation()?.operation,
+            });
+          };
 
-          /** 简报落章档案（verified 许可位随核实时态；失败不破链——复用优化失效，下次重查，warn 可观测）。
-           *  extras.suspension = 挂起原因载荷（Step 4：挂起时随条目记档）；extras.verifyDegraded = R2-盲3
-           *  降级核实标记（graceful pass 不置许可——档案标「曾降级」，下轮分裂复用核实重跑）；
-           *  decisionRecord（上轮挂起重入的机械决断方向）+ latestVerdict（Step 6 verdict 全量归档）随本
-           *  run 全部写入携带。 */
+          /** 简报落章档案（失败不破链，warn 可观测）。 */
           const persistArchive = async (
             theBrief: ResearchBrief,
             verified: boolean,
@@ -1679,7 +1655,44 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
             await persistArchive(theBrief, false);
             return applyEscalateBelt(theBrief, outcome, approvedDeviations, planOverrideAck);
           };
-          if (episodeId) {
+          if (isRevisionFlow) {
+            const nativeOp = currentNativeChapterOperation();
+            const sameRun = resolveSameRunVerifiedRevisionResearch({
+              run,
+              episodeId,
+              coreChapterBriefHash,
+              activeRevisionIntent,
+              hasRevisionFeedback,
+              hasNativeOperation: Boolean(nativeOp),
+              currentOperation: nativeOp?.operation,
+              hadPriorSuspension,
+            });
+            if (sameRun.reused) {
+              brief = sameRun.brief;
+              skipVerification = true;
+              latestVerdict = sameRun.verdict;
+              priorMessages = sameRun.priorMessages;
+              run.artifacts['research_brief'] = {
+                ...(run.artifacts['research_brief'] as Record<string, unknown>),
+                brief,
+                briefHash,
+                reused: true,
+                verified: true,
+                verdict: sameRun.verdict,
+                sameRunAuditReused: true,
+              };
+              logger.info(
+                { episodeId, runId: run.runId },
+                'writer-node: 同次运行审稿修订命中已核实基线 → 复用简报并跳过自查与核实',
+              );
+            } else {
+              logger.info(
+                { episodeId, runId: run.runId, reason: sameRun.reason },
+                'writer-node: 同次运行修订未满足安全复用 → 回退常规核查',
+              );
+            }
+          }
+          if (!brief && episodeId) {
             const archived = await archiveIo.read(run.projectPath, episodeId);
             if (archived) {
               let sourceCurrent = false;
@@ -1846,6 +1859,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                     verdict: reentry.reused.verdict,
                     overriddenSuspension: true,
                   };
+                  recordSameRunBaseline();
                   logger.info(
                     {
                       episodeId,
@@ -1870,9 +1884,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                   );
                 }
               }
-              // 复用条件三项：episodeId 同 + briefHash 同 + verified=true（D2「复用已存简报+许可」——许可随
-              // 简报复用，跳过阶段一与核实零重查；verified 缺/false = 简报未获许可〔补查 last-wins 中 /
-              // 挂起后 redo〕→ 不复用，作废重查——挂起的章不得带旧账直写）。
+              // episodeId + briefHash + verified 许可匹配时复用存档简报跳过自查与核实。
               if (
                 sourceCurrent &&
                 archived.suspension === undefined &&
@@ -1902,6 +1914,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                     verified: true,
                     verdict: retainedProof.disposition.verdict,
                   };
+                  recordSameRunBaseline();
                   logger.info(
                     { episodeId },
                     'writer-node: briefHash 未变且已获许可 → 复用存档简报（跳过自查与核实）',
@@ -1913,10 +1926,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                 archived.briefHash === briefHash &&
                 retainedProof?.disposition.coverage === 'research-only'
               ) {
-                // R2-盲3 分裂复用：**降级核实档案**（graceful pass 未置 verified + verifyDegraded 标记）——
-                // 简报没坏只是没核实过 → 复用简报**跳过自查**，但**核实重跑**（复用判定三条件不满足，
-                // 「曾降级」档案不固化终身许可证；重跑真 pass 后覆写 verified=true）。archive_issues 等
-                // 核实产物也随之恢复产出。
+                // 降级档案分裂复用：复用简报跳过自查，但核实重跑。
                 const parsed = researchBriefSchema.safeParse(retainedProof.brief);
                 if (parsed.success) {
                   await currentNativeChapterOperation()!.resumeResearchArchive(retainedProof);
@@ -1950,6 +1960,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
           }
 
           if (!brief) {
+            delete run.artifacts[SAME_RUN_RESEARCH_BASELINE_ARTIFACT_KEY];
             emitSubphase('writer-phase1-research');
             currentNativeChapterOperation()?.beginResearchArchiveCapture();
             currentNativeChapterOperation()?.beginResearchArchiveResearch(verifyInput);
@@ -2143,27 +2154,12 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
             let verification = await runVerify(brief);
             let verifyRounds = 1;
             let followUpFailed: PhaseRunFailed | undefined;
-            const invalidateWriterReadCacheForFollowUp = (): void => {
-              const sids = new Set<string>();
-              const rawKey = deps.sessionKey?.trim();
-              if (rawKey) {
-                sids.add(rawKey);
-                const chainMatch = /^chain:(.+):writer$/.exec(rawKey);
-                if (chainMatch?.[1]) sids.add(chainMatch[1]);
-              }
-              const native = currentNativeChapterOperation();
-              if (native?.operation?.sessionId) sids.add(native.operation.sessionId);
-              try {
-                const toolSid = native?.readToolContext().sessionId;
-                if (toolSid) sids.add(toolSid);
-              } catch {
-                // readToolContext may be unavailable when no continuation abort is bound.
-              }
-              for (const sid of sids) invalidateSessionReadCacheOnCompaction(sid);
-            };
             while (verification.kind === 'gaps' && verifyRounds < WRITER_MAX_VERIFY_ROUNDS) {
               emitSubphase('writer-phase1-research');
-              invalidateWriterReadCacheForFollowUp();
+              invalidateWriterReadCacheForFollowUp(
+                deps.sessionKey,
+                currentNativeChapterOperation(),
+              );
               currentNativeChapterOperation()?.beginResearchArchiveResearch(verifyInput);
               const followUp: PhaseRunOk<ResearchBrief> | PhaseRunFailed = await runPhaseWithParse({
                 buildLoop: buildLoop(
@@ -2282,6 +2278,7 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                 );
               } else {
                 (run.artifacts['research_brief'] as Record<string, unknown>).verified = true;
+                if (verification.verdict?.pass === true) recordSameRunBaseline();
                 await persistArchive(brief, true);
               }
             }
@@ -2544,10 +2541,12 @@ async function completeWriterOutput(
     revisionSupplements.push(
       `【${worldSimTag}】严格遵守上方 chapterTask.worldSimulationSheet 中的出场、空间、认知隔离与承诺边界。`,
     );
-  if (context.isRevisionFlow && context.anchoredRevision)
-    revisionSupplements.push(
-      '【局部选区修订契约】本次为段落级局部修订：保持 JSON 的 `text` 字段为空串 `""`，仅将修订后的完整选区写入 `passageText` 字段以供下游拼回正文。',
-    );
+  const revTarget = resolveRevisionTargetPhase2Supplement(
+    run,
+    context,
+    readRevisionIntent(run.artifacts['revision_intent']),
+  );
+  if (revTarget) revisionSupplements.push(revTarget);
   const writerSteeringBlock = formatChainSteeringDirectivesBlock(
     consumeChainSteeringDirectivesForNode(run.artifacts, 'draft-writer-agent'),
   );

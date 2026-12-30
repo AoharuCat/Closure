@@ -166,6 +166,7 @@ export async function dispatchDirectorAndAuthorInfoRelease(
       vars,
       {
         abort: ctx.abort,
+        maxRounds: autoApplyFlag ? 6 : 4,
         ...(ctx.spawnDepth !== undefined ? { spawnDepth: ctx.spawnDepth } : {}),
         ...(ctx.emitChildEvent ? { emitChildEvent: ctx.emitChildEvent } : {}),
         allowedTools: autoApplyFlag

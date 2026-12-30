@@ -204,7 +204,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/revision-optimizer-node.test.ts",
-      "maxLines": 1023
+      "maxLines": 1022
     },
     {
       "rule": "max-test-file-lines",

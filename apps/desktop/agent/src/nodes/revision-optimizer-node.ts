@@ -3,14 +3,11 @@ import { randomUUID } from 'node:crypto';
 import {
   buildSelectionAnchor,
   formatWorldSimulationSheetForRevision,
-  REVIEW_ATTRIBUTION_VALUES,
   UNIFIED_RETRIEVAL_TOOL_IDS,
-  type EscalateFinding,
   type GenerateFallbackEntry,
   type ReusableAgentNodeContract,
   type RevisionIntent,
   type RevisionScope,
-  type SelectionAnchor,
   type ThinkingControl,
   type WorldSimulationSheet,
 } from '@closure/shared-contracts';
@@ -66,6 +63,14 @@ import {
   consumeChainSteeringDirectivesForNode,
   formatChainSteeringDirectivesBlock,
 } from '../runtime/runSteering';
+import {
+  planAuditRevisionScope,
+  projectAuditFindings,
+  REVISION_OPTIMIZER_MAX_TOOL_ROUNDS,
+  type AuditLocatorPlan,
+} from './revisionAuditLocatorHelper';
+
+export { REVISION_OPTIMIZER_MAX_TOOL_ROUNDS };
 
 export const REVISION_OPTIMIZER_ALLOWED_TOOLS: readonly string[] = [...UNIFIED_RETRIEVAL_TOOL_IDS];
 const MAX_OPTIMIZER_PARSE_ATTEMPTS = 2;
@@ -147,7 +152,12 @@ export async function runBoundedInChainReadonlyToolLoop(params: {
 
   // Production PiDurable Chapter Chain: execute multi-turn child loop via NativeChapterOperation.child(childRole)
   // when the root chapter operation ref is already bound (`chapterOp.operation !== undefined`).
-  if (chapterOp?.operation !== undefined && nativeLoopRunner && readonlyTools.length > 0) {
+  if (
+    chapterOp?.operation !== undefined &&
+    nativeLoopRunner &&
+    readonlyTools.length > 0 &&
+    maxToolRounds > 0
+  ) {
     return nativeLoopRunner({
       nodeId,
       childRole,
@@ -330,163 +340,14 @@ function isExternallyPlacedIntent(raw: unknown): boolean {
   return intent !== undefined && intent.rationale.source !== 'audit-finding';
 }
 
-const MAX_AUDIT_FINDINGS = 8;
-const MAX_BATCH_REVISION_POINTS = 3;
-
-const QUOTE_PUNCT_SRC = '，。：；？！（）【】《》、·—－–―“”‘’「」『』';
-const QUOTE_PUNCT_DST = ',.:;?!()[]<>,.----""\'\'""""';
-const QUOTE_PUNCT_ALIAS: Record<string, string> = Object.fromEntries(
-  Array.from(QUOTE_PUNCT_SRC).map((ch, idx) => [ch, QUOTE_PUNCT_DST[idx]!]),
-);
-
-function normalizeQuoteWithMap(text: string): { norm: string; map: number[] } {
-  let norm = '';
-  const map: number[] = [];
-  let lastWasDash = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i]!;
-    if (/\s/.test(ch)) continue;
-    const code = ch.charCodeAt(0);
-    let mapped = ch;
-    if (code >= 0xff01 && code <= 0xff5e) {
-      mapped = String.fromCharCode(code - 0xfee0);
-    } else if (QUOTE_PUNCT_ALIAS[ch] !== undefined) {
-      mapped = QUOTE_PUNCT_ALIAS[ch]!;
-    }
-    if (mapped === '-') {
-      if (lastWasDash) continue;
-      lastWasDash = true;
-    } else {
-      lastWasDash = false;
-    }
-    norm += mapped;
-    map.push(i);
-  }
-  return { norm, map };
-}
-
-interface LocatedRevisionBatch {
-  anchor: SelectionAnchor;
-  passage: string;
-  findings: EscalateFinding[];
-}
-
-function locateSingleFindingSpan(
-  draftText: string,
-  draftNormalized: { norm: string; map: number[] },
-  quote: string,
-): { from: number; to: number } | undefined {
-  if (quote.trim().length < 2) return undefined;
-  let rawFrom = draftText.indexOf(quote);
-  let rawEnd = rawFrom >= 0 ? rawFrom + quote.length : -1;
-  if (rawFrom < 0) {
-    const qNorm = normalizeQuoteWithMap(quote).norm;
-    if (qNorm.length < 2) return undefined;
-    const normIdx = draftNormalized.norm.indexOf(qNorm);
-    if (normIdx < 0) return undefined;
-    rawFrom = draftNormalized.map[normIdx]!;
-    rawEnd = draftNormalized.map[normIdx + qNorm.length - 1]! + 1;
-  }
-  const from = draftText.lastIndexOf('\n', rawFrom) + 1;
-  const nlAfter = draftText.indexOf('\n', Math.max(rawFrom, rawEnd - 1));
-  const to = nlAfter === -1 ? draftText.length : nlAfter;
-  if (draftText.slice(from, to).trim().length === 0) return undefined;
-  return { from, to };
-}
-
 /** draft.initial.text 读取（CR-20 空稿守卫 + CR-4 机械定位共用）。 */
 function draftTextOf(run: RunSnapshot): string {
   return scalarOf(artifactAsRecord(run, 'draft.initial')?.text);
 }
 
-/** Mechanically locate contiguous audit finding spans in draft.initial.text. */
-function locateAuditFindingPassage(run: RunSnapshot): LocatedRevisionBatch | undefined {
-  const draftText = draftTextOf(run);
-  if (!draftText) return undefined;
-  const draftNormalized = normalizeQuoteWithMap(draftText);
-  const locatedItems: Array<{ span: { from: number; to: number }; finding: EscalateFinding }> = [];
-  for (const finding of projectAuditFindings(run.artifacts['review.latest'])) {
-    const span = locateSingleFindingSpan(draftText, draftNormalized, finding.quote);
-    if (!span) continue;
-    const overlaps = locatedItems.some(
-      (existing) => !(span.to <= existing.span.from || span.from >= existing.span.to),
-    );
-    if (overlaps) continue;
-    locatedItems.push({ span, finding });
-  }
-  if (locatedItems.length === 0) return undefined;
-
-  // Prefer the first blocking finding as primary anchor; merge only contiguous adjacent spans
-  // (whitespace/newline gap only) and never bridge unrelated intervening prose paragraphs.
-  const primary =
-    locatedItems.find((item) => item.finding.severity === 'block') ?? locatedItems[0]!;
-  let clusterFrom = primary.span.from;
-  let clusterTo = primary.span.to;
-  const selectedFindings: EscalateFinding[] = [primary.finding];
-  const used = new Set([primary]);
-
-  let expanded = true;
-  while (expanded && selectedFindings.length < MAX_BATCH_REVISION_POINTS) {
-    expanded = false;
-    for (const candidate of locatedItems) {
-      if (used.has(candidate)) continue;
-      const isAdjacentAfter =
-        candidate.span.from >= clusterTo &&
-        draftText.slice(clusterTo, candidate.span.from).trim().length === 0;
-      const isAdjacentBefore =
-        candidate.span.to <= clusterFrom &&
-        draftText.slice(candidate.span.to, clusterFrom).trim().length === 0;
-      if (!isAdjacentAfter && !isAdjacentBefore) continue;
-      clusterFrom = Math.min(clusterFrom, candidate.span.from);
-      clusterTo = Math.max(clusterTo, candidate.span.to);
-      selectedFindings.push(candidate.finding);
-      used.add(candidate);
-      expanded = true;
-      break;
-    }
-  }
-
-  const passage = draftText.slice(clusterFrom, clusterTo);
-  if (passage.trim().length === 0) return undefined;
-  return {
-    anchor: buildSelectionAnchor(draftText, passage, clusterFrom, clusterTo),
-    passage,
-    findings: selectedFindings,
-  };
-}
-
-/** Project actionable block/warn findings from review.latest (capped at MAX_AUDIT_FINDINGS). */
-function projectAuditFindings(reviewArt: unknown): EscalateFinding[] {
-  if (!reviewArt || typeof reviewArt !== 'object') return [];
-  const review = reviewArt as { dimensions?: unknown };
-  if (!Array.isArray(review.dimensions)) return [];
-  const findings: EscalateFinding[] = [];
-  for (const dim of review.dimensions) {
-    if (!dim || typeof dim !== 'object') continue;
-    const d = dim as { findings?: unknown };
-    if (!Array.isArray(d.findings)) continue;
-    for (const f of d.findings) {
-      if (!f || typeof f !== 'object') continue;
-      const finding = f as Record<string, unknown>;
-      const severity = finding.severity;
-      if (severity !== 'block' && severity !== 'warn') continue; // drop info 噪声
-      const quote = typeof finding.quote === 'string' ? finding.quote : '';
-      const location = typeof finding.location === 'string' ? finding.location : '';
-      const explanation = typeof finding.explanation === 'string' ? finding.explanation : '';
-      if (!quote || !location || !explanation) continue; // grounding 硬要求（mirror CR-Edge-6）
-      if (findings.length >= MAX_AUDIT_FINDINGS) return findings;
-      const attribution = REVIEW_ATTRIBUTION_VALUES.find((v) => v === finding.attribution);
-      findings.push({
-        severity,
-        quote,
-        location,
-        explanation,
-        ...(typeof finding.subClass === 'string' ? { subClass: finding.subClass } : {}),
-        ...(attribution !== undefined ? { attribution } : {}),
-      });
-    }
-  }
-  return findings;
+/** Plan single-span vs whole-draft targeted revision for audit findings. */
+function locateAuditRevisionPlan(run: RunSnapshot): AuditLocatorPlan | undefined {
+  return planAuditRevisionScope(draftTextOf(run), run.artifacts['review.latest']);
 }
 
 // 节点工厂
@@ -529,17 +390,26 @@ export function createRevisionOptimizerNode(deps: LlmNodeDeps): AgentNode {
 
   const buildPrompt = (
     run: RunSnapshot,
-  ): { vars: Record<string, string>; ephemeralApplied: boolean; chapterId?: string } => {
+  ): {
+    vars: Record<string, string>;
+    ephemeralApplied: boolean;
+    chapterId?: string;
+    locatorPlan?: AuditLocatorPlan;
+  } => {
     const revisionScope = resolveRevisionScopeFromRun(run);
     const isWholeChapterReshape = revisionScope === 'whole_chapter_reshape';
-    const located = isWholeChapterReshape ? undefined : locateAuditFindingPassage(run);
-    const isWholeChapterFallback = !isWholeChapterReshape && located === undefined;
+    const locatorPlan = isWholeChapterReshape ? undefined : locateAuditRevisionPlan(run);
+    const located = locatorPlan?.mode === 'single_span' ? locatorPlan : undefined;
+    const isWholeChapterFallback =
+      !isWholeChapterReshape && locatorPlan?.mode === 'whole_draft_targeted';
     const baseInstruction = isWholeChapterReshape
       ? '按受护栏整章重塑档位（whole_chapter_reshape）重排本章场景节奏、结构与叙事张力（允许适度放宽局部字数/段落改写比例，但严格保持已确立事实、时间线、P0 认知边界与分级双轨守恒）'
       : isWholeChapterFallback
-        ? '据 Reader-Audit 审核发现修订本章明确缺陷（引文未命中原文，已降级为整章安全修订范围；保持未受缺陷影响情节与设定不变）'
-        : located!.findings.length > 1
-          ? `据 Reader-Audit 审核发现批处理修订本章 ${located!.findings.length} 处不重叠缺陷（auto_revise route decision；保持选区内未命中缺陷的中间段落原文不变）`
+        ? locatorPlan.reason === 'no_located_findings'
+          ? '据 Reader-Audit 审核发现修订本章明确缺陷（引文未命中原文，已降级为整章安全修订范围；保持未受缺陷影响情节与设定不变）'
+          : '据 Reader-Audit 审核发现执行全稿定向修订（跨多段/含未定位 BLOCK/全章级问题，已切为整稿 [P#] 定向修订模式；一次修复全部列出缺陷，保持受保护对白与未涉缺陷段落不变）'
+        : located && located.findings.length > 1
+          ? `据 Reader-Audit 审核发现批处理修订本章 ${located.findings.length} 处不重叠缺陷（auto_revise route decision；保持选区内未命中缺陷的中间段落原文不变）`
           : '据 Reader-Audit 审核发现修订本章明确缺陷（auto_revise route decision）';
     const rulesConfig = loadProjectWritingRulesSync(run.projectPath, run.artifacts);
     const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
@@ -622,7 +492,10 @@ export function createRevisionOptimizerNode(deps: LlmNodeDeps): AgentNode {
       .filter((part) => part.trim().length > 0)
       .join('\n\n');
     const targetFindings =
-      located?.findings ?? projectAuditFindings(run.artifacts['review.latest']);
+      located?.findings ??
+      (locatorPlan?.mode === 'whole_draft_targeted'
+        ? locatorPlan.findings
+        : projectAuditFindings(run.artifacts['review.latest']));
     return {
       vars: {
         selectedPassage: located ? located.passage : (annotated?.annotatedText ?? draftText),
@@ -640,16 +513,22 @@ export function createRevisionOptimizerNode(deps: LlmNodeDeps): AgentNode {
       },
       ephemeralApplied: conditionalFeedback.ephemeralApplied,
       chapterId: conditionalFeedback.context.chapterId ?? undefined,
+      locatorPlan,
     };
   };
 
-  const parseOutput = (content: string, run: RunSnapshot): NodeResult => {
+  const parseOutput = (
+    content: string,
+    run: RunSnapshot,
+    locatorPlan?: AuditLocatorPlan,
+  ): NodeResult => {
     const intent = parseRevisionIntent(content);
     if (!intent)
       throw new Error('parseRevisionIntent 返 null（无合法 RevisionIntent JSON 或 shape 不符）');
     const { scope: _llmScope, ...rest } = intent;
     void _llmScope;
-    const located = locateAuditFindingPassage(run);
+    const plan = locatorPlan ?? locateAuditRevisionPlan(run);
+    const located = plan?.mode === 'single_span' ? plan : undefined;
     const draftText = draftTextOf(run);
     if (draftText) {
       const chapterId = resolveEpisodeId(run.artifacts['chapter_brief_input']) ?? 'chapter';
@@ -782,7 +661,8 @@ export function createRevisionOptimizerNode(deps: LlmNodeDeps): AgentNode {
       delete input.run.artifacts['draft.revised'];
       delete input.run.artifacts['revision_protected_quotes_plan'];
 
-      const { vars, ephemeralApplied, chapterId } = buildPrompt(input.run);
+      const { vars, ephemeralApplied, chapterId, locatorPlan } = buildPrompt(input.run);
+      const maxToolRounds = locatorPlan?.maxToolRounds ?? REVISION_OPTIMIZER_MAX_TOOL_ROUNDS;
       const { system, userTemplate } = await loadAgentPrompt('revision-optimizer-agent');
       const userPrompt = renderTemplate(userTemplate, vars);
       const messages: SessionMessage[] = [
@@ -827,8 +707,9 @@ export function createRevisionOptimizerNode(deps: LlmNodeDeps): AgentNode {
             generate,
             abortSignal,
             genOpts,
+            maxToolRounds,
           });
-          const parsedResult = parseOutput(loopOut.content, input.run);
+          const parsedResult = parseOutput(loopOut.content, input.run, locatorPlan);
           if (ephemeralApplied) {
             clearConsumedEphemeralRevisionNoteSync({
               projectPath: input.run.projectPath,
